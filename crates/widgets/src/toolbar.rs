@@ -171,41 +171,62 @@ fn draw_caption(
 /// Frame, body and text colour of an item; `None`: not drawn.
 type Colors = (Option<Rgb>, Option<Rgb>, Rgb);
 
-/// How an item is highlighted: `Some(true)` as under the mouse (also an enabled item selected
-/// with the keyboard), `Some(false)` as selected with the keyboard; disabled items only show
-/// the keyboard selection.
-fn hover(enabled: bool, is_hot: bool, keyboard_hot: bool) -> Option<bool> {
-    match (is_hot || keyboard_hot, enabled) {
-        (false, _) => None,
-        (true, true) => Some(true),
-        (true, false) => (!is_hot).then_some(false),
+/// How an item is highlighted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Highlight {
+    None,
+    /// As under the mouse (also an enabled item selected with the keyboard).
+    Hot,
+    /// A disabled item selected with the keyboard.
+    Keyboard,
+}
+
+impl Highlight {
+    /// The highlight of an item under the mouse (`is_hot`) or selected with the keyboard;
+    /// disabled items only show the keyboard selection.
+    fn of(enabled: bool, is_hot: bool, keyboard_hot: bool) -> Highlight {
+        match (is_hot || keyboard_hot, enabled) {
+            (false, _) => Highlight::None,
+            (true, true) => Highlight::Hot,
+            (true, false) if is_hot => Highlight::None,
+            (true, false) => Highlight::Keyboard,
+        }
     }
+
+    fn any(self) -> bool {
+        self != Highlight::None
+    }
+}
+
+/// The state of a bar button as painted.
+#[derive(Debug, Clone, Copy)]
+struct ItemState {
+    enabled: bool,
+    /// Its popup is open.
+    popup_parent: bool,
+    pushed: bool,
+    checked: bool,
+    highlight: Highlight,
 }
 
 /// Checked: 10 % highlight colour on half button face, half window colour.
 const SELECTED_FACE: Rgb = Rgb::hex(0xDEEAF4);
 
 /// Colours of bar buttons, checked or not.
-fn checked_button_colors(
-    enabled: bool,
-    popup_parent: bool,
-    pushed: bool,
-    checked: bool,
-    hover: Option<bool>,
-) -> Colors {
+fn checked_button_colors(st: ItemState) -> Colors {
     let hl = Some(color::HIGHLIGHT);
-    if !enabled {
-        match hover {
-            Some(false) => (hl, Some(HOT_FACE), BAR_DISABLED_TEXT),
+    if !st.enabled {
+        match st.highlight {
+            Highlight::Keyboard => (hl, Some(HOT_FACE), BAR_DISABLED_TEXT),
             _ => (None, None, BAR_DISABLED_TEXT),
         }
-    } else if popup_parent {
+    } else if st.popup_parent {
         (Some(POPUP_FRAME), Some(TOOLBAR_COLOR), color::BTN_TEXT)
-    } else if pushed || (checked && hover.is_some()) {
+    } else if st.pushed || (st.checked && st.highlight.any()) {
         (hl, Some(PRESSED_FACE), color::HIGHLIGHT_TEXT)
-    } else if checked {
+    } else if st.checked {
         (hl, Some(SELECTED_FACE), color::BTN_TEXT)
-    } else if hover.is_some() {
+    } else if st.highlight.any() {
         (hl, Some(HOT_FACE), color::BTN_TEXT)
     } else {
         (None, None, color::BTN_TEXT)
@@ -213,12 +234,12 @@ fn checked_button_colors(
 }
 
 /// Colours of the entries of popup menus.
-fn menu_colors(enabled: bool, hover: Option<bool>) -> Colors {
+fn menu_colors(enabled: bool, highlight: Highlight) -> Colors {
     let hl = Some(color::HIGHLIGHT);
-    match (enabled, hover) {
-        (true, Some(_)) => (hl, Some(HOT_FACE), color::WINDOW_TEXT),
-        (true, None) => (None, None, color::WINDOW_TEXT),
-        (false, Some(false)) => (hl, Some(POPUP_COLOR), POPUP_DISABLED_TEXT),
+    match (enabled, highlight) {
+        (true, Highlight::None) => (None, None, color::WINDOW_TEXT),
+        (true, _) => (hl, Some(HOT_FACE), color::WINDOW_TEXT),
+        (false, Highlight::Keyboard) => (hl, Some(POPUP_COLOR), POPUP_DISABLED_TEXT),
         (false, _) => (None, None, POPUP_DISABLED_TEXT),
     }
 }
@@ -657,8 +678,14 @@ const CHEVRON_PATTERN: [u8; 5] = [0xCC, 0x66, 0x33, 0x66, 0xCC];
 
 /// Paints the chevron button at `r`: framed when hot or open, the arrows in the text colour.
 fn paint_chevron(bmp: &mut Bitmap, r: Rect, hot: bool, open: bool) {
-    let hover = (hot || open).then_some(true);
-    let (fr, body, text) = checked_button_colors(true, open, open, false, hover);
+    let highlight = if hot || open { Highlight::Hot } else { Highlight::None };
+    let (fr, body, text) = checked_button_colors(ItemState {
+        enabled: true,
+        popup_parent: open,
+        pushed: open,
+        checked: false,
+        highlight,
+    });
     frame_and_fill(bmp, r, fr, body);
     let (gx, gy) = ((r.x + r.right() + 1 - 8) / 2, r.y + 4);
     for (dy, bits) in CHEVRON_PATTERN.iter().enumerate() {
@@ -701,9 +728,14 @@ pub fn paint_bar(
                     && look.open.is_none())
                     || look.open == i;
                 let pushed = (look.pressed == i && look.hot == i) || look.open == i;
-                let hover = hover(*enabled, is_hot, look.keyboard == i);
-                let (fr, body, text) =
-                    checked_button_colors(*enabled, look.open == i, pushed, *checked, hover);
+                let highlight = Highlight::of(*enabled, is_hot, look.keyboard == i);
+                let (fr, body, text) = checked_button_colors(ItemState {
+                    enabled: *enabled,
+                    popup_parent: look.open == i,
+                    pushed,
+                    checked: *checked,
+                    highlight,
+                });
                 frame_and_fill(bmp, b, fr, body);
                 // text and image inside the item's margin
                 let inner = b.inflate(-2, -2);
@@ -741,7 +773,7 @@ pub fn paint_bar(
                     } else {
                         (inner.x + 1, inner.y + (inner.h - ih) / 2)
                     };
-                    let active = *checked || pushed || hover.is_some();
+                    let active = *checked || pushed || highlight.any();
                     draw_item_image(bmp, ix, iy, img, *enabled, active);
                 }
             }
@@ -875,12 +907,19 @@ pub fn paint_popup(
             }
             Item::Button { caption, enabled, shortcut, submenu, checked, image, .. } => {
                 let selected = look.selected == Some(i);
-                let hover = hover(*enabled, selected && look.by_mouse, selected && !look.by_mouse);
-                let (fr, body, c) = menu_colors(*enabled, hover);
+                let highlight =
+                    Highlight::of(*enabled, selected && look.by_mouse, selected && !look.by_mouse);
+                let (fr, body, c) = menu_colors(*enabled, highlight);
                 frame_and_fill(bmp, Rect::new(x + 1, y, w - 2, h), fr, body);
                 // checked: a framed box in the image strip with the image or a check mark
                 if *checked && *enabled {
-                    let (cf, cb, ct) = checked_button_colors(true, false, false, true, hover);
+                    let (cf, cb, ct) = checked_button_colors(ItemState {
+                        enabled: true,
+                        popup_parent: false,
+                        pushed: false,
+                        checked: true,
+                        highlight,
+                    });
                     frame_and_fill(bmp, Rect::new(x + 2, y + 1, POPUP_MARGIN - 2, h - 2), cf, cb);
                     if image.is_none() {
                         check_mark(bmp, x + h / 2, y + h / 2, ct);
@@ -891,7 +930,7 @@ pub fn paint_popup(
                     let inner = slot.inflate(-MENU_ITEM_MARGIN_X, -MENU_ITEM_MARGIN_Y);
                     let ix = inner.x + (h - img.list.width) / 2;
                     let iy = inner.y + (inner.h - img.list.height) / 2;
-                    draw_item_image(bmp, ix, iy, img, *enabled, *checked || hover.is_some());
+                    draw_item_image(bmp, ix, iy, img, *enabled, *checked || highlight.any());
                 }
                 let text = slot.inflate(-MENU_ITEM_MARGIN_X, -MENU_ITEM_MARGIN_Y);
                 // DT_VCENTER puts the text one pixel higher than our face's cell height
