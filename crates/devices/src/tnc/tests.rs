@@ -262,6 +262,104 @@ fn pty_is_no_serial_port() {
     assert!(stream::open_after_serial_failed("/dev/null", READ_TIMEOUT).is_some());
 }
 
+/// A KISS TNC behind a pty, as Dire Wolf offers one (`-p`): the slave's name is the port.
+/// The pty is left as `openpty` makes it (canonical, with echo), so the device must carry the
+/// bytes unchanged on its own.
+#[cfg(unix)]
+#[test]
+fn kiss_over_a_pty() {
+    use std::ffi::CStr;
+    use std::fs::File;
+    use std::os::unix::io::FromRawFd;
+
+    let (mut master, mut slave) = (0, 0);
+    // SAFETY: openpty writes the two descriptors; no name, settings or size asked for
+    let r = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    assert_eq!(r, 0);
+    // SAFETY: ttyname gives a 0-terminated name or null
+    let name = unsafe {
+        let p = libc::ttyname(slave);
+        assert!(!p.is_null());
+        CStr::from_ptr(p).to_string_lossy().into_owned()
+    };
+    // SAFETY: the descriptors opened above, owned by the files from here on; the slave is
+    // kept open as Dire Wolf keeps it, so the pty stays while the device reopens it
+    let (mut tnc, _slave) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+
+    let p = TncParams { port: name.clone(), ..Default::default() };
+    let (tx, events) = mpsc::channel();
+    let mut device = TncDevice::open(TncKind::Kiss, p.clone(), EventSink::new(1, tx));
+    let next = || events.recv_timeout(Duration::from_secs(5)).expect("event").event;
+    loop {
+        match next() {
+            DeviceEvent::Status { status: DeviceStatus::Ready, .. } => break,
+            DeviceEvent::Status { status: DeviceStatus::Error, detail } => panic!("{detail}"),
+            _ => {}
+        }
+    }
+    let read = |tnc: &mut File, n: usize| {
+        let mut v = vec![0u8; n];
+        tnc.read_exact(&mut v).unwrap();
+        v
+    };
+    let init = kiss::init_sequence(&p);
+    assert_eq!(read(&mut tnc, init.len()), init);
+    // a frame with the bytes a terminal would change: CR, LF, ^C, ^D, DEL
+    let mut f = frame();
+    f.extend_from_slice(&[0x0D, 0x0A, 0x03, 0x04, 0x7F, 0x11, 0x13]);
+    let wire = kiss::encode(0, 0, &f);
+    tnc.write_all(&wire).unwrap();
+    assert_eq!(next(), DeviceEvent::Frame(f.clone()));
+    assert!(device.send(vec![f]));
+    // nothing echoed before the frame
+    assert_eq!(read(&mut tnc, wire.len()), wire);
+    device.close();
+    while next() != DeviceEvent::Closed {}
+}
+
+/// A FIFO as port: opened for reading and writing it carries the bytes unchanged and in order,
+/// here back to the same link, and a read without bytes times out instead of failing.
+#[cfg(unix)]
+#[test]
+fn a_fifo_carries_bytes() {
+    let dir = std::env::temp_dir().join(format!("paxon-fifo-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("tnc");
+    let c = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+    // SAFETY: a 0-terminated path
+    assert_eq!(unsafe { libc::mkfifo(c.as_ptr(), 0o600) }, 0);
+    let Link { mut reader, mut writer, .. } =
+        open_serial(path.to_str().unwrap(), 9600, Rts::On, Duration::from_millis(20))
+            .expect("open the FIFO");
+    let mut buf = [0u8; 64];
+    let quiet = reader.read(&mut buf);
+    assert!(
+        matches!(&quiet, Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)),
+        "{quiet:?}"
+    );
+    let data: Vec<u8> = (0..=255u8).collect();
+    write_all(&mut *writer, &data).unwrap();
+    let mut got = Vec::new();
+    while got.len() < data.len() {
+        match reader.read(&mut buf) {
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {}
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert_eq!(got, data);
+    drop((reader, writer));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// A KISS TNC behind a named pipe, as test setups use it instead of a serial port.
 #[cfg(windows)]
 #[test]
