@@ -333,21 +333,27 @@ fn control_mouse(
         (Kind::Console(_), _) => {
             let view = crate::console::View::new(r, &face);
             let b = c.console_mut()?;
-            let repaint = match action {
-                MouseAction::Down(btn) => b.mouse_down(&view, x, y, btn, clicks),
+            let out = match action {
+                MouseAction::Down(btn) => crate::console::Response {
+                    repaint: b.mouse_down(&view, x, y, btn, clicks),
+                    action: None,
+                },
                 MouseAction::Move => b.mouse_move(&view, x, y),
                 MouseAction::Up(btn) => b.mouse_up(&view, x, y, btn),
             };
-            if let Some(line) = b.take_gutter_click() {
-                return Some(vec![Event::GutterClick(Source::of(c), line)]);
-            }
-            if let Some(url) = b.take_link_click() {
-                return Some(vec![Event::OpenLink(Source::of(c), url)]);
-            }
-            if let Some(text) = b.take_drag_out() {
-                return Some(vec![Event::DragText(Source::of(c), text)]);
-            }
-            return repaint.then(Vec::new);
+            let source = Source::of(c);
+            return match out.action {
+                Some(crate::console::Action::GutterClick(line)) => {
+                    Some(vec![Event::GutterClick(source, line)])
+                }
+                Some(crate::console::Action::OpenLink(url)) => {
+                    Some(vec![Event::OpenLink(source, url)])
+                }
+                Some(crate::console::Action::DragText(text)) => {
+                    Some(vec![Event::DragText(source, text)])
+                }
+                None => out.repaint.then(Vec::new),
+            };
         }
         _ => return None,
     };

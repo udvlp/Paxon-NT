@@ -280,12 +280,12 @@ fn scroll_bar_drag_and_arrows() {
     // drag the thumb to the top
     let thumb = scrollbar::layout(bar, true, &buf.range(&v)).thumb.unwrap();
     buf.mouse_down(&v, bar.x + 8, thumb.y + 2, MouseButton::Left, 1);
-    assert!(buf.mouse_move(&v, bar.x + 8, -50));
+    assert!(buf.mouse_move(&v, bar.x + 8, -50).repaint);
     assert_eq!(buf.origin(&v), 0);
     buf.mouse_up(&v, bar.x + 8, -50, MouseButton::Left);
     assert!(!buf.bar.captured());
     // hot: the mouse over the bar shows the arrows
-    assert!(buf.mouse_move(&v, bar.x + 8, 60));
+    assert!(buf.mouse_move(&v, bar.x + 8, 60).repaint);
     assert!(buf.bar.hot);
     assert!(buf.mouse_leave());
 }
@@ -298,7 +298,7 @@ fn selecting_with_the_mouse() {
     // from line 1 of the window, column 2, to line 3, column 5 (cells: x = 14 + col * 8)
     assert!(buf.mouse_down(&v, 14 + 2 * 8, 14 + 3, MouseButton::Left, 1));
     assert_eq!(buf.caret(&v), (2, origin + 1));
-    assert!(buf.mouse_move(&v, 14 + 5 * 8, 3 * 14 + 3));
+    assert!(buf.mouse_move(&v, 14 + 5 * 8, 3 * 14 + 3).repaint);
     assert_eq!(buf.caret(&v), (5, origin + 3));
     let s = buf.selection().unwrap();
     assert_eq!(s, Selection { left: 2, top: origin + 1, right: 4, bottom: origin + 3 });
@@ -325,7 +325,7 @@ fn selecting_with_the_mouse() {
     // a click on the selection unselects on release
     buf.mouse_down(&v, 14 + 8, 14 + 1, MouseButton::Left, 1);
     assert!(buf.selection().is_some());
-    assert!(buf.mouse_up(&v, 14 + 8, 14 + 1, MouseButton::Left));
+    assert!(buf.mouse_up(&v, 14 + 8, 14 + 1, MouseButton::Left).repaint);
     assert_eq!(buf.selection(), None);
     assert_eq!(buf.selected_text(), "");
 }
@@ -341,15 +341,13 @@ fn pressing_on_the_selection_and_moving_drags_it_out() {
     assert!(!text.is_empty());
     // pressed on the selection: 7 pixels are no drag yet, 8 are (on Windows)
     buf.mouse_down(&v, 14 + 3 * 8, 14 + 3, MouseButton::Left, 1);
-    buf.mouse_move(&v, 14 + 3 * 8 + 7, 14 + 3);
-    assert_eq!(buf.take_drag_out(), None);
-    buf.mouse_move(&v, 14 + 3 * 8, 14 + 3 + 8);
-    let dragged = buf.take_drag_out();
-    assert_eq!(buf.take_drag_out(), None);
+    assert_eq!(buf.mouse_move(&v, 14 + 3 * 8 + 7, 14 + 3).action, None);
+    let dragged = buf.mouse_move(&v, 14 + 3 * 8, 14 + 3 + 8).action;
+    assert_eq!(buf.mouse_move(&v, 14 + 3 * 8, 14 + 3 + 9).action, None);
     // the release after the drag keeps the selection
     buf.mouse_up(&v, 14 + 3 * 8, 14 + 3 + 8, MouseButton::Left);
     if cfg!(windows) {
-        assert_eq!(dragged, Some(text.clone()));
+        assert_eq!(dragged, Some(Action::DragText(text.clone())));
         assert_eq!(buf.selected_text(), text);
     } else {
         assert_eq!(dragged, None);
@@ -362,7 +360,7 @@ fn selecting_above_the_window_scrolls() {
     let v = view();
     let mut buf = sample(100);
     buf.mouse_down(&v, 14 + 8, 3 * 14, MouseButton::Left, 1);
-    assert!(buf.mouse_move(&v, 14 + 8, -5));
+    assert!(buf.mouse_move(&v, 14 + 8, -5).repaint);
     assert_eq!(buf.origin(&v), 88);
     assert!(buf.repeat(Instant::now(), &v, 14 + 8, -5));
     assert_eq!(buf.origin(&v), 85);
@@ -578,7 +576,7 @@ fn a_double_click_selects_the_word() {
     assert_eq!(buf.selection(), Some(Selection { left: 0, top: 2, right: 7, bottom: 2 }));
     assert_eq!(buf.caret(&v), (8, 2));
     // moving with the button still down keeps the word
-    assert!(!buf.mouse_move(&v, x + 40, y));
+    assert!(!buf.mouse_move(&v, x + 40, y).repaint);
     buf.mouse_up(&v, x + 40, y, MouseButton::Left);
     assert_eq!(buf.selected_text(), "DB0XYZ-1");
     let (x, y) = at(11);
@@ -709,8 +707,8 @@ fn a_web_address_goes_on_in_a_wrapped_line() {
     let x = GUTTER + 3 * 8 + 3;
     assert_eq!(buf.link_at(&v, x, y).as_deref(), Some("https://paxon.app/help/a.html"));
     buf.mouse_down(&v, x, y, MouseButton::Left, 1);
-    buf.mouse_up(&v, x, y, MouseButton::Left);
-    assert_eq!(buf.take_link_click().as_deref(), Some("https://paxon.app/help/a.html"));
+    let url = "https://paxon.app/help/a.html".to_string();
+    assert_eq!(buf.mouse_up(&v, x, y, MouseButton::Left).action, Some(Action::OpenLink(url)));
 }
 
 #[test]
@@ -729,29 +727,23 @@ fn a_click_on_a_web_address_opens_it() {
     assert_eq!(buf.link_at(&v, 3, y), None);
 
     buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
-    buf.mouse_up(&v, at(10), y, MouseButton::Left);
-    assert_eq!(buf.take_link_click().as_deref(), Some("https://paxon.app/help.html"));
-    assert_eq!(buf.take_link_click(), None);
+    let url = "https://paxon.app/help.html".to_string();
+    assert_eq!(buf.mouse_up(&v, at(10), y, MouseButton::Left).action, Some(Action::OpenLink(url)));
     // dragged over it: selected, not opened
     buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
     buf.mouse_move(&v, at(20), y);
-    buf.mouse_up(&v, at(20), y, MouseButton::Left);
-    assert_eq!(buf.take_link_click(), None);
+    assert_eq!(buf.mouse_up(&v, at(20), y, MouseButton::Left).action, None);
     assert_eq!(buf.selected_text(), "s://paxon.");
     // pressed on it, released off it: not opened
     buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
-    buf.mouse_up(&v, at(10), y + 14, MouseButton::Left);
-    assert_eq!(buf.take_link_click(), None);
+    assert_eq!(buf.mouse_up(&v, at(10), y + 14, MouseButton::Left).action, None);
     // a double click selects the word, the right button only moves the caret
     buf.mouse_down(&v, at(10), y, MouseButton::Left, 1);
     buf.mouse_up(&v, at(10), y, MouseButton::Left);
-    buf.take_link_click();
     buf.mouse_down(&v, at(10), y, MouseButton::Left, 2);
-    buf.mouse_up(&v, at(10), y, MouseButton::Left);
-    assert_eq!(buf.take_link_click(), None);
+    assert_eq!(buf.mouse_up(&v, at(10), y, MouseButton::Left).action, None);
     buf.mouse_down(&v, at(10), y, MouseButton::Right, 1);
-    buf.mouse_up(&v, at(10), y, MouseButton::Right);
-    assert_eq!(buf.take_link_click(), None);
+    assert_eq!(buf.mouse_up(&v, at(10), y, MouseButton::Right).action, None);
 }
 
 #[test]
@@ -761,13 +753,11 @@ fn a_click_in_the_gutter_reports_its_line() {
     let origin = buf.origin(&v) as i32;
     buf.mouse_down(&v, 5, 2 * 14 + 3, MouseButton::Left, 1);
     assert_eq!(buf.caret(&v), (0, origin + 2));
-    buf.mouse_up(&v, 5, 2 * 14 + 3, MouseButton::Left);
-    assert_eq!(buf.take_gutter_click(), Some(origin + 2));
-    assert_eq!(buf.take_gutter_click(), None);
+    let up = buf.mouse_up(&v, 5, 2 * 14 + 3, MouseButton::Left);
+    assert_eq!(up.action, Some(Action::GutterClick(origin + 2)));
     // in the text: none
     buf.mouse_down(&v, 50, 3, MouseButton::Left, 1);
-    buf.mouse_up(&v, 50, 3, MouseButton::Left);
-    assert_eq!(buf.take_gutter_click(), None);
+    assert_eq!(buf.mouse_up(&v, 50, 3, MouseButton::Left).action, None);
 }
 
 #[test]

@@ -184,8 +184,6 @@ pub struct Buffer {
     selecting: bool,
     /// The left button went down on the selection, at this point (`DragStartingPoint`).
     on_selection: Option<(i32, i32)>,
-    /// Selected text to drag out of the console, not yet taken (`take_drag_out`).
-    drag_out: Option<String>,
     /// The vertical scroll bar.
     pub bar: ScrollBar,
     /// Wheel movement not yet scrolled.
@@ -197,12 +195,8 @@ pub struct Buffer {
     heads: VecDeque<LineHeader>,
     /// The number of the last line begun.
     last_abs_no: u32,
-    /// The line of a click in the gutter not yet reported.
-    gutter_click: Option<i32>,
     /// The web address the left button went down on (a single click).
     link_press: Option<String>,
-    /// The web address clicked, not yet reported (`take_link_click`).
-    link_click: Option<String>,
     /// The hint over the gutter: the text for a line written at `time` (see
     /// `LineHeader::time`); `None`: no hint.
     pub gutter_hint: Option<fn(i64) -> String>,
@@ -218,6 +212,24 @@ pub struct Buffer {
     /// The lines changed since `take_changes`, as `scrolled` + index at the time; or all.
     changed: std::collections::BTreeSet<u64>,
     changed_all: bool,
+}
+
+/// What a mouse action in the console asks of the program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// A click in the gutter, on this line.
+    GutterClick(i32),
+    /// A click on a web address: it is to be opened.
+    OpenLink(String),
+    /// The selected text is dragged out of the console (an OLE drag).
+    DragText(String),
+}
+
+/// The answer of the console to a mouse move or release.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Response {
+    pub repaint: bool,
+    pub action: Option<Action>,
 }
 
 /// What [`Buffer::take_changes`] returns.
@@ -308,15 +320,12 @@ impl Buffer {
             anchor: None,
             selecting: false,
             on_selection: None,
-            drag_out: None,
             bar: ScrollBar::default(),
             wheel_rest: 0,
             caret: None,
             heads: vec![LineHeader::default(); rows.max(1)].into(),
             last_abs_no: 0,
-            gutter_click: None,
             link_press: None,
-            link_click: None,
             gutter_hint: None,
             text_hint: None,
             search: None,
@@ -1077,7 +1086,7 @@ impl Buffer {
     /// The mouse moved to (`x`, `y`). While selecting, extends the selection and scrolls when
     /// the mouse is above or below the text (call again from a timer, about every 20 ms, while
     /// the mouse rests there). Returns whether to repaint.
-    pub fn mouse_move(&mut self, view: &View, x: i32, y: i32) -> bool {
+    pub fn mouse_move(&mut self, view: &View, x: i32, y: i32) -> Response {
         let range = self.range(view);
         let bar = if view.scrolls(self) {
             self.bar.mouse_move(view.bar_rect(), true, &range, x, y)
@@ -1085,9 +1094,11 @@ impl Buffer {
             Default::default()
         };
         if self.bar.captured() {
-            return bar.scroll.is_some_and(|s| self.apply(view, s)) | bar.repaint;
+            let repaint = bar.scroll.is_some_and(|s| self.apply(view, s)) | bar.repaint;
+            return Response { repaint, action: None };
         }
         let mut repaint = bar.repaint;
+        let mut action = None;
         // pressed on the selection and moved 8 pixels: the selected text is dragged out (on
         // Windows, where the program can be a drag source); the selection stays
         if let Some((px, py)) = self.on_selection
@@ -1096,7 +1107,7 @@ impl Buffer {
         {
             self.on_selection = None;
             let text = self.selected_text();
-            self.drag_out = (!text.is_empty()).then_some(text);
+            action = (!text.is_empty()).then_some(Action::DragText(text));
         }
         if self.selecting {
             let (xt, yt) = self.cell(view, x, y);
@@ -1109,7 +1120,7 @@ impl Buffer {
                 repaint |= self.scroll_to(view, origin + SELECT_SCROLL);
             }
         }
-        repaint
+        Response { repaint, action }
     }
 
     /// Auto-repeat while a mouse button is held (call from a timer): the scroll bar's arrows
@@ -1122,28 +1133,28 @@ impl Buffer {
                 .repeat(now, view.bar_rect(), true, &range, x, y)
                 .is_some_and(|s| self.apply(view, s));
         }
-        self.selecting && self.mouse_move(view, x, y)
+        self.selecting && self.mouse_move(view, x, y).repaint
     }
 
-    /// A mouse button went up. Returns whether to repaint.
-    pub fn mouse_up(&mut self, view: &View, x: i32, y: i32, button: MouseButton) -> bool {
+    /// A mouse button went up: a click in the gutter or on a web address asks for its action.
+    pub fn mouse_up(&mut self, view: &View, x: i32, y: i32, button: MouseButton) -> Response {
         if button != MouseButton::Left {
-            return false;
+            return Response::default();
         }
-        // released over the gutter, not from the scroll bar, reports the line there (see
-        // `take_gutter_click`)
-        if !self.bar.captured() && x - view.r.x <= GUTTER {
-            let yt = ((y - view.r.y + self.origin(view) as i32 * view.ch) / view.ch)
-                .clamp(0, self.rows as i32 - 1);
-            self.gutter_click = Some(yt);
-        }
+        let mut action = None;
         // released on the web address it went down on, nothing selected: it is opened
         if let Some(url) = self.link_press.take()
             && !self.bar.captured()
             && self.selected_text().is_empty()
             && self.link_at(view, x, y).as_ref() == Some(&url)
         {
-            self.link_click = Some(url);
+            action = Some(Action::OpenLink(url));
+        }
+        // released over the gutter, not from the scroll bar, reports the line there
+        if !self.bar.captured() && x - view.r.x <= GUTTER {
+            let yt = ((y - view.r.y + self.origin(view) as i32 * view.ch) / view.ch)
+                .clamp(0, self.rows as i32 - 1);
+            action = Some(Action::GutterClick(yt));
         }
         let mut repaint = self.bar.mouse_up();
         self.selecting = false;
@@ -1151,27 +1162,12 @@ impl Buffer {
             // a click on the selection (no drag) unselects
             repaint |= self.selection.take().is_some();
         }
-        repaint
+        Response { repaint, action }
     }
 
     /// The mouse left the console.
     pub fn mouse_leave(&mut self) -> bool {
         self.bar.mouse_leave()
-    }
-
-    /// The line of the last click in the gutter, once.
-    pub fn take_gutter_click(&mut self) -> Option<i32> {
-        self.gutter_click.take()
-    }
-
-    /// The web address of the last click on one, once.
-    pub fn take_link_click(&mut self) -> Option<String> {
-        self.link_click.take()
-    }
-
-    /// The selected text to drag out of the console (an OLE drag), once.
-    pub fn take_drag_out(&mut self) -> Option<String> {
-        self.drag_out.take()
     }
 
     // --- keyboard ---
@@ -1197,8 +1193,7 @@ impl Buffer {
     pub fn caret_line_down(&mut self, view: &View) -> bool {
         let (_, y) = self.caret(view);
         let moved = self.set_caret(0, y);
-        let mut clip = crate::edit::MemoryClipboard::default();
-        self.key(view, Key::Down, Mods::default(), &mut clip).unwrap_or(false) | moved
+        self.caret_key(view, Key::Down, Mods::default()).unwrap_or(false) | moved
     }
 
     /// Length of line `y`.
@@ -1221,11 +1216,16 @@ impl Buffer {
         if mods.alt {
             return None;
         }
-        let ctrl = mods.ctrl;
-        if ctrl && !mods.shift && matches!(key, Key::Char('c' | 'C') | Key::Insert) {
+        if mods.ctrl && !mods.shift && matches!(key, Key::Char('c' | 'C') | Key::Insert) {
             self.copy(clip);
             return Some(false);
         }
+        self.caret_key(view, key, mods)
+    }
+
+    /// The keys of [`Buffer::key`] that move the caret, scroll or select.
+    fn caret_key(&mut self, view: &View, key: Key, mods: Mods) -> Option<bool> {
+        let ctrl = mods.ctrl;
         let before = (self.caret, self.selection, self.back, self.anchor);
         let old = self.caret(view);
         let (mut cx, mut cy) = old;
