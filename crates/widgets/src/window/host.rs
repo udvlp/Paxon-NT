@@ -206,10 +206,20 @@ impl FormWindow {
     }
 }
 
+/// How far the start of the program is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Startup {
+    /// `AppEvent::Preparing` is to come (again) before the main window gets its own.
+    Preparing,
+    /// `Preparing` has been sent; the main window is to come.
+    Prepared,
+    /// The main window has its window.
+    Running,
+}
+
 pub(super) struct Host<'f, H> {
     pub(super) fonts: &'f Fonts,
-    /// `AppEvent::Preparing` has been sent.
-    pub(super) prepared: bool,
+    pub(super) startup: Startup,
     pub(super) handler: H,
     pub(super) forms: Forms,
     pub(super) windows: HashMap<FormId, FormWindow>,
@@ -658,22 +668,24 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 .collect();
             // forms opened before the main window has one (AppEvent::Starting): theirs come
             // first and are drawn at once (the splash screen)
-            let early = !self.windows.contains_key(&self.main);
+            let early = self.startup != Startup::Running;
             new.sort_by_key(|&id| id == self.main);
             for id in new {
                 // the forms of `Starting` are drawn; the rest of the start before the main
                 // window (what it opened or closed is looked at again)
-                if id == self.main && !self.prepared {
+                if id == self.main && self.startup == Startup::Preparing {
                     // the forms closed meanwhile go first (a window of a step of the start)
                     if !self.forms.closing.is_empty() {
                         break;
                     }
-                    self.prepared = true;
+                    self.startup = Startup::Prepared;
                     if let Flow::Close(r) = self.call(id, AppEvent::Preparing) {
                         self.forms.request_close(id, r);
                     }
                     // the forms opened now get their windows first, then it comes again
-                    self.prepared = !std::mem::take(&mut self.forms.prepare_again);
+                    if std::mem::take(&mut self.forms.prepare_again) {
+                        self.startup = Startup::Preparing;
+                    }
                     continue 'settle;
                 }
                 if let Err(e) = self.open_window(el, id) {
@@ -681,7 +693,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     el.exit();
                     return;
                 }
-                if early && id != self.main {
+                if id == self.main {
+                    self.startup = Startup::Running;
+                } else if early {
                     self.paint(id);
                 }
             }

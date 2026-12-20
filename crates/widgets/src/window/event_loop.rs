@@ -16,7 +16,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
 use super::forms::{Context, Forms};
-use super::host::Host;
+use super::host::{Host, Startup};
 use super::input::{has_caret, mods_of, printable};
 use super::{
     AppEvent, CARET_BLINK, Error, Flow, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
@@ -418,7 +418,7 @@ where
     let main = forms.open(main, None, false);
     let mut host = Host {
         fonts,
-        prepared: false,
+        startup: Startup::Preparing,
         handler,
         forms,
         windows: HashMap::new(),
