@@ -131,6 +131,33 @@ impl Link {
     }
 }
 
+/// What the TNC told about itself at the start.
+#[derive(Debug, Clone)]
+struct TncInfo {
+    /// "TNC2", "TNC3", "PTC-II", "PTC-IIe" or "Hostmode": the name of its radio ports.
+    device_name: String,
+    /// The highest channel number ("Y").
+    channel_count: u8,
+    /// Extended hostmode: "G" on channel 255 names the channels with something to say.
+    extended: bool,
+    /// FRACK is given in milliseconds.
+    millisec: bool,
+    /// The channel of the Pactor port (PTC).
+    pactor: Option<u8>,
+}
+
+impl Default for TncInfo {
+    fn default() -> Self {
+        TncInfo {
+            device_name: "Hostmode".to_string(),
+            channel_count: 0,
+            extended: false,
+            millisec: false,
+            pactor: None,
+        }
+    }
+}
+
 /// The device thread's state once the port is open.
 pub struct Host<P: Port> {
     port: P,
@@ -155,11 +182,7 @@ pub struct Host<P: Port> {
     own_calls: Vec<String>,
     restored: Vec<super::RestoredLink>,
 
-    device_name: String,
-    channel_count: u8,
-    extended: bool,
-    millisec: bool,
-    pactor: Option<u8>,
+    tnc: TncInfo,
     /// Polling rounds since the last full check of all channels.
     rounds_since_full: u32,
     /// The next round checks all channels (after the start and a resync).
@@ -199,11 +222,7 @@ impl<P: Port> Host<P> {
             own_calls: interleave_calls(&startup.own_calls),
             own_calls_given: startup.own_calls,
             restored: startup.restored,
-            device_name: "Hostmode".to_string(),
-            channel_count: 0,
-            extended: false,
-            millisec: false,
-            pactor: None,
+            tnc: TncInfo::default(),
             rounds_since_full: 0,
             force_full: true,
             resync_count: 0,
@@ -535,29 +554,29 @@ impl<P: Port> Host<P> {
         self.status_init(Detail::SendingInit);
         let version = self.cmd(0, "V")?.text();
         let fw = text::firmware(&version);
-        self.device_name = fw.name.to_string();
-        self.millisec = fw.millisec;
+        self.tnc.device_name = fw.name.to_string();
+        self.tnc.millisec = fw.millisec;
         let ports = self.find_ports(fw.ptc)?;
 
         let g = self.cmd(POLL_CHANNEL, "G")?;
-        self.extended = g.code == frame::MESSAGE;
-        self.debug(if self.extended { "Extended Hostmode." } else { "Standard Hostmode." });
+        self.tnc.extended = g.code == frame::MESSAGE;
+        self.debug(if self.tnc.extended { "Extended Hostmode." } else { "Standard Hostmode." });
 
         self.debug("Initialisiere TNC...");
         self.init_pending = true;
         self.set_monitor()?;
-        self.channel_count = self.set_own_callsigns(true)?;
-        self.debug(format!("TNC hat {} Kanäle.", self.channel_count));
+        self.tnc.channel_count = self.set_own_callsigns(true)?;
+        self.debug(format!("TNC hat {} Kanäle.", self.tnc.channel_count));
 
         self.sink.device(DeviceEvent::Opened {
-            radio_name: self.device_name.clone(),
+            radio_name: self.tnc.device_name.clone(),
             radio_id: self.radio_id(""),
         });
         self.event(LinkEvent::Info {
-            device_name: self.device_name.clone(),
+            device_name: self.tnc.device_name.clone(),
             version,
             ports,
-            pactor_channel: self.pactor.map(u16::from),
+            pactor_channel: self.tnc.pactor.map(u16::from),
         });
         self.status_ready();
 
@@ -575,9 +594,9 @@ impl<P: Port> Host<P> {
                 self.rounds_since_full += 1;
             }
 
-            let channels: Vec<u8> = if self.extended {
+            let channels: Vec<u8> = if self.tnc.extended {
                 if full {
-                    (1..=self.channel_count).collect()
+                    (1..=self.tnc.channel_count).collect()
                 } else {
                     let r = self.cmd(POLL_CHANNEL, "G")?;
                     if r.code == frame::MESSAGE {
@@ -588,7 +607,7 @@ impl<P: Port> Host<P> {
                     }
                 }
             } else {
-                (0..=self.channel_count).collect()
+                (0..=self.tnc.channel_count).collect()
             };
             for ch in channels {
                 self.poll_channel(ch, full)?;
@@ -598,7 +617,7 @@ impl<P: Port> Host<P> {
             if state_check {
                 last_state = Instant::now();
             }
-            for ch in 0..=self.channel_count {
+            for ch in 0..=self.tnc.channel_count {
                 if self.links.contains_key(&ch) {
                     self.service_link(ch, state_check)?;
                 }
@@ -613,7 +632,7 @@ impl<P: Port> Host<P> {
     fn find_ports(&mut self, ptc: bool) -> Res<Vec<RadioPort>> {
         let mut ports: [Option<RadioPort>; 8] = Default::default();
         let mut found = false;
-        self.pactor = None;
+        self.tnc.pactor = None;
         if ptc {
             let r = self.cmd(0, "%P9")?;
             if r.code == frame::ERROR && starts_text(&r.text(), "INVALID") {
@@ -625,7 +644,7 @@ impl<P: Port> Host<P> {
                     }
                     if let Some(s) = self.ptc_port_name()? {
                         *slot = Some(RadioPort {
-                            name: format!("{} {s}", self.device_name),
+                            name: format!("{} {s}", self.tnc.device_name),
                             handle: RadioId::Port(n as u8 + 1),
                             id: self.radio_id(&(n + 1).to_string()),
                         });
@@ -634,10 +653,10 @@ impl<P: Port> Host<P> {
                 }
             } else {
                 self.debug("Gerätetyp: PTC-IIe");
-                self.device_name = "PTC-IIe".to_string();
+                self.tnc.device_name = "PTC-IIe".to_string();
                 let s = self.ptc_port_name()?.unwrap_or_default();
                 ports[0] = Some(RadioPort {
-                    name: format!("{} {s}", self.device_name),
+                    name: format!("{} {s}", self.tnc.device_name),
                     handle: RadioId::Only,
                     id: self.radio_id("0"),
                 });
@@ -646,15 +665,15 @@ impl<P: Port> Host<P> {
             for j in 1..=250u8 {
                 let r = self.cmd(j, "%T")?;
                 if r.code == frame::MESSAGE {
-                    self.pactor = Some(j);
+                    self.tnc.pactor = Some(j);
                     break;
                 } else if r.code != frame::OK {
                     break;
                 }
             }
-            if self.pactor.is_some() {
+            if self.tnc.pactor.is_some() {
                 ports[7] = Some(RadioPort {
-                    name: format!("{} PACTOR", self.device_name),
+                    name: format!("{} PACTOR", self.tnc.device_name),
                     handle: RadioId::PACTOR,
                     id: self.radio_id("255"),
                 });
@@ -666,7 +685,7 @@ impl<P: Port> Host<P> {
                 if r.code <= frame::MESSAGE {
                     let s = if n == 0 { "intern".to_string() } else { format!("Port {n}") };
                     ports[n] = Some(RadioPort {
-                        name: format!("{} {s}", self.device_name),
+                        name: format!("{} {s}", self.tnc.device_name),
                         handle: RadioId::Port(n as u8),
                         id: self.radio_id(&n.to_string()),
                     });
@@ -676,12 +695,12 @@ impl<P: Port> Host<P> {
         }
         if !found {
             ports[0] = Some(RadioPort {
-                name: self.device_name.clone(),
+                name: self.tnc.device_name.clone(),
                 handle: RadioId::Only,
                 id: self.radio_id(""),
             });
         }
-        self.debug(format!("Pactor-Channel: {:?}", self.pactor));
+        self.debug(format!("Pactor-Channel: {:?}", self.tnc.pactor));
         Ok(ports.into_iter().flatten().collect())
     }
 
@@ -729,7 +748,7 @@ impl<P: Port> Host<P> {
             self.count_channels()?
         } else {
             let last = self.assign_calls(&calls, all)?;
-            if let Some(p) = self.pactor {
+            if let Some(p) = self.tnc.pactor {
                 self.cmd(p, &format!("I{}", calls[0]))?;
             }
             if !all {
@@ -798,7 +817,7 @@ impl<P: Port> Host<P> {
 
     /// "G" on a channel until it has nothing more.
     fn poll_channel(&mut self, ch: u8, full: bool) -> Res<()> {
-        if ch > self.channel_count {
+        if ch > self.tnc.channel_count {
             for _ in 0..7 {
                 if self.transact(ch, true, b"G")?.is_none() {
                     self.resync()?;
@@ -935,7 +954,8 @@ impl<P: Port> Host<P> {
             LinkMessage::Connected => {
                 let mut u = text::connect_path(&rest);
                 if u.is_empty() {
-                    u = if self.pactor == Some(ch) { "PactorMonitor" } else { "???" }.to_string();
+                    u = if self.tnc.pactor == Some(ch) { "PactorMonitor" } else { "???" }
+                        .to_string();
                 }
                 self.connection_established(ch, &u, true)?;
             }
@@ -1042,7 +1062,7 @@ impl<P: Port> Host<P> {
                 max_frame = Some(q);
             }
             if let Some(q) = self.number(ch, b"F")? {
-                frack = Some(text::frack_seconds(q, self.millisec));
+                frack = Some(text::frack_seconds(q, self.tnc.millisec));
             }
         }
         let Some(l) = self.links.get_mut(&ch) else {
@@ -1297,7 +1317,7 @@ impl<P: Port> Host<P> {
             return Ok(());
         }
 
-        if let Some(pc) = self.pactor
+        if let Some(pc) = self.tnc.pactor
             && port == RadioId::PACTOR
         {
             let t = self.cmd(pc, "C")?.text();
@@ -1337,8 +1357,8 @@ impl<P: Port> Host<P> {
         let mut result = Err(ConnectError::DeviceError);
         let mut found = false;
         let mut channel_error = false;
-        for ch in (1..=self.channel_count).rev() {
-            if self.pactor == Some(ch) {
+        for ch in (1..=self.tnc.channel_count).rev() {
+            if self.tnc.pactor == Some(ch) {
                 continue;
             }
             let r = self.cmd(ch, "C")?;
@@ -1390,7 +1410,7 @@ impl<P: Port> Host<P> {
         // every channel answered "C" with a link: all are busy
         if !found
             && !channel_error
-            && self.channel_count >= 1
+            && self.tnc.channel_count >= 1
             && result == Err(ConnectError::DeviceError)
         {
             result = Err(ConnectError::NoFreeChannel);
