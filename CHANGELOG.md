@@ -5,6 +5,21 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4039 (Build 4039, 2026-12-20)
+
+Changes since 4.0.4038.
+
+- The window has the system's frame again on every system, with the program's icon. The core
+  switcher (a computer symbol and the core's short name, with the list of cores) and the
+  devices' symbol (a click opens View › Device status) sit at the right end of the menu bar;
+  the status bar no longer shows the devices.
+- The channel active when Paxon ends is active again at the next start.
+- Linux on X11: the main window no longer grows by its frame at every start.
+- Linux on Wayland (GNOME): a dialog of a fixed size keeps its size; the colour dialog lost its
+  OK and Cancel buttons under the title bar's height.
+- Windows: the setup and the uninstaller run silently (`/S`) wait up to a minute for a running
+  Paxon and then end with exit code 2, instead of asking a question nobody sees.
+
 ## Paxon NT 4.0.4038 (Build 4038, 2026-12-20)
 
 Changes since 4.0.4034 (the pre-releases 4.0.4035 to 4.0.4037 are included).
