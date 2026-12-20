@@ -372,12 +372,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     match mode {
         Mode::Version => {
-            println!(
-                "Paxon {} (Build {})\n{}",
-                version::VERSION,
-                version::BUILD,
-                version::COPYRIGHT
-            );
+            println!("{}", version::version_text());
         }
         Mode::Run { config, import } => {
             // the texts in the language of --lang (the program's own setting comes in

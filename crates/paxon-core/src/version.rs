@@ -46,6 +46,12 @@ pub const COPYRIGHT_YEAR: &str = copyright_year!();
 pub const COPYRIGHT: &str =
     concat!("1996-", copyright_year!(), " Ulf Haueisen, Frankfurt, Germany. MIT License.");
 
+/// What `--version` prints, the same for `paxon` and `paxon-core`: the release version with
+/// its build ("Paxon NT 4.0.4037") and the copyright line.
+pub fn version_text() -> String {
+    format!("Paxon NT {RELEASE}\n{COPYRIGHT}")
+}
+
 /// The build number of the version's third part; the build fails for anything but digits
 /// (a pre-release or build suffix is no version of Paxon) or a build out of the range of a
 /// file version part.

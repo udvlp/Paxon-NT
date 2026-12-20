@@ -173,6 +173,17 @@ fn connected(channel: usize) -> impl Fn(&Event) -> bool {
     move |e| matches!(e, Event::Channel { info: i } if i.channel == channel && i.status == ConnStatus::Connected)
 }
 
+/// `paxon-core --version` names the release with its build, as `paxon --version` does.
+#[test]
+fn the_version_has_the_build() {
+    let out = Process::new(env!("CARGO_BIN_EXE_paxon-core")).arg("--version").output().unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    let first = text.lines().next().unwrap_or_default();
+    assert_eq!(first, format!("Paxon NT {}", paxon_core::version::RELEASE));
+    assert!(first.ends_with(&paxon_core::version::BUILD.to_string()), "{first}");
+}
+
 #[test]
 fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     let dir = tempfile::tempdir().unwrap();

@@ -122,7 +122,7 @@ pub fn exit_code() -> u8 {
         }
     };
     if args.version {
-        println!("{}", version::PRODUCT);
+        println!("{}", version::version_text());
         return SUCCESS;
     }
     if let Some(file) = args.apply_update.clone() {
