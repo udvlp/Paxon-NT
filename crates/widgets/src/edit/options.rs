@@ -9,6 +9,25 @@ pub enum CharCase {
     Lower,
 }
 
+impl CharCase {
+    /// `c` in this case, one char for one as Windows maps it: a letter whose upper case has more
+    /// chars stays as it is (ß, the ligatures), İ lowers to i.
+    pub fn apply(self, c: char) -> char {
+        match self {
+            CharCase::Normal => c,
+            CharCase::Upper => {
+                let mut u = c.to_uppercase();
+                match (u.next(), u.next()) {
+                    (Some(one), None) => one,
+                    _ => c,
+                }
+            }
+            // Only İ lowers to more than one char (i and a combining dot); its simple one is i.
+            CharCase::Lower => c.to_lowercase().next().unwrap_or(c),
+        }
+    }
+}
+
 /// The properties that decide how a control edits (defaults in `single_line` and `memo`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {

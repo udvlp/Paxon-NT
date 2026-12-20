@@ -322,47 +322,33 @@ fn char_case() {
     let mut t = T::edit("");
     t.opts.char_case = CharCase::Upper;
     t.typ("abß");
-    assert_eq!(t.text, "ABSS");
+    assert_eq!(t.text, "ABß");
 }
 
-/// Letters whose other case is longer: the caret goes behind all of it, the change reports
-/// the chars put in, undo brings back the text before, and the maximum length holds.
+/// One char for one, as Windows maps the case: ß and the ligatures stay, İ lowers to i; the
+/// caret, the change, undo and the maximum length count the chars typed.
 #[test]
-fn char_case_that_changes_the_length() {
+fn char_case_keeps_the_length() {
     let mut t = T::edit("");
     t.opts.char_case = CharCase::Upper;
     let r = t.typ("ß");
-    assert_eq!((t.text.as_str(), t.sel()), ("SS", (2, 2)));
-    assert_eq!(r.splice, Some(Splice { start: 0, removed: 0, inserted: 2 }));
-    // in the middle, over a selection, and pasted
-    t.at(1).typ("aß");
-    assert_eq!((t.text.as_str(), t.st.caret), ("SASSS", 4));
+    assert_eq!((t.text.as_str(), t.sel()), ("ß", (1, 1)));
+    assert_eq!(r.splice, Some(Splice { start: 0, removed: 0, inserted: 1 }));
     t.st.anchor = 0;
-    t.clip.0 = Some("straße".into());
+    t.clip.0 = Some("straße ﬁ".into());
     t.ctrl(Key::Char('v'));
-    assert_eq!((t.text.as_str(), t.st.caret), ("STRASSES", 7));
+    assert_eq!((t.text.as_str(), t.st.caret), ("STRAßE ﬁ", 8));
     t.ctrl(Key::Char('z'));
-    assert_eq!(t.text, "SASSS");
-    // the maximum length counts the upper case text
+    assert_eq!(t.text, "ß");
     let mut m = T::edit("ab");
     m.opts.char_case = CharCase::Upper;
-    m.opts.max_length = 4;
-    m.at(2).typ("ß");
-    assert_eq!(m.text, "abSS");
-    assert!(!m.typ("ß").changed);
-    // ... and a letter goes in whole or not at all: no half of SS
-    for (room, want) in [(0, "SSSS"), (1, ""), (2, "SS"), (3, "SS"), (4, "SSSS")] {
-        let mut m = T::edit("");
-        m.opts.char_case = CharCase::Upper;
-        m.opts.max_length = room;
-        m.typ("ßß");
-        assert_eq!((m.text.as_str(), m.st.caret), (want, want.len()), "{room}");
-    }
-    // lower case: İ is i and a combining dot
+    m.opts.max_length = 3;
+    m.at(2).typ("ßß");
+    assert_eq!(m.text, "abß");
     let mut l = T::edit("");
     l.opts.char_case = CharCase::Lower;
     l.typ("İX");
-    assert_eq!((l.text.as_str(), l.st.caret), ("i\u{307}x", 3));
+    assert_eq!((l.text.as_str(), l.st.caret), ("ix", 2));
 }
 
 /// Tabs: typed ones are control chars and not taken (the Tab key moves the focus), pasted

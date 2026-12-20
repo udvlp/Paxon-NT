@@ -7,8 +7,7 @@ use crate::input::{Key, Mods};
 use super::text::{byte_at, diff, is_blank, limit_len, normalize_newlines};
 use super::view::{Frame, frame, wrap_width};
 use super::{
-    CharCase, Clipboard, Drag, EditState, Group, Layout, LayoutCache, Measure, MenuCommand,
-    Options, Undo,
+    Clipboard, Drag, EditState, Group, Layout, LayoutCache, Measure, MenuCommand, Options, Undo,
 };
 
 /// A change of the text: `removed` chars at `start` were replaced by `inserted` chars.
@@ -503,30 +502,21 @@ impl Editor<'_> {
         if self.opts.read_only {
             return Response::HANDLED;
         }
-        let case = |c: char| -> String {
-            match self.opts.char_case {
-                CharCase::Normal => c.to_string(),
-                CharCase::Upper => c.to_uppercase().collect(),
-                CharCase::Lower => c.to_lowercase().collect(),
-            }
-        };
+        let case = self.opts.char_case;
         let (bs, be) = (byte_at(self.text, start), byte_at(self.text, end));
-        let mut room = match self.opts.max_length {
+        let room = match self.opts.max_length {
             0 => usize::MAX,
             max => max.saturating_sub(limit_len(self.text) - limit_len(&self.text[bs..be])),
         };
-        // A letter whose other case is longer (ß → SS) goes in whole or not at all.
-        let mut ins_cased = String::with_capacity(ins.len());
-        for c in ins.chars() {
-            let cased = case(c);
-            let n = limit_len(&cased);
-            if n > room {
-                break;
-            }
-            room -= n;
-            ins_cased.push_str(&cased);
-        }
-        let ins = ins_cased;
+        let mut used = 0;
+        let ins: String = ins
+            .chars()
+            .map(|c| case.apply(c))
+            .take_while(|&c| {
+                used += if c == '\n' { 2 } else { 1 };
+                used <= room
+            })
+            .collect();
         if ins.is_empty() && start == end {
             return Response::HANDLED;
         }
