@@ -200,8 +200,9 @@ impl App {
         let uploads: Vec<Upload> = self.files.uploads.drain().map(|(_, u)| u).collect();
         let downloads: Vec<Download> = self.files.downloads.drain().map(|(_, d)| d).collect();
         let any = !uploads.is_empty() || !downloads.is_empty();
+        let computer = self.remote_core_name().unwrap_or_default();
         for u in uploads {
-            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, text));
+            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, &computer, text));
         }
         for d in downloads {
             drop(d.file);
@@ -241,6 +242,9 @@ impl App {
         if pick.is_some() {
             ui::set_caption(&mut d, id::TAKE, t::CHOOSE.text());
         }
+        if let Some(w) = d.window_mut() {
+            w.caption = i18n::tr!(t::TITLE, &self.remote_core_name().unwrap_or_default());
+        }
         let request = self.new_request();
         let dialog =
             FilesDialog { path: String::new(), entries: Vec::new(), asked: Some(request), pick };
@@ -258,6 +262,7 @@ impl App {
         entries: Vec<FolderEntry>,
         error: String,
     ) {
+        let computer = self.remote_core_name().unwrap_or_default();
         let Some((form, d)) = self.dialogs.find_mut::<FilesDialog>() else { return };
         if d.asked != Some(request) {
             return;
@@ -278,7 +283,8 @@ impl App {
                 .collect();
             widgets::lists::select_row(lv, None);
         }
-        let shown = if path.is_empty() { t::PLACES_TITLE.text().to_string() } else { path.clone() };
+        let shown =
+            if path.is_empty() { i18n::tr!(t::PLACES_TITLE, &computer) } else { path.clone() };
         ui::set_caption(root, id::PATH, &shown);
         ui::set_caption(root, id::NOTE, &error);
         d.path = path;
@@ -305,7 +311,8 @@ impl App {
         let (size, source) = match opened {
             Ok(o) => o,
             Err(e) => {
-                self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &name, &e.to_string()));
+                let computer = self.remote_core_name().unwrap_or_default();
+                self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &name, &computer, &e.to_string()));
                 return true;
             }
         };
@@ -327,7 +334,8 @@ impl App {
     fn next_piece(&mut self, cx: &mut Context, mut u: Upload) {
         let mut data = Vec::with_capacity(PIECE.min(u.size as usize));
         if let Err(e) = (&mut u.source).take(PIECE as u64).read_to_end(&mut data) {
-            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, &e.to_string()));
+            let computer = self.remote_core_name().unwrap_or_default();
+            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, &computer, &e.to_string()));
             self.show_files_progress(cx, None);
             return;
         }
@@ -354,7 +362,8 @@ impl App {
     ) {
         let Some(mut u) = self.files.uploads.remove(&request) else { return };
         if !error.is_empty() {
-            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, &error));
+            let computer = self.remote_core_name().unwrap_or_default();
+            self.ui.add_report(i18n::tr!(t::UPLOAD_FAILED, &u.name, &computer, &error));
             self.show_files_progress(cx, None);
             return;
         }

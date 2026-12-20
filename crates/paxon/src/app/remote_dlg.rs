@@ -212,8 +212,9 @@ impl App {
         // keys only for the core on this computer
         let elsewhere = self.core.link_state().is_some_and(|l| !l.local);
         let cannot = elsewhere.then_some(t::NOT_HERE);
-        if let Some(why) = cannot {
-            ui::set_caption(&mut d, id::NOTE, why.text());
+        if cannot.is_some() {
+            let name = self.remote_core_name().unwrap_or_default();
+            ui::set_caption(&mut d, id::NOTE, &i18n::tr!(t::NOT_HERE, &name));
         }
         let dialog = RemoteDialog {
             clients: Vec::new(),

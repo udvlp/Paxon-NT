@@ -380,7 +380,7 @@ fn a_refused_change_is_told_and_the_cores_settings_apply() {
     assert_eq!(r.app.model.channel_count(), 5);
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
-    assert!(text.contains("\"laptop\""), "{text}");
+    assert!(text.contains("„laptop“"), "{text}");
 }
 
 /// A window on a core of its own gives a change of the core's settings to the core only once

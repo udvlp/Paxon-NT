@@ -21,7 +21,7 @@ fn a_change_without_the_core_is_reported() {
     r.event(main, AppEvent::Wake);
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
-    assert!(text.contains("hat ihn nicht erreicht"), "{text}");
+    assert!(text.contains("nicht angekommen"), "{text}");
 }
 
 #[test]

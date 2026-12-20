@@ -425,25 +425,25 @@ fn more_windows(settings: Option<&Path>) -> bool {
     settings.is_some_and(allowed) && crate::link::core_program().is_some()
 }
 
-/// What the user is told when the core on another computer is not reached: with another
-/// protocol version, which side is to be updated.
-fn not_reached(e: &crate::link::ConnectError) -> String {
+/// What the user is told when the core on another computer, named `name` in the core
+/// switcher, is not reached: with another protocol version, which side is to be updated.
+fn not_reached(e: &crate::link::ConnectError, name: &str) -> String {
     use i18n::main as t;
     match e {
         crate::link::ConnectError::Version { newer, protocol, program, .. } => {
             let theirs = if program.is_empty() {
                 i18n::tr!(t::CORE_PROTOCOL, protocol)
             } else {
-                format!("Paxon NT {program}")
+                program.clone()
             };
-            let mine = format!("Paxon NT {}", crate::version::RELEASE);
+            let mine = crate::version::RELEASE;
             if *newer {
-                i18n::tr!(t::CORE_NEWER, &theirs, &mine)
+                i18n::tr!(t::CORE_NEWER, name, &theirs, mine)
             } else {
-                i18n::tr!(t::CORE_OLDER, &theirs, &mine)
+                i18n::tr!(t::CORE_OLDER, name, &theirs, mine)
             }
         }
-        e => i18n::tr!(t::CORE_NOT_REACHED, &e.to_string()),
+        e => i18n::tr!(t::CORE_NOT_REACHED, name, &e.to_string()),
     }
 }
 
@@ -452,15 +452,14 @@ fn not_reached(e: &crate::link::ConnectError) -> String {
 fn local_newer(e: &crate::link::ConnectError) -> String {
     let theirs = match e {
         crate::link::ConnectError::Version { program, .. } if !program.is_empty() => {
-            format!("Paxon NT {program}")
+            program.clone()
         }
         crate::link::ConnectError::Version { protocol, .. } => {
             i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
         }
         e => e.to_string(),
     };
-    let mine = format!("Paxon NT {}", crate::version::RELEASE);
-    i18n::tr!(i18n::main::CORE_LOCAL_NEWER, &theirs, &mine)
+    i18n::tr!(i18n::main::CORE_LOCAL_NEWER, &theirs, crate::version::RELEASE)
 }
 
 /// Why the window has no core: why it could not be started or reached, or a message of its
@@ -526,7 +525,8 @@ fn separate_core(
             }
             Err(e) => {
                 crate::log::error(format_args!("paxon-core: {e}"));
-                report.set(Some(not_reached(&e)));
+                let name = crate::link::Favorites::load(settings).label_of(&choice);
+                report.set(Some(not_reached(&e, &name)));
             }
         }
     }
@@ -568,11 +568,13 @@ mod tests {
             protocol: 9,
             program: program.into(),
         };
-        let m = not_reached(&version(true, "4.1.5000"));
-        assert!(m.contains("newer (Paxon NT 4.1.5000)") && m.contains("on this computer"), "{m}");
-        let m = not_reached(&version(false, ""));
-        assert!(m.contains("older (protocol 9)") && m.contains("on the other computer"), "{m}");
-        let m = not_reached(&ConnectError::Other("pi:9453: refused".into()));
-        assert!(m.contains("cannot be reached (pi:9453: refused)"), "{m}");
+        let m = not_reached(&version(true, "4.1.5000"), "pi");
+        assert!(m.starts_with("Paxon on pi is newer (4.1.5000)"), "{m}");
+        assert!(m.contains("update Paxon here"), "{m}");
+        let m = not_reached(&version(false, ""), "pi");
+        assert!(m.starts_with("Paxon on pi is older (protocol 9)"), "{m}");
+        assert!(m.contains("update Paxon there"), "{m}");
+        let m = not_reached(&ConnectError::Other("pi:9453: refused".into()), "pi");
+        assert!(m.starts_with("pi cannot be reached (pi:9453: refused)"), "{m}");
     }
 }

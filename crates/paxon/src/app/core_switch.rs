@@ -50,10 +50,9 @@ fn reason(e: &ConnectError) -> String {
             let theirs = if program.is_empty() {
                 i18n::tr!(i18n::main::CORE_PROTOCOL, protocol)
             } else {
-                format!("Paxon NT {program}")
+                program.clone()
             };
-            let mine = format!("Paxon NT {}", crate::version::RELEASE);
-            i18n::tr!(i18n::main::CORE_SWITCH_VERSION, &theirs, &mine)
+            i18n::tr!(i18n::main::CORE_SWITCH_VERSION, &theirs, crate::version::RELEASE)
         }
         e => e.to_string(),
     }

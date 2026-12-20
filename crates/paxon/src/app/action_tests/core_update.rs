@@ -45,7 +45,8 @@ fn an_older_core_is_offered_an_update_once() {
     assert_eq!(r.action(main_win::CORE_UPDATE, "Enabled"), Some(true));
     r.event(main, AppEvent::Wake);
     let text = message(&mut r);
-    assert!(text.contains("Paxon NT 4.0.1"), "{text}");
+    // named as in the core switcher, the version as a number
+    assert!(text.contains(" pi ") && text.contains("(4.0.1)"), "{text}");
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::No);
     // once per version

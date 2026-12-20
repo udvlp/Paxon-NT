@@ -517,7 +517,7 @@ mod tests {
         s.connected = false;
         App::show_link(&mut root, Some(&s), &face);
         let p = pane(&root);
-        assert_eq!(p.caption, "Core getrennt");
+        assert_eq!(p.caption, "Getrennt");
         assert!(p.framed && p.size > widgets::theme::caption_width(&p.caption, &face));
         assert!(p.hint.contains("127.0.0.1:9453"), "{}", p.hint);
         // the core refused the key: said so, with where to enter another (K-18)

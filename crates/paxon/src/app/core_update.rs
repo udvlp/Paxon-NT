@@ -71,16 +71,19 @@ fn reason(why: &str) -> String {
     }
 }
 
-/// "Paxon NT 4.0.4034", or the protocol where the core did not tell its version.
+/// "4.0.4034", or "an older version" where the core did not tell its version.
 fn named(version: &str) -> String {
-    if version.is_empty() {
-        tr!(t::CORE_UNKNOWN).to_string()
-    } else {
-        format!("Paxon NT {version}")
-    }
+    if version.is_empty() { tr!(t::CORE_UNKNOWN).to_string() } else { version.to_string() }
 }
 
 impl App {
+    /// The short name of the core on another computer an update is for: the one chosen at the
+    /// start, else the one the window works with.
+    fn update_target(&self) -> String {
+        let chosen = self.ui.core_updates.choice.as_ref().map(|c| self.favorites().label_of(c));
+        chosen.or_else(|| self.remote_core_name()).unwrap_or_default()
+    }
+
     /// Offers to update the core on another computer, of version `core` (empty: not told),
     /// once no other message is open: `at_start`, the window runs on the local core, as the
     /// other one speaks an older protocol; else it is connected to it (once per version).
@@ -128,20 +131,21 @@ impl App {
     pub(super) fn core_updates_wake(&mut self, forms: &Forms, cx: &mut Context) {
         while let Ok(a) = self.ui.core_updates.rx.try_recv() {
             self.ui.core_updates.asking = false;
-            let theirs = format!("Paxon NT {}", a.version);
+            let name = self.update_target();
+            let theirs = &a.version;
             let text = match a.result {
                 Ok((Answer::Started, _)) if a.at_start => {
-                    tr!(t::CORE_UPDATE_STARTED_RESTART, &theirs)
+                    tr!(t::CORE_UPDATE_STARTED_RESTART, &name, theirs)
                 }
-                Ok((Answer::Started, _)) => tr!(t::CORE_UPDATE_STARTED, &theirs),
+                Ok((Answer::Started, _)) => tr!(t::CORE_UPDATE_STARTED, &name, theirs),
                 Ok((Answer::NotNewer, why)) => {
                     let runs = upgrade::running(&why).map_or(why.clone(), named);
-                    tr!(t::CORE_UPDATE_NOT_NEWER, &runs)
+                    tr!(t::CORE_UPDATE_NOT_NEWER, &name, &runs)
                 }
-                Ok((Answer::NoWay, why)) => tr!(t::CORE_UPDATE_NO_WAY, &reason(&why)),
-                Ok((Answer::Failed, why)) => tr!(t::CORE_UPDATE_FAILED, &why),
-                Err(UpdateRequestError::TooOld) => tr!(t::CORE_UPDATE_TOO_OLD).to_string(),
-                Err(UpdateRequestError::Failed(e)) => tr!(t::CORE_UPDATE_UNREACHABLE, &e),
+                Ok((Answer::NoWay, why)) => tr!(t::CORE_UPDATE_NO_WAY, &name, &reason(&why)),
+                Ok((Answer::Failed, why)) => tr!(t::CORE_UPDATE_FAILED, &name, &why),
+                Err(UpdateRequestError::TooOld) => tr!(t::CORE_UPDATE_TOO_OLD, &name).to_string(),
+                Err(UpdateRequestError::Failed(e)) => tr!(t::CORE_UPDATE_UNREACHABLE, &name, &e),
             };
             self.ask(forms, cx, "Paxon", &text, &[Button::Ok], super::actions::no_answer);
         }
@@ -158,11 +162,12 @@ impl App {
     }
 
     fn ask_core(&mut self, forms: &Forms, cx: &mut Context, core: String, at_start: bool) {
-        let mine = format!("Paxon NT {}", update::current_version());
+        let mine = update::current_version();
+        let name = self.update_target();
         let text = if at_start {
-            tr!(t::CORE_OLDER_ASK, &named(&core), &mine)
+            tr!(t::CORE_OLDER_ASK, &name, &named(&core), &mine)
         } else {
-            tr!(t::CORE_UPDATE_ASK, &named(&core), &mine)
+            tr!(t::CORE_UPDATE_ASK, &name, &named(&core), &mine)
         };
         let answer = move |app: &mut App, _: &Forms, _: &mut Context, result| {
             if result == DialogResult::Yes {

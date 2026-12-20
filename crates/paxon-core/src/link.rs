@@ -1122,6 +1122,14 @@ impl Favorites {
         self.cores.iter().position(|f| f.is(choice))
     }
 
+    /// The short name of the core `choice` names: its favourite's, else [`default_label`].
+    pub fn label_of(&self, choice: &CoreChoice) -> String {
+        match self.position(choice) {
+            Some(i) => self.cores[i].label.clone(),
+            None => default_label(choice, ""),
+        }
+    }
+
     /// Adds `favorite`, or puts it in the place of the one reached the same way (a new key
     /// for a core that refused the old one); its index.
     pub fn put(&mut self, favorite: Favorite) -> usize {
