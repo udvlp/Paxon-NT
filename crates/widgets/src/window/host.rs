@@ -95,6 +95,8 @@ pub(super) struct FormWindow {
     placed: bool,
     /// The outer size asked for while the frame was not known yet (X11).
     settle: Option<PhysicalSize<u32>>,
+    /// Wayland: the window of a fixed size, made resizable, is still to be fixed (`fix_size`).
+    fix: bool,
     /// The title the window has: the form's caption, set again when that changes (another
     /// language).
     pub(super) title: String,
@@ -110,7 +112,33 @@ fn is_maximized(w: &dyn Window) -> bool {
     w.is_maximized()
 }
 
+/// Wayland: whether a window of a fixed size is made resizable and fixed once its frame is
+/// known (`FormWindow::fix_size`). winit fixes it at once, before it has made its frame: it gives
+/// the compositor the size without the frame as the largest and smallest size with it, and GNOME
+/// made the window smaller by its title bar (the colour dialog lost OK and Cancel).
+fn fix_later(el: &dyn ActiveEventLoop, border: Border) -> bool {
+    let fixed = !matches!(border, Border::Resizable | Border::ResizableToolWindow | Border::None);
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use winit::platform::wayland::ActiveEventLoopExtWayland;
+        fixed && el.is_wayland()
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let _ = (el, fixed);
+        false
+    }
+}
+
 impl FormWindow {
+    /// Wayland: fixes a window of a fixed size at its size, once the compositor has configured
+    /// it, which also gives it its frame (`fix_later`).
+    pub(super) fn fix_size(&mut self) {
+        if std::mem::take(&mut self.fix) {
+            self.window.set_resizable(false);
+        }
+    }
+
     /// Remembers the outer rectangle if the window is in its normal state.
     /// X11: the window manager frames a window only once it is shown. The outer size asked for
     /// before (a stored one, a share of the work area) was taken as the inner size; once the
@@ -357,6 +385,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 normal,
                 placed,
                 settle,
+                fix: fix_later(el, fw.border),
                 title,
             },
         );
@@ -383,7 +412,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let mut attrs = WindowAttributes::default()
             .with_title(fw.caption.as_str())
             .with_surface_size(size)
-            .with_resizable(matches!(fw.border, Border::Resizable | Border::ResizableToolWindow))
+            .with_resizable(
+                matches!(fw.border, Border::Resizable | Border::ResizableToolWindow)
+                    || fix_later(el, fw.border),
+            )
             .with_decorations(fw.border != Border::None)
             .with_enabled_buttons(window_buttons(&fw.buttons, fw.border))
             .with_visible(false);

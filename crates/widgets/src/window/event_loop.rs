@@ -76,6 +76,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
             }
             WindowEvent::RedrawRequested => self.paint(id),
             WindowEvent::SurfaceResized(size) => {
+                f.fix_size();
                 f.settle_frame();
                 f.track_normal();
                 self.resize(id, size)
