@@ -9,7 +9,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use crate::link::{CoreChoice, UpdateRequestError};
 use i18n::tr;
 use i18n::update as t;
-use proto::upgrade::Answer;
+use proto::upgrade::{self, Answer, Reason};
 use widgets::widget::DialogResult;
 use widgets::window::Context;
 
@@ -57,6 +57,18 @@ impl CoreUpdates {
 /// Whether a core of version `core` is older than this program.
 pub(super) fn older(core: &str) -> bool {
     update::newer(&update::current_version(), core).is_some()
+}
+
+/// Why the core cannot update itself, in the window's language; a reason of a newer core that
+/// this window does not know as it came.
+fn reason(why: &str) -> String {
+    match Reason::of(why) {
+        Some(Reason::NotAService) => tr!(t::CORE_UPDATE_WHY_SERVICE).to_string(),
+        Some(Reason::PackagesOnlyAsService) => tr!(t::CORE_UPDATE_WHY_PACKAGES).to_string(),
+        Some(Reason::HelperMissing) => tr!(t::CORE_UPDATE_WHY_HELPER).to_string(),
+        Some(Reason::ByHand) => tr!(t::CORE_UPDATE_WHY_BY_HAND).to_string(),
+        None => why.to_string(),
+    }
 }
 
 /// "Paxon NT 4.0.4034", or the protocol where the core did not tell its version.
@@ -122,8 +134,11 @@ impl App {
                     tr!(t::CORE_UPDATE_STARTED_RESTART, &theirs)
                 }
                 Ok((Answer::Started, _)) => tr!(t::CORE_UPDATE_STARTED, &theirs),
-                Ok((Answer::NotNewer, why)) => tr!(t::CORE_UPDATE_NOT_NEWER, &why),
-                Ok((Answer::NoWay, why)) => tr!(t::CORE_UPDATE_NO_WAY, &why),
+                Ok((Answer::NotNewer, why)) => {
+                    let runs = upgrade::running(&why).map_or(why.clone(), named);
+                    tr!(t::CORE_UPDATE_NOT_NEWER, &runs)
+                }
+                Ok((Answer::NoWay, why)) => tr!(t::CORE_UPDATE_NO_WAY, &reason(&why)),
                 Ok((Answer::Failed, why)) => tr!(t::CORE_UPDATE_FAILED, &why),
                 Err(UpdateRequestError::TooOld) => tr!(t::CORE_UPDATE_TOO_OLD).to_string(),
                 Err(UpdateRequestError::Failed(e)) => tr!(t::CORE_UPDATE_UNREACHABLE, &e),
@@ -184,6 +199,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reasons of a core are worded in the window's language; one it does not know stays.
+    #[test]
+    fn the_reasons_are_worded_here() {
+        let why = Reason::NotAService.text();
+        assert!(!reason(why).is_empty() && reason(why) != why);
+        assert_eq!(reason("disk full"), "disk full");
+    }
 
     #[test]
     fn only_an_older_core_is_offered() {

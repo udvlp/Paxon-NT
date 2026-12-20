@@ -269,7 +269,8 @@ older than the window is offered an update to the window's version (also in the 
 the core of the Linux packages and the Windows service install it through a helper with
 administrator rights (`paxon-core-update.path`, the service `PaxonCoreUpdate`), which takes
 only the version from the core and downloads and checks the release itself; an AppImage or the
-macOS app run as the user's service replace themselves.
+macOS app replace themselves. Without a service, a window on the core's computer updates itself
+and its core after a notice; with no window there, the core starts the new version itself.
 
 ### Relay (self-hosting)
 

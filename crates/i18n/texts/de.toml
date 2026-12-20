@@ -1129,6 +1129,11 @@ core-update-no-way = "Der Core auf dem anderen Rechner kann sich dort nicht selb
 core-update-failed = "Das Update des Cores auf dem anderen Rechner ist nicht gestartet: {}"
 core-update-too-old = "Der Core auf dem anderen Rechner ist zu alt, um sich aus der Ferne zu aktualisieren. Bitte Paxon NT dort einmal von Hand aktualisieren."
 core-update-unreachable = "Der Core auf dem anderen Rechner ist nicht erreichbar ({})."
+core-update-why-service = "er läuft nicht als Dienst, der ihn wieder starten würde"
+core-update-why-packages = "der Core der Linux-Pakete aktualisiert sich nur als Systemdienst paxon-core.service, sonst über die Paketverwaltung"
+core-update-why-helper = "der Dienst PaxonCoreUpdate fehlt, bitte den Dienst neu einrichten mit paxon-core --install-service --system"
+core-update-why-by-hand = "eine Installation aus tar.gz oder zip oder mit dem Windows-Installationsprogramm"
+remote-install = "{0} aktualisiert Paxon NT auf diesem Rechner auf {1}. Paxon lädt die neue Version, wird danach beendet, installiert sie und startet sie wieder."
 
 [form.station_progress]
 message = "Überprüfe Datenbank..."

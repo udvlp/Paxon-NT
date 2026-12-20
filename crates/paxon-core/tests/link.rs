@@ -632,7 +632,8 @@ fn an_update_request_gets_the_cores_answer() {
     };
     let (answer, why) = choice.request_update("99.0.1").unwrap();
     assert_eq!(answer, Answer::NoWay, "{why}");
-    assert!(why.contains("service"), "{why}");
+    // not a service and not the macOS app or an AppImage: by hand
+    assert_eq!(proto::upgrade::Reason::of(&why), Some(proto::upgrade::Reason::ByHand), "{why}");
     let (answer, _) = choice.request_update(&update::current_version()).unwrap();
     assert_eq!(answer, Answer::NotNewer);
     let stranger = paxon_core::link::CoreChoice {

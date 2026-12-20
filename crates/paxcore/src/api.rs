@@ -1180,6 +1180,14 @@ pub enum Event {
         channel: Console,
         by: String,
     },
+    /// A client on another computer (`by`, its key name and address) asked the core, which
+    /// runs without a service to start it again, to update to `version`: the window on the
+    /// core's computer updates the program as Help › Check for Updates does, after a notice,
+    /// and starts again with the new core (from 4.0.4040, beyond protocol version 2).
+    UpdateProgram {
+        version: String,
+        by: String,
+    },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]
     Unknown,

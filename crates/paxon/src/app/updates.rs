@@ -8,6 +8,10 @@
 //!   thread under a progress window and asks before Paxon quits for the installation;
 //!   elsewhere Yes opens the release page.
 //!
+//! - A window on another computer asked this computer's core, which runs without a service,
+//!   to update (`Event::UpdateProgram`, `paxon_core::upgrade`): after a notice Paxon downloads
+//!   that version and installs it without asking; the new window replaces the older core.
+//!
 //! The threads hand their results over a channel and wake the event loop; the Wake of the
 //! main window takes them ([`App::updates_wake`]) and then asks what waits
 //! ([`App::updates_ask`]).
@@ -69,12 +73,27 @@ pub(super) struct Updates {
     found: Option<String>,
     /// The download running: its version and progress window.
     downloading: Option<(String, Option<FormId>)>,
+    /// An update a window on another computer asked for: the version and who asked.
+    remote: Option<(String, String)>,
+    /// The download running was asked for from another computer: installed without asking.
+    unattended: bool,
 }
 
 impl Updates {
     pub(super) fn new(ask: bool, hourly: bool) -> Updates {
         let (tx, rx) = mpsc::channel();
-        Updates { tx, rx, auto: None, ask, hourly, manual: false, found: None, downloading: None }
+        Updates {
+            tx,
+            rx,
+            auto: None,
+            ask,
+            hourly,
+            manual: false,
+            found: None,
+            downloading: None,
+            remote: None,
+            unattended: false,
+        }
     }
 
     /// A question waits for the open message boxes to close.
@@ -98,6 +117,34 @@ impl App {
         while let Ok(msg) = self.ui.updates.rx.try_recv() {
             self.update_message(forms, cx, msg);
         }
+        if let Some((version, by)) = self.ui.updates.remote.take() {
+            self.remote_update(forms, cx, version, by);
+        }
+    }
+
+    /// This computer's core hands over the update request of `by`, a window on another
+    /// computer (`Event::UpdateProgram`).
+    pub(super) fn update_program(&mut self, version: String, by: String) {
+        self.ui.updates.remote = Some((version, by));
+        (self.wake)();
+    }
+
+    /// Downloads `version`, which `by` asked for, after a notice, and installs it without
+    /// asking; where Paxon cannot, or has it, it does nothing.
+    fn remote_update(&mut self, forms: &Forms, cx: &mut Context, version: String, by: String) {
+        let current = update::current_version();
+        if update::install().is_none()
+            || update::newer(&version, &current).is_none()
+            || self.ui.updates.downloading.is_some()
+        {
+            crate::log::info(format_args!("update to {version} asked by {by}: not done here"));
+            return;
+        }
+        crate::log::info(format_args!("{by} updates Paxon NT to {version}"));
+        let text = tr!(i18n::update::REMOTE_INSTALL, by.as_str(), version.as_str());
+        self.ask(forms, cx, "Paxon", &text, &[Button::Ok], no_answer);
+        self.ui.updates.unattended = true;
+        self.download_update(forms, cx, version);
     }
 
     /// After the messages of the Wake: a question waiting, once no other message is open.
@@ -204,7 +251,12 @@ impl App {
                 if let Some((_, Some(id))) = self.ui.updates.downloading.take() {
                     cx.close(id, DialogResult::Cancel);
                 }
+                let unattended = std::mem::take(&mut self.ui.updates.unattended);
                 match result {
+                    Ok(download) if unattended => {
+                        let q = UpdateQuestion::Install(download);
+                        self.update_answered(forms, cx, q, DialogResult::Ok);
+                    }
                     Ok(download) => {
                         let mut text = tr!(i18n::update::INSTALL, version.as_str());
                         if (1..=self.model.channel_count()).any(|no| self.has_connection(no)) {

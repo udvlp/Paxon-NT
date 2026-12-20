@@ -289,7 +289,8 @@ die Version des Fensters angeboten (auch in der Liste des Core-Umschalters): Der
 Linux-Pakete und der Windows-Dienst installieren es über einen Helfer mit
 Administratorrechten (`paxon-core-update.path`, der Dienst `PaxonCoreUpdate`), der vom Core
 nur die Version nimmt und das Release selbst lädt und prüft; ein AppImage oder die macOS-App
-als Dienst des Benutzers ersetzen sich selbst.
+ersetzen sich selbst. Ohne Dienst aktualisiert ein Fenster auf dem Rechner des Cores sich und
+seinen Core nach einem Hinweis; ohne Fenster dort startet der Core die neue Version selbst.
 
 ### Relay (selbst betreiben)
 

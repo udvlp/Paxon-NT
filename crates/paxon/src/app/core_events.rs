@@ -369,6 +369,7 @@ impl App {
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 // (the echo of the change, Event::Station, tells it)
                 CoreEvent::StationChanged { .. } => {}
+                CoreEvent::UpdateProgram { version, by } => self.update_program(version, by),
                 CoreEvent::SentBy { channel, by } => {
                     let channel = channel.index();
                     self.sent_by.insert(channel, by);

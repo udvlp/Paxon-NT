@@ -73,7 +73,7 @@ impl Command {
 
 impl Event {
     /// The events added after the protocol version: a client names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] = &[];
+    pub const BEYOND: &'static [&'static str] = &["UpdateProgram"];
 
     /// The event's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -120,6 +120,7 @@ impl Event {
             Event::Downloaded { .. } => "Downloaded",
             Event::StationChanged { .. } => "StationChanged",
             Event::SentBy { .. } => "SentBy",
+            Event::UpdateProgram { .. } => "UpdateProgram",
         }
     }
 

@@ -189,8 +189,14 @@ pub fn exit_code() -> u8 {
         service::run_as(args.service, move || run(&args, path))
     };
     match result {
-        // replaced by a newer version: the service starts that
-        Ok(()) if crate::upgrade::restarting() => crate::upgrade::RESTART_CODE,
+        // replaced by a newer version: the service starts that, else the core itself
+        Ok(()) if crate::upgrade::restarting() && crate::upgrade::as_service() => {
+            crate::upgrade::RESTART_CODE
+        }
+        Ok(()) if crate::upgrade::restarting() => {
+            crate::upgrade::start_again();
+            SUCCESS
+        }
         Ok(()) => SUCCESS,
         Err(e) => {
             log::error(&e);

@@ -99,7 +99,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   the core updated on a client's request (`proto::upgrade`, fixed like the brake): the
   packages' helper (`--apply-update`, root through `paxon-core-update.path`, Windows service
   `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace
-  themselves (`update::replace`) and end with `RESTART_CODE`. `tests/processes.rs` and
+  themselves (`update::replace`) and end with `RESTART_CODE` as a service, else start the new
+  program (`start_again`); without a service a window of the core's computer that knows
+  `Event::UpdateProgram` updates itself and its core instead (`app/updates.rs`); a core's
+  reasons are the fixed texts of `proto::upgrade::Reason`, worded by the window. `tests/processes.rs` and
   `tests/link.rs` run cores as processes over AXUDP with clients over WebSockets.
 - `paxon-shared` – the shared library `paxon_nt` (cdylib: `paxon_nt.dll`, `libpaxon_nt.dylib`)
   of the Windows and macOS packages: the window and the core once. There `paxon` and

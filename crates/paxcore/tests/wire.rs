@@ -155,9 +155,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Downloaded { .. } => 39,
         Event::StationChanged { .. } => 40,
         Event::SentBy { .. } => 41,
+        Event::UpdateProgram { .. } => 42,
     }
 }
-const EVENTS: usize = 42;
+const EVENTS: usize = 43;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -558,6 +559,7 @@ fn events() -> Vec<Event> {
         Event::StationRefused { request, call: "DB0ABC-8".into(), station: Some(station()) },
         Event::StationChanged { request },
         Event::SentBy { channel: ch(2), by: "XPS17".into() },
+        Event::UpdateProgram { version: "4.0.4040".into(), by: "laptop@192.0.2.1:50000".into() },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

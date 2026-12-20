@@ -16,14 +16,19 @@
 //! checks them and installs (apt/dnf/zypper/pacman, or the Windows installer, `/S`), and only
 //! a newer version than its own. The packages restart the service.
 //!
-//! An AppImage or the macOS app run as the user's service replace themselves
-//! ([`Way::Itself`], [`update::replace`]); the core then ends with [`RESTART_CODE`] for
-//! systemd or launchd to start it again.
+//! An AppImage or the macOS app replace themselves ([`Way::Itself`], [`update::replace`]).
+//! Run as the user's service, the core then ends with [`RESTART_CODE`] for systemd or launchd
+//! to start it again; without a service it starts the new program itself ([`start_again`]).
+//! Without a service and with a window of this computer that knows [`paxcore::Event`]
+//! `UpdateProgram`, the server hands the request to that window instead ([`by_window`]): it
+//! updates window and core together, as Help › Check for Updates does.
+//!
+//! A reason the core cannot is one of [`proto::upgrade::Reason`], which the window words.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use proto::upgrade::{Answer, MAX_VERSION, is_version};
+use proto::upgrade::{Answer, MAX_VERSION, Reason, is_version};
 
 use crate::log;
 
@@ -73,12 +78,57 @@ pub fn restarting() -> bool {
     RESTART.load(Ordering::Relaxed)
 }
 
+/// Whether the core runs as a service.
+pub fn as_service() -> bool {
+    SERVICE.load(Ordering::Relaxed)
+}
+
+/// Whether a request to update to `version` goes to a window of this computer: a newer
+/// version, a core without a service, of an installation that replaces itself (the macOS app,
+/// an AppImage), as the window's is.
+pub fn by_window(version: &str) -> bool {
+    !as_service()
+        && update::newer(version, &update::current_version()).is_some()
+        && matches!(
+            update::install(),
+            Some(update::Install::MacApp(_) | update::Install::AppImage(_))
+        )
+}
+
+/// After the core replaced itself without a service: starts the new program with the
+/// arguments of this one (the AppImage with `--core`), apart from this process. It takes the
+/// locks once this one has let them go.
+pub fn start_again() {
+    let mut program = match std::env::current_exe() {
+        Ok(p) => std::process::Command::new(p),
+        Err(e) => {
+            log::error(format_args!("the new core does not start: {e}"));
+            return;
+        }
+    };
+    if let Some(update::Install::AppImage(file)) = update::install() {
+        program = std::process::Command::new(file);
+        program.arg("--core");
+    }
+    program
+        .args(std::env::args_os().skip(1))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut program, 0);
+    match program.spawn() {
+        Ok(child) => log::info(format_args!("the new core started (process {})", child.id())),
+        Err(e) => log::error(format_args!("the new core does not start: {e}")),
+    }
+}
+
 /// How the core can be updated where it runs.
 #[derive(Debug)]
 pub enum Way {
     /// By the helper: the request file it reads.
     Helper(PathBuf),
-    /// By itself: replaced, then started again by its service.
+    /// By itself: replaced, then started again by its service or by itself.
     Itself(&'static update::Install),
 }
 
@@ -93,9 +143,7 @@ pub fn way() -> Result<Way, String> {
         if service && writable(request.parent().unwrap_or(Path::new("/"))) {
             return Ok(Way::Helper(request));
         }
-        return Err("the core of the packages updates itself only as the system's service \
-                    (paxon-core.service); else through the package manager"
-            .into());
+        return Err(Reason::PackagesOnlyAsService.text().into());
     }
     #[cfg(windows)]
     if service
@@ -103,23 +151,15 @@ pub fn way() -> Result<Way, String> {
         && matches!(update::install(), Some(update::Install::WindowsSetup))
     {
         if !crate::service::windows::helper_installed() {
-            return Err(format!(
-                "the service {WINDOWS_HELPER} is missing: set up the service again \
-                 (paxon-core --install-service --system)"
-            ));
+            return Err(Reason::HelperMissing.text().into());
         }
         return Ok(Way::Helper(crate::service::system_data().join(REQUEST_FILE)));
     }
     match update::install() {
-        _ if !service => {
-            Err("the core does not run as a service, which would start it again".into())
-        }
         Some(install) if !matches!(install, update::Install::WindowsSetup) => {
             Ok(Way::Itself(install))
         }
-        _ => Err("this installation is updated by hand (tar.gz, zip) or by its installer on \
-                  the core's computer"
-            .into()),
+        _ => Err(Reason::ByHand.text().into()),
     }
 }
 
@@ -146,7 +186,7 @@ fn writable(dir: &Path) -> bool {
 pub fn start(version: &str, by: &str, stop: impl FnOnce() + Send + 'static) -> (Answer, String) {
     let current = update::current_version();
     if update::newer(version, &current).is_none() {
-        return (Answer::NotNewer, format!("the core runs {current}"));
+        return (Answer::NotNewer, proto::upgrade::runs(&current));
     }
     let way = match way() {
         Ok(w) => w,
@@ -518,6 +558,13 @@ mod tests {
         assert_eq!(answer, Answer::NotNewer);
     }
 
+    /// The reason a window words names the helper's service.
+    #[test]
+    fn the_missing_helper_is_named() {
+        assert!(Reason::HelperMissing.text().contains(WINDOWS_HELPER));
+    }
+
+    /// Not as a service and not an installation that replaces itself (the tests): by hand.
     #[test]
     fn not_as_a_service_no_way() {
         set_service(false);

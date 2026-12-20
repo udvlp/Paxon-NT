@@ -52,6 +52,61 @@ impl Answer {
     }
 }
 
+/// Why a core cannot install the release where it runs ([`Answer::NoWay`]): the reason it
+/// sends is one of these texts, fixed like the messages, so that a window of any later version
+/// words it in its own language ([`Reason::of`]); a reason it does not know it shows as it came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reason {
+    /// It does not run as a service, which would start it again (cores up to 4.0.4039).
+    NotAService,
+    /// The program of the Linux packages, not running as the system's service.
+    PackagesOnlyAsService,
+    /// The Windows service of the update helper is missing.
+    HelperMissing,
+    /// An installation updated by hand (tar.gz, zip) or by its installer on the core's
+    /// computer.
+    ByHand,
+}
+
+impl Reason {
+    const ALL: [Reason; 4] =
+        [Reason::NotAService, Reason::PackagesOnlyAsService, Reason::HelperMissing, Reason::ByHand];
+
+    /// The text a core sends.
+    pub fn text(self) -> &'static str {
+        match self {
+            Reason::NotAService => "the core does not run as a service, which would start it again",
+            Reason::PackagesOnlyAsService => {
+                "the core of the packages updates itself only as the system's service \
+                 (paxon-core.service); else through the package manager"
+            }
+            Reason::HelperMissing => {
+                "the service PaxonCoreUpdate is missing: set up the service again \
+                 (paxon-core --install-service --system)"
+            }
+            Reason::ByHand => {
+                "this installation is updated by hand (tar.gz, zip) or by its installer on the \
+                 core's computer"
+            }
+        }
+    }
+
+    /// The reason of the text a core sent.
+    pub fn of(text: &str) -> Option<Reason> {
+        Reason::ALL.into_iter().find(|r| r.text() == text)
+    }
+}
+
+/// The reason of [`Answer::NotNewer`]: the version the core runs.
+pub fn runs(version: &str) -> String {
+    format!("the core runs {version}")
+}
+
+/// The version a reason of [`Answer::NotNewer`] names.
+pub fn running(reason: &str) -> Option<&str> {
+    reason.strip_prefix("the core runs ")
+}
+
 /// The prelude of an update request.
 pub fn update_prelude() -> [u8; PRELUDE_LEN] {
     let mut b = [0; PRELUDE_LEN];
@@ -96,6 +151,21 @@ pub fn holds(key: &Key, nonce: &[u8; NONCE_LEN], version: &str, proof: &[u8; PRO
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The reasons are read back as cores of 4.0.4039 sent them; an unknown text is none.
+    #[test]
+    fn the_reasons_are_read_back() {
+        for r in Reason::ALL {
+            assert_eq!(Reason::of(r.text()), Some(r));
+        }
+        assert_eq!(
+            Reason::of("the core does not run as a service, which would start it again"),
+            Some(Reason::NotAService)
+        );
+        assert_eq!(Reason::of("disk full"), None);
+        assert_eq!(running(&runs("4.0.4039")), Some("4.0.4039"));
+        assert_eq!(running("disk full"), None);
+    }
 
     /// The bytes are fixed for good: a later program must still update this core.
     #[test]

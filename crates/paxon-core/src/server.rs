@@ -288,6 +288,13 @@ enum Msg {
         id: u64,
         event: Event,
     },
+    /// An update request for a window of this computer ([`crate::upgrade::by_window`]):
+    /// `reply`, whether one has it.
+    UpdateProgram {
+        version: String,
+        by: String,
+        reply: Sender<bool>,
+    },
 }
 
 struct Client {
@@ -297,6 +304,8 @@ struct Client {
     key: String,
     /// The computer it runs on, as its Hello names it (may be empty).
     computer: String,
+    /// The events beyond the protocol version it knows (K-1).
+    knows: paxcore::knows::Knows,
     out: SyncSender<ToClient<Event>>,
     /// To end its reader as well.
     closer: Closer,
@@ -305,6 +314,14 @@ struct Client {
     /// that comes back has had what it missed ([`Command::Resume`]); before, they would
     /// come twice and out of order (CC-6).
     live: bool,
+}
+
+/// Hands the update request of `by` to a window of this computer that knows
+/// [`Event::UpdateProgram`]; whether there was one.
+fn to_window(tx: &Sender<Msg>, version: &str, by: &str) -> bool {
+    let (reply, taken) = mpsc::channel();
+    let asked = Msg::UpdateProgram { version: version.into(), by: by.into(), reply };
+    tx.send(asked).is_ok() && taken.recv_timeout(Duration::from_secs(5)) == Ok(true)
 }
 
 /// Stops a running server from another thread (a termination signal).
@@ -551,6 +568,17 @@ impl Server {
                             break;
                         }
                     }
+                    continue;
+                }
+                Msg::UpdateProgram { version, by, reply } => {
+                    let event = Event::UpdateProgram { version, by };
+                    let window = clients
+                        .values()
+                        .find(|c| c.key == crate::clients::LOCAL && event.known_by(&c.knows));
+                    let sent = window.is_some_and(|c| {
+                        c.out.try_send(ToClient::Event { seq: 0, event: event.clone() }).is_ok()
+                    });
+                    let _ = reply.send(sent);
                     continue;
                 }
                 Msg::Stop { keep_links, restart: again } => {
@@ -1064,6 +1092,15 @@ fn serve_client(
                 strikes.succeeded(a.ip());
             }
             let by = format!("{}@{peer}", request.key_name);
+            // a window of this computer updates window and core together
+            if crate::upgrade::by_window(&request.version) && to_window(tx, &request.version, &by) {
+                log::info(format_args!(
+                    "{by} asks to update to {}: the window of this computer does",
+                    request.version
+                ));
+                let _ = request.answer(proto::upgrade::Answer::Started, "");
+                return Ok(());
+            }
             let stop = tx.clone();
             let (answer, reason) = crate::upgrade::start(&request.version, &by, move || {
                 let _ = stop.send(Msg::Stop { keep_links: true, restart: true });
@@ -1081,10 +1118,13 @@ fn serve_client(
     }
     let (out, queue) = mpsc::sync_channel(times.queue);
     let name = format!("{key_name}@{peer}");
+    // the events beyond the protocol version that the client knows (K-1)
+    let knows: paxcore::knows::Knows = connected.hello.knows.iter().cloned().collect();
     let client = Client {
         name,
         key: key_name,
         computer: connected.hello.name.clone(),
+        knows: knows.clone(),
         out,
         closer: closer.clone(),
         subscription: Subscription::default(),
@@ -1096,8 +1136,6 @@ fn serve_client(
     let mut sender = connected.sender;
     let mut receiver = connected.receiver;
     receiver.get_ref().lift(times.silence);
-    // the events beyond the protocol version that the client knows (K-1)
-    let knows: paxcore::knows::Knows = connected.hello.knows.iter().cloned().collect();
     thread::spawn(move || {
         loop {
             let m = match queue.recv_timeout(times.heartbeat) {
@@ -1471,6 +1509,46 @@ mod tests {
         let c = stream::connect(r, w, proto::Role::Desktop, local, &Hello::default());
         assert!(c.is_ok(), "{ip}: {:?}", c.err());
         drop(c);
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
+    /// An update request goes to a window of this computer (the local key) that knows
+    /// `UpdateProgram`, not to a client on another computer nor to an older window.
+    #[test]
+    fn an_update_request_goes_to_a_window_of_this_computer() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([9; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+        let run = thread::spawn(move || server.run(core));
+        let knows = Hello { knows: vec!["UpdateProgram".into()], ..Hello::default() };
+        let join = |name: &str, hello: &Hello| {
+            let (_s, r, w) = ws(addr);
+            let c = stream::connect(r, w, proto::Role::Desktop, (name, &key), hello).unwrap();
+            let mut receiver = c.receiver;
+            let first = receiver.receive::<ToClient<Event>>().unwrap();
+            assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
+            (c.sender, receiver)
+        };
+        // a client on another computer and an older window: no one to hand it to
+        let _other = join("laptop", &knows);
+        let _older = join(crate::clients::LOCAL, &Hello::default());
+        assert!(!to_window(&handle.tx, "4.0.5000", "laptop@192.0.2.1:5"));
+        let (_s, mut window) = join(crate::clients::LOCAL, &knows);
+        assert!(to_window(&handle.tx, "4.0.5000", "laptop@192.0.2.1:5"));
+        let got = loop {
+            if let ToClient::Event { event: Event::UpdateProgram { version, by }, .. } =
+                window.receive::<ToClient<Event>>().unwrap()
+            {
+                break (version, by);
+            }
+        };
+        assert_eq!(got, ("4.0.5000".into(), "laptop@192.0.2.1:5".into()));
         handle.stop(false);
         run.join().unwrap();
     }

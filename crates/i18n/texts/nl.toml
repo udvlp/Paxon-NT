@@ -989,6 +989,11 @@ core-update-no-way = "De core op de andere computer kan zichzelf daar niet bijwe
 core-update-failed = "Het bijwerken van de core op de andere computer is niet gestart: {}"
 core-update-too-old = "De core op de andere computer is te oud om op afstand bij te werken. Werk Paxon NT daar eenmaal met de hand bij."
 core-update-unreachable = "De core op de andere computer is niet bereikbaar ({})."
+core-update-why-service = "hij draait niet als dienst die hem opnieuw zou starten"
+core-update-why-packages = "de core van de Linux-pakketten werkt zichzelf alleen bij als systeemdienst paxon-core.service, anders via het pakketbeheer"
+core-update-why-helper = "de dienst PaxonCoreUpdate ontbreekt, richt de dienst opnieuw in met paxon-core --install-service --system"
+core-update-why-by-hand = "een installatie uit tar.gz of zip of met het Windows-installatieprogramma"
+remote-install = "{0} werkt Paxon NT op deze computer bij naar {1}. Paxon downloadt de nieuwe versie, sluit daarna af, installeert die en start opnieuw."
 
 [form.station_progress]
 message = "Database controleren..."
