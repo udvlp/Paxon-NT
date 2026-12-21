@@ -170,7 +170,7 @@ impl FormWindow {
 
     /// Writes where the window was into the form, for the program to store: position and outer
     /// size of the normal (restored) window in logical pixels, frame included, and the state.
-    fn store_placement(&self, root: &mut Control) {
+    pub(super) fn store_placement(&self, root: &mut Control) {
         let Some(w) = root.window_mut() else { return };
         w.state = if self.window.is_minimized() == Some(true) {
             WindowState::Minimized

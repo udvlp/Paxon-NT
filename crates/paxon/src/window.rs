@@ -134,6 +134,8 @@ fn run_program(
     // the handler owns the program; it comes back here when the loop has ended
     let shared = std::rc::Rc::new(std::cell::RefCell::new(None));
     let slot = shared.clone();
+    #[cfg(target_os = "macos")]
+    let listening_at_end = listening.clone();
     let result = widgets::window::run_app_with_waker(form, fonts, move |waker| {
         #[cfg(not(windows))]
         if let Some(s) = settings.as_ref().filter(|_| !second) {
@@ -153,7 +155,7 @@ fn run_program(
         let w = waker.clone();
         crash::set_waker(move || w.wake());
         session::watch(move || waker.wake());
-        // ⌘Q ends the program as the session's end does (`quit`)
+        // ⌘Q and the end of the session end the program through the event loop (`quit`)
         #[cfg(target_os = "macos")]
         crate::quit::take_over();
         let mut program = Program {
@@ -173,6 +175,8 @@ fn run_program(
             asked,
             wake,
             app: slot,
+            #[cfg(target_os = "macos")]
+            listening: listening_at_end,
         };
         move |cx: &mut Context, event: AppEvent| program.event(cx, event)
     });
@@ -225,6 +229,10 @@ struct Program<'a> {
     wake: paxcore::Waker,
     /// The program once started; `run_program` takes it back when the loop has ended.
     app: std::rc::Rc<std::cell::RefCell<Option<app::App>>>,
+    /// The settings whose second starts this program answers (`instance::listen`): forgotten
+    /// at the end of the session, which `run_program` does not reach (`quit`).
+    #[cfg(target_os = "macos")]
+    listening: Option<PathBuf>,
 }
 
 /// The question of [`Program::ask_unreached`], open.
@@ -377,6 +385,18 @@ impl Program<'_> {
         let shared = self.app.clone();
         let mut slot = shared.borrow_mut();
         let woken = matches!(event, AppEvent::Wake);
+        // macOS: the session ends and waits (`quit`): the program finishes here, since the
+        // process ends before the event loop returns
+        #[cfg(target_os = "macos")]
+        if woken
+            && crate::quit::session_waits()
+            && slot.is_some()
+            && session::take_asked()
+            && let Some(app) = slot.take()
+        {
+            self.end_session(cx, app);
+            return Flow::Close(DialogResult::Cancel);
+        }
         let flow = match (slot.as_mut(), event) {
             // the splash screen first, then the start with its steps shown on it, then the
             // main window
@@ -403,6 +423,20 @@ impl Program<'_> {
             self.errors.report_pending(self.forms, cx);
         }
         flow
+    }
+
+    /// macOS: the end of the session (`quit`). The window finishes as after its event loop
+    /// (`run_program`): its place, the core left, its files written; then the session may end.
+    #[cfg(target_os = "macos")]
+    fn end_session(&self, cx: &mut Context, app: app::App) {
+        let main = cx.form();
+        cx.store_placement(main);
+        app.finish(Some(&*cx.root()));
+        devices::trace::step("Ende: Programm endet mit der Sitzung");
+        if let Some(s) = &self.listening {
+            instance::stop_listening(s);
+        }
+        crate::quit::let_session_end();
     }
 
     /// The core on another computer chosen in the core switcher, then the rest of the start

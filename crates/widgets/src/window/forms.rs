@@ -253,6 +253,15 @@ impl<'a> Context<'a> {
         self.forms.prepare_again = true;
     }
 
+    /// Writes where the window of form `id` is into its controls, as closing it does: for a
+    /// program that keeps its place before the form has closed (macOS: the end of the session
+    /// gives no time for the close).
+    pub fn store_placement(&mut self, id: FormId) {
+        let Some(windows) = self.windows.as_deref_mut() else { return };
+        let (Some(s), Some(f)) = (self.forms.get_mut(id), windows.get(&id)) else { return };
+        f.store_placement(&mut s.root);
+    }
+
     /// Closes the form `id` with this `DialogResult` (`Flow::Close` closes the event's form).
     pub fn close(&mut self, id: FormId, result: DialogResult) {
         self.forms.request_close(id, result);

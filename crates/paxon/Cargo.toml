@@ -40,10 +40,11 @@ rfd = "0.18"
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 services = { workspace = true, features = ["audio"] }
 
-# Quit ends the program through its event loop (quit.rs): the application's delegate
+# Quit and the end of the session end the program through its event loop (quit.rs): the
+# application's delegate
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSDate", "NSObjCRuntime", "NSRunLoop", "NSString"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
 
 [target.'cfg(windows)'.dependencies]
