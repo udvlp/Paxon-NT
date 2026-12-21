@@ -1,7 +1,7 @@
 # Builds the release packages for Windows (installer and zip, x64 and Windows 7 x86), macOS
 # (universal disk image) and Linux (.tar.gz and AppImage for x86_64 and aarch64, .deb, .rpm and
-# Arch packages of paxon and paxon-core for x86_64 and aarch64; .tar.gz and the .debs for i686)
-# with the scripts in packaging/: 24 files and SHA256SUMS.txt. Every package carries the window
+# Arch packages of paxon and paxon-core for x86_64 and aarch64; .tar.gz and the .debs for i686
+# and armv7) with the scripts in packaging/: 27 files and SHA256SUMS.txt. Every package carries the window
 # (paxon) and the core (paxon-core); on Linux the .deb, .rpm and Arch packages split them in two.
 # The relay has releases of its own (relay.yml).
 #
@@ -620,11 +620,73 @@ jobs:
             out/*.deb
           if-no-files-found: error
 
+  # 32-bit ARM (Debian armhf, Raspberry Pi OS 32-bit on Pi 2 to 5): the tar.gz and the .debs
+  # only, cross-built on x64 Ubuntu 24.04 with 64-bit time_t (`.cargo/config.toml`), as Debian
+  # 13 armhf has it, so for Debian 13 / Raspberry Pi OS trixie and later (glibc 2.39). The
+  # checks run the programs under qemu.
+  build-linux-armv7:
+    name: Package (Linux armv7)
+    needs: [version]
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE: ${{ needs.version.outputs.release }}
+      TARGET: armv7-unknown-linux-gnueabihf
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The cross gcc, the armhf ALSA library and headers from Ubuntu's ports archive (the main
+      # archive has no armhf), qemu to run armhf programs; dpkg-shlibdeps finds the armhf
+      # libraries' packages for the .deb's dependencies. The script sets the linker and
+      # pkg-config for the following steps.
+      - name: Install the build and packaging tools
+        run: packaging/linux/armhf-tools.sh qemu
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: armv7-unknown-linux-gnueabihf
+
+      - name: Build
+        run: cargo build --profile dist --locked -p paxon -p paxon-core --features services/audio --target "$TARGET"
+
+      - name: Package for Linux
+        run: packaging/linux/build.sh --no-build --target "$TARGET"
+
+      # The .debs install with their armhf dependencies (libasound2t64); each package's
+      # programs run (qemu).
+      - name: Check the packages
+        run: |
+          dpkg-deb -I out/paxon_*_armhf.deb
+          dpkg-deb -I out/paxon-core_*_armhf.deb
+          dpkg-deb -f out/paxon_*_armhf.deb Architecture | grep -qx armhf
+          dpkg-deb -f out/paxon-core_*_armhf.deb Architecture | grep -qx armhf
+          dpkg-deb -f out/paxon-core_*_armhf.deb Depends | grep -q libasound2t64
+          file "out/stage/linux/Paxon-$RELEASE-linux-armv7/paxon" | grep -q 'ELF 32-bit LSB .* ARM, EABI5'
+          file "out/stage/linux/Paxon-$RELEASE-linux-armv7/paxon-core" | grep -q 'ELF 32-bit LSB .* ARM, EABI5'
+          sudo apt-get install -y ./out/paxon_*_armhf.deb ./out/paxon-core_*_armhf.deb
+          dpkg -s paxon:armhf | grep -q '^Status: install ok installed'
+          dpkg -s paxon-core:armhf | grep -q '^Status: install ok installed'
+          /usr/bin/paxon --version
+          /usr/bin/paxon-core --version
+          tar -C "$RUNNER_TEMP" -xzf "out/Paxon-$RELEASE-linux-armv7.tar.gz"
+          "$RUNNER_TEMP/Paxon-$RELEASE-linux-armv7/paxon" --version
+          "$RUNNER_TEMP/Paxon-$RELEASE-linux-armv7/paxon-core" --version
+          test -x "$RUNNER_TEMP/Paxon-$RELEASE-linux-armv7/install.sh"
+          # the developer tool is not shipped
+          if tar -tzf "out/Paxon-$RELEASE-linux-armv7.tar.gz" | grep paxon-dev; then exit 1; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-Linux-armv7
+          path: |
+            out/*.tar.gz
+            out/*.deb
+          if-no-files-found: error
+
   publish:
     name: Draft release
     if: github.ref_type == 'tag'
     needs:
-      [version, checks, build-windows, build-macos, build-linux, build-linux-i686]
+      [version, checks, build-windows, build-macos, build-linux, build-linux-i686, build-linux-armv7]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -645,12 +707,12 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          # 24 packages; with SHA256SUMS.txt over them 25 files (CLAUDE.md, "Making a release",
+          # 27 packages; with SHA256SUMS.txt over them 28 files (CLAUDE.md, "Making a release",
           # step 7)
           ls -1
           count=$(ls -1 | wc -l)
-          if [ "$count" -ne 24 ]; then
-            echo "::error::$count files to release, not 24"
+          if [ "$count" -ne 27 ]; then
+            echo "::error::$count files to release, not 27"
             exit 1
           fi
           sha256sum * > SHA256SUMS.txt

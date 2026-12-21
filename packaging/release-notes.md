@@ -63,6 +63,16 @@ The app and the disk image are signed and notarized by Apple; the app opens with
 | AppImage, any distribution | [`Paxon-@RELEASE@-aarch64.AppImage`](@DOWNLOAD@/Paxon-@RELEASE@-aarch64.AppImage): make it executable and start it |
 | Archive, glibc 2.35 or later | [`Paxon-@RELEASE@-linux-aarch64.tar.gz`](@DOWNLOAD@/Paxon-@RELEASE@-linux-aarch64.tar.gz): unpack and start `paxon`; `./install.sh` adds a menu entry |
 
+### Linux armhf/armv7, 32-bit (Raspberry Pi OS 32-bit on Pi 2 to 5)
+
+For Debian 13 (trixie), Raspberry Pi OS trixie and later: built with 64-bit `time_t`, as their
+armhf has it (`libasound2t64`); not for Debian 12 / Raspberry Pi OS bookworm.
+
+| Package | File and installation |
+| --- | --- |
+| Debian, Raspberry Pi OS 32-bit | [`paxon_@RELEASE@_armhf.deb`](@DOWNLOAD@/paxon_@RELEASE@_armhf.deb) and [`paxon-core_@RELEASE@_armhf.deb`](@DOWNLOAD@/paxon-core_@RELEASE@_armhf.deb): `sudo apt install ./paxon_*_armhf.deb ./paxon-core_*_armhf.deb` |
+| Archive, glibc 2.39 or later | [`Paxon-@RELEASE@-linux-armv7.tar.gz`](@DOWNLOAD@/Paxon-@RELEASE@-linux-armv7.tar.gz): unpack and start `paxon`; `./install.sh` adds a menu entry |
+
 ### Notes for Linux
 
 - Dialogs and menus use the built-in Selawik, Microsoft's open stand-in for Segoe UI. Sound

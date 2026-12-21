@@ -1,7 +1,7 @@
 # Checks every push to main and every pull request: formatting, dependencies (cargo-deny),
-# Clippy and the tests on Windows, Linux (x64, arm64 and i686) and macOS. On each system it also
-# renders all forms with the built-in fonts only (Selawik, Paxon's console fonts) and checks
-# that the images are bit-identical.
+# Clippy and the tests on Windows, Linux (x64, arm64 and i686; armv7 Clippy only) and macOS.
+# On each system but armv7 it also renders all forms with the built-in fonts only (Selawik,
+# Paxon's console fonts) and checks that the images are bit-identical.
 # The packages are built by release.yml.
 name: CI
 
@@ -83,6 +83,13 @@ jobs:
           - name: Linux-i686
             os: ubuntu-latest
             target: i686-unknown-linux-gnu
+          # 32-bit ARM (Debian armhf, 64-bit time_t): cross-built on x64 and checked by Clippy
+          # only; neither the tests nor the renders run (the x64 runner cannot run its programs
+          # without qemu)
+          - name: Linux-armv7
+            os: ubuntu-24.04
+            target: armv7-unknown-linux-gnueabihf
+            build_only: true
           - name: macOS
             os: macos-latest
     runs-on: ${{ matrix.os }}
@@ -116,6 +123,14 @@ jobs:
             echo "PKG_CONFIG_ALLOW_CROSS=1"
             echo "PKG_CONFIG_LIBDIR=/usr/lib/i386-linux-gnu/pkgconfig:/usr/share/pkgconfig"
           } >> "$GITHUB_ENV"
+      # armv7: the cross gcc and the armhf ALSA library from Ubuntu's ports archive; the script
+      # sets the linker and pkg-config, and CARGO_BUILD_TARGET builds every cargo command below
+      # for the target.
+      - name: Install the armv7 cross toolchain
+        if: matrix.target == 'armv7-unknown-linux-gnueabihf'
+        run: |
+          packaging/linux/armhf-tools.sh
+          echo "CARGO_BUILD_TARGET=${{ matrix.target }}" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
@@ -138,7 +153,8 @@ jobs:
       - name: Built-in fonts for the tests
         if: runner.os == 'Linux'
         run: echo "PAXON_FONTS_ONLY=1" >> "$GITHUB_ENV"
-      - run: cargo test --workspace --release --locked --features services/audio --no-fail-fast
+      - if: ${{ !matrix.build_only }}
+        run: cargo test --workspace --release --locked --features services/audio --no-fail-fast
       # flxapi32.dll is 32-bit: the FlexNet helper paxon-flexnet.exe is built for i686 and
       # tested against the 64-bit Paxon side.
       - name: FlexNet helper (i686)
@@ -151,12 +167,14 @@ jobs:
       # The developer tool paxon-dev renders (the shipped paxon has no developer modes); built
       # together with paxon and its features, so nothing is compiled again after the tests.
       - name: Render all forms
+        if: ${{ !matrix.build_only }}
         env:
           PAXON_FONTS_ONLY: "1"
         run: |
           cargo build --release --locked --features services/audio -p paxon -p paxon-dev
           "target/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/paxon-dev" --render-all ../renders
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !matrix.build_only }}
         with:
           name: renders-${{ matrix.name }}
           path: renders

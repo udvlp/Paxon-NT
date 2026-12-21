@@ -3,6 +3,14 @@
 //! from the configuration, the log; and the server that `paxon-core` runs for its clients.
 //! No windows: it runs headless.
 
+// 32-bit ARM is built with 64-bit time_t (`.cargo/config.toml`): the libasound of Debian 13
+// armhf and later expects it (libasound2t64). Built without that setting, it stops here.
+#[cfg(all(target_os = "linux", target_arch = "arm"))]
+const _: () = assert!(
+    std::mem::size_of::<libc::time_t>() == 8,
+    "armhf needs 64-bit time_t: --cfg=libc_unstable_gnu_time_bits=\"64\" (.cargo/config.toml)"
+);
+
 pub mod access;
 pub mod cli;
 pub mod clients;

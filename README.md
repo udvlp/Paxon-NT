@@ -11,7 +11,7 @@
 
 * **Version:** 4.0.4040 (continues Paxon 3.20)
 * **Platforms:** Windows (x64; Windows 7 SP1 and later as a 32-bit build), macOS (universal),
-  Linux (x64, arm64 and 32-bit x86); no administrator rights needed
+  Linux (x64, arm64, 32-bit x86 and 32-bit ARM); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
 * **License:** [MIT](LICENSE.md)
 
@@ -19,7 +19,8 @@ The user interface is available in German, English, French, Spanish, Italian, Po
 
 Releases for Windows (x64, and Windows 7 32-bit x86: installer and `.zip`), macOS (universal
 `.dmg`) and Linux (x64 and arm64: `.deb`, `.rpm`, Arch package, AppImage and `.tar.gz`; 32-bit
-x86 (i686, Debian i386): `.deb` and `.tar.gz`) are on the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
+x86 (i686, Debian i386) and 32-bit ARM (armv7, Debian armhf from Debian 13 / Raspberry Pi OS
+trixie on): `.deb` and `.tar.gz`) are on the [releases page](https://github.com/udvlp/Paxon-NT/releases). On macOS, Homebrew installs it
 from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 ---
@@ -388,7 +389,7 @@ version (4.0.0.4040).
 |---|---|---|
 | Windows | `pwsh packaging/windows/build.ps1` | `Paxon-<version>-windows-x64-setup.exe` (NSIS, `paxon.nsi`) and `Paxon-<version>-windows-x64.zip` |
 | Windows 7 | `pwsh packaging/windows/win7.ps1` | `Paxon-<version>-windows7-x86-setup.exe` (`paxon.nsi` with `X86`, to `Program Files\Paxon NT`) and `Paxon-<version>-windows7-x86.zip`: built for i686 with YY-Thunks and VC-LTL5 (downloaded at pinned versions), for Windows 7 SP1 and later |
-| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb` and `paxon-core_<version>_<arch>.deb`, optional AppImage, Arch packages `paxon-<release>-1-<arch>.pkg.tar.zst` and `paxon-core-<release>-1-<arch>.pkg.tar.zst` and rpms `paxon-<release>-1.<arch>.rpm` and `paxon-core-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64`, `aarch64` or `i686` (`amd64`, `arm64` or `i386` for the .deb); `--target i686-unknown-linux-gnu` cross-builds the i686 tar.gz and .debs on x86_64 (i686 has no AppImage, Arch package or rpm) |
+| Linux | `packaging/linux/build.sh [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm] [--target i686-unknown-linux-gnu\|armv7-unknown-linux-gnueabihf]` | `Paxon-<version>-linux-<arch>.tar.gz`, `paxon_<version>_<arch>.deb` and `paxon-core_<version>_<arch>.deb`, optional AppImage, Arch packages `paxon-<release>-1-<arch>.pkg.tar.zst` and `paxon-core-<release>-1-<arch>.pkg.tar.zst` and rpms `paxon-<release>-1.<arch>.rpm` and `paxon-core-<release>-1.<arch>.rpm`; `<arch>` is that of the machine, `x86_64`, `aarch64`, `i686` or `armv7` (`amd64`, `arm64`, `i386` or `armhf` for the .deb); `--target` cross-builds the i686 or armv7 tar.gz and .debs on x86_64 (armv7 with `arm-linux-gnueabihf-gcc`, `packaging/linux/armhf-tools.sh` sets up Ubuntu for it, and 64-bit `time_t` from `.cargo/config.toml`; i686 and armv7 have no AppImage, Arch package or rpm) |
 | Arch Linux (AUR) | `packaging/arch/PKGBUILD` with `makepkg` | builds the release's source as the split package `paxon` and `paxon-core`; `packaging/arch/build.sh` tries it in an Arch container |
 | macOS | `packaging/macos/build.sh [--universal] [--dmg]` | `Paxon-<version>-macos-<arch>.zip` with `Paxon.app`, optional `.dmg` |
 | Relay | `packaging/relay/build.sh` (Linux) | `paxon-relay-<relay version>-linux-<arch>.tar.gz` with `paxon-relay`, its systemd unit, `relay.toml` and `README.md` |
@@ -448,15 +449,17 @@ signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain prof
 
 `.github/workflows/ci.yml` checks every push: `cargo fmt --check` (`rustfmt.toml`),
 `cargo deny check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux (x64,
-arm64 and i686, the latter cross-built on x64) and macOS, that all forms render
+arm64 and i686, the latter cross-built on x64; armv7 cross-built and checked by Clippy only) and
+macOS, that all forms render
 bit-identically on the five, that the protocol builds for WebAssembly, and it sets the core up
 as a service (Windows and Linux system service, macOS LaunchAgent) and talks to it.
 
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
 and zip (x64, and Windows 7 x86), macOS universal dmg, Linux tar.gz and AppImage and the .deb,
 .rpm and Arch packages of `paxon` and `paxon-core` for x86_64 and aarch64 (each on a runner of
-its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.04): 24 files
-and `SHA256SUMS.txt`. The relay is released apart by `.github/workflows/relay.yml` (tags
+its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.04) and armv7
+(cross-built on x64 Ubuntu 24.04, run under qemu for the checks): 27 files and
+`SHA256SUMS.txt`. The relay is released apart by `.github/workflows/relay.yml` (tags
 `relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`

@@ -23,12 +23,13 @@ pub fn release() -> String {
 pub const PRODUCT: &str =
     concat!(env!("CARGO_PKG_VERSION_MAJOR"), ".", env!("CARGO_PKG_VERSION_MINOR"), ".0");
 /// The processor architecture the program was built for, as the packages name it ("x64",
-/// "x86", "arm64"); the about dialog shows it after the version. The macOS universal app
+/// "x86", "arm64", "armhf"); the about dialog shows it after the version. The macOS universal app
 /// holds both of its builds, each naming its own.
 pub const ARCH: &str = match std::env::consts::ARCH.as_bytes() {
     b"x86_64" => "x64",
     b"x86" => "x86",
     b"aarch64" => "arm64",
+    b"arm" => "armhf",
     _ => std::env::consts::ARCH,
 };
 /// The last year of the copyright: the year of the newest release. Set only here; the test
@@ -91,5 +92,7 @@ mod tests {
         assert_eq!(ARCH, "x86");
         #[cfg(target_arch = "aarch64")]
         assert_eq!(ARCH, "arm64");
+        #[cfg(target_arch = "arm")]
+        assert_eq!(ARCH, "armhf");
     }
 }

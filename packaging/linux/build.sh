@@ -24,13 +24,15 @@
 #                                          packaging/linux/nfpm-core.yaml and nfpm.yaml)
 #   paxon-core-<release>-1.<arch>.rpm, paxon-<release>-1.<arch>.rpm
 #                                          with --rpm (nfpm from PATH)
-# <arch> is that of the machine (uname -m): x86_64, aarch64 or i686 (Debian i386, 32-bit PC),
-# or that of the --target: i686-unknown-linux-gnu cross-builds the i686 tar.gz and .debs on an
-# x86_64 machine (the programs from target/i686-unknown-linux-gnu/dist). i686 has the tar.gz
-# and the .debs only, no AppImage, Arch package or rpm.
+# <arch> is that of the machine (uname -m): x86_64, aarch64, i686 (Debian i386, 32-bit PC) or
+# armv7 (Debian armhf, 32-bit ARM: Raspberry Pi OS 32-bit), or that of the --target:
+# i686-unknown-linux-gnu and armv7-unknown-linux-gnueabihf cross-build the tar.gz and .debs on
+# an x86_64 machine (the programs from target/<target>/dist; armv7 with arm-linux-gnueabihf-gcc
+# and 64-bit time_t, as Debian 13 armhf has it: `.cargo/config.toml`). i686 and armv7 have the
+# tar.gz and the .debs only, no AppImage, Arch package or rpm.
 #
 #   packaging/linux/build.sh [--no-build] [--no-audio] [--no-deb] [--appimage] [--arch] [--rpm]
-#                            [--target i686-unknown-linux-gnu]
+#                            [--target i686-unknown-linux-gnu|armv7-unknown-linux-gnueabihf]
 #
 # Build needs: Rust, a C toolchain, libasound2-dev (sound, the `audio` feature of the services
 # crate; --no-audio builds without it: the programs then stay silent and the soundmodem has no
@@ -75,16 +77,18 @@ done
 case $target in
     "") arch=$(uname -m) ;;
     i686-unknown-linux-gnu) arch=i686 ;;
+    armv7-unknown-linux-gnueabihf) arch=armv7 ;;
     *) echo "unsupported target $target" >&2; exit 2 ;;
 esac
 case $arch in
     x86_64) debarch=amd64 ;;
     aarch64 | arm64) arch=aarch64 debarch=arm64 ;;
     i386 | i486 | i586 | i686) arch=i686 debarch=i386 ;;
+    armv7 | armv7l | armv8l) arch=armv7 debarch=armhf ;;
     *) echo "unsupported architecture $arch" >&2; exit 1 ;;
 esac
-if [ $arch = i686 ] && { [ $appimage = 1 ] || [ $archpkg = 1 ] || [ $rpm = 1 ]; }; then
-    echo "i686 has the tar.gz and the .debs only (no --appimage, --arch, --rpm)" >&2
+if { [ $arch = i686 ] || [ $arch = armv7 ]; } && { [ $appimage = 1 ] || [ $archpkg = 1 ] || [ $rpm = 1 ]; }; then
+    echo "$arch has the tar.gz and the .debs only (no --appimage, --arch, --rpm)" >&2
     exit 2
 fi
 name="Paxon-$PAXON_RELEASE-linux-$arch"
@@ -204,11 +208,22 @@ if [ $deb = 1 ]; then
             local shl="$stages/shlibdeps"
             mkdir -p "$shl/debian"
             printf 'Source: paxon\n\nPackage: paxon\nArchitecture: any\n' > "$shl/debian/control"
-            depends=$(cd "$shl" && dpkg-shlibdeps -O "$1" 2>/dev/null | sed -n 's/^shlibs:Depends=//p') || depends=""
+            # cross-built for ARM: the host's objdump does not read the program, and the
+            # libraries are looked up as armhf ones
+            local cross=()
+            if [ "$target" = armv7-unknown-linux-gnueabihf ]; then
+                cross=(env DEB_HOST_ARCH=armhf "OBJDUMP=$(command -v arm-linux-gnueabihf-objdump || echo objdump)")
+            fi
+            depends=$(cd "$shl" && "${cross[@]}" dpkg-shlibdeps -O "$1" 2>/dev/null | sed -n 's/^shlibs:Depends=//p') || depends=""
         fi
         if [ -z "$depends" ]; then
             depends="libc6, libgcc-s1"
-            [ $audio = 1 ] && depends="$depends, libasound2t64 | libasound2"
+            # (armhf: only the library with 64-bit time_t, Debian 13 on, fits the program)
+            if [ $audio = 1 ] && [ $arch = armv7 ]; then
+                depends="$depends, libasound2t64"
+            elif [ $audio = 1 ]; then
+                depends="$depends, libasound2t64 | libasound2"
+            fi
         fi
         echo "$depends"
     }

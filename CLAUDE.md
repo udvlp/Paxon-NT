@@ -13,7 +13,8 @@ covers runtime requirements, packaging and releases in detail; read it before to
 ## Commands
 
 CI (`.github/workflows/ci.yml`) runs fmt, deny, then on Windows, Linux (x64, arm64, i686
-cross-built on x64 with `CARGO_BUILD_TARGET`) and macOS:
+cross-built on x64 with `CARGO_BUILD_TARGET`) and macOS (armv7, cross-built the same way, runs
+Clippy only: no tests, no renders):
 `cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings` and
 `cargo test --workspace --release --locked --features services/audio`; on Linux also
 `cargo doc --workspace --no-deps --locked --features services/audio` with
@@ -306,9 +307,9 @@ version too (`crates/paxon/tests/version.rs` checks both).
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
 7. Wait for the "Release" run (`gh run watch <id> --exit-status`). The draft release must hold
-   25 files (`release.yml` counts them): Windows setup and zip (x64, Windows 7 x86), macOS
-   dmg, Linux tar.gz (x86_64, aarch64, i686), the .debs of `paxon` and `paxon-core` (amd64,
-   arm64, i386), their .rpms and Arch packages (x86_64, aarch64), AppImage (x86_64, aarch64)
+   28 files (`release.yml` counts them): Windows setup and zip (x64, Windows 7 x86), macOS
+   dmg, Linux tar.gz (x86_64, aarch64, i686, armv7), the .debs of `paxon` and `paxon-core`
+   (amd64, arm64, i386, armhf), their .rpms and Arch packages (x86_64, aarch64), AppImage (x86_64, aarch64)
    and `SHA256SUMS.txt`. Every Windows, macOS, tar.gz and AppImage package holds both
    programs, `paxon` and `paxon-core`.
 8. Publish only when Ulf asks: `gh release edit vX.Y.Z --draft=false --latest`. That starts
