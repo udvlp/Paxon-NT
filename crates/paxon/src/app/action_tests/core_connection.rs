@@ -160,10 +160,8 @@ fn the_window_goes_over_to_another_core_and_back() {
     let c = CoreChoice::load(&settings);
     assert!(!c.remote);
     assert_eq!(c.address, "pi:7040", "the other computer's data is kept");
-    assert_eq!(
-        core_label(&mut r),
-        super::super::core_switcher::short(&crate::link::computer_name())
-    );
+    let this = format!("{} (lokal)", crate::link::computer_name());
+    assert_eq!(core_label(&mut r), super::super::core_switcher::short(&this));
     assert!(!r.root(main).find_item(main_win::CORE_FILES_ITEM).unwrap().visible);
     // the core it runs on already: nothing to change
     choose_local(&mut r);

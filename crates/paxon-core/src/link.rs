@@ -177,8 +177,8 @@ fn hello() -> Hello {
     Hello { program: version::RELEASE.into(), name: computer_name(), knows }
 }
 
-/// This computer's name (its host name without the domain: `oscar` of `oscar.example.org`);
-/// empty if the system tells none. `HOSTNAME` is a variable of the shell, not of a program
+/// This computer's name (its host name without the domain, in lower case: `oscar` of
+/// `OSCAR.example.org`); empty if the system tells none. `HOSTNAME` is a variable of the shell, not of a program
 /// started from the desktop: on Unix the system is asked.
 pub fn computer_name() -> String {
     #[cfg(windows)]
@@ -196,9 +196,9 @@ pub fn computer_name() -> String {
     short_host(&name)
 }
 
-/// A host name without its domain.
+/// A host name without its domain, in lower case (Windows tells it in capitals).
 fn short_host(name: &str) -> String {
-    name.trim().split('.').next().unwrap_or_default().to_string()
+    name.trim().split('.').next().unwrap_or_default().to_lowercase()
 }
 
 /// Why an update request got no answer.
@@ -1151,10 +1151,11 @@ impl Favorite {
 }
 
 /// A short name for the core `choice` names, until the user gives it one: the computer the
-/// core told (`told`), else the host of its address, else the start of its ID at the relay.
+/// core told (`told`), else the host of its address, else the start of its ID at the relay;
+/// a host name in lower case.
 pub fn default_label(choice: &CoreChoice, told: &str) -> String {
     if !told.trim().is_empty() {
-        return told.trim().to_string();
+        return told.trim().to_lowercase();
     }
     // `pi`, `pi:7040`, `[::1]:7040`, `ws://pi:7040/x`, `wss://pi.example.org/paxon`; a bare
     // IPv6 address (more than one colon) has no port
@@ -1167,7 +1168,7 @@ pub fn default_label(choice: &CoreChoice, told: &str) -> String {
         None => a,
     };
     if !host.is_empty() {
-        return host.to_string();
+        return host.to_lowercase();
     }
     choice.core.trim().chars().take(8).collect()
 }
@@ -1352,6 +1353,8 @@ mod tests {
         };
         assert_eq!(default_label(&relayed, ""), "6m3jrlmh");
         assert_eq!(default_label(&relayed, " shack "), "shack");
+        assert_eq!(default_label(&relayed, "SHACK"), "shack");
+        assert_eq!(short_host("XPS17.example.org"), "xps17");
         assert_eq!(short_host("oscar.example.org"), "oscar");
     }
 

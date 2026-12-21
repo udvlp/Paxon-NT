@@ -44,10 +44,14 @@ pub(super) fn short(name: &str) -> String {
     s
 }
 
-/// The name of this computer's core: the computer's.
+/// The name of this computer's core: the computer's, marked as this one ("xps17 (lokal)").
 fn local_name() -> String {
     let name = computer_name();
-    if name.is_empty() { i18n::main::CORE_THIS_COMPUTER.text().to_string() } else { name }
+    if name.is_empty() {
+        i18n::main::CORE_THIS_COMPUTER.text().to_string()
+    } else {
+        i18n::tr!(i18n::main::CORE_LOCAL_NAME, &name)
+    }
 }
 
 /// The items of the list ahead of the fixed ones: this computer, then the favourites.
