@@ -1574,6 +1574,32 @@ mod tests {
         assert_eq!(shown, expect);
     }
 
+    /// A node's convers makes the station a convers; the node's prompt afterwards, with or
+    /// without CR, makes it the node again. Elsewhere "=>" changes nothing.
+    #[test]
+    fn a_nodes_convers_and_back() {
+        for prompt in [&b"=>"[..], b"\r=>", b"=>\r", b"=> "] {
+            let mut t = T::new(true);
+            t.c.station_type = StationType::Digi;
+            t.rx(b"*** Starting Convers (Channel 0)\r");
+            assert_eq!(t.c.station_type, StationType::Convers);
+            t.rx(b"<oe9mkv>: =>\r");
+            assert_eq!(t.c.station_type, StationType::Convers);
+            t.rx(prompt);
+            assert_eq!(t.c.station_type, StationType::Digi, "{prompt:?}");
+        }
+        // a convers server reached otherwise stays one
+        let mut t = T::new(true);
+        t.rx(b"conversd @ cq0psx PingPong-Release 3.12 (X)NET - Type /HELP for help.\r");
+        t.rx(b"=>");
+        assert_eq!(t.c.station_type, StationType::Convers);
+        // a mailbox does not become a convers
+        let mut t = T::new(true);
+        t.c.station_type = StationType::Box;
+        t.rx(b"*** starting convers\r");
+        assert_eq!(t.c.station_type, StationType::Box);
+    }
+
     #[test]
     fn words_wrapped() {
         assert_eq!(wrap_words("ab cd ef", 5, "  "), "ab cd\n  ef");

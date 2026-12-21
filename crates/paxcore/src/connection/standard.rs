@@ -63,6 +63,9 @@ const CTEXT_KEYS: [(&str, StationType); 39] = [
     ("Mailbox", StationType::Box),
 ];
 
+/// The line of a node that enters its convers (XNet: "*** starting convers ...").
+const STARTING_CONVERS: &[u8] = b"*** starting convers";
+
 /// Lines that start a transfer, for stations that are not convers.
 const PROTOCOL_TRIGGERS: [&[u8]; 5] =
     [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
@@ -503,7 +506,14 @@ impl Connection {
             self.utf8 = true;
         }
         cx.out.received(&t, self.station_type == StationType::Convers);
-        let line = piece.line?;
+        let Some(line) = piece.line else {
+            // a node's prompt comes without CR
+            if self.text.line.trim_ascii() == b"=>" {
+                let prompt = self.text.line.clone();
+                self.back_from_convers(&prompt);
+            }
+            return None;
+        };
         let started = self.line_complete(&line, cx);
         self.text.line_done();
         if started { Some(line) } else { None }
@@ -612,10 +622,15 @@ impl Connection {
         } else if matches!(
             partner,
             StationType::Unknown | StationType::Digi | StationType::Terminal
-        ) && (starts_with(line, b"conversd @ ") || starts_with(line, b"kaconversd @ "))
+        ) && (starts_with(line, b"conversd @ ")
+            || starts_with(line, b"kaconversd @ ")
+            || (line.len() >= STARTING_CONVERS.len()
+                && line[..STARTING_CONVERS.len()].eq_ignore_ascii_case(STARTING_CONVERS)))
         {
             self.last_station_type = self.station_type;
             self.station_type = StationType::Convers;
+        } else if self.back_from_convers(line) {
+            // the node's prompt after its convers
         } else if partner == StationType::Convers
             && line.len() >= 27
             && line[..27].eq_ignore_ascii_case(b"Convers session terminated.")
@@ -632,6 +647,19 @@ impl Connection {
             self.connected_to(line, cx);
         }
         false
+    }
+
+    /// The prompt of a node ("=>", with or without CR) while in the convers it started: back to
+    /// the node. Whether it was one.
+    pub(super) fn back_from_convers(&mut self, text: &[u8]) -> bool {
+        let back = self.station_type == StationType::Convers
+            && self.last_station_type == StationType::Digi
+            && text.trim_ascii() == b"=>";
+        if back {
+            self.station_type = StationType::Digi;
+            self.last_station_type = StationType::Convers;
+        }
+        back
     }
 
     /// "*** connected to CALL" from a digipeater: the path goes on;
