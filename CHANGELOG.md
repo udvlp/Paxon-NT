@@ -5,6 +5,31 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4041 (Build 4041, 2026-12-21)
+
+Changes since 4.0.4040.
+
+- New: 32-bit ARM Linux (armv7), as `.deb` for Debian armhf from Debian 13 / Raspberry Pi OS
+  trixie on and as `.tar.gz`.
+- Reachable from other computers › Running without a window is one choice of four: Paxon runs
+  only while a window is open, on after closing until you log off, from your login (your
+  service) or from the computer's start (the computer's service). The page shows how Paxon
+  runs now and what each choice means; OK or Apply sets up the service chosen and removes the
+  one before.
+- macOS: Quit (⌘Q, the app menu or the Dock) keeps the window's place and size, the panels and
+  the history, as closing the window does; before, Paxon opened as it was saved last.
+- The status bar shows the own call, the other station and its type before the link fields.
+  It no longer shows the core (the core switcher tells a switch, File › Files on … how far
+  a download is) nor the effective baud rate (the link inspector does); the file pane has the
+  room.
+- A node's `*** starting convers` makes the station a convers, the node's prompt `=>` makes it
+  the node again.
+- Tabs in multi-line text fields reach to the next tab stop, as in Windows, and lines wrap
+  after them.
+- Dragging a scroll bar thumb that fills its track no longer jumps to the start.
+- Paxon Remote can send the text blocks of the function keys; the core also serves the app in
+  the protocol version before its own.
+
 ## Paxon NT 4.0.4040 (Build 4040, 2026-12-21)
 
 Changes since 4.0.4039.
