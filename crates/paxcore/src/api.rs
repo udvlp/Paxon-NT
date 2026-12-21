@@ -277,6 +277,19 @@ pub struct RelayInfo {
     pub error: String,
 }
 
+/// How the core runs ([`Event::CoreState`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CoreRun {
+    /// Started by a window, it ends after the last one has gone.
+    #[default]
+    Window,
+    /// It goes on running without a window (started by hand, or kept running).
+    Background,
+    /// As a service of the system or of the user.
+    Service,
+}
+
 /// How other computers reach the core directly, not through a relay ([`Event::Clients`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reach {
@@ -1225,6 +1238,21 @@ pub enum Event {
     UpdateProgram {
         version: String,
         by: String,
+    },
+    /// How the core runs: told to each client when it connects and whenever it changes (from
+    /// 4.0.4040, beyond protocol version 2).
+    CoreState {
+        run: CoreRun,
+        /// How long the core has been running, in seconds, when this was told.
+        up: u64,
+        /// The clients connected now (windows, apps), the one told included.
+        clients: u32,
+        /// How other computers reach it directly.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reach: Option<Reach>,
+        /// Its link to a relay (None: none set).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        relay: Option<RelayInfo>,
     },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]

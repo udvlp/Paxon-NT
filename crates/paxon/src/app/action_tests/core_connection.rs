@@ -170,6 +170,58 @@ fn the_core_switcher_is_in_the_menu_bar() {
     assert!(local.checked && !local.caption.is_empty());
 }
 
+/// How the core runs, as it tells it, heads the switcher's list in grey and is its hint; a
+/// connection lost says so, and what the core told before is gone.
+#[test]
+fn the_switcher_tells_how_the_core_runs() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
+    let main = r.main;
+    let mut link = fake_core(true, "127.0.0.1:7040").link.lock().unwrap().clone().unwrap();
+    link.program = "4.0.4040".into();
+    *r.core.link.lock().unwrap() = Some(link.clone());
+    r.event(main, AppEvent::Wake);
+    r.core(CoreEvent::CoreState {
+        run: paxcore::CoreRun::Background,
+        up: 7200,
+        clients: 2,
+        reach: Some(paxcore::Reach::default()),
+        relay: None,
+    });
+    let head = |r: &mut Rig| -> Vec<String> {
+        let menu = r.root(main).find_item(main_win::CORE_MENU).unwrap();
+        let items = menu.submenu.as_ref().unwrap();
+        items
+            .iter()
+            .take_while(|i| !i.separator)
+            .inspect(|i| assert!(!i.enabled && i.name.starts_with(main_win::CORE_STATE_ITEM)))
+            .map(|i| i.caption.clone())
+            .collect()
+    };
+    let lines = head(&mut r);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[0].ends_with(" · Paxon NT 4.0.4040"), "{lines:?}");
+    assert_eq!(lines[1], "läuft im Hintergrund · seit 2 Stunden · 2 Fenster");
+    assert_eq!(lines[2], "nur von diesem Rechner erreichbar");
+    let hint = r.root(main).find_item(main_win::CORE_MENU).unwrap().hint.clone();
+    assert_eq!(hint, lines.join(" · "));
+    // the local item still follows, once
+    let menu = r.root(main).find_item(main_win::CORE_MENU).unwrap();
+    let local =
+        menu.submenu.as_ref().unwrap().iter().filter(|i| i.name == main_win::CORE_LOCAL_ITEM);
+    assert_eq!(local.count(), 1);
+    // lost: said so, and the state told before counts no longer when it is back
+    link.connected = false;
+    *r.core.link.lock().unwrap() = Some(link.clone());
+    r.event(main, AppEvent::Wake);
+    assert_eq!(head(&mut r)[1], "nicht verbunden");
+    link.connected = true;
+    *r.core.link.lock().unwrap() = Some(link);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(head(&mut r).len(), 1);
+}
+
 /// Manage: renamed, moved and removed in the dialog, written with OK only.
 #[test]
 fn the_favorites_are_managed() {

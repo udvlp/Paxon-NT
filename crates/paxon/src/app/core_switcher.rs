@@ -4,6 +4,8 @@
 //! ([`Favorites`]), the active one checked; a click on another goes over to it
 //! (`core_switch.rs`). Below: the update of a core older than the window, Add another
 //! computer, Reachable from other computers (the core of this computer only) and Manage.
+//! Ahead of all, greyed, and as the hint of the switcher: how the core runs
+//! (`core_state.rs`).
 
 use widgets::Control;
 use widgets::widget::MenuItem;
@@ -47,6 +49,26 @@ pub(super) fn short(name: &str) -> String {
 fn local_name() -> String {
     let name = computer_name();
     if name.is_empty() { i18n::main::CORE_THIS_COMPUTER.text().to_string() } else { name }
+}
+
+/// The head of the list: the lines of the overview of the core, greyed, and a separator.
+fn state_items(overview: &[String]) -> Vec<MenuItem> {
+    let mut items: Vec<MenuItem> = overview
+        .iter()
+        .enumerate()
+        .map(|(i, line)| MenuItem {
+            name: format!("{}{i}", main_win::CORE_STATE_ITEM),
+            caption: plain(line),
+            enabled: false,
+            ..Default::default()
+        })
+        .collect();
+    items.push(MenuItem {
+        name: format!("{}separator", main_win::CORE_STATE_ITEM),
+        separator: true,
+        ..Default::default()
+    });
+    items
 }
 
 /// The items of the list ahead of the fixed ones: this computer, then the favourites.
@@ -116,15 +138,26 @@ impl App {
         let favorites = self.favorites();
         let (active, name) = self.active_core(&favorites);
         super::menu_marks::show_core_label(root, &plain(&short(&name)));
+        let link = self.link.as_ref();
+        let overview = super::core_state::lines(
+            &name,
+            link.map_or("", |l| l.program.as_str()),
+            link.is_some_and(|l| l.connected),
+            self.ui.core_state.state.as_ref(),
+            std::time::Instant::now(),
+        );
         root.for_each_item_mut(&mut |i| {
             if i.name == main_win::CORE_MENU {
                 let sub = i.submenu.get_or_insert_with(Vec::new);
                 sub.retain(|i| {
                     i.name != main_win::CORE_LOCAL_ITEM
                         && !i.name.starts_with(main_win::FAVORITE_ITEM)
+                        && !i.name.starts_with(main_win::CORE_STATE_ITEM)
                 });
-                let items = core_items(&favorites, active);
+                let mut items = state_items(&overview);
+                items.extend(core_items(&favorites, active));
                 sub.splice(0..0, items);
+                i.hint = overview.join(" · ");
             }
         });
         let local = active == Active::Local;

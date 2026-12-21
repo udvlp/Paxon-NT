@@ -157,9 +157,10 @@ fn event_kind(e: &Event) -> usize {
         Event::StationChanged { .. } => 40,
         Event::SentBy { .. } => 41,
         Event::UpdateProgram { .. } => 42,
+        Event::CoreState { .. } => 43,
     }
 }
-const EVENTS: usize = 43;
+const EVENTS: usize = 44;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -562,6 +563,30 @@ fn events() -> Vec<Event> {
         Event::StationChanged { request },
         Event::SentBy { channel: ch(2), by: "XPS17".into() },
         Event::UpdateProgram { version: "4.0.4040".into(), by: "laptop@192.0.2.1:50000".into() },
+        Event::CoreState {
+            run: paxcore::CoreRun::Service,
+            up: 259_200,
+            clients: 2,
+            reach: Some(paxcore::Reach {
+                listen: "0.0.0.0:7040".into(),
+                listening: true,
+                addresses: vec!["192.168.0.34".into()],
+                port: 7040,
+                ..Default::default()
+            }),
+            relay: Some(paxcore::RelayInfo {
+                url: "wss://relay.paxon.app".into(),
+                online: true,
+                ..Default::default()
+            }),
+        },
+        Event::CoreState {
+            run: paxcore::CoreRun::Window,
+            up: 5,
+            clients: 1,
+            reach: None,
+            relay: None,
+        },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

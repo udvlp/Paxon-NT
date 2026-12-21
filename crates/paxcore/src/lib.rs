@@ -35,7 +35,7 @@ mod worker;
 
 pub use api::{
     BinaryProtocol, ChannelInfo, ChannelNo, Charset, Command, ConnStatus, ConnectError, Console,
-    DisconnectReason, Event, ExtensionSettings, FolderEntry, Hardware, IncomingConnect,
+    CoreRun, DisconnectReason, Event, ExtensionSettings, FolderEntry, Hardware, IncomingConnect,
     JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkHandle, LinkOpener, LinkParams,
     LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, PortId,
     Reach, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol, SendSource,

@@ -46,9 +46,11 @@ built-in fonts (`crates/paxon/tests/renders.txt`, DE/EN at 100 and 200 %), the A
 (`crates/transfer/tests/action_sequences.txt`) and the bytes of the protocol between client and
 core (`crates/proto/tests/golden.txt`, `crates/paxcore/tests/golden_messages.txt`; a recorded
 line that no longer reads needs a new `proto::VERSION`), of the relay's protocol
-(`crates/paxon-relay/tests/golden.txt`, `paxon_relay::protocol::VERSION`) and the service files of
+(`crates/paxon-relay/tests/golden.txt`, `paxon_relay::protocol::VERSION`), the service files of
 the packages (systemd units, `sysusers.d`, `tmpfiles.d`, the LaunchAgent plist;
-`paxon_core::service`). CI also renders all forms (with `paxon-dev`)
+`paxon_core::service`) and the TypeScript of both protocols (`crates/proto-ts/ts/`: a change to
+a message, or to a type it carries, needs `PAXON_BLESS=1 cargo test -p proto-ts --test
+generated`). CI also renders all forms (with `paxon-dev`)
 on all five systems with the built-in fonts only (`PAXON_FONTS_ONLY=1`) and requires
 bit-identical images, so rendering must stay deterministic and platform-independent. The
 program smooths TrueType text as the system does (`widgets::smoothing`: ClearType-like subpixel
@@ -198,6 +200,16 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   RFC 6455 layer with the Origin check; a message in Noise pieces whose last one is marked),
   generic over the messages so that it builds for `wasm32-unknown-unknown` (CI checks it);
   `stream` runs it blocking over any message transport.
+- `proto-ts` – the TypeScript of the protocol between core and clients
+  (`ts/paxon-protocol.ts`) and of the relay's (`ts/paxon-relay.ts`) for Paxon Remote (the app,
+  its own repository; it takes the files from here): the types of the messages read from the
+  Rust source with syn as serde writes them (`model`: `tag`, `rename_all`, `default`,
+  `skip_serializing_if`, `flatten`, `into`, the `with` modules; a new `with` module or a type
+  with an `impl Serialize` of its own needs an entry there), and the constants from the crates.
+  Prelude, Noise, pieces and tickets are written by hand in the app. Its tests check that the
+  files are current and that every golden message of `proto`, `paxcore` and the relay fits the
+  types, each variant of `Command`, `Event`, `ToRelay` and `FromRelay` at least once. Not
+  shipped.
 - `paxon-relay` – the relay server (binary `paxon-relay`, not in the program's packages; its own
   version and releases, see "Releasing the relay"; Linux archive with the systemd unit,
   `packaging/relay/build.sh`): a

@@ -193,6 +193,33 @@ impl Strikes {
         self.strikes().remove(&ip);
     }
 }
+/// How often the server looks whether the way the core runs has changed (its relay, its
+/// address for other computers, the setting that keeps it running): a change of the clients
+/// is told at once.
+const LOOK: Duration = Duration::from_secs(5);
+
+/// How the core runs ([`Event::CoreState`]), as the clients were told it.
+#[derive(PartialEq)]
+struct State {
+    run: paxcore::CoreRun,
+    clients: usize,
+    reach: paxcore::Reach,
+    relay: Option<paxcore::RelayInfo>,
+}
+
+impl State {
+    /// The event that tells it, the core up for `up`.
+    fn event(&self, up: Duration) -> Event {
+        Event::CoreState {
+            run: self.run,
+            up: up.as_secs(),
+            clients: u32::try_from(self.clients).unwrap_or(u32::MAX),
+            reach: Some(self.reach.clone()),
+            relay: self.relay.clone(),
+        }
+    }
+}
+
 /// When a core without clients ends ([`Server::ends_alone`]).
 #[derive(Clone)]
 pub struct Alone {
@@ -531,7 +558,34 @@ impl Server {
         let mut restart = false;
         // a client asked it to go on running once it is alone (`Command::KeepRunning`)
         let mut keep_once = false;
+        // how the core runs, as the clients were told it last, and when to look again
+        let started = Instant::now();
+        let mut told = None::<State>;
+        let mut look = Instant::now();
         let last = loop {
+            if Instant::now() >= look || told.as_ref().is_none_or(|t| t.clients != clients.len()) {
+                let run = if crate::upgrade::as_service() {
+                    paxcore::CoreRun::Service
+                } else if alone.as_ref().is_none_or(|a| keep_once || (a.keep)()) {
+                    paxcore::CoreRun::Background
+                } else {
+                    paxcore::CoreRun::Window
+                };
+                let now = State {
+                    run,
+                    clients: clients.len(),
+                    reach: network.reach(),
+                    relay: relay.as_ref().map(|f| f()).filter(|r| !r.url.is_empty()),
+                };
+                if told.as_ref() != Some(&now) {
+                    let event = now.event(started.elapsed());
+                    for c in clients.values() {
+                        let _ = c.out.try_send(ToClient::Event { seq: 0, event: event.clone() });
+                    }
+                    told = Some(now);
+                }
+                look = Instant::now() + LOOK;
+            }
             // the last client gone (left or dropped)
             if clients.is_empty() && empty.is_none() {
                 empty = Some((Instant::now(), alone.as_ref().map(|a| a.linger)));
@@ -542,7 +596,7 @@ impl Server {
                 (Some(_), Some((since, Some(wait)))) => Some(since + wait),
                 _ => None,
             };
-            let until = [ending, network.again()].into_iter().flatten().min();
+            let until = [ending, network.again(), Some(look)].into_iter().flatten().min();
             let msg = match until {
                 Some(until) => {
                     match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
@@ -1613,6 +1667,45 @@ mod tests {
             }
         };
         assert_eq!(got, ("4.0.5000".into(), "laptop@192.0.2.1:5".into()));
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
+    /// Each client that knows `CoreState` hears how the core runs when it connects, and again
+    /// when another client comes or goes.
+    #[test]
+    fn the_clients_hear_how_the_core_runs() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([7; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default())
+            .ends_alone(Alone::new(Arc::new(|| false)));
+        let handle = server.handle();
+        let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
+        let run = thread::spawn(move || server.run(core));
+        let knows = Hello { knows: vec!["CoreState".into()], ..Hello::default() };
+        let join = |hello: &Hello| {
+            let (s, r, w) = ws(addr);
+            let c = stream::connect(r, w, proto::Role::Desktop, ("laptop", &key), hello).unwrap();
+            (s, c.sender, c.receiver)
+        };
+        // the next state told, passing over the rest
+        let state = |r: &mut proto::stream::Receiver<WsReader<TcpStream>>| loop {
+            if let ToClient::Event { event: Event::CoreState { run, clients, reach, .. }, .. } =
+                r.receive::<ToClient<Event>>().unwrap()
+            {
+                break (run, clients, reach.is_some());
+            }
+        };
+        let (_s1, _w1, mut first) = join(&knows);
+        assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 1, true));
+        let (s2, w2, older) = join(&Hello::default());
+        assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 2, true));
+        s2.shutdown(Shutdown::Both).unwrap();
+        drop((s2, w2, older));
+        assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 1, true));
         handle.stop(false);
         run.join().unwrap();
     }

@@ -104,7 +104,8 @@ impl App {
             (Some(old), Some(new)) => new.connected && new.generation != old.generation,
             _ => false,
         };
-        self.link = state;
+        let old = std::mem::replace(&mut self.link, state);
+        self.core_state_link(old.as_ref());
         if again {
             self.requests_lost(cx);
             self.request_state();
@@ -371,6 +372,12 @@ impl App {
                 // (the echo of the change, Event::Station, tells it)
                 CoreEvent::StationChanged { .. } => {}
                 CoreEvent::UpdateProgram { version, by } => self.update_program(version, by),
+                CoreEvent::CoreState { run, up, clients, reach, relay } => {
+                    let at = std::time::Instant::now();
+                    let state =
+                        super::core_state::CoreState { at, run, up, clients, reach, relay };
+                    self.core_state_told(cx, state);
+                }
                 CoreEvent::SentBy { channel, by } => {
                     let channel = channel.index();
                     self.sent_by.insert(channel, by);

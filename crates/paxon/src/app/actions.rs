@@ -113,6 +113,8 @@ pub(super) struct Ui {
     pub(super) inspector: Option<super::inspect::Inspector>,
     /// The band over the consoles while the core on another computer is not reached.
     pub(super) link_band: super::link_band::LinkBand,
+    /// How the core the window works with runs, as it told it.
+    pub(super) core_state: super::core_state::Told,
 }
 
 impl Ui {
@@ -188,6 +190,7 @@ impl Ui {
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
             link_band: Default::default(),
+            core_state: Default::default(),
         }
     }
 }

@@ -35,6 +35,7 @@ mod core_favorites_dlg;
 mod core_files;
 mod core_service;
 mod core_settings;
+mod core_state;
 mod core_switch;
 mod core_switcher;
 pub(crate) mod core_update;
@@ -216,6 +217,7 @@ impl App {
                 self.updates_ask(forms, cx);
                 self.core_updates_ask(forms, cx);
                 self.inspector_wake(cx);
+                self.core_state_wake(cx);
                 // the time since the connection was lost
                 if self.ui.link_band.lost.is_some() {
                     self.show_link_band(cx);

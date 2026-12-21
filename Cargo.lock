@@ -2356,6 +2356,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "proto-ts"
+version = "4.0.4039"
+dependencies = [
+ "ciborium",
+ "paxcore",
+ "paxon-relay",
+ "proto",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
