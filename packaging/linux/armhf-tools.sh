@@ -25,7 +25,7 @@ ports=http://ports.ubuntu.com/ubuntu-ports
     done
 } | sudo tee /etc/apt/sources.list.d/armhf-ports.list > /dev/null
 sudo apt-get update
-packages=(gcc-arm-linux-gnueabihf libasound2-dev:armhf dpkg-dev)
+packages=(gcc-arm-linux-gnueabihf libc6-dev-armhf-cross libasound2-dev:armhf dpkg-dev)
 [ "${1:-}" = qemu ] && packages+=(qemu-user-static binfmt-support)
 sudo apt-get install -y --no-install-recommends "${packages[@]}"
 
