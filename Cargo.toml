@@ -84,3 +84,10 @@ winit = "0.31.0-beta.5"
 softbuffer = "0.4"
 # Xlib loaded at run time (the bell, dialogs transient for their owner); winit uses it too.
 x11-dl = "2.21"
+
+# alsa 0.11.0 (cpal 0.18) builds `libc::timespec` with struct literals, which do not compile with
+# 64-bit time_t on 32-bit ARM (armv7, `.cargo/config.toml`). Its 0.11 line fixed that after the
+# release (diwic/alsa-rs 62722db, still alsa-sys 0.4): taken from git until cpal brings a newer
+# alsa from crates.io.
+[patch.crates-io]
+alsa = { git = "https://github.com/diwic/alsa-rs", rev = "62722db312fe078c4ab7a1f5c832e310af9d51eb" }
