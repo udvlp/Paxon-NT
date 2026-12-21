@@ -5,6 +5,17 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4042 (Build 4042, 2026-12-21)
+
+Changes since 4.0.4041.
+
+- macOS: the file dialogs (saving a channel to a text file, choosing a folder, sending files)
+  no longer end in "Unexpected error … another event is currently being handled" when the
+  core sends something while they are open.
+- macOS: logging out, restarting or shutting down keeps the window's place and size, the
+  panels and the history, as Quit does.
+- Portuguese: a node is called "Node", as hams in Portugal say, instead of "Nó".
+
 ## Paxon NT 4.0.4041 (Build 4041, 2026-12-21)
 
 Changes since 4.0.4040.
