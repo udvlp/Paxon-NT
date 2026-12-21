@@ -1,0 +1,2 @@
+# A copy of a crate from crates.io, kept as it is: not formatted by `cargo fmt --all`.
+disable_all_formatting = true

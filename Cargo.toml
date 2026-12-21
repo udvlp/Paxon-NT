@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
-# third_party/alsa is a patched dependency ([patch.crates-io] below), not a crate of Paxon NT
-exclude = ["third_party/alsa"]
+# third_party/alsa and third_party/winit-appkit are patched dependencies ([patch.crates-io]
+# below), not crates of Paxon NT
+exclude = ["third_party/alsa", "third_party/winit-appkit"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
@@ -92,5 +93,12 @@ x11-dl = "2.21"
 # Debian 13 armhf and later writes them (64-bit time_t; the program keeps the 32-bit time_t of
 # the libc crate). alsa 0.12 with alsa-sys 0.6 does that itself: the copy goes once cpal brings
 # it from crates.io.
+#
+# winit-appkit 0.31.0-beta.5 (winit's macOS part) with one change (third_party/winit-appkit/
+# src/app_state.rs, "Paxon NT"): an event that a nested run loop (the file panel that rfd runs
+# modally from a handler, a drag session) wants to hand over while the handler is in use is put
+# off until that handler returns, instead of panicking (rust-windowing/winit#3992). The copy
+# goes once winit does that itself.
 [patch.crates-io]
 alsa = { path = "third_party/alsa" }
+winit-appkit = { path = "third_party/winit-appkit" }

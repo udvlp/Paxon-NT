@@ -121,6 +121,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (tiny-skia, skrifa, softbuffer, winit); only the window frame is native. `Control` is a tree
   of controls with a `Kind` enum (`widget.rs`); `interact/` does focus, tab order, hit testing
   and input dispatch; `window/` is the winit event loop and hosting of forms.
+  winit's macOS part `winit-appkit` is a patched copy in `third_party/winit-appkit`
+  (`[patch.crates-io]`, outside the workspace, not formatted): an event a nested run loop
+  (rfd's modal file panel, a drag session) wants to hand over while a handler runs waits until
+  it returns, instead of panicking (winit#3992). It goes once winit does that itself.
 - `paxcore` – Paxon without UI: ports, connections, channels, text streams. Runs in its own
   thread (`CoreHandle::spawn`); the UI sends `Command`s and receives `Event`s, a waker
   (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, KISS,
