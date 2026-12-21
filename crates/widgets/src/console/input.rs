@@ -140,12 +140,10 @@ impl Buffer {
                     self.sight.selecting = true;
                 }
             }
-            MouseButton::Right if in_text => {
-                if !on_selection {
-                    repaint |= self.sight.selection.take().is_some();
-                    repaint |= self.set_caret(xt, yt_caret);
-                }
-            }
+            // the right button keeps a selection wherever it is pressed, so that a shaky hand
+            // that misses the selected text still finds Copy in the context menu
+            MouseButton::Right if self.sight.selection.is_some() => {}
+            MouseButton::Right if in_text => repaint |= self.set_caret(xt, yt_caret),
             MouseButton::Left | MouseButton::Right => {
                 // the gutter: a click outside the selected lines unselects, the caret goes to
                 // the line's start

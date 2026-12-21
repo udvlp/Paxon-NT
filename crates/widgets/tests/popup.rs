@@ -459,9 +459,8 @@ fn consoles_report_context_popup_and_copy_their_selection() {
     let at = (c.x + 30, c.y + 20);
     assert_eq!(right_click(&mut ia, &mut form, &fonts, at), vec![Event::ContextPopup("C".into())]);
     assert_eq!(ia.context_point(), at);
-    // (a right click outside the selection unselects)
-    let b = form.find_mut("C").unwrap().console_mut().unwrap();
-    b.select(0, y, 5, y);
+    // the right click beside the selected text keeps it
+    assert_eq!(form.find("C").unwrap().console().unwrap().selected_text(), selected);
     // its Copy puts the selection on the clipboard; the other commands do nothing there
     ia.input_command(&mut form, &fonts, "C", MenuCommand::Paste);
     ia.input_command(&mut form, &fonts, "C", MenuCommand::Copy);

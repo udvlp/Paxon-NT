@@ -772,6 +772,30 @@ fn a_click_in_the_gutter_reports_its_line() {
 }
 
 #[test]
+fn the_right_button_keeps_the_selection_wherever_it_is_pressed() {
+    let v = view();
+    let mut buf = sample(100);
+    buf.mouse_down(&v, 50, 3, MouseButton::Left, 1);
+    buf.mouse_move(&v, 100, 3);
+    buf.mouse_up(&v, 100, 3, MouseButton::Left);
+    let (selection, caret) = (buf.selection(), buf.caret(&v));
+    assert!(selection.is_some());
+    // beside the selected text, on another line, in the gutter: all kept, the caret too
+    for (x, y) in [(200, 3), (50, 4 * 14 + 3), (5, 3), (5, 6 * 14 + 3)] {
+        assert!(!buf.mouse_down(&v, x, y, MouseButton::Right, 1), "at {x}, {y}");
+        buf.mouse_up(&v, x, y, MouseButton::Right);
+        assert_eq!((buf.selection(), buf.caret(&v)), (selection, caret), "at {x}, {y}");
+    }
+    // the left button still unselects; without a selection the right one moves the caret
+    buf.mouse_down(&v, 50, 4 * 14 + 3, MouseButton::Left, 1);
+    buf.mouse_up(&v, 50, 4 * 14 + 3, MouseButton::Left);
+    assert_eq!(buf.selection(), None);
+    let origin = buf.origin(&v) as i32;
+    buf.mouse_down(&v, 50, 2 * 14 + 3, MouseButton::Right, 1);
+    assert_eq!(buf.caret(&v).1, origin + 2);
+}
+
+#[test]
 fn gutter_images_and_list_lines_are_painted() {
     let Some(fonts) = fonts() else { return };
     let face = fonts.face("Paxon", -12, false);
