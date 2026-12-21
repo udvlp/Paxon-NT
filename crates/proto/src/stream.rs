@@ -70,8 +70,8 @@ pub fn connect<R: ReadMessage, W: WriteMessage>(
     connect_with(VERSION, reader, writer, role, key, hello)
 }
 
-/// [`connect`] as a client of protocol `version`.
-pub(crate) fn connect_with<R: ReadMessage, W: WriteMessage>(
+/// [`connect`] as a client of protocol `version` (the app of another version; tests).
+pub fn connect_with<R: ReadMessage, W: WriteMessage>(
     version: u16,
     mut reader: R,
     mut writer: W,
@@ -113,7 +113,7 @@ pub(crate) fn connect_with<R: ReadMessage, W: WriteMessage>(
     let session = i.finish(&answer)?;
     let mut sender = Sender { writer, sealer: session.sealer };
     let mut receiver = Receiver { reader, opener: session.opener };
-    sender.send(hello)?;
+    sender.send(&Hello { protocol: version, ..hello.clone() })?;
     let hello = receiver.receive()?;
     Ok(Connected { sender, receiver, hello, version: core.version })
 }
@@ -196,14 +196,17 @@ pub struct Accepted<R, W> {
     pub key_name: String,
 }
 
-/// The core's side. `keys` gives the key of a name (None: unknown or revoked). A client of
-/// another protocol version gets the core's prelude and `hello.program` and the error. A stop
-/// request is answered here and reported as [`Incoming::Stop`] once its proof holds.
+/// The core's side. `keys` gives the key of a name (None: unknown or revoked); `prev`, the
+/// version before [`VERSION`] if the core keeps its messages for apps (K-2,
+/// [`crate::session_version`]). A client of another protocol version gets the core's prelude
+/// and `hello.program` and the error. A stop request is answered here and reported as
+/// [`Incoming::Stop`] once its proof holds.
 pub fn accept<R: ReadMessage, W: WriteMessage>(
     mut reader: R,
     mut writer: W,
     keys: impl Fn(&str) -> Option<Key>,
     hello: &Hello,
+    prev: Option<u16>,
 ) -> Result<Incoming<R, W>, Error> {
     let theirs: [u8; PRELUDE_LEN] = read_exact(&mut reader)?;
     if brake::is_stop(&theirs) {
@@ -234,7 +237,7 @@ pub fn accept<R: ReadMessage, W: WriteMessage>(
         return Ok(Incoming::Update(UpdateRequest { key_name: name, version, writer }));
     }
     let client = Prelude::parse(&theirs)?;
-    let Some(version) = crate::session_version(VERSION, client) else {
+    let Some(version) = crate::session_version(VERSION, prev, client) else {
         writer.write_message(&Prelude::new(Role::Core).to_bytes())?;
         writer.write_message(hello.program.as_bytes())?;
         return Err(Error::Version { protocol: client.version, program: String::new() });
@@ -251,7 +254,7 @@ pub fn accept<R: ReadMessage, W: WriteMessage>(
     let mut sender = Sender { writer, sealer: session.sealer };
     let mut receiver = Receiver { reader, opener: session.opener };
     let theirs: Hello = receiver.receive()?;
-    sender.send(hello)?;
+    sender.send(&Hello { protocol: VERSION, ..hello.clone() })?;
     let connected = Connected { sender, receiver, hello: theirs, version };
     Ok(Incoming::Client(Accepted { connected, role: client.role, key_name }))
 }
@@ -338,7 +341,7 @@ mod tests {
     type TcpAccepted = Accepted<WsReader<TcpStream>, WsWriter<TcpStream>>;
 
     fn hello(name: &str) -> Hello {
-        Hello { program: "4.0.4034".into(), name: name.into(), knows: vec![] }
+        Hello { program: "4.0.4034".into(), name: name.into(), knows: vec![], protocol: 0 }
     }
 
     /// A core's WebSocket on a port of its own (`then` with it in a thread) and a client's.
@@ -363,9 +366,19 @@ mod tests {
         role: Role,
         key: (&str, Key),
     ) -> (Result<TcpAccepted, Error>, Result<Tcp, Error>) {
-        let ((r, w), core) = ws_pair(|(r, w)| {
+        run_with(None, version, role, key)
+    }
+
+    /// [`run`] with a core that keeps the messages of `prev` for apps.
+    fn run_with(
+        prev: Option<u16>,
+        version: u16,
+        role: Role,
+        key: (&str, Key),
+    ) -> (Result<TcpAccepted, Error>, Result<Tcp, Error>) {
+        let ((r, w), core) = ws_pair(move |(r, w)| {
             let keys = |name: &str| (name == "laptop").then(|| Key::from_bytes([1; 32]));
-            accept(r, w, keys, &hello("core")).map(|i| match i {
+            accept(r, w, keys, &hello("core"), prev).map(|i| match i {
                 Incoming::Client(a) => a,
                 Incoming::Stop | Incoming::Update(_) => panic!("no stop or update asked"),
             })
@@ -473,6 +486,25 @@ mod tests {
         assert!(matches!(client, Err(Error::Version { .. })));
     }
 
+    /// An app one version behind is served where the core keeps that version, in it, and
+    /// hears in the core's `Hello` which version is newest; elsewhere it is refused (K-2).
+    #[test]
+    fn an_app_one_behind_is_served_where_the_core_keeps_its_version() {
+        let key = || ("laptop", Key::from_bytes([1; 32]));
+        let (core, client) = run(VERSION - 1, Role::App, key());
+        assert!(matches!(core, Err(Error::Version { protocol, .. }) if protocol == VERSION - 1));
+        assert!(matches!(client, Err(Error::Version { protocol, .. }) if protocol == VERSION));
+        let (core, client) = run_with(Some(VERSION - 1), VERSION - 1, Role::App, key());
+        let (core, client) = (core.unwrap(), client.unwrap());
+        assert_eq!(core.connected.version, VERSION - 1);
+        assert_eq!(core.connected.hello.protocol, VERSION - 1);
+        assert_eq!(client.version, VERSION - 1);
+        assert_eq!(client.hello.protocol, VERSION, "the app learns that a newer one is due");
+        // the window is not served in it
+        let (_, client) = run_with(Some(VERSION - 1), VERSION - 1, Role::Desktop, key());
+        assert!(matches!(client, Err(Error::Version { .. })));
+    }
+
     /// The brake with the local key stops the core; with another key it does not, and the
     /// client hears no agreement.
     #[test]
@@ -480,7 +512,7 @@ mod tests {
         for (key, agreed) in [([9; 32], true), ([8; 32], false)] {
             let ((r, w), core) = ws_pair(|(r, w)| {
                 let keys = |name: &str| (name == "local").then(|| Key::from_bytes([9; 32]));
-                matches!(accept(r, w, keys, &hello("core")), Ok(Incoming::Stop))
+                matches!(accept(r, w, keys, &hello("core"), None), Ok(Incoming::Stop))
             });
             let asked = stop(r, w, &Key::from_bytes(key));
             assert_eq!(asked.is_ok(), agreed);
@@ -497,7 +529,7 @@ mod tests {
         {
             let ((r, w), core) = ws_pair(|(r, w)| {
                 let keys = |name: &str| (name == "laptop").then(|| Key::from_bytes([1; 32]));
-                match accept(r, w, keys, &hello("core")) {
+                match accept(r, w, keys, &hello("core"), None) {
                     Ok(Incoming::Update(r)) => {
                         let asked = (r.key_name.clone(), r.version.clone());
                         r.answer(upgrade::Answer::NoWay, "a tar.gz").unwrap();

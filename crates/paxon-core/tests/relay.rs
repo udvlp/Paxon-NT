@@ -59,7 +59,8 @@ fn relay_at(listen: &str) -> paxon_relay::server::Running {
 /// A connection through the relay that has the core's snapshot.
 fn snapshot_through(url: &str, id: &paxon_relay::protocol::CoreId, key: &Key) {
     let t = until("through the relay", || relay::client(url, id, key, WAIT).ok());
-    let hello = Hello { program: "test".into(), name: "test".into(), knows: vec![] };
+    let hello =
+        Hello { program: "test".into(), name: "test".into(), knows: vec![], ..Hello::default() };
     let c = connect(t.reader, t.writer, Role::Desktop, ("laptop", key), &hello).unwrap();
     let (mut sender, mut receiver) = (c.sender, c.receiver);
     receiver.get_ref().lift(WAIT);

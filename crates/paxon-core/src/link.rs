@@ -174,7 +174,7 @@ pub struct RemoteLink {
 fn hello() -> Hello {
     // the events beyond the protocol version that this client reads (K-1)
     let knows = paxcore::knows::knows(Event::BEYOND);
-    Hello { program: version::RELEASE.into(), name: computer_name(), knows }
+    Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
 /// This computer's name (its host name without the domain, in lower case: `oscar` of
@@ -1278,11 +1278,18 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = l.local_addr().unwrap().to_string();
         let core = thread::spawn(move || {
-            let hello = Hello { program: "4.0.5000".into(), name: "shack".into(), knows: vec![] };
+            let hello = Hello {
+                program: "4.0.5000".into(),
+                name: "shack".into(),
+                knows: vec![],
+                ..Hello::default()
+            };
             for known in [true, false] {
                 let (r, w) = accept_ws(&l);
                 let keys = |_: &str| known.then(|| Key::from_bytes([5; 32]));
-                if let Ok(stream::Incoming::Client(mut a)) = stream::accept(r, w, keys, &hello) {
+                if let Ok(stream::Incoming::Client(mut a)) =
+                    stream::accept(r, w, keys, &hello, None)
+                {
                     // left at once
                     assert!(a.connected.receiver.receive::<ToCore<Command>>().is_err());
                 }
@@ -1422,8 +1429,13 @@ mod tests {
         // after it: a core that answers the handshake, then sends nothing
         let core = thread::spawn(move || {
             let (r, w) = accept_ws(&l);
-            let hello = Hello { program: "core".into(), name: String::new(), knows: vec![] };
-            let accepted = stream::accept(r, w, |_| Some(Key::from_bytes([3; 32])), &hello);
+            let hello = Hello {
+                program: "core".into(),
+                name: String::new(),
+                knows: vec![],
+                ..Hello::default()
+            };
+            let accepted = stream::accept(r, w, |_| Some(Key::from_bytes([3; 32])), &hello, None);
             let Ok(stream::Incoming::Client(mut a)) = accepted else { panic!() };
             // until the client goes
             let _ = a.connected.receiver.receive::<ToCore<Command>>();
@@ -1451,8 +1463,13 @@ mod tests {
         let address = l.local_addr().unwrap().to_string();
         let core = thread::spawn(move || {
             let (r, w) = accept_ws(&l);
-            let hello = Hello { program: "core".into(), name: String::new(), knows: vec![] };
-            let accepted = stream::accept(r, w, |_| Some(Key::from_bytes([4; 32])), &hello);
+            let hello = Hello {
+                program: "core".into(),
+                name: String::new(),
+                knows: vec![],
+                ..Hello::default()
+            };
+            let accepted = stream::accept(r, w, |_| Some(Key::from_bytes([4; 32])), &hello, None);
             let Ok(stream::Incoming::Client(a)) = accepted else { panic!() };
             let (mut sender, mut receiver) = (a.connected.sender, a.connected.receiver);
             sender.send(&ToClient::Event { seq: 1, event: Newer::Message { text: 7 } }).unwrap();

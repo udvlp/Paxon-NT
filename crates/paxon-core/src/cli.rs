@@ -373,7 +373,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     // the commands beyond the protocol version that this core reads (K-1)
     let knows = paxcore::knows::knows(paxcore::Command::BEYOND);
     let name = crate::link::computer_name();
-    let hello = Hello { program: version::RELEASE.into(), name, knows };
+    let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     let mut server = Server::new(listener, keys, hello)
         .with_clients(clients::clients_path(&path))
         .with_network(network);

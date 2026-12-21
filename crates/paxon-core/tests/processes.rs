@@ -100,7 +100,12 @@ impl Client {
         let (stream, reader, writer) =
             proto::ws::dial(&info.address.to_string(), Duration::from_secs(5)).unwrap();
         let _ = reader.get_ref().set_read_timeout(None);
-        let hello = Hello { program: "test".into(), name: "test".into(), knows: vec![] };
+        let hello = Hello {
+            program: "test".into(),
+            name: "test".into(),
+            knows: vec![],
+            ..Hello::default()
+        };
         let key = key.unwrap_or(info.key);
         let c = connect(reader, writer, Role::Desktop, (LOCAL, &key), &hello)?;
         let mut receiver = c.receiver;

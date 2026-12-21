@@ -26,7 +26,12 @@ fn unhex(text: &str) -> Vec<u8> {
 }
 
 fn hello() -> Hello {
-    Hello { program: "4.0.4034".into(), name: "shack".into(), knows: vec!["Snapshot".into()] }
+    Hello {
+        program: "4.0.4034".into(),
+        name: "shack".into(),
+        knows: vec!["Snapshot".into()],
+        protocol: 2,
+    }
 }
 
 /// The samples: name, bytes.

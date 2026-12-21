@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::dialect::{Current, Dialect};
 use config::Config;
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
 use proto::stream::{self, Accepted, Incoming};
@@ -1198,6 +1199,7 @@ fn serve_client(
         writer,
         |name| if name == crate::clients::LOCAL && !local { None } else { keys(name) },
         hello,
+        PREV,
     );
     drop(handshake);
     let Accepted { connected, key_name, .. } = match accepted {
@@ -1237,12 +1239,41 @@ fn serve_client(
     if let Some(a) = address {
         strikes.succeeded(a.ip());
     }
+    // each client in the messages of its protocol version (K-2)
+    match connected.version {
+        proto::VERSION => session::<Current>(id, connected, key_name, &peer, closer, tx, times),
+        // (raising proto::VERSION: here the arm of `crate::dialect::prev`, see there)
+        #[cfg(test)]
+        tests::OLD => session::<tests::Old>(id, connected, key_name, &peer, closer, tx, times),
+        v => log::error(format_args!("{peer}: no messages of protocol {v}")),
+    }
+    Ok(())
+}
+
+/// The protocol version before the current one in which the core serves apps (K-2,
+/// [`crate::dialect::prev`]); in the tests a made-up one ([`tests::Old`]).
+#[cfg(not(test))]
+const PREV: Option<u16> = crate::dialect::prev::VERSION;
+#[cfg(test)]
+const PREV: Option<u16> = Some(tests::OLD);
+
+/// A client after the handshake, whose messages are those of `D`: its reader (in this
+/// thread) and its writer.
+fn session<D: Dialect>(
+    id: u64,
+    connected: stream::Connected<Box<dyn Reader>, Box<dyn proto::wire::WriteMessage + Send>>,
+    key_name: String,
+    peer: &str,
+    closer: Closer,
+    tx: &Sender<Msg>,
+    times: Times,
+) {
     let (out, queue) = mpsc::sync_channel(times.queue);
     let name = format!("{key_name}@{peer}");
     // the events beyond the protocol version that the client knows (K-1)
     let knows: paxcore::knows::Knows = connected.hello.knows.iter().cloned().collect();
     let client = Client {
-        name,
+        name: name.clone(),
         key: key_name,
         computer: connected.hello.name.clone(),
         knows: knows.clone(),
@@ -1252,7 +1283,7 @@ fn serve_client(
         live: false,
     };
     if tx.send(Msg::Joined { id, client }).is_err() {
-        return Ok(());
+        return;
     }
     let mut sender = connected.sender;
     let mut receiver = connected.receiver;
@@ -1260,8 +1291,12 @@ fn serve_client(
     thread::spawn(move || {
         loop {
             let m = match queue.recv_timeout(times.heartbeat) {
-                Ok(ToClient::Event { event, .. }) if !event.known_by(&knows) => continue,
-                Ok(m) => m,
+                Ok(ToClient::Event { seq, event }) => match D::event(event, &knows) {
+                    Some(event) => ToClient::Event { seq, event },
+                    None => continue,
+                },
+                Ok(ToClient::Heartbeat) => ToClient::Heartbeat,
+                Ok(ToClient::Unknown) => continue,
                 Err(RecvTimeoutError::Timeout) => ToClient::Heartbeat,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
@@ -1276,12 +1311,15 @@ fn serve_client(
         closer.shutdown(Shutdown::Write);
     });
     loop {
-        match receiver.receive::<ToCore<Command>>() {
-            Ok(ToCore::Command { command }) => {
-                if tx.send(Msg::Command { id, command }).is_err() {
-                    break;
+        match receiver.receive::<ToCore<D::Command>>() {
+            Ok(ToCore::Command { command }) => match D::command(command) {
+                Ok(command) => {
+                    if tx.send(Msg::Command { id, command }).is_err() {
+                        break;
+                    }
                 }
-            }
+                Err(why) => log::info(format_args!("{name}: a command passed over: {why}")),
+            },
             Ok(ToCore::Heartbeat | ToCore::Unknown) => {}
             // read and opened, but not understood (a newer client's): passed over, the stream
             // goes on in step (CC-14)
@@ -1290,7 +1328,6 @@ fn serve_client(
         }
     }
     let _ = tx.send(Msg::Left { id });
-    Ok(())
 }
 
 #[cfg(test)]
@@ -1299,6 +1336,7 @@ mod tests {
 
     use paxcore::{CoreHandle, Settings};
     use proto::ws::WsWriter;
+    use serde::{Deserialize, Serialize};
 
     use super::*;
     use paxcore::testing::ch;
@@ -1835,6 +1873,90 @@ mod tests {
     }
 
     /// A core that sends `Event::Message`s when the test says so.
+    /// The protocol version of [`Old`].
+    pub(super) const OLD: u16 = proto::VERSION - 1;
+
+    /// A made-up version before the current one, for the session of an app in it (K-2): `Snap`
+    /// for `Snapshot`, `Gone` with no current meaning; of the events only `Session` and the
+    /// answer to `Snap`.
+    pub(super) struct Old;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(tag = "t")]
+    pub(super) enum OldCommand {
+        Snap { request: RequestId },
+        Gone,
+    }
+
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "t")]
+    pub(super) enum OldEvent {
+        Session { run: u64 },
+        Snap { request: RequestId },
+    }
+
+    impl Dialect for Old {
+        const VERSION: u16 = OLD;
+        type Command = OldCommand;
+        type Event = OldEvent;
+
+        fn command(command: OldCommand) -> Result<Command, String> {
+            match command {
+                OldCommand::Snap { request } => Ok(Command::Snapshot { request }),
+                OldCommand::Gone => Err("Gone has no meaning any more".into()),
+            }
+        }
+
+        fn event(event: Event, _: &paxcore::knows::Knows) -> Option<OldEvent> {
+            match event {
+                Event::Session { run } => Some(OldEvent::Session { run }),
+                Event::Snapshot { request, .. } => Some(OldEvent::Snap { request }),
+                _ => None,
+            }
+        }
+    }
+
+    /// An app of the version before the core's is served in its messages: it hears that a
+    /// newer version is due, its commands reach the core as the current ones (one with no
+    /// meaning is passed over), and of the events it gets only what its version can say.
+    #[test]
+    fn an_app_of_the_version_before_gets_its_messages() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([12; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let waker = server.waker();
+        let ext = Arc::new(paxcore::NoExtensions);
+        let devices = Arc::new(paxcore::NoDevices);
+        let core =
+            Box::new(CoreHandle::spawn(Settings::default(), ext, devices, Some(waker), None));
+        let run = thread::spawn(move || server.run(core));
+        let (_s, r, w) = ws(addr);
+        let hello = Hello { name: "phone".into(), ..Hello::default() };
+        let c = stream::connect_with(OLD, r, w, proto::Role::App, ("x", &key), &hello).unwrap();
+        assert_eq!(c.version, OLD);
+        assert_eq!(c.hello.protocol, proto::VERSION, "a newer version is due");
+        let (mut sender, mut receiver) = (c.sender, c.receiver);
+        // every message in Old's words: one it cannot say would not be read
+        let mut next = || loop {
+            if let ToClient::Event { event, .. } =
+                receiver.receive::<ToClient<OldEvent>>().expect("in Old's words")
+            {
+                return event;
+            }
+        };
+        assert!(matches!(next(), OldEvent::Session { .. }));
+        sender.send(&ToCore::Command { command: OldCommand::Gone }).unwrap();
+        let snap = OldCommand::Snap { request: RequestId(3) };
+        sender.send(&ToCore::Command { command: snap }).unwrap();
+        assert_eq!(next(), OldEvent::Snap { request: RequestId(3) });
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
     struct Flood(Arc<Mutex<Vec<Event>>>);
 
     impl CoreLink for Flood {

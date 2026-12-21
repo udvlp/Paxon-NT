@@ -7,6 +7,7 @@ pub mod access;
 pub mod cli;
 pub mod clients;
 pub mod core_link;
+pub mod dialect;
 pub mod elevate;
 pub mod ext;
 pub mod failed;

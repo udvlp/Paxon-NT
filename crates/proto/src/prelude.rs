@@ -12,7 +12,8 @@ pub enum Role {
     Core,
     /// The program's window.
     Desktop,
-    /// The mobile app: one protocol version apart is allowed (see [`session_version`]).
+    /// The mobile app: one protocol version ahead, and one behind where the core keeps it
+    /// (see [`session_version`]).
     App,
 }
 
@@ -67,12 +68,16 @@ impl Prelude {
 }
 
 /// The version a core of version `core` speaks with a client that sent `client`: the same
-/// for the window, for the app also one apart (the smaller one); None: refused.
-pub fn session_version(core: u16, client: Prelude) -> Option<u16> {
+/// for the window; for the app also the core's when the app is one ahead (it speaks the
+/// core's), and `prev` when it is one behind and the core keeps that version's messages
+/// (K-2); None: refused.
+pub fn session_version(core: u16, prev: Option<u16>, client: Prelude) -> Option<u16> {
     match client.role {
         Role::Core => None,
         Role::Desktop => (client.version == core).then_some(core),
-        Role::App => (client.version.abs_diff(core) <= 1).then_some(client.version.min(core)),
+        Role::App if client.version == core || client.version == core.wrapping_add(1) => Some(core),
+        Role::App => (prev == Some(client.version) && client.version.wrapping_add(1) == core)
+            .then_some(client.version),
     }
 }
 
@@ -93,12 +98,19 @@ mod tests {
     fn the_app_may_be_one_version_apart_the_window_not() {
         let desktop = |version| Prelude { version, role: Role::Desktop };
         let app = |version| Prelude { version, role: Role::App };
-        assert_eq!(session_version(4, desktop(4)), Some(4));
-        assert_eq!(session_version(4, desktop(3)), None);
-        assert_eq!(session_version(4, desktop(5)), None);
-        assert_eq!(session_version(4, app(3)), Some(3));
-        assert_eq!(session_version(4, app(5)), Some(4));
-        assert_eq!(session_version(4, app(2)), None);
-        assert_eq!(session_version(4, Prelude { version: 4, role: Role::Core }), None);
+        assert_eq!(session_version(4, Some(3), desktop(4)), Some(4));
+        assert_eq!(session_version(4, Some(3), desktop(3)), None);
+        assert_eq!(session_version(4, Some(3), desktop(5)), None);
+        assert_eq!(session_version(4, Some(3), app(4)), Some(4));
+        assert_eq!(session_version(4, Some(3), app(3)), Some(3));
+        assert_eq!(session_version(4, Some(3), app(5)), Some(4));
+        assert_eq!(session_version(4, Some(3), app(2)), None);
+        assert_eq!(session_version(4, Some(3), app(6)), None);
+        // an app one behind only where the core keeps that version (K-2)
+        assert_eq!(session_version(4, None, app(3)), None);
+        assert_eq!(session_version(4, None, app(5)), Some(4));
+        assert_eq!(session_version(4, Some(2), app(2)), None);
+        let core = Prelude { version: 4, role: Role::Core };
+        assert_eq!(session_version(4, Some(3), core), None);
     }
 }

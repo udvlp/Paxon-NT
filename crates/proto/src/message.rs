@@ -16,6 +16,11 @@ pub struct Hello {
     /// the other side may send it.
     #[serde(default)]
     pub knows: Vec<String>,
+    /// The newest protocol version this side speaks (0: not told, before 4.0.4041), set by
+    /// [`crate::stream`]: an app in the version before the core's sees here that a newer one
+    /// is due (K-2).
+    #[serde(default)]
+    pub protocol: u16,
 }
 
 /// From a client to the core.

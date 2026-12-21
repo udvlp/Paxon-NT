@@ -12,7 +12,8 @@
 /**
  * The protocol version: raised by a change an older peer cannot read (a field removed,
  * renamed or changed, a message removed, a required field added, framing, Noise or encoding
- * changed). Client and core connect only with the same version; the app also one apart.
+ * changed). Client and core connect only with the same version; the app also one ahead, and
+ * one behind where the core keeps that version's messages (K-2, `paxon_core::dialect::prev`).
  */
 export const VERSION = 2;
 /** The first 4 bytes of the prelude: `PXNT`. */
@@ -79,6 +80,12 @@ export interface Hello {
 	 * the other side may send it.
 	 */
 	knows?: string[];
+	/**
+	 * The newest protocol version this side speaks (0: not told, before 4.0.4041), set by
+	 * `stream`: an app in the version before the core's sees here that a newer one
+	 * is due (K-2).
+	 */
+	protocol?: number;
 }
 
 /** From a client to the core. */
