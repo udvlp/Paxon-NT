@@ -229,7 +229,10 @@ impl ScrollBar {
         self.hot_part = part;
         if self.pressed == Some(Part::Thumb) {
             let (arrow, track, thumb) = metrics(if vertical { r.h } else { r.w }, range);
-            if let Some((_, len)) = thumb {
+            // a thumb that fills the track has no room to move: dragging it changes nothing
+            if let Some((_, len)) = thumb
+                && track > len
+            {
                 let m = if vertical { y - r.y } else { x - r.x };
                 let pos = range.min
                     + mul_div(m - arrow - self.grab, range.max_pos() - range.min, track - len);
@@ -575,7 +578,7 @@ mod tests {
 
     /// A thumb exactly as long as the track (the page rounds up to the track, or the track is
     /// as short as the shortest thumb): it fills the track, which has no room for paging, and
-    /// it has no room to move.
+    /// it has no room to move: dragging it changes nothing.
     #[test]
     fn a_thumb_as_long_as_the_track() {
         // 100 lines, 99 visible on a 40 px track: 39.6 px, rounded to 40
@@ -589,11 +592,11 @@ mod tests {
         }
         assert_eq!(hit(r, true, &range, 8, ARROW - 1), Some(Part::LineUp));
         assert_eq!(hit(r, true, &range, 8, ARROW + 40), Some(Part::LineDown));
-        // dragging: the mouse gives no position but the first
+        // dragging changes nothing: the view stays where it is (arrows and wheel move it)
         let mut bar = ScrollBar::default();
         assert_eq!(bar.mouse_down(r, true, &range, 8, ARROW + 10).scroll, None);
         for y in [ARROW + 30, -100, 1000] {
-            assert_eq!(bar.mouse_move(r, true, &range, 8, y).scroll, Some(Scroll::Track(0)));
+            assert_eq!(bar.mouse_move(r, true, &range, 8, y).scroll, None, "{y}");
         }
         let at_start = Range { pos: 0, ..range };
         assert_eq!(bar.mouse_move(r, true, &at_start, 8, 1000).scroll, None);
