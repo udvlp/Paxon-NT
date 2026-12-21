@@ -5,6 +5,44 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4040 (Build 4040, 2026-12-21)
+
+Changes since 4.0.4039.
+
+- Reachable from other computers (at the right end of the menu bar) chooses between this
+  computer only and the local network, applies at once and shows the addresses other
+  computers reach Paxon at; the relay is a check box. Allowed computers are listed with when
+  they connected last; Allow a computer shows the new computer's access line as a QR code and
+  as text to copy. A key's name is found in any case.
+- Add another computer takes an access line from the clipboard and tries the connection with
+  OK: reached, the computer goes into the list under the name it tells and Paxon switches to
+  it; not reached, the dialog says why. The single fields are under By hand. Manage › Change
+  access gives a computer a new access without removing it.
+- A lost connection to the other computer shows a band over the consoles after a few seconds,
+  with Try now and Work on this computer; lines typed meanwhile stay in the input line. When
+  the other computer's Paxon ends, the window stays open and connects again once it is back.
+- A computer not reached at the start, one that no longer knows this computer or runs another
+  version is always asked about, never silently replaced by this computer's Paxon; an older
+  one can be updated from here, also without a service.
+- The core switcher's hint tells how Paxon runs there (as a service, in the background or with
+  the window), for how long, how many windows work with it and how others reach it; this
+  computer is marked "(local)" and host names are in lower case. Ctrl with the key left of 1
+  opens the core switcher.
+- Closing the window with connections up asks whether Paxon goes on running in the
+  background, exits or stays.
+- A failed start says why and offers help: try again, open the log or the download page, or
+  update this program to the other computer's version.
+- A core whose listening address is not there yet starts for this computer alone and keeps
+  trying, instead of not starting.
+- Convers: the local echo shows the own text as `<call>: text`, wrapped by words as the
+  server shows the others'; the server's status lines (`***`) come in the colour of the status
+  messages, as Settings › Display › Output calls the local messages now.
+- Ctrl+0 sets the console font back to 100 % instead of sending text block 10.
+- Dialogs have the main window's grey around their controls and a lighter grey on tab pages,
+  with even room around labels, controls, frames and buttons.
+- Upper and lower case edits keep ß and the ligatures as Windows does.
+- The relay dialog links to the public relay's privacy policy.
+
 ## Paxon NT 4.0.4039 (Build 4039, 2026-12-20)
 
 Changes since 4.0.4038.

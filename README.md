@@ -9,7 +9,7 @@
 > not yet as well tried as Paxon 3.20, which remains the reliable choice for daily use on
 > Windows.
 
-* **Version:** 4.0.4039 (continues Paxon 3.20)
+* **Version:** 4.0.4040 (continues Paxon 3.20)
 * **Platforms:** Windows (x64; Windows 7 SP1 and later as a 32-bit build), macOS (universal),
   Linux (x64, arm64 and 32-bit x86); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
@@ -327,7 +327,7 @@ where the system has it, in Segoe UI. `PAXON_FONTS` names a font directory searc
 `PAXON_FONTS_ONLY=1` leaves out the system's fonts (CI renders with the built-in ones only).
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
-MAJOR.MINOR.BUILD, now 4.0.4039); `crates/paxon-core/src/version.rs` and the packaging scripts
+MAJOR.MINOR.BUILD, now 4.0.4040); `crates/paxon-core/src/version.rs` and the packaging scripts
 (`packaging/version.sh`, `version.ps1`) read it from there. A version bump also changes
 `Cargo.lock` (`cargo metadata` or any build without `--locked` writes it).
 
@@ -375,8 +375,8 @@ kernel), but it cannot load the DLL. Setting `PAXON_FLEXNET_TEST_HELPER` to the 
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
-the root `Cargo.toml` (4.0.4039); only the Windows programs carry the four-part file
-version (4.0.0.4039).
+the root `Cargo.toml` (4.0.4040); only the Windows programs carry the four-part file
+version (4.0.0.4040).
 
 | System | Command | Result |
 |---|---|---|
@@ -454,7 +454,7 @@ and `SHA256SUMS.txt`. The relay is released apart by `.github/workflows/relay.ym
 `relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(the version in `Cargo.toml`, now `v4.0.4039`) runs the checks, signs (Certum
+(the version in `Cargo.toml`, now `v4.0.4040`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` (every file listed in it attested with its build provenance,
 `gh attestation verify <file> --repo udvlp/Paxon-NT`) and the notes from

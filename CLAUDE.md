@@ -267,7 +267,7 @@ committed.
 
 ### Version
 
-The product version is set only in the root `Cargo.toml`: `version = "4.0.4039"` in
+The product version is set only in the root `Cargo.toml`: `version = "4.0.4040"` in
 `[workspace.package]` (MAJOR.MINOR.BUILD; every crate but `paxon-relay` inherits it).
 `crates/paxon-core/src/version.rs` derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from
 `CARGO_PKG_VERSION_*`;
