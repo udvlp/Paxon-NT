@@ -17,7 +17,7 @@ use crate::state::Snapshot;
 /// The events a sound can go with ([`Event::Sound`]).
 pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects.
-pub use paxtypes::{BinaryProtocol, IncomingConnect, StationType};
+pub use paxtypes::{BinaryProtocol, IncomingConnect, StationType, TextKind};
 /// A station of the station database.
 pub use stationdb::Entry as Station;
 
@@ -384,6 +384,7 @@ impl Command {
             | Command::Upload { request, .. }
             | Command::ListFolder { request, .. }
             | Command::Download { request, .. }
+            | Command::TextKeys { request, .. }
             | Command::Snapshot { request } => Some(request),
             _ => None,
         }
@@ -402,6 +403,7 @@ impl Event {
             | Event::Uploaded { request, .. }
             | Event::Folder { request, .. }
             | Event::Downloaded { request, .. }
+            | Event::TextKeys { request, .. }
             | Event::Hardware { request, .. }
             | Event::JournalPage { request, .. }
             | Event::CoreSettings { request, .. }
@@ -701,6 +703,20 @@ pub enum Command {
     /// time (the user chose it when closing a window with connections up); the next client
     /// that comes and goes ends it again. A core that keeps running anyway is not changed.
     KeepRunning {},
+    /// The text block of `key` (1 to 9, 0) on the connection of the channel, made by the
+    /// core as the window makes it for Ctrl+1..9: the text of the other station from the
+    /// station database, else the general one, with its variables; nothing for an empty text
+    /// or without a connection (from 4.0.4041, beyond protocol version 2).
+    SendTextKey {
+        channel: ChannelNo,
+        key: u8,
+    },
+    /// Which text keys give a text for the connection of the channel now ([`Event::TextKeys`];
+    /// from 4.0.4041, beyond protocol version 2).
+    TextKeys {
+        request: RequestId,
+        channel: ChannelNo,
+    },
     /// A command of a newer client that this core does not know; ignored.
     #[serde(other)]
     Unknown,
@@ -1253,6 +1269,14 @@ pub enum Event {
         /// Its link to a relay (None: none set).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         relay: Option<RelayInfo>,
+    },
+    /// The answer to [`Command::TextKeys`]: the keys (1 to 9, 0, in that order) whose text
+    /// block is not empty for the connection of the channel; none without a connection (from
+    /// 4.0.4041, beyond protocol version 2).
+    TextKeys {
+        request: RequestId,
+        channel: ChannelNo,
+        keys: Vec<u8>,
     },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]

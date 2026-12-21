@@ -392,6 +392,8 @@ impl App {
                 // (the link to a core of its own takes these)
                 | CoreEvent::Session { .. }
                 | CoreEvent::Resumed { .. }
+                // (for Paxon Remote: the window makes its text blocks itself)
+                | CoreEvent::TextKeys { .. }
                 | CoreEvent::Unknown => {}
                 CoreEvent::CoreSettings { settings, device_numbers, .. }
                 | CoreEvent::CoreSettingsChanged { settings, device_numbers } => {

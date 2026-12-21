@@ -376,6 +376,11 @@ impl Extensions for AppExtensions {
         "D".into()
     }
 
+    fn text_block(&self, kind: TextKind, call: &str) -> String {
+        let s = self.shared.settings();
+        self.shared.with_db(|db| station_text(db, &s.texts, kind, Some(call)))
+    }
+
     fn greeting(&self, info: &ConnectionInfo) -> Option<String> {
         let s = self.shared.settings();
         Some(

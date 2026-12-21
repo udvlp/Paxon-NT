@@ -92,6 +92,13 @@ pub trait Extensions: Send + Sync {
         None
     }
 
+    /// The text block of `kind` for a connection with `call`: the station's text from the
+    /// station database, else the general one, its variables filled in
+    /// ([`crate::Command::SendTextKey`]); empty without the program.
+    fn text_block(&self, _kind: crate::api::TextKind, _call: &str) -> String {
+        String::new()
+    }
+
     /// Whether the station database has an entry for `call` (the SID then lacks the "?").
     fn known_station(&self, _call: &str) -> bool {
         false

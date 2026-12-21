@@ -910,6 +910,7 @@ impl Server {
                     let sent_in = match &command {
                         Command::SendText { channel, .. } => Some(*channel),
                         Command::SendTextBlock { channel, .. }
+                        | Command::SendTextKey { channel, .. }
                         | Command::SendCommand { channel, .. } => Some((*channel).into()),
                         _ => None,
                     };

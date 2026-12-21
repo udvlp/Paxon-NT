@@ -107,9 +107,11 @@ fn command_kind(c: &Command) -> usize {
         Command::ListFolder { .. } => 43,
         Command::Download { .. } => 44,
         Command::KeepRunning { .. } => 45,
+        Command::SendTextKey { .. } => 46,
+        Command::TextKeys { .. } => 47,
     }
 }
-const COMMANDS: usize = 46;
+const COMMANDS: usize = 48;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -158,9 +160,10 @@ fn event_kind(e: &Event) -> usize {
         Event::SentBy { .. } => 41,
         Event::UpdateProgram { .. } => 42,
         Event::CoreState { .. } => 43,
+        Event::TextKeys { .. } => 44,
     }
 }
-const EVENTS: usize = 44;
+const EVENTS: usize = 45;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -441,6 +444,8 @@ fn commands() -> Vec<Command> {
             base: Some(0x0012_3456_789a_bcde),
         },
         Command::KeepRunning {},
+        Command::SendTextKey { channel: ch(2), key: 0 },
+        Command::TextKeys { request: RequestId(7), channel: ch(2) },
         Command::Unknown,
     ]
 }
@@ -587,6 +592,8 @@ fn events() -> Vec<Event> {
             reach: None,
             relay: None,
         },
+        Event::TextKeys { request, channel: ch(2), keys: vec![1, 2, 0] },
+        Event::TextKeys { request, channel: ch(3), keys: vec![] },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

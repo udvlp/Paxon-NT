@@ -1456,6 +1456,40 @@ fn the_extensions_see_the_channel_states() {
     assert_eq!(*ext.0.lock().unwrap(), told);
 }
 
+/// Text blocks for the keys 2 (for DB0TST only) and 0.
+struct KeysExt;
+
+impl paxcore::Extensions for KeysExt {
+    fn text_block(&self, kind: paxcore::TextKind, call: &str) -> String {
+        match kind.key() {
+            Some(2) if call == "DB0TST" => "Hallo DB0TST".into(),
+            Some(0) => "Ende\r".into(),
+            _ => String::new(),
+        }
+    }
+}
+
+/// The core makes the text block of a key for the other station of the channel and sends
+/// it with a CR at its end; it tells which keys have a text (Paxon Remote).
+#[test]
+fn a_text_key_sends_the_block_the_core_makes() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, Arc::new(KeysExt));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    a.cmd(Command::TextKeys { request: paxcore::RequestId(1), channel: ch(1) });
+    a.wait("no keys", |e| matches!(e, Event::TextKeys { keys, .. } if keys.is_empty()));
+    connect_pair(&mut a, &mut b);
+    a.cmd(Command::TextKeys { request: paxcore::RequestId(2), channel: ch(1) });
+    a.wait("the keys", |e| {
+        matches!(e, Event::TextKeys { request: paxcore::RequestId(2), keys, .. } if *keys == [2, 0])
+    });
+    a.cmd(Command::SendTextKey { channel: ch(1), key: 5 });
+    a.cmd(Command::SendTextKey { channel: ch(1), key: 2 });
+    a.cmd(Command::SendTextKey { channel: ch(1), key: 0 });
+    b.wait_text(1, OutputKind::Received, "Hallo DB0TST\nEnde\n");
+}
+
 /// The devices of the computer are looked for on the worker, not in the core thread, and
 /// told when found.
 #[test]

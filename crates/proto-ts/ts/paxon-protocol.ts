@@ -322,6 +322,18 @@ export type Command =
 	 * that comes and goes ends it again. A core that keeps running anyway is not changed.
 	 */
 	| { t: 'KeepRunning' }
+	/**
+	 * The text block of `key` (1 to 9, 0) on the connection of the channel, made by the
+	 * core as the window makes it for Ctrl+1..9: the text of the other station from the
+	 * station database, else the general one, with its variables; nothing for an empty text
+	 * or without a connection (from 4.0.4041, beyond protocol version 2).
+	 */
+	| { t: 'SendTextKey'; channel: ChannelNo; key: number }
+	/**
+	 * Which text keys give a text for the connection of the channel now (`Event::TextKeys`;
+	 * from 4.0.4041, beyond protocol version 2).
+	 */
+	| { t: 'TextKeys'; request: RequestId; channel: ChannelNo }
 	/** A command of a newer client that this core does not know; ignored. */
 	| { t: 'Unknown' };
 
@@ -1284,6 +1296,12 @@ export type Event =
 			/** Its link to a relay (None: none set). */
 			relay?: RelayInfo | null;
 	  }
+	/**
+	 * The answer to `Command::TextKeys`: the keys (1 to 9, 0, in that order) whose text
+	 * block is not empty for the connection of the channel; none without a connection (from
+	 * 4.0.4041, beyond protocol version 2).
+	 */
+	| { t: 'TextKeys'; request: RequestId; channel: ChannelNo; keys: number[] }
 	/** An event of a newer core that this client does not know; ignored. */
 	| { t: 'Unknown' };
 

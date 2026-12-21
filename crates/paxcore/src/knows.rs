@@ -12,7 +12,7 @@ pub type Knows = HashSet<String>;
 
 impl Command {
     /// The commands added after the protocol version: a core names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] = &["KeepRunning"];
+    pub const BEYOND: &'static [&'static str] = &["KeepRunning", "SendTextKey", "TextKeys"];
 
     /// The command's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -63,6 +63,8 @@ impl Command {
             Command::ListFolder { .. } => "ListFolder",
             Command::Download { .. } => "Download",
             Command::KeepRunning { .. } => "KeepRunning",
+            Command::SendTextKey { .. } => "SendTextKey",
+            Command::TextKeys { .. } => "TextKeys",
         }
     }
 
@@ -74,7 +76,7 @@ impl Command {
 
 impl Event {
     /// The events added after the protocol version: a client names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] = &["UpdateProgram", "CoreState"];
+    pub const BEYOND: &'static [&'static str] = &["UpdateProgram", "CoreState", "TextKeys"];
 
     /// The event's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -123,6 +125,7 @@ impl Event {
             Event::SentBy { .. } => "SentBy",
             Event::UpdateProgram { .. } => "UpdateProgram",
             Event::CoreState { .. } => "CoreState",
+            Event::TextKeys { .. } => "TextKeys",
         }
     }
 

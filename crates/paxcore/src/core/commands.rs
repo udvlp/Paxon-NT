@@ -172,6 +172,23 @@ impl Core {
                 });
                 self.events.push(Event::LinkStats { request, channel, stats });
             }
+            Command::SendTextKey { channel, key } => {
+                if let Some(mut text) = self.key_text(channel, key).filter(|t| !t.is_empty()) {
+                    if !text.ends_with('\r') {
+                        text.push('\r');
+                    }
+                    if let Some(ci) = self.channel_conn(channel) {
+                        self.with_conn(ci, |c, cx| c.send_text(&text, cx));
+                    }
+                }
+            }
+            Command::TextKeys { request, channel } => {
+                let keys = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
+                    .into_iter()
+                    .filter(|&k| self.key_text(channel, k).is_some_and(|t| !t.is_empty()))
+                    .collect();
+                self.events.push(Event::TextKeys { request, channel, keys });
+            }
             Command::SendFile { channel, file } => {
                 if let Some(ci) = self.channel_conn(channel)
                     && self.conns[ci].status == ConnStatus::Connected
@@ -312,5 +329,18 @@ impl Core {
         if let Some(d) = self.port_index(port).and_then(|i| self.ports[i].device()) {
             d.command(f(h));
         }
+    }
+}
+
+impl Core {
+    /// The text block of `key` (1 to 9, 0) for the connection of `channel`, as the window
+    /// makes it for Ctrl+1..9; None without a connection or for another key.
+    fn key_text(&self, channel: ChannelNo, key: u8) -> Option<String> {
+        let c = &self.conns[self.channel_conn(channel)?];
+        if c.status == ConnStatus::Disconnected {
+            return None;
+        }
+        let kind = crate::api::TextKind::ALL.into_iter().find(|k| k.key() == Some(key))?;
+        Some(self.ext.text_block(kind, &c.call))
     }
 }
