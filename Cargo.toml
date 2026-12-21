@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
+# third_party/alsa is a patched dependency ([patch.crates-io] below), not a crate of Paxon NT
+exclude = ["third_party/alsa"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
@@ -85,9 +87,10 @@ softbuffer = "0.4"
 # Xlib loaded at run time (the bell, dialogs transient for their owner); winit uses it too.
 x11-dl = "2.21"
 
-# alsa 0.11.0 (cpal 0.18) builds `libc::timespec` with struct literals, which do not compile with
-# 64-bit time_t on 32-bit ARM (armv7, `.cargo/config.toml`). Its 0.11 line fixed that after the
-# release (diwic/alsa-rs 62722db, still alsa-sys 0.4): taken from git until cpal brings a newer
-# alsa from crates.io.
+# alsa 0.11.0 (cpal 0.18) with one change (third_party/alsa/src/pcm.rs, `time64`): on 32-bit
+# ARM it reads the status timestamps of alsa-lib as 16-byte timespecs, as libasound2t64 of
+# Debian 13 armhf and later writes them (64-bit time_t; the program keeps the 32-bit time_t of
+# the libc crate). alsa 0.12 with alsa-sys 0.6 does that itself: the copy goes once cpal brings
+# it from crates.io.
 [patch.crates-io]
-alsa = { git = "https://github.com/diwic/alsa-rs", rev = "62722db312fe078c4ab7a1f5c832e310af9d51eb" }
+alsa = { path = "third_party/alsa" }

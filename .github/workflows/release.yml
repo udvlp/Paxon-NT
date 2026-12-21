@@ -621,9 +621,9 @@ jobs:
           if-no-files-found: error
 
   # 32-bit ARM (Debian armhf, Raspberry Pi OS 32-bit on Pi 2 to 5): the tar.gz and the .debs
-  # only, cross-built on x64 Ubuntu 24.04 with 64-bit time_t (`.cargo/config.toml`), as Debian
-  # 13 armhf has it, so for Debian 13 / Raspberry Pi OS trixie and later (glibc 2.39). The
-  # checks run the programs under qemu.
+  # only, cross-built on x64 Ubuntu 24.04 against the ALSA library with 64-bit time_t
+  # (libasound2t64, third_party/alsa), as Debian 13 armhf has it, so for Debian 13 / Raspberry Pi
+  # OS trixie and later (glibc 2.39). The checks run the programs under qemu.
   build-linux-armv7:
     name: Package (Linux armv7)
     needs: [version]

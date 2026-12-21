@@ -46,5 +46,3 @@ allow-wildcard-paths = true
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
-# alsa from its repository until cpal brings the fixed version (root Cargo.toml, [patch.crates-io])
-allow-git = ["https://github.com/diwic/alsa-rs"]

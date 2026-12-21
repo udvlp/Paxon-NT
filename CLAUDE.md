@@ -173,7 +173,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `services` – remote commands, sounds (rodio) and PGP via `gpg`. Its feature `services/audio`
   switches on all sound: the player's and the sound card's; without it both are stubs.
 - `soundcard` – recording and playing for the soundmodem (cpal through rodio, feature
-  `soundcard/audio`, which `services/audio` turns on).
+  `soundcard/audio`, which `services/audio` turns on). cpal's `alsa` 0.11 is a patched copy in
+  `third_party/alsa` (`[patch.crates-io]`, outside the workspace, not formatted): on 32-bit ARM
+  its status timestamps are the 16-byte timespecs of libasound2t64 (`pcm.rs`, `time64`). It
+  goes once cpal brings alsa 0.12 from crates.io.
 - `pxtext` – text as Paxon sends it: Windows-1252 (`to_ansi`), the control characters of
   input lines (`expand_control_chars`), `wrap_text`, `REMOTE_PROMPT`.
 - `tempname` – new files with unique names (`create_new`) and `TempFile`, deleted on drop

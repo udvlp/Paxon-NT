@@ -1,7 +1,0 @@
-# 32-bit ARM (Debian armhf, Raspberry Pi OS 32-bit): 64-bit time_t, as Debian 13 and later
-# have it there (the libasound2t64 transition). The libc crate then takes glibc's 64-bit time
-# functions and types, and so does alsa-sys (its timestamps are libc::timespec); with 32-bit
-# time a timestamp of the newer libasound would not fit. Cross-builds name the linker
-# themselves (CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER, release.yml and ci.yml).
-[target.armv7-unknown-linux-gnueabihf]
-rustflags = ['--cfg=libc_unstable_gnu_time_bits="64"']

@@ -83,7 +83,7 @@ jobs:
           - name: Linux-i686
             os: ubuntu-latest
             target: i686-unknown-linux-gnu
-          # 32-bit ARM (Debian armhf, 64-bit time_t): cross-built on x64 and checked by Clippy
+          # 32-bit ARM (Debian armhf, libasound2t64): cross-built on x64 and checked by Clippy
           # only; neither the tests nor the renders run (the x64 runner cannot run its programs
           # without qemu)
           - name: Linux-armv7
