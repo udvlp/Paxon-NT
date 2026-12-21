@@ -459,12 +459,17 @@ impl Connection {
         if wrap {
             d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
         }
+        // in a convers the own text shows as the others see it
+        let convers = self.station_type == StationType::Convers;
         if echo && self.local_echo {
             cx.out.flush_received();
+            if convers {
+                cx.out.write(OutputKind::Sent, &convers_echo(&self.my_call, &d));
+            }
         }
         for c in text::chunks(&d, ax25::MAX_INFO) {
             self.send_queue.push_back(c.to_vec());
-            if echo && self.local_echo {
+            if echo && self.local_echo && !convers {
                 cx.out.write_bytes(OutputKind::Sent, c);
             }
         }
@@ -750,6 +755,72 @@ impl Connection {
             self.watcher_wake = None;
         }
     }
+}
+
+/// The width of a convers server's lines, and the indentation of the lines that continue one.
+const CONVERS_WIDTH: usize = 79;
+const CONVERS_INDENT: &str = "        ";
+
+/// Text sent into a convers as the server shows it to the others: `<call>: text` with the own
+/// call in lower case without SSID, wrapped at words, the lines after the first indented. A
+/// command of the server (`/who`) and an empty line stay as they are.
+fn convers_echo(my_call: &str, data: &[u8]) -> String {
+    let nick = format!("<{}>:", paxtypes::strip_ssid(my_call).to_ascii_lowercase());
+    let mut out = String::new();
+    for line in text::decode_for_console(data).split_inclusive('\n') {
+        let (body, end) = match line.strip_suffix('\n') {
+            Some(b) => (b, "\n"),
+            None => (line, ""),
+        };
+        if body.is_empty() || body.starts_with('/') {
+            out.push_str(line);
+        } else {
+            out.push_str(&wrap_words(&format!("{nick} {body}"), CONVERS_WIDTH, CONVERS_INDENT));
+            out.push_str(end);
+        }
+    }
+    out
+}
+
+/// `text` wrapped at its blanks into lines of at most `width` characters, the lines after the
+/// first starting with `indent`; a word longer than a line is cut. The blank at a break goes,
+/// others stay.
+fn wrap_words(text: &str, width: usize, indent: &str) -> String {
+    let room = width.saturating_sub(indent.chars().count()).max(1);
+    let mut out = String::new();
+    let mut col = 0;
+    for (i, word) in text.split(' ').enumerate() {
+        let len = word.chars().count();
+        if i > 0 && col + 1 + len <= width {
+            out.push(' ');
+            out.push_str(word);
+            col += 1 + len;
+            continue;
+        }
+        if i > 0 {
+            if word.is_empty() {
+                // a blank at the end of a line, where it breaks
+                continue;
+            }
+            out.push('\n');
+            out.push_str(indent);
+            col = indent.chars().count();
+        }
+        // a word that does not fit a line of its own goes in pieces
+        let chars: Vec<char> = word.chars().collect();
+        let mut rest = &chars[..];
+        while col + rest.len() > width && !rest.is_empty() {
+            let n = width.saturating_sub(col).max(1).min(room);
+            out.extend(&rest[..n]);
+            rest = &rest[n..];
+            out.push('\n');
+            out.push_str(indent);
+            col = indent.chars().count();
+        }
+        out.extend(rest);
+        col += rest.len();
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1413,5 +1484,64 @@ mod tests {
         assert_eq!(*seen.lock().unwrap(), [2]);
         assert!(t.c.send_queue.is_empty());
         assert_eq!(t.sent(), b"typed\rmore\ranswer\r");
+    }
+
+    /// In a convers the echo shows the own text as the server shows the others'.
+    #[test]
+    fn convers_echo() {
+        let mut t = T::new(true);
+        t.c.station_type = StationType::Convers;
+        t.c.local_echo = true;
+        t.c.my_call = "DL3SC-7".into();
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        let typed = "Aber selbst, wenn man bei dem Abo bleibt, dann kostet dich der Spaß trotzdem \
+                     über 1000 Piepen im JAhr\n/who\n";
+        t.c.send_text(typed, &mut cx);
+        let echo: String = t
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                Event::Output { kind: OutputKind::Sent, text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            echo,
+            "<dl3sc>: Aber selbst, wenn man bei dem Abo bleibt, dann kostet dich der Spaß\n        \
+             trotzdem über 1000 Piepen im JAhr\n/who\n"
+        );
+        // what goes out is the text as typed
+        assert_eq!(text::decode_for_console(&t.sent()), typed);
+
+        // elsewhere the echo is the text itself
+        let mut t = T::new(true);
+        t.c.station_type = StationType::Terminal;
+        t.c.local_echo = true;
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.send_text("hallo\n", &mut cx);
+        assert!(t.events.iter().any(|e| matches!(
+            e,
+            Event::Output { kind: OutputKind::Sent, text, .. } if text == "hallo\n"
+        )));
+    }
+
+    #[test]
+    fn words_wrapped() {
+        assert_eq!(wrap_words("ab cd ef", 5, "  "), "ab cd\n  ef");
+        // the blank at the break goes, others stay
+        assert_eq!(wrap_words("ab  cd   ef", 6, ""), "ab  cd\nef");
+        // a word longer than a line is cut
+        assert_eq!(wrap_words("<x>: abcdefghij", 6, "  "), "<x>:\n  abcd\n  efgh\n  ij");
+        assert_eq!(wrap_words("abcdefgh", 4, ""), "abcd\nefgh");
     }
 }
