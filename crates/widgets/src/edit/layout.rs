@@ -4,11 +4,23 @@
 use crate::font::Face;
 
 use super::Options;
+use super::text::is_blank;
+
+/// The letters whose mean width is the average char width of a font (GDI's
+/// `GdiGetCharDimensions`, which dialog units are counted in).
+const AVERAGE: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 /// Character widths and line height: a `Face`, or fixed widths in tests.
 pub trait Measure {
     fn char_width(&self, c: char) -> i32;
     fn line_height(&self) -> i32;
+
+    /// The distance of the tab stops in a multiline text: 8 average char widths, as the
+    /// default stops of a Windows edit control (32 dialog units).
+    fn tab_stop(&self) -> i32 {
+        let w: i32 = AVERAGE.chars().map(|c| self.char_width(c)).sum();
+        (8 * ((w / 26 + 1) / 2)).max(1)
+    }
 
     /// Space above and below the glyphs in a line beyond `line_height`.
     fn leading(&self) -> (i32, i32) {
@@ -138,6 +150,7 @@ impl Layout {
         if !opts.multiline {
             lay.lines.push(Line { start: 0, end: lay.chars.len(), hard: true });
         } else {
+            let stop = m.tab_stop().max(1);
             let mut start = 0;
             loop {
                 let end = lay.chars[start..]
@@ -145,8 +158,11 @@ impl Layout {
                     .position(|&c| c == '\n')
                     .map_or(lay.chars.len(), |i| start + i);
                 match wrap {
-                    Some(w) => lay.wrap(start, end, w),
-                    None => lay.lines.push(Line { start, end, hard: true }),
+                    Some(w) => lay.wrap(start, end, w, stop),
+                    None => {
+                        lay.place_tabs(start, end, stop);
+                        lay.lines.push(Line { start, end, hard: true });
+                    }
                 }
                 if end == lay.chars.len() {
                     break;
@@ -159,14 +175,29 @@ impl Layout {
         lay
     }
 
-    /// Greedy word wrap of the paragraph `s..e`, as `form::wrap`: lines break after spaces,
-    /// which may hang over the edge; a word longer than a line breaks between chars (Windows).
-    fn wrap(&mut self, s: usize, e: usize, width: i32) {
+    /// Gives the tabs of the line `s..e` their widths: each reaches to the next tab stop.
+    fn place_tabs(&mut self, s: usize, e: usize, stop: i32) {
+        let mut x = 0;
+        for k in s..e {
+            if self.chars[k] == '\t' {
+                self.widths[k] = stop - x % stop;
+            }
+            x += self.widths[k];
+        }
+    }
+
+    /// Greedy word wrap of the paragraph `s..e`, as `form::wrap`: lines break after spaces and
+    /// tabs, which may hang over the edge; a word longer than a line breaks between chars
+    /// (Windows). A tab reaches to the next tab stop of its line.
+    fn wrap(&mut self, s: usize, e: usize, width: i32, stop: i32) {
         let mut ls = s;
         loop {
             let (mut acc, mut k, mut brk) = (0, ls, None);
             while k < e {
-                if self.chars[k] == ' ' {
+                if self.chars[k] == '\t' {
+                    self.widths[k] = stop - acc % stop;
+                }
+                if is_blank(self.chars[k]) {
                     acc += self.widths[k];
                     k += 1;
                     brk = Some(k);
@@ -207,19 +238,23 @@ impl Layout {
         self.widths[l.start..i.min(l.end)].iter().sum()
     }
 
-    /// The last caret position in a line: before the trailing space of a wrapped line, whose
+    /// The last caret position in a line: before the trailing blank of a wrapped line, whose
     /// end is the start of the next line; behind the last char of a line wrapped inside a
     /// word (see [`Layout::wraps_at`]).
     pub fn line_end(&self, line: usize) -> usize {
         let l = self.lines[line];
-        if l.hard || l.end == l.start || self.chars[l.end - 1] != ' ' { l.end } else { l.end - 1 }
+        if l.hard || l.end == l.start || !is_blank(self.chars[l.end - 1]) {
+            l.end
+        } else {
+            l.end - 1
+        }
     }
 
     /// Whether `pos` is the end of `line` where it is wrapped inside a word: the same position
     /// is the start of the next line, and the caret needs to know which of the two it is at.
     pub fn wraps_at(&self, line: usize, pos: usize) -> bool {
         let l = self.lines[line];
-        !l.hard && pos == l.end && l.end > l.start && self.chars[l.end - 1] != ' '
+        !l.hard && pos == l.end && l.end > l.start && !is_blank(self.chars[l.end - 1])
     }
 
     /// The line the caret at `i` is shown in; `after_wrap`: at the end of the line before, if

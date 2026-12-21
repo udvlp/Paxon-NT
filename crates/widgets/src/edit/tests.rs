@@ -614,6 +614,29 @@ fn wrapping() {
     assert_eq!(t.st.caret, 14);
 }
 
+/// Tabs in a memo reach to the next tab stop, every 8 average char widths (48 px here), as in
+/// a Windows edit control; lines break after them as after spaces.
+#[test]
+fn tab_stops() {
+    let lay = |text: &str, wrap| Layout::new(text, &T::memo("").opts, &Mono, wrap);
+    assert_eq!(Mono.tab_stop(), 48);
+    let l = lay("a\tbc\t\td\n\tx\nabcdefgh\ty", None);
+    assert_eq!(l.widths[1], 42);
+    assert_eq!((l.x_of(2), l.widths[4], l.widths[5], l.x_of(6)), (48, 36, 48, 144));
+    // each line counts from its start; a tab at a stop reaches to the next one
+    assert_eq!((l.widths[8], l.x_of(9)), (48, 48));
+    assert_eq!((l.widths[19], l.x_of(20)), (48, 96));
+    // wrapped at 60 px: the line breaks after "ab\t", the next one counts from "cde"
+    let l = lay("ab\tcde\tf", Some(60));
+    let lines: Vec<_> = l.lines.iter().map(|x| (x.start, x.end)).collect();
+    assert_eq!(lines, [(0, 3), (3, 8)]);
+    assert_eq!((l.widths[2], l.widths[6]), (36, 30));
+    assert_eq!(l.line_end(0), 2);
+    // single-line edits keep the tab as a char
+    let e = Layout::new("a\tb", &T::edit("").opts, &Mono, None);
+    assert_eq!(e.widths[1], 6);
+}
+
 #[test]
 fn caret_from_mouse() {
     let mut t = T::edit("abcdefghijklmnopqrst");

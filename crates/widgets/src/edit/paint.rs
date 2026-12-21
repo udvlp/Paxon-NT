@@ -180,7 +180,17 @@ pub struct Style<'a> {
 /// Draws `chars` from `x`. At a scale other than 100 % each character stands where the
 /// layout's (logical) widths put it, as under GDI scaling: drawn in one piece, the scaled font's
 /// advances would carry the text away from the caret, the selection and the mouse.
+/// Tabs are drawn as room up to their tab stop, no glyph.
 fn draw_run(b: &mut Bitmap, face: &Face, x: i32, y: i32, chars: &[char], widths: &[i32], c: Rgb) {
+    if let Some(t) = chars.iter().position(|&ch| ch == '\t') {
+        draw_run(b, face, x, y, &chars[..t], &widths[..t], c);
+        let after = x + widths[..=t].iter().sum::<i32>();
+        draw_run(b, face, after, y, &chars[t + 1..], &widths[t + 1..], c);
+        return;
+    }
+    if chars.is_empty() {
+        return;
+    }
     if b.scale().is_one() {
         let s: String = chars.iter().collect();
         face.draw(b, x, y, &s, c);
