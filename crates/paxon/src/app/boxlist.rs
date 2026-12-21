@@ -443,9 +443,19 @@ impl App {
         })
     }
 
-    /// Keys of the focused console, after F11 and Tab: Ctrl+↑/↓ go to the lists,
-    /// R and Space mark for reading, E for erasing (toggling, then the next line), Enter sends;
-    /// other letters and digits beep.
+    /// Whether the box commands' lines (the selected ones, else the caret's) hold a list line.
+    fn on_box_list(&mut self, cx: &mut Context) -> bool {
+        self.with_box_list(cx, |_, buf, view| {
+            let (y1, y2) = Self::box_lines(buf, view);
+            (y1..=y2).any(|y| buf.header(y).is_some_and(|h| h.line_type == LIST_LINE))
+        })
+        .unwrap_or(false)
+    }
+
+    /// Keys of the focused console, after F11 and Tab: Ctrl+↑/↓ go to the lists, Enter sends;
+    /// on a list line R and Space mark for reading, E for erasing (toggling, then the next
+    /// line), other letters and digits beep. Off the lists the typing goes to the input line
+    /// (`Console::typing_to_input`).
     pub(super) fn box_console_key(
         &mut self,
         cx: &mut Context,
@@ -453,6 +463,9 @@ impl App {
         mods: Mods,
     ) -> Option<Flow> {
         let ctrl = Mods { ctrl: true, ..Mods::default() };
+        if matches!(key, Key::Char(_) | Key::Space) && !self.on_box_list(cx) {
+            return None;
+        }
         match key {
             Key::Up | Key::Down if mods == ctrl => {
                 let up = key == Key::Up;
@@ -481,7 +494,8 @@ impl App {
             }
             Key::Char(c) if !mods.alt && (c.is_ascii_alphabetic() || c.is_ascii_digit()) => {
                 self.ui.host.beep();
-                None
+                // not on to the input line
+                (!mods.ctrl).then_some(Flow::UsedUp)
             }
             _ => None,
         }

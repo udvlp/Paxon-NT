@@ -50,8 +50,13 @@ pub(super) fn console(parent: &Control, config: &Config, name: &str) -> Control 
     let d = &config.display;
     let (font, height) = settings_form::console_font(d.font_percent as i64, d.modern_font);
     let rows = config.general.console_rows as usize;
-    // the program's hints show over it (`ConsoleHints`)
-    let kind = Kind::Console(widget::Console { hints: true, ..widget::Console::new(80, rows) });
+    // the program's hints show over it (`ConsoleHints`); what is typed in it goes to the input
+    // line, unless the box list's keys take it (`box_console_key`)
+    let kind = Kind::Console(widget::Console {
+        hints: true,
+        typing_to_input: true,
+        ..widget::Console::new(80, rows)
+    });
     let mut c = parent.new_child(name, kind, Rect::new(0, 0, 10, 10));
     c.align = Align::Fill;
     c.font.name = font.to_string();

@@ -540,6 +540,9 @@ impl Interaction {
         self.hint.input();
         let events = if let Some(ev) = self.menu_text(root, fonts, text) {
             ev
+        } else if let Some(p) = self.typing_target(root) {
+            self.focus = id_at(root, &p);
+            node_mut(root, &p).and_then(|c| control_text(c, fonts, text)).unwrap_or_default()
         } else if let Some(c) =
             self.focus.and_then(|id| root.by_id_mut(id)).filter(|c| takes_text(&c.kind))
         {
@@ -553,6 +556,17 @@ impl Interaction {
         };
         self.sync(root);
         events
+    }
+
+    /// Where typed text goes instead of the focused control: the shown, enabled input line of
+    /// the form when the focus is on a console that hands its typing on
+    /// ([`Console::typing_to_input`](crate::widget::Console::typing_to_input)).
+    fn typing_target(&self, root: &Control) -> Option<Vec<usize>> {
+        let focused = self.focus.and_then(|id| root.by_id(id))?;
+        if !matches!(&focused.kind, Kind::Console(k) if k.typing_to_input) {
+            return None;
+        }
+        find_shown(root, &|c| c.enabled && matches!(c.kind, Kind::InputLine(_)))
     }
 
     /// `Event::Enter`: the control the focus has moved to since the last call, if it moved.

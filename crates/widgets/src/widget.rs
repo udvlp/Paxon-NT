@@ -755,12 +755,15 @@ pub struct Console {
     pub buffer: Option<Box<crate::console::Buffer>>,
     /// The program's hints show over it (`Context::set_console_hints`).
     pub hints: bool,
+    /// Text typed while it has the focus goes to the form's shown input line, which takes the
+    /// focus, so that typing never ends up in the console.
+    pub typing_to_input: bool,
 }
 
 impl Console {
     /// An empty console of `cols` × `rows` without text.
     pub fn new(cols: usize, rows: usize) -> Console {
-        Console { cols, rows, buffer: None, hints: false }
+        Console { cols, rows, buffer: None, hints: false, typing_to_input: false }
     }
 }
 

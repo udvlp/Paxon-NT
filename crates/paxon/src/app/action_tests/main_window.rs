@@ -409,9 +409,16 @@ fn box_lists_in_the_console() {
     caret_to(&mut r, a);
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Space, Mods::default())), Flow::UsedUp);
     assert_eq!(image(&mut r, a), 3);
-    // other letters beep and go on
-    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('x'), Mods::default())), Flow::Continue);
+    // other letters beep and go no further
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('x'), Mods::default())), Flow::UsedUp);
     assert_eq!(r.calls.borrow().beeps, 1);
+    // off the lists the letters go on, to the input line (`Console::typing_to_input`)
+    caret_to(&mut r, row("Board"));
+    for k in [Key::Char('x'), Key::Char('e'), Key::Space] {
+        assert_eq!(r.event(main, AppEvent::KeyDown(k, Mods::default())), Flow::Continue);
+    }
+    assert_eq!(r.calls.borrow().beeps, 1);
+    assert_eq!(image(&mut r, row("Board")), 0);
 
     // the console's menu offers the box commands on a list line only
     let popup = |r: &mut Rig| {

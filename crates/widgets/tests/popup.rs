@@ -469,6 +469,39 @@ fn consoles_report_context_popup_and_copy_their_selection() {
 }
 
 #[test]
+fn typing_in_a_console_goes_to_the_shown_input_line() {
+    use widgets::widget::*;
+    let fonts = Fonts::new(None, &[]);
+    let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 400, 300));
+    let console = Console { typing_to_input: true, ..Console::default() };
+    form.child("C", Kind::Console(console), Rect::new(10, 10, 300, 150), |c| {
+        c.tab_stop = Some(true);
+    });
+    // a hidden one is passed over
+    form.child("IL0", Kind::InputLine(Box::default()), Rect::new(10, 200, 200, 30), |c| {
+        c.visible = false;
+    });
+    form.child("IL1", Kind::InputLine(Box::default()), Rect::new(10, 200, 200, 30), |_| {});
+    form.layout(&fonts);
+    let mut ia = Interaction::new(&mut form);
+    fn typed(form: &Control, name: &str) -> String {
+        form.find(name).unwrap().input_line().unwrap().text().to_string()
+    }
+    assert!(ia.set_focus(&mut form, "C"));
+    ia.text(&mut form, &fonts, "ab");
+    assert_eq!(ia.focused_name(&form), Some("IL1"));
+    ia.text(&mut form, &fonts, "c");
+    assert_eq!((typed(&form, "IL0").as_str(), typed(&form, "IL1").as_str()), ("", "abc"));
+    // a console that keeps its typing: nothing happens
+    if let Kind::Console(k) = &mut form.find_mut("C").unwrap().kind {
+        k.typing_to_input = false;
+    }
+    assert!(ia.set_focus(&mut form, "C"));
+    ia.text(&mut form, &fonts, "d");
+    assert_eq!((ia.focused_name(&form), typed(&form, "IL1").as_str()), (Some("C"), "abc"));
+}
+
+#[test]
 fn edit_commands_on_an_input_line() {
     use widgets::edit::MenuCommand;
     let (mut form, fonts, mut ia) = setup();
