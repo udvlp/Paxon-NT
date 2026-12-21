@@ -854,11 +854,12 @@ fn the_status_bar_shows_the_station_type() {
         },
     };
     r.core(info(ConnStatus::Connected, paxcore::StationType::Unknown));
-    assert_eq!(r.panel(9), "");
+    assert_eq!(r.panel(5), "");
     r.core(info(ConnStatus::Connected, paxcore::StationType::Box));
-    assert_eq!(r.panel(9), "Mailbox");
+    // the own call and the other station's before it, the link fields after it
+    assert_eq!([r.panel(3), r.panel(4), r.panel(5)], ["TEST1", "DB0TST", "Mailbox"]);
     r.core(info(ConnStatus::Disconnected, paxcore::StationType::Box));
-    assert_eq!(r.panel(9), "");
+    assert_eq!([r.panel(3), r.panel(4), r.panel(5)], ["", "", ""]);
 }
 
 #[test]
@@ -1075,12 +1076,12 @@ fn the_status_bar_names_the_computer_of_another_window_that_sent() {
     r.connect(1, "TEST2");
     let main = r.main;
     r.core(CoreEvent::SentBy { channel: ch(2), by: "PI".into() });
-    assert_eq!(r.panel(10), "", "another channel");
+    assert_eq!(r.panel(11), "", "another channel");
     r.core(CoreEvent::SentBy { channel: ch(1), by: "XPS17".into() });
-    assert_eq!(r.panel(10), "Gesendet von XPS17");
+    assert_eq!(r.panel(11), "Gesendet von XPS17");
     let input = format!("{}1", main_win::INPUT_LINE_PREFIX);
     r.event(main, AppEvent::Control(Event::SendText(input.into(), "Hallo".into())));
-    assert_eq!(r.panel(10), "");
+    assert_eq!(r.panel(11), "");
 }
 
 /// The channel active at the end is active again at the next start; one the settings no

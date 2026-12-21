@@ -870,10 +870,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             Kind::StatusBar(vec![
                 Pane { size: 102, ..Default::default() },
                 Pane {
-                    // 76 px less than in Delphi: 16 given to the link fields F and M (Segoe
-                    // UI), 60 to the station type; a window 60 px wider than the smallest
+                    // 112 px less than in Delphi: 16 given to the link fields F and M (Segoe
+                    // UI), 60 to the station type and 36 to the other station's call (the
+                    // rest of its 67 px comes from the core's pane gone); a wider window
                     // gives them back
-                    size: 59,
+                    size: 23,
                     stretch: 1,
                     max_size: 270,
                     truncation: Truncation::Path,
@@ -883,6 +884,31 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     size: 70,
                     hint: tr(t::STATUS_BAR_PANE_3_HINT),
                     centered: true,
+                    ..Default::default()
+                },
+                // own call, the other station and its type before the link fields (not
+                // in Delphi, where the own call came last)
+                Pane {
+                    size: 67,
+                    caption: tr(t::STATUS_BAR_PANE_9),
+                    hint: tr(t::STATUS_BAR_PANE_9_HINT),
+                    centered: true,
+                    ..Default::default()
+                },
+                // the other station (not in Delphi; the monitor: its destination)
+                Pane {
+                    size: 67,
+                    hint: tr(t::STATUS_BAR_CALL_HINT),
+                    centered: true,
+                    truncation: Truncation::End,
+                    ..Default::default()
+                },
+                // the station type of the connection (not in Delphi)
+                Pane {
+                    size: 60,
+                    hint: tr(t::STATUS_BAR_STATION_TYPE_HINT),
+                    centered: true,
+                    truncation: Truncation::End,
                     ..Default::default()
                 },
                 Pane {
@@ -921,26 +947,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     truncation: Truncation::End,
                     ..Default::default()
                 },
-                Pane {
-                    size: 67,
-                    caption: tr(t::STATUS_BAR_PANE_9),
-                    hint: tr(t::STATUS_BAR_PANE_9_HINT),
-                    centered: true,
-                    ..Default::default()
-                },
-                // the station type of the connection (not in Delphi)
-                Pane {
-                    size: 60,
-                    hint: tr(t::STATUS_BAR_STATION_TYPE_HINT),
-                    centered: true,
-                    truncation: Truncation::End,
-                    ..Default::default()
-                },
                 // the computer of another window that sent the last text in the channel (not
                 // in Delphi); no room while there is none
                 Pane { size: 0, framed: false, centered: true, ..Default::default() },
-                // the core in another process (not in Delphi): its address, or that it is
-                // being connected again; no room while there is nothing to show
+                // files to or from the core, switching to another one (not in Delphi); no
+                // room while there is nothing to show
                 Pane { size: 0, framed: false, centered: true, ..Default::default() },
             ]),
         )
@@ -977,16 +988,18 @@ mod tests {
 
     /// The link fields of the status bar take their widest values in the dialog font (Segoe UI
     /// where the system has it, Selawik everywhere): tries, unacknowledged frames, T1 ("dama"),
-    /// max frame (up to 127 with extended sequence numbers) and the own call with its SSID.
+    /// max frame (up to 127 with extended sequence numbers), the own call and the other
+    /// station's with their SSID, and the station type.
     #[test]
     fn the_status_fields_take_their_widest_values() {
-        let widest: [(usize, &[&str]); 7] = [
-            (3, &["T99"]),
-            (4, &["U99", "127"]),
-            (5, &["dama", "F99"]),
-            (6, &["M127"]),
-            (8, &["DB0XYZ-15", "MYCALL"]),
-            (9, &["Mailbox", "Terminal", "Terminale", "Convers", "Cluster"]),
+        let widest: [(usize, &[&str]); 8] = [
+            (6, &["T99"]),
+            (7, &["U99", "127"]),
+            (8, &["dama", "F99"]),
+            (9, &["M127"]),
+            (3, &["DB0XYZ-15", "MYCALL"]),
+            (4, &["DB0XYZ-15"]),
+            (5, &["Mailbox", "Terminal", "Terminale", "Convers", "Cluster"]),
             (2, &["99.99kbit/s", "999kbit/s"]),
         ];
         let mut sets = vec![crate::resources::fonts().with_selawik()];

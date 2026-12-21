@@ -438,15 +438,12 @@ impl App {
     }
 
     /// The pane of the core in the status bar shows how far an upload or download is; None:
-    /// the core again.
+    /// nothing again.
     fn show_files_progress(&mut self, cx: &mut Context, text: Option<String>) {
         let Some(main) = cx.find(crate::forms::main::id::FORM) else { return };
         let face = cx.fonts().dialog(false);
         let Some(root) = cx.get(main) else { return };
-        match text {
-            Some(text) => Self::show_core_pane(root, text, &face),
-            None => Self::show_link(root, self.link.as_ref(), &face),
-        }
+        Self::show_core_pane(root, text.unwrap_or_default(), &face);
     }
 }
 

@@ -33,20 +33,22 @@ impl Model {
     /// The status bar for the active channel (`monitor`: the settings of the monitor) and the
     /// ports' mark in the menu bar.
     pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor) {
-        let mut p = vec![String::new(); 10];
+        // status, file, baud, own call, other station, station type, the link fields
+        let mut p = vec![String::new(); 11];
         if self.active == 0 {
             p[0] = i18n::channel::MONITOR_CAPTION.text().into();
-            p[7] = monitor.ui_destination.clone();
-            p[8] = monitor.ui_my_call.clone();
+            p[3] = monitor.ui_my_call.clone();
+            p[4] = monitor.ui_destination.clone();
         } else if let Some(info) = self.info(self.active) {
             p[0] = info.status.text().into();
             if info.status != ConnStatus::Disconnected {
-                p[8] = info.my_call.clone();
+                p[3] = info.my_call.clone();
+                p[4] = info.call.clone();
                 if info.station_type != StationType::Unknown {
-                    p[9] = station_type_text(info.station_type).into();
+                    p[5] = station_type_text(info.station_type).into();
                 }
                 if let Some(l) = &self.channels[self.active].link {
-                    p[3..8].clone_from_slice(&link_fields(l));
+                    p[6..11].clone_from_slice(&link_fields(l));
                 }
             }
         }

@@ -14,9 +14,9 @@ use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
 /// The status bar's pane of another window that sent in the channel (`show_sent_by`).
-const SENT_BY_PANE: usize = 10;
-/// The status bar's pane of the core (`show_link`).
-const CORE_PANE: usize = 11;
+const SENT_BY_PANE: usize = 11;
+/// The status bar's pane of files to or from the core (`show_core_pane`).
+const CORE_PANE: usize = 12;
 
 impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
@@ -112,7 +112,9 @@ impl App {
         }
         let face = cx.fonts().dialog(false);
         if let Some(root) = cx.get(main) {
-            Self::show_link(root, self.link.as_ref(), &face);
+            Self::show_link(root, self.link.as_ref());
+            // (a switch to another core is over)
+            Self::show_core_pane(root, String::new(), &face);
             super::ui::set_action_enabled(root, main_win::CORE_STOP, self.link.is_some());
             let remote = self.link.as_ref().is_some_and(|l| !l.local);
             super::ui::set_action_enabled(root, main_win::CORE_FILES, remote);
@@ -152,28 +154,9 @@ impl App {
         }
     }
 
-    /// The pane of the core in the status bar: the address of a core on another computer,
-    /// "Core disconnected" while the connection is being made again; nothing for the local
-    /// core connected or a core in this process.
-    pub(super) fn show_link(
-        root: &mut widgets::Control,
-        link: Option<&paxcore::LinkState>,
-        face: &widgets::font::Face,
-    ) {
-        use i18n::main as t;
-        let (caption, hint) = match link {
-            Some(l) if l.refused => (
-                t::CORE_PANE_REFUSED.text().to_string(),
-                i18n::tr!(t::CORE_PANE_REFUSED_HINT, &l.address),
-            ),
-            Some(l) if !l.connected => (
-                t::CORE_PANE_LOST.text().to_string(),
-                i18n::tr!(t::CORE_PANE_LOST_HINT, &l.address),
-            ),
-            Some(l) if !l.local => (l.address.clone(), i18n::tr!(t::CORE_PANE_HINT, &l.address)),
-            _ => (String::new(), String::new()),
-        };
-        Self::core_pane(root, caption, hint, face);
+    /// The core connected, lost or refusing the key: the core switcher at the right end of the
+    /// menu bar shows it (the status bar no longer does).
+    pub(super) fn show_link(root: &mut widgets::Control, link: Option<&paxcore::LinkState>) {
         super::menu_marks::show_core(root, link);
     }
 
@@ -504,41 +487,32 @@ mod tests {
         panes[CORE_PANE].clone()
     }
 
-    /// The core's pane: nothing for a local core connected, the address of a core on another
-    /// computer, "Core disconnected" while connecting again.
+    /// The status bar no longer shows the core (the core switcher at the right end of the
+    /// menu bar does), connected, lost or refusing the key; its pane holds how far a file to
+    /// or from the core is, and has no room without.
     #[test]
-    fn the_status_bar_shows_the_core() {
+    fn the_status_bar_shows_files_of_the_core_only() {
         let fonts = Fonts::new(None, &[]);
         let face = fonts.dialog(false);
         let mut root = crate::forms::main::build(i18n::Language::German, &fonts);
         assert_eq!(pane(&root).size, 0);
         let mut s = paxcore::LinkState {
-            address: "127.0.0.1:9453".into(),
-            local: true,
+            address: "pi:9453".into(),
+            local: false,
             connected: true,
             generation: 0,
             program: String::new(),
             refused: false,
         };
-        App::show_link(&mut root, Some(&s), &face);
-        assert_eq!((pane(&root).size, pane(&root).framed), (0, false));
-        s.connected = false;
-        App::show_link(&mut root, Some(&s), &face);
+        for (connected, refused) in [(true, false), (false, false), (false, true)] {
+            (s.connected, s.refused) = (connected, refused);
+            App::show_link(&mut root, Some(&s));
+            assert_eq!((pane(&root).size, pane(&root).framed), (0, false));
+        }
+        App::show_core_pane(&mut root, "datei.txt 50 %".into(), &face);
         let p = pane(&root);
-        assert_eq!(p.caption, "Getrennt");
         assert!(p.framed && p.size > widgets::theme::caption_width(&p.caption, &face));
-        assert!(p.hint.contains("127.0.0.1:9453"), "{}", p.hint);
-        // the core refused the key: said so, with where to enter another (K-18)
-        s.refused = true;
-        App::show_link(&mut root, Some(&s), &face);
-        let p = pane(&root);
-        assert_eq!(p.caption, "Schlüssel abgewiesen");
-        assert!(p.hint.contains("Anderen Rechner hinzufügen"), "{}", p.hint);
-        s.refused = false;
-        s = paxcore::LinkState { address: "pi:9453".into(), local: false, connected: true, ..s };
-        App::show_link(&mut root, Some(&s), &face);
-        assert_eq!(pane(&root).caption, "pi:9453");
-        App::show_link(&mut root, None, &face);
+        App::show_core_pane(&mut root, String::new(), &face);
         assert_eq!(pane(&root).size, 0);
     }
 }
