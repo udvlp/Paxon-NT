@@ -870,19 +870,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             Kind::StatusBar(vec![
                 Pane { size: 102, ..Default::default() },
                 Pane {
-                    // 112 px less than in Delphi: 16 given to the link fields F and M (Segoe
-                    // UI), 60 to the station type and 36 to the other station's call; a wider
+                    // 42 px less than in Delphi: 16 given to the link fields F and M (Segoe
+                    // UI), 60 to the station type and 36 to the other station's call, 70 taken
+                    // over from the effective baud rate (now in the link inspector); a wider
                     // window gives them back
-                    size: 23,
+                    size: 93,
                     stretch: 1,
                     max_size: 270,
                     truncation: Truncation::Path,
-                    ..Default::default()
-                },
-                Pane {
-                    size: 70,
-                    hint: tr(t::STATUS_BAR_PANE_3_HINT),
-                    centered: true,
                     ..Default::default()
                 },
                 // own call, the other station and its type before the link fields (not
@@ -988,15 +983,14 @@ mod tests {
     /// station's with their SSID, and the station type.
     #[test]
     fn the_status_fields_take_their_widest_values() {
-        let widest: [(usize, &[&str]); 8] = [
-            (6, &["T99"]),
-            (7, &["U99", "127"]),
-            (8, &["dama", "F99"]),
-            (9, &["M127"]),
-            (3, &["DB0XYZ-15", "MYCALL"]),
-            (4, &["DB0XYZ-15"]),
-            (5, &["Mailbox", "Terminal", "Terminale", "Convers", "Cluster"]),
-            (2, &["99.99kbit/s", "999kbit/s"]),
+        let widest: [(usize, &[&str]); 7] = [
+            (5, &["T99"]),
+            (6, &["U99", "127"]),
+            (7, &["dama", "F99"]),
+            (8, &["M127"]),
+            (2, &["DB0XYZ-15", "MYCALL"]),
+            (3, &["DB0XYZ-15"]),
+            (4, &["Mailbox", "Terminal", "Terminale", "Convers", "Cluster"]),
         ];
         let mut sets = vec![crate::resources::fonts().with_selawik()];
         if crate::resources::fonts().has_segoe() {

@@ -34,7 +34,7 @@ mod status_texts;
 use log::log_bytes;
 
 pub(super) use hints::ConsoleHints;
-pub use status_texts::{baud_text, percent_text, transfer_text};
+pub use status_texts::{percent_text, transfer_text};
 
 /// What the actions keep per channel.
 #[derive(Default)]

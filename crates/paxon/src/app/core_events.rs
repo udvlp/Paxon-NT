@@ -14,7 +14,7 @@ use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
 /// The status bar's pane of another window that sent in the channel (`show_sent_by`).
-const SENT_BY_PANE: usize = 11;
+const SENT_BY_PANE: usize = 10;
 
 impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the

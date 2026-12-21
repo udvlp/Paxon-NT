@@ -8,7 +8,7 @@ use widgets::Control;
 use widgets::widget::Kind;
 
 use super::App;
-use super::actions::{baud_text, percent_text, transfer_text};
+use super::actions::{percent_text, transfer_text};
 use super::channel::Channel;
 use super::channels::{link_fields, station_type_text};
 use super::images::{channel_image, set_button_image};
@@ -33,22 +33,22 @@ impl Model {
     /// The status bar for the active channel (`monitor`: the settings of the monitor) and the
     /// ports' mark in the menu bar.
     pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor) {
-        // status, file, baud, own call, other station, station type, the link fields
-        let mut p = vec![String::new(); 11];
+        // status, file, own call, other station, station type, the link fields
+        let mut p = vec![String::new(); 10];
         if self.active == 0 {
             p[0] = i18n::channel::MONITOR_CAPTION.text().into();
-            p[3] = monitor.ui_my_call.clone();
-            p[4] = monitor.ui_destination.clone();
+            p[2] = monitor.ui_my_call.clone();
+            p[3] = monitor.ui_destination.clone();
         } else if let Some(info) = self.info(self.active) {
             p[0] = info.status.text().into();
             if info.status != ConnStatus::Disconnected {
-                p[3] = info.my_call.clone();
-                p[4] = info.call.clone();
+                p[2] = info.my_call.clone();
+                p[3] = info.call.clone();
                 if info.station_type != StationType::Unknown {
-                    p[5] = station_type_text(info.station_type).into();
+                    p[4] = station_type_text(info.station_type).into();
                 }
                 if let Some(l) = &self.channels[self.active].link {
-                    p[6..11].clone_from_slice(&link_fields(l));
+                    p[5..10].clone_from_slice(&link_fields(l));
                 }
             }
         }
@@ -78,8 +78,6 @@ impl Model {
             };
             App::set_pane(root, 1, |p| p.caption = field1);
         }
-        let baud = progress.map(|p| p.baud).unwrap_or(0);
-        App::set_pane(root, 2, |p| p.caption = baud_text(baud));
         let show = progress.is_some();
         let percent = progress.map(|p| p.percent).unwrap_or(0.0);
         if let Some(g) = root.find_mut(main_win::PROGRESS) {

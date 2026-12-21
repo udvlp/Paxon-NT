@@ -253,13 +253,11 @@ fn progress_in_the_status_bar() {
         }),
     });
     assert_eq!(r.panel(1), "bild.jpg (9k)");
-    assert_eq!(r.panel(2), "1.20kbit/s");
     let main = r.main;
     assert!(r.root(main).find(main_win::PROGRESS).unwrap().visible);
     assert_eq!(r.root(main).find(main_win::PROGRESS_TEXT).unwrap().caption(), "42.3%");
     r.core(CoreEvent::CanCancel { channel: ch(1), can: false });
     assert!(!r.root(main).find(main_win::PROGRESS).unwrap().visible);
-    assert_eq!(r.panel(2), "");
 }
 
 /// A settings file that could not be read is told in a message box once the main window runs.
@@ -854,12 +852,12 @@ fn the_status_bar_shows_the_station_type() {
         },
     };
     r.core(info(ConnStatus::Connected, paxcore::StationType::Unknown));
-    assert_eq!(r.panel(5), "");
+    assert_eq!(r.panel(4), "");
     r.core(info(ConnStatus::Connected, paxcore::StationType::Box));
     // the own call and the other station's before it, the link fields after it
-    assert_eq!([r.panel(3), r.panel(4), r.panel(5)], ["TEST1", "DB0TST", "Mailbox"]);
+    assert_eq!([r.panel(2), r.panel(3), r.panel(4)], ["TEST1", "DB0TST", "Mailbox"]);
     r.core(info(ConnStatus::Disconnected, paxcore::StationType::Box));
-    assert_eq!([r.panel(3), r.panel(4), r.panel(5)], ["", "", ""]);
+    assert_eq!([r.panel(2), r.panel(3), r.panel(4)], ["", "", ""]);
 }
 
 #[test]
@@ -1076,12 +1074,12 @@ fn the_status_bar_names_the_computer_of_another_window_that_sent() {
     r.connect(1, "TEST2");
     let main = r.main;
     r.core(CoreEvent::SentBy { channel: ch(2), by: "PI".into() });
-    assert_eq!(r.panel(11), "", "another channel");
+    assert_eq!(r.panel(10), "", "another channel");
     r.core(CoreEvent::SentBy { channel: ch(1), by: "XPS17".into() });
-    assert_eq!(r.panel(11), "Gesendet von XPS17");
+    assert_eq!(r.panel(10), "Gesendet von XPS17");
     let input = format!("{}1", main_win::INPUT_LINE_PREFIX);
     r.event(main, AppEvent::Control(Event::SendText(input.into(), "Hallo".into())));
-    assert_eq!(r.panel(11), "");
+    assert_eq!(r.panel(10), "");
 }
 
 /// The channel active at the end is active again at the next start; one the settings no
