@@ -93,13 +93,10 @@ impl App {
         }
         // a choice made meanwhile takes the place of the one under way
         self.switching = Some(Switch { choice, result });
-        if let Some(main) = cx.find(main_win::FORM) {
-            let face = cx.fonts().dialog(false);
-            if let Some(root) = cx.get(main) {
-                let text = i18n::main::CORE_PANE_SWITCHING.text().to_string();
-                Self::show_core_pane(root, text, &face);
-                super::menu_marks::show_core_switching(root);
-            }
+        if let Some(main) = cx.find(main_win::FORM)
+            && let Some(root) = cx.get(main)
+        {
+            super::menu_marks::show_core_switching(root);
         }
     }
 

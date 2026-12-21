@@ -15,8 +15,6 @@ use super::{App, PortState};
 
 /// The status bar's pane of another window that sent in the channel (`show_sent_by`).
 const SENT_BY_PANE: usize = 11;
-/// The status bar's pane of files to or from the core (`show_core_pane`).
-const CORE_PANE: usize = 12;
 
 impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
@@ -110,11 +108,8 @@ impl App {
             self.requests_lost(cx);
             self.request_state();
         }
-        let face = cx.fonts().dialog(false);
         if let Some(root) = cx.get(main) {
             Self::show_link(root, self.link.as_ref());
-            // (a switch to another core is over)
-            Self::show_core_pane(root, String::new(), &face);
             super::ui::set_action_enabled(root, main_win::CORE_STOP, self.link.is_some());
             let remote = self.link.as_ref().is_some_and(|l| !l.local);
             super::ui::set_action_enabled(root, main_win::CORE_FILES, remote);
@@ -160,15 +155,6 @@ impl App {
         super::menu_marks::show_core(root, link);
     }
 
-    /// The pane of the core shows `text` (how far a file to or from the core is).
-    pub(super) fn show_core_pane(
-        root: &mut widgets::Control,
-        text: String,
-        face: &widgets::font::Face,
-    ) {
-        Self::core_pane(root, text, String::new(), face);
-    }
-
     /// The pane of another window that sent the last text in the active channel: its
     /// computer; no room when this window sent last or no other did (K-14).
     pub(super) fn show_sent_by(&self, root: &mut widgets::Control, face: &widgets::font::Face) {
@@ -196,22 +182,6 @@ impl App {
         {
             self.show_sent_by(root, &face);
         }
-    }
-
-    fn core_pane(
-        root: &mut widgets::Control,
-        caption: String,
-        hint: String,
-        face: &widgets::font::Face,
-    ) {
-        let size =
-            if caption.is_empty() { 0 } else { widgets::theme::caption_width(&caption, face) + 8 };
-        Self::set_pane(root, CORE_PANE, |p| {
-            p.framed = size > 0;
-            p.size = size;
-            p.caption = caption;
-            p.hint = hint;
-        });
     }
 
     pub(super) fn core_events(&mut self, cx: &mut Context) {
@@ -471,48 +441,4 @@ impl App {
 /// a line without text).
 pub(super) fn sounds_for_received(text: &str) -> bool {
     text.chars().any(|c| c != '\n')
-}
-
-#[cfg(test)]
-mod tests {
-    use widgets::font::Fonts;
-    use widgets::widget::Kind;
-
-    use super::*;
-
-    fn pane(root: &widgets::Control) -> widgets::widget::Pane {
-        let Some(Kind::StatusBar(panes)) = root.find(main_win::STATUS_BAR).map(|b| &b.kind) else {
-            panic!("no status bar")
-        };
-        panes[CORE_PANE].clone()
-    }
-
-    /// The status bar no longer shows the core (the core switcher at the right end of the
-    /// menu bar does), connected, lost or refusing the key; its pane holds how far a file to
-    /// or from the core is, and has no room without.
-    #[test]
-    fn the_status_bar_shows_files_of_the_core_only() {
-        let fonts = Fonts::new(None, &[]);
-        let face = fonts.dialog(false);
-        let mut root = crate::forms::main::build(i18n::Language::German, &fonts);
-        assert_eq!(pane(&root).size, 0);
-        let mut s = paxcore::LinkState {
-            address: "pi:9453".into(),
-            local: false,
-            connected: true,
-            generation: 0,
-            program: String::new(),
-            refused: false,
-        };
-        for (connected, refused) in [(true, false), (false, false), (false, true)] {
-            (s.connected, s.refused) = (connected, refused);
-            App::show_link(&mut root, Some(&s));
-            assert_eq!((pane(&root).size, pane(&root).framed), (0, false));
-        }
-        App::show_core_pane(&mut root, "datei.txt 50 %".into(), &face);
-        let p = pane(&root);
-        assert!(p.framed && p.size > widgets::theme::caption_width(&p.caption, &face));
-        App::show_core_pane(&mut root, String::new(), &face);
-        assert_eq!(pane(&root).size, 0);
-    }
 }

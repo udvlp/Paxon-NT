@@ -437,13 +437,14 @@ impl App {
         self.files.downloads.insert(next, d);
     }
 
-    /// The pane of the core in the status bar shows how far an upload or download is; None:
-    /// nothing again.
+    /// The note of the files dialog, while it is open, shows how far an upload or download
+    /// is; None: nothing again.
     fn show_files_progress(&mut self, cx: &mut Context, text: Option<String>) {
-        let Some(main) = cx.find(crate::forms::main::id::FORM) else { return };
-        let face = cx.fonts().dialog(false);
-        let Some(root) = cx.get(main) else { return };
-        Self::show_core_pane(root, text.unwrap_or_default(), &face);
+        if let Some((form, _)) = self.dialogs.find_mut::<FilesDialog>()
+            && let Some(root) = cx.get(form)
+        {
+            ui::set_caption(root, id::NOTE, &text.unwrap_or_default());
+        }
     }
 }
 

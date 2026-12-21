@@ -871,9 +871,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Pane { size: 102, ..Default::default() },
                 Pane {
                     // 112 px less than in Delphi: 16 given to the link fields F and M (Segoe
-                    // UI), 60 to the station type and 36 to the other station's call (the
-                    // rest of its 67 px comes from the core's pane gone); a wider window
-                    // gives them back
+                    // UI), 60 to the station type and 36 to the other station's call; a wider
+                    // window gives them back
                     size: 23,
                     stretch: 1,
                     max_size: 270,
@@ -949,9 +948,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 },
                 // the computer of another window that sent the last text in the channel (not
                 // in Delphi); no room while there is none
-                Pane { size: 0, framed: false, centered: true, ..Default::default() },
-                // files to or from the core, switching to another one (not in Delphi); no
-                // room while there is nothing to show
                 Pane { size: 0, framed: false, centered: true, ..Default::default() },
             ]),
         )
