@@ -544,6 +544,7 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
     let tmp = PathBuf::from(tmp);
     let result = (|| {
         let mut f = fs::File::create(&tmp)?;
+        keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
         drop(f);
@@ -553,9 +554,11 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
             // a file system without links
             Err(_) => match fs::File::create_new(path) {
-                Ok(mut f) => {
-                    f.write_all(text.as_bytes()).and_then(|()| f.sync_all()).map(|()| true)
-                }
+                // the owner `tmp` was given (`path` is the new file itself now)
+                Ok(mut f) => keep_owner(&f, &tmp)
+                    .and_then(|()| f.write_all(text.as_bytes()))
+                    .and_then(|()| f.sync_all())
+                    .map(|()| true),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
                 Err(e) => Err(e),
             },
@@ -566,6 +569,35 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
         sync_dir(path);
     }
     result.map_err(Error::from)
+}
+
+/// Gives `file`, which is to replace `path`, the owner and group of the file it replaces, or
+/// of its folder when there is none yet: what root writes for a service (`sudo paxon-core
+/// --add-client NAME --config /var/lib/paxon/paxon.toml`) stays the service account's, which
+/// could not read a key of root's or save settings over them. Only root hands a file over;
+/// for anyone else, and on Windows, it does nothing.
+pub fn keep_owner(file: &fs::File, path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        let Ok(model) = fs::metadata(path).or_else(|_| fs::metadata(dir)) else { return Ok(()) };
+        let mine = file.metadata()?;
+        if let Some((uid, gid)) = handed_over((mine.uid(), mine.gid()), (model.uid(), model.gid()))
+        {
+            std::os::unix::fs::fchown(file, Some(uid), Some(gid))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (file, path);
+    Ok(())
+}
+
+/// The owner and group a new file of `mine` gets from the file or folder `model`: only root's
+/// are handed over, and only when they differ.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn handed_over(mine: (u32, u32), model: (u32, u32)) -> Option<(u32, u32)> {
+    (mine.0 == 0 && mine != model).then_some(model)
 }
 
 pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
@@ -592,6 +624,7 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
         if let Ok(m) = fs::metadata(path) {
             f.set_permissions(m.permissions())?;
         }
+        keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
         drop(f);
@@ -1090,5 +1123,22 @@ mod tests {
         let c = l.value;
         assert_eq!((c.general.channels, c.my_calls.len()), (12, 1));
         assert_eq!((c.display.font_percent, c.run.windows.main.x), (150, Some(7)));
+    }
+
+    /// What root writes for the service (`/var/lib/paxon`, the account paxon 999) becomes the
+    /// service's; a user's file stays the user's, and nothing changes where root owns it all.
+    #[test]
+    fn root_hands_its_new_files_to_the_owner_of_the_old_one_or_the_folder() {
+        assert_eq!(handed_over((0, 0), (999, 999)), Some((999, 999)));
+        assert_eq!(handed_over((0, 0), (0, 999)), Some((0, 999)));
+        assert_eq!(handed_over((0, 0), (0, 0)), None);
+        assert_eq!(handed_over((1000, 1000), (999, 999)), None);
+        // written by a user who may: the file is the user's already
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("paxon.toml");
+        assert!(write_if_changed(&path, "a = 1\n").unwrap());
+        assert!(write_if_changed(&path, "a = 2\n").unwrap());
+        assert!(!write_new(&path, "a = 3\n").unwrap());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "a = 2\n");
     }
 }

@@ -312,8 +312,10 @@ der Port fehlt, und nur dieser Rechner, wenn der Eintrag leer ist oder fehlt. De
 einer Änderung, während er läuft. `--listen <Adresse>` legt die Adresse stattdessen für diesen
 Lauf fest, dann wird die Einstellung nicht gelesen (`--install-service --listen` schreibt sie in
 den Aufruf des Dienstes). Jeder andere Rechner wird danach mit
-`paxon-core --add-client <Name> --qr` zugelassen (mit `--config <paxon.toml>` für eine andere
-Einstellungsdatei). Unter Linux muss der Port in der Firewall offen sein; unter Windows lässt
+`paxon-core --add-client <Name> --qr` zugelassen, bei einem Dienst mit seiner
+Einstellungsdatei: `sudo paxon-core --config /var/lib/paxon/paxon.toml --add-client <Name> --qr`
+(die Schlüssel, die der Dienst liest, liegen in der Datei neben seinen Einstellungen; was root
+dort schreibt, bleibt dem Konto des Dienstes). Unter Linux muss der Port in der Firewall offen sein; unter Windows lässt
 die Firewall-Regel des Setups den Core in privaten Netzen und Domänennetzen durch.
 
 ```toml

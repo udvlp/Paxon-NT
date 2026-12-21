@@ -290,8 +290,10 @@ address of its own (`"192.168.1.20:7040"`) on that network only, 7040 when the p
 out, and only this computer when it is empty or missing. The core follows a change while it
 runs. `--listen <address>` instead fixes the address for that run, and the setting is not read
 (`--install-service --listen` writes it into the service's command line). Each other computer
-is then allowed with `paxon-core --add-client <name> --qr` (with `--config <paxon.toml>` for
-another settings file). On Linux the port must be open in the firewall; on Windows the setup's
+is then allowed with `paxon-core --add-client <name> --qr`, for a service with its settings
+file: `sudo paxon-core --config /var/lib/paxon/paxon.toml --add-client <name> --qr` (the
+keys the service reads are in the file next to its settings; what root writes there stays the
+service account's). On Linux the port must be open in the firewall; on Windows the setup's
 firewall rule lets the core through on private and domain networks.
 
 ```toml

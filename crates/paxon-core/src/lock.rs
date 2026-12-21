@@ -201,11 +201,13 @@ fn open_private(path: &Path, truncate: bool) -> io::Result<File> {
     o.open(path)
 }
 
-/// Writes a file only its user may read and write (keys).
+/// Writes a file only its user may read and write (keys); the user of the file it replaces,
+/// or of its folder ([`config::store::keep_owner`]).
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let tmp = path.with_extension("tmp");
     {
         let mut f = open_private(&tmp, true)?;
+        config::store::keep_owner(&f, path)?;
         f.write_all(bytes)?;
         f.sync_all()?;
     }
