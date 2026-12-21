@@ -277,11 +277,14 @@ gilt sofort und zeigt die Adresse, unter der andere den Core erreichen) und läs
 Rechner einzeln zu: „Rechner zulassen…“ gibt den Schlüssel des neuen als Zugangszeile
 `paxon://connect?...` und ihren QR-Code, zum Kopieren oder Scannen (ohne Fenster:
 `paxon-core --add-client <Name> --qr`); die Liste zeigt, wann sich jeder zuletzt verbunden hat,
-und „Sperren“ nimmt einem Rechner seinen Schlüssel. Auf dem anderen Rechner übernimmt
-„Anderen Rechner hinzufügen“ im Core-Umschalter die eingefügte Zugangszeile (oder Adresse,
-Schlüsselname und Schlüssel) und einen Kurznamen; mit OK kommt der Core in die Liste des
-Umschalters (`<stem>-cores.toml`, geordnet und umbenannt mit „Verwalten“), und das Fenster
-wechselt sofort zu ihm, zurück zum lokalen über die Liste.
+und „Sperren“ nimmt einem Rechner seinen Schlüssel (der Schlüsselname gilt in jeder
+Schreibung). Auf dem anderen Rechner übernimmt „Anderen Rechner hinzufügen“ im Core-Umschalter
+die Zugangszeile aus der Zwischenablage oder eingefügt (oder Adresse, Schlüsselname und
+Schlüssel unter „Von Hand“) und einen Kurznamen (leer: der Name des anderen Rechners); OK prüft
+zuerst die Verbindung: erreicht, kommt der Core in die Liste des Umschalters
+(`<stem>-cores.toml`, geordnet, umbenannt und mit neuem Zugang über „Verwalten“), und das
+Fenster wechselt sofort zu ihm, zurück zum lokalen über die Liste; nicht erreicht, sagt der
+Dialog warum und kann ihn trotzdem aufnehmen.
 Was in den Eingabezeilen vorgeschrieben ist, bleibt beim Core, für den es geschrieben wurde. Ein
 Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
 einschaltet („Von anderen Rechnern erreichbar“, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,

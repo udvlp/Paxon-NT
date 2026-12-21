@@ -258,10 +258,13 @@ its networks, port 7040; another address or port under More; it applies at once 
 address others reach the core at) and allows the other computers one by one: Allow a computer
 gives the new one's key as an access line `paxon://connect?...` and its QR code, to copy or scan
 (without a window, `paxon-core --add-client <name> --qr`); the list shows when each connected
-last, and Block takes a computer's key back. On the other computer, the core switcher's Add another computer
-takes the access line pasted in (or the address, the key's name and the key) and a short name;
-with OK the core goes into the switcher's list (`<stem>-cores.toml`, kept in order and renamed
-with Manage) and the window goes over to it at once, and back to the local one from the list. What is written ahead in the input
+last, and Block takes a computer's key back (a key's name counts in any case). On the other
+computer, the core switcher's Add another computer takes the access line from the clipboard or
+pasted in (or the address, the key's name and the key under By hand) and a short name (empty:
+the other computer's name); OK tries the connection first: reached, the core goes into the
+switcher's list (`<stem>-cores.toml`, kept in order, renamed and given a new access with
+Manage) and the window goes over to it at once, and back to the local one from the list; not
+reached, the dialog says why and can add it all the same. What is written ahead in the input
 lines stays with the core it was written for. A core behind NAT is
 reached through a relay when its user turns that on (Reachable from other computers, preset to the public
 relay `wss://relay.paxon.app`, or `paxon-core --relay <wss://...>`): the address is tried first,
