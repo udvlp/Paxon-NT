@@ -746,6 +746,15 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 w.window.set_minimized(false);
             }
         }
+        for id in std::mem::take(&mut self.forms.sized) {
+            if let (Some(s), Some(w)) = (self.forms.get(id), self.windows.get(&id)) {
+                let (cw, ch) = (s.root.rect.w + 2 * w.border, s.root.rect.h + 2 * w.border);
+                let size = PhysicalSize::<u32>::from(w.scale.size(cw as u32, ch as u32));
+                if w.window.surface_size() != size {
+                    let _ = w.window.request_surface_size(size.into());
+                }
+            }
+        }
         for id in std::mem::take(&mut self.forms.front) {
             if let Some(w) = self.windows.get(&id) {
                 w.window.focus_window();

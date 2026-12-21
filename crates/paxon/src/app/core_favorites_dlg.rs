@@ -1,16 +1,17 @@
-//! The core switcher, Manage...: the favourites renamed, moved and removed in a copy, written
-//! with OK ([`crate::link::Favorites`]); the window stays with the core it works with, also
-//! when that one is removed from the list.
+//! The core switcher, Manage...: the favourites renamed, moved, removed and given a new access
+//! (Change access, `core_dlg.rs`) in a copy, written with OK ([`crate::link::Favorites`]); the
+//! window stays with the core it works with, also when that one is removed from the list, and
+//! takes a new access of it at its next start.
 
 use widgets::Control;
 use widgets::input::Event;
 use widgets::lists::{Row, select_row, selected_row};
 use widgets::widget::DialogResult;
-use widgets::window::{Context, Flow};
+use widgets::window::{Context, Flow, FormId};
 
 use crate::Forms;
 use crate::forms::core_favorites::id;
-use crate::link::{Favorite, Favorites};
+use crate::link::{CoreChoice, Favorite, Favorites};
 
 use super::App;
 use super::dialogs::Dialog;
@@ -19,6 +20,8 @@ use super::ui;
 /// The open dialog: the favourites as they are being changed.
 struct FavoritesDialog {
     favorites: Favorites,
+    /// The accesses changed: each favourite's choice before and after.
+    changed: Vec<(CoreChoice, CoreChoice)>,
 }
 
 /// How a favourite is reached, as the list shows it.
@@ -58,6 +61,7 @@ impl FavoritesDialog {
         ui::set_enabled(root, id::UP, selected.is_some_and(|i| i > 0));
         ui::set_enabled(root, id::DOWN, selected.is_some_and(|i| i < last));
         ui::set_enabled(root, id::REMOVE, selected.is_some());
+        ui::set_enabled(root, id::CHANGE_ACCESS, selected.is_some());
         ui::set_enabled(root, id::NAME_LABEL, selected.is_some());
         ui::set_enabled(root, id::NAME, selected.is_some());
         let named = self.favorites.cores.iter().all(|f| !f.label.trim().is_empty());
@@ -66,10 +70,19 @@ impl FavoritesDialog {
 }
 
 impl Dialog for FavoritesDialog {
-    fn event(&mut self, _: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
         let root = cx.root();
         let selected = Self::selected(root);
         match event {
+            Event::Click(n) if n == id::CHANGE_ACCESS => {
+                if let Some(i) = selected
+                    && let Some(f) = self.favorites.cores.get(i).cloned()
+                {
+                    let manage = cx.form();
+                    app.open_change_access(forms, cx, manage, &f, i);
+                }
+                return Flow::Continue;
+            }
             Event::Change(n) if n == id::FAVORITES => {
                 let name = selected.and_then(|i| self.favorites.cores.get(i));
                 let name = name.map(|f| f.label.clone()).unwrap_or_default();
@@ -120,8 +133,23 @@ impl Dialog for FavoritesDialog {
         result: DialogResult,
         _: &mut Control,
     ) {
-        if result == DialogResult::Ok {
-            app.keep_favorites(cx, &self.favorites);
+        if result != DialogResult::Ok {
+            return;
+        }
+        app.keep_favorites(cx, &self.favorites);
+        // the core the window works with: its new access from the next start on
+        let Some(settings) = app.config_path.as_deref() else { return };
+        let mut saved = CoreChoice::load(settings);
+        let before = saved.clone();
+        for (old, new) in &self.changed {
+            if saved.remote && Favorite::of(old, "").is(&saved) {
+                saved = new.clone();
+            }
+        }
+        if saved != before
+            && let Err(e) = saved.save(settings)
+        {
+            crate::log::error(format_args!("{}: {e}", settings.display()));
         }
     }
 }
@@ -136,10 +164,28 @@ impl App {
             Ok(d) => d,
             Err(e) => return crate::log::error(format_args!("{}: {e}", id::FORM)),
         };
-        let dialog = FavoritesDialog { favorites: self.favorites() };
+        let dialog = FavoritesDialog { favorites: self.favorites(), changed: Vec::new() };
         let first = (!dialog.favorites.cores.is_empty()).then_some(0);
         dialog.fill(&mut d, first);
         self.dialogs.show_modal(cx, d, dialog);
+    }
+
+    /// Change access gave favourite `index` of Manage (form `manage`) the access of `new`
+    /// (its short name too): in Manage's copy.
+    pub(super) fn change_favorite_access(
+        &mut self,
+        cx: &mut Context,
+        manage: FormId,
+        index: usize,
+        new: Favorite,
+    ) {
+        let Some(d) = self.dialogs.get_mut::<FavoritesDialog>(manage) else { return };
+        let Some(f) = d.favorites.cores.get_mut(index) else { return };
+        d.changed.push((f.choice(), new.choice()));
+        *f = new;
+        if let Some(root) = cx.get(manage) {
+            d.fill(root, Some(index));
+        }
     }
 }
 

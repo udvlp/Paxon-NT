@@ -62,6 +62,14 @@ pub(super) struct Calls {
     pub(super) dialogs: Vec<(String, PathBuf, String)>,
     /// The core the core switcher connects to; none: it is not reached.
     pub(super) next_core: Option<super::fake_core::FakeCore>,
+    /// Why a core on another computer tried is not reached; none: it answers as
+    /// `tried_computer`.
+    pub(super) try_fails: Option<crate::link::ConnectError>,
+    pub(super) tried_computer: String,
+    /// The cores tried.
+    pub(super) tried: Vec<crate::link::CoreChoice>,
+    /// The text on the clipboard.
+    pub(super) clipboard: Option<String>,
 }
 
 pub(super) struct Fake(Rc<RefCell<Calls>>);
@@ -110,6 +118,23 @@ impl Host for Fake {
             Some(core) => Ok(Box::new(core) as Box<dyn paxcore::CoreLink + Send>),
             None => Err("pi:7040: refused".into()),
         })
+    }
+
+    fn core_tryer(&mut self, choice: &crate::link::CoreChoice) -> super::core_dlg::Tryer {
+        let mut c = self.0.borrow_mut();
+        c.tried.push(choice.clone());
+        let tried = match c.try_fails.clone() {
+            Some(e) => Err(e),
+            None => Ok(crate::link::Tried {
+                computer: c.tried_computer.clone(),
+                program: "4.0.4040".into(),
+            }),
+        };
+        Box::new(move || tried)
+    }
+
+    fn clipboard_text(&mut self) -> Option<String> {
+        self.0.borrow().clipboard.clone()
     }
 }
 

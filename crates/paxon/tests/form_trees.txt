@@ -8,8 +8,8 @@ DE/callsign 095ae50de9f94461 a53b702cb7316c0f
 DE/color_dialog b4e86ec037f1e5cf 83b65c057c1cab4f
 DE/command 0949e2fcc06ec065 4b396f423d15620e
 DE/connect f553de3cfd5203a5 e866051f2d45f270
-DE/core_connection f6be54d8f417bc4f b06e2fec7c5934da
-DE/core_favorites 895166024b307500 54a3dd11bcd6dec3
+DE/core_connection e1b4d6ee28bf8440 c3899555fa092ce5
+DE/core_favorites 7c61690c4c638e9a 448e18fce4d498c7
 DE/core_files f40039cb4f3e3a6e 8ec91ddbf88c4d4a
 DE/device_status 6c43e924d892d517 b4c9202c45cf041a
 DE/devices 6d5e88e8da0cc00a 041248ee635f32d6
@@ -64,8 +64,8 @@ EN/callsign 7628e28ffd394eee a53b702cb7316c0f
 EN/color_dialog ecf26e1a459f072c 83b65c057c1cab4f
 EN/command e560ff1735a0778a 4b396f423d15620e
 EN/connect 6fc03cd18785cca4 e866051f2d45f270
-EN/core_connection 032d44a2093b7996 b06e2fec7c5934da
-EN/core_favorites ba9231e4137d7fbc 54a3dd11bcd6dec3
+EN/core_connection ec83096dcbe95769 c3899555fa092ce5
+EN/core_favorites a24ef45fff451dc8 448e18fce4d498c7
 EN/core_files 9d957ebdcc7a750d 8ec91ddbf88c4d4a
 EN/device_status e02121c6fd68e8db b4c9202c45cf041a
 EN/devices e8a2c10750c04a19 041248ee635f32d6
@@ -120,8 +120,8 @@ ES/callsign 82789f49638ab192 a53b702cb7316c0f
 ES/color_dialog 17f757032606d177 83b65c057c1cab4f
 ES/command 57bf85ac74990f89 4b396f423d15620e
 ES/connect 9dc8f9f07186ff4a e866051f2d45f270
-ES/core_connection 9cc3b21373b9f981 b06e2fec7c5934da
-ES/core_favorites 33f4f79656474a06 54a3dd11bcd6dec3
+ES/core_connection c0f949154dcb1f21 c3899555fa092ce5
+ES/core_favorites e1cdc5de971f1a1d 448e18fce4d498c7
 ES/core_files 383946e86017d9be 8ec91ddbf88c4d4a
 ES/device_status 999cd9db1c7ca6d2 b4c9202c45cf041a
 ES/devices 1853bbb3c9bd9c09 041248ee635f32d6
@@ -176,8 +176,8 @@ FR/callsign 1cb059db873a4b23 a53b702cb7316c0f
 FR/color_dialog 750a7ef143be8e98 83b65c057c1cab4f
 FR/command 730b2ccd6c096e20 4b396f423d15620e
 FR/connect 59649af5010b81fa e866051f2d45f270
-FR/core_connection ea73a02c6485067a b06e2fec7c5934da
-FR/core_favorites d57d311f9f8aef39 54a3dd11bcd6dec3
+FR/core_connection 5a3164d25a29bb6a c3899555fa092ce5
+FR/core_favorites 0cd8125a944e3851 448e18fce4d498c7
 FR/core_files c925e1be34b02342 8ec91ddbf88c4d4a
 FR/device_status 1bc536e7bc038296 b4c9202c45cf041a
 FR/devices a6ab9d73404beccc 041248ee635f32d6
@@ -232,8 +232,8 @@ IT/callsign 07ce571341cc7df2 a53b702cb7316c0f
 IT/color_dialog fa7e831d93943447 83b65c057c1cab4f
 IT/command 03d19c5454f1e851 4b396f423d15620e
 IT/connect 31ec3ab39e517dba e866051f2d45f270
-IT/core_connection 514e09aa49bb2a61 b06e2fec7c5934da
-IT/core_favorites a4064664312f66dc 54a3dd11bcd6dec3
+IT/core_connection e2a2e106e405900a c3899555fa092ce5
+IT/core_favorites 4ebfaf3c379c3cd0 448e18fce4d498c7
 IT/core_files cfcefaf0fdc36f93 8ec91ddbf88c4d4a
 IT/device_status 5031b9fbbfcc8cd5 b4c9202c45cf041a
 IT/devices 37bc56b467363023 041248ee635f32d6
@@ -288,8 +288,8 @@ NL/callsign 9809e6c82f907830 a53b702cb7316c0f
 NL/color_dialog 454b7d78dcf074c3 83b65c057c1cab4f
 NL/command 7006cd9ccca822b3 4b396f423d15620e
 NL/connect 317248e5af32b061 e866051f2d45f270
-NL/core_connection 6ce8dbb3946c3c31 b06e2fec7c5934da
-NL/core_favorites 76a28cc2f104cbdf 54a3dd11bcd6dec3
+NL/core_connection e259beb333190418 c3899555fa092ce5
+NL/core_favorites 70822d650b1a00a3 448e18fce4d498c7
 NL/core_files 739b29beb2bbe530 8ec91ddbf88c4d4a
 NL/device_status 418af59f3368c5f7 b4c9202c45cf041a
 NL/devices da3db9607d32479d 1ae8e6b45d55c9fe
@@ -344,8 +344,8 @@ PT/callsign 624b7b0388acd326 a53b702cb7316c0f
 PT/color_dialog 73d36aa0e29e4329 83b65c057c1cab4f
 PT/command 91315124221e229e 4b396f423d15620e
 PT/connect 7eecf760dea18b6e e866051f2d45f270
-PT/core_connection 86cd93b4dc2ec763 b06e2fec7c5934da
-PT/core_favorites aa8b7763975751ad 54a3dd11bcd6dec3
+PT/core_connection 40bedd45aae07016 c3899555fa092ce5
+PT/core_favorites 3703331c78dc1ef0 448e18fce4d498c7
 PT/core_files 694e7addf185027d 8ec91ddbf88c4d4a
 PT/device_status d36302aec0bf9155 b4c9202c45cf041a
 PT/devices e600a507da2ac174 041248ee635f32d6

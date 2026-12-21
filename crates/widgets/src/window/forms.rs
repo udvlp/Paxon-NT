@@ -59,6 +59,8 @@ pub(super) struct Forms {
     pub(super) front: Vec<FormId>,
     /// Forms whose minimized windows are to be restored first (`Context::restore`).
     pub(super) restore: Vec<FormId>,
+    /// Forms whose windows are to take the size of their forms (`Context::set_form_size`).
+    pub(super) sized: Vec<FormId>,
     /// The forms of the main form are being closed before it (`close_owned_first`).
     ending: bool,
     /// `AppEvent::Preparing` is to come once more (`Context::prepare_again`).
@@ -278,6 +280,15 @@ impl<'a> Context<'a> {
     /// painted again, the frames follow. Until it is called the colours stay as they are.
     pub fn set_appearance(&mut self, a: Appearance) {
         self.forms.appearance = Some(a);
+    }
+
+    /// Gives form `id` the client size `w` × `h` (a dialog that shows more or less): it lays
+    /// out at once (its anchors), its window follows.
+    pub fn set_form_size(&mut self, id: FormId, w: i32, h: i32) {
+        let fonts = self.fonts;
+        let Some(s) = self.forms.get_mut(id) else { return };
+        s.root.set_size(w, h, fonts);
+        self.forms.sized.push(id);
     }
 
     /// Brings the window of form `id` to the front and activates it.

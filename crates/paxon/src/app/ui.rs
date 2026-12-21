@@ -32,6 +32,11 @@ pub trait Host {
         settings: &Path,
         wake: paxcore::Waker,
     ) -> super::core_switch::Connector;
+    /// What tries the core on another computer `choice` names, run on a thread of its own
+    /// (Add another computer).
+    fn core_tryer(&mut self, choice: &crate::link::CoreChoice) -> super::core_dlg::Tryer;
+    /// The text on the clipboard (an access line copied there).
+    fn clipboard_text(&mut self) -> Option<String>;
 }
 
 /// The real system (`crate::os`).
@@ -70,6 +75,16 @@ impl Host for System {
     ) -> super::core_switch::Connector {
         let (choice, settings) = (choice.clone(), settings.to_path_buf());
         Box::new(move || super::core_switch::connect(&choice, &settings, wake))
+    }
+
+    fn core_tryer(&mut self, choice: &crate::link::CoreChoice) -> super::core_dlg::Tryer {
+        let choice = choice.clone();
+        Box::new(move || choice.try_core())
+    }
+
+    fn clipboard_text(&mut self) -> Option<String> {
+        use widgets::edit::Clipboard;
+        widgets::edit::SystemClipboard::default().get()
     }
 }
 

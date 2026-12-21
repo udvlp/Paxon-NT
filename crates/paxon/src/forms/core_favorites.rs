@@ -1,5 +1,6 @@
 //! The core switcher, Manage...: the cores on other computers it offers (its favourites), their
-//! short names and order; removed here, added with Add another computer (not in Paxon 3).
+//! short names, order and access (Change access: the dialog of Add another computer); removed
+//! here, added with Add another computer (not in Paxon 3).
 
 use super::dsl::{button, cancel, ctl, edit, label, ok, window};
 use i18n::Language;
@@ -15,6 +16,7 @@ pub mod id {
     pub const UP: &str = "up";
     pub const DOWN: &str = "down";
     pub const REMOVE: &str = "remove";
+    pub const CHANGE_ACCESS: &str = "change_access";
     pub const NAME_LABEL: &str = "name_label";
     pub const NAME: &str = "name";
     pub const NOTE: &str = "note";
@@ -52,22 +54,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         ctl(
             id::FAVORITES,
             Kind::ListView(ListView {
-                columns: vec![column(t::COLUMN_1, 120), column(t::COLUMN_2, 166)],
+                columns: vec![column(t::COLUMN_1, 110), column(t::COLUMN_2, 156)],
                 row_select: true,
                 read_only: true,
                 ..Default::default()
             }),
         )
-        .at(8, 29, 310, 190)
+        .at(8, 29, 290, 190)
         .tab(0),
-        button(id::UP, tr(t::UP)).at(326, 29, 86, 23).tab(1),
-        button(id::DOWN, tr(t::DOWN)).at(326, 56, 86, 23).tab(2),
-        button(id::REMOVE, tr(t::REMOVE)).at(326, 83, 86, 23).tab(3),
-        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 226, 310, 13),
-        edit(id::NAME).at(8, 245, 310, 21).tab(4),
+        button(id::UP, tr(t::UP)).at(306, 29, 106, 23).tab(1),
+        button(id::DOWN, tr(t::DOWN)).at(306, 56, 106, 23).tab(2),
+        button(id::REMOVE, tr(t::REMOVE)).at(306, 83, 106, 23).tab(3),
+        button(id::CHANGE_ACCESS, tr(t::CHANGE_ACCESS)).at(306, 118, 106, 23).tab(4),
+        label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 226, 290, 13),
+        edit(id::NAME).at(8, 245, 290, 21).tab(5),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 274, 404, 32),
-        ok(id::OK, tr(t::OK)).at(249, 313, 79, 23).tab(5),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(333, 313, 79, 23).tab(6),
+        ok(id::OK, tr(t::OK)).at(249, 313, 79, 23).tab(6),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(333, 313, 79, 23).tab(7),
     ])
     .finish(fonts)
 }

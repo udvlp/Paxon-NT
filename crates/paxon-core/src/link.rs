@@ -85,6 +85,8 @@ struct Conn {
     closer: Closer,
     /// The core's program version.
     program: String,
+    /// The name of the core's computer, as it told it.
+    computer: String,
     /// The commands beyond the protocol version that the core reads (K-1).
     knows: paxcore::knows::Knows,
 }
@@ -395,12 +397,13 @@ fn open_on(
             },
         )?;
     let program = c.hello.program.clone();
+    let computer = c.hello.name.clone();
     let knows = c.hello.knows.iter().cloned().collect();
     // then a connection silent for longer than the core's heartbeats allow is lost (CC-13)
     c.receiver.get_ref().lift(limits.silence);
     let unwritten = Arc::new(AtomicUsize::new(0));
     let out = writer_thread(c.sender, closer.clone(), unwritten.clone());
-    Ok((address.to_string(), Conn { out, unwritten, closer, program, knows }, c.receiver))
+    Ok((address.to_string(), Conn { out, unwritten, closer, program, computer, knows }, c.receiver))
 }
 
 /// The thread that writes what the client sends; a write that does not go through in time
@@ -1058,15 +1061,36 @@ impl CoreChoice {
 
     /// Connects to the core on the other computer: at its address, else through its relay.
     pub fn connect(&self, wake: Waker) -> Result<RemoteLink, ConnectError> {
+        RemoteLink::start(self.target()?, wake)
+    }
+
+    /// Tries the core on the other computer as [`CoreChoice::connect`] reaches it and leaves
+    /// again at once: what it told of itself, or why it could not be reached.
+    pub fn try_core(&self) -> Result<Tried, ConnectError> {
+        let (_, conn, _) = open(&self.target()?)?;
+        conn.closer.shutdown(Shutdown::Both);
+        Ok(Tried { computer: conn.computer, program: conn.program })
+    }
+
+    fn target(&self) -> Result<Target, ConnectError> {
         let key = self.key().ok_or_else(|| format!("{}: no key", self.address))?;
-        let target = Target::Remote {
+        Ok(Target::Remote {
             address: self.address.trim().to_string(),
             relay: self.relay(),
             name: self.name.clone(),
             key,
-        };
-        RemoteLink::start(target, wake)
+        })
     }
+}
+
+/// What a core on another computer told of itself when it was tried
+/// ([`CoreChoice::try_core`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tried {
+    /// The name of its computer.
+    pub computer: String,
+    /// Its program version.
+    pub program: String,
 }
 
 /// A core on another computer in the window's list of favourites (the core switcher of its
@@ -1243,6 +1267,37 @@ mod tests {
     ) -> Result<(String, Conn, Receiver<In>), ConnectError> {
         let t = transport::dial(address, CONNECT, limits.handshake, limits.silence)?;
         open_on(t, address, "laptop", key, limits)
+    }
+
+    /// A core tried tells its computer and version and is left at once; one that does not know
+    /// the key says so.
+    #[test]
+    fn a_core_tried_tells_its_computer() {
+        let key = Key::from_bytes([5; 32]);
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = l.local_addr().unwrap().to_string();
+        let core = thread::spawn(move || {
+            let hello = Hello { program: "4.0.5000".into(), name: "shack".into(), knows: vec![] };
+            for known in [true, false] {
+                let (r, w) = accept_ws(&l);
+                let keys = |_: &str| known.then(|| Key::from_bytes([5; 32]));
+                if let Ok(stream::Incoming::Client(mut a)) = stream::accept(r, w, keys, &hello) {
+                    // left at once
+                    assert!(a.connected.receiver.receive::<ToCore<Command>>().is_err());
+                }
+            }
+        });
+        let choice = CoreChoice {
+            remote: true,
+            address: address.clone(),
+            name: "laptop".into(),
+            key: key.to_text(),
+            ..CoreChoice::default()
+        };
+        let tried = choice.try_core().unwrap();
+        assert_eq!(tried, Tried { computer: "shack".into(), program: "4.0.5000".into() });
+        assert!(matches!(choice.try_core(), Err(ConnectError::UnknownKey { .. })));
+        core.join().unwrap();
     }
 
     /// A core of another protocol version: the error says which, and that it is newer or older.

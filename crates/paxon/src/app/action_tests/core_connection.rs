@@ -1,5 +1,6 @@
 //! The core switcher: Add another computer (a core on another computer, also from an access
-//! line pasted in), the cores of its list, Manage.
+//! line pasted in or on the clipboard, tried before it is added), the cores of its list,
+//! Manage (and its Change access).
 
 use super::*;
 use crate::app::fake_core::FakeCore;
@@ -36,17 +37,46 @@ fn switched(r: &mut Rig) {
     panic!("no change of core");
 }
 
-/// Add another computer: the core at `address`, short name "Pi", OK.
+/// Waits until the try of Add another computer (Change access) under way has its answer.
+fn tried(r: &mut Rig) {
+    let main = r.main;
+    for _ in 0..500 {
+        r.event(main, AppEvent::Wake);
+        if !r.app.core_trying() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("no answer of the try");
+}
+
+/// Types the core at `address` with key `key` into the fields of dialog `d`.
+fn type_core(r: &mut Rig, d: FormId, address: &str, key: &str) {
+    ui::set_text(r.root(d), conn::ADDRESS, address);
+    ui::set_text(r.root(d), conn::NAME, "laptop");
+    ui::set_text(r.root(d), conn::KEY, key);
+    r.event(d, AppEvent::Control(Event::Change(conn::KEY.into())));
+}
+
+/// Add another computer: the core at `address`, short name "Pi", OK (tried with success).
 fn choose_remote(r: &mut Rig, address: &str) {
     r.menu(main_win::CORE_CONNECTION_ITEM);
     let d = r.form(conn::FORM);
     ui::set_text(r.root(d), conn::SHORT_NAME, "Pi");
-    ui::set_text(r.root(d), conn::ADDRESS, address);
-    ui::set_text(r.root(d), conn::NAME, "laptop");
-    ui::set_text(r.root(d), conn::KEY, &"ab".repeat(32));
-    r.event(d, AppEvent::Control(Event::Change(conn::KEY.into())));
+    type_core(r, d, address, &"ab".repeat(32));
     assert!(ui::enabled(r.root(d), conn::OK));
     r.press(d, conn::OK);
+    tried(r);
+}
+
+/// The note of dialog `d`.
+fn note(r: &mut Rig, d: FormId) -> String {
+    r.root(d).find(conn::NOTE).unwrap().caption().to_string()
+}
+
+/// Whether control `name` of dialog `d` is shown.
+fn shown_in(r: &mut Rig, d: FormId, name: &str) -> bool {
+    r.root(d).find(name).unwrap().visible
 }
 
 /// The core switcher, this computer.
@@ -319,6 +349,7 @@ fn an_access_line_fills_in_the_core_elsewhere() {
     assert!(ui::enabled(r.root(d), conn::OK));
     r.calls.borrow_mut().next_core = Some(fake_core(false, "relay relay.example.org"));
     r.press(d, conn::OK);
+    tried(&mut r);
     switched(&mut r);
     let c = CoreChoice::load(&settings);
     assert!(c.remote);
@@ -475,4 +506,145 @@ fn a_lost_connection_is_told_in_a_band_over_the_consoles() {
     set(&mut r, state(false, false));
     set(&mut r, state(true, false));
     assert!(!shown(&mut r, main_win::LINK_BAND));
+}
+
+/// An access line on the clipboard is taken in when Add another computer opens, and the line
+/// below it says what it holds; By hand shows the fields and makes the dialog higher. OK tries
+/// the core first: not reached, the dialog says why and offers to add it all the same, which
+/// puts it into the list without going over to it; a key it does not know cannot be added.
+#[test]
+fn a_computer_is_tried_before_it_is_added() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings.clone()));
+    let line = format!("paxon://connect?name=laptop&key={}&address=pi%3A9453", "cd".repeat(32));
+    r.calls.borrow_mut().clipboard = Some(format!("{line}\n"));
+    r.calls.borrow_mut().try_fails =
+        Some(crate::link::ConnectError::Other("pi:9453: refused".into()));
+    r.menu(main_win::CORE_CONNECTION_ITEM);
+    let d = r.form(conn::FORM);
+    assert_eq!(ui::text(r.root(d), conn::ADDRESS), "pi:9453");
+    assert_eq!(ui::text(r.root(d), conn::SHORT_NAME), "pi");
+    assert_eq!(note(&mut r, d), i18n::form::core_connection::FROM_CLIPBOARD.text());
+    let holds = r.root(d).find(conn::HOLDS).unwrap().caption().to_string();
+    assert_eq!(holds, "Enthält: Adresse pi:9453 · Schlüssel „laptop“");
+    // By hand
+    let h = r.root(d).rect.h;
+    assert!(!shown_in(&mut r, d, conn::KEY));
+    r.click(d, conn::BY_HAND);
+    assert!(shown_in(&mut r, d, conn::KEY));
+    let higher = r.root(d).rect.h;
+    assert_eq!(higher - h, crate::forms::core_connection::HAND_HEIGHT);
+    r.click(d, conn::BY_HAND);
+    assert!(!shown_in(&mut r, d, conn::KEY));
+
+    // not reached: why, and Add anyway in place of OK
+    r.press(d, conn::OK);
+    tried(&mut r);
+    let why = note(&mut r, d);
+    assert!(why.contains("(pi:9453: refused)") && why.contains("Trotzdem"), "{why}");
+    assert!(!shown_in(&mut r, d, conn::OK) && shown_in(&mut r, d, conn::ANYWAY));
+    assert_eq!(r.calls.borrow().tried.len(), 1);
+    // a field changed: tried anew
+    r.event(d, AppEvent::Control(Event::Change(conn::NAME.into())));
+    assert!(shown_in(&mut r, d, conn::OK) && ui::enabled(r.root(d), conn::OK));
+    r.press(d, conn::OK);
+    tried(&mut r);
+    assert_eq!(r.calls.borrow().tried.len(), 2);
+    r.click(d, conn::ANYWAY);
+    assert!(r.h.find(conn::FORM).is_none(), "closed");
+    let f = Favorites::load(&settings);
+    assert_eq!(f.cores[0].label, "pi");
+    assert_eq!(f.cores[0].address, "pi:9453");
+    assert!(r.app.switching.is_none(), "not gone over to it");
+    assert!(!CoreChoice::load(&settings).remote);
+
+    // a key it does not know: no Add anyway
+    r.calls.borrow_mut().clipboard = None;
+    r.calls.borrow_mut().try_fails =
+        Some(crate::link::ConnectError::UnknownKey { at: "pi:9453".into() });
+    r.menu(main_win::CORE_CONNECTION_ITEM);
+    let d = r.form(conn::FORM);
+    assert_eq!(ui::text(r.root(d), conn::ADDRESS), "", "nothing on the clipboard");
+    assert_eq!(note(&mut r, d), i18n::form::core_connection::NOTE.text());
+    type_core(&mut r, d, "pi:9453", &"ef".repeat(32));
+    r.press(d, conn::OK);
+    tried(&mut r);
+    assert_eq!(note(&mut r, d), i18n::form::core_connection::UNKNOWN_KEY.text());
+    assert!(shown_in(&mut r, d, conn::OK) && !ui::enabled(r.root(d), conn::OK));
+    assert!(!shown_in(&mut r, d, conn::ANYWAY));
+    r.press(d, conn::CANCEL);
+    assert_eq!(Favorites::load(&settings).cores.len(), 1);
+}
+
+/// Reached, the core goes into the list under the name of its computer, in place of the short
+/// name the dialog put in, but not of one typed.
+#[test]
+fn a_computer_reached_is_named_as_it_tells() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings.clone()));
+    r.calls.borrow_mut().tried_computer = "shack".into();
+    r.calls.borrow_mut().next_core = Some(fake_core(false, "pi:9453"));
+    let line = format!("paxon://connect?name=laptop&key={}&address=pi%3A9453", "cd".repeat(32));
+    r.menu(main_win::CORE_CONNECTION_ITEM);
+    let d = r.form(conn::FORM);
+    ui::set_text(r.root(d), conn::ACCESS, &line);
+    r.event(d, AppEvent::Control(Event::Change(conn::ACCESS.into())));
+    assert_eq!(ui::text(r.root(d), conn::SHORT_NAME), "pi");
+    r.press(d, conn::OK);
+    assert_eq!(note(&mut r, d), i18n::form::core_connection::TRYING.text());
+    assert!(!ui::enabled(r.root(d), conn::OK));
+    tried(&mut r);
+    switched(&mut r);
+    assert_eq!(Favorites::load(&settings).cores[0].label, "shack");
+    assert!(CoreChoice::load(&settings).remote);
+    assert_eq!(core_label(&mut r), "shack");
+
+    // typed: kept
+    choose_remote(&mut r, "laptop:7040");
+    assert_eq!(Favorites::load(&settings).cores[1].label, "Pi");
+}
+
+/// Manage, Change access: the favourite's new access, tried, in Manage's copy, written with its
+/// OK; the core the window works with takes it from its next start on.
+#[test]
+fn a_favorite_gets_a_new_access() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let old = CoreChoice {
+        remote: true,
+        address: "pi:7040".into(),
+        name: "laptop".into(),
+        key: "ab".repeat(32),
+        ..CoreChoice::default()
+    };
+    let mut f = Favorites::default();
+    f.put(crate::link::Favorite::of(&old, "Pi"));
+    f.save(&settings).unwrap();
+    old.save(&settings).unwrap();
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings.clone()));
+    r.menu(main_win::CORE_FAVORITES_ITEM);
+    let m = r.form(favs::FORM);
+    assert!(ui::enabled(r.root(m), favs::CHANGE_ACCESS));
+    r.click(m, favs::CHANGE_ACCESS);
+    let d = r.form(conn::FORM);
+    let title = i18n::form::core_connection::TITLE_CHANGE.text();
+    assert_eq!(r.root(d).window().unwrap().caption, title);
+    assert_eq!(ui::text(r.root(d), conn::SHORT_NAME), "Pi");
+    assert_eq!(ui::text(r.root(d), conn::KEY), "ab".repeat(32));
+    assert_eq!(note(&mut r, d), i18n::form::core_connection::NOTE_CHANGE.text());
+    type_core(&mut r, d, "pi:7040", &"cd".repeat(32));
+    r.press(d, conn::OK);
+    tried(&mut r);
+    assert!(r.h.find(conn::FORM).is_none(), "closed");
+    assert!(r.app.switching.is_none(), "the window stays with its core");
+    assert_eq!(Favorites::load(&settings).cores[0].key, "ab".repeat(32), "not before OK");
+    r.press(m, favs::OK);
+    let f = Favorites::load(&settings);
+    assert_eq!((f.cores[0].label.as_str(), f.cores[0].key.clone()), ("Pi", "cd".repeat(32)));
+    assert_eq!(CoreChoice::load(&settings).key, "cd".repeat(32));
 }
