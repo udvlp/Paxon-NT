@@ -153,6 +153,9 @@ fn run_program(
         let w = waker.clone();
         crash::set_waker(move || w.wake());
         session::watch(move || waker.wake());
+        // ⌘Q ends the program as the session's end does (`quit`)
+        #[cfg(target_os = "macos")]
+        crate::quit::take_over();
         let mut program = Program {
             forms,
             start,
