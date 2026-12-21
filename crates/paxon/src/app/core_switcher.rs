@@ -4,8 +4,7 @@
 //! ([`Favorites`]), the active one checked; a click on another goes over to it
 //! (`core_switch.rs`). Below: the update of a core older than the window, Add another
 //! computer, Reachable from other computers (the core of this computer only) and Manage.
-//! Ahead of all, greyed, and as the hint of the switcher: how the core runs
-//! (`core_state.rs`).
+//! The hint of the switcher tells how the core runs, a line each (`core_state.rs`).
 
 use widgets::Control;
 use widgets::widget::MenuItem;
@@ -49,26 +48,6 @@ pub(super) fn short(name: &str) -> String {
 fn local_name() -> String {
     let name = computer_name();
     if name.is_empty() { i18n::main::CORE_THIS_COMPUTER.text().to_string() } else { name }
-}
-
-/// The head of the list: the lines of the overview of the core, greyed, and a separator.
-fn state_items(overview: &[String]) -> Vec<MenuItem> {
-    let mut items: Vec<MenuItem> = overview
-        .iter()
-        .enumerate()
-        .map(|(i, line)| MenuItem {
-            name: format!("{}{i}", main_win::CORE_STATE_ITEM),
-            caption: plain(line),
-            enabled: false,
-            ..Default::default()
-        })
-        .collect();
-    items.push(MenuItem {
-        name: format!("{}separator", main_win::CORE_STATE_ITEM),
-        separator: true,
-        ..Default::default()
-    });
-    items
 }
 
 /// The items of the list ahead of the fixed ones: this computer, then the favourites.
@@ -152,12 +131,9 @@ impl App {
                 sub.retain(|i| {
                     i.name != main_win::CORE_LOCAL_ITEM
                         && !i.name.starts_with(main_win::FAVORITE_ITEM)
-                        && !i.name.starts_with(main_win::CORE_STATE_ITEM)
                 });
-                let mut items = state_items(&overview);
-                items.extend(core_items(&favorites, active));
-                sub.splice(0..0, items);
-                i.hint = overview.join(" · ");
+                sub.splice(0..0, core_items(&favorites, active));
+                i.hint = overview.join("\n");
             }
         });
         let local = active == Active::Local;

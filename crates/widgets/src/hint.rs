@@ -483,14 +483,21 @@ fn clamp(r: Rect, bounds: Rect) -> Rect {
 /// Paints a hint: the light blue client area, the text, the raised outer edge. The drop shadow
 /// (`CS_DROPSHADOW`) is a separate window and is not drawn.
 pub fn paint(bmp: &mut Bitmap, hint: &Hint, face: &Face) {
-    let r = hint.rect;
+    let mut r = hint.rect;
     if r.w < 2 || r.h < 2 {
         return;
     }
+    // The lines as measured; drawn at a display scale their rounded advances can add up to
+    // more than the logical width: the box grows to hold them and stays in the window.
+    let lines = hint_lines(&hint.text, face, (r.w - EXTRA_W).max(1));
+    let s = bmp.scale();
+    let drawn = lines.iter().map(|l| face.scaled_text_width(l, s)).max().unwrap_or(0);
+    let right = s.logical(bmp.width() as i32);
+    r.w = r.w.max(drawn + EXTRA_W);
+    r.x = r.x.min(right - r.w).max(0);
     bmp.fill_rect(r.inflate(-1, -1), BACKGROUND);
-    let width = r.w - EXTRA_W;
     bmp.with_clip(Rect::new(r.x + 1, r.y + 1, r.w - 2, r.h - 2), |b| {
-        for (i, line) in hint_lines(&hint.text, face, width.max(1)).iter().enumerate() {
+        for (i, line) in lines.iter().enumerate() {
             face.draw(b, TEXT_X - 1, TEXT_Y - 1 + GLYPH_DY + i as i32 * face.height(), line, TEXT);
         }
     });

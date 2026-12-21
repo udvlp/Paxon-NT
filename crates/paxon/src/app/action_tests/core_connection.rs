@@ -170,8 +170,8 @@ fn the_core_switcher_is_in_the_menu_bar() {
     assert!(local.checked && !local.caption.is_empty());
 }
 
-/// How the core runs, as it tells it, heads the switcher's list in grey and is its hint; a
-/// connection lost says so, and what the core told before is gone.
+/// How the core runs, as it tells it, is the switcher's hint, a line each, and not in its list;
+/// a connection lost says so, and what the core told before is gone.
 #[test]
 fn the_switcher_tells_how_the_core_runs() {
     let fonts = crate::resources::fonts();
@@ -191,26 +191,18 @@ fn the_switcher_tells_how_the_core_runs() {
     });
     let head = |r: &mut Rig| -> Vec<String> {
         let menu = r.root(main).find_item(main_win::CORE_MENU).unwrap();
-        let items = menu.submenu.as_ref().unwrap();
-        items
-            .iter()
-            .take_while(|i| !i.separator)
-            .inspect(|i| assert!(!i.enabled && i.name.starts_with(main_win::CORE_STATE_ITEM)))
-            .map(|i| i.caption.clone())
-            .collect()
+        menu.hint.split('\n').map(str::to_string).collect()
     };
     let lines = head(&mut r);
     assert_eq!(lines.len(), 3, "{lines:?}");
     assert!(lines[0].ends_with(" · Paxon NT 4.0.4040"), "{lines:?}");
     assert_eq!(lines[1], "läuft im Hintergrund · seit 2 Stunden · 2 Fenster");
     assert_eq!(lines[2], "nur von diesem Rechner erreichbar");
-    let hint = r.root(main).find_item(main_win::CORE_MENU).unwrap().hint.clone();
-    assert_eq!(hint, lines.join(" · "));
-    // the local item still follows, once
+    // the list starts with the local item, once
     let menu = r.root(main).find_item(main_win::CORE_MENU).unwrap();
-    let local =
-        menu.submenu.as_ref().unwrap().iter().filter(|i| i.name == main_win::CORE_LOCAL_ITEM);
-    assert_eq!(local.count(), 1);
+    let items = menu.submenu.as_ref().unwrap();
+    assert_eq!(items[0].name, main_win::CORE_LOCAL_ITEM);
+    assert_eq!(items.iter().filter(|i| i.name == main_win::CORE_LOCAL_ITEM).count(), 1);
     // lost: said so, and the state told before counts no longer when it is back
     link.connected = false;
     *r.core.link.lock().unwrap() = Some(link.clone());

@@ -1,6 +1,7 @@
 use super::*;
 use crate::font::Fonts;
 use crate::menu::Menus;
+use crate::scale::Scale;
 
 fn t(key: &str, text: &str, rect: Rect) -> Option<Target> {
     Some(Target::new(key.into(), text.into(), rect))
@@ -395,6 +396,35 @@ fn paints_like_hintu() {
         .filter(|&(x, y)| bmp.get(x, y).is_some_and(|c| c.r() < 0x60))
         .count();
     assert!(dark > 10, "{dark}");
+}
+
+/// At a display scale the rounded advances of the scaled font can be wider than the logical
+/// text measured: the box grows to hold the text and stays in the window at its right edge.
+#[test]
+fn the_text_fits_its_box_at_every_scale() {
+    let (fonts, logical) = face();
+    let text = "Verbunden mit Paxon auf 10.80.1.14:9453";
+    let mut wider = false;
+    for factor in [1.25, 1.5, 1.75, 2.0, 2.25] {
+        let s = Scale::from_factor(factor);
+        let f = hint_face(fonts.at(s));
+        let (w, h) = hint_size(text, &logical, MAX_WIDTH);
+        let (bw, bh) = (w + 40, h + 10);
+        let mut bmp = Bitmap::with_scale(bw as u32, bh as u32, Rgb::hex(0xFF00FF), s);
+        // placed at the right edge as `place` puts it
+        let hint = Hint { text: text.into(), rect: Rect::new(bw - w, 5, w, h) };
+        paint(&mut bmp, &hint, &f);
+        let drawn = f.scaled_text_width(text, s);
+        wider |= drawn > logical.text_width(text);
+        let y = s.px(5 + h / 2);
+        let row: Vec<_> = (0..bmp.width() as i32).map(|x| bmp.get_px(x, y)).collect();
+        let left = row.iter().position(|&c| c == Some(EDGE_LIGHT)).unwrap() as i32;
+        let right = row.iter().rposition(|&c| c == Some(EDGE_DARK)).unwrap() as i32;
+        assert_eq!(right, bmp.width() as i32 - 1, "{factor}: in the window, at its edge");
+        let inner = s.logical(right - left + 1);
+        assert!(inner >= drawn + EXTRA_W - 1, "{factor}: box {inner}, text {drawn}");
+    }
+    eprintln!("scaled text wider than logical: {wider}");
 }
 
 #[test]

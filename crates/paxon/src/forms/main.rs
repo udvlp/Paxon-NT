@@ -100,8 +100,6 @@ pub mod id {
     pub const CORE_MENU: &str = "core_menu";
     pub const CORE_LOCAL_ITEM: &str = "core_local_item";
     pub const FAVORITE_ITEM: &str = "core_favorite_";
-    /// The lines of the head of the switcher's list (how the core runs) and its separator.
-    pub const CORE_STATE_ITEM: &str = "core_state_";
     pub const CORE_MENU_SEPARATOR: &str = "core_menu_separator";
     pub const CORE_FAVORITES_ITEM: &str = "core_favorites_item";
     pub const CONNECTION_MENU: &str = "connection_menu";
