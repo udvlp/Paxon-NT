@@ -17,9 +17,9 @@ export const VERSION = 1;
 /** The longest binary message the relay passes on unless it is set up otherwise. */
 export const MAX_FRAME = 65536;
 /** The path of the core's control connection. */
-export const CORE_PATH = "/core";
+export const CORE_PATH = '/core';
 /** The path a client connects to, followed by the core ID. */
-export const CONNECT_PATH = "/connect/";
+export const CONNECT_PATH = '/connect/';
 /**
  * Close codes of the relay (WebSocket close frames).
  *
@@ -39,22 +39,22 @@ export const CLOSE_PROTOCOL = 4005;
 
 /** The messages of the core and the clients to the relay. */
 export type ToRelay =
-  /** Core, control connection: its key, the challenge signed and its clients' tickets. */
-  | {
-    t: "Login";
-    version: number;
-    key: Uint8Array;
-    signature: Uint8Array;
-    tickets: TicketHash[];
-  }
-  /** Core, control connection: the tickets now (all of them). */
-  | { t: "Tickets"; tickets: TicketHash[] }
-  /** Core, data connection: takes the session of the path. */
-  | { t: "Accept"; version: number; key: Uint8Array; signature: Uint8Array }
-  /** Client: asks for the core of the path. */
-  | { t: "Connect"; version: number; ticket: Ticket }
-  /** A message of a newer peer. */
-  | { t: "Unknown" };
+	/** Core, control connection: its key, the challenge signed and its clients' tickets. */
+	| {
+			t: 'Login';
+			version: number;
+			key: Uint8Array;
+			signature: Uint8Array;
+			tickets: TicketHash[];
+	  }
+	/** Core, control connection: the tickets now (all of them). */
+	| { t: 'Tickets'; tickets: TicketHash[] }
+	/** Core, data connection: takes the session of the path. */
+	| { t: 'Accept'; version: number; key: Uint8Array; signature: Uint8Array }
+	/** Client: asks for the core of the path. */
+	| { t: 'Connect'; version: number; ticket: Ticket }
+	/** A message of a newer peer. */
+	| { t: 'Unknown' };
 
 /** SHA-256 of a `Ticket`: the relay knows only these. */
 export type TicketHash = Uint8Array;
@@ -67,42 +67,42 @@ export type Ticket = Uint8Array;
 
 /** The relay's messages to the core and the clients. */
 export type FromRelay =
-  /** To the core, first on each of its connections: the relay's version and what to sign. */
-  | { t: "Challenge"; version: number; nonce: Uint8Array }
-  /** To the core: the login holds. */
-  | { t: "LoggedIn"; max_frame: number }
-  /** To the core: a client waits; open a data connection for `session`. */
-  | { t: "Incoming"; session: SessionId }
-  /** To both sides of a session: from now on everything passes through. */
-  | { t: "Ready"; max_frame: number }
-  /** The connection is refused; the relay closes it. */
-  | { t: "Refused"; reason: RefusalReason }
-  /** A message of a newer relay. */
-  | { t: "Unknown" };
+	/** To the core, first on each of its connections: the relay's version and what to sign. */
+	| { t: 'Challenge'; version: number; nonce: Uint8Array }
+	/** To the core: the login holds. */
+	| { t: 'LoggedIn'; max_frame: number }
+	/** To the core: a client waits; open a data connection for `session`. */
+	| { t: 'Incoming'; session: SessionId }
+	/** To both sides of a session: from now on everything passes through. */
+	| { t: 'Ready'; max_frame: number }
+	/** The connection is refused; the relay closes it. */
+	| { t: 'Refused'; reason: RefusalReason }
+	/** A message of a newer relay. */
+	| { t: 'Unknown' };
 
 /** A session at the relay: 16 random bytes, 26 characters of Base32 in the path. */
 export type SessionId = Uint8Array;
 
 /** Why the relay refuses a connection. */
 export type RefusalReason =
-  /** The peer's protocol version is not served. */
-  | "version"
-  /** The core is not logged in, or did not take the session in time. */
-  | "unreachable"
-  /** The core does not know the client's ticket. */
-  | "ticket"
-  /** The core has as many sessions as it may. */
-  | "busy"
-  /**
-   * A limit of the relay: too many attempts or logins from the address, the core's data for
-   * the day, the number of tickets.
-   */
-  | "limit"
-  /** The signature does not fit the key or the challenge. */
-  | "signature"
-  /** The session is unknown, already taken or belongs to another core. */
-  | "session"
-  /** An unexpected or unreadable message. */
-  | "protocol"
-  /** A reason of a newer relay. */
-  | "unknown";
+	/** The peer's protocol version is not served. */
+	| 'version'
+	/** The core is not logged in, or did not take the session in time. */
+	| 'unreachable'
+	/** The core does not know the client's ticket. */
+	| 'ticket'
+	/** The core has as many sessions as it may. */
+	| 'busy'
+	/**
+	 * A limit of the relay: too many attempts or logins from the address, the core's data for
+	 * the day, the number of tickets.
+	 */
+	| 'limit'
+	/** The signature does not fit the key or the challenge. */
+	| 'signature'
+	/** The session is unknown, already taken or belongs to another core. */
+	| 'session'
+	/** An unexpected or unreadable message. */
+	| 'protocol'
+	/** A reason of a newer relay. */
+	| 'unknown';

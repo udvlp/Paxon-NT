@@ -205,7 +205,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   its own repository; it takes the files from here): the types of the messages read from the
   Rust source with syn as serde writes them (`model`: `tag`, `rename_all`, `default`,
   `skip_serializing_if`, `flatten`, `into`, the `with` modules; a new `with` module or a type
-  with an `impl Serialize` of its own needs an entry there), and the constants from the crates.
+  with an `impl Serialize` of its own needs an entry there), and the constants from the crates,
+  written as the app's `biome format` writes them (`emit`: tabs, single quotes, 256 columns).
   Prelude, Noise, pieces and tickets are written by hand in the app. Its tests check that the
   files are current and that every golden message of `proto`, `paxcore` and the relay fits the
   types, each variant of `Command`, `Event`, `ToRelay` and `FromRelay` at least once. Not

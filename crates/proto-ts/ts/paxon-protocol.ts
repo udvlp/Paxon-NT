@@ -24,7 +24,7 @@ export const ROLE_CORE = 0;
 export const ROLE_DESKTOP = 1;
 /** The mobile app: one protocol version apart is allowed. */
 export const ROLE_APP = 2;
-export const NOISE_PATTERN = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
+export const NOISE_PATTERN = 'Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s';
 /** The longest Noise message, and the tag each one carries. */
 export const NOISE_MAX = 65535;
 /** The longest plain piece of a message. */
@@ -49,7 +49,7 @@ export const PIECE_DATA = 65518;
  */
 export const DEFAULT_PORT = 7040;
 /** The path a client asks for at a core (the core takes any). */
-export const WS_PATH = "/";
+export const WS_PATH = '/';
 /** The longest HTTP head of the opening handshake (a browser's comes with some headers). */
 export const MAX_HEAD = 4096;
 /** Least and most connection channels. */
@@ -70,262 +70,260 @@ export const MONITOR_DEFAULT = 350;
 
 /** Each side's first message: who it is and what it knows. */
 export interface Hello {
-  /** The program version ("4.0.4034"). */
-  program: string;
-  /** The client's name (the computer, the app) or the core's. */
-  name: string;
-  /**
-   * The messages this side knows beyond those of its protocol version (their `t`): what
-   * the other side may send it.
-   */
-  knows?: string[];
+	/** The program version ("4.0.4034"). */
+	program: string;
+	/** The client's name (the computer, the app) or the core's. */
+	name: string;
+	/**
+	 * The messages this side knows beyond those of its protocol version (their `t`): what
+	 * the other side may send it.
+	 */
+	knows?: string[];
 }
 
 /** From a client to the core. */
 export type ToCore<C> =
-  | { t: "Command"; command: C }
-  /** Sent when nothing else was for a while; the core ends a connection silent for long. */
-  | { t: "Heartbeat" }
-  | { t: "Unknown" };
+	| { t: 'Command'; command: C }
+	/** Sent when nothing else was for a while; the core ends a connection silent for long. */
+	| { t: 'Heartbeat' }
+	| { t: 'Unknown' };
 
 /** From the core to a client. */
 export type ToClient<E> =
-  /** An event, numbered for the client to name the last one it has when it connects again. */
-  | { t: "Event"; seq: number; event: E }
-  | { t: "Heartbeat" }
-  | { t: "Unknown" };
+	/** An event, numbered for the client to name the last one it has when it connects again. */
+	{ t: 'Event'; seq: number; event: E } | { t: 'Heartbeat' } | { t: 'Unknown' };
 
 /**
  * Requests to the core. On the wire (CBOR) a map with the variant's name under `t`; a variant
  * the core does not know comes as `Command::Unknown` and is ignored.
  */
 export type Command =
-  /**
-   * Asks which devices the computer of the core has: `Event::Hardware` answers. They are
-   * looked for beside the core thread.
-   */
-  | { t: "ListHardware"; request: RequestId }
-  /** Replaces the settings; a changed channel count works as `Command::SetChannels`. */
-  | { t: "Settings"; settings: Settings }
-  /** Replaces the settings of the extensions. */
-  | { t: "ExtensionSettings"; settings: ExtensionSettings }
-  /**
-   * Adds a port with the device `device` describes and opens it; `saved`: links of this
-   * port kept at the last end of the program. The core's
-   * `DeviceFactory` builds the
-   * device: a frame port (layer 2 in the core) or a link port (hostmode TNC, FlexNet: layer
-   * 2 runs in the device; its radio ports come as `Event::RadioPorts` once it has
-   * started). The port opens in the background (`Event::PortStatus` tells how it went);
-   * commands that need a frame port (a connect) wait until then, and the commands after
-   * them too.
-   */
-  | { t: "AddPort"; port: PortId; device: DeviceKind; saved: SavedLink[] }
-  /**
-   * Ends the links of the port and closes it. The port is gone at once; its device is
-   * closed in the background, before the next port is opened.
-   */
-  | { t: "RemovePort"; port: PortId }
-  /** New links of the port use these parameters; existing ones keep theirs. */
-  | { t: "SetParams"; port: PortId; params: Params }
-  /** Sets the number of connection channels; channels in use at the end stay. */
-  | { t: "SetChannels"; channels: number }
-  /**
-   * Sets up a link from `my_call` to `path` ("CALL DIGI DIGI", "VIA" allowed). Without SSID
-   * in `my_call`, the first free SSID of the own call is used. `channel`: the channel to use
-   * if it is free, else the next free one. Answered with `Event::ConnectResult`.
-   * On a link port the connect goes through the radio port `radio` (`RadioPort::handle`
-   * of `Event::RadioPorts`; none: the first one) and the answer comes once the device has
-   * answered. On a frame port `radio` is ignored.
-   */
-  | {
-    t: "Connect";
-    request: RequestId;
-    channel: ChannelNo | null;
-    port: PortId;
-    radio: RadioId | null;
-    my_call: string;
-    path: string;
-  }
-  /**
-   * First call: disconnect after all data has gone; second: at once; third: without
-   * waiting for the other station.
-   */
-  | { t: "Disconnect"; channel: ChannelNo }
-  /**
-   * Text typed into the channel: line ends become CR, code page as set for the channel,
-   * control characters ("^G"), wrapped at 78 columns for terminals and boxes, echoed.
-   * In the monitor: UI frames to the destination of the settings.
-   */
-  | { t: "SendText"; channel: Console; text: string }
-  /** A text block (Ctrl+0..9) on the connection of the channel: as `Command::SendText`. */
-  | { t: "SendTextBlock"; channel: ChannelNo; text: string }
-  /**
-   * A command line of the program (the box commands): line ends become
-   * CR, code page as set for the channel, echoed; no control characters, not wrapped.
-   */
-  | { t: "SendCommand"; channel: ChannelNo; text: string }
-  /** Bytes as they are: no conversion, no echo. */
-  | { t: "SendBytes"; channel: ChannelNo; data: Uint8Array }
-  | { t: "SetLocalEcho"; channel: ChannelNo; on: boolean }
-  /** The character set of the connection on `channel`. */
-  | { t: "SetCharset"; channel: ChannelNo; charset: Charset }
-  /** Asks for the figures of the link on `channel` (`Event::LinkStats`). */
-  | { t: "LinkStats"; request: RequestId; channel: ChannelNo }
-  /**
-   * The ports of the devices in the order of the device list (None: a device without a
-   * port): the monitor shows a port by its place there (renumbered when devices
-   * are added, removed or moved); a port not listed by its own number.
-   */
-  | { t: "DeviceNumbers"; numbers: (PortId | null)[] }
-  /**
-   * Keeps a channel for a connect being entered in the connect dialog: incoming
-   * connects and connects without a channel take another one; `Connect` to it still works.
-   */
-  | { t: "Reserve"; channel: ChannelNo; reserved: boolean }
-  /**
-   * Puts a file into the send queue of the connection: the core has the protocols made
-   * that send it (`Extensions::send_file`; one per part of
-   * a split file), each gets the data stream once those before it have ended. A file that
-   * cannot be sent is told with `Event::Message`.
-   */
-  | { t: "SendFile"; channel: ChannelNo; file: SendFile }
-  /**
-   * Puts a station into the station database, in place of the one with its callsign
-   * (`Event::Station` follows if it has changed).
-   */
-  | { t: "PutStation"; station: Station }
-  /**
-   * Puts `station` in place of the station `call` (None: deletes it) if that is still as
-   * the window had it: at the revision `base` (`Station::revision_of`, 0: none); then
-   * `Event::StationChanged` answers (and `Event::Station` goes to all). Else nothing
-   * changes and `Event::StationRefused` answers.
-   */
-  | {
-    t: "ChangeStation";
-    request: RequestId;
-    call: string;
-    station: Station | null;
-    base: number;
-  }
-  /** Deletes a station of the station database (`Event::Station` follows). */
-  | { t: "DeleteStation"; call: string }
-  /** The user stops a transfer. */
-  | { t: "CancelTransfer"; channel: ChannelNo }
-  /** The user removes the files waiting in the send queue; the one being sent stays. */
-  | { t: "RemoveWaitingFiles"; channel: ChannelNo }
-  /** New init commands for the TNC of a link port, sent at once (hostmode). */
-  | { t: "SetInitCommands"; port: PortId; lines: string[] }
-  /** New deinit commands for the TNC of a link port, sent when it ends (hostmode). */
-  | { t: "SetDeinitCommands"; port: PortId; lines: string[] }
-  /** A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP). */
-  | { t: "SetKeepalive"; port: PortId; seconds: number }
-  /**
-   * Calibrates the TNC of a frame port for `minutes` (6PACK); 0 starts no more
-   * calibrations.
-   */
-  | { t: "Calibrate"; port: PortId; minutes: number }
-  /** Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port). */
-  | { t: "PactorBreakIn"; channel: ChannelNo }
-  /** Pactor: change over ("%O") on the link of the channel. */
-  | { t: "PactorChangeOver"; channel: ChannelNo }
-  /**
-   * Ends the core. With `keep_links` the links in information transfer stay up and come
-   * back as `Event::LinksSaved`; the others are disconnected. A link device is closed
-   * with `keep_links` (`LinkDevice::close`): all its links stay in the TNC or kernel,
-   * those not saved come back as incoming links at the next start.
-   */
-  | { t: "Shutdown"; keep_links: boolean }
-  /**
-   * The last `count` lines of the journal of a channel's console before line `before`
-   * (None: the newest), answered by `Event::JournalPage`.
-   */
-  | {
-    t: "JournalPage";
-    request: RequestId;
-    channel: Console;
-    before: number | null;
-    count: number;
-  }
-  /** Empties the journal of a channel's console (Edit › Clear). */
-  | { t: "ClearJournal"; channel: Console }
-  /** The state of the core, answered by `Event::Snapshot`. */
-  | { t: "Snapshot"; request: RequestId }
-  /**
-   * Which consoles the client wants the output of (`Event::Output`, `Event::LineMark`,
-   * `Event::BoxListLine`): the channels `channels` (None: all) and, with `monitor`, the
-   * monitor. Until then: all of them.
-   */
-  | { t: "Subscribe"; channels: ChannelNo[] | null; monitor: boolean }
-  /**
-   * Asks for the settings of a core in a process of its own (the text of its settings file,
-   * without the window's part: `config::Config::settings_toml`): `Event::CoreSettings`
-   * answers. A core in the window's process ignores it.
-   */
-  | { t: "CoreSettings"; request: RequestId }
-  /**
-   * The core's settings as a window has changed them (a text as `Event::CoreSettings`
-   * has it): a core in a process of its own writes them to its settings file. They take
-   * effect through the commands that go with the change (`Command::Settings`, the ports).
-   * The clients with a key of their own (`Event::Clients` answers).
-   */
-  | { t: "ListClients"; request: RequestId }
-  /**
-   * A new client `name` with a new key: `Event::Clients` answers with the key, shown
-   * once to be given to the other computer.
-   */
-  | { t: "AddClient"; request: RequestId; name: string }
-  /**
-   * Takes the key of the client `name` back: it cannot connect any more (a lost laptop).
-   * `Event::Clients` answers.
-   */
-  | { t: "RemoveClient"; request: RequestId; name: string }
-  /**
-   * After a connection that broke: the events since `after` (the `seq` of the last event
-   * had) of the core's run `run` (`Event::Session`), as far as the core still has them
-   * (`Event::Resumed` follows them). Comes after the `Command::Subscribe` of the new
-   * connection.
-   */
-  | { t: "Resume"; run: number; after: number }
-  /**
-   * `base`: the revision of the settings the change was made from (`config::revision`);
-   * if the core's have changed since, the change is refused
-   * (`Event::CoreSettingsRefused`). None: written without that check.
-   */
-  | { t: "PutCoreSettings"; settings: string; base?: number | null }
-  /**
-   * A piece of a file the client puts on the core's computer (to send it from there,
-   * `SendSource::File`): `data` at `offset` of the file `name` of the upload `upload`
-   * (a number of the client's, new for every file); `last`, the file is complete.
-   * `Event::Uploaded` answers every piece (the client sends the next then).
-   */
-  | {
-    t: "Upload";
-    request: RequestId;
-    upload: number;
-    name: string;
-    offset: number;
-    data: Uint8Array;
-    last: boolean;
-  }
-  /**
-   * The files and folders in `path` on the core's computer; empty: the places to start
-   * from (the folder of received files, the home folder, the drives). `Event::Folder`
-   * answers.
-   */
-  | { t: "ListFolder"; request: RequestId; path: string }
-  /**
-   * A piece of the file `path` on the core's computer from `offset`
-   * (`Event::Downloaded`).
-   */
-  | { t: "Download"; request: RequestId; path: string; offset: number }
-  /**
-   * A core that ends without clients goes on running once the last client is gone this
-   * time (the user chose it when closing a window with connections up); the next client
-   * that comes and goes ends it again. A core that keeps running anyway is not changed.
-   */
-  | { t: "KeepRunning" }
-  /** A command of a newer client that this core does not know; ignored. */
-  | { t: "Unknown" };
+	/**
+	 * Asks which devices the computer of the core has: `Event::Hardware` answers. They are
+	 * looked for beside the core thread.
+	 */
+	| { t: 'ListHardware'; request: RequestId }
+	/** Replaces the settings; a changed channel count works as `Command::SetChannels`. */
+	| { t: 'Settings'; settings: Settings }
+	/** Replaces the settings of the extensions. */
+	| { t: 'ExtensionSettings'; settings: ExtensionSettings }
+	/**
+	 * Adds a port with the device `device` describes and opens it; `saved`: links of this
+	 * port kept at the last end of the program. The core's
+	 * `DeviceFactory` builds the
+	 * device: a frame port (layer 2 in the core) or a link port (hostmode TNC, FlexNet: layer
+	 * 2 runs in the device; its radio ports come as `Event::RadioPorts` once it has
+	 * started). The port opens in the background (`Event::PortStatus` tells how it went);
+	 * commands that need a frame port (a connect) wait until then, and the commands after
+	 * them too.
+	 */
+	| { t: 'AddPort'; port: PortId; device: DeviceKind; saved: SavedLink[] }
+	/**
+	 * Ends the links of the port and closes it. The port is gone at once; its device is
+	 * closed in the background, before the next port is opened.
+	 */
+	| { t: 'RemovePort'; port: PortId }
+	/** New links of the port use these parameters; existing ones keep theirs. */
+	| { t: 'SetParams'; port: PortId; params: Params }
+	/** Sets the number of connection channels; channels in use at the end stay. */
+	| { t: 'SetChannels'; channels: number }
+	/**
+	 * Sets up a link from `my_call` to `path` ("CALL DIGI DIGI", "VIA" allowed). Without SSID
+	 * in `my_call`, the first free SSID of the own call is used. `channel`: the channel to use
+	 * if it is free, else the next free one. Answered with `Event::ConnectResult`.
+	 * On a link port the connect goes through the radio port `radio` (`RadioPort::handle`
+	 * of `Event::RadioPorts`; none: the first one) and the answer comes once the device has
+	 * answered. On a frame port `radio` is ignored.
+	 */
+	| {
+			t: 'Connect';
+			request: RequestId;
+			channel: ChannelNo | null;
+			port: PortId;
+			radio: RadioId | null;
+			my_call: string;
+			path: string;
+	  }
+	/**
+	 * First call: disconnect after all data has gone; second: at once; third: without
+	 * waiting for the other station.
+	 */
+	| { t: 'Disconnect'; channel: ChannelNo }
+	/**
+	 * Text typed into the channel: line ends become CR, code page as set for the channel,
+	 * control characters ("^G"), wrapped at 78 columns for terminals and boxes, echoed.
+	 * In the monitor: UI frames to the destination of the settings.
+	 */
+	| { t: 'SendText'; channel: Console; text: string }
+	/** A text block (Ctrl+0..9) on the connection of the channel: as `Command::SendText`. */
+	| { t: 'SendTextBlock'; channel: ChannelNo; text: string }
+	/**
+	 * A command line of the program (the box commands): line ends become
+	 * CR, code page as set for the channel, echoed; no control characters, not wrapped.
+	 */
+	| { t: 'SendCommand'; channel: ChannelNo; text: string }
+	/** Bytes as they are: no conversion, no echo. */
+	| { t: 'SendBytes'; channel: ChannelNo; data: Uint8Array }
+	| { t: 'SetLocalEcho'; channel: ChannelNo; on: boolean }
+	/** The character set of the connection on `channel`. */
+	| { t: 'SetCharset'; channel: ChannelNo; charset: Charset }
+	/** Asks for the figures of the link on `channel` (`Event::LinkStats`). */
+	| { t: 'LinkStats'; request: RequestId; channel: ChannelNo }
+	/**
+	 * The ports of the devices in the order of the device list (None: a device without a
+	 * port): the monitor shows a port by its place there (renumbered when devices
+	 * are added, removed or moved); a port not listed by its own number.
+	 */
+	| { t: 'DeviceNumbers'; numbers: (PortId | null)[] }
+	/**
+	 * Keeps a channel for a connect being entered in the connect dialog: incoming
+	 * connects and connects without a channel take another one; `Connect` to it still works.
+	 */
+	| { t: 'Reserve'; channel: ChannelNo; reserved: boolean }
+	/**
+	 * Puts a file into the send queue of the connection: the core has the protocols made
+	 * that send it (`Extensions::send_file`; one per part of
+	 * a split file), each gets the data stream once those before it have ended. A file that
+	 * cannot be sent is told with `Event::Message`.
+	 */
+	| { t: 'SendFile'; channel: ChannelNo; file: SendFile }
+	/**
+	 * Puts a station into the station database, in place of the one with its callsign
+	 * (`Event::Station` follows if it has changed).
+	 */
+	| { t: 'PutStation'; station: Station }
+	/**
+	 * Puts `station` in place of the station `call` (None: deletes it) if that is still as
+	 * the window had it: at the revision `base` (`Station::revision_of`, 0: none); then
+	 * `Event::StationChanged` answers (and `Event::Station` goes to all). Else nothing
+	 * changes and `Event::StationRefused` answers.
+	 */
+	| {
+			t: 'ChangeStation';
+			request: RequestId;
+			call: string;
+			station: Station | null;
+			base: number;
+	  }
+	/** Deletes a station of the station database (`Event::Station` follows). */
+	| { t: 'DeleteStation'; call: string }
+	/** The user stops a transfer. */
+	| { t: 'CancelTransfer'; channel: ChannelNo }
+	/** The user removes the files waiting in the send queue; the one being sent stays. */
+	| { t: 'RemoveWaitingFiles'; channel: ChannelNo }
+	/** New init commands for the TNC of a link port, sent at once (hostmode). */
+	| { t: 'SetInitCommands'; port: PortId; lines: string[] }
+	/** New deinit commands for the TNC of a link port, sent when it ends (hostmode). */
+	| { t: 'SetDeinitCommands'; port: PortId; lines: string[] }
+	/** A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP). */
+	| { t: 'SetKeepalive'; port: PortId; seconds: number }
+	/**
+	 * Calibrates the TNC of a frame port for `minutes` (6PACK); 0 starts no more
+	 * calibrations.
+	 */
+	| { t: 'Calibrate'; port: PortId; minutes: number }
+	/** Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port). */
+	| { t: 'PactorBreakIn'; channel: ChannelNo }
+	/** Pactor: change over ("%O") on the link of the channel. */
+	| { t: 'PactorChangeOver'; channel: ChannelNo }
+	/**
+	 * Ends the core. With `keep_links` the links in information transfer stay up and come
+	 * back as `Event::LinksSaved`; the others are disconnected. A link device is closed
+	 * with `keep_links` (`LinkDevice::close`): all its links stay in the TNC or kernel,
+	 * those not saved come back as incoming links at the next start.
+	 */
+	| { t: 'Shutdown'; keep_links: boolean }
+	/**
+	 * The last `count` lines of the journal of a channel's console before line `before`
+	 * (None: the newest), answered by `Event::JournalPage`.
+	 */
+	| {
+			t: 'JournalPage';
+			request: RequestId;
+			channel: Console;
+			before: number | null;
+			count: number;
+	  }
+	/** Empties the journal of a channel's console (Edit › Clear). */
+	| { t: 'ClearJournal'; channel: Console }
+	/** The state of the core, answered by `Event::Snapshot`. */
+	| { t: 'Snapshot'; request: RequestId }
+	/**
+	 * Which consoles the client wants the output of (`Event::Output`, `Event::LineMark`,
+	 * `Event::BoxListLine`): the channels `channels` (None: all) and, with `monitor`, the
+	 * monitor. Until then: all of them.
+	 */
+	| { t: 'Subscribe'; channels: ChannelNo[] | null; monitor: boolean }
+	/**
+	 * Asks for the settings of a core in a process of its own (the text of its settings file,
+	 * without the window's part: `config::Config::settings_toml`): `Event::CoreSettings`
+	 * answers. A core in the window's process ignores it.
+	 */
+	| { t: 'CoreSettings'; request: RequestId }
+	/**
+	 * The core's settings as a window has changed them (a text as `Event::CoreSettings`
+	 * has it): a core in a process of its own writes them to its settings file. They take
+	 * effect through the commands that go with the change (`Command::Settings`, the ports).
+	 * The clients with a key of their own (`Event::Clients` answers).
+	 */
+	| { t: 'ListClients'; request: RequestId }
+	/**
+	 * A new client `name` with a new key: `Event::Clients` answers with the key, shown
+	 * once to be given to the other computer.
+	 */
+	| { t: 'AddClient'; request: RequestId; name: string }
+	/**
+	 * Takes the key of the client `name` back: it cannot connect any more (a lost laptop).
+	 * `Event::Clients` answers.
+	 */
+	| { t: 'RemoveClient'; request: RequestId; name: string }
+	/**
+	 * After a connection that broke: the events since `after` (the `seq` of the last event
+	 * had) of the core's run `run` (`Event::Session`), as far as the core still has them
+	 * (`Event::Resumed` follows them). Comes after the `Command::Subscribe` of the new
+	 * connection.
+	 */
+	| { t: 'Resume'; run: number; after: number }
+	/**
+	 * `base`: the revision of the settings the change was made from (`config::revision`);
+	 * if the core's have changed since, the change is refused
+	 * (`Event::CoreSettingsRefused`). None: written without that check.
+	 */
+	| { t: 'PutCoreSettings'; settings: string; base?: number | null }
+	/**
+	 * A piece of a file the client puts on the core's computer (to send it from there,
+	 * `SendSource::File`): `data` at `offset` of the file `name` of the upload `upload`
+	 * (a number of the client's, new for every file); `last`, the file is complete.
+	 * `Event::Uploaded` answers every piece (the client sends the next then).
+	 */
+	| {
+			t: 'Upload';
+			request: RequestId;
+			upload: number;
+			name: string;
+			offset: number;
+			data: Uint8Array;
+			last: boolean;
+	  }
+	/**
+	 * The files and folders in `path` on the core's computer; empty: the places to start
+	 * from (the folder of received files, the home folder, the drives). `Event::Folder`
+	 * answers.
+	 */
+	| { t: 'ListFolder'; request: RequestId; path: string }
+	/**
+	 * A piece of the file `path` on the core's computer from `offset`
+	 * (`Event::Downloaded`).
+	 */
+	| { t: 'Download'; request: RequestId; path: string; offset: number }
+	/**
+	 * A core that ends without clients goes on running once the last client is gone this
+	 * time (the user chose it when closing a window with connections up); the next client
+	 * that comes and goes ends it again. A core that keeps running anyway is not changed.
+	 */
+	| { t: 'KeepRunning' }
+	/** A command of a newer client that this core does not know; ignored. */
+	| { t: 'Unknown' };
 
 /**
  * Names a command the asker waits for an answer to (`Command::Connect`,
@@ -336,43 +334,43 @@ export type RequestId = number;
 
 /** Settings of the core. */
 export interface Settings {
-  /** Connection channels (1..=40); the monitor is a console besides them (`Console`). */
-  channels: number;
-  my_calls: MyCall[];
-  /** `monitor` flags. */
-  monitor: number;
-  /** Default for stations without an entry of their own (see `Extensions`). */
-  incoming: IncomingConnect;
-  /** Send the SID on incoming connects and as answer to the SID of a station called. */
-  send_sid: boolean;
-  hide_sent_sid: boolean;
-  hide_received_sid: boolean;
-  /** Echo of sent text in the channel (default of new connections). */
-  local_echo: boolean;
-  /**
-   * Date and time at the end of "Connected to" and "Disconnected from", the time of day to
-   * the millisecond in front of each monitor header (Timestamp; Paxon: a line with date
-   * and time below the status lines, nothing in the monitor).
-   */
-  timestamp: boolean;
-  /**
-   * Sent after an incoming connect (after the SID); empty: none. Variables are not
-   * expanded here (see `Extensions::greeting`).
-   */
-  greeting: string;
-  /** Program version for the SID ("4.0.4030"). */
-  version: string;
-  /**
-   * UI frames from the monitor channel: the stored radio ID (Config.UIPort: "AXUDP10093",
-   * "HM31", "FLEX03"), looked up when sending among the open frame ports and the radio
-   * ports of the link ports; failing that `ui_port`. Then destination path and own call.
-   */
-  ui_radio: string;
-  ui_port: PortId | null;
-  ui_destination: string;
-  ui_my_call: string;
-  /** Lines the journal of each console keeps. */
-  console_rows: number;
+	/** Connection channels (1..=40); the monitor is a console besides them (`Console`). */
+	channels: number;
+	my_calls: MyCall[];
+	/** `monitor` flags. */
+	monitor: number;
+	/** Default for stations without an entry of their own (see `Extensions`). */
+	incoming: IncomingConnect;
+	/** Send the SID on incoming connects and as answer to the SID of a station called. */
+	send_sid: boolean;
+	hide_sent_sid: boolean;
+	hide_received_sid: boolean;
+	/** Echo of sent text in the channel (default of new connections). */
+	local_echo: boolean;
+	/**
+	 * Date and time at the end of "Connected to" and "Disconnected from", the time of day to
+	 * the millisecond in front of each monitor header (Timestamp; Paxon: a line with date
+	 * and time below the status lines, nothing in the monitor).
+	 */
+	timestamp: boolean;
+	/**
+	 * Sent after an incoming connect (after the SID); empty: none. Variables are not
+	 * expanded here (see `Extensions::greeting`).
+	 */
+	greeting: string;
+	/** Program version for the SID ("4.0.4030"). */
+	version: string;
+	/**
+	 * UI frames from the monitor channel: the stored radio ID (Config.UIPort: "AXUDP10093",
+	 * "HM31", "FLEX03"), looked up when sending among the open frame ports and the radio
+	 * ports of the link ports; failing that `ui_port`. Then destination path and own call.
+	 */
+	ui_radio: string;
+	ui_port: PortId | null;
+	ui_destination: string;
+	ui_my_call: string;
+	/** Lines the journal of each console keeps. */
+	console_rows: number;
 }
 
 /**
@@ -380,13 +378,13 @@ export interface Settings {
  * program's settings that transfers, remote commands, texts and PGP checks use.
  */
 export interface ExtensionSettings {
-  texts: Texts;
-  /** Remote command name (lower case) -> allowed. */
-  remote_commands: { [key: string]: boolean };
-  /** Event name -> sound. */
-  sounds: Partial<Record<SoundEvent, Sound>>;
-  files: Files;
-  extended: Extended;
+	texts: Texts;
+	/** Remote command name (lower case) -> allowed. */
+	remote_commands: { [key: string]: boolean };
+	/** Event name -> sound. */
+	sounds: Partial<Record<SoundEvent, Sound>>;
+	files: Files;
+	extended: Extended;
 }
 
 /**
@@ -397,36 +395,36 @@ export interface ExtensionSettings {
 export type PortId = number;
 
 export type DeviceKind =
-  /** KISS TNC on a serial port; Paxon runs AX.25 */
-  | { type: "kiss" } & TncSettings
-  /** 6PACK TNC on a serial port (TX tail, KISS port and sending the parameters unused) */
-  | { type: "sixpack" } & TncSettings
-  /** AX.25 over UDP */
-  | { type: "axudp" } & AxudpSettings
-  /** The FlexNet kernel: no settings of its own */
-  | { type: "flexnet" }
-  /** Hostmode TNC on a serial port; the TNC runs AX.25 */
-  | { type: "hostmode_serial" } & HostmodeSerialSettings
-  /**
-   * AATiS USB modem AS296 or AS607; Paxon runs AX.25. `port` names the modem (empty: the
-   * first one found), `baudrate` the mode (`AATIS_MODES`); RTS/CTS, TX tail, KISS port
-   * and sending the parameters unused
-   */
-  | { type: "aatis" } & TncSettings
-  /**
-   * PR430 transceiver on a serial port (6PACK with its commands at 57600 baud);
-   * Paxon runs AX.25
-   */
-  | { type: "pr430" } & Pr430Settings
-  /** The software TNC Direwolf, KISS over TCP; Paxon runs AX.25 */
-  | { type: "direwolf" } & DirewolfSettings
-  /**
-   * An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
-   * packet socket; Paxon runs AX.25
-   */
-  | { type: "kernel" } & KernelSettings
-  /** The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25 */
-  | { type: "soundmodem" } & SoundmodemSettings;
+	/** KISS TNC on a serial port; Paxon runs AX.25 */
+	| ({ type: 'kiss' } & TncSettings)
+	/** 6PACK TNC on a serial port (TX tail, KISS port and sending the parameters unused) */
+	| ({ type: 'sixpack' } & TncSettings)
+	/** AX.25 over UDP */
+	| ({ type: 'axudp' } & AxudpSettings)
+	/** The FlexNet kernel: no settings of its own */
+	| { type: 'flexnet' }
+	/** Hostmode TNC on a serial port; the TNC runs AX.25 */
+	| ({ type: 'hostmode_serial' } & HostmodeSerialSettings)
+	/**
+	 * AATiS USB modem AS296 or AS607; Paxon runs AX.25. `port` names the modem (empty: the
+	 * first one found), `baudrate` the mode (`AATIS_MODES`); RTS/CTS, TX tail, KISS port
+	 * and sending the parameters unused
+	 */
+	| ({ type: 'aatis' } & TncSettings)
+	/**
+	 * PR430 transceiver on a serial port (6PACK with its commands at 57600 baud);
+	 * Paxon runs AX.25
+	 */
+	| ({ type: 'pr430' } & Pr430Settings)
+	/** The software TNC Direwolf, KISS over TCP; Paxon runs AX.25 */
+	| ({ type: 'direwolf' } & DirewolfSettings)
+	/**
+	 * An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
+	 * packet socket; Paxon runs AX.25
+	 */
+	| ({ type: 'kernel' } & KernelSettings)
+	/** The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25 */
+	| ({ type: 'soundmodem' } & SoundmodemSettings);
 
 /**
  * A link kept across an end of the program: the layer 2 state from
@@ -434,62 +432,62 @@ export type DeviceKind =
  * Storing it is the caller's business; it comes back with `Command::AddPort`.
  */
 export interface SavedLink {
-  port: PortId;
-  /** The link on the port. */
-  handle: LinkHandle;
-  /** Frame port: the layer 2 state; link port: none (the TNC or kernel keeps it). */
-  l2: LinkSnapshot | null;
-  my_call: string;
-  /** Current path (after connects through digipeaters). */
-  path: string;
-  /** The path the link was set up with. */
-  real_path: string;
-  outgoing: boolean;
-  history: string[];
-  /** The channel it had; None (0 on the wire): the next free one. */
-  channel: number;
-  station_type: StationType;
-  local_echo: boolean;
-  /** The other station's protocol for files; none: not known yet. */
-  bin_mode: BinaryProtocol | null;
+	port: PortId;
+	/** The link on the port. */
+	handle: LinkHandle;
+	/** Frame port: the layer 2 state; link port: none (the TNC or kernel keeps it). */
+	l2: LinkSnapshot | null;
+	my_call: string;
+	/** Current path (after connects through digipeaters). */
+	path: string;
+	/** The path the link was set up with. */
+	real_path: string;
+	outgoing: boolean;
+	history: string[];
+	/** The channel it had; None (0 on the wire): the next free one. */
+	channel: number;
+	station_type: StationType;
+	local_echo: boolean;
+	/** The other station's protocol for files; none: not known yet. */
+	bin_mode: BinaryProtocol | null;
 }
 
 /** Parameters of an `Engine`; times in ms. */
 export interface Params {
-  /** O: I frames per burst, 1..7. */
-  max_frame: number;
-  /** How the burst follows O. */
-  window: Window;
-  /** F: initial round trip time. */
-  irtt: number;
-  /** N: tries, 0 = unlimited. */
-  n2: number;
-  /**
-   * @L: in information transfer a link fails only after N2 tries and when the other station
-   * has not answered for this long (from the first unanswered poll); 0 = after N2 tries.
-   */
-  min_outage: number;
-  /** @T2: delay of the acknowledgement; with `AirTime` at least this. */
-  t2: number;
-  /** T2 from the air time of the channel. */
-  air: AirTime;
-  /** @T3: link check, 0 = off. */
-  t3: number;
-  /** @I: poll with an I frame shorter than this (bytes). */
-  ipoll: number;
-  /** R: digipeater. */
-  digipeat: boolean;
-  /** Y: links at most; incoming SABMs above are refused. */
-  max_links: number;
-  /** @U: UI frames with poll bit. */
-  ui_poll: boolean;
-  /**
-   * @V: AX.25 version; None (not in the text): as the port sets it (AXUDP: `Connect`),
-   * else `Accept`.
-   */
-  version: Version | null;
-  /** @K: I frames per burst on a modulo 128 link, 1..127. */
-  max_frame_ext: number;
+	/** O: I frames per burst, 1..7. */
+	max_frame: number;
+	/** How the burst follows O. */
+	window: Window;
+	/** F: initial round trip time. */
+	irtt: number;
+	/** N: tries, 0 = unlimited. */
+	n2: number;
+	/**
+	 * @L: in information transfer a link fails only after N2 tries and when the other station
+	 * has not answered for this long (from the first unanswered poll); 0 = after N2 tries.
+	 */
+	min_outage: number;
+	/** @T2: delay of the acknowledgement; with `AirTime` at least this. */
+	t2: number;
+	/** T2 from the air time of the channel. */
+	air: AirTime;
+	/** @T3: link check, 0 = off. */
+	t3: number;
+	/** @I: poll with an I frame shorter than this (bytes). */
+	ipoll: number;
+	/** R: digipeater. */
+	digipeat: boolean;
+	/** Y: links at most; incoming SABMs above are refused. */
+	max_links: number;
+	/** @U: UI frames with poll bit. */
+	ui_poll: boolean;
+	/**
+	 * @V: AX.25 version; None (not in the text): as the port sets it (AXUDP: `Connect`),
+	 * else `Accept`.
+	 */
+	version: Version | null;
+	/** @K: I frames per burst on a modulo 128 link, 1..127. */
+	max_frame_ext: number;
 }
 
 /**
@@ -516,58 +514,58 @@ export type Console = number;
  * character, else as code page 1252.
  */
 export type Charset =
-  /** UTF-8 once the other station has written UTF-8, else code page 1252. */
-  | "Auto"
-  /** Code page 1252 (the Latin-1 of Windows); the default. */
-  | "Latin1"
-  /** UTF-8. */
-  | "Utf8";
+	/** UTF-8 once the other station has written UTF-8, else code page 1252. */
+	| 'Auto'
+	/** Code page 1252 (the Latin-1 of Windows); the default. */
+	| 'Latin1'
+	/** UTF-8. */
+	| 'Utf8';
 
 /** A file to send (`Command::SendFile`). */
 export interface SendFile {
-  source: SendSource;
-  protocol: SendProtocol;
-  /**
-   * Text sent before and after the file as typed (CR LF line ends, `%n` and the other
-   * values filled in by the core); None: none.
-   */
-  text_before: string | null;
-  text_after: string | null;
-  /**
-   * Size of a BinSplit part in kB; None: the file is sent whole. Only AutoBin and Didadit
-   * split.
-   */
-  part_kb: number | null;
+	source: SendSource;
+	protocol: SendProtocol;
+	/**
+	 * Text sent before and after the file as typed (CR LF line ends, `%n` and the other
+	 * values filled in by the core); None: none.
+	 */
+	text_before: string | null;
+	text_after: string | null;
+	/**
+	 * Size of a BinSplit part in kB; None: the file is sent whole. Only AutoBin and Didadit
+	 * split.
+	 */
+	part_kb: number | null;
 }
 
 /** One station. */
 export interface Station {
-  /** Callsign in upper case, with SSID if the entry is for one SSID only. */
-  call: string;
-  name?: string;
-  type?: StationType;
-  /** The station's own handling of incoming connects ("Firewall"); none: the global setting. */
-  incoming_connect?: IncomingConnect | null;
-  notes?: string;
-  passwords?: Password[];
-  /** By event ID. */
-  sounds?: { [key: number]: SoundSetting };
-  /** By text ID. */
-  texts?: { [key: number]: TextSetting };
-  /** Remote command permissions in stored order: command, allowed. */
-  remote_commands?: [string, boolean][];
-  /**
-   * Streams of the legacy file this version does not understand, kept byte for byte so that
-   * an export gives them back.
-   */
-  extra?: { [key: string]: string };
+	/** Callsign in upper case, with SSID if the entry is for one SSID only. */
+	call: string;
+	name?: string;
+	type?: StationType;
+	/** The station's own handling of incoming connects ("Firewall"); none: the global setting. */
+	incoming_connect?: IncomingConnect | null;
+	notes?: string;
+	passwords?: Password[];
+	/** By event ID. */
+	sounds?: { [key: number]: SoundSetting };
+	/** By text ID. */
+	texts?: { [key: number]: TextSetting };
+	/** Remote command permissions in stored order: command, allowed. */
+	remote_commands?: [string, boolean][];
+	/**
+	 * Streams of the legacy file this version does not understand, kept byte for byte so that
+	 * an export gives them back.
+	 */
+	extra?: { [key: string]: string };
 }
 
 /** An own call and the SSIDs to use with it. */
 export interface MyCall {
-  /** Without SSID. */
-  call: string;
-  ssids: number[];
+	/** Without SSID. */
+	call: string;
+	ssids: number[];
 }
 
 /**
@@ -575,37 +573,37 @@ export interface MyCall {
  * (`Option<IncomingConnect>`, `None`: the global setting applies).
  */
 export type IncomingConnect =
-  /**
-   * On the next free channel; without one the other station gets a message and is
-   * disconnected.
-   */
-  | "accept"
-  /** No answer at all. */
-  | "ignore"
-  /** Answered with DM (busy). */
-  | "busy";
+	/**
+	 * On the next free channel; without one the other station gets a message and is
+	 * disconnected.
+	 */
+	| 'accept'
+	/** No answer at all. */
+	| 'ignore'
+	/** Answered with DM (busy). */
+	| 'busy';
 
 /** The global texts; lines end with LF (sent as CR). */
 export interface Texts {
-  /** Sent on connect; none: the greeting of the program in its current language */
-  greeting?: string | null;
-  /** Sent on //quit; none: the text of the program in its current language */
-  end?: string | null;
-  /** Answer to //info */
-  info?: string;
-  /** Answer to //news */
-  news?: string;
-  /** The text keys 1..9, 0 */
-  text_1?: string;
-  text_2?: string;
-  text_3?: string;
-  text_4?: string;
-  text_5?: string;
-  text_6?: string;
-  text_7?: string;
-  text_8?: string;
-  text_9?: string;
-  text_0?: string;
+	/** Sent on connect; none: the greeting of the program in its current language */
+	greeting?: string | null;
+	/** Sent on //quit; none: the text of the program in its current language */
+	end?: string | null;
+	/** Answer to //info */
+	info?: string;
+	/** Answer to //news */
+	news?: string;
+	/** The text keys 1..9, 0 */
+	text_1?: string;
+	text_2?: string;
+	text_3?: string;
+	text_4?: string;
+	text_5?: string;
+	text_6?: string;
+	text_7?: string;
+	text_8?: string;
+	text_9?: string;
+	text_0?: string;
 }
 
 /**
@@ -613,32 +611,32 @@ export interface Texts {
  * key in the station database) and name in the settings file.
  */
 export type SoundEvent =
-  | "connecting"
-  | "connected_out"
-  | "connected_in"
-  | "disconnecting"
-  | "disconnected"
-  | "link_failure"
-  | "ring"
-  | "rx_active"
-  | "rx_inactive"
-  | "tx"
-  | "transfer_start"
-  | "transfer_success"
-  | "transfer_cancel"
-  | "transfer_error"
-  | "pgp_valid"
-  | "pgp_unknown"
-  | "pgp_wrong"
-  | "channel_switch"
-  | "program_start"
-  | "program_end";
+	| 'connecting'
+	| 'connected_out'
+	| 'connected_in'
+	| 'disconnecting'
+	| 'disconnected'
+	| 'link_failure'
+	| 'ring'
+	| 'rx_active'
+	| 'rx_inactive'
+	| 'tx'
+	| 'transfer_start'
+	| 'transfer_success'
+	| 'transfer_cancel'
+	| 'transfer_error'
+	| 'pgp_valid'
+	| 'pgp_unknown'
+	| 'pgp_wrong'
+	| 'channel_switch'
+	| 'program_start'
+	| 'program_end';
 
 export interface Sound {
-  signal?: Signal;
-  /** Wave file of the signal; a bare file name is in the program's Sound\Default folder */
-  wav_file?: string;
-  announcement?: Announcement;
+	signal?: Signal;
+	/** Wave file of the signal; a bare file name is in the program's Sound\Default folder */
+	wav_file?: string;
+	announcement?: Announcement;
 }
 
 /**
@@ -646,121 +644,121 @@ export interface Sound {
  * user's documents for the remote commands.
  */
 export interface Files {
-  /** Folder for received files */
-  receive?: string;
-  /** Root folder of the remote file commands */
-  remote?: string;
-  /**
-   * Which stations may start a file transfer to Paxon by sending its header line, default
-   * all (as Paxon did); written only when set otherwise
-   */
-  auto_receive?: AutoReceive;
-  /**
-   * Received 7Plus parts are decoded once all parts of the file are there; default on,
-   * written only when off
-   */
-  decode_7plus?: boolean;
-  /** The parts of a decoded 7Plus file are deleted; default on, written only when off */
-  delete_7plus_parts?: boolean;
+	/** Folder for received files */
+	receive?: string;
+	/** Root folder of the remote file commands */
+	remote?: string;
+	/**
+	 * Which stations may start a file transfer to Paxon by sending its header line, default
+	 * all (as Paxon did); written only when set otherwise
+	 */
+	auto_receive?: AutoReceive;
+	/**
+	 * Received 7Plus parts are decoded once all parts of the file are there; default on,
+	 * written only when off
+	 */
+	decode_7plus?: boolean;
+	/** The parts of a decoded 7Plus file are deleted; default on, written only when off */
+	delete_7plus_parts?: boolean;
 }
 
 export interface Extended {
-  pgp?: Pgp;
-  sid?: Sid;
+	pgp?: Pgp;
+	sid?: Sid;
 }
 
 /** KISS and 6PACK TNC on a serial port. */
 export interface TncSettings {
-  /** Serial port: "COM3", "/dev/ttyUSB0" */
-  port?: string;
-  /** Bits per second, 50..4000000, default 9600 */
-  baudrate?: number;
-  /** RTS/CTS handshake, default false */
-  rts_cts?: boolean;
-  /** Delay from keying the transmitter to the data, 10 ms, 0..255, default 25 */
-  tx_delay?: number;
-  /** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
-  persistence?: number;
-  /** Wait between checks of the channel, 10 ms, 0..255, default 10 */
-  slot_time?: number;
-  /** Hold of the transmitter after the data (KISS), 10 ms, 0..255, default 3 */
-  tx_tail?: number;
-  /** Send without waiting for a free channel, default false */
-  full_duplex?: boolean;
-  /**
-   * Port of a multi-port KISS TNC, 0..15, default 0; for 6PACK the number of the TNC in its
-   * ring, 0..6
-   */
-  kiss_port?: number;
-  /** Send TX delay and the others to the TNC (KISS), default true */
-  send_params?: boolean;
-  /** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-  parameters?: string;
+	/** Serial port: "COM3", "/dev/ttyUSB0" */
+	port?: string;
+	/** Bits per second, 50..4000000, default 9600 */
+	baudrate?: number;
+	/** RTS/CTS handshake, default false */
+	rts_cts?: boolean;
+	/** Delay from keying the transmitter to the data, 10 ms, 0..255, default 25 */
+	tx_delay?: number;
+	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
+	persistence?: number;
+	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
+	slot_time?: number;
+	/** Hold of the transmitter after the data (KISS), 10 ms, 0..255, default 3 */
+	tx_tail?: number;
+	/** Send without waiting for a free channel, default false */
+	full_duplex?: boolean;
+	/**
+	 * Port of a multi-port KISS TNC, 0..15, default 0; for 6PACK the number of the TNC in its
+	 * ring, 0..6
+	 */
+	kiss_port?: number;
+	/** Send TX delay and the others to the TNC (KISS), default true */
+	send_params?: boolean;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /** AX.25 over UDP. */
 export interface AxudpSettings {
-  /** Host name or address of the other station */
-  host?: string;
-  /** The name shown after the device's status ("Ready - name"); empty for none */
-  name?: string;
-  /** UDP port of the other station, 1..65535, default 10093 */
-  remote_port?: number;
-  /** Own UDP port, 1..65535, default 10093 */
-  local_port?: number;
-  /**
-   * Seconds without a sent datagram until an empty one goes out, 0 never, 0..3600,
-   * default 25
-   */
-  keepalive?: number;
-  /** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-  parameters?: string;
+	/** Host name or address of the other station */
+	host?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+	/** UDP port of the other station, 1..65535, default 10093 */
+	remote_port?: number;
+	/** Own UDP port, 1..65535, default 10093 */
+	local_port?: number;
+	/**
+	 * Seconds without a sent datagram until an empty one goes out, 0 never, 0..3600,
+	 * default 25
+	 */
+	keepalive?: number;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /** Hostmode TNC on a serial port. */
 export interface HostmodeSerialSettings {
-  /**
-   * Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
-   * port. Default "COM1".
-   */
-  port?: string;
-  /** Bits per second, default 38400 */
-  baudrate?: number;
-  /** Commands sent on start, at most 256 characters each */
-  init?: string[];
-  /** Commands sent on end, at most 256 characters each */
-  deinit?: string[];
+	/**
+	 * Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
+	 * port. Default "COM1".
+	 */
+	port?: string;
+	/** Bits per second, default 38400 */
+	baudrate?: number;
+	/** Commands sent on start, at most 256 characters each */
+	init?: string[];
+	/** Commands sent on end, at most 256 characters each */
+	deinit?: string[];
 }
 
 /** The PR430 transceiver on a serial port. */
 export interface Pr430Settings {
-  /** Serial port: "COM3", "/dev/ttyUSB0" */
-  port?: string;
-  /**
-   * Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
-   * default 25
-   */
-  tx_delay?: number;
-  /** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
-  persistence?: number;
-  /** Wait between checks of the channel, 10 ms, 0..255, default 10 */
-  slot_time?: number;
-  /**
-   * Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster); 0 leaves
-   * the transceiver's, default 0
-   */
-  frequency?: number;
-  /**
-   * Repeater shift set with the frequency, Hz (100 kHz steps, -12700000..12700000),
-   * default 0
-   */
-  shift?: number;
-  /** Mode set on the transceiver: 0 unchanged, 1 FSK 9600 baud, 2 AFSK 1200 baud, default 0 */
-  mode?: number;
-  /** Transmit power: 0 unchanged, 1 low, 2 medium, 3 high, default 0 */
-  power?: number;
-  /** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-  parameters?: string;
+	/** Serial port: "COM3", "/dev/ttyUSB0" */
+	port?: string;
+	/**
+	 * Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
+	 * default 25
+	 */
+	tx_delay?: number;
+	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
+	persistence?: number;
+	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
+	slot_time?: number;
+	/**
+	 * Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster); 0 leaves
+	 * the transceiver's, default 0
+	 */
+	frequency?: number;
+	/**
+	 * Repeater shift set with the frequency, Hz (100 kHz steps, -12700000..12700000),
+	 * default 0
+	 */
+	shift?: number;
+	/** Mode set on the transceiver: 0 unchanged, 1 FSK 9600 baud, 2 AFSK 1200 baud, default 0 */
+	mode?: number;
+	/** Transmit power: 0 unchanged, 1 low, 2 medium, 3 high, default 0 */
+	power?: number;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /**
@@ -768,72 +766,72 @@ export interface Pr430Settings {
  * over TCP). Unless `send_params` is set, Direwolf keeps the timing of its configuration file.
  */
 export interface DirewolfSettings {
-  /** Computer Direwolf runs on, name or address, default "localhost" */
-  host?: string;
-  /** Its KISS TCP port, 1..65535, default 8001 */
-  port?: number;
-  /** Radio channel of Direwolf (KISS port), 0..15, default 0 */
-  kiss_port?: number;
-  /** Delay from keying the transmitter to the data, 10 ms, 0..255, default 30 */
-  tx_delay?: number;
-  /** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
-  persistence?: number;
-  /** Wait between checks of the channel, 10 ms, 0..255, default 10 */
-  slot_time?: number;
-  /** Hold of the transmitter after the data, 10 ms, 0..255, default 10 */
-  tx_tail?: number;
-  /** Send without waiting for a free channel, default false */
-  full_duplex?: boolean;
-  /** Send TX delay and the others to Direwolf, default false (its configuration rules) */
-  send_params?: boolean;
-  /** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-  parameters?: string;
-  /** Start Direwolf when it does not run on this computer, default false */
-  start?: boolean;
-  /** The program started, a path or a name on the PATH, default "direwolf" */
-  program?: string;
-  /** Its configuration file (passed with `-c`), empty: Direwolf looks for its own */
-  config_file?: string;
+	/** Computer Direwolf runs on, name or address, default "localhost" */
+	host?: string;
+	/** Its KISS TCP port, 1..65535, default 8001 */
+	port?: number;
+	/** Radio channel of Direwolf (KISS port), 0..15, default 0 */
+	kiss_port?: number;
+	/** Delay from keying the transmitter to the data, 10 ms, 0..255, default 30 */
+	tx_delay?: number;
+	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
+	persistence?: number;
+	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
+	slot_time?: number;
+	/** Hold of the transmitter after the data, 10 ms, 0..255, default 10 */
+	tx_tail?: number;
+	/** Send without waiting for a free channel, default false */
+	full_duplex?: boolean;
+	/** Send TX delay and the others to Direwolf, default false (its configuration rules) */
+	send_params?: boolean;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
+	/** Start Direwolf when it does not run on this computer, default false */
+	start?: boolean;
+	/** The program started, a path or a name on the PATH, default "direwolf" */
+	program?: string;
+	/** Its configuration file (passed with `-c`), empty: Direwolf looks for its own */
+	config_file?: string;
 }
 
 /** An AX.25 interface of the Linux kernel. */
 export interface KernelSettings {
-  /** The name of the interface, default "ax0" */
-  interface?: string;
-  /** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-  parameters?: string;
+	/** The name of the interface, default "ax0" */
+	interface?: string;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /** The soundmodem: a sound card as the modem. */
 export interface SoundmodemSettings {
-  /** The recording device as the system names it; empty: the system's default */
-  input?: string;
-  /** The playing device as the system names it; empty: the system's default */
-  output?: string;
-  /** The mode by its baud rate (`SOUNDMODEM_MODES`), default 1200 */
-  baudrate?: number;
-  /** Forward error correction of the frames sent, default none */
-  fec?: SoundmodemFec;
-  /** Keying the transmitter, default none */
-  ptt?: PttMethod;
-  /** The serial port of the PTT (RTS, DTR) or the CM108 device (empty: the first one found) */
-  ptt_port?: string;
-  /** The GPIO pin of the CM108, 1..8, default 3 */
-  gpio?: number;
-  /** Transmit level in percent of full scale, 1..100, default 50 */
-  level?: number;
-  /** Delay from keying the transmitter to the data, 10 ms, 0..255, default 30 */
-  tx_delay?: number;
-  /** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
-  persistence?: number;
-  /** Wait between checks of the channel, 10 ms, 0..255, default 10 */
-  slot_time?: number;
-  /** Flags after the data, 10 ms, 0..255, default 3 */
-  tx_tail?: number;
-  /** Send without waiting for a free channel, and listen while sending, default false */
-  full_duplex?: boolean;
-  /** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-  parameters?: string;
+	/** The recording device as the system names it; empty: the system's default */
+	input?: string;
+	/** The playing device as the system names it; empty: the system's default */
+	output?: string;
+	/** The mode by its baud rate (`SOUNDMODEM_MODES`), default 1200 */
+	baudrate?: number;
+	/** Forward error correction of the frames sent, default none */
+	fec?: SoundmodemFec;
+	/** Keying the transmitter, default none */
+	ptt?: PttMethod;
+	/** The serial port of the PTT (RTS, DTR) or the CM108 device (empty: the first one found) */
+	ptt_port?: string;
+	/** The GPIO pin of the CM108, 1..8, default 3 */
+	gpio?: number;
+	/** Transmit level in percent of full scale, 1..100, default 50 */
+	level?: number;
+	/** Delay from keying the transmitter to the data, 10 ms, 0..255, default 30 */
+	tx_delay?: number;
+	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
+	persistence?: number;
+	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
+	slot_time?: number;
+	/** Flags after the data, 10 ms, 0..255, default 3 */
+	tx_tail?: number;
+	/** Send without waiting for a free channel, and listen while sending, default false */
+	full_duplex?: boolean;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /**
@@ -849,101 +847,95 @@ export type LinkHandle = number;
  * sets the link up again.
  */
 export interface LinkSnapshot {
-  /** The own call of the link. */
-  my: string;
-  /** The other station and the digipeaters towards it ("CALL DIGI DIGI"). */
-  path: string;
-  vs: number;
-  vr: number;
-  va: number;
-  /** The smoothed round trip time in ms. */
-  srtt: number;
-  /** AX.25 2.2 with modulo 128. */
-  modulo_128?: boolean;
-  /** I frames not yet acknowledged or not yet sent (hexadecimal in the files). */
-  send?: string[];
-  /** I frames received, not yet passed to the host. */
-  received?: string[];
+	/** The own call of the link. */
+	my: string;
+	/** The other station and the digipeaters towards it ("CALL DIGI DIGI"). */
+	path: string;
+	vs: number;
+	vr: number;
+	va: number;
+	/** The smoothed round trip time in ms. */
+	srtt: number;
+	/** AX.25 2.2 with modulo 128. */
+	modulo_128?: boolean;
+	/** I frames not yet acknowledged or not yet sent (hexadecimal in the files). */
+	send?: string[];
+	/** I frames received, not yet passed to the host. */
+	received?: string[];
 }
 
 /**
  * Kind of the other station of a connection. In the station database `Unknown` is
  * "Automatisch": the type then comes from the connect text.
  */
-export type StationType =
-  | "unknown"
-  | "digi"
-  | "box"
-  | "convers"
-  | "terminal"
-  | "cluster";
+export type StationType = 'unknown' | 'digi' | 'box' | 'convers' | 'terminal' | 'cluster';
 
 /**
  * The protocol the other station of a connection uses for files: set by `//binmode`, or
  * DIDADIT when its SID offers it; the send dialog starts with it. Not known yet: `None` where
  * it is kept (`Option<BinaryProtocol>`).
  */
-export type BinaryProtocol = "text" | "autobin" | "didadit";
+export type BinaryProtocol = 'text' | 'autobin' | 'didadit';
 
 /** How many I frames a burst has (not part of the stored text; for measurements). */
 export type Window =
-  /** Always O (TheFirmware). */
-  | "Fixed"
-  /** From 2, one more after each burst acknowledged whole, up to O (FlexNet). */
-  | "Grow"
-  /**
-   * As `Grow`, and after a burst acknowledged in part the frames acknowledged + 1 (FlexNet
-   * under DAMA).
-   */
-  | "Adapt";
+	/** Always O (TheFirmware). */
+	| 'Fixed'
+	/** From 2, one more after each burst acknowledged whole, up to O (FlexNet). */
+	| 'Grow'
+	/**
+	 * As `Grow`, and after a burst acknowledged in part the frames acknowledged + 1 (FlexNet
+	 * under DAMA).
+	 */
+	| 'Adapt';
 
 /**
  * How T2 follows the air time of the channel (not part of the stored text; the device sets
  * it).
  */
 export type AirTime =
-  /** No radio channel (AXUDP): T2 as set. */
-  | "Off"
-  /** A radio channel of this many bit/s. */
-  | { Rate: number }
-  /** A radio channel of unknown speed: measured from the I frames of a burst. */
-  | "Learn";
+	/** No radio channel (AXUDP): T2 as set. */
+	| 'Off'
+	/** A radio channel of this many bit/s. */
+	| { Rate: number }
+	/** A radio channel of unknown speed: measured from the I frames of a burst. */
+	| 'Learn';
 
 /** Which AX.25 version links speak. */
 export type Version =
-  /** 2.0 only, as TheFirmware: SABME and XID get an FRMR (`@V 0`). */
-  | "V20"
-  /**
-   * A station that connects with SABME gets AX.25 2.2 (modulo 128, XID, selective reject);
-   * own connects use SABM (`@V 1`).
-   */
-  | "Accept"
-  /**
-   * As `Accept`, and own connects try SABME first; FRMR, DM or no answer fall back to SABM
-   * (`@V 2`).
-   */
-  | "Connect";
+	/** 2.0 only, as TheFirmware: SABME and XID get an FRMR (`@V 0`). */
+	| 'V20'
+	/**
+	 * A station that connects with SABME gets AX.25 2.2 (modulo 128, XID, selective reject);
+	 * own connects use SABM (`@V 1`).
+	 */
+	| 'Accept'
+	/**
+	 * As `Accept`, and own connects try SABME first; FRMR, DM or no answer fall back to SABM
+	 * (`@V 2`).
+	 */
+	| 'Connect';
 
 /** Where the data of a file to send comes from. */
 export type SendSource =
-  /**
-   * A file on the machine of the core; `parts`: the BinSplit parts to send (index = part
-   * - 1), None: all.
-   */
-  | { File: { path: string; parts: boolean[] | null } }
-  /** Data from the user (typed text, a file signed with PGP), sent as `name`. */
-  | { Data: { name: string; data: Uint8Array } };
+	/**
+	 * A file on the machine of the core; `parts`: the BinSplit parts to send (index = part
+	 * - 1), None: all.
+	 */
+	| { File: { path: string; parts: boolean[] | null } }
+	/** Data from the user (typed text, a file signed with PGP), sent as `name`. */
+	| { Data: { name: string; data: Uint8Array } };
 
 /** The protocol a file is sent with. */
 export type SendProtocol =
-  /** As text, line endings converted to CR. */
-  | "Text"
-  | "AutoBin"
-  | "Didadit"
-  /** Encoded with 7Plus, its parts as text (since `proto::VERSION` 2). */
-  | "SevenPlus"
-  /** As text between ` go_text. NAME` and ` stop_text.` (since `proto::VERSION` 2). */
-  | "GoText";
+	/** As text, line endings converted to CR. */
+	| 'Text'
+	| 'AutoBin'
+	| 'Didadit'
+	/** Encoded with 7Plus, its parts as text (since `proto::VERSION` 2). */
+	| 'SevenPlus'
+	/** As text between ` go_text. NAME` and ` stop_text.` (since `proto::VERSION` 2). */
+	| 'GoText';
 
 /** A stored password: plain text (decided in the review 12/2026). */
 export type Password = { value: string } & PasswordKey;
@@ -954,9 +946,9 @@ export type Password = { value: string } & PasswordKey;
  * file.
  */
 export interface SoundSetting {
-  signal: number;
-  wav_file?: string;
-  announcement: number;
+	signal: number;
+	wav_file?: string;
+	announcement: number;
 }
 
 /**
@@ -964,469 +956,469 @@ export interface SoundSetting {
  * 2 info, 3 news, 4..13 text blocks 1..0).
  */
 export interface TextSetting {
-  /** The global text is sent before this one. */
-  default_before: boolean;
-  text: string;
+	/** The global text is sent before this one. */
+	default_before: boolean;
+	text: string;
 }
 
 /**
  * What sounds for an event; undefined: the default of the event (for a station: the global
  * setting). The order is that of the stored numbers.
  */
-export type Signal = "undefined" | "silence" | "pc_speaker" | "wave";
+export type Signal = 'undefined' | 'silence' | 'pc_speaker' | 'wave';
 
 /**
  * The announcement of an event: voice or Morse code of the call (stored, but not played by
  * Paxon); undefined: the default. The order is that of the stored numbers.
  */
-export type Announcement = "undefined" | "silence" | "voice" | "cw";
+export type Announcement = 'undefined' | 'silence' | 'voice' | 'cw';
 
 /**
  * Whether a header line (`#BIN#`, `#DIDADIT#`, ` go_7+.`, ` go_text.`) from the other
  * station starts a reception.
  */
 export type AutoReceive =
-  | "always"
-  /**
-   * Not from a station the database calls a mailbox or a digipeater/node: a file
-   * header in a message or a node's text would take over the connection.
-   */
-  | "not_box_or_digi"
-  | "never";
+	| 'always'
+	/**
+	 * Not from a station the database calls a mailbox or a digipeater/node: a file
+	 * header in a message or a node's text would take over the connection.
+	 */
+	| 'not_box_or_digi'
+	| 'never';
 
 /** PGP signatures and keys. */
 export interface Pgp {
-  /** Take public keys from received text into the key ring, default false */
-  collect_public_keys?: boolean;
-  /** Show the full output of gpg, default false */
-  detailed_output?: boolean;
-  /** Comment line of signed text */
-  comment?: string;
-  /** Fingerprint of the key last used for signing */
-  key?: string;
+	/** Take public keys from received text into the key ring, default false */
+	collect_public_keys?: boolean;
+	/** Show the full output of gpg, default false */
+	detailed_output?: boolean;
+	/** Comment line of signed text */
+	comment?: string;
+	/** Fingerprint of the key last used for signing */
+	key?: string;
 }
 
 /** The system identifier ([PAXON-3.7-…$]). */
 export interface Sid {
-  /** Send it after a connect, default true */
-  send?: boolean;
-  /** Hide the sent one in the console, default true */
-  hide_sent?: boolean;
-  /** Hide received ones in the console, default true */
-  hide_received?: boolean;
+	/** Send it after a connect, default true */
+	send?: boolean;
+	/** Hide the sent one in the console, default true */
+	hide_sent?: boolean;
+	/** Hide received ones in the console, default true */
+	hide_received?: boolean;
 }
 
 /** The forward error correction of the frames the soundmodem sends; it receives all of them. */
 export type SoundmodemFec =
-  /** Plain AX.25 */
-  | "none"
-  /** FX.25, readable by AX.25 receivers too */
-  | "fx25"
-  /** IL2P */
-  | "il2p"
-  /** IL2P with the trailing CRC (required of the IL2P packets received too) */
-  | "il2p_crc";
+	/** Plain AX.25 */
+	| 'none'
+	/** FX.25, readable by AX.25 receivers too */
+	| 'fx25'
+	/** IL2P */
+	| 'il2p'
+	/** IL2P with the trailing CRC (required of the IL2P packets received too) */
+	| 'il2p_crc';
 
 /** How the soundmodem keys the transmitter. */
 export type PttMethod =
-  /** Not at all: VOX of the transceiver or of the interface */
-  | "none"
-  /** The RTS line of a serial port */
-  | "rts"
-  /** The DTR line of a serial port */
-  | "dtr"
-  /** A GPIO pin of a USB sound chip of the CM108 family */
-  | "cm108";
+	/** Not at all: VOX of the transceiver or of the interface */
+	| 'none'
+	/** The RTS line of a serial port */
+	| 'rts'
+	/** The DTR line of a serial port */
+	| 'dtr'
+	/** A GPIO pin of a USB sound chip of the CM108 family */
+	| 'cm108';
 
 /** Key of a password: own callsign (case-insensitive, as the storage names), kind, method. */
 export interface PasswordKey {
-  my_call: string;
-  kind: PasswordKind;
-  method: PasswordMethod;
+	my_call: string;
+	kind: PasswordKind;
+	method: PasswordMethod;
 }
 
 /** Kind of a password. */
-export type PasswordKind = "user" | "sysop";
+export type PasswordKind = 'user' | 'sysop';
 
 /** How the password answers the prompt of the station. */
 export type PasswordMethod =
-  /** Five positions from the password ("DB0XYZ> 3 7 1 12 5"). */
-  | "baycom"
-  /** MD5 of challenge and password ("DB0XYZ> \[1234567890\]"). */
-  | "md5"
-  /** DieBox: a table of 1620 characters. */
-  | "diebox";
+	/** Five positions from the password ("DB0XYZ> 3 7 1 12 5"). */
+	| 'baycom'
+	/** MD5 of challenge and password ("DB0XYZ> \[1234567890\]"). */
+	| 'md5'
+	/** DieBox: a table of 1620 characters. */
+	| 'diebox';
 
 /**
  * What the core reports. On the wire (CBOR) a map with the variant's name under `t`; a
  * variant the client does not know comes as `Event::Unknown` and is ignored.
  */
 export type Event =
-  /**
-   * The status of a port. The client words the status in its own language; `detail` is what
-   * the device says beyond it ("host:10093", an error), in the core's, empty when nothing.
-   */
-  | {
-    t: "PortStatus";
-    port: PortId;
-    status: DeviceStatus;
-    detail: string;
-    info: PortInfo | null;
-  }
-  /**
-   * The radio ports of a link port, for the connect dialog (replacing earlier ones); sent
-   * when the device has started.
-   */
-  | {
-    t: "RadioPorts";
-    port: PortId;
-    /** "TNC2", "TNC3", "PTC-II", "Hostmode", "PC/FlexNet" */
-    device_name: string;
-    /** What the TNC or kernel says about itself. */
-    version: string;
-    ports: RadioPort[];
-  }
-  /** Text for a console. Lines end in "\n". */
-  | { t: "Output"; channel: Console; kind: OutputKind; text: string }
-  /**
-   * The line a mailbox just sent (the one above the console's cursor line, after its
-   * `Output`) is a line of a message list.
-   */
-  | { t: "BoxListLine"; channel: Console }
-  /**
-   * A digipeater connected on to another station ("*** connected to") or back to one on
-   * the way ("*** reconnected to"); the `Channel` with the new call came before.
-   */
-  | { t: "PathChanged"; channel: ChannelNo; reconnect: boolean }
-  /**
-   * The console's cursor line (after the `Output` so far) starts a status line of this kind
-   * (the console marks it in its gutter).
-   */
-  | { t: "LineMark"; channel: Console; mark: LineMark }
-  /** The connection of a channel changed (status, call, station type). */
-  | { t: "Channel"; info: ChannelInfo }
-  /** Layer 2 state of the connection of a channel changed. */
-  | { t: "LinkStatus"; channel: ChannelNo; status: LinkStatus }
-  /** Answer to `Command::LinkStats`; None: no connection on the channel. */
-  | { t: "LinkStats"; request: RequestId; channel: ChannelNo; stats: LinkStats | null }
-  /** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
-  | { t: "ConnectResult"; request: RequestId; channel: number; result: ConnectError | null }
-  | { t: "Connected"; channel: ChannelNo; outgoing: boolean }
-  | { t: "Disconnected"; channel: ChannelNo; reason: DisconnectReason }
-  /** Transfer progress; None when the transfer has ended. */
-  | { t: "Transfer"; channel: ChannelNo; progress: TransferProgress | null }
-  /** Whether a transfer can be cancelled now. */
-  | { t: "CanCancel"; channel: ChannelNo; can: boolean }
-  /**
-   * The send queue of the connection of a channel changed (SendFileQueue): the names of
-   * the files, the one being sent first until it is done. `waiting` of them are not being
-   * sent yet (WaitingCount).
-   */
-  | { t: "SendQueue"; channel: ChannelNo; files: string[]; waiting: number }
-  /**
-   * A disconnect asked for again (the second level): the sound of
-   * the disconnect once more; the first level shows as `ConnStatus::Disconnecting`.
-   */
-  | { t: "DisconnectAgain"; channel: ChannelNo }
-  /** The number of connection channels changed. */
-  | { t: "Channels"; count: number }
-  /** A message for the user in a message box, e.g. why a UI frame was not sent. */
-  | { t: "Message"; text: string }
-  /**
-   * All stations of the station database: the first state of the program's copy, sent
-   * when the core starts (if there are any).
-   */
-  | { t: "Stations"; stations: Station[] }
-  /** The answer to `Command::ListHardware`. */
-  | { t: "Hardware"; request: RequestId; hardware: Hardware }
-  /**
-   * The station database could not be written to its file: why. Tried again with the
-   * next change.
-   */
-  | { t: "StationsNotSaved"; error: string }
-  /**
-   * A station of the station database has changed (by the core, or by
-   * `Command::PutStation`/`Command::DeleteStation`): as it is now, None: deleted.
-   */
-  | { t: "Station"; call: string; station: Station | null }
-  /**
-   * The answer to `Command::ListClients`, `Command::AddClient` and
-   * `Command::RemoveClient`: the clients now; `key`, the text of the key of a client just
-   * added; `error`, why the command could not be done (empty: done).
-   */
-  | {
-    t: "Clients";
-    request: RequestId;
-    clients: RemoteClient[];
-    key?: string | null;
-    error?: string;
-    /** The core's link to a relay (None: a core without one). */
-    relay?: RelayInfo | null;
-    /**
-     * How other computers reach the core directly (None: an older core, whose address
-     * changes from its next start).
-     */
-    reach?: Reach | null;
-  }
-  /**
-   * The answer to a piece of `Command::Upload`: `path`, where the file is on the core's
-   * computer once the last piece is written; `error`, why it was not (the upload ends).
-   */
-  | { t: "Uploaded"; request: RequestId; path?: string; error?: string }
-  /**
-   * The answer to `Command::ListFolder`: the folder as the core names it (its full path,
-   * empty for the places) and what is in it, folders first.
-   */
-  | { t: "Folder"; request: RequestId; path: string; entries: FolderEntry[]; error?: string }
-  /**
-   * The answer to `Command::Download`: `data` from `offset` of the file `path` of `size`
-   * bytes (empty at its end).
-   */
-  | {
-    t: "Downloaded";
-    request: RequestId;
-    path: string;
-    offset: number;
-    size: number;
-    data: Uint8Array;
-    error?: string;
-  }
-  /**
-   * The first event of a connection: the run of the core (a number new at each start of
-   * the core) that `Command::Resume` names.
-   */
-  | { t: "Session"; run: number }
-  /**
-   * The answer to `Command::Resume`: `complete`, every event since was told again;
-   * else some were not kept and the client asks for the state anew.
-   */
-  | { t: "Resumed"; complete: boolean }
-  /**
-   * The answer to a `Command::ChangeStation` that came too late: the station had been
-   * changed since; as it is now (None: deleted).
-   */
-  | { t: "StationRefused"; request: RequestId; call: string; station: Station | null }
-  /**
-   * The answer to a `Command::ChangeStation` that was taken (from 4.0.4036; an older core
-   * answers only a refusal).
-   */
-  | { t: "StationChanged"; request: RequestId }
-  /**
-   * A hook asks for the sound of `event` with the station `call` (a transfer, `//ring`, a
-   * PGP check); the program plays it by its own sound settings. The sounds that go with
-   * the other events (connects, received text) are the program's business.
-   */
-  | { t: "Sound"; event: SoundEvent; call: string | null }
-  /** Answer to `Command::JournalPage`: lines of the journal, oldest first. */
-  | { t: "JournalPage"; request: RequestId; channel: Console; lines: JournalLine[] }
-  /** Answer to `Command::Snapshot`. */
-  | { t: "Snapshot"; request: RequestId; snapshot: Snapshot }
-  /** An error the program logs and does not show (a journal file that could not be made). */
-  | { t: "LogError"; text: string }
-  /** The links kept by `Command::Shutdown`. */
-  | { t: "LinksSaved"; links: SavedLink[] }
-  /**
-   * The core has ended; no more events follow. `restart`: it comes back (updated, or
-   * stopped by its service manager or a signal): its windows connect again instead of
-   * closing. Not sent when false (a core of before reads the same bytes).
-   */
-  | { t: "Stopped"; restart?: boolean }
-  /**
-   * A message of a core in a process of its own for the user (its station database could
-   * not be checked at its start): the window shows it.
-   */
-  | { t: "Report"; text: string }
-  /**
-   * Answer to `Command::CoreSettings`: the text of the core's settings file; empty if it
-   * could not be read. `device_numbers`: the port of each device of the settings as a
-   * window last told them (`Command::DeviceNumbers`); None: numbered by their place.
-   */
-  | {
-    t: "CoreSettings";
-    request: RequestId;
-    settings: string;
-    device_numbers?: (PortId | null)[] | null;
-  }
-  /**
-   * A change of the core's settings (`Command::PutCoreSettings`) made from settings that
-   * `by` (a client, or the settings file) has changed since: not written. The settings
-   * now, the ports of the devices as with `Event::CoreSettings`; only to the window that
-   * made the change.
-   */
-  | {
-    t: "CoreSettingsRefused";
-    by: string;
-    settings: string;
-    device_numbers: (PortId | null)[] | null;
-  }
-  /**
-   * Another window has changed the core's settings (`Command::PutCoreSettings`): the
-   * settings now, the ports of the devices as with `Event::CoreSettings`.
-   */
-  | { t: "CoreSettingsChanged"; settings: string; device_numbers: (PortId | null)[] | null }
-  /**
-   * Another window (on the computer `by`, as its Hello names it) sent text in channel
-   * `channel`: told to the other windows before the echo, which they show (K-14).
-   */
-  | { t: "SentBy"; channel: Console; by: string }
-  /**
-   * A client on another computer (`by`, its key name and address) asked the core, which
-   * runs without a service to start it again, to update to `version`: the window on the
-   * core's computer updates the program as Help › Check for Updates does, after a notice,
-   * and starts again with the new core (from 4.0.4040, beyond protocol version 2).
-   */
-  | { t: "UpdateProgram"; version: string; by: string }
-  /**
-   * How the core runs: told to each client when it connects and whenever it changes (from
-   * 4.0.4040, beyond protocol version 2).
-   */
-  | {
-    t: "CoreState";
-    run: CoreRun;
-    /** How long the core has been running, in seconds, when this was told. */
-    up: number;
-    /** The clients connected now (windows, apps), the one told included. */
-    clients: number;
-    /** How other computers reach it directly. */
-    reach?: Reach | null;
-    /** Its link to a relay (None: none set). */
-    relay?: RelayInfo | null;
-  }
-  /** An event of a newer core that this client does not know; ignored. */
-  | { t: "Unknown" };
+	/**
+	 * The status of a port. The client words the status in its own language; `detail` is what
+	 * the device says beyond it ("host:10093", an error), in the core's, empty when nothing.
+	 */
+	| {
+			t: 'PortStatus';
+			port: PortId;
+			status: DeviceStatus;
+			detail: string;
+			info: PortInfo | null;
+	  }
+	/**
+	 * The radio ports of a link port, for the connect dialog (replacing earlier ones); sent
+	 * when the device has started.
+	 */
+	| {
+			t: 'RadioPorts';
+			port: PortId;
+			/** "TNC2", "TNC3", "PTC-II", "Hostmode", "PC/FlexNet" */
+			device_name: string;
+			/** What the TNC or kernel says about itself. */
+			version: string;
+			ports: RadioPort[];
+	  }
+	/** Text for a console. Lines end in "\n". */
+	| { t: 'Output'; channel: Console; kind: OutputKind; text: string }
+	/**
+	 * The line a mailbox just sent (the one above the console's cursor line, after its
+	 * `Output`) is a line of a message list.
+	 */
+	| { t: 'BoxListLine'; channel: Console }
+	/**
+	 * A digipeater connected on to another station ("*** connected to") or back to one on
+	 * the way ("*** reconnected to"); the `Channel` with the new call came before.
+	 */
+	| { t: 'PathChanged'; channel: ChannelNo; reconnect: boolean }
+	/**
+	 * The console's cursor line (after the `Output` so far) starts a status line of this kind
+	 * (the console marks it in its gutter).
+	 */
+	| { t: 'LineMark'; channel: Console; mark: LineMark }
+	/** The connection of a channel changed (status, call, station type). */
+	| { t: 'Channel'; info: ChannelInfo }
+	/** Layer 2 state of the connection of a channel changed. */
+	| { t: 'LinkStatus'; channel: ChannelNo; status: LinkStatus }
+	/** Answer to `Command::LinkStats`; None: no connection on the channel. */
+	| { t: 'LinkStats'; request: RequestId; channel: ChannelNo; stats: LinkStats | null }
+	/** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
+	| { t: 'ConnectResult'; request: RequestId; channel: number; result: ConnectError | null }
+	| { t: 'Connected'; channel: ChannelNo; outgoing: boolean }
+	| { t: 'Disconnected'; channel: ChannelNo; reason: DisconnectReason }
+	/** Transfer progress; None when the transfer has ended. */
+	| { t: 'Transfer'; channel: ChannelNo; progress: TransferProgress | null }
+	/** Whether a transfer can be cancelled now. */
+	| { t: 'CanCancel'; channel: ChannelNo; can: boolean }
+	/**
+	 * The send queue of the connection of a channel changed (SendFileQueue): the names of
+	 * the files, the one being sent first until it is done. `waiting` of them are not being
+	 * sent yet (WaitingCount).
+	 */
+	| { t: 'SendQueue'; channel: ChannelNo; files: string[]; waiting: number }
+	/**
+	 * A disconnect asked for again (the second level): the sound of
+	 * the disconnect once more; the first level shows as `ConnStatus::Disconnecting`.
+	 */
+	| { t: 'DisconnectAgain'; channel: ChannelNo }
+	/** The number of connection channels changed. */
+	| { t: 'Channels'; count: number }
+	/** A message for the user in a message box, e.g. why a UI frame was not sent. */
+	| { t: 'Message'; text: string }
+	/**
+	 * All stations of the station database: the first state of the program's copy, sent
+	 * when the core starts (if there are any).
+	 */
+	| { t: 'Stations'; stations: Station[] }
+	/** The answer to `Command::ListHardware`. */
+	| { t: 'Hardware'; request: RequestId; hardware: Hardware }
+	/**
+	 * The station database could not be written to its file: why. Tried again with the
+	 * next change.
+	 */
+	| { t: 'StationsNotSaved'; error: string }
+	/**
+	 * A station of the station database has changed (by the core, or by
+	 * `Command::PutStation`/`Command::DeleteStation`): as it is now, None: deleted.
+	 */
+	| { t: 'Station'; call: string; station: Station | null }
+	/**
+	 * The answer to `Command::ListClients`, `Command::AddClient` and
+	 * `Command::RemoveClient`: the clients now; `key`, the text of the key of a client just
+	 * added; `error`, why the command could not be done (empty: done).
+	 */
+	| {
+			t: 'Clients';
+			request: RequestId;
+			clients: RemoteClient[];
+			key?: string | null;
+			error?: string;
+			/** The core's link to a relay (None: a core without one). */
+			relay?: RelayInfo | null;
+			/**
+			 * How other computers reach the core directly (None: an older core, whose address
+			 * changes from its next start).
+			 */
+			reach?: Reach | null;
+	  }
+	/**
+	 * The answer to a piece of `Command::Upload`: `path`, where the file is on the core's
+	 * computer once the last piece is written; `error`, why it was not (the upload ends).
+	 */
+	| { t: 'Uploaded'; request: RequestId; path?: string; error?: string }
+	/**
+	 * The answer to `Command::ListFolder`: the folder as the core names it (its full path,
+	 * empty for the places) and what is in it, folders first.
+	 */
+	| { t: 'Folder'; request: RequestId; path: string; entries: FolderEntry[]; error?: string }
+	/**
+	 * The answer to `Command::Download`: `data` from `offset` of the file `path` of `size`
+	 * bytes (empty at its end).
+	 */
+	| {
+			t: 'Downloaded';
+			request: RequestId;
+			path: string;
+			offset: number;
+			size: number;
+			data: Uint8Array;
+			error?: string;
+	  }
+	/**
+	 * The first event of a connection: the run of the core (a number new at each start of
+	 * the core) that `Command::Resume` names.
+	 */
+	| { t: 'Session'; run: number }
+	/**
+	 * The answer to `Command::Resume`: `complete`, every event since was told again;
+	 * else some were not kept and the client asks for the state anew.
+	 */
+	| { t: 'Resumed'; complete: boolean }
+	/**
+	 * The answer to a `Command::ChangeStation` that came too late: the station had been
+	 * changed since; as it is now (None: deleted).
+	 */
+	| { t: 'StationRefused'; request: RequestId; call: string; station: Station | null }
+	/**
+	 * The answer to a `Command::ChangeStation` that was taken (from 4.0.4036; an older core
+	 * answers only a refusal).
+	 */
+	| { t: 'StationChanged'; request: RequestId }
+	/**
+	 * A hook asks for the sound of `event` with the station `call` (a transfer, `//ring`, a
+	 * PGP check); the program plays it by its own sound settings. The sounds that go with
+	 * the other events (connects, received text) are the program's business.
+	 */
+	| { t: 'Sound'; event: SoundEvent; call: string | null }
+	/** Answer to `Command::JournalPage`: lines of the journal, oldest first. */
+	| { t: 'JournalPage'; request: RequestId; channel: Console; lines: JournalLine[] }
+	/** Answer to `Command::Snapshot`. */
+	| { t: 'Snapshot'; request: RequestId; snapshot: Snapshot }
+	/** An error the program logs and does not show (a journal file that could not be made). */
+	| { t: 'LogError'; text: string }
+	/** The links kept by `Command::Shutdown`. */
+	| { t: 'LinksSaved'; links: SavedLink[] }
+	/**
+	 * The core has ended; no more events follow. `restart`: it comes back (updated, or
+	 * stopped by its service manager or a signal): its windows connect again instead of
+	 * closing. Not sent when false (a core of before reads the same bytes).
+	 */
+	| { t: 'Stopped'; restart?: boolean }
+	/**
+	 * A message of a core in a process of its own for the user (its station database could
+	 * not be checked at its start): the window shows it.
+	 */
+	| { t: 'Report'; text: string }
+	/**
+	 * Answer to `Command::CoreSettings`: the text of the core's settings file; empty if it
+	 * could not be read. `device_numbers`: the port of each device of the settings as a
+	 * window last told them (`Command::DeviceNumbers`); None: numbered by their place.
+	 */
+	| {
+			t: 'CoreSettings';
+			request: RequestId;
+			settings: string;
+			device_numbers?: (PortId | null)[] | null;
+	  }
+	/**
+	 * A change of the core's settings (`Command::PutCoreSettings`) made from settings that
+	 * `by` (a client, or the settings file) has changed since: not written. The settings
+	 * now, the ports of the devices as with `Event::CoreSettings`; only to the window that
+	 * made the change.
+	 */
+	| {
+			t: 'CoreSettingsRefused';
+			by: string;
+			settings: string;
+			device_numbers: (PortId | null)[] | null;
+	  }
+	/**
+	 * Another window has changed the core's settings (`Command::PutCoreSettings`): the
+	 * settings now, the ports of the devices as with `Event::CoreSettings`.
+	 */
+	| { t: 'CoreSettingsChanged'; settings: string; device_numbers: (PortId | null)[] | null }
+	/**
+	 * Another window (on the computer `by`, as its Hello names it) sent text in channel
+	 * `channel`: told to the other windows before the echo, which they show (K-14).
+	 */
+	| { t: 'SentBy'; channel: Console; by: string }
+	/**
+	 * A client on another computer (`by`, its key name and address) asked the core, which
+	 * runs without a service to start it again, to update to `version`: the window on the
+	 * core's computer updates the program as Help › Check for Updates does, after a notice,
+	 * and starts again with the new core (from 4.0.4040, beyond protocol version 2).
+	 */
+	| { t: 'UpdateProgram'; version: string; by: string }
+	/**
+	 * How the core runs: told to each client when it connects and whenever it changes (from
+	 * 4.0.4040, beyond protocol version 2).
+	 */
+	| {
+			t: 'CoreState';
+			run: CoreRun;
+			/** How long the core has been running, in seconds, when this was told. */
+			up: number;
+			/** The clients connected now (windows, apps), the one told included. */
+			clients: number;
+			/** How other computers reach it directly. */
+			reach?: Reach | null;
+			/** Its link to a relay (None: none set). */
+			relay?: RelayInfo | null;
+	  }
+	/** An event of a newer core that this client does not know; ignored. */
+	| { t: 'Unknown' };
 
 /** State of a device, as the device list shows it. */
-export type DeviceStatus = "Ready" | "Init" | "Error" | "Inactive";
+export type DeviceStatus = 'Ready' | 'Init' | 'Error' | 'Inactive';
 
 /** What an opened port tells about itself. */
 export interface PortInfo {
-  /** Shown in the connect dialog ("AXUDP host:10093", "AXUDP" and the name of a named device). */
-  name: string;
-  /**
-   * Stored in settings (UI port, connect history); must stay the same when ports are added,
-   * removed or moved ("AXUDP10093").
-   */
-  id: string;
-  /** Text of the ready status ("host:10093"). */
-  ready_text: string;
+	/** Shown in the connect dialog ("AXUDP host:10093", "AXUDP" and the name of a named device). */
+	name: string;
+	/**
+	 * Stored in settings (UI port, connect history); must stay the same when ports are added,
+	 * removed or moved ("AXUDP10093").
+	 */
+	id: string;
+	/** Text of the ready status ("host:10093"). */
+	ready_text: string;
 }
 
 /** A radio port of the device, offered for connects and UI frames. */
 export interface RadioPort {
-  /** "TNC3 Port 1", "PTC-II PACTOR" */
-  name: string;
-  handle: RadioId;
-  /** Stored (UI channel, connect history): "HM31". */
-  id: string;
+	/** "TNC3 Port 1", "PTC-II PACTOR" */
+	name: string;
+	handle: RadioId;
+	/** Stored (UI channel, connect history): "HM31". */
+	id: string;
 }
 
 /** Kind of console output; decides the colour. */
 export type OutputKind =
-  /** Text of the other station. */
-  | "Received"
-  /** Echo of sent text. */
-  | "Sent"
-  /** Connected, disconnected. */
-  | "Status"
-  /** Messages of the program (prompts, transfers). */
-  | "Info"
-  /** Monitor header of a received frame. */
-  | "MonitorRx"
-  /** Monitor header of a sent frame. */
-  | "MonitorTx"
-  /** Monitor: the content of a frame. */
-  | "MonitorText"
-  /** Monitor: local events of a TNC (init answers, Pactor commands). */
-  | "MonitorLocal";
+	/** Text of the other station. */
+	| 'Received'
+	/** Echo of sent text. */
+	| 'Sent'
+	/** Connected, disconnected. */
+	| 'Status'
+	/** Messages of the program (prompts, transfers). */
+	| 'Info'
+	/** Monitor header of a received frame. */
+	| 'MonitorRx'
+	/** Monitor header of a sent frame. */
+	| 'MonitorTx'
+	/** Monitor: the content of a frame. */
+	| 'MonitorText'
+	/** Monitor: local events of a TNC (init answers, Pactor commands). */
+	| 'MonitorLocal';
 
 /** What a status line on a console reports (`Event::LineMark`). */
-export type LineMark = "Connected" | "Disconnected";
+export type LineMark = 'Connected' | 'Disconnected';
 
 /** What a channel shows about its connection (button caption and hint, status bar). */
 export interface ChannelInfo {
-  channel: ChannelNo;
-  status: ConnStatus;
-  port: PortId;
-  my_call: string;
-  /** The other station (changes with connects through digipeaters). */
-  call: string;
-  digis: string;
-  station_type: StationType;
-  outgoing: boolean;
-  /** Own text is shown in the console. */
-  local_echo: boolean;
-  /** The link runs on the Pactor port of a PTC. */
-  pactor: boolean;
-  /**
-   * The other station's protocol for files: set by `//binmode`, or DIDADIT when its SID
-   * offers it; the send dialog starts with it. None: not known yet.
-   */
-  bin_mode: BinaryProtocol | null;
-  charset: Charset;
+	channel: ChannelNo;
+	status: ConnStatus;
+	port: PortId;
+	my_call: string;
+	/** The other station (changes with connects through digipeaters). */
+	call: string;
+	digis: string;
+	station_type: StationType;
+	outgoing: boolean;
+	/** Own text is shown in the console. */
+	local_echo: boolean;
+	/** The link runs on the Pactor port of a PTC. */
+	pactor: boolean;
+	/**
+	 * The other station's protocol for files: set by `//binmode`, or DIDADIT when its SID
+	 * offers it; the send dialog starts with it. None: not known yet.
+	 */
+	bin_mode: BinaryProtocol | null;
+	charset: Charset;
 }
 
 /** Layer 2 state of a connection for the status bar. */
 export interface LinkStatus {
-  flags: LinkFlags;
-  /** Frames not yet acknowledged or waiting. */
-  unack: number;
-  tries: number;
-  /** T1 in seconds; 0 stands for DAMA (the link sends only when the master polls). */
-  frack: number | null;
-  max_frame: number | null;
+	flags: LinkFlags;
+	/** Frames not yet acknowledged or waiting. */
+	unack: number;
+	tries: number;
+	/** T1 in seconds; 0 stands for DAMA (the link sends only when the master polls). */
+	frack: number | null;
+	max_frame: number | null;
 }
 
 /** The figures of the link of a connection for the link inspector (`Command::LinkStats`). */
 export interface LinkStats {
-  /** The layer 2 state as the status bar shows it; None before the link reports one. */
-  status: LinkStatus | null;
-  /** Bytes of data received from the link and handed to it since the connect. */
-  rx_bytes: number;
-  tx_bytes: number;
-  /**
-   * What Paxon's own AX.25 layer knows of the link (frame ports); None on a link port,
-   * whose layer 2 is in the device.
-   */
-  l2: L2Stats | null;
+	/** The layer 2 state as the status bar shows it; None before the link reports one. */
+	status: LinkStatus | null;
+	/** Bytes of data received from the link and handed to it since the connect. */
+	rx_bytes: number;
+	tx_bytes: number;
+	/**
+	 * What Paxon's own AX.25 layer knows of the link (frame ports); None on a link port,
+	 * whose layer 2 is in the device.
+	 */
+	l2: L2Stats | null;
 }
 
 /** Why a connect was not started. */
 export type ConnectError =
-  /** Invalid call or path. */
-  | "Unknown"
-  /** No such port. */
-  | "NoDevice"
-  | "ChannelAlreadyConnected"
-  /** Links exist with every SSID of the own call. */
-  | "NoSsid"
-  /** The port is not open. */
-  | "DeviceError"
-  | "NoFreeChannel"
-  /** The device did not answer in time (link ports). */
-  | "DeviceTimeout"
-  /** Pactor and packet are not possible at once (PTC). */
-  | "NotSimultaneous";
+	/** Invalid call or path. */
+	| 'Unknown'
+	/** No such port. */
+	| 'NoDevice'
+	| 'ChannelAlreadyConnected'
+	/** Links exist with every SSID of the own call. */
+	| 'NoSsid'
+	/** The port is not open. */
+	| 'DeviceError'
+	| 'NoFreeChannel'
+	/** The device did not answer in time (link ports). */
+	| 'DeviceTimeout'
+	/** Pactor and packet are not possible at once (PTC). */
+	| 'NotSimultaneous';
 
 /** Why a link ended. */
 export type DisconnectReason =
-  /** DISCONNECTED fm, LINK RESET */
-  | "Normal"
-  /** BUSY fm */
-  | "Busy"
-  /** LINK FAILURE, or the TNC no longer has the link */
-  | "LinkFailure";
+	/** DISCONNECTED fm, LINK RESET */
+	| 'Normal'
+	/** BUSY fm */
+	| 'Busy'
+	/** LINK FAILURE, or the TNC no longer has the link */
+	| 'LinkFailure';
 
 /** Progress of a transfer (set by a `Protocol`). */
 export interface TransferProgress {
-  file_name: string;
-  percent: number;
-  bytes: number;
-  /** Size of the file; 0 while not known. */
-  total: number;
-  /** Effective baud rate in bit/s; 0 while not known. */
-  baud: number;
-  /** The file is being prepared (its checksum computed) and nothing has gone out yet. */
-  preparing: boolean;
+	file_name: string;
+	percent: number;
+	bytes: number;
+	/** Size of the file; 0 while not known. */
+	total: number;
+	/** Effective baud rate in bit/s; 0 while not known. */
+	baud: number;
+	/** The file is being prepared (its checksum computed) and nothing has gone out yet. */
+	preparing: boolean;
 }
 
 /**
@@ -1434,73 +1426,73 @@ export interface TransferProgress {
  * (`Command::ListHardware`, `DeviceFactory::hardware`).
  */
 export interface Hardware {
-  /** Serial ports by name ("COM3", "/dev/ttyUSB0"). */
-  serial_ports: string[];
-  /** AATiS USB modems. */
-  modems: string[];
-  /** Sound cards for recording and playing (the soundmodem). */
-  sound_inputs: string[];
-  sound_outputs: string[];
-  /** AX.25 interfaces of the Linux kernel. */
-  interfaces: Interface[];
-  /**
-   * The operating system of the core's computer as Rust names it
-   * (`std::env::consts::OS`: "windows", "linux", "macos"): which kinds of device it can
-   * run and how it names serial ports. Empty: a core of before that did not tell it.
-   */
-  system?: string;
+	/** Serial ports by name ("COM3", "/dev/ttyUSB0"). */
+	serial_ports: string[];
+	/** AATiS USB modems. */
+	modems: string[];
+	/** Sound cards for recording and playing (the soundmodem). */
+	sound_inputs: string[];
+	sound_outputs: string[];
+	/** AX.25 interfaces of the Linux kernel. */
+	interfaces: Interface[];
+	/**
+	 * The operating system of the core's computer as Rust names it
+	 * (`std::env::consts::OS`: "windows", "linux", "macos"): which kinds of device it can
+	 * run and how it names serial ports. Empty: a core of before that did not tell it.
+	 */
+	system?: string;
 }
 
 /** A client with a key of its own (`Event::Clients`). */
 export interface RemoteClient {
-  name: string;
-  /** When its key was made (as the core wrote it down). */
-  created: string;
-  /** When it last connected (RFC 3339, UTC); empty: never, or an older core. */
-  last?: string;
-  /** Connected now. */
-  connected?: boolean;
+	name: string;
+	/** When its key was made (as the core wrote it down). */
+	created: string;
+	/** When it last connected (RFC 3339, UTC); empty: never, or an older core. */
+	last?: string;
+	/** Connected now. */
+	connected?: boolean;
 }
 
 /** The core's link to a relay (`Event::Clients`). */
 export interface RelayInfo {
-  /** The relay's address as set; empty: off. */
-  url: string;
-  /** The core's ID at the relay; empty: none yet (made when the relay is first used). */
-  core_id?: string;
-  /** Logged in at the relay. */
-  online?: boolean;
-  /** Why the last attempt failed. */
-  error?: string;
+	/** The relay's address as set; empty: off. */
+	url: string;
+	/** The core's ID at the relay; empty: none yet (made when the relay is first used). */
+	core_id?: string;
+	/** Logged in at the relay. */
+	online?: boolean;
+	/** Why the last attempt failed. */
+	error?: string;
 }
 
 /** How other computers reach the core directly, not through a relay (`Event::Clients`). */
 export interface Reach {
-  /**
-   * The address set for other computers (`general.listen` with its port, "0.0.0.0:7040");
-   * empty: this computer only.
-   */
-  listen?: string;
-  /** Listening there now. */
-  listening?: boolean;
-  /** Why it does not (it tries again a while later). */
-  error?: string;
-  /** The addresses of the core's computer at which others reach it ("192.168.0.34"). */
-  addresses?: string[];
-  /** The port it listens on (0: none). */
-  port?: number;
-  /** Given on the core's command line (`--listen`): the setting does not change it. */
-  fixed?: boolean;
+	/**
+	 * The address set for other computers (`general.listen` with its port, "0.0.0.0:7040");
+	 * empty: this computer only.
+	 */
+	listen?: string;
+	/** Listening there now. */
+	listening?: boolean;
+	/** Why it does not (it tries again a while later). */
+	error?: string;
+	/** The addresses of the core's computer at which others reach it ("192.168.0.34"). */
+	addresses?: string[];
+	/** The port it listens on (0: none). */
+	port?: number;
+	/** Given on the core's command line (`--listen`): the setting does not change it. */
+	fixed?: boolean;
 }
 
 /** A file or folder on the core's computer (`Event::Folder`). */
 export interface FolderEntry {
-  name: string;
-  /** A folder (else a file). */
-  folder?: boolean;
-  size?: number;
-  /** Last changed, `YYYY-MM-DD HH:MM` local time of the core (empty: not known). */
-  modified?: string;
+	name: string;
+	/** A folder (else a file). */
+	folder?: boolean;
+	size?: number;
+	/** Last changed, `YYYY-MM-DD HH:MM` local time of the core (empty: not known). */
+	modified?: string;
 }
 
 /**
@@ -1509,19 +1501,19 @@ export interface FolderEntry {
  * its width.
  */
 export interface JournalLine {
-  /** The number of the line, counting all lines of the channel's journal. */
-  no: number;
-  /** The text, in the pieces it was written in. */
-  runs: JournalRun[];
-  /**
-   * When the line was ended (seconds since 1970, UTC); None: the last line, open, the
-   * cursor on it.
-   */
-  end: number | null;
-  /** The line starts a status line of this kind. */
-  mark: LineMark | null;
-  /** The line is a line of a mailbox's message list. */
-  list: boolean;
+	/** The number of the line, counting all lines of the channel's journal. */
+	no: number;
+	/** The text, in the pieces it was written in. */
+	runs: JournalRun[];
+	/**
+	 * When the line was ended (seconds since 1970, UTC); None: the last line, open, the
+	 * cursor on it.
+	 */
+	end: number | null;
+	/** The line starts a status line of this kind. */
+	mark: LineMark | null;
+	/** The line is a line of a mailbox's message list. */
+	list: boolean;
 }
 
 /**
@@ -1529,112 +1521,112 @@ export interface JournalLine {
  * consoles (those come page by page, `Command::JournalPage`).
  */
 export interface Snapshot {
-  settings: Settings;
-  /** Counts the changes of the settings (`Command::Settings`). */
-  revision: number;
-  /** The ports, by number. */
-  ports: PortSnapshot[];
-  /** The connection channels, channel 1 first (the monitor has none). */
-  channels: ChannelSnapshot[];
-  /**
-   * All stations of the station database, as `Event::Stations` tells them at the
-   * start: for a client that comes later (None: a core before 4.0.4036).
-   */
-  stations?: Station[] | null;
+	settings: Settings;
+	/** Counts the changes of the settings (`Command::Settings`). */
+	revision: number;
+	/** The ports, by number. */
+	ports: PortSnapshot[];
+	/** The connection channels, channel 1 first (the monitor has none). */
+	channels: ChannelSnapshot[];
+	/**
+	 * All stations of the station database, as `Event::Stations` tells them at the
+	 * start: for a client that comes later (None: a core before 4.0.4036).
+	 */
+	stations?: Station[] | null;
 }
 
 /** How the core runs (`Event::CoreState`). */
 export type CoreRun =
-  /** Started by a window, it ends after the last one has gone. */
-  | "window"
-  /** It goes on running without a window (started by hand, or kept running). */
-  | "background"
-  /** As a service of the system or of the user. */
-  | "service";
+	/** Started by a window, it ends after the last one has gone. */
+	| 'window'
+	/** It goes on running without a window (started by hand, or kept running). */
+	| 'background'
+	/** As a service of the system or of the user. */
+	| 'service';
 
 /** State of a connection. */
-export type ConnStatus = "Disconnected" | "Disconnecting" | "Connecting" | "Connected";
+export type ConnStatus = 'Disconnected' | 'Disconnecting' | 'Connecting' | 'Connected';
 
 /** The state of a link as the status bar shows it. */
 export interface LinkFlags {
-  phase: LinkPhase;
-  /** The own side is busy. */
-  busy: boolean;
-  /** The other station is busy. */
-  remote_busy: boolean;
+	phase: LinkPhase;
+	/** The own side is busy. */
+	busy: boolean;
+	/** The other station is busy. */
+	remote_busy: boolean;
 }
 
 /** The figures of Paxon's own AX.25 layer for a link (see `ax25::LinkInfo`). */
 export interface L2Stats {
-  /** Smoothed round trip time and T1, in ms. */
-  srtt: number;
-  t1: number;
-  /** I frames sent (the repeated ones included), sent again, received in sequence. */
-  i_sent: number;
-  i_resent: number;
-  i_received: number;
-  /** REJ and SREJ frames received. */
-  rejects: number;
-  /** The other station is a DAMA master. */
-  dama: boolean;
+	/** Smoothed round trip time and T1, in ms. */
+	srtt: number;
+	t1: number;
+	/** I frames sent (the repeated ones included), sent again, received in sequence. */
+	i_sent: number;
+	i_resent: number;
+	i_received: number;
+	/** REJ and SREJ frames received. */
+	rejects: number;
+	/** The other station is a DAMA master. */
+	dama: boolean;
 }
 
 /** An AX.25 interface of the kernel. */
 export interface Interface {
-  /** "ax0" */
-  name: string;
-  /** Its call ("DB0XYZ-10"); `None` if it cannot be read. */
-  call: string | null;
-  mtu: number | null;
-  up: boolean;
+	/** "ax0" */
+	name: string;
+	/** Its call ("DB0XYZ-10"); `None` if it cannot be read. */
+	call: string | null;
+	mtu: number | null;
+	up: boolean;
 }
 
 /** Text of one kind written in one second, part of a `JournalLine`. */
 export interface JournalRun {
-  kind: OutputKind;
-  /** Seconds since 1970, UTC. */
-  time: number;
-  text: string;
+	kind: OutputKind;
+	/** Seconds since 1970, UTC. */
+	time: number;
+	text: string;
 }
 
 /** A port as its events last told it. */
 export interface PortSnapshot {
-  port: PortId;
-  status: DeviceStatus;
-  /** What the device says beyond its status (`Event::PortStatus`). */
-  detail: string;
-  info: PortInfo | null;
-  /** The radio ports of a link port (`Event::RadioPorts`). */
-  radio: RadioPorts | null;
+	port: PortId;
+	status: DeviceStatus;
+	/** What the device says beyond its status (`Event::PortStatus`). */
+	detail: string;
+	info: PortInfo | null;
+	/** The radio ports of a link port (`Event::RadioPorts`). */
+	radio: RadioPorts | null;
 }
 
 /** A channel as its events last told it. */
 export interface ChannelSnapshot {
-  info: ChannelInfo;
-  link: LinkStatus | null;
-  transfer: TransferProgress | null;
-  /** A transfer can be cancelled (`Event::CanCancel`). */
-  can_cancel: boolean;
-  /** The files of the send queue and how many of them wait (`Event::SendQueue`). */
-  send_queue: string[];
-  waiting: number;
-  /** Kept for a connect being entered (`Command::Reserve`). */
-  reserved: boolean;
+	info: ChannelInfo;
+	link: LinkStatus | null;
+	transfer: TransferProgress | null;
+	/** A transfer can be cancelled (`Event::CanCancel`). */
+	can_cancel: boolean;
+	/** The files of the send queue and how many of them wait (`Event::SendQueue`). */
+	send_queue: string[];
+	waiting: number;
+	/** Kept for a connect being entered (`Command::Reserve`). */
+	reserved: boolean;
 }
 
 /** What a link is busy with besides sending and receiving, for the status bar. */
 export type LinkPhase =
-  | "Normal"
-  /** A frame reject is pending. */
-  | "FrameReject"
-  /** A REJ has been sent. */
-  | "Reject"
-  /** Waiting for an acknowledgement (polling). */
-  | "Polling";
+	| 'Normal'
+	/** A frame reject is pending. */
+	| 'FrameReject'
+	/** A REJ has been sent. */
+	| 'Reject'
+	/** Waiting for an acknowledgement (polling). */
+	| 'Polling';
 
 /** What `Event::RadioPorts` told of a link port. */
 export interface RadioPorts {
-  device_name: string;
-  version: string;
-  ports: RadioPort[];
+	device_name: string;
+	version: string;
+	ports: RadioPort[];
 }
