@@ -302,6 +302,25 @@ nur die Version nimmt und das Release selbst lädt und prüft; ein AppImage oder
 ersetzen sich selbst. Ohne Dienst aktualisiert ein Fenster auf dem Rechner des Cores sich und
 seinen Core nach einem Hinweis; ohne Fenster dort startet der Core die neue Version selbst.
 
+Ohne Fenster auf seinem Rechner wird ein Core in seiner Einstellungsdatei erreichbar gemacht:
+`listen` in `[general]` der `paxon.toml` (`/var/lib/paxon/paxon.toml` beim Linux-Systemdienst,
+`%ProgramData%\Paxon NT\paxon.toml` beim Windows-Dienst, `/Library/Application
+Support/Paxon NT/paxon.toml` bei dem von macOS, sonst die oben genannte Datei des Benutzers).
+Das ist Adresse und Port, unter denen andere den Core erreichen: `"0.0.0.0:7040"` auf allen
+Netzen des Rechners, eine eigene Adresse (`"192.168.1.20:7040"`) nur in diesem Netz, 7040, wenn
+der Port fehlt, und nur dieser Rechner, wenn der Eintrag leer ist oder fehlt. Der Core folgt
+einer Änderung, während er läuft. `--listen <Adresse>` legt die Adresse stattdessen für diesen
+Lauf fest, dann wird die Einstellung nicht gelesen (`--install-service --listen` schreibt sie in
+den Aufruf des Dienstes). Jeder andere Rechner wird danach mit
+`paxon-core --add-client <Name> --qr` zugelassen (mit `--config <paxon.toml>` für eine andere
+Einstellungsdatei). Unter Linux muss der Port in der Firewall offen sein; unter Windows lässt
+die Firewall-Regel des Setups den Core in privaten Netzen und Domänennetzen durch.
+
+```toml
+[general]
+listen = "0.0.0.0:7040"
+```
+
 ### Relay (selbst betreiben)
 
 Mit `paxon-relay` erreicht ein Fenster einen Core hinter NAT: Beide verbinden sich nach außen

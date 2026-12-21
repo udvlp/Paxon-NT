@@ -83,9 +83,10 @@ pub struct General {
     /// The core started by the window goes on running when the last window has closed (its
     /// connections stay), default false: it ends with the last window
     pub core_keep_running: bool,
-    /// Where the core started by the window listens for clients ("0.0.0.0:9453": on every
+    /// Where the core listens for clients on other computers ("0.0.0.0:9453": on every
     /// network of the computer; without a port 7040, `proto::DEFAULT_PORT`); empty: only on
-    /// this computer. From its next start.
+    /// this computer. Followed while the core runs; a core started with `--listen` takes that
+    /// address instead.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub listen: String,
     /// The relay the core is reached through from outside ("wss://relay.example.org"); empty:

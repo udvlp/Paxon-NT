@@ -281,6 +281,24 @@ only the version from the core and downloads and checks the release itself; an A
 macOS app replace themselves. Without a service, a window on the core's computer updates itself
 and its core after a notice; with no window there, the core starts the new version itself.
 
+Without a window on its computer, a core is made reachable in its settings file: `listen` in
+`[general]` of `paxon.toml` (`/var/lib/paxon/paxon.toml` for the Linux system service,
+`%ProgramData%\Paxon NT\paxon.toml` for the Windows service, `/Library/Application
+Support/Paxon NT/paxon.toml` for the macOS one, else the user's file named above). It is the
+address and port others reach the core at: `"0.0.0.0:7040"` on all the computer's networks, an
+address of its own (`"192.168.1.20:7040"`) on that network only, 7040 when the port is left
+out, and only this computer when it is empty or missing. The core follows a change while it
+runs. `--listen <address>` instead fixes the address for that run, and the setting is not read
+(`--install-service --listen` writes it into the service's command line). Each other computer
+is then allowed with `paxon-core --add-client <name> --qr` (with `--config <paxon.toml>` for
+another settings file). On Linux the port must be open in the firewall; on Windows the setup's
+firewall rule lets the core through on private and domain networks.
+
+```toml
+[general]
+listen = "0.0.0.0:7040"
+```
+
 ### Relay (self-hosting)
 
 `paxon-relay` lets a window reach a core behind NAT: both connect outward to the relay, which
