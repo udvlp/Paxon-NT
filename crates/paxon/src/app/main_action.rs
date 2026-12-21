@@ -25,9 +25,6 @@ pub(crate) enum MainAction {
     /// The core switcher, Update …: a core on another computer, older than the window (not in
     /// Paxon 3).
     CoreUpdate,
-    /// Running without a window, As a service: the core of this computer set up as a service or the
-    /// service removed (not in Paxon 3).
-    CoreService,
     /// Running without a window, Stop core: the core of its own ends, with all its windows (not
     /// in Paxon 3).
     CoreStop,
@@ -73,7 +70,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 43] = [
+    pub(crate) const ALL: [MainAction; 42] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -82,7 +79,6 @@ impl MainAction {
         MainAction::CoreFavorites,
         MainAction::CoreFiles,
         MainAction::CoreUpdate,
-        MainAction::CoreService,
         MainAction::CoreStop,
         MainAction::Exit,
         MainAction::Connect,
@@ -131,7 +127,6 @@ impl MainAction {
             MainAction::CoreFavorites => main_win::CORE_FAVORITES,
             MainAction::CoreFiles => main_win::CORE_FILES,
             MainAction::CoreUpdate => main_win::CORE_UPDATE,
-            MainAction::CoreService => main_win::CORE_SERVICE,
             MainAction::CoreStop => main_win::CORE_STOP,
             MainAction::Exit => main_win::EXIT,
             MainAction::Connect => main_win::CONNECT,

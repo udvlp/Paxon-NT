@@ -257,10 +257,13 @@ paxon-core --uninstall-service | --service-status [--system|--user]
   LaunchAgent `app.paxon.core` des Benutzers ein.
 
 Das Fenster macht dasselbe im Core-Umschalter unter „Von anderen Rechnern erreichbar“ ›
-„Betrieb ohne Fenster“, „Core als Dienst“: für den Rechner (mit
-Administratorrechten, die das System abfragt; der Dienst übernimmt die Daten der Einstellungen
-des Fensters mit `--take-data <paxon.toml>`) oder für den Benutzer, und entfernt den Dienst
-wieder. Sein eigener Core endet zuvor, und das Fenster wechselt zum Core des Dienstes.
+„Betrieb ohne Fenster“, eine Wahl aus vier: Paxon läuft nur, solange ein Fenster offen ist,
+nach dem Fenster weiter bis zur Abmeldung, ab der Anmeldung des Benutzers (Dienst des
+Benutzers) oder ab dem Rechnerstart (Dienst des Rechners: mit Administratorrechten, die das
+System abfragt; der Dienst übernimmt die Daten der Einstellungen des Fensters mit
+`--take-data <paxon.toml>`). Die Seite zeigt, wie Paxon gerade läuft und was die Wahl
+bedeutet; OK oder Übernehmen richtet den gewählten Dienst ein und entfernt den bisherigen. Sein
+eigener Core endet zuvor, und das Fenster wechselt zum Core des Dienstes.
 
 Ein Fenster mit den Standardeinstellungen nimmt den laufenden Core des Systemdienstes, statt
 einen eigenen zu starten, wo es den Schlüssel des Dienstes lesen darf: unter Windows der

@@ -18,23 +18,34 @@ fn remote(r: &mut Rig) {
     r.core(CoreEvent::Message { text: String::new() });
 }
 
-/// Running without a window, As a service: only for the core of this computer (K-8); Stop
-/// core only with a core.
+/// Running without a window: the two services only for the core of this computer (K-8, V9),
+/// the way it runs now checked, what it means below; with a core on another computer the two
+/// other ways, and nothing while that runs as a service. Stop core only with a core.
 #[test]
 fn only_the_local_core_becomes_a_service() {
     use crate::forms::remote_access::id as remote;
+    use i18n::form::remote_access as t;
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    let buttons = |r: &mut Rig| {
+    // which ways can be chosen, the one checked, Stop, the note
+    let page = |r: &mut Rig| {
         r.menu(main_win::REMOTE_ACCESS_ITEM);
         let d = r.form(remote::FORM);
-        let on = (ui::enabled(r.root(d), remote::SERVICE), ui::enabled(r.root(d), remote::STOP));
+        let root = r.root(d);
+        let ways =
+            [remote::RUN_WINDOW, remote::RUN_BACKGROUND, remote::RUN_USER, remote::RUN_SYSTEM];
+        let on = ways.map(|w| ui::enabled(root, w));
+        let checked = ways.iter().position(|w| ui::checked(root, w));
+        let stop = ui::enabled(root, remote::STOP);
+        let note = crate::controls::caption(root, remote::RUN_NOTE).unwrap_or_default();
         r.close(d, DialogResult::Cancel);
-        on
+        (on, checked, stop, note)
     };
-    assert_eq!(r.action(main_win::CORE_SERVICE, "Enabled"), None, "no menu item");
-    assert!(buttons(&mut r).0);
-    let local = |r: &mut Rig, local: bool| {
+    let (on, checked, stop, note) = page(&mut r);
+    // (the computer's service takes the default settings only, which a test has not)
+    assert_eq!((on, checked, stop), ([true, true, true, false], Some(0), true));
+    assert_eq!(note, t::RUN_WINDOW_NOTE.text());
+    let link = |r: &mut Rig, local: bool| {
         *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
             address: "127.0.0.1:9453".into(),
             local,
@@ -45,10 +56,36 @@ fn only_the_local_core_becomes_a_service() {
         });
         r.core(CoreEvent::Message { text: String::new() });
     };
-    local(&mut r, true);
-    assert_eq!(buttons(&mut r), (true, true));
-    local(&mut r, false);
-    assert_eq!(buttons(&mut r), (false, true));
+    link(&mut r, true);
+    assert!(page(&mut r).2);
+    // on after the window: chosen and applied, it is the setting
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    // (as a click on it does)
+    ui::set_checked(r.root(d), remote::RUN_WINDOW, false);
+    ui::set_checked(r.root(d), remote::RUN_BACKGROUND, true);
+    r.click(d, remote::RUN_BACKGROUND);
+    let note = crate::controls::caption(r.root(d), remote::RUN_NOTE).unwrap_or_default();
+    assert_eq!(note, t::RUN_BACKGROUND_NOTE.text());
+    r.press(d, remote::OK);
+    assert!(r.app.config.general.core_keep_running);
+    assert_eq!(page(&mut r).1, Some(1));
+    // another computer: no services there, and where they are set up
+    link(&mut r, false);
+    let (on, checked, stop, note) = page(&mut r);
+    assert_eq!((on, checked, stop), ([true, true, false, false], Some(1), true));
+    assert!(note.starts_with(t::RUN_BACKGROUND_NOTE.text()), "{note}");
+    // that core runs as a service: nothing to choose
+    r.core(CoreEvent::CoreState {
+        run: paxcore::CoreRun::Service,
+        up: 60,
+        clients: 1,
+        reach: None,
+        relay: None,
+    });
+    let (on, checked, _, note) = page(&mut r);
+    assert_eq!((on, checked), ([false; 4], None));
+    assert!(!note.is_empty() && !note.contains(t::RUN_BACKGROUND_NOTE.text()), "{note}");
 }
 
 fn entry(name: &str, folder: bool, size: u64) -> FolderEntry {

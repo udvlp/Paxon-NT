@@ -34,7 +34,6 @@ pub mod id {
     pub const CORE_CONNECTION: &str = "core_connection";
     pub const REMOTE_ACCESS: &str = "remote_access";
     pub const CORE_FILES: &str = "core_files";
-    pub const CORE_SERVICE: &str = "core_service";
     pub const CORE_UPDATE: &str = "core_update";
     pub const CORE_STOP: &str = "core_stop";
     /// The core switcher's list, Manage...: the favourites (not in Paxon 3).
@@ -248,7 +247,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 // only with a core of its own, on another computer for its files (enabled by
                 // the program)
                 Action { enabled: false, ..action(id::CORE_FILES, tr(t::CORE_FILES)) },
-                action(id::CORE_SERVICE, tr(t::CORE_SERVICE)),
                 Action { enabled: false, ..action(id::CORE_UPDATE, tr(t::CORE_UPDATE)) },
                 Action { enabled: false, ..action(id::CORE_STOP, tr(t::CORE_STOP)) },
                 action(id::CORE_FAVORITES, tr(t::CORE_FAVORITES)),

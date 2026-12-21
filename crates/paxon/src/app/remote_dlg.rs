@@ -5,9 +5,12 @@
 //! relay under More) and the computers it lets in, with when they connected last: allowed in
 //! a window of its own that shows the new computer's access line as a QR code and as text
 //! ([`Command::AddClient`]), and blocked ([`Command::RemoveClient`]), by the window on the
-//! core's own computer. Running without a window: the core in the
-//! background after the window (`general.core_keep_running`), more windows on it
-//! (`general.more_windows`), the core as a service (`core_service.rs`) and stopped.
+//! core's own computer. Running without a window: how Paxon runs, one of four ways
+//! ([`Running`]: with the window, on after it with `general.core_keep_running`, as the user's
+//! or the computer's service, `core_service.rs`), how it runs now and what the way chosen
+//! means; done at OK or Apply. With a core on another computer only the first two (a
+//! setting of that core), and nothing while it runs as a service. More windows on it
+//! (`general.more_windows`) and the core stopped.
 
 use paxcore::{Command, Reach, RelayInfo, RemoteClient, RequestId};
 use widgets::Control;
@@ -20,6 +23,7 @@ use crate::forms::remote_access::id;
 use i18n::form::remote_access as t;
 
 use super::App;
+use super::core_service::Running;
 use super::dialogs::Dialog;
 use super::ui;
 use crate::Forms;
@@ -41,6 +45,28 @@ struct RemoteDialog {
     started: String,
     /// The address and the relay are shown (More).
     more: bool,
+    /// How Paxon runs, as set up when the dialog was opened (or last applied).
+    running: Running,
+    /// The name of the core on another computer the window works with (None: this computer's).
+    remote: Option<String>,
+    /// That core runs as a service: nothing to choose here.
+    remote_service: bool,
+    /// The computer's service may be chosen: the window has the default settings, which it
+    /// takes over.
+    system_allowed: bool,
+}
+
+/// The four ways and their buttons.
+const WAYS: [(&str, Running); 4] = [
+    (id::RUN_WINDOW, Running::Window),
+    (id::RUN_BACKGROUND, Running::Background),
+    (id::RUN_USER, Running::User),
+    (id::RUN_SYSTEM, Running::System),
+];
+
+/// The way chosen in `root`.
+fn chosen(root: &Control) -> Option<Running> {
+    WAYS.iter().find(|(c, _)| ui::checked(root, c)).map(|&(_, r)| r)
 }
 
 /// Allow a computer: its name, then its access line (closes with Close).
@@ -239,7 +265,67 @@ impl RemoteDialog {
     }
 
     /// The buttons for the computers only when there is something to do.
+    /// The ways that can be chosen, and what the one chosen means.
+    fn update_running(&self, root: &mut Control) {
+        let local = self.remote.is_none();
+        for (c, r) in WAYS {
+            let on = match r {
+                Running::Window | Running::Background => !self.remote_service,
+                Running::User => local,
+                Running::System => local && (self.system_allowed || self.running == r),
+            };
+            ui::set_enabled(root, c, on);
+        }
+        let note = self.running_note(chosen(root));
+        ui::set_caption(root, id::RUN_NOTE, &note);
+    }
+
+    /// What the way `to` means: how it runs then, the service that goes, and where a service
+    /// of a core on another computer is set up.
+    fn running_note(&self, to: Option<Running>) -> String {
+        use i18n::tr;
+        if let Some(name) = &self.remote
+            && self.remote_service
+        {
+            return tr!(t::RUN_REMOTE_SERVICE, name);
+        }
+        let data = paxon_core::service::system_data().to_string_lossy().into_owned();
+        let mut parts: Vec<String> = Vec::new();
+        match to {
+            Some(Running::Window) => parts.push(t::RUN_WINDOW_NOTE.text().into()),
+            Some(Running::Background) => parts.push(t::RUN_BACKGROUND_NOTE.text().into()),
+            Some(Running::User) if self.running == Running::User => {
+                parts.push(t::RUN_USER_IS.text().into())
+            }
+            Some(Running::User) => parts.push(t::RUN_USER_NOTE.text().into()),
+            Some(Running::System) if self.running == Running::System => {
+                parts.push(tr!(t::RUN_SYSTEM_IS, &data))
+            }
+            Some(Running::System) => {
+                parts.push(tr!(t::RUN_SYSTEM_NOTE, &data));
+                if let Some(group) = service_group() {
+                    parts.push(tr!(t::RUN_SYSTEM_GROUP, group));
+                }
+                if cfg!(target_os = "macos") {
+                    parts.push(t::RUN_SYSTEM_NO_SOUND.text().into());
+                }
+            }
+            None => {}
+        }
+        if self.remote.is_none()
+            && self.running.scope().is_some()
+            && to.is_some_and(|to| to != self.running)
+        {
+            parts.push(t::RUN_REMOVE.text().into());
+        }
+        if let Some(name) = &self.remote {
+            parts.push(tr!(t::RUN_REMOTE, name));
+        }
+        parts.join(" ")
+    }
+
     fn update(&self, root: &mut Control) {
+        self.update_running(root);
         let can = self.cannot.is_none();
         let selected = self.selected(root).is_some();
         for c in [id::CLIENTS_LABEL, id::CLIENTS, id::ALLOW] {
@@ -271,11 +357,43 @@ impl RemoteDialog {
     }
 }
 
-/// The settings of the dialog `root` into the program's and the core's.
-fn apply(app: &mut App, root: &Control) {
+/// The group whose members work with the computer's service (K-11), where there is one.
+fn service_group() -> Option<&'static str> {
+    if cfg!(target_os = "macos") {
+        Some(paxon_core::service::MAC_ACCOUNT)
+    } else if cfg!(target_os = "linux") {
+        Some(paxon_core::service::LINUX_ACCOUNT)
+    } else {
+        None
+    }
+}
+
+impl RemoteDialog {
+    /// The settings of the dialog `root` into the program's and the core's; the way Paxon
+    /// runs on this computer changed when another one is chosen.
+    fn apply(&mut self, app: &mut App, root: &Control) {
+        let to = chosen(root);
+        apply(app, root, to);
+        if let Some(to) = to
+            && self.remote.is_none()
+            && to != self.running
+        {
+            app.change_running(self.running, to);
+            self.running = to;
+        }
+    }
+}
+
+/// The settings of the dialog `root` into the program's and the core's, with the way `to`
+/// (on after the window or not).
+fn apply(app: &mut App, root: &Control, to: Option<Running>) {
     let listen = listen_of(root);
     let relay = relay_of(root).unwrap_or_else(|| app.config.general.relay.clone());
-    let keep_running = ui::checked(root, id::KEEP_RUNNING);
+    let keep_running = match to {
+        Some(Running::Window) => false,
+        Some(Running::Background) => true,
+        _ => app.config.general.core_keep_running,
+    };
     let more_windows = ui::checked(root, id::MORE_WINDOWS);
     let g = &mut app.config.general;
     let new = (listen, relay, keep_running, more_windows);
@@ -324,11 +442,10 @@ impl Dialog for RemoteDialog {
             }
             // applied at once, and how the core is reached then asked for
             Event::Click(n) if n == id::APPLY && relay_of(cx.root()).is_some() => {
-                apply(app, cx.root());
+                self.apply(app, cx.root());
                 let request = app.new_request();
                 app.core.send(Command::ListClients { request });
             }
-            Event::Click(n) if n == id::SERVICE => app.ask_core_service(forms, cx),
             // the windows close when the core has ended (`core_ended`)
             Event::Click(n) if n == id::STOP => {
                 let sent = app.core.send(Command::Shutdown { keep_links: true });
@@ -349,7 +466,7 @@ impl Dialog for RemoteDialog {
     }
 
     fn closed(
-        self: Box<Self>,
+        mut self: Box<Self>,
         app: &mut App,
         _: &Forms,
         _: &mut Context,
@@ -357,7 +474,7 @@ impl Dialog for RemoteDialog {
         root: &mut Control,
     ) {
         if result == DialogResult::Ok {
-            apply(app, root);
+            self.apply(app, root);
         }
     }
 }
@@ -389,11 +506,36 @@ impl App {
         let more = !usual(&listen, &g.relay);
         ui::set_checked(&mut d, id::RELAY, !self.config.general.relay.is_empty());
         ui::set_text(&mut d, id::RELAY_URL, &self.config.general.relay);
-        ui::set_checked(&mut d, id::KEEP_RUNNING, self.config.general.core_keep_running);
         ui::set_checked(&mut d, id::MORE_WINDOWS, self.config.general.more_windows);
-        // the service for the core of this computer, stopped only when there is one
+        // how Paxon runs: here as set up, on another computer as its setting and state say
         let link = self.core.link_state();
-        ui::set_enabled(&mut d, id::SERVICE, link.as_ref().is_none_or(|l| l.local));
+        let remote = link
+            .as_ref()
+            .is_some_and(|l| !l.local)
+            .then(|| self.remote_core_name().unwrap_or_default());
+        let state = self.ui.core_state.state.as_ref();
+        let keep = self.config.general.core_keep_running;
+        let running =
+            if remote.is_some() { Running::without_service(keep) } else { Running::here(keep) };
+        let remote_service =
+            remote.is_some() && state.is_some_and(|s| s.run == paxcore::CoreRun::Service);
+        if !remote_service {
+            let c = WAYS.iter().find(|(_, r)| *r == running).map_or(id::RUN_WINDOW, |(c, _)| c);
+            ui::set_checked(&mut d, c, true);
+        }
+        if let Some(name) = &remote {
+            ui::set_caption(&mut d, id::RUN_HEAD, &i18n::tr!(t::RUN_HEAD_AT, name));
+        }
+        let connected = link.as_ref().is_some_and(|l| l.connected);
+        let now = match state {
+            _ if !connected => Some(i18n::main::STATE_LOST.text().to_string()),
+            Some(s) => Some(super::core_state::run_line(s, std::time::Instant::now())),
+            None => None,
+        };
+        let now = now.map(|n| i18n::tr!(t::RUN_NOW, &n)).unwrap_or_default();
+        ui::set_caption(&mut d, id::RUN_NOW, &now);
+        let system_allowed =
+            self.config_path.as_ref().is_some_and(|p| crate::link::service_settings(p).is_some());
         ui::set_enabled(&mut d, id::STOP, link.is_some());
         // keys only for the core on this computer
         let elsewhere = self.core.link_state().is_some_and(|l| !l.local);
@@ -411,6 +553,10 @@ impl App {
             told: false,
             started: listen,
             more,
+            running,
+            remote,
+            remote_service,
+            system_allowed,
         };
         dialog.update(&mut d);
         self.dialogs.show_modal(cx, d, dialog);

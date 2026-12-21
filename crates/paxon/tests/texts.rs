@@ -346,6 +346,47 @@ fn every_text_fits_its_control() {
     assert!(found.is_empty(), "texts wider than their controls:\n  {}", found.join("\n  "));
 }
 
+/// The note of Running without a window, which the program writes, fits in its longest forms:
+/// the computer's service on macOS (its data, the group, no microphone, the user's service
+/// removed), and the way of a core on another computer with a long name.
+#[test]
+fn the_longest_notes_of_the_running_page_fit() {
+    use i18n::form::remote_access as t;
+    use paxon::forms::remote_access::id;
+    let mut found = Vec::new();
+    let mut sets = vec![(" (Selawik)", fonts().with_selawik())];
+    if fonts().has_segoe() {
+        sets.push((" (Segoe UI)", fonts()));
+    }
+    for (what, fonts) in &sets {
+        each_language_in(fonts, |lang, fonts, forms| {
+            let form = &forms.iter().find(|(n, _)| n == id::FORM).unwrap().1;
+            let note = form.find(id::RUN_NOTE).unwrap();
+            let f = |id: i18n::Id, arg: &str| i18n::format(id.text_in(lang), &[arg.into()]);
+            let system = [
+                f(t::RUN_SYSTEM_NOTE, "/Library/Application Support/Paxon NT"),
+                f(t::RUN_SYSTEM_GROUP, "_paxon"),
+                t::RUN_SYSTEM_NO_SOUND.text_in(lang).to_string(),
+                t::RUN_REMOVE.text_in(lang).to_string(),
+            ];
+            let remote = [
+                t::RUN_BACKGROUND_NOTE.text_in(lang).to_string(),
+                f(t::RUN_REMOTE, "Funkraum-Keller-2"),
+            ];
+            for text in [system.join(" "), remote.join(" ")] {
+                let mut c = note.clone();
+                if let Kind::Label(l) = &mut c.kind {
+                    l.caption = text;
+                }
+                if let Some(o) = overflow(&c, &c.face(fonts)) {
+                    found.push(format!("{}{what}: {o}", code(lang)));
+                }
+            }
+        });
+    }
+    assert!(found.is_empty(), "notes wider than their label:\n  {}", found.join("\n  "));
+}
+
 /// Fails unless each finding of `found` is allowed: it starts with the first and contains the
 /// second text of an entry of `allowed`; and unless each entry still allows a finding.
 fn check(found: &[String], allowed: impl IntoIterator<Item = (String, String)>, what: &str) {

@@ -4,7 +4,8 @@
 //! policy of the public relay; another relay under More), and the computers the core lets
 //! in, with when they connected last (allowed and blocked here, on the core's own computer).
 //! Running without a
-//! window: the core in the background after the window, as a service, and stopped.
+//! window: one choice how Paxon runs (with the window, on after it, as the user's service, as
+//! the computer's service), how it runs now and what the choice means; and stopped.
 
 use super::dsl::{B, button, cancel, check, ctl, edit, label, ok, radio, tab_page, tabs, window};
 use i18n::Language;
@@ -39,11 +40,21 @@ pub mod id {
     pub const ALLOW: &str = "allow";
     pub const REMOVE: &str = "remove";
     pub const NOTE: &str = "note";
-    pub const BACKGROUND_NOTE: &str = "background_note";
-    pub const KEEP_RUNNING: &str = "keep_running";
+    /// "Paxon runs on this computer …", the head of the four choices.
+    pub const RUN_HEAD: &str = "run_head";
+    /// Only while a window is open.
+    pub const RUN_WINDOW: &str = "run_window";
+    /// On after the window, until the logout.
+    pub const RUN_BACKGROUND: &str = "run_background";
+    /// From the login, as the user's service.
+    pub const RUN_USER: &str = "run_user";
+    /// From the computer's start, as its service.
+    pub const RUN_SYSTEM: &str = "run_system";
+    /// How it runs now, as the core tells it.
+    pub const RUN_NOW: &str = "run_now";
+    /// What the chosen way means.
+    pub const RUN_NOTE: &str = "run_note";
     pub const MORE_WINDOWS: &str = "more_windows";
-    pub const SERVICE: &str = "service";
-    pub const SERVICE_NOTE: &str = "service_note";
     pub const STOP: &str = "stop";
     pub const STOP_NOTE: &str = "stop_note";
     pub const OK: &str = "ok";
@@ -143,12 +154,17 @@ fn access(lang: Language) -> Vec<B> {
 fn background(lang: Language) -> Vec<B> {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     vec![
-        label(id::BACKGROUND_NOTE, tr(t::BACKGROUND_NOTE)).transparent().wrap().at(8, 10, 464, 32),
-        check(id::KEEP_RUNNING, tr(t::KEEP_RUNNING)).at(8, 50, 464, 17).tab(0),
-        check(id::MORE_WINDOWS, tr(t::MORE_WINDOWS)).at(8, 72, 464, 17).tab(1),
-        button(id::SERVICE, tr(t::SERVICE)).at(8, 104, 160, 23).tab(2),
-        label(id::SERVICE_NOTE, tr(t::SERVICE_NOTE)).transparent().wrap().at(176, 104, 296, 32),
-        button(id::STOP, tr(t::STOP)).at(8, 144, 160, 23).tab(3),
-        label(id::STOP_NOTE, tr(t::STOP_NOTE)).transparent().wrap().at(176, 144, 296, 32),
+        // (the program names the core on another computer)
+        label(id::RUN_HEAD, tr(t::RUN_HEAD)).transparent().at(8, 10, 464, 13),
+        radio(id::RUN_WINDOW, tr(t::RUN_WINDOW)).at(16, 30, 456, 17).tab(0),
+        radio(id::RUN_BACKGROUND, tr(t::RUN_BACKGROUND)).at(16, 52, 456, 17).tab(1),
+        radio(id::RUN_USER, tr(t::RUN_USER)).at(16, 74, 456, 17).tab(2),
+        radio(id::RUN_SYSTEM, tr(t::RUN_SYSTEM)).at(16, 96, 456, 17).tab(3),
+        // (filled by the program)
+        label(id::RUN_NOW, String::new()).transparent().at(8, 124, 464, 13),
+        label(id::RUN_NOTE, String::new()).transparent().wrap().at(8, 145, 464, 80),
+        check(id::MORE_WINDOWS, tr(t::MORE_WINDOWS)).at(8, 235, 464, 17).tab(4),
+        button(id::STOP, tr(t::STOP)).at(8, 268, 160, 23).tab(5),
+        label(id::STOP_NOTE, tr(t::STOP_NOTE)).transparent().wrap().at(176, 268, 296, 32),
     ]
 }

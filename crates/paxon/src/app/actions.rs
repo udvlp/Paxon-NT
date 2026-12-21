@@ -437,7 +437,6 @@ impl App {
             A::CoreFavorites => self.open_core_favorites(forms, cx),
             A::CoreFiles => self.open_core_files(forms, cx, None),
             A::CoreUpdate => self.ask_core_update(forms, cx),
-            A::CoreService => self.ask_core_service(forms, cx),
             // the windows close when the core has ended (`core_ended`)
             A::CoreStop => drop(self.core.send(Command::Shutdown { keep_links: true })),
             A::Find => self.open_find(forms, cx),

@@ -73,6 +73,22 @@ fn reach_text(r: &Reach) -> String {
     }
 }
 
+/// How the core runs, since when and with how many windows, as it told it in `s`: "läuft als
+/// Dienst · seit 3 Tagen · 2 Fenster".
+pub(super) fn run_line(s: &CoreState, now: Instant) -> String {
+    let run = match s.run {
+        CoreRun::Window => t::STATE_WINDOW,
+        CoreRun::Background => t::STATE_BACKGROUND,
+        CoreRun::Service => t::STATE_SERVICE,
+    };
+    let up = s.up + now.saturating_duration_since(s.at).as_secs();
+    let windows = match s.clients {
+        1 => t::STATE_WINDOW_ONE.text().to_string(),
+        n => i18n::tr!(t::STATE_WINDOWS, n),
+    };
+    format!("{} · {} · {windows}", run.text(), since(up))
+}
+
 /// The lines of the overview of the core `name` of the version `program` (empty: not known):
 /// its name and version; how it runs, since when, its windows; how others reach it and its
 /// relay. Without a connection: that, instead of how it runs.
@@ -93,17 +109,7 @@ pub(super) fn lines(
         return lines;
     }
     let Some(s) = state else { return lines };
-    let run = match s.run {
-        CoreRun::Window => t::STATE_WINDOW,
-        CoreRun::Background => t::STATE_BACKGROUND,
-        CoreRun::Service => t::STATE_SERVICE,
-    };
-    let up = s.up + now.saturating_duration_since(s.at).as_secs();
-    let windows = match s.clients {
-        1 => t::STATE_WINDOW_ONE.text().to_string(),
-        n => i18n::tr!(t::STATE_WINDOWS, n),
-    };
-    lines.push(format!("{} · {} · {windows}", run.text(), since(up)));
+    lines.push(run_line(s, now));
     let mut far = s.reach.as_ref().map(reach_text).into_iter().collect::<Vec<_>>();
     if let Some(r) = &s.relay {
         far.push(

@@ -240,10 +240,13 @@ paxon-core --uninstall-service | --service-status [--system|--user]
   user's LaunchAgent `app.paxon.core`.
 
 The window does the same in the core switcher's Reachable from other computers › Running
-without a window, As a service: for the computer (administrator rights,
-which the system asks for; the service takes over the data of the window's settings with
-`--take-data <paxon.toml>`) or for the user, and removes the service again. Its own core ends
-first, and the window goes over to the service's core.
+without a window, one choice of four: Paxon runs only while a window is open, on after the
+window until the logout, from the user's login (the user's service) or from the computer's
+start (the computer's service: administrator rights, which the system asks for; the service
+takes over the data of the window's settings with `--take-data <paxon.toml>`). The page shows
+how Paxon runs now and what the choice means; OK or Apply sets up the service chosen and
+removes the one before. Its own core ends first, and the window goes over to the service's
+core.
 
 A window with the default settings takes the running core of the system service instead of
 starting one of its own, where it may read the service's key: on Windows the user who set up
