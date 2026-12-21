@@ -5,6 +5,19 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4043 (Build 4043, 2026-12-21)
+
+Changes since 4.0.4042.
+
+- Console: a right click beside the selected text keeps the selection, so that Copy in the
+  context menu still finds it; without a selection the right click places the caret as before.
+- Typing while a console has the focus goes to the input line, which takes the focus; on the
+  lines of a mailbox list R, E and Space still mark the messages.
+- Core without a window: a key added as root for the service
+  (`sudo paxon-core --config /var/lib/paxon/paxon.toml --add-client NAME`) stays readable by
+  the service, which said "The other computer does not know this key" before. Settings
+  written as root keep their owner as well.
+
 ## Paxon NT 4.0.4042 (Build 4042, 2026-12-21)
 
 Changes since 4.0.4041.

@@ -9,7 +9,7 @@
 > Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.20, das für
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
-* **Version:** 4.0.4042 (setzt Paxon 3.20 fort)
+* **Version:** 4.0.4043 (setzt Paxon 3.20 fort)
 * **Plattformen:** Windows (x64; Windows 7 SP1 und neuer als 32-Bit-Ausgabe), macOS
   (Universal), Linux (x64, arm64, 32-Bit-x86 und 32-Bit-ARM); keine Administratorrechte nötig
 * **Sprache:** Rust, eigene, in Software gezeichnete Widget-Schicht (dieselben Pixel auf jedem System)
@@ -378,7 +378,7 @@ zuerst durchsucht wird; `PAXON_FONTS_ONLY=1` lässt die Schriften des Systems we
 nur mit den eingebauten).
 
 Die Produktversion wird nur in der `Cargo.toml` im Wurzelverzeichnis festgelegt (`version` in
-`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4042); `crates/paxon-core/src/version.rs` und
+`[workspace.package]`, MAJOR.MINOR.BUILD, derzeit 4.0.4043); `crates/paxon-core/src/version.rs` und
 die Paketierungsskripte (`packaging/version.sh`, `version.ps1`) lesen sie dort. Eine neue Version
 ändert auch `Cargo.lock` (`cargo metadata` oder jeder Build ohne `--locked` schreibt sie).
 
@@ -429,8 +429,8 @@ stellt einen Kernel im Speicher bereit), kann aber die DLL nicht laden. Ist
 
 Skripte in `packaging/` (ein Verzeichnis je System), Ausgabe in `out/` (bereitgestellte Dateien
 in `out/stage`). `<version>` und `<release>` sind die Release-Version VERSION.BUILD aus
-der `Cargo.toml` im Wurzelverzeichnis (4.0.4042); nur die Windows-Programme tragen die vierteilige
-Dateiversion (4.0.0.4042).
+der `Cargo.toml` im Wurzelverzeichnis (4.0.4043); nur die Windows-Programme tragen die vierteilige
+Dateiversion (4.0.0.4043).
 
 | System | Befehl | Ergebnis |
 |---|---|---|
@@ -514,7 +514,7 @@ gestartet): 27 Dateien und `SHA256SUMS.txt`. Das Relay erscheint getrennt davon 
 `.github/workflows/relay.yml` (Tags `relay-v<Version>`).
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
-(die Version in `Cargo.toml`, derzeit `v4.0.4042`) führt die Prüfungen aus, signiert (Certum
+(die Version in `Cargo.toml`, derzeit `v4.0.4043`) führt die Prüfungen aus, signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` (jede darin genannte Datei mit ihrer
 Build-Herkunft beglaubigt, `gh attestation verify <datei> --repo udvlp/Paxon-NT`) und den
