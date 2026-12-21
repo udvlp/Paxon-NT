@@ -13,8 +13,9 @@ pub fn text_kind_names() -> Vec<String> {
         .iter()
         .map(|n| n.text().to_string())
         .collect();
-    // te_1..te_0: `TEN_N` with n and n % 10
-    names.extend((1..=10).map(|n| i18n::tr!(T::TEN_N, n, n % 10)));
+    // te_1..te_9: `TEN_N` with n twice; te_0 has no key of its own (Ctrl+0 is the font's 100 %)
+    names.extend((1..=9).map(|n| i18n::tr!(T::TEN_N, n, n)));
+    names.push(T::TEN_TEN.text().to_string());
     names
 }
 

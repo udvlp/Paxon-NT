@@ -824,8 +824,8 @@ mod tests {
         assert_eq!(names.len(), 14);
         assert_eq!(names[0], "Begrüßung");
         assert_eq!(names[4], "Textbaustein 1 (Strg+1)");
-        // `TEN_N` with 10 and 10 % 10
-        assert_eq!(names[13], "Textbaustein 10 (Strg+0)");
+        // Ctrl+0 is the font's 100 %
+        assert_eq!(names[13], "Textbaustein 10");
     }
 
     /// The dialog as the program opens it.

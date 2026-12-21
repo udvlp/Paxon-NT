@@ -490,6 +490,7 @@ ten-end = "Au revoir (//Q)"
 ten-info = "Information sur la station (//I)"
 ten-news = "Nouveautés (//NE)"
 ten-n = "Texte prédéfini {} (Ctrl+{})"
+ten-ten = "Texte prédéfini 10"
 
 [texts]
 default-connect-text = "\rBonjour %n...\r"

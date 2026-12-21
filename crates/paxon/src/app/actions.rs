@@ -539,6 +539,17 @@ impl App {
                 return Some(Flow::UsedUp);
             }
         }
+        // Ctrl+0: back to 100 % (the text block of 0 only with Shift, into the input line)
+        if ctrl && key == Key::Char('0') {
+            self.zoom_to(cx, 100);
+            return Some(Flow::UsedUp);
+        }
+        // Ctrl with the key left of 1 (^ on German, ` on US keyboards): the core switcher's
+        // list, as F10 and the arrow keys open it
+        if key == Key::LeftOfOne {
+            cx.open_bar_menu(main_win::CORE_MENU);
+            return Some(Flow::UsedUp);
+        }
         let no = self.model.active;
         let console = self.console_of(no);
         let console_focused = cx.root().find(&console).is_some_and(|c| c.ui.focused);
@@ -758,7 +769,8 @@ impl App {
         crate::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
     }
 
-    /// Ctrl+1..9, 0: the text block of the key, sent on the connection.
+    /// Ctrl+1..9: the text block of the key, sent on the connection (Ctrl+0 is the font's
+    /// 100 %).
     fn send_text_block(&mut self, no: usize, key: char) {
         let Some(channel) = ChannelNo::new(no).filter(|_| self.has_connection(no)) else {
             return;

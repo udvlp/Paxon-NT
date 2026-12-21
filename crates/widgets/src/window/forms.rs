@@ -304,6 +304,14 @@ impl<'a> Context<'a> {
         s.interaction.focused_name(&s.root).map(str::to_string)
     }
 
+    /// Opens the menu of the menu bar item `name` of the event's form as the keys do, see
+    /// `Interaction::open_bar_menu`.
+    pub fn open_bar_menu(&mut self, name: &str) -> bool {
+        let fonts = self.fonts;
+        let Some(s) = self.forms.get_mut(self.form) else { return false };
+        s.interaction.open_bar_menu(&mut s.root, fonts, name)
+    }
+
     /// Opens the context menu `name` on the event's form at (`x`, `y`) (form
     /// coordinates; `context_point` for the place asked for), see `Interaction::popup`.
     pub fn popup(&mut self, name: &str, x: i32, y: i32) -> bool {
@@ -401,6 +409,13 @@ impl<'f> Harness<'f> {
     /// Whether form `id` shows a context menu (`Context::popup_menu`).
     pub fn popup_open(&self, id: FormId) -> bool {
         self.forms.slots.iter().any(|s| s.id == id && s.interaction.menus.is_popup())
+    }
+
+    /// How many menus form `id` shows open (a bar item's menu and its submenus, or a context
+    /// menu and its submenus).
+    pub fn menus_open(&self, id: FormId) -> usize {
+        let s = self.forms.slots.iter().find(|s| s.id == id);
+        s.map_or(0, |s| s.interaction.menus.popup_rects().len())
     }
 
     /// The names of the open forms, in the order they were opened.

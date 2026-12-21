@@ -491,6 +491,7 @@ ten-end = "Commiato (//Q)"
 ten-info = "Info sulla stazione (//I)"
 ten-news = "Novità (//NE)"
 ten-n = "Macro di testo {} (Ctrl+{})"
+ten-ten = "Macro di testo 10"
 
 [texts]
 default-connect-text = "\rCiao %n...\r"

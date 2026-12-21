@@ -14,7 +14,7 @@ use winit::window::WindowButtons;
 
 use super::forms::Forms;
 use super::input::{
-    char_of, has_caret, hit_test, named_key, printable, text_allowed, text_cursor_at,
+    char_of, has_caret, hit_test, left_of_one, named_key, printable, text_allowed, text_cursor_at,
 };
 use super::paint::blit;
 use super::placement::{onto_monitor, place, saved_scale, share_of, window_buttons};
@@ -453,6 +453,14 @@ fn keys_and_text() {
     if !cfg!(target_os = "macos") {
         assert!(text_allowed(Mods { ctrl: true, alt: true, ..Mods::default() }));
     }
+    // the key left of 1 by its place, with Ctrl (also with Shift), not with Alt or alone
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    let left_of_1 = PhysicalKey::Code(KeyCode::Backquote);
+    assert_eq!(left_of_one(left_of_1, ctrl), Some(Key::LeftOfOne));
+    assert_eq!(left_of_one(left_of_1, Mods { shift: true, ..ctrl }), Some(Key::LeftOfOne));
+    assert_eq!(left_of_one(left_of_1, Mods { alt: true, ..ctrl }), None);
+    assert_eq!(left_of_one(left_of_1, Mods::default()), None);
+    assert_eq!(left_of_one(PhysicalKey::Code(KeyCode::Digit1), ctrl), None);
     // the display's scale as it is, 125 % and 150 % too
     assert_eq!(Scale::from_factor(1.25).dpi(), 120);
     assert_eq!(Scale::from_factor(1.5).dpi(), 144);

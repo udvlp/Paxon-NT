@@ -488,6 +488,7 @@ ten-end = "Despedida (//Q)"
 ten-info = "Información sobre la estación (//I)"
 ten-news = "Novedades (//NE)"
 ten-n = "Bloque de texto {} (Ctrl+{})"
+ten-ten = "Bloque de texto 10"
 
 [texts]
 default-connect-text = "\rHola %n...\r"

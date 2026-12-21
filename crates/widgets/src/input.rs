@@ -26,6 +26,9 @@ pub enum Key {
     F(u8),
     /// The menu key (`VK_APPS`): opens the context menu like Shift+F10.
     Apps,
+    /// The key left of 1, below Escape, told by its place whatever it is labelled (^ on
+    /// German, ` on US, ² on French keyboards; often a dead key); reported with Ctrl only.
+    LeftOfOne,
     Char(char),
 }
 

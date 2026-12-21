@@ -515,11 +515,17 @@ impl App {
         let d = &self.config.display;
         let Some(now) = percents.iter().position(|&p| p == d.font_percent) else { return };
         let to = (now as i64 + i64::from(steps)).clamp(0, percents.len() as i64 - 1) as usize;
-        if to == now {
+        self.zoom_to(cx, percents[to]);
+    }
+
+    /// Ctrl+0 in the main window (`percent` 100) and the steps of `zoom`: the console font at
+    /// `percent`, at once; kept in the settings.
+    pub(super) fn zoom_to(&mut self, cx: &mut Context, percent: u32) {
+        if self.config.display.font_percent == percent {
             return;
         }
         let old = self.config.clone();
-        self.config.display.font_percent = percents[to];
+        self.config.display.font_percent = percent;
         self.display_changed(cx, &old);
     }
 

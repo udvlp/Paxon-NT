@@ -1046,14 +1046,28 @@ impl MenuState {
 
     /// Opens the menu of the bar item `name` as a click does (for tests and screenshots).
     pub fn open_menu(&mut self, m: &Menus, name: &str) -> bool {
+        self.open_bar_menu(m, name, false)
+    }
+
+    /// Opens the menu of the bar item `name` as the keys do (F10 and the arrow keys): its
+    /// first entry selected, the keys at work in it. False if it has no menu to show.
+    pub fn open_menu_by_keyboard(&mut self, m: &Menus, name: &str) -> bool {
+        self.open_bar_menu(m, name, true)
+    }
+
+    fn open_bar_menu(&mut self, m: &Menus, name: &str, keyboard: bool) -> bool {
         let found = m.bars.iter().find_map(|b| {
             let e = (0..b.items.len()).find(|&i| b.item_obj(i).is_some_and(|o| o.name == name))?;
             Some((b.name().to_string(), e))
         });
         let Some((bar, e)) = found else { return false };
         let r = m.bar(&bar).unwrap().item_rects()[e];
-        self.start(m, &bar, false, (r.x, r.y), |lp, c| lp.open_bar_item(c, Some(e), false));
-        self.lp.as_ref().is_some_and(|lp| !lp.popups.is_empty())
+        self.start(m, &bar, keyboard, (r.x, r.y), |lp, c| lp.open_bar_item(c, Some(e), keyboard));
+        let open = self.lp.as_ref().is_some_and(|lp| !lp.popups.is_empty());
+        if !open {
+            self.end();
+        }
+        open
     }
 
     pub fn mouse_move(&mut self, m: &Menus, x: i32, y: i32) -> Outcome {

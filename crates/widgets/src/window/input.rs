@@ -9,7 +9,7 @@ use crate::input::{Key, Mods};
 use crate::widget::{Cursor, Kind};
 use winit::cursor::CursorIcon;
 use winit::event::KeyEvent;
-use winit::keyboard::{Key as WKey, ModifiersState, NamedKey};
+use winit::keyboard::{Key as WKey, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 
 use super::COMBO_BUTTON;
 
@@ -83,6 +83,13 @@ pub(super) fn named_key(key: &WKey) -> Option<Key> {
         NamedKey::ContextMenu => Key::Apps,
         f => Key::F(F_KEYS.iter().position(|k| k == f)? as u8 + 1),
     })
+}
+
+/// Ctrl with the key left of 1 (`Key::LeftOfOne`), told by its place: its character differs
+/// from layout to layout, and as a dead key it gives none with Ctrl. Not with Alt (AltGr).
+pub(super) fn left_of_one(key: PhysicalKey, mods: Mods) -> Option<Key> {
+    let at = key == PhysicalKey::Code(KeyCode::Backquote);
+    (at && mods.ctrl && !mods.alt).then_some(Key::LeftOfOne)
 }
 
 /// The character of a key pressed with Ctrl or Alt, in lower case and independent of Shift.

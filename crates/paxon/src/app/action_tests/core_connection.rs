@@ -220,6 +220,11 @@ fn the_switcher_tells_how_the_core_runs() {
     *r.core.link.lock().unwrap() = Some(link);
     r.event(main, AppEvent::Wake);
     assert_eq!(head(&mut r).len(), 1);
+    // Ctrl with the key left of 1 opens the list
+    assert_eq!(r.h.menus_open(main), 0);
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::LeftOfOne, ctrl)), Flow::UsedUp);
+    assert_eq!(r.h.menus_open(main), 1);
 }
 
 /// Manage: renamed, moved and removed in the dialog, written with OK only.

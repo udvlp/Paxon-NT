@@ -485,6 +485,7 @@ ten-end = "Quit text (//Q)"
 ten-info = "Information about your station (//I)"
 ten-news = "News (//NE)"
 ten-n = "Text macro {} (Ctrl+{})"
+ten-ten = "Text macro 10"
 
 [texts]
 default-connect-text = "\rHello %n...\r"

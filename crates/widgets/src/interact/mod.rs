@@ -1000,6 +1000,16 @@ impl Interaction {
         }
     }
 
+    /// Opens the menu of the menu bar item `name` as the keys do (F10 and the arrow keys): its
+    /// first entry selected; a shortcut of the program's for one menu. False if the item is
+    /// hidden or has no menu to show.
+    pub fn open_bar_menu(&mut self, root: &mut Control, fonts: &Fonts, name: &str) -> bool {
+        self.hint.input();
+        let ok = self.menus.open_menu_by_keyboard(&Menus::new(root, fonts), name);
+        self.sync(root);
+        ok
+    }
+
     /// Opens the context menu `name` of the form (one that a control owns, see
     /// `menu::Menus::popup_menu`) at (`x`, `y`) in form coordinates; e.g. in answer to
     /// `Event::ContextPopup` at `context_point`. Its chosen item comes as `Event::Click`.

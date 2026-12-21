@@ -780,6 +780,11 @@ fn ctrl_plus_minus_and_ctrl_wheel_change_the_console_font() {
     expect(&r, FONT_PERCENTS[2]);
     r.event(main, AppEvent::ZoomWheel(99));
     expect(&r, *FONT_PERCENTS.last().unwrap());
+    // Ctrl+0: back to 100 %
+    assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('0'), ctrl)), Flow::UsedUp);
+    let h = expect(&r, 100);
+    assert_eq!(height(&mut r, &console_name(1)), h);
+    r.event(main, AppEvent::ZoomWheel(99));
     // without Ctrl, or with AltGr (Ctrl+Alt), "-" is no zoom
     let alt_gr = Mods { alt: true, ..ctrl };
     assert_eq!(r.event(main, AppEvent::KeyDown(Key::Char('-'), alt_gr)), Flow::Continue);

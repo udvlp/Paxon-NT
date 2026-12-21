@@ -509,6 +509,7 @@ ten-end = "Abschied (//Q)"
 ten-info = "Info über die Station (//I)"
 ten-news = "Neuigkeiten (//NE)"
 ten-n = "Textbaustein {} (Strg+{})"
+ten-ten = "Textbaustein 10"
 
 [texts]
 default-connect-text = "\rHallo %n...\r"

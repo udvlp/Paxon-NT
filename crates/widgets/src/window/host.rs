@@ -19,7 +19,8 @@ use winit::window::{UserAttentionType, Window, WindowAttributes, WindowId};
 
 use super::forms::{Context, Forms};
 use super::input::{
-    cursor_icon, mods_of, named_key, printable, shortcut_char, text_allowed, text_cursor_at,
+    cursor_icon, left_of_one, mods_of, named_key, printable, shortcut_char, text_allowed,
+    text_cursor_at,
 };
 use super::paint::{form_border, new_surface, paint_form};
 #[cfg(windows)]
@@ -877,7 +878,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             f.alt_alone = false;
         }
         f.restart_caret();
-        let named = named_key(&event.logical_key);
+        let named = named_key(&event.logical_key).or_else(|| left_of_one(event.physical_key, mods));
         // A held Escape would close a dialog and open the next one (`key_preview`) many times a
         // second: only the first press counts.
         if event.repeat && named == Some(Key::Escape) {
