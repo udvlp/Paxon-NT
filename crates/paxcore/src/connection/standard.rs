@@ -487,7 +487,7 @@ impl Connection {
         let hide = cx.settings.hide_received_sid;
         if let Some(didadit) = self.text.scan_sid(&mut t, hide) {
             if !hide {
-                cx.out.received(&t);
+                cx.out.received(&t, self.station_type == StationType::Convers);
             }
             if didadit {
                 self.bin_mode = Some(crate::api::BinaryProtocol::Didadit);
@@ -502,7 +502,7 @@ impl Connection {
         if piece.utf8 {
             self.utf8 = true;
         }
-        cx.out.received(&t);
+        cx.out.received(&t, self.station_type == StationType::Convers);
         let line = piece.line?;
         let started = self.line_complete(&line, cx);
         self.text.line_done();

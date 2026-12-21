@@ -1535,6 +1535,45 @@ mod tests {
         )));
     }
 
+    /// A convers server's status lines come in the colour of the status messages, the lines
+    /// it indents below one as well, whatever packets they come in.
+    #[test]
+    fn convers_status_lines() {
+        let mut t = T::new(true);
+        t.rx(b"*** before\r");
+        t.rx(b"conversd @ cq0psx PingPong-Release 3.12 (X)NET - Type /HELP for help.\r");
+        assert_eq!(t.c.station_type, StationType::Convers);
+        t.rx(b"*** (17:06) You are now talking to channel 0.\r<oe9mkv>: Na denn\r*");
+        t.rx(b"*");
+        t.rx(b"* (17:53) dg8mbh@oe9xfr left channel 99\r        (link failure).\r**x\r");
+        t.rx(b"<db2vm>: a\r        b\r");
+        let mut shown: Vec<(OutputKind, String)> = Vec::new();
+        for e in &t.events {
+            if let Event::Output { kind, text, .. } = e {
+                match shown.last_mut() {
+                    Some((k, s)) if k == kind => s.push_str(text),
+                    _ => shown.push((*kind, text.clone())),
+                }
+            }
+        }
+        let expect = [
+            (
+                OutputKind::Received,
+                "*** before\nconversd @ cq0psx PingPong-Release 3.12 (X)NET - Type /HELP for \
+                 help.\n",
+            ),
+            (OutputKind::Info, "*** (17:06) You are now talking to channel 0.\n"),
+            (OutputKind::Received, "<oe9mkv>: Na denn\n"),
+            (
+                OutputKind::Info,
+                "*** (17:53) dg8mbh@oe9xfr left channel 99\n        (link failure).\n",
+            ),
+            (OutputKind::Received, "**x\n<db2vm>: a\n        b\n"),
+        ];
+        let expect: Vec<_> = expect.iter().map(|(k, s)| (*k, s.to_string())).collect();
+        assert_eq!(shown, expect);
+    }
+
     #[test]
     fn words_wrapped() {
         assert_eq!(wrap_words("ab cd ef", 5, "  "), "ab cd\n  ef");

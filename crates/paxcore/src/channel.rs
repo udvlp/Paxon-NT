@@ -20,13 +20,28 @@ pub(crate) struct Channel {
     /// The start of a UTF-8 character at the end of the received data: its rest comes with the
     /// next packet.
     pub rx_carry: Vec<u8>,
+    /// The kind of the received line begun; none at the start of a received line.
+    rx_line: Option<OutputKind>,
+    /// The last received line was a status line of a convers ([`Out::received`]).
+    rx_status: bool,
 }
 
 impl Channel {
     pub fn new(no: Console) -> Channel {
-        Channel { no, at_line_start: true, used: false, reserved: false, rx_carry: Vec::new() }
+        Channel {
+            no,
+            at_line_start: true,
+            used: false,
+            reserved: false,
+            rx_carry: Vec::new(),
+            rx_line: None,
+            rx_status: false,
+        }
     }
 }
+
+/// How a convers server begins its status lines (joined, left, away, topic, ...).
+const CONVERS_STATUS: &str = "*** ";
 
 /// Output of a channel: turns text into events and keeps track of the console cursor.
 pub(crate) struct Out<'a> {
@@ -50,19 +65,57 @@ impl Out<'_> {
         self.write(kind, &text::decode_for_console(bytes));
     }
 
-    /// Received bytes; the start of a UTF-8 character at their end waits for its rest.
-    pub fn received(&mut self, bytes: &[u8]) {
+    /// Received bytes; the start of a UTF-8 character at their end waits for its rest. In a
+    /// convers the server's status lines ("*** ", and the lines it indents below one) come in
+    /// the colour of the status messages ([`OutputKind::Info`]); a line that may still become
+    /// one waits for its next bytes.
+    pub fn received(&mut self, bytes: &[u8], convers: bool) {
         let mut b = std::mem::take(&mut self.chan.rx_carry);
         b.extend_from_slice(bytes);
         let keep = text::utf8_tail(&b);
         self.chan.rx_carry = b.split_off(b.len() - keep);
-        self.write_bytes(OutputKind::Received, &b);
+        let text = text::decode_for_console(&b);
+        let mut pieces = text.split_inclusive('\n').peekable();
+        while let Some(piece) = pieces.next() {
+            let kind = match self.chan.rx_line {
+                Some(kind) => kind,
+                None if !convers => OutputKind::Received,
+                None if piece.starts_with(CONVERS_STATUS)
+                    || self.chan.rx_status && piece.starts_with(' ') =>
+                {
+                    OutputKind::Info
+                }
+                // "**" at the end: the rest of the line decides (only ASCII, its bytes as they
+                // came)
+                None if pieces.peek().is_none() && CONVERS_STATUS.starts_with(piece) => {
+                    let mut carry = piece.as_bytes().to_vec();
+                    carry.append(&mut self.chan.rx_carry);
+                    self.chan.rx_carry = carry;
+                    break;
+                }
+                None => OutputKind::Received,
+            };
+            self.received_piece(kind, piece);
+        }
+    }
+
+    /// A piece of a received line, of the kind of its line.
+    fn received_piece(&mut self, kind: OutputKind, piece: &str) {
+        if piece.ends_with('\n') {
+            self.chan.rx_line = None;
+            self.chan.rx_status = kind == OutputKind::Info;
+        } else if !piece.is_empty() {
+            self.chan.rx_line = Some(kind);
+        }
+        self.write(kind, piece);
     }
 
     /// The received bytes still waiting for the rest of a character, as they are.
     pub fn flush_received(&mut self) {
         let b = std::mem::take(&mut self.chan.rx_carry);
-        self.write_bytes(OutputKind::Received, &b);
+        let text = text::decode_for_console(&b);
+        let kind = self.chan.rx_line.unwrap_or(OutputKind::Received);
+        self.received_piece(kind, &text);
     }
 
     /// A status line: starts in column 0, its first line marked.

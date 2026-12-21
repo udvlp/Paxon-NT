@@ -211,7 +211,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .transparent()
                         .at(42, 35, 151, 13),
                     line(id::MONITOR_LINE, LineShape::Top).at(2, 108, 193, 3),
-                    label(id::MONITOR_LOCAL_LABEL, tr(t::OUTPUT_LOCAL_LABEL))
+                    label(id::MONITOR_LOCAL_LABEL, tr(i18n::form::monitor::LOCAL))
                         .transparent()
                         .at(42, 83, 151, 13),
                     ctl(id::MONITOR_DATA, Kind::ColorButton)
