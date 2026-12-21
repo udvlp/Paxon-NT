@@ -32,6 +32,12 @@ pub struct Clients {
 /// The name of the local key in the lock file; no client may have it.
 pub const LOCAL: &str = proto::brake::STOP_KEY;
 
+/// Whether two key names are the same: the case does not count (a client may type
+/// `Laptop` for the key `laptop`).
+pub fn same_name(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
 /// The file of the clients for the settings file `settings`.
 pub fn clients_path(settings: &Path) -> PathBuf {
     sibling(settings, "clients.toml")
@@ -64,7 +70,9 @@ pub fn now() -> String {
 /// file does not have (the local key, a key taken back meanwhile).
 pub fn seen(path: &Path, name: &str) -> io::Result<()> {
     let mut clients = Clients::load(path)?;
-    let Some(c) = clients.clients.iter_mut().find(|c| c.name == name) else { return Ok(()) };
+    let Some(c) = clients.clients.iter_mut().find(|c| same_name(&c.name, name)) else {
+        return Ok(());
+    };
     c.last = now();
     clients.save(path)
 }
@@ -132,17 +140,17 @@ impl Clients {
 
     /// The key of `name`.
     pub fn key(&self, name: &str) -> Option<Key> {
-        let c = self.clients.iter().find(|c| c.name == name)?;
+        let c = self.clients.iter().find(|c| same_name(&c.name, name))?;
         Key::from_text(&c.key)
     }
 
     /// A new key for `name`, replacing one it had.
     pub fn add(&mut self, name: &str, created: String) -> io::Result<Key> {
-        if name.is_empty() || name == LOCAL || name.len() > proto::stream::MAX_KEY_NAME {
+        if name.is_empty() || same_name(name, LOCAL) || name.len() > proto::stream::MAX_KEY_NAME {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("name \"{name}\"")));
         }
         let key = new_key()?;
-        self.clients.retain(|c| c.name != name);
+        self.clients.retain(|c| !same_name(&c.name, name));
         self.clients.push(Client {
             name: name.into(),
             key: key.to_text(),
@@ -155,7 +163,7 @@ impl Clients {
     /// Takes the key of `name` back; false if there was none.
     pub fn remove(&mut self, name: &str) -> bool {
         let n = self.clients.len();
-        self.clients.retain(|c| c.name != name);
+        self.clients.retain(|c| !same_name(&c.name, name));
         self.clients.len() != n
     }
 }
@@ -175,17 +183,21 @@ mod tests {
         let phone = c.add("phone", String::new()).unwrap();
         assert_ne!(laptop, phone);
         assert!(c.add(LOCAL, String::new()).is_err());
+        assert!(c.add("Local", String::new()).is_err());
         c.save(&path).unwrap();
         let mut c = Clients::load(&path).unwrap();
         assert_eq!(c.key("laptop"), Some(laptop.clone()));
-        assert!(c.remove("phone"));
+        // the name in any case
+        assert_eq!(c.key("Laptop"), Some(laptop.clone()));
+        assert_eq!(c.key("LAPTOP"), Some(laptop.clone()));
+        assert!(c.remove("Phone"));
         assert!(!c.remove("phone"));
         assert_eq!(c.key("phone"), None);
         assert_eq!(c.clients[0].created, "2026-12-18");
         // its last connection noted, kept
         assert!(c.clients[0].last.is_empty());
         c.save(&path).unwrap();
-        seen(&path, "laptop").unwrap();
+        seen(&path, "LapTop").unwrap();
         seen(&path, LOCAL).unwrap();
         let c = Clients::load(&path).unwrap();
         assert!(c.clients[0].last.ends_with('Z') && c.clients[0].last.len() == 20, "{:?}", c);

@@ -757,7 +757,9 @@ impl Server {
                         *r = relay.as_ref().map(|f| f());
                         *reach = Some(network.reach());
                         for l in listed {
-                            l.connected = clients.values().any(|c| c.key == l.name);
+                            l.connected = clients
+                                .values()
+                                .any(|c| crate::clients::same_name(&c.key, &l.name));
                         }
                     }
                     if let (
@@ -770,7 +772,7 @@ impl Server {
                         // (the asker gets its answer)
                         let gone: Vec<u64> = clients
                             .iter()
-                            .filter(|(k, g)| g.key == *name && **k != id)
+                            .filter(|(k, g)| crate::clients::same_name(&g.key, name) && **k != id)
                             .map(|(k, _)| *k)
                             .collect();
                         for g in gone.iter().filter_map(|k| clients.remove(k)) {
