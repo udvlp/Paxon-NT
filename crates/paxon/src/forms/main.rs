@@ -314,7 +314,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     // not in Paxon 3: the bars, splitters and status bar (all that takes the
-    // window's colour) in the bars' grey, darker than the dialogs'
+    // window's colour) in the bars' grey, the dialogs' as well
     .color(widgets::toolbar::TOOLBAR_COLOR)
     .children([
         ctl(

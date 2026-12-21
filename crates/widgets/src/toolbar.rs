@@ -19,8 +19,8 @@ pub use crate::widget::{Pane, Shrink, Truncation};
 pub const ROW_HEIGHT: i32 = 25;
 
 /// Bars, and the main window around them (`forms::main`: docks, splitters, status
-/// bar): darker than the button face of the dialogs.
-pub const TOOLBAR_COLOR: Rgb = Rgb::hex(0xE8E8E8);
+/// bar): the colour of all windows.
+pub const TOOLBAR_COLOR: Rgb = color::FORM;
 /// Separators (measured).
 const SEPARATOR: Rgb = Rgb::hex(0xBDBDBD);
 /// Popup menus: the window colour blended with the button face colour.

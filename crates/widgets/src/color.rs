@@ -226,6 +226,9 @@ pub fn system(index: usize) -> Rgb {
 }
 
 pub const BTN_FACE: Rgb = Rgb(SYSTEM[15]);
+/// The background of windows and dialogs (not in Paxon 3): darker than the button face, as
+/// the bars of the main window.
+pub const FORM: Rgb = Rgb::hex(0xE8E8E8);
 pub const BTN_SHADOW: Rgb = Rgb(SYSTEM[16]);
 pub const BTN_HIGHLIGHT: Rgb = Rgb(SYSTEM[20]);
 pub const BTN_TEXT: Rgb = Rgb(SYSTEM[18]);

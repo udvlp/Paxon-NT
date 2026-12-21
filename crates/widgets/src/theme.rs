@@ -47,7 +47,7 @@ const EDIT_BOTTOM: Rgb = Rgb::hex(0x838383);
 const GROUP_BORDER: Rgb = Rgb::hex(0xDCDCDC);
 const TAB_BORDER: Rgb = Rgb::hex(0xE5E5E5);
 /// Fill of the tab pane and the active tab (also the background of tab sheets).
-pub const TAB_PANE: Rgb = Rgb::hex(0xF9F9F9);
+pub const TAB_PANE: Rgb = Rgb::hex(0xF4F4F4);
 const TAB_INACTIVE: Rgb = Rgb::hex(0xF3F3F3);
 /// Coverage of the border colour in the corner pixels of tabs: outermost, next to it. They are
 /// mixed with what lies behind the control (ECECEC and E6E6E6 on BTN_FACE).

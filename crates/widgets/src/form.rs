@@ -154,6 +154,7 @@ impl Control {
                 | Kind::ComboBox(_)
                 | Kind::InputLine(_)
         );
+        let is_window = matches!(kind, Kind::Window(_));
         let align = match kind {
             Kind::Dock(_) => Align::Top,
             Kind::StatusBar(_) => Align::Bottom,
@@ -169,7 +170,13 @@ impl Control {
             visible: true,
             enabled: true,
             font: FontSpec::default(),
-            color: if window_colored { color::WINDOW } else { color::BTN_FACE },
+            color: if window_colored {
+                color::WINDOW
+            } else if is_window {
+                color::FORM
+            } else {
+                color::BTN_FACE
+            },
             hint: String::new(),
             show_hint: None,
             tab_order: None,
