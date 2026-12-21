@@ -169,7 +169,7 @@ example-disconnected-from = "DG1FAZ: Desligado de DB0FT"
 folder-for-downloaded-files = "Pasta para os ficheiros recebidos:"
 folder-for-remote-files = "Pasta para os ficheiros acessíveis por controlo remoto:"
 auto-receive-always = "sempre"
-auto-receive-not-box-or-digi = "exceto BBS/nós"
+auto-receive-not-box-or-digi = "exceto BBS/nodes"
 auto-receive-never = "nunca"
 
 [general]
@@ -190,7 +190,7 @@ is-in-hostmode-send-init = "Está em Hostmode... a enviar init."
 [interfaces]
 password-type-user = "Utilizador"
 station-type-automatic = "Automático"
-station-type-node = "Nó"
+station-type-node = "Node"
 station-type-mailbox = "BBS"
 
 [edit_menu]
