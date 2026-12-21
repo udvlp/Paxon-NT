@@ -684,6 +684,43 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     a.stop_core();
 }
 
+/// A window on another computer stays when the core there ends without its asking (stopped
+/// there, to be updated by hand): it is told that the core may come back, sees the
+/// connection lost and connects again once the core runs again.
+#[test]
+fn a_window_on_another_computer_outlives_the_end_of_the_core() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("O"), "TEST9", free_port(), free_port());
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut c = config::Config::load(&s).unwrap();
+    c.general.listen = format!("127.0.0.1:{port}");
+    c.save(&s).unwrap();
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    a.link().send(Command::AddClient { request: RequestId(1), name: "laptop".into() });
+    let key = match a.wait("the key", |e| matches!(e, Event::Clients { .. })) {
+        Event::Clients { key: Some(key), .. } => proto::Key::from_text(&key).unwrap(),
+        e => panic!("{e:?}"),
+    };
+    let address = format!("127.0.0.1:{port}");
+    let laptop = RemoteLink::connect(&address, ("laptop", &key), Arc::new(|| {})).unwrap();
+    let mut b = Window { link: Some(laptop), log: Vec::new() };
+    b.link().send(Command::Snapshot { request: RequestId(9) });
+    b.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    a.stop_core();
+    b.wait("the end told", |e| matches!(e, Event::Stopped { restart: true }));
+    until("the connection lost", || !b.link().connected());
+    assert!(!b.link().closed());
+    // the core runs again: the window on the other computer is back
+    let mut a = Window::open(&s);
+    until("connected again", || b.link().connected());
+    b.link().send(Command::Snapshot { request: RequestId(10) });
+    b.wait("the snapshot again", |e| matches!(e, Event::Snapshot { request: RequestId(10), .. }));
+    b.close();
+    a.stop_core();
+}
+
 /// A window on another computer asks the core to update itself: with a client's key it gets
 /// the core's answer (a core started by a window, no service, has no way to restart), with
 /// another key nothing; the core goes on. The link tells the core's version.

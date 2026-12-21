@@ -651,6 +651,15 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                         }
                     }
                     let mut i = shared.inbox();
+                    // a core on another computer that ends without this window asking: the
+                    // window stays and connects again once it is back (started anew there,
+                    // updated by hand), the connection meanwhile lost
+                    if let Event::Stopped { restart } = &mut event
+                        && !i.state.local
+                        && !i.ending
+                    {
+                        *restart = true;
+                    }
                     // a core that comes back: connect again (CC-2)
                     i.ending |= matches!(event, Event::Stopped { restart: false });
                     i.events.push(event);
