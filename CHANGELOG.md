@@ -5,6 +5,22 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4047 (Build 4047, 2026-12-22)
+
+Changes since 4.0.4046.
+
+- The number of channels is right with several windows on one core. A window could go on
+  showing 8 channels with 10 in its settings, whatever was entered, and a change could be
+  refused because another window gave the core's new number back as a change of its own.
+- The device status window can be made wider: the column with the state grows with it, and
+  the window keeps its size.
+- Monitor: the lines sent from its input line (UI frames, such as a beacon) stay there across
+  a restart, the last 20 of them.
+- Debian and Ubuntu packages: apt no longer removes `paxon` when only `paxon-core` is updated.
+  With 4.0.4046 or older installed the old rule applies once more: install both packages of
+  this version in one command.
+- The core's log names the settings it takes from a window, with channels and lines.
+
 ## Paxon NT 4.0.4046 (Build 4046, 2026-12-22)
 
 Changes since 4.0.4045.
