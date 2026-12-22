@@ -13,7 +13,9 @@
 #       libgcc and libasound, so it installs without a desktop. postinst/prerm
 #       (paxon-core.postinst, paxon-core.prerm) restart a running service on an update and
 #       switch it off on removal, but never switch it on.
-#     paxon: /usr/bin/paxon, the menu entry and icons; needs paxon-core of exactly its version.
+#     paxon: /usr/bin/paxon, the menu entry and icons; needs paxon-core of exactly its version,
+#       the .deb of its version or a newer one: with "=", apt removed paxon when somebody
+#       installed the .deb of a newer paxon-core alone.
 #   paxon-core_<version>_<debian arch>.deb, paxon_<version>_<debian arch>.deb
 #   Paxon-<version>-<arch>.AppImage        with --appimage, both programs (appimagetool from
 #                                          PATH, not downloaded by this script;
@@ -242,8 +244,8 @@ Architecture: $debarch
 Maintainer: Ulf Haueisen <ulf@paxon.app>
 Installed-Size: $(du -sk "$tree/usr" | cut -f1)
 Depends: $(shlibdeps "$tree/usr/bin/paxon-core")
-Breaks: paxon (<< $PAXON_RELEASE)
-Replaces: paxon (<< $PAXON_RELEASE)
+Breaks: paxon (<< 4.0.4035)
+Replaces: paxon (<< 4.0.4035)
 Section: hamradio
 Priority: optional
 Homepage: https://www.paxon.app/
@@ -266,7 +268,7 @@ Version: $PAXON_RELEASE
 Architecture: $debarch
 Maintainer: Ulf Haueisen <ulf@paxon.app>
 Installed-Size: $(du -sk "$tree/usr" | cut -f1)
-Depends: paxon-core (= $PAXON_RELEASE), $(shlibdeps "$tree/usr/bin/paxon"), libxkbcommon0, libx11-6 | libwayland-client0
+Depends: paxon-core (>= $PAXON_RELEASE), $(shlibdeps "$tree/usr/bin/paxon"), libxkbcommon0, libx11-6 | libwayland-client0
 Recommends: libx11-xcb1, libxcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libdbus-1-3, xdg-desktop-portal | zenity
 Section: hamradio
 Priority: optional

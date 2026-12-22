@@ -250,10 +250,12 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **Linux:** Die .deb-, .rpm- und Arch-Pakete gibt es zu zweit: `paxon-core` (der Core, seine
   systemd-Units für System und Benutzer, das Konto `paxon` mit `/var/lib/paxon`, die udev-Regel;
   er braucht nur glibc, libgcc und libasound und lässt sich so auf einem Raspberry Pi ohne
-  Desktop installieren) und `paxon`, das `paxon-core` in genau seiner Version braucht. Die
-  Pakete schalten den Dienst nie ein; ein Update startet einen laufenden neu, das Entfernen des
-  Pakets hält ihn an. Das tar.gz enthält beide Programme; das AppImage startet den Core mit
-  `--core` (`./Paxon-<version>-x86_64.AppImage --core --install-service --user`). Andere
+  Desktop installieren) und `paxon`, das `paxon-core` in genau seiner Version braucht
+  (das .deb: in seiner oder einer neueren). Beide in einem Befehl installieren und
+  aktualisieren. Die Pakete schalten den Dienst nie ein; ein Update startet einen laufenden
+  neu, das Entfernen des Pakets hält ihn an. Das tar.gz enthält beide Programme; das
+  AppImage startet den Core mit `--core`
+  (`./Paxon-<version>-x86_64.AppImage --core --install-service --user`). Andere
   Init-Systeme starten `paxon-core --service --config <Datei>`;
   `packaging/linux/paxon-core.openrc` ist ein Beispiel für OpenRC.
 * **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` richtet ihn als
@@ -471,8 +473,8 @@ das Setup.
 und die udev-Regel und hängt nur von glibc, libgcc und libasound ab; seine Skripte
 (`paxon-core.postinst`, `paxon-core.prerm`) starten einen laufenden Dienst beim Update neu und
 halten ihn beim Entfernen an. `paxon` installiert `/usr/bin/paxon`, die `.desktop`-Datei und
-die hicolor-Icons und hängt von `paxon-core` derselben Version, libasound2 (mit Klang) und den
-X11- bzw. Wayland-Bibliotheken ab. `--arch` packt dieselben Dateien mit nfpm
+die hicolor-Icons und hängt von `paxon-core` derselben oder einer neueren Version, libasound2
+(mit Klang) und den X11- bzw. Wayland-Bibliotheken ab. `--arch` packt dieselben Dateien mit nfpm
 (`packaging/linux/nfpm.yaml`, `nfpm-core.yaml`) als Arch-Pakete, mit den Abhängigkeiten aus
 `packaging/arch/PKGBUILD`, und `--rpm` als rpms für Fedora und openSUSE, die die Bibliotheken
 über ihren Soname anfordern. Für ein neues Release braucht das PKGBUILD die

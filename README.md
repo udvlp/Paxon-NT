@@ -233,7 +233,8 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 * **Linux:** the .deb, .rpm and Arch packages come in two: `paxon-core` (the core, its systemd
   units for the system and the user, the account `paxon` with `/var/lib/paxon`, the udev rule;
   it needs only glibc, libgcc and libasound, so it installs on a Raspberry Pi without a
-  desktop) and `paxon`, which needs `paxon-core` of exactly its version. The packages never
+  desktop) and `paxon`, which needs `paxon-core` of exactly its version (the .deb: of its
+  version or a newer one). Install and update both in one command. The packages never
   switch the service on; an update restarts a running one, removing the package stops it. The
   tar.gz has both programs; the AppImage runs the core with `--core`
   (`./Paxon-<version>-x86_64.AppImage --core --install-service --user`). Other init systems run
@@ -442,8 +443,8 @@ downloads nothing. Two packages are made from one build, from the trees in
 and the udev rule, and depends on glibc, libgcc and libasound only; its scripts
 (`paxon-core.postinst`, `paxon-core.prerm`) restart a running service on an update and stop it
 on removal. `paxon` installs `/usr/bin/paxon`, the `.desktop` file and the hicolor icons, and
-depends on `paxon-core` of the same version, libasound2 (with sound) and the X11 or Wayland
-libraries. `--arch` packs the same files with nfpm (`packaging/linux/nfpm.yaml`,
+depends on `paxon-core` of the same version or a newer one, libasound2 (with sound) and the X11
+or Wayland libraries. `--arch` packs the same files with nfpm (`packaging/linux/nfpm.yaml`,
 `nfpm-core.yaml`) as Arch packages, with the dependencies of `packaging/arch/PKGBUILD`, and
 `--rpm` as rpms for Fedora and openSUSE, which require the libraries by soname. For a new release the PKGBUILD needs the new
 `pkgver` and the checksum of the tag archive; `arch-pkgbuild.yml` sets both (see below).

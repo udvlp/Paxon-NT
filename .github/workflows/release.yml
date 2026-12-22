@@ -475,7 +475,7 @@ jobs:
           for deb in out/paxon_*.deb out/paxon-core_*.deb; do
             dpkg-deb -f "$deb" Architecture | grep -qx "$NFPM_ARCH"
           done
-          dpkg-deb -f out/paxon_*.deb Depends | grep -q "paxon-core (= $RELEASE)"
+          dpkg-deb -f out/paxon_*.deb Depends | grep -q "paxon-core (>= $RELEASE)"
           # the core: its units and files, no windowing libraries
           for f in /usr/lib/systemd/system/paxon-core.service /usr/lib/systemd/user/paxon-core.service \
             /usr/lib/sysusers.d/paxon.conf /usr/lib/tmpfiles.d/paxon.conf \

@@ -377,7 +377,7 @@ fn wait_for_setup(
 fn install_release(version: &str) -> Result<String, String> {
     let manager = PackageManager::find().ok_or("paxon-core is installed by no package manager")?;
     let mut names = vec![manager.asset("paxon-core", version)?];
-    // the window needs the core of exactly its version
+    // the window goes with the core: it needs the core of its version (the .deb: at least)
     if manager.has("paxon") {
         names.push(manager.asset("paxon", version)?);
     }
