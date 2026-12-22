@@ -25,6 +25,13 @@
 //! alternately for the frequency and for the mode; a frequency, mode or power of the settings
 //! that the transceiver does not have is sent to it, the frequency and mode again until the
 //! transceiver reports them.
+//!
+//! The 6PACK firmware of the Quansheng UV-K5 V3 speaks the same and works on 2 m too, which the
+//! channel numbers of the PR430 cannot name. It has a command of its own for that
+//! ([`cmd::FREQUENCY_HZ`]) and leaves the PR430's question for the frequency unanswered on 2 m.
+//! The PR430 never sees that command in normal use: it is asked for only when the settings want
+//! a frequency on 2 m or [`UNANSWERED`] questions got no answer, in turn with the PR430's own,
+//! and a frequency is set by it only once the transceiver has answered it.
 
 use std::time::{Duration, Instant};
 
@@ -55,6 +62,9 @@ pub mod cmd {
     pub const POWER: u8 = 0x03;
     /// From the transceiver: S meter (bits 0..5) and two more bits, centre, deviation.
     pub const STATE: u8 = 0x10;
+    /// UV-K5 V3 only. To the transceiver: frequency (32 bits) and shift (32 bits, signed) in Hz,
+    /// high byte first; without bytes the question. The answer has the same bytes.
+    pub const FREQUENCY_HZ: u8 = 0x20;
 }
 
 /// The mode bytes: 9600 baud FSK, 1200 baud AFSK, FM (speech, received audio on channel 7).
@@ -68,10 +78,14 @@ pub const POWER_LEVELS: [u8; 4] = [0x00, 0x10, 0x40, 0xFF];
 /// The frequencies the driver sets lie between these (both excluded), also with the shift.
 pub const FREQUENCY_MIN: u32 = 430_000_000;
 pub const FREQUENCY_MAX: u32 = 440_000_000;
+/// The same on 2 m, for a transceiver that knows [`cmd::FREQUENCY_HZ`].
+pub const FREQUENCY_MIN_2M: u32 = 144_000_000;
+pub const FREQUENCY_MAX_2M: u32 = 146_000_000;
 
-/// The shifts the control program of the driver offers, in Hz.
-pub const SHIFTS: [i32; 7] =
-    [-9_400_000, -7_600_000, -1_600_000, 0, 1_600_000, 7_600_000, 9_400_000];
+/// The shifts the control program of the driver offers, and the one of the repeaters on 2 m,
+/// in Hz.
+pub const SHIFTS: [i32; 9] =
+    [-9_400_000, -7_600_000, -1_600_000, -600_000, 0, 600_000, 1_600_000, 7_600_000, 9_400_000];
 
 /// The driver's timer.
 const TICK: Duration = Duration::from_millis(100);
@@ -80,6 +94,8 @@ pub const ALIVE: Duration = Duration::from_secs(4);
 /// Seconds after which announced frames that did not come, and sent frames the transceiver
 /// did not report, are forgotten; also the longest calibration.
 pub const PENDING_SECONDS: u8 = 20;
+/// Questions for the frequency without an answer, after which [`cmd::FREQUENCY_HZ`] is tried.
+pub const UNANSWERED: u8 = 2;
 /// After opening, the device thread waits this long for the transceiver before it reports
 /// ready.
 const START_WAIT: Duration = Duration::from_millis(1500);
@@ -142,7 +158,8 @@ impl Mode {
 /// What the settings set on the transceiver; what is 0 (None) stays as the transceiver has it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Radio {
-    /// Hz; set only between [`FREQUENCY_MIN`] and [`FREQUENCY_MAX`], also with the shift.
+    /// Hz; set only between [`FREQUENCY_MIN`] and [`FREQUENCY_MAX`], or on 2 m between
+    /// [`FREQUENCY_MIN_2M`] and [`FREQUENCY_MAX_2M`], also with the shift.
     pub frequency: u32,
     /// Hz, signed, set with the frequency.
     pub shift: i32,
@@ -152,10 +169,20 @@ pub struct Radio {
 }
 
 impl Radio {
-    /// The frequency is set: inside the band, also with the shift.
-    fn sets_frequency(&self) -> bool {
-        let inside = |f: i64| f > FREQUENCY_MIN as i64 && f < FREQUENCY_MAX as i64;
+    /// The frequency lies between the two, also with the shift.
+    fn inside(&self, min: u32, max: u32) -> bool {
+        let inside = |f: i64| f > min as i64 && f < max as i64;
         inside(self.frequency as i64) && inside(self.frequency as i64 + self.shift as i64)
+    }
+
+    /// The frequency is one of the PR430's band.
+    fn on_70cm(&self) -> bool {
+        self.inside(FREQUENCY_MIN, FREQUENCY_MAX)
+    }
+
+    /// The frequency is one that needs [`cmd::FREQUENCY_HZ`].
+    fn on_2m(&self) -> bool {
+        self.inside(FREQUENCY_MIN_2M, FREQUENCY_MAX_2M)
     }
 }
 
@@ -196,6 +223,14 @@ pub fn command(bytes: &[u8]) -> Vec<u8> {
 pub fn set_frequency(frequency: u32, shift: i32) -> Vec<u8> {
     let ch = channel(frequency);
     command(&[cmd::FREQUENCY, (ch >> 8) as u8, ch as u8, (shift / 100_000) as i8 as u8])
+}
+
+/// The command that sets frequency and shift in Hz ([`cmd::FREQUENCY_HZ`]).
+pub fn set_frequency_hz(frequency: u32, shift: i32) -> Vec<u8> {
+    let mut c = vec![cmd::FREQUENCY_HZ];
+    c.extend_from_slice(&frequency.to_be_bytes());
+    c.extend_from_slice(&shift.to_be_bytes());
+    command(&c)
 }
 
 /// The state of the receiver ([`cmd::STATE`]).
@@ -244,6 +279,12 @@ pub struct Pr430 {
     shift: i32,
     mode: Option<Mode>,
     power: u8,
+    /// The transceiver has answered [`cmd::FREQUENCY_HZ`]: from then on only that is used.
+    knows_hz: bool,
+    /// Questions for the frequency since the last answer.
+    unanswered: u8,
+    /// The next question for the frequency is [`cmd::FREQUENCY_HZ`], if it is tried.
+    try_hz: bool,
     /// The frequency and mode the status shows.
     shown_radio: Option<(u32, i32, Option<Mode>)>,
     info: Option<[u8; 4]>,
@@ -285,6 +326,9 @@ impl Pr430 {
             shift: 0,
             mode: None,
             power: 0,
+            knows_hz: false,
+            unanswered: 0,
+            try_hz: true,
             shown_radio: None,
             info: None,
             receiver: ReceiverState::default(),
@@ -519,6 +563,13 @@ impl Pr430 {
             &[cmd::FREQUENCY, hi, lo, shift] => {
                 self.frequency = frequency_of(hi, lo);
                 self.shift = shift as i8 as i32 * 100_000;
+                self.unanswered = 0;
+            }
+            &[cmd::FREQUENCY_HZ, f3, f2, f1, f0, s3, s2, s1, s0] => {
+                self.frequency = u32::from_be_bytes([f3, f2, f1, f0]);
+                self.shift = i32::from_be_bytes([s3, s2, s1, s0]);
+                self.knows_hz = true;
+                self.unanswered = 0;
             }
             &[cmd::MODE, m] => self.mode = Some(Mode::of_byte(m)),
             [cmd::STATE, rest @ ..] if !rest.is_empty() => {
@@ -534,24 +585,52 @@ impl Pr430 {
         }
     }
 
+    /// The question for the frequency.
+    fn frequency_question(&mut self) -> u8 {
+        let mut hz = self.knows_hz;
+        if !hz && (self.want.on_2m() || self.unanswered >= UNANSWERED) {
+            // in turn: a PR430 goes on reporting its frequency
+            hz = self.try_hz;
+            self.try_hz = !self.try_hz;
+        }
+        self.unanswered = self.unanswered.saturating_add(1);
+        if hz { cmd::FREQUENCY_HZ } else { cmd::FREQUENCY }
+    }
+
+    /// Sends the frequency of the settings when the transceiver does not have it.
+    fn set_radio_frequency(&mut self, out: &mut Output) -> bool {
+        let w = self.want;
+        let set = if self.knows_hz {
+            (w.on_70cm() || w.on_2m()) && (w.frequency, w.shift) != (self.frequency, self.shift)
+        } else {
+            w.on_70cm()
+                // the shift in the transceiver's steps: a finer one would be set again and again
+                && (channel(w.frequency) != channel(self.frequency)
+                    || w.shift / 100_000 != self.shift / 100_000)
+        };
+        if set {
+            out.write.extend(if self.knows_hz {
+                set_frequency_hz(w.frequency, w.shift)
+            } else {
+                set_frequency(w.frequency, w.shift)
+            });
+            self.frequency = w.frequency;
+            self.shift = w.shift;
+        }
+        set
+    }
+
     /// One command per tick at most: the question every second, otherwise what the settings
     /// want and the transceiver does not have.
     fn control(&mut self, second: bool, out: &mut Output) {
         if second {
             self.ask_mode = !self.ask_mode;
-            let what = if self.ask_mode { cmd::FREQUENCY } else { cmd::MODE };
+            let what = if self.ask_mode { self.frequency_question() } else { cmd::MODE };
             out.write.extend(command(&[what]));
             return;
         }
         let w = self.want;
-        if w.sets_frequency()
-            // the shift in the transceiver's steps: a finer one would be set again and again
-            && (channel(w.frequency) != channel(self.frequency)
-                || w.shift / 100_000 != self.shift / 100_000)
-        {
-            out.write.extend(set_frequency(w.frequency, w.shift));
-            self.frequency = w.frequency;
-            self.shift = w.shift;
+        if self.set_radio_frequency(out) {
             return;
         }
         if let Some(m) = w.mode
@@ -674,6 +753,9 @@ impl Protocol for Pr430 {
             self.frequency = 0;
             self.shift = 0;
             self.power = 0;
+            self.knows_hz = false;
+            self.unanswered = 0;
+            self.try_hz = true;
         }
 
         // channel access: p-persistence while the transceiver reports no DCD; under DAMA at
@@ -1060,12 +1142,106 @@ mod tests {
 
     #[test]
     fn frequency_outside_the_band_is_not_set() {
-        for (frequency, shift) in [(145_000_000, 0), (439_000_000, 1_600_000), (430_000_000, 0)] {
-            let (mut p, t) = running(Radio { frequency, shift, ..Radio::default() });
-            let mut out = Output::default();
-            p.service(t, &mut out);
-            assert!(commands(&out.write).is_empty(), "{frequency} {shift}");
+        let outside = [
+            (439_000_000, 1_600_000),
+            (430_000_000, 0),
+            (145_500_000, 600_000),
+            (144_000_000, 0),
+            (144_100_000, -600_000),
+            (150_000_000, 0),
+        ];
+        for (frequency, shift) in outside {
+            for knows_hz in [false, true] {
+                let (mut p, t) = running(Radio { frequency, shift, ..Radio::default() });
+                p.knows_hz = knows_hz;
+                let mut out = Output::default();
+                p.service(t, &mut out);
+                assert!(commands(&out.write).is_empty(), "{frequency} {shift}");
+            }
         }
+    }
+
+    /// Runs `ticks` from the first on; what the settings and the questions made it write.
+    fn ticks(p: &mut Pr430, t: Instant, ticks: std::ops::Range<u32>) -> Vec<Vec<u8>> {
+        let mut out = Output::default();
+        for i in ticks {
+            p.input(&[0x80], t + TICK * i, &mut out);
+            p.service(t + TICK * i, &mut out);
+        }
+        commands(&out.write)
+    }
+
+    const HZ_144_8: [u8; 9] = [0x20, 0x08, 0xA1, 0x79, 0x00, 0, 0, 0, 0];
+
+    #[test]
+    fn two_metres_are_set_in_hz() {
+        assert_eq!(
+            commands(&set_frequency_hz(144_800_000, 0)),
+            [[&[CONTROL], &HZ_144_8[..]].concat()]
+        );
+        let want = Radio { frequency: 144_800_000, ..Radio::default() };
+        let (mut p, t) = running(want);
+        // only the question, until it is answered
+        assert_eq!(ticks(&mut p, t, 0..19), [[CONTROL, 0x20]]);
+        let mut out = Output::default();
+        // 145.5 MHz, -0.6 MHz
+        let other = [0x20, 0x08, 0xAC, 0x27, 0x60, 0xFF, 0xF6, 0xD8, 0x40];
+        p.input(&from_radio(CONTROL, &other), t, &mut out);
+        assert_eq!(p.radio(), (145_500_000, -600_000, None));
+        let set = [&[CONTROL], &HZ_144_8[..]].concat();
+        assert_eq!(ticks(&mut p, t, 19..29), [vec![CONTROL, 2], set]);
+        p.input(&from_radio(CONTROL, &HZ_144_8), t, &mut out);
+        assert_eq!(ticks(&mut p, t, 29..49), [vec![CONTROL, 0x20], vec![CONTROL, 2]]);
+        assert_eq!(p.radio(), (144_800_000, 0, None));
+        // back to a frequency of the PR430: in Hz as well
+        p.want = Radio { frequency: 438_300_000, shift: -7_600_000, ..Radio::default() };
+        let c = ticks(&mut p, t, 49..52);
+        assert!(
+            c.contains(
+                &[
+                    &[CONTROL, 0x20],
+                    &438_300_000u32.to_be_bytes()[..],
+                    &(-7_600_000i32).to_be_bytes()
+                ]
+                .concat()
+            ),
+            "{c:?}"
+        );
+    }
+
+    #[test]
+    fn a_pr430_told_to_go_to_two_metres_keeps_its_frequency() {
+        let (mut p, t) = running(Radio { frequency: 144_800_000, ..Radio::default() });
+        let mut out = Output::default();
+        let mut asked = Vec::new();
+        for s in 0..8 {
+            let c = ticks(&mut p, t, s * 10..s * 10 + 10);
+            if c.contains(&vec![CONTROL, 1]) {
+                p.input(&from_radio(CONTROL, &[1, 0x0B, 0xF8, 0]), t, &mut out);
+            }
+            asked.extend(c);
+        }
+        let q = |b: u8| vec![CONTROL, b];
+        assert_eq!(asked, [q(0x20), q(2), q(1), q(2), q(0x20), q(2), q(1), q(2)]);
+        assert_eq!(p.radio().0, 438_300_000);
+    }
+
+    #[test]
+    fn a_frequency_not_reported_is_asked_for_in_hz() {
+        let (mut p, t) = running(Radio::default());
+        let q = |b: u8| vec![CONTROL, b];
+        // no answer to the first two questions
+        let c = ticks(&mut p, t, 0..50);
+        assert_eq!(c, [q(1), q(2), q(1), q(2), q(0x20)]);
+        let mut out = Output::default();
+        p.input(&from_radio(CONTROL, &HZ_144_8), t, &mut out);
+        assert_eq!(p.radio(), (144_800_000, 0, None));
+        assert_eq!(ticks(&mut p, t, 50..70), [q(2), q(0x20)]);
+        // gone: asked as a PR430 again
+        let later = t + ALIVE + TICK * 70;
+        p.service(later, &mut out);
+        assert_eq!(p.radio().0, 0);
+        assert!(!p.knows_hz);
     }
 
     #[test]

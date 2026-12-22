@@ -763,8 +763,8 @@ export interface Pr430Settings {
 	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
 	slot_time?: number;
 	/**
-	 * Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster); 0 leaves
-	 * the transceiver's, default 0
+	 * Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster), on a
+	 * UV-K5 V3 also 144000000..146000000; 0 leaves the transceiver's, default 0
 	 */
 	frequency?: number;
 	/**

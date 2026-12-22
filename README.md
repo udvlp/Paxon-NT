@@ -94,7 +94,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **PR430** over a serial port: the 70 cm transceiver with its 6PACK modem, as the
   FlexNet driver `pr430.dll` drives it. Paxon NT sets frequency, shift, mode (9600 baud FSK,
   1200 baud AFSK) and transmit power from the device settings and shows the transceiver's
-  frequency and mode in the status; the device status calibrates it (context menu).
+  frequency and mode in the status; the device status calibrates it (context menu). The
+  Quansheng UV-K5 V3 with its 6PACK firmware is driven the same way, on 2 m too.
 * **Direwolf**, the software TNC (sound card modem), over TCP with KISS: computer and KISS TCP
   port (default `localhost:8001`), the KISS port is Direwolf's radio channel. Layer 2 runs in
   Paxon NT as with KISS; Direwolf keys the transmitter and does the channel access with the

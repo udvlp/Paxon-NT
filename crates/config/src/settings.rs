@@ -689,9 +689,7 @@ impl DeviceKind {
                 p.tx_delay = p.tx_delay.min(255);
                 p.persistence = p.persistence.min(255);
                 p.slot_time = p.slot_time.min(255);
-                if p.frequency != 0
-                    && !(PR430_MIN_FREQUENCY..=PR430_MAX_FREQUENCY).contains(&p.frequency)
-                {
+                if p.frequency != 0 && !pr430_takes(p.frequency) {
                     p.frequency = 0;
                 }
                 p.shift = p.shift.clamp(-PR430_MAX_SHIFT, PR430_MAX_SHIFT);
@@ -726,6 +724,15 @@ impl DeviceKind {
 /// with the shift).
 pub const PR430_MIN_FREQUENCY: u32 = 430_000_000;
 pub const PR430_MAX_FREQUENCY: u32 = 440_000_000;
+/// The same on 2 m, for the Quansheng UV-K5 V3 with its 6PACK firmware, which is driven as a
+/// PR430.
+pub const PR430_MIN_FREQUENCY_2M: u32 = 144_000_000;
+pub const PR430_MAX_FREQUENCY_2M: u32 = 146_000_000;
+/// A frequency in Hz that the settings of a PR430 take.
+pub fn pr430_takes(hz: u32) -> bool {
+    (PR430_MIN_FREQUENCY..=PR430_MAX_FREQUENCY).contains(&hz)
+        || (PR430_MIN_FREQUENCY_2M..=PR430_MAX_FREQUENCY_2M).contains(&hz)
+}
 /// The largest shift the PR430 takes (100 kHz steps in a signed byte), Hz.
 pub const PR430_MAX_SHIFT: i32 = 12_700_000;
 
@@ -742,8 +749,8 @@ pub struct Pr430Settings {
     pub persistence: u32,
     /// Wait between checks of the channel, 10 ms, 0..255, default 10
     pub slot_time: u32,
-    /// Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster); 0 leaves
-    /// the transceiver's, default 0
+    /// Frequency set on the transceiver, Hz, 430000000..440000000 (12.5 kHz raster), on a
+    /// UV-K5 V3 also 144000000..146000000; 0 leaves the transceiver's, default 0
     pub frequency: u32,
     /// Repeater shift set with the frequency, Hz (100 kHz steps, -12700000..12700000),
     /// default 0

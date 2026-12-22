@@ -101,7 +101,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   6PACK-Modem, so angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz,
   Ablage, Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den
   Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status; der
-  Gerätestatus kalibriert ihn (Kontextmenü).
+  Gerätestatus kalibriert ihn (Kontextmenü). Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware
+  wird genauso angesteuert, auch auf 2 m.
 * **Direwolf**, das Soundkarten-Modem in Software, über TCP mit KISS: Rechner und KISS-TCP-Port
   (vorgegeben `localhost:8001`), der KISS-Port ist Direwolfs Funkkanal. Layer 2 läuft in Paxon
   NT wie bei KISS; Direwolf tastet den Sender und übernimmt den Kanalzugriff mit den Zeiten

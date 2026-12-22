@@ -314,7 +314,7 @@ fn mhz_text(hz: u32) -> String {
 }
 
 /// The frequency typed in the PR430 dialog, in MHz with a point or a comma, on the 12.5 kHz
-/// raster: Hz; 0 for an empty field, None for a text that is no frequency of the band.
+/// raster: Hz; 0 for an empty field, None for a text that is no frequency of the bands.
 fn parse_mhz(text: &str) -> Option<u32> {
     let t = text.trim().replace(',', ".");
     if t.is_empty() {
@@ -322,7 +322,7 @@ fn parse_mhz(text: &str) -> Option<u32> {
     }
     let mhz: f64 = t.parse().ok().filter(|v: &f64| v.is_finite())?;
     let hz = ((mhz * 1e6 / 12_500.0).round() * 12_500.0) as u32;
-    (config::PR430_MIN_FREQUENCY..=config::PR430_MAX_FREQUENCY).contains(&hz).then_some(hz)
+    config::pr430_takes(hz).then_some(hz)
 }
 
 /// A shift as the PR430 dialog lists it: "0.0", "+1.6", "-7.6".
@@ -335,7 +335,7 @@ fn shift_text(shift: i32) -> String {
     format!("{sign}{}.{}", steps / 10, steps % 10)
 }
 
-/// The shifts of the PR430 dialog: those of the control program, and `current` if it is
+/// The shifts of the PR430 dialog: the usual ones, and `current` if it is
 /// another one.
 fn shift_values(current: i32) -> Vec<i32> {
     let mut v = pr430::SHIFTS.to_vec();
@@ -1614,12 +1614,23 @@ mod pr430_tests {
         assert_eq!(parse_mhz(" 438,3 "), Some(438_300_000));
         // on the 12.5 kHz raster
         assert_eq!(parse_mhz("438.31"), Some(438_312_500));
-        assert_eq!(parse_mhz("145.5"), None);
+        // on 2 m too, not between the bands
+        assert_eq!(parse_mhz("144,8"), Some(144_800_000));
+        assert_eq!(parse_mhz("146.1"), None);
+        assert_eq!(parse_mhz("440.1"), None);
         assert_eq!(parse_mhz("abc"), None);
         assert_eq!(shift_text(-7_600_000), "-7.6");
         assert_eq!(shift_text(0), "0.0");
-        assert_eq!(shift_values(0).len(), 7);
+        assert_eq!(shift_values(0).len(), 9);
         assert_eq!(shift_values(-2_000_000)[2], -2_000_000);
+        // what the dialog takes, the settings keep
+        for (hz, kept) in [(144_800_000, 144_800_000), (433_775_000, 433_775_000), (150_000_000, 0)]
+        {
+            let p = Pr430Settings { frequency: hz, ..Default::default() };
+            let mut kind = DeviceKind::Pr430(p.clone());
+            kind.normalize();
+            assert_eq!(kind, DeviceKind::Pr430(Pr430Settings { frequency: kept, ..p }));
+        }
         let p = Pr430Settings { port: "COM5".into(), frequency: 438_300_000, ..Default::default() };
         assert_eq!(pr430_text(&p), "COM5, 438.300 MHz");
     }
