@@ -350,6 +350,75 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     until("B's core ended", || lock::running(&sb).is_none());
 }
 
+/// Other console rows make the journals anew, longer or shorter; the core goes on and its
+/// connections stay.
+#[test]
+fn other_console_rows_leave_the_connections_alone() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let (pa, pb) = (free_port(), free_port());
+    let sa = settings(&dir.path().join("A"), "TEST7", pa, pb);
+    let sb = settings(&dir.path().join("B"), "TEST8", pb, pa);
+    let _cores = Cores(vec![sa.clone(), sb.clone()]);
+    let mut a = Window::open(&sa);
+    let pid = lock::running(&sa).unwrap().pid;
+    let mut b = Window::open(&sb);
+    let first = |e: &Event| matches!(e, Event::Snapshot { request: RequestId(1), .. });
+    let Event::Snapshot { snapshot, .. } = a.wait("snapshot of A", first) else { unreachable!() };
+    b.wait("snapshot of B", first);
+    a.link().send(Command::Connect {
+        request: RequestId(4),
+        channel: Some(ch(1)),
+        port: PortId(0),
+        radio: None,
+        my_call: "TEST7".into(),
+        path: "TEST8".into(),
+    });
+    a.wait("A connected", connected);
+    b.wait("B connected", connected);
+
+    let mut text = a.link().core_settings().unwrap();
+    for (n, rows) in [3000, 500, 30_000, 1250].into_iter().enumerate() {
+        // as OK of the settings dialog does it
+        let mut c = config::Config::default().with_core_settings(&text).unwrap().value;
+        c.general.console_rows = rows;
+        let mut s = snapshot.settings.clone();
+        s.console_rows = rows as usize;
+        a.link().send(Command::DeviceNumbers { numbers: vec![Some(PortId(0))] });
+        a.link().send(Command::Settings { settings: s });
+        let base = Some(config::revision(&text));
+        text = c.settings_toml().unwrap();
+        a.link().send(Command::PutCoreSettings { settings: text.clone(), base });
+        let line = format!("line {n}\r");
+        a.link().send(Command::SendText { channel: paxcore::Console::Channel(ch(1)), text: line });
+        let request = RequestId(20 + n as u32);
+        let page =
+            |channel| Command::JournalPage { request, channel, before: None, count: rows as usize };
+        a.link().send(page(paxcore::Console::Channel(ch(1))));
+        a.wait(
+            "the journal",
+            |e| matches!(e, Event::JournalPage { request: r, .. } if *r == request),
+        );
+        let said = format!("line {n}");
+        b.wait(
+            "the line at B",
+            |e| matches!(e, Event::Output { text, .. } if text.contains(&said)),
+        );
+        until("written", || config::Config::load(&sa).unwrap().general.console_rows == rows);
+    }
+    a.log.extend(a.link().take_events());
+    let gone = |e: &&Event| {
+        matches!(e, Event::Channel { info: i } if i.channel == 1
+            && i.status == ConnStatus::Disconnected)
+    };
+    let last = a.log.iter().rposition(connected).unwrap();
+    assert_eq!(a.log[last..].iter().find(gone), None);
+    assert_eq!(b.log.iter().skip_while(|e| !connected(e)).find(gone), None);
+    assert_eq!(lock::running(&sa).unwrap().pid, pid, "the same core");
+    a.stop_core();
+    b.stop_core();
+}
+
 #[test]
 fn the_core_ends_with_its_last_window_unless_it_is_kept_running() {
     short_linger();
@@ -470,7 +539,9 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     // the ports also come with the settings asked for
     other.link().send(Command::CoreSettings { request: paxcore::RequestId(7) });
     let answer = other.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
-    let Event::CoreSettings { device_numbers, .. } = answer else { unreachable!() };
+    let Event::CoreSettings { device_numbers, folders, .. } = answer else { unreachable!() };
+    // with what empty folders in them mean on the core's computer
+    assert_eq!(folders, Some(paxon_core::ext::default_folders(s.parent())));
     assert_eq!(device_numbers, Some(vec![Some(PortId(4))]));
     // a change made from the settings before is refused: the other window learns by whom
     let mut late = c.clone();

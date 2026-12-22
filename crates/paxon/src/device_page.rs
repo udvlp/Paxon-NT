@@ -780,7 +780,7 @@ impl DevicePage {
     }
 
     /// Applies the page: the removed devices end, then each device takes its settings: one
-    /// that is not ready or whose connection changed starts again, one added starts; otherwise
+    /// known not to be ready or whose connection changed starts again, one added starts; otherwise
     /// new links use the new layer 2 parameters and a hostmode TNC gets its new init commands.
     /// A disabled device ends and is not started (it keeps its port number, so that the
     /// numbers of the others stay); one enabled again starts. All ends come before the starts,
@@ -797,7 +797,7 @@ impl DevicePage {
             }
         }
         for i in 0..self.entries.len() {
-            let ready = self.status(&self.entries[i]) == Some(DeviceStatus::Ready);
+            let status = self.status(&self.entries[i]);
             let e = &mut self.entries[i];
             let port = match e.port {
                 Some(p) => p,
@@ -822,7 +822,13 @@ impl DevicePage {
             }
             let old = e.applied.clone().unwrap_or_else(|| e.device.kind.clone());
             let new = &e.device.kind;
-            let restart = !ready || (e.changed && needs_restart(&old, new));
+            // (one whose state is not known runs as far as this window can tell: its
+            // connections must not end because of a setting elsewhere)
+            let restart = match status {
+                Some(DeviceStatus::Ready) => e.changed && needs_restart(&old, new),
+                Some(_) => true,
+                None => e.changed,
+            };
             if restart {
                 ends.push(DeviceOp::Remove { port });
                 ops.push(DeviceOp::Start { port, index: i });

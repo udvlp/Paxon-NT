@@ -264,7 +264,7 @@ impl SettingsDialog {
         SettingsDialog {
             general: GeneralPage::new(c),
             devices: DevicePage::new(&c.devices, devices),
-            files: FilesPage,
+            files: FilesPage { defaults: Some(crate::ext::default_folders(None)) },
             display: DisplayPage,
             monitor: MonitorPage { colors: c.display.colors.clone() },
             texts: TextsPage::new(c, language),
@@ -278,6 +278,13 @@ impl SettingsDialog {
             visited: Default::default(),
             shown: c.clone(),
         }
+    }
+
+    /// With the folders that empty ones mean on the core's computer (None: not known); without
+    /// this those of this computer.
+    pub fn with_folders(mut self, defaults: Option<paxcore::DefaultFolders>) -> SettingsDialog {
+        self.files.defaults = defaults;
+        self
     }
 
     /// The pages but the device page, in the order of the tabs.

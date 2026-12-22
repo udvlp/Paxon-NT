@@ -28,11 +28,8 @@ impl App {
             self.channels_changed(cx, s.channels.len());
         }
         for p in s.ports {
-            // the devices removed or disabled meanwhile are not shown
-            let index = self.model.ports.device_index(p.port);
-            if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
-                continue;
-            }
+            // also those of devices the window does not know yet: the core's settings come
+            // after its state, and `take_core_settings` drops what is not in them
             if let Some(r) = p.radio {
                 self.model.ports.radio.insert(p.port, r.ports);
                 self.model.ports.versions.insert(p.port, r.version);
@@ -253,9 +250,15 @@ impl App {
                 // the link inspector's (`ui_core_event`)
                 CoreEvent::LinkStats { .. } => {}
                 CoreEvent::PortStatus { port, status, detail, info } => {
-                    // a removed or disabled device's last word
+                    // a removed or disabled device's last word; another state of a device
+                    // not known is that of one another window has just added or enabled, whose
+                    // settings come next
                     let index = self.model.ports.device_index(port);
-                    if index.and_then(|i| self.config.devices.get(i)).is_none_or(|d| d.disabled) {
+                    if status == paxcore::DeviceStatus::Inactive
+                        && index
+                            .and_then(|i| self.config.devices.get(i))
+                            .is_none_or(|d| d.disabled)
+                    {
                         self.model.ports.states.remove(&port);
                         continue;
                     }
@@ -393,8 +396,12 @@ impl App {
                 // (for Paxon Remote: the window makes its text blocks itself)
                 | CoreEvent::TextKeys { .. }
                 | CoreEvent::Unknown => {}
-                CoreEvent::CoreSettings { settings, device_numbers, .. }
-                | CoreEvent::CoreSettingsChanged { settings, device_numbers } => {
+                CoreEvent::CoreSettings { settings, device_numbers, folders, .. } => {
+                    self.core_folders = folders;
+                    self.core_settings_told =
+                        Some(super::core_settings::Told { settings, device_numbers });
+                }
+                CoreEvent::CoreSettingsChanged { settings, device_numbers } => {
                     self.core_settings_told =
                         Some(super::core_settings::Told { settings, device_numbers });
                 }

@@ -30,7 +30,17 @@ use widgets::{Control, Fonts, Rect};
 use super::connect_dlg::parse_call;
 use super::core_events::sounds_for_received;
 use super::main_window::store_placement;
-use super::settings_dlg::settings_dialog;
+
+/// The settings dialog of a core on this computer.
+fn settings_dialog(
+    forms: &Forms,
+    fonts: &Fonts,
+    config: &Config,
+    devices: DeviceContext,
+) -> Option<(Control, crate::settings_form::SettingsDialog)> {
+    let folders = Some(crate::ext::default_folders(None));
+    super::settings_dlg::settings_dialog(forms, fonts, config, devices, folders)
+}
 
 #[test]
 fn received_line_ends_alone_do_not_sound() {

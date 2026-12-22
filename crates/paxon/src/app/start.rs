@@ -159,6 +159,7 @@ impl App {
             },
             sounds_later: Vec::new(),
             core_settings_told: None,
+            core_folders: None,
             core_base: None,
             data,
             inputs,

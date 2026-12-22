@@ -1251,12 +1251,14 @@ export type Event =
 	 * Answer to `Command::CoreSettings`: the text of the core's settings file; empty if it
 	 * could not be read. `device_numbers`: the port of each device of the settings as a
 	 * window last told them (`Command::DeviceNumbers`); None: numbered by their place.
+	 * `folders`: what empty folders in them mean (None: a core before 4.0.4044).
 	 */
 	| {
 			t: 'CoreSettings';
 			request: RequestId;
 			settings: string;
 			device_numbers?: (PortId | null)[] | null;
+			folders?: DefaultFolders | null;
 	  }
 	/**
 	 * A change of the core's settings (`Command::PutCoreSettings`) made from settings that
@@ -1558,6 +1560,17 @@ export interface Snapshot {
 	 * start: for a client that comes later (None: a core before 4.0.4036).
 	 */
 	stations?: Station[] | null;
+}
+
+/**
+ * The folders on the core's computer that empty folders in its settings mean, as the core
+ * works them out there (a client on another computer cannot).
+ */
+export interface DefaultFolders {
+	/** Received files. */
+	receive: string;
+	/** The root of the remote file commands. */
+	remote: string;
 }
 
 /** How the core runs (`Event::CoreState`). */

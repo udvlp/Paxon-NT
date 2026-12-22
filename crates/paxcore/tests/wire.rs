@@ -720,6 +720,16 @@ fn events() -> Vec<Event> {
             request,
             settings: "# Paxon settings\n\nversion = 1\n".into(),
             device_numbers: Some(vec![Some(PortId(0)), None, Some(PortId(3))]),
+            folders: None,
+        },
+        Event::CoreSettings {
+            request,
+            settings: "# Paxon settings\n\nversion = 1\n".into(),
+            device_numbers: None,
+            folders: Some(paxcore::DefaultFolders {
+                receive: "/Users/ulf/Downloads".into(),
+                remote: "/Users/ulf/Documents/Paxon".into(),
+            }),
         },
         Event::CoreSettingsChanged {
             settings: "# Paxon settings\n\nversion = 1\n".into(),

@@ -157,6 +157,7 @@ impl App {
         self.own_station_changes.clear();
         self.core_base = None;
         self.core_settings_told = None;
+        self.core_folders = None;
         self.sounds_later.clear();
         let ports = &mut self.model.ports;
         ports.states.clear();

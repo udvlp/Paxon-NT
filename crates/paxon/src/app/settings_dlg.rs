@@ -195,9 +195,13 @@ impl App {
             cx.bring_to_front(id);
             return;
         }
-        let Some((mut dialog, d)) =
-            settings_dialog(forms, cx.fonts(), &self.config, self.model.ports.device_context())
-        else {
+        let Some((mut dialog, d)) = settings_dialog(
+            forms,
+            cx.fonts(),
+            &self.config,
+            self.model.ports.device_context(),
+            self.default_folders(),
+        ) else {
             return;
         };
         // whose settings: those of a core on another computer say so
@@ -383,9 +387,21 @@ impl App {
         }
     }
 
-    /// The program's folders as the settings name them (received files, sounds).
+    /// The program's folders on this computer (received files, sounds): as the settings name
+    /// them, with a core on another computer the defaults (its folders are not this one's).
     pub(super) fn folders(&self) -> ext::Folders {
-        ext::Folders::new(&self.config.files, self.data.as_deref())
+        let theirs = config::Files::default();
+        let files = if self.remote_core() { &theirs } else { &self.config.files };
+        ext::Folders::new(files, self.data.as_deref())
+    }
+
+    /// What empty folders in the core's settings mean on its computer, as it has told; a core
+    /// on this computer that does not tell (before 4.0.4044) has this computer's, one on
+    /// another computer leaves them unknown.
+    fn default_folders(&self) -> Option<paxcore::DefaultFolders> {
+        self.core_folders
+            .clone()
+            .or_else(|| (!self.remote_core()).then(|| ext::default_folders(self.data.as_deref())))
     }
 
     /// What follows a change of the settings (OK or Apply): the core and the extensions take
@@ -571,6 +587,7 @@ pub(super) fn settings_dialog(
     fonts: &Fonts,
     config: &Config,
     devices: DeviceContext,
+    folders: Option<paxcore::DefaultFolders>,
 ) -> Option<(Control, SettingsDialog)> {
     // (`live_form` composes the dialog with the texts, remote commands and sounds forms
     // already on their pages)
@@ -581,7 +598,7 @@ pub(super) fn settings_dialog(
             return None;
         }
     };
-    let mut d = SettingsDialog::new(config, devices);
+    let mut d = SettingsDialog::new(config, devices).with_folders(folders);
     d.fill(&mut dialog, config);
     Some((dialog, d))
 }

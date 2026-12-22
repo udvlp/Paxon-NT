@@ -43,6 +43,7 @@ fn changed_settings_are_written_at_once() {
         request: paxcore::RequestId(1),
         settings: told,
         device_numbers: None,
+        folders: None,
     });
     put(&mut r);
     r.app.config.general.local_echo = !r.app.config.general.local_echo;
@@ -93,8 +94,9 @@ fn settings_choose_folders_sounds_and_schemes() {
         r.calls.borrow().dialogs.last().unwrap().0,
         tr!(i18n::files::FOLDER_FOR_REMOTE_FILES)
     );
-    // (it shows the default folder)
-    let remote = crate::ext::Folders::new(&config::Files::default(), None).remote;
+    // (it shows the default folder, as the core works it out: in the data folder where the
+    // user has no documents)
+    let remote = crate::ext::Folders::new(&config::Files::default(), Some(&dir)).remote;
     assert_eq!(ui::text(r.root(s), files::REMOTE_FOLDER), remote.to_string_lossy());
 
     // Klänge: one wave file, filtered, from the folder of the sounds
@@ -427,6 +429,7 @@ fn the_cores_settings_change_only_from_those_the_core_told() {
         request: paxcore::RequestId(1),
         settings: told.clone(),
         device_numbers: None,
+        folders: None,
     });
     assert_eq!(r.app.config.general.channels, 5);
     r.app.config.general.channels = 6;

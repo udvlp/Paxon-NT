@@ -829,6 +829,9 @@ impl Server {
                         request: RequestId(next_request),
                         settings: text,
                         device_numbers: device_numbers.clone(),
+                        folders: settings
+                            .as_deref()
+                            .map(|p| crate::ext::default_folders(p.parent())),
                     };
                     pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
                     continue;

@@ -68,6 +68,14 @@ impl App {
             .filter_map(|(p, _)| *p)
             .collect();
         ports.devices = devices;
+        // the state came before the settings: what belongs to none of their devices goes
+        let running: std::collections::BTreeSet<PortId> = numbers
+            .iter()
+            .zip(&self.config.devices)
+            .filter(|(_, d)| !d.disabled)
+            .filter_map(|(p, _)| *p)
+            .collect();
+        ports.states.retain(|p, _| running.contains(p));
         let channels = self.config.general.channels as usize;
         if channels != self.model.channel_count() {
             self.channels_changed(cx, channels);

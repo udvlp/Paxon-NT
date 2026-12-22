@@ -48,12 +48,40 @@ fn folders(c: &mut Config) -> [(&'static str, &mut String); 2] {
 }
 
 /// A folder as shown: without a separator at the end.
-fn shown(path: &std::path::Path) -> String {
-    path.to_string_lossy().trim_end_matches(['\\', '/']).to_string()
+fn shown(path: &str) -> &str {
+    path.trim_end_matches(['\\', '/'])
+}
+
+/// Whether `path` is an absolute one on the core's computer, which may be another system than
+/// the window's: `/home/…` or `C:\…`, `\\server\…`. `like`: an absolute path there, if one is
+/// known; otherwise either form will do.
+fn absolute(path: &str, like: Option<&str>) -> bool {
+    let unix = |p: &str| p.starts_with('/') && !p.starts_with("//");
+    let windows = |p: &str| {
+        let b = p.as_bytes();
+        let drive = b.len() > 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+        (drive && matches!(b[2], b'\\' | b'/')) || p.starts_with(r"\\") || p.starts_with("//")
+    };
+    match like {
+        Some(l) if unix(l) => path.starts_with('/'),
+        Some(l) if windows(l) => windows(path),
+        _ => unix(path) || windows(path),
+    }
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct FilesPage;
+pub(super) struct FilesPage {
+    /// What empty folders mean on the core's computer; None: not known, they are shown empty.
+    pub(super) defaults: Option<paxcore::DefaultFolders>,
+}
+
+impl FilesPage {
+    /// The defaults in the order of [`folders`].
+    fn defaults(&self) -> [Option<String>; 2] {
+        let d = self.defaults.clone();
+        d.map_or([None, None], |d| [Some(d.receive), Some(d.remote)])
+    }
+}
 
 impl Page for FilesPage {
     fn key(&self) -> &'static str {
@@ -64,11 +92,15 @@ impl Page for FilesPage {
         &BINDS
     }
 
-    /// The folders in effect, the defaults included.
+    /// The folders in effect on the core's computer, the defaults included.
     fn fill(&mut self, form: &mut Control, c: &Config) {
-        let folders = crate::ext::Folders::new(&c.files, None);
-        set_text(form, files::RECEIVE_FOLDER, &shown(&folders.reception));
-        set_text(form, files::REMOTE_FOLDER, &shown(&folders.remote));
+        let set =
+            [(files::RECEIVE_FOLDER, &c.files.receive), (files::REMOTE_FOLDER, &c.files.remote)];
+        for ((name, folder), default) in set.into_iter().zip(self.defaults()) {
+            let folder = folder.trim();
+            let text = if folder.is_empty() { default.unwrap_or_default() } else { folder.into() };
+            set_text(form, name, shown(&text));
+        }
         enable_delete(form);
     }
 
@@ -76,22 +108,21 @@ impl Page for FilesPage {
     /// shows it again. The defaults are shown; unchanged they stay "the default" ("").
     fn apply(&mut self, form: &mut Control, c: &mut Config) {
         let mut kept = Vec::new();
-        let defaults = crate::ext::Folders::new(&config::Files::default(), None);
-        let defaults = [defaults.reception, defaults.remote];
-        for ((name, folder), default) in folders(c).into_iter().zip(defaults) {
+        for ((name, folder), default) in folders(c).into_iter().zip(self.defaults()) {
             let Some(t) = text(form, name) else { continue };
             let t = t.trim();
-            if t.trim_end_matches(['\\', '/']) == shown(&default) {
+            if default.as_deref().is_some_and(|d| shown(t) == shown(d)) {
                 *folder = String::new();
-            } else if t.is_empty() || std::path::Path::new(t).is_absolute() {
+            } else if t.is_empty() || absolute(t, default.as_deref()) {
                 *folder = t.to_string();
             } else {
-                let old = if folder.is_empty() { shown(&default) } else { folder.clone() };
+                let old =
+                    if folder.is_empty() { default.unwrap_or_default() } else { folder.clone() };
                 kept.push((name, old));
             }
         }
         for (name, old) in kept {
-            set_text(form, name, old.trim_end_matches(['\\', '/']));
+            set_text(form, name, shown(&old));
         }
     }
 
@@ -108,5 +139,25 @@ impl Page for FilesPage {
             _ => return None,
         };
         Some(Reply::PickFolder { edit, title: i18n::tr!(title).to_string() })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::absolute;
+
+    /// The core's computer decides what an absolute folder is, not the window's.
+    #[test]
+    fn a_folder_is_absolute_by_the_rules_of_the_cores_computer() {
+        let mac = Some("/Users/ulf/Downloads");
+        assert!(absolute("/Volumes/Funk", mac));
+        assert!(!absolute(r"C:\Funk", mac) && !absolute("Funk", mac));
+        let win = Some(r"C:\Users\ulf\Downloads");
+        assert!(absolute(r"D:\Funk", win) && absolute("D:/Funk", win));
+        assert!(absolute(r"\\nas\funk", win));
+        assert!(!absolute("/Volumes/Funk", win) && !absolute("D:Funk", win));
+        // not known: either
+        assert!(absolute("/srv/paxon", None) && absolute(r"D:\Funk", None));
+        assert!(!absolute("Funk", None) && !absolute("", None));
     }
 }

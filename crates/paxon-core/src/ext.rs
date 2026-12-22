@@ -61,6 +61,14 @@ pub struct Folders {
     pub data: Option<PathBuf>,
 }
 
+/// The folders that empty ones in the settings in the folder `data` mean on this computer,
+/// without a separator at the end.
+pub fn default_folders(data: Option<&Path>) -> paxcore::DefaultFolders {
+    let f = Folders::new(&config::Files::default(), data);
+    let text = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_string();
+    paxcore::DefaultFolders { receive: text(&f.reception), remote: text(&f.remote) }
+}
+
 impl Folders {
     /// The folders of the settings; `data` is the folder of the settings file. Empty settings
     /// mean the defaults: the user's downloads for received files, "Paxon" below the user's

@@ -177,6 +177,90 @@ fn the_window_goes_over_to_another_core_and_back() {
     assert!(item.checked && item.caption == "Pi");
 }
 
+/// The core on another computer tells the state of its devices before its settings, which the
+/// window does not know yet: they are ready in the settings dialog all the same, and OK, also
+/// with the device page looked at, starts none of them again (their connections would end).
+/// The folders shown are those of the core's computer.
+#[test]
+fn a_change_of_core_keeps_the_state_of_its_devices_and_shows_its_folders() {
+    use crate::forms::files::id as files;
+    use crate::forms::settings::id as settings;
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paxon.toml");
+    // no device on this computer
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(path));
+    let mac = fake_core(false, "mac:7040");
+    r.calls.borrow_mut().next_core = Some(mac.clone());
+    choose_remote(&mut r, "mac:7040");
+    switched(&mut r);
+    r.core = mac.clone();
+
+    let mut theirs = config::Config::default();
+    let kiss = || config::Device::new(config::DeviceKind::Kiss(Default::default()));
+    theirs.devices = vec![kiss(), kiss()];
+    theirs.devices[1].disabled = true;
+    let port = |n, status| paxcore::PortSnapshot {
+        port: PortId(n),
+        status,
+        detail: String::new(),
+        info: None,
+        radio: None,
+    };
+    let ready = paxcore::DeviceStatus::Ready;
+    let snapshot =
+        paxcore::Snapshot { ports: vec![port(0, ready), port(7, ready)], ..Default::default() };
+    r.core(CoreEvent::Snapshot { request: paxcore::RequestId(1), snapshot: Box::new(snapshot) });
+    r.core(CoreEvent::CoreSettings {
+        request: paxcore::RequestId(2),
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: None,
+        folders: Some(paxcore::DefaultFolders {
+            receive: "/Users/ulf/Downloads".into(),
+            remote: "/Users/ulf/Documents/Paxon".into(),
+        }),
+    });
+    let states: Vec<_> = r.app.model.ports.states.keys().copied().collect();
+    assert_eq!(states, [PortId(0)], "that of no device of the settings is gone");
+
+    let restarts = |core: &FakeCore| {
+        let sent = core.take_sent();
+        sent.iter()
+            .filter(|c| matches!(c, Command::RemovePort { .. } | Command::AddPort { .. }))
+            .count()
+    };
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    let shown = |r: &mut Rig, name: &str| r.root(s).find(name).unwrap().text().to_string();
+    assert_eq!(shown(&mut r, files::RECEIVE_FOLDER), "/Users/ulf/Downloads");
+    assert_eq!(shown(&mut r, files::REMOTE_FOLDER), "/Users/ulf/Documents/Paxon");
+    // the device page looked at, another folder there, other rows
+    r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(settings::DEVICES_PAGE);
+    r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
+    assert!(r.root(s).find(crate::device_page::LIST).is_some());
+    ui::set_text(r.root(s), files::RECEIVE_FOLDER, "/Volumes/Funk");
+    mac.take_sent();
+    r.press(s, settings::OK);
+    assert_eq!(restarts(&mac), 0, "no device starts again");
+    assert_eq!(r.app.config.files.receive, "/Volumes/Funk");
+    assert_eq!(r.app.config.files.remote, "", "the default stays the default");
+
+    // a device another window adds tells its state before the settings come
+    r.core(CoreEvent::PortStatus {
+        port: PortId(2),
+        status: ready,
+        detail: String::new(),
+        info: None,
+    });
+    theirs.devices.push(kiss());
+    r.core(CoreEvent::CoreSettingsChanged {
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: None,
+    });
+    assert_eq!(r.app.model.ports.view(PortId(2)).status, Some(ready));
+}
+
 /// The core switcher is the menu bar's last menu, at its right end left of the ports' symbol,
 /// once the window has a core: its list starts with this computer's core.
 #[test]

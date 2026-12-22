@@ -342,6 +342,16 @@ pub struct FolderEntry {
     pub modified: String,
 }
 
+/// The folders on the core's computer that empty folders in its settings mean, as the core
+/// works them out there (a client on another computer cannot).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DefaultFolders {
+    /// Received files.
+    pub receive: String,
+    /// The root of the remote file commands.
+    pub remote: String,
+}
+
 /// The consoles a client wants the output of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subscription {
@@ -1220,11 +1230,14 @@ pub enum Event {
     /// Answer to [`Command::CoreSettings`]: the text of the core's settings file; empty if it
     /// could not be read. `device_numbers`: the port of each device of the settings as a
     /// window last told them ([`Command::DeviceNumbers`]); None: numbered by their place.
+    /// `folders`: what empty folders in them mean (None: a core before 4.0.4044).
     CoreSettings {
         request: RequestId,
         settings: String,
         #[serde(default)]
         device_numbers: Option<Vec<Option<PortId>>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        folders: Option<DefaultFolders>,
     },
     /// A change of the core's settings ([`Command::PutCoreSettings`]) made from settings that
     /// `by` (a client, or the settings file) has changed since: not written. The settings
