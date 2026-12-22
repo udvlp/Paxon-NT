@@ -21,6 +21,7 @@ pub mod log;
 pub mod network;
 pub mod pgpcheck;
 pub mod ports;
+pub mod quiet;
 pub mod relay;
 pub mod remote;
 pub mod sendfile;

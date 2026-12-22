@@ -554,7 +554,7 @@ pub fn active(scope: Scope) -> bool {
 #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 fn command(program: &str, args: &[&str]) -> Result<String, String> {
     let shown = || format!("{program} {}", args.join(" "));
-    let out = std::process::Command::new(program)
+    let out = crate::quiet::command(program)
         .args(args)
         .output()
         .map_err(|e| format!("{}: {e}", shown()))?;

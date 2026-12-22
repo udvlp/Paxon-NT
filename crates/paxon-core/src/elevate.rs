@@ -9,7 +9,7 @@ use std::process::Command;
 /// it failed (declined rights among them).
 pub fn run_core(program: &Path, args: &[&str], elevated: bool) -> Result<String, String> {
     if !elevated {
-        return output(Command::new(program).args(args));
+        return output(crate::quiet::command(program).args(args));
     }
     run_elevated(program, args)
 }

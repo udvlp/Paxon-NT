@@ -896,17 +896,11 @@ fn open_started(
 /// ended before, why it did not start, as it wrote it (`failed`).
 fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, ConnectError> {
     crate::failed::clear(settings);
-    let mut p = std::process::Command::new(program);
+    let mut p = crate::quiet::command(program);
     p.arg("--config").arg(settings).arg("--with-clients");
     p.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW
-        p.creation_flags(0x0800_0000);
-    }
     let mut child = p.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
     let begun = Instant::now();
     let started = loop {
