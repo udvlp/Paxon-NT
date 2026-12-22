@@ -566,6 +566,8 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     };
     set_input(&mut r, 2, all, &sent);
     set_input(&mut r, 1, "weg", &[]);
+    // the monitor's, sent
+    set_input(&mut r, 0, "Bake\n", &marks("Bake\n", &["Bake"]));
     // after each event, into the mapped files: there without the end of the program (a crash)
     let save = |r: &mut Rig| {
         let app = &mut r.app;
@@ -579,7 +581,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     // the program writes no console text of its own
     assert!(!buffers.join("Buffer02.pxm").exists());
     let input_file = |no: usize| buffers.join(format!("Input{no:02X}.txt"));
-    assert!(input_file(1).is_file() && input_file(2).is_file() && !input_file(0).exists());
+    assert!(input_file(1).is_file() && input_file(2).is_file() && input_file(0).is_file());
     // an input line all sent: its file goes
     set_input(&mut r, 1, "weg\n", &[true, true, true, false]);
     save(&mut r);
@@ -615,6 +617,9 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     let end = shown.chars().count();
     assert_eq!(input(2).state.selection(), (end, end));
     assert_eq!(input(1).text(), "");
+    // the monitor's keeps what was sent, marked as sent
+    assert_eq!(input(0).text(), "Bake\n");
+    assert_eq!(input(0).sent()[..4], [true; 4]);
 }
 
 /// The journals still to come: that of the channel looked at is next, and those of the channels

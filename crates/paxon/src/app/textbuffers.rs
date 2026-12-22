@@ -7,7 +7,7 @@
 //!
 //! The text written ahead in a channel's input line, not sent yet, is kept as well, in
 //! `InputNN.txt` (`ahead`, `encode_input`), written whenever the input line has changed;
-//! an input line without such text has no file.
+//! an input line without such text has no file. The monitor's keeps the lines sent as well.
 
 use std::path::{Path, PathBuf};
 
@@ -168,15 +168,16 @@ pub fn input_lines_to_caret(form: &mut Control, fonts: &Fonts, channels: usize) 
 /// The part of an input line kept across a restart, the text written ahead: the paragraphs
 /// with text not yet sent, each whole (a paragraph sent in part keeps its sent part, marked),
 /// with which chars of them were sent; None if all was sent. What was sent is the session's
-/// past, which the input line keeps all session long, but not across a restart. Of more than
-/// `KEPT_LINES` such paragraphs, the last ones.
-fn ahead(text: &str, sent: &[bool]) -> Option<(String, Vec<bool>)> {
+/// past, which the input line keeps all session long, but not across a restart. With
+/// `sent_too` the paragraphs sent are kept as well: the monitor's, UI frames (a beacon, a
+/// position), are sent again and again. Of more than `KEPT_LINES` paragraphs, the last ones.
+fn ahead(text: &str, sent: &[bool], sent_too: bool) -> Option<(String, Vec<bool>)> {
     let chars: Vec<char> = text.chars().collect();
     let is_sent = |i: usize| sent.get(i).copied().unwrap_or(false);
     let mut paragraphs = Vec::new();
     let mut start = 0;
     for end in (0..=chars.len()).filter(|&i| i == chars.len() || chars[i] == '\n') {
-        if (start..end).any(|i| !is_sent(i)) {
+        if (start..end).any(|i| sent_too || !is_sent(i)) {
             paragraphs.push(start..end);
         }
         start = end + 1;
@@ -197,10 +198,10 @@ fn ahead(text: &str, sent: &[bool]) -> Option<(String, Vec<bool>)> {
 /// The most lines of an input line kept across a restart.
 const KEPT_LINES: usize = 20;
 
-/// Writes the text written ahead in input line `il` to `path` (none: no file); a failure is
-/// logged.
-fn write_input(path: &Path, il: &InputLine) {
-    let result = match ahead(il.text(), &il.sent()) {
+/// Writes the text of input line `il` to keep ([`ahead`]) to `path` (none: no file); a failure
+/// is logged.
+fn write_input(path: &Path, il: &InputLine, sent_too: bool) {
+    let result = match ahead(il.text(), &il.sent(), sent_too) {
         None => match std::fs::remove_file(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             r => r,
@@ -324,7 +325,7 @@ impl App {
                 continue;
             }
             // a file that could not be written is tried again with the next change only
-            write_input(&input_file(&dir, no), il);
+            write_input(&input_file(&dir, no), il, no == 0);
             *written = Some((il.text().to_string(), il.colors().to_vec()));
         }
     }
@@ -400,21 +401,25 @@ mod tests {
     fn the_paragraphs_not_sent_are_kept() {
         let marks = |s: &str| s.chars().map(|c| c == 's').collect::<Vec<_>>();
         // sent before and after: dropped
-        let got = ahead("alt\nneu\nauch", &marks("sss.nnn.ssss"));
+        let got = ahead("alt\nneu\nauch", &marks("sss.nnn.ssss"), false);
         assert_eq!(got, Some(("neu".into(), marks("nnn"))));
-        let got = ahead("a\nalt\nb\n", &marks("n.sss.n."));
+        let got = ahead("a\nalt\nb\n", &marks("n.sss.n."), false);
         assert_eq!(got, Some(("a\nb".into(), marks("n.n"))));
         // a paragraph sent only in part is kept whole
-        let got = ahead("alt\nhalb", &marks("sss.ssnn"));
+        let got = ahead("alt\nhalb", &marks("sss.ssnn"), false);
         assert_eq!(got, Some(("halb".into(), marks("ssnn"))));
         // all sent, the empty new paragraph after it included: nothing
-        assert_eq!(ahead("alt\n", &marks("sssn")), None);
-        assert_eq!(ahead("", &[]), None);
-        assert_eq!(ahead("neu", &marks("nnn")), Some(("neu".into(), marks("nnn"))));
+        assert_eq!(ahead("alt\n", &marks("sssn"), false), None);
+        assert_eq!(ahead("", &[], false), None);
+        assert_eq!(ahead("neu", &marks("nnn"), false), Some(("neu".into(), marks("nnn"))));
+        // the monitor's: what was sent too, marked; empty paragraphs not
+        let got = ahead("alt\n\nneu\n", &marks("sss..nnn."), true);
+        assert_eq!(got, Some(("alt\nneu".into(), marks("sss.nnn"))));
+        assert_eq!(ahead("\n", &marks("."), true), None);
         // of more lines, the last 20
         let lines: Vec<String> = (1..=25).map(|i| format!("Zeile {i}")).collect();
         let text = lines.join("\n");
-        let (kept, sent) = ahead(&text, &vec![false; text.chars().count()]).unwrap();
+        let (kept, sent) = ahead(&text, &vec![false; text.chars().count()], false).unwrap();
         assert_eq!(kept, lines[5..].join("\n"));
         assert_eq!(sent.len(), kept.chars().count());
     }
