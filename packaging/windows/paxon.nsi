@@ -261,7 +261,8 @@ FunctionEnd
 ; Silent (the program's update, `/S /RELAUNCH`, or an uninstallation with `/S`): waits up to a
 ; minute for the Paxon that started the update to end (and the core it started, which ends
 ; after its last window), or for a scanner to let go of a file just written, without asking;
-; still running then, the setup or uninstaller ends unchanged with exit code 2.
+; still running then, the setup or uninstaller ends unchanged with exit code 2. The program's
+; update waits in WaitForUpdate.
 !macro WaitForPaxon UN
 Function ${UN}WaitForPaxon
 	StrCpy $2 0
@@ -281,6 +282,44 @@ FunctionEnd
 !macroend
 !insertmacro WaitForPaxon ""
 !insertmacro WaitForPaxon "un."
+; The program's update (`/S /RELAUNCH`): waits as WaitForPaxon does. A core that goes on
+; without a window is asked to end after 10 seconds (`paxon-core --step-aside` of this setup, for
+; the settings of this user; programs from 4.0.4045 on do so themselves): the new Paxon starts
+; it again. Paxon still running after a minute: says so, for the program that started the update
+; has closed, and starts that again.
+Function WaitForUpdate
+	StrCpy $2 0
+	${Do}
+		Call Running
+		${If} $0 == 0
+			Return
+		${EndIf}
+		IntOp $2 $2 + 1
+		${If} $2 == 20
+			InitPluginsDir
+			SetOutPath "$PLUGINSDIR"
+			File "${SourceDir}\paxon-core.exe"
+			File "${SourceDir}\paxon_nt.dll"
+			nsExec::Exec '"$PLUGINSDIR\paxon-core.exe" --step-aside'
+			Pop $0
+			; not the folder in use, so that it can be removed
+			SetOutPath "$TEMP"
+		${EndIf}
+		${If} $2 > 120
+			MessageBox MB_OK|MB_ICONEXCLAMATION|MB_TOPMOST|MB_SETFOREGROUND "$(NOTUPDATED)"
+			; (not a second window beside one still open)
+			ClearErrors
+			FileOpen $1 "$INSTDIR\paxon.exe" a
+			${IfNot} ${Errors}
+				FileClose $1
+				Call RunPaxon
+			${EndIf}
+			SetErrorLevel 2
+			Quit
+		${EndIf}
+		Sleep 500
+	${Loop}
+FunctionEnd
 !insertmacro CheckRunning ""
 !insertmacro CheckRunning "un."
 
@@ -511,7 +550,14 @@ Function .onInit
 		${If} $STARTMENU_FOLDER == ""
 			StrCpy $STARTMENU_FOLDER "Paxon"
 		${EndIf}
-		Call WaitForPaxon
+		${GetParameters} $0
+		ClearErrors
+		${GetOptions} $0 "/RELAUNCH" $1
+		${If} ${Errors}
+			Call WaitForPaxon
+		${Else}
+			Call WaitForUpdate
+		${EndIf}
 	${EndIf}
 
 FunctionEnd

@@ -70,6 +70,8 @@ struct Args {
     apply_update: Option<PathBuf>,
     /// `--install-update-helper`.
     install_helper: bool,
+    /// `--step-aside`: end the core of the settings for an update (the Windows setup).
+    step_aside: bool,
     /// `--take-data FILE`: the system service takes over the data of these settings (K-9).
     take_data: Option<PathBuf>,
     /// `--report FILE`: what setting up or removing the service said, also into this file.
@@ -99,6 +101,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--user" => a.scope = Some(Scope::User),
             "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
             "--install-update-helper" => a.install_helper = true,
+            "--step-aside" => a.step_aside = true,
             "--take-data" => a.take_data = Some(value("--take-data")?.into()),
             "--report" => a.report = Some(value("--report")?.into()),
             _ => return Err(format!("unknown argument {arg}")),
@@ -190,6 +193,15 @@ pub fn exit_code() -> u8 {
             settings.display()
         );
         return FAILURE;
+    }
+    if args.step_aside {
+        return match crate::aside::step_aside(&path) {
+            Ok(()) => SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                FAILURE
+            }
+        };
     }
     // a core started by a window tells it why it did not start (`failed`)
     let mut told = None;

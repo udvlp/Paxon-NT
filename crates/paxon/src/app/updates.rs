@@ -77,6 +77,8 @@ pub(super) struct Updates {
     remote: Option<(String, String)>,
     /// The download running was asked for from another computer: installed without asking.
     unattended: bool,
+    /// The setup has been started and waits for Paxon to end ([`App::finish`]).
+    pub(super) installing: bool,
 }
 
 impl Updates {
@@ -93,6 +95,7 @@ impl Updates {
             downloading: None,
             remote: None,
             unattended: false,
+            installing: false,
         }
     }
 
@@ -330,6 +333,7 @@ impl App {
                 match update::apply(install, &download) {
                     // the installer waits for Paxon to end
                     Ok(()) => {
+                        self.ui.updates.installing = true;
                         if let Some(main) = cx.find(main_win::FORM) {
                             cx.close(main, DialogResult::Cancel);
                         }

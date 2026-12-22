@@ -350,6 +350,39 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
     until("B's core ended", || lock::running(&sb).is_none());
 }
 
+/// A core left running without a window ends for an update, its links kept, and runs again
+/// afterwards, also without a window; one that does not run leaves nothing to take up.
+#[test]
+fn a_core_steps_aside_for_an_update_and_comes_back() {
+    use paxon_core::aside;
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("U"), "TEST9", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    assert_eq!(aside::step_aside(&s), Ok(()));
+    assert!(!aside::take_note(&s), "no core ran");
+    let mut w = Window::open(&s);
+    w.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    w.link().send(Command::KeepRunning {});
+    w.close();
+    std::thread::sleep(Duration::from_millis(800));
+    let pid = lock::running(&s).expect("goes on without a window").pid;
+    // as the setup asks for it
+    let done = std::process::Command::new(program())
+        .args(["--step-aside", "--config"])
+        .arg(&s)
+        .status()
+        .unwrap();
+    assert!(done.success());
+    assert!(lock::running(&s).is_none());
+    assert!(aside::take_note(&s));
+    assert!(!aside::take_note(&s), "taken once");
+    aside::come_back(program(), &s).unwrap();
+    std::thread::sleep(Duration::from_millis(800));
+    let again = lock::running(&s).expect("runs again without a window").pid;
+    assert_ne!(again, pid);
+}
+
 /// Other console rows make the journals anew, longer or shorter; the core goes on and its
 /// connections stay.
 #[test]

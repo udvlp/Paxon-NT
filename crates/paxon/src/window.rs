@@ -635,6 +635,20 @@ impl Program<'_> {
                     return self.fail(cx, why);
                 }
             };
+        // the local core ended for the update that started this window: again as before, unless
+        // the window is on it now
+        if let Some(settings) = file.as_deref().filter(|_| !self.second)
+            && paxon_core::aside::take_note(settings)
+            && core.link_state().is_some_and(|l| !l.local)
+            && let Some(program) = crate::link::core_program()
+        {
+            let settings = settings.to_path_buf();
+            std::thread::spawn(move || {
+                if let Err(e) = paxon_core::aside::come_back(&program, &settings) {
+                    crate::log::error(format_args!("the core of this computer: {e}"));
+                }
+            });
+        }
         // the core checks its station database itself (host::needs_check)
         config.run.state.force_database_check = false;
         if let Some(text) = core_settings {

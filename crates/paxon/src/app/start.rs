@@ -201,6 +201,15 @@ impl App {
         let events = self.core.shutdown(true);
         let ms = begun.elapsed().as_millis();
         devices::trace::step(&format!("Ende: Kern beendet nach {ms} ms"));
+        // the setup replaces the core of this computer too, which may go on running (it is
+        // not this window's, or is to run without one)
+        if cfg!(windows)
+            && self.ui.updates.installing
+            && let Some(p) = &self.config_path
+            && let Err(e) = paxon_core::aside::step_aside(p)
+        {
+            crate::log::error(format_args!("the core for the update: {e}"));
+        }
         for e in events {
             // the core has written the station database at its end
             if let CoreEvent::StationsNotSaved { error: e } = e {
