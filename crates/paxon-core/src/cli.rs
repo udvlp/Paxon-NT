@@ -183,6 +183,14 @@ pub fn exit_code() -> u8 {
         return FAILURE;
     };
     let path = std::path::absolute(&path).unwrap_or(path);
+    if let Some(settings) = clients::settings_beside(&path) {
+        eprintln!(
+            "{} holds the keys of the clients; --config takes the settings: {}",
+            path.display(),
+            settings.display()
+        );
+        return FAILURE;
+    }
     // a core started by a window tells it why it did not start (`failed`)
     let mut told = None;
     let result = if let Some(url) = &args.relay {

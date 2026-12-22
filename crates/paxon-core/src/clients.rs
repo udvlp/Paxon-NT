@@ -43,6 +43,15 @@ pub fn clients_path(settings: &Path) -> PathBuf {
     sibling(settings, "clients.toml")
 }
 
+/// The settings file whose clients' file `path` is, if it is there: `--config` with
+/// `paxon-clients.toml` would write the keys into `paxon-clients-clients.toml`, which no core
+/// reads.
+pub fn settings_beside(path: &Path) -> Option<PathBuf> {
+    let stem = path.file_name()?.to_str()?.strip_suffix("-clients.toml")?;
+    let settings = path.with_file_name(format!("{stem}.toml"));
+    settings.is_file().then_some(settings)
+}
+
 /// `<stem>-<suffix>` next to `settings`.
 pub(crate) fn sibling(settings: &Path, suffix: &str) -> PathBuf {
     let stem = settings.file_stem().and_then(|s| s.to_str()).unwrap_or("paxon");
@@ -171,6 +180,18 @@ impl Clients {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_file_of_the_clients_is_not_taken_for_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let clients = clients_path(&settings);
+        // without settings beside it, it may be a settings file of that name
+        assert_eq!(settings_beside(&clients), None);
+        std::fs::write(&settings, "version = 1\n").unwrap();
+        assert_eq!(settings_beside(&clients), Some(settings.clone()));
+        assert_eq!(settings_beside(&settings), None);
+    }
 
     #[test]
     fn keys_are_added_kept_and_taken_back() {
