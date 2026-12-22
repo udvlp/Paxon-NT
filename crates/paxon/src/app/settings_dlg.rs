@@ -582,6 +582,7 @@ impl App {
         if n > old {
             super::textbuffers::input_lines_to_caret(root, fonts, n);
         }
+        self.journals_of_channels(old, n);
     }
 }
 

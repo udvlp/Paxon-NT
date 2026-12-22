@@ -266,6 +266,9 @@ fn slot_runs(s: &[u8], n: u16, line: &mut JournalLine) -> Option<()> {
     if len > TEXT || runs > RUNS {
         return None;
     }
+    // room for these runs only: trimmed afterwards, the lines of a whole journal would leave
+    // gaps between them
+    line.runs.reserve_exact(runs);
     let mut text = TEXT_AT;
     for i in 0..runs {
         let r = 24 + i * RUN_SIZE;

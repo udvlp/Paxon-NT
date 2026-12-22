@@ -104,6 +104,9 @@ impl App {
         if again {
             self.requests_lost(cx);
             self.request_state();
+        } else if self.link.as_ref().is_some_and(|l| l.connected) {
+            // resumed: what could not be asked for meanwhile
+            self.next_journals();
         }
         if let Some(root) = cx.get(main) {
             Self::show_link(root, self.link.as_ref());
@@ -414,7 +417,7 @@ impl App {
                 // a core that comes back (updated, its service restarted): the link
                 // connects again
                 CoreEvent::Stopped { restart } => self.core_ended |= !restart,
-                CoreEvent::JournalPage { channel, lines, .. } => {
+                CoreEvent::JournalPage { request, channel, lines } => {
                     let console = self.console_of(channel.index());
                     if let Some(buf) = cx
                         .get(main)
@@ -423,6 +426,7 @@ impl App {
                     {
                         super::textbuffers::fill_console(buf, &lines);
                     }
+                    self.journal_came(request);
                 }
                 CoreEvent::LogError { text } => crate::log::error(format_args!("{text}")),
                 CoreEvent::Snapshot { snapshot, .. } => self.apply_snapshot(cx, main, *snapshot),

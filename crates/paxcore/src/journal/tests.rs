@@ -288,3 +288,26 @@ fn the_highest_channel_with_a_journal() {
     remove_above(dir.path(), 4);
     assert_eq!(highest_channel(dir.path()), None);
 }
+
+/// A complete line keeps no room to grow, written or read from its file (they are most of the
+/// memory a core without a window needs).
+#[test]
+fn complete_lines_keep_no_spare_room() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = JournalFolder { dir: dir.path().join("Text Buffers"), legacy: None };
+    let check = |j: &Journal| {
+        assert_eq!(j.lines.len(), 3);
+        for l in &j.lines {
+            assert_eq!(l.runs.capacity(), l.runs.len());
+            assert!(l.runs.iter().all(|r| r.text.capacity() == r.text.len()), "{l:?}");
+        }
+    };
+    let mut j = Journal::open(1, 10, &folder, false);
+    for part in ["eine Ze", "ile\nzwei\ndr", "ei\n"] {
+        j.write(OutputKind::Received, part, 5);
+    }
+    check(&j);
+    j.flush();
+    drop(j);
+    check(&Journal::open(1, 10, &folder, false));
+}

@@ -512,33 +512,34 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let mut r = Rig::with(&fonts, config::Config::default(), Some(dir.path().join("paxon.toml")));
     let main = r.main;
-    let asked: Vec<usize> = r
-        .core
-        .take_sent()
-        .into_iter()
-        .filter_map(|c| match c {
-            Command::JournalPage { channel, before: None, count: 1250, .. } => {
-                Some(channel.index())
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(asked, [0, 1, 2, 3, 4]);
     for no in [0, 2] {
         let buf = r.root(main).find_mut(&console_name(no)).unwrap().console_mut().unwrap();
         buf.write("alt\r\n");
+    }
+    // two at a time, that of the active channel first; the core has text for two
+    let mut asked = Vec::new();
+    let mut waiting = std::collections::VecDeque::new();
+    loop {
+        for c in r.core.take_sent() {
+            if let Command::JournalPage { request, channel, before, count } = c {
+                assert_eq!((before, count), (None, 1250));
+                asked.push(channel.index());
+                waiting.push_back((request, channel));
+            }
+        }
+        assert!(waiting.len() <= 2, "{waiting:?}");
+        let Some((request, channel)) = waiting.pop_front() else { break };
+        let no = channel.index();
         let run = paxcore::JournalRun {
             kind: paxcore::OutputKind::Received,
             time: 1_766_000_000,
             text: format!("Kanal {no}"),
         };
         let line = paxcore::JournalLine { runs: vec![run], end: Some(0), ..Default::default() };
-        r.core(CoreEvent::JournalPage {
-            request: paxcore::RequestId::default(),
-            channel: Console::new(no).unwrap(),
-            lines: vec![line],
-        });
+        let lines = if [0, 2].contains(&no) { vec![line] } else { Vec::new() };
+        r.core(CoreEvent::JournalPage { request, channel, lines });
     }
+    assert_eq!(asked, [1, 0, 2, 3, 4]);
     let text = |r: &mut Rig, no: usize| {
         let buf = r.root(main).find(&console_name(no)).unwrap().console().cloned().unwrap();
         (0..buf.rows).map(|y| buf.line(y)).collect::<Vec<_>>().join("\n")
@@ -614,6 +615,66 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     let end = shown.chars().count();
     assert_eq!(input(2).state.selection(), (end, end));
     assert_eq!(input(1).text(), "");
+}
+
+/// The journals still to come: that of the channel looked at is next, and those of the channels
+/// the core has more are fetched too.
+#[test]
+fn the_journals_come_in_the_order_they_are_wanted() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let pages = |r: &mut Rig| -> Vec<(paxcore::RequestId, usize)> {
+        let page = |c| match c {
+            Command::JournalPage { request, channel, .. } => Some((request, channel.index())),
+            _ => None,
+        };
+        r.core.take_sent().into_iter().filter_map(page).collect()
+    };
+    let answer = |r: &mut Rig, (request, no): (paxcore::RequestId, usize)| {
+        let channel = Console::new(no).unwrap();
+        r.core(CoreEvent::JournalPage { request, channel, lines: Vec::new() });
+    };
+    let first = pages(&mut r);
+    assert_eq!(first.iter().map(|p| p.1).collect::<Vec<_>>(), [1, 0]);
+    let main = r.main;
+    r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+        r.app.activate(cx, 4);
+        Flow::Continue
+    });
+    // a core with more channels
+    let channels = ChannelNo::up_to(6)
+        .map(|channel| paxcore::ChannelSnapshot {
+            info: ChannelInfo { channel, ..Default::default() },
+            ..Default::default()
+        })
+        .collect();
+    let snapshot = Box::new(paxcore::Snapshot { channels, ..Default::default() });
+    r.core(CoreEvent::Snapshot { request: paxcore::RequestId::default(), snapshot });
+    assert_eq!(pages(&mut r), [], "two are under way");
+    answer(&mut r, first[0]);
+    let next = pages(&mut r);
+    assert_eq!(next[0].1, 4, "the channel looked at");
+    let mut order = Vec::new();
+    let mut waiting = vec![first[1], next[0]];
+    while let Some(p) = waiting.pop() {
+        answer(&mut r, p);
+        let more = pages(&mut r);
+        order.extend(more.iter().map(|p| p.1));
+        waiting.extend(more);
+    }
+    assert_eq!(order, [2, 3, 5, 6]);
+
+    // no connection: asked for once it is back, resumed without the state asked anew
+    let connected = |r: &mut Rig, on: bool| {
+        r.core.refuse.store(!on, std::sync::atomic::Ordering::SeqCst);
+        r.core.link.lock().unwrap().as_mut().unwrap().connected = on;
+        r.event(main, AppEvent::Wake);
+    };
+    connected(&mut r, false);
+    r.app.request_journals();
+    assert_eq!(pages(&mut r), []);
+    connected(&mut r, true);
+    assert_eq!(pages(&mut r).iter().map(|p| p.1).collect::<Vec<_>>(), [4, 0]);
 }
 
 /// At the start the program asks for the core's state and takes it as the events would

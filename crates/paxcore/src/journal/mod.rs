@@ -62,6 +62,15 @@ pub struct Journal {
     error: Option<String>,
 }
 
+/// A line that is complete keeps no room to grow: a journal holds up to 30 000 of them, and
+/// the vector of the runs alone makes room for four at the first (a third of a line).
+fn trim(line: &mut JournalLine) {
+    line.runs.shrink_to_fit();
+    for r in &mut line.runs {
+        r.text.shrink_to_fit();
+    }
+}
+
 impl Journal {
     /// An empty journal in memory.
     pub fn new(rows: usize) -> Journal {
@@ -121,6 +130,7 @@ impl Journal {
         self.lines = lines.into_iter().skip(skip).collect();
         let mut next = self.lines.front().map_or(0, |l| l.no);
         for l in &mut self.lines {
+            trim(l);
             if l.no < next {
                 l.no = next;
             }
@@ -166,16 +176,25 @@ impl Journal {
                 match line.runs.last_mut() {
                     _ if now.is_empty() => {}
                     Some(r) if r.kind == kind && r.time == time => r.text.push_str(now),
-                    _ => line.runs.push(JournalRun { kind, time, text: now.into() }),
+                    _ => {
+                        // most lines have one run
+                        if line.runs.is_empty() {
+                            line.runs.reserve_exact(1);
+                        }
+                        line.runs.push(JournalRun { kind, time, text: now.into() })
+                    }
                 }
                 rest = later;
                 // full: the rest goes on in a line of its own
                 if !rest.is_empty() {
                     line.end = Some(time);
+                    trim(line);
                 }
             }
             if parts.peek().is_some() {
-                self.open_line().end = Some(time);
+                let line = self.open_line();
+                line.end = Some(time);
+                trim(line);
             }
         }
     }

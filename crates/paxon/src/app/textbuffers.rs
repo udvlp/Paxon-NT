@@ -25,6 +25,17 @@ fn folder(data: &Path) -> PathBuf {
     crate::host::text_buffers(data)
 }
 
+/// How many journals the window asks the core for at a time: the core copies each for its
+/// answer, all at once would take as much memory again as it holds them in.
+const AT_ONCE: usize = 2;
+
+/// The journals to be fetched from the core.
+#[derive(Debug, Default)]
+pub(super) struct Fetch {
+    waiting: std::collections::VecDeque<paxcore::Console>,
+    asked: Vec<paxcore::RequestId>,
+}
+
 /// The console `buf` with `lines` of a journal (oldest first) in place of its text, wrapped
 /// to its width as they were when they were written: each piece with the colour of its kind
 /// and its time, the marks in the gutter.
@@ -234,14 +245,70 @@ impl App {
         self.request_journals();
     }
 
-    /// Asks the core for the journals of all consoles, as many lines as they keep; they come
-    /// back as `Event::JournalPage` ([`fill_console`]).
+    /// Fetches the journals of all consoles from the core, as many lines as they keep, that of
+    /// the active channel first; they come back as `Event::JournalPage` ([`fill_console`]).
     pub(super) fn request_journals(&mut self) {
-        let count = self.config.general.console_rows as usize;
-        for channel in paxcore::Console::up_to(self.model.channel_count()) {
-            let request = self.new_request();
-            self.core.send(paxcore::Command::JournalPage { request, channel, before: None, count });
+        self.journals = Fetch::default();
+        self.add_journals(0, self.model.channel_count());
+        self.journal_first(self.model.active);
+        self.next_journals();
+    }
+
+    /// Empties the consoles: their text is that of a core the window has left, and that of the
+    /// new one comes one channel after the other.
+    pub(super) fn clear_consoles(&mut self, cx: &mut Context) {
+        let Some(root) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) else { return };
+        for no in 0..=self.model.channel_count() {
+            if let Some(buf) = root.find_mut(&self.console_of(no)).and_then(|c| c.console_mut()) {
+                *buf = buf.emptied();
+            }
         }
+    }
+
+    /// The journals of the consoles `from` to `to` are to be fetched too.
+    fn add_journals(&mut self, from: usize, to: usize) {
+        self.journals.waiting.extend(paxcore::Console::up_to(to).filter(|c| c.index() >= from));
+    }
+
+    /// The number of channels has changed from `old` to `new`: the text of new ones is fetched
+    /// (a core with more channels than the one before has some), that of gone ones is not.
+    pub(super) fn journals_of_channels(&mut self, old: usize, new: usize) {
+        self.journals.waiting.retain(|c| c.index() <= new);
+        self.add_journals(old + 1, new);
+        self.next_journals();
+    }
+
+    /// The journal of channel `no`, which is looked at, comes next if it is still to come.
+    pub(super) fn journal_first(&mut self, no: usize) {
+        let waiting = &mut self.journals.waiting;
+        if let Some(c) =
+            waiting.iter().position(|c| c.index() == no).and_then(|i| waiting.remove(i))
+        {
+            waiting.push_front(c);
+        }
+    }
+
+    /// Asks for the next journals, [`AT_ONCE`] at a time. Without a connection they wait: for
+    /// it to come back, or for the state asked anew ([`App::request_state`]).
+    pub(super) fn next_journals(&mut self) {
+        let count = self.config.general.console_rows as usize;
+        while self.journals.asked.len() < AT_ONCE
+            && let Some(&channel) = self.journals.waiting.front()
+        {
+            let request = self.new_request();
+            let page = paxcore::Command::JournalPage { request, channel, before: None, count };
+            if !self.core.send(page) {
+                break;
+            }
+            self.journals.waiting.pop_front();
+            self.journals.asked.push(request);
+        }
+    }
+
+    /// The journal asked for with `request` has come: the next.
+    pub(super) fn journal_came(&mut self, request: paxcore::RequestId) {
+        self.journals.asked.retain(|r| *r != request);
+        self.next_journals();
     }
 
     /// Writes the input lines of the main window `root` whose text or colours have changed

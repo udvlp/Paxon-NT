@@ -170,6 +170,7 @@ impl App {
             self.data.as_deref().map(|d| super::textbuffers::input_folder(d, place.as_deref()));
         self.load_inputs(cx, false);
         self.ui.core_updates.choice = Some(choice.clone()).filter(|c| c.remote);
+        self.clear_consoles(cx);
         // the status bar shows the new core with the next wake
         self.link = None;
         self.request_state();

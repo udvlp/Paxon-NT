@@ -128,6 +128,8 @@ pub struct App {
     /// The folders on the core's computer that empty ones in its settings mean, as the core
     /// has told them.
     core_folders: Option<paxcore::DefaultFolders>,
+    /// The journals still to be fetched from the core (textbuffers.rs).
+    journals: textbuffers::Fetch,
     /// The revision of the core's settings as the core last told them (of its text, not of
     /// the window's reading of it), the base of a change given back; None: not told yet,
     /// nothing goes to the core (CC-3).
