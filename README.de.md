@@ -48,7 +48,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 **Dateiübertragung**
 
 * Senden: AutoBIN, DIDADIT, Text
-* Empfangen: AutoBIN, DIDADIT, 7Plus, GoText; empfangene Dateien landen im Download-Ordner
+* Empfangen: AutoBIN, DIDADIT, 7Plus, GoText; empfangene Dateien landen im
+  Download-Ordner, bei einem Dienst ohne einen solchen in `received` in seinem Datenordner
 * 7Plus wird dekodiert, sobald alle Teile da sind; Zeilen mit einem falschen Zeichen werden
   repariert, die Teile danach gelöscht; für fehlende oder beschädigte Zeilen entsteht eine
   `.err`-Datei für den Absender, und seine Korrekturdatei (`.cor`) vervollständigt die Datei,

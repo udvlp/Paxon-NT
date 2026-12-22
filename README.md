@@ -45,7 +45,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 **File transfer**
 
 * Send: AutoBIN, DIDADIT, text
-* Receive: AutoBIN, DIDADIT, 7Plus, GoText; received files go to the Downloads folder
+* Receive: AutoBIN, DIDADIT, 7Plus, GoText; received files go to the Downloads folder,
+  those of a service without one to `received` in its data folder
 * 7Plus is decoded as soon as all parts are there, lines with one wrong character are
   repaired, and the parts are deleted afterwards; for missing or damaged lines an `.err` file
   is written for the sender, and his correction file (`.cor`) completes the file once it is

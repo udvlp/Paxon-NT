@@ -69,22 +69,50 @@ pub fn default_folders(data: Option<&Path>) -> paxcore::DefaultFolders {
     paxcore::DefaultFolders { receive: text(&f.reception), remote: text(&f.remote) }
 }
 
+/// The folder of received files in the data folder, for an account without folders of its own
+/// (a service).
+pub(crate) const RECEIVED: &str = "received";
+
+/// Whether `a` and `b` are the same folder.
+fn same_folder(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 impl Folders {
     /// The folders of the settings; `data` is the folder of the settings file. Empty settings
     /// mean the defaults: the user's downloads for received files, "Paxon" below the user's
-    /// documents for the remote commands.
+    /// documents for the remote commands; without those, folders in `data`.
     pub fn new(files: &config::Files, data: Option<&Path>) -> Folders {
-        let documents =
-            dirs::document_dir().or_else(|| data.map(Path::to_path_buf)).unwrap_or_default();
-        let downloads = dirs::download_dir().unwrap_or_else(|| documents.clone());
-        let or = |s: &str, d: PathBuf| {
-            if s.trim().is_empty() { d } else { PathBuf::from(s.trim()) }
+        Folders::of_user(files, data, dirs::download_dir(), dirs::document_dir())
+    }
+
+    /// [`Folders::new`] for a user with these folders.
+    ///
+    /// Neither is ever `data` itself: another station names the files it sends, and one named
+    /// like the file of the clients' keys, where there is none yet, would let its sender into
+    /// the core; the remote commands would hand those keys out.
+    fn of_user(
+        files: &config::Files,
+        data: Option<&Path>,
+        downloads: Option<PathBuf>,
+        documents: Option<PathBuf>,
+    ) -> Folders {
+        let beside = data.unwrap_or(Path::new(""));
+        let downloads =
+            downloads.or_else(|| documents.clone()).unwrap_or_else(|| beside.join(RECEIVED));
+        let documents = documents.unwrap_or_else(|| beside.to_path_buf());
+        let or = |s: &str, d: PathBuf, instead: &str| {
+            let folder = if s.trim().is_empty() { d } else { PathBuf::from(s.trim()) };
+            match data {
+                Some(data) if same_folder(&folder, data) => data.join(instead),
+                _ => folder,
+            }
         };
         let given = data.map(Path::to_path_buf);
         let data = given.clone().unwrap_or_else(std::env::temp_dir);
         Folders {
-            reception: or(&files.receive, downloads),
-            remote: or(&files.remote, documents.join("Paxon")),
+            reception: or(&files.receive, downloads, RECEIVED),
+            remote: or(&files.remote, documents.join("Paxon"), "Paxon"),
             incomplete: data.join("Incomplete Files"),
             sounds: data.join("Sound").join("Default"),
             station_keys: data.join("Station Keys"),

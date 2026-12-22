@@ -143,6 +143,37 @@ fn new_settings_keep_the_data_folders() {
     assert_eq!(after.texts.text_1, "Hallo");
 }
 
+/// Received files never go beside the settings, whose folder holds the keys of the clients: not
+/// for an account without folders of its own (the service), nor when the settings say so.
+#[test]
+fn received_files_do_not_go_beside_the_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let of = |receive: &Path, remote: &Path, user: Option<&Path>| {
+        let files = config::Files {
+            receive: receive.to_string_lossy().into(),
+            remote: remote.to_string_lossy().into(),
+            ..Default::default()
+        };
+        let own = |name| user.map(|u| u.join(name));
+        let f = Folders::of_user(&files, Some(data), own("Downloads"), own("Documents"));
+        (f.reception, f.remote)
+    };
+    let none = Path::new("");
+    let ours = (data.join("received"), data.join("Paxon"));
+    assert_eq!(of(none, none, None), ours, "the service");
+    let user = Path::new("/home/ulf");
+    assert_eq!(of(none, none, Some(user)), (user.join("Downloads"), user.join("Documents/Paxon")));
+    // the folder of the settings named in them, also in another way
+    assert_eq!(of(data, data, Some(user)), ours);
+    std::fs::create_dir(data.join("x")).unwrap();
+    let round = data.join("x").join("..");
+    assert_eq!(of(&round, &round, None), ours);
+    // any other stays, also one in it
+    let (a, b) = (data.join("Empfang"), data.join("Fern"));
+    assert_eq!(of(&a, &b, None), (a.clone(), b.clone()));
+}
+
 #[test]
 fn password_answers() {
     let db = db();

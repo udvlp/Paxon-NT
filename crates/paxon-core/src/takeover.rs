@@ -3,7 +3,7 @@
 //! the keys of the clients, the station database, the journals of the channels and the files
 //! half received go into the service's data folder; the window's own files (`client.toml`,
 //! `client.state.toml`) stay with the user. Folders for received files and remote commands
-//! outside the service's folder become folders in it (`Received Files`, `Remote`), which its
+//! outside the service's folder become folders in it (`received`, `Remote`), which its
 //! account may write and its group read.
 
 use std::path::Path;
@@ -27,7 +27,7 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
     // folders outside the service's (or the account's own by default): in its folder instead,
     // as its account may not reach the user's
     for (what, name, folder) in [
-        ("received files", "Received Files", &mut config.files.receive),
+        ("received files", crate::ext::RECEIVED, &mut config.files.receive),
         ("remote commands", "Remote", &mut config.files.remote),
     ] {
         if !Path::new(folder.trim()).starts_with(target) {
@@ -97,7 +97,7 @@ mod tests {
         assert!(said.contains("received files"), "{said}");
         let taken = config::Config::load(&to).unwrap();
         assert_eq!(taken.general.channels, 12);
-        let received = service.join("Received Files");
+        let received = service.join("received");
         assert_eq!(
             taken.files.receive,
             received.to_string_lossy(),
