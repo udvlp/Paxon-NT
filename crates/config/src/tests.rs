@@ -264,7 +264,10 @@ fn imports_every_group() {
     assert_eq!((w.x, w.y, w.width, w.height), (Some(-256), Some(16), Some(1024), Some(768)));
     assert_eq!(w.state, WindowState::Maximized);
     assert_eq!((w.input_height, w.monitor_height), (80, 64));
-    assert_eq!(c.run.windows.device_status, Position { x: Some(100), y: Some(200), dpi: None });
+    assert_eq!(
+        c.run.windows.device_status,
+        Position { x: Some(100), y: Some(200), ..Position::default() }
+    );
 
     let h = &c.run.history;
     assert_eq!(h.own_callsigns, vec!["DL1ABC", "DL1ABC-1"]);

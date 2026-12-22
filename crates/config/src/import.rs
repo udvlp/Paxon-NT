@@ -186,7 +186,8 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         channel: None,
     };
     let ds = key("Windows\\DeviceStatus");
-    c.run.windows.device_status = Position { x: ds.int("X"), y: ds.int("Y"), dpi: None };
+    c.run.windows.device_status =
+        Position { x: ds.int("X"), y: ds.int("Y"), ..Position::default() };
 
     // history: \History\OwnCallsign (comma list; before 3.0 "Eigenes Rufzeichen"), Station and
     // UI-Destination (comma list: call, "#port" …), SendTextBefore, SendTextAfter (REG_SZ; before

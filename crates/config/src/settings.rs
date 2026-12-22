@@ -1165,6 +1165,12 @@ pub struct Position {
     pub y: Option<i32>,
     /// The display scale the position was stored at (as [`MainWindow::dpi`]).
     pub dpi: Option<u32>,
+    /// The outer size in logical pixels, of a window that keeps it (the device status); none:
+    /// as designed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
 }
 
 impl Position {

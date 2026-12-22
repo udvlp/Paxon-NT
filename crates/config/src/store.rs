@@ -817,7 +817,8 @@ mod tests {
         c.run.windows.main.x = Some(-1200);
         c.run.windows.main.y = Some(40);
         c.run.windows.main.dpi = Some(144);
-        c.run.windows.device_status = Position { x: Some(5), y: Some(6), dpi: Some(120) };
+        c.run.windows.device_status =
+            Position { x: Some(5), y: Some(6), dpi: Some(120), ..Position::default() };
         c.save(&path).unwrap();
         let state = fs::read_to_string(client_state_path(&path)).unwrap();
         assert!(state.contains("dpi = 144"), "{state}");
@@ -831,7 +832,7 @@ mod tests {
         assert_eq!(l.warnings, vec![]);
         let w = &l.value.run.windows;
         assert_eq!((w.main.x, w.main.y, w.main.dpi), (Some(10), Some(20), None));
-        assert_eq!(w.device_status, Position { x: Some(1), y: Some(2), dpi: None });
+        assert_eq!(w.device_status, Position { x: Some(1), y: Some(2), ..Position::default() });
         // and none is not written
         let mut c = l.value;
         c.save(&path).unwrap();

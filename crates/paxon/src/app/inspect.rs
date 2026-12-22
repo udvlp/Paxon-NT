@@ -447,6 +447,7 @@ impl App {
             x: saved.map(|(x, _)| x),
             y: saved.map(|(_, y)| y),
             dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
+            ..config::Position::default()
         };
         if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
             ui::set_action_checked(m, main_win::LINK_INSPECTOR, false);

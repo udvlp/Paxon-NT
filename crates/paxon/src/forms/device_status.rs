@@ -42,7 +42,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             columns: vec![
                 Column { caption: tr(t::DEVICE_LIST_COLUMN_1), width: 82, ..Default::default() },
                 Column { caption: tr(t::DEVICE_LIST_COLUMN_2), width: 84, ..Default::default() },
-                Column { caption: tr(t::DEVICE_LIST_COLUMN_3), width: 185, ..Default::default() },
+                // the state takes what a wider window gives
+                Column {
+                    caption: tr(t::DEVICE_LIST_COLUMN_3),
+                    width: 185,
+                    min_width: 185,
+                    auto_size: true,
+                    ..Default::default()
+                },
             ],
             read_only: true,
             ..Default::default()

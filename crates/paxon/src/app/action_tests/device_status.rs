@@ -10,11 +10,19 @@ fn device_status_toggles() {
     let ds = r.form(dev_status::FORM);
     assert!(!r.h.is_modal(ds));
     assert_eq!(r.action(main_win::DEVICE_STATUS, "Checked"), Some(true));
-    // only the height can change
-    let win = r.root(ds).window().unwrap();
-    assert_eq!((win.min_width, win.max_width), (391, 391));
+    // no narrower than designed; larger as the user likes, the state's column with it
+    let win = r.root(ds).window_mut().unwrap();
+    assert_eq!((win.min_width, win.max_width, win.outer_size), (391, 0, Some((391, 118))));
+    win.outer_size = Some((600, 300));
     r.menu(main_win::DEVICE_STATUS_ITEM);
     assert!(r.h.find(dev_status::FORM).is_none());
+    // the size is kept
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    assert_eq!(r.root(ds).window().unwrap().outer_size, Some((600, 300)));
+    let list = r.root(ds).find(dev_status::DEVICE_LIST).unwrap().rect;
+    assert_eq!((list.w, list.h), (375 + 209, 79 + 182));
+    r.menu(main_win::DEVICE_STATUS_ITEM);
     assert_eq!(r.action(main_win::DEVICE_STATUS, "Checked"), Some(false));
     // the ports' mark in the menu bar does the same
     let main = r.main;

@@ -31,7 +31,7 @@ impl Dialog for DeviceStatusDialog {
         Flow::Continue
     }
 
-    /// Its place is kept for the next time; the menu item is no longer checked.
+    /// Its place and size are kept for the next time; the menu item is no longer checked.
     fn closed(
         self: Box<Self>,
         app: &mut App,
@@ -43,10 +43,13 @@ impl Dialog for DeviceStatusDialog {
         app.ui.device_status = None;
         let placement = root.window().map(|w| w.placement);
         let saved = placement.and_then(|p| p.saved());
+        let size = root.window().and_then(|w| w.outer_size);
         app.config.run.windows.device_status = config::Position {
             x: saved.map(|(x, _)| x),
             y: saved.map(|(_, y)| y),
             dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
+            width: size.map(|(w, _)| w),
+            height: size.map(|(_, h)| h),
         };
         if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
             ui::set_action_checked(m, main_win::DEVICE_STATUS, false);
@@ -69,9 +72,12 @@ impl App {
         if let (Some(x), Some(y)) = (p.x, p.y) {
             win.placement = super::main_window::saved_placement(x, y, p.dpi);
         }
-        // only the height can change
-        let w = win.outer_size.map_or(width + 16, |(w, _)| w);
-        (win.min_width, win.max_width) = (w, w);
+        // no narrower than designed
+        let (w, h) = win.outer_size.unwrap_or((width + 16, 0));
+        win.min_width = w;
+        if let (Some(dx), Some(dy)) = (p.width, p.height) {
+            form.set_outer_size(dx.max(w), dy.max(h), cx.fonts());
+        }
         let id = self.dialogs.show(cx, form, DeviceStatusDialog);
         self.ui.device_status = Some(id);
         self.fill_device_status(cx);
