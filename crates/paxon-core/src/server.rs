@@ -2062,21 +2062,23 @@ mod tests {
     /// until its block has passed, counted from its last failure (CC-22).
     #[test]
     fn guessing_keys_blocks_the_address_for_a_while() {
-        let block = Duration::from_millis(400);
+        let block = Duration::from_secs(10);
         let strikes = Strikes::default();
         let ip: IpAddr = "192.0.2.7".parse().unwrap();
+        // six seconds pass (not waited for: a busy computer sleeps longer)
+        let pass = || strikes.strikes().get_mut(&ip).unwrap().1 -= Duration::from_secs(6);
         for _ in 1..STRIKES {
             strikes.failed(ip, block);
         }
-        thread::sleep(Duration::from_millis(250));
+        pass();
         assert!(!strikes.blocked(ip, block));
         strikes.failed(ip, block);
         assert!(strikes.blocked(ip, block));
         assert!(!strikes.blocked("192.0.2.8".parse().unwrap(), block), "another address");
         // (the first failure longer ago than the block)
-        thread::sleep(Duration::from_millis(250));
+        pass();
         assert!(strikes.blocked(ip, block), "the block counts from the last failure");
-        thread::sleep(Duration::from_millis(250));
+        pass();
         assert!(!strikes.blocked(ip, block), "the block has passed");
     }
 
