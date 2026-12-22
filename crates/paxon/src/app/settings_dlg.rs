@@ -93,8 +93,13 @@ impl Dialog for SettingsWindow {
                     if let Reply::PickFolder { edit, .. } = &reply
                         && app.remote_core()
                     {
-                        let pick =
-                            super::core_files::Pick { form: cx.form(), edit: edit.to_string() };
+                        let folders = app.default_folders().unwrap_or_default();
+                        let remote = *edit == crate::forms::files::id::REMOTE_FOLDER;
+                        let pick = super::core_files::Pick {
+                            form: cx.form(),
+                            edit: edit.to_string(),
+                            default: if remote { folders.remote } else { folders.receive },
+                        };
                         app.open_core_files(forms, cx, Some(pick));
                     } else {
                         app.settings_reply(cx, Some(d), reply);

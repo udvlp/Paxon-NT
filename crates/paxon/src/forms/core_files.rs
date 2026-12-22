@@ -13,9 +13,12 @@ pub mod id {
     pub const PATH: &str = "path";
     pub const LIST: &str = "list";
     pub const UP: &str = "up";
-    pub const PLACES: &str = "places";
+    /// To choose a folder: the default one.
+    pub const DEFAULT: &str = "default";
     pub const NOTE: &str = "note";
     pub const TAKE: &str = "take";
+    /// In place of [`TAKE`] to choose a folder.
+    pub const CHOOSE: &str = "choose";
     pub const CANCEL: &str = "cancel";
 }
 
@@ -63,10 +66,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .at(8, 29, 544, 260)
         .tab(0),
         button(id::UP, tr(t::UP)).at(8, 295, 150, 23).tab(1),
-        button(id::PLACES, tr(t::PLACES)).at(162, 295, 150, 23).tab(2),
+        button(id::DEFAULT, tr(t::DEFAULT)).at(162, 295, 150, 23).hidden().tab(2),
         label(id::NOTE, String::new()).transparent().wrap().at(8, 323, 544, 32),
         button(id::TAKE, tr(t::DOWNLOAD)).at(352, 359, 116, 23).tab(3),
-        cancel(id::CANCEL, tr(t::CLOSE)).at(473, 359, 79, 23).tab(4),
+        button(id::CHOOSE, tr(t::CHOOSE)).at(308, 359, 160, 23).hidden().tab(4),
+        cancel(id::CANCEL, tr(t::CLOSE)).at(473, 359, 79, 23).tab(5),
     ])
     .finish(fonts)
 }

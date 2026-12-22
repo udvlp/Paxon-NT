@@ -150,6 +150,7 @@ fn a_file_to_send_is_uploaded_first() {
 fn a_received_file_is_fetched_from_the_core() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
+    r.app.config.files.receive = "/home/pi/Empfang/".into();
     // only with a core on another computer
     assert_eq!(r.action(main_win::CORE_FILES, "Enabled"), Some(false));
     remote(&mut r);
@@ -168,11 +169,22 @@ fn a_received_file_is_fetched_from_the_core() {
     r.core(CoreEvent::Folder {
         request,
         path: String::new(),
-        entries: vec![entry("/home/pi/Empfang", true, 0), entry("/", true, 0)],
+        entries: vec![
+            entry("/home/pi/Empfang", true, 0),
+            entry("/home/pi", true, 0),
+            entry("/", true, 0),
+        ],
         error: String::new(),
     });
-    assert_eq!(r.root(d).find_list(files::LIST).unwrap().rows.len(), 2);
+    // the places say what they are
+    let rows = r.root(d).find_list(files::LIST).unwrap().rows.clone();
+    let names: Vec<_> = rows.iter().map(|r| r.cells[0].as_str()).collect();
+    assert_eq!(
+        names,
+        ["/home/pi/Empfang (empfangene Dateien)", "/home/pi (persönlicher Ordner)", "/"]
+    );
     assert!(!ui::enabled(r.root(d), files::UP));
+    assert!(!r.root(d).find(files::DEFAULT).unwrap().visible, "only to choose a folder");
     widgets::lists::select_row(r.root(d).find_list_mut(files::LIST).unwrap(), Some(0));
     r.event(d, AppEvent::Control(Event::DoubleClick(files::LIST.into())));
     let (request, path) = asked(&mut r).unwrap();
@@ -225,9 +237,21 @@ fn a_received_file_is_fetched_from_the_core() {
     assert_eq!(std::fs::read(&target).unwrap().len(), 300_000);
     let note = r.root(d).find(files::NOTE).unwrap().caption().to_string();
     assert!(note.contains("bild.jpg"), "{note}");
-    // up again
-    r.click(d, files::UP);
-    assert_eq!(asked(&mut r).unwrap().1, "/home/pi");
+    // up again, from the root to the places
+    for (path, above) in [("", "/home/pi"), ("/", "")] {
+        if !path.is_empty() {
+            r.click(d, files::UP);
+            let (request, _) = asked(&mut r).unwrap();
+            r.core(CoreEvent::Folder {
+                request,
+                path: path.into(),
+                entries: vec![entry("home", true, 0)],
+                error: String::new(),
+            });
+        }
+        r.click(d, files::UP);
+        assert_eq!(asked(&mut r).unwrap().1, above);
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -295,10 +319,9 @@ fn a_folder_of_the_settings_is_chosen_on_the_core() {
     // not this computer's folder dialog
     assert!(r.calls.borrow().dialogs.is_empty());
     let d = r.form(files::FORM);
-    assert_eq!(
-        r.root(d).find(files::TAKE).unwrap().caption(),
-        i18n::form::core_files::CHOOSE.text()
-    );
+    let shown = |r: &mut Rig, name: &str| r.root(d).find(name).unwrap().visible;
+    assert!(shown(&mut r, files::CHOOSE) && shown(&mut r, files::DEFAULT));
+    assert!(!shown(&mut r, files::TAKE));
     let (request, path) = r
         .core
         .take_sent()
@@ -317,7 +340,28 @@ fn a_folder_of_the_settings_is_chosen_on_the_core() {
     });
     // the folder selected is chosen
     widgets::lists::select_row(r.root(d).find_list_mut(files::LIST).unwrap(), Some(0));
-    r.click(d, files::TAKE);
+    r.click(d, files::CHOOSE);
     assert!(r.h.find(files::FORM).is_none());
     assert_eq!(ui::text(r.root(s), page::RECEIVE_FOLDER), "/home/pi/Empfang/neu");
+
+    // back to the default folder: empty while the core has not told it, then the core's
+    r.click(s, page::RECEIVE_BROWSE);
+    let d = r.form(files::FORM);
+    r.click(d, files::DEFAULT);
+    assert!(r.h.find(files::FORM).is_none());
+    assert_eq!(ui::text(r.root(s), page::RECEIVE_FOLDER), "");
+    r.app.core_folders = Some(paxcore::DefaultFolders {
+        receive: "/home/pi/Downloads".into(),
+        remote: "/home/pi/Documents/Paxon".into(),
+    });
+    for (browse, edit, default) in [
+        (page::RECEIVE_BROWSE, page::RECEIVE_FOLDER, "/home/pi/Downloads"),
+        (page::REMOTE_BROWSE, page::REMOTE_FOLDER, "/home/pi/Documents/Paxon"),
+    ] {
+        ui::set_text(r.root(s), edit, "/srv/paxon");
+        r.click(s, browse);
+        let d = r.form(files::FORM);
+        r.click(d, files::DEFAULT);
+        assert_eq!(ui::text(r.root(s), edit), default);
+    }
 }

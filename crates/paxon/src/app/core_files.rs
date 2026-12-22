@@ -57,6 +57,8 @@ pub(super) struct Transfers {
 pub(super) struct Pick {
     pub form: FormId,
     pub edit: String,
+    /// The default folder; empty: not known, which means the default in the edit as well.
+    pub default: String,
 }
 
 /// The open dialog: the folder shown (empty: the places), its entries and the request
@@ -95,6 +97,20 @@ fn parent(path: &str) -> String {
     }
 }
 
+/// A place to start from with what it is: the folder of the received files, the home folder
+/// (what is neither that nor a drive or `/`).
+fn place_text(place: &str, received: &str) -> String {
+    let plain = |p: &str| p.trim_end_matches(['/', '\\']).to_string();
+    let what = if !received.is_empty() && plain(place) == plain(received) {
+        t::PLACE_RECEIVED
+    } else if parent(place).is_empty() {
+        return place.into();
+    } else {
+        t::PLACE_HOME
+    };
+    format!("{place} ({})", what.text())
+}
+
 /// A size as the list shows it.
 fn size_text(bytes: u64) -> String {
     match bytes {
@@ -124,7 +140,8 @@ impl FilesDialog {
             }
             None => selected.is_some(),
         };
-        ui::set_enabled(root, id::TAKE, take);
+        let button = if self.pick.is_some() { id::CHOOSE } else { id::TAKE };
+        ui::set_enabled(root, button, take);
         ui::set_enabled(root, id::UP, !self.path.is_empty());
     }
 }
@@ -141,7 +158,6 @@ impl Dialog for FilesDialog {
                 let up = parent(&self.path);
                 open(app, self, up);
             }
-            Event::Click(n) if n == id::PLACES => open(app, self, String::new()),
             Event::DoubleClick(n) if n == id::LIST => {
                 if let Some(e) = self.selected(cx.root()).filter(|e| e.folder) {
                     let path = join(&self.path, &e.name);
@@ -150,7 +166,15 @@ impl Dialog for FilesDialog {
                     return self.take(app, cx);
                 }
             }
-            Event::Click(n) if n == id::TAKE => return self.take(app, cx),
+            Event::Click(n) if n == id::TAKE || n == id::CHOOSE => return self.take(app, cx),
+            Event::Click(n) if n == id::DEFAULT => {
+                if let Some(pick) = &self.pick {
+                    if let Some(root) = cx.get(pick.form) {
+                        ui::set_text(root, &pick.edit, &pick.default);
+                    }
+                    return Flow::Close(widgets::widget::DialogResult::Ok);
+                }
+            }
             _ => {}
         }
         self.update(cx.root());
@@ -240,7 +264,11 @@ impl App {
             None => None,
         };
         if pick.is_some() {
-            ui::set_caption(&mut d, id::TAKE, t::CHOOSE.text());
+            for (name, shown) in [(id::TAKE, false), (id::CHOOSE, true), (id::DEFAULT, true)] {
+                if let Some(c) = d.find_mut(name) {
+                    c.visible = shown;
+                }
+            }
         }
         if let Some(w) = d.window_mut() {
             w.caption = i18n::tr!(t::TITLE, &self.remote_core_name().unwrap_or_default());
@@ -263,6 +291,10 @@ impl App {
         error: String,
     ) {
         let computer = self.remote_core_name().unwrap_or_default();
+        let received = match self.config.files.receive.trim() {
+            "" => self.core_folders.as_ref().map(|f| f.receive.clone()).unwrap_or_default(),
+            set => set.to_string(),
+        };
         let Some((form, d)) = self.dialogs.find_mut::<FilesDialog>() else { return };
         if d.asked != Some(request) {
             return;
@@ -278,13 +310,18 @@ impl App {
                 .iter()
                 .map(|e| {
                     let size = if e.folder { String::new() } else { size_text(e.size) };
-                    Row::new([e.name.as_str(), size.as_str(), e.modified.as_str()])
+                    let name = if path.is_empty() {
+                        place_text(&e.name, &received)
+                    } else {
+                        e.name.clone()
+                    };
+                    Row::new([name.as_str(), size.as_str(), e.modified.as_str()])
                 })
                 .collect();
             widgets::lists::select_row(lv, None);
         }
-        let shown =
-            if path.is_empty() { i18n::tr!(t::PLACES_TITLE, &computer) } else { path.clone() };
+        // the places, above `/` and the drives: the computer
+        let shown = if path.is_empty() { computer } else { path.clone() };
         ui::set_caption(root, id::PATH, &shown);
         ui::set_caption(root, id::NOTE, &error);
         d.path = path;
