@@ -759,7 +759,8 @@ fn channel_count_changes_without_restart() {
     // more channels: consoles, input lines and buttons, the monitor's button stays last
     changed(&mut r, 6);
     assert_eq!(r.app.model.channel_count(), 6);
-    assert_eq!(r.app.config.general.channels, 6);
+    // the settings keep what the user set: the core's word is no change of this window
+    assert_eq!(r.app.config.general.channels, 4);
     assert!(r.root(main).find(&console_name(6)).is_some_and(|c| c.console().is_some()));
     assert!(r.root(main).find(&input_name(6)).is_some());
     let after = buttons(&mut r);

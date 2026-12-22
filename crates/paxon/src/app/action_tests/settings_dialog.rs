@@ -350,6 +350,10 @@ fn settings_changed_by_another_window_are_taken_over() {
         settings: other.settings_toml().unwrap(),
         device_numbers: Some(vec![Some(PortId(1)), Some(PortId(0))]),
     });
+    assert_eq!(r.app.config.general.channels, 6);
+    // the channels are those the core tells it runs with
+    assert_eq!(r.app.model.channel_count(), 4);
+    r.core(CoreEvent::Channels { count: 6 });
     assert_eq!(r.app.model.channel_count(), 6);
     let main = r.main;
     assert!(r.root(main).find(&crate::app::console_name(6)).is_some());
@@ -366,6 +370,30 @@ fn settings_changed_by_another_window_are_taken_over() {
     );
 }
 
+/// Another window has changed the number of channels, and the core tells it before the
+/// settings: it is no change of this window, whose old settings would come before the new ones
+/// of the other, which the core then refused.
+#[test]
+fn the_cores_channels_are_no_change_of_the_settings() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(path));
+    r.core(CoreEvent::CoreSettings {
+        request: paxcore::RequestId(1),
+        settings: r.app.config.settings_toml().unwrap(),
+        device_numbers: None,
+        folders: None,
+    });
+    r.app.persist();
+    r.core.take_sent();
+    r.core(CoreEvent::Channels { count: 10 });
+    assert_eq!(r.app.model.channel_count(), 10);
+    r.app.persist();
+    let sent = r.core.take_sent();
+    assert!(!sent.iter().any(|c| matches!(c, Command::PutCoreSettings { .. })), "{sent:?}");
+}
+
 /// The core refused a change of this window (another had changed the settings first): a
 /// message names who, and the core's settings apply.
 #[test]
@@ -374,11 +402,26 @@ fn a_refused_change_is_told_and_the_cores_settings_apply() {
     let mut r = Rig::new(&fonts);
     let mut theirs = r.app.config.clone();
     theirs.general.channels = 5;
+    // the core runs with the change until it is refused
+    r.app.config.general.channels = 10;
+    r.core(CoreEvent::Channels { count: 10 });
+    r.core.take_sent();
     r.core(CoreEvent::CoreSettingsRefused {
         by: "laptop".into(),
         settings: theirs.settings_toml().unwrap(),
         device_numbers: None,
     });
+    // it is given the settings that apply, and the window has its channels until it answers:
+    // with others than the core, the same settings again would change nothing (OE9MKV: ten
+    // channels in the settings, eight in the window)
+    assert_eq!(r.app.config.general.channels, 5);
+    assert_eq!(r.app.model.channel_count(), 10);
+    let channels = |c: &Command| match c {
+        Command::Settings { settings } => Some(settings.channels),
+        _ => None,
+    };
+    assert_eq!(r.core.take_sent().iter().filter_map(channels).collect::<Vec<_>>(), [5]);
+    r.core(CoreEvent::Channels { count: 5 });
     assert_eq!(r.app.model.channel_count(), 5);
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();

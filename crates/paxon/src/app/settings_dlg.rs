@@ -413,12 +413,7 @@ impl App {
     /// the new ones, the consoles their colours (the number of channels follows the core's
     /// answer, rows and font `display_changed`).
     pub(super) fn settings_changed(&mut self, cx: &mut Context) {
-        self.core.send(Command::Settings {
-            settings: setup::core_settings_for_ports(&self.config, &self.model.ports.devices),
-        });
-        self.core.send(Command::ExtensionSettings {
-            settings: Box::new(ext::extension_settings(&self.config)),
-        });
+        self.send_settings();
         if let Some(id) = cx.find(main_win::FORM)
             && let Some(root) = cx.get(id)
         {
@@ -432,6 +427,16 @@ impl App {
         }
         // ... and the focus back on its input line
         self.focus_input(cx, false);
+    }
+
+    /// The core and the extensions take the settings.
+    pub(super) fn send_settings(&mut self) {
+        self.core.send(Command::Settings {
+            settings: setup::core_settings_for_ports(&self.config, &self.model.ports.devices),
+        });
+        self.core.send(Command::ExtensionSettings {
+            settings: Box::new(ext::extension_settings(&self.config)),
+        });
     }
 
     /// Apply of the settings dialog (the event's form, `d` its state).
@@ -550,11 +555,13 @@ impl App {
         self.display_changed(cx, &old);
     }
 
-    /// The number of channels changed by the core's answer (channels in use at the end stay):
-    /// the consoles, input lines and buttons of the channels added or removed.
+    /// The core tells its number of channels (channels in use at the end stay): the consoles,
+    /// input lines and buttons of the channels added or removed. The window has the channels
+    /// the core runs with, whatever its settings say, and the settings keep what the user set:
+    /// the number told is no change of this window, which would go back to the core and come
+    /// before the change of the window that made it.
     pub(super) fn channels_changed(&mut self, cx: &mut Context, n: usize) {
         let old = self.model.channel_count();
-        self.config.general.channels = n as u32;
         if n == old {
             return;
         }
@@ -576,7 +583,9 @@ impl App {
             self.remove_text_buffer(no);
         }
         self.model.set_channel_count(n);
-        apply_colors(root, &self.config);
+        let mut c = self.config.clone();
+        c.general.channels = n as u32;
+        apply_colors(root, &c);
         self.update_channel_images(root);
         root.layout(fonts);
         if n > old {

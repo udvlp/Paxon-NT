@@ -900,6 +900,14 @@ impl Server {
                         Command::DeviceNumbers { numbers } => {
                             device_numbers = Some(numbers.clone())
                         }
+                        // (what the core runs with from now on; the file is written on
+                        // `PutCoreSettings`)
+                        Command::Settings { settings: s } => log::info(format_args!(
+                            "settings of \"{}\" taken: {} channels, {} lines",
+                            clients.get(&id).map(|c| c.name.as_str()).unwrap_or_default(),
+                            s.channels,
+                            s.console_rows
+                        )),
                         Command::Reserve { channel, reserved: true } => {
                             reserved.entry(id).or_default().insert(*channel);
                         }

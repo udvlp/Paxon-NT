@@ -15,6 +15,8 @@ pub(super) struct Told {
     pub(super) settings: String,
     /// The core's port of each device of the settings; None: numbered by their place.
     pub(super) device_numbers: Option<Vec<Option<PortId>>>,
+    /// The core refused a change of this window.
+    pub(super) refused: bool,
 }
 
 impl App {
@@ -25,10 +27,13 @@ impl App {
     }
 
     /// The settings the core has told are taken over with what follows from them at once: the
-    /// number of channels, the ports of the devices, the console rows and the language of the
-    /// window if it has none of its own. They are not given back to the core.
+    /// ports of the devices, the console rows and the language of the window if it has none of
+    /// its own. They are not given back to the core. The number of channels is the one the core
+    /// runs with (`channels_changed`), which it tells itself. After a refused change, which the
+    /// core had taken for the time it runs, it runs with the settings that apply again.
     pub(super) fn take_core_settings(&mut self, forms: &Forms, cx: &mut Context) {
-        let Some(Told { settings, device_numbers }) = self.core_settings_told.take() else {
+        let Some(Told { settings, device_numbers, refused }) = self.core_settings_told.take()
+        else {
             return;
         };
         if settings.is_empty() {
@@ -76,9 +81,8 @@ impl App {
             .filter_map(|(p, _)| *p)
             .collect();
         ports.states.retain(|p, _| running.contains(p));
-        let channels = self.config.general.channels as usize;
-        if channels != self.model.channel_count() {
-            self.channels_changed(cx, channels);
+        if refused {
+            self.send_settings();
         }
         self.display_changed(cx, &old);
         if old.window_language() != self.config.window_language()
