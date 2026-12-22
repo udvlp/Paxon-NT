@@ -1,6 +1,6 @@
 pkgbase = paxon
 	pkgdesc = Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon
-	pkgver = 4.0.4046
+	pkgver = 4.0.4047
 	pkgrel = 1
 	url = https://www.paxon.app/
 	arch = x86_64
@@ -10,11 +10,11 @@ pkgbase = paxon
 	makedepends = cargo
 	makedepends = pkgconf
 	options = !lto
-	source = paxon-4.0.4046.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v4.0.4046.tar.gz
-	sha256sums = 5e036fddde2d51dc4cd625d79c5f9e423debaef96c9d20bded00c15243fcb2d9
+	source = paxon-4.0.4047.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v4.0.4047.tar.gz
+	sha256sums = 833a518598c024a7c1fdab3d24cf4f93eb2c595ce30c551a62c8c7c26031b382
 
 pkgname = paxon
-	depends = paxon-core=4.0.4046
+	depends = paxon-core=4.0.4047
 	depends = alsa-lib
 	depends = dbus
 	depends = gcc-libs
