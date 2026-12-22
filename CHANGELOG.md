@@ -5,6 +5,20 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4044 (Build 4044, 2026-12-22)
+
+Changes since 4.0.4043.
+
+- Settings of a core on another computer: OK no longer starts its devices again after the
+  Devices page was open, which ended their connections. The window had taken devices it did
+  not know yet for not ready; the same could happen after another window added a device.
+- Settings › Files with a core on another computer: the folders shown are those of the core's
+  computer, no longer this one's, and a folder is taken in the form that computer uses
+  (`/Users/...` typed in a window on Windows). The folders in effect show once the core has
+  this version too; an older one leaves them empty where its defaults apply.
+- `paxon-core --config` with the file of the clients' keys (`paxon-clients.toml`) says which
+  file it takes instead of writing the keys where no core reads them.
+
 ## Paxon NT 4.0.4043 (Build 4043, 2026-12-21)
 
 Changes since 4.0.4042.
