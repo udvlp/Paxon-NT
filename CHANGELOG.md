@@ -5,6 +5,16 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4046 (Build 4046, 2026-12-22)
+
+Changes since 4.0.4045.
+
+- PR430: the Quansheng UV-K5 V3 with its 6PACK firmware works as this device, on 2 m too
+  (144 to 146 MHz); the shift of 0.6 MHz used there can be chosen.
+- Windows: Reachable from other computers opens at once. Paxon stood still before the dialog
+  came, for a console that Windows opened unseen (longer with Windows Terminal as the default
+  terminal).
+
 ## Paxon NT 4.0.4045 (Build 4045, 2026-12-22)
 
 Changes since 4.0.4044.

@@ -7,10 +7,10 @@ exclude = ["third_party/alsa", "third_party/winit-appkit"]
 
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
-# ("Paxon NT 4.0.4045", tag v4.0.4045). Raise BUILD for every release. Read by
+# ("Paxon NT 4.0.4046", tag v4.0.4046). Raise BUILD for every release. Read by
 # crates/paxon-core/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
-# `version = "4.0.4045"` on a line of its own in this section).
-version = "4.0.4045"
+# `version = "4.0.4046"` on a line of its own in this section).
+version = "4.0.4046"
 edition = "2024"
 license = "MIT"
 authors = ["Ulf Haueisen"]
