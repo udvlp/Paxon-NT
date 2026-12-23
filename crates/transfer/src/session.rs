@@ -59,6 +59,10 @@ pub trait Machine: Send + 'static {
     fn wants_send_ready(&self) -> bool {
         false
     }
+    /// As [`Transfer::waits_for_link`](crate::Transfer::waits_for_link).
+    fn waits_for_link(&self) -> bool {
+        false
+    }
     /// One entry of the user's send queue; `None`: not now.
     fn user_text(&mut self, _core: &mut Core, _text: &[u8]) -> Option<Output> {
         None
@@ -163,6 +167,10 @@ impl<M: Machine> Transfer for Session<M> {
 
     fn wants_send_ready(&self) -> bool {
         !self.core.fin.done() && self.m.wants_send_ready()
+    }
+
+    fn waits_for_link(&self) -> bool {
+        self.m.waits_for_link()
     }
 
     fn user_text(&mut self, text: &[u8]) -> Option<Output> {

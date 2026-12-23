@@ -227,7 +227,8 @@ impl Machine for AutoBinSend {
             return;
         }
         if self.bytes_sent >= self.file_len {
-            // Only now, with the last packets gone: until then an #ABORT# still counts.
+            // Only now, with the last packets acknowledged (`waits_for_link`): until then an
+            // #ABORT# still counts.
             core.end(EndReason::Finished);
             return;
         }
@@ -259,8 +260,13 @@ impl Machine for AutoBinSend {
         self.sending
     }
 
+    fn waits_for_link(&self) -> bool {
+        self.sending && self.bytes_sent >= self.file_len
+    }
+
     fn user_text(&mut self, _core: &mut Core, text: &[u8]) -> Option<Output> {
-        if !self.typed_text {
+        // (nor once the file is out: the receiver is back in text)
+        if !self.typed_text || self.waits_for_link() {
             return None;
         }
         // Each packet starts with 'SP\-' and ends with CR, at most PACK_LEN bytes together.

@@ -275,6 +275,11 @@ pub trait Transfer: Send {
     /// [`Transfer::wants_send_ready`] is true.
     fn send_ready(&mut self, now: Instant) -> Output;
     fn wants_send_ready(&self) -> bool;
+    /// All data has been handed over: the next [`Transfer::send_ready`] ends the transfer and
+    /// is due once the other station has acknowledged them.
+    fn waits_for_link(&self) -> bool {
+        false
+    }
     /// One entry of the user's send queue during the transfer (e_senddata). `None`: the
     /// transfer does not take text now; it stays queued until the transfer has ended.
     fn user_text(&mut self, text: &[u8]) -> Option<Output>;

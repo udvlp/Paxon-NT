@@ -567,7 +567,9 @@ impl Protocol for TransferProtocol {
             let State::Running(t) = &mut self.state else {
                 break;
             };
-            if !t.wants_send_ready() || io.queued() >= SEND_WINDOW {
+            // the end of a file sent: once all of it is acknowledged
+            let room = if t.waits_for_link() { 1 } else { SEND_WINDOW };
+            if !t.wants_send_ready() || io.queued() >= room {
                 break;
             }
             let out = t.send_ready(now);
