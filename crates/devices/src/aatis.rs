@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::kiss::{self, FEND, FESC, TFEND, TFESC};
-use crate::tnc::{Link, Output, Protocol, TncParams};
+use crate::tnc::{Link, Output, Pending, Protocol, TncParams};
 use crate::{Detail, DeviceStatus, OpenError};
 
 /// The USB vendor of the modems.
@@ -259,6 +259,11 @@ impl Protocol for Aatis {
 
     fn set_dama(&mut self, on: bool, _out: &mut Output) {
         self.dama = on;
+    }
+
+    /// (The modem finishes by itself what it has been given.)
+    fn pending(&self, _now: Instant) -> Pending {
+        if self.queue.is_empty() { Pending::Nothing } else { Pending::Waiting }
     }
 
     fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
@@ -508,7 +513,10 @@ mod tests {
         let mut out = Output::default();
         a.start(now, &mut out);
         a.send(&[frame(20), frame(31)], now, &mut out);
+        // closing waits for them to go to the modem
+        assert_eq!(a.pending(now), Pending::Waiting);
         assert_eq!(a.service(now, &mut out), None);
+        assert_eq!(a.pending(now), Pending::Nothing);
         assert_eq!(out.write.len() % REPORT, 0);
         assert_eq!(*out.write.last().unwrap(), FEND);
         // the second frame starts a report of its own

@@ -57,6 +57,11 @@ pub trait Protocol: Send {
     fn service(&mut self, _now: Instant, _out: &mut Output) -> Option<Duration> {
         None
     }
+    /// What is left to send when the device closes; only for a modem whose queue is here. A TNC
+    /// has the frames as soon as they are written.
+    fn pending(&self, _now: Instant) -> Pending {
+        Pending::Nothing
+    }
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
     fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
     /// Under DAMA (see [`crate::Device::set_dama`]) the channel access sends at once, without
@@ -67,6 +72,16 @@ pub trait Protocol: Send {
     /// The stream carries samples of a sound card at these rates (the soundmodem); called
     /// before the start.
     fn set_sample_rates(&mut self, _rates: SampleRates) {}
+}
+
+/// [`Protocol::pending`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pending {
+    Nothing,
+    /// Frames wait for a free channel.
+    Waiting,
+    /// A transmission is on the air; no frames wait.
+    Sending,
 }
 
 /// The sample rates of a sound card: recording, playing.

@@ -37,7 +37,7 @@ use serial::SerialWriter;
 #[cfg(test)]
 use serial::tidy_ports;
 
-pub use protocol::{Output, Protocol, SampleRates};
+pub use protocol::{Output, Pending, Protocol, SampleRates};
 pub use serial::{
     Rts, com_number, list_serial_ports, normalize_port_name, open_serial, sort_ports,
 };
@@ -303,6 +303,14 @@ pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError
 /// Once the device is closing, a TNC that holds the handshake gets this long (from the
 /// close on) to take what was handed over before.
 const CLOSE_GRACE: Duration = Duration::from_secs(1);
+
+/// Once the device is closing, a modem whose queue is here ([`Protocol::pending`]) gets this
+/// long to find the channel free for the frames handed over before.
+const CLOSE_SEND: Duration = Duration::from_millis(3500);
+/// A transmission begun by then is finished, but the device ends after this long.
+const CLOSE_SENT: Duration = Duration::from_secs(10);
+/// While it is closing the device thread looks at its limits this often.
+const CLOSE_POLL: Duration = Duration::from_millis(100);
 
 /// The pause after a write that took nothing, for a port that reports it without waiting.
 pub(crate) const WRITE_PAUSE: Duration = Duration::from_millis(1);
@@ -837,7 +845,9 @@ impl Device for TncDevice {
 
     /// The frames handed over before still go out while the TNC takes them; a TNC that holds
     /// the handshake gets `CLOSE_GRACE` for them, frames it has not begun to take by then are
-    /// dropped whole. A thread that does not end in time is left
+    /// dropped whole. A modem that waits for a free channel here (soundmodem, AATiS) gets
+    /// `CLOSE_SEND` for that, and what it has begun to send goes out.
+    /// A thread that does not end in time is left
     /// running; it closes the port when it gets to it.
     fn close(&mut self) {
         self.0.close_waking(Command::Close);
@@ -938,9 +948,22 @@ fn drive(
     }
     let start_wait = protocol.start_wait();
     let mut opened = false;
+    let mut closing: Option<Instant> = None;
 
     loop {
         let now = Instant::now();
+        if let Some(since) = closing {
+            let waited = now.duration_since(since);
+            let more = match protocol.pending(now) {
+                Pending::Nothing => false,
+                Pending::Waiting => waited < CLOSE_SEND,
+                Pending::Sending => waited < CLOSE_SENT,
+            };
+            if !more || flags.abandoned() {
+                return None;
+            }
+            flags.alive();
+        }
         let mut wait = None;
         if !opened {
             let waited = now.duration_since(started_at);
@@ -966,6 +989,9 @@ fn drive(
             }
         }
 
+        if closing.is_some() {
+            wait = Some(wait.unwrap_or(CLOSE_POLL).min(CLOSE_POLL));
+        }
         let cmd = match wait {
             Some(w) => rx.recv_timeout(w),
             None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -975,17 +1001,20 @@ fn drive(
             Ok(Command::Input(data)) => protocol.input(&data, now, &mut out),
             Ok(Command::Send(frames)) => {
                 // layer 2 only sends once the device is ready
-                if opened {
+                if opened && closing.is_none() {
                     protocol.send(&frames, now, &mut out);
                 }
             }
             Ok(Command::Calibrate(minutes)) => {
-                if opened {
+                if opened && closing.is_none() {
                     protocol.calibrate(minutes, now, &mut out);
                 }
             }
             Ok(Command::Dama) => protocol.set_dama(dama.load(Ordering::Relaxed), &mut out),
             Ok(Command::Failed(e)) => return Some(e),
+            Ok(Command::Close) if opened => {
+                closing.get_or_insert(now);
+            }
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => return None,
             Err(RecvTimeoutError::Timeout) => {}
         }

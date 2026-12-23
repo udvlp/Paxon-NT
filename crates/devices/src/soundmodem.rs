@@ -22,7 +22,7 @@ use soundmodem::{Demodulator, Mode, Modulator};
 
 use crate::OpenError;
 use crate::ptt::{PttKind, PttParams};
-use crate::tnc::{Link, Output, Protocol, READ_TIMEOUT, SampleRates, TncParams};
+use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 
 pub use soundcard::{input_devices, output_devices};
 
@@ -261,6 +261,16 @@ impl Protocol for Soundmodem {
         self.dama = on;
     }
 
+    fn pending(&self, now: Instant) -> Pending {
+        if !self.queue.is_empty() {
+            Pending::Waiting
+        } else if self.sending_until.is_some_and(|t| now < t) {
+            Pending::Sending
+        } else {
+            Pending::Nothing
+        }
+    }
+
     fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
         self.queue.extend(frames.iter().cloned());
         if !self.queue.is_empty() && self.next_try.is_none() {
@@ -437,7 +447,7 @@ const RELEASE_POLL: Duration = Duration::from_millis(5);
 const RELEASE_SLACK: Duration = Duration::from_secs(2);
 
 /// Once the writer has gone the transmitter goes off after this long, also amid a
-/// transmission.
+/// transmission (the device thread has waited for the end of a regular one).
 const END_SLACK: Duration = Duration::from_millis(500);
 
 /// The thread that lets the PTT go once the samples are played; it ends, the PTT let go,
@@ -745,6 +755,67 @@ mod tests {
         drop(w);
         assert_eq!(card.steps(), ["on", "play", "off", "on", "play", "off"]);
         assert!(begun.elapsed() < Duration::from_secs(5));
+    }
+
+    /// A device closed right after a frame was handed over (the DISC of a link) sends it as
+    /// soon as the channel is free, whole, and lets the transmitter go then; on a channel that
+    /// stays busy it gives up.
+    #[test]
+    fn frames_handed_over_go_out_before_the_close() {
+        use crate::tnc::{TncDevice, TncKind, pipe::pipe};
+        use crate::{Device, DeviceEvent, DeviceStatus, EventSink};
+        // a second of flags: the channel is busy
+        let busy = {
+            let mut other = Soundmodem::with_seed(&TncParams { tx_delay: 100, ..params(false) }, 3);
+            other.set_sample_rates(SampleRates { input: 48000, output: 48000 });
+            let mut out = Output::default();
+            other.send(&[frame("busy")], Instant::now(), &mut out);
+            other.service(Instant::now(), &mut out);
+            out.write[..48000].to_vec()
+        };
+        for free in [true, false] {
+            let card = Card::default();
+            let (mut air, reader) = pipe();
+            let writer = Writer::new(card.keyer(), 48000).unwrap();
+            let mut link = Link::new(Box::new(reader), Box::new(writer));
+            link.sample_rates = Some(SampleRates { input: 48000, output: 48000 });
+            let mut link = Some(link);
+            let (tx, events) = mpsc::channel();
+            let mut device = TncDevice::open_with(
+                TncKind::Soundmodem,
+                params(false),
+                EventSink::new(1, tx),
+                Duration::from_secs(1),
+                move || link.take().ok_or(OpenError::NoPort),
+            );
+            let ready = |e| matches!(e, DeviceEvent::Status { status: DeviceStatus::Ready, .. });
+            while !ready(events.recv_timeout(Duration::from_secs(5)).expect("ready").event) {}
+            air.write_all(&busy).unwrap();
+            // (until the device thread has heard it)
+            std::thread::sleep(Duration::from_millis(700));
+            device.send(vec![frame("disc")]);
+            let other = std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(500));
+                if free {
+                    air.write_all(&vec![0; 96000]).unwrap();
+                }
+                air
+            });
+            let begun = Instant::now();
+            device.close();
+            let took = begun.elapsed();
+            if free {
+                assert_eq!(card.steps(), ["on", "play", "off"]);
+                assert!(card.at("on") - begun >= Duration::from_millis(400));
+                let until = card.until.lock().unwrap().unwrap();
+                assert!(card.at("off") >= until, "the transmission is whole");
+                assert!(took < Duration::from_millis(3500), "{took:?}");
+            } else {
+                assert!(card.steps().is_empty());
+                assert!(took >= Duration::from_secs(3) && took < Duration::from_secs(7));
+            }
+            drop(other.join().unwrap());
+        }
     }
 
     #[test]
