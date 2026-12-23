@@ -13,6 +13,7 @@ use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use soundcard::{Capture, Playback};
@@ -309,19 +310,18 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
             )));
         }
     }
-    let ptt = crate::ptt::Ptt::open(&s.ptt)?;
+    let mut ptt = crate::ptt::Ptt::open(&s.ptt)?;
     let rates = SampleRates { input: capture.sample_rate(), output: playback.sample_rate() };
-    let playback = Arc::new(playback);
-    let keyer = Arc::new(Mutex::new(Keyer { ptt, on: false, failure: None }));
-    let release = spawn_release(Arc::clone(&keyer), Arc::clone(&playback)).map_err(|e| {
+    let keyer = Keyer::new(Box::new(playback), Box::new(move |on| ptt.set(on)));
+    let writer = Writer::new(keyer, rates.output).map_err(|e| {
         OpenError::Sound(soundcard::SoundError::Failed(
             device_name(&s.output).to_string(),
             format!("no thread for the PTT: {e}"),
         ))
     })?;
     let mut link = Link::new(
-        Box::new(Reader { capture, pending: VecDeque::new() }),
-        Box::new(Writer { playback, keyer, release, odd: None }),
+        Box::new(Reader { capture, keyer: Arc::clone(&writer.keyer), pending: VecDeque::new() }),
+        Box::new(writer),
     );
     link.sample_rates = Some(rates);
     Ok(link)
@@ -329,12 +329,17 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
 
 struct Reader {
     capture: Capture,
+    /// A failure to transmit is told here: the writer may not be asked again for long.
+    keyer: Arc<Mutex<Keyer>>,
     /// Bytes of samples recorded that did not fit the last read.
     pending: VecDeque<u8>,
 }
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if let Some(e) = lock(&self.keyer).failure.take() {
+            return Err(io::Error::new(ErrorKind::NotConnected, e));
+        }
         if self.pending.is_empty() {
             match self.capture.read(READ_TIMEOUT) {
                 Ok(Some(block)) => {
@@ -355,12 +360,69 @@ impl Read for Reader {
     }
 }
 
-/// The PTT with its state; the writer keys it, the release thread lets it go.
+/// The playing half of the sound card.
+trait Player: Send {
+    fn play(&self, samples: &[f32]) -> Result<(), String>;
+    /// Samples are waiting or not yet out of the device.
+    fn playing(&self) -> bool;
+}
+
+impl Player for Playback {
+    fn play(&self, samples: &[f32]) -> Result<(), String> {
+        Playback::play(self, samples)
+    }
+
+    fn playing(&self) -> bool {
+        Playback::playing(self)
+    }
+}
+
+type SetPtt = Box<dyn FnMut(bool) -> io::Result<()> + Send>;
+
+/// The player and the PTT with its state; the writer keys it, the release thread lets it go.
 struct Keyer {
-    ptt: crate::ptt::Ptt,
+    player: Box<dyn Player>,
+    ptt: SetPtt,
     on: bool,
-    /// The PTT has failed (its device is gone).
+    /// When the samples given to the player should have been played.
+    until: Instant,
+    /// The PTT has failed (its device is gone), or the sound card no longer plays.
     failure: Option<String>,
+}
+
+impl Keyer {
+    fn new(player: Box<dyn Player>, ptt: SetPtt) -> Keyer {
+        Keyer { player, ptt, on: false, until: Instant::now(), failure: None }
+    }
+
+    /// Keys the transmitter and plays `samples`, which take `length`.
+    fn send(&mut self, samples: &[f32], length: Duration, now: Instant) -> io::Result<()> {
+        if !self.on {
+            (self.ptt)(true)?;
+            self.on = true;
+            self.until = now;
+        }
+        self.until = self.until.max(now) + length;
+        self.player.play(samples).map_err(|e| io::Error::new(ErrorKind::NotConnected, e))
+    }
+
+    /// Lets the PTT go once the samples are played, or `slack` after they should have been: a
+    /// sound card that has stopped without an error would keep the transmitter keyed for ever.
+    fn release(&mut self, slack: Duration, now: Instant) {
+        if !self.on {
+            return;
+        }
+        let playing = self.player.playing();
+        if playing && now < self.until + slack {
+            return;
+        }
+        self.on = false;
+        if let Err(e) = (self.ptt)(false) {
+            self.failure = Some(e.to_string());
+        } else if playing {
+            self.failure = Some("the sound card does not play".into());
+        }
+    }
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -371,55 +433,80 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// is keyed.
 const RELEASE_POLL: Duration = Duration::from_millis(5);
 
+/// How much longer than its samples a transmission may keep the transmitter keyed.
+const RELEASE_SLACK: Duration = Duration::from_secs(2);
+
+/// Once the writer has gone the transmitter goes off after this long, also amid a
+/// transmission.
+const END_SLACK: Duration = Duration::from_millis(500);
+
 /// The thread that lets the PTT go once the samples are played; it ends, the PTT let go,
 /// when the writer is dropped. Without it nothing would let the PTT go after sending, so a
 /// thread that cannot be started fails the opening.
-fn spawn_release(keyer: Arc<Mutex<Keyer>>, playback: Arc<Playback>) -> io::Result<Sender<()>> {
+fn spawn_release(keyer: Arc<Mutex<Keyer>>) -> io::Result<(Sender<()>, JoinHandle<()>)> {
     let (tx, rx) = mpsc::channel::<()>();
-    std::thread::Builder::new().name("soundmodem-ptt".into()).spawn(move || {
+    let thread = std::thread::Builder::new().name("soundmodem-ptt".into()).spawn(move || {
         loop {
             let keyed = lock(&keyer).on;
             let wait = if keyed { RELEASE_POLL } else { Duration::from_secs(1) };
-            let ended = matches!(rx.recv_timeout(wait), Err(RecvTimeoutError::Disconnected));
-            let mut k = lock(&keyer);
+            if let Err(RecvTimeoutError::Disconnected) = rx.recv_timeout(wait) {
+                break;
+            }
             // under the lock: the writer keys and queues under it as well
-            if k.on && (ended || !playback.playing()) {
-                k.on = false;
-                if let Err(e) = k.ptt.set(false) {
-                    k.failure = Some(e.to_string());
-                }
-            }
-            if ended {
-                return;
-            }
+            lock(&keyer).release(RELEASE_SLACK, Instant::now());
+        }
+        let mut k = lock(&keyer);
+        k.until = k.until.min(Instant::now());
+        while k.on {
+            k.release(END_SLACK, Instant::now());
+            drop(k);
+            std::thread::sleep(RELEASE_POLL);
+            k = lock(&keyer);
         }
     })?;
-    Ok(tx)
+    Ok((tx, thread))
 }
 
 struct Writer {
-    playback: Arc<Playback>,
     keyer: Arc<Mutex<Keyer>>,
-    /// Wakes the release thread; dropped with the writer, which ends it.
-    release: Sender<()>,
+    /// Samples per second.
+    rate: u32,
+    /// The release thread and what wakes it; dropped, it ends the thread.
+    release: Option<(Sender<()>, JoinHandle<()>)>,
     odd: Option<u8>,
+}
+
+impl Writer {
+    fn new(keyer: Keyer, rate: u32) -> io::Result<Writer> {
+        let keyer = Arc::new(Mutex::new(keyer));
+        let release = Some(spawn_release(Arc::clone(&keyer))?);
+        Ok(Writer { keyer, rate, release, odd: None })
+    }
+}
+
+impl Drop for Writer {
+    /// The transmitter is off when the device has closed: the program may end then.
+    fn drop(&mut self) {
+        if let Some((wake, thread)) = self.release.take() {
+            drop(wake);
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Write for Writer {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let samples = to_samples(buf, &mut self.odd);
-        let gone = |e: String| io::Error::new(ErrorKind::NotConnected, e);
+        let length = Duration::from_secs_f64(samples.len() as f64 / f64::from(self.rate.max(1)));
         let mut k = lock(&self.keyer);
         if let Some(e) = k.failure.take() {
-            return Err(gone(e));
+            return Err(io::Error::new(ErrorKind::NotConnected, e));
         }
-        if !k.on {
-            k.ptt.set(true)?;
-            k.on = true;
-        }
-        self.playback.play(&samples).map_err(gone)?;
+        k.send(&samples, length, Instant::now())?;
         drop(k);
-        let _ = self.release.send(());
+        if let Some((wake, _)) = &self.release {
+            let _ = wake.send(());
+        }
         Ok(buf.len())
     }
 
@@ -580,6 +667,84 @@ mod tests {
         out.write.extend(vec![0; 9600]);
         m.input(&out.write, now, &mut o);
         assert_eq!(o.frames, vec![frame("heard")]);
+    }
+
+    /// A sound card whose samples are played when the test says so; what was done with it and
+    /// the PTT, with the time.
+    #[derive(Clone, Default)]
+    struct Card {
+        until: Arc<Mutex<Option<Instant>>>,
+        /// It plays nothing any more, without an error.
+        stuck: bool,
+        log: Arc<Mutex<Vec<(&'static str, Instant)>>>,
+    }
+
+    impl Player for Card {
+        fn play(&self, samples: &[f32]) -> Result<(), String> {
+            let now = Instant::now();
+            let mut until = self.until.lock().unwrap();
+            let length = Duration::from_secs_f64(samples.len() as f64 / 48000.0);
+            *until = Some(until.unwrap_or(now).max(now) + length);
+            self.log.lock().unwrap().push(("play", now));
+            Ok(())
+        }
+
+        fn playing(&self) -> bool {
+            self.until.lock().unwrap().is_some_and(|t| self.stuck || Instant::now() < t)
+        }
+    }
+
+    impl Card {
+        fn keyer(&self) -> Keyer {
+            let log = Arc::clone(&self.log);
+            let ptt = move |on| {
+                log.lock().unwrap().push((if on { "on" } else { "off" }, Instant::now()));
+                Ok(())
+            };
+            Keyer::new(Box::new(self.clone()), Box::new(ptt))
+        }
+
+        fn steps(&self) -> Vec<&'static str> {
+            self.log.lock().unwrap().iter().map(|l| l.0).collect()
+        }
+
+        fn at(&self, step: &str) -> Instant {
+            self.log.lock().unwrap().iter().rfind(|l| l.0 == step).expect("step").1
+        }
+    }
+
+    /// The transmitter goes off when the samples are played, however long they take; a sound
+    /// card that has stopped does not keep it keyed, and counts as gone.
+    #[test]
+    fn a_stuck_sound_card_does_not_keep_the_transmitter_keyed() {
+        let slack = RELEASE_SLACK;
+        let long = Duration::from_secs(60);
+        let now = Instant::now();
+        let ago = |s| now.checked_sub(Duration::from_secs(s)).expect("uptime");
+        let card = Card { stuck: true, ..Card::default() };
+        let mut k = card.keyer();
+        k.send(&[0.0; 480], long, ago(61)).unwrap();
+        k.release(slack, now);
+        assert!(k.on && k.failure.is_none(), "a long transmission is not cut off");
+        k.release(slack, now + slack);
+        assert!(!k.on && k.failure.is_some());
+        assert_eq!(card.steps(), ["on", "play", "off"]);
+
+        let card = Card::default();
+        let mut w = Writer::new(card.keyer(), 48000).unwrap();
+        w.write_all(&vec![0; 2 * 4800]).unwrap();
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(card.steps(), ["on", "play", "off"]);
+        let keyed = card.at("off") - card.at("on");
+        assert!(keyed >= Duration::from_millis(100), "{keyed:?}");
+        assert!(lock(&w.keyer).failure.is_none());
+
+        // dropped amid a transmission: the transmitter is off then, after a moment
+        w.write_all(&vec![0; 2 * 480_000]).unwrap();
+        let begun = Instant::now();
+        drop(w);
+        assert_eq!(card.steps(), ["on", "play", "off", "on", "play", "off"]);
+        assert!(begun.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

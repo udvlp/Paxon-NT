@@ -9,6 +9,8 @@
 //! says so ([`SoundError::NotBuilt`]).
 
 use std::fmt;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 /// Why the sound card cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +41,34 @@ pub const PREFERRED_RATE: u32 = 48000;
 
 /// How long [`open`] waits for the streams.
 #[cfg(feature = "audio")]
-const OPEN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// A running stream calls back every few milliseconds; one that has not for this long has
+/// stopped. (Far more than a busy computer holds a callback up.)
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+const STALLED: Duration = Duration::from_secs(3);
+
+/// When a stream last called back.
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+struct Pulse(Mutex<Instant>);
+
+impl Default for Pulse {
+    fn default() -> Self {
+        Pulse(Mutex::new(Instant::now()))
+    }
+}
+
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+impl Pulse {
+    fn beat(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+    }
+
+    fn stopped(&self, now: Instant) -> bool {
+        let last = *self.0.lock().unwrap_or_else(|e| e.into_inner());
+        now.saturating_duration_since(last) >= STALLED
+    }
+}
 
 pub use imp::{Capture, Playback, input_devices, open, output_devices};
 
@@ -96,7 +125,7 @@ mod imp {
         SupportedStreamConfig,
     };
 
-    use super::{OPEN_TIMEOUT, PREFERRED_RATE, SoundError};
+    use super::{OPEN_TIMEOUT, PREFERRED_RATE, Pulse, SoundError};
 
     fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
         m.lock().unwrap_or_else(|e| e.into_inner())
@@ -143,6 +172,22 @@ mod imp {
         ends: Mutex<Option<Instant>>,
         /// The error that has ended a stream.
         failure: Mutex<Option<String>>,
+        /// When the device last asked for samples and brought some.
+        played: Pulse,
+        recorded: Pulse,
+    }
+
+    impl Shared {
+        /// The error that has ended a stream. A device that calls back no more without an
+        /// error (a USB sound card after a disturbance) counts as gone as well.
+        fn failure(&self) -> Option<String> {
+            let now = Instant::now();
+            let mut failure = lock(&self.failure);
+            if failure.is_none() && (self.played.stopped(now) || self.recorded.stopped(now)) {
+                *failure = Some("the sound card no longer answers".into());
+            }
+            failure.clone()
+        }
     }
 
     /// Ends the stream thread when the last half is dropped.
@@ -166,7 +211,7 @@ mod imp {
         /// The next block of samples; None when none came within `timeout`; Err when the
         /// stream has failed (the device is gone).
         pub fn read(&self, timeout: Duration) -> Result<Option<Vec<f32>>, String> {
-            if let Some(e) = lock(&self.shared.failure).clone() {
+            if let Some(e) = self.shared.failure() {
                 return Err(e);
             }
             match self.rx.recv_timeout(timeout) {
@@ -191,7 +236,7 @@ mod imp {
 
         /// Plays `samples` after those still waiting. Err when the stream has failed.
         pub fn play(&self, samples: &[f32]) -> Result<(), String> {
-            if let Some(e) = lock(&self.shared.failure).clone() {
+            if let Some(e) = self.shared.failure() {
                 return Err(e);
             }
             lock(&self.shared.queue).extend(samples);
@@ -282,9 +327,11 @@ mod imp {
         f32: FromSample<T>,
     {
         let channels = usize::from(config.channels()).max(1);
+        let s = Arc::clone(shared);
         device.build_input_stream::<T, _, _>(
             config.config(),
             move |data: &[T], _| {
+                s.recorded.beat();
                 let block: Vec<f32> =
                     data.iter().step_by(channels).map(|&x| x.to_sample::<f32>()).collect();
                 let _ = tx.send(block);
@@ -309,13 +356,14 @@ mod imp {
         device.build_output_stream::<T, _, _>(
             config.config(),
             move |data: &mut [T], info: &OutputCallbackInfo| {
+                s.played.beat();
                 let mut queue = lock(&s.queue);
                 let waiting = queue.len();
                 for frame in data.chunks_mut(channels) {
                     let x = T::from_sample(queue.pop_front().unwrap_or(0.0));
                     frame.fill(x);
                 }
-                drop(queue);
+                // before the queue is let go: whoever finds it empty finds when it ends
                 if waiting > 0 {
                     let t = info.timestamp();
                     let latency = t.playback.checked_duration_since(t.callback).unwrap_or_default();
@@ -406,6 +454,9 @@ mod imp {
         let (ri, ro) = ready_rx
             .recv_timeout(OPEN_TIMEOUT)
             .map_err(|_| SoundError::Failed(input.to_string(), "no answer".into()))??;
+        // the streams have run from here on, however long the opening took
+        shared.played.beat();
+        shared.recorded.beat();
         let keep = Arc::new(Keep { _stop: stop_tx });
         Ok((
             Capture { rx, shared: Arc::clone(&shared), rate: ri, _keep: Arc::clone(&keep) },
@@ -471,6 +522,16 @@ mod tests {
         let d: Vec<(String, String)> =
             devices.iter().map(|(i, n)| (i.to_string(), n.to_string())).collect();
         offered(&d).into_iter().map(|i| devices[i].0.to_string().leak() as &str).collect()
+    }
+
+    /// A stream counts as stopped once it has not called back for [`STALLED`].
+    #[test]
+    fn a_stream_without_callbacks_has_stopped() {
+        let p = Pulse::default();
+        let now = Instant::now();
+        assert!(!p.stopped(now));
+        assert!(!p.stopped(now + STALLED / 2));
+        assert!(p.stopped(now + STALLED));
     }
 
     /// A USB sound card (CM108) and the onboard sound as ALSA lists them: one entry each, the
