@@ -37,6 +37,21 @@ pub struct LineReceive<S: Storage = DiskStorage> {
     partial: bool,
     /// What came after the last line, for the text stream.
     leftover: Vec<u8>,
+    /// 7Plus: the last lines received, each no line of a part. They are stored once such a
+    /// line follows; [`FOREIGN_LINES`] of them end the reception and are text.
+    foreign: Vec<Vec<u8>>,
+    /// 7Plus: ended by lines that are none of the part; the part stays as far as it came.
+    cut: bool,
+}
+
+/// Lines in a row that are none of a 7Plus part, after which the part is over: the sender has
+/// broken it off (the box shows its prompt and what is asked of it).
+const FOREIGN_LINES: usize = 3;
+
+/// Whether `line` looks like one of a 7Plus part, damaged or not: 69 characters without a
+/// blank, or the line with the full name.
+fn is_part_line(line: &[u8]) -> bool {
+    (60..=80).contains(&line.len()) && (line[0] == b'/' || !line.iter().any(|&b| b <= b' '))
 }
 
 /// Lines a 7Plus part may have beyond those its header announces (the lines around the code
@@ -178,7 +193,22 @@ impl<S: Storage> LineReceive<S> {
             written: 0,
             partial: false,
             leftover: Vec::new(),
+            foreign: Vec::new(),
+            cut: false,
         }
+    }
+
+    /// The part is over without its end line: the lines held back and `rest` are text.
+    fn cut_off(&mut self, core: &mut Core, rest: &[u8]) {
+        self.cut = true;
+        self.leftover = self.foreign_text();
+        self.leftover.extend_from_slice(rest);
+        core.end(EndReason::Finished);
+    }
+
+    /// The lines of [`Self::foreign`] as they came.
+    fn foreign_text(&mut self) -> Vec<u8> {
+        self.foreign.drain(..).flat_map(|l| l.into_iter().chain(*b"\r")).collect()
     }
 
     /// The file being written.
@@ -229,15 +259,28 @@ impl<S: Storage> LineReceive<S> {
                 core.rate.transfer(l, now);
                 self.line.pop();
                 let line = std::mem::take(&mut self.line);
-                if !self.write_line(core, &line, out) {
+                let end = line.starts_with(b" stop_7+.") || line.starts_with(b"*** ");
+                // the next part begins: this one will not go on
+                let next = line.starts_with(HEADER_7PLUS);
+                if next || !(l <= 1 || end || is_part_line(&line)) {
+                    self.foreign.push(line);
+                    if next || self.foreign.len() >= FOREIGN_LINES {
+                        self.cut_off(core, rest);
+                        return;
+                    }
+                    continue;
+                }
+                let held = std::mem::take(&mut self.foreign);
+                self.lines += held.len() as u64;
+                if !held.iter().chain([&line]).all(|l| self.write_line(core, l, out)) {
                     break;
                 }
                 if l <= 1 {
                     core.end(EndReason::Finished);
                     break;
                 }
-                if line.starts_with(b" stop_7+.") || line.starts_with(b"*** ") {
-                    let mut shown = line.clone();
+                if end {
+                    let mut shown = line;
                     shown.push(b'\r');
                     out.push(Action::ShowReceived(shown));
                     core.end(EndReason::Finished);
@@ -332,17 +375,24 @@ impl<S: Storage> Machine for LineReceive<S> {
     }
 
     fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
-        let leftover = std::mem::take(&mut self.leftover);
+        let mut leftover = std::mem::take(&mut self.leftover);
+        if !self.foreign.is_empty() {
+            // cancelled: what was held back is text
+            let mut text = self.foreign_text();
+            text.append(&mut self.line);
+            text.append(&mut leftover);
+            leftover = text;
+        }
         // A failing close: the file counts as not saved.
         let mut file = self.file.take();
         let opened = file.as_mut().is_some_and(|f| f.sync().is_ok());
-        push_sound(why, out);
+        push_sound(if self.cut { EndReason::Aborted } else { why }, out);
         let kind = self.kind;
         match why {
             EndReason::Finished => {
                 if core.ctx.remote_terminal {
                     out.text(b"\r", true);
-                    let n = if opened {
+                    let n = if opened && !self.cut {
                         Notice::LineReceiveOk(kind)
                     } else {
                         Notice::LineReceiveError(kind)

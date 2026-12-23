@@ -405,7 +405,17 @@ Progress 2/2
 Sound Error
 Prompt LineReceiveNotSaved(SevenPlus)
 Baudrate 0
-End Aborted "line\r"
+End Aborted <70 bytes>
+
+== 7plus broken off, console: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Sound Error
+Prompt LineReceiveSaved(SevenPlus, "<root>/reception/TEST.p01")
+Saved TEST.p01
+Baudrate 0
+End Finished "broken off\rprompt>\rtext\r"
 
 == 7plus disconnected, console: B
 Sound Start
@@ -920,7 +930,19 @@ Progress 2/2
 Sound Error
 Prompt LineReceiveNotSaved(SevenPlus)
 Baudrate 0
-End Aborted "line\r"
+End Aborted <70 bytes>
+
+== 7plus broken off, terminal: B
+Sound Start
+Progress 0/2
+Progress 1/2
+Sound Error
+SendText "\r" echo true
+SendNotice LineReceiveError(SevenPlus) new_line false
+Prompt LineReceiveSaved(SevenPlus, "<root>/reception/TEST.p01")
+Saved TEST.p01
+Baudrate 0
+End Finished "broken off\rprompt>\rtext\r"
 
 == 7plus disconnected, terminal: B
 Sound Start

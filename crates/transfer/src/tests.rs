@@ -1554,6 +1554,42 @@ fn seven_plus_garbage_header_extension() {
     assert_eq!(only_file(&c.reception_dir).file_name().unwrap(), "A.7pl");
 }
 
+/// A line that looks like one of a 7Plus part.
+fn code_line(i: usize) -> Vec<u8> {
+    let mut l = format!("{i:03}").into_bytes();
+    l.resize(69, 0xE5);
+    l
+}
+
+/// A 7Plus part whose sender breaks it off ends with the next lines, which are text; what has
+/// come stays (a correction may complete it). One damaged line is a part of it.
+#[test]
+fn seven_plus_ends_with_the_lines_behind_a_broken_off_part() {
+    let dir = TempDir::new("7pcut");
+    let c = ctx(dir.path(), "DL1ABC");
+    let header = b" go_7+. 001 of 002 TEST.ZIP     0012345 1000 (7PLUS v2.2)\r";
+    let det = Detected { kind: Kind::SevenPlus, header: header.to_vec(), rest: Vec::new() };
+    let (mut t, _) = start_receive(det, c.clone(), Instant::now());
+    let line = |i| [code_line(i), b"\r".to_vec()].concat();
+    let part = [line(0), b"dam aged\r".to_vec(), line(1)].concat();
+    assert!(t.receive(&part, Instant::now()).end.is_none());
+    let text = b"Ausgabe abgebrochen.\r(1) DB0ABC de DL1ABC>\r//time\rrest";
+    let out = t.receive(text, Instant::now());
+    let end = out.end.unwrap();
+    assert_eq!((end.reason, end.leftover.as_slice()), (EndReason::Finished, &text[..]));
+    assert!(out.actions.contains(&Action::Sound(Sound::Error)));
+    let stored = std::fs::read(only_file(&c.reception_dir)).unwrap();
+    let lines: Vec<_> = stored.split(|&b| b == b'\n').collect();
+    assert_eq!(lines.len(), 5, "header, 3 lines, nothing");
+    std::fs::remove_file(only_file(&c.reception_dir)).unwrap();
+
+    // the next part begins without the end of this one
+    let det = Detected { kind: Kind::SevenPlus, header: header.to_vec(), rest: line(0) };
+    let (mut t, _) = start_receive(det, c.clone(), Instant::now());
+    let out = t.receive(header, Instant::now());
+    assert_eq!(out.end.unwrap().leftover, header);
+}
+
 /// TR-4: 7Plus ends as aborted when far more lines arrive than the header announced, or a
 /// line without end.
 #[test]
@@ -1569,7 +1605,7 @@ fn seven_plus_limits() {
     let mut t = start();
     let mut end = None;
     for i in 0..100 {
-        let out = t.receive(format!("line {i}\rtail").as_bytes(), Instant::now());
+        let out = t.receive(&[&code_line(i)[..], b"\rtail"].concat(), Instant::now());
         if let Some(e) = out.end {
             end = Some((i, e));
             break;
@@ -2872,23 +2908,29 @@ mod sequences {
         let header = b" go_7+. 001 of 002 TEST.ZIP     0012345 0080 (7PLUS v2.2)\r";
         let mut s = Scene::new(terminal);
         s.give_b(header);
-        s.give_b(b"line one\rline two\r stop_7+. (TEST.P01/02)\rtext\r");
+        let line = [code_line(1), b"\r".to_vec()].concat();
+        s.give_b(&[&line[..], &line, b" stop_7+. (TEST.P01/02)\rtext\r"].concat());
         s.write(&format!("7plus finished, {t}"), out);
 
         let mut s = Scene::new(terminal);
         s.give_b(header);
-        s.give_b(b"line one\r");
+        s.give_b(&line);
         s.cancel_b();
         s.write(&format!("7plus cancelled, {t}"), out);
 
         let mut s = Scene::new(terminal);
         s.give_b(header);
-        s.give_b(&b"line\r".repeat(20));
+        s.give_b(&line.repeat(20));
         s.write(&format!("7plus aborted, {t}"), out);
 
         let mut s = Scene::new(terminal);
         s.give_b(header);
-        s.give_b(b"line one\r");
+        s.give_b(&[&line[..], b"broken off\rprompt>\rtext\r"].concat());
+        s.write(&format!("7plus broken off, {t}"), out);
+
+        let mut s = Scene::new(terminal);
+        s.give_b(header);
+        s.give_b(&line);
         s.disconnect();
         s.write(&format!("7plus disconnected, {t}"), out);
 
