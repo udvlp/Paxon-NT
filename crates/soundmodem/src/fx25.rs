@@ -7,6 +7,10 @@
 //! The tags and their codes are those of the FX.25 specification; the codes have the roots
 //! α^1 .. α^n ([`crate::rs`]). The sender picks the smallest block that holds the frame, with
 //! more check bytes for the middle sizes; a frame longer than 239 bytes goes as plain AX.25.
+//!
+//! A block shorter than 255 bytes is the full code with zeros that are not sent. They lie
+//! between the data and the check bytes, as Dire Wolf has them. Paxon NT up to 4.0.4047 had
+//! them in front of the data: such blocks are corrected too.
 
 use crate::hdlc::{self, Deframer};
 use crate::rs::Code;
@@ -58,7 +62,7 @@ pub(crate) fn encode(frame: &[u8]) -> Option<Vec<bool>> {
     }
     let data: Vec<u8> =
         bits.chunks(8).map(|c| c.iter().rev().fold(0u8, |b, &x| b << 1 | u8::from(x))).collect();
-    let check = Code::new(tag.check, 1).encode(&data);
+    let check = Code::new(tag.check, 1).encode(&with_zeros(&data, tag));
     let mut out: Vec<bool> = (0..64).map(|i| tag.value >> i & 1 == 1).collect();
     for b in data.iter().chain(&check) {
         out.extend((0..8).map(|i| b >> i & 1 == 1));
@@ -92,10 +96,10 @@ impl Receiver {
             if bytes.len() < t.data + t.check {
                 return None;
             }
-            let mut block = std::mem::take(bytes);
+            let block = std::mem::take(bytes);
             self.block = None;
             self.shift = 0;
-            return extract(&mut block, t);
+            return extract(&block, t);
         }
         self.shift = self.shift >> 1 | u64::from(bit) << 63;
         let found = TAGS.iter().position(|t| (t.value ^ self.shift).count_ones() <= TAG_TOLERANCE);
@@ -110,11 +114,37 @@ impl Receiver {
     }
 }
 
+/// The data of a block followed by the zeros that are not sent.
+fn with_zeros(data: &[u8], tag: Tag) -> Vec<u8> {
+    let mut full = data.to_vec();
+    full.resize(255 - tag.check, 0);
+    full
+}
+
 /// The frame in a received code block, corrected, and the bits after its end in the block.
-fn extract(block: &mut [u8], tag: Tag) -> Option<(Vec<u8>, u32)> {
-    Code::new(tag.check, 1).decode(block).ok()?;
+fn extract(block: &[u8], tag: Tag) -> Option<(Vec<u8>, u32)> {
+    let code = Code::new(tag.check, 1);
+    let (data, check) = block.split_at(tag.data);
+    let mut full = with_zeros(data, tag);
+    full.extend_from_slice(check);
+    // a "corrected" zero: more bytes were wrong than the code can correct
+    let zeros = tag.data..255 - tag.check;
+    if code.decode(&mut full).is_ok()
+        && full[zeros].iter().all(|&b| b == 0)
+        && let Some(found) = frame_in(&full[..tag.data], tag)
+    {
+        return Some(found);
+    }
+    // from an older Paxon NT
+    let mut block = block.to_vec();
+    code.decode(&mut block).ok()?;
+    frame_in(&block[..tag.data], tag)
+}
+
+/// The frame in the corrected data of a block, see [`extract`].
+fn frame_in(data: &[u8], tag: Tag) -> Option<(Vec<u8>, u32)> {
     let mut d = Deframer::default();
-    let bits = block[..tag.data].iter().flat_map(|b| (0..8).map(move |i| b >> i & 1 == 1));
+    let bits = data.iter().flat_map(|b| (0..8).map(move |i| b >> i & 1 == 1));
     let (i, frame) = bits.enumerate().find_map(|(i, bit)| Some((i, d.push(bit)?)))?;
     Some((frame, ((tag.data + tag.check) * 8 - i - 1) as u32))
 }
@@ -192,12 +222,12 @@ mod tests {
 
     #[test]
     fn a_damaged_received_block_gives_its_frame() {
-        let mut block = hex(CASTOR_3);
+        let block = hex(CASTOR_3);
         assert_eq!(block.len(), 255);
         let mut frame = hex(CASTOR_3_FRAME);
         assert!(hdlc::check(&frame));
         frame.truncate(frame.len() - 2);
-        assert_eq!(extract(&mut block, TAGS[0]).map(|(f, _)| f), Some(frame));
+        assert_eq!(extract(&block, TAGS[0]).map(|(f, _)| f), Some(frame));
     }
 
     /// A UI frame with `n` bytes of text.
@@ -214,6 +244,43 @@ mod tests {
         f.extend_from_slice(&[0x03, 0xF0]);
         f.extend((0..n).map(|k| (k * 37 % 256) as u8));
         f
+    }
+
+    /// `frame(10)` in the block of 32 data bytes with the check bytes as Dire Wolf computes
+    /// them (checked against its transmissions).
+    const SHORT: &str = "
+        7e 82 a0 a4 a6 40 40 60 88 8e 62 8c 82 b4 61 03
+        f0 00 25 4a 6f 94 b9 de 03 28 4d 5b ab 7e 7e 7e
+        cb 5e 18 24 30 6e 98 fc 8f d7 76 fb f6 fb 59 84";
+
+    #[test]
+    fn a_short_block_is_that_of_dire_wolf() {
+        let block = hex(SHORT);
+        let bits: Vec<bool> =
+            block.iter().flat_map(|b| (0..8).map(move |i| b >> i & 1 == 1)).collect();
+        assert_eq!(encode(&frame(10)).expect("fits")[64..], bits);
+    }
+
+    #[test]
+    fn short_blocks_are_corrected_wherever_the_zeros_lie() {
+        for tag in TAGS {
+            let f = frame(10);
+            let mut data: Vec<u8> = hex(SHORT)[..32].to_vec();
+            data.resize(tag.data, FLAG);
+            let code = Code::new(tag.check, 1);
+            for check in [code.encode(&with_zeros(&data, tag)), code.encode(&data)] {
+                let good = [data.clone(), check].concat();
+                let damaged = |n: usize| {
+                    let mut b = good.clone();
+                    (0..n).for_each(|k| b[3 + k * (good.len() - 3) / n] ^= 0x5A);
+                    extract(&b, tag).map(|(f, _)| f)
+                };
+                for n in [0, 1, tag.check / 2] {
+                    assert_eq!(damaged(n), Some(f.clone()), "{tag:?} {n}");
+                }
+                assert_eq!(damaged(tag.check / 2 + 1), None, "{tag:?}");
+            }
+        }
     }
 
     fn receive(bits: &[bool]) -> Vec<Vec<u8>> {
