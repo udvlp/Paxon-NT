@@ -360,6 +360,7 @@ impl Core {
         match e {
             LayerEvent::Monitor(m) => {
                 self.station_heard(port, &m);
+                self.recent.take(port, &m, self.now);
                 let device = self.device_number(port);
                 let flags = self.settings.monitor;
                 let ext = self.ext.as_ref();

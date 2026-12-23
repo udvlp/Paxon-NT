@@ -55,6 +55,7 @@ mod main_action;
 mod main_window;
 mod menu_marks;
 mod model;
+mod recording;
 mod remote_dlg;
 mod sendfile_dlg;
 mod settings_dlg;
@@ -227,6 +228,7 @@ impl App {
                 self.inspector_wake(cx);
                 self.signal_wake(cx);
                 self.heard_wake(cx);
+                self.recording_wake();
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
                 // the time since the connection was lost

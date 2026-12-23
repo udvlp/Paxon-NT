@@ -13,6 +13,8 @@ pub(crate) enum MainAction {
     Send,
     Save,
     Stop,
+    /// File, the frames into a file for Wireshark (not in Paxon 3).
+    RecordMonitor,
     /// The core switcher, Add another computer (not in Paxon 3).
     CoreConnection,
     /// The core switcher, Reachable from other computers: the core's address for other
@@ -70,10 +72,11 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 42] = [
+    pub(crate) const ALL: [MainAction; 43] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
+        MainAction::RecordMonitor,
         MainAction::CoreConnection,
         MainAction::RemoteAccess,
         MainAction::CoreFavorites,
@@ -122,6 +125,7 @@ impl MainAction {
             MainAction::Send => main_win::SEND,
             MainAction::Save => main_win::SAVE,
             MainAction::Stop => main_win::STOP,
+            MainAction::RecordMonitor => main_win::RECORD_MONITOR,
             MainAction::CoreConnection => main_win::CORE_CONNECTION,
             MainAction::RemoteAccess => main_win::REMOTE_ACCESS,
             MainAction::CoreFavorites => main_win::CORE_FAVORITES,

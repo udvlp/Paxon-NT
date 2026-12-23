@@ -114,6 +114,7 @@ pub(super) struct Ui {
     /// Asks how the soundmodems receive while a window shows it.
     pub(super) signal: super::signal::Asking,
     pub(super) heard: super::heard::Heard,
+    pub(super) recording: Option<super::recording::Recording>,
     /// The band over the consoles while the core on another computer is not reached.
     pub(super) link_band: super::link_band::LinkBand,
     /// How the core the window works with runs, as it told it.
@@ -194,6 +195,7 @@ impl Ui {
             inspector: None,
             signal: super::signal::Asking::default(),
             heard: super::heard::Heard::default(),
+            recording: None,
             link_band: Default::default(),
             core_state: Default::default(),
         }
@@ -437,6 +439,7 @@ impl App {
             }
             A::DeviceStatus => self.toggle_device_status(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
+            A::RecordMonitor => self.toggle_recording(cx),
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
             A::CoreFavorites => self.open_core_favorites(forms, cx),

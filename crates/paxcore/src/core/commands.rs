@@ -185,6 +185,10 @@ impl Core {
                 let stations = (known != revision).then(|| self.heard.stations(self.now.at));
                 self.events.push(Event::Heard { request, revision, stations });
             }
+            Command::Frames { request, after } => {
+                let (last, frames) = self.recent.since(after, self.now.at);
+                self.events.push(Event::Frames { request, last, frames });
+            }
             Command::SendTextKey { channel, key } => {
                 if let Some(mut text) = self.key_text(channel, key).filter(|t| !t.is_empty()) {
                     if !text.ends_with('\r') {

@@ -63,6 +63,35 @@ fn tapped(tap: &mpsc::Receiver<Vec<u8>>) -> Vec<Frame> {
     tap.try_iter().map(|f| Frame::decode(&f).expect("a frame")).collect()
 }
 
+/// The frames of a recording: all that the port has received and sent, whatever the monitor
+/// shows, from the first question on.
+#[test]
+fn frames_for_a_recording() {
+    let mut sb = settings("DB0TST", &[0]);
+    sb.monitor = 0;
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), sb);
+    let ask = |s: &mut Station, after: Option<u32>| {
+        s.cmd(Command::Frames { request: paxcore::RequestId::default(), after });
+        match s.wait("frames", |e| matches!(e, Event::Frames { .. })) {
+            Event::Frames { last, frames, .. } => (last, frames),
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(ask(&mut b, None), (0, vec![]));
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    a.connected(1);
+    b.connected(1);
+    let (last, frames) = ask(&mut b, Some(0));
+    assert_eq!(last as usize, frames.len());
+    let seen = |sent, kind| {
+        frames.iter().any(|f| {
+            f.sent == sent && f.port == PortId(0) && Frame::decode(&f.data).unwrap().kind() == kind
+        })
+    };
+    assert!(seen(true, ax25::FrameKind::UA), "{frames:?}");
+    assert!(seen(false, ax25::FrameKind::SABM) || seen(false, ax25::FrameKind::SABME));
+}
+
 /// The stations heard are listed whatever the monitor shows, the own ones are not; without a
 /// change the answer says so.
 #[test]

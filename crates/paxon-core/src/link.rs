@@ -823,6 +823,11 @@ impl CoreLink for RemoteLink {
         conn.as_ref().is_some_and(|c| paxcore::knows::device_known_by(&agwpe, &c.knows))
     }
 
+    fn records_frames(&self) -> bool {
+        let command = Command::Frames { request: Default::default(), after: None };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn link_state(&self) -> Option<LinkState> {
         Some(self.shared.inbox().state.clone())
     }

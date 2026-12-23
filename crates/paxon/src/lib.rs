@@ -20,6 +20,7 @@ pub mod form_set;
 pub mod forms;
 pub mod instance;
 pub mod os;
+pub mod pcapng;
 #[cfg(target_os = "macos")]
 mod quit;
 pub mod resources;

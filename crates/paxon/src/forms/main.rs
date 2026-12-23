@@ -30,6 +30,7 @@ pub mod id {
     pub const FIND: &str = "find";
     pub const FIND_NEXT: &str = "find_next";
     pub const LINK_INSPECTOR: &str = "link_inspector";
+    pub const RECORD_MONITOR: &str = "record_monitor";
     pub const EXIT: &str = "exit";
     pub const CORE_CONNECTION: &str = "core_connection";
     pub const REMOTE_ACCESS: &str = "remote_access";
@@ -127,6 +128,7 @@ pub mod id {
     pub const FIND_NEXT_ITEM: &str = "find_next_item";
     pub const FIND_SEPARATOR: &str = "find_separator";
     pub const LINK_INSPECTOR_ITEM: &str = "link_inspector_item";
+    pub const RECORD_MONITOR_ITEM: &str = "record_monitor_item";
     pub const VIEW_MENU: &str = "view_menu";
     pub const DEVICE_STATUS_ITEM: &str = "device_status_item";
     pub const TOOLBAR_MENU: &str = "toolbar_menu";
@@ -267,6 +269,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { shortcut: ctrl(b'F'), ..action(id::FIND, tr(t::FIND)) },
                 Action { shortcut: ctrl(b'G'), ..action(id::FIND_NEXT, tr(t::FIND_NEXT)) },
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
+                action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
                 action(id::EXIT, tr(t::EXIT)),
                 action(id::CORE_CONNECTION, tr(t::CORE_CONNECTION)),
                 action(id::REMOTE_ACCESS, tr(t::REMOTE_ACCESS)),
@@ -577,6 +580,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     image_index: Some(10),
                                     action: Some(id::STOP.into()),
                                     ..item(id::STOP_ITEM, tr(t::STOP))
+                                },
+                                MenuItem {
+                                    action: Some(id::RECORD_MONITOR.into()),
+                                    ..item(id::RECORD_MONITOR_ITEM, tr(t::RECORD_MONITOR))
                                 },
                                 separator(id::FILE_SEPARATOR_1),
                                 // only while a core on another computer is active

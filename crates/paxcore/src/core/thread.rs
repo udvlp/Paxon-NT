@@ -155,6 +155,11 @@ pub trait CoreLink {
     fn drives_agwpe(&self) -> bool {
         true
     }
+    /// Whether the core gives its frames for a recording: one of before does not
+    /// ([`Command::Frames`]).
+    fn records_frames(&self) -> bool {
+        true
+    }
     /// The connection to a core in another process; None: the core runs in this process.
     fn link_state(&self) -> Option<LinkState> {
         None

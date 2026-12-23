@@ -42,15 +42,20 @@ impl HeardTarget {
         HeardTarget { path: path.join(" "), port: s.port, radio: RadioId::Port(s.radio) }
     }
 
-    /// The place of its radio channel in `channels`: that of a device with one radio port is
-    /// the device's.
+    /// The place of its radio channel in `channels` ([`channel_of`]).
     pub(super) fn channel(&self, channels: &[RadioChannel]) -> Option<usize> {
-        let on_port = |c: &RadioChannel| c.port == self.port;
-        channels
-            .iter()
-            .position(|c| on_port(c) && c.radio == Some(self.radio))
-            .or_else(|| channels.iter().position(on_port))
+        channel_of(channels, self.port, self.radio)
     }
+}
+
+/// The place of the radio channel of `radio` on `port` in `channels`: that of a device with
+/// one radio port is the device's.
+pub(super) fn channel_of(channels: &[RadioChannel], port: PortId, radio: RadioId) -> Option<usize> {
+    let on_port = |c: &RadioChannel| c.port == port;
+    channels
+        .iter()
+        .position(|c| on_port(c) && c.radio == Some(radio))
+        .or_else(|| channels.iter().position(on_port))
 }
 
 /// The time of day, before today with the date.

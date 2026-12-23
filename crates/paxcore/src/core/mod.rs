@@ -53,6 +53,7 @@ use crate::ids::PortId;
 use crate::journal::{self, Journal, JournalFolder};
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
+use crate::recent::RecentFrames;
 use crate::state::State;
 use crate::worker::Worker;
 
@@ -312,6 +313,7 @@ pub(crate) struct Core {
     /// The consoles whose output goes out ([`Command::Subscribe`]).
     subscription: Subscription,
     heard: HeardList,
+    recent: RecentFrames,
 }
 
 impl Core {
@@ -361,6 +363,7 @@ impl Core {
             // all, the monitor too, until its window tells otherwise
             subscription: Subscription { channels: None, monitor: true },
             heard,
+            recent: RecentFrames::default(),
         }
     }
 

@@ -28,6 +28,7 @@ pub mod knows;
 mod link;
 pub mod monitor;
 mod port;
+mod recent;
 pub mod say;
 mod state;
 pub mod testing;
@@ -40,9 +41,9 @@ pub use api::{
     HeardFrame, HeardSignal, HeardStation, IncomingConnect, JournalLine, JournalRun, L2Stats,
     LineMark, LinkFlags, LinkHandle, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus,
     MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, PortId, PushPlatform, PushTarget, Reach,
-    RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings,
-    SignalStats, SoundEvent, Station, StationType, Subscription, TextKind, TransferProgress,
-    monitor as monitor_flags,
+    RecordedFrame, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol,
+    SendSource, Settings, SignalStats, SoundEvent, Station, StationType, Subscription, TextKind,
+    TransferProgress, monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, CoreLink, Events, LinkState, Waker};

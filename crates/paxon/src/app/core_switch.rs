@@ -172,6 +172,7 @@ impl App {
         self.ui.core_updates.choice = Some(choice.clone()).filter(|c| c.remote);
         self.clear_consoles(cx);
         self.heard_clear(cx);
+        self.end_recording(cx);
         // the status bar shows the new core with the next wake
         self.link = None;
         self.request_state();

@@ -171,6 +171,100 @@ fn info_closes_on_a_click_and_moves_from_its_top() {
     assert!(r.h.find(info::FORM).is_none());
 }
 
+/// File › Record monitor: the frames of the core go into a pcapng file, each radio channel an
+/// interface with its name, until the item is clicked again.
+#[test]
+fn the_monitor_is_recorded() {
+    use paxcore::RecordedFrame;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let (main, dir) = (r.main, temp_dir("record"));
+    let asked = |r: &Rig| {
+        let sent = r.core.take_sent().into_iter();
+        sent.filter_map(|c| match c {
+            Command::Frames { request, after } => Some((request, after)),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+    r.core(CoreEvent::PortStatus {
+        port: PortId(0),
+        status: paxcore::DeviceStatus::Ready,
+        detail: String::new(),
+        info: Some(paxcore::PortInfo {
+            name: "AXUDP DB0ABC".into(),
+            id: "X".into(),
+            ready_text: String::new(),
+        }),
+    });
+    // the dialog cancelled
+    r.menu(main_win::RECORD_MONITOR_ITEM);
+    assert_eq!(r.action(main_win::RECORD_MONITOR, "Checked"), Some(false));
+    let name = r.calls.borrow().save_names[0].clone();
+    assert!(name.starts_with("Monitor 20") && name.ends_with(".pcapng"), "{name}");
+    assert!(asked(&r).is_empty());
+
+    r.calls.borrow_mut().save = Some(dir.join("a"));
+    r.menu(main_win::RECORD_MONITOR_ITEM);
+    assert_eq!(r.action(main_win::RECORD_MONITOR, "Checked"), Some(true));
+    let begin = asked(&r);
+    assert_eq!(begin.iter().map(|a| a.1).collect::<Vec<_>>(), [None]);
+    // no second question before the answer
+    r.event(main, AppEvent::Wake);
+    assert!(asked(&r).is_empty());
+    let frame = |port, radio, sent, text: &str| {
+        let call = |c: &str| ax25::Callsign::parse(c).unwrap();
+        let f = ax25::Frame {
+            dest: call("CQ"),
+            src: call("DG1FAZ-1"),
+            control: ax25::Control::U(ax25::Unnumbered::Ui),
+            cmd: true,
+            v2: true,
+            pid: ax25::PID_TEXT,
+            info: text.into(),
+            ..Default::default()
+        };
+        let data = f.encode();
+        RecordedFrame { port: PortId(port), radio, sent, at: 1_798_000_000_123, data }
+    };
+    let request = begin[0].0;
+    r.core(CoreEvent::Frames { request, last: 7, frames: vec![] });
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    r.event(main, AppEvent::Wake);
+    let next = asked(&r);
+    assert_eq!(next.iter().map(|a| a.1).collect::<Vec<_>>(), [Some(7)]);
+    let frames =
+        vec![frame(0, 0, true, "Hallo"), frame(5, 1, false, "x"), frame(0, 0, false, "Bake")];
+    // an answer to somebody else, and one that comes twice
+    r.core(CoreEvent::Frames { request, last: 9, frames: vec![frame(0, 0, false, "?")] });
+    r.core(CoreEvent::Frames { request: next[0].0, last: 10, frames: frames.clone() });
+    r.core(CoreEvent::Frames { request: next[0].0, last: 10, frames });
+    r.menu(main_win::RECORD_MONITOR_ITEM);
+    assert_eq!(r.action(main_win::RECORD_MONITOR, "Checked"), Some(false));
+    let file = std::fs::read(dir.join("a.pcapng")).unwrap();
+    if let Some(out) = std::env::var_os("PAXON_TEST_PNG") {
+        std::fs::write(Path::new(&out).join("monitor.pcapng"), &file).unwrap();
+    }
+    let blocks = crate::pcapng::blocks(&file).unwrap();
+    let kinds: Vec<u32> = blocks.iter().map(|b| b.0).collect();
+    assert_eq!(kinds, [0x0A0D_0D0A, 1, 6, 1, 6, 6]);
+    let has = |i: usize, s: &str| blocks[i].1.windows(s.len()).any(|w| w == s.as_bytes());
+    assert!(has(1, "AXUDP DB0ABC") && has(3, "Port 5") && has(2, "Hallo") && has(5, "Bake"));
+
+    // a file that cannot be written, and a core that has no frames to give
+    r.calls.borrow_mut().save = Some(dir.join("none").join("a.pcapng"));
+    r.menu(main_win::RECORD_MONITOR_ITEM);
+    assert!(r.app.ui.recording.is_none());
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.event(main, AppEvent::Wake);
+    let boxes = r.calls.borrow().save_names.len();
+    r.menu(main_win::RECORD_MONITOR_ITEM);
+    assert_eq!(r.calls.borrow().save_names.len(), boxes);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(asked(&r), vec![]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn save_logs_the_channel() {
     let fonts = crate::resources::fonts();

@@ -424,6 +424,7 @@ impl Command {
             | Command::LinkStats { request, .. }
             | Command::SignalStats { request, .. }
             | Command::Heard { request, .. }
+            | Command::Frames { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
             | Command::Upload { request, .. }
@@ -443,6 +444,7 @@ impl Event {
             Event::LinkStats { request, .. }
             | Event::SignalStats { request, .. }
             | Event::Heard { request, .. }
+            | Event::Frames { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::StationChanged { request }
@@ -582,6 +584,13 @@ pub enum Command {
     Heard {
         request: RequestId,
         revision: u32,
+    },
+    /// Asks for the frames of all radio channels, received and sent, for a recording
+    /// ([`Event::Frames`]): those after number `after`; None: none yet, only the number of the
+    /// last one. The core keeps them while it is asked at least once a minute.
+    Frames {
+        request: RequestId,
+        after: Option<u32>,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
@@ -1019,6 +1028,22 @@ pub struct HeardStation {
     pub signal: Option<HeardSignal>,
 }
 
+/// A frame of a radio channel for a recording ([`Event::Frames`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordedFrame {
+    pub port: PortId,
+    /// The radio port of a device with several, as its monitor numbers them; else 0.
+    pub radio: u8,
+    /// Sent by this station, as far as the device tells.
+    pub sent: bool,
+    /// When, in milliseconds since 1970 (UTC).
+    pub at: i64,
+    /// The AX.25 frame without flags and checksum; of a device with a layer 2 of its own put
+    /// together from what its monitor reports.
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
+}
+
 /// As [`HeardFrame`] tells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeardSignal {
@@ -1145,6 +1170,13 @@ pub enum Event {
         request: RequestId,
         revision: u32,
         stations: Option<Vec<HeardStation>>,
+    },
+    /// Answer to [`Command::Frames`]: the frames up to number `last`, which count up one by
+    /// one; the core keeps the last 2000.
+    Frames {
+        request: RequestId,
+        last: u32,
+        frames: Vec<RecordedFrame>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (None, 0 on the wire: none).
     ConnectResult {

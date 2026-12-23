@@ -39,7 +39,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Soundmodem Pegel und Güte des letzten; ein Doppelklick öffnet den Verbinden-Dialog. Andere
   Stationen bekommen die letzten zehn mit `//mheard`
 * Der Monitor nennt andere Protokolle beim Namen (NET/ROM, FlexNet, IP, ...) und zeigt lesbar,
-  was NET/ROM- und FlexNet-Knoten einander melden
+  was NET/ROM- und FlexNet-Knoten einander melden; Datei › Monitor aufzeichnen schreibt die
+  Frames aller Funkkanäle in eine Datei für Wireshark (pcapng)
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank)

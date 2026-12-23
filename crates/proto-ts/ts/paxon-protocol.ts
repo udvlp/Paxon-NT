@@ -184,6 +184,12 @@ export type Command =
 	 */
 	| { t: 'Heard'; request: RequestId; revision: number }
 	/**
+	 * Asks for the frames of all radio channels, received and sent, for a recording
+	 * (`Event::Frames`): those after number `after`; None: none yet, only the number of the
+	 * last one. The core keeps them while it is asked at least once a minute.
+	 */
+	| { t: 'Frames'; request: RequestId; after: number | null }
+	/**
 	 * The ports of the devices in the order of the device list (None: a device without a
 	 * port): the monitor shows a port by its place there (renumbered when devices
 	 * are added, removed or moved); a port not listed by its own number.
@@ -1220,6 +1226,11 @@ export type Event =
 	 * changed since `revision`.
 	 */
 	| { t: 'Heard'; request: RequestId; revision: number; stations: HeardStation[] | null }
+	/**
+	 * Answer to `Command::Frames`: the frames up to number `last`, which count up one by
+	 * one; the core keeps the last 2000.
+	 */
+	| { t: 'Frames'; request: RequestId; last: number; frames: RecordedFrame[] }
 	/** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
 	| { t: 'ConnectResult'; request: RequestId; channel: number; result: ConnectError | null }
 	| { t: 'Connected'; channel: ChannelNo; outgoing: boolean }
@@ -1544,6 +1555,22 @@ export interface HeardStation {
 	frames: number;
 	/** How its last frame came in, where the modem tells (the soundmodem). */
 	signal: HeardSignal | null;
+}
+
+/** A frame of a radio channel for a recording (`Event::Frames`). */
+export interface RecordedFrame {
+	port: PortId;
+	/** The radio port of a device with several, as its monitor numbers them; else 0. */
+	radio: number;
+	/** Sent by this station, as far as the device tells. */
+	sent: boolean;
+	/** When, in milliseconds since 1970 (UTC). */
+	at: number;
+	/**
+	 * The AX.25 frame without flags and checksum; of a device with a layer 2 of its own put
+	 * together from what its monitor reports.
+	 */
+	data: Uint8Array;
 }
 
 /** Why a connect was not started. */

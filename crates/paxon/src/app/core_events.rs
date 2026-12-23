@@ -256,6 +256,9 @@ impl App {
                 CoreEvent::Heard { revision, stations, .. } => {
                     self.heard_told(cx, revision, stations)
                 }
+                CoreEvent::Frames { request, last, frames } => {
+                    self.frames_told(cx, request, last, frames)
+                }
                 CoreEvent::PortStatus { port, status, detail, info } => {
                     // a removed or disabled device's last word; another state of a device
                     // not known is that of one another window has just added or enabled, whose
