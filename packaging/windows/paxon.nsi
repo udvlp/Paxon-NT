@@ -141,8 +141,10 @@ VIAddVersionKey /LANG=0 "LegalCopyright" "1996-2026 Ulf Haueisen, Frankfurt, Ger
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 
 !define MUI_LANGDLL_WINDOWTITLE "Paxon ${Version}.${Build} Setup"
-; "Language" in the languages of the setup; the dialog of LangDLL has room for three lines
-!define MUI_LANGDLL_INFO "Language / Sprache / Langue$\r$\nIdioma / Lingua / Taal"
+; "Language" in the languages of the setup, in the order of their names (Deutsch, English,
+; Español, Français, Italiano, Nederlands, Português: as in Spanish); the dialog of LangDLL has
+; room for three lines
+!define MUI_LANGDLL_INFO "Sprache / Language / Idioma$\r$\nLangue / Lingua / Taal"
 !define MUI_LANGDLL_ALWAYSSHOW
 ; The uninstaller takes the language of the setup
 !define MUI_LANGDLL_REGISTRY_ROOT "HKLM"
