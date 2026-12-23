@@ -37,8 +37,11 @@ pub(super) const MAX_RECEIVE_BUFFER: usize = 4 * 16384;
 
 pub type Md5Digest = [u8; 16];
 
+/// The block types sent with the MD5. By the specification ABORT has none, but OpenBCM reads
+/// one there too and passes over a block that is too short for it; nobody reads the data of an
+/// ABORT, so it does no harm elsewhere. Received, an ABORT counts with and without it.
 fn has_md5(id: u16) -> bool {
-    matches!(id, BLOCK_ERR | BLOCK_DATA | BLOCK_FIN | BLOCK_REQ | BLOCK_FINACK)
+    matches!(id, BLOCK_ERR | BLOCK_DATA | BLOCK_FIN | BLOCK_REQ | BLOCK_FINACK | BLOCK_ABORT)
 }
 
 /// A block: id, MD5 (for the block types that carry it), data and CRC, escaped and framed
@@ -105,7 +108,8 @@ pub fn decode_block(frame: &[u8]) -> Option<Block> {
     }
     let id = u16::from_le_bytes([s[0], s[1]]);
     let mut md5 = [0u8; 16];
-    let data = if has_md5(id) {
+    let short_abort = id == BLOCK_ABORT && s.len() < 2 + 16;
+    let data = if has_md5(id) && !short_abort {
         if s.len() < 2 + 16 {
             return None;
         }
@@ -196,14 +200,27 @@ mod tests {
 
     #[test]
     fn block_known_answer() {
-        // ABORT without data: id 11 LE, CRC-16 of [0x0B, 0x00] in shift register form.
-        let enc = encode_block(BLOCK_ABORT, &[0; 16], b"");
-        let crc = crate::crc::crc16(&[0x0B, 0x00], 0);
-        assert_eq!(crc, 0x0B00);
-        assert_eq!(enc, vec![FEND, 0x0B, 0x00, 0x00, 0x0B, FEND]);
+        // CHAT without data: id 12 LE, CRC-16 of [0x0C, 0x00] in shift register form.
+        let enc = encode_block(BLOCK_CHAT, &[0; 16], b"");
+        let crc = crate::crc::crc16(&[0x0C, 0x00], 0);
+        assert_eq!(crc, 0x0C00);
+        assert_eq!(enc, vec![FEND, 0x0C, 0x00, 0x00, 0x0C, FEND]);
         // INFO without MD5, START likewise.
         let b = decode_block(&encode_block(BLOCK_START, &[7; 16], b"OFFSET=0\r")[1..]).is_none();
         assert!(b, "trailing FEND is not part of the frame");
+    }
+
+    /// ABORT goes out with the MD5 and is understood without it, as other programs send it.
+    #[test]
+    fn abort_with_and_without_md5() {
+        let enc = encode_block(BLOCK_ABORT, &[7; 16], b"");
+        assert_eq!(enc[..19], [&[FEND, 11, 0][..], &[7; 16]].concat());
+        assert_eq!(enc.len(), 1 + 2 + 16 + 2 + 1);
+        let b = decode_block(&enc[1..enc.len() - 1]).unwrap();
+        assert_eq!(b, Block { id: BLOCK_ABORT, md5: [7; 16], data: Vec::new() });
+        // id 11 and the CRC only
+        let b = decode_block(&[0x0B, 0x00, 0x00, 0x0B]).unwrap();
+        assert_eq!(b, Block { id: BLOCK_ABORT, md5: [0; 16], data: Vec::new() });
     }
 
     #[test]
