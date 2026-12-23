@@ -340,9 +340,12 @@ struct Core {
 /// * When own busy ends while a poll is outstanding, an RR response clears it instead of a
 ///   second poll (AX.25 2.2, 4.2.1). The RR poll when own busy ends otherwise waits for its
 ///   final before I frames go out.
+/// * A response with final has everything outstanding sent again only while a poll waits for it
+///   (or as a SREJ): when two polls have waited for the channel, the second final sends nothing
+///   again (TheFirmware sends the whole burst again, FlexNet one frame).
 /// * [`send_data`](Engine::send_data) refuses data once the DISC has been sent.
 /// * A link reset drops the data waiting to be sent only when I frames are outstanding; with all
-///   acknowledged it goes out on the link set up again (AX.25 2.2; TheFirmware drops it always).
+///   acknowledged it goes out on the link set up again (AX.25 2.2; TheFirmware keeps it always).
 /// * A disconnect requested after the data ([`disconnect`](Engine::disconnect) without `now`)
 ///   survives a link reset: the DISC follows the data that remains (TheFirmware and Paxon
 ///   forget the request and keep the link).
@@ -1015,7 +1018,10 @@ impl Core {
         // a DAMA master's poll stands for the final of the slave's own poll (FlexNet), an I
         // frame with poll as well as an S frame
         let master_poll = l.dama && self.rx.cmd;
-        if self.rx.pf && (!self.rx.cmd || master_poll) {
+        // a second final (two polls waited for the channel) does not send the burst again; a
+        // SREJ with final names the frame that is missing
+        let final_due = l.is_wait_ack() || self.rx.kind() == FrameKind::SREJ;
+        if self.rx.pf && (master_poll || !self.rx.cmd && final_due) {
             self.clr_t1(l);
             l.rtt = 0;
             l.flags.dirty = false;

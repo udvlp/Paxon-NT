@@ -1805,6 +1805,64 @@ fn own_busy_ending_with_a_poll_waits_for_its_final() {
     assert_eq!(i, [0], "{f:?}");
 }
 
+/// B with a burst of four frames of 200 bytes outstanding.
+fn b_with_a_burst() -> Sim {
+    let mut s = Sim::new(0, 0, Params { max_frame: 4, ..test_params() });
+    input_ctl(&mut s, 0x3F, true);
+    for _ in 0..4 {
+        assert!(s.b.engine.send_data(s.b.handle, &[b'x'; 200]));
+    }
+    assert_eq!(i_frames_of_b(&mut s), [0, 1, 2, 3]);
+    s
+}
+
+/// The N(S) of the I frames B sends now.
+fn i_frames_of_b(s: &mut Sim) -> Vec<u8> {
+    s.b.engine.process();
+    out_of_b(s).iter().filter(|f| f.kind() == FrameKind::I).map(|f| f.ns().unwrap()).collect()
+}
+
+/// Lets T1 of B expire: it polls.
+fn poll_of_b(s: &mut Sim) {
+    let mut f = Vec::new();
+    for _ in 0..600 {
+        s.b.engine.advance(100);
+        f = out_of_b(s);
+        if !f.is_empty() {
+            break;
+        }
+    }
+    assert!(f.len() == 1 && f[0].kind() == FrameKind::RR && f[0].cmd && f[0].pf, "{f:?}");
+}
+
+#[test]
+fn a_second_final_sends_nothing_again() {
+    // the other station got the channel only after two polls and answers both
+    let mut s = b_with_a_burst();
+    poll_of_b(&mut s);
+    poll_of_b(&mut s);
+    input_ctl(&mut s, 0x11, false);
+    assert_eq!(i_frames_of_b(&mut s), [0, 1, 2, 3]);
+    input_ctl(&mut s, 0x11, false);
+    assert!(i_frames_of_b(&mut s).is_empty(), "sent again by the second final");
+    // its N(R) still counts, and T1 still runs for the rest
+    input_ctl(&mut s, 0x51, false);
+    assert!(i_frames_of_b(&mut s).is_empty());
+    assert_eq!(s.b.info().unwrap().unack, 2);
+    poll_of_b(&mut s);
+    input_ctl(&mut s, 0x51, false);
+    assert_eq!(i_frames_of_b(&mut s), [2, 3]);
+    input_ctl(&mut s, 0x81, false);
+    assert_eq!((s.b.info().unwrap().unack, s.b.rejects_to), (0, 0));
+}
+
+#[test]
+fn a_rej_with_final_without_a_poll_sends_the_first_frame_again() {
+    let mut s = b_with_a_burst();
+    input_ctl(&mut s, 0x39, false);
+    assert_eq!(i_frames_of_b(&mut s), [1]);
+}
+
 #[test]
 fn an_i_frame_poll_with_nothing_outstanding_is_acknowledged() {
     // T3 poll, then data while waiting; T1 polls with the I frame, the final acknowledges it
