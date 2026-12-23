@@ -295,8 +295,8 @@ struct Core {
 ///   by what was taken with its N(S) before, as FlexNet does.
 /// * An old I frame sent again (our acknowledgement was lost) gets an RR (with final if it
 ///   polls; after T2 otherwise, unless a REJ or RNR waits already), not a REJ: a REJ would
-///   have the other station repeat the frames sent since as well (as HamTerm does;
-///   TheFirmware answers with REJ). A frame after a gap still gets the REJ.
+///   have the other station repeat the frames sent since as well (TheFirmware answers with
+///   REJ). A frame after a gap still gets the REJ.
 /// * In information transfer a link fails after N2 tries only when the other station has not
 ///   answered for `@L` (default 90 s, as FlexNet); past N2, T1 grows by 1/8 per poll up to
 ///   30 s. `@L 0` fails after N2 tries as TheFirmware.
@@ -1056,9 +1056,9 @@ impl Core {
         let old = ahead + lag > l.m() as u32 - 1
             || l.took[ns as usize] == fingerprint(&self.rx.info, self.rx.pid);
         // An old frame sent again (our acknowledgement was lost) is acknowledged with an RR (RNR
-        // in own busy), not a REJ, which would have the frames sent since repeated as well (as
-        // HamTerm does). It leaves the state as it is, and an answer already waiting for T2 (a
-        // REJ, say) stays. A gap gets the REJ.
+        // in own busy), not a REJ, which would have the frames sent since repeated as well. It
+        // leaves the state as it is, and an answer already waiting for T2 (a REJ, say) stays. A
+        // gap gets the REJ.
         let st = l.state as usize;
         match (old, self.rx.pf) {
             (true, true) => self.do_action(l, POLL_ACTS[st]),
