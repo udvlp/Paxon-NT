@@ -1332,6 +1332,64 @@ fn didadit_complete_file_without_fin_is_resumed_at_its_end() {
     assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
 }
 
+/// The MD5 a DATA block names is not looked at (some senders name that of the part they send);
+/// the MD5 of the whole file decides, and a file it does not fit leaves no partial file.
+#[test]
+fn didadit_data_may_name_another_md5() {
+    let dir = TempDir::new("didmd5");
+    let c = ctx(dir.path(), "DL1ABC");
+    let data = test_data(3000, 24);
+    let md5 = md5_of(&data);
+    let now = Instant::now();
+    let fin = didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b"");
+    let mut first = didadit_receiver(&c);
+    first.receive(&didadit_info("x.bin", 3000, &md5), now);
+    first.receive(&didadit_data(&md5, 0, &data[..1000]), now);
+    first.disconnected();
+    let mut again = didadit_receiver(&c);
+    again.receive(&didadit_info("x.bin", 3000, &md5), now);
+    let rest = md5_of(&data[1000..]);
+    again.receive(&didadit_data(&rest, 1000, &data[1000..]), now);
+    let out = again.receive(&fin, now);
+    let out = finish_check(again.as_mut(), out);
+    assert_eq!(out.end.unwrap().reason, EndReason::Finished);
+    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+
+    let mut wrong = didadit_receiver(&c);
+    wrong.receive(&didadit_info("y.bin", 3000, &md5), now);
+    wrong.receive(&didadit_data(&md5, 0, &[7; 3000]), now);
+    let out = wrong.receive(&fin, now);
+    let out = finish_check(wrong.as_mut(), out);
+    assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
+    assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+}
+
+/// A sender that answers no REQ with data is not asked for ever.
+#[test]
+fn didadit_gives_up_when_reqs_bring_nothing() {
+    use didadit_proto::{BLOCK_ABORT, BLOCK_FIN, BLOCK_REQ};
+    let dir = TempDir::new("didreq");
+    let c = ctx(dir.path(), "DL1ABC");
+    let md5 = md5_of(b"whatever");
+    let now = Instant::now();
+    let fin = didadit_encode_block(BLOCK_FIN, &md5, b"");
+    let mut t = didadit_receiver(&c);
+    t.receive(&didadit_info("x.bin", 3000, &md5), now);
+    let round = |t: &mut Box<dyn Transfer>| {
+        let out = t.receive(&fin, now);
+        (blocks_of(&out)[0].id, out.end.map(|e| e.reason))
+    };
+    for i in 0..4 {
+        assert_eq!(round(&mut t), (BLOCK_REQ, None), "{i}");
+    }
+    // something new: the count starts again
+    t.receive(&didadit_data(&md5, 0, &[1; 100]), now);
+    for i in 0..5 {
+        assert_eq!(round(&mut t), (BLOCK_REQ, None), "{i}");
+    }
+    assert_eq!(round(&mut t), (BLOCK_ABORT, Some(EndReason::Aborted)));
+}
+
 /// TR-10: a DATA block that arrives while the MD5 of the complete file is checked does not
 /// change the file or the result.
 #[test]

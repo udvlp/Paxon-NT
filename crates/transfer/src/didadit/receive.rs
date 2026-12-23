@@ -18,6 +18,10 @@ enum RecvState {
     End,
 }
 
+/// REQ blocks in a row that brought nothing new, after which the reception gives up: a sender
+/// whose data does not fit would else be asked for it for ever.
+const MAX_IDLE_REQS: u32 = 5;
+
 /// Receiving a file with Didadit.
 pub struct DidaditReceive<S: Storage = DiskStorage> {
     state: RecvState,
@@ -34,6 +38,9 @@ pub struct DidaditReceive<S: Storage = DiskStorage> {
     storage: S,
     file: Option<S::Partial>,
     target_name: Vec<u8>,
+    /// The bytes received at the last REQ, and how many in a row found no more.
+    last_req: Option<i64>,
+    idle_reqs: u32,
     start_text: Vec<u8>,
     chat: bool,
     /// The MD5 of the complete file is being checked by the caller ([`Work::Md5`]).
@@ -68,6 +75,8 @@ impl<S: Storage> DidaditReceive<S> {
             storage,
             file: None,
             target_name: Vec::new(),
+            last_req: None,
+            idle_reqs: 0,
             start_text: Vec::new(),
             chat: false,
             checking: false,
@@ -173,16 +182,11 @@ impl<S: Storage> DidaditReceive<S> {
         self.state = RecvState::Data;
     }
 
-    /// A DATA block: false if the file is not writable. Faulty blocks are discarded.
-    fn data_block(
-        &mut self,
-        core: &mut Core,
-        data: &[u8],
-        md5: &Md5Digest,
-        out: &mut Output,
-        now: Instant,
-    ) -> bool {
-        if data.len() < 6 || md5 != &self.md5 {
+    /// A DATA block: false if the file is not writable. Faulty blocks are discarded. The MD5
+    /// it names is not looked at (some senders name that of the part they send): the block
+    /// has a CRC of its own, and the MD5 of the whole file decides at the end.
+    fn data_block(&mut self, core: &mut Core, data: &[u8], out: &mut Output, now: Instant) -> bool {
+        if data.len() < 6 {
             return true;
         }
         // The file is complete and its MD5 is being checked: nothing is written into it now.
@@ -227,6 +231,18 @@ impl<S: Storage> DidaditReceive<S> {
         let max = (self.block_size / 8).saturating_sub(1);
         let reqs = self.blocks.requests(max);
         if !reqs.is_empty() {
+            let received = self.blocks.received();
+            if self.last_req.replace(received) == Some(received) {
+                self.idle_reqs += 1;
+                if self.idle_reqs >= MAX_IDLE_REQS {
+                    send_block(out, BLOCK_ABORT, &self.md5, b"");
+                    self.own_end = true;
+                    self.abort(core);
+                    return;
+                }
+            } else {
+                self.idle_reqs = 0;
+            }
             let mut s = Vec::with_capacity(8 * reqs.len());
             for (o, l) in reqs {
                 s.extend_from_slice(&o.to_le_bytes());
@@ -261,7 +277,7 @@ impl<S: Storage> DidaditReceive<S> {
             BLOCK_DATA => {
                 if self.state != RecvState::Data {
                     self.send_error(core, out, 100, "DATA");
-                } else if !self.data_block(core, &b.data, &b.md5, out, now) {
+                } else if !self.data_block(core, &b.data, out, now) {
                     self.send_error(core, out, 300, "");
                     self.abort(core);
                 }
