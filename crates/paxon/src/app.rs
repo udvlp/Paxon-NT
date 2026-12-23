@@ -45,6 +45,7 @@ mod dragdrop;
 mod exit_ask;
 #[cfg(test)]
 mod fake_core;
+mod heard;
 mod images;
 mod info_command;
 mod inspect;
@@ -66,6 +67,7 @@ mod stations;
 #[cfg(test)]
 mod tests;
 mod textbuffers;
+mod ticker;
 mod ui;
 mod updates;
 
@@ -224,6 +226,7 @@ impl App {
                 self.core_updates_ask(forms, cx);
                 self.inspector_wake(cx);
                 self.signal_wake(cx);
+                self.heard_wake(cx);
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
                 // the time since the connection was lost
@@ -294,6 +297,12 @@ impl App {
                 self.activate(cx, 0);
                 Flow::UsedUp
             }
+            (main_win::FORM, Key::Enter)
+                if plain && cx.root().find(main_win::HEARD).is_some_and(|c| c.ui.focused) =>
+            {
+                self.connect_heard(forms, cx);
+                Flow::UsedUp
+            }
             (main_win::FORM, Key::Escape) if plain => {
                 self.open_command(forms, cx);
                 Flow::UsedUp
@@ -352,6 +361,10 @@ impl App {
                         self.play(SoundEvent::Tx, no);
                     }
                 }
+                Flow::Continue
+            }
+            Event::DoubleClick(name) if form == main_win::FORM && name == main_win::HEARD => {
+                self.connect_heard(forms, cx);
                 Flow::Continue
             }
             Event::ContextPopup(name) if form == main_win::FORM => {

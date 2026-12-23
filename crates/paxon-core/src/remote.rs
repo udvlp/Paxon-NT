@@ -11,14 +11,15 @@ use std::sync::Arc;
 
 use i18n::{remote as R, tr};
 use paxcore::{
-    BinaryProtocol, ConnectionInfo, ProtocolIo, RemoteCommands as CoreRemote, StationType,
+    BinaryProtocol, ConnectionInfo, HeardList, ProtocolIo, RemoteCommands as CoreRemote,
+    StationType,
 };
 use paxtypes::TextKind;
 use services::remote::fs::DELIM;
 use services::remote::fs::{DirFs, RemoteFs};
 use services::remote::{
-    Action, Command, ConnectionLine, RemoteCommandSettings, RemoteCommands, RemoteContext, Say,
-    Stations,
+    Action, Command, ConnectionLine, HeardLine, RemoteCommandSettings, RemoteCommands,
+    RemoteContext, Say, Stations,
 };
 use services::sounds::SoundEvent;
 use stationdb::StationDatabase;
@@ -38,6 +39,7 @@ pub fn help(command: Command) -> &'static str {
         Command::Echo => tr!(R::REMOTE_COMMAND_ECHO_HELP),
         Command::Help => tr!(R::REMOTE_COMMAND_HELP_HELP),
         Command::Info => tr!(R::REMOTE_COMMAND_INFO_HELP),
+        Command::Mheard => tr!(R::REMOTE_COMMAND_MHEARD_HELP),
         Command::Name => tr!(R::REMOTE_COMMAND_NAME_HELP),
         Command::News => tr!(R::REMOTE_COMMAND_NEWS_HELP),
         Command::Quit => tr!(R::REMOTE_COMMAND_QUIT_HELP),
@@ -85,6 +87,8 @@ pub fn say(s: &Say) -> String {
         Say::NameUnknown => tr!(R::NAME_UNKNOWN).to_string(),
         Say::NameError => tr!(R::NAME_ERROR).to_string(),
         Say::CStatusTitle => tr!(R::C_STATUS_TITLE).to_string(),
+        Say::MheardTitle => tr!(R::MHEARD_TITLE).to_string(),
+        Say::MheardNone => tr!(R::MHEARD_NONE).to_string(),
         Say::Rtt(seconds) => tr!(R::RTT_RESULT, *seconds),
         Say::RttError => tr!(R::RTT_ERROR).to_string(),
     }
@@ -185,6 +189,8 @@ pub struct Context<'a, S = DbStations<'a>> {
     pub stations: S,
     pub fs: DirFs,
     pub connections: Vec<ConnectionLine>,
+    /// None without a core.
+    pub heard: Option<&'a HeardList>,
     /// Plays the ring sound with the database at hand; false if none is set up.
     pub ring: &'a mut dyn FnMut(&StationDatabase) -> bool,
 }
@@ -224,6 +230,11 @@ impl<S: Database> RemoteContext for Context<'_, S> {
 
     fn connections(&self) -> Vec<ConnectionLine> {
         self.connections.clone()
+    }
+
+    fn heard(&self, count: usize) -> Vec<HeardLine> {
+        let last = self.heard.map(|l| l.last(count)).unwrap_or_default();
+        last.into_iter().map(|h| HeardLine { call: h.call, at: h.at, via: h.via }).collect()
     }
 
     fn ring(&mut self) -> bool {
@@ -315,6 +326,7 @@ impl RemoteSession {
                 stations: SharedStations(&shared),
                 fs: DirFs::new(settings.folders.remote.clone()),
                 connections,
+                heard: shared.heard.get(),
                 ring: &mut ring,
             };
             let actions = self.commands.call(&text, &mut cx);
@@ -430,6 +442,7 @@ mod tests {
             stations: SharedStations(&shared),
             fs: DirFs::new(dir.path()),
             connections: Vec::new(),
+            heard: None,
             ring: &mut ring,
         };
         assert!(shared.db_is_free());

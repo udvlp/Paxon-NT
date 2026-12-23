@@ -179,6 +179,11 @@ export type Command =
 	/** Asks how the modem of `port` receives (`Event::SignalStats`). */
 	| { t: 'SignalStats'; request: RequestId; port: PortId }
 	/**
+	 * Asks for the stations heard (`Event::Heard`); `revision`: that of the list the client
+	 * has, 0 without one.
+	 */
+	| { t: 'Heard'; request: RequestId; revision: number }
+	/**
 	 * The ports of the devices in the order of the device list (None: a device without a
 	 * port): the monitor shows a port by its place there (renumbered when devices
 	 * are added, removed or moved); a port not listed by its own number.
@@ -1200,6 +1205,11 @@ export type Event =
 	 * tells (only the soundmodem does).
 	 */
 	| { t: 'SignalStats'; request: RequestId; port: PortId; stats: SignalStats | null }
+	/**
+	 * Answer to `Command::Heard`: the stations heard, the last one first; None: nothing has
+	 * changed since `revision`.
+	 */
+	| { t: 'Heard'; request: RequestId; revision: number; stations: HeardStation[] | null }
 	/** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
 	| { t: 'ConnectResult'; request: RequestId; channel: number; result: ConnectError | null }
 	| { t: 'Connected'; channel: ChannelNo; outgoing: boolean }
@@ -1510,6 +1520,22 @@ export interface SignalStats {
 	last: HeardFrame | null;
 }
 
+/** A station heard on a radio channel (`Event::Heard`). */
+export interface HeardStation {
+	call: string;
+	port: PortId;
+	/** The radio port of a device with several, as its monitor numbers them; else 0. */
+	radio: number;
+	/** The seconds since it was heard last. */
+	ago: number;
+	/** The digipeaters it came through, in their order; empty: heard directly. */
+	via: string[];
+	/** Frames heard of it, the repeated ones too. */
+	frames: number;
+	/** How its last frame came in, where the modem tells (the soundmodem). */
+	signal: HeardSignal | null;
+}
+
 /** Why a connect was not started. */
 export type ConnectError =
 	/** Invalid call or path. */
@@ -1723,6 +1749,14 @@ export interface HeardFrame {
 	quality: number;
 	/** The bytes the error correction has corrected. */
 	corrected: number;
+}
+
+/** As `HeardFrame` tells it. */
+export interface HeardSignal {
+	/** In dB below the end of the sound card's range. */
+	level: number;
+	/** In percent. */
+	quality: number;
 }
 
 /** An AX.25 interface of the kernel. */

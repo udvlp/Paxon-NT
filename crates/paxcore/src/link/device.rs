@@ -305,7 +305,7 @@ impl LinkLayer for DeviceLayer {
         self.radio.iter().find(|r| r.id == id).map(|r| Some(r.handle))
     }
 
-    fn begin_round(&mut self, now: Time, _monitoring: bool, out: &mut Vec<LayerEvent>) {
+    fn begin_round(&mut self, now: Time, out: &mut Vec<LayerEvent>) {
         let (gone, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
             .into_iter()
             .partition(|p| now.at > p.deadline + LINK_ANSWER_GRACE);

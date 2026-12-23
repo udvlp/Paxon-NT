@@ -423,6 +423,7 @@ impl Command {
             | Command::RemoveClient { request, .. }
             | Command::LinkStats { request, .. }
             | Command::SignalStats { request, .. }
+            | Command::Heard { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
             | Command::Upload { request, .. }
@@ -441,6 +442,7 @@ impl Event {
         match self {
             Event::LinkStats { request, .. }
             | Event::SignalStats { request, .. }
+            | Event::Heard { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::StationChanged { request }
@@ -574,6 +576,12 @@ pub enum Command {
     SignalStats {
         request: RequestId,
         port: PortId,
+    },
+    /// Asks for the stations heard ([`Event::Heard`]); `revision`: that of the list the client
+    /// has, 0 without one.
+    Heard {
+        request: RequestId,
+        revision: u32,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
@@ -994,6 +1002,32 @@ impl LinkStatus {
     }
 }
 
+/// A station heard on a radio channel ([`Event::Heard`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeardStation {
+    pub call: String,
+    pub port: PortId,
+    /// The radio port of a device with several, as its monitor numbers them; else 0.
+    pub radio: u8,
+    /// The seconds since it was heard last.
+    pub ago: u32,
+    /// The digipeaters it came through, in their order; empty: heard directly.
+    pub via: Vec<String>,
+    /// Frames heard of it, the repeated ones too.
+    pub frames: u32,
+    /// How its last frame came in, where the modem tells (the soundmodem).
+    pub signal: Option<HeardSignal>,
+}
+
+/// As [`HeardFrame`] tells it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeardSignal {
+    /// In dB below the end of the sound card's range.
+    pub level: i8,
+    /// In percent.
+    pub quality: u8,
+}
+
 /// The figures of the link of a connection for the link inspector ([`Command::LinkStats`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkStats {
@@ -1104,6 +1138,13 @@ pub enum Event {
         request: RequestId,
         port: PortId,
         stats: Option<SignalStats>,
+    },
+    /// Answer to [`Command::Heard`]: the stations heard, the last one first; None: nothing has
+    /// changed since `revision`.
+    Heard {
+        request: RequestId,
+        revision: u32,
+        stations: Option<Vec<HeardStation>>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (None, 0 on the wire: none).
     ConnectResult {

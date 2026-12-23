@@ -124,6 +124,9 @@ impl App {
         self.model.active = no;
         self.model.mark_read(no);
         show(root, &view(no), true);
+        // the monitor is above: the stations heard in its place
+        show(root, &console_name(0), no != 0);
+        show(root, main_win::HEARD, no == 0);
         show(root, &input_name(no), true);
         self.show_sent_by(root, &fonts.dialog(false));
         root.layout(fonts);
@@ -132,6 +135,7 @@ impl App {
         self.focus_input(cx, true);
         self.find_channel_changed(cx);
         self.inspector_wake(cx);
+        self.heard_wake(cx);
         self.journal_first(no);
     }
 

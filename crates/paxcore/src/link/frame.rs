@@ -11,7 +11,7 @@ use super::{
     Time, own_calls,
 };
 use crate::api::{
-    ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings, monitor,
+    ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings,
 };
 use crate::port::{Port, PortInfo};
 use devices::hostmode::RadioId;
@@ -77,7 +77,8 @@ impl FrameLayer {
         let mut engine = Engine::new();
         engine.set_params(params);
         engine.set_own_calls(&own_calls(&settings.my_calls));
-        engine.set_monitoring(settings.monitor & monitor::ENABLED != 0);
+        // the list of the stations heard takes all frames, whatever the monitor shows
+        engine.set_monitoring(true);
         FrameLayer {
             transport: None,
             engine,
@@ -200,7 +201,6 @@ impl FrameLayer {
 impl LinkLayer for FrameLayer {
     fn apply_settings(&mut self, _old: &Settings, new: &Settings) {
         self.engine.set_own_calls(&own_calls(&new.my_calls));
-        self.engine.set_monitoring(new.monitor & monitor::ENABLED != 0);
     }
 
     fn connect(
@@ -259,8 +259,7 @@ impl LinkLayer for FrameLayer {
         info.is_some_and(|info| info.id == id).then_some(None)
     }
 
-    fn begin_round(&mut self, now: Time, monitoring: bool, _out: &mut Vec<LayerEvent>) {
-        self.engine.set_monitoring(monitoring);
+    fn begin_round(&mut self, now: Time, _out: &mut Vec<LayerEvent>) {
         self.engine.tick(now.ms);
         self.sync_dama();
     }

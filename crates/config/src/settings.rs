@@ -524,7 +524,7 @@ impl Texts {
 // Remote commands
 
 /// The built-in remote commands with their default state.
-pub const REMOTE_COMMANDS: [(&str, bool); 18] = [
+pub const REMOTE_COMMANDS: [(&str, bool); 19] = [
     ("binmode", true),
     ("cd", false),
     ("cstatus", false),
@@ -534,6 +534,7 @@ pub const REMOTE_COMMANDS: [(&str, bool); 18] = [
     ("echo", true),
     ("help", true),
     ("info", true),
+    ("mheard", true),
     ("name", true),
     ("news", true),
     ("quit", true),

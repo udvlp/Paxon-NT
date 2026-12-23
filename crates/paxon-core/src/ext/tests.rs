@@ -269,6 +269,7 @@ fn run(
         stations: DbStations(db),
         fs: DirFs::new(root),
         connections: Vec::new(),
+        heard: None,
         ring: &mut ring,
     };
     rc.call(line, &mut cx)

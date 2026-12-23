@@ -202,7 +202,7 @@ pub(crate) trait LinkLayer {
     // The rounds: begin, then for every link set_room and send, process, then link_state.
 
     /// The start of a round.
-    fn begin_round(&mut self, _now: Time, _monitoring: bool, _out: &mut Vec<LayerEvent>) {}
+    fn begin_round(&mut self, _now: Time, _out: &mut Vec<LayerEvent>) {}
 
     /// The blocks of received data the connection takes now: without room the link goes into
     /// own busy (RNR) until there is room again. The device of a link port has its own.

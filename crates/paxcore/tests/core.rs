@@ -63,6 +63,34 @@ fn tapped(tap: &mpsc::Receiver<Vec<u8>>) -> Vec<Frame> {
     tap.try_iter().map(|f| Frame::decode(&f).expect("a frame")).collect()
 }
 
+/// The stations heard are listed whatever the monitor shows, the own ones are not; without a
+/// change the answer says so.
+#[test]
+fn stations_heard() {
+    let mut sb = settings("DB0TST", &[0]);
+    sb.monitor = 0;
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), sb);
+    let heard = |s: &mut Station, revision: u32| {
+        s.cmd(Command::Heard { request: paxcore::RequestId::default(), revision });
+        match s.wait("heard", |e| matches!(e, Event::Heard { .. })) {
+            Event::Heard { revision, stations, .. } => (revision, stations),
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(heard(&mut b, 0).1, Some(vec![]));
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    a.connected(1);
+    b.connected(1);
+    let (revision, stations) = heard(&mut b, 0);
+    let stations = stations.unwrap();
+    assert_eq!(stations.len(), 1);
+    assert_eq!((stations[0].call.as_str(), stations[0].port), ("DG1FAZ-1", PortId(0)));
+    assert!(stations[0].frames > 0 && stations[0].via.is_empty());
+    assert!(b.text(0, OutputKind::MonitorRx).is_empty());
+    let (again, stations) = heard(&mut b, revision);
+    assert_eq!((again == revision, stations.is_none()), (true, true));
+}
+
 #[test]
 fn connect_text_disconnect() {
     let mut sb = settings("DB0TST", &[0]);

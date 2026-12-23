@@ -111,9 +111,10 @@ fn command_kind(c: &Command) -> usize {
         Command::TextKeys { .. } => 47,
         Command::SetPush { .. } => 48,
         Command::SignalStats { .. } => 49,
+        Command::Heard { .. } => 50,
     }
 }
-const COMMANDS: usize = 50;
+const COMMANDS: usize = 51;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -164,9 +165,10 @@ fn event_kind(e: &Event) -> usize {
         Event::CoreState { .. } => 43,
         Event::TextKeys { .. } => 44,
         Event::SignalStats { .. } => 45,
+        Event::Heard { .. } => 46,
     }
 }
-const EVENTS: usize = 46;
+const EVENTS: usize = 47;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -472,6 +474,7 @@ fn commands() -> Vec<Command> {
         },
         Command::SetPush { push: None },
         Command::SignalStats { request, port: PortId(2) },
+        Command::Heard { request, revision: 7 },
         Command::Unknown,
     ]
 }
@@ -640,6 +643,31 @@ fn events() -> Vec<Event> {
             }),
         },
         Event::SignalStats { request, port: PortId(3), stats: None },
+        Event::Heard {
+            request,
+            revision: 9,
+            stations: Some(vec![
+                paxcore::HeardStation {
+                    call: "DB0ABC-1".into(),
+                    port: PortId(2),
+                    radio: 0,
+                    ago: 5,
+                    via: vec![],
+                    frames: 120,
+                    signal: Some(paxcore::HeardSignal { level: -9, quality: 87 }),
+                },
+                paxcore::HeardStation {
+                    call: "DG1FAZ".into(),
+                    port: PortId(3),
+                    radio: 1,
+                    ago: 4000,
+                    via: vec!["DB0XY".into(), "DB0ABC-1".into()],
+                    frames: 1,
+                    signal: None,
+                },
+            ]),
+        },
+        Event::Heard { request, revision: 9, stations: None },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

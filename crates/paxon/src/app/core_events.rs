@@ -253,6 +253,9 @@ impl App {
                 // the link inspector's (`ui_core_event`)
                 CoreEvent::LinkStats { .. } => {}
                 CoreEvent::SignalStats { port, stats, .. } => self.signal_told(cx, port, stats),
+                CoreEvent::Heard { revision, stations, .. } => {
+                    self.heard_told(cx, revision, stations)
+                }
                 CoreEvent::PortStatus { port, status, detail, info } => {
                     // a removed or disabled device's last word; another state of a device
                     // not known is that of one another window has just added or enabled, whose

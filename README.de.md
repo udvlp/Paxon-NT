@@ -34,6 +34,10 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Stationsdatenbank mit Rufzeichen, Notizen, Passwörtern (User/Sysop) und automatischer
   Passwortantwort; das Passwortfenster öffnet sich nach dem Login und nach eigenen Befehlen wie
   `SYS`, `SYSOP`, `PRIV` oder `PW`
+* Gehörte Stationen: Ist der Monitor der aktive Kanal (F12), listet der Bereich darunter sie mit
+  Uhrzeit, Funkkanal, Weg (direkt oder über welche Digipeater), Zahl der Frames und beim
+  Soundmodem Pegel und Güte des letzten; ein Doppelklick öffnet den Verbinden-Dialog. Andere
+  Stationen bekommen die letzten zehn mit `//mheard`
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank)

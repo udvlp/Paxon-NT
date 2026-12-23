@@ -10,8 +10,8 @@ use crate::api::{
 use crate::channel::{Channel, Out};
 use crate::connection::{Connection, split_path};
 use crate::ids::PortId;
-use crate::link::all_busy_text;
 use crate::link::{Connecting, DiscLevel, LayerEvent, LinkRef, LinkState, Monitored, Refusal};
+use crate::link::{all_busy_text, own_calls};
 use crate::monitor as mon;
 use crate::say::Say;
 use crate::text;
@@ -359,6 +359,7 @@ impl Core {
         let port = self.ports[pi].no;
         match e {
             LayerEvent::Monitor(m) => {
+                self.station_heard(port, &m);
                 let device = self.device_number(port);
                 let flags = self.settings.monitor;
                 let ext = self.ext.as_ref();
@@ -423,6 +424,22 @@ impl Core {
                 let t = format!("\n{title}\n{}\n", text.replace("\r\n", "\n").replace('\r', "\n"));
                 self.out(Console::Monitor).write(OutputKind::MonitorLocal, &t);
             }
+        }
+    }
+
+    /// The list of the stations heard takes a monitored frame, unless it is an own one.
+    fn station_heard(&self, port: PortId, m: &Monitored) {
+        let own = || own_calls(&self.settings.my_calls);
+        match m {
+            Monitored::Frame { frame, sent: false } => {
+                let count = frame.via.iter().rposition(|d| d.repeated).map_or(0, |i| i + 1);
+                let repeated: Vec<_> = frame.via[..count].iter().map(|d| d.call).collect();
+                self.heard.frame(port, 0, frame.src, &repeated, &own(), self.now);
+            }
+            Monitored::Device(m) if !m.sent => {
+                self.heard.device_frame(port, m, &own(), self.now);
+            }
+            _ => {}
         }
     }
 

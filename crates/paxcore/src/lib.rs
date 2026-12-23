@@ -21,6 +21,7 @@ mod connection;
 mod core;
 mod device;
 mod ext;
+mod heard;
 mod ids;
 pub mod journal;
 pub mod knows;
@@ -36,11 +37,12 @@ mod worker;
 pub use api::{
     BinaryProtocol, ChannelInfo, ChannelNo, Charset, Command, ConnStatus, ConnectError, Console,
     CoreRun, DefaultFolders, DisconnectReason, Event, ExtensionSettings, FolderEntry, Hardware,
-    HeardFrame, IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkHandle,
-    LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall,
-    OutputKind, PortId, PushPlatform, PushTarget, Reach, RelayInfo, RemoteClient, RequestId,
-    SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, SoundEvent, Station,
-    StationType, Subscription, TextKind, TransferProgress, monitor as monitor_flags,
+    HeardFrame, HeardSignal, HeardStation, IncomingConnect, JournalLine, JournalRun, L2Stats,
+    LineMark, LinkFlags, LinkHandle, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus,
+    MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, PortId, PushPlatform, PushTarget, Reach,
+    RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings,
+    SignalStats, SoundEvent, Station, StationType, Subscription, TextKind, TransferProgress,
+    monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, CoreLink, Events, LinkState, Waker};
@@ -53,6 +55,7 @@ pub use ext::{
     ConnectionInfo, DieboxLogin, Extensions, Flow, LineWatcher, NoExtensions, PasswordError,
     PasswordKind, PasswordPrompt, Protocol, ProtocolIo, RemoteCommands, SendWork,
 };
+pub use heard::{HeardList, LastHeard, MAX_HEARD};
 pub use ids::NoChannel;
 pub use port::{DeviceStatus, LoopbackPort, LoopbackSwitch, Port, PortError, PortInfo, PortSink};
 pub use say::Say;

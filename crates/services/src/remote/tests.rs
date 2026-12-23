@@ -41,6 +41,8 @@ fn german(s: &Say) -> String {
         Say::NameHello(n) => format!("Hallo {n}."),
         Say::NameUnknown => "Name unbekannt.".into(),
         Say::NameError | Say::RttError => "Fehler.".into(),
+        Say::MheardTitle => "Zuletzt gehört:".into(),
+        Say::MheardNone => "Noch keine Station gehört.".into(),
         Say::CStatusTitle => "Verbindungs-Status:".into(),
         Say::Rtt(s) => format!("Laufzeit: {s:.1} sek."),
     }
@@ -105,6 +107,7 @@ struct Ctx {
     info: String,
     rang: bool,
     tick: u32,
+    heard: Vec<HeardLine>,
     /// None: the trait's default.
     locale: Option<locale::Locale>,
 }
@@ -123,6 +126,7 @@ impl Ctx {
             info: String::new(),
             rang: false,
             tick: 100_000,
+            heard: Vec::new(),
             locale: None,
         }
     }
@@ -165,6 +169,9 @@ impl RemoteContext for Ctx {
             call: self.call.clone(),
             outgoing: false,
         }]
+    }
+    fn heard(&self, count: usize) -> Vec<HeardLine> {
+        self.heard.iter().take(count).cloned().collect()
     }
     fn ring(&mut self) -> bool {
         self.rang = true;
@@ -246,6 +253,7 @@ fn command_list_marks_abbreviations() {
             "Echo",
             "Help",
             "Info",
+            "MHeard",
             "Name",
             "NEws",
             "Quit",
@@ -539,6 +547,26 @@ fn random_command_lines_never_panic() {
         let wd = rc.working_dir();
         assert!(wd.split('\\').all(|p| p != ".." && p != "."), "{line:?}: {wd:?}");
     }
+}
+
+/// `//mheard`: the ten heard last with time and digipeaters.
+#[test]
+fn stations_heard() {
+    let mut rc = with_random(fixed(&[0]));
+    let mut ctx = Ctx::new("DL1ABC");
+    assert_eq!(run(&mut rc, &mut ctx, "//mh"), "<Paxon>: Noch keine Station gehört.\r");
+    let at = jiff::civil::date(2026, 12, 23).at(18, 5, 9, 0);
+    ctx.heard =
+        (0..12).map(|n| HeardLine { call: format!("DL{n}XYZ-7"), at, via: Vec::new() }).collect();
+    ctx.heard[1].via = vec!["DB0XY".into(), "DB0ABC".into()];
+    let text = run(&mut rc, &mut ctx, "//mheard");
+    let lines: Vec<&str> = text.split('\r').collect();
+    assert_eq!(lines[0], "<Paxon>: Zuletzt gehört:");
+    assert_eq!(lines[2], "  DL0XYZ-7   23.12.2026 18:05");
+    assert_eq!(lines[3], "  DL1XYZ-7   23.12.2026 18:05  via DB0XY DB0ABC");
+    assert_eq!(lines[2..].iter().filter(|l| !l.is_empty()).count(), 10);
+    // more text behind it: no command
+    assert_eq!(rc.handle_line("//mheard - stations heard", &mut ctx), vec![]);
 }
 
 /// The tick of the station's own `//rtt` comes back as it went out, or as the signed number

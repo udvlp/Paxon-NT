@@ -1257,3 +1257,125 @@ fn closing_with_connections_asks_first() {
     close(&mut r);
     assert!(!open(&r) && r.h.find(main_win::FORM).is_none());
 }
+
+/// F12: the monitor's console goes up, the stations heard show in its place, asked of the core
+/// only meanwhile; a double click opens the connect dialog with the way back to the station.
+#[test]
+fn stations_heard_below_the_monitor() {
+    use paxcore::{HeardSignal, HeardStation, PortInfo, RadioId, RadioPort};
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    config.my_calls = vec![config::MyCall { call: "DG1FAZ".into(), ..Default::default() }];
+    let mut r = Rig::with(&fonts, config, None);
+    let main = r.main;
+    let asked = |r: &Rig| -> Vec<u32> {
+        let sent = r.core.take_sent().into_iter();
+        sent.filter_map(|c| match c {
+            Command::Heard { revision, .. } => Some(revision),
+            _ => None,
+        })
+        .collect()
+    };
+    let shows = |r: &mut Rig| {
+        let f = r.root(main);
+        [main_win::HEARD, &console_name(0), crate::app::MONITOR_VIEW]
+            .map(|n| f.find(n).unwrap().visible)
+    };
+    r.event(main, AppEvent::Wake);
+    assert_eq!((asked(&r), shows(&mut r)), (vec![], [false, true, false]));
+    r.click(main, &button_name(0));
+    assert_eq!((asked(&r), shows(&mut r)), (vec![0], [true, false, true]));
+    r.core(CoreEvent::PortStatus {
+        port: PortId(0),
+        status: paxcore::DeviceStatus::Ready,
+        detail: String::new(),
+        info: Some(PortInfo {
+            name: "Soundmodem 1200".into(),
+            id: "SM".into(),
+            ready_text: String::new(),
+        }),
+    });
+    r.app.model.ports.link.insert(PortId(1));
+    r.core(CoreEvent::RadioPorts {
+        port: PortId(1),
+        device_name: "TNC3".into(),
+        version: String::new(),
+        ports: (0..2)
+            .map(|n| RadioPort {
+                name: format!("TNC3 Port {n}"),
+                handle: RadioId::Port(n),
+                id: format!("HM1{n}"),
+            })
+            .collect(),
+    });
+    let station = |call: &str, port, radio, via: &[&str]| HeardStation {
+        call: call.into(),
+        port: PortId(port),
+        radio,
+        ago: 0,
+        via: via.iter().map(|v| v.to_string()).collect(),
+        frames: 12,
+        signal: None,
+    };
+    let mut first = station("DL1ABC-7", 0, 0, &[]);
+    first.signal = Some(HeardSignal { level: -12, quality: 87 });
+    let second = station("DB0XYZ", 1, 1, &["DB0AAA", "DB0BBB"]);
+    let mut old = station("DB0OLD", 9, 0, &[]);
+    old.ago = 200_000;
+    let heard = |revision, stations| CoreEvent::Heard {
+        request: paxcore::RequestId::default(),
+        revision,
+        stations,
+    };
+    r.core(heard(5, Some(vec![first.clone(), second.clone(), old])));
+    let cells = |r: &mut Rig, i: usize| {
+        r.root(main).find_list(main_win::HEARD).unwrap().rows[i].cells.clone()
+    };
+    let row = cells(&mut r, 0);
+    assert_eq!((row[0].as_str(), row[2].as_str()), ("DL1ABC-7", "Soundmodem 1200"));
+    assert_eq!(row[3..], ["direkt", "12", "-12 dB, Güte 87\u{a0}%"]);
+    assert_eq!(cells(&mut r, 1)[2..4], ["TNC3 Port 1", "via DB0AAA DB0BBB"]);
+    // an old one with its date; its device is gone
+    assert!(cells(&mut r, 2)[1].contains(", ") && cells(&mut r, 2)[2].is_empty());
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        let f = r.root(main);
+        f.set_outer_size(900, 600, &fonts);
+        let h = crate::app::splitters::Heights { output: 250, input: 40, monitor: 150 };
+        crate::app::splitters::set_heights(f, &fonts, h);
+        for (dark, name) in [(false, "heard.png"), (true, "heard-dark.png")] {
+            f.render_as(&fonts, dark).save_png(Path::new(&dir).join(name)).unwrap();
+        }
+    }
+
+    // the station selected stays so when the order changes; no change changes nothing
+    let list = |r: &mut Rig| r.root(main).find_list(main_win::HEARD).unwrap().rows.clone();
+    widgets::lists::select_row(r.root(main).find_list_mut(main_win::HEARD).unwrap(), Some(1));
+    r.core(heard(6, Some(vec![second, first])));
+    let rows = list(&mut r);
+    assert!(rows.len() == 2 && rows[0].selected && !rows[1].selected);
+    r.core(heard(6, None));
+    assert_eq!(list(&mut r), rows);
+
+    r.event(main, AppEvent::Control(Event::DoubleClick(main_win::HEARD.into())));
+    let d = r.form(connect::FORM);
+    assert_eq!(r.root(d).find(connect::CALL).unwrap().text(), "DB0XYZ DB0BBB DB0AAA");
+    r.core.take_sent();
+    r.click(d, connect::OK);
+    let sent = r.core.take_sent();
+    let asked_for = sent.iter().find_map(|c| match c {
+        Command::Connect { channel, port, radio, path, .. } => {
+            Some((*channel, *port, *radio, path.clone()))
+        }
+        _ => None,
+    });
+    let path = "DB0XYZ DB0BBB DB0AAA".to_string();
+    assert_eq!(asked_for, Some((None, PortId(1), Some(RadioId::Port(1)), path)));
+    r.close(d, DialogResult::Cancel);
+
+    // back to a channel: the console below again, the core is asked no more
+    r.click(main, &button_name(1));
+    assert_eq!(shows(&mut r), [false, true, false]);
+    r.core.take_sent();
+    r.event(main, AppEvent::Wake);
+    assert_eq!(asked(&r), Vec::<u32>::new());
+}

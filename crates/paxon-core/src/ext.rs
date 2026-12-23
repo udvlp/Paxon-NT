@@ -225,6 +225,8 @@ pub struct Shared {
     settings: RwLock<Arc<ExtSettings>>,
     /// The established connections, for `//cstatus`.
     pub connections: Mutex<ConnectionList>,
+    /// The stations heard, for `//mheard`; the core gives the list when it starts.
+    pub heard: std::sync::OnceLock<paxcore::HeardList>,
     started: Instant,
     /// The thread that checks PGP blocks, started with the first block.
     pgp: std::sync::OnceLock<crate::pgpcheck::Worker>,
@@ -236,6 +238,7 @@ impl Shared {
             db: Mutex::new(db),
             settings: RwLock::new(Arc::new(settings)),
             connections: Mutex::new(ConnectionList::default()),
+            heard: std::sync::OnceLock::new(),
             started: Instant::now(),
             pgp: std::sync::OnceLock::new(),
         }
@@ -345,6 +348,10 @@ impl Extensions for AppExtensions {
         // (a panic while another thread held the list does not stop the core)
         let mut list = self.shared.connections.lock().unwrap_or_else(|e| e.into_inner());
         list.update(info.channel, info.status, line);
+    }
+
+    fn heard_list(&self, list: paxcore::HeardList) {
+        let _ = self.shared.heard.set(list);
     }
 
     fn set_settings(&self, settings: ExtensionSettings) {

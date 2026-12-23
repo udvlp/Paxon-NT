@@ -180,6 +180,11 @@ impl Core {
                     .and_then(|p| p.signal.clone());
                 self.events.push(Event::SignalStats { request, port, stats });
             }
+            Command::Heard { request, revision: known } => {
+                let revision = self.heard.revision();
+                let stations = (known != revision).then(|| self.heard.stations(self.now.at));
+                self.events.push(Event::Heard { request, revision, stations });
+            }
             Command::SendTextKey { channel, key } => {
                 if let Some(mut text) = self.key_text(channel, key).filter(|t| !t.is_empty()) {
                     if !text.ends_with('\r') {

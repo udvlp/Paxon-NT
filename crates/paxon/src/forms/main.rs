@@ -72,6 +72,8 @@ pub mod id {
     pub const GUTTER: &str = "gutter";
     pub const GUTTER_LINE: &str = "gutter_line";
     pub const MONITOR: &str = "monitor";
+    /// The stations heard, in the place of the monitor while its console is above.
+    pub const HEARD: &str = "heard";
     pub const CHANNEL_SPLITTER: &str = "channel_splitter";
     pub const CHANNEL_SPLITTER_CORNER: &str = "channel_splitter_corner";
     pub const CHANNEL_SPLITTER_BAR: &str = "channel_splitter_bar";
@@ -186,6 +188,30 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    let column = |caption, width| Column { caption: tr(caption), width, ..Default::default() };
+    let heard = ctl(
+        id::HEARD,
+        Kind::ListView(ListView {
+            columns: vec![
+                column(t::HEARD_COLUMN_1, 80),
+                column(t::HEARD_COLUMN_2, 130),
+                column(t::HEARD_COLUMN_3, 120),
+                // the path takes what a wider window gives
+                Column { min_width: 120, auto_size: true, ..column(t::HEARD_COLUMN_4, 120) },
+                column(t::HEARD_COLUMN_5, 60),
+                column(t::HEARD_COLUMN_6, 130),
+            ],
+            read_only: true,
+            row_select: true,
+            hide_selection: false,
+            double_click_events: true,
+            ..Default::default()
+        }),
+    )
+    .at(0, 0, 563, 32)
+    .align(Align::Fill)
+    .tab(1)
+    .hidden();
     window(
         id::FORM,
         581,
@@ -422,7 +448,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(0, 189, 563, 32)
             .align(Align::Bottom)
             .color(color::WINDOW)
-            .tab(2),
+            .tab(2)
+            .children([heard]),
             ctl(
                 id::CHANNEL_SPLITTER,
                 Kind::Panel(Panel {

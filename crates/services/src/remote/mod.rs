@@ -45,6 +45,8 @@ pub const MAX_RINGS: usize = 3;
 /// In milliseconds.
 pub const COMMAND_PERIOD: u32 = 60_000;
 const MAX_NAME_LENGTH: usize = 30;
+/// The stations `//mheard` lists.
+const MAX_HEARD_LINES: usize = 10;
 
 /// The built-in commands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -58,6 +60,7 @@ pub enum Command {
     Echo,
     Help,
     Info,
+    Mheard,
     Name,
     News,
     Quit,
@@ -89,7 +92,7 @@ const fn def(
 }
 
 /// In the order of registration, which decides abbreviations.
-pub const COMMANDS: [CommandDef; 18] = [
+pub const COMMANDS: [CommandDef; 19] = [
     def(Command::Binmode, "binmode", 3, true),
     def(Command::Cd, "cd", 2, false),
     def(Command::CStatus, "cstatus", 2, false),
@@ -99,6 +102,7 @@ pub const COMMANDS: [CommandDef; 18] = [
     def(Command::Echo, "echo", 1, true),
     def(Command::Help, "help", 1, true),
     def(Command::Info, "info", 1, true),
+    def(Command::Mheard, "mheard", 2, true),
     def(Command::Name, "name", 1, true),
     def(Command::News, "news", 2, true),
     def(Command::Quit, "quit", 1, true),
@@ -135,6 +139,7 @@ impl Command {
             | Command::Disconnect
             | Command::Help
             | Command::Info
+            | Command::Mheard
             | Command::News
             | Command::Quit
             | Command::Ring
@@ -196,6 +201,9 @@ pub enum Say {
     NameUnknown,
     NameError,
     CStatusTitle,
+    MheardTitle,
+    /// `//mheard`: no station yet.
+    MheardNone,
     /// `//rtt`: the round trip in seconds.
     Rtt(f64),
     RttError,
@@ -337,6 +345,15 @@ pub struct ConnectionLine {
     pub outgoing: bool,
 }
 
+/// One line of `//mheard`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeardLine {
+    pub call: String,
+    pub at: jiff::civil::DateTime,
+    /// The digipeaters it came through; empty: heard directly.
+    pub via: Vec<String>,
+}
+
 /// The connection and the rest of Paxon as the remote commands see them.
 pub trait RemoteContext {
     /// The remote station, with SSID ("CALL" for SSID 0).
@@ -355,6 +372,8 @@ pub trait RemoteContext {
     /// replaced, "" if there is none.
     fn text(&mut self, kind: TextKind) -> String;
     fn connections(&self) -> Vec<ConnectionLine>;
+    /// The `count` stations heard last, the last one first.
+    fn heard(&self, count: usize) -> Vec<HeardLine>;
     /// Plays the ring sound; false if no sound is set up for it.
     fn ring(&mut self) -> bool;
     fn settings(&self) -> &RemoteCommandSettings;
@@ -600,6 +619,7 @@ impl RemoteCommands {
             Command::News => vec![station_text(ctx, TextKind::News, &(self.say)(&Say::NoNews))],
             Command::Name => vec![self.prompt(name(params, ctx))],
             Command::CStatus => cstatus(ctx, &(self.say)(&Say::CStatusTitle)),
+            Command::Mheard => vec![mheard(ctx, self.say)],
             Command::Rtt => vec![rtt(params, ctx.tick_ms(), self.say)],
             // file names in the answers with the separator of the remote folder
             Command::Dir => self.dir(&params.replace('/', "\\"), ctx),
@@ -913,6 +933,25 @@ fn cstatus(ctx: &mut dyn RemoteContext, title: &str) -> Vec<Action> {
     }
     s.push('\r');
     vec![prompt(format!("{title}\r")), send(s)]
+}
+
+/// The stations heard last with the time and the digipeaters. Not the radio channel: the name
+/// of a device may tell the address of another station's computer.
+fn mheard(ctx: &mut dyn RemoteContext, say: Wording) -> Action {
+    let heard = ctx.heard(MAX_HEARD_LINES);
+    if heard.is_empty() {
+        return prompt(say(&Say::MheardNone));
+    }
+    let locale = ctx.locale();
+    let mut s = format!("{REMOTE_PROMPT}{}\r\r", say(&Say::MheardTitle));
+    for h in heard {
+        let time = locale.format("ddddd t", h.at);
+        let via =
+            if h.via.is_empty() { String::new() } else { format!("  via {}", h.via.join(" ")) };
+        s.push_str(&format!("  {:<9}  {time}{via}\r", h.call));
+    }
+    s.push('\r');
+    send(s)
 }
 
 fn rtt(params: &str, tick: u32, say: Wording) -> Action {

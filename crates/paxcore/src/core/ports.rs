@@ -9,7 +9,7 @@ use devices::hostmode::{LinkDevice, LinkEvent, LinkSink, RestoredLink, Startup};
 
 use super::{Core, Input, Layer, Opening, PortEntry, RX_LIMIT};
 use crate::api::{
-    ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink, monitor,
+    ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink,
 };
 use crate::ids::PortId;
 use crate::link::{self, DeviceLayer, DiscLevel, FrameLayer};
@@ -307,6 +307,7 @@ impl Core {
         }
         self.drop_waiting(i);
         let mut p = self.ports.remove(i);
+        self.heard.remove_port(p.no);
         if let Some(o) = p.opening.take() {
             // the worker leaves it unopened, or it is closed when it comes back
             o.cancel.store(true, Ordering::SeqCst);
@@ -360,9 +361,8 @@ impl Core {
     fn round(&mut self, i: usize) {
         let now = self.time();
         let no = self.ports[i].no;
-        let mon = self.settings.monitor & monitor::ENABLED != 0;
         let mut evs = Vec::new();
-        self.ports[i].layer().begin_round(now, mon, &mut evs);
+        self.ports[i].layer().begin_round(now, &mut evs);
         self.link_events(i, evs);
         if !self.ports.get(i).is_some_and(|p| p.running && p.no == no) {
             return;

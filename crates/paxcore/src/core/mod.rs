@@ -48,6 +48,7 @@ use crate::clock::Now;
 use crate::connection::{Connection, Ctx};
 use crate::device::DeviceFactory;
 use crate::ext::Extensions;
+use crate::heard::HeardList;
 use crate::ids::PortId;
 use crate::journal::{self, Journal, JournalFolder};
 use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
@@ -310,6 +311,7 @@ pub(crate) struct Core {
     revision: u64,
     /// The consoles whose output goes out ([`Command::Subscribe`]).
     subscription: Subscription,
+    heard: HeardList,
 }
 
 impl Core {
@@ -330,6 +332,8 @@ impl Core {
             events.push(Event::Stations { stations });
         }
         let journals = (0..=n).map(|_| Journal::new(settings.console_rows)).collect();
+        let heard = HeardList::new(now);
+        ext.heard_list(heard.clone());
         Core {
             settings,
             ext,
@@ -356,6 +360,7 @@ impl Core {
             revision: 0,
             // all, the monitor too, until its window tells otherwise
             subscription: Subscription { channels: None, monitor: true },
+            heard,
         }
     }
 
@@ -677,6 +682,9 @@ impl Core {
             }
             Input::Signal { port, generation, stats } => {
                 if let Some(pi) = self.port_of(port, generation) {
+                    if let Some(last) = &stats.last {
+                        self.heard.signal(port, last);
+                    }
                     self.ports[pi].signal = Some(stats);
                 }
             }

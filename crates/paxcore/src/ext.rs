@@ -144,6 +144,9 @@ pub trait Extensions: Send + Sync {
     /// list of established connections of `//cstatus`.
     fn channel_changed(&self, _info: &ChannelInfo) {}
 
+    /// The list of the stations heard, for `//mheard`: told once, when the core starts.
+    fn heard_list(&self, _list: crate::HeardList) {}
+
     /// New settings ([`crate::Command::ExtensionSettings`]).
     fn set_settings(&self, _settings: ExtensionSettings) {}
 

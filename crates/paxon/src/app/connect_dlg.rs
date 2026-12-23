@@ -14,6 +14,7 @@ use crate::forms::connect::id as connect;
 use crate::forms::main::id as main_win;
 
 use super::dialogs::Dialog;
+use super::heard::HeardTarget;
 use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, ui};
 
 /// The connect dialog.
@@ -91,7 +92,7 @@ impl Dialog for ConnectDialog {
 impl App {
     /// The radio channels in the order of the connect dialog: the frame ports that have been
     /// opened, and the radio ports of the link devices that have started, by device.
-    fn radio_channels(&self) -> Vec<RadioChannel> {
+    pub(super) fn radio_channels(&self) -> Vec<RadioChannel> {
         self.model.ports.radio_channels(|port| self.axudp_name(port))
     }
 
@@ -111,6 +112,17 @@ impl App {
 
     /// Opens the connect dialog.
     pub(super) fn open_connect(&mut self, forms: &Forms, cx: &mut Context) {
+        self.open_connect_to(forms, cx, None);
+    }
+
+    /// Opens the connect dialog, with the station `target` of the stations heard also on the
+    /// monitor for a connect.
+    pub(super) fn open_connect_to(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        target: Option<&HeardTarget>,
+    ) {
         let mut dialog = match forms.live_form(connect::FORM, Some(0), cx.fonts()) {
             Ok(d) => d,
             Err(e) => {
@@ -118,7 +130,7 @@ impl App {
                 return;
             }
         };
-        let monitor = self.model.active == 0;
+        let monitor = self.model.active == 0 && target.is_none();
         if monitor {
             dialog.set_caption(i18n::connect::UI_DESTINATION_TITLE.text());
             if let Some(l) = dialog.find_mut(connect::CALL_LABEL) {
@@ -142,11 +154,17 @@ impl App {
         if let Some(c) = dialog.find_mut(connect::CALL) {
             let calls: Vec<&str> = stations.iter().map(|s| s.call.as_str()).collect();
             c.set_items(&calls, (!calls.is_empty()).then_some(0));
+            if let Some(t) = target {
+                c.set_text(&t.path);
+            }
         }
         let radio = self.radio_channels();
         if let Some(lv) = dialog.find_list_mut(connect::PORTS) {
             lv.rows = radio.iter().map(|r| Row::new([r.name.clone()])).collect();
-            let first = stations.first().and_then(|s| radio.iter().position(|r| r.id == s.port));
+            let first = match target {
+                Some(t) => t.channel(&radio),
+                None => stations.first().and_then(|s| radio.iter().position(|r| r.id == s.port)),
+            };
             lists::select_row(lv, if radio.is_empty() { None } else { Some(first.unwrap_or(0)) });
         }
         // a path or call goes to the device in one command
