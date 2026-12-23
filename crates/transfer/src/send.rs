@@ -320,6 +320,13 @@ pub fn local_unix_time(t: SystemTime) -> i64 {
     local_dos_time(t).and_then(|n| TimeZone::UTC.to_timestamp(n).ok()).map_or(0, |t| t.as_second())
 }
 
+/// The time of [`local_unix_time`]; one that occurs twice is the earlier one.
+pub(crate) fn system_time_of_local(seconds: i64) -> Option<SystemTime> {
+    let n = TimeZone::UTC.to_datetime(jiff::Timestamp::from_second(seconds).ok()?);
+    let l = TimeZone::system().to_ambiguous_zoned_datetime(n).earlier().ok()?;
+    l.timestamp().try_into().ok()
+}
+
 /// The local DOS file date as `yyyymmddhhmmss` (BinSplit header).
 pub fn binsplit_date(t: Option<SystemTime>) -> String {
     match t.and_then(local_dos_time) {

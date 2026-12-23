@@ -1407,6 +1407,35 @@ fn didadit_answers_the_info_block_not_the_header() {
     assert_eq!(out.packets()[0], b"#OK#\r");
 }
 
+/// The file received has the date of the one sent (TIME of INFO), if it is a sensible one.
+#[test]
+fn didadit_keeps_the_date_of_the_file() {
+    use std::time::SystemTime;
+    let dir = TempDir::new("didtime");
+    let md5 = md5_of(b"abc");
+    let now = Instant::now();
+    let receive = |name: &str, time: &str, remote_paxon| {
+        let c = Context { remote_paxon, ..ctx(&dir.path().join(name), "DL1ABC") };
+        let mut t = didadit_receiver(&c);
+        let s = format!(
+            "FILENAME=x.bin\rSIZE=3\rMD5={}\rTIME={time}\r",
+            didadit_proto::md5_to_string(&md5)
+        );
+        t.receive(&didadit_encode_block(didadit_proto::BLOCK_INFO, &md5, s.as_bytes()), now);
+        t.receive(&didadit_data(&md5, 0, b"abc"), now);
+        let out = t.receive(&didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b""), now);
+        assert!(finish_check(t.as_mut(), out).end.is_some());
+        std::fs::metadata(only_file(&c.reception_dir)).unwrap().modified().unwrap()
+    };
+    let at = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
+    assert_eq!(receive("a", "1000000000", false), at(1_000_000_000));
+    let local = crate::send::system_time_of_local(1_000_000_000).unwrap();
+    assert_eq!(receive("b", "1000000000", true), local);
+    for (dir, time) in [("c", "0"), ("d", "-5"), ("e", "99999999999"), ("f", "gestern")] {
+        assert!(receive(dir, time, false).elapsed().unwrap() < Duration::from_secs(60), "{time}");
+    }
+}
+
 /// `#BIN#` without a length is text, not a header to be refused.
 #[test]
 fn bin_without_a_length_is_text() {

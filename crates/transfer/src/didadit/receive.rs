@@ -1,7 +1,7 @@
 //! The receiver: `#OK#` and START after INFO, the DATA into the partial file, REQ for the gaps
 //! or FINACK after FIN once the MD5 of the file matches.
 
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime};
 
 use super::blocklist::BlockList;
 use super::take_leftover;
@@ -41,6 +41,8 @@ pub struct DidaditReceive<S: Storage = DiskStorage> {
     storage: S,
     file: Option<S::Partial>,
     target_name: Vec<u8>,
+    /// The date of the file (TIME of INFO).
+    mtime: Option<SystemTime>,
     /// The bytes received at the last REQ, and how many in a row found no more.
     last_req: Option<i64>,
     idle_reqs: u32,
@@ -79,6 +81,7 @@ impl<S: Storage> DidaditReceive<S> {
             storage,
             file: None,
             target_name: Vec::new(),
+            mtime: None,
             last_req: None,
             idle_reqs: 0,
             start_text: Vec::new(),
@@ -159,6 +162,7 @@ impl<S: Storage> DidaditReceive<S> {
             self.send_error(core, out, 205, "");
             return;
         }
+        self.mtime = file_time(&list_value(&l, "TIME"), core.ctx.remote_paxon, SystemTime::now());
         let n = str_to_int_def(&list_value(&l, "BLOCKSIZE"), 0);
         self.chat = delphi::comma_text::parse(&list_value(&l, "FEATURES"))
             .iter()
@@ -306,6 +310,20 @@ impl<S: Storage> DidaditReceive<S> {
     }
 }
 
+/// The date of the file from TIME: seconds since 1970, which Paxon counts in its local time.
+/// None for a date before 1980 or in the future.
+fn file_time(time: &str, paxon: bool, now: SystemTime) -> Option<SystemTime> {
+    let seconds: i64 = time.trim().parse().ok()?;
+    let t = if paxon {
+        crate::send::system_time_of_local(seconds)?
+    } else {
+        SystemTime::UNIX_EPOCH.checked_add(Duration::from_secs(seconds.try_into().ok()?))?
+    };
+    // 1980-01-01, the first date the file systems of the time knew
+    let first = SystemTime::UNIX_EPOCH + Duration::from_secs(315_532_800);
+    (t >= first && t <= now + Duration::from_secs(24 * 3600)).then_some(t)
+}
+
 impl<S: Storage> Machine for DidaditReceive<S> {
     fn file_name(&self) -> Vec<u8> {
         self.target_name.clone()
@@ -431,7 +449,7 @@ impl<S: Storage> Machine for DidaditReceive<S> {
         }
         if let Some(f) = self.file.take() {
             if why == EndReason::Finished {
-                let work = self.storage.commit(f, &self.target_name, None);
+                let work = self.storage.commit(f, &self.target_name, self.mtime);
                 return Finish::Storing(work, leftover);
             }
             if self.md5_error {
