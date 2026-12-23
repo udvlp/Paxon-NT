@@ -17,9 +17,10 @@ pub enum Kind {
     GoText,
 }
 
-/// The transfer a complete received line starts, if any.
+/// The transfer a complete received line starts, if any. `#BIN#` without a length is text (a
+/// help that names the protocol), not a header to be refused.
 pub fn detect_line(line: &[u8]) -> Option<Kind> {
-    if line.starts_with(crate::autobin::HEADER) {
+    if line.starts_with(crate::autobin::HEADER) && crate::autobin::parse_header(line).length >= 0 {
         Some(Kind::AutoBin)
     } else if line.starts_with(crate::didadit::HEADER) {
         Some(Kind::Didadit)

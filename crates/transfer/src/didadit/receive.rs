@@ -1,4 +1,4 @@
-//! The receiver: `#OK#`, START after INFO, the DATA into the partial file, REQ for the gaps
+//! The receiver: `#OK#` and START after INFO, the DATA into the partial file, REQ for the gaps
 //! or FINACK after FIN once the MD5 of the file matches.
 
 use std::time::Instant;
@@ -28,6 +28,9 @@ pub struct DidaditReceive<S: Storage = DiskStorage> {
     md5: Md5Digest,
     md5_error: bool,
     buffer: Vec<u8>,
+    /// `#OK#` has been sent: the first block has come. The header line alone may stand in a
+    /// text, so it is not answered.
+    answered: bool,
     /// Waiting for the INFO block: since when, and all that was received meanwhile. The header
     /// line alone starts the reception, so a line `#DIDADIT#` in a text would otherwise
     /// swallow whatever follows it ([`Limits::info_wait`], [`Limits::info_bytes`]).
@@ -51,7 +54,8 @@ pub struct DidaditReceive<S: Storage = DiskStorage> {
 }
 
 impl DidaditReceive {
-    /// Starts reception after the header line `#DIDADIT#` (Init): answers `#OK#`.
+    /// Starts reception after the header line `#DIDADIT#` (Init); the INFO block that follows
+    /// it is answered with `#OK#` and START.
     pub fn start(header: &[u8], ctx: Context) -> (Session<Self>, Output) {
         let storage = DiskStorage::new(&ctx);
         Self::start_in(header, ctx, storage)
@@ -62,12 +66,12 @@ impl<S: Storage> DidaditReceive<S> {
     /// [`DidaditReceive::start`], the file in `storage`.
     pub fn start_in(header: &[u8], ctx: Context, storage: S) -> (Session<Self>, Output) {
         let _ = header;
-        let mut out = Output::default();
         let me = Self {
             state: RecvState::Info,
             md5: [0; 16],
             md5_error: false,
             buffer: Vec::new(),
+            answered: false,
             info_since: None,
             info_seen: Vec::new(),
             block_size: DEFAULT_BLOCKSIZE,
@@ -82,11 +86,18 @@ impl<S: Storage> DidaditReceive<S> {
             checking: false,
             own_end: false,
         };
+        (Session::new(ctx, me), Output::default())
+    }
+
+    /// The other station does send a file: `#OK#`, for which it waits.
+    fn answer(&mut self, out: &mut Output) {
+        if std::mem::replace(&mut self.answered, true) {
+            return;
+        }
         let ok = b"#OK#\r".to_vec();
         out.send(ok.clone());
         out.push(Action::ShowSent(ok));
         out.push(Action::Sound(Sound::Start));
-        (Session::new(ctx, me), out)
     }
 
     /// The time of the start, from which the wait for the INFO block counts. Without it the
@@ -95,7 +106,7 @@ impl<S: Storage> DidaditReceive<S> {
         self.info_since = Some(now);
     }
 
-    /// No INFO block came: what was received since `#OK#` was no Didadit and goes back to the
+    /// No INFO block came: what was received since the header was no Didadit and goes back to the
     /// text stream.
     fn give_up_waiting(&mut self, core: &mut Core) {
         self.buffer = std::mem::take(&mut self.info_seen);
@@ -264,6 +275,7 @@ impl<S: Storage> DidaditReceive<S> {
     }
 
     fn handle_block(&mut self, core: &mut Core, b: Block, out: &mut Output, now: Instant) {
+        self.answer(out);
         match b.id {
             BLOCK_INFO => self.info_block(core, &b.data, out),
             BLOCK_START => self.send_error(core, out, 100, "START"),
@@ -373,6 +385,29 @@ impl<S: Storage> Machine for DidaditReceive<S> {
     }
 
     fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
+        if !self.answered {
+            // nothing has been sent, and nothing told to the other station
+            if why == EndReason::Cancelled {
+                out.text(b"#ABORT#\r", true);
+            }
+            let mut leftover = take_leftover(&mut self.buffer, why, out);
+            // the INFO block may be under way
+            let mut drain = None;
+            if why == EndReason::Cancelled {
+                let mut d = Drain::didadit(0, &core.limits);
+                match d.take(&leftover) {
+                    Drained::Over(text) => leftover = text,
+                    _ => drain = Some(d),
+                }
+            }
+            // text after the header: it only named the protocol
+            if leftover.first().is_none_or(|&b| b == FEND) && why != EndReason::Disconnected {
+                out.prompt(Notice::DidaditReceiveAborted);
+                push_sound(why, out);
+            }
+            out.push(Action::Baudrate(0));
+            return drain.map_or(Finish::Ended(leftover), Finish::Draining);
+        }
         match why {
             EndReason::Cancelled => send_block(out, BLOCK_ABORT, &self.md5, b""),
             EndReason::Finished if core.ctx.remote_terminal => {

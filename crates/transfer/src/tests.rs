@@ -1390,6 +1390,32 @@ fn didadit_gives_up_when_reqs_bring_nothing() {
     assert_eq!(round(&mut t), (BLOCK_ABORT, Some(EndReason::Aborted)));
 }
 
+/// The line `#DIDADIT#` alone may stand in a text: nothing is answered before a block comes.
+#[test]
+fn didadit_answers_the_info_block_not_the_header() {
+    let dir = TempDir::new("didok");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let det = Detected { kind: Kind::Didadit, header: b"#DIDADIT#\r".to_vec(), rest: Vec::new() };
+    let (mut t, out) = start_receive(det, c.clone(), now);
+    assert_eq!(out.actions, vec![]);
+    let out = t.receive(b"starts a transfer.\r", now);
+    assert!(!out.actions.iter().any(|a| matches!(a, Action::Send(_) | Action::Sound(_))));
+    assert_eq!(out.end.unwrap().leftover, b"starts a transfer.\r");
+    let mut t = didadit_receiver(&c);
+    let out = t.receive(&didadit_info("x.bin", 3, &md5_of(b"abc")), now);
+    assert_eq!(out.packets()[0], b"#OK#\r");
+}
+
+/// `#BIN#` without a length is text, not a header to be refused.
+#[test]
+fn bin_without_a_length_is_text() {
+    assert_eq!(detect_line(b"#BIN#\r"), None);
+    assert_eq!(detect_line(b"#BIN# starts an AutoBIN transfer\r"), None);
+    assert_eq!(detect_line(b"#BIN#0\r"), Some(Kind::AutoBin));
+    assert_eq!(detect_line(b"#BIN#12#|5#a.txt\r"), Some(Kind::AutoBin));
+}
+
 /// TR-10: a DATA block that arrives while the MD5 of the complete file is checked does not
 /// change the file or the result.
 #[test]
