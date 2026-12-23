@@ -1212,6 +1212,37 @@ mod tests {
         }
     }
 
+    /// The SID and the binary protocol are those of the station the path leads to.
+    #[test]
+    fn each_station_on_the_way_has_its_own_sid() {
+        let mut t = T::new(true);
+        t.rx(b"TheNetNode DB0ABC\r");
+        let connect = |t: &mut T, call: &str| {
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &NoExtensions,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.send_text(&format!("c {call}\n"), &mut cx);
+            t.rx(format!("*** connected to {call}\r").as_bytes());
+            assert_eq!(t.c.call, call);
+            t.sent();
+        };
+        connect(&mut t, "DL1AAA");
+        t.rx(b"{Paxon-3.7-D}\rHallo\r");
+        assert_eq!(t.c.bin_mode, Some(crate::api::BinaryProtocol::Didadit));
+        assert_eq!(t.sent(), b"{Paxon-3.7-?}\r");
+        t.rx(b"*** reconnected to DB0ABC\r");
+        assert_eq!(t.c.bin_mode, None);
+        connect(&mut t, "DL2BBB");
+        t.rx(b"{Paxon-3.7-A}\rServus\r");
+        assert_eq!(t.c.bin_mode, None);
+        assert_eq!(t.sent(), b"{Paxon-3.7-?}\r");
+        assert!(!t.shown().contains('{'), "{}", t.shown());
+        assert!(matches!(t.c.shown, Some(ChannelInfo { bin_mode: None, .. })));
+    }
+
     #[test]
     fn utf8_is_read_and_answered() {
         let mut t = T::new(true);

@@ -251,10 +251,11 @@ impl TextSession {
         self.connect_lines = 0;
     }
 
-    /// The path has gone on to another station: its connect text, login and password prompt
-    /// count again.
+    /// The path has gone on to another station: its connect text, SID, login and password
+    /// prompt count again.
     pub(super) fn path_went_on(&mut self) {
         self.connect_lines = 0;
+        self.sid_received = false;
         self.ctext = MAX_CTEXT_LINES;
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
@@ -730,8 +731,9 @@ impl Connection {
         self.digis.push_str(&self.call);
         self.call = call.trim().to_ascii_uppercase();
         self.station_type = StationType::Unknown;
-        // the next station writes as it does
+        // the next station writes as it does, and takes the binary protocol it does
         self.utf8 = false;
+        self.bin_mode = None;
         true
     }
 
@@ -763,6 +765,7 @@ impl Connection {
         self.digis = u;
         self.station_type = StationType::Digi;
         self.utf8 = false;
+        self.bin_mode = None;
         true
     }
 }
