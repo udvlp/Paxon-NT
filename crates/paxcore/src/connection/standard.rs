@@ -215,6 +215,12 @@ pub(super) struct TextSession {
     diebox_login_lines: u32,
     password_lines: u32,
     connect_lines: u32,
+    /// The last byte of text received was a CR.
+    after_cr: bool,
+    /// The station ends its lines with CR LF.
+    crlf: bool,
+    /// The LF of the line that has started a protocol is still to come.
+    lf_due: bool,
 }
 
 /// What the SID of the other station tells ([`TextSession::scan_sid`]).
@@ -246,6 +252,9 @@ impl TextSession {
             diebox_login_lines: 0,
             password_lines: MAX_PASSWORD_LINES_LOGIN,
             connect_lines: 0,
+            after_cr: false,
+            crlf: false,
+            lf_due: false,
         }
     }
 
@@ -258,6 +267,9 @@ impl TextSession {
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
         self.connect_lines = 0;
+        self.after_cr = false;
+        self.crlf = false;
+        self.lf_due = false;
     }
 
     /// The path has gone on to another station: its connect text, SID, login and password
@@ -265,9 +277,36 @@ impl TextSession {
     pub(super) fn path_went_on(&mut self) {
         self.connect_lines = 0;
         self.sid_received = false;
+        self.crlf = false;
         self.ctext = MAX_CTEXT_LINES;
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
+    }
+
+    /// Whether the piece `t` (not empty) starts with the LF of a line end CR LF: only the
+    /// console takes it, what counts at the start of a line stands behind it.
+    pub(super) fn line_feed(&mut self, t: &[u8]) -> bool {
+        let lf = self.after_cr && t[0] == b'\n';
+        self.crlf |= lf;
+        self.after_cr = t.last() == Some(&b'\r');
+        lf
+    }
+
+    /// A line has started a protocol; `rest` is what came behind it. Without the LF of the
+    /// line's end, where the station sends CR LF: from any other station it belongs to the
+    /// data (a file may start with it).
+    pub(super) fn protocol_data<'a>(&mut self, rest: &'a [u8]) -> &'a [u8] {
+        self.after_cr = false;
+        self.lf_due = self.crlf && rest.is_empty();
+        if self.crlf { rest.strip_prefix(b"\n").unwrap_or(rest) } else { rest }
+    }
+
+    /// Data for the running protocol, without the LF still due ([`Self::protocol_data`]).
+    pub(super) fn without_due_line_feed<'a>(&mut self, data: &'a [u8]) -> &'a [u8] {
+        if data.is_empty() || !std::mem::take(&mut self.lf_due) {
+            return data;
+        }
+        data.strip_prefix(b"\n").unwrap_or(data)
     }
 
     /// Looks for the other station's SID at the start of the received text, also over several
@@ -448,6 +487,10 @@ impl Connection {
     /// Data from the link.
     pub fn receive(&mut self, data: &[u8], cx: &mut Ctx) {
         if self.protocol.is_some() {
+            let data = self.text.without_due_line_feed(data);
+            if data.is_empty() {
+                return;
+            }
             let f = self.with_protocol(cx, |p, io| p.receive(data, io));
             self.protocol_done(f, cx);
             return;
@@ -467,7 +510,7 @@ impl Connection {
             if let Some(line) = self.receive_piece(piece.to_vec(), cx) {
                 // a transfer starts: the line and the rest go to it
                 let mut rest = line;
-                rest.extend_from_slice(&data[pos..]);
+                rest.extend_from_slice(self.text.protocol_data(&data[pos..]));
                 let f = self.with_protocol(cx, |p, io| p.receive(&rest, io));
                 self.protocol_done(f, cx);
                 break;
@@ -482,6 +525,13 @@ impl Connection {
     pub(super) fn receive_piece(&mut self, mut t: Vec<u8>, cx: &mut Ctx) -> Option<Vec<u8>> {
         if t.is_empty() {
             return None;
+        }
+        if self.text.line_feed(&t) {
+            cx.out.received(b"\n", self.station_type == StationType::Convers);
+            t.remove(0);
+            if t.is_empty() {
+                return None;
+            }
         }
         let hide = cx.settings.hide_received_sid;
         if let Some(sid) = self.text.scan_sid(&mut t, hide) {
@@ -800,6 +850,24 @@ mod tests {
         // only one SID per connection
         let mut t = b"{FBB-7.0-ABFHM$}".to_vec();
         assert_eq!(s.scan_sid(&mut t, true), None);
+    }
+
+    #[test]
+    fn the_line_feed_of_a_line_that_starts_a_protocol() {
+        // a station that sends CR alone: a LF is the first byte of the file
+        let mut s = TextSession::new();
+        assert!(!s.line_feed(b"Hallo\r"));
+        assert!(!s.line_feed(b"#BIN#3\r"));
+        assert_eq!(s.protocol_data(b"\nab"), b"\nab");
+        assert_eq!(s.without_due_line_feed(b"\nab"), b"\nab");
+        // one that has sent CR LF before: the LF ends the line, also in the next packet
+        assert!(!s.line_feed(b"Hallo\r"));
+        assert!(s.line_feed(b"\n#BIN#3\r"));
+        assert_eq!(s.protocol_data(b"\n\nab"), b"\nab");
+        assert_eq!(s.without_due_line_feed(b"\nab"), b"\nab");
+        assert_eq!(s.protocol_data(b""), b"");
+        assert_eq!(s.without_due_line_feed(b"\n\nab"), b"\nab");
+        assert_eq!(s.without_due_line_feed(b"\nab"), b"\nab");
     }
 
     #[test]

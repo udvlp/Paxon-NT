@@ -209,8 +209,19 @@ impl<S: Storage> LineReceive<S> {
         true
     }
 
+    /// The LF of a line end CR LF: it does not belong to the next line.
+    fn skip_line_feed(&self, rest: &mut &[u8]) {
+        if self.line.is_empty()
+            && !self.partial
+            && let Some(r) = rest.strip_prefix(b"\n")
+        {
+            *rest = r;
+        }
+    }
+
     fn receive_7plus(&mut self, core: &mut Core, mut rest: &[u8], out: &mut Output, now: Instant) {
         while !rest.is_empty() {
+            self.skip_line_feed(&mut rest);
             let chunk = next_line(&mut rest);
             self.line.extend_from_slice(&chunk);
             let l = self.line.len();
@@ -251,6 +262,7 @@ impl<S: Storage> LineReceive<S> {
 
     fn receive_gotext(&mut self, core: &mut Core, mut rest: &[u8], out: &mut Output, now: Instant) {
         while !rest.is_empty() {
+            self.skip_line_feed(&mut rest);
             let s = next_line(&mut rest);
             if self.echo {
                 out.push(Action::ShowReceived(s.clone()));

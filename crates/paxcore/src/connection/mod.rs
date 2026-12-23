@@ -1249,6 +1249,33 @@ mod tests {
         assert!(matches!(t.c.shown, Some(ChannelInfo { bin_mode: None, .. })));
     }
 
+    /// A station that ends its lines with CR LF: what counts at the start of a line does so
+    /// on every line, also when CR and LF come apart.
+    #[test]
+    fn lines_with_cr_lf() {
+        for packets in [
+            &[&b"Hallo\r\n//e hallo\r\n"[..]][..],
+            &[b"Hallo\r", b"\n//e hallo\r", b"\n"],
+            &[b"Hallo\r", b"\n", b"//e hallo", b"\r\n"],
+        ] {
+            let mut t = T::new(false);
+            t.c.remote = Some(Box::new(EchoRemote));
+            for p in packets {
+                t.rx(p);
+            }
+            assert_eq!(t.sent(), b"hallo\r", "{packets:?}");
+            assert_eq!(t.shown(), "Hallo\n//e hallo\n", "{packets:?}");
+        }
+        // the SID on the second line
+        let mut t = T::new(true);
+        t.rx(b"Willkommen\r\n{Paxon-3.7-D}\r\nHallo\r\n");
+        assert_eq!(t.c.bin_mode, Some(crate::api::BinaryProtocol::Didadit));
+        assert_eq!(t.shown(), "Willkommen\nHallo\n");
+        let mut t = T::new(true);
+        t.rx(b"TheNetNode DB0ABC\r\n*** starting convers\r\n");
+        assert_eq!(t.c.station_type, StationType::Convers);
+    }
+
     #[test]
     fn utf8_is_read_and_answered() {
         let mut t = T::new(true);

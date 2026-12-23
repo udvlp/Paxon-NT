@@ -1756,10 +1756,10 @@ fn peer_with_crlf_line_ends() {
     a.wait_text(1, OutputKind::Received, "Zeile 3\n");
     // the console drops the LF
     assert!(a.text(1, OutputKind::Received).ends_with("Zeile 1\nZeile 2\nZeile 3\n"));
-    // as in Delphi, lines end at the CR: the LF starts the next line
+    // and so do the lines handed on: what counts at the start of a line stands there
     assert_eq!(
         *lines.lock().unwrap(),
-        [b"Zeile 1\r".to_vec(), b"\nZeile 2\r".to_vec(), b"\nZeile 3\r".to_vec()]
+        [b"Zeile 1\r".to_vec(), b"Zeile 2\r".to_vec(), b"Zeile 3\r".to_vec()]
     );
 }
 
