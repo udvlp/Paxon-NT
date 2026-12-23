@@ -134,6 +134,7 @@ pub fn detail_text(detail: &Detail) -> String {
         Detail::NoRemote => tr!(D::NO_REMOTE).to_string(),
         Detail::NoAddress => tr!(D::NO_ADDRESS).to_string(),
         Detail::HostNotFound(h) => tr!(D::HOST_NOT_FOUND, h.as_str()),
+        Detail::BadFcs(n) => tr!(D::UDP_BAD_FCS, *n),
         Detail::NoPort => tr!(i18n::tnc::TNC_NO_PORT).to_string(),
         Detail::NoSound => tr!(D::SOUND_NONE).to_string(),
         Detail::SoundNotFound(d) => tr!(D::SOUND_NOT_FOUND, d.as_str()),

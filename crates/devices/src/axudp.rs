@@ -30,6 +30,8 @@ pub const MAX_KEEPALIVE: u32 = 3600;
 /// The name of the remote station is looked up again at most this often.
 const RESOLVE_INTERVAL: Duration = Duration::from_secs(30);
 
+/// Datagrams with a wrong FCS are reported at once, then at most this often.
+const BAD_FCS_INTERVAL: Duration = Duration::from_secs(60);
 /// Address fields (at least 14 bytes), control field and FCS.
 const MIN_DATAGRAM: usize = 17;
 
@@ -450,6 +452,9 @@ struct Running<'a> {
     /// When to look the name up again after a lookup without an address at the start.
     retry_at: Option<Instant>,
     keepalive: u32,
+    /// Datagrams of the remote station with a wrong FCS, and when they were last reported.
+    bad_fcs: u32,
+    bad_fcs_told: Option<Instant>,
 }
 
 impl Running<'_> {
@@ -597,9 +602,27 @@ impl Running<'_> {
     fn receive(&mut self, from: IpAddr, datagram: &[u8]) {
         let Some(link) = &mut self.link else { return };
         // `Foreign` only when the address changed since the reader looked: the link notes it
-        if let Ok(frame) = link.receive(from, datagram, Instant::now()) {
-            self.events.send(DeviceEvent::Frame(frame));
+        let now = Instant::now();
+        match link.receive(from, datagram, now) {
+            Ok(frame) => {
+                self.events.send(DeviceEvent::Frame(frame));
+            }
+            Err(Discard::BadFcs) => self.bad_fcs(now),
+            // too short: keepalives
+            Err(Discard::Foreign | Discard::TooShort) => {}
         }
+    }
+
+    /// UDP has a checksum of its own: a wrong FCS is no accident of the way but says that the
+    /// other station sends something else. The device list shows it, otherwise the port would
+    /// just seem deaf.
+    fn bad_fcs(&mut self, now: Instant) {
+        self.bad_fcs = self.bad_fcs.saturating_add(1);
+        if self.bad_fcs_told.is_some_and(|t| now.duration_since(t) < BAD_FCS_INTERVAL) {
+            return;
+        }
+        self.bad_fcs_told = Some(now);
+        self.events.status(DeviceStatus::Ready, Detail::BadFcs(self.bad_fcs));
     }
 }
 
@@ -660,6 +683,8 @@ fn run(
         looking: false,
         retry_at: None,
         keepalive: params.keepalive,
+        bad_fcs: 0,
+        bad_fcs_told: None,
     };
     match host.parse::<Ipv4Addr>() {
         Ok(ip) => dev.start(ip, Instant::now()),
@@ -956,11 +981,17 @@ mod tests {
         assert!(b.send(vec![f1.clone()]));
         assert_eq!(next_event(&rxa).event, DeviceEvent::Frame(f1));
 
-        // a datagram with a wrong FCS is dropped
+        // a datagram with a wrong FCS is dropped, and the device says so, but not each time
         let raw = UdpSocket::bind("127.0.0.1:0").unwrap();
         let mut bad = encode(&frame());
         bad[0] ^= 2;
         raw.send_to(&bad, ("127.0.0.1", pb)).unwrap();
+        let detail = Detail::BadFcs(1);
+        let told = DeviceEvent::Status { status: DeviceStatus::Ready, detail };
+        assert_eq!(next_event(&rxb).event, told);
+        raw.send_to(&bad, ("127.0.0.1", pb)).unwrap();
+        // a keepalive is none
+        raw.send_to(&[], ("127.0.0.1", pb)).unwrap();
         assert!(rxb.recv_timeout(Duration::from_millis(300)).is_err());
 
         a.close();

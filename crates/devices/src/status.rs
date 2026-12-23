@@ -32,6 +32,9 @@ pub enum Detail {
     NoAddress,
     /// AXUDP: the name of the other station has no (IPv4) address.
     HostNotFound(String),
+    /// AXUDP, ready: datagrams of the other station dropped so far because their
+    /// FCS is wrong (its program sends none, or something else than AXUDP).
+    BadFcs(u32),
     /// A serial TNC: no port is set.
     NoPort,
     /// Hostmode: the port is being opened, or could not be.
@@ -326,6 +329,7 @@ impl fmt::Display for Detail {
             Detail::NoRemote => f.write_str("no remote station set"),
             Detail::NoAddress => f.write_str("no address given"),
             Detail::HostNotFound(h) => write!(f, "address {h} not found"),
+            Detail::BadFcs(n) => write!(f, "datagrams dropped for a wrong FCS: {n}"),
             Detail::NoPort => f.write_str("no port set"),
             Detail::OpeningPort => f.write_str("opening the port"),
             Detail::OpenFailed { port, error } => write!(f, "{port}: {error}"),
