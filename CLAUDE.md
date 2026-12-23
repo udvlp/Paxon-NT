@@ -88,6 +88,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
   `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
   its last client unless `general.core_keep_running`); its log is `paxon-core.log`;
+  `running` (`--close-running`, `--start-again`: the Windows setup ends the windows and cores
+  of its folder as the end of the session does and starts them again as the user);
   `service` (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`,
   run with `--service`: Windows service `PaxonCore` or a logon task, systemd units with
   `sd_notify`, launchd; the unit and plist files in `packaging/` are its generated texts;

@@ -383,6 +383,56 @@ fn a_core_steps_aside_for_an_update_and_comes_back() {
     assert_ne!(again, pid);
 }
 
+/// The setup ends the programs that run from its folder, and only those, notes how they ran,
+/// and starts them again as they were.
+#[cfg(windows)]
+#[test]
+fn the_setup_ends_the_programs_of_its_folder_and_starts_them_again() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let installed = dir.path().join("Program Files");
+    std::fs::create_dir_all(&installed).unwrap();
+    let copy = installed.join("paxon-core.exe");
+    std::fs::copy(program(), &copy).unwrap();
+    let mine = settings(&dir.path().join("my data"), "TEST9", free_port(), free_port());
+    let other = settings(&dir.path().join("O"), "TEST8", free_port(), free_port());
+    let _cores = Cores(vec![mine.clone(), other.clone()]);
+    paxon_core::aside::come_back(&copy, &mine).unwrap();
+    paxon_core::aside::come_back(program(), &other).unwrap();
+    let pid = lock::running(&mine).expect("runs without a window").pid;
+    let elsewhere = lock::running(&other).unwrap().pid;
+    let close = || {
+        let mut c = std::process::Command::new(program());
+        c.arg("--close-running").arg(&installed).arg("--again").arg(dir.path());
+        c.status().unwrap()
+    };
+    assert!(close().success());
+    assert!(lock::running(&mine).is_none());
+    assert_eq!(lock::running(&other).map(|i| i.pid), Some(elsewhere), "from another folder");
+    // it can be replaced now
+    std::fs::copy(program(), &copy).unwrap();
+    let note = dir.path().join(paxon_core::running::CORES);
+    let line = format!("{}\tconfig={}\n", copy.display(), mine.display());
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), line);
+    assert!(!dir.path().join(paxon_core::running::WINDOWS).exists());
+    // nothing runs: nothing to do, and the note stays
+    assert!(close().success());
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), line);
+    match paxon_core::running::start_again(&note) {
+        Ok(()) => {}
+        // (a test run without a desktop: no user to start it as)
+        Err(e) if e.contains("the user's desktop") => {
+            eprintln!("{e}");
+            return;
+        }
+        Err(e) => panic!("{e}"),
+    }
+    let again = lock::running(&mine).expect("runs again without a window").pid;
+    assert_ne!(again, pid);
+    // before the folder goes
+    assert!(close().success());
+}
+
 /// Other console rows make the journals anew, longer or shorter; the core goes on and its
 /// connections stay.
 #[test]

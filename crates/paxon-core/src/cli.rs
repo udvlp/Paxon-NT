@@ -72,6 +72,15 @@ struct Args {
     install_helper: bool,
     /// `--step-aside`: end the core of the settings for an update (the Windows setup).
     step_aside: bool,
+    /// `--come-back`: start the core of the settings, to go on without a window (after the
+    /// setup, [`crate::running`]).
+    come_back: bool,
+    /// `--close-running DIR`: end the programs that run from DIR (the Windows setup).
+    close_running: Option<PathBuf>,
+    /// `--again FOLDER`: the folder for the notes of `--close-running`.
+    again: Option<PathBuf>,
+    /// `--start-again FILE`: start the programs of such a note.
+    start_again: Option<PathBuf>,
     /// `--take-data FILE`: the system service takes over the data of these settings (K-9).
     take_data: Option<PathBuf>,
     /// `--report FILE`: what setting up or removing the service said, also into this file.
@@ -102,6 +111,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
             "--install-update-helper" => a.install_helper = true,
             "--step-aside" => a.step_aside = true,
+            crate::running::COME_BACK => a.come_back = true,
+            "--close-running" => a.close_running = Some(value("--close-running")?.into()),
+            "--again" => a.again = Some(value("--again")?.into()),
+            "--start-again" => a.start_again = Some(value("--start-again")?.into()),
             "--take-data" => a.take_data = Some(value("--take-data")?.into()),
             "--report" => a.report = Some(value("--report")?.into()),
             _ => return Err(format!("unknown argument {arg}")),
@@ -129,6 +142,19 @@ pub fn exit_code() -> u8 {
     if args.version {
         println!("{}", version::version_text());
         return SUCCESS;
+    }
+    let said = |done: Result<(), String>| match done {
+        Ok(()) => SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            FAILURE
+        }
+    };
+    if let Some(dir) = &args.close_running {
+        return said(crate::running::close(dir, args.again.as_deref()));
+    }
+    if let Some(file) = &args.start_again {
+        return said(crate::running::start_again(file));
     }
     if let Some(file) = args.apply_update.clone() {
         // the Windows helper is a service of its own
@@ -195,13 +221,11 @@ pub fn exit_code() -> u8 {
         return FAILURE;
     }
     if args.step_aside {
-        return match crate::aside::step_aside(&path) {
-            Ok(()) => SUCCESS,
-            Err(e) => {
-                eprintln!("{e}");
-                FAILURE
-            }
-        };
+        return said(crate::aside::step_aside(&path));
+    }
+    if args.come_back {
+        let program = std::env::current_exe().map_err(|e| e.to_string());
+        return said(program.and_then(|p| crate::aside::come_back(&p, &path)));
     }
     // a core started by a window tells it why it did not start (`failed`)
     let mut told = None;

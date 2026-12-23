@@ -29,7 +29,9 @@
 ;   first start.
 ; - The pages for additional tasks and the uninstallation mode use nsDialogs.
 ; - Running Paxon is detected by trying to open paxon.exe and paxon-core.exe (a core the window
-;   started, which may go on running without it) for writing, not by window class.
+;   started, which may go on running without it) for writing, not by window class. The
+;   setup ends it for the installation, a core without a window too, and starts again what ran
+;   (CloseRunning, StartAgain); silent (`/S`) it waits for its end (WaitForPaxon, WaitForUpdate).
 ; - File types: only those the Rust version uses (.pxd, .pxf, .pxi, .pxs); the icon is the
 ;   document icon, resource 2 of paxon.exe.
 ; - The window paxon.exe and the core paxon-core.exe are always installed both, small starters
@@ -174,7 +176,6 @@ Var ServiceRan       ; 1: it ran and was stopped for the update
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "$(LICENSE)"
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE DirectoryLeave
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; The page suggests the folder of the previous installation; the uninstaller reads it from there
@@ -186,6 +187,7 @@ Var ServiceRan       ; 1: it ran and was stopped for the update
 Page custom OptionsPage OptionsLeave
 
 !insertmacro MUI_PAGE_INSTFILES
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishShow
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -241,24 +243,6 @@ FunctionEnd
 !insertmacro Running ""
 !insertmacro Running "un."
 
-; Waits until Paxon is no longer running (Running). Aborts (stays on the page, or ends the
-; uninstaller) on Cancel. Silent, it asks no one (WaitForPaxon): a question nobody sees would
-; wait for ever.
-!macro CheckRunning UN
-Function ${UN}CheckRunning
-	${If} ${Silent}
-		Call ${UN}WaitForPaxon
-		Return
-	${EndIf}
-	retry:
-	Call ${UN}Running
-	${If} $0 == 1
-		MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(${UN}CLOSEPAXON)" IDOK retry
-		Abort
-	${EndIf}
-FunctionEnd
-!macroend
-
 ; Silent (the program's update, `/S /RELAUNCH`, or an uninstallation with `/S`): waits up to a
 ; minute for the Paxon that started the update to end (and the core it started, which ends
 ; after its last window), or for a scanner to let go of a file just written, without asking;
@@ -283,6 +267,46 @@ FunctionEnd
 !macroend
 !insertmacro WaitForPaxon ""
 !insertmacro WaitForPaxon "un."
+
+; Ends the windows and cores that run from $INSTDIR, as the end of the session does (settings
+; and links are kept), and waits for it (`paxon-core --close-running`, of this setup: it knows
+; the programs of older versions too). PROGRAM: the paxon-core.exe to run; ARGS: more for it.
+; Only if some do not end (of another user, or one that hangs) is the user asked to end them:
+; OK tries again, Cancel ends the setup.
+!macro CloseRunning UN PROGRAM ARGS
+	${Do}
+		Call ${UN}Running
+		${If} $0 == 1
+			DetailPrint "$(${UN}CLOSING)"
+		${EndIf}
+		; (always: beside the service Running does not look at the cores)
+		nsExec::Exec '"${PROGRAM}" --close-running "$INSTDIR" ${ARGS}'
+		Pop $0
+		; (a scanner may hold a program that has just ended)
+		${For} $2 1 10
+			Call ${UN}Running
+			${If} $0 == 0
+				${Break}
+			${EndIf}
+			Sleep 500
+		${Next}
+		${If} $0 == 0
+			${Break}
+		${EndIf}
+		MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(${UN}CLOSEPAXON)" IDOK +2
+		Abort
+	${Loop}
+!macroend
+
+; The programs CloseRunning has ended, as they ran: NOTE is core.txt or window.txt
+!macro StartAgain NOTE
+	${If} ${FileExists} "$PLUGINSDIR\${NOTE}"
+		nsExec::Exec '"$PLUGINSDIR\paxon-core.exe" --start-again "$PLUGINSDIR\${NOTE}"'
+		Pop $0
+		Delete "$PLUGINSDIR\${NOTE}"
+	${EndIf}
+!macroend
+
 ; The program's update (`/S /RELAUNCH`): waits as WaitForPaxon does. A core that goes on
 ; without a window is asked to end after 10 seconds (`paxon-core --step-aside` of this setup, for
 ; the settings of this user; programs from 4.0.4045 on do so themselves): the new Paxon starts
@@ -321,8 +345,6 @@ Function WaitForUpdate
 		Sleep 500
 	${Loop}
 FunctionEnd
-!insertmacro CheckRunning ""
-!insertmacro CheckRunning "un."
 
 ; The inbound firewall rule of the service (see the top): removed and added again, so that an
 ; update leaves one rule with the program's path of now.
@@ -393,6 +415,14 @@ FunctionEnd
 Section "Paxon"
 
 	SetShellVarContext all
+
+	${IfNot} ${Silent}
+		InitPluginsDir
+		SetOutPath "$PLUGINSDIR"
+		File "${SourceDir}\paxon-core.exe"
+		File "${SourceDir}\paxon_nt.dll"
+		!insertmacro CloseRunning "" "$PLUGINSDIR\paxon-core.exe" '--again "$PLUGINSDIR"'
+	${EndIf}
 
 	SetOutPath "$INSTDIR"
 	; the files of a running service cannot be replaced; `net stop` waits for its end. The
@@ -494,6 +524,9 @@ Section "Paxon"
 		!insertmacro NoFirewallRule
 	${EndIf}
 
+	; a core that ran without a window runs again at once; the windows with the last page
+	!insertmacro StartAgain "core.txt"
+
 SectionEnd
 
 
@@ -575,8 +608,20 @@ Function .onInstSuccess
 FunctionEnd
 
 
-Function DirectoryLeave
-	Call CheckRunning
+; What was ended for an installation that failed or was cancelled runs again
+Function .onInstFailed
+	; not the folder in use, so that it can be removed
+	SetOutPath "$TEMP"
+	!insertmacro StartAgain "core.txt"
+	!insertmacro StartAgain "window.txt"
+FunctionEnd
+
+
+; The last page: "Run Paxon" is ticked if a window was open before
+Function FinishShow
+	${If} ${FileExists} "$PLUGINSDIR\window.txt"
+		${NSD_Check} $mui.FinishPage.Run
+	${EndIf}
 FunctionEnd
 
 
@@ -618,6 +663,10 @@ FunctionEnd
 
 
 Function RunPaxon
+	${If} ${FileExists} "$PLUGINSDIR\window.txt"
+		!insertmacro StartAgain "window.txt"
+		Return
+	${EndIf}
 	Exec '"$WINDIR\explorer.exe" "$INSTDIR\paxon.exe"'
 FunctionEnd
 
@@ -629,6 +678,10 @@ FunctionEnd
 Section "Uninstall"
 
 	SetShellVarContext all
+
+	${IfNot} ${Silent}
+		!insertmacro CloseRunning "un." "$INSTDIR\paxon-core.exe" ""
+	${EndIf}
 
 	; the system service, its firewall rule, and the task of the user's service of the account
 	; uninstalling
@@ -712,7 +765,10 @@ Function un.onInit
 	${If} $0 == 0
 		StrCpy $ServiceWas 1
 	${EndIf}
-	Call un.CheckRunning
+	; silent, it asks no one; else the uninstallation ends Paxon (CloseRunning)
+	${If} ${Silent}
+		Call un.WaitForPaxon
+	${EndIf}
 	StrCpy $Complete 0
 
 FunctionEnd

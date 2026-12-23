@@ -26,6 +26,7 @@ pub mod push;
 pub mod quiet;
 pub mod relay;
 pub mod remote;
+pub mod running;
 pub mod sendfile;
 pub mod server;
 pub mod service;

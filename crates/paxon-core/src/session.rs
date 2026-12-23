@@ -15,6 +15,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
+/// The class of the hidden window that gets WM_ENDSESSION; the setup finds the programs by it
+/// (`running`), also those of older versions: it stays.
+#[cfg(windows)]
+pub const CLASS: &str = "PaxonNTSession";
+
 /// The longest a session end waits for the program.
 #[cfg_attr(not(windows), allow(dead_code))]
 const WAIT_AT_MOST: Duration = Duration::from_secs(30);
@@ -207,7 +212,7 @@ mod sys {
             SetConsoleCtrlHandler(Some(on_console), 1);
         }
         let _ = std::thread::Builder::new().name("session".into()).spawn(|| {
-            let class: Vec<u16> = "PaxonNTSession".encode_utf16().chain([0]).collect();
+            let class: Vec<u16> = super::CLASS.encode_utf16().chain([0]).collect();
             let title: Vec<u16> = [0].to_vec();
             // SAFETY: NUL-terminated strings that outlive the window; a plain message loop
             unsafe {

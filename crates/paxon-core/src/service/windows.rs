@@ -681,6 +681,11 @@ fn task_status() -> Option<String> {
     schtasks(&["/Query", "/TN", TASK_NAME, "/FO", "LIST"]).ok().map(|t| t.trim().to_string())
 }
 
+/// Starts the core of the user's task now.
+pub fn run_task() -> Result<(), String> {
+    schtasks(&["/Run", "/TN", TASK_NAME]).map(|_| ())
+}
+
 fn install_task(setup: &Setup) -> Result<String, String> {
     let user = this_user().ok_or("no user name (USERNAME)")?;
     let xml = setup.windows_task_xml(&user);
@@ -693,6 +698,6 @@ fn install_task(setup: &Setup) -> Result<String, String> {
     let created = schtasks(&["/Create", "/TN", TASK_NAME, "/XML", &f, "/F"]);
     let _ = std::fs::remove_file(&file);
     created?;
-    schtasks(&["/Run", "/TN", TASK_NAME])?;
+    run_task()?;
     Ok(format!("task \"{TASK_NAME}\" set up: the core starts at each logon of {user}, now too"))
 }

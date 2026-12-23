@@ -450,7 +450,9 @@ are small starters (features `paxon/shared`, `paxon-core/shared`) of `paxon_nt.d
 `paxon-shared`), which holds the window and the core once, with the forms, fonts and sounds,
 and runs in their process. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 lists them. The option to set up the core as a service and its firewall rule are described
-under "Window and core"; while the window or a core it started runs, the setup waits.
+under "Window and core". A running window or core ends by itself for the installation, its
+settings and links kept (`paxon-core --close-running`); afterwards a core that ran without a
+window runs again, and a window with the last page of the setup ("Run Paxon" is ticked then).
 
 **Linux** needs `libasound2-dev` for sound (`--no-audio` builds a silent program), `dpkg-deb`
 for the .deb (`dpkg-shlibdeps` from `dpkg-dev` fills in library versions); `cargo build`

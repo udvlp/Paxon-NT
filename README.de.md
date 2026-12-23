@@ -481,8 +481,10 @@ Starter (Features `paxon/shared`, `paxon-core/shared`) von `paxon_nt.dll` (Crate
 die Fenster und Core einmal enthält, mit den Formularen, Schriften und Klängen, und in ihrem
 Prozess läuft. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 listet sie auf. Die Option, den Core als Dienst einzurichten, und seine Firewall-Regel stehen
-unter „Fenster und Core“; solange das Fenster oder ein von ihm gestarteter Core läuft, wartet
-das Setup.
+unter „Fenster und Core“. Ein laufendes Fenster oder ein laufender Core wird für die Installation
+von selbst beendet, Einstellungen und Links bleiben erhalten (`paxon-core --close-running`);
+danach läuft ein Core, der ohne Fenster lief, wieder, und ein Fenster mit der letzten Seite des
+Setups („Paxon ausführen“ ist dann angehakt).
 
 **Linux** braucht `libasound2-dev` für Klang (`--no-audio` baut ein stummes Programm) und
 `dpkg-deb` für das .deb (`dpkg-shlibdeps` aus `dpkg-dev` trägt die Bibliotheksversionen ein);
