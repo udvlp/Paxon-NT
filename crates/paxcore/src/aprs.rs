@@ -139,9 +139,15 @@ fn coordinate(s: &[u8], deg: usize) -> Option<f64> {
 /// "/5L!!<*e7>7P[": symbol table, base-91 latitude and longitude, symbol, course/speed or
 /// altitude, type.
 fn compressed_position(d: &[u8]) -> Option<(Position, &[u8])> {
-    if d.len() < 13 || !symbol_table(d[0]) {
+    if d.len() < 13 {
         return None;
     }
+    // a digit as overlay is a letter here, as a plain position starts with a digit
+    let table = match d[0] {
+        b @ b'a'..=b'j' => b - b'a' + b'0',
+        b if symbol_table(b) => b,
+        _ => return None,
+    };
     let y = base91(&d[1..5])?;
     let x = base91(&d[5..9])?;
     let lat = 90.0 - y as f64 / 380926.0;
@@ -150,8 +156,7 @@ fn compressed_position(d: &[u8]) -> Option<(Position, &[u8])> {
         return None;
     }
     let (c, s, ty) = (d[10], d[11], d[12]);
-    let mut pos =
-        Position { lat, lon, table: d[0], symbol: d[9], course_speed: None, altitude: None };
+    let mut pos = Position { lat, lon, table, symbol: d[9], course_speed: None, altitude: None };
     if c != b' ' && (33..=123).contains(&c) && (33..=123).contains(&s) && (33..=123).contains(&ty) {
         let (c, s) = ((c - 33) as i32, (s - 33) as i32);
         if (ty - 33) & 0x18 == 0x10 {
@@ -292,28 +297,49 @@ fn message(say: Words, d: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let body = &d[10..];
-    let id = |s: &[u8]| String::from_utf8_lossy(s).trim().to_string();
-    if let Some(n) = body.strip_prefix(b"ack") {
-        return Some(word(say, Aprs::Ack { to, id: id(n) }).into_bytes());
-    }
-    if let Some(n) = body.strip_prefix(b"rej") {
-        return Some(word(say, Aprs::Reject { to, id: id(n) }).into_bytes());
-    }
-    let (text, number) = match body.iter().rposition(|&b| b == b'{') {
-        Some(i) => (&body[..i], Some(id(&body[i + 1..]))),
+    let numbered = body
+        .iter()
+        .rposition(|&b| b == b'{')
+        .and_then(|i| Some((&body[..i], message_number(&body[i + 1..])?)));
+    let (text, number) = match numbered {
+        Some((text, number)) => (text, Some(number)),
         None => (body, None),
     };
+    // (what follows "}" in an acknowledgement only repeats the number it answers)
+    if let Some((id, _)) = text.strip_prefix(b"ack").and_then(message_number) {
+        return Some(word(say, Aprs::Ack { to, id }).into_bytes());
+    }
+    if let Some((id, _)) = text.strip_prefix(b"rej").and_then(message_number) {
+        return Some(word(say, Aprs::Reject { to, id }).into_bytes());
+    }
     let mut head = match to.strip_prefix("BLN") {
         Some(n) => word(say, Aprs::Bulletin(n.to_string())),
         None => word(say, Aprs::Message(to.clone())),
     };
-    if let Some(n) = number.filter(|n| !n.is_empty()) {
-        head.push_str(&format!(" ({})", word(say, Aprs::MessageNumber(n))));
+    if let Some((n, acked)) = number {
+        let mut words = word(say, Aprs::MessageNumber(n));
+        if let Some(acked) = acked {
+            words.push_str(&format!(", {}", word(say, Aprs::ReplyAck(acked))));
+        }
+        head.push_str(&format!(" ({words})"));
     }
     let mut out = head.into_bytes();
     out.extend_from_slice(SEP);
     out.extend_from_slice(text);
     Some(out)
+}
+
+/// The number at the end of a message, "12" (1 to 5 letters or digits), and in the form
+/// "12}34" (or "12}") the message of the other station it acknowledges. `None`: `s` is no
+/// number but text. Some radios add a carriage return.
+fn message_number(s: &[u8]) -> Option<(String, Option<String>)> {
+    let s = std::str::from_utf8(s.trim_ascii_end()).ok()?;
+    let (number, acked) = s.split_once('}').unwrap_or((s, ""));
+    let alphanumeric = |s: &str| s.bytes().all(|b| b.is_ascii_alphanumeric());
+    if number.is_empty() || s.len() > 5 || !alphanumeric(number) || !alphanumeric(acked) {
+        return None;
+    }
+    Some((number.to_string(), (!acked.is_empty()).then(|| acked.to_string())))
 }
 
 /// ";NAME_____*DDHHMMzPOSITION": an object, alive (`*`) or killed (`_`).
@@ -389,7 +415,8 @@ struct Weather<'a> {
 }
 
 /// Reads "ddd/sss" (wind direction/speed, if `wind` is not given otherwise) and the fields g, t,
-/// r, p, P, h, b (and c, s of the positionless report) of the APRS weather report.
+/// r, p, P, h, b of the APRS weather report. `s` is the wind speed after the wind direction
+/// `c` (the positionless report), else the snowfall.
 fn weather<'a>(
     say: Words,
     d: &'a [u8],
@@ -401,6 +428,12 @@ fn weather<'a>(
         let s = std::str::from_utf8(s).ok()?;
         s.trim().parse().ok()
     };
+    let inches = |s: &[u8]| -> Option<f64> {
+        let s = std::str::from_utf8(s).ok()?.trim();
+        s.bytes().all(|b| b.is_ascii_digit() || b == b'.').then(|| s.parse().ok())?
+    };
+    let mut snow = None;
+    let mut wind_speed_next = false;
     let (mut gust, mut temp, mut rain, mut hum, mut press) = (None, None, None, None, None);
     let (mut dir, mut speed) = wind.take().unwrap_or((None, None));
     while let Some(&c) = d.first() {
@@ -414,12 +447,23 @@ fn weather<'a>(
             break;
         }
         let v = field(&d[1..=len]);
+        if c == b's' && !wind_speed_next && inches(&d[1..=len]).is_some() {
+            snow = inches(&d[1..=len]);
+            d = &d[len + 1..];
+            continue;
+        }
         if v.is_none() && !d[1..=len].iter().all(|&b| b == b'.' || b == b' ') {
             break;
         }
         match c {
-            b'c' => dir = v,
-            b's' => speed = v,
+            b'c' => {
+                dir = v;
+                wind_speed_next = true;
+            }
+            b's' => {
+                speed = if wind_speed_next { v } else { speed };
+                wind_speed_next = false;
+            }
             b'g' => gust = v,
             b't' => temp = v,
             b'r' => rain = v,
@@ -445,6 +489,9 @@ fn weather<'a>(
     }
     if let Some(r) = rain {
         parts.push(word(say, Aprs::Rain(r as f64 * 0.254)));
+    }
+    if let Some(s) = snow {
+        parts.push(word(say, Aprs::Snow(s * 2.54)));
     }
     if let Some(h) = hum {
         let h = format!("{} %", if h == 0 { 100 } else { h });
@@ -473,6 +520,9 @@ fn describe(say: Words, head: String, pos: &Position, comment: &[u8]) -> Vec<u8>
             let n = |s: &[u8]| std::str::from_utf8(s).ok()?.trim().parse::<i64>().ok();
             wind = Some((n(&comment[0..3]), n(&comment[4..7])));
             comment = &comment[7..];
+        } else if let Some((course, kmh)) = pos.course_speed {
+            // a compressed position has the wind in its course and speed
+            parts.push(word(say, Aprs::Wind { direction: course.into(), kmh }));
         }
         let w = weather(say, comment, wind);
         parts.extend(w.parts);
@@ -597,6 +647,14 @@ mod tests {
         let l = line("APRS", "=/5L!!<*e7>7P[").unwrap();
         assert!(l.starts_with("Position 49°30.00'N 72°45.00'W (FN"), "{l}");
         assert!(l.contains("Kurs 88°, 67 km/h"), "{l}");
+        // a digit as overlay is a letter there, and only there
+        let l = line("APRS", "=d5L!!<*e7{7P[").unwrap();
+        assert!(l.contains("Symbol 3{"), "{l}");
+        assert_eq!(line("APRS", "=k5L!!<*e7>7P["), None);
+        // a weather station has its wind there
+        let l = line("APRS", "=/5L!!<*e7_7P[g005t077").unwrap();
+        assert!(l.contains("Wetterstation, Wind 88° 67 km/h, Böen 8 km/h, 25 °C"), "{l}");
+        assert_eq!(line("APRS", "!4903.50Nd07201.75W-"), None);
     }
 
     #[test]
@@ -624,6 +682,21 @@ mod tests {
             Some("Rundspruch 1 \u{2013} Treffen am Samstag")
         );
         assert_eq!(line("APRS", ":kurz:x"), None);
+        // with an acknowledgement of the other station's message, and the answer to that
+        for (info, shown) in [
+            ("Hallo{12}34", "Nachricht an DG1FAZ (Nr. 12, bestätigt Nr. 34) \u{2013} Hallo"),
+            ("Hallo{12}", "Nachricht an DG1FAZ (Nr. 12) \u{2013} Hallo"),
+            ("Hallo{84\r", "Nachricht an DG1FAZ (Nr. 84) \u{2013} Hallo"),
+            ("ack12}34", "Bestätigung an DG1FAZ für Nr. 12"),
+            ("rej12", "Ablehnung an DG1FAZ für Nr. 12"),
+            // text that only looks like it
+            ("rejected your idea", "Nachricht an DG1FAZ \u{2013} rejected your idea"),
+            ("ack", "Nachricht an DG1FAZ \u{2013} ack"),
+            ("siehe {xyz} oben", "Nachricht an DG1FAZ \u{2013} siehe {xyz} oben"),
+            ("a{123456", "Nachricht an DG1FAZ \u{2013} a{123456"),
+        ] {
+            assert_eq!(line("APRS", &format!(":DG1FAZ   :{info}")).as_deref(), Some(shown));
+        }
     }
 
     #[test]
@@ -640,6 +713,15 @@ mod tests {
         assert!(w.contains("Luftfeuchte 50 %, Luftdruck 1013,2 hPa"), "{w}");
         let p = line("APRS", "_10090556c220s004g005t077").unwrap();
         assert!(p.starts_with("Wetter, Wind 220° 6 km/h"), "{p}");
+        // `s` after the wind is the snowfall in inches
+        let w = line("APRS", "!4903.50N/07201.75W_220/004g005t030s012").unwrap();
+        assert!(w.contains("Wind 220° 6 km/h"), "{w}");
+        assert!(w.ends_with("Schnee 30,5 cm in 24 h"), "{w}");
+        let p = line("APRS", "_10090556c220s004g005t030s1.5").unwrap();
+        assert!(p.contains("Wind 220° 6 km/h"), "{p}");
+        assert!(p.ends_with("Schnee 3,8 cm in 24 h"), "{p}");
+        let p = line("APRS", "_10090556c...s...g005t030s...").unwrap();
+        assert_eq!(p, "Wetter, Böen 8 km/h, -1 °C");
         let t = line("APRS", "}DB0ABC>APRS,TCPIP*:>Gateway").unwrap();
         assert_eq!(t, "weitergeleitet von DB0ABC \u{2013} Status \u{2013} Gateway");
     }

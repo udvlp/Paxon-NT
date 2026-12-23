@@ -65,6 +65,8 @@ pub enum Aprs {
     Message(String),
     /// The number of a message.
     MessageNumber(String),
+    /// The message acknowledges this one of the other station.
+    ReplyAck(String),
     /// The acknowledgement to `to` for message `id`.
     Ack {
         to: String,
@@ -92,6 +94,8 @@ pub enum Aprs {
     Temperature(i64),
     /// mm in the last hour.
     Rain(f64),
+    /// cm of snow in the last 24 hours.
+    Snow(f64),
     /// "50 %".
     Humidity(String),
     /// hPa.
@@ -227,6 +231,7 @@ impl fmt::Display for Aprs {
             Aprs::Named(s) => f.write_str(s.german()),
             Aprs::Message(to) => write!(f, "Nachricht an {to}"),
             Aprs::MessageNumber(n) => write!(f, "Nr. {n}"),
+            Aprs::ReplyAck(n) => write!(f, "bestätigt Nr. {n}"),
             Aprs::Ack { to, id } => write!(f, "Bestätigung an {to} für Nr. {id}"),
             Aprs::Reject { to, id } => write!(f, "Ablehnung an {to} für Nr. {id}"),
             Aprs::Bulletin(n) => write!(f, "Rundspruch {n}"),
@@ -237,6 +242,7 @@ impl fmt::Display for Aprs {
             Aprs::Gust(kmh) => write!(f, "Böen {kmh} km/h"),
             Aprs::Temperature(c) => write!(f, "{c} °C"),
             Aprs::Rain(mm) => write!(f, "Regen {} mm in 1 h", decimal(*mm)),
+            Aprs::Snow(cm) => write!(f, "Schnee {} cm in 24 h", decimal(*cm)),
             Aprs::Humidity(h) => write!(f, "Luftfeuchte {h}"),
             Aprs::Pressure(hpa) => write!(f, "Luftdruck {} hPa", decimal(*hpa)),
             Aprs::ThirdParty(src) => write!(f, "weitergeleitet von {src}"),
