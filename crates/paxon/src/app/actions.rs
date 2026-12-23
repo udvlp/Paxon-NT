@@ -111,6 +111,8 @@ pub(super) struct Ui {
     pub(super) find: super::inspect::Find,
     /// View › Link inspector while it is open.
     pub(super) inspector: Option<super::inspect::Inspector>,
+    /// Asks how the soundmodems receive while a window shows it.
+    pub(super) signal: super::signal::Asking,
     /// The band over the consoles while the core on another computer is not reached.
     pub(super) link_band: super::link_band::LinkBand,
     /// How the core the window works with runs, as it told it.
@@ -189,6 +191,7 @@ impl Ui {
             core_service: Default::default(),
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
+            signal: super::signal::Asking::default(),
             link_band: Default::default(),
             core_state: Default::default(),
         }

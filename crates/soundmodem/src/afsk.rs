@@ -20,7 +20,7 @@
 //! parameters were tuned on the WA8LMF TNC Test CD (`tests::tune_cd`).
 
 use crate::clock::BitClock;
-use crate::decoders::Decoders;
+use crate::decoders::{Decoders, Found};
 use crate::filter::{
     Decimator, Fir, Oscillator, Window, bandpass, lowpass, odd_taps, root_raised_cosine,
 };
@@ -158,10 +158,10 @@ impl Slicer {
         soft
     }
 
-    fn push(&mut self, m: f32, s: f32, frame: &mut impl FnMut(Vec<u8>, u32)) {
+    fn push(&mut self, m: f32, s: f32, found: &mut Vec<Found>) {
         let soft = self.soft(m, s);
         if let Some(level) = self.clock.push(soft) {
-            self.decoders.push(level, level, frame);
+            self.decoders.push(level, level, found);
         }
     }
 
@@ -279,8 +279,8 @@ impl Afsk {
         Afsk { decimator, bandpass: params.bandpass.map(band), paths }
     }
 
-    /// The next sample; the frames it completes go to `frame`.
-    pub(crate) fn push(&mut self, x: f32, frame: &mut impl FnMut(Vec<u8>, u32)) {
+    /// The next sample; the frames it completes go to `found`.
+    pub(crate) fn push(&mut self, x: f32, found: &mut Vec<Found>) {
         let raw = match &mut self.decimator {
             Some(d) => match d.push(x) {
                 Some(x) => x,
@@ -299,7 +299,7 @@ impl Afsk {
             };
             let (m, s) = path.correlator.push(x);
             for slicer in &mut path.slicers {
-                slicer.push(m, s, frame);
+                slicer.push(m, s, found);
             }
         }
     }
@@ -308,6 +308,12 @@ impl Afsk {
     /// every further slicer, add to false alarms in noise.
     pub(crate) fn dcd(&self) -> bool {
         self.paths.first().is_some_and(|p| p.slicers.iter().any(|s| s.clock.dcd()))
+    }
+
+    /// How regular the bits come ([`BitClock::regularity`]), of the first path's best slicer.
+    pub(crate) fn regularity(&self) -> f32 {
+        let slicers = self.paths.first().map(|p| p.slicers.as_slice()).unwrap_or_default();
+        slicers.iter().map(|s| s.clock.regularity()).fold(0.0, f32::max)
     }
 
     pub(crate) fn reset(&mut self) {

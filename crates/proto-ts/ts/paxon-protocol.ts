@@ -176,6 +176,8 @@ export type Command =
 	| { t: 'SetCharset'; channel: ChannelNo; charset: Charset }
 	/** Asks for the figures of the link on `channel` (`Event::LinkStats`). */
 	| { t: 'LinkStats'; request: RequestId; channel: ChannelNo }
+	/** Asks how the modem of `port` receives (`Event::SignalStats`). */
+	| { t: 'SignalStats'; request: RequestId; port: PortId }
 	/**
 	 * The ports of the devices in the order of the device list (None: a device without a
 	 * port): the monitor shows a port by its place there (renumbered when devices
@@ -1169,6 +1171,11 @@ export type Event =
 	| { t: 'LinkStatus'; channel: ChannelNo; status: LinkStatus }
 	/** Answer to `Command::LinkStats`; None: no connection on the channel. */
 	| { t: 'LinkStats'; request: RequestId; channel: ChannelNo; stats: LinkStats | null }
+	/**
+	 * Answer to `Command::SignalStats`; None: the device does not run, or is no modem that
+	 * tells (only the soundmodem does).
+	 */
+	| { t: 'SignalStats'; request: RequestId; port: PortId; stats: SignalStats | null }
 	/** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
 	| { t: 'ConnectResult'; request: RequestId; channel: number; result: ConnectError | null }
 	| { t: 'Connected'; channel: ChannelNo; outgoing: boolean }
@@ -1458,6 +1465,27 @@ export interface LinkStats {
 	l2: L2Stats | null;
 }
 
+/** What the soundmodem hears, and what came of it since the device started. */
+export interface SignalStats {
+	/**
+	 * The peak of the recording in the last moment, in dB below the end of the sound card's
+	 * range: 0 at most, -99 for silence.
+	 */
+	level: number;
+	/** It was too strong for the sound card. */
+	clipped: boolean;
+	/** The modem hears a signal of its mode (DCD). */
+	dcd: boolean;
+	/** Frames received, the corrected ones included. */
+	frames: number;
+	/** Frames only FX.25 or IL2P got whole. */
+	corrected: number;
+	/** Frames damaged on the air: known by their addresses, but lost. */
+	damaged: number;
+	/** The last frame received. */
+	last: HeardFrame | null;
+}
+
 /** Why a connect was not started. */
 export type ConnectError =
 	/** Invalid call or path. */
@@ -1658,6 +1686,19 @@ export interface L2Stats {
 	rejects: number;
 	/** The other station is a DAMA master. */
 	dama: boolean;
+}
+
+/** How a frame came in. */
+export interface HeardFrame {
+	/** The callsign of the station heard: the last digipeater, else the source. */
+	from: string;
+	/** As `SignalStats::level`, while it came. */
+	level: number;
+	clipped: boolean;
+	/** How clean its bits were, in percent. */
+	quality: number;
+	/** The bytes the error correction has corrected. */
+	corrected: number;
 }
 
 /** An AX.25 interface of the kernel. */

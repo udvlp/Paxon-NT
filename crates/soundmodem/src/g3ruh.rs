@@ -5,7 +5,7 @@
 //! own): the receiver hands it the bits as decided.
 
 use crate::clock::BitClock;
-use crate::decoders::Decoders;
+use crate::decoders::{Decoders, Found};
 use crate::filter::{Fir, lowpass, odd_taps};
 
 /// The cutoff of the receive filter as a part of the baud rate, its length in bits.
@@ -64,17 +64,21 @@ impl G3ruh {
         }
     }
 
-    pub(crate) fn push(&mut self, x: f32, frame: &mut impl FnMut(Vec<u8>, u32)) {
+    pub(crate) fn push(&mut self, x: f32, found: &mut Vec<Found>) {
         let y = self.filter.push(x);
         self.mean += self.alpha * (y - self.mean);
         let Some(level) = self.clock.push(y - self.mean) else { return };
         // IL2P has its own scrambler and goes without G3RUH's
         let line = self.scrambler.descramble(level);
-        self.decoders.push(level, line, frame);
+        self.decoders.push(level, line, found);
     }
 
     pub(crate) fn dcd(&self) -> bool {
         self.clock.dcd()
+    }
+
+    pub(crate) fn regularity(&self) -> f32 {
+        self.clock.regularity()
     }
 
     pub(crate) fn reset(&mut self) {

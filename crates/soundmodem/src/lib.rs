@@ -26,9 +26,14 @@ mod fx25;
 mod g3ruh;
 pub mod hdlc;
 mod il2p;
+mod meter;
 mod modulator;
 mod rs;
 
+use std::collections::VecDeque;
+
+use decoders::Found;
+pub use meter::{Level, Meter};
 pub use modulator::Modulator;
 
 /// The modes of the modem.
@@ -120,6 +125,36 @@ const SAME_FRAME_BITS: u64 = 64;
 /// The most bits an FX.25 block delivers its frame after the frame's end.
 const MAX_LAG_BITS: u64 = 255 * 8;
 
+/// A frame received, with how it came in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    /// AX.25 without flags and FCS.
+    pub frame: Vec<u8>,
+    /// The level of the recording while the frame came.
+    pub level: Level,
+    /// How regular the bits of the frame came, in percent: a clean signal has about 100, one
+    /// hardly decoded little.
+    pub quality: u8,
+    /// The bytes the error correction (FX.25, IL2P) has corrected.
+    pub corrected: usize,
+}
+
+/// A frame decoded, with the samples between which it came.
+#[derive(Debug, Clone)]
+struct Recent {
+    frame: Vec<u8>,
+    start: u64,
+    end: u64,
+}
+
+/// A frame damaged on the air, by the sample at which it began.
+#[derive(Debug, Clone, Copy)]
+struct Damaged {
+    start: u64,
+    /// Counted in [`Demodulator::damaged`].
+    counted: bool,
+}
+
 /// Takes samples from the sound card and returns the frames in them.
 #[derive(Debug, Clone)]
 pub struct Demodulator {
@@ -128,10 +163,17 @@ pub struct Demodulator {
     inner: Inner,
     /// Samples so far.
     samples: u64,
-    /// The frames of the last [`SAME_FRAME_BITS`] with the sample at which each came.
-    recent: Vec<(Vec<u8>, u64)>,
+    /// The last frames, for as long as another slicer may still deliver them.
+    recent: Vec<Recent>,
     /// [`SAME_FRAME_BITS`] in samples.
     same: u64,
+    meter: Meter,
+    /// Frames a slicer found damaged and none whole so far, for as long as another may still
+    /// decode them.
+    broken: VecDeque<Damaged>,
+    damaged: u32,
+    /// What the slicers found with the last sample.
+    found: Vec<Found>,
 }
 
 impl Demodulator {
@@ -162,7 +204,18 @@ impl Demodulator {
             None => Inner::G3ruh(Box::new(g3ruh::G3ruh::new(baud, rate, crc))),
         };
         let same = SAME_FRAME_BITS * u64::from(fs) / u64::from(mode.baud());
-        Demodulator { mode, fs, inner, samples: 0, recent: Vec::new(), same }
+        Demodulator {
+            mode,
+            fs,
+            inner,
+            samples: 0,
+            recent: Vec::new(),
+            same,
+            meter: Meter::new(fs),
+            broken: VecDeque::new(),
+            damaged: 0,
+            found: Vec::new(),
+        }
     }
 
     pub fn mode(&self) -> Mode {
@@ -176,23 +229,94 @@ impl Demodulator {
     /// Takes `samples`; each frame decoded goes to `frame` (once, also when several slicers
     /// decode it).
     pub fn process(&mut self, samples: &[f32], mut frame: impl FnMut(Vec<u8>)) {
-        let Demodulator { inner, samples: count, recent, same, .. } = self;
+        self.process_heard(samples, |h| frame(h.frame));
+    }
+
+    /// As [`Demodulator::process`], with how each frame came in.
+    pub fn process_heard(&mut self, samples: &[f32], mut frame: impl FnMut(Heard)) {
         for &x in samples {
-            *count += 1;
-            let now = *count;
-            let mut take = |f: Vec<u8>, lag: u32| {
-                let at = now.saturating_sub(u64::from(lag) * *same / SAME_FRAME_BITS);
-                recent.retain(|(_, t)| now - t <= *same * (1 + MAX_LAG_BITS / SAME_FRAME_BITS));
-                if !recent.iter().any(|(r, t)| *r == f && t.abs_diff(at) <= *same) {
-                    recent.push((f.clone(), at));
-                    frame(f);
+            self.samples += 1;
+            self.meter.push(x);
+            let mut found = std::mem::take(&mut self.found);
+            match &mut self.inner {
+                Inner::Afsk(a) => a.push(x, &mut found),
+                Inner::G3ruh(g) => g.push(x, &mut found),
+            }
+            for f in found.drain(..) {
+                if let Some(h) = self.take(f) {
+                    frame(h);
                 }
-            };
-            match inner {
-                Inner::Afsk(a) => a.push(x, &mut take),
-                Inner::G3ruh(g) => g.push(x, &mut take),
+            }
+            self.found = found;
+        }
+        self.count_damaged();
+    }
+
+    /// `bits` at the baud rate in samples.
+    fn length(&self, bits: u32) -> u64 {
+        u64::from(bits) * self.same / SAME_FRAME_BITS
+    }
+
+    /// What a slicer has found: a frame none has had yet.
+    fn take(&mut self, found: Found) -> Option<Heard> {
+        let now = self.samples;
+        let same = self.same;
+        match found {
+            Found::Damaged { bits } => {
+                let start = now.saturating_sub(self.length(bits));
+                // (a frame that another slicer has decoded began where `recent` says)
+                let known = self.broken.iter().any(|d| d.start.abs_diff(start) <= same)
+                    || self.recent.iter().any(|r| r.start.abs_diff(start) <= same);
+                if !known {
+                    self.broken.push_back(Damaged { start, counted: false });
+                }
+                None
+            }
+            Found::Frame { frame, corrected, bits, lag } => {
+                let end = now.saturating_sub(self.length(lag));
+                let start = end.saturating_sub(self.length(bits));
+                // decoded all the same
+                if let Some(i) = self.broken.iter().position(|d| d.start.abs_diff(start) <= same) {
+                    let was = self.broken.remove(i);
+                    self.damaged -= u32::from(was.is_some_and(|d| d.counted));
+                }
+                let kept = same * (1 + MAX_LAG_BITS / SAME_FRAME_BITS);
+                self.recent.retain(|r| now - r.end <= kept);
+                if self.recent.iter().any(|r| r.frame == frame && r.end.abs_diff(end) <= same) {
+                    return None;
+                }
+                self.recent.push(Recent { frame: frame.clone(), start, end });
+                // from the regularity at which hardly a frame comes whole to that of a signal
+                // without noise (the figures of the tests)
+                let (regularity, none, clean) = match &self.inner {
+                    Inner::Afsk(a) => (a.regularity(), 0.5, 0.92),
+                    Inner::G3ruh(g) => (g.regularity(), 0.45, 0.82),
+                };
+                let part = ((regularity - none) / (clean - none)).clamp(0.0, 1.0);
+                let quality = (100.0 * part).round() as u8;
+                Some(Heard { frame, level: self.meter.since(now - start), quality, corrected })
             }
         }
+    }
+
+    /// Counts the damaged frames once the signal is over: until then another slicer may
+    /// still come to the end of them.
+    fn count_damaged(&mut self) {
+        let over = !self.dcd();
+        let kept = self.length((hdlc::MAX_FRAME as u32 + 255) * 10);
+        for d in &mut self.broken {
+            if !d.counted && (over || self.samples - d.start > kept) {
+                d.counted = true;
+                self.damaged += 1;
+            }
+        }
+        self.broken.retain(|d| self.samples - d.start <= kept);
+    }
+
+    /// Frames damaged on the air so far: known by their addresses, but no slicer and no error
+    /// correction got them whole.
+    pub fn damaged(&self) -> u32 {
+        self.damaged
     }
 
     /// A signal of the mode is on the channel (data carrier detect).
@@ -210,6 +334,7 @@ impl Demodulator {
             Inner::G3ruh(g) => g.reset(),
         }
         self.recent.clear();
+        self.broken.clear();
     }
 }
 

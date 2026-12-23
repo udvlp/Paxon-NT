@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::api::SignalStats;
 use crate::core::Input;
 use crate::ids::PortId;
 
@@ -141,6 +142,11 @@ impl PortSink {
     /// (false): layer 2 does not count that time for the answer to them.
     pub fn waiting(&self, on: bool) -> bool {
         self.put(Input::Waiting { port: self.port, generation: self.generation, on })
+    }
+
+    /// How the modem of the port receives, for whoever asks ([`crate::Command::SignalStats`]).
+    pub fn signal(&self, stats: SignalStats) -> bool {
+        self.put(Input::Signal { port: self.port, generation: self.generation, stats })
     }
 
     /// A change of the status the port wants to show (e.g. "Init" while a TNC starts), with

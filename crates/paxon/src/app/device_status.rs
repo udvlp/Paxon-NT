@@ -81,6 +81,7 @@ impl App {
         let id = self.dialogs.show(cx, form, DeviceStatusDialog);
         self.ui.device_status = Some(id);
         self.fill_device_status(cx);
+        self.signal_wake(cx);
     }
 
     /// The device status: a line per device with its parameters and state.
@@ -95,6 +96,20 @@ impl App {
         }
         if let Some(root) = cx.get(id) {
             self.update_device_menu(root);
+        }
+    }
+
+    /// The states of the devices anew, the list otherwise as it is (its selection too).
+    pub(super) fn device_status_signals(&self, cx: &mut Context) {
+        let Some(id) = self.ui.device_status else { return };
+        let rows = crate::device_page::status_rows(
+            &self.config.devices,
+            self.model.ports.device_context(self.core.drives_agwpe()),
+        );
+        if let Some(lv) = cx.get(id).and_then(|r| r.find_list_mut(dev_status::DEVICE_LIST)) {
+            for (old, new) in lv.rows.iter_mut().zip(rows) {
+                old.cells = new.cells;
+            }
         }
     }
 

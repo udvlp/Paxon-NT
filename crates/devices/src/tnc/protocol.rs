@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use crate::line::Peers;
-use crate::{AgwpeFault, Detail, DeviceStatus};
+use crate::{AgwpeFault, Detail, DeviceStatus, SignalStats};
 
 /// What a protocol step produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -16,6 +16,8 @@ pub struct Output {
     pub frames: Vec<Vec<u8>>,
     /// A new device status.
     pub status: Option<(DeviceStatus, Detail)>,
+    /// How the modem receives (the soundmodem).
+    pub signal: Option<SignalStats>,
     /// Notes for the debug log.
     pub debug: Vec<String>,
     /// The connection is of no use: the device thread closes it and opens it again (AGWPE).

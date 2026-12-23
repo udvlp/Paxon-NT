@@ -24,6 +24,11 @@ const DCD_ON: i32 = 32;
 const DCD_OFF: i32 = 12;
 const SCORE_MAX: i32 = 64;
 
+/// The mean distance of the transitions from where they belong (in bits) that noise gives,
+/// and over how many transitions the mean of a signal goes.
+const NOISE_JITTER: f32 = 0.25;
+const JITTER_TRANSITIONS: f32 = 96.0;
+
 #[derive(Debug, Clone)]
 pub(crate) struct BitClock {
     /// Phase advance per sample: baud rate / sample rate, as set and as followed.
@@ -39,6 +44,10 @@ pub(crate) struct BitClock {
     max_run: u32,
     score: i32,
     dcd: bool,
+    /// The mean distance of the last transitions from where they belong, in bits, and over how
+    /// many it goes: a new signal starts it anew.
+    jitter: f32,
+    counted: f32,
 }
 
 impl BitClock {
@@ -54,6 +63,8 @@ impl BitClock {
             max_run,
             score: 0,
             dcd: false,
+            jitter: NOISE_JITTER,
+            counted: 0.0,
         }
     }
 
@@ -91,6 +102,8 @@ impl BitClock {
     fn transition(&mut self, error: f32) {
         self.run = 0;
         let e = error.abs();
+        self.counted = (self.counted + 1.0).min(JITTER_TRANSITIONS);
+        self.jitter += (e - self.jitter) / self.counted;
         if e < DCD_GOOD {
             self.add(SCORE_GOOD);
         } else if e > DCD_BAD {
@@ -101,6 +114,9 @@ impl BitClock {
     fn add(&mut self, n: i32) {
         self.score = (self.score + n).clamp(0, SCORE_MAX);
         if self.score >= DCD_ON {
+            if !self.dcd {
+                self.counted = 0.0;
+            }
             self.dcd = true;
         } else if self.score < DCD_OFF && self.dcd {
             // the next signal comes from another sender with a clock of its own
@@ -114,7 +130,14 @@ impl BitClock {
         self.dcd
     }
 
+    /// How well the transitions of the last bits kept the rhythm: 1 all of them where they
+    /// belong, 0 as noise.
+    pub(crate) fn regularity(&self) -> f32 {
+        (1.0 - self.jitter / NOISE_JITTER).clamp(0.0, 1.0)
+    }
+
     pub(crate) fn reset(&mut self) {
+        (self.jitter, self.counted) = (NOISE_JITTER, 0.0);
         self.step = self.nominal;
         self.phase = 0.0;
         self.last = 0.0;

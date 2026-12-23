@@ -110,9 +110,10 @@ fn command_kind(c: &Command) -> usize {
         Command::SendTextKey { .. } => 46,
         Command::TextKeys { .. } => 47,
         Command::SetPush { .. } => 48,
+        Command::SignalStats { .. } => 49,
     }
 }
-const COMMANDS: usize = 49;
+const COMMANDS: usize = 50;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -162,9 +163,10 @@ fn event_kind(e: &Event) -> usize {
         Event::UpdateProgram { .. } => 42,
         Event::CoreState { .. } => 43,
         Event::TextKeys { .. } => 44,
+        Event::SignalStats { .. } => 45,
     }
 }
-const EVENTS: usize = 45;
+const EVENTS: usize = 46;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -469,6 +471,7 @@ fn commands() -> Vec<Command> {
             }),
         },
         Command::SetPush { push: None },
+        Command::SignalStats { request, port: PortId(2) },
         Command::Unknown,
     ]
 }
@@ -617,6 +620,26 @@ fn events() -> Vec<Event> {
         },
         Event::TextKeys { request, channel: ch(2), keys: vec![1, 2, 0] },
         Event::TextKeys { request, channel: ch(3), keys: vec![] },
+        Event::SignalStats {
+            request,
+            port: PortId(2),
+            stats: Some(paxcore::SignalStats {
+                level: -12,
+                clipped: false,
+                dcd: true,
+                frames: 120,
+                corrected: 3,
+                damaged: 2,
+                last: Some(paxcore::HeardFrame {
+                    from: "DB0ABC-1".into(),
+                    level: -9,
+                    clipped: true,
+                    quality: 87,
+                    corrected: 4,
+                }),
+            }),
+        },
+        Event::SignalStats { request, port: PortId(3), stats: None },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

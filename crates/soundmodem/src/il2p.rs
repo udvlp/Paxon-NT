@@ -10,6 +10,7 @@
 //! computed. The header of type 1 holds the two addresses, control and PID of most frames in
 //! compressed form; any other frame goes whole into the payload (type 0).
 
+use crate::decoders::Found;
 use crate::hdlc;
 use crate::rs::Code;
 
@@ -302,7 +303,7 @@ enum State {
     /// Collecting the header.
     Header,
     /// Collecting the payload blocks, then the CRC.
-    Payload { header: Vec<u8>, length: usize, count: usize },
+    Payload { header: Vec<u8>, length: usize, count: usize, corrected: usize },
 }
 
 /// Finds IL2P packets in the bits from the air (as sliced: no NRZI) and returns their frames.
@@ -317,6 +318,8 @@ pub(crate) struct Receiver {
     bytes: Vec<u8>,
     byte: u8,
     nbits: u32,
+    /// Bits of the packet so far, the sync word included.
+    bits: u32,
 }
 
 impl Receiver {
@@ -329,11 +332,12 @@ impl Receiver {
             bytes: Vec::new(),
             byte: 0,
             nbits: 0,
+            bits: 0,
         }
     }
 
-    /// The next bit; a frame (AX.25 without FCS) when it completes a packet.
-    pub(crate) fn push(&mut self, bit: bool) -> Option<Vec<u8>> {
+    /// The next bit; a frame (AX.25 without FCS), or a damaged one, when it completes a packet.
+    pub(crate) fn push(&mut self, bit: bool) -> Option<Found> {
         if let State::Hunt = self.state {
             self.shift = (self.shift << 1 | u32::from(bit)) & 0xFF_FFFF;
             let errors = (self.shift ^ SYNC).count_ones();
@@ -342,9 +346,11 @@ impl Receiver {
                 self.state = State::Header;
                 self.bytes.clear();
                 (self.byte, self.nbits) = (0, 0);
+                self.bits = 24;
             }
             return None;
         }
+        self.bits += 1;
         self.byte = self.byte << 1 | u8::from(bit != self.invert);
         self.nbits += 1;
         if self.nbits < 8 {
@@ -359,50 +365,68 @@ impl Receiver {
                     return None;
                 }
                 let mut block = std::mem::take(&mut self.bytes);
-                let ok = Code::new(HEADER_CHECK, 0).decode(&mut block).is_ok();
+                let fixed = Code::new(HEADER_CHECK, 0).decode(&mut block);
                 let header = descramble(&block[..HEADER]);
                 let count = header[2..12].iter().fold(0usize, |v, b| v << 1 | usize::from(b >> 7));
                 // a header that makes no sense, or a frame of type 0 without bytes
                 let type0 = header[1] & 0x80 == 0;
-                if !ok || decode(&header, &[0]).is_none() || type0 && count == 0 {
+                let Some(corrected) = fixed
+                    .ok()
+                    .filter(|_| decode(&header, &[0]).is_some() && !(type0 && count == 0))
+                else {
                     self.hunt();
                     return None;
-                }
+                };
                 let length = blocks(count).iter().map(|s| s + BLOCK_CHECK).sum::<usize>()
                     + if self.crc { 4 } else { 0 };
-                self.state = State::Payload { header, length, count };
+                self.state = State::Payload { header, length, count, corrected };
                 self.finish()
             }
             State::Payload { .. } => self.finish(),
         }
     }
 
-    /// A frame when the payload (and the CRC) is complete.
-    fn finish(&mut self) -> Option<Vec<u8>> {
-        let State::Payload { header, length, count } = &self.state else { return None };
+    /// The frame when the payload (and the CRC) is complete; damaged if it cannot be
+    /// corrected but its header has the addresses of a frame.
+    fn finish(&mut self) -> Option<Found> {
+        let State::Payload { header, length, count, corrected } = &self.state else { return None };
         if self.bytes.len() < *length {
             return None;
         }
-        let (header, count) = (header.clone(), *count);
-        let mut bytes = std::mem::take(&mut self.bytes);
+        let (header, count, corrected) = (header.clone(), *count, *corrected);
+        let bytes = std::mem::take(&mut self.bytes);
         self.hunt();
+        let bits = self.bits;
+        match self.payload(&header, count, bytes) {
+            Some((frame, n)) => {
+                Some(Found::Frame { frame, corrected: corrected + n, bits, lag: 0 })
+            }
+            None => decode(&header, &[0])
+                .is_some_and(|f| hdlc::has_addresses(&f))
+                .then_some(Found::Damaged { bits }),
+        }
+    }
+
+    /// The frame of a packet with the bytes corrected in its payload.
+    fn payload(&self, header: &[u8], count: usize, mut bytes: Vec<u8>) -> Option<(Vec<u8>, usize)> {
+        let mut corrected = 0;
         let mut payload = Vec::with_capacity(count);
         let mut at = 0;
         let code = Code::new(BLOCK_CHECK, 0);
         for size in blocks(count) {
             let block = &mut bytes[at..at + size + BLOCK_CHECK];
-            code.decode(block).ok()?;
+            corrected += code.decode(block).ok()?;
             payload.extend(descramble(&block[..size]));
             at += size + BLOCK_CHECK;
         }
-        let frame = decode(&header, &payload)?;
+        let frame = decode(header, &payload)?;
         if self.crc {
             let crc = bytes[at..at + 4].iter().fold(0u16, |v, &w| v << 4 | u16::from(unhamming(w)));
             if crc != hdlc::fcs(&frame) {
                 return None;
             }
         }
-        Some(frame)
+        Some((frame, corrected))
     }
 
     fn hunt(&mut self) {
@@ -483,7 +507,7 @@ mod tests {
     }
 
     fn receive(r: &mut Receiver, bits: &[bool]) -> Vec<Vec<u8>> {
-        bits.iter().filter_map(|&b| r.push(b)).collect()
+        bits.iter().filter_map(|&b| r.push(b)?.frame()).collect()
     }
 
     #[test]

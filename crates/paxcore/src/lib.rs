@@ -36,11 +36,11 @@ mod worker;
 pub use api::{
     BinaryProtocol, ChannelInfo, ChannelNo, Charset, Command, ConnStatus, ConnectError, Console,
     CoreRun, DefaultFolders, DisconnectReason, Event, ExtensionSettings, FolderEntry, Hardware,
-    IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkHandle, LinkOpener,
-    LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind,
-    PortId, PushPlatform, PushTarget, Reach, RelayInfo, RemoteClient, RequestId, SavedLink,
-    SendFile, SendProtocol, SendSource, Settings, SoundEvent, Station, StationType, Subscription,
-    TextKind, TransferProgress, monitor as monitor_flags,
+    HeardFrame, IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkHandle,
+    LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall,
+    OutputKind, PortId, PushPlatform, PushTarget, Reach, RelayInfo, RemoteClient, RequestId,
+    SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, SoundEvent, Station,
+    StationType, Subscription, TextKind, TransferProgress, monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{CoreHandle, CoreLink, Events, LinkState, Waker};

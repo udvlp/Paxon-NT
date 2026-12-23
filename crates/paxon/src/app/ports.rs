@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::device_page::{DeviceContext, PortView};
-use paxcore::{DeviceStatus, PortId, PortInfo, RadioPort};
+use paxcore::{DeviceStatus, PortId, PortInfo, RadioPort, SignalStats};
 
 use super::RadioChannel;
 
@@ -34,6 +34,8 @@ pub(super) struct Ports {
     pub(super) radio: BTreeMap<PortId, Vec<RadioPort>>,
     /// What those devices say about themselves (Event::RadioPorts).
     pub(super) versions: BTreeMap<PortId, String>,
+    /// How the soundmodems receive, as told last ([`super::signal`]).
+    pub(super) signals: BTreeMap<PortId, SignalStats>,
     /// The core's port of each device of the settings, in their order.
     pub(super) devices: Vec<PortId>,
     /// The next port number not used yet (a removed device's number is not used again).
@@ -50,6 +52,7 @@ impl Ports {
             link,
             radio: BTreeMap::new(),
             versions: BTreeMap::new(),
+            signals: BTreeMap::new(),
             devices: (0..count).map(PortId).collect(),
             next: PortId(count),
             hardware: paxcore::Hardware::default(),
@@ -84,6 +87,7 @@ impl Ports {
                 .get(&port)
                 .map(|v| v.iter().map(|r| (r.handle, r.name.clone())).collect())
                 .unwrap_or_default(),
+            signal: self.signals.get(&port).cloned(),
             version: self.versions.get(&port).cloned().unwrap_or_default(),
         }
     }
@@ -124,6 +128,7 @@ impl Ports {
         self.link.remove(&port);
         self.radio.remove(&port);
         self.versions.remove(&port);
+        self.signals.remove(&port);
         self.states.remove(&port);
     }
 }

@@ -136,7 +136,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   the demodulator's DCD) run in Paxon NT as with the AATiS modems. Forward error correction:
   frames go as plain AX.25, as FX.25 (Reed-Solomon check bytes that AX.25 receivers skip) or
   as IL2P (with or without its CRC; only IL2P stations read it); received, all of them are
-  understood at once. Written for Paxon NT from the published descriptions and
+  understood at once. The page Reception of its settings shows the level of the recording
+  while the device runs (too low, good, overdriven), whether the channel is busy, the frames
+  received, corrected and damaged, and level and quality of the last one; the device status
+  shows them in short. Written for Paxon NT from the published descriptions and
   specifications (MIT); no code of Dire Wolf or its ports.
 
 **User interface**

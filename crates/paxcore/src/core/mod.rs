@@ -41,7 +41,7 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 use crate::api::Subscription;
 use crate::api::{
     ChannelNo, Command, Console, Event, Hardware, LinkHandle, MAX_CHANNELS, MIN_CHANNELS,
-    OutputKind, SavedLink, Settings,
+    OutputKind, SavedLink, Settings, SignalStats,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -129,6 +129,12 @@ pub(crate) enum Input {
         generation: u64,
         on: bool,
     },
+    /// [`PortSink::signal`].
+    Signal {
+        port: PortId,
+        generation: u64,
+        stats: SignalStats,
+    },
     PortStatus {
         port: PortId,
         generation: u64,
@@ -182,6 +188,7 @@ impl Input {
             Input::Frame { port, generation, .. }
             | Input::MaxInfo { port, generation, .. }
             | Input::Waiting { port, generation, .. }
+            | Input::Signal { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
             | Input::PortFailed { port, generation, .. }
             | Input::PortLost { port, generation, .. } => Some((*port, *generation)),
@@ -230,6 +237,8 @@ struct PortEntry {
     /// A frame port whose transport has gone and opens itself again: not running, its
     /// transport kept, until the transport reports ready again.
     lost: bool,
+    /// How its modem receives, as it said last while the port runs (the soundmodem).
+    signal: Option<SignalStats>,
     info: Option<PortInfo>,
     /// A frame port the worker opens.
     opening: Option<Opening>,
@@ -664,6 +673,11 @@ impl Core {
                     self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
                 {
                     f.set_waiting(on, now);
+                }
+            }
+            Input::Signal { port, generation, stats } => {
+                if let Some(pi) = self.port_of(port, generation) {
+                    self.ports[pi].signal = Some(stats);
                 }
             }
             Input::PortStatus { port, generation, status, detail } => {

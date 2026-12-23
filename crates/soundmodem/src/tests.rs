@@ -430,3 +430,62 @@ fn tune() {
         }
     });
 }
+
+/// How the frames of [`signal`] come in: those heard, and how many are damaged.
+fn heard(mode: Mode, noise: f32, fec: Fec) -> (Vec<Heard>, u32) {
+    let fs = 48000;
+    let mut rnd = Random(0x1234_5678_9ABC_DEF1);
+    let mut m = Modulator::new(mode, fs);
+    m.set_fec(fec);
+    let mut d = Demodulator::with_fec(mode, fs, fec);
+    let mut got = Vec::new();
+    for i in 0..40 {
+        let mut s = m.transmission(&[frame(i, 60)], Duration::from_millis(100), Duration::ZERO);
+        s.extend(vec![0.0; fs as usize / 5]);
+        s.iter_mut().for_each(|x| *x = 0.5 * *x + 0.5 * noise * rnd.gauss());
+        s.chunks(480).for_each(|b| d.process_heard(b, |h| got.push(h)));
+    }
+    (got, d.damaged())
+}
+
+/// The level is that of the signal, the quality falls with the noise, and every frame not
+/// decoded is counted as damaged while its addresses still come through.
+#[test]
+fn how_frames_come_in() {
+    let mean = |h: &[Heard]| h.iter().map(|h| u32::from(h.quality)).sum::<u32>() / h.len() as u32;
+    for (mode, some, much) in
+        [(Mode::Afsk300, 0.4, 1.2), (Mode::Afsk1200, 0.5, 0.8), (Mode::G3ruh9600, 0.15, 0.25)]
+    {
+        let (clean, damaged) = heard(mode, 0.0, Fec::None);
+        assert_eq!((clean.len(), damaged), (40, 0), "{mode:?}");
+        assert!(clean.iter().all(|h| h.level.db() == -6 && !h.level.clipped() && h.corrected == 0));
+        let quality = [mean(&clean), mean(&heard(mode, some, Fec::None).0)];
+        let last = mean(&heard(mode, much, Fec::None).0);
+        println!("{mode:?}: quality {quality:?}, {last}");
+        assert!(quality[0] >= 90 && quality[0] > quality[1] && quality[1] > last, "{mode:?}");
+        assert!(last > 10, "{mode:?}");
+    }
+    let (some, damaged) = heard(Mode::Afsk1200, 1.2, Fec::None);
+    println!("{} heard, {damaged} damaged, quality {}", some.len(), mean(&some));
+    assert!(damaged >= 20 && some.len() + damaged as usize <= 40);
+    // what the error correction saves is not damaged
+    for fec in [Fec::Fx25, Fec::Il2p] {
+        let (got, damaged) = heard(Mode::Afsk1200, 1.2, fec);
+        assert!(got.len() >= 38 && got.len() + damaged as usize <= 40, "{fec:?}");
+        assert!(got.iter().filter(|h| h.corrected > 0).count() >= 20, "{fec:?}");
+    }
+}
+
+/// Noise alone has no damaged frames.
+#[test]
+fn noise_has_no_damaged_frames() {
+    let mut rnd = Random(0xDEAD_BEEF_0BAD_CAFE);
+    for mode in Mode::ALL {
+        let mut d = Demodulator::new(mode, 48000);
+        for _ in 0..30 {
+            let noise: Vec<f32> = (0..48000).map(|_| 0.3 * rnd.gauss()).collect();
+            d.process(&noise, |_| {});
+        }
+        assert_eq!(d.damaged(), 0, "{mode:?}");
+    }
+}

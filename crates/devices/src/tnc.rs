@@ -948,6 +948,9 @@ fn flush(
     if let Some((s, t)) = o.status {
         events.status(s, t);
     }
+    if let Some(s) = o.signal {
+        events.send(DeviceEvent::Signal(s));
+    }
     if !o.write.is_empty() {
         write_until(writer.writer, &o.write, || flags.stopped_at(), writer.limit)?;
     }

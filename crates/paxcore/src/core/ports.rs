@@ -68,6 +68,7 @@ impl Core {
             generation,
             running: false,
             lost: false,
+            signal: None,
             info: None,
             opening: Some(opening),
             waiting: None,
@@ -177,6 +178,7 @@ impl Core {
             generation,
             running: true,
             lost: false,
+            signal: None,
             info: None,
             opening: None,
             waiting: None,
@@ -271,6 +273,7 @@ impl Core {
             let p = &mut self.ports[i];
             p.running = false;
             p.lost = true;
+            p.signal = None;
         }
         let info = self.ports[i].info.clone();
         self.port_status(no, DeviceStatus::Error, text, info);

@@ -13,9 +13,9 @@ use config::{
     KernelSettings, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, Hardware, PortId, RadioId};
+use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats};
 use widgets::lists::{self, Row, RowCheck};
-use widgets::widget::DialogResult;
+use widgets::widget::{DialogResult, Kind};
 use widgets::{Control, Fonts};
 
 use crate::controls::{
@@ -177,6 +177,8 @@ pub struct PortView {
     pub text: String,
     /// The radio ports of a link device (handle, name).
     pub radio: Vec<(RadioId, String)>,
+    /// How the soundmodem receives, while a window shows it.
+    pub signal: Option<SignalStats>,
     /// What a link device says about itself ("PC/FlexNet Kernel Version 3.3h mit
     /// Digipeater-Modul"); empty before it has.
     pub version: String,
@@ -428,10 +430,78 @@ fn set_hostmode_port(h: &mut HostmodeSerialSettings, name: &str, hardware: &Hard
 }
 
 /// The rows of the device status window: of each device its kind, parameters and status, as
-/// the device page shows them.
+/// the device page shows them; a soundmodem that runs says how it receives instead of
+/// repeating its parameters.
 pub fn status_rows(devices: &[Device], ctx: DeviceContext) -> Vec<Row> {
     let page = DevicePage::new(devices, ctx);
-    page.entries.iter().map(|e| page.row(e)).collect()
+    let row = |e: &Entry| {
+        let mut row = page.row(e);
+        let view = page.view(e).filter(|v| v.status == Some(DeviceStatus::Ready));
+        if let Some(s) = view.and_then(|v| v.signal.as_ref())
+            && let Some(cell) = row.cells.get_mut(2)
+        {
+            let signal = i18n::tr!(i18n::device::SIGNAL, s.level, s.frames, s.damaged);
+            *cell = format!("{} - {signal}", DeviceStatus::Ready.text());
+        }
+        row
+    };
+    page.entries.iter().map(row).collect()
+}
+
+/// A frame below this level (dB) is too quiet for the sound card's resolution and noise.
+const TOO_LOW: i8 = -30;
+
+/// The page Reception of the soundmodem dialog: `stats` as the core told them last; None
+/// while the device does not run.
+pub fn show_signal(form: &mut Control, stats: Option<&SignalStats>) {
+    use crate::forms::soundmodem_device::{CLIPPED_COLOR, LEVEL_COLOR, LEVEL_MIN};
+    use i18n::form::soundmodem_device as t;
+    let level = stats.map_or(LEVEL_MIN, |s| i64::from(s.level).max(LEVEL_MIN));
+    let clipped = stats.is_some_and(|s| s.clipped);
+    if let Some(Kind::Gauge(g)) = form.find_mut(soundmodem::SIGNAL_LEVEL).map(|c| &mut c.kind) {
+        g.progress = level;
+        g.fore = if clipped { CLIPPED_COLOR } else { LEVEL_COLOR };
+    }
+    // the last frame says whether the level is right; before it the signal on the channel
+    let state = stats.and_then(|s| {
+        let of = |level: i8| if level < TOO_LOW { t::SIGNAL_TOO_LOW } else { t::SIGNAL_GOOD };
+        match &s.last {
+            _ if s.clipped => Some(t::SIGNAL_CLIPPED),
+            Some(f) if f.clipped => Some(t::SIGNAL_CLIPPED),
+            Some(f) => Some(of(f.level)),
+            None => s.dcd.then(|| of(s.level)),
+        }
+    });
+    let state = match (stats, state) {
+        (None, _) => i18n::tr!(t::SIGNAL_OFF),
+        (_, Some(s)) => i18n::tr!(s),
+        _ => "-",
+    };
+    let number = |f: fn(&SignalStats) -> u32| stats.map_or("-".into(), |s| f(s).to_string());
+    let channel = stats.map(|s| if s.dcd { t::SIGNAL_BUSY } else { t::SIGNAL_FREE });
+    let last = stats.and_then(|s| s.last.as_ref());
+    let corrected = last.filter(|f| f.corrected > 0);
+    let values = [
+        (soundmodem::SIGNAL_DB, stats.map_or("-".into(), |s| format!("{} dB", s.level))),
+        (soundmodem::SIGNAL_STATE, state.to_string()),
+        (soundmodem::SIGNAL_CHANNEL, channel.map_or("-", |c| i18n::tr!(c)).to_string()),
+        (soundmodem::SIGNAL_FRAMES, number(|s| s.frames)),
+        (soundmodem::SIGNAL_CORRECTED, number(|s| s.corrected)),
+        (soundmodem::SIGNAL_DAMAGED, number(|s| s.damaged)),
+        (
+            soundmodem::SIGNAL_LAST,
+            last.map_or("-".into(), |f| {
+                i18n::tr!(t::SIGNAL_LAST, &f.from, f.level, format!("{} %", f.quality))
+            }),
+        ),
+        (
+            soundmodem::SIGNAL_LAST_CORRECTED,
+            corrected.map_or(String::new(), |f| i18n::tr!(t::SIGNAL_LAST_CORRECTED, f.corrected)),
+        ),
+    ];
+    for (name, text) in values {
+        set_caption(form, name, &text);
+    }
 }
 
 impl DevicePage {
@@ -763,6 +833,13 @@ impl DevicePage {
         };
         dialog_of(&e.device.kind).show(&mut form, &shown);
         Some((DeviceModal::Properties(i), form))
+    }
+
+    /// The port of the soundmodem in row `i` if it runs in the core.
+    pub fn soundmodem_port(&self, i: usize) -> Option<PortId> {
+        let e = self.entries.get(i)?;
+        let applied = matches!(e.applied, Some(DeviceKind::Soundmodem(_)));
+        e.port.filter(|_| e.started && applied)
     }
 
     /// The devices of the computer of the core: the device dialogs opened from now on list
@@ -1367,6 +1444,7 @@ impl DeviceDialog for SoundmodemSettings {
         set_text(form, soundmodem::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, soundmodem::FULL_DUPLEX, self.full_duplex);
         show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+        show_signal(form, shown.view.and_then(|v| v.signal.as_ref()));
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {

@@ -238,7 +238,11 @@ impl App {
         reply: Reply,
     ) {
         match reply {
-            Reply::Show(dialog) => drop(self.dialogs.show_modal(cx, *dialog, SettingsChild)),
+            Reply::Show(dialog) => {
+                self.dialogs.show_modal(cx, *dialog, SettingsChild);
+                // a soundmodem's shows how it receives (`signal_wake`, once this call is over)
+                (self.wake)();
+            }
             Reply::PlayWav(file) => {
                 // a bare name is one of the default sounds
                 let path = PathBuf::from(&file);

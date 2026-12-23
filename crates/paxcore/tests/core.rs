@@ -1037,6 +1037,19 @@ fn lost_port_comes_back() {
     b.wait_text(1, OutputKind::Received, "vorher\n");
     let sink = state.lock().unwrap().sink.clone().unwrap();
     tapped(&tap);
+    // how its modem receives, as it said last, for who asks
+    let signal = |a: &mut Station| {
+        let request = paxcore::RequestId::default();
+        a.cmd(Command::SignalStats { request, port: PortId(0) });
+        match a.wait("signal", |e| matches!(e, Event::SignalStats { port: PortId(0), .. })) {
+            Event::SignalStats { stats, .. } => stats,
+            _ => unreachable!(),
+        }
+    };
+    assert_eq!(signal(&mut a), None);
+    let stats = paxcore::SignalStats { level: -12, frames: 3, ..Default::default() };
+    assert!(sink.signal(stats.clone()));
+    assert_eq!(signal(&mut a), Some(stats));
 
     assert!(sink.lost("COM9 weg - Schnittstelle wird neu geöffnet"));
     assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
@@ -1046,6 +1059,7 @@ fn lost_port_comes_back() {
         }
         _ => unreachable!(),
     }
+    assert_eq!(signal(&mut a), None);
     assert_eq!(a.connect("DG1FAZ", "DB0TST"), Err(ConnectError::DeviceError));
     // the transport is kept, no frame went out (the DISC of a link would)
     assert_eq!(state.lock().unwrap().closed, 0);

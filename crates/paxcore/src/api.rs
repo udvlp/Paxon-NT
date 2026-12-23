@@ -17,7 +17,9 @@ use crate::state::Snapshot;
 /// The events a sound can go with ([`Event::Sound`]).
 pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects.
-pub use paxtypes::{BinaryProtocol, IncomingConnect, StationType, TextKind};
+pub use paxtypes::{
+    BinaryProtocol, HeardFrame, IncomingConnect, SignalStats, StationType, TextKind,
+};
 /// A station of the station database.
 pub use stationdb::Entry as Station;
 
@@ -420,6 +422,7 @@ impl Command {
             | Command::AddClient { request, .. }
             | Command::RemoveClient { request, .. }
             | Command::LinkStats { request, .. }
+            | Command::SignalStats { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
             | Command::Upload { request, .. }
@@ -437,6 +440,7 @@ impl Event {
     pub fn request_mut(&mut self) -> Option<&mut RequestId> {
         match self {
             Event::LinkStats { request, .. }
+            | Event::SignalStats { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::StationChanged { request }
@@ -565,6 +569,11 @@ pub enum Command {
     LinkStats {
         request: RequestId,
         channel: ChannelNo,
+    },
+    /// Asks how the modem of `port` receives ([`Event::SignalStats`]).
+    SignalStats {
+        request: RequestId,
+        port: PortId,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
@@ -1088,6 +1097,13 @@ pub enum Event {
         request: RequestId,
         channel: ChannelNo,
         stats: Option<LinkStats>,
+    },
+    /// Answer to [`Command::SignalStats`]; None: the device does not run, or is no modem that
+    /// tells (only the soundmodem does).
+    SignalStats {
+        request: RequestId,
+        port: PortId,
+        stats: Option<SignalStats>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (None, 0 on the wire: none).
     ConnectResult {

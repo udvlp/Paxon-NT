@@ -226,6 +226,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::SentByOther(f) => sink.sent_by_other(f),
         DeviceEvent::MaxInfo(n) => sink.max_info(n),
         DeviceEvent::Waiting(on) => sink.waiting(on),
+        DeviceEvent::Signal(s) => sink.signal(s),
         DeviceEvent::Status { status, detail } => match status {
             // the serial port has gone; the device opens it again
             DeviceStatus::Error if matches!(detail, Detail::Reopening(_)) => {
@@ -306,6 +307,9 @@ impl Port for DevicePort {
                     }
                     DeviceEvent::Waiting(on) => {
                         sink.waiting(on);
+                    }
+                    DeviceEvent::Signal(s) => {
+                        sink.signal(s);
                     }
                 },
                 Err(RecvTimeoutError::Timeout) => break,

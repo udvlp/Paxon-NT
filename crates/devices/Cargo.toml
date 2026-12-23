@@ -19,6 +19,8 @@ testing = []
 [dependencies]
 # what need not be sent any more among the frames waiting for the channel
 ax25.workspace = true
+# what the soundmodem says about its reception
+paxtypes.workspace = true
 # without libudev: port enumeration on Linux reads sysfs, no system package needed
 serialport = { version = "4", default-features = false }
 # FlexNet: kernel interface, DLL binding and the protocol of the helper paxon-flexnet

@@ -56,6 +56,8 @@ pub const RESTORE_WAIT: Duration = Duration::from_secs(180);
 pub const DEFAULT_AX25_PARAMS: &str =
     "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0\r\n@L 9000";
 
+pub use paxtypes::{HeardFrame, SignalStats};
+
 /// What a device thread reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeviceEvent {
@@ -76,6 +78,8 @@ pub enum DeviceEvent {
     /// The device holds frames handed over until the channel is free (true), or they have gone
     /// out (false); only from devices that do the channel access here.
     Waiting(bool),
+    /// How the soundmodem receives, some times a second while it runs.
+    Signal(SignalStats),
     /// A note for the debug log.
     Debug(String),
     /// The device thread has ended; no more events follow.

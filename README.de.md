@@ -147,7 +147,10 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (p-Persistenz mit dem DCD des Demodulators) laufen in Paxon NT wie bei den AATiS-Modems.
   Vorwärtsfehlerkorrektur: Frames gehen als reines AX.25, als FX.25 (Reed-Solomon-Prüfbytes,
   die AX.25-Empfänger überspringen) oder als IL2P (mit oder ohne dessen CRC; nur
-  IL2P-Stationen lesen es); empfangen werden alle drei zugleich verstanden. Für Paxon NT nach
+  IL2P-Stationen lesen es); empfangen werden alle drei zugleich verstanden. Die Seite
+  „Empfang“ seiner Einstellungen zeigt bei laufendem Gerät den Aufnahmepegel (zu leise, gut,
+  übersteuert), ob der Kanal belegt ist, die empfangenen, korrigierten und beschädigten Frames
+  sowie Pegel und Güte des letzten; der Gerätestatus zeigt sie in Kurzform. Für Paxon NT nach
   den veröffentlichten Beschreibungen und Spezifikationen geschrieben (MIT); kein Code von
   Dire Wolf oder seinen Portierungen.
 

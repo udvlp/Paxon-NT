@@ -57,6 +57,7 @@ mod model;
 mod remote_dlg;
 mod sendfile_dlg;
 mod settings_dlg;
+mod signal;
 mod splash;
 mod splitters;
 mod start;
@@ -222,6 +223,7 @@ impl App {
                 self.updates_ask(forms, cx);
                 self.core_updates_ask(forms, cx);
                 self.inspector_wake(cx);
+                self.signal_wake(cx);
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
                 // the time since the connection was lost

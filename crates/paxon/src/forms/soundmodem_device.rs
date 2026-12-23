@@ -1,10 +1,11 @@
 //! The properties of the soundmodem: the sound devices, the mode, the transmit level, the
 //! error correction, how the transmitter is keyed, the channel access. Paxon's own form, laid out as the TNC form.
 
-use super::dsl::{cancel, check, combo, edit, label, ok, tab_page, tabs, window};
+use super::dsl::{B, cancel, check, combo, ctl, edit, label, ok, tab_page, tabs, window};
 use super::shared::AX25_EXTRA_HEIGHT;
 use i18n::Language;
 use i18n::form::soundmodem_device as t;
+use widgets::color::{self, Rgb};
 use widgets::widget::*;
 use widgets::{Control, Fonts};
 
@@ -40,6 +41,24 @@ pub mod id {
     pub const TX_TAIL: &str = "tx_tail";
     pub const FULL_DUPLEX: &str = "full_duplex";
     pub const HINT: &str = "hint";
+    pub const SIGNAL_PAGE: &str = "signal_page";
+    pub const SIGNAL_LEVEL_LABEL: &str = "signal_level_label";
+    pub const SIGNAL_LEVEL: &str = "signal_level";
+    pub const SIGNAL_DB: &str = "signal_db";
+    pub const SIGNAL_STATE_LABEL: &str = "signal_state_label";
+    pub const SIGNAL_STATE: &str = "signal_state";
+    pub const SIGNAL_CHANNEL_LABEL: &str = "signal_channel_label";
+    pub const SIGNAL_CHANNEL: &str = "signal_channel";
+    pub const SIGNAL_FRAMES_LABEL: &str = "signal_frames_label";
+    pub const SIGNAL_FRAMES: &str = "signal_frames";
+    pub const SIGNAL_CORRECTED_LABEL: &str = "signal_corrected_label";
+    pub const SIGNAL_CORRECTED: &str = "signal_corrected";
+    pub const SIGNAL_DAMAGED_LABEL: &str = "signal_damaged_label";
+    pub const SIGNAL_DAMAGED: &str = "signal_damaged";
+    pub const SIGNAL_LAST_LABEL: &str = "signal_last_label";
+    pub const SIGNAL_LAST: &str = "signal_last";
+    pub const SIGNAL_LAST_CORRECTED: &str = "signal_last_corrected";
+    pub const SIGNAL_HINT: &str = "signal_hint";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
@@ -61,6 +80,54 @@ const AX25_TEXTS: super::shared::Ax25Texts = super::shared::Ax25Texts {
     digipeat: t::DIGIPEAT,
     ui_poll: t::UI_POLL,
 };
+
+/// The colour of the level gauge, and while the sound card is overdriven.
+pub const LEVEL_COLOR: Rgb = Rgb::new(0, 160, 80);
+pub const CLIPPED_COLOR: Rgb = Rgb::new(208, 48, 48);
+/// The lowest level the gauge shows, in dB.
+pub const LEVEL_MIN: i64 = -60;
+
+/// How the modem receives while the device runs: filled by the program
+/// (`device_page::show_signal`).
+fn signal_page(lang: Language) -> B {
+    let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    let name =
+        |name: &str, text: i18n::Id, y: i32| label(name, tr(text)).transparent().at(12, y, 150, 13);
+    let value = |name: &str, y: i32| {
+        label(name, String::new()).no_accel().transparent().at(168, y, 199, 13)
+    };
+    tab_page(id::SIGNAL_PAGE, tr(t::SIGNAL_PAGE)).children([
+        name(id::SIGNAL_LEVEL_LABEL, t::SIGNAL_LEVEL_LABEL, 12),
+        ctl(
+            id::SIGNAL_LEVEL,
+            Kind::Gauge(Gauge {
+                min: LEVEL_MIN,
+                max: 0,
+                progress: LEVEL_MIN,
+                fore: LEVEL_COLOR,
+                back: color::WINDOW,
+                border: true,
+                show_text: false,
+            }),
+        )
+        .at(168, 13, 140, 13),
+        label(id::SIGNAL_DB, String::new()).no_accel().transparent().at(316, 12, 51, 13),
+        name(id::SIGNAL_STATE_LABEL, t::SIGNAL_STATE_LABEL, 36),
+        value(id::SIGNAL_STATE, 36),
+        name(id::SIGNAL_CHANNEL_LABEL, t::SIGNAL_CHANNEL_LABEL, 60),
+        value(id::SIGNAL_CHANNEL, 60),
+        name(id::SIGNAL_FRAMES_LABEL, t::SIGNAL_FRAMES_LABEL, 96),
+        value(id::SIGNAL_FRAMES, 96),
+        name(id::SIGNAL_CORRECTED_LABEL, t::SIGNAL_CORRECTED_LABEL, 120),
+        value(id::SIGNAL_CORRECTED, 120),
+        name(id::SIGNAL_DAMAGED_LABEL, t::SIGNAL_DAMAGED_LABEL, 144),
+        value(id::SIGNAL_DAMAGED, 144),
+        name(id::SIGNAL_LAST_LABEL, t::SIGNAL_LAST_LABEL, 180),
+        value(id::SIGNAL_LAST, 180),
+        value(id::SIGNAL_LAST_CORRECTED, 204),
+        label(id::SIGNAL_HINT, tr(t::SIGNAL_HINT)).transparent().wrap().at(12, 240, 355, 84),
+    ])
+}
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
@@ -119,6 +186,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(12),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
+            signal_page(lang),
         ]),
         ok(id::OK, tr(t::OK)).at(234, 338 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))

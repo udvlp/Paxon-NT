@@ -666,6 +666,7 @@ dependencies = [
  "flexnet-api",
  "hidapi",
  "libc",
+ "paxtypes",
  "serde",
  "serialport",
  "socket2",

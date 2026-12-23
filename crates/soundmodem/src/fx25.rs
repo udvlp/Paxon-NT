@@ -12,7 +12,8 @@
 //! between the data and the check bytes, as Dire Wolf has them. Paxon NT up to 4.0.4047 had
 //! them in front of the data: such blocks are corrected too.
 
-use crate::hdlc::{self, Deframer};
+use crate::decoders::Found;
+use crate::hdlc::{self, Deframer, End};
 use crate::rs::Code;
 
 /// A correlation tag: its value, the data bytes and the check bytes of its code block.
@@ -81,9 +82,8 @@ pub(crate) struct Receiver {
 }
 
 impl Receiver {
-    /// The next bit; a frame (without FCS) when it completes a code block that holds one, with
-    /// the bits from the end of the frame to the end of the block.
-    pub(crate) fn push(&mut self, bit: bool) -> Option<(Vec<u8>, u32)> {
+    /// The next bit; a frame when it completes a code block that holds one.
+    pub(crate) fn push(&mut self, bit: bool) -> Option<Found> {
         if let Some((tag, bytes, byte, nbits)) = &mut self.block {
             *byte |= u8::from(bit) << *nbits;
             *nbits += 1;
@@ -121,32 +121,36 @@ fn with_zeros(data: &[u8], tag: Tag) -> Vec<u8> {
     full
 }
 
-/// The frame in a received code block, corrected, and the bits after its end in the block.
-fn extract(block: &[u8], tag: Tag) -> Option<(Vec<u8>, u32)> {
+/// The frame in a received code block, corrected.
+fn extract(block: &[u8], tag: Tag) -> Option<Found> {
     let code = Code::new(tag.check, 1);
     let (data, check) = block.split_at(tag.data);
     let mut full = with_zeros(data, tag);
     full.extend_from_slice(check);
     // a "corrected" zero: more bytes were wrong than the code can correct
     let zeros = tag.data..255 - tag.check;
-    if code.decode(&mut full).is_ok()
+    if let Ok(corrected) = code.decode(&mut full)
         && full[zeros].iter().all(|&b| b == 0)
-        && let Some(found) = frame_in(&full[..tag.data], tag)
+        && let Some(found) = frame_in(&full[..tag.data], tag, corrected)
     {
         return Some(found);
     }
     // from an older Paxon NT
     let mut block = block.to_vec();
-    code.decode(&mut block).ok()?;
-    frame_in(&block[..tag.data], tag)
+    let corrected = code.decode(&mut block).ok()?;
+    frame_in(&block[..tag.data], tag, corrected)
 }
 
-/// The frame in the corrected data of a block, see [`extract`].
-fn frame_in(data: &[u8], tag: Tag) -> Option<(Vec<u8>, u32)> {
+/// The frame in the data of a block with `corrected` bytes corrected, see [`extract`].
+fn frame_in(data: &[u8], tag: Tag, corrected: usize) -> Option<Found> {
     let mut d = Deframer::default();
     let bits = data.iter().flat_map(|b| (0..8).map(move |i| b >> i & 1 == 1));
-    let (i, frame) = bits.enumerate().find_map(|(i, bit)| Some((i, d.push(bit)?)))?;
-    Some((frame, ((tag.data + tag.check) * 8 - i - 1) as u32))
+    let (i, frame, bits) = bits.enumerate().find_map(|(i, bit)| match d.feed(bit)? {
+        End::Frame(f, bits) => Some((i, f, bits)),
+        End::Damaged(_) => None,
+    })?;
+    let lag = ((tag.data + tag.check) * 8 - i - 1) as u32;
+    Some(Found::Frame { frame, corrected, bits, lag })
 }
 
 #[cfg(test)]
@@ -227,7 +231,7 @@ mod tests {
         let mut frame = hex(CASTOR_3_FRAME);
         assert!(hdlc::check(&frame));
         frame.truncate(frame.len() - 2);
-        assert_eq!(extract(&block, TAGS[0]).map(|(f, _)| f), Some(frame));
+        assert_eq!(extract(&block, TAGS[0]).and_then(Found::frame), Some(frame));
     }
 
     /// A UI frame with `n` bytes of text.
@@ -273,7 +277,7 @@ mod tests {
                 let damaged = |n: usize| {
                     let mut b = good.clone();
                     (0..n).for_each(|k| b[3 + k * (good.len() - 3) / n] ^= 0x5A);
-                    extract(&b, tag).map(|(f, _)| f)
+                    extract(&b, tag).and_then(Found::frame)
                 };
                 for n in [0, 1, tag.check / 2] {
                     assert_eq!(damaged(n), Some(f.clone()), "{tag:?} {n}");
@@ -285,7 +289,7 @@ mod tests {
 
     fn receive(bits: &[bool]) -> Vec<Vec<u8>> {
         let mut r = Receiver::default();
-        bits.iter().filter_map(|&b| r.push(b)).map(|(f, _)| f).collect()
+        bits.iter().filter_map(|&b| r.push(b)?.frame()).collect()
     }
 
     #[test]

@@ -18,6 +18,7 @@ mod sounds;
 mod texts;
 
 use config::{Color, Config, Signal};
+use paxcore::PortId;
 use std::collections::{BTreeMap, BTreeSet};
 use widgets::input::Event;
 use widgets::widget::DialogResult;
@@ -468,6 +469,18 @@ impl SettingsDialog {
     /// Whether `form` is a dialog the settings opened and wait for.
     pub fn owns_modal(&self, form: &str) -> bool {
         self.pending.as_ref().is_some_and(|(n, _)| n == form)
+    }
+
+    /// The port of the soundmodem whose dialog is open, if it runs.
+    pub fn soundmodem_open(&self) -> Option<PortId> {
+        match &self.pending {
+            Some((form, Pending::Device(DeviceModal::Properties(i))))
+                if form == soundmodem::FORM =>
+            {
+                self.devices.soundmodem_port(*i)
+            }
+            _ => None,
+        }
     }
 
     /// An event of an open dialog of the settings; `Some(result)` closes it.

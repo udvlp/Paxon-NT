@@ -172,6 +172,14 @@ impl Core {
                 });
                 self.events.push(Event::LinkStats { request, channel, stats });
             }
+            Command::SignalStats { request, port } => {
+                let stats = self
+                    .port_index(port)
+                    .map(|pi| &self.ports[pi])
+                    .filter(|p| p.running)
+                    .and_then(|p| p.signal.clone());
+                self.events.push(Event::SignalStats { request, port, stats });
+            }
             Command::SendTextKey { channel, key } => {
                 if let Some(mut text) = self.key_text(channel, key).filter(|t| !t.is_empty()) {
                     if !text.ends_with('\r') {

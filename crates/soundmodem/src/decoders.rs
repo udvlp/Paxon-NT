@@ -1,8 +1,35 @@
 //! What a slicer does with its bits: AX.25 (HDLC) and FX.25 on the bits after NRZI, IL2P on
 //! the bits as sliced.
 
-use crate::hdlc::{Deframer, Nrzi};
+use crate::hdlc::{Deframer, End, Nrzi};
 use crate::{fx25, il2p};
+
+/// What a slicer has found in its bits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Found {
+    /// A frame, whole or corrected.
+    Frame {
+        frame: Vec<u8>,
+        /// The bytes the error correction has corrected.
+        corrected: usize,
+        /// The length of the frame on the air in bits.
+        bits: u32,
+        /// The bits since its end (an FX.25 block delivers its frame at the block's end).
+        lag: u32,
+    },
+    /// A frame that began `bits` ago and is damaged.
+    Damaged { bits: u32 },
+}
+
+#[cfg(test)]
+impl Found {
+    pub(crate) fn frame(self) -> Option<Vec<u8>> {
+        match self {
+            Found::Frame { frame, .. } => Some(frame),
+            Found::Damaged { .. } => None,
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct Decoders {
@@ -24,19 +51,15 @@ impl Decoders {
     }
 
     /// The next bit: `level` as sliced, `line` the level NRZI decodes (the same, or what the
-    /// G3RUH descrambler made of it); the frames it completes go to `frame`, with the bits
-    /// since the frame ended (an FX.25 block delivers its frame at its end).
-    pub(crate) fn push(&mut self, level: bool, line: bool, frame: &mut impl FnMut(Vec<u8>, u32)) {
+    /// G3RUH descrambler made of it); the frames it completes go to `found`.
+    pub(crate) fn push(&mut self, level: bool, line: bool, found: &mut Vec<Found>) {
         let bit = self.nrzi.decode(line);
-        if let Some(f) = self.deframer.push(bit) {
-            frame(f, 0);
-        }
-        if let Some((f, lag)) = self.fx25.push(bit) {
-            frame(f, lag);
-        }
-        if let Some(f) = self.il2p.push(level) {
-            frame(f, 0);
-        }
+        found.extend(self.deframer.feed(bit).map(|end| match end {
+            End::Frame(frame, bits) => Found::Frame { frame, corrected: 0, bits, lag: 0 },
+            End::Damaged(bits) => Found::Damaged { bits },
+        }));
+        found.extend(self.fx25.push(bit));
+        found.extend(self.il2p.push(level));
     }
 
     pub(crate) fn reset(&mut self) {

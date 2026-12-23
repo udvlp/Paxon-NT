@@ -18,11 +18,11 @@ use std::time::{Duration, Instant};
 
 use soundcard::{Capture, Playback};
 pub use soundmodem::Fec;
-use soundmodem::{Demodulator, Mode, Modulator};
+use soundmodem::{Demodulator, Level, Mode, Modulator};
 
-use crate::OpenError;
 use crate::ptt::{PttKind, PttParams};
 use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
+use crate::{HeardFrame, OpenError, SignalStats};
 
 pub use soundcard::{input_devices, output_devices};
 
@@ -138,7 +138,26 @@ pub struct Soundmodem {
     dama: bool,
     /// Until when our own transmission is on the air.
     sending_until: Option<Instant>,
+    /// How the modem receives: the counters, and the level since it was last told.
+    signal: SignalStats,
+    level_in: Level,
+    /// When [`Output::signal`] was given last.
+    told: Option<Instant>,
 }
+
+/// The callsign of the station whose transmitter was heard with an AX.25 frame: the last
+/// digipeater that has repeated it, else its source.
+fn sender(frame: &[u8]) -> String {
+    let heard = |f: ax25::Frame| f.via.iter().rev().find(|d| d.repeated).map_or(f.src, |d| d.call);
+    match ax25::Frame::decode(frame).map(heard) {
+        Some(c) if c.ssid() > 0 => format!("{}-{}", c.call(), c.ssid()),
+        Some(c) => c.call().to_string(),
+        None => String::new(),
+    }
+}
+
+/// How often the modem says how it receives.
+const SIGNAL_INTERVAL: Duration = Duration::from_millis(250);
 
 impl Soundmodem {
     pub fn new(params: &TncParams) -> Self {
@@ -162,6 +181,34 @@ impl Soundmodem {
             random: seed | 1,
             dama: false,
             sending_until: None,
+            signal: SignalStats::default(),
+            level_in: Level::default(),
+            told: None,
+        }
+    }
+
+    /// Takes the samples received; says now and then how they came in.
+    fn receive(&mut self, samples: &[f32], now: Instant, out: &mut Output) {
+        let Soundmodem { demodulator: Some(d), signal, level_in, .. } = self else { return };
+        samples.iter().for_each(|&x| level_in.push(x));
+        d.process_heard(samples, |h| {
+            signal.frames = signal.frames.saturating_add(1);
+            signal.corrected = signal.corrected.saturating_add(u32::from(h.corrected > 0));
+            signal.last = Some(HeardFrame {
+                from: sender(&h.frame),
+                level: h.level.db(),
+                clipped: h.level.clipped(),
+                quality: h.quality,
+                corrected: h.corrected.try_into().unwrap_or(u16::MAX),
+            });
+            out.received(h.frame);
+        });
+        if self.told.is_none_or(|t| now >= t + SIGNAL_INTERVAL) {
+            self.told = Some(now);
+            let level = std::mem::take(level_in);
+            (signal.level, signal.clipped) = (level.db(), level.clipped());
+            (signal.dcd, signal.damaged) = (d.dcd(), d.damaged());
+            out.signal = Some(signal.clone());
         }
     }
 
@@ -227,6 +274,9 @@ impl Protocol for Soundmodem {
         self.next_try = None;
         self.sending_until = None;
         self.odd = None;
+        self.signal = SignalStats::default();
+        self.level_in = Level::default();
+        self.told = None;
         if let (Some(d), Some(m)) = (&self.demodulator, &self.modulator) {
             out.debug(format!(
                 "Soundmodem: {}, Aufnahme {} Hz, Wiedergabe {} Hz",
@@ -252,9 +302,7 @@ impl Protocol for Soundmodem {
         if self.sending(now) && !self.params.full_duplex {
             return;
         }
-        if let Some(d) = &mut self.demodulator {
-            d.process(&samples, |f| out.received(f));
-        }
+        self.receive(&samples, now, out);
     }
 
     fn set_dama(&mut self, on: bool, _out: &mut Output) {
@@ -619,6 +667,37 @@ mod tests {
         }
         b.input(&[0; 9600], now, &mut got);
         assert_eq!(got.frames, frames);
+    }
+
+    /// The modem says how it receives at most every [`SIGNAL_INTERVAL`]: the level since the
+    /// last time, the counters, the last frame with the station whose transmitter was heard.
+    #[test]
+    fn the_modem_says_how_it_receives() {
+        let now = Instant::now();
+        let mut other = modem(false);
+        let mut out = Output::default();
+        let (via, digis) = ax25::parse_path("DB0XYZ DB0ABC-1 DB0DEF").unwrap();
+        let mut f = ax25::Frame::decode(&frame("heard")).unwrap();
+        (f.dest, f.via) = (via, digis);
+        f.via[0].repeated = true;
+        other.send(&[f.encode()], now, &mut out);
+        other.service(now, &mut out);
+        let mut m = modem(false);
+        let mut o = Output::default();
+        m.input(&[0; 960], now, &mut o);
+        let first = o.signal.take().expect("told at once");
+        assert_eq!((first.level, first.dcd, first.frames), (-99, false, 0));
+        m.input(&out.write, now + SIGNAL_INTERVAL / 2, &mut o);
+        m.input(&[0; 9600], now + SIGNAL_INTERVAL / 2, &mut o);
+        assert_eq!((o.frames.len(), &o.signal), (1, &None));
+        m.input(&[0; 960], now + SIGNAL_INTERVAL, &mut o);
+        let s = o.signal.take().expect("told again");
+        assert_eq!((s.frames, s.corrected, s.damaged, s.clipped), (1, 0, 0, false));
+        let last = s.last.expect("a frame");
+        assert_eq!((last.from.as_str(), last.level, last.corrected), ("DB0ABC-1", s.level, 0));
+        assert!(last.quality > 90 && s.level > -12, "{last:?}");
+        m.input(&[0; 960], now + 2 * SIGNAL_INTERVAL, &mut o);
+        assert_eq!(o.signal.take().map(|s| (s.level, s.frames)), Some((-99, 1)));
     }
 
     /// Half duplex: while the other station sends (DCD) and while we send, frames wait.

@@ -106,17 +106,49 @@ pub struct Deframer {
     frame: Vec<u8>,
     /// Between flags: bits are collected.
     open: bool,
+    /// Bits since the last flag.
+    bits: u32,
+}
+
+/// What a [`Deframer`] has come to the end of, with the bits since the flag before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum End {
+    /// A frame (without FCS) whose FCS fits.
+    Frame(Vec<u8>, u32),
+    /// A frame by its addresses, but its FCS does not fit, or it broke off.
+    Damaged(u32),
+}
+
+/// Whether `frame` starts with the addresses of an AX.25 frame: two calls of capital letters,
+/// digits and blanks. Noise between two flags does not.
+pub(crate) fn has_addresses(frame: &[u8]) -> bool {
+    let call = |a: &[u8]| {
+        a.iter().all(|&b| b & 1 == 0 && matches!(b >> 1, b'A'..=b'Z' | b'0'..=b'9' | b' '))
+            && a[0] >> 1 != b' '
+    };
+    frame.len() >= MIN_FRAME - 2 && call(&frame[..6]) && call(&frame[7..13]) && frame[6] & 1 == 0
 }
 
 impl Deframer {
     /// The next bit; a frame (without FCS) when a flag ends one whose FCS fits.
     pub fn push(&mut self, bit: bool) -> Option<Vec<u8>> {
+        match self.feed(bit)? {
+            End::Frame(f, _) => Some(f),
+            End::Damaged(_) => None,
+        }
+    }
+
+    /// As [`Deframer::push`], damaged frames told as well.
+    pub(crate) fn feed(&mut self, bit: bool) -> Option<End> {
+        self.bits = self.bits.saturating_add(1);
         if bit {
             self.ones += 1;
             if self.ones >= 7 {
                 // abort, or the idle line: no frame until the next flag
+                let damaged = self.open && has_addresses(&self.frame);
                 self.open = false;
-                return None;
+                self.frame.clear();
+                return damaged.then_some(End::Damaged(self.bits));
             }
             self.collect(true);
             return None;
@@ -126,17 +158,19 @@ impl Deframer {
             6 => {
                 // a flag; its first seven bits went into the byte: a frame that ends on a
                 // byte boundary has seven bits of the next byte now
-                let done = self.open && self.nbits == 7 && self.frame.len() >= MIN_FRAME;
+                let open = self.open;
+                let done = open && self.nbits == 7 && self.frame.len() >= MIN_FRAME;
                 let frame = std::mem::take(&mut self.frame);
+                let bits = std::mem::take(&mut self.bits);
                 self.open = true;
                 self.nbits = 0;
                 self.byte = 0;
                 if done && check(&frame) {
                     let mut frame = frame;
                     frame.truncate(frame.len() - 2);
-                    return Some(frame);
+                    return Some(End::Frame(frame, bits));
                 }
-                None
+                (open && has_addresses(&frame)).then_some(End::Damaged(bits))
             }
             // a zero stuffed after five ones
             5 => None,

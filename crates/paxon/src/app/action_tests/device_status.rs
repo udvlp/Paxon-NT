@@ -136,3 +136,81 @@ fn device_status_position_is_kept_at_the_end() {
     let placement = r.root(ds).window().unwrap().placement;
     assert_eq!(placement, widgets::widget::Placement::Saved { x: 12, y: 34, scale });
 }
+
+/// The device status and the dialog of a soundmodem show how it receives; the core is asked
+/// only while one of them is open.
+#[test]
+fn a_soundmodem_shows_how_it_receives() {
+    use crate::forms::devices::id as dev;
+    use crate::forms::soundmodem_device::{CLIPPED_COLOR, id as sm};
+    use paxcore::{DeviceStatus, HeardFrame, PortId, SignalStats};
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Soundmodem(Default::default()))];
+    let mut r = Rig::with(&fonts, config, None);
+    let port = PortId(0);
+    r.core(CoreEvent::PortStatus {
+        port,
+        status: DeviceStatus::Ready,
+        detail: "Standard, 1200 Bd".into(),
+        info: None,
+    });
+    let asked = |r: &mut Rig| {
+        let sent = r.core.take_sent();
+        sent.iter().filter(|c| matches!(c, Command::SignalStats { port: PortId(0), .. })).count()
+    };
+    let told = |r: &mut Rig, stats: Option<SignalStats>| {
+        let request = paxcore::RequestId::default();
+        r.core(CoreEvent::SignalStats { request, port, stats });
+    };
+    let main = r.main;
+    assert_eq!(asked(&mut r), 0);
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    let ds = r.form(dev_status::FORM);
+    assert_eq!(asked(&mut r), 1);
+    let heard =
+        HeardFrame { from: "DB0ABC-1".into(), level: -12, quality: 87, ..Default::default() };
+    let stats = SignalStats {
+        level: -40,
+        frames: 120,
+        damaged: 2,
+        last: Some(heard),
+        ..Default::default()
+    };
+    let lv = r.root(ds).find_list_mut(dev_status::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
+    told(&mut r, Some(stats.clone()));
+    let lv = r.root(ds).find_list(dev_status::DEVICE_LIST).unwrap();
+    assert_eq!(lv.rows[0].cells[2], "Bereit - -40 dB, 120 Frames, 2 beschädigt");
+    assert_eq!(widgets::lists::selected_row(lv), Some(0));
+    r.menu(main_win::DEVICE_STATUS_ITEM);
+    r.event(main, AppEvent::Wake);
+    asked(&mut r);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(asked(&mut r), 0, "no window shows it");
+
+    r.menu(main_win::SETTINGS_ITEM);
+    let s = r.form(crate::forms::settings::id::FORM);
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
+    r.click(s, dev::PROPERTIES);
+    let d = r.form(sm::FORM);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(asked(&mut r), 1);
+    assert_eq!(caption(r.root(d), sm::SIGNAL_STATE), "Das Gerät läuft nicht.");
+    told(&mut r, Some(stats.clone()));
+    let shown = |r: &mut Rig| {
+        [sm::SIGNAL_DB, sm::SIGNAL_STATE, sm::SIGNAL_FRAMES, sm::SIGNAL_LAST]
+            .map(|n| caption(r.root(d), n))
+    };
+    assert_eq!(shown(&mut r), ["-40 dB", "gut", "120", "DB0ABC-1: -12 dB, Güte 87 %"]);
+    // too strong now, whatever the last frame was
+    told(&mut r, Some(SignalStats { level: 0, clipped: true, ..stats }));
+    assert_eq!(shown(&mut r)[..2], ["0 dB", "übersteuert"]);
+    match &r.root(d).find(sm::SIGNAL_LEVEL).unwrap().kind {
+        Kind::Gauge(g) => assert_eq!((g.progress, g.fore), (0, CLIPPED_COLOR)),
+        _ => panic!("no gauge"),
+    }
+    told(&mut r, None);
+    assert_eq!(shown(&mut r)[..2], ["-", "Das Gerät läuft nicht."]);
+}
