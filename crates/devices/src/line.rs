@@ -130,6 +130,7 @@ pub fn open(
         writer: Box::new(LineWriter(Arc::clone(&line))),
         peers: Some(Peers { line, id }),
         sample_rates: None,
+        write_limit: WRITE_TIMEOUT,
     })
 }
 

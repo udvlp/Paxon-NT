@@ -244,12 +244,14 @@ pub struct Link {
     pub peers: Option<Peers>,
     /// A sound card: the stream is its samples ([`crate::soundmodem::open`]).
     pub sample_rates: Option<SampleRates>,
+    /// How long a write is tried before it fails ([`WRITE_TIMEOUT`]; shorter in the tests).
+    pub(crate) write_limit: Duration,
 }
 
 impl Link {
     /// A byte stream of the device alone.
     pub fn new(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>) -> Link {
-        Link { reader, writer, peers: None, sample_rates: None }
+        Link { reader, writer, peers: None, sample_rates: None, write_limit: WRITE_TIMEOUT }
     }
 }
 
@@ -680,8 +682,8 @@ impl TncDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
     /// `Opened` and `Ready` (6PACK: `Init` with a note while the TNC does not answer), or
     /// `Error`. A port that goes away while the device runs (USB adapter pulled, [`is_gone`])
-    /// is opened again every [`REOPEN_INTERVAL`] (status `Error` with [`Detail::Reopening`]
-    /// meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
+    /// or takes nothing for ten seconds is opened again every [`REOPEN_INTERVAL`] (status
+    /// `Error` with [`Detail::Reopening`] meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
     /// reports `Opened` and `Ready` again. An AATiS modem is looked for on the USB
     /// ([`crate::aatis::open`]) and opened again after it was unplugged as well. Direwolf and
     /// AGWPE servers are connected to over TCP ([`open_tcp`]); while they do not run, also when
@@ -822,7 +824,7 @@ impl TncDevice {
                 let failure = run(&names, protocols(), l, &events, &rx, reader_tx.clone(), &flags);
                 let Some(e) = failure else { break };
                 match reopen {
-                    Some(pause) if is_gone(&e) => link = open_again(Detail::from(&e), pause),
+                    Some(pause) if reopens(&e) => link = open_again(Detail::from(&e), pause),
                     _ => {
                         events.status(DeviceStatus::Error, Detail::from(&e));
                     }
@@ -888,7 +890,7 @@ fn run(
     reader_tx: Sender<Command>,
     flags: &StopFlags,
 ) -> Option<StreamError> {
-    let Link { reader, mut writer, peers, sample_rates } = link;
+    let Link { reader, mut writer, peers, sample_rates, write_limit } = link;
     if let Some(peers) = peers {
         protocol.set_peers(peers);
     }
@@ -908,17 +910,31 @@ fn run(
         }
     };
 
-    let failure = drive(names, protocol.as_mut(), writer.as_mut(), events, rx, flags);
+    let mut writer = LimitedWriter { writer: writer.as_mut(), limit: write_limit };
+    let failure = drive(names, protocol.as_mut(), &mut writer, events, rx, flags);
 
     stop.store(true, Ordering::Relaxed);
     let _ = reader.join();
     failure.filter(|_| !flags.stopped())
 }
 
+/// Whether the device opens its port again after `e`: the port has gone, or the TNC has taken
+/// nothing for [`WRITE_TIMEOUT`] (it holds the handshake, hangs or is switched off) and may do
+/// so again.
+fn reopens(e: &StreamError) -> bool {
+    is_gone(e) || matches!(e, StreamError::WriteTimeout)
+}
+
+/// The writer of a [`Link`] with its limit.
+struct LimitedWriter<'a> {
+    writer: &'a mut dyn Write,
+    limit: Duration,
+}
+
 /// Hands what a protocol step produced on. Err: the port has failed.
 fn flush(
     out: &mut Output,
-    writer: &mut dyn Write,
+    writer: &mut LimitedWriter,
     events: &EventSink,
     flags: &StopFlags,
 ) -> Result<(), StreamError> {
@@ -933,7 +949,7 @@ fn flush(
         events.status(s, t);
     }
     if !o.write.is_empty() {
-        write_until(writer, &o.write, || flags.stopped_at(), WRITE_TIMEOUT)?;
+        write_until(writer.writer, &o.write, || flags.stopped_at(), writer.limit)?;
     }
     if let Some(e) = o.failed {
         return Err(StreamError::Agwpe(e));
@@ -945,7 +961,7 @@ fn flush(
 fn drive(
     names: &Names,
     protocol: &mut dyn Protocol,
-    writer: &mut dyn Write,
+    writer: &mut LimitedWriter,
     events: &EventSink,
     rx: &Receiver<Command>,
     flags: &StopFlags,

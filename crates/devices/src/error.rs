@@ -101,7 +101,8 @@ impl StreamError {
 /// Whether the port has gone for good: the end of the stream, or an error a serial port gives
 /// once its device is no longer there (USB adapter pulled, Bluetooth link lost). A device whose
 /// port has gone opens it again every [`crate::REOPEN_INTERVAL`]. Timeouts and other errors
-/// are not taken for that: hostmode resyncs them as in Paxon, KISS and 6PACK end with them.
+/// are not taken for that: hostmode resyncs them as in Paxon; KISS and 6PACK open the port
+/// again after a write that timed out and end with the others.
 pub fn is_gone(e: &StreamError) -> bool {
     use std::io::ErrorKind as K;
     let io = match e {

@@ -905,6 +905,8 @@ struct Serial {
     to_host: std::collections::VecDeque<u8>,
     /// A read fails with this once (an error that is no sign of a port gone).
     read_error: Option<String>,
+    /// The TNC holds the handshake: writes time out.
+    held: bool,
 }
 
 /// One end of an open [`Serial`]; dead once the port has gone, also after it is back (the
@@ -939,6 +941,11 @@ impl Write for SerialEnd {
         let mut s = self.0.lock().unwrap();
         if s.gone || s.opened != self.1 {
             return Err(ErrorKind::BrokenPipe.into());
+        }
+        if s.held {
+            drop(s);
+            thread::sleep(Duration::from_millis(5));
+            return Err(ErrorKind::TimedOut.into());
         }
         s.written.extend_from_slice(buf);
         Ok(buf.len())
@@ -996,7 +1003,9 @@ impl Reopening {
                 }
                 s.opened += 1;
                 let end = || SerialEnd(Arc::clone(&serial), s.opened);
-                Ok(Link::new(Box::new(end()), Box::new(end())))
+                let mut link = Link::new(Box::new(end()), Box::new(end()));
+                link.write_limit = Duration::from_millis(300);
+                Ok(link)
             }
         };
         let (tx, events) = mpsc::channel();
@@ -1088,6 +1097,32 @@ fn kiss_port_gone_is_reopened() {
     t.wait("Frame", |e| (*e == DeviceEvent::Frame(frame())).then_some(()));
     assert!(!t.seen.contains(&DeviceEvent::Closed));
 
+    t.device.close();
+    t.closed();
+}
+
+/// A TNC that takes nothing for the time of a write (it hangs, or holds the handshake) does not
+/// end the device: the port is opened again until it takes the parameters.
+#[test]
+fn a_tnc_that_takes_nothing_is_opened_again() {
+    let mut t = Reopening::start(TncKind::Kiss, &com9(), Duration::from_millis(50));
+    t.status(DeviceStatus::Ready);
+    let init = kiss::init_sequence(&com9());
+    assert_eq!(t.written(init.len()), init);
+    t.serial().held = true;
+    assert!(t.device.send(vec![frame()]));
+    let timeout = Detail::Reopening(Box::new(Detail::Stream(StreamFault::WriteTimeout)));
+    for _ in 0..2 {
+        assert_eq!(t.status(DeviceStatus::Error), timeout);
+    }
+    t.serial().held = false;
+    t.status(DeviceStatus::Ready);
+    assert!(t.serial().opened >= 3);
+    assert_eq!(t.written(init.len()), init);
+    assert!(t.device.send(vec![frame()]));
+    let wire = kiss::encode(0, 0, &frame());
+    assert_eq!(t.written(wire.len()), wire);
+    assert!(!t.seen.contains(&DeviceEvent::Closed));
     t.device.close();
     t.closed();
 }

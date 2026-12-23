@@ -42,8 +42,8 @@ pub use status::{
     AgwpeFault, Detail, DeviceStatus, FlexFault, FlexStart, KernelFault, ResyncStep, StreamFault,
 };
 
-/// How long a serial device whose port has gone ([`is_gone`]) waits before it opens the port
-/// again (hostmode, KISS, 6PACK, PR430, AATiS).
+/// How long a serial device whose port has gone ([`is_gone`]) or takes nothing waits before it
+/// opens the port again (hostmode, KISS, 6PACK, PR430, AATiS).
 pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 
 /// How long links kept at the last end of the program wait for a port that is not there at the
