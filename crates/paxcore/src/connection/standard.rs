@@ -21,7 +21,7 @@ const MAX_CONNECT_LINES: u32 = 25;
 const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
 
 /// Words of a connect text and the station type they mean.
-const CTEXT_KEYS: [(&str, StationType); 39] = [
+const CTEXT_KEYS: [(&str, StationType); 40] = [
     ("DieBox", StationType::Box),
     ("BayBox", StationType::Box),
     ("OpenBCM", StationType::Box),
@@ -30,6 +30,7 @@ const CTEXT_KEYS: [(&str, StationType); 39] = [
     ("BBS", StationType::Box),
     ("DVMS ", StationType::Box),
     ("[FBB", StationType::Box),
+    ("[BPQ-", StationType::Box),
     ("[DP-", StationType::Box),
     ("3NET ", StationType::Digi),
     ("(3)NET ", StationType::Digi),
@@ -688,6 +689,8 @@ impl Connection {
             self.station_type = StationType::Convers;
         } else if self.back_from_convers(line) {
             // the node's prompt after its convers
+        } else if self.mailbox_of_node(line) {
+            // into the mailbox of a node or back
         } else if partner == StationType::Convers
             && line.len() >= 27
             && line[..27].eq_ignore_ascii_case(b"Convers session terminated.")
@@ -717,6 +720,26 @@ impl Connection {
             self.last_station_type = StationType::Convers;
         }
         back
+    }
+
+    /// The mailbox of a node that has no call of its own on the way ("Connected to BBS"): its
+    /// SID ("[BPQ-6.0.24.1-IHJM$]") makes the node a mailbox, "Returned to Node ..." a node
+    /// again. Whether the line did.
+    fn mailbox_of_node(&mut self, line: &[u8]) -> bool {
+        let line = line.trim_ascii_end();
+        let to = match self.station_type {
+            StationType::Digi
+                if (starts_with(line, b"[BPQ-") || starts_with(line, b"[FBB-"))
+                    && line.ends_with(b"]") =>
+            {
+                StationType::Box
+            }
+            StationType::Box if starts_with(line, b"Returned to Node ") => StationType::Digi,
+            _ => return false,
+        };
+        self.last_station_type = self.station_type;
+        self.station_type = to;
+        true
     }
 
     /// "*** connected to CALL" from a digipeater: the path goes on;

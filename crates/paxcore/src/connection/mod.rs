@@ -981,6 +981,30 @@ mod tests {
         assert!(!t.events.iter().any(|e| matches!(e, Event::BoxListLine { .. })));
     }
 
+    /// BPQMail names itself in its SID, connected directly or as the mailbox of a node.
+    #[test]
+    fn bpqmail_is_a_mailbox() {
+        let list = |t: &T| t.events.iter().any(|e| matches!(e, Event::BoxListLine { .. }));
+        const LINE: &[u8] = b"12345  09-Dec PN     512 DL2XYZ @DB0ABC DL1ABC Test\r";
+        let mut t = T::new(true);
+        t.rx(b"[BPQ-6.0.24.1-IHJM$]\rHello Ulf. Latest Message is 12345\rde DB0ABC>\r");
+        assert_eq!(t.c.station_type, StationType::Box);
+        t.rx(LINE);
+        assert!(list(&t));
+
+        let mut t = T::new(true);
+        t.rx(b"ABC:DB0ABC-7} BPQ node\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+        t.rx(LINE);
+        assert!(!list(&t));
+        t.rx(b"ABC:DB0ABC-7} Connected to BBS\r[BPQ-6.0.24.1-IHJM$]\r");
+        assert_eq!(t.c.station_type, StationType::Box);
+        t.rx(LINE);
+        assert!(list(&t));
+        t.rx(b"Returned to Node ABC:DB0ABC-7\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+    }
+
     /// Back from a station on the way ("*** reconnected to"), long after the connect: a "sys"
     /// there is answered with the password of the station gone back to, also when the node
     /// names it with another SSID or without one, or with its alias.
