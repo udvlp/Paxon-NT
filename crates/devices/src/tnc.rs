@@ -304,7 +304,12 @@ pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError
 /// close on) to take what was handed over before.
 const CLOSE_GRACE: Duration = Duration::from_secs(1);
 
-/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`].
+/// The pause after a write that took nothing, for a port that reports it without waiting.
+pub(crate) const WRITE_PAUSE: Duration = Duration::from_millis(1);
+
+/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`]. Under
+/// Windows a serial port that times out reports success with no bytes taken (`Ok(0)`), not an
+/// error: that is a timeout as well.
 pub(crate) fn write_all(w: &mut dyn Write, data: &[u8]) -> Result<(), StreamError> {
     write_until(w, data, || None, WRITE_TIMEOUT)
 }
@@ -324,21 +329,22 @@ fn write_until(
     let mut rest = data;
     while !rest.is_empty() {
         match w.write(rest) {
-            Ok(0) => return Err(StreamError::WriteTimeout),
-            Ok(n) => rest = &rest[n..],
+            Ok(0) => std::thread::sleep(WRITE_PAUSE),
+            Ok(n) => {
+                rest = &rest[n..];
+                continue;
+            }
             Err(e)
                 if matches!(
                     e.kind(),
                     ErrorKind::TimedOut | ErrorKind::WouldBlock | ErrorKind::Interrupted
-                ) =>
-            {
-                let untouched = rest.len() == data.len();
-                let grace_over = stopped_at().is_some_and(|t| t.elapsed() >= CLOSE_GRACE);
-                if start.elapsed() >= limit || (untouched && grace_over) {
-                    return Err(StreamError::WriteTimeout);
-                }
-            }
+                ) => {}
             Err(e) => return Err(StreamError::Write(e)),
+        }
+        let untouched = rest.len() == data.len();
+        let grace_over = stopped_at().is_some_and(|t| t.elapsed() >= CLOSE_GRACE);
+        if start.elapsed() >= limit || (untouched && grace_over) {
+            return Err(StreamError::WriteTimeout);
         }
     }
     w.flush().map_err(StreamError::Write)

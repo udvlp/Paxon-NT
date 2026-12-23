@@ -56,15 +56,15 @@ impl Write for Scripted {
     }
 }
 
-/// A port that takes nothing (`Ok(0)`) would never take the rest: the write fails at once.
+/// A serial port under Windows reports a timeout as `Ok(0)`: tried again as one, before the
+/// first byte and within the frame.
 #[test]
-fn write_taken_by_nobody_fails_at_once() {
-    let mut w = Scripted::new([], Ok(0));
-    let begun = Instant::now();
-    assert!(matches!(write_all(&mut w, b"abc"), Err(StreamError::WriteTimeout)));
-    assert_eq!(w.writes, 1);
-    assert!(!w.flushed);
-    assert!(begun.elapsed() < Duration::from_secs(1));
+fn write_retries_while_the_port_takes_nothing() {
+    let mut w = Scripted::new([Ok(0), Ok(0), Ok(2), Ok(0), Ok(1), Ok(0)], Ok(2));
+    write_all(&mut w, b"hello").unwrap();
+    assert_eq!(w.taken, b"hello");
+    assert_eq!(w.writes, 7);
+    assert!(w.flushed);
 }
 
 /// Timeouts, `WouldBlock` and `Interrupted` are tried again; the bytes go out whole, in
@@ -84,14 +84,17 @@ fn write_retries_while_the_port_only_times_out() {
 #[test]
 fn write_timing_out_for_good_fails_after_the_limit() {
     let limit = Duration::from_millis(50);
-    let mut w = Scripted::new([], Err(ErrorKind::TimedOut));
-    let begun = Instant::now();
-    let r = write_until(&mut w, b"abc", || None, limit);
-    assert!(matches!(r, Err(StreamError::WriteTimeout)));
-    assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
-    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
-    assert!(w.writes > 1);
-    assert!(w.taken.is_empty());
+    for timeout in [Err(ErrorKind::TimedOut), Ok(0)] {
+        let mut w = Scripted::new([], timeout);
+        let begun = Instant::now();
+        let r = write_until(&mut w, b"abc", || None, limit);
+        assert!(matches!(r, Err(StreamError::WriteTimeout)));
+        assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
+        assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+        assert!(w.writes > 1);
+        assert!(w.taken.is_empty());
+        assert!(!w.flushed);
+    }
 }
 
 /// After the close's grace a write the TNC has not begun to take is given up at once; one
@@ -99,22 +102,24 @@ fn write_timing_out_for_good_fails_after_the_limit() {
 #[test]
 fn write_begun_before_the_close_gets_the_full_limit() {
     let closed = Instant::now().checked_sub(CLOSE_GRACE * 2).expect("uptime");
-    let mut w = Scripted::new([], Err(ErrorKind::TimedOut));
-    let begun = Instant::now();
-    let r = write_until(&mut w, b"abc", || Some(closed), WRITE_TIMEOUT);
-    assert!(matches!(r, Err(StreamError::WriteTimeout)));
-    assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
-    assert_eq!(w.writes, 1);
+    for timeout in [Err(ErrorKind::TimedOut), Ok(0)] {
+        let mut w = Scripted::new([], timeout);
+        let begun = Instant::now();
+        let r = write_until(&mut w, b"abc", || Some(closed), WRITE_TIMEOUT);
+        assert!(matches!(r, Err(StreamError::WriteTimeout)));
+        assert!(begun.elapsed() < Duration::from_secs(1), "{:?}", begun.elapsed());
+        assert_eq!(w.writes, 1);
 
-    // the first byte is taken, then the port holds the handshake
-    let limit = Duration::from_millis(50);
-    let mut w = Scripted::new([Ok(1)], Err(ErrorKind::TimedOut));
-    let begun = Instant::now();
-    let r = write_until(&mut w, b"abc", || Some(closed), limit);
-    assert!(matches!(r, Err(StreamError::WriteTimeout)));
-    assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
-    assert!(w.writes > 2);
-    assert_eq!(w.taken, b"a");
+        // the first byte is taken, then the port holds the handshake
+        let limit = Duration::from_millis(50);
+        let mut w = Scripted::new([Ok(1)], timeout);
+        let begun = Instant::now();
+        let r = write_until(&mut w, b"abc", || Some(closed), limit);
+        assert!(matches!(r, Err(StreamError::WriteTimeout)));
+        assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
+        assert!(w.writes > 2);
+        assert_eq!(w.taken, b"a");
+    }
 }
 
 /// The events of a KISS device whose port fails every write in its way, until `Closed`.
@@ -151,14 +156,6 @@ fn write_error_ends_the_device() {
     let error = DeviceEvent::Status {
         status: DeviceStatus::Error,
         detail: Detail::Stream(StreamFault::Write(text)),
-    };
-    assert_eq!(seen[seen.len() - 2..], [error, DeviceEvent::Closed], "{seen:?}");
-
-    // a port that takes nothing
-    let seen = failing_device(Scripted::new([], Ok(0)));
-    let error = DeviceEvent::Status {
-        status: DeviceStatus::Error,
-        detail: Detail::Stream(StreamFault::WriteTimeout),
     };
     assert_eq!(seen[seen.len() - 2..], [error, DeviceEvent::Closed], "{seen:?}");
 }

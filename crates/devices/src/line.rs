@@ -20,7 +20,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use crate::OpenError;
-use crate::tnc::{Link, READ_TIMEOUT, Rts, WRITE_TIMEOUT};
+use crate::tnc::{Link, READ_TIMEOUT, Rts, WRITE_PAUSE, WRITE_TIMEOUT};
 
 /// The line settings a port is opened with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,16 +225,17 @@ impl Drop for Tap {
 struct LineWriter(Arc<Line>);
 
 impl Write for LineWriter {
-    /// Writes all of `buf` while holding the port; a timeout before the first byte is returned
-    /// as such (the caller decides whether to try again), after it the rest is tried for up to
-    /// [`WRITE_TIMEOUT`].
+    /// Writes all of `buf` while holding the port; a timeout before the first byte (an error or
+    /// `Ok(0)`, see [`crate::tnc::write_all`]) is returned as such (the caller decides whether
+    /// to try again), after it the rest is tried for up to [`WRITE_TIMEOUT`].
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let mut w = lock(&self.0.writer);
         let start = Instant::now();
         let mut done = 0;
         while done < buf.len() {
             match w.write(&buf[done..]) {
-                Ok(0) => break,
+                Ok(0) if done == 0 || start.elapsed() >= WRITE_TIMEOUT => break,
+                Ok(0) => std::thread::sleep(WRITE_PAUSE),
                 Ok(n) => done += n,
                 Err(e) if done == 0 => return Err(e),
                 Err(e) if transient(&e) && start.elapsed() < WRITE_TIMEOUT => {}
@@ -374,6 +375,35 @@ mod tests {
         assert_eq!(open_lines("line-test-share"), 0);
         assert!(port.open(0).is_err(), "opened anew (the test port opens once)");
         assert_eq!(port.opened.load(Ordering::SeqCst), 2);
+    }
+
+    /// A port that reports timeouts as `Ok(0)` (Windows): the frame begun goes out whole, a
+    /// timeout before its first byte is the caller's.
+    #[test]
+    fn a_frame_begun_goes_out_whole() {
+        /// Takes a byte at every other write; the first takes nothing.
+        struct Slow(Arc<Mutex<Vec<u8>>>, bool);
+        impl Write for Slow {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                let n = usize::from(self.1);
+                self.1 = !self.1;
+                lock(&self.0).extend_from_slice(&buf[..n]);
+                Ok(n)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let taken = Arc::new(Mutex::new(Vec::new()));
+        let (_to_host, host_r) = pipe();
+        let slow = Slow(Arc::clone(&taken), false);
+        let mut a =
+            open("line-test-slow", SETTINGS, 0, || Ok(Link::new(Box::new(host_r), Box::new(slow))))
+                .expect("open");
+        assert_eq!(a.writer.write(b"frame").unwrap(), 0);
+        assert_eq!(a.writer.write(b"frame").unwrap(), 5);
+        crate::tnc::write_all(a.writer.as_mut(), b"next").unwrap();
+        assert_eq!(*lock(&taken), b"framenext");
     }
 
     #[test]
