@@ -425,11 +425,19 @@ fn find_parts(dir: &Path, set: &Set) -> Vec<Vec<Part>> {
     parts
 }
 
+/// Whether what has the timestamp `a` may belong to the version of the file of `b`; 0 is an
+/// unknown timestamp.
+fn same_version(a: u32, b: u32) -> bool {
+    a == 0 || b == 0 || a == b
+}
+
 /// A correction file: the lines it brings, by their number in the file.
 struct Correction {
     path: PathBuf,
     name: Vec<u8>,
     size: u64,
+    /// As [`Part::timestamp`].
+    timestamp: u32,
     lines: Vec<(usize, [u8; LINE_BYTES])>,
 }
 
@@ -450,7 +458,8 @@ fn read_correction(path: &Path) -> Option<Correction> {
     if block_lines == 0 {
         return None;
     }
-    let mut c = Correction { path: path.to_path_buf(), name, size, lines: Vec::new() };
+    let timestamp = timestamp(&lines[start]);
+    let mut c = Correction { path: path.to_path_buf(), name, size, timestamp, lines: Vec::new() };
     let mut it = lines[start + 1..].iter();
     let mut part = 0usize;
     while let Some(mut p) = it.next() {
@@ -518,11 +527,11 @@ fn find_corrections(dir: &Path, set: &Set) -> Vec<Correction> {
 pub fn decode_received(path: &Path, delete_parts: bool) -> Option<SevenPlusOutcome> {
     let file_name = path.file_name()?.to_string_lossy().into_owned();
     let dir = path.parent().unwrap_or(Path::new("."));
-    let set = if is_part_name(&file_name) {
+    let (set, timestamp) = if is_part_name(&file_name) {
         let lines = read_text(path)?;
         let header = lines.iter().find(|l| l.starts_with(HEADER))?;
         match parse_header(header) {
-            Some(h) => Set::of(&h),
+            Some(h) => (Set::of(&h), read_part(path).map_or(0, |p| p.timestamp)),
             None => return Some(SevenPlusOutcome::HeaderCorrupted { file: path.to_path_buf() }),
         }
     } else if is_cor_name(&file_name) {
@@ -533,13 +542,13 @@ pub fn decode_received(path: &Path, delete_parts: bool) -> Option<SevenPlusOutco
         };
         let found = find_parts_of(dir, &c.name, c.size);
         match found {
-            Some(set) => set,
+            Some(set) => (set, c.timestamp),
             None => return Some(SevenPlusOutcome::CorrectionInvalid { file: path.to_path_buf() }),
         }
     } else {
         return None;
     };
-    Some(decode_set(dir, &set, delete_parts))
+    Some(decode_set(dir, &set, timestamp, delete_parts))
 }
 
 /// The file of the parts in `dir` with this name and size.
@@ -555,9 +564,22 @@ fn find_parts_of(dir: &Path, name: &[u8], size: u64) -> Option<Set> {
         .find(|s| s.name == name && s.size == size)
 }
 
-fn decode_set(dir: &Path, set: &Set, delete_parts: bool) -> SevenPlusOutcome {
+/// Decodes the file `set` of the version `timestamp` (0: the newest here). The parts of two
+/// versions of a file can agree in all that ties them together (a picture sent daily under one
+/// name), and nothing in them tells a mixture from the file.
+fn decode_set(dir: &Path, set: &Set, timestamp: u32, delete_parts: bool) -> SevenPlusOutcome {
     let name = ansi(&set.name);
-    let parts = find_parts(dir, set);
+    let mut parts = find_parts(dir, set);
+    // (a DOS date: the later one is the larger number)
+    let timestamp = match timestamp {
+        0 => parts.iter().flatten().map(|p| p.timestamp).max().unwrap_or(0),
+        t => t,
+    };
+    for copies in &mut parts {
+        copies.retain(|p| same_version(p.timestamp, timestamp));
+        // copies that are certain to be of this version first
+        copies.sort_by_key(|p| p.timestamp != timestamp);
+    }
     let missing: Vec<bool> = parts.iter().map(Vec::is_empty).collect();
     if missing.iter().any(|&m| m) {
         return SevenPlusOutcome::Missing { name, missing };
@@ -572,7 +594,8 @@ fn decode_set(dir: &Path, set: &Set, delete_parts: bool) -> SevenPlusOutcome {
             }
         }
     }
-    let corrections = find_corrections(dir, set);
+    let mut corrections = find_corrections(dir, set);
+    corrections.retain(|c| same_version(c.timestamp, timestamp));
     for c in &corrections {
         for (n, data) in &c.lines {
             if let Some(s) = slots.get_mut(*n) {
@@ -581,7 +604,6 @@ fn decode_set(dir: &Path, set: &Set, delete_parts: bool) -> SevenPlusOutcome {
         }
     }
     let first = &parts[0][0];
-    let timestamp = parts.iter().flatten().map(|p| p.timestamp).find(|&t| t != 0).unwrap_or(0);
     let damaged: Vec<usize> = (0..slots.len()).filter(|&i| slots[i].is_none()).collect();
     if !damaged.is_empty() {
         let local = first.path.file_stem().map(|s| s.to_string_lossy().into_owned());
@@ -899,6 +921,42 @@ mod tests {
         // nothing to encode, or more than 255 parts
         assert!(encode_file(b"", b"leer.txt", 0).is_none());
         assert!(encode_file(&vec![0; 62 * 512 * 255 + 1], b"gross.bin", 0).is_none());
+    }
+
+    /// Parts of an older version of the file, the same in name, size and number of parts, do
+    /// not get into the new one, and stay.
+    #[test]
+    fn versions_of_a_file_are_kept_apart() {
+        const MONDAY: u32 = 0x2D7A63C1;
+        const TUESDAY: u32 = MONDAY + (1 << 16);
+        let dir = crate::tests::TempDir::new("sp-versions");
+        let (old, new) = (vec![1u8; 62 * 6], vec![2u8; 62 * 6]);
+        let write = |data: &[u8], timestamp, part: usize, file: &str| {
+            let parts = encode_parts(data, b"wx.bmp", 2, None, timestamp);
+            let p = dir.path().join(file);
+            std::fs::write(&p, &parts[part - 1]).unwrap();
+            p
+        };
+        let old1 = write(&old, MONDAY, 1, "WX.p01");
+        let old3 = write(&old, MONDAY, 3, "WX.p03");
+        let p = write(&new, TUESDAY, 2, "WX.p02");
+        let Some(SevenPlusOutcome::Missing { missing, .. }) = decode_received(&p, true) else {
+            panic!("old and new parts mixed");
+        };
+        assert_eq!(missing, [true, false, true]);
+        write(&new, TUESDAY, 1, "WX (1).p01");
+        let p = write(&new, TUESDAY, 3, "WX (1).p03");
+        let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, true) else {
+            panic!("not decoded");
+        };
+        assert_eq!(std::fs::read(file).unwrap(), new);
+        assert!(old1.is_file() && old3.is_file());
+        // a late part of the old version completes that one
+        let p = write(&old, MONDAY, 2, "WX.p02");
+        let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, true) else {
+            panic!("not decoded");
+        };
+        assert_eq!(std::fs::read(file).unwrap(), old);
     }
 
     #[test]
