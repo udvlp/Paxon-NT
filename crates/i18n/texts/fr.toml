@@ -402,6 +402,7 @@ remote-command-sys-ok = "Identification sysop réussie."
 remote-command-sys-failed = "Échec de l'identification sysop."
 invalid-remote-command = "Commande à distance non valide."
 remote-command-denied = "Commande à distance désactivée."
+remote-command-too-many = "Trop de commandes à distance."
 
 [send_file]
 only-part = "uniquement la partie {}."

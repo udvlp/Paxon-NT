@@ -58,6 +58,7 @@ pub fn say(s: &Say) -> String {
         Say::HelpDisabled => tr!(R::HELP_DISABLED).to_string(),
         Say::InvalidCommand => tr!(R::INVALID_REMOTE_COMMAND).to_string(),
         Say::Denied => tr!(R::REMOTE_COMMAND_DENIED).to_string(),
+        Say::TooMany => tr!(R::REMOTE_COMMAND_TOO_MANY).to_string(),
         Say::Version(v) => tr!(R::VERSION, v),
         Say::Rang(true) => tr!(R::DID_RING).to_string(),
         Say::Rang(false) => tr!(R::DIDNT_RING).to_string(),

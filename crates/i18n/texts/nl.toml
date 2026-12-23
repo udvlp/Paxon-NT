@@ -387,6 +387,7 @@ remote-command-sys-ok = "Sysop-aanmelding geslaagd."
 remote-command-sys-failed = "Sysop-aanmelding mislukt."
 invalid-remote-command = "Ongeldig afstandscommando."
 remote-command-denied = "Afstandscommando geblokkeerd."
+remote-command-too-many = "Te veel afstandscommando's."
 
 [send_file]
 only-part = "alleen deel {}."

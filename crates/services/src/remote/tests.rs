@@ -16,6 +16,7 @@ fn german(s: &Say) -> String {
         Say::HelpDisabled => "Gesperrte Fernsteuerbefehle:".into(),
         Say::InvalidCommand => "Ungültiger Fernsteuerbefehl.".into(),
         Say::Denied => "Fernsteuerbefehl gesperrt.".into(),
+        Say::TooMany => "Zu viele Fernsteuerbefehle.".into(),
         Say::Version(v) => format!("Version {v}"),
         Say::Rang(true) => "Es hat geklingelt.".into(),
         Say::Rang(false) => "Es hat nicht geklingelt.".into(),
@@ -520,6 +521,7 @@ fn random_command_lines_never_panic() {
             run(&mut rc, &mut ctx, "//sys");
             run(&mut rc, &mut ctx, &md5_hex("1111111111pw"));
         }
+        ctx.tick = ctx.tick.wrapping_add(COMMAND_PERIOD);
         let mut line = rng.pick(&["//", "", "///", "// ", "/"]).to_string();
         line.push_str(rng.pick(&WORDS));
         for _ in 0..rng.below(8) {
@@ -555,6 +557,49 @@ fn rtt_after_long_running() {
     assert_eq!(run(&mut rc, &mut ctx, "//rtt 4294966296"), "<Paxon>: Laufzeit: 2.0 sek.\r");
     for p in ["0", "4294967296", "1e9", "-"] {
         assert_eq!(run(&mut rc, &mut ctx, &format!("//rtt {p}")), "<Paxon>: Fehler.\r", "{p}");
+    }
+}
+
+/// Lines like commands in the help of another program: not carried out, not answered.
+#[test]
+fn a_command_without_parameters_stands_alone() {
+    let mut rc = RemoteCommands::new(german);
+    let mut ctx = Ctx::new("DL1ABC");
+    ctx.allow_all();
+    for d in COMMANDS.iter().filter(|d| !d.command.takes_parameters()) {
+        let line = format!("//{} - what it does\r", d.name);
+        assert_eq!(rc.handle_line(&line, &mut ctx), Vec::new(), "{line}");
+    }
+    assert!(!ctx.rang);
+    assert_eq!(rc.handle_line("//q", &mut ctx), vec![Action::SendEndText, Action::Disconnect]);
+    assert_eq!(
+        rc.handle_line("//quit \r", &mut ctx),
+        vec![Action::SendEndText, Action::Disconnect]
+    );
+    assert_eq!(run(&mut rc, &mut ctx, "//e - a"), "- a\r");
+}
+
+#[test]
+fn a_flood_of_commands_is_answered_once() {
+    let mut rc = RemoteCommands::new(german);
+    let mut ctx = Ctx::new("DL1ABC");
+    // the tick starts again meanwhile
+    ctx.tick = u32::MAX - 1_000;
+    for n in 0..MAX_COMMANDS {
+        ctx.tick = ctx.tick.wrapping_add(100);
+        assert_eq!(run(&mut rc, &mut ctx, &format!("//e {n}")), format!("{n}\r"));
+    }
+    assert_eq!(run(&mut rc, &mut ctx, "//e x"), "<Paxon>: Zu viele Fernsteuerbefehle.\r");
+    for _ in 0..5 {
+        assert_eq!(rc.handle_line("//xyz", &mut ctx), vec![Action::Ignored]);
+    }
+    ctx.tick = ctx.tick.wrapping_add(COMMAND_PERIOD);
+    assert_eq!(run(&mut rc, &mut ctx, "//e x"), "x\r");
+    // the bell rings less often
+    for n in 0..=MAX_RINGS {
+        ctx.rang = false;
+        run(&mut rc, &mut ctx, "//ring");
+        assert_eq!(ctx.rang, n < MAX_RINGS);
     }
 }
 

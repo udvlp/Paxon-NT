@@ -416,6 +416,7 @@ remote-command-sys-ok = "Sysop-Anmeldung erfolgreich."
 remote-command-sys-failed = "Sysop-Anmeldung fehlgeschlagen."
 invalid-remote-command = "Ungültiger Fernsteuerbefehl."
 remote-command-denied = "Fernsteuerbefehl gesperrt."
+remote-command-too-many = "Zu viele Fernsteuerbefehle."
 
 [send_file]
 only-part = "nur Teil {}."

@@ -403,6 +403,7 @@ remote-command-sys-ok = "Início de sessão de sysop bem-sucedido."
 remote-command-sys-failed = "Falha no início de sessão de sysop."
 invalid-remote-command = "Comando remoto inválido."
 remote-command-denied = "Comando remoto bloqueado."
+remote-command-too-many = "Demasiados comandos remotos."
 
 [send_file]
 only-part = "só a parte {}."

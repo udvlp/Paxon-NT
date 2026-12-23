@@ -397,6 +397,7 @@ remote-command-sys-ok = "Sysop login successful."
 remote-command-sys-failed = "Sysop login failed."
 invalid-remote-command = "Invalid remote command."
 remote-command-denied = "Remote command disabled."
+remote-command-too-many = "Too many remote commands."
 
 [send_file]
 only-part = "only part {}."

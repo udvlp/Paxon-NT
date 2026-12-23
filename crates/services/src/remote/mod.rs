@@ -14,7 +14,7 @@
 
 pub mod fs;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 
 use md5::{Digest, Md5};
@@ -37,6 +37,13 @@ pub const LOGIN_CHALLENGE_DIGITS: usize = 10;
 pub const MAX_FAILED_LOGINS: u8 = 3;
 /// Files of one connection that may wait in the send queue (each stays open until it is sent).
 pub const MAX_QUEUED_FILES: usize = 50;
+/// Commands of one connection answered within [`COMMAND_PERIOD`]: a station whose help text or
+/// message holds lines like commands is not answered line by line.
+pub const MAX_COMMANDS: usize = 20;
+/// Of these, `//ring` sounds this often at most.
+pub const MAX_RINGS: usize = 3;
+/// In milliseconds.
+pub const COMMAND_PERIOD: u32 = 60_000;
 const MAX_NAME_LENGTH: usize = 30;
 
 /// The built-in commands.
@@ -111,6 +118,31 @@ impl Command {
     pub fn name(self) -> &'static str {
         self.def().name
     }
+
+    /// The command takes parameters. For one that takes none, a line with more text after it
+    /// ("//Quit - ends the connection" in the help of another program) is no command.
+    pub fn takes_parameters(self) -> bool {
+        match self {
+            Command::Binmode
+            | Command::Cd
+            | Command::Delete
+            | Command::Dir
+            | Command::Echo
+            | Command::Name
+            | Command::Read
+            | Command::Rtt => true,
+            Command::CStatus
+            | Command::Disconnect
+            | Command::Help
+            | Command::Info
+            | Command::News
+            | Command::Quit
+            | Command::Ring
+            | Command::Sid
+            | Command::Sys
+            | Command::Version => false,
+        }
+    }
 }
 
 /// A text of the answers; the program words it ([`Wording`]).
@@ -124,6 +156,8 @@ pub enum Say {
     HelpDisabled,
     InvalidCommand,
     Denied,
+    /// More than [`MAX_COMMANDS`]: the next ones get no answer for a while.
+    TooMany,
     /// The program's version.
     Version(String),
     /// `//ring`: whether a sound rang.
@@ -403,6 +437,11 @@ pub struct RemoteCommands {
     login_call: String,
     /// Wrong answers on this connection.
     failed_logins: u8,
+    /// When the last commands came ([`RemoteContext::tick_ms`]), and those that rang.
+    commands: VecDeque<u32>,
+    rings: VecDeque<u32>,
+    /// The station has been told that it sends too many commands.
+    told_too_many: bool,
     random: RandomSource,
     say: Wording,
 }
@@ -448,6 +487,9 @@ impl RemoteCommands {
             sysop_logged_in: false,
             login_call: String::new(),
             failed_logins: 0,
+            commands: VecDeque::new(),
+            rings: VecDeque::new(),
+            told_too_many: false,
             random,
         }
     }
@@ -512,6 +554,16 @@ impl RemoteCommands {
             Some(i) => (&line[..i], line[i + 1..].trim()),
             None => (line, ""),
         };
+        if !params.is_empty() && find(word).is_some_and(|c| !c.takes_parameters()) {
+            return Vec::new();
+        }
+        if !within(&mut self.commands, ctx.tick_ms(), MAX_COMMANDS) {
+            if std::mem::replace(&mut self.told_too_many, true) {
+                return vec![Action::Ignored];
+            }
+            return vec![self.prompt(Say::TooMany)];
+        }
+        self.told_too_many = false;
         let mut allowed = true;
         let command = find(word).filter(|c| {
             allowed = remote_command_allowed(&ctx.call(), c.name(), ctx.settings(), ctx.stations());
@@ -540,7 +592,10 @@ impl RemoteCommands {
             Command::Version => vec![self.prompt(Say::Version(ctx.version()))],
             Command::Disconnect => vec![Action::Disconnect],
             Command::Sid => vec![Action::SendSid],
-            Command::Ring => vec![self.prompt(Say::Rang(ctx.ring()))],
+            Command::Ring => {
+                let rings = within(&mut self.rings, ctx.tick_ms(), MAX_RINGS);
+                vec![self.prompt(Say::Rang(rings && ctx.ring()))]
+            }
             Command::Info => vec![station_text(ctx, TextKind::Info, &(self.say)(&Say::NoInfo))],
             Command::News => vec![station_text(ctx, TextKind::News, &(self.say)(&Say::NoNews))],
             Command::Name => vec![self.prompt(name(params, ctx))],
@@ -760,6 +815,18 @@ impl RemoteCommands {
     fn prompt(&self, text: Say) -> Action {
         prompt((self.say)(&text))
     }
+}
+
+/// Counts one more at `now` unless `max` came within [`COMMAND_PERIOD`]; false then.
+fn within(times: &mut VecDeque<u32>, now: u32, max: usize) -> bool {
+    while times.front().is_some_and(|&t| now.wrapping_sub(t) >= COMMAND_PERIOD) {
+        times.pop_front();
+    }
+    let room = times.len() < max;
+    if room {
+        times.push_back(now);
+    }
+    room
 }
 
 fn station_text(ctx: &mut dyn RemoteContext, item: TextKind, none: &str) -> Action {

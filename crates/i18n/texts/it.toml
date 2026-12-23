@@ -402,6 +402,7 @@ remote-command-sys-ok = "Accesso sysop riuscito."
 remote-command-sys-failed = "Accesso sysop non riuscito."
 invalid-remote-command = "Comando remoto non valido."
 remote-command-denied = "Comando remoto bloccato."
+remote-command-too-many = "Troppi comandi remoti."
 version = "Versione {}"
 
 [send_file]
