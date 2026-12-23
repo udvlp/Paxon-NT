@@ -2,6 +2,10 @@
 //! added after the protocol version (`proto::VERSION`) was set, which go only to a peer that
 //! names them in its `Hello.knows`. A message added without a new protocol version is listed
 //! in `BEYOND` (`paxcore/tests/wire.rs` checks it against the messages of the version).
+//!
+//! A kind of device added so ([`DEVICES`]) is named in the `Hello` of both sides: a window
+//! offers it only for a core that knows it, and the core keeps it from a window that does not
+//! (`paxon_core::hidden`), which would delete it with the next change of the settings.
 
 use std::collections::HashSet;
 
@@ -10,9 +14,25 @@ use crate::{Command, Event};
 /// The tags of a peer's `Hello.knows`.
 pub type Knows = HashSet<String>;
 
+/// The kinds of device added after the protocol version, as a `Hello` names them.
+pub const DEVICES: &[&str] = &["device-agwpe"];
+
+/// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
+pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
+    match kind {
+        config::DeviceKind::Agwpe(_) => Some(DEVICES[0]),
+        _ => None,
+    }
+}
+
+/// Whether a peer that knows `knows` beyond the protocol version knows the kind of device.
+pub fn device_known_by(kind: &config::DeviceKind, knows: &Knows) -> bool {
+    device(kind).is_none_or(|name| knows.contains(name))
+}
+
 impl Command {
     /// The commands added after the protocol version: a core names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] = &[];
+    pub const BEYOND: &'static [&'static str] = &["KeepRunning", "SendTextKey", "TextKeys"];
 
     /// The command's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -70,13 +90,17 @@ impl Command {
 
     /// Whether a core that knows `knows` beyond the protocol version reads the command.
     pub fn known_by(&self, knows: &Knows) -> bool {
-        known(self.tag(), Self::BEYOND, knows)
+        let device = match self {
+            Command::AddPort { device, .. } => device_known_by(device, knows),
+            _ => true,
+        };
+        device && known(self.tag(), Self::BEYOND, knows)
     }
 }
 
 impl Event {
     /// The events added after the protocol version: a client names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] = &[];
+    pub const BEYOND: &'static [&'static str] = &["UpdateProgram", "CoreState", "TextKeys"];
 
     /// The event's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -158,5 +182,15 @@ mod tests {
         assert!(!known("New", &beyond, &none));
         assert!(known("New", &beyond, &some));
         assert_eq!(knows(&beyond), vec!["New".to_string()]);
+    }
+
+    /// An AGWPE device goes only to a core that knows it, the kinds of the version to all.
+    #[test]
+    fn a_device_beyond_the_version_goes_only_to_who_knows_it() {
+        let add = |device| Command::AddPort { port: crate::PortId(0), device, saved: Vec::new() };
+        let agwpe = add(config::DeviceKind::Agwpe(Default::default()));
+        let some: Knows = knows(DEVICES).into_iter().collect();
+        assert!(!agwpe.known_by(&Knows::new()) && agwpe.known_by(&some));
+        assert!(add(config::DeviceKind::Flexnet).known_by(&Knows::new()));
     }
 }

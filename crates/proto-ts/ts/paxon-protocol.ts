@@ -15,7 +15,7 @@
  * changed). Client and core connect only with the same version; the app also one ahead, and
  * one behind where the core keeps that version's messages (K-2, `paxon_core::dialect::prev`).
  */
-export const VERSION = 3;
+export const VERSION = 2;
 /** The first 4 bytes of the prelude: `PXNT`. */
 export const MAGIC = new Uint8Array([0x50, 0x58, 0x4e, 0x54]);
 /** The prelude: `PXNT`, the protocol version (u16 BE), the role (u16 BE). */

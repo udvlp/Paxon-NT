@@ -30,7 +30,7 @@ fn hello() -> Hello {
         program: "4.0.4034".into(),
         name: "shack".into(),
         knows: vec!["Snapshot".into()],
-        protocol: 3,
+        protocol: 2,
     }
 }
 

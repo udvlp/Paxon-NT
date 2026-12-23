@@ -111,7 +111,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   login (the interface sends them unencrypted). Only raw frames go through it: layer 2 runs in
   Paxon NT as with KISS, not in the server, which keys the transmitter and does the channel
   access with its own timing. While the server does not run or does not answer, Paxon NT tries
-  to connect every 5 seconds; the status says why.
+  to connect every 5 seconds; the status says why. A core on another computer needs a version
+  that knows the device as well, and an older window does not show it.
 * **Kernel-AX.25** (Linux only, experimental: not yet tried on a real interface): an AX.25
   interface of the Linux kernel (`ax0` of `kissattach`, `sp0` of 6pack, `bpq0`, `scc0`, …), so
   that every radio driver of the kernel serves Paxon NT and other programs (a node, a BBS,

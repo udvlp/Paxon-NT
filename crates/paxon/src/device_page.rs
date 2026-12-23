@@ -90,11 +90,12 @@ impl DeviceClass {
 
     /// Whether the add dialog offers the kind for a core on `system` (as
     /// [`Hardware::system`] names it): Linux kernel AX.25 only on Linux, FlexNet only on
-    /// Windows.
-    pub fn offered(self, system: &str) -> bool {
+    /// Windows, AGWPE if the core knows it (`agwpe`, [`DeviceContext::agwpe`]).
+    pub fn offered(self, system: &str, agwpe: bool) -> bool {
         match self {
             DeviceClass::Kernel => system == "linux",
             DeviceClass::Flexnet => system == "windows",
+            DeviceClass::Agwpe => agwpe,
             _ => true,
         }
     }
@@ -191,6 +192,8 @@ pub struct DeviceContext {
     pub views: BTreeMap<PortId, PortView>,
     /// The devices of the computer of the core, as last told ([`paxcore::Event::Hardware`]).
     pub hardware: Hardware,
+    /// The core drives AGWPE devices ([`paxcore::CoreLink::drives_agwpe`]).
+    pub agwpe: bool,
 }
 
 /// No devices (tests).
@@ -223,6 +226,7 @@ impl DeviceContext {
             next_port: PortId(count as u32),
             views: BTreeMap::new(),
             hardware: Hardware::default(),
+            agwpe: true,
         }
     }
 }
@@ -281,6 +285,8 @@ pub struct DevicePage {
     views: BTreeMap<PortId, PortView>,
     /// The devices of the computer of the core, for the lists of the device dialogs.
     hardware: Hardware,
+    /// The core drives AGWPE devices.
+    agwpe: bool,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -436,6 +442,7 @@ impl DevicePage {
             next_port: ctx.next_port,
             views: ctx.views,
             hardware: ctx.hardware,
+            agwpe: ctx.agwpe,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -609,7 +616,7 @@ impl DevicePage {
         }
         let system = core_system(&self.hardware);
         let classes: Vec<DeviceClass> =
-            DeviceClass::ALL.into_iter().filter(|c| c.offered(system)).collect();
+            DeviceClass::ALL.into_iter().filter(|c| c.offered(system, self.agwpe)).collect();
         let names: Vec<&str> = classes.iter().map(|c| c.name()).collect();
         let mut form = load(add_dev::FORM)?;
         set_items(&mut form, add_dev::KINDS, &names, Some(0));
@@ -1625,12 +1632,13 @@ mod device_class_tests {
         assert_eq!(names, all);
         // the kernel's AX.25 interfaces exist on Linux only, FlexNet on Windows only
         for system in ["linux", "windows", "macos"] {
-            assert_eq!(DeviceClass::Kernel.offered(system), system == "linux");
-            assert_eq!(DeviceClass::Flexnet.offered(system), system == "windows");
+            assert_eq!(DeviceClass::Kernel.offered(system, true), system == "linux");
+            assert_eq!(DeviceClass::Flexnet.offered(system, true), system == "windows");
+            assert!(!DeviceClass::Agwpe.offered(system, false), "a core of before");
             let others = DeviceClass::ALL
                 .iter()
                 .filter(|&&c| c != DeviceClass::Kernel && c != DeviceClass::Flexnet);
-            assert!(others.clone().all(|c| c.offered(system)));
+            assert!(others.clone().all(|c| c.offered(system, true)));
         }
         // the list of the add dialog is sorted by name
         assert!(names.is_sorted());

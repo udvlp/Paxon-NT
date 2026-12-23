@@ -87,7 +87,7 @@ struct Conn {
     program: String,
     /// The name of the core's computer, as it told it.
     computer: String,
-    /// The commands beyond the protocol version that the core reads (K-1).
+    /// The commands and devices beyond the protocol version that the core knows (K-1).
     knows: paxcore::knows::Knows,
 }
 
@@ -172,8 +172,9 @@ pub struct RemoteLink {
 
 /// This client's [`Hello`].
 fn hello() -> Hello {
-    // the events beyond the protocol version that this client reads (K-1)
-    let knows = paxcore::knows::knows(Event::BEYOND);
+    // the events and devices beyond the protocol version that this client knows (K-1)
+    let mut knows = paxcore::knows::knows(Event::BEYOND);
+    knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
@@ -813,6 +814,12 @@ impl CoreLink for RemoteLink {
         if let Target::Local { on_service, .. } = &self.shared.target {
             on_service.store(wait, Ordering::SeqCst);
         }
+    }
+
+    fn drives_agwpe(&self) -> bool {
+        let agwpe = config::DeviceKind::Agwpe(Default::default());
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| paxcore::knows::device_known_by(&agwpe, &c.knows))
     }
 
     fn link_state(&self) -> Option<LinkState> {

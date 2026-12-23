@@ -1,0 +1,212 @@
+//! Devices of a kind that a window does not know (added after the protocol version,
+//! [`paxcore::knows::device`]), kept from it (K-1). Such a window leaves a device of an
+//! unknown kind out as it reads the settings, and would give them back without it: the device
+//! would be gone. So the core tells it the settings without these devices and puts them back
+//! into what comes from it; the devices run on meanwhile, whatever that window changes.
+
+use config::Config;
+use paxcore::knows::{Knows, device_known_by};
+use paxcore::{Event, PortId};
+
+/// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
+/// None: numbered by their place.
+type Numbers = Option<Vec<Option<PortId>>>;
+
+fn read(settings: &str) -> Option<Config> {
+    Config::from_toml_tolerant(settings).ok().map(|l| l.value)
+}
+
+/// Whether a client that knows `knows` knows every kind of device: nothing is kept from it.
+pub fn knows_all(knows: &Knows) -> bool {
+    paxcore::knows::DEVICES.iter().all(|d| knows.contains(*d))
+}
+
+/// The settings `text` with those of their devices that a client that knows `knows` does not
+/// know, by their place; None: it knows them all.
+fn hidden(text: &str, knows: &Knows) -> Option<(Config, Vec<usize>)> {
+    if knows_all(knows) {
+        return None;
+    }
+    let c = read(text)?;
+    let places: Vec<usize> =
+        (0..c.devices.len()).filter(|&i| !device_known_by(&c.devices[i].kind, knows)).collect();
+    (!places.is_empty()).then_some((c, places))
+}
+
+/// The numbers of `count` devices, written out.
+fn written_out(numbers: Option<&[Option<PortId>]>, count: usize) -> Vec<Option<PortId>> {
+    match numbers {
+        Some(n) => (0..count).map(|i| n.get(i).copied().flatten()).collect(),
+        None => (0..count).map(|i| Some(PortId(i as u32))).collect(),
+    }
+}
+
+/// The settings `text` as a client that knows `knows` is told them.
+pub fn shown(text: &str, knows: &Knows) -> String {
+    let Some((mut c, places)) = hidden(text, knows) else { return text.to_string() };
+    for i in places.into_iter().rev() {
+        c.devices.remove(i);
+    }
+    c.settings_toml().unwrap_or_else(|_| text.to_string())
+}
+
+/// The event `e` as a client that knows `knows` is told it: settings without the devices it
+/// does not know. Their ports come after those of the others, where no device of the client
+/// belongs to them: it counts them as taken when it numbers a new device.
+pub fn for_client(mut e: Event, knows: &Knows) -> Event {
+    if let Event::CoreSettings { settings, device_numbers, .. }
+    | Event::CoreSettingsChanged { settings, device_numbers }
+    | Event::CoreSettingsRefused { settings, device_numbers, .. } = &mut e
+        && let Some((c, places)) = hidden(settings, knows)
+    {
+        let numbers = written_out(device_numbers.as_deref(), c.devices.len());
+        let (theirs, others): (Vec<_>, Vec<_>) =
+            numbers.into_iter().enumerate().partition(|(i, _)| !places.contains(i));
+        let others = others.into_iter().filter(|(_, port)| port.is_some());
+        *device_numbers = Some(theirs.into_iter().chain(others).map(|(_, port)| port).collect());
+        *settings = shown(settings, knows);
+    }
+    e
+}
+
+/// The settings `theirs` of a client that knows `knows`, with the devices of the settings
+/// `now` that it was not told, at their places.
+pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
+    let Some((now, places)) = hidden(now, knows) else { return theirs };
+    let Some(mut c) = read(&theirs) else { return theirs };
+    for i in places {
+        c.devices.insert(i.min(c.devices.len()), now.devices[i].clone());
+    }
+    c.settings_toml().unwrap_or(theirs)
+}
+
+/// The ports `theirs` of the devices of a client that knows `knows`, with those of the
+/// devices of the settings `now` that it was not told (`numbers`: the ports now), at the
+/// places [`settings_back`] gives these.
+pub fn numbers_back(
+    now: &str,
+    numbers: &Numbers,
+    mut theirs: Vec<Option<PortId>>,
+    knows: &Knows,
+) -> Vec<Option<PortId>> {
+    if let Some((c, places)) = hidden(now, knows) {
+        let numbers = written_out(numbers.as_deref(), c.devices.len());
+        for i in places {
+            theirs.insert(i.min(theirs.len()), numbers[i]);
+        }
+    }
+    theirs
+}
+
+/// The port of the UI frames if it is that of a device that a client that knows `knows` was
+/// not told: the client finds none for it.
+pub fn ui_port(now: &str, numbers: &Numbers, knows: &Knows) -> Option<PortId> {
+    let (c, places) = hidden(now, knows)?;
+    let i = crate::setup::ui_port(&c)?.0 as usize;
+    if !places.contains(&i) {
+        return None;
+    }
+    written_out(numbers.as_deref(), c.devices.len())[i]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use config::{AgwpeSettings, AxudpSettings, Device, DeviceKind};
+    use paxcore::RequestId;
+
+    fn axudp(host: &str) -> Device {
+        let a = AxudpSettings { host: host.into(), ..AxudpSettings::default() };
+        Device::new(DeviceKind::Axudp(a))
+    }
+
+    fn agwpe() -> Device {
+        let a = AgwpeSettings { host: "agw".into(), radio_port: 2, ..AgwpeSettings::default() };
+        Device::new(DeviceKind::Agwpe(a))
+    }
+
+    fn text(devices: Vec<Device>) -> String {
+        Config { devices, ..Config::default() }.settings_toml().unwrap()
+    }
+
+    fn ports(numbers: &[u32]) -> Vec<Option<PortId>> {
+        numbers.iter().map(|&n| Some(PortId(n))).collect()
+    }
+
+    fn told(settings: &str, device_numbers: Numbers, knows: &Knows) -> (String, Numbers) {
+        let e = Event::CoreSettings {
+            request: RequestId(1),
+            settings: settings.into(),
+            device_numbers,
+            folders: None,
+        };
+        match for_client(e, knows) {
+            Event::CoreSettings { settings, device_numbers, .. } => (settings, device_numbers),
+            e => panic!("{e:?}"),
+        }
+    }
+
+    /// A window that knows every kind, and one without a device it does not know, are told the
+    /// settings and give them back as they are.
+    #[test]
+    fn nothing_changes_for_who_knows_the_devices() {
+        let all: Knows = paxcore::knows::knows(paxcore::knows::DEVICES).into_iter().collect();
+        let none = Knows::new();
+        for (devices, knows) in [(vec![axudp("a"), agwpe()], &all), (vec![axudp("a")], &none)] {
+            let now = text(devices);
+            assert_eq!(told(&now, None, knows), (now.clone(), None));
+            assert_eq!(settings_back(&now, "x = 1".into(), knows), "x = 1");
+            assert_eq!(numbers_back(&now, &None, ports(&[4]), knows), ports(&[4]));
+            assert_eq!(ui_port(&now, &None, knows), None);
+        }
+    }
+
+    /// An older window is told the other devices with their ports, and that the port of the
+    /// one it does not know is taken; what it changes does not touch that one.
+    #[test]
+    fn an_older_window_does_not_delete_what_it_does_not_know() {
+        let old = Knows::new();
+        let now = text(vec![axudp("a"), agwpe(), axudp("b")]);
+        let (shown, numbers) = told(&now, None, &old);
+        assert_eq!(shown, text(vec![axudp("a"), axudp("b")]));
+        assert_eq!(numbers, Some(ports(&[0, 2, 1])));
+        let (_, numbers) = told(&now, Some(ports(&[7, 9, 8])), &old);
+        assert_eq!(numbers, Some(ports(&[7, 8, 9])));
+        // given back unchanged, with one more, with one and with none left
+        let cases = [
+            (vec![axudp("a"), axudp("b")], vec![axudp("a"), agwpe(), axudp("b")]),
+            (
+                vec![axudp("a"), axudp("b"), axudp("c")],
+                vec![axudp("a"), agwpe(), axudp("b"), axudp("c")],
+            ),
+            (vec![axudp("b")], vec![axudp("b"), agwpe()]),
+            (vec![], vec![agwpe()]),
+        ];
+        for (theirs, all) in cases {
+            assert_eq!(settings_back(&now, text(theirs), &old), text(all));
+        }
+        // the ports at the same places
+        for (theirs, all) in [
+            (&[7, 8][..], &[7, 9, 8][..]),
+            (&[7, 8, 10], &[7, 9, 8, 10]),
+            (&[8], &[8, 9]),
+            (&[], &[9]),
+        ] {
+            let numbers = Some(ports(&[7, 9, 8]));
+            assert_eq!(numbers_back(&now, &numbers, ports(theirs), &old), ports(all));
+        }
+    }
+
+    /// The UI frames stay on the device the older window does not know.
+    #[test]
+    fn the_ui_port_stays() {
+        let old = Knows::new();
+        let mut c = Config { devices: vec![axudp("a"), agwpe()], ..Config::default() };
+        let id = |c: &Config, i: usize| crate::setup::ports(c)[i].1.info().id;
+        c.monitor.ui_port = id(&c, 1);
+        let now = c.settings_toml().unwrap();
+        assert_eq!(ui_port(&now, &Some(ports(&[3, 5])), &old), Some(PortId(5)));
+        c.monitor.ui_port = id(&c, 0);
+        assert_eq!(ui_port(&c.settings_toml().unwrap(), &None, &old), None);
+    }
+}

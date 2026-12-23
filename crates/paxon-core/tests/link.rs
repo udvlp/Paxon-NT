@@ -788,43 +788,65 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     a.stop_core();
 }
 
-/// An app that still speaks the protocol version before the core's is served in it: it hears
-/// that a newer version is due and which later commands the core reads, and its commands are
-/// answered (K-2).
+/// A window of before AGWPE devices (its Hello names none) on a newer core: it is told the
+/// settings without the AGWPE device, and what it changes, twice, leaves that one in the
+/// settings with its port.
 #[test]
-fn an_app_of_the_version_before_is_served() {
-    use proto::stream::connect_with;
+fn an_older_window_leaves_the_agwpe_device() {
     use proto::{Hello, Role, ToClient, ToCore};
 
     short_linger();
     let dir = tempfile::tempdir().unwrap();
-    let s = settings(&dir.path().join("V"), "TEST8", free_port(), free_port());
+    let s = settings(&dir.path().join("H"), "TEST8", free_port(), free_port());
+    let mut c = config::Config::load(&s).unwrap();
+    let agwpe = config::DeviceKind::Agwpe(config::AgwpeSettings {
+        host: "127.0.0.1".into(),
+        port: free_port().into(),
+        ..Default::default()
+    });
+    c.devices.insert(0, config::Device::new(agwpe));
+    c.save(&s).unwrap();
     let _cores = Cores(vec![s.clone()]);
-    let mut a = Window::open(&s);
-    a.link().send(Command::AddClient { request: RequestId(1), name: "phone".into() });
-    let key = match a.wait("the key", |e| matches!(e, Event::Clients { .. })) {
-        Event::Clients { key: Some(key), .. } => proto::Key::from_text(&key).unwrap(),
-        e => panic!("{e:?}"),
-    };
-    let address = a.link().link_state().unwrap().address;
-    let before = paxon_core::dialect::prev::VERSION.expect("a version before");
-    let (_socket, r, w) = proto::ws::dial(&address, WAIT).unwrap();
-    let hello = Hello { name: "phone".into(), ..Hello::default() };
-    let app = connect_with(before, r, w, Role::App, ("phone", &key), &hello).unwrap();
-    assert_eq!((app.version, app.hello.protocol), (before, proto::VERSION));
-    assert!(app.hello.knows.iter().any(|k| k == "SendTextKey"), "{:?}", app.hello.knows);
-    let (mut sender, mut receiver) = (app.sender, app.receiver);
-    let command = Command::Snapshot { request: RequestId(7) };
-    sender.send(&ToCore::Command { command }).unwrap();
-    loop {
-        if let ToClient::Event { event: Event::Snapshot { request, .. }, .. } =
-            receiver.receive::<ToClient<Event>>().expect("an answer")
+    let mut w = Window::open(&s);
+    assert!(w.link().drives_agwpe());
+
+    let core = lock::running(&s).unwrap();
+    let (_socket, r, wr) = proto::ws::dial(&core.address.to_string(), WAIT).unwrap();
+    let key = (paxon_core::clients::LOCAL, &core.key);
+    let old = proto::stream::connect(r, wr, Role::Desktop, key, &Hello::default()).unwrap();
+    assert!(old.hello.knows.iter().any(|k| k == "device-agwpe"), "{:?}", old.hello.knows);
+    let (mut sender, mut receiver) = (old.sender, old.receiver);
+    let mut send = |command: Command| sender.send(&ToCore::Command { command }).unwrap();
+    send(Command::CoreSettings { request: RequestId(3) });
+    let (text, numbers) = loop {
+        if let ToClient::Event {
+            event: Event::CoreSettings { settings, device_numbers, .. }, ..
+        } = receiver.receive::<ToClient<Event>>().unwrap()
         {
-            assert_eq!(request, RequestId(7));
-            break;
+            break (settings, device_numbers);
         }
+    };
+    assert!(!text.contains("agwpe"), "{text}");
+    // its AXUDP device is port 1; port 0 is taken by one it does not see
+    assert_eq!(numbers, Some(vec![Some(PortId(1)), Some(PortId(0))]));
+    let mut base = config::revision(&text);
+    let mut theirs = config::Config::default().with_core_settings(&text).unwrap().value;
+    for channels in [6, 7] {
+        theirs.general.channels = channels;
+        let settings = theirs.settings_toml().unwrap();
+        send(Command::DeviceNumbers { numbers: vec![Some(PortId(1))] });
+        send(Command::PutCoreSettings { settings: settings.clone(), base: Some(base) });
+        base = config::revision(&settings);
+        until("written", || config::Config::load(&s).unwrap().general.channels == channels);
+        assert_eq!(config::Config::load(&s).unwrap().devices, c.devices);
+        // the window that knows it is told all of them
+        let told = w.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
+        let Event::CoreSettingsChanged { settings, device_numbers } = told else { unreachable!() };
+        assert!(settings.contains("agwpe"), "{settings}");
+        assert_eq!(device_numbers, Some(vec![Some(PortId(0)), Some(PortId(1))]));
+        w.log.clear();
     }
-    a.stop_core();
+    w.stop_core();
 }
 
 /// A window on another computer stays when the core there ends without its asking (stopped

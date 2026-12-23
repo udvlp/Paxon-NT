@@ -14,6 +14,7 @@ pub mod ext;
 pub mod failed;
 pub mod files;
 pub mod folder;
+pub mod hidden;
 pub mod host;
 pub mod link;
 pub mod lock;

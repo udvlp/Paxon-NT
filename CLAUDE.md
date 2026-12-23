@@ -142,8 +142,11 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `Event` are serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
   peer sends, struct variants only; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
   that the answer hands back. Only `Command` and `Event` have `Unknown`: a new variant of an
-  enum inside them (`ConnStatus`, `OutputKind`, `config::DeviceKind`, ...) needs a new
-  `proto::VERSION` (domain types get no fallback variant). The core serves the app in the
+  enum inside them (`ConnStatus`, `OutputKind`, ...) needs a new
+  `proto::VERSION` (domain types get no fallback variant). A new kind of device
+  (`config::DeviceKind`) needs none: it is named in `paxcore::knows::DEVICES`, a window offers it
+  only for a core whose Hello names it, and the core hides it from a window that does not know it
+  and keeps it in the settings such a window gives back (`paxon_core::hidden`). The core serves the app in the
   version before its own as well (K-2, `paxon_core::dialect`): raising `proto::VERSION`
   freezes the old version's types in `dialect::prev` in the same change (steps in its doc
   comment; a test fails otherwise). A message that does not decode is

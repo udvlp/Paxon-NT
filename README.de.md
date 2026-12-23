@@ -120,7 +120,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   unverschlüsselt). Darüber gehen nur rohe Rahmen: Layer 2 läuft in Paxon NT wie bei KISS,
   nicht im Server; der tastet den Sender und übernimmt den Kanalzugriff mit seinen eigenen
   Zeiten. Solange der Server nicht läuft oder nicht antwortet, versucht Paxon NT alle 5
-  Sekunden, sich zu verbinden; der Status nennt den Grund.
+  Sekunden, sich zu verbinden; der Status nennt den Grund. Ein Core auf einem anderen Rechner
+  braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
 * **Kernel-AX.25** (nur Linux, experimentell: noch nicht an einem echten Interface
   ausprobiert): ein AX.25-Interface des Kernels (`ax0` von `kissattach`, `sp0` von 6pack,
   `bpq0`, `scc0`, …), sodass jeder Funktreiber des Kernels Paxon NT bedient und andere

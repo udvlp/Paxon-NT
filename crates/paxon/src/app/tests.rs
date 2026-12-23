@@ -276,6 +276,17 @@ fn the_kinds_of_device_are_those_of_the_core_system() {
     }
 }
 
+/// A core of before that does not know AGWPE devices: the add dialog offers none.
+#[test]
+fn a_core_of_before_is_offered_no_agwpe_device() {
+    let fonts = crate::resources::fonts();
+    let config = Config::default();
+    let ctx = DeviceContext { agwpe: false, ..running(&config, DeviceStatus::Ready) };
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let kinds = classes(&shown(click(&mut d, &mut dialog, dev::ADD, &fonts)));
+    assert!(!kinds.iter().any(|k| k == "AGWPE") && kinds.iter().any(|k| k == "AXUDP"));
+}
+
 /// Einstellungen, Geräte, Hinzufügen, AXUDP, OK: the settings get the device, the core
 /// its port.
 #[test]

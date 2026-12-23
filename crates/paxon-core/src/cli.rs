@@ -390,8 +390,9 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         Clients::load(&clients_file).ok()?.key(name)
     });
-    // the commands beyond the protocol version that this core reads (K-1)
-    let knows = crate::dialect::commands_known();
+    // the commands and devices beyond the protocol version that this core knows (K-1)
+    let mut knows = paxcore::knows::knows(paxcore::Command::BEYOND);
+    knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     let mut server = Server::new(listener, keys, hello)

@@ -204,7 +204,7 @@ impl App {
             forms,
             cx.fonts(),
             &self.config,
-            self.model.ports.device_context(),
+            self.model.ports.device_context(self.core.drives_agwpe()),
             self.default_folders(),
         ) else {
             return;

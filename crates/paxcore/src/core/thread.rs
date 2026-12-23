@@ -150,6 +150,11 @@ pub trait CoreLink {
     fn separate(&self) -> bool {
         false
     }
+    /// Whether the core drives AGWPE devices: one of before does not know them
+    /// ([`crate::knows::DEVICES`]).
+    fn drives_agwpe(&self) -> bool {
+        true
+    }
     /// The connection to a core in another process; None: the core runs in this process.
     fn link_state(&self) -> Option<LinkState> {
         None
