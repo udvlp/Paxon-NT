@@ -701,6 +701,51 @@ fn autobin_abort_by_receiver_and_refusal() {
     assert!(!out.actions.iter().any(|a| matches!(a, Action::Send(p) if p == b"#ABORT#\r")));
 }
 
+/// `#ABORT#` and `SP\-` count only in a packet of their own: behind the header in its packet
+/// they are of the file, and so is a last packet that makes the CRC right.
+#[test]
+fn autobin_file_that_reads_like_an_abort() {
+    let dir = TempDir::new("abf");
+    let now = Instant::now();
+    let start = |file: &[u8], rest: &[u8]| {
+        let crc = crate::crc::crc16(file, 0);
+        let header = format!("#BIN#{}#|{crc}#f.bin\r", file.len()).into_bytes();
+        let det = Detected { kind: Kind::AutoBin, header, rest: rest.to_vec() };
+        start_receive(det, ctx(dir.path(), "DL1ABC"), now)
+    };
+    let stored = |t: &mut dyn Transfer, out: Output| {
+        let out = finish_check(t, out);
+        assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Finished);
+        let saved = out.actions.iter().find_map(|a| match a {
+            Action::Saved(p) => Some(std::fs::read(p).unwrap()),
+            _ => None,
+        });
+        saved.unwrap()
+    };
+    for mark in [&b"#ABORT#\r"[..], b"SP\\-hello\r"] {
+        // the whole file behind the header
+        let (mut t, out) = start(mark, mark);
+        assert_eq!(stored(t.as_mut(), out), mark);
+        // its beginning
+        let file = [mark, b"more"].concat();
+        let (mut t, out) = start(&file, mark);
+        assert!(out.end.is_none() && !t.is_done());
+        let out = t.receive(b"more", now);
+        assert_eq!(stored(t.as_mut(), out), file);
+        // its last packet
+        let file = [b"more", mark].concat();
+        let (mut t, _) = start(&file, b"");
+        assert!(t.receive(b"more", now).end.is_none());
+        let out = t.receive(mark, now);
+        assert_eq!(stored(t.as_mut(), out), file);
+    }
+    // An abort all the same: right after the header's packet, and with as many bytes missing
+    // as it has, but another CRC.
+    let (mut t, _) = start(b"0123456789", b"01");
+    let end = t.receive(b"#ABORT#\r", now).end.unwrap();
+    assert_eq!((end.reason, end.drain.is_some()), (EndReason::Aborted, false));
+}
+
 #[test]
 fn autobin_sender_text_is_marked() {
     let dir = TempDir::new("abt");

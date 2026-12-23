@@ -129,6 +129,9 @@ pub fn start_receive_in<S: Storage>(
         Kind::AutoBin => {
             let (mut t, o) = crate::autobin::AutoBinReceive::start_in(&d.header, ctx, storage);
             t.machine_mut().started(now);
+            if !d.rest.is_empty() {
+                t.machine_mut().data_behind_header();
+            }
             (Box::new(t), o)
         }
         Kind::Didadit => {

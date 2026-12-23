@@ -4,9 +4,10 @@
 //! packet and waits for `#OK#` (or `#NO#` / `#ABORT#`). Then the file goes out raw in packets
 //! of `PACK_LEN`, exactly the announced length. The CRC is Paxon's CRC-16 over the file, decimal.
 //! `#ABORT#` CR as a whole packet aborts in both directions; text of the sender during the
-//! transfer comes in packets starting with `SP\-` and ending with CR. A receiver that gets
-//! nothing for [`Limits::idle`] aborts. What the sender still sends after an abort of the
-//! receiver is taken by a [`Drain`].
+//! transfer comes in packets starting with `SP\-` and ending with CR. What came with the
+//! header in one packet is no such packet, nor is the end of the file by its CRC. A receiver
+//! that gets nothing for [`Limits::idle`] aborts. What the sender still sends after an abort
+//! of the receiver is taken by a [`Drain`].
 
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
@@ -327,6 +328,8 @@ pub struct AutoBinReceive<S: Storage = DiskStorage> {
     sender_active: bool,
     my_crc: u16,
     remaining: i64,
+    /// The next bytes came with the header in one packet ([`Self::data_behind_header`]).
+    behind_header: bool,
     /// When the last packet arrived (or the transfer started): after [`Limits::idle`] without
     /// one the reception gives up. The header alone starts it, and a line `#BIN#...` in a
     /// text would otherwise hold the connection until the announced length has arrived.
@@ -367,6 +370,7 @@ impl<S: Storage> AutoBinReceive<S> {
             header,
             abort: false,
             sender_active: false,
+            behind_header: false,
             my_crc: 0,
             last_data: None,
             storage,
@@ -415,6 +419,18 @@ impl<S: Storage> AutoBinReceive<S> {
     pub fn started(&mut self, now: Instant) {
         self.last_data = Some(now);
     }
+
+    /// What [`Machine::receive`] gets next stood behind the header in its packet: it is of the
+    /// file, whatever it reads.
+    pub(crate) fn data_behind_header(&mut self) {
+        self.behind_header = true;
+    }
+
+    /// Whether `packet` ends the file by the CRC of the header.
+    fn completes(&self, packet: &[u8]) -> bool {
+        self.remaining == packet.len() as i64
+            && self.header.crc == Some(crate::crc::crc16(packet, self.my_crc))
+    }
 }
 
 impl<S: Storage> Machine for AutoBinReceive<S> {
@@ -426,8 +442,11 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
         self.last_data = Some(now);
         self.leftover.clear();
         // Control packets are recognised as whole packets, before cutting to the rest length.
-        let control =
-            packet.last() == Some(&b'\r') && (packet == b"#ABORT#\r" || packet.starts_with(SP_ID));
+        let whole = !std::mem::take(&mut self.behind_header);
+        let control = whole
+            && packet.last() == Some(&b'\r')
+            && (packet == b"#ABORT#\r" || packet.starts_with(SP_ID))
+            && !self.completes(packet);
         if control {
             if packet == b"#ABORT#\r" {
                 self.abort = true;
