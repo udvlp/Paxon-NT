@@ -304,11 +304,13 @@ pub(crate) enum IoAction {
 /// What a protocol or remote command may do with its connection.
 pub struct ProtocolIo<'a> {
     pub(crate) info: &'a ConnectionInfo,
-    /// Where [`ProtocolIo::send`] puts the data: the device queue for a protocol, the send
-    /// queue for a remote command (behind text already typed, as Paxon's `aViaModule`).
+    /// Where [`ProtocolIo::send`] puts the data: the device queue for a protocol; what a
+    /// remote command sends goes from here into the send queue (behind text already typed, as
+    /// Paxon's `aViaModule`).
     pub(crate) queue: &'a mut VecDeque<Vec<u8>>,
     /// Pieces counted by [`ProtocolIo::queued`] besides `queue`: for a protocol those the link
-    /// has not sent or acknowledged yet, for a remote command those in the device queue.
+    /// has not sent or acknowledged yet, for a remote command those in the send and the device
+    /// queue.
     pub(crate) behind: usize,
     pub(crate) actions: Vec<IoAction>,
     pub(crate) wake: Option<std::time::Duration>,

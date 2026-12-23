@@ -119,7 +119,7 @@ impl Core {
             Command::SendCommand { channel, text } => {
                 if let Some(ci) = self.channel_conn(channel) {
                     self.with_conn(ci, |c, cx| {
-                        c.send_text_data(&c.encode(&text), crate::connection::SendOpts::PLAIN, cx)
+                        c.send_text_data(&c.encode(&text), crate::connection::SendOpts::COMMAND, cx)
                     });
                 }
             }

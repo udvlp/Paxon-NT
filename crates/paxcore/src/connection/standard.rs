@@ -215,8 +215,6 @@ pub(super) struct TextSession {
     diebox_login_lines: u32,
     password_lines: u32,
     connect_lines: u32,
-    /// Lines the program sends by itself (password answers): they are no own command.
-    own_responses: Vec<Vec<u8>>,
 }
 
 /// A piece of received data added to the line ([`TextSession::push`]).
@@ -239,7 +237,6 @@ impl TextSession {
             diebox_login_lines: 0,
             password_lines: MAX_PASSWORD_LINES_LOGIN,
             connect_lines: 0,
-            own_responses: Vec::new(),
         }
     }
 
@@ -248,7 +245,6 @@ impl TextSession {
         self.line.clear();
         self.sid.clear();
         self.ctext = MAX_CTEXT_LINES;
-        self.own_responses.clear();
         self.sid_received = false;
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
@@ -385,32 +381,21 @@ impl TextSession {
         self.connect_lines > 0
     }
 
-    /// A line the program sends by itself.
-    pub(super) fn own_response(&mut self, text: &[u8]) {
-        self.own_responses.push(text.to_vec());
-    }
-
-    /// A line with CR leaves the send queue. After an own password command a prompt is looked
-    /// for in the answer; after any own line, "*** connected to". A line the program sent by
-    /// itself does neither.
-    pub(super) fn sent_line(&mut self, s: &[u8]) {
+    /// A line with CR leaves the send queue. After an own password command (`user`) a prompt is
+    /// looked for in the answer; after any own line, "*** connected to". A line the program
+    /// sends by itself (password answers, answers to remote commands, the SID) does neither.
+    pub(super) fn sent_line(&mut self, s: &[u8], user: bool) {
         // What the other station sent before without CR (a node's prompt "=>") ends here, as
         // on the console: the answer starts a line of its own. Else a password prompt right
         // behind it ("=>OE9XFR>  6 69 71 52 65", RMNC/FlexNet sends no CR first) is not seen.
         self.line.clear();
-        if let Some(i) = self.own_responses.iter().position(|r| r == s) {
-            self.own_responses.remove(i);
+        if !user {
             return;
         }
         if is_password_command(s) && self.password_lines < MAX_PASSWORD_LINES_COMMAND {
             self.password_lines = MAX_PASSWORD_LINES_COMMAND;
         }
         self.connect_lines = MAX_CONNECT_LINES;
-    }
-
-    /// The send queue is empty: lines the program sent by itself are no longer looked for.
-    pub(super) fn sent_all(&mut self) {
-        self.own_responses.clear();
     }
 }
 
@@ -432,7 +417,6 @@ impl Connection {
     }
 
     pub(super) fn send_own_response(&mut self, text: &[u8], cx: &mut Ctx) {
-        self.text.own_response(text);
         self.send_text_data(text, SendOpts::PLAIN, cx);
     }
 
@@ -823,12 +807,11 @@ mod tests {
         }
         assert!(!s.count_line());
         // a password answer of the program opens nothing
-        s.own_response(b"geheim\r");
-        s.sent_line(b"geheim\r");
+        s.sent_line(b"geheim\r", false);
         assert!(!s.connect_counts());
         assert!(!s.count_line());
         // an own SYS: prompts for three lines, "connected to" for 25
-        s.sent_line(b"sys\r");
+        s.sent_line(b"sys\r", true);
         assert!(s.connect_counts());
         assert_eq!((0..5).filter(|_| s.count_line()).count(), 3);
         s.prompt_answered();

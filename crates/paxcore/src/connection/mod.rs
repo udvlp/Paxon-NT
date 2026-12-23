@@ -91,13 +91,26 @@ pub(crate) struct SendOpts {
     pub control: bool,
     /// Lines are wrapped at 78 characters.
     pub wrap: bool,
+    /// The user's own text, not text the program sends by itself: what the other station
+    /// answers to it may be a password prompt or "*** connected to" ([`TextSession`]).
+    pub user: bool,
+}
+
+/// A piece of the send queue.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Queued {
+    data: Vec<u8>,
+    /// As [`SendOpts::user`].
+    user: bool,
 }
 
 impl SendOpts {
-    /// Typed or stored text: shown, control characters expanded, not wrapped.
-    pub const TEXT: SendOpts = SendOpts { echo: true, control: true, wrap: false };
+    /// Text the user has typed: shown, control characters expanded, not wrapped.
+    pub const TEXT: SendOpts = SendOpts { echo: true, control: true, wrap: false, user: true };
     /// Text the program answers with as it is: shown, nothing expanded or wrapped.
-    pub const PLAIN: SendOpts = SendOpts { echo: true, control: false, wrap: false };
+    pub const PLAIN: SendOpts = SendOpts { echo: true, control: false, wrap: false, user: false };
+    /// A command of the user, sent as it is: as [`SendOpts::PLAIN`], but an own line.
+    pub const COMMAND: SendOpts = SendOpts { user: true, ..SendOpts::PLAIN };
     /// As [`SendOpts::PLAIN`], not shown.
     pub const HIDDEN: SendOpts = SendOpts { echo: false, ..SendOpts::PLAIN };
 }
@@ -137,7 +150,7 @@ pub(crate) struct Connection {
     /// Incoming: send SID and greeting once connected.
     pub send_connect_text: bool,
     pub bin_mode: Option<crate::api::BinaryProtocol>,
-    pub send_queue: VecDeque<Vec<u8>>,
+    pub send_queue: VecDeque<Queued>,
     pub device_queue: VecDeque<Vec<u8>>,
     /// Frames the link has not yet sent or acknowledged.
     pub unack: usize,
@@ -323,7 +336,7 @@ impl Connection {
             if !g.is_empty() {
                 // as it is, no CR added (TTexts.SendTextItem)
                 let b = text::encode(&g);
-                self.send_text_data(&b, SendOpts::TEXT, cx);
+                self.send_text_data(&b, SendOpts { user: false, ..SendOpts::TEXT }, cx);
             }
         }
         if !restored {
@@ -454,7 +467,7 @@ impl Connection {
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
     /// of the text is wrapped on its own.
     pub fn send_text_data(&mut self, data: &[u8], opts: SendOpts, cx: &mut Ctx) {
-        let SendOpts { echo, control, wrap } = opts;
+        let SendOpts { echo, control, wrap, user } = opts;
         let mut d = if control { text::expand_control_chars(data) } else { data.to_vec() };
         if wrap {
             d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
@@ -468,7 +481,7 @@ impl Connection {
             }
         }
         for c in text::chunks(&d, ax25::MAX_INFO) {
-            self.send_queue.push_back(c.to_vec());
+            self.send_queue.push_back(Queued { data: c.to_vec(), user });
             if echo && self.local_echo && !convers {
                 cx.out.write_bytes(OutputKind::Sent, c);
             }
@@ -489,23 +502,24 @@ impl Connection {
     /// The send queue into the device queue, or to the protocol.
     pub fn pump_send_queue(&mut self, cx: &mut Ctx) {
         if self.protocol.is_some() {
-            while let Some(s) = self.send_queue.front().cloned() {
+            while let Some((s, user)) = self.send_queue.front().map(|q| (q.data.clone(), q.user)) {
                 let taken = self.with_protocol(cx, |p, io| p.user_text(&s, io));
                 if taken != Some(true) {
                     break;
                 }
                 self.send_queue.pop_front();
+                // the answer may come once the protocol has ended
+                if s.contains(&b'\r') {
+                    self.text.sent_line(&s, user);
+                }
             }
             return;
         }
-        while let Some(s) = self.send_queue.pop_front() {
-            if s.contains(&b'\r') {
-                self.text.sent_line(&s);
+        while let Some(Queued { data, user }) = self.send_queue.pop_front() {
+            if data.contains(&b'\r') {
+                self.text.sent_line(&data, user);
             }
-            if self.send_queue.is_empty() {
-                self.text.sent_all();
-            }
-            self.device_queue.push_back(s);
+            self.device_queue.push_back(data);
         }
     }
 
@@ -683,26 +697,22 @@ impl Connection {
         let (frack, files) = (self.frack(), self.queue_names().len());
         let mut r = self.remote.take()?;
         let info = self.info();
-        let waiting = self.send_queue.len();
         // the answers go into the send queue, behind text already typed; the limit of a
         // remote command counts the send and the device queue (TRemoteCommands.Call)
-        let behind = self.device_queue.len();
-        let mut io = ProtocolIo::new(&info, &mut self.send_queue, behind, frack, files);
+        let behind = self.send_queue.len() + self.device_queue.len();
+        let mut answers = VecDeque::new();
+        let mut io = ProtocolIo::new(&info, &mut answers, behind, frack, files);
         // a program error in a remote command ends only that command; what it had asked for
         // and what it had sent so far is dropped
         let v = guarded(|| f(r.as_mut(), &mut io));
         self.remote = Some(r);
-        let v = match v {
-            Some(v) => {
-                let actions = io.actions;
-                self.apply(actions, cx);
-                Some(v)
-            }
-            None => {
-                self.send_queue.truncate(waiting);
-                None
-            }
-        };
+        if v.is_some() {
+            let actions = io.actions;
+            // the other station has asked for them, not the user: they are no own lines
+            // (else it could open the way for a forged password prompt with "//echo sys")
+            self.send_queue.extend(answers.into_iter().map(|data| Queued { data, user: false }));
+            self.apply(actions, cx);
+        }
         // what it has sent
         self.pump_send_queue(cx);
         v
@@ -1063,6 +1073,77 @@ mod tests {
         t.c.receive(b"DB0ABC>  6 69 71 52 65\r", &mut cx);
         let sent = String::from_utf8(t.sent()).unwrap();
         assert_eq!(sent, "sys\rgeheim\r");
+    }
+
+    /// The other station cannot open the way for a password prompt itself: what the program
+    /// sends at its request (`//echo sys`) is no own line, whether it goes out at once or waits
+    /// behind a transfer. Only the user's "sys" is one; then one prompt is answered.
+    #[test]
+    fn answers_to_remote_commands_ask_for_no_password() {
+        struct Answers;
+        impl Extensions for Answers {
+            fn password(
+                &self,
+                _prompt: &PasswordPrompt,
+                _kind: PasswordKind,
+                info: &ConnectionInfo,
+            ) -> Result<Option<String>, crate::ext::PasswordError> {
+                Ok(Some(format!("pw-{}", info.call)))
+            }
+        }
+        /// `//e text`: the text comes back.
+        struct Echo;
+        impl RemoteCommands for Echo {
+            fn command(&mut self, line: &[u8], io: &mut ProtocolIo) {
+                io.send(&line[4..]);
+            }
+        }
+        /// Takes no text while it runs; ends with the next data.
+        struct Busy;
+        impl Protocol for Busy {
+            fn name(&self) -> &str {
+                "busy"
+            }
+            fn receive(&mut self, _data: &[u8], _io: &mut ProtocolIo) -> Flow {
+                Flow::Done
+            }
+        }
+        const PROMPT: &[u8] = b"DB0ABC> 1 2 3 4 5\r";
+
+        let mut t = T::new(true);
+        t.c.remote = Some(Box::new(Echo));
+        t.c.remote_possible = true;
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &Answers,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        for i in 0..30 {
+            t.c.receive(format!("line {i}\r").as_bytes(), &mut cx);
+        }
+        // the prompt alone, after "sys", and for another station it claims to have reached
+        t.c.receive(PROMPT, &mut cx);
+        t.c.receive(b"//e sys\r", &mut cx);
+        t.c.receive(PROMPT, &mut cx);
+        t.c.receive(b"//e x\r*** connected to DB0XYZ\r", &mut cx);
+        assert_eq!(t.c.call, "DB0ABC");
+        t.c.receive(b"DB0XYZ> 1 2 3 4 5\r", &mut cx);
+        // the answer waits in the send queue while a transfer runs
+        t.c.receive(b"//e sys\r", &mut cx);
+        t.c.send_queue.push_back(Queued { data: b"sys\r".to_vec(), user: false });
+        t.c.start_protocol(Box::new(Busy), &mut cx);
+        t.c.receive(b"end", &mut cx);
+        t.c.receive(PROMPT, &mut cx);
+        let sent: Vec<u8> = t.c.device_queue.drain(..).flatten().collect();
+        assert_eq!(String::from_utf8(sent).unwrap(), "sys\rx\rsys\rsys\r");
+
+        // the user's own command: one answer, however many prompts come
+        t.c.send_text("sys\n", &mut cx);
+        for _ in 0..5 {
+            t.c.receive(PROMPT, &mut cx);
+        }
+        assert_eq!(String::from_utf8(t.sent()).unwrap(), "sys\rpw-DB0ABC\r");
     }
 
     #[test]
