@@ -14,6 +14,7 @@
 # session_bytes_per_second = 32000    # each direction, 0: no limit (32000 = 256 kbit/s)
 # core_bytes_per_day = 200000000      # per core and UTC day, 0: no limit
 # session_idle_ms = 600000
+# core_pushes_per_day = 500           # notifications per core and UTC day
 # core_idle_ms = 90000                # cores ping every 25 s
 # handshake_ms = 10000
 # pairing_ms = 10000                  # time for the core to take a waiting client
@@ -24,3 +25,8 @@
 # tickets_per_core = 256
 # connections = 10000
 # opening_per_ip = 32                 # before their handshake (not with trust_proxy)
+
+# Notifications for the app (see README.md): without a service account the relay passes none on.
+[push]
+# service_account = ""
+# endpoint = "https://fcm.googleapis.com"

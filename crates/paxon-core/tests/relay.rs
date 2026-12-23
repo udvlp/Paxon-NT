@@ -53,7 +53,7 @@ fn until<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> T {
 /// A relay on loopback that lets sessions run at full speed.
 fn relay_at(listen: &str) -> paxon_relay::server::Running {
     let limits = Limits { session_bytes_per_second: 0, ..Limits::default() };
-    spawn(Settings { listen: listen.into(), trust_proxy: false, limits }).unwrap()
+    spawn(Settings { listen: listen.into(), limits, ..Settings::default() }).unwrap()
 }
 
 /// A connection through the relay that has the core's snapshot.

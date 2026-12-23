@@ -16,7 +16,7 @@ publish.workspace = true
 # holds many idle connections. It is not part of the program's packages.
 [features]
 default = ["server"]
-server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:log", "dep:jiff", "dep:toml"]
+server = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util", "dep:log", "dep:jiff", "dep:toml", "dep:ureq", "dep:rustls", "dep:ring", "dep:serde_json"]
 
 [[bin]]
 name = "paxon-relay"
@@ -43,12 +43,19 @@ futures-util = { version = "0.3.34", optional = true, default-features = false, 
 log = { version = "0.4.35", optional = true }
 jiff = { workspace = true, optional = true }
 toml = { version = "1", optional = true }
+# Notifications (push.rs): HTTPS to the push service as in the update check (crates/update), the
+# service account's signature (RS256) with ring, which rustls brings anyway.
+ureq = { version = "3", optional = true, default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std"] }
+ring = { version = "0.17", optional = true }
+serde_json = { version = "1.0.157", optional = true }
 
 # Random numbers in a web view come from the browser (crypto.getRandomValues).
 [target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
 getrandom = { workspace = true, features = ["wasm_js"] }
 
 [dev-dependencies]
+tempfile.workspace = true
 # The fake core and client of the tests are synchronous, as the core's relay link will be.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 

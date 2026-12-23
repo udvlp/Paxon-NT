@@ -71,6 +71,32 @@ or Apache (modules `proxy`, `proxy_http`, `ssl`):
 ends idle sessions itself after `session_idle_ms` (600 s). Either way, set `trust_proxy = true`
 in `relay.toml`, so that the limits count the clients' addresses and not the proxy's.
 
+## Notifications
+
+A relay with access to Firebase Cloud Messaging passes notifications of the cores on to the app
+(Android, and iOS through Apple) while it is not connected. The content is encrypted between
+core and phone: the relay, Google and Apple learn the device and the time, never the callsign or
+the text. The relay keeps no device tokens. The app only takes notifications of the Firebase
+project it was built with, so this is for whoever publishes the app; every other relay leaves
+`[push]` alone.
+
+Put the JSON file of the project's service account on the server, readable by root only, and
+hand it to the unit as a credential (`systemctl edit paxon-relay`):
+
+```
+[Service]
+LoadCredential=firebase.json:/etc/paxon-relay-firebase.json
+```
+
+and in `relay.toml`:
+
+```
+[push]
+service_account = "/run/credentials/paxon-relay.service/firebase.json"
+```
+
+The log says `notifications are passed on` at the start, and why one was lost.
+
 ## Monitoring
 
 `GET /health` answers `ok`; `GET /` shows a plain page with the relay's version, other

@@ -11,6 +11,7 @@
 //! memory, for as long as their window lasts.
 
 mod limits;
+mod push;
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -37,10 +38,12 @@ use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 
 pub use limits::Limits;
 use limits::{IpEntry, IpKey, Throttle};
+pub use push::PushSettings;
+use push::{Notification, Pusher};
 
 use crate::protocol::{
-    CORE_PATH, CoreId, FromRelay, Nonce, Reason, SessionId, TicketHash, ToRelay, VERSION, close,
-    decode, encode, nonce, verify_login, verify_session,
+    CORE_PATH, CoreId, FromRelay, MAX_PUSH, Nonce, Reason, SessionId, TicketHash, ToRelay, VERSION,
+    close, decode, encode, nonce, verify_login, verify_session,
 };
 
 /// The relay's settings: the command line and the settings file (TOML).
@@ -53,11 +56,18 @@ pub struct Settings {
     /// behind a reverse proxy that writes it).
     pub trust_proxy: bool,
     pub limits: Limits,
+    /// Access to the push service for the notifications of the app; without it there are none.
+    pub push: PushSettings,
 }
 
 impl Default for Settings {
     fn default() -> Settings {
-        Settings { listen: "127.0.0.1:8080".into(), trust_proxy: false, limits: Limits::default() }
+        Settings {
+            listen: "127.0.0.1:8080".into(),
+            trust_proxy: false,
+            limits: Limits::default(),
+            push: PushSettings::default(),
+        }
     }
 }
 
@@ -73,6 +83,8 @@ type Ws = WebSocketStream<TcpStream>;
 /// What the relay tells a core's control connection.
 enum Control {
     Incoming(SessionId),
+    /// The push service no longer knows the device.
+    PushGone(String),
     Close(u16),
 }
 
@@ -93,10 +105,12 @@ struct Session {
     pending: Option<oneshot::Sender<Ws>>,
 }
 
-/// A core's data of the day.
+/// A core's data and notifications of the day.
+#[derive(Default)]
 struct Usage {
     day: u64,
     bytes: u64,
+    pushes: u32,
 }
 
 #[derive(Default)]
@@ -114,6 +128,7 @@ struct Stats {
     sessions: AtomicU64,
     bytes: AtomicU64,
     refused: AtomicU64,
+    pushes: AtomicU64,
 }
 
 struct Shared {
@@ -121,6 +136,7 @@ struct Shared {
     trust_proxy: bool,
     state: Mutex<State>,
     stats: Stats,
+    pusher: Option<Pusher>,
 }
 
 fn ms(v: u64) -> Duration {
@@ -252,12 +268,42 @@ impl Shared {
         }
         let day = today();
         let mut st = self.lock();
-        let u = st.usage.entry(core).or_insert(Usage { day, bytes: 0 });
+        let u = st.usage.entry(core).or_default();
         if u.day != day {
-            *u = Usage { day, bytes: 0 };
+            *u = Usage { day, ..Usage::default() };
         }
         u.bytes += bytes as u64;
         u.bytes <= limit
+    }
+
+    /// Counts a notification of `core`; false once those of the day are used up.
+    fn count_push(&self, core: CoreId) -> bool {
+        let day = today();
+        let mut st = self.lock();
+        let u = st.usage.entry(core).or_default();
+        if u.day != day {
+            *u = Usage { day, ..Usage::default() };
+        }
+        u.pushes = u.pushes.saturating_add(1);
+        u.pushes <= self.limits.core_pushes_per_day
+    }
+
+    /// Passes a notification of `core` on to the push service, within the limits.
+    fn notify(&self, core: CoreId, n: Notification) {
+        let Some(pusher) = &self.pusher else { return };
+        if n.payload.len() > MAX_PUSH || !n.fits() {
+            debug!("notification of core {} dropped: not valid", core.short());
+            return;
+        }
+        if !self.count_push(core) {
+            debug!("notification of core {} dropped: too many today", core.short());
+            return;
+        }
+        let Some(tx) = self.lock().cores.get(&core).map(|c| c.tx.clone()) else { return };
+        self.stats.pushes.fetch_add(1, Ordering::Relaxed);
+        pusher.send(n, move |token| {
+            let _ = tx.send(Control::PushGone(token));
+        });
     }
 
     /// A client asks for `core` with the ticket hash `ticket`: a waiting session, told to the
@@ -375,11 +421,16 @@ pub async fn serve(
     settings: Settings,
     shutdown: impl Future<Output = ()>,
 ) -> io::Result<()> {
+    let pusher = Pusher::new(&settings.push).map_err(io::Error::other)?;
+    if pusher.is_some() {
+        info!("notifications are passed on");
+    }
     let shared = Arc::new(Shared {
         limits: settings.limits.clone(),
         trust_proxy: settings.trust_proxy,
         state: Mutex::default(),
         stats: Stats::default(),
+        pusher,
     });
     let permits = Arc::new(Semaphore::new(settings.limits.connections));
     // connections before their handshake per address (not behind a proxy: there all come
@@ -439,11 +490,12 @@ fn report(shared: &Shared) {
     let s = &shared.stats;
     info!(
         "{cores} cores, {sessions} sessions; since the start {} logins, {} sessions, {} bytes, \
-         {} refused",
+         {} refused, {} notifications",
         s.logins.load(Ordering::Relaxed),
         s.sessions.load(Ordering::Relaxed),
         s.bytes.load(Ordering::Relaxed),
         s.refused.load(Ordering::Relaxed),
+        s.pushes.load(Ordering::Relaxed),
     );
 }
 
@@ -753,7 +805,8 @@ async fn core(shared: &Shared, mut ws: Ws, ip: IpKey) {
     shared.stats.logins.fetch_add(1, Ordering::Relaxed);
     info!("core {} logged in", id.short());
     let mut code = None;
-    if send(&mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared) }).await {
+    let push = shared.pusher.is_some();
+    if send(&mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared), push }).await {
         code = control(shared, &mut ws, id, conn, &mut rx).await;
     }
     shared.logout(id, conn);
@@ -786,6 +839,9 @@ async fn control(
                                 return Some(close::PROTOCOL);
                             }
                         }
+                        Some(ToRelay::Notify { platform, token, payload }) => {
+                            shared.notify(id, Notification { platform, token, payload });
+                        }
                         // a newer core's message: not for this relay
                         Some(ToRelay::Unknown) => {}
                         _ => return Some(close::PROTOCOL),
@@ -797,6 +853,11 @@ async fn control(
             c = rx.recv() => match c {
                 Some(Control::Incoming(session)) => {
                     if !send(ws, &FromRelay::Incoming { session }).await {
+                        return None;
+                    }
+                }
+                Some(Control::PushGone(token)) => {
+                    if !send(ws, &FromRelay::PushGone { token }).await {
                         return None;
                     }
                 }

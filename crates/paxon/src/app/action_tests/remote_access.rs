@@ -203,6 +203,7 @@ fn computers_are_allowed_and_blocked_through_the_core() {
             core_id: CORE.into(),
             online: true,
             error: String::new(),
+            push: false,
         }),
         reach: None,
     });
@@ -322,6 +323,7 @@ fn the_relay_is_turned_on_with_its_address() {
             core_id: "abcdefghijklmnopqrstuvwxyz".into(),
             online: true,
             error: String::new(),
+            push: false,
         }),
         reach: None,
     });

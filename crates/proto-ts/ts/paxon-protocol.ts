@@ -341,6 +341,13 @@ export type Command =
 	 * from 4.0.4041, beyond protocol version 2).
 	 */
 	| { t: 'TextKeys'; request: RequestId; channel: ChannelNo }
+	/**
+	 * Which notifications the core sends this client while it is not connected, through its
+	 * relay and the push service of the phone; None: none (any more). Kept for the client's
+	 * key until told otherwise, so the app tells it at each connection (from 4.0.4048,
+	 * beyond protocol version 2).
+	 */
+	| { t: 'SetPush'; push: PushTarget | null }
 	/** A command of a newer client that this core does not know; ignored. */
 	| { t: 'Unknown' };
 
@@ -583,6 +590,21 @@ export interface Station {
 	 * an export gives them back.
 	 */
 	extra?: { [key: string]: string };
+}
+
+/** Where the notifications of a client go and which it wants (`Command::SetPush`). */
+export interface PushTarget {
+	platform: PushPlatform;
+	/** The device at the push service (Firebase Cloud Messaging). */
+	token: string;
+	/** A station has connected. */
+	incoming?: boolean;
+	/** A station has sent text (told together, at most once a minute for each channel). */
+	text?: boolean;
+	/** A connection has ended, or did not come about. */
+	disconnected?: boolean;
+	/** A file transfer is done, cancelled or has failed. */
+	transfer?: boolean;
 }
 
 /** An own call and the SSIDs to use with it. */
@@ -1003,6 +1025,9 @@ export interface TextSetting {
 	default_before: boolean;
 	text: string;
 }
+
+/** The system of a phone (`PushTarget`). */
+export type PushPlatform = 'android' | 'ios';
 
 /**
  * What sounds for an event; undefined: the default of the event (for a station: the global
@@ -1515,6 +1540,8 @@ export interface RelayInfo {
 	online?: boolean;
 	/** Why the last attempt failed. */
 	error?: string;
+	/** The relay passes notifications on (`Command::SetPush`). */
+	push?: boolean;
 }
 
 /** How other computers reach the core directly, not through a relay (`Event::Clients`). */

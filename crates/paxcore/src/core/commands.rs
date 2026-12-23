@@ -304,7 +304,8 @@ impl Core {
             | Command::Upload { .. }
             | Command::ListFolder { .. }
             | Command::Download { .. }
-            | Command::KeepRunning { .. } => {}
+            | Command::KeepRunning { .. }
+            | Command::SetPush { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

@@ -4,7 +4,7 @@
 //! paxon-relay [--config FILE] [--listen ADDRESS] [--trust-proxy]
 //! ```
 //!
-//! Settings come from the file (TOML: `listen`, `trust_proxy`, `[limits]`), the options
+//! Settings come from the file (TOML: `listen`, `trust_proxy`, `[limits]`, `[push]`), the options
 //! override it. The log goes to stderr; `PAXON_RELAY_LOG` sets its level (error, warn, info,
 //! debug; default info). It runs until interrupted (Ctrl+C, SIGTERM).
 

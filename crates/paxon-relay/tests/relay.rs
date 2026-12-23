@@ -7,10 +7,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxon_relay::protocol::{
-    CORE_PATH, CoreId, FromRelay, Identity, Reason, Ticket, TicketHash, ToRelay, VERSION, close,
-    connect_path, decode, encode, session_path,
+    CORE_PATH, CoreId, FromRelay, Identity, MAX_PUSH, Reason, Ticket, TicketHash, ToRelay, VERSION,
+    close, connect_path, decode, encode, session_path,
 };
-use paxon_relay::server::{Limits, Running, Settings, spawn};
+use paxon_relay::server::{Limits, PushSettings, Running, Settings, spawn};
 use tungstenite::protocol::Message;
 
 type Sock = tungstenite::WebSocket<TcpStream>;
@@ -19,7 +19,12 @@ const KEY: [u8; 32] = [0x11; 32];
 const OTHER_KEY: [u8; 32] = [0x22; 32];
 
 fn relay(limits: Limits) -> Running {
-    let settings = Settings { listen: "127.0.0.1:0".into(), trust_proxy: false, limits };
+    let settings = Settings {
+        listen: "127.0.0.1:0".into(),
+        trust_proxy: false,
+        limits,
+        ..Settings::default()
+    };
     spawn(settings).expect("relay starts")
 }
 
@@ -79,6 +84,8 @@ fn hashes(keys: &[[u8; 32]]) -> Vec<TicketHash> {
 struct FakeCore {
     me: Identity,
     control: Sock,
+    /// The relay passes notifications on.
+    push: bool,
 }
 
 impl FakeCore {
@@ -91,9 +98,9 @@ impl FakeCore {
         assert_eq!(version, VERSION);
         send(&mut control, &me.login(&nonce, hashes(keys)));
         match recv(&mut control) {
-            FromRelay::LoggedIn { max_frame } => {
+            FromRelay::LoggedIn { max_frame, push } => {
                 assert_eq!(max_frame, 65536);
-                Ok(FakeCore { me, control })
+                Ok(FakeCore { me, control, push })
             }
             FromRelay::Refused { reason } => Err(reason),
             m => panic!("unexpected {m:?}"),
@@ -470,7 +477,8 @@ fn a_stopped_relay_drops_everything() {
 fn behind_a_proxy_the_last_forwarded_line_counts() {
     use tungstenite::client::IntoClientRequest;
     let limits = Limits { failures_per_ip: 1, ..quick() };
-    let settings = Settings { listen: "127.0.0.1:0".into(), trust_proxy: true, limits };
+    let settings =
+        Settings { listen: "127.0.0.1:0".into(), trust_proxy: true, limits, ..Settings::default() };
     let r = spawn(settings).expect("relay starts");
     let core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
     let addr = r.addr();
@@ -511,5 +519,149 @@ fn silent_connections_of_one_address_are_limited() {
     drop(silent);
     thread::sleep(Duration::from_millis(200));
     let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let _ = pair(r.addr(), &mut core, KEY);
+}
+
+/// A push service on loopback: hands out access tokens and answers each message with what
+/// `answer` says; tells the requests (path, headers, body).
+fn fake_push(
+    answer: impl Fn(usize) -> (u16, &'static str) + Send + 'static,
+) -> (SocketAddr, std::sync::mpsc::Receiver<(String, String, String)>) {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = l.local_addr().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    thread::spawn(move || {
+        let mut messages = 0;
+        for s in l.incoming() {
+            let mut s = s.unwrap();
+            let mut seen = Vec::new();
+            let mut buf = [0; 4096];
+            let (head, body) = loop {
+                let n = s.read(&mut buf).unwrap();
+                seen.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&seen).into_owned();
+                let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
+                let length: usize = head
+                    .lines()
+                    .find_map(|l| l.to_lowercase().strip_prefix("content-length: ")?.parse().ok())
+                    .unwrap();
+                if body.len() >= length {
+                    break (head.to_string(), body.to_string());
+                }
+            };
+            let path = head.split(' ').nth(1).unwrap().to_string();
+            let (status, text) = if path == "/token" {
+                (200, r#"{"access_token":"access","expires_in":3600}"#)
+            } else {
+                messages += 1;
+                answer(messages)
+            };
+            let _ = write!(
+                s,
+                "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{text}",
+                text.len()
+            );
+            let _ = tx.send((path, head, body));
+        }
+    });
+    (addr, rx)
+}
+
+/// A relay that passes notifications on to the push service at `push`.
+fn relay_with_push(push: SocketAddr, limits: Limits) -> (Running, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("account.json");
+    // a key made for this test only
+    let key = include_str!("push_test_key.pem").replace('\n', "\\n");
+    let account = format!(
+        r#"{{"type":"service_account","project_id":"paxon-test","private_key":"{key}",
+            "client_email":"relay@paxon-test","token_uri":"http://{push}/token"}}"#
+    );
+    std::fs::write(&path, account).unwrap();
+    let settings = Settings {
+        listen: "127.0.0.1:0".into(),
+        limits,
+        push: PushSettings {
+            service_account: path.to_str().unwrap().into(),
+            endpoint: format!("http://{push}"),
+        },
+        ..Settings::default()
+    };
+    // (the file is read once, while the relay starts)
+    (spawn(settings).expect("relay starts"), dir)
+}
+
+fn notify(core: &mut FakeCore, token: &str, payload: Vec<u8>) {
+    let m = ToRelay::Notify { platform: "android".into(), token: token.into(), payload };
+    send(&mut core.control, &m);
+}
+
+const WAIT: Duration = Duration::from_secs(10);
+
+#[test]
+fn notifications_go_to_the_push_service() {
+    let (push, asked) = fake_push(|_| (200, "{}"));
+    let (r, _dir) = relay_with_push(push, quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    assert!(core.push);
+    notify(&mut core, "device", vec![1, 2, 3]);
+    let (path, _, body) = asked.recv_timeout(WAIT).unwrap();
+    assert_eq!(path, "/token");
+    // the signed claims: three parts
+    let assertion = body.split("assertion=").nth(1).unwrap();
+    assert_eq!(assertion.split('.').count(), 3, "{body}");
+    let (path, head, body) = asked.recv_timeout(WAIT).unwrap();
+    assert_eq!(path, "/v1/projects/paxon-test/messages:send");
+    assert!(head.to_lowercase().contains("authorization: bearer access"), "{head}");
+    assert!(body.contains(r#""token":"device""#) && body.contains(r#""p":"AQID""#), "{body}");
+    // the access token serves again
+    notify(&mut core, "device", vec![4]);
+    assert_eq!(asked.recv_timeout(WAIT).unwrap().0, "/v1/projects/paxon-test/messages:send");
+    // too much content, no such platform: not passed on
+    notify(&mut core, "device", vec![0; MAX_PUSH + 1]);
+    notify(&mut core, "", vec![1]);
+    assert!(asked.recv_timeout(Duration::from_millis(500)).is_err());
+}
+
+#[test]
+fn a_device_that_is_gone_is_told_to_the_core() {
+    let gone = r#"{"error":{"status":"NOT_FOUND","details":[{"errorCode":"UNREGISTERED"}]}}"#;
+    let (push, _asked) = fake_push(move |_| (404, gone));
+    let (r, _dir) = relay_with_push(push, quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    notify(&mut core, "old", vec![1]);
+    assert_eq!(recv(&mut core.control), FromRelay::PushGone { token: "old".into() });
+}
+
+#[test]
+fn an_access_token_refused_is_made_anew() {
+    let (push, asked) = fake_push(|n| if n == 1 { (401, "{}") } else { (200, "{}") });
+    let (r, _dir) = relay_with_push(push, quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    notify(&mut core, "device", vec![1]);
+    let paths: Vec<_> = (0..4).map(|_| asked.recv_timeout(WAIT).unwrap().0).collect();
+    let send = "/v1/projects/paxon-test/messages:send";
+    assert_eq!(paths, ["/token", send, "/token", send]);
+}
+
+#[test]
+fn notifications_are_limited_per_core_and_day() {
+    let (push, asked) = fake_push(|_| (200, "{}"));
+    let (r, _dir) = relay_with_push(push, Limits { core_pushes_per_day: 1, ..quick() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    notify(&mut core, "device", vec![1]);
+    notify(&mut core, "device", vec![2]);
+    assert_eq!(asked.recv_timeout(WAIT).unwrap().0, "/token");
+    assert!(asked.recv_timeout(WAIT).unwrap().2.contains("AQ=="));
+    assert!(asked.recv_timeout(Duration::from_millis(500)).is_err());
+}
+
+#[test]
+fn a_relay_without_a_service_account_passes_no_notifications_on() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    assert!(!core.push);
+    // one all the same: passed over, the core stays
+    notify(&mut core, "device", vec![1]);
     let _ = pair(r.addr(), &mut core, KEY);
 }

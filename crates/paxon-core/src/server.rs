@@ -35,6 +35,7 @@ use proto::{Hello, Key, ToClient, ToCore};
 
 use crate::log;
 use crate::network::{Network, Spawn};
+use crate::push::Push;
 use crate::transport::{Closer, Reader, Transport};
 
 /// A client sends a heartbeat when it had nothing to send for this long; the core as well.
@@ -317,6 +318,10 @@ enum Msg {
         id: u64,
         event: Event,
     },
+    /// The push service no longer knows a device ([`ServerHandle::push_gone`]).
+    PushGone {
+        token: String,
+    },
     /// An update request for a window of this computer ([`crate::upgrade::by_window`]):
     /// `reply`, whether one has it.
     UpdateProgram {
@@ -377,6 +382,11 @@ impl ServerHandle {
     pub fn adopt(&self, transport: Transport, origin: String) {
         let _ = self.tx.send(Msg::Adopt { transport, origin });
     }
+
+    /// The push service no longer knows the device `token`: no more notifications for it.
+    pub fn push_gone(&self, token: String) {
+        let _ = self.tx.send(Msg::PushGone { token });
+    }
 }
 
 /// What a server tells at its end.
@@ -405,6 +415,8 @@ pub struct Server {
     clients: Option<PathBuf>,
     /// How the core's link to a relay stands (told with [`Event::Clients`]).
     relay: Option<RelayInfoFn>,
+    /// The notifications for clients that are not connected.
+    push: Option<Push>,
     /// The listener for other computers (`general.listen`).
     network: Network,
 }
@@ -429,6 +441,7 @@ impl Server {
             report: None,
             clients: None,
             relay: None,
+            push: None,
             network: Network::default(),
         }
     }
@@ -460,6 +473,11 @@ impl Server {
     /// The core has a link to a relay that stands as `info` says.
     pub fn with_relay(self, info: RelayInfoFn) -> Server {
         Server { relay: Some(info), ..self }
+    }
+
+    /// Clients that are not connected are notified by `push` ([`Command::SetPush`]).
+    pub fn with_push(self, push: Push) -> Server {
+        Server { push: Some(push), ..self }
     }
 
     /// `text` is told to every client that connects ([`Event::Report`]).
@@ -501,6 +519,7 @@ impl Server {
             report,
             clients: keys_file,
             relay,
+            mut push,
             mut network,
         } = self;
         let addr = listener.local_addr().ok();
@@ -597,7 +616,12 @@ impl Server {
                 (Some(_), Some((since, Some(wait)))) => Some(since + wait),
                 _ => None,
             };
-            let until = [ending, network.again(), Some(look)].into_iter().flatten().min();
+            // (texts for clients that are not connected)
+            if let Some(p) = &mut push {
+                p.tick(Instant::now());
+            }
+            let texts = push.as_ref().and_then(Push::due);
+            let until = [ending, network.again(), texts, Some(look)].into_iter().flatten().min();
             let msg = match until {
                 Some(until) => {
                     match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
@@ -627,7 +651,10 @@ impl Server {
             };
             // a command makes its client live; one that comes back is so after its resume
             if let Msg::Command { id, command } = &msg
-                && !matches!(command, Command::Subscribe { .. } | Command::Resume { .. })
+                && !matches!(
+                    command,
+                    Command::Subscribe { .. } | Command::Resume { .. } | Command::SetPush { .. }
+                )
                 && let Some(c) = clients.get_mut(id)
             {
                 c.live = true;
@@ -651,6 +678,9 @@ impl Server {
                         let event = ToClient::Event { seq: 0, event: Event::Report { text } };
                         let _ = client.out.try_send(event);
                     }
+                    if let Some(p) = &mut push {
+                        p.connected(&client.key);
+                    }
                     clients.insert(id, client);
                     empty = None;
                     continue;
@@ -665,6 +695,18 @@ impl Server {
                         if !core.send(Command::Reserve { channel, reserved: false }) {
                             break;
                         }
+                    }
+                    continue;
+                }
+                Msg::Command { id, command: Command::SetPush { push: target } } => {
+                    if let (Some(p), Some(c)) = (&mut push, clients.get(&id)) {
+                        p.set(&c.key, target);
+                    }
+                    continue;
+                }
+                Msg::PushGone { token } => {
+                    if let Some(p) = &mut push {
+                        p.gone(&token);
                     }
                     continue;
                 }
@@ -770,6 +812,9 @@ impl Server {
                         && error.is_empty()
                     {
                         log::info(format_args!("key of client \"{name}\" taken back"));
+                        if let Some(p) = &mut push {
+                            p.forget(name);
+                        }
                         // (the asker gets its answer)
                         let gone: Vec<u64> = clients
                             .iter()
@@ -979,6 +1024,12 @@ impl Server {
             let mut ended = false;
             for e in core.take_events() {
                 ended |= matches!(e, Event::Stopped { .. });
+                if let Some(p) = &mut push {
+                    let here = |key: &str| {
+                        clients.values().any(|c| crate::clients::same_name(&c.key, key))
+                    };
+                    p.take(&e, here, Instant::now());
+                }
                 pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
             }
             if ended {
@@ -1994,6 +2045,80 @@ mod tests {
         let snap = OldCommand::Snap { request: RequestId(3) };
         sender.send(&ToCore::Command { command: snap }).unwrap();
         assert_eq!(next(), OldEvent::Snap { request: RequestId(3) });
+        handle.stop(false);
+        run.join().unwrap();
+    }
+
+    /// A client that asked for notifications gets them once it has gone, not while it is
+    /// connected; asking makes it no live client (one that comes back resumes after it).
+    #[test]
+    fn a_client_that_has_gone_is_notified() {
+        let dir = tempfile::tempdir().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let key = Key::from_bytes([12; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let (told, notified) = mpsc::channel();
+        let sink = Box::new(move |n| {
+            let _ = told.send(n);
+        });
+        let push = Push::new(dir.path().join("push.toml"), keys.clone(), sink);
+        let server = Server::new(listener, keys, Hello::default()).with_push(push);
+        let handle = server.handle();
+        let waker = server.waker();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let core = Box::new(Flood(events.clone()));
+        let run = thread::spawn(move || server.run(core));
+        let connects = || {
+            let info = paxcore::ChannelInfo {
+                channel: ch(1),
+                call: "DL1ABC".into(),
+                ..Default::default()
+            };
+            events.lock().unwrap().extend([
+                Event::Connected { channel: ch(1), outgoing: false },
+                Event::Channel { info },
+            ]);
+            waker();
+        };
+        let (s, r, w) = ws(addr);
+        let c =
+            stream::connect(r, w, proto::Role::App, ("phone", &key), &Hello::default()).unwrap();
+        let (mut sender, mut receiver) = (c.sender, c.receiver);
+        let target = paxcore::PushTarget {
+            platform: paxcore::PushPlatform::Ios,
+            token: "device".into(),
+            incoming: true,
+            text: false,
+            disconnected: false,
+            transfer: false,
+        };
+        let command = Command::SetPush { push: Some(target) };
+        sender.send(&ToCore::Command { command }).unwrap();
+        thread::sleep(Duration::from_millis(200));
+        connects();
+        assert!(notified.recv_timeout(Duration::from_millis(500)).is_err());
+        // (the event waits for its resume)
+        assert!(matches!(
+            receiver.receive().unwrap(),
+            ToClient::Event { event: Event::Session { .. }, .. }
+        ));
+        let resume = Command::Resume { run: 0, after: 0 };
+        sender.send(&ToCore::Command { command: resume }).unwrap();
+        assert!(matches!(
+            receiver.receive().unwrap(),
+            ToClient::Event { event: Event::Resumed { .. }, .. }
+        ));
+        s.shutdown(Shutdown::Both).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        connects();
+        let n = notified.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((n.platform, n.token.as_str()), ("ios", "device"));
+        // the device is gone: none any more
+        handle.push_gone("device".into());
+        connects();
+        assert!(notified.recv_timeout(Duration::from_millis(500)).is_err());
         handle.stop(false);
         run.join().unwrap();
     }

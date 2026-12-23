@@ -109,9 +109,10 @@ fn command_kind(c: &Command) -> usize {
         Command::KeepRunning { .. } => 45,
         Command::SendTextKey { .. } => 46,
         Command::TextKeys { .. } => 47,
+        Command::SetPush { .. } => 48,
     }
 }
-const COMMANDS: usize = 48;
+const COMMANDS: usize = 49;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -457,6 +458,17 @@ fn commands() -> Vec<Command> {
         Command::KeepRunning {},
         Command::SendTextKey { channel: ch(2), key: 0 },
         Command::TextKeys { request: RequestId(7), channel: ch(2) },
+        Command::SetPush {
+            push: Some(paxcore::PushTarget {
+                platform: paxcore::PushPlatform::Android,
+                token: "device:token".into(),
+                incoming: true,
+                text: true,
+                disconnected: false,
+                transfer: false,
+            }),
+        },
+        Command::SetPush { push: None },
         Command::Unknown,
     ]
 }
@@ -656,6 +668,7 @@ fn events() -> Vec<Event> {
                 core_id: "abcdefghijklmnopqrstuvwxyz".into(),
                 online: true,
                 error: String::new(),
+                push: false,
             }),
             reach: None,
         },

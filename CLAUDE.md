@@ -99,7 +99,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   start without `paxon-core` next to it. `relay` is the core's link to a relay
   (`general.relay`, its key pair `<stem>-relay.key`, each session handed to the server as a
   `transport::Transport`, `ServerHandle::adopt`) and the client's way through one; `transport`
-  the connections of both sides (a WebSocket over TCP, or a pumped one: relay, `wss://`); `access` the access
+  the connections of both sides (a WebSocket over TCP, or a pumped one: relay, `wss://`); `push`
+  the notifications for the app while no client with its key is connected (`Command::SetPush`,
+  kept in `<stem>-push.toml`; encrypted with a key derived from the client's, handed to the relay
+  as `ToRelay::Notify`; Paxon Remote decrypts and words them natively); `access` the access
   line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
   client on another computer asks for (`<stem>-uploads`, emptied at every start); `upgrade`
   the core updated on a client's request (`proto::upgrade`, fixed like the brake): the
@@ -241,7 +244,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `D:\HKS-Server`, `standorte/hetzner-ex52/vms/jack.md`, section „paxon-relay“. Its privacy
   policy is on paxon.app (`D:\Paxon-Web`, `datenschutz.html#relay`; the dialog links to it while
   the public relay is chosen, `remote_dlg::privacy_url`): what the relay keeps and logs must stay
-  as described there. `.github/workflows/watch.yml` checks it (`/health`, its page) and the
+  as described there. Notifications (`server/push.rs`) go on to Firebase Cloud Messaging with
+  the service account of `[push]`, without one the relay offers none (`LoggedIn.push`); it
+  keeps neither tokens nor contents. `.github/workflows/watch.yml` checks it (`/health`, its page) and the
   certificates of relay.paxon.app and paxon.app (14 days left at least) every half hour; a
   failed run is the alarm.
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the

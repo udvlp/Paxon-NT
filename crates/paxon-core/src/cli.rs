@@ -395,7 +395,15 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
+    // the notifications for clients that are not connected go through the relay
+    let outbox = relay::Outbox::default();
+    let push = {
+        let outbox = outbox.clone();
+        let sink = Box::new(move |n| outbox.put(n));
+        crate::push::Push::new(crate::push::push_path(&path), keys.clone(), sink)
+    };
     let mut server = Server::new(listener, keys, hello)
+        .with_push(push)
         .with_clients(clients::clients_path(&path))
         .with_network(network);
     // the link to a relay, following the setting (general.relay)
@@ -407,6 +415,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
             settings: path.clone(),
             clients: clients::clients_path(&path),
             server: server.handle(),
+            outbox,
         })
     };
     server = server.with_relay(Box::new(move || relay.info()));

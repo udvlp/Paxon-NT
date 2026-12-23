@@ -261,6 +261,34 @@ pub struct Hardware {
 )]
 pub struct RequestId(pub u32);
 
+/// Where the notifications of a client go and which it wants ([`Command::SetPush`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PushTarget {
+    pub platform: PushPlatform,
+    /// The device at the push service (Firebase Cloud Messaging).
+    pub token: String,
+    /// A station has connected.
+    #[serde(default)]
+    pub incoming: bool,
+    /// A station has sent text (told together, at most once a minute for each channel).
+    #[serde(default)]
+    pub text: bool,
+    /// A connection has ended, or did not come about.
+    #[serde(default)]
+    pub disconnected: bool,
+    /// A file transfer is done, cancelled or has failed.
+    #[serde(default)]
+    pub transfer: bool,
+}
+
+/// The system of a phone ([`PushTarget`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PushPlatform {
+    Android,
+    Ios,
+}
+
 /// The core's link to a relay ([`Event::Clients`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RelayInfo {
@@ -275,6 +303,9 @@ pub struct RelayInfo {
     /// Why the last attempt failed.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub error: String,
+    /// The relay passes notifications on ([`Command::SetPush`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub push: bool,
 }
 
 /// How the core runs ([`Event::CoreState`]).
@@ -726,6 +757,13 @@ pub enum Command {
     TextKeys {
         request: RequestId,
         channel: ChannelNo,
+    },
+    /// Which notifications the core sends this client while it is not connected, through its
+    /// relay and the push service of the phone; None: none (any more). Kept for the client's
+    /// key until told otherwise, so the app tells it at each connection (from 4.0.4048,
+    /// beyond protocol version 2).
+    SetPush {
+        push: Option<PushTarget>,
     },
     /// A command of a newer client that this core does not know; ignored.
     #[serde(other)]

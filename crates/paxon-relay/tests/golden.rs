@@ -50,13 +50,27 @@ fn samples() -> Vec<(&'static str, Vec<u8>)> {
             "to-relay-connect",
             encode(&ToRelay::Connect { version: VERSION, ticket: Ticket::of(&CLIENT_KEY) }),
         ),
+        (
+            "to-relay-notify",
+            encode(&ToRelay::Notify {
+                platform: "android".into(),
+                token: "device:token".into(),
+                payload: vec![1, 2, 3],
+            }),
+        ),
         ("from-relay-challenge", encode(&FromRelay::Challenge { version: VERSION, nonce })),
-        ("from-relay-logged-in", encode(&FromRelay::LoggedIn { max_frame: 65536 })),
+        ("from-relay-logged-in", encode(&FromRelay::LoggedIn { max_frame: 65536, push: false })),
+        (
+            "from-relay-logged-in-push",
+            encode(&FromRelay::LoggedIn { max_frame: 65536, push: true }),
+        ),
+        ("from-relay-push-gone", encode(&FromRelay::PushGone { token: "device:token".into() })),
         ("from-relay-incoming", encode(&FromRelay::Incoming { session: session() })),
         ("from-relay-ready", encode(&FromRelay::Ready { max_frame: 65536 })),
         ("from-relay-refused", encode(&FromRelay::Refused { reason: Reason::Ticket })),
         ("core-id", me.core_id().to_string().into_bytes()),
         ("ticket", Ticket::of(&CLIENT_KEY).as_bytes().to_vec()),
+        ("push-key", paxon_relay::protocol::push_key(&CLIENT_KEY).to_vec()),
         ("session-path", paxon_relay::protocol::session_path(&session()).into_bytes()),
     ]
 }
@@ -75,6 +89,7 @@ fn read(name: &str, bytes: &[u8]) -> Result<(), String> {
                 == Some(core().core_id())
         }
         "ticket" => bytes == Ticket::of(&CLIENT_KEY).as_bytes(),
+        "push-key" => bytes == paxon_relay::protocol::push_key(&CLIENT_KEY),
         "session-path" => bytes == paxon_relay::protocol::session_path(&session()).as_bytes(),
         _ => return Err("unknown sample".into()),
     };

@@ -12,6 +12,7 @@
 //! rustls and the platform's certificates).
 
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ use tungstenite::protocol::Message;
 
 use crate::clients::{Clients, sibling};
 use crate::log;
+use crate::push::Notification;
 use crate::server::{HANDSHAKE, ServerHandle};
 use crate::transport::{Close, Reader, Transport};
 
@@ -95,6 +97,37 @@ pub struct RelayState {
     pub online: bool,
     /// Why the last attempt failed.
     pub error: String,
+    /// The relay passes notifications on.
+    pub push: bool,
+}
+
+/// The notifications waiting for the control connection ([`crate::push`]).
+#[derive(Clone, Default)]
+pub struct Outbox(Arc<Mutex<VecDeque<(Instant, Notification)>>>);
+
+/// The notifications that wait at most, and how long (a relay that is away for a moment).
+const OUTBOX: usize = 64;
+const STALE: Duration = Duration::from_secs(10 * 60);
+
+impl Outbox {
+    fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<(Instant, Notification)>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Hands `n` to the relay as soon as it is there; the oldest go when there are too many.
+    pub fn put(&self, n: Notification) {
+        let mut o = self.lock();
+        if o.len() == OUTBOX {
+            o.pop_front();
+        }
+        o.push_back((Instant::now(), n));
+    }
+
+    /// What waits and is not too old; nothing is left.
+    fn take(&self) -> Vec<Notification> {
+        let all = std::mem::take(&mut *self.lock());
+        all.into_iter().filter(|(at, _)| at.elapsed() < STALE).map(|(_, n)| n).collect()
+    }
 }
 
 /// What the link needs from the core.
@@ -106,6 +139,8 @@ pub struct RelayParts {
     /// The file of the clients' keys.
     pub clients: PathBuf,
     pub server: ServerHandle,
+    /// The notifications to pass on.
+    pub outbox: Outbox,
 }
 
 /// The running link; ends when dropped.
@@ -135,7 +170,7 @@ impl RelayLink {
     pub fn info(&self) -> paxcore::RelayInfo {
         let s = self.state();
         let core_id = core_id(&self.settings).map(|i| i.to_string()).unwrap_or_default();
-        paxcore::RelayInfo { url: s.url, core_id, online: s.online, error: s.error }
+        paxcore::RelayInfo { url: s.url, core_id, online: s.online, error: s.error, push: s.push }
     }
 }
 
@@ -157,6 +192,7 @@ fn run(parts: &RelayParts, stop: &AtomicBool, state: &Mutex<RelayState>) {
         set(state, |s| {
             s.url = url.clone();
             s.online = false;
+            s.push = false;
         });
         if url.is_empty() {
             tries = 0;
@@ -168,7 +204,10 @@ fn run(parts: &RelayParts, stop: &AtomicBool, state: &Mutex<RelayState>) {
             .and_then(|me| control(parts, &me, &url, stop, state));
         // logged in this time: a failure afterwards starts the pauses from the shortest
         let mut was_online = false;
-        set(state, |s| was_online = std::mem::take(&mut s.online));
+        set(state, |s| {
+            was_online = std::mem::take(&mut s.online);
+            s.push = false;
+        });
         if was_online {
             tries = 0;
         }
@@ -207,13 +246,14 @@ fn control(
     };
     let mut known = tickets(&parts.clients);
     send(&mut ws, &me.login(&nonce, known.clone()))?;
-    match answer(&mut ws)? {
-        FromRelay::LoggedIn { .. } => {}
+    let push = match answer(&mut ws)? {
+        FromRelay::LoggedIn { push, .. } => push,
         m => return Err(unexpected(&m)),
-    }
+    };
     log::info(format_args!("relay {url}: logged in as {}", me.core_id()));
     set(state, |s| {
         s.online = true;
+        s.push = push;
         s.error.clear();
     });
     let (mut pinged, mut looked, mut heard) = (Instant::now(), Instant::now(), Instant::now());
@@ -235,6 +275,11 @@ fn control(
                 send(&mut ws, &ToRelay::Tickets { tickets: now.clone() })?;
                 known = now;
             }
+        }
+        // (a relay that does not pass them on: they are gone)
+        for n in parts.outbox.take().into_iter().filter(|_| push) {
+            let Notification { platform, token, payload } = n;
+            send(&mut ws, &ToRelay::Notify { platform: platform.into(), token, payload })?;
         }
         if pinged.elapsed() >= PING {
             pinged = Instant::now();
@@ -258,6 +303,7 @@ fn control(
                         }
                     });
                 }
+                Some(FromRelay::PushGone { token }) => parts.server.push_gone(token),
                 Some(FromRelay::Refused { reason }) => return Err(reason.to_string()),
                 _ => {}
             },

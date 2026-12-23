@@ -53,6 +53,13 @@ export type ToRelay =
 	| { t: 'Accept'; version: number; key: Uint8Array; signature: Uint8Array }
 	/** Client: asks for the core of the path. */
 	| { t: 'Connect'; version: number; ticket: Ticket }
+	/**
+	 * Core, control connection: a notification for the app of a client that is not
+	 * connected, only to a relay that names `push` in `FromRelay::LoggedIn`. `platform`:
+	 * "android" or "ios"; `token`: the device at the push service; `payload`: the content,
+	 * encrypted for the app (at most `MAX_PUSH` bytes).
+	 */
+	| { t: 'Notify'; platform: string; token: string; payload: Uint8Array }
 	/** A message of a newer peer. */
 	| { t: 'Unknown' };
 
@@ -69,8 +76,16 @@ export type Ticket = Uint8Array;
 export type FromRelay =
 	/** To the core, first on each of its connections: the relay's version and what to sign. */
 	| { t: 'Challenge'; version: number; nonce: Uint8Array }
-	/** To the core: the login holds. */
-	| { t: 'LoggedIn'; max_frame: number }
+	/**
+	 * To the core: the login holds. `push`: the relay passes notifications on
+	 * (`ToRelay::Notify`; not sent when false, a relay of before sends the same bytes).
+	 */
+	| { t: 'LoggedIn'; max_frame: number; push?: boolean }
+	/**
+	 * To the core: the push service no longer knows the device `token` (the app is gone);
+	 * the core forgets it.
+	 */
+	| { t: 'PushGone'; token: string }
 	/** To the core: a client waits; open a data connection for `session`. */
 	| { t: 'Incoming'; session: SessionId }
 	/** To both sides of a session: from now on everything passes through. */

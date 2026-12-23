@@ -20,6 +20,11 @@
 //!    [`close::PEER_GONE`].
 //!
 //! A refusal is [`FromRelay::Refused`], after which the relay closes the connection.
+//!
+//! A relay with access to a push service says so in [`FromRelay::LoggedIn`]; the core then
+//! sends [`ToRelay::Notify`] on its control connection for an app that is not connected. The
+//! content is encrypted with a key of the client ([`push_key`]): the relay and the push
+//! services see ciphertext only. The core keeps the device tokens, the relay none.
 
 use std::fmt;
 use std::str::FromStr;
@@ -36,6 +41,10 @@ pub const VERSION: u16 = 1;
 
 /// The longest binary message the relay passes on unless it is set up otherwise.
 pub const MAX_FRAME: usize = 64 * 1024;
+
+/// The longest encrypted content of a notification (the push services take 4096 bytes in all,
+/// Base64 included).
+pub const MAX_PUSH: usize = 2048;
 
 /// The path of the core's control connection.
 pub const CORE_PATH: &str = "/core";
@@ -203,6 +212,15 @@ impl fmt::Debug for Ticket {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Ticket(…)")
     }
+}
+
+/// The key of the notifications of a client (AES-256-GCM): `HMAC-SHA256(client key,
+/// "paxon-push")`. A phone keeps it apart from the client key, for the part of the app that
+/// shows notifications while the app itself does not run; it opens nothing else.
+pub fn push_key(key: &[u8; 32]) -> [u8; 32] {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC takes any key length");
+    mac.update(b"paxon-push");
+    mac.finalize().into_bytes().into()
 }
 
 /// SHA-256 of a [`Ticket`]: the relay knows only these.
@@ -400,6 +418,16 @@ pub enum ToRelay {
     },
     /// Client: asks for the core of the path.
     Connect { version: u16, ticket: Ticket },
+    /// Core, control connection: a notification for the app of a client that is not
+    /// connected, only to a relay that names `push` in [`FromRelay::LoggedIn`]. `platform`:
+    /// "android" or "ios"; `token`: the device at the push service; `payload`: the content,
+    /// encrypted for the app (at most [`MAX_PUSH`] bytes).
+    Notify {
+        platform: String,
+        token: String,
+        #[serde(with = "serde_bytes")]
+        payload: Vec<u8>,
+    },
     /// A message of a newer peer.
     #[serde(other)]
     Unknown,
@@ -415,8 +443,16 @@ pub enum FromRelay {
         #[serde(with = "serde_bytes")]
         nonce: Nonce,
     },
-    /// To the core: the login holds.
-    LoggedIn { max_frame: u32 },
+    /// To the core: the login holds. `push`: the relay passes notifications on
+    /// ([`ToRelay::Notify`]; not sent when false, a relay of before sends the same bytes).
+    LoggedIn {
+        max_frame: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        push: bool,
+    },
+    /// To the core: the push service no longer knows the device `token` (the app is gone);
+    /// the core forgets it.
+    PushGone { token: String },
     /// To the core: a client waits; open a data connection for `session`.
     Incoming { session: SessionId },
     /// To both sides of a session: from now on everything passes through.
@@ -479,6 +515,27 @@ mod tests {
         assert_eq!(a, Ticket::of(&[1; 32]));
         assert_ne!(a, Ticket::of(&[2; 32]));
         assert_ne!(a.hash().as_bytes(), a.as_bytes());
+    }
+
+    #[test]
+    fn the_push_key_is_neither_the_key_nor_the_ticket() {
+        let k = push_key(&[1; 32]);
+        assert_eq!(k, push_key(&[1; 32]));
+        assert_ne!(k, push_key(&[2; 32]));
+        assert_ne!(k, [1; 32]);
+        assert_ne!(&k, Ticket::of(&[1; 32]).as_bytes());
+    }
+
+    #[test]
+    fn a_relay_without_push_says_what_one_of_before_said() {
+        #[derive(Serialize)]
+        #[serde(tag = "t")]
+        enum Before {
+            LoggedIn { max_frame: u32 },
+        }
+        let before = encode(&Before::LoggedIn { max_frame: 7 });
+        assert_eq!(encode(&FromRelay::LoggedIn { max_frame: 7, push: false }), before);
+        assert_eq!(decode(&before), Some(FromRelay::LoggedIn { max_frame: 7, push: false }));
     }
 
     #[test]

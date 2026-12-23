@@ -20,6 +20,8 @@ pub struct Limits {
     pub session_bytes_per_second: u64,
     /// Bytes per core and day (UTC), both directions of all its sessions (0: no limit).
     pub core_bytes_per_day: u64,
+    /// Notifications per core and day (UTC); more are dropped.
+    pub core_pushes_per_day: u32,
     /// A session ends when nothing passed for this long.
     pub session_idle_ms: u64,
     /// A control connection ends when nothing (pings included) came for this long.
@@ -54,6 +56,7 @@ impl Default for Limits {
             max_frame: MAX_FRAME,
             session_bytes_per_second: 32_000,
             core_bytes_per_day: 200_000_000,
+            core_pushes_per_day: 500,
             session_idle_ms: 600_000,
             core_idle_ms: 90_000,
             handshake_ms: 10_000,
