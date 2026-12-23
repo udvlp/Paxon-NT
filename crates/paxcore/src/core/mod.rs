@@ -226,6 +226,9 @@ struct PortEntry {
     info: Option<PortInfo>,
     /// A frame port the worker opens.
     opening: Option<Opening>,
+    /// The saved links of a frame port whose transport was not there when it was opened, and
+    /// until when they wait for it.
+    waiting: Option<(Vec<SavedLink>, Instant)>,
     layer: Layer,
 }
 

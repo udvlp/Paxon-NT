@@ -319,6 +319,7 @@ fn fast() -> Timeouts {
         poll: Duration::from_millis(5),
         resync_pause: Duration::from_millis(20),
         reopen: Duration::from_millis(100),
+        restore: Duration::from_millis(1500),
     }
 }
 
@@ -1301,6 +1302,10 @@ fn stored_lines() {
 
 /// A device on the fake that opens its port again and again, as a serial port is.
 fn start_reopening(tnc: FakeTnc) -> Test {
+    start_reopening_with(tnc, startup())
+}
+
+fn start_reopening_with(tnc: FakeTnc, startup: Startup) -> Test {
     let tnc = Arc::new(Mutex::new(tnc));
     let (tx, events) = mpsc::channel();
     let open = {
@@ -1318,7 +1323,7 @@ fn start_reopening(tnc: FakeTnc) -> Test {
     };
     let device = HostmodeDevice::open_with(
         params(),
-        startup(),
+        startup,
         LinkSink::new(move |e| tx.send(e).is_ok()),
         fast(),
         open,
@@ -1386,6 +1391,72 @@ fn gone_port_is_reopened() {
     t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 2, .. }).then_some(()));
     t.device.close(false);
     t.closed();
+}
+
+/// The USB adapter comes after the program: the port is opened as soon as it is there, and the
+/// links the TNC has kept go on, with what was written to them meanwhile.
+#[test]
+fn port_missing_at_the_start() {
+    let mut tnc = FakeTnc::new(4);
+    tnc.silent_link(1, "DB0ABC");
+    tnc.gone = true;
+    let mut s = startup();
+    s.restored = vec![RestoredLink { handle: 1, path: "DB0ABC".into(), my_call: "DL1XYZ".into() }];
+    let mut t = start_reopening_with(tnc, s);
+    for _ in 0..2 {
+        let detail = t.wait("Error", |e| match e {
+            LinkEvent::Device(DeviceEvent::Status { status: DeviceStatus::Error, detail }) => {
+                Some(detail.clone())
+            }
+            _ => None,
+        });
+        assert!(
+            matches!(&detail, Detail::Reopening(d) if matches!(**d, Detail::OpenFailed { .. })),
+            "{detail:?}"
+        );
+    }
+    assert_eq!(t.connect(7, &["DL1XYZ"]), Err(ConnectError::DeviceError));
+    t.command(LinkCommand::Send { handle: 1, data: b"typed\r".to_vec() });
+    t.tnc().gone = false;
+    t.ready();
+    t.tnc().receive(1, b"still here");
+    t.wait("Data", |e| matches!(e, LinkEvent::Data { handle: 1, .. }).then_some(()));
+    let end = Instant::now() + Duration::from_secs(5);
+    while t.tnc().sent(1) != b"typed\r" && Instant::now() < end {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(t.tnc().sent(1), b"typed\r");
+    assert!(!t.seen.iter().any(|e| matches!(e, LinkEvent::Disconnected { .. })));
+    t.device.close(false);
+    t.closed();
+}
+
+/// The restored links do not wait for the port for ever, the device does.
+#[test]
+fn restored_links_give_a_missing_port_up() {
+    let mut tnc = FakeTnc::new(4);
+    tnc.gone = true;
+    let mut s = startup();
+    s.restored = vec![RestoredLink { handle: 1, path: "DB0ABC".into(), my_call: "DL1XYZ".into() }];
+    let mut t = start_reopening_with(tnc, s.clone());
+    t.wait("Disconnected", |e| {
+        matches!(e, LinkEvent::Disconnected { handle: 1, .. }).then_some(())
+    });
+    t.tnc().gone = false;
+    t.ready();
+    t.device.close(false);
+    t.closed();
+
+    // closed meanwhile: at once
+    let mut tnc = FakeTnc::new(4);
+    tnc.gone = true;
+    let mut t = start_reopening_with(tnc, s);
+    t.wait("Error", |e| is_error(e).then_some(()));
+    let begun = Instant::now();
+    t.device.close(false);
+    t.closed();
+    assert!(begun.elapsed() < Duration::from_secs(1));
+    assert!(t.seen.iter().any(|e| matches!(e, LinkEvent::Disconnected { handle: 1, .. })));
 }
 
 #[test]

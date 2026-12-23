@@ -124,6 +124,12 @@ impl Core {
                 }
                 continue;
             }
+            // nor those of a port whose transport has not come yet
+            if let Some((saved, _)) = self.ports[i].waiting.take()
+                && keep_links
+            {
+                kept.extend(saved);
+            }
             if self.ports[i].running {
                 if keep_links {
                     kept.extend(self.save_links(i));

@@ -32,7 +32,7 @@ use super::{
 };
 use crate::shutdown::StopFlags;
 use crate::{Detail, DeviceEvent, DeviceStatus, ResyncStep, StreamError};
-use crate::{REOPEN_INTERVAL, is_gone};
+use crate::{REOPEN_INTERVAL, RESTORE_WAIT, is_gone};
 
 /// The byte stream to the TNC.
 pub trait Port: Send {
@@ -56,6 +56,8 @@ pub struct Timeouts {
     pub resync_pause: Duration,
     /// Pause before a port that has gone is opened again.
     pub reopen: Duration,
+    /// How long the restored links wait for a port that cannot be opened at the start.
+    pub restore: Duration,
 }
 
 impl Default for Timeouts {
@@ -66,6 +68,7 @@ impl Default for Timeouts {
             poll: Duration::from_millis(50),
             resync_pause: Duration::from_millis(200),
             reopen: REOPEN_INTERVAL,
+            restore: RESTORE_WAIT,
         }
     }
 }
@@ -89,7 +92,7 @@ pub struct Ended {
     pub inbox: VecDeque<LinkCommand>,
     /// With the init and deinit commands as they are now.
     pub params: HostmodeParams,
-    /// The monitor setting and the own calls as they are now; no links.
+    /// The monitor setting and the own calls as they are now; no links after a run.
     pub startup: Startup,
     /// Why the port has gone; None when the device was stopped.
     pub failure: Option<StreamError>,

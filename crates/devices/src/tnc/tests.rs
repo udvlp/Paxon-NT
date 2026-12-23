@@ -948,6 +948,28 @@ impl Write for SerialEnd {
     }
 }
 
+/// The USB adapter comes after the program (a service starts before the system has found it):
+/// the port is tried until it is there. A port that is not set is not.
+#[test]
+fn a_port_missing_at_the_start_is_opened_later() {
+    let missing = Serial { gone: true, ..Serial::default() };
+    let pause = Duration::from_millis(20);
+    let mut t = Reopening::start_on(missing, TncKind::Kiss, &TncParams::default(), pause);
+    for _ in 0..2 {
+        assert!(matches!(t.status(DeviceStatus::Error), Detail::Reopening(_)));
+    }
+    t.serial().gone = false;
+    t.status(DeviceStatus::Ready);
+    assert_eq!(t.serial().opened, 1);
+    t.device.close();
+
+    let port = || "COM9".to_string();
+    let source = || io::Error::from(ErrorKind::NotFound);
+    assert!(OpenError::Serial { port: port(), source: source().into() }.retry());
+    assert!(OpenError::Modem { port: port(), error: String::new() }.retry());
+    assert!(!OpenError::NoPort.retry());
+}
+
 struct Reopening {
     serial: Arc<std::sync::Mutex<Serial>>,
     events: Receiver<DeviceMessage>,
@@ -959,7 +981,11 @@ struct Reopening {
 impl Reopening {
     /// A device on a [`Serial`] that opens it again `pause` after it has gone.
     fn start(kind: TncKind, p: &TncParams, pause: Duration) -> Reopening {
-        let serial = Arc::new(std::sync::Mutex::new(Serial::default()));
+        Self::start_on(Serial::default(), kind, p, pause)
+    }
+
+    fn start_on(serial: Serial, kind: TncKind, p: &TncParams, pause: Duration) -> Reopening {
+        let serial = Arc::new(std::sync::Mutex::new(serial));
         let open = {
             let serial = Arc::clone(&serial);
             move || {

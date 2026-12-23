@@ -46,6 +46,11 @@ pub use status::{
 /// again (hostmode, KISS, 6PACK, PR430, AATiS).
 pub const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 
+/// How long links kept at the last end of the program wait for a port that is not there at the
+/// start: long enough for a system that has just started, and not longer than the other station
+/// goes without a sign of life before it asks for one.
+pub const RESTORE_WAIT: Duration = Duration::from_secs(180);
+
 /// Layer 2 parameters in the notation of TheFirmware, one per line, as Paxon stores them.
 /// Layer 2 reads them; the devices only keep them.
 pub const DEFAULT_AX25_PARAMS: &str =

@@ -1,5 +1,6 @@
 //! A hostmode TNC on a serial port: settings and the device thread.
 
+use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
@@ -159,9 +160,10 @@ const PURGE_TIME: Duration = Duration::from_millis(500);
 pub struct HostmodeDevice(Handle<LinkCommand>);
 
 /// Waits `pause` before the port is opened again. Meanwhile connects fail at once, changed
-/// settings are kept for the next run, and commands for the links lost are dropped. False if
-/// the device is closed meanwhile.
-fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration) -> bool {
+/// settings are kept for the next run, and commands for the links lost are dropped; those for
+/// the restored links, which have not been lost, wait until `restore` for the port with them.
+/// False if the device is closed meanwhile.
+fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration, restore: Instant) -> bool {
     fn take(c: LinkCommand, ended: &mut Ended) {
         match c {
             LinkCommand::Connect { request, .. } => {
@@ -174,6 +176,7 @@ fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration) -> bool
             LinkCommand::Monitor(m) => ended.startup.monitor = m,
             LinkCommand::InitCommands(lines) => ended.params.init = lines,
             LinkCommand::DeinitCommands(lines) => ended.params.deinit = lines,
+            c if !ended.startup.restored.is_empty() => ended.inbox.push_back(c),
             _ => {}
         }
     }
@@ -184,6 +187,10 @@ fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration) -> bool
     loop {
         if flags.stopped() {
             return false;
+        }
+        if Instant::now() >= restore && !ended.startup.restored.is_empty() {
+            disconnect_restored(&ended.sink, &mut ended.startup);
+            ended.inbox.clear();
         }
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -200,9 +207,10 @@ fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration) -> bool
 
 impl HostmodeDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
-    /// `Opened`, [`LinkEvent::Info`] and `Ready`, or `Error`. A port that goes away while the
-    /// device runs (USB adapter pulled) is opened again every [`Timeouts::reopen`]; the links
-    /// on it are lost.
+    /// `Opened`, [`LinkEvent::Info`] and `Ready`, or `Error`. A port that is not there or goes
+    /// away while the device runs (USB adapter pulled) is opened again every
+    /// [`Timeouts::reopen`]; the links on one that has gone are lost, the restored ones wait
+    /// [`Timeouts::restore`] for a port missing at the start.
     pub fn open(params: HostmodeParams, startup: Startup, sink: LinkSink) -> Self {
         let open = {
             let (port, baudrate) = (params.port.clone(), params.baudrate);
@@ -253,32 +261,41 @@ impl HostmodeDevice {
     ) -> Self {
         let name = format!("hostmode-{}", params.port);
         let thread = name.clone();
-        let run = move |(sink, startup): (LinkSink, Startup), rx, flags: Arc<StopFlags>| {
+        let run = move |(sink, mut startup): (LinkSink, Startup), rx, flags: Arc<StopFlags>| {
             sink.status(DeviceStatus::Init, Detail::OpeningPort);
-            let port = match open() {
-                Ok(port) => port,
+            let (mut ended, mut failure) = match open() {
+                Ok(port) => {
+                    let host = Host::new(port, params, startup, sink, rx, flags.clone(), timeouts);
+                    let mut ended = host.run();
+                    let failure = ended.failure.take().map(|e| Detail::from(&e));
+                    (ended, failure)
+                }
                 Err(e) => {
-                    // the status line names the step that failed; why goes to the debug
-                    // log
                     sink.debug(format!("Schnittstelle nicht geöffnet: {e}"));
-                    sink.status(DeviceStatus::Error, Detail::OpeningPort);
-                    disconnect_restored(&sink, startup);
-                    sink.device(DeviceEvent::Closed);
-                    return;
+                    if !reopen || !e.retry() {
+                        // the status line names the step that failed; why goes to the debug
+                        // log
+                        sink.status(DeviceStatus::Error, Detail::OpeningPort);
+                        disconnect_restored(&sink, &mut startup);
+                        sink.device(DeviceEvent::Closed);
+                        return;
+                    }
+                    let inbox = VecDeque::new();
+                    let ended = Ended { sink, commands: rx, inbox, params, startup, failure: None };
+                    (ended, Some(Detail::from(&e)))
                 }
             };
-            let host = Host::new(port, params, startup, sink, rx, flags.clone(), timeouts);
-            let mut ended = host.run();
-            while let Some(e) = ended.failure.take() {
+            let restore = Instant::now() + timeouts.restore;
+            while let Some(mut cause) = failure.take() {
                 if !reopen {
-                    ended.sink.status(DeviceStatus::Error, Detail::from(&e));
+                    ended.sink.status(DeviceStatus::Error, cause);
                     break;
                 }
-                let mut cause = Detail::from(&e);
-                // the port has gone: open it again until it is back or the device is closed
+                // the port has gone or is not there yet: open it again until it is back or
+                // the device is closed
                 let port = loop {
                     ended.sink.status(DeviceStatus::Error, Detail::Reopening(Box::new(cause)));
-                    if !wait_to_reopen(&mut ended, &flags, timeouts.reopen) {
+                    if !wait_to_reopen(&mut ended, &flags, timeouts.reopen, restore) {
                         break None;
                     }
                     ended.sink.status(DeviceStatus::Init, Detail::OpeningPort);
@@ -295,12 +312,14 @@ impl HostmodeDevice {
                 let host =
                     Host::new(port, params, startup, sink, commands, flags.clone(), timeouts);
                 ended = host.with_inbox(inbox).run();
+                failure = ended.failure.take().map(|e| Detail::from(&e));
             }
+            disconnect_restored(&ended.sink, &mut ended.startup);
             ended.sink.device(DeviceEvent::Closed);
         };
-        HostmodeDevice(Handle::spawn(name, (sink, startup), run, |(sink, startup), e| {
+        HostmodeDevice(Handle::spawn(name, (sink, startup), run, |(sink, mut startup), e| {
             sink.status(DeviceStatus::Error, crate::not_started(&thread, &e));
-            disconnect_restored(&sink, startup);
+            disconnect_restored(&sink, &mut startup);
             sink.device(DeviceEvent::Closed);
         }))
     }
@@ -324,8 +343,8 @@ impl LinkDevice for HostmodeDevice {
 }
 
 /// Links restored before the start would stay in their channels: they end.
-fn disconnect_restored(sink: &LinkSink, startup: Startup) {
-    for r in startup.restored {
+fn disconnect_restored(sink: &LinkSink, startup: &mut Startup) {
+    for r in startup.restored.drain(..) {
         sink.send(LinkEvent::Disconnected { handle: r.handle, reason: Reason::Normal, path: None });
     }
 }
@@ -399,7 +418,7 @@ mod tests {
     }
 
     #[test]
-    fn open_error_names_the_step() {
+    fn open_error_names_the_cause() {
         let (tx, rx) = mpsc::channel();
         let params =
             HostmodeParams { port: r"\\.\paxon-nt-no-such-port".into(), ..Default::default() };
@@ -418,8 +437,12 @@ mod tests {
                 _ => {}
             }
         };
-        assert_eq!(error, Detail::OpeningPort);
-        // the cause is in the debug log
+        // it is tried again
+        assert!(
+            matches!(&error, Detail::Reopening(d) if matches!(**d, Detail::OpenFailed { .. })),
+            "{error:?}"
+        );
+        // the cause is in the debug log as well
         assert!(debug.iter().any(|t| t.contains("paxon-nt-no-such-port")), "{debug:?}");
         d.close(false);
     }

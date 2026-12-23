@@ -70,6 +70,7 @@ impl Core {
             lost: false,
             info: None,
             opening: Some(opening),
+            waiting: None,
             layer: Layer::Frame(Box::new(FrameLayer::new(params, &self.settings))),
         });
         let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
@@ -110,7 +111,13 @@ impl Core {
                     f.opened(transport, now);
                 }
                 self.port_status(no, DeviceStatus::Ready, text, Some(info));
-                self.resume_links(pi, o.saved);
+                // not there yet and tried again (a USB adapter the system has not found): the
+                // links wait for it
+                if o.early.iter().any(|i| matches!(i, Input::PortLost { .. })) {
+                    self.ports[pi].waiting = Some((o.saved, now.at + devices::RESTORE_WAIT));
+                } else {
+                    self.resume_links(pi, o.saved);
+                }
             }
             Err(e) => {
                 self.port_status(no, DeviceStatus::Error, e.detail().to_string(), None);
@@ -172,6 +179,7 @@ impl Core {
             lost: false,
             info: None,
             opening: None,
+            waiting: None,
             layer: Layer::Device(DeviceLayer::new(params)),
         });
         let tx = self.input_tx.clone();
@@ -230,6 +238,7 @@ impl Core {
         while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
             self.end_connection(ci, stopped.reason);
         }
+        self.drop_waiting(i);
         let p = &mut self.ports[i];
         p.running = false;
         p.lost = false;
@@ -276,6 +285,16 @@ impl Core {
         if let Some(f) = p.frame() {
             f.engine.tick(now.ms);
         }
+        if let Some((saved, _)) = self.ports[i].waiting.take() {
+            self.resume_links(i, saved);
+        }
+    }
+
+    /// The saved links that wait for the transport of port `i` are lost.
+    fn drop_waiting(&mut self, i: usize) {
+        for s in self.ports[i].waiting.take().map_or(Vec::new(), |(saved, _)| saved) {
+            self.drop_saved(&s);
+        }
     }
 
     /// Ends the links of a port, closes it and takes it out of the list.
@@ -283,6 +302,7 @@ impl Core {
         if self.ports[i].running {
             self.stop_port(i, true, None, false);
         }
+        self.drop_waiting(i);
         let mut p = self.ports.remove(i);
         if let Some(o) = p.opening.take() {
             // the worker leaves it unopened, or it is closed when it comes back
@@ -301,6 +321,9 @@ impl Core {
 
     pub(super) fn run_ports(&mut self) {
         for i in 0..self.ports.len() {
+            if self.ports[i].waiting.as_ref().is_some_and(|(_, until)| self.now.at >= *until) {
+                self.drop_waiting(i);
+            }
             if !self.ports[i].running {
                 continue;
             }

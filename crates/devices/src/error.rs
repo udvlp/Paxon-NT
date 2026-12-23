@@ -34,14 +34,11 @@ pub enum OpenError {
 }
 
 impl OpenError {
-    /// The device tries to open its port again: the TNC program may not run yet, the other
-    /// device on the port may close it, the sound card may come.
+    /// The device tries to open its port again: the USB adapter, modem or sound card may come
+    /// (a service starts before the system has found them), the TNC program may not run yet,
+    /// the other device on the port may close it.
     pub fn retry(&self) -> bool {
-        match self {
-            OpenError::Connect { .. } | OpenError::Launch { .. } | OpenError::Shared { .. } => true,
-            OpenError::Sound(e) => *e != SoundError::NotBuilt,
-            _ => false,
-        }
+        !matches!(self, OpenError::NoPort | OpenError::Sound(SoundError::NotBuilt))
     }
 }
 

@@ -836,12 +836,19 @@ struct PortState {
 struct WatchedPort {
     inner: LoopbackPort,
     state: Arc<Mutex<PortState>>,
+    /// It is not there when it is opened: it reports itself lost and is opened again.
+    missing: bool,
 }
 
 impl WatchedPort {
     fn new(inner: LoopbackPort) -> (WatchedPort, Arc<Mutex<PortState>>) {
         let state = Arc::new(Mutex::new(PortState::default()));
-        (WatchedPort { inner, state: state.clone() }, state)
+        (WatchedPort { inner, state: state.clone(), missing: false }, state)
+    }
+
+    fn missing(inner: LoopbackPort) -> (WatchedPort, Arc<Mutex<PortState>>) {
+        let (port, state) = WatchedPort::new(inner);
+        (WatchedPort { missing: true, ..port }, state)
     }
 }
 
@@ -850,6 +857,9 @@ impl Port for WatchedPort {
         let mut s = self.state.lock().unwrap();
         s.opened += 1;
         s.sink = Some(sink.clone());
+        if self.missing {
+            sink.lost("COM9 fehlt");
+        }
         self.inner.open(sink)
     }
 
@@ -1043,6 +1053,58 @@ fn lost_port_comes_back() {
     a.wait("inactive", port_status(DeviceStatus::Inactive));
     net.settle();
     assert_eq!(state.lock().unwrap().closed, 1);
+}
+
+/// The transport of a port is not there at the start (a USB adapter the system has not found
+/// yet) and is opened later: the links kept go on then. They do not wait for ever, and stay
+/// saved if the program ends meanwhile.
+#[test]
+fn kept_links_wait_for_a_port_that_is_missing() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let pa2 = pa.clone();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    let saved = Station::saved(&a.shutdown(true));
+    assert_eq!(saved.len(), 1);
+    let start = |saved| {
+        let (port, state) = WatchedPort::missing(pa2.clone());
+        let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+        a.cmd(a.core.devices().add_port(PortId(0), Box::new(port), params(), saved));
+        a.wait("error", port_status(DeviceStatus::Error));
+        (a, state)
+    };
+    let gone = |e: &Event| matches!(e, Event::Disconnected { .. });
+
+    // the program ends before the port has come
+    let (mut a, _) = start(saved);
+    net.advance(Duration::from_secs(10));
+    let events = a.shutdown(true);
+    assert!(!a.log.iter().chain(&events).any(gone));
+    let saved = Station::saved(&events);
+    assert_eq!(saved.len(), 1);
+
+    // it comes
+    let (mut a, state) = start(saved.clone());
+    net.advance(Duration::from_secs(10));
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    assert!(sink.status(DeviceStatus::Ready, "Bereit - A"));
+    a.wait(
+        "restored",
+        |e| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected),
+    );
+    a.cmd(Command::SendText { channel: ch(1), text: "nachher\n".into() });
+    b.wait_text(1, OutputKind::Received, "nachher\n");
+    assert!(!a.log.iter().chain(&b.log).any(gone));
+    a.shutdown(true);
+
+    // it does not
+    let (mut a, _) = start(saved);
+    net.advance(Duration::from_secs(170));
+    assert!(!a.log.iter().any(gone));
+    net.advance(Duration::from_secs(20));
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
 }
 
 /// A station sets a link up again that the other side still has (it was restarted without its
