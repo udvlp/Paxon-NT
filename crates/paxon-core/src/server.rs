@@ -949,6 +949,14 @@ impl Server {
                 }
                 Msg::Command { id, mut command } => {
                     // from a window that was not told all devices (`crate::hidden`)
+                    if let Command::AddPort { device, .. } = &mut command
+                        && let Some(c) = clients.get(&id)
+                        && !c.knows.contains(paxcore::knows::KISS_SETTINGS)
+                        && let Some(p) = settings.as_deref()
+                        && let Ok(now) = Config::load_core_tolerant(p)
+                    {
+                        crate::hidden::kiss_settings_back(&now.value, device, &c.knows);
+                    }
                     if matches!(command, Command::DeviceNumbers { .. } | Command::Settings { .. })
                         && let Some(c) = clients.get(&id)
                         && !crate::hidden::knows_all(&c.knows)

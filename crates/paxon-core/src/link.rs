@@ -175,6 +175,7 @@ fn hello() -> Hello {
     // the events and devices beyond the protocol version that this client knows (K-1)
     let mut knows = paxcore::knows::knows(Event::BEYOND);
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
+    knows.push(paxcore::knows::KISS_SETTINGS.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 

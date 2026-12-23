@@ -17,6 +17,11 @@ pub type Knows = HashSet<String>;
 /// The kinds of device added after the protocol version, as a `Hello` names them.
 pub const DEVICES: &[&str] = &["device-agwpe"];
 
+/// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
+/// KISS and out of it), as the `Hello` of a window names them: one that does not know them
+/// gives the devices back without them, and the core puts them back (`paxon_core::hidden`).
+pub const KISS_SETTINGS: &str = "kiss-settings";
+
 /// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {

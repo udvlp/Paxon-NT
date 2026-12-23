@@ -3,9 +3,12 @@
 //! unknown kind out as it reads the settings, and would give them back without it: the device
 //! would be gone. So the core tells it the settings without these devices and puts them back
 //! into what comes from it; the devices run on meanwhile, whatever that window changes.
+//!
+//! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
+//! and passes over; the core puts them back as well ([`kiss_settings_back`]).
 
-use config::Config;
-use paxcore::knows::{Knows, device_known_by};
+use config::{Config, DeviceKind, KissChecksum};
+use paxcore::knows::{KISS_SETTINGS, Knows, device_known_by};
 use paxcore::{Event, PortId};
 
 /// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
@@ -69,9 +72,52 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
     e
 }
 
-/// The settings `theirs` of a client that knows `knows`, with the devices of the settings
-/// `now` that it was not told, at their places.
+/// Gives the KISS TNC `device` of a client that knows `knows` the settings that client does not
+/// know, from the TNC on the same serial port with the same KISS port in the settings `now`.
+/// Whether there were any.
+pub fn kiss_settings_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
+    let DeviceKind::Kiss(t) = device else { return false };
+    // (one that has them comes from a client that knows them all the same)
+    let plain = t.kiss_checksum == KissChecksum::None
+        && t.kiss_init.is_empty()
+        && !t.kiss_leave
+        && t.kiss_exit.is_empty();
+    if knows.contains(KISS_SETTINGS) || !plain {
+        return false;
+    }
+    let same = now.devices.iter().find_map(|d| match &d.kind {
+        DeviceKind::Kiss(o)
+            if o.port.eq_ignore_ascii_case(&t.port) && o.kiss_port == t.kiss_port =>
+        {
+            Some(o)
+        }
+        _ => None,
+    });
+    let Some(o) = same else { return false };
+    t.kiss_checksum = o.kiss_checksum;
+    t.kiss_init = o.kiss_init.clone();
+    t.kiss_leave = o.kiss_leave;
+    t.kiss_exit = o.kiss_exit.clone();
+    true
+}
+
+/// The settings `theirs` of a client that knows `knows`, with what it does not know of the
+/// settings `now`: the devices that it was not told, at their places, and settings of the
+/// others.
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
+    let theirs = devices_back(now, theirs, knows);
+    if knows.contains(KISS_SETTINGS) {
+        return theirs;
+    }
+    let (Some(now), Some(mut c)) = (read(now), read(&theirs)) else { return theirs };
+    let mut any = false;
+    for d in &mut c.devices {
+        any |= kiss_settings_back(&now, &mut d.kind, knows);
+    }
+    if any { c.settings_toml().unwrap_or(theirs) } else { theirs }
+}
+
+fn devices_back(now: &str, theirs: String, knows: &Knows) -> String {
     let Some((now, places)) = hidden(now, knows) else { return theirs };
     let Some(mut c) = read(&theirs) else { return theirs };
     for i in places {
@@ -195,6 +241,33 @@ mod tests {
             let numbers = Some(ports(&[7, 9, 8]));
             assert_eq!(numbers_back(&now, &numbers, ports(theirs), &old), ports(all));
         }
+    }
+
+    /// An older window changes the TX delay of a KISS TNC: what it does not know of it stays,
+    /// for the file and for the port that starts again. A window that knows it can clear it.
+    #[test]
+    fn an_older_window_does_not_clear_the_kiss_settings() {
+        let kiss = |port: &str, tx_delay, known: bool| {
+            let mut t = config::TncSettings { port: port.into(), tx_delay, ..Default::default() };
+            if known {
+                t.kiss_checksum = KissChecksum::Smack;
+                t.kiss_init = vec!["KISS ON".into(), "RESTART".into()];
+                t.kiss_leave = true;
+                t.kiss_exit = vec!["X".into()];
+            }
+            Device::new(DeviceKind::Kiss(t))
+        };
+        let (old, new) = (Knows::new(), Knows::from([KISS_SETTINGS.to_string()]));
+        let now = text(vec![axudp("a"), kiss("COM3", 25, true), kiss("COM4", 25, false)]);
+        let theirs = text(vec![kiss("COM4", 25, false), kiss("com3", 40, false)]);
+        let all = text(vec![kiss("COM4", 25, false), kiss("com3", 40, true)]);
+        assert_eq!(settings_back(&now, theirs.clone(), &old), all);
+        assert_eq!(settings_back(&now, theirs.clone(), &new), theirs);
+        let c = read(&now).unwrap();
+        let mut device = kiss("COM3", 40, false).kind;
+        assert!(kiss_settings_back(&c, &mut device, &old));
+        assert_eq!(device, kiss("COM3", 40, true).kind);
+        assert!(!kiss_settings_back(&c, &mut kiss("COM5", 40, false).kind, &old));
     }
 
     /// The UI frames stay on the device the older window does not know.
