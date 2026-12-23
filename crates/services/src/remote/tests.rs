@@ -41,7 +41,7 @@ fn german(s: &Say) -> String {
         Say::NameUnknown => "Name unbekannt.".into(),
         Say::NameError | Say::RttError => "Fehler.".into(),
         Say::CStatusTitle => "Verbindungs-Status:".into(),
-        Say::Rtt(s) => format!("Laufzeit: {s} sek."),
+        Say::Rtt(s) => format!("Laufzeit: {s:.1} sek."),
     }
 }
 
@@ -103,6 +103,7 @@ struct Ctx {
     fs: MemFs,
     info: String,
     rang: bool,
+    tick: u32,
     /// None: the trait's default.
     locale: Option<locale::Locale>,
 }
@@ -120,6 +121,7 @@ impl Ctx {
             fs: MemFs::default(),
             info: String::new(),
             rang: false,
+            tick: 100_000,
             locale: None,
         }
     }
@@ -148,7 +150,7 @@ impl RemoteContext for Ctx {
         self.bin_mode
     }
     fn tick_ms(&self) -> u32 {
-        100_000
+        self.tick
     }
     fn version(&self) -> String {
         "3.7".to_string()
@@ -537,6 +539,25 @@ fn random_command_lines_never_panic() {
     }
 }
 
+/// The tick of the station's own `//rtt` comes back as it went out, or as the signed number
+/// the Delphi version makes of it.
+#[test]
+fn rtt_after_long_running() {
+    let mut rc = RemoteCommands::new(german);
+    let mut ctx = Ctx::new("DL1ABC");
+    ctx.tick = 2_200_000_000;
+    assert_eq!(run(&mut rc, &mut ctx, "//rtt"), "//e //rtt 2200000000\r");
+    ctx.tick += 3_000;
+    assert_eq!(run(&mut rc, &mut ctx, "//rtt 2200000000"), "<Paxon>: Laufzeit: 3.0 sek.\r");
+    assert_eq!(run(&mut rc, &mut ctx, "//rtt -2094967296"), "<Paxon>: Laufzeit: 3.0 sek.\r");
+    // the tick has started again in between
+    ctx.tick = 1_000;
+    assert_eq!(run(&mut rc, &mut ctx, "//rtt 4294966296"), "<Paxon>: Laufzeit: 2.0 sek.\r");
+    for p in ["0", "4294967296", "1e9", "-"] {
+        assert_eq!(run(&mut rc, &mut ctx, &format!("//rtt {p}")), "<Paxon>: Fehler.\r", "{p}");
+    }
+}
+
 #[test]
 fn dir_dates_in_the_regional_format() {
     let mut rc = RemoteCommands::new(german);
@@ -676,7 +697,7 @@ fn misc_commands() {
     let mut ctx = Ctx::new("DL1ABC");
     ctx.allow_all();
     assert_eq!(run(&mut rc, &mut ctx, "//rt"), "//e //rtt 100000\r");
-    assert_eq!(run(&mut rc, &mut ctx, "//rtt 97600"), "<Paxon>: Laufzeit: 2 sek.\r");
+    assert_eq!(run(&mut rc, &mut ctx, "//rtt 97600"), "<Paxon>: Laufzeit: 2.4 sek.\r");
     assert_eq!(run(&mut rc, &mut ctx, "//rtt abc"), "<Paxon>: Fehler.\r");
     assert_eq!(run(&mut rc, &mut ctx, "//ri"), "<Paxon>: Es hat geklingelt.\r");
     assert!(ctx.rang);

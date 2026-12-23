@@ -114,7 +114,7 @@ impl Command {
 }
 
 /// A text of the answers; the program words it ([`Wording`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Say {
     /// The short help of a command (`//help`).
     Help(Command),
@@ -163,7 +163,7 @@ pub enum Say {
     NameError,
     CStatusTitle,
     /// `//rtt`: the round trip in seconds.
-    Rtt(u64),
+    Rtt(f64),
     RttError,
 }
 
@@ -852,11 +852,11 @@ fn rtt(params: &str, tick: u32, say: Wording) -> Action {
     if params.is_empty() {
         return send(format!("//e //rtt {tick}\r"));
     }
-    // parsed as i32, stored as u32: negative numbers wrap
-    let n = params.parse::<i32>().unwrap_or(0) as u32;
+    // the tick as it was sent; the Delphi version sends one from 2^31 on as a negative number
+    let n = params.parse::<u32>().or_else(|_| params.parse::<i32>().map(|n| n as u32)).unwrap_or(0);
     if n > 0 {
         let ms = tick.wrapping_sub(n);
-        prompt(say(&Say::Rtt((ms as f64 / 1000.0).round() as u64)))
+        prompt(say(&Say::Rtt(f64::from(ms) / 1000.0)))
     } else {
         prompt(say(&Say::RttError))
     }
