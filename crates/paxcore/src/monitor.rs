@@ -30,12 +30,30 @@ fn unreadable(b: u8) -> u32 {
     }
 }
 
+/// Bytes of a frame [`looks_binary`] looks at.
+const LOOKED_AT: usize = 24;
+
+/// Whether `s` is text in UTF-8 with characters beyond ASCII and no control characters but line
+/// ends and tabs. A character cut at the start (its first bytes were in the frame before) or at
+/// the end counts as text.
+fn is_utf8_text(s: &[u8]) -> bool {
+    let cut = s.iter().take(3).take_while(|b| (0x80..=0xBF).contains(*b)).count();
+    let s = &s[cut..];
+    let s = &s[..s.len() - crate::text::utf8_tail(s)];
+    std::str::from_utf8(s).is_ok_and(|t| {
+        !t.is_ascii() && !t.chars().any(|c| c.is_control() && !matches!(c, '\r' | '\n' | '\t'))
+    })
+}
+
 /// Whether the information field is shown as `BIN<len>` instead of its content.
 pub fn looks_binary(pid: u8, info: &[u8]) -> bool {
     if pid != PID_TEXT {
         return true;
     }
-    let n = info.len().min(24);
+    let n = info.len().min(LOOKED_AT);
+    if is_utf8_text(&info[..n]) {
+        return false;
+    }
     let mut sum = 0;
     for &b in info[..n].iter().rev() {
         sum += unreadable(b);
@@ -309,5 +327,35 @@ mod tests {
         assert!(looks_binary(PID_TEXT, &[0x01, 0x02, 0x03, 0x04]));
         assert!(looks_binary(PID_TEXT, &[0x00]));
         assert!(!looks_binary(PID_TEXT, &[0x01, 0x02, 0x03]));
+        // UTF-8, also cut at the ends of the frame and of what is looked at
+        let text = "Grüße aus Köln, schöne Übertragung äöü\r".as_bytes();
+        let cyrillic = "Привет из Москвы, как дела сегодня?\r".as_bytes();
+        for s in [text, cyrillic] {
+            for from in 0..s.len() - 24 {
+                for to in from + 24..=s.len() {
+                    assert!(!looks_binary(PID_TEXT, &s[from..to]), "{from}..{to}");
+                }
+            }
+        }
+        assert!(looks_binary(PID_TEXT, "\u{1}\u{2}Grüße, Grüße".as_bytes()));
+    }
+
+    /// Compressed data stays binary: of random blocks hardly one is taken for text.
+    #[test]
+    fn random_blocks_are_binary() {
+        let mut x = 0x2545_F491_4F6C_DD1Du64;
+        let mut taken_for_text = 0;
+        for _ in 0..10_000 {
+            let block: Vec<u8> = (0..32)
+                .map(|_| {
+                    x ^= x << 13;
+                    x ^= x >> 7;
+                    x ^= x << 17;
+                    (x >> 32) as u8
+                })
+                .collect();
+            taken_for_text += u32::from(!looks_binary(PID_TEXT, &block));
+        }
+        assert_eq!(taken_for_text, 0);
     }
 }
