@@ -268,6 +268,7 @@ impl Protocol for Aatis {
 
     fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
         self.queue.extend(frames.iter().cloned());
+        ax25::drop_outdated(&mut self.queue);
         if !self.queue.is_empty() && self.next_try.is_none() {
             self.next_try = Some(now);
         }

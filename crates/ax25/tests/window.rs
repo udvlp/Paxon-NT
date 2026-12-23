@@ -342,8 +342,9 @@ struct Load {
     resets: u32,
 }
 
-/// A transfer on a shared channel. `tells`: the device tells the engine that frames wait
-/// in its queue ([`Engine::set_waiting`]), as the soundmodem does; otherwise it is a KISS TNC.
+/// A transfer on a shared channel. `tells`: the device does what the soundmodem does with its
+/// queue, it tells the engine that frames wait ([`Engine::set_waiting`]) and drops what is out
+/// of date ([`ax25::drop_outdated`]); otherwise it is a KISS TNC.
 fn shared(radio: Radio, traffic: Traffic, tells: bool, seed: u64) -> Load {
     let Traffic { share, both, mixed, size } = traffic;
     let p = Params {
@@ -390,6 +391,9 @@ fn shared(radio: Radio, traffic: Traffic, tells: bool, seed: u64) -> Load {
             s.engine.process();
             s.events();
             s.queue.extend(s.engine.take_outbox());
+            if tells {
+                ax25::drop_outdated(&mut s.queue);
+            }
         }
         load.resets = stations.iter().map(|s| s.resets).sum();
         if stations[1].received >= size && (!both || stations[0].received >= size) {
