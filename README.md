@@ -37,6 +37,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   the time, the radio channel, the path (direct or through which digipeaters), the number of
   frames and, with the soundmodem, level and quality of the last one; a double click opens the
   connect dialog. Other stations get the last ten with `//mheard`
+* The monitor names other protocols (NET/ROM, FlexNet, IP, ...) and shows what NET/ROM and
+  FlexNet nodes tell each other as readable lines
 * Remote commands: control your own station over the radio link; `//del` only after a sysop
   login with `//sys` (MD5 over a random number and the sysop password from the station
   database)

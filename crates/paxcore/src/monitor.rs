@@ -6,6 +6,8 @@ use devices::hostmode::{FrameType, MonitorFrame};
 use crate::api::monitor as m;
 use crate::say::Words;
 
+pub mod layer3;
+
 /// A frame for the monitor channel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MonitorLine {
@@ -170,8 +172,9 @@ fn render(
         (false, false) => "v",
     };
     let is_i = kind == Some(FrameType::I);
-    let x =
-        if is_i && frame.pid != PID_TEXT { format!(" ${:02X}", frame.pid) } else { String::new() };
+    // another protocol than text (a hostmode TNC may not tell the PID of a UI frame: 0)
+    let other = frame.pid != PID_TEXT && (is_i || kind == Some(FrameType::Ui) && frame.pid != 0);
+    let x = if other { format!(" {}", layer3::pid_name(frame.pid)) } else { String::new() };
     let w = if frame.dama { " DAMA" } else { "" };
     let mut text = if content { frame.text.clone() } else { Vec::new() };
     // an APRS frame: one readable line in place of its text
@@ -182,7 +185,13 @@ fn render(
         text = line;
     }
     let mut b = String::new();
-    if is_i && flags & m::INFORMATION_BINARY == 0 && looks_binary(frame.pid, &text) {
+    let binary = flags & m::INFORMATION_BINARY != 0;
+    if other
+        && content
+        && let Some(t) = layer3::describe(frame.pid, !is_i, &text, binary)
+    {
+        text = t;
+    } else if (is_i || other) && content && !binary && looks_binary(frame.pid, &text) {
         b = format!(" BIN{}", text.len());
         text.clear();
     }
@@ -236,7 +245,7 @@ mod tests {
         f.pid = 0xCF;
         f.info = b"x".to_vec();
         let l = format(&f, false, 0, m::DEFAULT & !m::PORT, &german).unwrap();
-        assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN1 $CF]");
+        assert_eq!(l.header, "[DG1FAZ-1 > DB0ABC v DB0XY* I21^ BIN1 NET/ROM]");
     }
 
     /// An APRS UI frame shows one readable line in place of its text; other UI frames and the
@@ -257,6 +266,32 @@ mod tests {
         let mut i = frame(I);
         i.info = b"=5006.12N/00840.50E-Paxon".to_vec();
         assert_eq!(format(&i, false, 0, m::DEFAULT, &german).unwrap().text, i.info);
+    }
+
+    /// Frames of other protocols name it, UI frames too; those of nodes are to read, the
+    /// others count their bytes unless binary data shows.
+    #[test]
+    fn frames_of_other_protocols() {
+        let show = |control, pid, info: &[u8], flags| {
+            let mut f = frame(control);
+            f.via.clear();
+            (f.pid, f.info) = (pid, info.to_vec());
+            let l = format(&f, false, 0, flags & !m::PORT, &german).unwrap();
+            let header = l.header.strip_prefix("[DG1FAZ-1 > DB0ABC ").unwrap().to_string();
+            (header, String::from_utf8_lossy(&l.text).to_string())
+        };
+        let is = |header: &str, text: &str| (header.to_string(), text.to_string());
+        assert_eq!(show(UI, 0xCC, b"E123", m::DEFAULT), is("UI^ BIN4 IP]", ""));
+        let binary = m::DEFAULT | m::INFORMATION_BINARY;
+        assert_eq!(show(UI, 0xCC, b"E123", binary), is("UI^ IP]", "E123"));
+        assert_eq!(show(UI, 0xCF, b"\xFFNODE  ", m::DEFAULT), is("UI^ NET/ROM]", "NODES NODE"));
+        assert_eq!(show(I, 0xCE, b"3+\r", m::DEFAULT), is("I21^ FLEXNET]", "3+"));
+        assert_eq!(show(I, 0xC5, b"x", m::DEFAULT), is("I21^ BIN1 $C5]", ""));
+        // the content of I frames hidden
+        let hidden = m::DEFAULT & !m::INFORMATION_CONTENT;
+        assert_eq!(show(I, 0xCE, b"3+\r", hidden), is("I21^ FLEXNET]", ""));
+        // a TNC that does not tell the PID
+        assert_eq!(show(UI, 0, b"Bake", m::DEFAULT), is("UI^]", "Bake"));
     }
 
     #[test]
