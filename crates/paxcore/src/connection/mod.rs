@@ -1179,6 +1179,39 @@ mod tests {
         assert_eq!(paths, [false, true]);
     }
 
+    /// `//e text`: the text comes back.
+    struct EchoRemote;
+    impl RemoteCommands for EchoRemote {
+        fn command(&mut self, line: &[u8], io: &mut ProtocolIo) {
+            if let Some(t) = line.strip_prefix(b"//e ") {
+                io.send(t);
+            }
+        }
+    }
+
+    /// The words of a caller's first line do not make it a box, node or convers.
+    #[test]
+    fn a_caller_is_a_terminal() {
+        for (line, outgoing) in [
+            (&b"warst du heute im Convers?\r"[..], StationType::Convers),
+            (b"mein Digi ist kaputt\r", StationType::Digi),
+            (b"schon in der Mailbox gelesen?\r", StationType::Box),
+        ] {
+            let mut t = T::new(false);
+            t.c.remote = Some(Box::new(EchoRemote));
+            t.rx(b"\r");
+            assert_eq!(t.c.station_type, StationType::Unknown);
+            t.rx(line);
+            assert_eq!(t.c.station_type, StationType::Terminal);
+            t.rx(b"//e hallo\r");
+            assert_eq!(t.sent(), b"hallo\r");
+            // the connect text of a station called decides as ever
+            let mut t = T::new(true);
+            t.rx(line);
+            assert_eq!(t.c.station_type, outgoing);
+        }
+    }
+
     #[test]
     fn utf8_is_read_and_answered() {
         let mut t = T::new(true);

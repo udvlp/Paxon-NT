@@ -549,6 +549,16 @@ impl Connection {
                 }
                 self.text.ctext_done();
             }
+        } else if self.text.in_ctext() && !self.outgoing {
+            // A caller writes sentences ("read in the mailbox?", "nice convers yesterday"),
+            // no connect text: a terminal, unless the station database names its type.
+            if !line.trim_ascii().is_empty() {
+                if self.station_type == StationType::Unknown {
+                    self.last_station_type = StationType::Unknown;
+                    self.station_type = StationType::Terminal;
+                }
+                self.text.ctext_done();
+            }
         } else if self.text.in_ctext() {
             let u = text::decode(line.strip_suffix(b"\r").unwrap_or(line)).trim().to_lowercase();
             if !u.is_empty() {
