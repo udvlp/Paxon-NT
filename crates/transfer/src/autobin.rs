@@ -74,11 +74,14 @@ pub fn parse_header(line: &[u8]) -> Header {
     Header { length, crc, date, file_name }
 }
 
-/// Builds the header for a file; a long name is shortened so the header fits into one packet,
-/// keeping the extension.
-pub fn build_header(length: u32, crc: u16, date: u32, name: &[u8]) -> Vec<u8> {
+/// The longest header a mailbox reads, CR included: OpenBCM keeps the line in 80 bytes.
+const BOX_HEADER: usize = 78;
+
+/// Builds the header for a file; a long name is shortened so the header has at most `max`
+/// bytes, keeping the extension.
+pub fn build_header(length: u32, crc: u16, date: u32, name: &[u8], max: usize) -> Vec<u8> {
     let mut s = format!("#BIN#{length}#|{crc}#${date:08X}#").into_bytes();
-    let n = PACK_LEN as isize - s.len() as isize - 1;
+    let n = max as isize - s.len() as isize - 1;
     let mut t = name.to_vec();
     if n >= 0 && t.len() as isize > n {
         let n = n as usize;
@@ -135,6 +138,7 @@ impl AutoBinSend {
         let mut out = Output::default();
         let (mut stream, size, mtime) = job.open_source()?;
         let typed_text = ctx.remote_terminal && ctx.remote_paxon;
+        let (to_box, to_paxon) = (ctx.remote_box, ctx.remote_paxon);
         let mut s = Session::new(
             ctx,
             Self {
@@ -165,7 +169,13 @@ impl AutoBinSend {
         let me = s.machine_mut();
         me.stream = stream;
         let date = mtime.map(crate::send::dos_date_time).unwrap_or(0);
-        let hdr = build_header(size as u32, crc, date, &target_file_name(&job.target_name()));
+        let mut name = target_file_name(&job.target_name());
+        if !to_paxon {
+            // others take what follows the last '#' for the name
+            name.iter_mut().filter(|b| **b == b'#').for_each(|b| *b = b'_');
+        }
+        let max = if to_box { BOX_HEADER } else { PACK_LEN };
+        let hdr = build_header(size as u32, crc, date, &name, max);
         out.send(hdr.clone());
         out.push(Action::ShowSent(hdr));
         me.receiver_active = true;
@@ -542,13 +552,40 @@ mod tests {
     #[test]
     fn header_build() {
         assert_eq!(
-            build_header(1234, 56789, 0x5A3B1C2D, b"file.zip"),
+            build_header(1234, 56789, 0x5A3B1C2D, b"file.zip", PACK_LEN),
             b"#BIN#1234#|56789#$5A3B1C2D#file.zip\r"
         );
         let long = [b"x".repeat(300), b".zip".to_vec()].concat();
-        let h = build_header(1, 2, 3, &long);
+        let h = build_header(1, 2, 3, &long, PACK_LEN);
         assert_eq!(h.len(), PACK_LEN);
         assert!(h.ends_with(b"x.zip\r"));
+        let h = build_header(1, 2, 3, &long, BOX_HEADER);
+        assert_eq!(h.len(), BOX_HEADER);
+        assert!(h.ends_with(b"x.zip\r"));
+    }
+
+    /// The header fits the program that gets it: '#' in the name only for Paxon, a short line
+    /// for a mailbox.
+    #[test]
+    fn the_header_fits_the_receiver() {
+        let dir = crate::tests::TempDir::new("abhdr");
+        let src = dir.path().join(format!("C# {}.pdf", "x".repeat(60)));
+        std::fs::write(&src, b"abc").unwrap();
+        let header = |remote_box, remote_paxon| {
+            let ctx = Context { remote_box, remote_paxon, ..crate::tests::ctx(dir.path(), "X") };
+            let job = SendJob::new(&src, crate::send::Protocol::AutoBin);
+            let (_, out) = AutoBinSend::start(job, ctx).unwrap();
+            out.actions
+                .into_iter()
+                .find_map(|a| if let Action::Send(h) = a { Some(h) } else { None })
+                .unwrap()
+        };
+        let name = |h: &[u8]| ansi(&parse_header(h).file_name);
+        assert_eq!(name(&header(false, true)), format!("C# {}.pdf", "x".repeat(60)));
+        assert_eq!(name(&header(false, false)), format!("C_ {}.pdf", "x".repeat(60)));
+        let h = header(true, false);
+        assert_eq!(h.len(), BOX_HEADER);
+        assert!(name(&h).starts_with("C_ xxx") && name(&h).ends_with("x.pdf"));
     }
 
     /// TR-14: a file with a CRC error ends with the error sound, not the success sound (Paxon
@@ -559,6 +596,7 @@ mod tests {
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,
+            remote_box: false,
             remote_paxon: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
@@ -589,6 +627,7 @@ mod tests {
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,
+            remote_box: false,
             remote_paxon: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
@@ -618,6 +657,7 @@ mod tests {
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,
+            remote_box: false,
             remote_paxon: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),

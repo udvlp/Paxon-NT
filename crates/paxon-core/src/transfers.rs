@@ -10,7 +10,9 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use i18n::{received_files as R, tr};
-use paxcore::{ConnectionInfo, Flow, OutputKind, Protocol, ProtocolIo, TransferProgress};
+use paxcore::{
+    ConnectionInfo, Flow, OutputKind, Protocol, ProtocolIo, StationType, TransferProgress,
+};
 use services::sounds::SoundEvent;
 use transfer::{
     Action, Detected, Drain, Drained, Kind, LineKind, Notice, Output, PrepareError, SendJob,
@@ -216,6 +218,7 @@ fn context(shared: &Shared, info: &ConnectionInfo) -> transfer::Context {
     transfer::Context {
         call: info.call.clone(),
         remote_terminal: is_terminal(info.station_type),
+        remote_box: info.station_type == StationType::Box,
         remote_paxon: info.paxon,
         incomplete_dir: s.folders.incomplete.clone(),
         reception_dir: s.folders.reception.clone(),

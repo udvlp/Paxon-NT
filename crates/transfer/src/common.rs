@@ -56,6 +56,8 @@ pub struct Context {
     pub call: String,
     /// The remote station is a terminal or unknown: status texts go to it.
     pub remote_terminal: bool,
+    /// The remote station is a mailbox.
+    pub remote_box: bool,
     /// The remote station runs Paxon: it knows what only Paxon does (text amid an AutoBIN
     /// transfer, marked with `SP\-`).
     pub remote_paxon: bool,

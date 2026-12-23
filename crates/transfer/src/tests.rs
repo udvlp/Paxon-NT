@@ -34,10 +34,11 @@ impl Drop for TempDir {
     }
 }
 
-fn ctx(root: &Path, call: &str) -> Context {
+pub(crate) fn ctx(root: &Path, call: &str) -> Context {
     Context {
         call: call.into(),
         remote_terminal: false,
+        remote_box: false,
         remote_paxon: false,
         incomplete_dir: root.join("incomplete"),
         reception_dir: root.join("reception"),
