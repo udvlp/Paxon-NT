@@ -919,6 +919,27 @@ fn a_dama_master_changes_the_channel_access() {
     assert_eq!(state.lock().unwrap().dama, [true, false]);
 }
 
+/// A port that waits for a free channel with the SABM: it is not repeated meanwhile, but once
+/// it has gone out without an answer.
+#[test]
+fn a_port_that_waits_for_the_channel_holds_the_repeats() {
+    let net = TestNet::new();
+    let (pa, _pb, _) = LoopbackPort::pair("A", "B");
+    let (tap, frames) = mpsc::channel();
+    let (pa, state) = WatchedPort::new(pa.with_tap(tap));
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    net.settle();
+    sink.waiting(true);
+    net.advance(Duration::from_secs(19));
+    assert_eq!(frames.try_iter().count(), 1, "the SABM, once");
+    sink.waiting(false);
+    net.advance(Duration::from_secs(19));
+    assert!(frames.try_iter().count() > 0);
+}
+
 fn port_status(status: DeviceStatus) -> impl Fn(&Event) -> bool {
     move |e| matches!(e, Event::PortStatus { status: s, .. } if *s == status)
 }

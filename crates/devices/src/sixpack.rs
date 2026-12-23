@@ -469,6 +469,10 @@ impl Protocol for Sixpack {
         START_WAIT
     }
 
+    fn waiting(&self, _now: Instant) -> bool {
+        !self.queue.is_empty()
+    }
+
     fn started(&self) -> bool {
         self.in_sync()
     }

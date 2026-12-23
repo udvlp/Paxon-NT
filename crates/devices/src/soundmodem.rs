@@ -814,6 +814,14 @@ mod tests {
                 assert!(card.steps().is_empty());
                 assert!(took >= Duration::from_secs(3) && took < Duration::from_secs(7));
             }
+            let waits: Vec<bool> = events
+                .try_iter()
+                .filter_map(|m| match m.event {
+                    DeviceEvent::Waiting(on) => Some(on),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(waits, if free { vec![true, false] } else { vec![true] });
             drop(other.join().unwrap());
         }
     }

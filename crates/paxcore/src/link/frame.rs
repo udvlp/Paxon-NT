@@ -115,6 +115,12 @@ impl FrameLayer {
         self.engine.set_max_info(n);
     }
 
+    /// The transport waits for the channel with frames of the engine, or no longer.
+    pub fn set_waiting(&mut self, on: bool, now: Time) {
+        self.engine.tick(now.ms);
+        self.engine.set_waiting(on);
+    }
+
     /// Tells the transport when DAMA begins or ends, before the frames of the round.
     fn sync_dama(&mut self) {
         let on = self.engine.dama();

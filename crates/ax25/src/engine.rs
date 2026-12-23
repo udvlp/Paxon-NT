@@ -192,6 +192,9 @@ const T2_LEARN_START: u32 = 2200;
 const US_UNKNOWN: u64 = 6667;
 /// What has been handed to the device adds at most this much to T1 (ms).
 const SEND_LEFT_MAX: u32 = 60_000;
+/// T1 rests at most this long in one go while the device waits for the channel (ms): a DCD that
+/// hangs must not keep a link for ever.
+const WAIT_MAX: u32 = 20_000;
 /// DAMA slave: T1, T2 and T3 rest; when nothing has been heard from the master for this long
 /// the link works without DAMA again, T1 expiring at once.
 const DAMA_T1: u32 = 180_000;
@@ -251,6 +254,10 @@ struct Core {
     /// DAMA, digipeater on a held port: the station the master has polled through us, the
     /// master, and until when (ms) the station's frames to the master are repeated at once.
     digi_answer: Option<(Callsign, Callsign, u64)>,
+    /// The device waits for a free channel with frames handed over ([`Engine::set_waiting`]).
+    waiting: bool,
+    /// How long the timers have rested for that in one go (ms).
+    waited: u32,
     /// The longest I or UI field the transport carries (at most [`MAX_INFO`]).
     max_info: usize,
 }
@@ -312,6 +319,10 @@ struct Core {
 ///   been measured from received bursts or bounded by own bursts acknowledged whole; the
 ///   round trip measurement leaves out only the air time at a known or measured speed. Two
 ///   frames handed over at one time give no air time sample.
+/// * While a device that waits for a free channel itself holds frames
+///   ([`set_waiting`](Engine::set_waiting)), T1 and the round trip measurement rest, for at
+///   most 20 s in one go: otherwise the engine repeats what has not been sent yet (SABMs
+///   that then reset the link, polls).
 /// * DAMA slave as FlexNet does it (TheFirmware 2.7b differs in details): a link whose other
 ///   station marks its frames as a DAMA master (bit 0x20 of the source SSID byte clear) is a
 ///   slave link while that holds. The port then sends nothing until the master's command with

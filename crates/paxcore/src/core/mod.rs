@@ -123,6 +123,12 @@ pub(crate) enum Input {
         generation: u64,
         n: usize,
     },
+    /// [`PortSink::waiting`].
+    Waiting {
+        port: PortId,
+        generation: u64,
+        on: bool,
+    },
     PortStatus {
         port: PortId,
         generation: u64,
@@ -175,6 +181,7 @@ impl Input {
         match self {
             Input::Frame { port, generation, .. }
             | Input::MaxInfo { port, generation, .. }
+            | Input::Waiting { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
             | Input::PortFailed { port, generation, .. }
             | Input::PortLost { port, generation, .. } => Some((*port, *generation)),
@@ -649,6 +656,14 @@ impl Core {
                     self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
                 {
                     f.set_max_info(n);
+                }
+            }
+            Input::Waiting { port, generation, on } => {
+                let now = self.time();
+                if let Some(f) =
+                    self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
+                {
+                    f.set_waiting(on, now);
                 }
             }
             Input::PortStatus { port, generation, status, detail } => {

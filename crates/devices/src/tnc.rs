@@ -979,6 +979,7 @@ fn drive(
     let start_wait = protocol.start_wait();
     let mut opened = false;
     let mut closing: Option<Instant> = None;
+    let mut waiting = false;
 
     loop {
         let now = Instant::now();
@@ -1016,6 +1017,10 @@ fn drive(
             wait = protocol.service(now, &mut out);
             if let Err(e) = flush(&mut out, writer, events, flags) {
                 return Some(e);
+            }
+            if protocol.waiting(now) != waiting {
+                waiting = !waiting;
+                events.send(DeviceEvent::Waiting(waiting));
             }
         }
 

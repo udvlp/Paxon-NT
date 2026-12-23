@@ -62,6 +62,10 @@ pub trait Protocol: Send {
     fn pending(&self, _now: Instant) -> Pending {
         Pending::Nothing
     }
+    /// Frames handed over wait here for a free channel ([`crate::DeviceEvent::Waiting`]).
+    fn waiting(&self, now: Instant) -> bool {
+        self.pending(now) == Pending::Waiting
+    }
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
     fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
     /// Under DAMA (see [`crate::Device::set_dama`]) the channel access sends at once, without

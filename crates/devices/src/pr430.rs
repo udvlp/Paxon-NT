@@ -676,6 +676,10 @@ impl Protocol for Pr430 {
         START_WAIT
     }
 
+    fn waiting(&self, _now: Instant) -> bool {
+        !self.queue.is_empty()
+    }
+
     fn started(&self) -> bool {
         self.last_alive.is_some()
     }

@@ -48,6 +48,7 @@ struct Station {
     received: usize,
     /// I frames put on the air.
     sent_i: u32,
+    resets: u32,
 }
 
 impl Station {
@@ -63,6 +64,7 @@ impl Station {
             next_try: 0,
             received: 0,
             sent_i: 0,
+            resets: 0,
         }
     }
 
@@ -76,6 +78,7 @@ impl Station {
                 }
                 EventKind::Connected => self.connected = true,
                 EventKind::Data(d) => self.received += d.len(),
+                EventKind::LinkReset { .. } => self.resets += 1,
                 _ => {}
             }
         }
@@ -309,6 +312,205 @@ fn measure_unknown_speed() {
                     "{name}  {ber_ppm:7}  {what}  {secs:7.1}  {:8}{}",
                     frames / SEEDS as u32,
                     if failed > 0 { format!("  ({failed} failed)") } else { String::new() }
+                );
+            }
+        }
+    }
+}
+
+/// What A and B do on a channel they share with a third station both hear.
+#[derive(Clone, Copy)]
+struct Traffic {
+    /// The third station takes this share of the time with bursts of 1 to 7 frames.
+    share: f64,
+    /// B sends as much as A.
+    both: bool,
+    /// Every other frame is short.
+    mixed: bool,
+    /// Bytes to send.
+    size: usize,
+}
+
+/// What it took; frames of A and B put on the air.
+#[derive(Default, Clone, Copy)]
+struct Load {
+    /// None: not done within an hour (a link reset takes data with it).
+    ms: Option<u64>,
+    i: u32,
+    s: u32,
+    polls: u32,
+    resets: u32,
+}
+
+/// A transfer on a shared channel. `tells`: the device tells the engine that frames wait
+/// in its queue ([`Engine::set_waiting`]), as the soundmodem does; otherwise it is a KISS TNC.
+fn shared(radio: Radio, traffic: Traffic, tells: bool, seed: u64) -> Load {
+    let Traffic { share, both, mixed, size } = traffic;
+    let p = Params {
+        max_frame: 4,
+        irtt: 3000,
+        n2: 0,
+        t2: 100,
+        air: AirTime::Rate(radio.baud),
+        ..Params::default()
+    };
+    let mut stations = [Station::new(CALL_A, p), Station::new(CALL_B, p)];
+    let mut rng = Rng(seed | 1);
+    let mut air: Vec<OnAir> = Vec::new();
+    let (mut busy_until, mut third_next) = (0u64, 0u64);
+    let mut sent = [0usize; 2];
+    let mut load = Load::default();
+    stations[0].handle = stations[0].engine.connect(CALL_A, CALL_B).unwrap();
+    let mut now = 0u64;
+    while now < 3600 * 1000 {
+        now += STEP;
+        for s in &mut stations {
+            s.engine.set_waiting(tells && !s.queue.is_empty());
+            s.engine.advance(STEP as u32);
+        }
+        let (done, rest): (Vec<OnAir>, Vec<OnAir>) = air.drain(..).partition(|f| f.end <= now);
+        air = rest;
+        for f in done.into_iter().filter(|f| f.ok) {
+            stations[f.to_b as usize].engine.input(&f.data);
+        }
+        for (k, s) in stations.iter_mut().enumerate() {
+            s.events();
+            if s.connected {
+                let want = if k == 0 || both { size } else { 0 };
+                while sent[k] < want && s.engine.link_info(s.handle).is_some_and(|i| i.unack < 8) {
+                    let len = if mixed && rng.unit() < 0.5 { 20 } else { PACLEN };
+                    let n = len.min(want - sent[k]);
+                    if !s.engine.send_data(s.handle, &vec![b'x'; n]) {
+                        break;
+                    }
+                    sent[k] += n;
+                }
+                s.engine.set_host_room(s.handle, 1000);
+            }
+            s.engine.process();
+            s.events();
+            s.queue.extend(s.engine.take_outbox());
+        }
+        load.resets = stations.iter().map(|s| s.resets).sum();
+        if stations[1].received >= size && (!both || stations[0].received >= size) {
+            load.ms = Some(now);
+            return load;
+        }
+        if now < busy_until {
+            continue;
+        }
+        let mut keyed = [false; 3];
+        for (k, s) in stations.iter_mut().enumerate() {
+            if s.queue.is_empty() || now < s.next_try {
+                continue;
+            }
+            keyed[k] = rng.unit() < PERSISTENCE;
+            if !keyed[k] {
+                s.next_try = now + SLOT;
+            }
+        }
+        if share > 0.0 && now >= third_next {
+            keyed[2] = rng.unit() < PERSISTENCE;
+            if !keyed[2] {
+                third_next = now + SLOT;
+            }
+        }
+        let collision = keyed.iter().filter(|k| **k).count() > 1;
+        if keyed[2] {
+            let len = radio.txdelay + (1 + rng.next() % 7) * radio.air(256);
+            busy_until = now + len;
+            let pause = len as f64 * (1.0 - share) / share * 2.0 * rng.unit();
+            third_next = busy_until + pause as u64;
+        }
+        for (k, s) in stations.iter_mut().enumerate().filter(|(k, _)| keyed[*k]) {
+            let mut t = now + radio.txdelay;
+            for data in s.queue.drain(..) {
+                t += radio.air(data.len());
+                let control = data[14];
+                load.i += (control & 0x01 == 0) as u32;
+                load.s += (control & 0x03 == 0x01) as u32;
+                // a command (C bit of the destination) with P, but no U frame
+                let poll = control & 0x03 != 0x03 && control & 0x10 != 0 && data[6] & 0x80 != 0;
+                load.polls += poll as u32;
+                let ok = !collision && rng.unit() < radio.survives(data.len());
+                air.push(OnAir { end: t, to_b: k == 0, data, ok });
+            }
+            busy_until = busy_until.max(t);
+        }
+    }
+    load
+}
+
+/// While the device waits for a busy channel the engine repeats nothing: several SABMs in one
+/// transmission would reset the link and take data with them.
+#[test]
+fn a_device_that_tells_of_its_wait_gets_fewer_repeats() {
+    let radio = Radio { baud: 300, txdelay: 300, ber_ppm: 0 };
+    let traffic = Traffic { share: 0.6, both: true, mixed: true, size: 1000 };
+    let sum = |tells| {
+        (1..=10)
+            .map(|seed| shared(radio, traffic, tells, seed * 7919))
+            .fold((0, 0, 0), |n, l| (n.0 + l.polls, n.1 + l.resets, n.2 + l.ms.is_none() as u32))
+    };
+    let (told, kiss) = (sum(true), sum(false));
+    assert!(told.0 * 2 < kiss.0, "polls {told:?} {kiss:?}");
+    assert!(told.1 * 2 < kiss.1, "resets {told:?} {kiss:?}");
+    assert!(told.2 < kiss.2, "transfers not done {told:?} {kiss:?}");
+}
+
+/// Resting T1 while the channel is busy for any reason, not only while frames of our own wait,
+/// has been measured as well: with bit errors it is slower by a quarter to a third.
+#[test]
+#[ignore = "measurement, see the module comment"]
+fn measure_shared_channel() {
+    const SEEDS: u64 = 120;
+    const THREADS: u64 = 4;
+    let radios = [
+        (Radio { baud: 300, txdelay: 300, ber_ppm: 0 }, 3000),
+        (Radio { baud: 1200, txdelay: 300, ber_ppm: 0 }, 10_000),
+        (Radio { baud: 9600, txdelay: 100, ber_ppm: 0 }, 20_000),
+    ];
+    println!("mean of {SEEDS} runs (those that got done), third: share of a third station");
+    println!(
+        "  Bd  third  both  mixed  BER/1e6  tells  time s   +-  I frames  S  polls  resets  not done"
+    );
+    for (radio, size) in radios {
+        for (share, both, mixed, ber_ppm) in [
+            (0.0, true, true, 0),
+            (0.0, true, true, 200),
+            (0.3, false, false, 0),
+            (0.3, false, false, 200),
+            (0.6, false, true, 0),
+            (0.6, true, true, 0),
+        ] {
+            let radio = Radio { ber_ppm, ..radio };
+            let traffic = Traffic { share, both, mixed, size };
+            for tells in [false, true] {
+                let part = |t| {
+                    (1..=SEEDS)
+                        .filter(|s| s % THREADS == t)
+                        .map(|s| shared(radio, traffic, tells, s * 7919))
+                        .collect::<Vec<Load>>()
+                };
+                let runs: Vec<Load> = std::thread::scope(|scope| {
+                    let threads: Vec<_> =
+                        (0..THREADS).map(|t| scope.spawn(move || part(t))).collect();
+                    threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
+                });
+                let done: Vec<(f64, Load)> =
+                    runs.iter().filter_map(|l| Some((l.ms? as f64 / 1000.0, *l))).collect();
+                let n = done.len() as f64;
+                let mean = |f: fn(&(f64, Load)) -> f64| done.iter().map(f).sum::<f64>() / n;
+                let secs = mean(|d| d.0);
+                let error = ((mean(|d| d.0 * d.0) - secs * secs) / n).sqrt();
+                println!(
+                    "{:4}  {share:5.1}  {both:5} {mixed:5}  {ber_ppm:7}  {tells:5}  {secs:6.1} {error:4.1}  {:8.1} {:5.1} {:5.1} {:5.2}  {}",
+                    radio.baud,
+                    mean(|d| d.1.i as f64),
+                    mean(|d| d.1.s as f64),
+                    mean(|d| d.1.polls as f64),
+                    mean(|d| d.1.resets as f64),
+                    runs.len() - done.len(),
                 );
             }
         }

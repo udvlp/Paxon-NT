@@ -73,6 +73,9 @@ pub enum DeviceEvent {
     /// The longest information field the transport carries (from the MTU of a Linux kernel
     /// interface); sent before [`DeviceEvent::Opened`].
     MaxInfo(usize),
+    /// The device holds frames handed over until the channel is free (true), or they have gone
+    /// out (false); only from devices that do the channel access here.
+    Waiting(bool),
     /// A note for the debug log.
     Debug(String),
     /// The device thread has ended; no more events follow.

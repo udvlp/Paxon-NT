@@ -25,6 +25,8 @@ impl Engine {
                 dama_until: 0,
                 on_air_until: 0,
                 on_air_low: 0,
+                waiting: false,
+                waited: 0,
                 own_air: 0,
                 released: false,
                 held: Vec::new(),
@@ -349,6 +351,17 @@ impl Engine {
         self.purge();
     }
 
+    /// The device holds frames handed over until the channel is free (true), or they are on
+    /// the air (false). Meanwhile T1 and the round trip measurement rest, for at most 20 s in
+    /// one go. Only for a device that knows; a KISS TNC does not tell.
+    pub fn set_waiting(&mut self, on: bool) {
+        let c = &mut self.core;
+        if c.waiting != on {
+            c.waiting = on;
+            c.waited = 0;
+        }
+    }
+
     /// Lets `elapsed` ms pass (at most one hour at a time): runs the timers T1, T2, T3 and the
     /// round trip measurement.
     pub fn advance(&mut self, elapsed: u32) {
@@ -357,6 +370,14 @@ impl Engine {
             return;
         }
         let c = &mut self.core;
+        // the part of dt for which T1 rests
+        let rest = if c.waiting { dt.min(WAIT_MAX - c.waited) } else { 0 };
+        if rest > 0 {
+            c.waited += rest;
+            c.on_air_until = c.on_air_until.max(c.now) + rest as u64;
+            c.on_air_low = c.on_air_low.max(c.now) + rest as u64;
+        }
+        let run = dt - rest;
         c.now += dt as u64;
         // the port stays held as long as there is a slave link, before the timers of the
         // other links run: they must not send meanwhile
@@ -384,10 +405,10 @@ impl Engine {
             }
 
             if l.tries > 0 {
-                l.outage = l.outage.saturating_add(dt);
+                l.outage = l.outage.saturating_add(run);
             }
 
-            if l.t1.is_running() && l.t1.run(dt) {
+            if run > 0 && l.t1.is_running() && l.t1.run(run) {
                 l.flags.dirty = true;
                 c.set_t3(l);
                 l.tries += 1;
@@ -418,7 +439,7 @@ impl Engine {
 
             if l.rtt != 0 {
                 // with N2 = 0 a silent station keeps the measurement running without end
-                l.rtt = l.rtt.saturating_add(dt);
+                l.rtt = l.rtt.saturating_add(run);
             }
 
             if l.rs_type.is_some() && l.t2.run(dt) {
@@ -524,6 +545,8 @@ impl Engine {
         let c = &self.core;
         // the end of the hold after the last slave link (while there is one, its own timer)
         let slave = self.links.iter().any(|l| l.slave());
+        // T1 rests as long as the device waits for the channel
+        let rest = if c.waiting { WAIT_MAX - c.waited } else { 0 };
         let gate = if !slave && c.dama_until > c.now { (c.dama_until - c.now) as u32 } else { 0 };
         self.links
             .iter()
@@ -532,7 +555,7 @@ impl Engine {
                 if l.slave() {
                     [l.dama_t.left(), None, None]
                 } else {
-                    [l.t1.left(), l.rs_type.and(l.t2.left()), l.t3.left()]
+                    [l.t1.left().map(|t| t + rest), l.rs_type.and(l.t2.left()), l.t3.left()]
                 }
             })
             .chain([(gate > 0).then_some(gate)])

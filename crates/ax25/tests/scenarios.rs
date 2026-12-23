@@ -2738,3 +2738,30 @@ fn an_error_resets_a_modulo_128_link_instead_of_an_frmr() {
     input_ext_i(&mut s, 0, PID_TEXT, b"ok");
     assert_eq!(s.b.received, b"ok");
 }
+
+/// While the device waits for a free channel with the SABM, T1 rests: it would be repeated
+/// before it has been sent once. A channel that never gets free does not hold it for ever.
+#[test]
+fn t1_rests_while_the_device_waits_for_the_channel() {
+    let mut e = new_engine(CALL_A, test_params());
+    let h = e.connect(CALL_A, CALL_B).unwrap();
+    assert_eq!(e.take_outbox().len(), 1);
+    let t1 = e.link_info(h).unwrap().t1;
+    e.set_waiting(true);
+    e.advance(19_000);
+    e.set_waiting(true);
+    assert!(e.take_outbox().is_empty(), "nothing has been sent yet");
+    assert_eq!(e.next_timeout(), Some(1000 + t1));
+    e.set_waiting(false);
+    e.advance(t1 - 1);
+    assert!(e.take_outbox().is_empty());
+    e.advance(1);
+    assert_eq!(e.take_outbox().len(), 1, "T1 since the SABM went out");
+
+    let t1 = e.next_timeout().unwrap();
+    e.set_waiting(true);
+    e.advance(20_000 + t1 - 1);
+    assert!(e.take_outbox().is_empty());
+    e.advance(1);
+    assert_eq!(e.take_outbox().len(), 1, "20 s at most");
+}

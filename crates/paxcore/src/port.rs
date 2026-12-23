@@ -137,6 +137,12 @@ impl PortSink {
         self.put(Input::MaxInfo { port: self.port, generation: self.generation, n })
     }
 
+    /// The transport holds frames sent until the channel is free (true), or they have gone out
+    /// (false): layer 2 does not count that time for the answer to them.
+    pub fn waiting(&self, on: bool) -> bool {
+        self.put(Input::Waiting { port: self.port, generation: self.generation, on })
+    }
+
     /// A change of the status the port wants to show (e.g. "Init" while a TNC starts), with
     /// what the device says beyond it ([`crate::Event::PortStatus`]).
     pub fn status(&self, status: DeviceStatus, detail: &str) -> bool {
