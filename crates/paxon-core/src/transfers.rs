@@ -13,8 +13,8 @@ use i18n::{received_files as R, tr};
 use paxcore::{ConnectionInfo, Flow, OutputKind, Protocol, ProtocolIo, TransferProgress};
 use services::sounds::SoundEvent;
 use transfer::{
-    Action, Detected, Kind, LineKind, Notice, Output, PrepareError, SendJob, Transfer, Work,
-    WorkDone,
+    Action, Detected, Drain, Drained, Kind, LineKind, Notice, Output, PrepareError, SendJob,
+    Transfer, Work, WorkDone,
 };
 
 use crate::ext::Shared;
@@ -38,6 +38,8 @@ enum State {
     /// large file takes a while). Received data waits for it.
     Starting(Receiver<Started>),
     Running(Box<dyn Transfer>),
+    /// The transfer has ended for the user; the rest of the file still arrives.
+    Draining(Drain),
     Idle,
 }
 
@@ -430,6 +432,14 @@ impl TransferProtocol {
         self.work = None;
         self.progress = TransferProgress::default();
         io.progress(None);
+        // cancelled on this side: the channel is free for typed text, but what the sender
+        // still sends of the file is no text
+        if let Some(d) = end.drain {
+            io.set_can_cancel(false);
+            self.state = State::Draining(d);
+            self.wake(io);
+            return Flow::Continue;
+        }
         // what came after the end belongs to the text stream
         if !end.leftover.is_empty() {
             io.pass_back(&end.leftover);
@@ -479,6 +489,24 @@ impl Protocol for TransferProtocol {
                 self.pending.extend_from_slice(data);
                 Flow::Continue
             }
+            State::Draining(mut d) => {
+                let drained = d.receive(data, now);
+                self.state = State::Draining(d);
+                match drained {
+                    Drained::More => Flow::Continue,
+                    Drained::Typed(b) => {
+                        io.display(&paxcore::text::decode_for_console(&b), OutputKind::Received);
+                        Flow::Continue
+                    }
+                    Drained::Over(rest) => {
+                        self.state = State::Idle;
+                        if !rest.is_empty() {
+                            io.pass_back(&rest);
+                        }
+                        Flow::Done
+                    }
+                }
+            }
             State::Idle => {
                 io.pass_back(data);
                 Flow::Done
@@ -495,6 +523,14 @@ impl Protocol for TransferProtocol {
         match std::mem::replace(&mut self.state, State::Idle) {
             State::Queued(job) => self.prepare(job, io),
             State::Idle => return self.after_end(io),
+            State::Draining(mut d) => {
+                if d.is_quiet(io.frack(), now) {
+                    return Flow::Done;
+                }
+                self.state = State::Draining(d);
+                self.wake(io);
+                return Flow::Continue;
+            }
             s => self.state = s,
         }
         if matches!(self.state, State::Starting(_)) && self.started(io) == Flow::Done {
@@ -551,17 +587,24 @@ impl Protocol for TransferProtocol {
     }
 
     fn user_text(&mut self, data: &[u8], io: &mut ProtocolIo) -> bool {
-        let State::Running(t) = &mut self.state else {
-            return false;
-        };
-        match t.user_text(data) {
-            Some(out) => {
-                // the end of a transfer here does not end the protocol before the core asks
-                let _ = self.apply(out, io);
+        let taken = match &mut self.state {
+            State::Running(t) => match t.user_text(data) {
+                Some(out) => {
+                    // the end of a transfer here does not end the protocol before the core asks
+                    let _ = self.apply(out, io);
+                    true
+                }
+                None => false,
+            },
+            State::Draining(d) => {
+                d.user_text();
+                io.send(data);
                 true
             }
-            None => false,
-        }
+            _ => false,
+        };
+        self.wake(io);
+        taken
     }
 
     /// Ends the file being transferred as cancelled; the files
@@ -572,13 +615,14 @@ impl Protocol for TransferProtocol {
                 let out = t.cancel();
                 let done = out.end.is_some() || t.is_done();
                 let flow = self.apply(out, io);
-                if done { Flow::Done } else { flow }
+                let draining = matches!(self.state, State::Draining(_));
+                if done && !draining { Flow::Done } else { flow }
             }
             State::Starting(_) | State::Queued(_) => {
                 self.cancel_pending = true;
                 Flow::Continue
             }
-            State::Header(_) | State::Idle => Flow::Done,
+            State::Header(_) | State::Draining(_) | State::Idle => Flow::Done,
         }
     }
 
@@ -685,6 +729,40 @@ mod tests {
         });
         assert!(abort, "{q:?}");
         assert!(heard.contains(&SoundEvent::TransferCancel), "{heard:?}");
+    }
+
+    /// Cancelled, a reception stays in the way of the rest of the file, but not of typed text;
+    /// text of the other station ends it, and so does a second Stop.
+    #[test]
+    fn the_rest_of_a_cancelled_reception_is_held_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path());
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
+        let start = || {
+            let mut q = VecDeque::new();
+            let mut p = TransferProtocol::receive(shared.clone(), Kind::AutoBin, &info);
+            let mut io = ProtocolIo::detached(&info, &mut q);
+            assert_eq!(p.receive(b"#BIN#5000#|1#x.bin\r", &mut io), Flow::Continue);
+            assert_eq!(p.receive(&[0xE5; 256], &mut io), Flow::Continue);
+            assert_eq!(p.cancel(&mut io), Flow::Continue);
+            assert_eq!(io.sounds(), [SoundEvent::TransferStart, SoundEvent::TransferCancel]);
+            assert!(q.contains(&b"#ABORT#\r".to_vec()), "{q:?}");
+            p
+        };
+        let mut p = start();
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        assert_eq!(p.receive(&[0xE5; 256], &mut io), Flow::Continue);
+        assert_eq!(p.poll(&mut io), Flow::Continue);
+        assert!(p.user_text(b"dir\r", &mut io));
+        assert_eq!(io.passed_back(), b"");
+        assert_eq!(p.receive(b"DB0ABC>\r", &mut io), Flow::Done);
+        assert_eq!(io.passed_back(), b"DB0ABC>\r");
+        assert_eq!(q, [b"dir\r".to_vec()]);
+
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        assert_eq!(start().cancel(&mut io), Flow::Done);
     }
 
     /// What arrives while the file is prepared goes to the send module once it runs.

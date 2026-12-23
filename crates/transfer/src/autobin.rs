@@ -5,12 +5,14 @@
 //! of `PACK_LEN`, exactly the announced length. The CRC is Paxon's CRC-16 over the file, decimal.
 //! `#ABORT#` CR as a whole packet aborts in both directions; text of the sender during the
 //! transfer comes in packets starting with `SP\-` and ending with CR. A receiver that gets
-//! nothing for [`Limits::idle`] aborts.
+//! nothing for [`Limits::idle`] aborts. What the sender still sends after an abort of the
+//! receiver is taken by a [`Drain`].
 
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use crate::common::*;
+use crate::drain::Drain;
 use crate::send::{ReadSeek, SendJob, TempFile};
 use crate::session::{Core, Finish, Machine, Session};
 use crate::storage::{DiskStorage, PartialFile, Storage};
@@ -18,7 +20,7 @@ use crate::storage::{DiskStorage, PartialFile, Storage};
 /// Header line that starts an AutoBIN transfer.
 pub const HEADER: &[u8] = b"#BIN#";
 
-const SP_ID: &[u8] = b"SP\\-";
+pub(crate) const SP_ID: &[u8] = b"SP\\-";
 
 /// A parsed `#BIN#` header.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -317,6 +319,11 @@ pub struct AutoBinReceive<S: Storage = DiskStorage> {
     target_name: Vec<u8>,
     /// What came after the last byte of the file, for the text stream.
     leftover: Vec<u8>,
+    /// The largest packet of the file so far, and whether one was no text ([`Drain`]).
+    largest: usize,
+    binary: bool,
+    /// Given up after [`Limits::idle`]: the sender has long stopped.
+    idle: bool,
 }
 
 impl AutoBinReceive {
@@ -349,6 +356,9 @@ impl<S: Storage> AutoBinReceive<S> {
             file: None,
             target_name,
             leftover: Vec::new(),
+            largest: 0,
+            binary: false,
+            idle: false,
         };
         if me.header.length >= 0 {
             match me.storage.create() {
@@ -413,6 +423,9 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
             let data = &packet[..n];
             self.leftover = packet[n..].to_vec();
             if n >= 1 {
+                self.largest = self.largest.max(n);
+                self.binary |= !crate::drain::is_text(data);
+                self.remaining -= n as i64;
                 self.my_crc = crate::crc::crc16(data, self.my_crc);
                 // A write error aborts: the CRC runs over the received bytes.
                 let ok = self.file.as_mut().is_some_and(|f| f.append(data).is_ok());
@@ -420,7 +433,6 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
                     self.abort = true;
                 } else {
                     core.rate.transfer(n, now);
-                    self.remaining -= n as i64;
                     let done = (i64::from(self.header.length) - self.remaining) as u64;
                     core.progress.set(done, out);
                 }
@@ -442,12 +454,14 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
     fn poll(&mut self, core: &mut Core, now: Instant, _out: &mut Output) {
         let last = *self.last_data.get_or_insert(now);
         if now.saturating_duration_since(last) >= core.limits.idle {
+            self.idle = true;
             core.end(EndReason::Aborted);
         }
     }
 
     fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
         let leftover = std::mem::take(&mut self.leftover);
+        let mut drain = None;
         // a file with a CRC error sounds the error (TR-14; Paxon played the success sound)
         let crc_error =
             why == EndReason::Finished && self.header.crc.is_some_and(|c| c != self.my_crc);
@@ -458,9 +472,13 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
         }
         match why {
             EndReason::Cancelled | EndReason::Aborted => {
-                // Otherwise the sender sends the rest, which would arrive as text.
+                // What the sender sends until it takes notice goes to the drain.
                 if self.sender_active {
                     out.send(b"#ABORT#\r".to_vec());
+                    if self.remaining > 0 && !self.idle {
+                        let left = self.remaining as u64;
+                        drain = Some(Drain::autobin(left, self.largest, self.binary, &core.limits));
+                    }
                 }
                 out.tell_or_prompt(core.ctx.remote_terminal, Notice::AutoBinReceiveCancelled, true);
             }
@@ -493,7 +511,7 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
         if let Some(p) = self.file.take() {
             self.storage.discard(p);
         }
-        Finish::Ended(leftover)
+        drain.map_or(Finish::Ended(leftover), Finish::Draining)
     }
 }
 

@@ -6,6 +6,7 @@
 use std::time::Instant;
 
 use crate::common::*;
+use crate::drain::Drain;
 
 /// What a session keeps for its machine.
 #[derive(Debug)]
@@ -43,6 +44,8 @@ impl Core {
 pub enum Finish {
     /// Over; the received bytes after it belong to the text stream.
     Ended(Vec<u8>),
+    /// Over, but the sender may go on: the rest of the file goes to the [`Drain`].
+    Draining(Drain),
     /// The file is stored by the caller first ([`Work::Combine`]); the end comes with the
     /// result, the leftover with what arrives meanwhile.
     Storing(Work, Vec<u8>),
@@ -116,10 +119,13 @@ impl<M: Machine> Session<M> {
     fn terminate(&mut self, out: &mut Output) {
         let Some(why) = self.core.fin.take() else { return };
         match self.m.finish(&mut self.core, why, out) {
-            Finish::Ended(leftover) => out.end = Some(End { reason: why, leftover }),
+            Finish::Ended(leftover) => out.end = Some(End::new(why, leftover)),
+            Finish::Draining(drain) => {
+                out.end = Some(End { drain: Some(drain), ..End::new(why, Vec::new()) })
+            }
             Finish::Storing(work, leftover) => {
                 out.work = Some(work);
-                self.storing = Some(End { reason: why, leftover });
+                self.storing = Some(End::new(why, leftover));
             }
         }
     }
@@ -220,7 +226,7 @@ impl<M: Machine> Transfer for Session<M> {
                 out.push(Action::ShowReceived(end.leftover));
             }
             out.push(Action::Baudrate(0));
-            out.end = Some(End { reason: end.reason, leftover: Vec::new() });
+            out.end = Some(End::new(end.reason, Vec::new()));
             return out;
         }
         self.stop(EndReason::Disconnected)

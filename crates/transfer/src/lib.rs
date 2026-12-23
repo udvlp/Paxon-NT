@@ -7,7 +7,8 @@
 //! the connection hands it every received packet, calls [`Transfer::send_ready`] whenever the
 //! link queue is empty, offers user text with [`Transfer::user_text`] and calls
 //! [`Transfer::poll`] once a second; it executes the returned [`Action`]s in order. An
-//! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode. An
+//! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode, or a
+//! [`Drain`] takes the rest of a file whose reception this side has ended. An
 //! [`Output`] with `work` asks the connection for work that may take long (an MD5, storing a
 //! file); the connection runs it where it does not hold up the link and hands the result to
 //! [`Transfer::work_done`]. Received files are written through a [`Storage`]: the folders of
@@ -21,6 +22,7 @@ mod common;
 mod crc;
 mod detect;
 mod didadit;
+mod drain;
 mod line_receive;
 mod postprocess;
 mod send;
@@ -47,6 +49,7 @@ pub use didadit::{
     DidaditReceive, DidaditSend, decode_block as didadit_decode_block,
     encode_block as didadit_encode_block,
 };
+pub use drain::{Drain, Drained};
 pub use line_receive::{LineReceive, SevenPlusHeader, parse_7plus_header};
 pub use postprocess::{create_incomplete_file, parts_as_string};
 pub use send::{

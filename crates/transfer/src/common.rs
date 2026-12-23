@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use crate::drain::Drain;
 pub use crate::storage::{Work, WorkDone};
 
 /// Longest packet Paxon hands to the link.
@@ -27,6 +28,9 @@ pub struct Limits {
     pub info_bytes: usize,
     /// AutoBIN reception: how long nothing may arrive before the transfer gives up.
     pub idle: Duration,
+    /// After the own end of a reception: how long nothing may arrive before the rest of the
+    /// file is taken to be over ([`crate::Drain`]).
+    pub quiet: Duration,
     /// Largest text file (7Plus part, GoText) written into the reception folder; these
     /// formats announce no size that could be checked.
     pub text_file: u64,
@@ -39,6 +43,7 @@ impl Default for Limits {
             info_wait: Duration::from_secs(60),
             info_bytes: 512,
             idle: Duration::from_secs(600),
+            quiet: Duration::from_secs(10),
             text_file: 16 * 1024 * 1024,
         }
     }
@@ -192,6 +197,15 @@ pub struct End {
     /// Received bytes after the end of the transfer that belong to the normal text stream
     /// (the rest of the packet that ended it).
     pub leftover: Vec<u8>,
+    /// This side has ended a reception the sender may go on with: the caller gives it what is
+    /// received from now on, until it is over. `leftover` is empty then.
+    pub drain: Option<Drain>,
+}
+
+impl End {
+    pub(crate) fn new(reason: EndReason, leftover: Vec<u8>) -> End {
+        End { reason, leftover, drain: None }
+    }
 }
 
 /// Result of one step of a transfer.

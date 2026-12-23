@@ -7,6 +7,7 @@ use super::blocklist::BlockList;
 use super::take_leftover;
 use super::wire::*;
 use crate::common::*;
+use crate::drain::{Drain, Drained};
 use crate::session::{Core, Finish, Machine, Session};
 use crate::storage::{DiskStorage, Md5Check, PartialFile, PartialKey, Storage};
 
@@ -37,6 +38,9 @@ pub struct DidaditReceive<S: Storage = DiskStorage> {
     chat: bool,
     /// The MD5 of the complete file is being checked by the caller ([`Work::Md5`]).
     checking: bool,
+    /// This side ends the reception (cancelled, a fatal error of its own): the sender may
+    /// still send.
+    own_end: bool,
 }
 
 impl DidaditReceive {
@@ -67,6 +71,7 @@ impl<S: Storage> DidaditReceive<S> {
             start_text: Vec::new(),
             chat: false,
             checking: false,
+            own_end: false,
         };
         let ok = b"#OK#\r".to_vec();
         out.send(ok.clone());
@@ -96,6 +101,7 @@ impl<S: Storage> DidaditReceive<S> {
     fn send_error(&mut self, core: &mut Core, out: &mut Output, no: u32, arg: &str) {
         send_block(out, BLOCK_ERR, &self.md5, error_string(no, arg).as_bytes());
         if error_is_fatal(no) {
+            self.own_end = true;
             self.abort(core);
         }
     }
@@ -347,6 +353,7 @@ impl<S: Storage> Machine for DidaditReceive<S> {
 
     fn stop(&mut self) {
         self.state = RecvState::End;
+        self.own_end = true;
     }
 
     fn finish(&mut self, core: &mut Core, why: EndReason, out: &mut Output) -> Finish {
@@ -360,7 +367,17 @@ impl<S: Storage> Machine for DidaditReceive<S> {
         if matches!(why, EndReason::Cancelled | EndReason::Aborted) {
             out.tell_or_prompt(core.ctx.remote_terminal, Notice::DidaditReceiveAborted, true);
         }
-        let leftover = take_leftover(&mut self.buffer, why, out);
+        let mut leftover = take_leftover(&mut self.buffer, why, out);
+        let mut drain = None;
+        if self.own_end && matches!(why, EndReason::Cancelled | EndReason::Aborted) {
+            let left = self.blocks.size.saturating_sub(self.blocks.received()).max(0) as u64;
+            let mut d = Drain::didadit(left, &core.limits);
+            // the block begun is part of the file
+            match d.take(&leftover) {
+                Drained::Over(text) => leftover = text,
+                _ => drain = Some(d),
+            }
+        }
         if let Some(f) = self.file.take() {
             if why == EndReason::Finished {
                 let work = self.storage.commit(f, &self.target_name, None);
@@ -374,7 +391,7 @@ impl<S: Storage> Machine for DidaditReceive<S> {
         }
         out.push(Action::Baudrate(0));
         push_sound(why, out);
-        Finish::Ended(leftover)
+        drain.map_or(Finish::Ended(leftover), Finish::Draining)
     }
 
     fn stored(&mut self, _core: &mut Core, why: EndReason, out: &mut Output) {

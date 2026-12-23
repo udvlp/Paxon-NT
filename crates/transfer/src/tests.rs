@@ -60,6 +60,8 @@ fn test_data(n: usize, seed: u32) -> Vec<u8> {
 struct Side {
     ctx: Context,
     transfer: Option<Box<dyn Transfer>>,
+    /// Takes the rest of a file whose reception this side has ended.
+    drain: Option<Drain>,
     detector: Detector,
     inbound: VecDeque<Vec<u8>>,
     text: Vec<u8>,
@@ -81,6 +83,7 @@ impl Side {
             work: None,
             ctx,
             transfer: None,
+            drain: None,
             detector: Detector::new(),
             inbound: VecDeque::new(),
             text: Vec::new(),
@@ -118,8 +121,13 @@ impl Side {
             }
         }
         if let Some(end) = out.end {
-            self.log.push(format!("End {:?} {}", end.reason, sequences::esc(&end.leftover)));
+            let rest = match &end.drain {
+                Some(_) => "draining".into(),
+                None => sequences::esc(&end.leftover),
+            };
+            self.log.push(format!("End {:?} {rest}", end.reason));
             self.transfer = None;
+            self.drain = end.drain.clone();
             self.work = None;
             self.detector.reset();
             let left = end.leftover.clone();
@@ -159,6 +167,15 @@ impl Side {
             let out = t.receive(&packet, now);
             return self.apply(out);
         }
+        let packet = match self.drain.as_mut().map(|d| d.receive(&packet, now)) {
+            None => packet,
+            Some(Drained::More) => return Vec::new(),
+            Some(Drained::Typed(t)) => t,
+            Some(Drained::Over(rest)) => {
+                self.drain = None;
+                rest
+            }
+        };
         let (text, det) = self.detector.feed(&packet);
         self.text.extend_from_slice(&text);
         match det {
@@ -414,6 +431,88 @@ fn didadit_cancel_by_receiver() {
     pump(&mut a, &mut b, |_, _| false, 1000);
     assert_eq!(a.ends[0].reason, EndReason::Aborted);
     assert!(a.prompts.contains(&Notice::DidaditSendAborted), "{:?}", a.prompts);
+}
+
+/// After the own end of a reception the rest of the file is no text, whether the sender takes
+/// notice of the abort or not; what follows the file is.
+#[test]
+fn the_rest_after_a_cancel_is_no_text() {
+    let lines = b"//q\r#BIN#5#x\r".repeat(1500);
+    for (protocol, data) in [
+        (Protocol::Didadit, test_data(20_000, 5)),
+        (Protocol::Didadit, lines.clone()),
+        (Protocol::AutoBin, test_data(20_000, 5)),
+        (Protocol::AutoBin, lines),
+    ] {
+        for listens in [true, false] {
+            let at = format!("{protocol:?}, {} bytes, listens: {listens}", data.len());
+            let dir = TempDir::new("rest");
+            let src = dir.path().join("c.bin");
+            std::fs::write(&src, &data).unwrap();
+            let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+            let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+            start_sender(&mut a, &mut b, SendJob::new(&src, protocol));
+            pump(&mut a, &mut b, |_, _| false, 15);
+            let o = b.transfer.as_mut().unwrap().cancel();
+            let p = b.apply(o);
+            assert_eq!(b.ends[0].reason, EndReason::Cancelled, "{at}");
+            assert!(b.drain.is_some(), "{at}");
+            // (the header line)
+            b.text.clear();
+            if listens {
+                a.inbound.extend(p);
+            }
+            pump(&mut a, &mut b, |_, _| false, 1000);
+            // the sender tells the end, then its prompt comes
+            if protocol == Protocol::Didadit && !listens {
+                let code = didadit_proto::BLOCK_ERR;
+                b.inbound.push_back(didadit_encode_block(code, &[1; 16], b"100 Unexpected"));
+            }
+            b.inbound.push_back(b"DB0RX>\r".to_vec());
+            pump(&mut a, &mut b, |_, _| false, 1000);
+            assert_eq!(b.text, b"DB0RX>\r", "{at}");
+            assert!(b.drain.is_none(), "{at}");
+            assert_eq!(b.ends.len(), 1, "{at}: a line of the file started a transfer");
+        }
+    }
+}
+
+/// A write error of the receiver ends a reception as well: the rest goes to the drain. After
+/// the abort of the sender, or the time without data, there is none.
+#[test]
+fn only_an_own_end_drains() {
+    let dir = TempDir::new("own");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let md5 = md5_of(b"abc");
+    let start = || {
+        let mut t = didadit_receiver(&c);
+        assert!(t.receive(&didadit_info("a.txt", 3, &md5), now).end.is_none());
+        t
+    };
+    // an own fatal error
+    let start_block = didadit_encode_block(didadit_proto::BLOCK_START, &md5, b"OFFSET=0\r");
+    let end = start().receive(&start_block, now).end.unwrap();
+    assert_eq!((end.reason, end.drain.is_some()), (EndReason::Aborted, true));
+    // text behind the block that ended it: nothing to wait for
+    let end = start().receive(&[&start_block[..], b"text\r"].concat(), now).end.unwrap();
+    assert_eq!((end.leftover.as_slice(), end.drain.is_some()), (&b"text\r"[..], false));
+    // the errors and the abort of the other station, with and without its MD5
+    let err = didadit_encode_block(didadit_proto::BLOCK_ERR, &md5, b"102 MD5 validation error");
+    let abort = didadit_encode_block(didadit_proto::BLOCK_ABORT, &md5, b"");
+    for block in [err, abort, vec![0xC0, 0x0B, 0x00, 0x00, 0x0B, 0xC0]] {
+        let end = start().receive(&block, now).end.unwrap();
+        assert_eq!((end.reason, end.drain.is_some()), (EndReason::Aborted, false));
+    }
+
+    let autobin = || {
+        let header = b"#BIN#1000#|1#x.bin\r".to_vec();
+        start_receive(Detected { kind: Kind::AutoBin, header, rest: Vec::new() }, c.clone(), now).0
+    };
+    assert!(autobin().cancel().end.unwrap().drain.is_some());
+    assert!(autobin().receive(b"#ABORT#\r", now).end.unwrap().drain.is_none());
+    assert!(autobin().poll(now + Duration::from_secs(600)).end.unwrap().drain.is_none());
+    assert!(autobin().disconnected().end.unwrap().drain.is_none());
 }
 
 #[test]

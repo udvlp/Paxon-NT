@@ -450,6 +450,18 @@ impl<'a> ProtocolIo<'a> {
         v
     }
 
+    /// What was handed back to the text stream so far, for tests of protocols outside the core.
+    #[doc(hidden)]
+    pub fn passed_back(&self) -> Vec<u8> {
+        let mut v = Vec::new();
+        for a in &self.actions {
+            if let IoAction::PassBack(d) = a {
+                v.extend_from_slice(d);
+            }
+        }
+        v
+    }
+
     /// Asks to be polled again after `d` at the latest.
     pub fn wake_in(&mut self, d: std::time::Duration) {
         self.wake = Some(self.wake.map_or(d, |w| w.min(d)));
