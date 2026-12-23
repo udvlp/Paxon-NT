@@ -60,8 +60,14 @@ fn tnc_variants(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
     let mut aatis = tnc_device::build(lang, fonts);
     set_caption(&mut aatis, tnc::PORT_LABEL, t::MODEM_LABEL.text_in(lang));
     set_caption(&mut aatis, tnc::BAUD_RATE_LABEL, t::MODE_LABEL.text_in(lang));
-    let kiss_only =
-        [tnc::TX_TAIL_LABEL, tnc::TX_TAIL, tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM];
+    let kiss_only = [
+        tnc::TX_TAIL_LABEL,
+        tnc::TX_TAIL,
+        tnc::SEND_PARAMS,
+        tnc::CHECKSUM_LABEL,
+        tnc::CHECKSUM,
+        tnc::KISS_PAGE,
+    ];
     let mut hidden = vec![tnc::KISS_PORT_LABEL, tnc::KISS_PORT, tnc::RTS_CTS];
     hidden.extend(kiss_only);
     remove(&mut aatis, &hidden);

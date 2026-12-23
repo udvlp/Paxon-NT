@@ -667,6 +667,7 @@ dependencies = [
  "hidapi",
  "libc",
  "paxtypes",
+ "pxtext",
  "serde",
  "serialport",
  "socket2",

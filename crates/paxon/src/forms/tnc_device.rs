@@ -1,6 +1,6 @@
 //! The properties of a KISS or 6PACK TNC.
 
-use super::dsl::{cancel, check, combo, ctl, edit, label, ok, tab_page, tabs, window};
+use super::dsl::{B, button, cancel, check, combo, ctl, edit, label, ok, tab_page, tabs, window};
 use super::shared::AX25_EXTRA_HEIGHT;
 use i18n::Language;
 use i18n::form::tnc_device as t;
@@ -39,6 +39,20 @@ pub mod id {
     pub const PROGRAM: &str = "program";
     pub const CONFIG_FILE_LABEL: &str = "config_file_label";
     pub const CONFIG_FILE: &str = "config_file";
+    /// KISS only: how the TNC is switched into KISS and out of it.
+    pub const KISS_PAGE: &str = "kiss_page";
+    pub const TEMPLATE_LABEL: &str = "template_label";
+    pub const TEMPLATE: &str = "template";
+    pub const DATA_BAND_LABEL: &str = "data_band_label";
+    pub const DATA_BAND: &str = "data_band";
+    pub const AIR_RATE_LABEL: &str = "air_rate_label";
+    pub const AIR_RATE: &str = "air_rate";
+    pub const FILL_IN: &str = "fill_in";
+    pub const KISS_INIT_LABEL: &str = "kiss_init_label";
+    pub const KISS_INIT: &str = "kiss_init";
+    pub const KISS_LEAVE: &str = "kiss_leave";
+    pub const KISS_EXIT_LABEL: &str = "kiss_exit_label";
+    pub const KISS_EXIT: &str = "kiss_exit";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
@@ -60,6 +74,42 @@ const AX25_TEXTS: super::shared::Ax25Texts = super::shared::Ax25Texts {
     digipeat: t::DIGIPEAT,
     ui_poll: t::UI_POLL,
 };
+
+/// Lines for the TNC.
+fn lines(name: &str) -> B {
+    ctl(
+        name,
+        Kind::Edit(Edit {
+            multiline: true,
+            scroll_bars: ScrollBars::Vertical,
+            word_wrap: false,
+            auto_select: false,
+            ..Default::default()
+        }),
+    )
+}
+
+/// The page with the lines that switch a KISS TNC into KISS, a template to fill them in, and
+/// how it leaves KISS.
+fn kiss_page(lang: Language) -> B {
+    let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    let text =
+        |name: &str, caption, target: &str| label(name, tr(caption)).transparent().focus(target);
+    tab_page(id::KISS_PAGE, tr(t::KISS_PAGE)).children([
+        text(id::TEMPLATE_LABEL, t::TEMPLATE_LABEL, id::TEMPLATE).at(12, 12, 355, 13),
+        combo(id::TEMPLATE, ComboStyle::DropDownList).at(12, 31, 355, 21).tab(0),
+        text(id::DATA_BAND_LABEL, t::DATA_BAND_LABEL, id::DATA_BAND).at(12, 64, 118, 13),
+        combo(id::DATA_BAND, ComboStyle::DropDownList).at(12, 83, 100, 21).tab(1),
+        text(id::AIR_RATE_LABEL, t::AIR_RATE_LABEL, id::AIR_RATE).at(136, 64, 231, 13),
+        combo(id::AIR_RATE, ComboStyle::DropDownList).at(136, 83, 100, 21).tab(2),
+        button(id::FILL_IN, tr(t::FILL_IN)).at(267, 82, 100, 23).tab(3),
+        text(id::KISS_INIT_LABEL, t::KISS_INIT_LABEL, id::KISS_INIT).at(12, 118, 355, 13),
+        lines(id::KISS_INIT).at(12, 137, 355, 86).tab(4),
+        check(id::KISS_LEAVE, tr(t::KISS_LEAVE)).at(12, 235, 355, 17).tab(5),
+        text(id::KISS_EXIT_LABEL, t::KISS_EXIT_LABEL, id::KISS_EXIT).at(12, 264, 355, 13),
+        lines(id::KISS_EXIT).at(12, 283, 355, 52).tab(6),
+    ])
+}
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
@@ -148,6 +198,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 edit(id::PROGRAM).at(12, 236, 169, 21).tab(12).hidden(),
                 edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(13).hidden(),
             ]),
+            kiss_page(lang),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),
         ok(id::OK, tr(t::OK)).at(234, 306 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),

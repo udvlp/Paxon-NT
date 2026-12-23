@@ -2,12 +2,16 @@
 //! names the port of the TNC (high nibble) and the command (low nibble): 0 data, 1..5
 //! parameters, 6 SetHardware, 0xFF leaves KISS mode.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use crate::tnc::{Output, Protocol, TncParams};
+use crate::line::Peers;
+use crate::tnc::{Output, Pending, Protocol, TncParams};
 use crate::{Detail, DeviceStatus, KissChecksum};
 
 pub mod checksum;
+pub mod mode;
+
+use mode::{PromptWatch, Steps};
 
 pub const FEND: u8 = 0xC0;
 pub const FESC: u8 = 0xDB;
@@ -22,7 +26,7 @@ pub const CMD_SLOTTIME: u8 = 3;
 pub const CMD_TXTAIL: u8 = 4;
 pub const CMD_FULLDUPLEX: u8 = 5;
 pub const CMD_SETHARDWARE: u8 = 6;
-/// Leaves KISS mode (the whole type byte, for every port). Paxon does not send it.
+/// Leaves KISS mode (the whole type byte, for every port), see [`mode`].
 pub const CMD_RETURN: u8 = 0xFF;
 
 /// A received frame longer than this is discarded (AX.25 with 256 bytes of data and eight
@@ -187,32 +191,203 @@ pub struct Kiss {
     decoder: Decoder,
     /// Over TCP to Direwolf: asks for its version and shows it in the status.
     direwolf: bool,
+    /// The other devices on the serial port.
+    peers: Option<Peers>,
+    phase: Phase,
+    /// The TNC was switched into KISS last.
+    switched: Option<Instant>,
+    prompt: PromptWatch,
+    /// What the TNC has answered to the lines, for the log.
+    answer: Vec<u8>,
+    /// Frames that wait until the TNC is in KISS again.
+    held: Vec<Vec<u8>>,
+    /// When what was sent is off the air (estimated).
+    busy_until: Option<Instant>,
+    dama: bool,
 }
+
+/// What the TNC is doing.
+#[derive(Debug, Clone)]
+enum Phase {
+    Running,
+    /// It is switched into KISS ([`TncParams::mode`]).
+    Entering(Steps),
+    /// The device closes: it is switched out of KISS.
+    Leaving(Steps),
+}
+
+/// A TNC that falls back into its command mode is switched into KISS again after this long at
+/// the earliest: one that does not know the lines is not written to for ever.
+const SWITCH_AGAIN: Duration = Duration::from_secs(30);
+/// Frames kept while the TNC is switched into KISS again.
+const MAX_HELD: usize = 100;
+/// Bytes kept of the answers of the TNC.
+const MAX_ANSWER: usize = 2000;
 
 impl Kiss {
     pub fn new(params: &TncParams) -> Self {
         let decoder = Decoder::with_checksum(params.kiss_port, params.checksum);
-        Kiss { params: params.clone(), decoder, direwolf: false }
+        Kiss {
+            params: params.clone(),
+            decoder,
+            direwolf: false,
+            peers: None,
+            phase: Phase::Running,
+            switched: None,
+            prompt: PromptWatch::default(),
+            answer: Vec::new(),
+            held: Vec::new(),
+            busy_until: None,
+            dama: false,
+        }
     }
 
     /// KISS to Direwolf over TCP; `params.port` is the address "host:port".
     pub fn direwolf(params: &TncParams) -> Self {
         Kiss { direwolf: true, ..Kiss::new(params) }
     }
-}
 
-impl Protocol for Kiss {
-    fn start(&mut self, _now: Instant, out: &mut Output) {
+    /// Switches the TNC into KISS with the lines of the settings, at the start or `again`. On a
+    /// shared port one device does it, the others wait for the time it takes.
+    fn enter(&mut self, again: bool, now: Instant, out: &mut Output) {
+        let mode = &self.params.mode;
+        let mine = self.peers.as_ref().is_none_or(|p| p.switches(again));
+        let steps = if mine {
+            out.debug(format!("KISS einschalten: {}", mode.init.join(" | ")));
+            Steps::enter(mode, now)
+        } else {
+            Steps::enter_elsewhere(mode, now)
+        };
+        self.phase = Phase::Entering(steps);
+        self.switched = Some(now);
+        self.prompt = PromptWatch::default();
+        self.answer.clear();
+    }
+
+    /// The TNC is in KISS: its parameters, and the frames that waited.
+    fn begin(&mut self, now: Instant, out: &mut Output) {
+        self.phase = Phase::Running;
         self.decoder = Decoder::with_checksum(self.params.kiss_port, self.params.checksum);
         if self.params.send_params {
             out.write.extend(init_sequence(&self.params));
+            if self.dama {
+                out.write.extend(dama_sequence(&self.params, true));
+            }
         }
+        let held = std::mem::take(&mut self.held);
+        if !held.is_empty() {
+            self.send(&held, now, out);
+        }
+    }
+
+    /// The answers of the TNC to the lines, for the log: what to look at when it does not work.
+    fn log_answer(&mut self, out: &mut Output) {
+        let answer = std::mem::take(&mut self.answer);
+        for line in String::from_utf8_lossy(&answer).split(['\r', '\n']) {
+            let line: String =
+                line.chars().filter(|c| !c.is_control() && *c != '\u{FFFD}').take(80).collect();
+            if !line.trim().is_empty() {
+                out.debug(format!("TNC: {}", line.trim()));
+            }
+        }
+    }
+
+    /// The timers: the steps into KISS and out of it, and the prompt of a TNC that has fallen
+    /// back into its command mode.
+    fn timers(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
+        match &mut self.phase {
+            Phase::Entering(steps) => {
+                if let Some(wait) = steps.step(now, &mut out.write) {
+                    return Some(wait);
+                }
+                self.log_answer(out);
+                self.begin(now, out);
+                None
+            }
+            Phase::Leaving(steps) => {
+                let wait = steps.step(now, &mut out.write);
+                if wait.is_none() {
+                    self.phase = Phase::Running;
+                }
+                wait
+            }
+            Phase::Running => {
+                if self.params.mode.init.is_empty() {
+                    return None;
+                }
+                let since = self.switched.map_or(SWITCH_AGAIN, |t| now.duration_since(t));
+                let wait = self.prompt.due(now)?.max(SWITCH_AGAIN.saturating_sub(since));
+                if !wait.is_zero() {
+                    return Some(wait);
+                }
+                out.debug("KISS: der TNC ist im Befehlsmodus");
+                self.enter(true, now, out);
+                self.timers(now, out)
+            }
+        }
+    }
+}
+
+impl Protocol for Kiss {
+    fn start(&mut self, now: Instant, out: &mut Output) {
+        if !self.params.mode.init.is_empty() {
+            self.enter(false, now, out);
+            return;
+        }
+        self.begin(now, out);
         if self.direwolf {
             out.write.extend(encode(self.params.kiss_port, CMD_SETHARDWARE, TNC_QUERY));
         }
     }
 
-    fn input(&mut self, data: &[u8], _now: Instant, out: &mut Output) {
+    /// With lines to send first the device opens once the TNC is in KISS.
+    fn start_wait(&self) -> Duration {
+        if self.params.mode.init.is_empty() { Duration::ZERO } else { Duration::MAX }
+    }
+
+    fn started(&self) -> bool {
+        !matches!(self.phase, Phase::Entering(_))
+    }
+
+    fn prepare(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
+        self.timers(now, out)
+    }
+
+    fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
+        self.timers(now, out)
+    }
+
+    fn set_peers(&mut self, peers: Peers) {
+        self.peers = Some(peers);
+    }
+
+    fn close(&mut self, now: Instant, _out: &mut Output) {
+        // the last device on the port, unless the TNC is just being switched
+        if self.params.mode.leave
+            && self.peers.as_ref().is_none_or(Peers::last_to_leave)
+            && matches!(self.phase, Phase::Running)
+        {
+            self.phase = Phase::Leaving(Steps::leave(&self.params.mode, self.busy_until, now));
+        }
+    }
+
+    fn pending(&self, _now: Instant) -> Pending {
+        match self.phase {
+            Phase::Leaving(_) => Pending::Sending,
+            _ => Pending::Nothing,
+        }
+    }
+
+    fn input(&mut self, data: &[u8], now: Instant, out: &mut Output) {
+        match self.phase {
+            Phase::Running => self.prompt.input(data, now),
+            Phase::Entering(_) => {
+                let room = MAX_ANSWER.saturating_sub(self.answer.len());
+                self.answer.extend(data.iter().take(room));
+                return;
+            }
+            Phase::Leaving(_) => return,
+        }
         let direwolf = self.direwolf;
         let address = &self.params.port;
         let damaged = self.decoder.damaged();
@@ -232,7 +407,16 @@ impl Protocol for Kiss {
         }
     }
 
-    fn send(&mut self, frames: &[Vec<u8>], _now: Instant, out: &mut Output) {
+    fn send(&mut self, frames: &[Vec<u8>], now: Instant, out: &mut Output) {
+        if matches!(self.phase, Phase::Entering(_)) {
+            let room = MAX_HELD.saturating_sub(self.held.len());
+            self.held.extend(frames.iter().take(room).cloned());
+            return;
+        }
+        let bytes = frames.iter().map(Vec::len).sum();
+        let from = self.busy_until.map_or(now, |t| t.max(now));
+        self.busy_until =
+            Some(from + mode::air_time(bytes, self.params.tx_delay, self.params.tx_tail));
         for f in frames {
             out.write.extend(encode_data(self.params.kiss_port, self.params.checksum, f));
         }
@@ -241,7 +425,8 @@ impl Protocol for Kiss {
     /// Persistence 255 and slot time 0 under DAMA, the parameters as set afterwards; only
     /// when Paxon sends the parameters (otherwise the TNC keeps its own).
     fn set_dama(&mut self, on: bool, out: &mut Output) {
-        if self.params.send_params {
+        self.dama = on;
+        if self.params.send_params && matches!(self.phase, Phase::Running) {
             out.write.extend(dama_sequence(&self.params, on));
         }
     }
@@ -276,7 +461,6 @@ mod tests {
         assert_eq!(encode(12, 0, &[7]), [0xC0, 0xDB, 0xDC, 7, 0xC0]);
         // port 13, data: the type byte is FESC
         assert_eq!(encode(13, 11, &[]), [0xC0, 0xDB, 0xDD, 0xC0]);
-        assert_eq!(encode(3, CMD_RETURN, &[]), [0xC0, 0xFF, 0xC0]);
     }
 
     #[test]
@@ -495,5 +679,130 @@ mod tests {
         let mut expect = encode(0, 0, &long);
         expect.extend([0xC0, 0x00, 0xDB, 0xDC, 0xC0]);
         assert_eq!(out.write, expect);
+    }
+
+    /// A KISS TNC with command lines, its clock and what it was sent.
+    struct Run {
+        kiss: Kiss,
+        now: Instant,
+        out: Output,
+    }
+
+    impl Run {
+        fn new(init: &[&str], exit: &[&str], leave: bool) -> Run {
+            let lines = |l: &[&str]| l.iter().map(|s| s.to_string()).collect();
+            let mode = mode::KissMode { init: lines(init), leave, exit: lines(exit) };
+            let params = TncParams { mode, ..Default::default() };
+            let mut r =
+                Run { kiss: Kiss::new(&params), now: Instant::now(), out: Output::default() };
+            r.kiss.start(r.now, &mut r.out);
+            r
+        }
+
+        /// The steps until nothing is left to do or `limit` has passed: each write with the
+        /// milliseconds since the call.
+        fn steps(&mut self, limit: u64) -> Vec<(u64, Vec<u8>)> {
+            let begun = self.now;
+            let mut seen = Vec::new();
+            loop {
+                let wait = self.kiss.service(self.now, &mut self.out);
+                let write = std::mem::take(&mut self.out.write);
+                let at = (self.now - begun).as_millis() as u64;
+                if !write.is_empty() {
+                    seen.push((at, write));
+                }
+                match wait {
+                    Some(w) if at + (w.as_millis() as u64) < limit => self.now += w,
+                    _ => return seen,
+                }
+            }
+        }
+    }
+
+    const LEAVE: &[u8] = &[0xC0, 0xFF, 0xC0];
+
+    #[test]
+    fn lines_before_the_operation() {
+        let mut r = Run::new(&["HB 1200", "", "^$C0^$06^$26^$C0", "KISS ON"], &[], false);
+        assert!(!r.kiss.started() && r.kiss.start_wait() == Duration::MAX);
+        // what the TNC echoes is no frame
+        r.kiss.input(b"\xC0\x00not a frame at all\xC0cmd:?EH\r\n", r.now, &mut r.out);
+        let steps = r.steps(60_000);
+        let init = init_sequence(&r.kiss.params);
+        let expected: Vec<(u64, Vec<u8>)> = vec![
+            (0, LEAVE.to_vec()),
+            (500, b"\r".to_vec()),
+            (1000, b"HB 1200\r".to_vec()),
+            (1500, b"\r".to_vec()),
+            (2000, b"\xC0\x06\x26\xC0\r".to_vec()),
+            (2500, b"KISS ON\r".to_vec()),
+            (4500, init),
+        ];
+        assert_eq!(steps, expected);
+        assert!(r.kiss.started() && r.out.frames.is_empty());
+        assert!(r.out.debug.iter().any(|d| d.ends_with("cmd:?EH")), "{:?}", r.out.debug);
+        // without lines the TNC is in KISS
+        let r = Run::new(&[], &["X"], true);
+        assert!(r.kiss.started());
+        assert_eq!(r.out.write, init_sequence(&r.kiss.params));
+    }
+
+    /// The TNC was switched off and on: its prompt comes, and nothing after it.
+    #[test]
+    fn a_tnc_back_in_command_mode_is_switched_again() {
+        let mut r = Run::new(&["KISS ON"], &[], false);
+        r.steps(60_000);
+        r.kiss.input(b"\r\nTNC 1.0\r\ncmd:", r.now, &mut r.out);
+        // (a frame ends: the text was in it)
+        r.kiss.input(b"\xC0", r.now, &mut r.out);
+        assert_eq!(r.steps(60_000), []);
+        r.kiss.input(b"\r\ncmd:", r.now, &mut r.out);
+        // not before 30 s after the last time (that took 3 s)
+        let at = |steps: &[(u64, Vec<u8>)]| steps.first().map(|s| s.0);
+        let begun = r.now;
+        assert_eq!(at(&r.steps(27_500)), Some(27_000));
+        // meanwhile frames wait; DAMA is known when it is through
+        r.kiss.send(&[b"0123456789abcdef".to_vec()], r.now, &mut r.out);
+        r.kiss.set_dama(true, &mut r.out);
+        assert!(r.out.write.is_empty() && !r.kiss.started());
+        let last = r.steps(60_000).pop().unwrap().1;
+        let mut expected = init_sequence(&r.kiss.params);
+        expected.extend(dama_sequence(&r.kiss.params, true));
+        expected.extend(encode(0, CMD_DATA, b"0123456789abcdef"));
+        assert_eq!(last, expected);
+        assert!(r.now - begun < Duration::from_secs(31));
+        // no lines: a prompt is nothing to it
+        let mut r = Run::new(&[], &[], true);
+        r.out.write.clear();
+        r.kiss.input(b"cmd:", r.now, &mut r.out);
+        assert_eq!(r.steps(60_000), []);
+    }
+
+    /// KISS is left once the last frame is off the air, at the latest after six seconds.
+    #[test]
+    fn leaving_kiss_waits_for_the_transmission() {
+        let mut r = Run::new(&[], &["TN 0,0"], true);
+        r.out.write.clear();
+        r.kiss.send(&[vec![1; 150]], r.now, &mut r.out);
+        r.out.write.clear();
+        r.kiss.close(r.now, &mut r.out);
+        assert_eq!(r.kiss.pending(r.now), Pending::Sending);
+        assert!(!r.kiss.waiting(r.now));
+        // 1320 bits at 1200 bit/s, 280 ms around them
+        let steps = r.steps(60_000);
+        assert_eq!(steps, [(1380, LEAVE.to_vec()), (1880, b"TN 0,0\r".to_vec())]);
+        assert_eq!(r.kiss.pending(r.now), Pending::Nothing);
+
+        let mut r = Run::new(&[], &[], true);
+        r.out.write.clear();
+        r.kiss.send(&vec![vec![1; 256]; 20], r.now, &mut r.out);
+        r.out.write.clear();
+        r.kiss.close(r.now, &mut r.out);
+        assert_eq!(r.steps(60_000), [(6000, LEAVE.to_vec())]);
+
+        // not asked for: nothing
+        let mut r = Run::new(&[], &["TN 0,0"], false);
+        r.kiss.close(r.now, &mut r.out);
+        assert_eq!(r.kiss.pending(r.now), Pending::Nothing);
     }
 }

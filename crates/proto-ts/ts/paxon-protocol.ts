@@ -748,6 +748,16 @@ export interface TncSettings {
 	 * the KISS ports 0..7, RMNC port 0; written only when set
 	 */
 	kiss_checksum?: KissChecksum;
+	/**
+	 * Lines for the command mode of the TNC that switch it into KISS (KISS), `^` for control
+	 * characters, at most 32 with 256 characters each; none: it is in KISS already. This and
+	 * the next two are written only when set
+	 */
+	kiss_init?: string[];
+	/** Leave KISS when the device closes (KISS), default false */
+	kiss_leave?: boolean;
+	/** Lines for the command mode after that (KISS), as `kiss_init` */
+	kiss_exit?: string[];
 	/** Send TX delay and the others to the TNC (KISS), default true */
 	send_params?: boolean;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */

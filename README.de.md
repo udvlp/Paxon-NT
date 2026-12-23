@@ -95,7 +95,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Handshake des Geräts, das sie zuerst geöffnet hat) und sind beim Connect je ein eigener Port.
   Kennt ein KISS-TNC eine Prüfsumme auf der seriellen Leitung (SMACK oder die von RMNC und
   FlexNet), lässt sie sich einschalten: Ein auf der Leitung beschädigter Rahmen wird dann
-  verworfen und wiederholt.
+  verworfen und wiederholt. Die Seite „KISS-Modus“ seiner Einstellungen schaltet einen TNC mit
+  Zeilen für seinen Befehlsmodus in KISS, auch wenn er dorthin zurückfällt, und beim Schließen
+  des Geräts wieder heraus; Vorlagen tragen die Zeilen für einen TNC2 (TAPR oder TheFirmware)
+  und die TNCs in Kenwood TH-D72, TM-D710, TH-D74 und TH-D75 mit Datenband und 1200 oder
+  9600 Bit/s ein (mit den Funkgeräten bisher ungetestet)
 * **AATiS-Modems** AS296 und AS607 am USB (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
   beiden Satellitenbetriebsarten 9600/1200 und 1200/9600), ohne Treiber: Paxon NT spricht sie
   als USB-HID-Geräte an, stellt Betriebsart und TXDELAY ein und übernimmt Layer 2 und den

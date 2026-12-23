@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use crate::aatis::Aatis;
 use crate::agwpe::{self, Agwpe};
 use crate::kiss::Kiss;
+use crate::kiss::mode::KissMode;
 use crate::launch::{self, Launch, Launcher, Started};
 use crate::line::{self, LineSettings, Peers};
 use crate::pr430::{self, Pr430};
@@ -124,6 +125,8 @@ pub struct TncParams {
     pub kiss_port: u8,
     /// The checksum of the data frames between computer and TNC (KISS).
     pub checksum: KissChecksum,
+    /// How the TNC is switched into KISS and out of it (KISS).
+    pub mode: KissMode,
     /// Send TXDELAY and the others to the TNC (KISS).
     pub send_params: bool,
     /// Layer 2 parameters (see [`DEFAULT_AX25_PARAMS`]).
@@ -150,6 +153,7 @@ impl Default for TncParams {
             full_duplex: false,
             kiss_port: 0,
             checksum: KissChecksum::None,
+            mode: KissMode::default(),
             send_params: true,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
             launch: None,
@@ -231,7 +235,7 @@ impl TncParams {
                 p.full_duplex,
                 p.kiss_port,
                 p.send_params,
-                (p.checksum, &p.launch, &p.sound, &p.login),
+                (p.checksum, &p.mode, &p.launch, &p.sound, &p.login),
             )
         }
         transport(self) != transport(new)
@@ -1003,6 +1007,10 @@ fn drive(
         }
         let mut wait = None;
         if !opened {
+            let prepared = protocol.prepare(now, &mut out);
+            if let Err(e) = flush(&mut out, writer, events, flags) {
+                return Some(e);
+            }
             let waited = now.duration_since(started_at);
             if protocol.started() || waited >= start_wait {
                 opened = true;
@@ -1016,7 +1024,8 @@ fn drive(
                     events.status(DeviceStatus::Ready, Detail::Text(names.ready_text.clone()));
                 }
             } else {
-                wait = Some(start_wait - waited);
+                let left = start_wait - waited;
+                wait = Some(prepared.map_or(left, |p| p.min(left)));
             }
         }
         if opened {
@@ -1054,7 +1063,10 @@ fn drive(
             Ok(Command::Dama) => protocol.set_dama(dama.load(Ordering::Relaxed), &mut out),
             Ok(Command::Failed(e)) => return Some(e),
             Ok(Command::Close) if opened => {
-                closing.get_or_insert(now);
+                if closing.is_none() {
+                    closing = Some(now);
+                    protocol.close(now, &mut out);
+                }
             }
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => return None,
             Err(RecvTimeoutError::Timeout) => {}

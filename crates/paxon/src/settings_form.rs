@@ -38,6 +38,7 @@ use crate::forms::settings::id as settings;
 use crate::forms::soundmodem_device::id as soundmodem;
 use crate::forms::sounds::id as sound_ids;
 use crate::forms::texts::id as text_ids;
+use crate::forms::tnc_device::id as tnc;
 use crate::sound_scheme::SchemeSound;
 use bind::Bind;
 use display::DisplayPage;
@@ -492,6 +493,12 @@ impl SettingsDialog {
             }
             (soundmodem::FORM, Event::Change(n)) if n == soundmodem::PTT => {
                 crate::device_page::soundmodem_ptt_changed(dialog)
+            }
+            (tnc::FORM, Event::Change(n)) if n == tnc::TEMPLATE => {
+                crate::device_page::kiss_template_changed(dialog)
+            }
+            (tnc::FORM, Event::Click(n)) if n == tnc::FILL_IN => {
+                crate::device_page::fill_in_kiss_template(dialog)
             }
             (callsign::FORM, Event::Change(n)) if n == callsign::CALL => {
                 dialogs::callsign_edit_change(dialog)

@@ -723,6 +723,62 @@ fn kiss_checksum_in_the_dialog() {
     }
 }
 
+/// The templates fill in the lines that switch a KISS TNC into KISS; they are kept, and the
+/// device starts again with them. Other TNCs have no such page.
+#[test]
+fn kiss_templates_in_the_dialog() {
+    use crate::forms::tnc_device::id as tnc_id;
+    use widgets::widget::Kind;
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let tnc = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    config.devices = vec![
+        config::Device::new(config::DeviceKind::Kiss(tnc.clone())),
+        config::Device::new(config::DeviceKind::Sixpack(tnc)),
+    ];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let page_shows = |props: &Control| match &props.find(tnc_id::KISS_PAGE).unwrap().kind {
+        Kind::TabPage(p) => p.tab_visible,
+        _ => false,
+    };
+    select_device(&mut dialog, 1);
+    let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert!(!page_shows(&props));
+    close(&mut d, &mut dialog, &props, DialogResult::Cancel);
+
+    for (template, band, rate, lines) in [
+        (0, 0, 0, &["KISS ON", "RESTART"][..]),
+        (1, 0, 0, &["^$1B@K"][..]),
+        (2, 0, 0, &["TN 2,0", "", "", "HB 1200", "KISS ON", "RESTART"][..]),
+        (3, 1, 1, &["TN 2,1", "^$C0^$06^$26^$C0"][..]),
+    ] {
+        select_device(&mut dialog, 0);
+        let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+        assert!(page_shows(&props));
+        for (name, i) in
+            [(tnc_id::TEMPLATE, template), (tnc_id::DATA_BAND, band), (tnc_id::AIR_RATE, rate)]
+        {
+            crate::controls::set_selected(&mut props, name, Some(i));
+        }
+        d.modal_event(&mut props, &Event::Change(tnc_id::TEMPLATE.into()));
+        assert_eq!(props.find(tnc_id::DATA_BAND).unwrap().enabled, template >= 2);
+        d.modal_event(&mut props, &Event::Click(tnc_id::FILL_IN.into()));
+        if let Some(out) = std::env::var_os("PAXON_TEST_PNG") {
+            if let Some(Kind::Tabs(t)) = props.find_mut(tnc_id::PAGES).map(|c| &mut c.kind) {
+                t.active_page = tnc_id::KISS_PAGE.into();
+            }
+            let file = std::path::Path::new(&out).join(format!("kiss-{template}.png"));
+            props.render(&fonts).save_png(file).unwrap();
+        }
+        close(&mut d, &mut dialog, &props, DialogResult::Ok);
+        d.apply(&mut dialog, &mut config);
+        let config::DeviceKind::Kiss(t) = &config.devices[0].kind else { panic!("KISS") };
+        assert_eq!(t.kiss_init, lines);
+        assert!(t.kiss_leave && t.kiss_exit.is_empty());
+    }
+}
+
 /// New init and deinit commands of a running hostmode TNC go to it, nothing restarts.
 #[test]
 fn hostmode_init_commands() {

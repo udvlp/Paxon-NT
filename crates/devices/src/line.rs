@@ -53,6 +53,8 @@ struct Member {
     id: u64,
     tag: u8,
     tx: Sender<Chunk>,
+    /// It is closing ([`Peers::last_to_leave`]).
+    leaving: bool,
 }
 
 struct Line {
@@ -60,6 +62,8 @@ struct Line {
     settings: LineSettings,
     writer: Mutex<Box<dyn Write + Send>>,
     members: Mutex<Vec<Member>>,
+    /// The device that switches the TNC into KISS, 0 before one has ([`Peers::switches`]).
+    switcher: AtomicU64,
     /// Set when the last device has let go: the reader thread ends.
     stop: AtomicBool,
     reader: Mutex<Option<JoinHandle<()>>>,
@@ -105,6 +109,7 @@ pub fn open(
                 settings,
                 writer: Mutex::new(writer),
                 members: Mutex::new(Vec::new()),
+                switcher: AtomicU64::new(0),
                 stop: AtomicBool::new(false),
                 reader: Mutex::new(None),
             });
@@ -123,7 +128,7 @@ pub fn open(
     };
     let (tx, rx) = mpsc::channel();
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    lock(&line.members).push(Member { id, tag, tx });
+    lock(&line.members).push(Member { id, tag, tx, leaving: false });
     drop(lines);
     Ok(Link {
         reader: Box::new(Tap { line: Arc::clone(&line), id, rx, pending: Vec::new() }),
@@ -267,6 +272,28 @@ impl Peers {
             .filter(|m| m.id != self.id && m.tag < 16)
             .fold(0, |mask, m| mask | 1 << m.tag)
     }
+
+    /// Whether this device is the one that switches the TNC on the line into KISS: the first
+    /// that asks, once; `again`: the same one, or another once that has let go of the line.
+    pub fn switches(&self, again: bool) -> bool {
+        let members = lock(&self.line.members);
+        let by = self.line.switcher.load(Ordering::Relaxed);
+        let mine = by == 0 || again && (by == self.id || members.iter().all(|m| m.id != by));
+        if mine {
+            self.line.switcher.store(self.id, Ordering::Relaxed);
+        }
+        mine
+    }
+
+    /// This device is closing. Whether all others on the line are as well: the last one
+    /// switches the TNC out of KISS.
+    pub fn last_to_leave(&self) -> bool {
+        let mut members = lock(&self.line.members);
+        if let Some(m) = members.iter_mut().find(|m| m.id == self.id) {
+            m.leaving = true;
+        }
+        members.iter().all(|m| m.leaving)
+    }
 }
 
 impl fmt::Debug for Peers {
@@ -376,6 +403,23 @@ mod tests {
         assert_eq!(open_lines("line-test-share"), 0);
         assert!(port.open(0).is_err(), "opened anew (the test port opens once)");
         assert_eq!(port.opened.load(Ordering::SeqCst), 2);
+    }
+
+    /// One device switches the TNC into KISS, the last one out of it.
+    #[test]
+    fn one_device_switches_the_tnc() {
+        let mut port = Port::new("line-test-switch");
+        let a = port.open(0).expect("first");
+        let b = port.open(1).expect("second");
+        let (pa, pb) = (a.peers.clone().unwrap(), b.peers.clone().unwrap());
+        assert!(pb.switches(false));
+        assert!(!pa.switches(false) && !pb.switches(false));
+        assert!(!pa.switches(true) && pb.switches(true));
+        assert!(!pb.last_to_leave());
+        drop(b);
+        // the one that did it is gone
+        assert!(!pa.switches(false) && pa.switches(true));
+        assert!(pa.last_to_leave());
     }
 
     /// A port that reports timeouts as `Ok(0)` (Windows): the frame begun goes out whole, a

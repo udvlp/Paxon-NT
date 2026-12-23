@@ -38,6 +38,8 @@ serde = { workspace = true, features = ["derive"] }
 socket2 = { version = "0.6", features = ["all"] }
 # AGWPE: user, password and the names of the radio ports, texts of a Windows program
 cp1252.workspace = true
+# the lines for the command mode of a KISS TNC, with control characters
+pxtext.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # the serial port list (HARDWARE\DEVICEMAP\SERIALCOMM, read only)

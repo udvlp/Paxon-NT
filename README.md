@@ -88,7 +88,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   each on the same serial port with its own number; they share the port (with the baud rate
   and handshake of the device that opened it first) and each is a port of its own when
   connecting. A KISS TNC that knows a checksum on the serial line (SMACK, or that of RMNC and
-  FlexNet) can use it: a frame that the line damages is then dropped and sent again.
+  FlexNet) can use it: a frame that the line damages is then dropped and sent again. The page
+  KISS mode of its settings switches a TNC into KISS with lines for its command mode, again when
+  it falls back into it, and out of KISS when the device closes; templates fill in the lines for
+  a TNC2 (TAPR or TheFirmware) and for the TNCs in the Kenwood TH-D72, TM-D710, TH-D74 and
+  TH-D75 with data band and 1200 or 9600 bit/s (untested with the radios so far)
 * **AATiS modems** AS296 and AS607 on the USB (9600 and 4800 baud FSK, 1200 baud AFSK, and
   the two satellite modes 9600/1200 and 1200/9600), without a driver: Paxon NT talks to them as
   USB HID devices, sets mode and TXDELAY, and does layer 2 and the channel access

@@ -655,6 +655,8 @@ impl DeviceKind {
                 t.tx_tail = t.tx_tail.min(255);
                 t.kiss_port = t.kiss_port.min(15);
                 t.kiss_checksum = t.kiss_checksum.for_port(t.kiss_port);
+                limit_lines(&mut t.kiss_init);
+                limit_lines(&mut t.kiss_exit);
             }
             DeviceKind::Aatis(t) => {
                 if !AATIS_MODES.contains(&t.baudrate) {
@@ -818,10 +820,36 @@ pub struct TncSettings {
     /// the KISS ports 0..7, RMNC port 0; written only when set
     #[serde(skip_serializing_if = "KissChecksum::is_none")]
     pub kiss_checksum: KissChecksum,
+    /// Lines for the command mode of the TNC that switch it into KISS (KISS), `^` for control
+    /// characters, at most 32 with 256 characters each; none: it is in KISS already. This and
+    /// the next two are written only when set
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kiss_init: Vec<String>,
+    /// Leave KISS when the device closes (KISS), default false
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kiss_leave: bool,
+    /// Lines for the command mode after that (KISS), as `kiss_init`
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kiss_exit: Vec<String>,
     /// Send TX delay and the others to the TNC (KISS), default true
     pub send_params: bool,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
     pub parameters: String,
+}
+
+/// The lines of [`TncSettings::kiss_init`] and [`TncSettings::kiss_exit`] at most, and their
+/// characters.
+const MAX_KISS_LINES: usize = 32;
+const MAX_KISS_LINE: usize = 256;
+
+/// The lines for the command mode of a KISS TNC within their limits.
+fn limit_lines(lines: &mut Vec<String>) {
+    lines.truncate(MAX_KISS_LINES);
+    for l in lines {
+        if let Some((end, _)) = l.char_indices().nth(MAX_KISS_LINE) {
+            l.truncate(end);
+        }
+    }
 }
 
 impl Default for TncSettings {
@@ -837,6 +865,9 @@ impl Default for TncSettings {
             full_duplex: false,
             kiss_port: 0,
             kiss_checksum: KissChecksum::None,
+            kiss_init: Vec::new(),
+            kiss_leave: false,
+            kiss_exit: Vec::new(),
             send_params: true,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }

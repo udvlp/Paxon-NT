@@ -1292,6 +1292,28 @@ fn kiss_checksum() {
     assert_eq!(read("kiss_checksum = \"smack\"\nkiss_port = 8\n"), (KissChecksum::None, false));
 }
 
+/// The lines into KISS and out of it are written only when set, and limited.
+#[test]
+fn kiss_lines() {
+    let read = |lines: &str| {
+        let c = Config::from_toml(&format!("[[devices]]\ntype = \"kiss\"\n{lines}")).unwrap();
+        let DeviceKind::Kiss(t) = &c.devices[0].kind else { panic!("{c:?}") };
+        (t.clone(), c.to_toml().unwrap())
+    };
+    let (t, toml) = read("");
+    assert!(t.kiss_init.is_empty() && !t.kiss_leave && t.kiss_exit.is_empty());
+    assert!(["kiss_init", "kiss_leave", "kiss_exit"].iter().all(|k| !toml.contains(k)), "{toml}");
+    let set =
+        "kiss_init = [\"KISS ON\", \"\", \"RESTART\"]\nkiss_leave = true\nkiss_exit = [\"X\"]\n";
+    let (t, toml) = read(set);
+    assert_eq!(t.kiss_init, ["KISS ON", "", "RESTART"]);
+    assert_eq!((t.kiss_leave, t.kiss_exit.as_slice()), (true, &["X".to_string()][..]));
+    assert_eq!(Config::from_toml(&toml).unwrap().devices[0].kind, DeviceKind::Kiss(t));
+    let (t, _) =
+        read(&format!("kiss_init = [{}]\n", format!("\"{}\",", "ä".repeat(300)).repeat(40)));
+    assert_eq!((t.kiss_init.len(), t.kiss_init[0].chars().count()), (32, 256));
+}
+
 /// TR-3c: files without the setting receive automatically as before; the choice is kept.
 #[test]
 fn auto_receive_defaults_to_always() {

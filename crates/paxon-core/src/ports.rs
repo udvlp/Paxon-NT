@@ -31,7 +31,7 @@ const OPEN_WAIT: Duration = Duration::from_secs(2);
 #[derive(Clone, Debug)]
 pub enum DeviceSpec {
     Axudp(AxudpParams),
-    Tnc(TncKind, TncParams),
+    Tnc(TncKind, Box<TncParams>),
     Kernel(KernelParams),
 }
 
@@ -65,7 +65,7 @@ impl DeviceSpec {
     fn start(&self, events: EventSink) -> Box<dyn Device> {
         match self {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
-            DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, p.clone(), events)),
+            DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, TncParams::clone(p), events)),
             DeviceSpec::Kernel(p) => Box::new(KernelDevice::open(p.clone(), events)),
         }
     }

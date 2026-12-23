@@ -51,6 +51,10 @@ pub trait Protocol: Send {
     fn started(&self) -> bool {
         true
     }
+    /// Timers before the device is open, as [`Self::service`] once it is.
+    fn prepare(&mut self, _now: Instant, _out: &mut Output) -> Option<Duration> {
+        None
+    }
     /// Bytes from the TNC.
     fn input(&mut self, data: &[u8], now: Instant, out: &mut Output);
     /// Frames from layer 2 (AX.25 without FCS).
@@ -59,6 +63,9 @@ pub trait Protocol: Send {
     fn service(&mut self, _now: Instant, _out: &mut Output) -> Option<Duration> {
         None
     }
+    /// The device closes, after the frames handed over before; what this leaves to do keeps it
+    /// open while [`Self::pending`] says so.
+    fn close(&mut self, _now: Instant, _out: &mut Output) {}
     /// What is left to send when the device closes; only for a modem whose queue is here. A TNC
     /// has the frames as soon as they are written.
     fn pending(&self, _now: Instant) -> Pending {

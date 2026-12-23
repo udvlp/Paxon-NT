@@ -1102,6 +1102,68 @@ fn checksum_names() -> [&'static str; 3] {
     [i18n::form::tnc_device::CHECKSUM_NONE.text(), "SMACK", "RMNC/FlexNet"]
 }
 
+/// The TNCs whose lines for the way into KISS the dialog knows ([`kiss_template`]).
+const KISS_TEMPLATES: [&str; 4] =
+    ["TNC2 (TAPR)", "TNC2 (TheFirmware)", "Kenwood TH-D72, TM-D710", "Kenwood TH-D74, TH-D75"];
+
+/// The rates on the air the templates of the radios offer.
+const KISS_AIR_RATES: [&str; 2] = ["1200", "9600"];
+
+/// Whether the template sets the data band and the rate on the air (a radio with a TNC).
+fn template_has_radio(template: usize) -> bool {
+    template >= 2
+}
+
+/// The lines that switch the TNC of the template into KISS, on data band `band` (0: A, 1: B)
+/// and with 9600 bit/s on the air if `fast`; from the manuals of the makers. An empty line is
+/// a pause.
+fn kiss_template(template: usize, band: usize, fast: bool) -> Vec<String> {
+    let lines: Vec<String> = match template {
+        0 => vec!["KISS ON".into(), "RESTART".into()],
+        1 => vec!["^$1B@K".into()],
+        // into the packet mode of the radio, whose TNC then starts
+        2 => vec![
+            format!("TN 2,{band}"),
+            String::new(),
+            String::new(),
+            format!("HB {}", if fast { 9600 } else { 1200 }),
+            "KISS ON".into(),
+            "RESTART".into(),
+        ],
+        // into KISS at once; then the rate with the KISS command SetHardware
+        _ => vec![
+            format!("TN 2,{band}"),
+            format!("^$C0^$06^${}^$C0", if fast { "26" } else { "23" }),
+        ],
+    };
+    lines
+}
+
+/// The template chosen in the TNC dialog has changed: band and rate are for radios only.
+pub fn kiss_template_changed(dialog: &mut Control) {
+    let radio = selected(dialog, tnc::TEMPLATE).is_some_and(template_has_radio);
+    for name in [tnc::DATA_BAND_LABEL, tnc::DATA_BAND, tnc::AIR_RATE_LABEL, tnc::AIR_RATE] {
+        set_enabled(dialog, name, radio);
+    }
+}
+
+/// The lines of the template chosen in the TNC dialog go into it.
+pub fn fill_in_kiss_template(dialog: &mut Control) {
+    let Some(template) = selected(dialog, tnc::TEMPLATE) else { return };
+    let band = selected(dialog, tnc::DATA_BAND).unwrap_or(0);
+    let fast = selected(dialog, tnc::AIR_RATE) == Some(1);
+    set_memo_lines(dialog, tnc::KISS_INIT, &kiss_template(template, band, fast));
+    set_checked(dialog, tnc::KISS_LEAVE, true);
+    set_memo_lines(dialog, tnc::KISS_EXIT, &[]);
+}
+
+/// The page of the lines into KISS and out of it is for a KISS TNC on a serial port only.
+fn hide_kiss_page(form: &mut Control) {
+    if let Some(Kind::TabPage(p)) = form.find_mut(tnc::KISS_PAGE).map(|c| &mut c.kind) {
+        p.tab_visible = false;
+    }
+}
+
 /// The TNC dialog named after the kind of device, with its status.
 fn show_tnc_heading(form: &mut Control, shown: &Shown) {
     let name = shown.class.name();
@@ -1152,6 +1214,17 @@ impl DeviceDialog for TncSettings {
         }
         let checksum = KissChecksum::ALL.iter().position(|&c| c == self.kiss_checksum);
         set_items(form, tnc::CHECKSUM, &checksum_names(), checksum);
+        if kiss {
+            set_items(form, tnc::TEMPLATE, &KISS_TEMPLATES, Some(0));
+            set_items(form, tnc::DATA_BAND, &["A", "B"], Some(0));
+            set_items(form, tnc::AIR_RATE, &KISS_AIR_RATES, Some(0));
+            kiss_template_changed(form);
+            set_memo_lines(form, tnc::KISS_INIT, &self.kiss_init);
+            set_checked(form, tnc::KISS_LEAVE, self.kiss_leave);
+            set_memo_lines(form, tnc::KISS_EXIT, &self.kiss_exit);
+        } else {
+            hide_kiss_page(form);
+        }
         for c in [tnc::KISS_PORT_LABEL, tnc::KISS_PORT] {
             set_visible(form, c, kiss || sixpack);
         }
@@ -1191,6 +1264,11 @@ impl DeviceDialog for TncSettings {
         // (the high ports have none)
         self.kiss_checksum =
             checksum.copied().unwrap_or(self.kiss_checksum).for_port(self.kiss_port);
+        if class == DeviceClass::Kiss {
+            self.kiss_init = memo_lines(dialog, tnc::KISS_INIT);
+            self.kiss_leave = checked(dialog, tnc::KISS_LEAVE).unwrap_or(self.kiss_leave);
+            self.kiss_exit = memo_lines(dialog, tnc::KISS_EXIT);
+        }
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
         self.parameters =
             read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
@@ -1266,6 +1344,7 @@ impl DeviceDialog for DirewolfSettings {
         set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
+        hide_kiss_page(form);
         for name in [tnc::RTS_CTS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM] {
             set_visible(form, name, false);
         }

@@ -1176,3 +1176,45 @@ fn other_failure_is_not_reopened() {
     t.closed();
     assert_eq!(t.serial().opened, 1);
 }
+
+/// A TNC with lines for its command mode: the device opens for layer 2 once it is in KISS, and
+/// its close waits until the TNC has left KISS.
+#[test]
+fn kiss_is_entered_before_the_operation_and_left_after_it() {
+    let (_to_host, host_r) = pipe();
+    let (host_w, mut from_host) = pipe();
+    let (tx, events) = mpsc::channel();
+    let mode = KissMode { init: vec!["KISS ON".into()], leave: true, exit: vec!["TN 0,0".into()] };
+    let p = TncParams { mode, send_params: false, ..TncParams::default() };
+    let mut device = TncDevice::open_link(
+        "KISS test".into(),
+        "KISS:test:0".into(),
+        "test".into(),
+        Box::new(Kiss::new(&p)),
+        Link::new(Box::new(host_r), Box::new(host_w)),
+        EventSink::new(3, tx),
+    );
+    let mut received = move || {
+        let (mut all, mut buf) = (Vec::new(), [0u8; 256]);
+        while let Ok(n) = from_host.read(&mut buf)
+            && n > 0
+        {
+            all.extend_from_slice(&buf[..n]);
+        }
+        all
+    };
+    let begun = Instant::now();
+    loop {
+        match events.recv_timeout(Duration::from_secs(10)).expect("event").event {
+            DeviceEvent::Opened { .. } => break,
+            DeviceEvent::Frame(f) => panic!("{f:?}"),
+            _ => {}
+        }
+    }
+    assert!(begun.elapsed() >= Duration::from_secs(2), "{:?}", begun.elapsed());
+    assert_eq!(received(), b"\xC0\xFF\xC0\rKISS ON\r");
+    device.close();
+    assert_eq!(received(), b"\xC0\xFF\xC0TN 0,0\r");
+    let last = events.try_iter().last().map(|e| e.event);
+    assert_eq!(last, Some(DeviceEvent::Closed));
+}
