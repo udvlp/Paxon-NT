@@ -28,6 +28,8 @@ const SEND_POLL: Duration = Duration::from_millis(50);
 const IDLE_POLL: Duration = Duration::from_secs(1);
 /// Frames waiting or unacknowledged below which a sending transfer gets more to send.
 const SEND_WINDOW: usize = 7;
+/// How long the end of a connection waits for the report on a 7Plus file.
+const DECODE_WAIT: Duration = Duration::from_millis(500);
 
 type Started = std::io::Result<(Box<dyn Transfer>, Output)>;
 
@@ -42,6 +44,9 @@ enum State {
     Running(Box<dyn Transfer>),
     /// The transfer has ended for the user; the rest of the file still arrives.
     Draining(Drain),
+    /// The transfer has ended; its file is being decoded ([`TransferProtocol::decode`]), and
+    /// what is received waits for the report.
+    Decoding,
     Idle,
 }
 
@@ -67,6 +72,8 @@ pub struct TransferProtocol {
     work: Option<Receiver<WorkDone>>,
     /// The work is storing the received file ([`Work::Combine`]).
     storing: bool,
+    /// The outcomes of decoding the received 7Plus files.
+    decoding: Option<Receiver<Vec<transfer::SevenPlusOutcome>>>,
 }
 
 /// The text of a notice that is one sentence of its own, as it also goes to a remote terminal.
@@ -242,6 +249,7 @@ impl TransferProtocol {
             stop: Arc::new(AtomicBool::new(false)),
             work: None,
             storing: false,
+            decoding: None,
         }
     }
 
@@ -336,6 +344,7 @@ impl TransferProtocol {
     /// Carries out what the transfer asked for; Done once it has ended.
     fn apply(&mut self, mut out: Output, io: &mut ProtocolIo) -> Flow {
         let work = out.work.take();
+        let mut saved = Vec::new();
         let mut shows_progress = true;
         // the name of a file received, for the status bar, as soon as it is known
         if let State::Running(t) = &self.state {
@@ -409,16 +418,11 @@ impl TransferProtocol {
                     if let Some(n) = p.file_name() {
                         self.file_name = n.to_string_lossy().into_owned();
                     }
-                    let (decode, delete) = {
-                        let s = self.shared.settings();
-                        (s.decode_7plus, s.delete_7plus_parts)
-                    };
-                    if decode && let Some(o) = transfer::decode_7plus(&p, delete) {
-                        io.prompt(&seven_plus_text(&o));
-                    }
+                    saved.push(p);
                 }
             }
         }
+        self.decode(saved);
         let Some(end) = out.end else {
             // after the actions, in a thread: the MD5 of a large file or combining BinSplit
             // parts would hold up the core
@@ -444,6 +448,14 @@ impl TransferProtocol {
             self.wake(io);
             return Flow::Continue;
         }
+        // the report on a 7Plus file comes before the text after it
+        if self.decoding.is_some() {
+            io.set_can_cancel(false);
+            self.pending = end.leftover;
+            self.state = State::Decoding;
+            self.wake(io);
+            return Flow::Continue;
+        }
         // what came after the end belongs to the text stream
         if !end.leftover.is_empty() {
             io.pass_back(&end.leftover);
@@ -451,10 +463,42 @@ impl TransferProtocol {
         Flow::Done
     }
 
+    /// Decodes received 7Plus files in a thread: each reads all parts of its file, which would
+    /// hold up the core. One at a time in the whole program: two would decode the same parts.
+    fn decode(&mut self, files: Vec<std::path::PathBuf>) {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let (decode, delete) = {
+            let s = self.shared.settings();
+            (s.decode_7plus, s.delete_7plus_parts)
+        };
+        if files.is_empty() || !decode {
+            return;
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+            let outcomes = files.iter().filter_map(|p| transfer::decode_7plus(p, delete));
+            let _ = tx.send(outcomes.collect());
+        });
+        self.decoding = Some(rx);
+    }
+
+    /// Reports the files decoded; false while they are not.
+    fn decoded(&mut self, io: &mut ProtocolIo) -> bool {
+        let Some(rx) = &self.decoding else { return true };
+        match rx.try_recv() {
+            Ok(outcomes) => outcomes.iter().for_each(|o| io.prompt(&seven_plus_text(o))),
+            Err(TryRecvError::Empty) => return false,
+            Err(TryRecvError::Disconnected) => {}
+        }
+        self.decoding = None;
+        true
+    }
+
     fn wake(&self, io: &mut ProtocolIo) {
         let d = match &self.state {
             State::Running(t) if t.wants_send_ready() || self.work.is_some() => SEND_POLL,
-            State::Starting(_) | State::Queued(_) => SEND_POLL,
+            State::Starting(_) | State::Queued(_) | State::Decoding => SEND_POLL,
             _ => IDLE_POLL,
         };
         io.wake_in(d);
@@ -487,8 +531,8 @@ impl Protocol for TransferProtocol {
                 self.state = State::Running(t);
                 self.apply(out, io)
             }
-            s @ (State::Starting(_) | State::Queued(_)) => {
-                // the send module reads it once it runs
+            s @ (State::Starting(_) | State::Queued(_) | State::Decoding) => {
+                // the send module reads it once it runs; after decoding it is text
                 self.state = s;
                 self.pending.extend_from_slice(data);
                 Flow::Continue
@@ -527,6 +571,14 @@ impl Protocol for TransferProtocol {
         match std::mem::replace(&mut self.state, State::Idle) {
             State::Queued(job) => self.prepare(job, io),
             State::Idle => return self.after_end(io),
+            State::Decoding => {
+                if self.decoded(io) {
+                    return self.after_end(io);
+                }
+                self.state = State::Decoding;
+                self.wake(io);
+                return Flow::Continue;
+            }
             State::Draining(mut d) => {
                 if d.is_quiet(io.frack(), now) {
                     return Flow::Done;
@@ -607,6 +659,10 @@ impl Protocol for TransferProtocol {
                 io.send(data);
                 true
             }
+            State::Decoding => {
+                io.send(data);
+                true
+            }
             _ => false,
         };
         self.wake(io);
@@ -628,6 +684,7 @@ impl Protocol for TransferProtocol {
                 self.cancel_pending = true;
                 Flow::Continue
             }
+            State::Decoding => self.after_end(io),
             State::Header(_) | State::Draining(_) | State::Idle => Flow::Done,
         }
     }
@@ -654,6 +711,15 @@ impl Protocol for TransferProtocol {
             if storing {
                 let _ = self.apply(out, io);
             }
+        }
+        // decoding is mostly done by now; a long one goes on without a report
+        if let Some(outcomes) =
+            self.decoding.take().and_then(|rx| rx.recv_timeout(DECODE_WAIT).ok())
+        {
+            outcomes.iter().for_each(|o| io.prompt(&seven_plus_text(o)));
+        }
+        if matches!(self.state, State::Decoding) {
+            let _ = self.after_end(io);
         }
         self.state = State::Idle;
     }
