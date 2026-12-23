@@ -667,6 +667,7 @@ dependencies = [
  "libc",
  "serde",
  "serialport",
+ "socket2",
  "soundcard",
  "soundmodem",
  "windows-sys 0.61.2",

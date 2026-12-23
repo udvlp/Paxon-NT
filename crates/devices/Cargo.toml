@@ -30,6 +30,8 @@ soundcard.workspace = true
 hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev"] }
 # the values of the commands and events of the core (paxcore), which go between processes
 serde = { workspace = true, features = ["derive"] }
+# keepalive of the TCP connections to TNC programs
+socket2 = { version = "0.6", features = ["all"] }
 # AGWPE: user, password and the names of the radio ports, texts of a Windows program
 cp1252.workspace = true
 

@@ -261,6 +261,12 @@ pub const DIREWOLF_PORT: u16 = 8001;
 /// name.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// How long a TCP connection to a TNC program is silent before the system asks whether the
+/// other end is still there, and the time between the questions when it does not answer (the
+/// system gives up after about ten).
+const KEEPALIVE: Duration = Duration::from_secs(60);
+const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
+
 /// The address "host:port" of a TNC program; an IPv6 address in brackets, empty without a
 /// host.
 pub fn tcp_address(host: &str, port: u16) -> String {
@@ -276,7 +282,9 @@ pub fn tcp_address(host: &str, port: u16) -> String {
 
 /// Connects to a TNC program over TCP (Direwolf's KISS port, an AGWPE server), trying each address the name
 /// resolves to. A read without bytes returns after `read_timeout`; a write that the program
-/// does not take times out after [`READ_TIMEOUT`] (and `write_all` tries again).
+/// does not take times out after [`READ_TIMEOUT`] (and `write_all` tries again). A computer
+/// that is gone without a word is noticed by the keepalive (`KEEPALIVE`): KISS itself asks
+/// for nothing, so a station that only listens would wait for ever.
 pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError> {
     use std::net::{TcpStream, ToSocketAddrs};
 
@@ -289,6 +297,12 @@ pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError
         match TcpStream::connect_timeout(&a, CONNECT_TIMEOUT) {
             Ok(stream) => {
                 stream.set_nodelay(true).map_err(fail)?;
+                // (a system without it: as before)
+                let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(
+                    &socket2::TcpKeepalive::new()
+                        .with_time(KEEPALIVE)
+                        .with_interval(KEEPALIVE_INTERVAL),
+                );
                 stream.set_read_timeout(Some(read_timeout)).map_err(fail)?;
                 stream.set_write_timeout(Some(READ_TIMEOUT)).map_err(fail)?;
                 let writer = stream.try_clone().map_err(fail)?;
