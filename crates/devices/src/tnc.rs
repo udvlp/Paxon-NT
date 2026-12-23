@@ -25,8 +25,8 @@ use crate::pr430::{self, Pr430};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
 use crate::{
-    DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, OpenError,
-    REOPEN_INTERVAL, StreamError, is_gone,
+    DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, KissChecksum,
+    OpenError, REOPEN_INTERVAL, StreamError, is_gone,
 };
 
 mod protocol;
@@ -122,6 +122,8 @@ pub struct TncParams {
     /// Port of a TNC with several, 0..15 (KISS); the number of the TNC in its ring, 0..6
     /// (6PACK); the radio port of the server, 0 for the first (AGWPE).
     pub kiss_port: u8,
+    /// The checksum of the data frames between computer and TNC (KISS).
+    pub checksum: KissChecksum,
     /// Send TXDELAY and the others to the TNC (KISS).
     pub send_params: bool,
     /// Layer 2 parameters (see [`DEFAULT_AX25_PARAMS`]).
@@ -147,6 +149,7 @@ impl Default for TncParams {
             tx_tail: 3,
             full_duplex: false,
             kiss_port: 0,
+            checksum: KissChecksum::None,
             send_params: true,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
             launch: None,
@@ -228,7 +231,7 @@ impl TncParams {
                 p.full_duplex,
                 p.kiss_port,
                 p.send_params,
-                (&p.launch, &p.sound, &p.login),
+                (p.checksum, &p.launch, &p.sound, &p.login),
             )
         }
         transport(self) != transport(new)

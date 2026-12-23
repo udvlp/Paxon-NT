@@ -696,6 +696,33 @@ fn sixpack_tnc_number() {
     assert_eq!(t.kiss_port, 6);
 }
 
+/// The checksum of a KISS TNC is chosen in its dialog; a port its mark leaves no room for has
+/// none.
+#[test]
+fn kiss_checksum_in_the_dialog() {
+    use crate::forms::tnc_device::id as tnc_id;
+    use config::KissChecksum;
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let tnc = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    config.devices = vec![config::Device::new(config::DeviceKind::Kiss(tnc))];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    for (choice, port, checksum) in
+        [(1, "3", KissChecksum::Smack), (2, "0", KissChecksum::Rmnc), (1, "8", KissChecksum::None)]
+    {
+        select_device(&mut dialog, 0);
+        let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+        assert!(props.find(tnc_id::CHECKSUM).unwrap().visible);
+        crate::controls::set_selected(&mut props, tnc_id::CHECKSUM, Some(choice));
+        crate::controls::set_text(&mut props, tnc_id::KISS_PORT, port);
+        close(&mut d, &mut dialog, &props, DialogResult::Ok);
+        d.apply(&mut dialog, &mut config);
+        let config::DeviceKind::Kiss(t) = &config.devices[0].kind else { panic!("KISS") };
+        assert_eq!(t.kiss_checksum, checksum, "port {port}");
+    }
+}
+
 /// New init and deinit commands of a running hostmode TNC go to it, nothing restarts.
 #[test]
 fn hostmode_init_commands() {

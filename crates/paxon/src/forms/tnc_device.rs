@@ -1,6 +1,6 @@
 //! The properties of a KISS or 6PACK TNC.
 
-use super::dsl::{cancel, check, ctl, edit, label, ok, tab_page, tabs, window};
+use super::dsl::{cancel, check, combo, ctl, edit, label, ok, tab_page, tabs, window};
 use super::shared::AX25_EXTRA_HEIGHT;
 use i18n::Language;
 use i18n::form::tnc_device as t;
@@ -30,6 +30,9 @@ pub mod id {
     pub const RTS_CTS: &str = "rts_cts";
     pub const SEND_PARAMS: &str = "send_params";
     pub const KISS_PORT: &str = "kiss_port";
+    /// KISS only: the checksum between computer and TNC.
+    pub const CHECKSUM_LABEL: &str = "checksum_label";
+    pub const CHECKSUM: &str = "checksum";
     /// Direwolf only: start it when it does not run, the program and its configuration file.
     pub const START_PROGRAM: &str = "start_program";
     pub const PROGRAM_LABEL: &str = "program_label";
@@ -121,10 +124,16 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 146, 169, 17).tab(7),
                 check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 170, 169, 17).tab(8),
                 edit(id::KISS_PORT).numbers().at(290, 168, 40, 21).tab(9),
+                // KISS only, in the place of what follows for Direwolf
+                label(id::CHECKSUM_LABEL, tr(t::CHECKSUM_LABEL))
+                    .transparent()
+                    .focus(id::CHECKSUM)
+                    .at(12, 202, 178, 13),
+                combo(id::CHECKSUM, ComboStyle::DropDownList).at(198, 198, 169, 21).tab(10),
                 // Direwolf only
                 check(id::START_PROGRAM, tr(t::START_PROGRAM))
                     .at(12, 198, 355, 17)
-                    .tab(10)
+                    .tab(11)
                     .hidden(),
                 label(id::PROGRAM_LABEL, tr(t::PROGRAM_LABEL))
                     .transparent()
@@ -136,8 +145,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .focus(id::CONFIG_FILE)
                     .at(198, 220, 169, 13)
                     .hidden(),
-                edit(id::PROGRAM).at(12, 236, 169, 21).tab(11).hidden(),
-                edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(12).hidden(),
+                edit(id::PROGRAM).at(12, 236, 169, 21).tab(12).hidden(),
+                edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(13).hidden(),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),

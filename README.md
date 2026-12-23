@@ -83,7 +83,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   such as the two modems of a TNC3S, or several ports of a multi-port KISS TNC, add one device
   each on the same serial port with its own number; they share the port (with the baud rate
   and handshake of the device that opened it first) and each is a port of its own when
-  connecting.
+  connecting. A KISS TNC that knows a checksum on the serial line (SMACK, or that of RMNC and
+  FlexNet) can use it: a frame that the line damages is then dropped and sent again.
 * **AATiS modems** AS296 and AS607 on the USB (9600 and 4800 baud FSK, 1200 baud AFSK, and
   the two satellite modes 9600/1200 and 1200/9600), without a driver: Paxon NT talks to them as
   USB HID devices, sets mode and TXDELAY, and does layer 2 and the channel access

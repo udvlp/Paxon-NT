@@ -89,6 +89,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   mehrere Ports eines Mehrport-KISS-TNC legt man je ein Gerät an derselben seriellen
   Schnittstelle mit eigener Nummer an; sie teilen sich die Schnittstelle (mit Baudrate und
   Handshake des Geräts, das sie zuerst geöffnet hat) und sind beim Connect je ein eigener Port.
+  Kennt ein KISS-TNC eine Prüfsumme auf der seriellen Leitung (SMACK oder die von RMNC und
+  FlexNet), lässt sie sich einschalten: Ein auf der Leitung beschädigter Rahmen wird dann
+  verworfen und wiederholt.
 * **AATiS-Modems** AS296 und AS607 am USB (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
   beiden Satellitenbetriebsarten 9600/1200 und 1200/9600), ohne Treiber: Paxon NT spricht sie
   als USB-HID-Geräte an, stellt Betriebsart und TXDELAY ein und übernimmt Layer 2 und den

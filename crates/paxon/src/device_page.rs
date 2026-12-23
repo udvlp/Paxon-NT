@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::status_text::StatusText;
 use config::{
     AgwpeSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings,
-    KernelSettings, Pr430Settings, SoundmodemSettings, TncSettings,
+    KernelSettings, KissChecksum, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats};
@@ -1096,6 +1096,12 @@ impl DeviceDialog for KernelSettings {
 /// The number of a 6PACK TNC in its ring at most (stored as the KISS port).
 const MAX_SIXPACK_TNC: i64 = devices::sixpack::MAX_TNCS as i64 - 1;
 
+/// The checksums of a KISS TNC as the dialog names them, in the order of
+/// [`KissChecksum::ALL`].
+fn checksum_names() -> [&'static str; 3] {
+    [i18n::form::tnc_device::CHECKSUM_NONE.text(), "SMACK", "RMNC/FlexNet"]
+}
+
 /// The TNC dialog named after the kind of device, with its status.
 fn show_tnc_heading(form: &mut Control, shown: &Shown) {
     let name = shown.class.name();
@@ -1139,9 +1145,13 @@ impl DeviceDialog for TncSettings {
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
         // TX tail and sending the parameters are KISS only; the KISS port is the number of the
         // TNC in the ring for 6PACK
-        for c in [tnc::TX_TAIL_LABEL, tnc::TX_TAIL, tnc::SEND_PARAMS] {
+        for c in
+            [tnc::TX_TAIL_LABEL, tnc::TX_TAIL, tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM]
+        {
             set_visible(form, c, kiss);
         }
+        let checksum = KissChecksum::ALL.iter().position(|&c| c == self.kiss_checksum);
+        set_items(form, tnc::CHECKSUM, &checksum_names(), checksum);
         for c in [tnc::KISS_PORT_LABEL, tnc::KISS_PORT] {
             set_visible(form, c, kiss || sixpack);
         }
@@ -1177,6 +1187,10 @@ impl DeviceDialog for TncSettings {
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
         let max = if class == DeviceClass::Sixpack { MAX_SIXPACK_TNC } else { 15 };
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, max) as u32;
+        let checksum = selected(dialog, tnc::CHECKSUM).and_then(|i| KissChecksum::ALL.get(i));
+        // (the high ports have none)
+        self.kiss_checksum =
+            checksum.copied().unwrap_or(self.kiss_checksum).for_port(self.kiss_port);
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
         self.parameters =
             read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
@@ -1252,7 +1266,9 @@ impl DeviceDialog for DirewolfSettings {
         set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
-        set_visible(form, tnc::RTS_CTS, false);
+        for name in [tnc::RTS_CTS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM] {
+            set_visible(form, name, false);
+        }
         for name in [
             tnc::START_PROGRAM,
             tnc::PROGRAM_LABEL,

@@ -19,9 +19,10 @@ use std::io::{self, ErrorKind, Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::kiss::{self, FEND, FESC, TFEND, TFESC};
+use crate::kiss::checksum::{FLEX_CHECK, flex_crc};
+use crate::kiss::{self, FEND};
 use crate::tnc::{Link, Output, Pending, Protocol, TncParams};
-use crate::{Detail, DeviceStatus, OpenError};
+use crate::{Detail, DeviceStatus, KissChecksum, OpenError};
 
 /// The USB vendor of the modems.
 pub const VENDOR_ID: u16 = 0x7355;
@@ -68,55 +69,10 @@ pub fn config_report(mode: u32, tx_delay: u8) -> [u8; REPORT] {
     [0x10 | mode_code(mode), tx_delay, tx_delay, 2, 2, tx_delay, 2, FEND]
 }
 
-/// The table of the FlexNet CRC: for each byte 0x0F87 and the constants of its set bits.
-const FLEX_TABLE: [u16; 256] = {
-    const BITS: [u16; 8] = [0x1189, 0x2312, 0x4624, 0x8C48, 0x1081, 0x2102, 0x4204, 0x8408];
-    let mut table = [0u16; 256];
-    let mut i = 0;
-    while i < 256 {
-        let mut v = 0x0F87;
-        let mut bit = 0;
-        while bit < 8 {
-            if i >> bit & 1 == 1 {
-                v ^= BITS[bit];
-            }
-            bit += 1;
-        }
-        table[i] = v;
-        i += 1;
-    }
-    table
-};
-
-/// The FlexNet CRC (RMNC KISS) of `data`, as Linux's `mkiss` computes it. Sent high byte
-/// first after the data; over data and CRC it gives [`FLEX_CHECK`].
-pub fn flex_crc(data: &[u8]) -> u16 {
-    data.iter()
-        .fold(0xFFFF, |crc: u16, &b| (crc << 8) ^ FLEX_TABLE[((crc >> 8) as u8 ^ b) as usize])
-}
-
-/// [`flex_crc`] of a frame with its CRC.
-pub const FLEX_CHECK: u16 = 0x7070;
-
 /// One frame (AX.25 without FCS) as the modem takes it: FEND, the type byte, the frame and the
 /// CRC over both, escaped, FEND.
 pub fn encode(frame: &[u8]) -> Vec<u8> {
-    let mut data = Vec::with_capacity(frame.len() + 3);
-    data.push(TYPE_FLEX);
-    data.extend_from_slice(frame);
-    let crc = flex_crc(&data);
-    data.extend_from_slice(&crc.to_be_bytes());
-    let mut out = Vec::with_capacity(2 * data.len() + 2);
-    out.push(FEND);
-    for b in data {
-        match b {
-            FEND => out.extend_from_slice(&[FESC, TFEND]),
-            FESC => out.extend_from_slice(&[FESC, TFESC]),
-            _ => out.push(b),
-        }
-    }
-    out.push(FEND);
-    out
+    kiss::encode_data(0, KissChecksum::Rmnc, frame)
 }
 
 /// Fills `data` with FEND up to whole reports: FENDs between frames are no frame.
@@ -483,10 +439,6 @@ mod tests {
         assert_eq!(flex_crc(&DRIVER_FRAME[1..17]), 0xE791);
         assert_eq!(flex_crc(&DRIVER_FRAME[1..19]), FLEX_CHECK);
         assert_eq!(encode(&DRIVER_FRAME[2..17]), DRIVER_FRAME);
-        // the first values of mkiss's table
-        assert_eq!(FLEX_TABLE[..4], [0x0F87, 0x1E0E, 0x2C95, 0x3D1C]);
-        assert_eq!(FLEX_TABLE[8..12], [0x83CF, 0x9246, 0xA0DD, 0xB154]);
-        assert_eq!(FLEX_TABLE[16..20], [0x1F06, 0x0E8F, 0x3C14, 0x2D9D]);
     }
 
     #[test]

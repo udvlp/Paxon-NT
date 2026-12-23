@@ -5,7 +5,9 @@
 use std::time::Instant;
 
 use crate::tnc::{Output, Protocol, TncParams};
-use crate::{Detail, DeviceStatus};
+use crate::{Detail, DeviceStatus, KissChecksum};
+
+pub mod checksum;
 
 pub const FEND: u8 = 0xC0;
 pub const FESC: u8 = 0xDB;
@@ -34,9 +36,27 @@ pub const TNC_QUERY: &[u8] = b"TNC:";
 /// One KISS frame for `port` (0..15). The type byte is escaped as well: port 12 gives FEND.
 pub fn encode(port: u8, command: u8, data: &[u8]) -> Vec<u8> {
     debug_assert!(port < 16 && command < 16, "KISS port {port}, command {command}");
+    escape(((port as u32) << 4 | command as u32) as u8, data)
+}
+
+/// One data frame for `port` with `checksum` (a port above its [`KissChecksum::max_port`] has
+/// none).
+pub fn encode_data(port: u8, checksum: KissChecksum, frame: &[u8]) -> Vec<u8> {
+    let checksum = checksum.for_port(port.into());
+    if checksum.is_none() {
+        return encode(port, CMD_DATA, frame);
+    }
+    let mut data = Vec::with_capacity(frame.len() + 3);
+    data.push(port << 4 | checksum::mark(checksum));
+    data.extend_from_slice(frame);
+    checksum::append(checksum, &mut data);
+    escape(data[0], &data[1..])
+}
+
+/// The type byte `kind` and `data`, escaped, between two FEND.
+fn escape(kind: u8, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(2 * data.len() + 4);
     out.push(FEND);
-    let kind = ((port as u32) << 4 | command as u32) as u8;
     for &b in std::iter::once(&kind).chain(data) {
         match b {
             FEND => out.extend_from_slice(&[FESC, TFEND]),
@@ -64,6 +84,9 @@ pub fn init_sequence(p: &TncParams) -> Vec<u8> {
 #[derive(Debug, Clone, Default)]
 pub struct Decoder {
     port: u8,
+    checksum: KissChecksum,
+    /// Frames of our port whose checksum did not fit.
+    damaged: u64,
     frame: Vec<u8>,
     escape: bool,
     overflow: bool,
@@ -72,6 +95,37 @@ pub struct Decoder {
 impl Decoder {
     pub fn new(port: u8) -> Self {
         Decoder { port, ..Default::default() }
+    }
+
+    /// For a TNC that sends its data frames with `checksum`: it is checked and taken off, a
+    /// frame it does not fit is dropped. A frame without its mark still passes (a SMACK TNC
+    /// starts with plain KISS).
+    pub fn with_checksum(port: u8, checksum: KissChecksum) -> Self {
+        Decoder { checksum: checksum.for_port(port.into()), ..Decoder::new(port) }
+    }
+
+    /// Frames of our port dropped for a wrong checksum.
+    pub fn damaged(&self) -> u64 {
+        self.damaged
+    }
+
+    /// The frame that has come, if it is one of our port: its command and what follows the
+    /// type byte.
+    fn whole(&mut self) -> Option<(u8, &[u8])> {
+        if self.overflow || self.frame.len() < 2 {
+            return None;
+        }
+        let kind = self.frame[0];
+        let mark = checksum::mark(self.checksum);
+        // only data frames carry a checksum
+        if mark != 0 && kind == self.port << 4 | mark {
+            if !checksum::fits(self.checksum, &self.frame) {
+                self.damaged += 1;
+                return None;
+            }
+            return Some((CMD_DATA, &self.frame[1..self.frame.len() - 2]));
+        }
+        (kind >> 4 == self.port).then(|| (kind & 0x0F, &self.frame[1..]))
     }
 
     /// Feeds bytes; the data frames of our port (without the type byte) go to `frames`.
@@ -89,8 +143,8 @@ impl Decoder {
     pub fn input_all(&mut self, data: &[u8], mut frames: impl FnMut(u8, Vec<u8>)) {
         for &b in data {
             if b == FEND {
-                if !self.overflow && self.frame.len() > 1 && self.frame[0] >> 4 == self.port {
-                    frames(self.frame[0] & 0x0F, self.frame[1..].to_vec());
+                if let Some((command, f)) = self.whole() {
+                    frames(command, f.to_vec());
                 }
                 self.frame.clear();
                 self.escape = false;
@@ -137,7 +191,8 @@ pub struct Kiss {
 
 impl Kiss {
     pub fn new(params: &TncParams) -> Self {
-        Kiss { params: params.clone(), decoder: Decoder::new(params.kiss_port), direwolf: false }
+        let decoder = Decoder::with_checksum(params.kiss_port, params.checksum);
+        Kiss { params: params.clone(), decoder, direwolf: false }
     }
 
     /// KISS to Direwolf over TCP; `params.port` is the address "host:port".
@@ -148,7 +203,7 @@ impl Kiss {
 
 impl Protocol for Kiss {
     fn start(&mut self, _now: Instant, out: &mut Output) {
-        self.decoder = Decoder::new(self.params.kiss_port);
+        self.decoder = Decoder::with_checksum(self.params.kiss_port, self.params.checksum);
         if self.params.send_params {
             out.write.extend(init_sequence(&self.params));
         }
@@ -160,6 +215,7 @@ impl Protocol for Kiss {
     fn input(&mut self, data: &[u8], _now: Instant, out: &mut Output) {
         let direwolf = self.direwolf;
         let address = &self.params.port;
+        let damaged = self.decoder.damaged();
         self.decoder.input_all(data, |command, f| match command {
             CMD_DATA => out.received(f),
             CMD_SETHARDWARE if direwolf => {
@@ -171,11 +227,14 @@ impl Protocol for Kiss {
             }
             _ => {}
         });
+        if damaged == 0 && self.decoder.damaged() > 0 {
+            out.debug("KISS: Rahmen mit falscher Prüfsumme vom TNC verworfen");
+        }
     }
 
     fn send(&mut self, frames: &[Vec<u8>], _now: Instant, out: &mut Output) {
         for f in frames {
-            out.write.extend(encode(self.params.kiss_port, CMD_DATA, f));
+            out.write.extend(encode_data(self.params.kiss_port, self.params.checksum, f));
         }
     }
 
@@ -340,6 +399,75 @@ mod tests {
         k.start(now, &mut out);
         k.set_dama(true, &mut out);
         assert!(out.write.is_empty());
+    }
+
+    /// A UI frame DJ0PN0 > DE0NT0 "Hi" with both checksums, computed with the table of
+    /// TheFirmware's SMACK (TFKISS.MAC) and that of Linux's `mkiss`.
+    #[test]
+    fn data_frames_with_a_checksum() {
+        let ui: Vec<u8> = vec![
+            0x82, 0xA0, 0xB4, 0x84, 0x62, 0x60, 0xE0, 0x88, 0x8A, 0x40, 0x40, 0x40, 0x40, 0x61,
+            0x03, 0xF0, 0x48, 0x69,
+        ];
+        for (checksum, kind, crc) in
+            [(KissChecksum::Smack, 0x80, [0xDF, 0x48]), (KissChecksum::Rmnc, 0x20, [0xB1, 0xD5])]
+        {
+            let wire = encode_data(0, checksum, &ui);
+            assert_eq!(wire, [&[FEND, kind], &ui[..], &crc, &[FEND]].concat());
+        }
+        // FEND and FESC in the data: the checksum goes over them as they are
+        let special = encode_data(0, KissChecksum::Smack, &[0xC0, 0xDB, 0xDC, 0xDD]);
+        assert_eq!(special, [0xC0, 0x80, 0xDB, 0xDC, 0xDB, 0xDD, 0xDC, 0xDD, 0xD5, 0x7C, 0xC0]);
+    }
+
+    #[test]
+    fn a_wrong_checksum_drops_the_frame() {
+        let now = Instant::now();
+        for (checksum, port) in
+            [(KissChecksum::Smack, 0), (KissChecksum::Smack, 7), (KissChecksum::Rmnc, 0)]
+        {
+            let p = TncParams { kiss_port: port, checksum, ..TncParams::default() };
+            let mut k = Kiss::new(&p);
+            let mut out = Output::default();
+            k.start(now, &mut out);
+            // the parameters go without one
+            assert_eq!(out.write, init_sequence(&p));
+            let f: Vec<u8> = (0..60u8).map(|i| i.wrapping_mul(7)).collect();
+            out.write.clear();
+            k.send(std::slice::from_ref(&f), now, &mut out);
+            let wire = std::mem::take(&mut out.write);
+            k.input(&wire, now, &mut out);
+            assert_eq!(out.frames, std::slice::from_ref(&f), "{checksum:?}, port {port}");
+            // each bit wrong, each byte lost
+            let mut out = Output::default();
+            for i in 2..wire.len() - 1 {
+                for bit in 0..8 {
+                    let mut bad = wire.clone();
+                    bad[i] ^= 1 << bit;
+                    k.input(&bad, now, &mut out);
+                }
+                let mut bad = wire.clone();
+                bad.remove(i);
+                k.input(&bad, now, &mut out);
+            }
+            assert!(out.frames.is_empty(), "{checksum:?}, port {port}");
+            assert_eq!(out.debug.len(), 1, "told once");
+            // the TNC does not use it (yet), or for another port
+            k.input(&encode(port, CMD_DATA, &f), now, &mut out);
+            k.input(&encode_data(port ^ 1, checksum, &f), now, &mut out);
+            assert_eq!(out.frames, [f], "{checksum:?}, port {port}");
+        }
+    }
+
+    /// Its mark leaves no room for the high ports: they go without a checksum.
+    #[test]
+    fn a_checksum_only_on_the_ports_it_leaves() {
+        assert_eq!(encode_data(8, KissChecksum::Smack, b"x"), encode(8, CMD_DATA, b"x"));
+        assert_eq!(encode_data(1, KissChecksum::Rmnc, b"x"), encode(1, CMD_DATA, b"x"));
+        let mut got = Vec::new();
+        Decoder::with_checksum(8, KissChecksum::Smack)
+            .input(&encode(8, CMD_DATA, b"x"), |f| got.push(f));
+        assert_eq!(got, [b"x"]);
     }
 
     #[test]

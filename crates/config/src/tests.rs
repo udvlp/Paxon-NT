@@ -1278,6 +1278,20 @@ ui_destinations = [{ call = "CQ--0", port = "" }, { call = "CQ-0", port = "3" }]
     }
 }
 
+/// The checksum of a KISS TNC is written only when set; a port it leaves no room for has none.
+#[test]
+fn kiss_checksum() {
+    let read = |lines: &str| {
+        let c = Config::from_toml(&format!("[[devices]]\ntype = \"kiss\"\n{lines}")).unwrap();
+        let DeviceKind::Kiss(t) = &c.devices[0].kind else { panic!("{c:?}") };
+        (t.kiss_checksum, c.to_toml().unwrap().contains("kiss_checksum"))
+    };
+    assert_eq!(read(""), (KissChecksum::None, false));
+    assert_eq!(read("kiss_checksum = \"smack\"\nkiss_port = 7\n"), (KissChecksum::Smack, true));
+    assert_eq!(read("kiss_checksum = \"rmnc\"\n"), (KissChecksum::Rmnc, true));
+    assert_eq!(read("kiss_checksum = \"smack\"\nkiss_port = 8\n"), (KissChecksum::None, false));
+}
+
 /// TR-3c: files without the setting receive automatically as before; the choice is kept.
 #[test]
 fn auto_receive_defaults_to_always() {

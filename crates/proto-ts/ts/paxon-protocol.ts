@@ -738,6 +738,11 @@ export interface TncSettings {
 	 * ring, 0..6
 	 */
 	kiss_port?: number;
+	/**
+	 * Checksum of the data frames between computer and TNC (KISS), default none; SMACK leaves
+	 * the KISS ports 0..7, RMNC port 0; written only when set
+	 */
+	kiss_checksum?: KissChecksum;
 	/** Send TX delay and the others to the TNC (KISS), default true */
 	send_params?: boolean;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
@@ -1077,6 +1082,25 @@ export interface Sid {
 	/** Hide received ones in the console, default true */
 	hide_received?: boolean;
 }
+
+/**
+ * The checksum of the data frames between the computer and a KISS TNC: a line that loses or
+ * changes bytes then costs a frame, not a wrong one on the air or in the text. The TNC must
+ * know it; its parameters go without one always.
+ */
+export type KissChecksum =
+	/** Plain KISS */
+	| 'none'
+	/**
+	 * SMACK: CRC-16, announced by the highest bit of the type byte. The TNC sends its frames
+	 * with it too once it has got one.
+	 */
+	| 'smack'
+	/**
+	 * The checksum of RMNC and FlexNet, announced by the type byte 0x20 (in plain KISS that is
+	 * port 2, so only port 0 is used with it).
+	 */
+	| 'rmnc';
 
 /** The forward error correction of the frames the soundmodem sends; it receives all of them. */
 export type SoundmodemFec =

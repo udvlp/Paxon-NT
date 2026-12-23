@@ -491,6 +491,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         tx_tail: byte(t.tx_tail),
         full_duplex: t.full_duplex,
         kiss_port: t.kiss_port.min(15) as u8,
+        checksum: t.kiss_checksum,
         send_params: t.send_params,
         ax25: t.parameters.clone(),
         launch: None,

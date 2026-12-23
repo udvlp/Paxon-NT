@@ -7,6 +7,7 @@
 
 mod binary;
 mod call;
+mod kiss;
 mod signal;
 mod sound;
 mod station;
@@ -14,6 +15,7 @@ mod text;
 
 pub use binary::BinaryProtocol;
 pub use call::{Callsign, NoCallsign, parse_ssid, strip_ssid};
+pub use kiss::KissChecksum;
 pub use signal::{HeardFrame, SignalStats};
 pub use sound::{Announcement, DEFAULT_SOUNDS, Signal, SoundEvent, SoundEventInfo};
 pub use station::{IncomingConnect, StationType};

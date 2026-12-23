@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 pub use paxtypes::{
-    Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, Signal, SoundEvent, StationType,
-    TextKind,
+    Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, KissChecksum, Signal,
+    SoundEvent, StationType, TextKind,
 };
 
 use crate::color::Color;
@@ -653,6 +653,7 @@ impl DeviceKind {
                 t.slot_time = t.slot_time.min(255);
                 t.tx_tail = t.tx_tail.min(255);
                 t.kiss_port = t.kiss_port.min(15);
+                t.kiss_checksum = t.kiss_checksum.for_port(t.kiss_port);
             }
             DeviceKind::Aatis(t) => {
                 if !AATIS_MODES.contains(&t.baudrate) {
@@ -812,6 +813,10 @@ pub struct TncSettings {
     /// Port of a multi-port KISS TNC, 0..15, default 0; for 6PACK the number of the TNC in its
     /// ring, 0..6
     pub kiss_port: u32,
+    /// Checksum of the data frames between computer and TNC (KISS), default none; SMACK leaves
+    /// the KISS ports 0..7, RMNC port 0; written only when set
+    #[serde(skip_serializing_if = "KissChecksum::is_none")]
+    pub kiss_checksum: KissChecksum,
     /// Send TX delay and the others to the TNC (KISS), default true
     pub send_params: bool,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
@@ -830,6 +835,7 @@ impl Default for TncSettings {
             tx_tail: 3,
             full_duplex: false,
             kiss_port: 0,
+            kiss_checksum: KissChecksum::None,
             send_params: true,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }

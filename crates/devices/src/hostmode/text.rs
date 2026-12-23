@@ -189,6 +189,20 @@ fn digit(c: char) -> u8 {
     c.to_digit(10).unwrap_or(0) as u8
 }
 
+/// The frame types as TheFirmware names them, with the count of sequence numbers behind.
+const CONTROLS: [(&str, FrameType, u8); 10] = [
+    ("I", FrameType::I, 2),
+    ("RR", FrameType::Rr, 1),
+    ("RNR", FrameType::Rnr, 1),
+    ("REJ", FrameType::Rej, 1),
+    ("SABM", FrameType::Sabm, 0),
+    ("DISC", FrameType::Disc, 0),
+    ("DM", FrameType::Dm, 0),
+    ("UA", FrameType::Ua, 0),
+    ("FRMR", FrameType::Frmr, 0),
+    ("UI", FrameType::Ui, 0),
+];
+
 /// A monitor header ("1:fm DG1FAZ to DB0DAR-8 via DB0AIS ctl RR4-"); `None` when it is none.
 pub fn monitor_header(text: &str) -> Option<MonitorFrame> {
     if text.chars().count() < 9 {
@@ -215,43 +229,32 @@ pub fn monitor_header(text: &str) -> Option<MonitorFrame> {
         }
         None => rest,
     };
-    // "I32^", "RR4-", "RNR3v", "SABM+", "UI^": the kind, the sequence numbers, the marker of
-    // command and poll/final
-    let ctl: Vec<char> = rest[rest.find("ctl ")? + 4..].chars().collect();
-    let (&first, &second) = (ctl.first()?, ctl.get(1)?);
-    let skip = if first == 'I' {
-        f.kind = FrameType::I;
-        if let [_, rx, tx, ..] = ctl[..] {
-            (f.rx_seq, f.tx_seq) = (digit(rx), digit(tx));
-        }
-        3
+    // "I32^", "RR4-", "RNR3v", "SABM+", "UI^", "FRMR870001-": the kind, the sequence numbers
+    // (of an FRMR its bytes in hex), the marker of command and poll/final. A frame of AX.25
+    // version 1 has no marker without poll or final ("RR4", "UA") and '!' with it
+    let ctl = &rest[rest.find("ctl ")? + 4..];
+    let (kind, numbers) =
+        CONTROLS.iter().find(|(name, ..)| ctl.starts_with(name)).map(|c| (c.1, c.2))?;
+    f.kind = kind;
+    let mut tail = ctl.trim_start_matches(|c: char| c.is_ascii_uppercase()).chars();
+    if numbers > 0 {
+        f.rx_seq = digit(tail.next()?);
+    }
+    if numbers > 1 {
+        f.tx_seq = digit(tail.next()?);
+    }
+    let tail = tail.as_str();
+    let tail = if kind == FrameType::Frmr {
+        tail.trim_start_matches(|c: char| c.is_ascii_hexdigit())
     } else {
-        let (kind, skip, numbered) = match (first, second) {
-            ('R', 'R') => (FrameType::Rr, 3, true),
-            // "RNR3v": the sequence number follows the third letter, as with REJ
-            ('R', 'N') => (FrameType::Rnr, 4, true),
-            ('R', 'E') => (FrameType::Rej, 4, true),
-            ('S', 'A') => (FrameType::Sabm, 4, false),
-            ('D', 'I') => (FrameType::Disc, 4, false),
-            ('D', 'M') => (FrameType::Dm, 2, false),
-            ('U', 'A') => (FrameType::Ua, 2, false),
-            ('F', 'R') => (FrameType::Frmr, 4, false),
-            ('U', 'I') => (FrameType::Ui, 2, false),
-            _ => return None,
-        };
-        f.kind = kind;
-        if numbered && let Some(&n) = ctl.get(skip - 1) {
-            f.rx_seq = digit(n);
-        }
-        skip
+        tail
     };
-    (f.command, f.poll_final) = match ctl.get(skip)? {
-        '+' => (true, true),
-        '-' => (false, true),
-        '^' => (true, false),
+    (f.command, f.poll_final) = match tail.chars().next() {
+        Some('+') => (true, true),
+        Some('-' | '!') => (false, true),
+        Some('^') => (true, false),
         _ => (false, false),
     };
-    let tail: String = ctl[skip + 1..].iter().collect();
     if let Some(i) = tail.find("pid ") {
         let pid: String = tail[i + 4..].chars().take(2).collect();
         f.pid = u8::from_str_radix(&pid, 16).unwrap_or(0);
@@ -382,6 +385,28 @@ mod tests {
 
         assert_eq!(monitor_header("short"), None);
         assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl XX+"), None);
-        assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl UA"), None);
+        // damaged: the name of the frame or its numbers cut off
+        assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl SAB"), None);
+        assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl RR"), None);
+        assert_eq!(monitor_header("fm DL1XYZ to DB0ABC ctl I3"), None);
+    }
+
+    /// Frames of AX.25 version 1: no marker without poll or final, '!' with it. An FRMR has
+    /// its bytes in front of the marker.
+    #[test]
+    fn monitor_headers_of_version_1_and_frmr() {
+        let short = |text: &str| {
+            let f = header(&format!("fm DL1XYZ to DB0ABC ctl {text}"));
+            (f.kind, f.rx_seq, f.tx_seq, f.command, f.poll_final)
+        };
+        assert_eq!(short("UA"), (FrameType::Ua, 0, 0, false, false));
+        assert_eq!(short("RR4"), (FrameType::Rr, 4, 0, false, false));
+        assert_eq!(short("RR4!"), (FrameType::Rr, 4, 0, false, true));
+        assert_eq!(short("SABM!"), (FrameType::Sabm, 0, 0, false, true));
+        assert_eq!(short("I32 pid F0"), (FrameType::I, 3, 2, false, false));
+        assert_eq!(short("FRMR870001-"), (FrameType::Frmr, 0, 0, false, true));
+        assert_eq!(short("FRMR87A00Cv"), (FrameType::Frmr, 0, 0, false, false));
+        assert_eq!(short("DM - 23.12.26 17:00:00"), (FrameType::Dm, 0, 0, false, false));
+        assert!(header("fm DL1XYZ to DB0ABC ctl UA [DAMA]").dama);
     }
 }
