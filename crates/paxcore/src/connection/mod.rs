@@ -150,6 +150,8 @@ pub(crate) struct Connection {
     /// Incoming: send SID and greeting once connected.
     pub send_connect_text: bool,
     pub bin_mode: Option<crate::api::BinaryProtocol>,
+    /// The other station has named itself as Paxon in its SID.
+    paxon: bool,
     pub send_queue: VecDeque<Queued>,
     pub device_queue: VecDeque<Vec<u8>>,
     /// Frames the link has not yet sent or acknowledged.
@@ -217,6 +219,7 @@ impl Connection {
             pactor: false,
             send_connect_text: !outgoing,
             bin_mode: None,
+            paxon: false,
             send_queue: VecDeque::new(),
             device_queue: VecDeque::new(),
             unack: 0,
@@ -268,6 +271,7 @@ impl Connection {
             outgoing: self.outgoing,
             station_type: self.station_type,
             bin_mode: self.bin_mode,
+            paxon: self.paxon,
         }
     }
 
@@ -1232,9 +1236,11 @@ mod tests {
         connect(&mut t, "DL1AAA");
         t.rx(b"{Paxon-3.7-D}\rHallo\r");
         assert_eq!(t.c.bin_mode, Some(crate::api::BinaryProtocol::Didadit));
+        assert!(t.c.info().paxon);
         assert_eq!(t.sent(), b"{Paxon-3.7-?}\r");
         t.rx(b"*** reconnected to DB0ABC\r");
         assert_eq!(t.c.bin_mode, None);
+        assert!(!t.c.info().paxon);
         connect(&mut t, "DL2BBB");
         t.rx(b"{Paxon-3.7-A}\rServus\r");
         assert_eq!(t.c.bin_mode, None);

@@ -114,8 +114,9 @@ pub struct AutoBinSend {
     /// The line being received was longer than that: its end is no control line.
     overlong: bool,
     sending: bool,
-    /// The remote station is a terminal: text typed during the transfer goes to it.
-    remote_terminal: bool,
+    /// Text typed during the transfer goes to the remote station, marked: a terminal with
+    /// Paxon. Any other program would take it for a part of the file.
+    typed_text: bool,
     text_after: Vec<u8>,
     temp_file: Option<TempFile>,
 }
@@ -133,7 +134,7 @@ impl AutoBinSend {
     ) -> std::io::Result<(Session<Self>, Output)> {
         let mut out = Output::default();
         let (mut stream, size, mtime) = job.open_source()?;
-        let remote_terminal = ctx.remote_terminal;
+        let typed_text = ctx.remote_terminal && ctx.remote_paxon;
         let mut s = Session::new(
             ctx,
             Self {
@@ -145,7 +146,7 @@ impl AutoBinSend {
                 buffer: Vec::new(),
                 overlong: false,
                 sending: false,
-                remote_terminal,
+                typed_text,
                 text_after: job.text_after.clone(),
                 temp_file: job.take_temp(),
             },
@@ -249,7 +250,7 @@ impl Machine for AutoBinSend {
     }
 
     fn user_text(&mut self, _core: &mut Core, text: &[u8]) -> Option<Output> {
-        if !self.remote_terminal {
+        if !self.typed_text {
             return None;
         }
         // Each packet starts with 'SP\-' and ends with CR, at most PACK_LEN bytes together.
@@ -558,6 +559,7 @@ mod tests {
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,
+            remote_paxon: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
             frack: 4,
@@ -587,6 +589,7 @@ mod tests {
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,
+            remote_paxon: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
             frack: 4,
@@ -615,6 +618,7 @@ mod tests {
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,
+            remote_paxon: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
             frack: 4,

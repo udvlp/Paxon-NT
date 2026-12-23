@@ -54,9 +54,11 @@ impl Default for Limits {
 pub struct Context {
     /// Callsign of the remote station (names Didadit partial files).
     pub call: String,
-    /// The remote station is a terminal or unknown: status texts
-    /// go to it, and AutoBin text during sending is marked with `SP\-`.
+    /// The remote station is a terminal or unknown: status texts go to it.
     pub remote_terminal: bool,
+    /// The remote station runs Paxon: it knows what only Paxon does (text amid an AutoBIN
+    /// transfer, marked with `SP\-`).
+    pub remote_paxon: bool,
     /// Folder for incomplete files (`Incomplete Files\`).
     pub incomplete_dir: PathBuf,
     /// Folder for received files (`Folders.Reception`).

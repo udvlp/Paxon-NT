@@ -217,6 +217,15 @@ pub(super) struct TextSession {
     connect_lines: u32,
 }
 
+/// What the SID of the other station tells ([`TextSession::scan_sid`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Sid {
+    /// It offers DIDADIT ("D" in the features).
+    pub didadit: bool,
+    /// The station runs Paxon.
+    pub paxon: bool,
+}
+
 /// A piece of received data added to the line ([`TextSession::push`]).
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Piece {
@@ -263,9 +272,8 @@ impl TextSession {
 
     /// Looks for the other station's SID at the start of the received text, also over several
     /// pieces. `t` (not empty) is the piece; with `hide` the SID is taken out of it, and an
-    /// invalid one put back. Returns whether a valid SID is complete, and then whether it
-    /// offers DIDADIT ("D" in the features).
-    pub(super) fn scan_sid(&mut self, t: &mut Vec<u8>, hide: bool) -> Option<bool> {
+    /// invalid one put back. Returns a valid SID once it is complete.
+    pub(super) fn scan_sid(&mut self, t: &mut Vec<u8>, hide: bool) -> Option<Sid> {
         if self.sid_received {
             return None;
         }
@@ -307,7 +315,10 @@ impl TextSession {
             // "{NAME-VERSION-FEATURES}"
             let inner = &sid[1..sid.len() - 1];
             let p = inner.iter().rposition(|&b| b == b'-');
-            return Some(p.is_some_and(|p| inner[p + 1..].contains(&b'D')));
+            return Some(Sid {
+                didadit: p.is_some_and(|p| inner[p + 1..].contains(&b'D')),
+                paxon: inner.starts_with(b"Paxon-"),
+            });
         }
         if hide {
             let mut s = sid;
@@ -473,11 +484,12 @@ impl Connection {
             return None;
         }
         let hide = cx.settings.hide_received_sid;
-        if let Some(didadit) = self.text.scan_sid(&mut t, hide) {
+        if let Some(sid) = self.text.scan_sid(&mut t, hide) {
             if !hide {
                 cx.out.received(&t, self.station_type == StationType::Convers);
             }
-            if didadit {
+            self.paxon = sid.paxon;
+            if sid.didadit {
                 self.bin_mode = Some(crate::api::BinaryProtocol::Didadit);
             }
             t.clear();
@@ -734,6 +746,7 @@ impl Connection {
         // the next station writes as it does, and takes the binary protocol it does
         self.utf8 = false;
         self.bin_mode = None;
+        self.paxon = false;
         true
     }
 
@@ -766,6 +779,7 @@ impl Connection {
         self.station_type = StationType::Digi;
         self.utf8 = false;
         self.bin_mode = None;
+        self.paxon = false;
         true
     }
 }
@@ -781,7 +795,7 @@ mod tests {
         assert_eq!(s.scan_sid(&mut t, true), None);
         assert!(t.is_empty());
         let mut t = b"DH}\rHallo\r".to_vec();
-        assert_eq!(s.scan_sid(&mut t, true), Some(true));
+        assert_eq!(s.scan_sid(&mut t, true), Some(Sid { didadit: true, paxon: true }));
         assert_eq!(t, b"\rHallo\r");
         // only one SID per connection
         let mut t = b"{FBB-7.0-ABFHM$}".to_vec();
@@ -795,7 +809,7 @@ mod tests {
         assert_eq!(s.scan_sid(&mut t, true), None);
         assert_eq!(t, b"{kein SID}\r");
         let mut t = b"{FBB-7.0-ABFHM$}".to_vec();
-        assert_eq!(s.scan_sid(&mut t, false), Some(false));
+        assert_eq!(s.scan_sid(&mut t, false), Some(Sid { didadit: false, paxon: false }));
         assert_eq!(t, b"{FBB-7.0-ABFHM$}");
     }
 

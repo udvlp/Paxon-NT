@@ -38,6 +38,7 @@ fn ctx(root: &Path, call: &str) -> Context {
     Context {
         call: call.into(),
         remote_terminal: false,
+        remote_paxon: false,
         incomplete_dir: root.join("incomplete"),
         reception_dir: root.join("reception"),
         frack: 4,
@@ -706,6 +707,10 @@ fn autobin_sender_text_is_marked() {
     std::fs::write(&src, b"abc").unwrap();
     let mut c = ctx(dir.path(), "X");
     c.remote_terminal = true;
+    // only Paxon knows the mark: for any other program the text would be a part of the file
+    let (mut t, _) = start_send(SendJob::new(&src, Protocol::AutoBin), c.clone()).unwrap();
+    assert!(t.user_text(b"line one\r").is_none());
+    c.remote_paxon = true;
     let (mut t, _) = start_send(SendJob::new(&src, Protocol::AutoBin), c).unwrap();
     let out = t.user_text(b"line one\rline two\r").unwrap();
     assert_eq!(out.packets(), vec![b"SP\\-line one\r".to_vec(), b"SP\\-line two\r".to_vec()]);

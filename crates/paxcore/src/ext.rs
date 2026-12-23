@@ -22,6 +22,8 @@ pub struct ConnectionInfo {
     pub station_type: StationType,
     /// The binary protocol of the other station.
     pub bin_mode: Option<crate::api::BinaryProtocol>,
+    /// The other station runs Paxon, as its SID says.
+    pub paxon: bool,
 }
 
 /// A password prompt of a node or box.
