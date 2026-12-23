@@ -9,8 +9,8 @@ use std::collections::BTreeMap;
 
 use crate::status_text::StatusText;
 use config::{
-    AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings, KernelSettings,
-    Pr430Settings, SoundmodemSettings, TncSettings,
+    AgwpeSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings,
+    KernelSettings, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId};
@@ -24,6 +24,7 @@ use crate::controls::{
 };
 use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
+use crate::forms::agwpe_device::id as agwpe;
 use crate::forms::ax25_page;
 use crate::forms::axudp_device::id as axudp;
 use crate::forms::devices::id as dev;
@@ -60,6 +61,7 @@ const MAX_OUTAGE: i64 = 3600;
 pub enum DeviceClass {
     Sixpack,
     Aatis,
+    Agwpe,
     Axudp,
     Direwolf,
     Hostmode,
@@ -72,9 +74,10 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 10] = [
+    pub const ALL: [DeviceClass; 11] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
+        DeviceClass::Agwpe,
         DeviceClass::Axudp,
         DeviceClass::Direwolf,
         DeviceClass::Hostmode,
@@ -103,6 +106,7 @@ impl DeviceClass {
             DeviceKind::Sixpack(_) => DeviceClass::Sixpack,
             DeviceKind::Aatis(_) => DeviceClass::Aatis,
             DeviceKind::Direwolf(_) => DeviceClass::Direwolf,
+            DeviceKind::Agwpe(_) => DeviceClass::Agwpe,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
@@ -117,6 +121,7 @@ impl DeviceClass {
         match self {
             DeviceClass::Sixpack => "6PACK",
             DeviceClass::Aatis => "AATiS",
+            DeviceClass::Agwpe => "AGWPE",
             DeviceClass::Axudp => "AXUDP",
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
@@ -133,6 +138,7 @@ impl DeviceClass {
         match self {
             DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::default()),
             DeviceClass::Aatis => DeviceKind::Aatis(TncSettings::default()),
+            DeviceClass::Agwpe => DeviceKind::Agwpe(AgwpeSettings::default()),
             DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
             DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
@@ -151,6 +157,7 @@ impl DeviceClass {
             | DeviceClass::Sixpack
             | DeviceClass::Aatis
             | DeviceClass::Direwolf => tnc::FORM,
+            DeviceClass::Agwpe => agwpe::FORM,
             DeviceClass::Axudp => axudp::FORM,
             DeviceClass::Kernel => kernel::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
@@ -352,6 +359,17 @@ fn direwolf_text(d: &DirewolfSettings) -> String {
     if address.is_empty() { "-".into() } else { address }
 }
 
+/// The parameters of AGWPE: the server's address "host:port", and its radio port unless it is
+/// the first ("host:port #2").
+fn agwpe_text(a: &AgwpeSettings) -> String {
+    let address = devices::tnc::tcp_address(&a.host, a.port.clamp(1, 65535) as u16);
+    match a.radio_port {
+        _ if address.is_empty() => "-".into(),
+        0 | 1 => address,
+        n => format!("{address} #{n}"),
+    }
+}
+
 /// The parameters of a soundmodem: the recording device and the mode.
 fn soundmodem_text(s: &SoundmodemSettings) -> String {
     match crate::setup::device_spec(&DeviceKind::Soundmodem(s.clone())) {
@@ -477,6 +495,7 @@ impl DevicePage {
             DeviceKind::Aatis(t) => aatis_text(t),
             DeviceKind::Pr430(p) => pr430_text(p),
             DeviceKind::Direwolf(d) => direwolf_text(d),
+            DeviceKind::Agwpe(a) => agwpe_text(a),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Kernel(k) => k.interface.clone(),
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
@@ -907,6 +926,7 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
         DeviceKind::Pr430(p) => p,
         DeviceKind::Direwolf(d) => d,
+        DeviceKind::Agwpe(a) => a,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Kernel(k) => k,
         DeviceKind::Soundmodem(s) => s,
@@ -922,6 +942,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(t),
         DeviceKind::Pr430(p) => Some(p),
         DeviceKind::Direwolf(d) => Some(d),
+        DeviceKind::Agwpe(a) => Some(a),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Kernel(k) => Some(k),
         DeviceKind::Soundmodem(s) => Some(s),
@@ -1187,6 +1208,31 @@ impl DeviceDialog for DirewolfSettings {
     }
 }
 
+impl DeviceDialog for AgwpeSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, agwpe::STATUS, &shown.status);
+        set_text(form, agwpe::HOST, &self.host);
+        set_text(form, agwpe::TCP_PORT, &self.port.to_string());
+        set_text(form, agwpe::RADIO_PORT, &self.radio_port.to_string());
+        set_text(form, agwpe::USER, &self.user);
+        set_text(form, agwpe::PASSWORD, &self.password);
+        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
+        self.host = text(dialog, agwpe::HOST).unwrap_or_default().trim().to_string();
+        self.port = read_number(dialog, agwpe::TCP_PORT, self.port as i64, 1, 65535) as u32;
+        let max = config::AGWPE_MAX_RADIO_PORT as i64;
+        self.radio_port =
+            read_number(dialog, agwpe::RADIO_PORT, self.radio_port as i64, 1, max) as u32;
+        self.user = text(dialog, agwpe::USER).unwrap_or_default().trim().to_string();
+        // (a password may begin or end with a space)
+        self.password = text(dialog, agwpe::PASSWORD).unwrap_or_default();
+        self.parameters =
+            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+    }
+}
+
 /// The ways of keying the transmitter, in the order of the PTT list.
 const PTT_METHODS: [config::PttMethod; 4] = [
     config::PttMethod::None,
@@ -1409,6 +1455,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&t.parameters),
         DeviceKind::Pr430(p) => Some(&p.parameters),
         DeviceKind::Direwolf(d) => Some(&d.parameters),
+        DeviceKind::Agwpe(a) => Some(&a.parameters),
         DeviceKind::Kernel(k) => Some(&k.parameters),
         DeviceKind::Soundmodem(s) => Some(&s.parameters),
         _ => None,
@@ -1565,6 +1612,7 @@ mod device_class_tests {
         let all = [
             "6PACK",
             "AATiS",
+            "AGWPE",
             "AXUDP",
             "Direwolf",
             "Hostmode",
@@ -1597,7 +1645,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 7);
+        assert_eq!(forms.len(), 8);
     }
 }
 
@@ -1715,6 +1763,62 @@ mod pr430_tests {
         let mut e = d.clone();
         e.kiss_port = 2;
         assert!(needs_restart(&kind, &DeviceKind::Direwolf(e)));
+    }
+
+    /// The AGWPE dialog keeps the server, its radio port and the login, limits the numbers and
+    /// hides the password; the device logs in only with a user. Another server, radio port or
+    /// login opens the connection again, other layer 2 parameters do not.
+    #[test]
+    fn the_agwpe_dialog_keeps_the_server_and_the_login() {
+        let build = crate::forms::by_name(agwpe::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let mut a = AgwpeSettings::default();
+        let shown = Shown {
+            class: DeviceClass::Agwpe,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
+        a.show(&mut form, &shown);
+        assert_eq!(text(&form, agwpe::HOST).as_deref(), Some("localhost"));
+        assert_eq!(text(&form, agwpe::TCP_PORT).as_deref(), Some("8000"));
+        assert_eq!(text(&form, agwpe::RADIO_PORT).as_deref(), Some("1"));
+        assert_eq!(agwpe_text(&a), "localhost:8000");
+        let password = form.find(agwpe::PASSWORD).expect("password");
+        assert!(
+            matches!(&password.kind, widgets::widget::Kind::Edit(e) if e.password_char.is_some())
+        );
+        let spec =
+            |a: &AgwpeSettings| match crate::setup::device_spec(&DeviceKind::Agwpe(a.clone())) {
+                Some(crate::ports::DeviceSpec::Tnc(devices::tnc::TncKind::Agwpe, p)) => p,
+                _ => panic!("no AGWPE device"),
+            };
+        assert_eq!((spec(&a).kiss_port, spec(&a).login), (0, None));
+
+        set_text(&mut form, agwpe::HOST, " pi.local ");
+        set_text(&mut form, agwpe::TCP_PORT, "70000");
+        set_text(&mut form, agwpe::RADIO_PORT, "2");
+        set_text(&mut form, agwpe::USER, " dl1abc ");
+        set_text(&mut form, agwpe::PASSWORD, "geheim ");
+        a.read(&form, DeviceClass::Agwpe, &NO_HARDWARE);
+        assert_eq!((a.host.as_str(), a.port, a.radio_port), ("pi.local", 65535, 2));
+        assert_eq!(agwpe_text(&a), "pi.local:65535 #2");
+        let p = spec(&a);
+        assert_eq!((p.port.as_str(), p.kiss_port), ("pi.local:65535", 1));
+        let login = devices::agwpe::Login { user: "dl1abc".into(), password: "geheim ".into() };
+        assert_eq!(p.login, Some(login));
+
+        let kind = DeviceKind::Agwpe(a.clone());
+        let restarts = |change: fn(&mut AgwpeSettings)| {
+            let mut e = a.clone();
+            change(&mut e);
+            needs_restart(&kind, &DeviceKind::Agwpe(e))
+        };
+        assert!(!restarts(|e| e.parameters = "O 2".into()));
+        assert!(restarts(|e| e.host = "localhost".into()));
+        assert!(restarts(|e| e.radio_port = 1));
+        assert!(restarts(|e| e.password.clear()));
     }
 
     /// The soundmodem dialog: the system's default as the first device, the mode, the PTT with

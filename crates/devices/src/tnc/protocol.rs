@@ -1,11 +1,11 @@
 //! The protocol between host and a TNC that sends frames, without I/O: what each step
 //! produced ([`Output`]) and the steps ([`Protocol`]), implemented by KISS, 6PACK, the PR430,
-//! the AATiS modems and the soundmodem. The device thread of [`super`] drives it.
+//! the AATiS modems, AGWPE and the soundmodem. The device thread of [`super`] drives it.
 
 use std::time::{Duration, Instant};
 
 use crate::line::Peers;
-use crate::{Detail, DeviceStatus};
+use crate::{AgwpeFault, Detail, DeviceStatus};
 
 /// What a protocol step produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub struct Output {
     pub status: Option<(DeviceStatus, Detail)>,
     /// Notes for the debug log.
     pub debug: Vec<String>,
+    /// The connection is of no use: the device thread closes it and opens it again (AGWPE).
+    pub failed: Option<AgwpeFault>,
 }
 
 impl Output {

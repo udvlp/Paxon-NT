@@ -250,7 +250,7 @@ fn kinds_on(system: &str) -> Vec<String> {
     let kernel: &[&str] = if system == "linux" { &["Kernel-AX.25"] } else { &[] };
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
+        &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
         kernel,
         flexnet,
         &["PR430", "Soundmodem"],
@@ -289,7 +289,8 @@ fn adding_a_device_starts_it() {
     assert_eq!(add.name, add_dev::FORM);
     // (a core that has not told its system: that of the window)
     assert_eq!(classes(&add), kinds_on(std::env::consts::OS));
-    crate::device_page::select_class(&mut add, 2);
+    let axudp = classes(&add).iter().position(|c| c == "AXUDP").expect("AXUDP offered");
+    crate::device_page::select_class(&mut add, axudp);
     close(&mut d, &mut dialog, &add, DialogResult::Ok);
     assert_eq!(device_rows(&dialog), 2);
     // nothing applied yet

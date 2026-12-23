@@ -15,7 +15,7 @@
  * changed). Client and core connect only with the same version; the app also one ahead, and
  * one behind where the core keeps that version's messages (K-2, `paxon_core::dialect::prev`).
  */
-export const VERSION = 2;
+export const VERSION = 3;
 /** The first 4 bytes of the prelude: `PXNT`. */
 export const MAGIC = new Uint8Array([0x50, 0x58, 0x4e, 0x54]);
 /** The prelude: `PXNT`, the protocol version (u16 BE), the role (u16 BE). */
@@ -438,6 +438,11 @@ export type DeviceKind =
 	/** The software TNC Direwolf, KISS over TCP; Paxon runs AX.25 */
 	| ({ type: 'direwolf' } & DirewolfSettings)
 	/**
+	 * The AGW Packet Engine or another program with its TCP interface, raw frames; Paxon
+	 * runs AX.25
+	 */
+	| ({ type: 'agwpe' } & AgwpeSettings)
+	/**
 	 * An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
 	 * packet socket; Paxon runs AX.25
 	 */
@@ -811,6 +816,25 @@ export interface DirewolfSettings {
 	program?: string;
 	/** Its configuration file (passed with `-c`), empty: Direwolf looks for its own */
 	config_file?: string;
+}
+
+/**
+ * The AGW Packet Engine, or another program that offers its TCP interface (Direwolf, UZ7HO's
+ * soundmodem). The timing of the transmitter is the server's.
+ */
+export interface AgwpeSettings {
+	/** Computer the server runs on, name or address, default "localhost" */
+	host?: string;
+	/** Its TCP port, 1..65535, default 8000 */
+	port?: number;
+	/** Radio port of the server as it counts them ("Port1"), 1..100, default 1 */
+	radio_port?: number;
+	/** User for a server that asks for a login, empty: none */
+	user?: string;
+	/** Password of the user (the interface sends it as it is) */
+	password?: string;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /** An AX.25 interface of the Linux kernel. */

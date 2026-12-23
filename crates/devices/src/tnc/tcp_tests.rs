@@ -92,3 +92,104 @@ fn direwolf_over_tcp() {
     assert_eq!(read_n(&mut s, QUERY.len()), QUERY);
     device.close();
 }
+
+/// A message from the client to the made-up AGWPE server: radio port, kind, data.
+fn agwpe_message(s: &mut TcpStream) -> (u8, u8, Vec<u8>) {
+    let header = read_n(s, agwpe::HEADER_LEN);
+    let len = u32::from_le_bytes(header[28..32].try_into().unwrap()) as usize;
+    (header[0], header[4], read_n(s, len))
+}
+
+/// The client that connects next, after the start of the interface: login, the question for
+/// the radio ports, raw frames on.
+fn agwpe_client(l: &TcpListener) -> TcpStream {
+    let (mut s, _) = l.accept().unwrap();
+    let (port, kind, data) = agwpe_message(&mut s);
+    assert_eq!((port, kind, data.len()), (0, agwpe::LOGIN, 510));
+    assert!(data.starts_with(b"DL1ABC\0") && data[255..].starts_with(b"geheim\0"));
+    assert_eq!(agwpe_message(&mut s), (0, agwpe::PORTS, Vec::new()));
+    assert_eq!(agwpe_message(&mut s), (0, agwpe::RAW_ON, Vec::new()));
+    s
+}
+
+/// The next error of the device: the cause it opens the connection again for.
+fn reopened_for(events: &Receiver<DeviceMessage>) -> Detail {
+    wait(events, |e| match e {
+        DeviceEvent::Status { status: DeviceStatus::Error, detail: Detail::Reopening(cause) } => {
+            Some((**cause).clone())
+        }
+        _ => None,
+    })
+}
+
+/// AGWPE over TCP against a server made up here: logged in and asked for its radio ports, the
+/// device is ready with the name of its own, carries frames both ways (also cut into pieces)
+/// and connects again, with the whole start, when the server ends the connection, sends
+/// something else than the interface or lacks the radio port.
+#[test]
+fn agwpe_over_tcp() {
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = l.local_addr().unwrap().to_string();
+    let p = TncParams {
+        port: address.clone(),
+        kiss_port: 1,
+        login: Some(agwpe::Login { user: "DL1ABC".into(), password: "geheim".into() }),
+        ..TncParams::default()
+    };
+    let (tx, events) = mpsc::channel();
+    let open = {
+        let a = address.clone();
+        move || open_tcp(&a, READ_TIMEOUT)
+    };
+    let pause = Duration::from_millis(50);
+    let mut device = TncDevice::open_with(TncKind::Agwpe, p, EventSink::new(7, tx), pause, open);
+
+    let ready = |s: &mut TcpStream| {
+        s.write_all(&agwpe::encode(0, agwpe::PORTS, b"2;Port1 VHF;Port2 UHF;\0")).unwrap();
+        let expect = format!("Port2 UHF, {address}");
+        wait(&events, |e| match e {
+            DeviceEvent::Status { status: DeviceStatus::Ready, detail: Detail::Text(t) } => {
+                (*t == expect).then_some(())
+            }
+            _ => None,
+        });
+    };
+    let mut s = agwpe_client(&l);
+    ready(&mut s);
+
+    let f = vec![0x40; 16];
+    assert!(device.send(vec![f.clone()]));
+    let mut data = vec![0x10];
+    data.extend(&f);
+    assert_eq!(agwpe_message(&mut s), (1, agwpe::RAW_FRAME, data));
+    // a frame of another radio port, then one of ours in pieces
+    let received = vec![0x42; 16];
+    s.write_all(&agwpe::encode_frame(0, &[0x44; 16])).unwrap();
+    for piece in agwpe::encode_frame(1, &received).chunks(20) {
+        s.write_all(piece).unwrap();
+        s.flush().unwrap();
+        thread::sleep(Duration::from_millis(20));
+    }
+    let got = wait(&events, |e| match e {
+        DeviceEvent::Frame(g) => Some(g.clone()),
+        _ => None,
+    });
+    assert_eq!(got, received);
+
+    // the server ends the connection
+    drop(s);
+    assert!(matches!(reopened_for(&events), Detail::Stream(_)));
+    let mut s = agwpe_client(&l);
+    ready(&mut s);
+
+    // no AGWPE: a length out of all proportion
+    s.write_all(&[0xFF; 50]).unwrap();
+    let fault = |f| Detail::Stream(crate::StreamFault::Agwpe(f));
+    assert_eq!(reopened_for(&events), fault(crate::AgwpeFault::OutOfStep));
+    let mut s = agwpe_client(&l);
+    s.write_all(&agwpe::encode(0, agwpe::PORTS, b"1;Port1 VHF;")).unwrap();
+    assert_eq!(reopened_for(&events), fault(crate::AgwpeFault::NoRadioPort(2)));
+    let mut s = agwpe_client(&l);
+    ready(&mut s);
+    device.close();
+}

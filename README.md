@@ -105,6 +105,13 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (the program, by default `direwolf` on the PATH, and its configuration file, passed with
   `-c`), at most once a minute, on Windows in a console window of its own; Direwolf keeps
   running when Paxon NT ends. Other programs that offer KISS over TCP work the same way.
+* **AGWPE** (new: not yet tried with a real server): the AGW Packet Engine, or another program
+  with its TCP interface: computer and TCP port (default `localhost:8000`), the radio port of
+  the server as it counts them (from 1), and user and password for a server that asks for a
+  login (the interface sends them unencrypted). Only raw frames go through it: layer 2 runs in
+  Paxon NT as with KISS, not in the server, which keys the transmitter and does the channel
+  access with its own timing. While the server does not run or does not answer, Paxon NT tries
+  to connect every 5 seconds; the status says why.
 * **Kernel-AX.25** (Linux only, experimental: not yet tried on a real interface): an AX.25
   interface of the Linux kernel (`ax0` of `kissattach`, `sp0` of 6pack, `bpq0`, `scc0`, …), so
   that every radio driver of the kernel serves Paxon NT and other programs (a node, a BBS,
@@ -172,8 +179,9 @@ choose: the check for new versions.
   Wayland
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
-  hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AXUDP remote station,
-  an AX.25 interface of the Linux kernel, or a sound card with a radio interface
+  hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AGWPE server, an
+  AXUDP remote station, an AX.25 interface of the Linux kernel, or a sound card with a radio
+  interface
 * For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
   for `gpg` in `Program Files\GnuPG\bin` and on the path.
 
@@ -329,7 +337,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams, the journal of the consoles |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, Kernel-AX.25, soundmodem, hostmode, FlexNet |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, Kernel-AX.25, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |

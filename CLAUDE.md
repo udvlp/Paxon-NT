@@ -128,8 +128,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `paxcore` – Paxon without UI: ports, connections, channels, text streams. Runs in its own
   thread (`CoreHandle::spawn`); the UI sends `Command`s and receives `Event`s, a waker
   (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, KISS,
-  6PACK; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs, FlexNet;
-  layer 2 in the device). `Command::AddPort` names the device as the settings describe it
+  6PACK, AGWPE; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs,
+  FlexNet; layer 2 in the device). `Command::AddPort` names the device as the settings describe it
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
   plug in through the `Extensions` trait, implemented in `paxon-core/src/ext.rs` (runs in the core
@@ -157,11 +157,12 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
-  TCP), Linux kernel AX.25 interfaces (`kernel`: raw frames through an `AF_PACKET` socket,
-  Linux only; untested on a real interface so far), the soundmodem (`soundmodem`: a TNC kind
+  TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
+  core; untested with a real server so far), Linux kernel AX.25 interfaces (`kernel`: raw
+  frames through an `AF_PACKET` socket, Linux only; untested on a real interface so far), the soundmodem (`soundmodem`: a TNC kind
   whose link is the sound card, samples as 16-bit LE bytes; PTT in `ptt`: RTS/DTR, CM108
   GPIO), hostmode, FlexNet.
-  Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`); I/O runs in
+  Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`, `agwpe`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
 - `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, FX.25 and
   IL2P (`rs`: Reed-Solomon; FX.25 and IL2P checked against the vectors of their published

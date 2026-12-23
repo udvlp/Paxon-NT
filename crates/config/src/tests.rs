@@ -964,11 +964,27 @@ fn soundmodem_in_the_file() {
 }
 
 #[test]
+fn agwpe_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"agwpe\"\nhost = \"pi.local\"\n\
+        port = 0\nradio_port = 0\nuser = \"dl1abc\"\npassword = \"a#b\"\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Agwpe(a) = &kind else { panic!("{:?}", c.devices) };
+    assert_eq!((a.host.as_str(), a.port, a.radio_port), ("pi.local", 8000, 1));
+    assert_eq!((a.user.as_str(), a.password.as_str()), ("dl1abc", "a#b"));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c2.devices);
+}
+
+#[test]
 fn unknown_device_type_is_skipped_and_reported() {
     // entries that cannot be read at all: no table, a kind not known, no kind
     let text = "version = 1\nmy_calls = [{ call = \"DL1ABC\" }, 7]\n\n\
         [[devices]]\ntype = \"kiss\"\nport = \"COM3\"\n\n\
-        [[devices]]\ntype = \"agwpe\"\nhost = \"localhost\"\n\n\
+        [[devices]]\ntype = \"tfwin\"\nhost = \"localhost\"\n\n\
         [[devices]]\nhost = \"x\"\n\n\
         [[devices]]\ntype = \"flexnet\"\n";
     assert!(Config::from_toml(text).is_err());
@@ -978,7 +994,7 @@ fn unknown_device_type_is_skipped_and_reported() {
     assert_eq!(c.my_calls, vec![MyCall { call: "DL1ABC".into(), ssids: vec![0] }]);
     let sections: Vec<&str> = warnings.iter().map(|w| w.section.as_str()).collect();
     assert_eq!(sections, ["my_calls[2]", "devices[2]", "devices[3]"]);
-    assert!(warnings[1].error.contains("agwpe"), "{}", warnings[1]);
+    assert!(warnings[1].error.contains("tfwin"), "{}", warnings[1]);
 }
 
 const BAD_VALUES_IN_LISTS: &str = r##"version = 1

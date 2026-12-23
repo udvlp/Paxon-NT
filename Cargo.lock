@@ -660,6 +660,7 @@ dependencies = [
 name = "devices"
 version = "4.0.4047"
 dependencies = [
+ "cp1252",
  "devices",
  "flexnet-api",
  "hidapi",

@@ -788,6 +788,45 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     a.stop_core();
 }
 
+/// An app that still speaks the protocol version before the core's is served in it: it hears
+/// that a newer version is due and which later commands the core reads, and its commands are
+/// answered (K-2).
+#[test]
+fn an_app_of_the_version_before_is_served() {
+    use proto::stream::connect_with;
+    use proto::{Hello, Role, ToClient, ToCore};
+
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("V"), "TEST8", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    let mut a = Window::open(&s);
+    a.link().send(Command::AddClient { request: RequestId(1), name: "phone".into() });
+    let key = match a.wait("the key", |e| matches!(e, Event::Clients { .. })) {
+        Event::Clients { key: Some(key), .. } => proto::Key::from_text(&key).unwrap(),
+        e => panic!("{e:?}"),
+    };
+    let address = a.link().link_state().unwrap().address;
+    let before = paxon_core::dialect::prev::VERSION.expect("a version before");
+    let (_socket, r, w) = proto::ws::dial(&address, WAIT).unwrap();
+    let hello = Hello { name: "phone".into(), ..Hello::default() };
+    let app = connect_with(before, r, w, Role::App, ("phone", &key), &hello).unwrap();
+    assert_eq!((app.version, app.hello.protocol), (before, proto::VERSION));
+    assert!(app.hello.knows.iter().any(|k| k == "SendTextKey"), "{:?}", app.hello.knows);
+    let (mut sender, mut receiver) = (app.sender, app.receiver);
+    let command = Command::Snapshot { request: RequestId(7) };
+    sender.send(&ToCore::Command { command }).unwrap();
+    loop {
+        if let ToClient::Event { event: Event::Snapshot { request, .. }, .. } =
+            receiver.receive::<ToClient<Event>>().expect("an answer")
+        {
+            assert_eq!(request, RequestId(7));
+            break;
+        }
+    }
+    a.stop_core();
+}
+
 /// A window on another computer stays when the core there ends without its asking (stopped
 /// there, to be updated by hand): it is told that the core may come back, sees the
 /// connection lost and connects again once the core runs again.

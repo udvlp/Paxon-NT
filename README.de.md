@@ -113,6 +113,14 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   übergeben mit `-c`), höchstens einmal je Minute, unter Windows in einem eigenen
   Konsolenfenster; Direwolf läuft weiter, wenn Paxon NT endet. Andere Programme, die KISS über
   TCP anbieten, gehen genauso.
+* **AGWPE** (neu: noch nicht an einem echten Server ausprobiert): die AGW Packet Engine oder
+  ein anderes Programm mit ihrer TCP-Schnittstelle: Rechner und TCP-Port (vorgegeben
+  `localhost:8000`), der Funkport des Servers nach dessen Zählung (ab 1) sowie Benutzer und
+  Passwort für einen Server, der eine Anmeldung verlangt (die Schnittstelle überträgt sie
+  unverschlüsselt). Darüber gehen nur rohe Rahmen: Layer 2 läuft in Paxon NT wie bei KISS,
+  nicht im Server; der tastet den Sender und übernimmt den Kanalzugriff mit seinen eigenen
+  Zeiten. Solange der Server nicht läuft oder nicht antwortet, versucht Paxon NT alle 5
+  Sekunden, sich zu verbinden; der Status nennt den Grund.
 * **Kernel-AX.25** (nur Linux, experimentell: noch nicht an einem echten Interface
   ausprobiert): ein AX.25-Interface des Kernels (`ax0` von `kissattach`, `sp0` von 6pack,
   `bpq0`, `scc0`, …), sodass jeder Funktreiber des Kernels Paxon NT bedient und andere
@@ -185,9 +193,9 @@ die du entscheidest: der Suche nach neuen Versionen.
   oder Wayland
 * Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
-  Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, eine
-  AXUDP-Gegenstation, ein AX.25-Interface des Linux-Kernels oder eine Soundkarte mit
-  Funkgeräte-Interface
+  Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
+  AGWPE-Server, eine AXUDP-Gegenstation, ein AX.25-Interface des Linux-Kernels oder eine
+  Soundkarte mit Funkgeräte-Interface
 * Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
   sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
 
@@ -353,7 +361,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme, das Journal der Konsolen |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
-| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, Kernel-AX.25, Soundmodem, Hostmode, FlexNet |
+| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Kernel-AX.25, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |

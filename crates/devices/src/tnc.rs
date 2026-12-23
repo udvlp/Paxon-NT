@@ -1,9 +1,9 @@
 //! TNCs that only key the transmitter and do HDLC: KISS, 6PACK and the PR430 transceiver on a
-//! serial port, the AATiS modems on the USB, Direwolf (KISS over TCP), the soundmodem (the
-//! sound card). Paxon runs layer 2 itself; this module adds the serial port, the TCP
+//! serial port, the AATiS modems on the USB, Direwolf (KISS over TCP), AGWPE servers (over TCP),
+//! the soundmodem (the sound card). Paxon runs layer 2 itself; this module adds the serial port, the TCP
 //! connection, the settings and the device thread that drives a [`Protocol`]
 //! ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`], [`crate::pr430::Pr430`],
-//! [`crate::aatis::Aatis`], [`crate::soundmodem::Soundmodem`]).
+//! [`crate::aatis::Aatis`], [`crate::agwpe::Agwpe`], [`crate::soundmodem::Soundmodem`]).
 //!
 //! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
 //! Each protocol step returns what to write, the frames received and a new status ([`Output`]).
@@ -17,6 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::aatis::Aatis;
+use crate::agwpe::{self, Agwpe};
 use crate::kiss::Kiss;
 use crate::launch::{self, Launch, Launcher, Started};
 use crate::line::{self, LineSettings, Peers};
@@ -73,6 +74,10 @@ pub enum TncKind {
     /// ([`tcp_address`]), `kiss_port` its radio channel; the baud rate and RTS/CTS are unused.
     /// Any other program that offers KISS over TCP works as well.
     Direwolf,
+    /// The AGW Packet Engine or another program with its TCP interface ([`crate::agwpe`]):
+    /// `port` is its address "host:port", `kiss_port` its radio port (0 for the first),
+    /// [`TncParams::login`] user and password; the TNC parameters are unused.
+    Agwpe,
     /// The soundmodem: a sound card as the modem ([`crate::soundmodem`]); `baudrate` is the
     /// mode, [`TncParams::sound`] holds the devices and the PTT.
     Soundmodem,
@@ -86,6 +91,7 @@ impl TncKind {
             TncKind::Aatis => "AATiS",
             TncKind::Pr430(_) => "PR430",
             TncKind::Direwolf => "Direwolf",
+            TncKind::Agwpe => "AGWPE",
             TncKind::Soundmodem => "Soundmodem",
         }
     }
@@ -114,7 +120,7 @@ pub struct TncParams {
     pub tx_tail: u8,
     pub full_duplex: bool,
     /// Port of a TNC with several, 0..15 (KISS); the number of the TNC in its ring, 0..6
-    /// (6PACK).
+    /// (6PACK); the radio port of the server, 0 for the first (AGWPE).
     pub kiss_port: u8,
     /// Send TXDELAY and the others to the TNC (KISS).
     pub send_params: bool,
@@ -125,6 +131,8 @@ pub struct TncParams {
     pub launch: Option<Launch>,
     /// The soundmodem: the sound devices, the PTT and the transmit level.
     pub sound: Option<crate::soundmodem::SoundParams>,
+    /// AGWPE: user and password, for a server that asks for them.
+    pub login: Option<agwpe::Login>,
 }
 
 impl Default for TncParams {
@@ -143,6 +151,7 @@ impl Default for TncParams {
             ax25: DEFAULT_AX25_PARAMS.to_string(),
             launch: None,
             sound: None,
+            login: None,
         }
     }
 }
@@ -156,6 +165,10 @@ impl TncParams {
             TncKind::Soundmodem => crate::soundmodem::radio_name(self),
             TncKind::Kiss | TncKind::Sixpack if self.kiss_port > 0 => {
                 format!("{} {} #{}", kind.name(), self.port, self.kiss_port)
+            }
+            // the server counts its radio ports from 1
+            TncKind::Agwpe if self.kiss_port > 0 => {
+                format!("{} {} #{}", kind.name(), self.port, u32::from(self.kiss_port) + 1)
             }
             _ => format!("{} {}", kind.name(), self.port),
         }
@@ -174,6 +187,7 @@ impl TncParams {
             TncKind::Aatis => format!("AATIS:{}", self.port),
             TncKind::Pr430(_) => format!("PR430:{}", self.port),
             TncKind::Direwolf => format!("DIREWOLF:{}:{}", self.port, self.kiss_port),
+            TncKind::Agwpe => format!("AGWPE:{}:{}", self.port, u32::from(self.kiss_port) + 1),
             TncKind::Soundmodem => crate::soundmodem::radio_id(self),
         }
     }
@@ -184,12 +198,12 @@ impl TncParams {
     }
 
     /// Status text when ready, as the device of `kind` has it: the port and the baud rate, the
-    /// modem and its mode (AATiS), the address (Direwolf).
+    /// modem and its mode (AATiS), the address (Direwolf, AGWPE).
     pub fn ready_text_for(&self, kind: TncKind) -> String {
         match kind {
             TncKind::Aatis => crate::aatis::ready_text(self),
             TncKind::Soundmodem => crate::soundmodem::ready_text(self),
-            TncKind::Direwolf => self.port.clone(),
+            TncKind::Direwolf | TncKind::Agwpe => self.port.clone(),
             TncKind::Kiss | TncKind::Sixpack | TncKind::Pr430(_) => self.ready_text(),
         }
     }
@@ -214,8 +228,7 @@ impl TncParams {
                 p.full_duplex,
                 p.kiss_port,
                 p.send_params,
-                &p.launch,
-                &p.sound,
+                (&p.launch, &p.sound, &p.login),
             )
         }
         transport(self) != transport(new)
@@ -261,7 +274,7 @@ pub fn tcp_address(host: &str, port: u16) -> String {
     }
 }
 
-/// Connects to a TNC program over TCP (Direwolf's KISS port), trying each address the name
+/// Connects to a TNC program over TCP (Direwolf's KISS port, an AGWPE server), trying each address the name
 /// resolves to. A read without bytes returns after `read_timeout`; a write that the program
 /// does not take times out after [`READ_TIMEOUT`] (and `write_all` tries again).
 pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError> {
@@ -556,6 +569,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
         TncKind::Aatis => Box::new(Aatis::new(params)),
         TncKind::Pr430(radio) => Box::new(Pr430::new(params, radio)),
         TncKind::Direwolf => Box::new(Kiss::direwolf(params)),
+        TncKind::Agwpe => Box::new(Agwpe::new(params)),
         TncKind::Soundmodem => Box::new(crate::soundmodem::Soundmodem::new(params)),
     }
 }
@@ -641,9 +655,9 @@ impl TncDevice {
     /// is opened again every [`REOPEN_INTERVAL`] (status `Error` with [`Detail::Reopening`]
     /// meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
     /// reports `Opened` and `Ready` again. An AATiS modem is looked for on the USB
-    /// ([`crate::aatis::open`]) and opened again after it was unplugged as well. Direwolf is
-    /// connected to over TCP ([`open_tcp`]); while it does not run, also when the device
-    /// starts, the device tries again every [`REOPEN_INTERVAL`].
+    /// ([`crate::aatis::open`]) and opened again after it was unplugged as well. Direwolf and
+    /// AGWPE servers are connected to over TCP ([`open_tcp`]); while they do not run, also when
+    /// the device starts, the device tries again every [`REOPEN_INTERVAL`].
     pub fn open(kind: TncKind, params: TncParams, events: EventSink) -> Self {
         if kind == TncKind::Aatis {
             let p = params.clone();
@@ -657,6 +671,11 @@ impl TncDevice {
         }
         if kind == TncKind::Direwolf {
             let open = direwolf_open(&params, events.clone());
+            return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
+        }
+        if kind == TncKind::Agwpe {
+            let address = params.port.clone();
+            let open = move || open_tcp(&address, READ_TIMEOUT);
             return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
         }
         let open = {
@@ -885,6 +904,9 @@ fn flush(
     }
     if !o.write.is_empty() {
         write_until(writer, &o.write, || flags.stopped_at(), WRITE_TIMEOUT)?;
+    }
+    if let Some(e) = o.failed {
+        return Err(StreamError::Agwpe(e));
     }
     Ok(())
 }

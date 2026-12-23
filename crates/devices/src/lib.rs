@@ -1,5 +1,5 @@
 //! Devices that carry AX.25: AXUDP, KISS and 6PACK TNCs, the PR430 transceiver, the AATiS
-//! USB modems and the soundmodem (frames), hostmode TNCs and FlexNet (links, layer 2 in the
+//! USB modems, AGWPE servers and the soundmodem (frames), hostmode TNCs and FlexNet (links, layer 2 in the
 //! TNC or the FlexNet kernel).
 //!
 //! Every device runs its I/O in threads of its own. It talks to the rest of the program only
@@ -8,11 +8,12 @@
 //! are AX.25 without flags and FCS, as layer 2 (crate `ax25`) builds and reads them.
 //!
 //! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`kiss`],
-//! [`sixpack`], [`pr430`] and [`aatis`] take bytes and time and return bytes, so they can be
+//! [`sixpack`], [`pr430`], [`aatis`] and [`agwpe`] take bytes and time and return bytes, so they can be
 //! tested without sockets, serial ports or USB. [`axudp::AxudpDevice`] and [`tnc::TncDevice`]
 //! add the threads.
 
 pub mod aatis;
+pub mod agwpe;
 pub mod axudp;
 mod error;
 pub mod fcs;
@@ -38,7 +39,7 @@ use std::time::Duration;
 
 pub use error::{OpenError, StreamError, is_gone};
 pub use status::{
-    Detail, DeviceStatus, FlexFault, FlexStart, KernelFault, ResyncStep, StreamFault,
+    AgwpeFault, Detail, DeviceStatus, FlexFault, FlexStart, KernelFault, ResyncStep, StreamFault,
 };
 
 /// How long a serial device whose port has gone ([`is_gone`]) waits before it opens the port

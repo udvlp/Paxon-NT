@@ -1,12 +1,12 @@
 # The parts of the protocol of crates/proto as bytes in hex (name, bytes). Every line must
 # still be read by the current code; one that is not is a change an older peer cannot follow
 # (raise proto::VERSION). Rewritten by: PAXON_BLESS=1 cargo test -p proto --test golden
-protocol 2
+protocol 3
 
-prelude-core 50584e5400020000
-prelude-desktop 50584e5400020001
-prelude-app 50584e5400020002
-hello a46770726f6772616d68342e302e34303334646e616d6565736861636b656b6e6f77738168536e617073686f746870726f746f636f6c02
+prelude-core 50584e5400030000
+prelude-desktop 50584e5400030001
+prelude-app 50584e5400030002
+hello a46770726f6772616d68342e302e34303334646e616d6565736861636b656b6e6f77738168536e617073686f746870726f746f636f6c03
 to-core-command a2617467436f6d6d616e6467636f6d6d616e6407
 to-core-heartbeat a1617469486561727462656174
 to-client-event a36174654576656e74637365711b0000010000000000656576656e7407

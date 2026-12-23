@@ -26,6 +26,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+#[cfg(not(test))]
+use crate::dialect::prev::Prev;
 use crate::dialect::{Current, Dialect};
 use config::Config;
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
@@ -1253,7 +1255,10 @@ fn serve_client(
     // each client in the messages of its protocol version (K-2)
     match connected.version {
         proto::VERSION => session::<Current>(id, connected, key_name, &peer, closer, tx, times),
-        // (raising proto::VERSION: here the arm of `crate::dialect::prev`, see there)
+        // (raising proto::VERSION: here the arm of `crate::dialect::prev`, see there; the tests
+        // of this module have a made-up version in its place)
+        #[cfg(not(test))]
+        Prev::VERSION => session::<Prev>(id, connected, key_name, &peer, closer, tx, times),
         #[cfg(test)]
         tests::OLD => session::<tests::Old>(id, connected, key_name, &peer, closer, tx, times),
         v => log::error(format_args!("{peer}: no messages of protocol {v}")),
@@ -1541,7 +1546,11 @@ mod tests {
         for n in 1..=3 {
             say(n);
         }
-        let seqs: Vec<u64> = (0..3).map(|_| message(got.receive().unwrap()).unwrap().0).collect();
+        // (the state of the core comes in between)
+        let mut seqs = Vec::new();
+        while seqs.len() < 3 {
+            seqs.extend(message(got.receive().unwrap()).map(|m| m.0));
+        }
         // the one coming back: what comes before its resume waits for it
         let (mut back, mut receiver, run) = join();
         assert_eq!(run, run_id);
@@ -1683,8 +1692,8 @@ mod tests {
         run.join().unwrap();
     }
 
-    /// An update request goes to a window of this computer (the local key) that knows
-    /// `UpdateProgram`, not to a client on another computer nor to an older window.
+    /// An update request goes to a window of this computer (the local key), not to a client on
+    /// another computer.
     #[test]
     fn an_update_request_goes_to_a_window_of_this_computer() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1696,20 +1705,19 @@ mod tests {
         let handle = server.handle();
         let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
         let run = thread::spawn(move || server.run(core));
-        let knows = Hello { knows: vec!["UpdateProgram".into()], ..Hello::default() };
-        let join = |name: &str, hello: &Hello| {
+        let join = |name: &str| {
             let (_s, r, w) = ws(addr);
-            let c = stream::connect(r, w, proto::Role::Desktop, (name, &key), hello).unwrap();
+            let hello = Hello::default();
+            let c = stream::connect(r, w, proto::Role::Desktop, (name, &key), &hello).unwrap();
             let mut receiver = c.receiver;
             let first = receiver.receive::<ToClient<Event>>().unwrap();
             assert!(matches!(first, ToClient::Event { event: Event::Session { .. }, .. }));
             (c.sender, receiver)
         };
-        // a client on another computer and an older window: no one to hand it to
-        let _other = join("laptop", &knows);
-        let _older = join(crate::clients::LOCAL, &Hello::default());
+        // a client on another computer only: no one to hand it to
+        let _other = join("laptop");
         assert!(!to_window(&handle.tx, "4.0.5000", "laptop@192.0.2.1:5"));
-        let (_s, mut window) = join(crate::clients::LOCAL, &knows);
+        let (_s, mut window) = join(crate::clients::LOCAL);
         assert!(to_window(&handle.tx, "4.0.5000", "laptop@192.0.2.1:5"));
         let got = loop {
             if let ToClient::Event { event: Event::UpdateProgram { version, by }, .. } =
@@ -1723,7 +1731,7 @@ mod tests {
         run.join().unwrap();
     }
 
-    /// Each client that knows `CoreState` hears how the core runs when it connects, and again
+    /// Each client hears how the core runs when it connects, and again
     /// when another client comes or goes.
     #[test]
     fn the_clients_hear_how_the_core_runs() {
@@ -1737,10 +1745,10 @@ mod tests {
         let handle = server.handle();
         let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
         let run = thread::spawn(move || server.run(core));
-        let knows = Hello { knows: vec!["CoreState".into()], ..Hello::default() };
-        let join = |hello: &Hello| {
+        let join = || {
             let (s, r, w) = ws(addr);
-            let c = stream::connect(r, w, proto::Role::Desktop, ("laptop", &key), hello).unwrap();
+            let hello = Hello::default();
+            let c = stream::connect(r, w, proto::Role::Desktop, ("laptop", &key), &hello).unwrap();
             (s, c.sender, c.receiver)
         };
         // the next state told, passing over the rest
@@ -1751,12 +1759,12 @@ mod tests {
                 break (run, clients, reach.is_some());
             }
         };
-        let (_s1, _w1, mut first) = join(&knows);
+        let (_s1, _w1, mut first) = join();
         assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 1, true));
-        let (s2, w2, older) = join(&Hello::default());
+        let (s2, w2, second) = join();
         assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 2, true));
         s2.shutdown(Shutdown::Both).unwrap();
-        drop((s2, w2, older));
+        drop((s2, w2, second));
         assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 1, true));
         handle.stop(false);
         run.join().unwrap();

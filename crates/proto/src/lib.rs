@@ -41,4 +41,4 @@ pub use prelude::{MAGIC, PRELUDE_LEN, Prelude, Role, session_version};
 /// renamed or changed, a message removed, a required field added, framing, Noise or encoding
 /// changed). Client and core connect only with the same version; the app also one ahead, and
 /// one behind where the core keeps that version's messages (K-2, `paxon_core::dialect::prev`).
-pub const VERSION: u16 = 2;
+pub const VERSION: u16 = 3;

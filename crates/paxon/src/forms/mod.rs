@@ -5,6 +5,7 @@ use i18n::Language;
 use widgets::{Control, Fonts};
 
 pub mod add_device;
+pub mod agwpe_device;
 pub mod allow_client;
 pub mod axudp_device;
 pub mod callsign;
@@ -87,6 +88,7 @@ pub type Build = fn(Language, &Fonts) -> Control;
 /// All forms by name.
 pub const ALL: &[(&str, Build)] = &[
     (add_device::id::FORM, add_device::build),
+    (agwpe_device::id::FORM, agwpe_device::build),
     (axudp_device::id::FORM, axudp_device::build),
     (callsign::id::FORM, callsign::build),
     (color_dialog::id::FORM, color_dialog::build),

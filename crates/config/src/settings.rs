@@ -628,6 +628,9 @@ pub enum DeviceKind {
     Pr430(Pr430Settings),
     /// The software TNC Direwolf, KISS over TCP; Paxon runs AX.25
     Direwolf(DirewolfSettings),
+    /// The AGW Packet Engine or another program with its TCP interface, raw frames; Paxon
+    /// runs AX.25
+    Agwpe(AgwpeSettings),
     /// An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
     /// packet socket; Paxon runs AX.25
     Kernel(KernelSettings),
@@ -668,6 +671,13 @@ impl DeviceKind {
                 d.slot_time = d.slot_time.min(255);
                 d.tx_tail = d.tx_tail.min(255);
                 d.kiss_port = d.kiss_port.min(15);
+            }
+            DeviceKind::Agwpe(a) => {
+                a.host = a.host.trim().to_string();
+                if !(1..=65535).contains(&a.port) {
+                    a.port = AGWPE_DEFAULT_PORT;
+                }
+                a.radio_port = a.radio_port.clamp(1, AGWPE_MAX_RADIO_PORT);
             }
             DeviceKind::Axudp(a) => {
                 for p in [&mut a.remote_port, &mut a.local_port] {
@@ -878,6 +888,44 @@ impl Default for DirewolfSettings {
             start: false,
             program: "direwolf".into(),
             config_file: String::new(),
+        }
+    }
+}
+
+/// The TCP port of an AGWPE server unless its settings say otherwise.
+pub const AGWPE_DEFAULT_PORT: u32 = 8000;
+
+/// The most radio ports of an AGWPE server.
+pub const AGWPE_MAX_RADIO_PORT: u32 = 100;
+
+/// The AGW Packet Engine, or another program that offers its TCP interface (Direwolf, UZ7HO's
+/// soundmodem). The timing of the transmitter is the server's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgwpeSettings {
+    /// Computer the server runs on, name or address, default "localhost"
+    pub host: String,
+    /// Its TCP port, 1..65535, default 8000
+    pub port: u32,
+    /// Radio port of the server as it counts them ("Port1"), 1..100, default 1
+    pub radio_port: u32,
+    /// User for a server that asks for a login, empty: none
+    pub user: String,
+    /// Password of the user (the interface sends it as it is)
+    pub password: String,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for AgwpeSettings {
+    fn default() -> Self {
+        AgwpeSettings {
+            host: "localhost".into(),
+            port: AGWPE_DEFAULT_PORT,
+            radio_port: 1,
+            user: String::new(),
+            password: String::new(),
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }
 }

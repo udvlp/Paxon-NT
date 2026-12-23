@@ -457,6 +457,7 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
             },
         ),
         DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
+        DeviceKind::Agwpe(a) => (&a.parameters, AirTime::Learn),
         DeviceKind::Kernel(k) => (&k.parameters, AirTime::Learn),
         DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
         _ => return None,
@@ -494,6 +495,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         ax25: t.parameters.clone(),
         launch: None,
         sound: None,
+        login: None,
     };
     match kind {
         DeviceKind::Axudp(a) => Some(DeviceSpec::Axudp(AxudpParams {
@@ -544,6 +546,20 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                     program: d.program.clone(),
                     config: d.config_file.clone(),
                 }),
+                ..TncParams::default()
+            },
+        )),
+        DeviceKind::Agwpe(a) => Some(DeviceSpec::Tnc(
+            TncKind::Agwpe,
+            TncParams {
+                port: devices::tnc::tcp_address(&a.host, a.port.clamp(1, 65535) as u16),
+                // (the server counts its radio ports from 1, the interface from 0)
+                kiss_port: (a.radio_port.clamp(1, config::AGWPE_MAX_RADIO_PORT) - 1) as u8,
+                login: (!a.user.is_empty()).then(|| devices::agwpe::Login {
+                    user: a.user.clone(),
+                    password: a.password.clone(),
+                }),
+                ax25: a.parameters.clone(),
                 ..TncParams::default()
             },
         )),
@@ -898,7 +914,7 @@ mod tests {
         good.devices.push(config::Device::new(DeviceKind::Flexnet));
         let text =
             good.to_toml().unwrap().replace("console_rows = 1250", "console_rows = \"many\"")
-                + "\n[[devices]]\ntype = \"agwpe\"\n";
+                + "\n[[devices]]\ntype = \"tfwin\"\n";
         assert!(text.contains("\"many\""));
         std::fs::write(&file, &text).unwrap();
         let l = load_config(Some(file.clone()), None);
@@ -917,7 +933,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), text, "the file as it was");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "untouched until saved");
         let message = l.report().unwrap();
-        for part in ["paxon.toml.broken", "general.console_rows", "devices[2]", "agwpe"] {
+        for part in ["paxon.toml.broken", "general.console_rows", "devices[2]", "tfwin"] {
             assert!(message.contains(part), "{part}: {message}");
         }
         assert!(l.note.unwrap().contains("general.console_rows"));

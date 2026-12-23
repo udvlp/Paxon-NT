@@ -165,7 +165,7 @@ fn event_kind(e: &Event) -> usize {
 }
 const EVENTS: usize = 45;
 
-/// The commands and events of protocol version 2: a message added later without a new
+/// The commands and events of protocol version 3: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
 /// names it (K-1). A new protocol version takes them here and empties those lists.
 const VERSION_COMMANDS: &[&str] = &[
@@ -214,6 +214,9 @@ const VERSION_COMMANDS: &[&str] = &[
     "Upload",
     "ListFolder",
     "Download",
+    "KeepRunning",
+    "SendTextKey",
+    "TextKeys",
 ];
 const VERSION_EVENTS: &[&str] = &[
     "PortStatus",
@@ -258,13 +261,16 @@ const VERSION_EVENTS: &[&str] = &[
     "Downloaded",
     "StationChanged",
     "SentBy",
+    "UpdateProgram",
+    "CoreState",
+    "TextKeys",
 ];
 
 /// Every message's tag is the `t` it goes with; one that the protocol version does not have
 /// is listed as beyond it (K-1).
 #[test]
 fn messages_beyond_the_version_are_named() {
-    assert_eq!(proto::VERSION, 2, "a new version: update VERSION_COMMANDS/VERSION_EVENTS");
+    assert_eq!(proto::VERSION, 3, "a new version: update VERSION_COMMANDS/VERSION_EVENTS");
     let t = |bytes: Vec<u8>| -> String {
         let v: ciborium::Value = proto::decode(&bytes).unwrap();
         let m = v.into_map().unwrap();
@@ -364,6 +370,16 @@ fn commands() -> Vec<Command> {
         Command::AddPort {
             port: PortId(3),
             device: config::DeviceKind::Flexnet,
+            saved: Vec::new(),
+        },
+        Command::AddPort {
+            port: PortId(4),
+            device: config::DeviceKind::Agwpe(config::AgwpeSettings {
+                radio_port: 2,
+                user: "dl1abc".into(),
+                password: "geheim".into(),
+                ..Default::default()
+            }),
             saved: Vec::new(),
         },
         Command::RemovePort { port: PortId(2) },

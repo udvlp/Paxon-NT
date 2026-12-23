@@ -1,5 +1,5 @@
 //! Whatever a TNC, the network or a hostmode firmware sends, the decoders take it: random
-//! bytes and nearly valid ones into KISS, 6PACK, PR430, AXUDP and the hostmode readers and text
+//! bytes and nearly valid ones into KISS, 6PACK, PR430, AGWPE, AXUDP and the hostmode readers and text
 //! parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
 //! protocol allows, the pieces the bytes arrive in do not change what is decoded, queues
 //! stay bounded.
@@ -7,7 +7,7 @@
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
 use devices::hostmode::{latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
-use devices::{axudp, fcs, kiss, pr430, sixpack};
+use devices::{agwpe, axudp, fcs, kiss, pr430, sixpack};
 use std::time::{Duration, Instant};
 
 /// xorshift64*.
@@ -122,6 +122,45 @@ fn kiss_frames_survive_noise() {
         }
         assert_eq!(got.last(), Some(&frame), "seed {seed}");
     }
+}
+
+/// AGWPE: random bytes, and messages of the interface with some bytes and lengths changed.
+#[test]
+fn agwpe_takes_any_bytes() {
+    let mut frames_seen = 0;
+    for (seed, mut rng, random) in streams(&[0, 1, 4, b'K', b'G']) {
+        let mut data = Vec::new();
+        for _ in 0..rng.below(40) {
+            let kind = rng.pick(&[agwpe::RAW_FRAME, agwpe::RAW_FRAME, agwpe::PORTS, b'U']);
+            let n = rng.below(500);
+            let port = rng.below(2) as u8;
+            let mut m = agwpe::encode(port, kind, &rng.stream(n, b"Port1;", 50));
+            if rng.chance(10) {
+                let at = rng.below(m.len());
+                m[at] ^= 1 << rng.below(8);
+            }
+            data.extend(m);
+        }
+        data.extend(random);
+        let now = Instant::now();
+        let run = |pieces: &[&[u8]]| {
+            let mut a = agwpe::Agwpe::new(&TncParams::default());
+            let mut out = Output::default();
+            a.start(now, &mut out);
+            for piece in pieces {
+                a.input(piece, now, &mut out);
+            }
+            a.service(now, &mut out);
+            out
+        };
+        let whole = run(&[&data]);
+        assert_eq!(whole, run(&rng.pieces(&data)), "seed {seed}: the pieces change the result");
+        for f in &whole.frames {
+            assert!(f.len() <= kiss::MAX_FRAME, "seed {seed}: frame of {} bytes", f.len());
+        }
+        frames_seen += whole.frames.len();
+    }
+    assert!(frames_seen > 100, "the streams hold frames ({frames_seen})");
 }
 
 #[test]

@@ -117,6 +117,30 @@ pub enum StreamFault {
     /// The other end has closed the stream.
     Closed,
     Read(String),
+    /// An AGWPE server is of no use to the device.
+    Agwpe(AgwpeFault),
+}
+
+/// Why the connection to an AGWPE server is given up (and tried again).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgwpeFault {
+    /// The server does not answer: it has gone, or it has not let Paxon in (it says nothing
+    /// about a missing or wrong login).
+    NoAnswer,
+    /// The server has no radio port of this number (1 for the first).
+    NoRadioPort(u32),
+    /// What the server sends is not the AGWPE interface (a wrong TCP port).
+    OutOfStep,
+}
+
+impl fmt::Display for AgwpeFault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AgwpeFault::NoAnswer => f.write_str("no answer (check user and password)"),
+            AgwpeFault::NoRadioPort(n) => write!(f, "the server has no radio port {n}"),
+            AgwpeFault::OutOfStep => f.write_str("no AGWPE server"),
+        }
+    }
 }
 
 /// The steps of a hostmode resync.
@@ -244,6 +268,7 @@ impl fmt::Display for StreamFault {
             StreamFault::Write(e) => write!(f, "write: {e}"),
             StreamFault::Closed => f.write_str("read: connection closed"),
             StreamFault::Read(e) => write!(f, "read: {e}"),
+            StreamFault::Agwpe(e) => e.fmt(f),
         }
     }
 }

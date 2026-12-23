@@ -14,8 +14,8 @@ use devices::axudp::{AxudpDevice, AxudpParams};
 use devices::kernel::{KernelDevice, KernelParams};
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{
-    Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, KernelFault, ResyncStep,
-    StreamFault,
+    AgwpeFault, Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, KernelFault,
+    ResyncStep, StreamFault,
 };
 use paxcore::{
     BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, Port, PortError, PortInfo, PortSink,
@@ -147,6 +147,11 @@ pub fn detail_text(detail: &Detail) -> String {
             StreamFault::Write(e) => tr!(D::WRITE_FAILED, e.as_str()),
             StreamFault::Closed => tr!(D::STREAM_CLOSED).to_string(),
             StreamFault::Read(e) => tr!(D::READ_FAILED, e.as_str()),
+            StreamFault::Agwpe(f) => match f {
+                AgwpeFault::NoAnswer => tr!(D::AGWPE_NO_ANSWER).to_string(),
+                AgwpeFault::NoRadioPort(n) => tr!(D::AGWPE_NO_RADIO_PORT, *n),
+                AgwpeFault::OutOfStep => tr!(D::AGWPE_NO_SERVER).to_string(),
+            },
         },
         Detail::TncNoAnswer { port } => format!("{port} - {}", tr!(i18n::tnc::TNC_NO_ANSWER)),
         Detail::Resync(step) => {

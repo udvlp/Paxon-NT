@@ -5,7 +5,7 @@ use std::io;
 
 pub use soundcard::SoundError;
 
-use crate::{Detail, StreamFault};
+use crate::{AgwpeFault, Detail, StreamFault};
 
 /// Why the port of a TNC could not be opened.
 #[derive(Debug)]
@@ -84,6 +84,8 @@ pub enum StreamError {
     /// The other end has closed the stream.
     Closed,
     Read(io::Error),
+    /// The protocol gives the connection to the AGWPE server up; it is opened again.
+    Agwpe(AgwpeFault),
 }
 
 impl StreamError {
@@ -94,6 +96,7 @@ impl StreamError {
             StreamError::Write(e) => StreamFault::Write(e.to_string()),
             StreamError::Closed => StreamFault::Closed,
             StreamError::Read(e) => StreamFault::Read(e.to_string()),
+            StreamError::Agwpe(e) => StreamFault::Agwpe(*e),
         }
     }
 }
@@ -105,7 +108,7 @@ impl StreamError {
 pub fn is_gone(e: &StreamError) -> bool {
     use std::io::ErrorKind as K;
     let io = match e {
-        StreamError::Closed => return true,
+        StreamError::Closed | StreamError::Agwpe(_) => return true,
         StreamError::WriteTimeout => return false,
         StreamError::Write(io) | StreamError::Read(io) => io,
     };
@@ -171,7 +174,7 @@ impl std::error::Error for StreamError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             StreamError::Write(e) | StreamError::Read(e) => Some(e),
-            StreamError::WriteTimeout | StreamError::Closed => None,
+            StreamError::WriteTimeout | StreamError::Closed | StreamError::Agwpe(_) => None,
         }
     }
 }

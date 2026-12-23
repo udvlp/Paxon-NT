@@ -341,7 +341,7 @@ fn my_call(call: &str, mask: u32) -> MyCall {
 
 /// A device key: the default value names the device class (TKissDevice, TSixpackDevice,
 /// TAxudpDevice, TFlexnetDevice, THostmodeSerialDevice; before 3.0 "1"/"2" or TGeraet…);
-/// None for classes Paxon no longer knows (AGWPE, TFWin), which it drops. Subkeys named by a
+/// None for classes Paxon 3 no longer knew (its old AGWPE device, TFWin) and dropped. Subkeys named by a
 /// number are the connections kept over a restart.
 fn device(k: &RegKey) -> Option<Device> {
     let class = k.string_or_empty("");
