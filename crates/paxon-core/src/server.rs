@@ -971,7 +971,8 @@ impl Server {
                         && let Some(p) = settings.as_deref()
                         && let Ok(now) = Config::load_core_tolerant(p)
                     {
-                        crate::hidden::device_settings_back(&now.value, device, &c.knows);
+                        let now = &now.value;
+                        crate::hidden::device_settings_back(now, device, &mut vec![], &c.knows);
                     }
                     if let Command::Settings { settings: theirs } = &mut command
                         && let Some(c) = clients.get(&id)

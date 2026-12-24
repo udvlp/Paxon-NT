@@ -178,7 +178,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   meisten Soundkarten-Interfaces; Linux braucht Lese- und Schreibrecht auf sein
   `/dev/hidraw*`) oder CI-V, die Befehlsschnittstelle der Icom-Transceiver (ein IC-705
   braucht dann nur sein USB-Kabel; Adresse und Baudrate wie im Transceiver eingestellt, noch
-  nicht an einem echten Gerät erprobt). Der Demodulator dekodiert mit mehreren Entscheidern zugleich und kommt so
+  nicht an einem echten Gerät erprobt). Mehrere Soundmodems können eine Soundkarte benutzen:
+  zwei Funkgeräte an ihrem linken und rechten Kanal, jedes mit eigener PTT (etwa RTS und DTR
+  einer seriellen Schnittstelle), oder 1200 und 9600 Baud gleichzeitig an einem Funkgerät. Dafür
+  bei beiden dieselben Geräte, Kanäle und dieselbe PTT wählen; sie warten dann aufeinander, und
+  während eines sendet, sendet und hört das andere nicht. Der Demodulator dekodiert mit mehreren Entscheidern zugleich und kommt so
   mit der Schieflage des NF-Pegels zwischen Funkgeräten zurecht; Layer 2 und der Kanalzugriff
   (p-Persistenz mit dem DCD des Demodulators) laufen in Paxon NT wie bei den AATiS-Modems.
   Vorwärtsfehlerkorrektur: Frames gehen als reines AX.25, als FX.25 (Reed-Solomon-Prüfbytes,

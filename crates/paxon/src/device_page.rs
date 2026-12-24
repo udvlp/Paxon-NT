@@ -200,6 +200,7 @@ static NO_HARDWARE: Hardware = Hardware {
     interfaces: Vec::new(),
     system: String::new(),
     civ_ptt: false,
+    sound_channels: false,
 };
 
 /// The operating system of the core's computer; that of the window for a core of before,
@@ -740,8 +741,9 @@ impl DevicePage {
             changed: false,
             param_text: String::new(),
         };
-        let row = self.row(&e);
         self.entries.push(e);
+        self.number_soundmodem(self.entries.len() - 1);
+        let row = self.row(&self.entries[self.entries.len() - 1]);
         if let Some(lv) = page.find_list_mut(LIST) {
             lv.rows.push(row);
         }
@@ -872,6 +874,7 @@ impl DevicePage {
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
             d.read(dialog, class, &self.hardware);
             e.changed = true;
+            self.number_soundmodem(i);
         }
         // a hostmode device shows its parameters anew after the dialog
         if let DeviceKind::HostmodeSerial(h) = &self.entries[i].device.kind {
@@ -880,6 +883,15 @@ impl DevicePage {
             self.entries[i].param_text = t;
         }
         self.refresh(page, i);
+    }
+
+    /// A soundmodem on the recording device of others gets a number of its own. Those as they
+    /// were go first: their radio channels are stored by it.
+    fn number_soundmodem(&mut self, i: usize) {
+        let (before, rest) = self.entries.split_at_mut(i);
+        let Some((this, after)) = rest.split_first_mut() else { return };
+        let others = before.iter_mut().chain(after);
+        config::number_soundmodems(others.chain([this]).map(|e| &mut e.device.kind));
     }
 
     /// A port's state changed.
@@ -1514,8 +1526,30 @@ fn read_sound_device(dialog: &Control, name: &str, old: &str) -> String {
     }
 }
 
+/// The channels of the sound card in the lists of the soundmodem dialog; "both" first for
+/// playing. For a core that does not know them they are not shown, unless one is set.
+fn show_sound_channels(form: &mut Control, s: &SoundmodemSettings, known: bool) {
+    use i18n::form::soundmodem_device as t;
+    let sides = [i18n::tr!(t::CHANNEL_LEFT), i18n::tr!(t::CHANNEL_RIGHT)];
+    let index = |c: config::SoundChannel| usize::from(c == config::SoundChannel::Right);
+    set_items(form, soundmodem::INPUT_CHANNEL, &sides, Some(index(s.input_channel)));
+    let all = [i18n::tr!(t::CHANNEL_BOTH), sides[0], sides[1]];
+    let i = s.output_channel.map_or(0, |c| index(c) + 1);
+    set_items(form, soundmodem::OUTPUT_CHANNEL, &all, Some(i));
+    let set = s.input_channel != config::SoundChannel::Left || s.output_channel.is_some();
+    for c in [
+        soundmodem::INPUT_CHANNEL_LABEL,
+        soundmodem::INPUT_CHANNEL,
+        soundmodem::OUTPUT_CHANNEL_LABEL,
+        soundmodem::OUTPUT_CHANNEL,
+    ] {
+        crate::controls::set_visible(form, c, known || set);
+    }
+}
+
 impl DeviceDialog for SoundmodemSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
+        show_sound_channels(form, self, shown.hardware.sound_channels);
         set_caption(form, soundmodem::STATUS, &shown.status);
         show_sound_devices(
             form,
@@ -1569,6 +1603,13 @@ impl DeviceDialog for SoundmodemSettings {
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.input = read_sound_device(dialog, soundmodem::INPUT, &self.input);
         self.output = read_sound_device(dialog, soundmodem::OUTPUT, &self.output);
+        let sides = [config::SoundChannel::Left, config::SoundChannel::Right];
+        if let Some(i) = selected(dialog, soundmodem::INPUT_CHANNEL) {
+            self.input_channel = sides.get(i).copied().unwrap_or_default();
+        }
+        if let Some(i) = selected(dialog, soundmodem::OUTPUT_CHANNEL) {
+            self.output_channel = i.checked_sub(1).and_then(|i| sides.get(i).copied());
+        }
         let mode =
             selected(dialog, soundmodem::MODE).and_then(|i| devices::soundmodem::MODES.get(i));
         self.baudrate = mode.copied().unwrap_or(self.baudrate);
@@ -2097,6 +2138,55 @@ mod pr430_tests {
         let mut e = s.clone();
         e.fec = config::SoundmodemFec::Fx25;
         assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
+    }
+
+    /// The channels of the sound card, for a core that knows them; a second modem on the
+    /// recording device gets a number of its own.
+    #[test]
+    fn the_soundmodem_dialog_offers_the_channels() {
+        use config::SoundChannel::{Left, Right};
+        let load = |s: &SoundmodemSettings, hardware: &Hardware| {
+            let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+            let mut form = build(i18n::Language::German, &crate::resources::fonts());
+            let class = DeviceClass::Soundmodem;
+            let shown = Shown { class, status: String::new(), state: None, view: None, hardware };
+            s.show(&mut form, &shown);
+            form
+        };
+        let hardware = Hardware { sound_channels: true, ..NO_HARDWARE.clone() };
+        let mut s = SoundmodemSettings::default();
+        let visible = |f: &Control| f.find(soundmodem::INPUT_CHANNEL).expect("channel").visible;
+        assert!(!visible(&load(&s, &NO_HARDWARE)));
+        let mut form = load(&s, &hardware);
+        assert!(visible(&form));
+        assert_eq!(items(&form, soundmodem::OUTPUT_CHANNEL).len(), 3);
+        s.read(&form, DeviceClass::Soundmodem, &hardware);
+        assert_eq!((s.input_channel, s.output_channel), (Left, None));
+        set_selected(&mut form, soundmodem::INPUT_CHANNEL, Some(1));
+        set_selected(&mut form, soundmodem::OUTPUT_CHANNEL, Some(1));
+        s.read(&form, DeviceClass::Soundmodem, &hardware);
+        assert_eq!((s.input_channel, s.output_channel), (Right, Some(Left)));
+        assert_eq!(soundmodem_text(&s), "default (R), 1200 Bd AFSK");
+        let form = load(&s, &NO_HARDWARE);
+        assert!(visible(&form));
+        assert_eq!(selected(&form, soundmodem::OUTPUT_CHANNEL), Some(1));
+
+        let of = |input: &str| {
+            let s = SoundmodemSettings { input: input.into(), ..Default::default() };
+            Device::new(DeviceKind::Soundmodem(s))
+        };
+        let mut page = DevicePage::new(&[of("USB"), of("Line")], DeviceContext::numbered(2));
+        let numbers = |p: &DevicePage| {
+            let number = |d: Device| match d.kind {
+                DeviceKind::Soundmodem(s) => s.number,
+                k => panic!("{k:?}"),
+            };
+            p.devices().into_iter().map(number).collect::<Vec<_>>()
+        };
+        // the first one moves to the card of the second
+        page.entries[0].device = of("Line");
+        page.number_soundmodem(0);
+        assert_eq!(numbers(&page), [2, 0]);
     }
 
     /// CI-V is offered for a core that keys that way, and where it is set; its addresses and

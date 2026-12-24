@@ -957,6 +957,12 @@ export interface SoundmodemSettings {
 	 * `PttMethod`: a window of before could not read the settings.)
 	 */
 	civ?: CivSettings | null;
+	/** The channel of the recording device that is heard, default left */
+	input_channel?: SoundChannel;
+	/** The channel of the playing device that is used, default all */
+	output_channel?: SoundChannel | null;
+	/** Tells the soundmodems with one recording device apart (`number_soundmodems`), default 0 */
+	number?: number;
 }
 
 /**
@@ -1188,6 +1194,11 @@ export interface CivSettings {
 	/** Baud rate, default 19200 */
 	baudrate?: number;
 }
+
+/** A channel of a stereo sound card. */
+export type SoundChannel =
+	/** The first channel, of a mono device too */
+	'left' | 'right';
 
 /** Key of a password: own callsign (case-insensitive, as the storage names), kind, method. */
 export interface PasswordKey {
@@ -1705,6 +1716,11 @@ export interface Hardware {
 	system?: string;
 	/** The core keys the soundmodem over CI-V too (`config::SoundmodemSettings::civ`). */
 	civ_ptt?: boolean;
+	/**
+	 * The core uses the channel of the sound card a soundmodem is set to
+	 * (`config::SoundmodemSettings::input_channel`).
+	 */
+	sound_channels?: boolean;
 }
 
 /** A client with a key of its own (`Event::Clients`). */

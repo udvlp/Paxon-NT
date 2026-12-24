@@ -1,12 +1,16 @@
 //! The sound card for the soundmodem: recording from one device and playing on another
 //! (or the same), raw samples, mono, -1..1.
 //!
-//! [`open`] starts a thread that holds the two streams (a stream must stay on the thread that
-//! made it on some systems) until both halves, [`Capture`] and [`Playback`], are dropped. The
-//! recording comes in blocks as the system hands them over (the first channel of the device);
-//! what is played goes to every channel, silence while nothing waits. Without the feature
-//! `audio` (Linux without the ALSA development package) there are no devices and [`open`]
-//! says so ([`SoundError::NotBuilt`]).
+//! [`open`] gives the two halves, [`Capture`] and [`Playback`]. Several modems can use one
+//! device: it is opened once, each hears its channel and plays on its channels ([`Side`]), what
+//! they play at the same time is put together. A thread for each device holds its stream (a
+//! stream must stay on the thread that made it on some systems) until the last one lets go. The
+//! recording comes in blocks as the system hands them over; silence is played while nothing
+//! waits. Without the feature `audio` (Linux without the ALSA development package) there are no
+//! devices and [`open`] says so ([`SoundError::NotBuilt`]).
+
+#[cfg_attr(not(feature = "audio"), allow(dead_code))]
+mod share;
 
 use std::fmt;
 use std::sync::Mutex;
@@ -35,6 +39,16 @@ impl fmt::Display for SoundError {
 }
 
 impl std::error::Error for SoundError {}
+
+/// A channel of a stereo device: two transceivers can use one sound card.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Side {
+    /// The first channel, of a device with one channel too.
+    #[default]
+    Left,
+    /// The second.
+    Right,
+}
 
 /// The rate asked of a device whose own is lower (G3RUH needs 38400 at least).
 pub const PREFERRED_RATE: u32 = 48000;
@@ -114,9 +128,8 @@ fn offered(devices: &[(String, String)]) -> Vec<usize> {
 
 #[cfg(feature = "audio")]
 mod imp {
-    use std::collections::VecDeque;
     use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
     use rodio::cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -125,11 +138,8 @@ mod imp {
         SupportedStreamConfig,
     };
 
-    use super::{OPEN_TIMEOUT, PREFERRED_RATE, Pulse, SoundError};
-
-    fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-        m.lock().unwrap_or_else(|e| e.into_inner())
-    }
+    use super::share::{Mixer, Pool, Taps, lock};
+    use super::{OPEN_TIMEOUT, PREFERRED_RATE, Pulse, Side, SoundError};
 
     /// The devices to offer ([`super::offered`]) with their names.
     fn offered(devices: impl Iterator<Item = Device>) -> Vec<(String, Device)> {
@@ -163,55 +173,75 @@ mod imp {
             .unwrap_or_default()
     }
 
-    /// What the two halves share with the stream thread.
+    /// The state of a stream.
     #[derive(Default)]
-    struct Shared {
-        /// Samples waiting to be played.
-        queue: Mutex<VecDeque<f32>>,
-        /// When the last sample handed to the device will have been played.
-        ends: Mutex<Option<Instant>>,
-        /// The error that has ended a stream.
+    struct Health {
+        /// The error that has ended it.
         failure: Mutex<Option<String>>,
-        /// When the device last asked for samples and brought some.
-        played: Pulse,
-        recorded: Pulse,
+        /// When the device last brought samples or asked for some.
+        pulse: Pulse,
     }
 
-    impl Shared {
-        /// The error that has ended a stream. A device that calls back no more without an
+    impl Health {
+        /// The error that has ended the stream. A device that calls back no more without an
         /// error (a USB sound card after a disturbance) counts as gone as well.
         fn failure(&self) -> Option<String> {
-            let now = Instant::now();
             let mut failure = lock(&self.failure);
-            if failure.is_none() && (self.played.stopped(now) || self.recorded.stopped(now)) {
+            if failure.is_none() && self.pulse.stopped(Instant::now()) {
                 *failure = Some("the sound card no longer answers".into());
             }
             failure.clone()
         }
     }
 
-    /// Ends the stream thread when the last half is dropped.
-    struct Keep {
+    /// What the modems on a device share with its stream.
+    type Shared<T> = Arc<(Health, Mutex<T>)>;
+
+    /// An open device: `T` goes between the modems and the stream.
+    struct Open<T> {
+        shared: Shared<T>,
+        rate: u32,
+        channels: u16,
+        /// Dropped, it ends the thread of the stream.
         _stop: Sender<()>,
     }
 
+    impl<T> Open<T> {
+        fn failure(&self) -> Option<String> {
+            self.shared.0.failure()
+        }
+
+        /// Err: the device `name` has no such channel.
+        fn has(&self, side: Option<Side>, name: &str) -> Result<(), SoundError> {
+            if side == Some(Side::Right) && self.channels < 2 {
+                return Err(SoundError::Failed(shown(name), "has no right channel".into()));
+            }
+            Ok(())
+        }
+    }
+
+    type Recording = Open<Taps>;
+    type Playing = Open<Mixer>;
+
+    static RECORDING: Pool<Recording> = Pool::new();
+    static PLAYING: Pool<Playing> = Pool::new();
+
     /// The recording half.
     pub struct Capture {
+        device: Arc<Recording>,
+        id: u64,
         rx: Receiver<Vec<f32>>,
-        shared: Arc<Shared>,
-        rate: u32,
-        _keep: Arc<Keep>,
     }
 
     impl Capture {
         pub fn sample_rate(&self) -> u32 {
-            self.rate
+            self.device.rate
         }
 
         /// The next block of samples; None when none came within `timeout`; Err when the
         /// stream has failed (the device is gone).
         pub fn read(&self, timeout: Duration) -> Result<Option<Vec<f32>>, String> {
-            if let Some(e) = self.shared.failure() {
+            if let Some(e) = self.device.failure() {
                 return Err(e);
             }
             match self.rx.recv_timeout(timeout) {
@@ -222,32 +252,52 @@ mod imp {
         }
     }
 
+    impl Drop for Capture {
+        fn drop(&mut self) {
+            lock(&self.device.shared.1).leave(self.id);
+        }
+    }
+
     /// The playing half.
     pub struct Playback {
-        shared: Arc<Shared>,
-        rate: u32,
-        _keep: Arc<Keep>,
+        device: Arc<Playing>,
+        id: u64,
     }
 
     impl Playback {
         pub fn sample_rate(&self) -> u32 {
-            self.rate
+            self.device.rate
         }
 
         /// Plays `samples` after those still waiting. Err when the stream has failed.
         pub fn play(&self, samples: &[f32]) -> Result<(), String> {
-            if let Some(e) = self.shared.failure() {
+            if let Some(e) = self.device.failure() {
                 return Err(e);
             }
-            lock(&self.shared.queue).extend(samples);
+            lock(&self.device.shared.1).play(self.id, samples);
             Ok(())
         }
 
         /// Samples are waiting or not yet out of the device.
         pub fn playing(&self) -> bool {
-            !lock(&self.shared.queue).is_empty()
-                || lock(&self.shared.ends).is_some_and(|t| Instant::now() < t)
+            lock(&self.device.shared.1).playing(self.id, Instant::now())
         }
+
+        /// Why the stream has ended (the device is gone).
+        pub fn failure(&self) -> Option<String> {
+            self.device.failure()
+        }
+    }
+
+    impl Drop for Playback {
+        fn drop(&mut self) {
+            lock(&self.device.shared.1).leave(self.id);
+        }
+    }
+
+    /// A device name for errors.
+    fn shown(name: &str) -> String {
+        if name.is_empty() { "default" } else { name }.to_string()
     }
 
     /// The device `name` of `devices` (empty: the default device, `default`).
@@ -302,7 +352,10 @@ mod imp {
 
     /// Errors that end a stream; under- and overruns and a change of the default device do
     /// not.
-    fn on_error(shared: &Arc<Shared>, device: &str) -> impl FnMut(cpal::Error) + Send + 'static {
+    fn on_error<T: Send + 'static>(
+        shared: &Shared<T>,
+        device: &str,
+    ) -> impl FnMut(cpal::Error) + Send + 'static {
         let shared = Arc::clone(shared);
         let device = device.to_string();
         move |e| {
@@ -310,7 +363,7 @@ mod imp {
                 e.kind(),
                 ErrorKind::Xrun | ErrorKind::DeviceChanged | ErrorKind::RealtimeDenied
             ) {
-                lock(&shared.failure).get_or_insert_with(|| format!("{device}: {e}"));
+                lock(&shared.0.failure).get_or_insert_with(|| format!("{device}: {e}"));
             }
         }
     }
@@ -318,8 +371,7 @@ mod imp {
     fn input_stream<T>(
         device: &Device,
         config: &SupportedStreamConfig,
-        tx: Sender<Vec<f32>>,
-        shared: &Arc<Shared>,
+        shared: &Shared<Taps>,
         name: &str,
     ) -> Result<Stream, cpal::Error>
     where
@@ -331,10 +383,8 @@ mod imp {
         device.build_input_stream::<T, _, _>(
             config.config(),
             move |data: &[T], _| {
-                s.recorded.beat();
-                let block: Vec<f32> =
-                    data.iter().step_by(channels).map(|&x| x.to_sample::<f32>()).collect();
-                let _ = tx.send(block);
+                s.0.pulse.beat();
+                lock(&s.1).hand_out(data, channels, |x| x.to_sample::<f32>());
             },
             on_error(shared, name),
             None,
@@ -344,7 +394,7 @@ mod imp {
     fn output_stream<T>(
         device: &Device,
         config: &SupportedStreamConfig,
-        shared: &Arc<Shared>,
+        shared: &Shared<Mixer>,
         name: &str,
     ) -> Result<Stream, cpal::Error>
     where
@@ -356,21 +406,10 @@ mod imp {
         device.build_output_stream::<T, _, _>(
             config.config(),
             move |data: &mut [T], info: &OutputCallbackInfo| {
-                s.played.beat();
-                let mut queue = lock(&s.queue);
-                let waiting = queue.len();
-                for frame in data.chunks_mut(channels) {
-                    let x = T::from_sample(queue.pop_front().unwrap_or(0.0));
-                    frame.fill(x);
-                }
-                // before the queue is let go: whoever finds it empty finds when it ends
-                if waiting > 0 {
-                    let t = info.timestamp();
-                    let latency = t.playback.checked_duration_since(t.callback).unwrap_or_default();
-                    let frames = (data.len() / channels).min(waiting);
-                    let played = Duration::from_secs_f64(frames as f64 / rate);
-                    *lock(&s.ends) = Some(Instant::now() + latency + played);
-                }
+                s.0.pulse.beat();
+                let t = info.timestamp();
+                let latency = t.playback.checked_duration_since(t.callback).unwrap_or_default();
+                lock(&s.1).fill(data, channels, rate, Instant::now() + latency, T::from_sample);
             },
             on_error(shared, name),
             None,
@@ -397,71 +436,103 @@ mod imp {
         };
     }
 
-    /// Both streams, playing; the rates of recording and playing.
-    fn streams(
-        input: &str,
-        output: &str,
-        tx: Sender<Vec<f32>>,
-        shared: &Arc<Shared>,
-    ) -> Result<(Stream, Stream, u32, u32), SoundError> {
-        let host = cpal::default_host();
-        let failed = |name: &str| {
-            let name = if name.is_empty() { "default" } else { name }.to_string();
-            move |e: cpal::Error| SoundError::Failed(name.clone(), e.to_string())
-        };
-        let inp = find(input, host.input_devices(), host.default_input_device())?;
-        let in_config = config(
-            inp.default_input_config().map_err(failed(input))?,
-            inp.supported_input_configs().ok().map(Iterator::collect),
-        );
-        let out = find(output, host.output_devices(), host.default_output_device())?;
-        let out_config = config(
-            out.default_output_config().map_err(failed(output))?,
-            out.supported_output_configs().ok().map(Iterator::collect),
-        );
-        let capture = by_format!(in_config, input_stream(&inp, &in_config, tx, shared, input))
-            .map_err(failed(input))?;
-        let playback = by_format!(out_config, output_stream(&out, &out_config, shared, output))
-            .map_err(failed(output))?;
-        capture.play().map_err(failed(input))?;
-        playback.play().map_err(failed(output))?;
-        Ok((capture, playback, in_config.sample_rate(), out_config.sample_rate()))
-    }
+    /// A stream that runs, and its configuration.
+    type Made = (Stream, SupportedStreamConfig);
 
-    /// Opens the device `input` for recording and `output` for playing (empty: the default
-    /// device).
-    pub fn open(input: &str, output: &str) -> Result<(Capture, Playback), SoundError> {
-        let shared = Arc::new(Shared::default());
-        let (tx, rx) = mpsc::channel();
+    /// Starts the thread that makes a stream with `build` and holds it until the device is let
+    /// go.
+    fn start<T: Default + Send + 'static>(
+        name: &str,
+        build: fn(&str, &Shared<T>) -> Result<Made, SoundError>,
+    ) -> Result<Open<T>, SoundError> {
+        let shared = Arc::new((Health::default(), Mutex::new(T::default())));
         let (ready_tx, ready_rx) = mpsc::channel();
-        let (stop_tx, stop_rx) = mpsc::channel::<()>();
-        let (i, o, s) = (input.to_string(), output.to_string(), Arc::clone(&shared));
+        let (stop, stop_rx) = mpsc::channel::<()>();
+        let (n, s) = (name.to_string(), Arc::clone(&shared));
         std::thread::Builder::new()
             .name("soundcard".into())
-            .spawn(move || match streams(&i, &o, tx, &s) {
-                Ok((capture, playback, ri, ro)) => {
-                    let _ = ready_tx.send(Ok((ri, ro)));
-                    // until both halves are dropped
+            .spawn(move || match build(&n, &s) {
+                Ok((stream, config)) => {
+                    let _ = ready_tx.send(Ok((config.sample_rate(), config.channels())));
                     let _ = stop_rx.recv();
-                    drop(capture);
-                    drop(playback);
+                    drop(stream);
                 }
                 Err(e) => {
                     let _ = ready_tx.send(Err(e));
                 }
             })
-            .map_err(|e| SoundError::Failed(input.to_string(), e.to_string()))?;
-        let (ri, ro) = ready_rx
+            .map_err(|e| SoundError::Failed(shown(name), e.to_string()))?;
+        let (rate, channels) = ready_rx
             .recv_timeout(OPEN_TIMEOUT)
-            .map_err(|_| SoundError::Failed(input.to_string(), "no answer".into()))??;
-        // the streams have run from here on, however long the opening took
-        shared.played.beat();
-        shared.recorded.beat();
-        let keep = Arc::new(Keep { _stop: stop_tx });
-        Ok((
-            Capture { rx, shared: Arc::clone(&shared), rate: ri, _keep: Arc::clone(&keep) },
-            Playback { shared, rate: ro, _keep: keep },
-        ))
+            .map_err(|_| SoundError::Failed(shown(name), "no answer".into()))??;
+        // the stream has run from here on, however long the opening took
+        shared.0.pulse.beat();
+        Ok(Open { shared, rate, channels, _stop: stop })
+    }
+
+    /// An error of the system with the device `name`.
+    fn failed(name: &str) -> impl Fn(cpal::Error) -> SoundError + use<> {
+        let name = shown(name);
+        move |e| SoundError::Failed(name.clone(), e.to_string())
+    }
+
+    fn record(name: &str, shared: &Shared<Taps>) -> Result<Made, SoundError> {
+        let (host, failed) = (cpal::default_host(), failed(name));
+        let device = find(name, host.input_devices(), host.default_input_device())?;
+        let config = config(
+            device.default_input_config().map_err(&failed)?,
+            device.supported_input_configs().ok().map(Iterator::collect),
+        );
+        let stream = by_format!(config, input_stream(&device, &config, shared, name));
+        let stream = stream.map_err(&failed)?;
+        stream.play().map_err(&failed)?;
+        Ok((stream, config))
+    }
+
+    fn play(name: &str, shared: &Shared<Mixer>) -> Result<Made, SoundError> {
+        let (host, failed) = (cpal::default_host(), failed(name));
+        let device = find(name, host.output_devices(), host.default_output_device())?;
+        let config = config(
+            device.default_output_config().map_err(&failed)?,
+            device.supported_output_configs().ok().map(Iterator::collect),
+        );
+        let stream = by_format!(config, output_stream(&device, &config, shared, name));
+        let stream = stream.map_err(&failed)?;
+        stream.play().map_err(&failed)?;
+        Ok((stream, config))
+    }
+
+    /// The name a device is open under: that of the default device for an empty one, which may
+    /// be chosen by its name for another modem.
+    fn open_as(name: &str, default: Option<Device>) -> String {
+        if !name.is_empty() {
+            return name.to_string();
+        }
+        default.and_then(|d| Some(d.description().ok()?.name().to_string())).unwrap_or_default()
+    }
+
+    /// Opens the device `input` for recording its channel `hear` and `output` for playing on its
+    /// channel `on` (None: on all); an empty name: the default device. Joins a device that
+    /// another modem has open.
+    pub fn open(
+        input: &str,
+        hear: Side,
+        output: &str,
+        on: Option<Side>,
+    ) -> Result<(Capture, Playback), SoundError> {
+        let host = cpal::default_host();
+        let default = || host.default_input_device();
+        let name = open_as(input, input.is_empty().then(default).flatten());
+        let device = RECORDING.join(&name, |d| d.failure().is_some(), || start(input, record))?;
+        device.has(Some(hear), input)?;
+        let (id, rx) = lock(&device.shared.1).join(hear);
+        let capture = Capture { device, id, rx };
+        let default = || host.default_output_device();
+        let name = open_as(output, output.is_empty().then(default).flatten());
+        let device = PLAYING.join(&name, |d| d.failure().is_some(), || start(output, play))?;
+        device.has(on, output)?;
+        let id = lock(&device.shared.1).join(on);
+        Ok((capture, Playback { device, id }))
     }
 }
 
@@ -469,7 +540,7 @@ mod imp {
 mod imp {
     use std::time::Duration;
 
-    use super::SoundError;
+    use super::{Side, SoundError};
 
     pub fn input_devices() -> Vec<String> {
         Vec::new()
@@ -507,9 +578,18 @@ mod imp {
         pub fn playing(&self) -> bool {
             false
         }
+
+        pub fn failure(&self) -> Option<String> {
+            None
+        }
     }
 
-    pub fn open(_input: &str, _output: &str) -> Result<(Capture, Playback), SoundError> {
+    pub fn open(
+        _input: &str,
+        _hear: Side,
+        _output: &str,
+        _on: Option<Side>,
+    ) -> Result<(Capture, Playback), SoundError> {
         Err(SoundError::NotBuilt)
     }
 }
@@ -522,6 +602,43 @@ mod tests {
         let d: Vec<(String, String)> =
             devices.iter().map(|(i, n)| (i.to_string(), n.to_string())).collect();
         offered(&d).into_iter().map(|i| devices[i].0.to_string().leak() as &str).collect()
+    }
+
+    /// Two modems on the system's sound card (it plays silence): both hear, each is asked for its
+    /// samples, and one goes on after the other has let go. Needs a sound card.
+    #[cfg(feature = "audio")]
+    #[test]
+    #[ignore = "needs a sound card"]
+    fn the_sound_card_is_shared() {
+        let wait = Duration::from_secs(2);
+        let (hear, play) = open("", Side::Left, "", Some(Side::Left)).expect("open");
+        // the second one by the name of the device, on the other channel if there is one
+        let (hear2, play2) = open("", Side::Right, "", Some(Side::Right))
+            .or_else(|_| open("", Side::Left, "", None))
+            .expect("open again");
+        for h in [&hear, &hear2] {
+            assert!(h.read(wait).expect("recording").is_some_and(|b| !b.is_empty()));
+        }
+        let begun = Instant::now();
+        let silence = vec![0.0; play.sample_rate() as usize / 2];
+        play.play(&silence).expect("play");
+        play2.play(&silence[..silence.len() / 2]).expect("play");
+        assert!(play.playing() && play2.playing());
+        while play2.playing() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(play.playing(), "each knows the end of its own");
+        while play.playing() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let took = begun.elapsed();
+        assert!(
+            took > Duration::from_millis(450) && took < Duration::from_millis(1500),
+            "{took:?}"
+        );
+        drop((hear, play));
+        assert!(hear2.read(wait).expect("recording").is_some());
+        assert_eq!(play2.failure(), None);
     }
 
     /// A stream counts as stopped once it has not called back for [`STALLED`].

@@ -537,6 +537,7 @@ fn events() -> Vec<Event> {
         }],
         system: "linux".into(),
         civ_ptt: true,
+        sound_channels: true,
     };
     let info = ChannelInfo {
         channel: ch(2),

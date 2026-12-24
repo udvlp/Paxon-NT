@@ -17,8 +17,12 @@ pub mod id {
     pub const STATUS: &str = "status";
     pub const INPUT_LABEL: &str = "input_label";
     pub const INPUT: &str = "input";
+    pub const INPUT_CHANNEL_LABEL: &str = "input_channel_label";
+    pub const INPUT_CHANNEL: &str = "input_channel";
     pub const OUTPUT_LABEL: &str = "output_label";
     pub const OUTPUT: &str = "output";
+    pub const OUTPUT_CHANNEL_LABEL: &str = "output_channel_label";
+    pub const OUTPUT_CHANNEL: &str = "output_channel";
     pub const MODE_LABEL: &str = "mode_label";
     pub const MODE: &str = "mode";
     pub const LEVEL_LABEL: &str = "level_label";
@@ -166,8 +170,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 327 + AX25_EXTRA_HEIGHT).tab(0).children([
             tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
                 label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
-                label_for(id::INPUT_LABEL, t::INPUT_LABEL, id::INPUT).at(12, 44, 355, 13),
-                label_for(id::OUTPUT_LABEL, t::OUTPUT_LABEL, id::OUTPUT).at(12, 91, 355, 13),
+                label_for(id::INPUT_LABEL, t::INPUT_LABEL, id::INPUT).at(12, 44, 261, 13),
+                label_for(id::INPUT_CHANNEL_LABEL, t::CHANNEL_LABEL, id::INPUT_CHANNEL)
+                    .at(279, 44, 88, 13),
+                label_for(id::OUTPUT_LABEL, t::OUTPUT_LABEL, id::OUTPUT).at(12, 91, 261, 13),
+                label_for(id::OUTPUT_CHANNEL_LABEL, t::CHANNEL_LABEL, id::OUTPUT_CHANNEL)
+                    .at(279, 91, 88, 13),
                 label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(12, 138, 169, 13),
                 label_for(id::LEVEL_LABEL, t::LEVEL_LABEL, id::LEVEL).at(198, 138, 169, 13),
                 label_for(id::FEC_LABEL, t::FEC_LABEL, id::FEC).at(12, 185, 169, 13),
@@ -191,22 +199,24 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label_for(id::CIV_BAUD_LABEL, t::CIV_BAUD_LABEL, id::CIV_BAUD)
                     .at(264, 326, 103, 13)
                     .hidden(),
-                hex(id::CIV_ADDRESS).at(12, 345, 50, 21).tab(13),
-                hex(id::CIV_OWN).at(132, 345, 50, 21).tab(14),
-                combo(id::CIV_BAUD, ComboStyle::DropDownList).at(264, 345, 90, 21).hidden().tab(15),
-                combo(id::INPUT, ComboStyle::DropDownList).at(12, 63, 355, 21).tab(0),
-                combo(id::OUTPUT, ComboStyle::DropDownList).at(12, 110, 355, 21).tab(1),
-                combo(id::MODE, ComboStyle::DropDownList).at(12, 157, 169, 21).tab(2),
-                edit(id::LEVEL).numbers().at(198, 157, 50, 21).tab(3),
-                combo(id::FEC, ComboStyle::DropDownList).at(12, 204, 169, 21).tab(4),
-                check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(198, 206, 169, 17).tab(5),
-                combo(id::PTT, ComboStyle::DropDownList).at(12, 251, 94, 21).tab(6),
-                combo(id::PTT_PORT, ComboStyle::DropDown).at(112, 251, 186, 21).tab(7),
-                edit(id::GPIO).numbers().at(304, 251, 50, 21).tab(8),
-                edit(id::TX_DELAY).numbers().at(12, 298, 50, 21).tab(9),
-                edit(id::PERSIST).numbers().at(112, 298, 50, 21).tab(10),
-                edit(id::SLOT_TIME).numbers().at(204, 298, 50, 21).tab(11),
-                edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(12),
+                hex(id::CIV_ADDRESS).at(12, 345, 50, 21).tab(15),
+                hex(id::CIV_OWN).at(132, 345, 50, 21).tab(16),
+                combo(id::CIV_BAUD, ComboStyle::DropDownList).at(264, 345, 90, 21).hidden().tab(17),
+                combo(id::INPUT, ComboStyle::DropDownList).at(12, 63, 261, 21).tab(0),
+                combo(id::INPUT_CHANNEL, ComboStyle::DropDownList).at(279, 63, 88, 21).tab(1),
+                combo(id::OUTPUT, ComboStyle::DropDownList).at(12, 110, 261, 21).tab(2),
+                combo(id::OUTPUT_CHANNEL, ComboStyle::DropDownList).at(279, 110, 88, 21).tab(3),
+                combo(id::MODE, ComboStyle::DropDownList).at(12, 157, 169, 21).tab(4),
+                edit(id::LEVEL).numbers().at(198, 157, 50, 21).tab(5),
+                combo(id::FEC, ComboStyle::DropDownList).at(12, 204, 169, 21).tab(6),
+                check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(198, 206, 169, 17).tab(7),
+                combo(id::PTT, ComboStyle::DropDownList).at(12, 251, 94, 21).tab(8),
+                combo(id::PTT_PORT, ComboStyle::DropDown).at(112, 251, 186, 21).tab(9),
+                edit(id::GPIO).numbers().at(304, 251, 50, 21).tab(10),
+                edit(id::TX_DELAY).numbers().at(12, 298, 50, 21).tab(11),
+                edit(id::PERSIST).numbers().at(112, 298, 50, 21).tab(12),
+                edit(id::SLOT_TIME).numbers().at(204, 298, 50, 21).tab(13),
+                edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(14),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),
             signal_page(lang),

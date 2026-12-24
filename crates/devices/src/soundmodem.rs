@@ -8,6 +8,10 @@
 //! [`Soundmodem`] is the protocol on that link: it demodulates what comes in and does the
 //! channel access (p-persistence with the DCD of the demodulator, as the AATiS driver does),
 //! and in half duplex does not listen while it sends.
+//!
+//! Several soundmodems can use one sound card: on its left and right channel for two
+//! transceivers, or on one, 1200 and 9600 baud at the same time. Those share the DCD and the
+//! time on the air (`crate::air`).
 
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
@@ -16,10 +20,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+pub use soundcard::Side;
 use soundcard::{Capture, Playback};
 pub use soundmodem::Fec;
 use soundmodem::{Demodulator, Level, Mode, Modulator};
 
+use crate::air::{Air, Place};
 use crate::ptt::{PttKind, PttParams};
 use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 use crate::{HeardFrame, OpenError, SignalStats};
@@ -38,8 +44,14 @@ pub const DEFAULT_LEVEL: u8 = 50;
 pub struct SoundParams {
     /// The recording device (empty: the system's default).
     pub input: String,
+    /// The channel of the recording device that is heard.
+    pub input_side: Side,
     /// The playing device (empty: the system's default).
     pub output: String,
+    /// The channel of the playing device that is used; None: all.
+    pub output_side: Option<Side>,
+    /// Tells the soundmodems on one recording device apart (0: the first).
+    pub number: u32,
     pub ptt: PttParams,
     /// The transmit level in percent of full scale, 1..100.
     pub level: u8,
@@ -51,7 +63,10 @@ impl Default for SoundParams {
     fn default() -> Self {
         SoundParams {
             input: String::new(),
+            input_side: Side::Left,
             output: String::new(),
+            output_side: None,
+            number: 0,
             ptt: PttParams::default(),
             level: DEFAULT_LEVEL,
             fec: Fec::None,
@@ -82,20 +97,38 @@ fn device_name(name: &str) -> &str {
     if name.is_empty() { "default" } else { name }
 }
 
-/// The radio channel's name: "Soundmodem" with the recording device unless it is the default.
+/// The radio channel's name: "Soundmodem" with the recording device unless it is the default;
+/// for the right channel with an R, for a further modem on the device with its baud rate.
 pub fn radio_name(p: &TncParams) -> String {
     let s = sound(p);
-    if s.input.is_empty() { "Soundmodem".to_string() } else { format!("Soundmodem {}", s.input) }
+    let mut name = "Soundmodem".to_string();
+    if !s.input.is_empty() {
+        name = format!("{name} {}", s.input);
+    }
+    if s.input_side == Side::Right {
+        name += " R";
+    }
+    if s.number > 0 {
+        name = format!("{name} {} Bd", Mode::of_baud(p.baudrate).baud());
+    }
+    name
 }
 
-/// Stored: the recording device, which only one soundmodem can have.
+/// Stored: the recording device, with the number of a further modem on it.
 pub fn radio_id(p: &TncParams) -> String {
-    format!("SOUND:{}", sound(p).input)
+    let s = sound(p);
+    if s.number == 0 {
+        format!("SOUND:{}", s.input)
+    } else {
+        format!("SOUND:{}:{}", s.input, s.number)
+    }
 }
 
-/// The status text when ready: the recording device and the mode.
+/// The status text when ready: the recording device, an R for its right channel, and the mode.
 pub fn ready_text(p: &TncParams) -> String {
-    format!("{}, {}", device_name(&sound(p).input), mode_name(p.baudrate))
+    let s = sound(p);
+    let side = if s.input_side == Side::Right { " (R)" } else { "" };
+    format!("{}{side}, {}", device_name(&s.input), mode_name(p.baudrate))
 }
 
 /// The samples of the link as bytes (16 bit, little endian).
@@ -138,6 +171,10 @@ pub struct Soundmodem {
     dama: bool,
     /// Until when our own transmission is on the air.
     sending_until: Option<Instant>,
+    /// The other modems on the transceiver.
+    air: Air,
+    /// Another one of them sends: it is not listened to in half duplex.
+    other_sends: bool,
     /// How the modem receives: the counters, and the level since it was last told.
     signal: SignalStats,
     level_in: Level,
@@ -164,11 +201,15 @@ impl Soundmodem {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0x2545_F491, |d| d.subsec_nanos() ^ d.as_secs() as u32);
-        Self::with_seed(params, seed)
+        let s = sound(params);
+        let place =
+            Place { input: (s.input, s.input_side), output: (s.output, s.output_side), ptt: s.ptt };
+        Self::on_air(params, seed, Air::join(place))
     }
 
-    /// With the random numbers of the persistence starting at `seed` (tests).
-    pub fn with_seed(params: &TncParams, seed: u32) -> Self {
+    /// With the random numbers of the persistence starting at `seed`, among the modems of
+    /// `air`.
+    fn on_air(params: &TncParams, seed: u32, air: Air) -> Self {
         Soundmodem {
             params: params.clone(),
             mode: Mode::of_baud(params.baudrate),
@@ -181,6 +222,8 @@ impl Soundmodem {
             random: seed | 1,
             dama: false,
             sending_until: None,
+            air,
+            other_sends: false,
             signal: SignalStats::default(),
             level_in: Level::default(),
             told: None,
@@ -203,6 +246,7 @@ impl Soundmodem {
             });
             out.received(h.frame);
         });
+        self.air.set_dcd(d.dcd());
         if self.told.is_none_or(|t| now >= t + SIGNAL_INTERVAL) {
             self.told = Some(now);
             let level = std::mem::take(level_in);
@@ -226,45 +270,52 @@ impl Soundmodem {
         Duration::from_millis(10 * u64::from(self.params.slot_time.max(1)))
     }
 
-    /// Another station is sending.
+    /// Another station is sending, as this modem or another one on the transceiver hears.
     fn dcd(&self) -> bool {
-        self.demodulator.as_ref().is_some_and(Demodulator::dcd)
+        self.demodulator.as_ref().is_some_and(Demodulator::dcd) || self.air.others_hear()
     }
 
-    /// Ends our own transmission once it is over: in half duplex the demodulator starts
-    /// afresh (it has heard nothing, or ourselves).
+    /// The transceiver sends, our own transmission or that of another modem on it. Once that is
+    /// over in half duplex the demodulator starts afresh (it has heard nothing, or ourselves).
     fn sending(&mut self, now: Instant) -> bool {
-        match self.sending_until {
-            Some(t) if now < t => true,
-            Some(_) => {
-                self.sending_until = None;
-                if !self.params.full_duplex
-                    && let Some(d) = &mut self.demodulator
-                {
-                    d.reset();
-                }
-                false
-            }
-            None => false,
+        let sent = self.sending_until.is_some() || self.other_sends;
+        self.sending_until = self.sending_until.filter(|&t| now < t);
+        self.other_sends = self.air.others_send(now).is_some();
+        let sends = self.sending_until.is_some() || self.other_sends;
+        if sent
+            && !sends
+            && !self.params.full_duplex
+            && let Some(d) = &mut self.demodulator
+        {
+            d.reset();
+            self.air.set_dcd(d.dcd());
         }
+        sends
     }
 
-    /// The waiting frames as one transmission.
-    fn transmit(&mut self, now: Instant, out: &mut Output) {
+    /// The waiting frames as one transmission; false: another modem on the transceiver was
+    /// faster, they go on waiting.
+    fn transmit(&mut self, now: Instant, out: &mut Output) -> bool {
         let Some(m) = &self.modulator else {
             self.queue.clear();
-            return;
+            return true;
         };
-        let frames: Vec<Vec<u8>> = self.queue.drain(..).collect();
+        let frames: Vec<Vec<u8>> = self.queue.iter().cloned().collect();
         let samples = m.transmission(
             &frames,
             Duration::from_millis(10 * u64::from(self.params.tx_delay)),
             Duration::from_millis(10 * u64::from(self.params.tx_tail)),
         );
         let length = Duration::from_secs_f64(samples.len() as f64 / f64::from(m.sample_rate()));
-        to_bytes(&samples, &mut out.write);
         let start = self.sending_until.filter(|&t| t > now).unwrap_or(now);
-        self.sending_until = Some(start + length + AIR_MARGIN);
+        let until = start + length + AIR_MARGIN;
+        if !self.air.send(now, until) {
+            return false;
+        }
+        self.queue.clear();
+        to_bytes(&samples, &mut out.write);
+        self.sending_until = Some(until);
+        true
     }
 }
 
@@ -330,7 +381,8 @@ impl Protocol for Soundmodem {
     /// p-persistence: on a free channel the waiting frames go out with a chance of
     /// (persistence + 1) / 256, otherwise after a slot time the channel is looked at again.
     /// Half duplex waits for the end of our own transmission; full duplex and DAMA send at
-    /// once, without looking at the DCD (the frames follow a transmission still on the air).
+    /// once, without looking at the DCD (the frames follow a transmission still on the air), but
+    /// after one of another modem on the transceiver.
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
         let sending = self.sending(now);
         let until_sent = self.sending_until.map(|t| t.saturating_duration_since(now));
@@ -343,14 +395,17 @@ impl Protocol for Soundmodem {
             return Some(next - now);
         }
         let at_once = self.params.full_duplex || self.dama;
+        if at_once && let Some(t) = self.air.others_send(now) {
+            self.next_try = Some(t);
+            return Some(t.saturating_duration_since(now));
+        }
         let busy = !at_once && (sending || self.dcd());
         let go = !busy && (at_once || self.random_byte() <= self.params.persistence);
-        if !go {
+        if !go || !self.transmit(now, out) {
             let slot = self.slot();
             self.next_try = Some(now + slot);
             return Some(slot);
         }
-        self.transmit(now, out);
         self.next_try = None;
         self.sending_until.map(|t| t.saturating_duration_since(now))
     }
@@ -359,7 +414,8 @@ impl Protocol for Soundmodem {
 /// Opens the sound card and the PTT of `params` as a [`Link`].
 pub fn open(params: &TncParams) -> Result<Link, OpenError> {
     let s = sound(params);
-    let (capture, playback) = soundcard::open(&s.input, &s.output).map_err(OpenError::Sound)?;
+    let (capture, playback) = soundcard::open(&s.input, s.input_side, &s.output, s.output_side)
+        .map_err(OpenError::Sound)?;
     let mode = Mode::of_baud(params.baudrate);
     for (name, rate) in [(&s.input, capture.sample_rate()), (&s.output, playback.sample_rate())] {
         if rate < mode.min_sample_rate() {
@@ -396,7 +452,11 @@ struct Reader {
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if let Some(e) = lock(&self.keyer).failure.take() {
+        let failure = {
+            let mut k = lock(&self.keyer);
+            k.failure.take().or_else(|| k.player.failure())
+        };
+        if let Some(e) = failure {
             return Err(io::Error::new(ErrorKind::NotConnected, e));
         }
         if self.pending.is_empty() {
@@ -424,6 +484,10 @@ trait Player: Send {
     fn play(&self, samples: &[f32]) -> Result<(), String>;
     /// Samples are waiting or not yet out of the device.
     fn playing(&self) -> bool;
+    /// Why the device plays no more (it is gone).
+    fn failure(&self) -> Option<String> {
+        None
+    }
 }
 
 impl Player for Playback {
@@ -433,6 +497,10 @@ impl Player for Playback {
 
     fn playing(&self) -> bool {
         Playback::playing(self)
+    }
+
+    fn failure(&self) -> Option<String> {
+        Playback::failure(self)
     }
 }
 
@@ -616,8 +684,13 @@ mod tests {
         f
     }
 
+    /// A modem that shares its transceiver with no other of the tests.
+    fn alone(p: &TncParams, seed: u32) -> Soundmodem {
+        Soundmodem::on_air(p, seed, Air::join_in(&Default::default(), Place::default()))
+    }
+
     fn modem(full_duplex: bool) -> Soundmodem {
-        let mut m = Soundmodem::with_seed(&params(full_duplex), 7);
+        let mut m = alone(&params(full_duplex), 7);
         m.set_sample_rates(SampleRates { input: 48000, output: 48000 });
         m
     }
@@ -705,7 +778,7 @@ mod tests {
     fn half_duplex_waits_for_a_free_channel() {
         let now = Instant::now();
         // a second of TXDELAY
-        let mut other = Soundmodem::with_seed(&TncParams { tx_delay: 100, ..params(false) }, 3);
+        let mut other = alone(&TncParams { tx_delay: 100, ..params(false) }, 3);
         other.set_sample_rates(SampleRates { input: 48000, output: 48000 });
         let mut out = Output::default();
         other.send(&[frame("busy")], now, &mut out);
@@ -757,6 +830,81 @@ mod tests {
         out.write.extend(vec![0; 9600]);
         m.input(&out.write, now, &mut o);
         assert_eq!(o.frames, vec![frame("heard")]);
+    }
+
+    /// 1200 and 9600 baud on one transceiver: while one of them hears a station both wait,
+    /// while one sends the other neither sends nor listens, and what comes in between goes out
+    /// afterwards. A modem on the other channel does not mind them.
+    #[test]
+    fn modems_on_one_transceiver_take_turns() {
+        let now = Instant::now();
+        let stations = crate::air::Shared::default();
+        let on = |baudrate, side, full_duplex| {
+            let place = Place {
+                input: ("USB".into(), side),
+                output: ("USB".into(), Some(side)),
+                ptt: PttParams::default(),
+            };
+            let p = TncParams { baudrate, ..params(full_duplex) };
+            let mut m = Soundmodem::on_air(&p, 7, Air::join_in(&stations, place));
+            m.set_sample_rates(SampleRates { input: 48000, output: 48000 });
+            m
+        };
+        let mut slow = on(1200, Side::Left, false);
+        let mut fast = on(9600, Side::Left, false);
+        let mut right = on(1200, Side::Right, false);
+        let signal = {
+            let mut other = alone(&TncParams { tx_delay: 100, ..params(false) }, 3);
+            other.set_sample_rates(SampleRates { input: 48000, output: 48000 });
+            let mut out = Output::default();
+            other.send(&[frame("busy")], now, &mut out);
+            other.service(now, &mut out);
+            out.write
+        };
+
+        // a station at 1200 baud: only the slow modem hears it, the fast one waits as well
+        let (mut s, mut f, mut r) = (Output::default(), Output::default(), Output::default());
+        slow.input(&signal[..48000], now, &mut s);
+        fast.input(&signal[..48000], now, &mut f);
+        right.input(&[0; 48000], now, &mut r);
+        fast.send(&[frame("fast")], now, &mut f);
+        right.send(&[frame("right")], now, &mut r);
+        assert_eq!(fast.service(now, &mut f), Some(fast.slot()));
+        right.service(now, &mut r);
+        assert!(f.write.is_empty() && !r.write.is_empty());
+        for part in [&signal[48000..], &vec![0; 96000]] {
+            slow.input(part, now, &mut s);
+            fast.input(part, now, &mut f);
+        }
+        assert_eq!(s.frames, [frame("busy")]);
+
+        // the channel is free: the fast one sends, the slow one waits and hears nothing
+        let now = now + fast.slot();
+        slow.send(&[frame("slow")], now, &mut s);
+        let until = fast.service(now, &mut f).expect("sent");
+        assert!(!f.write.is_empty());
+        assert_eq!(slow.service(now, &mut s), Some(slow.slot()));
+        slow.input(&signal, now, &mut s);
+        assert!(s.write.is_empty() && s.frames.len() == 1 && !slow.dcd());
+        // one that sends at once waits for the end, too
+        let mut duplex = on(1200, Side::Left, true);
+        let mut d = Output::default();
+        duplex.send(&[frame("duplex")], now, &mut d);
+        assert_eq!(duplex.service(now, &mut d), Some(until));
+        assert!(d.write.is_empty());
+        drop(duplex);
+
+        let now = now + until;
+        slow.service(now, &mut s);
+        assert!(!s.write.is_empty(), "its turn");
+        let written = f.write.len();
+        fast.send(&[frame("next")], now, &mut f);
+        fast.service(now, &mut f);
+        assert_eq!(f.write.len(), written);
+        // the slow one is closed amid its transmission: it holds nobody up any more
+        drop(slow);
+        fast.service(now + fast.slot(), &mut f);
+        assert!(f.write.len() > written);
     }
 
     /// A sound card whose samples are played when the test says so; what was done with it and
@@ -846,7 +994,7 @@ mod tests {
         use crate::{Device, DeviceEvent, DeviceStatus, EventSink};
         // a second of flags: the channel is busy
         let busy = {
-            let mut other = Soundmodem::with_seed(&TncParams { tx_delay: 100, ..params(false) }, 3);
+            let mut other = alone(&TncParams { tx_delay: 100, ..params(false) }, 3);
             other.set_sample_rates(SampleRates { input: 48000, output: 48000 });
             let mut out = Output::default();
             other.send(&[frame("busy")], Instant::now(), &mut out);
@@ -916,5 +1064,12 @@ mod tests {
         assert_eq!(radio_name(&p), "Soundmodem USB Audio");
         assert_eq!(radio_id(&p), "SOUND:USB Audio");
         assert_eq!(ready_text(&p), "USB Audio, 9600 Bd G3RUH");
+        // a second one on the device, and on its right channel
+        p.sound.as_mut().expect("sound").number = 2;
+        assert_eq!(radio_name(&p), "Soundmodem USB Audio 9600 Bd");
+        assert_eq!(radio_id(&p), "SOUND:USB Audio:2");
+        p.sound.as_mut().expect("sound").input_side = Side::Right;
+        assert_eq!(radio_name(&p), "Soundmodem USB Audio R 9600 Bd");
+        assert_eq!(ready_text(&p), "USB Audio (R), 9600 Bd G3RUH");
     }
 }

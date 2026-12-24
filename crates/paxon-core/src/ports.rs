@@ -90,6 +90,7 @@ impl DeviceFactory for Devices {
             interfaces: Vec::new(),
             system: std::env::consts::OS.into(),
             civ_ptt: true,
+            sound_channels: true,
         }
     }
 }

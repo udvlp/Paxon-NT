@@ -6,11 +6,13 @@
 //!
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
 //! and passes over; the core puts them back as well ([`device_settings_back`]), and so the CI-V
-//! interface of a soundmodem ([`CIV_PTT`]), the filter of the monitor ([`MONITOR_FILTER`]) and the greeting without a window ([`AWAY_GREETING`]).
+//! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
+//! the filter of the monitor ([`MONITOR_FILTER`]) and the greeting without a window
+//! ([`AWAY_GREETING`]).
 
-use config::{Config, DeviceKind, KissChecksum, PttMethod};
+use config::{Config, DeviceKind, KissChecksum, PttMethod, SoundmodemSettings};
 use paxcore::knows::{
-    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, device_known_by,
+    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -77,29 +79,53 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
-    knows.contains(KISS_SETTINGS) && knows.contains(CIV_PTT)
+    [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS].iter().all(|k| knows.contains(*k))
 }
 
 /// Gives `device` of a client that knows `knows` the settings that client does not know, from
-/// the settings `now`: [`kiss_settings_back`], and the CI-V interface of a soundmodem. Whether
-/// there were any.
-pub fn device_settings_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
-    kiss_settings_back(now, device, knows) || civ_back(now, device, knows)
+/// the settings `now`: [`kiss_settings_back`], and those of a soundmodem. Whether there were
+/// any. `used` are the places of the soundmodems of `now` that others have already taken theirs
+/// from; that of this one is added.
+pub fn device_settings_back(
+    now: &Config,
+    device: &mut DeviceKind,
+    used: &mut Vec<usize>,
+    knows: &Knows,
+) -> bool {
+    let DeviceKind::Soundmodem(s) = device else { return kiss_settings_back(now, device, knows) };
+    let Some((place, same)) = same_soundmodem(now, s, used) else { return false };
+    used.push(place);
+    let before = s.clone();
+    // a client that does not know CI-V has shown "no PTT"; another PTT was chosen on purpose
+    if !knows.contains(CIV_PTT) && s.civ.is_none() && s.ptt == PttMethod::None {
+        s.civ = same.civ.clone();
+    }
+    if !knows.contains(SOUND_CHANNELS) {
+        s.input_channel = same.input_channel;
+        s.output_channel = same.output_channel;
+        s.number = same.number;
+    }
+    *s != before
 }
 
-/// The CI-V interface back into the soundmodem `device` on the same sound cards. A client that
-/// does not know it has shown "no PTT"; another PTT was chosen there on purpose.
-fn civ_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
-    let DeviceKind::Soundmodem(s) = device else { return false };
-    if knows.contains(CIV_PTT) || s.civ.is_some() || s.ptt != PttMethod::None {
-        return false;
-    }
-    let same = now.devices.iter().find_map(|d| match &d.kind {
-        DeviceKind::Soundmodem(o) if (&o.input, &o.output) == (&s.input, &s.output) => Some(o),
+/// The soundmodem of `now` that `s` most likely was, with its place: on the same sound cards,
+/// and of several the one with the most in common.
+fn same_soundmodem<'a>(
+    now: &'a Config,
+    s: &SoundmodemSettings,
+    used: &[usize],
+) -> Option<(usize, &'a SoundmodemSettings)> {
+    let common = |o: &SoundmodemSettings| {
+        let ptt = [o.ptt == s.ptt, o.ptt_port == s.ptt_port, o.gpio == s.gpio];
+        let rest = [o.baudrate == s.baudrate, o.fec == s.fec, o.level == s.level];
+        ptt.into_iter().chain(rest).filter(|&same| same).count()
+    };
+    let modems = now.devices.iter().enumerate().filter_map(|(i, d)| match &d.kind {
+        DeviceKind::Soundmodem(o) if (&o.input, &o.output) == (&s.input, &s.output) => Some((i, o)),
         _ => None,
     });
-    s.civ = same.and_then(|o| o.civ.clone());
-    s.civ.is_some()
+    // (the first of equal ones)
+    modems.filter(|(i, _)| !used.contains(i)).rev().max_by_key(|(_, o)| common(o))
 }
 
 /// Gives the KISS TNC `device` of a client that knows `knows` the settings that client does not
@@ -147,7 +173,9 @@ pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
 /// others.
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
-    if [KISS_SETTINGS, CIV_PTT, MONITOR_FILTER, AWAY_GREETING].iter().all(|k| knows.contains(*k)) {
+    if device_settings_known(knows)
+        && [MONITOR_FILTER, AWAY_GREETING].iter().all(|k| knows.contains(*k))
+    {
         return theirs;
     }
     let (Some(now), Some(mut c)) = (read(now), read(&theirs)) else { return theirs };
@@ -161,8 +189,9 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
         any |= c.texts.away_greeting != now.texts.away_greeting;
         c.texts.away_greeting = now.texts.away_greeting.clone();
     }
+    let mut used = Vec::new();
     for d in &mut c.devices {
-        any |= device_settings_back(&now, &mut d.kind, knows);
+        any |= device_settings_back(&now, &mut d.kind, &mut used, knows);
     }
     if any { c.settings_toml().unwrap_or(theirs) } else { theirs }
 }
@@ -340,13 +369,45 @@ mod tests {
         let (now, old) = (read(&now).unwrap(), Knows::from([KISS_SETTINGS.to_string()]));
         assert!(!device_settings_known(&old));
         let mut theirs = sound("USB", 40, false, none);
-        assert!(device_settings_back(&now, &mut theirs, &old));
+        assert!(device_settings_back(&now, &mut theirs, &mut vec![], &old));
         assert_eq!(theirs, sound("USB", 40, true, none));
         for mut other in [sound("USB", 40, false, PttMethod::Rts), sound("", 40, false, none)] {
-            assert!(!device_settings_back(&now, &mut other, &old));
+            assert!(!device_settings_back(&now, &mut other, &mut vec![], &old));
         }
         let new = Knows::from([KISS_SETTINGS.to_string(), CIV_PTT.to_string()]);
-        assert!(!device_settings_back(&now, &mut sound("USB", 40, false, none), &new));
+        let mut theirs = sound("USB", 40, false, none);
+        assert!(!device_settings_back(&now, &mut theirs, &mut vec![], &new));
+    }
+
+    /// Two transceivers on one sound card: an older window that changes a level and gives both
+    /// modems back leaves each its channel and its number, and so does the port it starts again.
+    #[test]
+    fn an_older_window_does_not_mix_up_the_channels_of_a_sound_card() {
+        use config::SoundChannel::{Left, Right};
+        let modem = |ptt, level, right: bool, number| {
+            Device::new(DeviceKind::Soundmodem(config::SoundmodemSettings {
+                input: "USB".into(),
+                ptt,
+                level,
+                input_channel: if right { Right } else { Left },
+                output_channel: right.then_some(Right),
+                number,
+                ..Default::default()
+            }))
+        };
+        let (rts, dtr) = (PttMethod::Rts, PttMethod::Dtr);
+        let old = Knows::from([KISS_SETTINGS.to_string(), CIV_PTT.to_string()]);
+        let now = text(vec![modem(rts, 50, false, 0), modem(dtr, 50, true, 2)]);
+        let theirs = text(vec![modem(rts, 50, false, 0), modem(dtr, 40, false, 0)]);
+        let all = text(vec![modem(rts, 50, false, 0), modem(dtr, 40, true, 2)]);
+        assert_eq!(settings_back(&now, theirs, &old), all);
+        let mut again = modem(dtr, 40, false, 0).kind;
+        assert!(device_settings_back(&read(&now).unwrap(), &mut again, &mut vec![], &old));
+        assert_eq!(again, modem(dtr, 40, true, 2).kind);
+        // two alike: each gets the settings of its own
+        let now = text(vec![modem(rts, 50, false, 0), modem(rts, 50, true, 2)]);
+        let theirs = text(vec![modem(rts, 50, false, 0), modem(rts, 50, false, 0)]);
+        assert_eq!(settings_back(&now, theirs, &old), now);
     }
 
     /// An older window switches the status frames off: the filter of the monitor stays, in the

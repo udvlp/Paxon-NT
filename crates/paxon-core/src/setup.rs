@@ -585,9 +585,16 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 baudrate: c.baudrate.max(300),
             });
             let kind = if civ.is_some() { PttKind::Civ } else { kind };
+            let side = |c| match c {
+                config::SoundChannel::Left => devices::soundmodem::Side::Left,
+                config::SoundChannel::Right => devices::soundmodem::Side::Right,
+            };
             let sound = devices::soundmodem::SoundParams {
                 input: s.input.clone(),
+                input_side: side(s.input_channel),
                 output: s.output.clone(),
+                output_side: s.output_channel.map(side),
+                number: s.number,
                 ptt: PttParams {
                     kind,
                     port: s.ptt_port.trim().to_string(),

@@ -35,6 +35,11 @@ pub const AWAY_GREETING: &str = "away-greeting";
 /// protocol version, as [`KISS_SETTINGS`]; a core tells a window in [`crate::Hardware`].
 pub const CIV_PTT: &str = "civ-ptt";
 
+/// The channels of the sound card and the number of a soundmodem
+/// ([`config::SoundmodemSettings::input_channel`]), added after the protocol version, as
+/// [`CIV_PTT`].
+pub const SOUND_CHANNELS: &str = "sound-channels";
+
 /// Sending with YAPP ([`crate::SendProtocol::Yapp`]), added after the protocol version, as the
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";

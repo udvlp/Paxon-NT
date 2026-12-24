@@ -5,8 +5,11 @@
 //!
 //! The CM108 takes the pins in a HID output report: a reserved byte, the levels of the pins,
 //! the pins that are outputs, a reserved byte (GPIO1 is bit 0).
+//!
+//! Several modems can key over one interface: it is opened once.
 
 use std::io;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use crate::OpenError;
@@ -115,77 +118,220 @@ fn cm108_devices(api: &hidapi::HidApi) -> Vec<(String, std::ffi::CString)> {
     found
 }
 
-/// An open PTT.
-pub(crate) enum Ptt {
-    None,
-    Serial { port: Box<dyn serialport::SerialPort>, rts: bool },
-    Cm108 { device: hidapi::HidDevice, gpio: u8 },
+/// What keys: an open serial port, chip or CI-V interface.
+enum Hardware {
+    Serial(Box<dyn serialport::SerialPort>),
+    Cm108(hidapi::HidDevice),
     Civ(Civ),
+    /// Tests: takes the lines and how they are set.
+    #[cfg(test)]
+    Fake(std::sync::mpsc::Sender<(u8, bool)>),
+}
+
+/// The lines of a serial port (of a CM108 the pins 1..8, of CI-V 0).
+const RTS: u8 = 0;
+const DTR: u8 = 1;
+
+impl Hardware {
+    fn set(&mut self, line: u8, on: bool) -> io::Result<()> {
+        match self {
+            Hardware::Serial(port) if line == RTS => {
+                port.write_request_to_send(on).map_err(io::Error::from)
+            }
+            Hardware::Serial(port) => port.write_data_terminal_ready(on).map_err(io::Error::from),
+            Hardware::Cm108(device) => device
+                .write(&cm108_report(line, on))
+                .map(|_| ())
+                .map_err(|e| io::Error::new(io::ErrorKind::NotConnected, e.to_string())),
+            Hardware::Civ(civ) => civ.set(on),
+            #[cfg(test)]
+            Hardware::Fake(tx) => tx.send((line, on)).map_err(|_| io::ErrorKind::BrokenPipe.into()),
+        }
+    }
+}
+
+/// An open interface with the PTTs that use it: two modems on one transceiver key the same
+/// line, two transceivers can hang on the RTS and DTR lines of one serial port or on two pins
+/// of a chip.
+struct Interface {
+    /// The kind and the port, which are opened once.
+    name: String,
+    /// What it was opened with, for the message to another one.
+    settings: String,
+    hardware: Hardware,
+    /// How many PTTs have each line on.
+    on: [u32; 9],
+    /// A line could not be set: the next one to open it opens it anew.
+    failed: bool,
+}
+
+impl Interface {
+    /// Counts a PTT on `line` in or out; the line follows the first and the last.
+    fn set(&mut self, line: u8, on: bool) -> io::Result<()> {
+        let count = &mut self.on[usize::from(line)];
+        let others = if on { *count } else { count.saturating_sub(1) };
+        let done = if others == 0 { self.hardware.set(line, on) } else { Ok(()) };
+        self.failed |= done.is_err();
+        // (one that could not be keyed is not on)
+        *count = others + u32::from(on && done.is_ok());
+        done
+    }
+}
+
+type Shared = Arc<Mutex<Interface>>;
+
+/// The interfaces open now; held while one is opened or closed, so that a port just let go can
+/// be opened again.
+static OPEN: Mutex<Vec<Shared>> = Mutex::new(Vec::new());
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The PTT of a modem: a line of an interface; none for VOX. Dropped, it lets the transmitter
+/// go.
+pub(crate) struct Ptt {
+    interface: Option<Shared>,
+    line: u8,
+    on: bool,
 }
 
 impl Ptt {
-    /// Opens the PTT of `p`, the transmitter off.
+    /// Opens the PTT of `p`, the transmitter off unless another modem keys it.
     pub(crate) fn open(p: &PttParams) -> Result<Ptt, OpenError> {
-        let mut ptt = match p.kind {
-            PttKind::None => Ptt::None,
-            PttKind::Rts | PttKind::Dtr | PttKind::Civ => {
-                if p.port.is_empty() {
-                    return Err(OpenError::NoPort);
-                }
-                let civ = p.kind == PttKind::Civ;
-                let serial = |source| OpenError::Serial { port: p.port.clone(), source };
-                let rate = if civ { p.civ.baudrate } else { 9600 };
-                let mut port = serialport::new(&p.port, rate)
-                    .dtr_on_open(false)
-                    .timeout(Duration::from_millis(100))
-                    .open()
-                    .map_err(serial)?;
-                // both lines off: the other one may key an interface as well (or a transceiver
-                // set to key by a line of its USB port)
-                port.write_request_to_send(false)
-                    .and_then(|()| port.write_data_terminal_ready(false))
-                    .map_err(serial)?;
-                if civ {
-                    Ptt::Civ(Civ { bus: Box::new(port), params: p.civ })
-                } else {
-                    Ptt::Serial { port, rts: p.kind == PttKind::Rts }
-                }
+        let port = || {
+            if p.port.is_empty() { Err(OpenError::NoPort) } else { Ok(p.port.as_str()) }
+        };
+        match p.kind {
+            PttKind::None => Ok(Ptt { interface: None, line: 0, on: false }),
+            PttKind::Rts | PttKind::Dtr => {
+                let line = if p.kind == PttKind::Rts { RTS } else { DTR };
+                let open = || Ok(Hardware::Serial(open_serial(&p.port, 9600)?));
+                Ptt::join(&serial_name(port()?), "RTS, DTR", line, open)
+            }
+            PttKind::Civ => {
+                let c = &p.civ;
+                let settings = format!("CI-V {:02X}h, {:02X}h, {}", c.address, c.own, c.baudrate);
+                let open = || {
+                    let bus = Box::new(open_serial(&p.port, c.baudrate)?);
+                    Ok(Hardware::Civ(Civ { bus, params: *c }))
+                };
+                Ptt::join(&serial_name(port()?), &settings, 0, open)
             }
             PttKind::Cm108 => {
                 let name = if p.port.is_empty() { "CM108" } else { p.port.as_str() };
                 let fail = |error: String| OpenError::Modem { port: name.to_string(), error };
                 let api = hidapi::HidApi::new().map_err(|e| fail(e.to_string()))?;
-                let list = cm108_devices(&api);
-                let Some((_, path)) = list.iter().find(|(n, _)| p.port.is_empty() || *n == p.port)
+                let mut list = cm108_devices(&api).into_iter();
+                let Some((found, path)) = list.find(|(n, _)| p.port.is_empty() || *n == p.port)
                 else {
                     return Err(fail("not found".to_string()));
                 };
-                let device = api.open_path(path).map_err(|e| fail(e.to_string()))?;
-                Ptt::Cm108 { device, gpio: p.gpio }
+                let open = || {
+                    let device = api.open_path(&path).map_err(|e| fail(e.to_string()))?;
+                    Ok(Hardware::Cm108(device))
+                };
+                Ptt::join(&found, "CM108", p.gpio.clamp(1, 8), open)
+            }
+        }
+    }
+
+    /// A PTT on `line` of the interface `name`, which `open` opens unless another one has it
+    /// open; [`OpenError::Shared`] if that one has other settings.
+    fn join(
+        name: &str,
+        settings: &str,
+        line: u8,
+        open: impl FnOnce() -> Result<Hardware, OpenError>,
+    ) -> Result<Ptt, OpenError> {
+        let mut list = lock(&OPEN);
+        let found = list.iter().find(|i| lock(i).name == name).cloned();
+        let interface = match found {
+            Some(i) => {
+                let has = lock(&i).settings.clone();
+                if has != settings {
+                    return Err(OpenError::Shared { port: name.to_string(), settings: has });
+                }
+                i
+            }
+            None => {
+                let i = Arc::new(Mutex::new(Interface {
+                    name: name.to_string(),
+                    settings: settings.to_string(),
+                    hardware: open()?,
+                    on: [0; 9],
+                    failed: false,
+                }));
+                list.push(Arc::clone(&i));
+                i
             }
         };
-        ptt.set(false)
-            .map_err(|e| OpenError::Modem { port: p.port.clone(), error: e.to_string() })?;
+        let ptt = Ptt { interface: Some(interface), line, on: false };
+        // (if this fails, the interface is let go with `ptt`, which waits for the list)
+        drop(list);
+        ptt.start(name)?;
         Ok(ptt)
+    }
+
+    /// Switches the line off unless another PTT has it on.
+    fn start(&self, name: &str) -> Result<(), OpenError> {
+        let Some(i) = &self.interface else { return Ok(()) };
+        let mut i = lock(i);
+        if i.on[usize::from(self.line)] > 0 {
+            return Ok(());
+        }
+        let done = i.hardware.set(self.line, false);
+        i.failed |= done.is_err();
+        done.map_err(|e| OpenError::Modem { port: name.to_string(), error: e.to_string() })
     }
 
     /// Keys the transmitter or lets it go.
     pub(crate) fn set(&mut self, on: bool) -> io::Result<()> {
-        match self {
-            Ptt::None => Ok(()),
-            Ptt::Serial { port, rts: true } => {
-                port.write_request_to_send(on).map_err(io::Error::from)
-            }
-            Ptt::Serial { port, rts: false } => {
-                port.write_data_terminal_ready(on).map_err(io::Error::from)
-            }
-            Ptt::Cm108 { device, gpio } => device
-                .write(&cm108_report(*gpio, on))
-                .map(|_| ())
-                .map_err(|e| io::Error::new(io::ErrorKind::NotConnected, e.to_string())),
-            Ptt::Civ(civ) => civ.set(on),
+        let Some(i) = self.interface.as_ref().filter(|_| self.on != on) else { return Ok(()) };
+        self.on = false;
+        let (done, failed) = {
+            let mut i = lock(i);
+            (i.set(self.line, on), i.failed)
+        };
+        if failed {
+            lock(&OPEN).retain(|o| !Arc::ptr_eq(o, i));
         }
+        self.on = on && done.is_ok();
+        done
     }
+}
+
+impl Drop for Ptt {
+    fn drop(&mut self) {
+        let _ = self.set(false);
+        let Some(interface) = self.interface.take() else { return };
+        // the last one closes it, before another can open it again
+        let mut list = lock(&OPEN);
+        if lock(&interface).failed || Arc::strong_count(&interface) <= 2 {
+            list.retain(|o| !Arc::ptr_eq(o, &interface));
+        }
+        drop(interface);
+    }
+}
+
+/// A serial port under one name, however its case (Windows).
+fn serial_name(port: &str) -> String {
+    if cfg!(windows) { port.to_ascii_uppercase() } else { port.to_string() }
+}
+
+/// Opens a serial port, both lines off: the other one may key an interface as well (or a
+/// transceiver set to key by a line of its USB port).
+fn open_serial(port: &str, rate: u32) -> Result<Box<dyn serialport::SerialPort>, OpenError> {
+    let serial = |source| OpenError::Serial { port: port.to_string(), source };
+    let mut open = serialport::new(port, rate)
+        .dtr_on_open(false)
+        .timeout(Duration::from_millis(100))
+        .open()
+        .map_err(serial)?;
+    open.write_request_to_send(false)
+        .and_then(|()| open.write_data_terminal_ready(false))
+        .map_err(serial)?;
+    Ok(open)
 }
 
 #[cfg(test)]
@@ -198,6 +344,55 @@ mod tests {
             assert_eq!(PttKind::of_name(k.name()), k);
         }
         assert_eq!(PttKind::of_name("vox"), PttKind::None);
+    }
+
+    /// Two modems on one transceiver: the line is on as long as one of them sends. A second
+    /// transceiver on the other line of the port goes its own way. The port is opened once,
+    /// and again after all have let go or it has failed.
+    #[test]
+    fn an_interface_is_shared() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let fake = || Ok(Hardware::Fake(tx.clone()));
+        let steps = || rx.try_iter().collect::<Vec<_>>();
+        let join = |line| Ptt::join("SHARED", "a", line, fake).expect("open");
+        let (mut a, mut b, mut c) = (join(RTS), join(RTS), join(DTR));
+        assert_eq!(steps(), [(RTS, false), (RTS, false), (DTR, false)]);
+        a.set(true).unwrap();
+        b.set(true).unwrap();
+        c.set(true).unwrap();
+        a.set(true).unwrap();
+        a.set(false).unwrap();
+        assert_eq!(steps(), [(RTS, true), (DTR, true)]);
+        // one that joins while the transmitter is keyed does not switch it off
+        let d = join(RTS);
+        drop(d);
+        assert_eq!(steps(), []);
+        drop(b);
+        c.set(false).unwrap();
+        assert_eq!(steps(), [(RTS, false), (DTR, false)]);
+        let other = Ptt::join("SHARED", "b", RTS, fake);
+        assert!(matches!(other, Err(OpenError::Shared { settings, .. }) if settings == "a"));
+        let open = |name: &str| lock(&OPEN).iter().any(|i| lock(i).name == name);
+        drop(a);
+        assert!(open("SHARED"));
+        drop(c);
+        assert!(!open("SHARED"));
+
+        // the port has gone: whoever opens it again does not get the old one
+        let (gone, end) = std::sync::mpsc::channel();
+        let mut a = Ptt::join("GONE", "a", RTS, || Ok(Hardware::Fake(gone))).unwrap();
+        let mut b = Ptt::join("GONE", "a", RTS, || Err(OpenError::NoPort)).unwrap();
+        drop(end);
+        assert!(a.set(true).is_err() && !a.on && !open("GONE"));
+        let mut again = Ptt::join("GONE", "a", RTS, fake).unwrap();
+        assert!(b.set(true).is_err());
+        drop(b);
+        drop(a);
+        assert!(open("GONE"));
+        steps();
+        again.set(true).unwrap();
+        drop(again);
+        assert_eq!(steps(), [(RTS, true), (RTS, false)]);
     }
 
     #[test]

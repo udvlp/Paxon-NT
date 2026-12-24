@@ -965,6 +965,38 @@ fn soundmodem_in_the_file() {
     assert_eq!(back.devices, c2.devices);
 }
 
+/// Two soundmodems on one sound card, for two transceivers: the channels are in the file only
+/// where they are chosen, and each modem keeps a number of its own, whatever comes and goes.
+#[test]
+fn soundmodems_on_one_card() {
+    let text = "version = 1\n[[devices]]\ntype = \"soundmodem\"\ninput = \"USB\"\n\
+        [[devices]]\ntype = \"soundmodem\"\ninput = \"USB\"\ninput_channel = \"right\"\n\
+        output_channel = \"right\"\n[[devices]]\ntype = \"soundmodem\"\n";
+    let mut c = Config::from_toml(text).unwrap();
+    c.normalize();
+    let modems = |c: &Config| {
+        let modem = |d: &Device| match &d.kind {
+            DeviceKind::Soundmodem(s) => (s.number, s.input_channel, s.output_channel),
+            k => panic!("{k:?}"),
+        };
+        c.devices.iter().map(modem).collect::<Vec<_>>()
+    };
+    let (left, right) = (SoundChannel::Left, SoundChannel::Right);
+    assert_eq!(modems(&c), [(0, left, None), (2, right, Some(right)), (0, left, None)]);
+    let file = c.settings_toml().unwrap();
+    assert_eq!(file.matches("put_channel").count(), 2, "{file}");
+    assert_eq!(file.matches("number = ").count(), 1, "{file}");
+    assert_eq!(Config::from_toml(&file).unwrap().devices, c.devices);
+    // the first goes, the second keeps its number; a new one takes the free one
+    c.devices.remove(0);
+    let usb = SoundmodemSettings { input: "USB".into(), ..Default::default() };
+    for _ in 0..2 {
+        c.devices.push(Device::new(DeviceKind::Soundmodem(usb.clone())));
+    }
+    c.normalize();
+    assert_eq!(modems(&c).iter().map(|m| m.0).collect::<Vec<_>>(), [2, 0, 0, 3]);
+}
+
 #[test]
 fn agwpe_device_in_the_file() {
     let text = "version = 1\n[[devices]]\ntype = \"agwpe\"\nhost = \"pi.local\"\n\

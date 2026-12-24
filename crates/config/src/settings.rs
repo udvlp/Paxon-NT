@@ -1023,6 +1023,22 @@ pub enum SoundmodemFec {
     Il2pCrc,
 }
 
+/// A channel of a stereo sound card.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SoundChannel {
+    /// The first channel, of a mono device too
+    #[default]
+    Left,
+    Right,
+}
+
+impl SoundChannel {
+    fn is_left(&self) -> bool {
+        *self == SoundChannel::Left
+    }
+}
+
 /// The CI-V interface of an Icom transceiver, over which the soundmodem keys it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1080,6 +1096,33 @@ pub struct SoundmodemSettings {
     /// [`PttMethod`]: a window of before could not read the settings.)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub civ: Option<CivSettings>,
+    /// The channel of the recording device that is heard, default left
+    #[serde(skip_serializing_if = "SoundChannel::is_left")]
+    pub input_channel: SoundChannel,
+    /// The channel of the playing device that is used, default all
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_channel: Option<SoundChannel>,
+    /// Tells the soundmodems with one recording device apart ([`number_soundmodems`]), default 0
+    #[serde(skip_serializing_if = "is_zero")]
+    pub number: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+/// Gives each soundmodem of `kinds` whose recording device and number an earlier one has the
+/// lowest number that is free (2 for the second): the stored radio channels name them so.
+pub fn number_soundmodems<'a>(kinds: impl IntoIterator<Item = &'a mut DeviceKind>) {
+    let mut seen: Vec<(String, u32)> = Vec::new();
+    for kind in kinds {
+        let DeviceKind::Soundmodem(s) = kind else { continue };
+        let taken = |n: u32| seen.iter().any(|(i, m)| *i == s.input && *m == n);
+        if taken(s.number) {
+            s.number = (2..).find(|&n| !taken(n)).unwrap_or_default();
+        }
+        seen.push((s.input.clone(), s.number));
+    }
 }
 
 impl Default for SoundmodemSettings {
@@ -1100,6 +1143,9 @@ impl Default for SoundmodemSettings {
             full_duplex: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
             civ: None,
+            input_channel: SoundChannel::Left,
+            output_channel: None,
+            number: 0,
         }
     }
 }
@@ -1522,6 +1568,7 @@ impl Config {
         for d in &mut self.devices {
             d.kind.normalize();
         }
+        number_soundmodems(self.devices.iter_mut().map(|d| &mut d.kind));
         self.display.custom_colors.truncate(MAX_CUSTOM_COLORS);
         let w = &mut self.run.windows.main;
         w.input_height = w.input_height.max(0);

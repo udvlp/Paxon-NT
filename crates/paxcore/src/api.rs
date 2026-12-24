@@ -304,6 +304,10 @@ pub struct Hardware {
     /// The core keys the soundmodem over CI-V too ([`config::SoundmodemSettings::civ`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub civ_ptt: bool,
+    /// The core uses the channel of the sound card a soundmodem is set to
+    /// ([`config::SoundmodemSettings::input_channel`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sound_channels: bool,
 }
 
 /// An AX.25 interface of the Linux kernel ([`Hardware::interfaces`]).

@@ -173,7 +173,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
   core; untested with a real server so far), the soundmodem (`soundmodem`: a TNC kind
   whose link is the sound card, samples as 16-bit LE bytes; PTT in `ptt`: RTS/DTR, CM108
-  GPIO, Icom's CI-V in `civ`), hostmode, FlexNet.
+  GPIO, Icom's CI-V in `civ`, each interface opened once for all modems that key over it; `air`:
+  soundmodems on one transceiver share the DCD and take turns sending), hostmode, FlexNet.
   Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`, `agwpe`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
 - `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, FX.25 and
@@ -192,7 +193,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   the bundle on macOS; the program's side is `paxon/src/app/notes.rs`) and PGP via `gpg`. Its feature `services/audio`
   switches on all sound: the player's and the sound card's; without it both are stubs.
 - `soundcard` – recording and playing for the soundmodem (cpal through rodio, feature
-  `soundcard/audio`, which `services/audio` turns on). cpal's `alsa` 0.11 is a patched copy in
+  `soundcard/audio`, which `services/audio` turns on); a device is opened once and shared by the
+  soundmodems on it, each on its channel (`share`). cpal's `alsa` 0.11 is a patched copy in
   `third_party/alsa` (`[patch.crates-io]`, outside the workspace, not formatted): on 32-bit ARM
   its status timestamps are the 16-byte timespecs of libasound2t64 (`pcm.rs`, `time64`). It
   goes once cpal brings alsa 0.12 from crates.io.
