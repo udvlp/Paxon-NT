@@ -7,12 +7,12 @@ use paxcore::testing::ch;
 
 use paxcore::RadioId;
 use paxcore::{
-    BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command, ConnStatus, ConnectError,
-    DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware, IncomingConnect,
-    JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus,
-    MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RequestId, SavedLink,
-    SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent, Station, StationType,
-    TransferProgress,
+    Beacon, BeaconState, BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command,
+    ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware,
+    IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats,
+    LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RequestId,
+    SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent, Station,
+    StationType, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -113,9 +113,10 @@ fn command_kind(c: &Command) -> usize {
         Command::SignalStats { .. } => 49,
         Command::Heard { .. } => 50,
         Command::Frames { .. } => 51,
+        Command::Beacon { .. } => 52,
     }
 }
-const COMMANDS: usize = 52;
+const COMMANDS: usize = 53;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -168,9 +169,10 @@ fn event_kind(e: &Event) -> usize {
         Event::SignalStats { .. } => 45,
         Event::Heard { .. } => 46,
         Event::Frames { .. } => 47,
+        Event::Beacon { .. } => 48,
     }
 }
-const EVENTS: usize = 48;
+const EVENTS: usize = 49;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -308,6 +310,16 @@ fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
     s.name = "Box".into();
     s
+}
+
+fn beacon() -> Beacon {
+    Beacon {
+        radio: "AXUDP10093".into(),
+        my_call: "DG1FAZ-1".into(),
+        destination: "BEACON DB0ABC".into(),
+        text: "Grüße aus JN49\n".into(),
+        minutes: 30,
+    }
 }
 
 fn saved_link() -> SavedLink {
@@ -486,6 +498,8 @@ fn commands() -> Vec<Command> {
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },
+        Command::Beacon { beacon: Some(beacon()) },
+        Command::Beacon { beacon: None },
         Command::Unknown,
     ]
 }
@@ -690,6 +704,10 @@ fn events() -> Vec<Event> {
                 data: vec![0x86, 0xA2, 0x03, 0xF0],
             }],
         },
+        Event::Beacon {
+            state: Some(BeaconState { beacon: beacon(), next: 1800, waiting: false, sent: 3 }),
+        },
+        Event::Beacon { state: None },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,
@@ -894,6 +912,7 @@ fn snapshot() -> Snapshot {
             },
         ],
         stations: None,
+        beacon: None,
     }
 }
 

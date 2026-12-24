@@ -190,6 +190,13 @@ export type Command =
 	 */
 	| { t: 'Frames'; request: RequestId; after: number | null }
 	/**
+	 * Sends a beacon, once or again and again until told otherwise, in place of the one that
+	 * repeats already. None: that one ends. One that repeats is told to all with
+	 * `Event::Beacon`. The core does not keep it: after its end no beacon goes out by
+	 * itself (from 4.0.4049, beyond protocol version 2).
+	 */
+	| { t: 'Beacon'; beacon: Beacon | null }
+	/**
 	 * The ports of the devices in the order of the device list (None: a device without a
 	 * port): the monitor shows a port by its place there (renumbered when devices
 	 * are added, removed or moved); a port not listed by its own number.
@@ -574,6 +581,22 @@ export type Charset =
 	| 'Latin1'
 	/** UTF-8. */
 	| 'Utf8';
+
+/** A beacon (`Command::Beacon`): a text sent as UI frame. */
+export interface Beacon {
+	/** The ID of the radio channel (as `Settings::ui_radio`). */
+	radio: string;
+	my_call: string;
+	/** The destination and the digipeaters ("BEACON DB0ABC"). */
+	destination: string;
+	/** At most `BEACON_MAX_TEXT` bytes in code page 1252. */
+	text: string;
+	/**
+	 * Sent again every so many minutes (`BEACON_MIN_MINUTES` to `BEACON_MAX_MINUTES`);
+	 * 0: once.
+	 */
+	minutes: number;
+}
 
 /** A file to send (`Command::SendFile`). */
 export interface SendFile {
@@ -1241,6 +1264,11 @@ export type Event =
 	 * one; the core keeps the last 2000.
 	 */
 	| { t: 'Frames'; request: RequestId; last: number; frames: RecordedFrame[] }
+	/**
+	 * The beacon that repeats has been started or has gone out, or waits for its radio channel;
+	 * None: it has been ended (from 4.0.4049, beyond protocol version 2).
+	 */
+	| { t: 'Beacon'; state: BeaconState | null }
 	/** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
 	| { t: 'ConnectResult'; request: RequestId; channel: number; result: ConnectError | null }
 	| { t: 'Connected'; channel: ChannelNo; outgoing: boolean }
@@ -1583,6 +1611,17 @@ export interface RecordedFrame {
 	data: Uint8Array;
 }
 
+/** The beacon that repeats (`Event::Beacon`). */
+export interface BeaconState {
+	beacon: Beacon;
+	/** The seconds until it goes out next, when this was told. */
+	next: number;
+	/** It is due, but its radio channel is not ready: it goes out once that is. */
+	waiting: boolean;
+	/** How often it went out since it was started. */
+	sent: number;
+}
+
 /** Why a connect was not started. */
 export type ConnectError =
 	/** Invalid call or path. */
@@ -1736,6 +1775,8 @@ export interface Snapshot {
 	 * start: for a client that comes later (None: a core before 4.0.4036).
 	 */
 	stations?: Station[] | null;
+	/** The beacon that repeats (`Event::Beacon`); None: none, or an older core. */
+	beacon?: BeaconState | null;
 }
 
 /**

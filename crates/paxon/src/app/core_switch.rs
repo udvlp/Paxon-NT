@@ -174,6 +174,7 @@ impl App {
         self.heard_clear(cx);
         self.end_recording(cx);
         self.follow_clear(cx);
+        self.beacon_told(cx, None);
         // the status bar shows the new core with the next wake
         self.link = None;
         self.request_state();

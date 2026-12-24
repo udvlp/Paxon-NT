@@ -117,6 +117,8 @@ pub(super) struct Ui {
     pub(super) recording: Option<super::recording::Recording>,
     /// View › Follow connection while it is open.
     pub(super) follow: Option<super::follow::Follow>,
+    /// The core's beacon that repeats.
+    pub(super) beacon: Option<super::beacon::Running>,
     /// The band over the consoles while the core on another computer is not reached.
     pub(super) link_band: super::link_band::LinkBand,
     /// How the core the window works with runs, as it told it.
@@ -199,6 +201,7 @@ impl Ui {
             heard: super::heard::Heard::default(),
             recording: None,
             follow: None,
+            beacon: None,
             link_band: Default::default(),
             core_state: Default::default(),
         }
@@ -441,6 +444,7 @@ impl App {
                     });
                 }
             }
+            A::Beacon => self.open_beacon(forms, cx),
             A::DeviceStatus => self.toggle_device_status(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::FollowConnection => self.toggle_follow(forms, cx),

@@ -96,6 +96,76 @@ fn the_monitor_filters() {
     b.wait_text(0, OutputKind::MonitorText, "an CQ\n");
 }
 
+/// A beacon goes out at once and every so many minutes until it is ended; once: only once. A
+/// client that comes later finds it in the snapshot, a new core has none.
+#[test]
+fn the_beacon_repeats() {
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), settings("DB0TST", &[0]));
+    let radio = match a.wait("port", |e| matches!(e, Event::PortStatus { info: Some(_), .. })) {
+        Event::PortStatus { info: Some(info), .. } => info.id,
+        _ => unreachable!(),
+    };
+    let beacon = |minutes| paxcore::Beacon {
+        radio: radio.clone(),
+        my_call: "DG1FAZ-1".into(),
+        destination: "BEACON DB0ABC".into(),
+        text: "Grüße\nJN49\n".into(),
+        minutes,
+    };
+    let start = |a: &mut Station, b| a.cmd(Command::Beacon { beacon: Some(b) });
+    let heard = |b: &mut Station| {
+        b.pump();
+        b.text(0, OutputKind::MonitorText).matches("Grüße\nJN49\n").count()
+    };
+    let told = |a: &mut Station| match a.wait("beacon", |e| matches!(e, Event::Beacon { .. })) {
+        Event::Beacon { state } => state,
+        _ => unreachable!(),
+    };
+    let minutes = |n: u64| std::time::Duration::from_secs(60 * n);
+
+    start(&mut a, beacon(0));
+    b.wait_text(0, OutputKind::MonitorRx, "DG1FAZ-1 > BEACON v DB0ABC UI^]\n");
+    a.advance(minutes(60));
+    assert_eq!(heard(&mut b), 1);
+    assert!(!a.log.iter().any(|e| matches!(e, Event::Beacon { .. })));
+
+    // (more often than every ten minutes it does not go)
+    start(&mut a, beacon(3));
+    let s = told(&mut a).unwrap();
+    assert_eq!((s.beacon, s.next, s.sent, s.waiting), (beacon(10), 600, 1, false));
+    a.advance(minutes(9));
+    assert_eq!(heard(&mut b), 2);
+    a.cmd(Command::Snapshot { request: paxcore::RequestId::default() });
+    match a.wait("snapshot", |e| matches!(e, Event::Snapshot { .. })) {
+        Event::Snapshot { snapshot, .. } => assert_eq!(snapshot.beacon.unwrap().next, 60),
+        _ => unreachable!(),
+    }
+    a.advance(minutes(22));
+    assert_eq!(heard(&mut b), 5);
+    assert_eq!((told(&mut a).unwrap().sent, told(&mut a).unwrap().sent), (2, 3));
+
+    a.cmd(Command::Beacon { beacon: None });
+    a.wait("the end", |e| matches!(e, Event::Beacon { state: None }));
+    a.advance(minutes(60));
+    assert_eq!(heard(&mut b), 5);
+
+    // without its radio channel: once, a message; else it waits for it, told once
+    start(&mut a, paxcore::Beacon { radio: "gone".into(), ..beacon(0) });
+    a.wait("message", |e| matches!(e, Event::Message { .. }));
+    start(&mut a, paxcore::Beacon { radio: "gone".into(), ..beacon(30) });
+    let n = a.log.len();
+    a.advance(minutes(3));
+    let s = told(&mut a).filter(|s| s.waiting).unwrap_or_else(|| told(&mut a).unwrap());
+    assert!(s.waiting && s.sent == 0);
+    let more = a.log[n..].iter().filter(|e| matches!(e, Event::Beacon { .. }));
+    assert_eq!(more.count(), 1);
+    // and a wrong call is refused; the one running stays
+    start(&mut a, paxcore::Beacon { my_call: "1".repeat(9), ..beacon(30) });
+    a.wait("message", |e| matches!(e, Event::Message { .. }));
+    a.pump();
+    assert!(!matches!(a.log.last(), Some(Event::Beacon { state: None })));
+}
+
 /// The frames of a recording: all that the port has received and sent, whatever the monitor
 /// shows, from the first question on.
 #[test]

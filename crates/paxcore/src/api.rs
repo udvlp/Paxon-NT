@@ -161,6 +161,37 @@ mod error_or_ok {
     }
 }
 
+/// A beacon ([`Command::Beacon`]): a text sent as UI frame.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Beacon {
+    /// The ID of the radio channel (as [`Settings::ui_radio`]).
+    pub radio: String,
+    pub my_call: String,
+    /// The destination and the digipeaters ("BEACON DB0ABC").
+    pub destination: String,
+    /// At most [`BEACON_MAX_TEXT`] bytes in code page 1252.
+    pub text: String,
+    /// Sent again every so many minutes ([`BEACON_MIN_MINUTES`] to [`BEACON_MAX_MINUTES`]);
+    /// 0: once.
+    pub minutes: u32,
+}
+
+pub const BEACON_MIN_MINUTES: u32 = 10;
+pub const BEACON_MAX_MINUTES: u32 = 1440;
+pub const BEACON_MAX_TEXT: usize = 256;
+
+/// The beacon that repeats ([`Event::Beacon`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BeaconState {
+    pub beacon: Beacon,
+    /// The seconds until it goes out next, when this was told.
+    pub next: u32,
+    /// It is due, but its radio channel is not ready: it goes out once that is.
+    pub waiting: bool,
+    /// How often it went out since it was started.
+    pub sent: u32,
+}
+
 /// Least and most connection channels.
 pub const MIN_CHANNELS: usize = 1;
 pub const MAX_CHANNELS: usize = 40;
@@ -601,6 +632,13 @@ pub enum Command {
     Frames {
         request: RequestId,
         after: Option<u32>,
+    },
+    /// Sends a beacon, once or again and again until told otherwise, in place of the one that
+    /// repeats already. None: that one ends. One that repeats is told to all with
+    /// [`Event::Beacon`]. The core does not keep it: after its end no beacon goes out by
+    /// itself (from 4.0.4049, beyond protocol version 2).
+    Beacon {
+        beacon: Option<Beacon>,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
@@ -1187,6 +1225,11 @@ pub enum Event {
         request: RequestId,
         last: u32,
         frames: Vec<RecordedFrame>,
+    },
+    /// The beacon that repeats has been started or has gone out, or waits for its radio channel;
+    /// None: it has been ended (from 4.0.4049, beyond protocol version 2).
+    Beacon {
+        state: Option<BeaconState>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (None, 0 on the wire: none).
     ConnectResult {

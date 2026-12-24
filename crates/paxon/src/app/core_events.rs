@@ -24,6 +24,7 @@ impl App {
         if let Some(stations) = s.stations {
             self.stations_told(stations);
         }
+        self.beacon_told(cx, s.beacon);
         if s.channels.len() != self.model.channel_count() {
             self.channels_changed(cx, s.channels.len());
         }
@@ -256,6 +257,7 @@ impl App {
                 CoreEvent::Heard { revision, stations, .. } => {
                     self.heard_told(cx, revision, stations)
                 }
+                CoreEvent::Beacon { state } => self.beacon_told(cx, state),
                 CoreEvent::Frames { request, last, frames } => {
                     self.follow_told(cx, request, last, &frames);
                     self.frames_told(cx, request, last, frames)

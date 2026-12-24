@@ -22,6 +22,7 @@
 //! ports and runs their rounds, [`connect`] sets connections up and down and takes the events
 //! of the links, [`persist`] keeps links across the end of the program.
 
+mod beacon;
 mod commands;
 mod connect;
 mod persist;
@@ -314,6 +315,7 @@ pub(crate) struct Core {
     subscription: Subscription,
     heard: HeardList,
     recent: RecentFrames,
+    beacon: Option<beacon::Running>,
 }
 
 impl Core {
@@ -364,6 +366,7 @@ impl Core {
             subscription: Subscription { channels: None, monitor: true },
             heard,
             recent: RecentFrames::default(),
+            beacon: None,
         }
     }
 
@@ -453,6 +456,7 @@ impl Core {
     pub fn poll(&mut self, now: Now) -> Instant {
         self.now = now;
         if !self.quit {
+            self.run_beacon();
             self.run_ports();
         }
         for (call, station) in self.ext.station_changes() {
@@ -544,6 +548,9 @@ impl Core {
             if let Some(t) = p.layer.get_ref().next_timer(now) {
                 d = d.min(t);
             }
+        }
+        if let Some(t) = self.beacon_timer() {
+            d = d.min(t.saturating_duration_since(now.at));
         }
         for c in &self.conns {
             if c.disc.ending() {

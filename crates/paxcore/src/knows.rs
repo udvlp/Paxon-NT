@@ -42,8 +42,16 @@ pub fn device_known_by(kind: &config::DeviceKind, knows: &Knows) -> bool {
 
 impl Command {
     /// The commands added after the protocol version: a core names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] =
-        &["KeepRunning", "SendTextKey", "TextKeys", "SetPush", "SignalStats", "Heard", "Frames"];
+    pub const BEYOND: &'static [&'static str] = &[
+        "KeepRunning",
+        "SendTextKey",
+        "TextKeys",
+        "SetPush",
+        "SignalStats",
+        "Heard",
+        "Frames",
+        "Beacon",
+    ];
 
     /// The command's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -100,6 +108,7 @@ impl Command {
             Command::SignalStats { .. } => "SignalStats",
             Command::Heard { .. } => "Heard",
             Command::Frames { .. } => "Frames",
+            Command::Beacon { .. } => "Beacon",
         }
     }
 
@@ -116,7 +125,7 @@ impl Command {
 impl Event {
     /// The events added after the protocol version: a client names them in its `Hello`.
     pub const BEYOND: &'static [&'static str] =
-        &["UpdateProgram", "CoreState", "TextKeys", "SignalStats", "Heard", "Frames"];
+        &["UpdateProgram", "CoreState", "TextKeys", "SignalStats", "Heard", "Frames", "Beacon"];
 
     /// The event's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -169,6 +178,7 @@ impl Event {
             Event::SignalStats { .. } => "SignalStats",
             Event::Heard { .. } => "Heard",
             Event::Frames { .. } => "Frames",
+            Event::Beacon { .. } => "Beacon",
         }
     }
 

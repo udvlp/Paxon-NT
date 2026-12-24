@@ -125,6 +125,17 @@ impl App {
         Some(params.radio_name())
     }
 
+    /// The own calls to choose from: the history first, then the others, then history entries
+    /// no longer own.
+    pub(super) fn own_calls(&self) -> Vec<String> {
+        let own: Vec<String> = self.config.my_calls.iter().map(|m| m.call.to_uppercase()).collect();
+        let hist = &self.config.run.history.own_callsigns;
+        let mut calls: Vec<String> = hist.iter().filter(|h| own.contains(h)).cloned().collect();
+        calls.extend(own.iter().filter(|c| !calls.contains(c)).cloned().collect::<Vec<_>>());
+        calls.extend(hist.iter().filter(|h| !own.contains(h) && !h.is_empty()).cloned());
+        calls
+    }
+
     /// Opens the connect dialog.
     pub(super) fn open_connect(&mut self, forms: &Forms, cx: &mut Context) {
         self.open_connect_to(forms, cx, None);
@@ -152,12 +163,7 @@ impl App {
                 l.set_caption(i18n::connect::UI_DESTINATION.text());
             }
         }
-        // own calls: the history first, then the others, then history entries no longer own
-        let own: Vec<String> = self.config.my_calls.iter().map(|m| m.call.to_uppercase()).collect();
-        let hist = &self.config.run.history.own_callsigns;
-        let mut calls: Vec<String> = hist.iter().filter(|h| own.contains(h)).cloned().collect();
-        calls.extend(own.iter().filter(|c| !calls.contains(c)).cloned().collect::<Vec<_>>());
-        calls.extend(hist.iter().filter(|h| !own.contains(h) && !h.is_empty()).cloned());
+        let calls = self.own_calls();
         if let Some(c) = dialog.find_mut(connect::MY_CALL) {
             c.set_items(&calls, (!calls.is_empty()).then_some(0));
         }

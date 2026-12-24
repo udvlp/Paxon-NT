@@ -28,6 +28,7 @@ mod ports;
 mod testing;
 
 use ports::PortState;
+mod beacon;
 mod connect_dlg;
 mod core_dlg;
 mod core_events;

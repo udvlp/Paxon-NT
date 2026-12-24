@@ -47,6 +47,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   anderer als Gespräch: den Text beider Stationen in der richtigen Reihenfolge, wiederholte
   Frames nur einmal, fehlende gekennzeichnet; es beginnt mit dem, was vor dem Öffnen des
   Fensters gehört wurde
+* Verbindung › Bake sendet einen Text als UI-Paket, auch über Digipeater, einmal oder alle 10 bis
+  1440 Minuten. Eine Bake, die wiederholt wird, ist rechts in der Menüzeile zu sehen; sie endet
+  mit dem Core und beginnt nie von selbst wieder
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank)

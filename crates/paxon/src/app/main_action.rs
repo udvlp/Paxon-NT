@@ -33,6 +33,8 @@ pub(crate) enum MainAction {
     Exit,
     Connect,
     Disconnect,
+    /// Connection, a text sent as UI frame, once or again and again (not in Paxon 3).
+    Beacon,
     LocalEcho,
     /// Connection, character set (not in Paxon 3).
     CharsetAuto,
@@ -76,7 +78,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 45] = [
+    pub(crate) const ALL: [MainAction; 46] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -90,6 +92,7 @@ impl MainAction {
         MainAction::Exit,
         MainAction::Connect,
         MainAction::Disconnect,
+        MainAction::Beacon,
         MainAction::LocalEcho,
         MainAction::CharsetAuto,
         MainAction::CharsetLatin1,
@@ -141,6 +144,7 @@ impl MainAction {
             MainAction::Exit => main_win::EXIT,
             MainAction::Connect => main_win::CONNECT,
             MainAction::Disconnect => main_win::DISCONNECT,
+            MainAction::Beacon => main_win::BEACON,
             MainAction::LocalEcho => main_win::LOCAL_ECHO,
             MainAction::CharsetAuto => main_win::CHARSET_AUTO,
             MainAction::CharsetLatin1 => main_win::CHARSET_LATIN1,

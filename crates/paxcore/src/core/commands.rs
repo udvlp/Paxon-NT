@@ -21,7 +21,8 @@ impl Core {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
             }
             // a UI frame goes out on one of the ports
-            Command::SendText { channel: Console::Monitor, .. } => self.ports.iter().any(opening),
+            Command::SendText { channel: Console::Monitor, .. }
+            | Command::Beacon { beacon: Some(_) } => self.ports.iter().any(opening),
             _ => false,
         }
     }
@@ -189,6 +190,7 @@ impl Core {
                 let (last, frames) = self.recent.since(after);
                 self.events.push(Event::Frames { request, last, frames });
             }
+            Command::Beacon { beacon } => self.set_beacon(beacon),
             Command::SendTextKey { channel, key } => {
                 if let Some(mut text) = self.key_text(channel, key).filter(|t| !t.is_empty()) {
                     if !text.ends_with('\r') {
@@ -306,7 +308,9 @@ impl Core {
                 let settings = self.settings.clone();
                 let stations = Some(self.ext.stations());
                 let revision = self.revision;
-                let snapshot = Box::new(Snapshot { settings, revision, ports, channels, stations });
+                let beacon = self.beacon_state();
+                let snapshot =
+                    Box::new(Snapshot { settings, revision, ports, channels, stations, beacon });
                 self.events.push(Event::Snapshot { request, snapshot });
             }
             // a command of a newer client; the settings file and the files on the core's

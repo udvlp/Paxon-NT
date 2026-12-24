@@ -65,6 +65,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn sends_beacon(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn separate(&self) -> bool {
         self.link.lock().unwrap().is_some()
     }

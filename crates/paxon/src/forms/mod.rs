@@ -8,6 +8,7 @@ pub mod add_device;
 pub mod agwpe_device;
 pub mod allow_client;
 pub mod axudp_device;
+pub mod beacon;
 pub mod callsign;
 pub mod color_dialog;
 pub mod command;
@@ -108,6 +109,7 @@ pub const ALL: &[(&str, Build)] = &[
     (find::id::FORM, find::build),
     (flexnet_device::id::FORM, flexnet_device::build),
     (follow::id::FORM, follow::build),
+    (beacon::id::FORM, beacon::build),
     (general::id::FORM, general::build),
     (hostmode_device::id::FORM, hostmode_device::build),
     (info::id::FORM, info::build),

@@ -272,16 +272,7 @@ impl Core {
             return;
         }
         // the radio channel whose ID is the UI port
-        let id = s.ui_radio.as_str();
-        let by_id = (!id.is_empty())
-            .then(|| {
-                self.ports.iter().enumerate().find_map(|(i, p)| {
-                    let radio = p.layer.get_ref().ui_radio(p.info.as_ref(), id);
-                    radio.filter(|_| p.running).map(|r| (i, r))
-                })
-            })
-            .flatten();
-        let target = by_id.or_else(|| {
+        let target = self.radio_target(&s.ui_radio).or_else(|| {
             s.ui_port
                 .and_then(|p| self.port_index(p))
                 .filter(|&i| self.ports[i].running)
@@ -294,6 +285,18 @@ impl Core {
         let data = text::encode(text);
         let (me, dest) = (self.settings.ui_my_call.clone(), self.settings.ui_destination.clone());
         self.ports[pi].layer().send_ui(radio, &me, &dest, &data);
+    }
+
+    /// The running port with the radio channel `id` ("AXUDP10093", "HM31"), and which of its
+    /// radio ports that is.
+    pub(super) fn radio_target(&self, id: &str) -> Option<(usize, Option<RadioId>)> {
+        if id.is_empty() {
+            return None;
+        }
+        self.ports.iter().enumerate().find_map(|(i, p)| {
+            let radio = p.layer.get_ref().ui_radio(p.info.as_ref(), id);
+            radio.filter(|_| p.running).map(|r| (i, r))
+        })
     }
 
     /// What happens to an incoming connect of `path`.

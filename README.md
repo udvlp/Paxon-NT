@@ -44,6 +44,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * View › Follow connection (also in the monitor's context menu) reads along a connection of
   others: the text of both stations in order, frames sent again only once, missing ones marked;
   it begins with what was heard before the window opened
+* Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 10 to
+  1440 minutes. A beacon that repeats is shown at the right of the menu bar; it ends with the
+  core and never starts again by itself
 * Remote commands: control your own station over the radio link; `//del` only after a sysop
   login with `//sys` (MD5 over a random number and the sysop password from the station
   database)

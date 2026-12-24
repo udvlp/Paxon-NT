@@ -24,6 +24,8 @@ pub enum Symbol {
     Globe,
     /// A mast with waves: the radio ports.
     Antenna,
+    /// Rings around a point: a beacon.
+    Beacon,
 }
 
 /// The state a mark shows by a coloured dot.
@@ -146,6 +148,15 @@ fn draw_symbol(bmp: &mut Bitmap, x: f32, y: f32, symbol: Symbol, c: Rgb) {
             }
             if let Some(tip) = circle(cx, cy, 1.4) {
                 bmp.fill_path(&tip, c);
+            }
+        }
+        Symbol::Beacon => {
+            let (cx, cy) = (x + 7.5, y + 7.5);
+            for ring in [circle(cx, cy, 3.5), circle(cx, cy, 6.5)].into_iter().flatten() {
+                pb.push_path(&ring);
+            }
+            if let Some(point) = circle(cx, cy, 1.5) {
+                bmp.fill_path(&point, c);
             }
         }
     }

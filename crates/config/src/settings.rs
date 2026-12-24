@@ -1302,6 +1302,44 @@ pub struct History {
     pub send_text_before: String,
     /// Text sent after a file, as typed
     pub send_text_after: String,
+    /// The beacon sent last (not written before the first one)
+    #[serde(skip_serializing_if = "Beacon::is_unset")]
+    pub beacon: Beacon,
+}
+
+/// The entries of the beacon dialog.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Beacon {
+    /// Radio channel ID
+    pub port: String,
+    pub my_call: String,
+    /// With its digipeaters
+    pub destination: String,
+    pub text: String,
+    /// Between two of them, if it repeats
+    pub minutes: u32,
+    pub repeat: bool,
+}
+
+impl Default for Beacon {
+    fn default() -> Self {
+        Beacon {
+            port: String::new(),
+            my_call: String::new(),
+            destination: String::new(),
+            text: String::new(),
+            minutes: 30,
+            repeat: false,
+        }
+    }
+}
+
+impl Beacon {
+    /// Nothing stored.
+    pub fn is_unset(&self) -> bool {
+        *self == Beacon::default()
+    }
 }
 
 // ------------------------------------------------------------------------------------------------

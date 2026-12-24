@@ -165,6 +165,10 @@ pub trait CoreLink {
     fn records_frames(&self) -> bool {
         true
     }
+    /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
+    fn sends_beacon(&self) -> bool {
+        true
+    }
     /// The connection to a core in another process; None: the core runs in this process.
     fn link_state(&self) -> Option<LinkState> {
         None

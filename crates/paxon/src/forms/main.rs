@@ -20,6 +20,7 @@ pub mod id {
     pub const BOX_RUN: &str = "box_run";
     pub const CONNECT: &str = "connect";
     pub const DISCONNECT: &str = "disconnect";
+    pub const BEACON: &str = "beacon";
     pub const DEVICE_STATUS: &str = "device_status";
     pub const CLEAR_CONSOLE: &str = "clear_console";
     pub const COPY: &str = "copy";
@@ -112,6 +113,7 @@ pub mod id {
     pub const DISCONNECT_ITEM: &str = "disconnect_item";
     pub const CONNECTION_SEPARATOR_1: &str = "connection_separator_1";
     pub const LOCAL_ECHO_ITEM: &str = "local_echo_item";
+    pub const BEACON_ITEM: &str = "beacon_item";
     pub const CHARSET_MENU: &str = "charset_menu";
     pub const CHARSET_AUTO_ITEM: &str = "charset_auto_item";
     pub const CHARSET_LATIN1_ITEM: &str = "charset_latin1_item";
@@ -163,6 +165,8 @@ pub mod id {
     /// The radio ports right of the core switcher, at the end of the menu bar (not in
     /// Paxon 3): whether all are ready; a click opens View › Device status.
     pub const PORTS_ITEM: &str = "ports_item";
+    /// Left of the core switcher while a beacon repeats: a click opens Connection › Beacon.
+    pub const BEACON_MARK: &str = "beacon_mark";
     pub const CHANNEL_IMAGES: &str = "channel_images";
     pub const TOOLBAR_IMAGES: &str = "toolbar_images";
     pub const GUTTER_IMAGES: &str = "gutter_images";
@@ -620,6 +624,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     action: Some(id::DISCONNECT.into()),
                                     ..item(id::DISCONNECT_ITEM, tr(t::DISCONNECT))
                                 },
+                                MenuItem {
+                                    action: Some(id::BEACON.into()),
+                                    ..item(id::BEACON_ITEM, tr(t::BEACON))
+                                },
                                 separator(id::CONNECTION_SEPARATOR_1),
                                 MenuItem {
                                     enabled: false,
@@ -797,9 +805,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ]),
                             ..item(id::INFO_MENU, tr(t::INFO_MENU))
                         },
-                        // not in Paxon 3: the core switcher and the radio ports at the right
-                        // end, shown once there are a core and ports (`menu_marks.rs`); the
-                        // switcher's list filled by the program (`core_switcher.rs`)
+                        // not in Paxon 3: a beacon that repeats, the core switcher and the
+                        // radio ports at the right end, shown once there are a beacon, a core
+                        // and ports (`menu_marks.rs`); the switcher's list filled by the
+                        // program (`core_switcher.rs`)
+                        MenuItem {
+                            visible: false,
+                            right: true,
+                            action: Some(id::BEACON.into()),
+                            mark: Some(StatusMark { symbol: Symbol::Beacon, ..Default::default() }),
+                            ..item(id::BEACON_MARK, String::new())
+                        },
                         MenuItem {
                             visible: false,
                             right: true,

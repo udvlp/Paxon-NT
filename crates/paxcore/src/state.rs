@@ -30,6 +30,9 @@ pub struct Snapshot {
     /// start: for a client that comes later (None: a core before 4.0.4036).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stations: Option<Vec<crate::Station>>,
+    /// The beacon that repeats ([`crate::Event::Beacon`]); None: none, or an older core.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beacon: Option<crate::BeaconState>,
 }
 
 /// A port as its events last told it.
