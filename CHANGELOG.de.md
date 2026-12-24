@@ -7,6 +7,48 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4049 (Build 4049, 2026-12-24)
+
+Änderungen seit 4.0.4048.
+
+- YAPP: Dateien lassen sich damit senden und empfangen, auch mit Prüfsummen (YappC). Eine
+  abgebrochene Datei geht dort weiter, wo sie aufgehört hat, wenn die Gegenstation das kann.
+- Dateien senden: Der Dialog sagt, wie lange die Dateien brauchen, verkleinert Bilder mit
+  Vorschau, nimmt ein Bild aus der Zwischenablage und sendet Dateien als ZIP, wo sie dadurch
+  kleiner werden.
+- 7Plus: Kommt zu einer gesendeten Datei eine `.err`-Datei zurück, schreibt Paxon die
+  Korrekturdatei und fragt, ob es sie senden soll. Noch nicht mit dem originalen 7PLUS
+  ausprobiert.
+- Verbindung › Bake sendet einen Text als UI-Paket, einmal oder alle 1 bis 1440 Minuten, auch als
+  APRS-Position aus einem Locator oder Koordinaten. Eine Bake, die wiederholt wird, ist in der
+  Menüzeile zu sehen; sie beginnt nie von selbst wieder.
+- Datei › Sicherung legt Einstellungen, Stationsdatenbank, Klänge und PGP-Schlüssel in eine
+  ZIP-Datei, Passwörter und Schlüssel nur verschlüsselt, und spielt sie wieder ein, auch auf
+  einem anderen Rechner. Dort gibt es auch ein Diagnosepaket ohne Passwörter und Schlüssel.
+- Benachrichtigungen des Systems, solange Paxon nicht vorn ist: Eine Station verbindet sich oder
+  klingelt, auf Wunsch auch empfangener Text, Trennungen und Dateiübertragungen (Einstellungen ›
+  Klänge).
+- Kompression des Textes einer Verbindung wie bei TNT und LinPac: `//COMP ON` und `//COMP OFF`.
+- Neue Fernsteuerbefehle `//time`, `//uptime` und `//activity` (wie lange deine letzte Eingabe her
+  ist; aus, bis du es erlaubst) und eine eigene Begrüßung, solange kein Fenster mit dem Core
+  verbunden ist (Einstellungen › Texte, „Begrüßung (abwesend)“).
+- Soundmodem: PTT über CI-V für Icom-Transceiver, sodass ein IC-705 nur sein USB-Kabel braucht.
+  Der linke oder rechte Kanal der Soundkarte lässt sich wählen, und mehrere Modems können sich
+  eine Karte teilen: zwei Funkgeräte oder 1200 und 9600 Baud gleichzeitig an einem. Beides ist
+  noch nicht mit echten Funkgeräten ausprobiert.
+- Monitor: APRS zeigt die Nachkommastellen aus `!DAO!`, Status und Gerät von Mic-E-Stationen,
+  Leistung, Antenne und Reichweite, Telemetrie und die Sätze von GPS-Empfängern.
+- BPQ-Knoten werden an ihrem Prompt erkannt und ihr Chat (BPQChatServer) als Convers, mit dem Echo
+  so, wie der Server schreibt.
+- Das Fenster „Gerätestatus“ ist weg: Das Symbol der Geräte in der Menüzeile öffnet Einstellungen
+  › Geräte, auch ohne ein Gerät. Die Geräteliste dort zeigt, wie die Soundmodems empfangen, und
+  ihr Kontextmenü kalibriert einen 6PACK-TNC oder ein PR430. Ein hinzugefügtes Gerät zeigt gleich
+  seine Einstellungen.
+- Linux-Pakete (.deb, .rpm, Arch): Ab dieser Version installiert das Fenster neue Versionen
+  selbst, nach der Frage nach dem Passwort (`pkexec`).
+- Das Gerät Kernel-AX.25 (Linux) ist entfernt: Es war nie an einer echten Schnittstelle
+  ausprobiert. Eines in den Einstellungen wird mit einer Meldung ausgelassen.
+
 ## Paxon NT 4.0.4048 (Build 4048, 2026-12-24)
 
 Änderungen seit 4.0.4047.

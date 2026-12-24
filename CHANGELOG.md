@@ -7,6 +7,44 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4049 (Build 4049, 2026-12-24)
+
+Changes since 4.0.4048.
+
+- YAPP: files are sent and received with it, also with checksums (YappC). A file that was cut
+  off goes on where it stopped, if the other station can do that.
+- Send files: the dialog tells how long the files take, makes pictures smaller with a preview,
+  takes a picture from the clipboard, and sends files as ZIP where that makes them smaller.
+- 7Plus: when an `.err` file comes back for a file sent, Paxon writes the correction file and asks
+  whether to send it. Not yet tried with the original 7PLUS.
+- Connection › Beacon sends a text as UI frame, once or every 1 to 1440 minutes, also as APRS
+  position from a locator or coordinates. A mark in the menu bar shows a beacon that repeats; it
+  never starts again by itself.
+- File › Backup puts settings, station database, sounds and PGP keys into one ZIP file, passwords
+  and keys only encrypted, and restores them, on another computer too. A diagnosis package
+  without passwords and keys can be made there as well.
+- Notifications of the system while Paxon is not in front: a station connects or rings, if you
+  like also received text, disconnects and file transfers (Settings › Sounds).
+- Compression of the text on a connection, as TNT and LinPac have it: `//COMP ON` and `//COMP OFF`.
+- New remote commands `//time`, `//uptime` and `//activity` (how long ago you last sent
+  something; off until you allow it), and a connect text of its own while no window is connected
+  to the core (Settings › Texts, "Connect text (away)").
+- Soundmodem: PTT over CI-V for Icom transceivers, so that an IC-705 needs its USB cable only. The
+  left or right channel of the sound card can be chosen, and several modems can share one card:
+  two transceivers, or 1200 and 9600 baud at the same time on one. Neither has been tried with
+  real transceivers yet.
+- Monitor: APRS shows the decimals of `!DAO!`, status and radio of Mic-E stations, power, antenna
+  and range, telemetry, and the sentences of GPS receivers.
+- BPQ nodes are recognized by their prompt, and their chat (BPQChatServer) as a convers, with the
+  echo as the server writes it.
+- The window "Device status" is gone: the devices' symbol in the menu bar opens Settings ›
+  Devices, also without any device. The device list there shows how the soundmodems receive, and
+  its context menu calibrates a 6PACK TNC or a PR430. A device added shows its settings at once.
+- Linux packages (.deb, .rpm, Arch): from this version on, the window installs new versions
+  itself, after asking for the password (`pkexec`).
+- The device Kernel-AX.25 (Linux) is removed: it had never been tried on a real interface. One in
+  the settings is left out, with a message.
+
 ## Paxon NT 4.0.4048 (Build 4048, 2026-12-24)
 
 Changes since 4.0.4047.
