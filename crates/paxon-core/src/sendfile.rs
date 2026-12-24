@@ -75,6 +75,7 @@ impl Options {
                 SendProtocol::Didadit => paxcore::SendProtocol::Didadit,
                 SendProtocol::SevenPlus => paxcore::SendProtocol::SevenPlus,
                 SendProtocol::GoText => paxcore::SendProtocol::GoText,
+                SendProtocol::Yapp => paxcore::SendProtocol::Yapp,
             },
             text_before: self.text_before.clone(),
             text_after: self.text_after.clone(),
@@ -243,7 +244,7 @@ pub fn made_file(entry: &FileEntry, path: PathBuf, opts: &Options) -> SendFile {
 
 /// Whether the protocol sends any file as it is: only then a ZIP file makes sense.
 pub fn takes_binary(protocol: SendProtocol) -> bool {
-    matches!(protocol, SendProtocol::AutoBin | SendProtocol::Didadit | SendProtocol::SevenPlus)
+    !matches!(protocol, SendProtocol::Text | SendProtocol::GoText)
 }
 
 /// The jobs that send `file`: data as it is; a file opened now (others may only read it
@@ -255,6 +256,7 @@ pub fn jobs(file: SendFile, temp_dir: &Path) -> Result<Vec<SendJob>, SendError> 
         paxcore::SendProtocol::Didadit => SendProtocol::Didadit,
         paxcore::SendProtocol::SevenPlus => SendProtocol::SevenPlus,
         paxcore::SendProtocol::GoText => SendProtocol::GoText,
+        paxcore::SendProtocol::Yapp => SendProtocol::Yapp,
     };
     let before = Options::memo(&file.text_before);
     let after = Options::memo(&file.text_after);

@@ -255,6 +255,195 @@ fn only_file(dir: &Path) -> PathBuf {
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
+// YAPP
+
+/// The file with its date, checksums asked for by the date of the header.
+#[test]
+fn yapp_round_trip() {
+    for size in [0, 1, 250, 251, 20_000] {
+        let dir = TempDir::new("yapp");
+        let src = dir.path().join("Bild.jpg");
+        let data = test_data(size, 5);
+        std::fs::write(&src, &data).unwrap();
+        let date = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        std::fs::File::options().write(true).open(&src).unwrap().set_modified(date).unwrap();
+        let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+        let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+        start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Yapp));
+        pump(&mut a, &mut b, |_, _| false, 10_000);
+        assert_eq!(a.ends[0], End { reason: EndReason::Finished, leftover: vec![], drain: None });
+        assert_eq!(b.ends[0].reason, EndReason::Finished);
+        assert_eq!(b.sent[1], b"\x06\x06");
+        assert_eq!(b.saved[0].file_name().unwrap(), "Bild.jpg");
+        assert_eq!(std::fs::read(&b.saved[0]).unwrap(), data);
+        assert_eq!(std::fs::metadata(&b.saved[0]).unwrap().modified().unwrap(), date);
+        assert_eq!(file_names(&b.ctx.incomplete_dir), Vec::<String>::new());
+        assert_eq!((a.sounds, b.sounds.len()), (vec![Sound::Start, Sound::Success], 2));
+    }
+}
+
+/// A receiver without extensions, a mailbox with its text around the transfer.
+#[test]
+fn yapp_to_a_plain_receiver() {
+    let dir = TempDir::new("yappp");
+    let src = dir.path().join("a.txt");
+    std::fs::write(&src, b"hello").unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut none = Side::new(ctx(&dir.path().join("b"), "X"));
+    let mut job = SendJob::new(&src, Protocol::Yapp);
+    job.text_before = b"yput a.txt\r".to_vec();
+    start_sender(&mut a, &mut none, job);
+    let now = Instant::now();
+    assert_eq!(a.sent, [&b"yput a.txt\r"[..], b"\x05\x01"]);
+    a.deliver(b"ready\r".to_vec(), now);
+    assert_eq!(a.text, b"ready\r");
+    let header = a.deliver(b"\x06\x01".to_vec(), now);
+    assert!(header[0].starts_with(b"\x01\x11a.txt\x005\0"), "{header:?}");
+    // the answer to a Send_Init that was repeated
+    assert!(a.deliver(b"\x06\x01".to_vec(), now).is_empty());
+    a.deliver(b"\x06\x02".to_vec(), now);
+    assert_eq!(try_send(&mut a, now).unwrap(), [&b"\x02\x05hello"[..], b"\x03\x01"]);
+    assert_eq!(a.deliver(b"\x06\x03".to_vec(), now), [b"\x04\x01"]);
+    a.deliver(b"\x06\x04DB0RX>\r".to_vec(), now);
+    assert_eq!(a.ends[0].reason, EndReason::Finished);
+    assert_eq!(a.ends[0].leftover, b"DB0RX>\r");
+}
+
+/// Send_Init is repeated while nothing answers, then the sender gives up.
+#[test]
+fn yapp_sender_repeats_its_start() {
+    let dir = TempDir::new("yappi");
+    let src = dir.path().join("a.txt");
+    std::fs::write(&src, b"hello").unwrap();
+    let (mut t, _) = start_send(SendJob::new(&src, Protocol::Yapp), ctx(dir.path(), "X")).unwrap();
+    let mut now = Instant::now();
+    let mut sent = Vec::new();
+    loop {
+        let out = t.poll(now);
+        sent.extend(out.packets());
+        if let Some(end) = out.end {
+            assert_eq!(end.reason, EndReason::Aborted);
+            break;
+        }
+        now += Duration::from_secs(1);
+    }
+    assert_eq!(sent, [&b"\x05\x01"[..], b"\x05\x01", b"\x05\x01", b"\x05\x01", b"\x18\x07Timeout"]);
+}
+
+/// A link that breaks leaves the beginning of the file: the next transfer goes on there.
+#[test]
+fn yapp_resumes_after_a_disconnect() {
+    let dir = TempDir::new("yappr");
+    let src = dir.path().join("big.bin");
+    let data = test_data(30_000, 3);
+    std::fs::write(&src, &data).unwrap();
+    let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
+    let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Yapp));
+    pump(&mut a, &mut b, |_, _| false, 60);
+    let got = b.transfer.as_ref().unwrap().progress().0;
+    assert!(got > 5000 && got < 30_000, "{got}");
+    for s in [&mut a, &mut b] {
+        let o = s.transfer.as_mut().unwrap().disconnected();
+        s.apply(o);
+        s.inbound.clear();
+        s.sent.clear();
+    }
+    assert_eq!(file_names(&b.ctx.incomplete_dir).len(), 2);
+
+    start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Yapp));
+    pump(&mut a, &mut b, |_, _| false, 10_000);
+    let resume = [b"R\0", got.to_string().as_bytes(), b"\0C\0"].concat();
+    assert_eq!(b.sent[1], [&[0x15, resume.len() as u8][..], &resume].concat());
+    let packets = a.sent.iter().filter(|p| p[0] == 2).count() as u64;
+    assert_eq!(packets, (30_000 - got).div_ceil(250));
+    assert_eq!(b.ends.last().unwrap().reason, EndReason::Finished);
+    assert_eq!(std::fs::read(b.saved.last().unwrap()).unwrap(), data);
+    assert_eq!(file_names(&b.ctx.incomplete_dir), Vec::<String>::new());
+}
+
+/// A sender that does not know how to resume gives up; the next time it is asked for all.
+#[test]
+fn yapp_sender_that_cannot_resume_sends_all_the_next_time() {
+    let dir = TempDir::new("yappn");
+    let mut b = Side::new(ctx(dir.path(), "DL1ABC"));
+    let now = Instant::now();
+    let header = b"\x01\x08a.txt\x005\0";
+    b.deliver(b"\n\x05\x01".to_vec(), now);
+    assert_eq!(b.deliver(header.to_vec(), now), [b"\x06\x02"]);
+    b.deliver(b"\x02\x02he".to_vec(), now);
+    let o = b.transfer.as_mut().unwrap().disconnected();
+    b.apply(o);
+
+    b.deliver(b"\x05\x01".to_vec(), now);
+    assert_eq!(b.deliver(header.to_vec(), now), [b"\x15\x04R\x002\0"]);
+    assert_eq!(b.deliver(b"\x18\x00".to_vec(), now), [b"\x06\x05"]);
+    assert_eq!(b.ends.last().unwrap().reason, EndReason::Aborted);
+
+    b.deliver(b"\x05\x01".to_vec(), now);
+    assert_eq!(b.deliver(header.to_vec(), now), [b"\x06\x02"]);
+    // in pieces that have nothing to do with the packets of the link
+    b.deliver(b"\x02\x05he".to_vec(), now);
+    assert_eq!(b.deliver(b"llo\x03\x01".to_vec(), now), [b"\x06\x03"]);
+    assert_eq!(b.deliver(b"\x04\x01DB0RX>\r".to_vec(), now), [b"\x06\x04"]);
+    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"hello");
+    assert_eq!(b.ends.last().unwrap().leftover, b"DB0RX>\r");
+}
+
+/// Several files in one transfer; one without its end keeps those before it.
+#[test]
+fn yapp_receives_several_files() {
+    let dir = TempDir::new("yappm");
+    let mut b = Side::new(ctx(dir.path(), "DL1ABC"));
+    let now = Instant::now();
+    b.deliver(b"\x05\x01".to_vec(), now);
+    b.deliver(b"\x01\x04a\x001\0\x02\x01A\x03\x01".to_vec(), now);
+    b.deliver(b"\x01\x04b\x002\0\x02\x01B\x18\x03end".to_vec(), now);
+    assert_eq!(b.ends[0].reason, EndReason::Aborted);
+    assert!(b.prompts.contains(&Notice::YappReason("end".into())), "{:?}", b.prompts);
+    assert_eq!(b.saved.len(), 1);
+    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"A");
+}
+
+/// What does not fit ends the reception, and the rest of the file is no text.
+#[test]
+fn yapp_receiver_refuses_what_does_not_fit() {
+    for (bad, reason) in [
+        (&b"\x02\x01a\x00"[..], "Checksum error"),
+        (b"\x02\x05hello\x14", "File longer than announced"),
+        (b"\x03\x01", "File shorter than announced"),
+        (b"\x05\x01", "Protocol error"),
+        (b"text\r", "Protocol error"),
+    ] {
+        let dir = TempDir::new("yappx");
+        let mut b = Side::new(ctx(dir.path(), "DL1ABC"));
+        let now = Instant::now();
+        b.deliver(b"\x05\x01".to_vec(), now);
+        assert_eq!(b.deliver(b"\x01\x0Dx\x003\x005A3B1C2D\0".to_vec(), now), [b"\x06\x06"]);
+        let sent = b.deliver(bad.to_vec(), now);
+        assert_eq!(sent, [[&[0x18, reason.len() as u8], reason.as_bytes()].concat()]);
+        assert!(b.saved.is_empty());
+        if bad != b"text\r" {
+            b.deliver(b"\x02\x01a\x61\x06\x05DB0RX>\r".to_vec(), now);
+            assert_eq!(b.text, b"DB0RX>\r", "{reason}");
+        }
+        assert!(b.drain.is_none(), "{reason}");
+    }
+}
+
+/// The start of a transfer in a text that is none: the text goes on.
+#[test]
+fn yapp_start_without_a_transfer() {
+    let dir = TempDir::new("yappt");
+    let mut b = Side::new(ctx(dir.path(), "DL1ABC"));
+    let now = Instant::now();
+    b.deliver(b"\x05\x01".to_vec(), now);
+    b.deliver(b"hello\r".to_vec(), now);
+    assert_eq!(b.ends[0].leftover, b"hello\r");
+    assert!(b.prompts.is_empty() && b.sounds.is_empty());
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////////
 // Didadit
 
 #[test]
@@ -2033,6 +2222,7 @@ mod fuzz {
         let name = evil_name(rng);
         let mut h: Vec<u8> = match kind {
             Kind::Didadit => b"#DIDADIT#".to_vec(),
+            Kind::Yapp => return YAPP_START.to_vec(),
             Kind::AutoBin => {
                 let len = rng.pick(&[
                     "0",
@@ -2216,6 +2406,52 @@ mod fuzz {
         }
     }
 
+    /// A YAPP packet as a sender sends it next, or nearly.
+    fn yapp_packet(rng: &mut Rng, known: &mut Announced) -> Vec<u8> {
+        let packet = |control: u8, content: &[u8]| {
+            let mut p = vec![control, content.len() as u8];
+            p.extend_from_slice(content);
+            p
+        };
+        let checksum = known.md5[0] == 1;
+        match rng.below(100) {
+            0..90 if known.info.is_empty() => {
+                known.size = rng.pick(&[0, 1, 700, 700, 700, 3000, i64::from(i32::MAX), -1]);
+                let mut name = evil_name(rng);
+                name.truncate(200);
+                let mut h = [&name[..], format!("\0{}\0", known.size).as_bytes()].concat();
+                known.md5[0] = u8::from(rng.chance(50));
+                if known.md5[0] == 1 {
+                    h.extend_from_slice(b"5A3B1C2D\0");
+                }
+                known.content = test_data(known.size.clamp(0, 5000) as usize, 11);
+                known.next = 0;
+                known.info = vec![1];
+                packet(1, &h)
+            }
+            0..80 if known.next < known.content.len() => {
+                let n = rng.pick(&[1usize, 100, 250]).min(known.content.len() - known.next);
+                let data = known.content[known.next..known.next + n].to_vec();
+                known.next += n;
+                let mut p = packet(2, &data);
+                if checksum {
+                    p.push(data.iter().fold(0, |s: u8, &b| s.wrapping_add(b)));
+                }
+                p
+            }
+            0..80 => {
+                known.info.clear();
+                vec![3, 1]
+            }
+            80..88 => vec![4, 1],
+            88..91 => vec![5, 1],
+            91..94 => vec![6, rng.below(8) as u8],
+            94..96 => packet(0x10, &rng.text(60)),
+            96..98 => packet(0x15, b"no"),
+            _ => packet(0x18, b"stop"),
+        }
+    }
+
     /// Input the machine of `kind` understands, or nearly.
     fn structured(kind: Kind, rng: &mut Rng, known: &mut Announced) -> Vec<u8> {
         let lines: &[&[u8]] = match kind {
@@ -2233,6 +2469,7 @@ mod fuzz {
                 }
                 return block;
             }
+            Kind::Yapp => return yapp_packet(rng, known),
             Kind::AutoBin => &[b"#ABORT#\r", b"#OK#\r", b"#NO#\r", b"#BIN#5#\r", b"SP\\-hello\r"],
             Kind::SevenPlus => &[
                 b" stop_7+. (TEST.ZIP/01) [0123456789AB]\r",
@@ -2376,7 +2613,7 @@ mod fuzz {
                     let n = self.fed_here;
                     assert!(n <= limits.info_bytes, "{at}: {n} bytes without INFO block");
                 }
-                Kind::AutoBin => {
+                Kind::AutoBin | Kind::Yapp => {
                     let idle = self.now - self.last_data;
                     assert!(idle < limits.idle, "{at}: {idle:?} without data");
                 }
@@ -2538,7 +2775,7 @@ mod fuzz {
         eprintln!("{kind:?}: {ends} transfers, {saved} saved, {timeouts} timeouts, {took:?}");
         assert!(ends >= 30 && saved >= 1, "{kind:?}: {ends} transfers, {saved} saved");
         // the machines with a timeout run into it
-        let has_timeout = matches!(kind, Kind::AutoBin | Kind::Didadit);
+        let has_timeout = matches!(kind, Kind::AutoBin | Kind::Didadit | Kind::Yapp);
         assert_eq!(timeouts > 0, has_timeout, "{kind:?}: {timeouts} timeouts");
     }
 
@@ -2550,6 +2787,11 @@ mod fuzz {
     #[test]
     fn didadit_receiver_keeps_its_promises_on_any_input() {
         fuzz_receiver(Kind::Didadit);
+    }
+
+    #[test]
+    fn yapp_receiver_keeps_its_promises_on_any_input() {
+        fuzz_receiver(Kind::Yapp);
     }
 
     #[test]
@@ -2712,6 +2954,10 @@ mod sequences {
     fn sent(p: &[u8]) -> String {
         if let Some(b) = block(p) {
             return b;
+        }
+        // (the header of YAPP without its date, in local time)
+        if p.starts_with(&[1]) && p.len() > 11 {
+            return format!("YAPP header {}", esc(&p[2..p.len() - 9]));
         }
         if p.starts_with(b"#BIN#") {
             let h = parse_autobin_header(p);
@@ -2922,6 +3168,36 @@ mod sequences {
         s.give_b(&didadit_encode_block(BLOCK_FIN, &[1; 16], b""));
         s.b.run_work(Instant::now());
         s.write(&format!("didadit md5 error, {t}"), out);
+
+        // YAPP
+        let mut s = Scene::new(terminal);
+        let mut job = SendJob::new(s.file("data.bin", 600), Protocol::Yapp);
+        job.text_before = text_before(b"yput data.bin");
+        job.text_after = text_after(b"after");
+        s.send(job);
+        s.pump(10_000);
+        s.write(&format!("yapp finished, {t}"), out);
+
+        let mut s = Scene::new(terminal);
+        s.send(SendJob::new(s.file("data.bin", 6000), Protocol::Yapp));
+        s.pump(8);
+        s.cancel_a();
+        s.pump(10_000);
+        s.write(&format!("yapp cancelled by the sender, {t}"), out);
+
+        let mut s = Scene::new(terminal);
+        s.send(SendJob::new(s.file("data.bin", 6000), Protocol::Yapp));
+        s.pump(8);
+        s.cancel_b();
+        s.pump(10_000);
+        s.write(&format!("yapp cancelled by the receiver, {t}"), out);
+
+        let mut s = Scene::new(terminal);
+        s.send(SendJob::new(s.file("data.bin", 6000), Protocol::Yapp));
+        s.b.inbound.clear();
+        s.give_a(b"\x06\x01");
+        s.give_a(b"\x15\x04Full");
+        s.write(&format!("yapp refused, {t}"), out);
 
         // Text
         let mut s = Scene::new(terminal);

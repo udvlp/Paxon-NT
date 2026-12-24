@@ -100,6 +100,15 @@ received-err = "Empfange ERR: {}"
 didadit-send-ok = "Didadit-Senden ok."
 didadit-send-abort = "Didadit-Senden abgebrochen."
 
+[yapp_receive]
+yapp-receive-ok = "YAPP-Empfang ok."
+yapp-receive-abort = "YAPP-Empfang abgebrochen."
+yapp-reason = "YAPP, Meldung der Gegenstation: {}"
+
+[yapp_send]
+yapp-send-ok = "YAPP-Senden ok."
+yapp-send-abort = "YAPP-Senden abgebrochen."
+
 [gotext_receive]
 go-text-receive-ok = "GoText-Empfang ok."
 go-text-receive-error = "GoText-Empfang Fehler."
@@ -458,6 +467,7 @@ desc-auto-bin = "Benutze das AutoBin-Protokoll, um Bild-, Programm- und andere b
 desc-didadit = "Benutze Didadit, um Bild-, Programm- und andere binäre Dateien zu übertragen."
 desc-7plus = "Kodiert die Datei mit 7Plus und sendet ihre Teile als Text (bis 8 MB, Teile zu 31 KB). Die Gegenstation setzt sie mit 7Plus wieder zusammen; einzelne gestörte Zeilen lassen sich dort reparieren."
 desc-gotext = "Sendet eine Textdatei zwischen „ go_text.“ und „ stop_text.“: die Gegenstation speichert sie unter ihrem Namen."
+desc-yapp = "Benutze YAPP, um Bild-, Programm- und andere binäre Dateien zu übertragen, wenn die Gegenstation Didadit nicht kennt, etwa bei vielen Mailboxen. Der Befehl der Mailbox kommt in den Text vorher."
 open-dialog-filter = "Alle Dateien (*)|*.*"
 open-dialog-title = "Datei(en) hinzufügen..."
 no-pgp-key = "Es ist kein PGP-Schlüssel ausgewählt."
@@ -951,6 +961,7 @@ protocol-info = "x"
 protocol-autobin = "&AutoBin"
 protocol-7plus = "&7Plus"
 protocol-gotext = "&GoText"
+protocol-yapp = "&YAPP"
 protocol-text = "&Text"
 protocol-didadit = "D&idadit"
 send-group = "Senden"

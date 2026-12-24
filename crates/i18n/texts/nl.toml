@@ -91,6 +91,15 @@ received-err = "Ontvang ERR: {}"
 didadit-send-ok = "Didadit-verzending ok."
 didadit-send-abort = "Didadit-verzending afgebroken."
 
+[yapp_receive]
+yapp-receive-ok = "YAPP-ontvangst ok."
+yapp-receive-abort = "YAPP-ontvangst afgebroken."
+yapp-reason = "YAPP, melding van het tegenstation: {}"
+
+[yapp_send]
+yapp-send-ok = "YAPP-verzending ok."
+yapp-send-abort = "YAPP-verzending afgebroken."
+
 [gotext_receive]
 go-text-receive-ok = "GoText-ontvangst ok."
 go-text-receive-error = "GoText-ontvangst fout."
@@ -425,6 +434,7 @@ desc-auto-bin = "Gebruik het AutoBin-protocol om afbeeldingen, programma's en an
 desc-didadit = "Gebruik Didadit om afbeeldingen, programma's en andere binaire bestanden over te dragen."
 desc-7plus = "Codeert het bestand met 7Plus en verzendt de delen als tekst (tot 8 MB, delen van 31 KB). Het tegenstation zet ze met 7Plus weer samen; losse beschadigde regels kunnen daar hersteld worden."
 desc-gotext = "Verzendt een tekstbestand tussen „ go_text.” en „ stop_text.”: het tegenstation slaat het op onder zijn naam."
+desc-yapp = "Gebruik YAPP om afbeeldingen, programma's en andere binaire bestanden over te dragen als het tegenstation Didadit niet kent, zoals veel mailboxen. De opdracht van de mailbox komt in de tekst vooraf."
 open-dialog-filter = "Alle bestanden (*)|*.*"
 open-dialog-title = "Bestand(en) toevoegen..."
 no-pgp-key = "Er is geen PGP-sleutel gekozen."
@@ -832,6 +842,7 @@ title = "Paxon - Verzenden"
 protocol-group = "Protocol"
 protocol-7plus = "&7Plus"
 protocol-gotext = "&GoText"
+protocol-yapp = "&YAPP"
 send-group = "Verzenden"
 send-files = "Bestan&d(en)"
 send-text = "Te&kstinvoer"

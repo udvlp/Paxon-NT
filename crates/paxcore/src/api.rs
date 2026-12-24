@@ -233,6 +233,8 @@ pub enum SendProtocol {
     SevenPlus,
     /// As text between ` go_text. NAME` and ` stop_text.` (since `proto::VERSION` 2).
     GoText,
+    /// Only for a core that names it ([`crate::knows::SEND_YAPP`]).
+    Yapp,
 }
 
 /// Where the data of a file to send comes from.

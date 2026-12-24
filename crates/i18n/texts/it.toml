@@ -93,6 +93,15 @@ received-err = "Ricevuto ERR: {}"
 didadit-send-ok = "Invio Didadit ok."
 didadit-send-abort = "Invio Didadit annullato."
 
+[yapp_receive]
+yapp-receive-ok = "Ricezione YAPP ok."
+yapp-receive-abort = "Ricezione YAPP annullata."
+yapp-reason = "YAPP, messaggio della stazione remota: {}"
+
+[yapp_send]
+yapp-send-ok = "Invio YAPP ok."
+yapp-send-abort = "Invio YAPP annullato."
+
 [gotext_receive]
 go-text-receive-ok = "Ricezione GoText ok."
 go-text-receive-error = "Errore di ricezione GoText."
@@ -441,6 +450,7 @@ desc-auto-bin = "Usa il protocollo AutoBin per trasferire immagini, programmi e 
 desc-didadit = "Usa Didadit per trasferire immagini, programmi e altri file binari."
 desc-7plus = "Codifica il file con 7Plus e ne invia le parti come testo (fino a 8 MB, parti da 31 KB). La stazione remota le ricompone con 7Plus; lì si possono riparare singole righe danneggiate."
 desc-gotext = "Invia un file di testo tra «go_text.» e «stop_text.»: la stazione remota lo salva con il suo nome."
+desc-yapp = "Usa YAPP per trasferire immagini, programmi e altri file binari se la stazione remota non conosce Didadit, come molte BBS. Il comando della BBS va nel testo prima."
 open-dialog-filter = "Tutti i file (*)|*.*"
 open-dialog-title = "Aggiungi file..."
 no-pgp-key = "Nessuna chiave PGP selezionata."
@@ -876,6 +886,7 @@ title = "Paxon - Invia"
 protocol-group = "Protocollo"
 protocol-7plus = "&7Plus"
 protocol-gotext = "&GoText"
+protocol-yapp = "&YAPP"
 protocol-text = "&Testo"
 protocol-didadit = "D&idadit"
 send-group = "Invia"

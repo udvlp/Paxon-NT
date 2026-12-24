@@ -1053,7 +1053,9 @@ export type SendProtocol =
 	/** Encoded with 7Plus, its parts as text (since `proto::VERSION` 2). */
 	| 'SevenPlus'
 	/** As text between ` go_text. NAME` and ` stop_text.` (since `proto::VERSION` 2). */
-	| 'GoText';
+	| 'GoText'
+	/** Only for a core that names it (`knows::SEND_YAPP`). */
+	| 'Yapp';
 
 /** A stored password: plain text (decided in the review 12/2026). */
 export type Password = { value: string } & PasswordKey;

@@ -91,6 +91,15 @@ received-err = "Received ERR: {}"
 didadit-send-ok = "Didadit send ok."
 didadit-send-abort = "Didadit send canceled."
 
+[yapp_receive]
+yapp-receive-ok = "YAPP receive ok."
+yapp-receive-abort = "YAPP receive canceled."
+yapp-reason = "YAPP, message from the other station: {}"
+
+[yapp_send]
+yapp-send-ok = "YAPP send ok."
+yapp-send-abort = "YAPP send canceled."
+
 [gotext_receive]
 go-text-receive-ok = "GoText receive ok."
 go-text-receive-error = "GoText receive error."
@@ -435,6 +444,7 @@ desc-auto-bin = "Use the AutoBin protocol to transfer pictures, programs and oth
 desc-didadit = "Use Didadit to transfer pictures, programs and other binary files."
 desc-7plus = "Encodes the file with 7Plus and sends its parts as text (up to 8 MB, parts of 31 KB). The other station puts them back together with 7Plus; single damaged lines can be repaired there."
 desc-gotext = "Sends a text file between “ go_text.” and “ stop_text.”: the other station stores it under its name."
+desc-yapp = "Use YAPP to transfer pictures, programs and other binary files if the other station does not know Didadit, as many BBSs do not. The BBS's command goes into the text before."
 open-dialog-filter = "All files (*)|*.*"
 open-dialog-title = "Add file(s)..."
 no-pgp-key = "No PGP key is selected."
@@ -850,6 +860,7 @@ title = "Paxon - Send"
 protocol-group = "Protocol"
 protocol-7plus = "&7Plus"
 protocol-gotext = "&GoText"
+protocol-yapp = "&YAPP"
 send-group = "Send"
 send-files = "Fi&le(s)"
 send-text = "Text in&put"

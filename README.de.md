@@ -69,14 +69,16 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 **Dateiübertragung**
 
-* Senden: AutoBIN, DIDADIT, Text. Der Senden-Dialog sagt, wie lange die Dateien brauchen: nach
-  der Rate der letzten Übertragung auf der Verbindung, sonst nach der des Funkkanals, wo Paxon
-  sie kennt (Soundmodem, AATiS-Modems)
+* Senden: AutoBIN, DIDADIT, YAPP, 7Plus, GoText, Text. Der Senden-Dialog sagt, wie lange die
+  Dateien brauchen: nach der Rate der letzten Übertragung auf der Verbindung, sonst nach der des
+  Funkkanals, wo Paxon sie kennt (Soundmodem, AATiS-Modems)
 * Bilder lassen sich vor dem Senden verkleinern, mit Vorschau, Größe und Sendezeit; auch ein Bild
   aus der Zwischenablage lässt sich senden. Das Original bleibt, wie es ist. Dateien gehen auf
   Wunsch als ZIP, wo sie dadurch kleiner werden
-* Empfangen: AutoBIN, DIDADIT, 7Plus, GoText; empfangene Dateien landen im
+* Empfangen: AutoBIN, DIDADIT, YAPP, 7Plus, GoText; empfangene Dateien landen im
   Download-Ordner, bei einem Dienst ohne einen solchen in `received` in seinem Datenordner
+* YAPP mit Prüfsummen (YappC) und Fortsetzen, für Mailboxen und Programme ohne DIDADIT: eine
+  abgebrochene Datei geht dort weiter, wo sie aufgehört hat, wenn die Gegenstation das kann
 * 7Plus wird dekodiert, sobald alle Teile da sind; Zeilen mit einem falschen Zeichen werden
   repariert, die Teile danach gelöscht; für fehlende oder beschädigte Zeilen entsteht eine
   `.err`-Datei für den Absender, und seine Korrekturdatei (`.cor`) vervollständigt die Datei,
@@ -400,7 +402,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |
-| `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, Textübertragung, BinSplit |
+| `crates/transfer` | AutoBIN, DIDADIT, YAPP, 7Plus, GoText, Textübertragung, BinSplit |
 | `crates/services` | Fernsteuerbefehle, Klänge, Zugriff auf die Soundkarte, PGP |
 | `crates/stationdb` | Stationsdatenbank |
 | `crates/config` | Einstellungsdateien und der Import der Delphi-Einstellungen |

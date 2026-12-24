@@ -13,6 +13,11 @@ pub struct BlockList {
 }
 
 impl BlockList {
+    /// Nothing received yet of a file of `size` bytes from `call`.
+    pub(crate) fn new(size: i64, call: &str) -> BlockList {
+        BlockList { ranges: Vec::new(), size, call: call.to_uppercase() }
+    }
+
     /// Adds a received range; returns the number of bytes received in total. An invalid range
     /// (from the remote station) is ignored.
     pub fn add(&mut self, offset: i64, length: i64) -> i64 {

@@ -170,6 +170,11 @@ pub trait CoreLink {
     fn records_frames(&self) -> bool {
         true
     }
+    /// Whether the core sends files with YAPP: one of before does not
+    /// ([`crate::knows::SEND_YAPP`]).
+    fn sends_yapp(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

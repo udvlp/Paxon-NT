@@ -137,6 +137,12 @@ pub enum Notice {
     DidaditReceiveAborted,
     /// An ERR block of the remote station, with its text.
     DidaditError(String),
+    YappSendOk,
+    YappSendAborted,
+    YappReceiveOk,
+    YappReceiveAborted,
+    /// Why the other station does not want the file or has ended the transfer.
+    YappReason(String),
     TextSendCancelled,
     LineReceiveOk(LineKind),
     LineReceiveError(LineKind),

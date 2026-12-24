@@ -21,6 +21,7 @@ pub mod id {
     pub const PROTOCOL_AUTOBIN: &str = "protocol_autobin";
     pub const PROTOCOL_7PLUS: &str = "protocol_7plus";
     pub const PROTOCOL_GOTEXT: &str = "protocol_gotext";
+    pub const PROTOCOL_YAPP: &str = "protocol_yapp";
     pub const PROTOCOL_TEXT: &str = "protocol_text";
     pub const PROTOCOL_DIDADIT: &str = "protocol_didadit";
     pub const SEND_GROUP: &str = "send_group";
@@ -161,19 +162,18 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .anchors(anchor::LEFT_TOP_RIGHT)
                             .bold(),
                         radio(id::PROTOCOL_AUTOBIN, tr(t::PROTOCOL_AUTOBIN))
-                            .at(9, 39, 70, 16)
+                            .at(9, 38, 70, 16)
                             .tab(1),
-                        radio(id::PROTOCOL_7PLUS, tr(t::PROTOCOL_7PLUS)).at(9, 81, 70, 16).tab(3),
-                        radio(id::PROTOCOL_GOTEXT, tr(t::PROTOCOL_GOTEXT))
-                            .at(9, 102, 70, 16)
-                            .tab(4),
+                        radio(id::PROTOCOL_7PLUS, tr(t::PROTOCOL_7PLUS)).at(9, 78, 70, 16).tab(3),
+                        radio(id::PROTOCOL_GOTEXT, tr(t::PROTOCOL_GOTEXT)).at(9, 98, 70, 16).tab(4),
+                        radio(id::PROTOCOL_YAPP, tr(t::PROTOCOL_YAPP)).at(9, 118, 70, 16).tab(5),
                         radio(id::PROTOCOL_TEXT, tr(t::PROTOCOL_TEXT))
                             .checked()
                             .at(9, 18, 70, 16)
                             .tab(0)
                             .tab_stop(true),
                         radio(id::PROTOCOL_DIDADIT, tr(t::PROTOCOL_DIDADIT))
-                            .at(9, 60, 70, 16)
+                            .at(9, 58, 70, 16)
                             .tab(2),
                     ]),
                 group(id::SEND_GROUP, tr(t::SEND_GROUP)).at(2, 0, 112, 145).tab(0).children([
@@ -182,7 +182,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(9, 18, 94, 17)
                         .tab(0)
                         .tab_stop(true),
-                    radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 39, 97, 17).tab(1),
+                    radio(id::SEND_TEXT, tr(t::SEND_TEXT)).at(9, 38, 97, 17).tab(1),
                 ]),
                 group(id::QUEUE_GROUP, tr(t::QUEUE_GROUP))
                     .at(2, 150, 468, 146)

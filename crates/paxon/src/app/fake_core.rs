@@ -65,6 +65,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn sends_yapp(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn records_frames(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

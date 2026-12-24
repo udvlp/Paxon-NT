@@ -1,4 +1,5 @@
-//! File transfers over a connection: Didadit, AutoBin, 7Plus, GoText, sending files as text.
+//! File transfers over a connection: Didadit, AutoBin, YAPP, 7Plus, GoText, sending files as
+//! text.
 //!
 //! The transfer modules are sans-I/O. A connection in normal text mode feeds received
 //! text through a [`Detector`]; a recognised header starts a receiving [`Transfer`] with
@@ -30,6 +31,7 @@ mod session;
 mod sevenplus;
 mod storage;
 mod text_send;
+mod yapp;
 
 pub use autobin::{
     AutoBinReceive, AutoBinSend, Header as AutoBinHeader, build_header as autobin_header,
@@ -66,6 +68,7 @@ pub use storage::{
     tidy_incomplete,
 };
 pub use text_send::TextSend;
+pub use yapp::{START as YAPP_START, YappReceive, YappSend};
 
 /// Didadit wire constants and block helpers.
 pub mod didadit_proto {

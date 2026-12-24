@@ -63,14 +63,16 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 **File transfer**
 
-* Send: AutoBIN, DIDADIT, text. The send dialog tells how long the files take, from the rate of
-  the last transfer on the connection, else from that of the radio channel where Paxon knows it
-  (soundmodem, AATiS modems)
+* Send: AutoBIN, DIDADIT, YAPP, 7Plus, GoText, text. The send dialog tells how long the files
+  take, from the rate of the last transfer on the connection, else from that of the radio channel
+  where Paxon knows it (soundmodem, AATiS modems)
 * Pictures are made smaller before they are sent, with a preview, their size and the time they
   take; a picture on the clipboard can be sent, too. The original stays as it is. Files go as ZIP
   if you like, where that makes them smaller
-* Receive: AutoBIN, DIDADIT, 7Plus, GoText; received files go to the Downloads folder,
+* Receive: AutoBIN, DIDADIT, YAPP, 7Plus, GoText; received files go to the Downloads folder,
   those of a service without one to `received` in its data folder
+* YAPP with checksums (YappC) and resuming, for mailboxes and programs without DIDADIT: a file
+  that was cut off goes on where it stopped, if the other station can do that
 * 7Plus is decoded as soon as all parts are there, lines with one wrong character are
   repaired, and the parts are deleted afterwards; for missing or damaged lines an `.err` file
   is written for the sender, and his correction file (`.cor`) completes the file once it is
@@ -370,7 +372,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
-| `crates/transfer` | AutoBIN, DIDADIT, 7Plus, GoText, text transfer, BinSplit |
+| `crates/transfer` | AutoBIN, DIDADIT, YAPP, 7Plus, GoText, text transfer, BinSplit |
 | `crates/services` | Remote commands, sounds, sound card access, PGP |
 | `crates/stationdb` | Station database |
 | `crates/config` | Settings files and the import of the Delphi settings |

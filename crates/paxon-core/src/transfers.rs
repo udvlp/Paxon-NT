@@ -1,5 +1,5 @@
 //! File transfers as protocols of the core: a transfer of the `transfer` crate (Didadit,
-//! AutoBin, 7Plus, GoText) runs on the data stream of a connection. Received files go to the
+//! AutoBin, YAPP, 7Plus, GoText) runs on the data stream of a connection. Received files go to the
 //! reception folder;
 //! a file to send is one entry of the connection's send queue (the core starts them one after
 //! the other).
@@ -80,7 +80,7 @@ pub struct TransferProtocol {
 fn simple_text(n: &Notice) -> Option<&'static str> {
     use i18n::{
         autobin_receive as ar, autobin_send as as_, didadit_receive as dr, didadit_send as ds,
-        gotext_receive as gr, seven_plus_receive as sr,
+        gotext_receive as gr, seven_plus_receive as sr, yapp_receive as yr, yapp_send as ys,
     };
     let line = |k: &LineKind, seven, go| match k {
         LineKind::SevenPlus => seven,
@@ -97,6 +97,10 @@ fn simple_text(n: &Notice) -> Option<&'static str> {
         Notice::DidaditSendAborted => tr!(ds::DIDADIT_SEND_ABORT),
         Notice::DidaditReceiveOk => tr!(dr::DIDADIT_RECEIVE_OK),
         Notice::DidaditReceiveAborted => tr!(dr::DIDADIT_RECEIVE_ABORT),
+        Notice::YappSendOk => tr!(ys::YAPP_SEND_OK),
+        Notice::YappSendAborted => tr!(ys::YAPP_SEND_ABORT),
+        Notice::YappReceiveOk => tr!(yr::YAPP_RECEIVE_OK),
+        Notice::YappReceiveAborted => tr!(yr::YAPP_RECEIVE_ABORT),
         Notice::TextSendCancelled => tr!(i18n::text_send::TEXT_FILE_SEND_CANCELED),
         Notice::LineReceiveOk(k) => {
             tr!(line(k, sr::S7_PLUS_RECEIVE_OK, gr::GO_TEXT_RECEIVE_OK))
@@ -123,6 +127,7 @@ pub fn prompt_text(n: &Notice) -> String {
     let path = |p: &std::path::Path| p.display().to_string();
     match n {
         Notice::DidaditError(e) => tr!(i18n::didadit_receive::RECEIVED_ERR, e.as_str()),
+        Notice::YappReason(e) => format!("{}\r", tr!(i18n::yapp_receive::YAPP_REASON, e.as_str())),
         Notice::LineReceiveSaved(k, p) => {
             let saved = match k {
                 LineKind::SevenPlus => i18n::seven_plus_receive::RECEIVED_FILE_SAVED,
@@ -169,6 +174,10 @@ pub fn prompt_text(n: &Notice) -> String {
         | Notice::DidaditSendAborted
         | Notice::DidaditReceiveOk
         | Notice::DidaditReceiveAborted
+        | Notice::YappSendOk
+        | Notice::YappSendAborted
+        | Notice::YappReceiveOk
+        | Notice::YappReceiveAborted
         | Notice::TextSendCancelled
         | Notice::LineReceiveOk(_)
         | Notice::LineReceiveError(_)
@@ -518,8 +527,11 @@ impl Protocol for TransferProtocol {
         let now = Instant::now();
         let flow = match std::mem::replace(&mut self.state, State::Idle) {
             State::Header(kind) => {
-                // the header line first, then what came with it
-                let n = data.iter().position(|&b| b == b'\r').map_or(data.len(), |i| i + 1);
+                // the header line first (Send_Init for YAPP), then what came with it
+                let n = match kind {
+                    Kind::Yapp => transfer::YAPP_START.len().min(data.len()),
+                    _ => data.iter().position(|&b| b == b'\r').map_or(data.len(), |i| i + 1),
+                };
                 let d = Detected { kind, header: data[..n].to_vec(), rest: data[n..].to_vec() };
                 let (mut t, out) = transfer::start_receive(d, self.ctx.clone(), now);
                 t.set_frack(io.frack());
@@ -705,10 +717,17 @@ impl Protocol for TransferProtocol {
             let _ = self.apply(out, io);
         }
         if let State::Running(t) = &mut self.state {
-            let out = t.disconnected();
-            // storing went wrong: the end all the same, with what came meanwhile; any other
-            // transfer ends without a word, the disconnect tells it
-            if storing {
+            let mut out = t.disconnected();
+            if let Some(work) = out.work.take() {
+                // files complete before the one that was cut off are stored now
+                let _ = self.apply(out, io);
+                if let State::Running(t) = &mut self.state {
+                    let out = t.work_done(work.run(), Instant::now());
+                    let _ = self.apply(out, io);
+                }
+            } else if storing {
+                // storing went wrong: the end all the same, with what came meanwhile; any other
+                // transfer ends without a word, the disconnect tells it
                 let _ = self.apply(out, io);
             }
         }
@@ -922,6 +941,10 @@ mod tests {
              Empfangene Datei gespeichert:\rx.bin\r"
         );
         assert_eq!(notice_text(&Notice::DidaditReceiveOk), "Didadit-Empfang ok.");
+        assert_eq!(
+            prompt_text(&Notice::YappReason("No space left".into())),
+            "YAPP, Meldung der Gegenstation: No space left\r"
+        );
 
         // to a terminal: "<Paxon>: " and the text, in code page 1252 (no longer UTF-8)
         let dir = tempfile::tempdir().unwrap();
@@ -1013,6 +1036,27 @@ mod tests {
         assert_ne!(p.file_name, "x.bin");
         assert_eq!(std::fs::read(reception.join(&p.file_name)).unwrap(), b"hello");
         assert!(p.work.is_none() && matches!(p.state, State::Idle));
+    }
+
+    /// The link ends in the second file of a YAPP transfer: the first one is stored and told.
+    #[test]
+    fn a_file_complete_before_the_link_ends_is_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path());
+        let reception = shared.settings().folders.reception.clone();
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
+        let mut p = TransferProtocol::receive(shared, Kind::Yapp, &info);
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        let start = [&b"\x05\x01\x01\x08a.txt\x005\0"[..], b"\x02\x05hello\x03\x01"].concat();
+        assert_eq!(p.receive(&start, &mut io), Flow::Continue);
+        assert_eq!(p.receive(b"\x01\x08b.txt\x005\0\x02\x02he", &mut io), Flow::Continue);
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        p.disconnected(&mut io);
+        assert!(io.shown().contains("Empfangene Datei gespeichert"), "{:?}", io.shown());
+        assert_eq!(std::fs::read(reception.join("a.txt")).unwrap(), b"hello");
+        let sent: Vec<&[u8]> = q.iter().map(Vec::as_slice).collect();
+        assert_eq!(sent, [&b"\x06\x01"[..], b"\x06\x02", b"\x06\x03", b"\x06\x02"]);
     }
 
     /// GoText reports no progress for the status bar.

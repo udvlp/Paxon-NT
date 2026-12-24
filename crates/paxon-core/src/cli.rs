@@ -426,6 +426,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
+    knows.push(paxcore::knows::SEND_YAPP.into());
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     // the notifications for clients that are not connected go through the relay

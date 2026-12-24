@@ -842,3 +842,38 @@ fn the_send_wizard_tells_how_long_it_takes() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// YAPP is offered only for a core that sends with it; a file goes as it is, not split.
+#[test]
+fn send_wizard_offers_yapp_for_a_core_that_knows_it() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    assert!(!r.root(w).find(send::PROTOCOL_YAPP).unwrap().visible);
+
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("yapp");
+    let a = dir.join("a.bin");
+    std::fs::write(&a, b"hello").unwrap();
+    r.calls.borrow_mut().files = vec![a.clone()];
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    assert!(r.root(w).find(send::PROTOCOL_YAPP).unwrap().visible);
+    for p in [send::PROTOCOL_AUTOBIN, send::PROTOCOL_YAPP] {
+        ui::set_checked(r.root(w), p, p == send::PROTOCOL_YAPP);
+    }
+    r.click(w, send::PROTOCOL_YAPP);
+    assert_eq!(r.root(w).find(send::PROTOCOL_HEADING).unwrap().caption(), "YAPP");
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    r.click(w, send::DONE);
+    let sent = r.core.sent.lock().unwrap();
+    let file = sent.iter().find_map(|c| match c {
+        paxcore::Command::SendFile { file, .. } => Some(file),
+        _ => None,
+    });
+    assert_eq!(file.map(|f| f.protocol), Some(paxcore::SendProtocol::Yapp));
+}

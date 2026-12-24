@@ -182,7 +182,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   compare variants of the AFSK demodulator.
 - `flexnet-api` / `flexnet-helper` – the FlexNet kernel trait, the `flxapi32.dll` binding and the
   stdin/stdout pipe protocol to the 32-bit helper `paxon-flexnet.exe`.
-- `transfer` – AutoBIN, DIDADIT, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the
+- `transfer` – AutoBIN, DIDADIT, YAPP, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the
   connection through `Transfer` and the returned `Action`s.
 - `services` – remote commands, sounds (rodio) and PGP via `gpg`. Its feature `services/audio`
   switches on all sound: the player's and the sound card's; without it both are stubs.

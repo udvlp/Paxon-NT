@@ -342,7 +342,9 @@ fn radio_buttons() {
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_AUTOBIN));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_DIDADIT));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_7PLUS));
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_YAPP));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Down, NONE), clicked(send::PROTOCOL_TEXT));
+    assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), clicked(send::PROTOCOL_YAPP));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), clicked(send::PROTOCOL_7PLUS));
     assert_eq!(ia.key_down(&mut form, &fonts, Key::Up, NONE), clicked(send::PROTOCOL_DIDADIT));
     let group = [
@@ -351,6 +353,7 @@ fn radio_buttons() {
         send::PROTOCOL_DIDADIT,
         send::PROTOCOL_7PLUS,
         send::PROTOCOL_GOTEXT,
+        send::PROTOCOL_YAPP,
     ];
     assert_eq!(group.iter().filter(|n| checked(&form, n)).count(), 1);
     assert!(checked(&form, send::PROTOCOL_DIDADIT));

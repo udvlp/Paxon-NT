@@ -845,6 +845,11 @@ impl CoreLink for RemoteLink {
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::AWAY_GREETING))
     }
 
+    fn sends_yapp(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::SEND_YAPP))
+    }
+
     fn records_frames(&self) -> bool {
         let command = Command::Frames { request: Default::default(), after: None };
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))

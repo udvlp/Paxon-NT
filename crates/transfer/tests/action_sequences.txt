@@ -330,6 +330,123 @@ Baudrate 0
 Sound Error
 End Aborted draining
 
+== yapp finished, console: A
+SendText "yput data.bin\r" echo true
+Progress 0/600
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x00600\x00"
+Send <253 bytes>
+Progress 250/600
+Send <253 bytes>
+Progress 500/600
+Send <103 bytes>
+Progress 600/600
+Send "\x03\x01"
+Send "\x04\x01"
+SendText "after\r" echo true
+Sound Success
+Baudrate 0
+End Finished ""
+== yapp finished, console: B
+Send "\x06\x01"
+Sound Start
+Progress 0/600
+Send "\x06\x06"
+Progress 250/600
+Progress 500/600
+Progress 600/600
+Send "\x06\x03"
+Send "\x06\x04"
+Prompt FileSaved("<root>/reception/data.bin")
+Saved data.bin
+Baudrate 0
+Sound Success
+End Finished ""
+
+== yapp cancelled by the sender, console: A
+Progress 0/6000
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x006000\x00"
+Send <253 bytes>
+Progress 250/6000
+Send <253 bytes>
+Progress 500/6000
+Send <253 bytes>
+Progress 750/6000
+Send <253 bytes>
+Progress 1000/6000
+Send <253 bytes>
+Progress 1250/6000
+Send "\x18\x09Cancelled"
+Prompt YappSendAborted
+Sound Cancel
+Baudrate 0
+End Cancelled draining
+== yapp cancelled by the sender, console: B
+Send "\x06\x01"
+Sound Start
+Progress 0/6000
+Send "\x06\x06"
+Progress 250/6000
+Progress 500/6000
+Progress 750/6000
+Progress 1000/6000
+Progress 1250/6000
+Send "\x06\x05"
+Prompt YappReason("Cancelled")
+Prompt YappReceiveAborted
+Sound Error
+Baudrate 0
+End Aborted ""
+
+== yapp cancelled by the receiver, console: A
+Progress 0/6000
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x006000\x00"
+Send <253 bytes>
+Progress 250/6000
+Send <253 bytes>
+Progress 500/6000
+Send <253 bytes>
+Progress 750/6000
+Send <253 bytes>
+Progress 1000/6000
+Send <253 bytes>
+Progress 1250/6000
+Send "\x06\x05"
+Prompt YappReason("Cancelled")
+Prompt YappSendAborted
+Sound Error
+Baudrate 0
+End Aborted ""
+== yapp cancelled by the receiver, console: B
+Send "\x06\x01"
+Sound Start
+Progress 0/6000
+Send "\x06\x06"
+Progress 250/6000
+Progress 500/6000
+Progress 750/6000
+Send "\x18\x09Cancelled"
+Prompt YappReceiveAborted
+Sound Cancel
+Baudrate 0
+End Cancelled draining
+
+== yapp refused, console: A
+Progress 0/6000
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x006000\x00"
+Prompt YappReason("Full")
+Prompt YappSendAborted
+Sound Error
+Baudrate 0
+End Aborted ""
+
 == text finished, console: A
 Sound Start
 Progress 0/700
@@ -851,6 +968,125 @@ SendNotice DidaditReceiveAborted new_line true
 Baudrate 0
 Sound Error
 End Aborted draining
+
+== yapp finished, terminal: A
+SendText "yput data.bin\r" echo true
+Progress 0/600
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x00600\x00"
+Send <253 bytes>
+Progress 250/600
+Send <253 bytes>
+Progress 500/600
+Send <103 bytes>
+Progress 600/600
+Send "\x03\x01"
+Send "\x04\x01"
+SendText "after\r" echo true
+SendNotice YappSendOk new_line false
+Sound Success
+Baudrate 0
+End Finished ""
+== yapp finished, terminal: B
+Send "\x06\x01"
+Sound Start
+Progress 0/600
+Send "\x06\x06"
+Progress 250/600
+Progress 500/600
+Progress 600/600
+Send "\x06\x03"
+Send "\x06\x04"
+SendNotice YappReceiveOk new_line false
+Prompt FileSaved("<root>/reception/data.bin")
+Saved data.bin
+Baudrate 0
+Sound Success
+End Finished ""
+
+== yapp cancelled by the sender, terminal: A
+Progress 0/6000
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x006000\x00"
+Send <253 bytes>
+Progress 250/6000
+Send <253 bytes>
+Progress 500/6000
+Send <253 bytes>
+Progress 750/6000
+Send <253 bytes>
+Progress 1000/6000
+Send <253 bytes>
+Progress 1250/6000
+Send "\x18\x09Cancelled"
+Prompt YappSendAborted
+Sound Cancel
+Baudrate 0
+End Cancelled draining
+== yapp cancelled by the sender, terminal: B
+Send "\x06\x01"
+Sound Start
+Progress 0/6000
+Send "\x06\x06"
+Progress 250/6000
+Progress 500/6000
+Progress 750/6000
+Progress 1000/6000
+Progress 1250/6000
+Send "\x06\x05"
+Prompt YappReason("Cancelled")
+Prompt YappReceiveAborted
+Sound Error
+Baudrate 0
+End Aborted ""
+
+== yapp cancelled by the receiver, terminal: A
+Progress 0/6000
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x006000\x00"
+Send <253 bytes>
+Progress 250/6000
+Send <253 bytes>
+Progress 500/6000
+Send <253 bytes>
+Progress 750/6000
+Send <253 bytes>
+Progress 1000/6000
+Send <253 bytes>
+Progress 1250/6000
+Send "\x06\x05"
+Prompt YappReason("Cancelled")
+Prompt YappSendAborted
+Sound Error
+Baudrate 0
+End Aborted ""
+== yapp cancelled by the receiver, terminal: B
+Send "\x06\x01"
+Sound Start
+Progress 0/6000
+Send "\x06\x06"
+Progress 250/6000
+Progress 500/6000
+Progress 750/6000
+Send "\x18\x09Cancelled"
+Prompt YappReceiveAborted
+Sound Cancel
+Baudrate 0
+End Cancelled draining
+
+== yapp refused, terminal: A
+Progress 0/6000
+Send "\x05\x01"
+Sound Start
+Send YAPP header "data.bin\x006000\x00"
+Prompt YappReason("Full")
+Prompt YappSendAborted
+Sound Error
+Baudrate 0
+End Aborted ""
 
 == text finished, terminal: A
 Sound Start

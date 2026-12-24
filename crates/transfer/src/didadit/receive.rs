@@ -450,7 +450,7 @@ impl<S: Storage> Machine for DidaditReceive<S> {
         if let Some(f) = self.file.take() {
             if why == EndReason::Finished {
                 let work = self.storage.commit(f, &self.target_name, self.mtime);
-                return Finish::Storing(work, leftover);
+                return Finish::Storing(work, leftover, None);
             }
             if self.md5_error {
                 self.storage.discard(f);

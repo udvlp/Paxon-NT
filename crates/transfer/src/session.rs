@@ -6,7 +6,7 @@
 use std::time::Instant;
 
 use crate::common::*;
-use crate::drain::Drain;
+use crate::drain::{Drain, Drained};
 
 /// What a session keeps for its machine.
 #[derive(Debug)]
@@ -47,8 +47,9 @@ pub enum Finish {
     /// Over, but the sender may go on: the rest of the file goes to the [`Drain`].
     Draining(Drain),
     /// The file is stored by the caller first ([`Work::Combine`]); the end comes with the
-    /// result, the leftover with what arrives meanwhile.
-    Storing(Work, Vec<u8>),
+    /// result, the leftover with what arrives meanwhile (of which the [`Drain`] takes what is
+    /// left of another file).
+    Storing(Work, Vec<u8>, Option<Drain>),
 }
 
 /// A protocol in a [`Session`]. Each step writes its actions into `out`; a step that decides
@@ -127,9 +128,9 @@ impl<M: Machine> Session<M> {
             Finish::Draining(drain) => {
                 out.end = Some(End { drain: Some(drain), ..End::new(why, Vec::new()) })
             }
-            Finish::Storing(work, leftover) => {
+            Finish::Storing(work, leftover, drain) => {
                 out.work = Some(work);
-                self.storing = Some(End::new(why, leftover));
+                self.storing = Some(End { drain, ..End::new(why, leftover) });
             }
         }
     }
@@ -199,7 +200,13 @@ impl<M: Machine> Transfer for Session<M> {
                 }
             }
             WorkDone::Combined(actions) => {
-                if let Some(end) = self.storing.take() {
+                if let Some(mut end) = self.storing.take() {
+                    if let Some(d) = &mut end.drain {
+                        let rest = std::mem::take(&mut end.leftover);
+                        if let Drained::Over(text) = d.take(&rest) {
+                            end = End::new(end.reason, text);
+                        }
+                    }
                     out.actions.extend(actions);
                     self.m.stored(&mut self.core, end.reason, &mut out);
                     out.end = Some(end);

@@ -31,6 +31,10 @@ pub const MONITOR_FILTER: &str = "monitor-filter";
 /// the protocol version, as [`MONITOR_FILTER`].
 pub const AWAY_GREETING: &str = "away-greeting";
 
+/// Sending with YAPP ([`crate::SendProtocol::Yapp`]), added after the protocol version, as the
+/// `Hello` of a core names it: a window offers it only for such a core.
+pub const SEND_YAPP: &str = "send-yapp";
+
 /// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {
@@ -118,11 +122,14 @@ impl Command {
 
     /// Whether a core that knows `knows` beyond the protocol version reads the command.
     pub fn known_by(&self, knows: &Knows) -> bool {
-        let device = match self {
+        let content = match self {
             Command::AddPort { device, .. } => device_known_by(device, knows),
+            Command::SendFile { file, .. } if file.protocol == crate::SendProtocol::Yapp => {
+                knows.contains(SEND_YAPP)
+            }
             _ => true,
         };
-        device && known(self.tag(), Self::BEYOND, knows)
+        content && known(self.tag(), Self::BEYOND, knows)
     }
 }
 
@@ -225,5 +232,23 @@ mod tests {
         let some: Knows = knows(DEVICES).into_iter().collect();
         assert!(!agwpe.known_by(&Knows::new()) && agwpe.known_by(&some));
         assert!(add(config::DeviceKind::Flexnet).known_by(&Knows::new()));
+    }
+
+    /// A file goes with YAPP only to a core that sends with it.
+    #[test]
+    fn a_send_protocol_beyond_the_version_goes_only_to_who_knows_it() {
+        let send = |protocol| Command::SendFile {
+            channel: crate::testing::ch(1),
+            file: crate::SendFile {
+                source: crate::SendSource::Data { name: "a".into(), data: Vec::new() },
+                protocol,
+                text_before: None,
+                text_after: None,
+                part_kb: None,
+            },
+        };
+        let yapp = send(crate::SendProtocol::Yapp);
+        assert!(!yapp.known_by(&Knows::new()) && yapp.known_by(&[SEND_YAPP.to_string()].into()));
+        assert!(send(crate::SendProtocol::GoText).known_by(&Knows::new()));
     }
 }

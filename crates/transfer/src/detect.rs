@@ -15,12 +15,18 @@ pub enum Kind {
     Didadit,
     SevenPlus,
     GoText,
+    Yapp,
 }
 
 /// The transfer a complete received line starts, if any. `#BIN#` without a length is text (a
-/// help that names the protocol), not a header to be refused.
+/// help that names the protocol), not a header to be refused. YAPP has no line: its start
+/// ([`crate::YAPP_START`]) counts where a packet of the link ends with it.
 pub fn detect_line(line: &[u8]) -> Option<Kind> {
-    if line.starts_with(crate::autobin::HEADER) && crate::autobin::parse_header(line).length >= 0 {
+    if line == crate::yapp::START {
+        Some(Kind::Yapp)
+    } else if line.starts_with(crate::autobin::HEADER)
+        && crate::autobin::parse_header(line).length >= 0
+    {
         Some(Kind::AutoBin)
     } else if line.starts_with(crate::didadit::HEADER) {
         Some(Kind::Didadit)
@@ -68,6 +74,15 @@ impl Detector {
     /// Feeds received text. Returns the text for normal processing (all of it, or up to and
     /// including a header line) and the transfer start, if a line started one.
     pub fn feed(&mut self, data: &[u8]) -> (Vec<u8>, Option<Detected>) {
+        if let Some(before) = data.strip_suffix(&crate::yapp::START)
+            && before.iter().all(|b| matches!(b, b'\r' | b'\n'))
+        {
+            let header = crate::yapp::START.to_vec();
+            return (
+                before.to_vec(),
+                Some(Detected { kind: Kind::Yapp, header, rest: Vec::new() }),
+            );
+        }
         let mut rest = data;
         while !rest.is_empty() {
             let n = rest.iter().position(|&b| b == b'\r').map_or(rest.len(), |p| p + 1);
@@ -147,6 +162,10 @@ pub fn start_receive_in<S: Storage>(
             let (t, o) = crate::line_receive::LineReceive::start_gotext_in(&d.header, ctx, storage);
             (Box::new(t), o)
         }
+        Kind::Yapp => {
+            let (t, o) = crate::yapp::YappReceive::start_in(ctx, storage);
+            (Box::new(t), o)
+        }
     };
     t.set_limits(limits);
     if !d.rest.is_empty() {
@@ -176,6 +195,7 @@ mod tests {
         assert_eq!(detect_line(b"#DIDADIT#\r"), Some(Kind::Didadit));
         assert_eq!(detect_line(b" go_7+. 001 of 001 x\r"), Some(Kind::SevenPlus));
         assert_eq!(detect_line(b" go_info. x.inf\r"), Some(Kind::GoText));
+        assert_eq!(detect_line(b"\x05\x01"), Some(Kind::Yapp));
         assert_eq!(detect_line(b"go_text. x\r"), None);
         assert_eq!(detect_line(b"hello #BIN#\r"), None);
     }
@@ -192,6 +212,15 @@ mod tests {
         assert_eq!(s.kind, Kind::Didadit);
         assert_eq!(s.header, b"#DIDADIT#\r");
         assert_eq!(s.rest, b"\xC0\x01");
+    }
+
+    #[test]
+    fn yapp_starts_with_a_packet_of_its_own() {
+        let start = |packet: &[u8]| Detector::new().feed(packet).1.map(|d| d.kind);
+        assert_eq!(start(b"\x05\x01"), Some(Kind::Yapp));
+        assert_eq!(start(b"\r\n\x05\x01"), Some(Kind::Yapp));
+        assert_eq!(start(b"text\x05\x01"), None);
+        assert_eq!(start(b"\x05\x01text"), None);
     }
 
     #[test]

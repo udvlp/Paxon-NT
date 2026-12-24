@@ -306,6 +306,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
     for (name, protocol, len, seed) in [
         ("didadit.bin", SendProtocol::Didadit, 9000, 1),
         ("autobin.bin", SendProtocol::AutoBin, 7000, 2),
+        ("yapp.bin", SendProtocol::Yapp, 5000, 3),
     ] {
         let file = dir_a.join(name);
         std::fs::write(&file, test_data(len, seed)).map_err(|e| e.to_string())?;

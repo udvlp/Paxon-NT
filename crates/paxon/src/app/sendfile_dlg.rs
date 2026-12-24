@@ -205,6 +205,8 @@ impl SendDialog {
             SendProtocol::SevenPlus
         } else if ui::checked(root, send::PROTOCOL_GOTEXT) {
             SendProtocol::GoText
+        } else if ui::checked(root, send::PROTOCOL_YAPP) {
+            SendProtocol::Yapp
         } else {
             SendProtocol::AutoBin
         }
@@ -246,6 +248,7 @@ impl SendDialog {
             SendProtocol::Didadit => ("Didadit", tr!(S::DESC_DIDADIT)),
             SendProtocol::SevenPlus => ("7Plus", tr!(S::DESC_7PLUS)),
             SendProtocol::GoText => ("GoText", tr!(S::DESC_GOTEXT)),
+            SendProtocol::Yapp => ("YAPP", tr!(S::DESC_YAPP)),
             SendProtocol::AutoBin => ("AutoBin", tr!(S::DESC_AUTO_BIN)),
         };
         ui::set_caption(root, send::PROTOCOL_HEADING, heading);
@@ -298,6 +301,7 @@ impl SendDialog {
             send::PROTOCOL_DIDADIT,
             send::PROTOCOL_7PLUS,
             send::PROTOCOL_GOTEXT,
+            send::PROTOCOL_YAPP,
         ];
         if text {
             ui::set_checked(root, send::PROTOCOL_TEXT, true);
@@ -631,6 +635,7 @@ impl App {
             Err(_) => ui::set_caption(&mut f, send::PGP_INFO, tr!(S::NEED_PGP)),
         }
         ui::set_checked(&mut f, send::SEND_FILES, true);
+        crate::controls::set_visible(&mut f, send::PROTOCOL_YAPP, self.core.sends_yapp());
         ui::set_checked(&mut f, send::ZIP, self.config.run.history.sending.zip);
         text_wrap(&mut f);
         // the binary mode of the connection, AutoBin without one
@@ -650,6 +655,7 @@ impl App {
             send::PROTOCOL_DIDADIT,
             send::PROTOCOL_7PLUS,
             send::PROTOCOL_GOTEXT,
+            send::PROTOCOL_YAPP,
         ] {
             ui::set_checked(&mut f, r, r == button);
         }
@@ -923,7 +929,8 @@ impl App {
                 | send::PROTOCOL_AUTOBIN
                 | send::PROTOCOL_DIDADIT
                 | send::PROTOCOL_7PLUS
-                | send::PROTOCOL_GOTEXT => d.protocol_click(cx.root()),
+                | send::PROTOCOL_GOTEXT
+                | send::PROTOCOL_YAPP => d.protocol_click(cx.root()),
                 send::QUEUE_DELETE => self.remove_waiting_files(d.channel),
                 send::SEND_FILES => d.send_kind(cx.root(), false),
                 send::SEND_TEXT => d.send_kind(cx.root(), true),

@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use crate::autobin::SP_ID;
 use crate::common::*;
 use crate::didadit::{BLOCK_ABORT, BLOCK_ERR, FEND, decode_block};
+use crate::yapp::{Packet, next_packet};
 
 /// Bytes a Didadit sender may send beyond the file (block headers, repeated blocks).
 const EXTRA: u64 = 64 * 1024;
@@ -39,6 +40,8 @@ enum Rest {
     },
     /// Blocks; the one begun.
     Didadit(Vec<u8>),
+    /// Packets; the one begun, and whether data packets have a checksum.
+    Yapp(Vec<u8>, bool),
 }
 
 /// What a [`Drain`] makes of a packet.
@@ -75,6 +78,13 @@ impl Drain {
         // escaped, a byte may take two
         let left = left.saturating_mul(2).saturating_add(EXTRA);
         Drain { rest: Rest::Didadit(Vec::new()), left, quiet: limits.quiet, last: None }
+    }
+
+    /// After the own end of a YAPP transfer with `left` bytes of a file still to come.
+    pub(crate) fn yapp(left: u64, checksum: bool, limits: &Limits) -> Drain {
+        let rest = Rest::Yapp(Vec::new(), checksum);
+        let left = left.saturating_mul(2).saturating_add(EXTRA);
+        Drain { rest, left, quiet: limits.quiet, last: None }
     }
 
     /// A packet received after the end.
@@ -127,6 +137,23 @@ impl Drain {
                         }
                     }
                     self.left = self.left.saturating_sub(1);
+                }
+                Drained::More
+            }
+            Rest::Yapp(buffer, checksum) => {
+                buffer.extend_from_slice(packet);
+                self.left = self.left.saturating_sub(packet.len() as u64);
+                while let Some(p) = next_packet(buffer, *checksum) {
+                    let over = match p {
+                        // it has heard of the end, or has ended itself
+                        Packet::Ack(5) | Packet::Cancel(_) | Packet::Eot => Vec::new(),
+                        Packet::Other(text) => text,
+                        _ => continue,
+                    };
+                    return Drained::Over([over, std::mem::take(buffer)].concat());
+                }
+                if self.left == 0 {
+                    return Drained::Over(std::mem::take(buffer));
                 }
                 Drained::More
             }

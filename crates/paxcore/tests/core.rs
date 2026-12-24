@@ -650,6 +650,21 @@ impl paxcore::Protocol for Failing {
     }
 }
 
+/// Answers how YAPP starts, and is done.
+struct Yapp;
+
+impl paxcore::Protocol for Yapp {
+    fn name(&self) -> &str {
+        "test-yapp"
+    }
+
+    fn receive(&mut self, data: &[u8], io: &mut paxcore::ProtocolIo) -> paxcore::Flow {
+        assert_eq!(data, b"\x05\x01");
+        io.send(b"yapp\r");
+        paxcore::Flow::Done
+    }
+}
+
 impl paxcore::Extensions for TestExt {
     fn start_protocol(
         &self,
@@ -658,6 +673,9 @@ impl paxcore::Extensions for TestExt {
     ) -> Option<Box<dyn paxcore::Protocol>> {
         if line.starts_with(b"#BIN#FAIL") {
             return Some(Box::new(Failing));
+        }
+        if line == b"\x05\x01" {
+            return Some(Box::new(Yapp));
         }
         line.starts_with(b"#BIN#")
             .then(|| Box::new(Bin { want: 0, got: Vec::new() }) as Box<dyn paxcore::Protocol>)
@@ -728,6 +746,30 @@ fn hooks() {
     a.cmd(Command::SendText { channel: ch(1), text: "//show drei\n".into() });
     b.wait_text(1, OutputKind::Sent, "drei\n");
     assert!(!b.text(1, OutputKind::Sent).contains("zwei"));
+}
+
+/// YAPP starts with a packet of its own, not with a line; within a text it is none.
+#[test]
+fn yapp_starts_with_a_packet() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, Arc::new(TestExt));
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    a.connected(1);
+    b.connected(1);
+    let send = |a: &mut Station, data: &[u8]| {
+        a.cmd(Command::SendBytes { channel: ch(1), data: data.to_vec() });
+    };
+    send(&mut a, b"a\x05\x01");
+    a.cmd(Command::SendText { channel: ch(1), text: "\n//echo eins\n".into() });
+    a.wait_text(1, OutputKind::Received, "<Paxon>: eins\n");
+    assert!(!a.text(1, OutputKind::Received).contains("yapp"));
+    for (n, start) in [&b"\x05\x01"[..], b"\n\x05\x01", b"\r\x05\x01"].into_iter().enumerate() {
+        send(&mut a, start);
+        a.wait_text(1, OutputKind::Received, &"yapp\n".repeat(n + 1));
+    }
+    b.wait("the end", |e| matches!(e, Event::CanCancel { channel: CH1, can: false }));
 }
 
 /// Files of a remote command go through the send queue one after the other; a header line

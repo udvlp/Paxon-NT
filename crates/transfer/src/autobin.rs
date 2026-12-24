@@ -538,7 +538,7 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
                     // the date of the header, set after the last write, which would change it
                     let mtime = self.header.date.and_then(crate::send::dos_to_system_time);
                     let work = self.storage.commit(p, &self.target_name, mtime);
-                    return Finish::Storing(work, leftover);
+                    return Finish::Storing(work, leftover, None);
                 }
             }
             EndReason::Disconnected => {}

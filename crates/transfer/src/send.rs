@@ -30,6 +30,7 @@ pub enum Protocol {
     /// As text between ` go_text. NAME` and ` stop_text.`: stored under its name at the
     /// other station.
     GoText,
+    Yapp,
 }
 
 /// Where the data of a file to send comes from.
@@ -198,6 +199,10 @@ pub fn start_send_until(
         }
         Protocol::AutoBin => {
             let (t, o) = crate::autobin::AutoBinSend::start_until(job, ctx, stop)?;
+            (Box::new(t), o)
+        }
+        Protocol::Yapp => {
+            let (t, o) = crate::yapp::YappSend::start_until(job, ctx, stop)?;
             (Box::new(t), o)
         }
         Protocol::Text | Protocol::SevenPlus | Protocol::GoText => {

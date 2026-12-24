@@ -71,6 +71,10 @@ const STARTING_CONVERS: &[u8] = b"*** starting convers";
 const PROTOCOL_TRIGGERS: [&[u8]; 5] =
     [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
 
+/// Send_Init, how YAPP starts: a packet of the link of its own, not a line (at most the end of
+/// one stands before it).
+const YAPP_START: &[u8] = b"\x05\x01";
+
 pub(super) fn starts_with(s: &[u8], p: &[u8]) -> bool {
     s.len() >= p.len() && &s[..p.len()] == p
 }
@@ -501,6 +505,24 @@ impl Connection {
 
     /// Received data in text mode.
     pub(super) fn receive_text(&mut self, data: &[u8], cx: &mut Ctx) {
+        if let Some(before) = data.strip_suffix(YAPP_START)
+            && before.iter().all(|b| matches!(b, b'\r' | b'\n'))
+        {
+            if !before.is_empty() {
+                // the end of the line before; what it starts goes on with the rest
+                self.receive_text(before, cx);
+                return self.receive(YAPP_START, cx);
+            }
+            if self.takes_files()
+                && let Some(p) = cx.ext.start_protocol(YAPP_START, &self.info())
+            {
+                self.protocol = Some(p);
+                cx.out.event(Event::CanCancel { channel: self.channel, can: true });
+                let f = self.with_protocol(cx, |p, io| p.receive(YAPP_START, io));
+                self.protocol_done(f, cx);
+                return;
+            }
+        }
         // pieces up to and including a CR
         let mut pos = 0;
         while pos < data.len() {
@@ -520,6 +542,14 @@ impl Connection {
         self.report(&mut cx.out);
         // files a remote command has queued (//read) once the text is handled
         self.start_waiting(cx);
+    }
+
+    /// Whether the other station may start a transfer (in convers others write).
+    fn takes_files(&self) -> bool {
+        matches!(
+            self.station_type,
+            StationType::Unknown | StationType::Digi | StationType::Box | StationType::Terminal
+        )
     }
 
     /// One piece of received data; returns the line if it started a protocol.
@@ -647,10 +677,7 @@ impl Connection {
 
         let partner = self.station_type;
         let terminal = matches!(partner, StationType::Unknown | StationType::Terminal);
-        let not_convers = matches!(
-            partner,
-            StationType::Unknown | StationType::Digi | StationType::Box | StationType::Terminal
-        );
+        let not_convers = self.takes_files();
         if terminal
             && self.remote_possible
             && self.with_remote(cx, |r, io| r.check_login(line, io)) == Some(true)
