@@ -5,6 +5,9 @@
 //! acknowledgements and bulletins, status, weather and third-party frames. Anything else, and
 //! anything that does not parse, is left to the monitor as it came ([`decode`] gives `None`).
 //! Comments and message texts keep their bytes: the monitor shows them as received text.
+//!
+//! The other way round, [`Report`] writes the position report of a beacon, at a [`place`] typed
+//! in as locator or coordinates.
 
 use crate::say::{Aprs, Say, Symbol, Words};
 
@@ -617,12 +620,277 @@ fn number(s: &[u8]) -> Option<i64> {
     std::str::from_utf8(s).ok().filter(|s| s.bytes().all(|b| b.is_ascii_digit()))?.parse().ok()
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/// The longest comment of a position report.
+pub const MAX_COMMENT: usize = 43;
+
+/// The position report of a station that takes no APRS messages: "!4903.50N/00812.10E-Paxon".
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    pub lat: f64,
+    pub lon: f64,
+    /// Table (or overlay) and symbol: "/-" is the house.
+    pub symbol: String,
+    /// ASCII ([`ascii`]).
+    pub comment: String,
+}
+
+impl Report {
+    /// The information field; None if the symbol is none or the comment does not fit.
+    pub fn text(&self) -> Option<String> {
+        let &[table, symbol] = self.symbol.as_bytes() else { return None };
+        let fits = self.comment.len() <= MAX_COMMENT
+            && self.comment.bytes().all(|b| matches!(b, b' '..=b'{' | b'}'));
+        if !symbol_table(table) || !symbol.is_ascii_graphic() || !fits {
+            return None;
+        }
+        let part = |v: f64, digits: usize, plus: char, minus: char| {
+            let hundredths = (v.abs() * 6000.0).round() as i64;
+            let (d, m) = (hundredths / 6000, hundredths % 6000);
+            let side = if v < 0.0 { minus } else { plus };
+            format!("{d:0digits$}{:02}.{:02}{side}", m / 100, m % 100)
+        };
+        let (lat, lon) = (part(self.lat, 2, 'N', 'S'), part(self.lon, 3, 'E', 'W'));
+        let (table, symbol) = (table as char, symbol as char);
+        Some(format!("!{lat}{table}{lon}{symbol}{}", self.comment))
+    }
+
+    /// Reads what [`Report::text`] has written.
+    pub fn read(text: &str) -> Option<Report> {
+        let data = text.strip_prefix('!').filter(|d| d.is_ascii())?;
+        let (p, _) = plain_position(data.as_bytes())?;
+        let symbol = [p.table, p.symbol].map(char::from).iter().collect();
+        Some(Report { lat: p.lat, lon: p.lon, symbol, comment: data[19..].to_string() })
+    }
+
+    /// The position as it can be typed in again: "49°03.50'N 8°12.10'E".
+    pub fn place(&self) -> String {
+        format!("{} {}", degrees(self.lat, 'N', 'S'), degrees(self.lon, 'E', 'W'))
+    }
+}
+
+/// `s` in ASCII, as APRS programs read comments: umlauts written out, accents left out, "?"
+/// for the rest.
+pub fn ascii(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.chars() {
+        let text = match c {
+            'ä' => "ae",
+            'ö' => "oe",
+            'ü' => "ue",
+            'Ä' => "Ae",
+            'Ö' => "Oe",
+            'Ü' => "Ue",
+            'ß' => "ss",
+            'à' | 'á' | 'â' | 'ã' | 'å' => "a",
+            'è' | 'é' | 'ê' | 'ë' => "e",
+            'ì' | 'í' | 'î' | 'ï' => "i",
+            'ò' | 'ó' | 'ô' | 'õ' | 'ø' => "o",
+            'ù' | 'ú' | 'û' => "u",
+            'À' | 'Á' | 'Â' | 'Ã' | 'Å' => "A",
+            'È' | 'É' | 'Ê' | 'Ë' => "E",
+            'Ì' | 'Í' | 'Î' | 'Ï' => "I",
+            'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ø' => "O",
+            'Ù' | 'Ú' | 'Û' => "U",
+            'ç' => "c",
+            'Ç' => "C",
+            'ñ' => "n",
+            'Ñ' => "N",
+            '’' | '‘' => "'",
+            // ("|" and "~" have a meaning of their own to some TNCs)
+            ' '..='{' | '}' => {
+                out.push(c);
+                continue;
+            }
+            _ => "?",
+        };
+        out.push_str(text);
+    }
+    out
+}
+
+/// The latitude and longitude of a place typed in: a locator of 4 to 10 characters (the middle
+/// of its square), or coordinates ("49.0583 8.2017", "49,0583, 8,2017", "49°03.50'N 8°12.10'E",
+/// "N 49 3 30 E 8 12 6").
+pub fn place(text: &str) -> Option<(f64, f64)> {
+    let text = text.trim();
+    let (lat, lon) = square(text).or_else(|| coordinates(text))?;
+    ((-90.0..=90.0).contains(&lat) && (-180.0..=180.0).contains(&lon)).then_some((lat, lon))
+}
+
+/// The middle of the square of a locator.
+fn square(text: &str) -> Option<(f64, f64)> {
+    let b = text.to_ascii_uppercase().into_bytes();
+    if !matches!(b.len(), 4 | 6 | 8 | 10) {
+        return None;
+    }
+    // the first of each pair counts in longitude, twice as wide as the second in latitude
+    let (mut lat, mut lon, mut size) = (-90.0, -180.0, 180.0);
+    for (i, pair) in b.chunks(2).enumerate() {
+        let (first, count) = match i {
+            0 => (b'A', 18),
+            1 | 3 => (b'0', 10),
+            _ => (b'A', 24),
+        };
+        size /= f64::from(count);
+        let step = |c: u8| c.checked_sub(first).filter(|&n| n < count).map(f64::from);
+        lon += step(pair[0])? * size * 2.0;
+        lat += step(pair[1])? * size;
+    }
+    Some((lat + size / 2.0, lon + size))
+}
+
+/// Two decimal numbers, or two groups of degrees, minutes and seconds with N or S and E or W
+/// before or behind them.
+fn coordinates(text: &str) -> Option<(f64, f64)> {
+    let chars: Vec<char> = text.to_uppercase().chars().collect();
+    let digit = |i: usize| chars.get(i).is_some_and(char::is_ascii_digit);
+    // a comma is a decimal one between digits, unless there are points
+    let comma = !chars.contains(&'.');
+    let (mut numbers, mut sides) = (Vec::<f64>::new(), Vec::new());
+    let mut i = 0;
+    while i < chars.len() {
+        match chars[i] {
+            c if c.is_ascii_digit() || (c == '-' && digit(i + 1)) => {
+                let mut n = String::from(c);
+                i += 1;
+                while digit(i) || (digit(i + 1) && (chars[i] == '.' || (comma && chars[i] == ',')))
+                {
+                    n.push(if chars[i] == ',' { '.' } else { chars[i] });
+                    i += 1;
+                }
+                numbers.push(n.parse().ok()?);
+                continue;
+            }
+            c @ ('N' | 'S' | 'E' | 'W') => sides.push((c, numbers.len())),
+            ' ' | ',' | ';' | '/' | '°' | 'º' | '\'' | '′' | '’' | '"' | '″' | '”' => {}
+            _ => return None,
+        }
+        i += 1;
+    }
+    let &[(first, at), (second, to)] = sides.as_slice() else {
+        return match numbers.as_slice() {
+            &[lat, lon] if sides.is_empty() => Some((lat, lon)),
+            _ => None,
+        };
+    };
+    // the letters stand all before their numbers or all behind them
+    let (a, b) = if at == 0 { numbers.split_at(to) } else { numbers.split_at(at) };
+    if at != 0 && to != numbers.len() {
+        return None;
+    }
+    let value = |n: &[f64]| {
+        let small = n.iter().skip(1).all(|m| (0.0..60.0).contains(m));
+        if n.is_empty() || n.len() > 3 || n[0] < 0.0 || !small {
+            return None;
+        }
+        Some(n.iter().rev().fold(0.0, |v, n| v / 60.0 + n))
+    };
+    let (a, b) = (value(a)?, value(b)?);
+    let (a, b) = (
+        if first == 'S' || first == 'W' { -a } else { a },
+        if second == 'S' || second == 'W' { -b } else { b },
+    );
+    match (matches!(first, 'N' | 'S'), matches!(second, 'N' | 'S')) {
+        (true, false) => Some((a, b)),
+        (false, true) => Some((b, a)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn line(dest: &str, info: &str) -> Option<String> {
         decode(&crate::say::german, dest, info.as_bytes()).map(|b| String::from_utf8(b).unwrap())
+    }
+
+    #[test]
+    fn places_typed_in() {
+        let near = |text: &str, lat: f64, lon: f64| {
+            let (a, b) = place(text).unwrap_or_else(|| panic!("{text}"));
+            assert!((a - lat).abs() < 1e-3 && (b - lon).abs() < 1e-3, "{text}: {a} {b}");
+        };
+        near("JN49", 49.5, 9.0);
+        near("jn49cb", 49.0625, 8.2083);
+        near(" JN49CB14 ", 49.0604, 8.1792);
+        near("FE30XW", -49.0625, -72.0417);
+        for text in [
+            "49.0583 8.2017",
+            "49.0583, 8.2017",
+            "49.0583,8.2017",
+            "49,0583 8,2017",
+            "49,0583, 8,2017",
+            "49°03.50'N 8°12.10'E",
+            "49° 3,498' N; 8° 12,102' E",
+            "N 49 3 30 E 8 12 6",
+            "8.2017 E 49.0583 N",
+        ] {
+            near(text, 49.0583, 8.2017);
+        }
+        near("-49.0583 -72.0292", -49.0583, -72.0292);
+        near("49.0583S 72.0292W", -49.0583, -72.0292);
+        for text in [
+            "",
+            "JN",
+            "JN4",
+            "SN49",
+            "JN49CZ",
+            "JN49C",
+            "49",
+            "49,8",
+            "91 8",
+            "49 181",
+            "49 N 8",
+            "49 60 N 8 E",
+            "49 N 8 N",
+            "49 N 8 E 7",
+            "49.1.2 8",
+            "Berlin",
+            "49 8 O",
+            "- -",
+            "N E",
+        ] {
+            assert_eq!(place(text), None, "{text}");
+        }
+    }
+
+    /// What Paxon writes it reads again, and shows in the monitor.
+    #[test]
+    fn position_report_there_and_back() {
+        let report = |lat, lon, symbol: &str, comment: &str| Report {
+            lat,
+            lon,
+            symbol: symbol.into(),
+            comment: comment.into(),
+        };
+        let r = report(49.0583333, 8.2016667, "/-", "Paxon NT");
+        let text = r.text().unwrap();
+        assert_eq!(text, "!4903.50N/00812.10E-Paxon NT");
+        assert_eq!(r.place(), "49°03.50'N 8°12.10'E");
+        let back = Report::read(&text).unwrap();
+        assert_eq!(back.text().unwrap(), text);
+        assert_eq!(
+            place(&back.place()).map(|(a, b)| (a as f32, b as f32)),
+            Some((49.058334, 8.201667))
+        );
+        let shown = line("APZPAX", &text).unwrap();
+        assert!(shown.starts_with("Position 49°03.50'N 8°12.10'E (JN49CB), Haus"), "{shown}");
+        // minutes that round up to a whole degree; a comment like a course stays
+        let r = report(-0.99999, -179.99999, "I&", "088/036");
+        assert_eq!(r.text().unwrap(), "!0100.00SI18000.00W&088/036");
+        assert_eq!(Report::read("!0100.00SI18000.00W&088/036").unwrap().comment, "088/036");
+        // no symbol, too long, not ASCII
+        assert_eq!(report(0.0, 0.0, "/", "").text(), None);
+        assert_eq!(report(0.0, 0.0, "x-", "").text(), None);
+        assert!(report(0.0, 0.0, "/-", &"x".repeat(43)).text().is_some());
+        assert_eq!(report(0.0, 0.0, "/-", &"x".repeat(44)).text(), None);
+        assert_eq!(report(0.0, 0.0, "/-", "Grüße").text(), None);
+        assert_eq!(ascii("Grüße aus Köln, Orléans, 5 €|~"), "Gruesse aus Koeln, Orleans, 5 ???");
+        assert_eq!(Report::read("Hallo"), None);
+        assert_eq!(Report::read("!"), None);
     }
 
     #[test]

@@ -1337,6 +1337,15 @@ pub struct Beacon {
     /// Between two of them, if it repeats
     pub minutes: u32,
     pub repeat: bool,
+    /// An APRS position report, not the text
+    pub aprs: bool,
+    /// Its destination, with its digipeaters
+    pub aprs_destination: String,
+    /// Locator or coordinates, as typed in
+    pub place: String,
+    /// Table and symbol of APRS
+    pub symbol: String,
+    pub comment: String,
 }
 
 impl Default for Beacon {
@@ -1348,6 +1357,11 @@ impl Default for Beacon {
             text: String::new(),
             minutes: 10,
             repeat: false,
+            aprs: false,
+            aprs_destination: String::new(),
+            place: String::new(),
+            symbol: "/-".into(),
+            comment: String::new(),
         }
     }
 }

@@ -5,7 +5,7 @@ DE/add_device f78e46f3a28c1113 c5ad29b3ddfe6bf9
 DE/agwpe_device e671233c7cbbfb91 46befab61a2fe09a
 DE/allow_client cdf77e35dd19aad1 0dccf4beb6b4274d
 DE/axudp_device cc67bdd2a726c1de aa4764b141ba8e3a
-DE/beacon 6c3f3a3cf0c4c965 b065c6a48484007d
+DE/beacon cfa84113d2e59d0e 6391b82e38ac9f4f
 DE/callsign 095ae50de9f94461 a53b702cb7316c0f
 DE/color_dialog b4e86ec037f1e5cf 83b65c057c1cab4f
 DE/command 0949e2fcc06ec065 4b396f423d15620e
@@ -64,7 +64,7 @@ EN/add_device e8a89dea5c924ac4 c5ad29b3ddfe6bf9
 EN/agwpe_device d44e974e4002def2 46befab61a2fe09a
 EN/allow_client 7435b612b089b8fe 0dccf4beb6b4274d
 EN/axudp_device 8a7a7f16a2a41fb4 aa4764b141ba8e3a
-EN/beacon e1bb04ea8fab324d b065c6a48484007d
+EN/beacon 36d4903c7ed5f5aa 6391b82e38ac9f4f
 EN/callsign 7628e28ffd394eee a53b702cb7316c0f
 EN/color_dialog ecf26e1a459f072c 83b65c057c1cab4f
 EN/command e560ff1735a0778a 4b396f423d15620e
@@ -123,7 +123,7 @@ ES/add_device ef47965fd010739e c5ad29b3ddfe6bf9
 ES/agwpe_device bd188bf22982022b 46befab61a2fe09a
 ES/allow_client a58e740f92a58cb0 0dccf4beb6b4274d
 ES/axudp_device 216ef0804adb417e aa4764b141ba8e3a
-ES/beacon 995cf9917b5fd3a2 b065c6a48484007d
+ES/beacon 4f468414e4ea81fb 6391b82e38ac9f4f
 ES/callsign 82789f49638ab192 a53b702cb7316c0f
 ES/color_dialog 17f757032606d177 83b65c057c1cab4f
 ES/command 57bf85ac74990f89 4b396f423d15620e
@@ -182,7 +182,7 @@ FR/add_device 002df2ca2e74bef1 c5ad29b3ddfe6bf9
 FR/agwpe_device e04678c31ebc7991 46befab61a2fe09a
 FR/allow_client 54a8a4342c23e31b 0dccf4beb6b4274d
 FR/axudp_device fa0c100c27bc42af aa4764b141ba8e3a
-FR/beacon aab9e29de958460a b065c6a48484007d
+FR/beacon 363eb830c3f08aeb 6391b82e38ac9f4f
 FR/callsign 1cb059db873a4b23 a53b702cb7316c0f
 FR/color_dialog 750a7ef143be8e98 83b65c057c1cab4f
 FR/command 730b2ccd6c096e20 4b396f423d15620e
@@ -241,7 +241,7 @@ IT/add_device eaf3bc6aaac5edb4 c5ad29b3ddfe6bf9
 IT/agwpe_device 1931f396e0e01c20 46befab61a2fe09a
 IT/allow_client 245e3c0739e818bb 0dccf4beb6b4274d
 IT/axudp_device ea58e18efbafd67e aa4764b141ba8e3a
-IT/beacon 0434f90ed12a925e b065c6a48484007d
+IT/beacon e11d1d6e88d6f72c 6391b82e38ac9f4f
 IT/callsign 07ce571341cc7df2 a53b702cb7316c0f
 IT/color_dialog fa7e831d93943447 83b65c057c1cab4f
 IT/command 03d19c5454f1e851 4b396f423d15620e
@@ -300,7 +300,7 @@ NL/add_device 94f1e4187f0f520a c5ad29b3ddfe6bf9
 NL/agwpe_device 89d6991487aef7f6 46befab61a2fe09a
 NL/allow_client 5fc5f8d8e7c9985f 0dccf4beb6b4274d
 NL/axudp_device e752f422273cda3f aa4764b141ba8e3a
-NL/beacon d1eb40bcfea051b3 b065c6a48484007d
+NL/beacon f72086fdc3bda138 6391b82e38ac9f4f
 NL/callsign 9809e6c82f907830 a53b702cb7316c0f
 NL/color_dialog 454b7d78dcf074c3 83b65c057c1cab4f
 NL/command 7006cd9ccca822b3 4b396f423d15620e
@@ -359,7 +359,7 @@ PT/add_device 13de3abf7781f312 c5ad29b3ddfe6bf9
 PT/agwpe_device 07ffe555bd6c7e0e 46befab61a2fe09a
 PT/allow_client a2e16f691b119167 0dccf4beb6b4274d
 PT/axudp_device b3122bbe557927dc aa4764b141ba8e3a
-PT/beacon 744fc6028bc59015 b065c6a48484007d
+PT/beacon 23abca9f4b3e533e 6391b82e38ac9f4f
 PT/callsign 624b7b0388acd326 a53b702cb7316c0f
 PT/color_dialog 73d36aa0e29e4329 83b65c057c1cab4f
 PT/command 91315124221e229e 4b396f423d15620e

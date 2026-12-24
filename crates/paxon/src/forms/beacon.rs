@@ -1,6 +1,7 @@
-//! Connection › Beacon: a text sent as UI frame, once or again and again (not in Paxon 3).
+//! Connection › Beacon: a text or an APRS position report sent as UI frame, once or again and
+//! again (not in Paxon 3).
 
-use super::dsl::{button, cancel, check, combo, ctl, label, window};
+use super::dsl::{button, cancel, check, combo, ctl, edit, label, radio, window};
 use i18n::Language;
 use i18n::form::beacon as t;
 use widgets::widget::*;
@@ -15,9 +16,21 @@ pub mod id {
     pub const MY_CALL: &str = "my_call";
     pub const DESTINATION_LABEL: &str = "destination_label";
     pub const DESTINATION: &str = "destination";
-    pub const TEXT_LABEL: &str = "text_label";
+    pub const TEXT_MODE: &str = "text_mode";
+    pub const APRS_MODE: &str = "aprs_mode";
+    pub const PAGES: &str = "pages";
+    pub const TEXT_PAGE: &str = "text_page";
+    pub const APRS_PAGE: &str = "aprs_page";
     pub const TEXT: &str = "text";
     pub const LENGTH: &str = "length";
+    pub const PLACE_LABEL: &str = "place_label";
+    pub const PLACE: &str = "place";
+    pub const SYMBOL_LABEL: &str = "symbol_label";
+    pub const SYMBOL: &str = "symbol";
+    pub const COMMENT_LABEL: &str = "comment_label";
+    pub const COMMENT: &str = "comment";
+    pub const COMMENT_LENGTH: &str = "comment_length";
+    pub const PREVIEW: &str = "preview";
     pub const REPEAT: &str = "repeat";
     pub const MINUTES: &str = "minutes";
     pub const MINUTES_UPDOWN: &str = "minutes_updown";
@@ -42,10 +55,15 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             })),
         )
     };
+    let page =
+        |id: &str| ctl(id, Kind::TabPage(TabPage { tab_visible: false, ..Default::default() }));
+    let length = |id: &str| {
+        label(id, String::new()).transparent().no_accel().text_align(HAlign::Right, VAlign::Top)
+    };
     window(
         id::FORM,
         330,
-        318,
+        377,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -70,24 +88,61 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .focus(id::DESTINATION)
             .at(126, 56, 196, 13),
         calls(id::DESTINATION).at(126, 75, 196, 21).tab(2),
-        label(id::TEXT_LABEL, tr(t::TEXT_LABEL)).transparent().focus(id::TEXT).at(8, 104, 150, 13),
-        label(id::LENGTH, String::new())
-            .transparent()
-            .no_accel()
-            .text_align(HAlign::Right, VAlign::Top)
-            .at(162, 104, 160, 13),
+        radio(id::TEXT_MODE, tr(t::TEXT_MODE)).at(8, 104, 146, 17).checked().tab(3),
+        radio(id::APRS_MODE, tr(t::APRS_MODE)).at(162, 104, 160, 17).tab(4),
         ctl(
-            id::TEXT,
-            Kind::Edit(Edit {
-                multiline: true,
-                want_returns: true,
-                scroll_bars: ScrollBars::Vertical,
+            id::PAGES,
+            Kind::Tabs(Tabs {
+                active_page: id::TEXT_PAGE.into(),
+                tab_height: 6,
+                tab_width: 6,
+                hidden: true,
                 ..Default::default()
             }),
         )
-        .at(8, 123, 314, 82)
-        .tab(3),
-        check(id::REPEAT, tr(t::REPEAT)).at(8, 215, 156, 17).tab(4),
+        .at(4, 121, 322, 147)
+        .tab(5)
+        .no_tab_stop()
+        .children([
+            page(id::TEXT_PAGE).children([
+                length(id::LENGTH).at(0, 0, 314, 13),
+                ctl(
+                    id::TEXT,
+                    Kind::Edit(Edit {
+                        multiline: true,
+                        want_returns: true,
+                        scroll_bars: ScrollBars::Vertical,
+                        ..Default::default()
+                    }),
+                )
+                .at(0, 19, 314, 118)
+                .tab(0),
+            ]),
+            page(id::APRS_PAGE).children([
+                label(id::PLACE_LABEL, tr(t::PLACE_LABEL))
+                    .transparent()
+                    .focus(id::PLACE)
+                    .at(0, 0, 170, 13),
+                edit(id::PLACE).at(0, 19, 170, 21).tab(0),
+                label(id::SYMBOL_LABEL, tr(t::SYMBOL_LABEL))
+                    .transparent()
+                    .focus(id::SYMBOL)
+                    .at(178, 0, 136, 13),
+                combo(id::SYMBOL, ComboStyle::DropDown).at(178, 19, 136, 21).tab(1),
+                label(id::COMMENT_LABEL, tr(t::COMMENT_LABEL))
+                    .transparent()
+                    .focus(id::COMMENT)
+                    .at(0, 48, 150, 13),
+                length(id::COMMENT_LENGTH).at(154, 48, 160, 13),
+                edit(id::COMMENT).at(0, 67, 314, 21).tab(2),
+                label(id::PREVIEW, tr(t::PLACE_HINT))
+                    .transparent()
+                    .no_accel()
+                    .wrap()
+                    .at(0, 96, 314, 41),
+            ]),
+        ]),
+        check(id::REPEAT, tr(t::REPEAT)).at(8, 274, 156, 17).tab(6),
         ctl(
             id::MINUTES,
             Kind::Edit(Edit {
@@ -100,8 +155,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(170, 213, 41, 21)
-        .tab(5),
+        .at(170, 272, 41, 21)
+        .tab(7),
         ctl(
             id::MINUTES_UPDOWN,
             Kind::UpDown(UpDown {
@@ -113,18 +168,18 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 thousands: false,
             }),
         )
-        .at(211, 213, 13, 21)
-        .tab(6),
-        label(id::MINUTES_LABEL, tr(t::MINUTES_LABEL)).transparent().at(231, 217, 91, 13),
-        label(id::STATE, tr(t::STATE)).transparent().no_accel().wrap().at(8, 244, 314, 32),
+        .at(211, 272, 13, 21)
+        .tab(8),
+        label(id::MINUTES_LABEL, tr(t::MINUTES_LABEL)).transparent().at(231, 276, 91, 13),
+        label(id::STATE, tr(t::STATE)).transparent().no_accel().wrap().at(8, 303, 314, 32),
         ctl(
             id::SEND,
             Kind::Button(Button { caption: tr(t::SEND), default: true, ..Default::default() }),
         )
-        .at(69, 287, 81, 23)
-        .tab(7),
-        button(id::END, tr(t::END)).at(155, 287, 81, 23).disabled().tab(8),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(241, 287, 81, 23).tab(9),
+        .at(69, 346, 81, 23)
+        .tab(9),
+        button(id::END, tr(t::END)).at(155, 346, 81, 23).disabled().tab(10),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(241, 346, 81, 23).tab(11),
     ])
     .finish(fonts)
 }

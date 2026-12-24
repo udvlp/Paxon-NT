@@ -46,7 +46,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   it begins with what was heard before the window opened
 * Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 1 to
   1440 minutes. A beacon that repeats is shown at the right of the menu bar; it ends with the
-  core and never starts again by itself
+  core and never starts again by itself. As APRS position it takes a locator or coordinates,
+  a symbol and a comment, and shows what goes out
 * A greeting of its own for the time when no window (and no Paxon Remote) is connected to the
   core: Settings › Texts, "Connect text (away)", also per station. Left empty, the usual connect
   text is sent

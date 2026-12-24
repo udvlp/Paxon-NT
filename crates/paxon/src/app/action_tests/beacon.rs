@@ -15,6 +15,102 @@ fn mark(r: &mut Rig) -> widgets::widget::MenuItem {
     mark.expect("the mark")
 }
 
+/// An APRS position: the place as locator or coordinates, symbol and comment make the text; the
+/// dialog finds them again in a beacon that repeats, also in one of another window.
+#[test]
+fn an_aprs_position_is_a_beacon() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let info =
+        paxcore::PortInfo { name: "Eins".into(), id: "TEST98".into(), ready_text: String::new() };
+    let state = crate::app::PortState {
+        status: paxcore::DeviceStatus::Ready,
+        detail: String::new(),
+        info: Some(info),
+    };
+    r.app.model.ports.states.insert(PortId(98), state);
+    let change = |r: &mut Rig, d, n: &str, text: &str| {
+        ui::set_text(r.root(d), n, text);
+        r.event(d, AppEvent::Control(Event::Change(n.into())));
+    };
+    let sent = |r: &Rig| {
+        let sent = r.core.take_sent().into_iter();
+        sent.filter_map(|c| match c {
+            Command::Beacon { beacon } => beacon,
+            _ => None,
+        })
+        .next_back()
+    };
+    let shot = |r: &mut Rig, d, name: &str| {
+        if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+            let fonts = crate::resources::fonts();
+            r.root(d).render(&fonts).save_png(Path::new(&dir).join(name)).unwrap();
+        }
+    };
+
+    r.menu(main_win::BEACON_ITEM);
+    let d = r.form(beacon::FORM);
+    change(&mut r, d, beacon::MY_CALL, "DG1FAZ-1");
+    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "BEACON");
+    r.click(d, beacon::APRS_MODE);
+    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APZPAX WIDE2-1");
+    let enabled = |r: &mut Rig, d, n: &str| r.root(d).find(n).unwrap().enabled;
+    let preview = |r: &mut Rig, d| r.root(d).find(beacon::PREVIEW).unwrap().caption().to_string();
+    assert!(!enabled(&mut r, d, beacon::SEND));
+    assert!(preview(&mut r, d).starts_with("Locator"));
+    shot(&mut r, d, "aprs-empty.png");
+    change(&mut r, d, beacon::PLACE, "49.0583 8.2017");
+    change(&mut r, d, beacon::COMMENT, "Grüße aus der Pfalz");
+    assert_eq!(
+        preview(&mut r, d),
+        "49°03.50'N 8°12.10'E (JN49CB)\n!4903.50N/00812.10E-Gruesse aus der Pfalz"
+    );
+    let length = r.root(d).find(beacon::COMMENT_LENGTH).unwrap().caption().to_string();
+    assert_eq!(length, "21 von 43 Zeichen");
+    shot(&mut r, d, "aprs.png");
+    change(&mut r, d, beacon::COMMENT, &"x".repeat(44));
+    assert!(!enabled(&mut r, d, beacon::SEND));
+    change(&mut r, d, beacon::COMMENT, "Grüße aus der Pfalz");
+    // a symbol typed in
+    change(&mut r, d, beacon::SYMBOL, "I&");
+    ui::set_checked(r.root(d), beacon::REPEAT, true);
+    r.click(d, beacon::SEND);
+    let b = sent(&r).expect("a beacon");
+    assert_eq!(b.destination, "APZPAX WIDE2-1");
+    assert_eq!(b.text, "!4903.50NI00812.10E&Gruesse aus der Pfalz");
+    assert_eq!(b.minutes, 10);
+
+    // the one running again as it was typed in
+    let state = |b: &paxcore::Beacon| {
+        let state = paxcore::BeaconState { beacon: b.clone(), ..Default::default() };
+        CoreEvent::Beacon { state: Some(state) }
+    };
+    r.core(state(&b));
+    r.menu(main_win::BEACON_ITEM);
+    let d = r.form(beacon::FORM);
+    assert!(ui::checked(r.root(d), beacon::APRS_MODE));
+    assert_eq!(ui::text(r.root(d), beacon::PLACE), "49.0583 8.2017");
+    assert_eq!(ui::text(r.root(d), beacon::COMMENT), "Grüße aus der Pfalz");
+    assert_eq!(controls::combo_text(r.root(d), beacon::SYMBOL), "I&");
+    // the text has its own destination
+    r.click(d, beacon::TEXT_MODE);
+    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "BEACON");
+    r.click(d, beacon::APRS_MODE);
+    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APZPAX WIDE2-1");
+    r.press(d, beacon::CANCEL);
+
+    // one of another window
+    let other = paxcore::Beacon { text: "!5006.12N/00840.50E>Unterwegs".into(), ..b };
+    r.core(state(&other));
+    r.menu(main_win::BEACON_ITEM);
+    let d = r.form(beacon::FORM);
+    assert_eq!(ui::text(r.root(d), beacon::PLACE), "50°06.12'N 8°40.50'E");
+    assert_eq!(controls::combo_text(r.root(d), beacon::SYMBOL), "/> Auto");
+    assert_eq!(ui::text(r.root(d), beacon::COMMENT), "Unterwegs");
+    r.click(d, beacon::SEND);
+    assert_eq!(sent(&r).map(|b| b.text), Some(other.text));
+}
+
 /// The dialog starts the beacon in the core and ends it; while it repeats, the menu bar has
 /// its mark and the menu item is checked, also in a window that comes later.
 #[test]
