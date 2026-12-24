@@ -3,7 +3,7 @@
 use i18n::tr;
 use paxcore::DisconnectReason;
 use paxcore::PasswordError;
-use paxcore::say::{Aprs, Say, Symbol};
+use paxcore::say::{Aprs, MicEStatus, Say, Symbol};
 
 /// A text of the core in the language set.
 pub(crate) fn say(s: &Say) -> String {
@@ -62,6 +62,24 @@ fn aprs(a: &Aprs) -> String {
         Aprs::Humidity(h) => tr!(t::HUMIDITY, h),
         Aprs::Pressure(hpa) => tr!(t::PRESSURE, *hpa),
         Aprs::ThirdParty(src) => tr!(t::THIRD_PARTY, src),
+        Aprs::MicE(s) => match s {
+            MicEStatus::OffDuty => tr!(t::MIC_E_OFF_DUTY).to_string(),
+            MicEStatus::EnRoute => tr!(t::MIC_E_EN_ROUTE).to_string(),
+            MicEStatus::InService => tr!(t::MIC_E_IN_SERVICE).to_string(),
+            MicEStatus::Returning => tr!(t::MIC_E_RETURNING).to_string(),
+            MicEStatus::Committed => tr!(t::MIC_E_COMMITTED).to_string(),
+            MicEStatus::Special => tr!(t::MIC_E_SPECIAL).to_string(),
+            MicEStatus::Priority => tr!(t::MIC_E_PRIORITY).to_string(),
+            MicEStatus::Custom(n) => tr!(t::MIC_E_CUSTOM, n),
+            MicEStatus::Emergency => tr!(t::MIC_E_EMERGENCY).to_string(),
+        },
+        Aprs::Antenna { watts, height, gain } => tr!(t::ANTENNA, watts, height, gain),
+        Aprs::Beam(d) => tr!(t::BEAM, d),
+        Aprs::Range(km) => tr!(t::RANGE, km),
+        Aprs::Telemetry { number, values } => tr!(t::TELEMETRY, number, values),
+        Aprs::Bits(b) => tr!(t::BITS, b),
+        Aprs::TelemetrySetup(call) => tr!(t::TELEMETRY_SETUP, call),
+        Aprs::Waypoint(name) => tr!(t::WAYPOINT, name),
     }
 }
 
@@ -141,6 +159,22 @@ mod tests {
             Aprs::Humidity(s("50 %")),
             Aprs::Pressure(1013.2),
             Aprs::ThirdParty(s("DB0ABC")),
+            Aprs::MicE(MicEStatus::OffDuty),
+            Aprs::MicE(MicEStatus::EnRoute),
+            Aprs::MicE(MicEStatus::InService),
+            Aprs::MicE(MicEStatus::Returning),
+            Aprs::MicE(MicEStatus::Committed),
+            Aprs::MicE(MicEStatus::Special),
+            Aprs::MicE(MicEStatus::Priority),
+            Aprs::MicE(MicEStatus::Custom(3)),
+            Aprs::MicE(MicEStatus::Emergency),
+            Aprs::Antenna { watts: 25, height: 6, gain: 3 },
+            Aprs::Beam(90),
+            Aprs::Range(80),
+            Aprs::Telemetry { number: s("5"), values: s("199 0 -7.3") },
+            Aprs::Bits(s("01101001")),
+            Aprs::TelemetrySetup(s("DB0ABC")),
+            Aprs::Waypoint(s("ZIEL")),
         ];
         all.extend(aprs.into_iter().map(Say::Aprs));
         all.extend(Symbol::ALL.into_iter().map(|s| Say::Aprs(Aprs::Named(s))));

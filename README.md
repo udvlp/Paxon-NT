@@ -42,6 +42,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   FlexNet nodes tell each other as readable lines; File › Record monitor writes the frames of all
   radio channels into a file for Wireshark (pcapng). A filter (Settings › Monitor) shows only the
   frames of certain callsigns (`DB0ABC DG1FAZ-7 DB0*`) or of one radio channel
+* The monitor shows APRS frames as one readable line: positions with decimals from `!DAO!`,
+  course, altitude, power, antenna and range (PHG, RNG), the status and the radio of Mic-E
+  stations, raw sentences of GPS receivers, objects, messages, weather and telemetry (the values
+  as sent)
 * View › Follow connection (also in the monitor's context menu) reads along a connection of
   others: the text of both stations in order, frames sent again only once, missing ones marked;
   it begins with what was heard before the window opened

@@ -104,6 +104,44 @@ pub enum Aprs {
     Pressure(f64),
     /// A frame from another network, its source.
     ThirdParty(String),
+    /// The status a Mic-E radio is set to.
+    MicE(MicEStatus),
+    /// Power in watts, the antenna's height above the terrain in metres and its gain in dBi.
+    Antenna {
+        watts: u32,
+        height: i32,
+        gain: u32,
+    },
+    /// The direction the antenna favours, degrees.
+    Beam(u32),
+    /// The range of a station, km.
+    Range(u32),
+    /// The number and the values of a telemetry report, as sent.
+    Telemetry {
+        number: String,
+        values: String,
+    },
+    /// The eight bits of a telemetry report ("01101001").
+    Bits(String),
+    /// What the telemetry values of the station mean (names, units, factors).
+    TelemetrySetup(String),
+    /// A waypoint of a GPS receiver, its name.
+    Waypoint(String),
+}
+
+/// The status a Mic-E radio can be set to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MicEStatus {
+    OffDuty,
+    EnRoute,
+    InService,
+    Returning,
+    Committed,
+    Special,
+    Priority,
+    /// One of the seven without a fixed meaning (0 to 6).
+    Custom(u8),
+    Emergency,
 }
 
 /// The APRS symbols with a name.
@@ -250,6 +288,26 @@ impl fmt::Display for Aprs {
             Aprs::Humidity(h) => write!(f, "Luftfeuchte {h}"),
             Aprs::Pressure(hpa) => write!(f, "Luftdruck {} hPa", decimal(*hpa)),
             Aprs::ThirdParty(src) => write!(f, "weitergeleitet von {src}"),
+            Aprs::MicE(s) => match s {
+                MicEStatus::OffDuty => f.write_str("außer Dienst"),
+                MicEStatus::EnRoute => f.write_str("unterwegs"),
+                MicEStatus::InService => f.write_str("im Dienst"),
+                MicEStatus::Returning => f.write_str("auf dem Rückweg"),
+                MicEStatus::Committed => f.write_str("im Einsatz"),
+                MicEStatus::Special => f.write_str("Sonderfall"),
+                MicEStatus::Priority => f.write_str("dringend"),
+                MicEStatus::Custom(n) => write!(f, "eigener Status {n}"),
+                MicEStatus::Emergency => f.write_str("NOTFALL"),
+            },
+            Aprs::Antenna { watts, height, gain } => {
+                write!(f, "{watts} W, Antenne {height} m, {gain} dBi")
+            }
+            Aprs::Beam(d) => write!(f, "Richtung {d}°"),
+            Aprs::Range(km) => write!(f, "Reichweite {km} km"),
+            Aprs::Telemetry { number, values } => write!(f, "Telemetrie {number}: {values}"),
+            Aprs::Bits(b) => write!(f, "Bits {b}"),
+            Aprs::TelemetrySetup(call) => write!(f, "Telemetrie-Angaben von {call}"),
+            Aprs::Waypoint(name) => write!(f, "Wegpunkt {name}"),
         }
     }
 }

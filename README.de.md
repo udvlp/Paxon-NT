@@ -44,6 +44,10 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Frames aller Funkkanäle in eine Datei für Wireshark (pcapng). Ein Filter (Einstellungen ›
   Monitor) zeigt nur die Frames bestimmter Rufzeichen (`DB0ABC DG1FAZ-7 DB0*`) oder eines
   Funkkanals
+* Der Monitor zeigt APRS-Frames als eine lesbare Zeile: Positionen mit den Nachkommastellen aus
+  `!DAO!`, Kurs, Höhe, Leistung, Antenne und Reichweite (PHG, RNG), Status und Gerät von
+  Mic-E-Stationen, rohe Sätze von GPS-Empfängern, Objekte, Nachrichten, Wetter und Telemetrie
+  (die Werte wie gesendet)
 * Ansicht › Verbindung mitlesen (auch im Kontextmenü des Monitors) zeigt eine Verbindung
   anderer als Gespräch: den Text beider Stationen in der richtigen Reihenfolge, wiederholte
   Frames nur einmal, fehlende gekennzeichnet; es beginnt mit dem, was vor dem Öffnen des

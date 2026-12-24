@@ -1,15 +1,17 @@
 //! APRS in the monitor: the information field of an APRS UI frame as one readable line, shown
 //! in place of the raw text (APRS Protocol Reference 1.0.1 and its 1.1/1.2 addenda).
 //!
-//! Read are positions (plain, compressed, Mic-E, with time), objects and items, messages,
-//! acknowledgements and bulletins, status, weather and third-party frames. Anything else, and
-//! anything that does not parse, is left to the monitor as it came ([`decode`] gives `None`).
-//! Comments and message texts keep their bytes: the monitor shows them as received text.
+//! Read are positions (plain, compressed, Mic-E, with time, raw NMEA sentences) with what their
+//! comments hold (altitude, `!DAO!`, transmitter and antenna, range, telemetry), objects and
+//! items, messages, acknowledgements and bulletins, status, weather, telemetry and third-party
+//! frames. Anything else, and anything that does not parse, is left to the monitor as it came
+//! ([`decode`] gives `None`). Comments and message texts keep their bytes: the monitor shows
+//! them as received text.
 //!
 //! The other way round, [`Report`] writes the position report of a beacon, at a [`place`] typed
 //! in as locator or coordinates.
 
-use crate::say::{Aprs, Say, Symbol, Words};
+use crate::say::{Aprs, MicEStatus, Say, Symbol, Words};
 
 /// An APRS text, worded.
 fn word(say: Words, a: Aprs) -> String {
@@ -34,8 +36,16 @@ pub fn decode(say: Words, dest: &str, info: &[u8]) -> Option<Vec<u8>> {
         b';' => object(say, rest),
         b')' => item(say, rest),
         b'>' => {
+            // (a status has its time in UTC only)
+            let time = timestamp(rest).filter(|_| rest[6] == b'z');
             let mut out = word(say, Aprs::Status).into_bytes();
-            let text = timestamp(rest).map_or(rest, |(_, r)| r);
+            let text = match time {
+                Some((time, text)) => {
+                    out.extend_from_slice(format!(" ({time})").as_bytes());
+                    text
+                }
+                None => rest,
+            };
             if !text.is_empty() {
                 out.extend_from_slice(SEP);
                 out.extend_from_slice(text);
@@ -43,6 +53,8 @@ pub fn decode(say: Words, dest: &str, info: &[u8]) -> Option<Vec<u8>> {
             Some(out)
         }
         b'_' => positionless_weather(say, rest),
+        b'T' => telemetry_report(say, rest),
+        b'$' => nmea(say, rest),
         b'}' => third_party(say, rest),
         _ => None,
     }
@@ -55,7 +67,7 @@ fn position_line(say: Words, time: Option<String>, data: &[u8]) -> Option<Vec<u8
     if let Some(time) = time {
         head.push_str(&format!(" ({time})"));
     }
-    Some(describe(say, head, &pos, comment))
+    Some(describe(say, head, pos, comment))
 }
 
 /// What a position report tells, with the rest of the field.
@@ -63,6 +75,10 @@ fn position_line(say: Words, time: Option<String>, data: &[u8]) -> Option<Vec<u8
 struct Position {
     lat: f64,
     lon: f64,
+    /// The decimals of its minutes: 2, more with `!DAO!`.
+    decimals: usize,
+    /// Told in hundredths of a minute, so that `!DAO!` adds to it.
+    coarse: bool,
     table: u8,
     symbol: u8,
     /// Course in degrees (1..360) and speed in km/h.
@@ -97,7 +113,16 @@ fn plain_position(d: &[u8]) -> Option<(Position, &[u8])> {
     if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) || !symbol_table(table) {
         return None;
     }
-    let mut pos = Position { lat, lon, table, symbol: d[18], course_speed: None, altitude: None };
+    let mut pos = Position {
+        lat,
+        lon,
+        decimals: 2,
+        coarse: true,
+        table,
+        symbol: d[18],
+        course_speed: None,
+        altitude: None,
+    };
     let mut rest = &d[19..];
     // course/speed "088/036" (knots); 000 or ... is no course (a weather station has its wind
     // there)
@@ -159,7 +184,16 @@ fn compressed_position(d: &[u8]) -> Option<(Position, &[u8])> {
         return None;
     }
     let (c, s, ty) = (d[10], d[11], d[12]);
-    let mut pos = Position { lat, lon, table, symbol: d[9], course_speed: None, altitude: None };
+    let mut pos = Position {
+        lat,
+        lon,
+        decimals: 2,
+        coarse: false,
+        table,
+        symbol: d[9],
+        course_speed: None,
+        altitude: None,
+    };
     if c != b' ' && (33..=123).contains(&c) && (33..=123).contains(&s) && (33..=123).contains(&ty) {
         let (c, s) = ((c - 33) as i32, (s - 33) as i32);
         if (ty - 33) & 0x18 == 0x10 {
@@ -263,13 +297,7 @@ fn mic_e(say: Words, dest: &str, d: &[u8]) -> Option<Vec<u8>> {
     if !symbol_table(table) || !(-90.0..=90.0).contains(&lat) {
         return None;
     }
-    let mut comment = &d[8..];
-    // the radio's type byte
-    if let Some((&first, rest)) = comment.split_first()
-        && matches!(first, b'>' | b']' | b'`' | b'\'')
-    {
-        comment = rest;
-    }
+    let (radio, mut comment) = mic_e_radio(d[8..].trim_ascii_end());
     let mut altitude = None;
     if comment.len() >= 4
         && comment[3] == b'}'
@@ -281,13 +309,84 @@ fn mic_e(say: Words, dest: &str, d: &[u8]) -> Option<Vec<u8>> {
     let pos = Position {
         lat,
         lon,
+        decimals: 2,
+        coarse: true,
         table,
         symbol,
         course_speed: (speed > 0 || (1..=360).contains(&course))
             .then(|| (course as u32, knots_to_kmh(speed as f64))),
         altitude,
     };
-    Some(describe(say, word(say, Aprs::Position), &pos, comment))
+    let mut more: Vec<String> =
+        mic_e_status(call).map(|s| word(say, Aprs::MicE(s))).into_iter().collect();
+    more.extend(radio.map(String::from));
+    Some(describe_with(say, word(say, Aprs::Position), pos, more, comment))
+}
+
+/// The status a Mic-E radio is set to, from the first three characters of the destination: each
+/// is a bit, set in the standard (P to Z) or the custom way (A to K). None: a mixture of both,
+/// which has no meaning.
+fn mic_e_status(call: &[u8]) -> Option<MicEStatus> {
+    let (mut standard, mut custom) = (0u8, 0u8);
+    for &b in &call[..3] {
+        standard = standard << 1 | u8::from(b.is_ascii_uppercase() && b >= b'P');
+        custom = custom << 1 | u8::from((b'A'..=b'K').contains(&b));
+    }
+    match (standard, custom) {
+        (0, 0) => Some(MicEStatus::Emergency),
+        (bits, 0) => Some(match bits {
+            7 => MicEStatus::OffDuty,
+            6 => MicEStatus::EnRoute,
+            5 => MicEStatus::InService,
+            4 => MicEStatus::Returning,
+            3 => MicEStatus::Committed,
+            2 => MicEStatus::Special,
+            _ => MicEStatus::Priority,
+        }),
+        (0, bits) => Some(MicEStatus::Custom(7 - bits)),
+        _ => None,
+    }
+}
+
+/// The radios that name themselves at the end of a Mic-E text, by its first byte
+/// (<http://www.aprs.org/aprs12/mic-e-types.txt>).
+const MIC_E_RADIOS: [(u8, &str, &str); 24] = [
+    (b'>', "=", "Kenwood TH-D72"),
+    (b'>', "^", "Kenwood TH-D74"),
+    (b'>', "&", "Kenwood TH-D75"),
+    (b'>', "", "Kenwood TH-D7"),
+    (b']', "=", "Kenwood TM-D710"),
+    (b']', "", "Kenwood TM-D700"),
+    (b'`', "_\"", "Yaesu FTM-350"),
+    (b'`', "_#", "Yaesu VX-8G"),
+    (b'`', "_$", "Yaesu FT1D"),
+    (b'`', "_%", "Yaesu FTM-400DR"),
+    (b'`', "_)", "Yaesu FTM-100D"),
+    (b'`', "_(", "Yaesu FT2D"),
+    (b'`', "_0", "Yaesu FT3D"),
+    (b'`', "_3", "Yaesu FT5D"),
+    (b'`', "_1", "Yaesu FTM-300D"),
+    (b'`', "(5", "Anytone D578UV"),
+    // ("_ ", the space at the end cut off)
+    (b'`', "_", "Yaesu VX-8"),
+    (b'\'', "(8", "Anytone D878UV"),
+    (b'\'', "|3", "Byonics TinyTrack3"),
+    (b'\'', "|4", "Byonics TinyTrack4"),
+    (b'\'', ":4", "SCS DR-7400"),
+    (b'\'', ":8", "SCS DR-7800"),
+    // others that take messages, and trackers
+    (b'`', "", ""),
+    (b'\'', "", ""),
+];
+
+/// The radio that has sent a Mic-E text, if it names itself, and the text without that.
+fn mic_e_radio(text: &[u8]) -> (Option<&'static str>, &[u8]) {
+    let Some((&first, rest)) = text.split_first() else { return (None, text) };
+    MIC_E_RADIOS
+        .iter()
+        .filter(|(prefix, ..)| *prefix == first)
+        .find_map(|(_, suffix, name)| Some((*name, rest.strip_suffix(suffix.as_bytes())?)))
+        .map_or((None, text), |(name, rest)| ((!name.is_empty()).then_some(name), rest))
 }
 
 /// ":ADDRESSEE:text{12": a message, its acknowledgement or rejection, a bulletin.
@@ -314,6 +413,13 @@ fn message(say: Words, d: &[u8]) -> Option<Vec<u8>> {
     }
     if let Some((id, _)) = text.strip_prefix(b"rej").and_then(message_number) {
         return Some(word(say, Aprs::Reject { to, id }).into_bytes());
+    }
+    // what the values of a station's telemetry mean, sent to itself
+    if [&b"PARM."[..], b"UNIT.", b"EQNS.", b"BITS."].iter().any(|p| text.starts_with(p)) {
+        let mut out = word(say, Aprs::TelemetrySetup(to)).into_bytes();
+        out.extend_from_slice(SEP);
+        out.extend_from_slice(text);
+        return Some(out);
     }
     let mut head = match to.strip_prefix("BLN") {
         Some(n) => word(say, Aprs::Bulletin(n.to_string())),
@@ -375,7 +481,7 @@ fn named(say: Words, name: &str, killed: bool, d: &[u8]) -> Option<Vec<u8>> {
     let (pos, comment) = position(d)?;
     let name = name.to_string();
     let head = word(say, if killed { Aprs::ObjectKilled(name) } else { Aprs::Object(name) });
-    Some(describe(say, head, &pos, comment))
+    Some(describe(say, head, pos, comment))
 }
 
 /// "_10090556c220s004g005t077...": weather without a position (time MMDDHHMM first).
@@ -393,6 +499,149 @@ fn positionless_weather(say: Words, d: &[u8]) -> Option<Vec<u8>> {
         out.extend_from_slice(w.rest);
     }
     Some(out)
+}
+
+/// "T#005,199,000,255,073,123,01101001": a number, up to five values and eight bits, then a
+/// comment. The values have no fixed width and may be decimal or negative; they mean what the
+/// station tells in messages of its own ("PARM.", "UNIT.", "EQNS."), so they are shown as sent.
+fn telemetry_report(say: Words, d: &[u8]) -> Option<Vec<u8>> {
+    let d = d.strip_prefix(b"#")?;
+    let (number, mut rest) = match d.strip_prefix(b"MIC") {
+        // the comma may be missing there
+        Some(rest) => ("MIC", rest.strip_prefix(b",").unwrap_or(rest)),
+        None => {
+            let end = d.iter().position(|&b| b == b',').filter(|n| (1..=5).contains(n))?;
+            let number = std::str::from_utf8(&d[..end]).ok()?;
+            (Some(number).filter(|n| n.bytes().all(|b| b.is_ascii_digit()))?, &d[end + 1..])
+        }
+    };
+    let mut values = Vec::new();
+    let mut bits = String::new();
+    while values.len() < 5 {
+        let len = rest.iter().take_while(|b| matches!(b, b'0'..=b'9' | b'.' | b'-')).count();
+        let value: f64 = std::str::from_utf8(&rest[..len]).ok()?.parse().ok()?;
+        values.push(value.to_string());
+        rest = &rest[len..];
+        match rest.strip_prefix(b",") {
+            Some(next) => rest = next,
+            None => break,
+        }
+        if values.len() == 5 {
+            let len = rest.iter().take(8).take_while(|b| matches!(b, b'0' | b'1')).count();
+            bits = rest[..len].iter().map(|&b| b as char).collect();
+            rest = &rest[len..];
+        }
+    }
+    let mut out = telemetry(say, number.to_string(), &values, bits).into_bytes();
+    let rest = rest.trim_ascii();
+    if !rest.is_empty() {
+        out.extend_from_slice(SEP);
+        out.extend_from_slice(rest);
+    }
+    Some(out)
+}
+
+/// The values of a telemetry report; `bits` may be empty.
+fn telemetry(say: Words, number: String, values: &[String], bits: String) -> String {
+    let mut out = word(say, Aprs::Telemetry { number, values: values.join(" ") });
+    if !bits.is_empty() {
+        out.push_str(&format!(", {}", word(say, Aprs::Bits(bits))));
+    }
+    out
+}
+
+/// "$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E*52": a sentence of a GPS
+/// receiver as it came (NMEA 0183: GGA, GLL, RMC, VTG and WPL, of any satellite system). One
+/// without a valid position, or damaged, is none.
+fn nmea(say: Words, d: &[u8]) -> Option<Vec<u8>> {
+    let mut sentence = d.trim_ascii_end();
+    let mut comment: &[u8] = b"";
+    if let Some(star) = d.iter().position(|&b| b == b'*') {
+        let sum = std::str::from_utf8(d.get(star + 1..star + 3)?).ok()?;
+        let sum = u8::from_str_radix(sum, 16).ok()?;
+        if d[..star].iter().fold(0, |x, b| x ^ b) != sum {
+            return None;
+        }
+        (sentence, comment) = (&d[..star], d[star + 3..].trim_ascii());
+    }
+    let sentence = std::str::from_utf8(sentence).ok().filter(|s| s.is_ascii())?;
+    let f: Vec<&str> = sentence.split(',').map(str::trim).collect();
+    let field = |i: usize| f.get(i).copied().unwrap_or("");
+    let value = |i: usize| field(i).parse::<f64>().ok().filter(|v| v.is_finite() && v.abs() < 1e6);
+    // latitude, side, longitude, side from field `i` on, with the decimals of the minutes
+    let place = |i: usize| -> Option<String> {
+        let side = |s: &str, plus, minus| match s {
+            s if s == plus => Some(1.0),
+            s if s == minus => Some(-1.0),
+            _ => None,
+        };
+        let lat = nmea_coordinate(field(i), 2)? * side(field(i + 1), "N", "S")?;
+        let lon = nmea_coordinate(field(i + 2), 3)? * side(field(i + 3), "E", "W")?;
+        let decimals = field(i).split_once('.').map_or(0, |(_, d)| d.len()).clamp(2, 4);
+        let fits = lat.abs() <= 90.0 && lon.abs() <= 180.0;
+        fits.then(|| place_text(lat, lon, decimals))
+    };
+    let position = |time: &str, i: usize| {
+        let mut head = word(say, Aprs::Position);
+        let digits = time.get(..6).filter(|t| t.bytes().all(|b| b.is_ascii_digit()));
+        if let Some(t) = digits {
+            head.push_str(&format!(" ({}:{}:{} UTC)", &t[..2], &t[2..4], &t[4..]));
+        }
+        Some(format!("{head} {}", place(i)?))
+    };
+    let mut parts = Vec::new();
+    let (mut course, mut kmh) = (None, None);
+    // (two letters name the receiver: GP, GN, GL ...)
+    if field(0).len() != 5 {
+        return None;
+    }
+    match &field(0)[2..] {
+        "GGA" if !matches!(field(6), "" | "0") => {
+            parts.push(position(field(1), 2)?);
+            if let Some(m) = value(9).filter(|_| field(10) == "M") {
+                parts.push(word(say, Aprs::Altitude(m.round() as i32)));
+            }
+        }
+        "GLL" if field(6) != "V" => parts.push(position(field(5), 1)?),
+        "RMC" if field(2) == "A" => {
+            parts.push(position(field(1), 3)?);
+            (course, kmh) = (value(8), value(7).map(knots_to_kmh));
+        }
+        "VTG" => {
+            (course, kmh) = (value(1), value(5).map(knots_to_kmh));
+            kmh?;
+            parts.push("GPS".to_string());
+        }
+        "WPL" => {
+            let name = word(say, Aprs::Waypoint(field(5).to_string()));
+            parts.push(format!("{} {}", name.trim_end(), place(1)?));
+        }
+        _ => return None,
+    }
+    // (a receiver at rest knows no course)
+    if let Some(kmh) = kmh {
+        if let Some(c) = course.filter(|c| kmh > 0 && (0.0..=360.0).contains(c)) {
+            parts.push(word(say, Aprs::Course(c.round() as u32)));
+        }
+        parts.push(word(say, Aprs::Speed(kmh)));
+    }
+    let mut out = parts.join(", ").into_bytes();
+    if !comment.is_empty() {
+        out.extend_from_slice(SEP);
+        out.extend_from_slice(comment);
+    }
+    Some(out)
+}
+
+/// "DDMM.mmmm" or "DDDMM.mmmm" (`deg` digits of degrees) in degrees, with any number of
+/// decimals.
+fn nmea_coordinate(s: &str, deg: usize) -> Option<f64> {
+    let whole = s.split_once('.').map_or(s, |(whole, _)| whole);
+    if whole.len() != deg + 2 || !s.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return None;
+    }
+    let minutes: f64 = s[deg..].parse().ok().filter(|m| *m < 60.0)?;
+    Some(s[..deg].parse::<f64>().ok()? + minutes / 60.0)
 }
 
 /// "}DB0ABC>APRS,TCPIP*:!4903.50N/...": a frame from another network, read in turn.
@@ -506,16 +755,125 @@ fn weather<'a>(
     Weather { parts, rest: d }
 }
 
+/// "!W23!" or "!wAb!" anywhere in a comment: more decimals of latitude and longitude, as a
+/// digit each (upper case) or in base 91 (lower case), in WGS84. Takes it out of the comment
+/// and gives the minutes to add, with the decimals they then have; no digits: none. Other
+/// datums stay in the comment, as Paxon does not convert them.
+fn precision(comment: &mut Vec<u8>) -> Option<(f64, f64, usize)> {
+    let read = |w: &[u8]| -> Option<(f64, f64, usize)> {
+        let &[b'!', datum, a, o, b'!'] = w else { return None };
+        if (a, o) == (b' ', b' ') && matches!(datum, b'W' | b'w') {
+            return Some((0.0, 0.0, 2));
+        }
+        match datum {
+            b'W' if a.is_ascii_digit() && o.is_ascii_digit() => {
+                Some((f64::from(a - b'0') / 1000.0, f64::from(o - b'0') / 1000.0, 3))
+            }
+            b'w' => {
+                let part = |b: u8| Some(f64::from(base91(&[b])?) / 9100.0);
+                Some((part(a)?, part(o)?, 4))
+            }
+            _ => None,
+        }
+    };
+    let (i, found) = comment.windows(5).enumerate().rev().find_map(|(i, w)| Some((i, read(w)?)))?;
+    comment.drain(i..i + 5);
+    Some(found)
+}
+
+/// "|ss1122|" at the end of a comment: the number of a telemetry report, up to five values and
+/// eight bits, two base-91 digits each. Takes it out of the comment.
+fn comment_telemetry(say: Words, comment: &mut Vec<u8>) -> Option<String> {
+    let inner = comment.trim_ascii_end().strip_suffix(b"|")?;
+    let start = inner.iter().rposition(|&b| b == b'|')?;
+    let digits = &inner[start + 1..];
+    if !(4..=14).contains(&digits.len()) || digits.len() % 2 != 0 {
+        return None;
+    }
+    let numbers: Vec<u32> = digits.chunks(2).map(base91).collect::<Option<_>>()?;
+    comment.truncate(start);
+    let values: Vec<String> = numbers[1..].iter().take(5).map(u32::to_string).collect();
+    // (B1 is the lowest bit and stands first)
+    let bits = numbers.get(6).map(|n| (0..8).map(move |i| if n >> i & 1 == 1 { '1' } else { '0' }));
+    let bits = bits.map(|b| b.collect()).unwrap_or_default();
+    Some(telemetry(say, numbers[0].to_string(), &values, bits))
+}
+
+/// "PHG5132" (power, height above the terrain, gain and direction of the antenna) or "RNG0050"
+/// (range in miles) at the start of a comment, and the rest of it.
+fn station_range<'a>(say: Words, comment: &'a [u8]) -> Option<(Vec<String>, &'a [u8])> {
+    let km = |miles: f64| word(say, Aprs::Range((miles * 1.609344).round() as u32));
+    if let Some(d) = comment.strip_prefix(b"RNG") {
+        let miles = number(d.get(..4)?)?;
+        return Some((vec![km(miles as f64)], &d[4..]));
+    }
+    let d = comment.strip_prefix(b"PHG")?;
+    let &[p, h, g, dir, ..] = d else { return None };
+    // (the height goes on behind 9 for balloons and satellites)
+    if !p.is_ascii_digit() || !(b'0'..=b'F').contains(&h) || !g.is_ascii_digit() {
+        return None;
+    }
+    if !(b'0'..=b'8').contains(&dir) {
+        return None;
+    }
+    let watts = u32::from(p - b'0').pow(2);
+    let feet = 10.0 * 2f64.powi(i32::from(h - b'0'));
+    let gain = u32::from(g - b'0');
+    let mut parts = vec![word(say, Aprs::Antenna { watts, height: feet_to_m(feet), gain })];
+    if dir != b'0' {
+        parts.push(word(say, Aprs::Beam(u32::from(dir - b'0') * 45)));
+    }
+    if watts > 0 {
+        // the formula of the specification
+        let gain = 10f64.powf(f64::from(gain) / 10.0);
+        let miles = (2.0 * feet * (f64::from(watts) / 10.0 * (gain / 2.0)).sqrt()).sqrt();
+        parts.push(km(miles));
+    }
+    // "PHG72604/": how often it is sent in an hour
+    let rate = d.len() > 5 && (d[4].is_ascii_digit() || d[4].is_ascii_uppercase()) && d[5] == b'/';
+    Some((parts, &d[if rate { 6 } else { 4 }..]))
+}
+
+/// "50°06.12'N 8°40.50'E (JO40IC)".
+fn place_text(lat: f64, lon: f64, decimals: usize) -> String {
+    format!(
+        "{} {} ({})",
+        degrees(lat, decimals, 'N', 'S'),
+        degrees(lon, decimals, 'E', 'W'),
+        locator(lat, lon)
+    )
+}
+
 /// "Position 50°06.12'N 8°40.50'E (JO40HC), car, course 90°, 45 km/h, altitude 120 m – comment".
-fn describe(say: Words, head: String, pos: &Position, comment: &[u8]) -> Vec<u8> {
-    let mut parts = vec![format!(
-        "{head} {} {} ({})",
-        degrees(pos.lat, 'N', 'S'),
-        degrees(pos.lon, 'E', 'W'),
-        locator(pos.lat, pos.lon)
-    )];
+fn describe(say: Words, head: String, pos: Position, comment: &[u8]) -> Vec<u8> {
+    describe_with(say, head, pos, Vec::new(), comment)
+}
+
+/// [`describe`] with `more` behind the symbol.
+fn describe_with(
+    say: Words,
+    head: String,
+    mut pos: Position,
+    more: Vec<String>,
+    comment: &[u8],
+) -> Vec<u8> {
+    let mut text = comment.to_vec();
+    if let Some((lat, lon, decimals)) = precision(&mut text)
+        && pos.coarse
+    {
+        pos.lat += (lat / 60.0).copysign(pos.lat);
+        pos.lon += (lon / 60.0).copysign(pos.lon);
+        pos.decimals = decimals;
+    }
+    let telemetry = comment_telemetry(say, &mut text);
+    let mut parts = vec![format!("{head} {}", place_text(pos.lat, pos.lon, pos.decimals))];
     parts.push(symbol_name(say, pos.table, pos.symbol));
-    let mut comment = comment;
+    parts.extend(more);
+    let mut comment = &text[..];
+    if let Some((range, rest)) = station_range(say, comment) {
+        parts.extend(range);
+        comment = rest;
+    }
     if pos.symbol == b'_' {
         // a weather station: wind "ddd/sss" (mph) then the fields
         let mut wind = None;
@@ -548,6 +906,7 @@ fn describe(say: Words, head: String, pos: &Position, comment: &[u8]) -> Vec<u8>
     if let Some(m) = altitude {
         parts.push(word(say, Aprs::Altitude(m)));
     }
+    parts.extend(telemetry);
     let mut out = parts.join(", ").into_bytes();
     let rest = rest.trim_ascii();
     if !rest.is_empty() {
@@ -557,12 +916,13 @@ fn describe(say: Words, head: String, pos: &Position, comment: &[u8]) -> Vec<u8>
     out
 }
 
-/// 50.102 → "50°06.12'N".
-fn degrees(v: f64, plus: char, minus: char) -> String {
-    let hundredths = (v.abs() * 6000.0).round() as i64;
-    let (d, m) = (hundredths / 6000, hundredths % 6000);
+/// 50.102 with 2 decimals of the minutes → "50°06.12'N".
+fn degrees(v: f64, decimals: usize, plus: char, minus: char) -> String {
+    let scale = 10i64.pow(decimals as u32);
+    let units = (v.abs() * 60.0 * scale as f64).round() as i64;
+    let (d, m) = (units / (60 * scale), units % (60 * scale));
     let side = if v < 0.0 { minus } else { plus };
-    format!("{d}°{:02}.{:02}'{side}", m / 100, m % 100)
+    format!("{d}°{:02}.{:0decimals$}'{side}", m / scale, m % scale)
 }
 
 /// The Maidenhead locator (six characters) of a position.
@@ -666,7 +1026,7 @@ impl Report {
 
     /// The position as it can be typed in again: "49°03.50'N 8°12.10'E".
     pub fn place(&self) -> String {
-        format!("{} {}", degrees(self.lat, 'N', 'S'), degrees(self.lon, 'E', 'W'))
+        format!("{} {}", degrees(self.lat, 2, 'N', 'S'), degrees(self.lon, 2, 'E', 'W'))
     }
 }
 
@@ -992,6 +1352,213 @@ mod tests {
         assert_eq!(p, "Wetter, Böen 8 km/h, -1 °C");
         let t = line("APRS", "}DB0ABC>APRS,TCPIP*:>Gateway").unwrap();
         assert_eq!(t, "weitergeleitet von DB0ABC \u{2013} Status \u{2013} Gateway");
+    }
+
+    #[test]
+    fn dao_adds_decimals() {
+        let at = |info: &str| line("APRS", info).unwrap();
+        let l = at("!5006.12N/00840.50E>Hallo !W23!");
+        assert_eq!(l, "Position 50°06.122'N 8°40.503'E (JO40IC), Auto \u{2013} Hallo");
+        let l = at("!5006.12S/00840.50W>!wAb!Hallo");
+        assert!(l.starts_with("Position 50°06.1235'S 8°40.5071'W"), "{l}");
+        assert!(l.ends_with("Auto \u{2013} Hallo"), "{l}");
+        // on the equator the side still counts
+        assert!(at("!0000.00S/00000.00W>!W55!").starts_with("Position 0°00.005'S 0°00.005'W"));
+        // only the datum; another datum is not converted and stays to read
+        assert!(at("!5006.12N/00840.50E>!W  !").ends_with("8°40.50'E (JO40IC), Auto"));
+        assert!(at("!5006.12N/00840.50E>!N23!").ends_with("(JO40IC), Auto \u{2013} !N23!"));
+        assert!(at("!5006.12N/00840.50E>ab!cde!").ends_with("\u{2013} ab!cde!"));
+        // a compressed position is as exact already
+        assert!(at("=/5L!!<*e7>7P[!w!!!").starts_with("Position 49°30.00'N 72°45.00'W"));
+        // behind weather
+        let l = at("!4903.50N/07201.75W_220/004g005t077!W12!");
+        assert!(l.contains("49°03.501'N 72°01.752'W") && l.ends_with("25 °C"), "{l}");
+    }
+
+    #[test]
+    fn mic_e_status_and_radio() {
+        let at = |dest: &str, text: &str| line(dest, &format!("`(_fn\"Oj/{text}")).unwrap();
+        for (dest, status) in [
+            // the examples of the specification: standard, custom, emergency
+            ("S32UVT", ", auf dem Rückweg, "),
+            ("F2DUVT", ", eigener Status 2, "),
+            ("234UVT", ", NOTFALL, "),
+            ("SSSUVT", ", außer Dienst, "),
+            ("SS2UVT", ", unterwegs, "),
+            ("S3SUVT", ", im Dienst, "),
+            ("3SSUVT", ", im Einsatz, "),
+            ("3S2UVT", ", Sonderfall, "),
+            ("33RUVT", ", dringend, "),
+            ("KAAUVT", ", eigener Status 0, "),
+        ] {
+            let l = at(dest, "");
+            assert!(l.contains(status), "{dest}: {l}");
+        }
+        // standard and custom mixed
+        assert!(at("SA2UVT", "").contains(", Symbol /j, Kurs"));
+        for (text, radio, shown) in [
+            ("`Hallo_3", "Yaesu FT5D", "Hallo"),
+            ("`Hallo_ ", "Yaesu VX-8", "Hallo"),
+            ("`Hallo_%\r", "Yaesu FTM-400DR", "Hallo"),
+            (">Hallo^", "Kenwood TH-D74", "Hallo"),
+            ("]Hallo", "Kenwood TM-D700", "Hallo"),
+            ("'Hallo|3", "Byonics TinyTrack3", "Hallo"),
+        ] {
+            let l = at("S32UVT", text);
+            assert!(l.contains(radio) && l.ends_with(&format!("\u{2013} {shown}")), "{l}");
+        }
+        assert!(at("S32UVT", "`Bis bald :)").ends_with("\u{2013} Bis bald :)"));
+        // altitude (61 m), telemetry and decimals before the name of the radio
+        let l = at("S32UVT", "`\"4T}Hallo|!!!\"|!W12!_3");
+        assert!(l.starts_with("Position 33°25.641'N 112°07.742'W"), "{l}");
+        assert!(
+            l.ends_with(
+                "Yaesu FT5D, Kurs 251°, 37 km/h, Höhe 61 m, Telemetrie 0: 1 \u{2013} Hallo"
+            ),
+            "{l}"
+        );
+    }
+
+    #[test]
+    fn power_antenna_and_range() {
+        let at = |text: &str| {
+            let l = line("APRS", &format!("!5006.12N/00840.50E#{text}")).unwrap();
+            l.split_once("Digipeater").unwrap().1.to_string()
+        };
+        // the example of the specification: 7.9 miles
+        assert_eq!(at("PHG5132"), ", 25 W, Antenne 6 m, 3 dBi, Richtung 90°, Reichweite 13 km");
+        assert_eq!(
+            at("PHG5130/A=000394 DB0ABC"),
+            ", 25 W, Antenne 6 m, 3 dBi, Reichweite 13 km, Höhe 120 m \u{2013} DB0ABC"
+        );
+        // with the beacons per hour
+        assert!(at("PHG72604/Hallo").ends_with("Reichweite 25 km \u{2013} Hallo"));
+        assert_eq!(at("PHG0000"), ", 0 W, Antenne 3 m, 0 dBi");
+        assert_eq!(at("RNG0050 Hallo"), ", Reichweite 80 km \u{2013} Hallo");
+        for text in ["PHG51", "PHGabcd", "PHG5139", "RNG00", "RNG005x"] {
+            assert_eq!(at(text), format!(" \u{2013} {text}"));
+        }
+    }
+
+    #[test]
+    fn telemetry_in_reports_and_comments() {
+        let at = |info: &str| line("APRS", info).unwrap();
+        assert_eq!(
+            at("T#005,199,000,255,073,123,01101001Hallo"),
+            "Telemetrie 005: 199 0 255 73 123, Bits 01101001 \u{2013} Hallo"
+        );
+        assert_eq!(
+            at("T#MIC199,000,255,073,123,01101001").split(',').next().unwrap(),
+            "Telemetrie MIC: 199 0 255 73 123"
+        );
+        assert_eq!(
+            at("T#151,45.7,2.3,190.0,91.0,-7.3,00001100"),
+            "Telemetrie 151: 45.7 2.3 190 91 -7.3, Bits 00001100"
+        );
+        assert_eq!(at("T#1,12"), "Telemetrie 1: 12");
+        for info in ["Test", "T#", "T#1", "T#1,", "T#abc,1", "T#1,x", "T#1,1.2.3"] {
+            assert_eq!(line("APRS", info), None, "{info}");
+        }
+        // the examples of the specification
+        let l = at("!5006.12N/00840.50E>Hallo|ss1122334455!\"|");
+        assert!(
+            l.ends_with(
+                "Auto, Telemetrie 7544: 1472 1564 1656 1748 1840, Bits 10000000 \u{2013} Hallo"
+            ),
+            "{l}"
+        );
+        assert!(at("!5006.12N/00840.50E>|!!!!|").ends_with("Auto, Telemetrie 0: 0"));
+        for text in ["|ss|", "|ss1|", "a|b", "|ss11| Hallo", "|s s1|"] {
+            assert!(at(&format!("!5006.12N/00840.50E>{text}")).ends_with(text), "{text}");
+        }
+        assert_eq!(
+            at(":N0QBF-11 :UNIT.v/100,deg.F"),
+            "Telemetrie-Angaben von N0QBF-11 \u{2013} UNIT.v/100,deg.F"
+        );
+    }
+
+    #[test]
+    fn nmea_sentences() {
+        let at = |info: &str| line("GPSLK", info);
+        assert_eq!(
+            at("$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62").as_deref(),
+            Some("Position (10:27:05 UTC) 51°57.9762'N 0°29.3256'W (IO91SX), Höhe 76 m")
+        );
+        assert_eq!(
+            at("$GPGLL,2554.459,N,08020.187,W,154027.281,A").as_deref(),
+            Some("Position (15:40:27 UTC) 25°54.459'N 80°20.187'W (EL95TV)")
+        );
+        // (the checksum of the example in the specification is not that of the sentence)
+        assert_eq!(
+            at("$GPRMC,063909,A,3349.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E\r").as_deref(),
+            Some("Position (06:39:09 UTC) 33°49.4302'N 117°00.3721'W (DM13LT), Kurs 89°, 80 km/h")
+        );
+        assert_eq!(
+            at("$GNVTG,318.7,T,,M,35.1,N,65.0,K").as_deref(),
+            Some("GPS, Kurs 319°, 65 km/h")
+        );
+        assert_eq!(
+            at("$GPWPL,4917.16,N,12310.64,W,ZIEL").as_deref(),
+            Some("Wegpunkt ZIEL 49°17.16'N 123°10.64'W (CN89JG)")
+        );
+        for info in [
+            // no fix, damaged, no sentence
+            "$GPGGA,102705,,,,,0,00,,,M,,M,,",
+            "$GPRMC,063909,V,3349.4302,N,11700.3721,W,,,291099,,",
+            "$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*63",
+            "$GPGGA,102705,5157.9762,N,00029.3256,W,1*6",
+            "$GPRMC,063909,A,9949.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E",
+            "$GPRMC,063909,A,3369.4302,N,11700.3721,W,43.022,89.3,291099,13.6,E",
+            "$GPXYZ,1",
+            "$ULTW0000",
+            "$",
+            "$5 bitte",
+        ] {
+            assert_eq!(at(info), None, "{info}");
+        }
+    }
+
+    #[test]
+    fn status_with_a_time() {
+        let at = |info: &str| line("APRS", info).unwrap();
+        assert_eq!(at(">092345zNet Control"), "Status (23:45 UTC) \u{2013} Net Control");
+        assert_eq!(at(">092345z"), "Status (23:45 UTC)");
+        // another time does not belong here: text
+        assert_eq!(at(">123456/A"), "Status \u{2013} 123456/A");
+    }
+
+    /// Damaged and random fields never panic.
+    #[test]
+    fn random_fields() {
+        let samples: [&[u8]; 9] = [
+            b"!5006.12N/00840.50E>PHG72604/Hallo|ss1122334455!\"|!wAb!",
+            b"=/5L!!<*e7>7P[RNG0050!W12!",
+            b"`(_fn\"Oj/`\"4T}Hallo|!!!!|!W12!_3",
+            b"T#005,199,000,255,073,123,01101001Hallo",
+            b"$GPGGA,102705,5157.9762,N,00029.3256,W,1,04,2.0,75.7,M,47.6,M,,*62",
+            b"$GPVTG,318.7,T,,M,35.1,N,65.0,K*69",
+            b"$GPWPL,4917.16,N,12310.64,W,ZIEL",
+            b">092345zNet",
+            b":N0QBF-11 :PARM.a,b",
+        ];
+        let mut n = 1u32;
+        let mut random = |below: usize| {
+            n = n.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (n >> 8) as usize % below
+        };
+        for round in 0..20_000 {
+            let mut info = samples[round % samples.len()].to_vec();
+            for _ in 0..random(4) {
+                let i = random(info.len());
+                info[i] = random(256) as u8;
+            }
+            if random(3) == 0 {
+                info.truncate(random(info.len() + 1));
+            }
+            for dest in ["APRS", "S32UVT", "\u{e9}23456"] {
+                decode(&crate::say::german, dest, &info);
+            }
+        }
     }
 
     #[test]
