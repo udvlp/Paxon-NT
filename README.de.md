@@ -9,6 +9,9 @@
 > Funktionen, Einstellungen und Dateien. Es ist noch nicht so erprobt wie Paxon 3.20, das für
 > den täglichen Betrieb unter Windows die verlässliche Wahl bleibt.
 
+<img src="resources/screenshots/main-de.png" width="700"
+  alt="Das Hauptfenster von Paxon NT: eine Verbindung zu einem Knoten, der Eingabebereich, die Kanalleiste und der Monitor">
+
 * **Version:** 4.0.4048 (setzt Paxon 3.20 fort)
 * **Plattformen:** Windows (x64; Windows 7 SP1 und neuer als 32-Bit-Ausgabe), macOS
   (Universal), Linux (x64, arm64, 32-Bit-x86 und 32-Bit-ARM); keine Administratorrechte nötig

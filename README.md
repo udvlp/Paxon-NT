@@ -9,6 +9,9 @@
 > not yet as well tried as Paxon 3.20, which remains the reliable choice for daily use on
 > Windows.
 
+<img src="resources/screenshots/main-en.png" width="700"
+  alt="The main window of Paxon NT: a connection to a node, the input area, the channel bar and the monitor">
+
 * **Version:** 4.0.4048 (continues Paxon 3.20)
 * **Platforms:** Windows (x64; Windows 7 SP1 and later as a 32-bit build), macOS (universal),
   Linux (x64, arm64, 32-bit x86 and 32-bit ARM); no administrator rights needed
