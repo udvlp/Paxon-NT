@@ -144,6 +144,13 @@ jobs:
           # (the Linux runners of the matrix differ in the architecture or the target only)
           key: ${{ runner.arch }}${{ matrix.target && format('-{0}', matrix.target) || '' }}
       - run: cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings
+      # the Windows 7 packages are 32-bit (packaging/windows/win7.ps1), where structures of the
+      # Windows API are laid out in another way: the programs compile there too
+      - name: Programs for 32-bit Windows compile
+        if: runner.os == 'Windows'
+        run: >-
+          cargo check --locked --target i686-pc-windows-msvc -p paxon -p paxon-core
+          -p paxon-shared --features paxon/shared,paxon-core/shared
       # the doc comments' links resolve (once is enough: they are the same everywhere)
       - name: Documentation
         if: matrix.name == 'Linux'

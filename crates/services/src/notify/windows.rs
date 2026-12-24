@@ -210,7 +210,7 @@ impl Icon {
         d.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
         d.uCallbackMessage = ICON;
         d.hIcon = self.small;
-        copy(&mut d.szTip, &format!("Paxon: {}", note.title));
+        d.szTip = field(&format!("Paxon: {}", note.title));
         // SAFETY: `d` has its size, its texts end in NUL
         unsafe {
             if self.shown.is_none() {
@@ -225,9 +225,9 @@ impl Icon {
                 d.dwInfoFlags |= NIIF_USER | NIIF_LARGE_ICON;
                 d.hBalloonIcon = self.large;
             }
-            copy(&mut d.szInfoTitle, &note.title);
+            d.szInfoTitle = field(&note.title);
             // (without a text nothing would show)
-            copy(&mut d.szInfo, if note.text.is_empty() { " " } else { &note.text });
+            d.szInfo = field(if note.text.is_empty() { " " } else { &note.text });
             Shell_NotifyIconW(NIM_MODIFY, &d);
         }
         self.shown = Some(note.channel);
@@ -251,16 +251,19 @@ fn data(hwnd: HWND) -> NOTIFYICONDATAW {
     d
 }
 
-/// `text` into a field, cut to fit it with its NUL, no character halved.
-fn copy(field: &mut [u16], text: &str) {
+/// `text` as a field of `N` units, cut to fit it with its NUL, no character halved. (Not
+/// written into the field itself: the structure is packed on 32-bit Windows, so there is no
+/// reference to its fields.)
+fn field<const N: usize>(text: &str) -> [u16; N] {
+    let mut field = [0; N];
     let mut n = 0;
     for c in text.chars() {
-        if n + c.len_utf16() >= field.len() {
+        if n + c.len_utf16() >= N {
             break;
         }
         n += c.encode_utf16(&mut field[n..]).len();
     }
-    field[n] = 0;
+    field
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -273,13 +276,9 @@ mod tests {
 
     #[test]
     fn texts_are_cut_to_their_field() {
-        let mut f = [7; 4];
-        copy(&mut f, "ab");
-        assert_eq!(f[..3], [97, 98, 0]);
-        copy(&mut f, "abcdef");
-        assert_eq!(f, [97, 98, 99, 0]);
+        assert_eq!(field("ab"), [97, 98, 0, 0]);
+        assert_eq!(field("abcdef"), [97, 98, 99, 0]);
         // a character of two units goes whole or not at all
-        copy(&mut f, "ab\u{1F4FB}");
-        assert_eq!(f[..3], [97, 98, 0]);
+        assert_eq!(field("ab\u{1F4FB}"), [97, 98, 0, 0]);
     }
 }
