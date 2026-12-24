@@ -23,9 +23,9 @@ use crate::forms::main::id as main_win;
 /// Destinations offered besides those of the monitor's.
 const DESTINATIONS: [&str; 2] = ["BEACON", "CQ"];
 
-/// Destinations of APRS: the one tells the program (APZ: any without a registered one), then
+/// Destinations of APRS: the general one (Paxon has no registered identifier of its own), then
 /// the digipeaters any of which may take it.
-const APRS_DESTINATIONS: [&str; 3] = ["APZPAX WIDE2-1", "APZPAX WIDE1-1 WIDE2-1", "APZPAX"];
+const APRS_DESTINATIONS: [&str; 3] = ["APRS WIDE2-1", "APRS WIDE1-1 WIDE2-1", "APRS"];
 
 /// The symbols offered; others can be typed in.
 const SYMBOLS: [(&str, i18n::Id); 11] = {

@@ -876,7 +876,7 @@ mod tests {
             place(&back.place()).map(|(a, b)| (a as f32, b as f32)),
             Some((49.058334, 8.201667))
         );
-        let shown = line("APZPAX", &text).unwrap();
+        let shown = line("APRS", &text).unwrap();
         assert!(shown.starts_with("Position 49°03.50'N 8°12.10'E (JN49CB), Haus"), "{shown}");
         // minutes that round up to a whole degree; a comment like a course stays
         let r = report(-0.99999, -179.99999, "I&", "088/036");

@@ -53,7 +53,7 @@ fn an_aprs_position_is_a_beacon() {
     change(&mut r, d, beacon::MY_CALL, "DG1FAZ-1");
     assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "BEACON");
     r.click(d, beacon::APRS_MODE);
-    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APZPAX WIDE2-1");
+    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APRS WIDE2-1");
     let enabled = |r: &mut Rig, d, n: &str| r.root(d).find(n).unwrap().enabled;
     let preview = |r: &mut Rig, d| r.root(d).find(beacon::PREVIEW).unwrap().caption().to_string();
     assert!(!enabled(&mut r, d, beacon::SEND));
@@ -76,7 +76,7 @@ fn an_aprs_position_is_a_beacon() {
     ui::set_checked(r.root(d), beacon::REPEAT, true);
     r.click(d, beacon::SEND);
     let b = sent(&r).expect("a beacon");
-    assert_eq!(b.destination, "APZPAX WIDE2-1");
+    assert_eq!(b.destination, "APRS WIDE2-1");
     assert_eq!(b.text, "!4903.50NI00812.10E&Gruesse aus der Pfalz");
     assert_eq!(b.minutes, 10);
 
@@ -96,7 +96,7 @@ fn an_aprs_position_is_a_beacon() {
     r.click(d, beacon::TEXT_MODE);
     assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "BEACON");
     r.click(d, beacon::APRS_MODE);
-    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APZPAX WIDE2-1");
+    assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APRS WIDE2-1");
     r.press(d, beacon::CANCEL);
 
     // one of another window
