@@ -90,9 +90,13 @@ impl Core {
                 for p in &mut self.ports {
                     p.layer().apply_settings(&old, &self.settings);
                 }
+                self.refresh_node();
                 if n != self.channels.len() - 1 {
                     self.set_channels(n);
                 }
+            }
+            Command::AddPort { port, device: config::DeviceKind::Node(settings), saved } => {
+                self.add_node(port, settings, saved)
             }
             Command::AddPort { port, device, saved } => match self.devices.build(port, &device) {
                 Some(BuiltDevice::Frame { transport, params }) => {
@@ -158,6 +162,7 @@ impl Core {
                     .enumerate()
                     .filter_map(|(i, p)| Some((p?, i as u32)))
                     .collect();
+                self.refresh_node();
             }
             Command::SetLocalEcho { channel, on } => {
                 if let Some(ci) = self.channel_conn(channel) {

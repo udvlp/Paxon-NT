@@ -659,6 +659,10 @@ pub enum DeviceKind {
     Agwpe(AgwpeSettings),
     /// The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25
     Soundmodem(SoundmodemSettings),
+    /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
+    /// port for the program: its operator connects to and through the node over it. Paxon can
+    /// run only one
+    Node(NodeSettings),
 }
 
 /// The modes of an AATiS modem, stored as its baud rate: 9600, 4800 and 1200 baud, and 9600
@@ -705,6 +709,7 @@ impl DeviceKind {
                 }
                 a.radio_port = a.radio_port.clamp(1, AGWPE_MAX_RADIO_PORT);
             }
+            DeviceKind::Node(n) => n.normalize(),
             DeviceKind::Axudp(a) => {
                 for p in [&mut a.remote_port, &mut a.local_port] {
                     if !(1..=65535).contains(p) {
@@ -986,6 +991,92 @@ impl Default for AgwpeSettings {
             password: String::new(),
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
+    }
+}
+
+/// Lines of [`NodeSettings::blocked`] and [`NodeSettings::beacons`] at most.
+const NODE_MAX_LINES: usize = 200;
+/// Characters of a text of [`NodeSettings`] at most.
+const NODE_MAX_TEXT: usize = 8000;
+
+/// PaxNet, the node (digipeater).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NodeSettings {
+    /// Callsign of the node without SSID; empty: it does not run
+    pub call: String,
+    /// The node takes connects to this SSID, which it also names itself with, ...
+    pub ssid_low: u8,
+    /// ... up to this one, 0..15
+    pub ssid_high: u8,
+    /// Radio IDs of the ports the node does not work on ("AXUDP10093"), default none
+    pub ports_off: Vec<String>,
+    /// Minutes without a frame after which a visitor is disconnected, 0 = never, default 30
+    pub timeout: u32,
+    /// Connects a station may have at a time, 0 = any number, default 16
+    pub connects: u32,
+    /// Stations that may not connect, or only so often: `[port:]pattern [connects]`, with "*"
+    /// and "?" in the pattern
+    pub blocked: Vec<String>,
+    /// Beacons: `minutes port destination [digipeaters] :text`, port "*" = all
+    pub beacons: Vec<String>,
+    /// Greeting after the line with the name of the node
+    pub greeting: String,
+    /// Answer to INFO
+    pub info: String,
+    /// Answer to AKTUELL
+    pub news: String,
+    /// Answer to HELP, empty: the list of the commands
+    pub help: String,
+}
+
+impl Default for NodeSettings {
+    fn default() -> Self {
+        NodeSettings {
+            call: String::new(),
+            ssid_low: 0,
+            ssid_high: 0,
+            ports_off: Vec::new(),
+            timeout: 30,
+            connects: 16,
+            blocked: Vec::new(),
+            beacons: Vec::new(),
+            greeting: String::new(),
+            info: String::new(),
+            news: String::new(),
+            help: String::new(),
+        }
+    }
+}
+
+impl NodeSettings {
+    /// Values out of range set to the nearest that is in range.
+    pub fn normalize(&mut self) {
+        self.call = self.call.trim().to_ascii_uppercase();
+        self.ssid_low = self.ssid_low.min(15);
+        self.ssid_high = self.ssid_high.clamp(self.ssid_low, 15);
+        self.timeout = self.timeout.min(24 * 60);
+        self.connects = self.connects.min(100);
+        for lines in [&mut self.blocked, &mut self.beacons] {
+            lines.retain(|l| !l.trim().is_empty());
+            lines.truncate(NODE_MAX_LINES);
+        }
+        for text in [&mut self.greeting, &mut self.info, &mut self.news, &mut self.help] {
+            if let Some((i, _)) = text.char_indices().nth(NODE_MAX_TEXT) {
+                text.truncate(i);
+            }
+        }
+    }
+
+    /// The callsigns of the node, the one it names itself with first; none if [`Self::call`]
+    /// is no callsign (or one with an SSID).
+    pub fn calls(&self) -> Vec<paxtypes::Callsign> {
+        let call = self.call.trim();
+        if call.contains('-') {
+            return Vec::new();
+        }
+        let one = |ssid: u8| paxtypes::Callsign::parse(&format!("{call}-{ssid}"));
+        (self.ssid_low.min(15)..=self.ssid_high.min(15)).filter_map(one).collect()
     }
 }
 

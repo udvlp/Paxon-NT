@@ -15,7 +15,7 @@ use crate::{Command, Event};
 pub type Knows = HashSet<String>;
 
 /// The kinds of device added after the protocol version, as a `Hello` names them.
-pub const DEVICES: &[&str] = &["device-agwpe"];
+pub const DEVICES: &[&str] = &["device-agwpe", "device-node"];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
 /// KISS and out of it), as the `Hello` of a window names them: one that does not know them
@@ -43,6 +43,7 @@ pub const SEND_YAPP: &str = "send-yapp";
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {
         config::DeviceKind::Agwpe(_) => Some(DEVICES[0]),
+        config::DeviceKind::Node(_) => Some(DEVICES[1]),
         _ => None,
     }
 }
@@ -228,13 +229,16 @@ mod tests {
         assert_eq!(knows(&beyond), vec!["New".to_string()]);
     }
 
-    /// An AGWPE device goes only to a core that knows it, the kinds of the version to all.
+    /// An AGWPE device and the node go only to a core that knows them, the kinds of the version
+    /// to all.
     #[test]
     fn a_device_beyond_the_version_goes_only_to_who_knows_it() {
         let add = |device| Command::AddPort { port: crate::PortId(0), device, saved: Vec::new() };
         let agwpe = add(config::DeviceKind::Agwpe(Default::default()));
         let some: Knows = knows(DEVICES).into_iter().collect();
         assert!(!agwpe.known_by(&Knows::new()) && agwpe.known_by(&some));
+        let node = add(config::DeviceKind::Node(Default::default()));
+        assert!(!node.known_by(&["device-agwpe".to_string()].into()) && node.known_by(&some));
         assert!(add(config::DeviceKind::Flexnet).known_by(&Knows::new()));
     }
 

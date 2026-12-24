@@ -43,7 +43,7 @@ impl Core {
     }
 
     /// A new generation for a port added as `no`; an old port of that number goes.
-    fn new_generation(&mut self, no: PortId) -> u64 {
+    pub(super) fn new_generation(&mut self, no: PortId) -> u64 {
         if let Some(i) = self.port_index(no) {
             self.remove_port(i);
         }
@@ -74,7 +74,6 @@ impl Core {
             waiting: None,
             layer: Layer::Frame(Box::new(FrameLayer::new(params, &self.settings))),
         });
-        self.node_calls();
         let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
@@ -113,6 +112,7 @@ impl Core {
                     f.opened(transport, now);
                 }
                 self.port_status(no, DeviceStatus::Ready, text, Some(info));
+                self.refresh_node();
                 // not there yet and tried again (a USB adapter the system has not found): the
                 // links wait for it
                 if o.early.iter().any(|i| matches!(i, Input::PortLost { .. })) {
@@ -321,6 +321,8 @@ impl Core {
         if let Some(t) = p.frame().and_then(|f| f.transport.take()) {
             self.worker.run(FrameLayer::close_job(t));
         }
+        self.node_gone(p.no);
+        self.refresh_node();
     }
 
     // -----------------------------------------------------------------------------------------

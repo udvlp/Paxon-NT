@@ -3,8 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::device_page::{DeviceContext, PortView};
-use paxcore::{DeviceStatus, PortId, PortInfo, RadioPort, SignalStats};
+use crate::device_page::{DeviceClass, DeviceContext, PortView};
+use paxcore::{CoreLink, DeviceStatus, PortId, PortInfo, RadioPort, SignalStats};
 
 use super::RadioChannel;
 
@@ -64,15 +64,14 @@ impl Ports {
         self.devices.iter().position(|&p| p == port)
     }
 
-    /// The ports of the devices for the settings and the device status window; `agwpe`: the
-    /// core drives AGWPE devices.
-    pub(super) fn device_context(&self, agwpe: bool) -> DeviceContext {
+    /// The ports of the devices for the settings and the device status window of `core`.
+    pub(super) fn device_context(&self, core: &dyn CoreLink) -> DeviceContext {
         DeviceContext {
             ports: self.devices.clone(),
             next_port: self.next,
             views: self.devices.iter().map(|&p| (p, self.view(p))).collect(),
             hardware: self.hardware.clone(),
-            agwpe,
+            unknown: DeviceClass::unknown_to(core),
         }
     }
 

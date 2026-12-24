@@ -139,7 +139,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   thread (`CoreHandle::spawn`); the UI sends `Command`s and receives `Event`s, a waker
   (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, KISS,
   6PACK, AGWPE; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs,
-  FlexNet; layer 2 in the device). `Command::AddPort` names the device as the settings describe it
+  FlexNet; layer 2 in the device), besides them the port of the node (below). `Command::AddPort` names the device as the settings describe it
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
   plug in through the `Extensions` trait, implemented in `paxon-core/src/ext.rs` (runs in the core
@@ -168,10 +168,14 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   over the older `.pxm` and the Delphi `.pxn`); the window asks for it with
   `Command::JournalPage` and wraps the lines into its consoles (`app/textbuffers.rs`).
 - `node` – PaxNet, the node (digipeater) on the frame ports (it greets with that name, as
-  FlexNet and (X)NET do with theirs), sans-I/O: `Input`s from the core,
-  `Action`s back. So far an empty shell that refuses every connect, and the program gives the
-  core none (`Core::set_node`; only the tests do). `paxcore/src/core/node.rs` connects it: its
-  links are no connections and take no channel.
+  FlexNet and (X)NET do with theirs), sans-I/O: `Input`s from the core, `Action`s back:
+  connects through it across ports (two coupled links, the caller's UA after the far one's),
+  the prompt with its commands, stations heard, beacons, blocked stations; no protocols between
+  nodes so far. Its texts on the air are English and fixed. In the settings it is a kind of
+  device (`DeviceKind::Node`, one per core, `device-node` in `knows::DEVICES`), so it has a port
+  of its own, over which the operator connects (`paxcore/src/link/node.rs`, `NodeLayer`).
+  `paxcore/src/core/node.rs` connects it to the frame ports: its links are no connections and
+  take no channel; `AddPort` for the port it has already changes its settings in place.
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
   For the node (`set_node_calls`): connects through a call, links under foreign calls

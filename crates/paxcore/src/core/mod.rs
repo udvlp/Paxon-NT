@@ -31,6 +31,7 @@ mod persist;
 mod ports;
 mod thread;
 
+pub use node::NODE_RADIO_ID;
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -54,7 +55,7 @@ use crate::ext::Extensions;
 use crate::heard::HeardList;
 use crate::ids::PortId;
 use crate::journal::{self, Journal, JournalFolder};
-use crate::link::{DeviceLayer, FrameLayer, LinkLayer, Time};
+use crate::link::{DeviceLayer, FrameLayer, LinkLayer, NodeLayer, NodeSide, Time};
 use crate::port::{DeviceStatus, Port, PortError, PortInfo};
 use crate::recent::RecentFrames;
 use crate::state::State;
@@ -208,6 +209,7 @@ struct Opening {
 enum Layer {
     Frame(Box<FrameLayer>),
     Device(DeviceLayer),
+    Node(NodeLayer),
 }
 
 impl Layer {
@@ -215,6 +217,7 @@ impl Layer {
         match self {
             Layer::Frame(f) => f.as_mut(),
             Layer::Device(d) => d,
+            Layer::Node(n) => n,
         }
     }
 
@@ -222,6 +225,7 @@ impl Layer {
         match self {
             Layer::Frame(f) => f.as_ref(),
             Layer::Device(d) => d,
+            Layer::Node(n) => n,
         }
     }
 }
@@ -248,14 +252,23 @@ impl PortEntry {
     fn frame(&mut self) -> Option<&mut FrameLayer> {
         match &mut self.layer {
             Layer::Frame(f) => Some(f),
-            Layer::Device(_) => None,
+            Layer::Device(_) | Layer::Node(_) => None,
         }
     }
 
     fn device(&mut self) -> Option<&mut DeviceLayer> {
         match &mut self.layer {
             Layer::Device(d) => Some(d),
-            Layer::Frame(_) => None,
+            Layer::Frame(_) | Layer::Node(_) => None,
+        }
+    }
+
+    /// The port as the node sees it, if it can work there.
+    fn node_side(&mut self) -> Option<&mut dyn NodeSide> {
+        match &mut self.layer {
+            Layer::Frame(f) => Some(f.as_mut()),
+            Layer::Node(n) => Some(n),
+            Layer::Device(_) => None,
         }
     }
 

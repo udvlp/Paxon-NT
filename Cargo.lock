@@ -1741,6 +1741,7 @@ name = "node"
 version = "4.0.4048"
 dependencies = [
  "ax25",
+ "jiff",
 ]
 
 [[package]]

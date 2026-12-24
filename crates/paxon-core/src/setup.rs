@@ -617,7 +617,8 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 }),
             ))
         }
-        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => None,
+        // (the core has the node itself)
+        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
     }
 }
 

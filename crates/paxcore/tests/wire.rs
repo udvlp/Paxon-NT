@@ -404,6 +404,18 @@ fn commands() -> Vec<Command> {
             }),
             saved: Vec::new(),
         },
+        Command::AddPort {
+            port: PortId(5),
+            device: config::DeviceKind::Node(config::NodeSettings {
+                call: "DB0ABC".into(),
+                ssid_high: 3,
+                ports_off: vec!["KISSCOM3".into()],
+                blocked: vec!["2:DL9* 1".into()],
+                beacons: vec!["30 1 QST :PaxNet".into()],
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
         Command::RemovePort { port: PortId(2) },
         Command::SetParams { port: PortId(2), params: ax25::Params::default() },
         Command::SetChannels { channels: 20 },

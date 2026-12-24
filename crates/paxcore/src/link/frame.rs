@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use ax25::{Engine, EventKind, Reason, State, format_frmr};
 
 use super::{
-    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
-    Time, own_calls,
+    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, NodeSide, Refusal, Stopped,
+    TX_LIMIT, Time, own_calls,
 };
 use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings,
@@ -371,6 +371,36 @@ impl LinkLayer for FrameLayer {
         self.take_events(out);
         self.service_at = None;
         Stopped { reason: DisconnectReason::Normal, close: None }
+    }
+}
+
+impl NodeSide for FrameLayer {
+    fn connect_as(
+        &mut self,
+        my: ax25::Callsign,
+        peer: ax25::Callsign,
+        via: Vec<ax25::Digi>,
+    ) -> Result<LinkHandle, DisconnectReason> {
+        let link = self.engine.connect_as(my, peer, via);
+        link.map(LinkHandle).map_err(|_| DisconnectReason::Busy)
+    }
+
+    fn free(&self, link: LinkHandle) -> Option<usize> {
+        let info = self.engine.link_info(link.0)?;
+        // (an incoming link not answered yet is disconnected to the engine)
+        (info.state >= State::InfoTransfer).then(|| TX_LIMIT.saturating_sub(info.unack))
+    }
+
+    fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>) {
+        if pid == ax25::PID_TEXT {
+            self.engine.send_data(link.0, &data);
+        } else {
+            self.engine.send_info(link.0, pid, data);
+        }
+    }
+
+    fn send_frame(&mut self, raw: Vec<u8>) {
+        self.engine.send_frame(raw);
     }
 }
 

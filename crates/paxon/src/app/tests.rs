@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::Forms;
-use crate::device_page::{DeviceContext, DeviceOp, PortView};
+use crate::device_page::{DeviceClass, DeviceContext, DeviceOp, PortView};
 use crate::forms::add_device::id as add_dev;
 use crate::forms::axudp_device::id as axudp;
 use crate::forms::callsign::id as callsign;
@@ -14,6 +14,7 @@ use crate::forms::general::id as general;
 use crate::forms::hostmode_device::id as hostmode;
 use crate::forms::main::id as main_win;
 use crate::forms::message_box::id as msg_box;
+use crate::forms::node_device::id as node_dev;
 use crate::forms::settings::id as settings;
 use crate::forms::texts::id as texts;
 use crate::settings_form::{self, Loader, Reply, SettingsDialog};
@@ -256,7 +257,7 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
 fn kinds_on(system: &str) -> Vec<String> {
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
+        &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS", "PaxNet"][..],
         flexnet,
         &["PR430", "Soundmodem"],
     ]
@@ -286,7 +287,10 @@ fn the_kinds_of_device_are_those_of_the_core_system() {
 fn a_core_of_before_is_offered_no_agwpe_device() {
     let fonts = crate::resources::fonts();
     let config = Config::default();
-    let ctx = DeviceContext { agwpe: false, ..running(&config, DeviceStatus::Ready) };
+    let ctx = DeviceContext {
+        unknown: vec![DeviceClass::Agwpe],
+        ..running(&config, DeviceStatus::Ready)
+    };
     let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
     let kinds = classes(&shown(click(&mut d, &mut dialog, dev::ADD, &fonts)));
     assert!(!kinds.iter().any(|k| k == "AGWPE") && kinds.iter().any(|k| k == "AXUDP"));
@@ -343,8 +347,18 @@ fn a_cancelled_device_is_not_added() {
 
 /// Adds a FlexNet device: the message shown instead, if there is one.
 fn add_flexnet(d: &mut SettingsDialog, dialog: &mut Control, fonts: &Fonts) -> Option<String> {
+    add_class(d, dialog, "PC/FlexNet", fonts)
+}
+
+/// Adds a device of the kind `name`: the message shown instead, if there is one.
+fn add_class(
+    d: &mut SettingsDialog,
+    dialog: &mut Control,
+    name: &str,
+    fonts: &Fonts,
+) -> Option<String> {
     let mut add = shown(click(d, dialog, dev::ADD, fonts));
-    let i = classes(&add).iter().position(|c| c == "PC/FlexNet").expect("FlexNet offered");
+    let i = classes(&add).iter().position(|c| c == name).expect("offered");
     crate::device_page::select_class(&mut add, i);
     match close_reply(d, dialog, &add, DialogResult::Ok) {
         Reply::Show(msg) => {
@@ -389,6 +403,40 @@ fn device_classes_and_the_limit() {
     assert_eq!(msg.name, msg_box::FORM);
     close(&mut d, &mut dialog, &msg, DialogResult::Ok);
     assert_eq!(device_rows(&dialog), 32);
+}
+
+/// One PaxNet at most; changed settings go to the running one, which keeps its port: the core
+/// is not told to end it, so the visitors stay.
+#[test]
+fn one_paxnet_that_takes_changes_while_it_runs() {
+    let fonts = crate::resources::fonts();
+    let node = config::NodeSettings { call: "DB0ABC".into(), ..Default::default() };
+    let mut config = Config {
+        devices: vec![
+            axudp("10.0.0.1", 10093),
+            config::Device::new(config::DeviceKind::Node(node)),
+        ],
+        ..Config::default()
+    };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let text = add_class(&mut d, &mut dialog, "PaxNet", &fonts);
+    assert_eq!(text.as_deref(), Some(i18n::devices::NODE_EXISTS.text()));
+    select_device(&mut dialog, 1);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    // the channels it can work on: the AXUDP device, not itself
+    assert_eq!(props.find_list(node_dev::PORTS).unwrap().rows.len(), 1);
+    crate::controls::set_text(&mut props, node_dev::CALL, "DB0XYZ");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
+    assert!(matches!(&config.devices[1].kind, config::DeviceKind::Node(n) if n.call == "DB0XYZ"));
+    // removed: it runs on until applied
+    select_device(&mut dialog, 1);
+    let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
+    close(&mut d, &mut dialog, &ask, DialogResult::Yes);
+    let text = add_class(&mut d, &mut dialog, "PaxNet", &fonts);
+    assert_eq!(text.as_deref(), Some(i18n::devices::NODE_REMOVED.text()));
 }
 
 /// Eigenschaften of a running FlexNet: the kernel's version and its channels.

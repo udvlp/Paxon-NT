@@ -1,0 +1,252 @@
+//! A visitor at the prompt of the node: its input lines, connecting onwards and coming back.
+
+use ax25::{Callsign, Reason};
+
+use crate::commands::Command;
+use crate::{Clock, Link, LinkId, Node, Port, Role};
+
+/// The prompt.
+const PROMPT: &str = "=>";
+/// Longer input lines are cut.
+const MAX_LINE: usize = 256;
+/// What a visitor types ahead during a connect at most.
+const MAX_AHEAD: usize = 2048;
+
+/// The state of a visitor besides its links.
+#[derive(Debug)]
+pub(crate) struct Session {
+    /// What has come of the next input line; while a connect onwards is under way what the
+    /// station gets once it is up.
+    input: Vec<u8>,
+    /// When something came last, from the visitor or for it (ms).
+    pub active: u64,
+}
+
+impl Session {
+    pub fn new(now: u64) -> Session {
+        Session { input: Vec::new(), active: now }
+    }
+}
+
+impl Node {
+    /// The first text of a visitor: name and version, the text of the sysop, the prompt.
+    pub(crate) fn greet(&mut self, link: LinkId) {
+        let first = format!("{}\r\r", self.name_line());
+        self.say(link, &first);
+        let text = self.config.greeting.clone();
+        if !text.is_empty() {
+            self.text(link, &text);
+            self.say(link, "\r");
+        }
+        self.say(link, PROMPT);
+    }
+
+    /// "PaxNet V4.0.4048 - DB0ABC": how the node names itself; other programs know it by this.
+    pub(crate) fn name_line(&self) -> String {
+        let call = self.config.call().map(|c| c.to_string()).unwrap_or_default();
+        format!("PaxNet V{} - {call}", self.config.version)
+    }
+
+    /// A text of the sysop, ending with CR.
+    pub(crate) fn text(&mut self, link: LinkId, text: &[u8]) {
+        self.send_text(link, text);
+        if text.last() != Some(&b'\r') {
+            self.say(link, "\r");
+        }
+    }
+
+    /// The answer to a command has been given.
+    fn prompt(&mut self, link: LinkId) {
+        self.say(link, &format!("\r{PROMPT}"));
+    }
+
+    /// What a visitor types: command lines at the prompt. During a connect it is kept for the
+    /// station, but an empty line gives the connect up.
+    pub(crate) fn typed(&mut self, now: Clock, link: LinkId, pid: u8, data: Vec<u8>) {
+        let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending) else { return };
+        let partner = l.partner;
+        let Some(s) = l.session().filter(|_| pid == ax25::PID_TEXT) else { return };
+        if let Some(far) = partner {
+            if s.input.is_empty() && matches!(data[..], [b'\r' | b'\n']) {
+                l.partner = None;
+                if let Some(far) = self.links.get_mut(&far) {
+                    far.partner = None;
+                }
+                self.end(far, false);
+                self.say(link, "*** aborted\r");
+                return self.prompt(link);
+            }
+            let left = MAX_AHEAD.saturating_sub(s.input.len());
+            s.input.extend(data.into_iter().take(left));
+            return;
+        }
+        for (i, &b) in data.iter().enumerate() {
+            let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending) else { return };
+            let connecting = l.partner.is_some();
+            let Some(s) = l.session() else { return };
+            if connecting {
+                // the rest is for the station the line has asked for
+                s.input.extend_from_slice(&data[i..]);
+                return;
+            }
+            match b {
+                b'\r' => {
+                    let line = std::mem::take(&mut s.input);
+                    self.line(now, link, &line);
+                }
+                b'\n' => {}
+                _ if s.input.len() < MAX_LINE => s.input.push(b),
+                _ => {}
+            }
+        }
+    }
+
+    fn line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
+        let line = String::from_utf8_lossy(line);
+        let line = line.trim();
+        if line.is_empty() {
+            return self.prompt(link);
+        }
+        let mut words = line.split_whitespace();
+        let command = Command::find(words.next().unwrap_or_default());
+        let args: Vec<&str> = words.collect();
+        match command {
+            Some(Command::Quit) => {
+                self.say(link, "73!\r");
+                return self.end(link, true);
+            }
+            Some(Command::Connect) => {
+                if self.connect_onwards(now, link, &args) {
+                    return;
+                }
+            }
+            Some(c) => self.answer(now, link, c, &args),
+            None => self.say(link, "*** unknown command, H for help\r"),
+        }
+        self.prompt(link);
+    }
+
+    /// `C [port:]call [digipeaters]`. True: under way.
+    fn connect_onwards(&mut self, now: Clock, link: LinkId, args: &[&str]) -> bool {
+        let Some((peer, came, hop)) = self.links.get(&link).map(|l| (l.peer, l.port, l.hop)) else {
+            return true;
+        };
+        let mut path = args.join(" ");
+        let mut port = None;
+        if let Some((p, rest)) = path.split_once(':') {
+            port = p.trim().parse::<u32>().ok();
+            if port.is_none() {
+                self.say(link, "*** no such port\r");
+                return false;
+            }
+            path = rest.to_string();
+        }
+        if path.trim().is_empty() {
+            self.say(link, "*** C [port:]call [digipeaters]\r");
+            return false;
+        }
+        let Some((to, via)) = ax25::parse_path(&path) else {
+            self.say(link, "*** invalid callsign or too many digis\r");
+            return false;
+        };
+        let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
+        let ours = |c: &Callsign| self.config.calls.contains(c);
+        if to == peer || ours(&to) || via.iter().any(ours) {
+            self.say(link, "*** loop detected\r");
+            return false;
+        }
+        let route = match port {
+            Some(n) => self
+                .config
+                .by_number(n)
+                .map(|p| crate::route::Route { port: p.port, via: via.clone() }),
+            None => self.route(to, &via),
+        };
+        let Some(route) = route else {
+            self.say(link, "*** can't route\r");
+            return false;
+        };
+        // two digipeaters go in front: the entry into the net and this node
+        if route.via.len() + 2 > ax25::MAX_DIGIS {
+            self.say(link, "*** too many digis\r");
+            return false;
+        }
+        // back to where the visitor comes from
+        if route.port == came && route.port != Port::PROGRAM && route.hop(to) == hop {
+            self.say(link, "*** loop detected\r");
+            return false;
+        }
+        self.say(link, "link setup...\r");
+        self.connect_far(now, link, to, route);
+        true
+    }
+
+    /// The station of a connect onwards has answered: from now on the visitor speaks with it.
+    pub(crate) fn connected(&mut self, link: LinkId, to: Callsign) {
+        self.say(link, &format!("*** connected to {to}\r"));
+        let Some(l) = self.links.get_mut(&link) else { return };
+        let partner = l.partner;
+        let ahead = l.session().map(|s| std::mem::take(&mut s.input)).unwrap_or_default();
+        if let Some(p) = partner {
+            self.send_text(p, &ahead);
+        }
+    }
+
+    /// The link `far` to the station of a connect onwards has ended, or did not come about.
+    pub(crate) fn back(&mut self, link: LinkId, far: &Link, reason: Reason) {
+        if let Some(s) = self.links.get_mut(&link).and_then(Link::session) {
+            s.input.clear();
+        }
+        let (Some(node), to, hop) = (self.config.call(), far.peer, far.hop) else { return };
+        let text = match (far.up, reason) {
+            (true, Reason::LinkFailure) => {
+                format!("\r*** {node}: Link failure with {hop}\r*** reconnected to {node}\r")
+            }
+            (true, _) => format!("\r*** reconnected to {node}\r"),
+            (false, Reason::Busy) => format!("*** busy from {to}\r"),
+            (false, _) => format!("*** failure with {to}\r"),
+        };
+        self.say(link, &text);
+        self.prompt(link);
+    }
+
+    /// Disconnects the visitors that have been idle for too long; when to look again.
+    pub(crate) fn end_idle(&mut self, now: u64) -> Option<u64> {
+        let limit = u64::from(self.config.timeout) * 60_000;
+        if limit == 0 {
+            return None;
+        }
+        let mut next = None;
+        let mut idle = Vec::new();
+        for (&id, l) in &self.links {
+            // (not the program's operator)
+            let Role::Session(s) = &l.role else { continue };
+            if l.port == Port::PROGRAM || l.ending || l.ended {
+                continue;
+            }
+            let until = s.active + limit;
+            if until <= now {
+                idle.push(id);
+            } else {
+                next = Some(next.map_or(until, |n: u64| n.min(until)));
+            }
+        }
+        for id in idle {
+            self.leave(id);
+            self.say(id, "\r*** Timeout\r");
+            self.end(id, true);
+        }
+        next
+    }
+
+    /// Ends the connect onwards of a visitor.
+    fn leave(&mut self, link: LinkId) {
+        let far = self.links.get_mut(&link).and_then(|l| l.partner.take());
+        if let Some(far) = far {
+            if let Some(f) = self.links.get_mut(&far) {
+                f.partner = None;
+            }
+            self.end(far, false);
+        }
+    }
+}

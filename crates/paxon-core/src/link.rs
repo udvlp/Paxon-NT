@@ -830,10 +830,9 @@ impl CoreLink for RemoteLink {
         }
     }
 
-    fn drives_agwpe(&self) -> bool {
-        let agwpe = config::DeviceKind::Agwpe(Default::default());
+    fn drives(&self, kind: &config::DeviceKind) -> bool {
         let conn = self.shared.conn();
-        conn.as_ref().is_some_and(|c| paxcore::knows::device_known_by(&agwpe, &c.knows))
+        conn.as_ref().is_some_and(|c| paxcore::knows::device_known_by(kind, &c.knows))
     }
 
     fn filters_monitor(&self) -> bool {

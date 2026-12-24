@@ -72,7 +72,7 @@ impl App {
         let Some(id) = self.ui.device_status else { return };
         let rows = crate::device_page::status_rows(
             &self.config.devices,
-            self.model.ports.device_context(self.core.drives_agwpe()),
+            self.model.ports.device_context(self.core.as_ref()),
         );
         if let Some(lv) = cx.get(id).and_then(|r| r.find_list_mut(dev_status::DEVICE_LIST)) {
             lv.rows = rows;
@@ -87,7 +87,7 @@ impl App {
         let Some(id) = self.ui.device_status else { return };
         let rows = crate::device_page::status_rows(
             &self.config.devices,
-            self.model.ports.device_context(self.core.drives_agwpe()),
+            self.model.ports.device_context(self.core.as_ref()),
         );
         if let Some(lv) = cx.get(id).and_then(|r| r.find_list_mut(dev_status::DEVICE_LIST)) {
             for (old, new) in lv.rows.iter_mut().zip(rows) {

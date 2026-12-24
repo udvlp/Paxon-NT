@@ -1,0 +1,498 @@
+use ax25::{Control, FrameKind, Unnumbered};
+
+use super::*;
+
+const NODE: &str = "DB0NOD";
+const CALLER: &str = "DG1FAZ-1";
+const FAR: &str = "DB0TST";
+const RADIO: Port = Port(4);
+const NET: Port = Port(7);
+
+fn call(s: &str) -> Callsign {
+    Callsign::parse(s).unwrap()
+}
+
+/// "A* B": A has repeated.
+fn via(s: &str) -> Vec<Digi> {
+    s.split_whitespace()
+        .map(|w| Digi { call: call(w.trim_end_matches('*')), repeated: w.ends_with('*') })
+        .collect()
+}
+
+fn config() -> Config {
+    Config {
+        calls: vec![call(NODE), call("DB0NOD-1")],
+        version: "4.0.1".into(),
+        own: vec![call("DL1OWN")],
+        ports: vec![
+            PortConfig { port: RADIO, number: 1, name: "430 MHz".into() },
+            PortConfig { port: NET, number: 2, name: "AXUDP".into() },
+        ],
+        ..Config::default()
+    }
+}
+
+/// The node, and what the stations around it get.
+struct Bed {
+    node: Node,
+    ms: u64,
+}
+
+impl Bed {
+    fn new(config: Config) -> Bed {
+        let mut b = Bed { node: Node::new(config), ms: 0 };
+        // the destination is heard on the second port
+        b.hear(NET, FAR, "");
+        b
+    }
+
+    fn now(&self) -> Clock {
+        let wall = jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0);
+        Clock { ms: self.ms, wall }
+    }
+
+    fn input(&mut self, i: Input) -> Vec<Action> {
+        self.node.input(self.now(), i);
+        self.node.take_actions()
+    }
+
+    fn wait(&mut self, ms: u64) -> Vec<Action> {
+        self.ms += ms;
+        self.node.poll(self.now());
+        self.node.take_actions()
+    }
+
+    fn hear(&mut self, port: Port, src: &str, path: &str) {
+        let frame = Frame {
+            src: call(src),
+            dest: call("QST"),
+            via: via(path),
+            control: Control::U(Unnumbered::Ui),
+            v2: true,
+            cmd: true,
+            ..Frame::default()
+        };
+        assert!(self.input(Input::Heard { port, frame }).is_empty());
+    }
+
+    fn incoming(&mut self, port: Port, my: &str, peer: &str, back: &str) -> (LinkId, Vec<Action>) {
+        let link = self.node.new_link();
+        let i = Input::Incoming { link, port, my: call(my), peer: call(peer), via: via(back) };
+        (link, self.input(i))
+    }
+
+    /// A visitor at the prompt.
+    fn visitor(&mut self) -> LinkId {
+        let (link, a) = self.incoming(RADIO, NODE, CALLER, "");
+        assert_eq!(a[0], Action::Accept { link });
+        let t = self.room(link, 8);
+        assert!(text(&t, link).ends_with("=>"), "{t:?}");
+        link
+    }
+
+    fn room(&mut self, link: LinkId, frames: usize) -> Vec<Action> {
+        self.input(Input::Room { link, frames })
+    }
+
+    /// A line of the visitor, and what comes back.
+    fn line(&mut self, link: LinkId, line: &str) -> String {
+        self.room(link, 8);
+        let a = self.data(link, line);
+        text(&a, link)
+    }
+
+    fn data(&mut self, link: LinkId, data: &str) -> Vec<Action> {
+        self.input(Input::Data { link, pid: PID_TEXT, data: data.into() })
+    }
+}
+
+/// The text the actions send on a link.
+fn text(actions: &[Action], to: LinkId) -> String {
+    let sent = actions.iter().filter_map(|a| match a {
+        Action::Send { link, pid: PID_TEXT, data } if *link == to => Some(&data[..]),
+        _ => None,
+    });
+    String::from_utf8(sent.flatten().copied().collect()).unwrap()
+}
+
+/// The one connect among the actions: link, port, calls, digipeaters.
+fn connect(actions: &[Action]) -> (LinkId, Port, String, String) {
+    let mut all = actions.iter().filter_map(|a| match a {
+        Action::Connect { link, port, my, peer, via } => {
+            let marks: Vec<String> = via
+                .iter()
+                .map(|d| format!("{}{}", d.call, if d.repeated { "*" } else { "" }))
+                .collect();
+            Some((*link, *port, format!("{my}>{peer}"), marks.join(" ")))
+        }
+        _ => None,
+    });
+    let c = all.next().unwrap_or_else(|| panic!("{actions:?}"));
+    assert_eq!(all.next(), None);
+    c
+}
+
+#[test]
+fn a_connect_through_the_node() {
+    let mut b = Bed::new(config());
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, port, calls, path) = connect(&a);
+    assert_eq!((port, calls.as_str()), (NET, "DG1FAZ-1>DB0TST"));
+    assert_eq!(path, "DB0NOD*");
+    assert_eq!(a.len(), 1, "no answer before the destination has given one");
+    assert_eq!(b.input(Input::Up { link: far })[0], Action::Accept { link: near });
+
+    // what comes on one goes out on the other, whatever its PID
+    b.room(near, 8);
+    b.room(far, 8);
+    let data = vec![1, 2, 3];
+    let a = b.input(Input::Data { link: near, pid: 0xCF, data: data.clone() });
+    assert_eq!(a, [Action::Send { link: far, pid: 0xCF, data }]);
+    assert_eq!(text(&b.data(far, "welcome\r"), near), "welcome\r");
+
+    // the end of one is that of the other, after its data
+    let a = b.input(Input::Down { link: far, reason: Reason::Normal });
+    assert_eq!(a, [Action::Disconnect { link: near, after_data: true }]);
+    assert!(b.input(Input::Down { link: near, reason: Reason::Normal }).is_empty());
+    assert!(b.node.links.is_empty());
+}
+
+#[test]
+fn the_path_of_a_connect_goes_on_behind_the_node() {
+    let mut b = Bed::new(config());
+    b.hear(NET, "DB0ZZZ", "");
+    // DG1FAZ-1 > DB0TST via DB0AAA* DB0BBB* DB0NOD DB0ZZZ
+    let (_, a) = b.incoming(RADIO, FAR, CALLER, "DB0ZZZ* DB0NOD* DB0BBB DB0AAA");
+    let (_, port, _, path) = connect(&a);
+    assert_eq!((port, path.as_str()), (NET, "DB0AAA* DB0NOD* DB0ZZZ"), "entry, node, the rest");
+    // a number is a port of the node
+    let (_, a) = b.incoming(RADIO, "DL5XYZ", CALLER, "2* DB0NOD*");
+    let (_, port, _, path) = connect(&a);
+    assert_eq!((port, path.as_str()), (NET, "DB0NOD*"));
+}
+
+#[test]
+fn a_connect_that_fails_is_refused() {
+    for reason in [Reason::Busy, Reason::LinkFailure] {
+        let mut b = Bed::new(config());
+        let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+        let (far, ..) = connect(&a);
+        let a = b.input(Input::Down { link: far, reason });
+        assert_eq!(a, [Action::Refuse { link: near }]);
+        assert!(b.node.links.is_empty());
+    }
+}
+
+#[test]
+fn connects_nobody_can_take() {
+    let mut b = Bed::new(config());
+    for (my, peer, back) in [
+        // not heard, and more than one port
+        ("DL9ZZZ", CALLER, "DB0NOD*"),
+        // no such port
+        ("DB0TST", CALLER, "5* DB0NOD*"),
+        // has been here before
+        ("DB0TST", CALLER, "DB0NOD* DB0AAA DB0NOD-1"),
+        // under the node's own call
+        ("DB0TST", "DB0NOD-1", "DB0NOD*"),
+    ] {
+        let (link, a) = b.incoming(RADIO, my, peer, back);
+        assert_eq!(a, [Action::Refuse { link }], "{my} {back}");
+    }
+    // back to where it comes from
+    b.hear(RADIO, "DB0AAA", "");
+    let (link, a) = b.incoming(RADIO, "DL9ZZZ", CALLER, "DB0AAA* DB0NOD* DB0AAA");
+    assert_eq!(a, [Action::Refuse { link }]);
+    // the caller itself on the same port may be reached, though
+    b.hear(RADIO, "DL2ABC", "");
+    let (_, a) = b.incoming(RADIO, "DL2ABC", CALLER, "DB0NOD*");
+    assert_eq!(connect(&a).1, RADIO);
+}
+
+#[test]
+fn a_lost_link_is_told() {
+    let mut b = Bed::new(config());
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, ..) = connect(&a);
+    b.input(Input::Up { link: far });
+    b.data(far, "last words");
+    let a = b.input(Input::Down { link: far, reason: Reason::LinkFailure });
+    assert!(a.is_empty(), "waits for room");
+    let a = b.room(near, 8);
+    assert_eq!(text(&a, near), "last words\r*** DB0NOD: Link failure with DB0TST\r");
+    assert_eq!(a.last(), Some(&Action::Disconnect { link: near, after_data: true }));
+}
+
+#[test]
+fn a_caller_that_gives_up_ends_the_connect() {
+    let mut b = Bed::new(config());
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, ..) = connect(&a);
+    let a = b.input(Input::Down { link: near, reason: Reason::Normal });
+    assert_eq!(a, [Action::Disconnect { link: far, after_data: false }]);
+    // the answer has crossed with it
+    assert!(b.input(Input::Up { link: far }).is_empty());
+    assert!(b.input(Input::Down { link: far, reason: Reason::Normal }).is_empty());
+    assert!(b.node.links.is_empty());
+}
+
+#[test]
+fn a_slow_link_holds_the_other() {
+    let mut b = Bed::new(config());
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, ..) = connect(&a);
+    b.input(Input::Up { link: far });
+    b.room(near, 8);
+    b.room(far, 0);
+    let mut told = Vec::new();
+    for n in 0..QUEUE {
+        for a in b.data(near, &n.to_string()) {
+            let Action::SetRoom { link, frames } = a else { panic!("{a:?}") };
+            assert_eq!(link, near);
+            told.push(frames);
+        }
+    }
+    assert_eq!(told, [7, 6, 5, 4, 3, 2, 1, 0]);
+    let a = b.room(far, 3);
+    assert_eq!(text(&a, far), "012");
+    assert_eq!(a.last(), Some(&Action::SetRoom { link: near, frames: 3 }));
+    let a = b.room(far, 8);
+    assert_eq!(text(&a, far), "34567");
+    assert_eq!(a.last(), Some(&Action::SetRoom { link: near, frames: 8 }));
+}
+
+#[test]
+fn a_link_set_up_again_ends_the_pair() {
+    let mut b = Bed::new(config());
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, ..) = connect(&a);
+    b.input(Input::Up { link: far });
+    let a = b.input(Input::Reset { link: near });
+    let end = |link| Action::Disconnect { link, after_data: false };
+    assert_eq!(a, [end(far), end(near)]);
+}
+
+#[test]
+fn the_prompt() {
+    let greeting = b"Welcome\r".to_vec();
+    let mut b = Bed::new(Config { greeting, info: b"JO40".to_vec(), ..config() });
+    let (link, a) = b.incoming(RADIO, "DB0NOD-1", CALLER, "DB0AAA");
+    assert_eq!(a[0], Action::Accept { link });
+    let a = b.room(link, 8);
+    assert_eq!(text(&a, link), "PaxNet V4.0.1 - DB0NOD\r\rWelcome\r\r=>");
+    // the answers of a line go out in as few frames as they fit into
+    assert_eq!(a.iter().filter(|a| matches!(a, Action::Send { .. })).count(), 1);
+
+    assert_eq!(b.line(link, "i\r"), "JO40\r\r=>");
+    assert_eq!(b.line(link, "a\r"), "*** no text\r\r=>");
+    assert_eq!(b.line(link, "my\r"), "DB0NOD DB0NOD-1\r\r=>");
+    assert_eq!(b.line(link, "ver"), "", "no end of the line yet");
+    assert_eq!(b.line(link, "sion\r\n"), "PaxNet V4.0.1 - DB0NOD\r\r=>");
+    assert_eq!(b.line(link, "\r"), "\r=>");
+    assert!(b.line(link, "xyzzy\r").starts_with("*** unknown command"));
+    assert!(b.line(link, "h\r").contains("MHEARD"));
+    let a = b.data(link, "q\r");
+    assert_eq!(text(&a, link), "73!\r");
+    assert_eq!(a.last(), Some(&Action::Disconnect { link, after_data: true }));
+    assert!(b.data(link, "i\r").is_empty(), "nothing after the end");
+}
+
+#[test]
+fn lists() {
+    let beacons = vec![Beacon::parse(b"30 1 QST DB0AAA :Hello").unwrap()];
+    let mut b = Bed::new(Config { beacons, ..config() });
+    b.hear(RADIO, "DL2ABC-7", "DB0AAA* DB0BBB");
+    let v = b.visitor();
+    let mh = b.line(v, "mh\r");
+    let lines: Vec<&str> = mh.split('\r').collect();
+    assert_eq!(lines[1], "   1 DL2ABC-7  DB0AAA    24.12. 14:05:00      1      30");
+    assert!(lines[2].starts_with("   1 DB0AAA              24.12."), "{mh}");
+    assert!(lines[3].starts_with("   2 DB0TST"), "{mh}");
+    assert_eq!(b.line(v, "mh 2\r").matches("24.12.").count(), 1);
+    assert_eq!(b.line(v, "mh db0*\r").matches("24.12.").count(), 2);
+    assert_eq!(b.line(v, "mh dl2abc-7\r").matches("24.12.").count(), 1);
+    assert!(b.line(v, "mh 9\r").starts_with("*** no such port"));
+
+    assert!(b.line(v, "b\r").contains("   1   30 QST DB0AAA: Hello\r"));
+    b.incoming(RADIO, FAR, "DL3XYZ", "DB0NOD*");
+    let users = b.line(v, "u\r");
+    assert!(users.contains("   1 DG1FAZ-1  00:00:00   prompt\r"), "{users}");
+    assert!(users.contains("   1 DL3XYZ    00:00:00   2:DB0TST (setup)\r"), "{users}");
+    let ports = b.line(v, "p\r");
+    assert!(ports.contains("   1 430 MHz "), "{ports}");
+    let stat = b.line(v, "s\r");
+    assert!(stat.contains("1 at the prompt, 1 passing through, 1 connects taken"), "{stat}");
+}
+
+#[test]
+fn onwards_from_the_prompt_and_back() {
+    let mut b = Bed::new(config());
+    let v = b.visitor();
+    let a = b.data(v, "c db0tst\r");
+    assert_eq!(text(&a, v), "link setup...\r");
+    let (far, port, calls, path) = connect(&a);
+    assert_eq!((port, calls.as_str(), path.as_str()), (NET, "DG1FAZ-1>DB0TST", "DB0NOD*"));
+    // typed ahead
+    assert!(b.data(v, "help\r").is_empty());
+    let a = b.input(Input::Up { link: far });
+    assert_eq!(text(&a, v), "*** connected to DB0TST\r");
+    assert_eq!(text(&b.room(far, 8), far), "help\r");
+    // commands are the station's now
+    assert_eq!(text(&b.data(v, "q\r"), far), "q\r");
+    assert_eq!(text(&b.data(far, "bye\r"), v), "bye\r");
+    let a = b.input(Input::Down { link: far, reason: Reason::Normal });
+    assert_eq!(text(&a, v), "\r*** reconnected to DB0NOD\r\r=>");
+    assert!(b.line(v, "my\r").starts_with("DB0NOD"));
+
+    let (far, ..) = connect(&b.data(v, "c 2:DL9ZZZ via DB0ZZZ\r"));
+    b.input(Input::Up { link: far });
+    let a = b.input(Input::Down { link: far, reason: Reason::LinkFailure });
+    let lost = "\r*** DB0NOD: Link failure with DB0ZZZ\r*** reconnected to DB0NOD\r\r=>";
+    assert_eq!(text(&a, v), lost);
+
+    // the visitor goes: the station gets what is on its way
+    let (far, ..) = connect(&b.data(v, "c db0tst\r"));
+    b.input(Input::Up { link: far });
+    b.data(v, "last\r");
+    assert!(b.input(Input::Down { link: v, reason: Reason::Normal }).is_empty());
+    let a = b.room(far, 8);
+    assert_eq!(text(&a, far), "last\r");
+    assert_eq!(a.last(), Some(&Action::Disconnect { link: far, after_data: true }));
+}
+
+#[test]
+fn connects_from_the_prompt_that_fail() {
+    let mut b = Bed::new(config());
+    let v = b.visitor();
+    for (line, answer) in [
+        ("c", "*** C [port:]call [digipeaters]\r"),
+        ("c 1:", "*** C [port:]call [digipeaters]\r"),
+        ("c x:db0tst", "*** no such port\r"),
+        ("c 9:db0tst", "*** can't route\r"),
+        ("c dl9zzz", "*** can't route\r"),
+        ("c db0tst-99", "*** invalid callsign or too many digis\r"),
+        ("c 2:a b1 b2 b3 b4 b5 b6 b7", "*** too many digis\r"),
+        ("c db0nod-1", "*** loop detected\r"),
+        ("c dg1faz-1", "*** loop detected\r"),
+        ("c 2:db0tst db0nod", "*** loop detected\r"),
+    ] {
+        assert_eq!(b.line(v, &format!("{line}\r")), format!("{answer}\r=>"), "{line}");
+    }
+    for (reason, answer) in [
+        (Reason::Busy, "*** busy from DB0TST\r\r=>"),
+        (Reason::LinkFailure, "*** failure with DB0TST\r\r=>"),
+    ] {
+        let (far, ..) = connect(&b.data(v, "c db0tst\r"));
+        b.data(v, "typed ahead\r");
+        assert_eq!(text(&b.input(Input::Down { link: far, reason }), v), answer);
+    }
+    // an empty line gives up
+    let (far, ..) = connect(&b.data(v, "c db0tst\r"));
+    let a = b.data(v, "\r");
+    assert!(a.contains(&Action::Disconnect { link: far, after_data: false }));
+    assert_eq!(text(&a, v), "*** aborted\r\r=>");
+    assert!(b.input(Input::Down { link: far, reason: Reason::Normal }).is_empty());
+}
+
+#[test]
+fn the_program_as_a_port() {
+    let mut b = Bed::new(config());
+    // its operator to the prompt, and through the node
+    let (link, a) = b.incoming(Port::PROGRAM, NODE, "DL1OWN", "");
+    assert_eq!(a[0], Action::Accept { link });
+    let (_, a) = b.incoming(Port::PROGRAM, FAR, "DL1OWN", "DB0NOD*");
+    let (_, port, calls, path) = connect(&a);
+    assert_eq!((port, calls.as_str(), path.as_str()), (NET, "DL1OWN>DB0TST", "DB0NOD*"));
+    // a station through the node to its call
+    let (_, a) = b.incoming(RADIO, "DL1OWN", CALLER, "DB0NOD*");
+    let (_, port, calls, _) = connect(&a);
+    assert_eq!((port, calls.as_str()), (Port::PROGRAM, "DG1FAZ-1>DL1OWN"));
+}
+
+#[test]
+fn blocked_stations_and_the_limit() {
+    let blocked = ["DL9*", "1:DL8ABC", "DL7* 1"].map(|r| Rule::parse(r).unwrap()).to_vec();
+    let mut b = Bed::new(Config { blocked, connects: 2, ..config() });
+    let mut taken = |port, peer: &str| {
+        let (link, a) = b.incoming(port, NODE, peer, "");
+        a[0] == Action::Accept { link }
+    };
+    assert!(!taken(RADIO, "DL9XYZ-3"));
+    assert!(!taken(RADIO, "DL8ABC"));
+    assert!(taken(NET, "DL8ABC"), "only on the other port");
+    assert!(taken(RADIO, "DL7AAA"));
+    assert!(!taken(RADIO, "DL7AAA-1"));
+    assert!(taken(RADIO, "DL7BBB"));
+    assert!(taken(RADIO, "DG1FAZ") && taken(RADIO, "DG1FAZ-1"));
+    assert!(!taken(RADIO, "DG1FAZ-2"));
+    assert!(!taken(Port(9), "DG2XXX"), "not a port of the node");
+    assert!(taken(Port::PROGRAM, "DL9XYZ"), "the operator always");
+}
+
+#[test]
+fn an_idle_visitor_is_disconnected() {
+    let mut b = Bed::new(Config { timeout: 10, ..config() });
+    let v = b.visitor();
+    let (own, _) = b.incoming(Port::PROGRAM, NODE, "DL1OWN", "");
+    let (far, ..) = connect(&b.data(v, "c db0tst\r"));
+    b.input(Input::Up { link: far });
+    b.ms += 9 * 60_000;
+    // what the station sends counts, too
+    b.data(far, "still here\r");
+    assert!(b.wait(9 * 60_000).is_empty());
+    assert_eq!(b.node.poll(b.now()), Some(19 * 60_000));
+    let a = b.wait(60_000);
+    assert_eq!(text(&a, v), "\r*** Timeout\r");
+    assert!(a.contains(&Action::Disconnect { link: far, after_data: false }));
+    assert_eq!(a.last(), Some(&Action::Disconnect { link: v, after_data: true }));
+    assert!(!b.node.links[&own].ending, "not the operator");
+}
+
+#[test]
+fn beacons() {
+    let beacons =
+        ["10 * QST :all", "20 2 BEACON DB0AAA :one"].map(|l| Beacon::parse(l.as_bytes()).unwrap());
+    let mut b = Bed::new(Config { beacons: beacons.to_vec(), ..config() });
+    let sent = |a: Vec<Action>| -> Vec<(u32, String)> {
+        a.into_iter()
+            .map(|a| {
+                let Action::SendFrame { port, frame } = a else { panic!("{a:?}") };
+                let f = Frame::decode(&frame).unwrap();
+                assert_eq!((f.kind(), f.src), (FrameKind::UI, call(NODE)));
+                (port.0, String::from_utf8(f.info).unwrap())
+            })
+            .collect()
+    };
+    let got = |v: &[(u32, &str)]| v.iter().map(|(p, t)| (*p, t.to_string())).collect::<Vec<_>>();
+    assert!(b.wait(0).is_empty());
+    assert_eq!(b.node.poll(b.now()), Some(60_000));
+    assert_eq!(sent(b.wait(60_000)), got(&[(4, "all"), (7, "all"), (7, "one")]));
+    assert!(b.wait(9 * 60_000).is_empty());
+    assert_eq!(sent(b.wait(60_000)), got(&[(4, "all"), (7, "all")]));
+    assert_eq!(sent(b.wait(600_000)).len(), 3);
+}
+
+#[test]
+fn frames_to_repeat() {
+    let blocked = vec![Rule::parse("DL9*").unwrap()];
+    let mut b = Bed::new(Config { blocked, ..config() });
+    let ui = |src: &str, path: &str, dama| {
+        let (src, dest) = (call(src), call(FAR));
+        let control = Control::U(Unnumbered::Ui);
+        Frame { src, dest, via: via(path), control, v2: true, dama, ..Frame::default() }.encode()
+    };
+    let mut repeat = |frame| {
+        let mut a = b.input(Input::Digipeat { port: RADIO, frame });
+        assert!(a.len() < 2);
+        a.pop()
+    };
+    let plain = ui(CALLER, "DB0NOD*", false);
+    let out = |port, frame: &[u8]| Some(Action::SendFrame { port, frame: frame.to_vec() });
+    assert_eq!(repeat(plain.clone()), out(NET, &plain), "where the destination is");
+    // the mark of a DAMA master stays on its port
+    assert_eq!(repeat(ui(CALLER, "DB0NOD*", true)), out(NET, &plain));
+    let unknown = ui(CALLER, "DB0NOD* DB0QQQ", true);
+    assert_eq!(repeat(unknown.clone()), out(RADIO, &unknown));
+    assert_eq!(repeat(ui("DL9XYZ", "DB0NOD*", false)), None);
+    assert_eq!(repeat(ui(CALLER, "DB0NOD* DB0AAA* DB0NOD-1*", false)), None, "in circles");
+}

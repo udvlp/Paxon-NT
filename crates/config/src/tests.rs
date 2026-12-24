@@ -984,6 +984,31 @@ fn agwpe_device_in_the_file() {
     assert_eq!(back.devices, c2.devices);
 }
 
+/// PaxNet, the node: a device of its own kind, its texts with several lines.
+#[test]
+fn node_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"node\"\ncall = \" db0abc\"\nssid_low = 7\n\
+        ssid_high = 2\nports_off = [\"KISSCOM3\"]\nblocked = [\"DL9*\", \" \"]\ntimeout = 99999\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Node(n) = &mut kind else { panic!("{:?}", c.devices) };
+    assert_eq!((n.call.as_str(), n.ssid_low, n.ssid_high), ("DB0ABC", 7, 7));
+    assert_eq!((n.timeout, n.connects), (24 * 60, 16));
+    assert_eq!((n.ports_off.len(), n.blocked.len()), (1, 1));
+    let calls: Vec<String> = n.calls().iter().map(|c| c.to_string()).collect();
+    assert_eq!(calls, ["DB0ABC-7"]);
+    n.info = "eins\nzwei \"drei\"\n".into();
+    // no callsign, or one with an SSID: none
+    for bad in ["", "DB0ABC-1", "DB0ABCD"] {
+        assert!(NodeSettings { call: bad.into(), ..n.clone() }.calls().is_empty(), "{bad}");
+    }
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c2.devices);
+}
+
 #[test]
 fn unknown_device_type_is_skipped_and_reported() {
     // entries that cannot be read at all: no table, a kind not known, no kind

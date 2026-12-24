@@ -35,6 +35,10 @@ pub enum Say {
     NoUiDestination,
     NoUiMyCall,
     NoUiPort,
+    /// The node has no callsign, or only ones the program itself has.
+    NoNodeCall,
+    /// A beacon or a blocked station of the node's settings that means nothing.
+    NodeBadLine(String),
     /// A frame reject the device reported, with its bytes.
     FrameReject(String),
     /// A link kept across the end of the program found no free channel; the call.
@@ -205,6 +209,8 @@ impl fmt::Display for Say {
             Say::NoUiDestination => f.write_str("Kein Ziel für UI-Pakete ausgewählt."),
             Say::NoUiMyCall => f.write_str("Kein eigenes Rufzeichen für UI-Pakete ausgewählt."),
             Say::NoUiPort => f.write_str("Kein Kanal für UI-Pakete ausgewählt."),
+            Say::NoNodeCall => f.write_str("Kein eigenes Rufzeichen für PaxNet eingetragen"),
+            Say::NodeBadLine(l) => write!(f, "Zeile nicht verstanden: {l}"),
             Say::FrameReject(bytes) => write!(f, "Frame Reject ({bytes})"),
             Say::LinkNotResumed(call) => write!(
                 f,

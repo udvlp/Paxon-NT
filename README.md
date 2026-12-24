@@ -150,6 +150,13 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   access with its own timing. While the server does not run or does not answer, Paxon NT tries
   to connect every 5 seconds; the status says why. A core on another computer needs a version
   that knows the device as well, and an older window does not show it.
+* **PaxNet** (new: not yet tried on the air), a node (digipeater) in the core, set up as a
+  device with a callsign of its own. Stations connect to it or through it, also from one radio
+  channel to another (AXUDP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not hostmode
+  and FlexNet); at its prompt they connect onwards and ask for the stations heard, the users and
+  your texts. Beacons and a list of blocked stations belong to it. You visit it yourself through
+  the channel "PaxNet" of the connect dialog. It does not yet exchange routes with FlexNet,
+  (X)NET or NET/ROM nodes. One per core; the same goes for older versions as with AGWPE.
 * **Soundmodem** (new): the sound card as the modem, with no other
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
@@ -404,6 +411,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams, the journal of the consoles |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
+| `crates/node` | PaxNet, the node: connects through it, its prompt, beacons (pure logic, no I/O) |
 | `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |

@@ -480,7 +480,13 @@ export type DeviceKind =
 	 */
 	| ({ type: 'agwpe' } & AgwpeSettings)
 	/** The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25 */
-	| ({ type: 'soundmodem' } & SoundmodemSettings);
+	| ({ type: 'soundmodem' } & SoundmodemSettings)
+	/**
+	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
+	 * port for the program: its operator connects to and through the node over it. Paxon can
+	 * run only one
+	 */
+	| ({ type: 'node' } & NodeSettings);
 
 /**
  * A link kept across an end of the program: the layer 2 state from
@@ -957,6 +963,37 @@ export interface SoundmodemSettings {
 	 * `PttMethod`: a window of before could not read the settings.)
 	 */
 	civ?: CivSettings | null;
+}
+
+/** PaxNet, the node (digipeater). */
+export interface NodeSettings {
+	/** Callsign of the node without SSID; empty: it does not run */
+	call?: string;
+	/** The node takes connects to this SSID, which it also names itself with, ... */
+	ssid_low?: number;
+	/** ... up to this one, 0..15 */
+	ssid_high?: number;
+	/** Radio IDs of the ports the node does not work on ("AXUDP10093"), default none */
+	ports_off?: string[];
+	/** Minutes without a frame after which a visitor is disconnected, 0 = never, default 30 */
+	timeout?: number;
+	/** Connects a station may have at a time, 0 = any number, default 16 */
+	connects?: number;
+	/**
+	 * Stations that may not connect, or only so often: `[port:]pattern [connects]`, with "*"
+	 * and "?" in the pattern
+	 */
+	blocked?: string[];
+	/** Beacons: `minutes port destination [digipeaters] :text`, port "*" = all */
+	beacons?: string[];
+	/** Greeting after the line with the name of the node */
+	greeting?: string;
+	/** Answer to INFO */
+	info?: string;
+	/** Answer to AKTUELL */
+	news?: string;
+	/** Answer to HELP, empty: the list of the commands */
+	help?: string;
 }
 
 /**
