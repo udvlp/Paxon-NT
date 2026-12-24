@@ -199,6 +199,7 @@ static NO_HARDWARE: Hardware = Hardware {
     sound_outputs: Vec::new(),
     interfaces: Vec::new(),
     system: String::new(),
+    civ_ptt: false,
 };
 
 /// The operating system of the core's computer; that of the window for a core of before,
@@ -1376,12 +1377,25 @@ const PTT_METHODS: [config::PttMethod; 4] = [
     config::PttMethod::Cm108,
 ];
 
-/// The PTT list: "none", then the kinds by their names.
-fn ptt_names() -> Vec<String> {
+/// The PTT list: "none", then the kinds by their names; with CI-V behind them only for a core
+/// that keys that way (`civ`).
+fn ptt_names(civ: bool) -> Vec<String> {
     use i18n::form::soundmodem_device as t;
     let mut names = vec![i18n::tr!(t::PTT_NONE).to_string()];
     names.extend(["RTS", "DTR", "CM108"].map(String::from));
+    names.extend(civ.then(|| "CI-V".to_string()));
     names
+}
+
+/// The baud rates of CI-V.
+const CIV_BAUD_RATES: [u32; 7] = [1200, 4800, 9600, 19200, 38400, 57600, 115200];
+
+/// A CI-V address as Icom writes it: "A4h"; read with or without the h.
+fn read_civ_address(dialog: &Control, name: &str, old: u32) -> u32 {
+    let text = combo_text(dialog, name);
+    let digits = text.trim().trim_end_matches(['h', 'H']);
+    let read = u32::from_str_radix(digits, 16).ok();
+    read.filter(|a| (1..=config::CIV_MAX_ADDRESS).contains(a)).unwrap_or(old)
 }
 
 /// The error corrections of the soundmodem dialog's list.
@@ -1402,36 +1416,55 @@ fn fec_names() -> Vec<String> {
     ]
 }
 
-/// The PTT method chosen in the soundmodem dialog.
+/// The PTT method chosen in the soundmodem dialog; `none` for CI-V too ([`civ_chosen`]).
 fn ptt_method(dialog: &Control) -> Option<config::PttMethod> {
-    selected(dialog, soundmodem::PTT).and_then(|i| PTT_METHODS.get(i).copied())
+    let i = selected(dialog, soundmodem::PTT)?;
+    Some(PTT_METHODS.get(i).copied().unwrap_or_default())
 }
 
-/// The ports the PTT method can use, the GPIO only for CM108, nothing for none.
-fn show_ptt_method(form: &mut Control, method: config::PttMethod) {
+/// CI-V is chosen, the last of the PTT list.
+fn civ_chosen(dialog: &Control) -> bool {
+    selected(dialog, soundmodem::PTT) == Some(PTT_METHODS.len())
+}
+
+/// The ports the PTT method can use, the GPIO only for CM108, the addresses and the speed only
+/// for CI-V (`civ`), nothing for none.
+fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool) {
     use devices::ptt::PttKind;
     let kind = match method {
+        _ if civ => PttKind::Civ,
         config::PttMethod::None => PttKind::None,
         config::PttMethod::Rts => PttKind::Rts,
         config::PttMethod::Dtr => PttKind::Dtr,
         config::PttMethod::Cm108 => PttKind::Cm108,
     };
+    for c in [
+        soundmodem::CIV_ADDRESS_LABEL,
+        soundmodem::CIV_ADDRESS,
+        soundmodem::CIV_OWN_LABEL,
+        soundmodem::CIV_OWN,
+        soundmodem::CIV_BAUD_LABEL,
+        soundmodem::CIV_BAUD,
+    ] {
+        crate::controls::set_visible(form, c, civ);
+    }
+    crate::controls::set_visible(form, soundmodem::HINT, !civ);
     let port = combo_text(form, soundmodem::PTT_PORT);
     set_items(form, soundmodem::PTT_PORT, &devices::soundmodem::ptt_ports(kind), None);
     set_text(form, soundmodem::PTT_PORT, &port);
-    let some = method != config::PttMethod::None;
+    let some = kind != PttKind::None;
     for c in [soundmodem::PTT_PORT_LABEL, soundmodem::PTT_PORT] {
         set_enabled(form, c, some);
     }
     for c in [soundmodem::GPIO_LABEL, soundmodem::GPIO] {
-        set_enabled(form, c, method == config::PttMethod::Cm108);
+        set_enabled(form, c, kind == PttKind::Cm108);
     }
 }
 
 /// The PTT method of the soundmodem dialog changed: its ports and the GPIO.
 pub fn soundmodem_ptt_changed(dialog: &mut Control) {
     if let Some(m) = ptt_method(dialog) {
-        show_ptt_method(dialog, m);
+        show_ptt_method(dialog, m, civ_chosen(dialog));
     }
 }
 
@@ -1480,14 +1513,26 @@ impl DeviceDialog for SoundmodemSettings {
         set_text(form, soundmodem::LEVEL, &self.level.to_string());
         let fec = FEC_METHODS.iter().position(|&f| f == self.fec);
         set_items(form, soundmodem::FEC, &fec_names(), fec.or(Some(0)));
+        let civ = self.civ.is_some();
+        let index = PTT_METHODS.iter().position(|&m| m == self.ptt);
         set_items(
             form,
             soundmodem::PTT,
-            &ptt_names(),
-            PTT_METHODS.iter().position(|&m| m == self.ptt),
+            &ptt_names(civ || shown.hardware.civ_ptt),
+            if civ { Some(PTT_METHODS.len()) } else { index },
         );
         set_text(form, soundmodem::PTT_PORT, &self.ptt_port);
-        show_ptt_method(form, self.ptt);
+        show_ptt_method(form, self.ptt, civ);
+        let c = self.civ.clone().unwrap_or_default();
+        set_text(form, soundmodem::CIV_ADDRESS, &format!("{:02X}", c.address));
+        set_text(form, soundmodem::CIV_OWN, &format!("{:02X}", c.own));
+        let mut rates = CIV_BAUD_RATES.to_vec();
+        if !rates.contains(&c.baudrate) {
+            rates.push(c.baudrate);
+        }
+        let names: Vec<String> = rates.iter().map(u32::to_string).collect();
+        let index = rates.iter().position(|&b| b == c.baudrate);
+        set_items(form, soundmodem::CIV_BAUD, &names, index);
         set_text(form, soundmodem::GPIO, &self.gpio.to_string());
         set_text(form, soundmodem::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, soundmodem::PERSIST, &self.persistence.to_string());
@@ -1509,7 +1554,18 @@ impl DeviceDialog for SoundmodemSettings {
         self.fec = fec.copied().unwrap_or(self.fec);
         self.ptt = ptt_method(dialog).unwrap_or(self.ptt);
         self.ptt_port = combo_text(dialog, soundmodem::PTT_PORT).trim().to_string();
-        if matches!(self.ptt, config::PttMethod::Rts | config::PttMethod::Dtr) {
+        self.civ = civ_chosen(dialog).then(|| {
+            let old = self.civ.clone().unwrap_or_default();
+            let rate = selected(dialog, soundmodem::CIV_BAUD)
+                .and_then(|i| items(dialog, soundmodem::CIV_BAUD).get(i)?.parse().ok());
+            config::CivSettings {
+                address: read_civ_address(dialog, soundmodem::CIV_ADDRESS, old.address),
+                own: read_civ_address(dialog, soundmodem::CIV_OWN, old.own),
+                baudrate: rate.unwrap_or(old.baudrate),
+            }
+        });
+        if self.civ.is_some() || matches!(self.ptt, config::PttMethod::Rts | config::PttMethod::Dtr)
+        {
             self.ptt_port = devices::tnc::normalize_port_name(&self.ptt_port);
         }
         self.gpio = read_number(dialog, soundmodem::GPIO, self.gpio as i64, 1, 8) as u32;
@@ -2018,6 +2074,55 @@ mod pr430_tests {
         let mut e = s.clone();
         e.fec = config::SoundmodemFec::Fx25;
         assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
+    }
+
+    /// CI-V is offered for a core that keys that way, and where it is set; its addresses and
+    /// speed take the place of the hint.
+    #[test]
+    fn the_soundmodem_dialog_keys_over_civ() {
+        let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+        let hardware = Hardware { civ_ptt: true, ..NO_HARDWARE.clone() };
+        let shown = |hardware| Shown {
+            class: DeviceClass::Soundmodem,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware,
+        };
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let mut s = SoundmodemSettings::default();
+        s.show(&mut form, &shown(&NO_HARDWARE));
+        assert_eq!(items(&form, soundmodem::PTT).len(), 4);
+        s.show(&mut form, &shown(&hardware));
+        assert_eq!(items(&form, soundmodem::PTT)[4], "CI-V");
+        let visible = |form: &Control, name: &str| form.find(name).expect("control").visible;
+        assert!(visible(&form, soundmodem::HINT) && !visible(&form, soundmodem::CIV_ADDRESS));
+        set_selected(&mut form, soundmodem::PTT, Some(4));
+        soundmodem_ptt_changed(&mut form);
+        assert!(!visible(&form, soundmodem::HINT) && visible(&form, soundmodem::CIV_ADDRESS));
+        assert_eq!(text(&form, soundmodem::CIV_ADDRESS).as_deref(), Some("A4"));
+        assert_eq!(text(&form, soundmodem::CIV_OWN).as_deref(), Some("E0"));
+        set_text(&mut form, soundmodem::PTT_PORT, "COM7");
+        set_text(&mut form, soundmodem::CIV_ADDRESS, "94h");
+        // (a control code of CI-V is no address)
+        set_text(&mut form, soundmodem::CIV_OWN, "FD");
+        set_selected(&mut form, soundmodem::CIV_BAUD, Some(6));
+        s.read(&form, DeviceClass::Soundmodem, &hardware);
+        let civ = config::CivSettings { address: 0x94, own: 0xE0, baudrate: 115200 };
+        assert_eq!((s.ptt, s.civ.as_ref()), (config::PttMethod::None, Some(&civ)));
+        let kind = DeviceKind::Soundmodem(s.clone());
+        let Some(crate::ports::DeviceSpec::Tnc(_, p)) = crate::setup::device_spec(&kind) else {
+            panic!("no soundmodem");
+        };
+        let ptt = &p.sound.as_ref().expect("sound").ptt;
+        assert_eq!((ptt.kind, ptt.port.as_str()), (devices::ptt::PttKind::Civ, "COM7"));
+        assert_eq!((ptt.civ.address, ptt.civ.baudrate), (0x94, 115200));
+        // set already: offered whatever the core says, and taken back with another PTT
+        s.show(&mut form, &shown(&NO_HARDWARE));
+        assert_eq!(selected(&form, soundmodem::PTT), Some(4));
+        set_selected(&mut form, soundmodem::PTT, Some(1));
+        s.read(&form, DeviceClass::Soundmodem, &NO_HARDWARE);
+        assert_eq!((s.ptt, s.civ), (config::PttMethod::Rts, None));
     }
 
     /// The Direwolf dialog has the start of Direwolf, the other TNCs do not; what is typed

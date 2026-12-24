@@ -89,6 +89,7 @@ impl DeviceFactory for Devices {
             sound_outputs: devices::soundmodem::output_devices(),
             interfaces: Vec::new(),
             system: std::env::consts::OS.into(),
+            civ_ptt: true,
         }
     }
 }

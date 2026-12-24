@@ -163,9 +163,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens
   38400 Hz und ein Funkgerät mit 9600-Baud-Anschluss). Aufnahme- und Wiedergabegerät
   (Standard: das des Systems), Sendepegel und die PTT: keine (VOX), RTS oder DTR einer
-  seriellen Schnittstelle oder ein GPIO-Pin eines USB-Soundchips der CM108-Familie (die
+  seriellen Schnittstelle, ein GPIO-Pin eines USB-Soundchips der CM108-Familie (die
   meisten Soundkarten-Interfaces; Linux braucht Lese- und Schreibrecht auf sein
-  `/dev/hidraw*`). Der Demodulator dekodiert mit mehreren Entscheidern zugleich und kommt so
+  `/dev/hidraw*`) oder CI-V, die Befehlsschnittstelle der Icom-Transceiver (ein IC-705
+  braucht dann nur sein USB-Kabel; Adresse und Baudrate wie im Transceiver eingestellt, noch
+  nicht an einem echten Gerät erprobt). Der Demodulator dekodiert mit mehreren Entscheidern zugleich und kommt so
   mit der Schieflage des NF-Pegels zwischen Funkgeräten zurecht; Layer 2 und der Kanalzugriff
   (p-Persistenz mit dem DCD des Demodulators) laufen in Paxon NT wie bei den AATiS-Modems.
   Vorwärtsfehlerkorrektur: Frames gehen als reines AX.25, als FX.25 (Reed-Solomon-Prüfbytes,

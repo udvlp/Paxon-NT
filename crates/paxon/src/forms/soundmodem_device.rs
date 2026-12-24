@@ -31,6 +31,12 @@ pub mod id {
     pub const PTT_PORT: &str = "ptt_port";
     pub const GPIO_LABEL: &str = "gpio_label";
     pub const GPIO: &str = "gpio";
+    pub const CIV_ADDRESS_LABEL: &str = "civ_address_label";
+    pub const CIV_ADDRESS: &str = "civ_address";
+    pub const CIV_OWN_LABEL: &str = "civ_own_label";
+    pub const CIV_OWN: &str = "civ_own";
+    pub const CIV_BAUD_LABEL: &str = "civ_baud_label";
+    pub const CIV_BAUD: &str = "civ_baud";
     pub const TX_DELAY_LABEL: &str = "tx_delay_label";
     pub const TX_DELAY: &str = "tx_delay";
     pub const PERSIST_LABEL: &str = "persist_label";
@@ -134,6 +140,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     let label_for =
         |name: &str, text: i18n::Id, focus: &str| label(name, tr(text)).transparent().focus(focus);
+    let hex = |name: &str| {
+        let edit = Edit { max_length: 3, char_case: CharCase::Upper, ..Default::default() };
+        ctl(name, Kind::Edit(edit)).hidden()
+    };
     window(
         id::FORM,
         403,
@@ -171,6 +181,19 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(204, 279, 86, 13),
                 label_for(id::TX_TAIL_LABEL, t::TX_TAIL_LABEL, id::TX_TAIL).at(296, 279, 80, 13),
                 label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 326, 355, 52),
+                // in place of the hint while the PTT goes over CI-V
+                label_for(id::CIV_ADDRESS_LABEL, t::CIV_ADDRESS_LABEL, id::CIV_ADDRESS)
+                    .at(12, 326, 114, 13)
+                    .hidden(),
+                label_for(id::CIV_OWN_LABEL, t::CIV_OWN_LABEL, id::CIV_OWN)
+                    .at(132, 326, 126, 13)
+                    .hidden(),
+                label_for(id::CIV_BAUD_LABEL, t::CIV_BAUD_LABEL, id::CIV_BAUD)
+                    .at(264, 326, 103, 13)
+                    .hidden(),
+                hex(id::CIV_ADDRESS).at(12, 345, 50, 21).tab(13),
+                hex(id::CIV_OWN).at(132, 345, 50, 21).tab(14),
+                combo(id::CIV_BAUD, ComboStyle::DropDownList).at(264, 345, 90, 21).hidden().tab(15),
                 combo(id::INPUT, ComboStyle::DropDownList).at(12, 63, 355, 21).tab(0),
                 combo(id::OUTPUT, ComboStyle::DropDownList).at(12, 110, 355, 21).tab(1),
                 combo(id::MODE, ComboStyle::DropDownList).at(12, 157, 169, 21).tab(2),

@@ -578,6 +578,13 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 config::PttMethod::Dtr => PttKind::Dtr,
                 config::PttMethod::Cm108 => PttKind::Cm108,
             };
+            let address = |a: u32| a.clamp(1, config::CIV_MAX_ADDRESS) as u8;
+            let civ = s.civ.as_ref().map(|c| devices::civ::CivParams {
+                address: address(c.address),
+                own: address(c.own),
+                baudrate: c.baudrate.max(300),
+            });
+            let kind = if civ.is_some() { PttKind::Civ } else { kind };
             let sound = devices::soundmodem::SoundParams {
                 input: s.input.clone(),
                 output: s.output.clone(),
@@ -585,6 +592,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                     kind,
                     port: s.ptt_port.trim().to_string(),
                     gpio: s.gpio.clamp(1, 8) as u8,
+                    civ: civ.unwrap_or_default(),
                 },
                 level: s.level.clamp(1, 100) as u8,
                 fec: match s.fec {

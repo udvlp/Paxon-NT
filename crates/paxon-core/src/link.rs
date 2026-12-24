@@ -176,6 +176,7 @@ fn hello() -> Hello {
     let mut knows = paxcore::knows::knows(Event::BEYOND);
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     knows.push(paxcore::knows::KISS_SETTINGS.into());
+    knows.push(paxcore::knows::CIV_PTT.into());
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }

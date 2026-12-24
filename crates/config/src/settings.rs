@@ -1022,6 +1022,27 @@ pub enum SoundmodemFec {
     Il2pCrc,
 }
 
+/// The CI-V interface of an Icom transceiver, over which the soundmodem keys it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CivSettings {
+    /// The address of the transceiver, 1..239, default 164 (A4h, the IC-705)
+    pub address: u32,
+    /// Paxon's own address, 1..239, default 224 (E0h)
+    pub own: u32,
+    /// Baud rate, default 19200
+    pub baudrate: u32,
+}
+
+impl Default for CivSettings {
+    fn default() -> Self {
+        CivSettings { address: 0xA4, own: 0xE0, baudrate: 19200 }
+    }
+}
+
+/// The highest address a CI-V message can hold (its control codes are above).
+pub const CIV_MAX_ADDRESS: u32 = 0xEF;
+
 /// The soundmodem: a sound card as the modem.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1036,7 +1057,7 @@ pub struct SoundmodemSettings {
     pub fec: SoundmodemFec,
     /// Keying the transmitter, default none
     pub ptt: PttMethod,
-    /// The serial port of the PTT (RTS, DTR) or the CM108 device (empty: the first one found)
+    /// The serial port of the PTT (RTS, DTR, CI-V) or the CM108 device (empty: the first one found)
     pub ptt_port: String,
     /// The GPIO pin of the CM108, 1..8, default 3
     pub gpio: u32,
@@ -1054,6 +1075,10 @@ pub struct SoundmodemSettings {
     pub full_duplex: bool,
     /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
     pub parameters: String,
+    /// Keying over CI-V in place of `ptt`, which is `none` then; default not. (Not one of
+    /// [`PttMethod`]: a window of before could not read the settings.)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub civ: Option<CivSettings>,
 }
 
 impl Default for SoundmodemSettings {
@@ -1073,6 +1098,7 @@ impl Default for SoundmodemSettings {
             tx_tail: 3,
             full_duplex: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
+            civ: None,
         }
     }
 }

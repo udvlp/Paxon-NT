@@ -31,6 +31,10 @@ pub const MONITOR_FILTER: &str = "monitor-filter";
 /// the protocol version, as [`MONITOR_FILTER`].
 pub const AWAY_GREETING: &str = "away-greeting";
 
+/// Keying the soundmodem over CI-V ([`config::SoundmodemSettings::civ`]), added after the
+/// protocol version, as [`KISS_SETTINGS`]; a core tells a window in [`crate::Hardware`].
+pub const CIV_PTT: &str = "civ-ptt";
+
 /// Sending with YAPP ([`crate::SendProtocol::Yapp`]), added after the protocol version, as the
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";

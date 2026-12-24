@@ -298,6 +298,9 @@ pub struct Hardware {
     /// run and how it names serial ports. Empty: a core of before that did not tell it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
+    /// The core keys the soundmodem over CI-V too ([`config::SoundmodemSettings::civ`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub civ_ptt: bool,
 }
 
 /// An AX.25 interface of the Linux kernel ([`Hardware::interfaces`]).

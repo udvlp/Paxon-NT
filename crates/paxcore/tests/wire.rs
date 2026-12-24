@@ -534,6 +534,7 @@ fn events() -> Vec<Event> {
             up: true,
         }],
         system: "linux".into(),
+        civ_ptt: true,
     };
     let info = ChannelInfo {
         channel: ch(2),

@@ -15,6 +15,7 @@
 pub mod aatis;
 pub mod agwpe;
 pub mod axudp;
+pub mod civ;
 mod error;
 pub mod fcs;
 pub mod flexnet;

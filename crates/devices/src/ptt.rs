@@ -1,6 +1,7 @@
 //! Keying the transmitter for the soundmodem: none (VOX of the transceiver or of the
-//! interface), the RTS or DTR line of a serial port, or a GPIO pin of a USB sound chip of
-//! C-Media's CM108 family (CM108, CM119; interfaces such as the Digirig and the AIOC).
+//! interface), the RTS or DTR line of a serial port, a GPIO pin of a USB sound chip of
+//! C-Media's CM108 family (CM108, CM119; interfaces such as the Digirig and the AIOC), or the
+//! CI-V interface of an Icom transceiver ([`crate::civ`]).
 //!
 //! The CM108 takes the pins in a HID output report: a reserved byte, the levels of the pins,
 //! the pins that are outputs, a reserved byte (GPIO1 is bit 0).
@@ -9,6 +10,7 @@ use std::io;
 use std::time::Duration;
 
 use crate::OpenError;
+use crate::civ::{Civ, CivParams};
 
 /// How the transmitter is keyed, as the settings store it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -22,10 +24,13 @@ pub enum PttKind {
     Dtr,
     /// A GPIO pin of a CM108 sound chip.
     Cm108,
+    /// A command to an Icom transceiver over CI-V.
+    Civ,
 }
 
 impl PttKind {
-    pub const ALL: [PttKind; 4] = [PttKind::None, PttKind::Rts, PttKind::Dtr, PttKind::Cm108];
+    pub const ALL: [PttKind; 5] =
+        [PttKind::None, PttKind::Rts, PttKind::Dtr, PttKind::Cm108, PttKind::Civ];
 
     /// The name stored in the settings.
     pub fn name(self) -> &'static str {
@@ -34,6 +39,7 @@ impl PttKind {
             PttKind::Rts => "rts",
             PttKind::Dtr => "dtr",
             PttKind::Cm108 => "cm108",
+            PttKind::Civ => "civ",
         }
     }
 
@@ -47,16 +53,23 @@ impl PttKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PttParams {
     pub kind: PttKind,
-    /// The serial port (RTS, DTR) or the CM108 device ([`list_cm108`]; empty: the first one
+    /// The serial port (RTS, DTR, CI-V) or the CM108 device ([`list_cm108`]; empty: the first one
     /// found).
     pub port: String,
     /// The GPIO pin of the CM108, 1..8 (interfaces mostly use 3).
     pub gpio: u8,
+    /// The addresses and the speed of CI-V.
+    pub civ: CivParams,
 }
 
 impl Default for PttParams {
     fn default() -> Self {
-        PttParams { kind: PttKind::None, port: String::new(), gpio: DEFAULT_GPIO }
+        PttParams {
+            kind: PttKind::None,
+            port: String::new(),
+            gpio: DEFAULT_GPIO,
+            civ: CivParams::default(),
+        }
     }
 }
 
@@ -107,6 +120,7 @@ pub(crate) enum Ptt {
     None,
     Serial { port: Box<dyn serialport::SerialPort>, rts: bool },
     Cm108 { device: hidapi::HidDevice, gpio: u8 },
+    Civ(Civ),
 }
 
 impl Ptt {
@@ -114,15 +128,28 @@ impl Ptt {
     pub(crate) fn open(p: &PttParams) -> Result<Ptt, OpenError> {
         let mut ptt = match p.kind {
             PttKind::None => Ptt::None,
-            PttKind::Rts | PttKind::Dtr => {
+            PttKind::Rts | PttKind::Dtr | PttKind::Civ => {
                 if p.port.is_empty() {
                     return Err(OpenError::NoPort);
                 }
-                let port = serialport::new(&p.port, 9600)
+                let civ = p.kind == PttKind::Civ;
+                let serial = |source| OpenError::Serial { port: p.port.clone(), source };
+                let rate = if civ { p.civ.baudrate } else { 9600 };
+                let mut port = serialport::new(&p.port, rate)
+                    .dtr_on_open(false)
                     .timeout(Duration::from_millis(100))
                     .open()
-                    .map_err(|source| OpenError::Serial { port: p.port.clone(), source })?;
-                Ptt::Serial { port, rts: p.kind == PttKind::Rts }
+                    .map_err(serial)?;
+                // both lines off: the other one may key an interface as well (or a transceiver
+                // set to key by a line of its USB port)
+                port.write_request_to_send(false)
+                    .and_then(|()| port.write_data_terminal_ready(false))
+                    .map_err(serial)?;
+                if civ {
+                    Ptt::Civ(Civ { bus: Box::new(port), params: p.civ })
+                } else {
+                    Ptt::Serial { port, rts: p.kind == PttKind::Rts }
+                }
             }
             PttKind::Cm108 => {
                 let name = if p.port.is_empty() { "CM108" } else { p.port.as_str() };
@@ -137,13 +164,6 @@ impl Ptt {
                 Ptt::Cm108 { device, gpio: p.gpio }
             }
         };
-        if let Ptt::Serial { port, .. } = &mut ptt {
-            // both lines off: the other one may key an interface as well
-            let off = port
-                .write_request_to_send(false)
-                .and_then(|()| port.write_data_terminal_ready(false));
-            off.map_err(|source| OpenError::Serial { port: p.port.clone(), source })?;
-        }
         ptt.set(false)
             .map_err(|e| OpenError::Modem { port: p.port.clone(), error: e.to_string() })?;
         Ok(ptt)
@@ -163,6 +183,7 @@ impl Ptt {
                 .write(&cm108_report(*gpio, on))
                 .map(|_| ())
                 .map_err(|e| io::Error::new(io::ErrorKind::NotConnected, e.to_string())),
+            Ptt::Civ(civ) => civ.set(on),
         }
     }
 }

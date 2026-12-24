@@ -932,7 +932,7 @@ export interface SoundmodemSettings {
 	fec?: SoundmodemFec;
 	/** Keying the transmitter, default none */
 	ptt?: PttMethod;
-	/** The serial port of the PTT (RTS, DTR) or the CM108 device (empty: the first one found) */
+	/** The serial port of the PTT (RTS, DTR, CI-V) or the CM108 device (empty: the first one found) */
 	ptt_port?: string;
 	/** The GPIO pin of the CM108, 1..8, default 3 */
 	gpio?: number;
@@ -950,6 +950,11 @@ export interface SoundmodemSettings {
 	full_duplex?: boolean;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
 	parameters?: string;
+	/**
+	 * Keying over CI-V in place of `ptt`, which is `none` then; default not. (Not one of
+	 * `PttMethod`: a window of before could not read the settings.)
+	 */
+	civ?: CivSettings | null;
 }
 
 /**
@@ -1171,6 +1176,16 @@ export type PttMethod =
 	| 'dtr'
 	/** A GPIO pin of a USB sound chip of the CM108 family */
 	| 'cm108';
+
+/** The CI-V interface of an Icom transceiver, over which the soundmodem keys it. */
+export interface CivSettings {
+	/** The address of the transceiver, 1..239, default 164 (A4h, the IC-705) */
+	address?: number;
+	/** Paxon's own address, 1..239, default 224 (E0h) */
+	own?: number;
+	/** Baud rate, default 19200 */
+	baudrate?: number;
+}
 
 /** Key of a password: own callsign (case-insensitive, as the storage names), kind, method. */
 export interface PasswordKey {
@@ -1679,6 +1694,8 @@ export interface Hardware {
 	 * run and how it names serial ports. Empty: a core of before that did not tell it.
 	 */
 	system?: string;
+	/** The core keys the soundmodem over CI-V too (`config::SoundmodemSettings::civ`). */
+	civ_ptt?: boolean;
 }
 
 /** A client with a key of its own (`Event::Clients`). */

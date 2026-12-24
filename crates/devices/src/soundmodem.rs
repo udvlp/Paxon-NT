@@ -574,12 +574,12 @@ impl Write for Writer {
     }
 }
 
-/// The PTT kinds offered, with the names of their ports: serial ports for RTS and DTR, the
+/// The PTT kinds offered, with the names of their ports: serial ports for RTS, DTR and CI-V, the
 /// CM108 chips for GPIO.
 pub fn ptt_ports(kind: PttKind) -> Vec<String> {
     match kind {
         PttKind::None => Vec::new(),
-        PttKind::Rts | PttKind::Dtr => crate::tnc::list_serial_ports(),
+        PttKind::Rts | PttKind::Dtr | PttKind::Civ => crate::tnc::list_serial_ports(),
         PttKind::Cm108 => crate::ptt::list_cm108(),
     }
 }

@@ -148,9 +148,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
   baud port). Recording and playing device (default: the system's), transmit level, and the
-  PTT: none (VOX), RTS or DTR of a serial port, or a GPIO pin of a USB sound chip of the CM108
+  PTT: none (VOX), RTS or DTR of a serial port, a GPIO pin of a USB sound chip of the CM108
   family (most sound card interfaces; Linux needs read and write access to its
-  `/dev/hidraw*`). The demodulator decodes with several slicers at once and so copes with
+  `/dev/hidraw*`), or CI-V, the command interface of Icom transceivers (an IC-705 then needs
+  its USB cable only; its address and baud rate as set in the transceiver, not yet tried with
+  a real one). The demodulator decodes with several slicers at once and so copes with
   the tilt of the audio between radios; layer 2 and the channel access (p-persistence with
   the demodulator's DCD) run in Paxon NT as with the AATiS modems. Forward error correction:
   frames go as plain AX.25, as FX.25 (Reed-Solomon check bytes that AX.25 receivers skip) or

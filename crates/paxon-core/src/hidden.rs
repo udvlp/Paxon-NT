@@ -5,11 +5,13 @@
 //! into what comes from it; the devices run on meanwhile, whatever that window changes.
 //!
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
-//! and passes over; the core puts them back as well ([`kiss_settings_back`]), and so the filter
-//! of the monitor ([`MONITOR_FILTER`]) and the greeting without a window ([`AWAY_GREETING`]).
+//! and passes over; the core puts them back as well ([`device_settings_back`]), and so the CI-V
+//! interface of a soundmodem ([`CIV_PTT`]), the filter of the monitor ([`MONITOR_FILTER`]) and the greeting without a window ([`AWAY_GREETING`]).
 
-use config::{Config, DeviceKind, KissChecksum};
-use paxcore::knows::{AWAY_GREETING, KISS_SETTINGS, Knows, MONITOR_FILTER, device_known_by};
+use config::{Config, DeviceKind, KissChecksum, PttMethod};
+use paxcore::knows::{
+    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, device_known_by,
+};
 use paxcore::{Event, PortId, Settings};
 
 /// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
@@ -73,6 +75,33 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
     e
 }
 
+/// Whether a client that knows `knows` knows all settings of the devices it was told.
+pub fn device_settings_known(knows: &Knows) -> bool {
+    knows.contains(KISS_SETTINGS) && knows.contains(CIV_PTT)
+}
+
+/// Gives `device` of a client that knows `knows` the settings that client does not know, from
+/// the settings `now`: [`kiss_settings_back`], and the CI-V interface of a soundmodem. Whether
+/// there were any.
+pub fn device_settings_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
+    kiss_settings_back(now, device, knows) || civ_back(now, device, knows)
+}
+
+/// The CI-V interface back into the soundmodem `device` on the same sound cards. A client that
+/// does not know it has shown "no PTT"; another PTT was chosen there on purpose.
+fn civ_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
+    let DeviceKind::Soundmodem(s) = device else { return false };
+    if knows.contains(CIV_PTT) || s.civ.is_some() || s.ptt != PttMethod::None {
+        return false;
+    }
+    let same = now.devices.iter().find_map(|d| match &d.kind {
+        DeviceKind::Soundmodem(o) if (&o.input, &o.output) == (&s.input, &s.output) => Some(o),
+        _ => None,
+    });
+    s.civ = same.and_then(|o| o.civ.clone());
+    s.civ.is_some()
+}
+
 /// Gives the KISS TNC `device` of a client that knows `knows` the settings that client does not
 /// know, from the TNC on the same serial port with the same KISS port in the settings `now`.
 /// Whether there were any.
@@ -118,7 +147,7 @@ pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
 /// others.
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
-    if [KISS_SETTINGS, MONITOR_FILTER, AWAY_GREETING].iter().all(|k| knows.contains(*k)) {
+    if [KISS_SETTINGS, CIV_PTT, MONITOR_FILTER, AWAY_GREETING].iter().all(|k| knows.contains(*k)) {
         return theirs;
     }
     let (Some(now), Some(mut c)) = (read(now), read(&theirs)) else { return theirs };
@@ -133,7 +162,7 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
         c.texts.away_greeting = now.texts.away_greeting.clone();
     }
     for d in &mut c.devices {
-        any |= kiss_settings_back(&now, &mut d.kind, knows);
+        any |= device_settings_back(&now, &mut d.kind, knows);
     }
     if any { c.settings_toml().unwrap_or(theirs) } else { theirs }
 }
@@ -289,6 +318,35 @@ mod tests {
         assert!(kiss_settings_back(&c, &mut device, &old));
         assert_eq!(device, kiss("COM3", 40, true).kind);
         assert!(!kiss_settings_back(&c, &mut kiss("COM5", 40, false).kind, &old));
+    }
+
+    /// An older window changes the level of a soundmodem keyed over CI-V: it goes on keying
+    /// that way, unless another PTT or another sound card is chosen there.
+    #[test]
+    fn an_older_window_does_not_clear_the_civ_interface() {
+        let sound = |output: &str, level, civ: bool, ptt| {
+            let civ = civ.then(|| config::CivSettings { address: 0x94, ..Default::default() });
+            let output = output.into();
+            DeviceKind::Soundmodem(config::SoundmodemSettings {
+                output,
+                level,
+                civ,
+                ptt,
+                ..Default::default()
+            })
+        };
+        let none = PttMethod::None;
+        let now = text(vec![axudp("a"), Device::new(sound("USB", 50, true, none))]);
+        let (now, old) = (read(&now).unwrap(), Knows::from([KISS_SETTINGS.to_string()]));
+        assert!(!device_settings_known(&old));
+        let mut theirs = sound("USB", 40, false, none);
+        assert!(device_settings_back(&now, &mut theirs, &old));
+        assert_eq!(theirs, sound("USB", 40, true, none));
+        for mut other in [sound("USB", 40, false, PttMethod::Rts), sound("", 40, false, none)] {
+            assert!(!device_settings_back(&now, &mut other, &old));
+        }
+        let new = Knows::from([KISS_SETTINGS.to_string(), CIV_PTT.to_string()]);
+        assert!(!device_settings_back(&now, &mut sound("USB", 40, false, none), &new));
     }
 
     /// An older window switches the status frames off: the filter of the monitor stays, in the

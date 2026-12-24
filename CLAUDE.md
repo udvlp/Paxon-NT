@@ -173,7 +173,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
   core; untested with a real server so far), the soundmodem (`soundmodem`: a TNC kind
   whose link is the sound card, samples as 16-bit LE bytes; PTT in `ptt`: RTS/DTR, CM108
-  GPIO), hostmode, FlexNet.
+  GPIO, Icom's CI-V in `civ`), hostmode, FlexNet.
   Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`, `agwpe`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
 - `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, FX.25 and
