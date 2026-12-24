@@ -186,7 +186,7 @@ impl Core {
                 self.events.push(Event::Heard { request, revision, stations });
             }
             Command::Frames { request, after } => {
-                let (last, frames) = self.recent.since(after, self.now.at);
+                let (last, frames) = self.recent.since(after);
                 self.events.push(Event::Frames { request, last, frames });
             }
             Command::SendTextKey { channel, key } => {

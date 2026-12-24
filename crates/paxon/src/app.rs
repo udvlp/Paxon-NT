@@ -45,6 +45,7 @@ mod dragdrop;
 mod exit_ask;
 #[cfg(test)]
 mod fake_core;
+mod follow;
 mod heard;
 mod images;
 mod info_command;
@@ -229,6 +230,7 @@ impl App {
                 self.signal_wake(cx);
                 self.heard_wake(cx);
                 self.recording_wake();
+                self.follow_wake(cx);
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
                 // the time since the connection was lost
@@ -415,7 +417,8 @@ impl App {
     }
 
     /// The context menu: Cut, Copy, Paste, Delete for the input line, Copy for a console,
-    /// before it the box commands when the caret is on a line of a mailbox list.
+    /// before it the box commands when the caret is on a line of a mailbox list, or in the
+    /// monitor the connection of the frame there to read along.
     fn context_popup(&mut self, cx: &mut Context, name: &str) {
         self.update_edit_actions(cx.root(), name);
         let console = name.starts_with(main_win::CONSOLE_PREFIX) || name == MONITOR_VIEW;
@@ -431,6 +434,8 @@ impl App {
             ]
         } else if name.starts_with(main_win::INPUT_LINE_PREFIX) {
             &[main_win::CUT, main_win::COPY, main_win::PASTE, main_win::DELETE]
+        } else if console && self.monitor_stations(cx, name).is_some() {
+            &[main_win::FOLLOW_THIS, "-", main_win::COPY]
         } else if console {
             &[main_win::COPY]
         } else {

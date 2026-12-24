@@ -51,7 +51,7 @@ pub(super) struct BoxList {
 }
 
 /// The first console line of the text line `y` is part of.
-fn line_start(buf: &Buffer, mut y: i32) -> i32 {
+pub(super) fn line_start(buf: &Buffer, mut y: i32) -> i32 {
     while y > 0 && buf.header(y).is_some_and(|h| h.wrapped) {
         y -= 1;
     }
@@ -59,7 +59,7 @@ fn line_start(buf: &Buffer, mut y: i32) -> i32 {
 }
 
 /// The text line that begins in line `y`, over the lines it was wrapped into.
-fn whole_line(buf: &Buffer, y: i32) -> String {
+pub(super) fn whole_line(buf: &Buffer, y: i32) -> String {
     let mut s = String::new();
     let mut n = y;
     while n == y || buf.header(n).is_some_and(|h| h.wrapped) {

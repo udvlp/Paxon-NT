@@ -1,8 +1,7 @@
-//! The last frames of the radio channels for a recording ([`crate::Command::Frames`]): kept
-//! only while a client asks for them, and only until all of them have had the time to.
+//! The last frames of the radio channels, for a recording and for reading along a connection
+//! ([`crate::Command::Frames`]).
 
 use std::collections::VecDeque;
-use std::time::{Duration, Instant};
 
 use ax25::{Callsign, Control, Digi, Frame, Supervisory, Unnumbered};
 use devices::hostmode::{FrameType, MonitorFrame};
@@ -12,14 +11,12 @@ use crate::clock::Now;
 use crate::ids::PortId;
 use crate::link::Monitored;
 
-/// Frames kept: a client that asks each second misses none on the channels there are.
+/// Frames kept: a client that asks each second misses none on the channels there are, and one
+/// that begins to read along has some of what came before (less than 1 MB).
 const MAX_FRAMES: usize = 2000;
-/// Without a question for so long nobody records.
-const ASKED: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub(crate) struct RecentFrames {
-    asked: Option<Instant>,
     /// The number of the last frame; the first one has 1.
     last: u32,
     frames: VecDeque<RecordedFrame>,
@@ -28,11 +25,6 @@ pub(crate) struct RecentFrames {
 impl RecentFrames {
     /// A monitored frame of `port`.
     pub(crate) fn take(&mut self, port: PortId, m: &Monitored, now: Now) {
-        if self.asked.is_none_or(|t| now.at.saturating_duration_since(t) > ASKED) {
-            self.asked = None;
-            self.frames.clear();
-            return;
-        }
         let (radio, sent, data) = match m {
             Monitored::Frame { frame, sent } => (0, *sent, Some(frame.encode())),
             Monitored::Device(m) => (m.port, m.sent, device_frame(m).map(|f| f.encode())),
@@ -48,8 +40,7 @@ impl RecentFrames {
 
     /// The number of the last frame and the frames after number `after` (None: none, the client
     /// begins). A number not reached yet is one of a core before this one: all.
-    pub(crate) fn since(&mut self, after: Option<u32>, now: Instant) -> (u32, Vec<RecordedFrame>) {
-        self.asked = Some(now);
+    pub(crate) fn since(&self, after: Option<u32>) -> (u32, Vec<RecordedFrame>) {
         let count = match after {
             None => 0,
             Some(n) if n > self.last => self.frames.len(),
@@ -127,30 +118,25 @@ mod tests {
     #[test]
     fn frames_go_to_who_asks() {
         let now = Now::system();
-        let later = |s| now.after(Duration::from_secs(s));
+        let later = |s| now.after(std::time::Duration::from_secs(s));
         let mut r = RecentFrames::default();
-        r.take(PortId(0), &ui(1), now);
-        assert_eq!(numbers(r.since(Some(0), now.at)), (0, vec![]));
+        assert_eq!(numbers(r.since(Some(0))), (0, vec![]));
         r.take(PortId(3), &ui(2), now);
         r.take(PortId(3), &ui(3), later(1));
-        let (last, frames) = r.since(Some(0), later(1).at);
+        let (last, frames) = r.since(Some(0));
         assert_eq!((last, frames.len()), (2, 2));
         assert!(frames[0].sent && !frames[1].sent && frames[0].port == PortId(3));
         assert_eq!(frames[1].at - frames[0].at, 1000);
         assert_eq!(Frame::decode(&frames[0].data).unwrap().info, [2]);
         // each client goes on from its number, one that begins has none before
-        assert_eq!(numbers(r.since(Some(1), later(1).at)), (2, vec![3]));
-        assert_eq!(numbers(r.since(Some(2), later(1).at)), (2, vec![]));
-        assert_eq!(numbers(r.since(None, later(1).at)), (2, vec![]));
+        assert_eq!(numbers(r.since(Some(1))), (2, vec![3]));
+        assert_eq!(numbers(r.since(Some(2))), (2, vec![]));
+        assert_eq!(numbers(r.since(None)), (2, vec![]));
         // the number of another core
-        assert_eq!(numbers(r.since(Some(90), later(1).at)), (2, vec![2, 3]));
-        // nobody asks: nothing is kept
-        r.take(PortId(3), &ui(4), later(62));
-        assert!(r.frames.is_empty());
+        assert_eq!(numbers(r.since(Some(90))), (2, vec![2, 3]));
         // the oldest go when there are too many
-        r.since(None, now.at);
         (0..MAX_FRAMES + 5).for_each(|n| r.take(PortId(0), &ui(n as u8), now));
-        let (last, frames) = r.since(Some(2), now.at);
+        let (last, frames) = r.since(Some(2));
         assert_eq!((last as usize, frames.len()), (2 + MAX_FRAMES + 5, MAX_FRAMES));
         assert_eq!(*frames[0].data.last().unwrap(), 5);
     }

@@ -595,9 +595,9 @@ pub enum Command {
         request: RequestId,
         revision: u32,
     },
-    /// Asks for the frames of all radio channels, received and sent, for a recording
-    /// ([`Event::Frames`]): those after number `after`; None: none yet, only the number of the
-    /// last one. The core keeps them while it is asked at least once a minute.
+    /// Asks for the frames of all radio channels, received and sent, for a recording or to
+    /// read along a connection ([`Event::Frames`]): those after number `after`; None: none yet,
+    /// only the number of the last one. The core keeps the last 2000.
     Frames {
         request: RequestId,
         after: Option<u32>,

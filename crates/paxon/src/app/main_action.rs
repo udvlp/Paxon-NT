@@ -52,6 +52,10 @@ pub(crate) enum MainAction {
     DeviceStatus,
     /// View, the link inspector (not in Paxon 3).
     LinkInspector,
+    /// View, a connection of others read along (not in Paxon 3), and that of the frame at the
+    /// caret of the monitor (its menu).
+    FollowConnection,
+    FollowThis,
     ToolbarNoText,
     ToolbarTextRight,
     ToolbarTextBottom,
@@ -72,7 +76,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 43] = [
+    pub(crate) const ALL: [MainAction; 45] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -102,6 +106,8 @@ impl MainAction {
         MainAction::ClearConsole,
         MainAction::DeviceStatus,
         MainAction::LinkInspector,
+        MainAction::FollowConnection,
+        MainAction::FollowThis,
         MainAction::ToolbarNoText,
         MainAction::ToolbarTextRight,
         MainAction::ToolbarTextBottom,
@@ -151,6 +157,8 @@ impl MainAction {
             MainAction::ClearConsole => main_win::CLEAR_CONSOLE,
             MainAction::DeviceStatus => main_win::DEVICE_STATUS,
             MainAction::LinkInspector => main_win::LINK_INSPECTOR,
+            MainAction::FollowConnection => main_win::FOLLOW_CONNECTION,
+            MainAction::FollowThis => main_win::FOLLOW_THIS,
             MainAction::ToolbarNoText => main_win::TOOLBAR_NO_TEXT,
             MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
@@ -215,6 +223,8 @@ pub(crate) struct ChannelFacts {
     pub device_status: bool,
     /// The link inspector is open.
     pub link_inspector: bool,
+    /// The window that reads along a connection is open.
+    pub follow: bool,
 }
 
 /// The state of the actions that follow the active channel.
@@ -233,6 +243,7 @@ pub(crate) struct ActionStates {
     pub pactor_enabled: bool,
     pub device_status_checked: bool,
     pub link_inspector_checked: bool,
+    pub follow_checked: bool,
 }
 
 /// The items of the character set menu and what they choose.
@@ -255,6 +266,7 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         pactor_enabled: f.connection && f.pactor,
         device_status_checked: f.device_status,
         link_inspector_checked: f.link_inspector,
+        follow_checked: f.follow,
     }
 }
 
@@ -277,6 +289,7 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_enabled(root, main_win::PACTOR_MENU, s.pactor_enabled);
     ui::set_action_checked(root, A::DeviceStatus.name(), s.device_status_checked);
     ui::set_action_checked(root, A::LinkInspector.name(), s.link_inspector_checked);
+    ui::set_action_checked(root, A::FollowConnection.name(), s.follow_checked);
 }
 
 /// Where the focus of the main window went, as far as the edit actions care.
@@ -462,6 +475,7 @@ mod tests {
             pactor_enabled: true,
             device_status_checked: true,
             link_inspector_checked: true,
+            follow_checked: true,
         };
         for s in [on, ActionStates::default()] {
             apply_action_states(&mut form, &s);
@@ -481,6 +495,7 @@ mod tests {
             assert_eq!(form.find_item(main_win::PACTOR_MENU).unwrap().enabled, s.pactor_enabled);
             assert_eq!(checked(&form, MainAction::DeviceStatus), s.device_status_checked);
             assert_eq!(checked(&form, MainAction::LinkInspector), s.link_inspector_checked);
+            assert_eq!(checked(&form, MainAction::FollowConnection), s.follow_checked);
         }
         apply_edit_states(
             &mut form,

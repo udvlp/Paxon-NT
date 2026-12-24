@@ -145,6 +145,39 @@ pub(super) fn saved_placement(x: i32, y: i32, dpi: Option<u32>) -> widget::Place
     widget::Placement::Saved { x, y, scale: dpi.map(widgets::Scale::from_dpi) }
 }
 
+/// The place and size of the window `root` to keep for the next time.
+pub(super) fn position_of(root: &Control) -> config::Position {
+    let placement = root.window().map(|w| w.placement);
+    let saved = placement.and_then(|p| p.saved());
+    let size = root.window().and_then(|w| w.outer_size);
+    config::Position {
+        x: saved.map(|(x, _)| x),
+        y: saved.map(|(_, y)| y),
+        dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
+        width: size.map(|(w, _)| w),
+        height: size.map(|(_, h)| h),
+    }
+}
+
+/// The window `form` where and as large as it was (kept on a monitor), else as the form says;
+/// no narrower than `min_width`.
+pub(super) fn restore_position(
+    form: &mut Control,
+    p: config::Position,
+    min_width: i32,
+    fonts: &Fonts,
+) {
+    let Some(win) = form.window_mut() else { return };
+    if let (Some(x), Some(y)) = (p.x, p.y) {
+        win.placement = saved_placement(x, y, p.dpi);
+    }
+    win.min_width = min_width;
+    let least = win.outer_size.map_or(0, |(_, h)| h).min(180);
+    if let (Some(dx), Some(dy)) = (p.width, p.height) {
+        form.set_outer_size(dx.max(min_width), dy.max(least), fonts);
+    }
+}
+
 /// The main window where it was (its outer bounds and state), the
 /// monitor and input panels as high as they were if that fits.
 pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fonts) {
@@ -277,13 +310,7 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
     }
     for no in 1..=channels {
         if let Some(c) = form.find_mut(&console_name(no)) {
-            c.color = rgb(colors.output_background);
-            if let Some(buf) = c.console_mut() {
-                buf.palette[1] = rgb(colors.output_sent);
-                buf.palette[8] = rgb(colors.output_local);
-                buf.palette[10] = rgb(colors.output_received);
-                buf.palette[15] = rgb(colors.output_status);
-            }
+            output_colors(c, colors);
         }
     }
     for no in 0..=channels {
@@ -294,6 +321,17 @@ pub fn apply_colors(form: &mut Control, config: &Config) {
                 il.set_colors(rgb(colors.input_new), rgb(colors.input_sent));
             }
         }
+    }
+}
+
+/// The colours of the console of a channel.
+pub(super) fn output_colors(c: &mut Control, colors: &config::Colors) {
+    c.color = rgb(colors.output_background);
+    if let Some(buf) = c.console_mut() {
+        buf.palette[1] = rgb(colors.output_sent);
+        buf.palette[8] = rgb(colors.output_local);
+        buf.palette[10] = rgb(colors.output_received);
+        buf.palette[15] = rgb(colors.output_status);
     }
 }
 

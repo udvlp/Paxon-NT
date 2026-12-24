@@ -1211,6 +1211,9 @@ pub struct Windows {
     /// The link inspector; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub link_inspector: Position,
+    /// The window that reads along a connection; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub follow: Position,
 }
 
 /// The main window in logical pixels; none: 2/3 of the screen, centred.

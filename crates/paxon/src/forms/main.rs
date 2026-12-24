@@ -30,6 +30,9 @@ pub mod id {
     pub const FIND: &str = "find";
     pub const FIND_NEXT: &str = "find_next";
     pub const LINK_INSPECTOR: &str = "link_inspector";
+    pub const FOLLOW_CONNECTION: &str = "follow_connection";
+    /// The monitor's menu: the connection of the frame at the caret.
+    pub const FOLLOW_THIS: &str = "follow_this";
     pub const RECORD_MONITOR: &str = "record_monitor";
     pub const EXIT: &str = "exit";
     pub const CORE_CONNECTION: &str = "core_connection";
@@ -128,6 +131,7 @@ pub mod id {
     pub const FIND_NEXT_ITEM: &str = "find_next_item";
     pub const FIND_SEPARATOR: &str = "find_separator";
     pub const LINK_INSPECTOR_ITEM: &str = "link_inspector_item";
+    pub const FOLLOW_CONNECTION_ITEM: &str = "follow_connection_item";
     pub const RECORD_MONITOR_ITEM: &str = "record_monitor_item";
     pub const VIEW_MENU: &str = "view_menu";
     pub const DEVICE_STATUS_ITEM: &str = "device_status_item";
@@ -269,6 +273,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { shortcut: ctrl(b'F'), ..action(id::FIND, tr(t::FIND)) },
                 Action { shortcut: ctrl(b'G'), ..action(id::FIND_NEXT, tr(t::FIND_NEXT)) },
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
+                action(id::FOLLOW_CONNECTION, tr(t::FOLLOW_CONNECTION)),
+                action(id::FOLLOW_THIS, tr(t::FOLLOW_CONNECTION)),
                 action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
                 action(id::EXIT, tr(t::EXIT)),
                 action(id::CORE_CONNECTION, tr(t::CORE_CONNECTION)),
@@ -720,6 +726,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 MenuItem {
                                     action: Some(id::LINK_INSPECTOR.into()),
                                     ..item(id::LINK_INSPECTOR_ITEM, tr(t::LINK_INSPECTOR))
+                                },
+                                MenuItem {
+                                    action: Some(id::FOLLOW_CONNECTION.into()),
+                                    ..item(id::FOLLOW_CONNECTION_ITEM, tr(t::FOLLOW_CONNECTION))
                                 },
                                 MenuItem {
                                     submenu: Some(vec![

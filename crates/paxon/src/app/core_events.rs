@@ -257,6 +257,7 @@ impl App {
                     self.heard_told(cx, revision, stations)
                 }
                 CoreEvent::Frames { request, last, frames } => {
+                    self.follow_told(cx, request, last, &frames);
                     self.frames_told(cx, request, last, frames)
                 }
                 CoreEvent::PortStatus { port, status, detail, info } => {

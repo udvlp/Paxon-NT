@@ -318,6 +318,133 @@ fn the_monitor_is_recorded() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// View › Follow connection: the connection heard last as text, from the frames the core has;
+/// another one from the list, or by the monitor's menu.
+#[test]
+fn a_connection_is_read_along() {
+    use crate::forms::follow::id as follow;
+    use ax25::{Control as C, Supervisory, Unnumbered};
+    use paxcore::{RecordedFrame, RequestId};
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let asked = |r: &Rig| {
+        let sent = r.core.take_sent().into_iter();
+        sent.filter_map(|c| match c {
+            Command::Frames { request, after } => Some((request, after)),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+    };
+    let frame = |from: &str, to: &str, control, text: &str| {
+        let call = |c: &str| ax25::Callsign::parse(c).unwrap();
+        let f = ax25::Frame {
+            dest: call(to),
+            src: call(from),
+            control,
+            cmd: true,
+            v2: true,
+            pid: ax25::PID_TEXT,
+            info: text.into(),
+            ..Default::default()
+        };
+        let data = f.encode();
+        RecordedFrame { port: PortId(0), radio: 0, sent: false, at: 1_798_000_000_123, data }
+    };
+    let i = |ns| C::I { ns, nr: 0 };
+    let console = |r: &mut Rig, w| -> Vec<String> {
+        let buf = r.root(w).find(follow::CONSOLE).unwrap().console().unwrap();
+        // (without the time of day)
+        let line = |y| {
+            let l = buf.line(y).trim_end().to_string();
+            match l.split_once(' ') {
+                Some((t, rest)) if t.starts_with('[') && t.contains(':') => format!("[{rest}"),
+                _ => l,
+            }
+        };
+        (0..=buf.cursor_y() as usize).map(line).filter(|l| !l.is_empty()).collect()
+    };
+    let list = |r: &mut Rig, w| {
+        let root = r.root(w);
+        let items = crate::controls::items(root, follow::CONNECTION);
+        (items, crate::controls::selected(root, follow::CONNECTION))
+    };
+
+    r.menu(main_win::FOLLOW_CONNECTION_ITEM);
+    let w = r.form(follow::FORM);
+    assert!(!r.h.is_modal(w));
+    assert_eq!(r.action(main_win::FOLLOW_CONNECTION, "Checked"), Some(true));
+    assert_eq!(console(&mut r, w), ["[Noch nichts gehört]"]);
+    let begin = asked(&r);
+    assert_eq!(begin.iter().map(|a| a.1).collect::<Vec<_>>(), [Some(0)]);
+    let frames = vec![
+        frame("DB0XYZ", "DG2XX", i(4), "Mail\r"),
+        frame("DG1FAZ", "CQ", C::U(Unnumbered::Ui), "Bake"),
+        frame("DG1FAZ", "DB0ABC", C::U(Unnumbered::Sabm), ""),
+        frame("DB0ABC", "DG1FAZ", C::U(Unnumbered::Ua), ""),
+        frame("DB0ABC", "DG1FAZ", i(0), "Hallo\r"),
+        frame("DB0ABC", "DG1FAZ", i(0), "Hallo\r"),
+    ];
+    // (an answer to somebody else)
+    r.core(CoreEvent::Frames { request: RequestId(9999), last: 3, frames: frames.clone() });
+    assert_eq!(list(&mut r, w), (vec![], None));
+    r.core(CoreEvent::Frames { request: begin[0].0, last: 6, frames });
+    let names = ["DG1FAZ \u{2013} DB0ABC", "DB0XYZ \u{2013} DG2XX"].map(String::from).to_vec();
+    assert_eq!(list(&mut r, w), (names.clone(), Some(0)));
+    let abc = ["[DG1FAZ ruft DB0ABC]", "[DB0ABC nimmt die Verbindung an]", "[DB0ABC]", "Hallo"];
+    assert_eq!(console(&mut r, w), abc);
+
+    // the other one, chosen from the list; what comes for it goes on there
+    crate::controls::set_selected(r.root(w), follow::CONNECTION, Some(1));
+    r.event(w, AppEvent::Control(Event::Change(follow::CONNECTION.into())));
+    assert_eq!(console(&mut r, w), ["[DB0XYZ]", "Mail"]);
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    r.event(main, AppEvent::Wake);
+    let next = asked(&r);
+    assert_eq!(next.iter().map(|a| a.1).collect::<Vec<_>>(), [Some(6)]);
+    let frames = vec![
+        frame("DB0XYZ", "DG2XX", i(6), "8"),
+        frame("DG2XX", "DB0XYZ", C::S { kind: Supervisory::Rr, nr: 7 }, ""),
+        frame("DB0ABC", "DG1FAZ", i(1), "Tag\r"),
+    ];
+    r.core(CoreEvent::Frames { request: next[0].0, last: 9, frames });
+    let xyz = ["[DB0XYZ]", "Mail", "[DB0XYZ: hier fehlen Frames]", "[DB0XYZ]", "8"];
+    assert_eq!(console(&mut r, w), xyz);
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        for (dark, name) in [(false, "follow.png"), (true, "follow-dark.png")] {
+            r.root(w).render_as(&fonts, dark).save_png(Path::new(&dir).join(name)).unwrap();
+        }
+    }
+    assert_eq!(list(&mut r, w), (names, Some(1)));
+
+    // the monitor's menu: the connection of the frame at the caret
+    r.event(main, AppEvent::KeyDown(Key::F(12), Mods::default()));
+    for (kind, text) in [
+        (paxcore::OutputKind::MonitorRx, "[000: DB0ABC > DG1FAZ I00^]\n"),
+        (paxcore::OutputKind::MonitorText, "Hallo\n\n"),
+    ] {
+        let text = text.to_string();
+        r.core(CoreEvent::Output { channel: paxcore::Console::Monitor, kind, text });
+    }
+    let monitor = crate::app::MONITOR_VIEW;
+    let v = r.root(main).find(monitor).unwrap().console_view(&fonts);
+    let buf = r.root(main).find_mut(monitor).unwrap().console_mut().unwrap();
+    let y = buf.cursor_y();
+    buf.move_caret(&v, 0, y - 2);
+    r.event(main, AppEvent::Control(Event::ContextPopup(monitor.into())));
+    r.menu(main_win::FOLLOW_THIS);
+    assert_eq!(console(&mut r, w)[..4], abc);
+    assert_eq!(list(&mut r, w).1, Some(0));
+
+    r.menu(main_win::FOLLOW_CONNECTION_ITEM);
+    assert!(r.h.find(follow::FORM).is_none() && r.app.ui.follow.is_none());
+    assert_eq!(r.action(main_win::FOLLOW_CONNECTION, "Checked"), Some(false));
+    // an older core has no frames
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.menu(main_win::FOLLOW_CONNECTION_ITEM);
+    assert!(r.h.find(follow::FORM).is_none());
+}
+
 #[test]
 fn save_logs_the_channel() {
     let fonts = crate::resources::fonts();

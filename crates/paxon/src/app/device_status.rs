@@ -41,16 +41,7 @@ impl Dialog for DeviceStatusDialog {
         root: &mut Control,
     ) {
         app.ui.device_status = None;
-        let placement = root.window().map(|w| w.placement);
-        let saved = placement.and_then(|p| p.saved());
-        let size = root.window().and_then(|w| w.outer_size);
-        app.config.run.windows.device_status = config::Position {
-            x: saved.map(|(x, _)| x),
-            y: saved.map(|(_, y)| y),
-            dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
-            width: size.map(|(w, _)| w),
-            height: size.map(|(_, h)| h),
-        };
+        app.config.run.windows.device_status = super::main_window::position_of(root);
         if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
             ui::set_action_checked(m, main_win::DEVICE_STATUS, false);
         }
@@ -66,18 +57,10 @@ impl App {
         }
         let Ok(mut form) = forms.load(dev_status::FORM, cx.fonts()) else { return };
         let p = self.config.run.windows.device_status;
-        let width = form.rect.w;
-        let Some(win) = form.window_mut() else { return };
-        // where it was (kept on a monitor), else as the form says
-        if let (Some(x), Some(y)) = (p.x, p.y) {
-            win.placement = super::main_window::saved_placement(x, y, p.dpi);
-        }
         // no narrower than designed
-        let (w, h) = win.outer_size.unwrap_or((width + 16, 0));
-        win.min_width = w;
-        if let (Some(dx), Some(dy)) = (p.width, p.height) {
-            form.set_outer_size(dx.max(w), dy.max(h), cx.fonts());
-        }
+        let designed = form.window().and_then(|w| w.outer_size).map(|(w, _)| w);
+        let width = designed.unwrap_or(form.rect.w + 16);
+        super::main_window::restore_position(&mut form, p, width, cx.fonts());
         let id = self.dialogs.show(cx, form, DeviceStatusDialog);
         self.ui.device_status = Some(id);
         self.fill_device_status(cx);

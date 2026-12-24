@@ -16,9 +16,48 @@ use crate::forms::main::id as main_win;
 use crate::pcapng;
 
 /// How often the core is asked.
-const INTERVAL: Duration = Duration::from_secs(1);
+pub(super) const INTERVAL: Duration = Duration::from_secs(1);
 /// A question without an answer (the connection to the core was lost) is asked again.
 const ANSWER: Duration = Duration::from_secs(5);
+
+/// How far a client is with the frames of the core ([`Command::Frames`]).
+pub(super) struct Asking {
+    /// The last question.
+    asked: Option<Instant>,
+    /// It waits for its answer.
+    request: Option<RequestId>,
+    /// The number of the last frame; None: from the next one on.
+    last: Option<u32>,
+}
+
+impl Asking {
+    /// For the frames after number `last`.
+    pub(super) fn after(last: Option<u32>) -> Asking {
+        Asking { asked: None, request: None, last }
+    }
+
+    /// Whether to ask (again).
+    pub(super) fn due(&self, now: Instant) -> bool {
+        // (the thread's ticks come a little early or late)
+        let wait = if self.request.is_some() { ANSWER } else { INTERVAL - INTERVAL / 4 };
+        self.asked.is_none_or(|t| now >= t + wait)
+    }
+
+    /// Asked with `request`: for the frames after this one.
+    pub(super) fn ask(&mut self, now: Instant, request: RequestId) -> Option<u32> {
+        (self.asked, self.request) = (Some(now), Some(request));
+        self.last
+    }
+
+    /// Whether the answer to `request`, up to frame `last`, is the one waited for.
+    pub(super) fn answered(&mut self, request: RequestId, last: u32) -> bool {
+        let mine = self.request == Some(request);
+        if mine {
+            (self.request, self.last) = (None, Some(last));
+        }
+        mine
+    }
+}
 
 /// A recording that runs.
 pub(super) struct Recording {
@@ -27,12 +66,7 @@ pub(super) struct Recording {
     interfaces: pcapng::Interfaces<(PortId, u8)>,
     /// Wakes the event loop.
     _ticker: Option<Ticker>,
-    /// The last question.
-    asked: Option<Instant>,
-    /// It waits for its answer.
-    request: Option<RequestId>,
-    /// The number of the last frame; None before the first answer.
-    last: Option<u32>,
+    asking: Asking,
 }
 
 impl App {
@@ -70,9 +104,7 @@ impl App {
                     file,
                     interfaces: pcapng::Interfaces::default(),
                     _ticker: Ticker::start("recording", INTERVAL, move || wake()),
-                    asked: None,
-                    request: None,
-                    last: None,
+                    asking: Asking::after(None),
                 });
                 self.show_recording(cx);
                 self.recording_wake();
@@ -106,17 +138,14 @@ impl App {
     pub(super) fn recording_wake(&mut self) {
         let Some(r) = &self.ui.recording else { return };
         let now = Instant::now();
-        // (the thread's ticks come a little early or late)
-        let wait = if r.request.is_some() { ANSWER } else { INTERVAL - INTERVAL / 4 };
-        if r.asked.is_some_and(|t| now < t + wait) {
+        if !r.asking.due(now) {
             return;
         }
-        let after = r.last;
         let request = self.new_request();
         if let Some(r) = &mut self.ui.recording {
-            (r.asked, r.request) = (Some(now), Some(request));
+            let after = r.asking.ask(now, request);
+            self.core.send(Command::Frames { request, after });
         }
-        self.core.send(Command::Frames { request, after });
     }
 
     /// The core's answer.
@@ -128,11 +157,10 @@ impl App {
         frames: Vec<RecordedFrame>,
     ) {
         let channels = self.radio_channels();
-        let Some(r) = self.ui.recording.as_mut().filter(|r| r.request == Some(request)) else {
+        let Some(r) = &mut self.ui.recording else { return };
+        if !r.asking.answered(request, last) {
             return;
-        };
-        r.request = None;
-        r.last = Some(last);
+        }
         let mut out = Vec::new();
         for f in frames {
             let name = || match channel_of(&channels, f.port, RadioId::Port(f.radio)) {

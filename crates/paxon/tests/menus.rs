@@ -243,9 +243,9 @@ fn hover_highlights_and_rests_open_submenus() {
     st.mouse_down(&m, x, y, MouseButton::Left);
     st.mouse_up(&m, x, y, MouseButton::Left);
     // "&Befehlsleiste" is a submenu: selected at once, opened after the delay
-    let (ex, ey) = entry(&st, &m, 0, 2);
+    let (ex, ey) = entry(&st, &m, 0, 3);
     st.mouse_move(&m, ex, ey);
-    assert_eq!(st.popup_selection(), [Some(2)]);
+    assert_eq!(st.popup_selection(), [Some(3)]);
     assert!(st.deadline().is_some());
     assert!(!st.tick(&m, Instant::now()));
     assert!(st.tick(&m, Instant::now() + SUBMENU_DELAY * 2));
@@ -253,7 +253,7 @@ fn hover_highlights_and_rests_open_submenus() {
     // into the submenu and click an entry
     let (sx, sy) = entry(&st, &m, 1, 1);
     st.mouse_move(&m, sx, sy);
-    assert_eq!(st.popup_selection(), [Some(2), Some(1)]);
+    assert_eq!(st.popup_selection(), [Some(3), Some(1)]);
     st.mouse_down(&m, sx, sy, MouseButton::Left);
     let o = st.mouse_up(&m, sx, sy, MouseButton::Left);
     assert_eq!(o.events, click(main_win::TOOLBAR_TEXT_RIGHT_ITEM));
@@ -266,7 +266,7 @@ fn click_on_a_submenu_entry_opens_it_at_once() {
     let m = Menus::new(&form, &fonts);
     let mut st = MenuState::new();
     st.open_menu(&m, main_win::VIEW_MENU);
-    let (ex, ey) = entry(&st, &m, 0, 2);
+    let (ex, ey) = entry(&st, &m, 0, 3);
     st.mouse_down(&m, ex, ey, MouseButton::Left);
     assert_eq!(st.popup_rects().len(), 2);
     // releasing on a submenu entry chooses nothing

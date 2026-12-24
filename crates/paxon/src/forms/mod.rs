@@ -23,6 +23,7 @@ pub mod extended;
 pub mod files;
 pub mod find;
 pub mod flexnet_device;
+pub mod follow;
 pub mod general;
 pub mod hostmode_device;
 pub mod info;
@@ -106,6 +107,7 @@ pub const ALL: &[(&str, Build)] = &[
     (files::id::FORM, files::build),
     (find::id::FORM, find::build),
     (flexnet_device::id::FORM, flexnet_device::build),
+    (follow::id::FORM, follow::build),
     (general::id::FORM, general::build),
     (hostmode_device::id::FORM, hostmode_device::build),
     (info::id::FORM, info::build),

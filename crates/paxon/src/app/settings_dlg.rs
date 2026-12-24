@@ -432,6 +432,7 @@ impl App {
             // general page): its status and actions, e.g. local echo without a connection
             self.status_update(root);
         }
+        self.follow_restyle(cx);
         // ... and the focus back on its input line
         self.focus_input(cx, false);
     }
@@ -539,6 +540,7 @@ impl App {
         if rows {
             self.request_journals();
         }
+        self.follow_restyle(cx);
     }
 
     /// Ctrl+Plus/Minus and Ctrl+wheel in the main window: the console font `steps` of the

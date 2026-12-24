@@ -173,6 +173,7 @@ impl App {
         self.clear_consoles(cx);
         self.heard_clear(cx);
         self.end_recording(cx);
+        self.follow_clear(cx);
         // the status bar shows the new core with the next wake
         self.link = None;
         self.request_state();

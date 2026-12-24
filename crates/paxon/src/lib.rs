@@ -16,6 +16,7 @@ pub mod crash;
 pub mod desktop;
 pub mod device_page;
 pub mod dialogs;
+pub mod follow;
 pub mod form_set;
 pub mod forms;
 pub mod instance;
