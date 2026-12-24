@@ -354,11 +354,14 @@ fn a_connection_is_read_along() {
     let i = |ns| C::I { ns, nr: 0 };
     let console = |r: &mut Rig, w| -> Vec<String> {
         let buf = r.root(w).find(follow::CONSOLE).unwrap().console().unwrap();
-        // (without the time of day)
+        // (without the time of day, which some regions write with AM or PM)
         let line = |y| {
             let l = buf.line(y).trim_end().to_string();
             match l.split_once(' ') {
-                Some((t, rest)) if t.starts_with('[') && t.contains(':') => format!("[{rest}"),
+                Some((t, rest)) if t.starts_with('[') && t.contains(':') => {
+                    let half = ["AM ", "PM "].iter().find_map(|h| rest.strip_prefix(h));
+                    format!("[{}", half.unwrap_or(rest))
+                }
                 _ => l,
             }
         };
