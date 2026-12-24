@@ -81,7 +81,6 @@ impl StationPages {
     /// The pages for a station.
     pub(super) fn init(form: &mut Control, config: &Config) -> StationPages {
         // the text kinds a station may have
-        let names = settings_form::text_kind_names();
         let texts: Vec<TextEntry> = TextKind::ALL
             .into_iter()
             .filter(|&kind| kind != GLOBAL_ONLY_TEXT)
@@ -92,8 +91,8 @@ impl StationPages {
                 default_before: false,
             })
             .collect();
-        let items: Vec<&str> =
-            texts.iter().map(|t| names[usize::from(t.kind.id())].as_str()).collect();
+        let items: Vec<String> =
+            texts.iter().map(|t| settings_form::text_kind_name(t.kind)).collect();
         set_items(form, texts::TEXT_KIND, &items, Some(0));
         let sounds: Vec<SoundEntry> = SoundEvent::ALL
             .iter()

@@ -535,6 +535,7 @@ station-number = "Nr. {}"
 
 [text_names]
 ten-greeting = "Begrüßung"
+ten-away-greeting = "Begrüßung (abwesend)"
 ten-end = "Abschied (//Q)"
 ten-info = "Info über die Station (//I)"
 ten-news = "Neuigkeiten (//NE)"

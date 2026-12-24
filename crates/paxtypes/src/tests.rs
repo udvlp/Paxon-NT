@@ -69,15 +69,16 @@ fn signals_and_announcements_keep_their_numbers_and_names() {
 }
 
 #[test]
-fn text_kinds_are_numbered_in_order() {
-    for (i, k) in TextKind::ALL.into_iter().enumerate() {
-        assert_eq!(usize::from(k.id()), i);
+fn text_kinds_keep_their_numbers() {
+    let ids: Vec<u8> = TextKind::ALL.into_iter().map(TextKind::id).collect();
+    assert_eq!(ids, [0, 14, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    for k in TextKind::ALL {
         assert_eq!(TextKind::from_id(k.id()), Some(k));
     }
-    assert_eq!(TextKind::from_id(14), None);
+    assert_eq!(TextKind::from_id(15), None);
     let keys: Vec<Option<u8>> = TextKind::ALL.into_iter().map(TextKind::key).collect();
-    assert_eq!(&keys[..5], [None, None, None, None, Some(1)]);
-    assert_eq!(&keys[12..], [Some(9), Some(0)]);
+    assert_eq!(&keys[..6], [None, None, None, None, None, Some(1)]);
+    assert_eq!(&keys[13..], [Some(9), Some(0)]);
 }
 
 #[test]

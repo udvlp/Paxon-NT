@@ -27,6 +27,10 @@ pub const KISS_SETTINGS: &str = "kiss-settings";
 /// a window that does not know it leaves out of the settings the core puts back.
 pub const MONITOR_FILTER: &str = "monitor-filter";
 
+/// The greeting while no window is connected ([`config::Texts::away_greeting`]), added after
+/// the protocol version, as [`MONITOR_FILTER`].
+pub const AWAY_GREETING: &str = "away-greeting";
+
 /// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {

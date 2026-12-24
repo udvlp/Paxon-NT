@@ -160,6 +160,11 @@ pub trait CoreLink {
     fn filters_monitor(&self) -> bool {
         true
     }
+    /// Whether the core has a greeting for the time without a window: one of before does not
+    /// ([`crate::knows::AWAY_GREETING`]).
+    fn greets_away(&self) -> bool {
+        true
+    }
     /// Whether the core gives its frames for a recording: one of before does not
     /// ([`Command::Frames`]).
     fn records_frames(&self) -> bool {

@@ -50,6 +50,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Verbindung › Bake sendet einen Text als UI-Paket, auch über Digipeater, einmal oder alle 10 bis
   1440 Minuten. Eine Bake, die wiederholt wird, ist rechts in der Menüzeile zu sehen; sie endet
   mit dem Core und beginnt nie von selbst wieder
+* Eine eigene Begrüßung für die Zeit, in der kein Fenster (und kein Paxon Remote) mit dem Core
+  verbunden ist: Einstellungen › Texte, „Begrüßung (abwesend)“, auch je Station. Bleibt sie leer,
+  geht die normale Begrüßung hinaus
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank). `//time` antwortet mit Datum und Uhrzeit, `//uptime` damit, wie lange

@@ -24,7 +24,7 @@ use widgets::input::Event;
 use widgets::widget::DialogResult;
 use widgets::{Control, Fonts, Rgb};
 
-pub use self::texts::text_kind_names;
+pub use self::texts::{text_kind_name, text_kind_names};
 pub use crate::controls::{checked, selected, set_checked, set_items, set_text, text};
 use crate::device_page::{DeviceContext, DeviceModal, DeviceOp, DevicePage, PortView};
 use crate::dialogs::{self, COLOR_DIALOG, color_id};
@@ -296,6 +296,15 @@ impl SettingsDialog {
         channels: Option<Vec<(String, String)>>,
     ) -> SettingsDialog {
         self.monitor.channels = channels;
+        self
+    }
+
+    /// `known`: the core has a greeting for the time without a window
+    /// ([`paxcore::CoreLink::greets_away`]).
+    pub fn with_away_greeting(mut self, known: bool) -> SettingsDialog {
+        if !known {
+            self.texts.without_away_greeting();
+        }
         self
     }
 
@@ -858,11 +867,11 @@ mod tests {
     #[test]
     fn text_kinds_from_the_resourcestrings() {
         let names = text_kind_names();
-        assert_eq!(names.len(), 14);
-        assert_eq!(names[0], "Begrüßung");
-        assert_eq!(names[4], "Textbaustein 1 (Strg+1)");
+        assert_eq!(names.len(), 15);
+        assert_eq!(names[..2], ["Begrüßung", "Begrüßung (abwesend)"]);
+        assert_eq!(names[5], "Textbaustein 1 (Strg+1)");
         // Ctrl+0 is the font's 100 %
-        assert_eq!(names[13], "Textbaustein 10");
+        assert_eq!(names[14], "Textbaustein 10");
     }
 
     /// The dialog as the program opens it.
@@ -965,7 +974,7 @@ mod tests {
         set_text(&mut f, files::RECEIVE_FOLDER, "Empfang");
         // a text changed, then another kind chosen and changed
         set_text(&mut f, texts::TEXT, "Hallo\nWelt\n");
-        f.find_mut(texts::TEXT_KIND).unwrap().set_selected(Some(3));
+        f.find_mut(texts::TEXT_KIND).unwrap().set_selected(Some(4));
         assert!(d.change(&mut f, texts::TEXT_KIND));
         assert_eq!(text(&f, text_ids::TEXT).as_deref(), Some("Neu\nZweite Zeile\n"));
         set_text(&mut f, texts::TEXT, "Nichts Neues");
@@ -992,6 +1001,33 @@ mod tests {
         assert_eq!(c.texts.end, None);
         assert_eq!(c.texts.news, "Nichts Neues");
         assert_eq!(c.display.colors, config::Colors::default());
+    }
+
+    /// The greeting for the time without a window: empty until set, not offered for a core of
+    /// before, whose settings keep it.
+    #[test]
+    fn the_greeting_without_a_window() {
+        let mut c = config();
+        let mut f = form();
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        f.find_mut(texts::TEXT_KIND).unwrap().set_selected(Some(1));
+        d.change(&mut f, texts::TEXT_KIND);
+        assert_eq!(text(&f, text_ids::TEXT).as_deref(), Some(""));
+        set_text(&mut f, texts::TEXT, "Bis später\n");
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.away_greeting, "Bis später\n");
+        assert_eq!(c.texts.greeting, None);
+
+        let mut f = form();
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0)).with_away_greeting(false);
+        d.fill(&mut f, &c);
+        f.find_mut(texts::TEXT_KIND).unwrap().set_selected(Some(1));
+        d.change(&mut f, texts::TEXT_KIND);
+        set_text(&mut f, texts::TEXT, "73\n");
+        d.apply(&mut f, &mut c);
+        assert_eq!(c.texts.end.as_deref(), Some("73\n"));
+        assert_eq!(c.texts.away_greeting, "Bis später\n");
     }
 
     /// The greeting shown for settings without one is the program's; OK does not make it the

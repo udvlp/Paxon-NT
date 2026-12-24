@@ -511,6 +511,7 @@ station-number = "No. {}"
 
 [text_names]
 ten-greeting = "Connect text"
+ten-away-greeting = "Connect text (away)"
 ten-end = "Quit text (//Q)"
 ten-info = "Information about your station (//I)"
 ten-news = "News (//NE)"

@@ -177,6 +177,7 @@ fn hello() -> Hello {
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     knows.push(paxcore::knows::KISS_SETTINGS.into());
     knows.push(paxcore::knows::MONITOR_FILTER.into());
+    knows.push(paxcore::knows::AWAY_GREETING.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
@@ -827,6 +828,11 @@ impl CoreLink for RemoteLink {
     fn filters_monitor(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::MONITOR_FILTER))
+    }
+
+    fn greets_away(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::AWAY_GREETING))
     }
 
     fn records_frames(&self) -> bool {

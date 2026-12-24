@@ -209,6 +209,7 @@ impl App {
             self.core
                 .filters_monitor()
                 .then(|| self.radio_channels().into_iter().map(|c| (c.name, c.id)).collect()),
+            self.core.greets_away(),
         ) else {
             return;
         };
@@ -613,6 +614,7 @@ pub(super) fn settings_dialog(
     devices: DeviceContext,
     folders: Option<paxcore::DefaultFolders>,
     channels: Option<Vec<(String, String)>>,
+    away_greeting: bool,
 ) -> Option<(Control, SettingsDialog)> {
     // (`live_form` composes the dialog with the texts, remote commands and sounds forms
     // already on their pages)
@@ -623,8 +625,10 @@ pub(super) fn settings_dialog(
             return None;
         }
     };
-    let mut d =
-        SettingsDialog::new(config, devices).with_folders(folders).with_monitor_channels(channels);
+    let mut d = SettingsDialog::new(config, devices)
+        .with_folders(folders)
+        .with_monitor_channels(channels)
+        .with_away_greeting(away_greeting);
     d.fill(&mut dialog, config);
     Some((dialog, d))
 }

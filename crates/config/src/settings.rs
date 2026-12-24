@@ -444,6 +444,10 @@ pub struct Texts {
     /// Sent on connect; none: the greeting of the program in its current language
     #[serde(skip_serializing_if = "Option::is_none")]
     pub greeting: Option<String>,
+    /// Sent on connect instead of the greeting while no window is connected to the core; empty
+    /// or blank: the greeting (from 4.0.4049)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub away_greeting: String,
     /// Sent on //quit; none: the text of the program in its current language
     #[serde(skip_serializing_if = "Option::is_none")]
     pub end: Option<String>,
@@ -493,6 +497,7 @@ impl Texts {
     fn plain(&self, kind: TextKind) -> Option<&String> {
         Some(match kind {
             TextKind::Greeting | TextKind::End => return None,
+            TextKind::AwayGreeting => &self.away_greeting,
             TextKind::Info => &self.info,
             TextKind::News => &self.news,
             TextKind::Key1 => &self.text_1,
@@ -511,6 +516,7 @@ impl Texts {
     fn plain_mut(&mut self, kind: TextKind) -> Option<&mut String> {
         Some(match kind {
             TextKind::Greeting | TextKind::End => return None,
+            TextKind::AwayGreeting => &mut self.away_greeting,
             TextKind::Info => &mut self.info,
             TextKind::News => &mut self.news,
             TextKind::Key1 => &mut self.text_1,

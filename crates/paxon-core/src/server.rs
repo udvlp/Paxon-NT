@@ -420,6 +420,8 @@ pub struct Server {
     clients: Option<PathBuf>,
     /// How the core's link to a relay stands (told with [`Event::Clients`]).
     relay: Option<RelayInfoFn>,
+    /// Whether a client is connected ([`Server::attended`]).
+    attended: Arc<AtomicBool>,
     /// The notifications for clients that are not connected.
     push: Option<Push>,
     /// The listener for other computers (`general.listen`).
@@ -445,6 +447,7 @@ impl Server {
             settings: None,
             report: None,
             clients: None,
+            attended: Arc::default(),
             relay: None,
             push: None,
             network: Network::default(),
@@ -502,6 +505,12 @@ impl Server {
         ServerHandle { tx: self.tx.clone() }
     }
 
+    /// Whether a client is connected (a window or the app), as the server keeps it while it
+    /// runs: the core greets otherwise without one.
+    pub fn attended(&self) -> Arc<AtomicBool> {
+        self.attended.clone()
+    }
+
     /// The waker for the core: it wakes the loop of the server.
     pub fn waker(&self) -> Waker {
         let tx = Mutex::new(self.tx.clone());
@@ -523,6 +532,7 @@ impl Server {
             settings,
             report,
             clients: keys_file,
+            attended,
             relay,
             mut push,
             mut network,
@@ -588,6 +598,7 @@ impl Server {
         let mut told = None::<State>;
         let mut look = Instant::now();
         let last = loop {
+            attended.store(!clients.is_empty(), Ordering::Relaxed);
             if Instant::now() >= look || told.as_ref().is_none_or(|t| t.clients != clients.len()) {
                 let run = if crate::upgrade::as_service() {
                     paxcore::CoreRun::Service
@@ -1506,6 +1517,8 @@ mod tests {
         let keys: Keys = Arc::new(move |_| Some(k.clone()));
         let server = Server::new(listener, keys, Hello::default()).with_times(times);
         let handle = server.handle();
+        let attended = server.attended();
+        assert!(!attended.load(Ordering::Relaxed));
         let waker = server.waker();
         let ext = Arc::new(paxcore::NoExtensions);
         let devices = Arc::new(paxcore::NoDevices);
@@ -1527,6 +1540,7 @@ mod tests {
             }
         };
         assert_eq!(got, RequestId(7));
+        assert!(attended.load(Ordering::Relaxed));
         // now silent for longer than the silence
         let begun = Instant::now();
         let ended = loop {
@@ -1536,6 +1550,10 @@ mod tests {
             }
         };
         assert!(ended >= Duration::from_millis(2000), "{ended:?}");
+        while attended.load(Ordering::Relaxed) {
+            assert!(begun.elapsed() < Duration::from_secs(10));
+            thread::sleep(Duration::from_millis(10));
+        }
         handle.stop(false);
         run.join().unwrap();
     }

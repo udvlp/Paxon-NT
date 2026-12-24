@@ -6,17 +6,28 @@ use crate::forms::texts::id as texts;
 use config::{Config, TextKind};
 use widgets::Control;
 
-/// The names of the text kinds, in the order of their ids.
-pub fn text_kind_names() -> Vec<String> {
+/// The name of a text kind.
+pub fn text_kind_name(kind: TextKind) -> String {
     use i18n::text_names as T;
-    let mut names: Vec<String> = [T::TEN_GREETING, T::TEN_END, T::TEN_INFO, T::TEN_NEWS]
-        .iter()
-        .map(|n| n.text().to_string())
-        .collect();
-    // te_1..te_9: `TEN_N` with n twice; te_0 has no key of its own (Ctrl+0 is the font's 100 %)
-    names.extend((1..=9).map(|n| i18n::tr!(T::TEN_N, n, n)));
-    names.push(T::TEN_TEN.text().to_string());
-    names
+    let name = match kind {
+        TextKind::Greeting => T::TEN_GREETING,
+        TextKind::AwayGreeting => T::TEN_AWAY_GREETING,
+        TextKind::End => T::TEN_END,
+        TextKind::Info => T::TEN_INFO,
+        TextKind::News => T::TEN_NEWS,
+        // no key of its own (Ctrl+0 is the font's 100 %)
+        TextKind::Key0 => T::TEN_TEN,
+        _ => {
+            let key = kind.key().unwrap_or_default();
+            return i18n::tr!(T::TEN_N, key, key);
+        }
+    };
+    name.text().to_string()
+}
+
+/// The names of all text kinds, in the order of [`TextKind::ALL`].
+pub fn text_kind_names() -> Vec<String> {
+    TextKind::ALL.into_iter().map(text_kind_name).collect()
 }
 
 #[derive(Clone, Debug)]
@@ -24,6 +35,8 @@ pub(super) struct TextsPage {
     /// The language of the program when the dialog was opened: a greeting or end that is
     /// not set is shown, and told from one typed in, as the program's text in it.
     language: i18n::Language,
+    /// The kinds the core has.
+    kinds: Vec<TextKind>,
     texts: Vec<String>,
     /// The text shown in the memo.
     index: Option<usize>,
@@ -36,7 +49,15 @@ impl TextsPage {
             .into_iter()
             .map(|kind| crate::ext::settings_text(&c.texts, kind, language))
             .collect();
-        TextsPage { language, texts, index: None }
+        TextsPage { language, kinds: TextKind::ALL.to_vec(), texts, index: None }
+    }
+
+    /// Without the greeting for the time without a window: the core does not know it.
+    pub(super) fn without_away_greeting(&mut self) {
+        if let Some(i) = self.kinds.iter().position(|&k| k == TextKind::AwayGreeting) {
+            self.kinds.remove(i);
+            self.texts.remove(i);
+        }
     }
 
     /// Keeps the text in the memo.
@@ -65,7 +86,8 @@ impl Page for TextsPage {
     }
 
     fn fill(&mut self, form: &mut Control, _c: &Config) {
-        set_items(form, texts::TEXT_KIND, &text_kind_names(), Some(0));
+        let names: Vec<String> = self.kinds.iter().map(|&k| text_kind_name(k)).collect();
+        set_items(form, texts::TEXT_KIND, &names, Some(0));
         self.index = None;
         self.kind_change(form);
     }
@@ -74,7 +96,7 @@ impl Page for TextsPage {
     /// also in another language (the language is the one the texts were shown in).
     fn apply(&mut self, form: &mut Control, c: &mut Config) {
         self.save_current(form);
-        for (kind, t) in TextKind::ALL.into_iter().zip(&self.texts) {
+        for (&kind, t) in self.kinds.iter().zip(&self.texts) {
             let own = crate::ext::default_text(kind, self.language).as_ref() != Some(t);
             c.texts.set(kind, own.then(|| t.clone()));
         }

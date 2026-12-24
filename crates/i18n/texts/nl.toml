@@ -499,6 +499,7 @@ stations-rejected = "De stationsdatabase \"{}\" bevat stations met een ongeldige
 
 [text_names]
 ten-greeting = "Begroeting"
+ten-away-greeting = "Begroeting (afwezig)"
 ten-end = "Afscheid (//Q)"
 ten-info = "Info over het station (//I)"
 ten-news = "Nieuws (//NE)"

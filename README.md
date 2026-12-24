@@ -47,6 +47,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 10 to
   1440 minutes. A beacon that repeats is shown at the right of the menu bar; it ends with the
   core and never starts again by itself
+* A greeting of its own for the time when no window (and no Paxon Remote) is connected to the
+  core: Settings › Texts, "Connect text (away)", also per station. Left empty, the usual connect
+  text is sent
 * Remote commands: control your own station over the radio link; `//del` only after a sysop
   login with `//sys` (MD5 over a random number and the sysop password from the station
   database). `//time` answers with date and time, `//uptime` with how long Paxon has been

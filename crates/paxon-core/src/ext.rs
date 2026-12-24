@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -230,6 +231,8 @@ pub struct Shared {
     started: Instant,
     /// The operator's last input, for `//activity`.
     last_input: Mutex<Option<Instant>>,
+    /// Whether a window is connected to the core.
+    attended: Arc<AtomicBool>,
     /// The thread that checks PGP blocks, started with the first block.
     pgp: std::sync::OnceLock<crate::pgpcheck::Worker>,
 }
@@ -243,6 +246,7 @@ impl Shared {
             heard: std::sync::OnceLock::new(),
             started: Instant::now(),
             last_input: Mutex::new(None),
+            attended: Arc::new(AtomicBool::new(true)),
             pgp: std::sync::OnceLock::new(),
         }
     }
@@ -282,6 +286,12 @@ impl Shared {
     /// Milliseconds since the start (GetTickCount for `//rtt`).
     pub fn tick_ms(&self) -> u32 {
         self.started.elapsed().as_millis() as u32
+    }
+
+    /// With what the server knows of the windows ([`crate::server::Server::attended`]);
+    /// without it one is taken to be there.
+    pub fn with_attended(self, attended: Arc<AtomicBool>) -> Shared {
+        Shared { attended, ..self }
     }
 
     /// How long the core has run (`//uptime`).
@@ -443,10 +453,13 @@ impl Extensions for AppExtensions {
 
     fn greeting(&self, info: &ConnectionInfo) -> Option<String> {
         let s = self.shared.settings();
-        Some(
-            self.shared
-                .with_db(|db| station_text(db, &s.texts, TextKind::Greeting, Some(&info.call))),
-        )
+        let away = !self.shared.attended.load(Ordering::Relaxed);
+        Some(self.shared.with_db(|db| {
+            let text = |kind| station_text(db, &s.texts, kind, Some(&info.call));
+            let greeting = if away { text(TextKind::AwayGreeting) } else { String::new() };
+            // no text for the time without a window: the greeting as ever
+            if greeting.trim().is_empty() { text(TextKind::Greeting) } else { greeting }
+        }))
     }
 
     fn start_protocol(&self, line: &[u8], info: &ConnectionInfo) -> Option<Box<dyn Protocol>> {

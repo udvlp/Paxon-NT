@@ -3,6 +3,7 @@
 //! process with the program's extensions and devices; tests put a fake in its place.
 
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use paxcore::journal::JournalFolder;
 use paxcore::{CoreHandle, CoreLink, Settings, Waker};
@@ -24,9 +25,10 @@ pub struct CoreParts {
 }
 
 /// Starts the core in a thread of this process: the program's extensions on the station
-/// database, the devices of this computer.
-pub fn in_process(parts: CoreParts, wake: Waker) -> Box<dyn CoreLink> {
-    let shared = Arc::new(Shared::new(parts.db, parts.ext));
+/// database, the devices of this computer. `attended`: whether a window is connected
+/// ([`crate::server::Server::attended`]).
+pub fn in_process(parts: CoreParts, attended: Arc<AtomicBool>, wake: Waker) -> Box<dyn CoreLink> {
+    let shared = Arc::new(Shared::new(parts.db, parts.ext).with_attended(attended));
     let ext = Arc::new(AppExtensions::new(shared));
     Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake), parts.journals))
 }

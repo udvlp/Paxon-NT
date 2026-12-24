@@ -418,6 +418,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let mut knows = paxcore::knows::knows(paxcore::Command::BEYOND);
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     knows.push(paxcore::knows::MONITOR_FILTER.into());
+    knows.push(paxcore::knows::AWAY_GREETING.into());
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     // the notifications for clients that are not connected go through the relay
@@ -465,7 +466,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         server = server.ends_alone(alone);
     }
-    let core = core_link::in_process(parts, server.waker());
+    let core = core_link::in_process(parts, server.attended(), server.waker());
     host::add_ports(&*core, &mut config);
     log::notice(format_args!(
         "Paxon NT {} listens on {addr} ({})",

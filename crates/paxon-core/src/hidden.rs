@@ -6,10 +6,10 @@
 //!
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
 //! and passes over; the core puts them back as well ([`kiss_settings_back`]), and so the filter
-//! of the monitor ([`MONITOR_FILTER`]).
+//! of the monitor ([`MONITOR_FILTER`]) and the greeting without a window ([`AWAY_GREETING`]).
 
 use config::{Config, DeviceKind, KissChecksum};
-use paxcore::knows::{KISS_SETTINGS, Knows, MONITOR_FILTER, device_known_by};
+use paxcore::knows::{AWAY_GREETING, KISS_SETTINGS, Knows, MONITOR_FILTER, device_known_by};
 use paxcore::{Event, PortId, Settings};
 
 /// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
@@ -118,7 +118,7 @@ pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
 /// others.
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
-    if knows.contains(KISS_SETTINGS) && knows.contains(MONITOR_FILTER) {
+    if [KISS_SETTINGS, MONITOR_FILTER, AWAY_GREETING].iter().all(|k| knows.contains(*k)) {
         return theirs;
     }
     let (Some(now), Some(mut c)) = (read(now), read(&theirs)) else { return theirs };
@@ -127,6 +127,10 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
         let (n, m) = (now.monitor.clone(), &mut c.monitor);
         any = (&n.filter_calls, &n.filter_port) != (&m.filter_calls, &m.filter_port);
         (m.filter_calls, m.filter_port) = (n.filter_calls, n.filter_port);
+    }
+    if !knows.contains(AWAY_GREETING) {
+        any |= c.texts.away_greeting != now.texts.away_greeting;
+        c.texts.away_greeting = now.texts.away_greeting.clone();
     }
     for d in &mut c.devices {
         any |= kiss_settings_back(&now, &mut d.kind, knows);
@@ -307,6 +311,22 @@ mod tests {
         assert_eq!(theirs, Settings::default());
         filter_back(&now, &mut theirs, &old);
         assert_eq!((theirs.monitor_calls.as_str(), theirs.monitor_radio.as_str()), ("X", "X"));
+    }
+
+    /// So does the greeting for the time without a window.
+    #[test]
+    fn an_older_window_does_not_clear_the_away_greeting() {
+        let settings = |news: &str, away: &str| {
+            let mut c = Config::default();
+            (c.texts.news, c.texts.away_greeting) = (news.into(), away.into());
+            c.settings_toml().unwrap()
+        };
+        let mut knows = Knows::from([KISS_SETTINGS.to_string(), MONITOR_FILTER.to_string()]);
+        let now = settings("", "Away\n");
+        let theirs = || settings("New\n", "");
+        assert_eq!(settings_back(&now, theirs(), &knows), settings("New\n", "Away\n"));
+        knows.insert(AWAY_GREETING.to_string());
+        assert_eq!(settings_back(&now, theirs(), &knows), theirs());
     }
 
     /// The UI frames stay on the device the older window does not know.

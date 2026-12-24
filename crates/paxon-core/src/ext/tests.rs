@@ -287,6 +287,34 @@ fn sent(actions: &[Action]) -> String {
         .collect()
 }
 
+/// Without a window the greeting is the text for that time; blank or not set, it is the
+/// greeting as ever. A station may have one of its own.
+#[test]
+fn greeting_without_a_window() {
+    let attended = Arc::new(AtomicBool::new(false));
+    let shared = Arc::try_unwrap(shared()).ok().unwrap().with_attended(attended.clone());
+    let ext = AppExtensions::new(Arc::new(shared));
+    let greeting = |call| ext.greeting(&info(call)).unwrap();
+    let set = |t: &str| ext.shared.update_settings(|s| s.texts.away_greeting = t.into());
+    let usual = greeting("DK0AA");
+    assert!(usual.contains("DK0AA"), "{usual}");
+    set(" \n\t\n");
+    assert_eq!(greeting("DK0AA"), usual);
+    set("Away, %n.\n");
+    assert_eq!(greeting("DK0AA"), "Away, DK0AA.\r");
+    assert_eq!(greeting("DL1ABC"), "Away, Anna.\r");
+    ext.shared.with_db(|db| {
+        db.update("DL1ABC", |e| {
+            let text = "Back at six.\r".into();
+            e.set_text(TextKind::AwayGreeting, TextSetting { default_before: false, text });
+        })
+    });
+    assert_eq!(greeting("DL1ABC"), "Back at six.\r");
+    attended.store(true, Ordering::Relaxed);
+    assert_eq!(greeting("DK0AA"), usual);
+    assert_eq!(greeting("DL1ABC"), "Hallo Anna, schön dich zu sehen!\r");
+}
+
 /// `//activity` counts from the operator's last input.
 #[test]
 fn since_the_last_input() {

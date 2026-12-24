@@ -185,7 +185,7 @@ fn station_database_texts_sounds_and_remote_commands() {
     };
     // the forms are on their pages, without the kinds only the settings have
     let kinds = crate::controls::items(r.root(s), texts::TEXT_KIND);
-    assert_eq!(kinds.len(), 13);
+    assert_eq!(kinds.len(), 14);
     assert!(r.root(s).find(stations_win::TEXTS_PAGE).unwrap().find(texts::TEXT).is_some());
     assert!(
         r.root(s).find(stations_win::SOUNDS_PAGE).unwrap().find(sounds::OWN_SOUND).unwrap().visible
@@ -200,10 +200,10 @@ fn station_database_texts_sounds_and_remote_commands() {
     let rows = r.root(s).find_list(remote_cmds::COMMANDS).unwrap().rows.clone();
     assert!(rows.iter().all(|row| row.check.is_inherited()));
 
-    // a greeting of its own, the second text block after the global one
+    // a greeting of its own, the third text block after the global one
     ui::set_text(r.root(s), texts::TEXT, "Hallo %n\n");
     ui::set_checked(r.root(s), texts::DEFAULT_TEXT_FIRST, false);
-    crate::controls::set_selected(r.root(s), texts::TEXT_KIND, Some(5));
+    crate::controls::set_selected(r.root(s), texts::TEXT_KIND, Some(6));
     change(&mut r, texts::TEXT_KIND);
     assert_eq!(ui::text(r.root(s), texts::TEXT), "");
     ui::set_text(r.root(s), texts::TEXT, "Block 2");

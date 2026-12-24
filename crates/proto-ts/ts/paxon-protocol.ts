@@ -679,6 +679,11 @@ export type IncomingConnect =
 export interface Texts {
 	/** Sent on connect; none: the greeting of the program in its current language */
 	greeting?: string | null;
+	/**
+	 * Sent on connect instead of the greeting while no window is connected to the core; empty
+	 * or blank: the greeting (from 4.0.4049)
+	 */
+	away_greeting?: string;
 	/** Sent on //quit; none: the text of the program in its current language */
 	end?: string | null;
 	/** Answer to //info */
@@ -1079,7 +1084,7 @@ export interface SoundSetting {
 
 /**
  * Text of one kind for the station (stream `X` + two-digit text ID: 0 greeting, 1 farewell,
- * 2 info, 3 news, 4..13 text blocks 1..0).
+ * 2 info, 3 news, 4..13 text blocks 1..0, 14 greeting while no window is connected).
  */
 export interface TextSetting {
 	/** The global text is sent before this one. */

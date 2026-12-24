@@ -173,7 +173,7 @@ mod as_number {
 }
 
 /// Text of one kind for the station (stream `X` + two-digit text ID: 0 greeting, 1 farewell,
-/// 2 info, 3 news, 4..13 text blocks 1..0).
+/// 2 info, 3 news, 4..13 text blocks 1..0, 14 greeting while no window is connected).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextSetting {
     /// The global text is sent before this one.
