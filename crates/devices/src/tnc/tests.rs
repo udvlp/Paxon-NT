@@ -23,6 +23,30 @@ fn serial_writes_do_not_wait_for_the_driver() {
     assert_eq!(w.port.0, b"\x00\x01\x05JHOST0");
 }
 
+/// Windows' driver for USB serial devices reports nothing taken when the timeout ends a write,
+/// whatever packets of it have gone: a burst still reaches the device once.
+#[cfg(windows)]
+#[test]
+fn a_burst_reaches_a_usb_device_once() {
+    /// Takes whole packets of a write, two at most until its timeout, and reports only a write
+    /// that went whole.
+    struct Usbser(Vec<u8>);
+    impl Write for Usbser {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            let taken = buf.len().min(128);
+            self.0.extend_from_slice(&buf[..taken]);
+            Ok(if taken == buf.len() { taken } else { 0 })
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let burst: Vec<u8> = (0..2555u32).map(|i| i as u8).collect();
+    let mut w = SerialWriter { port: ManuallyDrop::new(Usbser(Vec::new())), name: "COM3".into() };
+    write_all(&mut w, &burst).unwrap();
+    assert_eq!(w.port.0, burst);
+}
+
 /// A port that answers the writes in turn as `script` says (bytes taken at most, or the
 /// error of the write), then as `rest` for ever.
 struct Scripted {

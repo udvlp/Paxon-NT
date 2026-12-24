@@ -223,15 +223,22 @@ impl SerialReader {
     }
 }
 
-/// The writing end of a serial port; its `flush` does nothing on Windows. There the port's
-/// `flush` is `FlushFileBuffers`, which waits without a timeout until the driver reports
-/// everything sent, and some USB serial drivers never do: the device thread then hangs in the
-/// kernel, and the process cannot be ended any more, not even in the Task Manager, and keeps
-/// the port until Windows restarts (as Paxon 3 did when closing a hostmode TNC, up to 3.18).
-/// A write returns only once the driver has taken the bytes (`WriteFile` without overlapped
-/// I/O, bounded by the port's write timeout), so there is nothing to wait for. Its handle is
-/// a copy of the reader's; the port closes with the later of the two (logged,
-/// [`crate::trace`]).
+/// Bytes a serial port is given in one write on Windows: one packet of a USB serial device
+/// (CDC, Windows' driver usbser.sys). The port's timeout, short for the reads, ends writes too, and
+/// this driver then reports none of the bytes the device has taken, so what was longer than a
+/// packet went out again from its start: at a Quansheng UV-K5 V3 a burst of three long frames
+/// repeated itself until [`WRITE_TIMEOUT`]. One packet arrives whole or not at all.
+const USB_PACKET: usize = 64;
+
+/// The writing end of a serial port, at most [`USB_PACKET`] bytes at a time on Windows; its
+/// `flush` does nothing there. The port's `flush` is `FlushFileBuffers`, which waits without a
+/// timeout until the driver reports everything sent, and some USB serial drivers never do: the
+/// device thread then hangs in the kernel, and the process cannot be ended any more, not even in
+/// the Task Manager, and keeps the port until Windows restarts (as Paxon 3 did when closing a
+/// hostmode TNC, up to 3.18). A write returns only once the driver has taken the bytes
+/// (`WriteFile` without overlapped I/O, bounded by the port's write timeout), so there is nothing
+/// to wait for. Its handle is a copy of the reader's; the port closes with the later of the two
+/// (logged, [`crate::trace`]).
 pub(super) struct SerialWriter<W> {
     pub(super) port: ManuallyDrop<W>,
     pub(super) name: String,
@@ -239,7 +246,8 @@ pub(super) struct SerialWriter<W> {
 
 impl<W: Write> Write for SerialWriter<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.port.write(buf)
+        let most = if cfg!(windows) { USB_PACKET } else { usize::MAX };
+        self.port.write(&buf[..buf.len().min(most)])
     }
 
     fn flush(&mut self) -> io::Result<()> {
