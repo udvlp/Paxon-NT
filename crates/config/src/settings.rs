@@ -1305,6 +1305,34 @@ pub struct History {
     /// The beacon sent last (not written before the first one)
     #[serde(skip_serializing_if = "Beacon::is_unset")]
     pub beacon: Beacon,
+    /// How files and pictures were sent last (not written while unchanged)
+    #[serde(skip_serializing_if = "Sending::is_unset")]
+    pub sending: Sending,
+}
+
+/// What the send dialog and its picture dialog keep.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sending {
+    /// Files go as ZIP if that makes them smaller
+    pub zip: bool,
+    /// The longer edge of a picture made smaller, in pixels
+    pub picture_edge: u32,
+    /// Its JPEG quality
+    pub picture_quality: u32,
+}
+
+impl Default for Sending {
+    fn default() -> Self {
+        Sending { zip: false, picture_edge: 640, picture_quality: 60 }
+    }
+}
+
+impl Sending {
+    /// As at first.
+    pub fn is_unset(&self) -> bool {
+        *self == Sending::default()
+    }
 }
 
 /// The entries of the beacon dialog.

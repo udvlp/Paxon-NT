@@ -1,7 +1,52 @@
-//! Fertigstellen: the files or the text made (signed by gpg on a thread of its own) and
+//! Fertigstellen: the files or the text made (signed by gpg or packed on a thread of its own) and
 //! queued one after the other.
 
+use std::io::Read;
+use std::time::SystemTime;
+
 use super::*;
+
+impl ToSend {
+    /// The file `entry` of the list, opened as `file`; `zip`: as ZIP file if that is smaller.
+    fn opened(
+        entry: &FileEntry,
+        mut file: std::fs::File,
+        zip: bool,
+        opts: &Options,
+    ) -> Result<ToSend, SendError> {
+        if zip {
+            let failed = |e| SendError::Open(entry.name(), e);
+            let mut data = Vec::new();
+            file.read_to_end(&mut data).map_err(failed)?;
+            let time = file.metadata().and_then(|m| m.modified()).ok();
+            if let Some(made) = zipped(&entry.name(), &data, time) {
+                return Ok(ToSend::with(entry, made, opts));
+            }
+        }
+        Ok(ToSend { file: sendfile::opened_file(entry, file, opts)?, made: None })
+    }
+
+    /// A file made of `entry`: `data`, sent as `name`, or as ZIP file.
+    fn made(entry: &FileEntry, name: String, data: Arc<[u8]>, zip: bool, opts: &Options) -> ToSend {
+        let packed = if zip { zipped(&name, &data, None) } else { None };
+        ToSend::with(entry, packed.unwrap_or((name, data)), opts)
+    }
+
+    fn with(entry: &FileEntry, made: (String, Arc<[u8]>), opts: &Options) -> ToSend {
+        let file = sendfile::made_file(entry, PathBuf::from(&made.0), opts);
+        ToSend { file, made: Some(made) }
+    }
+}
+
+/// `data` as ZIP file "name.zip", if that is smaller; `time`: the file's.
+fn zipped(name: &str, data: &[u8], time: Option<SystemTime>) -> Option<(String, Arc<[u8]>)> {
+    let time = time
+        .and_then(|t| jiff::ZonedDateTime::try_from(t).ok())
+        .unwrap_or_else(jiff::ZonedDateTime::now);
+    let zip = crate::zip::pack(name, data, time.datetime())?;
+    let name = Path::new(name).with_extension("zip");
+    Some((name.to_string_lossy().into_owned(), zip.into()))
+}
 
 impl App {
     /// Fertigstellen: the history and PGP settings kept, the files (or the text) queued; on
@@ -41,6 +86,7 @@ impl App {
             d.update_files(root);
             d.sending = Some(Sending {
                 files: d.files.iter().cloned().collect(),
+                zip: sendfile::takes_binary(opts.protocol) && ui::checked(root, send::ZIP),
                 opts,
                 sent: Vec::new(),
                 failed: false,
@@ -80,6 +126,16 @@ impl App {
                     None => return Self::send_files_end(cx, id, d),
                 },
             };
+            let path = entry.path.to_string_lossy().to_string();
+            let zip = run.zip && entry.parts.is_none() && entry.size <= crate::zip::MAX_SIZE;
+            // made by the program: nothing to open
+            if let Some(m) = d.made.get(&path).cloned() {
+                let opts = run.opts.clone();
+                self.start_signing(cx, id, move || {
+                    Made::File(path, Ok(ToSend::made(&entry, m.name, m.data, zip, &opts)))
+                });
+                return Flow::Continue;
+            }
             if !checked && let Err(e) = sendfile::check(&entry, &run.opts) {
                 run.failed = true;
                 let text = e.to_string();
@@ -106,15 +162,14 @@ impl App {
                     return Flow::Continue;
                 }
             };
-            let path = entry.path.to_string_lossy().to_string();
             let opts = run.opts.clone();
-            if opts.pgp.is_some() {
+            if zip || opts.pgp.is_some() {
                 self.start_signing(cx, id, move || {
-                    Made::File(path, sendfile::opened_file(&entry, file, &opts))
+                    Made::File(path, ToSend::opened(&entry, file, zip, &opts))
                 });
                 return Flow::Continue;
             }
-            let made = sendfile::opened_file(&entry, file, &opts);
+            let made = ToSend::opened(&entry, file, false, &opts);
             if !self.file_made(forms, cx, id, d, path, made) {
                 return Flow::Continue;
             }
@@ -131,11 +186,19 @@ impl App {
         id: FormId,
         d: &mut SendDialog,
         path: String,
-        made: Result<SendFile, SendError>,
+        made: Result<ToSend, SendError>,
     ) -> bool {
         match made {
-            Ok(file) => {
-                if self.send_file(cx, d.channel, file) {
+            Ok(ToSend { file, made }) => {
+                let queued = match made {
+                    Some((name, data)) if self.model.connected(d.channel) => {
+                        self.send_data(cx, d.channel, file, name, data);
+                        true
+                    }
+                    Some(_) => false,
+                    None => self.send_file(cx, d.channel, file),
+                };
+                if queued {
                     if let Some(run) = d.sending.as_mut() {
                         run.sent.push(path);
                     }

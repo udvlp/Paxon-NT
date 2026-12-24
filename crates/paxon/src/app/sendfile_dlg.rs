@@ -1,9 +1,9 @@
 //! The send wizard with its templates and the choice of parts. Fertigstellen queues the files
 //! on the channel's connection (`App::send_file`); the core makes the jobs.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{Arc, mpsc};
 
 use crate::sendfile::{self, FileEntry, Options, PgpSign, SendError, SendProtocol};
 use paxcore::SendFile;
@@ -26,6 +26,7 @@ use crate::forms::send_file_parts::id as parts;
 use crate::forms::send_file_templates::id as templates;
 
 mod parts_dlg;
+mod picture_dlg;
 mod sending;
 mod templates_dlg;
 
@@ -46,6 +47,8 @@ pub(super) struct SendDialog {
     pub(super) ask_close: bool,
     /// The files of the list, in its order (`update_files`).
     pub(super) files: Vec<FileEntry>,
+    /// What is sent in place of a file of the list: pictures made smaller, by the list's item.
+    pub(super) made: HashMap<String, MadeFile>,
     protocol: SendProtocol,
     /// There is something to send.
     done: bool,
@@ -55,6 +58,16 @@ pub(super) struct SendDialog {
     pgp_asked: Option<mpsc::Receiver<PgpKeys>>,
     /// The files of a Fertigstellen while they are queued.
     sending: Option<Sending>,
+}
+
+/// A file made by the program, in memory.
+#[derive(Clone)]
+pub(super) struct MadeFile {
+    /// Its name as it is sent.
+    pub(super) name: String,
+    pub(super) data: Arc<[u8]>,
+    /// The picture of the clipboard it was made of; None: made of the file in the list.
+    pub(super) pasted: Option<Arc<image::RgbImage>>,
 }
 
 /// What gpg says about itself for the PGP page of the wizard.
@@ -89,8 +102,14 @@ impl PgpKeys {
 /// What is made for a send: a file's path (as the list shows it) and the file to send or the
 /// error, or the typed text to send. Signing waits for gpg (and its passphrase window).
 pub(super) enum Made {
-    File(String, Result<SendFile, SendError>),
+    File(String, Result<ToSend, SendError>),
     Text(Result<SendFile, SendError>),
+}
+
+/// A file to send, with its name and contents if the program made it.
+pub(super) struct ToSend {
+    file: SendFile,
+    made: Option<(String, Arc<[u8]>)>,
 }
 
 /// The files of a Fertigstellen, one after the other: a message about one waits for its
@@ -98,6 +117,8 @@ pub(super) enum Made {
 pub(super) struct Sending {
     files: VecDeque<FileEntry>,
     opts: Options,
+    /// Files go as ZIP if that makes them smaller.
+    zip: bool,
     /// The files queued, as the list shows them.
     sent: Vec<String>,
     /// A file was refused or failed: the dialog stays open with the files not sent.
@@ -305,6 +326,47 @@ impl SendDialog {
                 None => self.files.push(FileEntry::new(PathBuf::from(&name))),
             }
         }
+        let files = &self.files;
+        self.made.retain(|item, _| files.iter().any(|e| e.path.to_string_lossy() == item.as_str()));
+        for e in &mut self.files {
+            if let Some(m) = self.made.get(e.path.to_string_lossy().as_ref())
+                && e.size != m.data.len() as u64
+            {
+                e.size = m.data.len() as u64;
+                e.parts = None;
+            }
+        }
+    }
+
+    /// The bytes that go on the air: the parts chosen of each file.
+    fn size(&self, root: &Control) -> u64 {
+        let kb = Self::part_kb(root).filter(|_| self.binary() && ui::checked(root, send::SPLIT));
+        let sent = |e: &FileEntry| match (&e.parts, kb) {
+            (Some(parts), Some(kb)) => {
+                let part = u64::from(kb) * 1024;
+                let of = |i: usize| e.size.saturating_sub(i as u64 * part).min(part);
+                parts.iter().enumerate().filter(|(_, on)| **on).map(|(i, _)| of(i)).sum()
+            }
+            _ => e.size,
+        };
+        self.files.iter().map(sent).sum()
+    }
+
+    /// The picture selected in the list, if it is the only file selected.
+    fn selected_picture(root: &Control) -> Option<String> {
+        let mut selected = Self::selected_files(root).into_iter();
+        let (Some(i), None) = (selected.next(), selected.next()) else { return None };
+        let item = ui::list_items(root, send::FILES).into_iter().nth(i)?;
+        crate::picture::is_picture(Path::new(&item)).then_some(item)
+    }
+
+    fn selected_files(root: &Control) -> Vec<usize> {
+        root.find(send::FILES)
+            .and_then(|c| match &c.kind {
+                Kind::ListBox(lb) => Some(lists::listbox_selected(lb, &lb.list)),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     /// Adds files to the list, each once ([`sendfile::same_path`]); the entries keep the
@@ -542,6 +604,7 @@ impl App {
             channel: no,
             ask_close: true,
             files: Vec::new(),
+            made: HashMap::new(),
             protocol: SendProtocol::AutoBin,
             done: false,
             pgp_keys: None,
@@ -568,6 +631,7 @@ impl App {
             Err(_) => ui::set_caption(&mut f, send::PGP_INFO, tr!(S::NEED_PGP)),
         }
         ui::set_checked(&mut f, send::SEND_FILES, true);
+        ui::set_checked(&mut f, send::ZIP, self.config.run.history.sending.zip);
         text_wrap(&mut f);
         // the binary mode of the connection, AutoBin without one
         let mode = if self.has_connection(no) {
@@ -723,6 +787,50 @@ impl App {
         }
     }
 
+    /// The bits per second a transfer on `channel` gets: as measured in the last one of this
+    /// connection (true), else half of what its radio channel sends (acknowledgements, keying
+    /// and waiting take the rest); None: not known.
+    fn send_rate(&self, channel: usize) -> Option<(u32, bool)> {
+        let info = self.model.info(channel)?;
+        if info.status == paxcore::ConnStatus::Disconnected {
+            return None;
+        }
+        if let Some(c) = self.model.channel_ui(channel).filter(|c| c.rate > 0) {
+            return Some((c.rate, true));
+        }
+        let device = self.config.devices.get(self.model.ports.device_index(info.port)?)?;
+        let radio = match &device.kind {
+            config::DeviceKind::Soundmodem(s) => s.baudrate,
+            // (the two satellite modes: the slower direction)
+            config::DeviceKind::Aatis(t) if t.baudrate > 9600 || t.baudrate == 1296 => 1200,
+            config::DeviceKind::Aatis(t) => t.baudrate,
+            _ => return None,
+        };
+        Some((radio / 2, false))
+    }
+
+    /// `size` bytes, and how long the `air` bytes they make take on `channel` if that is known
+    /// ("45 kB, etwa 10 min (gemessen: 610 Bit/s)"); `at_most`: they may get fewer.
+    fn size_text(&self, channel: usize, size: u64, air: u64, at_most: bool) -> String {
+        let size = format!("{} kB", size.div_ceil(1024));
+        let Some((rate, measured)) = self.send_rate(channel).filter(|(r, _)| *r > 0) else {
+            return size;
+        };
+        let minutes = air.saturating_mul(8) / u64::from(rate).saturating_mul(60).max(1);
+        let time = match (minutes / 60, minutes % 60) {
+            (0, 0) => tr!(S::TIME_UNDER).to_string(),
+            (h, m) => {
+                let time = if h == 0 { format!("{m} min") } else { format!("{h} h {m} min") };
+                if at_most { tr!(S::TIME_AT_MOST, time) } else { tr!(S::TIME_ABOUT, time) }
+            }
+        };
+        if measured {
+            tr!(S::SIZE_MEASURED, size, time, rate)
+        } else {
+            tr!(S::SIZE_ESTIMATED, size, time)
+        }
+    }
+
     /// The send wizard `id` (`update_send_dialogs`).
     fn update_send_dialog(&self, cx: &mut Context, id: FormId, d: &SendDialog) {
         let channel = d.channel;
@@ -736,6 +844,17 @@ impl App {
         let names = self.queue_names(channel);
         let waiting = self.queue_waiting(channel);
         let Some(root) = cx.get(id) else { return };
+        let zip = sendfile::takes_binary(d.protocol);
+        ui::set_enabled(root, send::ZIP, zip);
+        let size = d.size(root);
+        // 7Plus: 62 bytes in a line of 70 characters
+        let air = if d.protocol == SendProtocol::SevenPlus { size * 70 / 62 } else { size };
+        let text = match d.files.len() {
+            0 => String::new(),
+            _ => self.size_text(channel, size, air, zip && ui::checked(root, send::ZIP)),
+        };
+        ui::set_caption(root, send::SIZE, &text);
+        ui::set_enabled(root, send::SHRINK_PICTURE, SendDialog::selected_picture(root).is_some());
         root.set_caption(&tr!(S::SEND_TITLE, call.as_deref().unwrap_or(tr!(S::NOT_CONNECTED))));
         let page = if call.is_none() {
             2
@@ -816,20 +935,36 @@ impl App {
                 send::REMOVE_FILE => {
                     let root = cx.root();
                     let mut items = ui::list_items(root, send::FILES);
-                    let selected = root
-                        .find(send::FILES)
-                        .and_then(|c| match &c.kind {
-                            Kind::ListBox(lb) => Some(lists::listbox_selected(lb, &lb.list)),
-                            _ => None,
-                        })
-                        .unwrap_or_default();
+                    let selected = SendDialog::selected_files(root);
                     for i in selected.into_iter().rev() {
                         if i < items.len() {
                             items.remove(i);
                         }
                     }
                     ui::set_list_items(root, send::FILES, &items);
+                    d.update_files(root);
                     d.done = !items.is_empty();
+                }
+                send::SHRINK_PICTURE => {
+                    if let Some(item) = SendDialog::selected_picture(cx.root()) {
+                        let pasted = d.made.get(&item).and_then(|m| m.pasted.clone());
+                        self.open_picture(forms, cx, id, item, pasted);
+                    }
+                }
+                send::PASTE_PICTURE => {
+                    let picture = self.ui.host.clipboard_image();
+                    let picture = picture.and_then(|(w, h, p)| crate::picture::from_rgba(w, h, p));
+                    let Some(picture) = picture else {
+                        let text = tr!(S::NO_PICTURE);
+                        self.ask(forms, cx, "Paxon", text, &[Button::Ok], no_answer);
+                        return Flow::Continue;
+                    };
+                    let at = jiff::ZonedDateTime::now().strftime("%Y-%m-%d %H-%M-%S");
+                    let item = format!("{} {at}.jpg", tr!(S::PICTURE_NAME));
+                    self.open_picture(forms, cx, id, item, Some(Arc::new(picture)));
+                }
+                send::ZIP => {
+                    self.config.run.history.sending.zip = ui::checked(cx.root(), send::ZIP)
                 }
                 send::TEXT_WORD_WRAP => text_wrap(cx.root()),
                 send::SPLIT => {

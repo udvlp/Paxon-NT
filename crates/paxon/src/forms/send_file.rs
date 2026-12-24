@@ -37,6 +37,10 @@ pub mod id {
     pub const FILES: &str = "files";
     pub const ADD_FILE: &str = "add_file";
     pub const REMOVE_FILE: &str = "remove_file";
+    pub const SHRINK_PICTURE: &str = "shrink_picture";
+    pub const PASTE_PICTURE: &str = "paste_picture";
+    pub const ZIP: &str = "zip";
+    pub const SIZE: &str = "size";
     pub const TEXT_PAGE: &str = "text_page";
     pub const TEXT_GROUP: &str = "text_group";
     pub const TEXT: &str = "text";
@@ -110,7 +114,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             },
             placement: Placement::CenterOnOwner,
-            min_width: 375,
+            min_width: 475,
             min_height: 345,
             key_preview: true,
             ..Default::default()
@@ -246,17 +250,36 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..Default::default()
                         }),
                     )
-                    .at(12, 18, 448, 242)
+                    .at(12, 18, 448, 197)
                     .anchors(Anchors::ALL)
                     .tab(0),
                     button(id::ADD_FILE, tr(t::ADD_FILE))
-                        .at(12, 265, 79, 23)
+                        .at(12, 220, 79, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(1),
                     button(id::REMOVE_FILE, tr(t::REMOVE_FILE))
-                        .at(96, 265, 79, 23)
+                        .at(96, 220, 79, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(2),
+                    // not in Paxon 3: pictures, ZIP and how long it takes
+                    button(id::SHRINK_PICTURE, tr(t::SHRINK_PICTURE))
+                        .at(180, 220, 132, 23)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .disabled()
+                        .tab(3),
+                    button(id::PASTE_PICTURE, tr(t::PASTE_PICTURE))
+                        .at(317, 220, 132, 23)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .tab(4),
+                    check(id::ZIP, tr(t::ZIP))
+                        .at(12, 250, 437, 17)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .tab(5),
+                    label(id::SIZE, String::new())
+                        .transparent()
+                        .no_accel()
+                        .at(12, 274, 448, 13)
+                        .anchors(anchor::LEFT_RIGHT_BOTTOM),
                 ])]),
             ctl(
                 id::TEXT_PAGE,

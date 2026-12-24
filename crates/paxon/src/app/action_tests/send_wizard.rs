@@ -627,3 +627,218 @@ fn templates_remove_focuses_the_list() {
     r.click(t, templates::REMOVE);
     assert!(r.root(t).find(templates::TEMPLATES).unwrap().ui.focused);
 }
+
+/// Events until `done`, for what a thread of the program works out.
+#[track_caller]
+fn wait(r: &mut Rig, done: impl Fn(&mut Rig) -> bool) {
+    let main = r.main;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !done(r) {
+        assert!(std::time::Instant::now() < end, "too long: {}", std::panic::Location::caller());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        r.event(main, AppEvent::Wake);
+    }
+}
+
+/// The files a wizard has sent through an upload: the names, the contents, the source the
+/// core is told in the end.
+fn uploaded(r: &mut Rig) -> Vec<(String, Vec<u8>)> {
+    let mut files = Vec::new();
+    for c in r.core.take_sent() {
+        if let Command::Upload { request, name, offset, data, last, .. } = c {
+            assert!(offset == 0 && last, "one piece");
+            let path = format!("/uploads/{name}");
+            files.push((name, data));
+            r.core(CoreEvent::Uploaded { request, path, error: String::new() });
+        }
+    }
+    files
+}
+
+/// A picture of the list is sent smaller, the file itself stays as it is; one of the
+/// clipboard gets into the list, too.
+#[test]
+fn a_picture_is_sent_smaller() {
+    use crate::forms::message_box::id as msg_box;
+    use crate::forms::send_file_picture::id as picture;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("picture");
+    let photo = dir.join("Foto.png");
+    let pixels = image::RgbImage::from_fn(1200, 900, |x, y| {
+        image::Rgb([(x / 5) as u8, (y / 4) as u8, ((x ^ y) % 256) as u8])
+    });
+    pixels.save(&photo).unwrap();
+    let original = std::fs::read(&photo).unwrap();
+    let text = dir.join("a.txt");
+    std::fs::write(&text, "x").unwrap();
+    r.calls.borrow_mut().files = vec![photo.clone(), text.clone()];
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    let select = |r: &mut Rig, name: &str| {
+        let i = ui::list_items(r.root(w), send::FILES).iter().position(|f| f.ends_with(name));
+        if let Kind::ListBox(lb) = &mut r.root(w).find_mut(send::FILES).unwrap().kind {
+            lb.list.marked = i.into_iter().collect();
+        }
+        r.event(w, AppEvent::Control(Event::Change(send::FILES.into())));
+        ui::enabled(r.root(w), send::SHRINK_PICTURE)
+    };
+    assert!(!select(&mut r, "a.txt"));
+    assert!(select(&mut r, "Foto.png"));
+    r.click(w, send::SHRINK_PICTURE);
+    let d = r.form(picture::FORM);
+    assert!(!ui::enabled(r.root(d), picture::OK));
+    wait(&mut r, |r| ui::enabled(r.root(d), picture::OK));
+    let caption = |r: &mut Rig, f, n: &str| r.root(f).find(n).unwrap().caption().to_string();
+    assert_eq!(caption(&mut r, d, picture::ORIGINAL), "Foto.png: 1200 x 900 Pixel");
+    assert!(caption(&mut r, d, picture::RESULT).starts_with("640 x 480 Pixel, "));
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        r.root(d).render(&fonts).save_png(Path::new(&dir).join("picture.png")).unwrap();
+    }
+    // smaller still
+    crate::controls::set_selected(r.root(d), picture::EDGE, Some(1));
+    r.event(d, AppEvent::Control(Event::Change(picture::EDGE.into())));
+    assert!(!ui::enabled(r.root(d), picture::OK));
+    wait(&mut r, |r| ui::enabled(r.root(d), picture::OK));
+    assert!(caption(&mut r, d, picture::RESULT).starts_with("320 x 240 Pixel, "));
+    r.click(d, picture::OK);
+    assert!(r.h.find(picture::FORM).is_none());
+    assert_eq!(r.app.config.run.history.sending.picture_edge, 320);
+
+    // the clipboard: empty, then a picture
+    r.click(w, send::PASTE_PICTURE);
+    let m = r.form(msg_box::FORM);
+    r.close(m, DialogResult::Ok);
+    r.calls.borrow_mut().clipboard_image = Some((2, 1, vec![9, 9, 9, 255, 0, 0, 0, 0]));
+    r.click(w, send::PASTE_PICTURE);
+    let d = r.form(picture::FORM);
+    wait(&mut r, |r| ui::enabled(r.root(d), picture::OK));
+    r.click(d, picture::OK);
+    let items = ui::list_items(r.root(w), send::FILES);
+    assert_eq!(items.len(), 3);
+    assert!(items.iter().any(|i| i.starts_with("Bild 20") && i.ends_with(".jpg")), "{items:?}");
+    // it can be made anew
+    assert!(select(&mut r, ".jpg"));
+    r.click(w, send::SHRINK_PICTURE);
+    let d = r.form(picture::FORM);
+    wait(&mut r, |r| ui::enabled(r.root(d), picture::OK));
+    r.close(d, DialogResult::Cancel);
+
+    r.core.take_sent();
+    r.click(w, send::DONE);
+    let mut files = Vec::new();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while r.h.find(send::FORM).is_some() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let main = r.main;
+        r.event(main, AppEvent::Wake);
+    }
+    let sent = r.core.take_sent();
+    let own = |c: &Command| {
+        matches!(c, Command::SendFile { file: paxcore::SendFile {
+            source: paxcore::SendSource::File { path, .. }, .. }, .. } if *path == text)
+    };
+    assert_eq!(sent.iter().filter(|c| own(c)).count(), 1, "the text file as it is");
+    r.core.sent.lock().unwrap().extend(sent);
+    files.extend(uploaded(&mut r));
+    files.sort();
+    assert_eq!(files.len(), 2);
+    assert!(files[0].0.starts_with("Bild 20") && files[1].0 == "Foto.jpg");
+    assert_eq!(&files[1].1[..2], [0xFF, 0xD8]);
+    // once they are with the core they are queued from there
+    let queued = r.core.take_sent().into_iter().filter(|c| {
+        matches!(c, Command::SendFile { file: paxcore::SendFile {
+            source: paxcore::SendSource::File { path, .. }, .. }, .. }
+            if path.starts_with("/uploads"))
+    });
+    assert_eq!(queued.count(), 2);
+    assert!(std::fs::read(&photo).unwrap() == original, "the file stays as it is");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Files go as ZIP where that makes them smaller, with a protocol for any file.
+#[test]
+fn files_are_packed_if_they_get_smaller() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("zip");
+    let (big, small) = (dir.join("Liste.txt"), dir.join("b.bin"));
+    std::fs::write(&big, "DB0XYZ Paxon\r\n".repeat(1000)).unwrap();
+    std::fs::write(&small, [1, 2, 3]).unwrap();
+    r.calls.borrow_mut().files = vec![big, small.clone()];
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    ui::set_checked(r.root(w), send::PROTOCOL_AUTOBIN, false);
+    ui::set_checked(r.root(w), send::PROTOCOL_TEXT, true);
+    r.click(w, send::PROTOCOL_TEXT);
+    assert!(!ui::enabled(r.root(w), send::ZIP));
+    ui::set_checked(r.root(w), send::PROTOCOL_TEXT, false);
+    ui::set_checked(r.root(w), send::PROTOCOL_AUTOBIN, true);
+    r.click(w, send::PROTOCOL_AUTOBIN);
+    assert!(ui::enabled(r.root(w), send::ZIP));
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    ui::set_checked(r.root(w), send::ZIP, true);
+    r.click(w, send::ZIP);
+    assert!(r.app.config.run.history.sending.zip);
+    r.core.take_sent();
+    r.click(w, send::DONE);
+    wait(&mut r, |r| r.h.find(send::FORM).is_none());
+    let sent = r.core.take_sent();
+    let own = sent.iter().any(|c| {
+        matches!(c, Command::SendFile { file: paxcore::SendFile {
+            source: paxcore::SendSource::File { path, .. }, .. }, .. } if *path == small)
+    });
+    assert!(own, "{sent:?}");
+    r.core.sent.lock().unwrap().extend(sent);
+    let files = uploaded(&mut r);
+    assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["Liste.zip"]);
+    assert_eq!(&files[0].1[..4], b"PK\x03\x04");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// How long the files take: from the last transfer of the connection, else from the radio
+/// channel's rate, else not told.
+#[test]
+fn the_send_wizard_tells_how_long_it_takes() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("time");
+    let a = dir.join("a.bin");
+    std::fs::write(&a, vec![7u8; 45_000]).unwrap();
+    r.calls.borrow_mut().files = vec![a];
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    let size = |r: &mut Rig| r.root(w).find(send::SIZE).unwrap().caption().to_string();
+    assert_eq!(size(&mut r), "");
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    assert_eq!(size(&mut r), "44 kB");
+    let sound = config::SoundmodemSettings { baudrate: 1200, ..Default::default() };
+    r.app.config.devices = vec![config::Device::new(config::DeviceKind::Soundmodem(sound))];
+    let port = r.app.model.info(1).unwrap().port;
+    r.app.model.ports.devices = vec![port];
+    r.connect(1, "DB0XYZ");
+    assert_eq!(size(&mut r), "44 kB, etwa 10 min (geschätzt)");
+    let progress = |bytes, baud| {
+        let p = paxcore::TransferProgress { bytes, baud, total: 9000, ..Default::default() };
+        CoreEvent::Transfer { channel: ch(1), progress: Some(p) }
+    };
+    r.core(progress(500, 9999));
+    assert_eq!(size(&mut r), "44 kB, etwa 10 min (geschätzt)");
+    r.core(progress(5000, 60));
+    assert_eq!(size(&mut r), "44 kB, etwa 1 h 40 min (gemessen: 60 Bit/s)");
+    ui::set_checked(r.root(w), send::ZIP, true);
+    r.click(w, send::ZIP);
+    assert_eq!(size(&mut r), "44 kB, höchstens 1 h 40 min (gemessen: 60 Bit/s)");
+    r.core(progress(5000, 90_000));
+    assert_eq!(size(&mut r), "44 kB, unter 1 min (gemessen: 90000 Bit/s)");
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        r.root(w).render(&fonts).save_png(Path::new(&dir).join("send.png")).unwrap();
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

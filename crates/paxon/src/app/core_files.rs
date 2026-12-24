@@ -30,7 +30,7 @@ struct Upload {
     channel: usize,
     file: SendFile,
     name: String,
-    source: File,
+    source: Box<dyn Read>,
     size: u64,
     offset: u64,
     upload: u64,
@@ -353,18 +353,37 @@ impl App {
                 return true;
             }
         };
-        self.files.next_upload += 1;
-        let upload = Upload {
-            channel,
-            file: file.clone(),
-            name,
-            source,
-            size,
-            offset: 0,
-            upload: self.files.next_upload,
-        };
-        self.next_piece(cx, upload);
+        self.upload(cx, channel, file.clone(), name, Box::new(source), size);
         true
+    }
+
+    /// Puts `file` into the send queue of the channel, its contents `data` made by the window
+    /// and uploaded to the core first (also one on this computer: it keeps the file until it
+    /// is sent).
+    pub(super) fn send_data(
+        &mut self,
+        cx: &mut Context,
+        channel: usize,
+        file: SendFile,
+        name: String,
+        data: std::sync::Arc<[u8]>,
+    ) {
+        let size = data.len() as u64;
+        self.upload(cx, channel, file, name, Box::new(std::io::Cursor::new(data)), size);
+    }
+
+    fn upload(
+        &mut self,
+        cx: &mut Context,
+        channel: usize,
+        file: SendFile,
+        name: String,
+        source: Box<dyn Read>,
+        size: u64,
+    ) {
+        self.files.next_upload += 1;
+        let upload = self.files.next_upload;
+        self.next_piece(cx, Upload { channel, file, name, source, size, offset: 0, upload });
     }
 
     /// Sends the next piece of `u`.

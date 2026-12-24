@@ -41,6 +41,7 @@ pub mod remote_commands;
 pub mod remote_settings;
 pub mod send_file;
 pub mod send_file_parts;
+pub mod send_file_picture;
 pub mod send_file_templates;
 pub mod settings;
 pub mod shared;
@@ -110,6 +111,7 @@ pub const ALL: &[(&str, Build)] = &[
     (flexnet_device::id::FORM, flexnet_device::build),
     (follow::id::FORM, follow::build),
     (beacon::id::FORM, beacon::build),
+    (send_file_picture::id::FORM, send_file_picture::build),
     (general::id::FORM, general::build),
     (hostmode_device::id::FORM, hostmode_device::build),
     (info::id::FORM, info::build),

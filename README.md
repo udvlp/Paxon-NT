@@ -58,7 +58,12 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 **File transfer**
 
-* Send: AutoBIN, DIDADIT, text
+* Send: AutoBIN, DIDADIT, text. The send dialog tells how long the files take, from the rate of
+  the last transfer on the connection, else from that of the radio channel where Paxon knows it
+  (soundmodem, AATiS modems)
+* Pictures are made smaller before they are sent, with a preview, their size and the time they
+  take; a picture on the clipboard can be sent, too. The original stays as it is. Files go as ZIP
+  if you like, where that makes them smaller
 * Receive: AutoBIN, DIDADIT, 7Plus, GoText; received files go to the Downloads folder,
   those of a service without one to `received` in its data folder
 * 7Plus is decoded as soon as all parts are there, lines with one wrong character are

@@ -29,7 +29,9 @@ stationdb.workspace = true
 transfer.workspace = true
 jiff.workspace = true
 dirs.workspace = true
+flate2.workspace = true
 getrandom.workspace = true
+image.workspace = true
 # The console buffers as files mapped into memory (they survive a crash).
 memmap2 = "0.9"
 # The system's file dialogs.

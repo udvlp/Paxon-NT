@@ -200,6 +200,7 @@ pub fn from_registry_tree(source: &RegKey) -> Config {
         send_text_before: h.string_or_empty("SendTextBefore"),
         send_text_after: h.string_or_empty("SendTextAfter"),
         beacon: Default::default(),
+        sending: Default::default(),
     };
 
     // templates: \Templates\SendTextBefore and SendTextAfter (before 3.0 \Vorlagen\…): values

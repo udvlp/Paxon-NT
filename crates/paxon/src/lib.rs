@@ -22,6 +22,7 @@ pub mod forms;
 pub mod instance;
 pub mod os;
 pub mod pcapng;
+pub mod picture;
 #[cfg(target_os = "macos")]
 mod quit;
 pub mod resources;
@@ -29,6 +30,7 @@ pub mod selftest;
 pub mod settings_form;
 pub mod sound_scheme;
 pub mod status_text;
+pub mod zip;
 
 // The core's side lives in paxon-core; its modules keep their paths here.
 pub use paxon_core::{

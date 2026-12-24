@@ -237,6 +237,11 @@ impl App {
                     {
                         c.link = None;
                     }
+                    if info.status == ConnStatus::Disconnected
+                        && let Some(c) = self.model.channel_ui_mut(no)
+                    {
+                        c.rate = 0;
+                    }
                     if let Some(slot) = self.model.info_mut(no) {
                         *slot = info;
                     }

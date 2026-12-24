@@ -32,6 +32,12 @@ impl SystemClipboard {
         }
         self.0.as_mut()
     }
+
+    /// The picture on the clipboard: width, height and its pixels as RGBA, row by row.
+    pub fn get_image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
+        let i = self.board()?.get_image().ok()?;
+        Some((i.width, i.height, i.bytes.into_owned()))
+    }
 }
 
 impl Clipboard for SystemClipboard {

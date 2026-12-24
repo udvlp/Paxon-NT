@@ -220,6 +220,7 @@ impl App {
                 self.connection_changed_edit_actions(cx, before);
                 self.signed(forms, cx);
                 self.send_pgp_answered(cx);
+                self.picture_answered(cx);
                 self.connect_failed(forms, cx);
                 self.updates_wake(forms, cx);
                 self.core_updates_wake(forms, cx);

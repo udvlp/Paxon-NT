@@ -231,8 +231,19 @@ pub fn opened_file(
         let data = sign(&data, pgp)?;
         return Ok(opts.file(SendSource::Data { name, data }, SendProtocol::Text));
     }
-    let source = SendSource::File { path: entry.path.clone(), parts: entry.parts.clone() };
-    Ok(opts.file(source, opts.protocol))
+    Ok(made_file(entry, entry.path.clone(), opts))
+}
+
+/// The file to send for `entry` from `path`, a file made of it (`path` only its name while it
+/// is not with the core yet).
+pub fn made_file(entry: &FileEntry, path: PathBuf, opts: &Options) -> SendFile {
+    let source = SendSource::File { path, parts: entry.parts.clone() };
+    opts.file(source, opts.protocol)
+}
+
+/// Whether the protocol sends any file as it is: only then a ZIP file makes sense.
+pub fn takes_binary(protocol: SendProtocol) -> bool {
+    matches!(protocol, SendProtocol::AutoBin | SendProtocol::Didadit | SendProtocol::SevenPlus)
 }
 
 /// The jobs that send `file`: data as it is; a file opened now (others may only read it

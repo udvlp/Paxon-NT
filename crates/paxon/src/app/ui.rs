@@ -37,6 +37,8 @@ pub trait Host {
     fn core_tryer(&mut self, choice: &crate::link::CoreChoice) -> super::core_dlg::Tryer;
     /// The text on the clipboard (an access line copied there).
     fn clipboard_text(&mut self) -> Option<String>;
+    /// The picture on the clipboard: width, height and its pixels as RGBA.
+    fn clipboard_image(&mut self) -> Option<(usize, usize, Vec<u8>)>;
 }
 
 /// The real system (`crate::os`).
@@ -85,6 +87,10 @@ impl Host for System {
     fn clipboard_text(&mut self) -> Option<String> {
         use widgets::edit::Clipboard;
         widgets::edit::SystemClipboard::default().get()
+    }
+
+    fn clipboard_image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
+        widgets::edit::SystemClipboard::default().get_image()
     }
 }
 

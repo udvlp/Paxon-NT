@@ -43,6 +43,8 @@ pub(super) struct ChannelUi {
     pub(super) log: Option<(PathBuf, File)>,
     /// The transfer running, as last reported.
     pub(super) progress: Option<TransferProgress>,
+    /// The bits per second of the last transfer on this connection; 0: none yet.
+    pub(super) rate: u32,
     /// A protocol runs on the connection (it can be cancelled).
     pub(super) busy: bool,
     /// The connection's send queue as the core last reported it: the file being sent (until
@@ -657,6 +659,10 @@ impl App {
             CoreEvent::Transfer { channel, progress } => {
                 if let Some(c) = self.model.channel_ui_mut(channel.get()) {
                     c.progress = progress.clone();
+                    // (the first bytes say little about the rate)
+                    if let Some(p) = progress.as_ref().filter(|p| p.baud > 0 && p.bytes >= 1024) {
+                        c.rate = p.baud;
+                    }
                 }
             }
             CoreEvent::LinkStats { channel, stats, .. } => {

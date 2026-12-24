@@ -70,6 +70,8 @@ pub(super) struct Calls {
     pub(super) tried: Vec<crate::link::CoreChoice>,
     /// The text on the clipboard.
     pub(super) clipboard: Option<String>,
+    /// The picture on it.
+    pub(super) clipboard_image: Option<(usize, usize, Vec<u8>)>,
 }
 
 pub(super) struct Fake(Rc<RefCell<Calls>>);
@@ -135,6 +137,10 @@ impl Host for Fake {
 
     fn clipboard_text(&mut self) -> Option<String> {
         self.0.borrow().clipboard.clone()
+    }
+
+    fn clipboard_image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
+        self.0.borrow().clipboard_image.clone()
     }
 }
 
