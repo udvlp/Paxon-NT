@@ -83,13 +83,29 @@ impl Timer {
     }
 }
 
+/// The information field of an I frame and its PID.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Info {
+    pub(super) pid: u8,
+    pub(super) data: Vec<u8>,
+}
+
+impl Info {
+    pub(super) fn text(data: Vec<u8>) -> Info {
+        Info { pid: PID_TEXT, data }
+    }
+}
+
 pub(super) struct Link {
     pub(super) handle: u32,
+    /// A link of the node ([`Engine::set_node_calls`]): every PID goes to the host.
+    pub(super) node: bool,
     pub(super) state: State,
     pub(super) phase: Phase,
     pub(super) my: Callsign,
     pub(super) peer: Callsign,
-    /// Towards the other station.
+    /// Towards the other station, with the H bits our frames carry: none but on a link of the
+    /// node, whose frames start at its place in the path.
     pub(super) via: Vec<Digi>,
     pub(super) vs: u8,
     pub(super) vr: u8,
@@ -117,9 +133,9 @@ pub(super) struct Link {
     pub(super) rs_type: Option<Supervisory>,
     pub(super) frmr: [u8; 3],
     /// I frames: the unacknowledged ones first, then the unsent.
-    pub(super) send_list: VecDeque<Vec<u8>>,
+    pub(super) send_list: VecDeque<Info>,
     /// Received, not yet passed to the host.
-    pub(super) rcvd_list: VecDeque<Vec<u8>>,
+    pub(super) rcvd_list: VecDeque<Info>,
     /// Frame collector: I frames received out of sequence (info and PID) by N(S).
     pub(super) coll: Vec<Option<(Vec<u8>, u8)>>,
     /// Fingerprint of the last I frame taken with this N(S) (0: none): a repeated old frame
@@ -175,6 +191,7 @@ impl Link {
     pub(super) fn new(my: Callsign, peer: Callsign, via: Vec<Digi>) -> Link {
         Link {
             handle: 0,
+            node: false,
             state: State::Disconnected,
             phase: Phase::Host,
             my,
@@ -226,6 +243,13 @@ impl Link {
             i_received: 0,
             rejects: 0,
         }
+    }
+
+    /// The digipeater of the path in whose place we send, if any: the other station's frames
+    /// reach us when it is that one's turn to repeat them. With the two calls it names the
+    /// link.
+    pub(super) fn through(&self) -> Option<Callsign> {
+        self.via.iter().rev().find(|d| d.repeated).map(|d| d.call)
     }
 
     /// Counts the I frame at `i` in `send_list` going out: again if it has gone out before.

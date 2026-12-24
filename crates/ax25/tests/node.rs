@@ -1,0 +1,346 @@
+//! What the engine does for a node: links under the calls of others, connects through the node,
+//! frames of any PID, frames to repeat on another port.
+
+use ax25::{
+    Callsign, ConnectError, Control, Digi, Engine, Event, EventKind, Frame, FrameKind, PID_TEXT,
+    Params, Reason, State, Unnumbered, Version, via_to_string,
+};
+
+const NODE: &str = "DB0NOD";
+const CALLER: &str = "DG1FAZ-1";
+const FAR: &str = "DB0TST";
+
+fn call(s: &str) -> Callsign {
+    Callsign::parse(s).unwrap()
+}
+
+/// The digipeaters "A* B* C": each with a star has repeated.
+fn via(s: &str) -> Vec<Digi> {
+    s.split_whitespace()
+        .map(|w| Digi { call: call(w.trim_end_matches('*')), repeated: w.ends_with('*') })
+        .collect()
+}
+
+fn marks(via: &[Digi]) -> String {
+    let all: Vec<String> =
+        via.iter().map(|d| format!("{}{}", d.call, if d.repeated { "*" } else { "" })).collect();
+    all.join(" ")
+}
+
+fn engine(own: &str, p: Params) -> Engine {
+    let mut e = Engine::new();
+    e.set_params(Params { irtt: 500, t2: 100, ..p });
+    e.set_own_calls(&[own]);
+    e
+}
+
+fn node_port() -> Engine {
+    let mut e = Engine::new();
+    e.set_params(Params { irtt: 500, t2: 100, ..Params::default() });
+    e.set_node_calls(&[call(NODE)]);
+    e
+}
+
+fn frame(src: &str, dest: &str, path: &str, control: impl Into<Control>, pf: bool) -> Frame {
+    Frame {
+        src: call(src),
+        dest: call(dest),
+        via: via(path),
+        control: control.into(),
+        pf,
+        cmd: true,
+        v2: true,
+        ..Frame::default()
+    }
+}
+
+fn sent(e: &mut Engine) -> Vec<Frame> {
+    e.process();
+    e.take_outbox().iter().map(|f| Frame::decode(f).unwrap()).collect()
+}
+
+fn incoming(e: &mut Engine) -> Option<(u32, String, String, String)> {
+    e.take_events().into_iter().find_map(|ev| match ev.kind {
+        EventKind::NodeIncoming { my, peer, via } => {
+            Some((ev.handle, my.to_string(), peer.to_string(), marks(&via)))
+        }
+        EventKind::Incoming => panic!("a connect for the program"),
+        _ => None,
+    })
+}
+
+/// Hands the frames of `a` and `b` to each other for `ms`; the events of both.
+fn run(a: &mut Engine, b: &mut Engine, ms: u32) -> (Vec<Event>, Vec<Event>) {
+    let (mut ea, mut eb) = (Vec::new(), Vec::new());
+    for _ in 0..ms / 10 {
+        a.advance(10);
+        b.advance(10);
+        a.process();
+        b.process();
+        for f in a.take_outbox() {
+            b.input(&f);
+        }
+        for f in b.take_outbox() {
+            a.input(&f);
+        }
+        ea.extend(a.take_events());
+        eb.extend(b.take_events());
+    }
+    (ea, eb)
+}
+
+#[test]
+fn a_connect_through_the_node_waits_for_it() {
+    let mut e = node_port();
+    // one digipeater before the node, one after it
+    let sabm = frame(CALLER, FAR, "DB0AAA* DB0NOD DB0ZZZ", Unnumbered::Sabm, true);
+    e.input(&sabm.encode());
+    let (h, my, peer, back) = incoming(&mut e).unwrap();
+    assert_eq!((my.as_str(), peer.as_str()), (FAR, CALLER));
+    assert_eq!(back, "DB0ZZZ* DB0NOD* DB0AAA");
+    // no answer before the node has decided, nor for a repeated SABM
+    e.input(&sabm.encode());
+    assert!(sent(&mut e).is_empty());
+    assert!(incoming(&mut e).is_none());
+
+    e.accept(h);
+    let ua = &sent(&mut e)[0];
+    assert_eq!((ua.kind(), ua.pf), (FrameKind::UA, true));
+    assert_eq!((ua.src, ua.dest), (call(FAR), call(CALLER)));
+    assert_eq!(marks(&ua.via), "DB0ZZZ* DB0NOD* DB0AAA");
+    assert_eq!(via_to_string(&ua.via, true), "DB0ZZZ DB0NOD* DB0AAA");
+
+    // the answers to frames of the caller take the same way, and so do our own frames
+    let mut i = frame(CALLER, FAR, "DB0AAA* DB0NOD DB0ZZZ", Control::I { ns: 0, nr: 0 }, true);
+    i.pid = 0xCF;
+    i.info = b"net".to_vec();
+    e.input(&i.encode());
+    assert!(e.send_info(h, PID_TEXT, b"back".to_vec()));
+    let out = sent(&mut e);
+    assert_eq!(out.iter().map(Frame::kind).collect::<Vec<_>>(), [FrameKind::RR, FrameKind::I]);
+    for f in &out {
+        assert_eq!(marks(&f.via), "DB0ZZZ* DB0NOD* DB0AAA");
+    }
+    let got: Vec<EventKind> = e.take_events().into_iter().map(|e| e.kind).collect();
+    assert_eq!(got, [EventKind::NodeData { pid: 0xCF, data: b"net".to_vec() }]);
+}
+
+#[test]
+fn a_refused_connect_through_the_node_gets_a_dm() {
+    let mut e = node_port();
+    e.input(&frame(CALLER, FAR, NODE, Unnumbered::Sabm, true).encode());
+    let (h, ..) = incoming(&mut e).unwrap();
+    e.refuse(h, true);
+    let dm = &sent(&mut e)[0];
+    assert_eq!((dm.kind(), marks(&dm.via).as_str()), (FrameKind::DM, "DB0NOD*"));
+    assert!(e.link_info(h).is_none());
+}
+
+#[test]
+fn both_halves_under_the_calls_of_the_stations() {
+    // the caller and the destination are ordinary stations, each on a port of the node
+    let mut a = engine(CALLER, Params::default());
+    let mut b = engine(FAR, Params::default());
+    let (mut near, mut far) = (node_port(), node_port());
+    let ha = a.connect(CALLER, "DB0TST via DB0NOD").unwrap();
+    let (_, ev) = run(&mut a, &mut near, 100);
+    let (hn, my, peer) = ev
+        .into_iter()
+        .find_map(|e| match e.kind {
+            EventKind::NodeIncoming { my, peer, .. } => Some((e.handle, my, peer)),
+            _ => None,
+        })
+        .unwrap();
+
+    let hf = far.connect_as(peer, my, via("DB0NOD*")).unwrap();
+    let (_, ev) = run(&mut far, &mut b, 100);
+    let path: Vec<_> = ev.iter().filter(|e| e.kind == EventKind::Incoming).collect();
+    assert_eq!(path[0].path, "DG1FAZ-1 DB0NOD", "the destination sees the caller");
+    let hb = path[0].handle;
+    b.accept(hb);
+    let (ev, _) = run(&mut far, &mut b, 100);
+    assert!(ev.iter().any(|e| e.handle == hf && e.kind == EventKind::Connected));
+
+    // only now the caller gets its UA
+    assert_eq!(a.link_info(ha).unwrap().state, State::LinkSetup);
+    near.accept(hn);
+    let (ev, _) = run(&mut a, &mut near, 100);
+    assert!(ev.iter().any(|e| e.kind == EventKind::Connected));
+
+    // both ways
+    a.send_data(ha, b"to the destination");
+    let (_, ev) = run(&mut a, &mut near, 500);
+    let data = EventKind::NodeData { pid: PID_TEXT, data: b"to the destination".to_vec() };
+    assert!(ev.iter().any(|e| e.handle == hn && e.kind == data));
+    assert!(far.send_info(hf, PID_TEXT, b"to the destination".to_vec()));
+    b.send_data(hb, b"to the caller");
+    let (ev_far, ev_b) = run(&mut far, &mut b, 500);
+    assert!(ev_b.iter().any(|e| e.kind == EventKind::Data(b"to the destination".to_vec())));
+    let data = EventKind::NodeData { pid: PID_TEXT, data: b"to the caller".to_vec() };
+    assert!(ev_far.iter().any(|e| e.handle == hf && e.kind == data));
+
+    // the destination ends the link
+    b.disconnect(hb, true);
+    let (ev, _) = run(&mut far, &mut b, 500);
+    assert!(ev.iter().any(|e| e.handle == hf && e.kind == EventKind::Disconnected(Reason::Normal)));
+    assert!(far.link_info(hf).is_none());
+}
+
+#[test]
+fn node_links_and_the_programs_own_do_not_mix() {
+    // the program is connected to the caller under the call the caller also reaches through
+    // the node
+    let mut e = node_port();
+    e.set_own_calls(&[FAR]);
+    e.input(&frame(CALLER, FAR, "", Unnumbered::Sabm, true).encode());
+    let ev = e.take_events();
+    assert_eq!(ev[0].kind, EventKind::Incoming);
+    let direct = ev[0].handle;
+    e.accept(direct);
+    e.input(&frame(CALLER, FAR, NODE, Unnumbered::Sabm, true).encode());
+    let (through, ..) = incoming(&mut e).unwrap();
+    e.accept(through);
+    e.take_outbox();
+
+    for (path, data) in [("", b"direct"), (NODE, b"by way")] {
+        let mut i = frame(CALLER, FAR, path, Control::I { ns: 0, nr: 0 }, false);
+        i.pid = PID_TEXT;
+        i.info = data.to_vec();
+        e.input(&i.encode());
+    }
+    e.process();
+    let got: Vec<(u32, EventKind)> =
+        e.take_events().into_iter().map(|e| (e.handle, e.kind)).collect();
+    let by_way = EventKind::NodeData { pid: PID_TEXT, data: b"by way".to_vec() };
+    assert_eq!(got, [(direct, EventKind::Data(b"direct".to_vec())), (through, by_way)]);
+
+    // each pair of calls once per way
+    let (my, peer) = (call(FAR), call(CALLER));
+    assert_eq!(e.connect(FAR, CALLER), Err(ConnectError::Exists));
+    assert_eq!(e.connect_as(my, peer, via("DB0NOD*")), Err(ConnectError::Exists));
+    assert!(e.connect_as(my, peer, via("DB0NOD-1*")).is_ok());
+    assert_eq!(e.connect_as(my, my, Vec::new()), Err(ConnectError::BadCall));
+    // only the program's link is kept across a restart
+    assert!(e.link_snapshot(direct).is_some());
+    assert!(e.link_snapshot(through).is_none());
+}
+
+#[test]
+fn a_link_to_the_node_carries_every_pid() {
+    // Y 0: the program takes no links, the node does
+    let mut e = node_port();
+    e.set_params(Params { max_links: 0, ..*e.params() });
+    let mut peer = Engine::new();
+    peer.set_params(*node_port().params());
+    let h = peer.connect_as(call("DB0ABC"), call(NODE), Vec::new()).unwrap();
+    let (_, ev) = run(&mut peer, &mut e, 100);
+    let hn = ev[0].handle;
+    assert!(matches!(ev[0].kind, EventKind::NodeIncoming { my, .. } if my == call(NODE)));
+    e.accept(hn);
+    run(&mut peer, &mut e, 100);
+    let frames = [(0xCE, &b"0 1\r"[..]), (0xCF, b""), (PID_TEXT, b"text"), (0xCC, b"\x45")];
+    for (pid, data) in frames {
+        assert!(peer.send_info(h, pid, data.to_vec()));
+    }
+    let (_, ev) = run(&mut peer, &mut e, 2000);
+    let got: Vec<(u8, Vec<u8>)> = ev
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::NodeData { pid, data } => Some((pid, data)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(got, frames.map(|(p, d)| (p, d.to_vec())));
+    assert_eq!(peer.link_info(h).unwrap().unack, 0);
+    // one I frame or none
+    assert!(peer.send_info(h, 0xCF, vec![0; 256]));
+    assert!(!peer.send_info(h, 0xCF, vec![0; 257]));
+}
+
+#[test]
+fn a_link_of_the_program_drops_other_pids() {
+    let mut e = engine(FAR, Params::default());
+    e.input(&frame(CALLER, FAR, "", Unnumbered::Sabm, true).encode());
+    let h = e.take_events()[0].handle;
+    e.accept(h);
+    let mut i = frame(CALLER, FAR, "", Control::I { ns: 0, nr: 0 }, true);
+    i.pid = 0xCF;
+    i.info = b"net".to_vec();
+    e.input(&i.encode());
+    e.process();
+    assert!(e.take_events().is_empty());
+}
+
+#[test]
+fn frames_to_repeat_go_to_the_node() {
+    let mut e = node_port();
+    e.set_own_calls(&["DB0DIG"]);
+    e.set_params(Params { digipeat: true, ..*e.params() });
+    let mut ui = frame(CALLER, "APRS", "DB0AAA* DB0NOD DB0ZZZ", Unnumbered::Ui, false);
+    ui.pid = 0xCC;
+    ui.info = b"\x45\x00".to_vec();
+    e.input(&ui.encode());
+    assert!(sent(&mut e).is_empty(), "the node chooses the port");
+    let ev = e.take_events();
+    let [Event { kind: EventKind::NodeDigipeat(raw), .. }] = &ev[..] else {
+        panic!("{ev:?}");
+    };
+    ui.via[1].repeated = true;
+    assert_eq!(Frame::decode(raw).as_ref(), Some(&ui));
+
+    // on another port
+    let mut other = node_port();
+    assert!(other.send_frame(raw.clone()));
+    assert_eq!(sent(&mut other), [ui]);
+    assert!(!other.send_frame(b"no frame".to_vec()));
+
+    // frames of a link the node does not have as well (it may have started again)
+    e.input(&frame(CALLER, FAR, NODE, Unnumbered::Disc, true).encode());
+    assert!(matches!(e.take_events()[0].kind, EventKind::NodeDigipeat(_)));
+    // an own call still repeats by itself, another call not at all
+    e.input(&frame(CALLER, FAR, "DB0DIG", Unnumbered::Sabm, true).encode());
+    e.input(&frame(CALLER, FAR, "DB0XYZ", Unnumbered::Sabm, true).encode());
+    assert_eq!(marks(&sent(&mut e)[0].via), "DB0DIG*");
+    assert!(e.take_events().is_empty());
+}
+
+#[test]
+fn nothing_is_answered_for_the_stations_of_a_node_link() {
+    // the node has a link under the call of the caller: a poll of a third station to the caller
+    // is none of our business
+    let mut e = node_port();
+    e.connect_as(call(CALLER), call(FAR), via("DB0NOD*")).unwrap();
+    e.take_outbox();
+    e.input(&frame("DB0XYZ", CALLER, "", Unnumbered::Disc, true).encode());
+    e.input(&frame("DB0XYZ", CALLER, "", Unnumbered::Sabm, true).encode());
+    // nor what the destination sends the caller without the node
+    e.input(&frame(FAR, CALLER, "", Unnumbered::Ua, true).encode());
+    assert!(sent(&mut e).is_empty());
+    assert!(e.take_events().is_empty());
+}
+
+#[test]
+fn modulo_128_through_the_node() {
+    let v22 = Params { version: Some(Version::Connect), ..Params::default() };
+    let mut a = engine(CALLER, v22);
+    let mut near = node_port();
+    near.set_params(Params { version: Some(Version::Accept), ..*near.params() });
+    let h = a.connect(CALLER, "DB0TST via DB0NOD").unwrap();
+    let (_, ev) = run(&mut a, &mut near, 100);
+    let hn = ev[0].handle;
+    near.accept(hn);
+    run(&mut a, &mut near, 1000);
+    let data: Vec<u8> = (0..4000u32).map(|n| n as u8).collect();
+    a.send_data(h, &data);
+    let (_, ev) = run(&mut a, &mut near, 10_000);
+    let got: Vec<u8> = ev
+        .into_iter()
+        .filter_map(|e| match e.kind {
+            EventKind::NodeData { data, .. } => Some(data),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert_eq!(got, data);
+    assert!(a.link_snapshot(h).unwrap().modulo_128);
+}

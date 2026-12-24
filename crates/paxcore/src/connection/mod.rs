@@ -1092,6 +1092,14 @@ mod tests {
         assert_eq!(t.c.station_type, StationType::Digi);
     }
 
+    /// The node of the program itself, told by its name.
+    #[test]
+    fn paxnet_is_a_node() {
+        let mut t = T::new(true);
+        t.rx(b"PaxNet V4.0.4048 - DB0ABC\r\r=>");
+        assert_eq!(t.c.station_type, StationType::Digi);
+    }
+
     /// Back from a station on the way ("*** reconnected to"), long after the connect: a "sys"
     /// there is answered with the password of the station gone back to, also when the node
     /// names it with another SSID or without one, or with its alias.

@@ -74,6 +74,7 @@ impl Core {
             waiting: None,
             layer: Layer::Frame(Box::new(FrameLayer::new(params, &self.settings))),
         });
+        self.node_calls();
         let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
@@ -236,6 +237,7 @@ impl Core {
             self.worker.run(job);
         }
         self.link_events(i, evs);
+        self.node_port_gone(no);
         // connections whose link did not exist (any more)
         while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
             self.end_connection(ci, stopped.reason);
@@ -267,6 +269,7 @@ impl Core {
             if let Some(f) = ports[i].frame() {
                 f.lost(settings);
             }
+            self.node_port_gone(no);
             while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
                 self.end_connection(ci, DisconnectReason::LinkFailure);
             }
@@ -323,7 +326,20 @@ impl Core {
     // -----------------------------------------------------------------------------------------
     // The rounds
 
+    /// Runs the ports, and with a node the ports again as long as it has something for them:
+    /// what it passes on from one port to another does not wait for the next timer.
     pub(super) fn run_ports(&mut self) {
+        self.run_all_ports();
+        for _ in 0..MAX_ROUNDS {
+            if !self.run_node() {
+                return;
+            }
+            self.run_all_ports();
+        }
+        self.node_again();
+    }
+
+    fn run_all_ports(&mut self) {
         for i in 0..self.ports.len() {
             if self.ports[i].waiting.as_ref().is_some_and(|(_, until)| self.now.at >= *until) {
                 self.drop_waiting(i);
@@ -401,6 +417,7 @@ impl Core {
             }
         }
 
+        self.node_rooms(i);
         let mut evs = Vec::new();
         self.ports[i].layer().process(&mut evs);
         self.link_events(i, evs);

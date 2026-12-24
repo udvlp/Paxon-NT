@@ -12,14 +12,19 @@ impl Core {
             s[20 + 7 * idx] |= 0x80;
             let mut g = f.clone();
             g.via[idx].repeated = true;
-            if self.gated() && !self.digi_released(f) {
-                self.held.push((s, g));
-            } else {
-                self.put_raw(s, g);
-                self.digi_answer_window(f);
-            }
+            self.repeat(s, g);
         }
         true
+    }
+
+    /// Sends a frame of another station on.
+    pub(super) fn repeat(&mut self, raw: Vec<u8>, f: Frame) {
+        if self.gated() && !self.digi_released(&f) {
+            self.held.push((raw, f));
+        } else {
+            self.put_raw(raw, f.clone());
+            self.digi_answer_window(&f);
+        }
     }
 
     /// DAMA, a frame to repeat on a held port: true if it goes out at once. A frame of the
@@ -117,7 +122,7 @@ impl Core {
                 }
                 let keep = st >= State::InfoTransfer && !l.flags.disc_after_data;
                 if keep {
-                    if matches!(self.rx.pid, PID_TEXT | PID_SEGMENT) {
+                    if l.node || matches!(self.rx.pid, PID_TEXT | PID_SEGMENT) {
                         l.flags.got_i = true;
                     }
                     take_data(l, self.rx.info.clone(), self.rx.pid);
@@ -356,8 +361,7 @@ impl Core {
         let Some(d) = l.send_list.get(i).cloned() else { return };
         self.flush_t2_before_i(l);
         l.ltxd_nr = l.vr;
-        let mut f = Core::i_frame(l, false, ns);
-        f.info = d;
+        let f = Core::i_frame(l, false, ns, d);
         l.count_sent(i);
         self.emit(f);
         // which copy an acknowledgement answers is not known: no round trip sample
@@ -409,16 +413,23 @@ impl Core {
                 let ext = self.rx.kind() == FrameKind::SABME;
                 match st {
                     State::Disconnected => {
-                        if self.rx.v2
-                            && self.active_links < self.params.max_links
-                            && self.is_own(&self.rx.dest)
-                        {
+                        let free = self.active_links < self.params.max_links;
+                        if self.rx.v2 && (l.node || free && self.is_own(&self.rx.dest)) {
                             // the host decides (accept, refuse)
                             self.set_modulo(l, ext);
                             l.handle = self.next_handle;
                             self.next_handle += 1;
                             l.phase = Phase::Incoming { poll: self.rx.pf };
-                            self.new_event(EventKind::Incoming, Some(l));
+                            let kind = if l.node {
+                                EventKind::NodeIncoming {
+                                    my: l.my,
+                                    peer: l.peer,
+                                    via: l.via.clone(),
+                                }
+                            } else {
+                                EventKind::Incoming
+                            };
+                            self.new_event(kind, Some(l));
                         } else {
                             self.connect_request();
                             self.send_reply_u(Some(l), Unnumbered::Dm);
@@ -528,7 +539,7 @@ impl Core {
             FrameKind::SABME => {
                 if st == State::Disconnected {
                     // AX.25 2.2 stations fall back to SABM after an FRMR
-                    if self.rx.cmd && self.is_own(&self.rx.dest) {
+                    if self.rx.cmd && (l.node || self.is_own(&self.rx.dest)) {
                         l.frmr = [self.rx_ctl, 0, 0x01];
                         self.send_frmr(l);
                     }

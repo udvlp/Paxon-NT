@@ -9,6 +9,7 @@ impl Engine {
             core: Core {
                 params: Params::default(),
                 own: Vec::new(),
+                node: Vec::new(),
                 next_handle: 1,
                 monitoring: false,
                 outbox: Vec::new(),
@@ -50,6 +51,17 @@ impl Engine {
         self.core.own = calls.iter().filter_map(|c| Callsign::parse(c.as_ref())).collect();
     }
 
+    /// The calls of the node on this port; none (as at the start): no node. Connects to them
+    /// and frames they are to repeat go to the host as the node's events (see [`EventKind`]);
+    /// they come before the own calls and need no `R 1`.
+    pub fn set_node_calls(&mut self, calls: &[Callsign]) {
+        self.core.node = calls.to_vec();
+    }
+
+    pub fn node_calls(&self) -> &[Callsign] {
+        &self.core.node
+    }
+
     /// Monitor events for every received and sent frame.
     pub fn set_monitoring(&mut self, on: bool) {
         self.core.monitoring = on;
@@ -59,8 +71,14 @@ impl Engine {
         self.links.iter().position(|l| l.handle == handle)
     }
 
-    pub(super) fn find_link(&self, my: &Callsign, peer: &Callsign) -> Option<usize> {
-        self.links.iter().position(|l| l.my == *my && l.peer == *peer)
+    /// The link between the two calls; `through`: see [`Link::through`].
+    pub(super) fn find_link(
+        &self,
+        my: &Callsign,
+        peer: &Callsign,
+        through: Option<Callsign>,
+    ) -> Option<usize> {
+        self.links.iter().position(|l| l.my == *my && l.peer == *peer && l.through() == through)
     }
 
     /// Removes the links that have ended. A frame one of them still has to send (held while the
@@ -80,14 +98,37 @@ impl Engine {
     pub fn connect(&mut self, my_call: &str, path: &str) -> Result<u32, ConnectError> {
         let my = Callsign::parse(my_call).ok_or(ConnectError::BadCall)?;
         let (peer, via) = parse_path(path).ok_or(ConnectError::BadCall)?;
-        if my == peer {
+        self.set_up(Link::new(my, peer, via))
+    }
+
+    /// Sets up a link of the node (see [`Engine::set_node_calls`]) from `my`, which need not be
+    /// an own call, to `peer`. The digipeaters of `via` up to the node itself are marked as
+    /// repeated: the frames go out as if they had come that way. Without a mark they go out as
+    /// from `my` itself. Returns the handle.
+    pub fn connect_as(
+        &mut self,
+        my: Callsign,
+        peer: Callsign,
+        via: Vec<Digi>,
+    ) -> Result<u32, ConnectError> {
+        let valid = |c: &Callsign| c.is_valid();
+        if !valid(&my) || !valid(&peer) || !via.iter().all(|d| valid(&d.call)) {
             return Err(ConnectError::BadCall);
         }
-        if self.find_link(&my, &peer).is_some() {
+        if via.len() > MAX_DIGIS {
+            return Err(ConnectError::BadCall);
+        }
+        self.set_up(Link { node: true, ..Link::new(my, peer, via) })
+    }
+
+    fn set_up(&mut self, mut l: Link) -> Result<u32, ConnectError> {
+        if l.my == l.peer {
+            return Err(ConnectError::BadCall);
+        }
+        if self.find_link(&l.my, &l.peer, l.through()).is_some() {
             return Err(ConnectError::Exists);
         }
         let c = &mut self.core;
-        let mut l = Link::new(my, peer, via);
         c.init_link(&mut l);
         if c.params.ax25_version() == Version::Connect {
             c.set_modulo(&mut l, true);
@@ -106,7 +147,7 @@ impl Engine {
     /// Whether a link between the two calls exists.
     pub fn link_exists(&self, my_call: &str, call: &str) -> bool {
         match (Callsign::parse(my_call), Callsign::parse(call)) {
-            (Some(my), Some(peer)) => self.find_link(&my, &peer).is_some(),
+            (Some(my), Some(peer)) => self.find_link(&my, &peer, None).is_some(),
             _ => false,
         }
     }
@@ -192,18 +233,34 @@ impl Engine {
     /// XID); `process` sends them. False if the link does not take data (none, pending,
     /// disconnected, being cleared: the data would vanish with the link).
     pub fn send_data(&mut self, handle: u32, data: &[u8]) -> bool {
-        let Some(i) = self.link_index(handle) else { return false };
-        let l = &mut self.links[i];
-        if l.incoming()
-            || matches!(l.state, State::Disconnected | State::DisconnectRequest)
-            || l.flags.disc_after_data
-        {
-            return false;
-        }
+        let Some(l) = self.link_for_data(handle) else { return false };
         // I fields as long as the other station takes (XID), at most 256 octets
         let n = l.peer_n1.clamp(1, MAX_INFO);
-        l.send_list.extend(data.chunks(n).map(<[u8]>::to_vec));
+        l.send_list.extend(data.chunks(n).map(|d| Info::text(d.to_vec())));
         true
+    }
+
+    /// Queues one I frame with `pid`. False if the link does not take data (see
+    /// [`Engine::send_data`]) or the other station no information field this long
+    /// ([`LinkInfo::max_info`]).
+    pub fn send_info(&mut self, handle: u32, pid: u8, data: Vec<u8>) -> bool {
+        match self.link_for_data(handle) {
+            Some(l) if data.len() <= l.peer_n1.clamp(1, MAX_INFO) => {
+                l.send_list.push_back(Info { pid, data });
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The link, if it takes data.
+    fn link_for_data(&mut self, handle: u32) -> Option<&mut Link> {
+        let i = self.link_index(handle)?;
+        let l = &mut self.links[i];
+        let closed = l.incoming()
+            || matches!(l.state, State::Disconnected | State::DisconnectRequest)
+            || l.flags.disc_after_data;
+        (!closed).then_some(l)
     }
 
     /// Frames the host still takes; without room the link goes into own busy.
@@ -240,6 +297,15 @@ impl Engine {
         true
     }
 
+    /// Sends a frame as it is, without a link: one to repeat ([`EventKind::NodeDigipeat`]), a
+    /// UI frame with any PID. While the port is held it waits, unless it belongs to what a
+    /// digipeater sends at once. False if it is no frame.
+    pub fn send_frame(&mut self, raw: Vec<u8>) -> bool {
+        let Some(f) = Frame::decode(&raw) else { return false };
+        self.core.repeat(raw, f);
+        true
+    }
+
     pub fn link_info(&self, handle: u32) -> Option<LinkInfo> {
         let l = &self.links[self.link_index(handle)?];
         Some(LinkInfo {
@@ -268,13 +334,13 @@ impl Engine {
     /// A received frame without FCS.
     pub fn input(&mut self, raw: &[u8]) {
         let Some(mut f) = Frame::decode(raw) else { return };
+        // the digipeater whose turn it is; none: the frame has come to its destination
+        let turn = f.via.iter().position(|d| !d.repeated);
+        let through = turn.map(|i| f.via[i].call);
+        let link = self.find_link(&f.dest, &f.src, through);
         // I and S frames of a modulo 128 link have a control field of two bytes
         if matches!(f.control, Control::I { .. } | Control::S { .. })
-            && f.via.iter().all(|d| d.repeated)
-            && self
-                .links
-                .iter()
-                .any(|l| l.ext && !l.incoming() && l.my == f.dest && l.peer == f.src)
+            && link.is_some_and(|i| self.links[i].ext && !self.links[i].incoming())
         {
             let Some(g) = Frame::decode_mod(raw, true) else { return };
             f = g;
@@ -287,10 +353,21 @@ impl Engine {
         if !(f.src.is_valid() && f.dest.is_valid() && f.via.iter().all(|d| d.call.is_valid())) {
             return;
         }
-        if self.core.digipeat(raw, &f) {
+        // a frame for the node to pass on: on one of its links, a connect, or to be repeated
+        if let Some(turn) = turn
+            && self.core.node.contains(&f.via[turn].call)
+        {
+            let connect = f.v2 && matches!(f.kind(), FrameKind::SABM | FrameKind::SABME);
+            if link.is_none() && !connect {
+                let mut raw = raw.to_vec();
+                raw[20 + 7 * turn] |= 0x80;
+                self.core.new_event(EventKind::NodeDigipeat(raw), None);
+                return;
+            }
+        } else if self.core.digipeat(raw, &f) {
             return;
         }
-        let active = self.links.len();
+        let active = self.links.iter().filter(|l| !l.node).count();
         let c = &mut self.core;
         c.rx_ctl = raw[14 + 7 * f.via.len()];
         c.rx = f;
@@ -298,7 +375,7 @@ impl Engine {
         c.in_rx = true;
         c.active_links = active;
         let (dest, src) = (c.rx.dest, c.rx.src);
-        if let Some(i) = self.links.iter().position(|l| l.my == dest && l.peer == src) {
+        if let Some(i) = link {
             let l = &mut self.links[i];
             if !l.incoming() {
                 c.receive(l);
@@ -310,9 +387,10 @@ impl Engine {
                 c.event_reason(l, Reason::Normal);
             }
             // anything else for a pending link waits for accept or refuse
-        } else if c.is_own(&dest) {
+        } else if through.is_some() || c.node.contains(&dest) || c.is_own(&dest) {
             // a free link block
             let mut t = Link::new(dest, src, reverse_path(&c.rx.via));
+            t.node = through.is_some() || c.node.contains(&dest);
             c.init_link(&mut t);
             c.receive(&mut t);
             // an incoming connect waits for the host; an answer held while the port is held
@@ -322,7 +400,7 @@ impl Engine {
             } else if let Some(f) = t.pending_ctl.take() {
                 c.held.push((f.encode(), f));
             }
-        } else if self.links.iter().any(|l| l.my == dest) && c.rx.pf && c.rx.cmd {
+        } else if self.links.iter().any(|l| !l.node && l.my == dest) && c.rx.pf && c.rx.cmd {
             c.send_reply_u(None, Unnumbered::Dm);
             if c.rx.kind() == FrameKind::SABM {
                 c.connect_request();

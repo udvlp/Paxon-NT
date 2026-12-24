@@ -20,11 +20,13 @@
 //! sets up, feeds and ends its links, the engine of the core for a frame port, the device for
 //! a link port. The parts: [`commands`] runs the commands, [`ports`] adds, opens and ends
 //! ports and runs their rounds, [`connect`] sets connections up and down and takes the events
-//! of the links, [`persist`] keeps links across the end of the program.
+//! of the links, [`node`] connects the node with its links on the frame ports, [`persist`] keeps
+//! links across the end of the program.
 
 mod beacon;
 mod commands;
 mod connect;
+mod node;
 mod persist;
 mod ports;
 mod thread;
@@ -307,6 +309,8 @@ pub(crate) struct Core {
     heard: HeardList,
     recent: RecentFrames,
     beacon: Option<beacon::Running>,
+    /// The node on the frame ports, if there is one.
+    node: Option<node::NodeHost>,
 }
 
 impl Core {
@@ -358,6 +362,7 @@ impl Core {
             heard,
             recent: RecentFrames::default(),
             beacon: None,
+            node: None,
         }
     }
 
@@ -539,6 +544,9 @@ impl Core {
             if let Some(t) = p.layer.get_ref().next_timer(now) {
                 d = d.min(t);
             }
+        }
+        if let Some(t) = self.node_timer(now) {
+            d = d.min(t);
         }
         if let Some(t) = self.beacon_timer() {
             d = d.min(t.saturating_duration_since(now.at));

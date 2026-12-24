@@ -333,9 +333,13 @@ pub fn via_to_string(via: &[Digi], marks: bool) -> String {
     s
 }
 
-/// The path reversed (towards the sender), H bits cleared.
+/// The path reversed (towards the sender). A digipeater the frame has passed still has to
+/// repeat the answer; one it has not reached yet counts as passed: the answer starts at the
+/// digipeater whose turn it was (a node, see [`Engine::set_node_calls`]).
+///
+/// [`Engine::set_node_calls`]: crate::Engine::set_node_calls
 pub(crate) fn reverse_path(via: &[Digi]) -> Vec<Digi> {
-    via.iter().rev().map(|d| Digi { call: d.call, repeated: false }).collect()
+    via.iter().rev().map(|d| Digi { call: d.call, repeated: !d.repeated }).collect()
 }
 
 /// Same digipeaters in the same order (H bits ignored).

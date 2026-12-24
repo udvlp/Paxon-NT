@@ -360,6 +360,7 @@ impl Core {
 
     fn link_event(&mut self, pi: usize, e: LayerEvent) {
         let port = self.ports[pi].no;
+        let Some(e) = self.node_event(port, e) else { return };
         match e {
             LayerEvent::Monitor(m) => {
                 self.station_heard(port, &m);
@@ -384,12 +385,14 @@ impl Core {
                     self.monitor_line(m);
                 }
             }
-            LayerEvent::Data { link, data } => {
+            LayerEvent::Data { link, data, .. } => {
                 if let Some(ci) = self.conn_index(port, link) {
                     self.conns[ci].rx_bytes += data.len() as u64;
                     self.with_conn(ci, |c, cx| c.receive(&data, cx));
                 }
             }
+            // the node's ([`Core::node_event`])
+            LayerEvent::NodeIncoming { .. } | LayerEvent::NodeDigipeat(_) => {}
             LayerEvent::Incoming { link, my_call, path, connect_text, reset } => {
                 self.incoming(pi, link, &my_call, &path, connect_text, reset)
             }

@@ -185,7 +185,7 @@ impl DeviceLayer {
                 text: text.trim().to_string(),
             },
             LinkEvent::Data { handle, data } => {
-                LayerEvent::Data { link: LinkHandle::from(handle), data }
+                LayerEvent::Data { link: LinkHandle::from(handle), pid: ax25::PID_TEXT, data }
             }
             LinkEvent::ReceiveIdle { handle } => {
                 LayerEvent::ReceiveIdle { link: LinkHandle::from(handle) }

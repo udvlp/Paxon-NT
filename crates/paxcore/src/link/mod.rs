@@ -118,10 +118,21 @@ pub(crate) enum LayerEvent {
         reason: DisconnectReason,
         path: Option<String>,
     },
+    /// Received data; `pid` is that of text ([`ax25::PID_TEXT`]) but on a link of the node.
     Data {
         link: LinkHandle,
+        pid: u8,
         data: Vec<u8>,
     },
+    /// A station connects to the node or through it ([`ax25::EventKind::NodeIncoming`]).
+    NodeIncoming {
+        link: LinkHandle,
+        my: ax25::Callsign,
+        peer: ax25::Callsign,
+        via: Vec<ax25::Digi>,
+    },
+    /// A frame for the node to repeat ([`ax25::EventKind::NodeDigipeat`]).
+    NodeDigipeat(Vec<u8>),
     /// All data received so far has been delivered: remote commands may run.
     ReceiveIdle {
         link: LinkHandle,

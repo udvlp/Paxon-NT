@@ -100,6 +100,9 @@ impl Side {
                 EventKind::ConnectRequest => self.requests += 1,
                 EventKind::Data(d) => self.received.extend_from_slice(&d),
                 EventKind::Monitor { .. } => {}
+                EventKind::NodeIncoming { .. }
+                | EventKind::NodeData { .. }
+                | EventKind::NodeDigipeat(_) => panic!("no node here"),
             }
         }
     }

@@ -1737,6 +1737,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "node"
+version = "4.0.4048"
+dependencies = [
+ "ax25",
+]
+
+[[package]]
 name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2101,6 +2108,7 @@ dependencies = [
  "jiff",
  "locale",
  "memmap2",
+ "node",
  "paxtypes",
  "proto",
  "pxtext",

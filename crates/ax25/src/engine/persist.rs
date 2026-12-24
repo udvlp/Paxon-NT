@@ -73,10 +73,10 @@ impl LinkSnapshot {
 
 impl Engine {
     /// The link to keep across a restart of the program; only a link in information transfer
-    /// that is not being cleared.
+    /// that is not being cleared, and none of the node.
     pub fn link_snapshot(&self, handle: u32) -> Option<LinkSnapshot> {
         let l = &self.links[self.link_index(handle)?];
-        if l.incoming() || l.state < State::InfoTransfer || l.flags.disc_after_data {
+        if l.node || l.incoming() || l.state < State::InfoTransfer || l.flags.disc_after_data {
             return None;
         }
         // After REJ (one frame at a time) V(S) may stand at the frame to be repeated; the other
@@ -93,8 +93,8 @@ impl Engine {
             va: l.va,
             srtt: l.srtt,
             modulo_128: l.ext,
-            send: l.send_list.iter().cloned().collect(),
-            received: l.rcvd_list.iter().cloned().collect(),
+            send: l.send_list.iter().map(|i| i.data.clone()).collect(),
+            received: l.rcvd_list.iter().map(|i| i.data.clone()).collect(),
         })
     }
 
@@ -107,7 +107,7 @@ impl Engine {
         }
         let Some(my) = Callsign::parse(&s.my) else { return false };
         let Some((peer, via)) = parse_path(&s.path) else { return false };
-        if my == peer || self.find_link(&my, &peer).is_some() {
+        if my == peer || self.find_link(&my, &peer, None).is_some() {
             return false;
         }
         let ext = s.modulo_128;
@@ -117,8 +117,8 @@ impl Engine {
             return false;
         }
         let mut l = Link::new(my, peer, via);
-        l.send_list.extend(s.send.iter().cloned());
-        l.rcvd_list.extend(s.received.iter().cloned());
+        l.send_list.extend(s.send.iter().cloned().map(Info::text));
+        l.rcvd_list.extend(s.received.iter().cloned().map(Info::text));
         let c = &mut self.core;
         l.ext = ext;
         c.init_link(&mut l);

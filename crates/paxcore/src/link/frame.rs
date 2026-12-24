@@ -93,7 +93,9 @@ impl FrameLayer {
         let params = *self.engine.params();
         let transport = self.transport.take();
         let dama = self.dama;
+        let node = self.engine.node_calls().to_vec();
         *self = FrameLayer::new(params, settings);
+        self.engine.set_node_calls(&node);
         self.transport = transport;
         if dama && let Some(t) = &mut self.transport {
             t.set_dama(false);
@@ -133,7 +135,12 @@ impl FrameLayer {
                 EventKind::Monitor { frame, sent } => {
                     LayerEvent::Monitor(Monitored::Frame { frame, sent })
                 }
-                EventKind::Data(data) => LayerEvent::Data { link, data },
+                EventKind::Data(data) => LayerEvent::Data { link, pid: ax25::PID_TEXT, data },
+                EventKind::NodeData { pid, data } => LayerEvent::Data { link, pid, data },
+                EventKind::NodeIncoming { my, peer, via } => {
+                    LayerEvent::NodeIncoming { link, my, peer, via }
+                }
+                EventKind::NodeDigipeat(frame) => LayerEvent::NodeDigipeat(frame),
                 EventKind::Incoming => LayerEvent::Incoming {
                     link,
                     my_call: e.my_call,

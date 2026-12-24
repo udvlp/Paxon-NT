@@ -167,8 +167,15 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   lines per channel (`paxcore::journal`, mapped files `Text Buffers\JournalNN.pxj`, taking
   over the older `.pxm` and the Delphi `.pxn`); the window asks for it with
   `Command::JournalPage` and wraps the lines into its consoles (`app/textbuffers.rs`).
+- `node` – PaxNet, the node (digipeater) on the frame ports (it greets with that name, as
+  FlexNet and (X)NET do with theirs), sans-I/O: `Input`s from the core,
+  `Action`s back. So far an empty shell that refuses every connect, and the program gives the
+  core none (`Core::set_node`; only the tests do). `paxcore/src/core/node.rs` connects it: its
+  links are no connections and take no channel.
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
+  For the node (`set_node_calls`): connects through a call, links under foreign calls
+  (`connect_as`), every PID; tests in `tests/node.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
   TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
   core; untested with a real server so far), the soundmodem (`soundmodem`: a TNC kind

@@ -226,6 +226,21 @@ impl TestCore {
         self.slot(|s| s.devices.clone())
     }
 
+    /// Gives the core a node or takes it away.
+    pub fn set_node(&self, config: Option<node::Config>) {
+        self.slot(|s| s.core.set_node(config));
+    }
+
+    /// Works on the core itself; it runs when the net settles next.
+    #[cfg(test)]
+    pub(crate) fn with_core<R>(&self, f: impl FnOnce(&mut Core) -> R) -> R {
+        self.slot(|s| {
+            let r = f(&mut s.core);
+            let _ = s.tx.send(Input::Wake);
+            r
+        })
+    }
+
     /// Queues a command: the core takes it when the net settles next. False if the core has
     /// ended.
     pub fn send(&self, c: Command) -> bool {

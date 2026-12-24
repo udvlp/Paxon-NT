@@ -5,8 +5,8 @@ use std::fmt;
 use std::num::NonZeroU32;
 
 use crate::frame::{
-    CTL_PF, CTL_XID, Callsign, Control, Digi, Frame, FrameKind, MAX_INFO, PID_SEGMENT, PID_TEXT,
-    Supervisory, Unnumbered, parse_path, reverse_path, same_path, via_to_string,
+    CTL_PF, CTL_XID, Callsign, Control, Digi, Frame, FrameKind, MAX_DIGIS, MAX_INFO, PID_SEGMENT,
+    PID_TEXT, Supervisory, Unnumbered, parse_path, reverse_path, same_path, via_to_string,
 };
 use crate::params::{AirTime, Params, Version, Window};
 
@@ -18,7 +18,7 @@ mod tables;
 
 pub use persist::LinkSnapshot;
 
-use link::{Flags, LastI, Link, NextI, Phase, Timer};
+use link::{Flags, Info, LastI, Link, NextI, Phase, Timer};
 use tables::*;
 
 /// Link states, numbered as in TheFirmware.
@@ -101,6 +101,24 @@ pub enum EventKind {
     ConnectRequest,
     /// Received data.
     Data(Vec<u8>),
+    /// A SABM for the node ([`Engine::set_node_calls`]) waits for [`Engine::accept`] or
+    /// [`Engine::refuse`]: to one of its calls, or from `peer` to another station (`my`) with
+    /// the node as the digipeater whose turn it is. `via` is the path back to `peer`, the
+    /// digipeaters the answer starts behind marked as repeated: up to the last mark it is, read
+    /// backwards, the node's call and the rest of the way to `my`.
+    NodeIncoming {
+        my: Callsign,
+        peer: Callsign,
+        via: Vec<Digi>,
+    },
+    /// The information field of a received I frame on a link of the node.
+    NodeData {
+        pid: u8,
+        data: Vec<u8>,
+    },
+    /// A frame the node is to repeat, on whatever port it chooses: as received, but marked as
+    /// repeated by the node ([`Engine::send_frame`]).
+    NodeDigipeat(Vec<u8>),
     /// A received or sent frame (only with [`Engine::set_monitoring`]).
     Monitor {
         frame: Frame,
@@ -216,6 +234,8 @@ const RCVD_MAX: usize = 64;
 struct Core {
     params: Params,
     own: Vec<Callsign>,
+    /// The calls of the node.
+    node: Vec<Callsign>,
     next_handle: u32,
     monitoring: bool,
     outbox: Vec<Vec<u8>>,
@@ -225,7 +245,7 @@ struct Core {
     /// The first byte of its control field as received (FRMR repeats it).
     rx_ctl: u8,
     in_rx: bool,
-    /// Links in the table when the frame came in.
+    /// Links in the table when the frame came in, those of the node not counted.
     active_links: usize,
     /// Length of the frame being processed (without FCS).
     rx_len: usize,
@@ -367,6 +387,14 @@ struct Core {
 /// * A TEST command is answered with a TEST response in any state (AX.25 2.2). With `@V 0` an
 ///   XID command on a link gets an FRMR as from a station before AX.25 2.2, but the link stays
 ///   in information transfer; without a link an XID with poll gets a DM.
+/// * Links of a node ([`set_node_calls`](Engine::set_node_calls); without such calls nothing of
+///   this applies): a connect to a call of the node, or through it as the digipeater whose turn
+///   it is, is reported as [`EventKind::NodeIncoming`], whatever `Y` allows; what else the node
+///   is to repeat as [`EventKind::NodeDigipeat`]. [`connect_as`](Engine::connect_as) sets up
+///   links under calls that are not our own, their frames starting anywhere in the path. These
+///   links give the host the I frames of every PID ([`EventKind::NodeData`]) and take them
+///   ([`send_info`](Engine::send_info)). They are told from a link of the program with the same
+///   two calls by the digipeater the node stands for.
 /// * Frames with an invalid call in an address field (other characters than `A`-`Z` and
 ///   `0`-`9`, blanks inside, lower case) are only monitored: no link, no digipeating, no
 ///   answer.
@@ -528,7 +556,7 @@ impl Core {
         Frame {
             dest: l.peer,
             src: l.my,
-            via: l.via.iter().map(|d| Digi { call: d.call, repeated: false }).collect(),
+            via: l.via.clone(),
             control: control.into(),
             v2: true,
             cmd,
@@ -538,9 +566,10 @@ impl Core {
     }
 
     /// The I frame N(S) `ns` of the link with N(R) = V(R).
-    fn i_frame(l: &Link, pf: bool, ns: u8) -> Frame {
+    fn i_frame(l: &Link, pf: bool, ns: u8, i: Info) -> Frame {
         let control = Control::I { ns, nr: l.vr };
-        Frame { ext: l.ext, pid: PID_TEXT, ..Core::link_frame(l, true, pf, control) }
+        let f = Core::link_frame(l, true, pf, control);
+        Frame { ext: l.ext, pid: i.pid, info: i.data, ..f }
     }
 
     /// An S command with poll of the link with N(R) = V(R).
@@ -730,7 +759,8 @@ impl Core {
     }
 
     fn set_isrtt(&self, l: &mut Link) {
-        l.srtt = (l.via.len() as u32 + 1) * l.irtt;
+        let digis = l.via.iter().filter(|d| !d.repeated).count();
+        l.srtt = (digis as u32 + 1) * l.irtt;
         l.it1 = A3 * l.srtt;
         l.rtt = 0;
     }
@@ -920,8 +950,7 @@ impl Core {
             if last && l.rtt == 0 {
                 l.rtt_nr = l.vs;
             }
-            let mut f = Core::i_frame(l, false, ns);
-            f.info = l.send_list[n].clone();
+            let f = Core::i_frame(l, false, ns, l.send_list[n].clone());
             l.count_sent(n);
             if n == 0 {
                 l.burst = Some(Burst { at: self.now, bytes: 0, frames: 0 });
@@ -960,12 +989,11 @@ impl Core {
     /// T1 expired: a short first I frame with poll instead of RR, if there is one.
     fn sdi_poll(&mut self, l: &mut Link) {
         let short =
-            !self.gated() && l.send_list.front().is_some_and(|d| d.len() < self.params.ipoll);
+            !self.gated() && l.send_list.front().is_some_and(|i| i.data.len() < self.params.ipoll);
         if short && l.tries < 3 {
             self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
-            let mut f = Core::i_frame(l, true, l.va);
-            f.info = l.send_list[0].clone();
+            let f = Core::i_frame(l, true, l.va, l.send_list[0].clone());
             l.count_sent(0);
             self.emit(f);
             // with nothing outstanding the frame is new: V(S) covers it, so that the final
@@ -1086,8 +1114,10 @@ impl Core {
 
     fn deliver(&mut self, l: &mut Link, all: bool) {
         while all || l.host_room > 0 {
-            let Some(d) = l.rcvd_list.pop_front() else { break };
-            self.new_event(EventKind::Data(d), Some(l));
+            let Some(Info { pid, data }) = l.rcvd_list.pop_front() else { break };
+            let kind =
+                if l.node { EventKind::NodeData { pid, data } } else { EventKind::Data(data) };
+            self.new_event(kind, Some(l));
             l.host_room -= 1;
         }
     }
@@ -1128,16 +1158,17 @@ impl Core {
     }
 }
 
-/// The data of an I frame taken in sequence: text goes to the host, and so does a longer data
-/// unit sent in segments (PID 0x08, AX.25 2.2, 6.6) once it is whole, if it is text. The
+/// The data of an I frame taken in sequence: text goes to the host (on a link of the node every
+/// PID), and so does a longer data unit sent in segments (PID 0x08, AX.25 2.2, 6.6) once it is
+/// whole, if it is text. The
 /// first segment has the header F*128 + segments to come and the PID of the whole, the others
 /// the header only. A segment missing, or another frame between them, loses the whole.
 fn take_data(l: &mut Link, info: Vec<u8>, pid: u8) {
     l.i_received = l.i_received.wrapping_add(1);
     if pid != PID_SEGMENT {
         l.seg = None;
-        if pid == PID_TEXT {
-            l.rcvd_list.push_back(info);
+        if l.node || pid == PID_TEXT {
+            l.rcvd_list.push_back(Info { pid, data: info });
         }
         return;
     }
@@ -1158,10 +1189,10 @@ fn take_data(l: &mut Link, info: Vec<u8>, pid: u8) {
         }
     }
     if let Some((_, _, 0)) = l.seg
-        && let Some((d, p, _)) = l.seg.take()
-        && p == PID_TEXT
+        && let Some((data, pid, _)) = l.seg.take()
+        && (l.node || pid == PID_TEXT)
     {
-        l.rcvd_list.push_back(d);
+        l.rcvd_list.push_back(Info { pid, data });
     }
 }
 
