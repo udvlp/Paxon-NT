@@ -5,6 +5,55 @@ Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, 
 first, as in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4048 (Build 4048, 2026-12-24)
+
+Changes since 4.0.4047.
+
+- Stations heard: while the monitor is the active channel (F12), the area below it lists them
+  with the time, the radio channel, the path, the number of frames and, with the soundmodem,
+  level and quality of the last one. A double click opens the connect dialog. Other stations
+  get the last ten with `//mheard`.
+- View › Follow connection (also in the monitor's context menu) reads along a connection of
+  others: the text of both stations in order, frames sent again only once, missing ones marked.
+- Monitor: it names other protocols (NET/ROM, FlexNet, IP, ...) and shows what NET/ROM and
+  FlexNet nodes tell each other as readable lines. A filter (Settings › Monitor) shows only the
+  frames of certain callsigns or of one radio channel. File › Record monitor writes the frames
+  of all radio channels into a file for Wireshark (pcapng). Text in UTF-8 is no longer shown as
+  BIN.
+- New device AGWPE: the AGW Packet Engine, or another program with its TCP interface. Only raw
+  frames go through it, layer 2 stays in Paxon NT. Not yet tried with a real server.
+- KISS TNCs: a checksum on the serial line can be chosen (SMACK, or that of RMNC and FlexNet).
+  The page KISS mode switches a TNC into KISS and back, with templates for a TNC2 and the
+  Kenwood TH-D72, TM-D710, TH-D74 and TH-D75 (untested with the radios so far).
+- Soundmodem: the page Reception of its settings shows the level of the recording, whether the
+  channel is busy, and the frames received, corrected and damaged. Short FX.25 blocks are built
+  as Dire Wolf builds them, so that both correct each other's; Paxon NT up to 4.0.4047 cannot
+  correct those of this version.
+- Fewer needless repetitions with the soundmodem, AATiS, 6PACK and PR430: the timer rests while
+  frames wait for a free channel, and of several waiting acknowledgements only the last one goes
+  out. A second final no longer sends the whole burst again.
+- A sound card that has stopped without an error no longer keeps the transmitter keyed. Frames
+  handed over before a device closes, such as the disconnect, still go out.
+- A port, PTT or USB modem that is missing at the start, or a TNC that takes nothing, is tried
+  again every 5 seconds instead of ending the device.
+- Passwords: another station could get stored passwords of others by having the program send a
+  login line with `//echo`. Only a line you enter yourself opens the way for one now.
+- Remote commands: text of another program, such as its help, no longer counts as a command, at
+  most 20 a minute are answered, and stations that end their lines with CR LF are understood.
+- Message lists of BPQMail and FBB are recognized too, and marked messages are read and killed
+  by their numbers.
+- File transfers: many corrections for AutoBIN, DIDADIT (with OpenBCM among others) and 7Plus.
+  The rest of a cancelled file no longer appears as text, a file counts as sent once all of it
+  is acknowledged, and parts of two versions of a 7Plus file are kept apart.
+- A caller is no longer taken for a mailbox, node or convers because of single words in its
+  first line.
+- APRS: snowfall, reply-acks and the wind of compressed weather reports are shown.
+- AXUDP: the device list says when datagrams of the other station are dropped for a wrong
+  checksum.
+- Windows setup: it ends a running Paxon and its core by itself, keeps settings and links, and
+  starts them again afterwards. The text of the language selection is no longer cut off.
+- With several windows on one core, a window always hears that the core has ended.
+
 ## Paxon NT 4.0.4047 (Build 4047, 2026-12-22)
 
 Changes since 4.0.4046.
