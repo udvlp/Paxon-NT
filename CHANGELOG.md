@@ -2,9 +2,9 @@
 
 [Deutsch](CHANGELOG.de.md)
 
-Paxon NT 4.0, the Rust version of the packet-radio terminal: it looks like Paxon on
-Windows 11 and runs on Windows, macOS and Linux. Each release with its changes, the newest
-first, as in the release notes on GitHub
+Paxon NT 4.0, the new Rust version of the packet-radio terminal: it looks like the old Paxon,
+but now runs on Linux, macOS and Windows. Each release with its changes, the newest first, as
+in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
 ## Paxon NT 4.0.4048 (Build 4048, 2026-12-24)
