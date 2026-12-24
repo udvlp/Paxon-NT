@@ -10,6 +10,21 @@ use crate::device::BuiltDevice;
 use crate::port::DeviceStatus;
 use crate::state::Snapshot;
 
+/// Whether the operator gives this command by hand; what a window asks for on its own does not
+/// count.
+fn from_operator(c: &Command) -> bool {
+    matches!(
+        c,
+        Command::Connect { .. }
+            | Command::Disconnect { .. }
+            | Command::SendText { .. }
+            | Command::SendTextBlock { .. }
+            | Command::SendTextKey { .. }
+            | Command::SendCommand { .. }
+            | Command::SendFile { .. }
+    )
+}
+
 impl Core {
     /// A command needs a frame port that is still opened.
     fn needs_opening(&self, c: &Command) -> bool {
@@ -32,6 +47,9 @@ impl Core {
     /// The end of the program does not wait, nor do the journals, the snapshot and the
     /// subscriptions.
     pub(super) fn command(&mut self, c: Command) {
+        if from_operator(&c) {
+            self.ext.operator_input();
+        }
         if matches!(c, Command::Shutdown { .. }) {
             self.held.clear();
         } else if matches!(

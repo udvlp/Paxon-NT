@@ -16,7 +16,9 @@ pub mod fs;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
+use std::time::Duration;
 
+use jiff::civil::DateTime;
 use md5::{Digest, Md5};
 use paxtypes::{BinaryProtocol, TextKind};
 
@@ -51,6 +53,7 @@ const MAX_HEARD_LINES: usize = 10;
 /// The built-in commands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Command {
+    Activity,
     Binmode,
     Cd,
     CStatus,
@@ -69,6 +72,8 @@ pub enum Command {
     Rtt,
     Sid,
     Sys,
+    Time,
+    Uptime,
     Version,
 }
 
@@ -92,7 +97,9 @@ const fn def(
 }
 
 /// In the order of registration, which decides abbreviations.
-pub const COMMANDS: [CommandDef; 19] = [
+pub const COMMANDS: [CommandDef; 22] = [
+    // whether the operator is there is for them to tell
+    def(Command::Activity, "activity", 2, false),
     def(Command::Binmode, "binmode", 3, true),
     def(Command::Cd, "cd", 2, false),
     def(Command::CStatus, "cstatus", 2, false),
@@ -111,6 +118,8 @@ pub const COMMANDS: [CommandDef; 19] = [
     def(Command::Rtt, "rtt", 2, true),
     def(Command::Sid, "sid", 3, true),
     def(Command::Sys, "sys", 3, true),
+    def(Command::Time, "time", 2, true),
+    def(Command::Uptime, "uptime", 2, true),
     def(Command::Version, "version", 1, true),
 ];
 
@@ -135,7 +144,8 @@ impl Command {
             | Command::Name
             | Command::Read
             | Command::Rtt => true,
-            Command::CStatus
+            Command::Activity
+            | Command::CStatus
             | Command::Disconnect
             | Command::Help
             | Command::Info
@@ -145,6 +155,8 @@ impl Command {
             | Command::Ring
             | Command::Sid
             | Command::Sys
+            | Command::Time
+            | Command::Uptime
             | Command::Version => false,
         }
     }
@@ -207,6 +219,10 @@ pub enum Say {
     /// `//rtt`: the round trip in seconds.
     Rtt(f64),
     RttError,
+    /// `//uptime`: how long the program has run.
+    Uptime(String),
+    /// `//activity`: how long ago the operator last sent something; `None`: not yet.
+    Activity(Option<String>),
 }
 
 /// Words a [`Say`] in the language the program sends in.
@@ -349,7 +365,7 @@ pub struct ConnectionLine {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeardLine {
     pub call: String,
-    pub at: jiff::civil::DateTime,
+    pub at: DateTime,
     /// The digipeaters it came through; empty: heard directly.
     pub via: Vec<String>,
 }
@@ -368,6 +384,13 @@ pub trait RemoteContext {
     /// Milliseconds since some fixed point (`GetTickCount`), for `//rtt`.
     fn tick_ms(&self) -> u32;
     fn version(&self) -> String;
+    /// How long the program has run.
+    fn uptime(&self) -> Duration;
+    /// How long ago the operator last sent something, connected or disconnected; `None`: not
+    /// since the start.
+    fn idle(&self) -> Option<Duration>;
+    /// The local time and UTC.
+    fn now(&self) -> (DateTime, DateTime);
     /// The station text of a kind (the commands send info and news) with its ^ sequences
     /// replaced, "" if there is none.
     fn text(&mut self, kind: TextKind) -> String;
@@ -620,6 +643,9 @@ impl RemoteCommands {
             Command::Name => vec![self.prompt(name(params, ctx))],
             Command::CStatus => cstatus(ctx, &(self.say)(&Say::CStatusTitle)),
             Command::Mheard => vec![mheard(ctx, self.say)],
+            Command::Time => vec![time(ctx)],
+            Command::Uptime => vec![self.prompt(Say::Uptime(span(ctx.uptime())))],
+            Command::Activity => vec![self.prompt(Say::Activity(ctx.idle().map(span)))],
             Command::Rtt => vec![rtt(params, ctx.tick_ms(), self.say)],
             // file names in the answers with the separator of the remote folder
             Command::Dir => self.dir(&params.replace('/', "\\"), ctx),
@@ -952,6 +978,26 @@ fn mheard(ctx: &mut dyn RemoteContext, say: Wording) -> Action {
     }
     s.push('\r');
     send(s)
+}
+
+/// A span of time with the units every language knows: "2 d 3 h 5 min", "3 h 5 min", "5 min", "42 s".
+fn span(t: Duration) -> String {
+    let s = t.as_secs();
+    let (d, h, min) = (s / 86_400, s / 3_600 % 24, s / 60 % 60);
+    match s {
+        0..60 => format!("{s} s"),
+        60..3_600 => format!("{min} min"),
+        3_600..86_400 => format!("{h} h {min} min"),
+        _ => format!("{d} d {h} h {min} min"),
+    }
+}
+
+/// `//time`: the local date and time and UTC.
+fn time(ctx: &mut dyn RemoteContext) -> Action {
+    let locale = ctx.locale();
+    let (local, utc) = ctx.now();
+    let text = |t| locale.format("ddddd tt", t);
+    prompt(format!("{} (UTC: {})", text(local), text(utc)))
 }
 
 fn rtt(params: &str, tick: u32, say: Wording) -> Action {

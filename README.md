@@ -49,7 +49,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   core and never starts again by itself
 * Remote commands: control your own station over the radio link; `//del` only after a sysop
   login with `//sys` (MD5 over a random number and the sysop password from the station
-  database)
+  database). `//time` answers with date and time, `//uptime` with how long Paxon has been
+  running, `//activity` with how long ago you last sent something (off until you allow it)
 * Several own callsigns with SSIDs; a connect takes an SSID no other connection uses first
 * Umlauts in Latin-1 (Windows-1252) and UTF-8: received text is read character by character,
   UTF-8 where the bytes form a UTF-8 character, else Windows-1252. Connection › Character set

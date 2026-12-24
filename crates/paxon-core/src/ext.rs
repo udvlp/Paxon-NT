@@ -8,7 +8,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use paxcore::{
     ChannelNo, ConnStatus, ConnectionInfo, ExtensionSettings, Extensions, IncomingConnect,
@@ -228,6 +228,8 @@ pub struct Shared {
     /// The stations heard, for `//mheard`; the core gives the list when it starts.
     pub heard: std::sync::OnceLock<paxcore::HeardList>,
     started: Instant,
+    /// The operator's last input, for `//activity`.
+    last_input: Mutex<Option<Instant>>,
     /// The thread that checks PGP blocks, started with the first block.
     pgp: std::sync::OnceLock<crate::pgpcheck::Worker>,
 }
@@ -240,6 +242,7 @@ impl Shared {
             connections: Mutex::new(ConnectionList::default()),
             heard: std::sync::OnceLock::new(),
             started: Instant::now(),
+            last_input: Mutex::new(None),
             pgp: std::sync::OnceLock::new(),
         }
     }
@@ -279,6 +282,16 @@ impl Shared {
     /// Milliseconds since the start (GetTickCount for `//rtt`).
     pub fn tick_ms(&self) -> u32 {
         self.started.elapsed().as_millis() as u32
+    }
+
+    /// How long the core has run (`//uptime`).
+    pub fn uptime(&self) -> Duration {
+        self.started.elapsed()
+    }
+
+    /// How long ago the operator's last input was, `None` before the first one.
+    pub fn idle(&self) -> Option<Duration> {
+        self.last_input.lock().unwrap_or_else(|e| e.into_inner()).map(|t| t.elapsed())
     }
 }
 
@@ -352,6 +365,10 @@ impl Extensions for AppExtensions {
 
     fn heard_list(&self, list: paxcore::HeardList) {
         let _ = self.shared.heard.set(list);
+    }
+
+    fn operator_input(&self) {
+        *self.shared.last_input.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     }
 
     fn set_settings(&self, settings: ExtensionSettings) {

@@ -8,8 +8,11 @@
 //! while used), the database is locked for each question on its own ([`SharedStations`]).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use i18n::{remote as R, tr};
+use jiff::civil::DateTime;
+use jiff::tz::TimeZone;
 use paxcore::{
     BinaryProtocol, ConnectionInfo, HeardList, ProtocolIo, RemoteCommands as CoreRemote,
     StationType,
@@ -30,6 +33,7 @@ use crate::transfers::TransferProtocol;
 /// The short help of a remote command, in the language set.
 pub fn help(command: Command) -> &'static str {
     match command {
+        Command::Activity => tr!(R::REMOTE_COMMAND_ACTIVITY_HELP),
         Command::Binmode => tr!(R::REMOTE_COMMAND_BINMODE_HELP),
         Command::Cd => tr!(R::REMOTE_COMMAND_CD_HELP),
         Command::CStatus => tr!(R::REMOTE_COMMAND_C_STATUS_HELP),
@@ -48,6 +52,8 @@ pub fn help(command: Command) -> &'static str {
         Command::Rtt => tr!(R::REMOTE_COMMAND_RTT_HELP),
         Command::Sid => tr!(R::REMOTE_COMMAND_SID_HELP),
         Command::Sys => tr!(R::REMOTE_COMMAND_SYS_HELP),
+        Command::Time => tr!(R::REMOTE_COMMAND_TIME_HELP),
+        Command::Uptime => tr!(R::REMOTE_COMMAND_UPTIME_HELP),
         Command::Version => tr!(R::REMOTE_COMMAND_VERSION_HELP),
     }
 }
@@ -91,6 +97,9 @@ pub fn say(s: &Say) -> String {
         Say::MheardNone => tr!(R::MHEARD_NONE).to_string(),
         Say::Rtt(seconds) => tr!(R::RTT_RESULT, *seconds),
         Say::RttError => tr!(R::RTT_ERROR).to_string(),
+        Say::Uptime(time) => tr!(R::UPTIME_RESULT, time),
+        Say::Activity(Some(time)) => tr!(R::ACTIVITY_RESULT, time),
+        Say::Activity(None) => tr!(R::ACTIVITY_NONE).to_string(),
     }
 }
 
@@ -184,6 +193,9 @@ pub struct Context<'a, S = DbStations<'a>> {
     pub queued_files: usize,
     pub bin_mode: Option<BinaryProtocol>,
     pub tick_ms: u32,
+    pub uptime: Duration,
+    /// Since the operator's last input; None before the first one.
+    pub idle: Option<Duration>,
     pub texts: &'a config::Texts,
     pub settings: &'a RemoteCommandSettings,
     pub stations: S,
@@ -222,6 +234,20 @@ impl<S: Database> RemoteContext for Context<'_, S> {
 
     fn version(&self) -> String {
         crate::version::RELEASE.to_string()
+    }
+
+    fn uptime(&self) -> Duration {
+        self.uptime
+    }
+
+    fn idle(&self) -> Option<Duration> {
+        self.idle
+    }
+
+    fn now(&self) -> (DateTime, DateTime) {
+        let now = jiff::Timestamp::now();
+        let at = |tz| now.to_zoned_datetime(tz).datetime();
+        (at(TimeZone::system()), at(TimeZone::UTC))
     }
 
     fn text(&mut self, kind: TextKind) -> String {
@@ -321,6 +347,8 @@ impl RemoteSession {
                 queued_files: io.queued_files(),
                 bin_mode: info.bin_mode,
                 tick_ms: shared.tick_ms(),
+                uptime: shared.uptime(),
+                idle: shared.idle(),
                 texts: &settings.texts,
                 settings: &settings.remote,
                 stations: SharedStations(&shared),
@@ -437,6 +465,8 @@ mod tests {
             queued_files: 0,
             bin_mode: None,
             tick_ms: 0,
+            uptime: Duration::ZERO,
+            idle: None,
             texts: &settings.texts,
             settings: &settings.remote,
             stations: SharedStations(&shared),

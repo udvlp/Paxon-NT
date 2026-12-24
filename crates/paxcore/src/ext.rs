@@ -147,6 +147,9 @@ pub trait Extensions: Send + Sync {
     /// The list of the stations heard, for `//mheard`: told once, when the core starts.
     fn heard_list(&self, _list: crate::HeardList) {}
 
+    /// The operator has sent something, connected or disconnected (`//activity`).
+    fn operator_input(&self) {}
+
     /// New settings ([`crate::Command::ExtensionSettings`]).
     fn set_settings(&self, _settings: ExtensionSettings) {}
 

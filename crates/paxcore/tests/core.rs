@@ -96,6 +96,31 @@ fn the_monitor_filters() {
     b.wait_text(0, OutputKind::MonitorText, "an CQ\n");
 }
 
+/// The core tells of the operator's input (`//activity`): of what they send, not of what a
+/// window asks for on its own.
+#[test]
+fn input_of_the_operator() {
+    #[derive(Default)]
+    struct Count(std::sync::atomic::AtomicUsize);
+    impl paxcore::Extensions for Count {
+        fn operator_input(&self) {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    let ext = Arc::new(Count::default());
+    let mut a = Station::new(&TestNet::default(), settings("DG1FAZ", &[1]), ext.clone());
+    let inputs = |a: &mut Station, c| {
+        a.cmd(c);
+        a.pump();
+        ext.0.load(std::sync::atomic::Ordering::Relaxed)
+    };
+    assert_eq!(inputs(&mut a, Command::Snapshot { request: RequestId(1) }), 0);
+    assert_eq!(inputs(&mut a, Command::Heard { request: RequestId(2), revision: 0 }), 0);
+    let text = Command::SendText { channel: paxcore::Console::Monitor, text: "CQ\n".into() };
+    assert_eq!(inputs(&mut a, text), 1);
+    assert_eq!(inputs(&mut a, Command::Disconnect { channel: ch(1) }), 2);
+}
+
 /// A beacon goes out at once and every so many minutes until it is ended; once: only once. A
 /// client that comes later finds it in the snapshot, a new core has none.
 #[test]

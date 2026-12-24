@@ -264,6 +264,8 @@ fn run(
         queued_files: 0,
         bin_mode: Some(BinaryProtocol::Didadit),
         tick_ms: 5000,
+        uptime: Duration::ZERO,
+        idle: None,
         texts: &texts,
         settings: &settings,
         stations: DbStations(db),
@@ -283,6 +285,16 @@ fn sent(actions: &[Action]) -> String {
             _ => None,
         })
         .collect()
+}
+
+/// `//activity` counts from the operator's last input.
+#[test]
+fn since_the_last_input() {
+    let shared = shared();
+    let ext = AppExtensions::new(shared.clone());
+    assert_eq!(shared.idle(), None);
+    ext.operator_input();
+    assert!(shared.idle().is_some_and(|t| t <= shared.uptime()));
 }
 
 #[test]

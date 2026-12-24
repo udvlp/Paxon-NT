@@ -45,6 +45,9 @@ fn german(s: &Say) -> String {
         Say::MheardNone => "Noch keine Station gehört.".into(),
         Say::CStatusTitle => "Verbindungs-Status:".into(),
         Say::Rtt(s) => format!("Laufzeit: {s:.1} sek."),
+        Say::Uptime(t) => format!("In Betrieb seit {t}."),
+        Say::Activity(Some(t)) => format!("Letzte Eingabe vor {t}."),
+        Say::Activity(None) => "Noch keine Eingabe seit dem Start.".into(),
     }
 }
 
@@ -108,6 +111,8 @@ struct Ctx {
     rang: bool,
     tick: u32,
     heard: Vec<HeardLine>,
+    uptime: Duration,
+    idle: Option<Duration>,
     /// None: the trait's default.
     locale: Option<locale::Locale>,
 }
@@ -127,6 +132,8 @@ impl Ctx {
             rang: false,
             tick: 100_000,
             heard: Vec::new(),
+            uptime: Duration::ZERO,
+            idle: None,
             locale: None,
         }
     }
@@ -159,6 +166,16 @@ impl RemoteContext for Ctx {
     }
     fn version(&self) -> String {
         "3.7".to_string()
+    }
+    fn uptime(&self) -> Duration {
+        self.uptime
+    }
+    fn idle(&self) -> Option<Duration> {
+        self.idle
+    }
+    fn now(&self) -> (DateTime, DateTime) {
+        let day = jiff::civil::date(2027, 1, 1);
+        (day.at(0, 30, 5, 0), jiff::civil::date(2026, 12, 31).at(23, 30, 5, 0))
     }
     fn text(&mut self, kind: TextKind) -> String {
         if kind == TextKind::Info { self.info.clone() } else { String::new() }
@@ -244,6 +261,7 @@ fn command_list_marks_abbreviations() {
     assert_eq!(
         l,
         [
+            "ACtivity",
             "BINmode",
             "CD",
             "CStatus",
@@ -262,6 +280,8 @@ fn command_list_marks_abbreviations() {
             "RTt",
             "SID",
             "SYS",
+            "TIme",
+            "UPtime",
             "Version"
         ]
     );
@@ -338,7 +358,9 @@ fn help_lists_enabled_and_denied() {
     let t = run(&mut rc, &mut ctx, "//h");
     assert!(t.starts_with("<Paxon>: Verfügbare Fernsteuerbefehle:\r\r  //BINmode    - Wählt"));
     assert!(t.contains("  //Echo       - Sendet Text zurück\r"));
-    assert!(t.ends_with("Gesperrte Fernsteuerbefehle: CD, CStatus, DELete, DIR, Read.\r\r"));
+    assert!(
+        t.ends_with("Gesperrte Fernsteuerbefehle: ACtivity, CD, CStatus, DELete, DIR, Read.\r\r")
+    );
 }
 
 #[test]
@@ -567,6 +589,36 @@ fn stations_heard() {
     assert_eq!(lines[2..].iter().filter(|l| !l.is_empty()).count(), 10);
     // more text behind it: no command
     assert_eq!(rc.handle_line("//mheard - stations heard", &mut ctx), vec![]);
+}
+
+/// `//time`, `//uptime` and `//activity`, the last one only once it is allowed.
+#[test]
+fn time_uptime_and_activity() {
+    let mut rc = RemoteCommands::new(german);
+    let mut ctx = Ctx::new("DL1ABC");
+    assert_eq!(
+        run(&mut rc, &mut ctx, "//ti"),
+        "<Paxon>: 01.01.2027 00:30:05 (UTC: 31.12.2026 23:30:05)\r"
+    );
+    for (secs, text) in [
+        (0, "0 s"),
+        (59, "59 s"),
+        (60, "1 min"),
+        (3_599, "59 min"),
+        (3_600, "1 h 0 min"),
+        (86_399, "23 h 59 min"),
+        (60 * 86_400 + 3 * 3_600 + 5 * 60 + 7, "60 d 3 h 5 min"),
+    ] {
+        ctx.uptime = Duration::from_secs(secs);
+        let answer = run(&mut rc, &mut ctx, "//uptime");
+        assert_eq!(answer, format!("<Paxon>: In Betrieb seit {text}.\r"));
+    }
+    assert_eq!(run(&mut rc, &mut ctx, "//activity"), "<Paxon>: Fernsteuerbefehl gesperrt.\r");
+    ctx.settings.set_enabled("activity", true);
+    let answer = run(&mut rc, &mut ctx, "//ac");
+    assert_eq!(answer, "<Paxon>: Noch keine Eingabe seit dem Start.\r");
+    ctx.idle = Some(Duration::from_secs(300));
+    assert_eq!(run(&mut rc, &mut ctx, "//activity"), "<Paxon>: Letzte Eingabe vor 5 min.\r");
 }
 
 /// The tick of the station's own `//rtt` comes back as it went out, or as the signed number

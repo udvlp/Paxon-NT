@@ -52,7 +52,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   mit dem Core und beginnt nie von selbst wieder
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
-  Stationsdatenbank)
+  Stationsdatenbank). `//time` antwortet mit Datum und Uhrzeit, `//uptime` damit, wie lange
+  Paxon läuft, `//activity` damit, wie lange deine letzte Eingabe her ist (aus, bis du es
+  erlaubst)
 * Mehrere eigene Rufzeichen mit SSIDs; ein Connect nimmt zuerst eine SSID, die keine andere
   Verbindung benutzt
 * Umlaute in Latin-1 (Windows-1252) und UTF-8: empfangener Text wird Zeichen für Zeichen
