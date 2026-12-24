@@ -845,7 +845,7 @@ export interface Pr430Settings {
 	port?: string;
 	/**
 	 * Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
-	 * default 25
+	 * default 6
 	 */
 	tx_delay?: number;
 	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */

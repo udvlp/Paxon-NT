@@ -778,7 +778,7 @@ pub struct Pr430Settings {
     /// Serial port: "COM3", "/dev/ttyUSB0"
     pub port: String,
     /// Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
-    /// default 25
+    /// default 6
     pub tx_delay: u32,
     /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
     pub persistence: u32,
@@ -802,7 +802,7 @@ impl Default for Pr430Settings {
     fn default() -> Self {
         Pr430Settings {
             port: String::new(),
-            tx_delay: 25,
+            tx_delay: 6,
             persistence: 63,
             slot_time: 10,
             frequency: 0,
