@@ -7,6 +7,14 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Next version
+
+Changes since 4.0.4049.
+
+- Windows: several long frames at once reach a TNC or transceiver with a USB port of its own
+  once. The Quansheng UV-K5 with the 6PACK firmware got them again and again for up to ten
+  seconds and sent them as often, from three frames of 256 bytes on; then the port failed.
+
 ## Paxon NT 4.0.4049 (Build 4049, 2026-12-24)
 
 Changes since 4.0.4048.
