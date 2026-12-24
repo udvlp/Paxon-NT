@@ -7,7 +7,7 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
-## Nächste Version
+## Paxon NT 4.0.4050 (Build 4050, 2026-12-24)
 
 Änderungen seit 4.0.4049.
 
@@ -15,6 +15,8 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   USB-Anschluss nur noch einmal. Das Quansheng UV-K5 mit der 6PACK-Firmware bekam sie ab drei
   Frames mit 256 Bytes bis zu zehn Sekunden lang immer wieder und sendete sie ebenso oft; danach
   fiel der Port aus.
+- PR430: Ein neues Gerät beginnt mit einem TXDELAY von 60 ms; eingerichtete Geräte behalten
+  ihres.
 
 ## Paxon NT 4.0.4049 (Build 4049, 2026-12-24)
 
