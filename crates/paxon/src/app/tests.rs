@@ -305,16 +305,20 @@ fn adding_a_device_starts_it() {
     assert_eq!(add.name, add_dev::FORM);
     // (a core that has not told its system: that of the window)
     assert_eq!(classes(&add), kinds_on(std::env::consts::OS));
-    let axudp = classes(&add).iter().position(|c| c == "AXUDP").expect("AXUDP offered");
-    crate::device_page::select_class(&mut add, axudp);
-    close(&mut d, &mut dialog, &add, DialogResult::Ok);
+    let kind = classes(&add).iter().position(|c| c == "AXUDP").expect("AXUDP offered");
+    crate::device_page::select_class(&mut add, kind);
+    // its settings at once
+    let mut props = shown(close_reply(&mut d, &mut dialog, &add, DialogResult::Ok));
+    assert_eq!(props.name, axudp::FORM);
     assert_eq!(device_rows(&dialog), 2);
+    crate::controls::set_text(&mut props, axudp::HOST, "10.0.0.2");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
     // nothing applied yet
     assert_eq!(config.devices.len(), 1);
     let ops = d.apply(&mut dialog, &mut config);
     assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
     assert_eq!(config.devices.len(), 2);
-    assert!(matches!(config.devices[1].kind, config::DeviceKind::Axudp(_)));
+    assert_eq!(axudp_of(&config, 1).host, "10.0.0.2");
     assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(1))]);
     // the core reports it ready; applied again: nothing more to do
     let view = PortView {
@@ -533,7 +537,9 @@ fn disabling_a_device_frees_its_port() {
     // nothing to end
     let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
     crate::device_page::select_class(&mut add, 2);
-    close(&mut d, &mut dialog, &add, DialogResult::Ok);
+    // (its settings cancelled: it stays with the preset ones)
+    let props = shown(close_reply(&mut d, &mut dialog, &add, DialogResult::Ok));
+    close(&mut d, &mut dialog, &props, DialogResult::Cancel);
     tick(&mut d, &mut dialog, 2, false);
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(d.devices().ports(), [Some(PortId(0)), Some(PortId(1)), Some(PortId(2))]);

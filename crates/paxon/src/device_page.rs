@@ -699,9 +699,9 @@ impl DevicePage {
         Some((DeviceModal::Add(classes), form))
     }
 
-    /// The add dialog closed: the new device appended and selected. A second FlexNet device
-    /// is not added: the message why (Paxon runs one kernel; a removed one still runs until
-    /// applied).
+    /// The add dialog closed: the new device appended and selected, and its settings dialog
+    /// (FlexNet has nothing to set). A second FlexNet device is not added: the message why
+    /// (Paxon runs one kernel; a removed one still runs until applied).
     pub fn add_closed(
         &mut self,
         page: &mut Control,
@@ -745,8 +745,10 @@ impl DevicePage {
         if let Some(lv) = page.find_list_mut(LIST) {
             lv.rows.push(row);
         }
-        self.select(page, Some(self.entries.len() - 1));
-        None
+        let i = self.entries.len() - 1;
+        self.select(page, Some(i));
+        settings_of_mut(&mut self.entries[i].device.kind)?;
+        self.properties_clicked(page, load)
     }
 
     /// "Entfernen" clicked: the question for the selected device.
