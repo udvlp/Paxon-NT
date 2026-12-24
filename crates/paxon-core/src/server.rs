@@ -2295,19 +2295,28 @@ mod tests {
         // (32 MB in all: more than the slow client's socket takes)
         let text = "x".repeat(8000);
         const N: usize = 4000;
+        let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = Arc::clone(&read);
         let reader = thread::spawn(move || {
             let mut got = 0;
             while got < N {
                 match fast.receive::<ToClient<Event>>() {
-                    Ok(ToClient::Event { event: Event::Message { .. }, .. }) => got += 1,
+                    Ok(ToClient::Event { event: Event::Message { .. }, .. }) => {
+                        got += 1;
+                        count.store(got, Ordering::Relaxed);
+                    }
                     Ok(_) => {}
                     Err(e) => panic!("the fast client lost its connection after {got}: {e}"),
                 }
             }
             got
         });
-        // a few at a time: a client that reads keeps up with that
+        // a few at a time, half a queue ahead of the client that reads: on a busy computer it
+        // may get no time for long
         for chunk in 0..N / 4 {
+            while chunk * 4 >= read.load(Ordering::Relaxed) + 32 && !reader.is_finished() {
+                thread::sleep(Duration::from_millis(1));
+            }
             {
                 let mut e = events.lock().unwrap();
                 for i in 0..4 {
@@ -2315,7 +2324,6 @@ mod tests {
                 }
             }
             waker();
-            thread::sleep(Duration::from_millis(1));
         }
         assert_eq!(reader.join().unwrap(), N);
         // the slow one was dropped: its socket ends (after what was in it)
