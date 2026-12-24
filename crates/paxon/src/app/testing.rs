@@ -54,6 +54,9 @@ pub(super) struct Calls {
     pub(super) urls: Vec<String>,
     pub(super) save_names: Vec<String>,
     pub(super) beeps: usize,
+    /// The notifications shown and not cleared.
+    pub(super) notes: Vec<services::notify::Note>,
+    pub(super) note_clicked: Option<services::notify::Clicked>,
     /// The file the dialog for one file returns.
     pub(super) file: Option<PathBuf>,
     /// The folder the folder dialog returns.
@@ -107,6 +110,16 @@ impl Host for Fake {
 
     fn beep(&mut self) {
         self.0.borrow_mut().beeps += 1;
+    }
+
+    fn show_note(&mut self, note: services::notify::Note, clicked: services::notify::Clicked) {
+        let mut c = self.0.borrow_mut();
+        c.notes.push(note);
+        c.note_clicked = Some(clicked);
+    }
+
+    fn clear_notes(&mut self) {
+        self.0.borrow_mut().notes.clear();
     }
 
     fn core_connector(

@@ -32,6 +32,9 @@ pub struct Config {
     pub remote_commands: BTreeMap<String, bool>,
     /// The sounds of the events (in the file by [`SoundEvent::name`])
     pub sounds: BTreeMap<SoundEvent, Sound>,
+    /// The events the system shows a notification of while the program is not in front
+    /// ([`Config::notifies`])
+    pub notifications: BTreeMap<SoundEvent, bool>,
     /// The devices, in the order of their port numbers
     pub devices: Vec<Device>,
     pub templates: Templates,
@@ -576,6 +579,11 @@ pub struct Sound {
     /// Wave file of the signal; a bare file name is in the program's Sound\Default folder
     pub wav_file: String,
     pub announcement: Announcement,
+}
+
+/// The notifications there are at first: a station calls (connects, `//RING`).
+pub fn default_notifications() -> BTreeMap<SoundEvent, bool> {
+    [(SoundEvent::ConnectedIn, true), (SoundEvent::Ring, true)].into()
 }
 
 /// The sounds Paxon sets up when there are none ([`DEFAULT_SOUNDS`]).
@@ -1457,6 +1465,7 @@ impl Default for Config {
             texts: Texts::default(),
             remote_commands: default_remote_commands(),
             sounds: default_sounds(),
+            notifications: default_notifications(),
             devices: Vec::new(),
             templates: Templates::default(),
             run: RunState::default(),
@@ -1468,6 +1477,11 @@ impl Default for Config {
 pub const MAX_CUSTOM_COLORS: usize = 16;
 
 impl Config {
+    /// Whether the system shows a notification of `event`.
+    pub fn notifies(&self, event: SoundEvent) -> bool {
+        self.notifications.get(&event).copied().unwrap_or(false)
+    }
+
     /// Brings every value into its range, as Paxon does when it reads them.
     pub fn normalize(&mut self) {
         let g = &mut self.general;

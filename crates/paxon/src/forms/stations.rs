@@ -252,6 +252,10 @@ pub fn insert(form: &mut Control, tab: &str, mut sub: Control, fonts: &Fonts) {
     if let Some(Kind::GroupBox(g)) = page.find_mut(sounds::SOUND_GROUP).map(|c| &mut c.kind) {
         g.caption = " ".into();
     }
+    // (the notifications are the same for every station)
+    if let Some(c) = page.find_mut(sounds::NOTIFY_GROUP) {
+        c.visible = false;
+    }
     if let Some(c) = page.find_mut(sounds::OWN_SOUND) {
         c.visible = true;
         let caption = c.caption().to_string();

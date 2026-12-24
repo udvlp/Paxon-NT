@@ -21,6 +21,8 @@ pub mod id {
     pub const WAVE_BROWSE: &str = "wave_browse";
     pub const WAVE_PLAY: &str = "wave_play";
     pub const OWN_SOUND: &str = "own_sound";
+    pub const NOTIFY_GROUP: &str = "notify_group";
+    pub const NOTIFY: &str = "notify";
     pub const SCHEME_GROUP: &str = "scheme_group";
     pub const SCHEME_LOAD: &str = "scheme_load";
     pub const SCHEME_SAVE: &str = "scheme_save";
@@ -101,6 +103,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .tab(4),
                     check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 16).tab(6),
                 ]),
+            group(id::NOTIFY_GROUP, tr(t::NOTIFY_GROUP))
+                .at(6, 154, 182, 74)
+                .anchors(anchor::LEFT_TOP_RIGHT)
+                .tab(2)
+                .children([check(id::NOTIFY, tr(t::NOTIFY))
+                    .at(12, 18, 164, 17)
+                    .anchors(anchor::LEFT_TOP_RIGHT)
+                    .tab(0)]),
             group(id::SCHEME_GROUP, tr(t::SCHEME_GROUP))
                 .at(194, 154, 91, 74)
                 .anchors(anchor::TOP_RIGHT)

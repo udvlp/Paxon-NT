@@ -731,6 +731,11 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
             1,
         )
         .replacen(
+            "\n[[devices]]\n",
+            "\n[notifications]\nconnected_in = true\nring = true\n\n[[devices]]\n",
+            1,
+        )
+        .replacen(
             "link_state = [\n    \"My=DL1ABC\",\n    \"Path=DB0ABC\",\n    \"VS=1\",\n    \"VR=0\",\n    \
              \"VA=0\",\n    \"Srtt=2000\",\n    \"S=41\",\n]\n",
             "\n[devices.saved_connections.link]\nmy = \"DL1ABC\"\npath = \"DB0ABC\"\nvs = 1\n\

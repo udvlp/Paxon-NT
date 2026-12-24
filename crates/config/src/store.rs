@@ -36,13 +36,14 @@ pub const CLIENT_FILE_NAME: &str = "client.toml";
 pub const CLIENT_STATE_FILE_NAME: &str = "client.state.toml";
 
 /// The window's values among the settings: a section, or a value of a section.
-pub const CLIENT_SETTINGS: [(&str, Option<&str>); 6] = [
+pub const CLIENT_SETTINGS: [(&str, Option<&str>); 7] = [
     ("general", Some("splash_screen")),
     ("general", Some("update_check")),
     ("general", Some("more_windows")),
     ("general", Some("ask_at_exit")),
     ("display", None),
     ("sounds", None),
+    ("notifications", None),
 ];
 /// The window's values among the run state.
 pub const CLIENT_STATE: [(&str, Option<&str>); 4] = [
@@ -286,6 +287,7 @@ struct ClientFile<'a> {
     general: GeneralClient,
     display: &'a Display,
     sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
+    notifications: &'a std::collections::BTreeMap<SoundEvent, bool>,
 }
 
 /// The window's run state.
@@ -310,6 +312,7 @@ struct WholeFile<'a> {
     texts: &'a Texts,
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
     sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
+    notifications: &'a std::collections::BTreeMap<SoundEvent, bool>,
     devices: &'a [Device],
     windows: &'a Windows,
     history: &'a History,
@@ -330,6 +333,7 @@ pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
         texts: &c.texts,
         remote_commands: &c.remote_commands,
         sounds: &c.sounds,
+        notifications: &c.notifications,
         devices: &c.devices,
         windows: &c.run.windows,
         history: &c.run.history,
@@ -439,6 +443,7 @@ impl Config {
             general: general_parts(&self.general).1,
             display: &self.display,
             sounds: &self.sounds,
+            notifications: &self.notifications,
         };
         let body = toml::to_string_pretty(&file).map_err(Error::Serialize)?;
         Ok(format!(

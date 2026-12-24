@@ -39,10 +39,17 @@ pub trait Host {
     fn clipboard_text(&mut self) -> Option<String>;
     /// The picture on the clipboard: width, height and its pixels as RGBA.
     fn clipboard_image(&mut self) -> Option<(usize, usize, Vec<u8>)>;
+    /// Shows a notification; `clicked` (that of the first one) hears of clicks on them.
+    fn show_note(&mut self, note: services::notify::Note, clicked: services::notify::Clicked);
+    /// The user has seen the notifications: they go.
+    fn clear_notes(&mut self);
 }
 
 /// The real system (`crate::os`).
-pub struct System;
+#[derive(Default)]
+pub struct System {
+    notifier: Option<services::notify::Notifier>,
+}
 
 impl Host for System {
     fn pick_files(&mut self, title: &str, dir: &Path) -> Vec<PathBuf> {
@@ -91,6 +98,16 @@ impl Host for System {
 
     fn clipboard_image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
         widgets::edit::SystemClipboard::default().get_image()
+    }
+
+    fn show_note(&mut self, note: services::notify::Note, clicked: services::notify::Clicked) {
+        self.notifier.get_or_insert_with(|| services::notify::Notifier::new(clicked)).show(note);
+    }
+
+    fn clear_notes(&mut self) {
+        if let Some(n) = &mut self.notifier {
+            n.clear();
+        }
     }
 }
 

@@ -998,6 +998,8 @@ sound-pc-speaker = "PC speaker"
 sound-wave = "Wave file"
 own-sound = "Custom &sound"
 scheme-group = "Scheme"
+notify-group = "Notification"
+notify = "&When Paxon is not in front"
 scheme-load = "Load..."
 scheme-save = "Save..."
 

@@ -159,6 +159,7 @@ impl App {
         self.core_settings_told = None;
         self.core_folders = None;
         self.sounds_later.clear();
+        self.ui.notes.forget();
         let ports = &mut self.model.ports;
         ports.states.clear();
         ports.radio.clear();

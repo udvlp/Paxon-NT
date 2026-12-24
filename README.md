@@ -165,6 +165,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * German, English, French, Spanish, Italian, Portuguese and Dutch
 * Configurable sounds, colors and fonts; terminal font included
+* Notifications of the system (new) while Paxon is not in front: a station connects or rings;
+  if you like also received text, disconnects and file transfers, each switched on beside its
+  sound in Settings › Sounds. A click brings up the channel. (Linux: the desktop's notification
+  service; macOS asks once whether Paxon may show them.)
 * The system's window frame; at the right end of the menu bar the core switcher (the core the
   window works with, by name: this computer's or one on another computer, connected or lost; a
   click opens the list of cores) and the devices' symbol (all ready or not; a click opens the
@@ -224,7 +228,7 @@ repository.
 registry. At the first start on Windows, Paxon NT takes over the settings of an installed
 Delphi version from `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. `paxon.toml` holds the
 settings of the core (callsigns, devices, channels, texts, folders); those of the window (look,
-sounds, splash screen, update check) are in `client.toml` next to it. What the program keeps
+sounds, notifications, splash screen, update check) are in `client.toml` next to it. What the program keeps
 for itself while it runs is in `state.toml` (the connections kept over a restart) and
 `client.state.toml` (window positions, the lists of last used entries). The first save of a
 `paxon.toml` of an earlier version moves the window's values to the new files and keeps the
@@ -373,7 +377,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, YAPP, 7Plus, GoText, text transfer, BinSplit |
-| `crates/services` | Remote commands, sounds, sound card access, PGP |
+| `crates/services` | Remote commands, sounds, notifications, sound card access, PGP |
 | `crates/stationdb` | Station database |
 | `crates/config` | Settings files and the import of the Delphi settings |
 | `crates/cp1252` | Windows-1252 (the Delphi version's files, stations sending Latin-1) |

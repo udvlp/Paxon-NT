@@ -62,12 +62,14 @@ impl App {
         }
     }
 
-    /// Plays `event` with the station of a channel; later if its call is not known yet.
-    pub(super) fn play(&mut self, event: SoundEvent, channel: usize) {
+    /// Plays `event` with the station of a channel, and shows its notification; later if its
+    /// call is not known yet.
+    pub(super) fn play(&mut self, cx: &Context, event: SoundEvent, channel: usize) {
         match self.model.info(channel).map(|i| i.call.as_str()) {
             Some(call) if !call.is_empty() => {
                 let call = call.to_string();
                 self.play_sound(event, Some(&call));
+                self.note(cx, event, Some(&call));
             }
             _ => self.sounds_later.push((event, channel)),
         }
@@ -210,7 +212,8 @@ impl App {
                             } else {
                                 SoundEvent::RxInactive
                             };
-                            self.play(event, channel);
+                            self.play(cx, event, channel);
+                            self.note_text(cx, event, channel, &text);
                         }
                     }
                 }
@@ -320,10 +323,13 @@ impl App {
                 }
                 CoreEvent::Channels { count: n } => self.channels_changed(cx, n),
                 CoreEvent::DisconnectAgain { channel } => {
-                    self.play(SoundEvent::Disconnecting, channel.get());
+                    self.play(cx, SoundEvent::Disconnecting, channel.get());
                 }
                 CoreEvent::Message { text } => self.ui.add_report(text),
-                CoreEvent::Sound { event, call } => self.play_sound(event, call.as_deref()),
+                CoreEvent::Sound { event, call } => {
+                    self.play_sound(event, call.as_deref());
+                    self.note(cx, event, call.as_deref());
+                }
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
                 CoreEvent::Uploaded { request, path, error } => {
@@ -368,7 +374,7 @@ impl App {
                     self.model.mark_received(channel);
                     let event =
                         if outgoing { SoundEvent::ConnectedOut } else { SoundEvent::ConnectedIn };
-                    self.play(event, channel);
+                    self.play(cx, event, channel);
                     // the taskbar button flashes while the main window is not visible; for a
                     // station calling in also while another program is in front
                     if outgoing {
@@ -385,12 +391,12 @@ impl App {
                     } else {
                         SoundEvent::LinkFailure
                     };
-                    self.play(event, channel);
+                    self.play(cx, event, channel);
                 }
                 CoreEvent::PathChanged { channel, reconnect } => {
                     let event =
                         if reconnect { SoundEvent::Disconnected } else { SoundEvent::ConnectedOut };
-                    self.play(event, channel.get());
+                    self.play(cx, event, channel.get());
                 }
                 CoreEvent::LineMark { channel, mark } => {
                     let console = self.console_of(channel.index());
@@ -450,7 +456,9 @@ impl App {
         // sounds of channels whose call came after the event (incoming connects)
         for (event, channel) in std::mem::take(&mut self.sounds_later) {
             let call = self.model.info(channel).map(|i| i.call.clone());
-            self.play_sound(event, call.as_deref().filter(|c| !c.is_empty()));
+            let call = call.as_deref().filter(|c| !c.is_empty());
+            self.play_sound(event, call);
+            self.note(cx, event, call);
         }
         if let Some(no) = activate {
             self.activate(cx, no);

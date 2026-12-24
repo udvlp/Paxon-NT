@@ -1,6 +1,6 @@
 [package]
 name = "services"
-description = "Services around connections: remote commands, sounds, PGP"
+description = "Services around connections: remote commands, sounds, notifications, PGP"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,6 +33,15 @@ rodio = { version = "0.23", optional = true, default-features = false, features 
 [target.'cfg(windows)'.dependencies]
 # the GnuPG install folder (Software\GnuPG, read only)
 winreg.workspace = true
+# notifications (notify/windows.rs)
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+# notifications (notify/macos.rs)
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
 [lints]
 workspace = true

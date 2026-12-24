@@ -1118,6 +1118,8 @@ sound-pc-speaker = "PC-Lautsprecher"
 sound-wave = "Wave-Datei"
 own-sound = "Eigener &Klang"
 scheme-group = "Schema"
+notify-group = "Benachrichtigung"
+notify = "&Wenn Paxon nicht vorn ist"
 scheme-load = "Laden..."
 scheme-save = "Speichern..."
 

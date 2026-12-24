@@ -1023,6 +1023,8 @@ sound-pc-speaker = "Haut-parleur PC"
 sound-wave = "Fichier son (.wav)"
 own-sound = "&Son spécifique"
 scheme-group = "Schéma"
+notify-group = "Notification"
+notify = "S&i Paxon est en arrière-plan"
 scheme-load = "Charger..."
 scheme-save = "Enregistrer..."
 

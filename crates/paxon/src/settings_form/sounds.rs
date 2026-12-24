@@ -3,6 +3,7 @@
 //! none of them) has no control: it is kept as stored.
 
 use super::{Page, Reply, checked, selected, set_checked, set_items, set_text, text};
+use crate::app::notifies;
 use crate::controls::{set_enabled, set_visible};
 use crate::forms::sounds::id as sounds;
 use crate::sound_scheme::{self, SchemeSound};
@@ -29,6 +30,8 @@ pub(super) struct SoundsPage {
     index: Option<usize>,
     /// The sounds of the settings.
     stored: BTreeMap<SoundEvent, Sound>,
+    /// The events with a notification.
+    notify: BTreeMap<SoundEvent, bool>,
 }
 
 impl SoundsPage {
@@ -37,6 +40,7 @@ impl SoundsPage {
             entries: vec![Entry::default(); SoundEvent::ALL.len()],
             index: None,
             stored: c.sounds.clone(),
+            notify: c.notifications.clone(),
         }
     }
 
@@ -67,6 +71,20 @@ impl SoundsPage {
                 Signal::Silence
             };
             e.wav = text(form, sounds::WAVE_FILE).unwrap_or_default();
+        }
+    }
+
+    /// The check box of the notification for the current event.
+    fn show_notify(&self, form: &mut Control) {
+        let event = self.index.map(|i| SoundEvent::ALL[i]).filter(|&e| notifies(e));
+        let on = event.is_some_and(|e| self.notify.get(&e).copied().unwrap_or(false));
+        set_enabled(form, sounds::NOTIFY, event.is_some());
+        set_checked(form, sounds::NOTIFY, on);
+    }
+
+    fn notify_click(&mut self, form: &Control) {
+        if let Some(i) = self.index {
+            self.notify.insert(SoundEvent::ALL[i], checked(form, sounds::NOTIFY).unwrap_or(false));
         }
     }
 
@@ -124,6 +142,7 @@ impl SoundsPage {
         self.load(i);
         set_checked(form, sounds::OWN_SOUND, true);
         self.own_sound_click(form);
+        self.show_notify(form);
     }
 
     pub fn show_signal(form: &mut Control, s: Signal, wav: &str) {
@@ -189,6 +208,7 @@ impl SoundsPage {
             );
         }
         self.stored = c.sounds.clone();
+        c.notifications = self.notify.clone();
     }
 }
 
@@ -219,6 +239,7 @@ impl Page for SoundsPage {
                 Self::radio_click(form)
             }
             sounds::OWN_SOUND => self.own_sound_click(form),
+            sounds::NOTIFY => self.notify_click(form),
             sounds::WAVE_PLAY => {
                 let t = text(form, sounds::WAVE_FILE).unwrap_or_default();
                 return Some(if t.is_empty() { Reply::Done } else { Reply::PlayWav(t) });

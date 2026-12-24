@@ -57,6 +57,7 @@ mod main_action;
 mod main_window;
 mod menu_marks;
 mod model;
+mod notes;
 mod recording;
 mod remote_dlg;
 mod sendfile_dlg;
@@ -187,6 +188,7 @@ pub struct App {
 }
 
 pub use images::image_list_init;
+pub use notes::notifies;
 pub use splash::Splash;
 
 /// The appearance of the settings as the window layer takes it.
@@ -235,6 +237,7 @@ impl App {
                 self.follow_wake(cx);
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
+                self.notes_wake(cx);
                 // the time since the connection was lost
                 if self.ui.link_band.lost.is_some() {
                     self.show_link_band(cx);
@@ -276,9 +279,13 @@ impl App {
             // the program activated: the current channel is activated again
             AppEvent::Activated if form == main_win::FORM => {
                 self.focus_input(cx, false);
+                self.notes_seen();
                 Flow::Continue
             }
-            AppEvent::Activated => Flow::Continue,
+            AppEvent::Activated => {
+                self.notes_seen();
+                Flow::Continue
+            }
         }
     }
 
@@ -364,7 +371,7 @@ impl App {
                     if sent
                         && self.model.info(no).is_some_and(|i| i.status != ConnStatus::Disconnected)
                     {
-                        self.play(SoundEvent::Tx, no);
+                        self.play(cx, SoundEvent::Tx, no);
                     }
                 }
                 Flow::Continue

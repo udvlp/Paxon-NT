@@ -67,6 +67,8 @@ pub(super) struct Forms {
     pub(super) prepare_again: bool,
     /// The appearance asked for and not yet applied (`Context::set_appearance`).
     pub(super) appearance: Option<Appearance>,
+    /// Without windows ([`Harness`]): another program is in front.
+    inactive: bool,
 }
 
 impl Forms {
@@ -181,6 +183,14 @@ impl<'a> Context<'a> {
         let Some(windows) = self.windows.as_deref_mut() else { return };
         let (Some(s), Some(f)) = (self.forms.get_mut(id), windows.get_mut(&id)) else { return };
         paint_form(self.fonts, s, f);
+    }
+
+    /// Whether the program is the active one: one of its windows has the focus.
+    pub fn program_active(&self) -> bool {
+        match self.windows.as_deref() {
+            Some(w) => w.values().any(|w| w.focused),
+            None => !self.forms.inactive,
+        }
     }
 
     /// The form the event is about (for `AppEvent::Closed` the owner of the closed form).
@@ -419,6 +429,11 @@ impl<'f> Harness<'f> {
 
     pub fn get(&mut self, id: FormId) -> Option<&mut Control> {
         self.forms.get_mut(id).map(|s| &mut s.root)
+    }
+
+    /// Whether the program is the active one (`Context::program_active`), as at first.
+    pub fn set_active(&mut self, active: bool) {
+        self.forms.inactive = !active;
     }
 
     /// An open form by its name.

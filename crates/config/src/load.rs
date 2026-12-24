@@ -149,6 +149,7 @@ pub(crate) fn tolerant(text: &str, sides: &Sides) -> Result<Loaded<Config>, Erro
     r.section("texts", &mut c.texts);
     r.map("remote_commands", &mut c.remote_commands);
     r.map("sounds", &mut c.sounds);
+    r.map("notifications", &mut c.notifications);
     r.list("devices", &mut c.devices);
     r.section("windows", &mut c.run.windows);
     r.section("history", &mut c.run.history);

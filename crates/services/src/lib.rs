@@ -1,5 +1,6 @@
-//! Services around connections: remote commands, sounds, PGP.
+//! Services around connections: remote commands, sounds, notifications, PGP.
 
+pub mod notify;
 pub mod pgp;
 pub mod remote;
 pub mod sounds;

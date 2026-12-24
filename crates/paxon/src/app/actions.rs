@@ -90,6 +90,8 @@ impl Dialog for Question {
 
 pub(super) struct Ui {
     pub(super) host: Box<dyn Host>,
+    /// The notifications of the system.
+    pub(super) notes: super::notes::Notes,
     /// The device status window while it is open.
     pub(super) device_status: Option<FormId>,
     /// The files or the text of a send wizard being signed with PGP.
@@ -186,7 +188,8 @@ impl Ui {
 
     pub(super) fn new() -> Ui {
         Ui {
-            host: Box::new(ui::System),
+            host: Box::<ui::System>::default(),
+            notes: Default::default(),
             device_status: None,
             signing: None,
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
@@ -621,7 +624,7 @@ impl App {
                         cx.input_insert(&input_name(no), &text);
                     }
                 } else {
-                    self.send_text_block(no, c);
+                    self.send_text_block(cx, no, c);
                     self.sent_here(cx, no);
                 }
                 return Some(Flow::UsedUp);
@@ -798,7 +801,7 @@ impl App {
 
     /// Ctrl+1..9: the text block of the key, sent on the connection (Ctrl+0 is the font's
     /// 100 %).
-    fn send_text_block(&mut self, no: usize, key: char) {
+    fn send_text_block(&mut self, cx: &Context, no: usize, key: char) {
         let Some(channel) = ChannelNo::new(no).filter(|_| self.has_connection(no)) else {
             return;
         };
@@ -810,7 +813,7 @@ impl App {
             s.push('\r');
         }
         self.core.send(Command::SendTextBlock { channel, text: s });
-        self.play(services::sounds::SoundEvent::Tx, no);
+        self.play(cx, services::sounds::SoundEvent::Tx, no);
     }
 
     /// Ctrl+H: the hint of the channel's button below it.

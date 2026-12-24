@@ -184,7 +184,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   stdin/stdout pipe protocol to the 32-bit helper `paxon-flexnet.exe`.
 - `transfer` – AutoBIN, DIDADIT, YAPP, 7Plus, GoText, text, BinSplit; sans-I/O, driven by the
   connection through `Transfer` and the returned `Action`s.
-- `services` – remote commands, sounds (rodio) and PGP via `gpg`. Its feature `services/audio`
+- `services` – remote commands, sounds (rodio), notifications of the system (`notify`: the
+  notification area on Windows, D-Bus without a crate on Linux, `UNUserNotificationCenter` in
+  the bundle on macOS; the program's side is `paxon/src/app/notes.rs`) and PGP via `gpg`. Its feature `services/audio`
   switches on all sound: the player's and the sound card's; without it both are stubs.
 - `soundcard` – recording and playing for the soundmodem (cpal through rodio, feature
   `soundcard/audio`, which `services/audio` turns on). cpal's `alsa` 0.11 is a patched copy in
@@ -208,7 +210,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (`config::StationType`, `paxcore::StationType`).
 - `config` – the settings in four files (`store.rs`), one `Config` in memory: the core's
   `paxon.toml` and `state.toml` (its run state: saved connections, database check) and the
-  window's `client.toml` (look, sounds, splash, update check: `CLIENT_SETTINGS`) and
+  window's `client.toml` (look, sounds, notifications, splash, update check: `CLIENT_SETTINGS`) and
   `client.state.toml` (windows, history: `CLIENT_STATE`); another settings file
   `<stem>.toml` has `<stem>.state.toml`, `<stem>.client.toml`, ... (`state_path`,
   `client_path`). `save` writes all, `save_core`/`save_client` one side; the core's first

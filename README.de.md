@@ -181,6 +181,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 * Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
 * Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
+* Benachrichtigungen des Systems (neu), solange Paxon nicht vorn ist: eine Station verbindet sich
+  oder klingelt; auf Wunsch auch empfangener Text, Trennungen und Dateiübertragungen, jeweils
+  neben dem Klang unter Einstellungen › Klänge eingeschaltet. Ein Klick holt den Kanal nach vorn.
+  (Linux: der Benachrichtigungsdienst der Oberfläche; macOS fragt einmal, ob Paxon sie zeigen
+  darf.)
 * Der Fensterrahmen des Systems; am rechten Ende der Menüzeile der Core-Umschalter (der Core,
   mit dem das Fenster arbeitet, mit Namen: der dieses Rechners oder einer auf einem anderen,
   verbunden oder verloren; ein Klick öffnet die Liste der Cores) und das Symbol der Geräte
@@ -244,8 +249,8 @@ gespeichert (`%APPDATA%\Paxon`, `~/Library/Application Support/Paxon`, `~/.confi
 in der Registry. Beim ersten Start unter Windows übernimmt Paxon NT die Einstellungen einer
 installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`.
 `paxon.toml` enthält die Einstellungen des Cores (Rufzeichen, Geräte, Kanäle, Texte, Ordner);
-die des Fensters (Darstellung, Klänge, Startbild, Update-Prüfung) stehen daneben in
-`client.toml`. Was das Programm während des Laufs für sich festhält, steht in `state.toml` (die
+die des Fensters (Darstellung, Klänge, Benachrichtigungen, Startbild, Update-Prüfung) stehen
+daneben in `client.toml`. Was das Programm während des Laufs für sich festhält, steht in `state.toml` (die
 über einen Neustart gehaltenen Verbindungen) und `client.state.toml` (Fensterpositionen, die
 Listen der zuletzt benutzten Einträge). Das erste Speichern einer `paxon.toml` einer früheren
 Version verschiebt die Werte des Fensters in die neuen Dateien und behält die alte Datei als
@@ -403,7 +408,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |
 | `crates/transfer` | AutoBIN, DIDADIT, YAPP, 7Plus, GoText, Textübertragung, BinSplit |
-| `crates/services` | Fernsteuerbefehle, Klänge, Zugriff auf die Soundkarte, PGP |
+| `crates/services` | Fernsteuerbefehle, Klänge, Benachrichtigungen, Zugriff auf die Soundkarte, PGP |
 | `crates/stationdb` | Stationsdatenbank |
 | `crates/config` | Einstellungsdateien und der Import der Delphi-Einstellungen |
 | `crates/cp1252` | Windows-1252 (Dateien der Delphi-Version, Stationen, die Latin-1 senden) |

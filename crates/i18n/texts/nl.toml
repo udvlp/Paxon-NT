@@ -979,6 +979,8 @@ sound-none = "geen"
 sound-pc-speaker = "PC-luidspreker"
 sound-wave = "Wave-bestand"
 own-sound = "Eigen ge&luid"
+notify-group = "Melding"
+notify = "&Als Paxon niet vooraan is"
 scheme-load = "Laden..."
 scheme-save = "Opslaan..."
 

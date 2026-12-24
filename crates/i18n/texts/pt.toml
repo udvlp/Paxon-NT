@@ -1032,6 +1032,8 @@ sound-pc-speaker = "Altifalante do PC"
 sound-wave = "Ficheiro WAV"
 own-sound = "&Som próprio"
 scheme-group = "Esquema"
+notify-group = "Notificação"
+notify = "Paxon em seg&undo plano"
 scheme-load = "Carregar..."
 scheme-save = "Guardar..."
 
