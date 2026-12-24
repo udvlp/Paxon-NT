@@ -3,6 +3,7 @@
 //! DieBox logins, "connected to" through digipeaters, and the lines that start a transfer.
 
 use super::*;
+use crate::channel::Writer;
 use paxtypes::strip_ssid;
 
 const MAX_DIEBOX_LOGIN_LINES: u32 = 4;
@@ -70,6 +71,11 @@ const CTEXT_KEYS: [(&str, StationType); 40] = [
 /// The line of a node that enters its convers (XNet: "*** starting convers ...").
 const STARTING_CONVERS: &[u8] = b"*** starting convers";
 
+/// How the SID of BPQChatServer begins, the chat of BPQ32 and LinBPQ.
+const BPQ_CHAT: &[u8] = b"[BPQChatServer-";
+/// How a BPQ node greets who comes back from its mailbox or chat.
+const RETURNED: &[u8] = b"Returned to Node ";
+
 /// Lines that start a transfer, for stations that are not convers.
 const PROTOCOL_TRIGGERS: [&[u8]; 5] =
     [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
@@ -80,6 +86,17 @@ const YAPP_START: &[u8] = b"\x05\x01";
 
 pub(super) fn starts_with(s: &[u8], p: &[u8]) -> bool {
     s.len() >= p.len() && &s[..p.len()] == p
+}
+
+/// Whether `line` begins with the prompt of a node: "ALIAS:CALL} ".
+fn is_node_prompt(line: &[u8]) -> bool {
+    let Some(end) = line.iter().position(|&b| b == b'}') else { return false };
+    let Ok(prompt) = std::str::from_utf8(&line[..end]) else { return false };
+    prompt.split_once(':').is_some_and(|(alias, call)| {
+        (1..=6).contains(&alias.len())
+            && alias.bytes().all(|b| b.is_ascii_graphic())
+            && ax25::Callsign::parse(call).is_some()
+    })
 }
 
 pub(super) fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
@@ -230,6 +247,8 @@ pub(super) struct TextSession {
     crlf: bool,
     /// The LF of the line that has started a protocol is still to come.
     lf_due: bool,
+    /// The convers is a BPQChatServer (counts only while the station is a convers).
+    bpq_chat: bool,
 }
 
 /// What the SID of the other station tells ([`TextSession::scan_sid`]).
@@ -265,6 +284,7 @@ impl TextSession {
             after_cr: false,
             crlf: false,
             lf_due: false,
+            bpq_chat: false,
         }
     }
 
@@ -281,6 +301,7 @@ impl TextSession {
         self.after_cr = false;
         self.crlf = false;
         self.lf_due = false;
+        self.bpq_chat = false;
     }
 
     /// The path has gone on to another station: its connect text, SID, login and password
@@ -290,6 +311,7 @@ impl TextSession {
         self.compression_lines = 0;
         self.sid_received = false;
         self.crlf = false;
+        self.bpq_chat = false;
         self.ctext = MAX_CTEXT_LINES;
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
@@ -580,7 +602,7 @@ impl Connection {
             return None;
         }
         if self.text.line_feed(&t) {
-            cx.out.received(b"\n", self.station_type == StationType::Convers);
+            cx.out.received(b"\n", self.writer());
             t.remove(0);
             if t.is_empty() {
                 return None;
@@ -589,7 +611,7 @@ impl Connection {
         let hide = cx.settings.hide_received_sid;
         if let Some(sid) = self.text.scan_sid(&mut t, hide) {
             if !hide {
-                cx.out.received(&t, self.station_type == StationType::Convers);
+                cx.out.received(&t, self.writer());
             }
             self.paxon = sid.paxon;
             if sid.didadit {
@@ -605,7 +627,7 @@ impl Connection {
         if piece.utf8 {
             self.utf8 = true;
         }
-        cx.out.received(&t, self.station_type == StationType::Convers);
+        cx.out.received(&t, self.writer());
         let Some(line) = piece.line else {
             // a node's prompt comes without CR
             if self.text.line.trim_ascii() == b"=>" {
@@ -683,8 +705,11 @@ impl Connection {
                     let hit = CTEXT_KEYS
                         .iter()
                         .filter_map(|(k, t)| u.find(&k.to_lowercase()).map(|p| (p, *t)))
-                        .min_by_key(|(p, _)| *p);
-                    if let Some((_, t)) = hit {
+                        .min_by_key(|(p, _)| *p)
+                        .map(|(_, t)| t);
+                    // a node lists its commands behind its prompt ("BBS CHAT ...")
+                    let hit = if is_node_prompt(line) { Some(StationType::Digi) } else { hit };
+                    if let Some(t) = hit {
                         self.last_station_type = self.station_type;
                         self.station_type = t;
                         self.text.ctext_done();
@@ -741,10 +766,11 @@ impl Connection {
         {
             self.last_station_type = self.station_type;
             self.station_type = StationType::Convers;
+            self.text.bpq_chat = false;
         } else if self.back_from_convers(line) {
             // the node's prompt after its convers
         } else if self.mailbox_of_node(line) {
-            // into the mailbox of a node or back
+            // into the mailbox or the chat of a node or back
         } else if partner == StationType::Convers
             && line.len() >= 27
             && line[..27].eq_ignore_ascii_case(b"Convers session terminated.")
@@ -788,6 +814,7 @@ impl Connection {
     pub(super) fn back_from_convers(&mut self, text: &[u8]) -> bool {
         let back = self.station_type == StationType::Convers
             && self.last_station_type == StationType::Digi
+            && !self.in_bpq_chat()
             && text.trim_ascii() == b"=>";
         if back {
             self.station_type = StationType::Digi;
@@ -796,19 +823,44 @@ impl Connection {
         back
     }
 
-    /// The mailbox of a node that has no call of its own on the way ("Connected to BBS"): its
-    /// SID ("[BPQ-6.0.24.1-IHJM$]") makes the node a mailbox, "Returned to Node ..." a node
-    /// again. Whether the line did.
+    /// Who writes the received lines, for their colours.
+    fn writer(&self) -> Writer {
+        match self.station_type {
+            StationType::Convers if self.text.bpq_chat => Writer::BpqChat,
+            StationType::Convers => Writer::Convers,
+            _ => Writer::Station,
+        }
+    }
+
+    /// In the chat of BPQ32 or LinBPQ (BPQChatServer).
+    pub(super) fn in_bpq_chat(&self) -> bool {
+        self.writer() == Writer::BpqChat
+    }
+
+    /// The mailbox and the chat of a node that have no call of their own on the way
+    /// ("Connected to BBS"): the SID of the mailbox ("[BPQ-6.0.24.1-IHJM$]") makes the node a
+    /// mailbox, that of the chat ("[BPQChatServer-6.0.25.11]", also on a direct connect) a
+    /// convers, "Returned to Node ..." a node again. Whether the line did.
     fn mailbox_of_node(&mut self, line: &[u8]) -> bool {
         let line = line.trim_ascii_end();
+        let chat = self.in_bpq_chat();
         let to = match self.station_type {
+            _ if starts_with(line, BPQ_CHAT) && line.ends_with(b"]") => {
+                self.text.bpq_chat = true;
+                // (the station database may have named it a convers)
+                if self.station_type == StationType::Convers {
+                    return true;
+                }
+                StationType::Convers
+            }
             StationType::Digi
                 if (starts_with(line, b"[BPQ-") || starts_with(line, b"[FBB-"))
                     && line.ends_with(b"]") =>
             {
                 StationType::Box
             }
-            StationType::Box if starts_with(line, b"Returned to Node ") => StationType::Digi,
+            StationType::Box if starts_with(line, RETURNED) => StationType::Digi,
+            StationType::Convers if chat && starts_with(line, RETURNED) => StationType::Digi,
             _ => return false,
         };
         self.last_station_type = self.station_type;

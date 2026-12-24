@@ -488,7 +488,9 @@ impl Connection {
         let convers = self.station_type == StationType::Convers;
         if echo && self.local_echo {
             cx.out.flush_received();
-            if convers {
+            if self.in_bpq_chat() {
+                cx.out.write(OutputKind::Sent, &bpq_chat_echo(&self.my_call, &d));
+            } else if convers {
                 cx.out.write(OutputKind::Sent, &convers_echo(&self.my_call, &d));
             }
         }
@@ -862,6 +864,23 @@ fn convers_echo(my_call: &str, data: &[u8]) -> String {
         }
     }
     out
+}
+
+/// Text sent into the chat of a BPQ node as the server shows it to the others: `CALL   : text`
+/// with the own call without SSID, six characters wide, not wrapped. A command of the server
+/// (`/u`) and an empty line stay as they are.
+fn bpq_chat_echo(my_call: &str, data: &[u8]) -> String {
+    let call = paxtypes::strip_ssid(my_call).to_ascii_uppercase();
+    text::decode_for_console(data)
+        .split_inclusive('\n')
+        .map(|line| {
+            if line == "\n" || line.starts_with('/') {
+                line.to_string()
+            } else {
+                format!("{call:<6.6} : {line}")
+            }
+        })
+        .collect()
 }
 
 /// `text` wrapped at its blanks into lines of at most `width` characters, the lines after the
@@ -2029,6 +2048,87 @@ mod tests {
         t.c.station_type = StationType::Box;
         t.rx(b"*** starting convers\r");
         assert_eq!(t.c.station_type, StationType::Box);
+    }
+
+    /// The chat of a BPQ node (recorded at PI1ZTM): the node is one although its prompt names
+    /// its mailbox first, the chat a convers until the node greets again.
+    #[test]
+    fn the_chat_of_a_bpq_node_and_back() {
+        let mut t = T::new(true);
+        t.rx(b"Welcome at PI1ZTM - ENTER 'INFO' FOR INFORMATION ABOUT PI1ZTM\r");
+        t.rx(b"ZTMNOD:PI1ZTM} BBS CHAT RMS DXC CONNECT BYE INFO NODES ROUTES PORTS USERS MHEARD XNET\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+        let call = t.c.call.clone();
+        t.rx(b"ZTMNOD:PI1ZTM} Connected to CHAT\r[BPQChatServer-6.0.25.11]\r");
+        assert_eq!(t.c.station_type, StationType::Convers);
+        assert_eq!(t.c.call, call);
+        t.rx(b"PI1ZTM's Chat Server.\rType /h for command summary.\r7 Station(s) connected:\r");
+        t.rx(b"DG1FAZ at ZTMCHT    Ulf, Frankfurt am Main [General] Idle for 0 seconds\r");
+        // text of others that looks like the node's line
+        t.rx(b"DL1ABC : Returned to Node ZTMNOD:PI1ZTM\r=>\r");
+        t.rx(b"73 de PI1ZTM\r");
+        assert_eq!(t.c.station_type, StationType::Convers);
+        t.rx(b"Returned to Node ZTMNOD:PI1ZTM\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+
+        // connected directly; from a node the station database calls a mailbox
+        let mut t = T::new(true);
+        t.rx(b"[BPQChatServer-6.0.25.11]\r");
+        assert_eq!(t.c.station_type, StationType::Convers);
+        let mut t = T::new(true);
+        t.c.station_type = StationType::Box;
+        t.rx(b"[BPQChatServer-6.0.25.11]\r");
+        assert_eq!(t.c.station_type, StationType::Convers);
+        // another convers does not know the node's line
+        let mut t = T::new(true);
+        t.rx(b"conversd @ cq0psx PingPong-Release 3.12 (X)NET - Type /HELP for help.\r");
+        t.rx(b"Returned to Node ZTMNOD:PI1ZTM\r");
+        assert_eq!(t.c.station_type, StationType::Convers);
+    }
+
+    /// The status lines of BPQChatServer stand behind the call: they come in the colour of the
+    /// status messages, whatever packets they come in; the echo is as the server writes.
+    #[test]
+    fn bpq_chat_lines() {
+        let mut t = T::new(true);
+        t.rx(b"[BPQChatServer-6.0.25.11]\r");
+        t.events.clear();
+        t.rx(b"DL1ABC : Hans *** Joi");
+        assert!(!t.events.iter().any(|e| matches!(e, Event::Output { .. })));
+        t.rx(b"ned Chat, Topic General\rDL1ABC : Gr\xc3");
+        t.rx(b"\xbc\xc3\x9fe ***\r17:06 DL1ABC : *** Left Topic: General\r");
+        t.rx(b" indented\rDL1ABC : *** Left\r");
+        t.rx(b"*** Already connected at another node.\r");
+        t.c.local_echo = true;
+        t.c.my_call = "DB1X-7".into();
+        let mut cx = Ctx {
+            out: Out { events: &mut t.events, chan: &mut t.chan },
+            ext: &NoExtensions,
+            settings: &t.settings,
+            now: Now::system(),
+        };
+        t.c.send_text("Hallo\n\n/u\n", &mut cx);
+        let mut shown: Vec<(OutputKind, String)> = Vec::new();
+        for e in &t.events {
+            if let Event::Output { kind, text, .. } = e {
+                match shown.last_mut() {
+                    Some((k, s)) if k == kind => s.push_str(text),
+                    _ => shown.push((*kind, text.clone())),
+                }
+            }
+        }
+        let expect = [
+            (OutputKind::Info, "DL1ABC : Hans *** Joined Chat, Topic General\n"),
+            (OutputKind::Received, "DL1ABC : Gr\u{fc}\u{df}e ***\n"),
+            (OutputKind::Info, "17:06 DL1ABC : *** Left Topic: General\n"),
+            (OutputKind::Received, " indented\n"),
+            (OutputKind::Info, "DL1ABC : *** Left\n*** Already connected at another node.\n"),
+            (OutputKind::Sent, "DB1X   : Hallo\n\n/u\n"),
+        ];
+        let expect: Vec<_> = expect.iter().map(|(k, s)| (*k, s.to_string())).collect();
+        assert_eq!(shown, expect);
+        // what goes out is the text as typed
+        assert_eq!(text::decode_for_console(&t.sent()), "Hallo\n\n/u\n");
     }
 
     #[test]

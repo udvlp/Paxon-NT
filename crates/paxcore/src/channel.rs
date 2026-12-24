@@ -42,6 +42,51 @@ impl Channel {
 
 /// How a convers server begins its status lines (joined, left, away, topic, ...).
 const CONVERS_STATUS: &str = "*** ";
+/// What the status lines of BPQChatServer hold: they begin with the call as the others' text
+/// does ("DL1ABC : *** Left", "DL1ABC : Name *** Joined Chat, Topic General").
+const BPQ_STATUS: [&str; 2] = [" : *** ", " *** Joined Chat, Topic "];
+/// Longest unfinished line of BPQChatServer that waits for its end.
+const MAX_BPQ_WAIT: usize = 256;
+
+/// Who writes the received lines: the status lines of a chat come in a colour of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Writer {
+    /// Any other station.
+    Station,
+    /// A convers server.
+    Convers,
+    /// BPQChatServer, the chat of BPQ32 and LinBPQ.
+    BpqChat,
+}
+
+impl Writer {
+    /// Whether `line` is a status line of the server; `after_status`: the line before was one.
+    fn is_status(self, line: &str, after_status: bool) -> bool {
+        match self {
+            Writer::Station => false,
+            Writer::Convers => {
+                line.starts_with(CONVERS_STATUS) || after_status && line.starts_with(' ')
+            }
+            Writer::BpqChat => {
+                line.starts_with(CONVERS_STATUS) || BPQ_STATUS.iter().any(|s| line.contains(s))
+            }
+        }
+    }
+
+    /// Whether the unfinished `line` may still become a status line.
+    fn undecided(self, line: &str) -> bool {
+        match self {
+            Writer::Station => false,
+            Writer::Convers => CONVERS_STATUS.starts_with(line),
+            Writer::BpqChat => line.len() < MAX_BPQ_WAIT,
+        }
+    }
+}
+
+/// The length of the unfinished line at the end of `b` (lines end with CR).
+fn unfinished(b: &[u8]) -> usize {
+    b.iter().rev().take_while(|&&c| c != b'\r').count()
+}
 
 /// Output of a channel: turns text into events and keeps track of the console cursor.
 pub(crate) struct Out<'a> {
@@ -66,10 +111,10 @@ impl Out<'_> {
     }
 
     /// Received bytes; the start of a UTF-8 character at their end waits for its rest. In a
-    /// convers the server's status lines ("*** ", and the lines it indents below one) come in
-    /// the colour of the status messages ([`OutputKind::Info`]); a line that may still become
-    /// one waits for its next bytes.
-    pub fn received(&mut self, bytes: &[u8], convers: bool) {
+    /// convers the server's status lines ("*** ", and the lines it indents below one; for
+    /// BPQChatServer see [`BPQ_STATUS`]) come in the colour of the status messages
+    /// ([`OutputKind::Info`]); a line that may still become one waits for its next bytes.
+    pub fn received(&mut self, bytes: &[u8], writer: Writer) {
         let mut b = std::mem::take(&mut self.chan.rx_carry);
         b.extend_from_slice(bytes);
         let keep = text::utf8_tail(&b);
@@ -79,16 +124,14 @@ impl Out<'_> {
         while let Some(piece) = pieces.next() {
             let kind = match self.chan.rx_line {
                 Some(kind) => kind,
-                None if !convers => OutputKind::Received,
-                None if piece.starts_with(CONVERS_STATUS)
-                    || self.chan.rx_status && piece.starts_with(' ') =>
+                None if writer.is_status(piece, self.chan.rx_status) => OutputKind::Info,
+                // "**" at the end: the rest of the line decides
+                None if pieces.peek().is_none()
+                    && !piece.ends_with('\n')
+                    && writer.undecided(piece) =>
                 {
-                    OutputKind::Info
-                }
-                // "**" at the end: the rest of the line decides (only ASCII, its bytes as they
-                // came)
-                None if pieces.peek().is_none() && CONVERS_STATUS.starts_with(piece) => {
-                    let mut carry = piece.as_bytes().to_vec();
+                    // (its bytes as they came, not the text made of them)
+                    let mut carry = b[b.len() - unfinished(&b)..].to_vec();
                     carry.append(&mut self.chan.rx_carry);
                     self.chan.rx_carry = carry;
                     break;
