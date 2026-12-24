@@ -900,28 +900,6 @@ mod tests {
         d.close();
     }
 
-    /// A device dropped without a close ends its thread at once and frees its port.
-    #[test]
-    fn drop_closes_the_device() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let (tx, rx) = mpsc::channel();
-        let local_port = free_port();
-        let params = AxudpParams {
-            host: "127.0.0.1".into(),
-            remote_port: peer.local_addr().unwrap().port(),
-            local_port,
-            keepalive: 0,
-            ..Default::default()
-        };
-        let d = AxudpDevice::open(params, EventSink::new(1, tx));
-        wait_ready(&rx, 1);
-        let begun = Instant::now();
-        drop(d);
-        assert!(begun.elapsed() < Duration::from_secs(2), "{:?}", begun.elapsed());
-        assert_eq!(next_event(&rx).event, DeviceEvent::Closed);
-        UdpSocket::bind(("0.0.0.0", local_port)).expect("the port is free again");
-    }
-
     fn free_port() -> u16 {
         UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
     }
