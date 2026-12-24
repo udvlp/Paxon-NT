@@ -81,6 +81,14 @@ pub struct Settings {
     pub my_calls: Vec<MyCall>,
     /// [`monitor`] flags.
     pub monitor: u32,
+    /// The monitor shows only frames from, to or over these callsigns ("DB0ABC DG1FAZ-7
+    /// DB0*"; without an SSID: with any); empty: all.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub monitor_calls: String,
+    /// The monitor shows only the radio channel with this radio ID (as `ui_radio`); empty, or
+    /// one that no port has now: all.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub monitor_radio: String,
     /// Default for stations without an entry of their own (see [`crate::Extensions`]).
     pub incoming: IncomingConnect,
     /// Send the SID on incoming connects and as answer to the SID of a station called.
@@ -115,6 +123,8 @@ impl Default for Settings {
             channels: 8,
             my_calls: Vec::new(),
             monitor: monitor::DEFAULT,
+            monitor_calls: String::new(),
+            monitor_radio: String::new(),
             incoming: IncomingConnect::Accept,
             send_sid: true,
             hide_sent_sid: true,

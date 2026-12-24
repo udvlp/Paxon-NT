@@ -155,6 +155,11 @@ pub trait CoreLink {
     fn drives_agwpe(&self) -> bool {
         true
     }
+    /// Whether the core's monitor has a filter: one of before does not
+    /// ([`crate::knows::MONITOR_FILTER`]).
+    fn filters_monitor(&self) -> bool {
+        true
+    }
     /// Whether the core gives its frames for a recording: one of before does not
     /// ([`Command::Frames`]).
     fn records_frames(&self) -> bool {

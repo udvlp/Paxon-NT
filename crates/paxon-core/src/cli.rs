@@ -417,6 +417,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     // the commands and devices beyond the protocol version that this core knows (K-1)
     let mut knows = paxcore::knows::knows(paxcore::Command::BEYOND);
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
+    knows.push(paxcore::knows::MONITOR_FILTER.into());
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     // the notifications for clients that are not connected go through the relay

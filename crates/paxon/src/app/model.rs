@@ -30,13 +30,14 @@ impl Model {
         self.info(channel).is_some_and(|i| i.status == ConnStatus::Connected)
     }
 
-    /// The status bar for the active channel (`monitor`: the settings of the monitor) and the
-    /// ports' mark in the menu bar.
-    pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor) {
+    /// The status bar for the active channel (`monitor`: the settings of the monitor, `filter`:
+    /// what tells of its filter) and the ports' mark in the menu bar.
+    pub(super) fn show_status(&self, root: &mut Control, monitor: &config::Monitor, filter: &str) {
         // status, file, own call, other station, station type, the link fields
         let mut p = vec![String::new(); 10];
         if self.active == 0 {
             p[0] = i18n::channel::MONITOR_CAPTION.text().into();
+            p[1] = filter.to_string();
             p[2] = monitor.ui_my_call.clone();
             p[3] = monitor.ui_destination.clone();
         } else if let Some(info) = self.info(self.active) {

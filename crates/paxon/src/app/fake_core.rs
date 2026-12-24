@@ -18,7 +18,8 @@ pub(super) struct FakeCore {
     pub(super) link: Arc<Mutex<Option<LinkState>>>,
     /// Set: what is sent does not go (a broken connection).
     pub(super) refuse: Arc<std::sync::atomic::AtomicBool>,
-    /// Set: a core of before, without the frames for a recording.
+    /// Set: a core of before, without the frames for a recording and a filter of the
+    /// monitor.
     pub(super) old: Arc<std::sync::atomic::AtomicBool>,
     /// How often the window asked the link to try again now.
     pub(super) tried: Arc<std::sync::atomic::AtomicUsize>,
@@ -54,6 +55,10 @@ impl CoreLink for FakeCore {
         let mut v = self.take_events();
         v.push(Event::Stopped { restart: false });
         v
+    }
+
+    fn filters_monitor(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn records_frames(&self) -> bool {

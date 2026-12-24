@@ -22,6 +22,11 @@ pub const DEVICES: &[&str] = &["device-agwpe"];
 /// gives the devices back without them, and the core puts them back (`paxon_core::hidden`).
 pub const KISS_SETTINGS: &str = "kiss-settings";
 
+/// The filter of the monitor (callsigns, radio channel), added after the protocol version, as
+/// the `Hello` of both sides names it: a window offers it only for a core that has it, and what
+/// a window that does not know it leaves out of the settings the core puts back.
+pub const MONITOR_FILTER: &str = "monitor-filter";
+
 /// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {

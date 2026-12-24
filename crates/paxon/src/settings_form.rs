@@ -268,7 +268,7 @@ impl SettingsDialog {
             devices: DevicePage::new(&c.devices, devices),
             files: FilesPage { defaults: Some(crate::ext::default_folders(None)) },
             display: DisplayPage,
-            monitor: MonitorPage { colors: c.display.colors.clone() },
+            monitor: MonitorPage::new(c),
             texts: TextsPage::new(c, language),
             remote: RemotePage,
             sounds: SoundsPage::new(c),
@@ -286,6 +286,16 @@ impl SettingsDialog {
     /// this those of this computer.
     pub fn with_folders(mut self, defaults: Option<paxcore::DefaultFolders>) -> SettingsDialog {
         self.files.defaults = defaults;
+        self
+    }
+
+    /// With the radio channels (name and ID) that the filter of the monitor offers; None: the
+    /// core has no filter ([`paxcore::CoreLink::filters_monitor`]).
+    pub fn with_monitor_channels(
+        mut self,
+        channels: Option<Vec<(String, String)>>,
+    ) -> SettingsDialog {
+        self.monitor.channels = channels;
         self
     }
 

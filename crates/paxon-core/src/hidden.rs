@@ -5,11 +5,12 @@
 //! into what comes from it; the devices run on meanwhile, whatever that window changes.
 //!
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
-//! and passes over; the core puts them back as well ([`kiss_settings_back`]).
+//! and passes over; the core puts them back as well ([`kiss_settings_back`]), and so the filter
+//! of the monitor ([`MONITOR_FILTER`]).
 
 use config::{Config, DeviceKind, KissChecksum};
-use paxcore::knows::{KISS_SETTINGS, Knows, device_known_by};
-use paxcore::{Event, PortId};
+use paxcore::knows::{KISS_SETTINGS, Knows, MONITOR_FILTER, device_known_by};
+use paxcore::{Event, PortId, Settings};
 
 /// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
 /// None: numbered by their place.
@@ -101,16 +102,32 @@ pub fn kiss_settings_back(now: &Config, device: &mut DeviceKind, knows: &Knows) 
     true
 }
 
+/// Gives the settings `theirs` for the core of a client that knows `knows` the filter of the
+/// monitor from the settings `now`, if that client does not know it.
+pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
+    if !knows.contains(MONITOR_FILTER)
+        && let Some(now) = read(now)
+    {
+        theirs.monitor_calls = now.monitor.filter_calls;
+        theirs.monitor_radio = now.monitor.filter_port;
+    }
+}
+
 /// The settings `theirs` of a client that knows `knows`, with what it does not know of the
 /// settings `now`: the devices that it was not told, at their places, and settings of the
 /// others.
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
-    if knows.contains(KISS_SETTINGS) {
+    if knows.contains(KISS_SETTINGS) && knows.contains(MONITOR_FILTER) {
         return theirs;
     }
     let (Some(now), Some(mut c)) = (read(now), read(&theirs)) else { return theirs };
     let mut any = false;
+    if !knows.contains(MONITOR_FILTER) {
+        let (n, m) = (now.monitor.clone(), &mut c.monitor);
+        any = (&n.filter_calls, &n.filter_port) != (&m.filter_calls, &m.filter_port);
+        (m.filter_calls, m.filter_port) = (n.filter_calls, n.filter_port);
+    }
     for d in &mut c.devices {
         any |= kiss_settings_back(&now, &mut d.kind, knows);
     }
@@ -268,6 +285,28 @@ mod tests {
         assert!(kiss_settings_back(&c, &mut device, &old));
         assert_eq!(device, kiss("COM3", 40, true).kind);
         assert!(!kiss_settings_back(&c, &mut kiss("COM5", 40, false).kind, &old));
+    }
+
+    /// An older window switches the status frames off: the filter of the monitor stays, in the
+    /// file and in the core. A window that knows it can clear it.
+    #[test]
+    fn an_older_window_does_not_clear_the_filter_of_the_monitor() {
+        let settings = |status, filter: &str| {
+            let mut c = Config::default();
+            c.monitor.status = status;
+            (c.monitor.filter_calls, c.monitor.filter_port) = (filter.into(), filter.into());
+            c.settings_toml().unwrap()
+        };
+        let old = Knows::from([KISS_SETTINGS.to_string()]);
+        let new = Knows::from([KISS_SETTINGS.to_string(), MONITOR_FILTER.to_string()]);
+        let now = settings(true, "X");
+        assert_eq!(settings_back(&now, settings(false, ""), &old), settings(false, "X"));
+        assert_eq!(settings_back(&now, settings(false, ""), &new), settings(false, ""));
+        let mut theirs = Settings::default();
+        filter_back(&now, &mut theirs, &new);
+        assert_eq!(theirs, Settings::default());
+        filter_back(&now, &mut theirs, &old);
+        assert_eq!((theirs.monitor_calls.as_str(), theirs.monitor_radio.as_str()), ("X", "X"));
     }
 
     /// The UI frames stay on the device the older window does not know.

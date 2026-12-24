@@ -365,6 +365,13 @@ fn commands() -> Vec<Command> {
     };
     vec![
         Command::ListHardware { request },
+        Command::Settings {
+            settings: Settings {
+                monitor_calls: "DB0ABC DG1FAZ-7".into(),
+                monitor_radio: "HM31".into(),
+                ..settings.clone()
+            },
+        },
         Command::Settings { settings },
         Command::ExtensionSettings { settings: Box::new(extensions) },
         Command::AddPort { port: PortId(2), device, saved: vec![saved_link()] },

@@ -957,6 +957,13 @@ impl Server {
                     {
                         crate::hidden::kiss_settings_back(&now.value, device, &c.knows);
                     }
+                    if let Command::Settings { settings: theirs } = &mut command
+                        && let Some(c) = clients.get(&id)
+                        && !c.knows.contains(paxcore::knows::MONITOR_FILTER)
+                        && let Some(now) = settings.as_deref().and_then(|p| read_settings(p).ok())
+                    {
+                        crate::hidden::filter_back(&now, theirs, &c.knows);
+                    }
                     if matches!(command, Command::DeviceNumbers { .. } | Command::Settings { .. })
                         && let Some(c) = clients.get(&id)
                         && !crate::hidden::knows_all(&c.knows)

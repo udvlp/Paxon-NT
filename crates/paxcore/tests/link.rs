@@ -597,6 +597,26 @@ fn monitor_and_ui() {
     });
     a.wait_text(0, OutputKind::MonitorLocal, "\n[TNC COM3, 38400: Init]\n  K: ok\n");
 
+    // the filter of the monitor: the radio port of the TNC, and a callsign on it
+    let frame = |port, src: &str| {
+        LinkEvent::Monitor(MonitorFrame {
+            port,
+            src: src.into(),
+            dest: "CQ".into(),
+            kind: devices::hostmode::FrameType::Ui,
+            text: format!("von {src}\r").into_bytes(),
+            ..MonitorFrame::default()
+        })
+    };
+    s.monitor_radio = "HM32".into();
+    s.monitor_calls = "DB0*".into();
+    a.cmd(Command::Settings { settings: s.clone() });
+    tnc.event(frame(1, "DB0ONE"));
+    tnc.event(frame(2, "DL1TWO"));
+    tnc.event(frame(2, "DB0TWO"));
+    a.wait_text(0, OutputKind::MonitorText, "Bake\n\nvon DB0TWO\n");
+    (s.monitor_radio, s.monitor_calls) = Default::default();
+
     // monitor and own calls go to the device when they change
     s.monitor = paxcore::monitor_flags::STATUS;
     s.my_calls.push(MyCall::new("DB0TST", &[0, 3]));

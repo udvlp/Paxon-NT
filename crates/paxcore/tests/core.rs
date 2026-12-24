@@ -63,6 +63,39 @@ fn tapped(tap: &mpsc::Receiver<Vec<u8>>) -> Vec<Frame> {
     tap.try_iter().map(|f| Frame::decode(&f).expect("a frame")).collect()
 }
 
+/// The filter of the monitor: callsigns and the radio channel, both at once; a channel that no
+/// port has hides nothing.
+#[test]
+fn the_monitor_filters() {
+    let sb = settings("DB0TST", &[0]);
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[1]), sb.clone());
+    let id = match b.wait("port", |e| matches!(e, Event::PortStatus { info: Some(_), .. })) {
+        Event::PortStatus { info: Some(info), .. } => info.id,
+        _ => unreachable!(),
+    };
+    let ui = |a: &mut Station, dest: &str| {
+        let mut s = settings("DG1FAZ", &[1]);
+        s.ui_port = Some(PortId(0));
+        (s.ui_destination, s.ui_my_call) = (dest.into(), "DG1FAZ".into());
+        a.cmd(Command::Settings { settings: s });
+        a.cmd(Command::SendText { channel: ch(0), text: format!("an {dest}\n") });
+    };
+    let filter = |b: &mut Station, calls: &str, radio: &str| {
+        let mut s = sb.clone();
+        (s.monitor_calls, s.monitor_radio) = (calls.into(), radio.into());
+        b.cmd(Command::Settings { settings: s });
+    };
+    // (the frame shown after it tells that the other one has not been)
+    filter(&mut b, "DB0*", &id);
+    ui(&mut a, "CQ");
+    ui(&mut a, "XX1XX DB0XYZ");
+    b.wait_text(0, OutputKind::MonitorText, "an XX1XX DB0XYZ\n");
+    assert!(!b.text(0, OutputKind::MonitorText).contains("an CQ"));
+    filter(&mut b, "", "gone");
+    ui(&mut a, "CQ");
+    b.wait_text(0, OutputKind::MonitorText, "an CQ\n");
+}
+
 /// The frames of a recording: all that the port has received and sent, whatever the monitor
 /// shows, from the first question on.
 #[test]

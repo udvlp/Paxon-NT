@@ -40,7 +40,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Stationen bekommen die letzten zehn mit `//mheard`
 * Der Monitor nennt andere Protokolle beim Namen (NET/ROM, FlexNet, IP, ...) und zeigt lesbar,
   was NET/ROM- und FlexNet-Knoten einander melden; Datei › Monitor aufzeichnen schreibt die
-  Frames aller Funkkanäle in eine Datei für Wireshark (pcapng)
+  Frames aller Funkkanäle in eine Datei für Wireshark (pcapng). Ein Filter (Einstellungen ›
+  Monitor) zeigt nur die Frames bestimmter Rufzeichen (`DB0ABC DG1FAZ-7 DB0*`) oder eines
+  Funkkanals
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank)

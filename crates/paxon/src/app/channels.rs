@@ -151,7 +151,7 @@ impl App {
 
     /// The status bar for the active channel and the device state.
     pub(super) fn status_update(&self, root: &mut Control) {
-        self.model.show_status(root, &self.config.monitor);
+        self.model.show_status(root, &self.config.monitor, &self.monitor_filter());
         self.ui_status(root);
     }
 

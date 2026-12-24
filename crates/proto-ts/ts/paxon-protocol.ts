@@ -378,6 +378,16 @@ export interface Settings {
 	my_calls: MyCall[];
 	/** `monitor` flags. */
 	monitor: number;
+	/**
+	 * The monitor shows only frames from, to or over these callsigns ("DB0ABC DG1FAZ-7
+	 * DB0*"; without an SSID: with any); empty: all.
+	 */
+	monitor_calls?: string;
+	/**
+	 * The monitor shows only the radio channel with this radio ID (as `ui_radio`); empty, or
+	 * one that no port has now: all.
+	 */
+	monitor_radio?: string;
 	/** Default for stations without an entry of their own (see `Extensions`). */
 	incoming: IncomingConnect;
 	/** Send the SID on incoming connects and as answer to the SID of a station called. */

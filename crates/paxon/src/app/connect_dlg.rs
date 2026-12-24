@@ -96,6 +96,21 @@ impl App {
         self.model.ports.radio_channels(|port| self.axudp_name(port))
     }
 
+    /// The filter of the monitor for the status bar, its callsigns and its radio channel; empty:
+    /// it shows all.
+    pub(super) fn monitor_filter(&self) -> String {
+        let m = &self.config.monitor;
+        let channel = self.radio_channels().into_iter().find(|c| c.id == m.filter_port);
+        let name = channel.map(|c| c.name).filter(|_| !m.filter_port.is_empty());
+        let parts: Vec<String> =
+            [Some(m.filter_calls.clone()), name].into_iter().flatten().collect();
+        let parts: Vec<&str> = parts.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
+        if parts.is_empty() || !self.core.filters_monitor() {
+            return String::new();
+        }
+        i18n::tr!(i18n::channel::MONITOR_FILTER, parts.join(", "))
+    }
+
     /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
     /// new name does not restart the device); `None` for another device.
     fn axudp_name(&self, port: paxcore::PortId) -> Option<String> {

@@ -39,7 +39,7 @@ fn settings_dialog(
     devices: DeviceContext,
 ) -> Option<(Control, crate::settings_form::SettingsDialog)> {
     let folders = Some(crate::ext::default_folders(None));
-    super::settings_dlg::settings_dialog(forms, fonts, config, devices, folders)
+    super::settings_dlg::settings_dialog(forms, fonts, config, devices, folders, Some(Vec::new()))
 }
 
 #[test]

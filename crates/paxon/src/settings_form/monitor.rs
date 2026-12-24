@@ -2,7 +2,7 @@
 
 use super::bind::Bind;
 use super::{PAGE_MONITOR, Page, Reply, fill_console, page_mut, rgb};
-use crate::controls::{checked, set_enabled};
+use crate::controls::{checked, selected, set_enabled, set_items, set_text, text};
 use crate::forms::monitor::id as monitor;
 use config::Config;
 use widgets::Control;
@@ -49,9 +49,43 @@ static BINDS: [Bind; 7] = [
 #[derive(Clone, Debug)]
 pub(super) struct MonitorPage {
     pub(super) colors: config::Colors,
+    /// The radio channels to filter by, name and ID; None: the core has no filter.
+    pub(super) channels: Option<Vec<(String, String)>>,
+    /// The IDs of the choices for the channel, the first ("", all) left out.
+    ids: Vec<String>,
 }
 
 impl MonitorPage {
+    pub(super) fn new(c: &Config) -> MonitorPage {
+        let colors = c.display.colors.clone();
+        MonitorPage { colors, channels: Some(Vec::new()), ids: Vec::new() }
+    }
+
+    /// The filter: the callsigns and the radio channels, the one set also while its device is
+    /// not there.
+    fn fill_filter(&mut self, form: &mut Control, c: &Config) {
+        let set = &c.monitor.filter_port;
+        let mut channels = self.channels.clone().unwrap_or_default();
+        if !set.is_empty() && !channels.iter().any(|(_, id)| id == set) {
+            channels.push((set.clone(), set.clone()));
+        }
+        let (names, ids): (Vec<_>, Vec<_>) = channels.into_iter().unzip();
+        self.ids = ids;
+        let mut items = vec![i18n::form::monitor::FILTER_ALL_CHANNELS.text().to_string()];
+        items.extend(names);
+        let index = self.ids.iter().position(|id| id == set).map_or(0, |i| i + 1);
+        set_items(form, monitor::FILTER_CHANNEL, &items, Some(index));
+        set_text(form, monitor::FILTER_CALLS, &c.monitor.filter_calls);
+        for id in [
+            monitor::FILTER_CALLS_LABEL,
+            monitor::FILTER_CALLS,
+            monitor::FILTER_CHANNEL_LABEL,
+            monitor::FILTER_CHANNEL,
+        ] {
+            set_enabled(form, id, self.channels.is_some());
+        }
+    }
+
     /// The sample as the switches make it look.
     fn example(&self, form: &mut Control) {
         let on = |n: &str| checked(form, n).unwrap_or(false);
@@ -133,8 +167,20 @@ impl Page for MonitorPage {
         &BINDS
     }
 
-    fn fill(&mut self, form: &mut Control, _c: &Config) {
+    fn fill(&mut self, form: &mut Control, c: &Config) {
         self.information_click(form);
+        self.fill_filter(form, c);
+    }
+
+    fn apply(&mut self, form: &mut Control, c: &mut Config) {
+        if let Some(calls) = text(form, monitor::FILTER_CALLS) {
+            let calls: Vec<&str> = calls.split_whitespace().collect();
+            c.monitor.filter_calls = calls.join(" ").to_uppercase();
+        }
+        if let Some(i) = selected(form, monitor::FILTER_CHANNEL) {
+            let id = i.checked_sub(1).and_then(|i| self.ids.get(i));
+            c.monitor.filter_port = id.cloned().unwrap_or_default();
+        }
     }
 
     fn click(&mut self, form: &mut Control, id: &str) -> Option<Reply> {

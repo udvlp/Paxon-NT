@@ -385,6 +385,8 @@ pub fn core_settings(c: &Config) -> Settings {
         channels: c.general.channels as usize,
         my_calls: c.my_calls.iter().map(|m| MyCall::new(&m.call, &m.ssids)).collect(),
         monitor: monitor_flags(&c.monitor),
+        monitor_calls: c.monitor.filter_calls.clone(),
+        monitor_radio: c.monitor.filter_port.clone(),
         incoming: c.general.incoming_connects,
         send_sid: c.extended.sid.send,
         hide_sent_sid: c.extended.sid.hide_sent,

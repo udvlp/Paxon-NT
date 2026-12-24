@@ -361,6 +361,9 @@ impl Core {
             LayerEvent::Monitor(m) => {
                 self.station_heard(port, &m);
                 self.recent.take(port, &m, self.now);
+                if !self.monitor_shows(pi, &m) {
+                    return;
+                }
                 let device = self.device_number(port);
                 let flags = self.settings.monitor;
                 let ext = self.ext.as_ref();
@@ -426,6 +429,23 @@ impl Core {
                 self.out(Console::Monitor).write(OutputKind::MonitorLocal, &t);
             }
         }
+    }
+
+    /// Whether the filter of the monitor (callsigns, radio channel) lets a frame of port `pi`
+    /// through.
+    fn monitor_shows(&self, pi: usize, m: &Monitored) -> bool {
+        let id = self.settings.monitor_radio.as_str();
+        let radio_of = |p: &super::PortEntry| p.layer.get_ref().ui_radio(p.info.as_ref(), id);
+        let channel = id.is_empty()
+            || match (radio_of(&self.ports[pi]), m) {
+                (Some(Some(radio @ RadioId::Port(_))), Monitored::Device(m)) => {
+                    radio == RadioId::Port(m.port)
+                }
+                (Some(_), _) => true,
+                // another port's, unless the channel is gone
+                (None, _) => !self.ports.iter().any(|p| radio_of(p).is_some()),
+            };
+        channel && mon::filter::shows(&self.settings.monitor_calls, m)
     }
 
     /// The list of the stations heard takes a monitored frame, unless it is an own one.

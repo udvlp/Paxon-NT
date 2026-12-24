@@ -288,6 +288,11 @@ pub struct Monitor {
     pub local: bool,
     /// The port number of each frame, default true
     pub port: bool,
+    /// Only frames from, to or over these callsigns ("DB0ABC DG1FAZ-7 DB0*"; without an SSID:
+    /// with any); "" all
+    pub filter_calls: String,
+    /// Only frames of the radio port with this ID ("AXUDP10093"); "" all
+    pub filter_port: String,
     /// Destination of UI frames
     pub ui_destination: String,
     /// Radio port ID of UI frames ("AXUDP10093"); "" none
@@ -306,6 +311,8 @@ impl Default for Monitor {
             unproto: true,
             local: true,
             port: true,
+            filter_calls: String::new(),
+            filter_port: String::new(),
             ui_destination: String::new(),
             ui_port: String::new(),
             ui_my_call: String::new(),

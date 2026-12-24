@@ -27,7 +27,7 @@ DE/languages e9eb57f614004251 dc4c4a2629a584fa
 DE/link_inspector 0a23ff6fde5dfc3c 94f410e28cb97d28
 DE/main bb07c40aa0c0118e e643abac7c2375df
 DE/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-DE/monitor 4182942882493a27 d393d865f2407a03
+DE/monitor aa2b174a3b0084ca 4d7c225d5f3fc112
 DE/overwrite_append dfb025e4db8cc47b 32089c9310226ebd
 DE/pr430_device c4c138bf8819d8b5 b2ff7313b507f1e0
 DE/remote_access de339bab372ae17d de34a7bdfb5c4070
@@ -41,7 +41,7 @@ DE/settings-0 16edff77aaf90d10 f1a569bc41c369b3
 DE/settings-1 679ed7df791bcf1c 19c0b0ee6558e2be
 DE/settings-2 639fe59826ad3a9f fc4edbfdf102efe3
 DE/settings-3 774b575f8f5be00d d66c9585ce42eea5
-DE/settings-4 af6d53e5c1616f4d 7847880886ddb8b5
+DE/settings-4 08fcae1dd06fb482 3f79b2842a317d45
 DE/settings-5 75f4ab0554b184ff a4ee49eee1b4c3ce
 DE/settings-6 ceabdb0a26b76c55 6c008d4e38c0d8b2
 DE/settings-7 5630706d4e01e1a2 70e35a083b7e3db4
@@ -84,7 +84,7 @@ EN/languages cf45d3ac51099947 dc4c4a2629a584fa
 EN/link_inspector 9a99a0e08d868794 94f410e28cb97d28
 EN/main 3c099c2cba2bc65c e643abac7c2375df
 EN/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-EN/monitor b6e0fa85c96be614 d393d865f2407a03
+EN/monitor 73d0e93bd6c41db0 4d7c225d5f3fc112
 EN/overwrite_append c9970495bf25f53f 32089c9310226ebd
 EN/pr430_device 7ff0ee28cc6fbee6 b2ff7313b507f1e0
 EN/remote_access a0726ed1418c5d74 de34a7bdfb5c4070
@@ -98,7 +98,7 @@ EN/settings-0 41a87f10f82fb861 f1a569bc41c369b3
 EN/settings-1 4380e805ab4723ea 19c0b0ee6558e2be
 EN/settings-2 8e3306e0d230cb98 fc4edbfdf102efe3
 EN/settings-3 f965e27d34b20a42 d66c9585ce42eea5
-EN/settings-4 6a427138b940e638 7847880886ddb8b5
+EN/settings-4 9fb22c01008d0518 3f79b2842a317d45
 EN/settings-5 20b9012fdf7f8cfb a4ee49eee1b4c3ce
 EN/settings-6 9bd0e1456737b9b7 6c008d4e38c0d8b2
 EN/settings-7 ff97662216ef7f2a 70e35a083b7e3db4
@@ -141,7 +141,7 @@ ES/languages 4aed7eda84d71020 dc4c4a2629a584fa
 ES/link_inspector 5bb3aa1efa0b0946 94f410e28cb97d28
 ES/main 345536d222cbbab7 e643abac7c2375df
 ES/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-ES/monitor 1469355e151a58ac d393d865f2407a03
+ES/monitor 837ea917fc62cfde 4d7c225d5f3fc112
 ES/overwrite_append 7a37dc2eea552dc4 32089c9310226ebd
 ES/pr430_device 5611ad382b75fa51 b2ff7313b507f1e0
 ES/remote_access 7577fb504e2b684e de34a7bdfb5c4070
@@ -155,7 +155,7 @@ ES/settings-0 b88b3e649a44eafc f1a569bc41c369b3
 ES/settings-1 c37ae29954f99bf9 19c0b0ee6558e2be
 ES/settings-2 111b95d05d39dbd7 fc4edbfdf102efe3
 ES/settings-3 4e9d9f9624bdd386 d66c9585ce42eea5
-ES/settings-4 068a10b7db02e49e 7847880886ddb8b5
+ES/settings-4 e80f56d55f8dd5c2 3f79b2842a317d45
 ES/settings-5 73fb42452ea69175 a4ee49eee1b4c3ce
 ES/settings-6 98baca0da0abdcc3 6c008d4e38c0d8b2
 ES/settings-7 16562910a40ed748 70e35a083b7e3db4
@@ -198,7 +198,7 @@ FR/languages 4d8c5c8537f5769a dc4c4a2629a584fa
 FR/link_inspector 6c92ca0a83c38084 94f410e28cb97d28
 FR/main 4e4525a523e80de0 e643abac7c2375df
 FR/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-FR/monitor 5b03fe9addbf68f4 d393d865f2407a03
+FR/monitor f3b214ef95a0bf37 4d7c225d5f3fc112
 FR/overwrite_append 368aca1e8981a161 32089c9310226ebd
 FR/pr430_device d906300ada6d9e5f b2ff7313b507f1e0
 FR/remote_access 6d86de87d2f03387 de34a7bdfb5c4070
@@ -212,7 +212,7 @@ FR/settings-0 17f30e823bf58c50 f1a569bc41c369b3
 FR/settings-1 6d9d4044ca2562ac 19c0b0ee6558e2be
 FR/settings-2 07a16643c6f7bc66 fc4edbfdf102efe3
 FR/settings-3 b9fa0a61cc4fa4ef d66c9585ce42eea5
-FR/settings-4 e7a5e33e6b8ec157 7847880886ddb8b5
+FR/settings-4 9d536d089db22bb4 3f79b2842a317d45
 FR/settings-5 59dedd493161c9b2 a4ee49eee1b4c3ce
 FR/settings-6 f91a47edec3ef412 6c008d4e38c0d8b2
 FR/settings-7 f1c54e7f8f7d73ad 70e35a083b7e3db4
@@ -255,7 +255,7 @@ IT/languages 1973509a6ef9a9c4 dc4c4a2629a584fa
 IT/link_inspector 86e03783b9ad39e6 94f410e28cb97d28
 IT/main 83451d431921e4c0 e643abac7c2375df
 IT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-IT/monitor 1936328db6a1d458 d393d865f2407a03
+IT/monitor a21457451f0b2ead 4d7c225d5f3fc112
 IT/overwrite_append 55973f27c215ebbd 32089c9310226ebd
 IT/pr430_device 200e4114bf018f11 b2ff7313b507f1e0
 IT/remote_access 28791699283bdaac de34a7bdfb5c4070
@@ -269,7 +269,7 @@ IT/settings-0 406aabe5a408921e f1a569bc41c369b3
 IT/settings-1 ac0007a4b97ffad2 19c0b0ee6558e2be
 IT/settings-2 11823732152cbdb7 fc4edbfdf102efe3
 IT/settings-3 9459a44d9e1a6979 d66c9585ce42eea5
-IT/settings-4 c1931e62d24dea0e 7847880886ddb8b5
+IT/settings-4 c835f28674e68849 3f79b2842a317d45
 IT/settings-5 bbd7619f48fc1e03 a4ee49eee1b4c3ce
 IT/settings-6 d482a60292fe5388 6c008d4e38c0d8b2
 IT/settings-7 780d0f9b96d9e6ab 70e35a083b7e3db4
@@ -312,7 +312,7 @@ NL/languages d570a3ef5de47fc1 dc4c4a2629a584fa
 NL/link_inspector 236f038cbf86fe82 94f410e28cb97d28
 NL/main 20fce3bc1dd701f0 e643abac7c2375df
 NL/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-NL/monitor e254fd04d1e0cb76 d393d865f2407a03
+NL/monitor 8e551e5bf7b5d98e 4d7c225d5f3fc112
 NL/overwrite_append fcbc58197a20219d 32089c9310226ebd
 NL/pr430_device e78b174913d592e2 b2ff7313b507f1e0
 NL/remote_access 8b01a06b5c6b1737 de34a7bdfb5c4070
@@ -326,7 +326,7 @@ NL/settings-0 ac04e983af735d99 f1a569bc41c369b3
 NL/settings-1 dd190aef12296301 473aa82d5d576cb6
 NL/settings-2 2bb78f70ca406516 fc4edbfdf102efe3
 NL/settings-3 3f70e5b1c96da78b d66c9585ce42eea5
-NL/settings-4 c556dbd586e86a2e 7847880886ddb8b5
+NL/settings-4 4b8b40b55b0413f8 3f79b2842a317d45
 NL/settings-5 c000de6e38b65923 a4ee49eee1b4c3ce
 NL/settings-6 0241da142371bee0 6c008d4e38c0d8b2
 NL/settings-7 c009210f28fcb905 70e35a083b7e3db4
@@ -369,7 +369,7 @@ PT/languages d4b73bfbcecf1fca dc4c4a2629a584fa
 PT/link_inspector d56dd825c94a3b5f 94f410e28cb97d28
 PT/main 1ca6638114c85eda e643abac7c2375df
 PT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
-PT/monitor d279a462f17df4be d393d865f2407a03
+PT/monitor 9e54548c49fbbba8 4d7c225d5f3fc112
 PT/overwrite_append 3bd8481ddf007f21 32089c9310226ebd
 PT/pr430_device 0947c864f4016095 b2ff7313b507f1e0
 PT/remote_access 93422eb2f645f953 de34a7bdfb5c4070
@@ -383,7 +383,7 @@ PT/settings-0 aa3c0dbdb429f229 f1a569bc41c369b3
 PT/settings-1 3cb1117982ea6818 19c0b0ee6558e2be
 PT/settings-2 290a62850fe82494 fc4edbfdf102efe3
 PT/settings-3 fa4fda52dfa6486c d66c9585ce42eea5
-PT/settings-4 4ddfe4afb582cd20 7847880886ddb8b5
+PT/settings-4 31092439f5f73918 3f79b2842a317d45
 PT/settings-5 193f01461270993f a4ee49eee1b4c3ce
 PT/settings-6 bb6cab9b6d584346 6c008d4e38c0d8b2
 PT/settings-7 dd403914a83da904 70e35a083b7e3db4

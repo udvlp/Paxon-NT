@@ -171,6 +171,59 @@ fn info_closes_on_a_click_and_moves_from_its_top() {
     assert!(r.h.find(info::FORM).is_none());
 }
 
+/// The filter of the monitor in the settings: the channels of the devices to choose from, the
+/// status bar tells of it; a core of before has none.
+#[test]
+fn the_filter_of_the_monitor() {
+    use crate::forms::monitor::id as monitor;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.core(CoreEvent::PortStatus {
+        port: PortId(0),
+        status: paxcore::DeviceStatus::Ready,
+        detail: String::new(),
+        info: Some(paxcore::PortInfo {
+            name: "AXUDP DB0ABC".into(),
+            id: "AXUDP1".into(),
+            ready_text: String::new(),
+        }),
+    });
+    r.app.config.monitor.filter_port = "GONE".into();
+    r.menu(main_win::SETTINGS_ITEM);
+    let id = r.h.find(settings::FORM).unwrap();
+    let form = r.h.get(id).unwrap();
+    let items = crate::controls::items(form, monitor::FILTER_CHANNEL);
+    assert_eq!(items, ["Alle Kanäle", "AXUDP DB0ABC", "GONE"]);
+    assert_eq!(crate::controls::selected(form, monitor::FILTER_CHANNEL), Some(2));
+    crate::controls::set_selected(form, monitor::FILTER_CHANNEL, Some(1));
+    crate::controls::set_text(form, monitor::FILTER_CALLS, "  db0abc  dg1* ");
+    r.core.take_sent();
+    r.click(id, settings::OK);
+    let m = &r.app.config.monitor;
+    assert_eq!((m.filter_calls.as_str(), m.filter_port.as_str()), ("DB0ABC DG1*", "AXUDP1"));
+    let core = r.core.take_sent().into_iter().find_map(|c| match c {
+        Command::Settings { settings: s } => Some((s.monitor_calls, s.monitor_radio)),
+        _ => None,
+    });
+    assert_eq!(core, Some(("DB0ABC DG1*".into(), "AXUDP1".into())));
+    // (channel 1 is the active one)
+    assert_eq!(r.panel(1), "");
+    r.app.model.active = 0;
+    let main = r.main;
+    let shown = |r: &mut Rig| {
+        r.app.status_update(r.h.get(main).unwrap());
+        r.panel(1)
+    };
+    assert_eq!(shown(&mut r), "Filter: DB0ABC DG1*, AXUDP DB0ABC");
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(shown(&mut r), "");
+    r.menu(main_win::SETTINGS_ITEM);
+    let id = r.h.find(settings::FORM).unwrap();
+    let form = r.h.get(id).unwrap();
+    assert!(!form.find(monitor::FILTER_CALLS).unwrap().enabled);
+    assert!(!form.find(monitor::FILTER_CHANNEL).unwrap().enabled);
+}
+
 /// File › Record monitor: the frames of the core go into a pcapng file, each radio channel an
 /// interface with its name, until the item is clicked again.
 #[test]
