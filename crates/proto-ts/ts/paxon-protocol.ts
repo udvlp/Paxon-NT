@@ -557,10 +557,7 @@ export interface Params {
 	max_links: number;
 	/** @U: UI frames with poll bit. */
 	ui_poll: boolean;
-	/**
-	 * @V: AX.25 version; None (not in the text): as the port sets it (AXUDP: `Connect`),
-	 * else `Accept`.
-	 */
+	/** @V: AX.25 version; None (not in the text): `Accept`. */
 	version: Version | null;
 	/** @K: I frames per burst on a modulo 128 link, 1..127. */
 	max_frame_ext: number;

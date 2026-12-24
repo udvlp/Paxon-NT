@@ -1837,6 +1837,26 @@ fn an_i_frame_poll_with_nothing_outstanding_is_acknowledged() {
 }
 
 #[test]
+fn an_i_frame_polls_only_if_it_is_the_last_one() {
+    // LinBPQ would keep the older one and take it for a new one eight frames later
+    let mut s = connected_b(ax25::AirTime::Off);
+    for text in [b"one", b"two"] {
+        assert!(s.b.engine.send_data(s.b.handle, text));
+    }
+    assert_eq!(i_frames_of_b(&mut s), [0, 1]);
+    poll_of_b(&mut s);
+    // the final acknowledges the first: the second is the last one
+    input_ctl(&mut s, 0x31, false);
+    assert_eq!(i_frames_of_b(&mut s), [1]);
+    s.b.engine.advance(1000);
+    let f = sent_by_b(&mut s);
+    assert!(
+        f.len() == 1 && f[0].kind() == FrameKind::I && f[0].pf && f[0].ns() == Some(1),
+        "{f:?}"
+    );
+}
+
+#[test]
 fn a_ui_poll_in_frame_reject_gets_the_frmr() {
     let mut s = connected_b(ax25::AirTime::Off);
     // an unknown U frame (not XID, which leaves the link as it is)

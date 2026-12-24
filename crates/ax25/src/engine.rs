@@ -327,7 +327,8 @@ enum Held {
 ///   SREJ sends the one frame again, segments (PID 0x08) are put together. On a modulo 128 link
 ///   an error sets the link up again with SABME instead of an FRMR. Own connects with
 ///   `@V 2` send SABME and fall back to SABM after an FRMR, a DM, a DISC or two SABME without
-///   answer;
+///   answer (links of the node through another node send SABM at once, FlexNet drops a SABME
+///   to another station);
 ///   after the UA of a SABME the XID with the own parameters follows. A modulo 8 link behaves
 ///   as with 2.0. Not done: SREJ sent (the XID asks for REJ; the frame collector keeps what
 ///   comes out of sequence), segmenting own data (the host's data is a stream of I frames),
@@ -340,6 +341,9 @@ enum Held {
 /// * The frame collector keeps I frames out of sequence with any number of gaps (TheFirmware:
 ///   after one lost frame). An old frame sent again that looks new by its number is recognised
 ///   by what was taken with its N(S) before, as FlexNet does.
+/// * After T1 a short I frame polls only if it is the only one outstanding, else an RR does
+///   (TheFirmware: the oldest I frame): LinBPQ keeps an older frame than the last one as one
+///   out of sequence and takes it for a new one when its number comes round.
 /// * An old I frame sent again (our acknowledgement was lost) gets an RR (with final if it
 ///   polls; after T2 otherwise, unless a REJ or RNR waits already), not a REJ: a REJ would
 ///   have the other station repeat the frames sent since as well (TheFirmware answers with
@@ -1102,14 +1106,16 @@ impl Core {
         }
     }
 
-    /// T1 expired: a short first I frame with poll instead of RR, if there is one.
+    /// T1 expired: a short I frame with poll instead of RR, if it is the only one outstanding
+    /// (for a DAMA master the oldest).
     fn sdi_poll(&mut self, l: &mut Link) {
         let ipoll = match self.master {
             Some(_) => self.params.ipoll.min(master::POLL_INFO + 1),
             None => self.params.ipoll,
         };
         let short = !self.gated() && l.send_list.front().is_some_and(|i| i.data.len() < ipoll);
-        if short && l.tries < 3 {
+        let only = self.master.is_some() || l.vs.wrapping_sub(l.va) & l.m() <= 1;
+        if short && only && l.tries < 3 {
             self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
             let f = Core::i_frame(l, true, l.va, l.send_list[0].clone());

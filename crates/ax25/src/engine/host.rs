@@ -138,7 +138,10 @@ impl Engine {
         }
         let c = &mut self.core;
         c.init_link(&mut l);
-        if c.params.ax25_version() == Version::Connect {
+        // (the next node takes the node's link through it, and FlexNet drops a SABME to another
+        // station: SABM at once)
+        let through = l.node && l.via.iter().any(|d| !d.repeated);
+        if c.params.ax25_version() == Version::Connect && !through {
             c.set_modulo(&mut l, true);
         }
         c.set_isrtt(&mut l);

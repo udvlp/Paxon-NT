@@ -320,6 +320,19 @@ fn nothing_is_answered_for_the_stations_of_a_node_link() {
 }
 
 #[test]
+fn a_link_through_the_next_node_starts_with_sabm() {
+    // FlexNet passes a SABME on to nobody and says nothing
+    let mut e = node_port();
+    e.set_params(Params { version: Some(Version::Connect), ..*e.params() });
+    let mut kind = |path| {
+        e.connect_as(call(CALLER), call(FAR), via(path)).unwrap();
+        sent(&mut e)[0].kind()
+    };
+    assert_eq!(kind("DB0NOD* DB0FLX"), FrameKind::SABM);
+    assert_eq!(kind("DB0NOD-1*"), FrameKind::SABME, "to the station itself");
+}
+
+#[test]
 fn modulo_128_through_the_node() {
     let v22 = Params { version: Some(Version::Connect), ..Params::default() };
     let mut a = engine(CALLER, v22);

@@ -386,7 +386,7 @@ mod tests {
         let Some(BuiltDevice::Frame { params, .. }) = Devices.build(PortId(1), &axudp) else {
             panic!("frame port expected");
         };
-        assert_eq!(params.ax25_version(), ax25::Version::Connect);
+        assert_eq!(params.ax25_version(), ax25::Version::Accept);
         let hostmode = DeviceKind::HostmodeSerial(config::HostmodeSerialSettings::default());
         let Some(BuiltDevice::Link { params, .. }) = Devices.build(PortId(2), &hostmode) else {
             panic!("link port expected");

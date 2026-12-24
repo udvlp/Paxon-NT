@@ -565,6 +565,10 @@ fn a_connect_through_netrom() {
         let a = net.line(caller, "q", 30_000);
         assert!(a.contains("73!") && a.contains("*** reconnected to DB0AAA"), "{a}");
         assert!(net.nodes.iter().all(|n| n.circuits.is_empty()));
+        // the neighbour as well: LinBPQ would not hear the station itself
+        let a = net.line(caller, "c db0bbb", 20_000);
+        assert!(a.contains("PaxNet V4.0.1 - DB0BBB"), "{kind}: {a}");
+        assert!(!net.nodes[0].circuits.is_empty());
     }
 }
 

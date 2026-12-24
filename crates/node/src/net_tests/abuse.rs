@@ -134,6 +134,20 @@ fn an_alias_does_not_take_the_place_of_a_station() {
     assert_eq!(to(&mut n, "DL1AAB").as_deref(), Some("DL2BBB"));
 }
 
+/// (X)NET sends its broadcast to the neighbours of its list alone, not to NODES.
+#[test]
+fn a_broadcast_sent_to_the_node_alone() {
+    let mut n = one(|c| {
+        c.ports[0].netrom = true;
+        c.alias = "NOD".into();
+    });
+    hears(&mut n, 1, ui("DB0XXX", "DB0YYY", 0xCF, b"\xFFXNOD  "));
+    assert_eq!(n.netrom.nodes().count(), 0, "for another node");
+    hears(&mut n, 1, ui("DB0XXX", "DB0NOD", 0xCF, b"\xFFXNOD  "));
+    let all: Vec<_> = n.netrom.nodes().map(|n| (n.alias, n.call.to_string())).collect();
+    assert_eq!(all, [("XNOD".to_string(), "DB0XXX".to_string())]);
+}
+
 const PASSWORD: &str = "abcdefghijklmnopqrst";
 
 /// Asks for the password: the places, or None if that is not possible.

@@ -392,7 +392,10 @@ impl Node {
             (PID_FLEXNET, "FLXNET") if self.config.port(port).is_some_and(|p| p.find) => {
                 self.flexnet.announced(now.ms, from);
             }
-            (PID_NETROM, "NODES") => self.netrom.broadcast(now.ms, from, &f.info),
+            // (X)NET sends its broadcast to a neighbour of its list alone
+            (PID_NETROM, dest) if dest == "NODES" || self.config.calls.contains(&f.dest) => {
+                self.netrom.broadcast(now.ms, from, &f.info);
+            }
             _ => {}
         }
     }

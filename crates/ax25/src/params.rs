@@ -74,8 +74,7 @@ pub struct Params {
     pub max_links: usize,
     /// @U: UI frames with poll bit.
     pub ui_poll: bool,
-    /// @V: AX.25 version; None (not in the text): as the port sets it (AXUDP: `Connect`),
-    /// else `Accept`.
+    /// @V: AX.25 version; None (not in the text): `Accept`.
     pub version: Option<Version>,
     /// @K: I frames per burst on a modulo 128 link, 1..127.
     pub max_frame_ext: u32,
@@ -156,7 +155,8 @@ impl Params {
         p
     }
 
-    /// The AX.25 version links speak (`Accept` when @V is not set).
+    /// The AX.25 version links speak. `Accept` when @V is not set: FlexNet drops a SABME to
+    /// another station without a word, so that a connect through it waits for the SABM.
     pub fn ax25_version(&self) -> Version {
         self.version.unwrap_or(Version::Accept)
     }

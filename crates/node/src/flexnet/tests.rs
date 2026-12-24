@@ -478,6 +478,28 @@ mod scenarios {
     }
 
     #[test]
+    fn a_poll_passed_over_measures_nothing() {
+        let mut b = Bed::new(OWN, 0, &[(HIGH, NORMAL)]);
+        b.link(HIGH, 1);
+        let own = b.info(HIGH).own;
+        // (the own poll goes out)
+        b.wait(181_000);
+        // it may have crossed the first one, not the second one
+        for wait in [0, 29_000, 29_000] {
+            b.wait(wait);
+            assert_eq!(b.gets(HIGH, "2    \r").len(), 1);
+        }
+        b.gets(HIGH, "15\r");
+        assert_eq!(b.info(HIGH).own, own);
+        // one that is answered after a single poll of the neighbour counts
+        b.wait(180_000);
+        b.gets(HIGH, "2    \r");
+        b.now += 60_000;
+        b.gets(HIGH, "15\r");
+        assert!(b.info(HIGH).own > own);
+    }
+
+    #[test]
     fn a_time_of_600_is_none() {
         let mut b = Bed::new(OWN, 0, &[(HIGH, NORMAL)]);
         b.flex.up(b.now, at(HIGH));

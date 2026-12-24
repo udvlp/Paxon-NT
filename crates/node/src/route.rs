@@ -54,12 +54,18 @@ impl Node {
             return Some(Route { port: Port::PROGRAM, via: Vec::new() });
         }
         let next = via.first().copied().unwrap_or(to);
-        if let Some((port, mut way)) = self.flexnet_way(next).or_else(|| self.neighbour_way(next)) {
+        // (a NET/ROM neighbour over NET/ROM, too: LinBPQ takes nothing over AXUDP from
+        // stations that are not in its list)
+        let netrom = || via.is_empty() && self.netrom.route(to).is_some();
+        let way = match self.flexnet_way(next) {
+            None if netrom() => {
+                return Some(Route { port: Port::NETROM, via: Vec::new() });
+            }
+            way => way.or_else(|| self.neighbour_way(next)),
+        };
+        if let Some((port, mut way)) = way {
             way.extend(via);
             return Some(Route { port, via: way });
-        }
-        if via.is_empty() && self.netrom.route(to).is_some() {
-            return Some(Route { port: Port::NETROM, via: Vec::new() });
         }
         Some(Route { port: self.port_to(next)?, via: via.to_vec() })
     }

@@ -1083,7 +1083,7 @@ impl DeviceDialog for AxudpSettings {
         set_text(form, axudp::REMOTE_PORT, &self.remote_port.to_string());
         set_text(form, axudp::LOCAL_PORT, &self.local_port.to_string());
         set_text(form, axudp::KEEPALIVE, &self.keepalive.to_string());
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(true));
+        show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
@@ -1096,8 +1096,7 @@ impl DeviceDialog for AxudpSettings {
         let max = devices::axudp::MAX_KEEPALIVE as i64;
         self.keepalive =
             read_number(dialog, axudp::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(true));
+        self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
 
@@ -1242,7 +1241,7 @@ impl DeviceDialog for TncSettings {
         }
         // the modem has no handshake lines
         set_visible(form, tnc::RTS_CTS, !aatis);
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+        show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, class: DeviceClass, _hardware: &Hardware) {
@@ -1278,8 +1277,7 @@ impl DeviceDialog for TncSettings {
             self.kiss_exit = memo_lines(dialog, tnc::KISS_EXIT);
         }
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+        self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
 
@@ -1306,7 +1304,7 @@ impl DeviceDialog for Pr430Settings {
             t::POWER_HIGH.text(),
         ];
         set_items(form, pr430_form::POWER, &powers, Some(self.power.min(3) as usize));
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+        show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
@@ -1328,8 +1326,7 @@ impl DeviceDialog for Pr430Settings {
         if let Some(p) = selected(dialog, pr430_form::POWER).filter(|&p| p <= 3) {
             self.power = p as u32;
         }
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+        self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
 
@@ -1368,7 +1365,7 @@ impl DeviceDialog for DirewolfSettings {
         set_checked(form, tnc::START_PROGRAM, self.start);
         set_text(form, tnc::PROGRAM, &self.program);
         set_text(form, tnc::CONFIG_FILE, &self.config_file);
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+        show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
@@ -1390,8 +1387,7 @@ impl DeviceDialog for DirewolfSettings {
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, 15) as u32;
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+        self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
 
@@ -1403,7 +1399,7 @@ impl DeviceDialog for AgwpeSettings {
         set_text(form, agwpe::RADIO_PORT, &self.radio_port.to_string());
         set_text(form, agwpe::USER, &self.user);
         set_text(form, agwpe::PASSWORD, &self.password);
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+        show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
@@ -1415,8 +1411,7 @@ impl DeviceDialog for AgwpeSettings {
         self.user = text(dialog, agwpe::USER).unwrap_or_default().trim().to_string();
         // (a password may begin or end with a space)
         self.password = text(dialog, agwpe::PASSWORD).unwrap_or_default();
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+        self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
 
@@ -1806,7 +1801,7 @@ impl DeviceDialog for SoundmodemSettings {
         set_text(form, soundmodem::SLOT_TIME, &self.slot_time.to_string());
         set_text(form, soundmodem::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, soundmodem::FULL_DUPLEX, self.full_duplex);
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
+        show_ax25(form, &self.parameters);
         show_signal(form, shown.view.and_then(|v| v.signal.as_ref()));
     }
 
@@ -1842,8 +1837,7 @@ impl DeviceDialog for SoundmodemSettings {
         self.slot_time = byte(soundmodem::SLOT_TIME, self.slot_time);
         self.tx_tail = byte(soundmodem::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, soundmodem::FULL_DUPLEX).unwrap_or(self.full_duplex);
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
+        self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
 
@@ -1951,11 +1945,10 @@ fn version_index(v: ax25::Version) -> usize {
     }
 }
 
-/// The stored layer 2 parameters in the fields of the AX.25 page; `default` is the version of
-/// the port when the text sets none.
-pub fn show_ax25(form: &mut Control, stored: &str, default: ax25::Version) {
+/// The stored layer 2 parameters in the fields of the AX.25 page.
+pub fn show_ax25(form: &mut Control, stored: &str) {
     let p = ax25::Params::parse(stored);
-    set_selected(form, ax25_page::VERSION, Some(version_index(p.version.unwrap_or(default))));
+    set_selected(form, ax25_page::VERSION, Some(version_index(p.ax25_version())));
     set_text(form, ax25_page::MAX_FRAME_EXT, &p.max_frame_ext.to_string());
     set_text(form, ax25_page::MAX_FRAME, &p.max_frame.to_string());
     set_text(form, ax25_page::RTT, &p.irtt.to_string());
@@ -1971,12 +1964,12 @@ pub fn show_ax25(form: &mut Control, stored: &str, default: ax25::Version) {
 
 /// The fields of the AX.25 page as stored text (one parameter per line); a field that is no
 /// number keeps the value of `old`, the others are limited to their range. The version is
-/// stored only when it is not the port's `default` or was stored before.
-pub fn read_ax25(form: &Control, old: &str, default: ax25::Version) -> String {
+/// stored only when it is not the default or was stored before.
+pub fn read_ax25(form: &Control, old: &str) -> String {
     let mut p = ax25::Params::parse(old);
     let versions = [ax25::Version::V20, ax25::Version::Accept, ax25::Version::Connect];
     if let Some(&v) = selected(form, ax25_page::VERSION).and_then(|i| versions.get(i))
-        && (p.version.is_some() || v != default)
+        && (p.version.is_some() || v != p.ax25_version())
     {
         p.version = Some(v);
     }
@@ -2660,30 +2653,30 @@ mod ax25_page_tests {
     use super::*;
     use ax25::Version;
 
-    /// The AX.25 page shows the version of the port when the text sets none and stores it only
+    /// The AX.25 page shows the default version when the text sets none and stores it only
     /// when it is chosen otherwise; the maxframe of modulo 128 is kept within 1..127.
     #[test]
     fn version_and_maxframe_of_modulo_128() {
         let build = crate::forms::by_name(axudp::FORM).expect("form");
         let mut form = build(i18n::Language::German, &crate::resources::fonts());
         let stored = ax25::DEFAULT_PARAMS_TEXT;
-        show_ax25(&mut form, stored, Version::Connect);
-        assert_eq!(selected(&form, ax25_page::VERSION), Some(2));
+        show_ax25(&mut form, stored);
+        assert_eq!(selected(&form, ax25_page::VERSION), Some(1));
         assert_eq!(text(&form, ax25_page::MAX_FRAME_EXT).as_deref(), Some("32"));
         assert_eq!(items(&form, ax25_page::VERSION).len(), 3);
         // unchanged: the text stays as it was
-        assert_eq!(read_ax25(&form, stored, Version::Connect), stored);
+        assert_eq!(read_ax25(&form, stored), stored);
         // version 2.0 and a window of 200 (limited to 127)
         set_selected(&mut form, ax25_page::VERSION, Some(0));
         set_text(&mut form, ax25_page::MAX_FRAME_EXT, "200");
-        let text = read_ax25(&form, stored, Version::Connect);
+        let text = read_ax25(&form, stored);
         let p = ax25::Params::parse(&text);
         assert_eq!((p.version, p.max_frame_ext), (Some(Version::V20), 127));
-        // shown again, then back to the port's version: stored as chosen, since it was set
-        show_ax25(&mut form, &text, Version::Accept);
+        // shown again, then back to the default: stored as chosen, since it was set
+        show_ax25(&mut form, &text);
         assert_eq!(selected(&form, ax25_page::VERSION), Some(0));
         set_selected(&mut form, ax25_page::VERSION, Some(1));
-        let p = ax25::Params::parse(&read_ax25(&form, &text, Version::Accept));
+        let p = ax25::Params::parse(&read_ax25(&form, &text));
         assert_eq!(p.version, Some(Version::Accept));
     }
 
@@ -2694,15 +2687,15 @@ mod ax25_page_tests {
         let build = crate::forms::by_name(axudp::FORM).expect("form");
         let mut form = build(i18n::Language::German, &crate::resources::fonts());
         let stored = format!("{}\n@L 1250", ax25::DEFAULT_PARAMS_TEXT);
-        show_ax25(&mut form, &stored, Version::Connect);
+        show_ax25(&mut form, &stored);
         assert_eq!(text(&form, ax25_page::MIN_OUTAGE).as_deref(), Some("12"));
-        let p = ax25::Params::parse(&read_ax25(&form, &stored, Version::Connect));
+        let p = ax25::Params::parse(&read_ax25(&form, &stored));
         assert_eq!(p.min_outage, 12_500);
         set_text(&mut form, ax25_page::MIN_OUTAGE, "5000");
-        let p = ax25::Params::parse(&read_ax25(&form, &stored, Version::Connect));
+        let p = ax25::Params::parse(&read_ax25(&form, &stored));
         assert_eq!(p.min_outage, 3_600_000);
         set_text(&mut form, ax25_page::MIN_OUTAGE, "0");
-        let p = ax25::Params::parse(&read_ax25(&form, &stored, Version::Connect));
+        let p = ax25::Params::parse(&read_ax25(&form, &stored));
         assert_eq!(p.min_outage, 0);
     }
 }

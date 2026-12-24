@@ -85,6 +85,8 @@ pub(super) struct Link {
     cost: Option<u32>,
     /// The open poll.
     polled: Option<u64>,
+    /// The neighbour has polled since, and has been answered.
+    overtaken: bool,
     next_poll: u64,
     /// The neighbour wants no destination of this cost.
     pub limit: u32,
@@ -119,6 +121,7 @@ impl Link {
             other: None,
             cost: None,
             polled: None,
+            overtaken: false,
             next_poll: now,
             limit: LIMIT,
             repeated: None,
@@ -215,9 +218,17 @@ impl Link {
 
 impl FlexNet {
     /// A poll of the neighbour: exactly one answer, at once.
+    ///
+    /// If it polls again it has the answer to its last one, and so had the own poll before it:
+    /// that one it has passed over (the FlexNet extension of LinBPQ answers one in 320 s only),
+    /// and the time until its next answer is none of the link.
     pub(super) fn polled(&mut self, now: u64, from: Neighbour) {
-        let Some(p) = self.peers.get(&from) else { return };
+        let Some(p) = self.peers.get_mut(&from) else { return };
         if p.link.takes_more() {
+            if p.link.overtaken && !p.link.samples.is_empty() {
+                p.link.polled = None;
+            }
+            p.link.overtaken = true;
             let time = p.link.time(now);
             self.send(from, &Message::Time(time));
         }
@@ -305,6 +316,7 @@ impl FlexNet {
         let quiet = link.queued <= 1 || now >= link.next_poll + POLL_LATE;
         if link.polled.is_none() && now >= link.next_poll && quiet {
             link.polled = Some(now);
+            link.overtaken = false;
             link.next_poll = now + POLL;
             self.send(n, &Message::Poll);
         }
