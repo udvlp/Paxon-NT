@@ -208,6 +208,11 @@ pub(crate) trait LinkLayer {
     /// own busy (RNR) until there is room again. The device of a link port has its own.
     fn set_room(&mut self, _link: LinkHandle, _room: usize) {}
 
+    /// The longest I field the link sends.
+    fn max_info(&self, _link: LinkHandle) -> usize {
+        ax25::MAX_INFO
+    }
+
     /// Hands data of `queue` to the link as far as it takes it. `connected`: the connection is
     /// up (a device takes data only then). Returns the frames now not yet acknowledged when
     /// the layer counts them itself and has taken something.

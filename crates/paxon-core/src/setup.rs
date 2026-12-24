@@ -765,6 +765,7 @@ pub fn saved_link(port: PortId, s: &config::SavedConnection) -> SavedLink {
         station_type: s.station_type,
         local_echo: s.local_echo,
         bin_mode: s.binary_protocol,
+        compression: s.compression,
     }
 }
 
@@ -780,6 +781,7 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
         channel: l.channel.map(|c| c.get() as u32),
         station_type: l.station_type,
         binary_protocol: l.bin_mode,
+        compression: l.compression,
         local_echo: l.local_echo,
         link: l.l2.clone(),
     }
@@ -1204,6 +1206,7 @@ mod tests {
             station_type: StationType::Box,
             local_echo: false,
             bin_mode: Some(BinaryProtocol::Didadit),
+            compression: true,
         };
         assert_eq!(saved_link(PortId(2), &saved_connection(&l)), l);
         let unknown =

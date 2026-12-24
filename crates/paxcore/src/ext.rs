@@ -250,6 +250,12 @@ pub trait RemoteCommands: Send {
 
     /// A received "//" line.
     fn command(&mut self, line: &[u8], io: &mut ProtocolIo);
+
+    /// Whether the station may switch the compression on (`//COMP`, which the connection does
+    /// itself).
+    fn compression(&mut self, _io: &mut ProtocolIo) -> bool {
+        false
+    }
 }
 
 /// Whether a protocol goes on.

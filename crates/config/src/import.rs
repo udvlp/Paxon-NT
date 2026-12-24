@@ -456,6 +456,7 @@ fn saved_connection(handle: u32, k: &RegKey) -> SavedConnection {
             .int("T")
             .map_or(StationType::Unknown, |n| StationType::from_number(n.into())),
         binary_protocol: k.int("BinMode").and_then(|n| BinaryProtocol::from_number(n.into())),
+        compression: false,
         local_echo: k.dword("LocalEcho") != Some(0),
         link: ax25::LinkSnapshot::from_values(&comma_text::parse(&k.string_or_empty("L2"))),
     }

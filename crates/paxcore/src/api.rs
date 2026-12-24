@@ -220,6 +220,9 @@ pub struct SavedLink {
     pub local_echo: bool,
     /// The other station's protocol for files; none: not known yet.
     pub bin_mode: Option<BinaryProtocol>,
+    /// Compression is on (`//COMP`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compression: bool,
 }
 
 /// The protocol a file is sent with.

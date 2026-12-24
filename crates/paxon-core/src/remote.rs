@@ -36,6 +36,7 @@ pub fn help(command: Command) -> &'static str {
         Command::Activity => tr!(R::REMOTE_COMMAND_ACTIVITY_HELP),
         Command::Binmode => tr!(R::REMOTE_COMMAND_BINMODE_HELP),
         Command::Cd => tr!(R::REMOTE_COMMAND_CD_HELP),
+        Command::Comp => tr!(R::REMOTE_COMMAND_COMP_HELP),
         Command::CStatus => tr!(R::REMOTE_COMMAND_C_STATUS_HELP),
         Command::Delete => tr!(R::REMOTE_COMMAND_DELETE_HELP),
         Command::Dir => tr!(R::REMOTE_COMMAND_DIR_HELP),
@@ -426,6 +427,16 @@ impl CoreRemote for RemoteSession {
 
     fn command(&mut self, line: &[u8], io: &mut ProtocolIo) {
         self.run(line, io, false);
+    }
+
+    fn compression(&mut self, io: &mut ProtocolIo) -> bool {
+        let settings = self.shared.settings();
+        services::remote::remote_command_allowed(
+            &io.info().call,
+            Command::Comp.name(),
+            &settings.remote,
+            &SharedStations(&self.shared),
+        )
     }
 }
 

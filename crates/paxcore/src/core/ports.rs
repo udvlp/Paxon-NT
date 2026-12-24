@@ -373,6 +373,8 @@ impl Core {
             let Some(link) = c.handle.link().filter(|_| c.port == no) else {
                 continue;
             };
+            self.conns[ci].max_info = self.ports[i].layer.get_ref().max_info(link);
+            let c = &self.conns[ci];
             // a running protocol may send more now or has a timer due
             if c.protocol.is_some() {
                 self.with_conn(ci, |c, cx| c.poll_protocol(cx));

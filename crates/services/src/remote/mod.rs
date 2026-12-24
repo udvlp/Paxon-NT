@@ -56,6 +56,8 @@ pub enum Command {
     Activity,
     Binmode,
     Cd,
+    /// Compression: the connection switches it itself, here only its help.
+    Comp,
     CStatus,
     Delete,
     Dir,
@@ -97,11 +99,12 @@ const fn def(
 }
 
 /// In the order of registration, which decides abbreviations.
-pub const COMMANDS: [CommandDef; 22] = [
+pub const COMMANDS: [CommandDef; 23] = [
     // whether the operator is there is for them to tell
     def(Command::Activity, "activity", 2, false),
     def(Command::Binmode, "binmode", 3, true),
     def(Command::Cd, "cd", 2, false),
+    def(Command::Comp, "comp", 4, true),
     def(Command::CStatus, "cstatus", 2, false),
     def(Command::Delete, "delete", 3, false),
     def(Command::Dir, "dir", 3, false),
@@ -138,6 +141,7 @@ impl Command {
         match self {
             Command::Binmode
             | Command::Cd
+            | Command::Comp
             | Command::Delete
             | Command::Dir
             | Command::Echo
@@ -630,6 +634,7 @@ impl RemoteCommands {
         match command {
             Command::Echo => vec![send(format!("{params}\r"))],
             Command::Help => vec![help(ctx, self.say)],
+            Command::Comp => vec![self.prompt(Say::Help(command))],
             Command::Quit => vec![Action::SendEndText, Action::Disconnect],
             Command::Version => vec![self.prompt(Say::Version(ctx.version()))],
             Command::Disconnect => vec![Action::Disconnect],

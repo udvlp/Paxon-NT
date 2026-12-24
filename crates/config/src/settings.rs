@@ -540,10 +540,11 @@ impl Texts {
 // Remote commands
 
 /// The built-in remote commands with their default state.
-pub const REMOTE_COMMANDS: [(&str, bool); 22] = [
+pub const REMOTE_COMMANDS: [(&str, bool); 23] = [
     ("activity", false),
     ("binmode", true),
     ("cd", false),
+    ("comp", true),
     ("cstatus", false),
     ("delete", false),
     ("dir", false),
@@ -1187,6 +1188,9 @@ pub struct SavedConnection {
     pub station_type: StationType,
     /// The other station's protocol for files; none: not known yet
     pub binary_protocol: Option<BinaryProtocol>,
+    /// Compression is on (`//COMP`)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub compression: bool,
     /// Show sent text in the console, default true
     pub local_echo: bool,
     /// Layer 2 state of the link (AX.25 devices only; hostmode TNCs and FlexNet keep it
@@ -1206,6 +1210,7 @@ impl Default for SavedConnection {
             channel: None,
             station_type: StationType::Unknown,
             binary_protocol: None,
+            compression: false,
             local_echo: true,
             link: None,
         }

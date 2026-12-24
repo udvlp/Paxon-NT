@@ -252,6 +252,10 @@ impl LinkLayer for FrameLayer {
         self.engine.set_host_room(link.0, room as i64);
     }
 
+    fn max_info(&self, link: LinkHandle) -> usize {
+        self.engine.link_info(link.0).map_or(ax25::MAX_INFO, |i| i.max_info)
+    }
+
     fn send(
         &mut self,
         link: LinkHandle,
@@ -375,6 +379,7 @@ mod tests {
             unack: 0,
             t1,
             max_frame: 7,
+            max_info: 256,
             dama,
             srtt: 0,
             i_sent: 0,

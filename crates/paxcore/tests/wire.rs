@@ -346,6 +346,7 @@ fn saved_link() -> SavedLink {
         station_type: StationType::Box,
         local_echo: false,
         bin_mode: Some(BinaryProtocol::Didadit),
+        compression: false,
     }
 }
 

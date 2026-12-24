@@ -248,6 +248,7 @@ impl Engine {
             unack: l.send_list.len(),
             t1: l.it1,
             max_frame: l.k,
+            max_info: l.peer_n1.clamp(1, MAX_INFO),
             dama: l.dama,
             srtt: l.srtt,
             i_sent: l.i_sent,

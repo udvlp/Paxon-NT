@@ -1555,6 +1555,55 @@ fn commands_wait_for_a_port_that_opens() {
     b.connected(1);
 }
 
+/// `//COMP ON` over the air: both stations pack, the text arrives as it was, in fewer bytes.
+#[test]
+fn compressed_link() {
+    struct Commands;
+    impl paxcore::RemoteCommands for Commands {
+        fn command(&mut self, _line: &[u8], _io: &mut paxcore::ProtocolIo) {}
+        fn compression(&mut self, _io: &mut paxcore::ProtocolIo) -> bool {
+            true
+        }
+    }
+    struct Ext;
+    impl paxcore::Extensions for Ext {
+        fn remote_commands(
+            &self,
+            _info: &paxcore::ConnectionInfo,
+        ) -> Option<Box<dyn paxcore::RemoteCommands>> {
+            Some(Box::new(Commands))
+        }
+    }
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let (tx, tap) = mpsc::channel();
+    let mut a = station_ext(&net, settings("DG1FAZ", &[1]), pa.with_tap(tx), Arc::new(Ext));
+    let mut b = station_ext(&net, settings("DB0TST", &[0]), pb, Arc::new(Ext));
+    connect_pair(&mut a, &mut b);
+    let send = |s: &Station, text: &str| {
+        s.cmd(Command::SendText { channel: CON1, text: text.into() });
+    };
+    send(&a, "//COMP ON\n");
+    a.wait_text(1, OutputKind::Received, "//COMP 1\n");
+    b.wait_text(1, OutputKind::Info, "Kompression eingeschaltet.");
+    a.wait_text(1, OutputKind::Info, "Kompression eingeschaltet.");
+    tapped(&tap);
+
+    let long = "Der Digi laeuft seit gestern wieder, die Antenne ist neu. ".repeat(40) + "Ende";
+    send(&a, &format!("{long}\n"));
+    send(&b, "Danke fuer die Nachricht\n");
+    a.wait_text(1, OutputKind::Received, "Danke fuer die Nachricht\n");
+    b.wait("the text", |e| {
+        matches!(e, Event::Output { kind: OutputKind::Received, text, .. } if text.contains("Ende"))
+    });
+    // (wrapped at 78 characters)
+    let got = b.text(1, OutputKind::Received);
+    let words = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+    assert!(words(&got).ends_with(&words(&long)), "{got}");
+    let bytes: usize = tapped(&tap).iter().map(|f| f.info.len()).sum();
+    assert!(bytes * 4 < long.len() * 3, "{bytes} of {}", long.len());
+}
+
 /// A port removed before it has been opened is not opened any more.
 #[test]
 fn port_removed_before_it_opens() {

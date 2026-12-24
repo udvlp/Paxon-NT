@@ -133,6 +133,8 @@ pub struct LinkInfo {
     /// Current T1 value in ms.
     pub t1: u32,
     pub max_frame: u32,
+    /// The longest I field the other station takes (XID).
+    pub max_info: usize,
     /// The other station is a DAMA master; the link sends only when polled.
     pub dama: bool,
     /// The smoothed round trip time in ms.

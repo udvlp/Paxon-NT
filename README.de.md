@@ -54,6 +54,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Eine eigene Begrüßung für die Zeit, in der kein Fenster (und kein Paxon Remote) mit dem Core
   verbunden ist: Einstellungen › Texte, „Begrüßung (abwesend)“, auch je Station. Bleibt sie leer,
   geht die normale Begrüßung hinaus
+* Kompression des Textes einer Verbindung wie bei TNT und LinPac: `//COMP ON` bittet die
+  Gegenstation, ab dann jedes Paket zu packen, `//COMP OFF` beendet es; bei Text ist etwa ein
+  Drittel weniger zu senden
 * Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
   Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
   Stationsdatenbank). `//time` antwortet mit Datum und Uhrzeit, `//uptime` damit, wie lange

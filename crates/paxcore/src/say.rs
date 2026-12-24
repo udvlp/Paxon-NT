@@ -30,6 +30,8 @@ pub enum Say {
     DisconnectedVia(String),
     /// Remote commands are not evaluated (`//` typed on a connection without them).
     NoRemote,
+    /// `//COMP`: the compression has been switched on or off.
+    Compression(bool),
     NoUiDestination,
     NoUiMyCall,
     NoUiPort,
@@ -198,6 +200,8 @@ impl fmt::Display for Say {
                 DisconnectReason::Busy => write!(f, "{my_call}: Besetzt. Getrennt von {call}"),
             },
             Say::NoRemote => f.write_str("Keine Auswertung von Fernsteuerbefehlen."),
+            Say::Compression(true) => f.write_str("Kompression eingeschaltet."),
+            Say::Compression(false) => f.write_str("Kompression ausgeschaltet."),
             Say::NoUiDestination => f.write_str("Kein Ziel für UI-Pakete ausgewählt."),
             Say::NoUiMyCall => f.write_str("Kein eigenes Rufzeichen für UI-Pakete ausgewählt."),
             Say::NoUiPort => f.write_str("Kein Kanal für UI-Pakete ausgewählt."),

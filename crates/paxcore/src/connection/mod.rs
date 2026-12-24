@@ -24,8 +24,10 @@ use crate::link::{DiscLevel, LinkRef};
 use crate::say::Say;
 use crate::text;
 
+mod comp;
 mod standard;
 
+pub(crate) use comp::Compression;
 use standard::*;
 pub use standard::{own_sid, parse_password_prompt};
 
@@ -176,6 +178,10 @@ pub(crate) struct Connection {
     /// Received lines may be remote commands: false on a hostmode
     /// link until the TNC has delivered what it had received before.
     pub remote_possible: bool,
+    /// Compression (`//COMP`).
+    pub compression: Compression,
+    /// The longest I field the link sends, set by the port.
+    pub max_info: usize,
     /// The connect command that set up this connection (its answer carries it).
     pub request: crate::api::RequestId,
     /// Poll the protocol at this time.
@@ -234,6 +240,8 @@ impl Connection {
             watcher_wake: None,
             passed_back: Vec::new(),
             remote_possible: true,
+            compression: Compression::default(),
+            max_info: ax25::MAX_INFO,
             request: crate::api::RequestId::default(),
             wake: None,
             text: TextSession::new(),
@@ -498,8 +506,44 @@ impl Connection {
 
     /// Bytes as they are, past the protocol.
     pub fn send_raw(&mut self, data: &[u8]) {
+        let from = self.device_queue.len();
         for c in data.chunks(ax25::MAX_INFO) {
             self.device_queue.push_back(c.to_vec());
+        }
+        self.pack(from);
+    }
+
+    /// Compression can be used: the link keeps the bounds of the frames.
+    fn can_compress(&self) -> bool {
+        !self.pactor && self.max_info > 1
+    }
+
+    /// Switches the compression; what has gone into the device queue before stays as it is.
+    fn set_compression(&mut self, on: bool, cx: &mut Ctx) {
+        if self.compression.on != on {
+            self.compression = Compression { on, ending: false };
+            let t = cx.ext.say(&Say::Compression(on));
+            cx.out.prompt(&t);
+        }
+    }
+
+    /// Packs what the device queue has got from `from` on, if compression is on: each piece in
+    /// frames of its own, but the pieces of a long text or file as one.
+    fn pack(&mut self, from: usize) {
+        if !self.compression.on {
+            return;
+        }
+        let new = self.device_queue.split_off(from.min(self.device_queue.len()));
+        let max = self.max_info.saturating_sub(1).clamp(1, comp::MAX_CHARS);
+        let mut run = Vec::new();
+        let last = new.len().saturating_sub(1);
+        for (i, piece) in new.into_iter().enumerate() {
+            let full = piece.len() == ax25::MAX_INFO;
+            run.extend(piece);
+            if !full || i == last {
+                self.device_queue.extend(run.chunks(max).map(comp::pack));
+                run.clear();
+            }
         }
     }
 
@@ -507,6 +551,10 @@ impl Connection {
     pub fn pump_send_queue(&mut self, cx: &mut Ctx) {
         if self.protocol.is_some() {
             while let Some((s, user)) = self.send_queue.front().map(|q| (q.data.clone(), q.user)) {
+                // a switch of the compression waits for the end of the protocol
+                if comp::Switch::done_in(&s).is_some() {
+                    break;
+                }
                 let taken = self.with_protocol(cx, |p, io| p.user_text(&s, io));
                 if taken != Some(true) {
                     break;
@@ -519,12 +567,28 @@ impl Connection {
             }
             return;
         }
-        while let Some(Queued { data, user }) = self.send_queue.pop_front() {
+        let mut from = self.device_queue.len();
+        while let Some(Queued { mut data, user }) = self.send_queue.pop_front() {
             if data.contains(&b'\r') {
                 self.text.sent_line(&data, user);
             }
-            self.device_queue.push_back(data);
+            // the other station switches behind a line "//COMP 1", so what follows it does too
+            while self.can_compress()
+                && let Some((end, on)) = comp::Switch::done_in(&data)
+            {
+                let rest = data.split_off(end);
+                self.device_queue.push_back(std::mem::replace(&mut data, rest));
+                self.pack(from);
+                from = self.device_queue.len();
+                let was_on = self.compression.on;
+                self.set_compression(on, cx);
+                self.compression.ending |= was_on && !on;
+            }
+            if !data.is_empty() {
+                self.device_queue.push_back(data);
+            }
         }
+        self.pack(from);
     }
 
     // ---------------------------------------------------------------------------------------
@@ -545,8 +609,12 @@ impl Connection {
         let (frack, files) = (self.frack(), self.queue_names().len());
         let mut p = self.protocol.take()?;
         let info = self.info();
+        let sent = self.device_queue.len();
         let mut io = ProtocolIo::new(&info, &mut self.device_queue, self.unack, frack, files);
-        let r = match guarded(|| f(p.as_mut(), &mut io)) {
+        let r = guarded(|| f(p.as_mut(), &mut io));
+        let (actions, wake) = (io.actions, io.wake);
+        self.pack(sent);
+        let r = match r {
             Some(r) => r,
             None => {
                 // a program error in the protocol ends only this transfer: its files are
@@ -557,7 +625,6 @@ impl Connection {
                 return None;
             }
         };
-        let (actions, wake) = (io.actions, io.wake);
         self.protocol = Some(p);
         self.wake = wake.map(|d| cx.now.at + d);
         self.apply(actions, cx);
@@ -747,6 +814,7 @@ impl Connection {
             return;
         };
         let (actions, wake) = (io.actions, io.wake);
+        self.pack(sent);
         self.watcher_wake =
             if busy { Some(cx.now.at + wake.unwrap_or(WATCHER_POLL)) } else { None };
         self.watcher = Some(w);
@@ -1586,6 +1654,167 @@ mod tests {
         };
         t.c.poll_watcher(&mut cx);
         assert!(t.c.watcher_wake.is_none(), "no wake time in the past left behind");
+    }
+
+    /// Allows the compression.
+    struct Compress;
+
+    impl RemoteCommands for Compress {
+        fn command(&mut self, _line: &[u8], io: &mut ProtocolIo) {
+            io.send(b"?\r");
+        }
+
+        fn compression(&mut self, _io: &mut ProtocolIo) -> bool {
+            true
+        }
+    }
+
+    impl T {
+        fn type_text(&mut self, s: &str) {
+            let mut cx = Ctx {
+                out: Out { events: &mut self.events, chan: &mut self.chan },
+                ext: &NoExtensions,
+                settings: &self.settings,
+                now: Now::system(),
+            };
+            self.c.send_text(s, &mut cx);
+        }
+
+        fn frames(&mut self) -> Vec<Vec<u8>> {
+            self.c.device_queue.drain(..).collect()
+        }
+
+        /// What the program has told about the compression.
+        fn told(&mut self) -> String {
+            self.events
+                .drain(..)
+                .filter_map(|e| match e {
+                    Event::Output { kind: OutputKind::Info, text, .. } => Some(text),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    /// The other station switches (`//COMP 1`) or asks for it (`//COMP ON`).
+    #[test]
+    fn the_other_station_switches_the_compression() {
+        let mut t = T::new(false);
+        t.c.remote = Some(Box::new(Compress));
+        t.rx(b"Hallo\r");
+        t.rx(b"\r//COMP 1\r");
+        assert!(t.told().contains("Kompression eingeschaltet."));
+        assert!(t.frames().is_empty());
+        t.type_text("Hallo Ulf, wie geht es\n");
+        assert_eq!(t.frames(), [comp::pack(b"Hallo Ulf, wie geht es\r")]);
+        t.rx(&comp::pack(b"danke, gut\r"));
+        // under way since before
+        t.rx(b"noch ungepackt\r");
+        assert_eq!(t.shown(), "danke, gut\nnoch ungepackt\n");
+        t.rx(&comp::pack(b"//COMP 0\r"));
+        assert!(t.told().contains("Kompression ausgeschaltet."));
+        assert!(t.frames().is_empty());
+        t.type_text("Hallo\n");
+        assert_eq!(t.frames(), [b"Hallo\r"]);
+
+        // asked: the answer says so, the rest is packed
+        t.rx(b"//comp on\r");
+        t.type_text("eine Antwort\n");
+        assert_eq!(t.frames(), [b"//COMP 1\r".to_vec(), comp::pack(b"eine Antwort\r")]);
+        t.rx(&comp::pack(b"//COMP OFF\r"));
+        assert_eq!(t.frames(), [comp::pack(b"//COMP 0\r")]);
+        // the other station packs until it has read this
+        t.events.clear();
+        t.rx(&comp::pack(b"noch gepackt\r"));
+        t.rx(b"nicht mehr\r");
+        assert_eq!(t.shown(), "noch gepackt\nnicht mehr\n");
+        assert_eq!(t.c.compression, Compression::default());
+    }
+
+    #[test]
+    fn compression_refused() {
+        // not allowed; on a Pactor link, which keeps no bounds of frames
+        for pactor in [false, true] {
+            for line in [&b"//COMP 1\r"[..], b"//COMP ON\r"] {
+                let mut t = T::new(false);
+                if pactor {
+                    t.c.remote = Some(Box::new(Compress));
+                    t.c.pactor = true;
+                }
+                t.rx(line);
+                assert_eq!(t.frames(), [b"//COMP 0\r"]);
+                assert_eq!(t.c.compression, Compression::default());
+            }
+        }
+        // a line in a mail switches nothing, unless it answers an own one
+        let mut t = T::new(true);
+        t.c.remote = Some(Box::new(Compress));
+        t.rx(b"OpenBCM Mailbox\r//COMP 1\r//COMP ON\r");
+        assert_eq!(t.c.compression, Compression::default());
+        assert!(t.frames().is_empty());
+        t.type_text("//comp on\n");
+        assert_eq!(t.frames(), [b"//comp on\r"]);
+        assert!(!t.c.compression.on);
+        // (its echo does not either)
+        t.rx(b"//comp on\r");
+        assert!(!t.c.compression.on);
+        t.rx(b"//COMP 1\r");
+        assert!(t.c.compression.on);
+        // the next station on the way knows nothing of it
+        t.c.station_type = StationType::Digi;
+        t.type_text("c db0xyz\n");
+        t.rx(b"*** connected to DB0XYZ\r");
+        assert!(!t.c.compression.on);
+    }
+
+    /// An own `//COMP 1` switches behind itself, also in the middle of a text.
+    #[test]
+    fn an_own_line_switches_the_compression() {
+        let mut t = T::new(true);
+        t.type_text("eins\n//COMP 1\nzwei drei vier\n//COMP 0\nende\n");
+        let packed = comp::pack(b"zwei drei vier\r//COMP 0\r");
+        assert_eq!(t.frames(), [b"eins\r//COMP 1\r".to_vec(), packed, b"ende\r".to_vec()]);
+        assert_eq!(t.c.compression, Compression { on: false, ending: true });
+        // what the station still packs, then its first plain frame
+        t.rx(&comp::pack(b"gepackt\r"));
+        t.rx(b"ungepackt\r");
+        assert_eq!(t.shown(), "gepackt\nungepackt\n");
+        assert_eq!(t.c.compression, Compression::default());
+    }
+
+    /// The start of a file sent with YAPP behind the end of a line is unpacked only once: it is
+    /// no plain frame, after which nothing would be unpacked any more.
+    #[test]
+    fn a_packed_start_of_yapp_does_not_end_the_unpacking() {
+        let mut t = T::new(true);
+        let ending = Compression { on: false, ending: true };
+        t.c.compression = ending;
+        t.rx(&comp::pack(b"\n\x05\x01"));
+        assert_eq!(t.c.compression, ending);
+        t.rx(&comp::pack(b"gepackt\r"));
+        assert!(t.shown().ends_with("gepackt\n"));
+    }
+
+    /// A long text goes in full frames, none longer than the link takes; what the program
+    /// sends by itself is packed too.
+    #[test]
+    fn packed_frames_fit_the_link() {
+        let mut t = T::new(true);
+        t.c.compression.on = true;
+        let text = "Ein langer Text. ".repeat(60).into_bytes();
+        for (max_info, frames) in [(256, 4), (128, 9)] {
+            t.c.max_info = max_info;
+            t.c.send_raw(&text);
+            let sent = t.frames();
+            assert_eq!(sent.len(), frames);
+            assert!(sent.iter().all(|f| f.len() <= max_info));
+            let back: Vec<u8> = sent.iter().flat_map(|f| comp::unpack(f).unwrap()).collect();
+            assert_eq!(back, text);
+        }
+        // what cannot be packed is no longer either
+        t.c.max_info = 256;
+        t.c.send_raw(&[0; 600]);
+        assert_eq!(t.frames().iter().map(Vec::len).collect::<Vec<_>>(), [256, 256, 91]);
     }
 
     #[test]

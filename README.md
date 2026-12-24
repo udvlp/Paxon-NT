@@ -51,6 +51,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * A greeting of its own for the time when no window (and no Paxon Remote) is connected to the
   core: Settings › Texts, "Connect text (away)", also per station. Left empty, the usual connect
   text is sent
+* Compression of the text on a connection, as TNT and LinPac have it: `//COMP ON` asks the other
+  station to pack every frame from then on, `//COMP OFF` ends it; for text about a third less to
+  send
 * Remote commands: control your own station over the radio link; `//del` only after a sysop
   login with `//sys` (MD5 over a random number and the sysop password from the station
   database). `//time` answers with date and time, `//uptime` with how long Paxon has been

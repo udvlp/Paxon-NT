@@ -39,6 +39,7 @@ impl Core {
         c.station_type = s.station_type;
         c.local_echo = s.local_echo;
         c.bin_mode = s.bin_mode;
+        c.compression.on = s.compression;
         c.send_connect_text = false;
         self.equip(&mut c);
         let ci = self.add_connection(c);
@@ -107,6 +108,7 @@ impl Core {
                 station_type: c.station_type,
                 local_echo: c.local_echo,
                 bin_mode: c.bin_mode,
+                compression: c.compression.on,
             });
         }
         kept

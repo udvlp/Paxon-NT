@@ -506,6 +506,8 @@ export interface SavedLink {
 	local_echo: boolean;
 	/** The other station's protocol for files; none: not known yet. */
 	bin_mode: BinaryProtocol | null;
+	/** Compression is on (`//COMP`). */
+	compression?: boolean;
 }
 
 /** Parameters of an `Engine`; times in ms. */

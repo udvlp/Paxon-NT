@@ -17,6 +17,9 @@ const MAX_PASSWORD_LINES_COMMAND: u32 = 3;
 /// Received lines after an own line in which "*** connected to" counts (a connect command or
 /// a shortcut of a node such as "mail").
 const MAX_CONNECT_LINES: u32 = 25;
+/// Received lines after an own `//COMP` in which any station, not only a terminal, may answer
+/// with one.
+const MAX_COMPRESSION_LINES: u32 = 5;
 /// Own commands after which the answer may hold a password prompt.
 const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
 
@@ -220,6 +223,7 @@ pub(super) struct TextSession {
     diebox_login_lines: u32,
     password_lines: u32,
     connect_lines: u32,
+    compression_lines: u32,
     /// The last byte of text received was a CR.
     after_cr: bool,
     /// The station ends its lines with CR LF.
@@ -257,6 +261,7 @@ impl TextSession {
             diebox_login_lines: 0,
             password_lines: MAX_PASSWORD_LINES_LOGIN,
             connect_lines: 0,
+            compression_lines: 0,
             after_cr: false,
             crlf: false,
             lf_due: false,
@@ -272,6 +277,7 @@ impl TextSession {
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
         self.connect_lines = 0;
+        self.compression_lines = 0;
         self.after_cr = false;
         self.crlf = false;
         self.lf_due = false;
@@ -281,6 +287,7 @@ impl TextSession {
     /// prompt count again.
     pub(super) fn path_went_on(&mut self) {
         self.connect_lines = 0;
+        self.compression_lines = 0;
         self.sid_received = false;
         self.crlf = false;
         self.ctext = MAX_CTEXT_LINES;
@@ -414,6 +421,7 @@ impl TextSession {
         let prompt = self.password_lines > 0;
         self.password_lines = self.password_lines.saturating_sub(1);
         self.connect_lines = self.connect_lines.saturating_sub(1);
+        self.compression_lines = self.compression_lines.saturating_sub(1);
         prompt
     }
 
@@ -437,6 +445,11 @@ impl TextSession {
         self.connect_lines > 0
     }
 
+    /// The other station may answer an own `//COMP`.
+    pub(super) fn compression_counts(&self) -> bool {
+        self.compression_lines > 0
+    }
+
     /// A line with CR leaves the send queue. After an own password command (`user`) a prompt is
     /// looked for in the answer; after any own line, "*** connected to". A line the program
     /// sends by itself (password answers, answers to remote commands, the SID) does neither.
@@ -452,6 +465,9 @@ impl TextSession {
             self.password_lines = MAX_PASSWORD_LINES_COMMAND;
         }
         self.connect_lines = MAX_CONNECT_LINES;
+        if s.split_inclusive(|&b| b == b'\r').any(|l| comp::Switch::read(l).is_some()) {
+            self.compression_lines = MAX_COMPRESSION_LINES;
+        }
     }
 }
 
@@ -491,6 +507,12 @@ impl Connection {
 
     /// Data from the link.
     pub fn receive(&mut self, data: &[u8], cx: &mut Ctx) {
+        let data = self.compression.received(data);
+        self.receive_unpacked(&data, cx);
+    }
+
+    /// The data of a frame, or its rest, for the protocol that runs or as text.
+    fn receive_unpacked(&mut self, data: &[u8], cx: &mut Ctx) {
         if self.protocol.is_some() {
             let data = self.text.without_due_line_feed(data);
             if data.is_empty() {
@@ -511,7 +533,7 @@ impl Connection {
             if !before.is_empty() {
                 // the end of the line before; what it starts goes on with the rest
                 self.receive_text(before, cx);
-                return self.receive(YAPP_START, cx);
+                return self.receive_unpacked(YAPP_START, cx);
             }
             if self.takes_files()
                 && let Some(p) = cx.ext.start_protocol(YAPP_START, &self.info())
@@ -618,6 +640,7 @@ impl Connection {
         let kind = self.text.password_kind();
         // Password prompts only on own connections, shortly after the connect or an own line,
         // never in convers.
+        let own_switch = self.text.compression_counts();
         let counts = self.text.count_line();
         let b = self.outgoing && counts && self.station_type != StationType::Convers;
         let prompt = if b { parse_password_prompt(line, &self.call) } else { None };
@@ -683,6 +706,10 @@ impl Connection {
             && self.with_remote(cx, |r, io| r.check_login(line, io)) == Some(true)
         {
             // the answer to a //sys challenge
+        } else if let Some(switch) = comp::Switch::read(line)
+            && (own_switch || terminal && self.remote_possible)
+        {
+            self.compression_line(switch, own_switch, cx);
         } else if terminal
             && line.len() >= 3
             && starts_with(line, b"//")
@@ -734,6 +761,26 @@ impl Connection {
             self.connected_to(line, cx);
         }
         false
+    }
+
+    /// The other station has switched the compression or asks for it. `answer`: to an own
+    /// `//COMP`, which needs no permission; the line asked for may come back as an echo.
+    fn compression_line(&mut self, switch: comp::Switch, answer: bool, cx: &mut Ctx) {
+        let (on, asked) = match switch {
+            comp::Switch::Done(on) => (on, false),
+            comp::Switch::Ask(_) if answer => return,
+            comp::Switch::Ask(on) => (on, true),
+        };
+        let allowed = !on
+            || self.can_compress()
+                && (answer || self.with_remote(cx, |r, io| r.compression(io)) == Some(true));
+        if asked || !allowed {
+            // the own line switches behind itself
+            let line: &[u8] = if on && allowed { b"//COMP 1\r" } else { b"//COMP 0\r" };
+            self.send_own_response(line, cx);
+        } else {
+            self.set_compression(on, cx);
+        }
     }
 
     /// The prompt of a node ("=>", with or without CR) while in the convers it started: back to
@@ -847,6 +894,7 @@ impl Connection {
         self.utf8 = false;
         self.bin_mode = None;
         self.paxon = false;
+        self.compression = Compression::default();
         true
     }
 
@@ -880,6 +928,7 @@ impl Connection {
         self.utf8 = false;
         self.bin_mode = None;
         self.paxon = false;
+        self.compression = Compression::default();
         true
     }
 }

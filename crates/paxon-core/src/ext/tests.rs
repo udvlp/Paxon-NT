@@ -287,6 +287,22 @@ fn sent(actions: &[Action]) -> String {
         .collect()
 }
 
+/// `//COMP` goes by the permissions of the remote commands.
+#[test]
+fn compression_is_a_remote_command() {
+    let shared = shared();
+    let ext = AppExtensions::new(shared.clone());
+    let allowed = || {
+        let info = info("DK0AA");
+        let mut queue = std::collections::VecDeque::new();
+        let mut io = paxcore::ProtocolIo::detached(&info, &mut queue);
+        ext.remote_commands(&info).unwrap().compression(&mut io)
+    };
+    assert!(allowed());
+    shared.update_settings(|s| s.remote.set_enabled("comp", false));
+    assert!(!allowed());
+}
+
 /// Without a window the greeting is the text for that time; blank or not set, it is the
 /// greeting as ever. A station may have one of its own.
 #[test]

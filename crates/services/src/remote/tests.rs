@@ -264,6 +264,7 @@ fn command_list_marks_abbreviations() {
             "ACtivity",
             "BINmode",
             "CD",
+            "COMP",
             "CStatus",
             "DELete",
             "DIR",
