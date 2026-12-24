@@ -66,10 +66,11 @@ fn a_beacon_is_started_and_ended() {
     assert!(!enabled(&mut r, beacon::SEND));
     ui::set_text(r.root(d), beacon::DESTINATION, "beacon db0abc");
     r.event(d, AppEvent::Control(Event::Change(beacon::DESTINATION.into())));
-    // less often than every ten minutes
-    ui::set_text(r.root(d), beacon::MINUTES, "3");
-    r.event(d, AppEvent::Control(Event::Exit(beacon::MINUTES.into())));
+    // every ten minutes at first, every minute at most
     assert_eq!(ui::text(r.root(d), beacon::MINUTES), "10");
+    ui::set_text(r.root(d), beacon::MINUTES, "0");
+    r.event(d, AppEvent::Control(Event::Exit(beacon::MINUTES.into())));
+    assert_eq!(ui::text(r.root(d), beacon::MINUTES), "1");
     beacons(&r);
     r.click(d, beacon::SEND);
     assert!(r.h.find(beacon::FORM).is_none());
@@ -78,7 +79,7 @@ fn a_beacon_is_started_and_ended() {
         my_call: "DG1FAZ-1".into(),
         destination: "BEACON DB0ABC".into(),
         text: "Grüße\naus JN49".into(),
-        minutes: 10,
+        minutes: 1,
     };
     assert_eq!(beacons(&r), [Some(b.clone())]);
 
@@ -87,7 +88,7 @@ fn a_beacon_is_started_and_ended() {
     r.core(CoreEvent::Beacon { state: Some(state(false)) });
     assert!(r.root(main).find_item(main_win::BEACON_ITEM).unwrap().checked);
     let m = mark(&mut r);
-    assert!(m.visible && m.hint.starts_with("Bake an BEACON DB0ABC alle 10 Minuten"), "{m:?}");
+    assert!(m.visible && m.hint.starts_with("Bake an BEACON DB0ABC alle 1 min"), "{m:?}");
     assert_eq!(m.mark.unwrap().tone, widgets::status_mark::Tone::Good);
     if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
         r.root(main).render(&fonts).save_png(Path::new(&dir).join("beacon-main.png")).unwrap();
@@ -119,7 +120,7 @@ fn a_beacon_is_started_and_ended() {
     r.event(d, AppEvent::Control(Event::Click(beacon::REPEAT.into())));
     r.click(d, beacon::SEND);
     assert_eq!(beacons(&r), [Some(paxcore::Beacon { minutes: 0, ..b })]);
-    assert_eq!(r.app.config.run.history.beacon.minutes, 10);
+    assert_eq!(r.app.config.run.history.beacon.minutes, 1);
 
     // an older core sends none
     r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);

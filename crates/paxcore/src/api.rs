@@ -176,7 +176,7 @@ pub struct Beacon {
     pub minutes: u32,
 }
 
-pub const BEACON_MIN_MINUTES: u32 = 10;
+pub const BEACON_MIN_MINUTES: u32 = 1;
 pub const BEACON_MAX_MINUTES: u32 = 1440;
 pub const BEACON_MAX_TEXT: usize = 256;
 

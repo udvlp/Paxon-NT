@@ -89,7 +89,7 @@ fn text_of(root: &Control) -> String {
 
 fn minutes(root: &Control) -> u32 {
     let (min, max) = (BEACON_MIN_MINUTES.into(), BEACON_MAX_MINUTES.into());
-    controls::read_number(root, beacon::MINUTES, 30, min, max) as u32
+    controls::read_number(root, beacon::MINUTES, 10, min, max) as u32
 }
 
 impl Dialog for BeaconDialog {

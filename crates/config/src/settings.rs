@@ -1346,7 +1346,7 @@ impl Default for Beacon {
             my_call: String::new(),
             destination: String::new(),
             text: String::new(),
-            minutes: 30,
+            minutes: 10,
             repeat: false,
         }
     }

@@ -91,7 +91,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         ctl(
             id::MINUTES,
             Kind::Edit(Edit {
-                text: "30".into(),
+                text: "10".into(),
                 word_wrap: false,
                 max_length: 4,
                 numbers_only: true,
@@ -108,8 +108,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 buddy: Some(id::MINUTES.into()),
                 min: paxcore::BEACON_MIN_MINUTES.into(),
                 max: paxcore::BEACON_MAX_MINUTES.into(),
-                position: 30,
-                increment: 5,
+                position: 10,
+                increment: 1,
                 thousands: false,
             }),
         )

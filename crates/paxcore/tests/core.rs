@@ -154,8 +154,7 @@ fn the_beacon_repeats() {
     assert_eq!(heard(&mut b), 1);
     assert!(!a.log.iter().any(|e| matches!(e, Event::Beacon { .. })));
 
-    // (more often than every ten minutes it does not go)
-    start(&mut a, beacon(3));
+    start(&mut a, beacon(10));
     let s = told(&mut a).unwrap();
     assert_eq!((s.beacon, s.next, s.sent, s.waiting), (beacon(10), 600, 1, false));
     a.advance(minutes(9));
@@ -174,14 +173,27 @@ fn the_beacon_repeats() {
     a.advance(minutes(60));
     assert_eq!(heard(&mut b), 5);
 
+    // every minute
+    start(&mut a, beacon(1));
+    a.advance(minutes(3));
+    assert_eq!(heard(&mut b), 9);
+    // (more seldom than once a day it does not go)
+    start(&mut a, beacon(2000));
+    a.wait(
+        "once a day",
+        |e| matches!(e, Event::Beacon { state: Some(s) } if s.beacon.minutes == 1440),
+    );
+    a.cmd(Command::Beacon { beacon: None });
+    a.wait("the end", |e| matches!(e, Event::Beacon { state: None }));
+
     // without its radio channel: once, a message; else it waits for it, told once
     start(&mut a, paxcore::Beacon { radio: "gone".into(), ..beacon(0) });
     a.wait("message", |e| matches!(e, Event::Message { .. }));
     start(&mut a, paxcore::Beacon { radio: "gone".into(), ..beacon(30) });
     let n = a.log.len();
     a.advance(minutes(3));
-    let s = told(&mut a).filter(|s| s.waiting).unwrap_or_else(|| told(&mut a).unwrap());
-    assert!(s.waiting && s.sent == 0);
+    let mut states = std::iter::repeat_with(|| told(&mut a)).flatten();
+    assert_eq!(states.find(|s| s.waiting).unwrap().sent, 0);
     let more = a.log[n..].iter().filter(|e| matches!(e, Event::Beacon { .. }));
     assert_eq!(more.count(), 1);
     // and a wrong call is refused; the one running stays

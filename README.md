@@ -44,7 +44,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * View › Follow connection (also in the monitor's context menu) reads along a connection of
   others: the text of both stations in order, frames sent again only once, missing ones marked;
   it begins with what was heard before the window opened
-* Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 10 to
+* Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 1 to
   1440 minutes. A beacon that repeats is shown at the right of the menu bar; it ends with the
   core and never starts again by itself
 * A greeting of its own for the time when no window (and no Paxon Remote) is connected to the
