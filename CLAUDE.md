@@ -319,7 +319,9 @@ version too (`crates/paxon/tests/version.rs` checks both).
 5. Write `packaging/whats-new/X.Y.Z.md`: the user-visible changes since `vOLD`
    (`git log vOLD..HEAD --oneline`), one English bullet each, in the style of the previous
    files (menu paths with ›, wrapped at about 95 columns). Put the same bullets on top of
-   `CHANGELOG.md` (every release, newest first) under `## Paxon NT X.Y.Z (Build Z, YYYY-MM-DD)`.
+   `CHANGELOG.md` (every release, newest first) under `## Paxon NT X.Y.Z (Build Z, YYYY-MM-DD)`,
+   and their German translation in `CHANGELOG.de.md` under the same heading, with the program's
+   German names of menus and dialogs (`crates/i18n/texts/de.toml`).
 6. Commit "Version X.Y.Z", push `main`, then `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
    The tag starts `release.yml` (it fails if the tag, `Cargo.toml`, the metainfo or the
    whats-new file disagree).
@@ -366,7 +368,8 @@ not the workspace's) and is released only when it changed, apart from the progra
 - Code, comments, commit messages and README are English; commit subjects are short
   descriptive sentences without prefix ("macOS: no endless loop while ...").
 - `README.de.md` is the German translation of `README.md`; every change to `README.md`
-  (version bumps included) is made in `README.de.md` in the same commit.
+  (version bumps included) is made in `README.de.md` in the same commit. The same goes for
+  `CHANGELOG.md` and `CHANGELOG.de.md`.
 - LF line endings everywhere (`.gitattributes`), except `*.cmd`/`*.bat`.
 - `docs/` (gitignored, German) holds the local planning notes: `PLAN.md`, `OFFEN.md` (open
   points and decisions waiting for Ulf), `FUNKTIONSABGLEICH.md` (feature comparison with the

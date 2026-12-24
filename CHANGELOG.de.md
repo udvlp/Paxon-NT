@@ -1,0 +1,826 @@
+# Neuerungen in Paxon NT
+
+[English](CHANGELOG.md)
+
+Paxon NT 4.0, die Rust-Version des Packet-Radio-Terminals: Es sieht aus wie Paxon unter
+Windows 11 und läuft unter Windows, macOS und Linux. Jede Version mit ihren Änderungen, die
+neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
+(<https://github.com/udvlp/Paxon-NT/releases>).
+
+## Paxon NT 4.0.4048 (Build 4048, 2026-12-24)
+
+Änderungen seit 4.0.4047.
+
+- Gehörte Stationen: Ist der Monitor der aktive Kanal (F12), listet der Bereich darunter sie
+  mit Uhrzeit, Funkkanal, Weg, Zahl der Frames und beim Soundmodem Pegel und Güte des letzten.
+  Ein Doppelklick öffnet den Verbinden-Dialog. Andere Stationen bekommen die letzten zehn mit
+  `//mheard`.
+- Ansicht › Verbindung mitlesen (auch im Kontextmenü des Monitors) liest eine Verbindung anderer
+  mit: den Text beider Stationen in der richtigen Reihenfolge, wiederholte Frames nur einmal,
+  fehlende gekennzeichnet.
+- Monitor: Er nennt andere Protokolle beim Namen (NET/ROM, FlexNet, IP, ...) und zeigt als
+  lesbare Zeilen, was NET/ROM- und FlexNet-Knoten einander melden. Ein Filter (Einstellungen ›
+  Monitor) zeigt nur die Frames bestimmter Rufzeichen oder eines Funkkanals. Datei › Monitor
+  aufzeichnen schreibt die Frames aller Funkkanäle in eine Datei für Wireshark (pcapng). Text in
+  UTF-8 erscheint nicht mehr als BIN.
+- Neues Gerät AGWPE: die AGW Packet Engine oder ein anderes Programm mit ihrer
+  TCP-Schnittstelle. Darüber gehen nur rohe Frames, Layer 2 bleibt in Paxon NT. Noch nicht an
+  einem echten Server ausprobiert.
+- KISS-TNCs: Eine Prüfsumme auf der seriellen Leitung lässt sich wählen (SMACK oder die von RMNC
+  und FlexNet). Die Seite „KISS-Modus“ schaltet einen TNC in KISS und zurück, mit Vorlagen für
+  einen TNC2 und für Kenwood TH-D72, TM-D710, TH-D74 und TH-D75 (mit den Funkgeräten bisher
+  ungetestet).
+- Soundmodem: Die Seite „Empfang“ seiner Einstellungen zeigt den Aufnahmepegel, ob der Kanal
+  belegt ist, und die empfangenen, korrigierten und beschädigten Frames. Kurze FX.25-Blöcke sind
+  aufgebaut wie bei Dire Wolf, sodass beide die des anderen korrigieren; Paxon NT bis 4.0.4047
+  kann die dieser Version nicht korrigieren.
+- Weniger unnötige Wiederholungen mit Soundmodem, AATiS, 6PACK und PR430: Der Timer ruht, solange
+  Frames auf einen freien Kanal warten, und von mehreren wartenden Quittungen geht nur die letzte
+  hinaus. Ein zweites Final lässt nicht mehr den ganzen Burst noch einmal senden.
+- Eine Soundkarte, die ohne Fehlermeldung stehen bleibt, hält den Sender nicht mehr getastet.
+  Frames, die vor dem Schließen eines Geräts übergeben wurden, etwa der Disconnect, gehen noch
+  hinaus.
+- Fehlt beim Start ein Port, die PTT oder ein USB-Modem, oder nimmt ein TNC nichts an, wird es
+  alle 5 Sekunden wieder versucht, statt das Gerät zu beenden.
+- Passwörter: Eine andere Station konnte an gespeicherte Passwörter anderer kommen, indem sie das
+  Programm mit `//echo` eine Login-Zeile senden ließ. Jetzt macht nur eine Zeile, die du selbst
+  eingibst, den Weg für eines frei.
+- Fernsteuerbefehle: Text eines anderen Programms, etwa seine Hilfe, gilt nicht mehr als Befehl,
+  beantwortet werden höchstens 20 in der Minute, und Stationen, die ihre Zeilen mit CR LF beenden,
+  werden verstanden.
+- Auch die Nachrichtenlisten von BPQMail und FBB werden erkannt, und markierte Nachrichten werden
+  über ihre Nummern gelesen und gelöscht.
+- Dateiübertragung: viele Korrekturen für AutoBIN, DIDADIT (unter anderem mit OpenBCM) und 7Plus.
+  Der Rest einer abgebrochenen Datei erscheint nicht mehr als Text, eine Datei gilt als gesendet,
+  sobald sie ganz quittiert ist, und Teile zweier Versionen einer 7Plus-Datei werden
+  auseinandergehalten.
+- Ein Anrufer wird nicht mehr wegen einzelner Wörter in seiner ersten Zeile für eine Mailbox,
+  einen Knoten oder ein Convers gehalten.
+- APRS: Schneefall, Reply-Acks und der Wind komprimierter Wetterberichte werden angezeigt.
+- AXUDP: Die Geräteliste sagt, wenn Datagramme der Gegenstation wegen einer falschen Prüfsumme
+  verworfen werden.
+- Windows-Setup: Es beendet ein laufendes Paxon und seinen Core selbst, behält Einstellungen und
+  Verbindungen und startet beide danach wieder. Der Text der Sprachauswahl ist nicht mehr
+  abgeschnitten.
+- Bei mehreren Fenstern an einem Core erfährt ein Fenster immer, dass der Core beendet ist.
+
+## Paxon NT 4.0.4047 (Build 4047, 2026-12-22)
+
+Änderungen seit 4.0.4046.
+
+- Die Zahl der Kanäle stimmt auch bei mehreren Fenstern an einem Core. Ein Fenster konnte bei 10
+  eingestellten Kanälen weiter 8 zeigen, was man auch eingab, und eine Änderung konnte abgelehnt
+  werden, weil ein anderes Fenster die neue Zahl des Cores als eigene Änderung zurückgab.
+- Das Fenster „Gerätestatus“ lässt sich verbreitern: Die Spalte mit dem Status wächst mit, und das
+  Fenster behält seine Größe.
+- Monitor: Die über seine Eingabezeile gesendeten Zeilen (UI-Frames, etwa eine Bake) bleiben über
+  einen Neustart dort stehen, die letzten 20.
+- Debian- und Ubuntu-Pakete: apt entfernt `paxon` nicht mehr, wenn nur `paxon-core` aktualisiert
+  wird. Ist 4.0.4046 oder älter installiert, gilt die alte Regel noch ein letztes Mal: beide
+  Pakete dieser Version in einem Befehl installieren.
+- Das Protokoll des Cores nennt die Einstellungen, die er von einem Fenster übernimmt, mit
+  Kanälen und Zeilen.
+
+## Paxon NT 4.0.4046 (Build 4046, 2026-12-22)
+
+Änderungen seit 4.0.4045.
+
+- PR430: Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware arbeitet als dieses Gerät, auch auf 2 m
+  (144 bis 146 MHz); die dort übliche Ablage von 0,6 MHz lässt sich wählen.
+- Windows: „Von anderen Rechnern erreichbar“ öffnet sich sofort. Bis der Dialog kam, stand Paxon
+  still, wegen einer Konsole, die Windows unsichtbar öffnete (länger mit Windows Terminal als
+  Standardterminal).
+
+## Paxon NT 4.0.4045 (Build 4045, 2026-12-22)
+
+Änderungen seit 4.0.4044.
+
+- Windows: Das Update läuft nicht mehr ins Leere, während ein Core dieses Rechners im Hintergrund
+  weiterläuft (Betrieb ohne Fenster, oder das Fenster arbeitet mit einem Core auf einem anderen
+  Rechner): Dieser Core endet, behält seine Verbindungen und läuft nach dem Update wieder. Das
+  Setup fordert ihn auch dann dazu auf, wenn eine frühere Version das Update startet. Läuft Paxon
+  nach einer Minute noch irgendwo, sagt das Setup das und startet Paxon wieder, statt wortlos zu
+  enden.
+- Der Core braucht bei vielen Kanälen und Konsolenzeilen weniger Speicher (40 Kanäle mit je 10.000
+  Zeilen und einem verbundenen Fenster: 101 statt 217 MB unter Linux). Ein Fenster holt den Text
+  der Konsolen für je zwei Kanäle auf einmal, den des aktiven Kanals zuerst.
+- Wechsel zu einem Core mit mehr Kanälen als beim vorigen: Der Text der zusätzlichen Kanäle
+  erscheint, sie blieben leer. Die Konsolen zeigen nicht mehr den Text des vorigen Cores, bis der
+  des neuen da ist.
+
+## Paxon NT 4.0.4044 (Build 4044, 2026-12-22)
+
+Änderungen seit 4.0.4043.
+
+- Einstellungen eines Cores auf einem anderen Rechner: OK startet seine Geräte nicht mehr neu,
+  nachdem die Seite „Geräte“ offen war; das beendete ihre Verbindungen. Das Fenster hatte Geräte,
+  die es noch nicht kannte, für nicht bereit gehalten; dasselbe konnte geschehen, nachdem ein
+  anderes Fenster ein Gerät hinzugefügt hatte.
+- Einstellungen › Dateien bei einem Core auf einem anderen Rechner: Gezeigt werden die Ordner auf
+  dem Rechner des Cores, nicht mehr die auf diesem, und ein Ordner wird in der Schreibweise jenes
+  Rechners angenommen (`/Users/...`, eingegeben in einem Fenster unter Windows). Die geltenden
+  Ordner erscheinen, sobald auch der Core diese Version hat; ein älterer lässt sie leer, wo seine
+  Vorgaben gelten.
+- Dateien auf einem Core auf einem anderen Rechner, beim Wählen eines Ordners für die
+  Einstellungen: „Standardordner“ kehrt zur Vorgabe zurück, der Knopf zum Wählen eines Ordners
+  zeigt seinen ganzen Text, und die Liste nennt den Ordner der empfangenen Dateien und den
+  persönlichen Ordner. Der Knopf „Orte“ ist weg: „Übergeordneter Ordner“ führt von `/`
+  oder einem Laufwerk aus dorthin.
+- Core als Dienst: Hat sein Konto keinen Download-Ordner (Linux), landen empfangene Dateien im
+  Ordner `received` in seinem Datenordner, nicht mehr neben seinen Einstellungen, und kein Ordner
+  der Einstellungen darf der sein, in dem sie selbst liegen. Eine Station hätte dorthin eine Datei
+  mit dem Namen der Schlüsseldatei der Clients senden können. Bisher empfangene Dateien bleiben,
+  wo sie sind.
+- `paxon-core --config` mit der Schlüsseldatei der Clients (`paxon-clients.toml`) sagt, welche
+  Datei erwartet wird, statt die Schlüssel dorthin zu schreiben, wo kein Core sie liest.
+
+## Paxon NT 4.0.4043 (Build 4043, 2026-12-21)
+
+Änderungen seit 4.0.4042.
+
+- Konsole: Ein Rechtsklick neben den markierten Text behält die Markierung, sodass „Kopieren“ im
+  Kontextmenü sie noch findet; ohne Markierung setzt der Rechtsklick wie bisher die Schreibmarke.
+- Tippen, während eine Konsole den Fokus hat, geht in die Eingabezeile, die den Fokus übernimmt;
+  auf den Zeilen einer Mailbox-Liste markieren R, E und die Leertaste weiterhin die Nachrichten.
+- Core ohne Fenster: Ein als root für den Dienst angelegter Schlüssel
+  (`sudo paxon-core --config /var/lib/paxon/paxon.toml --add-client NAME`) bleibt für den Dienst
+  lesbar; vorher meldete er „Der andere Rechner kennt diesen Schlüssel nicht“. Auch als root
+  geschriebene Einstellungen behalten ihren Eigentümer.
+
+## Paxon NT 4.0.4042 (Build 4042, 2026-12-21)
+
+Änderungen seit 4.0.4041.
+
+- macOS: Die Dateidialoge (einen Kanal in eine Textdatei sichern, einen Ordner wählen, Dateien
+  senden) enden nicht mehr mit „Unerwarteter Fehler … another event is currently being handled“,
+  wenn der Core etwas sendet, während sie offen sind.
+- macOS: Abmelden, Neustart und Ausschalten behalten Platz und Größe des Fensters, die Bereiche
+  und den Verlauf, wie es das Beenden tut.
+- Portugiesisch: Ein Knoten heißt „Node“, wie die Funkamateure in Portugal sagen, statt „Nó“.
+
+## Paxon NT 4.0.4041 (Build 4041, 2026-12-21)
+
+Änderungen seit 4.0.4040.
+
+- Neu: Linux auf 32-Bit-ARM (armv7), als `.deb` für Debian armhf ab Debian 13 / Raspberry Pi OS
+  trixie und als `.tar.gz`.
+- Von anderen Rechnern erreichbar › Betrieb ohne Fenster ist eine Wahl aus vieren: Paxon läuft
+  nur, solange ein Fenster offen ist, nach dem Schließen weiter, bis du dich abmeldest, ab deiner
+  Anmeldung (dein Dienst) oder ab dem Rechnerstart (der Dienst des Rechners). Die Seite zeigt, wie
+  Paxon jetzt läuft und was jede Wahl bedeutet; OK oder Übernehmen richtet den gewählten Dienst
+  ein und entfernt den vorigen.
+- macOS: Beenden (⌘Q, das App-Menü oder das Dock) behält Platz und Größe des Fensters, die
+  Bereiche und den Verlauf, wie das Schließen des Fensters; vorher öffnete sich Paxon im zuletzt
+  gesicherten Zustand.
+- Die Statuszeile zeigt vor den Linkfeldern das eigene Rufzeichen, die Gegenstation und deren
+  Typ. Den Core zeigt sie nicht mehr (einen Wechsel meldet der Core-Umschalter, den Stand eines
+  Downloads Datei › Dateien auf …), auch nicht die effektive Baudrate (die zeigt der
+  Link-Inspektor); den Platz hat das Feld für die Datei.
+- `*** starting convers` eines Knotens macht die Station zum Convers, der Prompt `=>` des Knotens
+  macht sie wieder zum Knoten.
+- Tabulatoren in mehrzeiligen Textfeldern reichen wie in Windows bis zum nächsten Tabstopp, und
+  Zeilen werden nach ihnen umbrochen.
+- Den Schieber einer Bildlaufleiste zu ziehen, der seine Bahn ganz ausfüllt, springt nicht mehr
+  an den Anfang.
+- Paxon Remote kann die Textbausteine der Funktionstasten senden; der Core bedient die App auch in
+  der Protokollversion vor seiner eigenen.
+
+## Paxon NT 4.0.4040 (Build 4040, 2026-12-21)
+
+Änderungen seit 4.0.4039.
+
+- „Von anderen Rechnern erreichbar“ (am rechten Ende der Menüzeile) wählt zwischen nur diesem
+  Rechner und dem lokalen Netz, gilt sofort und zeigt die Adressen, unter denen andere Rechner
+  Paxon erreichen; das Relay ist ein Kontrollkästchen. Zugelassene Rechner stehen mit ihrer
+  letzten Verbindung in der Liste; „Rechner zulassen“ zeigt die Zugangszeile des neuen Rechners
+  als QR-Code und als Text zum Kopieren. Der Name eines Schlüssels wird unabhängig von Groß- und
+  Kleinschreibung gefunden.
+- „Anderen Rechner hinzufügen“ übernimmt eine Zugangszeile aus der Zwischenablage und prüft mit OK
+  die Verbindung: Ist der Rechner erreichbar, kommt er unter dem Namen, den er nennt, in die
+  Liste, und Paxon wechselt zu ihm; ist er es nicht, sagt der Dialog, warum. Die einzelnen Felder
+  stehen unter „Von Hand“. Verwalten › Zugang ändern gibt einem Rechner einen neuen Zugang, ohne
+  ihn zu entfernen.
+- Eine verlorene Verbindung zum anderen Rechner zeigt nach ein paar Sekunden ein Band über den
+  Konsolen, mit „Jetzt versuchen“ und „Auf diesem Rechner arbeiten“; inzwischen getippte Zeilen
+  bleiben in der Eingabezeile. Endet Paxon auf dem anderen Rechner, bleibt das Fenster offen und
+  verbindet sich, sobald es wieder da ist.
+- Nach einem Rechner, der beim Start nicht erreichbar ist, diesen Rechner nicht mehr kennt oder
+  eine andere Version hat, wird immer gefragt; nie tritt stillschweigend das Paxon dieses Rechners
+  an seine Stelle. Ein älteres lässt sich von hier aus aktualisieren, auch ohne Dienst.
+- Der Hinweis des Core-Umschalters sagt, wie Paxon dort läuft (als Dienst, im Hintergrund oder mit
+  dem Fenster), wie lange schon, wie viele Fenster damit arbeiten und wie andere es erreichen;
+  dieser Rechner ist mit „(lokal)“ gekennzeichnet, und Rechnernamen sind klein geschrieben. Strg
+  mit der Taste links neben der 1 öffnet den Core-Umschalter.
+- Beim Schließen des Fensters mit bestehenden Verbindungen fragt Paxon, ob es im Hintergrund
+  weiterläuft, sich beendet oder offen bleibt.
+- Ein gescheiterter Start sagt, warum, und bietet Hilfe an: noch einmal versuchen, das Protokoll
+  oder die Download-Seite öffnen oder dieses Programm auf die Version des anderen Rechners
+  aktualisieren.
+- Ein Core, dessen Adresse zum Lauschen noch nicht da ist, startet für diesen Rechner allein und
+  versucht es weiter, statt nicht zu starten.
+- Convers: Das lokale Echo zeigt den eigenen Text als `<Rufzeichen>: Text`, nach Wörtern
+  umbrochen, wie der Server den der anderen zeigt; die Statuszeilen des Servers (`***`) kommen in
+  der Farbe der Statusmeldungen, wie die lokalen Meldungen unter Einstellungen › Anzeige › Ausgabe
+  jetzt heißen.
+- Strg+0 stellt die Konsolenschrift auf 100 % zurück, statt Textbaustein 10 zu senden.
+- Dialoge haben um ihre Steuerelemente das Grau des Hauptfensters und auf Registerseiten ein
+  helleres Grau, mit gleichmäßigem Abstand um Beschriftungen, Steuerelemente, Rahmen und Knöpfe.
+- Felder, die in Groß- oder Kleinbuchstaben umwandeln, behalten ß und die Ligaturen, wie Windows
+  es tut.
+- Der Relay-Dialog verweist auf die Datenschutzerklärung des öffentlichen Relays.
+
+## Paxon NT 4.0.4039 (Build 4039, 2026-12-20)
+
+Änderungen seit 4.0.4038.
+
+- Das Fenster hat auf jedem System wieder den Rahmen des Systems, mit dem Symbol des Programms.
+  Der Core-Umschalter (ein Rechnersymbol und der Kurzname des Cores, mit der Liste der Cores) und
+  das Symbol der Geräte (ein Klick öffnet Ansicht › Gerätestatus) sitzen am rechten Ende der
+  Menüzeile; die Statuszeile zeigt die Geräte nicht mehr.
+- Der beim Beenden von Paxon aktive Kanal ist beim nächsten Start wieder aktiv.
+- Linux unter X11: Das Hauptfenster wächst nicht mehr bei jedem Start um seinen Rahmen.
+- Linux unter Wayland (GNOME): Ein Dialog fester Größe behält seine Größe; dem Farbdialog fehlten
+  OK und Abbrechen, weil ihm die Höhe der Titelleiste verloren ging.
+- Windows: Still ausgeführt (`/S`) warten Setup und Deinstallation bis zu eine Minute auf ein
+  laufendes Paxon und enden dann mit Exitcode 2, statt eine Frage zu stellen, die niemand sieht.
+
+## Paxon NT 4.0.4038 (Build 4038, 2026-12-20)
+
+Änderungen seit 4.0.4034 (die Vorabversionen 4.0.4035 bis 4.0.4037 sind enthalten).
+
+**Fenster und Core**
+
+- Fenster und Core sind zwei Programme: Jedes Paket enthält neben dem Fenster `paxon` den Core
+  `paxon-core` (Ports, Verbindungen, Übertragungen). Das Fenster startet den Core und spricht mit
+  ihm über WebSockets; unter Linux gibt es die .deb-, .rpm- und Arch-Pakete als `paxon` und
+  `paxon-core`, das sich ohne Desktop installieren lässt (z. B. auf einem Raspberry Pi). Unter
+  Windows und macOS sind beide Programme kleine Starter einer gemeinsamen Bibliothek (Setup 5,8
+  statt 7,6 MB).
+- Die Titelleiste nennt den Core, mit dem das Fenster arbeitet (ein Rechnersymbol und sein
+  Kurzname), und öffnet eine Liste der Cores: der dieses Rechners, die Favoriten auf anderen
+  Rechnern, zu denen man wechseln kann, „Anderen Rechner hinzufügen“, „Von anderen Rechnern
+  erreichbar“ und „Verwalten“ (umbenennen, umordnen, entfernen). Windows 7 und 8 zeigen die Liste
+  als Datei › Core. Die Statuszeile zeigt die Geräte nur, wo das Fenster keine eigene Titelleiste
+  hat.
+- Anderen Rechner hinzufügen: ein Core auf einem anderen Rechner, angegeben mit seiner Zugangszeile
+  (eingefügt oder aus einem Bild ihres QR-Codes gelesen) oder mit Adresse, Schlüsselname und
+  Schlüssel, dazu ein Kurzname; mit OK wechselt das Fenster ohne Neustart zu ihm, und
+  vorausgeschriebene Eingabezeilen bleiben je Core erhalten. Nennt eine Adresse keinen Port, gilt
+  7040.
+- Von anderen Rechnern erreichbar › Zugang: die Adresse, unter der andere Rechner den Core
+  erreichen, ein Relay für einen Core hinter NAT (das öffentliche Relay `wss://relay.paxon.app` ist
+  voreingestellt; zuerst wird die Adresse versucht, dann das Relay) und ein Schlüssel für jeden
+  Client mit seiner Zugangszeile `paxon://connect?...` und dem QR-Code (ohne Fenster:
+  `paxon-core --add-client <Name> --qr`). Schlüssel sind 25 Buchstaben und Ziffern in fünf
+  Fünfergruppen.
+- Von anderen Rechnern erreichbar › Betrieb ohne Fenster: der Core im Hintergrund nach dem
+  Schließen des Fensters, weitere Fenster an demselben Core, der Core als Dienst und „Core
+  beenden“. Der Dienst (Windows-Dienst oder Anmeldeaufgabe, systemd-Units, launchd-Agent; auch
+  `paxon-core --install-service` und „Paxon Core als Dienst einrichten“ im Windows-Setup,
+  `/SERVICE`) läuft für den Rechner oder für den Benutzer; ein Systemdienst übernimmt die
+  Einstellungen, die Stationsdatenbank, die Journale und die Texte, und ein Fenster mit den
+  Standardeinstellungen benutzt seinen Core, bevor es einen eigenen startet. macOS 13 und neuer
+  zeigt ihn in den Systemeinstellungen › Allgemein › Anmeldeobjekte.
+- Eine abgebrochene Verbindung zum Core geht dort weiter, wo sie war; zu einem Core, der weg war
+  oder den sein Dienst aktualisiert oder neu gestartet hat, verbindet sich das Fenster wieder. Ein
+  Core je Datenordner; ein Fenster beendet nur einen älteren Core seines Rechners und bittet um ein
+  Update, wenn der Core neuer ist.
+- Einem Core auf einem anderen Rechner, der älter ist als das Fenster, bietet die Liste der Cores
+  ein Update auf die Version des Fensters an; der Core der Linux-Pakete und der Windows-Dienst
+  installieren es über einen Helfer mit Administratorrechten, ein AppImage und die macOS-App
+  ersetzen sich selbst.
+- Dateien zwischen Rechnern: Eine Datei, die über einen Core auf einem anderen Rechner gesendet
+  wird, wird zuerst dorthin hochgeladen; Datei › Dateien auf ‹Rechner› holt, was jener Core
+  empfangen hat; die Ordner der Einstellungen werden auf dem Rechner des Cores gewählt, den die
+  Einstellungen im Titel nennen.
+- Einstellungen › Geräte bietet die Gerätearten und seriellen Ports des Systems an, auf dem der
+  Core läuft (Kernel-AX.25 für einen Core unter Linux, FlexNet für einen unter Windows).
+- Mehrere Fenster an einem Core: In einem Fenster geänderte Einstellungen und Stationen übernehmen
+  die anderen; eine Änderung auf der Grundlage von Einstellungen, die ein anderes Fenster
+  inzwischen geändert hat, wird mit dem Namen jenes Fensters abgelehnt. Bei Text, den ein anderes
+  Fenster gesendet hat, nennt die Statuszeile dessen Rechner.
+- Jedes Fenster kann neben der Sprache des Cores eine eigene haben (Extras › Sprache, auch für die
+  Texte an Stationen); Zustände und Fehler erscheinen in der Sprache des Fensters.
+- Die Einstellungen sind aufgeteilt in die des Cores (`paxon.toml`, `state.toml`) und die des
+  Fensters (`client.toml`, `client.state.toml`); das erste Speichern verschiebt die Werte und
+  behält die alte Datei als `paxon.toml.bak`.
+- Sicherheit: Der Core sperrt eine Adresse nach gescheiterten Handshakes eine Zeit lang, ein neuer
+  Schlüssel für den Namen eines Clients beendet die Sitzung mit dem alten, Uploads landen in einem
+  Ordner je Verbindung, und Schlüssel werden nie an einen Client oder über Funk gesendet. Unter
+  Windows hält der Systemdienst seine Daten in einem Ordner, den nur Administratoren ändern
+  dürfen, und ein Update installiert ein Setup nur, wenn dessen Signatur vom Herausgeber des
+  installierten Programms stammt.
+- Ein als Dienst laufender Core schreibt Start, Ende, Fehler und abgelehnte Verbindungen in das
+  Windows-Ereignisprotokoll und das Systemprotokoll von macOS. Ein Fenster, dessen Schlüssel der
+  Core ablehnt, sagt das in der Titelleiste; ein Fenster, das keinen Core findet, nennt den Grund
+  in einem eigenen Meldungsfenster.
+
+**Aussehen**
+
+- Eigene Titelleiste mit dem Programmsymbol, „Paxon NT“ und der Version; Windows 10 und 11 behalten
+  die Andocklayouts und die Fensterknöpfe des Systems, macOS seine Ampelknöpfe, unter Linux ist
+  der ganze Rahmen gezeichnet. Das Hauptfenster um die Konsolen ist hellgrau.
+- Neue Bilder in der Befehlsleiste und den Menüs, auf den Kanalknöpfen, am Rand der Konsole
+  („Verbunden“ und „Getrennt“ als grüne und rote Lampe), in der Stationsliste, beim Gerätestatus und
+  auf den Knöpfen, bei jeder Anzeigeskalierung scharf gezeichnet.
+- Die Dialoge zum Verbinden und zum Senden von Dateien zeigen keine Bilder mehr und sind um deren
+  Platz kleiner. Stationen: Die Kopfzeile hat Platz für ihren Text, und die Kontrollkästchen
+  „Firewall“ und „Eigener Klang“ sitzen auf der Rahmenlinie ihrer Gruppe.
+- Linux unter X11 ohne `Xft.dpi`: Das Fenster wird wie GTK- und Qt-Programme mit 100 % gezeichnet,
+  auf Laptops mit kleinem, feinem Bildschirm nicht mehr mit 200 %; `paxon.log` nennt die Skalierung
+  und woher sie stammt.
+- Strg+Tab wechselt die Seiten des äußersten Registers, auch von einer Seite mit eigenen Registern
+  aus; die Einstellungsseiten folgen einem breiteren Dialog. Ein hinter einem anderen geöffnetes
+  Fenster beginnt ohne den Fokus. Ein langes Wort in einem umbrochenen Text (ein Pfad) wird
+  getrennt, wo die Zeile voll ist.
+
+**Packet Radio**
+
+- Der Sende-Assistent sendet Dateien auch mit 7Plus und GoText; große Dateien werden in Teile
+  zerlegt und die Stationsdatenbank geschrieben, ohne den Core aufzuhalten.
+- „connected to“ ändert den Weg nur nach „***“ oder dem Prompt eines Knotens, nicht in einem
+  Hilfetext.
+- Windows: Serielle Ports für KISS, 6PACK und PR430 halten einen zu sendenden Frame nicht mehr bis
+  zu 100 ms zurück, während der Port gelesen wird.
+- Ein Gerät, das seine Threads nicht starten kann, meldet einen Fehler an seinem Port, statt den
+  Core zu beenden; ein Soundmodem, das die Freigabe seiner PTT nicht starten kann, öffnet sich
+  nicht, statt den Sender getastet zu lassen.
+- Journalzeilen werden bei 4096 Bytes umbrochen, und ein beschädigter Journalplatz verliert nur
+  seine Zeile.
+- Stationsdatenbank: Einträge, deren Schlüssel kein gültiges Rufzeichen ist, werden beim Laden
+  weggelassen und gemeldet, die Datei bleibt erhalten; eine beschädigte Delphi-Datenbank wird
+  gemeldet, statt als leere importiert zu werden. Jedes Fenster erfährt, dass der Core sie nicht
+  prüfen konnte.
+- Ein Feld in Großschreibung nimmt an seiner Längengrenze einen Buchstaben, dessen Großform länger
+  ist (ß → SS), ganz oder gar nicht an.
+
+**Releases**
+
+- Jede Datei eines Releases hat GitHubs Herkunftsnachweis (Build Provenance Attestation,
+  `gh attestation verify <Datei> --repo udvlp/Paxon-NT`).
+- Das Relay `paxon-relay` hat eine eigene Version und eigene Releases (Tags `relay-v…`), um es
+  selbst zu betreiben: ein Linux-Archiv mit seiner systemd-Unit; ein Browser bekommt unter / eine
+  Seite mit der Version.
+- `paxon --version` und `paxon-core --version` nennen die Version mit ihrem Build.
+
+## Paxon NT 4.0.4034 (Build 4034, 2026-12-18)
+
+- Zurück von einem Knoten auf dem Weg („*** reconnected to“) wird eine Passwortabfrage dieses
+  Knotens auch beantwortet, wenn diese Zeile den Knoten mit einer anderen oder ohne SSID nennt.
+- Im Inneren rücken das Fenster und der Core (Ports, Verbindungen, Übertragungen) auseinander, als
+  Schritt dahin, sie als eigene Programme laufen zu lassen:
+  - Der Core baut die Geräte der Ports und die Übertragungen der zu sendenden Dateien.
+  - Das Fenster hält seine eigene Kopie der Stationsdatenbank; die Datenbank gehört dem Core, er
+    schreibt sie nach jeder Änderung und meldet, wenn das Schreiben scheitert.
+  - Die Einstellungen der Übertragungen, der Fernsteuerbefehle und der Texte gehen an den Core.
+  - Der Core sucht die seriellen Ports, Modems, Soundkarten und AX.25-Interfaces, die die
+    Gerätedialoge auflisten.
+  - Der Core führt die Liste der Verbindungen für den Fernsteuerbefehl //cstatus.
+
+## Paxon NT 4.0.4033 (Build 4033, 2026-12-18)
+
+- Die Statuszeile zeigt den Stationstyp der aktiven Verbindung (Digi, Mailbox, Convers, Terminal,
+  Cluster), wie erkannt oder wie in der Stationsdatenbank eingestellt.
+- Soundmodem unter macOS: Paxon NT fragt nach dem Zugriff auf das Mikrofon und darf aufnehmen; ohne
+  Aufnahmegerät sagt das Soundmodem das.
+- Einstellungen › Geräte › Soundmodem listet unter Linux jede Soundkarte einmal statt einmal für
+  jedes ihrer ALSA-Geräte.
+- Eine Passwortabfrage, die ohne Zeilenende auf den Prompt eines Knotens folgt (RMNC, FlexNet), wird
+  beantwortet.
+- Mehrzeilige Textfelder: Die Bildlaufleisten funktionieren, und der Text wird neben ihnen
+  umbrochen.
+- Ein Programmfehler in einem Dialog schließt diesen Dialog; Paxon NT läuft weiter.
+- Die Releases enthalten kein Flatpak und kein Snap mehr; unter Linux das .deb, das .rpm, das
+  Arch-Paket oder das AppImage nehmen.
+
+## Paxon NT 4.0.4032 (Build 4032, 2026-12-17)
+
+- Neues Gerät Soundmodem (experimentell, noch nicht auf der Frequenz ausprobiert): die Soundkarte
+  als Modem, ohne weiteres Programm, unter Windows, macOS und Linux. 300 Baud AFSK (1600/1800 Hz),
+  1200 Baud AFSK (1200/2200 Hz) und 9600 Baud FSK nach G3RUH; Aufnahme- und Wiedergabegerät,
+  Sendepegel und die PTT: keine (VOX), RTS oder DTR einer seriellen Schnittstelle oder ein GPIO-Pin
+  eines USB-Soundchips der CM108-Familie. Von der WA8LMF TNC Test CD dekodiert der Demodulator für
+  1200 Baud 1036 Frames von Titel 1 und 1017 von Titel 2. Vorwärtsfehlerkorrektur (Einstellungen ›
+  Geräte › Soundmodem › Fehlerkorrektur): Frames gehen als reines AX.25, als FX.25 (für
+  AX.25-Stationen weiter lesbar) oder als IL2P, mit oder ohne dessen CRC; empfangen werden alle
+  zugleich.
+- FlexNet auf einem 64-Bit-Windows: Braucht `flxapi32.dll` Administratorrechte, die Paxon NT nicht
+  hat, startet Paxon NT sein Hilfsprogramm noch einmal mit ihnen (eine Abfrage der
+  Benutzerkontensteuerung) und läuft selbst ohne sie weiter. Wird eine DLL nicht gefunden, nennt die
+  Meldung die versuchten Pfade und den Grund des Systems.
+- Einstellungen › Geräte › Hinzufügen zeigt alle Gerätearten ohne Blättern.
+- Eine Listenzelle, deren Text abgeschnitten ist, zeigt den ganzen Text als Hinweis unter der Maus.
+
+## Paxon NT 4.0.4031 (Build 4031, 2026-12-16)
+
+- Dialoge und Menüs benutzen Segoe UI 9, die Schrift von Windows 11. Wo das System keine Segoe UI
+  hat (macOS, Linux), bringt Paxon NT Selawik mit, Microsofts offenen Ersatz mit denselben Maßen;
+  die Linux-Pakete enthalten Wines Tahoma nicht mehr.
+- Mehr Abstand zwischen untereinander stehenden Kontrollkästchen und Optionsfeldern; der
+  Einstellungsdialog wird so breit, dass seine Register in eine Zeile passen.
+- Bei Anzeigeskalierung (125 % bis 200 %) haben die Buchstaben die Abstände wie in Windows, ohne
+  dass zwischen einigen ein Pixel zu viel liegt.
+- Das Menü „Hilfe“ heißt jetzt „Info“: „Website“ öffnet paxon.app, dann folgen „Nach Updates
+  suchen“ und „Über“. „Stationen“ steht jetzt unter „Extras“, vor „Sprache“; „Datenbank reparieren“
+  ist weg.
+- Die Felder F und M der Statuszeile haben Platz für „dama“ und für ein MaxFrame bis 127.
+- Der behaltene Text in der Eingabezeile eines Kanals, der beim Start nicht aktiv war, zeigt beim
+  Wechsel dorthin sein Ende; sie sah leer aus, bis man etwas tippte.
+- Aus der Eingabezeile gesendeter Text bleibt als gesendet gekennzeichnet, wenn die Einstellungen
+  bestätigt werden.
+- Die Stationskennung (SID) und //version nennen die Version mit ihrem Build (Paxon-4.0.4031 statt
+  Paxon-4.0.0).
+
+## Paxon NT 4.0.4030 (Build 4030, 2026-12-16)
+
+- Bearbeiten › Suchen (Strg+F) durchsucht die Konsole des aktiven Kanals: Solange der Dialog offen
+  ist, sind alle Treffer gelb hinterlegt, er zählt sie, und „Weitersuchen“ (auch Strg+G) markiert
+  einen nach dem anderen, aufwärts oder abwärts, auf Wunsch mit Groß-/Kleinschreibung. Auch ein
+  Treffer, der über das Zeilenende umbrochen ist, wird gefunden.
+- Ansicht › Link-Inspektor zeigt, wie der Link des aktiven Kanals arbeitet: den Weg, Diagramme der
+  letzten fünf Minuten (Durchsatz, unquittierte Frames gegen MaxFrame, T1 und SRTT, wiederholte
+  Frames und Versuche) und Zähler der gesendeten, wiederholten und empfangenen I-Frames, der
+  REJ-Frames und der Bytes. Hostmode-TNCs und FlexNet machen Layer 2 selbst: Dort zeigt er, was das
+  Gerät meldet.
+- Kopierter Konsolentext geht über am Zeilenende umbrochene Zeilen hinweg weiter: Eine umbrochene
+  Zeile wird nicht mehr durch einen Zeilenumbruch geteilt.
+- Ein deaktiviertes AXUDP-Gerät zeigt seinen Namen auch nach „Deaktiviert“.
+
+## Paxon NT 4.0.4029 (Build 4029, 2026-12-16)
+
+- AXUDP-Geräte können einen Namen haben (Einstellungen › Geräte › Eigenschaften, freiwillig). Er
+  steht nach dem Status des Geräts („Bereit - DB0XYZ“) und benennt den Kanal im Verbinden-Dialog
+  („AXUDP DB0XYZ“); ein neuer Name braucht keinen Neustart des Geräts. Ohne Namen zeigt der
+  Verbinden-Dialog wie bisher die Adresse der Gegenstation.
+- Die Geräteliste und das Fenster „Gerätestatus“ zeigen die Adresse der Gegenstation („host:port“)
+  eines AXUDP-Geräts unter „Parameter“, nicht mehr nach seinem Status.
+
+## Paxon NT 4.0.4028 (Build 4028, 2026-12-15)
+
+- Webadressen in den Konsolen (`http://`, `https://` und `www.`) sind unterstrichen und öffnen sich
+  mit einem Klick im Standardbrowser; über ihnen zeigt die Maus die Hand. Ziehen über eine Adresse
+  markiert weiterhin ihren Text. Eine am Ende einer Konsolenzeile umbrochene Adresse ist in beiden
+  Zeilen eine Adresse, auch nach einem Neustart.
+
+## Paxon NT 4.0.4027 (Build 4027, 2026-12-15)
+
+- Geräte lassen sich mit dem Kontrollkästchen vor jedem Gerät aus- und wieder einschalten
+  (Einstellungen › Geräte, wirksam mit „Übernehmen“). Ein ausgeschaltetes Gerät schließt seinen Port
+  und lässt ihn in Ruhe, bis es wieder eingeschaltet wird; so kann man Geräte an derselben seriellen
+  Schnittstelle nacheinander ausprobieren. Es erscheint als „Deaktiviert“, behält seine Portnummer
+  und seine gespeicherten Verbindungen und wird nicht mit dem Programm gestartet.
+
+## Paxon NT 4.0.4026 (Build 4026, 2026-12-15)
+
+- Dunkelmodus (Einstellungen › Anzeige › Erscheinungsbild: wie das System, hell oder dunkel). Farben
+  werden nach ihrer empfundenen Helligkeit abgedunkelt, sodass aus Dunkelblau Hellblau wird;
+  kräftige Farben bleiben, ebenso Bilder, Symbole und die von dir gewählten Farben; Konsolen werden
+  nur bei hellem Hintergrund dunkel. Die Fensterrahmen folgen, der Einstellung des Systems auch,
+  wenn sie sich ändert.
+- Schriftgröße der Konsole: Strg+Plus und Strg+Minus oder Strg+Mausrad.
+- Das Hauptfenster blinkt in der Taskleiste bei einem ankommenden Connect, solange Paxon NT nicht
+  das aktive Programm ist (bei einem ausgehenden nur, solange es minimiert ist).
+- Wayland: Dialoge gehören zu ihrem Hauptfenster, modale sind modale Dialoge davon.
+- Eingabezeilen: Vom noch nicht gesendeten Text bleiben über einen Neustart höchstens die letzten 20
+  Zeilen erhalten, und die Schreibmarke steht in einer leeren Zeile dahinter.
+- Stationsdatenbank: Ohne ausgewählte Station lassen sich deren Texte, Klänge und Fernsteuerbefehle
+  nicht einstellen.
+- Deaktivierte Auswahllisten und Drehfelder werden hell gezeichnet, wie deaktivierte Knöpfe.
+
+## Paxon NT 4.0.4025 (Build 4025, 2026-12-15)
+
+- Monitor: APRS-Frames erscheinen statt ihres Textes als eine lesbare Zeile (Position mit Locator,
+  Kurs, Geschwindigkeit und Höhe, Nachrichten, Quittungen, Bulletins, Objekte, Status, Wetter und
+  weitergeleitete Frames), in der Sprache des Programms.
+- Kernel-AX.25 (experimentell, noch nicht an einem echten Interface ausprobiert): ein
+  AX.25-Interface des Linux-Kernels (`ax0` von `kissattach`, `sp0`, `bpq0`, …) als Gerät
+  (Einstellungen › Geräte › Hinzufügen, nur Linux). Layer 2 bleibt bei Paxon NT; andere Programme
+  auf dem Interface benutzen das Funkgerät mit und erscheinen im Monitor. Braucht `CAP_NET_RAW`
+  (`sudo setcap cap_net_raw+ep /usr/bin/paxon`).
+- macOS: die Texttasten des Mac in Eingabefeldern und der Eingabezeile: Wahltaste+Links/Rechts
+  wortweise, Wahltaste+Rückschritt löscht ein Wort, Befehlstaste+Links/Rechts an die Zeilenenden,
+  Befehlstaste+Auf/Ab an die Textenden, Befehlstaste+Rückschritt bis zum Zeilenanfang.
+- Anzeigeskalierung über 100 %: Beschriftungen und Meldungsfenster umbrechen nach der Breite, in der
+  ihr Text gezeichnet wird, sodass keine Zeile und kein Buchstabe abgeschnitten ist, und die
+  Schreibmarke steht zwischen den Zeichen.
+- Extras › Sprache: OK ist sofort anwählbar.
+
+## Paxon NT 4.0.4024 (Build 4024, 2026-12-15)
+
+- Niederländisch als Programmsprache (Extras › Sprache), mit niederländischem Installer unter
+  Windows.
+- Eingabezeilen: Über einen Neustart bleiben nur die noch nicht gesendeten Absätze erhalten, und die
+  Schreibmarke steht an ihrem Ende.
+- macOS: Das Disk-Image öffnet sich als Fenster mit Paxon, „Programme“ und einem Pfeil dazwischen;
+  die App darin enthält keine Finder-Informationen mehr und besteht damit strenge
+  Signaturprüfungen.
+
+## Paxon NT 4.0.4023 (Build 4023, 2026-12-14)
+
+- Hostmode-TNCs unter Windows: RTS bleibt jetzt an, statt den Daten zu folgen. Mit der früheren
+  Einstellung konnte der serielle Treiber von Windows nach langem Betrieb beim Schließen des Ports
+  hängen: Das Programm ließ sich nicht beenden, auch nicht im Task-Manager, und der Port blieb
+  belegt, bis Windows neu startete. Die Schritte beim Beenden des Programms stehen in paxon.log.
+- Sprachen: Nach einem Wechsel der Sprache unter Extras › Sprache erscheinen die Gerätezustände
+  (Statuszeile, Einstellungen › Geräte, Gerätestatus) sofort in der neuen Sprache.
+
+## Paxon NT 4.0.4022 (Build 4022, 2026-12-14)
+
+- Sprachen: Der Wechsel von Portugiesisch zu einer anderen Sprache unter Extras › Sprache endet
+  nicht mehr mit „Unerwarteter Fehler“.
+
+## Paxon NT 4.0.4021 (Build 4021, 2026-12-14)
+
+- Sprachen: Portugiesisch (europäisch), zu wählen unter Extras › Sprache; auch der Installer
+  spricht es.
+- Übersetzungen: Englisch, Französisch, Spanisch, Italienisch und Portugiesisch mit dem deutschen
+  Original verglichen; falsche Bedeutungen, unübersetzte Texte, Schreibfehler und uneinheitliche
+  Begriffe korrigiert.
+- Dialoge: Felder und Knöpfe sind breiter, wo übersetzte Texte nicht passten, sodass sie keine
+  Abkürzungen brauchen (Passwort, Baudrate, Farbdialog, Stationsliste, PR430-Ablage, Seite
+  „Dateien“).
+- Linux: Unter X11 öffnet sich das Hauptfenster dort, wo es geschlossen wurde; Fensterverwaltungen,
+  die neue Fenster selbst platzieren, behalten jetzt seine gespeicherte Position bei.
+
+## Paxon NT 4.0.4020 (Build 4020, 2026-12-14)
+
+- Windows 7: ein Setup und ein Zip für Windows 7 SP1 und neuer (32 Bit). Mit dem Setup installiert,
+  aktualisiert sich das Programm selbst; ein installiertes Delphi-Paxon bleibt daneben bestehen.
+- Hilfe › Über zeigt nach der Version die Prozessorarchitektur (x64, x86, arm64).
+- Einstellungen: Die Seiten für Texte, Fernsteuerbefehle und Klänge zeigen ihre Listen wieder; kein
+  Kontrollkästchen „Eigener Klang“ liegt mehr über der Überschrift der Klanggruppe.
+- Linux: Das Hauptfenster behält seine Größe; unter X11 wächst es nicht mehr bei jedem Start um
+  seinen Rahmen, unter Wayland wird die Größe ohne Position gespeichert.
+- Klänge: Lässt sich die Standardausgabe des Systems nicht als solche öffnen (Windows 7), spielt sie
+  das Gerät ab, das gerade Standard ist.
+- Serielle Ports: Schreiben wartet unter Windows nicht mehr auf das Gerät, sodass ein langsamer TNC
+  das Programm nicht aufhält. Beim Schließen hat das noch Wartende eine Sekunde, um
+  hinauszugehen, der Rest wird verworfen, wie in Paxon 3.19: Das Programm endet und gibt den Port
+  auch nach langem Betrieb frei.
+
+## Paxon NT 4.0.4019 (Build 4019, 2026-12-14)
+
+- Sprachen: Spanisch und Italienisch, zu wählen unter Extras › Sprache; auch der Installer spricht
+  sie.
+- AX.25 2.2: Modulo 128 mit SABME, Aushandeln der Linkparameter mit XID, SREJ und segmentierte
+  Frames. Eine Station, die SABME mit DM oder FRMR beantwortet, wird mit AX.25 2.0 verbunden. Die
+  Seite „AX.25“ eines Geräts legt die Version (2.0, 2.2 annehmen, mit 2.2 verbinden), das MaxFrame
+  für Modulo 128 und den kürzesten Linkausfall (@L) fest.
+- AX.25: Gekreuzte SABM und DISC, TEST- und XID-Frames, ein unaufgefordertes DM und ein Reset, der
+  die wartenden Daten behält, werden behandelt, wie AX.25 2.2 es vorschreibt. Ein noch einmal
+  gesendeter alter I-Frame (unsere Quittung ging verloren) wird mit RR statt REJ quittiert, sodass
+  die Gegenstation nicht alles danach noch einmal sendet.
+- Seite „Dateien“: Schalter, um empfangene 7Plus-Dateien zu dekodieren und danach ihre Teile zu
+  löschen.
+- Stationsdatenbank: Der Stationstyp eines Rufzeichens gilt nur für das Rufzeichen mit dieser SSID;
+  SSID 0 übernimmt den des Rufzeichens ohne SSID.
+- Statuszeile: „dama“ nur bei einem DAMA-Link, ein kurzes T1 (AXUDP) als F1; Beschriftungen bleiben
+  in ihrem Feld, und das Feld für den Dateinamen wächst wie in Paxon 3 bis auf 270 Pixel.
+- Menüs: Alt+Tab schaltet die Menüzeile nicht mehr in den Menümodus; offene Menüs schließen sich,
+  wenn Paxon den Fokus verliert.
+
+## Paxon NT 4.0.4018 (Build 4018, 2026-12-13)
+
+- 7Plus: Empfangene Dateien werden dekodiert, sobald alle Teile da sind, nach den Quellen von 7PLUS
+  2.25: Zeilen mit einem falschen Zeichen werden repariert, die Teile danach gelöscht, für fehlende
+  oder beschädigte Zeilen entsteht eine `.err`-Datei für den Absender, und die Korrekturdatei
+  (`.cor`) vervollständigt die Datei, sobald sie empfangen ist. Empfangene Dateien landen im
+  Download-Ordner.
+- Umlaute: Verbindungen senden Latin-1 (Windows-1252), wenn Verbindung › Zeichensatz nicht UTF-8
+  oder Automatisch sagt. Empfangene Umlaute werden unabhängig davon in Latin-1 und UTF-8 erkannt.
+- Linux: Das automatische Update eines AppImage, das den Namen seines Releases trägt, gibt dem neuen
+  dessen neuen Namen, sodass der Name die Version verrät.
+
+## Paxon NT 4.0.4017 (Build 4017, 2026-12-13)
+
+- Umlaute: Empfangener Text wird Zeichen für Zeichen gelesen, als UTF-8, wo die Bytes ein
+  UTF-8-Zeichen bilden, sonst wie bisher als Windows-1252, sodass sowohl Latin-1- als auch
+  UTF-8-Stationen ihre Umlaute zeigen. Eine Station, die UTF-8 schreibt, bekommt UTF-8 zurück.
+  Verbindung › Zeichensatz (Automatisch, Latin-1, UTF-8) legt ihn für eine Verbindung fest. Die
+  DOS-Umlaute sind weg.
+- Eigene Rufzeichen: Ein Connect nimmt zuerst eine SSID, die keine andere Verbindung benutzt, sodass
+  sich zwei Wege zur selben Station nicht mehr mit demselben Rufzeichen treffen. Ein neues eigenes
+  Rufzeichen bekommt alle SSIDs.
+- Digipeater: „*** connected to“ zählt nach jeder eigenen Zeile, sodass Kurzbefehle eines Knotens
+  wie „mail“ weiter zur Mailbox und ihren Funktionen führen.
+- DAMA: AATiS, 6PACK und PR430 beantworten einen Poll sofort, ohne auf einen freien Kanal zu warten.
+- Linux: Das AppImage legt seinen Menüeintrag und sein Symbol für den Benutzer an, sodass GNOME sein
+  Symbol zeigt.
+
+## Paxon NT 4.0.4016 (Build 4016, 2026-12-13)
+
+- AATiS AS296/AS607: Gehen mehrere Frames zusammen hinaus (etwa ein I-Frame mit der Antwort auf
+  einen DAMA-Poll), kommen wieder alle auf die Frequenz; in 4.0.4015 war es nur der erste. Lesen und
+  Senden benutzen eigene Handles, sodass keines auf das andere wartet; der Gerätestatus zeigt die
+  Firmware-Version des Modems.
+- 6PACK und Mehrport-KISS-TNCs: Mehrere Geräte teilen sich eine serielle Schnittstelle, eines für
+  jede TNC-Nummer oder jeden KISS-Port, sodass sich zum Beispiel beide Modems eines TNC3S benutzen
+  lassen.
+- Linux: Die Fenster zeigen in der Taskleiste das Symbol des Programms, auch wenn es als AppImage
+  läuft.
+- Eingabezeilen: Vorausgeschriebener, noch nicht gesendeter Text bleibt erhalten, wenn das Programm
+  geschlossen und wieder gestartet wird.
+- Windows: Ein Fenster am Bildschirmrand oder dort angedockt behält beim nächsten Start seinen Platz.
+- Meldungsfenster: Bei einer Anzeigeskalierung von 175 % ist keine Zeile mehr abgeschnitten.
+
+## Paxon NT 4.0.4015 (Build 4015, 2026-12-13)
+
+- Neues Programmsymbol.
+- Zeitstempel (Einstellungen, Allgemein): die Uhrzeit auf die Millisekunde vor jeder Monitorzeile
+  und Datum und Uhrzeit am Ende von „Verbunden mit“ und „Getrennt von“.
+- AATiS AS296/AS607: Frames gehen sofort hinaus. Vorher konnte das Lesen des Modems das Senden
+  aufhalten, vor allem unter Linux und auf langsamen Rechnern, sodass Antworten an einen DAMA-Master
+  spät und mehrere zusammen kamen.
+- KISS, 6PACK, PR430 und AATiS: Die Frames einer Aussendung gehen zusammen an das Gerät und warten
+  nur einmal auf einen freien Kanal.
+- Direwolf: Paxon NT kann Direwolf auf diesem Rechner starten, wenn er nicht läuft, mit seinem
+  Programm und seiner Konfigurationsdatei. Fehlt Direwolf oder ein AATiS-Modem beim Öffnen des
+  Ports, bleibt der Port nicht mehr im Fehlerzustand; er geht in Betrieb, sobald das Gerät da ist.
+- DAMA: Als Digipeater gehen die Frames des Masters und die Antwort der Station, die er über uns
+  pollt, sofort hinaus. Antworten einer Verbindung, die endet, während der Master den Kanal hält,
+  gehen nicht mehr verloren.
+- AX.25: Daten, die kurz vor einem Disconnect oder Verbindungsfehler ankommen, werden angezeigt;
+  weniger unnötige Polls auf langsamen Wegen; eine Verbindung, deren Disconnect unbeantwortet
+  bleibt, endet nach der eingestellten Zahl von Versuchen.
+- Hostmode: Ein Disconnect nach den Daten wartet, bis sie ganz an den TNC gegangen sind; Daten von
+  Verbindungen, die beim Beenden des Programms bestehen bleiben, erreichen den TNC.
+- Moderne Konsolenschrift: „Paxon Modern“, dieselbe Schriftdatei wie in der Delphi-Version von Paxon,
+  mit ihren alternativen Zeichen.
+
+## Paxon NT 4.0.4014 (Build 4014, 2026-12-13)
+
+- Schnellere Erholung nach einem verlorenen Frame: Fehlt ein Frame der Gegenstation, fordert Paxon
+  NT ihn jetzt immer mit REJ noch einmal an. Vorher konnte ein eigener I-Frame oder Poll zur selben
+  Zeit an die Stelle des REJ treten, und die Gegenstation wiederholte den Frame erst nach ihrem
+  eigenen Timeout. Das gilt auch auf einem Kanal, den ein DAMA-Master steuert.
+- Kann Paxon NT keine weiteren Daten annehmen, sagt es das der Gegenstation sofort (RNR) statt erst
+  mit seiner nächsten Quittung.
+- Kann es wieder Daten annehmen, während es auf die Antwort auf den eigenen Poll wartet, pollt es
+  kein zweites Mal mehr; es darf nur ein Poll offen sein.
+- DAMA: Auf einem Kanal, den ein DAMA-Master steuert, sendet Paxon NT nicht mehr, ohne gepollt zu
+  sein, auch nicht mit einer zweiten Verbindung am selben Port oder nach einem Poll, den es nicht
+  beantworten musste. Eigene Frames, die der Master nicht hat, werden auch dann noch einmal
+  gesendet, wenn der Master mit eigenen Daten pollt. Ein Disconnect, dessen Antwort verloren ging,
+  wird sofort statt nach 3 Minuten wiederholt, und andere Verbindungen am Port scheitern nicht mehr,
+  während sie auf den Master warten.
+- Timeouts auf einem Funkkanal unbekannter Geschwindigkeit (KISS, 6PACK, Direwolf) schrumpfen nicht
+  mehr auf Sekundenbruchteile; dadurch pollte Paxon NT viel zu oft.
+
+## Paxon NT 4.0.4013 (Build 4013, 2026-12-12)
+
+- Die Symbole sind immer die in Echtfarben; die Option „Symbole in Echtfarben anzeigen“ gibt es unter
+  Einstellungen › Erweitert nicht mehr, wie in Paxon 3.14.
+- Meldungsfenster umbrechen Zeilen dort, wo die Texte es tun.
+
+## Paxon NT 4.0.4012 (Build 4012, 2026-12-12)
+
+- DAMA: Paxon NT arbeitet als DAMA-Slave, wie FlexNet es tut. Solange ein DAMA-Master den Kanal
+  steuert, sendet es nur, wenn der Master pollt, sendet selbst keine Polls und weist KISS-, 6PACK-,
+  PR430- und AATiS-Geräte an, zu senden, sobald der Kanal frei ist.
+- Weniger Verbindungsfehler: Ein Link scheitert nach N2 Versuchen jetzt nur, wenn die Gegenstation
+  eine Zeit lang nicht geantwortet hat. Diese Zeit ist der neue Parameter @L, vorgegeben 90 s; @L 0
+  verhält sich wie bisher. Kurzer Schwund bei 9600 Baud oder kurze Aussetzer über AXUDP beenden
+  keine Links mehr. Frames, die in falscher Reihenfolge ankommen, werden auch behalten, wenn
+  dazwischen mehrere fehlen.
+- T2 richtet sich nach der Geschwindigkeit des Funkkanals. Auf einem Kanal bekannter Geschwindigkeit
+  ist es mindestens die Sendezeit des nächsten Frames; bei KISS, 6PACK und Direwolf misst Paxon NT
+  die Geschwindigkeit. Die Gegenstation bekommt jetzt eine Quittung für einen ganzen Burst statt
+  einer je Frame.
+- T1 beginnt erst, wenn die dem Gerät übergebenen Frames gesendet sein können. Bei 1200 Baud und
+  großem MaxFrame werden lange Bursts nicht mehr wiederholt, bevor sie hinausgegangen sind.
+- Neue Versionen: Beim ersten Start fragt Paxon NT, ob es nach neuen Versionen suchen darf; stimmst
+  du zu, fragt es bei jedem Start und dann stündlich bei GitHub nach (Einstellungen › Erweitert,
+  Hilfe › Nach Updates suchen). Mit dem Windows-Installer, als macOS-App oder als AppImage
+  installiert, lädt es eine neue Version auf Wunsch, prüft sie gegen die Prüfsummen des Releases und
+  installiert sie. Dies ist das erste Release, das das kann: Updates funktionieren ab dem nächsten.
+- Die moderne Konsolenschrift benutzt die alternativen Formen der IBM Plex Mono für ß (nicht mehr wie
+  ein B), g, l und #.
+- Alle Dialogtexte passen mit Wines Tahoma, der Schrift der Linux-Pakete: breitere Beschriftungen und
+  Spalten, ein breiterer Einstellungsdialog. „Gerät hinzufügen“ zeigt alle acht Arten ohne Blättern.
+
+## Paxon NT 4.0.4011 (Build 4011, 2026-12-12)
+
+- Neues Gerät: die AATiS-USB-Modems AS296 und AS607 (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
+  beiden Satellitenbetriebsarten), ohne Treiber. Paxon NT stellt Betriebsart und TXDELAY ein und
+  übernimmt Layer 2 und den Kanalzugriff selbst; unter Linux installieren die Pakete eine udev-Regel
+  für das Modem.
+- Neues Gerät: der Transceiver PR430, angesteuert wie von seinem FlexNet-Treiber `pr430.dll`.
+  Frequenz, Ablage, Betriebsart und Sendeleistung werden in den Geräteeinstellungen festgelegt,
+  Frequenz und Betriebsart erscheinen im Status; der Gerätestatus kalibriert ihn.
+- Neues Gerät: Direwolf (und andere Programme, die KISS über TCP anbieten), vorgegeben
+  `localhost:8001`. Der Status zeigt Direwolfs Version; solange Direwolf nicht läuft, versucht Paxon
+  NT alle 5 Sekunden, sich zu verbinden.
+- 6PACK arbeitet wie der FlexNet-Treiber `6pack.dll`: ein Ring von bis zu sieben TNCs (die Nummer des
+  TNC steht im Feld für den KISS-Port), Keepalive, Frames erst nach ihrer Ankündigung und
+  Kalibrierung über das Kontextmenü des Gerätestatus.
+
+## Paxon NT 4.0.4010 (Build 4010, 2026-12-12)
+
+- Neue Konsolenschrift IBM Plex Mono, von Anfang an eingeschaltet; Einstellungen › Anzeige › „Moderne
+  Schrift“ schaltet auf Paxons eigene Schrift zurück.
+- Text wird geglättet, wie das System es tut: ClearType (mit dessen Kontrast) unter Windows, die
+  Einstellung des Desktops unter Linux, grau unter macOS.
+- Windows bei 125 % oder 150 %: Die klassische Konsolenschrift wird wie in Paxon 3 geglättet statt um
+  ganze Pixel vergrößert, sodass ihre Striche wieder gleich breit sind.
+- Ein Doppelklick in einer Konsole markiert das Wort unter der Maus.
+- Symbolleisten: Symbole springen nicht mehr unter der Maus, benachbarte Knöpfe halten einen Pixel
+  Abstand, eine umbrochene Symbolleiste zeigt keine leere Zeile mehr; eine Bildlaufleiste bleibt
+  nicht mehr gedrückt.
+- Übertragungen: Eine vollständige DIDADIT-Teildatei ohne ihren Index wird fortgesetzt statt neu
+  empfangen; ein Lesefehler beim Senden einer Textdatei bricht die Übertragung ab; das Ende einer
+  überlangen Zeile gilt nie als Kopfzeile einer Übertragung.
+- Hostmode hält seine kurzen Wartezeiten ein (sie dauerten je 100 ms); ein Link-Gerät, das beim
+  Starten scheitert, schließt seinen Port mit einem Fehler; wiederhergestellte Pactor-Links behalten
+  ihr Kennzeichen.
+- Einstellungen: Von Wine geschriebene `.reg`-Dateien werden richtig gelesen; eine über einen
+  symbolischen Link erreichte Einstellungsdatei bleibt beim Speichern verlinkt.
+
+## Paxon NT 4.0.4009 (Build 4009, 2026-12-11)
+
+- Linux (X11): Die seit 4.0.4006 falsche Anzeigeskalierung ist korrigiert. Die Skalierung, die die
+  Schrift-DPI des Desktops (`Xft.dpi`) angeben, wird auf das nächste Viertel gerundet (z. B. 101 dpi
+  → 100 %, 120 dpi → 125 %), eine aus der Monitorgröße geschätzte auf einen ganzen Faktor, wie vor
+  4.0.4006. Text und Symbole sind wieder scharf, und Fenster haben ihre gewohnte Größe. Windows,
+  macOS und Wayland sind unverändert.
+
+## Paxon NT 4.0.4008 (Build 4008, 2026-12-11)
+
+- Neu: Linux auf 32-Bit-x86 (i686), als `.deb` für Debian i386 (z. B. Debian 12) und als `.tar.gz`.
+- Korrigiert für 32-Bit-Systeme: Breiten von Platzhaltern und Dateilängen hängen nicht mehr von der
+  Wortgröße ab.
+
+## Paxon NT 4.0.4007 (Build 4007, 2026-12-10)
+
+- Eine neue Sprache (Extras › Sprache) gilt sofort, ohne Neustart; offene Fenster werden an Ort und
+  Stelle umgeschaltet.
+- KISS und 6PACK: Ein serieller Port, der verschwindet (USB-Adapter abgezogen), wird wie beim
+  Hostmode alle 5 Sekunden wieder geöffnet.
+- Fensterpositionen werden mit ihrer Anzeigeskalierung gespeichert und kommen auf Monitoren mit
+  verschiedener Skalierung an dieselbe Stelle zurück.
+- An Delphi-Paxon 3.10 angeglichen: ein Fehlerklang für einen abgelehnten AutoBIN-Header (`#NO#`),
+  Import empfangener PGP-Schlüssel mit `import-clean,import-minimal`, eine Textdatei mit einer BOM,
+  die kein UTF-8 ist, wird ohne die BOM gesendet, wie sie ist.
+
+## Paxon NT 4.0.4006 (Build 4006, 2026-12-10)
+
+- Windows: Dialoge haben ihre Titelleiste wieder (sie fehlte in 4.0.4005).
+- Anzeigeskalierung von 125 %, 150 % und 175 % wird direkt und scharf gezeichnet statt gestreckt.
+- Linux-Pakete für arm64 (z. B. Raspberry Pi OS 64 Bit): deb, rpm, Arch, AppImage und tar.gz.
+- Dateiübertragung:
+  - DIDADIT nimmt Daten nur bis 64 Blöcke über das Angekommene hinaus an; Teildateien in
+    `Incomplete Files` verfallen nach 30 Tagen und dürfen höchstens 8 GiB oder die Hälfte des freien
+    Platzes belegen.
+  - Neue Einstellung „Automatischer Empfang“: immer, nicht von Mailboxen und Digipeatern, oder nie.
+  - Textdateien in UTF-8 werden als Windows-1252 gesendet, ebenso die Mitteilungen, die Paxon selbst
+    sendet.
+  - AutoBIN spielt nach einem CRC-Fehler den Fehlerklang.
+- PGP: Schlüssel anderer Stationen kommen in Paxons eigenen Schlüsselbund (`Station Keys` im
+  Datenordner), nicht in deinen persönlichen.
+- AX.25: Frames mit ungültigen Rufzeichen erscheinen nur im Monitor; ein nach den Daten verlangter
+  Disconnect übersteht einen Link-Reset; SSIDs nur `-0` bis `-15` (alte Formen werden umgewandelt);
+  Flusssteuerung beim Empfang wie in Delphi-Paxon (RNR, wenn das Programm nicht nachkommt).
+- Ein Hostmode-TNC, dessen serieller Port verschwindet (USB-Adapter abgezogen), wird alle 5 Sekunden
+  wieder geöffnet.
+- Je Einstellungsdatei läuft nur ein Paxon (`paxon.lock`); ein zweiter Start holt das erste in den
+  Vordergrund.
+- Fensterpositionen, Verlauf und gehaltene Verbindungen stehen in `state.toml` neben `paxon.toml`,
+  sodass sich die Einstellungsdatei nur ändert, wenn sich Einstellungen ändern.
+- Farbdialog übersetzt; Zugriffstasten, Doppelpunkte und nicht passende Texte auf Englisch und
+  Französisch angeglichen; Datum und Zahlen richten sich unter Linux und macOS nach der
+  Spracheinstellung des Systems.
+
+## Paxon NT 4.0.4005 (Build 4005, 2026-12-10)
+
+- Neue Fensterschicht (winit 0.31): Eingabemethoden, Ablegen von Dateien unter Linux und macOS.
+- Schnelleres Zeichnen: Menülayouts werden zwischengespeichert, Konsolenzeilen in zusammenhängenden
+  Stücken gezeichnet, und die Stationsdatenbank wird gespeichert, ohne das Programm anzuhalten.
+- Innerer Umbau nach dem Review (Core, Geräte, Übertragungen, Formulare) ohne sichtbare Änderungen.
+- Korrigiert: Zwei Steuerelemente des Einstellungsdialogs hatten denselben Namen.
+- Das README gibt es auch auf Deutsch.
+
+## Paxon NT 4.0.4004 (Build 4004, 2026-12-09)
+
+- Korrekturen und Härtung nach einem vollständigen Code-Review: Der AX.25-Layer, die
+  Dateiübertragung und die Fernsteuerbefehle sind robuster gegen fehlerhafte oder böswillige
+  Eingaben der Gegenstation.
+- Die Einstellungsdatei `paxon.toml` trägt eine Formatversion; eine beschädigte Datei wird beiseite
+  gelegt und gemeldet statt überschrieben, die Datei einer neueren Version wird nie überschrieben.
+- Übernimmt die Änderungen von Delphi-Paxon 3.9 (Build 3035).
+- Dialoge bleiben nicht mehr über anderen Programmen; unter macOS öffnen sich die Dialoge der
+  Einstellungen vor diesen.
+- Die Klangausgabe meldet keine Pufferunter- und -überläufe mehr (macOS).
+
+## Paxon NT 4.0.4003 (Build 4003, 2026-12-09)
+
+- Der Startbildschirm und der Dialog „Über“ zeigen die Version.
+- macOS: keine Endlosschleife mehr, während der Startbildschirm zu sehen ist.
+- Die Dateien der Releases tragen die dreiteilige Version im Namen (`Paxon-4.0.4003-...`).
+- macOS: Homebrew installiert Paxon NT (`brew install --cask udvlp/tap/paxon`).
+
+## Paxon NT 4.0.4002 (Build 4002, 2026-12-09)
+
+- Das erste Release von Paxon NT: Paxon neu geschrieben in Rust, mit Paxons Aussehen wie unter
+  Windows 11, seinen Funktionen, Einstellungen und Dateien, für Windows, macOS und Linux.
+- Windows: Installer und Zip; Verknüpfungen und der Deinstallationseintrag heißen „Paxon NT“.
+- macOS: ein Disk-Image. Linux: deb, rpm (Fedora und openSUSE), Arch-Paket, AppImage, Flatpak, Snap
+  und tar.gz.
