@@ -81,7 +81,7 @@ png = "0.18"
 # Pictures made smaller for sending (paxon/src/picture.rs); arboard and the QR code's test use
 # the same version.
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "webp"] }
-# The ZIP file of the send dialog (paxon/src/zip.rs); png brings it anyway.
+# ZIP archives (paxon-core/src/archive.rs); png brings it anyway.
 flate2 = "1.1"
 skrifa = "0.50"
 tiny-skia = "0.12"

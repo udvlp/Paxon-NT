@@ -256,6 +256,30 @@ Paxon NT takes the font resolution `Xft.dpi` that the desktop sets (120 is 125 %
 factor directly (`2`), or `randr` takes it from the monitor's size. The log `paxon.log` names
 the scale and where it came from.
 
+### Backup, moving, diagnosis
+
+File › Backup puts the settings, the station database, your own sounds, the stations' PGP keys
+and, if you like, the texts of the channels into one ZIP file. Passwords and keys go in only
+encrypted with a password you choose (AES-256-GCM, the key from the password with PBKDF2),
+otherwise they are left out. Restore first shows what a backup contains and asks what of it to
+take. Paxon then ends, starts again and puts it in place; what was there before is kept in the
+folder `Backups` next to the settings, with its passwords, and can be restored the same way.
+The access keys of other computers and the key for the relay are a choice of their own: take
+them only when the computer replaces the old one, as two cores with the same key disturb each
+other at the relay.
+
+The diagnosis package holds the logs, the versions, the names and sizes of Paxon's files and
+the settings without passwords and keys; callsigns and addresses are in it.
+
+Without a window, and for a service (its settings file with `--config`, the core stopped for
+`--restore`; the password is read from the console):
+
+```
+paxon-core [--config <paxon.toml>] --backup <file.zip> [--with-texts] [--with-keys]
+paxon-core [--config <paxon.toml>] --restore <file.zip> [--with-keys]
+paxon-core [--config <paxon.toml>] --diagnosis <file.zip>
+```
+
 ### Window and core
 
 Every package carries two programs: the window `paxon` and the core `paxon-core` (ports,

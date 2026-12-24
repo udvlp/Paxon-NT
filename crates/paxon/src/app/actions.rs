@@ -92,6 +92,8 @@ pub(super) struct Ui {
     pub(super) host: Box<dyn Host>,
     /// The notifications of the system.
     pub(super) notes: super::notes::Notes,
+    /// The program starts again after its end: a backup is put back (backup_dlg.rs).
+    pub(super) start_again: bool,
     /// The device status window while it is open.
     pub(super) device_status: Option<FormId>,
     /// The files or the text of a send wizard being signed with PGP.
@@ -190,6 +192,7 @@ impl Ui {
         Ui {
             host: Box::<ui::System>::default(),
             notes: Default::default(),
+            start_again: false,
             device_status: None,
             signing: None,
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
@@ -459,6 +462,7 @@ impl App {
                 }
             }
             A::RecordMonitor => self.toggle_recording(cx),
+            A::Backup => self.open_backup(forms, cx),
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
             A::CoreFavorites => self.open_core_favorites(forms, cx),

@@ -379,3 +379,37 @@ fn a_second_core_in_the_same_folder_does_not_start() {
     assert!(text.contains("another core uses the folder") && text.contains("paxon.toml"), "{text}");
     assert!(lock::running(&second).is_none());
 }
+
+/// `--backup` while the core runs (its journals are open), `--restore` only without it.
+#[test]
+fn a_backup_is_made_while_the_core_runs_and_put_back_after_it() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let path = settings(dir.path(), "TEST1", free_port(), free_port());
+    let zip = dir.path().join("backup.zip");
+    let run = |args: &[&str], password: &str| {
+        let mut p = Process::new(env!("CARGO_BIN_EXE_paxon-core"));
+        p.arg("--config").arg(&path).args(args).arg(&zip);
+        p.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
+        let mut child = p.spawn().unwrap();
+        writeln!(child.stdin.take().unwrap(), "{password}").unwrap();
+        child.wait().unwrap().success()
+    };
+    let mut core = Core::start(path.clone());
+    assert!(run(&["--with-texts", "--with-keys", "--backup"], "pass word"));
+    assert!(!run(&["--restore"], "pass word"), "the core runs");
+    let mut c = Client::connect(&core, None).unwrap();
+    c.send(Command::Shutdown { keep_links: true });
+    c.wait("the end", |e| matches!(e, Event::Stopped { .. }));
+    assert!(core.ended());
+
+    let mut now = config::Config::load(&path).unwrap();
+    now.my_calls[0].call = "TEST2".into();
+    now.save(&path).unwrap();
+    let call = || config::Config::load(&path).unwrap().my_calls[0].call.clone();
+    assert!(!run(&["--restore"], "another"));
+    assert_eq!(call(), "TEST2");
+    assert!(run(&["--restore"], "pass word"));
+    assert_eq!(call(), "TEST1");
+    assert_eq!(std::fs::read_dir(dir.path().join("Backups")).unwrap().count(), 1);
+}

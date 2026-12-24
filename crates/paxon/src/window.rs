@@ -21,6 +21,7 @@ use crate::forms::main::id as main_win;
 use crate::forms::unhandled_exception::id as error_dlg;
 use i18n::Language;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use widgets::Fonts;
 use widgets::widget::DialogResult;
 use widgets::window::{AppEvent, Context, Flow};
@@ -36,7 +37,10 @@ fn run_program(
     // one program per settings file; a second start brings the first to the front, or opens
     // another window on its core if the settings allow it (`general.more_windows`)
     let settings = file.clone().or_else(config::Config::default_path);
-    let claimed = instance::claim(settings.as_deref());
+    // (a backup to be put back: the windows before are ending, `App::starts_again`)
+    let restoring = settings.as_deref().is_some_and(paxon_core::backup::staged);
+    let claimed =
+        claim_after(settings.as_deref(), if restoring { RESTORE_WAIT } else { Duration::ZERO });
     let second = claimed.is_none() && more_windows(settings.as_deref());
     let Some(lock) = claimed.or_else(|| second.then_some(None)) else {
         if !instance::activate_running(settings.as_deref()) {
@@ -66,6 +70,14 @@ fn run_program(
     {
         let _ = crate::os::register_app_path(&exe);
     }
+    // a backup put back before anything of what it replaces is read
+    let restored = settings.as_deref().filter(|_| restoring && !second).and_then(|s| {
+        if let Some(d) = s.parent() {
+            crate::log::init(d);
+        }
+        paxon_core::backup::apply_staged(s, RESTORE_WAIT)
+    });
+    let named = file.clone();
     let mut loaded = crate::setup::load_config(file, import);
     // the defaults in place of settings that could not be read do not tell how many channels
     // there were: those that have a text buffer are there again
@@ -103,6 +115,15 @@ fn run_program(
     // a settings file that could not be read, or in parts only: told in a message box once
     // the main window runs
     let settings_report = damaged.map(|d| d.message()).or_else(|| incomplete.map(|i| i.message()));
+    // how putting back a backup went
+    let restored = restored.map(|r| match r {
+        Ok(kept) => i18n::tr!(i18n::backup::RESTORED, kept.display().to_string()),
+        Err(e) => i18n::tr!(i18n::backup::NOT_RESTORED, e),
+    });
+    let settings_report = match (restored, settings_report) {
+        (Some(a), Some(b)) => Some(format!("{a}\r\r{b}")),
+        (a, b) => a.or(b),
+    };
     // unhandled errors are reported in the error dialog, with its texts
     if let Ok(dlg) = forms.load(error_dlg::FORM, fonts) {
         let caption = dlg.caption();
@@ -182,7 +203,9 @@ fn run_program(
         move |cx: &mut Context, event: AppEvent| program.event(cx, event)
     });
     let main = result.as_ref().ok().map(|(_, root)| root);
+    let mut again = false;
     if let Some(app) = shared.borrow_mut().take() {
+        again = app.starts_again();
         app.finish(main);
     }
     devices::trace::step("Ende: Programm endet");
@@ -193,8 +216,69 @@ fn run_program(
     session::done();
     // the settings are saved: another start may have them
     drop(lock);
+    if again {
+        start_again(named.as_deref(), &std::env::args().collect::<Vec<_>>());
+    }
     result?;
     Ok(())
+}
+
+/// How long the start with a backup to be put back waits for the windows and the core before
+/// to end.
+const RESTORE_WAIT: Duration = Duration::from_secs(15);
+
+/// [`instance::claim`], tried for `wait` while another program holds the settings.
+fn claim_after(settings: Option<&Path>, wait: Duration) -> Option<Option<instance::Lock>> {
+    let until = std::time::Instant::now() + wait;
+    loop {
+        let claimed = instance::claim(settings);
+        if claimed.is_some() || std::time::Instant::now() >= until {
+            return claimed;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// The arguments of the program started again: the settings file `named`, the language of
+/// `args`, this program's own; an import (`--import-registry`) is not made again.
+fn arguments_again(named: Option<&Path>, args: &[String]) -> Vec<std::ffi::OsString> {
+    let mut again = Vec::new();
+    if let Some(file) = named {
+        // (the program may have been started in another folder)
+        again.push("--config".into());
+        again.push(std::path::absolute(file).unwrap_or_else(|_| file.into()).into());
+    }
+    if let Some(i) = args.iter().position(|a| a == "--lang") {
+        again.extend(args[i..].iter().take(2).map(Into::into));
+    }
+    again
+}
+
+/// Starts the program again ([`arguments_again`]); it goes on by itself.
+fn start_again(named: Option<&Path>, args: &[String]) {
+    let exe = match std::env::current_exe() {
+        Ok(e) => e,
+        Err(e) => {
+            crate::log::error(format_args!("the program does not start again: {e}"));
+            return;
+        }
+    };
+    let bundle = exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app"));
+    let mut program = match (bundle, update::install()) {
+        (Some(app), _) if cfg!(target_os = "macos") => {
+            let mut open = std::process::Command::new("/usr/bin/open");
+            open.arg("-n").arg(app).arg("--args");
+            open
+        }
+        (_, Some(update::Install::AppImage(file))) => std::process::Command::new(file),
+        _ => std::process::Command::new(&exe),
+    };
+    program.args(arguments_again(named, args));
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut program, 0);
+    if let Err(e) = program.spawn() {
+        crate::log::error(format_args!("the program does not start again: {e}"));
+    }
 }
 
 /// The program while its event loop runs: the splash screen, the start with the core and the
@@ -1310,6 +1394,18 @@ fn separate_core(
 mod tests {
     use super::*;
     use crate::link::ConnectError;
+
+    #[test]
+    fn started_again_on_the_same_settings_without_the_import() {
+        let args = ["paxon", "--import-registry", "--lang", "EN", "--config", "x.toml"];
+        let args = args.map(String::from);
+        let again = arguments_again(Some(Path::new("x.toml")), &args);
+        assert_eq!(again.len(), 4);
+        assert!(again[0] == "--config" && Path::new(&again[1]).is_absolute());
+        assert!(again[1].to_string_lossy().ends_with("x.toml"));
+        assert_eq!(again[2..], ["--lang", "EN"]);
+        assert!(arguments_again(None, &args[..2]).is_empty());
+    }
 
     #[test]
     fn the_message_says_which_side_to_update() {

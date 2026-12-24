@@ -29,6 +29,8 @@ dirs.workspace = true
 # what the installation of the Linux packages says (packages.rs)
 tempname.workspace = true
 getrandom.workspace = true
+# ZIP archives (archive.rs)
+flate2.workspace = true
 serde = { workspace = true, features = ["derive"] }
 toml = "1"
 # The link to a relay (relay.rs): its protocol without the server, WebSockets over TLS with

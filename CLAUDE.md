@@ -106,7 +106,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   kept in `<stem>-push.toml`; encrypted with a key derived from the client's, handed to the relay
   as `ToRelay::Notify`; Paxon Remote decrypts and words them natively); `access` the access
   line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
-  client on another computer asks for (`<stem>-uploads`, emptied at every start); `upgrade`
+  client on another computer asks for (`<stem>-uploads`, emptied at every start); `backup`
+  File › Backup and `--backup`/`--restore`/`--diagnosis` (a ZIP file, `archive`; a new file with
+  a password or key must be taken out or left out there; what is put back waits as
+  `<stem>-restore.zip` for the window's next start, `apply_staged`); `upgrade`
   the core updated on a client's request (`proto::upgrade`, fixed like the brake): the
   packages' helper (`--apply-update`, root through `paxon-core-update.path`, Windows service
   `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace

@@ -4,6 +4,7 @@
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
 //! paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
+//! paxon-core [--config FILE] --backup FILE | --restore FILE | --diagnosis FILE
 //! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
 //! ```
 //!
@@ -41,6 +42,9 @@ const USAGE: &str = "\
 usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
        paxon-core [--config FILE] --add-client NAME [--qr] | --remove-client NAME | --clients
        paxon-core [--config FILE] --relay URL|off
+       paxon-core [--config FILE] --backup FILE [--with-texts] [--with-keys]
+       paxon-core [--config FILE] --restore FILE [--with-keys]
+       paxon-core [--config FILE] --diagnosis FILE
        paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
                   [--take-data FILE]
        paxon-core --uninstall-service | --service-status [--system|--user]
@@ -58,6 +62,15 @@ struct Args {
     list_clients: bool,
     /// `--qr`: the access line of a new client as a QR code too.
     qr: bool,
+    /// `--backup FILE`, `--restore FILE`, `--diagnosis FILE` ([`crate::backup`]).
+    backup: Option<PathBuf>,
+    restore: Option<PathBuf>,
+    diagnosis: Option<PathBuf>,
+    /// `--with-texts`: the backup with the text of the channels.
+    with_texts: bool,
+    /// `--with-keys`: the backup with the passwords and keys, encrypted with a password asked
+    /// for; the keys for other computers and the relay put back too.
+    with_keys: bool,
     /// `--relay URL|off`: the relay set in the settings.
     relay: Option<String>,
     version: bool,
@@ -104,6 +117,11 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--clients" => a.list_clients = true,
             "--qr" => a.qr = true,
             "--relay" => a.relay = Some(value("--relay")?),
+            "--backup" => a.backup = Some(value("--backup")?.into()),
+            "--restore" => a.restore = Some(value("--restore")?.into()),
+            "--diagnosis" => a.diagnosis = Some(value("--diagnosis")?.into()),
+            "--with-texts" => a.with_texts = true,
+            "--with-keys" => a.with_keys = true,
             "--version" => a.version = true,
             "--service" => a.service = true,
             "--install-service" => a.manage = Some(Manage::Install),
@@ -234,6 +252,9 @@ pub fn exit_code() -> u8 {
         let program = std::env::current_exe().map_err(|e| e.to_string());
         return said(program.and_then(|p| crate::aside::come_back(&p, &path)));
     }
+    if args.backup.is_some() || args.restore.is_some() || args.diagnosis.is_some() {
+        return said(backup(&args, &path));
+    }
     // a core started by a window tells it why it did not start (`failed`)
     let mut told = None;
     let result = if let Some(url) = &args.relay {
@@ -264,6 +285,59 @@ pub fn exit_code() -> u8 {
             FAILURE
         }
     }
+}
+
+/// `--backup`, `--restore`, `--diagnosis`.
+fn backup(args: &Args, settings: &Path) -> Result<(), String> {
+    use crate::backup::{self, Backup, Choice};
+    let write = |file: &Path, bytes: &[u8]| {
+        backup::save(file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        println!("{}", file.display());
+        Ok(())
+    };
+    if let Some(file) = &args.diagnosis {
+        return write(file, &backup::diagnosis(settings, "made by paxon-core")?);
+    }
+    if let Some(file) = &args.backup {
+        let password = if args.with_keys {
+            let p = ask_password("password for the passwords and keys in the backup: ")?;
+            if p.is_empty() {
+                return Err("no password: the passwords and keys go only encrypted".into());
+            }
+            Some(p)
+        } else {
+            None
+        };
+        return write(file, &backup::make(settings, args.with_texts, password.as_deref())?);
+    }
+    let Some(file) = &args.restore else { return Ok(()) };
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut b = Backup::read(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    if b.locked() {
+        let p = ask_password("password of the backup (none: without its passwords and keys): ")?;
+        if !p.is_empty() && !b.unlock(&p) {
+            return Err("not the password of this backup; nothing changed".into());
+        }
+    }
+    if let Some(running) = core_lock::running(settings) {
+        return Err(format!(
+            "a core runs with these settings (process {}): end it first",
+            running.pid
+        ));
+    }
+    let all = Choice { settings: true, stations: true, journals: true, keys: args.with_keys };
+    let kept = backup::restore(settings, &b, all)?;
+    println!("restored: {}, made {} by {}", file.display(), b.manifest.made, b.manifest.version);
+    println!("what was there before: {}", kept.display());
+    Ok(())
+}
+
+/// A line from the console (shown as it is typed) or from a pipe.
+fn ask_password(question: &str) -> Result<String, String> {
+    eprint!("{question}");
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+    Ok(line.trim_end_matches(['\r', '\n']).to_string())
 }
 
 /// `--add-client`, `--remove-client`, `--clients`.

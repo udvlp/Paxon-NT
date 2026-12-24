@@ -4,6 +4,7 @@
 
 use super::testing::*;
 
+mod backup;
 mod beacon;
 mod connect_dialog;
 mod core_connection;

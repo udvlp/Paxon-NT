@@ -250,9 +250,9 @@ in der Registry. Beim ersten Start unter Windows übernimmt Paxon NT die Einstel
 installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`.
 `paxon.toml` enthält die Einstellungen des Cores (Rufzeichen, Geräte, Kanäle, Texte, Ordner);
 die des Fensters (Darstellung, Klänge, Benachrichtigungen, Startbild, Update-Prüfung) stehen
-daneben in `client.toml`. Was das Programm während des Laufs für sich festhält, steht in `state.toml` (die
-über einen Neustart gehaltenen Verbindungen) und `client.state.toml` (Fensterpositionen, die
-Listen der zuletzt benutzten Einträge). Das erste Speichern einer `paxon.toml` einer früheren
+daneben in `client.toml`. Was das Programm während des Laufs für sich festhält, steht in
+`state.toml` (die über einen Neustart gehaltenen Verbindungen) und `client.state.toml`
+(Fensterpositionen, die Listen der zuletzt benutzten Einträge). Das erste Speichern einer `paxon.toml` einer früheren
 Version verschiebt die Werte des Fensters in die neuen Dateien und behält die alte Datei als
 `paxon.toml.bak`. Eine andere Einstellungsdatei (`--config test.toml`) hat ihre eigene
 `test.state.toml`, `test.client.toml` und `test.client.state.toml`. Kommandozeile:
@@ -279,6 +279,30 @@ kennt keine: Dort nimmt Paxon NT wie GTK- und Qt-Programme die Schriftauflösung
 der Desktop setzt (120 sind 125 %, 192 sind 200 %), und ohne sie 100 %.
 `WINIT_X11_SCALE_FACTOR` setzt den Faktor direkt (`2`), `randr` nimmt ihn aus der Größe des
 Monitors. Das Protokoll `paxon.log` nennt die Skalierung und woher sie kommt.
+
+### Sicherung, Umzug, Diagnose
+
+Datei › Sicherung legt die Einstellungen, die Stationsdatenbank, eigene Klänge, die
+PGP-Schlüssel der Stationen und auf Wunsch die Texte der Kanäle in eine ZIP-Datei. Passwörter
+und Schlüssel kommen nur mit einem eigenen Passwort verschlüsselt hinein (AES-256-GCM, der
+Schlüssel mit PBKDF2 aus dem Passwort), sonst bleiben sie weg. Einspielen zeigt zuerst, was die
+Sicherung enthält, und fragt, was davon übernommen wird. Danach beendet sich Paxon, startet neu
+und setzt es ein; der Stand davor bleibt mit seinen Passwörtern im Ordner `Backups` neben den
+Einstellungen und lässt sich genauso wieder einspielen. Die Zugangsschlüssel anderer Rechner und
+der Schlüssel für das Relay sind eine eigene Auswahl: Übernimm sie nur, wenn der Rechner den
+alten ersetzt, denn zwei Cores mit demselben Schlüssel stören sich am Relay.
+
+Das Diagnosepaket enthält die Protokolle, die Versionen, Namen und Größen der Dateien von Paxon
+und die Einstellungen ohne Passwörter und Schlüssel; Rufzeichen und Adressen stehen darin.
+
+Ohne Fenster und für einen Dienst (seine Einstellungsdatei mit `--config`, für `--restore` der
+Core beendet; das Passwort wird von der Konsole gelesen):
+
+```
+paxon-core [--config <paxon.toml>] --backup <datei.zip> [--with-texts] [--with-keys]
+paxon-core [--config <paxon.toml>] --restore <datei.zip> [--with-keys]
+paxon-core [--config <paxon.toml>] --diagnosis <datei.zip>
+```
 
 ### Fenster und Core
 

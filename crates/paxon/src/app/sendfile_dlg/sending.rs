@@ -43,7 +43,7 @@ fn zipped(name: &str, data: &[u8], time: Option<SystemTime>) -> Option<(String, 
     let time = time
         .and_then(|t| jiff::ZonedDateTime::try_from(t).ok())
         .unwrap_or_else(jiff::ZonedDateTime::now);
-    let zip = crate::zip::pack(name, data, time.datetime())?;
+    let zip = paxon_core::archive::pack(name, data, time.datetime())?;
     let name = Path::new(name).with_extension("zip");
     Some((name.to_string_lossy().into_owned(), zip.into()))
 }
@@ -127,7 +127,8 @@ impl App {
                 },
             };
             let path = entry.path.to_string_lossy().to_string();
-            let zip = run.zip && entry.parts.is_none() && entry.size <= crate::zip::MAX_SIZE;
+            let zip =
+                run.zip && entry.parts.is_none() && entry.size <= paxon_core::archive::MAX_SIZE;
             // made by the program: nothing to open
             if let Some(m) = d.made.get(&path).cloned() {
                 let opts = run.opts.clone();

@@ -35,6 +35,7 @@ pub mod id {
     /// The monitor's menu: the connection of the frame at the caret.
     pub const FOLLOW_THIS: &str = "follow_this";
     pub const RECORD_MONITOR: &str = "record_monitor";
+    pub const BACKUP: &str = "backup";
     pub const EXIT: &str = "exit";
     pub const CORE_CONNECTION: &str = "core_connection";
     pub const REMOTE_ACCESS: &str = "remote_access";
@@ -135,6 +136,7 @@ pub mod id {
     pub const LINK_INSPECTOR_ITEM: &str = "link_inspector_item";
     pub const FOLLOW_CONNECTION_ITEM: &str = "follow_connection_item";
     pub const RECORD_MONITOR_ITEM: &str = "record_monitor_item";
+    pub const BACKUP_ITEM: &str = "backup_item";
     pub const VIEW_MENU: &str = "view_menu";
     pub const DEVICE_STATUS_ITEM: &str = "device_status_item";
     pub const TOOLBAR_MENU: &str = "toolbar_menu";
@@ -280,6 +282,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::FOLLOW_CONNECTION, tr(t::FOLLOW_CONNECTION)),
                 action(id::FOLLOW_THIS, tr(t::FOLLOW_CONNECTION)),
                 action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
+                action(id::BACKUP, tr(t::BACKUP)),
                 action(id::EXIT, tr(t::EXIT)),
                 action(id::CORE_CONNECTION, tr(t::CORE_CONNECTION)),
                 action(id::REMOTE_ACCESS, tr(t::REMOTE_ACCESS)),
@@ -601,6 +604,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     visible: false,
                                     action: Some(id::CORE_FILES.into()),
                                     ..item(id::CORE_FILES_ITEM, tr(t::CORE_FILES))
+                                },
+                                MenuItem {
+                                    action: Some(id::BACKUP.into()),
+                                    ..item(id::BACKUP_ITEM, tr(t::BACKUP))
                                 },
                                 separator(id::FILE_SEPARATOR_2),
                                 MenuItem {

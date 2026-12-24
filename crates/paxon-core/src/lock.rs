@@ -193,7 +193,7 @@ impl Drop for CoreLock {
 }
 
 /// Opens (creating) a file only its user may read and write; `truncate` empties it.
-fn open_private(path: &Path, truncate: bool) -> io::Result<File> {
+pub(crate) fn open_private(path: &Path, truncate: bool) -> io::Result<File> {
     let mut o = OpenOptions::new();
     o.read(true).write(true).create(true).truncate(truncate);
     #[cfg(unix)]

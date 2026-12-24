@@ -4,7 +4,9 @@
 //! No windows: it runs headless.
 
 pub mod access;
+pub mod archive;
 pub mod aside;
+pub mod backup;
 pub mod cli;
 pub mod clients;
 pub mod core_link;
