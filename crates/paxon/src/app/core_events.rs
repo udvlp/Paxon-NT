@@ -139,6 +139,7 @@ impl App {
             }
         }
         self.files_lost(cx, &text);
+        self.node_view_lost();
     }
 
     /// A change for the core that did not go (no connection): the window says so; once the
@@ -266,6 +267,7 @@ impl App {
                     self.heard_told(cx, revision, stations)
                 }
                 CoreEvent::Beacon { state } => self.beacon_told(cx, state),
+                CoreEvent::NodeState { request, state } => self.node_told(cx, request, *state),
                 CoreEvent::Frames { request, last, frames } => {
                     self.follow_told(cx, request, last, &frames);
                     self.frames_told(cx, request, last, frames)

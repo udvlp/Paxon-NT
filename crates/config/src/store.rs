@@ -386,7 +386,8 @@ fn device_id(kind: &DeviceKind) -> String {
         DeviceKind::HostmodeSerial(h) => h.port.clone(),
         DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
         DeviceKind::Soundmodem(s) => s.input.clone(),
-        DeviceKind::Flexnet => String::new(),
+        // (there is only one of each)
+        DeviceKind::Flexnet | DeviceKind::Node(_) => String::new(),
     }
 }
 

@@ -435,8 +435,7 @@ pub fn core_settings_for_ports(c: &Config, numbers: &[PortId]) -> Settings {
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
 /// (AXUDP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
-/// AATiS satellite modes: measured), and the AX.25 version (AXUDP connects with AX.25 2.2
-/// unless the text sets @V). None for devices without them.
+/// AATiS satellite modes: measured). None for devices without them.
 pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
     use ax25::AirTime;
     use devices::pr430::Mode;
@@ -463,19 +462,7 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
         _ => return None,
     };
-    let p = ax25::Params::parse(text);
-    let version = match kind {
-        DeviceKind::Axudp(_) => p.version.or(Some(default_ax25_version(true))),
-        _ => p.version,
-    };
-    Some(ax25::Params { air, version, ..p })
-}
-
-/// The AX.25 version of a frame port whose parameters set none (@V): AXUDP connects with
-/// SABME, radio ports with SABM and accept 2.2 (the engine's default, so their parameters
-/// keep none).
-pub fn default_ax25_version(axudp: bool) -> ax25::Version {
-    if axudp { ax25::Version::Connect } else { ax25::Version::Accept }
+    Some(ax25::Params { air, ..ax25::Params::parse(text) })
 }
 
 /// A device of the settings as a frame port; None for the link-port kinds (FlexNet,
@@ -624,7 +611,8 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 }),
             ))
         }
-        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => None,
+        // (the core has the node itself)
+        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
     }
 }
 
@@ -831,17 +819,19 @@ mod tests {
     }
 
     #[test]
-    fn axudp_connects_with_ax25_2_2_unless_the_text_says_otherwise() {
+    fn ports_connect_with_ax25_2_2_only_if_the_text_says_so() {
         use ax25::Version;
         use config::{AxudpSettings, TncSettings};
         let version = |k: DeviceKind| ax25_params(&k).unwrap().ax25_version();
-        assert_eq!(version(DeviceKind::Axudp(AxudpSettings::default())), Version::Connect);
+        assert_eq!(version(DeviceKind::Axudp(AxudpSettings::default())), Version::Accept);
         assert_eq!(version(DeviceKind::Kiss(TncSettings::default())), Version::Accept);
-        let parameters = format!("{}\n@V 0", config::DEFAULT_AX25_PARAMETERS);
-        let axudp = AxudpSettings { parameters: parameters.clone(), ..Default::default() };
-        assert_eq!(version(DeviceKind::Axudp(axudp)), Version::V20);
-        let kiss = TncSettings { parameters, ..Default::default() };
-        assert_eq!(version(DeviceKind::Kiss(kiss)), Version::V20);
+        for (line, v) in [("@V 0", Version::V20), ("@V 2", Version::Connect)] {
+            let parameters = format!("{}\n{line}", config::DEFAULT_AX25_PARAMETERS);
+            let axudp = AxudpSettings { parameters: parameters.clone(), ..Default::default() };
+            assert_eq!(version(DeviceKind::Axudp(axudp)), v);
+            let kiss = TncSettings { parameters, ..Default::default() };
+            assert_eq!(version(DeviceKind::Kiss(kiss)), v);
+        }
     }
 
     #[test]

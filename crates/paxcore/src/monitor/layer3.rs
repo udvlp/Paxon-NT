@@ -74,7 +74,9 @@ fn nodes(info: &[u8]) -> Option<Vec<u8>> {
 
 /// A frame between two nodes: from where to where, and what the circuit does.
 fn netrom(info: &[u8], binary: bool) -> Option<Vec<u8>> {
-    // (0xFF in front: routing information of INP3)
+    if let Some(info) = info.strip_prefix(&[0xFF]) {
+        return routes(info);
+    }
     let (src, dest) = (shifted_call(info)?, shifted_call(info.get(7..)?)?);
     let &[ttl, index, id, tx, rx, op, ref data @ ..] = info.get(14..)? else { return None };
     let circuit = format!("{index:02X}/{id:02X}");
@@ -128,6 +130,36 @@ fn netrom(info: &[u8], binary: bool) -> Option<Vec<u8>> {
         }
     }
     Some(text)
+}
+
+/// Routing information of INP3: a line for each node with the hops and the time to it.
+fn routes(mut info: &[u8]) -> Option<Vec<u8>> {
+    let mut text = String::from("ROUTES");
+    while !info.is_empty() {
+        let call = shifted_call(info)?;
+        let (&[hops, high, low], mut rest) = info.get(7..)?.split_first_chunk()?;
+        let mut name = String::new();
+        // options: length with itself, type, data; 0 ends them
+        loop {
+            let (&len, _) = rest.split_first()?;
+            if len == 0 {
+                break;
+            }
+            let (option, after) = rest.split_at_checked(usize::from(len))?;
+            if option.get(1)? == &0 {
+                let letters = option[2..].iter().filter(|b| b.is_ascii_graphic());
+                name = letters.map(|b| char::from(*b)).collect();
+            }
+            rest = after;
+        }
+        info = &rest[1..];
+        let time = match u16::from_be_bytes([high, low]) {
+            60_000.. => "-".to_string(),
+            t => format!("{}.{:02}s", t / 100, t % 100),
+        };
+        text.push_str(&format!("\r{} H{hops} {time}", node(&name, &call)));
+    }
+    Some(text.into_bytes())
 }
 
 /// A message between FlexNet nodes: lines of ASCII, shown as they are but for the list of
@@ -224,6 +256,22 @@ mod tests {
         );
         assert_eq!(text(PID_NETROM, true, b"\xFFabc"), None);
         assert_eq!(text(PID_NETROM, true, b"Hallo"), None);
+    }
+
+    #[test]
+    fn inp3_routes() {
+        let rif = |s: &[u8]| text(PID_NETROM, false, &[b"\xFF", s].concat());
+        let near = [call("DB0BBB", 2), vec![1, 0, 120, 5, 0], b"BBB".to_vec(), vec![0]].concat();
+        let lost = [call("DB0CCC", 0), vec![30, 0xEA, 0x60, 3, 9, 1, 0]].concat();
+        assert_eq!(
+            rif(&[near.clone(), lost].concat()).unwrap(),
+            "ROUTES\rBBB:DB0BBB-2 H1 1.20s\rDB0CCC H30 -"
+        );
+        for n in 1..near.len() {
+            assert_eq!(rif(&near[..n]), None, "{n}");
+        }
+        // an option of a length that cannot be
+        assert_eq!(rif(&[call("DB0BBB", 2), vec![1, 0, 120, 1, 0]].concat()), None);
     }
 
     #[test]

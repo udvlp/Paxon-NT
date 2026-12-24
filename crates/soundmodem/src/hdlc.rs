@@ -6,6 +6,8 @@
 pub const MAX_FRAME: usize = 1024;
 /// The fewest bytes of a frame with its FCS: two addresses, the control byte and the FCS.
 pub const MIN_FRAME: usize = 17;
+/// The same with a short header of FlexNet.
+const MIN_SHORT: usize = 10;
 
 /// The FCS register over `data`: CRC-CCITT reflected (polynomial 0x8408), starting at 0xFFFF.
 fn crc(data: &[u8]) -> u16 {
@@ -119,6 +121,13 @@ pub(crate) enum End {
     Damaged(u32),
 }
 
+/// Whether `frame` (with FCS) may be one. With bit 0 of the second byte set, which is 0 in a
+/// call, it has the short header FlexNet nodes agree on: 7 bytes instead of the addresses.
+fn is_long_enough(frame: &[u8]) -> bool {
+    let short = frame.get(1).is_some_and(|b| b & 1 != 0);
+    frame.len() >= if short { MIN_SHORT } else { MIN_FRAME }
+}
+
 /// Whether `frame` starts with the addresses of an AX.25 frame: two calls of capital letters,
 /// digits and blanks. Noise between two flags does not.
 pub(crate) fn has_addresses(frame: &[u8]) -> bool {
@@ -159,7 +168,7 @@ impl Deframer {
                 // a flag; its first seven bits went into the byte: a frame that ends on a
                 // byte boundary has seven bits of the next byte now
                 let open = self.open;
-                let done = open && self.nbits == 7 && self.frame.len() >= MIN_FRAME;
+                let done = open && self.nbits == 7 && is_long_enough(&self.frame);
                 let frame = std::mem::take(&mut self.frame);
                 let bits = std::mem::take(&mut self.bits);
                 self.open = true;
@@ -230,6 +239,17 @@ mod tests {
     fn deframe(bits: &[bool]) -> Vec<Vec<u8>> {
         let mut d = Deframer::default();
         bits.iter().filter_map(|&b| d.push(b)).collect()
+    }
+
+    #[test]
+    fn a_frame_with_the_short_header() {
+        // number and command bit with bit 0 set, five bytes of the call, RR; without that bit
+        // it is too short
+        for (second, passes) in [(0x07, true), (0x06, false)] {
+            let f = vec![0x00, second, 0x92, 0x24, 0x21, 0x86, 0x13, 0x01];
+            let got = deframe(&encode(std::slice::from_ref(&f), 2, 1));
+            assert_eq!(got, if passes { vec![f] } else { Vec::new() });
+        }
     }
 
     #[test]

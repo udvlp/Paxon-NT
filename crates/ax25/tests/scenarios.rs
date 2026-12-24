@@ -100,6 +100,9 @@ impl Side {
                 EventKind::ConnectRequest => self.requests += 1,
                 EventKind::Data(d) => self.received.extend_from_slice(&d),
                 EventKind::Monitor { .. } => {}
+                EventKind::NodeIncoming { .. }
+                | EventKind::NodeData { .. }
+                | EventKind::NodeDigipeat(_) => panic!("no node here"),
             }
         }
     }
@@ -1834,6 +1837,26 @@ fn an_i_frame_poll_with_nothing_outstanding_is_acknowledged() {
 }
 
 #[test]
+fn an_i_frame_polls_only_if_it_is_the_last_one() {
+    // LinBPQ would keep the older one and take it for a new one eight frames later
+    let mut s = connected_b(ax25::AirTime::Off);
+    for text in [b"one", b"two"] {
+        assert!(s.b.engine.send_data(s.b.handle, text));
+    }
+    assert_eq!(i_frames_of_b(&mut s), [0, 1]);
+    poll_of_b(&mut s);
+    // the final acknowledges the first: the second is the last one
+    input_ctl(&mut s, 0x31, false);
+    assert_eq!(i_frames_of_b(&mut s), [1]);
+    s.b.engine.advance(1000);
+    let f = sent_by_b(&mut s);
+    assert!(
+        f.len() == 1 && f[0].kind() == FrameKind::I && f[0].pf && f[0].ns() == Some(1),
+        "{f:?}"
+    );
+}
+
+#[test]
 fn a_ui_poll_in_frame_reject_gets_the_frmr() {
     let mut s = connected_b(ax25::AirTime::Off);
     // an unknown U frame (not XID, which leaves the link as it is)
@@ -2542,6 +2565,22 @@ fn sabme_falls_back_to_sabm() {
     s.run_until(3000);
     assert_eq!(s.b.incoming, 2, "SABME and SABM");
     assert_eq!(s.a.reason, Some(Reason::Busy));
+    // DISC, as (X)NET answers while it connects itself: DM, then SABM
+    let mut a = new_engine(CALL_A, connect_params());
+    a.connect(CALL_A, CALL_B).unwrap();
+    a.take_outbox();
+    let from_b = |ctl| Frame {
+        src: Callsign::parse(CALL_B).unwrap(),
+        dest: Callsign::parse(CALL_A).unwrap(),
+        ..frame_a_to_b(ctl, true)
+    };
+    for expected in [vec![FrameKind::DM, FrameKind::SABM], vec![FrameKind::DM]] {
+        a.input(&from_b(0x53).encode());
+        a.process();
+        let kinds: Vec<_> =
+            a.take_outbox().iter().map(|f| Frame::decode(f).unwrap().kind()).collect();
+        assert_eq!(kinds, expected);
+    }
     // no answer: SABME twice, then SABM
     let mut a = new_engine(CALL_A, connect_params());
     a.connect(CALL_A, CALL_B).unwrap();

@@ -1,0 +1,758 @@
+//! PaxNet, the node (digipeater) of the core, as it names itself to other stations: takes
+//! connects to its own calls and through them, on every frame port. No I/O, no clock and no UI:
+//! the core hands it what happened on its links as [`Input`]s with the time and does what it
+//! asks for in [`Action`]s.
+//!
+//! A connect through the node becomes two links, each acknowledged on its own: the near one to
+//! the caller, under the call of the destination, and the far one to the destination, under the
+//! call of the caller. The caller gets its answer only when the destination has given one, so an
+//! incoming link waits for [`Action::Accept`] or [`Action::Refuse`] as long as that takes. Both
+//! links are coupled then: what comes on one goes out on the other, with its PID, and a link
+//! whose partner does not keep up is held (RNR).
+//!
+//! A connect to a call of the node itself leads to its prompt (`session`), from where a
+//! visitor connects onwards; this makes the same pair of links.
+//!
+//! The program the node runs in is a port as well ([`Port::PROGRAM`]): its operator connects to
+//! and through the node over it, and connects through the node to an own call of the program end
+//! there.
+//!
+//! A frame that belongs to no link (UI above all) is repeated on the port where the next
+//! station of its path is.
+//!
+//! With other nodes it exchanges what they reach, over one link per neighbour (`neighbours`):
+//! `flexnet` is the protocol of FlexNet and (X)NET, `netrom` NET/ROM with INP3. Connections
+//! over NET/ROM are no links of a port but circuits: to the rest of the node they are links on
+//! [`Port::NETROM`].
+
+mod commands;
+mod config;
+mod find;
+mod flexnet;
+mod heard;
+mod neighbours;
+mod netrom;
+mod route;
+mod session;
+mod state;
+mod sysop;
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use ax25::{Callsign, Digi, Frame, PID_TEXT, Reason};
+use jiff::civil::DateTime;
+
+pub use config::{Beacon, Config, Link as LinkConfig, LinkKind, PortConfig, Rule, Way};
+use flexnet::FlexNet;
+pub use flexnet::LinkOption;
+use heard::HeardList;
+use neighbours::Trunk;
+use netrom::NetRom;
+use session::Session;
+pub use state::{CIRCUIT, Net, NodeDestination, NodeNeighbour, NodeVisitor, TrunkState};
+pub use sysop::MIN_PASSWORD;
+
+/// A frame port, by the number the core gives it, or the program itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Port(pub u32);
+
+impl Port {
+    /// The program the node runs in: its operator, and connects to its own calls.
+    pub const PROGRAM: Port = Port(u32::MAX);
+    /// Connections over NET/ROM, wherever they come from.
+    pub const NETROM: Port = Port(u32::MAX - 1);
+}
+
+/// A node next to this one: the port and its call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Neighbour {
+    pub port: Port,
+    pub call: Callsign,
+}
+
+/// A link of the node on any port ([`Node::new_link`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct LinkId(u64);
+
+/// The time of a call.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Clock {
+    /// A clock that only goes forward.
+    pub ms: u64,
+    /// Date and time of day, for users.
+    pub wall: DateTime,
+}
+
+/// What happened, from the core.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Input {
+    /// A station (`peer`) connects to the node or, with a call as `my` that is not the node's,
+    /// to another station through it. `via`: the way back to `peer`, as
+    /// [`EventKind::NodeIncoming`](ax25::EventKind::NodeIncoming) has it. Answer with
+    /// [`Action::Accept`] or [`Action::Refuse`].
+    Incoming { link: LinkId, port: Port, my: Callsign, peer: Callsign, via: Vec<Digi> },
+    /// A link of [`Action::Connect`] is up.
+    Up { link: LinkId },
+    /// The link has ended, or could not be set up: its number means nothing any more.
+    Down { link: LinkId, reason: Reason },
+    /// The link has been set up again (SABM on the link): data may have been lost.
+    Reset { link: LinkId },
+    /// An I frame.
+    Data { link: LinkId, pid: u8, data: Vec<u8> },
+    /// The link takes this many I frames now; told when it changes, first when the link is up,
+    /// and after every [`Action::Send`].
+    Room { link: LinkId, frames: usize },
+    /// A frame received on the port, whatever it is.
+    Heard { port: Port, frame: Frame },
+    /// A frame sent on the port, whoever sent it.
+    Sent { port: Port, frame: Frame },
+    /// A frame that names the node as the next digipeater and belongs to none of its links:
+    /// as received (without FCS), marked as repeated by the node.
+    Digipeat { port: Port, frame: Vec<u8> },
+}
+
+/// What the core is to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Sets up a link (`link`: a new one, [`Node::new_link`]) under the call `my`, which may be
+    /// another station's; the digipeaters of `via` up to the node are marked as repeated.
+    /// [`Input::Up`] or [`Input::Down`] follows.
+    Connect { link: LinkId, port: Port, my: Callsign, peer: Callsign, via: Vec<Digi> },
+    /// Takes an incoming link: the caller gets its UA.
+    Accept { link: LinkId },
+    /// Turns an incoming link away (DM); its number means nothing any more.
+    Refuse { link: LinkId },
+    /// One I frame; 256 bytes at most. Text (PID 0xF0) may arrive in shorter frames.
+    Send { link: LinkId, pid: u8, data: Vec<u8> },
+    /// The I frames the node takes from the link at a time; 0: the station gets an RNR once it
+    /// has sent more. Until told the core gives a link the room of a channel.
+    SetRoom { link: LinkId, frames: usize },
+    /// Ends the link, `after_data`: when everything has been sent. [`Input::Down`] follows; an
+    /// incoming link not accepted yet is refused.
+    Disconnect { link: LinkId, after_data: bool },
+    /// Sends a frame without a link (without FCS): UI, or one to repeat.
+    SendFrame { port: Port, frame: Vec<u8> },
+    /// The neighbours on the port with which header compression is agreed, all of them.
+    Compression { port: Port, calls: Vec<Callsign> },
+    /// A station has answered the question for the password of the sysop: for the log.
+    Login { port: Port, peer: Callsign, right: bool },
+}
+
+/// I frames of one link that wait for the other at most: then its station is held.
+const QUEUE: usize = 8;
+/// Times the protocols are asked for what is due in one call.
+const MAX_POLLS: usize = 5;
+/// Connects the node takes at a time.
+const MAX_CONNECTS: usize = 100;
+/// The first beacons go out so long after the start, each then in its own time.
+const FIRST_BEACON: u64 = 60_000;
+
+/// What a link is to the node.
+#[derive(Debug)]
+enum Role {
+    /// From a caller to another station.
+    Near,
+    /// To the station somebody connects to through the node.
+    Far,
+    /// A visitor at the prompt, also while connected onwards from there.
+    Session(Session),
+    /// Between this node and a neighbour.
+    Trunk(Neighbour),
+    /// Was one of these; the neighbour has set up another.
+    Gone,
+}
+
+impl Role {
+    /// Of a station that has connected to the node, or through it.
+    fn is_incoming(&self) -> bool {
+        matches!(self, Role::Near | Role::Session(_))
+    }
+}
+
+#[derive(Debug)]
+struct Link {
+    role: Role,
+    port: Port,
+    /// The station.
+    peer: Callsign,
+    /// The digipeaters between the station and the node, from there on.
+    way: Vec<Callsign>,
+    /// The next station on the way to `peer`: `peer` itself or a digipeater.
+    hop: Callsign,
+    /// Accepted, or answered by the station.
+    up: bool,
+    /// What it receives goes to this link, and the other way round.
+    partner: Option<LinkId>,
+    /// I frames the core takes for it now, and at most.
+    room: usize,
+    most: usize,
+    /// What waits for room.
+    out: VecDeque<(u8, Vec<u8>)>,
+    /// The I frames the node takes from it, as told last.
+    takes: usize,
+    /// Something has been put into `out`, or it is to end.
+    touched: bool,
+    /// To be ended once `out` is empty.
+    ending: bool,
+    /// The end has been asked for.
+    ended: bool,
+    since: u64,
+}
+
+impl Link {
+    fn session(&mut self) -> Option<&mut Session> {
+        match &mut self.role {
+            Role::Session(s) => Some(s),
+            _ => None,
+        }
+    }
+}
+
+/// What a port has carried.
+#[derive(Clone, Copy, Debug, Default)]
+struct Traffic {
+    received: (u64, u64),
+    sent: (u64, u64),
+}
+
+/// The node.
+#[derive(Debug, Default)]
+pub struct Node {
+    config: Config,
+    /// The protocols do not know the settings yet.
+    changed: bool,
+    numbers: u64,
+    links: BTreeMap<LinkId, Link>,
+    /// Those of `links` that are circuits of NET/ROM.
+    circuits: BTreeSet<LinkId>,
+    /// What the links are to do, and what of it is for the core.
+    actions: Vec<Action>,
+    out: Vec<Action>,
+    flexnet: FlexNet,
+    netrom: NetRom,
+    trunks: BTreeMap<Neighbour, Trunk>,
+    /// Those of them that are to be set up again at once when they have ended.
+    renewed: BTreeSet<Neighbour>,
+    /// The neighbours header compression is agreed with, as the core knows it.
+    compressed: BTreeMap<Port, BTreeSet<Callsign>>,
+    /// The visitors that wait for the answer to a question for a route, by its number.
+    questions: BTreeMap<u32, LinkId>,
+    question: u32,
+    finds: Vec<find::Find>,
+    /// The state of the random numbers.
+    random: u64,
+    /// The places in the password asked for, until they are answered rightly.
+    challenge: Option<sysop::Places>,
+    /// Stations that have given a wrong password.
+    wrong: BTreeMap<(Port, String), sysop::Wrong>,
+    heard: HeardList,
+    traffic: BTreeMap<Port, Traffic>,
+    /// When each beacon of the settings goes out next.
+    beacons: Vec<u64>,
+    /// The time of the first call.
+    start: Option<u64>,
+    /// Connects taken and turned away since then.
+    taken: u64,
+    refused: u64,
+}
+
+impl Node {
+    /// `seed`: what nobody can guess, for the questions for the password.
+    pub fn new(config: Config, seed: u64) -> Node {
+        Node { config, changed: true, random: seed, ..Node::default() }
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Other settings; the links stay.
+    pub fn set_config(&mut self, config: Config) {
+        if config.beacons != self.config.beacons {
+            self.beacons.clear();
+        }
+        if config.sysop_password != self.config.sysop_password {
+            self.challenge = None;
+        }
+        self.config = config;
+        self.changed = true;
+        let Node { config, heard, .. } = self;
+        heard.retain(|p| config.port(p).is_some());
+    }
+
+    /// The number for a new link: of the core for an incoming one, of the node for its own.
+    pub fn new_link(&mut self) -> LinkId {
+        self.numbers += 1;
+        LinkId(self.numbers)
+    }
+
+    /// Takes what happened at `now`.
+    pub fn input(&mut self, now: Clock, input: Input) {
+        self.begin(now);
+        self.happened(now, input);
+        self.settle(now);
+    }
+
+    /// Before anything else in a call.
+    fn begin(&mut self, now: Clock) {
+        self.start.get_or_insert(now.ms);
+        if std::mem::take(&mut self.changed) {
+            self.configure_protocols(now.ms);
+        }
+    }
+
+    fn happened(&mut self, now: Clock, input: Input) {
+        match input {
+            Input::Incoming { link, port, my, peer, via } => {
+                self.incoming(now, link, port, my, peer, &via)
+            }
+            Input::Up { link } => self.link_up(now, link),
+            Input::Down { link, reason } => self.link_down(now, link, reason),
+            Input::Reset { link } => self.link_reset(now, link),
+            Input::Data { link, pid, data } => self.data(now, link, pid, data),
+            Input::Room { link, frames } => {
+                if let Some(l) = self.links.get_mut(&link) {
+                    l.room = frames;
+                    l.touched = true;
+                }
+                self.trunk_room(now, link);
+            }
+            Input::Heard { port, frame } => {
+                let echo = self.config.calls.contains(&frame.src);
+                if self.config.port(port).is_some() {
+                    let t = &mut self.traffic.entry(port).or_default().received;
+                    *t = (t.0 + 1, t.1 + heard::length(&frame) as u64);
+                    if !echo {
+                        self.heard.take(port, &frame, now);
+                        self.overheard(now, port, &frame);
+                        self.found(&frame, port);
+                    }
+                }
+            }
+            Input::Sent { port, frame } => {
+                let t = &mut self.traffic.entry(port).or_default().sent;
+                *t = (t.0 + 1, t.1 + heard::length(&frame) as u64);
+            }
+            Input::Digipeat { port, frame } => self.repeat(port, frame),
+        }
+    }
+
+    /// Does what is due at `now`. Returns when it wants to be called again at the latest (in
+    /// the ms of the clock).
+    pub fn poll(&mut self, now: Clock) -> Option<u64> {
+        self.begin(now);
+        let beacon = self.run_beacons(now.ms);
+        let idle = self.end_idle(now.ms);
+        let find = self.run_finds(now.ms);
+        self.settle(now);
+        // (what one has for the other may change its time)
+        let mut protocols = [None; 2];
+        for _ in 0..MAX_POLLS {
+            protocols = [self.flexnet.poll(now.ms), self.netrom.poll(now.ms)];
+            if !self.settle(now) {
+                break;
+            }
+            protocols = [Some(now.ms + 1); 2];
+        }
+        [beacon, idle, find].into_iter().chain(protocols).flatten().min()
+    }
+
+    /// What the core is to do, in order.
+    pub fn take_actions(&mut self) -> Vec<Action> {
+        std::mem::take(&mut self.out)
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Links
+
+    fn incoming(
+        &mut self,
+        now: Clock,
+        link: LinkId,
+        port: Port,
+        my: Callsign,
+        peer: Callsign,
+        via: &[Digi],
+    ) {
+        // backwards, behind the node: what is left of the way to `my`; before it: how the
+        // caller has come here
+        let node = via.iter().rposition(|d| d.repeated);
+        let (rest, way) = via.split_at(node.map_or(0, |i| i + 1));
+        let calls = |d: &[Digi]| d.iter().rev().map(|d| d.call).collect::<Vec<_>>();
+        let rest = calls(&rest[..rest.len().saturating_sub(1)]);
+        let way = calls(way);
+        // a frame that has been here before goes round in circles
+        let ours = |c: &Callsign| self.config.calls.contains(c);
+        let looped = way.iter().any(ours) || ours(&peer) || my == peer;
+        if looped {
+            return self.refuse(link);
+        }
+        let mut l = self.link(now, port, peer, Role::Near);
+        l.hop = way.last().copied().unwrap_or(peer);
+        l.way = way;
+        let from = Neighbour { port, call: peer };
+        if ours(&my) && self.is_neighbour(from) {
+            // (one that has found itself is a station like others)
+            if self.is_blocked(port, peer) && !self.in_settings(from) {
+                return self.refuse(link);
+            }
+            return self.take_trunk(now, link, from, l);
+        }
+        if !self.admits(port, peer, &l.way) {
+            return self.refuse(link);
+        }
+        if ours(&my) {
+            l.role = Role::Session(Session::new(now.ms));
+            l.up = true;
+            self.links.insert(link, l);
+            self.taken += 1;
+            self.actions.push(Action::Accept { link });
+            self.greet(link);
+            return;
+        }
+        let fits = |r: &route::Route| r.via.len() + 2 <= ax25::MAX_DIGIS;
+        let Some(to) = self.route(my, &rest).filter(fits) else { return self.refuse(link) };
+        // back to the station it comes from
+        if to.port == port && to.hop(my) == l.hop {
+            return self.refuse(link);
+        }
+        self.links.insert(link, l);
+        self.connect_far(now, link, my, to);
+    }
+
+    fn link(&self, now: Clock, port: Port, peer: Callsign, role: Role) -> Link {
+        Link {
+            role,
+            port,
+            peer,
+            way: Vec::new(),
+            hop: peer,
+            up: false,
+            partner: None,
+            room: 0,
+            most: 0,
+            out: VecDeque::new(),
+            takes: usize::MAX,
+            touched: false,
+            ending: false,
+            ended: false,
+            since: now.ms,
+        }
+    }
+
+    fn refuse(&mut self, link: LinkId) {
+        self.refused += 1;
+        self.links.remove(&link);
+        self.actions.push(Action::Refuse { link });
+    }
+
+    /// The line of the list of blocked stations that is for the station.
+    fn rule(&self, port: Port, peer: Callsign) -> Option<&config::Rule> {
+        let number = self.config.port(port).map(|p| p.number);
+        self.config.blocked.iter().find(|r| {
+            r.port.is_none_or(|n| Some(n) == number) && config::matches(&r.pattern, peer.call())
+        })
+    }
+
+    /// Whether the station may not connect at all.
+    pub(crate) fn is_blocked(&self, port: Port, peer: Callsign) -> bool {
+        self.rule(port, peer).is_some_and(|r| r.connects.unwrap_or(0) == 0)
+    }
+
+    /// Whether the node takes a connect of `peer` on `port` that has come over the stations
+    /// `way`. The program's operator may always.
+    fn admits(&self, port: Port, peer: Callsign, way: &[Callsign]) -> bool {
+        if port == Port::PROGRAM || self.config.call().is_none() {
+            return self.config.call().is_some();
+        }
+        // a port without users: only what neighbours bring
+        let open = match self.config.port(port) {
+            Some(p) => p.users || self.is_brought(port, peer, way),
+            None => port == Port::NETROM,
+        };
+        if !open {
+            return false;
+        }
+        let incoming = || self.links.values().filter(|l| l.role.is_incoming());
+        let of_peer = incoming().filter(|l| l.peer.call() == peer.call()).count();
+        let limit = match self.rule(port, peer) {
+            Some(r) => r.connects.unwrap_or(0) as usize,
+            None if self.config.connects == 0 => usize::MAX,
+            None => self.config.connects as usize,
+        };
+        of_peer < limit && incoming().count() < MAX_CONNECTS
+    }
+
+    /// Sets up the far link for the caller on `near`.
+    fn connect_far(&mut self, now: Clock, near: LinkId, to: Callsign, route: route::Route) {
+        let Some(node) = self.config.call() else { return };
+        let far = self.new_link();
+        let Some(n) = self.links.get_mut(&near) else { return };
+        n.partner = Some(far);
+        let (caller, entry) = (n.peer, n.way.first().copied());
+        // the station sees where the caller has come into the net, and this node
+        let digi = |call, repeated| Digi { call, repeated };
+        let mut via: Vec<Digi> = entry.map(|c| digi(c, true)).into_iter().collect();
+        via.push(digi(node, true));
+        via.extend(route.via.iter().map(|&c| digi(c, false)));
+        let mut l = self.link(now, route.port, to, Role::Far);
+        l.hop = route.hop(to);
+        l.partner = Some(near);
+        self.links.insert(far, l);
+        let port = route.port;
+        self.actions.push(Action::Connect { link: far, port, my: caller, peer: to, via });
+        self.update_room(near);
+    }
+
+    fn link_up(&mut self, now: Clock, link: LinkId) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        l.up = true;
+        l.since = now.ms;
+        if let Role::Trunk(n) = l.role {
+            return self.trunk_up(now, n);
+        }
+        let (peer, partner) = (l.peer, l.partner);
+        // the caller has gone meanwhile
+        let Some((id, near)) = partner.and_then(|p| Some((p, self.links.get_mut(&p)?))) else {
+            return self.end(link, false);
+        };
+        match near.role {
+            Role::Session(_) => self.connected(id, peer),
+            _ => {
+                near.up = true;
+                self.taken += 1;
+                self.actions.push(Action::Accept { link: id });
+            }
+        }
+    }
+
+    fn link_down(&mut self, now: Clock, link: LinkId, reason: Reason) {
+        let Some(l) = self.links.remove(&link) else { return };
+        if let Role::Trunk(n) = l.role {
+            return self.trunk_down(now, n);
+        }
+        let Some(id) = l.partner else { return };
+        let Some(p) = self.links.get_mut(&id) else { return };
+        p.partner = None;
+        // the caller has gone: the other station gets what has come for it so far
+        if !matches!(l.role, Role::Far) {
+            let up = p.up;
+            return self.end(id, up);
+        }
+        let failed = (reason == Reason::LinkFailure).then_some(l.hop);
+        match &p.role {
+            Role::Session(_) => self.back(id, &l, reason),
+            _ if !p.up => self.refuse(id),
+            _ => {
+                if let (Some(hop), Some(node)) = (failed, self.config.call()) {
+                    self.say(id, &format!("\r*** {node}: Link failure with {hop}\r"));
+                }
+                self.end(id, true);
+            }
+        }
+    }
+
+    /// The station has set the link up again and what was under way may be lost: a pair ends, a
+    /// visitor starts at the prompt again.
+    fn link_reset(&mut self, now: Clock, link: LinkId) {
+        let Some(mut l) = self.links.remove(&link) else { return };
+        l.out.clear();
+        l.since = now.ms;
+        let partner = l.partner.take();
+        let session = l.session().map(|s| *s = Session::new(now.ms)).is_some();
+        if let Some(id) = partner {
+            let visitor = self.links.get_mut(&id).is_some_and(|p| {
+                p.partner = None;
+                matches!(p.role, Role::Session(_))
+            });
+            if visitor {
+                self.back(id, &l, Reason::Normal);
+            } else {
+                self.end(id, false);
+            }
+        }
+        let role = &l.role;
+        let trunk = if let Role::Trunk(n) = role { Some(*n) } else { None };
+        self.links.insert(link, l);
+        if let Some(n) = trunk {
+            self.flexnet.restarted(now.ms, n);
+            return self.netrom.restarted(now.ms, n);
+        }
+        if session {
+            self.greet(link);
+        } else {
+            self.end(link, false);
+        }
+    }
+
+    /// Ends a link, `after_data`: with what waits for it. It takes nothing more.
+    fn end(&mut self, link: LinkId, after_data: bool) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        if l.ended {
+            return;
+        }
+        if after_data {
+            l.ending = true;
+            l.touched = true;
+        } else {
+            l.ended = true;
+            l.out.clear();
+            self.actions.push(Action::Disconnect { link, after_data: false });
+        }
+    }
+
+    fn data(&mut self, now: Clock, link: LinkId, pid: u8, data: Vec<u8>) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        if let Role::Trunk(n) = l.role {
+            return self.trunk_data(now, n, pid, &data);
+        }
+        if let Some(s) = l.session() {
+            s.active = now.ms;
+        }
+        let partner = l.partner;
+        let nodes = [neighbours::PID_NETROM, neighbours::PID_FLEXNET];
+        if nodes.contains(&pid) && partner.is_none() && l.session().is_some() {
+            return self.visitor_is_node(now, link, pid, &data);
+        }
+        match partner {
+            Some(p) if self.links.get(&p).is_some_and(|p| p.up) => {
+                self.touch(now, p);
+                self.push(p, pid, data);
+            }
+            // nothing has been promised to the caller of a pair before it is up; a visitor
+            // types ahead
+            _ => self.typed(link, pid, data),
+        }
+    }
+
+    /// What goes to a visitor keeps the link from being idle, too.
+    fn touch(&mut self, now: Clock, link: LinkId) {
+        if let Some(s) = self.links.get_mut(&link).and_then(Link::session) {
+            s.active = now.ms;
+        }
+    }
+
+    /// Text for a link.
+    fn say(&mut self, link: LinkId, text: &str) {
+        self.send_text(link, text.as_bytes());
+    }
+
+    fn send_text(&mut self, link: LinkId, text: &[u8]) {
+        let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending && !l.ended) else { return };
+        let mut text = text;
+        // the lines of an answer go out together
+        if let Some((PID_TEXT, last)) = l.out.back_mut() {
+            let (first, rest) =
+                text.split_at(text.len().min(ax25::MAX_INFO.saturating_sub(last.len())));
+            last.extend_from_slice(first);
+            text = rest;
+        }
+        l.out.extend(text.chunks(ax25::MAX_INFO).map(|t| (PID_TEXT, t.to_vec())));
+        l.touched = true;
+    }
+
+    fn push(&mut self, link: LinkId, pid: u8, data: Vec<u8>) {
+        let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending && !l.ended) else { return };
+        l.out.push_back((pid, data));
+        l.touched = true;
+    }
+
+    /// Hands the core what has been put into the queues of the links.
+    fn flush(&mut self, now: Clock) {
+        loop {
+            let touched = self
+                .links
+                .iter_mut()
+                .filter_map(|(&id, l)| std::mem::take(&mut l.touched).then_some(id));
+            let touched: Vec<_> = touched.collect();
+            if touched.is_empty() {
+                return;
+            }
+            for link in touched {
+                self.flush_link(link);
+                // lines that have waited until their answers have room
+                while self.next_lines(now, link) {
+                    self.flush_link(link);
+                }
+            }
+        }
+    }
+
+    /// Hands the core what it takes for the link, and ends the link once nothing is left.
+    fn flush_link(&mut self, link: LinkId) {
+        let Some(l) = self.links.get_mut(&link).filter(|l| l.up && !l.ended) else { return };
+        while l.room > 0
+            && let Some((pid, data)) = l.out.pop_front()
+        {
+            l.room -= 1;
+            self.actions.push(Action::Send { link, pid, data });
+        }
+        if l.ending && l.out.is_empty() {
+            l.ended = true;
+            self.actions.push(Action::Disconnect { link, after_data: true });
+        }
+        if let Some(p) = l.partner {
+            self.update_room(p);
+        }
+        self.update_room(link);
+    }
+
+    /// Tells the core how much the node takes from a link: as much as the link has room that
+    /// its data goes to; a visitor at the prompt is held while answers wait for it.
+    fn update_room(&mut self, link: LinkId) {
+        let Some(l) = self.links.get(&link).filter(|l| l.up && !l.ending && !l.ended) else {
+            return;
+        };
+        // (between nodes both would hold each other)
+        if matches!(l.role, Role::Trunk(_) | Role::Gone) {
+            return;
+        }
+        let to = l.partner.and_then(|p| self.links.get(&p)).unwrap_or(l);
+        // (and what a visitor has typed ahead)
+        let ahead = if let Role::Session(s) = &l.role { s.ahead.len() } else { 0 };
+        let takes = QUEUE.saturating_sub(to.out.len() + ahead.div_ceil(ax25::MAX_INFO));
+        if l.takes != takes
+            && let Some(l) = self.links.get_mut(&link)
+        {
+            l.takes = takes;
+            self.actions.push(Action::SetRoom { link, frames: takes });
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Beacons
+
+    /// Sends the beacons that are due; the time of the next one.
+    fn run_beacons(&mut self, now: u64) -> Option<u64> {
+        let node = self.config.call()?;
+        let Node { config, beacons, actions, .. } = self;
+        beacons.resize(config.beacons.len(), now + FIRST_BEACON);
+        for (b, next) in config.beacons.iter().zip(beacons.iter_mut()) {
+            if *next > now {
+                continue;
+            }
+            *next = now + u64::from(b.minutes) * 60_000;
+            let frame = Frame {
+                src: node,
+                dest: b.destination,
+                via: b.via.clone(),
+                control: ax25::Unnumbered::Ui.into(),
+                cmd: true,
+                v2: true,
+                pid: PID_TEXT,
+                info: b.text.clone(),
+                ..Frame::default()
+            }
+            .encode();
+            for p in config.ports.iter().filter(|p| b.port.is_none_or(|n| n == p.number)) {
+                actions.push(Action::SendFrame { port: p.port, frame: frame.clone() });
+            }
+        }
+        beacons.iter().min().copied()
+    }
+}
+
+#[cfg(test)]
+mod net_tests;
+#[cfg(test)]
+mod tests;

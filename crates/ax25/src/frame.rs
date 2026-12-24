@@ -182,7 +182,7 @@ impl Control {
 }
 
 /// A station: call (1 to 6 letters and digits) and SSID 0..15.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Callsign {
     /// The characters of the call, filled up with 0 (a call received ends with a character
     /// above the blank).
@@ -333,9 +333,13 @@ pub fn via_to_string(via: &[Digi], marks: bool) -> String {
     s
 }
 
-/// The path reversed (towards the sender), H bits cleared.
+/// The path reversed (towards the sender). A digipeater the frame has passed still has to
+/// repeat the answer; one it has not reached yet counts as passed: the answer starts at the
+/// digipeater whose turn it was (a node, see [`Engine::set_node_calls`]).
+///
+/// [`Engine::set_node_calls`]: crate::Engine::set_node_calls
 pub(crate) fn reverse_path(via: &[Digi]) -> Vec<Digi> {
-    via.iter().rev().map(|d| Digi { call: d.call, repeated: false }).collect()
+    via.iter().rev().map(|d| Digi { call: d.call, repeated: !d.repeated }).collect()
 }
 
 /// Same digipeaters in the same order (H bits ignored).
@@ -398,6 +402,14 @@ pub struct Frame {
 /// The first byte of the control field is that of an I or S frame (with sequence numbers).
 fn is_numbered(ctl: u8) -> bool {
     ctl & 0x01 == 0 || ctl & 0x03 == 0x01
+}
+
+/// Whether a frame received (without FCS) may be one by its length: two addresses and the
+/// control byte, or the short header of a node's link ([`crate::Engine::set_compression`]),
+/// which has bit 0 of its second byte set, and the control byte.
+pub fn is_long_enough(raw: &[u8]) -> bool {
+    let short = raw.get(1).is_some_and(|b| b & 1 != 0);
+    raw.len() >= if short { 8 } else { 15 }
 }
 
 fn put_id(out: &mut Vec<u8>, a: &Callsign, bit7: bool, last: bool) {

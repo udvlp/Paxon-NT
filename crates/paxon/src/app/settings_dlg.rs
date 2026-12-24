@@ -213,11 +213,11 @@ impl App {
             forms,
             cx.fonts(),
             &self.config,
-            self.model.ports.device_context(self.core.drives_agwpe()),
+            self.model.ports.device_context(self.core.as_ref()),
             self.default_folders(),
             self.core
                 .filters_monitor()
-                .then(|| self.radio_channels().into_iter().map(|c| (c.name, c.id)).collect()),
+                .then(|| self.air_channels().into_iter().map(|c| (c.name, c.id)).collect()),
             self.core.greets_away(),
         ) else {
             return;

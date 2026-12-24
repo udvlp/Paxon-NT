@@ -25,9 +25,9 @@ pub struct Output {
 }
 
 impl Output {
-    /// A received frame; two addresses and the control byte at least, layer 2 checks the rest.
+    /// A received frame, if it is long enough to be one; layer 2 checks the rest.
     pub fn received(&mut self, frame: Vec<u8>) {
-        if frame.len() >= 15 {
+        if ax25::is_long_enough(&frame) {
             self.frames.push(frame);
         }
     }

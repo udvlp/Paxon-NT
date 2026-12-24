@@ -870,13 +870,25 @@ pub fn path_ellipsis<'a>(text: &'a str, width: i32, face: &Face) -> std::borrow:
 /// the first.
 pub const CELL_PADDING: i32 = 6;
 
-/// Header of a report-style list view; returns its height.
-pub fn header(bmp: &mut Bitmap, r: Rect, columns: &[(String, i32)], face: &Face) -> i32 {
+/// Header of a report-style list view; returns its height. `sorted`: the column with the mark
+/// of the order at its top edge, as Windows draws it, down when the order is reversed.
+pub fn header(
+    bmp: &mut Bitmap,
+    r: Rect,
+    columns: &[(String, i32)],
+    sorted: Option<(usize, bool)>,
+    face: &Face,
+) -> i32 {
     let h = header_height(face);
     bmp.fill_rect(Rect::new(r.x, r.y, r.w, h), color::WINDOW);
     let mut x = r.x;
-    for (caption, width) in columns {
+    for (i, (caption, width)) in columns.iter().enumerate() {
         bmp.with_clip(Rect::new(x, r.y, *width - 1, h), |b| {
+            if let Some((_, reversed)) = sorted.filter(|s| s.0 == i) {
+                let mark = Rect::new(0, 0, *width - 1, 7);
+                let draw = if reversed { chevron_down } else { chevron_up };
+                draw(b, mark, color::WINDOW_TEXT)
+            }
             let caption = strip_accel(caption);
             let caption = end_ellipsis(&caption, *width - 2 * CELL_PADDING, face);
             face.draw(b, CELL_PADDING, (h - face.height()) / 2, &caption, color::WINDOW_TEXT)

@@ -126,6 +126,8 @@ pub(super) struct Ui {
     pub(super) recording: Option<super::recording::Recording>,
     /// View › Follow connection while it is open.
     pub(super) follow: Option<super::follow::Follow>,
+    /// View › PaxNet while it is open.
+    pub(super) node_view: Option<super::node_view::NodeView>,
     /// The core's beacon that repeats.
     pub(super) beacon: Option<super::beacon::Running>,
     /// The band over the consoles while the core on another computer is not reached.
@@ -212,6 +214,7 @@ impl Ui {
             heard: super::heard::Heard::default(),
             recording: None,
             follow: None,
+            node_view: None,
             beacon: None,
             link_band: Default::default(),
             core_state: Default::default(),
@@ -364,6 +367,8 @@ impl App {
             logging: self.model.channel_ui(no).is_some_and(|c| c.log.is_some()),
             link_inspector: self.ui.inspector.is_some(),
             follow: self.ui.follow.is_some(),
+            node: self.offers_node_view(),
+            node_view: self.ui.node_view.is_some(),
         }
     }
 
@@ -469,6 +474,7 @@ impl App {
             A::DeviceSettings => self.open_device_settings(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::FollowConnection => self.toggle_follow(forms, cx),
+            A::NodeView => self.toggle_node_view(forms, cx),
             A::FollowThis => {
                 if let Some(console) = self.popup_console.take() {
                     self.follow_at_caret(forms, cx, &console);

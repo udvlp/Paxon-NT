@@ -892,10 +892,10 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
 }
 
 /// A window of before AGWPE devices (its Hello names none) on a newer core: it is told the
-/// settings without the AGWPE device, and what it changes, twice, leaves that one in the
-/// settings with its port.
+/// settings without the AGWPE device and PaxNet, and what it changes, twice, leaves those in
+/// the settings with their ports.
 #[test]
-fn an_older_window_leaves_the_agwpe_device() {
+fn an_older_window_leaves_the_devices_it_does_not_know() {
     use proto::{Hello, Role, ToClient, ToCore};
 
     short_linger();
@@ -908,12 +908,20 @@ fn an_older_window_leaves_the_agwpe_device() {
         ..Default::default()
     });
     c.devices.insert(0, config::Device::new(agwpe));
+    c.devices.push(config::Device::new(config::DeviceKind::Node(config::NodeSettings {
+        call: "DB0ABC".into(),
+        links: vec!["1 DB0XYZ".into()],
+        netrom_ports: vec!["AXUDP".into()],
+        alias: "ABCNOD".into(),
+        sysop_password: "0123456789abcdefghijklmn".into(),
+        ..Default::default()
+    })));
     c.save(&s).unwrap();
     let _cores = Cores(vec![s.clone()]);
     let mut w = Window::open(&s);
     // (answered once the core has it: from then on it is told of changes)
     w.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
-    assert!(w.link().drives_agwpe());
+    assert!(w.link().drives(&c.devices[0].kind));
 
     let core = lock::running(&s).unwrap();
     let (_socket, r, wr) = proto::ws::dial(&core.address.to_string(), WAIT).unwrap();
@@ -931,9 +939,9 @@ fn an_older_window_leaves_the_agwpe_device() {
             break (settings, device_numbers);
         }
     };
-    assert!(!text.contains("agwpe"), "{text}");
-    // its AXUDP device is port 1; port 0 is taken by one it does not see
-    assert_eq!(numbers, Some(vec![Some(PortId(1)), Some(PortId(0))]));
+    assert!(!text.contains("agwpe") && !text.contains("\"node\""), "{text}");
+    // its AXUDP device is port 1; the ports 0 and 2 are taken by those it does not see
+    assert_eq!(numbers, Some(vec![Some(PortId(1)), Some(PortId(0)), Some(PortId(2))]));
     let mut base = config::revision(&text);
     let mut theirs = config::Config::default().with_core_settings(&text).unwrap().value;
     for channels in [6, 7] {
@@ -947,8 +955,8 @@ fn an_older_window_leaves_the_agwpe_device() {
         // the window that knows it is told all of them
         let told = w.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
         let Event::CoreSettingsChanged { settings, device_numbers } = told else { unreachable!() };
-        assert!(settings.contains("agwpe"), "{settings}");
-        assert_eq!(device_numbers, Some(vec![Some(PortId(0)), Some(PortId(1))]));
+        assert!(settings.contains("agwpe") && settings.contains("\"node\""), "{settings}");
+        assert_eq!(device_numbers, Some(vec![Some(PortId(0)), Some(PortId(1)), Some(PortId(2))]));
         w.log.clear();
     }
     w.stop_core();

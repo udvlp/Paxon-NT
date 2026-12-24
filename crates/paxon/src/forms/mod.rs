@@ -34,6 +34,8 @@ pub mod link_inspector;
 pub mod main;
 pub mod message_box;
 pub mod monitor;
+pub mod node_device;
+pub mod node_view;
 pub mod overwrite_append;
 pub mod pr430_device;
 pub mod remote_access;
@@ -92,6 +94,8 @@ pub type Build = fn(Language, &Fonts) -> Control;
 pub const ALL: &[(&str, Build)] = &[
     (add_device::id::FORM, add_device::build),
     (agwpe_device::id::FORM, agwpe_device::build),
+    (node_device::id::FORM, node_device::build),
+    (node_view::id::FORM, node_view::build),
     (axudp_device::id::FORM, axudp_device::build),
     (callsign::id::FORM, callsign::build),
     (color_dialog::id::FORM, color_dialog::build),

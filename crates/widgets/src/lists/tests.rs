@@ -598,7 +598,9 @@ fn old_listview(bmp: &mut Bitmap, r: Rect, obj: &ListView, face: &Face) {
     let area = theme::list_frame(bmp, r, color::WINDOW).inflate(-1, -1);
     if obj.report && obj.show_headers {
         let columns = columns(obj);
-        bmp.with_clip(area, |b| theme::header(b, Rect::new(0, 0, area.w, area.h), &columns, face));
+        bmp.with_clip(area, |b| {
+            theme::header(b, Rect::new(0, 0, area.w, area.h), &columns, None, face)
+        });
     }
 }
 

@@ -7,20 +7,24 @@
 //! [`AxudpDevice`] adds the socket and two threads: the device thread sends (frames,
 //! keepalive), the reader thread receives. Neither waits for a name lookup: each one runs in a
 //! short-lived thread of its own and hands its result to the device thread.
+//! Devices with the same local port share the socket and its reader (`shared`): a node has many
+//! partners on one port.
+
+mod shared;
 
 use std::fmt;
-use std::io::{self, ErrorKind};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs, UdpSocket};
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, ToSocketAddrs};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 pub use crate::DEFAULT_AX25_PARAMS;
 use crate::fcs::{append_fcs, check_fcs};
 use crate::shutdown::{CloseLimits, Handle};
 use crate::{Detail, Device, DeviceEvent, DeviceStatus, EventSink};
+use shared::{PartnerError, Share};
 
 pub const DEFAULT_PORT: u16 = 10093;
 /// s; NAT routers often forget a UDP port mapping after 30 s without traffic.
@@ -32,14 +36,15 @@ const RESOLVE_INTERVAL: Duration = Duration::from_secs(30);
 
 /// Datagrams with a wrong FCS are reported at once, then at most this often.
 const BAD_FCS_INTERVAL: Duration = Duration::from_secs(60);
-/// Address fields (at least 14 bytes), control field and FCS.
-const MIN_DATAGRAM: usize = 17;
+
+/// The addresses (at least 14 bytes), control field and FCS.
+const MIN_ADDRESSED: usize = 17;
 
 /// The longest datagram taken; a longer one is not a frame of ours.
 const MAX_DATAGRAM: usize = 2048;
 
-/// How often the reader thread looks whether it shall end.
-const READ_TIMEOUT: Duration = Duration::from_millis(200);
+/// A socket that has failed is opened again after this time.
+const REOPEN_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Settings of an AXUDP device (stored under the device's key as `Host`, `RemotePort`,
 /// `LocalPort`, `Keepalive`, `Parameters`).
@@ -80,7 +85,8 @@ impl AxudpParams {
         }
     }
 
-    /// Stored (UI channel, connect history): the local port, which only one device can have.
+    /// Stored (UI channel, connect history): the local port. Devices that share it have the
+    /// same id.
     pub fn radio_id(&self) -> String {
         format!("AXUDP{}", self.local_port)
     }
@@ -117,11 +123,13 @@ pub enum Discard {
 
 /// The frame in a datagram, without its FCS.
 pub fn decode(datagram: &[u8]) -> Result<&[u8], Discard> {
-    if datagram.len() < MIN_DATAGRAM {
+    if datagram.len() < 2 || !ax25::is_long_enough(&datagram[..datagram.len() - 2]) {
         return Err(Discard::TooShort);
     }
     if !check_fcs(datagram) {
-        return Err(Discard::BadFcs);
+        // (what has no room for two addresses may be anything, a sign of life perhaps)
+        let short = datagram.len() < MIN_ADDRESSED;
+        return Err(if short { Discard::TooShort } else { Discard::BadFcs });
     }
     Ok(&datagram[..datagram.len() - 2])
 }
@@ -319,6 +327,10 @@ enum Command {
     /// From the reader thread: a datagram came from another address, the first one since the
     /// last lookup.
     Foreign,
+    /// From the reader thread: the socket has failed.
+    Failed(String),
+    /// From another device: it has given up the station that this one shall have.
+    Free,
     /// From a lookup thread: the address of the remote station, or why it has none.
     Resolved(Result<Ipv4Addr, Detail>),
     /// From [`Device::close`]: the commands before it are done.
@@ -332,7 +344,8 @@ impl AxudpDevice {
     /// Starts the device thread. It reports `Init` and `Opened` (the socket is open), then
     /// `Ready` once the remote station has an address; or `Error` and `Closed` when the socket
     /// cannot be opened. A name that cannot be looked up leaves the device in `Init`; it tries
-    /// again every 30 s.
+    /// again every 30 s. A station (address and port) that another device on the local port has
+    /// is an `Error` ([`Detail::PartnerTaken`]) until that device gives it up.
     pub fn open(params: AxudpParams, events: EventSink) -> Self {
         Self::open_with(params, events, Arc::new(resolve), RESOLVE_INTERVAL)
     }
@@ -391,36 +404,12 @@ impl Drop for AxudpDevice {
     }
 }
 
-/// What the reader thread knows of the link: the remote station's address, to drop the
-/// datagrams of others at once, and whether it has told the device thread of one of them that
-/// no lookup has answered yet. The device thread alone has the [`AxudpLink`].
-#[derive(Debug)]
-struct Gate {
-    /// The IPv4 address of the remote station.
-    remote: AtomicU32,
-    foreign: AtomicBool,
-}
-
-impl Gate {
-    fn new(ip: Ipv4Addr) -> Gate {
-        Gate { remote: AtomicU32::new(ip.into()), foreign: AtomicBool::new(false) }
-    }
-
-    fn set_remote_ip(&self, ip: Ipv4Addr) {
-        self.remote.store(ip.into(), Ordering::Relaxed);
-    }
-
-    fn is_remote(&self, from: IpAddr) -> bool {
-        matches!(from, IpAddr::V4(ip) if u32::from(ip) == self.remote.load(Ordering::Relaxed))
-    }
-}
-
 /// [`AxudpLink::should_resolve`]; once it has answered the datagrams from elsewhere, the reader
 /// reports the next one again.
-fn should_resolve(link: &mut AxudpLink, gate: &Gate, outbox: usize, now: Instant) -> bool {
+fn should_resolve(link: &mut AxudpLink, share: &Share, outbox: usize, now: Instant) -> bool {
     let lookup = link.should_resolve(outbox, now);
     if !link.foreign() {
-        gate.foreign.store(false, Ordering::Relaxed);
+        share.answered();
     }
     lookup
 }
@@ -430,26 +419,21 @@ fn sooner(wait: &mut Option<Duration>, d: Duration) {
     *wait = Some(wait.map_or(d, |w| w.min(d)));
 }
 
-/// The device thread with its socket open.
+/// The device thread, once its socket has been opened.
 struct Running<'a> {
     params: &'a AxudpParams,
     events: &'a EventSink,
-    socket: UdpSocket,
-    /// The reader's socket until the reader starts.
-    reader_socket: Option<UdpSocket>,
+    /// The socket; None after it has failed, until it is opened again.
+    share: Option<Share>,
     /// For the reader and the lookup threads.
     tx: Sender<Command>,
     resolver: Resolver,
     interval: Duration,
-    /// None until the remote station has an address.
+    /// None until the remote station has an address (that no other device has).
     link: Option<AxudpLink>,
-    /// The reader's view of the link.
-    gate: Option<Arc<Gate>>,
-    reader: Option<JoinHandle<()>>,
-    stop: Arc<AtomicBool>,
     /// A lookup thread is running.
     looking: bool,
-    /// When to look the name up again after a lookup without an address at the start.
+    /// Without a link: when to open the socket or look the name up again.
     retry_at: Option<Instant>,
     keepalive: u32,
     /// Datagrams of the remote station with a wrong FCS, and when they were last reported.
@@ -484,8 +468,12 @@ impl Running<'_> {
     /// The result of a lookup.
     fn resolved(&mut self, result: Result<Ipv4Addr, Detail>, now: Instant) {
         self.looking = false;
+        if self.share.is_none() {
+            // looked up again with the new socket
+            return;
+        }
         match (result, &self.link) {
-            (Ok(ip), Some(_)) => self.set_remote_ip(ip),
+            (Ok(ip), Some(_)) => self.set_remote_ip(ip, now),
             (Ok(ip), None) => self.start(ip, now),
             // the station keeps the address it has
             (Err(_), Some(_)) => {}
@@ -497,50 +485,71 @@ impl Running<'_> {
     }
 
     /// A new address of the remote station, for the link and the reader.
-    fn set_remote_ip(&mut self, ip: Ipv4Addr) {
-        if let (Some(link), Some(gate)) = (&mut self.link, &self.gate) {
-            link.set_remote_ip(ip);
-            gate.set_remote_ip(ip);
+    fn set_remote_ip(&mut self, ip: Ipv4Addr, now: Instant) {
+        let (Some(link), Some(share)) = (&mut self.link, &self.share) else { return };
+        if *link.remote().ip() == ip {
+            return;
         }
+        link.set_remote_ip(ip);
+        let remote = link.remote();
+        if let Err(e) = share.set_remote(remote) {
+            self.no_link(remote, e, now);
+        }
+    }
+
+    /// The remote station cannot be set: the device tries again later.
+    fn no_link(&mut self, remote: SocketAddrV4, e: PartnerError, now: Instant) {
+        self.link = None;
+        self.retry_at = Some(now + self.interval);
+        match e {
+            PartnerError::Taken => {
+                let port = self.params.local_port;
+                let detail = Detail::PartnerTaken { port, partner: remote.to_string() };
+                self.events.status(DeviceStatus::Error, detail);
+            }
+            PartnerError::Reader(e) => {
+                self.events.status(DeviceStatus::Init, Detail::Text(e.to_string()));
+            }
+        }
+    }
+
+    /// The socket has failed, or cannot be opened again: later another one.
+    fn socket_failed(&mut self, error: String, now: Instant) {
+        self.link = None;
+        self.share = None;
+        self.retry_at = Some(now + self.interval.min(REOPEN_INTERVAL));
+        let failed = Detail::UdpPortFailed { port: self.params.local_port, error };
+        self.events.status(DeviceStatus::Error, Detail::Reopening(Box::new(failed)));
+    }
+
+    /// Without a link: the socket again, if it has failed, and the remote station's address.
+    fn retry(&mut self, now: Instant) {
+        self.retry_at = None;
+        if self.share.is_none() {
+            match Share::open(self.params.local_port, self.tx.clone()) {
+                Ok(share) => self.share = Some(share),
+                Err(e) => return self.socket_failed(e.to_string(), now),
+            }
+        }
+        self.lookup();
     }
 
     /// The remote station has its first address: frames can go out and come in.
     fn start(&mut self, ip: Ipv4Addr, now: Instant) {
-        let Some(reader_socket) = self.reader_socket.take() else {
-            return;
-        };
+        let Some(share) = &self.share else { return };
         let remote = SocketAddrV4::new(ip, self.params.remote_port);
+        if let Err(e) = share.set_remote(remote) {
+            return self.no_link(remote, e, now);
+        }
         let remote_is_name = self.params.host.trim().parse::<Ipv4Addr>().is_err();
         let mut link = AxudpLink::new(remote, remote_is_name, self.keepalive, now);
         link.resolve_interval = self.interval;
-        let gate = Arc::new(Gate::new(ip));
-        // the socket comes back when the thread cannot be started: the next try takes it
-        let socket = Arc::new(reader_socket);
-        let spawned = {
-            let socket = Arc::clone(&socket);
-            let gate = Arc::clone(&gate);
-            let stop = Arc::clone(&self.stop);
-            let tx = self.tx.clone();
-            thread::Builder::new()
-                .name(format!("axudp-rx-{}", self.params.local_port))
-                .spawn(move || read_loop(&socket, &gate, &stop, &tx))
-        };
-        match spawned {
-            Ok(reader) => self.reader = Some(reader),
-            Err(e) => {
-                self.reader_socket = Arc::into_inner(socket);
-                self.events.status(DeviceStatus::Init, Detail::Text(e.to_string()));
-                self.retry_at = Some(now + self.interval);
-                return;
-            }
-        }
         self.link = Some(link);
-        self.gate = Some(gate);
         self.retry_at = None;
         self.events.status(DeviceStatus::Ready, Detail::Text(self.params.ready_text()));
         // opens the port mapping of a router at once, so that connects can come in
         if self.keepalive > 0 {
-            let _ = self.socket.send_to(&[], remote);
+            share.send(&[], remote);
         }
     }
 
@@ -548,10 +557,10 @@ impl Running<'_> {
     /// most (`None`: for ever).
     fn service(&mut self, now: Instant) -> Option<Duration> {
         let mut wait = None;
-        if let (Some(link), Some(gate)) = (&mut self.link, &self.gate) {
+        if let (Some(link), Some(share)) = (&mut self.link, &self.share) {
             let (keepalive, next) = link.service(now);
             if keepalive {
-                let _ = self.socket.send_to(&[], link.remote());
+                share.send(&[], link.remote());
             }
             if let Some(n) = next {
                 sooner(&mut wait, n);
@@ -559,19 +568,19 @@ impl Running<'_> {
             // datagrams came from elsewhere: a lookup as soon as one is allowed again
             match link.resolve_due(now) {
                 Some(d) if !self.looking && d.is_zero() => {
-                    if should_resolve(link, gate, 0, now) {
+                    if should_resolve(link, share, 0, now) {
                         self.lookup();
                     }
                 }
                 Some(d) if !self.looking => sooner(&mut wait, d),
                 _ => {}
             }
-        } else if let Some(t) = self.retry_at {
-            if t <= now {
-                self.retry_at = None;
-                self.lookup();
-            } else {
-                sooner(&mut wait, t - now);
+        } else {
+            if self.retry_at.is_some_and(|t| t <= now) {
+                self.retry(now);
+            }
+            if let Some(t) = self.retry_at {
+                sooner(&mut wait, t.saturating_duration_since(now));
             }
         }
         wait
@@ -580,15 +589,15 @@ impl Running<'_> {
     /// Sends frames to the address the remote station has now. Without one yet they are
     /// dropped; layer 2 repeats what matters.
     fn send(&mut self, frames: &[Vec<u8>]) {
-        let (Some(link), Some(gate)) = (&mut self.link, &self.gate) else {
+        let (Some(link), Some(share)) = (&mut self.link, &self.share) else {
             return;
         };
         let now = Instant::now();
-        let lookup = !self.looking && should_resolve(link, gate, frames.len(), now);
+        let lookup = !self.looking && should_resolve(link, share, frames.len(), now);
         let to = link.remote();
         if !frames.is_empty() {
             for f in frames.iter().filter(|f| !f.is_empty()) {
-                let _ = self.socket.send_to(&encode(f), to);
+                share.send(&encode(f), to);
             }
             link.sent(now);
         }
@@ -642,8 +651,7 @@ fn run(
     }
     events.status(DeviceStatus::Init, Detail::UdpPort(params.local_port));
 
-    let socket = match UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, params.local_port))
-    {
+    let share = match Share::open(params.local_port, tx.clone()) {
         Ok(s) => s,
         Err(e) => {
             let error = e.to_string();
@@ -654,32 +662,17 @@ fn run(
             return;
         }
     };
-    if let Err(e) = socket.set_read_timeout(Some(READ_TIMEOUT)) {
-        events.status(DeviceStatus::Error, Detail::Text(e.to_string()));
-        return;
-    }
-    let reader_socket = match socket.try_clone() {
-        Ok(s) => s,
-        Err(e) => {
-            events.status(DeviceStatus::Error, Detail::Text(e.to_string()));
-            return;
-        }
-    };
     events
         .send(DeviceEvent::Opened { radio_name: params.radio_name(), radio_id: params.radio_id() });
 
     let mut dev = Running {
         params,
         events,
-        socket,
-        reader_socket: Some(reader_socket),
+        share: Some(share),
         tx,
         resolver,
         interval,
         link: None,
-        gate: None,
-        reader: None,
-        stop: Arc::new(AtomicBool::new(false)),
         looking: false,
         retry_at: None,
         keepalive: params.keepalive,
@@ -709,6 +702,12 @@ fn run(
                     link.heard_foreign();
                 }
             }
+            Ok(Command::Failed(error)) => dev.socket_failed(error, Instant::now()),
+            Ok(Command::Free) => {
+                if dev.link.is_none() {
+                    dev.retry(Instant::now());
+                }
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Ok(Command::Keepalive(s)) => {
                 dev.keepalive = s;
@@ -720,62 +719,15 @@ fn run(
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => break,
         }
     }
-
-    dev.stop.store(true, Ordering::Relaxed);
-    if let Some(r) = dev.reader.take() {
-        let _ = r.join();
-    }
-}
-
-/// The reader thread: the datagrams of the remote station to the device thread.
-fn read_loop(socket: &UdpSocket, gate: &Gate, stop: &AtomicBool, tx: &Sender<Command>) {
-    // room for any UDP datagram: one longer than the buffer would be an error on Windows
-    // (WSAEMSGSIZE, no error kind of its own) and make the reader pause
-    let mut buf = vec![0u8; 65_536];
-    while !stop.load(Ordering::Relaxed) {
-        let (n, from) = match socket.recv_from(&mut buf) {
-            Ok(r) => r,
-            Err(e) => {
-                match e.kind() {
-                    // nothing came; or (Windows) an ICMP "port unreachable" of an earlier
-                    // datagram; or (Linux) a signal ended the wait, which a read with a
-                    // timeout is not restarted after
-                    ErrorKind::WouldBlock
-                    | ErrorKind::TimedOut
-                    | ErrorKind::ConnectionReset
-                    | ErrorKind::Interrupted => {}
-                    _ => thread::sleep(Duration::from_millis(50)),
-                }
-                continue;
-            }
-        };
-        if n > MAX_DATAGRAM {
-            continue;
-        }
-        if !take_datagram(gate, from.ip(), &buf[..n], tx) {
-            return;
-        }
-    }
-}
-
-/// One received datagram: one of the remote station goes to the device thread. Datagrams from
-/// another address tell it once, until it has looked at it ([`should_resolve`]): anybody can
-/// send datagrams to the socket, and the queue of the device thread must not grow with them.
-/// False when the device thread has ended.
-fn take_datagram(gate: &Gate, from: IpAddr, datagram: &[u8], tx: &Sender<Command>) -> bool {
-    if gate.is_remote(from) {
-        return tx.send(Command::Datagram(from, datagram.to_vec())).is_ok();
-    }
-    if !gate.foreign.swap(true, Ordering::Relaxed) {
-        let _ = tx.send(Command::Foreign);
-    }
-    true
 }
 
 #[cfg(test)]
 mod tests {
+    use super::shared::Routes;
     use super::*;
     use crate::DeviceMessage;
+    use std::io::ErrorKind;
+    use std::net::UdpSocket;
     use std::sync::Mutex;
 
     fn frame() -> Vec<u8> {
@@ -800,6 +752,10 @@ mod tests {
         assert_eq!(decode(&bad), Err(Discard::BadFcs));
         assert_eq!(decode(&d[..16]), Err(Discard::TooShort));
         assert_eq!(decode(&[]), Err(Discard::TooShort));
+        assert_eq!(decode(b"keepalive0"), Err(Discard::TooShort));
+        // the short header FlexNet nodes agree on
+        let short = [0x00, 0x07, 0x92, 0x24, 0x21, 0x86, 0x13, 0x01];
+        assert_eq!(decode(&encode(&short)), Ok(&short[..]));
     }
 
     #[test]
@@ -985,12 +941,14 @@ mod tests {
         let t0 = Instant::now();
         let station = Ipv4Addr::new(10, 0, 0, 1);
         let mut link = AxudpLink::new(SocketAddrV4::new(station, 93), true, 0, t0);
-        let gate = Gate::new(station);
+        let mut routes = Routes::default();
         let (tx, rx) = mpsc::channel();
-        let stranger: IpAddr = "10.0.0.2".parse().unwrap();
+        let id = routes.add(tx).unwrap();
+        assert!(routes.set_remote(id, Some(link.remote())));
+        let stranger: SocketAddr = "10.0.0.2:93".parse().unwrap();
         let d = encode(&frame());
         for _ in 0..1000 {
-            assert!(take_datagram(&gate, stranger, &d, &tx));
+            routes.take(stranger, &d);
         }
         let commands: Vec<Command> = rx.try_iter().collect();
         assert!(matches!(commands[..], [Command::Foreign]));
@@ -999,19 +957,20 @@ mod tests {
         let later = t0 + RESOLVE_INTERVAL;
         assert_eq!(link.resolve_due(t0 + Duration::from_secs(10)), Some(s(20)));
         assert_eq!(link.resolve_due(later), Some(Duration::ZERO));
-        assert!(should_resolve(&mut link, &gate, 0, later));
+        assert!(link.should_resolve(0, later) && !link.foreign());
+        routes.answered(id);
         assert_eq!(link.resolve_due(later), None);
         for _ in 0..10 {
-            take_datagram(&gate, stranger, &d, &tx);
+            routes.take(stranger, &d);
         }
         assert_eq!(rx.try_iter().count(), 1);
-        // datagrams of the station itself still come through, to the link
-        assert!(take_datagram(&gate, IpAddr::V4(station), &d, &tx));
+        // datagrams of the station itself still come through, from any port, to the link
+        routes.take(SocketAddr::new(station.into(), 4711), &d);
         let Ok(Command::Datagram(from, datagram)) = rx.try_recv() else { panic!("no datagram") };
         assert_eq!(link.receive(from, &datagram, later), Ok(frame()));
         // a new address: the reader follows it
-        gate.set_remote_ip(Ipv4Addr::new(10, 0, 0, 2));
-        assert!(take_datagram(&gate, stranger, &d, &tx));
+        assert!(routes.set_remote(id, Some("10.0.0.2:93".parse().unwrap())));
+        routes.take(stranger, &d);
         assert!(matches!(rx.try_recv(), Ok(Command::Datagram(..))));
     }
 
@@ -1252,6 +1211,102 @@ mod tests {
         let mut buf = [0u8; 64];
         assert_eq!(receive(&peer, &mut buf).unwrap(), frame().len() + 2);
         d.close();
+    }
+
+    /// The next status but `Init`.
+    fn settled(rx: &Receiver<DeviceMessage>) -> (DeviceStatus, Detail) {
+        loop {
+            match next_event(rx).event {
+                DeviceEvent::Status { status: DeviceStatus::Init, .. }
+                | DeviceEvent::Opened { .. } => {}
+                DeviceEvent::Status { status, detail } => return (status, detail),
+                e => panic!("{e:?}"),
+            }
+        }
+    }
+
+    /// The socket fails: all its devices say so and open it again.
+    #[test]
+    fn failed_socket_is_opened_again_for_all() {
+        let peers = [(); 2].map(|()| UdpSocket::bind("127.0.0.1:0").unwrap());
+        let local_port = free_port();
+        let mut devices = peers.each_ref().map(|peer| {
+            let (tx, rx) = mpsc::channel();
+            let remote_port = peer.local_addr().unwrap().port();
+            let params = AxudpParams { local_port, ..named(remote_port) };
+            let resolver: Resolver =
+                Arc::new(|_, port| Ok(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)));
+            let interval = Duration::from_millis(50);
+            let d = AxudpDevice::open_with(params, EventSink::new(1, tx), resolver, interval);
+            wait_ready(&rx, 1);
+            (d, rx)
+        });
+        shared::fail(local_port, "gone");
+        for ((_, rx), peer) in devices.iter().zip(&peers) {
+            // once more for each try before the other device has let go of the socket
+            let failed = Detail::UdpPortFailed { port: local_port, error: "gone".into() };
+            let lost = (DeviceStatus::Error, Detail::Reopening(Box::new(failed)));
+            assert_eq!(settled(rx), lost);
+            loop {
+                let now = settled(rx);
+                if now.0 == DeviceStatus::Ready {
+                    break;
+                }
+                assert_eq!(now, lost);
+            }
+            peer.send_to(&encode(&frame()), ("127.0.0.1", local_port)).unwrap();
+            assert_eq!(next_event(rx).event, DeviceEvent::Frame(frame()));
+        }
+        for (d, _) in &mut devices {
+            d.close();
+        }
+    }
+
+    /// The name of a station gets the address of another device's station: an error until it
+    /// has one of its own again.
+    #[test]
+    fn name_with_the_address_of_another_station() {
+        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let remote_port = peer.local_addr().unwrap().port();
+        let local_port = free_port();
+        let open = |resolver: Resolver| {
+            let (tx, rx) = mpsc::channel();
+            let params = AxudpParams { local_port, ..named(remote_port) };
+            let interval = Duration::from_millis(20);
+            (AxudpDevice::open_with(params, EventSink::new(1, tx), resolver, interval), rx)
+        };
+        let fixed: Resolver = Arc::new(|_, port| Ok(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)));
+        let (mut first, first_rx) = open(fixed);
+        wait_ready(&first_rx, 1);
+        let elsewhere = Ipv4Addr::new(127, 0, 0, 2);
+        let ip = Arc::new(Mutex::new(elsewhere));
+        let now = Arc::clone(&ip);
+        let moving: Resolver =
+            Arc::new(move |_, port| Ok(SocketAddrV4::new(*now.lock().unwrap(), port)));
+        let (mut second, rx) = open(moving);
+        wait_ready(&rx, 1);
+
+        *ip.lock().unwrap() = Ipv4Addr::LOCALHOST;
+        // frames without an answer: the name is looked up again
+        thread::sleep(Duration::from_millis(30));
+        assert!(second.send(vec![frame()]));
+        let partner = format!("127.0.0.1:{remote_port}");
+        let taken = (DeviceStatus::Error, Detail::PartnerTaken { port: local_port, partner });
+        assert_eq!(settled(&rx), taken);
+        // the first device keeps its station
+        peer.send_to(&encode(&frame()), ("127.0.0.1", local_port)).unwrap();
+        assert_eq!(next_event(&first_rx).event, DeviceEvent::Frame(frame()));
+
+        *ip.lock().unwrap() = elsewhere;
+        loop {
+            let now = settled(&rx);
+            if now.0 == DeviceStatus::Ready {
+                break;
+            }
+            assert_eq!(now, taken);
+        }
+        first.close();
+        second.close();
     }
 
     #[test]

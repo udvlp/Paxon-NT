@@ -59,7 +59,7 @@ pub(super) fn channel_of(channels: &[RadioChannel], port: PortId, radio: RadioId
 }
 
 /// The time of day, before today with the date.
-fn time_text(at: DateTime, now: DateTime, locale: &locale::Locale) -> String {
+pub(super) fn time_text(at: DateTime, now: DateTime, locale: &locale::Locale) -> String {
     locale.format(if at.date() == now.date() { "tt" } else { "ddddd, t" }, at)
 }
 

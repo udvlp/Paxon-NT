@@ -96,6 +96,14 @@ impl App {
         self.model.ports.radio_channels(|port| self.axudp_name(port))
     }
 
+    /// The radio channels frames are heard and sent on: all but that of the node, which runs
+    /// inside the core.
+    pub(super) fn air_channels(&self) -> Vec<RadioChannel> {
+        let mut channels = self.radio_channels();
+        channels.retain(|c| c.id != paxcore::NODE_RADIO_ID);
+        channels
+    }
+
     /// The filter of the monitor for the status bar, its callsigns and its radio channel; empty:
     /// it shows all.
     pub(super) fn monitor_filter(&self) -> String {

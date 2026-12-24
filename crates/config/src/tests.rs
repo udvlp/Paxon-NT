@@ -1013,6 +1013,71 @@ fn agwpe_device_in_the_file() {
     assert_eq!(back.devices, c2.devices);
 }
 
+/// PaxNet, the node: a device of its own kind, its texts with several lines.
+#[test]
+fn node_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"node\"\ncall = \" db0abc\"\nssid_low = 7\n\
+        ssid_high = 2\nports_off = [\"KISSCOM3\"]\nblocked = [\"DL9*\", \" \"]\ntimeout = 99999\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Node(n) = &mut kind else { panic!("{:?}", c.devices) };
+    assert_eq!((n.call.as_str(), n.ssid_low, n.ssid_high), ("DB0ABC", 7, 7));
+    assert_eq!((n.timeout, n.connects), (24 * 60, 16));
+    assert_eq!((n.ports_off.len(), n.blocked.len()), (1, 1));
+    let calls: Vec<String> = n.calls().iter().map(|c| c.to_string()).collect();
+    assert_eq!(calls, ["DB0ABC-7"]);
+    n.info = "eins\nzwei \"drei\"\n".into();
+    // no callsign, or one with an SSID: none
+    for bad in ["", "DB0ABC-1", "DB0ABCD"] {
+        assert!(NodeSettings { call: bad.into(), ..n.clone() }.calls().is_empty(), "{bad}");
+    }
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c2.devices);
+}
+
+/// The neighbours, NET/ROM and the sysop of PaxNet: a file without them, limits, and back.
+#[test]
+fn node_settings_for_the_net() {
+    let mut n = NodeSettings::default();
+    n.normalize();
+    assert_eq!(n, NodeSettings::default());
+    assert_eq!((n.horizon, n.nodes_minutes, n.alias.as_str()), (3000, 60, ""));
+    assert!(n.links.is_empty() && n.sysop().is_none());
+    for (horizon, limited) in [(0, 16), (16, 16), (5000, 5000), (99_999, 5000)] {
+        n.horizon = horizon;
+        n.normalize();
+        assert_eq!(n.horizon, limited);
+    }
+    for (alias, taken) in [(" bln 1", "BLN1"), ("#berlin7", "#BERLI"), ("ä\r", "")] {
+        n.alias = alias.into();
+        n.normalize();
+        assert_eq!(n.alias, taken);
+    }
+    n.nodes_minutes = 100_000;
+    n.links = vec!["2 DB0XYZ".into(), "  ".into(), "1 DB0ABC DB0DIG NETROM 192".into()];
+    n.shared = vec!["1 2".into(), String::new()];
+    n.search = vec!["1 DB0DIG".into()];
+    n.closed_ports = vec!["AXUDP10093".into()];
+    n.find_ports = vec!["KISSCOM3".into()];
+    n.netrom_ports = vec!["AXUDP10093".into()];
+    n.dama_ports = vec!["KISSCOM3".into()];
+    // too short a password lets nobody in, but stays to be seen
+    n.sysop_password = "x".repeat(19);
+    n.normalize();
+    assert_eq!((n.nodes_minutes, n.links.len(), n.shared.len()), (24 * 60, 2, 1));
+    assert_eq!((n.sysop(), n.sysop_password.len()), (None, 19));
+    n.sysop_password = "ä".repeat(300);
+    n.normalize();
+    assert_eq!(n.sysop().map(|p| p.chars().count()), Some(200));
+    let mut c = Config::default();
+    c.devices.push(Device::new(DeviceKind::Node(n)));
+    let back = Config::from_toml(&c.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c.devices);
+}
+
 #[test]
 fn unknown_device_type_is_skipped_and_reported() {
     // entries that cannot be read at all: no table, a kind not known, no kind

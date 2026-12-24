@@ -114,9 +114,12 @@ fn command_kind(c: &Command) -> usize {
         Command::Heard { .. } => 50,
         Command::Frames { .. } => 51,
         Command::Beacon { .. } => 52,
+        Command::NodeState { .. } => 53,
+        Command::NodeDisconnect { .. } => 54,
+        Command::NodeReconnect { .. } => 55,
     }
 }
-const COMMANDS: usize = 53;
+const COMMANDS: usize = 56;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -171,9 +174,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Frames { .. } => 47,
         Event::Beacon { .. } => 48,
         Event::CorrectionFile { .. } => 49,
+        Event::NodeState { .. } => 50,
     }
 }
-const EVENTS: usize = 50;
+const EVENTS: usize = 51;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -323,6 +327,60 @@ fn beacon() -> Beacon {
     }
 }
 
+/// Every net and state of a link, a visitor at the prompt and one through NET/ROM.
+fn node_state() -> paxcore::NodeState {
+    use paxcore::{NodeDestination, NodeLinkState as L, NodeNeighbour, NodeNet, NodeVisitor};
+    let neighbour = |call: &str, net, state| NodeNeighbour {
+        port: 2,
+        call: call.into(),
+        net,
+        state,
+        ..Default::default()
+    };
+    paxcore::NodeState {
+        call: "DB0ABC".into(),
+        uptime: 90_061,
+        neighbours: vec![
+            NodeNeighbour {
+                own: Some(12),
+                other: Some(14),
+                cost: Some(13),
+                destinations: 1200,
+                ..neighbour("DB0XYZ", NodeNet::FlexNet, L::Up)
+            },
+            neighbour("DB0NET", NodeNet::NetRom, L::Connecting),
+            neighbour("DB0INP-2", NodeNet::Inp3, L::Waiting),
+            neighbour("DB0BOX-8", NodeNet::Local, L::Down),
+        ],
+        destinations: vec![NodeDestination {
+            call: "DB0FAR-1".into(),
+            high: 9,
+            alias: "FARNOD".into(),
+            net: NodeNet::NetRom,
+            cost: 192,
+            via: "DB0NET".into(),
+        }],
+        visitors: vec![
+            NodeVisitor {
+                link: 7,
+                port: Some(2),
+                call: "DG1FAZ-1".into(),
+                since: 75,
+                to: String::new(),
+                up: true,
+            },
+            NodeVisitor {
+                link: (1 << 53) - 1,
+                port: None,
+                call: "DL1ABC".into(),
+                since: 3,
+                to: "DB0FAR-8".into(),
+                up: false,
+            },
+        ],
+    }
+}
+
 fn saved_link() -> SavedLink {
     SavedLink {
         port: PortId(2),
@@ -401,6 +459,27 @@ fn commands() -> Vec<Command> {
                 radio_port: 2,
                 user: "dl1abc".into(),
                 password: "geheim".into(),
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
+            port: PortId(5),
+            device: config::DeviceKind::Node(config::NodeSettings {
+                call: "DB0ABC".into(),
+                ssid_high: 3,
+                ports_off: vec!["KISSCOM3".into()],
+                blocked: vec!["2:DL9* 1".into()],
+                beacons: vec!["30 1 QST :PaxNet".into()],
+                links: vec!["2 DB0XYZ".into(), "1 DB0NET DB0DIG NETROM 192".into()],
+                alias: "ABCNOD".into(),
+                closed_ports: vec!["AXUDP10093".into()],
+                find_ports: vec!["KISSCOM4".into()],
+                netrom_ports: vec!["KISSCOM4".into()],
+                dama_ports: vec!["KISSCOM4".into()],
+                shared: vec!["1 2".into()],
+                search: vec!["1 DB0DIG".into()],
+                sysop_password: "0123456789abcdefghijklmn".into(),
                 ..Default::default()
             }),
             saved: Vec::new(),
@@ -502,6 +581,9 @@ fn commands() -> Vec<Command> {
         Command::Frames { request, after: None },
         Command::Beacon { beacon: Some(beacon()) },
         Command::Beacon { beacon: None },
+        Command::NodeState { request },
+        Command::NodeDisconnect { link: (1 << 53) - 1 },
+        Command::NodeReconnect { port: 2, call: "DB0XYZ-3".into() },
         Command::Unknown,
     ]
 }
@@ -718,6 +800,8 @@ fn events() -> Vec<Event> {
             lines: 3,
             file: "/home/pi/Downloads/bild.cor".into(),
         },
+        Event::NodeState { request, state: Box::default() },
+        Event::NodeState { request, state: Box::new(node_state()) },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

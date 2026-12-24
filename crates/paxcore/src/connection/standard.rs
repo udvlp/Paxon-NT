@@ -25,7 +25,7 @@ const MAX_COMPRESSION_LINES: u32 = 5;
 const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
 
 /// Words of a connect text and the station type they mean.
-const CTEXT_KEYS: [(&str, StationType); 40] = [
+const CTEXT_KEYS: [(&str, StationType); 41] = [
     ("DieBox", StationType::Box),
     ("BayBox", StationType::Box),
     ("OpenBCM", StationType::Box),
@@ -48,6 +48,7 @@ const CTEXT_KEYS: [(&str, StationType); 40] = [
     ("(PC)Net", StationType::Digi),
     ("Digi ", StationType::Digi),
     ("TNN ", StationType::Digi),
+    ("PaxNet", StationType::Digi),
     ("RMNC/FlexNet", StationType::Digi),
     ("PC/FlexNet", StationType::Digi),
     ("TheNetNode", StationType::Digi),

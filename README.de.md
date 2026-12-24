@@ -115,11 +115,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (USB-Adapter)
 * **AXUDP**: AX.25 über UDP zu einem Knoten oder einer anderen Station, ohne TNC. Paxon NT
   übernimmt AX.25-Layer 2 selbst, mit Umfang und Timing von TheFirmware 2.7b, dazu AX.25 2.2
-  (Modulo 128, XID, empfangene SREJ): AXUDP-Verbindungen versuchen zuerst SABME und fallen
-  auf SABM zurück; die Zeile `@V 0` in den Parametern des Ports hält einen Port bei 2.0,
-  `@V 2` lässt auch Funkports mit SABME verbinden. Wie in Paxon werden Datagramme nur von der
-  IP-Adresse der Gegenstation angenommen (beliebiger Quellport), ohne weitere
-  Authentifizierung.
+  (Modulo 128, XID, empfangene SREJ): 2.2 wird von Stationen angenommen, die es anbieten; eigene
+  Verbindungen nutzen SABM. Die Zeile `@V 2` in den Parametern des Ports lässt ihn zuerst SABME
+  versuchen, mit Rückfall auf SABM, `@V 0` hält ihn bei 2.0. Wie in Paxon werden Datagramme nur
+  von der IP-Adresse der Gegenstation angenommen (beliebiger Quellport), ohne weitere
+  Authentifizierung. Geräte mit demselben lokalen UDP-Port teilen ihn sich, sodass du mit einem
+  Knoten viele Partner auf einem Port haben kannst.
 * **KISS** und **6PACK** über eine serielle Schnittstelle: TNCs, die nur HDLC machen und den
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC). 6PACK arbeitet wie der FlexNet-Treiber
@@ -169,6 +170,19 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Zeiten. Solange der Server nicht läuft oder nicht antwortet, versucht Paxon NT alle 5
   Sekunden, sich zu verbinden; der Status nennt den Grund. Ein Core auf einem anderen Rechner
   braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
+* **PaxNet** (neu: noch nicht auf Funk ausprobiert), ein Knoten (Digipeater) im Core,
+  eingerichtet als Gerät mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
+  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, KISS, 6PACK, AGWPE, Direwolf,
+  Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
+  weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
+  Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
+  Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
+  deren Rufzeichen erreichen; ausprobiert ist das bisher mit (X)NET 1.39, LinBPQ und FlexNet32
+  über AXUDP. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
+  und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Du
+  selbst besuchst ihn über den Kanal „PaxNet“ im Connect-Dialog; Ansicht › PaxNet zeigt seine
+  Nachbarn, Ziele und Verbindungen. Einer je Core; für ältere Versionen gilt dasselbe wie bei
+  AGWPE.
 * **Soundmodem** (neu): die Soundkarte als Modem,
   ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
   (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens
@@ -444,6 +458,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme, das Journal der Konsolen |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
+| `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
 | `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |

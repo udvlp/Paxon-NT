@@ -27,6 +27,23 @@ pub struct PortInfo {
     pub ready_text: String,
 }
 
+impl PortInfo {
+    /// Names the port in the settings of the node: its ID, for AXUDP the device's name after
+    /// it, since devices on one UDP port have the same ID.
+    pub fn node_id(&self) -> String {
+        match self.name.strip_prefix("AXUDP ") {
+            Some(name) if self.id.starts_with("AXUDP") => format!("{} {name}", self.id),
+            _ => self.id.clone(),
+        }
+    }
+
+    /// Whether the port is in a list of the node's settings, by its [`Self::node_id`] or by its
+    /// ID alone, which means all ports with it.
+    pub fn is_in(&self, list: &[String]) -> bool {
+        list.contains(&self.id) || list.contains(&self.node_id())
+    }
+}
+
 /// Why a port could not be opened or has failed; its text is the error status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortError {

@@ -1,0 +1,381 @@
+//! The settings of the node, as the core gives them to it, and the lines a sysop writes for the
+//! blocked stations and the beacons.
+
+use ax25::{Callsign, Digi};
+
+use crate::Port;
+use crate::flexnet::LinkOption;
+
+/// The settings of the node. Texts are bytes as they go on the air, lines ending with CR.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Config {
+    /// The calls of the node, each with its SSID; the first is the one it names itself with.
+    /// Without one the node takes nothing.
+    pub calls: Vec<Callsign>,
+    /// The version in its greeting ("4.0.4048").
+    pub version: String,
+    /// The calls of the program the node runs in: connects to them go to [`Port::PROGRAM`].
+    pub own: Vec<Callsign>,
+    /// The frame ports it works on.
+    pub ports: Vec<PortConfig>,
+    /// A visitor at the prompt who sends nothing for so many minutes is disconnected; 0: never.
+    pub timeout: u32,
+    /// Connects one station may have at a time, whatever its SSIDs; 0: any number.
+    pub connects: u32,
+    pub blocked: Vec<Rule>,
+    pub beacons: Vec<Beacon>,
+    /// After the line with the name of the node.
+    pub greeting: Vec<u8>,
+    /// The answer to INFO.
+    pub info: Vec<u8>,
+    /// The answer to AKTUELL.
+    pub news: Vec<u8>,
+    /// The answer to HELP.
+    pub help: Vec<u8>,
+    /// The neighbours; several lines may name one (FlexNet and NET/ROM over one link).
+    pub links: Vec<Link>,
+    /// The highest cost of a FlexNet destination that is taken.
+    pub horizon: u32,
+    /// The alias in NET/ROM; empty: the node speaks no NET/ROM.
+    pub alias: String,
+    /// The program as INP3 has it, one word ("PaxNet4048").
+    pub program: String,
+    /// Minutes between NODES broadcasts; 0: none.
+    pub nodes_minutes: u32,
+    /// The ways FIND looks for a station; none: every port with users, direct.
+    pub search: Vec<Way>,
+    /// The password of the sysop; empty: nobody is let in.
+    pub sysop_password: Vec<u8>,
+}
+
+impl Config {
+    /// The call the node names itself with.
+    pub fn call(&self) -> Option<Callsign> {
+        self.calls.first().copied()
+    }
+
+    pub(crate) fn port(&self, port: Port) -> Option<&PortConfig> {
+        self.ports.iter().find(|p| p.port == port)
+    }
+
+    pub(crate) fn by_number(&self, number: u32) -> Option<&PortConfig> {
+        self.ports.iter().find(|p| p.number == number)
+    }
+}
+
+/// A port of the node.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PortConfig {
+    pub port: Port,
+    /// The number users know it by.
+    pub number: u32,
+    pub name: String,
+    /// Other stations than neighbours may connect.
+    pub users: bool,
+    /// FlexNet neighbours find each other here.
+    pub find: bool,
+    /// NODES broadcasts are sent and taken.
+    pub netrom: bool,
+}
+
+/// The protocol with a neighbour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LinkKind {
+    #[default]
+    FlexNet,
+    NetRom,
+    /// NET/ROM with measured times
+    Inp3,
+    /// None: a station that is a destination for others (mailbox)
+    Local,
+}
+
+/// A neighbour: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Link {
+    /// Number of the port.
+    pub port: u32,
+    pub call: Callsign,
+    pub via: Vec<Callsign>,
+    pub kind: LinkKind,
+    /// NET/ROM: the quality; Local: the upper SSID.
+    pub number: Option<u8>,
+    pub option: LinkOption,
+}
+
+impl Link {
+    /// None: the line is none.
+    pub fn parse(line: &str) -> Option<Link> {
+        let mut words = line.split_whitespace();
+        let port = words.next()?.parse().ok()?;
+        let mut path = Vec::new();
+        let mut link = Link {
+            port,
+            call: Callsign::default(),
+            via: Vec::new(),
+            kind: LinkKind::default(),
+            number: None,
+            option: LinkOption::default(),
+        };
+        // the path, the kind, the number, the option: each may be missing, none comes twice
+        let mut stage = 0;
+        for w in words {
+            let w = w.to_ascii_uppercase();
+            let kind = match w.as_str() {
+                "FLEXNET" => Some(LinkKind::FlexNet),
+                "NETROM" => Some(LinkKind::NetRom),
+                "INP3" => Some(LinkKind::Inp3),
+                "LOCAL" => Some(LinkKind::Local),
+                _ => None,
+            };
+            let (now, fits) = if let Some(kind) = kind {
+                link.kind = kind;
+                (1, stage < 1)
+            } else if let Some(option) = LinkOption::parse(&w) {
+                link.option = option;
+                (3, stage < 3)
+            } else if let Ok(n) = w.parse() {
+                link.number = Some(n);
+                (2, stage < 2)
+            } else {
+                path.push(w);
+                (0, stage < 1)
+            };
+            if !fits {
+                return None;
+            }
+            stage = now;
+        }
+        let (call, via) = ax25::parse_path(&path.join(" "))?;
+        link.call = call;
+        link.via = via.iter().map(|d| d.call).collect();
+        let fits = match link.kind {
+            LinkKind::FlexNet => link.number.is_none(),
+            LinkKind::Local => link.number.is_none_or(|n| (call.ssid()..=15).contains(&n)),
+            _ => link.option == LinkOption::Normal && link.number != Some(0),
+        };
+        // the node itself is a digipeater, too
+        (fits && link.via.len() < ax25::MAX_DIGIS).then_some(link)
+    }
+}
+
+impl LinkOption {
+    fn parse(word: &str) -> Option<LinkOption> {
+        Some(match word {
+            "-" => LinkOption::OwnHidden,
+            "!" => LinkOption::SubnetHidden,
+            ">" => LinkOption::Hidden,
+            ")" => LinkOption::Secret,
+            "+" => LinkOption::Dearer,
+            "=" => LinkOption::Silent,
+            "<" => LinkOption::ListenOnly,
+            _ => return None,
+        })
+    }
+
+    /// The character of the settings.
+    pub(crate) fn sign(self) -> &'static str {
+        match self {
+            LinkOption::Normal => "",
+            LinkOption::OwnHidden => "-",
+            LinkOption::SubnetHidden => "!",
+            LinkOption::Hidden => ">",
+            LinkOption::Secret => ")",
+            LinkOption::Dearer => "+",
+            LinkOption::Silent => "=",
+            LinkOption::ListenOnly => "<",
+        }
+    }
+}
+
+/// A way to look for stations: `port [digipeaters]`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Way {
+    /// Number of the port.
+    pub port: u32,
+    pub via: Vec<Callsign>,
+}
+
+impl Way {
+    /// None: the line is none.
+    pub fn parse(line: &str) -> Option<Way> {
+        let (port, path) = line.trim().split_once(char::is_whitespace).unwrap_or((line.trim(), ""));
+        let port = port.parse().ok()?;
+        let via = match path.trim() {
+            "" => Vec::new(),
+            p => {
+                let (first, rest) = ax25::parse_path(p)?;
+                std::iter::once(first).chain(rest.iter().map(|d| d.call)).collect()
+            }
+        };
+        (via.len() <= ax25::MAX_DIGIS).then_some(Way { port, via })
+    }
+}
+
+/// A station that may not connect, or only so often: `[port:]pattern [connects]`. The pattern
+/// is a call without SSID with `*` (any characters) and `?` (one); without a number of
+/// connects the stations are turned away.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rule {
+    /// Number of the port; None: every port.
+    pub port: Option<u32>,
+    pub pattern: String,
+    pub connects: Option<u32>,
+}
+
+impl Rule {
+    /// None: the line is none.
+    pub fn parse(line: &str) -> Option<Rule> {
+        let mut words = line.split_whitespace();
+        let first = words.next()?.to_ascii_uppercase();
+        let (port, pattern) = match first.split_once(':') {
+            Some((p, rest)) => (Some(p.parse().ok()?), rest.to_string()),
+            None => (None, first),
+        };
+        let valid = |c: char| c.is_ascii_alphanumeric() || c == '*' || c == '?';
+        if pattern.is_empty() || !pattern.chars().all(valid) {
+            return None;
+        }
+        let connects = words.next().map(|w| w.parse()).transpose().ok()?;
+        words.next().is_none().then_some(Rule { port, pattern, connects })
+    }
+}
+
+/// Whether `text` is as `pattern` says: `*` for any characters, `?` for one.
+pub(crate) fn matches(pattern: &str, text: &str) -> bool {
+    let (p, t) = (pattern.as_bytes(), text.as_bytes());
+    let (mut i, mut j) = (0, 0);
+    // where to go on if it does not fit: behind the last star, one character further
+    let mut star: Option<(usize, usize)> = None;
+    while j < t.len() {
+        if i < p.len() && p[i] == b'*' {
+            star = Some((i + 1, j));
+            i += 1;
+        } else if i < p.len() && (p[i] == b'?' || p[i] == t[j]) {
+            i += 1;
+            j += 1;
+        } else if let Some((after, from)) = star {
+            star = Some((after, from + 1));
+            i = after;
+            j = from + 1;
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(|&c| c == b'*')
+}
+
+/// A text as UI frame again and again: `minutes port destination [digipeaters] :text`, as
+/// FlexNet's beacon file has it; port `*`: every port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Beacon {
+    /// 1 to 1440.
+    pub minutes: u32,
+    /// Number of the port; None: every port.
+    pub port: Option<u32>,
+    pub destination: Callsign,
+    pub via: Vec<Digi>,
+    pub text: Vec<u8>,
+}
+
+impl Beacon {
+    /// The line as it is on the air (its text need not be ASCII). None: the line is none.
+    pub fn parse(line: &[u8]) -> Option<Beacon> {
+        let colon = line.iter().position(|&b| b == b':')?;
+        let (head, text) = (std::str::from_utf8(&line[..colon]).ok()?, &line[colon + 1..]);
+        let mut words = head.split_whitespace();
+        let minutes = words.next()?.parse().ok()?;
+        let port = match words.next()? {
+            "*" => None,
+            p => Some(p.parse().ok()?),
+        };
+        let (destination, via) = ax25::parse_path(&words.collect::<Vec<_>>().join(" "))?;
+        let text = text.trim_ascii();
+        let fits = (1..=1440).contains(&minutes) && (1..=ax25::MAX_INFO).contains(&text.len());
+        fits.then(|| Beacon { minutes, port, destination, via, text: text.to_vec() })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rules() {
+        let rule =
+            |port, pattern: &str, connects| Some(Rule { port, pattern: pattern.into(), connects });
+        assert_eq!(Rule::parse("dl1abc"), rule(None, "DL1ABC", None));
+        assert_eq!(Rule::parse(" 2:DB0* 3 "), rule(Some(2), "DB0*", Some(3)));
+        for none in ["", "x:DL1ABC", "DL1ABC-3", "DL1ABC x", "DL1ABC 1 2", "2:"] {
+            assert_eq!(Rule::parse(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn patterns() {
+        for (pattern, text, fits) in [
+            ("DL1ABC", "DL1ABC", true),
+            ("DL1ABC", "DL1ABCD", false),
+            ("DL1*", "DL1", true),
+            ("*ABC", "DL1ABABC", true),
+            ("*ABC", "DL1ABD", false),
+            ("D?1*C", "DL1ABC", true),
+            ("?", "", false),
+            ("*", "", true),
+        ] {
+            assert_eq!(matches(pattern, text), fits, "{pattern} {text}");
+        }
+    }
+
+    #[test]
+    fn links() {
+        let link = |s| Link::parse(s);
+        let l = link("2 db0abc-1").unwrap();
+        assert_eq!((l.port, l.call.to_string(), l.kind), (2, "DB0ABC-1".into(), LinkKind::FlexNet));
+        let l = link("2 DB0ABC DB0XYZ DB0QRV flexnet >").unwrap();
+        assert_eq!((l.via.len(), l.option, l.option.sign()), (2, LinkOption::Hidden, ">"));
+        let l = link("1 DB0ABC NETROM 192").unwrap();
+        assert_eq!((l.kind, l.number), (LinkKind::NetRom, Some(192)));
+        assert_eq!(link("1 DB0ABC-8 LOCAL 9 -").unwrap().number, Some(9));
+        assert_eq!(link("1 DB0ABC INP3").unwrap().kind, LinkKind::Inp3);
+        for none in [
+            "",
+            "2",
+            "DB0ABC",
+            "2 FLEXNET",
+            "2 DB0ABC FLEXNET 5",
+            "2 DB0ABC > FLEXNET",
+            "2 DB0ABC NETROM 300",
+            "2 DB0ABC NETROM 0",
+            "2 DB0ABC NETROM >",
+            "2 DB0ABC NETROM INP3",
+            "2 DB0ABC-8 LOCAL 7",
+            "2 DB0ABC-8 LOCAL 16",
+            "2 DB0ABC ?",
+            "2 A B1 B2 B3 B4 B5 B6 B7 B8",
+        ] {
+            assert_eq!(link(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn ways() {
+        assert_eq!(Way::parse(" 2 ").unwrap(), Way { port: 2, via: Vec::new() });
+        assert_eq!(Way::parse("2 DB0ABC DB0XYZ-1").unwrap().via.len(), 2);
+        for none in ["", "DB0ABC", "2 DB0ABC-77"] {
+            assert_eq!(Way::parse(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn beacons() {
+        let b = Beacon::parse(b"30 2 beacon DB0XYZ : PaxNet in Gie\xDFen: JO40 ").unwrap();
+        assert_eq!((b.minutes, b.port, b.destination.to_string()), (30, Some(2), "BEACON".into()));
+        assert_eq!(ax25::via_to_string(&b.via, false), "DB0XYZ");
+        assert_eq!(b.text, b"PaxNet in Gie\xDFen: JO40");
+        assert_eq!(Beacon::parse(b"10 * QST :x").unwrap().port, None);
+        for none in [&b"10 * QST x"[..], b"0 * QST :x", b"10 QST :x", b"10 * QST :", b"10 * - :x"] {
+            assert_eq!(Beacon::parse(none), None, "{}", String::from_utf8_lossy(none));
+        }
+    }
+}

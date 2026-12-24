@@ -276,7 +276,8 @@ impl ListViewAt<'_> {
             let h = rep.header_h;
             let hdr = Rect::new(rep.content.x, rep.content.y, rep.content.w, h);
             bmp.with_clip(hdr, |b| {
-                theme::header(b, Rect::new(-sx, 0, rep.content.w + sx, h), &rep.columns, face)
+                let r = Rect::new(-sx, 0, rep.content.w + sx, h);
+                theme::header(b, r, &rep.columns, st.sorted, face)
             });
         }
         let fg = if enabled { fg } else { color::GRAY_TEXT };

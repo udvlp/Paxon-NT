@@ -29,6 +29,14 @@ fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {
     let mut c = config::Config::default();
     c.general.language = "en".into();
     c.my_calls = vec![config::MyCall { call: call.into(), ssids: vec![0] }];
+    c.devices = vec![axudp(local, remote)];
+    let path = dir.join("paxon.toml");
+    c.save(&path).unwrap();
+    path
+}
+
+/// An AXUDP device from `local` to `remote`.
+fn axudp(local: u16, remote: u16) -> config::Device {
     let parameters = format!("{}\nF 50\n@T2 5\n", config::DEFAULT_AX25_PARAMETERS);
     let kind = config::DeviceKind::Axudp(config::AxudpSettings {
         host: "127.0.0.1".into(),
@@ -38,10 +46,7 @@ fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {
         parameters,
         ..Default::default()
     });
-    c.devices = vec![config::Device { kind, disabled: false, saved_connections: vec![] }];
-    let path = dir.join("paxon.toml");
-    c.save(&path).unwrap();
-    path
+    config::Device { kind, disabled: false, saved_connections: vec![] }
 }
 
 /// A running `paxon-core`: ended (killed) when dropped if it did not end itself.
@@ -103,7 +108,7 @@ impl Client {
         let hello = Hello {
             program: "test".into(),
             name: "test".into(),
-            knows: vec![],
+            knows: paxcore::knows::knows(Event::BEYOND),
             ..Hello::default()
         };
         let key = key.unwrap_or(info.key);
@@ -287,6 +292,146 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
     assert!(!lock::lock_path(&core_a.settings).exists());
     // the journal of the console is the core's
     assert!(da.join("Text Buffers").join("Journal01.pxj").exists());
+}
+
+/// PaxNet from the settings: a core between two others that do not hear each other. A visitor
+/// connects onwards from the prompt, then through the node; its operator visits it too.
+#[test]
+fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = |name: &str| {
+        let d = dir.path().join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    let (pa, na, nc, pc) = (free_port(), free_port(), free_port(), free_port());
+    let node = settings(&folder("N"), "TEST2", na, pa);
+    let mut c = config::Config::load(&node).unwrap();
+    c.devices.push(axudp(nc, pc));
+    let paxnet = config::NodeSettings { call: "DB0NOD".into(), ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+    c.save(&node).unwrap();
+    let core_a = Core::start(settings(&folder("A"), "TEST1", pa, na));
+    let core_n = Core::start(node);
+    let core_c = Core::start(settings(&folder("C"), "TEST3", pc, nc));
+
+    let connect = |request, port, my_call: &str, path: &str| Command::Connect {
+        request: RequestId(request),
+        channel: Some(ch(1)),
+        port: PortId(port),
+        radio: None,
+        my_call: my_call.into(),
+        path: path.into(),
+    };
+    let mut a = Client::connect(&core_a, None).unwrap();
+    let mut c = Client::connect(&core_c, None).unwrap();
+    c.send(Command::Snapshot { request: RequestId(1) });
+    a.send(connect(1, 0, "TEST1", "DB0NOD"));
+    a.wait_text(1, "PaxNet");
+    a.wait_text(1, "=>");
+    a.send(Command::SendText { channel: ch(1), text: "c 1:test3\n".into() });
+    a.wait_text(1, "*** connected to TEST3");
+    c.wait("C connected", connected(1));
+    a.send(Command::SendText { channel: ch(1), text: "Hallo von A\n".into() });
+    c.wait_text(1, "Hallo von A\n");
+    c.send(Command::SendText { channel: ch(1), text: "Antwort von C\n".into() });
+    a.wait_text(1, "Antwort von C\n");
+    a.send(Command::Disconnect { channel: ch(1) });
+    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
+    c.wait("C disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
+
+    // the node has heard TEST3: the way through it needs no port
+    a.log.clear();
+    c.log.clear();
+    a.send(connect(2, 0, "TEST1", "TEST3 DB0NOD"));
+    a.wait("A connected", connected(1));
+    c.wait("C connected", connected(1));
+    a.send(Command::SendText { channel: ch(1), text: "Durch den Knoten\n".into() });
+    c.wait_text(1, "Durch den Knoten\n");
+
+    // the operator of the node, on its own port
+    let mut n = Client::connect(&core_n, None).unwrap();
+    n.send(connect(1, 2, "TEST2", "DB0NOD"));
+    n.wait_text(1, "=>");
+    n.send(Command::SendText { channel: ch(1), text: "mheard\n".into() });
+    n.wait_text(1, "TEST3");
+}
+
+/// Two nodes that are FlexNet neighbours over AXUDP: a visitor of the one goes on to the other
+/// and to a station there, and a window sees the link and ends the connection.
+#[test]
+fn two_nodes_are_flexnet_neighbours() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = |name: &str| {
+        let d = dir.path().join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    let ports: Vec<u16> = (0..6).map(|_| free_port()).collect();
+    let [pa, na, ab, ba, nc, pc] = ports[..] else { unreachable!() };
+    // the station of each node is on port 0, the other node on port 1
+    let node = |name: &str, call: &str, station, to: (u16, u16), neighbour: &str| {
+        // (the calls of the program are not the node's)
+        let path = settings(&folder(name), "TEST2", station, to.0);
+        let mut c = config::Config::load(&path).unwrap();
+        c.devices.push(axudp(to.1, if to.1 == ab { ba } else { ab }));
+        let links = vec![format!("1 {neighbour} FLEXNET")];
+        let paxnet = config::NodeSettings { call: call.into(), links, ..Default::default() };
+        c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+        c.save(&path).unwrap();
+        Core::start(path)
+    };
+    let core_a = Core::start(settings(&folder("A"), "TEST1", pa, na));
+    let first = node("N1", "DB0AAA", na, (pa, ab), "DB0BBB");
+    let _second = node("N2", "DB0BBB", nc, (pc, ba), "DB0AAA");
+    let core_c = Core::start(settings(&folder("C"), "TEST3", pc, nc));
+
+    let mut window = Client::connect(&first, None).unwrap();
+    let state = |window: &mut Client, up: &dyn Fn(&paxcore::NodeState) -> bool| {
+        let begun = Instant::now();
+        loop {
+            window.log.clear();
+            window.send(Command::NodeState { request: RequestId(1) });
+            let e = window.wait("state", |e| matches!(e, Event::NodeState { .. }));
+            let Event::NodeState { state, .. } = e else { unreachable!() };
+            if up(&state) {
+                return *state;
+            }
+            assert!(begun.elapsed() < WAIT * 3, "{state:?}");
+            thread::sleep(Duration::from_millis(200));
+        }
+    };
+    let s =
+        state(&mut window, &|s| s.neighbours.iter().any(|n| n.state == paxcore::NodeLinkState::Up));
+    assert_eq!((s.call.as_str(), s.neighbours[0].call.as_str()), ("DB0AAA", "DB0BBB"));
+
+    let mut a = Client::connect(&core_a, None).unwrap();
+    let mut c = Client::connect(&core_c, None).unwrap();
+    c.send(Command::Snapshot { request: RequestId(1) });
+    a.send(Command::Connect {
+        request: RequestId(1),
+        channel: Some(ch(1)),
+        port: PortId(0),
+        radio: None,
+        my_call: "TEST1".into(),
+        path: "DB0AAA".into(),
+    });
+    a.wait_text(1, "=>");
+    a.send(Command::SendText { channel: ch(1), text: "c db0bbb\n".into() });
+    a.wait_text(1, "*** connected to DB0BBB");
+    a.send(Command::SendText { channel: ch(1), text: "c 0:test3\n".into() });
+    a.wait_text(1, "*** connected to TEST3");
+    a.send(Command::SendText { channel: ch(1), text: "Hallo von A\n".into() });
+    c.wait_text(1, "Hallo von A\n");
+    c.send(Command::SendText { channel: ch(1), text: "Antwort von C\n".into() });
+    a.wait_text(1, "Antwort von C\n");
+
+    let s = state(&mut window, &|s| !s.visitors.is_empty());
+    let [v] = &s.visitors[..] else { panic!("{s:?}") };
+    assert_eq!((v.call.as_str(), v.port, v.up), ("TEST1", Some(0), true));
+    window.send(Command::NodeDisconnect { link: v.link });
+    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
+    c.wait("C disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
 }
 
 /// Settings that do not tell the number of channels: the core in a process of its own keeps

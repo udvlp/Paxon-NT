@@ -58,6 +58,7 @@ mod main_action;
 mod main_window;
 mod menu_marks;
 mod model;
+mod node_view;
 mod notes;
 mod recording;
 mod remote_dlg;
@@ -237,6 +238,7 @@ impl App {
                 self.heard_wake(cx);
                 self.recording_wake();
                 self.follow_wake(cx);
+                self.node_view_wake(cx);
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
                 self.notes_wake(cx);

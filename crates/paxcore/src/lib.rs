@@ -41,13 +41,14 @@ pub use api::{
     DefaultFolders, DisconnectReason, Event, ExtensionSettings, FolderEntry, Hardware, HeardFrame,
     HeardSignal, HeardStation, IncomingConnect, Interface, JournalLine, JournalRun, L2Stats,
     LineMark, LinkFlags, LinkHandle, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus,
-    MAX_CHANNELS, MIN_CHANNELS, MyCall, OutputKind, PortId, PushPlatform, PushTarget, Reach,
-    RecordedFrame, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol,
-    SendSource, Settings, SignalStats, SoundEvent, Station, StationType, Subscription, TextKind,
-    TransferProgress, monitor as monitor_flags,
+    MAX_CHANNELS, MIN_CHANNELS, MyCall, NodeDestination, NodeLinkState, NodeNeighbour, NodeNet,
+    NodeState, NodeVisitor, OutputKind, PortId, PushPlatform, PushTarget, Reach, RecordedFrame,
+    RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings,
+    SignalStats, SoundEvent, Station, StationType, Subscription, TextKind, TransferProgress,
+    monitor as monitor_flags,
 };
 pub use connection::{own_sid, parse_password_prompt};
-pub use core::{CoreHandle, CoreLink, Events, LinkState, Waker};
+pub use core::{CoreHandle, CoreLink, Events, LinkState, NODE_RADIO_ID, Waker};
 pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};
 /// The link device interface of the devices crate, for [`BuiltDevice::Link`].
 pub use devices::hostmode::{

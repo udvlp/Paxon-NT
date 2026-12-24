@@ -197,6 +197,18 @@ export type Command =
 	 */
 	| { t: 'Beacon'; beacon: Beacon | null }
 	/**
+	 * Asks what the node (PaxNet) knows and who uses it (`Event::NodeState`; from 4.0.4049,
+	 * as the two that follow beyond protocol version 2).
+	 */
+	| { t: 'NodeState'; request: RequestId }
+	/** Ends a connect to the node or through it (`NodeVisitor::link`). */
+	| { t: 'NodeDisconnect'; link: number }
+	/**
+	 * Sets the link of the node to a neighbour up anew (`NodeNeighbour::port`,
+	 * `NodeNeighbour::call`).
+	 */
+	| { t: 'NodeReconnect'; port: number; call: string }
+	/**
 	 * The ports of the devices in the order of the device list (None: a device without a
 	 * port): the monitor shows a port by its place there (renumbered when devices
 	 * are added, removed or moved); a port not listed by its own number.
@@ -480,7 +492,13 @@ export type DeviceKind =
 	 */
 	| ({ type: 'agwpe' } & AgwpeSettings)
 	/** The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25 */
-	| ({ type: 'soundmodem' } & SoundmodemSettings);
+	| ({ type: 'soundmodem' } & SoundmodemSettings)
+	/**
+	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
+	 * port for the program: its operator connects to and through the node over it. Paxon can
+	 * run only one
+	 */
+	| ({ type: 'node' } & NodeSettings);
 
 /**
  * A link kept across an end of the program: the layer 2 state from
@@ -539,10 +557,7 @@ export interface Params {
 	max_links: number;
 	/** @U: UI frames with poll bit. */
 	ui_poll: boolean;
-	/**
-	 * @V: AX.25 version; None (not in the text): as the port sets it (AXUDP: `Connect`),
-	 * else `Accept`.
-	 */
+	/** @V: AX.25 version; None (not in the text): `Accept`. */
 	version: Version | null;
 	/** @K: I frames per burst on a modulo 128 link, 1..127. */
 	max_frame_ext: number;
@@ -965,6 +980,73 @@ export interface SoundmodemSettings {
 	number?: number;
 }
 
+/** PaxNet, the node (digipeater). */
+export interface NodeSettings {
+	/** Callsign of the node without SSID; empty: it does not run */
+	call?: string;
+	/** The node takes connects to this SSID, which it also names itself with, ... */
+	ssid_low?: number;
+	/** ... up to this one, 0..15 */
+	ssid_high?: number;
+	/**
+	 * The ports the node does not work on, by the radio ID, with AXUDP and the name of the
+	 * device ("KISSCOM3", "AXUDP10093 host:10093"; "AXUDP10093": all on that UDP port),
+	 * default none
+	 */
+	ports_off?: string[];
+	/** Minutes without a frame after which a visitor is disconnected, 0 = never, default 30 */
+	timeout?: number;
+	/** Connects a station may have at a time, 0 = any number, default 16 */
+	connects?: number;
+	/**
+	 * Stations that may not connect, or only so often: `[port:]pattern [connects]`, with "*"
+	 * and "?" in the pattern
+	 */
+	blocked?: string[];
+	/** Beacons: `minutes port destination [digipeaters] :text`, port "*" = all */
+	beacons?: string[];
+	/** Greeting after the line with the name of the node */
+	greeting?: string;
+	/** Answer to INFO */
+	info?: string;
+	/** Answer to AKTUELL */
+	news?: string;
+	/** Answer to HELP, empty: the list of the commands */
+	help?: string;
+	/**
+	 * Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
+	 * the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
+	 * `- ! > ) + = <` (what a FlexNet link may do)
+	 */
+	links?: string[];
+	/** Destinations that cost this much (100 ms) or more are not reached, 16..5000, default 3000 */
+	horizon?: number;
+	/** Alias of the node in NET/ROM, up to 6 characters; empty: no NET/ROM */
+	alias?: string;
+	/** Minutes between the NODES broadcasts, 0 = none, default 60 */
+	nodes_minutes?: number;
+	/** The ports (named as in `Self::ports_off`) on which only nodes may connect, default none */
+	closed_ports?: string[];
+	/** The ports on which FlexNet neighbours find each other, default none */
+	find_ports?: string[];
+	/** The ports on which NODES broadcasts are sent and taken, default none */
+	netrom_ports?: string[];
+	/** The ports on which the node is DAMA master, default none */
+	dama_ports?: string[];
+	/**
+	 * Ports on one transmitter: their numbers and the baud rate, "1 2 9600" (300 or more, 1200
+	 * without one)
+	 */
+	shared?: string[];
+	/** Ways FIND asks on: `port [digipeaters]` */
+	search?: string[];
+	/**
+	 * Password of the sysop; empty, or shorter than `NODE_MIN_PASSWORD`: no sysop from
+	 * outside (`NodeSettings::sysop`)
+	 */
+	sysop_password?: string;
+}
+
 /**
  * A link on a port: on a frame port the handle of its AX.25 engine, on a link port the
  * device's (TNC channel, FlexNet QSO). Unique on its port only.
@@ -1291,6 +1373,11 @@ export type Event =
 	 * None: it has been ended (from 4.0.4049, beyond protocol version 2).
 	 */
 	| { t: 'Beacon'; state: BeaconState | null }
+	/**
+	 * Answer to `Command::NodeState`; without a node one without a call (from 4.0.4049,
+	 * beyond protocol version 2).
+	 */
+	| { t: 'NodeState'; request: RequestId; state: NodeState }
 	/** Answer to `Command::Connect`; `channel` is the one used (None, 0 on the wire: none). */
 	| { t: 'ConnectResult'; request: RequestId; channel: number; result: ConnectError | null }
 	| { t: 'Connected'; channel: ChannelNo; outgoing: boolean }
@@ -1651,6 +1738,17 @@ export interface BeaconState {
 	sent: number;
 }
 
+/** What the node (PaxNet) knows and who uses it (`Event::NodeState`). */
+export interface NodeState {
+	/** The call it names itself with; empty: it does not run. */
+	call: string;
+	/** Seconds since it was started. */
+	uptime: number;
+	neighbours: NodeNeighbour[];
+	destinations: NodeDestination[];
+	visitors: NodeVisitor[];
+}
+
 /** Why a connect was not started. */
 export type ConnectError =
 	/** Invalid call or path. */
@@ -1887,6 +1985,52 @@ export interface HeardSignal {
 	quality: number;
 }
 
+/** A node or station next to the node. */
+export interface NodeNeighbour {
+	/** The port (`PortId`) its link is on. */
+	port: number;
+	call: string;
+	net: NodeNet;
+	state: NodeLinkState;
+	/** The time of the link as the node measures it and as the neighbour does, in 100 ms. */
+	own: number | null;
+	other: number | null;
+	/** What the link costs, as `NodeDestination::cost`. */
+	cost: number | null;
+	/** Destinations it has told of. */
+	destinations: number;
+}
+
+/** A destination the node knows a way to. */
+export interface NodeDestination {
+	/** With its lowest SSID. */
+	call: string;
+	/** Its highest SSID. */
+	high: number;
+	/** Its name in NET/ROM; empty: none. */
+	alias: string;
+	net: NodeNet;
+	/** In 100 ms; with `NodeNet::NetRom` the quality, 255 the best. */
+	cost: number;
+	/** The neighbour the way goes through. */
+	via: string;
+}
+
+/** A station connected to the node or through it. */
+export interface NodeVisitor {
+	/** A number of the core's for `Command::NodeDisconnect`, below 2^53 (JavaScript). */
+	link: number;
+	/** The port (`PortId`) it comes in on; None: NET/ROM, or the operator of the program. */
+	port: number | null;
+	call: string;
+	/** Seconds since its connect. */
+	since: number;
+	/** The station it is connected to; empty: at the prompt. */
+	to: string;
+	/** The link to that station is up; at the prompt always. */
+	up: boolean;
+}
+
 /** An AX.25 interface of the Linux kernel (`Hardware::interfaces`). */
 export interface Interface {
 	/** "ax0" */
@@ -1939,6 +2083,23 @@ export type LinkPhase =
 	| 'Reject'
 	/** Waiting for an acknowledgement (polling). */
 	| 'Polling';
+
+/** A protocol between nodes. */
+export type NodeNet =
+	| 'FlexNet'
+	| 'NetRom'
+	/** NET/ROM with times measured in place of qualities. */
+	| 'Inp3'
+	/** None: a station the operator has entered. */
+	| 'Local';
+
+/** The link of the node to a neighbour. */
+export type NodeLinkState =
+	| 'Down'
+	| 'Connecting'
+	/** Set up, but the neighbour has not answered as a node yet. */
+	| 'Waiting'
+	| 'Up';
 
 /** What `Event::RadioPorts` told of a link port. */
 export interface RadioPorts {

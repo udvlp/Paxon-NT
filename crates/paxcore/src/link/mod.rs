@@ -6,12 +6,17 @@
 //! A layer takes the requests of the core ([`LinkLayer`]) and reports what happened on its
 //! links as [`LayerEvent`]s. A link is named by a number the layer gives it: the handle of the
 //! engine, the TNC channel or the FlexNet QSO.
+//!
+//! The node works on frame ports, and on a port of its own ([`NodeLayer`]) for the program
+//! itself: what it needs of them besides is [`NodeSide`].
 
 mod device;
 mod frame;
+mod node;
 
 pub(crate) use device::DeviceLayer;
 pub(crate) use frame::FrameLayer;
+pub(crate) use node::NodeLayer;
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -118,10 +123,21 @@ pub(crate) enum LayerEvent {
         reason: DisconnectReason,
         path: Option<String>,
     },
+    /// Received data; `pid` is that of text ([`ax25::PID_TEXT`]) but on a link of the node.
     Data {
         link: LinkHandle,
+        pid: u8,
         data: Vec<u8>,
     },
+    /// A station connects to the node or through it ([`ax25::EventKind::NodeIncoming`]).
+    NodeIncoming {
+        link: LinkHandle,
+        my: ax25::Callsign,
+        peer: ax25::Callsign,
+        via: Vec<ax25::Digi>,
+    },
+    /// A frame for the node to repeat ([`ax25::EventKind::NodeDigipeat`]).
+    NodeDigipeat(Vec<u8>),
     /// All data received so far has been delivered: remote commands may run.
     ReceiveIdle {
         link: LinkHandle,
@@ -263,6 +279,27 @@ pub(crate) trait LinkLayer {
     /// Ends all links. `send`: the last frames still go out (frame port); `keep_links`: the
     /// device keeps its links (link port).
     fn stop(&mut self, send: bool, keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped;
+}
+
+/// What the node needs of the ports it works on, besides [`LinkLayer`].
+pub(crate) trait NodeSide: LinkLayer {
+    /// Sets up a link under `my`, the call of any station; `via`: the digipeaters, those up to
+    /// the node marked as repeated.
+    fn connect_as(
+        &mut self,
+        my: ax25::Callsign,
+        peer: ax25::Callsign,
+        via: Vec<ax25::Digi>,
+    ) -> Result<LinkHandle, DisconnectReason>;
+
+    /// The I frames the link takes now; None while it is not up.
+    fn free(&self, link: LinkHandle) -> Option<usize>;
+
+    /// One I frame.
+    fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>);
+
+    /// A frame without a link.
+    fn send_frame(&mut self, _raw: Vec<u8>) {}
 }
 
 /// What a station refused for lack of a free channel gets (remote prompt and "all busy").

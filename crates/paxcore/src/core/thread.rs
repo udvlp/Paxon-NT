@@ -150,9 +150,9 @@ pub trait CoreLink {
     fn separate(&self) -> bool {
         false
     }
-    /// Whether the core drives AGWPE devices: one of before does not know them
-    /// ([`crate::knows::DEVICES`]).
-    fn drives_agwpe(&self) -> bool {
+    /// Whether the core drives devices of this kind: one of before does not know those added
+    /// later ([`crate::knows::DEVICES`]).
+    fn drives(&self, _kind: &config::DeviceKind) -> bool {
         true
     }
     /// Whether the core's monitor has a filter: one of before does not

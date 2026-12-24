@@ -84,6 +84,9 @@ pub trait Extensions: Send + Sync {
         s.to_string()
     }
 
+    /// A station has answered the node's question for the password of the sysop (for the log).
+    fn sysop_login(&self, _port: &str, _call: &str, _right: bool) {}
+
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
         None

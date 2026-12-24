@@ -491,6 +491,7 @@ impl Command {
             | Command::SignalStats { request, .. }
             | Command::Heard { request, .. }
             | Command::Frames { request, .. }
+            | Command::NodeState { request }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
             | Command::Upload { request, .. }
@@ -511,6 +512,7 @@ impl Event {
             | Event::SignalStats { request, .. }
             | Event::Heard { request, .. }
             | Event::Frames { request, .. }
+            | Event::NodeState { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::StationChanged { request }
@@ -542,6 +544,8 @@ impl Event {
 /// the core does not know comes as [`Command::Unknown`] and is ignored.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t")]
+// (AddPort of the node is the largest, and rare)
+#[allow(clippy::large_enum_variant)]
 pub enum Command {
     /// Asks which devices the computer of the core has: [`Event::Hardware`] answers. They are
     /// looked for beside the core thread.
@@ -664,6 +668,21 @@ pub enum Command {
     /// itself (from 4.0.4049, beyond protocol version 2).
     Beacon {
         beacon: Option<Beacon>,
+    },
+    /// Asks what the node (PaxNet) knows and who uses it ([`Event::NodeState`]; from 4.0.4049,
+    /// as the two that follow beyond protocol version 2).
+    NodeState {
+        request: RequestId,
+    },
+    /// Ends a connect to the node or through it ([`NodeVisitor::link`]).
+    NodeDisconnect {
+        link: u64,
+    },
+    /// Sets the link of the node to a neighbour up anew ([`NodeNeighbour::port`],
+    /// [`NodeNeighbour::call`]).
+    NodeReconnect {
+        port: u32,
+        call: String,
     },
     /// The ports of the devices in the order of the device list (None: a device without a
     /// port): the monitor shows a port by its place there (renumbered when devices
@@ -1126,6 +1145,90 @@ pub struct HeardSignal {
     pub quality: u8,
 }
 
+/// What the node (PaxNet) knows and who uses it ([`Event::NodeState`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeState {
+    /// The call it names itself with; empty: it does not run.
+    pub call: String,
+    /// Seconds since it was started.
+    pub uptime: u64,
+    pub neighbours: Vec<NodeNeighbour>,
+    pub destinations: Vec<NodeDestination>,
+    pub visitors: Vec<NodeVisitor>,
+}
+
+/// A protocol between nodes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NodeNet {
+    #[default]
+    FlexNet,
+    NetRom,
+    /// NET/ROM with times measured in place of qualities.
+    Inp3,
+    /// None: a station the operator has entered.
+    Local,
+}
+
+/// The link of the node to a neighbour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NodeLinkState {
+    #[default]
+    Down,
+    Connecting,
+    /// Set up, but the neighbour has not answered as a node yet.
+    Waiting,
+    Up,
+}
+
+/// A node or station next to the node.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeNeighbour {
+    /// The port ([`PortId`]) its link is on.
+    pub port: u32,
+    pub call: String,
+    pub net: NodeNet,
+    pub state: NodeLinkState,
+    /// The time of the link as the node measures it and as the neighbour does, in 100 ms.
+    pub own: Option<u32>,
+    pub other: Option<u32>,
+    /// What the link costs, as [`NodeDestination::cost`].
+    pub cost: Option<u32>,
+    /// Destinations it has told of.
+    pub destinations: u32,
+}
+
+/// A destination the node knows a way to.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeDestination {
+    /// With its lowest SSID.
+    pub call: String,
+    /// Its highest SSID.
+    pub high: u8,
+    /// Its name in NET/ROM; empty: none.
+    pub alias: String,
+    pub net: NodeNet,
+    /// In 100 ms; with [`NodeNet::NetRom`] the quality, 255 the best.
+    pub cost: u32,
+    /// The neighbour the way goes through.
+    pub via: String,
+}
+
+/// A station connected to the node or through it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeVisitor {
+    /// A number of the core's for [`Command::NodeDisconnect`], below 2^53 (JavaScript).
+    pub link: u64,
+    /// The port ([`PortId`]) it comes in on; None: NET/ROM, or the operator of the program.
+    pub port: Option<u32>,
+    pub call: String,
+    /// Seconds since its connect.
+    pub since: u64,
+    /// The station it is connected to; empty: at the prompt.
+    pub to: String,
+    /// The link to that station is up; at the prompt always.
+    pub up: bool,
+}
+
 /// The figures of the link of a connection for the link inspector ([`Command::LinkStats`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LinkStats {
@@ -1255,6 +1358,12 @@ pub enum Event {
     /// None: it has been ended (from 4.0.4049, beyond protocol version 2).
     Beacon {
         state: Option<BeaconState>,
+    },
+    /// Answer to [`Command::NodeState`]; without a node one without a call (from 4.0.4049,
+    /// beyond protocol version 2).
+    NodeState {
+        request: RequestId,
+        state: Box<NodeState>,
     },
     /// Answer to [`Command::Connect`]; `channel` is the one used (None, 0 on the wire: none).
     ConnectResult {
