@@ -19,10 +19,11 @@ impl Core {
 
     /// Sends a frame of another station on.
     pub(super) fn repeat(&mut self, raw: Vec<u8>, f: Frame) {
-        if self.gated() && !self.digi_released(&f) {
-            self.held.push((raw, f));
+        // a DAMA master repeats between two users
+        if self.gated() && (self.master.is_some() || !self.digi_released(&f)) {
+            self.held.push(Held::Raw(raw, f));
         } else {
-            self.put_raw(raw, f.clone());
+            self.put_built(raw, f.clone());
             self.digi_answer_window(&f);
         }
     }
@@ -92,6 +93,7 @@ impl Core {
                 }
                 if st >= State::InfoTransfer {
                     self.measure_air(l);
+                    l.poll.data();
                 }
                 // The host takes nothing and the other station ignores our RNR: nothing more
                 // is kept. V(R) stays, so the frame is not acknowledged and comes again after
@@ -194,6 +196,12 @@ impl Core {
                 // our SABME: a station before AX.25 2.2, SABM follows (awaiting v2.2 connection)
                 if st == State::LinkSetup && l.ext && !l.resetting {
                     self.fall_back(l);
+                    return;
+                }
+                // our SABM with a number: a station that takes none
+                if st == State::LinkSetup && !self.sabm_info(l).is_empty() {
+                    l.short.plain = true;
+                    self.send_command_u(l, Unnumbered::Sabm);
                     return;
                 }
                 // our XID: a station before 2.2, whose parameters are those of 2.0 (6.3.2)
@@ -363,7 +371,7 @@ impl Core {
         l.ltxd_nr = l.vr;
         let f = Core::i_frame(l, false, ns, d);
         l.count_sent(i);
-        self.emit(f);
+        self.put_link(l, f);
         // which copy an acknowledgement answers is not known: no round trip sample
         l.rtt = 0;
         if !l.t1.is_running() {
@@ -411,6 +419,11 @@ impl Core {
         match self.rx.kind() {
             FrameKind::SABM | FrameKind::SABME if self.rx.kind() == FrameKind::SABM || !v20 => {
                 let ext = self.rx.kind() == FrameKind::SABME;
+                if ext {
+                    l.short = Short::default();
+                } else {
+                    self.sabm_number(l);
+                }
                 match st {
                     State::Disconnected => {
                         let free = self.active_links < self.params.max_links;
@@ -477,6 +490,12 @@ impl Core {
                     self.send_reply_u(Some(l), Unnumbered::Dm);
                     return;
                 }
+                // (X)NET refuses our SABME so while it connects itself: SABM follows, as after a DM
+                if st == State::LinkSetup && l.ext && !l.resetting {
+                    self.send_reply_u(Some(l), Unnumbered::Dm);
+                    self.fall_back(l);
+                    return;
+                }
                 if st == State::LinkSetup {
                     self.event_reason(l, Reason::Busy);
                     self.clr_lnk(l);
@@ -491,11 +510,14 @@ impl Core {
                 if st < State::RejSent {
                     if st == State::LinkSetup {
                         let initial = !l.resetting;
+                        self.ua_number(l);
                         self.link_up(l);
                         // the station that connects with SABME offers its parameters (AX.25
                         // 2.2, C4.3)
                         if initial && l.ext {
-                            let mut f = Core::link_frame(l, true, true, Unnumbered::Xid);
+                            // (a DAMA master polls in the turn of the link only)
+                            let poll = self.master.is_none();
+                            let mut f = Core::link_frame(l, true, poll, Unnumbered::Xid);
                             f.info = self.xid_info(l, true);
                             l.xid_sent = true;
                             self.emit(f);

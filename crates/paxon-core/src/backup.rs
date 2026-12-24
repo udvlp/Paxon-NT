@@ -711,12 +711,15 @@ fn core_settings(bytes: &[u8], path: &Path, without: bool) -> Vec<u8> {
             .iter()
             .filter_map(|n| n.as_table())
             .find(|n| ["type", "host", "port", "user"].iter().all(|k| n.get(*k) == d.get(*k)));
-        let password = known.and_then(|n| n.get("password")).filter(|p| p.as_str() != Some(""));
-        if let Some(p) = password
-            && d.get("password").is_some_and(|p| p.as_str() == Some(""))
-        {
-            d.insert("password".into(), p.clone());
-            changed = true;
+        // (the sysop's is that of PaxNet)
+        for name in ["password", "sysop_password"] {
+            let password = known.and_then(|n| n.get(name)).filter(|p| p.as_str() != Some(""));
+            if let Some(p) = password
+                && d.get(name).is_some_and(|p| p.as_str() == Some(""))
+            {
+                d.insert(name.into(), p.clone());
+                changed = true;
+            }
         }
     }
     if !changed {
@@ -809,9 +812,17 @@ mod tests {
             password: password.into(),
             ..Default::default()
         };
+        let node = config::NodeSettings {
+            call: "DB0ABC".into(),
+            sysop_password: format!("{password}-SYSOP"),
+            ..Default::default()
+        };
         let c = Config {
             my_calls: vec![config::MyCall { call: call.into(), ssids: vec![0] }],
-            devices: vec![config::Device::new(config::DeviceKind::Agwpe(agwpe))],
+            devices: vec![
+                config::Device::new(config::DeviceKind::Agwpe(agwpe)),
+                config::Device::new(config::DeviceKind::Node(node)),
+            ],
             ..Default::default()
         };
         c.save(&path).unwrap();
@@ -894,7 +905,7 @@ mod tests {
         let b = Backup::read(&zip).unwrap();
         assert!(!b.locked() && b.manifest.secrets == Secrets::None);
         let s = b.summary();
-        assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 1, Some(1)));
+        assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 2, Some(1)));
         assert_eq!((s.settings, s.journals, s.keys), (true, 0, false));
 
         let zip = make(&settings, true, Some("Passwort äöü")).unwrap();
@@ -955,7 +966,9 @@ mod tests {
         put(now.path(), "Text Buffers/Journal02.pxj", "of now");
         let read = |n: &str| std::fs::read_to_string(now.path().join(n)).unwrap();
         let kept = restore(&here, &b, ALL).unwrap();
-        assert!(read("paxon.toml").contains("DL1ABC") && read("paxon.toml").contains("GEHEIM-NEU"));
+        assert!(read("paxon.toml").contains("DL1ABC"));
+        assert!(read("paxon.toml").contains("password = \"GEHEIM-NEU\""));
+        assert!(read("paxon.toml").contains("sysop_password = \"GEHEIM-NEU-SYSOP\""));
         assert!(read("Database/Stations.json").contains("GEHEIM-NEU-DB"));
         assert!(!now.path().join("Text Buffers/Journal02.pxj").exists());
         assert_eq!(read("paxon-relay.key"), "GEHEIM-RELAY\n");

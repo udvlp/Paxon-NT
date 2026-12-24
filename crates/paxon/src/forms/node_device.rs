@@ -1,7 +1,8 @@
-//! The properties of PaxNet, the node: its callsign, the channels it works on, its texts,
-//! beacons and the stations that may not connect.
+//! The properties of PaxNet, the node: its callsign, the channels it works on and what it does
+//! on each, its neighbours, NET/ROM and FlexNet, its texts, beacons and the stations that may
+//! not connect.
 
-use super::dsl::{B, cancel, ctl, edit, label, ok, tab_page, tabs, window};
+use super::dsl::{B, cancel, check, ctl, edit, group, label, ok, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::node_device as t;
 use widgets::widget::*;
@@ -23,8 +24,38 @@ pub mod id {
     pub const TIMEOUT: &str = "timeout";
     pub const CONNECTS_LABEL: &str = "connects_label";
     pub const CONNECTS: &str = "connects";
+    pub const SYSOP_PASSWORD_LABEL: &str = "sysop_password_label";
+    pub const SYSOP_PASSWORD: &str = "sysop_password";
+    pub const SYSOP_PASSWORD_HINT: &str = "sysop_password_hint";
+    pub const CHANNELS_PAGE: &str = "channels_page";
     pub const PORTS_LABEL: &str = "ports_label";
     pub const PORTS: &str = "ports";
+    pub const CHANNEL_GROUP: &str = "channel_group";
+    pub const USERS: &str = "users";
+    pub const FIND: &str = "find";
+    pub const NETROM: &str = "netrom";
+    pub const DAMA: &str = "dama";
+    pub const SHARED_LABEL: &str = "shared_label";
+    pub const SHARED: &str = "shared";
+    pub const LINKS_PAGE: &str = "links_page";
+    pub const LINKS_LABEL: &str = "links_label";
+    pub const LINKS: &str = "links";
+    pub const LINKS_HINT: &str = "links_hint";
+    pub const LINKS_MARKS: &str = "links_marks";
+    pub const LINKS_MARKS_SIGNS: &str = "links_marks_signs";
+    pub const LINKS_MARKS_TEXTS: &str = "links_marks_texts";
+    pub const NET_PAGE: &str = "net_page";
+    pub const NETROM_GROUP: &str = "netrom_group";
+    pub const ALIAS_LABEL: &str = "alias_label";
+    pub const ALIAS: &str = "alias";
+    pub const NODES_MINUTES_LABEL: &str = "nodes_minutes_label";
+    pub const NODES_MINUTES: &str = "nodes_minutes";
+    pub const FLEXNET_GROUP: &str = "flexnet_group";
+    pub const HORIZON_LABEL: &str = "horizon_label";
+    pub const HORIZON: &str = "horizon";
+    pub const SEARCH_LABEL: &str = "search_label";
+    pub const SEARCH: &str = "search";
+    pub const SEARCH_HINT: &str = "search_hint";
     pub const TEXTS_PAGE: &str = "texts_page";
     pub const GREETING_LABEL: &str = "greeting_label";
     pub const GREETING: &str = "greeting";
@@ -46,24 +77,33 @@ pub mod id {
     pub const CANCEL: &str = "cancel";
 }
 
+/// The characters at the end of a neighbour, one per line as their meanings beside them.
+const MARKS: &str = "-\n!\n>\n)\n+\n=\n<";
 /// Width of the controls on a page.
-const WIDTH: i32 = 415;
+const WIDTH: i32 = 475;
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     let head = |id: &str, text: i18n::Id, to: &str| label(id, tr(text)).transparent().focus(to);
-    let memo = |id: &str| -> B {
+    let hint = |id: &str, text: i18n::Id| label(id, tr(text)).transparent().wrap().no_accel();
+    let bars = |id: &str, scroll_bars: ScrollBars| -> B {
         ctl(
             id,
             Kind::Edit(Edit {
                 multiline: true,
-                scroll_bars: ScrollBars::Both,
+                scroll_bars,
                 word_wrap: false,
                 auto_select: false,
                 ..Default::default()
             }),
         )
+    };
+    let memo = |id: &str| bars(id, ScrollBars::Both);
+    let column = |caption: i18n::Id, width: i32| Column {
+        caption: tr(caption),
+        width,
+        ..Default::default()
     };
     // a text of the node below its label
     let text = |n: i32, label_id: &str, text: i18n::Id, id: &str| -> [B; 2] {
@@ -78,7 +118,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     ];
     window(
         id::FORM,
-        463,
+        523,
         443,
         Window {
             caption: tr(t::TITLE),
@@ -95,64 +135,112 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::NODE_PAGE).at(6, 6, 451, 403).tab(0).children([
+        tabs(id::PAGES, id::NODE_PAGE).at(6, 6, 511, 403).tab(0).children([
             tab_page(id::NODE_PAGE, tr(t::NODE_PAGE)).children([
                 label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, WIDTH, 26),
-                head(id::CALL_LABEL, t::CALL_LABEL, id::CALL).at(12, 46, 190, 13),
+                head(id::CALL_LABEL, t::CALL_LABEL, id::CALL).at(12, 46, 212, 13),
                 edit(id::CALL).at(12, 65, 120, 21).tab(0),
-                head(id::SSID_LOW_LABEL, t::SSID_LOW_LABEL, id::SSID_LOW).at(212, 46, 90, 13),
-                edit(id::SSID_LOW).numbers().at(212, 65, 60, 21).tab(1),
-                head(id::SSID_HIGH_LABEL, t::SSID_HIGH_LABEL, id::SSID_HIGH).at(317, 46, 90, 13),
-                edit(id::SSID_HIGH).numbers().at(317, 65, 60, 21).tab(2),
-                head(id::TIMEOUT_LABEL, t::TIMEOUT_LABEL, id::TIMEOUT).at(12, 95, 190, 13),
+                head(id::SSID_LOW_LABEL, t::SSID_LOW_LABEL, id::SSID_LOW).at(232, 46, 90, 13),
+                edit(id::SSID_LOW).numbers().at(232, 65, 60, 21).tab(1),
+                head(id::SSID_HIGH_LABEL, t::SSID_HIGH_LABEL, id::SSID_HIGH).at(337, 46, 90, 13),
+                edit(id::SSID_HIGH).numbers().at(337, 65, 60, 21).tab(2),
+                head(id::TIMEOUT_LABEL, t::TIMEOUT_LABEL, id::TIMEOUT).at(12, 95, 212, 13),
                 edit(id::TIMEOUT).numbers().at(12, 114, 60, 21).tab(3),
-                head(id::CONNECTS_LABEL, t::CONNECTS_LABEL, id::CONNECTS).at(212, 95, 215, 13),
-                edit(id::CONNECTS).numbers().at(212, 114, 60, 21).tab(4),
-                head(id::PORTS_LABEL, t::PORTS_LABEL, id::PORTS).at(12, 144, WIDTH, 13),
+                head(id::CONNECTS_LABEL, t::CONNECTS_LABEL, id::CONNECTS).at(232, 95, 255, 13),
+                edit(id::CONNECTS).numbers().at(232, 114, 60, 21).tab(4),
+                head(id::SYSOP_PASSWORD_LABEL, t::SYSOP_PASSWORD_LABEL, id::SYSOP_PASSWORD)
+                    .at(12, 144, WIDTH, 13),
+                ctl(
+                    id::SYSOP_PASSWORD,
+                    Kind::Edit(Edit { password_char: Some('*'), ..Default::default() }),
+                )
+                .at(12, 163, 280, 21)
+                .tab(5),
+                hint(id::SYSOP_PASSWORD_HINT, t::SYSOP_PASSWORD_HINT).at(12, 190, WIDTH, 40),
+            ]),
+            tab_page(id::CHANNELS_PAGE, tr(t::CHANNELS_PAGE)).children([
+                head(id::PORTS_LABEL, t::PORTS_LABEL, id::PORTS).at(12, 12, WIDTH, 13),
                 ctl(
                     id::PORTS,
                     Kind::ListView(ListView {
                         columns: vec![
-                            Column {
-                                caption: tr(t::PORTS_COLUMN_1),
-                                width: 60,
-                                ..Default::default()
-                            },
-                            Column {
-                                caption: tr(t::PORTS_COLUMN_2),
-                                width: 330,
-                                ..Default::default()
-                            },
+                            column(t::PORTS_COLUMN_1, 50),
+                            column(t::PORTS_COLUMN_2, 170),
+                            column(t::PORTS_COLUMN_3, 230),
                         ],
                         read_only: true,
                         checkboxes: true,
+                        row_select: true,
+                        hide_selection: false,
+                        column_click: false,
                         ..Default::default()
                     }),
                 )
-                .at(12, 163, WIDTH, 200)
-                .tab(5),
+                .at(12, 31, WIDTH, 144)
+                .tab(0),
+                group(id::CHANNEL_GROUP, tr(t::CHANNEL_GROUP))
+                    .at(12, 183, WIDTH, 112)
+                    .tab(1)
+                    .children([
+                        check(id::USERS, tr(t::USERS)).at(10, 21, WIDTH - 20, 17).tab(0),
+                        check(id::FIND, tr(t::FIND)).at(10, 42, WIDTH - 20, 17).tab(1),
+                        check(id::NETROM, tr(t::NETROM)).at(10, 63, WIDTH - 20, 17).tab(2),
+                        check(id::DAMA, tr(t::DAMA)).at(10, 84, WIDTH - 20, 17).tab(3),
+                    ]),
+                head(id::SHARED_LABEL, t::SHARED_LABEL, id::SHARED).at(12, 305, WIDTH, 13),
+                bars(id::SHARED, ScrollBars::Vertical).at(12, 324, WIDTH, 41).tab(2),
+            ]),
+            tab_page(id::LINKS_PAGE, tr(t::LINKS_PAGE)).children([
+                head(id::LINKS_LABEL, t::LINKS_LABEL, id::LINKS).at(12, 12, WIDTH, 13),
+                memo(id::LINKS).at(12, 31, WIDTH, 122).tab(0),
+                hint(id::LINKS_HINT, t::LINKS_HINT).at(12, 161, WIDTH, 64),
+                hint(id::LINKS_MARKS, t::LINKS_MARKS).at(12, 233, WIDTH, 16),
+                label(id::LINKS_MARKS_SIGNS, MARKS.into())
+                    .transparent()
+                    .no_accel()
+                    .at(12, 250, 14, 114),
+                hint(id::LINKS_MARKS_TEXTS, t::LINKS_MARKS_TEXTS).at(32, 250, WIDTH - 20, 114),
+            ]),
+            tab_page(id::NET_PAGE, tr(t::NET_PAGE)).children([
+                group(id::NETROM_GROUP, tr(t::NETROM_GROUP)).at(12, 12, WIDTH, 74).tab(0).children(
+                    [
+                        head(id::ALIAS_LABEL, t::ALIAS_LABEL, id::ALIAS).at(10, 20, 205, 13),
+                        edit(id::ALIAS).at(10, 39, 100, 21).tab(0),
+                        head(id::NODES_MINUTES_LABEL, t::NODES_MINUTES_LABEL, id::NODES_MINUTES)
+                            .at(220, 20, 245, 13),
+                        edit(id::NODES_MINUTES).numbers().at(220, 39, 60, 21).tab(1),
+                    ],
+                ),
+                group(id::FLEXNET_GROUP, tr(t::FLEXNET_GROUP))
+                    .at(12, 96, WIDTH, 74)
+                    .tab(1)
+                    .children([
+                        head(id::HORIZON_LABEL, t::HORIZON_LABEL, id::HORIZON).at(
+                            10,
+                            20,
+                            WIDTH - 20,
+                            13,
+                        ),
+                        edit(id::HORIZON).numbers().at(10, 39, 60, 21).tab(0),
+                    ]),
+                head(id::SEARCH_LABEL, t::SEARCH_LABEL, id::SEARCH).at(12, 180, WIDTH, 13),
+                memo(id::SEARCH).at(12, 199, WIDTH, 120).tab(2),
+                hint(id::SEARCH_HINT, t::SEARCH_HINT).at(12, 327, WIDTH, 34),
             ]),
             tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).children(texts.into_iter().flatten()),
             tab_page(id::BEACONS_PAGE, tr(t::BEACONS_PAGE)).children([
                 head(id::BEACONS_LABEL, t::BEACONS_LABEL, id::BEACONS).at(12, 12, WIDTH, 13),
                 memo(id::BEACONS).at(12, 31, WIDTH, 262).tab(0),
-                label(id::BEACONS_HINT, tr(t::BEACONS_HINT))
-                    .transparent()
-                    .wrap()
-                    .at(12, 303, WIDTH, 60),
+                hint(id::BEACONS_HINT, t::BEACONS_HINT).at(12, 303, WIDTH, 60),
             ]),
             tab_page(id::BLOCKED_PAGE, tr(t::BLOCKED_PAGE)).children([
                 head(id::BLOCKED_LABEL, t::BLOCKED_LABEL, id::BLOCKED).at(12, 12, WIDTH, 13),
                 memo(id::BLOCKED).at(12, 31, WIDTH, 262).tab(0),
-                label(id::BLOCKED_HINT, tr(t::BLOCKED_HINT))
-                    .transparent()
-                    .wrap()
-                    .no_accel()
-                    .at(12, 303, WIDTH, 60),
+                hint(id::BLOCKED_HINT, t::BLOCKED_HINT).at(12, 303, WIDTH, 60),
             ]),
         ]),
-        ok(id::OK, tr(t::OK)).at(294, 414, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(378, 414, 79, 23).tab(2).no_tab_stop(),
+        ok(id::OK, tr(t::OK)).at(354, 414, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(438, 414, 79, 23).tab(2).no_tab_stop(),
     ])
     .finish(fonts)
 }

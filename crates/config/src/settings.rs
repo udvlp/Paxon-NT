@@ -634,6 +634,8 @@ impl Device {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+// (there are a handful of devices, one of them the node)
+#[allow(clippy::large_enum_variant)]
 pub enum DeviceKind {
     /// KISS TNC on a serial port; Paxon runs AX.25
     Kiss(TncSettings),
@@ -994,10 +996,18 @@ impl Default for AgwpeSettings {
     }
 }
 
-/// Lines of [`NodeSettings::blocked`] and [`NodeSettings::beacons`] at most.
+/// Lines of a list of [`NodeSettings`] at most.
 const NODE_MAX_LINES: usize = 200;
 /// Characters of a text of [`NodeSettings`] at most.
 const NODE_MAX_TEXT: usize = 8000;
+/// The smallest and largest [`NodeSettings::horizon`].
+pub const NODE_HORIZON: (u32, u32) = (16, 5000);
+/// Characters of [`NodeSettings::alias`] at most.
+pub const NODE_MAX_ALIAS: usize = 6;
+/// Characters of [`NodeSettings::sysop_password`] at least; with fewer nobody gets in.
+pub const NODE_MIN_PASSWORD: usize = 20;
+/// ... and at most.
+const NODE_MAX_PASSWORD: usize = 200;
 
 /// PaxNet, the node (digipeater).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1009,7 +1019,9 @@ pub struct NodeSettings {
     pub ssid_low: u8,
     /// ... up to this one, 0..15
     pub ssid_high: u8,
-    /// Radio IDs of the ports the node does not work on ("AXUDP10093"), default none
+    /// The ports the node does not work on, by the radio ID, with AXUDP and the name of the
+    /// device ("KISSCOM3", "AXUDP10093 host:10093"; "AXUDP10093": all on that UDP port),
+    /// default none
     pub ports_off: Vec<String>,
     /// Minutes without a frame after which a visitor is disconnected, 0 = never, default 30
     pub timeout: u32,
@@ -1028,6 +1040,32 @@ pub struct NodeSettings {
     pub news: String,
     /// Answer to HELP, empty: the list of the commands
     pub help: String,
+    /// Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
+    /// the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
+    /// `- ! > ) + = <` (what a FlexNet link may do)
+    pub links: Vec<String>,
+    /// Destinations that cost this much (100 ms) or more are not reached, 16..5000, default 3000
+    pub horizon: u32,
+    /// Alias of the node in NET/ROM, up to 6 characters; empty: no NET/ROM
+    pub alias: String,
+    /// Minutes between the NODES broadcasts, 0 = none, default 60
+    pub nodes_minutes: u32,
+    /// The ports (named as in [`Self::ports_off`]) on which only nodes may connect, default none
+    pub closed_ports: Vec<String>,
+    /// The ports on which FlexNet neighbours find each other, default none
+    pub find_ports: Vec<String>,
+    /// The ports on which NODES broadcasts are sent and taken, default none
+    pub netrom_ports: Vec<String>,
+    /// The ports on which the node is DAMA master, default none
+    pub dama_ports: Vec<String>,
+    /// Ports on one transmitter: their numbers and the baud rate, "1 2 9600" (300 or more, 1200
+    /// without one)
+    pub shared: Vec<String>,
+    /// Ways FIND asks on: `port [digipeaters]`
+    pub search: Vec<String>,
+    /// Password of the sysop; empty, or shorter than [`NODE_MIN_PASSWORD`]: no sysop from
+    /// outside ([`NodeSettings::sysop`])
+    pub sysop_password: String,
 }
 
 impl Default for NodeSettings {
@@ -1045,6 +1083,17 @@ impl Default for NodeSettings {
             info: String::new(),
             news: String::new(),
             help: String::new(),
+            links: Vec::new(),
+            horizon: 3000,
+            alias: String::new(),
+            nodes_minutes: 60,
+            closed_ports: Vec::new(),
+            find_ports: Vec::new(),
+            netrom_ports: Vec::new(),
+            dama_ports: Vec::new(),
+            shared: Vec::new(),
+            search: Vec::new(),
+            sysop_password: String::new(),
         }
     }
 }
@@ -1057,15 +1106,42 @@ impl NodeSettings {
         self.ssid_high = self.ssid_high.clamp(self.ssid_low, 15);
         self.timeout = self.timeout.min(24 * 60);
         self.connects = self.connects.min(100);
-        for lines in [&mut self.blocked, &mut self.beacons] {
+        self.horizon = self.horizon.clamp(NODE_HORIZON.0, NODE_HORIZON.1);
+        self.nodes_minutes = self.nodes_minutes.min(24 * 60);
+        // (one word on the air)
+        let alias = self.alias.chars().filter(char::is_ascii_graphic).take(NODE_MAX_ALIAS);
+        self.alias = alias.map(|c| c.to_ascii_uppercase()).collect();
+        for lines in [
+            &mut self.blocked,
+            &mut self.beacons,
+            &mut self.links,
+            &mut self.shared,
+            &mut self.search,
+            &mut self.ports_off,
+            &mut self.closed_ports,
+            &mut self.find_ports,
+            &mut self.netrom_ports,
+            &mut self.dama_ports,
+        ] {
             lines.retain(|l| !l.trim().is_empty());
             lines.truncate(NODE_MAX_LINES);
         }
-        for text in [&mut self.greeting, &mut self.info, &mut self.news, &mut self.help] {
-            if let Some((i, _)) = text.char_indices().nth(NODE_MAX_TEXT) {
+        let texts = [&mut self.greeting, &mut self.info, &mut self.news, &mut self.help];
+        for (text, max) in texts
+            .into_iter()
+            .map(|t| (t, NODE_MAX_TEXT))
+            .chain([(&mut self.sysop_password, NODE_MAX_PASSWORD)])
+        {
+            if let Some((i, _)) = text.char_indices().nth(max) {
                 text.truncate(i);
             }
         }
+    }
+
+    /// The password the sysop logs in with from outside; None: nobody does.
+    pub fn sysop(&self) -> Option<&str> {
+        let p = self.sysop_password.as_str();
+        (p.chars().count() >= NODE_MIN_PASSWORD).then_some(p)
     }
 
     /// The callsigns of the node, the one it names itself with first; none if [`Self::call`]
@@ -1333,6 +1409,9 @@ pub struct Windows {
     /// The window that reads along a connection; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub follow: Position,
+    /// The window of PaxNet; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub node_view: Position,
 }
 
 /// The main window in logical pixels; none: 2/3 of the screen, centred.

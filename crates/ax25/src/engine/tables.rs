@@ -96,6 +96,8 @@ pub(super) const STBL21S: Next = next([0, 1, 2, 3, 7, 13, 10, 7, 9, 9, 10, 12, 1
 #[rustfmt::skip]
 pub(super) const STBL22A: Acts = [Null, Null, Null, Null, Null, Null, Null, RrCmd, Null, RrCmd, RrRes, Null, RrRes, RrCmd, Null, RrCmd];
 pub(super) const STBL22S: Next = next([0, 1, 2, 3, 4, 5, 6, 6, 8, 11, 6, 11, 11, 6, 14, 11]);
+// own busy ends at a DAMA master, which tells it with its next poll
+pub(super) const MASTER22S: Next = next([0, 1, 2, 3, 4, 5, 6, 4, 8, 8, 6, 11, 11, 5, 14, 14]);
 // T1 expired
 #[rustfmt::skip]
 pub(super) const STBL23A: Acts = [Null, Sabm, Frmr, Disc, IPoll, IPoll, IPoll, RnrCmd, RrCmd, RnrCmd, RnrCmd, RrCmd, RnrCmd, RnrCmd, RrCmd, RnrCmd];

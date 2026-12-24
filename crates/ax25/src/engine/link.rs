@@ -170,6 +170,10 @@ pub(super) struct Link {
     pub(super) pending_ctl: Option<Frame>,
     /// The last SABM or DISC went with poll: only a DM with final answers it.
     pub(super) u_poll: bool,
+    /// DAMA master: when the link is polled.
+    pub(super) poll: Polled,
+    /// Header compression: the numbers of the link.
+    pub(super) short: Short,
     /// How many frames at the start of `send_list` have gone out at least once.
     pub(super) sent_once: usize,
     /// Counters for the host ([`LinkInfo`]).
@@ -237,6 +241,8 @@ impl Link {
             dama_t: Timer::STOPPED,
             pending_ctl: None,
             u_poll: false,
+            poll: Polled::default(),
+            short: Short::default(),
             sent_once: 0,
             i_sent: 0,
             i_resent: 0,

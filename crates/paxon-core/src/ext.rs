@@ -373,6 +373,11 @@ impl Extensions for AppExtensions {
         list.update(info.channel, info.status, line);
     }
 
+    fn sysop_login(&self, port: &str, call: &str, right: bool) {
+        let how = if right { "logged in as" } else { "gave a wrong password for" };
+        crate::log::notice(format_args!("PaxNet: {call} on port {port} {how} sysop"));
+    }
+
     fn heard_list(&self, list: paxcore::HeardList) {
         let _ = self.shared.heard.set(list);
     }

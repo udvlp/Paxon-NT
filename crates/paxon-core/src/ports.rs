@@ -123,6 +123,9 @@ pub fn detail_text(detail: &Detail) -> String {
         Detail::Text(t) => t.clone(),
         Detail::UdpPort(p) => tr!(D::UDP_PORT, *p),
         Detail::UdpPortFailed { port, error } => tr!(D::UDP_PORT_FAILED, *port, error.as_str()),
+        Detail::PartnerTaken { port, partner } => {
+            tr!(D::UDP_PARTNER_TAKEN, *port, partner.as_str())
+        }
         Detail::NoRemote => tr!(D::NO_REMOTE).to_string(),
         Detail::NoAddress => tr!(D::NO_ADDRESS).to_string(),
         Detail::HostNotFound(h) => tr!(D::HOST_NOT_FOUND, h.as_str()),
@@ -209,8 +212,9 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Waiting(on) => sink.waiting(on),
         DeviceEvent::Signal(s) => sink.signal(s),
         DeviceEvent::Status { status, detail } => match status {
-            // the serial port has gone; the device opens it again
-            DeviceStatus::Error if matches!(detail, Detail::Reopening(_)) => {
+            // the serial port has gone, or another device has the AXUDP station; the device
+            // tries again
+            DeviceStatus::Error if detail.tries_again() => {
                 sink.lost(&detail_text(&detail));
                 true
             }
@@ -259,11 +263,10 @@ impl Port for DevicePort {
                     DeviceEvent::Opened { .. } => break,
                     // not there yet (Direwolf not running, USB modem unplugged): the device
                     // keeps trying, the port is lost until it reports ready
-                    e @ DeviceEvent::Status {
-                        status: devices::DeviceStatus::Error,
-                        detail: Detail::Reopening(_),
-                    } => {
-                        forward(&sink, e);
+                    DeviceEvent::Status { status, detail }
+                        if status == devices::DeviceStatus::Error && detail.tries_again() =>
+                    {
+                        forward(&sink, DeviceEvent::Status { status, detail });
                         break;
                     }
                     DeviceEvent::Status { status: devices::DeviceStatus::Error, detail } => {
@@ -394,6 +397,58 @@ mod tests {
             panic!("link port expected");
         };
         assert!(!params.remote_after_idle);
+    }
+
+    /// Two devices of the settings with the same local port run beside each other; one whose
+    /// station another one has shows the error and runs once that one has gone.
+    #[test]
+    fn axudp_devices_share_a_local_port() {
+        use paxcore::{Command, CoreHandle, DeviceStatus as S, Event, NoExtensions, Settings};
+        // all at once, so that they differ; the stations stay
+        let sockets = [(); 3].map(|()| std::net::UdpSocket::bind("0.0.0.0:0").unwrap());
+        let [local_port, one, two] = sockets.each_ref().map(|s| s.local_addr().unwrap().port());
+        let [local, _one, _two] = sockets;
+        drop(local);
+        let core = CoreHandle::spawn(
+            Settings::default(),
+            Arc::new(NoExtensions),
+            Arc::new(Devices),
+            None,
+            None,
+        );
+        let add = |port, remote_port: u16| {
+            let device = DeviceKind::Axudp(config::AxudpSettings {
+                host: "127.0.0.1".into(),
+                remote_port: remote_port.into(),
+                local_port: local_port.into(),
+                keepalive: 0,
+                ..Default::default()
+            });
+            core.send(Command::AddPort { port: PortId(port), device, saved: Vec::new() });
+        };
+        // the detail of the next event of `no` with this status
+        let wait = |no, wanted: S| loop {
+            match core.events().recv_timeout(Duration::from_secs(20)).expect("status") {
+                Event::PortStatus { port: PortId(p), status, detail, .. }
+                    if p == no && status == wanted =>
+                {
+                    return detail;
+                }
+                Event::PortStatus { status: S::Error, detail, .. } => panic!("{detail}"),
+                _ => {}
+            }
+        };
+        add(0, one);
+        wait(0, S::Ready);
+        add(1, two);
+        wait(1, S::Ready);
+        add(2, one);
+        let taken = format!(
+            "UDP-Port {local_port}: Ein anderes Gerät hat schon die Gegenstation 127.0.0.1:{one}"
+        );
+        assert_eq!(wait(2, S::Error), taken);
+        core.send(Command::RemovePort { port: PortId(0) });
+        wait(2, S::Ready);
     }
 
     /// The failures of the FlexNet helper in the program's language (German in the tests),

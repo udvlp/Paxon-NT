@@ -1,9 +1,10 @@
-//! Where a station is reached. So far the node knows only the stations it has heard; the links
-//! to other nodes and what these reach come with their protocols.
+//! Where a station is reached: what FlexNet knows goes first, then the port of a digipeater that
+//! is a number, NET/ROM (its nodes only, by call or alias) and at last the stations heard.
 
 use ax25::{Callsign, Digi, Frame};
 
-use crate::{Action, Node, Port};
+use crate::flexnet::PeerKind;
+use crate::{Action, Neighbour, Node, Port};
 
 /// The way to a station.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +27,24 @@ fn port_number(c: &Callsign) -> Option<u32> {
 }
 
 impl Node {
+    /// The way FlexNet knows to `next`: the port, and the stations between here and there.
+    fn flexnet_way(&self, next: Callsign) -> Option<(Port, Vec<Callsign>)> {
+        let (n, _) = self.flexnet.route(next)?;
+        let mut way = self.way_to(n).to_vec();
+        // a station the neighbour stands for is its business; a Local is that station itself
+        let local = |k| matches!(k, PeerKind::Local { .. });
+        if n.call != next && !self.flexnet.peers().any(|p| p.neighbour == n && local(p.kind)) {
+            way.push(n.call);
+        }
+        Some((n.port, way))
+    }
+
+    /// The way to a neighbour of the settings (not Local, which FlexNet knows).
+    fn neighbour_way(&self, next: Callsign) -> Option<(Port, Vec<Callsign>)> {
+        let l = self.config.links.iter().find(|l| l.call == next)?;
+        Some((self.config.by_number(l.port)?.port, l.via.clone()))
+    }
+
     /// The way to `to` over the digipeaters `via`.
     pub(crate) fn route(&self, to: Callsign, via: &[Callsign]) -> Option<Route> {
         if let Some((n, rest)) = via.split_first().and_then(|(d, r)| Some((port_number(d)?, r))) {
@@ -35,7 +54,28 @@ impl Node {
             return Some(Route { port: Port::PROGRAM, via: Vec::new() });
         }
         let next = via.first().copied().unwrap_or(to);
+        if let Some((port, mut way)) = self.flexnet_way(next).or_else(|| self.neighbour_way(next)) {
+            way.extend(via);
+            return Some(Route { port, via: way });
+        }
+        if via.is_empty() && self.netrom.route(to).is_some() {
+            return Some(Route { port: Port::NETROM, via: Vec::new() });
+        }
         Some(Route { port: self.port_to(next)?, via: via.to_vec() })
+    }
+
+    /// The node an alias stands for, if it is one and not also the call of a station there is
+    /// a way to: everybody chooses the own alias.
+    pub(crate) fn alias(&self, word: &str) -> Option<Callsign> {
+        let node = self.netrom.by_alias(&word.to_ascii_uppercase())?;
+        let known = |c: Callsign| {
+            self.config.own.contains(&c)
+                || self.flexnet_way(c).is_some()
+                || self.neighbour_way(c).is_some()
+                || self.netrom.route(c).is_some()
+                || self.heard.port_of(c).is_some()
+        };
+        (!Callsign::parse(word).is_some_and(known)).then_some(node)
     }
 
     /// The port of a station next to the node: where it has been heard, else the only one
@@ -54,17 +94,41 @@ impl Node {
         let Some(f) = Frame::decode(&frame) else { return };
         // it has been here before
         let ours = |d: &&Digi| d.repeated && self.config.calls.contains(&d.call);
-        let blocked = self.config.blocked.iter().any(|r| {
-            let here = self.config.port(port).map(|p| p.number);
-            r.connects.is_none()
-                && r.port.is_none_or(|n| Some(n) == here)
-                && crate::config::matches(&r.pattern, f.src.call())
-        });
-        if f.via.iter().filter(ours).count() > 1 || blocked {
+        let mut way: Vec<Callsign> =
+            f.via.iter().take_while(|d| d.repeated).map(|d| d.call).collect();
+        // (the last one is this node)
+        way.pop();
+        let open = self.config.port(port).is_some_and(|p| p.users);
+        if f.via.iter().filter(ours).count() > 1
+            || self.is_blocked(port, f.src)
+            || !open && !self.is_brought(port, f.src, &way)
+        {
             return;
         }
         let next = f.via.iter().find(|d| !d.repeated).map_or(f.dest, |d| d.call);
-        let to = self.heard.port_of(next).unwrap_or(port);
+        let to = match self.flexnet_way(next) {
+            Some((to, way)) => {
+                let from = f.via.iter().rev().filter(|d| d.repeated).nth(1);
+                let from = Neighbour { port, call: from.map_or(f.src, |d| d.call) };
+                let hop = way.first().copied().unwrap_or(next);
+                if (Neighbour { port: to, call: hop }) == from {
+                    return;
+                }
+                if !way.is_empty() {
+                    if f.via.len() + way.len() > ax25::MAX_DIGIS {
+                        return;
+                    }
+                    // the stations in between go in front of the next digipeater
+                    let at = f.via.iter().rposition(|d| d.repeated).map_or(0, |i| i + 1);
+                    let mut f = f;
+                    let digi = |call| Digi { call, repeated: false };
+                    f.via.splice(at..at, way.into_iter().map(digi));
+                    frame = f.encode();
+                }
+                to
+            }
+            None => self.heard.port_of(next).unwrap_or(port),
+        };
         if to != port {
             // the mark of a DAMA master counts on its own port only
             frame[13] |= 0x20;

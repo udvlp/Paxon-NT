@@ -420,8 +420,10 @@ impl Core {
         }
 
         self.node_rooms(i);
+        self.before_sending(i);
         let mut evs = Vec::new();
         self.ports[i].layer().process(&mut evs);
+        self.after_sending(i);
         self.link_events(i, evs);
         self.link_states(i);
     }

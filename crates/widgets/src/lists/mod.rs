@@ -130,6 +130,9 @@ pub struct ListViewState {
     /// A header column pressed or a divider dragged.
     pub header: Option<HeaderDrag>,
     pub search: Search,
+    /// The column the program has sorted the rows by, and whether the other way round: its
+    /// header shows a mark.
+    pub sorted: Option<(usize, bool)>,
 }
 
 /// Run-time state of a combo box's drop-down list.

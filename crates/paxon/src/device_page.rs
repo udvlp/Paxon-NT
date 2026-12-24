@@ -872,15 +872,29 @@ impl DevicePage {
     }
 
     /// The settings dialog closed: with OK the values of the dialog, checked and limited,
-    /// become the device's new settings.
+    /// become the device's new settings, and those of PaxNet name its channel as it is now.
     pub fn properties_closed(&mut self, page: &mut Control, i: usize, dialog: &Control, ok: bool) {
         let Some(e) = self.entries.get_mut(i) else {
             return;
         };
         let class = DeviceClass::of(&e.device.kind);
+        let info = |kind: &DeviceKind| crate::setup::device_spec(kind).map(|s| s.info());
+        let old = info(&e.device.kind);
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
             d.read(dialog, class, &self.hardware);
             e.changed = true;
+        }
+        if let (Some(old), Some(new)) = (old, info(&e.device.kind)) {
+            let id = old.node_id();
+            let shared = self
+                .entries
+                .iter()
+                .any(|e| info(&e.device.kind).is_some_and(|other| other.node_id() == id));
+            for e in &mut self.entries {
+                if let DeviceKind::Node(n) = &mut e.device.kind {
+                    e.changed |= rename_port(n, &old, &new, shared);
+                }
+            }
         }
         // a hostmode device shows its parameters anew after the dialog
         if let DeviceKind::HostmodeSerial(h) = &self.entries[i].device.kind {
@@ -1406,6 +1420,126 @@ impl DeviceDialog for AgwpeSettings {
     }
 }
 
+/// A row of the channels of PaxNet behind its columns (number, name, properties): the letters of
+/// what is chosen for it, in the order of [`NODE_CHOICES`], ...
+const NODE_CHOSEN: usize = 3;
+/// ... its radio ID, and what the settings name it by ([`paxcore::PortInfo::node_id`]).
+const NODE_RADIO: usize = 4;
+const NODE_ID: usize = 5;
+
+/// The choices for a channel of PaxNet: letter, check box, and what the column says while it is
+/// (`true`) or is not chosen.
+const NODE_CHOICES: [(char, &str, bool, i18n::Id); 4] = {
+    use i18n::form::node_device as t;
+    [
+        ('u', node::USERS, false, t::PORTS_NO_USERS),
+        ('f', node::FIND, true, t::PORTS_FIND),
+        ('n', node::NETROM, true, t::PORTS_NETROM),
+        ('d', node::DAMA, true, t::PORTS_DAMA),
+    ]
+};
+
+/// The column with the properties for the letters `chosen`.
+fn node_properties(chosen: &str) -> String {
+    let said = NODE_CHOICES.iter().filter(|(c, _, on, _)| chosen.contains(*c) == *on);
+    said.map(|(.., text)| text.text()).collect::<Vec<_>>().join(", ")
+}
+
+/// Puts the channels `rows` (radio ID, node ID, whether it is to be in the list) into a list of
+/// PaxNet's settings. One that is as it was leaves the list alone; a radio ID alone, which means
+/// all channels with it, gives way to the names of the others.
+fn put_ports(list: &mut Vec<String>, rows: &[(&String, &String, bool)]) {
+    let was: Vec<bool> =
+        rows.iter().map(|(radio, id, _)| list.contains(radio) || list.contains(id)).collect();
+    for (i, (radio, id, on)) in rows.iter().enumerate() {
+        if *on == was[i] {
+            continue;
+        }
+        if list.contains(radio) {
+            list.retain(|p| p != *radio);
+            for (j, (other, id, _)) in rows.iter().enumerate() {
+                if j != i && other == radio && was[j] && !list.contains(id) {
+                    list.push((*id).clone());
+                }
+            }
+        }
+        list.retain(|p| p != *id);
+        if *on {
+            list.push((*id).clone());
+        }
+    }
+}
+
+/// The channel of a device was `old` and is `new` now (renamed, another partner or port): the
+/// lists of PaxNet's settings that had it have it still. `shared`: another device has the old
+/// name too. Whether something changed.
+fn rename_port(
+    n: &mut NodeSettings,
+    old: &paxcore::PortInfo,
+    new: &paxcore::PortInfo,
+    shared: bool,
+) -> bool {
+    let (old_id, new_id) = (old.node_id(), new.node_id());
+    let mut changed = false;
+    if old_id == new_id {
+        return changed;
+    }
+    for list in [
+        &mut n.ports_off,
+        &mut n.closed_ports,
+        &mut n.find_ports,
+        &mut n.netrom_ports,
+        &mut n.dama_ports,
+    ] {
+        if !old.is_in(list) {
+            continue;
+        }
+        let before = list.clone();
+        if !shared {
+            list.retain(|p| *p != old_id);
+        }
+        // (the radio ID alone means it as well, unless that is another one now)
+        if !new.is_in(list) {
+            list.push(new_id.clone());
+        }
+        changed |= *list != before;
+    }
+    changed
+}
+
+/// Another channel of PaxNet selected, or switched on or off: the check boxes below the list
+/// show what is chosen for it.
+pub fn node_channel_changed(form: &mut Control) {
+    let row = form
+        .find_list(node::PORTS)
+        .and_then(|lv| lv.rows.get(widgets::lists::selected_row(lv)?).cloned());
+    let on = row.as_ref().is_some_and(|r| r.check.is_checked());
+    let chosen = row.and_then(|r| r.cells.get(NODE_CHOSEN).cloned()).unwrap_or_default();
+    for (letter, name, ..) in NODE_CHOICES {
+        set_checked(form, name, chosen.contains(letter));
+        set_enabled(form, name, on);
+    }
+}
+
+/// A check box of the channel selected was clicked. False: `name` is another control.
+pub fn node_choice_changed(form: &mut Control, name: &str) -> bool {
+    if !NODE_CHOICES.iter().any(|(_, n, ..)| *n == name) {
+        return false;
+    }
+    let chosen: String = NODE_CHOICES
+        .iter()
+        .filter(|(_, n, ..)| checked(form, n) == Some(true))
+        .map(|(letter, ..)| *letter)
+        .collect();
+    if let Some(lv) = form.find_list_mut(node::PORTS)
+        && let Some(i) = widgets::lists::selected_row(lv)
+    {
+        lv.rows[i].cells[2] = node_properties(&chosen);
+        lv.rows[i].cells[NODE_CHOSEN] = chosen;
+    }
+    true
+}
+
 impl DeviceDialog for NodeSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         set_caption(form, node::STATUS, &shown.status);
@@ -1416,13 +1550,39 @@ impl DeviceDialog for NodeSettings {
         set_text(form, node::CONNECTS, &self.connects.to_string());
         if let Some(lv) = form.find_list_mut(node::PORTS) {
             let row = |(number, info): &(usize, paxcore::PortInfo)| {
-                // the radio ID behind the columns: by it the settings know the channel
-                let mut row = Row::new([number.to_string(), info.name.clone(), info.id.clone()]);
-                row.check = RowCheck::checked(!self.ports_off.contains(&info.id));
+                let chosen: String = [
+                    ('u', !info.is_in(&self.closed_ports)),
+                    ('f', info.is_in(&self.find_ports)),
+                    ('n', info.is_in(&self.netrom_ports)),
+                    ('d', info.is_in(&self.dama_ports)),
+                ]
+                .iter()
+                .filter(|(_, on)| *on)
+                .map(|(letter, _)| *letter)
+                .collect();
+                let mut row = Row::new([
+                    number.to_string(),
+                    info.name.clone(),
+                    node_properties(&chosen),
+                    chosen,
+                    info.id.clone(),
+                    info.node_id(),
+                ]);
+                row.check = RowCheck::checked(!info.is_in(&self.ports_off));
                 row
             };
             lv.rows = shown.channels.iter().map(row).collect();
+            let first = (!lv.rows.is_empty()).then_some(0);
+            widgets::lists::select_row(lv, first);
         }
+        node_channel_changed(form);
+        set_text(form, node::SYSOP_PASSWORD, &self.sysop_password);
+        set_text(form, node::ALIAS, &self.alias);
+        set_text(form, node::NODES_MINUTES, &self.nodes_minutes.to_string());
+        set_text(form, node::HORIZON, &self.horizon.to_string());
+        set_memo_lines(form, node::SHARED, &self.shared);
+        set_memo_lines(form, node::LINKS, &self.links);
+        set_memo_lines(form, node::SEARCH, &self.search);
         for (name, text) in [
             (node::GREETING, &self.greeting),
             (node::INFO, &self.info),
@@ -1442,14 +1602,29 @@ impl DeviceDialog for NodeSettings {
         self.ssid_high = ssid(node::SSID_HIGH, self.ssid_high);
         self.timeout = read_number(dialog, node::TIMEOUT, self.timeout.into(), 0, 1440) as u32;
         self.connects = read_number(dialog, node::CONNECTS, self.connects.into(), 0, 100) as u32;
-        // (a channel whose device is gone for now stays switched off)
-        for row in dialog.find_list(node::PORTS).map_or(&[][..], |lv| &lv.rows) {
-            let Some(id) = row.cells.get(2) else { continue };
-            self.ports_off.retain(|p| p != id);
-            if !row.check.is_checked() {
-                self.ports_off.push(id.clone());
-            }
-        }
+        // (a channel whose device is gone for now keeps what is set for it)
+        let rows = dialog.find_list(node::PORTS).map_or(&[][..], |lv| &lv.rows);
+        let listed = |is_in: &dyn Fn(&Row) -> bool| -> Vec<(&String, &String, bool)> {
+            let rows = rows.iter().filter(|r| r.cells.len() > NODE_ID);
+            rows.map(|r| (&r.cells[NODE_RADIO], &r.cells[NODE_ID], is_in(r))).collect()
+        };
+        let chosen = |r: &Row, letter: char| r.cells[NODE_CHOSEN].contains(letter);
+        put_ports(&mut self.ports_off, &listed(&|r| !r.check.is_checked()));
+        put_ports(&mut self.closed_ports, &listed(&|r| !chosen(r, 'u')));
+        put_ports(&mut self.find_ports, &listed(&|r| chosen(r, 'f')));
+        put_ports(&mut self.netrom_ports, &listed(&|r| chosen(r, 'n')));
+        put_ports(&mut self.dama_ports, &listed(&|r| chosen(r, 'd')));
+        // (a password may begin or end with a space)
+        self.sysop_password = text(dialog, node::SYSOP_PASSWORD).unwrap_or_default();
+        self.alias = text(dialog, node::ALIAS).unwrap_or_default();
+        self.nodes_minutes =
+            read_number(dialog, node::NODES_MINUTES, self.nodes_minutes.into(), 0, 1440) as u32;
+        let (min, max) = config::NODE_HORIZON;
+        self.horizon =
+            read_number(dialog, node::HORIZON, self.horizon.into(), min.into(), max.into()) as u32;
+        self.shared = memo_lines(dialog, node::SHARED);
+        self.links = memo_lines(dialog, node::LINKS);
+        self.search = memo_lines(dialog, node::SEARCH);
         let text = |name: &str| memo_lines(dialog, name).join("\n");
         self.greeting = text(node::GREETING);
         self.info = text(node::INFO);
@@ -2048,6 +2223,150 @@ mod pr430_tests {
         assert_eq!(n.ports_off, ["GONE", "AXUDP10093"]);
         assert_eq!(n.blocked, ["DL9*", "2:DL* 3"]);
         assert_eq!(n.greeting, "Hallo\nim Netz");
+    }
+
+    /// Two AXUDP devices on one UDP port have the same radio ID: each has choices of its own, and
+    /// the radio ID alone, which means both, is told apart once one of them is switched.
+    #[test]
+    fn the_paxnet_dialog_tells_channels_on_one_udp_port_apart() {
+        let build = crate::forms::by_name(node::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let info = |name: &str| paxcore::PortInfo {
+            name: format!("AXUDP {name}"),
+            id: "AXUDP10093".into(),
+            ready_text: String::new(),
+        };
+        let shown = Shown {
+            class: DeviceClass::Node,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+            channels: vec![(0, info("Nord")), (1, info("Sued")), (2, info("West"))],
+        };
+        let mut n = NodeSettings {
+            ports_off: vec!["AXUDP10093 Sued".into()],
+            closed_ports: vec!["AXUDP10093".into()],
+            ..Default::default()
+        };
+        n.show(&mut form, &shown);
+        let rows = |form: &Control| form.find_list(node::PORTS).unwrap().rows.clone();
+        assert_eq!(
+            rows(&form).iter().map(|r| r.check.is_checked()).collect::<Vec<_>>(),
+            [true, false, true]
+        );
+        assert!(rows(&form).iter().all(|r| r.cells[2] == "ohne Benutzer"));
+        // nothing switched, nothing written anew
+        let mut same = n.clone();
+        same.read(&form, DeviceClass::Node, &NO_HARDWARE);
+        assert_eq!(same, n);
+        // users on the first, the others stay without
+        set_checked(&mut form, node::USERS, true);
+        assert!(node_choice_changed(&mut form, node::USERS));
+        form.find_list_mut(node::PORTS).unwrap().rows[1].check = RowCheck::Checked;
+        n.read(&form, DeviceClass::Node, &NO_HARDWARE);
+        assert_eq!(n.closed_ports, ["AXUDP10093 Sued", "AXUDP10093 West"]);
+        assert!(n.ports_off.is_empty());
+    }
+
+    /// A channel renamed, or with another radio ID, keeps what is set for it in PaxNet.
+    #[test]
+    fn paxnet_knows_a_renamed_channel() {
+        let info = |name: &str, id: &str| paxcore::PortInfo {
+            name: name.into(),
+            id: id.into(),
+            ready_text: String::new(),
+        };
+        let renamed = |list: &[&str], old, new, shared| {
+            let list = list.iter().map(|p| p.to_string()).collect();
+            let mut n = NodeSettings { closed_ports: list, ..Default::default() };
+            let changed = rename_port(&mut n, old, new, shared);
+            assert!(n.ports_off.is_empty());
+            (n.closed_ports.join(","), changed)
+        };
+        let is = |s: &str, changed| (s.to_string(), changed);
+        let (nord, ost) = (&info("AXUDP Nord", "AXUDP10093"), &info("AXUDP Ost", "AXUDP10093"));
+        assert_eq!(
+            renamed(&["X", "AXUDP10093 Nord"], nord, ost, false),
+            is("X,AXUDP10093 Ost", true)
+        );
+        // the radio ID alone means it under any name, but not on another UDP port
+        assert_eq!(renamed(&["AXUDP10093"], nord, ost, false), is("AXUDP10093", false));
+        let other = &info("AXUDP Nord", "AXUDP93");
+        assert_eq!(
+            renamed(&["AXUDP10093"], nord, other, false),
+            is("AXUDP10093,AXUDP93 Nord", true)
+        );
+        // another device has the old name still
+        let both = is("AXUDP10093 Nord,AXUDP10093 Ost", true);
+        assert_eq!(renamed(&["AXUDP10093 Nord"], nord, ost, true), both);
+        let (com3, com4) = (&info("KISS COM3", "KISSCOM3"), &info("KISS COM4", "KISSCOM4"));
+        assert_eq!(renamed(&["KISSCOM3"], com3, com4, false), is("KISSCOM4", true));
+        // not in the list, or not renamed
+        assert_eq!(renamed(&["X"], com3, com4, false), is("X", false));
+        assert_eq!(renamed(&["KISSCOM3"], com3, com3, true), is("KISSCOM3", false));
+    }
+
+    /// What PaxNet does on a channel: the check boxes show and change the one selected, one
+    /// switched off has none to choose, and a channel whose device is gone keeps what is set.
+    /// The dialog as it opens gives the defaults.
+    #[test]
+    fn the_paxnet_dialog_chooses_for_each_channel() {
+        let build = crate::forms::by_name(node::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let info = |id: &str| paxcore::PortInfo { id: id.into(), ..Default::default() };
+        let shown = Shown {
+            class: DeviceClass::Node,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+            channels: vec![(0, info("AXUDP10093")), (1, info("KISSCOM3"))],
+        };
+        let mut n = NodeSettings::default();
+        n.show(&mut form, &shown);
+        n.read(&form, DeviceClass::Node, &NO_HARDWARE);
+        assert_eq!(n, NodeSettings::default());
+
+        n.closed_ports = vec!["KISSCOM3".into()];
+        n.netrom_ports = vec!["GONE".into(), "AXUDP10093".into()];
+        n.links = vec!["1 DB0XYZ".into()];
+        n.sysop_password = " geheim".into();
+        n.show(&mut form, &shown);
+        let boxes = |form: &Control| {
+            NODE_CHOICES.map(|(_, name, ..)| {
+                let on = form.find(name).unwrap().enabled;
+                (checked(form, name).unwrap(), on)
+            })
+        };
+        let property = |form: &Control, row: usize| {
+            form.find_list(node::PORTS).unwrap().rows[row].cells[2].clone()
+        };
+        assert_eq!(boxes(&form), [(true, true), (false, true), (true, true), (false, true)]);
+        assert_eq!([property(&form, 0), property(&form, 1)], ["NODES", "ohne Benutzer"]);
+        // the other channel: DAMA master, and users
+        widgets::lists::select_row(form.find_list_mut(node::PORTS).unwrap(), Some(1));
+        node_channel_changed(&mut form);
+        assert_eq!(boxes(&form), [(false, true), (false, true), (false, true), (false, true)]);
+        set_checked(&mut form, node::USERS, true);
+        set_checked(&mut form, node::DAMA, true);
+        assert!(node_choice_changed(&mut form, node::DAMA));
+        assert!(!node_choice_changed(&mut form, node::PORTS));
+        assert_eq!(property(&form, 1), "DAMA-Master");
+        // switched off there is nothing to choose
+        form.find_list_mut(node::PORTS).unwrap().rows[1].check = RowCheck::Unchecked;
+        node_channel_changed(&mut form);
+        assert!(boxes(&form).iter().all(|(_, enabled)| !enabled));
+        set_text(&mut form, node::HORIZON, "1");
+        set_text(&mut form, node::ALIAS, "abcnode");
+        let mut m = n.clone();
+        m.read(&form, DeviceClass::Node, &NO_HARDWARE);
+        assert_eq!(m.ports_off, ["KISSCOM3"]);
+        assert_eq!(m.netrom_ports, ["GONE", "AXUDP10093"]);
+        assert_eq!(m.dama_ports, ["KISSCOM3"]);
+        assert!(m.closed_ports.is_empty() && m.find_ports.is_empty());
+        assert_eq!((m.horizon, m.alias.as_str()), (16, "ABCNOD"));
+        assert_eq!((&m.links, m.sysop_password.as_str()), (&n.links, " geheim"));
     }
 
     /// The Direwolf dialog asks for the computer and the TCP port, keeps what is typed and

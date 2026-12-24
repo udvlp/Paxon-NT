@@ -3,28 +3,34 @@
 use ax25::{Callsign, Reason};
 
 use crate::commands::Command;
-use crate::{Clock, Link, LinkId, Node, Port, Role};
+use crate::sysop::Places;
+use crate::{Clock, Link, LinkId, Node, Port, QUEUE, Role};
 
 /// The prompt.
 const PROMPT: &str = "=>";
 /// Longer input lines are cut.
 const MAX_LINE: usize = 256;
-/// What a visitor types ahead during a connect at most.
-const MAX_AHEAD: usize = 2048;
+/// What a visitor types ahead at most; the link is held long before.
+const MAX_AHEAD: usize = 65_536;
 
 /// The state of a visitor besides its links.
 #[derive(Debug)]
 pub(crate) struct Session {
-    /// What has come of the next input line; while a connect onwards is under way what the
-    /// station gets once it is up.
+    /// What has come of the next input line.
     input: Vec<u8>,
+    /// What has come and is not read yet, because answers wait for room; while a connect
+    /// onwards is under way what the station gets once it is up.
+    pub ahead: Vec<u8>,
     /// When something came last, from the visitor or for it (ms).
     pub active: u64,
+    /// The places of the password asked for; the next line is the answer.
+    pub asked: Option<Places>,
+    pub sysop: bool,
 }
 
 impl Session {
     pub fn new(now: u64) -> Session {
-        Session { input: Vec::new(), active: now }
+        Session { input: Vec::new(), ahead: Vec::new(), active: now, asked: None, sysop: false }
     }
 }
 
@@ -55,6 +61,15 @@ impl Node {
         }
     }
 
+    /// The answer to a command that took its time: for a visitor at the prompt only.
+    pub(crate) fn later(&mut self, link: LinkId, text: &str) {
+        let waits = self.links.get(&link).is_some_and(|l| l.partner.is_none());
+        if waits {
+            self.say(link, &format!("\r{text}\r"));
+            self.prompt(link);
+        }
+    }
+
     /// The answer to a command has been given.
     fn prompt(&mut self, link: LinkId) {
         self.say(link, &format!("\r{PROMPT}"));
@@ -62,46 +77,59 @@ impl Node {
 
     /// What a visitor types: command lines at the prompt. During a connect it is kept for the
     /// station, but an empty line gives the connect up.
-    pub(crate) fn typed(&mut self, now: Clock, link: LinkId, pid: u8, data: Vec<u8>) {
+    pub(crate) fn typed(&mut self, link: LinkId, pid: u8, data: Vec<u8>) {
         let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending) else { return };
         let partner = l.partner;
         let Some(s) = l.session().filter(|_| pid == ax25::PID_TEXT) else { return };
-        if let Some(far) = partner {
-            if s.input.is_empty() && matches!(data[..], [b'\r' | b'\n']) {
-                l.partner = None;
-                if let Some(far) = self.links.get_mut(&far) {
-                    far.partner = None;
-                }
-                self.end(far, false);
-                self.say(link, "*** aborted\r");
-                return self.prompt(link);
+        if let Some(far) = partner
+            && s.ahead.is_empty()
+            && matches!(data[..], [b'\r' | b'\n'])
+        {
+            l.partner = None;
+            if let Some(far) = self.links.get_mut(&far) {
+                far.partner = None;
             }
-            let left = MAX_AHEAD.saturating_sub(s.input.len());
-            s.input.extend(data.into_iter().take(left));
-            return;
+            self.end(far, false);
+            self.say(link, "*** aborted\r");
+            return self.prompt(link);
         }
-        for (i, &b) in data.iter().enumerate() {
-            let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending) else { return };
-            let connecting = l.partner.is_some();
-            let Some(s) = l.session() else { return };
-            if connecting {
-                // the rest is for the station the line has asked for
-                s.input.extend_from_slice(&data[i..]);
-                return;
+        let left = MAX_AHEAD.saturating_sub(s.ahead.len());
+        s.ahead.extend(data.into_iter().take(left));
+        l.touched = true;
+    }
+
+    /// Reads the lines of a visitor at the prompt as long as there is room for the answers.
+    /// Whether there was any.
+    pub(crate) fn next_lines(&mut self, now: Clock, link: LinkId) -> bool {
+        let mut any = false;
+        loop {
+            let l = self.links.get_mut(&link);
+            // (what follows a connect is for the station)
+            let ready = |l: &&mut Link| {
+                l.up && !l.ending && !l.ended && l.partner.is_none() && l.out.len() < QUEUE
+            };
+            let Some(s) = l.filter(ready).and_then(Link::session) else { return any };
+            if s.ahead.is_empty() {
+                return any;
             }
-            match b {
-                b'\r' => {
-                    let line = std::mem::take(&mut s.input);
-                    self.line(now, link, &line);
-                }
-                b'\n' => {}
-                _ if s.input.len() < MAX_LINE => s.input.push(b),
-                _ => {}
+            any = true;
+            let end = s.ahead.iter().position(|&b| b == b'\r');
+            let part: Vec<u8> = s.ahead.drain(..end.map_or(s.ahead.len(), |i| i + 1)).collect();
+            let left = MAX_LINE.saturating_sub(s.input.len());
+            s.input.extend(part.iter().filter(|b| !matches!(b, b'\r' | b'\n')).take(left));
+            if end.is_some() {
+                let line = std::mem::take(&mut s.input);
+                self.line(now, link, &line);
             }
         }
     }
 
     fn line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
+        let asked = self.links.get_mut(&link).and_then(Link::session).and_then(|s| s.asked.take());
+        if let Some(places) = asked {
+            self.password(now, link, places, line);
+            return self.prompt(link);
+        }
         let line = String::from_utf8_lossy(line);
         let line = line.trim();
         if line.is_empty() {
@@ -145,7 +173,9 @@ impl Node {
             self.say(link, "*** C [port:]call [digipeaters]\r");
             return false;
         }
-        let Some((to, via)) = ax25::parse_path(&path) else {
+        let alias = port.is_none().then(|| self.alias(path.trim())).flatten();
+        let Some((to, via)) = alias.map(|c| (c, Vec::new())).or_else(|| ax25::parse_path(&path))
+        else {
             self.say(link, "*** invalid callsign or too many digis\r");
             return false;
         };
@@ -186,7 +216,7 @@ impl Node {
         self.say(link, &format!("*** connected to {to}\r"));
         let Some(l) = self.links.get_mut(&link) else { return };
         let partner = l.partner;
-        let ahead = l.session().map(|s| std::mem::take(&mut s.input)).unwrap_or_default();
+        let ahead = l.session().map(|s| std::mem::take(&mut s.ahead)).unwrap_or_default();
         if let Some(p) = partner {
             self.send_text(p, &ahead);
         }
@@ -195,7 +225,7 @@ impl Node {
     /// The link `far` to the station of a connect onwards has ended, or did not come about.
     pub(crate) fn back(&mut self, link: LinkId, far: &Link, reason: Reason) {
         if let Some(s) = self.links.get_mut(&link).and_then(Link::session) {
-            s.input.clear();
+            s.ahead.clear();
         }
         let (Some(node), to, hop) = (self.config.call(), far.peer, far.hop) else { return };
         let text = match (far.up, reason) {

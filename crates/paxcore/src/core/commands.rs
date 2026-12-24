@@ -214,6 +214,12 @@ impl Core {
                 self.events.push(Event::Frames { request, last, frames });
             }
             Command::Beacon { beacon } => self.set_beacon(beacon),
+            Command::NodeState { request } => {
+                let state = Box::new(self.node_state());
+                self.events.push(Event::NodeState { request, state });
+            }
+            Command::NodeDisconnect { link } => self.node_disconnect(link),
+            Command::NodeReconnect { port, call } => self.node_reconnect(port, &call),
             Command::SendTextKey { channel, key } => {
                 if let Some(mut text) = self.key_text(channel, key).filter(|t| !t.is_empty()) {
                     if !text.ends_with('\r') {

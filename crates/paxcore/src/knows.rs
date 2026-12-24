@@ -64,6 +64,9 @@ impl Command {
         "Heard",
         "Frames",
         "Beacon",
+        "NodeState",
+        "NodeDisconnect",
+        "NodeReconnect",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -122,6 +125,9 @@ impl Command {
             Command::Heard { .. } => "Heard",
             Command::Frames { .. } => "Frames",
             Command::Beacon { .. } => "Beacon",
+            Command::NodeState { .. } => "NodeState",
+            Command::NodeDisconnect { .. } => "NodeDisconnect",
+            Command::NodeReconnect { .. } => "NodeReconnect",
         }
     }
 
@@ -140,8 +146,16 @@ impl Command {
 
 impl Event {
     /// The events added after the protocol version: a client names them in its `Hello`.
-    pub const BEYOND: &'static [&'static str] =
-        &["UpdateProgram", "CoreState", "TextKeys", "SignalStats", "Heard", "Frames", "Beacon"];
+    pub const BEYOND: &'static [&'static str] = &[
+        "UpdateProgram",
+        "CoreState",
+        "TextKeys",
+        "SignalStats",
+        "Heard",
+        "Frames",
+        "Beacon",
+        "NodeState",
+    ];
 
     /// The event's tag, as it goes over the wire (`t`).
     pub fn tag(&self) -> &'static str {
@@ -195,6 +209,7 @@ impl Event {
             Event::Heard { .. } => "Heard",
             Event::Frames { .. } => "Frames",
             Event::Beacon { .. } => "Beacon",
+            Event::NodeState { .. } => "NodeState",
         }
     }
 

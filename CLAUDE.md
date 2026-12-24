@@ -170,16 +170,27 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `node` – PaxNet, the node (digipeater) on the frame ports (it greets with that name, as
   FlexNet and (X)NET do with theirs), sans-I/O: `Input`s from the core, `Action`s back:
   connects through it across ports (two coupled links, the caller's UA after the far one's),
-  the prompt with its commands, stations heard, beacons, blocked stations; no protocols between
-  nodes so far. Its texts on the air are English and fixed. In the settings it is a kind of
-  device (`DeviceKind::Node`, one per core, `device-node` in `knows::DEVICES`), so it has a port
-  of its own, over which the operator connects (`paxcore/src/link/node.rs`, `NodeLayer`).
+  the prompt with its commands, stations heard, beacons, blocked stations, the sysop's login
+  (`sysop`), FIND. With other nodes: `flexnet` (link time, token, destinations, route queries,
+  neighbours finding each other) and `netrom` (NODES, L3, L4 circuits, INP3), both sans-I/O of
+  their own; `neighbours` runs them over one AX.25 link per neighbour (the PID tells them apart)
+  and gives the circuits of NET/ROM out as links of the port `Port::NETROM`; `route` chooses the
+  way. `net_tests.rs` runs nets of several nodes. Written from the descriptions in
+  `docs/node/` only: never take code from other nodes. Its texts on the air are English and
+  fixed. In the settings it is a kind of device (`DeviceKind::Node`, one per core,
+  `device-node` in `knows::DEVICES`), so it has a port of its own, over which the operator
+  connects (`paxcore/src/link/node.rs`, `NodeLayer`). A window shows its neighbours,
+  destinations and visitors (`Command::NodeState`, `core/node_state.rs`; `forms/node_view.rs`).
   `paxcore/src/core/node.rs` connects it to the frame ports: its links are no connections and
-  take no channel; `AddPort` for the port it has already changes its settings in place.
+  take no channel; `AddPort` for the port it has already changes its settings in place. Its
+  settings name a port by `PortInfo::node_id` (AXUDP devices on one UDP port share the radio
+  ID). `core/transmitter.rs` lets ports on one transmitter take turns.
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
   For the node (`set_node_calls`): connects through a call, links under foreign calls
-  (`connect_as`), every PID; tests in `tests/node.rs`.
+  (`connect_as`), every PID; tests in `tests/node.rs`. `engine/master.rs` is the DAMA master
+  (`set_dama_master`), `engine/short.rs` FlexNet's header compression (`set_compression`); devices
+  let its short frames pass (`is_long_enough`).
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
   TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
   core; untested with a real server so far), the soundmodem (`soundmodem`: a TNC kind

@@ -12,13 +12,17 @@ use crate::params::{AirTime, Params, Version, Window};
 
 mod host;
 mod link;
+mod master;
 mod persist;
 mod rx;
+mod short;
 mod tables;
 
 pub use persist::LinkSnapshot;
 
 use link::{Flags, Info, LastI, Link, NextI, Phase, Timer};
+use master::{Master, Polled};
+use short::Short;
 use tables::*;
 
 /// Link states, numbered as in TheFirmware.
@@ -270,9 +274,16 @@ struct Core {
     /// the outbox (a connect accepted later still answers the SABM; a poll that brought no
     /// frame ends with the outbox taken empty).
     released: bool,
-    /// Frames without a link (UI, answers, digipeated) held while the port is held, and their
-    /// monitor frame.
-    held: Vec<(Vec<u8>, Frame)>,
+    /// Frames without a link (UI, answers, digipeated) held while the port is held.
+    held: Vec<Held>,
+    /// The port polls its users.
+    master: Option<Master>,
+    /// Header compression: the neighbours it is agreed with; None: never set.
+    compression: Option<Vec<Callsign>>,
+    /// The number of the link in the SABM or UA being processed (0: none), and one we can
+    /// give the link.
+    rx_number: u16,
+    free_number: u16,
     /// DAMA, digipeater on a held port: the station the master has polled through us, the
     /// master, and until when (ms) the station's frames to the master are repeated at once.
     digi_answer: Option<(Callsign, Callsign, u64)>,
@@ -280,6 +291,14 @@ struct Core {
     waiting: bool,
     /// How long the timers have rested for that in one go (ms).
     waited: u32,
+}
+
+/// A frame held while the port is held.
+enum Held {
+    /// Our own, with the number for a short header ([`Core::short_number`]).
+    Own(Frame, Option<u16>),
+    /// Another station's as it goes out, or one the host has built.
+    Raw(Vec<u8>, Frame),
 }
 
 /// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.
@@ -307,7 +326,8 @@ struct Core {
 ///   I fields of 256 octets) and the other station's window, I field length and N2 apply, a
 ///   SREJ sends the one frame again, segments (PID 0x08) are put together. On a modulo 128 link
 ///   an error sets the link up again with SABME instead of an FRMR. Own connects with
-///   `@V 2` send SABME and fall back to SABM after an FRMR, a DM or two SABME without answer;
+///   `@V 2` send SABME and fall back to SABM after an FRMR, a DM, a DISC or two SABME without
+///   answer;
 ///   after the UA of a SABME the XID with the own parameters follows. A modulo 8 link behaves
 ///   as with 2.0. Not done: SREJ sent (the XID asks for REJ; the frame collector keeps what
 ///   comes out of sequence), segmenting own data (the host's data is a stream of I frames),
@@ -362,6 +382,34 @@ struct Core {
 ///   the frames of a master go out at once (TheFirmware 2.7b holds them as well), and a
 ///   station the master has polled through us answers it at once (3 s after the repeated
 ///   poll and after each frame of the answer); its other frames wait for the release.
+/// * DAMA master ([`set_dama_master`](Engine::set_dama_master); TheFirmware knows the slave
+///   only), after the rule of (X)NET: the port polls the links on it one after the other, the
+///   next one once the final has come or the time for the answer is over (the longest frame
+///   and twice the TXDELAY, taken as 300 ms; each frame heard starts it again). The rest of
+///   the answer after the final is left to the device, which waits for a free channel; only
+///   the same user is not polled again before the time of the longest frame has passed since
+///   its last one, as the poll acknowledges what has come. A user
+///   is polled when more turns have passed it by than its priority says: 5 for a new one, 2
+///   after an I frame of it, one more after 11 polls without (at most 16), half of it with
+///   frames waiting for it. From 9 on, and after 3 polls without an answer, it is polled every
+///   10 s only. The poll is the last I frame of the window; an RR, RNR or REJ if there is none,
+///   when it has more to say, and after a poll without an answer (an I frame up to 30 bytes
+///   may poll again). The window grows by one after I frames acknowledged whole and is halved
+///   when they are not twice in a row. T1, T2 and T3 rest, no round trip is measured: a poll
+///   without an answer counts as T1 expired, N2 and `@L` apply. Every 30 s a pause of 1 s
+///   takes new connects. Whatever else goes out (UA to a connect, DM, UI, repeated frames)
+///   waits until the user polled has answered, the answer to a user's own poll until its turn,
+///   which comes at once. All own frames carry the DAMA bit. When it ends the links poll one
+///   after the other, so that the slaves learn it. Not done: I frames to other users during
+///   the wait on a full duplex port (the engine does not know of one).
+/// * Header compression of FlexNet ([`set_compression`](Engine::set_compression)) on links the
+///   node carries on over a neighbour, modulo 8 only: SABM and UA have the number of the link
+///   (1 to 1000) in two bytes, I, S, DISC and FRMR frames then the short header; SABM, UA and
+///   DM always the full one. A UA has a number only if the SABM had one. A SABM not answered
+///   twice goes without the number every other time, and at once after an FRMR. After 3 polls
+///   without an answer the headers are full until the other station answers one; when that has
+///   happened 3 times without a short one from it, until a short one comes. Full headers are
+///   taken at any time.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * Own busy is announced with an RNR after T2 also when no acknowledgement is due, and a REJ
@@ -481,9 +529,9 @@ impl Core {
     /// Sends a frame built by `link_frame` or `reply_frame`.
     fn emit(&mut self, g: Frame) {
         if self.gated() {
-            self.held.push((g.encode(), g));
+            self.held.push(Held::Own(g, None));
         } else {
-            self.put(g);
+            self.put(g, None);
         }
     }
 
@@ -509,13 +557,42 @@ impl Core {
         if l.pending_ctl.as_ref().is_some_and(|p| matches!(p.control, Control::S { .. })) {
             l.pending_ctl = None;
         }
-        self.put(g);
+        self.put_link(l, g);
         true
     }
 
-    fn put(&mut self, g: Frame) {
-        let raw = g.encode();
+    /// `number`: for a short header (see [`Core::short_number`]).
+    fn put(&mut self, mut g: Frame, number: Option<u16>) {
+        // the short header has no place for the mark
+        g.dama = self.master.is_some() && number.is_none();
+        let raw = short::bytes(&g, number);
         self.put_raw(raw, g);
+    }
+
+    /// Sends a frame of the link, with a short header if that is agreed.
+    fn put_link(&mut self, l: &mut Link, g: Frame) {
+        let number = self.short_number(l, &g);
+        l.short.told |= l.short.tell && g.cmd && g.pf;
+        self.put(g, number);
+    }
+
+    /// Sends what is held without a link.
+    fn send_held(&mut self) {
+        for h in std::mem::take(&mut self.held) {
+            match h {
+                Held::Own(f, number) => self.put(f, number),
+                Held::Raw(raw, f) => self.put_built(raw, f),
+            }
+        }
+    }
+
+    /// Sends a frame as it is; as a DAMA master one of our own with the mark.
+    fn put_built(&mut self, mut raw: Vec<u8>, mut f: Frame) {
+        if self.master.is_some() && (self.node.contains(&f.src) || self.is_own(&f.src)) {
+            f.dama = true;
+            raw[13] &= !0x20;
+        }
+        self.put_raw(raw, f);
     }
 
     fn put_raw(&mut self, raw: Vec<u8>, monitor: Frame) {
@@ -534,15 +611,20 @@ impl Core {
         }
     }
 
-    /// DAMA: the port is held by a master and has not been released by its poll.
+    /// DAMA: the port is held by a master and has not been released by its poll; or it is the
+    /// master and it is not its turn to send.
     fn gated(&self) -> bool {
-        !self.released && self.now < self.dama_until
+        match &self.master {
+            Some(m) => !m.open,
+            None => !self.released && self.now < self.dama_until,
+        }
     }
 
     /// DAMA: frames of the link from the other station mark it as a slave link or not (any
     /// frame type, FlexNet); a command with poll on a slave link releases the port.
     fn dama_rx(&mut self, l: &mut Link) {
-        l.dama = self.rx.dama;
+        // a master is no one's slave
+        l.dama = self.rx.dama && self.master.is_none();
         if l.dama {
             self.dama_until = self.now + DAMA_HOLD;
             l.dama_t = Timer::ms(DAMA_T1);
@@ -825,6 +907,30 @@ impl Core {
         l.flags = keep;
     }
 
+    /// A poll (SABM, DISC, FRMR) has got no answer. False: it was the last one, the link has
+    /// ended.
+    fn unanswered(&mut self, l: &mut Link) -> bool {
+        l.tries += 1;
+        // in information transfer a fade shorter than @L does not end the link
+        let holding = l.state >= State::InfoTransfer && l.outage < self.params.min_outage;
+        if l.n2 == 0 || l.tries < l.n2 || holding {
+            return true;
+        }
+        l.tries = 0;
+        if l.state == State::DisconnectRequest {
+            // the DISC has gone N2 times without an answer: the link ends as asked, without
+            // another DISC (AX.25 2.2, awaiting release; TheFirmware and Delphi send one more
+            // and report a link failure)
+            self.end_keeping_disc(l, Reason::Normal);
+        } else {
+            // what has been received (and acknowledged) still goes to the host
+            self.deliver(l, true);
+            self.send_command_u(l, Unnumbered::Disc);
+            self.end_keeping_disc(l, Reason::LinkFailure);
+        }
+        false
+    }
+
     fn mclrlk(&mut self, l: &mut Link) {
         self.event_reason(l, Reason::Normal);
         self.clr_lnk(l);
@@ -886,9 +992,12 @@ impl Core {
     }
 
     fn send_reply_u(&mut self, l: Option<&mut Link>, u: Unnumbered) {
-        let f = self.reply_frame(l.as_deref(), u);
+        let mut f = self.reply_frame(l.as_deref(), u);
         match l {
             Some(l) => {
+                if u == Unnumbered::Ua && self.in_rx && self.rx.kind() == FrameKind::SABM {
+                    f.info = self.ua_info(l);
+                }
                 self.emit_link(l, f);
             }
             None => self.emit(f),
@@ -897,9 +1006,13 @@ impl Core {
 
     /// SABM or DISC; without poll on a DAMA slave link or while the port is held (FlexNet).
     fn send_command_u(&mut self, l: &mut Link, u: Unnumbered) {
-        let poll = !(l.dama || self.now < self.dama_until);
+        let master = self.master.is_some() && self.gated();
+        let poll = !(l.dama || self.now < self.dama_until || master);
         l.u_poll = poll;
-        let f = Core::link_frame(l, true, poll, u);
+        let mut f = Core::link_frame(l, true, poll, u);
+        if u == Unnumbered::Sabm {
+            f.info = self.sabm_info(l);
+        }
         let sent = self.emit_link(l, f);
         self.t1_for(l, sent);
     }
@@ -932,8 +1045,9 @@ impl Core {
         }
     }
 
-    /// Sends up to `max` I frames from the start of the send list (V(S) = V(A)).
-    fn sdi(&mut self, l: &mut Link, max: usize) {
+    /// Sends up to `max` I frames from the start of the send list (V(S) = V(A)); `poll`: the
+    /// last one with poll.
+    fn sdi(&mut self, l: &mut Link, max: usize, poll: bool) {
         // a held port sends I frames only when the master's poll releases it
         if self.gated() {
             return;
@@ -950,16 +1064,17 @@ impl Core {
             if last && l.rtt == 0 {
                 l.rtt_nr = l.vs;
             }
-            let f = Core::i_frame(l, false, ns, l.send_list[n].clone());
+            let f = Core::i_frame(l, poll && last, ns, l.send_list[n].clone());
             l.count_sent(n);
             if n == 0 {
                 l.burst = Some(Burst { at: self.now, bytes: 0, frames: 0 });
             }
+            let head = self.short_number(l, &f).map_or(17 + 7 * f.via.len(), |_| 9);
             if let Some(b) = &mut l.burst {
-                b.bytes += f.info.len() + 17 + 7 * f.via.len() + HDLC_EXTRA;
+                b.bytes += f.info.len() + head + HDLC_EXTRA;
                 b.frames += 1;
             }
-            self.emit(f);
+            self.put_link(l, f);
             if last {
                 self.set_t1(l);
                 // a DAMA slave sends when polled and its timers rest: no round trip to measure
@@ -977,25 +1092,29 @@ impl Core {
     /// After REJ: the first unacknowledged frame again, then one at a time.
     fn sdoi(&mut self, l: &mut Link) {
         l.rtt = 0;
-        if l.vs != l.va {
+        // a DAMA master waits for the final
+        if l.vs != l.va && self.master.is_none() {
             l.flags.one_by_one = true;
             l.old_vs = l.vs;
             l.vs = l.va;
-            self.sdi(l, 1);
+            self.sdi(l, 1, false);
             l.vs = l.old_vs;
         }
     }
 
     /// T1 expired: a short first I frame with poll instead of RR, if there is one.
     fn sdi_poll(&mut self, l: &mut Link) {
-        let short =
-            !self.gated() && l.send_list.front().is_some_and(|i| i.data.len() < self.params.ipoll);
+        let ipoll = match self.master {
+            Some(_) => self.params.ipoll.min(master::POLL_INFO + 1),
+            None => self.params.ipoll,
+        };
+        let short = !self.gated() && l.send_list.front().is_some_and(|i| i.data.len() < ipoll);
         if short && l.tries < 3 {
             self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
             let f = Core::i_frame(l, true, l.va, l.send_list[0].clone());
             l.count_sent(0);
-            self.emit(f);
+            self.put_link(l, f);
             // with nothing outstanding the frame is new: V(S) covers it, so that the final
             // can acknowledge it
             if l.vs == l.va {
@@ -1149,6 +1268,9 @@ impl Core {
                 // ignores SABME answers.
                 if l.ext && l.state == State::LinkSetup && l.tries >= 2 && !l.resetting {
                     self.set_modulo(l, false);
+                } else {
+                    // a station may ignore a SABM with an information field
+                    l.short.plain = l.tries >= 2 && l.tries.is_multiple_of(2);
                 }
                 self.send_command_u(l, if l.ext { Unnumbered::Sabme } else { Unnumbered::Sabm })
             }
@@ -1156,6 +1278,20 @@ impl Core {
             Action::IPoll => self.sdi_poll(l),
         }
     }
+}
+
+/// A frame held for the link as it goes out now: with the current N(R).
+fn up_to_date(l: &mut Link, mut f: Frame) -> Frame {
+    if let Control::S { kind, nr } = &mut f.control {
+        // a REJ whose frame has come in sequence since is out of date
+        if *kind == Supervisory::Rej && *nr != l.vr {
+            *kind = Supervisory::Rr;
+        }
+        // acknowledges what has come since
+        *nr = l.vr;
+        l.ltxd_nr = l.vr;
+    }
+    f
 }
 
 /// The data of an I frame taken in sequence: text goes to the host (on a link of the node every

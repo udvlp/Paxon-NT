@@ -291,6 +291,8 @@ fn new_run() -> u64 {
 pub type Keys = Arc<dyn Fn(&str) -> Option<Key> + Send + Sync>;
 
 /// What the loop of the server is told.
+// (AddPort of the node is the largest, and rare)
+#[allow(clippy::large_enum_variant)]
 enum Msg {
     /// The core has events.
     Wake,

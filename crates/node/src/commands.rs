@@ -3,9 +3,10 @@
 
 use std::fmt::Write;
 
-use ax25::via_to_string;
+use ax25::{Callsign, via_to_string};
 
-use crate::{Clock, LinkId, Node, Port, Role, config};
+use crate::flexnet::PeerKind;
+use crate::{Clock, LinkId, LinkOption, Node, Port, Role, config};
 
 /// A command of the prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,12 +23,27 @@ pub(crate) enum Command {
     Parms,
     Users,
     Version,
+    Destinations,
+    Find,
+    Links,
+    Nodes,
+    Sysop,
+    Kill,
+    Reset,
+}
+
+impl Command {
+    /// For the sysop only.
+    fn is_locked(self) -> bool {
+        matches!(self, Command::Kill | Command::Reset)
+    }
 }
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-const WORDS: [(&str, Command); 14] = [
+const WORDS: [(&str, Command); 21] = [
     ("MYCALL", Command::MyCall),
+    ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
     ("HELP", Command::Help),
     ("INFO", Command::Info),
@@ -38,18 +54,34 @@ const WORDS: [(&str, Command); 14] = [
     ("STAT", Command::Stat),
     ("QUIT", Command::Quit),
     ("CONNECT", Command::Connect),
+    ("FIND", Command::Find),
+    ("LINKS", Command::Links),
+    ("NODES", Command::Nodes),
     ("PARMS", Command::Parms),
+    ("SYSOP", Command::Sysop),
     ("USERS", Command::Users),
     ("VERSION", Command::Version),
+    ("KILL", Command::Kill),
+    ("RESET", Command::Reset),
 ];
 
 /// The stations MHEARD shows at most.
 const HEARD_LINES: usize = 25;
+/// The destinations and nodes shown at most, to a visitor.
+const MOST_SHOWN: usize = 1000;
+/// Questions for a route under way at a time.
+const MAX_QUESTIONS: usize = 100;
 
 /// The answer to HELP if the sysop has not written one.
 const HELP: &str = "\
 Commands (may be shortened):\r\
 C [port:]call [digipeaters]  connect\r\
+DEST [pattern] [< call]      destinations of FlexNet\r\
+DEST call [*]                its costs and route; > call: route with costs\r\
+NODES [*] [pattern]          nodes of NET/ROM\r\
+NODES node                   the way to one and back\r\
+LINKS                        links to other nodes\r\
+FIND call                    look for a station\r\
 MHEARD [port] [pattern]      stations heard\r\
 USERS                        who is connected\r\
 PARMS                        ports\r\
@@ -83,9 +115,48 @@ fn duration(ms: u64) -> String {
     }
 }
 
+/// "ALIAS:CALL", the call alone for a node without one.
+fn node_name(n: &crate::netrom::NodeInfo) -> String {
+    match n.alias.as_str() {
+        "" => n.call.to_string(),
+        a => format!("{a}:{}", n.call),
+    }
+}
+
+/// Cells of one width beside each other.
+fn columns(cells: impl Iterator<Item = String>, count: usize) -> String {
+    let mut s = String::new();
+    for (i, c) in cells.enumerate() {
+        s.push_str(match i {
+            0 => "",
+            _ if i % count == 0 => "\r",
+            _ => "  ",
+        });
+        s.push_str(&c);
+    }
+    match s.is_empty() {
+        true => "*** none\r".into(),
+        false => s + "\r",
+    }
+}
+
 impl Node {
     /// Answers a command that does nothing but that.
     pub(crate) fn answer(&mut self, now: Clock, link: LinkId, command: Command, args: &[&str]) {
+        if command.is_locked() && !self.is_sysop(link) {
+            return self.say(link, "*** sysop only\r");
+        }
+        match command {
+            Command::Destinations => return self.dest(now, link, args),
+            Command::Find => return self.find(now, link, args),
+            Command::Nodes if args.first().is_some_and(|a| !a.contains('*')) => {
+                return self.node(now, link, args[0]);
+            }
+            Command::Sysop => return self.ask_password(now, link),
+            Command::Kill => return self.kill(link, args),
+            Command::Reset => return self.reset_link(now, link, args),
+            _ => {}
+        }
         let sysop = match command {
             Command::Info => Some(&self.config.info),
             Command::News => Some(&self.config.news),
@@ -108,15 +179,185 @@ impl Node {
             Command::Beacons => self.beacons_text(),
             Command::Stat => self.stat_text(now),
             Command::Parms => self.parms_text(),
-            Command::Users => self.users_text(now),
+            Command::Users => self.users_text(now, self.is_sysop(link)),
+            Command::Links => self.links_text(self.is_sysop(link)),
+            Command::Nodes => self.nodes_text(args),
             _ => HELP.to_string(),
         };
         self.say(link, &text);
     }
 
-    fn port_label(&self, port: Port) -> String {
+    /// `DEST [pattern] [< call]`, `DEST call [*]`, `DEST > call`
+    fn dest(&mut self, now: Clock, link: LinkId, args: &[&str]) {
+        let all = self.is_sysop(link);
+        let words: Vec<String> = args.iter().map(|a| a.to_ascii_uppercase()).collect();
+        let mut words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let costs = words.first() == Some(&">");
+        if costs {
+            words.remove(0);
+        }
+        let over = words.iter().position(|w| *w == "<");
+        let via = over.and_then(|i| words.get(i + 1)).and_then(|c| Callsign::parse(c));
+        if let Some(i) = over {
+            if via.is_none() {
+                return self.say(link, "*** DEST < call\r");
+            }
+            words.truncate(i);
+        }
+        let call = words.first().filter(|_| via.is_none()).and_then(|c| Callsign::parse(c));
+        let Some(call) = call else {
+            let pattern = words.first().copied().unwrap_or("*");
+            let text = self.dest_text(pattern, via, all);
+            return self.say(link, &text);
+        };
+        // one station: with no SSID given every entry of the call is shown
+        let whole = words[0].contains('-');
+        let fits = |d: &crate::flexnet::Destination| {
+            d.call.call() == call.call()
+                && (!whole || (d.call.ssid()..=d.high).contains(&call.ssid()))
+                && (all || !d.hidden)
+        };
+        let found: Vec<_> = self.flexnet.destinations().filter(fits).collect();
+        if found.is_empty() {
+            return self.say(link, "*** no such destination\r");
+        }
+        let mut s = String::new();
+        for d in &found {
+            let _ =
+                write!(s, "*** {} ({}-{}) T={}\r", d.call.call(), d.call.ssid(), d.high, d.cost);
+            if words.get(1) == Some(&"*") {
+                for (n, cost) in self.flexnet.costs(d.call) {
+                    let _ = write!(s, "  {}:{} {cost}\r", self.port_label(n.port), n.call);
+                }
+            }
+        }
+        self.say(link, &s);
+        let to = if whole { call } else { found[0].call };
+        self.ask(link, |n, number| n.flexnet.ask(now.ms, number, to, costs));
+    }
+
+    /// Asks a protocol for a route; the answer comes to the visitor later.
+    fn ask(&mut self, link: LinkId, ask: impl FnOnce(&mut Node, u32) -> bool) {
+        self.question = self.question.wrapping_add(1);
+        let number = self.question;
+        self.questions.retain(|_, l| self.links.contains_key(l));
+        if self.questions.len() < MAX_QUESTIONS && ask(self, number) {
+            self.questions.insert(number, link);
+        }
+    }
+
+    /// `NODES node`: one node by its call or alias, with the way there and back.
+    fn node(&mut self, now: Clock, link: LinkId, name: &str) {
+        let call = self.alias(name).or_else(|| {
+            let call = Callsign::parse(name)?;
+            let exact = self.netrom.route(call).map(|_| call);
+            exact.or_else(|| {
+                self.netrom.nodes().find(|n| n.call.call() == call.call()).map(|n| n.call)
+            })
+        });
+        let Some(call) = call else { return self.say(link, "*** no such node\r") };
+        let text = self.node_lines(|n| n.call == call);
+        self.say(link, &text);
+        self.ask(link, |n, number| n.netrom.record(now.ms, number, call));
+    }
+
+    /// The answer to a question for a route.
+    pub(crate) fn route_found(&mut self, number: u32, chain: Option<String>) {
+        let Some(link) = self.questions.remove(&number) else { return };
+        if let Some(c) = chain {
+            // (from other nodes)
+            let c: String = c.chars().filter(|c| matches!(c, ' '..='~')).collect();
+            self.later(link, &format!("*** route: {c}"));
+        }
+    }
+
+    fn dest_text(&self, pattern: &str, via: Option<Callsign>, all: bool) -> String {
+        let fits = |d: &crate::flexnet::Destination| {
+            config::matches(pattern, d.call.call())
+                && via.is_none_or(|v| d.via.call == v)
+                && (all || !d.hidden)
+        };
+        let shown = self.flexnet.destinations().filter(fits).take(MOST_SHOWN);
+        let cell = |d: crate::flexnet::Destination| {
+            let range = format!("{}-{}", d.call.ssid(), d.high);
+            format!("{:<6} {range:>5} {:>5}", d.call.call(), d.cost)
+        };
+        columns(shown.map(cell), 4)
+    }
+
+    /// `NODES [*] [pattern]`; `*`: with the way and its quality or time
+    fn nodes_text(&self, args: &[&str]) -> String {
+        let long = args.first() == Some(&"*");
+        let pattern = args.get(usize::from(long)).map_or("*".into(), |p| p.to_ascii_uppercase());
+        let fits = |n: &crate::netrom::NodeInfo| {
+            config::matches(&pattern, n.call.call()) || config::matches(&pattern, &n.alias)
+        };
+        // those with a # are for the nodes themselves
+        let shown = self.netrom.nodes().filter(|n| fits(n) && (long || !n.alias.starts_with('#')));
+        match long {
+            true => self.node_lines(fits),
+            false => columns(shown.take(MOST_SHOWN).map(|n| format!("{:<17}", node_name(&n))), 4),
+        }
+    }
+
+    fn node_lines(&self, fits: impl Fn(&crate::netrom::NodeInfo) -> bool) -> String {
+        let mut s = String::from("Node              Via         Quality  Hops  Time\r");
+        for n in self.netrom.nodes().filter(fits).take(MOST_SHOWN) {
+            let via = format!("{}:{}", self.port_label(n.via.port), n.via.call);
+            let time = n.time.map_or("-".into(), |t| format!("{}.{}", t / 10, t % 10));
+            let (name, quality, hops) = (node_name(&n), n.quality, n.hops);
+            let _ = write!(s, "{name:<17} {via:<11} {quality:>7} {hops:>5} {time:>5}\r");
+        }
+        s
+    }
+
+    fn links_text(&self, all: bool) -> String {
+        let time = |t: Option<u32>| t.map_or("-".into(), |t| t.to_string());
+        let mut s = String::from("Port Link to    SSID   Net      Dest  Cost  RTT     State\r");
+        let shown = |o: LinkOption| all || o != LinkOption::Secret;
+        for p in self.flexnet.peers().filter(|p| shown(p.option)) {
+            let n = p.neighbour;
+            let net = match p.kind {
+                PeerKind::FlexNet => "FlexNet",
+                PeerKind::Local { .. } => "Local",
+            };
+            let range = format!("{}-{}", n.call.ssid(), p.high);
+            let rtt = format!("{}/{}", time(p.own), time(p.other));
+            let mark = if p.found { "a" } else { p.option.sign() };
+            let state = format!("{:?}", p.state).to_ascii_lowercase();
+            let _ = write!(
+                s,
+                "{:>4} {:<9}{mark:<1} {range:<6} {net:<8} {:>4} {:>5}  {rtt:<7} {state}\r",
+                self.port_label(n.port),
+                n.call.to_string(),
+                p.destinations,
+                time(p.cost),
+            );
+        }
+        for p in self.netrom.neighbours() {
+            let n = p.neighbour;
+            let net = if p.inp3 { "INP3" } else { "NET/ROM" };
+            let state = format!("{:?}", p.state).to_ascii_lowercase();
+            let rtt = format!("{}/{}", time(p.own), time(p.other));
+            let _ = write!(
+                s,
+                "{:>4} {:<9}  {:<6} {net:<8} {:>4} {:>5}  {:<7} {}\r",
+                self.port_label(n.port),
+                n.call.to_string(),
+                n.call.ssid(),
+                p.nodes,
+                p.time.unwrap_or(u32::from(p.quality)),
+                rtt,
+                state,
+            );
+        }
+        s
+    }
+
+    pub(crate) fn port_label(&self, port: Port) -> String {
         match self.config.port(port) {
             _ if port == Port::PROGRAM => "-".into(),
+            _ if port == Port::NETROM => "N".into(),
             Some(p) => p.number.to_string(),
             None => "?".into(),
         }
@@ -178,7 +419,7 @@ impl Node {
         let count = |f: fn(&Role) -> bool| self.links.values().filter(|l| f(&l.role)).count();
         format!(
             "{}\rUptime {}\r{} at the prompt, {} passing through, {} connects taken, \
-             {} turned away\r{} stations heard\r",
+             {} turned away\r{} stations heard, {} destinations, {} NET/ROM nodes\r",
             self.name_line(),
             duration(up),
             count(|r| matches!(r, Role::Session(_))),
@@ -186,6 +427,8 @@ impl Node {
             self.taken,
             self.refused,
             self.heard.iter().count(),
+            self.flexnet.destinations().filter(|d| !d.hidden).count(),
+            self.netrom.nodes().count(),
         )
     }
 
@@ -209,9 +452,14 @@ impl Node {
         s
     }
 
-    fn users_text(&self, now: Clock) -> String {
-        let mut s = String::from("Port Call      Since      To\r");
-        for l in self.links.values().filter(|l| !matches!(l.role, Role::Far)) {
+    /// With `numbers` for KILL.
+    fn users_text(&self, now: Clock, numbers: bool) -> String {
+        let mut s = String::from(if numbers { "    No " } else { "" });
+        s.push_str("Port Call      Since      To\r");
+        for (&id, l) in self.links.iter().filter(|(_, l)| l.role.is_incoming()) {
+            if numbers {
+                let _ = write!(s, "{:>6} ", Node::label(id));
+            }
             let since = duration(now.ms.saturating_sub(l.since));
             let to = match l.partner.and_then(|p| self.links.get(&p)) {
                 Some(p) => {
@@ -243,6 +491,13 @@ mod tests {
             ("b", Command::Beacons),
             ("ba", Command::Beacons),
             ("s", Command::Stat),
+            ("sy", Command::Sysop),
+            ("d", Command::Destinations),
+            ("f", Command::Find),
+            ("l", Command::Links),
+            ("n", Command::Nodes),
+            ("k", Command::Kill),
+            ("r", Command::Reset),
             ("q", Command::Quit),
             ("c", Command::Connect),
             ("Connect", Command::Connect),

@@ -27,9 +27,11 @@ mod beacon;
 mod commands;
 mod connect;
 mod node;
+mod node_state;
 mod persist;
 mod ports;
 mod thread;
+mod transmitter;
 
 pub use node::NODE_RADIO_ID;
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
@@ -112,6 +114,8 @@ impl Backlog {
 }
 
 /// What reaches the core.
+// (AddPort of the node is the largest, and rare)
+#[allow(clippy::large_enum_variant)]
 pub(crate) enum Input {
     Command(Command),
     /// The UI has taken received data a link waited for ([`Backlog::taken`]).
@@ -324,6 +328,8 @@ pub(crate) struct Core {
     beacon: Option<beacon::Running>,
     /// The node on the frame ports, if there is one.
     node: Option<node::NodeHost>,
+    /// The transmitters several ports share.
+    transmitters: Vec<transmitter::Transmitter>,
 }
 
 impl Core {
@@ -376,6 +382,7 @@ impl Core {
             recent: RecentFrames::default(),
             beacon: None,
             node: None,
+            transmitters: Vec::new(),
         }
     }
 
@@ -559,6 +566,9 @@ impl Core {
             }
         }
         if let Some(t) = self.node_timer(now) {
+            d = d.min(t);
+        }
+        if let Some(t) = self.transmitter_timer(now) {
             d = d.min(t);
         }
         if let Some(t) = self.beacon_timer() {

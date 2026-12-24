@@ -1009,6 +1009,46 @@ fn node_device_in_the_file() {
     assert_eq!(back.devices, c2.devices);
 }
 
+/// The neighbours, NET/ROM and the sysop of PaxNet: a file without them, limits, and back.
+#[test]
+fn node_settings_for_the_net() {
+    let mut n = NodeSettings::default();
+    n.normalize();
+    assert_eq!(n, NodeSettings::default());
+    assert_eq!((n.horizon, n.nodes_minutes, n.alias.as_str()), (3000, 60, ""));
+    assert!(n.links.is_empty() && n.sysop().is_none());
+    for (horizon, limited) in [(0, 16), (16, 16), (5000, 5000), (99_999, 5000)] {
+        n.horizon = horizon;
+        n.normalize();
+        assert_eq!(n.horizon, limited);
+    }
+    for (alias, taken) in [(" bln 1", "BLN1"), ("#berlin7", "#BERLI"), ("ä\r", "")] {
+        n.alias = alias.into();
+        n.normalize();
+        assert_eq!(n.alias, taken);
+    }
+    n.nodes_minutes = 100_000;
+    n.links = vec!["2 DB0XYZ".into(), "  ".into(), "1 DB0ABC DB0DIG NETROM 192".into()];
+    n.shared = vec!["1 2".into(), String::new()];
+    n.search = vec!["1 DB0DIG".into()];
+    n.closed_ports = vec!["AXUDP10093".into()];
+    n.find_ports = vec!["KISSCOM3".into()];
+    n.netrom_ports = vec!["AXUDP10093".into()];
+    n.dama_ports = vec!["KISSCOM3".into()];
+    // too short a password lets nobody in, but stays to be seen
+    n.sysop_password = "x".repeat(19);
+    n.normalize();
+    assert_eq!((n.nodes_minutes, n.links.len(), n.shared.len()), (24 * 60, 2, 1));
+    assert_eq!((n.sysop(), n.sysop_password.len()), (None, 19));
+    n.sysop_password = "ä".repeat(300);
+    n.normalize();
+    assert_eq!(n.sysop().map(|p| p.chars().count()), Some(200));
+    let mut c = Config::default();
+    c.devices.push(Device::new(DeviceKind::Node(n)));
+    let back = Config::from_toml(&c.to_toml().unwrap()).unwrap();
+    assert_eq!(back.devices, c.devices);
+}
+
 #[test]
 fn unknown_device_type_is_skipped_and_reported() {
     // entries that cannot be read at all: no table, a kind not known, no kind

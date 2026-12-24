@@ -26,6 +26,9 @@ pub enum Detail {
     UdpPort(u16),
     /// AXUDP: the local UDP port cannot be used.
     UdpPortFailed { port: u16, error: String },
+    /// AXUDP: another device on the local UDP port has this other station (address and port).
+    /// The device tries again.
+    PartnerTaken { port: u16, partner: String },
     /// AXUDP: no other station is set.
     NoRemote,
     /// AXUDP: the address of the other station is empty.
@@ -275,6 +278,13 @@ impl fmt::Display for FlexFault {
     }
 }
 
+impl Detail {
+    /// With [`DeviceStatus::Error`]: the device goes on by itself once it can.
+    pub fn tries_again(&self) -> bool {
+        matches!(self, Detail::Reopening(_) | Detail::PartnerTaken { .. })
+    }
+}
+
 impl fmt::Display for Detail {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -282,6 +292,9 @@ impl fmt::Display for Detail {
             Detail::Text(t) => f.write_str(t),
             Detail::UdpPort(p) => write!(f, "UDP port {p}"),
             Detail::UdpPortFailed { port, error } => write!(f, "UDP port {port}: {error}"),
+            Detail::PartnerTaken { port, partner } => {
+                write!(f, "UDP port {port}: another device has the remote station {partner}")
+            }
             Detail::NoRemote => f.write_str("no remote station set"),
             Detail::NoAddress => f.write_str("no address given"),
             Detail::HostNotFound(h) => write!(f, "address {h} not found"),

@@ -178,6 +178,7 @@ impl App {
         }
         self.update_all_send_dialogs(cx);
         self.fill_device_status(cx);
+        self.show_node_view(cx);
         self.station_header_again(cx);
     }
 }

@@ -33,6 +33,7 @@ use crate::forms::callsign::id as callsign;
 use crate::forms::devices::id as dev;
 use crate::forms::display::id as display_ids;
 use crate::forms::general::id as general_ids;
+use crate::forms::node_device::id as node;
 use crate::forms::remote_commands::id as remote_cmds;
 use crate::forms::settings::id as settings;
 use crate::forms::soundmodem_device::id as soundmodem;
@@ -518,6 +519,12 @@ impl SettingsDialog {
             }
             (tnc::FORM, Event::Click(n)) if n == tnc::FILL_IN => {
                 crate::device_page::fill_in_kiss_template(dialog)
+            }
+            (node::FORM, Event::Change(n)) if n == node::PORTS => {
+                crate::device_page::node_channel_changed(dialog)
+            }
+            (node::FORM, Event::Click(n)) => {
+                crate::device_page::node_choice_changed(dialog, n);
             }
             (callsign::FORM, Event::Change(n)) if n == callsign::CALL => {
                 dialogs::callsign_edit_change(dialog)

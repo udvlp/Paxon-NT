@@ -32,6 +32,8 @@ pub mod id {
     pub const FIND_NEXT: &str = "find_next";
     pub const LINK_INSPECTOR: &str = "link_inspector";
     pub const FOLLOW_CONNECTION: &str = "follow_connection";
+    /// The window of PaxNet (its item shows only with a node).
+    pub const NODE_VIEW: &str = "node_view";
     /// The monitor's menu: the connection of the frame at the caret.
     pub const FOLLOW_THIS: &str = "follow_this";
     pub const RECORD_MONITOR: &str = "record_monitor";
@@ -135,6 +137,7 @@ pub mod id {
     pub const FIND_SEPARATOR: &str = "find_separator";
     pub const LINK_INSPECTOR_ITEM: &str = "link_inspector_item";
     pub const FOLLOW_CONNECTION_ITEM: &str = "follow_connection_item";
+    pub const NODE_VIEW_ITEM: &str = "node_view_item";
     pub const RECORD_MONITOR_ITEM: &str = "record_monitor_item";
     pub const BACKUP_ITEM: &str = "backup_item";
     pub const VIEW_MENU: &str = "view_menu";
@@ -280,6 +283,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { shortcut: ctrl(b'G'), ..action(id::FIND_NEXT, tr(t::FIND_NEXT)) },
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::FOLLOW_CONNECTION, tr(t::FOLLOW_CONNECTION)),
+                action(id::NODE_VIEW, tr(t::NODE_VIEW)),
                 action(id::FOLLOW_THIS, tr(t::FOLLOW_CONNECTION)),
                 action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
                 action(id::BACKUP, tr(t::BACKUP)),
@@ -745,6 +749,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 MenuItem {
                                     action: Some(id::FOLLOW_CONNECTION.into()),
                                     ..item(id::FOLLOW_CONNECTION_ITEM, tr(t::FOLLOW_CONNECTION))
+                                },
+                                MenuItem {
+                                    // (shown with a node among the devices)
+                                    visible: false,
+                                    action: Some(id::NODE_VIEW.into()),
+                                    ..item(id::NODE_VIEW_ITEM, tr(t::NODE_VIEW))
                                 },
                                 MenuItem {
                                     submenu: Some(vec![

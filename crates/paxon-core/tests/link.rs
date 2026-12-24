@@ -908,7 +908,14 @@ fn an_older_window_leaves_the_devices_it_does_not_know() {
         ..Default::default()
     });
     c.devices.insert(0, config::Device::new(agwpe));
-    c.devices.push(config::Device::new(config::DeviceKind::Node(Default::default())));
+    c.devices.push(config::Device::new(config::DeviceKind::Node(config::NodeSettings {
+        call: "DB0ABC".into(),
+        links: vec!["1 DB0XYZ".into()],
+        netrom_ports: vec!["AXUDP".into()],
+        alias: "ABCNOD".into(),
+        sysop_password: "0123456789abcdefghijklmn".into(),
+        ..Default::default()
+    })));
     c.save(&s).unwrap();
     let _cores = Cores(vec![s.clone()]);
     let mut w = Window::open(&s);

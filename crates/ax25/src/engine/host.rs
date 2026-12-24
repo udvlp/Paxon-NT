@@ -31,6 +31,10 @@ impl Engine {
                 own_air: 0,
                 released: false,
                 held: Vec::new(),
+                master: None,
+                compression: None,
+                rx_number: 0,
+                free_number: 0,
                 digi_answer: None,
             },
             last_tick: None,
@@ -84,11 +88,12 @@ impl Engine {
     /// Removes the links that have ended. A frame one of them still has to send (held while the
     /// port is held: a UA to a DISC, a DM, its own DISC) waits with the frames without a link.
     pub(super) fn purge(&mut self) {
-        let held = &mut self.core.held;
+        let c = &mut self.core;
         self.links.retain_mut(|l| {
             let keep = l.state != State::Disconnected || l.incoming();
             if !keep && let Some(f) = l.pending_ctl.take() {
-                held.push((f.encode(), f));
+                let number = c.short_number(l, &f);
+                c.held.push(Held::Own(f, number));
             }
             keep
         });
@@ -127,6 +132,9 @@ impl Engine {
         }
         if self.find_link(&l.my, &l.peer, l.through()).is_some() {
             return Err(ConnectError::Exists);
+        }
+        if self.core.compresses(&l) {
+            l.short.own = self.free_number(&l.my, &l.peer, l.through());
         }
         let c = &mut self.core;
         c.init_link(&mut l);
@@ -202,6 +210,10 @@ impl Engine {
         for h in handles {
             self.kill(h);
         }
+        // a DAMA master has no one left to poll: the DISC frames wait for no turn
+        if self.is_dama_master() {
+            self.core.send_now();
+        }
     }
 
     /// Answers an incoming SABM with UA: the link is in information transfer.
@@ -212,7 +224,8 @@ impl Engine {
         l.phase = Phase::Host;
         c.res_lnk(l);
         l.it1 = A3 * l.irtt;
-        c.emit(Core::link_frame(l, false, poll, Unnumbered::Ua));
+        let info = c.ua_info(l);
+        c.emit(Frame { info, ..Core::link_frame(l, false, poll, Unnumbered::Ua) });
         l.state = State::InfoTransfer;
     }
 
@@ -275,7 +288,8 @@ impl Engine {
         let (Some(src), Some((dest, via))) = (Callsign::parse(my_call), parse_path(path)) else {
             return false;
         };
-        let pf = self.core.params.ui_poll;
+        // a poll would release a DAMA slave whose turn it is not
+        let pf = self.core.params.ui_poll && !self.is_dama_master();
         let f = Frame {
             dest,
             src,
@@ -299,7 +313,8 @@ impl Engine {
 
     /// Sends a frame as it is, without a link: one to repeat ([`EventKind::NodeDigipeat`]), a
     /// UI frame with any PID. While the port is held it waits, unless it belongs to what a
-    /// digipeater sends at once. False if it is no frame.
+    /// digipeater sends at once. A DAMA master marks it if it comes from a call of our own.
+    /// False if it is no frame.
     pub fn send_frame(&mut self, raw: Vec<u8>) -> bool {
         let Some(f) = Frame::decode(&raw) else { return false };
         self.core.repeat(raw, f);
@@ -333,7 +348,36 @@ impl Engine {
 
     /// A received frame without FCS.
     pub fn input(&mut self, raw: &[u8]) {
-        let Some(mut f) = Frame::decode(raw) else { return };
+        let of = if self.is_short(raw) {
+            self.write_out(raw).and_then(|full| self.receive(&full, raw.len()))
+        } else {
+            let of = self.receive(raw, raw.len());
+            if let Some((handle, true)) = of
+                && matches!(self.core.rx.kind(), FrameKind::RR | FrameKind::RNR | FrameKind::REJ)
+                && let Some(i) = self.link_index(handle)
+            {
+                self.core.short_again(&mut self.links[i]);
+            }
+            of
+        };
+        if let Some((handle, true)) = of
+            && let Some(i) = self.link_index(handle)
+        {
+            self.core.heard_told(&mut self.links[i]);
+        }
+        let now = self.core.now;
+        if let Some(m) = &mut self.core.master {
+            match of {
+                Some((handle, last)) => m.heard(handle, now, last),
+                None => m.heard_other(now),
+            }
+        }
+    }
+
+    /// A received frame with full header; `len`: its length on the air. Returns the link it
+    /// belongs to and whether it answers a poll.
+    fn receive(&mut self, raw: &[u8], len: usize) -> Option<(u32, bool)> {
+        let mut f = Frame::decode(raw)?;
         // the digipeater whose turn it is; none: the frame has come to its destination
         let turn = f.via.iter().position(|d| !d.repeated);
         let through = turn.map(|i| f.via[i].call);
@@ -342,8 +386,7 @@ impl Engine {
         if matches!(f.control, Control::I { .. } | Control::S { .. })
             && link.is_some_and(|i| self.links[i].ext && !self.links[i].incoming())
         {
-            let Some(g) = Frame::decode_mod(raw, true) else { return };
-            f = g;
+            f = Frame::decode_mod(raw, true)?;
         }
         if self.core.monitoring {
             self.core.event_monitor(f.clone(), false);
@@ -351,7 +394,7 @@ impl Engine {
         // a call with other characters than A-Z and 0-9 (or blanks inside) is no station:
         // such a frame is only monitored
         if !(f.src.is_valid() && f.dest.is_valid() && f.via.iter().all(|d| d.call.is_valid())) {
-            return;
+            return None;
         }
         // a frame for the node to pass on: on one of its links, a connect, or to be repeated
         if let Some(turn) = turn
@@ -362,16 +405,33 @@ impl Engine {
                 let mut raw = raw.to_vec();
                 raw[20 + 7 * turn] |= 0x80;
                 self.core.new_event(EventKind::NodeDigipeat(raw), None);
-                return;
+                return None;
             }
         } else if self.core.digipeat(raw, &f) {
-            return;
+            return None;
         }
+        // header compression: the number of the link in a SABM or UA
+        let of_node = match link {
+            Some(i) => self.links[i].node,
+            None => through.is_some() || self.core.node.contains(&f.dest),
+        };
+        let mut number = 0;
+        if self.core.compression.is_some()
+            && of_node
+            && let Some(n) = short::number(&f)
+        {
+            number = n;
+            f.info.clear();
+        }
+        let free = if number == 0 { 0 } else { self.free_number(&f.dest, &f.src, through) };
+        let of = link.map(|i| self.links[i].handle);
         let active = self.links.iter().filter(|l| !l.node).count();
         let c = &mut self.core;
         c.rx_ctl = raw[14 + 7 * f.via.len()];
         c.rx = f;
-        c.rx_len = raw.len();
+        c.rx_len = len;
+        c.rx_number = number;
+        c.free_number = free;
         c.in_rx = true;
         c.active_links = active;
         let (dest, src) = (c.rx.dest, c.rx.src);
@@ -385,6 +445,9 @@ impl Engine {
                 l.phase = Phase::Host;
                 c.send_reply_u(Some(l), Unnumbered::Dm);
                 c.event_reason(l, Reason::Normal);
+            } else if c.rx.kind() == FrameKind::SABM {
+                // repeated, perhaps by a station that has started again since
+                c.sabm_number(l);
             }
             // anything else for a pending link waits for accept or refuse
         } else if through.is_some() || c.node.contains(&dest) || c.is_own(&dest) {
@@ -398,7 +461,7 @@ impl Engine {
             if t.incoming() {
                 self.links.push(t);
             } else if let Some(f) = t.pending_ctl.take() {
-                c.held.push((f.encode(), f));
+                c.held.push(Held::Own(f, None));
             }
         } else if self.links.iter().any(|l| !l.node && l.my == dest) && c.rx.pf && c.rx.cmd {
             c.send_reply_u(None, Unnumbered::Dm);
@@ -406,8 +469,16 @@ impl Engine {
                 c.connect_request();
             }
         }
-        self.core.in_rx = false;
+        c.in_rx = false;
+        let ends = matches!(c.rx.kind(), FrameKind::UA | FrameKind::DM);
+        let last = c.rx.pf && !c.rx.cmd || ends;
+        if c.master.is_some()
+            && let Some(l) = link.and_then(|i| self.links.get_mut(i))
+        {
+            c.more_to_come(l);
+        }
         self.purge();
+        of.map(|handle| (handle, last))
     }
 
     /// The device holds frames handed over until the channel is free (true), or they are on
@@ -435,6 +506,9 @@ impl Engine {
             c.waited += rest;
             c.on_air_until = c.on_air_until.max(c.now) + rest as u64;
             c.on_air_low = c.on_air_low.max(c.now) + rest as u64;
+            if let Some(m) = &mut c.master {
+                m.rest(rest as u64);
+            }
         }
         let run = dt - rest;
         c.now += dt as u64;
@@ -450,6 +524,14 @@ impl Engine {
         }
         for l in self.links.iter_mut() {
             if !live(l) {
+                continue;
+            }
+
+            if c.master.is_some() {
+                // the timers rest; `master_turn` counts the polls without an answer
+                if l.tries > 0 {
+                    l.outage = l.outage.saturating_add(run);
+                }
                 continue;
             }
 
@@ -470,30 +552,15 @@ impl Engine {
             if run > 0 && l.t1.is_running() && l.t1.run(run) {
                 l.flags.dirty = true;
                 c.set_t3(l);
-                l.tries += 1;
-                // in information transfer a fade shorter than @L does not end the link
-                let holding = l.state >= State::InfoTransfer && l.outage < c.params.min_outage;
-                if l.n2 == 0 || l.tries < l.n2 || holding {
-                    if l.n2 != 0 && l.tries >= l.n2 {
-                        // past N2: poll less often, as FlexNet does
-                        l.it1 = (l.it1 + l.it1 / 8 + 100).min(T1_HOLD_MAX.max(l.it1));
-                    }
-                    c.stma(l, &STBL23A, &STBL23S);
-                } else if l.state == State::DisconnectRequest {
-                    // the DISC has gone N2 times without an answer: the link ends as asked,
-                    // without another DISC (AX.25 2.2, awaiting release; TheFirmware and
-                    // Delphi send one more and report a link failure)
-                    l.tries = 0;
-                    c.end_keeping_disc(l, Reason::Normal);
-                    continue;
-                } else {
-                    l.tries = 0;
-                    // what has been received (and acknowledged) still goes to the host
-                    c.deliver(l, true);
-                    c.send_command_u(l, Unnumbered::Disc);
-                    c.end_keeping_disc(l, Reason::LinkFailure);
+                if !c.unanswered(l) {
                     continue;
                 }
+                if l.n2 != 0 && l.tries >= l.n2 {
+                    // past N2: poll less often, as FlexNet does
+                    l.it1 = (l.it1 + l.it1 / 8 + 100).min(T1_HOLD_MAX.max(l.it1));
+                }
+                c.short_unanswered(l);
+                c.stma(l, &STBL23A, &STBL23S);
             }
 
             if l.rtt != 0 {
@@ -521,21 +588,13 @@ impl Engine {
     }
 
     /// Sends I frames, passes received data to the host, handles own busy and the disconnect
-    /// after the data.
+    /// after the data. A DAMA master goes on to the next user when it is time.
     pub fn process(&mut self) {
         let c = &mut self.core;
         if !c.gated() {
             for l in self.links.iter_mut() {
-                if let Some(mut f) = l.pending_ctl.take() {
-                    if let Control::S { kind, nr } = &mut f.control {
-                        // a REJ whose frame has come in sequence since is out of date
-                        if *kind == Supervisory::Rej && *nr != l.vr {
-                            *kind = Supervisory::Rr;
-                        }
-                        // acknowledges what has come since
-                        *nr = l.vr;
-                        l.ltxd_nr = l.vr;
-                    }
+                if let Some(f) = l.pending_ctl.take() {
+                    let f = up_to_date(l, f);
                     // a poll, SABM, DISC or FRMR held: T1 starts now that it goes out
                     let timed = f.cmd
                         && (f.pf
@@ -544,15 +603,13 @@ impl Engine {
                                 FrameKind::SABM | FrameKind::SABME | FrameKind::DISC
                             ))
                         || f.kind() == FrameKind::FRMR;
-                    c.put(f);
+                    c.put_link(l, f);
                     if timed {
                         c.set_t1(l);
                     }
                 }
             }
-            for (raw, f) in std::mem::take(&mut c.held) {
-                c.put_raw(raw, f);
-            }
+            c.send_held();
         }
         for l in self.links.iter_mut() {
             if l.incoming() {
@@ -562,12 +619,13 @@ impl Engine {
                 l.state,
                 State::InfoTransfer | State::RejSent | State::DeviceBusy | State::RejSentDeviceBusy
             );
-            if sending && l.vs == l.va {
+            // (a DAMA master sends them in the turn of the link)
+            if sending && l.vs == l.va && c.master.is_none() {
                 if !l.flags.one_by_one {
                     let k = l.k as usize;
-                    c.sdi(l, k);
+                    c.sdi(l, k, false);
                 } else {
-                    c.sdi(l, 1);
+                    c.sdi(l, 1, false);
                     l.vs = l.old_vs;
                 }
             }
@@ -592,15 +650,25 @@ impl Engine {
                     }
                 } else if l.rcvd_list.is_empty() {
                     l.flags.busy = false;
-                    c.stma(l, &STBL22A, &STBL22S);
+                    if c.master.is_some() {
+                        c.stma(l, &NO_ACTS, &MASTER22S);
+                        // it could not send
+                        l.poll.data();
+                    } else {
+                        c.stma(l, &STBL22A, &STBL22S);
+                    }
                 }
             }
         }
         self.purge();
+        self.master_turn();
     }
 
     /// Ms until the next timer expires; None if none runs.
     pub fn next_timeout(&self) -> Option<u32> {
+        if self.is_dama_master() {
+            return self.master_timeout();
+        }
         let c = &self.core;
         // the end of the hold after the last slave link (while there is one, its own timer)
         let slave = self.links.iter().any(|l| l.slave());
@@ -622,8 +690,9 @@ impl Engine {
             .min()
     }
 
-    /// A DAMA master controls the port: it sends only when polled. The device should then
-    /// send as soon as the channel is free, the master expects the answer at once.
+    /// Another station controls the port as DAMA master: we send only when polled. The device
+    /// should then send as soon as the channel is free, the master expects the answer at once.
+    /// Not while we are the master ([`Engine::is_dama_master`]), who waits for the channel.
     pub fn dama(&self) -> bool {
         self.core.now < self.core.dama_until
     }
@@ -647,6 +716,6 @@ impl Engine {
     }
 
     pub fn has_output(&self) -> bool {
-        !self.core.outbox.is_empty() || !self.core.events.is_empty()
+        !self.core.outbox.is_empty() || !self.core.events.is_empty() || self.master_due()
     }
 }

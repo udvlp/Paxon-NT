@@ -7,12 +7,14 @@
 //! engine tells them from the program's own ([`ax25::Engine::set_node_calls`]); their events
 //! branch off here ([`Core::node_event`]) before the connections see them.
 
+use std::hash::{BuildHasher, Hasher};
 use std::time::Duration;
 
 use ax25::Callsign;
 use config::NodeSettings;
-use node::{Action, Beacon, Clock, Config, Input, LinkId, Node, PortConfig, Rule};
+use node::{Action, Beacon, Clock, Config, Input, LinkConfig, LinkId, Node, PortConfig, Rule, Way};
 
+use super::transmitter::Shared;
 use super::{Core, Layer, PortEntry, RX_LIMIT};
 use crate::api::{DisconnectReason, LinkHandle, SavedLink};
 use crate::ids::PortId;
@@ -54,6 +56,14 @@ struct NodeLink {
 }
 
 impl NodeHost {
+    pub(super) fn node(&self) -> &Node {
+        &self.node
+    }
+
+    pub(super) fn node_mut(&mut self) -> &mut Node {
+        &mut self.node
+    }
+
     fn input(&mut self, now: Clock, input: Input) {
         #[cfg(test)]
         if let Some(p) = &mut self.played {
@@ -88,7 +98,7 @@ fn reason(r: DisconnectReason) -> ax25::Reason {
 
 impl Core {
     /// The time as the node takes it.
-    fn clock(&self) -> Clock {
+    pub(super) fn clock(&self) -> Clock {
         Clock { ms: self.time().ms, wall: self.now.wall }
     }
 
@@ -121,7 +131,11 @@ impl Core {
                     layer: Layer::Node(NodeLayer::default()),
                 });
                 self.node = Some(NodeHost {
-                    node: Node::new(Config::default()),
+                    // (std takes the keys of its hashes from the system's random numbers)
+                    node: Node::new(
+                        Config::default(),
+                        std::hash::RandomState::new().build_hasher().finish(),
+                    ),
                     port: no,
                     settings,
                     links: Vec::new(),
@@ -145,7 +159,13 @@ impl Core {
             let s = &h.settings;
             let beacon = |l: &&String| Beacon::parse(&text::encode(l)).is_none();
             let rule = |l: &&String| Rule::parse(l).is_none();
-            let mut lines = s.beacons.iter().filter(beacon).chain(s.blocked.iter().filter(rule));
+            let link = |l: &&String| LinkConfig::parse(l).is_none();
+            let way = |l: &&String| Way::parse(l).is_none();
+            let shared = |l: &&String| Shared::parse(l).is_none();
+            let lines = s.beacons.iter().filter(beacon).chain(s.blocked.iter().filter(rule));
+            let lines = lines.chain(s.links.iter().filter(link));
+            let lines = lines.chain(s.search.iter().filter(way));
+            let mut lines = lines.chain(s.shared.iter().filter(shared));
             let bad = lines.find(|l| !l.trim().is_empty()).cloned();
             let text = bad.map(|l| self.ext.say(&Say::NodeBadLine(l))).unwrap_or_default();
             self.port_status(no, DeviceStatus::Ready, text, info);
@@ -167,7 +187,12 @@ impl Core {
                 }
             }
         }
+        self.set_transmitters(&[]);
+        self.node_dama();
         self.node_calls();
+        for f in self.ports.iter_mut().filter_map(|p| p.frame()) {
+            f.engine.clear_compression();
+        }
     }
 
     /// The settings of the node with what the core knows besides: its frame ports, the calls of
@@ -177,11 +202,14 @@ impl Core {
         let own: Vec<Callsign> = own.iter().filter_map(|c| Callsign::parse(c)).collect();
         let calls = s.calls().into_iter().map(Callsign::from);
         let port = |p: &PortEntry| {
-            let info = p.info.as_ref().filter(|i| !s.ports_off.contains(&i.id))?;
+            let info = p.info.as_ref().filter(|i| !i.is_in(&s.ports_off))?;
             matches!(p.layer, Layer::Frame(_)).then(|| PortConfig {
                 port: node::Port(p.no.0),
                 number: self.device_number(p.no),
                 name: info.name.clone(),
+                users: !info.is_in(&s.closed_ports),
+                find: info.is_in(&s.find_ports),
+                netrom: info.is_in(&s.netrom_ports),
             })
         };
         let mut ports: Vec<PortConfig> = self.ports.iter().filter_map(port).collect();
@@ -199,6 +227,13 @@ impl Core {
             info: text::encode(&s.info),
             news: text::encode(&s.news),
             help: text::encode(&s.help),
+            links: s.links.iter().filter_map(|l| LinkConfig::parse(l)).collect(),
+            horizon: s.horizon,
+            alias: s.alias.clone(),
+            program: format!("{NAME}{}", self.settings.version.rsplit('.').next().unwrap_or("")),
+            nodes_minutes: s.nodes_minutes,
+            search: s.search.iter().filter_map(|l| Way::parse(l)).collect(),
+            sysop_password: text::encode(s.sysop().unwrap_or_default()),
         }
     }
 
@@ -206,6 +241,10 @@ impl Core {
     pub(super) fn refresh_node(&mut self) {
         let Some(h) = &self.node else { return };
         let config = self.node_config(&h.settings);
+        let shared = h.settings.shared.clone();
+        self.set_transmitters(&shared);
+        self.node_dama();
+        let Some(h) = &self.node else { return };
         let before = h.node.config();
         if config == *before {
             return;
@@ -217,6 +256,22 @@ impl Core {
         self.node_calls();
         if turned {
             self.node_status();
+        }
+    }
+
+    /// The ports on which the node is DAMA master.
+    fn node_dama(&mut self) {
+        let s = self.node.as_ref().filter(|h| !h.settings.calls().is_empty());
+        let s = s.map(|h| &h.settings);
+        for p in &mut self.ports {
+            let on = s
+                .zip(p.info.as_ref())
+                .is_some_and(|(s, i)| i.is_in(&s.dama_ports) && !i.is_in(&s.ports_off));
+            if let Layer::Frame(f) = &mut p.layer
+                && f.engine.is_dama_master() != on
+            {
+                f.engine.set_dama_master(on);
+            }
         }
     }
 
@@ -325,6 +380,13 @@ impl Core {
     /// Lets the node work. Returns whether it had something for the ports.
     pub(super) fn run_node(&mut self) -> bool {
         let now = self.clock();
+        let mut any = false;
+        // what the inputs since have led to; it counts for the room
+        let early = self.node.as_mut().map(|h| h.node.take_actions());
+        for a in early.into_iter().flatten() {
+            any = true;
+            self.node_action(a);
+        }
         let Core { ports, node: Some(h), .. } = self else { return false };
         // the room of its links for I frames, where it has changed
         let mut rooms = Vec::new();
@@ -341,7 +403,7 @@ impl Core {
         }
         h.next = h.node.poll(now);
         let actions = h.node.take_actions();
-        let any = !actions.is_empty();
+        any |= !actions.is_empty();
         for a in actions {
             self.node_action(a);
         }
@@ -403,6 +465,21 @@ impl Core {
                 self.node_link(link, |f, l| {
                     f.disconnect(l.link, level);
                 });
+            }
+            Action::Compression { port, calls } => {
+                let p = self.ports.iter_mut().find(|p| p.no.0 == port.0);
+                if let Some(f) = p.and_then(|p| p.frame()) {
+                    f.engine.set_compression(&calls);
+                }
+            }
+            Action::Login { port, peer, right } => {
+                let port = match port.0 {
+                    p if port == node::Port::NETROM || port == node::Port::PROGRAM => {
+                        if p == node::Port::NETROM.0 { "NET/ROM".into() } else { "-".into() }
+                    }
+                    p => self.device_number(PortId(p)).to_string(),
+                };
+                self.ext.sysop_login(&port, &peer.to_string(), right);
             }
             Action::SendFrame { port, frame } => {
                 if let Some(p) = self.node_port(PortId(port.0)) {
@@ -553,6 +630,251 @@ mod tests {
 
     fn no_links(core: &TestCore) -> bool {
         core.with_core(|c| c.node.as_ref().unwrap().links.is_empty())
+    }
+
+    /// UI frames for both ports of the node at the same time: when they come out (ms).
+    fn sent_together(line: &Line) -> Vec<(u32, u128)> {
+        let start = line.net.elapsed();
+        let frame = |to| {
+            let control = Control::U(Unnumbered::Ui);
+            let info = vec![b'x'; 150];
+            let (src, dest) = (call("DB0NOD"), call(to));
+            Frame { src, dest, control, v2: true, cmd: true, info, ..Frame::default() }.encode()
+        };
+        for _ in 0..2 {
+            for (port, to) in [(1, "ONE"), (2, "TWO")] {
+                line.act(Action::SendFrame { port: Port(port), frame: frame(to) });
+            }
+        }
+        let mut out = Vec::new();
+        for _ in 0..100 {
+            line.net.advance(Duration::from_millis(100));
+            for (n, core) in [(1, &line.caller), (2, &line.dest)] {
+                let heard = |e: &Event| {
+                    matches!(e, Event::Output { channel: crate::Console::Monitor, text, .. }
+                        if text.contains("xxx"))
+                };
+                if core.take_events().iter().any(heard) {
+                    out.push((n, (line.net.elapsed() - start).as_millis()));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn ports_on_one_transmitter_take_turns() {
+        let line = Line::new();
+        let each = |all: &[(u32, u128)], n| all.iter().find(|s| s.0 == n).unwrap().1;
+        let apart = sent_together(&line);
+        assert_eq!(each(&apart, 1), each(&apart, 2), "{apart:?}");
+
+        add_node(&line.node, NodeSettings { shared: vec!["1 2".into()], ..settings("DB0NOD") });
+        line.net.settle();
+        let turns = sent_together(&line);
+        // two frames of 166 bytes at 1200 baud
+        assert!(each(&turns, 2) >= each(&turns, 1) + 2200, "{turns:?}");
+        assert!(each(&turns, 2) < 5000, "{turns:?}");
+    }
+
+    /// A frame of the node on a port, `len` bytes of text long.
+    fn beacon(port: u32, len: usize) -> Action {
+        let f = Frame {
+            src: call("DB0NOD"),
+            dest: call("QST"),
+            control: ax25::Unnumbered::Ui.into(),
+            v2: true,
+            cmd: true,
+            pid: PID_TEXT,
+            info: vec![b'x'; len],
+            ..Frame::default()
+        };
+        Action::SendFrame { port: Port(port), frame: f.encode() }
+    }
+
+    #[test]
+    fn a_port_does_not_keep_the_transmitter() {
+        let line = Line::new();
+        add_node(&line.node, NodeSettings { shared: vec!["1 2".into()], ..settings("DB0NOD") });
+        line.net.settle();
+        // port 1 has more than there is time for: a frame of 1.4 s every second
+        let mut came = None;
+        for n in 0..300 {
+            if n % 10 == 0 {
+                line.act(beacon(1, 150));
+            }
+            if n == 5 {
+                line.act(beacon(2, 150));
+            }
+            line.net.advance(Duration::from_millis(100));
+            let shown = |e: &Event| matches!(e, Event::Output { text, .. } if text.contains("xxx"));
+            if line.dest.take_events().iter().any(shown) {
+                came.get_or_insert(n);
+            }
+        }
+        assert!(came.is_some_and(|n| n < 50), "{came:?}");
+    }
+
+    #[test]
+    fn a_port_that_ends_does_not_wait_for_its_turn() {
+        for whole in [false, true] {
+            let line = Line::new();
+            let shared = vec!["1 2".into()];
+            add_node(&line.node, NodeSettings { shared, ..settings("DB0NOD") });
+            line.net.settle();
+            line.connect("DB0NOD");
+            line.net.advance(SEC * 20);
+            let connected = |e: &Event| matches!(e, Event::Connected { .. });
+            assert!(line.caller.take_events().iter().any(connected));
+            line.act(beacon(2, 250));
+            line.net.advance(Duration::from_millis(100));
+            line.node.send(match whole {
+                true => Command::Shutdown { keep_links: false },
+                false => Command::RemovePort { port: PortId(1) },
+            });
+            line.net.advance(SEC * 5);
+            let ended = |e: &Event| matches!(e, Event::Disconnected { .. });
+            assert!(line.caller.take_events().iter().any(ended), "{whole}");
+        }
+    }
+
+    #[test]
+    fn header_compression_goes_with_the_node() {
+        let line = Line::new();
+        line.act(Action::Compression { port: Port(2), calls: vec![call("DB0TST")] });
+        let known = |line: &Line| {
+            line.node.with_core(|c| {
+                let mut all = c.ports.iter_mut().filter_map(|p| p.frame());
+                all.any(|f| f.engine.compression().is_some())
+            })
+        };
+        assert!(known(&line));
+        line.node.send(Command::RemovePort { port: NODE });
+        line.net.settle();
+        assert!(!known(&line));
+    }
+
+    #[test]
+    fn a_dama_port_marks_its_frames() {
+        let line = Line::new();
+        let dama_ports = vec!["LOOPnear".into()];
+        add_node(&line.node, NodeSettings { dama_ports, ..settings("DB0NOD") });
+        line.net.settle();
+        let masters = |line: &Line| {
+            line.node.with_core(|c| {
+                let all = c.ports.iter_mut().filter_map(|p| p.frame());
+                all.map(|f| f.engine.is_dama_master()).collect::<Vec<_>>()
+            })
+        };
+        assert_eq!(masters(&line), [true, false]);
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 10);
+        assert!(received(&line.caller.take_events()).contains("PaxNet V"));
+        assert!(line.caller.with_core(|c| c.ports[0].frame().unwrap().engine.dama()));
+        line.node.send(Command::RemovePort { port: NODE });
+        line.net.settle();
+        assert_eq!(masters(&line), [false, false]);
+    }
+
+    /// Three nodes in a row, each a core of its own, with a station at each end.
+    #[test]
+    fn nodes_reach_each_other_over_flexnet() {
+        for nets in ["", "NETROM", "INP3"] {
+            let net = TestNet::new();
+            let names = ["DB0AAA", "DB0BBB", "DB0CCC"];
+            let cores: Vec<TestCore> =
+                ["DG1FAZ", "DL1AAA", "DL1BBB", "DL1CCC", "DB0TST"].map(|c| core(&net, c)).into();
+            // the port of each core that leads on is 1, the one back 2
+            for i in 0..4 {
+                let (a, b, _) = LoopbackPort::pair(&format!("a{i}"), &format!("b{i}"));
+                for (core, no, port) in [(&cores[i], 1, a), (&cores[i + 1], 2, b)] {
+                    core.send(core.devices().add_port(
+                        PortId(no),
+                        Box::new(port),
+                        ax25::Params::default(),
+                        Vec::new(),
+                    ));
+                }
+            }
+            for (i, name) in names.iter().enumerate() {
+                let mut links = Vec::new();
+                if let Some(n) = names.get(i + 1) {
+                    links.push(format!("1 {n} {nets}"));
+                }
+                if i > 0 {
+                    links.push(format!("2 {} {nets}", names[i - 1]));
+                }
+                let alias = if nets.is_empty() { String::new() } else { format!("N{}", i + 1) };
+                let nodes_minutes = 5;
+                let s = NodeSettings { links, alias, nodes_minutes, ..settings(name) };
+                add_node(&cores[i + 1], s);
+            }
+            net.advance(SEC * 60 * 30);
+            for c in &cores {
+                c.take_events();
+            }
+            // a connect straight through needs FlexNet; NET/ROM leads from prompt to prompt
+            let caller = &cores[0];
+            let line = |text: &str, wait: u32| {
+                caller.send(Command::SendText { channel: CON1, text: text.into() });
+                net.advance(SEC * wait);
+                received(&caller.take_events())
+            };
+            connect(caller, PortId(1), "DG1FAZ", "DB0AAA");
+            net.advance(SEC * 10);
+            assert!(received(&caller.take_events()).contains("- DB0AAA"));
+            let a = line("c db0ccc\r", 30);
+            assert!(a.contains("*** connected to DB0CCC") && a.contains("- DB0CCC"), "{nets}: {a}");
+            let a = line("c 1:db0tst\r", 30);
+            assert!(a.contains("*** connected to DB0TST"), "{nets}: {a}");
+            line("hello\r", 30);
+            assert!(received(&cores[4].take_events()).contains("hello"));
+            cores[4].send(Command::SendText { channel: CON1, text: "answer\r".repeat(300) });
+            let mut a = String::new();
+            // (the core holds what nobody reads)
+            for _ in 0..60 {
+                net.advance(SEC * 5);
+                a += &received(&caller.take_events());
+            }
+            assert_eq!(a.matches("answer").count(), 300, "{nets}");
+
+            // what a window sees, and may do
+            let first = &cores[1];
+            let state = || {
+                first.send(Command::NodeState { request: crate::RequestId(1) });
+                net.settle();
+                let state = first.take_events().into_iter().find_map(|e| match e {
+                    Event::NodeState { state, .. } => Some(*state),
+                    _ => None,
+                });
+                state.unwrap()
+            };
+            let s = state();
+            assert_eq!(s.call, "DB0AAA");
+            assert!(s.uptime > 1800 && !s.neighbours.is_empty(), "{s:?}");
+            assert!(s.neighbours.iter().all(|n| (n.port, n.call.as_str()) == (1, "DB0BBB")));
+            assert!(s.neighbours.iter().any(|n| n.state == crate::NodeLinkState::Up), "{s:?}");
+            assert!(s.destinations.iter().any(|d| d.call == "DB0CCC" && d.via == "DB0BBB"));
+            let [v] = &s.visitors[..] else { panic!("{s:?}") };
+            assert_eq!((v.call.as_str(), v.port, v.up), ("DG1FAZ", Some(2), true));
+            // (at the far node of NET/ROM he comes in over a circuit, whose number is another)
+            cores[3].send(Command::NodeState { request: crate::RequestId(1) });
+            net.settle();
+            let far = cores[3].take_events().into_iter().find_map(|e| match e {
+                Event::NodeState { state, .. } => state.visitors.first().map(|v| v.link),
+                _ => None,
+            });
+            let far = far.unwrap();
+            assert!(far < 1 << 53);
+            cores[3].send(Command::NodeDisconnect { link: far });
+            net.advance(SEC * 60);
+            let ended = |e: &Event| matches!(e, Event::Disconnected { .. });
+            assert!(cores[4].take_events().iter().any(ended), "{nets}");
+            // (without a delay on the way it is up again at once)
+            first.send(Command::NodeReconnect { port: 1, call: "DB0BBB".into() });
+            net.settle();
+            assert!(state().neighbours.iter().any(|n| n.state == crate::NodeLinkState::Up));
+        }
     }
 
     #[test]

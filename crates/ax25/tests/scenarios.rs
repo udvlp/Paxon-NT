@@ -2545,6 +2545,22 @@ fn sabme_falls_back_to_sabm() {
     s.run_until(3000);
     assert_eq!(s.b.incoming, 2, "SABME and SABM");
     assert_eq!(s.a.reason, Some(Reason::Busy));
+    // DISC, as (X)NET answers while it connects itself: DM, then SABM
+    let mut a = new_engine(CALL_A, connect_params());
+    a.connect(CALL_A, CALL_B).unwrap();
+    a.take_outbox();
+    let from_b = |ctl| Frame {
+        src: Callsign::parse(CALL_B).unwrap(),
+        dest: Callsign::parse(CALL_A).unwrap(),
+        ..frame_a_to_b(ctl, true)
+    };
+    for expected in [vec![FrameKind::DM, FrameKind::SABM], vec![FrameKind::DM]] {
+        a.input(&from_b(0x53).encode());
+        a.process();
+        let kinds: Vec<_> =
+            a.take_outbox().iter().map(|f| Frame::decode(f).unwrap().kind()).collect();
+        assert_eq!(kinds, expected);
+    }
     // no answer: SABME twice, then SABM
     let mut a = new_engine(CALL_A, connect_params());
     a.connect(CALL_A, CALL_B).unwrap();

@@ -23,6 +23,13 @@ pub(crate) struct FrameLayer {
     service_at: Option<Instant>,
     /// The transport has been told that a DAMA master controls the channel.
     dama: bool,
+    /// The transport waits for the channel.
+    waiting: bool,
+    /// Another port has the transmitter: frames wait in `kept`.
+    held: bool,
+    kept: Vec<Vec<u8>>,
+    /// The bytes handed to the transport, for who shares the transmitter.
+    pub sent: usize,
 }
 
 /// The link state as bits of [`LinkStatus::state`].
@@ -77,7 +84,16 @@ impl FrameLayer {
         engine.set_own_calls(&own_calls(&settings.my_calls));
         // the list of the stations heard takes all frames, whatever the monitor shows
         engine.set_monitoring(true);
-        FrameLayer { transport: None, engine, service_at: None, dama: false }
+        FrameLayer {
+            transport: None,
+            engine,
+            service_at: None,
+            dama: false,
+            waiting: false,
+            held: false,
+            kept: Vec::new(),
+            sent: 0,
+        }
     }
 
     /// The transport has been opened.
@@ -94,8 +110,14 @@ impl FrameLayer {
         let transport = self.transport.take();
         let dama = self.dama;
         let node = self.engine.node_calls().to_vec();
+        let master = self.engine.is_dama_master();
+        let compression = self.engine.compression().map(<[_]>::to_vec);
         *self = FrameLayer::new(params, settings);
         self.engine.set_node_calls(&node);
+        self.engine.set_dama_master(master);
+        if let Some(c) = compression {
+            self.engine.set_compression(&c);
+        }
         self.transport = transport;
         if dama && let Some(t) = &mut self.transport {
             t.set_dama(false);
@@ -105,7 +127,23 @@ impl FrameLayer {
     /// The transport waits for the channel with frames of the engine, or no longer.
     pub fn set_waiting(&mut self, on: bool, now: Time) {
         self.engine.tick(now.ms);
-        self.engine.set_waiting(on);
+        self.waiting = on;
+        self.engine.set_waiting(on || self.holds());
+    }
+
+    /// The transport waits for the channel.
+    pub fn waits(&self) -> bool {
+        self.waiting
+    }
+
+    /// Another port sends over the transmitter of this one, or no longer.
+    pub fn hold(&mut self, on: bool) {
+        self.held = on;
+    }
+
+    /// Frames wait for the transmitter.
+    pub fn holds(&self) -> bool {
+        !self.kept.is_empty()
     }
 
     /// Tells the transport when DAMA begins or ends, before the frames of the round.
@@ -171,11 +209,18 @@ impl FrameLayer {
 
     /// The frames of the engine out to the transport (dropped with `send` false).
     fn send_outbox(&mut self, send: bool) {
-        let out = self.engine.take_outbox();
+        let mut out = self.engine.take_outbox();
+        if self.held && send {
+            self.kept.append(&mut out);
+        } else if !self.kept.is_empty() {
+            out.splice(0..0, std::mem::take(&mut self.kept));
+        }
+        self.engine.set_waiting(self.waiting || self.holds());
         if send
             && !out.is_empty()
             && let Some(t) = &mut self.transport
         {
+            self.sent += out.iter().map(Vec::len).sum::<usize>();
             t.send_all(out);
         }
     }
@@ -367,6 +412,8 @@ impl LinkLayer for FrameLayer {
 
     fn stop(&mut self, send: bool, _keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped {
         self.engine.kill_all();
+        // (there is no turn to wait for any more)
+        self.held = false;
         self.send_outbox(send);
         self.take_events(out);
         self.service_at = None;

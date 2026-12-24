@@ -96,7 +96,7 @@ fn kiss_decoder_takes_any_bytes() {
         k.start(now, &mut out);
         k.input(&data, now, &mut out);
         k.service(now, &mut out);
-        let long: Vec<Vec<u8>> = whole.into_iter().filter(|f| f.len() >= 15).collect();
+        let long: Vec<Vec<u8>> = whole.into_iter().filter(|f| ax25::is_long_enough(f)).collect();
         assert_eq!(out.frames, long, "seed {seed}");
     }
     assert!(frames_seen > 1000, "the streams hold frames ({frames_seen})");

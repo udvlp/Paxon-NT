@@ -25,8 +25,20 @@ fn config() -> Config {
         version: "4.0.1".into(),
         own: vec![call("DL1OWN")],
         ports: vec![
-            PortConfig { port: RADIO, number: 1, name: "430 MHz".into() },
-            PortConfig { port: NET, number: 2, name: "AXUDP".into() },
+            PortConfig {
+                port: RADIO,
+                number: 1,
+                name: "430 MHz".into(),
+                users: true,
+                ..PortConfig::default()
+            },
+            PortConfig {
+                port: NET,
+                number: 2,
+                name: "AXUDP".into(),
+                users: true,
+                ..PortConfig::default()
+            },
         ],
         ..Config::default()
     }
@@ -40,7 +52,7 @@ struct Bed {
 
 impl Bed {
     fn new(config: Config) -> Bed {
-        let mut b = Bed { node: Node::new(config), ms: 0 };
+        let mut b = Bed { node: Node::new(config, 1), ms: 0 };
         // the destination is heard on the second port
         b.hear(NET, FAR, "");
         b
@@ -333,7 +345,8 @@ fn onwards_from_the_prompt_and_back() {
     let (far, port, calls, path) = connect(&a);
     assert_eq!((port, calls.as_str(), path.as_str()), (NET, "DG1FAZ-1>DB0TST", "DB0NOD*"));
     // typed ahead
-    assert!(b.data(v, "help\r").is_empty());
+    let a = b.data(v, "help\r");
+    assert!(matches!(a[..], [Action::SetRoom { link, .. }] if link == v), "{a:?}");
     let a = b.input(Input::Up { link: far });
     assert_eq!(text(&a, v), "*** connected to DB0TST\r");
     assert_eq!(text(&b.room(far, 8), far), "help\r");

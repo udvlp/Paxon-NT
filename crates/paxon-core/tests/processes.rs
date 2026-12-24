@@ -108,7 +108,7 @@ impl Client {
         let hello = Hello {
             program: "test".into(),
             name: "test".into(),
-            knows: vec![],
+            knows: paxcore::knows::knows(Event::BEYOND),
             ..Hello::default()
         };
         let key = key.unwrap_or(info.key);
@@ -355,6 +355,83 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     n.wait_text(1, "=>");
     n.send(Command::SendText { channel: ch(1), text: "mheard\n".into() });
     n.wait_text(1, "TEST3");
+}
+
+/// Two nodes that are FlexNet neighbours over AXUDP: a visitor of the one goes on to the other
+/// and to a station there, and a window sees the link and ends the connection.
+#[test]
+fn two_nodes_are_flexnet_neighbours() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = |name: &str| {
+        let d = dir.path().join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    let ports: Vec<u16> = (0..6).map(|_| free_port()).collect();
+    let [pa, na, ab, ba, nc, pc] = ports[..] else { unreachable!() };
+    // the station of each node is on port 0, the other node on port 1
+    let node = |name: &str, call: &str, station, to: (u16, u16), neighbour: &str| {
+        // (the calls of the program are not the node's)
+        let path = settings(&folder(name), "TEST2", station, to.0);
+        let mut c = config::Config::load(&path).unwrap();
+        c.devices.push(axudp(to.1, if to.1 == ab { ba } else { ab }));
+        let links = vec![format!("1 {neighbour} FLEXNET")];
+        let paxnet = config::NodeSettings { call: call.into(), links, ..Default::default() };
+        c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+        c.save(&path).unwrap();
+        Core::start(path)
+    };
+    let core_a = Core::start(settings(&folder("A"), "TEST1", pa, na));
+    let first = node("N1", "DB0AAA", na, (pa, ab), "DB0BBB");
+    let _second = node("N2", "DB0BBB", nc, (pc, ba), "DB0AAA");
+    let core_c = Core::start(settings(&folder("C"), "TEST3", pc, nc));
+
+    let mut window = Client::connect(&first, None).unwrap();
+    let state = |window: &mut Client, up: &dyn Fn(&paxcore::NodeState) -> bool| {
+        let begun = Instant::now();
+        loop {
+            window.log.clear();
+            window.send(Command::NodeState { request: RequestId(1) });
+            let e = window.wait("state", |e| matches!(e, Event::NodeState { .. }));
+            let Event::NodeState { state, .. } = e else { unreachable!() };
+            if up(&state) {
+                return *state;
+            }
+            assert!(begun.elapsed() < WAIT * 3, "{state:?}");
+            thread::sleep(Duration::from_millis(200));
+        }
+    };
+    let s =
+        state(&mut window, &|s| s.neighbours.iter().any(|n| n.state == paxcore::NodeLinkState::Up));
+    assert_eq!((s.call.as_str(), s.neighbours[0].call.as_str()), ("DB0AAA", "DB0BBB"));
+
+    let mut a = Client::connect(&core_a, None).unwrap();
+    let mut c = Client::connect(&core_c, None).unwrap();
+    c.send(Command::Snapshot { request: RequestId(1) });
+    a.send(Command::Connect {
+        request: RequestId(1),
+        channel: Some(ch(1)),
+        port: PortId(0),
+        radio: None,
+        my_call: "TEST1".into(),
+        path: "DB0AAA".into(),
+    });
+    a.wait_text(1, "=>");
+    a.send(Command::SendText { channel: ch(1), text: "c db0bbb\n".into() });
+    a.wait_text(1, "*** connected to DB0BBB");
+    a.send(Command::SendText { channel: ch(1), text: "c 0:test3\n".into() });
+    a.wait_text(1, "*** connected to TEST3");
+    a.send(Command::SendText { channel: ch(1), text: "Hallo von A\n".into() });
+    c.wait_text(1, "Hallo von A\n");
+    c.send(Command::SendText { channel: ch(1), text: "Antwort von C\n".into() });
+    a.wait_text(1, "Antwort von C\n");
+
+    let s = state(&mut window, &|s| !s.visitors.is_empty());
+    let [v] = &s.visitors[..] else { panic!("{s:?}") };
+    assert_eq!((v.call.as_str(), v.port, v.up), ("TEST1", Some(0), true));
+    window.send(Command::NodeDisconnect { link: v.link });
+    a.wait("A disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
+    c.wait("C disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
 }
 
 /// Settings that do not tell the number of channels: the core in a process of its own keeps

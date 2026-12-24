@@ -431,6 +431,25 @@ fn one_paxnet_that_takes_changes_while_it_runs() {
     let ops = d.apply(&mut dialog, &mut config);
     assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
     assert!(matches!(&config.devices[1].kind, config::DeviceKind::Node(n) if n.call == "DB0XYZ"));
+    // the AXUDP device closed for users stays so with another name: PaxNet is told
+    let config::DeviceKind::Node(n) = &mut config.devices[1].kind else { unreachable!() };
+    let (old, named) = ("AXUDP10093 10.0.0.1:10093", "AXUDP10093 Nord");
+    n.closed_ports = vec![old.into()];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    crate::controls::set_text(&mut props, axudp::NAME, "Nord");
+    close(&mut d, &mut dialog, &props, DialogResult::Cancel);
+    assert!(d.apply(&mut dialog, &mut config).is_empty());
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    crate::controls::set_text(&mut props, axudp::NAME, "Nord");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert!(ops.contains(&DeviceOp::Start { port: PortId(1), index: 1 }), "{ops:?}");
+    let config::DeviceKind::Node(n) = &config.devices[1].kind else { unreachable!() };
+    assert_eq!(n.closed_ports, [named]);
     // removed: it runs on until applied
     select_device(&mut dialog, 1);
     let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
