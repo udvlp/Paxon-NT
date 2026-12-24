@@ -188,9 +188,17 @@ choose: the check for new versions.
   of the installed program), quits and starts the new version (on Windows after Windows has
   asked for administrator rights). An AppImage named as the release names it
   (`Paxon-<version>-x86_64.AppImage`) is replaced by the new one under its new name; one you
-  renamed keeps your name. The update replaces the window and the core together. Other packages
-  (zip, tar.gz, .deb, .rpm, Arch) are updated as they were installed; there
-  Paxon NT opens the release page.
+  renamed keeps your name. The update replaces the window and the core together.
+* **Linux packages (.deb, .rpm, Arch):** after your Yes the system asks for the password
+  (`pkexec`), and the installed core program, as root, downloads the packages of `paxon-core`
+  and `paxon` from that release, checks them against `SHA256SUMS.txt` and installs them with
+  the system's package manager; the window passes it nothing but the version. Then Paxon NT
+  asks before it closes and starts the new version. A core running as a service, of the system
+  or of the user, is restarted; a core of the window is replaced by the new one, its
+  connections kept as at every end. Where the system cannot ask for the password (no `pkexec`,
+  no polkit agent in the session), Paxon NT offers the release page.
+* **Other packages (zip, tar.gz)** are updated as they were installed; there Paxon NT opens the
+  release page.
 
 ---
 
@@ -198,7 +206,8 @@ choose: the check for new versions.
 
 * Windows 10/11 (x64), Windows 7 SP1 or later (32-bit build), macOS, or Linux with X11 or
   Wayland
-* Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
+* Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity; `pkexec` (polkit) to
+  install new versions of the .deb, .rpm and Arch packages from the window
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
   hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AGWPE server, an
   AXUDP remote station, or a sound card with a radio interface

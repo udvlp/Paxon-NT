@@ -20,6 +20,7 @@ pub mod link;
 pub mod lock;
 pub mod log;
 pub mod network;
+pub mod packages;
 pub mod pgpcheck;
 pub mod ports;
 pub mod push;

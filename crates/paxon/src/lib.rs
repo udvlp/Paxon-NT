@@ -34,6 +34,6 @@ pub mod zip;
 
 // The core's side lives in paxon-core; its modules keep their paths here.
 pub use paxon_core::{
-    core_link, ext, folder, host, link, log, pgpcheck, ports, remote, sendfile, session, setup,
-    station_texts, transfers, version,
+    core_link, ext, folder, host, link, log, packages, pgpcheck, ports, remote, sendfile, session,
+    setup, station_texts, transfers, version,
 };

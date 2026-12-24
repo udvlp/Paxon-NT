@@ -77,6 +77,25 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
     Ok(Args { mode: Mode::Run { config: value("--config").map(PathBuf::from), import }, lang })
 }
 
+/// The arguments `args` for the program started again (after an update): without the import of
+/// old settings, which happened at the first start.
+pub fn again(args: &[String]) -> Vec<String> {
+    let mut kept = Vec::new();
+    let mut args = args.iter();
+    while let Some(a) = args.next() {
+        match a.as_str() {
+            "--import-registry" => {}
+            "--import-reg" => drop(args.next()),
+            a if VALUE_FLAGS.contains(&a) => {
+                kept.push(a.to_string());
+                kept.extend(args.next().cloned());
+            }
+            a => kept.push(a.to_string()),
+        }
+    }
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,6 +123,20 @@ mod tests {
             Mode::Run { config: None, import: Some(Import::RegFile("old.reg".into())) }
         );
         assert_eq!(mode("--version --config"), Mode::Version);
+    }
+
+    /// Started again, the program has its settings file and language, and imports nothing.
+    #[test]
+    fn the_arguments_of_the_program_started_again() {
+        let kept = |line: &str| {
+            let args: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+            again(&args).join(" ")
+        };
+        assert_eq!(kept(""), "");
+        assert_eq!(kept("--config my.toml --lang EN"), "--config my.toml --lang EN");
+        assert_eq!(kept("--import-reg old.reg --config my.toml"), "--config my.toml");
+        assert_eq!(kept("--lang DE --import-registry"), "--lang DE");
+        assert_eq!(kept("--config --import-reg"), "--config --import-reg");
     }
 
     /// A flag without its value is an error, not a start with the usual settings file.

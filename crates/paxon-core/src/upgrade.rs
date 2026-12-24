@@ -16,6 +16,9 @@
 //! checks them and installs (apt/dnf/zypper/pacman, or the Windows installer, `/S`), and only
 //! a newer version than its own. The packages restart the service.
 //!
+//! A window installed from the Linux packages has the same done through `pkexec`
+//! ([`crate::packages`], `paxon-core --install-update`, [`install_asked`]).
+//!
 //! An AppImage or the macOS app replace themselves ([`Way::Itself`], [`update::replace`]).
 //! Run as the user's service, the core then ends with [`RESTART_CODE`] for systemd or launchd
 //! to start it again; without a service it starts the new program itself ([`start_again`]).
@@ -137,7 +140,8 @@ pub fn way() -> Result<Way, String> {
     let service = SERVICE.load(Ordering::Relaxed);
     // the packages' helper for the packages' program only: an AppImage or a tar.gz on a
     // computer that has the packages too updates itself (CC-34)
-    let packaged = std::env::current_exe().is_ok_and(|e| is_packaged(&e));
+    let packaged =
+        std::env::current_exe().is_ok_and(|e| is_program(&e, crate::service::LINUX_PROGRAM));
     if cfg!(target_os = "linux") && packaged && Path::new(LINUX_HELPER_UNIT).is_file() {
         let request = PathBuf::from(LINUX_REQUEST);
         if service && writable(request.parent().unwrap_or(Path::new("/"))) {
@@ -163,15 +167,20 @@ pub fn way() -> Result<Way, String> {
     }
 }
 
-/// Whether `exe` is the program the Linux packages install (`/usr/bin/paxon-core`, also
-/// through a link to it).
-fn is_packaged(exe: &Path) -> bool {
-    let packaged = Path::new(PACKAGED_PROGRAM);
+/// Whether `exe` is the program `packaged` of the Linux packages (`/usr/bin/paxon-core`,
+/// `/usr/bin/paxon`), also through a link to it.
+pub(crate) fn is_program(exe: &Path, packaged: &str) -> bool {
+    let packaged = Path::new(packaged);
     exe == packaged || std::fs::canonicalize(packaged).is_ok_and(|p| p == exe)
 }
 
-/// The program of the Linux packages.
-const PACKAGED_PROGRAM: &str = "/usr/bin/paxon-core";
+/// Whether a package manager installed both programs, the window and the core.
+pub(crate) fn by_package_manager() -> bool {
+    #[cfg(windows)]
+    return false;
+    #[cfg(not(windows))]
+    PackageManager::find().is_some_and(|m| m.has("paxon"))
+}
 
 /// Whether the core may create files in `dir`.
 fn writable(dir: &Path) -> bool {
@@ -240,19 +249,44 @@ fn ask_helper(request: &Path, version: &str) -> Result<(), String> {
 /// The helper (`paxon-core --apply-update FILE`, as root or LocalSystem): takes the version
 /// out of the request file `file` and installs that release.
 pub fn apply_request(file: &Path) -> Result<(), String> {
-    let version = take_request(file)?;
+    install_newer(&take_request(file)?)
+}
+
+/// `paxon-core --install-update VERSION`, run as root by the window of the Linux packages
+/// ([`crate::packages`]): installs that release over the packages this program is of.
+pub fn install_asked(version: &str) -> Result<(), String> {
+    if !proto::upgrade::is_version(version) {
+        return Err(format!("{version:?} is no version"));
+    }
+    let packaged =
+        std::env::current_exe().is_ok_and(|e| is_program(&e, crate::service::LINUX_PROGRAM));
+    if !cfg!(target_os = "linux") || !packaged {
+        return Err("--install-update is for the core of the Linux packages".into());
+    }
+    #[cfg(unix)]
+    // SAFETY: no arguments, no state
+    if unsafe { libc::geteuid() } != 0 {
+        return Err("--install-update needs administrator rights".into());
+    }
+    install_newer(version)
+}
+
+/// Installs the release `version` if it is newer than this program.
+fn install_newer(version: &str) -> Result<(), String> {
     let current = env!("CARGO_PKG_VERSION");
-    if update::newer(&version, current).is_none() {
+    if update::newer(version, current).is_none() {
         return Err(format!("{version} asked for, {current} installed: nothing to do"));
     }
     note(&format!("installing Paxon NT {version} (installed: {current})"));
-    match install_release(&version) {
+    match install_release(version) {
         Ok(said) => {
             note(&said);
             Ok(())
         }
         Err(e) => {
             let e = format!("Paxon NT {version} not installed: {e}");
+            // (elsewhere told on stderr by the program)
+            #[cfg(windows)]
             note(&e);
             Err(e)
         }
@@ -293,14 +327,16 @@ fn take_request(file: &Path) -> Result<String, String> {
     if is_version(&version) { Ok(version) } else { Err(format!("{version:?} is no version")) }
 }
 
-/// What the helper does, for the journal (stderr) and on Windows for its log beside the
-/// program (`update.log`, where only administrators write).
+/// What the helper does, for the journal (stdout: stderr is for what went wrong, which the
+/// window tells, [`crate::packages`]) and on Windows for its log beside the program
+/// (`update.log`, where only administrators write).
 fn note(line: &str) {
-    eprintln!("{line}");
+    use std::io::Write;
+    // (not `println!`, which panics where nobody reads)
+    let _ = writeln!(std::io::stdout(), "{line}");
     #[cfg(windows)]
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf))
     {
-        use std::io::Write;
         let stamp = jiff::Timestamp::now()
             .to_zoned_datetime(jiff::tz::TimeZone::system())
             .strftime("%Y-%m-%d %H:%M:%S");
@@ -373,8 +409,27 @@ fn wait_for_setup(
     }
 }
 
+/// Held while the packages are downloaded and installed: the helper of the system service and
+/// one or more windows would spoil each other's downloads.
+#[cfg(not(windows))]
+const INSTALLING: &str = "/var/cache/paxon-core-update.lock";
+
+/// Takes the lock file `path`; Err: another holds it.
+#[cfg(not(windows))]
+fn only_one(path: &Path) -> Result<std::fs::File, String> {
+    let shown = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut options = std::fs::OpenOptions::new();
+    let file = options.create(true).truncate(false).write(true).open(path).map_err(shown)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err("an update is under way".into()),
+        Err(std::fs::TryLockError::Error(e)) => Err(shown(e)),
+    }
+}
+
 #[cfg(not(windows))]
 fn install_release(version: &str) -> Result<String, String> {
+    let _only = only_one(Path::new(INSTALLING))?;
     let manager = PackageManager::find().ok_or("paxon-core is installed by no package manager")?;
     let mut names = vec![manager.asset("paxon-core", version)?];
     // the window goes with the core: it needs the core of its version (the .deb: at least)
@@ -491,9 +546,31 @@ mod tests {
     #[test]
     fn only_the_packages_program_goes_through_the_packages() {
         use std::path::Path;
-        assert!(super::is_packaged(Path::new("/usr/bin/paxon-core")));
-        assert!(!super::is_packaged(Path::new("/opt/paxon/paxon-core")));
-        assert!(!super::is_packaged(Path::new("/tmp/.mount_PaxonX/usr/bin/paxon-core")));
+        let packaged = |exe: &str| super::is_program(Path::new(exe), crate::service::LINUX_PROGRAM);
+        assert!(packaged("/usr/bin/paxon-core"));
+        assert!(!packaged("/opt/paxon/paxon-core"));
+        assert!(!packaged("/tmp/.mount_PaxonX/usr/bin/paxon-core"));
+    }
+
+    /// `--install-update` of a program that is not the packages' (the tests) installs nothing,
+    /// nor does what is no version.
+    #[test]
+    fn only_the_packages_program_installs_for_the_window() {
+        let e = super::install_asked("99.0.1; id").unwrap_err();
+        assert!(e.contains("no version"), "{e}");
+        let e = super::install_asked("99.0.1").unwrap_err();
+        assert!(e.contains("Linux packages"), "{e}");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn one_installation_at_a_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock = dir.path().join("lock");
+        let first = super::only_one(&lock).unwrap();
+        assert_eq!(super::only_one(&lock).unwrap_err(), "an update is under way");
+        drop(first);
+        super::only_one(&lock).unwrap();
     }
 
     /// The helper waits for the setup and tells how it ended; stopped by the setup, it ends

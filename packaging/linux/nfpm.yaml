@@ -76,3 +76,5 @@ overrides:
       - xdg-desktop-portal
       - xdg-utils
       - gnupg2
+      # new versions installed by the window
+      - /usr/bin/pkexec

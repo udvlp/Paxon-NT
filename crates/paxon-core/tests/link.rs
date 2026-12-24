@@ -383,6 +383,59 @@ fn a_core_steps_aside_for_an_update_and_comes_back() {
     assert_ne!(again, pid);
 }
 
+/// After an update of the Linux packages a core that goes on without a window ends, its links
+/// kept, for the window started again to start the new one.
+#[test]
+fn a_core_makes_way_after_an_update_of_the_packages() {
+    use paxon_core::{aside, packages};
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("P"), "TEST9", free_port(), free_port());
+    let _cores = Cores(vec![s.clone()]);
+    aside::come_back(program(), &s).unwrap();
+    assert!(lock::running(&s).is_some());
+    packages::renew_core(&s);
+    assert!(lock::running(&s).is_none());
+    assert!(aside::take_note(&s));
+}
+
+/// The core of the user's service is restarted by systemd, not ended (it would stay away);
+/// another core is not. With a systemd of the user, on a computer without that service:
+/// `cargo test -p paxon-core --test link users_service -- --ignored`.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore]
+fn the_core_of_the_users_service_is_restarted() {
+    use paxon_core::{aside, packages, service};
+    let systemctl = |args: &[&str]| {
+        std::process::Command::new("systemctl").arg("--user").args(args).status().unwrap().success()
+    };
+    assert!(!systemctl(&["is-active", "--quiet", service::UNIT]), "a service of the user runs");
+    let dir = tempfile::tempdir().unwrap();
+    let mine = settings(&dir.path().join("S"), "TEST9", free_port(), free_port());
+    let other = settings(&dir.path().join("O"), "TEST8", free_port(), free_port());
+    let _cores = Cores(vec![mine.clone(), other.clone()]);
+    let started = std::process::Command::new("systemd-run")
+        .args(["--user", "--unit", service::UNIT, "--service-type=notify"])
+        .arg(program())
+        .args(["--service", "--config"])
+        .arg(&mine)
+        .status()
+        .unwrap();
+    assert!(started.success());
+    aside::come_back(program(), &other).unwrap();
+    let pid = |s: &std::path::Path| lock::running(s).map(|i| i.pid);
+    let (first, elsewhere) = (pid(&mine).unwrap(), pid(&other).unwrap());
+    assert!(!service::restart_user_core(elsewhere));
+    packages::renew_core(&mine);
+    let again = pid(&mine);
+    let noted = aside::take_note(&mine);
+    let active = systemctl(&["is-active", "--quiet", service::UNIT]);
+    systemctl(&["stop", service::UNIT]);
+    assert!(again.is_some_and(|p| p != first) && active && !noted, "{first} {again:?}");
+    assert_eq!(pid(&other), Some(elsewhere));
+}
+
 /// The setup ends the programs that run from its folder, and only those, notes how they ran,
 /// and starts them again as they were.
 #[cfg(windows)]

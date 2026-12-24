@@ -211,6 +211,13 @@ impl App {
         {
             crate::log::error(format_args!("the core for the update: {e}"));
         }
+        // the core goes on in the version before the packages just installed: the new one in
+        // its place
+        if self.ui.updates.packages_installed
+            && let Some(p) = &self.config_path
+        {
+            crate::packages::renew_core(p);
+        }
         for e in events {
             // the core has written the station database at its end
             if let CoreEvent::StationsNotSaved { error: e } = e {

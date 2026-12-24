@@ -1,0 +1,146 @@
+//! A new version of the Linux packages, installed by the window (`crate::packages`), with
+//! scripts in place of `pkexec` and the core program.
+
+use super::*;
+use crate::packages::Packages;
+
+/// The question or message shown.
+fn message(r: &mut Rig) -> String {
+    let msg = r.form(msg_box::FORM);
+    r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string()
+}
+
+/// The window is offered 99.0.1, which `packages` would install (none: installed another way).
+fn offer(r: &mut Rig, packages: Option<Packages>) {
+    r.app.ui.updates.packages = Box::new(move || packages.clone());
+    r.app.ui.updates.found = Some("99.0.1".into());
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+}
+
+fn answer(r: &mut Rig, result: DialogResult) {
+    let msg = r.form(msg_box::FORM);
+    r.close(msg, result);
+}
+
+/// Where the window cannot install, the release page is offered.
+#[test]
+fn elsewhere_the_page_is_offered() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    offer(&mut r, None);
+    let text = message(&mut r);
+    assert!(text.contains("99.0.1") && text.contains("im Browser öffnen?"), "{text}");
+    answer(&mut r, DialogResult::Yes);
+    assert_eq!(r.calls.borrow().urls, [update::release_url("99.0.1")]);
+}
+
+/// Declined, nothing is run and nothing opened.
+#[test]
+fn the_packages_are_offered_and_declined() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.connect(1, "TEST2");
+    let none = PathBuf::from("/no/such/program");
+    offer(&mut r, Some(Packages { pkexec: none.clone(), core: none.clone(), window: none }));
+    let text = message(&mut r);
+    assert!(text.contains("99.0.1") && text.contains("nach dem Passwort"), "{text}");
+    // the packages restart the core of the system service at once
+    assert!(text.contains("Bestehende Verbindungen"), "{text}");
+    answer(&mut r, DialogResult::No);
+    assert!(r.h.find(msg_box::FORM).is_none() && r.calls.borrow().urls.is_empty());
+    assert!(r.h.find(crate::forms::station_progress::id::FORM).is_none());
+}
+
+#[cfg(unix)]
+mod installed {
+    use super::*;
+    use crate::forms::station_progress::id as progress;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    /// Scripts in `dir`: `pkexec` runs `body`, the core tells the version in the file `version`.
+    fn scripts(dir: &Path, body: &str) -> Packages {
+        let script = |name: &str, body: &str| {
+            let path = dir.join(name);
+            std::fs::write(&path, format!("#!/bin/sh\ncd '{}'\n{body}\n", dir.display())).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            path
+        };
+        std::fs::write(dir.join("version"), "4.0.1").unwrap();
+        Packages {
+            pkexec: script("pkexec", body),
+            core: script("paxon-core", "echo \"Paxon NT $(cat version)\""),
+            // (started once the test has ended)
+            window: "/bin/true".into(),
+        }
+    }
+
+    /// Yes to the offer, then what is said once `body` has run in place of `pkexec`.
+    fn install(r: &mut Rig, dir: &Path, body: &str) -> String {
+        // (it ends once the progress window has been looked at)
+        let body = format!("while [ ! -e seen ]; do sleep 0.05; done\n{body}");
+        offer(r, Some(scripts(dir, &body)));
+        answer(r, DialogResult::Yes);
+        let shown = r.form(progress::FORM);
+        let text = r.root(shown).find(progress::MESSAGE).unwrap().caption().to_string();
+        assert_eq!(text, "Installiere Paxon NT 99.0.1...");
+        std::fs::write(dir.join("seen"), "").unwrap();
+        let (main, begun) = (r.main, Instant::now());
+        while r.h.find(msg_box::FORM).is_none() {
+            assert!(begun.elapsed() < Duration::from_secs(20), "nothing said");
+            std::thread::sleep(Duration::from_millis(20));
+            r.event(main, AppEvent::Wake);
+        }
+        assert!(r.h.find(progress::FORM).is_none());
+        message(r)
+    }
+
+    /// Installed, Paxon asks before it ends to start again; Cancel leaves it running.
+    #[test]
+    fn paxon_starts_again_when_told_to() {
+        let fonts = crate::resources::fonts();
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Rig::new(&fonts);
+        let body = "printf %s \"$4\" > version";
+        let text = install(&mut r, dir.path(), body);
+        assert!(text.starts_with("Paxon NT 99.0.1 ist installiert."), "{text}");
+        answer(&mut r, DialogResult::Cancel);
+        assert!(r.h.find(main_win::FORM).is_some() && !r.app.ui.updates.packages_installed);
+        // offered again: installed already, nobody asks for the password
+        let text = install(&mut r, dir.path(), body);
+        assert!(text.starts_with("Paxon NT 99.0.1 ist installiert."), "{text}");
+        answer(&mut r, DialogResult::Ok);
+        assert!(r.app.ui.updates.packages_installed);
+        assert!(r.h.find(main_win::FORM).is_none());
+    }
+
+    /// A password dialog cancelled and a failed installation are told with the reason; Paxon
+    /// goes on.
+    #[test]
+    fn what_went_wrong_is_told() {
+        let fonts = crate::resources::fonts();
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Rig::new(&fonts);
+        let text = install(&mut r, dir.path(), "exit 126");
+        assert!(text.contains("nicht installiert") && text.contains("abgebrochen"), "{text}");
+        answer(&mut r, DialogResult::Ok);
+        let text = install(&mut r, dir.path(), "echo 'E: no space left' >&2; exit 1");
+        assert!(text.contains("E: no space left"), "{text}");
+        answer(&mut r, DialogResult::Ok);
+        assert!(r.h.find(main_win::FORM).is_some() && r.calls.borrow().urls.is_empty());
+    }
+
+    /// Without a polkit agent the release page has to do.
+    #[test]
+    fn without_an_agent_the_page_is_offered() {
+        let fonts = crate::resources::fonts();
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Rig::new(&fonts);
+        let body = "echo 'No authentication agent found.' >&2; exit 127";
+        let text = install(&mut r, dir.path(), body);
+        assert!(text.contains("No authentication agent") && text.contains("Browser"), "{text}");
+        answer(&mut r, DialogResult::Yes);
+        assert_eq!(r.calls.borrow().urls, [update::release_url("99.0.1")]);
+    }
+}

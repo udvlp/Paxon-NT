@@ -18,7 +18,8 @@
 //! (`PAXON_CORE_LINGER_MS` shortens the wait for tests). As a service (`--service`, set up by
 //! `--install-service`) see [`crate::service`]. `--apply-update FILE` is the update
 //! helper's ([`crate::upgrade`]), run as root or LocalSystem; `--install-update-helper`
-//! sets up its Windows service (for the installer).
+//! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
+//! a window of the Linux packages ([`crate::packages`]).
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -68,6 +69,8 @@ struct Args {
     scope: Option<Scope>,
     /// `--apply-update FILE`: the update helper on the request file.
     apply_update: Option<PathBuf>,
+    /// `--install-update VERSION`: install that release over the Linux packages.
+    install_update: Option<String>,
     /// `--install-update-helper`.
     install_helper: bool,
     /// `--step-aside`: end the core of the settings for an update (the Windows setup).
@@ -109,6 +112,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--system" => a.scope = Some(Scope::System),
             "--user" => a.scope = Some(Scope::User),
             "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
+            "--install-update" => a.install_update = Some(value("--install-update")?),
             "--install-update-helper" => a.install_helper = true,
             "--step-aside" => a.step_aside = true,
             crate::running::COME_BACK => a.come_back = true,
@@ -169,6 +173,9 @@ pub fn exit_code() -> u8 {
                 FAILURE
             }
         };
+    }
+    if let Some(version) = &args.install_update {
+        return said(crate::upgrade::install_asked(version));
     }
     if args.install_helper {
         return match service::install_update_helper() {
@@ -542,5 +549,8 @@ mod tests {
         assert_eq!(a.take_data, Some(PathBuf::from("u.toml")));
         assert_eq!(args(&["--service-status"]).unwrap().manage, Some(Manage::Status));
         assert!(args(&["--service", "--config", "x.toml"]).unwrap().service);
+        let a = args(&["--install-update", "4.0.4049"]).unwrap();
+        assert_eq!(a.install_update.as_deref(), Some("4.0.4049"));
+        assert!(args(&["--install-update"]).is_err());
     }
 }

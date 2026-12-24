@@ -111,7 +111,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   packages' helper (`--apply-update`, root through `paxon-core-update.path`, Windows service
   `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace
   themselves (`update::replace`) and end with `RESTART_CODE` as a service, else start the new
-  program (`start_again`); without a service a window of the core's computer that knows
+  program (`start_again`); a window of the Linux packages has its own installed with
+  `pkexec paxon-core --install-update VERSION` (`packages`, which also renews the core that
+  runs on); without a service a window of the core's computer that knows
   `Event::UpdateProgram` updates itself and its core instead (`app/updates.rs`); a core's
   reasons are the fixed texts of `proto::upgrade::Reason`, worded by the window. `tests/processes.rs` and
   `tests/link.rs` run cores as processes over AXUDP with clients over WebSockets.
@@ -253,7 +255,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's
   `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS
-  app); the program side is `paxon/src/app/updates.rs`. Asset names must match `release.yml`.
+  app; the Linux packages: `paxon_core::packages`); the program side is `paxon/src/app/updates.rs`. Asset names must match `release.yml`.
 
 ### Forms and texts
 

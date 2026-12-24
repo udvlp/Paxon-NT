@@ -71,6 +71,7 @@ package_paxon() {
     'zenity: file dialogs without xdg-desktop-portal'
     'xdg-utils: opening web pages and folders'
     'gnupg: PGP signatures and encryption'
+    'polkit: installing new versions from the window'
   )
 
   cd "Paxon-NT-$pkgver"

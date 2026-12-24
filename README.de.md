@@ -207,8 +207,18 @@ die du entscheidest: der Suche nach neuen Versionen.
   Version (unter Windows, nachdem Windows nach Administratorrechten gefragt hat). Ein AppImage
   mit dem Namen aus dem Release (`Paxon-<Version>-x86_64.AppImage`) wird durch das neue unter
   dessen Namen ersetzt; ein von dir umbenanntes behält deinen Namen. Das Update ersetzt Fenster
-  und Core zusammen. Andere Pakete (zip, tar.gz, .deb, .rpm, Arch) werden aktualisiert, wie sie
-  installiert wurden; dort öffnet Paxon NT die Seite des Releases.
+  und Core zusammen.
+* **Linux-Pakete (.deb, .rpm, Arch):** Nach deinem Ja fragt das System nach dem Passwort
+  (`pkexec`), und das installierte Core-Programm lädt als root die Pakete `paxon-core` und
+  `paxon` aus diesem Release, prüft sie gegen `SHA256SUMS.txt` und installiert sie mit der
+  Paketverwaltung des Systems; das Fenster übergibt ihm nur die Version. Danach fragt Paxon NT,
+  bevor es sich beendet und die neue Version startet. Ein Core, der als Dienst des Systems oder
+  des Benutzers läuft, wird neu gestartet; ein Core des Fensters wird durch den neuen ersetzt,
+  seine Verbindungen bleiben erhalten wie bei jedem Beenden. Wo das System nicht nach dem
+  Passwort fragen kann (kein `pkexec`, kein polkit-Agent in der Sitzung), bietet Paxon NT die
+  Seite des Releases an.
+* **Andere Pakete (zip, tar.gz)** werden aktualisiert, wie sie installiert wurden; dort öffnet
+  Paxon NT die Seite des Releases.
 
 ---
 
@@ -216,7 +226,8 @@ die du entscheidest: der Suche nach neuen Versionen.
 
 * Windows 10/11 (x64), Windows 7 SP1 oder neuer (32-Bit-Version), macOS oder Linux mit X11
   oder Wayland
-* Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity
+* Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity; `pkexec` (polkit), um
+  neue Versionen der .deb-, .rpm- und Arch-Pakete aus dem Fenster zu installieren
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
   Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
   AGWPE-Server, eine AXUDP-Gegenstation oder eine Soundkarte mit Funkgeräte-Interface

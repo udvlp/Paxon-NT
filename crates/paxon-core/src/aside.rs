@@ -1,8 +1,9 @@
-//! The core of this computer out of the way of an update on Windows: the setup replaces
-//! `paxon-core.exe` and can do so only once no core runs from it. A core that a window has left
-//! running (the window works with a core on another computer, or the core is to go on without
-//! one) ends for it ([`step_aside`]), its links kept, and leaves a note
-//! (`<stem>-core.again`) beside the settings; the window the setup starts again takes the note
+//! The core of this computer out of the way of an update: the setup on Windows replaces
+//! `paxon-core.exe` and can do so only once no core runs from it; after an update of the Linux
+//! packages ([`crate::packages`]) the core is to run in the new version. A core that a window
+//! has left running (the window works with a core on another computer, or the core is to go on
+//! without one) ends for it ([`step_aside`]), its links kept, and leaves a note
+//! (`<stem>-core.again`) beside the settings; the window started again takes the note
 //! ([`come_back`]) and starts the core as it ran before.
 
 use std::path::{Path, PathBuf};

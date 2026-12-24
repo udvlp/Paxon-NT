@@ -45,8 +45,9 @@
 # At run time both programs link libc, libgcc_s and (with audio) libasound. The window loads
 # the windowing libraries when needed (X11: libX11, libXcursor, libXrandr, libXi,
 # libxkbcommon-x11, libxcb; Wayland: libwayland-client, libwayland-cursor, libxkbcommon), as
-# is libdbus for the file dialogs of xdg-desktop-portal (zenity is the fallback). The .deb of
-# paxon lists them as dependencies and recommendations.
+# is libdbus for the file dialogs of xdg-desktop-portal (zenity is the fallback). It runs pkexec
+# to install a new version of the packages. The .deb of paxon lists them as dependencies and
+# recommendations.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -269,7 +270,7 @@ Architecture: $debarch
 Maintainer: Ulf Haueisen <ulf@paxon.app>
 Installed-Size: $(du -sk "$tree/usr" | cut -f1)
 Depends: paxon-core (>= $PAXON_RELEASE), $(shlibdeps "$tree/usr/bin/paxon"), libxkbcommon0, libx11-6 | libwayland-client0
-Recommends: libx11-xcb1, libxcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libdbus-1-3, xdg-desktop-portal | zenity
+Recommends: libx11-xcb1, libxcb1, libxcursor1, libxrandr2, libxi6, libxkbcommon-x11-0, libwayland-client0, libwayland-cursor0, libdbus-1-3, xdg-desktop-portal | zenity, pkexec | policykit-1
 Section: hamradio
 Priority: optional
 Homepage: https://www.paxon.app/

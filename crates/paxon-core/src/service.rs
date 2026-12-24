@@ -549,6 +549,20 @@ pub fn active(scope: Scope) -> bool {
     runs
 }
 
+/// Restarts the core with the process ID `pid` if it is that of the user's service (Linux),
+/// with the program installed now; whether it was and runs again. Ended by a client instead, it
+/// would stay away until the next login: systemd starts only a failed one again.
+pub fn restart_user_core(pid: u32) -> bool {
+    #[cfg(target_os = "linux")]
+    let restarted = systemd::restart_user_core(pid);
+    #[cfg(not(target_os = "linux"))]
+    let restarted = {
+        let _ = pid;
+        false
+    };
+    restarted
+}
+
 /// Runs a program of the system and fails with its output unless it succeeds.
 #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 fn command(program: &str, args: &[&str]) -> Result<String, String> {
@@ -722,6 +736,22 @@ mod systemd {
 
     pub fn active(scope: Scope) -> bool {
         systemctl(scope, &["is-active", "--quiet", UNIT]).is_ok()
+    }
+
+    pub fn restart_user_core(pid: u32) -> bool {
+        let main = systemctl(Scope::User, &["show", "--property=MainPID", "--value", UNIT]);
+        if !main.is_ok_and(|p| p.trim().parse() == Ok(pid)) {
+            return false;
+        }
+        // (the packages have replaced the unit too)
+        let _ = systemctl(Scope::User, &["daemon-reload"]);
+        match systemctl(Scope::User, &["restart", UNIT]) {
+            Ok(_) => true,
+            Err(e) => {
+                crate::log::error(&e);
+                false
+            }
+        }
     }
 
     fn systemctl(scope: Scope, args: &[&str]) -> Result<String, String> {

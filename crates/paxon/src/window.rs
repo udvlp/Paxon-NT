@@ -171,6 +171,7 @@ fn run_program(
             window_tries: 0,
             failed: None,
             updating: None,
+            no_way: false,
             unreached: None,
             asked,
             wake,
@@ -222,6 +223,9 @@ struct Program<'a> {
     /// This program updated at the start to the version of the newer core of this computer
     /// ([`Program::update_at_start`]).
     updating: Option<StartUpdate>,
+    /// The system could not ask for the rights to install the Linux packages: not offered
+    /// again.
+    no_way: bool,
     /// The question what to do without the core on another computer ([`Program::ask_unreached`]).
     unreached: Option<Unreached>,
     /// A second start asks for the window (`instance::listen`, other systems than Windows).
@@ -495,8 +499,7 @@ impl Program<'_> {
     ) -> Option<app::App> {
         use crate::dialogs::{Choice, choice_box};
         let asked = text.is_some();
-        let (question, buttons) =
-            unreached_question(&u.why, &u.name, update::install().is_some(), asked);
+        let (question, buttons) = unreached_question(&u.why, &u.name, can_install(), asked);
         let text = text.map_or(question, |t| {
             format!("{t}\r\r{}", i18n::tr!(i18n::main::CORE_UNREACHED_MEANWHILE, &u.name))
         });
@@ -707,7 +710,7 @@ impl Program<'_> {
     ) -> Option<app::App> {
         use crate::dialogs::{Choice, choice_box};
         self.splash.ready(cx, false, self.wake.clone());
-        let (text, buttons) = help(&why, update::install().is_some());
+        let (text, buttons) = help(&why, can_install() && !self.no_way);
         let text = before.map_or(text.clone(), |b| format!("{b}\r\r{text}"));
         let choices: Vec<Choice> =
             buttons.iter().map(|b| Choice { caption: b.caption(), result: b.result() }).collect();
@@ -772,13 +775,16 @@ impl Program<'_> {
 
     /// The core of this computer is newer (`why`): this program downloads its version (the
     /// newest if it is not known) under a progress window and installs it; the installer
-    /// starts the new version once this program has ended.
+    /// starts the new version once this program has ended. The Linux packages are downloaded
+    /// and installed by their core program, once the system has asked for the password.
     fn update_at_start(&mut self, cx: &mut Context, why: NoCore) {
         use crate::forms::station_progress::id as progress;
-        let Some(install) = update::install() else {
+        let install = update::install();
+        let packages = if install.is_none() { crate::packages::here() } else { None };
+        if install.is_none() && packages.is_none() {
             self.fail(cx, why);
             return;
-        };
+        }
         let version = why.version().to_string();
         let shown = if version.is_empty() { "…" } else { version.as_str() };
         let form = self.forms.live_form(progress::FORM, None, cx.fonts()).ok().map(|mut d| {
@@ -805,6 +811,15 @@ impl Program<'_> {
             } else {
                 version
             };
+            if let Some(p) = packages {
+                let _ = tx.send(Downloading::Installing(version.clone()));
+                wake();
+                let result = p.install(&version).map(|()| p);
+                let _ = tx.send(Downloading::Installed(version, result));
+                wake();
+                return;
+            }
+            let Some(install) = install else { return };
             let mut shown = 0;
             let result = update::download(install, &version, |done, total| {
                 let Some(total) = total.filter(|&t| t > 0) else { return };
@@ -830,8 +845,15 @@ impl Program<'_> {
 
     /// An event while the update of [`Program::update_at_start`] runs.
     fn update_event(&mut self, cx: &mut Context, event: AppEvent) {
-        use crate::forms::station_progress::id as progress;
+        use crate::packages::Failure;
         let Some(u) = &self.updating else { return };
+        let form = u.form;
+        let progress = |cx: &mut Context, text: String| {
+            use crate::forms::station_progress::id;
+            if let Some(root) = form.and_then(|f| cx.get(f)) {
+                crate::controls::set_caption(root, id::MESSAGE, &text);
+            }
+        };
         match event {
             // closed by the user: the help again (the download goes on unheard)
             AppEvent::Closed { form, .. } if Some(form) == u.form => {
@@ -842,17 +864,47 @@ impl Program<'_> {
             AppEvent::Wake => {
                 while let Some(msg) = self.updating.as_ref().and_then(|u| u.rx.try_recv().ok()) {
                     match msg {
-                        Downloading::Progress(version, percent) => {
-                            if let Some(root) =
-                                self.updating.as_ref().and_then(|u| u.form).and_then(|f| cx.get(f))
-                            {
-                                let text = i18n::tr!(
-                                    i18n::update::DOWNLOADING,
-                                    version.as_str(),
-                                    format!("{percent} %")
-                                );
-                                crate::controls::set_caption(root, progress::MESSAGE, &text);
+                        Downloading::Progress(version, percent) => progress(
+                            cx,
+                            i18n::tr!(
+                                i18n::update::DOWNLOADING,
+                                version.as_str(),
+                                format!("{percent} %")
+                            ),
+                        ),
+                        Downloading::Installing(version) => {
+                            progress(cx, i18n::tr!(i18n::update::INSTALLING, version.as_str()))
+                        }
+                        Downloading::Installed(version, result) => {
+                            let Some(u) = self.updating.take() else { return };
+                            if let Some(f) = u.form {
+                                cx.close(f, DialogResult::Cancel);
                             }
+                            let restarted = result
+                                .map_err(|failure| {
+                                    self.no_way = matches!(failure, Failure::NoWay(_));
+                                    app::updates::not_installed(&version, &failure)
+                                })
+                                .and_then(|p| {
+                                    let args: Vec<String> = std::env::args().skip(1).collect();
+                                    update::relaunch(&p.window, &args::again(&args))
+                                        .map_err(|e| i18n::tr!(i18n::update::INSTALL_FAILED, e))
+                                });
+                            match restarted {
+                                // the shell waits for this program to end
+                                Ok(()) => {
+                                    if let Some(p) = self.start.as_ref().and_then(|s| s.1.as_ref())
+                                    {
+                                        crate::packages::renew_core(p);
+                                    }
+                                    std::process::exit(0)
+                                }
+                                Err(e) => {
+                                    crate::log::error(format_args!("update: {e}"));
+                                    self.fail_with(cx, u.why, Some(e));
+                                }
+                            }
+                            return;
                         }
                         Downloading::Done(version, result) => {
                             let Some(u) = self.updating.take() else { return };
@@ -1046,6 +1098,15 @@ enum Downloading {
     Progress(String, u32),
     /// The version and the package, or why there is none.
     Done(String, Result<update::Download, String>),
+    /// The Linux packages of the version are being installed.
+    Installing(String),
+    /// The version and the way its Linux packages were installed, or why they were not.
+    Installed(String, Result<crate::packages::Packages, crate::packages::Failure>),
+}
+
+/// Whether this program can install a new version itself.
+fn can_install() -> bool {
+    update::install().is_some() || crate::packages::here().is_some()
 }
 
 /// A button of the help of a failed start.
@@ -1105,7 +1166,7 @@ impl HelpButton {
 
 /// What the user is told when the start failed (`why`), and the buttons of its help, the
 /// first the default, the last (Quit) the one Esc chooses; `can_install`: this program can
-/// update itself (`update::install`).
+/// update itself ([`can_install`]).
 fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
     use crate::link::ConnectError;
     use HelpButton::{Here, Log, Page, Quit, Retry, Update};
