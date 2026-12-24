@@ -179,7 +179,8 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `docs/node/` only: never take code from other nodes. Its texts on the air are English and
   fixed. In the settings it is a kind of device (`DeviceKind::Node`, one per core,
   `device-node` in `knows::DEVICES`), so it has a port of its own, over which the operator
-  connects (`paxcore/src/link/node.rs`, `NodeLayer`). A window shows its neighbours,
+  connects (`paxcore/src/link/node.rs`, `NodeLayer`); the device page does not list it, Tools ›
+  PaxNet sets it up (`app/node_dlg.rs`, `node_form.rs`). View › PaxNet shows its neighbours,
   destinations and visitors (`Command::NodeState`, `core/node_state.rs`; `forms/node_view.rs`).
   `paxcore/src/core/node.rs` connects it to the frame ports: its links are no connections and
   take no channel; `AddPort` for the port it has already changes its settings in place. Its

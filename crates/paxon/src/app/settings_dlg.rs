@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::device_page::{DeviceContext, DeviceOp};
+use crate::device_page::{DeviceContext, DeviceOp, DevicePage};
 use crate::ext;
 use crate::settings_form::{self, Loader, Reply, SettingsDialog};
 use crate::setup;
@@ -156,7 +156,8 @@ impl Dialog for SettingsWindow {
         }
         let old = app.config.clone();
         let ops = self.d.apply(root, &mut app.config);
-        app.devices_applied(&self.d, ops);
+        app.devices_applied(self.d.devices(), ops);
+        app.node_devices_changed(cx);
         app.settings_changed(cx);
         app.display_changed(cx, &old);
     }
@@ -247,14 +248,16 @@ impl App {
         (self.wake)();
     }
 
-    /// The device page of the open settings shows the state of `port` as it is now.
+    /// The device page of the open settings, and the window of PaxNet, show the state of `port`
+    /// as it is now.
     pub(super) fn device_page_state(&mut self, cx: &mut Context, port: paxcore::PortId) {
         let view = self.model.ports.view(port);
         if let Some((id, s)) = self.dialogs.find_mut::<SettingsWindow>()
             && let Some(root) = cx.get(id)
         {
-            s.d.port_status(root, port, view);
+            s.d.port_status(root, port, view.clone());
         }
+        self.node_port_state(cx, port, view);
     }
 
     /// The device page of the open settings words the states of all devices anew.
@@ -397,13 +400,12 @@ impl App {
 
     /// The device page applied: removed devices end, changed ones
     /// take their settings or start again, added ones start.
-    pub(super) fn devices_applied(&mut self, d: &SettingsDialog, ops: Vec<DeviceOp>) {
-        let pages = d.devices();
-        let ports = pages.ports();
+    pub(super) fn devices_applied(&mut self, page: &DevicePage, ops: Vec<DeviceOp>) {
+        let ports = page.ports();
         self.model.ports.devices = ports.iter().copied().flatten().collect();
         // the devices numbered anew by their place
         self.core.send(Command::DeviceNumbers { numbers: ports });
-        self.model.ports.next = pages.next_port();
+        self.model.ports.next = page.next_port();
         for op in ops {
             match op {
                 DeviceOp::Remove { port } => {
@@ -490,7 +492,8 @@ impl App {
     pub(super) fn settings_apply(&mut self, cx: &mut Context, d: &mut SettingsDialog) {
         let old = self.config.clone();
         let ops = d.apply(cx.root(), &mut self.config);
-        self.devices_applied(d, ops);
+        self.devices_applied(d.devices(), ops);
+        self.node_devices_changed(cx);
         self.settings_changed(cx);
         self.display_changed(cx, &old);
     }

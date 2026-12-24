@@ -84,6 +84,7 @@ impl App {
         if refused {
             self.send_settings();
         }
+        self.node_devices_changed(cx);
         self.display_changed(cx, &old);
         if old.window_language() != self.config.window_language()
             && let Some(lang) = i18n::Language::from_code(self.config.window_language())

@@ -12,6 +12,7 @@ mod core_files;
 mod core_update;
 mod device_page;
 mod main_window;
+mod node_dialog;
 mod node_view;
 mod notes;
 mod remote_access;

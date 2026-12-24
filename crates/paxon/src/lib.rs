@@ -20,6 +20,7 @@ pub mod follow;
 pub mod form_set;
 pub mod forms;
 pub mod instance;
+pub mod node_form;
 pub mod os;
 pub mod pcapng;
 pub mod picture;

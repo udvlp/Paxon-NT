@@ -58,6 +58,7 @@ mod main_action;
 mod main_window;
 mod menu_marks;
 mod model;
+mod node_dlg;
 mod node_view;
 mod notes;
 mod recording;

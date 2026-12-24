@@ -4,6 +4,10 @@
 //! The page keeps the devices as the dialog shows them; each knows the port it runs as in the
 //! core (none while added and not applied) and its settings as last applied. Applying gives the
 //! settings of the devices in their new order and the commands for the core.
+//!
+//! The settings have PaxNet, the node, among the devices as well: it has a port of its own. The
+//! page does not list it (`app::node_dlg` is its window), but keeps its place and tells it of
+//! channels renamed.
 
 use std::collections::BTreeMap;
 
@@ -90,9 +94,11 @@ impl DeviceClass {
 
     /// Whether the add dialog offers the kind for a core on `system` (as
     /// [`Hardware::system`] names it): FlexNet only on Windows, none the core does not know
-    /// (`unknown`, [`DeviceContext::unknown`]).
+    /// (`unknown`, [`DeviceContext::unknown`]), not PaxNet, which has a window of its own.
     pub fn offered(self, system: &str, unknown: &[DeviceClass]) -> bool {
-        !unknown.contains(&self) && (self != DeviceClass::Flexnet || system == "windows")
+        !unknown.contains(&self)
+            && self != DeviceClass::Node
+            && (self != DeviceClass::Flexnet || system == "windows")
     }
 
     /// The kinds the core does not know, one of before ([`paxcore::CoreLink::drives`]).
@@ -267,14 +273,25 @@ struct Entry {
     param_text: String,
 }
 
+impl Entry {
+    fn is_node(&self) -> bool {
+        matches!(self.device.kind, DeviceKind::Node(_))
+    }
+}
+
+/// The channel the node can work on with the device `kind`.
+fn channel_of(kind: &DeviceKind) -> Option<paxcore::PortInfo> {
+    crate::setup::device_spec(kind).map(|s| s.info())
+}
+
 /// A dialog of the page that is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceModal {
     /// The add dialog with these kinds in its list.
     Add(Vec<DeviceClass>),
-    /// "Gerät wirklich entfernen?" for the device in this row.
+    /// "Gerät wirklich entfernen?" for this device.
     Remove(usize),
-    /// The settings dialog of the device in this row.
+    /// The settings dialog of this device.
     Properties(usize),
     /// A message only.
     Message,
@@ -282,6 +299,7 @@ pub enum DeviceModal {
 
 #[derive(Clone, Debug, Default)]
 pub struct DevicePage {
+    /// The devices in their order, the node among them (not in the list).
     entries: Vec<Entry>,
     /// Removed and not applied, still running.
     deleted: Vec<Entry>,
@@ -618,14 +636,24 @@ impl DevicePage {
     /// disabled (it stops when the page is applied), one whose box is ticked is enabled.
     pub fn checks_changed(&mut self, page: &Control) {
         let Some(lv) = page.find_list(LIST) else { return };
-        for (e, row) in self.entries.iter_mut().zip(&lv.rows) {
+        for (e, row) in self.entries.iter_mut().filter(|e| !e.is_node()).zip(&lv.rows) {
             e.device.disabled = !row.check.is_checked();
         }
     }
 
+    /// The devices of the list: all but the node.
+    fn listed(&self) -> impl Iterator<Item = (usize, &Entry)> {
+        self.entries.iter().enumerate().filter(|(_, e)| !e.is_node())
+    }
+
+    /// The row of device `i` in the list; None: the node.
+    fn row_of(&self, i: usize) -> Option<usize> {
+        self.listed().position(|(at, _)| at == i)
+    }
+
     /// The devices listed, the first selected.
     pub fn fill(&self, page: &mut Control) {
-        let rows: Vec<Row> = self.entries.iter().map(|e| self.row(e)).collect();
+        let rows: Vec<Row> = self.listed().map(|(_, e)| self.row(e)).collect();
         if let Some(lv) = page.find_list_mut(LIST) {
             lv.rows = rows;
             let first = (!lv.rows.is_empty()).then_some(0);
@@ -637,7 +665,7 @@ impl DevicePage {
 
     /// The core's port of the selected device if it can calibrate (6PACK, PR430) and runs.
     pub fn calibrating(&self, page: &Control) -> Option<PortId> {
-        let e = self.entries.get(Self::selected(page)?)?;
+        let e = self.entries.get(self.selected(page)?)?;
         let can = matches!(e.device.kind, DeviceKind::Sixpack(_) | DeviceKind::Pr430(_));
         e.port.filter(|_| e.started && can)
     }
@@ -655,21 +683,25 @@ impl DevicePage {
 
     fn refresh(&self, page: &mut Control, i: usize) {
         let row = self.entries.get(i).map(|e| self.row(e));
-        if let (Some(row), Some(lv)) = (row, page.find_list_mut(LIST))
-            && let Some(r) = lv.rows.get_mut(i)
+        if let (Some(row), Some(at), Some(lv)) = (row, self.row_of(i), page.find_list_mut(LIST))
+            && let Some(r) = lv.rows.get_mut(at)
         {
             r.cells = row.cells;
         }
     }
 
-    fn selected(page: &Control) -> Option<usize> {
-        page.find_list(LIST).and_then(lists::selected_row)
+    /// The device selected in the list.
+    fn selected(&self, page: &Control) -> Option<usize> {
+        let row = page.find_list(LIST).and_then(lists::selected_row)?;
+        self.listed().nth(row).map(|(i, _)| i)
     }
 
+    /// Selects device `i` in the list.
     fn select(&self, page: &mut Control, i: Option<usize>) {
+        let row = i.and_then(|i| self.row_of(i));
         if let Some(lv) = page.find_list_mut(LIST) {
-            lists::select_row(lv, i);
-            lv.focus = i;
+            lists::select_row(lv, row);
+            lv.focus = row;
         }
         self.update_menu(page);
     }
@@ -703,7 +735,7 @@ impl DevicePage {
         load: &dyn Fn(&str) -> Option<Control>,
         fonts: &Fonts,
     ) -> Option<(DeviceModal, Control)> {
-        if self.entries.len() >= MAX_DEVICES {
+        if self.listed().count() >= MAX_DEVICES {
             let form = load(msg_box::FORM)?;
             let text = i18n::tr!(i18n::devices::TOO_MANY_DEVICES, MAX_DEVICES);
             let form = message_box(form, "Paxon", &text, &[MsgButton::Ok], fonts);
@@ -719,8 +751,8 @@ impl DevicePage {
     }
 
     /// The add dialog closed: the new device appended and selected, and its settings dialog
-    /// (FlexNet has nothing to set). A second FlexNet device or node is not added: the message
-    /// why (Paxon runs one of each; a removed one still runs until applied).
+    /// (FlexNet has nothing to set). A second FlexNet device is not added: the message why (Paxon
+    /// runs one; a removed one still runs until applied).
     pub fn add_closed(
         &mut self,
         page: &mut Control,
@@ -734,19 +766,12 @@ impl DevicePage {
             return None;
         }
         let class = *selected(dialog, add_dev::KINDS).and_then(|i| classes.get(i))?;
-        let single = match class {
-            DeviceClass::Flexnet => {
-                Some((i18n::devices::FLEXNET_EXISTS, i18n::devices::FLEXNET_REMOVED))
-            }
-            DeviceClass::Node => Some((i18n::devices::NODE_EXISTS, i18n::devices::NODE_REMOVED)),
-            _ => None,
-        };
-        if let Some((exists, removed)) = single {
+        if class == DeviceClass::Flexnet {
             let same = |e: &Entry| DeviceClass::of(&e.device.kind) == class;
             let text = if self.entries.iter().any(same) {
-                Some(exists.text())
+                Some(i18n::devices::FLEXNET_EXISTS.text())
             } else if self.deleted.iter().any(same) {
-                Some(removed.text())
+                Some(i18n::devices::FLEXNET_REMOVED.text())
             } else {
                 None
             };
@@ -764,13 +789,14 @@ impl DevicePage {
             changed: false,
             param_text: String::new(),
         };
-        self.entries.push(e);
-        self.number_soundmodem(self.entries.len() - 1);
-        let row = self.row(&self.entries[self.entries.len() - 1]);
+        // (the node stays the last: the numbers of the devices have no gap)
+        let i = self.entries.len() - usize::from(self.entries.last().is_some_and(Entry::is_node));
+        self.entries.insert(i, e);
+        self.number_soundmodem(i);
+        let row = self.row(&self.entries[i]);
         if let Some(lv) = page.find_list_mut(LIST) {
             lv.rows.push(row);
         }
-        let i = self.entries.len() - 1;
         self.select(page, Some(i));
         settings_of_mut(&mut self.entries[i].device.kind)?;
         self.properties_clicked(page, load)
@@ -783,7 +809,7 @@ impl DevicePage {
         load: &dyn Fn(&str) -> Option<Control>,
         fonts: &Fonts,
     ) -> Option<(DeviceModal, Control)> {
-        let i = Self::selected(page)?;
+        let i = self.selected(page)?;
         let form = load(msg_box::FORM)?;
         let form = message_box(
             form,
@@ -801,48 +827,35 @@ impl DevicePage {
         if result != DialogResult::Yes || i >= self.entries.len() {
             return;
         }
+        let row = self.row_of(i);
         let e = self.entries.remove(i);
         if e.started {
             self.deleted.push(e);
         }
-        let n = self.entries.len();
-        if let Some(lv) = page.find_list_mut(LIST)
-            && i < lv.rows.len()
+        if let (Some(lv), Some(row)) = (page.find_list_mut(LIST), row)
+            && row < lv.rows.len()
         {
-            lv.rows.remove(i);
+            lv.rows.remove(row);
         }
-        let sel = if i < n {
-            Some(i)
-        } else if i > 0 {
-            Some(i - 1)
-        } else {
-            None
-        };
-        self.select(page, sel);
+        let rest: Vec<usize> = self.listed().map(|(i, _)| i).collect();
+        let next = rest.iter().find(|&&at| at >= i).or(rest.last());
+        self.select(page, next.copied());
     }
 
     /// The selected device one place up or down.
     pub fn move_selected(&mut self, page: &mut Control, up: bool) {
-        let Some(i) = Self::selected(page) else {
+        let Some(i) = self.selected(page) else {
             return;
         };
-        let j = if up {
-            if i == 0 {
-                return;
-            }
-            i - 1
-        } else {
-            if i + 1 >= self.entries.len() {
-                return;
-            }
-            i + 1
-        };
+        let listed: Vec<usize> = self.listed().map(|(i, _)| i).collect();
+        let Some(row) = listed.iter().position(|&at| at == i) else { return };
+        let to = if up { row.checked_sub(1) } else { Some(row + 1) };
+        let Some((to, &j)) = to.and_then(|to| Some((to, listed.get(to)?))) else { return };
         self.entries.swap(i, j);
         if let Some(lv) = page.find_list_mut(LIST)
-            && j < lv.rows.len()
-            && i < lv.rows.len()
+            && row.max(to) < lv.rows.len()
         {
-            lv.rows.swap(i, j);
+            lv.rows.swap(row, to);
         }
         self.select(page, Some(j));
     }
@@ -853,7 +866,7 @@ impl DevicePage {
         page: &Control,
         load: &dyn Fn(&str) -> Option<Control>,
     ) -> Option<(DeviceModal, Control)> {
-        let i = Self::selected(page)?;
+        let i = self.selected(page)?;
         let e = self.entries.get(i)?;
         let class = DeviceClass::of(&e.device.kind);
         let mut form = load(class.form())?;
@@ -863,17 +876,120 @@ impl DevicePage {
             state: self.status(e),
             view: self.view(e),
             hardware: &self.hardware,
-            channels: self.node_channels(),
         };
-        dialog_of(&e.device.kind).show(&mut form, &shown);
+        dialog_of(&e.device.kind)?.show(&mut form, &shown);
         Some((DeviceModal::Properties(i), form))
     }
 
     /// The channels the node can work on, with the number the monitor shows for each.
-    fn node_channels(&self) -> Vec<(usize, paxcore::PortInfo)> {
-        let info = |e: &Entry| crate::setup::device_spec(&e.device.kind).map(|s| s.info());
+    pub fn node_channels(&self) -> Vec<(usize, paxcore::PortInfo)> {
         let all = self.entries.iter().enumerate();
-        all.filter_map(|(i, e)| Some((i, info(e)?))).collect()
+        all.filter_map(|(i, e)| Some((i, channel_of(&e.device.kind)?))).collect()
+    }
+
+    fn node_entry(&self) -> Option<&Entry> {
+        self.entries.iter().find(|e| e.is_node())
+    }
+
+    /// The settings of PaxNet and whether it is switched on; None while it has none.
+    pub fn node(&self) -> Option<(&NodeSettings, bool)> {
+        let e = self.node_entry()?;
+        let DeviceKind::Node(n) = &e.device.kind else { return None };
+        Some((n, !e.device.disabled))
+    }
+
+    /// The state of PaxNet, as the list shows a device's.
+    pub fn node_status(&self) -> String {
+        let off = || i18n::device::STATUS_DISABLED.text().to_string();
+        self.node_entry().map_or_else(off, |e| self.status_text(e))
+    }
+
+    /// What is known about `port` now.
+    pub fn set_view(&mut self, port: PortId, view: PortView) {
+        self.views.insert(port, view);
+    }
+
+    /// PaxNet with the settings `n`, switched on or off, applied at once: what the core is to do
+    /// ([`DevicePage::apply`]). The other devices are left alone.
+    pub fn put_node(&mut self, n: NodeSettings, on: bool) -> Vec<DeviceOp> {
+        let i = self.entries.iter().position(Entry::is_node).unwrap_or_else(|| {
+            self.entries.push(Entry {
+                device: Device::new(DeviceKind::Node(NodeSettings::default())),
+                applied: None,
+                port: None,
+                started: false,
+                changed: false,
+                param_text: String::new(),
+            });
+            self.entries.len() - 1
+        });
+        let e = &mut self.entries[i];
+        let kind = DeviceKind::Node(n);
+        e.changed |= e.device.kind != kind;
+        e.device.kind = kind;
+        e.device.disabled = !on;
+        let (mut ops, mut starts) = (Vec::new(), Vec::new());
+        self.apply_device(i, &mut ops, &mut starts);
+        ops.append(&mut starts);
+        self.show_starting(&ops);
+        ops
+    }
+
+    /// PaxNet as `from` has it, after its window has applied it: a channel that got another name
+    /// in this page and is not applied yet is named so in its settings.
+    pub fn take_node(&mut self, from: &DevicePage) {
+        self.next_port = self.next_port.max(from.next_port);
+        let old = self.entries.iter().position(Entry::is_node);
+        let Some(mut node) = from.node_entry().cloned() else {
+            if let Some(i) = old {
+                self.entries.remove(i);
+            }
+            return;
+        };
+        if let Some(port) = node.port
+            && let Some(view) = from.views.get(&port)
+        {
+            self.views.insert(port, view.clone());
+        }
+        if let DeviceKind::Node(n) = &mut node.device.kind {
+            let renamed = self.entries.iter().filter_map(|e| {
+                Some((channel_of(e.applied.as_ref()?)?, channel_of(&e.device.kind)?))
+            });
+            node.changed |= self.rename_ports(n, renamed);
+        }
+        match old {
+            Some(i) => self.entries[i] = node,
+            None => self.entries.push(node),
+        }
+    }
+
+    /// The settings `n` of PaxNet, made with the devices as `before` has them, name the channels
+    /// as they are here.
+    pub fn follow_channels(&self, n: &mut NodeSettings, before: &DevicePage) {
+        let renamed = before.entries.iter().filter_map(|old| {
+            let port = old.port?;
+            let new = self.entries.iter().find(|e| e.port == Some(port))?;
+            Some((channel_of(&old.device.kind)?, channel_of(&new.device.kind)?))
+        });
+        self.rename_ports(n, renamed);
+    }
+
+    /// Channels got other names (`renamed`: the old one, the new one): the settings `n` of PaxNet
+    /// name them so. Whether they changed.
+    fn rename_ports(
+        &self,
+        n: &mut NodeSettings,
+        renamed: impl Iterator<Item = (paxcore::PortInfo, paxcore::PortInfo)>,
+    ) -> bool {
+        let mut changed = false;
+        for (old, new) in renamed {
+            // another device may have the old name (still)
+            let id = old.node_id();
+            let mut now = self.entries.iter().filter_map(|e| channel_of(&e.device.kind));
+            let shared = now.any(|other| other.node_id() == id);
+            changed |= crate::node_form::rename_port(n, &old, &new, shared);
+        }
+        changed
     }
 
     /// The port of the soundmodem in row `i` if it runs in the core.
@@ -903,23 +1019,20 @@ impl DevicePage {
         };
         let class = DeviceClass::of(&e.device.kind);
         // (with the number a soundmodem gets here: its channel is stored by it)
-        let info = |kind: &DeviceKind| crate::setup::device_spec(kind).map(|s| s.info());
-        let old = info(&e.device.kind);
+        let old = channel_of(&e.device.kind);
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
             d.read(dialog, class, &self.hardware);
             e.changed = true;
             self.number_soundmodem(i);
         }
-        if let (Some(old), Some(new)) = (old, info(&self.entries[i].device.kind)) {
-            let id = old.node_id();
-            let shared = self
-                .entries
-                .iter()
-                .any(|e| info(&e.device.kind).is_some_and(|other| other.node_id() == id));
-            for e in &mut self.entries {
-                if let DeviceKind::Node(n) = &mut e.device.kind {
-                    e.changed |= rename_port(n, &old, &new, shared);
-                }
+        if let (Some(old), Some(new)) = (old, channel_of(&self.entries[i].device.kind))
+            && let Some(at) = self.entries.iter().position(Entry::is_node)
+            && let DeviceKind::Node(n) = &self.entries[at].device.kind
+        {
+            let mut n = n.clone();
+            if self.rename_ports(&mut n, [(old, new)].into_iter()) {
+                self.entries[at].device.kind = DeviceKind::Node(n);
+                self.entries[at].changed = true;
             }
         }
         // a hostmode device shows its parameters anew after the dialog
@@ -972,87 +1085,97 @@ impl DevicePage {
             }
         }
         for i in 0..self.entries.len() {
-            let status = self.status(&self.entries[i]);
-            let e = &mut self.entries[i];
-            let port = match e.port {
-                Some(p) => p,
-                None => {
-                    let p = self.next_port;
-                    self.next_port.0 += 1;
-                    e.port = Some(p);
-                    p
-                }
-            };
-            let was_started = std::mem::replace(&mut e.started, !e.device.disabled);
-            if e.device.disabled || !was_started {
-                if was_started {
-                    ends.push(DeviceOp::Remove { port });
-                    self.views.remove(&port);
-                } else if !e.device.disabled {
-                    ops.push(DeviceOp::Start { port, index: i });
-                }
-                e.applied = Some(e.device.kind.clone());
-                e.changed = false;
-                continue;
-            }
-            let old = e.applied.clone().unwrap_or_else(|| e.device.kind.clone());
-            let new = &e.device.kind;
-            // (one whose state is not known runs as far as this window can tell: its
-            // connections must not end because of a setting elsewhere)
-            let restart = match status {
-                Some(DeviceStatus::Ready) => e.changed && needs_restart(&old, new),
-                Some(_) => true,
-                None => e.changed,
-            };
-            if restart {
-                ends.push(DeviceOp::Remove { port });
-                ops.push(DeviceOp::Start { port, index: i });
-            } else if e.changed {
-                match (&old, new) {
-                    (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => {
-                        if a.init != b.init {
-                            ops.push(DeviceOp::SetInit { port, lines: b.init.clone() });
-                        }
-                        if a.deinit != b.deinit {
-                            ops.push(DeviceOp::SetDeinit { port, lines: b.deinit.clone() });
-                        }
-                    }
-                    // the core gives its node the new settings, the visitors stay
-                    (DeviceKind::Node(_), _) => ops.push(DeviceOp::Start { port, index: i }),
-                    _ => {
-                        if let (DeviceKind::Axudp(a), DeviceKind::Axudp(b)) = (&old, new)
-                            && a.keepalive != b.keepalive
-                        {
-                            ops.push(DeviceOp::SetKeepalive { port, seconds: b.keepalive });
-                        }
-                        if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
-                            && a != b
-                            && let Some(params) = crate::setup::ax25_params(new)
-                        {
-                            ops.push(DeviceOp::SetParams { port, params });
-                        }
-                    }
-                }
-            }
-            e.applied = Some(e.device.kind.clone());
-            e.changed = false;
+            self.apply_device(i, &mut ends, &mut ops);
         }
         ends.append(&mut ops);
         let ops = ends;
+        self.show_starting(&ops);
         for i in 0..self.entries.len() {
-            // a device that starts is no longer inactive
-            if let Some(p) = self.entries[i].port
-                && ops.contains(&DeviceOp::Start { port: p, index: i })
-            {
-                let v = self.views.entry(p).or_default();
-                v.status = Some(DeviceStatus::Init);
-                v.text = DeviceStatus::Init.text().to_string();
-            }
             self.entries[i].param_text = self.applied_text(&self.entries[i]);
             self.refresh(page, i);
         }
         self.update_menu(page);
         ops
+    }
+
+    /// Device `i` takes its settings ([`DevicePage::apply`]): what ends for it goes into `ends`,
+    /// the rest into `ops`.
+    fn apply_device(&mut self, i: usize, ends: &mut Vec<DeviceOp>, ops: &mut Vec<DeviceOp>) {
+        let status = self.status(&self.entries[i]);
+        let e = &mut self.entries[i];
+        let port = match e.port {
+            Some(p) => p,
+            None => {
+                let p = self.next_port;
+                self.next_port.0 += 1;
+                e.port = Some(p);
+                p
+            }
+        };
+        let was_started = std::mem::replace(&mut e.started, !e.device.disabled);
+        if e.device.disabled || !was_started {
+            if was_started {
+                ends.push(DeviceOp::Remove { port });
+                self.views.remove(&port);
+            } else if !e.device.disabled {
+                ops.push(DeviceOp::Start { port, index: i });
+            }
+            e.applied = Some(e.device.kind.clone());
+            e.changed = false;
+            return;
+        }
+        let old = e.applied.clone().unwrap_or_else(|| e.device.kind.clone());
+        let new = &e.device.kind;
+        // (one whose state is not known runs as far as this window can tell: its
+        // connections must not end because of a setting elsewhere)
+        let restart = match status {
+            Some(DeviceStatus::Ready) => e.changed && needs_restart(&old, new),
+            Some(_) => true,
+            None => e.changed,
+        };
+        if restart {
+            ends.push(DeviceOp::Remove { port });
+            ops.push(DeviceOp::Start { port, index: i });
+        } else if e.changed {
+            match (&old, new) {
+                (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => {
+                    if a.init != b.init {
+                        ops.push(DeviceOp::SetInit { port, lines: b.init.clone() });
+                    }
+                    if a.deinit != b.deinit {
+                        ops.push(DeviceOp::SetDeinit { port, lines: b.deinit.clone() });
+                    }
+                }
+                // the core gives its node the new settings, the visitors stay
+                (DeviceKind::Node(_), _) => ops.push(DeviceOp::Start { port, index: i }),
+                _ => {
+                    if let (DeviceKind::Axudp(a), DeviceKind::Axudp(b)) = (&old, new)
+                        && a.keepalive != b.keepalive
+                    {
+                        ops.push(DeviceOp::SetKeepalive { port, seconds: b.keepalive });
+                    }
+                    if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
+                        && a != b
+                        && let Some(params) = crate::setup::ax25_params(new)
+                    {
+                        ops.push(DeviceOp::SetParams { port, params });
+                    }
+                }
+            }
+        }
+        e.applied = Some(e.device.kind.clone());
+        e.changed = false;
+    }
+
+    /// A device that starts with `ops` is no longer inactive.
+    fn show_starting(&mut self, ops: &[DeviceOp]) {
+        for op in ops {
+            if let DeviceOp::Start { port, .. } = op {
+                let v = self.views.entry(*port).or_default();
+                v.status = Some(DeviceStatus::Init);
+                v.text = DeviceStatus::Init.text().to_string();
+            }
+        }
     }
 }
 
@@ -1065,8 +1188,6 @@ struct Shown<'a> {
     view: Option<&'a PortView>,
     /// The devices of the computer of the core the lists offer.
     hardware: &'a Hardware,
-    /// The channels the node can work on ([`DevicePage::node_channels`]).
-    channels: Vec<(usize, paxcore::PortInfo)>,
 }
 
 /// The settings dialog of a kind of device (the form of `DeviceClass::form`).
@@ -1080,9 +1201,9 @@ trait DeviceDialog {
 /// The FlexNet kernel: its version and radio ports, nothing to set.
 struct FlexnetDialog;
 
-/// The dialog of the device `kind`.
-fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
-    match kind {
+/// The dialog of the device `kind`; none for the node, which has a window of its own.
+fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
+    Some(match kind {
         DeviceKind::Axudp(a) => a,
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
         DeviceKind::Pr430(p) => p,
@@ -1091,8 +1212,8 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Soundmodem(s) => s,
         DeviceKind::Flexnet => &FlexnetDialog,
-        DeviceKind::Node(n) => n,
-    }
+        DeviceKind::Node(_) => return None,
+    })
 }
 
 /// The dialog of the device `kind` to read its settings from; none for a kind without
@@ -1106,8 +1227,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Agwpe(a) => Some(a),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Soundmodem(s) => Some(s),
-        DeviceKind::Flexnet => None,
-        DeviceKind::Node(n) => Some(n),
+        DeviceKind::Flexnet | DeviceKind::Node(_) => None,
     }
 }
 
@@ -1448,222 +1568,6 @@ impl DeviceDialog for AgwpeSettings {
         // (a password may begin or end with a space)
         self.password = text(dialog, agwpe::PASSWORD).unwrap_or_default();
         self.parameters = read_ax25(dialog, &self.parameters);
-    }
-}
-
-/// A row of the channels of PaxNet behind its columns (number, name, properties): the letters of
-/// what is chosen for it, in the order of [`NODE_CHOICES`], ...
-const NODE_CHOSEN: usize = 3;
-/// ... its radio ID, and what the settings name it by ([`paxcore::PortInfo::node_id`]).
-const NODE_RADIO: usize = 4;
-const NODE_ID: usize = 5;
-
-/// The choices for a channel of PaxNet: letter, check box, and what the column says while it is
-/// (`true`) or is not chosen.
-const NODE_CHOICES: [(char, &str, bool, i18n::Id); 4] = {
-    use i18n::form::node_device as t;
-    [
-        ('u', node::USERS, false, t::PORTS_NO_USERS),
-        ('f', node::FIND, true, t::PORTS_FIND),
-        ('n', node::NETROM, true, t::PORTS_NETROM),
-        ('d', node::DAMA, true, t::PORTS_DAMA),
-    ]
-};
-
-/// The column with the properties for the letters `chosen`.
-fn node_properties(chosen: &str) -> String {
-    let said = NODE_CHOICES.iter().filter(|(c, _, on, _)| chosen.contains(*c) == *on);
-    said.map(|(.., text)| text.text()).collect::<Vec<_>>().join(", ")
-}
-
-/// Puts the channels `rows` (radio ID, node ID, whether it is to be in the list) into a list of
-/// PaxNet's settings. One that is as it was leaves the list alone; a radio ID alone, which means
-/// all channels with it, gives way to the names of the others.
-fn put_ports(list: &mut Vec<String>, rows: &[(&String, &String, bool)]) {
-    let was: Vec<bool> =
-        rows.iter().map(|(radio, id, _)| list.contains(radio) || list.contains(id)).collect();
-    for (i, (radio, id, on)) in rows.iter().enumerate() {
-        if *on == was[i] {
-            continue;
-        }
-        if list.contains(radio) {
-            list.retain(|p| p != *radio);
-            for (j, (other, id, _)) in rows.iter().enumerate() {
-                if j != i && other == radio && was[j] && !list.contains(id) {
-                    list.push((*id).clone());
-                }
-            }
-        }
-        list.retain(|p| p != *id);
-        if *on {
-            list.push((*id).clone());
-        }
-    }
-}
-
-/// The channel of a device was `old` and is `new` now (renamed, another partner or port): the
-/// lists of PaxNet's settings that had it have it still. `shared`: another device has the old
-/// name too. Whether something changed.
-fn rename_port(
-    n: &mut NodeSettings,
-    old: &paxcore::PortInfo,
-    new: &paxcore::PortInfo,
-    shared: bool,
-) -> bool {
-    let (old_id, new_id) = (old.node_id(), new.node_id());
-    let mut changed = false;
-    if old_id == new_id {
-        return changed;
-    }
-    for list in [
-        &mut n.ports_off,
-        &mut n.closed_ports,
-        &mut n.find_ports,
-        &mut n.netrom_ports,
-        &mut n.dama_ports,
-    ] {
-        if !old.is_in(list) {
-            continue;
-        }
-        let before = list.clone();
-        if !shared {
-            list.retain(|p| *p != old_id);
-        }
-        // (the radio ID alone means it as well, unless that is another one now)
-        if !new.is_in(list) {
-            list.push(new_id.clone());
-        }
-        changed |= *list != before;
-    }
-    changed
-}
-
-/// Another channel of PaxNet selected, or switched on or off: the check boxes below the list
-/// show what is chosen for it.
-pub fn node_channel_changed(form: &mut Control) {
-    let row = form
-        .find_list(node::PORTS)
-        .and_then(|lv| lv.rows.get(widgets::lists::selected_row(lv)?).cloned());
-    let on = row.as_ref().is_some_and(|r| r.check.is_checked());
-    let chosen = row.and_then(|r| r.cells.get(NODE_CHOSEN).cloned()).unwrap_or_default();
-    for (letter, name, ..) in NODE_CHOICES {
-        set_checked(form, name, chosen.contains(letter));
-        set_enabled(form, name, on);
-    }
-}
-
-/// A check box of the channel selected was clicked. False: `name` is another control.
-pub fn node_choice_changed(form: &mut Control, name: &str) -> bool {
-    if !NODE_CHOICES.iter().any(|(_, n, ..)| *n == name) {
-        return false;
-    }
-    let chosen: String = NODE_CHOICES
-        .iter()
-        .filter(|(_, n, ..)| checked(form, n) == Some(true))
-        .map(|(letter, ..)| *letter)
-        .collect();
-    if let Some(lv) = form.find_list_mut(node::PORTS)
-        && let Some(i) = widgets::lists::selected_row(lv)
-    {
-        lv.rows[i].cells[2] = node_properties(&chosen);
-        lv.rows[i].cells[NODE_CHOSEN] = chosen;
-    }
-    true
-}
-
-impl DeviceDialog for NodeSettings {
-    fn show(&self, form: &mut Control, shown: &Shown) {
-        set_caption(form, node::STATUS, &shown.status);
-        set_text(form, node::CALL, &self.call);
-        set_text(form, node::SSID_LOW, &self.ssid_low.to_string());
-        set_text(form, node::SSID_HIGH, &self.ssid_high.to_string());
-        set_text(form, node::TIMEOUT, &self.timeout.to_string());
-        set_text(form, node::CONNECTS, &self.connects.to_string());
-        if let Some(lv) = form.find_list_mut(node::PORTS) {
-            let row = |(number, info): &(usize, paxcore::PortInfo)| {
-                let chosen: String = [
-                    ('u', !info.is_in(&self.closed_ports)),
-                    ('f', info.is_in(&self.find_ports)),
-                    ('n', info.is_in(&self.netrom_ports)),
-                    ('d', info.is_in(&self.dama_ports)),
-                ]
-                .iter()
-                .filter(|(_, on)| *on)
-                .map(|(letter, _)| *letter)
-                .collect();
-                let mut row = Row::new([
-                    number.to_string(),
-                    info.name.clone(),
-                    node_properties(&chosen),
-                    chosen,
-                    info.id.clone(),
-                    info.node_id(),
-                ]);
-                row.check = RowCheck::checked(!info.is_in(&self.ports_off));
-                row
-            };
-            lv.rows = shown.channels.iter().map(row).collect();
-            let first = (!lv.rows.is_empty()).then_some(0);
-            widgets::lists::select_row(lv, first);
-        }
-        node_channel_changed(form);
-        set_text(form, node::SYSOP_PASSWORD, &self.sysop_password);
-        set_text(form, node::ALIAS, &self.alias);
-        set_text(form, node::NODES_MINUTES, &self.nodes_minutes.to_string());
-        set_text(form, node::HORIZON, &self.horizon.to_string());
-        set_memo_lines(form, node::SHARED, &self.shared);
-        set_memo_lines(form, node::LINKS, &self.links);
-        set_memo_lines(form, node::SEARCH, &self.search);
-        for (name, text) in [
-            (node::GREETING, &self.greeting),
-            (node::INFO, &self.info),
-            (node::NEWS, &self.news),
-            (node::HELP, &self.help),
-        ] {
-            set_text(form, name, text);
-        }
-        set_memo_lines(form, node::BEACONS, &self.beacons);
-        set_memo_lines(form, node::BLOCKED, &self.blocked);
-    }
-
-    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
-        self.call = text(dialog, node::CALL).unwrap_or_default();
-        let ssid = |name: &str, old: u8| read_number(dialog, name, old.into(), 0, 15) as u8;
-        self.ssid_low = ssid(node::SSID_LOW, self.ssid_low);
-        self.ssid_high = ssid(node::SSID_HIGH, self.ssid_high);
-        self.timeout = read_number(dialog, node::TIMEOUT, self.timeout.into(), 0, 1440) as u32;
-        self.connects = read_number(dialog, node::CONNECTS, self.connects.into(), 0, 100) as u32;
-        // (a channel whose device is gone for now keeps what is set for it)
-        let rows = dialog.find_list(node::PORTS).map_or(&[][..], |lv| &lv.rows);
-        let listed = |is_in: &dyn Fn(&Row) -> bool| -> Vec<(&String, &String, bool)> {
-            let rows = rows.iter().filter(|r| r.cells.len() > NODE_ID);
-            rows.map(|r| (&r.cells[NODE_RADIO], &r.cells[NODE_ID], is_in(r))).collect()
-        };
-        let chosen = |r: &Row, letter: char| r.cells[NODE_CHOSEN].contains(letter);
-        put_ports(&mut self.ports_off, &listed(&|r| !r.check.is_checked()));
-        put_ports(&mut self.closed_ports, &listed(&|r| !chosen(r, 'u')));
-        put_ports(&mut self.find_ports, &listed(&|r| chosen(r, 'f')));
-        put_ports(&mut self.netrom_ports, &listed(&|r| chosen(r, 'n')));
-        put_ports(&mut self.dama_ports, &listed(&|r| chosen(r, 'd')));
-        // (a password may begin or end with a space)
-        self.sysop_password = text(dialog, node::SYSOP_PASSWORD).unwrap_or_default();
-        self.alias = text(dialog, node::ALIAS).unwrap_or_default();
-        self.nodes_minutes =
-            read_number(dialog, node::NODES_MINUTES, self.nodes_minutes.into(), 0, 1440) as u32;
-        let (min, max) = config::NODE_HORIZON;
-        self.horizon =
-            read_number(dialog, node::HORIZON, self.horizon.into(), min.into(), max.into()) as u32;
-        self.shared = memo_lines(dialog, node::SHARED);
-        self.links = memo_lines(dialog, node::LINKS);
-        self.search = memo_lines(dialog, node::SEARCH);
-        let text = |name: &str| memo_lines(dialog, name).join("\n");
-        self.greeting = text(node::GREETING);
-        self.info = text(node::INFO);
-        self.news = text(node::NEWS);
-        self.help = text(node::HELP);
-        self.beacons = memo_lines(dialog, node::BEACONS);
-        self.blocked = memo_lines(dialog, node::BLOCKED);
-        self.normalize();
     }
 }
 
@@ -2143,7 +2047,10 @@ mod device_class_tests {
         for system in ["linux", "windows", "macos"] {
             assert_eq!(DeviceClass::Flexnet.offered(system, &[]), system == "windows");
             assert!(!DeviceClass::Agwpe.offered(system, &[DeviceClass::Agwpe]), "a core of before");
-            let mut others = DeviceClass::ALL.iter().filter(|&&c| c != DeviceClass::Flexnet);
+            // PaxNet has a window of its own
+            assert!(!DeviceClass::Node.offered(system, &[]));
+            let own = [DeviceClass::Flexnet, DeviceClass::Node];
+            let mut others = DeviceClass::ALL.iter().filter(|c| !own.contains(c));
             assert!(others.all(|c| c.offered(system, &[])));
         }
         // the list of the add dialog is sorted by name
@@ -2211,7 +2118,6 @@ mod pr430_tests {
             state: None,
             view: None,
             hardware: &NO_HARDWARE,
-            channels: Vec::new(),
         };
         t.show(&mut form, &shown);
         assert_eq!(combo_text(&form, tnc::BAUD_RATE), "9600/1200");
@@ -2227,206 +2133,6 @@ mod pr430_tests {
         assert_eq!(aatis_text(&t), "AATiS, 9600/1200");
     }
 
-    /// The dialog of PaxNet: the channels by their radio IDs, a switched off one whose device
-    /// is gone stays so; numbers out of range are limited, empty lines dropped.
-    #[test]
-    fn the_paxnet_dialog_shows_and_keeps_the_settings() {
-        let build = crate::forms::by_name(node::FORM).expect("form");
-        let mut form = build(i18n::Language::German, &crate::resources::fonts());
-        let mut n = NodeSettings {
-            call: "DB0ABC".into(),
-            ssid_high: 3,
-            ports_off: vec!["KISSCOM3".into(), "GONE".into()],
-            greeting: "Hallo\nim Netz".into(),
-            blocked: vec!["DL9*".into()],
-            ..NodeSettings::default()
-        };
-        let info = |name: &str, id: &str| paxcore::PortInfo {
-            name: name.into(),
-            id: id.into(),
-            ready_text: String::new(),
-        };
-        let shown = Shown {
-            class: DeviceClass::Node,
-            status: "Bereit".into(),
-            state: None,
-            view: None,
-            hardware: &NO_HARDWARE,
-            channels: vec![(0, info("AXUDP", "AXUDP10093")), (2, info("KISS", "KISSCOM3"))],
-        };
-        n.show(&mut form, &shown);
-        let rows = &form.find_list(node::PORTS).unwrap().rows;
-        let checks: Vec<bool> = rows.iter().map(|r| r.check.is_checked()).collect();
-        assert_eq!(checks, [true, false]);
-        assert_eq!(rows[1].cells[..2], ["2", "KISS"]);
-        // read back unchanged
-        let mut same = n.clone();
-        same.read(&form, DeviceClass::Node, &NO_HARDWARE);
-        same.ports_off.sort();
-        assert_eq!(
-            same,
-            NodeSettings { ports_off: vec!["GONE".into(), "KISSCOM3".into()], ..n.clone() }
-        );
-        assert_eq!(node_text(&n), "DB0ABC-0..3");
-        // changed
-        let rows = &mut form.find_list_mut(node::PORTS).unwrap().rows;
-        rows[0].check = RowCheck::Unchecked;
-        rows[1].check = RowCheck::Checked;
-        set_text(&mut form, node::CALL, " db0xyz ");
-        set_text(&mut form, node::SSID_HIGH, "99");
-        set_text(&mut form, node::TIMEOUT, "0");
-        set_text(&mut form, node::BLOCKED, "DL9*\n\n2:DL* 3\n");
-        n.read(&form, DeviceClass::Node, &NO_HARDWARE);
-        assert_eq!((n.call.as_str(), n.ssid_high, n.timeout), ("DB0XYZ", 15, 0));
-        assert_eq!(n.ports_off, ["GONE", "AXUDP10093"]);
-        assert_eq!(n.blocked, ["DL9*", "2:DL* 3"]);
-        assert_eq!(n.greeting, "Hallo\nim Netz");
-    }
-
-    /// Two AXUDP devices on one UDP port have the same radio ID: each has choices of its own, and
-    /// the radio ID alone, which means both, is told apart once one of them is switched.
-    #[test]
-    fn the_paxnet_dialog_tells_channels_on_one_udp_port_apart() {
-        let build = crate::forms::by_name(node::FORM).expect("form");
-        let mut form = build(i18n::Language::German, &crate::resources::fonts());
-        let info = |name: &str| paxcore::PortInfo {
-            name: format!("AXUDP {name}"),
-            id: "AXUDP10093".into(),
-            ready_text: String::new(),
-        };
-        let shown = Shown {
-            class: DeviceClass::Node,
-            status: String::new(),
-            state: None,
-            view: None,
-            hardware: &NO_HARDWARE,
-            channels: vec![(0, info("Nord")), (1, info("Sued")), (2, info("West"))],
-        };
-        let mut n = NodeSettings {
-            ports_off: vec!["AXUDP10093 Sued".into()],
-            closed_ports: vec!["AXUDP10093".into()],
-            ..Default::default()
-        };
-        n.show(&mut form, &shown);
-        let rows = |form: &Control| form.find_list(node::PORTS).unwrap().rows.clone();
-        assert_eq!(
-            rows(&form).iter().map(|r| r.check.is_checked()).collect::<Vec<_>>(),
-            [true, false, true]
-        );
-        assert!(rows(&form).iter().all(|r| r.cells[2] == "ohne Benutzer"));
-        // nothing switched, nothing written anew
-        let mut same = n.clone();
-        same.read(&form, DeviceClass::Node, &NO_HARDWARE);
-        assert_eq!(same, n);
-        // users on the first, the others stay without
-        set_checked(&mut form, node::USERS, true);
-        assert!(node_choice_changed(&mut form, node::USERS));
-        form.find_list_mut(node::PORTS).unwrap().rows[1].check = RowCheck::Checked;
-        n.read(&form, DeviceClass::Node, &NO_HARDWARE);
-        assert_eq!(n.closed_ports, ["AXUDP10093 Sued", "AXUDP10093 West"]);
-        assert!(n.ports_off.is_empty());
-    }
-
-    /// A channel renamed, or with another radio ID, keeps what is set for it in PaxNet.
-    #[test]
-    fn paxnet_knows_a_renamed_channel() {
-        let info = |name: &str, id: &str| paxcore::PortInfo {
-            name: name.into(),
-            id: id.into(),
-            ready_text: String::new(),
-        };
-        let renamed = |list: &[&str], old, new, shared| {
-            let list = list.iter().map(|p| p.to_string()).collect();
-            let mut n = NodeSettings { closed_ports: list, ..Default::default() };
-            let changed = rename_port(&mut n, old, new, shared);
-            assert!(n.ports_off.is_empty());
-            (n.closed_ports.join(","), changed)
-        };
-        let is = |s: &str, changed| (s.to_string(), changed);
-        let (nord, ost) = (&info("AXUDP Nord", "AXUDP10093"), &info("AXUDP Ost", "AXUDP10093"));
-        assert_eq!(
-            renamed(&["X", "AXUDP10093 Nord"], nord, ost, false),
-            is("X,AXUDP10093 Ost", true)
-        );
-        // the radio ID alone means it under any name, but not on another UDP port
-        assert_eq!(renamed(&["AXUDP10093"], nord, ost, false), is("AXUDP10093", false));
-        let other = &info("AXUDP Nord", "AXUDP93");
-        assert_eq!(
-            renamed(&["AXUDP10093"], nord, other, false),
-            is("AXUDP10093,AXUDP93 Nord", true)
-        );
-        // another device has the old name still
-        let both = is("AXUDP10093 Nord,AXUDP10093 Ost", true);
-        assert_eq!(renamed(&["AXUDP10093 Nord"], nord, ost, true), both);
-        let (com3, com4) = (&info("KISS COM3", "KISSCOM3"), &info("KISS COM4", "KISSCOM4"));
-        assert_eq!(renamed(&["KISSCOM3"], com3, com4, false), is("KISSCOM4", true));
-        // not in the list, or not renamed
-        assert_eq!(renamed(&["X"], com3, com4, false), is("X", false));
-        assert_eq!(renamed(&["KISSCOM3"], com3, com3, true), is("KISSCOM3", false));
-    }
-
-    /// What PaxNet does on a channel: the check boxes show and change the one selected, one
-    /// switched off has none to choose, and a channel whose device is gone keeps what is set.
-    /// The dialog as it opens gives the defaults.
-    #[test]
-    fn the_paxnet_dialog_chooses_for_each_channel() {
-        let build = crate::forms::by_name(node::FORM).expect("form");
-        let mut form = build(i18n::Language::German, &crate::resources::fonts());
-        let info = |id: &str| paxcore::PortInfo { id: id.into(), ..Default::default() };
-        let shown = Shown {
-            class: DeviceClass::Node,
-            status: String::new(),
-            state: None,
-            view: None,
-            hardware: &NO_HARDWARE,
-            channels: vec![(0, info("AXUDP10093")), (1, info("KISSCOM3"))],
-        };
-        let mut n = NodeSettings::default();
-        n.show(&mut form, &shown);
-        n.read(&form, DeviceClass::Node, &NO_HARDWARE);
-        assert_eq!(n, NodeSettings::default());
-
-        n.closed_ports = vec!["KISSCOM3".into()];
-        n.netrom_ports = vec!["GONE".into(), "AXUDP10093".into()];
-        n.links = vec!["1 DB0XYZ".into()];
-        n.sysop_password = " geheim".into();
-        n.show(&mut form, &shown);
-        let boxes = |form: &Control| {
-            NODE_CHOICES.map(|(_, name, ..)| {
-                let on = form.find(name).unwrap().enabled;
-                (checked(form, name).unwrap(), on)
-            })
-        };
-        let property = |form: &Control, row: usize| {
-            form.find_list(node::PORTS).unwrap().rows[row].cells[2].clone()
-        };
-        assert_eq!(boxes(&form), [(true, true), (false, true), (true, true), (false, true)]);
-        assert_eq!([property(&form, 0), property(&form, 1)], ["NODES", "ohne Benutzer"]);
-        // the other channel: DAMA master, and users
-        widgets::lists::select_row(form.find_list_mut(node::PORTS).unwrap(), Some(1));
-        node_channel_changed(&mut form);
-        assert_eq!(boxes(&form), [(false, true), (false, true), (false, true), (false, true)]);
-        set_checked(&mut form, node::USERS, true);
-        set_checked(&mut form, node::DAMA, true);
-        assert!(node_choice_changed(&mut form, node::DAMA));
-        assert!(!node_choice_changed(&mut form, node::PORTS));
-        assert_eq!(property(&form, 1), "DAMA-Master");
-        // switched off there is nothing to choose
-        form.find_list_mut(node::PORTS).unwrap().rows[1].check = RowCheck::Unchecked;
-        node_channel_changed(&mut form);
-        assert!(boxes(&form).iter().all(|(_, enabled)| !enabled));
-        set_text(&mut form, node::HORIZON, "1");
-        set_text(&mut form, node::ALIAS, "abcnode");
-        let mut m = n.clone();
-        m.read(&form, DeviceClass::Node, &NO_HARDWARE);
-        assert_eq!(m.ports_off, ["KISSCOM3"]);
-        assert_eq!(m.netrom_ports, ["GONE", "AXUDP10093"]);
-        assert_eq!(m.dama_ports, ["KISSCOM3"]);
-        assert!(m.closed_ports.is_empty() && m.find_ports.is_empty());
-        assert_eq!((m.horizon, m.alias.as_str()), (16, "ABCNOD"));
-        assert_eq!((&m.links, m.sysop_password.as_str()), (&n.links, " geheim"));
-    }
-
     /// The Direwolf dialog asks for the computer and the TCP port, keeps what is typed and
     /// limits the port; the device runs on the address of both.
     #[test]
@@ -2440,7 +2146,6 @@ mod pr430_tests {
             state: None,
             view: None,
             hardware: &NO_HARDWARE,
-            channels: Vec::new(),
         };
         d.show(&mut form, &shown);
         assert!(form.caption().starts_with("Direwolf"));
@@ -2495,7 +2200,6 @@ mod pr430_tests {
             state: None,
             view: None,
             hardware: &NO_HARDWARE,
-            channels: Vec::new(),
         };
         a.show(&mut form, &shown);
         assert_eq!(text(&form, agwpe::HOST).as_deref(), Some("localhost"));
@@ -2553,7 +2257,6 @@ mod pr430_tests {
             state: None,
             view: None,
             hardware: &NO_HARDWARE,
-            channels: Vec::new(),
         };
         s.show(&mut form, &shown);
         assert_eq!(selected(&form, soundmodem::INPUT), Some(0));
@@ -2616,14 +2319,7 @@ mod pr430_tests {
             let build = crate::forms::by_name(soundmodem::FORM).expect("form");
             let mut form = build(i18n::Language::German, &crate::resources::fonts());
             let class = DeviceClass::Soundmodem;
-            let shown = Shown {
-                class,
-                status: String::new(),
-                state: None,
-                view: None,
-                hardware,
-                channels: Vec::new(),
-            };
+            let shown = Shown { class, status: String::new(), state: None, view: None, hardware };
             s.show(&mut form, &shown);
             form
         };
@@ -2675,7 +2371,6 @@ mod pr430_tests {
             state: None,
             view: None,
             hardware,
-            channels: Vec::new(),
         };
         let mut form = build(i18n::Language::German, &crate::resources::fonts());
         let mut s = SoundmodemSettings::default();
@@ -2725,7 +2420,6 @@ mod pr430_tests {
             state: None,
             view: None,
             hardware: &NO_HARDWARE,
-            channels: Vec::new(),
         };
         let start_controls =
             [tnc::START_PROGRAM, tnc::PROGRAM_LABEL, tnc::PROGRAM, tnc::CONFIG_FILE_LABEL];

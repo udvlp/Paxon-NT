@@ -67,6 +67,8 @@ pub(crate) enum MainAction {
     ToolbarTextRight,
     ToolbarTextBottom,
     Settings,
+    /// Tools › PaxNet: the settings of the node.
+    NodeSettings,
     Language,
     Stations,
     /// Info › Website: paxon.app in the browser (Paxon 3: the help).
@@ -83,7 +85,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 48] = [
+    pub(crate) const ALL: [MainAction; 49] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -122,6 +124,7 @@ impl MainAction {
         MainAction::ToolbarTextRight,
         MainAction::ToolbarTextBottom,
         MainAction::Settings,
+        MainAction::NodeSettings,
         MainAction::Language,
         MainAction::Stations,
         MainAction::Website,
@@ -176,6 +179,7 @@ impl MainAction {
             MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
             MainAction::Settings => main_win::SETTINGS,
+            MainAction::NodeSettings => main_win::NODE_SETTINGS,
             MainAction::Language => main_win::LANGUAGE,
             MainAction::Stations => main_win::STATIONS,
             MainAction::Website => main_win::WEBSITE,
@@ -236,6 +240,8 @@ pub(crate) struct ChannelFacts {
     pub link_inspector: bool,
     /// The window that reads along a connection is open.
     pub follow: bool,
+    /// The core can run a node.
+    pub node_known: bool,
     /// There is a node; its window is open.
     pub node: bool,
     pub node_view: bool,
@@ -257,6 +263,8 @@ pub(crate) struct ActionStates {
     pub pactor_enabled: bool,
     pub link_inspector_checked: bool,
     pub follow_checked: bool,
+    /// The settings of PaxNet can be opened.
+    pub node_settings_enabled: bool,
     /// The item of the window of PaxNet shows.
     pub node_view_visible: bool,
     pub node_view_checked: bool,
@@ -282,6 +290,7 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         pactor_enabled: f.connection && f.pactor,
         link_inspector_checked: f.link_inspector,
         follow_checked: f.follow,
+        node_settings_enabled: f.node_known,
         node_view_visible: f.node,
         node_view_checked: f.node_view,
     }
@@ -306,6 +315,7 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_enabled(root, main_win::PACTOR_MENU, s.pactor_enabled);
     ui::set_action_checked(root, A::LinkInspector.name(), s.link_inspector_checked);
     ui::set_action_checked(root, A::FollowConnection.name(), s.follow_checked);
+    ui::set_action_enabled(root, A::NodeSettings.name(), s.node_settings_enabled);
     ui::set_action_checked(root, A::NodeView.name(), s.node_view_checked);
     root.for_each_item_mut(&mut |i| {
         if i.name == main_win::NODE_VIEW_ITEM {
@@ -495,6 +505,7 @@ mod tests {
             pactor_enabled: true,
             link_inspector_checked: true,
             follow_checked: true,
+            node_settings_enabled: true,
             node_view_visible: true,
             node_view_checked: true,
         };
@@ -516,6 +527,7 @@ mod tests {
             assert_eq!(form.find_item(main_win::PACTOR_MENU).unwrap().enabled, s.pactor_enabled);
             assert_eq!(checked(&form, MainAction::LinkInspector), s.link_inspector_checked);
             assert_eq!(checked(&form, MainAction::FollowConnection), s.follow_checked);
+            assert_eq!(enabled(&form, MainAction::NodeSettings), s.node_settings_enabled);
             assert_eq!(checked(&form, MainAction::NodeView), s.node_view_checked);
             let item = form.find_item(main_win::NODE_VIEW_ITEM).unwrap();
             assert_eq!(item.visible, s.node_view_visible);

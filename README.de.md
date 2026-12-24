@@ -171,7 +171,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Sekunden, sich zu verbinden; der Status nennt den Grund. Ein Core auf einem anderen Rechner
   braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
 * **PaxNet** (neu: noch nicht auf Funk ausprobiert), ein Knoten (Digipeater) im Core,
-  eingerichtet als Gerät mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
+  eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
   hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, KISS, 6PACK, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
   weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
@@ -181,8 +181,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   über AXUDP. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
   und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Du
   selbst besuchst ihn über den Kanal „PaxNet“ im Connect-Dialog; Ansicht › PaxNet zeigt seine
-  Nachbarn, Ziele und Verbindungen. Einer je Core; für ältere Versionen gilt dasselbe wie bei
-  AGWPE.
+  Nachbarn, Ziele und Verbindungen. Einer je Core; ein Core auf einem anderen Rechner
+  braucht ebenfalls eine Version, die ihn kennt.
 * **Soundmodem** (neu): die Soundkarte als Modem,
   ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
   (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens

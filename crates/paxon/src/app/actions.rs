@@ -367,6 +367,7 @@ impl App {
             logging: self.model.channel_ui(no).is_some_and(|c| c.log.is_some()),
             link_inspector: self.ui.inspector.is_some(),
             follow: self.ui.follow.is_some(),
+            node_known: self.knows_node(),
             node: self.offers_node_view(),
             node_view: self.ui.node_view.is_some(),
         }
@@ -475,6 +476,7 @@ impl App {
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::FollowConnection => self.toggle_follow(forms, cx),
             A::NodeView => self.toggle_node_view(forms, cx),
+            A::NodeSettings => self.open_node_settings(forms, cx),
             A::FollowThis => {
                 if let Some(console) = self.popup_console.take() {
                     self.follow_at_caret(forms, cx, &console);

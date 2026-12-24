@@ -34,6 +34,7 @@ pub mod id {
     pub const FOLLOW_CONNECTION: &str = "follow_connection";
     /// The window of PaxNet (its item shows only with a node).
     pub const NODE_VIEW: &str = "node_view";
+    pub const NODE_SETTINGS: &str = "node_settings";
     /// The monitor's menu: the connection of the frame at the caret.
     pub const FOLLOW_THIS: &str = "follow_this";
     pub const RECORD_MONITOR: &str = "record_monitor";
@@ -147,6 +148,7 @@ pub mod id {
     pub const TOOLBAR_TEXT_BOTTOM_ITEM: &str = "toolbar_text_bottom_item";
     pub const TOOLS_MENU: &str = "tools_menu";
     pub const SETTINGS_ITEM: &str = "settings_item";
+    pub const NODE_SETTINGS_ITEM: &str = "node_settings_item";
     pub const LANGUAGE_ITEM: &str = "language_item";
     pub const STATIONS_ITEM: &str = "stations_item";
     pub const INFO_MENU: &str = "info_menu";
@@ -286,6 +288,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::FOLLOW_CONNECTION, tr(t::FOLLOW_CONNECTION)),
                 action(id::NODE_VIEW, tr(t::NODE_VIEW)),
+                action(id::NODE_SETTINGS, tr(t::NODE_SETTINGS)),
                 action(id::FOLLOW_THIS, tr(t::FOLLOW_CONNECTION)),
                 action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
                 action(id::BACKUP, tr(t::BACKUP)),
@@ -789,6 +792,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     image_index: Some(5),
                                     action: Some(id::SETTINGS.into()),
                                     ..item(id::SETTINGS_ITEM, tr(t::SETTINGS_ITEM))
+                                },
+                                MenuItem {
+                                    action: Some(id::NODE_SETTINGS.into()),
+                                    ..item(id::NODE_SETTINGS_ITEM, tr(t::NODE_SETTINGS))
                                 },
                                 MenuItem {
                                     image_index: Some(11),

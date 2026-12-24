@@ -371,9 +371,13 @@ impl App {
     /// Whether the menu offers the window: with a node, of a core that tells of it (while the
     /// core is not reached it stays).
     pub(super) fn offers_node_view(&self) -> bool {
-        self.has_node()
-            && (self.core.drives(&config::DeviceKind::Node(Default::default()))
-                || self.link.as_ref().is_some_and(|l| !l.connected))
+        self.has_node() && self.knows_node()
+    }
+
+    /// The core can run a node (one not reached now is taken to).
+    pub(super) fn knows_node(&self) -> bool {
+        self.core.drives(&config::DeviceKind::Node(Default::default()))
+            || self.link.as_ref().is_some_and(|l| !l.connected)
     }
 
     /// View › PaxNet: opens or closes the window.

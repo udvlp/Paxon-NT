@@ -155,8 +155,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   access with its own timing. While the server does not run or does not answer, Paxon NT tries
   to connect every 5 seconds; the status says why. A core on another computer needs a version
   that knows the device as well, and an older window does not show it.
-* **PaxNet** (new: not yet tried on the air), a node (digipeater) in the core, set up as a device
-  with a callsign of its own. Stations connect to it or through it, also from one radio channel
+* **PaxNet** (new: not yet tried on the air), a node (digipeater) in the core, set up with
+  Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one radio channel
   to another (AXUDP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not hostmode and
   FlexNet); at its prompt they connect onwards and ask for the stations heard, the users and your
   texts. Beacons and a list of blocked stations belong to it. With other nodes it speaks FlexNet
@@ -165,8 +165,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   was tried with (X)NET 1.39, LinBPQ and FlexNet32 over AXUDP. It can be DAMA master on a port,
   ports on one transmitter take turns, and a sysop may log in from outside with a password that
   never goes over the air. You visit it yourself through the channel "PaxNet" of the connect
-  dialog; View › PaxNet lists its neighbours, destinations and connections. One per core; the
-  same goes for older versions as with AGWPE.
+  dialog; View › PaxNet lists its neighbours, destinations and connections. One per core; a
+  core on another computer needs a version that has it as well.
 * **Soundmodem** (new): the sound card as the modem, with no other
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600

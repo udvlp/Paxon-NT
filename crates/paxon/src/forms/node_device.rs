@@ -1,8 +1,8 @@
-//! The properties of PaxNet, the node: its callsign, the channels it works on and what it does
+//! The settings of PaxNet, the node (Tools › PaxNet): whether it runs, its callsign, the channels it works on and what it does
 //! on each, its neighbours, NET/ROM and FlexNet, its texts, beacons and the stations that may
 //! not connect.
 
-use super::dsl::{B, cancel, check, ctl, edit, group, label, ok, tab_page, tabs, window};
+use super::dsl::{B, cancel, check, ctl, edit, group, label, tab_page, tabs, window};
 use i18n::Language;
 use i18n::form::node_device as t;
 use widgets::widget::*;
@@ -13,6 +13,7 @@ pub mod id {
     pub const FORM: &str = "node_device";
     pub const PAGES: &str = "pages";
     pub const NODE_PAGE: &str = "node_page";
+    pub const RUNNING: &str = "running";
     pub const STATUS: &str = "status";
     pub const CALL_LABEL: &str = "call_label";
     pub const CALL: &str = "call";
@@ -137,26 +138,27 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     .children([
         tabs(id::PAGES, id::NODE_PAGE).at(6, 6, 511, 403).tab(0).children([
             tab_page(id::NODE_PAGE, tr(t::NODE_PAGE)).children([
-                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, WIDTH, 26),
-                head(id::CALL_LABEL, t::CALL_LABEL, id::CALL).at(12, 46, 212, 13),
-                edit(id::CALL).at(12, 65, 120, 21).tab(0),
-                head(id::SSID_LOW_LABEL, t::SSID_LOW_LABEL, id::SSID_LOW).at(232, 46, 90, 13),
-                edit(id::SSID_LOW).numbers().at(232, 65, 60, 21).tab(1),
-                head(id::SSID_HIGH_LABEL, t::SSID_HIGH_LABEL, id::SSID_HIGH).at(337, 46, 90, 13),
-                edit(id::SSID_HIGH).numbers().at(337, 65, 60, 21).tab(2),
-                head(id::TIMEOUT_LABEL, t::TIMEOUT_LABEL, id::TIMEOUT).at(12, 95, 212, 13),
-                edit(id::TIMEOUT).numbers().at(12, 114, 60, 21).tab(3),
-                head(id::CONNECTS_LABEL, t::CONNECTS_LABEL, id::CONNECTS).at(232, 95, 255, 13),
-                edit(id::CONNECTS).numbers().at(232, 114, 60, 21).tab(4),
+                check(id::RUNNING, tr(t::RUNNING)).at(12, 12, WIDTH, 17).tab(0),
+                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 35, WIDTH, 26),
+                head(id::CALL_LABEL, t::CALL_LABEL, id::CALL).at(12, 70, 212, 13),
+                edit(id::CALL).at(12, 89, 120, 21).tab(1),
+                head(id::SSID_LOW_LABEL, t::SSID_LOW_LABEL, id::SSID_LOW).at(232, 70, 90, 13),
+                edit(id::SSID_LOW).numbers().at(232, 89, 60, 21).tab(2),
+                head(id::SSID_HIGH_LABEL, t::SSID_HIGH_LABEL, id::SSID_HIGH).at(337, 70, 90, 13),
+                edit(id::SSID_HIGH).numbers().at(337, 89, 60, 21).tab(3),
+                head(id::TIMEOUT_LABEL, t::TIMEOUT_LABEL, id::TIMEOUT).at(12, 119, 212, 13),
+                edit(id::TIMEOUT).numbers().at(12, 138, 60, 21).tab(4),
+                head(id::CONNECTS_LABEL, t::CONNECTS_LABEL, id::CONNECTS).at(232, 119, 255, 13),
+                edit(id::CONNECTS).numbers().at(232, 138, 60, 21).tab(5),
                 head(id::SYSOP_PASSWORD_LABEL, t::SYSOP_PASSWORD_LABEL, id::SYSOP_PASSWORD)
-                    .at(12, 144, WIDTH, 13),
+                    .at(12, 168, WIDTH, 13),
                 ctl(
                     id::SYSOP_PASSWORD,
                     Kind::Edit(Edit { password_char: Some('*'), ..Default::default() }),
                 )
-                .at(12, 163, 280, 21)
-                .tab(5),
-                hint(id::SYSOP_PASSWORD_HINT, t::SYSOP_PASSWORD_HINT).at(12, 190, WIDTH, 40),
+                .at(12, 187, 280, 21)
+                .tab(6),
+                hint(id::SYSOP_PASSWORD_HINT, t::SYSOP_PASSWORD_HINT).at(12, 214, WIDTH, 40),
             ]),
             tab_page(id::CHANNELS_PAGE, tr(t::CHANNELS_PAGE)).children([
                 head(id::PORTS_LABEL, t::PORTS_LABEL, id::PORTS).at(12, 12, WIDTH, 13),
@@ -239,7 +241,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 hint(id::BLOCKED_HINT, t::BLOCKED_HINT).at(12, 303, WIDTH, 60),
             ]),
         ]),
-        ok(id::OK, tr(t::OK)).at(354, 414, 79, 23).tab(1),
+        // (the program closes the window: without a callsign it stays)
+        ctl(
+            id::OK,
+            Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
+        )
+        .at(354, 414, 79, 23)
+        .tab(1),
         cancel(id::CANCEL, tr(t::CANCEL)).at(438, 414, 79, 23).tab(2).no_tab_stop(),
     ])
     .finish(fonts)

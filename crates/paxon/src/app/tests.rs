@@ -14,7 +14,6 @@ use crate::forms::general::id as general;
 use crate::forms::hostmode_device::id as hostmode;
 use crate::forms::main::id as main_win;
 use crate::forms::message_box::id as msg_box;
-use crate::forms::node_device::id as node_dev;
 use crate::forms::settings::id as settings;
 use crate::forms::texts::id as texts;
 use crate::settings_form::{self, Loader, Reply, SettingsDialog};
@@ -257,7 +256,7 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
 fn kinds_on(system: &str) -> Vec<String> {
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS", "PaxNet"][..],
+        &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
         flexnet,
         &["PR430", "Soundmodem"],
     ]
@@ -407,59 +406,6 @@ fn device_classes_and_the_limit() {
     assert_eq!(msg.name, msg_box::FORM);
     close(&mut d, &mut dialog, &msg, DialogResult::Ok);
     assert_eq!(device_rows(&dialog), 32);
-}
-
-/// One PaxNet at most; changed settings go to the running one, which keeps its port: the core
-/// is not told to end it, so the visitors stay.
-#[test]
-fn one_paxnet_that_takes_changes_while_it_runs() {
-    let fonts = crate::resources::fonts();
-    let node = config::NodeSettings { call: "DB0ABC".into(), ..Default::default() };
-    let mut config = Config {
-        devices: vec![
-            axudp("10.0.0.1", 10093),
-            config::Device::new(config::DeviceKind::Node(node)),
-        ],
-        ..Config::default()
-    };
-    let ctx = running(&config, DeviceStatus::Ready);
-    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
-    let text = add_class(&mut d, &mut dialog, "PaxNet", &fonts);
-    assert_eq!(text.as_deref(), Some(i18n::devices::NODE_EXISTS.text()));
-    select_device(&mut dialog, 1);
-    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    // the channels it can work on: the AXUDP device, not itself
-    assert_eq!(props.find_list(node_dev::PORTS).unwrap().rows.len(), 1);
-    crate::controls::set_text(&mut props, node_dev::CALL, "DB0XYZ");
-    close(&mut d, &mut dialog, &props, DialogResult::Ok);
-    let ops = d.apply(&mut dialog, &mut config);
-    assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
-    assert!(matches!(&config.devices[1].kind, config::DeviceKind::Node(n) if n.call == "DB0XYZ"));
-    // the AXUDP device closed for users stays so with another name: PaxNet is told
-    let config::DeviceKind::Node(n) = &mut config.devices[1].kind else { unreachable!() };
-    let (old, named) = ("AXUDP10093 10.0.0.1:10093", "AXUDP10093 Nord");
-    n.closed_ports = vec![old.into()];
-    let ctx = running(&config, DeviceStatus::Ready);
-    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
-    select_device(&mut dialog, 0);
-    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    crate::controls::set_text(&mut props, axudp::NAME, "Nord");
-    close(&mut d, &mut dialog, &props, DialogResult::Cancel);
-    assert!(d.apply(&mut dialog, &mut config).is_empty());
-    select_device(&mut dialog, 0);
-    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
-    crate::controls::set_text(&mut props, axudp::NAME, "Nord");
-    close(&mut d, &mut dialog, &props, DialogResult::Ok);
-    let ops = d.apply(&mut dialog, &mut config);
-    assert!(ops.contains(&DeviceOp::Start { port: PortId(1), index: 1 }), "{ops:?}");
-    let config::DeviceKind::Node(n) = &config.devices[1].kind else { unreachable!() };
-    assert_eq!(n.closed_ports, [named]);
-    // removed: it runs on until applied
-    select_device(&mut dialog, 1);
-    let ask = shown(click(&mut d, &mut dialog, dev::REMOVE, &fonts));
-    close(&mut d, &mut dialog, &ask, DialogResult::Yes);
-    let text = add_class(&mut d, &mut dialog, "PaxNet", &fonts);
-    assert_eq!(text.as_deref(), Some(i18n::devices::NODE_REMOVED.text()));
 }
 
 /// Eigenschaften of a running FlexNet: the kernel's version and its channels.
