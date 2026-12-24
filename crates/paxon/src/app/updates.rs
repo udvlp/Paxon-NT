@@ -5,8 +5,11 @@
 //!   every hour (`update::INTERVAL`); Help, Check for Updates asks once, whenever clicked.
 //! - A newer version is offered once (`state.update_offered`); the menu offers it again.
 //!   Where Paxon can install it itself (`update::install`), Yes downloads it in another
-//!   thread under a progress window and asks before Paxon quits for the installation;
-//!   elsewhere Yes opens the release page.
+//!   thread under a progress window and asks before Paxon quits for the installation.
+//!   Installed from the Linux packages (`crate::packages`), Yes has the system ask for the
+//!   password and the packages' core program install the new version while Paxon goes on;
+//!   then Paxon asks before it starts again. Elsewhere, and where the system cannot ask for the
+//!   password, Yes opens the release page.
 //!
 //! - A window on another computer asked this computer's core, which runs without a service,
 //!   to update (`Event::UpdateProgram`, `paxon_core::upgrade`): after a notice Paxon downloads
@@ -30,6 +33,7 @@ use super::App;
 use super::actions::no_answer;
 use super::ui::Button;
 use crate::Forms;
+use crate::packages::{Failure, Packages};
 
 /// A question of the updates.
 enum UpdateQuestion {
@@ -41,6 +45,10 @@ enum UpdateQuestion {
     Page(String),
     /// The new version is downloaded: quit and install it?
     Install(update::Download),
+    /// A new version of the Linux packages: download and install it?
+    Packages(Packages, String),
+    /// The Linux packages are installed: quit and start the new version?
+    Restart(Packages),
 }
 
 /// What the threads report.
@@ -56,6 +64,21 @@ enum Msg {
         version: String,
         result: Result<update::Download, String>,
     },
+    /// The Linux packages of `version` are installed, or not.
+    Installed {
+        packages: Packages,
+        version: String,
+        result: Result<(), Failure>,
+    },
+}
+
+/// Why the Linux packages of `version` were not installed, for the user.
+pub(crate) fn not_installed(version: &str, failure: &Failure) -> String {
+    match failure {
+        Failure::Cancelled => tr!(i18n::update::PACKAGES_CANCELLED, version),
+        Failure::NoWay(e) => tr!(i18n::update::PACKAGES_NO_WAY, version, e.as_str()),
+        Failure::Failed(e) => tr!(i18n::update::INSTALL_FAILED, e.as_str()),
+    }
 }
 
 pub(super) struct Updates {
@@ -70,8 +93,8 @@ pub(super) struct Updates {
     /// A check of the Help menu runs.
     manual: bool,
     /// A newer version waiting to be offered while another message is open.
-    found: Option<String>,
-    /// The download running: its version and progress window.
+    pub(super) found: Option<String>,
+    /// The download or the installation of packages running: its version and progress window.
     downloading: Option<(String, Option<FormId>)>,
     /// An update a window on another computer asked for: the version and who asked.
     remote: Option<(String, String)>,
@@ -79,6 +102,11 @@ pub(super) struct Updates {
     unattended: bool,
     /// The setup has been started and waits for Paxon to end ([`App::finish`]).
     pub(super) installing: bool,
+    /// The way to install the Linux packages, if this program is of them (none in the tests,
+    /// unless they set one).
+    pub(super) packages: Box<dyn Fn() -> Option<Packages>>,
+    /// The Linux packages have been updated and Paxon ends to start again ([`App::finish`]).
+    pub(super) packages_installed: bool,
 }
 
 impl Updates {
@@ -96,6 +124,8 @@ impl Updates {
             remote: None,
             unattended: false,
             installing: false,
+            packages: Box::new(move || hourly.then(crate::packages::here).flatten()),
+            packages_installed: false,
         }
     }
 
@@ -261,10 +291,8 @@ impl App {
                         self.update_answered(forms, cx, q, DialogResult::Ok);
                     }
                     Ok(download) => {
-                        let mut text = tr!(i18n::update::INSTALL, version.as_str());
-                        if (1..=self.model.channel_count()).any(|no| self.has_connection(no)) {
-                            text = format!("{text}\r\r{}", tr!(i18n::update::INSTALL_CONNECTIONS));
-                        }
+                        let text = tr!(i18n::update::INSTALL, version.as_str());
+                        let text = self.with_connections(text);
                         let buttons = [Button::Ok, Button::Cancel];
                         let q = UpdateQuestion::Install(download);
                         self.ask_update(forms, cx, &text, &buttons, q);
@@ -275,6 +303,40 @@ impl App {
                     }
                 }
             }
+            Msg::Installed { packages, version, result } => {
+                if let Some((_, Some(id))) = self.ui.updates.downloading.take() {
+                    cx.close(id, DialogResult::Cancel);
+                }
+                match result {
+                    Ok(()) => {
+                        let text = tr!(i18n::update::PACKAGES_INSTALLED, version.as_str());
+                        let text = self.with_connections(text);
+                        let buttons = [Button::Ok, Button::Cancel];
+                        let q = UpdateQuestion::Restart(packages);
+                        self.ask_update(forms, cx, &text, &buttons, q);
+                    }
+                    Err(failure) => {
+                        crate::log::error(format_args!("update to {version}: {failure:?}"));
+                        let text = not_installed(&version, &failure);
+                        if matches!(failure, Failure::NoWay(_)) {
+                            let text = format!("{text}\r\r{}", i18n::update::OPEN_PAGE.text());
+                            let q = UpdateQuestion::Page(version);
+                            self.ask_update(forms, cx, &text, &[Button::Yes, Button::No], q);
+                        } else {
+                            self.ui.add_report(text);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// `text` with the note that the connections go, if there are any.
+    fn with_connections(&self, text: String) -> String {
+        if (1..=self.model.channel_count()).any(|no| self.has_connection(no)) {
+            format!("{text}\r\r{}", tr!(i18n::update::INSTALL_CONNECTIONS))
+        } else {
+            text
         }
     }
 
@@ -285,6 +347,10 @@ impl App {
         let (text, pending) = if update::install().is_some() {
             let text = tr!(i18n::update::AVAILABLE_INSTALL, version.as_str(), current.as_str());
             (text, UpdateQuestion::Download(version))
+        } else if let Some(packages) = (self.ui.updates.packages)() {
+            let text = tr!(i18n::update::AVAILABLE_PACKAGES, version.as_str(), current.as_str());
+            // (the packages restart the core of the system service at once)
+            (self.with_connections(text), UpdateQuestion::Packages(packages, version))
         } else {
             let text = tr!(i18n::update::AVAILABLE_PAGE, version.as_str(), current.as_str());
             (text, UpdateQuestion::Page(version))
@@ -328,6 +394,25 @@ impl App {
                 }
             }
             UpdateQuestion::Download(version) if yes => self.download_update(forms, cx, version),
+            UpdateQuestion::Packages(packages, version) if yes => {
+                self.install_packages(forms, cx, packages, version)
+            }
+            UpdateQuestion::Restart(packages) if result == DialogResult::Ok => {
+                let args: Vec<String> = std::env::args().skip(1).collect();
+                match update::relaunch(&packages.window, &crate::args::again(&args)) {
+                    // the shell waits for Paxon to end
+                    Ok(()) => {
+                        self.ui.updates.packages_installed = true;
+                        if let Some(main) = cx.find(main_win::FORM) {
+                            cx.close(main, DialogResult::Cancel);
+                        }
+                    }
+                    Err(e) => {
+                        let text = tr!(i18n::update::INSTALL_FAILED, e);
+                        self.ask(forms, cx, "Paxon", &text, &[Button::Ok], no_answer);
+                    }
+                }
+            }
             UpdateQuestion::Install(download) if result == DialogResult::Ok => {
                 let Some(install) = update::install() else { return };
                 match update::apply(install, &download) {
@@ -348,19 +433,53 @@ impl App {
         }
     }
 
+    /// `text` in a progress window, while `version` is downloaded or installed.
+    fn show_update_progress(&mut self, forms: &Forms, cx: &mut Context, version: &str, text: &str) {
+        let window = forms.live_form(progress::FORM, None, cx.fonts()).ok().and_then(|mut d| {
+            crate::controls::set_caption(&mut d, progress::MESSAGE, text);
+            let main = cx.find(main_win::FORM)?;
+            Some(cx.show_owned(main, d))
+        });
+        self.ui.updates.downloading = Some((version.to_string(), window));
+    }
+
+    /// Has the Linux packages of `version` installed in another thread, under a progress
+    /// window; the system asks for the password.
+    fn install_packages(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        packages: Packages,
+        version: String,
+    ) {
+        if self.ui.updates.downloading.is_some() {
+            return;
+        }
+        let text = tr!(i18n::update::INSTALLING, version.as_str());
+        self.show_update_progress(forms, cx, &version, &text);
+        let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
+        let (own, asked) = (packages.clone(), version.clone());
+        let spawned = std::thread::Builder::new().name("update packages".into()).spawn(move || {
+            let result = packages.install(&version);
+            let _ = tx.send(Msg::Installed { packages, version, result });
+            wake();
+        });
+        if let Err(e) = spawned {
+            let result = Err(Failure::Failed(e.to_string()));
+            let _ =
+                self.ui.updates.tx.send(Msg::Installed { packages: own, version: asked, result });
+            (self.wake)();
+        }
+    }
+
     /// Downloads `version` in another thread, under a progress window.
     fn download_update(&mut self, forms: &Forms, cx: &mut Context, version: String) {
         let Some(install) = update::install() else { return };
         if self.ui.updates.downloading.is_some() {
             return;
         }
-        let window = forms.live_form(progress::FORM, None, cx.fonts()).ok().and_then(|mut d| {
-            let text = tr!(i18n::update::DOWNLOADING, version.as_str(), "0 %");
-            crate::controls::set_caption(&mut d, progress::MESSAGE, &text);
-            let main = cx.find(main_win::FORM)?;
-            Some(cx.show_owned(main, d))
-        });
-        self.ui.updates.downloading = Some((version.clone(), window));
+        let text = tr!(i18n::update::DOWNLOADING, version.as_str(), "0 %");
+        self.show_update_progress(forms, cx, &version, &text);
         let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
         let spawned = std::thread::Builder::new().name("update download".into()).spawn(move || {
             let mut shown = 0;

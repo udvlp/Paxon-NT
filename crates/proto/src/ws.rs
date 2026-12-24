@@ -153,13 +153,24 @@ impl<R> WsReader<R> {
     }
 }
 
+/// One read, again when the system breaks it off (EINTR on Unix, as when a program this one has
+/// started ends): the connection is not lost then.
+fn read(input: &mut impl Read, buf: &mut [u8]) -> io::Result<usize> {
+    loop {
+        match input.read(buf) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            done => return done,
+        }
+    }
+}
+
 impl<R: Read> WsReader<R> {
     /// At least `n` bytes in the buffer, read as they come.
     fn fill(&mut self, n: usize) -> io::Result<()> {
         let mut chunk = [0; 16 * 1024];
         while self.buf.len() < n {
             let want = (n - self.buf.len()).min(chunk.len());
-            let got = self.input.read(&mut chunk[..want])?;
+            let got = read(&mut self.input, &mut chunk[..want])?;
             if got == 0 {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
@@ -192,7 +203,7 @@ impl<R: Read> WsReader<R> {
     /// What comes in one read, at most `cap` bytes; none: the end.
     fn read_some(&mut self, cap: usize) -> io::Result<()> {
         let mut chunk = [0; 1024];
-        let got = self.input.read(&mut chunk[..cap.clamp(1, 1024)])?;
+        let got = read(&mut self.input, &mut chunk[..cap.clamp(1, 1024)])?;
         if got == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
@@ -510,6 +521,24 @@ mod tests {
         });
         let client = dial(&addr, std::time::Duration::from_secs(5)).map(|(_, r, w)| (r, w));
         (server.join().unwrap(), client)
+    }
+
+    /// A read the system breaks off is tried again, no end of the connection.
+    #[test]
+    fn an_interrupted_read_goes_on() {
+        struct Broken(io::Cursor<Vec<u8>>, bool);
+        impl Read for Broken {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.1 = !self.1;
+                if self.1 { Err(io::ErrorKind::Interrupted.into()) } else { self.0.read(buf) }
+            }
+        }
+        let mut input = Broken(io::Cursor::new(b"PXNT".to_vec()), false);
+        let mut buf = [0; 3];
+        assert_eq!(read(&mut input, &mut buf).unwrap(), 3);
+        assert_eq!(&buf, b"PXN");
+        assert_eq!(read(&mut input, &mut buf).unwrap(), 1);
+        assert_eq!(read(&mut input, &mut buf).unwrap(), 0);
     }
 
     #[test]

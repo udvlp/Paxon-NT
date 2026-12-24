@@ -72,7 +72,7 @@ mod tests;
 mod textbuffers;
 mod ticker;
 mod ui;
-mod updates;
+pub(crate) mod updates;
 
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
 pub use start::Deps;

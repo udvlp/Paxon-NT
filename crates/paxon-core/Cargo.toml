@@ -26,6 +26,8 @@ transfer.workspace = true
 update.workspace = true
 jiff.workspace = true
 dirs.workspace = true
+# what the installation of the Linux packages says (packages.rs)
+tempname.workspace = true
 getrandom.workspace = true
 serde = { workspace = true, features = ["derive"] }
 toml = "1"

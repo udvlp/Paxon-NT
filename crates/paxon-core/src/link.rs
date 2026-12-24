@@ -293,8 +293,18 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                         return tried;
                     }
                 }
-                // an older core (still running after an update) is stopped, one that is
-                // ending (no longer listening) waited for; then one started
+                // an older core (still running after an update) of the user's service is
+                // restarted by it
+                if crate::service::restart_user_core(info.pid)
+                    && let Some(now) = lock::running(settings)
+                    && now.pid != info.pid
+                    && update::newer(version::RELEASE, &now.program).is_none()
+                {
+                    return open_at(&now.address.to_string(), LOCAL, &now.key);
+                }
+                // another is stopped, one that is ending (no longer listening) waited for; then
+                // one started
+                let info = lock::running(settings).unwrap_or(info);
                 let _ = pull_brake(&info);
                 wait_ended(settings, begun);
                 open_started(program, settings)

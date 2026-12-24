@@ -14,8 +14,9 @@
 //!   Each of these packages holds both programs, the window `paxon` and the core `paxon-core`,
 //!   so that one update replaces both: the installer stops the core's service or waits for the
 //!   core the window started, an AppImage and the app are replaced as a whole.
-//! - Elsewhere (zip, tar.gz, the Linux packages, whose `paxon` needs `paxon-core` of the same
-//!   version, a folder Paxon NT may not write to) the release page has to do.
+//! - The Linux packages are installed by the package manager, which `paxon-core` runs with the
+//!   rights for it (`paxon_core::packages`, `paxon_core::upgrade`, over [`download_files`]).
+//! - Elsewhere (zip, tar.gz, a folder Paxon NT may not write to) the release page has to do.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -458,7 +459,6 @@ pub fn apply(install: &Install, download: &Download) -> Result<(), String> {
 }
 
 fn start(install: &Install, file: &Path) -> Result<(), String> {
-    let pid = std::process::id().to_string();
     match install {
         Install::WindowsSetup => run_elevated(file, "/S /RELAUNCH"),
         Install::AppImage(old) => {
@@ -470,22 +470,14 @@ fn start(install: &Install, file: &Path) -> Result<(), String> {
                 // the new one still starts.
                 let _ = fs::remove_file(old);
             }
-            std::process::Command::new("/bin/sh")
-                .arg("-c")
-                .arg(RELAUNCH_SCRIPT)
-                .arg("sh")
-                .arg(&pid)
-                .arg(&target)
-                .spawn()
-                .map(drop)
-                .map_err(|e| e.to_string())
+            relaunch(&target, &[])
         }
         Install::MacApp(bundle) => {
             let script = file.with_file_name("apply.sh");
             fs::write(&script, MAC_SCRIPT).map_err(|e| e.to_string())?;
             std::process::Command::new("/bin/sh")
                 .arg(&script)
-                .arg(&pid)
+                .arg(std::process::id().to_string())
                 .arg(file)
                 .arg(bundle)
                 .spawn()
@@ -566,8 +558,29 @@ fn replace_file(file: &Path, target: &Path) -> Result<(), String> {
     fs::rename(file, target).map_err(|e| e.to_string())
 }
 
-/// `sh -c RELAUNCH_SCRIPT sh <pid> <program>`: starts the program once the process has ended.
-const RELAUNCH_SCRIPT: &str = r#"while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; exec "$2""#;
+/// Has a shell start `program` with `args` once this process has ended.
+pub fn relaunch(program: &Path, args: &[String]) -> Result<(), String> {
+    relaunch_after(std::process::id(), program, args).map(drop)
+}
+
+fn relaunch_after(
+    pid: u32,
+    program: &Path,
+    args: &[String],
+) -> Result<std::process::Child, String> {
+    std::process::Command::new("/bin/sh")
+        .args(["-c", RELAUNCH_SCRIPT, "sh"])
+        .arg(pid.to_string())
+        .arg(program)
+        .args(args)
+        .spawn()
+        .map_err(|e| e.to_string())
+}
+
+/// `sh -c RELAUNCH_SCRIPT sh <pid> <program> <argument>...`: starts the program with its
+/// arguments once the process has ended.
+const RELAUNCH_SCRIPT: &str =
+    r#"pid=$1; shift; while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done; exec "$@""#;
 
 /// `sh apply.sh <pid> <dmg> <bundle>`: once the process has ended (right away without a pid),
 /// replaces the app bundle by the `Paxon.app` in the disk image and starts it. If anything
@@ -789,6 +802,28 @@ mod tests {
         assert_eq!(fs::read_to_string(app.join("Contents/version")).unwrap(), "new");
         assert!(!dir.join("Applications/Paxon.app.new").exists());
         assert!(!dir.join("Applications/Paxon.app.old").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The program starts with its arguments as they are, once the process has ended.
+    #[cfg(unix)]
+    #[test]
+    fn a_program_is_started_again_with_its_arguments() {
+        let dir = std::env::temp_dir().join(format!("paxon-relaunch-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let (program, told) = (dir.join("again"), dir.join("told"));
+        let body = format!("#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\n", told.display());
+        fs::write(&program, body).unwrap();
+        make_executable(&program).unwrap();
+        let mut running = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let args = ["--config", "/home/u/my settings.toml", "--lang", "$EN"].map(String::from);
+        let mut shell = relaunch_after(running.id(), &program, &args).unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!told.exists(), "started too early");
+        running.kill().unwrap();
+        running.wait().unwrap();
+        assert!(shell.wait().unwrap().success());
+        assert_eq!(fs::read_to_string(&told).unwrap(), args.join("\n") + "\n");
         fs::remove_dir_all(&dir).unwrap();
     }
 
