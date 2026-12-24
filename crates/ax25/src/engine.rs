@@ -258,8 +258,6 @@ struct Core {
     waiting: bool,
     /// How long the timers have rested for that in one go (ms).
     waited: u32,
-    /// The longest I or UI field the transport carries (at most [`MAX_INFO`]).
-    max_info: usize,
 }
 
 /// AX.25 layer 2 of one port: all links of the own calls on it, and the digipeater.

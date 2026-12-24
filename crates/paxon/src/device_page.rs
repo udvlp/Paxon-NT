@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use crate::status_text::StatusText;
 use config::{
     AgwpeSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings,
-    KernelSettings, KissChecksum, Pr430Settings, SoundmodemSettings, TncSettings,
+    KissChecksum, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats};
@@ -30,7 +30,6 @@ use crate::forms::axudp_device::id as axudp;
 use crate::forms::devices::id as dev;
 use crate::forms::flexnet_device::id as flexnet;
 use crate::forms::hostmode_device::id as hostmode;
-use crate::forms::kernel_device::id as kernel;
 use crate::forms::message_box::id as msg_box;
 use crate::forms::pr430_device::id as pr430_form;
 use crate::forms::soundmodem_device::id as soundmodem;
@@ -66,7 +65,6 @@ pub enum DeviceClass {
     Direwolf,
     Hostmode,
     Kiss,
-    Kernel,
     Flexnet,
     Pr430,
     Soundmodem,
@@ -74,7 +72,7 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 11] = [
+    pub const ALL: [DeviceClass; 10] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -82,18 +80,16 @@ impl DeviceClass {
         DeviceClass::Direwolf,
         DeviceClass::Hostmode,
         DeviceClass::Kiss,
-        DeviceClass::Kernel,
         DeviceClass::Flexnet,
         DeviceClass::Pr430,
         DeviceClass::Soundmodem,
     ];
 
     /// Whether the add dialog offers the kind for a core on `system` (as
-    /// [`Hardware::system`] names it): Linux kernel AX.25 only on Linux, FlexNet only on
-    /// Windows, AGWPE if the core knows it (`agwpe`, [`DeviceContext::agwpe`]).
+    /// [`Hardware::system`] names it): FlexNet only on Windows, AGWPE if the core knows it
+    /// (`agwpe`, [`DeviceContext::agwpe`]).
     pub fn offered(self, system: &str, agwpe: bool) -> bool {
         match self {
-            DeviceClass::Kernel => system == "linux",
             DeviceClass::Flexnet => system == "windows",
             DeviceClass::Agwpe => agwpe,
             _ => true,
@@ -112,7 +108,6 @@ impl DeviceClass {
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
-            DeviceKind::Kernel(_) => DeviceClass::Kernel,
             DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
         }
     }
@@ -127,7 +122,6 @@ impl DeviceClass {
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Kiss => "KISS",
-            DeviceClass::Kernel => "Kernel-AX.25",
             DeviceClass::Flexnet => "PC/FlexNet",
             DeviceClass::Pr430 => "PR430",
             DeviceClass::Soundmodem => "Soundmodem",
@@ -144,7 +138,6 @@ impl DeviceClass {
             DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
-            DeviceClass::Kernel => DeviceKind::Kernel(KernelSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet,
             DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
             DeviceClass::Soundmodem => DeviceKind::Soundmodem(SoundmodemSettings::default()),
@@ -160,7 +153,6 @@ impl DeviceClass {
             | DeviceClass::Direwolf => tnc::FORM,
             DeviceClass::Agwpe => agwpe::FORM,
             DeviceClass::Axudp => axudp::FORM,
-            DeviceClass::Kernel => kernel::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
             DeviceClass::Pr430 => pr430_form::FORM,
@@ -574,7 +566,6 @@ impl DevicePage {
             DeviceKind::Direwolf(d) => direwolf_text(d),
             DeviceKind::Agwpe(a) => agwpe_text(a),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
-            DeviceKind::Kernel(k) => k.interface.clone(),
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
             DeviceKind::Axudp(a) => axudp_text(a),
             DeviceKind::Flexnet => String::new(),
@@ -1012,7 +1003,6 @@ fn dialog_of(kind: &DeviceKind) -> &dyn DeviceDialog {
         DeviceKind::Direwolf(d) => d,
         DeviceKind::Agwpe(a) => a,
         DeviceKind::HostmodeSerial(h) => h,
-        DeviceKind::Kernel(k) => k,
         DeviceKind::Soundmodem(s) => s,
         DeviceKind::Flexnet => &FlexnetDialog,
     }
@@ -1028,7 +1018,6 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Direwolf(d) => Some(d),
         DeviceKind::Agwpe(a) => Some(a),
         DeviceKind::HostmodeSerial(h) => Some(h),
-        DeviceKind::Kernel(k) => Some(k),
         DeviceKind::Soundmodem(s) => Some(s),
         DeviceKind::Flexnet => None,
     }
@@ -1057,39 +1046,6 @@ impl DeviceDialog for AxudpSettings {
             read_number(dialog, axudp::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
         self.parameters =
             read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(true));
-    }
-}
-
-/// What the dialog says about an AX.25 interface of the kernel: its call and MTU, and whether
-/// it is down; empty for one that is not there.
-fn interface_info(i: Option<&devices::kernel::Interface>) -> String {
-    use i18n::form::kernel_device as t;
-    let Some(i) = i else { return String::new() };
-    let call = i.call.as_deref().unwrap_or("?");
-    let mtu = i.mtu.map_or_else(|| "?".to_string(), |m| m.to_string());
-    if i.up {
-        i18n::tr!(t::INTERFACE_INFO, call, mtu)
-    } else {
-        i18n::tr!(t::INTERFACE_INFO_DOWN, call, mtu)
-    }
-}
-
-impl DeviceDialog for KernelSettings {
-    fn show(&self, form: &mut Control, shown: &Shown) {
-        let found = &shown.hardware.interfaces;
-        let names: Vec<&str> = found.iter().map(|i| i.name.as_str()).collect();
-        set_caption(form, kernel::STATUS, &shown.status);
-        set_items(form, kernel::INTERFACE, &names, None);
-        set_text(form, kernel::INTERFACE, &self.interface);
-        let info = interface_info(found.iter().find(|i| i.name == self.interface.trim()));
-        set_caption(form, kernel::INTERFACE_INFO, &info);
-        show_ax25(form, &self.parameters, crate::setup::default_ax25_version(false));
-    }
-
-    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
-        self.interface = combo_text(dialog, kernel::INTERFACE).trim().to_string();
-        self.parameters =
-            read_ax25(dialog, &self.parameters, crate::setup::default_ax25_version(false));
     }
 }
 
@@ -1636,7 +1592,6 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Pr430(p) => Some(&p.parameters),
         DeviceKind::Direwolf(d) => Some(&d.parameters),
         DeviceKind::Agwpe(a) => Some(&a.parameters),
-        DeviceKind::Kernel(k) => Some(&k.parameters),
         DeviceKind::Soundmodem(s) => Some(&s.parameters),
         _ => None,
     }
@@ -1655,7 +1610,6 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         (DeviceKind::Flexnet, DeviceKind::Flexnet) => false,
         _ => match (device_spec(old), device_spec(new)) {
             (Some(DeviceSpec::Axudp(a)), Some(DeviceSpec::Axudp(b))) => a.needs_restart(&b),
-            (Some(DeviceSpec::Kernel(a)), Some(DeviceSpec::Kernel(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::Tnc(k, a)), Some(DeviceSpec::Tnc(l, b))) => {
                 k != l || a.needs_restart(&b)
             }
@@ -1797,21 +1751,17 @@ mod device_class_tests {
             "Direwolf",
             "Hostmode",
             "KISS",
-            "Kernel-AX.25",
             "PC/FlexNet",
             "PR430",
             "Soundmodem",
         ];
         assert_eq!(names, all);
-        // the kernel's AX.25 interfaces exist on Linux only, FlexNet on Windows only
+        // FlexNet exists on Windows only
         for system in ["linux", "windows", "macos"] {
-            assert_eq!(DeviceClass::Kernel.offered(system, true), system == "linux");
             assert_eq!(DeviceClass::Flexnet.offered(system, true), system == "windows");
             assert!(!DeviceClass::Agwpe.offered(system, false), "a core of before");
-            let others = DeviceClass::ALL
-                .iter()
-                .filter(|&&c| c != DeviceClass::Kernel && c != DeviceClass::Flexnet);
-            assert!(others.clone().all(|c| c.offered(system, true)));
+            let mut others = DeviceClass::ALL.iter().filter(|&&c| c != DeviceClass::Flexnet);
+            assert!(others.all(|c| c.offered(system, true)));
         }
         // the list of the add dialog is sorted by name
         assert!(names.is_sorted());
@@ -1826,7 +1776,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 8);
+        assert_eq!(forms.len(), 7);
     }
 }
 
@@ -2068,54 +2018,6 @@ mod pr430_tests {
         let mut e = s.clone();
         e.fec = config::SoundmodemFec::Fx25;
         assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
-    }
-
-    /// The kernel dialog keeps the interface as typed (trimmed); another interface opens the
-    /// device again, other layer 2 parameters do not; the call and MTU of the interface are
-    /// shown as the kernel has them.
-    #[test]
-    fn the_kernel_dialog_keeps_the_interface() {
-        let build = crate::forms::by_name(kernel::FORM).expect("form");
-        let mut form = build(i18n::Language::German, &crate::resources::fonts());
-        let mut k = KernelSettings::default();
-        let shown = Shown {
-            class: DeviceClass::Kernel,
-            status: String::new(),
-            state: None,
-            view: None,
-            hardware: &NO_HARDWARE,
-        };
-        k.show(&mut form, &shown);
-        assert!(form.caption().starts_with("Kernel-AX.25"));
-        assert_eq!(combo_text(&form, kernel::INTERFACE), "ax0");
-        set_text(&mut form, kernel::INTERFACE, " bpq0 ");
-        set_text(&mut form, ax25_page::MAX_FRAME, "3");
-        k.read(&form, DeviceClass::Kernel, &NO_HARDWARE);
-        assert_eq!(k.interface, "bpq0");
-        assert_eq!(ax25::Params::parse(&k.parameters).max_frame, 3);
-        let kind = DeviceKind::Kernel(k.clone());
-        let Some(crate::ports::DeviceSpec::Kernel(p)) = crate::setup::device_spec(&kind) else {
-            panic!("no kernel device");
-        };
-        assert_eq!(p.interface, "bpq0");
-        let mut e = k.clone();
-        e.parameters = "O 2".into();
-        assert!(!needs_restart(&kind, &DeviceKind::Kernel(e)));
-        let mut e = k.clone();
-        e.interface = "ax1".into();
-        assert!(needs_restart(&kind, &DeviceKind::Kernel(e)));
-
-        let mut i = devices::kernel::Interface {
-            name: "ax0".into(),
-            call: Some("DB0XYZ-10".into()),
-            mtu: Some(256),
-            up: true,
-        };
-        assert_eq!(interface_info(Some(&i)), "DB0XYZ-10, MTU 256");
-        i.up = false;
-        i.mtu = None;
-        assert_eq!(interface_info(Some(&i)), "DB0XYZ-10, MTU ?, nicht aktiv");
-        assert_eq!(interface_info(None), "");
     }
 
     /// The Direwolf dialog has the start of Direwolf, the other TNCs do not; what is typed

@@ -19,7 +19,6 @@ mod error;
 pub mod fcs;
 pub mod flexnet;
 pub mod hostmode;
-pub mod kernel;
 pub mod kiss;
 pub mod launch;
 pub mod line;
@@ -38,9 +37,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 
 pub use error::{OpenError, StreamError, is_gone};
-pub use status::{
-    AgwpeFault, Detail, DeviceStatus, FlexFault, FlexStart, KernelFault, ResyncStep, StreamFault,
-};
+pub use status::{AgwpeFault, Detail, DeviceStatus, FlexFault, FlexStart, ResyncStep, StreamFault};
 
 /// How long a serial device whose port has gone ([`is_gone`]) or takes nothing waits before it
 /// opens the port again (hostmode, KISS, 6PACK, PR430, AATiS).
@@ -69,12 +66,6 @@ pub enum DeviceEvent {
     Opened { radio_name: String, radio_id: String },
     /// A received frame (AX.25 without FCS).
     Frame(Vec<u8>),
-    /// A frame another program sent on the same channel (a Linux kernel interface): for the
-    /// monitor only.
-    SentByOther(Vec<u8>),
-    /// The longest information field the transport carries (from the MTU of a Linux kernel
-    /// interface); sent before [`DeviceEvent::Opened`].
-    MaxInfo(usize),
     /// The device holds frames handed over until the channel is free (true), or they have gone
     /// out (false); only from devices that do the channel access here.
     Waiting(bool),

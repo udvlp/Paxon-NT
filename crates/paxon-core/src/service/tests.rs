@@ -78,7 +78,7 @@ fn the_system_unit_runs_hardened_under_its_account() {
         "RestartMaxDelaySec=30",
         "WatchdogSec=30",
         "TimeoutStopSec=40",
-        "AmbientCapabilities=CAP_NET_RAW",
+        "CapabilityBoundingSet=",
         "ProtectSystem=strict",
         "ProtectHome=read-only",
         "PrivateTmp=yes",

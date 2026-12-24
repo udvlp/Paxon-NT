@@ -117,14 +117,6 @@ pub(crate) enum Input {
         port: PortId,
         generation: u64,
         frame: Vec<u8>,
-        /// Sent by another program on the channel ([`PortSink::sent_by_other`]).
-        by_other: bool,
-    },
-    /// [`PortSink::max_info`].
-    MaxInfo {
-        port: PortId,
-        generation: u64,
-        n: usize,
     },
     /// [`PortSink::waiting`].
     Waiting {
@@ -189,7 +181,6 @@ impl Input {
     fn of_frame_port(&self) -> Option<(PortId, u64)> {
         match self {
             Input::Frame { port, generation, .. }
-            | Input::MaxInfo { port, generation, .. }
             | Input::Waiting { port, generation, .. }
             | Input::Signal { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
@@ -661,25 +652,14 @@ impl Core {
                 }
                 Err(text) => self.events.push(Event::Message { text }),
             },
-            Input::Frame { port, generation, frame, by_other } => {
+            Input::Frame { port, generation, frame } => {
                 let now = self.time();
                 if let Some(f) = self
                     .port_of(port, generation)
                     .filter(|&pi| self.ports[pi].running)
                     .and_then(|pi| self.ports[pi].frame())
                 {
-                    if by_other {
-                        f.engine.monitor_sent(&frame);
-                    } else {
-                        f.input(&frame, now);
-                    }
-                }
-            }
-            Input::MaxInfo { port, generation, n } => {
-                if let Some(f) =
-                    self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
-                {
-                    f.set_max_info(n);
+                    f.input(&frame, now);
                 }
             }
             Input::Waiting { port, generation, on } => {

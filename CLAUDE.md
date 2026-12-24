@@ -166,8 +166,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
 - `devices` – AXUDP, KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
   TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
-  core; untested with a real server so far), Linux kernel AX.25 interfaces (`kernel`: raw
-  frames through an `AF_PACKET` socket, Linux only; untested on a real interface so far), the soundmodem (`soundmodem`: a TNC kind
+  core; untested with a real server so far), the soundmodem (`soundmodem`: a TNC kind
   whose link is the sound card, samples as 16-bit LE bytes; PTT in `ptt`: RTS/DTR, CM108
   GPIO), hostmode, FlexNet.
   Protocol logic is sans-I/O (`fcs`, `axudp`, `kiss`, `sixpack`, `aatis`, `agwpe`); I/O runs in

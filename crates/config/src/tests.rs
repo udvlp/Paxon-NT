@@ -933,20 +933,15 @@ fn one_bad_value_keeps_the_rest() {
     assert!(matches!(Config::from_toml_tolerant("[general\n"), Err(Error::Parse(_))));
 }
 
-/// A Linux kernel AX.25 device as the settings file holds it; its interface is trimmed.
+/// A device of a kind that is gone (Linux kernel AX.25, up to 4.0.4048) is left out and named;
+/// the others stay.
 #[test]
-fn kernel_device_in_the_file() {
-    let text = "version = 1\n\n[[devices]]\ntype = \"kernel\"\ninterface = \" sp0 \"\n";
-    let c = Config::from_toml(text).unwrap();
-    let DeviceKind::Kernel(k) = &c.devices[0].kind else { panic!("{:?}", c.devices) };
-    assert_eq!(k.parameters, DEFAULT_AX25_PARAMETERS);
-    let mut kind = c.devices[0].kind.clone();
-    kind.normalize();
-    assert_eq!(kind, DeviceKind::Kernel(KernelSettings { interface: "sp0".into(), ..k.clone() }));
-    let mut c2 = Config::default();
-    c2.devices.push(Device::new(DeviceKind::Kernel(KernelSettings::default())));
-    let back = Config::from_toml(&c2.to_toml().unwrap()).unwrap();
-    assert_eq!(back.devices, c2.devices);
+fn a_device_of_a_kind_that_is_gone_is_left_out() {
+    let text = "version = 1\n\n[[devices]]\ntype = \"kernel\"\ninterface = \"ax0\"\n\n\
+                [[devices]]\ntype = \"flexnet\"\n";
+    let l = Config::from_toml_tolerant(text).unwrap();
+    assert_eq!(l.value.devices, [Device::new(DeviceKind::Flexnet)]);
+    assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
 }
 
 /// A soundmodem as the settings file holds it; a mode it does not have becomes 1200 baud, the

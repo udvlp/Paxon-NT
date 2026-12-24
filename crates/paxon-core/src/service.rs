@@ -238,8 +238,7 @@ impl Setup {
         ));
         if self.scope == Scope::System {
             u.push_str(
-                "# kernel AX.25 interfaces (raw frames through an AF_PACKET socket)\n\
-                 AmbientCapabilities=CAP_NET_RAW\nCapabilityBoundingSet=CAP_NET_RAW\n\
+                "CapabilityBoundingSet=\n\
                  NoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=read-only\nPrivateTmp=yes\n",
             );
             // settings elsewhere: the core writes there (settings, state, lock, clients)

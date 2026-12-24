@@ -141,18 +141,6 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   access with its own timing. While the server does not run or does not answer, Paxon NT tries
   to connect every 5 seconds; the status says why. A core on another computer needs a version
   that knows the device as well, and an older window does not show it.
-* **Kernel-AX.25** (Linux only, experimental: not yet tried on a real interface): an AX.25
-  interface of the Linux kernel (`ax0` of `kissattach`, `sp0` of 6pack, `bpq0`, `scc0`, …), so
-  that every radio driver of the kernel serves Paxon NT and other programs (a node, a BBS,
-  `ax25d`) share the radio. Paxon NT exchanges raw frames with the interface through a packet
-  socket; layer 2 runs in Paxon NT as with KISS. The monitor also shows what other programs
-  send on the interface; I fields are cut to the interface's MTU. Needs the kernel module
-  `ax25`, an interface that is set up and the right `CAP_NET_RAW` for the core, which opens
-  the interface: the system service `paxon-core` has it; a core running as a user needs
-  `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (the packages do not set it, and the
-  mounted AppImage cannot have it). Paxon NT's calls must differ from the call of the
-  interface and from those of programs listening on it. While the interface is missing or
-  down, Paxon NT looks for it every 5 seconds.
 * **Soundmodem** (new): the sound card as the modem, with no other
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
@@ -212,8 +200,7 @@ choose: the check for new versions.
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
   hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AGWPE server, an
-  AXUDP remote station, an AX.25 interface of the Linux kernel, or a sound card with a radio
-  interface
+  AXUDP remote station, or a sound card with a radio interface
 * For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
   for `gpg` in `Program Files\GnuPG\bin` and on the path.
 
@@ -369,7 +356,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams, the journal of the consoles |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, Kernel-AX.25, soundmodem, hostmode, FlexNet |
+| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |

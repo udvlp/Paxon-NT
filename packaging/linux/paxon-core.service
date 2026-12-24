@@ -24,9 +24,7 @@ RestartSteps=1
 RestartMaxDelaySec=30
 WatchdogSec=30
 TimeoutStopSec=40
-# kernel AX.25 interfaces (raw frames through an AF_PACKET socket)
-AmbientCapabilities=CAP_NET_RAW
-CapabilityBoundingSet=CAP_NET_RAW
+CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only

@@ -479,11 +479,6 @@ export type DeviceKind =
 	 * runs AX.25
 	 */
 	| ({ type: 'agwpe' } & AgwpeSettings)
-	/**
-	 * An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
-	 * packet socket; Paxon runs AX.25
-	 */
-	| ({ type: 'kernel' } & KernelSettings)
 	/** The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25 */
 	| ({ type: 'soundmodem' } & SoundmodemSettings);
 
@@ -921,14 +916,6 @@ export interface AgwpeSettings {
 	user?: string;
 	/** Password of the user (the interface sends it as it is) */
 	password?: string;
-	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
-	parameters?: string;
-}
-
-/** An AX.25 interface of the Linux kernel. */
-export interface KernelSettings {
-	/** The name of the interface, default "ax0" */
-	interface?: string;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
 	parameters?: string;
 }
@@ -1678,7 +1665,11 @@ export interface Hardware {
 	/** Sound cards for recording and playing (the soundmodem). */
 	sound_inputs: string[];
 	sound_outputs: string[];
-	/** AX.25 interfaces of the Linux kernel. */
+	/**
+	 * Always empty: the AX.25 interfaces of the Linux kernel, for a device there was up to
+	 * 4.0.4048. A window or an app of protocol version 2 does not read the message without
+	 * it; it goes with the next version.
+	 */
 	interfaces: Interface[];
 	/**
 	 * The operating system of the core's computer as Rust names it
@@ -1852,7 +1843,7 @@ export interface HeardSignal {
 	quality: number;
 }
 
-/** An AX.25 interface of the kernel. */
+/** An AX.25 interface of the Linux kernel (`Hardware::interfaces`). */
 export interface Interface {
 	/** "ax0" */
 	name: string;

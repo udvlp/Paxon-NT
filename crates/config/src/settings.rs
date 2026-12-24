@@ -648,9 +648,6 @@ pub enum DeviceKind {
     /// The AGW Packet Engine or another program with its TCP interface, raw frames; Paxon
     /// runs AX.25
     Agwpe(AgwpeSettings),
-    /// An AX.25 interface of the Linux kernel ("ax0" of kissattach), raw frames through a
-    /// packet socket; Paxon runs AX.25
-    Kernel(KernelSettings),
     /// The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25
     Soundmodem(SoundmodemSettings),
 }
@@ -730,7 +727,6 @@ impl DeviceKind {
                     p.power = 0;
                 }
             }
-            DeviceKind::Kernel(k) => k.interface = k.interface.trim().to_string(),
             DeviceKind::Soundmodem(s) => {
                 if !SOUNDMODEM_MODES.contains(&s.baudrate) {
                     s.baudrate = SoundmodemSettings::default().baudrate;
@@ -981,22 +977,6 @@ impl Default for AgwpeSettings {
             password: String::new(),
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
-    }
-}
-
-/// An AX.25 interface of the Linux kernel.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct KernelSettings {
-    /// The name of the interface, default "ax0"
-    pub interface: String,
-    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
-    pub parameters: String,
-}
-
-impl Default for KernelSettings {
-    fn default() -> Self {
-        KernelSettings { interface: "ax0".into(), parameters: DEFAULT_AX25_PARAMETERS.into() }
     }
 }
 

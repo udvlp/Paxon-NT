@@ -23,8 +23,6 @@ pub(crate) struct FrameLayer {
     service_at: Option<Instant>,
     /// The transport has been told that a DAMA master controls the channel.
     dama: bool,
-    /// The longest information field the transport carries ([`Self::set_max_info`]).
-    max_info: usize,
 }
 
 /// The link state as bits of [`LinkStatus::state`].
@@ -79,13 +77,7 @@ impl FrameLayer {
         engine.set_own_calls(&own_calls(&settings.my_calls));
         // the list of the stations heard takes all frames, whatever the monitor shows
         engine.set_monitoring(true);
-        FrameLayer {
-            transport: None,
-            engine,
-            service_at: None,
-            dama: false,
-            max_info: ax25::MAX_INFO,
-        }
+        FrameLayer { transport: None, engine, service_at: None, dama: false }
     }
 
     /// The transport has been opened.
@@ -100,20 +92,12 @@ impl FrameLayer {
     pub fn lost(&mut self, settings: &Settings) {
         let params = *self.engine.params();
         let transport = self.transport.take();
-        let (dama, max_info) = (self.dama, self.max_info);
+        let dama = self.dama;
         *self = FrameLayer::new(params, settings);
-        self.set_max_info(max_info);
         self.transport = transport;
         if dama && let Some(t) = &mut self.transport {
             t.set_dama(false);
         }
-    }
-
-    /// The longest information field the transport carries, also after the engine starts
-    /// afresh ([`Self::lost`]).
-    pub fn set_max_info(&mut self, n: usize) {
-        self.max_info = n;
-        self.engine.set_max_info(n);
     }
 
     /// The transport waits for the channel with frames of the engine, or no longer.

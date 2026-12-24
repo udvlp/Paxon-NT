@@ -113,29 +113,7 @@ pub struct PortSink {
 impl PortSink {
     /// A received frame (AX.25 without FCS). False when the core has ended.
     pub fn frame(&self, frame: Vec<u8>) -> bool {
-        self.put(Input::Frame {
-            port: self.port,
-            generation: self.generation,
-            frame,
-            by_other: false,
-        })
-    }
-
-    /// A frame another program sent on the channel of the port (a Linux interface the kernel
-    /// and other programs share): only monitored. False when the core has ended.
-    pub fn sent_by_other(&self, frame: Vec<u8>) -> bool {
-        self.put(Input::Frame {
-            port: self.port,
-            generation: self.generation,
-            frame,
-            by_other: true,
-        })
-    }
-
-    /// The longest information field the transport carries (a Linux interface with a small
-    /// MTU): layer 2 sends no longer I and UI fields. False when the core has ended.
-    pub fn max_info(&self, n: usize) -> bool {
-        self.put(Input::MaxInfo { port: self.port, generation: self.generation, n })
+        self.put(Input::Frame { port: self.port, generation: self.generation, frame })
     }
 
     /// The transport holds frames sent until the channel is free (true), or they have gone out

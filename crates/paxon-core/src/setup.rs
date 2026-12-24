@@ -7,7 +7,6 @@ use config::{Config, DeviceKind};
 use devices::axudp::AxudpParams;
 use devices::flexnet::FlexnetDevice;
 use devices::hostmode::{HostmodeDevice, HostmodeParams};
-use devices::kernel::KernelParams;
 use devices::kiss::mode::KissMode;
 use devices::tnc::{TncKind, TncParams};
 use paxcore::{ChannelNo, LinkDevice, LinkOpener, LinkParams, MyCall, PortId, SavedLink, Settings};
@@ -461,7 +460,6 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         ),
         DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
         DeviceKind::Agwpe(a) => (&a.parameters, AirTime::Learn),
-        DeviceKind::Kernel(k) => (&k.parameters, AirTime::Learn),
         DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
         _ => return None,
     };
@@ -572,10 +570,6 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 ..TncParams::default()
             }),
         )),
-        DeviceKind::Kernel(k) => Some(DeviceSpec::Kernel(KernelParams {
-            interface: k.interface.trim().to_string(),
-            ax25: k.parameters.clone(),
-        })),
         DeviceKind::Soundmodem(s) => {
             use devices::ptt::{PttKind, PttParams};
             let kind = match s.ptt {

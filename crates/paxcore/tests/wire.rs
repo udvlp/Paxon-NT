@@ -9,10 +9,10 @@ use paxcore::RadioId;
 use paxcore::{
     Beacon, BeaconState, BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command,
     ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware,
-    IncomingConnect, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase, LinkStats,
-    LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RequestId,
-    SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent, Station,
-    StationType, TransferProgress,
+    IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase,
+    LinkStats, LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts,
+    RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent,
+    Station, StationType, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -527,7 +527,7 @@ fn events() -> Vec<Event> {
         modems: vec!["AS607".into()],
         sound_inputs: vec!["Mikrofon".into()],
         sound_outputs: Vec::new(),
-        interfaces: vec![devices::kernel::Interface {
+        interfaces: vec![Interface {
             name: "ax0".into(),
             call: Some("DB0XYZ-10".into()),
             mtu: Some(256),

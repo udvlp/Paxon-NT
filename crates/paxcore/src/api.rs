@@ -287,13 +287,26 @@ pub struct Hardware {
     /// Sound cards for recording and playing (the soundmodem).
     pub sound_inputs: Vec<String>,
     pub sound_outputs: Vec<String>,
-    /// AX.25 interfaces of the Linux kernel.
-    pub interfaces: Vec<devices::kernel::Interface>,
+    /// Always empty: the AX.25 interfaces of the Linux kernel, for a device there was up to
+    /// 4.0.4048. A window or an app of protocol version 2 does not read the message without
+    /// it; it goes with the next version.
+    pub interfaces: Vec<Interface>,
     /// The operating system of the core's computer as Rust names it
     /// (`std::env::consts::OS`: "windows", "linux", "macos"): which kinds of device it can
     /// run and how it names serial ports. Empty: a core of before that did not tell it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
+}
+
+/// An AX.25 interface of the Linux kernel ([`Hardware::interfaces`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Interface {
+    /// "ax0"
+    pub name: String,
+    /// Its call ("DB0XYZ-10"); `None` if it cannot be read.
+    pub call: Option<String>,
+    pub mtu: Option<usize>,
+    pub up: bool,
 }
 
 /// Names a command the asker waits for an answer to ([`Command::Connect`],

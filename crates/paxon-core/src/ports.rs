@@ -11,11 +11,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use devices::axudp::{AxudpDevice, AxudpParams};
-use devices::kernel::{KernelDevice, KernelParams};
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{
-    AgwpeFault, Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, KernelFault,
-    ResyncStep, StreamFault,
+    AgwpeFault, Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, ResyncStep,
+    StreamFault,
 };
 use paxcore::{
     BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, Port, PortError, PortInfo, PortSink,
@@ -32,7 +31,6 @@ const OPEN_WAIT: Duration = Duration::from_secs(2);
 pub enum DeviceSpec {
     Axudp(AxudpParams),
     Tnc(TncKind, Box<TncParams>),
-    Kernel(KernelParams),
 }
 
 impl DeviceSpec {
@@ -47,9 +45,6 @@ impl DeviceSpec {
                 id: p.radio_id(*k),
                 ready_text: p.ready_text_for(*k),
             },
-            DeviceSpec::Kernel(p) => {
-                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
-            }
         }
     }
 
@@ -58,7 +53,6 @@ impl DeviceSpec {
         match self {
             DeviceSpec::Axudp(p) => &p.ax25,
             DeviceSpec::Tnc(_, p) => &p.ax25,
-            DeviceSpec::Kernel(p) => &p.ax25,
         }
     }
 
@@ -66,7 +60,6 @@ impl DeviceSpec {
         match self {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
             DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, TncParams::clone(p), events)),
-            DeviceSpec::Kernel(p) => Box::new(KernelDevice::open(p.clone(), events)),
         }
     }
 }
@@ -94,9 +87,7 @@ impl DeviceFactory for Devices {
             modems: devices::aatis::list_modems(),
             sound_inputs: devices::soundmodem::input_devices(),
             sound_outputs: devices::soundmodem::output_devices(),
-            interfaces: devices::kernel::interfaces(std::path::Path::new(
-                devices::kernel::SYS_CLASS_NET,
-            )),
+            interfaces: Vec::new(),
             system: std::env::consts::OS.into(),
         }
     }
@@ -206,15 +197,6 @@ pub fn detail_text(detail: &Detail) -> String {
             FlexFault::Helper(t) => tr!(D::FLEX_HELPER, t.as_str()),
             FlexFault::Other(t) => t.clone(),
         },
-        Detail::Kernel(f) => match f {
-            KernelFault::NotLinux => tr!(D::KERNEL_NOT_LINUX).to_string(),
-            KernelFault::NoInterface => tr!(D::KERNEL_NO_INTERFACE).to_string(),
-            KernelFault::NotFound(i) => tr!(D::KERNEL_NOT_FOUND, i.as_str()),
-            KernelFault::NotAx25(i) => tr!(D::KERNEL_NOT_AX25, i.as_str()),
-            KernelFault::Down(i) => tr!(D::KERNEL_DOWN, i.as_str()),
-            KernelFault::NoPermission(exe) => tr!(D::KERNEL_NO_PERMISSION, exe.as_str()),
-            KernelFault::Other(t) => t.clone(),
-        },
     }
 }
 
@@ -223,8 +205,6 @@ pub fn detail_text(detail: &Detail) -> String {
 fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     match event {
         DeviceEvent::Frame(f) => sink.frame(f),
-        DeviceEvent::SentByOther(f) => sink.sent_by_other(f),
-        DeviceEvent::MaxInfo(n) => sink.max_info(n),
         DeviceEvent::Waiting(on) => sink.waiting(on),
         DeviceEvent::Signal(s) => sink.signal(s),
         DeviceEvent::Status { status, detail } => match status {
@@ -298,12 +278,6 @@ impl Port for DevicePort {
                     DeviceEvent::Debug(t) => crate::log::error(&t),
                     DeviceEvent::Frame(f) => {
                         sink.frame(f);
-                    }
-                    DeviceEvent::SentByOther(f) => {
-                        sink.sent_by_other(f);
-                    }
-                    DeviceEvent::MaxInfo(n) => {
-                        sink.max_info(n);
                     }
                     DeviceEvent::Waiting(on) => {
                         sink.waiting(on);

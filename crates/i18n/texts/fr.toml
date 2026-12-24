@@ -165,12 +165,6 @@ port-shared = "{0}\u00A0: utilisé par un autre périphérique avec d'autres par
 agwpe-no-answer = "Le serveur ne répond pas (vérifier l'utilisateur et le mot de passe)"
 agwpe-no-radio-port = "Le serveur n'a pas de port radio {}"
 agwpe-no-server = "Ce n'est pas un serveur AGWPE (vérifier le port TCP)"
-kernel-not-linux = "Kernel-AX.25 n'existe que sous Linux"
-kernel-no-interface = "Aucune interface saisie"
-kernel-not-found = "Interface {} introuvable"
-kernel-not-ax25 = "{} n'est pas une interface AX.25"
-kernel-down = "L'interface {} est inactive"
-kernel-no-permission = "Pas d'autorisation pour les sockets bruts (setcap cap_net_raw+ep {})"
 sound-none = "Cette version de Paxon ne peut pas utiliser de carte son"
 sound-not-found = "Périphérique audio {} introuvable"
 signal = "{0} dB, {1} trames, {2} endommagées"
@@ -737,25 +731,6 @@ cancel = "Annuler"
 
 [form.info]
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Francfort, Allemagne"
-
-[form.kernel_device]
-title = "Propriétés Kernel-AX.25"
-device-page = "Noyau Linux"
-status = "Statut"
-interface-label = "&Interface AX.25"
-interface-info-down = "{0}, MTU {1}, inactive"
-hint = "Paxon échange les trames avec l'interface par un socket brut ; la couche 2 reste celle de Paxon. Paxon a besoin pour cela du droit CAP_NET_RAW (setcap cap_net_raw+ep sur le programme). Les indicatifs de Paxon doivent différer de l'indicatif de l'interface et de ceux des autres programmes sur l'interface."
-rtt-label = "RTT &initial (ms)"
-tries-label = "&Essais (0 = illimité)"
-min-outage-label = "Rupture de liaison au plus &tôt après (s)"
-t2-label = "Délai d'a&cquittement T2 (ms)"
-t3-label = "Contrôle de &liaison T3 (s, 0 = arrêt)"
-i-poll-label = "&Poll avec trame I sous (octets)"
-max-links-label = "Liaisons au plu&s"
-ui-poll = "Trames &UI avec poll"
-version-label = "&Version AX.25"
-max-frame-ext-label = "Maxframe en modulo &128 (1-127)"
-cancel = "Annuler"
 
 [form.languages]
 also-core = "Aussi pour les textes aux stations"

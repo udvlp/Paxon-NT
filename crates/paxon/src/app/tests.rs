@@ -252,14 +252,11 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
     }
 }
 
-/// The kinds of device the add dialog offers for a core on `system`: Linux kernel AX.25 on
-/// Linux only, FlexNet on Windows only.
+/// The kinds of device the add dialog offers for a core on `system`: FlexNet on Windows only.
 fn kinds_on(system: &str) -> Vec<String> {
-    let kernel: &[&str] = if system == "linux" { &["Kernel-AX.25"] } else { &[] };
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
         &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
-        kernel,
         flexnet,
         &["PR430", "Soundmodem"],
     ]
