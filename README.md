@@ -113,7 +113,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
   access (p-persistence with the TNC's DCD). 6PACK works as the FlexNet driver `6pack.dll`:
   a device serves one TNC of a ring of up to seven on the port (its number where KISS has
-  its port), and the device status calibrates it (context menu). For several TNCs of a ring,
+  its port), and the context menu of the device list calibrates it. For several TNCs of a ring,
   such as the two modems of a TNC3S, or several ports of a multi-port KISS TNC, add one device
   each on the same serial port with its own number; they share the port (with the baud rate
   and handshake of the device that opened it first) and each is a port of its own when
@@ -133,7 +133,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **PR430** over a serial port: the 70 cm transceiver with its 6PACK modem, as the
   FlexNet driver `pr430.dll` drives it. Paxon NT sets frequency, shift, mode (9600 baud FSK,
   1200 baud AFSK) and transmit power from the device settings and shows the transceiver's
-  frequency and mode in the status; the device status calibrates it (context menu). The
+  frequency and mode in the status; the context menu of the device list calibrates it. The
   Quansheng UV-K5 V3 with its 6PACK firmware is driven the same way, on 2 m too.
 * **Direwolf**, the software TNC (sound card modem), over TCP with KISS: computer and KISS TCP
   port (default `localhost:8001`), the KISS port is Direwolf's radio channel. Layer 2 runs in
@@ -167,7 +167,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   as IL2P (with or without its CRC; only IL2P stations read it); received, all of them are
   understood at once. The page Reception of its settings shows the level of the recording
   while the device runs (too low, good, overdriven), whether the channel is busy, the frames
-  received, corrected and damaged, and level and quality of the last one; the device status
+  received, corrected and damaged, and level and quality of the last one; the device list
   shows them in short. Written for Paxon NT from the published descriptions and
   specifications (MIT); no code of Dire Wolf or its ports.
 
@@ -181,8 +181,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   service; macOS asks once whether Paxon may show them.)
 * The system's window frame; at the right end of the menu bar the core switcher (the core the
   window works with, by name: this computer's or one on another computer, connected or lost; a
-  click opens the list of cores) and the devices' symbol (all ready or not; a click opens the
-  device status)
+  click opens the list of cores) and the devices' symbol (all ready or not; a click opens
+  Settings › Devices)
 * New versions: offered when they appear, and installed with one click (see below)
 
 ## New versions and privacy

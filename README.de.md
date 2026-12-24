@@ -121,8 +121,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC). 6PACK arbeitet wie der FlexNet-Treiber
   `6pack.dll`: Ein Gerät bedient einen TNC eines Rings von bis zu sieben an der Schnittstelle
-  (seine Nummer steht, wo KISS seinen Port hat), und der Gerätestatus kalibriert ihn
-  (Kontextmenü). Für mehrere TNCs eines Rings, etwa die beiden Modems eines TNC3S, oder
+  (seine Nummer steht, wo KISS seinen Port hat), und das Kontextmenü der Geräteliste
+  kalibriert ihn. Für mehrere TNCs eines Rings, etwa die beiden Modems eines TNC3S, oder
   mehrere Ports eines Mehrport-KISS-TNC legt man je ein Gerät an derselben seriellen
   Schnittstelle mit eigener Nummer an; sie teilen sich die Schnittstelle (mit Baudrate und
   Handshake des Geräts, das sie zuerst geöffnet hat) und sind beim Connect je ein eigener Port.
@@ -144,8 +144,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * **PR430** über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem
   6PACK-Modem, so angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz,
   Ablage, Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den
-  Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status; der
-  Gerätestatus kalibriert ihn (Kontextmenü). Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware
+  Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status; das
+  Kontextmenü der Geräteliste kalibriert ihn. Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware
   wird genauso angesteuert, auch auf 2 m.
 * **Direwolf**, das Soundkarten-Modem in Software, über TCP mit KISS: Rechner und KISS-TCP-Port
   (vorgegeben `localhost:8001`), der KISS-Port ist Direwolfs Funkkanal. Layer 2 läuft in Paxon
@@ -183,7 +183,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   IL2P-Stationen lesen es); empfangen werden alle drei zugleich verstanden. Die Seite
   „Empfang“ seiner Einstellungen zeigt bei laufendem Gerät den Aufnahmepegel (zu leise, gut,
   übersteuert), ob der Kanal belegt ist, die empfangenen, korrigierten und beschädigten Frames
-  sowie Pegel und Güte des letzten; der Gerätestatus zeigt sie in Kurzform. Für Paxon NT nach
+  sowie Pegel und Güte des letzten; die Geräteliste zeigt sie in Kurzform. Für Paxon NT nach
   den veröffentlichten Beschreibungen und Spezifikationen geschrieben (MIT); kein Code von
   Dire Wolf oder seinen Portierungen.
 
@@ -199,7 +199,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Der Fensterrahmen des Systems; am rechten Ende der Menüzeile der Core-Umschalter (der Core,
   mit dem das Fenster arbeitet, mit Namen: der dieses Rechners oder einer auf einem anderen,
   verbunden oder verloren; ein Klick öffnet die Liste der Cores) und das Symbol der Geräte
-  (alle bereit oder nicht; ein Klick öffnet den Gerätestatus)
+  (alle bereit oder nicht; ein Klick öffnet Einstellungen › Geräte)
 * Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
 
 ## Neue Versionen und Datenschutz

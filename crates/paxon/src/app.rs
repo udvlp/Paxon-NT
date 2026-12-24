@@ -41,7 +41,6 @@ mod core_state;
 mod core_switch;
 mod core_switcher;
 pub(crate) mod core_update;
-mod device_status;
 mod dialogs;
 mod dragdrop;
 mod exit_ask;

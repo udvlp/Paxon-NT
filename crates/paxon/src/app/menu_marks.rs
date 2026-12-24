@@ -1,5 +1,5 @@
 //! The marks at the right end of the main window's menu bar: the radio ports (all ready or
-//! not; a click opens View › Device status) and the core switcher (the core on this computer
+//! not; a click opens the settings on the devices' page) and the core switcher (the core on this computer
 //! or another with its name, connected, connecting again or being switched; its list in
 //! `core_switcher.rs`).
 
@@ -67,14 +67,18 @@ pub(super) fn show_core_switching(root: &mut Control) {
     });
 }
 
-/// The ports of the devices: whether one is not ready, each with its state; none without
-/// ports.
+/// The ports of the devices: whether one is not ready, each with its state; without ports the
+/// symbol has no dot.
 pub(super) fn show_ports<'a>(root: &mut Control, states: impl Iterator<Item = &'a PortState>) {
     use i18n::main as t;
     let states: Vec<&PortState> = states.collect();
     let ready = states.iter().all(|s| s.status == DeviceStatus::Ready);
     // the short hint before "|", then a line for each port
-    let head = if ready { t::HINT_READY } else { t::HINT_NOT_READY };
+    let (head, tone) = match ready {
+        _ if states.is_empty() => (t::HINT_NO_DEVICES, Tone::None),
+        true => (t::HINT_READY, Tone::Good),
+        false => (t::HINT_NOT_READY, Tone::Bad),
+    };
     let mut hint = head.text().split('|').next().unwrap_or_default().to_string();
     for s in &states {
         hint.push('\r');
@@ -84,10 +88,9 @@ pub(super) fn show_ports<'a>(root: &mut Control, states: impl Iterator<Item = &'
         }
     }
     with_item(root, main_win::PORTS_ITEM, |item| {
-        item.visible = !states.is_empty();
         item.hint = hint;
         if let Some(m) = &mut item.mark {
-            m.tone = if ready { Tone::Good } else { Tone::Bad };
+            m.tone = tone;
         }
     });
 }

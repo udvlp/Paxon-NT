@@ -64,8 +64,7 @@ impl Ports {
         self.devices.iter().position(|&p| p == port)
     }
 
-    /// The ports of the devices for the settings and the device status window; `agwpe`: the
-    /// core drives AGWPE devices.
+    /// The ports of the devices for the settings; `agwpe`: the core drives AGWPE devices.
     pub(super) fn device_context(&self, agwpe: bool) -> DeviceContext {
         DeviceContext {
             ports: self.devices.clone(),

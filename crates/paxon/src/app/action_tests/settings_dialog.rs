@@ -269,8 +269,8 @@ fn another_language_at_once() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     let main = r.main;
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    let ds = r.form(link_inspector::FORM);
     r.click(main, main_win::SETTINGS);
     let s = r.form(settings::FORM);
     // the user's changes: a page, a typed value, a choice, the window's place
@@ -288,7 +288,7 @@ fn another_language_at_once() {
         let list = r.root(l).find_list_mut(languages::LANGUAGE_LIST).unwrap();
         widgets::lists::select_row(list, Some(row));
         r.close(l, DialogResult::Ok);
-        let open = [main_win::FORM, dev_status::FORM, settings::FORM];
+        let open = [main_win::FORM, link_inspector::FORM, settings::FORM];
         assert_eq!(r.h.names(), open, "no restart dialog");
         assert_eq!(i18n::language(), lang);
         // the main window
@@ -300,7 +300,7 @@ fn another_language_at_once() {
             crate::status_text::StatusText::text(paxcore::ConnStatus::Disconnected)
         );
         // a window beside it
-        assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(lang));
+        assert_eq!(r.root(ds).caption(), i18n::form::link_inspector::TITLE.text_in(lang));
         // the dialog: the form's texts and those the program filled in
         assert_eq!(r.root(s).caption(), i18n::form::settings::TITLE.text_in(lang));
         let label = r.root(s).find(general::CHANNELS_LABEL).unwrap().caption().to_string();
@@ -319,11 +319,11 @@ fn another_language_at_once() {
         assert_eq!(ui::text(root, texts::TEXT), greeting);
     }
     // forms opened now come in the language
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    assert!(r.h.find(dev_status::FORM).is_none());
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
-    assert_eq!(r.root(ds).caption(), i18n::form::device_status::TITLE.text_in(English));
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    assert!(r.h.find(link_inspector::FORM).is_none());
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    let ds = r.form(link_inspector::FORM);
+    assert_eq!(r.root(ds).caption(), i18n::form::link_inspector::TITLE.text_in(English));
     // OK keeps the greeting the program's: it follows the language
     r.press(s, settings::OK);
     assert_eq!(r.app.config.texts.greeting, None);

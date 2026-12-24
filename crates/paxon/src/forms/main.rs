@@ -21,7 +21,7 @@ pub mod id {
     pub const CONNECT: &str = "connect";
     pub const DISCONNECT: &str = "disconnect";
     pub const BEACON: &str = "beacon";
-    pub const DEVICE_STATUS: &str = "device_status";
+    pub const DEVICE_SETTINGS: &str = "device_settings";
     pub const CLEAR_CONSOLE: &str = "clear_console";
     pub const COPY: &str = "copy";
     pub const CUT: &str = "cut";
@@ -138,7 +138,6 @@ pub mod id {
     pub const RECORD_MONITOR_ITEM: &str = "record_monitor_item";
     pub const BACKUP_ITEM: &str = "backup_item";
     pub const VIEW_MENU: &str = "view_menu";
-    pub const DEVICE_STATUS_ITEM: &str = "device_status_item";
     pub const TOOLBAR_MENU: &str = "toolbar_menu";
     pub const TOOLBAR_NO_TEXT_ITEM: &str = "toolbar_no_text_item";
     pub const TOOLBAR_TEXT_RIGHT_ITEM: &str = "toolbar_text_right_item";
@@ -165,7 +164,8 @@ pub mod id {
     pub const PROGRESS: &str = "progress";
     pub const PROGRESS_TEXT: &str = "progress_text";
     /// The radio ports right of the core switcher, at the end of the menu bar (not in
-    /// Paxon 3): whether all are ready; a click opens View › Device status.
+    /// Paxon 3): whether all are ready; a click opens the settings on the
+    /// devices' page.
     pub const PORTS_ITEM: &str = "ports_item";
     /// Left of the core switcher while a beacon repeats: a click opens Connection › Beacon.
     pub const BEACON_MARK: &str = "beacon_mark";
@@ -200,6 +200,8 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    // the devices' symbol before the core has told any
+    let no_devices = tr(i18n::main::HINT_NO_DEVICES).trim_end_matches('|').to_string();
     let column = |caption, width| Column { caption: tr(caption), width, ..Default::default() };
     let heard = ctl(
         id::HEARD,
@@ -249,7 +251,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     image_index: Some(1),
                     ..action(id::DISCONNECT, tr(t::DISCONNECT))
                 },
-                action(id::DEVICE_STATUS, tr(t::DEVICE_STATUS)),
+                action(id::DEVICE_SETTINGS, tr(i18n::form::devices::TITLE)),
                 action(id::CLEAR_CONSOLE, tr(t::CLEAR_CONSOLE)),
                 Action {
                     shortcut: ctrl(b'C'),
@@ -735,10 +737,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         MenuItem {
                             submenu: Some(vec![
                                 MenuItem {
-                                    action: Some(id::DEVICE_STATUS.into()),
-                                    ..item(id::DEVICE_STATUS_ITEM, tr(t::DEVICE_STATUS))
-                                },
-                                MenuItem {
                                     action: Some(id::LINK_INSPECTOR.into()),
                                     ..item(id::LINK_INSPECTOR_ITEM, tr(t::LINK_INSPECTOR))
                                 },
@@ -855,9 +853,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..item(id::CORE_MENU, String::new())
                         },
                         MenuItem {
-                            visible: false,
                             right: true,
-                            action: Some(id::DEVICE_STATUS.into()),
+                            action: Some(id::DEVICE_SETTINGS.into()),
+                            hint: no_devices,
                             mark: Some(StatusMark {
                                 symbol: Symbol::Antenna,
                                 ..Default::default()

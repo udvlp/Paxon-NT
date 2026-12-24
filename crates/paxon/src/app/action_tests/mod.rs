@@ -10,7 +10,7 @@ mod connect_dialog;
 mod core_connection;
 mod core_files;
 mod core_update;
-mod device_status;
+mod device_page;
 mod main_window;
 mod notes;
 mod remote_access;

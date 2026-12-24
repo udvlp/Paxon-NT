@@ -264,10 +264,6 @@ fn imports_every_group() {
     assert_eq!((w.x, w.y, w.width, w.height), (Some(-256), Some(16), Some(1024), Some(768)));
     assert_eq!(w.state, WindowState::Maximized);
     assert_eq!((w.input_height, w.monitor_height), (80, 64));
-    assert_eq!(
-        c.run.windows.device_status,
-        Position { x: Some(100), y: Some(200), ..Position::default() }
-    );
 
     let h = &c.run.history;
     assert_eq!(h.own_callsigns, vec!["DL1ABC", "DL1ABC-1"]);
@@ -704,8 +700,8 @@ fn templates_of_another_version_get_the_missing_built_in_ones() {
 const FORMAT_0_FILE: &str = include_str!("../testdata/paxon-format0.toml");
 
 /// Existing settings files load as before; writing them again adds the version and the
-/// settings added since (with their defaults), drops those removed since (`high_color`) and
-/// changes nothing else.
+/// settings added since (with their defaults), drops those removed since (`high_color`, the
+/// place of the device status window) and changes nothing else.
 #[test]
 fn a_file_without_version_is_written_back_with_the_version_only() {
     assert!(!FORMAT_0_FILE.contains('\r'), "the file has LF line ends");
@@ -719,6 +715,7 @@ fn a_file_without_version_is_written_back_with_the_version_only() {
             1,
         )
         .replacen("[extended]\nhigh_color = false\n\n", "", 1)
+        .replacen("[windows.device_status]\nx = 100\ny = 200\n\n", "", 1)
         .replacen(
             "port = false\nui_",
             "port = false\nfilter_calls = \"\"\nfilter_port = \"\"\nui_",

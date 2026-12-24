@@ -53,7 +53,8 @@ pub(crate) enum MainAction {
     Find,
     FindNext,
     ClearConsole,
-    DeviceStatus,
+    /// The settings on the devices' page (the devices' symbol in the menu bar).
+    DeviceSettings,
     /// View, the link inspector (not in Paxon 3).
     LinkInspector,
     /// View, a connection of others read along (not in Paxon 3), and that of the frame at the
@@ -110,7 +111,7 @@ impl MainAction {
         MainAction::Find,
         MainAction::FindNext,
         MainAction::ClearConsole,
-        MainAction::DeviceStatus,
+        MainAction::DeviceSettings,
         MainAction::LinkInspector,
         MainAction::FollowConnection,
         MainAction::FollowThis,
@@ -163,7 +164,7 @@ impl MainAction {
             MainAction::Find => main_win::FIND,
             MainAction::FindNext => main_win::FIND_NEXT,
             MainAction::ClearConsole => main_win::CLEAR_CONSOLE,
-            MainAction::DeviceStatus => main_win::DEVICE_STATUS,
+            MainAction::DeviceSettings => main_win::DEVICE_SETTINGS,
             MainAction::LinkInspector => main_win::LINK_INSPECTOR,
             MainAction::FollowConnection => main_win::FOLLOW_CONNECTION,
             MainAction::FollowThis => main_win::FOLLOW_THIS,
@@ -227,8 +228,6 @@ pub(crate) struct ChannelFacts {
     pub default_echo: bool,
     /// The channel is written to a file ("Mitschreiben").
     pub logging: bool,
-    /// The device status window is open.
-    pub device_status: bool,
     /// The link inspector is open.
     pub link_inspector: bool,
     /// The window that reads along a connection is open.
@@ -249,7 +248,6 @@ pub(crate) struct ActionStates {
     pub charset: paxcore::Charset,
     /// Changeover, break-in and their menu.
     pub pactor_enabled: bool,
-    pub device_status_checked: bool,
     pub link_inspector_checked: bool,
     pub follow_checked: bool,
 }
@@ -272,7 +270,6 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         charset_enabled: f.connection,
         charset: if f.connection { f.charset } else { paxcore::Charset::Latin1 },
         pactor_enabled: f.connection && f.pactor,
-        device_status_checked: f.device_status,
         link_inspector_checked: f.link_inspector,
         follow_checked: f.follow,
     }
@@ -295,7 +292,6 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_enabled(root, A::Changeover.name(), s.pactor_enabled);
     ui::set_action_enabled(root, A::Breakin.name(), s.pactor_enabled);
     ui::set_action_enabled(root, main_win::PACTOR_MENU, s.pactor_enabled);
-    ui::set_action_checked(root, A::DeviceStatus.name(), s.device_status_checked);
     ui::set_action_checked(root, A::LinkInspector.name(), s.link_inspector_checked);
     ui::set_action_checked(root, A::FollowConnection.name(), s.follow_checked);
 }
@@ -435,7 +431,7 @@ mod tests {
                 (channel, echo_enabled, echo_checked, pactor),
                 "{f:?}"
             );
-            assert!(!s.save_checked && !s.device_status_checked);
+            assert!(!s.save_checked && !s.link_inspector_checked);
         }
         // the character set: of the connection, else Latin-1 and disabled
         let utf8 = paxcore::Charset::Utf8;
@@ -445,9 +441,7 @@ mod tests {
         let s = action_states(&ChannelFacts { connection: false, ..f });
         assert!(!s.charset_enabled && s.charset == paxcore::Charset::Latin1);
         let s = action_states(&ChannelFacts { logging: true, ..ChannelFacts::default() });
-        assert!(s.save_checked && !s.device_status_checked);
-        let s = action_states(&ChannelFacts { device_status: true, ..ChannelFacts::default() });
-        assert!(!s.save_checked && s.device_status_checked);
+        assert!(s.save_checked && !s.link_inspector_checked);
     }
 
     #[test]
@@ -481,7 +475,6 @@ mod tests {
             charset_enabled: true,
             charset: paxcore::Charset::Utf8,
             pactor_enabled: true,
-            device_status_checked: true,
             link_inspector_checked: true,
             follow_checked: true,
         };
@@ -501,7 +494,6 @@ mod tests {
             assert_eq!(enabled(&form, MainAction::Changeover), s.pactor_enabled);
             assert_eq!(enabled(&form, MainAction::Breakin), s.pactor_enabled);
             assert_eq!(form.find_item(main_win::PACTOR_MENU).unwrap().enabled, s.pactor_enabled);
-            assert_eq!(checked(&form, MainAction::DeviceStatus), s.device_status_checked);
             assert_eq!(checked(&form, MainAction::LinkInspector), s.link_inspector_checked);
             assert_eq!(checked(&form, MainAction::FollowConnection), s.follow_checked);
         }

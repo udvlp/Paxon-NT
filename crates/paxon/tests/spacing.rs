@@ -60,9 +60,9 @@ fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
     out
 }
 
-/// Forms that are no dialogs: the main window, the splash picture, and popups that are one
-/// control in a thin frame (the list of the devices' states, the progress of the database).
-const NOT_DIALOGS: &[&str] = &["main", "splash", "device_status", "station_progress"];
+/// Forms that are no dialogs: the main window, the splash picture, and a popup that is one
+/// control in a thin frame (the progress of the database).
+const NOT_DIALOGS: &[&str] = &["main", "splash", "station_progress"];
 
 /// A control as seen: where its text or frame is, in the form's coordinates.
 #[derive(Clone)]

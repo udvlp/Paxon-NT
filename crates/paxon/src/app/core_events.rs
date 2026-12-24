@@ -289,13 +289,7 @@ impl App {
                         .states
                         .insert(port, PortState { status, detail, info: info.or(old) });
                     // the device page shows the new state
-                    let view = self.model.ports.view(port);
-                    if let Some((id, s)) =
-                        self.dialogs.find_mut::<super::settings_dlg::SettingsWindow>()
-                        && let Some(root) = cx.get(id)
-                    {
-                        s.d.port_status(root, port, view);
-                    }
+                    self.device_page_state(cx, port);
                 }
                 CoreEvent::ConnectResult { request, channel, result } => {
                     // the answer to the dialog's connect, not to another one

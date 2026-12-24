@@ -494,13 +494,10 @@ fn disabling_a_device_frees_its_port() {
         Config { devices: vec![kiss("COM3", 9600), kiss("COM3", 1200)], ..Config::default() };
     config.devices[0].disabled = true;
     let ctx = running(&config, DeviceStatus::Ready);
-    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
     assert_eq!(device_checks(&dialog), [false, true]);
     assert_eq!(device_cells(&dialog, 1), ["COM3, 9600", "COM3, 1200"]);
     assert_eq!(device_cells(&dialog, 2), ["Deaktiviert", "Bereit"]);
-    // the status window says the same
-    let rows = crate::device_page::status_rows(&config.devices, ctx);
-    assert_eq!(rows[0].cells[2], "Deaktiviert");
 
     tick(&mut d, &mut dialog, 0, true);
     tick(&mut d, &mut dialog, 1, false);
@@ -604,7 +601,7 @@ fn axudp_name_after_the_status() {
     for v in ctx.views.values_mut() {
         v.text = "Bereit - db0xyz.de:10093".into();
     }
-    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
     assert_eq!(device_cells(&dialog, 1), ["db0xyz.de:10093", "44.1.2.3:10093"]);
     assert_eq!(device_cells(&dialog, 2), ["Bereit", "Bereit"]);
 
@@ -616,13 +613,9 @@ fn axudp_name_after_the_status() {
     assert_eq!(d.apply(&mut dialog, &mut config), []);
     assert_eq!(axudp_of(&config, 0).name, "DB0XYZ Digi");
     assert_eq!(device_cells(&dialog, 2), ["Bereit - DB0XYZ Digi", "Bereit"]);
-    let rows = crate::device_page::status_rows(&config.devices, ctx.clone());
-    assert_eq!(rows[0].cells[2], "Bereit - DB0XYZ Digi");
     // disabled: the name stays after the status
     let mut off = config.clone();
     off.devices[0].disabled = true;
-    let rows = crate::device_page::status_rows(&off.devices, ctx);
-    assert_eq!(rows[0].cells[2], "Deaktiviert - DB0XYZ Digi");
     let (page, _) =
         settings_dialog(&FORMS, &fonts, &off, running(&off, DeviceStatus::Ready)).unwrap();
     assert_eq!(device_cells(&page, 2), ["Deaktiviert - DB0XYZ Digi", "Bereit"]);

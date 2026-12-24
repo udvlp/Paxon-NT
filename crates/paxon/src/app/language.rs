@@ -5,7 +5,7 @@
 //! changes, and every open form, modal or not, gets the texts of the new language in place
 //! ([`widgets::Control::retranslate`]): the main window with its menus, toolbars, status bar
 //! and channel buttons, and the dialogs and windows open beside it (settings, station
-//! database, send wizards, device status ...). Nothing is closed or built anew, so what the
+//! database, send wizards ...). Nothing is closed or built anew, so what the
 //! user typed, selections, scroll positions, the consoles and the places and sizes of the
 //! windows stay. The texts the program puts in with values (the status bar, the channel
 //! buttons' hints, the send wizards' captions, the header of the station database, the
@@ -177,7 +177,7 @@ impl App {
             }
         }
         self.update_all_send_dialogs(cx);
-        self.fill_device_status(cx);
+        self.device_page_states(cx);
         self.station_header_again(cx);
     }
 }

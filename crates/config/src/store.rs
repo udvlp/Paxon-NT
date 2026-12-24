@@ -822,7 +822,7 @@ mod tests {
         c.run.windows.main.x = Some(-1200);
         c.run.windows.main.y = Some(40);
         c.run.windows.main.dpi = Some(144);
-        c.run.windows.device_status =
+        c.run.windows.link_inspector =
             Position { x: Some(5), y: Some(6), dpi: Some(120), ..Position::default() };
         c.save(&path).unwrap();
         let state = fs::read_to_string(client_state_path(&path)).unwrap();
@@ -831,13 +831,13 @@ mod tests {
         assert_eq!(l.run.windows, c.run.windows);
         // an older state file: positions without a scale
         let old = "version = 1\n[windows.main]\nx = 10\ny = 20\nwidth = 800\nheight = 600\n\
-                   [windows.device_status]\nx = 1\ny = 2\n";
+                   [windows.link_inspector]\nx = 1\ny = 2\n";
         fs::write(client_state_path(&path), old).unwrap();
         let l = Config::load_tolerant(&path).unwrap();
         assert_eq!(l.warnings, vec![]);
         let w = &l.value.run.windows;
         assert_eq!((w.main.x, w.main.y, w.main.dpi), (Some(10), Some(20), None));
-        assert_eq!(w.device_status, Position { x: Some(1), y: Some(2), ..Position::default() });
+        assert_eq!(w.link_inspector, Position { x: Some(1), y: Some(2), ..Position::default() });
         // and none is not written
         let mut c = l.value;
         c.save(&path).unwrap();

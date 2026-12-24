@@ -1,4 +1,5 @@
-//! The settings page of the devices.
+//! The settings page of the devices. The list has a context menu (not in Paxon 3) that
+//! calibrates a 6PACK TNC or a PR430; the page shows its items for those devices only.
 
 use super::dsl::{anchor, button, ctl, group, window};
 use i18n::Language;
@@ -17,11 +18,15 @@ pub mod id {
     pub const DEVICE_LIST: &str = "device_list";
     pub const DOWN: &str = "down";
     pub const UP: &str = "up";
+    pub const DEVICE_MENU: &str = "device_menu";
+    pub const CALIBRATE: &str = "calibrate";
+    pub const CALIBRATE_STOP: &str = "calibrate_stop";
 }
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    let (calibrate, stop) = (tr(t::CALIBRATE), tr(t::CALIBRATE_STOP));
     window(
         id::FORM,
         439,
@@ -71,9 +76,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             width: 126,
                             ..Default::default()
                         },
+                        // the state takes what a wider dialog gives
                         Column {
                             caption: tr(t::DEVICE_LIST_COLUMN_3),
                             width: 172,
+                            min_width: 172,
+                            auto_size: true,
                             ..Default::default()
                         },
                     ],
@@ -86,7 +94,21 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             )
             .at(6, 18, 415, 211)
             .anchors(Anchors::ALL)
-            .tab(0),
+            .tab(0)
+            .with(move |c| {
+                let item = |name: &str, caption: String| MenuItem {
+                    name: name.into(),
+                    caption,
+                    visible: false,
+                    ..MenuItem::default()
+                };
+                c.popup_menu = Some(id::DEVICE_MENU.into());
+                c.menus = vec![PopupMenu {
+                    name: id::DEVICE_MENU.into(),
+                    images: None,
+                    items: vec![item(id::CALIBRATE, calibrate), item(id::CALIBRATE_STOP, stop)],
+                }];
+            }),
             ctl(
                 id::DOWN,
                 Kind::Button(Button { glyph: Some("down".into()), ..Default::default() }),

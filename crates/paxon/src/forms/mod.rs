@@ -18,7 +18,6 @@ pub mod connect;
 pub mod core_connection;
 pub mod core_favorites;
 pub mod core_files;
-pub mod device_status;
 pub mod devices;
 pub mod display;
 pub mod dsl;
@@ -104,7 +103,6 @@ pub const ALL: &[(&str, Build)] = &[
     (remote_access::id::FORM, remote_access::build),
     (allow_client::id::FORM, allow_client::build),
     (devices::id::FORM, devices::build),
-    (device_status::id::FORM, device_status::build),
     (display::id::FORM, display::build),
     (extended::id::FORM, extended::build),
     (files::id::FORM, files::build),

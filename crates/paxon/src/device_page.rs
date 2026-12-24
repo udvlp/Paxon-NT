@@ -422,25 +422,6 @@ fn set_hostmode_port(h: &mut HostmodeSerialSettings, name: &str, hardware: &Hard
     }
 }
 
-/// The rows of the device status window: of each device its kind, parameters and status, as
-/// the device page shows them; a soundmodem that runs says how it receives instead of
-/// repeating its parameters.
-pub fn status_rows(devices: &[Device], ctx: DeviceContext) -> Vec<Row> {
-    let page = DevicePage::new(devices, ctx);
-    let row = |e: &Entry| {
-        let mut row = page.row(e);
-        let view = page.view(e).filter(|v| v.status == Some(DeviceStatus::Ready));
-        if let Some(s) = view.and_then(|v| v.signal.as_ref())
-            && let Some(cell) = row.cells.get_mut(2)
-        {
-            let signal = i18n::tr!(i18n::device::SIGNAL, s.level, s.frames, s.damaged);
-            *cell = format!("{} - {signal}", DeviceStatus::Ready.text());
-        }
-        row
-    };
-    page.entries.iter().map(row).collect()
-}
-
 /// A frame below this level (dB) is too quiet for the sound card's resolution and noise.
 const TOO_LOW: i8 = -30;
 
@@ -590,12 +571,25 @@ impl DevicePage {
         }
     }
 
+    /// The status column of the list: a soundmodem that runs says how it receives instead of
+    /// repeating its parameters.
+    fn status_cell(&self, e: &Entry) -> String {
+        let view = self.view(e).filter(|v| e.started && v.status == Some(DeviceStatus::Ready));
+        match view.and_then(|v| v.signal.as_ref()) {
+            Some(s) => {
+                let signal = i18n::tr!(i18n::device::SIGNAL, s.level, s.frames, s.damaged);
+                format!("{} - {signal}", DeviceStatus::Ready.text())
+            }
+            None => self.status_text(e),
+        }
+    }
+
     /// The row of a device; its check box is ticked while the device is not disabled.
     fn row(&self, e: &Entry) -> Row {
         let mut row = Row::new([
             DeviceClass::of(&e.device.kind).name().to_string(),
             e.param_text.clone(),
-            self.status_text(e),
+            self.status_cell(e),
         ]);
         row.check = RowCheck::checked(!e.device.disabled);
         row
@@ -619,6 +613,25 @@ impl DevicePage {
             lists::select_row(lv, first);
             lv.focus = first;
         }
+        self.update_menu(page);
+    }
+
+    /// The core's port of the selected device if it can calibrate (6PACK, PR430) and runs.
+    pub fn calibrating(&self, page: &Control) -> Option<PortId> {
+        let e = self.entries.get(Self::selected(page)?)?;
+        let can = matches!(e.device.kind, DeviceKind::Sixpack(_) | DeviceKind::Pr430(_));
+        e.port.filter(|_| e.started && can)
+    }
+
+    /// The context menu of the list calibrates: its items are there while such a device is
+    /// selected only (without items it does not open).
+    pub fn update_menu(&self, page: &mut Control) {
+        let on = self.calibrating(page).is_some();
+        if let Some(lv) = page.find_mut(LIST) {
+            for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
+                item.visible = on;
+            }
+        }
     }
 
     fn refresh(&self, page: &mut Control, i: usize) {
@@ -634,11 +647,12 @@ impl DevicePage {
         page.find_list(LIST).and_then(lists::selected_row)
     }
 
-    fn select(page: &mut Control, i: Option<usize>) {
+    fn select(&self, page: &mut Control, i: Option<usize>) {
         if let Some(lv) = page.find_list_mut(LIST) {
             lists::select_row(lv, i);
             lv.focus = i;
         }
+        self.update_menu(page);
     }
 
     pub fn len(&self) -> usize {
@@ -731,7 +745,7 @@ impl DevicePage {
         if let Some(lv) = page.find_list_mut(LIST) {
             lv.rows.push(row);
         }
-        Self::select(page, Some(self.entries.len() - 1));
+        self.select(page, Some(self.entries.len() - 1));
         None
     }
 
@@ -777,7 +791,7 @@ impl DevicePage {
         } else {
             None
         };
-        Self::select(page, sel);
+        self.select(page, sel);
     }
 
     /// The selected device one place up or down.
@@ -803,7 +817,7 @@ impl DevicePage {
         {
             lv.rows.swap(i, j);
         }
-        Self::select(page, Some(j));
+        self.select(page, Some(j));
     }
 
     /// The settings dialog of the selected device, filled with its settings.
@@ -832,6 +846,12 @@ impl DevicePage {
         let e = self.entries.get(i)?;
         let applied = matches!(e.applied, Some(DeviceKind::Soundmodem(_)));
         e.port.filter(|_| e.started && applied)
+    }
+
+    /// The ports of the soundmodems that run.
+    pub fn soundmodems(&self) -> Vec<PortId> {
+        let ready = |i: &usize| self.status(&self.entries[*i]) == Some(DeviceStatus::Ready);
+        (0..self.entries.len()).filter(ready).filter_map(|i| self.soundmodem_port(i)).collect()
     }
 
     /// The devices of the computer of the core: the device dialogs opened from now on list
@@ -969,6 +989,7 @@ impl DevicePage {
             self.entries[i].param_text = self.applied_text(&self.entries[i]);
             self.refresh(page, i);
         }
+        self.update_menu(page);
         ops
     }
 }

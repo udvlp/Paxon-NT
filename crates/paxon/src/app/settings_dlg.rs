@@ -54,6 +54,9 @@ impl Dialog for SettingsWindow {
                     let id = cx.form();
                     cx.set_focus(id, &name);
                 }
+                // the device page shows how the soundmodems receive (`signal_wake`, once this
+                // call is over)
+                (app.wake)();
             }
             Event::DoubleClick(name) => {
                 let reply = d.double_click(cx.root(), name, &loader);
@@ -72,6 +75,12 @@ impl Dialog for SettingsWindow {
                 settings::APPLY => {
                     if !app.ask_rows(forms, cx, d, false) {
                         app.settings_apply(cx, d);
+                    }
+                }
+                n @ (devices::CALIBRATE | devices::CALIBRATE_STOP) => {
+                    if let Some(port) = d.devices().calibrating(cx.root()) {
+                        let minutes = u32::from(n == devices::CALIBRATE);
+                        app.core.send(Command::Calibrate { port, minutes });
                     }
                 }
                 n => {
@@ -225,6 +234,36 @@ impl App {
         self.core.send(Command::ListHardware { request });
     }
 
+    /// The settings on the devices' page: a click on the devices' symbol in the menu bar.
+    pub(super) fn open_device_settings(&mut self, forms: &Forms, cx: &mut Context) {
+        self.open_settings(forms, cx);
+        let fonts = cx.fonts();
+        let Some((id, s)) = self.dialogs.find_mut::<SettingsWindow>() else { return };
+        let Some(root) = cx.get(id) else { return };
+        s.d.show_page(root, settings_form::PAGE_DEVICES);
+        root.layout(fonts);
+        cx.set_focus(id, crate::device_page::LIST);
+        // how the soundmodems receive (`signal_wake`)
+        (self.wake)();
+    }
+
+    /// The device page of the open settings shows the state of `port` as it is now.
+    pub(super) fn device_page_state(&mut self, cx: &mut Context, port: paxcore::PortId) {
+        let view = self.model.ports.view(port);
+        if let Some((id, s)) = self.dialogs.find_mut::<SettingsWindow>()
+            && let Some(root) = cx.get(id)
+        {
+            s.d.port_status(root, port, view);
+        }
+    }
+
+    /// The device page of the open settings words the states of all devices anew.
+    pub(super) fn device_page_states(&mut self, cx: &mut Context) {
+        for port in self.model.ports.devices.clone() {
+            self.device_page_state(cx, port);
+        }
+    }
+
     /// The core has told which devices its computer has.
     pub(super) fn hardware_told(&mut self, hardware: paxcore::Hardware) {
         if let Some((_, s)) = self.dialogs.find_mut::<SettingsWindow>() {
@@ -233,7 +272,6 @@ impl App {
         self.model.ports.hardware = hardware;
     }
 
-    /// The running devices as the device page shows them.
     /// What a dialog of the settings (`d`, the settings dialog's state) asked for.
     pub(super) fn settings_reply(
         &mut self,

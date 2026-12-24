@@ -108,7 +108,7 @@ impl Forms {
 
     /// A form of its own (the main form) closing: the forms it owns close first, last opened
     /// first, with `DialogResult::Cancel`, each reported to it as a dialog closed by the user
-    /// would be (the station dialog keeps its station, the device status its position); true if
+    /// would be (the station dialog keeps its station, the link inspector its position); true if
     /// they were queued before it.
     pub(super) fn close_owned_first(&mut self, id: FormId, result: DialogResult) -> bool {
         if self.ending || self.get(id).is_none_or(|s| s.owner.is_some()) {

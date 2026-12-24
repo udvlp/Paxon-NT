@@ -1,53 +1,61 @@
-//! The device status window and the order of the devices.
+//! The devices' symbol in the menu bar and the device page of the settings: their states, the
+//! calibration and the order of the devices.
 
 use super::*;
+use widgets::status_mark::Tone;
 
-#[test]
-fn device_status_toggles() {
-    let fonts = crate::resources::fonts();
-    let mut r = Rig::new(&fonts);
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
-    assert!(!r.h.is_modal(ds));
-    assert_eq!(r.action(main_win::DEVICE_STATUS, "Checked"), Some(true));
-    // no narrower than designed; larger as the user likes, the state's column with it
-    let win = r.root(ds).window_mut().unwrap();
-    assert_eq!((win.min_width, win.max_width, win.outer_size), (391, 0, Some((391, 118))));
-    win.outer_size = Some((600, 300));
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    assert!(r.h.find(dev_status::FORM).is_none());
-    // the size is kept
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
-    assert_eq!(r.root(ds).window().unwrap().outer_size, Some((600, 300)));
-    let list = r.root(ds).find(dev_status::DEVICE_LIST).unwrap().rect;
-    assert_eq!((list.w, list.h), (375 + 209, 79 + 182));
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    assert_eq!(r.action(main_win::DEVICE_STATUS, "Checked"), Some(false));
-    // the ports' mark in the menu bar does the same
+/// Opens the settings with the devices' symbol.
+fn device_page(r: &mut Rig) -> FormId {
     let main = r.main;
     r.click(main, main_win::PORTS_ITEM);
-    assert!(r.h.find(dev_status::FORM).is_some());
+    r.form(settings::FORM)
 }
 
+/// The symbol is there without devices as well; a click opens the settings on the devices'
+/// page, also when they are open on another one.
 #[test]
-fn device_status_shows_kind_and_parameters() {
+fn the_devices_symbol_opens_the_device_page() {
     let fonts = crate::resources::fonts();
-    let mut config = config::Config::default();
-    let tnc = config::TncSettings { port: "COM99".into(), ..Default::default() };
-    config.devices = vec![config::Device::new(config::DeviceKind::Kiss(tnc))];
-    let mut r = Rig::with(&fonts, config, None);
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
-    let rows = r.root(ds).find_list(dev_status::DEVICE_LIST).unwrap().rows.clone();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].cells[..2], ["KISS".to_string(), "COM99, 9600".to_string()]);
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let symbol = |r: &mut Rig| {
+        let item = r.root(main).find_item(main_win::PORTS_ITEM).unwrap();
+        (item.visible, item.mark.unwrap().tone, item.hint.clone())
+    };
+    assert_eq!(symbol(&mut r), (true, Tone::None, "Kein Gerät ist aktiv".to_string()));
+    let page = |r: &mut Rig, s| {
+        let pages = r.root(s).find(settings::PAGES).unwrap();
+        pages.active_page_name().to_string()
+    };
+    let s = device_page(&mut r);
+    assert_eq!(page(&mut r, s), settings::DEVICES_PAGE);
+    r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(settings::TEXTS_PAGE);
+    r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
+    assert_eq!(device_page(&mut r), s);
+    assert_eq!(page(&mut r, s), settings::DEVICES_PAGE);
+    // with a device its state
+    let status = |status| CoreEvent::PortStatus {
+        port: paxcore::PortId(0),
+        status,
+        detail: String::new(),
+        info: None,
+    };
+    r.core(status(paxcore::DeviceStatus::Ready));
+    assert_eq!(symbol(&mut r).1, Tone::Good);
+    r.core(status(paxcore::DeviceStatus::Error));
+    assert_eq!(symbol(&mut r).1, Tone::Bad);
+    // the settings opened as usual start with their first page
+    r.press(s, settings::CANCEL);
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    assert_eq!(page(&mut r, s), settings::GENERAL_PAGE);
 }
 
-/// The context menu of the device status calibrates a 6PACK TNC or a PR430: its items are
-/// there only while such a device is selected.
+/// The context menu of the device list calibrates a 6PACK TNC or a PR430: its items are there
+/// only while such a device is selected that runs.
 #[test]
-fn device_status_calibrates_a_sixpack_tnc() {
+fn the_device_page_calibrates_a_sixpack_tnc() {
     let fonts = crate::resources::fonts();
     let mut config = config::Config::default();
     let tnc = |port: &str| config::TncSettings { port: port.into(), ..Default::default() };
@@ -58,26 +66,38 @@ fn device_status_calibrates_a_sixpack_tnc() {
             port: "COM97".into(),
             ..Default::default()
         })),
+        config::Device::new(config::DeviceKind::Sixpack(tnc("COM96"))),
     ];
+    config.devices[3].disabled = true;
     let mut r = Rig::with(&fonts, config, None);
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
+    let s = device_page(&mut r);
     let select = |r: &mut Rig, row: usize| {
-        let lv = r.root(ds).find_list_mut(dev_status::DEVICE_LIST).unwrap();
+        let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
         widgets::lists::select_row(lv, Some(row));
-        r.event(ds, AppEvent::Control(Event::Change(dev_status::DEVICE_LIST.into())));
-        let lv = r.root(ds).find(dev_status::DEVICE_LIST).unwrap();
+        r.event(s, AppEvent::Control(Event::Change(dev::DEVICE_LIST.into())));
+        let lv = r.root(s).find(dev::DEVICE_LIST).unwrap();
         let items = &lv.menus[0].items;
-        assert_eq!(lv.popup_menu.as_deref(), Some(dev_status::DEVICE_MENU));
+        assert_eq!(lv.popup_menu.as_deref(), Some(dev::DEVICE_MENU));
         assert_eq!(items.len(), 2);
         items.iter().all(|i| i.visible)
     };
-    assert!(select(&mut r, 1));
     assert!(!select(&mut r, 0));
     assert!(select(&mut r, 2));
+    assert!(!select(&mut r, 3), "disabled");
     assert!(select(&mut r, 1));
-    assert_eq!(r.click(ds, dev_status::CALIBRATE), Flow::Continue);
-    assert_eq!(r.click(ds, dev_status::CALIBRATE_STOP), Flow::Continue);
+    r.core.take_sent();
+    r.click(s, dev::CALIBRATE);
+    r.click(s, dev::CALIBRATE_STOP);
+    let sent: Vec<(u32, u32)> = r
+        .core
+        .take_sent()
+        .iter()
+        .filter_map(|c| match c {
+            Command::Calibrate { port, minutes } => Some((port.0, *minutes)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(sent, [(1, 1), (1, 0)]);
 }
 
 #[test]
@@ -115,33 +135,10 @@ fn ctrl_up_and_down_move_the_device() {
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::Down, Mods::default())), Flow::Continue);
 }
 
-/// The device status window keeps its position also when the program ends with it open.
-#[test]
-fn device_status_position_is_kept_at_the_end() {
-    let fonts = crate::resources::fonts();
-    let mut r = Rig::new(&fonts);
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
-    let scale = Some(widgets::Scale::from_dpi(120));
-    r.root(ds).window_mut().unwrap().placement =
-        widgets::widget::Placement::Saved { x: 12, y: 34, scale };
-    r.menu(main_win::EXIT_ITEM);
-    assert!(r.h.find(dev_status::FORM).is_none());
-    let p = r.app.config.run.windows.device_status;
-    assert_eq!((p.x, p.y, p.dpi), (Some(12), Some(34), Some(120)));
-    // opened again at the next start: at the position with its scale
-    let mut r = Rig::with(&fonts, r.app.config.clone(), None);
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
-    let placement = r.root(ds).window().unwrap().placement;
-    assert_eq!(placement, widgets::widget::Placement::Saved { x: 12, y: 34, scale });
-}
-
-/// The device status and the dialog of a soundmodem show how it receives; the core is asked
-/// only while one of them is open.
+/// The device page and the dialog of a soundmodem show how it receives; the core is asked only
+/// while one of them is shown.
 #[test]
 fn a_soundmodem_shows_how_it_receives() {
-    use crate::forms::devices::id as dev;
     use crate::forms::soundmodem_device::{CLIPPED_COLOR, id as sm};
     use paxcore::{DeviceStatus, HeardFrame, PortId, SignalStats};
     let fonts = crate::resources::fonts();
@@ -165,8 +162,11 @@ fn a_soundmodem_shows_how_it_receives() {
     };
     let main = r.main;
     assert_eq!(asked(&mut r), 0);
-    r.menu(main_win::DEVICE_STATUS_ITEM);
-    let ds = r.form(dev_status::FORM);
+    r.menu(main_win::SETTINGS_ITEM);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(asked(&mut r), 0, "another page");
+    let s = device_page(&mut r);
+    r.event(main, AppEvent::Wake);
     assert_eq!(asked(&mut r), 1);
     let heard =
         HeardFrame { from: "DB0ABC-1".into(), level: -12, quality: 87, ..Default::default() };
@@ -177,20 +177,19 @@ fn a_soundmodem_shows_how_it_receives() {
         last: Some(heard),
         ..Default::default()
     };
-    let lv = r.root(ds).find_list_mut(dev_status::DEVICE_LIST).unwrap();
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
     widgets::lists::select_row(lv, Some(0));
     told(&mut r, Some(stats.clone()));
-    let lv = r.root(ds).find_list(dev_status::DEVICE_LIST).unwrap();
+    let lv = r.root(s).find_list(dev::DEVICE_LIST).unwrap();
     assert_eq!(lv.rows[0].cells[2], "Bereit - -40 dB, 120 Frames, 2 beschädigt");
     assert_eq!(widgets::lists::selected_row(lv), Some(0));
-    r.menu(main_win::DEVICE_STATUS_ITEM);
+    r.press(s, settings::CANCEL);
     r.event(main, AppEvent::Wake);
     asked(&mut r);
     r.event(main, AppEvent::Wake);
     assert_eq!(asked(&mut r), 0, "no window shows it");
 
-    r.menu(main_win::SETTINGS_ITEM);
-    let s = r.form(crate::forms::settings::id::FORM);
+    let s = device_page(&mut r);
     let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
     widgets::lists::select_row(lv, Some(0));
     r.click(s, dev::PROPERTIES);

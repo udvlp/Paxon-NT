@@ -1234,8 +1234,6 @@ pub enum WindowState {
 #[serde(default)]
 pub struct Windows {
     pub main: MainWindow,
-    /// The device status window; none: centred
-    pub device_status: Position,
     /// The link inspector; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub link_inspector: Position,

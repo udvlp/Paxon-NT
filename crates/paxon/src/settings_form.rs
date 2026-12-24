@@ -247,6 +247,8 @@ pub struct SettingsDialog {
     /// The pages shown so far, by their place: the first look at one focuses its first
     /// control, and a device page never shown applies nothing.
     visited: BTreeSet<usize>,
+    /// The page shown.
+    page: usize,
     /// The settings as the dialog shows them (as it opened, then as last applied): what the
     /// user changed is what differs from them (CC-21).
     shown: Config,
@@ -278,6 +280,7 @@ impl SettingsDialog {
             color_slot: None,
             color_next: 0,
             visited: Default::default(),
+            page: 0,
             shown: c.clone(),
         }
     }
@@ -325,8 +328,18 @@ impl SettingsDialog {
     /// Notes the page shown now.
     fn note_page(&mut self, form: &Control) {
         if let Some(pc) = form.find(settings::PAGES) {
-            self.visited.insert(pc.active_page().unwrap_or(0));
+            self.page = pc.active_page().unwrap_or(0);
+            self.visited.insert(self.page);
         }
+    }
+
+    /// Shows page `index` (of `forms::settings::PAGES`).
+    pub fn show_page(&mut self, form: &mut Control, index: usize) {
+        let Some(&(_, tab)) = crate::forms::settings::PAGES.get(index) else { return };
+        if let Some(pc) = form.find_mut(settings::PAGES) {
+            pc.set_active_page(tab);
+        }
+        self.change(form, settings::PAGES);
     }
 
     /// Another page was chosen (`change` of the pages). Shown for the first time, it gives
@@ -410,6 +423,8 @@ impl SettingsDialog {
         if name == crate::device_page::LIST {
             self.visited.insert(PAGE_DEVICES);
             self.devices.checks_changed(form);
+            // ... or another one selected
+            self.devices.update_menu(form);
             return true;
         }
         self.pages().into_iter().any(|page| page.change(form, name))
@@ -501,6 +516,11 @@ impl SettingsDialog {
             }
             _ => None,
         }
+    }
+
+    /// The ports of the soundmodems the device page shows, while it is the page shown.
+    pub fn soundmodems_shown(&self) -> Vec<PortId> {
+        if self.page == PAGE_DEVICES { self.devices.soundmodems() } else { Vec::new() }
     }
 
     /// An event of an open dialog of the settings; `Some(result)` closes it.

@@ -94,8 +94,6 @@ pub(super) struct Ui {
     pub(super) notes: super::notes::Notes,
     /// The program starts again after its end: a backup is put back (backup_dlg.rs).
     pub(super) start_again: bool,
-    /// The device status window while it is open.
-    pub(super) device_status: Option<FormId>,
     /// The files or the text of a send wizard being signed with PGP.
     pub(super) signing: Option<super::sendfile_dlg::Signing>,
     /// Asks gpg for its version and the secret keys (another thread of a send wizard runs it).
@@ -193,7 +191,6 @@ impl Ui {
             host: Box::<ui::System>::default(),
             notes: Default::default(),
             start_again: false,
-            device_status: None,
             signing: None,
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
             report: None,
@@ -348,7 +345,6 @@ impl App {
             pactor: info.is_some_and(|i| i.pactor),
             default_echo: self.config.general.local_echo,
             logging: self.model.channel_ui(no).is_some_and(|c| c.log.is_some()),
-            device_status: self.ui.device_status.is_some(),
             link_inspector: self.ui.inspector.is_some(),
             follow: self.ui.follow.is_some(),
         }
@@ -453,7 +449,7 @@ impl App {
                 }
             }
             A::Beacon => self.open_beacon(forms, cx),
-            A::DeviceStatus => self.toggle_device_status(forms, cx),
+            A::DeviceSettings => self.open_device_settings(forms, cx),
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::FollowConnection => self.toggle_follow(forms, cx),
             A::FollowThis => {
@@ -705,7 +701,6 @@ impl App {
                 }
                 self.update_send_dialogs(cx, channel);
             }
-            CoreEvent::PortStatus { .. } => self.fill_device_status(cx),
             CoreEvent::BoxListLine { channel } => self.box_list_line(cx, channel.index()),
             _ => {}
         }

@@ -15,7 +15,6 @@ DE/connect f553de3cfd5203a5 e866051f2d45f270
 DE/core_connection e1b4d6ee28bf8440 c3899555fa092ce5
 DE/core_favorites 7c61690c4c638e9a 448e18fce4d498c7
 DE/core_files 69fcea265ffe8e40 a321c3c1b5e6c9b8
-DE/device_status 6c43e924d892d517 b4c9202c45cf041a
 DE/devices 6d5e88e8da0cc00a 041248ee635f32d6
 DE/display 437b99239fba4eaf 4a4330dcaae3c34b
 DE/extended efd349313746c2cf 2efe43995e2c5a3a
@@ -76,7 +75,6 @@ EN/connect 6fc03cd18785cca4 e866051f2d45f270
 EN/core_connection ec83096dcbe95769 c3899555fa092ce5
 EN/core_favorites a24ef45fff451dc8 448e18fce4d498c7
 EN/core_files 895181a7f7198197 a321c3c1b5e6c9b8
-EN/device_status e02121c6fd68e8db b4c9202c45cf041a
 EN/devices e8a2c10750c04a19 041248ee635f32d6
 EN/display 14948e2bd25821b9 4a4330dcaae3c34b
 EN/extended 260ae74e7422ce54 2efe43995e2c5a3a
@@ -137,7 +135,6 @@ ES/connect 9dc8f9f07186ff4a e866051f2d45f270
 ES/core_connection c0f949154dcb1f21 c3899555fa092ce5
 ES/core_favorites e1cdc5de971f1a1d 448e18fce4d498c7
 ES/core_files 6823fcc20a6e020b a321c3c1b5e6c9b8
-ES/device_status 999cd9db1c7ca6d2 b4c9202c45cf041a
 ES/devices 1853bbb3c9bd9c09 041248ee635f32d6
 ES/display b9d2bd79ef909fac 4a4330dcaae3c34b
 ES/extended e886ee0965ac4a00 2efe43995e2c5a3a
@@ -198,7 +195,6 @@ FR/connect 59649af5010b81fa e866051f2d45f270
 FR/core_connection 5a3164d25a29bb6a c3899555fa092ce5
 FR/core_favorites 0cd8125a944e3851 448e18fce4d498c7
 FR/core_files aec1adee9d806470 a321c3c1b5e6c9b8
-FR/device_status 1bc536e7bc038296 b4c9202c45cf041a
 FR/devices a6ab9d73404beccc 041248ee635f32d6
 FR/display ab98b8f747b67e4a 4a4330dcaae3c34b
 FR/extended b7ee3ec8705f5f46 2efe43995e2c5a3a
@@ -259,7 +255,6 @@ IT/connect 31ec3ab39e517dba e866051f2d45f270
 IT/core_connection e2a2e106e405900a c3899555fa092ce5
 IT/core_favorites 4ebfaf3c379c3cd0 448e18fce4d498c7
 IT/core_files 20a644fee3a64598 a321c3c1b5e6c9b8
-IT/device_status 5031b9fbbfcc8cd5 b4c9202c45cf041a
 IT/devices 37bc56b467363023 041248ee635f32d6
 IT/display 31c606599f4d0a0d 4a4330dcaae3c34b
 IT/extended 7816491ce3156af4 2efe43995e2c5a3a
@@ -320,7 +315,6 @@ NL/connect 317248e5af32b061 e866051f2d45f270
 NL/core_connection e259beb333190418 c3899555fa092ce5
 NL/core_favorites 70822d650b1a00a3 448e18fce4d498c7
 NL/core_files 27f734deeb40c8ba a321c3c1b5e6c9b8
-NL/device_status 418af59f3368c5f7 b4c9202c45cf041a
 NL/devices da3db9607d32479d 1ae8e6b45d55c9fe
 NL/display b583661a6b6aa602 4a4330dcaae3c34b
 NL/extended 09d2c64e09c6ce43 2efe43995e2c5a3a
@@ -381,7 +375,6 @@ PT/connect 7eecf760dea18b6e e866051f2d45f270
 PT/core_connection 40bedd45aae07016 c3899555fa092ce5
 PT/core_favorites 3703331c78dc1ef0 448e18fce4d498c7
 PT/core_files b5068814322d548f a321c3c1b5e6c9b8
-PT/device_status d36302aec0bf9155 b4c9202c45cf041a
 PT/devices e600a507da2ac174 041248ee635f32d6
 PT/display 524aa8d76b6f5863 4a4330dcaae3c34b
 PT/extended ab9ddc3f086f6b28 2efe43995e2c5a3a
