@@ -858,6 +858,8 @@ fn an_older_window_leaves_the_agwpe_device() {
     c.save(&s).unwrap();
     let _cores = Cores(vec![s.clone()]);
     let mut w = Window::open(&s);
+    // (answered once the core has it: from then on it is told of changes)
+    w.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
     assert!(w.link().drives_agwpe());
 
     let core = lock::running(&s).unwrap();

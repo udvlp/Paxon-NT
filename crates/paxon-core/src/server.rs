@@ -195,6 +195,9 @@ impl Strikes {
         self.strikes().remove(&ip);
     }
 }
+/// How long a core that ends waits for its writers to send the last events: the program ends
+/// after it, and its threads with it.
+const LAST_EVENTS: Duration = Duration::from_secs(1);
 /// How often the server looks whether the way the core runs has changed (its relay, its
 /// address for other computers, the setting that keeps it running): a change of the clients
 /// is told at once.
@@ -343,6 +346,8 @@ struct Client {
     out: SyncSender<ToClient<Event>>,
     /// To end its reader as well.
     closer: Closer,
+    /// Nothing comes here: disconnected once its writer has ended.
+    written: Receiver<()>,
     subscription: Subscription,
     /// Whether it gets the events as they come: from its first command, or once a client
     /// that comes back has had what it missed ([`Command::Resume`]); before, they would
@@ -1060,15 +1065,22 @@ impl Server {
             pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
         }
         // the writers send what is queued, then end with their senders
+        let mut writers = Vec::new();
         for (_, c) in std::mem::take(&mut clients) {
             drop(c.out);
             c.closer.shutdown(Shutdown::Read);
+            writers.push(c.written);
         }
         stopping.store(true, Ordering::SeqCst);
         network.stop();
         if let Some(a) = addr {
             // wakes the listener to see it should end
             let _ = TcpStream::connect_timeout(&a, Duration::from_secs(1));
+        }
+        // the program ends next: the clients would not hear of the end otherwise
+        let until = Instant::now() + LAST_EVENTS;
+        for w in writers {
+            let _ = w.recv_timeout(until.saturating_duration_since(Instant::now()));
         }
         Ended { events: rest, device_numbers }
     }
@@ -1376,6 +1388,7 @@ fn session<D: Dialect>(
     times: Times,
 ) {
     let (out, queue) = mpsc::sync_channel(times.queue);
+    let (writing, written) = mpsc::channel::<()>();
     let name = format!("{key_name}@{peer}");
     // the events and devices beyond the protocol version that the client knows (K-1)
     let knows: paxcore::knows::Knows = connected.hello.knows.iter().cloned().collect();
@@ -1386,6 +1399,7 @@ fn session<D: Dialect>(
         knows: knows.clone(),
         out,
         closer: closer.clone(),
+        written,
         subscription: Subscription::default(),
         live: false,
     };
@@ -1416,6 +1430,7 @@ fn session<D: Dialect>(
         }
         sender.close();
         closer.shutdown(Shutdown::Write);
+        drop(writing);
     });
     loop {
         match receiver.receive::<ToCore<D::Command>>() {
@@ -1523,6 +1538,79 @@ mod tests {
         assert!(ended >= Duration::from_millis(2000), "{ended:?}");
         handle.stop(false);
         run.join().unwrap();
+    }
+
+    /// A writer that takes its time for each message, and tells when it has closed.
+    struct Slow {
+        writer: WsWriter<TcpStream>,
+        closed: Arc<AtomicBool>,
+    }
+
+    impl proto::wire::WriteMessage for Slow {
+        fn write_message(&mut self, message: &[u8]) -> Result<(), proto::Error> {
+            thread::sleep(Duration::from_millis(100));
+            self.writer.write_message(message)
+        }
+
+        fn close(&mut self) {
+            self.writer.close();
+            self.closed.store(true, Ordering::SeqCst);
+        }
+    }
+
+    /// The server ends only once its writers have sent the last events: the program ends right
+    /// after it, and a client whose writer is slow would not hear that the core has ended.
+    #[test]
+    fn the_last_events_are_sent_before_the_server_ends() {
+        let key = Key::from_bytes([6; 32]);
+        let k = key.clone();
+        let keys: Keys = Arc::new(move |_| Some(k.clone()));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = Server::new(listener, keys, Hello::default());
+        let handle = server.handle();
+        let waker = server.waker();
+        let ext = Arc::new(paxcore::NoExtensions);
+        let devices = Arc::new(paxcore::NoDevices);
+        let core =
+            Box::new(CoreHandle::spawn(Settings::default(), ext, devices, Some(waker), None));
+        let run = thread::spawn(move || server.run(core));
+        // a connection that came another way, its writer slow
+        let way = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = way.local_addr().unwrap();
+        let closed = Arc::new(AtomicBool::new(false));
+        let slow = closed.clone();
+        let adopting = thread::spawn(move || {
+            let (s, _) = way.accept().unwrap();
+            let (r, w) = (s.try_clone().unwrap(), s.try_clone().unwrap());
+            let (reader, writer, _) = ws::server(r, w, |_| Ok(())).unwrap();
+            let writer = Box::new(Slow { writer, closed: slow });
+            let transport = Transport { reader: Box::new(reader), writer, closer: Arc::new(s) };
+            handle.adopt(transport, "test".into());
+            handle
+        });
+        let (_s, r, w) = ws(addr);
+        let handle = adopting.join().unwrap();
+        let c =
+            stream::connect(r, w, proto::Role::Desktop, ("x", &key), &Hello::default()).unwrap();
+        let (mut sender, mut receiver) = (c.sender, c.receiver);
+        sender
+            .send(&ToCore::Command { command: Command::Snapshot { request: RequestId(7) } })
+            .unwrap();
+        loop {
+            let m = receiver.receive::<ToClient<Event>>().unwrap();
+            if matches!(m, ToClient::Event { event: Event::Snapshot { .. }, .. }) {
+                break;
+            }
+        }
+        handle.stop(false);
+        run.join().unwrap();
+        assert!(closed.load(Ordering::SeqCst), "the server ended before its writer");
+        loop {
+            let m = receiver.receive::<ToClient<Event>>().expect("told of the end");
+            if matches!(m, ToClient::Event { event: Event::Stopped { .. }, .. }) {
+                break;
+            }
+        }
     }
 
     /// A peer that sends a byte now and then is cut off at the end of the handshake's time;

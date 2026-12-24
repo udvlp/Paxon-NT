@@ -371,6 +371,9 @@ impl Close for Ends {
     }
 }
 
+/// How long the last messages and the goodbye of a pumped WebSocket may take.
+const GOODBYE: Duration = Duration::from_secs(2);
+
 /// The WebSocket `ws` (a relay session, or a core behind TLS) as a [`Transport`]: a thread
 /// owns it and passes the messages both ways at once, so that a message still going out to a
 /// slow relay does not keep the other way waiting (CC-24). Reads wait until `deadline` from
@@ -378,17 +381,25 @@ impl Close for Ends {
 fn pumped(ws: Ws, deadline: Duration) -> Transport {
     let (out, todo) = mpsc::sync_channel(WAITING);
     let (came, inbox) = mpsc::sync_channel(WAITING);
+    let (pumping, pumped) = mpsc::channel::<()>();
     let ends = Arc::new(Ends::default());
     {
         let ends = ends.clone();
-        thread::spawn(move || pump(ws, &todo, came, &ends));
+        thread::spawn(move || {
+            pump(ws, &todo, came, &ends);
+            drop(pumping);
+        });
     }
     let reader = Pumped {
         inbox,
         until: Cell::new(Some(Instant::now() + deadline)),
         timeout: Cell::new(deadline),
     };
-    Transport { reader: Box::new(reader), writer: Box::new(PumpWriter { out }), closer: ends }
+    Transport {
+        reader: Box::new(reader),
+        writer: Box::new(PumpWriter { out, pumped }),
+        closer: ends,
+    }
 }
 
 /// Passes the messages of the writer to `ws` and those of `ws` to the reader until one side
@@ -460,7 +471,7 @@ fn pump(mut ws: Ws, todo: &Receiver<Out>, came: SyncSender<Vec<u8>>, ends: &Ends
         // what is written still goes, and the goodbye (or the answer to the peer's)
         let tcp = ws.get_ref().tcp();
         let _ = tcp.set_nonblocking(false);
-        let _ = tcp.set_write_timeout(Some(Duration::from_secs(2)));
+        let _ = tcp.set_write_timeout(Some(GOODBYE));
         let _ = ws.close(None);
         let _ = ws.flush();
     }
@@ -503,6 +514,8 @@ impl Reader for Pumped {
 /// The writing half of a pumped WebSocket.
 struct PumpWriter {
     out: SyncSender<Out>,
+    /// Nothing comes here: disconnected once the pump has ended.
+    pumped: Receiver<()>,
 }
 
 impl WriteMessage for PumpWriter {
@@ -512,8 +525,12 @@ impl WriteMessage for PumpWriter {
             .map_err(|_| proto::Error::Io(io::ErrorKind::ConnectionAborted.into()))
     }
 
+    /// Returns once all is out (at most [`GOODBYE`]): a program that ends next takes the pump
+    /// with it.
     fn close(&mut self) {
-        let _ = self.out.send(Out::Close);
+        if self.out.send(Out::Close).is_ok() {
+            let _ = self.pumped.recv_timeout(GOODBYE);
+        }
     }
 }
 
