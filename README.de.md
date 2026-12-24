@@ -2,10 +2,10 @@
 
 # Paxon NT – Packet-Radio-Terminal
 
-Paxon NT ist ein Packet-Radio-Terminal für Windows, macOS und Linux, geschrieben in Rust. Es ist
-im produktiven Einsatz und löst [Paxon 3.20](https://github.com/udvlp/Paxon) vollständig ab, den
-seit 1996 in Delphi 7 geschriebenen Vorgänger für Windows. Funktionen, Einstellungen und Dateien
-von Paxon bleiben erhalten, und auf jedem System sieht es aus wie Paxon unter Windows 11.
+Paxon NT ist ein Packet-Radio-Terminal für Windows, macOS und Linux, geschrieben in Rust. Es löst
+[Paxon 3.20](https://github.com/udvlp/Paxon) vollständig ab, den seit 1996 in Delphi 7
+geschriebenen Vorgänger für Windows. Funktionen, Einstellungen und Dateien von Paxon bleiben
+erhalten, und auf jedem System sieht es aus wie Paxon unter Windows 11.
 
 <img src="resources/screenshots/main-de.png" width="700"
   alt="Das Hauptfenster von Paxon NT: eine Verbindung zu einem Knoten, der Eingabebereich, die Kanalleiste und der Monitor">
