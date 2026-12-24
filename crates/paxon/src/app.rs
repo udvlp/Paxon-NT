@@ -41,6 +41,7 @@ mod core_state;
 mod core_switch;
 mod core_switcher;
 pub(crate) mod core_update;
+mod correction;
 mod dialogs;
 mod dragdrop;
 mod exit_ask;
@@ -230,6 +231,7 @@ impl App {
                 self.ui_report(forms, cx);
                 self.updates_ask(forms, cx);
                 self.core_updates_ask(forms, cx);
+                self.corrections_ask(forms, cx);
                 self.inspector_wake(cx);
                 self.signal_wake(cx);
                 self.heard_wake(cx);

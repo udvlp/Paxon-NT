@@ -421,6 +421,7 @@ impl Connection {
                 IoAction::CanCancel(_)
                 | IoAction::Disconnect
                 | IoAction::StartProtocol(_)
+                | IoAction::Correction(..)
                 | IoAction::SetBinMode(_) => {}
             }
         }
@@ -667,6 +668,9 @@ impl Connection {
                 }
                 IoAction::PassBack(d) => self.passed_back.extend_from_slice(&d),
                 IoAction::Sound(event) => cx.out.event(self.sound(event)),
+                IoAction::Correction(name, lines, file) => {
+                    cx.out.event(Event::CorrectionFile { channel: self.channel, name, lines, file })
+                }
             }
         }
         if queued {

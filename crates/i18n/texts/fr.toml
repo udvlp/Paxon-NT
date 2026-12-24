@@ -73,6 +73,11 @@ header-corrupted = "7Plus\u00A0: l'en-tête de {} est endommagé, non décodé."
 correction-invalid = "7Plus\u00A0: {} n'est pas un fichier de correction valide pour les parties de ce dossier."
 write-error = "7Plus\u00A0: impossible d'écrire {}\u00A0: {}"
 part-not-deleted = "7Plus\u00A0: impossible de supprimer la partie {}."
+lines-requested = "7Plus {}\u00A0: la station distante redemande {} lignes. Fichier de correction\u00A0: {}"
+original-missing = "7Plus {}\u00A0: rapport d’erreurs sur {} lignes, mais aucun fichier de ce nom n’a été envoyé d’ici avec 7Plus, ou il n’est plus au même endroit."
+original-changed = "7Plus\u00A0: rapport d’erreurs sur {}. Le fichier a été modifié depuis l’envoi, il n’y a donc pas de fichier de correction."
+report-invalid = "7Plus\u00A0: {} est un rapport d’erreurs endommagé."
+send-correction = "{0} n’a pas reçu «\u00A0{1}\u00A0» en entier et redemande {2} lignes.\r\rEnvoyer le fichier de correction maintenant\u00A0?\r{3}"
 
 [autobin_receive]
 autobin-ok = "Réception Autobin ok."

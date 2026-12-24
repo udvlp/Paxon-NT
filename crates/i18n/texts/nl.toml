@@ -71,6 +71,11 @@ header-corrupted = "7Plus: de header van {} is beschadigd, niet gedecodeerd."
 correction-invalid = "7Plus: {} is geen geldig correctiebestand voor de delen die hier staan."
 write-error = "7Plus: {} kon niet worden geschreven: {}"
 part-not-deleted = "7Plus: deel {} kon niet worden verwijderd."
+lines-requested = "7Plus {}: het andere station heeft {} regels opnieuw nodig. Correctiebestand: {}"
+original-missing = "7Plus {}: foutrapport over {} regels, maar zo'n bestand is van hieruit niet met 7Plus verzonden of staat niet meer op zijn plaats."
+original-changed = "7Plus: foutrapport over {}. Het bestand is sinds het verzenden gewijzigd, daarom is er geen correctiebestand."
+report-invalid = "7Plus: {} is een beschadigd foutrapport."
+send-correction = "{0} heeft „{1}” niet volledig ontvangen en heeft {2} regels opnieuw nodig.\r\rCorrectiebestand nu verzenden?\r{3}"
 
 [autobin_receive]
 autobin-ok = "Autobin-ontvangst ok."

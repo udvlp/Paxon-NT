@@ -80,6 +80,11 @@ header-corrupted = "7Plus: Der Kopf von {} ist beschädigt, nicht dekodiert."
 correction-invalid = "7Plus: {} ist keine gültige Korrekturdatei für hier liegende Teile."
 write-error = "7Plus: {} konnte nicht geschrieben werden: {}"
 part-not-deleted = "7Plus: Teil {} konnte nicht gelöscht werden."
+lines-requested = "7Plus {}: Die Gegenstelle braucht {} Zeilen noch einmal. Korrekturdatei: {}"
+original-missing = "7Plus {}: Fehlerbericht über {} Zeilen, aber eine solche Datei wurde von hier nicht mit 7Plus gesendet oder liegt nicht mehr am alten Ort."
+original-changed = "7Plus: Fehlerbericht zu {}. Die Datei wurde seit dem Senden geändert, daher gibt es keine Korrekturdatei."
+report-invalid = "7Plus: {} ist ein beschädigter Fehlerbericht."
+send-correction = "{0} hat „{1}“ nicht vollständig empfangen und braucht {2} Zeilen noch einmal.\r\rKorrekturdatei jetzt senden?\r{3}"
 
 [autobin_receive]
 autobin-ok = "Autobin-Empfang ok."

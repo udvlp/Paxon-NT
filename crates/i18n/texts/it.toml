@@ -73,6 +73,11 @@ header-corrupted = "7Plus: l'intestazione di {} è danneggiata, non decodificato
 correction-invalid = "7Plus: {} non è un file di correzione valido per le parti presenti qui."
 write-error = "7Plus: impossibile scrivere {}: {}"
 part-not-deleted = "7Plus: impossibile eliminare la parte {}."
+lines-requested = "7Plus {}: l'altra stazione ha di nuovo bisogno di {} righe. File di correzione: {}"
+original-missing = "7Plus {}: rapporto errori su {} righe, ma da qui non è stato inviato alcun file del genere con 7Plus, oppure non è più al suo posto."
+original-changed = "7Plus: rapporto errori su {}. Il file è stato modificato dopo l'invio, quindi non c'è alcun file di correzione."
+report-invalid = "7Plus: {} è un rapporto errori danneggiato."
+send-correction = "{0} non ha ricevuto «{1}» per intero e ha di nuovo bisogno di {2} righe.\r\rInviare ora il file di correzione?\r{3}"
 
 [autobin_receive]
 autobin-ok = "Ricezione Autobin ok."

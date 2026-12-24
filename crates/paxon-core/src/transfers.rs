@@ -206,6 +206,12 @@ pub fn seven_plus_text(o: &transfer::SevenPlusOutcome) -> String {
         O::HeaderCorrupted { file } => tr!(S::HEADER_CORRUPTED, path(file)),
         O::CorrectionInvalid { file } => tr!(S::CORRECTION_INVALID, path(file)),
         O::WriteError { file, error } => tr!(S::WRITE_ERROR, path(file), error.as_str()),
+        O::Requested { name, lines, cor_file } => {
+            tr!(S::LINES_REQUESTED, name.as_str(), *lines, path(cor_file))
+        }
+        O::OriginalMissing { name, lines } => tr!(S::ORIGINAL_MISSING, name.as_str(), *lines),
+        O::OriginalChanged { file } => tr!(S::ORIGINAL_CHANGED, path(file)),
+        O::ReportInvalid { file } => tr!(S::REPORT_INVALID, path(file)),
     };
     s.push('\r');
     if let O::Decoded { not_deleted, .. } = o {
@@ -472,21 +478,24 @@ impl TransferProtocol {
         Flow::Done
     }
 
-    /// Decodes received 7Plus files in a thread: each reads all parts of its file, which would
-    /// hold up the core. One at a time in the whole program: two would decode the same parts.
+    /// Decodes received 7Plus files, and answers error reports on files sent, in a thread: each
+    /// reads all parts of its file, which would hold up the core. One at a time in the whole
+    /// program: two would decode the same parts.
     fn decode(&mut self, files: Vec<std::path::PathBuf>) {
         static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let (decode, delete) = {
-            let s = self.shared.settings();
-            (s.decode_7plus, s.delete_7plus_parts)
-        };
-        if files.is_empty() || !decode {
+        let s = self.shared.settings();
+        if files.is_empty() || !s.decode_7plus {
             return;
         }
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
-            let outcomes = files.iter().filter_map(|p| transfer::decode_7plus(p, delete));
+            let outcomes = files.iter().filter_map(|p| {
+                transfer::decode_7plus(p, s.delete_7plus_parts).or_else(|| {
+                    let sent = s.folders.data.as_deref().map(crate::sent::files);
+                    transfer::answer_7plus_report(p, &sent.unwrap_or_default())
+                })
+            });
             let _ = tx.send(outcomes.collect());
         });
         self.decoding = Some(rx);
@@ -496,7 +505,15 @@ impl TransferProtocol {
     fn decoded(&mut self, io: &mut ProtocolIo) -> bool {
         let Some(rx) = &self.decoding else { return true };
         match rx.try_recv() {
-            Ok(outcomes) => outcomes.iter().for_each(|o| io.prompt(&seven_plus_text(o))),
+            Ok(outcomes) => {
+                for o in &outcomes {
+                    io.prompt(&seven_plus_text(o));
+                    if let transfer::SevenPlusOutcome::Requested { name, lines, cor_file } = o {
+                        let file = cor_file.to_string_lossy().into_owned();
+                        io.correction(name.clone(), *lines as u32, file);
+                    }
+                }
+            }
             Err(TryRecvError::Empty) => return false,
             Err(TryRecvError::Disconnected) => {}
         }
@@ -748,6 +765,7 @@ impl Protocol for TransferProtocol {
 mod tests {
     use super::*;
     use crate::ext::{ExtSettings, Folders};
+    use paxcore::SendFile;
     use paxcore::testing::ch;
     use std::collections::VecDeque;
 
@@ -854,6 +872,64 @@ mod tests {
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);
         assert_eq!(start().cancel(&mut io), Flow::Done);
+    }
+
+    /// An error report on a file sent with 7Plus: the correction file is there, told in the
+    /// console and to the windows, and nothing is sent; one on another file is only told.
+    #[test]
+    fn an_error_report_offers_the_correction() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path());
+        let received = dir.path().join("received");
+        std::fs::create_dir_all(&received).unwrap();
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
+        let original = dir.path().join("bild.jpg");
+        std::fs::write(&original, vec![7u8; 1000]).unwrap();
+        // "bild.jpg" sent before, then a report for its line 2, with the CRC over its lines
+        let report = |name: &str| {
+            let body = format!("7PLUS error report: {name} 011 1000\n01\n002 FFF\n[0]\n00\n");
+            let crc = transfer::crc16(body.as_bytes(), 0);
+            let stem = name.split('.').next().unwrap();
+            let t = format!(" go_text. {stem}.ERR\n{body}CRC {crc:04X}\n stop_text.\n");
+            t.replace('\n', "\r").into_bytes()
+        };
+        let receive = |text: &[u8]| {
+            let mut q = VecDeque::new();
+            let mut p = TransferProtocol::receive(shared.clone(), Kind::GoText, &info);
+            let mut io = ProtocolIo::detached(&info, &mut q);
+            let mut flow = p.receive(text, &mut io);
+            let (mut shown, mut told) = (io.shown(), io.corrections());
+            for _ in 0..300 {
+                if flow == Flow::Done {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+                let mut io = ProtocolIo::detached(&info, &mut q);
+                flow = p.poll(&mut io);
+                shown.push_str(&io.shown());
+                told.extend(io.corrections());
+            }
+            assert_eq!(flow, Flow::Done);
+            // (that the report has arrived is told the station, as with any GoText)
+            assert!(!q.iter().flatten().any(|&b| b == b'7'), "{q:?}");
+            (shown, told)
+        };
+        let (shown, told) = receive(&report("BILD.JPG"));
+        assert!(shown.contains("nicht mit 7Plus gesendet") && told.is_empty(), "{shown}");
+        let send = SendFile {
+            source: paxcore::SendSource::File { path: original, parts: None },
+            protocol: paxcore::SendProtocol::SevenPlus,
+            text_before: None,
+            text_after: None,
+            part_kb: None,
+        };
+        assert!(crate::sendfile::protocols(&shared, send, &info, dir.path()).is_ok());
+        let (shown, told) = receive(&report("BILD.JPG"));
+        let cor = received.join("bild.cor");
+        assert!(shown.contains("bild.cor"), "{shown}");
+        assert_eq!(told, [("bild.jpg".into(), 1, cor.to_string_lossy().into_owned())]);
+        let text = std::fs::read(&cor).unwrap();
+        assert!(text.starts_with(b" go_text. BILD.COR"));
     }
 
     /// What arrives while the file is prepared goes to the send module once it runs.

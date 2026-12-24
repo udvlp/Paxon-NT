@@ -7,7 +7,8 @@
 //! many) is repaired; lines that are missing or cannot be repaired are listed in an error
 //! report `name.err`, which goes to the sender. His 7PLUS answers it with a correction file
 //! (` go_text. NAME.COR`); once that is received too, the file is decoded with the lines from
-//! it. [`encode_file`] encodes a file to send as 7PLUS's `encode_file` does.
+//! it. [`encode_file`] encodes a file to send as 7PLUS's `encode_file` does, and
+//! [`answer_report`] writes the correction file for an error report on a file sent.
 //!
 //! The format:
 //! - Header ` go_7+. 001 of 003 name.ext     0012345 0A80 02A (7PLUS v2.2) °±²*` and a check
@@ -36,6 +37,8 @@ const HEADER: &[u8] = b" go_7+.";
 const FOOTER: &[u8] = b" stop_7+";
 /// Start of the correction data in a correction file.
 const COR_START: &[u8] = b"7PLUS correction:";
+/// Start of the first line of an error report.
+const ERR_START: &[u8] = b"7PLUS error report:";
 /// Bytes of the file in one code line.
 const LINE_BYTES: usize = 62;
 /// Files larger than this are not looked at as parts or correction files.
@@ -380,8 +383,17 @@ pub enum SevenPlusOutcome {
     /// A correction file whose CRC is wrong or missing, or that belongs to no file whose
     /// parts are here.
     CorrectionInvalid { file: PathBuf },
-    /// The decoded file could not be written.
+    /// The decoded file, or the correction file, could not be written.
     WriteError { file: PathBuf, error: String },
+    /// An error report asks for lines of a file sent: their number, and the correction file
+    /// written for them.
+    Requested { name: String, lines: usize, cor_file: PathBuf },
+    /// An error report on a file that is not among those sent, or not there any more.
+    OriginalMissing { name: String, lines: usize },
+    /// An error report on a file that has been changed since it was sent.
+    OriginalChanged { file: PathBuf },
+    /// An error report whose CRC is wrong or missing, or that asks for lines there are not.
+    ReportInvalid { file: PathBuf },
 }
 
 /// The data that tie the parts of a file together.
@@ -717,6 +729,159 @@ fn write_error_report(
     let stem = local.map_or_else(|| ansi(base).to_ascii_lowercase(), str::to_string);
     let path = dir.join(receive_file_name(&to_ansi(&format!("{stem}.err")), "7plus.err", dir));
     std::fs::write(&path, text).ok().map(|_| path)
+}
+
+/// An error report on a file sent: the lines it asks for, by part and number in the part.
+struct ErrorReport {
+    /// In lower case, as in the header of the parts.
+    name: Vec<u8>,
+    size: u64,
+    block_lines: usize,
+    /// As [`Part::timestamp`].
+    timestamp: u32,
+    lines: Vec<(usize, usize)>,
+}
+
+/// Whether `name` is that of an error report: `.err` or `.eNN` (NN hex).
+fn is_err_name(name: &str) -> bool {
+    has_ext(name, "err", 'e')
+}
+
+/// The error report in `lines` as [`write_error_report`] writes it; None: damaged.
+fn parse_error_report(lines: &[Vec<u8>]) -> Option<ErrorReport> {
+    if !file_crc_ok(lines, ERR_START, b"00") {
+        return None;
+    }
+    let start = lines.iter().position(|l| l.starts_with(ERR_START))?;
+    // "7PLUS error report: NAME.EXT blocklines /full name/ size": the full name may be missing
+    // and have blanks
+    let head = lines[start].get(ERR_START.len()..)?;
+    let words: Vec<&[u8]> = head.split(u8::is_ascii_whitespace).filter(|w| !w.is_empty()).collect();
+    let name = words.first()?.to_ascii_lowercase();
+    let block_lines = get_hex(words.get(1)?);
+    let size = dec(words.last().filter(|_| words.len() > 2)?)?;
+    if !(1..=MAX_BLOCK).contains(&block_lines) || size == 0 || size > MAX_FILE {
+        return None;
+    }
+    let count = size.div_ceil(LINE_BYTES as u64) as usize;
+    let mut r = ErrorReport { name, size, block_lines, timestamp: 0, lines: Vec::new() };
+    let mut part = None;
+    for l in &lines[start + 1..] {
+        if l.starts_with(b"[") {
+            r.timestamp = timestamp(l);
+            continue;
+        }
+        for w in l.split(u8::is_ascii_whitespace).filter(|w| !w.is_empty()) {
+            if !w.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            match part {
+                None if get_hex(w) == 0 => return (!r.lines.is_empty()).then_some(r),
+                None => part = Some(get_hex(w)),
+                Some(_) if w.eq_ignore_ascii_case(b"FFF") => part = None,
+                Some(p) => {
+                    let n = get_hex(w);
+                    // (in order, each once: a report cannot ask for more than the file)
+                    if p > MAX_PARTS
+                        || n >= block_lines
+                        || (p - 1) * block_lines + n >= count
+                        || r.lines.last().is_some_and(|&l| l >= (p, n))
+                    {
+                        return None;
+                    }
+                    r.lines.push((p, n));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// After a file was received into `path`: an error report on one of the files `sent` (the
+/// latest first) with 7Plus. Writes the correction file with the lines it asks for next to it,
+/// for the user to send as text. The file must be the one that was sent: lines of a changed one
+/// would spoil it at the receiver without anyone noticing. `None`: `path` is no error report.
+pub fn answer_report(path: &Path, sent: &[PathBuf]) -> Option<SevenPlusOutcome> {
+    if !is_err_name(&path.file_name()?.to_string_lossy()) {
+        return None;
+    }
+    let text = read_text(path)?;
+    text.iter().find(|l| l.starts_with(ERR_START))?;
+    let Some(report) = parse_error_report(&text) else {
+        return Some(SevenPlusOutcome::ReportInvalid { file: path.to_path_buf() });
+    };
+    let stem = |n: &[u8]| n.iter().rposition(|&b| b == b'.').unwrap_or(n.len());
+    let mut changed = None;
+    for file in sent {
+        let Some(own) = file.file_name() else { continue };
+        let name = short_name(&to_ansi(&own.to_string_lossy())).0;
+        let lower = name.to_ascii_lowercase();
+        // (a name without its extension names the file as well)
+        if lower != report.name && lower[..stem(&lower)] != report.name[..] {
+            continue;
+        }
+        let Ok(meta) = std::fs::metadata(file) else { continue };
+        let time = meta.modified().map_or(0, crate::send::dos_date_time);
+        if meta.len() != report.size || !same_version(time, report.timestamp) {
+            changed.get_or_insert_with(|| file.clone());
+            continue;
+        }
+        let Some(data) = std::fs::read(file).ok().filter(|d| d.len() as u64 == report.size) else {
+            continue;
+        };
+        let text = correction_file(&data, &name, time, &report);
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let cor = [&name[..stem(&name)], b".cor"].concat();
+        let wanted = dir.join(receive_file_name(&cor, "7plus.cor", dir));
+        let written = create_unique(&wanted).and_then(|(cor, mut f)| {
+            std::io::Write::write_all(&mut f, &text)?;
+            f.sync_all()?;
+            Ok(cor)
+        });
+        return Some(match written {
+            Ok(cor_file) => SevenPlusOutcome::Requested {
+                name: own.to_string_lossy().into_owned(),
+                lines: report.lines.len(),
+                cor_file,
+            },
+            Err(e) => SevenPlusOutcome::WriteError { file: wanted, error: e.to_string() },
+        });
+    }
+    Some(match changed {
+        Some(file) => SevenPlusOutcome::OriginalChanged { file },
+        None => SevenPlusOutcome::OriginalMissing {
+            name: ansi(&report.name),
+            lines: report.lines.len(),
+        },
+    })
+}
+
+/// The correction file with the lines `report` asks for of the file `data`, named `name` in
+/// the header of its parts, as 7PLUS writes it.
+fn correction_file(data: &[u8], name: &[u8], timestamp: u32, report: &ErrorReport) -> Vec<u8> {
+    let upper = name.to_ascii_uppercase();
+    let stem = upper.iter().rposition(|&b| b == b'.').map_or(&upper[..], |p| &upper[..p]);
+    let mut head = COR_START.to_vec();
+    head.push(b' ');
+    head.extend_from_slice(name);
+    head.extend(format!(" {} {:03X} [{timestamp:X}]", data.len(), report.block_lines).bytes());
+    let mut lines = vec![head];
+    let mut before = 0;
+    for &(part, n) in &report.lines {
+        if part != before {
+            lines.push(format!(" P{part:02X}:").into_bytes());
+            before = part;
+        }
+        lines.push(format!(" L{n:03X}:").into_bytes());
+        let at = ((part - 1) * report.block_lines + n) * LINE_BYTES;
+        lines.push(encode_line(&data[at..(at + LINE_BYTES).min(data.len())], n));
+    }
+    lines.push(b" P00:".to_vec());
+    let crc = lines.iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
+    lines.insert(0, [b" go_text. ", stem, b".COR"].concat());
+    lines.push(format!("CRC {crc:04X}").into_bytes());
+    lines.push(b" stop_text.".to_vec());
+    lines.into_iter().flat_map(|l| [&l[..], LINE_END.as_bytes()].concat()).collect()
 }
 
 /// Code lines of a part at most (the line number has 9 bits).
@@ -1171,6 +1336,111 @@ mod tests {
         assert!(not_deleted.is_empty());
         assert_eq!(std::fs::read(file).unwrap(), data);
         assert!(!p1.exists() && !p2.exists() && !err.exists() && !cor.exists());
+    }
+
+    /// Both sides: the report of the receiver, the sender's correction for it, the file.
+    #[test]
+    fn a_report_on_a_file_sent_is_answered() {
+        let dir = crate::tests::TempDir::new("sp6");
+        let (here, there) = (dir.path().join("here"), dir.path().join("there"));
+        std::fs::create_dir_all(&here).unwrap();
+        std::fs::create_dir_all(&there).unwrap();
+        let data = sample(62 * 1100 + 7);
+        let original = here.join("Mein Bild.jpeg");
+        std::fs::write(&original, &data).unwrap();
+        let time = crate::send::dos_date_time(original.metadata().unwrap().modified().unwrap());
+        let mut parts = encode_file(&data, b"Mein Bild.jpeg", time).unwrap();
+        assert_eq!(parts.len(), 3);
+        // 20 lines of part 1 (its line with the long name before them) and the last of the file
+        for n in 1..=20 {
+            let at = code_line(n);
+            change(&mut parts[0][at + 3]);
+            change(&mut parts[0][at + 20]);
+        }
+        let at = code_line(1100 - 2 * 512 - 1);
+        change(&mut parts[2][at + 71 + 3]);
+        change(&mut parts[2][at + 71 + 20]);
+        let mut outcome = None;
+        for (i, p) in parts.iter().enumerate() {
+            let path = there.join(format!("MEINBILD.p{:02X}", i + 1));
+            std::fs::write(&path, p).unwrap();
+            outcome = decode_received(&path, true);
+        }
+        let Some(SevenPlusOutcome::Damaged { lines: 21, err_file: Some(err), .. }) = outcome else {
+            panic!("no error report: {outcome:?}");
+        };
+        let report = here.join("MEINBILD.ERR");
+        std::fs::copy(&err, &report).unwrap();
+        let other = here.join("anders.jpg");
+        std::fs::write(&other, b"x").unwrap();
+        let sent = [here.join("weg.jpg"), other, original.clone()];
+        let outcome = answer_report(&report, &sent);
+        let Some(SevenPlusOutcome::Requested { name, lines: 21, cor_file }) = outcome else {
+            panic!("no correction: {outcome:?}");
+        };
+        assert_eq!((name.as_str(), &cor_file), ("Mein Bild.jpeg", &here.join("meinbild.cor")));
+        let text = std::fs::read(&cor_file).unwrap();
+        assert!(text.starts_with(b" go_text. MEINBILD.COR"));
+        let cor = there.join("MEINBILD.COR");
+        std::fs::copy(&cor_file, &cor).unwrap();
+        let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&cor, true) else {
+            panic!("not corrected");
+        };
+        assert_eq!(std::fs::read(file).unwrap(), data);
+        // the correction before stays: another name
+        let again = answer_report(&report, &sent);
+        assert!(
+            matches!(&again, Some(SevenPlusOutcome::Requested { cor_file: c, .. }) if *c != cor_file),
+            "{again:?}"
+        );
+        // not sent from here
+        assert_eq!(
+            answer_report(&report, &sent[..2]),
+            Some(SevenPlusOutcome::OriginalMissing { name: "meinbild.jpe".into(), lines: 21 })
+        );
+        // changed since: the same size, another time
+        let f = std::fs::File::options().write(true).open(&original).unwrap();
+        f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(86_400))
+            .unwrap();
+        drop(f);
+        assert_eq!(
+            answer_report(&report, &sent),
+            Some(SevenPlusOutcome::OriginalChanged { file: original })
+        );
+        // damaged: nothing is written for it
+        let mut bad = std::fs::read(&report).unwrap();
+        let at = bad.windows(4).position(|w| w == b"002 ").unwrap();
+        bad[at + 2] = b'9';
+        std::fs::write(&report, &bad).unwrap();
+        let invalid = Some(SevenPlusOutcome::ReportInvalid { file: report.clone() });
+        assert_eq!(answer_report(&report, &sent), invalid);
+        // no report at all
+        std::fs::write(&report, b"error log\n").unwrap();
+        assert_eq!(answer_report(&report, &sent), None);
+        assert_eq!(answer_report(&cor_file, &sent), None);
+    }
+
+    /// The report's own correction equals what the tests here take for 7PLUS's.
+    #[test]
+    fn a_correction_file_is_as_7plus_writes_it() {
+        let data = sample(62 * 30);
+        let report = |body: &str| {
+            let mut t = format!(" go_text. X.ERR\n7PLUS error report: X.ZIP 014 1860\n{body}");
+            let lines = text_lines(t.as_bytes());
+            let crc = lines[1..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
+            t.push_str(&format!("CRC {crc:04X}\n stop_text.\n"));
+            parse_error_report(&text_lines(t.as_bytes()))
+        };
+        let r = report("01\n002 005 FFF\n02\n003 FFF\n[2D7A63C1]\n00\n").unwrap();
+        assert_eq!(r.lines, [(1, 2), (1, 5), (2, 3)]);
+        assert_eq!(
+            text_lines(&correction_file(&data, b"x.zip", r.timestamp, &r)),
+            text_lines(&correction(&data, "x.zip", 20, &r.lines))
+        );
+        // lines or parts there are not, nothing asked for
+        for body in ["01\n014 FFF\n00\n", "02\n00A FFF\n00\n", "09\n001 FFF\n00\n", "00\n"] {
+            assert!(report(body).is_none(), "{body}");
+        }
     }
 
     #[test]

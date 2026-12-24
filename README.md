@@ -86,6 +86,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   is written for the sender, and his correction file (`.cor`) completes the file once it is
   received, as with 7PLUS 2.25 (`decode_7plus` and `delete_7plus_parts` in `[files]` of
   `paxon.toml`)
+* When an `.err` file comes back for a file sent with 7Plus, Paxon writes the correction file and
+  asks whether to send it. It finds the file where it was sent from; one changed since gets none
 * Send queue, templates, splitting of large files (BinSplit), pre- and post-processing,
   CRC and MD5 checks
 * Send files by drag and drop onto the console, a channel button or the send dialog

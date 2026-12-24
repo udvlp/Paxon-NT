@@ -356,6 +356,58 @@ fn send_wizard_asks_again_for_a_file_that_cannot_be_opened() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The core has written a correction file: it goes out only after Yes, which is not the default
+/// button, and only to the station that asked for it.
+#[test]
+fn a_correction_file_is_sent_only_after_yes() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let told = |name: &str| CoreEvent::CorrectionFile {
+        channel: ch(1),
+        name: name.into(),
+        lines: 3,
+        file: format!("/home/pi/Downloads/{name}.cor"),
+    };
+    let sent = |r: &Rig| -> Vec<paxcore::SendFile> {
+        let sent = r.core.take_sent().into_iter();
+        sent.filter_map(|c| match c {
+            Command::SendFile { file, .. } => Some(file),
+            _ => None,
+        })
+        .collect()
+    };
+    r.connect(1, "DL1ABC");
+    r.core(told("a"));
+    r.core(told("b"));
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("DL1ABC") && text.contains("a.cor"), "{text}");
+    let default = |r: &mut Rig, i| match &r.root(msg).find(&msg_box::button(i)).unwrap().kind {
+        Kind::Button(b) => b.default,
+        _ => false,
+    };
+    assert!(!default(&mut r, 0) && default(&mut r, 1));
+    r.close(msg, DialogResult::No);
+    assert!(sent(&r).is_empty());
+    // the second waited for the first
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    r.close(msg, DialogResult::Yes);
+    let files = sent(&r);
+    assert!(
+        matches!(&files[..], [f] if f.protocol == paxcore::SendProtocol::Text
+            && matches!(&f.source, paxcore::SendSource::File { path, .. } if path.ends_with("b.cor"))),
+        "{files:?}"
+    );
+    // another station on the channel by the time of the answer
+    r.core(told("c"));
+    let msg = r.form(msg_box::FORM);
+    r.connect(1, "DB0XYZ");
+    r.close(msg, DialogResult::Yes);
+    assert!(sent(&r).is_empty() && r.h.find(msg_box::FORM).is_none());
+}
+
 #[test]
 fn send_wizard_starts_with_the_bin_mode_of_the_connection() {
     let fonts = crate::resources::fonts();

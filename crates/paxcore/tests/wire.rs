@@ -170,9 +170,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Heard { .. } => 46,
         Event::Frames { .. } => 47,
         Event::Beacon { .. } => 48,
+        Event::CorrectionFile { .. } => 49,
     }
 }
-const EVENTS: usize = 49;
+const EVENTS: usize = 50;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -710,6 +711,12 @@ fn events() -> Vec<Event> {
             state: Some(BeaconState { beacon: beacon(), next: 1800, waiting: false, sent: 3 }),
         },
         Event::Beacon { state: None },
+        Event::CorrectionFile {
+            channel: ch(2),
+            name: "bild.jpg".into(),
+            lines: 3,
+            file: "/home/pi/Downloads/bild.cor".into(),
+        },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

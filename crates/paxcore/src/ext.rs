@@ -313,6 +313,8 @@ pub(crate) enum IoAction {
     PassBack(Vec<u8>),
     SetBinMode(crate::api::BinaryProtocol),
     Sound(crate::api::SoundEvent),
+    /// [`crate::Event::CorrectionFile`]: name, lines, file.
+    Correction(String, u32, String),
 }
 
 /// What a protocol or remote command may do with its connection.
@@ -450,6 +452,24 @@ impl<'a> ProtocolIo<'a> {
     /// [`crate::Event::Sound`], which plays it.
     pub fn sound(&mut self, event: crate::api::SoundEvent) {
         self.actions.push(IoAction::Sound(event));
+    }
+
+    /// Tells the windows of the correction file `file` with `lines` lines of the file `name`
+    /// ([`crate::Event::CorrectionFile`]).
+    pub fn correction(&mut self, name: String, lines: u32, file: String) {
+        self.actions.push(IoAction::Correction(name, lines, file));
+    }
+
+    /// The correction files told so far, for tests of protocols outside the core.
+    #[doc(hidden)]
+    pub fn corrections(&self) -> Vec<(String, u32, String)> {
+        let mut v = Vec::new();
+        for a in &self.actions {
+            if let IoAction::Correction(name, lines, file) = a {
+                v.push((name.clone(), *lines, file.clone()));
+            }
+        }
+        v
     }
 
     /// The sounds asked for so far, for tests of protocols outside the core.

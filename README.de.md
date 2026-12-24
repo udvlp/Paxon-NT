@@ -92,6 +92,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   `.err`-Datei für den Absender, und seine Korrekturdatei (`.cor`) vervollständigt die Datei,
   sobald sie empfangen ist, wie bei 7PLUS 2.25 (`decode_7plus` und `delete_7plus_parts` in
   `[files]` der `paxon.toml`)
+* Kommt zu einer mit 7Plus gesendeten Datei eine `.err`-Datei zurück, schreibt Paxon die
+  Korrekturdatei und fragt, ob es sie senden soll. Es findet die Datei dort, von wo sie gesendet
+  wurde; für eine seitdem geänderte gibt es keine
 * Sendewarteschlange, Vorlagen, Aufteilen großer Dateien (BinSplit), Vor- und Nachbearbeitung,
   CRC- und MD5-Prüfung
 * Dateien per Drag-and-drop auf die Konsole, einen Kanalknopf oder den Sendedialog senden

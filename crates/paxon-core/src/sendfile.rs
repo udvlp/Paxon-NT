@@ -32,7 +32,15 @@ pub fn protocols(
     info: &ConnectionInfo,
     temp_dir: &Path,
 ) -> Result<Vec<Box<dyn Protocol>>, SendError> {
+    let original = match (&file.protocol, &file.source) {
+        (paxcore::SendProtocol::SevenPlus, SendSource::File { path, .. }) => Some(path.clone()),
+        _ => None,
+    };
     let jobs = jobs(file, temp_dir)?;
+    // its receiver may ask for lines of it again
+    if let (Some(path), Some(data)) = (original, &shared.settings().folders.data) {
+        crate::sent::remember(data, &path);
+    }
     Ok(jobs
         .into_iter()
         .map(|job| Box::new(TransferProtocol::send(shared.clone(), job, info)) as Box<dyn Protocol>)

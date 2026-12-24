@@ -72,6 +72,11 @@ header-corrupted = "7Plus: la cabecera de {} está dañada, no decodificado."
 correction-invalid = "7Plus: {} no es un archivo de corrección válido para las partes de esta carpeta."
 write-error = "7Plus: no se ha podido escribir {}: {}"
 part-not-deleted = "7Plus: no se ha podido borrar la parte {}."
+lines-requested = "7Plus {}: la otra estación necesita de nuevo {} líneas. Archivo de corrección: {}"
+original-missing = "7Plus {}: informe de errores sobre {} líneas, pero desde aquí no se ha enviado ningún archivo así con 7Plus, o ya no está en su sitio."
+original-changed = "7Plus: informe de errores sobre {}. El archivo ha cambiado desde el envío, por lo que no hay archivo de corrección."
+report-invalid = "7Plus: {} es un informe de errores dañado."
+send-correction = "{0} no ha recibido «{1}» completo y necesita de nuevo {2} líneas.\r\r¿Enviar ahora el archivo de corrección?\r{3}"
 
 [autobin_receive]
 autobin-ok = "Recepción Autobin correcta."

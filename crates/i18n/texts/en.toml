@@ -71,6 +71,11 @@ header-corrupted = "7Plus: the header of {} is damaged, not decoded."
 correction-invalid = "7Plus: {} is not a valid correction file for parts in this folder."
 write-error = "7Plus: {} could not be written: {}"
 part-not-deleted = "7Plus: part {} could not be deleted."
+lines-requested = "7Plus {}: the other station needs {} lines again. Correction file: {}"
+original-missing = "7Plus {}: error report on {} lines, but no such file was sent from here with 7Plus, or it is no longer where it was."
+original-changed = "7Plus: error report on {}. The file has been changed since it was sent, so there is no correction file."
+report-invalid = "7Plus: {} is a damaged error report."
+send-correction = "{0} did not receive “{1}” completely and needs {2} lines again.\r\rSend the correction file now?\r{3}"
 
 [autobin_receive]
 autobin-ok = "Autobin receive ok."

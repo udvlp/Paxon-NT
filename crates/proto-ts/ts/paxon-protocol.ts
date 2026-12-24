@@ -1471,6 +1471,13 @@ export type Event =
 	 * 4.0.4041, beyond protocol version 2).
 	 */
 	| { t: 'TextKeys'; request: RequestId; channel: ChannelNo; keys: number[] }
+	/**
+	 * The station of channel `channel` sent an error report on the file `name`, sent to it
+	 * with 7Plus: the core has written the correction file `file` (a path on its computer) with
+	 * the `lines` it asks for. The window asks whether to send it, as text
+	 * (`Command::SendFile`) (from 4.0.4049, beyond protocol version 2).
+	 */
+	| { t: 'CorrectionFile'; channel: ChannelNo; name: string; lines: number; file: string }
 	/** An event of a newer core that this client does not know; ignored. */
 	| { t: 'Unknown' };
 

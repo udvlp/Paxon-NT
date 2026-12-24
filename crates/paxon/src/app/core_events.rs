@@ -344,6 +344,9 @@ impl App {
                 // (the echo of the change, Event::Station, tells it)
                 CoreEvent::StationChanged { .. } => {}
                 CoreEvent::UpdateProgram { version, by } => self.update_program(version, by),
+                CoreEvent::CorrectionFile { channel, name, lines, file } => {
+                    self.correction_told(channel, name, lines, file)
+                }
                 CoreEvent::CoreState { run, up, clients, reach, relay } => {
                     let at = std::time::Instant::now();
                     let state =

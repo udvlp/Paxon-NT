@@ -81,8 +81,11 @@ impl Dialog for Question {
         _: &mut Control,
     ) {
         (self.0)(app, forms, cx, result);
-        // a question of the updates waited for this one
-        if !app.questions_open() && (app.ui.updates.waiting() || app.ui.core_updates.waiting()) {
+        // a question of the updates, or about a correction file, waited for this one
+        let waiting = app.ui.updates.waiting()
+            || app.ui.core_updates.waiting()
+            || !app.ui.corrections.is_empty();
+        if waiting && !app.questions_open() {
             (app.wake)();
         }
     }
@@ -109,6 +112,8 @@ pub(super) struct Ui {
     pub(super) updates: super::updates::Updates,
     /// The update of a core on another computer.
     pub(super) core_updates: super::core_update::CoreUpdates,
+    /// The correction files not asked about yet.
+    pub(super) corrections: Vec<super::correction::Correction>,
     /// Running without a window, As a service while it is under way.
     pub(super) core_service: super::core_service::CoreService,
     /// Edit › Find: what was looked for and the dialog.
@@ -199,6 +204,7 @@ impl Ui {
             ask_language: false,
             updates: super::updates::Updates::new(false, false),
             core_updates: Default::default(),
+            corrections: Vec::new(),
             core_service: Default::default(),
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
@@ -300,9 +306,20 @@ impl App {
         answer: impl Answer,
     ) {
         if let Some(f) = ui::message_box(forms, cx.fonts(), caption, text, buttons) {
-            let id = cx.show_modal_owned(owner, f);
-            self.dialogs.add(id, Question(Box::new(answer)));
+            self.ask_with(cx, owner, f, answer);
         }
+    }
+
+    /// Opens the message box `form`, made by the caller, as a message of the form `owner`.
+    pub(super) fn ask_with(
+        &mut self,
+        cx: &mut Context,
+        owner: FormId,
+        form: Control,
+        answer: impl Answer,
+    ) {
+        let id = cx.show_modal_owned(owner, form);
+        self.dialogs.add(id, Question(Box::new(answer)));
     }
 
     /// Whether a message box of `ask` (or another question of the actions) is open.

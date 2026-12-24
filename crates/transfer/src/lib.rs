@@ -60,7 +60,8 @@ pub use send::{
 };
 pub use session::{Core, Finish, Machine, Session};
 pub use sevenplus::{
-    SevenPlusOutcome, decode_received as decode_7plus, encode_file as encode_7plus,
+    SevenPlusOutcome, answer_report as answer_7plus_report, decode_received as decode_7plus,
+    encode_file as encode_7plus,
 };
 pub use storage::{
     Commit, DiskPartial, DiskStorage, INCOMPLETE_MAX, INCOMPLETE_MAX_AGE, Md5Check, MemPartial,
