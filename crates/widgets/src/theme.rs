@@ -42,8 +42,6 @@ const BOX_BORDER: Rgb = Rgb::hex(0x626262);
 const CHECKED_FILL: Rgb = Rgb::hex(0x005FB8);
 /// The slightly darker ring around the dot of a checked radio button.
 const RADIO_DOT_RING: Rgb = Rgb::hex(0x0055A5);
-const EDIT_BORDER: Rgb = Rgb::hex(0xECECEC);
-const EDIT_BOTTOM: Rgb = Rgb::hex(0x838383);
 const GROUP_BORDER: Rgb = Rgb::hex(0xDCDCDC);
 const TAB_BORDER: Rgb = Rgb::hex(0xE5E5E5);
 /// Fill of the tab pane and the active tab (also the background of tab sheets).
@@ -56,7 +54,8 @@ const TAB_CORNER_1: u8 = 232;
 /// The pixel diagonally inside a corner of an inactive tab.
 const TAB_CORNER_2: Rgb = Rgb::hex(0xF2F2F2);
 const TAB_ACTIVE_CORNER: Rgb = Rgb::hex(0xF7F7F7);
-const LIST_BORDER: Rgb = Rgb::hex(0x828790);
+/// The frame of edits, memos, list boxes and list views.
+const FIELD_BORDER: Rgb = Rgb::hex(0x888888);
 const HEADER_DIVIDER: Rgb = Rgb::hex(0xE5E5E5);
 const ARROW: Rgb = Rgb::hex(0x606060);
 
@@ -573,23 +572,14 @@ pub fn groupbox(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, text: Rgb
 
 /// Edit frame and background; returns the text area.
 pub fn edit(bmp: &mut Bitmap, r: Rect, s: State, bg: Rgb) -> Rect {
-    // Windows 11: a very light rounded border, a dark bottom line unless disabled.
-    let bottom = if s.disabled {
-        EDIT_BORDER
-    } else if s.focused {
-        ACCENT
-    } else {
-        EDIT_BOTTOM
-    };
-    let behind = fill_behind(bmp, r, bg);
-    edit_frame(bmp, r, bottom, if bg == color::WINDOW { EDIT_RING } else { bg }, behind);
+    // The frame of the lists, lighter when disabled; the focus shows in its bottom line.
+    bmp.fill_rect(r, bg);
+    hair_frame(bmp, r, if s.disabled { DISABLED_BORDER } else { FIELD_BORDER });
+    if s.focused && !s.disabled {
+        hair_h(bmp, r.x, r.right(), r.bottom() - 1, true, ACCENT);
+    }
     r.inflate(-2, -1)
 }
-
-/// Light ring inside the border of an edit with a white background.
-const EDIT_RING: Rgb = Rgb::hex(0xFEFEFE);
-/// Its right column.
-const EDIT_RING_RIGHT: Rgb = Rgb::hex(0xF7F7F7);
 
 /// Fills `r` and returns the colour that was behind its top left corner (what the soft
 /// corners of a theme part are mixed with).
@@ -597,70 +587,6 @@ fn fill_behind(bmp: &mut Bitmap, r: Rect, c: Rgb) -> Rgb {
     let behind = bmp.get(r.x, r.y).unwrap_or(color::BTN_FACE);
     bmp.fill_rect(r, c);
     behind
-}
-
-/// Sets physical pixel (`px`, `py`) to the grey `v` as measured on BTN_FACE, which the theme
-/// part draws with coverage `a`: on another background the pixel is mixed accordingly.
-fn put_grey(bmp: &mut Bitmap, px: i32, py: i32, v: u8, a: f32, behind: Rgb) {
-    let Some(bg) = bmp.get_px(px, py) else { return };
-    let bg = if a < 1.0 { behind } else { bg };
-    let base = color::BTN_FACE.r() as f32;
-    let c = (base + (v as f32 - base) / a).clamp(0.0, 255.0);
-    // `bg` is read back as drawn: only the grey is toned when drawing dark
-    let [cr, cg, cb] = if bmp.dark() {
-        let t = bmp.tone(Rgb::new(c as u8, c as u8, c as u8));
-        [t.r(), t.g(), t.b()].map(f32::from)
-    } else {
-        [c; 3]
-    };
-    let m = |b: u8, c: f32| (b as f32 * (1.0 - a) + c * a + 0.5) as u8;
-    bmp.put_px(px, py, Rgb::new(m(bg.r(), cr), m(bg.g(), cg), m(bg.b(), cb)));
-}
-
-/// The border of a Windows 11 edit (`EP_EDITBORDERNOSCROLL`) as measured: a one-pixel outline
-/// with soft corners, a `bottom` line, and inside it a ring of `ring` that fills the rest of the
-/// two-pixel border (three physical pixels at 200 %). The outline keeps its physical size.
-fn edit_frame(bmp: &mut Bitmap, r: Rect, bottom: Rgb, ring: Rgb, behind: Rgb) {
-    let Rect { x: x0, y: y0, w, h } = bmp.px_rect(r);
-    if w < 4 || h < 4 {
-        return;
-    }
-    let t = bmp.scale().px(2) - 1;
-    let (x1, y1) = (x0 + w - 1, y0 + h - 1);
-    // the ring, then the client area is left as it is
-    bmp.fill_rect_px(Rect::new(x0 + 1, y0 + 1, w - 2, t), ring);
-    bmp.fill_rect_px(Rect::new(x0 + 1, y1 - t, w - 2, t), ring);
-    bmp.fill_rect_px(Rect::new(x0 + 1, y0 + 1, t, h - 2), ring);
-    bmp.fill_rect_px(Rect::new(x1 - t, y0 + 1, t, h - 2), ring);
-    if ring == EDIT_RING {
-        bmp.fill_rect_px(Rect::new(x1 - 1, y0 + 2, 1, h - 4), EDIT_RING_RIGHT);
-    }
-    let edge = EDIT_BORDER.r();
-    // outline: left, top, right (darker), bottom line
-    bmp.fill_rect_px(Rect::new(x0, y0 + 2, 1, h - 4), EDIT_BORDER);
-    bmp.fill_rect_px(Rect::new(x0 + 2, y0, w - 4, 1), EDIT_BORDER);
-    bmp.fill_rect_px(Rect::new(x1, y0 + 2, 1, h - 4), Rgb::hex(0xE6E6E6));
-    bmp.fill_rect_px(Rect::new(x0 + 2, y1, w - 4, 1), bottom);
-    const A_CORNER: f32 = 1.0 / 3.0;
-    const A_NEXT: f32 = 8.0 / 9.0;
-    put_grey(bmp, x0, y0, 0xEF, A_CORNER, behind);
-    put_grey(bmp, x0 + 1, y0, edge, A_NEXT, behind);
-    put_grey(bmp, x0, y0 + 1, 0xED, A_NEXT, behind);
-    put_grey(bmp, x0 + 1, y0 + 1, 0xFA, 1.0, behind);
-    put_grey(bmp, x1, y0, 0xE8, A_CORNER, behind);
-    put_grey(bmp, x1 - 1, y0, 0xE6, A_NEXT, behind);
-    put_grey(bmp, x1, y0 + 1, 0xE6, A_NEXT, behind);
-    put_grey(bmp, x1 - 1, y0 + 1, 0xF3, 1.0, behind);
-    put_grey(bmp, x0, y1 - 1, edge, A_NEXT, behind);
-    put_grey(bmp, x0 + 1, y1 - 1, 0xDD, 1.0, behind);
-    put_grey(bmp, x0, y1, 0xEE, A_CORNER, behind);
-    put_grey(bmp, x1, y1 - 1, 0xE7, A_NEXT, behind);
-    put_grey(bmp, x1 - 1, y1 - 1, 0xDD, 1.0, behind);
-    put_grey(bmp, x1, y1, 0xEE, A_CORNER, behind);
-    // the ends of the bottom line
-    let end = mix(bottom, EDIT_BORDER, 0.14);
-    bmp.set_px(x0 + 1, y1, end);
-    bmp.set_px(x1 - 1, y1, end);
 }
 
 /// One-line text inside an edit area, vertically centred, with Windows' left margin.
@@ -811,10 +737,10 @@ pub fn updown(bmp: &mut Bitmap, r: Rect, s: State) {
     chevron_down(bmp, down.inflate(0, -1), arrow);
 }
 
-/// Frame of a list view, list box or memo; returns the inside.
+/// Frame of a list view or list box; returns the inside.
 pub fn list_frame(bmp: &mut Bitmap, r: Rect, bg: Rgb) -> Rect {
     bmp.fill_rect(r, bg);
-    hair_frame(bmp, r, LIST_BORDER);
+    hair_frame(bmp, r, FIELD_BORDER);
     r.inflate(-1, -1)
 }
 
