@@ -42,7 +42,7 @@ pub(super) struct Segment {
     pub data: Vec<u8>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum State {
     /// The connect is out.
     Connecting,
@@ -55,13 +55,13 @@ enum State {
     Gone,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Piece {
     more: bool,
     data: Vec<u8>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Circuit {
     link: LinkId,
     user: Callsign,
@@ -493,13 +493,14 @@ impl Circuit {
 }
 
 /// All circuits of the node, by their index.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Circuits {
     all: BTreeMap<u8, Circuit>,
     /// The id of the last one.
     id: u8,
     /// Incoming circuits so far.
     count: u64,
+    #[serde(skip)]
     pub out: Out,
     /// The window offered.
     pub window: u8,

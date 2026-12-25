@@ -20,7 +20,7 @@ const LOST: u64 = 180_000;
 const STAMPS: u64 = 2_000_000_000;
 
 /// What has been told of a node.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Told {
     pub time: u16,
     /// With its options.
@@ -38,7 +38,7 @@ pub(super) enum Change {
     Better,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Inp3 {
     /// The stamp of the text under way and when it left.
     probe: Option<(u64, u64)>,

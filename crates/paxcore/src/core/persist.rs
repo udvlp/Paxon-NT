@@ -115,8 +115,18 @@ impl Core {
     }
 
     pub(super) fn shutdown(&mut self, keep_links: bool) {
-        self.quit = true;
         let mut kept = Vec::new();
+        if keep_links && self.node.is_some() {
+            // the node with all its links at one moment, when nothing is under way inside
+            self.run_ports();
+            for i in 0..self.ports.len() {
+                if self.ports[i].running {
+                    kept.extend(self.save_links(i));
+                }
+            }
+            self.keep_node();
+        }
+        self.quit = true;
         for i in 0..self.ports.len() {
             // a port not yet open: its links stay as they were saved
             if let Some(o) = self.ports[i].opening.take() {

@@ -54,6 +54,12 @@ pub fn clients_path(settings: &Path) -> PathBuf {
     sibling(settings, "clients.toml")
 }
 
+/// The file with the state of the node (PaxNet) between two runs of the core, for the settings
+/// file `settings`.
+pub fn node_state_path(settings: &Path) -> PathBuf {
+    sibling(settings, "paxnet.state")
+}
+
 /// The folder of the journals and the input lines in the program's data folder.
 pub fn text_buffers(data: &Path) -> PathBuf {
     data.join("Text Buffers")

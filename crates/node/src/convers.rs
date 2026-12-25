@@ -32,14 +32,14 @@ const MAX_USER: usize = 100;
 const MAX_SERVER: usize = 4000;
 
 /// The convers and the partners of the settings.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Chat {
     pub convers: Convers,
     partners: BTreeMap<String, Partner>,
 }
 
 /// A server of the settings, by its line there.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Partner {
     /// The link this side has set up.
     link: Option<LinkId>,
@@ -50,7 +50,7 @@ struct Partner {
 }
 
 /// A link to another server.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Relay {
     /// The partner of the settings it was set up for; None: the other side has called.
     partner: Option<String>,
@@ -224,6 +224,16 @@ impl Node {
             }
             p.next = p.next.max(now.ms + p.wait);
             p.wait = (p.wait * 2).min(RETRY_MOST);
+        }
+    }
+
+    /// The partners whose links have got lost with a restart of the program are called again
+    /// soon, not as those that have failed.
+    pub(crate) fn call_again(&mut self, now: Clock, lost: &[LinkId]) {
+        for p in self.chat.partners.values_mut() {
+            if p.link.is_some_and(|l| lost.contains(&l)) {
+                *p = Partner { link: None, next: now.ms + FIRST, wait: RETRY };
+            }
         }
     }
 

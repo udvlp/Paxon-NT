@@ -94,6 +94,15 @@ pub trait Extensions: Send + Sync {
     /// taken: they are to be written.
     fn devices_changed(&self, _call: &str, _devices: Vec<(crate::PortId, config::DeviceKind)>) {}
 
+    /// The state of the node (PaxNet) at the end of the program, for the next start. It has what
+    /// stations have written to each other.
+    fn keep_node(&self, _state: &[u8]) {}
+
+    /// What [`Self::keep_node`] has kept last; it is given once.
+    fn kept_node(&self) -> Option<Vec<u8>> {
+        None
+    }
+
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
         None

@@ -119,10 +119,12 @@ impl Core {
                     self.ports[pi].waiting = Some((o.saved, now.at + devices::RESTORE_WAIT));
                 } else {
                     self.resume_links(pi, o.saved);
+                    self.node_port_there(no);
                 }
             }
             Err(e) => {
                 self.port_status(no, DeviceStatus::Error, e.detail().to_string(), None);
+                self.node_port_missing(no);
                 self.worker.run(FrameLayer::close_job(transport));
                 // the saved links are lost
                 for s in o.saved {
@@ -294,6 +296,7 @@ impl Core {
         if let Some((saved, _)) = self.ports[i].waiting.take() {
             self.resume_links(i, saved);
         }
+        self.node_port_there(self.ports[i].no);
     }
 
     /// The saved links that wait for the transport of port `i` are lost.
@@ -322,6 +325,7 @@ impl Core {
             self.worker.run(FrameLayer::close_job(t));
         }
         self.node_gone(p.no);
+        self.node_port_missing(p.no);
         self.refresh_node();
     }
 

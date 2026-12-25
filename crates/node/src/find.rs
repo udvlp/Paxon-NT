@@ -14,7 +14,7 @@ const MAX_FINDS: usize = 20;
 const TEXT: &[u8] = b"PaxNet-Search";
 
 /// A station somebody looks for.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Find {
     link: LinkId,
     call: Callsign,

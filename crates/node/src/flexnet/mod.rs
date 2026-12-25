@@ -46,7 +46,7 @@ const MAX_FOUND: usize = 20;
 const MAX_LOCAL: u32 = 10_000;
 
 /// The settings of the FlexNet side.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Settings {
     pub call: Callsign,
     /// The SSIDs the node answers for.
@@ -59,7 +59,7 @@ pub(crate) struct Settings {
 }
 
 /// What a link of the settings may do, with FlexNet's characters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LinkOption {
     #[default]
     Normal,
@@ -79,7 +79,7 @@ pub enum LinkOption {
     ListenOnly,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum PeerKind {
     FlexNet,
     /// A station without the protocol (a mailbox): a destination of fixed cost.
@@ -152,7 +152,7 @@ pub(crate) enum PeerState {
 }
 
 /// Where a link stands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum State {
     /// To be set up at a time, or by the neighbour.
     Down {
@@ -171,7 +171,7 @@ enum State {
     },
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Peer {
     kind: PeerKind,
     high: u8,
@@ -215,7 +215,7 @@ fn overlap(a: Callsign, a_high: u8, b: Callsign, b_high: u8) -> bool {
 }
 
 /// The FlexNet side of the node.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FlexNet {
     settings: Settings,
     peers: BTreeMap<Neighbour, Peer>,
@@ -230,6 +230,7 @@ pub(crate) struct FlexNet {
     asks: BTreeMap<u32, Ask>,
     /// The number of the last query.
     asked: u32,
+    #[serde(skip)]
     out: Vec<Out>,
 }
 
@@ -381,6 +382,11 @@ impl FlexNet {
             self.peers.remove(&from);
         }
         self.run(now);
+    }
+
+    /// The call of the node in the settings.
+    pub fn call(&self) -> Callsign {
+        self.settings.call
     }
 
     /// The neighbour has set the link up again (SABM on the link).

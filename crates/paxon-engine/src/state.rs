@@ -215,6 +215,8 @@ pub struct Shared {
     attended: Arc<AtomicBool>,
     /// Where devices changed by the node's sysop go to be written.
     changes: Option<DevicesChanged>,
+    /// The file with the state of the node between two runs; None: it is not kept.
+    node_state: Option<PathBuf>,
 }
 
 impl Shared {
@@ -228,6 +230,7 @@ impl Shared {
             last_input: Mutex::new(None),
             attended: Arc::new(AtomicBool::new(true)),
             changes: None,
+            node_state: None,
         }
     }
 
@@ -272,6 +275,15 @@ impl Shared {
     /// What the sysop of the node changes from afar goes to `changes`; without it, nowhere.
     pub fn with_changes(self, changes: DevicesChanged) -> Shared {
         Shared { changes: Some(changes), ..self }
+    }
+
+    /// The state of the node is kept in this file.
+    pub fn with_node_state(self, file: Option<PathBuf>) -> Shared {
+        Shared { node_state: file, ..self }
+    }
+
+    pub fn node_state(&self) -> Option<&Path> {
+        self.node_state.as_deref()
     }
 
     /// How long the core has run (`//uptime`).

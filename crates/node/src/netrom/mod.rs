@@ -59,7 +59,7 @@ const MAX_TRAILS: usize = 200;
 const RECORD: u64 = MINUTE;
 const MAX_RECORDS: usize = 50;
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Settings {
     pub call: Callsign,
     /// Up to six characters.
@@ -70,7 +70,7 @@ pub(crate) struct Settings {
     pub nodes_minutes: u32,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PortSettings {
     /// Of the links to neighbours found on the port; 0: only neighbours of the settings.
     pub quality: u8,
@@ -79,7 +79,7 @@ pub(crate) struct PortSettings {
 }
 
 /// A neighbour of the settings.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PeerConfig {
     /// None: that of the port.
     pub quality: Option<u8>,
@@ -151,7 +151,7 @@ pub(crate) struct NeighbourInfo {
     pub nodes: usize,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum Link {
     #[default]
     Down,
@@ -159,7 +159,7 @@ enum Link {
     Up,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Peer {
     /// None: found by itself.
     config: Option<PeerConfig>,
@@ -196,7 +196,7 @@ impl Peer {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct NetRom {
     /// None: switched off.
     settings: Option<Settings>,
@@ -216,6 +216,7 @@ pub(crate) struct NetRom {
     /// Recorded ways asked for: by their number on the air, that of the caller, until when.
     records: BTreeMap<u16, (u32, u64)>,
     record: u16,
+    #[serde(skip)]
     out: Vec<Out>,
 }
 

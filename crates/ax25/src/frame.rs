@@ -182,7 +182,9 @@ impl Control {
 }
 
 /// A station: call (1 to 6 letters and digits) and SSID 0..15.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Default, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct Callsign {
     /// The characters of the call, filled up with 0 (a call received ends with a character
     /// above the blank).
@@ -288,7 +290,7 @@ pub(crate) fn parse_int(s: &str) -> Option<i64> {
 }
 
 /// A digipeater of a path; `repeated` is the H bit.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Digi {
     pub call: Callsign,
     pub repeated: bool,

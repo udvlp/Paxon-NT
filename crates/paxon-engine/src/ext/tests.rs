@@ -567,3 +567,23 @@ fn the_extensions_keep_the_connection_list() {
     ext.channel_changed(&info(ConnStatus::Disconnected));
     assert!(shared.connections.lock().unwrap().lines().is_empty());
 }
+
+/// The state of the node goes through its file once; without a file there is none.
+#[test]
+fn the_state_of_the_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paxon-paxnet.state");
+    let new = |file: Option<std::path::PathBuf>| {
+        let c = config::Config::default();
+        let folders = Folders::new(&c.files, Some(dir.path()));
+        let shared = Shared::new(StationDatabase::new(), ExtSettings::new(&c, folders));
+        AppExtensions::new(Arc::new(shared.with_node_state(file)))
+    };
+    let (kept, none) = (new(Some(file.clone())), new(None));
+    assert_eq!(kept.kept_node(), None);
+    kept.keep_node(b"state");
+    none.keep_node(b"state");
+    assert_eq!(none.kept_node(), None);
+    assert_eq!(kept.kept_node().as_deref(), Some(&b"state"[..]));
+    assert!(!file.exists() && kept.kept_node().is_none());
+}

@@ -15,7 +15,7 @@ const MAX_LINE: usize = 1024;
 const MAX_AHEAD: usize = 65_536;
 
 /// The state of a visitor besides its links.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Session {
     /// What has come of the next input line.
     input: Vec<u8>,

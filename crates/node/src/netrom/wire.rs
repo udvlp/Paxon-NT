@@ -59,7 +59,7 @@ pub(super) fn get_call(s: &[u8]) -> Option<Callsign> {
 }
 
 /// The second name of a node, filled up with blanks.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Alias([u8; ALIAS]);
 
 impl Default for Alias {

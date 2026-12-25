@@ -178,7 +178,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   new connection. After the login everything on that connection counts as the sysop's, as with
   FlexNet: somebody who sends under the same callsign could slip in commands. Each port has
   a number of its own, for PaxNet and the monitor alike, and a channel can be for PaxNet only, not for Paxon. It is off until you switch it on there; while it
-  runs, Paxon goes on without a window. You visit it yourself through the channel "PaxNet" of the
+  runs, Paxon goes on without a window. A short restart, for an update say, does not end its
+  connections: visitors, neighbours and the convers go on after it (partners over TCP are called
+  again). You visit it yourself through the channel "PaxNet" of the
   connect dialog; View › PaxNet Status lists its neighbours, destinations and connections. One per core; a
   core on another computer needs a version that has it as well.
 * **Soundmodem** (new): the sound card as the modem, with no other
@@ -272,7 +274,8 @@ registry. At the first start on Windows, Paxon NT takes over the settings of an 
 Delphi version from `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`. `paxon.toml` holds the
 settings of the core (callsigns, devices, channels, texts, folders); those of the window (look,
 sounds, notifications, splash screen, update check) are in `client.toml` next to it. What the program keeps
-for itself while it runs is in `state.toml` (the connections kept over a restart) and
+for itself while it runs is in `state.toml` (the connections kept over a restart; those of PaxNet are in
+`paxon-paxnet.state` from the end to the next start) and
 `client.state.toml` (window positions, the lists of last used entries). The first save of a
 `paxon.toml` of an earlier version moves the window's values to the new files and keeps the
 old file as `paxon.toml.bak`. Another settings file (`--config test.toml`) has its own

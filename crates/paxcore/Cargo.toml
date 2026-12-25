@@ -29,12 +29,12 @@ regex-lite = "0.1"
 serde = { workspace = true, features = ["derive"] }
 # byte fields as CBOR byte strings
 serde_bytes.workspace = true
+# the state of the node kept across a restart; the tests of the commands and events
+ciborium = "0.2.2"
 # the journals of the consoles, mapped files
 memmap2 = "0.9"
 
 [dev-dependencies]
-# the test that every command and event goes through CBOR and back
-ciborium = "0.2.2"
 # the encoding and protocol version of the messages between client and core
 proto.workspace = true
 tempfile.workspace = true

@@ -26,7 +26,7 @@ const HOLD: u64 = 60_000;
 const HOLD_GONE: u64 = 120_000;
 
 /// A destination and a neighbour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Slot {
     /// It is the neighbour.
     Direct { cost: u32, high: u8 },
@@ -42,7 +42,7 @@ pub(super) enum Slot {
 }
 
 /// The way that is used.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Best {
     /// Not passed on to others.
     pub closed: bool,
@@ -51,7 +51,7 @@ pub(super) struct Best {
     pub high: u8,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Entry {
     pub slots: BTreeMap<Neighbour, Slot>,
     pub best: Option<Best>,

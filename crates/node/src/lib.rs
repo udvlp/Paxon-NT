@@ -34,6 +34,7 @@ mod heard;
 mod neighbours;
 mod netrom;
 mod remote;
+mod resume;
 mod route;
 mod session;
 mod state;
@@ -58,7 +59,19 @@ pub use state::{CIRCUIT, Net, NodeDestination, NodeNeighbour, NodeVisitor, Trunk
 pub use sysop::MIN_PASSWORD;
 
 /// A frame port, by the number the core gives it, or the program itself.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub struct Port(pub u32);
 
 impl Port {
@@ -71,18 +84,22 @@ impl Port {
 }
 
 /// A node next to this one: the port and its call.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct Neighbour {
     pub port: Port,
     pub call: Callsign,
 }
 
 /// A link of the node on any port ([`Node::new_link`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub struct LinkId(u64);
 
 /// The time of a call.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Clock {
     /// A clock that only goes forward.
     pub ms: u64,
@@ -170,7 +187,7 @@ const STATION_AWAY: u64 = 180_000;
 const FIRST_BEACON: u64 = 60_000;
 
 /// What a link is to the node.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum Role {
     /// From a caller to another station.
     Near,
@@ -193,7 +210,7 @@ impl Role {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Link {
     role: Role,
     port: Port,
@@ -233,24 +250,28 @@ impl Link {
 }
 
 /// What a port has carried.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Traffic {
     received: (u64, u64),
     sent: (u64, u64),
 }
 
-/// The node.
-#[derive(Debug, Default)]
+/// The node. It is kept across a restart ([`Node::resume`]).
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Node {
+    #[serde(skip)]
     config: Config,
     /// The protocols do not know the settings yet.
+    #[serde(skip)]
     changed: bool,
     numbers: u64,
     links: BTreeMap<LinkId, Link>,
     /// Those of `links` that are circuits of NET/ROM.
     circuits: BTreeSet<LinkId>,
     /// What the links are to do, and what of it is for the core.
+    #[serde(skip)]
     actions: Vec<Action>,
+    #[serde(skip)]
     out: Vec<Action>,
     flexnet: FlexNet,
     netrom: NetRom,

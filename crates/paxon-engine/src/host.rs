@@ -12,7 +12,7 @@ use crate::core_link::CoreParts;
 use crate::state::{ExtSettings, Folders};
 use crate::{ext, setup};
 use paxon_base::log;
-use paxon_base::paths::text_buffers;
+use paxon_base::paths::{node_state_path, text_buffers};
 
 /// Where the core keeps the journals of the consoles: in the data folder `data`; `legacy`:
 /// the buffers of the earlier Paxon, taken over at the first start.
@@ -68,7 +68,9 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option
     let settings = setup::core_settings(config);
     let ext = ExtSettings::new(config, folders);
     let legacy = usual.then(legacy_text_buffers).flatten();
-    Ok((CoreParts { settings, db, ext, journals: Some(journal_folder(data, legacy)) }, failed))
+    let journals = Some(journal_folder(data, legacy));
+    let node_state = Some(node_state_path(config_path));
+    Ok((CoreParts { settings, db, ext, journals, node_state }, failed))
 }
 
 /// Whether the station database is to be checked at the start: asked for, or the settings

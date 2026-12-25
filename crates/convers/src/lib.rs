@@ -38,7 +38,7 @@ const MAX_TEXT: usize = 511;
 const MAX_KEPT: usize = 500;
 
 /// The time of a call.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Clock {
     /// A clock that only goes forward.
     pub ms: u64,
@@ -98,7 +98,7 @@ pub enum Action {
 }
 
 /// Somebody on a channel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Member {
     channel: i32,
     op: bool,
@@ -106,7 +106,7 @@ struct Member {
     since: i64,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct User {
     name: String,
     host: String,
@@ -152,7 +152,7 @@ impl User {
 /// The flags of a channel, by their letters.
 const FLAGS: &str = "sptiml";
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Channel {
     /// Letters of [`FLAGS`], in their order.
     flags: String,
@@ -185,7 +185,7 @@ impl Channel {
 }
 
 /// Another server.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Host {
     name: String,
     via: LinkId,
@@ -196,7 +196,7 @@ struct Host {
     told: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 enum Role {
     User(Terminal),
     Server(Server),
@@ -216,7 +216,7 @@ pub struct ServerInfo {
 }
 
 /// The convers server.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Convers {
     host: String,
     software: String,
@@ -229,6 +229,7 @@ pub struct Convers {
     hosts: BTreeMap<String, Host>,
     /// What users have set, for their next visit.
     kept: BTreeMap<String, user::Kept>,
+    #[serde(skip)]
     actions: Vec<Action>,
     /// The time of the first call, and of this one.
     start: Option<u64>,

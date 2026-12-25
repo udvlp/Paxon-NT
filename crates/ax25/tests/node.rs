@@ -220,9 +220,9 @@ fn node_links_and_the_programs_own_do_not_mix() {
     assert_eq!(e.connect_as(my, peer, via("DB0NOD*")), Err(ConnectError::Exists));
     assert!(e.connect_as(my, peer, via("DB0NOD-1*")).is_ok());
     assert_eq!(e.connect_as(my, my, Vec::new()), Err(ConnectError::BadCall));
-    // only the program's link is kept across a restart
-    assert!(e.link_snapshot(direct).is_some());
-    assert!(e.link_snapshot(through).is_none());
+    // each is kept across a restart in its own way
+    assert!(e.link_snapshot(direct).is_some() && e.node_link_snapshot(direct).is_none());
+    assert!(e.link_snapshot(through).is_none() && e.node_link_snapshot(through).is_some());
 }
 
 #[test]
@@ -356,4 +356,42 @@ fn modulo_128_through_the_node() {
         .collect();
     assert_eq!(got, data);
     assert!(a.link_snapshot(h).unwrap().modulo_128);
+}
+
+/// A link through the node goes on in a new engine: with its way, and the frames that wait with
+/// their PIDs, in both directions.
+#[test]
+fn a_link_of_the_node_across_a_restart() {
+    let mut a = engine(CALLER, Params::default());
+    let mut near = node_port();
+    let ha = a.connect(CALLER, "DB0TST via DB0NOD").unwrap();
+    let (_, ev) = run(&mut a, &mut near, 100);
+    let hn = ev.iter().find(|e| matches!(e.kind, EventKind::NodeIncoming { .. })).unwrap().handle;
+    // not answered yet: nothing to keep
+    assert!(near.node_link_snapshot(hn).is_none());
+    near.accept(hn);
+    run(&mut a, &mut near, 500);
+    a.send_data(ha, b"one");
+    run(&mut a, &mut near, 500);
+
+    // what waits there at the end
+    near.send_info(hn, 0xCF, b"net".to_vec());
+    near.send_info(hn, PID_TEXT, b"text".to_vec());
+    let kept = near.node_link_snapshot(hn).unwrap();
+    let mut again = node_port();
+    assert!(again.restore_node_link(hn, &kept));
+    assert!(!again.restore_node_link(hn, &kept), "it is there");
+    assert!(!again.restore_node_link(hn + 1, &kept), "with other calls only");
+    a.send_data(ha, b"two");
+    let (_, ev) = run(&mut a, &mut again, 3000);
+    let data = EventKind::NodeData { pid: PID_TEXT, data: b"two".to_vec() };
+    assert_eq!(ev.into_iter().map(|e| (e.handle, e.kind)).collect::<Vec<_>>(), [(hn, data)]);
+    assert_eq!(again.link_info(hn).unwrap().unack, 0, "the station has got both");
+    let info = a.link_info(ha).unwrap();
+    assert_eq!((info.state, info.unack), (State::InfoTransfer, 0));
+
+    // one that ends is not kept
+    again.send_info(hn, PID_TEXT, b"73".to_vec());
+    again.disconnect(hn, false);
+    assert!(again.node_link_snapshot(hn).is_none());
 }

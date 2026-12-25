@@ -118,6 +118,29 @@ impl Extensions for AppExtensions {
         self.shared.devices_changed(call, devices);
     }
 
+    fn keep_node(&self, state: &[u8]) {
+        let Some(file) = self.shared.node_state() else { return };
+        if let Err(e) = paxon_base::private::write_private(file, state) {
+            paxon_base::log::error(format_args!(
+                "{}: {e}; the connections of PaxNet are not kept",
+                file.display()
+            ));
+        }
+    }
+
+    /// The file goes first: a core that ends otherwise leaves none behind.
+    fn kept_node(&self) -> Option<Vec<u8>> {
+        let file = self.shared.node_state()?;
+        let state = std::fs::read(file).ok()?;
+        match std::fs::remove_file(file) {
+            Ok(()) => Some(state),
+            Err(e) => {
+                paxon_base::log::error(format_args!("{}: {e}", file.display()));
+                None
+            }
+        }
+    }
+
     fn heard_list(&self, list: paxcore::HeardList) {
         let _ = self.shared.heard.set(list);
     }

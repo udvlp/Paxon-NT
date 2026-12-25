@@ -24,7 +24,7 @@ const MAX_ALL: u32 = 60;
 pub(crate) type Places = [usize; PLACES];
 
 /// The wrong answers of a station.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Wrong {
     count: u32,
     last: u64,

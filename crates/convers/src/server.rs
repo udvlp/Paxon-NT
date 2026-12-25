@@ -29,7 +29,7 @@ const CROSSED: u64 = 120_000;
 const MAX_HOPS: u32 = 99;
 
 /// Another server at the end of a link.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Server {
     /// CR over radio, LF over TCP.
     pub line_end: u8,

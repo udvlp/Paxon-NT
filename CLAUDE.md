@@ -213,7 +213,13 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `paxcore/src/core/node.rs` connects it to the frame ports: its links are no connections and
   take no channel; `AddPort` for the port it has already changes its settings in place. Its
   settings name a port by `PortInfo::node_id` (AXUDP devices on one UDP port share the radio
-  ID). `core/transmitter.rs` lets ports on one transmitter take turns.
+  ID). `core/transmitter.rs` lets ports on one transmitter take turns. A short restart keeps its
+  connections: `Node` is serializable (`node/src/resume.rs`; a new field in its state is
+  `#[serde(default)]`, the test `a_state_of_before` reads the recorded `net_tests/kept.txt`),
+  `core/node_keep.rs` writes it at the end with the snapshots of its links (`Extensions::keep_node`:
+  `<stem>-paxnet.state`, read once) and goes on with it at the start, up to 15 minutes later; links
+  rest until their port is open, and the node's clock stands still meanwhile. Links over TCP
+  (convers) are not kept.
 - `convers` – the convers server of PaxNet, sans-I/O: users with their commands (`user`),
   channels, and the protocol of ppconvers between servers (`server`: routes, loops, link times);
   text as one character per byte (`text`). Written from the observed behaviour only: conversd

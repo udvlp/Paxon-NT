@@ -24,7 +24,7 @@ const QUALITY: u8 = 192;
 const MAX_ROUNDS: usize = 1000;
 
 /// The link to a neighbour.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Trunk {
     pub link: LinkId,
     /// The protocols that have been told that it is up.

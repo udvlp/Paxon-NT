@@ -48,7 +48,7 @@ fn over_link(told: u16, link: u8) -> u8 {
 }
 
 /// What the link to a neighbour costs.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Cost {
     pub quality: u8,
     /// Measured (10 ms); None: the link has no INP3.
@@ -58,7 +58,7 @@ pub(super) struct Cost {
 }
 
 /// By quality.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct Heard {
     via: Neighbour,
     /// As the neighbour told it, or [`ITSELF`].
@@ -68,14 +68,14 @@ struct Heard {
 }
 
 /// By time, as the neighbour told it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Timed {
     pub time: u16,
     pub hops: u8,
     pub options: Vec<u8>,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Node {
     alias: Alias,
     heard: Vec<Heard>,
@@ -97,7 +97,7 @@ pub(super) struct Way {
     pub failing: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Table {
     nodes: BTreeMap<Callsign, Node>,
     costs: BTreeMap<Neighbour, Cost>,

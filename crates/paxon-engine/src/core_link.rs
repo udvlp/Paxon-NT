@@ -2,6 +2,7 @@
 //! [`paxcore::CoreLink`]: commands in, events out. Here the core in a thread of this
 //! process with the program's extensions and devices; tests put a fake in its place.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -23,6 +24,8 @@ pub struct CoreParts {
     pub ext: ExtSettings,
     /// Where the core keeps the journals of the consoles; None: in memory only.
     pub journals: Option<JournalFolder>,
+    /// The file with the state of the node (PaxNet) between two runs; None: it is not kept.
+    pub node_state: Option<PathBuf>,
 }
 
 /// Starts the core in a thread of this process: the program's extensions on the station
@@ -35,7 +38,7 @@ pub fn in_process(
     wake: Waker,
 ) -> Box<dyn CoreLink> {
     let shared = Shared::new(parts.db, parts.ext).with_attended(attended).with_changes(changes);
-    let shared = Arc::new(shared);
+    let shared = Arc::new(shared.with_node_state(parts.node_state));
     let ext = Arc::new(AppExtensions::new(shared));
     Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake), parts.journals))
 }

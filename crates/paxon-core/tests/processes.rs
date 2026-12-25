@@ -310,7 +310,8 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
 }
 
 /// PaxNet from the settings: a core between two others that do not hear each other. A visitor
-/// connects onwards from the prompt, then through the node; its operator visits it too.
+/// connects onwards from the prompt, then through the node; its operator visits it too. Those
+/// connections go on when the core of the node starts again, as for an update.
 #[test]
 fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     let dir = tempfile::tempdir().unwrap();
@@ -327,7 +328,7 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
     c.save(&node).unwrap();
     let core_a = Core::start(settings(&folder("A"), "TEST1", pa, na));
-    let core_n = Core::start(node);
+    let mut core_n = Core::start(node.clone());
     let core_c = Core::start(settings(&folder("C"), "TEST3", pc, nc));
 
     let connect = |request, port, my_call: &str, path: &str| Command::Connect {
@@ -370,6 +371,25 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     n.wait_text(1, "=>");
     n.send(Command::SendText { channel: ch(1), text: "mheard\n".into() });
     n.wait_text(1, "TEST3");
+
+    n.send(Command::Shutdown { keep_links: true });
+    n.wait("the end", |e| matches!(e, Event::Stopped { .. }));
+    assert!(core_n.ended());
+    let state = paxon_base::paths::node_state_path(&node);
+    assert!(state.exists());
+    a.send(Command::SendText { channel: ch(1), text: "Vor dem Start\n".into() });
+    core_n = Core::start(node);
+    c.wait_text(1, "Vor dem Start\n");
+    c.send(Command::SendText { channel: ch(1), text: "Nach dem Start\n".into() });
+    a.wait_text(1, "Nach dem Start\n");
+    let mut n = Client::connect(&core_n, None).unwrap();
+    n.send(Command::SendText { channel: ch(1), text: "users\n".into() });
+    n.wait_text(1, "TEST1");
+    assert!(!state.exists());
+    for client in [&mut a, &mut c, &mut n] {
+        client.pump();
+        assert!(!client.log.iter().any(|e| matches!(e, Event::Disconnected { .. })));
+    }
 }
 
 /// The sysop of a node changes its settings from another station: they go into the settings

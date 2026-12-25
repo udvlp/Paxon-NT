@@ -448,6 +448,9 @@ dependencies = [
 [[package]]
 name = "convers"
 version = "4.0.4055"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "core-foundation"
@@ -1746,8 +1749,10 @@ name = "node"
 version = "4.0.4055"
 dependencies = [
  "ax25",
+ "ciborium",
  "convers",
  "jiff",
+ "serde",
 ]
 
 [[package]]

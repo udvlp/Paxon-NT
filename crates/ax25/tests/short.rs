@@ -677,3 +677,24 @@ fn any_bytes_at_all() {
         }
     }
 }
+
+/// A node starts again and keeps the link: its number stays, and so do the short headers.
+#[test]
+fn a_kept_link_goes_on_with_short_headers() {
+    let mut p = Pair::up();
+    p.a.send_data(p.ha, b"before");
+    p.run(3000);
+    let kept = p.a.node_link_snapshot(p.ha).unwrap();
+    p.a = compressing(NODE_A, NODE_B);
+    assert!(p.a.restore_node_link(p.ha, &kept));
+    p.log.clear();
+    p.a.send_data(p.ha, b" after");
+    p.b.send_data(p.hb, b"back");
+    p.run(5000);
+    assert_eq!(p.received, [b"before after".to_vec(), b"back".to_vec()]);
+    assert!(p.log.len() > 4 && p.log.iter().all(|(_, f)| is_short(f)), "{:?}", p.log);
+    // no compression with the neighbour any more
+    p.a = node(NODE_A);
+    assert!(p.a.restore_node_link(p.ha, &kept));
+    assert!(sent(&mut p.a).iter().all(|f| !is_short(f)));
+}

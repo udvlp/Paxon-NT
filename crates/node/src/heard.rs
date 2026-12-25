@@ -9,7 +9,7 @@ use crate::{Clock, Port};
 const LIMIT: usize = 500;
 
 /// A station on a port.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Heard {
     pub call: Callsign,
     pub port: Port,
@@ -24,7 +24,7 @@ pub(crate) struct Heard {
 }
 
 /// The stations heard, the last one first.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct HeardList(Vec<Heard>);
 
 /// The length of a frame on the air without FCS.

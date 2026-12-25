@@ -19,7 +19,7 @@ const MAX_NUMBER: u32 = 9999;
 const NO_WAY: &str = "???";
 
 /// A search of the own node.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Ask {
     /// Of the visitor.
     number: u32,

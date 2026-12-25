@@ -29,9 +29,20 @@ fn talk(net: &mut Net, a: usize, b: usize) {
 
 #[test]
 fn a_talk_over_the_nodes_of_a_row() {
+    a_talk_over_a_row(false);
+}
+
+/// ... with the programs of the nodes starting again all the time.
+#[test]
+fn a_talk_across_restarts() {
+    a_talk_over_a_row(true);
+}
+
+fn a_talk_over_a_row(restarting: bool) {
     // each side names the other one
     let mut net =
         row_with([&["DB0BBB"], &["DB0AAA", "DB0CCC"], &["DB0BBB", "DB0DDD"], &["DB0CCC"]]);
+    net.restarting = restarting;
     let (a, b) = (net.station(0, 3, "DL1AAA"), net.station(3, 3, "DL2BBB"));
     net.run(30 * 60_000);
     assert_eq!(servers(&net), [1, 2, 2, 1]);

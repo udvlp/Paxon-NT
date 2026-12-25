@@ -7,7 +7,6 @@
 //! engine tells them from the program's own ([`ax25::Engine::set_node_calls`]); their events
 //! branch off here ([`Core::node_event`]) before the connections see them.
 
-use std::hash::{BuildHasher, Hasher};
 use std::time::Duration;
 
 use ax25::Callsign;
@@ -17,6 +16,7 @@ use node::{
     Way,
 };
 
+use super::node_keep::{Awaited, seed};
 use super::node_remote::Sysop;
 use super::node_tcp::{Line as TcpLine, TcpEvent, TcpLink};
 use super::transmitter::Shared;
@@ -39,25 +39,31 @@ pub(super) struct NodeHost {
     /// Its own port.
     port: PortId,
     settings: NodeSettings,
-    links: Vec<NodeLink>,
+    pub(super) links: Vec<NodeLink>,
     /// Its links over TCP.
     tcp: Vec<NodeTcp>,
-    /// When the node wants to be polled again (ms of [`Time`]).
+    /// When the node wants to be polled again (ms of [`Core::clock`]).
     next: Option<u64>,
+    /// The ms of its clock before the start of the program: it goes on across a restart.
+    pub(super) offset: u64,
+    /// After a restart: what waits for the ports.
+    pub(super) awaited: Awaited,
     /// The tests play the node: its inputs go here instead.
     #[cfg(test)]
     played: Option<Vec<Input>>,
 }
 
 /// A link of the node: its number there, and where it is.
-struct NodeLink {
-    id: LinkId,
-    port: PortId,
-    link: LinkHandle,
+pub(super) struct NodeLink {
+    pub(super) id: LinkId,
+    pub(super) port: PortId,
+    pub(super) link: LinkHandle,
     /// An incoming link the node has not answered yet.
-    waiting: bool,
+    pub(super) waiting: bool,
+    /// It rests until its port is there again after a restart.
+    pub(super) kept: Option<Box<ax25::NodeLinkSnapshot>>,
     /// The I frames the node takes at a time.
-    room: usize,
+    pub(super) room: usize,
     /// The room for I frames of the node it has been told last.
     told: Option<usize>,
 }
@@ -110,8 +116,15 @@ impl NodeHost {
         self.links.iter().position(|l| l.id == id)
     }
 
-    fn add(&mut self, id: LinkId, port: PortId, link: LinkHandle, waiting: bool) {
-        self.links.push(NodeLink { id, port, link, waiting, room: RX_LIMIT, told: None });
+    pub(super) fn add(&mut self, id: LinkId, port: PortId, link: LinkHandle, waiting: bool) {
+        let (kept, room, told) = (None, RX_LIMIT, None);
+        self.links.push(NodeLink { id, port, link, waiting, kept, room, told });
+    }
+
+    /// The node as it was before a restart.
+    pub(super) fn resume(&mut self, node: Node) {
+        self.node = node;
+        self.next = Some(0);
     }
 }
 
@@ -127,18 +140,18 @@ fn reason(r: DisconnectReason) -> ax25::Reason {
 impl Core {
     /// The time as the node takes it.
     pub(super) fn clock(&self) -> Clock {
-        Clock { ms: self.time().ms, wall: self.now.wall, unix: self.now.utc.as_second() }
+        let ms = self.time().ms + self.node.as_ref().map_or(0, |h| h.offset);
+        Clock { ms, wall: self.now.wall, unix: self.now.utc.as_second() }
     }
 
     /// Adds the node with its port `no`. If it runs there already it goes on with the new
     /// settings, and its visitors stay.
     pub(super) fn add_node(&mut self, no: PortId, settings: NodeSettings, saved: Vec<SavedLink>) {
-        // (the node keeps no links)
-        for s in &saved {
-            self.drop_saved(s);
-        }
         match &mut self.node {
-            Some(h) if h.port == no => h.settings = settings,
+            Some(h) if h.port == no => {
+                h.settings = settings;
+                saved.iter().for_each(|s| self.drop_saved(s));
+            }
             // there is only one
             Some(_) => return self.port_status(no, DeviceStatus::Error, String::new(), None),
             None => {
@@ -159,19 +172,18 @@ impl Core {
                     layer: Layer::Node(NodeLayer::default()),
                 });
                 self.node = Some(NodeHost {
-                    // (std takes the keys of its hashes from the system's random numbers)
-                    node: Node::new(
-                        Config::default(),
-                        std::hash::RandomState::new().build_hasher().finish(),
-                    ),
+                    node: Node::new(Config::default(), seed()),
                     port: no,
                     settings,
                     links: Vec::new(),
                     tcp: Vec::new(),
                     next: None,
+                    offset: 0,
+                    awaited: Awaited::default(),
                     #[cfg(test)]
                     played: None,
                 });
+                self.resume_node(saved);
             }
         }
         self.refresh_node();
@@ -233,18 +245,25 @@ impl Core {
         let own = own_calls(&self.settings.my_calls);
         let own: Vec<Callsign> = own.iter().filter_map(|c| Callsign::parse(c)).collect();
         let calls = s.calls().into_iter().map(Callsign::from);
-        let port = |p: &PortEntry| {
-            let info = p.info.as_ref().filter(|i| !i.is_in(&s.ports_off))?;
-            matches!(p.layer, Layer::Frame(_)).then(|| PortConfig {
-                port: node::Port(p.no.0),
-                number: self.device_number(p.no),
-                name: info.name.clone(),
-                users: !info.is_in(&s.closed_ports),
-                find: info.is_in(&s.find_ports),
-                netrom: info.is_in(&s.netrom_ports),
-            })
+        let there =
+            |p: &PortEntry| matches!(p.layer, Layer::Frame(_)).then_some((p.no, p.info.clone()?));
+        let mut all: Vec<(PortId, PortInfo)> = self.ports.iter().filter_map(there).collect();
+        // after a restart those that are not open yet
+        for p in self.node.iter().flat_map(|h| h.awaited()) {
+            if !all.iter().any(|q| q.0 == p.0) {
+                all.push(p.clone());
+            }
+        }
+        let port = |(no, info): &(PortId, PortInfo)| PortConfig {
+            port: node::Port(no.0),
+            number: self.number_of(*no, Some(info)),
+            name: info.name.clone(),
+            users: !info.is_in(&s.closed_ports),
+            find: info.is_in(&s.find_ports),
+            netrom: info.is_in(&s.netrom_ports),
         };
-        let mut ports: Vec<PortConfig> = self.ports.iter().filter_map(port).collect();
+        let on = all.iter().filter(|(_, info)| !info.is_in(&s.ports_off));
+        let mut ports: Vec<PortConfig> = on.map(port).collect();
         ports.sort_by_key(|p| p.number);
         Config {
             calls: calls.filter(|c| !own.contains(c)).collect(),
@@ -321,7 +340,7 @@ impl Core {
     }
 
     /// The ports the node works on learn its calls.
-    fn node_calls(&mut self) {
+    pub(super) fn node_calls(&mut self) {
         let none = Config::default();
         let c = self.node.as_ref().map_or(&none, |h| h.node.config());
         for p in &mut self.ports {
@@ -404,7 +423,8 @@ impl Core {
     pub(super) fn node_port_gone(&mut self, port: PortId) {
         let now = self.clock();
         let Some(h) = &mut self.node else { return };
-        while let Some(i) = h.links.iter().position(|l| l.port == port) {
+        // (those that rest wait for the port)
+        while let Some(i) = h.links.iter().position(|l| l.port == port && l.kept.is_none()) {
             let link = h.links.remove(i).id;
             h.input(now, Input::Down { link, reason: ax25::Reason::LinkFailure });
         }
@@ -425,6 +445,7 @@ impl Core {
     /// Lets the node work. Returns whether it had something for the ports.
     pub(super) fn run_node(&mut self) -> bool {
         self.run_node_changes();
+        self.run_node_awaited();
         let now = self.clock();
         let mut any = false;
         // what the inputs since have led to; it counts for the room
@@ -473,7 +494,7 @@ impl Core {
 
     /// The time until the node wants to be polled.
     pub(super) fn node_timer(&self, now: crate::link::Time) -> Option<Duration> {
-        let node = self.node.as_ref().and_then(|h| h.next);
+        let node = self.node.as_ref().and_then(|h| Some(h.next?.saturating_sub(h.offset)));
         let next = node.into_iter().chain(self.node_changes_due()).min()?;
         Some(Duration::from_millis(next.saturating_sub(now.ms)))
     }
@@ -533,8 +554,9 @@ impl Core {
         None
     }
 
-    fn node_action(&mut self, a: Action) {
+    pub(super) fn node_action(&mut self, a: Action) {
         let Some(a) = self.node_tcp_action(a) else { return };
+        let Some(a) = self.node_awaited_action(a) else { return };
         let now = self.clock();
         match a {
             Action::Connect { link, port, my, peer, via } => {
@@ -562,7 +584,13 @@ impl Core {
                 // the node hears of the room it has now in any case
                 l.told = None;
             }),
-            Action::SetRoom { link, frames } => self.node_link(link, |_, l| l.room = frames),
+            Action::SetRoom { link, frames } => {
+                if let Some(h) = &mut self.node
+                    && let Some(i) = h.by_id(link)
+                {
+                    h.links[i].room = frames;
+                }
+            }
             Action::Disconnect { link, after_data } => {
                 let h = self.node.as_ref();
                 if h.is_some_and(|h| h.by_id(link).is_some_and(|i| h.links[i].waiting)) {
@@ -594,6 +622,7 @@ impl Core {
             }
             Action::Change { link, port, peer, since, change } => {
                 let own = port == node::Port::PROGRAM;
+                let since = since.saturating_sub(self.node.as_ref().map_or(0, |h| h.offset));
                 self.node_change(&Sysop { link, own, peer, since }, change);
             }
             Action::SendFrame { port, frame } => {
@@ -602,6 +631,30 @@ impl Core {
                 }
             }
         }
+    }
+
+    /// Notes what the node wants on a port that is not there yet after a restart; the action
+    /// comes back if it is for another one.
+    fn node_awaited_action(&mut self, a: Action) -> Option<Action> {
+        let now = self.clock();
+        let Some(h) = &mut self.node else { return Some(a) };
+        match a {
+            Action::Connect { port, .. } if h.awaited.has(PortId(port.0)) => h.awaited.connect(a),
+            Action::Disconnect { link, .. } => {
+                let rests = h.by_id(link).filter(|&i| h.links[i].kept.is_some());
+                if let Some(i) = rests {
+                    let l = h.links.remove(i);
+                    if let Some(kept) = l.kept {
+                        h.awaited.leave(l.port, l.link, *kept);
+                    }
+                } else if !h.awaited.cancel(link) {
+                    return Some(a);
+                }
+                h.input(now, Input::Down { link, reason: ax25::Reason::Normal });
+            }
+            a => return Some(a),
+        }
+        None
     }
 
     /// Calls `f` with a link of the node and its port, if it is still there.

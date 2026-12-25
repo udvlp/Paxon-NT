@@ -195,7 +195,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Sysop: Wer unter demselben Rufzeichen sendet, könnte Befehle einschleusen. Jeder Port hat eine
   frei wählbare Nummer, für PaxNet und den Monitor dieselbe, und ein Kanal kann nur
   für PaxNet da sein, nicht für Paxon. PaxNet ist aus, bis du es dort einschaltest; solange es
-  läuft, läuft Paxon auch ohne Fenster weiter. Du selbst besuchst ihn über den Kanal „PaxNet“ im
+  läuft, läuft Paxon auch ohne Fenster weiter. Ein kurzer Neustart, etwa für ein Update, beendet
+  seine Verbindungen nicht: Besucher, Nachbarn und der Convers machen danach weiter (Partner über
+  TCP werden neu gerufen). Du selbst besuchst ihn über den Kanal „PaxNet“ im
   Connect-Dialog; Ansicht › PaxNet-Status zeigt seine
   Nachbarn, Ziele und Verbindungen. Einer je Core; ein Core auf einem anderen Rechner
   braucht ebenfalls eine Version, die ihn kennt.
@@ -298,7 +300,8 @@ installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`
 `paxon.toml` enthält die Einstellungen des Cores (Rufzeichen, Geräte, Kanäle, Texte, Ordner);
 die des Fensters (Darstellung, Klänge, Benachrichtigungen, Startbild, Update-Prüfung) stehen
 daneben in `client.toml`. Was das Programm während des Laufs für sich festhält, steht in
-`state.toml` (die über einen Neustart gehaltenen Verbindungen) und `client.state.toml`
+`state.toml` (die über einen Neustart gehaltenen Verbindungen; die von PaxNet stehen vom Ende
+bis zum nächsten Start in `paxon-paxnet.state`) und `client.state.toml`
 (Fensterpositionen, die Listen der zuletzt benutzten Einträge). Das erste Speichern einer `paxon.toml` einer früheren
 Version verschiebt die Werte des Fensters in die neuen Dateien und behält die alte Datei als
 `paxon.toml.bak`. Eine andere Einstellungsdatei (`--config test.toml`) hat ihre eigene

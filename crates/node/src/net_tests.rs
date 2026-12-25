@@ -11,6 +11,7 @@ use crate::config::Way;
 
 mod abuse;
 mod convers;
+mod resume;
 
 /// How long a frame takes (ms).
 const DELAY: u64 = 200;
@@ -87,6 +88,8 @@ struct Net {
     rooms: VecDeque<End>,
     queue: VecDeque<(u64, Way2)>,
     actions: Vec<(usize, Action)>,
+    /// The program of a node starts again each time the node is polled.
+    restarting: bool,
 }
 
 impl Net {
@@ -106,6 +109,7 @@ impl Net {
             rooms: VecDeque::new(),
             queue: VecDeque::new(),
             actions: Vec::new(),
+            restarting: false,
         }
     }
 
@@ -156,6 +160,9 @@ impl Net {
             // everything that is due now
             for n in 0..self.nodes.len() {
                 if self.due[n].is_some_and(|d| d <= self.ms) {
+                    if self.restarting {
+                        self.restart(n, &[]);
+                    }
                     let now = self.clock();
                     self.due[n] = self.nodes[n].poll(now);
                     assert!(self.due[n].is_none_or(|d| d > self.ms), "{:?}", self.due[n]);
@@ -539,7 +546,18 @@ fn a_mailbox_under_a_call_of_a_node_far_away() {
 
 #[test]
 fn a_connect_through_flexnet() {
+    through_flexnet(false);
+}
+
+/// ... with the programs of the nodes starting again all the time.
+#[test]
+fn a_connect_through_flexnet_across_restarts() {
+    through_flexnet(true);
+}
+
+fn through_flexnet(restarting: bool) {
     let mut net = row(&ROW, |_, _| {});
+    net.restarting = restarting;
     let caller = net.station(0, 3, "DL1AAA");
     let far = net.station(3, 3, "DL2BBB");
     // (measured, then told on)
@@ -632,8 +650,10 @@ fn netrom_row(kind: &str) -> Net {
 
 #[test]
 fn a_connect_through_netrom() {
-    for kind in ["NETROM", "INP3"] {
+    for (kind, restarting) in [("NETROM", false), ("INP3", false), ("NETROM", true), ("INP3", true)]
+    {
         let mut net = netrom_row(kind);
+        net.restarting = restarting;
         let caller = net.station(0, 3, "DL1AAA");
         let far = net.station(3, 3, "DL2BBB");
         net.run(60 * 60_000);

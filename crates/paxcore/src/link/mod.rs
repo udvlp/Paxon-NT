@@ -16,7 +16,7 @@ mod node;
 
 pub(crate) use device::DeviceLayer;
 pub(crate) use frame::FrameLayer;
-pub(crate) use node::NodeLayer;
+pub(crate) use node::{KeptLinks, NodeLayer};
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};

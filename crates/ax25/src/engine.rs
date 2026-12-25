@@ -18,7 +18,7 @@ mod rx;
 mod short;
 mod tables;
 
-pub use persist::LinkSnapshot;
+pub use persist::{LinkSnapshot, NodeLinkSnapshot};
 
 use link::{Flags, Info, LastI, Link, NextI, Phase, Timer};
 use master::{Master, Polled};

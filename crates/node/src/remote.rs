@@ -29,7 +29,7 @@ OK                           keeps what is on trial\r\
 KILL number, RESET port:call ends a connection, a link anew\r";
 
 /// A text of the settings, or a list with a line for each entry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Text {
     News,
     Beacons,
@@ -285,7 +285,7 @@ impl Change {
 }
 
 /// A text the sysop is writing.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Writing {
     text: Text,
     lines: Vec<u8>,

@@ -71,24 +71,73 @@ impl LinkSnapshot {
     }
 }
 
+/// An I frame with its PID.
+type Piece = (u8, Vec<u8>);
+
+/// A link of the node across a restart, as [`LinkSnapshot`]: with the way as its frames carry
+/// it, the PID of each I frame and the numbers of the header compression.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct NodeLinkSnapshot {
+    my: Callsign,
+    peer: Callsign,
+    via: Vec<Digi>,
+    vs: u8,
+    vr: u8,
+    va: u8,
+    srtt: u32,
+    modulo_128: bool,
+    /// What the other station takes (XID): the window, the bytes of an I field.
+    window: u32,
+    info: usize,
+    send: Vec<Piece>,
+    received: Vec<Piece>,
+    /// Segments received of a longer data unit: data, PID, segments still to come.
+    segments: Option<(Vec<u8>, u8, u8)>,
+    /// The numbers of the header compression, ours and the other station's.
+    own_number: u16,
+    peer_number: u16,
+    full_headers: bool,
+}
+
+impl Link {
+    /// Whether the link can go on after a restart: in information transfer and not being
+    /// cleared.
+    fn can_be_kept(&self) -> bool {
+        !self.incoming() && self.state >= State::InfoTransfer && !self.flags.disc_after_data
+    }
+
+    /// V(S) as the other station may know it.
+    fn kept_vs(&self) -> u8 {
+        // After REJ (one frame at a time) V(S) may stand at the frame to be repeated; the other
+        // station may hold the frames up to the old V(S).
+        let vs = if self.flags.one_by_one { self.old_vs } else { self.vs };
+        if (vs.wrapping_sub(self.va) & self.m()) as usize > self.send_list.len() {
+            return (self.va + self.send_list.len() as u8) & self.m();
+        }
+        vs
+    }
+}
+
+/// What a kept link shares with the other station, but for the calls and the frames.
+struct Numbers {
+    vs: u8,
+    vr: u8,
+    va: u8,
+    srtt: u32,
+}
+
 impl Engine {
     /// The link to keep across a restart of the program; only a link in information transfer
     /// that is not being cleared, and none of the node.
     pub fn link_snapshot(&self, handle: u32) -> Option<LinkSnapshot> {
         let l = &self.links[self.link_index(handle)?];
-        if l.node || l.incoming() || l.state < State::InfoTransfer || l.flags.disc_after_data {
+        if l.node || !l.can_be_kept() {
             return None;
-        }
-        // After REJ (one frame at a time) V(S) may stand at the frame to be repeated; the other
-        // station may hold the frames up to the old V(S).
-        let mut vs = if l.flags.one_by_one { l.old_vs } else { l.vs };
-        if (vs.wrapping_sub(l.va) & l.m()) as usize > l.send_list.len() {
-            vs = (l.va + l.send_list.len() as u8) & l.m();
         }
         Some(LinkSnapshot {
             my: l.my.to_string(),
             path: l.path(),
-            vs,
+            vs: l.kept_vs(),
             vr: l.vr,
             va: l.va,
             srtt: l.srtt,
@@ -107,24 +156,88 @@ impl Engine {
         }
         let Some(my) = Callsign::parse(&s.my) else { return false };
         let Some((peer, via)) = parse_path(&s.path) else { return false };
-        if my == peer || self.find_link(&my, &peer, None).is_some() {
-            return false;
-        }
-        let ext = s.modulo_128;
-        let m: u8 = if ext { 0x7F } else { 0x07 };
-        let (vs, vr, va) = (s.vs, s.vr, s.va);
-        if vs > m || vr > m || va > m || (vs.wrapping_sub(va) & m) as usize > s.send.len() {
-            return false;
-        }
         let mut l = Link::new(my, peer, via);
         l.send_list.extend(s.send.iter().cloned().map(Info::text));
         l.rcvd_list.extend(s.received.iter().cloned().map(Info::text));
+        l.ext = s.modulo_128;
+        self.go_on(handle, l, Numbers { vs: s.vs, vr: s.vr, va: s.va, srtt: s.srtt })
+    }
+
+    /// The link of the node to keep across a restart; None: it is none, or one that is only
+    /// being set up or cleared.
+    pub fn node_link_snapshot(&self, handle: u32) -> Option<NodeLinkSnapshot> {
+        let l = &self.links[self.link_index(handle)?];
+        if !l.node || !l.can_be_kept() {
+            return None;
+        }
+        let pieces = |all: &VecDeque<Info>| all.iter().map(|i| (i.pid, i.data.clone())).collect();
+        Some(NodeLinkSnapshot {
+            my: l.my,
+            peer: l.peer,
+            via: l.via.clone(),
+            vs: l.kept_vs(),
+            vr: l.vr,
+            va: l.va,
+            srtt: l.srtt,
+            modulo_128: l.ext,
+            window: l.peer_k,
+            info: l.peer_n1,
+            send: pieces(&l.send_list),
+            received: pieces(&l.rcvd_list),
+            segments: l.seg.clone(),
+            own_number: l.short.own,
+            peer_number: l.short.peer,
+            full_headers: l.short.full,
+        })
+    }
+
+    /// As [`Engine::restore_link`], for a link of the node; after [`Engine::set_compression`].
+    pub fn restore_node_link(&mut self, handle: u32, s: &NodeLinkSnapshot) -> bool {
+        if handle == 0 || self.link_index(handle).is_some() {
+            return false;
+        }
+        let mut l = Link::new(s.my, s.peer, s.via.clone());
+        let pieces = |all: &[Piece]| -> VecDeque<Info> {
+            all.iter().map(|(pid, data)| Info { pid: *pid, data: data.clone() }).collect()
+        };
+        l.node = true;
+        l.send_list = pieces(&s.send);
+        l.rcvd_list = pieces(&s.received);
+        l.ext = s.modulo_128;
+        (l.peer_k, l.peer_n1) = (s.window, s.info);
+        l.short.own = s.own_number;
+        l.short.peer = s.peer_number;
+        l.short.full = s.full_headers || !self.core.compresses(&l);
+        let numbers = Numbers { vs: s.vs, vr: s.vr, va: s.va, srtt: s.srtt };
+        if !self.go_on(handle, l, numbers) {
+            return false;
+        }
+        if let Some(l) = self.links.last_mut() {
+            l.seg = s.segments.clone();
+        }
+        true
+    }
+
+    /// Takes in a kept link and asks the other station for its state.
+    fn go_on(&mut self, handle: u32, mut l: Link, n: Numbers) -> bool {
+        let valid = l.my.is_valid() && l.peer.is_valid() && l.via.iter().all(|d| d.call.is_valid());
+        if !valid
+            || l.via.len() > MAX_DIGIS
+            || l.my == l.peer
+            || self.find_link(&l.my, &l.peer, l.through()).is_some()
+        {
+            return false;
+        }
+        let m = l.m();
+        let Numbers { vs, vr, va, srtt } = n;
+        if vs > m || vr > m || va > m || (vs.wrapping_sub(va) & m) as usize > l.send_list.len() {
+            return false;
+        }
         let c = &mut self.core;
-        l.ext = ext;
         c.init_link(&mut l);
         c.set_isrtt(&mut l);
-        if (RTT_MIN..=RTT_MAX).contains(&s.srtt) {
-            l.srtt = s.srtt;
+        if (RTT_MIN..=RTT_MAX).contains(&srtt) {
+            l.srtt = srtt;
             l.it1 = A3 * l.srtt;
         }
         l.vs = vs;

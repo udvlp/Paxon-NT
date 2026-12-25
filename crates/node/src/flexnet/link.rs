@@ -45,7 +45,7 @@ const BURST: u64 = 1000;
 const MAX_WAITING: usize = 32;
 
 /// Who may send records.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Token {
     Ours,
     /// The neighbour; the time to fetch it.
@@ -67,7 +67,7 @@ pub(super) enum Token {
 }
 
 /// What is known of a link while it is up.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Link {
     /// The highest SSID of the neighbour, from its init.
     pub high: Option<u8>,

@@ -16,7 +16,7 @@ pub(crate) fn cut(text: &str, most: usize) -> &str {
 }
 
 /// The characters a terminal of a user has.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Charset {
     /// ISO 8859-1, as it goes between the servers.
     #[default]

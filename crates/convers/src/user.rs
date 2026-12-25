@@ -17,7 +17,7 @@ const MAX_LISTED: usize = 50;
 const MAX_JOINED: usize = 20;
 
 /// What a user has set, kept for the next visit.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Kept {
     personal: String,
     width: usize,
@@ -33,7 +33,7 @@ impl Default for Kept {
 }
 
 /// The state of a user besides what the net knows.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Terminal {
     pub current: i32,
     set: Kept,

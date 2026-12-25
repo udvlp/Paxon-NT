@@ -21,7 +21,7 @@ use crate::api::{
 use crate::port::PortInfo;
 use devices::hostmode::RadioId;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum State {
     /// The other end has not answered the connect yet.
     Waiting,
@@ -31,12 +31,13 @@ enum State {
 }
 
 /// One end of a link: what is on its way to it, and the blocks it takes now.
-#[derive(Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct End {
     queue: VecDeque<(u8, Vec<u8>)>,
     room: usize,
 }
 
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Link {
     /// The number of the program's end; the node's is one more.
     number: u32,
@@ -46,6 +47,22 @@ struct Link {
     /// The program's call and the station or node it is connected to.
     me: Callsign,
     peer: Callsign,
+    /// The program has saved its connection for the next start.
+    #[serde(skip)]
+    saved: bool,
+}
+
+/// The links across a restart of the program.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+pub(crate) struct KeptLinks {
+    links: Vec<Link>,
+    next: u32,
+}
+
+impl KeptLinks {
+    pub fn has(&self, link: LinkHandle) -> bool {
+        self.links.iter().any(|l| l.number == link.0 & !1)
+    }
 }
 
 #[derive(Default)]
@@ -72,6 +89,18 @@ impl NodeLayer {
         self.calls = calls.to_vec();
     }
 
+    /// The links whose connections the program has saved.
+    pub fn kept(&self) -> KeptLinks {
+        let links = self.links.iter().filter(|l| l.saved).cloned().collect();
+        KeptLinks { links, next: self.next }
+    }
+
+    /// Goes on with those; the program's end of each.
+    pub fn resume(&mut self, kept: KeptLinks) -> Vec<LinkHandle> {
+        (self.links, self.next) = (kept.links, kept.next);
+        self.links.iter().map(|l| LinkHandle(l.number)).collect()
+    }
+
     fn find(&mut self, link: LinkHandle) -> Option<&mut Link> {
         self.links.iter_mut().find(|l| l.number == link.0 & !1)
     }
@@ -85,7 +114,8 @@ impl NodeLayer {
         let number = self.next;
         self.next = self.next.wrapping_add(2);
         let end = || End { queue: VecDeque::new(), room: TX_LIMIT };
-        self.links.push(Link { number, state: State::Waiting, ends: [end(), end()], me, peer });
+        let ends = [end(), end()];
+        self.links.push(Link { number, state: State::Waiting, ends, me, peer, saved: false });
         LinkHandle(number)
     }
 
@@ -274,13 +304,17 @@ impl LinkLayer for NodeLayer {
         None
     }
 
-    /// The node does not keep its links.
+    /// The link stays here until the node is kept ([`NodeLayer::kept`]).
     fn save(
         &mut self,
-        _link: LinkHandle,
-        _queue: &mut VecDeque<Vec<u8>>,
+        link: LinkHandle,
+        queue: &mut VecDeque<Vec<u8>>,
     ) -> Option<Option<ax25::LinkSnapshot>> {
-        None
+        self.find(link).filter(|l| l.state == State::Up)?.saved = true;
+        for d in queue.drain(..) {
+            self.put(link, PID_TEXT, d);
+        }
+        Some(None)
     }
 
     fn stop(&mut self, _send: bool, _keep_links: bool, out: &mut Vec<LayerEvent>) -> Stopped {
