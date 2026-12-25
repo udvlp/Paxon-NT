@@ -466,7 +466,12 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | Crate | Inhalt |
 |---|---|
 | `crates/paxon` | Das Fenster `paxon`: Fenster, Dialoge (`src/forms`, ein Modul je Formular) und ihre Logik |
-| `crates/paxon-core` | Der Core `paxon-core`: Geräte, Erweiterungen (Übertragungen, Fernsteuerbefehle, PGP), der Server für die Fenster, Dienst, Relay-Anbindung, Updates aus der Ferne |
+| `crates/paxon-core` | Der Core `paxon-core`: der Server für Fenster und Apps, seine Relay-Anbindung, Benachrichtigungen, die Kommandozeile |
+| `crates/paxon-engine` | Der Core in einem Prozess: Geräte, Erweiterungen (Übertragungen, Fernsteuerbefehle, PGP), seine Einstellungen |
+| `crates/paxon-link` | Zwischen Fenster und Core: Verbindungen, den lokalen Core finden oder starten, Schlüssel, Zugangszeilen, der Weg durch ein Relay |
+| `crates/paxon-system` | Dienste, das Ende der Sitzung, Updates mit Administratorrechten |
+| `crates/paxon-backup` | Sicherung, Wiederherstellung und das Diagnosepaket, ZIP-Dateien |
+| `crates/paxon-base` | Version, Protokolldatei, Dateinamen, die Startprogramme der gemeinsamen Bibliothek |
 | `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` der Windows- und macOS-Pakete: Fenster und Core einmal, geladen von kleinen Startprogrammen |
 | `crates/paxon-dev` | Entwicklerwerkzeug (Bilder der Formulare, Selbsttests); wird nicht ausgeliefert |
 | `crates/proto` | Protokoll zwischen Core und Fenstern: mit Noise verschlüsselte WebSocket-Nachrichten (auch für WebAssembly) |

@@ -49,7 +49,7 @@ core (`crates/proto/tests/golden.txt`, `crates/paxcore/tests/golden_messages.txt
 line that no longer reads needs a new `proto::VERSION`), of the relay's protocol
 (`crates/paxon-relay/tests/golden.txt`, `paxon_relay::protocol::VERSION`), the service files of
 the packages (systemd units, `sysusers.d`, `tmpfiles.d`, the LaunchAgent plist;
-`paxon_core::service`) and the TypeScript of both protocols (`crates/proto-ts/ts/`: a change to
+`paxon_system::service`) and the TypeScript of both protocols (`crates/proto-ts/ts/`: a change to
 a message, or to a type it carries, needs `PAXON_BLESS=1 cargo test -p proto-ts --test
 generated`). CI also renders all forms (with `paxon-dev`)
 on all five systems with the built-in fonts only (`PAXON_FONTS_ONLY=1`) and requires
@@ -76,54 +76,73 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   ...) on top of the `paxon` library (`form_set`, `resources`);
   never packaged. `src/forms/` has one module per window/dialog/settings page; the
   library part (`src/lib.rs`) holds everything testable without windows.
-- `paxon-core` – the core's side without windows (no widgets/winit): the extensions (`ext`,
-  `remote`, `transfers`, `pgpcheck`, `sendfile`), devices (`ports`), the core settings from
-  the configuration (`setup`), `log`, `version`, `core_link` (re-exported by `paxon` under
-  the same paths), and the program `paxon-core` (`cli`; its `main.rs` only calls it): `host`
-  (settings → core and ports, links kept at the end), `server` (WebSocket clients over `proto`,
-  a reader and a writer thread each; answers only to the asker, console output per client
-  subscription), `network` (the listener for other computers at `general.listen`, besides the
-  loopback one of the lock file: changed while the core runs, tried again while it fails), `lock` (`<stem>-core.lock` next to the settings: address and local key, held
-  with a shared file lock), `folder` (`paxon-folder.lock`: one core per data folder), `clients`
-  (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
-  `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
-  its last client unless `general.core_keep_running` or PaxNet runs); its log is `paxon-core.log`;
-  `running` (`--close-running`, `--start-again`: the Windows setup ends the windows and cores
-  of its folder as the end of the session does and starts them again as the user);
-  `service` (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`,
-  run with `--service`: Windows service `PaxonCore` or a logon task, systemd units with
-  `sd_notify`, launchd; the unit and plist files in `packaging/` are its generated texts;
-  every package ships `paxon-core` beside `paxon`, on Linux .deb/.rpm/Arch as a package
-  `paxon-core` of its own that `paxon` needs in the same version, `packaging/linux/build.sh`);
-  `session` (also the window's) ends it cleanly on signals and the end of the session. `link` is the window's
-  side: `RemoteLink` (a `CoreLink` over a WebSocket, or through a relay) and `connect_local` (finds or
-  starts the local core); the window always runs on it (`main.rs` `separate_core`) and does not
-  start without `paxon-core` next to it. `relay` is the core's link to a relay
-  (`general.relay`, its key pair `<stem>-relay.key`, each session handed to the server as a
-  `transport::Transport`, `ServerHandle::adopt`) and the client's way through one; `transport`
-  the connections of both sides (a WebSocket over TCP, or a pumped one: relay, `wss://`); `push`
-  the notifications for the app while no client with its key is connected (`Command::SetPush`,
-  kept in `<stem>-push.toml`; encrypted with a key derived from the client's, handed to the relay
-  as `ToRelay::Notify`; Paxon Remote decrypts and words them natively); `access` the access
-  line `paxon://connect?...` and its QR code; `files` the uploads, folder lists and downloads a
-  client on another computer asks for (`<stem>-uploads`, emptied at every start); `backup`
-  File › Backup and `--backup`/`--restore`/`--diagnosis` (a ZIP file, `archive`; a new file with
-  a password or key must be taken out or left out there; what is put back waits as
-  `<stem>-restore.zip` for the window's next start, `apply_staged`); `upgrade`
-  the core updated on a client's request (`proto::upgrade`, fixed like the brake): the
-  packages' helper (`--apply-update`, root through `paxon-core-update.path`, Windows service
-  `PaxonCoreUpdate`) downloads and installs the release, AppImage and macOS app replace
-  themselves (`update::replace`) and end with `RESTART_CODE` as a service, else start the new
-  program (`start_again`); a window of the Linux packages has its own installed with
-  `pkexec paxon-core --install-update VERSION` (`packages`, which also renews the core that
-  runs on); without a service a window of the core's computer that knows
+- The core's side without windows (no widgets/winit) is six crates in layers; what several need
+  lies below them, and nothing points up. The window uses the first five (re-exported by `paxon`
+  under short paths: `paxon::setup`, `paxon::link`, ...), never `paxon-core` (`deny.toml` checks
+  it): it reaches the server over the protocol only.
+- `paxon-base` – what every program needs: `version`, `log`, `paths` (file names, the folder and
+  accounts of the system service, `sibling`), `private` (files with keys, readable by the user
+  only), `quiet` (programs run without a console window), `shared` (the starters of the shared
+  library, feature `shared`).
+- `paxon-engine` – the core in a process, from the settings to the running `CoreLink`: `state`
+  (what the extensions share: `Shared`, `ExtSettings`, the folders, the texts' variables),
+  `ext` (`AppExtensions`, the hooks of `paxcore`) on top of `remote`, `transfers`, `pgpcheck`,
+  `sendfile`; `specs` (a device of the settings as `DeviceSpec` or `LinkSpec`), `ports` (the
+  `DeviceFactory`), `setup` (the core settings from the configuration), `core_link`, `host`
+  (settings → core and ports, links kept at the end).
+- `paxon-system` – what has to do with the operating system: `service`
+  (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`, run with
+  `--service`: Windows service `PaxonCore` or a logon task, systemd units with `sd_notify`,
+  launchd, a file each in `service/`; the unit and plist files in `packaging/` are its generated
+  texts), `takeover` (the data a system service takes over), `session` (also the window's) ends
+  the core cleanly on signals and the end of the session, `elevate`, `running`
+  (`--close-running`, `--start-again`: the Windows setup ends the windows and cores of its folder
+  as the end of the session does and starts them again as the user); `upgrade` the core updated
+  on a client's request (`proto::upgrade`, fixed like the brake): the packages' helper
+  (`--apply-update`, root through `paxon-core-update.path`, Windows service `PaxonCoreUpdate`)
+  downloads and installs the release, AppImage and macOS app replace themselves
+  (`update::replace`) and end with `RESTART_CODE` as a service, else start the new program
+  (`start_again`); without a service a window of the core's computer that knows
   `Event::UpdateProgram` updates itself and its core instead (`app/updates.rs`); a core's
-  reasons are the fixed texts of `proto::upgrade::Reason`, worded by the window. `tests/processes.rs` and
-  `tests/link.rs` run cores as processes over AXUDP with clients over WebSockets.
+  reasons are the fixed texts of `proto::upgrade::Reason`, worded by the window.
+- `paxon-link` – what lies between a window and a core: `link` is the window's side (`remote`:
+  `RemoteLink`, a `CoreLink` over a WebSocket or through a relay; `local`: `connect_local`,
+  which finds or starts the local core; `choice`: `CoreChoice`, `Favorites`); the window always
+  runs on it (`main.rs` `separate_core`) and does not start without `paxon-core` next to it.
+  `transport` the connections of both sides (a WebSocket over TCP, or a pumped one: relay,
+  `wss://`) and their times; `relay::client` a client's way through a relay, `relay::key` the
+  core's key pair (`<stem>-relay.key`); `clients` (`<stem>-clients.toml`,
+  `--add-client`/`--remove-client`/`--clients`), `access` the access line
+  `paxon://connect?...` and its QR code; `lock` (`<stem>-core.lock` next to the settings:
+  address and local key, held with a shared file lock), `folder` (`paxon-folder.lock`: one core
+  per data folder), `failed` (why a core did not start), `aside` and `packages` (a window of the
+  Linux packages has its own installed with `pkexec paxon-core --install-update VERSION`, which
+  also renews the core that runs on).
+- `paxon-backup` – `backup`: File › Backup and `--backup`/`--restore`/`--diagnosis` (a ZIP file,
+  `archive`; a new file with a password or key must be taken out or left out there; what is put
+  back waits as `<stem>-restore.zip` for the window's next start, `apply_staged`).
+- `paxon-core` – the server and the program `paxon-core` (`cli`; its `main.rs` only calls it):
+  `server` (WebSocket clients over `proto`, a reader and a writer thread each, `server/listen.rs`;
+  one loop, `server/hub.rs`, `Hub`: a method per message, answers only to the asker, console
+  output per client subscription; `server/settings.rs`: the settings file the clients change),
+  `network` (the listener for other computers at `general.listen`, besides the loopback one of the
+  lock file: changed while the core runs, tried again while it fails), `relay::core` the core's
+  link to a relay (`general.relay`, each session handed to the server as a
+  `transport::Transport`, `ServerHandle::adopt`); `push` the notifications for the app while no
+  client with its key is connected (`Command::SetPush`, kept in `<stem>-push.toml`; encrypted
+  with a key derived from the client's, handed to the relay as `ToRelay::Notify`; Paxon Remote
+  decrypts and words them natively); `dialect` and `hidden` (below, `paxcore`); `files` the
+  uploads, folder lists and downloads a client on another computer asks for (`<stem>-uploads`,
+  emptied at every start). Options `--config`, `--listen`, `--foreground`, `--with-clients`
+  (started by the window: ends after its last client unless `general.core_keep_running` or PaxNet
+  runs); its log is `paxon-core.log`. Every package ships `paxon-core` beside `paxon`, on Linux
+  .deb/.rpm/Arch as a package `paxon-core` of its own that `paxon` needs in the same version,
+  `packaging/linux/build.sh`. `tests/processes.rs` and `tests/link.rs` run cores as processes over
+  AXUDP with clients over WebSockets.
 - `paxon-shared` – the shared library `paxon_nt` (cdylib: `paxon_nt.dll`, `libpaxon_nt.dylib`)
   of the Windows and macOS packages: the window and the core once. There `paxon` and
   `paxon-core` are built with the feature `shared` (`paxon/shared`, `paxon-core/shared`) as
-  small starters that load it beside them (`paxon_core::shared`, on macOS from
+  small starters that load it beside them (`paxon_base::shared`, on macOS from
   `Contents/Frameworks`) and run its entry `paxon_run_window` or `paxon_run_core` in their own
   process, so the program's path, the service and the firewall rule stay theirs. Linux and the
   tests use the two full programs.
@@ -140,14 +159,14 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, KISS,
   6PACK, AGWPE; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs,
   FlexNet; layer 2 in the device), besides them the port of the node (below). `Command::AddPort` names the device as the settings describe it
-  (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon::ports::Devices`,
+  (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon_engine::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
-  plug in through the `Extensions` trait, implemented in `paxon-core/src/ext.rs` (runs in the core
+  plug in through the `Extensions` trait, implemented in `paxon-engine/src/ext.rs` (runs in the core
   thread; its state is in `Shared`, which the window thread never touches). `paxcore` has no
   `i18n`: the texts it writes itself (`paxcore::Say`: connect lines, APRS, messages) are worded
-  by `Extensions::say` in the core's language (`paxon-core/src/ext/words.rs`; German without
+  by `Extensions::say` in the core's language (`paxon-engine/src/ext/words.rs`; German without
   it); states and errors go to the window as types, which words them (`paxon::status_text`).
-  `paxon-core` starts the core through `core_link` (`CoreParts`, `in_process`); the window talks to it only
+  `paxon-core` starts the core through `paxon_engine::core_link` (`CoreParts`, `in_process`); the window talks to it only
   through the `CoreLink` trait (`RemoteLink`; `app/fake_core.rs` in the tests). `Command` and
   `Event` are serializable (serde, CBOR internally tagged with `t`, an `Unknown` variant for what a newer
   peer sends, struct variants only; `paxcore/tests/wire.rs`); commands with an answer carry a `RequestId`
@@ -295,7 +314,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `update` – the check for new versions on GitHub (the program's only use of the web, after the
   user's consent: `general.update_check`), the download checked against the release's
   `SHA256SUMS.txt` and the installation (Windows installer `/S /RELAUNCH`, AppImage, macOS
-  app; the Linux packages: `paxon_core::packages`); the program side is `paxon/src/app/updates.rs`. Asset names must match `release.yml`.
+  app; the Linux packages: `paxon_link::packages`); the program side is `paxon/src/app/updates.rs`. Asset names must match `release.yml`.
 
 ### Forms and texts
 

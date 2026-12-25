@@ -430,7 +430,12 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | Crate | Content |
 |---|---|
 | `crates/paxon` | The window `paxon`: windows, dialogs (`src/forms`, one module per form) and their logic |
-| `crates/paxon-core` | The core `paxon-core`: devices, extensions (transfers, remote commands, PGP), the server for windows, service, relay link, remote updates |
+| `crates/paxon-core` | The core `paxon-core`: the server for windows and apps, its relay link, notifications, the command line |
+| `crates/paxon-engine` | The core in a process: devices, extensions (transfers, remote commands, PGP), its settings |
+| `crates/paxon-link` | Between window and core: connections, the local core found or started, keys, access lines, the way through a relay |
+| `crates/paxon-system` | Services, the end of the session, updates with administrator rights |
+| `crates/paxon-backup` | Backup, restore and the diagnosis package, ZIP files |
+| `crates/paxon-base` | Version, log, file names, the starters of the shared library |
 | `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` of the Windows and macOS packages: window and core once, loaded by small starters |
 | `crates/paxon-dev` | Developer tool (renders of the forms, self tests); not shipped |
 | `crates/proto` | Protocol between core and windows: Noise-encrypted WebSocket messages (also for WebAssembly) |

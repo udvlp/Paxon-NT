@@ -1,7 +1,8 @@
-//! The core's side of Paxon NT beyond `paxcore`: the extensions (transfers, remote commands,
-//! passwords, station database), the building of the devices, the settings the core takes
-//! from the configuration, the log; and the server that `paxon-core` runs for its clients.
-//! No windows: it runs headless.
+//! The core as a program of its own, `paxon-core` ([`cli`]): the server its clients connect to
+//! ([`server`]), the listener for other computers ([`network`]), the link to a relay ([`relay`]),
+//! the notifications for the app ([`push`]) and the files of clients on other computers
+//! ([`files`]). The core itself is `paxon-engine`; the window shares the crates below this one,
+//! never this one.
 
 pub mod cli;
 pub mod dialect;
