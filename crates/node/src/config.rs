@@ -186,8 +186,8 @@ impl Link {
     }
 }
 
-/// The convers server of another node: `[port:]call [digipeaters]` over AX.25, or
-/// `host[:port]` over TCP.
+/// The convers server of another node: `[port:]call [digipeaters]` over AX.25, also with a
+/// blank after the port as in [`Link`], or `host[:port]` over TCP.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConversLink {
     Station {
@@ -221,13 +221,20 @@ impl ConversLink {
         if line.contains('.') {
             return host(line).then(|| ConversLink::Internet(format!("{line}:{CONVERS_PORT}")));
         }
+        let number = |w: &str| w.bytes().all(|b| b.is_ascii_digit());
         let (port, path) = match line.split_once(':') {
             Some((p, rest)) => (Some(p.trim().parse().ok()?), rest),
-            None => (None, line),
+            None => match line.split_once(char::is_whitespace) {
+                Some((p, rest)) if number(p) => (Some(p.parse().ok()?), rest),
+                _ => (None, line),
+            },
         };
         let (call, via) = ax25::parse_path(path)?;
         let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
-        (via.len() < ax25::MAX_DIGIS).then_some(ConversLink::Station { port, call, via })
+        // (a number is a port in the wrong place, no station)
+        let stations = !via.iter().chain([&call]).any(|c| number(c.call()));
+        let fits = stations && via.len() < ax25::MAX_DIGIS;
+        fits.then_some(ConversLink::Station { port, call, via })
     }
 
     /// As a sysop writes it in the convers: also `call port [digipeaters]`, the way of (X)NET,
@@ -481,6 +488,8 @@ mod tests {
         for (line, read) in [
             ("db0abc-1", "DB0ABC-1"),
             (" 2:DB0ABC DB0XYZ ", "2:DB0ABC DB0XYZ"),
+            ("4 oe9mkv-5", "4:OE9MKV-5"),
+            ("2  DB0ABC DB0XYZ", "2:DB0ABC DB0XYZ"),
             ("convers.example.org", "convers.example.org:3600"),
             ("localhost:3601", "localhost:3601"),
             ("44.1.2.3:3600", "44.1.2.3:3600"),
@@ -490,6 +499,9 @@ mod tests {
             assert_eq!(matches!(l, ConversLink::Internet(_)), read.contains(":36"));
         }
         for none in ["", "x:DB0ABC", "host:0", "host:70000", "a b.c", ":3600", "DB0ABC-77"] {
+            assert_eq!(ConversLink::parse(none), None, "{none}");
+        }
+        for none in ["4", "4 ", "4 5", "DB0ABC 4", "4 DB0ABC 5", "99999999999 DB0ABC"] {
             assert_eq!(ConversLink::parse(none), None, "{none}");
         }
     }

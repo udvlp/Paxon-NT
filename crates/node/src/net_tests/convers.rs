@@ -67,6 +67,14 @@ fn a_partner_far_away() {
     assert!(net.nodes[0].convers_text().contains("  DB0DDD: up, db0ddd pxpp1, "));
 }
 
+/// The port before the partner, with a colon or with a blank as on the page of the neighbours.
+#[test]
+fn a_partner_on_a_port() {
+    let mut net = row_with([&["1 DB0BBB"], &["2:DB0AAA", "1 DB0CCC-5"], &["2 DB0BBB"], &[]]);
+    net.run(30 * 60_000);
+    assert_eq!(servers(&net), [1, 2, 1, 0]);
+}
+
 /// The nodes in a ring: one link stays away, and takes over when another one fails.
 #[test]
 fn a_ring_of_partners() {
