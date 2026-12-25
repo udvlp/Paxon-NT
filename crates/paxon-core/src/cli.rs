@@ -17,8 +17,8 @@
 //! settings. Started by the window (`--with-clients`), it also ends a few seconds after its
 //! last client has gone, unless the setting `general.core_keep_running` or PaxNet switched on
 //! ([`config::Config::runs_paxnet`]) keeps it (`PAXON_CORE_LINGER_MS` shortens the wait for tests). As a service (`--service`, set up by
-//! `--install-service`) see [`crate::service`]. `--apply-update FILE` is the update
-//! helper's ([`crate::upgrade`]), run as root or LocalSystem; `--install-update-helper`
+//! `--install-service`) see [`paxon_system::service`]. `--apply-update FILE` is the update
+//! helper's ([`paxon_system::upgrade`]), run as root or LocalSystem; `--install-update-helper`
 //! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
 //! a window of the Linux packages ([`crate::packages`]).
 
@@ -35,13 +35,13 @@ use crate::relay::client::parse_url;
 use crate::relay::core::{Outbox, RelayLink, RelayParts};
 use crate::relay::key::identity;
 use crate::server::{Alone, Server};
-use crate::service::{self, Manage, Scope};
-use crate::session;
 use crate::transport::listen_address;
 use config::Config;
 use paxon_base::paths::clients_path;
 use paxon_base::{log, version};
 use paxon_engine::{core_link, host, setup};
+use paxon_system::service::{self, Manage, Scope};
+use paxon_system::session;
 use proto::Hello;
 
 const USAGE: &str = "\
@@ -95,7 +95,7 @@ struct Args {
     /// `--step-aside`: end the core of the settings for an update (the Windows setup).
     step_aside: bool,
     /// `--come-back`: start the core of the settings, to go on without a window (after the
-    /// setup, [`crate::running`]).
+    /// setup, [`paxon_system::running`]).
     come_back: bool,
     /// `--close-running DIR`: end the programs that run from DIR (the Windows setup).
     close_running: Option<PathBuf>,
@@ -139,7 +139,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--install-update" => a.install_update = Some(value("--install-update")?),
             "--install-update-helper" => a.install_helper = true,
             "--step-aside" => a.step_aside = true,
-            crate::running::COME_BACK => a.come_back = true,
+            paxon_system::running::COME_BACK => a.come_back = true,
             "--close-running" => a.close_running = Some(value("--close-running")?.into()),
             "--again" => a.again = Some(value("--again")?.into()),
             "--start-again" => a.start_again = Some(value("--start-again")?.into()),
@@ -179,16 +179,16 @@ pub fn exit_code() -> u8 {
         }
     };
     if let Some(dir) = &args.close_running {
-        return said(crate::running::close(dir, args.again.as_deref()));
+        return said(paxon_system::running::close(dir, args.again.as_deref()));
     }
     if let Some(file) = &args.start_again {
-        return said(crate::running::start_again(file));
+        return said(paxon_system::running::start_again(file));
     }
     if let Some(file) = args.apply_update.clone() {
         // the Windows helper is a service of its own
         let applied = service::run_as(cfg!(windows), move || {
             service::ready();
-            crate::upgrade::apply_request(&file)
+            paxon_system::upgrade::apply_request(&file)
         });
         return match applied {
             Ok(()) => SUCCESS,
@@ -199,7 +199,7 @@ pub fn exit_code() -> u8 {
         };
     }
     if let Some(version) = &args.install_update {
-        return said(crate::upgrade::install_asked(version));
+        return said(paxon_system::upgrade::install_asked(version));
     }
     if args.install_helper {
         return match service::install_update_helper() {
@@ -278,11 +278,11 @@ pub fn exit_code() -> u8 {
     }
     match result {
         // replaced by a newer version: the service starts that, else the core itself
-        Ok(()) if crate::upgrade::restarting() && crate::upgrade::as_service() => {
-            crate::upgrade::RESTART_CODE
+        Ok(()) if paxon_system::upgrade::restarting() && paxon_system::upgrade::as_service() => {
+            paxon_system::upgrade::RESTART_CODE
         }
-        Ok(()) if crate::upgrade::restarting() => {
-            crate::upgrade::start_again();
+        Ok(()) if paxon_system::upgrade::restarting() => {
+            paxon_system::upgrade::start_again();
             SUCCESS
         }
         Ok(()) => SUCCESS,
@@ -422,7 +422,7 @@ fn relay_setting(settings: &Path, seen: &Mutex<(Option<SystemTime>, String)>) ->
 
 /// The core until a client ends it.
 fn run(args: &Args, path: PathBuf) -> Result<(), String> {
-    crate::upgrade::set_service(args.service);
+    paxon_system::upgrade::set_service(args.service);
     let mut loaded = setup::load_core_config(path.clone());
     // settings that do not tell the channels: those with a journal stay (CC-4)
     loaded.keep_buffered_channels();

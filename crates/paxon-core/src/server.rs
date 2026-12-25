@@ -323,7 +323,7 @@ enum Msg {
         by: String,
         devices: Vec<(paxcore::PortId, config::DeviceKind)>,
     },
-    /// An update request for a window of this computer ([`crate::upgrade::by_window`]):
+    /// An update request for a window of this computer ([`paxon_system::upgrade::by_window`]):
     /// `reply`, whether one has it.
     UpdateProgram {
         version: String,
@@ -604,7 +604,7 @@ impl Server {
         let last = loop {
             attended.store(!clients.is_empty(), Ordering::Relaxed);
             if Instant::now() >= look || told.as_ref().is_none_or(|t| t.clients != clients.len()) {
-                let run = if crate::upgrade::as_service() {
+                let run = if paxon_system::upgrade::as_service() {
                     paxcore::CoreRun::Service
                 } else if alone.as_ref().is_none_or(|a| keep_once || (a.keep)()) {
                     paxcore::CoreRun::Background
@@ -1405,7 +1405,9 @@ fn serve_client(
             }
             let by = format!("{}@{peer}", request.key_name);
             // a window of this computer updates window and core together
-            if crate::upgrade::by_window(&request.version) && to_window(tx, &request.version, &by) {
+            if paxon_system::upgrade::by_window(&request.version)
+                && to_window(tx, &request.version, &by)
+            {
                 log::info(format_args!(
                     "{by} asks to update to {}: the window of this computer does",
                     request.version
@@ -1414,7 +1416,7 @@ fn serve_client(
                 return Ok(());
             }
             let stop = tx.clone();
-            let (answer, reason) = crate::upgrade::start(&request.version, &by, move || {
+            let (answer, reason) = paxon_system::upgrade::start(&request.version, &by, move || {
                 let _ = stop.send(Msg::Stop { keep_links: true, restart: true });
             });
             if !reason.is_empty() {

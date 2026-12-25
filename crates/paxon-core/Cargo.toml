@@ -12,13 +12,14 @@ publish.workspace = true
 [dependencies]
 paxon-base.workspace = true
 paxon-engine.workspace = true
+paxon-system.workspace = true
 i18n.workspace = true
 config.workspace = true
 paxcore.workspace = true
 proto.workspace = true
 services.workspace = true
 stationdb.workspace = true
-# the core updated from a client (upgrade.rs): the download of a release
+# the installation of the Linux packages (packages.rs)
 update.workspace = true
 jiff.workspace = true
 dirs.workspace = true
@@ -50,18 +51,8 @@ rqrr = "0.11"
 shared = ["paxon-base/shared"]
 
 [target.'cfg(unix)'.dependencies]
-# termination signals (session.rs), the user's ID (service.rs)
+# the name of this computer (link.rs)
 libc.workspace = true
-
-# the user's service in Login Items: SMAppService (service.rs, macOS 13 and later)
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSString"] }
-objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
-
-# the Windows service (service/windows.rs), the programs in the way of the setup (running.rs)
-[target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Wdk_System_Threading", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Environment", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_System_Threading", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile.workspace = true

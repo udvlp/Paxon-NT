@@ -405,7 +405,8 @@ fn a_core_makes_way_after_an_update_of_the_packages() {
 #[test]
 #[ignore]
 fn the_core_of_the_users_service_is_restarted() {
-    use paxon_core::{aside, packages, service};
+    use paxon_core::{aside, packages};
+    use paxon_system::service;
     let systemctl = |args: &[&str]| {
         std::process::Command::new("systemctl").arg("--user").args(args).status().unwrap().success()
     };
@@ -463,14 +464,14 @@ fn the_setup_ends_the_programs_of_its_folder_and_starts_them_again() {
     assert_eq!(lock::running(&other).map(|i| i.pid), Some(elsewhere), "from another folder");
     // it can be replaced now
     std::fs::copy(program(), &copy).unwrap();
-    let note = dir.path().join(paxon_core::running::CORES);
+    let note = dir.path().join(paxon_system::running::CORES);
     let line = format!("{}\tconfig={}\n", copy.display(), mine.display());
     assert_eq!(std::fs::read_to_string(&note).unwrap(), line);
-    assert!(!dir.path().join(paxon_core::running::WINDOWS).exists());
+    assert!(!dir.path().join(paxon_system::running::WINDOWS).exists());
     // nothing runs: nothing to do, and the note stays
     assert!(close().success());
     assert_eq!(std::fs::read_to_string(&note).unwrap(), line);
-    match paxon_core::running::start_again(&note) {
+    match paxon_system::running::start_again(&note) {
         Ok(()) => {}
         // (a test run without a desktop: no user to start it as)
         Err(e) if e.contains("the user's desktop") => {

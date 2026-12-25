@@ -299,7 +299,7 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                 }
                 // an older core (still running after an update) of the user's service is
                 // restarted by it
-                if crate::service::restart_user_core(info.pid)
+                if paxon_system::service::restart_user_core(info.pid)
                     && let Some(now) = lock::running(settings)
                     && now.pid != info.pid
                     && update::newer(version::RELEASE, &now.program).is_none()
@@ -326,7 +326,7 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                 // creates it, the service switched on or not)
                 Some((s, None))
                     if lock::hidden(s).unwrap_or_else(|| {
-                        crate::service::active(crate::service::Scope::System)
+                        paxon_system::service::active(paxon_system::service::Scope::System)
                     }) =>
                 {
                     Err(ConnectError::ServiceHidden { settings: s.to_path_buf() })

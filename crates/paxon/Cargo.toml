@@ -23,6 +23,8 @@ paxcore.workspace = true
 paxon-base.workspace = true
 # the core's settings, devices, texts and the files to send, as the core has them
 paxon-engine.workspace = true
+# the service, the end of the session, updates
+paxon-system.workspace = true
 # the core's side, also run as paxon-core
 paxon-core.workspace = true
 # the update request to a core on another computer (app/core_update.rs)

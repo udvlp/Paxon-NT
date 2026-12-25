@@ -2149,6 +2149,7 @@ dependencies = [
  "paxon-base",
  "paxon-core",
  "paxon-engine",
+ "paxon-system",
  "paxtypes",
  "proto",
  "pxtext",
@@ -2185,13 +2186,11 @@ dependencies = [
  "i18n",
  "jiff",
  "libc",
- "objc2",
- "objc2-foundation",
- "objc2-service-management",
  "paxcore",
  "paxon-base",
  "paxon-engine",
  "paxon-relay",
+ "paxon-system",
  "proto",
  "qrcode",
  "ring",
@@ -2207,7 +2206,6 @@ dependencies = [
  "toml",
  "tungstenite",
  "update",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2277,6 +2275,24 @@ version = "4.0.4053"
 dependencies = [
  "paxon",
  "paxon-core",
+]
+
+[[package]]
+name = "paxon-system"
+version = "4.0.4053"
+dependencies = [
+ "config",
+ "dirs",
+ "jiff",
+ "libc",
+ "objc2",
+ "objc2-foundation",
+ "objc2-service-management",
+ "paxon-base",
+ "proto",
+ "tempfile",
+ "update",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]

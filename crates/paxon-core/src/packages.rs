@@ -2,7 +2,7 @@
 //!
 //! The window has no rights to install, so it runs the core program of the packages as root,
 //! `pkexec /usr/bin/paxon-core --install-update VERSION` ([`Packages::install`]); the system's
-//! dialog asks for the password. As the helper of the system service ([`crate::upgrade`]), it
+//! dialog asks for the password. As the helper of the system service ([`paxon_system::upgrade`]), it
 //! takes nothing but the version: it downloads the packages of that release itself, checks and
 //! installs them. Where the system cannot ask (no `pkexec`, no agent of polkit in the session),
 //! the release page has to do ([`Failure::NoWay`]).
@@ -14,9 +14,10 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use crate::{lock, upgrade};
+use crate::lock;
 use paxon_base::paths::LINUX_PROGRAM;
 use paxon_base::{log, version};
+use paxon_system::upgrade;
 
 /// The window of the packages.
 pub const WINDOW: &str = "/usr/bin/paxon";
@@ -174,7 +175,7 @@ fn outcome(code: Option<i32>, wrong: &str) -> Result<(), Failure> {
 pub fn renew_core(settings: &Path) {
     let Some(info) = lock::running(settings) else { return };
     if update::newer(&info.program, version::RELEASE).is_some()
-        || crate::service::restart_user_core(info.pid)
+        || paxon_system::service::restart_user_core(info.pid)
     {
         return;
     }

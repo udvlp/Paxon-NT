@@ -165,13 +165,13 @@ pub fn way() -> Result<Way, String> {
 
 /// Whether `exe` is the program `packaged` of the Linux packages (`/usr/bin/paxon-core`,
 /// `/usr/bin/paxon`), also through a link to it.
-pub(crate) fn is_program(exe: &Path, packaged: &str) -> bool {
+pub fn is_program(exe: &Path, packaged: &str) -> bool {
     let packaged = Path::new(packaged);
     exe == packaged || std::fs::canonicalize(packaged).is_ok_and(|p| p == exe)
 }
 
 /// Whether a package manager installed both programs, the window and the core.
-pub(crate) fn by_package_manager() -> bool {
+pub fn by_package_manager() -> bool {
     #[cfg(windows)]
     return false;
     #[cfg(not(windows))]

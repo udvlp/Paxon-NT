@@ -15,7 +15,7 @@
 //!   one the question named, however long that has been open.
 //!
 //! - A window on another computer asked this computer's core, which runs without a service,
-//!   to update (`Event::UpdateProgram`, `paxon_core::upgrade`): after a notice Paxon downloads
+//!   to update (`Event::UpdateProgram`, `paxon_system::upgrade`): after a notice Paxon downloads
 //!   that version and installs it without asking; the new window replaces the older core.
 //!
 //! The threads hand their results over a channel and wake the event loop; the Wake of the

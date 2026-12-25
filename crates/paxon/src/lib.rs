@@ -34,8 +34,9 @@ pub mod status_text;
 
 // The core's side lives in crates of its own; its modules keep their paths here.
 pub use paxon_base::{log, version};
-pub use paxon_core::{folder, link, packages, session};
+pub use paxon_core::{folder, link, packages};
 pub use paxon_engine::{
     core_link, ext, host, pgpcheck, ports, remote, sendfile, setup, specs, state, station_texts,
     transfers,
 };
+pub use paxon_system::session;

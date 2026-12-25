@@ -2,7 +2,7 @@
 //! older than the window is offered an update once per version when the window is connected
 //! to it, and in the core switcher, Update (one that speaks another protocol version is asked
 //! about at the start, `window.rs`). Yes sends the update request
-//! (`CoreChoice::request_update`, `paxon_core::upgrade`) in another thread; the answer is told
+//! (`CoreChoice::request_update`, `paxon_system::upgrade`) in another thread; the answer is told
 //! ([`answer_text`]).
 
 use std::sync::mpsc::{self, Receiver, Sender};

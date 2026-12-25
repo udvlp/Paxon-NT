@@ -11,7 +11,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use i18n::form::main as t;
 use i18n::tr;
-use paxon_core::service::{self, Scope};
+use paxon_system::service::{self, Scope};
 use widgets::window::Context;
 
 use super::App;
@@ -144,7 +144,7 @@ impl App {
                     }
                     Job::Remove(_) => {}
                 }
-                paxon_core::elevate::run_core(&program, &args, scope == Scope::System)
+                paxon_system::elevate::run_core(&program, &args, scope == Scope::System)
             };
             let mut said = Vec::new();
             let mut done = None;

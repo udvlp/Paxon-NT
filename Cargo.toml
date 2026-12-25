@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/node", "crates/convers", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-base", "crates/paxon-engine", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/node", "crates/convers", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-base", "crates/paxon-engine", "crates/paxon-system", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
 # third_party/alsa and third_party/winit-appkit are patched dependencies ([patch.crates-io]
 # below), not crates of Paxon NT
 exclude = ["third_party/alsa", "third_party/winit-appkit"]
@@ -55,6 +55,7 @@ paxcore = { path = "crates/paxcore" }
 paxon-base = { path = "crates/paxon-base" }
 paxon-core = { path = "crates/paxon-core" }
 paxon-engine = { path = "crates/paxon-engine" }
+paxon-system = { path = "crates/paxon-system" }
 paxtypes = { path = "crates/paxtypes" }
 proto = { path = "crates/proto" }
 pxtext = { path = "crates/pxtext" }
