@@ -15,6 +15,9 @@ pub(crate) struct Heard {
     pub port: Port,
     /// The digipeater it came over last; None: heard itself.
     pub via: Option<Callsign>,
+    /// When it has been heard itself last (ms of [`Clock`]): what a digipeater repeats of it
+    /// afterwards does not take that back.
+    direct: Option<u64>,
     pub last: Clock,
     pub frames: u32,
     pub bytes: u64,
@@ -47,9 +50,12 @@ impl HeardList {
         let old = self.0.iter().position(|h| h.call == call && h.port == port);
         let mut h = match old {
             Some(i) => self.0.remove(i),
-            None => Heard { call, port, via, last: now, frames: 0, bytes: 0 },
+            None => Heard { call, port, via, direct: None, last: now, frames: 0, bytes: 0 },
         };
         h.via = via;
+        if via.is_none() {
+            h.direct = Some(now.ms);
+        }
         h.last = now;
         h.frames = h.frames.saturating_add(1);
         h.bytes += len as u64;
@@ -60,9 +66,12 @@ impl HeardList {
     /// The port `call` has been heard on last, itself and not over a digipeater; with none of
     /// this SSID one of another.
     pub fn port_of(&self, call: Callsign) -> Option<Port> {
-        let direct = || self.0.iter().filter(|h| h.via.is_none());
-        let exact = direct().find(|h| h.call == call);
-        exact.or_else(|| direct().find(|h| h.call.call() == call.call())).map(|h| h.port)
+        let last = |same: &dyn Fn(&Callsign) -> bool| {
+            // (of two at the same time the one further ahead)
+            let direct = self.0.iter().rev().filter(|h| h.direct.is_some() && same(&h.call));
+            direct.max_by_key(|h| h.direct).map(|h| h.port)
+        };
+        last(&|c| *c == call).or_else(|| last(&|c| c.call() == call.call()))
     }
 
     /// The last one first.

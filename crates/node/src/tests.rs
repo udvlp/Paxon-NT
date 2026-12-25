@@ -184,6 +184,32 @@ fn the_path_of_a_connect_goes_on_behind_the_node() {
 }
 
 #[test]
+fn a_station_heard_over_a_digipeater_too_is_still_reached() {
+    let mut b = Bed::new(config());
+    b.hear(RADIO, "DL2ABC", "DB0AAA");
+    // the digipeater repeats the frame
+    b.hear(RADIO, "DL2ABC", "DB0AAA*");
+    let (_, a) = b.incoming(NET, "DL2ABC", FAR, "DB0NOD*");
+    let (_, port, _, path) = connect(&a);
+    assert_eq!((port, path.as_str()), (RADIO, "DB0NOD*"));
+    // on the port it has been heard on itself, not on one a digipeater has brought it to
+    b.hear(NET, "DL2ABC", "DB0ZZZ*");
+    let (_, a) = b.incoming(NET, "DL2ABC", FAR, "DB0NOD*");
+    assert_eq!(connect(&a).1, RADIO);
+    // on the last one of two
+    b.ms += 1000;
+    b.hear(NET, "DL2ABC", "");
+    b.ms += 1000;
+    b.hear(RADIO, "DL2ABC", "DB0AAA*");
+    let (_, a) = b.incoming(RADIO, "DL2ABC", CALLER, "DB0NOD*");
+    assert_eq!(connect(&a).1, NET);
+    // never itself: there is no way
+    b.hear(RADIO, "DL3ABC", "DB0AAA*");
+    let (link, a) = b.incoming(NET, "DL3ABC", FAR, "DB0NOD*");
+    assert_eq!(a, [Action::Refuse { link }]);
+}
+
+#[test]
 fn a_connect_that_fails_is_refused() {
     for reason in [Reason::Busy, Reason::LinkFailure] {
         let mut b = Bed::new(config());
