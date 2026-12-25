@@ -2,6 +2,7 @@
 //! the loopback interface: clients connect to them over TCP (with the key of the lock file),
 //! connect the two stations, send text both ways, disconnect and end the cores.
 
+#[path = "../../devices/tests/ports/mod.rs"]
 mod ports;
 
 use std::net::TcpStream;

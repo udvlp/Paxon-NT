@@ -8,14 +8,15 @@ use std::time::{Duration, Instant};
 
 use devices::axudp::{AxudpDevice, AxudpParams};
 use devices::{DeviceEvent, DeviceMessage, DeviceStatus, EventSink};
+use ports::free_port;
+
+mod ports;
 
 /// A device dropped without a close ends its thread at once and frees its port.
 #[test]
 fn drop_closes_the_device() {
-    let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
-    let free = UdpSocket::bind("0.0.0.0:0").unwrap();
-    let local_port = free.local_addr().unwrap().port();
-    drop(free);
+    let peer = UdpSocket::bind(("127.0.0.1", free_port())).unwrap();
+    let local_port = free_port();
     let params = AxudpParams {
         host: "127.0.0.1".into(),
         remote_port: peer.local_addr().unwrap().port(),

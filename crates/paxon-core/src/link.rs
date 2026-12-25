@@ -1492,6 +1492,8 @@ mod tests {
             // until the client goes
             let _ = a.connected.receiver.receive::<ToCore<Command>>();
         });
+        // (this handshake succeeds, on a busy computer too)
+        let limits = Limits { handshake: Duration::from_secs(20), ..limits };
         let (_, _conn, mut receiver) = open_with(&address, &key, limits).unwrap();
         let begun = Instant::now();
         assert!(receiver.receive::<ToClient<Event>>().is_err());

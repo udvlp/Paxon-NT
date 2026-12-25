@@ -25,6 +25,9 @@ pub mod kiss;
 pub mod launch;
 pub mod line;
 pub mod link;
+#[cfg(test)]
+#[path = "../tests/ports/mod.rs"]
+mod ports;
 pub mod pr430;
 pub mod ptt;
 pub mod shutdown;

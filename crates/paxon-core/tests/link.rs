@@ -4,6 +4,7 @@
 //! only them. A core started by a window ends after its last window has gone, unless the
 //! settings keep it running.
 
+#[path = "../../devices/tests/ports/mod.rs"]
 mod ports;
 
 use std::path::{Path, PathBuf};
