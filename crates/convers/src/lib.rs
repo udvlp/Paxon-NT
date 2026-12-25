@@ -16,7 +16,7 @@ mod server;
 mod text;
 mod user;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use server::Server;
 use text::to_bytes;
@@ -102,6 +102,8 @@ pub enum Action {
 struct Member {
     channel: i32,
     op: bool,
+    /// The time the servers have been told: that of the login, or of the join.
+    since: i64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -110,10 +112,11 @@ struct User {
     host: String,
     /// The link to the server the user is behind; None: a user of this one.
     via: Option<LinkId>,
-    /// The same channel twice: a user who is there twice.
+    /// The same channel twice: a user of another server who is there twice.
     on: Vec<Member>,
     personal: String,
     away: Option<(String, i64)>,
+    /// The login; for a user of another server the oldest one that is left.
     since: i64,
     /// Only listens.
     observer: bool,
@@ -123,6 +126,18 @@ struct User {
 impl User {
     fn is(&self, name: &str, host: &str) -> bool {
         same(&self.name, name) && same(&self.host, host)
+    }
+
+    /// The same for every login of a station.
+    fn key(&self) -> (String, String) {
+        (self.name.to_ascii_lowercase(), self.host.to_ascii_lowercase())
+    }
+
+    /// The login of a user of another server a command means that takes it from a channel: the
+    /// one of that time, else the last one.
+    fn login_on(&self, channel: i32, time: i64) -> Option<usize> {
+        let on = self.on.iter().enumerate().filter(|(_, m)| m.channel == channel);
+        on.max_by_key(|(_, m)| (m.since == time, m.since)).map(|(i, _)| i)
     }
 
     fn is_on(&self, channel: i32) -> bool {
@@ -377,8 +392,10 @@ impl Convers {
         matches!(self.links.get(&link), Some(Role::Server(s)) if s.facilities.contains(flag))
     }
 
+    /// The stations on a channel; one that is there twice counts once.
     fn channel_users(&self, channel: i32) -> usize {
-        self.users.values().map(|u| u.on.iter().filter(|m| m.channel == channel).count()).sum()
+        let on = self.users.values().filter(|u| u.is_on(channel));
+        on.map(User::key).collect::<BTreeSet<_>>().len()
     }
 
     /// The own users on a channel.

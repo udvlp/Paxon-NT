@@ -425,6 +425,59 @@ fn other_programs() {
     assert_eq!(n.servers[1].users.len(), 1);
 }
 
+/// A station with several logins stands in the lists once, with the oldest of them.
+#[test]
+fn logins_of_one_station() {
+    let mut n = Net::new(&["db0aaa", "db0bbb"]);
+    n.link(0, 1);
+    let a = n.login(0, "dl1aaa", 0);
+    let now = n.now();
+    n.servers[0].connect_server(now, 900, false, b'\n');
+    n.servers[0].line(now, 900, b"/\xFF\x80HOST db0old PP-3.12x Admpu");
+    let old = |n: &mut Net, hours: i64, way: &str| {
+        let line = format!("/ÿ\u{80}USER dl9old db0old {} {way}", now.unix - hours * 3600);
+        n.servers[0].line(now, 900, &to_bytes(&line));
+        n.run();
+    };
+    for (hours, way) in [(5, "-1 0 Olaf"), (71, "-1 0 Olaf"), (2, "-1 7 Olaf"), (1, "-1 0 Olaf")] {
+        old(&mut n, hours, way);
+    }
+    let line = |n: &mut Net, command: &str| {
+        n.reads(a);
+        n.types(a, command);
+        let text = n.reads(a);
+        text.split('\r').find(|l| l.contains("dl9old")).unwrap_or_default().to_string()
+    };
+    assert_eq!(line(&mut n, "/w *"), "dl9old    db0old         0,7  2d23h Olaf");
+    assert_eq!(line(&mut n, "/w l"), "dl9old    db0old         0,7  2d23h Olaf");
+    assert_eq!(line(&mut n, "/w dl9old"), "*** dl9old@db0old, on channel 0, 7, for 2d23h");
+    assert_eq!(line(&mut n, "/list"), "        dl1aaa dl9old");
+    // another server gets every login with its own time
+    n.servers[0].connect_server(now, 902, false, b'\n');
+    n.servers[0].line(now, 902, b"/\xFF\x80HOST db0new PP-3.12x Admpu");
+    n.run();
+    let told = n.reads((0, 902));
+    for (hours, channel) in [(5, 0), (71, 0), (2, 7), (1, 0)] {
+        let time = now.unix - hours * 3600;
+        assert!(told.contains(&format!("USER dl9old db0old {time} -1 {channel} Olaf\n")), "{told}");
+    }
+    // without a time that fits the last login leaves, with one that
+    old(&mut n, 0, "0 -1 /quit");
+    assert_eq!(line(&mut n, "/w *"), "dl9old    db0old         0,7  2d23h Olaf");
+    old(&mut n, 71, "0 -1 /quit");
+    assert_eq!(line(&mut n, "/w *"), "dl9old    db0old         0,7  5h00m Olaf");
+    old(&mut n, 0, "0 -1 /quit");
+    assert_eq!(line(&mut n, "/w l"), "dl9old    db0old           7  2h00m Olaf");
+    // two logins at this server
+    n.login(0, "dl1aaa", 0);
+    n.login(0, "dl1aaa", 5);
+    n.reads(a);
+    n.types(a, "/w *");
+    let text = n.reads(a);
+    assert_eq!(text.matches("dl1aaa").count(), 1, "{text}");
+    assert!(text.contains("dl1aaa    db0aaa         0,5     0m\r"), "{text}");
+}
+
 #[test]
 fn nonsense_does_no_harm() {
     let mut n = Net::new(&["db0aaa", "db0bbb"]);

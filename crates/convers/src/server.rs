@@ -289,7 +289,7 @@ impl Convers {
                     "{word} {} {} {} -1 {} {}",
                     u.name,
                     u.host,
-                    u.since,
+                    m.since,
                     m.channel,
                     or_at(&u.personal)
                 ));
@@ -414,6 +414,7 @@ impl Convers {
             self.pass_on_to(Some(h.via), 'd', &format!("DEST {} 0", h.name));
         }
         left.sort();
+        left.dedup();
         for of_channel in left.chunk_by(|a, b| a.0 == b.0) {
             let channel = of_channel[0].0;
             let names: Vec<&str> = of_channel.iter().map(|(_, n)| n.as_str()).collect();
@@ -469,8 +470,9 @@ impl Convers {
                 });
                 let u = self.users.entry(id).or_default();
                 (u.name, u.host, u.via) = (name.into(), host.into(), Some(link));
-                (u.since, u.observer) = (time, observer);
-                u.on.push(Member { channel: to, op: false });
+                u.since = if u.on.is_empty() { time } else { u.since.min(time) };
+                u.observer = observer;
+                u.on.push(Member { channel: to, op: false, since: time });
                 if !text.is_empty() {
                     u.personal = personal(text);
                 }
@@ -480,10 +482,11 @@ impl Convers {
             }
             (Some(from), None) => {
                 let Some(u) = id.and_then(|id| self.users.get_mut(&id)) else { return };
-                let Some(i) = u.on.iter().position(|m| m.channel == from) else { return };
+                let Some(i) = u.login_on(from, time) else { return };
                 u.on.remove(i);
-                if u.on.is_empty() {
-                    self.users.retain(|i, _| Some(*i) != id);
+                match u.on.iter().map(|m| m.since).min() {
+                    Some(oldest) => u.since = oldest,
+                    None => self.users.retain(|i, _| Some(*i) != id),
                 }
                 self.show_leave(now, time, (name, host), from, text);
                 self.sweep(from);
@@ -501,8 +504,8 @@ impl Convers {
                 if !moved {
                     self.show_personal(now, (name, host), from, &new);
                 } else {
-                    let Some(m) = u.on.iter_mut().find(|m| m.channel == from) else { return };
-                    *m = Member { channel: to, op: false };
+                    let Some(i) = u.login_on(from, time) else { return };
+                    (u.on[i].channel, u.on[i].op) = (to, false);
                     let text = u.personal.clone();
                     self.channels.entry(to).or_default();
                     self.show_leave(now, time, (name, host), from, &format!("to channel {to}"));

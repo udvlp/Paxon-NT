@@ -1,6 +1,7 @@
 //! The users of this server: what they type and what they read. Their commands are those of
 //! ppconvers and may be shortened; on the air they are English.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use crate::text::{Charset, cut, wrapped};
@@ -254,7 +255,7 @@ impl Convers {
             self.host, self.software
         );
         self.notice(link, &text);
-        let channels: std::collections::BTreeSet<i32> =
+        let channels: BTreeSet<i32> =
             self.users.values().flat_map(|u| &u.on).map(|m| m.channel).collect();
         let count = self.users.len();
         let text = match channels.len() {
@@ -497,9 +498,9 @@ impl Convers {
         let new = self.channel_users(channel) == 0;
         let Some(u) = self.users.get_mut(&link) else { return };
         let first = u.on.is_empty();
-        u.on.push(Member { channel, op: new && channel > 0 });
-        let (name, host, personal) = (u.name.clone(), u.host.clone(), u.personal.clone());
         let time = if first { u.since } else { now.unix };
+        u.on.push(Member { channel, op: new && channel > 0, since: time });
+        let (name, host, personal) = (u.name.clone(), u.host.clone(), u.personal.clone());
         let away = u.away.clone();
         self.channels.entry(channel).or_default();
         if let Some(t) = self.terminal(link) {
@@ -997,24 +998,27 @@ impl Convers {
             let topic = c.topic.as_ref().map(|t| clean(&t.0)).unwrap_or_default();
             let line = format!("{shown:>7} {:<6} {topic}", c.flags);
             let _ = write!(s, "{}\r", line.trim_end());
+            // a station that is there twice stands there once
+            let mut there: BTreeMap<_, Vec<&User>> = BTreeMap::new();
+            for u in self.users.values().filter(|u| u.is_on(number)) {
+                there.entry(u.key()).or_default().push(u);
+            }
             let mut names = Vec::new();
-            for u in self.users.values() {
-                for m in u.on.iter().filter(|m| m.channel == number) {
-                    let mut marks = String::new();
-                    if u.operator {
-                        marks.push('!');
-                    } else if m.op {
-                        marks.push('@');
-                    }
-                    if u.away.is_some() {
-                        marks.push('G');
-                    }
-                    if u.observer {
-                        marks.push('O');
-                    }
-                    let marks = if marks.is_empty() { marks } else { format!("({marks})") };
-                    names.push(format!("{}{marks}", u.name));
+            for logins in there.values() {
+                let mut marks = String::new();
+                if logins.iter().any(|u| u.operator) {
+                    marks.push('!');
+                } else if logins.iter().any(|u| u.is_op(number)) {
+                    marks.push('@');
                 }
+                if logins.iter().all(|u| u.away.is_some()) {
+                    marks.push('G');
+                }
+                if logins.iter().all(|u| u.observer) {
+                    marks.push('O');
+                }
+                let marks = if marks.is_empty() { marks } else { format!("({marks})") };
+                names.push(format!("{}{marks}", logins[0].name));
             }
             names.sort();
             s += &wrapped("       ", &names.join(" "), width);
@@ -1022,18 +1026,35 @@ impl Convers {
         s
     }
 
+    /// The channels of all these logins as the user behind `link` sees them, each once.
+    fn channels_seen(&self, link: LinkId, logins: &[&User]) -> Vec<String> {
+        let on = logins.iter().flat_map(|u| &u.on).map(|m| m.channel);
+        let on: BTreeSet<i32> = on.collect();
+        let mut on: Vec<String> = on.into_iter().filter_map(|c| self.seen(link, c)).collect();
+        // (secret ones are all the same)
+        on.dedup();
+        on
+    }
+
+    /// A line for each station: every channel once, the time since its oldest login, the text
+    /// of the last one.
     fn users_text(&self, now: Clock, link: LinkId, fits: impl Fn(&User) -> bool) -> String {
+        let mut stations: BTreeMap<_, Vec<&User>> = BTreeMap::new();
+        for u in self.users.values() {
+            stations.entry(u.key()).or_default().push(u);
+        }
         let mut lines = Vec::new();
-        for u in self.users.values().filter(|u| fits(u)) {
-            let on: Vec<String> = u.on.iter().filter_map(|m| self.seen(link, m.channel)).collect();
-            if on.is_empty() {
+        for logins in stations.values().filter(|l| l.iter().any(|u| fits(u))) {
+            let on = self.channels_seen(link, logins);
+            let Some(u) = logins.iter().max_by_key(|u| u.since).filter(|_| !on.is_empty()) else {
                 continue;
-            }
+            };
+            let oldest = logins.iter().map(|u| u.since).min().unwrap_or(u.since);
             let mut text = clean(&u.personal);
             if let Some((away, _)) = &u.away {
                 text = format!("(away: {}) {text}", clean(away));
             }
-            let (on, since) = (on.join(","), since(now.unix - u.since));
+            let (on, since) = (on.join(","), since(now.unix - oldest));
             let line = format!("{:<9} {:<10} {on:>7} {since:>6} {text}", u.name, u.host);
             lines.push(line.trim_end().to_string());
         }
@@ -1047,7 +1068,7 @@ impl Convers {
     fn whois_text(&self, now: Clock, link: LinkId, name: &str) -> String {
         let mut s = String::new();
         for (id, u) in self.users.iter().filter(|(_, u)| same(&u.name, name)) {
-            let on: Vec<String> = u.on.iter().filter_map(|m| self.seen(link, m.channel)).collect();
+            let on = self.channels_seen(link, &[u]);
             let on = if on.is_empty() { "-".into() } else { on.join(", ") };
             let time = since(now.unix - u.since);
             let _ = write!(s, "*** {}@{}, on channel {on}, for {time}\r", u.name, u.host);
