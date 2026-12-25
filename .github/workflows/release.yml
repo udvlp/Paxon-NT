@@ -445,7 +445,10 @@ jobs:
             "https://github.com/goreleaser/nfpm/releases/download/v$NFPM_VERSION/nfpm_${NFPM_VERSION}_$NFPM_ARCH.deb"
           echo "$NFPM_SHA256  nfpm.deb" | sha256sum -c
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libasound2-dev dpkg-dev libarchive-tools zstd ./nfpm.deb
+          # (the second and third line: the libraries that go into the AppImage)
+          sudo apt-get install -y --no-install-recommends libasound2-dev dpkg-dev libarchive-tools zstd ./nfpm.deb \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb-xkb1 libxcursor1 libxrender1 libxfixes3 libxrandr2 \
+            libxext6 libxi6 libwayland-cursor0
           curl -sSfL -o appimagetool \
             "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage"
           echo "$APPIMAGETOOL_SHA256  appimagetool" | sha256sum -c

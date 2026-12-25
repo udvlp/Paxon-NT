@@ -47,7 +47,8 @@
 # libxkbcommon-x11, libxcb; Wayland: libwayland-client, libwayland-cursor, libxkbcommon), as
 # is libdbus for the file dialogs of xdg-desktop-portal (zenity is the fallback). It runs pkexec
 # to install a new version of the packages. The .deb of paxon lists them as dependencies and
-# recommendations.
+# recommendations. The AppImage cannot: it has those few of them that a system may lack
+# ($appimage_libs, taken from this machine), and uses each only where the system has none.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -300,7 +301,28 @@ if [ $appimage = 1 ]; then
     # The window, or the core: with --core (Paxon.AppImage --core --install-service ...) and
     # with --service, which the service set up from the AppImage runs (ExecStart is the
     # AppImage's file).
-    cat > "$appdir/AppRun" <<'EOF'
+    # The windowing libraries, each in a folder of its own, with its license. libX11, libxcb and
+    # libwayland-client are the system's in every AppImage (AppImage's excludelist).
+    appimage_libs="libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 libXcursor.so.1
+        libXrender.so.1 libXfixes.so.3 libXrandr.so.2 libXext.so.6 libXi.so.6
+        libwayland-cursor.so.0"
+    # (as ldconfig names the architecture)
+    case $arch in
+        x86_64) abi='libc6,x86-64' ;;
+        aarch64) abi='libc6,AArch64' ;;
+    esac
+    ldcache=$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p)
+    for lib in $appimage_libs; do
+        file=$(awk -v lib="$lib" -v abi="($abi" \
+            '$1 == lib && index($2, abi) == 1 { print $NF; exit }' <<<"$ldcache")
+        [ -n "$file" ] || { echo "$lib is not installed: no AppImage" >&2; exit 1; }
+        file=$(readlink -f "$file")
+        install -D -m 644 "$file" "$appdir/usr/lib/$lib/$lib"
+        # (dpkg may know the file under /lib, the link to /usr/lib)
+        package=$({ dpkg -S "$file" || dpkg -S "${file#/usr}"; } 2>/dev/null | head -n 1 | cut -d: -f1)
+        install -D -m 644 "/usr/share/doc/$package/copyright" "$appdir/usr/share/doc/$package/copyright"
+    done
+    sed "s/@ABI@/$abi/" > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
 case "${1:-}" in
@@ -312,6 +334,17 @@ case "${1:-}" in
         exec "$here/usr/bin/paxon-core" "$@"
         ;;
 esac
+# The windowing libraries this system does not have; its own come first, as they fit its
+# keyboard tables and display server.
+ldcache=$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null)
+for dir in "$here"/usr/lib/*/; do
+    dir=${dir%/}
+    case $ldcache in
+        *"${dir##*/} (@ABI@"*) ;;
+        *) LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$dir ;;
+    esac
+done
+[ -z "${LD_LIBRARY_PATH:-}" ] || export LD_LIBRARY_PATH
 exec "$here/usr/bin/paxon" "$@"
 EOF
     chmod 755 "$appdir/AppRun"
