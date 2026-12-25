@@ -46,6 +46,7 @@ struct KeptLink {
     id: LinkId,
     port: PortId,
     link: LinkHandle,
+    #[serde(with = "node::room")]
     room: usize,
     /// None: it is one of [`Kept::own`].
     engine: Option<NodeLinkSnapshot>,

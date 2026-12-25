@@ -92,6 +92,7 @@ struct Circuit {
     /// Smoothed round trip and its mean deviation (ms).
     round_trip: Option<(u64, u64)>,
     /// As told last.
+    #[serde(with = "crate::room")]
     room: usize,
 
     /// The number expected next.
@@ -103,6 +104,7 @@ struct Circuit {
     /// Messages the node does not take yet.
     ready: VecDeque<Vec<u8>>,
     /// Messages the node takes; 0: none.
+    #[serde(with = "crate::room")]
     takes: usize,
     /// Arrived and not acknowledged.
     owed: u8,

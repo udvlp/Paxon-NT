@@ -35,6 +35,7 @@ mod neighbours;
 mod netrom;
 mod remote;
 mod resume;
+pub mod room;
 mod route;
 mod session;
 mod state;
@@ -225,11 +226,14 @@ struct Link {
     /// What it receives goes to this link, and the other way round.
     partner: Option<LinkId>,
     /// I frames the core takes for it now, and at most.
+    #[serde(with = "crate::room")]
     room: usize,
+    #[serde(with = "crate::room")]
     most: usize,
     /// What waits for room.
     out: VecDeque<(u8, Vec<u8>)>,
     /// The I frames the node takes from it, as told last.
+    #[serde(with = "crate::room")]
     takes: usize,
     /// Something has been put into `out`, or it is to end.
     touched: bool,

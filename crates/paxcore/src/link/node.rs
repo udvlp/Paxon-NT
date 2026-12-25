@@ -34,6 +34,7 @@ enum State {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct End {
     queue: VecDeque<(u8, Vec<u8>)>,
+    #[serde(with = "node::room")]
     room: usize,
 }
 
