@@ -2,6 +2,7 @@
 //! the node and takes from it: its channels with what it does on each, its neighbours, texts
 //! and the other values.
 
+use config::node_lines::{renumber_rule, renumber_shared, renumber_word};
 use config::{NODE_MAX_PORT, NodeSettings};
 use paxcore::PortInfo;
 use widgets::Control;
@@ -122,42 +123,6 @@ pub fn number_ports(n: &mut NodeSettings, channels: &[(usize, PortInfo)]) {
     }
 }
 
-/// Changed numbers of ports (the old one, the new one).
-type Renumbered = [(u32, u32)];
-
-fn renumbered(word: &str, changed: &Renumbered) -> Option<String> {
-    let old: u32 = word.parse().ok()?;
-    changed.iter().find(|(o, _)| *o == old).map(|(_, new)| new.to_string())
-}
-
-/// The line with the number that is its word `at` changed; the rest stays as it was written.
-fn renumber_word(line: &str, at: usize, changed: &Renumbered) -> String {
-    let words = line.split_whitespace().nth(at);
-    match words.and_then(|w| Some((w, renumbered(w, changed)?))) {
-        Some((w, new)) => {
-            let start = w.as_ptr() as usize - line.as_ptr() as usize;
-            format!("{}{new}{}", &line[..start], &line[start + w.len()..])
-        }
-        None => line.to_string(),
-    }
-}
-
-/// The line of the blocked stations (`[port:]callsign`) with its number changed.
-fn renumber_rule(line: &str, changed: &Renumbered) -> String {
-    match line.split_once(':').and_then(|(p, rest)| Some((renumbered(p.trim(), changed)?, rest))) {
-        Some((new, rest)) => format!("{new}:{rest}"),
-        None => line.to_string(),
-    }
-}
-
-/// The line of a transmitter (its ports, at the end perhaps the speed) with its numbers changed.
-fn renumber_shared(line: &str, changed: &Renumbered) -> String {
-    let words = line.split_whitespace();
-    let words: Vec<String> =
-        words.map(|w| renumbered(w, changed).unwrap_or_else(|| w.to_string())).collect();
-    words.join(" ")
-}
-
 /// Whether each channel has a number of its own that can be one.
 pub fn numbers_fit(form: &Control) -> bool {
     let rows = form.find_list(node::PORTS).map_or(&[][..], |lv| &lv.rows);
@@ -203,6 +168,7 @@ pub fn take_numbers(form: &mut Control) {
     };
     change(node::LINKS, &|l| renumber_word(l, 0, &changed));
     change(node::SEARCH, &|l| renumber_word(l, 0, &changed));
+    change(node::CONVERS_LINKS, &|l| renumber_rule(l, &changed));
     change(node::BEACONS, &|l| renumber_word(l, 1, &changed));
     change(node::BLOCKED, &|l| renumber_rule(l, &changed));
     change(node::SHARED, &|l| renumber_shared(l, &changed));
@@ -303,6 +269,7 @@ pub fn show(form: &mut Control, n: &NodeSettings, channels: &[(usize, PortInfo)]
     set_memo_lines(form, node::SHARED, &n.shared);
     set_memo_lines(form, node::LINKS, &n.links);
     set_memo_lines(form, node::SEARCH, &n.search);
+    set_memo_lines(form, node::CONVERS_LINKS, &n.convers);
     for (name, text) in [
         (node::GREETING, &n.greeting),
         (node::INFO, &n.info),
@@ -351,6 +318,7 @@ pub fn read(n: &mut NodeSettings, dialog: &Control) {
     n.shared = memo_lines(dialog, node::SHARED);
     n.links = memo_lines(dialog, node::LINKS);
     n.search = memo_lines(dialog, node::SEARCH);
+    n.convers = memo_lines(dialog, node::CONVERS_LINKS);
     let text = |name: &str| memo_lines(dialog, name).join("\n");
     n.greeting = text(node::GREETING);
     n.info = text(node::INFO);

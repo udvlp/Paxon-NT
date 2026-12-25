@@ -399,6 +399,19 @@ fn monitor() {
         _ => unreachable!(),
     }
 
+    // to a radio channel that is not there: the message names it
+    let mut s = settings("DG1FAZ", &[0]);
+    (s.ui_destination, s.ui_my_call) = ("CQ".into(), "DG1FAZ".into());
+    for (radio, says) in [("PR430:COM9", "verfügbar: PR430:COM9"), ("", "Kein Kanal")] {
+        s.ui_radio = radio.into();
+        a.cmd(Command::Settings { settings: s.clone() });
+        a.cmd(Command::SendText { channel: ch(0), text: "ohne Kanal\n".into() });
+        match a.wait("message", |e| matches!(e, Event::Message { .. })) {
+            Event::Message { text: m } => assert!(m.contains(says), "{m}"),
+            _ => unreachable!(),
+        }
+    }
+
     // UI frames from the monitor channel
     let mut s = settings("DG1FAZ", &[0]);
     s.ui_port = Some(PortId(0));

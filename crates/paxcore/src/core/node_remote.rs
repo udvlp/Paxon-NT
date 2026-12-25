@@ -1,0 +1,515 @@
+//! The settings of the node changed by its sysop at the prompt ([`node::Change`]).
+//!
+//! What may shut the sysop out is on trial first: it applies, but is not written, and goes back
+//! after [`TRIAL`] unless the sysop connects anew and keeps it. A core that starts again has the
+//! settings from before, too. Texts, and what the program's own operator changes, are kept at
+//! once.
+
+use std::collections::BTreeMap;
+
+use ax25::Callsign;
+use config::{DeviceKind, NODE_HORIZON, NODE_MAX_ALIAS, NODE_MAX_LINES, NODE_MAX_PORT};
+use config::{NODE_MAX_TEXT, NodeSettings};
+use node::{Beacon, Change, Input, Item, LinkConfig, LinkId, LinkKind, Mode, Rule, Text, Way};
+
+use super::transmitter::Shared;
+use super::{Core, Layer};
+use crate::ids::PortId;
+use crate::port::PortInfo;
+use crate::text;
+
+/// So long a change is on trial (ms).
+const TRIAL: u64 = 10 * 60_000;
+/// A device starts anew with another TX delay so long after the answer, which may have to go out
+/// over it (ms).
+const REOPEN: u64 = 20_000;
+
+/// What a sysop has changed and not kept yet.
+#[derive(Default)]
+pub(super) struct Trial {
+    /// The settings of the node as they are kept, if others are on trial.
+    node: Option<NodeSettings>,
+    /// The same of other devices.
+    devices: BTreeMap<PortId, DeviceKind>,
+    /// When the last change applies (ms): a link from before does not show that the sysop still
+    /// gets in.
+    changed: u64,
+    until: u64,
+}
+
+/// Who changes something.
+pub(super) struct Sysop {
+    pub link: LinkId,
+    /// The program's own operator.
+    pub own: bool,
+    pub peer: Callsign,
+    /// Since when the link is there (ms).
+    pub since: u64,
+}
+
+/// A port as its number names it.
+struct Numbered {
+    port: PortId,
+    number: u32,
+    info: PortInfo,
+}
+
+impl Core {
+    /// What the sysop asks for, and the answer.
+    pub(super) fn node_change(&mut self, who: &Sysop, change: Change) {
+        let text = match self.change(who, &change) {
+            Ok(text) => text,
+            Err(e) => format!("*** {e}"),
+        };
+        let now = self.clock();
+        if let Some(h) = &mut self.node {
+            h.input(now, Input::Answer { link: who.link, text: text::encode(&text) });
+        }
+    }
+
+    /// The frame ports the node could work on, also those it does not.
+    fn numbered(&self) -> Vec<Numbered> {
+        let port = |p: &super::PortEntry| {
+            let info = p.info.clone().filter(|_| matches!(p.layer, Layer::Frame(_)))?;
+            Some(Numbered { port: p.no, number: self.device_number(p.no), info })
+        };
+        let mut all: Vec<Numbered> = self.ports.iter().filter_map(port).collect();
+        all.sort_by_key(|p| p.number);
+        all
+    }
+
+    fn change(&mut self, who: &Sysop, change: &Change) -> Result<String, String> {
+        let now = self.time().ms;
+        let ports = self.numbered();
+        let Some(h) = &self.node else { return Err("no node".into()) };
+        let s = h.settings();
+        match change {
+            Change::ShowModes(port) => return self.modes_text(&ports, *port),
+            Change::Read(text) => return Ok(read(s, *text)),
+            Change::ShowItems => return Ok(items_text(s)),
+            Change::Keep => return self.keep(who),
+            Change::TxDelay { port, delay } => {
+                let p = by_number(&ports, *port)?.port;
+                return self.set_tx_delay(who, p, *delay);
+            }
+            _ => {}
+        }
+        let mut new = s.clone();
+        apply(change, &mut new, &ports)?;
+        if matches!(change, Change::Calls { .. }) && self.node_config(&new).calls.is_empty() {
+            return Err("this call belongs to the program".into());
+        }
+        if new == *s {
+            return Ok("*** ok, as it was".into());
+        }
+        let trial = change.may_shut_out() && !who.own;
+        let before = s.clone();
+        self.log_change(who, change, trial);
+        if trial {
+            self.trial.node.get_or_insert(before);
+            self.trial.start(now);
+        } else if let Some(kept) = &mut self.trial.node {
+            // it is none of what is on trial (which may name the ports by other numbers: then
+            // it goes with the trial)
+            let _ = apply(change, kept, &ports);
+        }
+        self.set_node_settings(new);
+        if !trial {
+            self.save_node(who);
+        }
+        Ok(answer(trial))
+    }
+
+    /// The node goes on with other settings.
+    fn set_node_settings(&mut self, new: NodeSettings) {
+        if let Some(h) = &mut self.node {
+            h.set_settings(new);
+        }
+        self.refresh_node();
+        self.node_status();
+    }
+
+    /// Has the settings of the node that are kept written.
+    fn save_node(&self, who: &Sysop) {
+        let Some(h) = &self.node else { return };
+        let kept = self.trial.node.as_ref().unwrap_or(h.settings()).clone();
+        let devices = vec![(h.port(), DeviceKind::Node(kept))];
+        self.ext.devices_changed(&who.peer.to_string(), devices);
+    }
+
+    fn set_tx_delay(&mut self, who: &Sysop, port: PortId, delay: u32) -> Result<String, String> {
+        if delay > 255 {
+            return Err("0 to 255 (10 ms)".into());
+        }
+        // (the change before may not have applied yet)
+        let next = self.reopen.iter().find(|r| r.1 == port).map(|r| &r.2);
+        let Some(old) = next.or_else(|| self.kinds.get(&port)).cloned() else {
+            return Err("no such port".into());
+        };
+        let mut new = old.clone();
+        let Some(value) = new.tx_delay_mut() else {
+            return Err("this port has no TX delay to set".into());
+        };
+        *value = delay;
+        if new == old {
+            return Ok("*** ok, as it was".into());
+        }
+        self.log_change(who, &Change::TxDelay { port: self.device_number(port), delay }, !who.own);
+        let due = self.time().ms + REOPEN;
+        if who.own {
+            self.trial.devices.remove(&port);
+            self.ext.devices_changed(&who.peer.to_string(), vec![(port, new.clone())]);
+        } else {
+            let running = self.kinds.get(&port).cloned().unwrap_or(old);
+            self.trial.devices.entry(port).or_insert(running);
+            self.trial.start(due);
+        }
+        self.reopen.retain(|r| r.1 != port);
+        self.reopen.push((due, port, new));
+        let secs = REOPEN / 1000;
+        Ok(format!("{}\r*** the port starts anew in {secs} s, its links end", answer(!who.own)))
+    }
+
+    /// OK: what is on trial is kept.
+    fn keep(&mut self, who: &Sysop) -> Result<String, String> {
+        if !self.trial.is_on() {
+            return Err("nothing is on trial".into());
+        }
+        if !who.own && who.since <= self.trial.changed {
+            return Err("connect anew first: that shows that you still get in".into());
+        }
+        let trial = std::mem::take(&mut self.trial);
+        if trial.node.is_some() {
+            self.save_node(who);
+        }
+        let mut devices = Vec::new();
+        for port in trial.devices.into_keys() {
+            if let Some(kind) = self.kinds.get(&port) {
+                devices.push((port, kind.clone()));
+            }
+        }
+        if !devices.is_empty() {
+            self.ext.devices_changed(&who.peer.to_string(), devices);
+        }
+        self.ext.sysop_change(&who.peer.to_string(), "OK");
+        Ok("*** kept".into())
+    }
+
+    fn log_change(&self, who: &Sysop, change: &Change, trial: bool) {
+        let what = match change {
+            // (not the text itself)
+            Change::Write { text, .. } => format!("Write {text:?}"),
+            c => format!("{c:?}"),
+        };
+        let mark = if trial { " (on trial)" } else { "" };
+        self.ext.sysop_change(&who.peer.to_string(), &format!("{what}{mark}"));
+    }
+
+    /// What is due of the changes: devices with other settings, the end of a trial.
+    pub(super) fn run_node_changes(&mut self) {
+        let now = self.time().ms;
+        while let Some(i) = self.reopen.iter().position(|r| r.0 <= now) {
+            let (_, port, kind) = self.reopen.remove(i);
+            self.open_device(port, kind, Vec::new());
+        }
+        if !self.trial.is_on() || now < self.trial.until {
+            return;
+        }
+        let trial = std::mem::take(&mut self.trial);
+        self.ext.sysop_change("PaxNet", "not kept: the settings from before apply again");
+        if let Some(s) = trial.node {
+            self.set_node_settings(s);
+        }
+        for (port, kind) in trial.devices {
+            self.reopen.retain(|r| r.1 != port);
+            if self.kinds.get(&port).is_some_and(|k| *k != kind) {
+                self.open_device(port, kind, Vec::new());
+            }
+        }
+    }
+
+    /// The time (ms) of what [`Core::run_node_changes`] has to do next.
+    pub(super) fn node_changes_due(&self) -> Option<u64> {
+        let trial = self.trial.is_on().then_some(self.trial.until);
+        self.reopen.iter().map(|r| r.0).chain(trial).min()
+    }
+
+    /// A window gives the device `port` its settings: those of a sysop that are not kept yet
+    /// are over.
+    pub(super) fn device_given(&mut self, port: PortId) {
+        self.reopen.retain(|r| r.1 != port);
+        self.trial.devices.remove(&port);
+        if self.node.as_ref().is_none_or(|h| h.port() == port) {
+            self.trial.node = None;
+        }
+    }
+
+    /// The settings file has these devices now. Those that go on running take what does not
+    /// start them anew: above all the name, by which the settings of the node name an AXUDP port.
+    pub(super) fn devices_written(&mut self, devices: Vec<(PortId, DeviceKind)>) {
+        let kind_of = std::mem::discriminant::<DeviceKind>;
+        // (the TX delay a sysop has set, not in the file yet)
+        let with_delay_of = |new: &DeviceKind, old: &DeviceKind| {
+            let mut new = new.clone();
+            if let (Some(to), Some(delay)) = (new.tx_delay_mut(), old.clone().tx_delay_mut()) {
+                *to = *delay;
+            }
+            new
+        };
+        let mut renamed = false;
+        for (port, written) in devices {
+            let Some(running) = self.kinds.get_mut(&port) else { continue };
+            if kind_of(running) != kind_of(&written) {
+                continue;
+            }
+            let info = self.devices.info(&written);
+            if let Some((_, _, next)) = self.reopen.iter_mut().find(|r| r.1 == port) {
+                *next = with_delay_of(&written, next);
+            }
+            *running = match self.trial.devices.get_mut(&port) {
+                Some(before) => {
+                    let now = with_delay_of(&written, running);
+                    *before = written;
+                    now
+                }
+                None => written,
+            };
+            let entry = self.ports.iter_mut().find(|p| p.no == port);
+            if let Some((old, new)) = entry.and_then(|p| p.info.as_mut()).zip(info)
+                && old.id == new.id
+                && *old != new
+            {
+                *old = new;
+                renamed = true;
+            }
+        }
+        if renamed {
+            self.refresh_node();
+        }
+    }
+
+    fn modes_text(&self, ports: &[Numbered], only: Option<u32>) -> Result<String, String> {
+        let Some(h) = &self.node else { return Err("no node".into()) };
+        if let Some(n) = only {
+            by_number(ports, n)?;
+        }
+        let mut out = String::from("Port Name            Mode    TX delay");
+        for p in ports.iter().filter(|p| only.is_none_or(|n| n == p.number)) {
+            let name: String = p.info.name.chars().filter(char::is_ascii).take(15).collect();
+            let mode = mode_of(h.settings(), &p.info).to_string();
+            let delay = self.kinds.get(&p.port).and_then(|k| k.clone().tx_delay_mut().copied());
+            let delay = delay.map_or("-".into(), |d| d.to_string());
+            out.push_str(&format!("\r{:>4} {name:<15} {mode:<7} {delay:>8}", p.number));
+        }
+        Ok(out)
+    }
+}
+
+impl Trial {
+    fn is_on(&self) -> bool {
+        self.node.is_some() || !self.devices.is_empty()
+    }
+
+    fn start(&mut self, changed: u64) {
+        self.changed = self.changed.max(changed);
+        self.until = self.changed + TRIAL;
+    }
+}
+
+fn answer(trial: bool) -> String {
+    let min = TRIAL / 60_000;
+    match trial {
+        true => format!(
+            "*** ok, on trial for {min} min: connect anew and enter SYSOP and OK to keep it"
+        ),
+        false => "*** ok".into(),
+    }
+}
+
+fn by_number(ports: &[Numbered], number: u32) -> Result<&Numbered, String> {
+    ports.iter().find(|p| p.number == number).ok_or_else(|| "no such port".into())
+}
+
+/// Makes the change in the settings `s`.
+fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<(), String> {
+    match change {
+        Change::Calls { call, low, high } => {
+            (s.call, s.ssid_low, s.ssid_high) = (call.clone(), *low, *high);
+        }
+        Change::Link(line) => {
+            let new = LinkConfig::parse(line).ok_or("no neighbour")?;
+            by_number(ports, new.port)?;
+            let key = |l: &LinkConfig| {
+                // (NET/ROM with INP3 or without is one protocol)
+                let kind = if l.kind == LinkKind::Inp3 { LinkKind::NetRom } else { l.kind };
+                (l.port, l.call, kind)
+            };
+            let old = |l: &String| LinkConfig::parse(l).is_some_and(|l| key(&l) == key(&new));
+            match s.links.iter().position(old) {
+                Some(i) => s.links[i] = line.clone(),
+                None if s.links.len() >= NODE_MAX_LINES => return Err("too many".into()),
+                None => s.links.push(line.clone()),
+            }
+        }
+        Change::Unlink { port, call } => {
+            let count = s.links.len();
+            s.links.retain(|l| {
+                !LinkConfig::parse(l)
+                    .is_some_and(|l| l.call == *call && port.is_none_or(|p| p == l.port))
+            });
+            if s.links.len() == count {
+                return Err("no such neighbour".into());
+            }
+        }
+        Change::Number { port, number } => {
+            let p = by_number(ports, *port)?;
+            if *number > NODE_MAX_PORT {
+                return Err(format!("0 to {NODE_MAX_PORT}"));
+            }
+            if ports.iter().any(|q| q.number == *number && q.port != p.port) {
+                return Err("another port has this number".into());
+            }
+            s.set_port_number(&p.info.node_id(), *number);
+            s.renumber(&[(*port, *number)]);
+        }
+        Change::Mode { port, mode } => {
+            let p = &by_number(ports, *port)?.info;
+            for (list, on) in [
+                (&mut s.ports_off, mode.off),
+                (&mut s.find_ports, mode.find),
+                (&mut s.dama_ports, mode.dama),
+                (&mut s.netrom_ports, mode.netrom),
+                (&mut s.closed_ports, mode.closed),
+                (&mut s.only_ports, mode.only),
+            ] {
+                mark(list, p, ports, on);
+            }
+        }
+        Change::Set { item, value } => set(s, *item, value)?,
+        Change::Write { text, lines } => write(s, *text, lines)?,
+        Change::TxDelay { .. }
+        | Change::Keep
+        | Change::ShowModes(_)
+        | Change::Read(_)
+        | Change::ShowItems => {}
+    }
+    Ok(())
+}
+
+/// Puts the port into the list, or takes it out. The radio ID alone means all ports with it:
+/// it gives way to the names of the others.
+fn mark(list: &mut Vec<String>, port: &PortInfo, all: &[Numbered], on: bool) {
+    if port.is_in(list) == on {
+        return;
+    }
+    let id = port.node_id();
+    if on {
+        return list.push(id);
+    }
+    if id != port.id && list.contains(&port.id) {
+        list.retain(|p| *p != port.id);
+        for other in all.iter().map(|p| &p.info).filter(|i| i.id == port.id) {
+            if !other.is_in(list) {
+                list.push(other.node_id());
+            }
+        }
+    }
+    list.retain(|p| *p != id);
+}
+
+fn mode_of(s: &NodeSettings, port: &PortInfo) -> Mode {
+    Mode {
+        off: port.is_in(&s.ports_off),
+        find: port.is_in(&s.find_ports),
+        dama: port.is_in(&s.dama_ports),
+        netrom: port.is_in(&s.netrom_ports),
+        closed: port.is_in(&s.closed_ports),
+        only: port.is_in(&s.only_ports),
+    }
+}
+
+fn set(s: &mut NodeSettings, item: Item, value: &str) -> Result<(), String> {
+    let number = |low: u32, high: u32| {
+        let n = value.parse().ok().filter(|n| (low..=high).contains(n));
+        n.ok_or_else(|| format!("{low} to {high}"))
+    };
+    match item {
+        Item::Alias => {
+            if value.len() > NODE_MAX_ALIAS || !value.chars().all(|c| c.is_ascii_graphic()) {
+                return Err(format!("{NODE_MAX_ALIAS} characters at most"));
+            }
+            s.alias = value.to_ascii_uppercase();
+        }
+        Item::Nodes => s.nodes_minutes = number(0, 24 * 60)?,
+        Item::Horizon => s.horizon = number(NODE_HORIZON.0, NODE_HORIZON.1)?,
+        Item::Connects => s.connects = number(0, 100)?,
+        Item::Timeout => s.timeout = number(0, 24 * 60)?,
+    }
+    Ok(())
+}
+
+fn items_text(s: &NodeSettings) -> String {
+    let value = |item| match item {
+        Item::Alias => s.alias.clone(),
+        Item::Nodes => s.nodes_minutes.to_string(),
+        Item::Horizon => s.horizon.to_string(),
+        Item::Connects => s.connects.to_string(),
+        Item::Timeout => s.timeout.to_string(),
+    };
+    let lines = Item::ALL.iter().map(|&(name, item)| format!("{name:<9} {}", value(item)));
+    lines.collect::<Vec<_>>().join("\r")
+}
+
+/// A list of the settings, a line for each entry, and whether a line is one.
+type Lines<'a> = (&'a mut Vec<String>, fn(&str) -> bool);
+
+/// The text, or the list, of the settings.
+fn text_of(s: &mut NodeSettings, text: Text) -> Result<&mut String, Lines<'_>> {
+    match text {
+        Text::News => Ok(&mut s.news),
+        Text::Greeting => Ok(&mut s.greeting),
+        Text::Help => Ok(&mut s.help),
+        Text::Info => Ok(&mut s.info),
+        Text::Beacons => Err((&mut s.beacons, |l| Beacon::parse(&text::encode(l)).is_some())),
+        Text::Convers => Err((&mut s.convers, |l| node::ConversLink::parse(l).is_some())),
+        Text::Search => Err((&mut s.search, |l| Way::parse(l).is_some())),
+        Text::Shared => Err((&mut s.shared, |l| Shared::parse(l).is_some())),
+        Text::Blocked => Err((&mut s.blocked, |l| Rule::parse(l).is_some())),
+    }
+}
+
+fn read(s: &NodeSettings, text: Text) -> String {
+    let mut s = s.clone();
+    let shown = match text_of(&mut s, text) {
+        Ok(text) => text.clone(),
+        Err((lines, _)) => lines.join("\n"),
+    };
+    if shown.trim().is_empty() { "*** no text".into() } else { shown }
+}
+
+fn write(s: &mut NodeSettings, text: Text, new: &[u8]) -> Result<(), String> {
+    // (what is not for a terminal stays out)
+    let new = text::decode_for_console(new);
+    let new: String = new.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect();
+    match text_of(s, text) {
+        Ok(text) => {
+            let new = new.trim_end();
+            if new.chars().count() > NODE_MAX_TEXT {
+                return Err("too long, nothing changed".into());
+            }
+            *text = new.to_string();
+        }
+        Err((lines, fits)) => {
+            let new: Vec<String> =
+                new.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            if let Some(bad) = new.iter().find(|l| !fits(l)) {
+                return Err(format!("nothing changed, not understood: {bad}"));
+            }
+            if new.len() > NODE_MAX_LINES {
+                return Err("too many lines, nothing changed".into());
+            }
+            *lines = new;
+        }
+    }
+    Ok(())
+}

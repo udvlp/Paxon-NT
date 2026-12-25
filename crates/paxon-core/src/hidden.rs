@@ -8,13 +8,13 @@
 //! and passes over; the core puts them back as well ([`device_settings_back`]), and so the CI-V
 //! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
 //! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
-//! ([`AWAY_GREETING`]) and the numbers of the ports of PaxNet with those for it alone
-//! ([`NODE_PORTS`]).
+//! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
+//! ([`NODE_PORTS`]) and the partners of its convers ([`NODE_CONVERS`]).
 
 use config::{Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings};
 use paxcore::knows::{
-    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_PORTS, SOUND_CHANNELS,
-    device_known_by,
+    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_CONVERS, NODE_PORTS,
+    SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -81,7 +81,8 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
-    [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS].iter().all(|k| knows.contains(*k))
+    let all = [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS, NODE_CONVERS];
+    all.iter().all(|k| knows.contains(*k))
 }
 
 /// Gives `device` of a client that knows `knows` the settings that client does not know, from
@@ -95,7 +96,7 @@ pub fn device_settings_back(
     knows: &Knows,
 ) -> bool {
     if let DeviceKind::Node(n) = device {
-        return !knows.contains(NODE_PORTS) && node_settings_back(now, n);
+        return node_settings_back(now, n, knows);
     }
     let DeviceKind::Soundmodem(s) = device else { return kiss_settings_back(now, device, knows) };
     let Some((place, same)) = same_soundmodem(now, s, used) else { return false };
@@ -113,16 +114,22 @@ pub fn device_settings_back(
     *s != before
 }
 
-/// Gives PaxNet the numbers of its ports and the ports for it alone (one node per core).
-fn node_settings_back(now: &Config, node: &mut NodeSettings) -> bool {
+/// Gives PaxNet the numbers of its ports, the ports for it alone and the partners of its
+/// convers (one node per core).
+fn node_settings_back(now: &Config, node: &mut NodeSettings, knows: &Knows) -> bool {
     let same = now.devices.iter().find_map(|d| match &d.kind {
         DeviceKind::Node(o) => Some(o),
         _ => None,
     });
     let Some(o) = same else { return false };
     let before = node.clone();
-    node.port_numbers = o.port_numbers.clone();
-    node.only_ports = o.only_ports.clone();
+    if !knows.contains(NODE_PORTS) {
+        node.port_numbers = o.port_numbers.clone();
+        node.only_ports = o.only_ports.clone();
+    }
+    if !knows.contains(NODE_CONVERS) {
+        node.convers = o.convers.clone();
+    }
     *node != before
 }
 
@@ -344,24 +351,30 @@ mod tests {
     /// and for the node that takes its settings.
     #[test]
     fn an_older_window_does_not_clear_the_numbers_of_the_ports() {
-        let node = |call: &str, new: bool| {
+        let node = |call: &str, new: bool, convers: bool| {
             let mut n = config::NodeSettings { call: call.into(), ..Default::default() };
             if new {
                 n.port_numbers = vec!["3 KISSCOM3".into()];
                 n.only_ports = vec!["KISSCOM3".into()];
             }
+            if convers {
+                n.convers = vec!["DB0CCC".into()];
+            }
             Device::new(DeviceKind::Node(n))
         };
-        let now = text(vec![axudp("a"), node("DB0AAA", true)]);
+        let now = text(vec![axudp("a"), node("DB0AAA", true, true)]);
         let mut knows: Knows = [paxcore::knows::DEVICES[1].to_string()].into();
-        let theirs = text(vec![axudp("a"), node("DB0BBB", false)]);
-        let kept = text(vec![axudp("a"), node("DB0BBB", true)]);
+        let theirs = text(vec![axudp("a"), node("DB0BBB", false, false)]);
+        let kept = text(vec![axudp("a"), node("DB0BBB", true, true)]);
         assert_eq!(settings_back(&now, theirs.clone(), &knows), kept);
-        let mut device = node("DB0BBB", false).kind;
+        let mut device = node("DB0BBB", false, false).kind;
         assert!(device_settings_back(&read(&now).unwrap(), &mut device, &mut vec![], &knows));
-        assert_eq!(device, node("DB0BBB", true).kind);
+        assert_eq!(device, node("DB0BBB", true, true).kind);
         // one that knows them can clear them
         knows.insert(NODE_PORTS.into());
+        let kept = text(vec![axudp("a"), node("DB0BBB", false, true)]);
+        assert_eq!(settings_back(&now, theirs.clone(), &knows), kept);
+        knows.insert(NODE_CONVERS.into());
         assert_eq!(settings_back(&now, theirs.clone(), &knows), theirs);
     }
 

@@ -12,8 +12,13 @@ use std::time::Duration;
 
 use ax25::Callsign;
 use config::NodeSettings;
-use node::{Action, Beacon, Clock, Config, Input, LinkConfig, LinkId, Node, PortConfig, Rule, Way};
+use node::{
+    Action, Beacon, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, PortConfig, Rule,
+    Way,
+};
 
+use super::node_remote::Sysop;
+use super::node_tcp::{Line as TcpLine, TcpEvent, TcpLink};
 use super::transmitter::Shared;
 use super::{Core, Layer, PortEntry, RX_LIMIT};
 use crate::api::{DisconnectReason, LinkHandle, SavedLink};
@@ -35,6 +40,8 @@ pub(super) struct NodeHost {
     port: PortId,
     settings: NodeSettings,
     links: Vec<NodeLink>,
+    /// Its links over TCP.
+    tcp: Vec<NodeTcp>,
     /// When the node wants to be polled again (ms of [`Time`]).
     next: Option<u64>,
     /// The tests play the node: its inputs go here instead.
@@ -55,6 +62,15 @@ struct NodeLink {
     told: Option<usize>,
 }
 
+/// A link of the node over TCP.
+struct NodeTcp {
+    id: LinkId,
+    link: TcpLink,
+    up: bool,
+    /// As [`NodeLink::told`].
+    told: Option<usize>,
+}
+
 impl NodeHost {
     pub(super) fn node(&self) -> &Node {
         &self.node
@@ -64,11 +80,19 @@ impl NodeHost {
         &self.settings
     }
 
+    pub(super) fn set_settings(&mut self, settings: NodeSettings) {
+        self.settings = settings;
+    }
+
+    pub(super) fn port(&self) -> PortId {
+        self.port
+    }
+
     pub(super) fn node_mut(&mut self) -> &mut Node {
         &mut self.node
     }
 
-    fn input(&mut self, now: Clock, input: Input) {
+    pub(super) fn input(&mut self, now: Clock, input: Input) {
         #[cfg(test)]
         if let Some(p) = &mut self.played {
             p.push(input);
@@ -103,7 +127,7 @@ fn reason(r: DisconnectReason) -> ax25::Reason {
 impl Core {
     /// The time as the node takes it.
     pub(super) fn clock(&self) -> Clock {
-        Clock { ms: self.time().ms, wall: self.now.wall }
+        Clock { ms: self.time().ms, wall: self.now.wall, unix: self.now.utc.as_second() }
     }
 
     /// Adds the node with its port `no`. If it runs there already it goes on with the new
@@ -143,6 +167,7 @@ impl Core {
                     port: no,
                     settings,
                     links: Vec::new(),
+                    tcp: Vec::new(),
                     next: None,
                     #[cfg(test)]
                     played: None,
@@ -155,7 +180,7 @@ impl Core {
 
     /// The state of the node's port: without a callsign of its own it does not work, and a line
     /// of its settings that means nothing is named.
-    fn node_status(&mut self) {
+    pub(super) fn node_status(&mut self) {
         let Some(h) = &self.node else { return };
         let (no, works) = (h.port, !h.node.config().calls.is_empty());
         let info = self.port_index(no).and_then(|i| self.ports[i].info.clone());
@@ -166,9 +191,11 @@ impl Core {
             let link = |l: &&String| LinkConfig::parse(l).is_none();
             let way = |l: &&String| Way::parse(l).is_none();
             let shared = |l: &&String| Shared::parse(l).is_none();
+            let convers = |l: &&String| ConversLink::parse(l).is_none();
             let lines = s.beacons.iter().filter(beacon).chain(s.blocked.iter().filter(rule));
             let lines = lines.chain(s.links.iter().filter(link));
             let lines = lines.chain(s.search.iter().filter(way));
+            let lines = lines.chain(s.convers.iter().filter(convers));
             let mut lines = lines.chain(s.shared.iter().filter(shared));
             let bad = lines.find(|l| !l.trim().is_empty()).cloned();
             let text = bad.map(|l| self.ext.say(&Say::NodeBadLine(l))).unwrap_or_default();
@@ -202,7 +229,7 @@ impl Core {
 
     /// The settings of the node with what the core knows besides: its frame ports, the calls of
     /// the program.
-    fn node_config(&self, s: &NodeSettings) -> Config {
+    pub(super) fn node_config(&self, s: &NodeSettings) -> Config {
         let own = own_calls(&self.settings.my_calls);
         let own: Vec<Callsign> = own.iter().filter_map(|c| Callsign::parse(c)).collect();
         let calls = s.calls().into_iter().map(Callsign::from);
@@ -237,6 +264,7 @@ impl Core {
             alias: s.alias.clone(),
             program: format!("{NAME}{}", self.settings.version.rsplit('.').next().unwrap_or("")),
             nodes_minutes: s.nodes_minutes,
+            convers: s.convers.iter().filter_map(|l| ConversLink::parse(l)).collect(),
             search: s.search.iter().filter_map(|l| Way::parse(l)).collect(),
             sysop_password: text::encode(s.sysop().unwrap_or_default()),
         }
@@ -396,6 +424,7 @@ impl Core {
 
     /// Lets the node work. Returns whether it had something for the ports.
     pub(super) fn run_node(&mut self) -> bool {
+        self.run_node_changes();
         let now = self.clock();
         let mut any = false;
         // what the inputs since have led to; it counts for the room
@@ -411,6 +440,12 @@ impl Core {
             let p = ports.iter_mut().find(|p| p.no == l.port && p.running);
             let free = p.and_then(|p| p.node_side()).and_then(|p| p.free(l.link));
             let Some(frames) = free.filter(|_| !l.waiting) else { continue };
+            if l.told.replace(frames) != Some(frames) {
+                rooms.push(Input::Room { link: l.id, frames });
+            }
+        }
+        for l in h.tcp.iter_mut().filter(|l| l.up) {
+            let frames = l.link.free();
             if l.told.replace(frames) != Some(frames) {
                 rooms.push(Input::Room { link: l.id, frames });
             }
@@ -438,11 +473,68 @@ impl Core {
 
     /// The time until the node wants to be polled.
     pub(super) fn node_timer(&self, now: crate::link::Time) -> Option<Duration> {
-        let next = self.node.as_ref()?.next?;
+        let node = self.node.as_ref().and_then(|h| h.next);
+        let next = node.into_iter().chain(self.node_changes_due()).min()?;
         Some(Duration::from_millis(next.saturating_sub(now.ms)))
     }
 
+    /// Something has become of a link over TCP.
+    pub(super) fn node_tcp(&mut self, line: &std::sync::Arc<TcpLine>, event: TcpEvent) {
+        let now = self.clock();
+        let Some(h) = &mut self.node else { return };
+        let Some(i) = h.tcp.iter().position(|l| l.link.is(line)) else { return };
+        let link = h.tcp[i].id;
+        let input = match event {
+            TcpEvent::Up => {
+                h.tcp[i].up = true;
+                Input::Up { link }
+            }
+            TcpEvent::Data(data) => Input::Data { link, pid: ax25::PID_TEXT, data },
+            TcpEvent::Down => {
+                h.tcp.remove(i);
+                Input::Down { link, reason: ax25::Reason::LinkFailure }
+            }
+        };
+        h.input(now, input);
+        line.taken();
+    }
+
+    /// Does what the node wants of a link over TCP; the action comes back if it is another's.
+    fn node_tcp_action(&mut self, a: Action) -> Option<Action> {
+        let now = self.clock();
+        let Some(h) = &mut self.node else { return Some(a) };
+        let at = |id: LinkId| h.tcp.iter().position(|l| l.id == id);
+        match a {
+            Action::Dial { link: id, address } => {
+                let link = TcpLink::dial(address, self.input_tx.clone());
+                h.tcp.push(NodeTcp { id, link, up: false, told: None });
+            }
+            Action::Send { link, pid, data } => match at(link) {
+                Some(i) => {
+                    h.tcp[i].link.send(data);
+                    h.tcp[i].told = None;
+                }
+                None => return Some(Action::Send { link, pid, data }),
+            },
+            Action::SetRoom { link, frames } => match at(link) {
+                Some(i) => h.tcp[i].link.set_room(frames),
+                None => return Some(a),
+            },
+            Action::Disconnect { link, after_data } => match at(link) {
+                Some(i) if after_data && h.tcp[i].up => h.tcp[i].link.finish(),
+                Some(i) => {
+                    h.tcp.remove(i);
+                    h.input(now, Input::Down { link, reason: ax25::Reason::Normal });
+                }
+                None => return Some(a),
+            },
+            a => return Some(a),
+        }
+        None
+    }
+
     fn node_action(&mut self, a: Action) {
+        let Some(a) = self.node_tcp_action(a) else { return };
         let now = self.clock();
         match a {
             Action::Connect { link, port, my, peer, via } => {
@@ -458,6 +550,8 @@ impl Core {
                     Err(reason) => h.input(now, Input::Down { link, reason }),
                 }
             }
+            // ([`Core::node_tcp_action`])
+            Action::Dial { .. } => {}
             Action::Accept { link } => self.node_link(link, |f, l| {
                 f.accept(l.link, false);
                 l.waiting = false;
@@ -497,6 +591,10 @@ impl Core {
                     p => self.device_number(PortId(p)).to_string(),
                 };
                 self.ext.sysop_login(&port, &peer.to_string(), right);
+            }
+            Action::Change { link, port, peer, since, change } => {
+                let own = port == node::Port::PROGRAM;
+                self.node_change(&Sysop { link, own, peer, since }, change);
             }
             Action::SendFrame { port, frame } => {
                 if let Some(p) = self.node_port(PortId(port.0)) {
@@ -584,9 +682,15 @@ mod tests {
 
     impl Line {
         fn new() -> Line {
+            Line::with(Arc::new(crate::NoExtensions))
+        }
+
+        /// `ext`: of the core with the node.
+        fn with(ext: Arc<dyn crate::Extensions>) -> Line {
             let net = TestNet::new();
-            let (caller, node, dest) =
-                (core(&net, "DG1FAZ"), core(&net, "DL1OWN"), core(&net, "DB0TST"));
+            let my_calls = vec![MyCall::new("DL1OWN", &[0])];
+            let node = net.core(Settings { my_calls, ..Settings::default() }, ext);
+            let (caller, dest) = (core(&net, "DG1FAZ"), core(&net, "DB0TST"));
             add_node(&node, settings("DB0NOD"));
             let (a, near, _) = LoopbackPort::pair("a", "near");
             let (far, b, to_dest) = LoopbackPort::pair("far", "b");
@@ -791,6 +895,86 @@ mod tests {
         line.node.send(Command::RemovePort { port: NODE });
         line.net.settle();
         assert_eq!(masters(&line), [false, false]);
+    }
+
+    /// A visitor talks to another convers server over TCP; the link takes more than its buffers
+    /// hold in both directions, and ends with the partner's line in the settings.
+    #[test]
+    fn the_convers_over_tcp() {
+        use std::io::{Read, Write};
+
+        let line = Line::new();
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = server.local_addr().unwrap().to_string();
+        let convers = vec![address];
+        add_node(&line.node, NodeSettings { convers, ..settings("DB0NOD") });
+        line.net.advance(SEC * 20);
+        let (mut there, _) = server.accept().unwrap();
+        there.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
+        // the core goes on until `done` says so of what has come there
+        let mut come = Vec::new();
+        let mut wait = |there: &mut std::net::TcpStream, done: &dyn Fn(&str) -> bool| {
+            for _ in 0..1000 {
+                line.net.advance(Duration::from_millis(100));
+                let mut buffer = [0; 4096];
+                match there.read(&mut buffer) {
+                    Ok(0) => return String::from("(closed)"),
+                    Ok(n) => come.extend_from_slice(&buffer[..n]),
+                    Err(_) => {}
+                }
+                let text = String::from_utf8_lossy(&come).into_owned();
+                if done(&text) {
+                    come.clear();
+                    return text;
+                }
+            }
+            panic!("{}", String::from_utf8_lossy(&come));
+        };
+        let hello = wait(&mut there, &|t| t.ends_with('\n'));
+        assert!(hello.contains("HOST db0nod pxpp"), "{hello}");
+        there.write_all(b"/\xFF\x80HOST far PP-3.12 Admpu\n").unwrap();
+
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 5);
+        let say = |text: &str| {
+            line.caller.send(Command::SendText { channel: CON1, text: text.into() });
+        };
+        say("conv 5\r");
+        wait(&mut there, &|t| t.contains("USER dg1faz db0nod "));
+        // (a server hears of the channels its users are in)
+        there.write_all(b"/\xFF\x80USER dl1far far 1700000000 -1 5 ~\n").unwrap();
+        let mut got = String::new();
+        // what the caller gets, until this is in it
+        let mut gets = |what: &str| {
+            for _ in 0..3000 {
+                line.net.advance(SEC);
+                for e in line.caller.take_events() {
+                    // (the lines of the convers itself count as status)
+                    if let Event::Output { channel: CON1, text, .. } = e {
+                        got += &text;
+                    }
+                }
+                if got.contains(what) {
+                    return std::mem::take(&mut got);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            panic!("{got}");
+        };
+        gets("dl1far@far joined channel 5");
+        say("hello\r");
+        wait(&mut there, &|t| t.contains("CMSG dg1faz 5 hello\n"));
+        let text = "x".repeat(200);
+        for i in 0..100 {
+            let l = format!("CMSG dl1far 5 {i} {text}\n");
+            there.write_all(&[b"/\xFF\x80".as_slice(), l.as_bytes()].concat()).unwrap();
+        }
+        let got = gets("<dl1far>: 99");
+        assert_eq!(got.matches("<dl1far>: ").count(), 100);
+
+        add_node(&line.node, settings("DB0NOD"));
+        assert_eq!(wait(&mut there, &|_| false), "(closed)");
+        assert!(line.node.with_core(|c| c.node.as_ref().unwrap().tcp.is_empty()));
     }
 
     /// Three nodes in a row, each a core of its own, with a station at each end.
@@ -1211,6 +1395,44 @@ mod tests {
         assert!(line.caller.take_events().iter().any(ended));
     }
 
+    /// A mailbox on port 2 that has a call of the node (also the one it has its name from).
+    #[test]
+    fn a_mailbox_under_a_call_of_the_node() {
+        for mailbox in ["DB0NOD-8", "DB0NOD"] {
+            let line = Line::new();
+            let links = vec![format!("2 {mailbox} LOCAL")];
+            add_node(&line.node, NodeSettings { ssid_high: 15, links, ..settings("DB0NOD") });
+            let ssids = if mailbox == "DB0NOD" { 0 } else { 8 };
+            let my_calls = vec![MyCall::new("DB0NOD", &[ssids])];
+            line.dest
+                .send(Command::Settings { settings: Settings { my_calls, ..Settings::default() } });
+            line.net.advance(SEC);
+            line.connect(mailbox);
+            line.net.advance(SEC * 5);
+            let of_mailbox = line.dest.take_events();
+            let call = of_mailbox.iter().find_map(|e| match e {
+                Event::Channel { info } if !info.call.is_empty() => Some(info.call.clone()),
+                _ => None,
+            });
+            assert_eq!(call.as_deref(), Some("DG1FAZ"), "{mailbox}: {of_mailbox:?}");
+            line.dest.send(Command::SendText { channel: CON1, text: "mailbox\n".into() });
+            assert!(taken(&line, &line.caller).contains("mailbox"));
+            assert!(typed(&line, &line.caller, "hello\n").is_empty());
+            assert!(received(&line.dest.take_events()).contains("hello"));
+            line.caller.send(Command::Disconnect { channel: ch(1) });
+            line.net.advance(SEC * 5);
+            assert!(no_links(&line.node));
+
+            // it is switched off
+            line.to_dest.set_down(true);
+            line.caller.take_events();
+            line.connect(mailbox);
+            line.net.advance(SEC * 40);
+            let text = received(&line.caller.take_events());
+            assert!(text.contains(" - DB0NOD\n") && text.contains("=>"), "{mailbox}: {text}");
+        }
+    }
+
     #[test]
     fn other_settings_leave_the_visitors() {
         let line = at_the_prompt();
@@ -1326,5 +1548,233 @@ mod tests {
         line.node.send(Command::RemovePort { port: NODE });
         line.net.settle();
         assert!(taken("DL1OWN"));
+    }
+
+    /// What the node's sysop has changed, as the program is told.
+    #[derive(Default)]
+    struct Changes(std::sync::Mutex<Vec<Change>>);
+
+    /// The sysop and the devices.
+    type Change = (String, Vec<(PortId, config::DeviceKind)>);
+
+    impl crate::Extensions for Changes {
+        fn devices_changed(&self, call: &str, devices: Vec<(PortId, config::DeviceKind)>) {
+            self.0.lock().unwrap().push((call.into(), devices));
+        }
+    }
+
+    impl Changes {
+        /// The settings of the node written since the last call.
+        fn written(&self) -> Vec<NodeSettings> {
+            let all = std::mem::take(&mut *self.0.lock().unwrap());
+            all.into_iter()
+                .flat_map(|(_, devices)| devices)
+                .filter_map(|(_, kind)| match kind {
+                    config::DeviceKind::Node(n) => Some(n),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    const PASSWORD: &str = "the quick brown fox jumps";
+
+    /// The caller connects to `call` and logs in as the sysop.
+    fn log_in(line: &Line, call: &str) {
+        line.caller.take_events();
+        line.connect(call);
+        line.net.advance(SEC * 5);
+        assert!(received(&line.caller.take_events()).contains("=>"), "{call}");
+        let q = typed(line, &line.caller, "sysop\n");
+        let places = q.lines().find_map(|l| l.strip_prefix(&format!("{call}>")[..])).unwrap();
+        let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
+        let answer: String = places.split_whitespace().map(char).collect();
+        assert!(typed(line, &line.caller, &format!("{answer}\n")).contains("*** ok"));
+    }
+
+    fn leave(line: &Line) {
+        typed(line, &line.caller, "q\n");
+        line.net.advance(SEC * 5);
+        line.caller.take_events();
+    }
+
+    fn with_sysop() -> (Line, Arc<Changes>) {
+        let changes = Arc::new(Changes::default());
+        let line = Line::with(changes.clone());
+        let sysop_password = PASSWORD.into();
+        add_node(&line.node, NodeSettings { sysop_password, ..settings("DB0NOD") });
+        line.net.settle();
+        (line, changes)
+    }
+
+    fn now(line: &Line) -> NodeSettings {
+        line.node.with_core(|c| c.node.as_ref().unwrap().settings.clone())
+    }
+
+    #[test]
+    fn the_sysop_writes_texts() {
+        let (line, changes) = with_sysop();
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 5);
+        let say = |text: &str| typed(&line, &line.caller, text);
+        for locked in ["my db0xyz\n", "mode 1 -\n", "write i\n", "l 1 db0abc\n", "set\n", "ok\n"] {
+            assert!(say(locked).contains("*** sysop only"), "{locked}");
+        }
+        leave(&line);
+        log_in(&line, "DB0NOD");
+        assert!(say("write i\n").contains("/EX"));
+        say("PaxNet in Gießen\n");
+        say("\n");
+        assert!(!say("q\n").contains("73!"), "a line of the text");
+        assert!(say("/ex\n").contains("*** ok\n\n=>"));
+        assert_eq!(now(&line).info, "PaxNet in Gießen\n\nq");
+        assert_eq!(changes.written(), [now(&line)]);
+        assert!(say("i\n").contains("PaxNet in Gießen\n\nq\n"));
+        // lines that mean nothing change nothing
+        say("write b\n10 * QST :x\n");
+        assert!(say("10 QST\n/ex\n").contains("not understood: 10 QST\n"));
+        say("write b\n10 1 QST :x\n/ab\n");
+        assert!(now(&line).beacons.is_empty() && changes.written().is_empty());
+        say("write b\n10 1 QST :x\n");
+        assert!(say("/ex\n").contains("*** ok"));
+        assert_eq!(now(&line).beacons, ["10 1 QST :x"]);
+        assert!(say("read b\n").contains("10 1 QST :x"));
+        assert_eq!(changes.written().len(), 1);
+        assert!(say("h\n").contains("Sysop:"));
+    }
+
+    #[test]
+    fn what_may_shut_the_sysop_out_is_on_trial() {
+        let (line, changes) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        let before = now(&line);
+        log_in(&line, "DB0NOD");
+        assert!(say("ok\n").contains("nothing is on trial"));
+        assert!(say("my db0new 0 3\n").contains("on trial"));
+        assert_eq!((now(&line).call.as_str(), now(&line).ssid_high), ("DB0NEW", 3));
+        // a text meanwhile is kept, the call is not
+        say("write a\nnews\n");
+        say("/ex\n");
+        let kept = NodeSettings { news: "news".into(), ..before.clone() };
+        assert_eq!(changes.written(), std::slice::from_ref(&kept));
+        // the old link shows nothing
+        assert!(say("ok\n").contains("connect anew"));
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!(now(&line), kept);
+        assert!(changes.written().is_empty());
+        line.caller.take_events();
+        leave(&line);
+
+        log_in(&line, "DB0NOD");
+        say("my db0new\n");
+        leave(&line);
+        log_in(&line, "DB0NEW");
+        assert!(say("ok\n").contains("*** kept"));
+        assert_eq!(changes.written(), [NodeSettings { call: "DB0NEW".into(), ..kept }]);
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!(now(&line).call, "DB0NEW");
+        // a call of the program is none for the node
+        leave(&line);
+        log_in(&line, "DB0NEW");
+        assert!(say("my dl1own\n").contains("belongs to the program"));
+        // a window gives the node its settings: the trial is over
+        say("set alias giess\n");
+        add_node(&line.node, NodeSettings { news: "window".into(), ..now(&line) });
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!((now(&line).news.as_str(), now(&line).alias.as_str()), ("window", "GIESS"));
+    }
+
+    #[test]
+    fn the_sysop_sets_ports_and_neighbours() {
+        let (line, _) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        log_in(&line, "DB0NOD");
+        say("l 2 db0abc\nl 2 db0abc netrom 192\nl 2 db0abc >\nl 2 db0xyz\n");
+        assert_eq!(now(&line).links, ["2 DB0ABC >", "2 DB0ABC NETROM 192", "2 DB0XYZ"]);
+        assert!(say("l 7 db0abc\n").contains("no such port"));
+        assert!(say("l - db0abc\n").contains("*** ok"));
+        assert!(say("l - db0abc\n").contains("no such neighbour"));
+        say("p n 9 2\n");
+        assert_eq!(now(&line).links, ["9 DB0XYZ"]);
+        assert!(say("p n 9 1\n").contains("another port"));
+        say("mode 9 anp\n");
+        let id = node_id(&line, 2);
+        let s = now(&line);
+        assert_eq!(
+            [s.find_ports, s.netrom_ports, s.only_ports],
+            [[id.clone()], [id.clone()], [id]]
+        );
+        let shown = say("mode\n");
+        assert!(shown.contains("+anp") && shown.contains("   1 "), "{shown}");
+        say("mode 9 -\n");
+        assert!(now(&line).find_ports.is_empty());
+        // a port the node is not on can be put on again
+        assert!(say("mode 9 +\n").contains("*** ok"));
+        assert!(now(&line).ports_off.is_empty());
+        assert!(say("p t 30 1\n").contains("no TX delay"), "AXUDP has none");
+        assert!(say("set horizon 9\n").contains("16 to 5000"));
+        say("p i 90\n");
+        assert!(say("set\n").contains("TIMEOUT   90"));
+        assert_eq!(now(&line).timeout, 90);
+    }
+
+    #[test]
+    fn a_port_starts_anew_with_another_tx_delay() {
+        let (line, changes) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        // port 2 as a KISS TNC
+        let kiss = |tx_delay| {
+            config::DeviceKind::Kiss(config::TncSettings { tx_delay, ..Default::default() })
+        };
+        let delay = || line.node.with_core(|c| c.kinds.get(&PortId(2)).cloned());
+        let port = |name| {
+            let (a, _, _) = LoopbackPort::pair(name, "x");
+            line.node.devices().add_port(PortId(2), Box::new(a), ax25::Params::default(), vec![])
+        };
+        let give = || match port("far") {
+            Command::AddPort { port, saved, .. } => {
+                line.node.send(Command::AddPort { port, device: kiss(25), saved })
+            }
+            _ => unreachable!(),
+        };
+        give();
+        line.net.settle();
+        log_in(&line, "DB0NOD");
+        // what the core builds next, and after it
+        let _ = (port("far"), port("far"), port("far"));
+        let a = say("p t 30 2\n");
+        assert!(a.contains("starts anew"), "{a}");
+        assert_eq!(delay(), Some(kiss(25)));
+        line.net.advance(SEC * 30);
+        assert_eq!(delay(), Some(kiss(30)));
+        // not kept
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!(delay(), Some(kiss(25)));
+        say("p t 40 2\n");
+        line.net.advance(SEC * 30);
+        // a window changes something else of the device meanwhile, with the delay of the file
+        let other = |tx_delay| {
+            let tnc = config::TncSettings { tx_delay, persistence: 99, ..Default::default() };
+            config::DeviceKind::Kiss(tnc)
+        };
+        line.node.with_core(|c| c.devices_written(vec![(PortId(2), other(25))]));
+        assert_eq!(delay(), Some(other(40)));
+        leave(&line);
+        log_in(&line, "DB0NOD");
+        assert!(say("ok\n").contains("*** kept"));
+        let all = std::mem::take(&mut *changes.0.lock().unwrap());
+        assert_eq!(all, [("DG1FAZ".to_string(), vec![(PortId(2), other(40))])]);
+    }
+
+    /// The operator of the program at the prompt: no password, and kept at once.
+    #[test]
+    fn the_operator_changes_settings_at_the_prompt() {
+        let (line, changes) = with_sysop();
+        connect(&line.node, NODE, "DL1OWN", "DB0NOD");
+        line.net.advance(SEC * 3);
+        line.node.take_events();
+        assert!(typed(&line, &line.node, "my db0new\n").contains("*** ok\n"));
+        assert_eq!(changes.written(), [now(&line)]);
+        assert_eq!(now(&line).call, "DB0NEW");
     }
 }

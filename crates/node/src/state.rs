@@ -84,6 +84,7 @@ impl Node {
                 PeerKind::Local { .. } => Net::Local,
             },
             state: match p.state {
+                _ if self.is_away(p.neighbour.call) => TrunkState::Down,
                 PeerState::Down => TrunkState::Down,
                 PeerState::Connecting => TrunkState::Connecting,
                 PeerState::Waiting => TrunkState::Waiting,
@@ -136,14 +137,17 @@ impl Node {
     pub fn visitors(&self, now: Clock) -> Vec<NodeVisitor> {
         let shown = self.links.iter().filter(|(_, l)| l.role.is_incoming());
         shown
-            .map(|(id, l)| {
+            .map(|(&id, l)| {
                 let to = l.partner.and_then(|p| self.links.get(&p));
                 NodeVisitor {
                     link: id.0,
                     port: self.config.port(l.port).map(|p| p.port),
                     call: l.peer,
                     since: now.ms.saturating_sub(l.since) / 1000,
-                    to: to.map(|p| format!("{}:{}", self.port_label(p.port), p.peer)),
+                    to: match self.convers_channel(id) {
+                        Some(c) => Some(format!("CONVERS {c}")),
+                        None => to.map(|p| format!("{}:{}", self.port_label(p.port), p.peer)),
+                    },
                     up: to.is_none_or(|p| p.up),
                 }
             })

@@ -10,6 +10,7 @@ use super::*;
 use crate::config::Way;
 
 mod abuse;
+mod convers;
 
 /// How long a frame takes (ms).
 const DELAY: u64 = 200;
@@ -121,7 +122,7 @@ impl Net {
 
     fn clock(&self) -> Clock {
         let wall = jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0);
-        Clock { ms: self.ms, wall }
+        Clock { ms: self.ms, wall, unix: UNIX + (self.ms / 1000) as i64 }
     }
 
     fn input(&mut self, n: usize, i: Input) {
@@ -498,6 +499,40 @@ fn a_connect_to_an_ssid_of_a_neighbour_with_the_same_callsign() {
         net.cut(end, Reason::Normal);
         net.stations[caller].text.clear();
         net.run(10_000);
+    }
+}
+
+/// A mailbox under a call of the last node: the others know the node only, with all its SSIDs,
+/// and a connect to the mailbox gets there from everywhere; without it, to the node.
+#[test]
+fn a_mailbox_under_a_call_of_a_node_far_away() {
+    for mailbox in ["DB0CCC-8", "DB0CCC"] {
+        let mut net = row(&ROW[..3], |i, c| {
+            c.calls = (0..16).map(|s| call(&format!("{}-{s}", ROW[i]))).collect();
+            if i == 2 {
+                c.links.push(LinkConfig::parse(&format!("3 {mailbox} LOCAL")).unwrap());
+            }
+        });
+        let caller = net.station(0, 3, "DL1AAA");
+        let there = net.station(2, 3, mailbox);
+        net.run(30 * 60_000);
+        let known: Vec<String> =
+            net.nodes[0].flexnet.destinations().map(|d| format!("{} {}", d.call, d.high)).collect();
+        assert_eq!(known, ["DB0BBB 15", "DB0CCC 15"]);
+        net.call(caller, mailbox, "");
+        net.run(10_000);
+        assert!(net.stations[there].from.starts_with("DL1AAA "), "{mailbox}");
+        assert_eq!(net.stations[caller].text, "");
+        net.cut(End::Station(there), Reason::Normal);
+        net.run(10_000);
+        assert!(net.stations[caller].link.is_none());
+
+        // the mailbox is switched off
+        net.at.retain(|a| a.2 != there);
+        net.call(caller, mailbox, "");
+        net.run(30_000);
+        let text = &net.stations[caller].text;
+        assert!(text.contains("PaxNet V4.0.1 - DB0CCC"), "{mailbox}: {text}");
     }
 }
 

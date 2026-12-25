@@ -9,7 +9,7 @@ use paxcore::journal::JournalFolder;
 use paxcore::{CoreHandle, CoreLink, Settings, Waker};
 use stationdb::StationDatabase;
 
-use crate::ext::{AppExtensions, ExtSettings, Shared};
+use crate::ext::{AppExtensions, DevicesChanged, ExtSettings, Shared};
 use crate::ports::Devices;
 
 /// What a core starts with besides the waker of the window thread.
@@ -26,9 +26,15 @@ pub struct CoreParts {
 
 /// Starts the core in a thread of this process: the program's extensions on the station
 /// database, the devices of this computer. `attended`: whether a window is connected
-/// ([`crate::server::Server::attended`]).
-pub fn in_process(parts: CoreParts, attended: Arc<AtomicBool>, wake: Waker) -> Box<dyn CoreLink> {
-    let shared = Arc::new(Shared::new(parts.db, parts.ext).with_attended(attended));
+/// ([`crate::server::Server::attended`]); `changes`: takes what the node's sysop changes.
+pub fn in_process(
+    parts: CoreParts,
+    attended: Arc<AtomicBool>,
+    changes: DevicesChanged,
+    wake: Waker,
+) -> Box<dyn CoreLink> {
+    let shared = Shared::new(parts.db, parts.ext).with_attended(attended).with_changes(changes);
+    let shared = Arc::new(shared);
     let ext = Arc::new(AppExtensions::new(shared));
     Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake), parts.journals))
 }

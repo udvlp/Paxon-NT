@@ -45,6 +45,10 @@ pub const SOUND_CHANNELS: &str = "sound-channels";
 /// the protocol version, as the `Hello` of both sides names them: as [`MONITOR_FILTER`].
 pub const NODE_PORTS: &str = "node-ports";
 
+/// The convers servers PaxNet is joined with ([`config::NodeSettings::convers`]), added after
+/// the protocol version, as [`NODE_PORTS`].
+pub const NODE_CONVERS: &str = "node-convers";
+
 /// Sending with YAPP ([`crate::SendProtocol::Yapp`]), added after the protocol version, as the
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";

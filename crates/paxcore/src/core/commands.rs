@@ -3,10 +3,10 @@
 use devices::hostmode::LinkCommand;
 
 use super::{Core, Layer, PortEntry};
-use crate::api::Subscription;
-use crate::api::{ChannelNo, Command, ConnStatus, Console, Event};
+use crate::api::{ChannelNo, Command, ConnStatus, Console, Event, SavedLink, Subscription};
 use crate::core::Input;
 use crate::device::BuiltDevice;
+use crate::ids::PortId;
 use crate::port::DeviceStatus;
 use crate::state::Snapshot;
 
@@ -75,6 +75,34 @@ impl Core {
         }
     }
 
+    /// Starts a device as port `port`, instead of one that is there.
+    pub(super) fn open_device(
+        &mut self,
+        port: PortId,
+        device: config::DeviceKind,
+        saved: Vec<SavedLink>,
+    ) {
+        match self.devices.build(port, &device) {
+            Some(BuiltDevice::Frame { transport, params }) => {
+                self.add_port(port, transport, params, saved)
+            }
+            Some(BuiltDevice::Link { open, params }) => {
+                self.add_link_port(port, open, params, saved)
+            }
+            None => {
+                // no such device here: a port that is gone takes its saved links along
+                if let Some(i) = self.port_index(port) {
+                    self.remove_port(i);
+                }
+                for s in &saved {
+                    self.drop_saved(s);
+                }
+                self.port_status(port, DeviceStatus::Error, String::new(), None);
+            }
+        }
+        self.kinds.insert(port, device);
+    }
+
     fn execute(&mut self, c: Command) {
         match c {
             Command::Settings { settings: s } => {
@@ -95,28 +123,16 @@ impl Core {
                     self.set_channels(n);
                 }
             }
-            Command::AddPort { port, device: config::DeviceKind::Node(settings), saved } => {
-                self.add_node(port, settings, saved)
+            Command::AddPort { port, device, saved } => {
+                self.device_given(port);
+                match device {
+                    config::DeviceKind::Node(settings) => self.add_node(port, settings, saved),
+                    device => self.open_device(port, device, saved),
+                }
             }
-            Command::AddPort { port, device, saved } => match self.devices.build(port, &device) {
-                Some(BuiltDevice::Frame { transport, params }) => {
-                    self.add_port(port, transport, params, saved)
-                }
-                Some(BuiltDevice::Link { open, params }) => {
-                    self.add_link_port(port, open, params, saved)
-                }
-                None => {
-                    // no such device here: a port that is gone takes its saved links along
-                    if let Some(i) = self.port_index(port) {
-                        self.remove_port(i);
-                    }
-                    for s in &saved {
-                        self.drop_saved(s);
-                    }
-                    self.port_status(port, DeviceStatus::Error, String::new(), None);
-                }
-            },
             Command::RemovePort { port } => {
+                self.device_given(port);
+                self.kinds.remove(&port);
                 if let Some(i) = self.port_index(port) {
                     self.remove_port(i);
                     self.port_status(port, DeviceStatus::Inactive, String::new(), None);

@@ -27,7 +27,9 @@ mod beacon;
 mod commands;
 mod connect;
 mod node;
+mod node_remote;
 mod node_state;
+mod node_tcp;
 mod persist;
 mod ports;
 mod thread;
@@ -118,6 +120,8 @@ impl Backlog {
 #[allow(clippy::large_enum_variant)]
 pub(crate) enum Input {
     Command(Command),
+    /// [`CoreLink::devices_written`].
+    Devices(Vec<(PortId, config::DeviceKind)>),
     /// The UI has taken received data a link waited for ([`Backlog::taken`]).
     Wake,
     Frame {
@@ -159,6 +163,11 @@ pub(crate) enum Input {
         port: PortId,
         generation: u64,
         event: LinkEvent,
+    },
+    /// Of a link of the node over TCP.
+    NodeTcp {
+        line: std::sync::Arc<node_tcp::Line>,
+        event: node_tcp::TcpEvent,
     },
     /// From the worker: the transport of a frame port, opened or not.
     PortOpened {
@@ -328,6 +337,13 @@ pub(crate) struct Core {
     beacon: Option<beacon::Running>,
     /// The node on the frame ports, if there is one.
     node: Option<node::NodeHost>,
+    /// The devices as they run, but for the node: as [`Command::AddPort`] named them, with what
+    /// has changed in their settings since ([`CoreLink::devices_written`]).
+    kinds: BTreeMap<PortId, config::DeviceKind>,
+    /// What a sysop of the node has changed and not kept yet, ...
+    trial: node_remote::Trial,
+    /// ... and the devices that are to start anew with other settings, and when (ms).
+    reopen: Vec<(u64, PortId, config::DeviceKind)>,
     /// The transmitters several ports share.
     transmitters: Vec<transmitter::Transmitter>,
 }
@@ -382,6 +398,9 @@ impl Core {
             recent: RecentFrames::default(),
             beacon: None,
             node: None,
+            kinds: BTreeMap::new(),
+            trial: node_remote::Trial::default(),
+            reopen: Vec::new(),
             transmitters: Vec::new(),
         }
     }
@@ -661,8 +680,10 @@ impl Core {
         }
         match i {
             Input::Command(c) => self.command(c),
+            Input::Devices(devices) => self.devices_written(devices),
             // the rounds that follow give the links their room
             Input::Wake => {}
+            Input::NodeTcp { line, event } => self.node_tcp(&line, event),
             Input::PortOpened { port, generation, transport, result } => {
                 self.port_opened(port, generation, transport, result)
             }

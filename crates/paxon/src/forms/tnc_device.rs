@@ -151,11 +151,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::PERSIST_LABEL, tr(t::PERSIST_LABEL))
                     .transparent()
                     .focus(id::PERSIST)
-                    .at(112, 95, 86, 13),
+                    .at(112, 95, 80, 13),
                 label(id::SLOT_TIME_LABEL, tr(t::SLOT_TIME_LABEL))
                     .transparent()
                     .focus(id::SLOT_TIME)
-                    .at(204, 95, 86, 13),
+                    .at(198, 95, 92, 13),
                 label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
                     .transparent()
                     .focus(id::TX_TAIL)
@@ -168,7 +168,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ctl(id::BAUD_RATE, Kind::ComboBox(Box::default())).at(198, 65, 100, 21).tab(1),
                 edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
                 edit(id::PERSIST).numbers().at(112, 114, 50, 21).tab(3),
-                edit(id::SLOT_TIME).numbers().at(204, 114, 50, 21).tab(4),
+                edit(id::SLOT_TIME).numbers().at(198, 114, 50, 21).tab(4),
                 edit(id::TX_TAIL).numbers().at(296, 114, 50, 21).tab(5),
                 check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(12, 146, 169, 17).tab(6),
                 check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 146, 169, 17).tab(7),

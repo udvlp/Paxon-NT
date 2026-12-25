@@ -20,6 +20,9 @@ const MAX_TIME: u32 = 4095;
 const SAMPLES: usize = 16;
 /// Between two measurements.
 const POLL: u64 = 180_000;
+/// A neighbour that has not measured yet is asked again so long after its own poll has been
+/// answered: (X)NET says 600 to the first poll, and then has a time.
+const POLL_AGAIN: u64 = 5000;
 /// A measurement waits so long for the link to have nothing under way.
 const POLL_LATE: u64 = 60_000;
 /// A poll not answered by then is lost.
@@ -80,6 +83,8 @@ pub(super) struct Link {
     samples: VecDeque<u32>,
     /// What the neighbour has measured, in 100 ms.
     pub other: Option<u32>,
+    /// The neighbour has said that it has not measured yet.
+    unmeasured: bool,
     /// The cost in use: it follows the measured one in steps, or every record would have to be
     /// told again at each change.
     cost: Option<u32>,
@@ -119,6 +124,7 @@ impl Link {
             queued: 0,
             samples: VecDeque::new(),
             other: None,
+            unmeasured: false,
             cost: None,
             polled: None,
             overtaken: false,
@@ -229,6 +235,9 @@ impl FlexNet {
                 p.link.polled = None;
             }
             p.link.overtaken = true;
+            if std::mem::take(&mut p.link.unmeasured) {
+                p.link.next_poll = p.link.next_poll.min(now + POLL_AGAIN);
+            }
             let time = p.link.time(now);
             self.send(from, &Message::Time(time));
         }
@@ -238,6 +247,7 @@ impl FlexNet {
     pub(super) fn timed(&mut self, now: u64, from: Neighbour, time: u32) {
         let Some(p) = self.peers.get_mut(&from) else { return };
         p.link.other = (time != UNKNOWN).then_some(time.clamp(1, MAX_TIME));
+        p.link.unmeasured = time == UNKNOWN;
         if let Some(t) = p.link.polled.take() {
             p.link.samples.push_back((now - t).min(u64::from(MAX_TIME) * 100) as u32);
             if p.link.samples.len() > SAMPLES {

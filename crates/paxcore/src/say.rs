@@ -35,6 +35,8 @@ pub enum Say {
     NoUiDestination,
     NoUiMyCall,
     NoUiPort,
+    /// The radio channel chosen for UI frames (its ID) is not there or not ready.
+    UiPortGone(String),
     /// The node has no callsign, or only ones the program itself has.
     NoNodeCall,
     /// A beacon or a blocked station of the node's settings that means nothing.
@@ -247,6 +249,7 @@ impl fmt::Display for Say {
             Say::NoUiDestination => f.write_str("Kein Ziel für UI-Pakete ausgewählt."),
             Say::NoUiMyCall => f.write_str("Kein eigenes Rufzeichen für UI-Pakete ausgewählt."),
             Say::NoUiPort => f.write_str("Kein Kanal für UI-Pakete ausgewählt."),
+            Say::UiPortGone(id) => write!(f, "Der Kanal für UI-Pakete ist nicht verfügbar: {id}"),
             Say::NoNodeCall => f.write_str("Kein eigenes Rufzeichen für PaxNet eingetragen"),
             Say::NodeBadLine(l) => write!(f, "Zeile nicht verstanden: {l}"),
             Say::FrameReject(bytes) => write!(f, "Frame Reject ({bytes})"),

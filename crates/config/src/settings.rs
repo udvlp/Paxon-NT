@@ -672,6 +672,22 @@ pub enum DeviceKind {
 pub const AATIS_MODES: [u32; 5] = [9600, 4800, 1200, 9612, 1296];
 
 impl DeviceKind {
+    /// The TX delay (10 ms, 0..255) of a device that takes it from these settings.
+    pub fn tx_delay_mut(&mut self) -> Option<&mut u32> {
+        match self {
+            DeviceKind::Kiss(t) => t.send_params.then_some(&mut t.tx_delay),
+            DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&mut t.tx_delay),
+            DeviceKind::Direwolf(d) => d.send_params.then_some(&mut d.tx_delay),
+            DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
+            DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
+            DeviceKind::Axudp(_)
+            | DeviceKind::Agwpe(_)
+            | DeviceKind::Flexnet
+            | DeviceKind::HostmodeSerial(_)
+            | DeviceKind::Node(_) => None,
+        }
+    }
+
     /// Values out of range set to the nearest that is in range, or to the default.
     pub fn normalize(&mut self) {
         match self {
@@ -997,11 +1013,11 @@ impl Default for AgwpeSettings {
 }
 
 /// Lines of a list of [`NodeSettings`] at most.
-const NODE_MAX_LINES: usize = 200;
+pub const NODE_MAX_LINES: usize = 200;
 /// The highest number of a port of PaxNet.
 pub const NODE_MAX_PORT: u32 = 99;
 /// Characters of a text of [`NodeSettings`] at most.
-const NODE_MAX_TEXT: usize = 8000;
+pub const NODE_MAX_TEXT: usize = 8000;
 /// The smallest and largest [`NodeSettings::horizon`].
 pub const NODE_HORIZON: (u32, u32) = (16, 5000);
 /// Characters of [`NodeSettings::alias`] at most.
@@ -1044,7 +1060,8 @@ pub struct NodeSettings {
     pub help: String,
     /// Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
     /// the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
-    /// `- ! > ) + = <` (what a FlexNet link may do)
+    /// `- ! > ) + = <` (what a FlexNet link may do). A LOCAL may have one of the node's own
+    /// SSIDs: it gets the connects to it, the node while it does not answer
     pub links: Vec<String>,
     /// Destinations that cost this much (100 ms) or more are not reached, 16..5000, default 3000
     pub horizon: u32,
@@ -1065,6 +1082,9 @@ pub struct NodeSettings {
     pub shared: Vec<String>,
     /// Ways FIND asks on: `port [digipeaters]`
     pub search: Vec<String>,
+    /// The convers servers of other nodes that of PaxNet is joined with: `[port:]call
+    /// [digipeaters]` or `host[:port]` on the Internet (port 3600 without one)
+    pub convers: Vec<String>,
     /// The numbers of the ports, for users, in the lines of these settings and in the monitor:
     /// "3 KISSCOM3" (named as in [`Self::ports_off`]); one that is not here has that of its
     /// place among the devices
@@ -1102,6 +1122,7 @@ impl Default for NodeSettings {
             dama_ports: Vec::new(),
             shared: Vec::new(),
             search: Vec::new(),
+            convers: Vec::new(),
             port_numbers: Vec::new(),
             only_ports: Vec::new(),
             sysop_password: String::new(),
@@ -1128,6 +1149,7 @@ impl NodeSettings {
             &mut self.links,
             &mut self.shared,
             &mut self.search,
+            &mut self.convers,
             &mut self.ports_off,
             &mut self.closed_ports,
             &mut self.find_ports,

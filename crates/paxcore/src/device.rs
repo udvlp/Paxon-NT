@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::api::{Command, Hardware, LinkOpener, LinkParams, SavedLink};
 use crate::ids::PortId;
-use crate::port::Port;
+use crate::port::{Port, PortInfo};
 
 /// What the settings say about a device: its kind and the settings of that kind.
 pub use config::DeviceKind;
@@ -27,6 +27,12 @@ pub trait DeviceFactory: Send + Sync {
     /// The device for `port` as `device` describes it. None: no such device here; the port
     /// shows an error.
     fn build(&self, port: PortId, device: &DeviceKind) -> Option<BuiltDevice>;
+
+    /// What the port of a frame device with these settings tells about itself once it is open.
+    /// None: only the open device knows.
+    fn info(&self, _device: &DeviceKind) -> Option<PortInfo> {
+        None
+    }
 
     /// The devices of the computer the settings can choose from; runs beside the core thread.
     fn hardware(&self) -> Hardware {

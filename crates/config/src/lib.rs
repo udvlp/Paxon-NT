@@ -8,6 +8,7 @@ mod import;
 mod load;
 mod merge;
 pub mod migrate;
+pub mod node_lines;
 pub mod reg;
 pub mod reg_file;
 #[cfg(windows)]

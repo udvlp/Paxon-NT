@@ -3,13 +3,14 @@
 use ax25::{Callsign, Reason};
 
 use crate::commands::Command;
+use crate::remote::Writing;
 use crate::sysop::Places;
 use crate::{Clock, Link, LinkId, Node, Port, QUEUE, Role};
 
 /// The prompt.
-const PROMPT: &str = "=>";
+pub(crate) const PROMPT: &str = "=>";
 /// Longer input lines are cut.
-const MAX_LINE: usize = 256;
+const MAX_LINE: usize = 1024;
 /// What a visitor types ahead at most; the link is held long before.
 const MAX_AHEAD: usize = 65_536;
 
@@ -26,11 +27,26 @@ pub(crate) struct Session {
     /// The places of the password asked for; the next line is the answer.
     pub asked: Option<Places>,
     pub sysop: bool,
+    /// The text of WRITE; the lines are for it.
+    pub writing: Option<Writing>,
+    /// The core is to answer the last line; the next one waits for that.
+    pub waits: bool,
+    /// The lines go to the convers.
+    pub convers: bool,
 }
 
 impl Session {
     pub fn new(now: u64) -> Session {
-        Session { input: Vec::new(), ahead: Vec::new(), active: now, asked: None, sysop: false }
+        Session {
+            input: Vec::new(),
+            ahead: Vec::new(),
+            active: now,
+            asked: None,
+            sysop: false,
+            writing: None,
+            waits: false,
+            convers: false,
+        }
     }
 }
 
@@ -71,7 +87,7 @@ impl Node {
     }
 
     /// The answer to a command has been given.
-    fn prompt(&mut self, link: LinkId) {
+    pub(crate) fn prompt(&mut self, link: LinkId) {
         self.say(link, &format!("\r{PROMPT}"));
     }
 
@@ -109,7 +125,7 @@ impl Node {
                 l.up && !l.ending && !l.ended && l.partner.is_none() && l.out.len() < QUEUE
             };
             let Some(s) = l.filter(ready).and_then(Link::session) else { return any };
-            if s.ahead.is_empty() {
+            if s.ahead.is_empty() || s.waits {
                 return any;
             }
             any = true;
@@ -125,7 +141,24 @@ impl Node {
     }
 
     fn line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
-        let asked = self.links.get_mut(&link).and_then(Link::session).and_then(|s| s.asked.take());
+        let session = self.links.get_mut(&link).and_then(Link::session);
+        if session.as_ref().is_some_and(|s| s.convers) {
+            return self.convers_line(now, link, line);
+        }
+        // a server that says its name without the word before it
+        if ::convers::Convers::is_greeting(line)
+            && self.links.get(&link).is_some_and(|l| self.is_partner(l.peer))
+        {
+            self.enter_convers(now, link, 0);
+            let mut line = line.to_vec();
+            line.push(b'\r');
+            return self.relayed(now, link, &line);
+        }
+        let session = self.links.get_mut(&link).and_then(Link::session);
+        let (asked, writing) = session.map_or((None, None), |s| (s.asked.take(), s.writing.take()));
+        if let Some(w) = writing {
+            return self.text_line(link, w, line);
+        }
         if let Some(places) = asked {
             self.password(now, link, places, line);
             return self.prompt(link);
@@ -145,6 +178,18 @@ impl Node {
             }
             Some(Command::Connect) => {
                 if self.connect_onwards(now, link, &args) {
+                    return;
+                }
+            }
+            Some(Command::Convers) => {
+                let channel = args.first().map_or(Some(0), |a| a.parse::<u16>().ok());
+                match channel.map(i32::from).filter(|c| *c < 32_768) {
+                    Some(c) => return self.enter_convers(now, link, c),
+                    None => self.say(link, "*** CONVERS [channel 0-32767]\r"),
+                }
+            }
+            Some(c) if Node::is_for_sysop(c, &args) => {
+                if self.sysop_command(link, c, &args) {
                     return;
                 }
             }
@@ -181,7 +226,8 @@ impl Node {
         };
         let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
         let ours = |c: &Callsign| self.config.calls.contains(c);
-        if to == peer || ours(&to) || via.iter().any(ours) {
+        let node = ours(&to) && self.config.station(to).is_none();
+        if to == peer || node || via.iter().any(ours) {
             self.say(link, "*** loop detected\r");
             return false;
         }
@@ -251,7 +297,7 @@ impl Node {
         for (&id, l) in &self.links {
             // (not the program's operator)
             let Role::Session(s) = &l.role else { continue };
-            if l.port == Port::PROGRAM || l.ending || l.ended {
+            if l.port == Port::PROGRAM || s.convers || l.ending || l.ended {
                 continue;
             }
             let until = s.active + limit;

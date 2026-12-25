@@ -501,6 +501,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
     knows.push(paxcore::knows::NODE_PORTS.into());
+    knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
@@ -550,7 +551,13 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         server = server.ends_alone(alone);
     }
-    let core = core_link::in_process(parts, server.attended(), server.waker());
+    let changes = {
+        let server = Mutex::new(server.handle());
+        Box::new(move |by: &str, devices| {
+            server.lock().unwrap_or_else(|e| e.into_inner()).devices_changed(by, devices);
+        })
+    };
+    let core = core_link::in_process(parts, server.attended(), changes, server.waker());
     host::add_ports(&*core, &mut config);
     log::notice(format_args!(
         "Paxon NT {} listens on {addr} ({})",

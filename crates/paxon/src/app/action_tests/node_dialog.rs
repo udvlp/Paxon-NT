@@ -63,7 +63,7 @@ fn state(r: &mut Rig, port: u32, status: paxcore::DeviceStatus) {
 }
 
 /// The first time it is to run and needs a callsign; then it takes changes while it runs, and
-/// switched off it keeps its settings. View › PaxNet follows.
+/// switched off it keeps its settings. View › PaxNet Status follows.
 #[test]
 fn paxnet_is_switched_on_and_off() {
     let fonts = crate::resources::fonts();
@@ -258,6 +258,7 @@ fn the_ports_of_paxnet_have_numbers() {
     let w = open(&mut r);
     switch_on(&mut r, w);
     set(&mut r, w, node::LINKS, "1 DB0XYZ");
+    set(&mut r, w, node::CONVERS_LINKS, "1:DB0XYZ\nconvers.example.org");
     number(&mut r, w, 1, "0");
     r.press(w, node::OK);
     let m = r.form(msg_box::FORM);
@@ -270,6 +271,7 @@ fn the_ports_of_paxnet_have_numbers() {
     let n = node_of(&r).0;
     assert_eq!(n.port_numbers, ["0 AXUDP10093 Nord", "12 AXUDP10094 Ost"]);
     assert_eq!(n.links, ["12 DB0XYZ"]);
+    assert_eq!(n.convers, ["12:DB0XYZ", "convers.example.org"]);
 
     // the first device goes: the other keeps its number, a new one gets a free one
     let main = r.main;

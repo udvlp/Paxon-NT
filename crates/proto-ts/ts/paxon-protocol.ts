@@ -1016,7 +1016,8 @@ export interface NodeSettings {
 	/**
 	 * Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
 	 * the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
-	 * `- ! > ) + = <` (what a FlexNet link may do)
+	 * `- ! > ) + = <` (what a FlexNet link may do). A LOCAL may have one of the node's own
+	 * SSIDs: it gets the connects to it, the node while it does not answer
 	 */
 	links?: string[];
 	/** Destinations that cost this much (100 ms) or more are not reached, 16..5000, default 3000 */
@@ -1040,6 +1041,11 @@ export interface NodeSettings {
 	shared?: string[];
 	/** Ways FIND asks on: `port [digipeaters]` */
 	search?: string[];
+	/**
+	 * The convers servers of other nodes that of PaxNet is joined with: `[port:]call
+	 * [digipeaters]` or `host[:port]` on the Internet (port 3600 without one)
+	 */
+	convers?: string[];
 	/**
 	 * The numbers of the ports, for users, in the lines of these settings and in the monitor:
 	 * "3 KISSCOM3" (named as in `Self::ports_off`); one that is not here has that of its

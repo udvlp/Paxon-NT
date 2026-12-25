@@ -1,8 +1,8 @@
 //! The sysop at the prompt: lets in who knows the password, without the password itself going
 //! over the air. The node names five places in it, as FlexNet does, and the answer is to have
 //! their characters in a row, anywhere in a line. The question stays the same for everybody
-//! until it is answered rightly: nobody can ask for places heard before. Everything on the air can be read by others,
-//! so a sysop there may look and end links, but change no settings.
+//! until it is answered rightly: nobody can ask for places heard before. Everything on the air can be read by others:
+//! the settings may be changed there ([`crate::remote`]), but not the password.
 
 use std::fmt::Write;
 

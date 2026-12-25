@@ -6,6 +6,7 @@ use std::fmt::Write;
 use ax25::{Callsign, via_to_string};
 
 use crate::flexnet::PeerKind;
+use crate::remote::{self, Change};
 use crate::{Clock, LinkId, LinkOption, Node, Port, Role, config};
 
 /// A command of the prompt.
@@ -20,6 +21,7 @@ pub(crate) enum Command {
     Stat,
     Quit,
     Connect,
+    Convers,
     Parms,
     Users,
     Version,
@@ -30,18 +32,32 @@ pub(crate) enum Command {
     Sysop,
     Kill,
     Reset,
+    Mode,
+    Set,
+    Read,
+    Write,
+    Keep,
 }
 
 impl Command {
     /// For the sysop only.
     fn is_locked(self) -> bool {
-        matches!(self, Command::Kill | Command::Reset)
+        matches!(
+            self,
+            Command::Kill
+                | Command::Reset
+                | Command::Mode
+                | Command::Set
+                | Command::Read
+                | Command::Write
+                | Command::Keep
+        )
     }
 }
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-const WORDS: [(&str, Command); 21] = [
+const WORDS: [(&str, Command); 27] = [
     ("MYCALL", Command::MyCall),
     ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
@@ -54,6 +70,7 @@ const WORDS: [(&str, Command); 21] = [
     ("STAT", Command::Stat),
     ("QUIT", Command::Quit),
     ("CONNECT", Command::Connect),
+    ("CONVERS", Command::Convers),
     ("FIND", Command::Find),
     ("LINKS", Command::Links),
     ("NODES", Command::Nodes),
@@ -63,6 +80,11 @@ const WORDS: [(&str, Command); 21] = [
     ("VERSION", Command::Version),
     ("KILL", Command::Kill),
     ("RESET", Command::Reset),
+    ("MODE", Command::Mode),
+    ("SET", Command::Set),
+    ("READ", Command::Read),
+    ("WRITE", Command::Write),
+    ("OK", Command::Keep),
 ];
 
 /// The stations MHEARD shows at most.
@@ -76,6 +98,7 @@ const MAX_QUESTIONS: usize = 100;
 const HELP: &str = "\
 Commands (may be shortened):\r\
 C [port:]call [digipeaters]  connect\r\
+CONVERS [channel]            talk to others, /quit ends it\r\
 DEST [pattern] [< call]      destinations of FlexNet\r\
 DEST call [*]                its costs and route; > call: route with costs\r\
 NODES [*] [pattern]          nodes of NET/ROM\r\
@@ -141,10 +164,38 @@ fn columns(cells: impl Iterator<Item = String>, count: usize) -> String {
 }
 
 impl Node {
+    /// What the sysop alone may: settings changed or shown. True: the prompt comes later.
+    pub(crate) fn sysop_command(&mut self, link: LinkId, command: Command, args: &[&str]) -> bool {
+        let change = Change::of(command, args);
+        if (change.is_some() || command.is_locked()) && !self.is_sysop(link) {
+            self.say(link, "*** sysop only\r");
+            return false;
+        }
+        match change {
+            Some(Ok(change)) => {
+                self.ask_change(link, change);
+                true
+            }
+            Some(Err(usage)) => {
+                self.say(link, &format!("*** {usage}\r"));
+                false
+            }
+            None => self.begin_text(link, args),
+        }
+    }
+
+    /// Whether [`Node::sysop_command`] is to take it.
+    pub(crate) fn is_for_sysop(command: Command, args: &[&str]) -> bool {
+        command == Command::Write || Change::of(command, args).is_some()
+    }
+
     /// Answers a command that does nothing but that.
     pub(crate) fn answer(&mut self, now: Clock, link: LinkId, command: Command, args: &[&str]) {
         if command.is_locked() && !self.is_sysop(link) {
             return self.say(link, "*** sysop only\r");
+        }
+        if command == Command::Help {
+            return self.help(link);
         }
         match command {
             Command::Destinations => return self.dest(now, link, args),
@@ -160,7 +211,6 @@ impl Node {
         let sysop = match command {
             Command::Info => Some(&self.config.info),
             Command::News => Some(&self.config.news),
-            Command::Help if !self.config.help.is_empty() => Some(&self.config.help),
             _ => None,
         };
         if let Some(text) = sysop.cloned() {
@@ -180,11 +230,27 @@ impl Node {
             Command::Stat => self.stat_text(now),
             Command::Parms => self.parms_text(),
             Command::Users => self.users_text(now, self.is_sysop(link)),
-            Command::Links => self.links_text(self.is_sysop(link)),
+            Command::Links => {
+                let sysop = self.is_sysop(link);
+                let convers = sysop && !self.config.convers.is_empty();
+                let more = if convers { self.convers_text() } else { String::new() };
+                self.links_text(sysop) + &more
+            }
             Command::Nodes => self.nodes_text(args),
             _ => HELP.to_string(),
         };
         self.say(link, &text);
+    }
+
+    /// The text of the sysop or the commands, and a sysop's own.
+    fn help(&mut self, link: LinkId) {
+        match self.config.help.clone() {
+            text if text.is_empty() => self.say(link, HELP),
+            text => self.text(link, &text),
+        }
+        if self.is_sysop(link) {
+            self.say(link, remote::HELP);
+        }
     }
 
     /// `DEST [pattern] [< call]`, `DEST call [*]`, `DEST > call`
@@ -324,7 +390,9 @@ impl Node {
             let range = format!("{}-{}", n.call.ssid(), p.high);
             let rtt = format!("{}/{}", time(p.own), time(p.other));
             let mark = if p.found { "a" } else { p.option.sign() };
-            let state = format!("{:?}", p.state).to_ascii_lowercase();
+            let away = self.is_away(n.call);
+            let state = if away { "down".into() } else { format!("{:?}", p.state) };
+            let state = state.to_ascii_lowercase();
             let _ = write!(
                 s,
                 "{:>4} {:<9}{mark:<1} {range:<6} {net:<8} {:>4} {:>5}  {rtt:<7} {state}\r",
@@ -466,7 +534,10 @@ impl Node {
                     let mark = if p.up { "" } else { " (setup)" };
                     format!("{}:{}{mark}", self.port_label(p.port), p.peer)
                 }
-                None => "prompt".into(),
+                None => match self.convers_channel(id) {
+                    Some(c) => format!("convers {c}"),
+                    None => "prompt".into(),
+                },
             };
             let port = self.port_label(l.port);
             let _ = write!(s, "{port:>4} {:<9} {since:<10} {to}\r", l.peer.to_string());
@@ -501,9 +572,15 @@ mod tests {
             ("q", Command::Quit),
             ("c", Command::Connect),
             ("Connect", Command::Connect),
+            ("con", Command::Connect),
+            ("conv", Command::Convers),
             ("p", Command::Parms),
             ("u", Command::Users),
             ("v", Command::Version),
+            ("mo", Command::Mode),
+            ("se", Command::Set),
+            ("w", Command::Write),
+            ("o", Command::Keep),
         ] {
             assert_eq!(Command::find(word), Some(command), "{word}");
         }

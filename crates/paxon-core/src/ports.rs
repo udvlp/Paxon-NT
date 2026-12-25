@@ -81,6 +81,10 @@ impl DeviceFactory for Devices {
         }
     }
 
+    fn info(&self, device: &DeviceKind) -> Option<PortInfo> {
+        setup::device_spec(device).map(|s| s.info())
+    }
+
     fn hardware(&self) -> paxcore::Hardware {
         paxcore::Hardware {
             serial_ports: devices::tnc::list_serial_ports(),

@@ -279,12 +279,22 @@ impl Core {
                 .map(|i| (i, None))
         });
         let Some((pi, radio)) = target else {
-            self.events.push(Event::Message { text: self.ext.say(&Say::NoUiPort) });
+            let text = self.no_ui_port(&s.ui_radio);
+            self.events.push(Event::Message { text });
             return;
         };
         let data = text::encode(text);
         let (me, dest) = (self.settings.ui_my_call.clone(), self.settings.ui_destination.clone());
         self.ports[pi].layer().send_ui(radio, &me, &dest, &data);
+    }
+
+    /// Why no UI frame goes out on the radio channel `id`: none chosen, or not there now (its
+    /// device is unplugged, switched off or no longer set up).
+    pub(super) fn no_ui_port(&self, id: &str) -> String {
+        match id {
+            "" => self.ext.say(&Say::NoUiPort),
+            _ => self.ext.say(&Say::UiPortGone(id.into())),
+        }
     }
 
     /// The running port with the radio channel `id` ("AXUDP10093", "HM31"), and which of its

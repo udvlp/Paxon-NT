@@ -50,6 +50,12 @@ impl Node {
         Some((self.config.by_number(l.port)?.port, l.via.clone()))
     }
 
+    /// The way to a station behind one of the node's own calls.
+    pub(crate) fn station_way(&self, to: Callsign) -> Option<Route> {
+        let l = self.config.station(to)?;
+        Some(Route { port: self.config.by_number(l.port)?.port, via: l.via.clone() })
+    }
+
     /// The way to `to` over the digipeaters `via`.
     pub(crate) fn route(&self, to: Callsign, via: &[Callsign]) -> Option<Route> {
         // the node again under another of its calls (PaxNet 4.0.4051 put its main one in front)
@@ -60,6 +66,9 @@ impl Node {
         }
         if via.is_empty() && self.config.own.contains(&to) {
             return Some(Route { port: Port::PROGRAM, via: Vec::new() });
+        }
+        if via.is_empty() && self.config.station(to).is_some() {
+            return self.station_way(to);
         }
         let next = via.first().copied().unwrap_or(to);
         // (a NET/ROM neighbour over NET/ROM, too: LinBPQ takes nothing over AXUDP from
@@ -120,7 +129,8 @@ impl Node {
             return;
         }
         let next = f.via.iter().find(|d| !d.repeated).map_or(f.dest, |d| d.call);
-        let to = match self.flexnet_way(next) {
+        let station = self.station_way(next).map(|r| (r.port, r.via));
+        let to = match station.or_else(|| self.flexnet_way(next)) {
             Some((to, way)) => {
                 let from = f.via.iter().rev().filter(|d| d.repeated).nth(1);
                 let from = Neighbour { port, call: from.map_or(f.src, |d| d.call) };

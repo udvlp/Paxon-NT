@@ -115,6 +115,30 @@ mod installed {
         assert!(r.h.find(main_win::FORM).is_none());
     }
 
+    /// A release published while the question was open is installed at once.
+    #[test]
+    fn a_release_published_meanwhile_is_installed() {
+        let fonts = crate::resources::fonts();
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Rig::new(&fonts);
+        r.app.ui.updates.latest = std::sync::Arc::new(|| Ok("v99.0.2".into()));
+        offer(&mut r, Some(scripts(dir.path(), "printf %s \"$4\" > version")));
+        // the hourly check has found it as well
+        r.app.ui.updates.found = Some("99.0.2".into());
+        answer(&mut r, DialogResult::Yes);
+        let (main, begun) = (r.main, Instant::now());
+        while r.h.find(msg_box::FORM).is_none() {
+            assert!(begun.elapsed() < Duration::from_secs(20), "nothing said");
+            std::thread::sleep(Duration::from_millis(20));
+            r.event(main, AppEvent::Wake);
+        }
+        let text = message(&mut r);
+        assert!(text.starts_with("Paxon NT 99.0.2 ist installiert."), "{text}");
+        answer(&mut r, DialogResult::Cancel);
+        r.event(main, AppEvent::Wake);
+        assert!(r.h.find(msg_box::FORM).is_none(), "offered again");
+    }
+
     /// A password dialog cancelled and a failed installation are told with the reason; Paxon
     /// goes on.
     #[test]

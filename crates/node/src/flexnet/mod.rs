@@ -246,7 +246,10 @@ impl FlexNet {
         let on = s.call.is_valid();
         let old = std::mem::replace(&mut self.settings, s);
         let renew = Settings { horizon: old.horizon, ..self.settings.clone() } != old;
-        peers.retain(|n, _| on && n.call.is_valid() && !self.is_own(n.call, n.call.ssid()));
+        peers.retain(|n, c| {
+            let node = c.kind == PeerKind::FlexNet;
+            on && n.call.is_valid() && !(node && self.is_own(n.call, n.call.ssid()))
+        });
         let find = if on { find } else { &[] };
         let next = |p: Port| self.find.iter().find(|(q, _)| *q == p).map(|(_, t)| *t);
         self.find = find
@@ -286,7 +289,11 @@ impl FlexNet {
             if let PeerKind::Local { cost } = c.kind {
                 p.state = State::Down { open: None };
                 let high = p.high.max(n.call.ssid());
-                self.set_direct(now, n, cost.clamp(1, MAX_LOCAL), high);
+                match self.is_own(n.call, n.call.ssid()) {
+                    // no destination of its own: what is told is the node with all its SSIDs
+                    true => self.forget(now, n, true),
+                    false => self.set_direct(now, n, cost.clamp(1, MAX_LOCAL), high),
+                }
             }
         }
         if !on {

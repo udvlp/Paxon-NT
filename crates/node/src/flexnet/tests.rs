@@ -507,6 +507,14 @@ mod scenarios {
         b.now += 500;
         b.gets(HIGH, "1600\r");
         assert_eq!((b.info(HIGH).other, b.cost(HIGH)), (None, Some(5)));
+        // it is asked again once it has measured itself ((X)NET does within 21 s), and only once
+        assert!(!b.wait(20_000).contains(&"DB0XXX:2".into()));
+        assert_eq!(b.gets(HIGH, "2    \r").len(), 1);
+        assert!(b.wait(6000).contains(&"DB0XXX:2".into()));
+        b.gets(HIGH, "10\r");
+        assert_eq!(b.info(HIGH).other, Some(1));
+        b.gets(HIGH, "2    \r");
+        assert!(!b.wait(60_000).contains(&"DB0XXX:2".into()));
     }
 
     #[test]

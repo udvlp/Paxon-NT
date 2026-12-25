@@ -37,7 +37,7 @@ cargo run -p paxon-dev -- --advances "Text" --scale 2 --smoothing system --out o
 
 `<form>` is a module name of `crates/paxon/src/forms`. Forms may move away from the Delphi
 original when Paxon NT is better for it. Text fit and access keys are checked by
-`crates/paxon/tests/texts.rs`, for every language, in Selawik and (where the system has it)
+`crates/paxon/tests/texts.rs`, for every language, at 100 to 400 %, in Selawik and (where the system has it)
 Segoe UI; the room between controls and frames (below a label's 16 px line, between and beside
 controls, the margins of windows, pages and group boxes) by `crates/paxon/tests/spacing.rs`,
 the same way. `PAXON_BLESS=1` rewrites the form
@@ -171,21 +171,31 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   FlexNet and (X)NET do with theirs), sans-I/O: `Input`s from the core, `Action`s back:
   connects through it across ports (two coupled links, the caller's UA after the far one's),
   the prompt with its commands, stations heard, beacons, blocked stations, the sysop's login
-  (`sysop`), FIND. With other nodes: `flexnet` (link time, token, destinations, route queries,
-  neighbours finding each other) and `netrom` (NODES, L3, L4 circuits, INP3), both sans-I/O of
+  (`sysop`) and changes of the settings at the prompt with FlexNet's commands (`remote`,
+  `Action::Change`; `paxcore/src/core/node_remote.rs` makes them, what may shut the sysop out on
+  trial until `OK` over a new connection, and has them written, `Extensions::devices_changed`),
+  FIND. With other nodes: `flexnet` (link time, token, destinations, route queries, neighbours
+  finding each other) and `netrom` (NODES, L3, L4 circuits, INP3), both sans-I/O of
   their own; `neighbours` runs them over one AX.25 link per neighbour (the PID tells them apart)
   and gives the circuits of NET/ROM out as links of the port `Port::NETROM`; `route` chooses the
-  way. `net_tests.rs` runs nets of several nodes. Written from the descriptions in
+  way. A Local under one of the node's own calls (`Config::station`, as FlexNet's `P S` and `L`)
+  takes the connects to it, never told to neighbours; while it does not answer the node does. `net_tests.rs` runs nets of several nodes. Written from the descriptions in
   `docs/node/` only: never take code from other nodes. Its texts on the air are English and
   fixed. In the settings it is a kind of device (`DeviceKind::Node`, one per core,
   `device-node` in `knows::DEVICES`), so it has a port of its own, over which the operator
   connects (`paxcore/src/link/node.rs`, `NodeLayer`); the device page does not list it, Tools ›
-  PaxNet sets it up (`app/node_dlg.rs`, `node_form.rs`). View › PaxNet shows its neighbours,
+  PaxNet sets it up (`app/node_dlg.rs`, `node_form.rs`). View › PaxNet Status shows its neighbours,
   destinations and visitors (`Command::NodeState`, `core/node_state.rs`; `forms/node_view.rs`).
+  Its convers (`convers.rs`; the settings' `convers` names the partners, over AX.25 or, with
+  `Action::Dial`, TCP: `paxcore/src/core/node_tcp.rs`) is the crate `convers`.
   `paxcore/src/core/node.rs` connects it to the frame ports: its links are no connections and
   take no channel; `AddPort` for the port it has already changes its settings in place. Its
   settings name a port by `PortInfo::node_id` (AXUDP devices on one UDP port share the radio
   ID). `core/transmitter.rs` lets ports on one transmitter take turns.
+- `convers` – the convers server of PaxNet, sans-I/O: users with their commands (`user`),
+  channels, and the protocol of ppconvers between servers (`server`: routes, loops, link times);
+  text as one character per byte (`text`). Written from the observed behaviour only: conversd
+  has no free license, never take code or texts from it.
 - `ax25` – AX.25 layer 2, sans-I/O (caller feeds frames and time). Behaviour reproduces
   TheFirmware 2.7b; deviations are documented on `Engine`. Scenario tests in `tests/scenarios.rs`.
   For the node (`set_node_calls`): connects through a call, links under foreign calls

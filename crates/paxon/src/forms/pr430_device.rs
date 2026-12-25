@@ -85,9 +85,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label_for(id::FREQUENCY_LABEL, t::FREQUENCY_LABEL, id::FREQUENCY)
                     .at(198, 46, 169, 13),
                 label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 95, 94, 13),
-                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 95, 86, 13),
+                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 95, 80, 13),
                 label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
-                    .at(204, 95, 87, 13),
+                    .at(198, 95, 92, 13),
                 label_for(id::SHIFT_LABEL, t::SHIFT_LABEL, id::SHIFT).at(12, 146, 125, 13),
                 label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(140, 146, 85, 13),
                 label_for(id::POWER_LABEL, t::POWER_LABEL, id::POWER).at(229, 146, 85, 13),
@@ -96,7 +96,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 edit(id::FREQUENCY).at(198, 65, 100, 21).tab(1),
                 edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
                 edit(id::PERSIST).numbers().at(112, 114, 50, 21).tab(3),
-                edit(id::SLOT_TIME).numbers().at(204, 114, 50, 21).tab(4),
+                edit(id::SLOT_TIME).numbers().at(198, 114, 50, 21).tab(4),
                 combo(id::SHIFT, ComboStyle::DropDownList).at(12, 165, 77, 21).tab(5),
                 combo(id::MODE, ComboStyle::DropDownList).at(140, 165, 85, 21).tab(6),
                 combo(id::POWER, ComboStyle::DropDownList).at(229, 165, 85, 21).tab(7),

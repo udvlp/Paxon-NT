@@ -60,7 +60,7 @@ impl Bed {
 
     fn now(&self) -> Clock {
         let wall = jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0);
-        Clock { ms: self.ms, wall }
+        Clock { ms: self.ms, wall, unix: UNIX + (self.ms / 1000) as i64 }
     }
 
     fn input(&mut self, i: Input) -> Vec<Action> {
@@ -167,6 +167,108 @@ fn a_connect_through_the_node() {
     assert_eq!(a, [Action::Disconnect { link: near, after_data: true }]);
     assert!(b.input(Input::Down { link: near, reason: Reason::Normal }).is_empty());
     assert!(b.node.links.is_empty());
+}
+
+/// The node DB0NOD-0 to -3 with a mailbox on its second port that has one of its calls.
+fn with_mailbox(line: &str) -> Bed {
+    let mut c = config();
+    c.calls = (0..4).map(|n| call(&format!("DB0NOD-{n}"))).collect();
+    c.links = vec![LinkConfig::parse(line).unwrap()];
+    Bed::new(c)
+}
+
+/// A mailbox behind one of the node's own calls, also the one the node has its name from: it
+/// gets the connects to this call, and the node takes them while it is away.
+#[test]
+fn a_station_behind_a_call_of_the_node() {
+    for (mailbox, digi) in [("DB0NOD-2", "DB0NOD*"), ("DB0NOD", "DB0NOD-1*")] {
+        let mut b = with_mailbox(&format!("2 {mailbox} LOCAL"));
+        let (near, a) = b.incoming(RADIO, mailbox, CALLER, "");
+        let (far, port, calls, path) = connect(&a);
+        assert_eq!((port, calls), (NET, format!("DG1FAZ-1>{mailbox}")));
+        assert_eq!(path, digi, "not the mailbox's own call");
+        assert_eq!(a.len(), 1);
+        assert_eq!(b.input(Input::Up { link: far })[0], Action::Accept { link: near });
+        assert!(b.wait(60_000).is_empty(), "nothing is given up that is up");
+        b.room(near, 8);
+        assert_eq!(text(&b.data(far, "MailBox\r"), near), "MailBox\r");
+        b.input(Input::Down { link: far, reason: Reason::Normal });
+        b.input(Input::Down { link: near, reason: Reason::Normal });
+
+        // the other calls are the node
+        let (link, a) = b.incoming(RADIO, "DB0NOD-3", CALLER, "");
+        assert_eq!(a[0], Action::Accept { link });
+        // from there it is reached, too
+        b.room(link, 8);
+        let a = b.data(link, &format!("c {mailbox}\r"));
+        assert_eq!(connect(&a).1, NET);
+        b.input(Input::Down { link, reason: Reason::Normal });
+
+        // it refuses: the caller is at the prompt
+        let (near, a) = b.incoming(RADIO, mailbox, CALLER, "");
+        let a = b.input(Input::Down { link: connect(&a).0, reason: Reason::Busy });
+        assert_eq!(a[0], Action::Accept { link: near });
+        assert!(text(&b.room(near, 8), near).ends_with("=>"));
+        assert!(b.line(near, "l\r").contains("down"));
+        // and so is the next one, at once
+        let (link, a) = b.incoming(RADIO, mailbox, "DL9ZZZ", "");
+        assert_eq!(a[0], Action::Accept { link });
+        // until it is heard again
+        b.hear(NET, mailbox, "");
+        assert!(b.line(near, "l\r").contains("up"));
+        let (_, a) = b.incoming(RADIO, mailbox, "DL8YYY", "");
+        assert_eq!(connect(&a).1, NET);
+    }
+}
+
+#[test]
+fn a_station_behind_a_call_of_the_node_that_does_not_answer() {
+    let mut b = with_mailbox("2 DB0NOD-2 LOCAL");
+    let (near, a) = b.incoming(RADIO, "DB0NOD-2", CALLER, "");
+    let (far, ..) = connect(&a);
+    assert!(b.wait(19_000).is_empty());
+    let a = b.wait(1000);
+    assert!(a.contains(&Action::Disconnect { link: far, after_data: false }), "{a:?}");
+    assert!(a.contains(&Action::Accept { link: near }), "{a:?}");
+    assert!(text(&b.room(near, 8), near).ends_with("=>"));
+    // the end of the attempt does not touch the visitor
+    b.input(Input::Down { link: far, reason: Reason::LinkFailure });
+    assert!(b.line(near, "p\r").contains("AXUDP"));
+    // it is tried again after a time
+    b.wait(179_000);
+    let (link, a) = b.incoming(RADIO, "DB0NOD-2", "DL9ZZZ", "");
+    assert_eq!(a[0], Action::Accept { link });
+    b.wait(1000);
+    let (_, a) = b.incoming(RADIO, "DB0NOD-2", "DL8YYY", "");
+    assert_eq!(connect(&a).1, NET);
+}
+
+/// The mailbox connects itself: through the node, and to it.
+#[test]
+fn connects_of_a_station_behind_a_call_of_the_node() {
+    for (mailbox, digi) in [("DB0NOD-2", "DB0NOD*"), ("DB0NOD", "DB0NOD-1*")] {
+        let mut b = with_mailbox(&format!("2 {mailbox} LOCAL"));
+        b.hear(RADIO, "DL2ABC", "");
+        let (_, a) = b.incoming(NET, "DL2ABC", mailbox, "DB0NOD-3*");
+        let (_, port, calls, path) = connect(&a);
+        assert_eq!((port, calls), (RADIO, format!("{mailbox}>DL2ABC")));
+        assert_eq!(path, digi);
+        let (link, a) = b.incoming(NET, "DB0NOD-3", mailbox, "");
+        assert_eq!(a[0], Action::Accept { link });
+        // on another port that is a frame going round
+        let (link, a) = b.incoming(RADIO, "DL2ABC", mailbox, "DB0NOD-3*");
+        assert_eq!(a, [Action::Refuse { link }]);
+    }
+}
+
+/// The node keeps a call for itself; and a station on a port that is gone is none.
+#[test]
+fn a_station_does_not_take_the_last_call() {
+    for line in ["2 DB0NOD-0 LOCAL 3", "9 DB0NOD-2 LOCAL"] {
+        let mut b = with_mailbox(line);
+        let (link, a) = b.incoming(RADIO, "DB0NOD-2", CALLER, "");
+        assert_eq!(a[0], Action::Accept { link }, "{line}");
+    }
 }
 
 #[test]

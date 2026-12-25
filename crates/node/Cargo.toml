@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 # callsigns, digipeater paths, frames
 ax25.workspace = true
+# the chat
+convers.workspace = true
 # date and time of the stations heard
 jiff.workspace = true
 

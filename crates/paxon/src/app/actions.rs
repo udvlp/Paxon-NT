@@ -126,7 +126,7 @@ pub(super) struct Ui {
     pub(super) recording: Option<super::recording::Recording>,
     /// View › Follow connection while it is open.
     pub(super) follow: Option<super::follow::Follow>,
-    /// View › PaxNet while it is open.
+    /// View › PaxNet Status while it is open.
     pub(super) node_view: Option<super::node_view::NodeView>,
     /// The core's beacon that repeats.
     pub(super) beacon: Option<super::beacon::Running>,

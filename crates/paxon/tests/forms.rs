@@ -226,7 +226,9 @@ struct Run<'a> {
 impl<'a> Run<'a> {
     fn new(label: &str, form: Control, fonts: &'a Fonts) -> Self {
         let mut form = form;
-        let ia = Interaction::new(&mut form);
+        let mut ia = Interaction::new(&mut form);
+        // (Windows does not take two threads at the system's at once)
+        ia.set_clipboard(widgets::edit::MemoryClipboard::default());
         Run {
             label: label.to_string(),
             fonts,

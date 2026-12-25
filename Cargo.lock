@@ -446,6 +446,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "convers"
+version = "4.0.4052"
+
+[[package]]
 name = "core-foundation"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1741,6 +1745,7 @@ name = "node"
 version = "4.0.4052"
 dependencies = [
  "ax25",
+ "convers",
  "jiff",
 ]
 

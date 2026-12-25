@@ -10,7 +10,7 @@ use widgets::input::Event;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
 
-use crate::controls::{checked, set_caption, set_checked};
+use crate::controls::{checked, set_caption, set_checked, set_enabled};
 use crate::device_page::{DevicePage, PortView};
 use crate::forms::main::id as main_win;
 use crate::forms::node_device::id as node;
@@ -119,6 +119,8 @@ impl App {
             page.node().map_or((NodeSettings::default(), false), |(n, on)| (n.clone(), on));
         let mut w = NodeWindow { page, settings };
         w.show(&mut form);
+        // (one of before would lose them)
+        set_enabled(&mut form, node::CONVERS_LINKS, self.core.has_convers());
         set_checked(&mut form, node::RUNNING, on);
         // whose settings: those of a core on another computer say so
         if let Some(name) = self.remote_core_name()
@@ -147,7 +149,7 @@ impl App {
             s.d.take_node(&page);
         }
         self.send_settings();
-        // View › PaxNet comes and goes with it
+        // View › PaxNet Status comes and goes with it
         if let Some(id) = cx.find(main_win::FORM)
             && let Some(root) = cx.get(id)
         {

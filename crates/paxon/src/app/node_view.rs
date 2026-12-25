@@ -1,4 +1,4 @@
-//! View › PaxNet: a window beside the main window with what the node knows and who uses it.
+//! View › PaxNet Status: a window beside the main window with what the node knows and who uses it.
 //! The core is asked while it is open, the less often the more the node knows.
 
 use std::cmp::Reverse;
@@ -380,7 +380,7 @@ impl App {
             || self.link.as_ref().is_some_and(|l| !l.connected)
     }
 
-    /// View › PaxNet: opens or closes the window.
+    /// View › PaxNet Status: opens or closes the window.
     pub(super) fn toggle_node_view(&mut self, forms: &Forms, cx: &mut Context) {
         if let Some(v) = &self.ui.node_view {
             return cx.close(v.form, DialogResult::Cancel);

@@ -212,6 +212,11 @@ impl ConnectionList {
     }
 }
 
+/// Takes the devices whose settings the sysop of the node, a callsign, has changed at its
+/// prompt, by their ports ([`crate::server::ServerHandle::devices_changed`]).
+pub type DevicesChanged =
+    Box<dyn Fn(&str, Vec<(paxcore::PortId, config::DeviceKind)>) + Send + Sync>;
+
 /// What the hooks and the program share.
 ///
 /// Lock order: whoever holds `db` and `settings` together takes `db` first (`greeting`, the
@@ -233,6 +238,8 @@ pub struct Shared {
     last_input: Mutex<Option<Instant>>,
     /// Whether a window is connected to the core.
     attended: Arc<AtomicBool>,
+    /// Where devices changed by the node's sysop go to be written.
+    changes: Option<DevicesChanged>,
     /// The thread that checks PGP blocks, started with the first block.
     pgp: std::sync::OnceLock<crate::pgpcheck::Worker>,
 }
@@ -247,6 +254,7 @@ impl Shared {
             started: Instant::now(),
             last_input: Mutex::new(None),
             attended: Arc::new(AtomicBool::new(true)),
+            changes: None,
             pgp: std::sync::OnceLock::new(),
         }
     }
@@ -292,6 +300,11 @@ impl Shared {
     /// without it one is taken to be there.
     pub fn with_attended(self, attended: Arc<AtomicBool>) -> Shared {
         Shared { attended, ..self }
+    }
+
+    /// What the sysop of the node changes from afar goes to `changes`; without it, nowhere.
+    pub fn with_changes(self, changes: DevicesChanged) -> Shared {
+        Shared { changes: Some(changes), ..self }
     }
 
     /// How long the core has run (`//uptime`).
@@ -376,6 +389,16 @@ impl Extensions for AppExtensions {
     fn sysop_login(&self, port: &str, call: &str, right: bool) {
         let how = if right { "logged in as" } else { "gave a wrong password for" };
         crate::log::notice(format_args!("PaxNet: {call} on port {port} {how} sysop"));
+    }
+
+    fn sysop_change(&self, call: &str, what: &str) {
+        crate::log::notice(format_args!("PaxNet: settings changed by {call}: {what}"));
+    }
+
+    fn devices_changed(&self, call: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
+        if let Some(changes) = &self.shared.changes {
+            changes(call, devices);
+        }
     }
 
     fn heard_list(&self, list: paxcore::HeardList) {

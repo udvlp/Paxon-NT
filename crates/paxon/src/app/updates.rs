@@ -11,6 +11,9 @@
 //!   then Paxon asks before it starts again. Elsewhere, and where the system cannot ask for the
 //!   password, Yes opens the release page.
 //!
+//!   GitHub is asked once more after Yes: what is installed is the newest version then, not the
+//!   one the question named, however long that has been open.
+//!
 //! - A window on another computer asked this computer's core, which runs without a service,
 //!   to update (`Event::UpdateProgram`, `paxon_core::upgrade`): after a notice Paxon downloads
 //!   that version and installs it without asking; the new window replaces the older core.
@@ -58,6 +61,8 @@ enum Msg {
         manual: bool,
         result: Result<String, String>,
     },
+    /// GitHub has a newer version by now than the one offered: that one is taken.
+    Newer(String),
     /// The download has come this far, in percent.
     Progress(u32),
     Downloaded {
@@ -79,6 +84,20 @@ pub(crate) fn not_installed(version: &str, failure: &Failure) -> String {
         Failure::NoWay(e) => tr!(i18n::update::PACKAGES_NO_WAY, version, e.as_str()),
         Failure::Failed(e) => tr!(i18n::update::INSTALL_FAILED, e.as_str()),
     }
+}
+
+/// Asks for the tag of the latest release.
+type Latest = Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
+
+/// The version to install after `offered` was accepted: the latest one if it is newer by now.
+/// Without an answer it is the one offered.
+fn newest(offered: String, latest: &Latest, tx: &Sender<Msg>, wake: &dyn Fn()) -> String {
+    let Some(newer) = latest().ok().and_then(|tag| update::newer(&tag, &offered)) else {
+        return offered;
+    };
+    let _ = tx.send(Msg::Newer(newer.clone()));
+    wake();
+    newer
 }
 
 pub(super) struct Updates {
@@ -105,6 +124,8 @@ pub(super) struct Updates {
     /// The way to install the Linux packages, if this program is of them (none in the tests,
     /// unless they set one).
     pub(super) packages: Box<dyn Fn() -> Option<Packages>>,
+    /// Where the latest release is asked for after a Yes (the tests answer themselves).
+    pub(super) latest: Latest,
     /// The Linux packages have been updated and Paxon ends to start again ([`App::finish`]).
     pub(super) packages_installed: bool,
 }
@@ -125,6 +146,10 @@ impl Updates {
             unattended: false,
             installing: false,
             packages: Box::new(move || hourly.then(crate::packages::here).flatten()),
+            latest: Arc::new(move || match hourly {
+                true => update::fetch_latest(),
+                false => Err("not asked".into()),
+            }),
             packages_installed: false,
         }
     }
@@ -177,7 +202,8 @@ impl App {
         let text = tr!(i18n::update::REMOTE_INSTALL, by.as_str(), version.as_str());
         self.ask(forms, cx, "Paxon", &text, &[Button::Ok], no_answer);
         self.ui.updates.unattended = true;
-        self.download_update(forms, cx, version);
+        // (the version asked for: the window there has it)
+        self.download_update(forms, cx, version, false);
     }
 
     /// After the messages of the Wake: a question waiting, once no other message is open.
@@ -269,6 +295,21 @@ impl App {
                     }
                     // no network: the next hour tries again
                     Err(_) => {}
+                }
+            }
+            Msg::Newer(version) => {
+                // (the hourly check may have found it while the question was open)
+                self.ui.updates.found = None;
+                self.config.run.state.update_offered = version.clone();
+                if let Some((v, window)) = &mut self.ui.updates.downloading {
+                    *v = version.clone();
+                    if let Some(root) = window.and_then(|id| cx.get(id)) {
+                        let text = match update::install() {
+                            Some(_) => tr!(i18n::update::DOWNLOADING, version.as_str(), "0 %"),
+                            None => tr!(i18n::update::INSTALLING, version.as_str()),
+                        };
+                        crate::controls::set_caption(root, progress::MESSAGE, &text);
+                    }
                 }
             }
             Msg::Progress(percent) => {
@@ -393,7 +434,9 @@ impl App {
                     crate::log::error(format_args!("{url}: {e}"));
                 }
             }
-            UpdateQuestion::Download(version) if yes => self.download_update(forms, cx, version),
+            UpdateQuestion::Download(version) if yes => {
+                self.download_update(forms, cx, version, true)
+            }
             UpdateQuestion::Packages(packages, version) if yes => {
                 self.install_packages(forms, cx, packages, version)
             }
@@ -458,8 +501,10 @@ impl App {
         let text = tr!(i18n::update::INSTALLING, version.as_str());
         self.show_update_progress(forms, cx, &version, &text);
         let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
+        let latest = self.ui.updates.latest.clone();
         let (own, asked) = (packages.clone(), version.clone());
         let spawned = std::thread::Builder::new().name("update packages".into()).spawn(move || {
+            let version = newest(version, &latest, &tx, &*wake);
             let result = packages.install(&version);
             let _ = tx.send(Msg::Installed { packages, version, result });
             wake();
@@ -472,8 +517,15 @@ impl App {
         }
     }
 
-    /// Downloads `version` in another thread, under a progress window.
-    fn download_update(&mut self, forms: &Forms, cx: &mut Context, version: String) {
+    /// Downloads `version` in another thread, under a progress window; `or_newer`: the latest
+    /// release, if that is newer by now.
+    fn download_update(
+        &mut self,
+        forms: &Forms,
+        cx: &mut Context,
+        version: String,
+        or_newer: bool,
+    ) {
         let Some(install) = update::install() else { return };
         if self.ui.updates.downloading.is_some() {
             return;
@@ -481,7 +533,9 @@ impl App {
         let text = tr!(i18n::update::DOWNLOADING, version.as_str(), "0 %");
         self.show_update_progress(forms, cx, &version, &text);
         let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
+        let latest = self.ui.updates.latest.clone();
         let spawned = std::thread::Builder::new().name("update download".into()).spawn(move || {
+            let version = if or_newer { newest(version, &latest, &tx, &*wake) } else { version };
             let mut shown = 0;
             let result = update::download(install, &version, |done, total| {
                 let Some(total) = total.filter(|&t| t > 0) else { return };
@@ -500,6 +554,32 @@ impl App {
             let version = version.unwrap_or_default();
             let _ =
                 self.ui.updates.tx.send(Msg::Downloaded { version, result: Err(e.to_string()) });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A version published while the question was open is taken in place of the one it named;
+    /// an older one (a release withdrawn) or no answer changes nothing.
+    #[test]
+    fn a_release_published_meanwhile_is_taken() {
+        let take = |answer: Result<&str, &str>| {
+            let answer = answer.map(str::to_string).map_err(str::to_string);
+            let latest: Latest = Arc::new(move || answer.clone());
+            let (tx, rx) = mpsc::channel();
+            let version = newest("4.0.4052".into(), &latest, &tx, &|| {});
+            let told = rx.try_iter().next().map(|m| match m {
+                Msg::Newer(v) => v,
+                _ => unreachable!(),
+            });
+            (version, told)
+        };
+        assert_eq!(take(Ok("v4.0.4053")), ("4.0.4053".into(), Some("4.0.4053".into())));
+        for same in [Ok("v4.0.4052"), Ok("v4.0.4051"), Err("no network")] {
+            assert_eq!(take(same), ("4.0.4052".into(), None));
         }
     }
 }

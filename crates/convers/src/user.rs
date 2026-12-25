@@ -1,0 +1,1071 @@
+//! The users of this server: what they type and what they read. Their commands are those of
+//! ppconvers and may be shortened; on the air they are English.
+
+use std::fmt::Write;
+
+use crate::text::{Charset, cut, wrapped};
+use crate::{
+    Action, Clock, Convers, End, FLAGS, LinkId, MAX_CHANNEL, MAX_KEPT, MAX_MESSAGE, MAX_NAME,
+    MAX_TEXT, Member, Role, SERVER, User, is_name, same,
+};
+
+const WIDTH: usize = 80;
+/// Stations on the lists of a user (ignored, watched) at most.
+const MAX_LISTED: usize = 50;
+/// Channels a user is on at most.
+const MAX_JOINED: usize = 20;
+
+/// What a user has set, kept for the next visit.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Kept {
+    personal: String,
+    width: usize,
+    charset: Charset,
+    /// Shows who comes and goes.
+    verbose: bool,
+}
+
+impl Default for Kept {
+    fn default() -> Kept {
+        Kept { personal: String::new(), width: WIDTH, charset: Charset::default(), verbose: true }
+    }
+}
+
+/// The state of a user besides what the net knows.
+#[derive(Debug, Default)]
+pub(crate) struct Terminal {
+    pub current: i32,
+    set: Kept,
+    /// The private channel the user has been invited to.
+    invited: Option<i32>,
+    /// Everything goes to this user.
+    query: Option<String>,
+    ignored: Vec<String>,
+    watched: Vec<String>,
+    /// When the user has written last (ms).
+    spoke: u64,
+    /// The words for the others when leaving.
+    farewell: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Command {
+    Help,
+    Away,
+    Me,
+    All,
+    Beep,
+    Quit,
+    Channel,
+    Charset,
+    Links,
+    Hosts,
+    Filter,
+    Invite,
+    Leave,
+    List,
+    Msg,
+    Mode,
+    Personal,
+    Notify,
+    Online,
+    Query,
+    Real,
+    SysInfo,
+    Topic,
+    Time,
+    Uptime,
+    Verbose,
+    Version,
+    Who,
+    Whois,
+    Width,
+}
+
+/// The words in the order in which a shortened one is looked for.
+const WORDS: [(&str, Command); 42] = [
+    ("?", Command::Help),
+    ("away", Command::Away),
+    ("action", Command::Me),
+    ("all", Command::All),
+    ("beep", Command::Beep),
+    ("bell", Command::Beep),
+    ("bye", Command::Quit),
+    ("channel", Command::Channel),
+    ("charset", Command::Charset),
+    ("cstat", Command::Links),
+    ("destinations", Command::Hosts),
+    ("exit", Command::Quit),
+    ("filter", Command::Filter),
+    ("help", Command::Help),
+    ("hosts", Command::Hosts),
+    ("invite", Command::Invite),
+    ("ignore", Command::Filter),
+    ("join", Command::Channel),
+    ("links", Command::Links),
+    ("leave", Command::Leave),
+    ("list", Command::List),
+    ("msg", Command::Msg),
+    ("me", Command::Me),
+    ("mode", Command::Mode),
+    ("notify", Command::Notify),
+    ("note", Command::Personal),
+    ("online", Command::Online),
+    ("personal", Command::Personal),
+    ("quit", Command::Quit),
+    ("query", Command::Query),
+    ("realnames", Command::Real),
+    ("send", Command::Msg),
+    ("sysinfo", Command::SysInfo),
+    ("topic", Command::Topic),
+    ("time", Command::Time),
+    ("users", Command::Who),
+    ("uptime", Command::Uptime),
+    ("verbose", Command::Verbose),
+    ("version", Command::Version),
+    ("who", Command::Who),
+    ("whois", Command::Whois),
+    ("width", Command::Width),
+];
+/// Another word for MSG, behind the others: "/w" is WHO.
+const WRITE: &str = "write";
+
+const HELP: &str = "\
+Commands (may be shortened), anything else goes to your channel:\r\
+/channel [n]           join channel n or make it the current one\r\
+/leave [n]             leave a channel\r\
+/msg user text         private message; /msg #n text: to channel n\r\
+/query [user]          everything goes to this user; without: ends that\r\
+/me text               says what you do\r\
+/all text              to all channels you are on\r\
+/invite user [n]       invite somebody to a channel\r\
+/who [* | n | a | @host | user]  who is there: channel, long, away, host\r\
+/list                  channels with topics and users\r\
+/online                all users in one line each\r\
+/whois user            about a user\r\
+/topic [#n] [text]     show or set the topic; @ removes it\r\
+/mode [n] +-flags      s secret, p private, t topic by operators only,\r\
+                       i invisible, m moderated, l local; o user: operator\r\
+/personal [text]       your name and town; @ removes it\r\
+/away [text]           you are away; without: back again\r\
+/notify [+-user]       tells you when somebody signs on\r\
+/filter [+-user]       hide what somebody writes\r\
+/hosts [host]          servers; with a name the way to it\r\
+/links [host]          links of this server or another\r\
+/sysinfo [host]        about a server\r\
+/verbose               show who comes and goes, or not\r\
+/width [n]             columns of your screen, 0: no line breaks\r\
+/charset [name]        iso, ibm, utf8, ascii\r\
+/beep /time /uptime /version\r\
+/quit [text]           leave the convers\r";
+
+impl Command {
+    fn find(word: &str) -> Option<Command> {
+        let word = word.to_ascii_lowercase();
+        if word.is_empty() {
+            return None;
+        }
+        let found = WORDS.iter().find(|(w, _)| w.starts_with(&word)).map(|(_, c)| *c);
+        found.or_else(|| WRITE.starts_with(&word).then_some(Command::Msg))
+    }
+}
+
+/// The first word and what follows it.
+fn split(text: &str) -> (&str, &str) {
+    let text = text.trim();
+    let (a, b) = text.split_once(' ').unwrap_or((text, ""));
+    (a, b.trim())
+}
+
+fn number(word: &str) -> Option<i32> {
+    let n = word.strip_prefix('#').unwrap_or(word).parse::<i32>().ok()?;
+    (0..=MAX_CHANNEL).contains(&n).then_some(n)
+}
+
+/// "1 user", "2 users"
+fn users(count: usize) -> String {
+    format!("{count} user{}", if count == 1 { "" } else { "s" })
+}
+
+/// Text of others without control characters (but the bell).
+fn clean(text: &str) -> String {
+    let ok = |c: &char| !matches!(c, '\0'..='\x06' | '\x08'..='\x1F' | '\x7F');
+    text.chars().filter(ok).collect()
+}
+
+/// The time since then: "3d04h", "4h05m", "5m".
+fn since(seconds: i64) -> String {
+    let m = seconds.max(0) / 60;
+    match (m / 1440, m / 60 % 24, m % 60) {
+        (0, 0, m) => format!("{m}m"),
+        (0, h, m) => format!("{h}h{m:02}m"),
+        (d, h, _) => format!("{d}d{h:02}h"),
+    }
+}
+
+impl Convers {
+    /// A visitor comes in. `name`: the callsign without SSID; no other link has the number.
+    pub fn login(&mut self, now: Clock, link: LinkId, name: &str, channel: i32) {
+        self.begin(now);
+        let name = name.to_ascii_lowercase();
+        let set = self.kept.get(&name).cloned().unwrap_or_default();
+        let personal = set.personal.clone();
+        let t = Terminal { set, current: channel, spoke: now.ms, ..Terminal::default() };
+        self.links.insert(link, Role::User(t));
+        let u =
+            User { name, host: self.host.clone(), personal, since: now.unix, ..User::default() };
+        self.users.insert(link, u);
+        let text = format!(
+            "*** starting convers at {}, {}\r* Type /help for help, /quit to leave.\r",
+            self.host, self.software
+        );
+        self.notice(link, &text);
+        let channels: std::collections::BTreeSet<i32> =
+            self.users.values().flat_map(|u| &u.on).map(|m| m.channel).collect();
+        let count = self.users.len();
+        let text = match channels.len() {
+            0 => String::new(),
+            1 => format!("*** {} on 1 channel.\r", users(count - 1)),
+            n => format!("*** {} on {n} channels.\r", users(count - 1)),
+        };
+        self.notice(link, &text);
+        let private = |c: i32| self.channels.get(&c).is_some_and(|c| c.has('p'));
+        let channel = if private(channel) { 0 } else { channel };
+        self.join(now, link, channel);
+        if self.users.get(&link).is_some_and(|u| u.personal.is_empty()) {
+            self.notice(link, "* Please tell the others your name and town: /personal Tom, Ulm\r");
+        }
+    }
+
+    pub(crate) fn user_gone(&mut self, now: Clock, link: LinkId, t: Terminal) {
+        let Some(u) = self.users.get(&link) else { return };
+        let (name, on) = (u.name.clone(), u.on.clone());
+        if t.set != Kept::default() && (self.kept.len() < MAX_KEPT || self.kept.contains_key(&name))
+        {
+            self.kept.insert(name, t.set);
+        }
+        let why = if t.farewell.is_empty() { "/quit" } else { &t.farewell };
+        for m in on {
+            self.part(now, link, m.channel, why);
+        }
+        self.users.remove(&link);
+    }
+
+    pub(crate) fn uptime(&self, now: Clock) -> u64 {
+        now.ms.saturating_sub(self.start.unwrap_or(now.ms)) / 1000
+    }
+
+    fn terminal(&mut self, link: LinkId) -> Option<&mut Terminal> {
+        match self.links.get_mut(&link) {
+            Some(Role::User(t)) => Some(t),
+            _ => None,
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // What users read
+
+    /// Text for a user; its lines end with CR.
+    pub(crate) fn notice(&mut self, link: LinkId, text: &str) {
+        let Some(t) = self.terminal(link) else { return };
+        if !text.is_empty() {
+            let data = t.set.charset.write(text);
+            self.send(link, data);
+        }
+    }
+
+    /// `head` and the words of `text`, broken at the width of the user's screen.
+    pub(crate) fn wrapped_notice(&mut self, link: LinkId, head: &str, text: &str) {
+        let Some(t) = self.terminal(link) else { return };
+        // (only the last line of the head counts)
+        let at = head.rfind('\r').map_or(0, |i| i + 1);
+        let text = wrapped(&head[at..], &clean(text), t.set.width);
+        self.notice(link, &format!("{}{text}", &head[..at]));
+    }
+
+    pub(crate) fn show_message(&mut self, link: LinkId, from: &str, channel: i32, text: &str) {
+        let Some(t) = self.terminal(link) else { return };
+        if t.ignored.iter().any(|i| same(i, from)) {
+            return;
+        }
+        if same(from, SERVER) {
+            return self.notice(link, &format!("{}\r", clean(text)));
+        }
+        let head = match t.current == channel {
+            true => format!("<{from}>:"),
+            false => format!("<{channel}:{from}>:"),
+        };
+        self.wrapped_notice(link, &head, text);
+    }
+
+    pub(crate) fn show_private(&mut self, now: Clock, link: LinkId, from: &str, text: &str) {
+        let Some(t) = self.terminal(link) else { return };
+        if t.ignored.iter().any(|i| same(i, from)) {
+            return;
+        }
+        if same(from, SERVER) {
+            return self.notice(link, &format!("{}\r", clean(text)));
+        }
+        let away = self.users.get(&link).is_some_and(|u| u.away.is_some());
+        // who comes back wants to know when that was
+        let head = match away {
+            true => format!("<*{from}*> ({}):", now.now()),
+            false => format!("<*{from}*>:"),
+        };
+        self.wrapped_notice(link, &head, text);
+    }
+
+    /// The users on a channel who want to know who comes and goes, but `not` the one it is.
+    fn watchers(&self, channel: i32, not: (&str, &str)) -> Vec<LinkId> {
+        let mut all = self.listeners(channel);
+        all.retain(|l| {
+            let shows = matches!(self.links.get(l), Some(Role::User(t)) if t.set.verbose);
+            shows && !self.users.get(l).is_some_and(|u| u.is(not.0, not.1))
+        });
+        all
+    }
+
+    pub(crate) fn show_join(
+        &mut self,
+        now: Clock,
+        time: i64,
+        who: (&str, &str),
+        channel: i32,
+        personal: &str,
+    ) {
+        let head = format!("*** ({}) {}@{} joined channel {channel}", now.show(time), who.0, who.1);
+        let text = match personal {
+            "" => format!("{head}.\r"),
+            p => format!("{head}:\r    {}\r", clean(p)),
+        };
+        let told = self.watchers(channel, who);
+        for &link in &told {
+            self.notice(link, &text);
+        }
+        // the first channel: a sign-on
+        let new = self.users.values().filter(|u| u.is(who.0, who.1)).all(|u| u.on.len() < 2);
+        let watched = |(l, r): (&LinkId, &Role)| match r {
+            Role::User(t) if t.watched.iter().any(|w| same(w, who.0)) => Some(*l),
+            _ => None,
+        };
+        let watched: Vec<LinkId> = self.links.iter().filter_map(watched).collect();
+        for link in watched.into_iter().filter(|l| new && !told.contains(l)) {
+            let text = format!("*** ({}) {}@{} signed on.\r", now.show(time), who.0, who.1);
+            self.notice(link, &text);
+        }
+    }
+
+    pub(crate) fn show_leave(
+        &mut self,
+        now: Clock,
+        time: i64,
+        who: (&str, &str),
+        channel: i32,
+        why: &str,
+    ) {
+        // (the time of a leave is that of the sign-on with some servers)
+        let time = if now.unix - time > 60 { now.unix } else { time };
+        let why = match why {
+            "" | "@" | "/leave" | "/quit" => String::new(),
+            w => format!(" ({})", clean(w)),
+        };
+        let text =
+            format!("*** ({}) {}@{} left channel {channel}{why}.\r", now.show(time), who.0, who.1);
+        for link in self.watchers(channel, who) {
+            self.notice(link, &text);
+        }
+    }
+
+    /// `channel`: one the user is on; the line comes only there.
+    pub(crate) fn show_personal(
+        &mut self,
+        now: Clock,
+        who: (&str, &str),
+        channel: i32,
+        text: &str,
+    ) {
+        let head = format!("*** ({}) {}@{}", now.now(), who.0, who.1);
+        let text = match text {
+            "" => format!("{head} removed the personal text.\r"),
+            t => format!("{head} set the personal text:\r    {}\r", clean(t)),
+        };
+        for link in self.watchers(channel, who) {
+            self.notice(link, &text);
+        }
+    }
+
+    pub(crate) fn show_away(&mut self, now: Clock, who: (&str, &str), time: i64, text: &str) {
+        let head = format!("*** ({}) {}@{}", now.show(time), who.0, who.1);
+        let text = match text {
+            "" => format!("{head} is back again.\r"),
+            t => format!("{head} has gone away:\r    {}\r", clean(t)),
+        };
+        let mut told = Vec::new();
+        let on: Vec<Member> = self
+            .users
+            .values()
+            .filter(|u| u.is(who.0, who.1))
+            .flat_map(|u| u.on.iter().copied())
+            .collect();
+        for m in on {
+            told.extend(self.watchers(m.channel, who));
+        }
+        told.sort_unstable();
+        told.dedup();
+        for link in told {
+            self.notice(link, &text);
+        }
+    }
+
+    /// `from` invites `to` to a channel.
+    pub(crate) fn invite(
+        &mut self,
+        now: Clock,
+        source: Option<LinkId>,
+        from: &str,
+        to: &str,
+        channel: i32,
+    ) {
+        let own = |(id, u): (&LinkId, &User)| (u.via.is_none() && same(&u.name, to)).then_some(*id);
+        let own: Vec<LinkId> = self.users.iter().filter_map(own).collect();
+        for &link in &own {
+            if self.users[&link].is_on(channel) {
+                continue;
+            }
+            let Some(t) = self.terminal(link) else { continue };
+            if t.ignored.iter().any(|i| same(i, from)) {
+                continue;
+            }
+            t.invited = Some(channel);
+            let text = format!(
+                "\x07*** ({}) {from} invites you to channel {channel}: /channel {channel}\r",
+                now.now()
+            );
+            self.notice(link, &text);
+        }
+        if !own.is_empty() {
+            let text = format!("*** ({}) {to} has got your invitation.", now.now());
+            return self.say_user(now, None, SERVER, from, &text);
+        }
+        let of = |u: &&User| same(&u.name, to);
+        let mut links: Vec<LinkId> = self.users.values().filter(of).filter_map(|u| u.via).collect();
+        links.sort_unstable();
+        links.dedup();
+        for link in links.into_iter().filter(|l| Some(*l) != source) {
+            self.command(link, &format!("INVI {from} {to} {channel}"));
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // What users do
+
+    fn join(&mut self, now: Clock, link: LinkId, channel: i32) {
+        let new = self.channel_users(channel) == 0;
+        let Some(u) = self.users.get_mut(&link) else { return };
+        let first = u.on.is_empty();
+        u.on.push(Member { channel, op: new && channel > 0 });
+        let (name, host, personal) = (u.name.clone(), u.host.clone(), u.personal.clone());
+        let time = if first { u.since } else { now.unix };
+        let away = u.away.clone();
+        self.channels.entry(channel).or_default();
+        if let Some(t) = self.terminal(link) {
+            t.current = channel;
+            t.query = None;
+        }
+        let text = if personal.is_empty() { "@" } else { &personal };
+        self.pass_on(None, &format!("USER {name} {host} {time} -1 {channel} {text}"));
+        if new && channel > 0 {
+            self.pass_on(None, &format!("OPER {SERVER} {channel} {name}"));
+        }
+        if let Some((text, time)) = away.filter(|_| first) {
+            self.spread_away(now, None, (&name, &host), time, &text);
+        }
+        self.show_join(now, now.unix, (&name, &host), channel, &personal);
+        self.show_channel(now, link, channel);
+    }
+
+    /// Where the user is now.
+    fn show_channel(&mut self, now: Clock, link: LinkId, channel: i32) {
+        let text = match self.channel_users(channel) {
+            1 => format!("*** ({}) You are on channel {channel}, alone.\r", now.now()),
+            n => {
+                format!("*** ({}) You are on channel {channel} with {}.\r", now.now(), users(n - 1))
+            }
+        };
+        self.notice(link, &text);
+        let topic = self.channels.get(&channel).and_then(|c| c.topic.clone());
+        if let Some((text, by, _)) = topic.filter(|t| !t.0.is_empty()) {
+            self.notice(link, &format!("*** Topic, set by {by}:\r    {}\r", clean(&text)));
+        }
+    }
+
+    /// The user leaves a channel.
+    fn part(&mut self, now: Clock, link: LinkId, channel: i32, why: &str) {
+        let Some(u) = self.users.get_mut(&link) else { return };
+        u.on.retain(|m| m.channel != channel);
+        let (name, host) = (u.name.clone(), u.host.clone());
+        self.pass_on(None, &format!("USER {name} {host} {} {channel} -1 {why}", now.unix));
+        self.show_leave(now, now.unix, (&name, &host), channel, why);
+        self.sweep(channel);
+    }
+
+    pub(crate) fn user_line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
+        let Some(t) = self.terminal(link) else { return };
+        t.spoke = now.ms;
+        let text = t.set.charset.read(line);
+        let text = cut(text.trim_end(), MAX_MESSAGE);
+        if text.trim().is_empty() {
+            return;
+        }
+        let Some(command) = text.trim_start().strip_prefix('/') else {
+            return match t.query.clone() {
+                Some(to) => self.message(now, link, &to, text),
+                None => {
+                    let channel = t.current;
+                    self.speak(link, channel, text);
+                }
+            };
+        };
+        // (two of them, as the node or the station behind it wants it)
+        let command = command.trim_start_matches('/');
+        let (word, rest) = split(command);
+        match Command::find(word) {
+            Some(c) => self.run(now, link, c, rest),
+            None => {
+                self.notice(link, &format!("*** Unknown command /{word}, /help shows them all.\r"));
+            }
+        }
+    }
+
+    /// The user says something on a channel.
+    fn speak(&mut self, link: LinkId, channel: i32, text: &str) {
+        let Some(u) = self.users.get(&link) else { return };
+        let (name, op) = (u.name.clone(), u.is_op(channel));
+        if !op && self.channels.get(&channel).is_some_and(|c| c.has('m')) {
+            return self.notice(link, "*** Only operators may write on this channel.\r");
+        }
+        self.say_channel(Some(link), &name, channel, text);
+    }
+
+    /// A private message, with what the sender should know.
+    fn message(&mut self, now: Clock, link: LinkId, to: &str, text: &str) {
+        let Some(from) = self.users.get(&link).map(|u| u.name.clone()) else { return };
+        let to = to.trim_start_matches('~');
+        let of = |u: &&User| same(&u.name, to);
+        let Some(there) = self.users.values().find(of) else {
+            return self.notice(link, &format!("*** ({}) No such user: {to}\r", now.now()));
+        };
+        let away = there.away.clone();
+        self.say_user(now, None, &from, to, text);
+        if let Some((text, since)) = away {
+            let text = format!("*** {to} is away ({}): {}\r", now.show(since), clean(&text));
+            self.notice(link, &text);
+        }
+    }
+
+    fn run(&mut self, now: Clock, link: LinkId, command: Command, rest: &str) {
+        let Some(t) = self.terminal(link) else { return };
+        let current = t.current;
+        let (first, more) = split(rest);
+        match command {
+            Command::Help => self.notice(link, HELP),
+            Command::Quit => {
+                if !rest.is_empty() {
+                    t.farewell = format!("\"{}\"", cut(rest, MAX_TEXT));
+                }
+                self.notice(link, "*** Good bye.\r");
+                self.gone(now, link);
+                self.actions.push(Action::End { link, why: End::Quit });
+            }
+            Command::Away => {
+                let Some(u) = self.users.get_mut(&link) else { return };
+                let text = cut(rest, MAX_TEXT);
+                if text.is_empty() && u.away.is_none() {
+                    return self.notice(link, "*** You are not away. /away text\r");
+                }
+                u.away = (!text.is_empty()).then(|| (text.to_string(), now.unix));
+                let (name, host) = (u.name.clone(), u.host.clone());
+                self.spread_away(now, None, (&name, &host), now.unix, text);
+                let done = if text.is_empty() { "You are back again" } else { "You are away" };
+                self.notice(link, &format!("*** ({}) {done}.\r", now.now()));
+            }
+            Command::Me => {
+                if rest.is_empty() {
+                    return self.notice(link, "*** /me text\r");
+                }
+                let Some(u) = self.users.get(&link) else { return };
+                if !u.is_op(current) && self.channels.get(&current).is_some_and(|c| c.has('m')) {
+                    return self.notice(link, "*** Only operators may write on this channel.\r");
+                }
+                let text = format!("*** {}@{} {rest}", u.name, u.host);
+                self.say_channel(Some(link), SERVER, current, &text);
+            }
+            Command::All => {
+                if rest.is_empty() {
+                    return self.notice(link, "*** /all text\r");
+                }
+                let on = self.users.get(&link).map(|u| u.on.clone()).unwrap_or_default();
+                for m in on {
+                    self.speak(link, m.channel, rest);
+                }
+            }
+            Command::Beep => self.notice(link, "\x07*** Beep.\r"),
+            Command::Channel => self.channel_command(now, link, first),
+            Command::Leave => {
+                let Some(channel) = (if first.is_empty() { Some(current) } else { number(first) })
+                else {
+                    return self.notice(link, "*** /leave [channel]\r");
+                };
+                let Some(u) = self.users.get(&link) else { return };
+                if !u.is_on(channel) {
+                    let text = format!("*** You are not on channel {channel}.\r");
+                    return self.notice(link, &text);
+                }
+                if u.on.len() == 1 {
+                    return self.notice(link, "*** This is your only channel; /quit to leave.\r");
+                }
+                self.part(now, link, channel, "/leave");
+                let next = self.users.get(&link).and_then(|u| u.on.last()).map(|m| m.channel);
+                if channel == current
+                    && let (Some(t), Some(next)) = (self.terminal(link), next)
+                {
+                    t.current = next;
+                }
+                let current = self.channel_of(link).unwrap_or_default();
+                let text = format!("*** You have left channel {channel}, now on {current}.\r");
+                self.notice(link, &text);
+            }
+            Command::Msg => {
+                if first.is_empty() || more.is_empty() {
+                    return self.notice(link, "*** /msg user text\r");
+                }
+                if !first.starts_with('#') {
+                    return self.message(now, link, first, more);
+                }
+                let on =
+                    number(first).filter(|c| self.users.get(&link).is_some_and(|u| u.is_on(*c)));
+                match on {
+                    Some(c) => self.speak(link, c, more),
+                    None => self.notice(link, "*** You are not on this channel.\r"),
+                }
+            }
+            Command::Query => {
+                let text = if first.is_empty() {
+                    let text = match t.query.take() {
+                        Some(_) => "What you write goes to the channel again",
+                        None => "/query user",
+                    };
+                    format!("*** {text}.\r")
+                } else if self.users.values().any(|u| same(&u.name, first)) {
+                    if let Some(t) = self.terminal(link) {
+                        t.query = Some(first.to_string());
+                    }
+                    format!("*** What you write goes to {first} only, until /query.\r")
+                } else {
+                    format!("*** ({}) No such user: {first}\r", now.now())
+                };
+                self.notice(link, &text);
+            }
+            Command::Invite => {
+                let channel = if more.is_empty() { Some(current) } else { number(more) };
+                let Some(channel) = channel.filter(|_| !first.is_empty()) else {
+                    return self.notice(link, "*** /invite user [channel]\r");
+                };
+                if !self.users.values().any(|u| same(&u.name, first)) {
+                    let text = format!("*** ({}) No such user: {first}\r", now.now());
+                    return self.notice(link, &text);
+                }
+                let Some(u) = self.users.get(&link) else { return };
+                if !u.is_on(channel) {
+                    return self.notice(link, "*** You are not on this channel.\r");
+                }
+                let private = self.channels.get(&channel).is_some_and(|c| c.has('p'));
+                if private && !u.is_op(channel) {
+                    return self.notice(link, "*** Only operators invite to a private channel.\r");
+                }
+                let name = u.name.clone();
+                self.invite(now, None, &name, first, channel);
+            }
+            Command::Personal => {
+                let Some(u) = self.users.get_mut(&link) else { return };
+                if rest.is_empty() {
+                    let text = match u.personal.as_str() {
+                        "" => "*** You have no personal text. /personal text\r".into(),
+                        p => format!("*** Your personal text: {p}\r"),
+                    };
+                    return self.notice(link, &text);
+                }
+                u.personal = cut(if rest == "@" { "" } else { rest }, MAX_TEXT).to_string();
+                let (name, host, text) = (u.name.clone(), u.host.clone(), u.personal.clone());
+                let sent = if text.is_empty() { "@" } else { &text };
+                let time = now.unix;
+                self.pass_on(
+                    None,
+                    &format!("USER {name} {host} {time} {current} {current} {sent}"),
+                );
+                self.show_personal(now, (&name, &host), current, &text);
+                if let Some(t) = self.terminal(link) {
+                    t.set.personal = text;
+                }
+                self.notice(link, "*** Personal text set.\r");
+            }
+            Command::Topic => self.topic_command(now, link, current, rest),
+            Command::Mode => self.mode_command(now, link, current, rest),
+            Command::Notify | Command::Filter => {
+                let list = if command == Command::Notify { &mut t.watched } else { &mut t.ignored };
+                for word in rest.split([' ', ',']).filter(|w| !w.is_empty()) {
+                    let name = cut(word.trim_start_matches(['+', '-']), MAX_NAME).to_string();
+                    list.retain(|n| !same(n, &name));
+                    if !word.starts_with('-') && is_name(&name) && list.len() < MAX_LISTED {
+                        list.push(name);
+                    }
+                }
+                let what = if command == Command::Notify { "Watched" } else { "Hidden" };
+                let list = if list.is_empty() { "nobody".into() } else { list.join(" ") };
+                self.wrapped_notice(link, &format!("*** {what}:"), &list);
+            }
+            Command::Verbose => {
+                t.set.verbose = !t.set.verbose;
+                let on = if t.set.verbose { "" } else { "not " };
+                let text = format!("*** Who comes and goes is {on}shown.\r");
+                self.notice(link, &text);
+            }
+            Command::Width => {
+                if let Some(n) = first.parse::<usize>().ok().filter(|n| *n <= 255) {
+                    t.set.width = n;
+                }
+                let text = format!("*** Width: {} columns.\r", t.set.width);
+                self.notice(link, &text);
+            }
+            Command::Charset => {
+                if let Some(c) = Charset::find(first) {
+                    t.set.charset = c;
+                }
+                let names: Vec<&str> = Charset::ALL.iter().map(|(n, _)| *n).collect();
+                let text =
+                    format!("*** Charset: {} (of {}).\r", t.set.charset.name(), names.join(", "));
+                self.notice(link, &text);
+            }
+            Command::Links if !first.is_empty() && !same(first, &self.host) => {
+                self.ask(link, first, |c, user| c.link_info(now, None, user, first));
+            }
+            Command::Links => {
+                let text = self.links_text(now);
+                self.notice(link, &text);
+            }
+            Command::Hosts if !first.is_empty() => {
+                self.ask(link, first, |c, user| c.route(now, first, user, 99));
+            }
+            Command::Hosts => {
+                let text = self.hosts_text();
+                self.notice(link, &text);
+            }
+            Command::SysInfo => {
+                let host = if first.is_empty() { self.host.clone() } else { first.to_string() };
+                self.ask(link, &host, |c, user| c.system_info(now, None, user, &host));
+            }
+            Command::Time => {
+                let text = format!("*** It is {}.\r", now.now());
+                self.notice(link, &text);
+            }
+            Command::Uptime => {
+                let up = since(i64::try_from(self.uptime(now)).unwrap_or(0));
+                self.notice(link, &format!("*** {} is up {up}.\r", self.host));
+            }
+            Command::Version => {
+                let text = format!("*** {}: {}, a convers of its own\r", self.host, self.software);
+                self.notice(link, &text);
+            }
+            Command::List => {
+                let text = self.list_text(link, None);
+                self.notice(link, &text);
+            }
+            Command::Online | Command::Real => {
+                let text = self.users_text(now, link, |_| true);
+                self.notice(link, &text);
+            }
+            Command::Whois if first.is_empty() => self.notice(link, "*** /whois user\r"),
+            Command::Whois => {
+                let text = self.whois_text(now, link, first);
+                self.notice(link, &text);
+            }
+            Command::Who => self.who_command(now, link, current, first, more),
+        }
+    }
+
+    fn channel_command(&mut self, now: Clock, link: LinkId, word: &str) {
+        let Some(u) = self.users.get(&link) else { return };
+        let Some(channel) = number(word) else {
+            if !word.is_empty() {
+                let text = format!("*** Channels are the numbers 0 to {MAX_CHANNEL}.\r");
+                return self.notice(link, &text);
+            }
+            let current = self.channel_of(link).unwrap_or_default();
+            let others = u.on.iter().map(|m| m.channel).filter(|c| *c != current);
+            let others: Vec<String> = others.map(|c| c.to_string()).collect();
+            self.show_channel(now, link, current);
+            if !others.is_empty() {
+                self.notice(link, &format!("*** You are also on {}.\r", others.join(", ")));
+            }
+            return;
+        };
+        if u.is_on(channel) {
+            if let Some(t) = self.terminal(link) {
+                t.current = channel;
+                t.query = None;
+            }
+            return self.show_channel(now, link, channel);
+        }
+        if u.on.len() >= MAX_JOINED {
+            return self.notice(link, "*** You are on too many channels.\r");
+        }
+        let (name, host, operator) = (u.name.clone(), u.host.clone(), u.operator);
+        let private = self.channels.get(&channel).is_some_and(|c| c.has('p'));
+        let Some(t) = self.terminal(link) else { return };
+        if private && !operator && t.invited != Some(channel) {
+            self.notice(link, &format!("*** Channel {channel} is private: only by invitation.\r"));
+            let text = format!("*** ({}) {name}@{host} wants to join this channel.", now.now());
+            return self.say_channel(None, SERVER, channel, &text);
+        }
+        t.invited = t.invited.filter(|c| *c != channel);
+        self.join(now, link, channel);
+    }
+
+    /// `[#channel] [text]`
+    fn topic_command(&mut self, now: Clock, link: LinkId, current: i32, rest: &str) {
+        let (first, more) = split(rest);
+        let (channel, text) = match number(first).filter(|_| first.starts_with('#')) {
+            Some(c) => (c, more),
+            None => (current, rest),
+        };
+        let Some(u) = self.users.get(&link) else { return };
+        if !u.is_on(channel) {
+            return self.notice(link, "*** You are not on this channel.\r");
+        }
+        if text.is_empty() {
+            let topic = self.channels.get(&channel).and_then(|c| c.topic.clone());
+            let text = match topic.filter(|t| !t.0.is_empty()) {
+                Some((text, by, since)) => {
+                    format!("*** Topic, set by {by} ({}):\r    {}\r", now.show(since), clean(&text))
+                }
+                None => format!("*** Channel {channel} has no topic.\r"),
+            };
+            return self.notice(link, &text);
+        }
+        if !u.is_op(channel) && self.channels.get(&channel).is_some_and(|c| c.has('t')) {
+            return self.notice(link, "*** Only operators set the topic of this channel.\r");
+        }
+        let (name, host) = (u.name.clone(), u.host.clone());
+        // (after the one before, also if that server's clock is fast)
+        let before = self.channels.get(&channel).and_then(|c| c.topic.as_ref()).map_or(0, |t| t.2);
+        let time = now.unix.max(before);
+        self.set_topic(now, None, (&name, &host), channel, text, time);
+    }
+
+    /// `[channel] flags`, `[channel] o user`
+    fn mode_command(&mut self, now: Clock, link: LinkId, current: i32, rest: &str) {
+        let (first, more) = split(rest);
+        let (channel, mode) = match number(first) {
+            Some(c) => (c, more),
+            None if first == "*" => (current, more),
+            None => (current, rest),
+        };
+        let Some(u) = self.users.get(&link) else { return };
+        if mode.is_empty() {
+            let flags = self.channels.get(&channel).map(|c| c.flags.clone()).unwrap_or_default();
+            let hidden = !u.is_on(channel) && !u.operator && flags.contains(['s', 'i']);
+            let shown =
+                if flags.is_empty() || hidden { "none".into() } else { format!("+{flags}") };
+            return self.notice(link, &format!("*** Modes of channel {channel}: {shown}\r"));
+        }
+        if channel == 0 {
+            return self.notice(link, "*** Channel 0 has no modes.\r");
+        }
+        if !u.is_op(channel) {
+            return self.notice(link, "*** You are no operator of this channel.\r");
+        }
+        let name = u.name.clone();
+        let (word, user) = split(mode);
+        if word.trim_start_matches('+').eq_ignore_ascii_case("o") {
+            if !self.users.values().any(|u| same(&u.name, user) && u.is_on(channel)) {
+                return self.notice(link, "*** No such user on this channel.\r");
+            }
+            return self.set_op(now, None, &name, channel, user);
+        }
+        let known = |c: char| "+-".contains(c) || FLAGS.contains(c.to_ascii_lowercase());
+        if !mode.chars().all(known) {
+            return self.notice(link, "*** Modes: s p t i m l, with + or -; o user\r");
+        }
+        self.set_mode(now, None, &name, channel, mode);
+    }
+
+    /// Asks a server something; the answer comes as a message for the user.
+    fn ask(&mut self, link: LinkId, host: &str, ask: impl FnOnce(&mut Convers, &str)) {
+        let known = self.hosts.contains_key(&host.to_ascii_lowercase());
+        if !known && !same(host, &self.host) && !same(host, "all") {
+            return self.notice(link, &format!("*** No such server: {host}\r"));
+        }
+        if let Some(name) = self.users.get(&link).map(|u| u.name.clone()) {
+            ask(self, &name);
+        }
+    }
+
+    fn who_command(&mut self, now: Clock, link: LinkId, current: i32, first: &str, more: &str) {
+        let is = |options: &[&str]| options.iter().any(|o| same(o, first));
+        let on = |c: i32| move |u: &User| u.is_on(c);
+        let text = if is(&["", "q", "quick", "s"]) {
+            self.list_text(link, None)
+        } else if is(&["*", "c"]) {
+            let channel = number(more).unwrap_or(current);
+            self.users_text(now, link, on(channel))
+        } else if let Some(c) = number(first) {
+            self.users_text(now, link, on(c))
+        } else if is(&["a", "away"]) {
+            self.users_text(now, link, |u| u.away.is_some())
+        } else if is(&["l", "long", "n", "r"]) {
+            self.users_text(now, link, |_| true)
+        } else if let Some(host) = first.strip_prefix('@') {
+            let host = if host.is_empty() { more } else { host };
+            let host = if host.is_empty() { self.host.clone() } else { host.to_string() };
+            self.users_text(now, link, |u| same(&u.host, &host))
+        } else {
+            let name = if is(&["u"]) { more } else { first };
+            self.whois_text(now, link, name)
+        };
+        self.notice(link, &text);
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Tables
+
+    /// How the user behind `link` sees a channel: its number, "-" if it is secret, None if
+    /// there is nothing to see.
+    fn seen(&self, link: LinkId, channel: i32) -> Option<String> {
+        let member = self.users.get(&link).is_some_and(|u| u.is_on(channel) || u.operator);
+        match self.channels.get(&channel) {
+            Some(c) if !member && c.has('i') => None,
+            Some(c) if !member && c.has('s') => Some("-".into()),
+            _ => Some(channel.to_string()),
+        }
+    }
+
+    fn list_text(&self, link: LinkId, only: Option<i32>) -> String {
+        let width = match self.links.get(&link) {
+            Some(Role::User(t)) => t.set.width,
+            _ => WIDTH,
+        };
+        let mut s = String::from("Channel Modes  Topic / users\r");
+        for (&number, c) in &self.channels {
+            let Some(shown) = self.seen(link, number).filter(|_| only.is_none_or(|o| o == number))
+            else {
+                continue;
+            };
+            let topic = c.topic.as_ref().map(|t| clean(&t.0)).unwrap_or_default();
+            let line = format!("{shown:>7} {:<6} {topic}", c.flags);
+            let _ = write!(s, "{}\r", line.trim_end());
+            let mut names = Vec::new();
+            for u in self.users.values() {
+                for m in u.on.iter().filter(|m| m.channel == number) {
+                    let mut marks = String::new();
+                    if u.operator {
+                        marks.push('!');
+                    } else if m.op {
+                        marks.push('@');
+                    }
+                    if u.away.is_some() {
+                        marks.push('G');
+                    }
+                    if u.observer {
+                        marks.push('O');
+                    }
+                    let marks = if marks.is_empty() { marks } else { format!("({marks})") };
+                    names.push(format!("{}{marks}", u.name));
+                }
+            }
+            names.sort();
+            s += &wrapped("       ", &names.join(" "), width);
+        }
+        s
+    }
+
+    fn users_text(&self, now: Clock, link: LinkId, fits: impl Fn(&User) -> bool) -> String {
+        let mut lines = Vec::new();
+        for u in self.users.values().filter(|u| fits(u)) {
+            let on: Vec<String> = u.on.iter().filter_map(|m| self.seen(link, m.channel)).collect();
+            if on.is_empty() {
+                continue;
+            }
+            let mut text = clean(&u.personal);
+            if let Some((away, _)) = &u.away {
+                text = format!("(away: {}) {text}", clean(away));
+            }
+            let (on, since) = (on.join(","), since(now.unix - u.since));
+            let line = format!("{:<9} {:<10} {on:>7} {since:>6} {text}", u.name, u.host);
+            lines.push(line.trim_end().to_string());
+        }
+        lines.sort();
+        if lines.is_empty() {
+            return "*** nobody\r".into();
+        }
+        format!("User      Host       Channel   Time Personal\r{}\r", lines.join("\r"))
+    }
+
+    fn whois_text(&self, now: Clock, link: LinkId, name: &str) -> String {
+        let mut s = String::new();
+        for (id, u) in self.users.iter().filter(|(_, u)| same(&u.name, name)) {
+            let on: Vec<String> = u.on.iter().filter_map(|m| self.seen(link, m.channel)).collect();
+            let on = if on.is_empty() { "-".into() } else { on.join(", ") };
+            let time = since(now.unix - u.since);
+            let _ = write!(s, "*** {}@{}, on channel {on}, for {time}\r", u.name, u.host);
+            if !u.personal.is_empty() {
+                let _ = write!(s, "    {}\r", clean(&u.personal));
+            }
+            if let Some((text, since)) = &u.away {
+                let _ = write!(s, "    away since {}: {}\r", now.show(*since), clean(text));
+            }
+            if let Some(Role::User(t)) = self.links.get(id) {
+                let idle = now.ms.saturating_sub(t.spoke) / 1000;
+                let _ = write!(s, "    idle for {}\r", since_idle(idle));
+            }
+        }
+        if s.is_empty() { format!("*** ({}) No such user: {name}\r", now.now()) } else { s }
+    }
+
+    fn hosts_text(&self) -> String {
+        let mut all: Vec<_> = self.hosts.values().map(|h| (self.time_to(h), h)).collect();
+        all.sort_by(|a, b| (a.0, &a.1.name).cmp(&(b.0, &b.1.name)));
+        let count = |host: &str| self.users.values().filter(|u| same(&u.host, host)).count();
+        let mut s = String::from("Host        Time Users Software Over\r");
+        let line = |host: &str, time: &str, software: &str, via: &str| {
+            let line = format!("{host:<11} {time:>4} {:>5} {software:<8} {via}", count(host));
+            format!("{}\r", line.trim_end())
+        };
+        s += &line(&self.host, "-", &self.software, "");
+        for (time, h) in all {
+            let via = match self.links.get(&h.via) {
+                Some(Role::Server(v)) if !same(&v.host, &h.name) => v.host.as_str(),
+                _ => "",
+            };
+            s += &line(&h.name, &time.to_string(), &h.software, via);
+        }
+        s
+    }
+
+    pub(crate) fn links_text(&self, now: Clock) -> String {
+        let mut s = String::from("Host        State      Time Software Since\r");
+        let mut any = false;
+        for r in self.links.values() {
+            let Role::Server(l) = r else { continue };
+            any = true;
+            let (state, host) = if l.up { ("up", l.host.as_str()) } else { ("waiting", "?") };
+            let time = l.own.map_or("-".into(), |_| l.time().to_string());
+            let since = since_idle(now.ms.saturating_sub(l.since) / 1000);
+            let _ = write!(s, "{host:<11} {state:<9} {time:>5} {:<8} {since}\r", l.software);
+        }
+        if any { s } else { "*** no links\r".into() }
+    }
+}
+
+fn since_idle(seconds: u64) -> String {
+    since(i64::try_from(seconds).unwrap_or(0))
+}

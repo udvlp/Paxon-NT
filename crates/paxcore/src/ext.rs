@@ -87,6 +87,13 @@ pub trait Extensions: Send + Sync {
     /// A station has answered the node's question for the password of the sysop (for the log).
     fn sysop_login(&self, _port: &str, _call: &str, _right: bool) {}
 
+    /// The sysop `call` has changed the settings of the node at its prompt (for the log).
+    fn sysop_change(&self, _call: &str, _what: &str) {}
+
+    /// The sysop `call` of the node has given these devices other settings, which the core has
+    /// taken: they are to be written.
+    fn devices_changed(&self, _call: &str, _devices: Vec<(crate::PortId, config::DeviceKind)>) {}
+
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
         None

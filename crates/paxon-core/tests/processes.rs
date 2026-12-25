@@ -101,6 +101,18 @@ struct Client {
 
 impl Client {
     fn connect(core: &Core, key: Option<Key>) -> Result<Client, proto::Error> {
+        Client::knowing(core, key, &[])
+    }
+
+    /// A client that knows PaxNet and all its settings, as a window does.
+    fn window(core: &Core) -> Client {
+        use paxcore::knows::*;
+        let settings = [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS, NODE_CONVERS];
+        let more = [settings.as_slice(), &[MONITOR_FILTER, AWAY_GREETING], DEVICES].concat();
+        Client::knowing(core, None, &more).unwrap()
+    }
+
+    fn knowing(core: &Core, key: Option<Key>, more: &[&str]) -> Result<Client, proto::Error> {
         let info = lock::running(&core.settings).expect("running");
         let (stream, reader, writer) =
             proto::ws::dial(&info.address.to_string(), Duration::from_secs(5)).unwrap();
@@ -108,7 +120,7 @@ impl Client {
         let hello = Hello {
             program: "test".into(),
             name: "test".into(),
-            knows: paxcore::knows::knows(Event::BEYOND),
+            knows: paxcore::knows::knows(&[Event::BEYOND, more].concat()),
             ..Hello::default()
         };
         let key = key.unwrap_or(info.key);
@@ -357,6 +369,121 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     n.wait_text(1, "=>");
     n.send(Command::SendText { channel: ch(1), text: "mheard\n".into() });
     n.wait_text(1, "TEST3");
+}
+
+/// The sysop of a node changes its settings from another station: they go into the settings
+/// file of its core, and its windows are told.
+#[test]
+fn the_sysop_of_a_node_changes_its_settings_from_afar() {
+    const PASSWORD: &str = "the quick brown fox jumps";
+    let dir = tempfile::tempdir().unwrap();
+    let folder = |name: &str| {
+        let d = dir.path().join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    let (pa, na) = (free_port(), free_port());
+    let node = settings(&folder("N"), "TEST2", na, pa);
+    let mut c = config::Config::load(&node).unwrap();
+    let paxnet = config::NodeSettings {
+        call: "DB0NOD".into(),
+        sysop_password: PASSWORD.into(),
+        ..Default::default()
+    };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+    c.save(&node).unwrap();
+    let core_a = Core::start(settings(&folder("A"), "TEST1", pa, na));
+    let core_n = Core::start(node.clone());
+    let mut a = Client::connect(&core_a, None).unwrap();
+    let mut n = Client::connect(&core_n, None).unwrap();
+    n.send(Command::Snapshot { request: RequestId(1) });
+    n.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
+    a.send(Command::Connect {
+        request: RequestId(1),
+        channel: Some(ch(1)),
+        port: PortId(0),
+        radio: None,
+        my_call: "TEST1".into(),
+        path: "DB0NOD".into(),
+    });
+    a.wait_text(1, "=>");
+    let say = |a: &mut Client, text: &str, answer: &str| {
+        a.log.clear();
+        a.send(Command::SendText { channel: ch(1), text: text.into() });
+        a.wait_text(1, answer);
+        a.received(1)
+    };
+    let q = say(&mut a, "sysop\n", "\n\n=>");
+    let places = q.lines().find_map(|l| l.strip_prefix("DB0NOD>")).unwrap();
+    let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
+    let password: String = places.split_whitespace().map(char).collect();
+    say(&mut a, &format!("{password}\n"), "*** ok");
+    say(&mut a, "write i\n", "/EX");
+    say(&mut a, "On the hill\n/ex\n", "*** ok");
+    let told = n.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
+    let Event::CoreSettingsChanged { settings, .. } = told else { unreachable!() };
+    // (this client has not said that it knows the node)
+    assert!(settings.contains("TEST2") && !settings.contains("DB0NOD"), "{settings}");
+    let kept = || {
+        let c = config::Config::load(&node).unwrap();
+        let config::DeviceKind::Node(n) = c.devices[1].kind.clone() else { unreachable!() };
+        n
+    };
+    assert_eq!((kept().info.as_str(), kept().sysop_password.as_str()), ("On the hill", PASSWORD));
+    // on trial: not in the file
+    say(&mut a, "set alias hill\n", "on trial");
+    assert_eq!(kept().alias, "");
+}
+
+/// A device gets another name while it runs, which does not start it anew: the node goes on
+/// finding its port in its settings, which name it so from then on (number, what it does there).
+#[test]
+fn the_node_knows_a_device_by_its_new_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = settings(dir.path(), "TEST2", free_port(), free_port());
+    let mut c = config::Config::load(&path).unwrap();
+    let paxnet = config::NodeSettings { call: "DB0NOD".into(), ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+    c.save(&path).unwrap();
+    let core = Core::start(path.clone());
+    let mut w = Client::window(&core);
+    w.send(Command::CoreSettings { request: RequestId(2) });
+    let told = w.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
+    let Event::CoreSettings { settings: before, .. } = told else { unreachable!() };
+    w.send(Command::Connect {
+        request: RequestId(1),
+        channel: Some(ch(1)),
+        port: PortId(1),
+        radio: None,
+        my_call: "TEST2".into(),
+        path: "DB0NOD".into(),
+    });
+    w.wait_text(1, "=>");
+    // as a window does it on OK
+    let config::DeviceKind::Axudp(axudp) = &mut c.devices[0].kind else { unreachable!() };
+    axudp.name = "Berg".into();
+    let info = paxon_core::setup::device_spec(&c.devices[0].kind).unwrap().info();
+    let config::DeviceKind::Node(node) = &mut c.devices[1].kind else { unreachable!() };
+    node.set_port_number(&info.node_id(), 7);
+    let device = c.devices[1].kind.clone();
+    w.send(Command::AddPort { port: PortId(1), device, saved: Vec::new() });
+    w.send(Command::PutCoreSettings {
+        settings: c.settings_toml().unwrap(),
+        base: Some(config::revision(&before)),
+    });
+    // (the answers of the prompt may come before the core has been told)
+    let begun = Instant::now();
+    loop {
+        w.log.clear();
+        w.send(Command::SendText { channel: ch(1), text: "p\n".into() });
+        w.wait_text(1, "=>");
+        let answer = w.received(1);
+        if answer.contains("\n   7 AXUDP Berg") {
+            break;
+        }
+        assert!(begun.elapsed() < Duration::from_secs(5), "{answer}");
+        thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Two nodes that are FlexNet neighbours over AXUDP: a visitor of the one goes on to the other

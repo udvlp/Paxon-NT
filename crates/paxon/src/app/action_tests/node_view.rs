@@ -121,7 +121,7 @@ fn tnc_reports(r: &mut Rig) {
     });
 }
 
-/// View › PaxNet: what the node knows as lists; the core is asked again after its answer, and
+/// View › PaxNet Status: what the node knows as lists; the core is asked again after its answer, and
 /// what is selected stays so.
 #[test]
 fn the_window_of_the_node() {

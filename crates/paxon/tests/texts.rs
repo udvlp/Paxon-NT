@@ -11,9 +11,9 @@ use paxon::forms::settings;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Mutex;
-use widgets::theme::{caption_width, parse_accel, wrap_words};
+use widgets::theme::{parse_accel, scaled_caption_width, scaled_wrap_words};
 use widgets::widget::{Kind, MenuItem};
-use widgets::{Control, Face, Fonts};
+use widgets::{Control, Face, Fonts, Scale};
 
 /// Texts taken with `tr!` while a form is built follow the language set for the process: one
 /// test at a time sets it.
@@ -273,17 +273,32 @@ const BOX_AND_GAP: i32 = 13 + 4;
 /// The left end of a group box's caption.
 const GROUP_CAPTION_X: i32 = 8;
 
-/// What does not fit in a control: a description, or `None`.
-fn overflow(c: &Control, face: &Face) -> Option<String> {
+/// The scales the texts are checked at: a scaled font has rounded advances of its own, so a text
+/// can take more room than at 100 %.
+const DPIS: [u32; 8] = [96, 120, 144, 168, 192, 240, 288, 384];
+
+/// What does not fit in a control at one of [`DPIS`]: a description, or `None`.
+fn overflow(c: &Control, fonts: &Fonts) -> Option<String> {
+    DPIS.into_iter().find_map(|dpi| {
+        let s = Scale::from_dpi(dpi);
+        let face = fonts.at(s).face(&c.font.name, c.font.height, c.font.bold);
+        overflow_at(c, &face, s).map(|o| format!("{o} at {} %", dpi * 100 / 96))
+    })
+}
+
+fn overflow_at(c: &Control, face: &Face, s: Scale) -> Option<String> {
     let (w, h) = (c.rect.w, c.rect.h);
     let lines_fit = |text: &str, width: i32| {
-        let lines = wrap_words(text, width, face);
-        let wide = lines.iter().map(|l| caption_width(l, face)).max().unwrap_or(0);
-        let high = lines.len() as i32 * face.height();
+        let lines = scaled_wrap_words(text, width, face, s);
+        let wide = lines.iter().map(|l| scaled_caption_width(l, face, s)).max().unwrap_or(0);
+        let high = lines.len() as i32 * face.scaled_height(s);
         (wide > width || high > h).then(|| format!("{wide}x{high} px in {width}x{h}"))
     };
     let one_line = |text: &str, width: i32| {
-        let wide = text.split('\n').map(|l| caption_width(l.trim_end_matches('\r'), face)).max()?;
+        let wide = text
+            .split('\n')
+            .map(|l| scaled_caption_width(l.trim_end_matches('\r'), face, s))
+            .max()?;
         (wide > width).then(|| format!("{wide} px in {width}"))
     };
     match &c.kind {
@@ -308,7 +323,7 @@ fn overflow(c: &Control, face: &Face) -> Option<String> {
             .iter()
             .filter(|col| !col.auto_size && !col.caption.is_empty())
             .find_map(|col| {
-                let wide = face.text_width(&col.caption);
+                let wide = face.scaled_text_width(&col.caption, s);
                 (wide > col.width - 12)
                     .then(|| format!("column {:?}: {wide} px in {}", col.caption, col.width - 12))
             }),
@@ -319,7 +334,7 @@ fn overflow(c: &Control, face: &Face) -> Option<String> {
 /// Texts that do not fit, in `c` and below.
 fn overflows(c: &Control, fonts: &Fonts, path: &str, out: &mut Vec<String>) {
     let path = format!("{path}/{}", c.name);
-    if let Some(o) = overflow(c, &c.face(fonts)) {
+    if let Some(o) = overflow(c, fonts) {
         out.push(format!("{path} {:?}: {o}", c.caption()));
     }
     // (the last tab, made active, is drawn 2 px wider)
@@ -385,7 +400,7 @@ fn the_longest_notes_of_the_running_page_fit() {
                 if let Kind::Label(l) = &mut c.kind {
                     l.caption = text;
                 }
-                if let Some(o) = overflow(&c, &c.face(fonts)) {
+                if let Some(o) = overflow(&c, fonts) {
                     found.push(format!("{}{what}: {o}", code(lang)));
                 }
             }

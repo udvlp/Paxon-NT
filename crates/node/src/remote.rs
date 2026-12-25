@@ -1,0 +1,423 @@
+//! The settings of the node as the sysop changes them at the prompt, with the commands of
+//! FlexNet where it has one: here the lines are read, the core changes the settings
+//! ([`Action::Change`]) and answers ([`Input::Answer`](crate::Input::Answer)).
+
+use ax25::Callsign;
+
+use crate::commands::Command;
+use crate::{Action, LinkConfig, LinkId, Node};
+
+/// The longest text the sysop writes, in bytes.
+const MAX_TEXT: usize = 8000;
+
+/// What HELP says besides to a sysop.
+pub(crate) const HELP: &str = "\
+Sysop:\r\
+MY call [low [high]]         calls of this node\r\
+L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]\r\
+L - [port:]call              a neighbour less\r\
+MODE [port [letters]]        - off, + on, a find neighbours, m DAMA master,\r\
+                             n NODES, k nodes only, p PaxNet only\r\
+P I minutes                  idle visitors, 0 never\r\
+P N number port              another number for a port\r\
+P T txdelay port             TX delay in 10 ms\r\
+SET [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT\r\
+READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
+                             s ways of FIND, t transmitters,\r\
+                             v convers servers, x blocked\r\
+OK                           keeps what is on trial\r\
+KILL number, RESET port:call ends a connection, a link anew\r";
+
+/// A text of the settings, or a list with a line for each entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Text {
+    News,
+    Beacons,
+    Greeting,
+    Help,
+    Info,
+    /// The ways FIND asks on
+    Search,
+    /// Ports on one transmitter
+    Shared,
+    /// Convers servers of other nodes
+    Convers,
+    Blocked,
+}
+
+impl Text {
+    /// The letter of WRITE: FlexNet's, and four more.
+    fn of(word: &str) -> Option<Text> {
+        Some(match word.to_ascii_lowercase().as_str() {
+            "a" => Text::News,
+            "b" => Text::Beacons,
+            "c" => Text::Greeting,
+            "h" => Text::Help,
+            "i" => Text::Info,
+            "s" => Text::Search,
+            "t" => Text::Shared,
+            "v" => Text::Convers,
+            "x" => Text::Blocked,
+            _ => return None,
+        })
+    }
+}
+
+/// What the node does on a port: all of it, as FlexNet's MODE has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Mode {
+    pub off: bool,
+    /// FlexNet neighbours find each other.
+    pub find: bool,
+    /// DAMA master.
+    pub dama: bool,
+    /// NODES broadcasts are sent and taken.
+    pub netrom: bool,
+    /// Only nodes may connect.
+    pub closed: bool,
+    /// The program takes no connects there.
+    pub only: bool,
+}
+
+impl Mode {
+    fn parse(letters: &str) -> Option<Mode> {
+        let mut m = Mode::default();
+        for c in letters.chars() {
+            match c.to_ascii_lowercase() {
+                '-' => m.off = true,
+                '+' => {}
+                'a' => m.find = true,
+                'm' => m.dama = true,
+                'n' => m.netrom = true,
+                'k' => m.closed = true,
+                'p' => m.only = true,
+                _ => return None,
+            }
+        }
+        (!(m.off && letters.contains('+'))).then_some(m)
+    }
+}
+
+impl std::fmt::Display for Mode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(if self.off { "-" } else { "+" })?;
+        for (on, c) in [
+            (self.find, "a"),
+            (self.dama, "m"),
+            (self.netrom, "n"),
+            (self.closed, "k"),
+            (self.only, "p"),
+        ] {
+            f.write_str(if on { c } else { "" })?;
+        }
+        Ok(())
+    }
+}
+
+/// A single value of SET.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    Alias,
+    Nodes,
+    Horizon,
+    Connects,
+    Timeout,
+}
+
+impl Item {
+    pub const ALL: [(&str, Item); 5] = [
+        ("ALIAS", Item::Alias),
+        ("NODES", Item::Nodes),
+        ("HORIZON", Item::Horizon),
+        ("CONNECTS", Item::Connects),
+        ("TIMEOUT", Item::Timeout),
+    ];
+}
+
+/// What a sysop asks of the settings. Ports are named by their numbers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// The call without SSID, the lowest and the highest SSID.
+    Calls {
+        call: String,
+        low: u8,
+        high: u8,
+    },
+    /// A neighbour, its line of the settings ([`LinkConfig::parse`]): instead of the one there
+    /// with the same call, port and protocol.
+    Link(String),
+    /// All lines of a neighbour go.
+    Unlink {
+        port: Option<u32>,
+        call: Callsign,
+    },
+    Number {
+        port: u32,
+        number: u32,
+    },
+    /// In 10 ms.
+    TxDelay {
+        port: u32,
+        delay: u32,
+    },
+    Mode {
+        port: u32,
+        mode: Mode,
+    },
+    Set {
+        item: Item,
+        value: String,
+    },
+    /// Its lines, each ending with CR, as they came.
+    Write {
+        text: Text,
+        lines: Vec<u8>,
+    },
+    /// Keeps what is on trial.
+    Keep,
+    /// Nothing is changed: the modes of one port or of all ...
+    ShowModes(Option<u32>),
+    /// ... a text ...
+    Read(Text),
+    /// ... the values of SET.
+    ShowItems,
+}
+
+impl Change {
+    /// Whether the sysop may be shut out by it: it is on trial until kept. Texts are not.
+    pub fn may_shut_out(&self) -> bool {
+        match self {
+            Change::Set { item, .. } => *item != Item::Timeout,
+            Change::Write { text, .. } => matches!(text, Text::Shared | Text::Blocked),
+            _ => true,
+        }
+    }
+
+    /// The change a command line asks for; None: it only wants to see what everybody may.
+    /// Err: how it is written.
+    pub(crate) fn of(command: Command, args: &[&str]) -> Option<Result<Change, &'static str>> {
+        let number = |w: Option<&&str>| w.and_then(|w| w.parse::<u32>().ok());
+        let first = args.first().map(|a| a.to_ascii_uppercase()).unwrap_or_default();
+        Some(match command {
+            Command::MyCall if !args.is_empty() => {
+                Change::calls(args).ok_or("MY call [low [high]]")
+            }
+            Command::Links if first == "-" => Change::unlink(args).ok_or("L - [port:]call"),
+            Command::Links if args.len() > 1 => {
+                let line = args.join(" ").to_ascii_uppercase();
+                let known = LinkConfig::parse(&line).map(|_| Change::Link(line));
+                known.ok_or("L port call [digipeaters] [kind] [number] [option]")
+            }
+            Command::Parms if matches!(first.as_str(), "I" | "N" | "T") => {
+                let (a, b) = (number(args.get(1)), number(args.get(2)));
+                match (first.as_str(), a, b, args.len()) {
+                    ("I", Some(m), None, 2) => {
+                        Ok(Change::Set { item: Item::Timeout, value: m.to_string() })
+                    }
+                    ("N", Some(number), Some(port), 3) => Ok(Change::Number { port, number }),
+                    ("T", Some(delay), Some(port), 3) => Ok(Change::TxDelay { port, delay }),
+                    _ => Err("P I minutes, P N number port, P T txdelay port"),
+                }
+            }
+            Command::Mode => match (args.len(), number(args.first())) {
+                (0, _) => Ok(Change::ShowModes(None)),
+                (1, Some(port)) => Ok(Change::ShowModes(Some(port))),
+                (_, Some(port)) => {
+                    let mode = Mode::parse(&args[1..].concat());
+                    mode.map(|mode| Change::Mode { port, mode }).ok_or("MODE port [-+amnkp]")
+                }
+                _ => Err("MODE port [-+amnkp]"),
+            },
+            Command::Set if args.is_empty() => Ok(Change::ShowItems),
+            Command::Set => {
+                let item = Item::ALL.iter().find(|(name, _)| *name == first);
+                match (item, args.len()) {
+                    // (no value: no alias)
+                    (Some(&(_, item)), 1) if item == Item::Alias => {
+                        Ok(Change::Set { item, value: String::new() })
+                    }
+                    (Some(&(_, item)), 2) => Ok(Change::Set { item, value: args[1].into() }),
+                    _ => Err("SET ALIAS|NODES|HORIZON|CONNECTS|TIMEOUT value"),
+                }
+            }
+            Command::Read => match (args.len(), Text::of(&first)) {
+                (1, Some(t)) => Ok(Change::Read(t)),
+                _ => Err("READ a|b|c|h|i|s|t|v|x"),
+            },
+            Command::Keep => Ok(Change::Keep),
+            _ => return None,
+        })
+    }
+
+    /// `MY call [low [high]]`, also `MY call-low [high]`
+    fn calls(args: &[&str]) -> Option<Change> {
+        // (a number alone is one that was forgotten)
+        let c = Callsign::parse(args[0]).filter(|c| {
+            let has = |f: fn(&char) -> bool| c.call().chars().any(|c| f(&c));
+            has(char::is_ascii_alphabetic) && has(char::is_ascii_digit)
+        })?;
+        let mut ssids = args[1..].iter().map(|a| a.parse::<u8>().ok().filter(|s| *s <= 15));
+        let low = match args[0].contains('-') {
+            true => c.ssid(),
+            false => ssids.next().unwrap_or(Some(0))?,
+        };
+        let high = ssids.next().unwrap_or(Some(low))?;
+        (low <= high && ssids.next().is_none()).then(|| Change::Calls {
+            call: c.call().to_string(),
+            low,
+            high,
+        })
+    }
+
+    fn unlink(args: &[&str]) -> Option<Change> {
+        let [_, name] = args else { return None };
+        let (port, call) = match name.split_once(':') {
+            Some((p, c)) => (Some(p.parse().ok()?), c),
+            None => (None, *name),
+        };
+        Some(Change::Unlink { port, call: Callsign::parse(call)? })
+    }
+}
+
+/// A text the sysop is writing.
+#[derive(Debug)]
+pub(crate) struct Writing {
+    text: Text,
+    lines: Vec<u8>,
+}
+
+impl Node {
+    /// Hands the core what the sysop asks for. The prompt comes with the answer.
+    pub(crate) fn ask_change(&mut self, link: LinkId, change: Change) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        let (port, peer, since) = (l.port, l.peer, l.since);
+        let Some(s) = l.session() else { return };
+        s.waits = true;
+        self.actions.push(Action::Change { link, port, peer, since, change });
+    }
+
+    /// The answer of the core.
+    pub(crate) fn answered(&mut self, link: LinkId, text: &[u8]) {
+        let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) else { return };
+        if std::mem::take(&mut s.waits) {
+            self.text(link, text);
+            self.prompt(link);
+        }
+    }
+
+    /// WRITE: the lines that follow are the text.
+    pub(crate) fn begin_text(&mut self, link: LinkId, args: &[&str]) -> bool {
+        let text = args.first().filter(|_| args.len() == 1).and_then(|a| Text::of(a));
+        let Some(text) = text else {
+            self.say(link, "*** WRITE a|b|c|h|i|s|t|v|x\r");
+            return false;
+        };
+        if let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) {
+            s.writing = Some(Writing { text, lines: Vec::new() });
+        }
+        self.say(link, "*** the new text, /EX ends it, /AB leaves the old one\r");
+        true
+    }
+
+    /// A line for the text being written; ends it at `/EX` or Ctrl-Z.
+    pub(crate) fn text_line(&mut self, link: LinkId, mut w: Writing, line: &[u8]) {
+        if line.eq_ignore_ascii_case(b"/AB") {
+            self.say(link, "*** nothing changed\r");
+            return self.prompt(link);
+        }
+        let ctrl_z = line.iter().position(|&b| b == 0x1A);
+        let line = &line[..ctrl_z.unwrap_or(line.len())];
+        let end = ctrl_z.is_some() || line.eq_ignore_ascii_case(b"/EX");
+        let last = end && (ctrl_z.is_none() || line.is_empty());
+        if !last && w.lines.len() <= MAX_TEXT {
+            w.lines.extend_from_slice(line);
+            w.lines.push(b'\r');
+        }
+        if !end {
+            if let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) {
+                s.writing = Some(w);
+            }
+            return;
+        }
+        if w.lines.len() > MAX_TEXT {
+            self.say(link, "*** too long, nothing changed\r");
+            return self.prompt(link);
+        }
+        self.ask_change(link, Change::Write { text: w.text, lines: w.lines });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn of(line: &str) -> Option<Result<Change, &'static str>> {
+        let mut words = line.split_whitespace();
+        let command = Command::find(words.next().unwrap()).unwrap();
+        Change::of(command, &words.collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn what_a_sysop_types() {
+        let calls = |call: &str, low, high| Change::Calls { call: call.into(), low, high };
+        let link = |l: &str| Change::Link(l.into());
+        let set = |item, value: &str| Change::Set { item, value: value.into() };
+        let mode = |port, mode| Change::Mode { port, mode };
+        let db0abc = Callsign::parse("DB0ABC-1").unwrap();
+        for (line, change) in [
+            ("my db0nod", calls("DB0NOD", 0, 0)),
+            ("my db0nod 2 9", calls("DB0NOD", 2, 9)),
+            ("my db0nod-3 5", calls("DB0NOD", 3, 5)),
+            ("l 2 db0abc-1 >", link("2 DB0ABC-1 >")),
+            ("l - db0abc-1", Change::Unlink { port: None, call: db0abc }),
+            ("l - 2:db0abc-1", Change::Unlink { port: Some(2), call: db0abc }),
+            ("p i 90", set(Item::Timeout, "90")),
+            ("p n 7 1", Change::Number { port: 1, number: 7 }),
+            ("p t 25 1", Change::TxDelay { port: 1, delay: 25 }),
+            ("mode", Change::ShowModes(None)),
+            ("mode 1", Change::ShowModes(Some(1))),
+            ("mode 1 -", mode(1, Mode { off: true, ..Mode::default() })),
+            ("mode 1 +", mode(1, Mode::default())),
+            ("mode 1 am", mode(1, Mode { find: true, dama: true, ..Mode::default() })),
+            ("set", Change::ShowItems),
+            ("set alias giess", set(Item::Alias, "giess")),
+            ("set alias", set(Item::Alias, "")),
+            ("read x", Change::Read(Text::Blocked)),
+            ("ok", Change::Keep),
+        ] {
+            assert_eq!(of(line), Some(Ok(change)), "{line}");
+        }
+        for wrong in [
+            "my db0nod 5 2",
+            "my db0nod 16",
+            "my db0nod 1 2 3",
+            "my ?",
+            "l 2 db0abc ?",
+            "my 5",
+            "l -",
+            "p t 25",
+            "p n x 1",
+            "p i",
+            "mode x",
+            "mode 1 z",
+            "mode 1 -+",
+            "set x 1",
+            "set nodes",
+            "read",
+            "read y",
+        ] {
+            assert!(matches!(of(wrong), Some(Err(_))), "{wrong}");
+        }
+        // as everybody
+        for line in ["my", "l", "l *", "p", "p *", "u", "h"] {
+            assert_eq!(of(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn a_mode_reads_as_it_is_written() {
+        for m in ["+", "-", "+amnkp", "-n"] {
+            assert_eq!(Mode::parse(m).unwrap().to_string(), m);
+        }
+    }
+}

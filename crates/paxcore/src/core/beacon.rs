@@ -39,7 +39,8 @@ impl Core {
             if self.send_beacon(&b) {
                 self.end_beacon();
             } else {
-                self.events.push(Event::Message { text: self.ext.say(&Say::NoUiPort) });
+                let text = self.no_ui_port(&b.radio);
+                self.events.push(Event::Message { text });
             }
             return;
         }

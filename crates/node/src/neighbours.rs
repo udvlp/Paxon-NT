@@ -46,7 +46,10 @@ impl Node {
         };
         let (mut peers, mut partners) = (BTreeMap::new(), BTreeMap::new());
         for l in &c.links {
-            let Some(n) = place(l).filter(|n| !c.calls.contains(&n.call)) else { continue };
+            let own = c.calls.contains(&l.call);
+            // (a station behind one of the node's calls is only shown: others know the node)
+            let shown = !own || l.kind == LinkKind::Local && c.station(l.call).is_some();
+            let Some(n) = place(l).filter(|_| shown) else { continue };
             let kind = match l.kind {
                 LinkKind::FlexNet => PeerKind::FlexNet,
                 LinkKind::Local => PeerKind::Local { cost: LOCAL_COST },
@@ -184,7 +187,11 @@ impl Node {
             Action::Disconnect { link, after_data } => {
                 self.netrom.disconnect(now.ms, link, after_data)
             }
-            Action::SendFrame { .. } | Action::Compression { .. } | Action::Login { .. } => {}
+            Action::Dial { .. }
+            | Action::SendFrame { .. }
+            | Action::Compression { .. }
+            | Action::Login { .. }
+            | Action::Change { .. } => {}
         }
         true
     }

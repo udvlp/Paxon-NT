@@ -13,6 +13,7 @@ use crate::api::{Command, Event, Settings};
 use crate::clock::Now;
 use crate::device::DeviceFactory;
 use crate::ext::Extensions;
+use crate::ids::PortId;
 use crate::journal::JournalFolder;
 use crate::worker::Worker;
 
@@ -140,6 +141,9 @@ impl CoreHandle {
 pub trait CoreLink {
     /// Queues a command; false if the core has ended.
     fn send(&self, c: Command) -> bool;
+    /// The settings of the devices as they have been written, by their ports: the core goes by
+    /// them where a change starts no device anew (its name). Only for the core in this process.
+    fn devices_written(&self, _devices: Vec<(PortId, config::DeviceKind)>) {}
     /// All events waiting now.
     fn take_events(&self) -> Vec<Event>;
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
@@ -168,6 +172,10 @@ pub trait CoreLink {
     /// Whether the ports of PaxNet have numbers and can be for it alone: not for a core of
     /// before ([`crate::knows::NODE_PORTS`]).
     fn numbers_ports(&self) -> bool {
+        true
+    }
+    /// Whether PaxNet has a convers: not for a core of before ([`crate::knows::NODE_CONVERS`]).
+    fn has_convers(&self) -> bool {
         true
     }
     /// Whether the core gives its frames for a recording: one of before does not
@@ -223,6 +231,10 @@ pub struct LinkState {
 impl CoreLink for CoreHandle {
     fn send(&self, c: Command) -> bool {
         CoreHandle::send(self, c)
+    }
+
+    fn devices_written(&self, devices: Vec<(PortId, config::DeviceKind)>) {
+        let _ = self.tx.send(Input::Devices(devices));
     }
 
     fn take_events(&self) -> Vec<Event> {

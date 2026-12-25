@@ -42,6 +42,8 @@ pub struct Config {
     pub program: String,
     /// Minutes between NODES broadcasts; 0: none.
     pub nodes_minutes: u32,
+    /// The convers servers of other nodes this one is joined with.
+    pub convers: Vec<ConversLink>,
     /// The ways FIND looks for a station; none: every port with users, direct.
     pub search: Vec<Way>,
     /// The password of the sysop; empty: nobody is let in.
@@ -52,6 +54,31 @@ impl Config {
     /// The call the node names itself with.
     pub fn call(&self) -> Option<Callsign> {
         self.calls.first().copied()
+    }
+
+    /// The station the settings put behind one of the node's own calls, as a Local (a mailbox
+    /// DB0XYZ-8 of the node DB0XYZ-0 to -15). The node keeps one call at least.
+    pub(crate) fn station(&self, call: Callsign) -> Option<&Link> {
+        let of = |c: Callsign| {
+            self.links.iter().find(|l| {
+                let high = l.number.unwrap_or(l.call.ssid());
+                l.kind == LinkKind::Local
+                    && l.call.call() == c.call()
+                    && (l.call.ssid()..=high).contains(&c.ssid())
+                    && self.by_number(l.port).is_some()
+            })
+        };
+        let own = |c: &&Callsign| of(**c).is_none();
+        of(call).filter(|_| self.calls.contains(&call) && self.calls.iter().any(|c| own(&c)))
+    }
+
+    /// The call the node digipeats under between `a` and `b`: its name, unless that is the one
+    /// of a station of its own among them.
+    pub(crate) fn call_between(&self, a: Callsign, b: Callsign) -> Option<Callsign> {
+        let free = |c: &Callsign| *c != a && *c != b && self.station(*c).is_none();
+        let name = self.call()?;
+        let other = || self.calls.iter().copied().find(free);
+        Some(if name == a || name == b { other().unwrap_or(name) } else { name })
     }
 
     pub(crate) fn port(&self, port: Port) -> Option<&PortConfig> {
@@ -156,6 +183,66 @@ impl Link {
         };
         // the node itself is a digipeater, too
         (fits && link.via.len() < ax25::MAX_DIGIS).then_some(link)
+    }
+}
+
+/// The convers server of another node: `[port:]call [digipeaters]` over AX.25, or
+/// `host[:port]` over TCP.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConversLink {
+    Station {
+        /// Number of the port; None: as the node finds it.
+        port: Option<u32>,
+        call: Callsign,
+        via: Vec<Callsign>,
+    },
+    /// `host:port`
+    Internet(String),
+}
+
+/// The TCP port of convers servers.
+const CONVERS_PORT: u16 = 3600;
+
+impl ConversLink {
+    /// None: the line is none.
+    pub fn parse(line: &str) -> Option<ConversLink> {
+        let line = line.trim();
+        let host = |h: &str| {
+            let fits = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
+            !h.is_empty() && h.len() <= 253 && h.chars().all(fits)
+        };
+        if let Some((h, p)) = line.rsplit_once(':')
+            && !p.is_empty()
+            && p.bytes().all(|b| b.is_ascii_digit())
+        {
+            let port = p.parse::<u16>().ok().filter(|p| *p != 0 && host(h))?;
+            return Some(ConversLink::Internet(format!("{h}:{port}")));
+        }
+        if line.contains('.') {
+            return host(line).then(|| ConversLink::Internet(format!("{line}:{CONVERS_PORT}")));
+        }
+        let (port, path) = match line.split_once(':') {
+            Some((p, rest)) => (Some(p.trim().parse().ok()?), rest),
+            None => (None, line),
+        };
+        let (call, via) = ax25::parse_path(path)?;
+        let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
+        (via.len() < ax25::MAX_DIGIS).then_some(ConversLink::Station { port, call, via })
+    }
+}
+
+impl std::fmt::Display for ConversLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConversLink::Internet(a) => f.write_str(a),
+            ConversLink::Station { port, call, via } => {
+                if let Some(p) = port {
+                    write!(f, "{p}:")?;
+                }
+                write!(f, "{call}")?;
+                via.iter().try_for_each(|v| write!(f, " {v}"))
+            }
+        }
     }
 }
 
@@ -355,6 +442,24 @@ mod tests {
             "2 A B1 B2 B3 B4 B5 B6 B7 B8",
         ] {
             assert_eq!(link(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn convers_links() {
+        for (line, read) in [
+            ("db0abc-1", "DB0ABC-1"),
+            (" 2:DB0ABC DB0XYZ ", "2:DB0ABC DB0XYZ"),
+            ("convers.example.org", "convers.example.org:3600"),
+            ("localhost:3601", "localhost:3601"),
+            ("44.1.2.3:3600", "44.1.2.3:3600"),
+        ] {
+            let l = ConversLink::parse(line).unwrap_or_else(|| panic!("{line}"));
+            assert_eq!(l.to_string(), read);
+            assert_eq!(matches!(l, ConversLink::Internet(_)), read.contains(":36"));
+        }
+        for none in ["", "x:DB0ABC", "host:0", "host:70000", "a b.c", ":3600", "DB0ABC-77"] {
+            assert_eq!(ConversLink::parse(none), None, "{none}");
         }
     }
 

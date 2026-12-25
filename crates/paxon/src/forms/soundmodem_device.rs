@@ -184,9 +184,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(112, 232, 186, 13),
                 label_for(id::GPIO_LABEL, t::GPIO_LABEL, id::GPIO).at(304, 232, 63, 13),
                 label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 279, 94, 13),
-                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 279, 86, 13),
+                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 279, 80, 13),
                 label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
-                    .at(204, 279, 86, 13),
+                    .at(198, 279, 92, 13),
                 label_for(id::TX_TAIL_LABEL, t::TX_TAIL_LABEL, id::TX_TAIL).at(296, 279, 80, 13),
                 label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 326, 355, 52),
                 // in place of the hint while the PTT goes over CI-V
@@ -215,7 +215,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 edit(id::GPIO).numbers().at(304, 251, 50, 21).tab(10),
                 edit(id::TX_DELAY).numbers().at(12, 298, 50, 21).tab(11),
                 edit(id::PERSIST).numbers().at(112, 298, 50, 21).tab(12),
-                edit(id::SLOT_TIME).numbers().at(204, 298, 50, 21).tab(13),
+                edit(id::SLOT_TIME).numbers().at(198, 298, 50, 21).tab(13),
                 edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(14),
             ]),
             super::shared::ax25_page(lang, &AX25_TEXTS),

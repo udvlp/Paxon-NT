@@ -9,7 +9,7 @@ fn one(change: impl FnOnce(&mut Config)) -> Node {
 }
 
 fn at(ms: u64) -> Clock {
-    Clock { ms, wall: jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0) }
+    Clock { ms, wall: jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0), unix: UNIX }
 }
 
 /// `peer` connects to the node and may be sent everything; what the node wants then.

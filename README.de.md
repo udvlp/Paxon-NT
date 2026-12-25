@@ -179,11 +179,23 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
   deren Rufzeichen erreichen; ausprobiert ist das bisher mit (X)NET 1.39, LinBPQ und FlexNet32
   über AXUDP. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
-  und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Jeder
-  Port hat eine frei wählbare Nummer, für PaxNet und den Monitor dieselbe, und ein Kanal kann nur
+  und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Eine
+  seiner SSIDs kann eine Station auf einem Port sein, etwa eine Mailbox (Nachbar `2 DB0XYZ-8 LOCAL`):
+  Andere kennen nur den Knoten, ein Connect auf DB0XYZ-8 erreicht von überall die Mailbox und, solange
+  sie nicht antwortet, den Knoten selbst. PaxNet hat einen Convers, eine Konferenz in Kanälen mit dem
+  Protokoll von ppconvers: `CONVERS [Kanal]` am Prompt führt hinein, `/help` nennt seine Befehle,
+  und Partner aus den Einstellungen (über Funk oder über TCP im Internet, jeder trägt den
+  anderen ein) verbinden ihn mit denen anderer Knoten; ausprobiert mit conversd-saupp 1.70a und
+  (X)NET 1.39. Am
+  Prompt sieht der Sysop alle Einstellungen von PaxNet außer dem Passwort und ändert sie über Funk,
+  mit den Befehlen von FlexNet (`MY`, `L`, `P`, `MODE`, `WRITE`; `H` zählt sie auf): Was den Sysop
+  aussperren könnte, springt nach 10 Minuten zurück, wenn es nicht über eine neue Verbindung mit
+  `OK` behalten wird. Nach der Anmeldung gilt wie bei FlexNet alles auf dieser Verbindung als vom
+  Sysop: Wer unter demselben Rufzeichen sendet, könnte Befehle einschleusen. Jeder Port hat eine
+  frei wählbare Nummer, für PaxNet und den Monitor dieselbe, und ein Kanal kann nur
   für PaxNet da sein, nicht für Paxon. PaxNet ist aus, bis du es dort einschaltest; solange es
   läuft, läuft Paxon auch ohne Fenster weiter. Du selbst besuchst ihn über den Kanal „PaxNet“ im
-  Connect-Dialog; Ansicht › PaxNet zeigt seine
+  Connect-Dialog; Ansicht › PaxNet-Status zeigt seine
   Nachbarn, Ziele und Verbindungen. Einer je Core; ein Core auf einem anderen Rechner
   braucht ebenfalls eine Version, die ihn kennt.
 * **Soundmodem** (neu): die Soundkarte als Modem,
@@ -461,6 +473,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme, das Journal der Konsolen |
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
+| `crates/convers` | Der Convers von PaxNet: Benutzer, Kanäle und das Protokoll zwischen den Servern (reine Logik, ohne I/O) |
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
 | `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |

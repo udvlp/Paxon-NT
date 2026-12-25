@@ -61,6 +61,11 @@ pub mod id {
     pub const SEARCH_LABEL: &str = "search_label";
     pub const SEARCH: &str = "search";
     pub const SEARCH_HINT: &str = "search_hint";
+    pub const CONVERS_PAGE: &str = "convers_page";
+    pub const CONVERS_HINT: &str = "convers_hint";
+    pub const CONVERS_LINKS_LABEL: &str = "convers_links_label";
+    pub const CONVERS_LINKS: &str = "convers_links";
+    pub const CONVERS_LINKS_HINT: &str = "convers_links_hint";
     pub const TEXTS_PAGE: &str = "texts_page";
     pub const GREETING_LABEL: &str = "greeting_label";
     pub const GREETING: &str = "greeting";
@@ -191,11 +196,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .children([
                         head(id::NUMBER_LABEL, t::NUMBER_LABEL, id::NUMBER).at(10, 23, 110, 13),
                         edit(id::NUMBER).numbers().at(125, 19, 40, 21).tab(0),
-                        check(id::USERS, tr(t::USERS)).at(10, 46, 210, 17).tab(1),
-                        check(id::ONLY, tr(t::ONLY)).at(10, 67, 210, 17).tab(2),
-                        check(id::FIND, tr(t::FIND)).at(225, 21, 240, 17).tab(3),
-                        check(id::NETROM, tr(t::NETROM)).at(225, 46, 240, 17).tab(4),
-                        check(id::DAMA, tr(t::DAMA)).at(225, 67, 240, 17).tab(5),
+                        check(id::USERS, tr(t::USERS)).at(10, 44, 211, 17).tab(1),
+                        check(id::ONLY, tr(t::ONLY)).at(10, 67, 211, 17).tab(2),
+                        check(id::FIND, tr(t::FIND)).at(223, 21, 246, 17).tab(3),
+                        check(id::NETROM, tr(t::NETROM)).at(223, 44, 246, 17).tab(4),
+                        check(id::DAMA, tr(t::DAMA)).at(223, 67, 246, 17).tab(5),
                     ]),
                 head(id::SHARED_LABEL, t::SHARED_LABEL, id::SHARED).at(12, 305, WIDTH, 13),
                 bars(id::SHARED, ScrollBars::Vertical).at(12, 324, WIDTH, 41).tab(2),
@@ -236,6 +241,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 head(id::SEARCH_LABEL, t::SEARCH_LABEL, id::SEARCH).at(12, 180, WIDTH, 13),
                 memo(id::SEARCH).at(12, 199, WIDTH, 120).tab(2),
                 hint(id::SEARCH_HINT, t::SEARCH_HINT).at(12, 327, WIDTH, 34),
+            ]),
+            tab_page(id::CONVERS_PAGE, tr(t::CONVERS_PAGE)).children([
+                hint(id::CONVERS_HINT, t::CONVERS_HINT).at(12, 12, WIDTH, 48),
+                head(id::CONVERS_LINKS_LABEL, t::CONVERS_LINKS_LABEL, id::CONVERS_LINKS)
+                    .at(12, 70, WIDTH, 13),
+                memo(id::CONVERS_LINKS).at(12, 89, WIDTH, 204).tab(0),
+                hint(id::CONVERS_LINKS_HINT, t::CONVERS_LINKS_HINT).at(12, 303, WIDTH, 60),
             ]),
             tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).children(texts.into_iter().flatten()),
             tab_page(id::BEACONS_PAGE, tr(t::BEACONS_PAGE)).children([

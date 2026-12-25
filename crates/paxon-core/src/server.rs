@@ -327,6 +327,11 @@ enum Msg {
     PushGone {
         token: String,
     },
+    /// The sysop `by` of the node has changed devices ([`ServerHandle::devices_changed`]).
+    DevicesChanged {
+        by: String,
+        devices: Vec<(paxcore::PortId, config::DeviceKind)>,
+    },
     /// An update request for a window of this computer ([`crate::upgrade::by_window`]):
     /// `reply`, whether one has it.
     UpdateProgram {
@@ -393,6 +398,12 @@ impl ServerHandle {
     /// The push service no longer knows the device `token`: no more notifications for it.
     pub fn push_gone(&self, token: String) {
         let _ = self.tx.send(Msg::PushGone { token });
+    }
+
+    /// The core runs with these settings of devices, changed by the sysop `by` of its node at
+    /// the prompt: they go into the settings file and to the clients.
+    pub fn devices_changed(&self, by: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
+        let _ = self.tx.send(Msg::DevicesChanged { by: by.to_string(), devices });
     }
 }
 
@@ -728,6 +739,23 @@ impl Server {
                     }
                     continue;
                 }
+                Msg::DevicesChanged { by, devices } => {
+                    let Some(p) = settings.as_deref() else { continue };
+                    match write_devices(p, devices, device_numbers.as_deref()) {
+                        Ok(settings) => {
+                            changed_by = Some(by);
+                            accepted = None;
+                            let e = Event::CoreSettingsChanged {
+                                settings,
+                                device_numbers: device_numbers.clone(),
+                            };
+                            // (no client has the number 0: all are told)
+                            tell_others(e, 0, &mut clients, &mut seq, &mut kept);
+                        }
+                        Err(e) => log::error(format_args!("settings not written: {e}")),
+                    }
+                    continue;
+                }
                 Msg::UpdateProgram { version, by, reply } => {
                     let event = Event::UpdateProgram { version, by };
                     let window = clients
@@ -949,6 +977,8 @@ impl Server {
                                     tell_others(e, id, &mut clients, &mut seq, &mut kept);
                                 }
                                 if let Ok(c) = Config::load_core_tolerant(p) {
+                                    let numbers = device_numbers.as_deref();
+                                    core.devices_written(by_port(&c.value.devices, numbers));
                                     // the texts to stations in the language now set
                                     if let Some(l) =
                                         i18n::Language::from_code(&c.value.general.language)
@@ -1129,6 +1159,48 @@ fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
     // (written also unchanged: a file of before is split then)
     new.value.save_core(path).map_err(fail)?;
     Ok(changed)
+}
+
+/// The devices of the settings with their ports; `numbers`: the port of each (None: its place).
+fn by_port(
+    devices: &[config::Device],
+    numbers: Option<&[Option<paxcore::PortId>]>,
+) -> Vec<(paxcore::PortId, config::DeviceKind)> {
+    let port = |i: usize| match numbers {
+        Some(n) => n.get(i).copied().flatten(),
+        None => Some(paxcore::PortId(i as u32)),
+    };
+    let devices = devices.iter().enumerate();
+    devices.filter_map(|(i, d)| Some((port(i)?, d.kind.clone()))).collect()
+}
+
+/// Devices with other settings into the settings file `path`, by their ports; `numbers`: the
+/// port of each device there (None: its place). The settings as they are then.
+fn write_devices(
+    path: &Path,
+    devices: Vec<(paxcore::PortId, config::DeviceKind)>,
+    numbers: Option<&[Option<paxcore::PortId>]>,
+) -> Result<String, String> {
+    let now = Config::load_core_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut new = now.value;
+    for (port, kind) in devices {
+        let i = match numbers {
+            Some(n) => n.iter().position(|p| *p == Some(port)),
+            None => Some(port.0 as usize),
+        };
+        let device = i.and_then(|i| new.devices.get_mut(i));
+        // (the list may have changed since: only a device of the same kind)
+        let same = |d: &&mut config::Device| {
+            std::mem::discriminant(&d.kind) == std::mem::discriminant(&kind)
+        };
+        match device.filter(same) {
+            Some(d) => d.kind = kind,
+            None => return Err(format!("no such device: {}", port.0)),
+        }
+    }
+    let text = new.settings_toml().map_err(|e| e.to_string())?;
+    write_settings(path, &text)?;
+    read_settings(path)
 }
 
 /// Gives `e` to the client `id` alone.
