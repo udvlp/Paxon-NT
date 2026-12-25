@@ -18,7 +18,7 @@ use widgets::window::{Context, Flow, FormId};
 use crate::forms::core_connection::{self as form, id};
 use crate::link::{ConnectError, CoreChoice, Favorite, Favorites, Tried, default_label};
 use i18n::form::core_connection as t;
-use paxon_core::access::Access;
+use paxon_link::access::Access;
 
 use super::App;
 use super::dialogs::Dialog;
@@ -75,7 +75,7 @@ fn problem(choice: &CoreChoice) -> Option<i18n::Id> {
         .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|p| p > 0));
     if !valid && !(address.is_empty() && !relay.is_empty()) {
         Some(t::BAD_ADDRESS)
-    } else if !relay.is_empty() && paxon_core::relay::client::parse_url(relay).is_err() {
+    } else if !relay.is_empty() && paxon_link::relay::client::parse_url(relay).is_err() {
         Some(t::BAD_RELAY)
     } else if !relay.is_empty() && choice.relay().is_none() {
         Some(t::BAD_CORE)
@@ -121,7 +121,7 @@ fn empty(choice: &CoreChoice) -> bool {
 fn holds(choice: &CoreChoice) -> String {
     let mut parts = Vec::new();
     if !choice.address.is_empty() {
-        let at = paxon_core::transport::shown(&choice.address);
+        let at = paxon_link::transport::shown(&choice.address);
         parts.push(i18n::tr!(t::HOLDS_ADDRESS, &at));
     }
     if !choice.relay.is_empty() {
@@ -375,7 +375,7 @@ fn access_of_picture(path: &std::path::Path) -> Result<String, String> {
         let c = picture.pixels[y * w + x].unwrap_or(widgets::color::Rgb::new(255, 255, 255));
         ((u32::from(c.r()) * 30 + u32::from(c.g()) * 59 + u32::from(c.b()) * 11) / 100) as u8
     };
-    paxon_core::access::read_qr(w, h, grey).ok_or_else(|| t::NO_QR.text().to_string())
+    paxon_link::access::read_qr(w, h, grey).ok_or_else(|| t::NO_QR.text().to_string())
 }
 
 impl App {

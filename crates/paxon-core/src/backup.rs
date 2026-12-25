@@ -26,12 +26,12 @@ use serde::{Deserialize, Serialize};
 use stationdb::StationDatabase;
 
 use crate::archive;
-use crate::folder::FolderLock;
-use crate::link::Favorites;
-use crate::relay::key::identity_path;
 use paxon_base::paths::{clients_path, sibling, text_buffers};
 use paxon_base::private::{open_private, write_private};
 use paxon_base::{log, version};
+use paxon_link::folder::FolderLock;
+use paxon_link::link::Favorites;
+use paxon_link::relay::key::identity_path;
 
 /// The format of the backups; one of a newer format is not read.
 const FORMAT: u32 = 1;

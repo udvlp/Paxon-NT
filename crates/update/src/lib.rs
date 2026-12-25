@@ -15,7 +15,7 @@
 //!   so that one update replaces both: the installer stops the core's service or waits for the
 //!   core the window started, an AppImage and the app are replaced as a whole.
 //! - The Linux packages are installed by the package manager, which `paxon-core` runs with the
-//!   rights for it (`paxon_core::packages`, `paxon_system::upgrade`, over [`download_files`]).
+//!   rights for it (`paxon_link::packages`, `paxon_system::upgrade`, over [`download_files`]).
 //! - Elsewhere (zip, tar.gz, a folder Paxon NT may not write to) the release page has to do.
 
 use std::fs;

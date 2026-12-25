@@ -27,9 +27,9 @@ struct FavoritesDialog {
 /// How a favourite is reached, as the list shows it.
 fn reached(f: &Favorite) -> String {
     match (f.address.trim(), f.relay.trim()) {
-        (a, "") => paxon_core::transport::shown(a),
+        (a, "") => paxon_link::transport::shown(a),
         ("", r) => r.to_string(),
-        (a, r) => format!("{}, {r}", paxon_core::transport::shown(a)),
+        (a, r) => format!("{}, {r}", paxon_link::transport::shown(a)),
     }
 }
 

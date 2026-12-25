@@ -1,5 +1,5 @@
 //! The core's server: clients connect with a WebSocket ([`proto`], directly or through a relay,
-//! [`crate::transport`]), each with a thread that reads its
+//! [`paxon_link::transport`]), each with a thread that reads its
 //! commands and one that writes its events; the core runs in its own thread as in the window.
 //! One loop in the calling thread passes commands to the core and events to the clients:
 //!
@@ -30,14 +30,16 @@ use crate::dialect::{Current, Dialect};
 use config::Config;
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
 use proto::stream::{self, Accepted, Incoming};
-use proto::ws::{self, WsReader};
+use proto::ws;
 use proto::{Hello, ToClient, ToCore};
 
-use crate::clients::Keys;
 use crate::network::{Network, Spawn};
 use crate::push::Push;
-use crate::transport::{Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport, listen_address};
 use paxon_base::log;
+use paxon_link::clients::Keys;
+use paxon_link::transport::{
+    Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Timed, Transport, listen_address,
+};
 
 /// Failed handshakes of an address after which it is blocked for [`Times::block`].
 pub const STRIKES: u32 = 5;
@@ -101,17 +103,13 @@ impl Deadline {
     fn new(stream: TcpStream, limit: Duration) -> Deadline {
         Deadline { stream, until: std::cell::Cell::new(Some(Instant::now() + limit)) }
     }
+}
 
+impl Timed for Deadline {
     /// No deadline from now; reads wait at most `timeout`.
     fn lift(&self, timeout: Duration) {
         self.until.set(None);
         let _ = self.stream.set_read_timeout(Some(timeout));
-    }
-}
-
-impl Reader for WsReader<Deadline> {
-    fn lift(&self, timeout: Duration) {
-        self.get_ref().lift(timeout);
     }
 }
 
@@ -685,8 +683,8 @@ impl Server {
                     log::info(format_args!("client \"{}\" connected", client.name));
                     // when it connected last, for the list of the clients
                     if let Some(p) = &keys_file
-                        && client.key != crate::clients::LOCAL
-                        && let Err(e) = crate::clients::seen(p, &client.key)
+                        && client.key != paxon_link::clients::LOCAL
+                        && let Err(e) = paxon_link::clients::seen(p, &client.key)
                     {
                         log::error(format_args!("{}: {e}", p.display()));
                     }
@@ -751,7 +749,7 @@ impl Server {
                     let event = Event::UpdateProgram { version, by };
                     let window = clients
                         .values()
-                        .find(|c| c.key == crate::clients::LOCAL && event.known_by(&c.knows));
+                        .find(|c| c.key == paxon_link::clients::LOCAL && event.known_by(&c.knows));
                     let sent = window.is_some_and(|c| {
                         c.out.try_send(ToClient::Event { seq: 0, event: event.clone() }).is_ok()
                     });
@@ -822,7 +820,7 @@ impl Server {
                 } => {
                     let Some(c) = clients.get(&id) else { continue };
                     let answer = match &keys_file {
-                        Some(p) => crate::clients::manage(p, &c.key, &command),
+                        Some(p) => paxon_link::clients::manage(p, &c.key, &command),
                         None => None,
                     };
                     let mut answer = answer.unwrap_or_else(|| Event::Clients {
@@ -839,7 +837,7 @@ impl Server {
                         for l in listed {
                             l.connected = clients
                                 .values()
-                                .any(|c| crate::clients::same_name(&c.key, &l.name));
+                                .any(|c| paxon_link::clients::same_name(&c.key, &l.name));
                         }
                     }
                     if let (
@@ -855,7 +853,9 @@ impl Server {
                         // (the asker gets its answer)
                         let gone: Vec<u64> = clients
                             .iter()
-                            .filter(|(k, g)| crate::clients::same_name(&g.key, name) && **k != id)
+                            .filter(|(k, g)| {
+                                paxon_link::clients::same_name(&g.key, name) && **k != id
+                            })
                             .map(|(k, _)| *k)
                             .collect();
                         for g in gone.iter().filter_map(|k| clients.remove(k)) {
@@ -1081,7 +1081,7 @@ impl Server {
                 ended |= matches!(e, Event::Stopped { .. });
                 if let Some(p) = &mut push {
                     let here = |key: &str| {
-                        clients.values().any(|c| crate::clients::same_name(&c.key, key))
+                        clients.values().any(|c| paxon_link::clients::same_name(&c.key, key))
                     };
                     p.take(&e, here, Instant::now());
                 }
@@ -1386,7 +1386,7 @@ fn serve_client(
     let accepted = stream::accept(
         reader,
         writer,
-        |name| if name == crate::clients::LOCAL && !local { None } else { keys(name) },
+        |name| if name == paxon_link::clients::LOCAL && !local { None } else { keys(name) },
         hello,
         PREV,
     );
@@ -1530,7 +1530,7 @@ mod tests {
 
     use paxcore::{CoreHandle, Settings};
     use proto::Key;
-    use proto::ws::WsWriter;
+    use proto::ws::{WsReader, WsWriter};
     use serde::{Deserialize, Serialize};
 
     use super::*;
@@ -1933,13 +1933,14 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         let key = Key::from_bytes([6; 32]);
         let k = key.clone();
-        let keys: Keys = Arc::new(move |name| (name == crate::clients::LOCAL).then(|| k.clone()));
+        let keys: Keys =
+            Arc::new(move |name| (name == paxon_link::clients::LOCAL).then(|| k.clone()));
         let server = Server::new(listener, keys, Hello::default());
         let handle = server.handle();
         let core = Box::new(Flood(Arc::new(Mutex::new(Vec::new()))));
         let run = thread::spawn(move || server.run(core));
         let (_s, r, w) = ws(addr);
-        let local = (crate::clients::LOCAL, &key);
+        let local = (paxon_link::clients::LOCAL, &key);
         let c = stream::connect(r, w, proto::Role::Desktop, local, &Hello::default());
         assert!(c.is_ok(), "{ip}: {:?}", c.err());
         drop(c);
@@ -1971,9 +1972,9 @@ mod tests {
         };
         // a client on another computer and an older window: no one to hand it to
         let _other = join("laptop", &knows);
-        let _older = join(crate::clients::LOCAL, &Hello::default());
+        let _older = join(paxon_link::clients::LOCAL, &Hello::default());
         assert!(!to_window(&handle.tx, "4.0.5000", "laptop@192.0.2.1:5"));
-        let (_s, mut window) = join(crate::clients::LOCAL, &knows);
+        let (_s, mut window) = join(paxon_link::clients::LOCAL, &knows);
         assert!(to_window(&handle.tx, "4.0.5000", "laptop@192.0.2.1:5"));
         let got = loop {
             if let ToClient::Event { event: Event::UpdateProgram { version, by }, .. } =

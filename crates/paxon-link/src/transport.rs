@@ -3,6 +3,7 @@
 //! ([`proto::wire`]). The core's server and the client's link run the protocol on it the same
 //! whichever way it came.
 
+use std::io::Read;
 use std::net::{Shutdown, TcpStream};
 use std::sync::Arc;
 use std::time::Duration;
@@ -44,10 +45,21 @@ impl Close for TcpStream {
     }
 }
 
-/// A WebSocket read from a TCP stream.
-impl Reader for WsReader<TcpStream> {
+/// What a WebSocket is read from, with the times of its reads.
+pub trait Timed: Read + Send {
+    /// [`Reader::lift`].
+    fn lift(&self, timeout: Duration);
+}
+
+impl Timed for TcpStream {
     fn lift(&self, timeout: Duration) {
-        let _ = self.get_ref().set_read_timeout(Some(timeout));
+        let _ = self.set_read_timeout(Some(timeout));
+    }
+}
+
+impl<R: Timed> Reader for WsReader<R> {
+    fn lift(&self, timeout: Duration) {
+        self.get_ref().lift(timeout);
     }
 }
 

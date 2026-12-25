@@ -210,7 +210,7 @@ fn computers_are_allowed_and_blocked_through_the_core() {
     // its access line as a QR code and as text
     assert!(code(&mut r) > 1);
     let line = ui::text(r.root(w), allow::LINE);
-    let a = paxon_core::access::Access::parse(&line).unwrap();
+    let a = paxon_link::access::Access::parse(&line).unwrap();
     assert_eq!(a.name, "phone");
     let (url, core) = a.relay.unwrap();
     assert_eq!((url.as_str(), core.to_string().as_str()), ("wss://relay.example.org", CORE));

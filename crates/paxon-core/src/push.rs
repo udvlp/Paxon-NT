@@ -25,9 +25,9 @@ use proto::Key;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
 
-use crate::clients::{Keys, LOCAL, same_name};
 use paxon_base::log;
 use paxon_base::paths::sibling;
+use paxon_link::clients::{Keys, LOCAL, same_name};
 
 /// How long text is collected before the first notification of it.
 const COLLECT: Duration = Duration::from_secs(2);

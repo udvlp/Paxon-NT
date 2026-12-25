@@ -20,26 +20,26 @@
 //! `--install-service`) see [`paxon_system::service`]. `--apply-update FILE` is the update
 //! helper's ([`paxon_system::upgrade`]), run as root or LocalSystem; `--install-update-helper`
 //! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
-//! a window of the Linux packages ([`crate::packages`]).
+//! a window of the Linux packages ([`paxon_link::packages`]).
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use crate::clients::{self, Clients, LOCAL};
-use crate::folder::FolderLock;
-use crate::lock::{self as core_lock, CoreLock};
 use crate::network::Network;
-use crate::relay::client::parse_url;
 use crate::relay::core::{Outbox, RelayLink, RelayParts};
-use crate::relay::key::identity;
 use crate::server::{Alone, Server};
-use crate::transport::listen_address;
 use config::Config;
 use paxon_base::paths::clients_path;
 use paxon_base::{log, version};
 use paxon_engine::{core_link, host, setup};
+use paxon_link::clients::{self, Clients, LOCAL};
+use paxon_link::folder::FolderLock;
+use paxon_link::lock::{self as core_lock, CoreLock};
+use paxon_link::relay::client::parse_url;
+use paxon_link::relay::key::identity;
+use paxon_link::transport::listen_address;
 use paxon_system::service::{self, Manage, Scope};
 use paxon_system::session;
 use proto::Hello;
@@ -252,11 +252,11 @@ pub fn exit_code() -> u8 {
         return FAILURE;
     }
     if args.step_aside {
-        return said(crate::aside::step_aside(&path));
+        return said(paxon_link::aside::step_aside(&path));
     }
     if args.come_back {
         let program = std::env::current_exe().map_err(|e| e.to_string());
-        return said(program.and_then(|p| crate::aside::come_back(&p, &path)));
+        return said(program.and_then(|p| paxon_link::aside::come_back(&p, &path)));
     }
     if args.backup.is_some() || args.restore.is_some() || args.diagnosis.is_some() {
         return said(backup(&args, &path));
@@ -272,9 +272,12 @@ pub fn exit_code() -> u8 {
         service::run_as(args.service, move || run(&args, path))
     };
     if let (Err(e), Some(settings)) = (&result, &told)
-        && !crate::failed::path(settings).exists()
+        && !paxon_link::failed::path(settings).exists()
     {
-        crate::failed::write(settings, &crate::failed::StartFailure::Other { error: e.clone() });
+        paxon_link::failed::write(
+            settings,
+            &paxon_link::failed::StartFailure::Other { error: e.clone() },
+        );
     }
     match result {
         // replaced by a newer version: the service starts that, else the core itself
@@ -355,10 +358,10 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
         let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
         c.save(&path).map_err(fail)?;
         println!("key of client \"{name}\":\n{}", key.to_text());
-        let line = crate::access::of(settings, name, &key).to_line();
+        let line = paxon_link::access::of(settings, name, &key).to_line();
         println!("access line (the key in it: give it to this client only):\n{line}");
         if args.qr {
-            match crate::access::Qr::of(&line) {
+            match paxon_link::access::Qr::of(&line) {
                 Some(qr) => print!("{}", qr.to_text()),
                 None => println!("(too long for a QR code)"),
             }
@@ -481,7 +484,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let _folder = FolderLock::take(&path).map_err(|e| {
         let text = e.to_string();
         if args.with_clients {
-            crate::failed::write(&path, &e.into());
+            paxon_link::failed::write(&path, &e.into());
         }
         text
     })?;
@@ -509,7 +512,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
-    let name = crate::link::computer_name();
+    let name = paxon_link::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     // the notifications for clients that are not connected go through the relay
     let outbox = Outbox::default();

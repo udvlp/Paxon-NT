@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 
 use paxcore::{Command, Event, RequestId};
 use paxon_base::paths::clients_path;
-use paxon_core::clients::Clients;
-use paxon_core::{lock, relay};
+use paxon_link::clients::Clients;
+use paxon_link::lock;
+use paxon_link::relay;
 use paxon_relay::server::{Limits, Settings, spawn};
 use proto::stream::connect;
 use proto::{Hello, Key, Role, ToClient, ToCore};
@@ -123,9 +124,9 @@ fn the_window_runs_on_a_core_behind_the_relay() {
     );
     until("started", || lock::running(&s));
     let id = until("a core ID", || relay::key::core_id(&s));
-    let line = paxon_core::access::of(&s, "laptop", &key).to_line();
-    let choice = paxon_core::link::CoreChoice::from_access(
-        &paxon_core::access::Access::parse(&line).unwrap(),
+    let line = paxon_link::access::of(&s, "laptop", &key).to_line();
+    let choice = paxon_link::link::CoreChoice::from_access(
+        &paxon_link::access::Access::parse(&line).unwrap(),
     );
     assert_eq!(choice.relay(), Some((url.clone(), id)));
     let link = until("logged in at the relay", || choice.connect(std::sync::Arc::new(|| {})).ok());
@@ -133,7 +134,7 @@ fn the_window_runs_on_a_core_behind_the_relay() {
     assert!(state.address.starts_with("relay 127.0.0.1:"), "{}", state.address);
     assert!(!state.local);
     // (asked again now and then: a command sent while the connection is down is lost)
-    let snapshot = |link: &paxon_core::link::RemoteLink, request: u32| {
+    let snapshot = |link: &paxon_link::link::RemoteLink, request: u32| {
         let mut tries = 0;
         until("a snapshot", || {
             if tries % 20 == 0 {

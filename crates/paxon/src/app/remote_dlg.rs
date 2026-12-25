@@ -132,7 +132,7 @@ impl Dialog for AllowDialog {
 }
 
 /// The picture of `qr`: one pixel a module, black on white, with the quiet zone.
-fn qr_picture(qr: &paxon_core::access::Qr) -> widgets::glyph::Glyph {
+fn qr_picture(qr: &paxon_link::access::Qr) -> widgets::glyph::Glyph {
     use widgets::color::Rgb;
     let quiet = 4;
     let size = qr.width + 2 * quiet;
@@ -186,8 +186,8 @@ fn listen_of(root: &Control) -> String {
 
 /// Whether the address `listen` and the relay `relay` are the usual ones (shown without More).
 fn usual(listen: &str, relay: &str) -> bool {
-    let listen = paxon_core::transport::listen_address(listen);
-    (listen.is_empty() || listen == paxon_core::transport::listen_address(ALL_NETWORKS))
+    let listen = paxon_link::transport::listen_address(listen);
+    (listen.is_empty() || listen == paxon_link::transport::listen_address(ALL_NETWORKS))
         && (relay.is_empty() || relay == DEFAULT_RELAY)
 }
 
@@ -211,7 +211,7 @@ fn privacy_url(lang: i18n::Language) -> &'static str {
 /// Whether the dialog `root` has the public relay turned on.
 fn public_relay(root: &Control) -> bool {
     relay_of(root)
-        .and_then(|url| paxon_core::relay::client::parse_url(&url).ok())
+        .and_then(|url| paxon_link::relay::client::parse_url(&url).ok())
         .is_some_and(|u| u.host.eq_ignore_ascii_case(PUBLIC_RELAY_HOST))
 }
 
@@ -221,7 +221,7 @@ fn relay_of(root: &Control) -> Option<String> {
         return Some(String::new());
     }
     let url = ui::text(root, id::RELAY_URL).trim().to_string();
-    paxon_core::relay::client::parse_url(&url).is_ok().then_some(url)
+    paxon_link::relay::client::parse_url(&url).is_ok().then_some(url)
 }
 
 /// What the core says of its relay link.
@@ -241,7 +241,7 @@ impl RemoteDialog {
     /// How other computers reach the core in the network, as far as the dialog `root` is
     /// concerned (nothing for this computer only).
     fn reach_text(&self, root: &Control) -> String {
-        use paxon_core::transport::listen_address;
+        use paxon_link::transport::listen_address;
         if let Some(r) = self.reach.as_ref().filter(|r| r.fixed) {
             return i18n::tr!(t::REACH_FIXED, &r.listen);
         }
@@ -601,14 +601,14 @@ impl App {
             d.relay_info = relay;
         }
         // the line for the new computer: with the relay if the core is logged in at one
-        let line = key.as_deref().and_then(paxon_core::access::Key::from_text).and_then(|k| {
+        let line = key.as_deref().and_then(paxon_link::access::Key::from_text).and_then(|k| {
             let name = adding.clone()?;
             let relay = d.relay_info.as_ref().filter(|r| !r.url.is_empty()).and_then(|r| {
                 let core = r.core_id.parse().ok()?;
                 Some((r.url.clone(), core))
             });
             let key = k.to_text().replace('-', "");
-            Some(paxon_core::access::Access { name, key, relay, address: None }.to_line())
+            Some(paxon_link::access::Access { name, key, relay, address: None }.to_line())
         });
         // a failed change: said in the window that asked for it
         let note = if error.is_empty() || adding.is_some() {
@@ -632,7 +632,7 @@ impl App {
         let Some(root) = cx.get(form) else { return };
         match &line {
             Some(line) => {
-                if let Some(code) = paxon_core::access::Qr::of(line)
+                if let Some(code) = paxon_link::access::Qr::of(line)
                     && let Some(c) = root.find_mut(a::IMAGE)
                 {
                     c.set_picture(Some(std::sync::Arc::new(qr_picture(&code).into())));

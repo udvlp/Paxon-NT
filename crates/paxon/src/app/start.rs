@@ -207,7 +207,7 @@ impl App {
         if cfg!(windows)
             && self.ui.updates.installing
             && let Some(p) = &self.config_path
-            && let Err(e) = paxon_core::aside::step_aside(p)
+            && let Err(e) = paxon_link::aside::step_aside(p)
         {
             crate::log::error(format_args!("the core for the update: {e}"));
         }

@@ -92,7 +92,7 @@ impl App {
         use paxon_system::service::{self, Scope};
         let Some(settings) = &self.config_path else { return false };
         self.link.as_ref().is_none_or(|l| l.local)
-            && (paxon_core::link::service_settings(settings).is_none()
+            && (paxon_link::link::service_settings(settings).is_none()
                 || !service::installed(Scope::System))
     }
 

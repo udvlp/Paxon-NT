@@ -342,7 +342,7 @@ struct Unreached {
 }
 
 /// The answer of the core on another computer asked to update itself.
-type UpdateAnswer = Result<(proto::upgrade::Answer, String), paxon_core::link::UpdateRequestError>;
+type UpdateAnswer = Result<(proto::upgrade::Answer, String), paxon_link::link::UpdateRequestError>;
 
 /// Why the core on another computer chosen in the core switcher is not worked with at the
 /// start.
@@ -659,7 +659,7 @@ impl Program<'_> {
                 let request = move || {
                     let answer = match choice {
                         Some(c) => c.request_update(&version),
-                        None => Err(paxon_core::link::UpdateRequestError::Failed(
+                        None => Err(paxon_link::link::UpdateRequestError::Failed(
                             "no core on another computer".into(),
                         )),
                     };
@@ -725,13 +725,13 @@ impl Program<'_> {
         // the local core ended for the update that started this window: again as before, unless
         // the window is on it now
         if let Some(settings) = file.as_deref().filter(|_| !self.second)
-            && paxon_core::aside::take_note(settings)
+            && paxon_link::aside::take_note(settings)
             && core.link_state().is_some_and(|l| !l.local)
             && let Some(program) = crate::link::core_program()
         {
             let settings = settings.to_path_buf();
             std::thread::spawn(move || {
-                if let Err(e) = paxon_core::aside::come_back(&program, &settings) {
+                if let Err(e) = paxon_link::aside::come_back(&program, &settings) {
                     crate::log::error(format_args!("the core of this computer: {e}"));
                 }
             });
@@ -1277,7 +1277,7 @@ fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
                 (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Page, Quit])
             }
         }
-        NoCore::Failed(ConnectError::Start(paxon_core::failed::StartFailure::FolderTaken {
+        NoCore::Failed(ConnectError::Start(paxon_link::failed::StartFailure::FolderTaken {
             folder,
             settings,
             pid,
@@ -1459,7 +1459,7 @@ mod tests {
     #[test]
     fn a_failed_start_offers_help_by_its_kind() {
         use HelpButton::{Log, Page, Quit, Retry, Update};
-        use paxon_core::failed::StartFailure;
+        use paxon_link::failed::StartFailure;
         i18n::isolate_thread();
         i18n::set_language(i18n::Language::English);
         let (text, buttons) = help(&NoCore::Missing("/opt/paxon/paxon-core".into()), true);

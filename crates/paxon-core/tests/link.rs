@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use paxcore::PortId;
 use paxcore::testing::ch;
 use paxcore::{Command, ConnStatus, CoreLink, Event, RequestId};
-use paxon_core::link::{RemoteLink, connect_local};
-use paxon_core::lock;
+use paxon_link::link::{RemoteLink, connect_local};
+use paxon_link::lock;
 
 use ports::free_port;
 
@@ -252,7 +252,7 @@ fn the_own_core_gives_way_to_the_service() {
     let mut w = Window::open_with(&own, Some(&service));
     assert!(lock::running(&own).is_some());
     w.link().wait_for_service(true);
-    paxon_core::link::end_core(&own).unwrap();
+    paxon_link::link::end_core(&own).unwrap();
     assert!(lock::running(&own).is_none());
     std::thread::sleep(Duration::from_millis(1500));
     assert!(lock::running(&own).is_none(), "no core of its own meanwhile");
@@ -353,7 +353,7 @@ fn the_window_runs_on_a_core_of_its_own_which_keeps_its_links() {
 /// afterwards, also without a window; one that does not run leaves nothing to take up.
 #[test]
 fn a_core_steps_aside_for_an_update_and_comes_back() {
-    use paxon_core::aside;
+    use paxon_link::aside;
     short_linger();
     let dir = tempfile::tempdir().unwrap();
     let s = settings(&dir.path().join("U"), "TEST9", free_port(), free_port());
@@ -386,7 +386,7 @@ fn a_core_steps_aside_for_an_update_and_comes_back() {
 /// kept, for the window started again to start the new one.
 #[test]
 fn a_core_makes_way_after_an_update_of_the_packages() {
-    use paxon_core::{aside, packages};
+    use paxon_link::{aside, packages};
     short_linger();
     let dir = tempfile::tempdir().unwrap();
     let s = settings(&dir.path().join("P"), "TEST9", free_port(), free_port());
@@ -405,7 +405,7 @@ fn a_core_makes_way_after_an_update_of_the_packages() {
 #[test]
 #[ignore]
 fn the_core_of_the_users_service_is_restarted() {
-    use paxon_core::{aside, packages};
+    use paxon_link::{aside, packages};
     use paxon_system::service;
     let systemctl = |args: &[&str]| {
         std::process::Command::new("systemctl").arg("--user").args(args).status().unwrap().success()
@@ -450,8 +450,8 @@ fn the_setup_ends_the_programs_of_its_folder_and_starts_them_again() {
     let mine = settings(&dir.path().join("my data"), "TEST9", free_port(), free_port());
     let other = settings(&dir.path().join("O"), "TEST8", free_port(), free_port());
     let _cores = Cores(vec![mine.clone(), other.clone()]);
-    paxon_core::aside::come_back(&copy, &mine).unwrap();
-    paxon_core::aside::come_back(program(), &other).unwrap();
+    paxon_link::aside::come_back(&copy, &mine).unwrap();
+    paxon_link::aside::come_back(program(), &other).unwrap();
     let pid = lock::running(&mine).expect("runs without a window").pid;
     let elsewhere = lock::running(&other).unwrap().pid;
     let close = || {
@@ -650,10 +650,10 @@ fn the_emergency_brake_stops_the_local_core() {
     let mut w = Window::open(&s);
     let info = lock::running(&s).unwrap();
     let wrong = lock::CoreInfo { key: proto::Key::from_bytes([1; 32]), ..info.clone() };
-    assert!(paxon_core::link::pull_brake(&wrong).is_err());
+    assert!(paxon_link::link::pull_brake(&wrong).is_err());
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(lock::running(&s).map(|i| i.pid), Some(info.pid));
-    paxon_core::link::pull_brake(&info).unwrap();
+    paxon_link::link::pull_brake(&info).unwrap();
     // one look at the lock: between two the core may end
     until("the core ended", || lock::running(&s).is_none_or(|i| i.pid != info.pid));
     // replaced by the core of the window that braked: the other windows connect again (CC-2)
@@ -950,7 +950,7 @@ fn an_older_window_leaves_the_devices_it_does_not_know() {
 
     let core = lock::running(&s).unwrap();
     let (_socket, r, wr) = proto::ws::dial(&core.address.to_string(), WAIT).unwrap();
-    let key = (paxon_core::clients::LOCAL, &core.key);
+    let key = (paxon_link::clients::LOCAL, &core.key);
     let old = proto::stream::connect(r, wr, Role::Desktop, key, &Hello::default()).unwrap();
     assert!(old.hello.knows.iter().any(|k| k == "device-agwpe"), "{:?}", old.hello.knows);
     let (mut sender, mut receiver) = (old.sender, old.receiver);
@@ -1042,7 +1042,7 @@ fn an_update_request_gets_the_cores_answer() {
     };
     let state = a.link().link_state().unwrap();
     assert_eq!(state.program, paxon_base::version::RELEASE);
-    let choice = paxon_core::link::CoreChoice {
+    let choice = paxon_link::link::CoreChoice {
         remote: true,
         address: state.address.clone(),
         name: "laptop".into(),
@@ -1055,7 +1055,7 @@ fn an_update_request_gets_the_cores_answer() {
     assert_eq!(proto::upgrade::Reason::of(&why), Some(proto::upgrade::Reason::ByHand), "{why}");
     let (answer, _) = choice.request_update(&update::current_version()).unwrap();
     assert_eq!(answer, Answer::NotNewer);
-    let stranger = paxon_core::link::CoreChoice {
+    let stranger = paxon_link::link::CoreChoice {
         key: proto::Key::from_bytes([5; 32]).to_text(),
         ..choice.clone()
     };

@@ -3,22 +3,13 @@
 //! from the configuration, the log; and the server that `paxon-core` runs for its clients.
 //! No windows: it runs headless.
 
-pub mod access;
 pub mod archive;
-pub mod aside;
 pub mod backup;
 pub mod cli;
-pub mod clients;
 pub mod dialect;
-pub mod failed;
 pub mod files;
-pub mod folder;
 pub mod hidden;
-pub mod link;
-pub mod lock;
 pub mod network;
-pub mod packages;
 pub mod push;
 pub mod relay;
 pub mod server;
-pub mod transport;

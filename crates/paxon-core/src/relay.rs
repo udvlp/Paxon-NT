@@ -1,6 +1,4 @@
-//! The way through a relay (`paxon-relay`): the core's link to it ([`core`]), a client's
-//! ([`client`]), and the key pair the core is known by there ([`key`]).
+//! The core's link to a relay (`paxon-relay`, [`core`]); a client's way through one is
+//! [`paxon_link::relay`].
 
-pub mod client;
 pub mod core;
-pub mod key;

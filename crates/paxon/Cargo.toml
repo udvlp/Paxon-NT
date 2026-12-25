@@ -25,6 +25,8 @@ paxon-base.workspace = true
 paxon-engine.workspace = true
 # the service, the end of the session, updates
 paxon-system.workspace = true
+# the link to the core, the clients' keys, the relay
+paxon-link.workspace = true
 # the core's side, also run as paxon-core
 paxon-core.workspace = true
 # the update request to a core on another computer (app/core_update.rs)

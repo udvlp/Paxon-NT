@@ -122,7 +122,7 @@ impl Network {
         if let Some((at, flag)) = self.on.take() {
             flag.store(true, Ordering::SeqCst);
             // wakes it to see it should end
-            let at = crate::lock::reachable(at);
+            let at = paxon_link::lock::reachable(at);
             std::thread::spawn(move || {
                 let _ = TcpStream::connect_timeout(&at, Duration::from_secs(1));
             });

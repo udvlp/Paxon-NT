@@ -453,7 +453,7 @@ fn the_access_line_is_read_from_a_qr_picture() {
 
     // the code as a 24-bit BMP, 4 pixels a module with a quiet zone of 4
     let line = format!("paxon://connect?name=laptop&key={}&address=pi%3A9453", "cd".repeat(32));
-    let qr = paxon_core::access::Qr::of(&line).unwrap();
+    let qr = paxon_link::access::Qr::of(&line).unwrap();
     let (scale, quiet) = (4, 4);
     let size = (qr.width + 2 * quiet) * scale;
     let row = (size * 3).div_ceil(4) * 4;
