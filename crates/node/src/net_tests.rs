@@ -32,6 +32,7 @@ fn node_config(name: &str, ports: u32) -> Config {
     Config {
         calls: vec![call(name)],
         version: "4.0.1".into(),
+        greeting: format!("- {name}").into_bytes(),
         program: "PaxNet1".into(),
         horizon: 3000,
         nodes_minutes: 5,
@@ -494,7 +495,7 @@ fn a_connect_to_an_ssid_of_a_neighbour_with_the_same_callsign() {
         assert_eq!((way.port, way.via), (Port(1), Vec::new()), "{to}");
         net.call(caller, &to.to_string(), "OE9MKV-12*");
         net.run(10_000);
-        assert!(net.stations[caller].text.contains("PaxNet V4.0.1 - OE9MKV"), "{to}");
+        assert!(net.stations[caller].text.contains("PaxNet 4.0.1 - OE9MKV"), "{to}");
         let end = net.stations[caller].link.unwrap();
         net.cut(end, Reason::Normal);
         net.stations[caller].text.clear();
@@ -532,7 +533,7 @@ fn a_mailbox_under_a_call_of_a_node_far_away() {
         net.call(caller, mailbox, "");
         net.run(30_000);
         let text = &net.stations[caller].text;
-        assert!(text.contains("PaxNet V4.0.1 - DB0CCC"), "{mailbox}: {text}");
+        assert!(text.contains("PaxNet 4.0.1 - DB0CCC"), "{mailbox}: {text}");
     }
 }
 
@@ -571,7 +572,7 @@ fn a_connect_through_flexnet() {
     assert_eq!((net.stations[far].link, net.links.len()), (None, 6), "only those between nodes");
     net.call(caller, "DB0DDD", "DB0AAA*");
     net.run(5000);
-    assert!(net.stations[caller].text.contains("PaxNet V4.0.1 - DB0DDD"));
+    assert!(net.stations[caller].text.contains("PaxNet 4.0.1 - DB0DDD"));
 }
 
 #[test]
@@ -642,7 +643,7 @@ fn a_connect_through_netrom() {
             assert!(nodes.contains(n), "{kind}: {nodes}");
         }
         let a = net.line(caller, "c node4", 20_000);
-        assert!(a.contains("PaxNet V4.0.1 - DB0DDD"), "{kind}: {a}");
+        assert!(a.contains("PaxNet 4.0.1 - DB0DDD"), "{kind}: {a}");
         let a = net.line(caller, "c 3:dl2bbb", 20_000);
         assert!(a.contains("*** connected to DL2BBB"), "{kind}: {a}");
         let long = "0123456789 ".repeat(1000);
@@ -662,7 +663,7 @@ fn a_connect_through_netrom() {
         assert!(net.nodes.iter().all(|n| n.circuits.is_empty()));
         // the neighbour as well: LinBPQ would not hear the station itself
         let a = net.line(caller, "c db0bbb", 20_000);
-        assert!(a.contains("PaxNet V4.0.1 - DB0BBB"), "{kind}: {a}");
+        assert!(a.contains("PaxNet 4.0.1 - DB0BBB"), "{kind}: {a}");
         assert!(!net.nodes[0].circuits.is_empty());
     }
 }

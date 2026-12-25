@@ -678,7 +678,7 @@ horizon-label = "&Horizon (1/10 s): destinations this far away and further are l
 search-label = "&Search ways for FIND: port [digipeaters]"
 search-hint = "One per line, e.g. “1 DB0DIG”. On these ways FIND calls for a station that no neighbour knows."
 texts-page = "Texts"
-greeting-label = "&Greeting (after the line with name and callsign)"
+greeting-label = "&Greeting (on the same line after PaxNet and version)"
 info-label = "Answer to &INFO"
 news-label = "Answer to &AKTUELL"
 help-label = "Answer to &HELP (empty = list of commands)"

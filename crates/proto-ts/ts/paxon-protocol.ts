@@ -1011,7 +1011,7 @@ export interface NodeSettings {
 	blocked?: string[];
 	/** Beacons: `minutes port destination [digipeaters] :text`, port "*" = all */
 	beacons?: string[];
-	/** Greeting after the line with the name of the node */
+	/** Greeting, on the same line after "PaxNet" and the version */
 	greeting?: string;
 	/** Answer to INFO */
 	info?: string;

@@ -890,7 +890,7 @@ mod tests {
         assert_eq!(masters(&line), [true, false]);
         line.connect("DB0NOD");
         line.net.advance(SEC * 10);
-        assert!(received(&line.caller.take_events()).contains("PaxNet V"));
+        assert!(received(&line.caller.take_events()).contains("PaxNet 4."));
         assert!(line.caller.with_core(|c| c.ports[0].frame().unwrap().engine.dama()));
         line.node.send(Command::RemovePort { port: NODE });
         line.net.settle();
@@ -1007,7 +1007,8 @@ mod tests {
                 }
                 let alias = if nets.is_empty() { String::new() } else { format!("N{}", i + 1) };
                 let nodes_minutes = 5;
-                let s = NodeSettings { links, alias, nodes_minutes, ..settings(name) };
+                let greeting = format!("- {name}");
+                let s = NodeSettings { links, alias, nodes_minutes, greeting, ..settings(name) };
                 add_node(&cores[i + 1], s);
             }
             net.advance(SEC * 60 * 30);
@@ -1276,7 +1277,7 @@ mod tests {
         let line = at_the_prompt();
         let hello = received(&line.caller.take_events());
         let version = env!("CARGO_PKG_VERSION");
-        assert!(hello.contains(&format!("PaxNet V{version} - DB0NOD")), "{hello}");
+        assert!(hello.contains(&format!("PaxNet {version} ")), "{hello}");
         assert!(typed(&line, &line.caller, "mh\n").contains("   2 DB0TST"));
         let parms = typed(&line, &line.caller, "p\n");
         assert!(
@@ -1349,7 +1350,7 @@ mod tests {
         // to the prompt on its own port
         connect(&line.node, NODE, "DL1OWN", "DB0NOD");
         line.net.advance(SEC);
-        assert!(received(&line.node.take_events()).contains("PaxNet V"));
+        assert!(received(&line.node.take_events()).contains("PaxNet 4."));
         let users = typed(&line, &line.node, "u\n");
         assert!(users.contains("   1 DG1FAZ") && users.contains("   - DL1OWN"), "{users}");
         assert!(typed(&line, &line.node, "c db0tst\n").contains("*** connected to DB0TST"));
@@ -1429,7 +1430,7 @@ mod tests {
             line.connect(mailbox);
             line.net.advance(SEC * 40);
             let text = received(&line.caller.take_events());
-            assert!(text.contains(" - DB0NOD\n") && text.contains("=>"), "{mailbox}: {text}");
+            assert!(text.contains("PaxNet 4.") && text.contains("=>"), "{mailbox}: {text}");
         }
     }
 

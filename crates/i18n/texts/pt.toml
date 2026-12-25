@@ -693,7 +693,7 @@ horizon-label = "&Horizonte (1/10 s): os destinos a esta distância ou mais são
 search-label = "Caminhos de &procura para FIND: porta [digipeaters]"
 search-hint = "Um por linha, p. ex. «1 DB0DIG». Por estes caminhos o FIND chama uma estação que nenhum vizinho conhece."
 texts-page = "Textos"
-greeting-label = "&Saudação (após a linha com nome e indicativo)"
+greeting-label = "&Saudação (na mesma linha, após PaxNet e a versão)"
 info-label = "Resposta a &INFO"
 news-label = "Resposta a &AKTUELL"
 help-label = "Resposta a &HELP (vazio = lista de comandos)"

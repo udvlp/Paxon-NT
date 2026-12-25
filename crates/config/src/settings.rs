@@ -1050,7 +1050,7 @@ pub struct NodeSettings {
     pub blocked: Vec<String>,
     /// Beacons: `minutes port destination [digipeaters] :text`, port "*" = all
     pub beacons: Vec<String>,
-    /// Greeting after the line with the name of the node
+    /// Greeting, on the same line after "PaxNet" and the version
     pub greeting: String,
     /// Answer to INFO
     pub info: String,

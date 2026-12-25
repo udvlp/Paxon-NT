@@ -725,7 +725,7 @@ horizon-label = "&Horizont (1/10 s): Ziele mit dieser Laufzeit und mehr entfalle
 search-label = "&Suchwege für FIND: Port [Digipeater]"
 search-hint = "Einer je Zeile, z. B. »1 DB0DIG«. Auf diesen Wegen ruft FIND nach einer Station, die kein Nachbar kennt."
 texts-page = "Texte"
-greeting-label = "&Begrüßung (nach der Zeile mit Namen und Rufzeichen)"
+greeting-label = "&Begrüßung (in derselben Zeile nach PaxNet und Version)"
 info-label = "Antwort auf &INFO"
 news-label = "Antwort auf &AKTUELL"
 help-label = "Antwort auf &HELP (leer = Liste der Befehle)"

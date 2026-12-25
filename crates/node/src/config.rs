@@ -24,7 +24,7 @@ pub struct Config {
     pub connects: u32,
     pub blocked: Vec<Rule>,
     pub beacons: Vec<Beacon>,
-    /// After the line with the name of the node.
+    /// Follows "PaxNet 4.0.4048 " on the same line.
     pub greeting: Vec<u8>,
     /// The answer to INFO.
     pub info: Vec<u8>,

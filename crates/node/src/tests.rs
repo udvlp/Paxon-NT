@@ -419,7 +419,7 @@ fn the_prompt() {
     let (link, a) = b.incoming(RADIO, "DB0NOD-1", CALLER, "DB0AAA");
     assert_eq!(a[0], Action::Accept { link });
     let a = b.room(link, 8);
-    assert_eq!(text(&a, link), "PaxNet V4.0.1 - DB0NOD\r\rWelcome\r\r=>");
+    assert_eq!(text(&a, link), "PaxNet 4.0.1 Welcome\r\r=>");
     // the answers of a line go out in as few frames as they fit into
     assert_eq!(a.iter().filter(|a| matches!(a, Action::Send { .. })).count(), 1);
 
@@ -435,6 +435,12 @@ fn the_prompt() {
     assert_eq!(text(&a, link), "73!\r");
     assert_eq!(a.last(), Some(&Action::Disconnect { link, after_data: true }));
     assert!(b.data(link, "i\r").is_empty(), "nothing after the end");
+
+    // without a text of the sysop
+    let mut b = Bed::new(config());
+    let (link, _) = b.incoming(RADIO, "DB0NOD-1", CALLER, "DB0AAA");
+    let a = b.room(link, 8);
+    assert_eq!(text(&a, link), "PaxNet 4.0.1 \r\r=>");
 }
 
 #[test]

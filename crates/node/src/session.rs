@@ -51,19 +51,16 @@ impl Session {
 }
 
 impl Node {
-    /// The first text of a visitor: name and version, the text of the sysop, the prompt.
+    /// The first text of a visitor: "PaxNet 4.0.4048 " (other programs know the node by it), on
+    /// the same line the text of the sysop, then the prompt.
     pub(crate) fn greet(&mut self, link: LinkId) {
-        let first = format!("{}\r\r", self.name_line());
-        self.say(link, &first);
-        let text = self.config.greeting.clone();
-        if !text.is_empty() {
-            self.text(link, &text);
-            self.say(link, "\r");
-        }
-        self.say(link, PROMPT);
+        let mut text = format!("PaxNet {} ", self.config.version).into_bytes();
+        text.extend(&self.config.greeting);
+        self.text(link, &text);
+        self.prompt(link);
     }
 
-    /// "PaxNet V4.0.4048 - DB0ABC": how the node names itself; other programs know it by this.
+    /// "PaxNet V4.0.4048 - DB0ABC": how the node names itself in VERSION and STAT.
     pub(crate) fn name_line(&self) -> String {
         let call = self.config.call().map(|c| c.to_string()).unwrap_or_default();
         format!("PaxNet V{} - {call}", self.config.version)

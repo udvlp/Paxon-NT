@@ -1100,7 +1100,7 @@ mod tests {
     #[test]
     fn paxnet_is_a_node() {
         let mut t = T::new(true);
-        t.rx(b"PaxNet V4.0.4048 - DB0ABC\r\r=>");
+        t.rx(b"PaxNet 4.0.4048 DB0ABC, JO40\r\r=>");
         assert_eq!(t.c.station_type, StationType::Digi);
     }
 
