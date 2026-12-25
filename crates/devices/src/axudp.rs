@@ -726,6 +726,7 @@ mod tests {
     use super::shared::Routes;
     use super::*;
     use crate::DeviceMessage;
+    use crate::ports::free_port;
     use std::io::ErrorKind;
     use std::net::UdpSocket;
     use std::sync::Mutex;
@@ -836,7 +837,7 @@ mod tests {
     /// A keepalive set while the device runs sends empty datagrams to the remote station.
     #[test]
     fn keepalive_of_a_running_device() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = station();
         peer.set_read_timeout(Some(Duration::from_millis(400))).unwrap();
         let (tx, rx) = mpsc::channel();
         let params = AxudpParams {
@@ -856,8 +857,9 @@ mod tests {
         d.close();
     }
 
-    fn free_port() -> u16 {
-        UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    /// Another station: a socket on a port that no other test gets.
+    fn station() -> UdpSocket {
+        UdpSocket::bind((Ipv4Addr::LOCALHOST, free_port())).unwrap()
     }
 
     /// The length of the next datagram of `peer` within its read timeout. A signal ends the
@@ -916,7 +918,7 @@ mod tests {
         assert_eq!(next_event(&rxa).event, DeviceEvent::Frame(f1));
 
         // a datagram with a wrong FCS is dropped, and the device says so, but not each time
-        let raw = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let raw = station();
         let mut bad = encode(&frame());
         bad[0] ^= 2;
         raw.send_to(&bad, ("127.0.0.1", pb)).unwrap();
@@ -979,7 +981,7 @@ mod tests {
     /// out to the new address.
     #[test]
     fn foreign_datagram_looks_the_remote_up_again() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = station();
         peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let (tx, rx) = mpsc::channel();
         // the first lookup gives an address nobody sends from (TEST-NET-1), later ones the
@@ -1032,7 +1034,7 @@ mod tests {
     /// A datagram longer than [`MAX_DATAGRAM`] is no frame of ours; one of that length is.
     #[test]
     fn longest_datagram_is_taken() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = station();
         let (tx, rx) = mpsc::channel();
         let params = AxudpParams {
             host: "127.0.0.1".into(),
@@ -1077,7 +1079,7 @@ mod tests {
     /// A lookup that hangs holds up neither the frames nor the close.
     #[test]
     fn hanging_lookup_blocks_nothing() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = station();
         peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let (tx, rx) = mpsc::channel();
         // the first lookup answers, every later one hangs until the test ends
@@ -1168,7 +1170,7 @@ mod tests {
     /// device gets ready once it has one.
     #[test]
     fn unknown_host_is_looked_up_again() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = station();
         peer.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         let (tx, rx) = mpsc::channel();
         let calls = Mutex::new(0);
@@ -1228,7 +1230,7 @@ mod tests {
     /// The socket fails: all its devices say so and open it again.
     #[test]
     fn failed_socket_is_opened_again_for_all() {
-        let peers = [(); 2].map(|()| UdpSocket::bind("127.0.0.1:0").unwrap());
+        let peers = [(); 2].map(|()| station());
         let local_port = free_port();
         let mut devices = peers.each_ref().map(|peer| {
             let (tx, rx) = mpsc::channel();
@@ -1266,7 +1268,7 @@ mod tests {
     /// has one of its own again.
     #[test]
     fn name_with_the_address_of_another_station() {
-        let peer = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let peer = station();
         let remote_port = peer.local_addr().unwrap().port();
         let local_port = free_port();
         let open = |resolver: Resolver| {

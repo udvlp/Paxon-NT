@@ -186,7 +186,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Protokoll von ppconvers: `CONVERS [Kanal]` am Prompt führt hinein, `/help` nennt seine Befehle,
   und Partner aus den Einstellungen (über Funk oder über TCP im Internet, jeder trägt den
   anderen ein) verbinden ihn mit denen anderer Knoten; ausprobiert mit conversd-saupp 1.70a und
-  (X)NET 1.39. Am
+  (X)NET 1.39. Ein Sysop kann sie auch im Convers selbst eintragen (`/links DB0XYZ`,
+  `/links - DB0XYZ`). Am
   Prompt sieht der Sysop alle Einstellungen von PaxNet außer dem Passwort und ändert sie über Funk,
   mit den Befehlen von FlexNet (`MY`, `L`, `P`, `MODE`, `WRITE`; `H` zählt sie auf): Was den Sysop
   aussperren könnte, springt nach 10 Minuten zurück, wenn es nicht über eine neue Verbindung mit

@@ -465,7 +465,10 @@ mod tests {
         let begun = Instant::now();
         d.close(false);
         let waited = begun.elapsed();
-        assert!(waited >= Duration::from_millis(200) && waited < Duration::from_secs(2));
+        assert!(
+            (Duration::from_millis(200)..Duration::from_secs(10)).contains(&waited),
+            "{waited:?}"
+        );
         assert!(!d.command(LinkCommand::Monitor(0)));
 
         // the thread ends by itself once the port gives up

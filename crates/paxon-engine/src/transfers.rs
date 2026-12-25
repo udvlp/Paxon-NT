@@ -768,6 +768,10 @@ mod tests {
     use paxcore::testing::ch;
     use std::collections::VecDeque;
 
+    /// So often a test looks every 10 ms whether something in a thread is done: a busy computer
+    /// takes seconds for a file.
+    const WAITS: u32 = 3000;
+
     /// Program parts; received files go to `dir/received`, not to the user's documents.
     fn shared(dir: &std::path::Path) -> Arc<Shared> {
         let mut c = config::Config::default();
@@ -778,14 +782,14 @@ mod tests {
         ))
     }
 
-    /// Polls `p` until it is done (at most 2 s); the sounds it asked for meanwhile.
+    /// Polls `p` until it is done; the sounds it asked for meanwhile.
     fn poll_to_end(
         p: &mut TransferProtocol,
         info: &ConnectionInfo,
         q: &mut VecDeque<Vec<u8>>,
     ) -> Option<Vec<SoundEvent>> {
         let mut heard = Vec::new();
-        for _ in 0..200 {
+        for _ in 0..WAITS {
             let mut io = ProtocolIo::detached(info, q);
             let flow = p.poll(&mut io);
             heard.extend(io.sounds());
@@ -898,7 +902,7 @@ mod tests {
             let mut io = ProtocolIo::detached(&info, &mut q);
             let mut flow = p.receive(text, &mut io);
             let (mut shown, mut told) = (io.shown(), io.corrections());
-            for _ in 0..300 {
+            for _ in 0..WAITS {
                 if flow == Flow::Done {
                     break;
                 }
@@ -972,7 +976,7 @@ mod tests {
         }
         drop(ps);
         let count = || std::fs::read_dir(dir.path().join("tmp")).unwrap().count();
-        for _ in 0..200 {
+        for _ in 0..WAITS {
             if count() == 0 {
                 return;
             }
@@ -1073,7 +1077,7 @@ mod tests {
         assert!(p.work.is_some());
         assert_eq!(p.receive(b"text\r", &mut io), Flow::Continue);
         let mut done = false;
-        for _ in 0..200 {
+        for _ in 0..WAITS {
             let mut io = ProtocolIo::detached(&info, &mut q);
             if p.poll(&mut io) == Flow::Done {
                 done = true;

@@ -1644,6 +1644,66 @@ mod tests {
     }
 
     #[test]
+    fn the_sysop_links_the_convers_from_within() {
+        let (line, changes) = with_sysop();
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 5);
+        let say = |text: &str| {
+            line.caller.send(Command::SendText { channel: CON1, text: text.into() });
+            line.net.advance(SEC * 3);
+            // (the lines of the convers itself count as status)
+            let text = |e| match e {
+                Event::Output { text, .. } => Some(text),
+                _ => None,
+            };
+            line.caller.take_events().into_iter().filter_map(text).collect::<String>()
+        };
+        say("convers\n");
+        assert!(say("/li + 1:db0abc\n").contains("*** sysop only"));
+        assert!(say("/li - db0abc\n").contains("*** sysop only"));
+        assert!(say("/links\n").contains("*** no links"));
+        assert!(changes.written().is_empty() && now(&line).convers.is_empty());
+        say("/quit\n");
+        leave(&line);
+        log_in(&line, "DB0NOD");
+        say("convers\n");
+        // no prompt: still in the convers
+        let answer = say("/li 1:db0abc-7\n");
+        assert!(answer.contains("*** ok\n") && !answer.contains("=>"), "{answer}");
+        assert_eq!(changes.written(), [now(&line)], "kept at once");
+        say("/links add db0xyz 1 1 convers.example.org:3600\n");
+        assert_eq!(now(&line).convers, ["1:DB0ABC-7", "convers.example.org:3600"]);
+        // another way to the same server
+        say("/li + db0abc-7 db0dig\n");
+        assert_eq!(now(&line).convers, ["DB0ABC-7 DB0DIG", "convers.example.org:3600"]);
+        let shown = say("/li\n");
+        assert!(shown.contains("  DB0ABC-7 DB0DIG: "), "{shown}");
+        for (line, error) in [
+            ("/li + 9:db0abc\n", "no such port"),
+            ("/li + db0nod\n", "the node itself"),
+            ("/li + ?\n", "/links + [port:]call"),
+            ("/li -\n", "/links + [port:]call"),
+            ("/li - db0uvw\n", "no such link"),
+            // the links of others, nothing new
+            ("/li long\n", "No such server: long"),
+            ("/li db0abc\n", "No such server: db0abc"),
+        ] {
+            assert!(say(line).contains(error), "{line}");
+        }
+        // as with (X)NET
+        assert!(say("/li db0uvw\n").contains("*** ok"));
+        assert!(say("/li db0uvw 1 db0dig\n").contains("*** ok"));
+        assert_eq!(now(&line).convers[2..], ["1:DB0UVW DB0DIG"]);
+        assert!(say("/li - db0uvw\n").contains("*** ok"));
+        // as the servers name it
+        assert!(say("/li - db0abc\n").contains("*** ok"));
+        assert_eq!(now(&line).convers, ["convers.example.org:3600"]);
+        say("/li drop all\n");
+        assert!(now(&line).convers.is_empty());
+        assert!(say("/quit\n").contains("=>"));
+    }
+
+    #[test]
     fn what_may_shut_the_sysop_out_is_on_trial() {
         let (line, changes) = with_sysop();
         let say = |text: &str| typed(&line, &line.caller, text);

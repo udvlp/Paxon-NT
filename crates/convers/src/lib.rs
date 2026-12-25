@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 
 use server::Server;
 use text::to_bytes;
+pub use user::LinkCommand;
 use user::Terminal;
 
 /// A link, by the number its owner gives it.
@@ -314,6 +315,11 @@ impl Convers {
             Some(Role::Server(_)) => self.server_line(now, link, line),
             None => {}
         }
+    }
+
+    /// Whether a server of this name is there, this one or behind a link.
+    pub fn knows_host(&self, host: &str) -> bool {
+        host.eq_ignore_ascii_case(&self.host) || self.hosts.contains_key(&host.to_ascii_lowercase())
     }
 
     /// The link has ended, or its owner takes it away.

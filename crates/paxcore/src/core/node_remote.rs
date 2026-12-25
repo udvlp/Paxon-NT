@@ -10,7 +10,9 @@ use std::collections::BTreeMap;
 use ax25::Callsign;
 use config::{DeviceKind, NODE_HORIZON, NODE_MAX_ALIAS, NODE_MAX_LINES, NODE_MAX_PORT};
 use config::{NODE_MAX_TEXT, NodeSettings};
-use node::{Beacon, Change, Input, Item, LinkConfig, LinkId, LinkKind, Mode, Rule, Text, Way};
+use node::{
+    Beacon, Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, Rule, Text, Way,
+};
 
 use super::transmitter::Shared;
 use super::{Core, Layer};
@@ -385,6 +387,41 @@ fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<()
                 mark(list, p, ports, on);
             }
         }
+        Change::Partner(new) => {
+            if let ConversLink::Station { port, call, .. } = new {
+                port.map(|p| by_number(ports, p)).transpose()?;
+                if call.call().eq_ignore_ascii_case(&s.call)
+                    && (s.ssid_low..=s.ssid_high).contains(&call.ssid())
+                {
+                    return Err("this is the node itself".into());
+                }
+            }
+            let old = |l: &String| ConversLink::parse(l).is_some_and(|l| l.is_same(new));
+            match s.convers.iter().position(old) {
+                Some(i) => s.convers[i] = new.to_string(),
+                None if s.convers.len() >= NODE_MAX_LINES => return Err("too many".into()),
+                None => s.convers.push(new.to_string()),
+            }
+        }
+        Change::NoPartner(name) if name == "all" => s.convers.clear(),
+        Change::NoPartner(name) => {
+            let gone = ConversLink::parse(name).ok_or("no such link")?;
+            let is = |l: &String| ConversLink::parse(l).is_some_and(|l| l.is_same(&gone));
+            // (servers are mostly named without the SSID)
+            let any_ssid = |l: &String| match (ConversLink::parse(l), &gone) {
+                (
+                    Some(ConversLink::Station { call: a, .. }),
+                    ConversLink::Station { call: b, .. },
+                ) => !name.contains('-') && a.call() == b.call(),
+                _ => false,
+            };
+            let exact = s.convers.iter().any(is);
+            let count = s.convers.len();
+            s.convers.retain(|l| if exact { !is(l) } else { !any_ssid(l) });
+            if s.convers.len() == count {
+                return Err("no such link".into());
+            }
+        }
         Change::Set { item, value } => set(s, *item, value)?,
         Change::Write { text, lines } => write(s, *text, lines)?,
         Change::TxDelay { .. }
@@ -471,7 +508,7 @@ fn text_of(s: &mut NodeSettings, text: Text) -> Result<&mut String, Lines<'_>> {
         Text::Help => Ok(&mut s.help),
         Text::Info => Ok(&mut s.info),
         Text::Beacons => Err((&mut s.beacons, |l| Beacon::parse(&text::encode(l)).is_some())),
-        Text::Convers => Err((&mut s.convers, |l| node::ConversLink::parse(l).is_some())),
+        Text::Convers => Err((&mut s.convers, |l| ConversLink::parse(l).is_some())),
         Text::Search => Err((&mut s.search, |l| Way::parse(l).is_some())),
         Text::Shared => Err((&mut s.shared, |l| Shared::parse(l).is_some())),
         Text::Blocked => Err((&mut s.blocked, |l| Rule::parse(l).is_some())),

@@ -3,7 +3,7 @@
 //! its events (`listen`); the core runs in its own thread as in the window. One loop in the
 //! calling thread (`hub`) passes commands to the core and events to the clients:
 //!
-//! - an answer (an event with a [`RequestId`]) goes only to the client that asked; the ids of
+//! - an answer (an event with a [`paxcore::RequestId`]) goes only to the client that asked; the ids of
 //!   the clients are mapped to ids of the server, so that two clients may use the same;
 //! - console output only to the clients that subscribed to its console
 //!   ([`Command::Subscribe`] is the server's, per client; the core sends all);

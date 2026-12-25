@@ -4,28 +4,17 @@
 
 use std::io::ErrorKind;
 use std::net::UdpSocket;
-use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Duration;
 
 use devices::axudp::{AxudpDevice, AxudpParams, encode};
 use devices::{Detail, Device, DeviceEvent, DeviceMessage, DeviceStatus, EventSink};
+use ports::free_port;
+
+mod ports;
 
 const WAIT: Duration = Duration::from_secs(20);
-
-/// A UDP port nobody has, below those the systems give out by themselves: no other test gets
-/// it meanwhile.
-fn free_port() -> u16 {
-    static NEXT: AtomicU16 = AtomicU16::new(0);
-    let base = 20_000 + (std::process::id() % 100) as u16 * 100;
-    loop {
-        let port = base + NEXT.fetch_add(1, Ordering::Relaxed);
-        if is_free(port) {
-            return port;
-        }
-    }
-}
 
 fn is_free(port: u16) -> bool {
     UdpSocket::bind(("0.0.0.0", port)).is_ok()
@@ -48,7 +37,7 @@ struct Station(UdpSocket);
 
 impl Station {
     fn new() -> Station {
-        let s = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let s = UdpSocket::bind(("127.0.0.1", free_port())).unwrap();
         s.set_read_timeout(Some(WAIT)).unwrap();
         Station(s)
     }
