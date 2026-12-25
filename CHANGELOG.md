@@ -7,6 +7,29 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4053 (Build 4053, 2026-12-25)
+
+Changes since 4.0.4052.
+
+- PaxNet has a convers, a conference in channels with the protocol of ppconvers: `CONVERS
+  [channel]` at the prompt leads into it, `/help` lists its commands, `/quit` leads back. Partners
+  entered in Tools › PaxNet › Convers join it with those of other nodes, over radio or over TCP
+  on the Internet; each side enters the other. Tried with conversd-saupp and (X)NET, not yet on
+  the air.
+- PaxNet: the sysop sees and changes all settings but the password at the prompt, over the air,
+  with the commands of FlexNet (`MY`, `L`, `P`, `MODE`, `WRITE`; `H` lists them). What could shut
+  the sysop out goes back after 10 minutes unless it is kept with `OK` over a new connection.
+- PaxNet: one of its SSIDs can be a station on a port, a BBS for example (neighbour `2 DB0XYZ-8
+  LOCAL`): a connect to DB0XYZ-8 reaches the BBS from everywhere, and PaxNet itself while the BBS
+  does not answer.
+- PaxNet: `L` shows the link time to an (X)NET neighbour at once, not only after some minutes.
+- PaxNet: a changed number of a port shows at the prompt (`P`) without starting Paxon again.
+- The message "No port for UI frames selected." no longer comes although a destination is set.
+- The update installs the version that is the newest when you say yes, also if it came out while
+  the question was open.
+- View › PaxNet is now PaxNet Status, and Tools › PaxNet says "Switch on PaxNet".
+- Dialogs: more room between check boxes, and texts that were cut off at some display scales fit.
+
 ## Paxon NT 4.0.4052 (Build 4052, 2026-12-25)
 
 Changes since 4.0.4051.

@@ -7,6 +7,31 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4053 (Build 4053, 2026-12-25)
+
+Änderungen seit 4.0.4052.
+
+- PaxNet hat einen Convers, eine Konferenz in Kanälen mit dem Protokoll von ppconvers: `CONVERS
+  [Kanal]` am Prompt führt hinein, `/help` nennt seine Befehle, `/quit` führt zurück. Partner aus
+  Extras › PaxNet › Convers verbinden ihn mit denen anderer Knoten, über Funk oder über TCP im
+  Internet; jede Seite trägt die andere ein. Ausprobiert mit conversd-saupp und (X)NET, noch nicht
+  auf Funk.
+- PaxNet: Der Sysop sieht und ändert alle Einstellungen außer dem Passwort am Prompt, über Funk,
+  mit den Befehlen von FlexNet (`MY`, `L`, `P`, `MODE`, `WRITE`; `H` nennt sie). Was ihn aussperren
+  könnte, gilt nur 10 Minuten, wenn er es nicht über eine neue Verbindung mit `OK` behält.
+- PaxNet: Eine seiner SSIDs kann eine Station auf einem Port sein, etwa eine Mailbox (Nachbar
+  `2 DB0XYZ-8 LOCAL`): Ein Connect auf DB0XYZ-8 erreicht von überall die Mailbox und, solange sie
+  nicht antwortet, PaxNet selbst.
+- PaxNet: `L` zeigt die Linkzeit zu einem (X)NET-Nachbarn sofort, nicht erst nach einigen Minuten.
+- PaxNet: Eine geänderte Portnummer erscheint am Prompt (`P`), ohne Paxon neu zu starten.
+- Die Meldung „Kein Kanal für UI-Pakete ausgewählt.“ kommt nicht mehr, obwohl ein Ziel gesetzt
+  ist.
+- Das Update installiert die Version, die beim Ja die neueste ist, auch wenn sie erschienen ist,
+  während die Frage offen war.
+- Ansicht › PaxNet heißt jetzt PaxNet-Status, und in Extras › PaxNet steht „PaxNet einschalten“.
+- Dialoge: mehr Abstand zwischen Kontrollkästchen, und Texte, die bei manchen Bildschirmskalierungen
+  abgeschnitten waren, passen.
+
 ## Paxon NT 4.0.4052 (Build 4052, 2026-12-25)
 
 Änderungen seit 4.0.4051.
