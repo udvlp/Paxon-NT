@@ -686,7 +686,7 @@ dependencies = [
  "socket2",
  "soundcard",
  "soundmodem",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winreg",
 ]
 
@@ -1025,7 +1025,7 @@ name = "flexnet-api"
 version = "4.0.4053"
 dependencies = [
  "libloading 0.9.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1574,7 +1574,7 @@ name = "locale"
 version = "4.0.4053"
 dependencies = [
  "jiff",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2199,7 +2199,7 @@ dependencies = [
  "transfer",
  "tungstenite",
  "update",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2978,7 +2978,7 @@ dependencies = [
  "serde",
  "soundcard",
  "tempname",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "winreg",
 ]
 
@@ -3676,7 +3676,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "ureq",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
