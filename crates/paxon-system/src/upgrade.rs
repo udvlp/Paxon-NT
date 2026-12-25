@@ -22,8 +22,8 @@
 //! An AppImage or the macOS app replace themselves ([`Way::Itself`], [`update::replace`]).
 //! Run as the user's service, the core then ends with [`RESTART_CODE`] for systemd or launchd
 //! to start it again; without a service it starts the new program itself ([`start_again`]).
-//! Without a service and with a window of this computer that knows [`paxcore::Event`]
-//! `UpdateProgram`, the server hands the request to that window instead ([`by_window`]): it
+//! Without a service and with a window of this computer that knows
+//! `Event::UpdateProgram`, the server hands the request to that window instead ([`by_window`]): it
 //! updates window and core together, as Help › Check for Updates does.
 //!
 //! A reason the core cannot is one of [`proto::upgrade::Reason`], which the window words.
