@@ -164,6 +164,7 @@ pub mod id {
     pub const STOP_BUTTON: &str = "stop_button";
     pub const TOOLBAR_SEPARATOR_2: &str = "toolbar_separator_2";
     pub const SETTINGS_BUTTON: &str = "settings_button";
+    pub const NODE_VIEW_BUTTON: &str = "node_view_button";
     pub const STATIONS_BUTTON: &str = "stations_button";
     pub const STATUS_BAR: &str = "status_bar";
     pub const PROGRESS: &str = "progress";
@@ -288,7 +289,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::LINK_INSPECTOR, tr(t::LINK_INSPECTOR)),
                 action(id::FOLLOW_CONNECTION, tr(t::FOLLOW_CONNECTION)),
                 action(id::NODE_VIEW, tr(t::NODE_VIEW)),
-                action(id::NODE_SETTINGS, tr(t::NODE_SETTINGS)),
+                Action { image_index: Some(21), ..action(id::NODE_SETTINGS, tr(t::NODE_SETTINGS)) },
                 action(id::FOLLOW_THIS, tr(t::FOLLOW_CONNECTION)),
                 action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
                 action(id::BACKUP, tr(t::BACKUP)),
@@ -794,6 +795,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::SETTINGS_ITEM, tr(t::SETTINGS_ITEM))
                                 },
                                 MenuItem {
+                                    image_index: Some(21),
                                     action: Some(id::NODE_SETTINGS.into()),
                                     ..item(id::NODE_SETTINGS_ITEM, tr(t::NODE_SETTINGS))
                                 },
@@ -932,6 +934,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             image_and_text: true,
                             action: Some(id::SETTINGS.into()),
                             ..item(id::SETTINGS_BUTTON, tr(t::SETTINGS))
+                        },
+                        MenuItem {
+                            // (shown with a node among the devices, as its item in View)
+                            visible: false,
+                            image_index: Some(21),
+                            image_and_text: true,
+                            action: Some(id::NODE_VIEW.into()),
+                            ..item(id::NODE_VIEW_BUTTON, tr(i18n::form::node_device::TITLE))
                         },
                         MenuItem {
                             image_index: Some(11),

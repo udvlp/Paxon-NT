@@ -194,7 +194,7 @@ fn the_window_of_the_node() {
     assert_eq!(cells(&mut r, w, node::DESTINATIONS, 0), ["DB0AAB"]);
     assert_eq!(caption(r.root(w), node::COUNT), "1 von 30 Zielen");
 
-    r.menu(main_win::NODE_VIEW_ITEM);
+    r.menu(main_win::NODE_VIEW_BUTTON);
     assert!(r.h.find(node::FORM).is_none() && r.app.ui.node_view.is_none());
     assert_eq!(r.action(main_win::NODE_VIEW, "Checked"), Some(false));
 }

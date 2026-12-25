@@ -265,7 +265,7 @@ pub(crate) struct ActionStates {
     pub follow_checked: bool,
     /// The settings of PaxNet can be opened.
     pub node_settings_enabled: bool,
-    /// The item of the window of PaxNet shows.
+    /// The item and the button of the window of PaxNet show.
     pub node_view_visible: bool,
     pub node_view_checked: bool,
 }
@@ -318,7 +318,7 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_enabled(root, A::NodeSettings.name(), s.node_settings_enabled);
     ui::set_action_checked(root, A::NodeView.name(), s.node_view_checked);
     root.for_each_item_mut(&mut |i| {
-        if i.name == main_win::NODE_VIEW_ITEM {
+        if [main_win::NODE_VIEW_ITEM, main_win::NODE_VIEW_BUTTON].contains(&i.name.as_str()) {
             i.visible = s.node_view_visible;
         }
     });
@@ -530,8 +530,9 @@ mod tests {
             assert_eq!(checked(&form, MainAction::FollowConnection), s.follow_checked);
             assert_eq!(enabled(&form, MainAction::NodeSettings), s.node_settings_enabled);
             assert_eq!(checked(&form, MainAction::NodeView), s.node_view_checked);
-            let item = form.find_item(main_win::NODE_VIEW_ITEM).unwrap();
-            assert_eq!(item.visible, s.node_view_visible);
+            for name in [main_win::NODE_VIEW_ITEM, main_win::NODE_VIEW_BUTTON] {
+                assert_eq!(form.find_item(name).unwrap().visible, s.node_view_visible, "{name}");
+            }
         }
         apply_edit_states(
             &mut form,

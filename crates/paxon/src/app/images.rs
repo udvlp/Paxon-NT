@@ -147,7 +147,7 @@ mod tests {
         assert!(bar.get(IMAGE_STOP_DISABLED).is_some());
         // every SVG read; the cells 7 and 8 are empty, as in the bitmap of Paxon 3
         let svg = bar.vector.as_ref().expect("the command bar's images are SVG");
-        assert_eq!(svg.count(), 21);
+        assert_eq!(svg.count(), 22);
         for i in 0..svg.count() {
             assert_eq!(svg.raster(i, 32, 32).is_some(), !matches!(i, 7 | 8), "image {i}");
         }

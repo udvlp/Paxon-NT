@@ -59,6 +59,48 @@ result; the bitmap has since been removed (it is in the history before the switc
 >
 > 17–19 stay small (about 8×8 px in the middle), as in the original: they mark list entries.
 
+## PaxNet (21)
+
+`21-paxnet.svg` has no pixel icon before it; it is drawn from this prompt of its own, which
+makes it anew without the one above:
+
+> Draw one SVG icon, `21-paxnet.svg`, for the toolbar and menus of Paxon NT, a packet radio
+> terminal. It stands for PaxNet, the program's built-in network node (digipeater): it receives
+> stations by radio and links them on to neighbouring nodes. It must look like one of a set with
+> the existing icons (a globe with a monitor, a turquoise gear, two persons, a folder with a red
+> arrow): modern Windows 11 colour icons, Fluent style.
+>
+> **Motif.** A radio mast that is also a small network: a triangle of three linked nodes.
+>
+> - Top: one larger green node, the node itself. Circle, centre (8, 4.5), r 2.5.
+> - Bottom left and right: two smaller blue nodes, the neighbours. Circles, centres (3.5, 12.5)
+>   and (12.5, 12.5), r 2.
+> - Three straight links between the nodes, 1.5 px wide, round joins, `#5C6672`, drawn behind the
+>   nodes: `M8 5 L3.5 12.5 H12.5 Z`. The two slanted links read as the legs of a mast.
+> - One radio wave on each side of the green node: a single arc, 1.5 px wide, round caps,
+>   `#3B8EEA`, bulging outwards: `M3.4 1.5 A5.5 5.5 0 0 0 3.4 7.5` and its mirror image
+>   `M12.6 1.5 A5.5 5.5 0 0 1 12.6 7.5`. A clear gap stays between wave and node.
+>
+> The icon is mirror-symmetric about x = 8. Nothing else: no globe, monitor, gear, persons,
+> arrows, letters or second pair of waves.
+>
+> **Grid.** `viewBox="0 0 16 16"`, `width="16" height="16"`. Designed for 16 px; it must be clear
+> at 16, 24 and 32 px. Outer edges of shapes on whole pixels where possible, about 0.5 px free at
+> the edges, nothing outside the 16×16 box. Transparent background.
+>
+> **Look.** Flat shapes with a soft top-to-bottom gradient (light top, one step darker bottom)
+> and a 1 px outline in a darker shade of the same hue, never pure black. No shadows, no glow, no
+> highlights. Readable on a light toolbar (`#F3F3F3`) and a dark one (`#2B2B2B`).
+>
+> **Palette.** Green node `#4CB860`→`#2E9444`, outline `#1F6E30`; blue nodes `#3B8EEA`→`#1F6FC9`,
+> outline `#17528F`; links `#5C6672`; radio waves `#3B8EEA`.
+>
+> **Technical.** Only `path`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `g`,
+> `linearGradient`/`radialGradient`, `clipPath` and `use`; no text, image, filter, CSS, script or
+> external reference, so that resvg and a browser draw it the same. Gradients in `<defs>` with
+> the ids `green` and `blue`, `x1="0" y1="0" x2="0" y2="1"`. One line, LF, no XML declaration, no
+> comments, no metadata. Output only the SVG source.
+
 ## Rendering
 
 The SVGs were checked with resvg (the renderer a Rust program would use, on top of the
