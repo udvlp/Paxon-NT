@@ -2227,6 +2227,32 @@ fn a_dama_slave_repeats_a_lost_disc() {
 }
 
 #[test]
+fn the_disc_of_a_dama_slave_waits_for_a_late_poll() {
+    // a master with many users, or with an idle link, polls every 10 s or later
+    let mut s = dama_slave();
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    assert_eq!(quiet(&mut s, 60_000), 0, "nothing goes out without the master's poll");
+    assert!(s.b.engine.dama(), "the port is still held");
+    dama_to_b(&mut s, 0x11, true, b"");
+    let out = out_of_b(&mut s);
+    assert_eq!(out.iter().map(|f| f.kind()).collect::<Vec<_>>(), [FrameKind::DISC]);
+    // its repetition held by T1 waits for no poll: the master may have cleared the link
+    assert!(quiet(&mut s, 30_000) > 0, "the DISC again");
+}
+
+#[test]
+fn the_disc_of_a_dama_slave_goes_out_when_the_master_is_silent() {
+    let mut s = dama_slave();
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    assert_eq!(quiet(&mut s, 179_000), 0, "held while the master may still poll");
+    assert!(quiet(&mut s, 30_000) > 0, "without DAMA again");
+    quiet(&mut s, 200_000);
+    assert!(s.b.info().is_none(), "the link has ended");
+}
+
+#[test]
 fn a_dama_slave_does_not_measure_round_trips() {
     let mut s = dama_slave();
     let t1 = s.b.info().unwrap().t1;

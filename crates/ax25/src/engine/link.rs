@@ -290,10 +290,11 @@ impl Link {
         s
     }
 
-    /// A DAMA slave link whose timers rest while the master polls; not once its DISC is due:
-    /// the master polls no link it has cleared, so T1 repeats the DISC.
+    /// A DAMA slave link whose timers rest while the master polls; not once its DISC has gone
+    /// out: the master polls no link it has cleared, so T1 repeats the DISC.
     pub(super) fn slave(&self) -> bool {
-        self.dama && self.state != State::DisconnectRequest
+        let disc_waits = self.pending_ctl.is_some() && self.tries == 0;
+        self.dama && (self.state != State::DisconnectRequest || disc_waits)
     }
 
     /// An incoming SABM waits for the host.
