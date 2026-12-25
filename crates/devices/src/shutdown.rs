@@ -302,14 +302,15 @@ mod tests {
     fn progress_extends_the_wait_up_to_the_total() {
         let p = Arc::new(Progress::default());
         let seen = Arc::clone(&p);
-        // a step every 50 ms, each well within the idle limit
+        // a step every 50 ms, each well within the idle limit (also on a busy computer), all
+        // together beyond it
         let t = thread::spawn(move || {
-            for _ in 0..8 {
+            for _ in 0..30 {
                 thread::sleep(Duration::from_millis(50));
                 seen.alive();
             }
         });
-        assert!(join_bounded(t, &p, limits(200, 5000)));
+        assert!(join_bounded(t, &p, limits(1000, 20_000)));
 
         let seen = Arc::clone(&p);
         let t = thread::spawn(move || {
