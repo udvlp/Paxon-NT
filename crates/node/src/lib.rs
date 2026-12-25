@@ -744,7 +744,7 @@ impl Node {
                 self.push(p, pid, data);
             }
             // nothing has been promised to the caller of a pair before it is up; a visitor
-            // types ahead
+            // gives the connect up
             _ => self.typed(link, pid, data),
         }
     }

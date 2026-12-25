@@ -1306,6 +1306,31 @@ mod tests {
         assert!(!line.node.take_events().iter().any(connected));
     }
 
+    /// An empty line during the link setup brings the visitor back to the prompt, on the radio
+    /// and at the port of the node, and the station is not connected any more.
+    #[test]
+    fn a_connect_onwards_is_given_up() {
+        let line = at_the_prompt();
+        connect(&line.node, NODE, "DL1OWN", "DB0NOD");
+        line.net.advance(SEC);
+        for core in [&line.caller, &line.node] {
+            core.take_events();
+            line.to_dest.set_down(true);
+            assert_eq!(typed(&line, core, "c db0tst\n"), "link setup...\n");
+            assert_eq!(typed(&line, core, "\n"), "\n*** reconnected to DB0NOD\n\n=>");
+            assert!(typed(&line, core, "my\n").starts_with("DB0NOD\n"));
+            line.to_dest.set_down(false);
+            line.net.advance(SEC * 60);
+            let connected = |e: &Event| matches!(e, Event::Connected { .. });
+            assert!(!line.dest.take_events().iter().any(connected));
+            // the next one
+            assert!(typed(&line, core, "c db0tst\n").contains("*** connected to DB0TST"));
+            line.dest.send(Command::Disconnect { channel: ch(1) });
+            line.net.advance(SEC * 3);
+            line.dest.take_events();
+        }
+    }
+
     #[test]
     fn the_answer_only_after_that_of_the_destination() {
         let line = at_the_prompt();

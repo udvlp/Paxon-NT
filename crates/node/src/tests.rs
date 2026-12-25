@@ -474,13 +474,11 @@ fn lists() {
 fn onwards_from_the_prompt_and_back() {
     let mut b = Bed::new(config());
     let v = b.visitor();
-    let a = b.data(v, "c db0tst\r");
+    // what comes together with the line is for the station
+    let a = b.data(v, "c db0tst\rhelp\r");
     assert_eq!(text(&a, v), "link setup...\r");
     let (far, port, calls, path) = connect(&a);
     assert_eq!((port, calls.as_str(), path.as_str()), (NET, "DG1FAZ-1>DB0TST", "DB0NOD*"));
-    // typed ahead
-    let a = b.data(v, "help\r");
-    assert!(matches!(a[..], [Action::SetRoom { link, .. }] if link == v), "{a:?}");
     let a = b.input(Input::Up { link: far });
     assert_eq!(text(&a, v), "*** connected to DB0TST\r");
     assert_eq!(text(&b.room(far, 8), far), "help\r");
@@ -558,16 +556,28 @@ fn connects_from_the_prompt_that_fail() {
         (Reason::Busy, "*** busy from DB0TST\r\r=>"),
         (Reason::LinkFailure, "*** failure with DB0TST\r\r=>"),
     ] {
-        let (far, ..) = connect(&b.data(v, "c db0tst\r"));
-        b.data(v, "typed ahead\r");
+        let (far, ..) = connect(&b.data(v, "c db0tst\rtyped ahead\r"));
         assert_eq!(text(&b.input(Input::Down { link: far, reason }), v), answer);
     }
-    // an empty line gives up
-    let (far, ..) = connect(&b.data(v, "c db0tst\r"));
-    let a = b.data(v, "\r");
-    assert!(a.contains(&Action::Disconnect { link: far, after_data: false }));
-    assert_eq!(text(&a, v), "*** aborted\r\r=>");
-    assert!(b.input(Input::Down { link: far, reason: Reason::Normal }).is_empty());
+}
+
+/// Whatever a visitor types during the link setup gives the connect up, and is no command.
+#[test]
+fn a_connect_is_given_up() {
+    let mut b = Bed::new(config());
+    let v = b.visitor();
+    for connects in ["c db0tst\r", "c db0tst\r\n", "c db0tst\rfor the station\r"] {
+        for typed in ["\r", "\n", "\r\n", " \r", "q\r", "q"] {
+            let (far, ..) = connect(&b.data(v, connects));
+            let a = b.data(v, typed);
+            assert!(a.contains(&Action::Disconnect { link: far, after_data: false }), "{a:?}");
+            assert_eq!(text(&a, v), "\r*** reconnected to DB0NOD\r\r=>", "{typed:?}");
+            // its answer comes too late
+            assert_eq!(text(&b.input(Input::Up { link: far }), v), "");
+            assert!(b.input(Input::Down { link: far, reason: Reason::Normal }).is_empty());
+            assert!(b.line(v, "my\r").starts_with("DB0NOD"));
+        }
+    }
 }
 
 #[test]

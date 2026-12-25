@@ -240,25 +240,17 @@ fn many_commands_in_one_frame() {
 }
 
 #[test]
-fn what_is_typed_during_a_connect_is_not_lost() {
+fn what_comes_with_a_connect_is_not_lost() {
     let mut n = one(|_| {});
     let (v, _) = comes(&mut n, 1000, 1, "DL1AAA");
-    let a = says(&mut n, 1000, v, "c 2:dl2bbb\r");
+    let a = says(&mut n, 1000, v, &format!("c 2:dl2bbb\r{}", "x".repeat(20 * 256)));
     let far = a.iter().find_map(|a| match a {
         Action::Connect { link, .. } => Some(*link),
         _ => None,
     });
     let far = far.unwrap();
-    let mut room = None;
-    for _ in 0..20 {
-        for a in says(&mut n, 1000, v, &"x".repeat(256)) {
-            if let Action::SetRoom { link, frames } = a {
-                assert_eq!(link, v);
-                room = Some(frames);
-            }
-        }
-    }
-    assert_eq!(room, Some(0));
+    // nothing more until the station has it
+    assert!(a.contains(&Action::SetRoom { link: v, frames: 0 }), "{a:?}");
     n.input(at(1000), Input::Up { link: far });
     n.input(at(1000), Input::Room { link: far, frames: 100 });
     assert_eq!(text(&n.take_actions()).matches('x').count(), 20 * 256);

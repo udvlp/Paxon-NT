@@ -20,7 +20,7 @@ pub(crate) struct Session {
     /// What has come of the next input line.
     input: Vec<u8>,
     /// What has come and is not read yet, because answers wait for room; while a connect
-    /// onwards is under way what the station gets once it is up.
+    /// onwards is under way what came together with its line, for the station once it is up.
     pub ahead: Vec<u8>,
     /// When something came last, from the visitor or for it (ms).
     pub active: u64,
@@ -88,22 +88,18 @@ impl Node {
         self.say(link, &format!("\r{PROMPT}"));
     }
 
-    /// What a visitor types: command lines at the prompt. During a connect it is kept for the
-    /// station, but an empty line gives the connect up.
+    /// What a visitor types: command lines at the prompt. During a connect it gives the connect
+    /// up, whatever it is, and is not read further, as with FlexNet and (X)NET.
     pub(crate) fn typed(&mut self, link: LinkId, pid: u8, data: Vec<u8>) {
         let Some(l) = self.links.get_mut(&link).filter(|l| !l.ending) else { return };
-        let partner = l.partner;
+        let connects = l.partner.is_some();
         let Some(s) = l.session().filter(|_| pid == ax25::PID_TEXT) else { return };
-        if let Some(far) = partner
-            && s.ahead.is_empty()
-            && matches!(data[..], [b'\r' | b'\n'])
-        {
-            l.partner = None;
-            if let Some(far) = self.links.get_mut(&far) {
-                far.partner = None;
+        if connects {
+            s.ahead.clear();
+            self.leave(link);
+            if let Some(node) = self.config.call() {
+                self.say(link, &format!("\r*** reconnected to {node}\r"));
             }
-            self.end(far, false);
-            self.say(link, "*** aborted\r");
             return self.prompt(link);
         }
         let left = MAX_AHEAD.saturating_sub(s.ahead.len());
