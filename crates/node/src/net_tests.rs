@@ -441,6 +441,66 @@ fn row(names: &[&str], change: impl Fn(usize, &mut Config)) -> Net {
 
 const ROW: [&str; 4] = ["DB0AAA", "DB0BBB", "DB0CCC", "DB0DDD"];
 
+/// The nodes answer to SSIDs 0 to 7: connects to one of the higher ones and through it, at the
+/// prompt and straight through, over the neighbour's own link and one node further.
+#[test]
+fn a_connect_through_a_higher_ssid() {
+    let calls = |n: &str| (0..8).map(|s| call(&format!("{n}-{s}"))).collect();
+    let mut net = row(&ROW[..3], |i, c| c.calls = calls(ROW[i]));
+    let caller = net.station(0, 3, "DL1AAA");
+    let near = net.station(1, 3, "DL2BBB");
+    let far = net.station(2, 3, "DL3CCC");
+    net.run(30 * 60_000);
+    let end = |net: &mut Net| {
+        let end = net.stations[caller].link.unwrap();
+        net.cut(end, Reason::Normal);
+        net.run(10_000);
+    };
+    for (to, over) in [("DB0BBB-5", None), ("DB0CCC-5", None)]
+        .into_iter()
+        .chain([("DL2BBB", Some("DB0BBB-5 3")), ("DL3CCC", Some("DB0CCC-5 3"))])
+    {
+        net.call(caller, "DB0AAA", "");
+        let line = format!("c {to} {}", over.unwrap_or_default());
+        let a = net.line(caller, line.trim_end(), 10_000);
+        assert!(a.contains(&format!("*** connected to {to}")), "{line}: {a}");
+        end(&mut net);
+    }
+    // straight through, also over the neighbour's main call before the other (as 4.0.4051 did)
+    for path in ["DB0AAA* DB0BBB-5 3", "DB0AAA* DB0BBB DB0BBB-5 3", "DB0AAA-3* DB0CCC-7 3"] {
+        let s = if path.contains("CCC") { far } else { near };
+        let to = net.stations[s].call.to_string();
+        net.call(caller, &to, path);
+        net.run(10_000);
+        assert!(net.stations[s].link.is_some(), "{path}");
+        end(&mut net);
+        assert!(net.stations[s].link.is_none(), "{path}");
+    }
+}
+
+/// Two nodes under one callsign, SSIDs 12 to 13 and 0 to 7: a connect to one of the neighbour's
+/// goes to it directly, without its main call among the digipeaters (as reported from the net).
+#[test]
+fn a_connect_to_an_ssid_of_a_neighbour_with_the_same_callsign() {
+    let calls =
+        [12..=13, 0..=7].map(|r| r.map(|s| call(&format!("OE9MKV-{s}"))).collect::<Vec<_>>());
+    let mut net = row(&["OE9MKV-12", "OE9MKV"], |i, c| c.calls = calls[i].clone());
+    let caller = net.station(0, 3, "OE9MKV-14");
+    net.run(30 * 60_000);
+    for ssid in 0..8 {
+        let to = call(&format!("OE9MKV-{ssid}"));
+        let way = net.nodes[0].route(to, &[]).unwrap();
+        assert_eq!((way.port, way.via), (Port(1), Vec::new()), "{to}");
+        net.call(caller, &to.to_string(), "OE9MKV-12*");
+        net.run(10_000);
+        assert!(net.stations[caller].text.contains("PaxNet V4.0.1 - OE9MKV"), "{to}");
+        let end = net.stations[caller].link.unwrap();
+        net.cut(end, Reason::Normal);
+        net.stations[caller].text.clear();
+        net.run(10_000);
+    }
+}
+
 #[test]
 fn a_connect_through_flexnet() {
     let mut net = row(&ROW, |_, _| {});

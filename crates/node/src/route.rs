@@ -3,7 +3,7 @@
 
 use ax25::{Callsign, Digi, Frame};
 
-use crate::flexnet::PeerKind;
+use crate::flexnet::{PeerInfo, PeerKind};
 use crate::{Action, Neighbour, Node, Port};
 
 /// The way to a station.
@@ -31,9 +31,14 @@ impl Node {
     fn flexnet_way(&self, next: Callsign) -> Option<(Port, Vec<Callsign>)> {
         let (n, _) = self.flexnet.route(next)?;
         let mut way = self.way_to(n).to_vec();
-        // a station the neighbour stands for is its business; a Local is that station itself
-        let local = |k| matches!(k, PeerKind::Local { .. });
-        if n.call != next && !self.flexnet.peers().any(|p| p.neighbour == n && local(p.kind)) {
+        // a station the neighbour stands for is its business; its other SSIDs are the neighbour
+        // itself ((X)NET sends a connect back whose path has it twice), and so is a Local
+        let itself = |p: &PeerInfo| {
+            let range = n.call.ssid()..=p.high;
+            matches!(p.kind, PeerKind::Local { .. })
+                || next.call() == n.call.call() && range.contains(&next.ssid())
+        };
+        if n.call != next && !self.flexnet.peers().any(|p| p.neighbour == n && itself(&p)) {
             way.push(n.call);
         }
         Some((n.port, way))
@@ -47,6 +52,9 @@ impl Node {
 
     /// The way to `to` over the digipeaters `via`.
     pub(crate) fn route(&self, to: Callsign, via: &[Callsign]) -> Option<Route> {
+        // the node again under another of its calls (PaxNet 4.0.4051 put its main one in front)
+        let own = via.iter().take_while(|c| self.config.calls.contains(c)).count();
+        let via = &via[own..];
         if let Some((n, rest)) = via.split_first().and_then(|(d, r)| Some((port_number(d)?, r))) {
             return Some(Route { port: self.config.by_number(n)?.port, via: rest.to_vec() });
         }
