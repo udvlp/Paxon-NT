@@ -295,7 +295,8 @@ impl App {
                     self.note(cx, event, call.as_deref());
                 }
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
-                CoreEvent::Hardware { hardware, .. } => self.hardware_told(hardware),
+                CoreEvent::Hardware { hardware, .. } => self.hardware_told(cx, hardware),
+                CoreEvent::SerialPorts { ports, .. } => self.serial_ports_told(cx, ports),
                 CoreEvent::Uploaded { request, path, error } => {
                     self.uploaded(cx, request, path, error)
                 }

@@ -184,6 +184,8 @@ pub(crate) enum Input {
     },
     /// From the worker: the devices of the computer ([`Command::ListHardware`]).
     Hardware(crate::api::RequestId, Hardware),
+    /// From the worker: its serial ports ([`Command::SerialPorts`]).
+    SerialPorts(crate::api::RequestId, Vec<String>),
     /// From the worker: the protocols that send a file ([`Command::SendFile`]) on the
     /// connection `serial`.
     FilesReady {
@@ -692,6 +694,9 @@ impl Core {
             }
             Input::Hardware(request, hardware) => {
                 self.events.push(Event::Hardware { request, hardware })
+            }
+            Input::SerialPorts(request, ports) => {
+                self.events.push(Event::SerialPorts { request, ports })
             }
             // the connection may have ended meanwhile: then the protocols go (and their
             // part files with them)

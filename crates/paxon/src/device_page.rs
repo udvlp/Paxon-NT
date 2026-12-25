@@ -25,6 +25,7 @@ use widgets::{Control, Fonts};
 use crate::controls::{
     checked, combo_text, items, memo_lines, parse_clamped, read_number, selected, set_caption,
     set_checked, set_enabled, set_items, set_memo_lines, set_selected, set_text, set_visible, text,
+    update_items,
 };
 use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
@@ -1035,9 +1036,43 @@ impl DevicePage {
     }
 
     /// The devices of the computer of the core: the device dialogs opened from now on list
-    /// them.
+    /// them ([`DevicePage::update_ports`]: the one open).
     pub fn set_hardware(&mut self, hardware: Hardware) {
         self.hardware = hardware;
+    }
+
+    /// The serial ports of the computer of the core, as [`DevicePage::set_hardware`].
+    pub fn set_serial_ports(&mut self, ports: Vec<String>) {
+        self.hardware.serial_ports = ports;
+    }
+
+    /// Whether the settings dialog of the device `i` lists serial ports.
+    pub fn lists_ports(&self, i: usize) -> bool {
+        self.entries.get(i).is_some_and(|e| {
+            matches!(
+                e.device.kind,
+                DeviceKind::Kiss(_)
+                    | DeviceKind::Sixpack(_)
+                    | DeviceKind::Pr430(_)
+                    | DeviceKind::HostmodeSerial(_)
+                    | DeviceKind::Soundmodem(_)
+            )
+        })
+    }
+
+    /// The open settings dialog of the device `i` lists the serial ports as they are now; what
+    /// was typed or chosen in it stays.
+    pub fn update_ports(&self, i: usize, dialog: &mut Control) {
+        if let Some(e) = self.entries.get(i)
+            && let Some(d) = dialog_of(&e.device.kind)
+        {
+            d.update_ports(dialog, DeviceClass::of(&e.device.kind), &self.hardware);
+        }
+    }
+
+    /// The PTT method of the soundmodem dialog changed: its ports and the GPIO.
+    pub fn soundmodem_ptt_changed(&self, dialog: &mut Control) {
+        soundmodem_ptt_changed(dialog, &self.hardware);
     }
 
     /// The settings dialog closed: with OK the values of the dialog, checked and limited,
@@ -1229,6 +1264,9 @@ trait DeviceDialog {
     fn show(&self, form: &mut Control, shown: &Shown);
     /// Takes the values of the dialog of a device of `class`, checked and limited.
     fn read(&mut self, _dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {}
+    /// The serial ports of `hardware` into the open dialog of a device of `class`, if it lists
+    /// them.
+    fn update_ports(&self, _form: &mut Control, _class: DeviceClass, _hardware: &Hardware) {}
 }
 
 /// The FlexNet kernel: its version and radio ports, nothing to set.
@@ -1433,6 +1471,13 @@ impl DeviceDialog for TncSettings {
         show_ax25(form, &self.parameters);
     }
 
+    fn update_ports(&self, form: &mut Control, class: DeviceClass, hardware: &Hardware) {
+        // (an AATiS modem is on the USB)
+        if class != DeviceClass::Aatis {
+            update_items(form, tnc::PORT, &hardware.serial_ports);
+        }
+    }
+
     fn read(&mut self, dialog: &Control, class: DeviceClass, _hardware: &Hardware) {
         if class == DeviceClass::Aatis {
             self.port = combo_text(dialog, tnc::PORT).trim().to_string();
@@ -1494,6 +1539,10 @@ impl DeviceDialog for Pr430Settings {
         ];
         set_items(form, pr430_form::POWER, &powers, Some(self.power.min(3) as usize));
         show_ax25(form, &self.parameters);
+    }
+
+    fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
+        update_items(form, pr430_form::PORT, &hardware.serial_ports);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
@@ -1664,14 +1713,15 @@ fn civ_chosen(dialog: &Control) -> bool {
 
 /// The ports the PTT method can use, the GPIO only for CM108, the addresses and the speed only
 /// for CI-V (`civ`), nothing for none.
-fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool) {
-    use devices::ptt::PttKind;
-    let kind = match method {
-        _ if civ => PttKind::Civ,
-        config::PttMethod::None => PttKind::None,
-        config::PttMethod::Rts => PttKind::Rts,
-        config::PttMethod::Dtr => PttKind::Dtr,
-        config::PttMethod::Cm108 => PttKind::Cm108,
+fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool, hardware: &Hardware) {
+    let cm108 = !civ && method == config::PttMethod::Cm108;
+    let some = civ || method != config::PttMethod::None;
+    let ports = if cm108 {
+        devices::ptt::list_cm108()
+    } else if some {
+        hardware.serial_ports.clone()
+    } else {
+        Vec::new()
     };
     for c in [
         soundmodem::CIV_ADDRESS_LABEL,
@@ -1685,21 +1735,19 @@ fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool) {
     }
     crate::controls::set_visible(form, soundmodem::HINT, !civ);
     let port = combo_text(form, soundmodem::PTT_PORT);
-    set_items(form, soundmodem::PTT_PORT, &devices::soundmodem::ptt_ports(kind), None);
+    set_items(form, soundmodem::PTT_PORT, &ports, None);
     set_text(form, soundmodem::PTT_PORT, &port);
-    let some = kind != PttKind::None;
     for c in [soundmodem::PTT_PORT_LABEL, soundmodem::PTT_PORT] {
         set_enabled(form, c, some);
     }
     for c in [soundmodem::GPIO_LABEL, soundmodem::GPIO] {
-        set_enabled(form, c, kind == PttKind::Cm108);
+        set_enabled(form, c, cm108);
     }
 }
 
-/// The PTT method of the soundmodem dialog changed: its ports and the GPIO.
-pub fn soundmodem_ptt_changed(dialog: &mut Control) {
+fn soundmodem_ptt_changed(dialog: &mut Control, hardware: &Hardware) {
     if let Some(m) = ptt_method(dialog) {
-        show_ptt_method(dialog, m, civ_chosen(dialog));
+        show_ptt_method(dialog, m, civ_chosen(dialog), hardware);
     }
 }
 
@@ -1779,7 +1827,7 @@ impl DeviceDialog for SoundmodemSettings {
             if civ { Some(PTT_METHODS.len()) } else { index },
         );
         set_text(form, soundmodem::PTT_PORT, &self.ptt_port);
-        show_ptt_method(form, self.ptt, civ);
+        show_ptt_method(form, self.ptt, civ, shown.hardware);
         let c = self.civ.clone().unwrap_or_default();
         set_text(form, soundmodem::CIV_ADDRESS, &format!("{:02X}", c.address));
         set_text(form, soundmodem::CIV_OWN, &format!("{:02X}", c.own));
@@ -1798,6 +1846,14 @@ impl DeviceDialog for SoundmodemSettings {
         set_checked(form, soundmodem::FULL_DUPLEX, self.full_duplex);
         show_ax25(form, &self.parameters);
         show_signal(form, shown.view.and_then(|v| v.signal.as_ref()));
+    }
+
+    fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
+        let serial =
+            matches!(ptt_method(form), Some(config::PttMethod::Rts | config::PttMethod::Dtr));
+        if serial || civ_chosen(form) {
+            update_items(form, soundmodem::PTT_PORT, &hardware.serial_ports);
+        }
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
@@ -1858,6 +1914,18 @@ impl DeviceDialog for HostmodeSerialSettings {
         set_items(form, hostmode::BAUD_RATE, &bauds, index);
         set_memo_lines(form, hostmode::INIT, &self.init);
         set_memo_lines(form, hostmode::DEINIT, &self.deinit);
+    }
+
+    fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
+        let (mut ports, _) = hostmode_ports(self, hardware);
+        // the port chosen in the dialog stays in the list, unplugged too
+        let old = items(form, hostmode::PORT);
+        if let Some(chosen) = selected(form, hostmode::PORT).and_then(|i| old.get(i))
+            && !ports.contains(chosen)
+        {
+            ports.insert(0, chosen.clone());
+        }
+        update_items(form, hostmode::PORT, &ports);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, hardware: &Hardware) {
@@ -2305,7 +2373,7 @@ mod pr430_tests {
         assert_eq!(selected(&form, soundmodem::PTT), Some(0));
         assert!(!form.find(soundmodem::GPIO).expect("gpio").enabled);
         set_selected(&mut form, soundmodem::PTT, Some(3));
-        soundmodem_ptt_changed(&mut form);
+        soundmodem_ptt_changed(&mut form, &NO_HARDWARE);
         assert!(form.find(soundmodem::GPIO).expect("gpio").enabled);
         set_selected(&mut form, soundmodem::MODE, Some(2));
         set_text(&mut form, soundmodem::LEVEL, "300");
@@ -2414,7 +2482,7 @@ mod pr430_tests {
         let visible = |form: &Control, name: &str| form.find(name).expect("control").visible;
         assert!(visible(&form, soundmodem::HINT) && !visible(&form, soundmodem::CIV_ADDRESS));
         set_selected(&mut form, soundmodem::PTT, Some(4));
-        soundmodem_ptt_changed(&mut form);
+        soundmodem_ptt_changed(&mut form, &NO_HARDWARE);
         assert!(!visible(&form, soundmodem::HINT) && visible(&form, soundmodem::CIV_ADDRESS));
         assert_eq!(text(&form, soundmodem::CIV_ADDRESS).as_deref(), Some("A4"));
         assert_eq!(text(&form, soundmodem::CIV_OWN).as_deref(), Some("E0"));

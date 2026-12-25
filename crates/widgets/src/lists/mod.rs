@@ -497,6 +497,28 @@ pub fn set_combo_index(cb: &mut ComboBox, index: Option<usize>) -> bool {
     true
 }
 
+/// Replaces the items of a combo box the user may be working with: its edit stays as it is, the
+/// selected item and the one highlighted in the open list stay the same ones where they still
+/// are. Returns whether the items changed.
+pub fn update_items<S: AsRef<str>>(cb: &mut ComboBox, new: &[S]) -> bool {
+    let old = cb.items.clone();
+    set_items(cb, new);
+    if cb.items == old {
+        return false;
+    }
+    let moved = |i: Option<usize>| {
+        let text = old.get(i?)?;
+        cb.items.iter().position(|s| s == text)
+    };
+    let (selected, hot) = (moved(cb.selected), moved(cb.list.drop_hot));
+    // the first item shown stays on top, so that the list does not move under the mouse
+    let top = moved(Some(cb.list.drop_top)).unwrap_or(cb.list.drop_top);
+    cb.selected = selected;
+    cb.list.drop_hot = hot;
+    cb.list.drop_top = top.min(cb.items.len().saturating_sub(drop_count(cb)));
+    true
+}
+
 /// Items a combo box's open list shows before it scrolls.
 pub fn drop_count(cb: &ComboBox) -> usize {
     if cb.drop_count > 0 { cb.drop_count } else { DROP_DOWN_COUNT }

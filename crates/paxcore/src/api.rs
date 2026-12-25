@@ -482,6 +482,7 @@ impl Command {
     pub fn request_mut(&mut self) -> Option<&mut RequestId> {
         match self {
             Command::ListHardware { request }
+            | Command::SerialPorts { request }
             | Command::Connect { request, .. }
             | Command::ChangeStation { request, .. }
             | Command::ListClients { request }
@@ -522,6 +523,7 @@ impl Event {
             | Event::Downloaded { request, .. }
             | Event::TextKeys { request, .. }
             | Event::Hardware { request, .. }
+            | Event::SerialPorts { request, .. }
             | Event::JournalPage { request, .. }
             | Event::CoreSettings { request, .. }
             | Event::Snapshot { request, .. } => Some(request),
@@ -550,6 +552,12 @@ pub enum Command {
     /// Asks which devices the computer of the core has: [`Event::Hardware`] answers. They are
     /// looked for beside the core thread.
     ListHardware {
+        request: RequestId,
+    },
+    /// Asks for the serial ports of the core's computer only ([`Event::SerialPorts`]): quick
+    /// enough to be asked again and again while a dialog lists them (USB adapters come and
+    /// go), which looking for the sound cards is not.
+    SerialPorts {
         request: RequestId,
     },
     /// Replaces the settings; a changed channel count works as [`Command::SetChannels`].
@@ -1421,6 +1429,11 @@ pub enum Event {
     Hardware {
         request: RequestId,
         hardware: Hardware,
+    },
+    /// The answer to [`Command::SerialPorts`]: as [`Hardware::serial_ports`].
+    SerialPorts {
+        request: RequestId,
+        ports: Vec<String>,
     },
     /// The station database could not be written to its file: why. Tried again with the
     /// next change.

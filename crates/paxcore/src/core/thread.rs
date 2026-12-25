@@ -188,6 +188,11 @@ pub trait CoreLink {
     fn sends_yapp(&self) -> bool {
         true
     }
+    /// Whether the core tells its serial ports alone: one of before does not
+    /// ([`Command::SerialPorts`]).
+    fn lists_serial_ports(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

@@ -73,6 +73,13 @@ pub fn set_items<S: AsRef<str>>(form: &mut Control, name: &str, items: &[S], ind
     }
 }
 
+/// New items for a combo box in an open dialog: what the user typed or chose stays.
+pub fn update_items<S: AsRef<str>>(form: &mut Control, name: &str, items: &[S]) {
+    if let Some(c) = required_mut(form, name) {
+        c.update_items(items);
+    }
+}
+
 pub fn selected(form: &Control, name: &str) -> Option<usize> {
     required(form, name).and_then(Control::selected)
 }

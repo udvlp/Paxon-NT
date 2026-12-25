@@ -110,6 +110,12 @@ export type Command =
 	 * looked for beside the core thread.
 	 */
 	| { t: 'ListHardware'; request: RequestId }
+	/**
+	 * Asks for the serial ports of the core's computer only (`Event::SerialPorts`): quick
+	 * enough to be asked again and again while a dialog lists them (USB adapters come and
+	 * go), which looking for the sound cards is not.
+	 */
+	| { t: 'SerialPorts'; request: RequestId }
 	/** Replaces the settings; a changed channel count works as `Command::SetChannels`. */
 	| { t: 'Settings'; settings: Settings }
 	/** Replaces the settings of the extensions. */
@@ -1425,6 +1431,8 @@ export type Event =
 	| { t: 'Stations'; stations: Station[] }
 	/** The answer to `Command::ListHardware`. */
 	| { t: 'Hardware'; request: RequestId; hardware: Hardware }
+	/** The answer to `Command::SerialPorts`: as `Hardware::serial_ports`. */
+	| { t: 'SerialPorts'; request: RequestId; ports: string[] }
 	/**
 	 * The station database could not be written to its file: why. Tried again with the
 	 * next change.

@@ -1113,6 +1113,27 @@ fn combo(style: ComboStyle, n: usize, index: i64) -> ComboBox {
     }
 }
 
+/// New items while the list is open: the text, the selected and the highlighted item stay, and
+/// the list does not scroll away.
+#[test]
+fn combo_items_change_under_the_user() {
+    let mut cb = combo(ComboStyle::DropDown, 12, 5);
+    cb.text = "Port 5x".into();
+    cb.dropped = true;
+    cb.list.drop_hot = Some(6);
+    cb.list.drop_top = 3;
+    assert!(!update_items(&mut cb, &list_items(&combo(ComboStyle::DropDown, 12, 0))));
+    let mut new = list_items(&cb);
+    new.insert(0, "New".into());
+    assert!(update_items(&mut cb, &new));
+    assert_eq!((cb.selected, cb.list.drop_hot, cb.list.drop_top), (Some(6), Some(7), 4));
+    assert!(cb.dropped);
+    // gone: nothing selected or highlighted, the text stays; a short list starts at its top
+    assert!(update_items(&mut cb, &["New", "Port 3"]));
+    assert_eq!((cb.selected, cb.list.drop_hot, cb.list.drop_top), (None, None, 0));
+    assert_eq!(cb.text, "Port 5x");
+}
+
 #[test]
 fn dropdown_geometry() {
     let Some(fonts) = fonts() else { return };

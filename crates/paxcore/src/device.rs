@@ -38,6 +38,12 @@ pub trait DeviceFactory: Send + Sync {
     fn hardware(&self) -> Hardware {
         Hardware::default()
     }
+
+    /// Its serial ports alone ([`Hardware::serial_ports`]), without looking for the others;
+    /// runs beside the core thread.
+    fn serial_ports(&self) -> Vec<String> {
+        self.hardware().serial_ports
+    }
 }
 
 /// A factory that builds nothing: a core without devices.

@@ -261,6 +261,75 @@ fn device_dialogs_list_the_hardware_of_the_core() {
     assert_eq!(items, ports);
 }
 
+/// The list of the serial ports follows what is plugged in while the dialog of a device is
+/// open; what the user typed or chose stays. The core is asked only while a dialog lists them,
+/// and one of before not at all.
+#[test]
+fn the_serial_ports_follow_while_a_device_dialog_is_open() {
+    use crate::forms::{hostmode_device::id as host, tnc_device::id as tnc};
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let kiss = config::TncSettings { port: "/dev/ttyUSB9".into(), ..Default::default() };
+    let hostmode =
+        config::HostmodeSerialSettings { port: "/dev/ttyUSB0".into(), ..Default::default() };
+    config.devices = vec![
+        config::Device::new(config::DeviceKind::Kiss(kiss)),
+        config::Device::new(config::DeviceKind::HostmodeSerial(hostmode)),
+    ];
+    let mut r = Rig::with(&fonts, config, None);
+    let main = r.main;
+    let names = |v: &[&str]| v.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    let asked = |r: &mut Rig| {
+        r.event(main, AppEvent::Wake);
+        let sent = r.core.take_sent();
+        sent.iter().filter(|c| matches!(c, Command::SerialPorts { .. })).count()
+    };
+    let told = |r: &mut Rig, v: &[&str]| {
+        let request = paxcore::RequestId::default();
+        r.core(CoreEvent::SerialPorts { request, ports: names(v) });
+    };
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    let hardware = paxcore::Hardware {
+        serial_ports: names(&["/dev/ttyUSB0"]),
+        system: "linux".into(),
+        ..Default::default()
+    };
+    r.core(CoreEvent::Hardware { request: paxcore::RequestId::default(), hardware });
+    assert_eq!(asked(&mut r), 0, "no dialog lists them");
+    let open = |r: &mut Rig, row: usize, form: &str| {
+        let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+        widgets::lists::select_row(lv, Some(row));
+        r.click(s, dev::PROPERTIES);
+        r.form(form)
+    };
+
+    let d = open(&mut r, 0, tnc::FORM);
+    assert_eq!(asked(&mut r), 1);
+    assert_eq!(asked(&mut r), 0, "not before the answer");
+    ui::set_text(r.root(d), tnc::PORT, "/dev/ttyU");
+    told(&mut r, &["/dev/ttyUSB0", "/dev/ttyUSB1"]);
+    assert_eq!(ui::list_items(r.root(d), tnc::PORT), ["/dev/ttyUSB0", "/dev/ttyUSB1"]);
+    assert_eq!(ui::text(r.root(d), tnc::PORT), "/dev/ttyU");
+    r.close(d, DialogResult::Cancel);
+    assert_eq!(asked(&mut r), 0);
+
+    // a list without an edit: the port chosen stays chosen, also when it is unplugged
+    let d = open(&mut r, 1, host::FORM);
+    assert_eq!(ui::list_items(r.root(d), host::PORT), ["/dev/ttyUSB0", "/dev/ttyUSB1"]);
+    r.root(d).find_mut(host::PORT).unwrap().set_selected(Some(1));
+    told(&mut r, &["/dev/ttyACM0", "/dev/ttyUSB0"]);
+    let c = r.root(d).find(host::PORT).unwrap();
+    assert_eq!(c.items(), ["/dev/ttyUSB1", "/dev/ttyACM0", "/dev/ttyUSB0"]);
+    assert_eq!(c.selected(), Some(0));
+    r.close(d, DialogResult::Cancel);
+    assert_eq!(asked(&mut r), 1, "once for the dialog of the hostmode TNC");
+
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    open(&mut r, 0, tnc::FORM);
+    assert_eq!(asked(&mut r), 0, "a core of before");
+}
+
 /// Another language takes effect at once: the main window's menus and status bar and the
 /// open settings dialog show it, and what the user did in the dialog stays.
 #[test]

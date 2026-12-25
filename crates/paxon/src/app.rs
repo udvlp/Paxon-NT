@@ -64,6 +64,7 @@ mod notes;
 mod recording;
 mod remote_dlg;
 mod sendfile_dlg;
+mod serial_ports;
 mod settings_dlg;
 mod signal;
 mod splash;
@@ -233,6 +234,7 @@ impl App {
                 self.corrections_ask(forms, cx);
                 self.inspector_wake(cx);
                 self.signal_wake(cx);
+                self.serial_ports_wake();
                 self.heard_wake(cx);
                 self.recording_wake();
                 self.follow_wake(cx);
