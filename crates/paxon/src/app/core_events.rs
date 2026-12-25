@@ -13,9 +13,6 @@ use crate::status_text::StatusText;
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
 use super::{App, PortState};
 
-/// The status bar's pane of another window that sent in the channel (`show_sent_by`).
-const SENT_BY_PANE: usize = 10;
-
 impl App {
     /// The state of the core as a whole ([`paxcore::Snapshot`]): ports and channels as the
     /// events would have made them, without the sounds of their changes.
@@ -155,35 +152,6 @@ impl App {
     /// menu bar shows it (the status bar no longer does).
     pub(super) fn show_link(root: &mut widgets::Control, link: Option<&paxcore::LinkState>) {
         super::menu_marks::show_core(root, link);
-    }
-
-    /// The pane of another window that sent the last text in the active channel: its
-    /// computer; no room when this window sent last or no other did (K-14).
-    pub(super) fn show_sent_by(&self, root: &mut widgets::Control, face: &widgets::font::Face) {
-        use i18n::main as t;
-        let (caption, hint) = match self.sent_by.get(&self.model.active) {
-            Some(by) => (i18n::tr!(t::SENT_BY, by), i18n::tr!(t::SENT_BY_HINT, by)),
-            None => (String::new(), String::new()),
-        };
-        let size =
-            if caption.is_empty() { 0 } else { widgets::theme::caption_width(&caption, face) + 8 };
-        Self::set_pane(root, SENT_BY_PANE, |p| {
-            p.framed = size > 0;
-            p.size = size;
-            p.caption = caption;
-            p.hint = hint;
-        });
-    }
-
-    /// This window sent text in channel `no`: the mark of another window goes.
-    pub(super) fn sent_here(&mut self, cx: &mut Context, no: usize) {
-        let face = cx.fonts().dialog(false);
-        if self.sent_by.remove(&no).is_some()
-            && let Some(main) = cx.find(main_win::FORM)
-            && let Some(root) = cx.get(main)
-        {
-            self.show_sent_by(root, &face);
-        }
     }
 
     pub(super) fn core_events(&mut self, cx: &mut Context) {
@@ -345,6 +313,8 @@ impl App {
                 CoreEvent::Station { call, station } => self.station_told(&call, station),
                 // (the echo of the change, Event::Station, tells it)
                 CoreEvent::StationChanged { .. } => {}
+                // (the text another window sent is in the console)
+                CoreEvent::SentBy { .. } => {}
                 CoreEvent::UpdateProgram { version, by } => self.update_program(version, by),
                 CoreEvent::CorrectionFile { channel, name, lines, file } => {
                     self.correction_told(channel, name, lines, file)
@@ -354,16 +324,6 @@ impl App {
                     let state =
                         super::core_state::CoreState { at, run, up, clients, reach, relay };
                     self.core_state_told(cx, state);
-                }
-                CoreEvent::SentBy { channel, by } => {
-                    let channel = channel.index();
-                    self.sent_by.insert(channel, by);
-                    let face = cx.fonts().dialog(false);
-                    if channel == self.model.active
-                        && let Some(root) = cx.get(main)
-                    {
-                        self.show_sent_by(root, &face);
-                    }
                 }
                 CoreEvent::StationRefused { call, station, .. } => {
                     self.station_refused(&call, station);

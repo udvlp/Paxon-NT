@@ -1416,23 +1416,6 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
     assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(false));
 }
 
-/// Text another window sent in the channel: the status bar names its computer while that
-/// channel is shown, until this window sends there itself (K-14).
-#[test]
-fn the_status_bar_names_the_computer_of_another_window_that_sent() {
-    let fonts = crate::resources::fonts();
-    let mut r = Rig::new(&fonts);
-    r.connect(1, "TEST2");
-    let main = r.main;
-    r.core(CoreEvent::SentBy { channel: ch(2), by: "PI".into() });
-    assert_eq!(r.panel(10), "", "another channel");
-    r.core(CoreEvent::SentBy { channel: ch(1), by: "XPS17".into() });
-    assert_eq!(r.panel(10), "Gesendet von XPS17");
-    let input = format!("{}1", main_win::INPUT_LINE_PREFIX);
-    r.event(main, AppEvent::Control(Event::SendText(input.into(), "Hallo".into())));
-    assert_eq!(r.panel(10), "");
-}
-
 /// The channel active at the end is active again at the next start; one the settings no
 /// longer have is not.
 #[test]

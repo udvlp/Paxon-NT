@@ -178,7 +178,6 @@ impl App {
             last_request: 0,
             link: None,
             files: Default::default(),
-            sent_by: Default::default(),
             core_ended: false,
             exit_answered: false,
             dialogs: Default::default(),

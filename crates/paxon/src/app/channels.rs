@@ -128,7 +128,6 @@ impl App {
         show(root, &console_name(0), no != 0);
         show(root, main_win::HEARD, no == 0);
         show(root, &input_name(no), true);
-        self.show_sent_by(root, &fonts.dialog(false));
         root.layout(fonts);
         self.status_update(root);
         self.update_images(root);

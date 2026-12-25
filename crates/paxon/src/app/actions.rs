@@ -650,7 +650,6 @@ impl App {
                     }
                 } else {
                     self.send_text_block(cx, no, c);
-                    self.sent_here(cx, no);
                 }
                 return Some(Flow::UsedUp);
             }

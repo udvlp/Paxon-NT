@@ -1021,9 +1021,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     truncation: Truncation::End,
                     ..Default::default()
                 },
-                // the computer of another window that sent the last text in the channel (not
-                // in Delphi); no room while there is none
-                Pane { size: 0, framed: false, centered: true, ..Default::default() },
             ]),
         )
         .at(0, 280, 581, 20)

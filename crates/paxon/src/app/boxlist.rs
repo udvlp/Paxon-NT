@@ -448,7 +448,6 @@ impl App {
         });
         if let Some(channel) = connected.filter(|_| !text.is_empty()) {
             self.core.send(Command::SendCommand { channel, text: format!("{text}\r") });
-            self.sent_here(cx, no);
         }
         cx.set_focus(main, &input_name(no));
         // the console to its end
