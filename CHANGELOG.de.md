@@ -7,6 +7,15 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4055 (Build 4055, 2026-12-25)
+
+Änderungen seit 4.0.4054.
+
+- Ein Fenster an einem Core auf einem anderen Rechner hat von Anfang an so viele Kanäle wie dieser
+  Core. Es blieb bei der Zahl, die am eigenen Rechner eingestellt ist, und konnte so bei zehn
+  Kanälen neun zeigen und bei neun acht. Das gilt auch für die Zahl der Zeilen, die die Konsolen
+  behalten.
+
 ## Paxon NT 4.0.4054 (Build 4054, 2026-12-25)
 
 Änderungen seit 4.0.4053.

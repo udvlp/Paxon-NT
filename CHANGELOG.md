@@ -7,6 +7,14 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4055 (Build 4055, 2026-12-25)
+
+Changes since 4.0.4054.
+
+- A window on a core on another computer has the number of channels of that core from the start.
+  It kept the number set on its own computer, so that with ten channels it could show nine, and
+  with nine eight. The same goes for the number of lines the consoles keep.
+
 ## Paxon NT 4.0.4054 (Build 4054, 2026-12-25)
 
 Changes since 4.0.4053.
