@@ -2,7 +2,9 @@
 //! the loopback interface: clients connect to them over TCP (with the key of the lock file),
 //! connect the two stations, send text both ways, disconnect and end the cores.
 
-use std::net::{TcpStream, UdpSocket};
+mod ports;
+
+use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process};
 use std::sync::mpsc::{self, Receiver};
@@ -18,11 +20,9 @@ use proto::stream::{Sender, connect};
 use proto::ws::WsWriter;
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
-const WAIT: Duration = Duration::from_secs(20);
+use ports::free_port;
 
-fn free_port() -> u16 {
-    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
+const WAIT: Duration = Duration::from_secs(20);
 
 /// The settings of a core with the call `call` and an AXUDP device from `local` to `remote`.
 fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {

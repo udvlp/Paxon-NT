@@ -4,7 +4,8 @@
 //! only them. A core started by a window ends after its last window has gone, unless the
 //! settings keep it running.
 
-use std::net::UdpSocket;
+mod ports;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -15,11 +16,9 @@ use paxcore::{Command, ConnStatus, CoreLink, Event, RequestId};
 use paxon_core::link::{RemoteLink, connect_local};
 use paxon_core::lock;
 
-const WAIT: Duration = Duration::from_secs(20);
+use ports::free_port;
 
-fn free_port() -> u16 {
-    UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
+const WAIT: Duration = Duration::from_secs(20);
 
 fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {
     std::fs::create_dir_all(dir).unwrap();

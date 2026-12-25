@@ -35,7 +35,9 @@ pub(crate) struct Line {
 
 #[derive(Debug, Default)]
 struct State {
-    stream: Option<TcpStream>,
+    /// One for all threads: Windows at times takes a copy (`try_clone`) of a stream made with
+    /// `connect_timeout` for not connected, and does not shut it down.
+    stream: Option<Arc<TcpStream>>,
     /// Bytes not sent yet.
     queued: usize,
     /// The node takes nothing for now, ...
@@ -127,7 +129,7 @@ impl Drop for TcpLink {
         self.line.change(|s| {
             s.closed = true;
             if let Some(stream) = s.stream.take() {
-                let _ = stream.shutdown(Shutdown::Both);
+                shut_down(&stream);
             }
         });
     }
@@ -135,27 +137,26 @@ impl Drop for TcpLink {
 
 /// The link from its setup to its end.
 fn run(address: &str, line: &Arc<Line>, out: Receiver<Vec<u8>>, tx: &Sender<Input>) {
-    let Some(mut stream) = connect(address) else { return };
-    let (Ok(shared), Ok(writer)) = (stream.try_clone(), stream.try_clone()) else { return };
+    let Some(stream) = connect(address).map(Arc::new) else { return };
     {
         let mut s = line.state();
         if s.closed {
             return;
         }
-        s.stream = Some(shared);
+        s.stream = Some(stream.clone());
     }
     let event = |event| tx.send(Input::NodeTcp { line: line.clone(), event }).is_ok();
     if !event(TcpEvent::Up) {
         return;
     }
-    let (theirs, wake) = (line.clone(), tx.clone());
+    let (writer, theirs, wake) = (stream.clone(), line.clone(), tx.clone());
     let thread = std::thread::Builder::new().name("node-tcp-send".into());
-    if thread.spawn(move || write(writer, &theirs, &out, &wake)).is_err() {
+    if thread.spawn(move || write(&writer, &theirs, &out, &wake)).is_err() {
         return;
     }
     let mut buffer = vec![0; CHUNK];
     while line.wait() {
-        let n = match stream.read(&mut buffer) {
+        let n = match (&*stream).read(&mut buffer) {
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Ok(0) | Err(_) => break,
             Ok(n) => n,
@@ -165,7 +166,14 @@ fn run(address: &str, line: &Arc<Line>, out: Receiver<Vec<u8>>, tx: &Sender<Inpu
             break;
         }
     }
-    let _ = stream.shutdown(Shutdown::Both);
+    shut_down(&stream);
+}
+
+/// Ends the connection: first what goes out, so that the server reads an orderly end (Windows
+/// breaks it off when both ways end at once while a thread reads).
+fn shut_down(stream: &TcpStream) {
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = stream.shutdown(Shutdown::Read);
 }
 
 fn connect(address: &str) -> Option<TcpStream> {
@@ -173,7 +181,7 @@ fn connect(address: &str) -> Option<TcpStream> {
     all.into_iter().find_map(|a| TcpStream::connect_timeout(&a, CONNECT).ok())
 }
 
-fn write(mut stream: TcpStream, line: &Line, out: &Receiver<Vec<u8>>, wake: &Sender<Input>) {
+fn write(mut stream: &TcpStream, line: &Line, out: &Receiver<Vec<u8>>, wake: &Sender<Input>) {
     while let Ok(data) = out.recv() {
         if stream.write_all(&data).is_err() {
             break;
@@ -183,5 +191,5 @@ fn write(mut stream: TcpStream, line: &Line, out: &Receiver<Vec<u8>>, wake: &Sen
         let _ = wake.send(Input::Wake);
     }
     // (the other thread reads the end of it)
-    let _ = stream.shutdown(Shutdown::Both);
+    shut_down(stream);
 }
