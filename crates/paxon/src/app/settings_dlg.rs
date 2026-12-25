@@ -11,7 +11,7 @@ use crate::state;
 use config::Config;
 use paxcore::Command;
 use widgets::input::{Event, Key, Mods};
-use widgets::widget::{DialogResult, Kind};
+use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
 use widgets::{Control, Fonts};
 
@@ -22,9 +22,7 @@ use crate::forms::settings::id as settings;
 use crate::forms::sounds::id as sounds;
 
 use super::dialogs::Dialog;
-use super::main_window::{
-    add_channel_controls, apply_colors, console_buffer, remove_channel_controls,
-};
+use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows};
 use super::start::start_device;
 use super::{App, MONITOR_VIEW, console_name, input_name, ui};
 
@@ -559,15 +557,8 @@ impl App {
                 c.font.name = face.into();
                 c.font.height = height as i32;
             }
-            if rows {
-                if let Kind::Console(k) = &mut c.kind {
-                    k.rows = self.config.general.console_rows as usize;
-                }
-                if c.console().is_some() {
-                    c.set_console(Some(console_buffer(&self.config)));
-                }
-            }
         }
+        fit_console_rows(root, &self.config, self.model.channel_count());
         if font {
             for no in 0..=self.model.channel_count() {
                 if let Some(c) = root.find_mut(&input_name(no)) {
@@ -625,15 +616,14 @@ impl App {
         let Some(id) = cx.find(main_win::FORM) else { return };
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };
+        fit_channel_controls(root, &self.config, n, self.model.active, self.images.shown);
         for no in old + 1..=n {
-            add_channel_controls(root, &self.config, no, self.model.active, self.images.shown);
             // (the input lines of another core with more channels)
             if let Some(dir) = &self.inputs {
                 super::textbuffers::load_input(root, dir, no);
             }
         }
         for no in (n + 1..=old).rev() {
-            remove_channel_controls(root, no);
             self.remove_text_buffer(no);
         }
         self.model.set_channel_count(n);

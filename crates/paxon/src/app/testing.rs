@@ -179,12 +179,23 @@ impl<'f> Rig<'f> {
         mut config: config::Config,
         path: Option<PathBuf>,
     ) -> Rig<'f> {
+        config.general.channels = 4;
+        Rig::on_core(fonts, &config.clone(), config, path)
+    }
+
+    /// The main window built with the settings `here` of this computer, before the core is
+    /// reached, the program started with `config`, which has the core's.
+    pub(super) fn on_core(
+        fonts: &'f Fonts,
+        here: &config::Config,
+        config: config::Config,
+        path: Option<PathBuf>,
+    ) -> Rig<'f> {
         // a test that chooses another language changes only its own thread's
         i18n::isolate_thread();
         let forms = Forms::default();
-        config.general.channels = 4;
         let mut form = forms.load(main_win::FORM, fonts).unwrap();
-        build_main_window(&mut form, fonts, &config);
+        build_main_window(&mut form, fonts, here);
         let mut app = App::start(config, path, || {});
         let core = super::fake_core::last();
         let calls = Rc::new(RefCell::new(Calls::default()));

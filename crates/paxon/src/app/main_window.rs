@@ -106,7 +106,7 @@ pub(super) fn channel_button(no: usize, down: bool, shown: bool) -> widget::Menu
 
 /// Adds channel `no` > 0: its console, input line and button, the button
 /// inserted before the monitor's (which stays last). `shown`: the program shows images.
-pub(super) fn add_channel_controls(
+fn add_channel_controls(
     form: &mut Control,
     config: &Config,
     no: usize,
@@ -127,8 +127,40 @@ pub(super) fn add_channel_controls(
     }
 }
 
+/// Gives the main window the controls of `channels` channels, whatever it has: those missing
+/// are added, those above go.
+pub(super) fn fit_channel_controls(
+    form: &mut Control,
+    config: &Config,
+    channels: usize,
+    active: usize,
+    shown: bool,
+) {
+    let has = (1..).take_while(|&no| form.find(&console_name(no)).is_some()).count();
+    for no in has + 1..=channels {
+        add_channel_controls(form, config, no, active, shown);
+    }
+    for no in (channels + 1..=has).rev() {
+        remove_channel_controls(form, no);
+    }
+}
+
+/// The consoles of the monitor and of `channels` channels keep as many rows as the settings
+/// say; one that kept another number is emptied.
+pub(super) fn fit_console_rows(form: &mut Control, config: &Config, channels: usize) {
+    let rows = config.general.console_rows as usize;
+    for name in (0..=channels).map(console_name).chain([MONITOR_VIEW.to_string()]) {
+        let Some(c) = form.find_mut(&name) else { continue };
+        match &mut c.kind {
+            Kind::Console(k) if k.rows != rows => k.rows = rows,
+            _ => continue,
+        }
+        c.set_console(Some(console_buffer(config)));
+    }
+}
+
 /// Removes channel `no`: its console, input line and button go.
-pub(super) fn remove_channel_controls(form: &mut Control, no: usize) {
+fn remove_channel_controls(form: &mut Control, no: usize) {
     for (panel, name) in [(main_win::OUTPUT, console_name(no)), (main_win::INPUT, input_name(no))] {
         if let Some(p) = form.find_mut(panel) {
             p.children.retain(|c| c.name != name);

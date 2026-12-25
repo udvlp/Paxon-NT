@@ -1456,6 +1456,54 @@ fn each_channel_has_a_link_inspector() {
     assert!(r.h.find(li::FORM).is_none() && r.app.ui.inspectors.is_empty());
 }
 
+/// The main window is built with the settings of this computer before the core is reached: at
+/// the start it gets the channels and the console rows of the core, which may be on another
+/// computer with more or fewer (OE9MKV: ten there and eight here, and with every change the
+/// window showed one too few).
+#[test]
+fn the_window_has_the_channels_of_the_core_at_the_start() {
+    let fonts = crate::resources::fonts();
+    for (here, there) in [(8, 10), (8, 9), (10, 8), (8, 8)] {
+        let mut mine = config::Config::default();
+        mine.general.channels = here;
+        mine.general.console_rows = 500;
+        let mut theirs = mine.clone();
+        theirs.general.channels = there;
+        theirs.general.console_rows = 700;
+        theirs.run.windows.main.channel = Some(there);
+        let mut r = Rig::on_core(&fonts, &mine, theirs, None);
+        let main = r.main;
+        r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+            r.app.started(cx, super::super::splash::Splash::Off, std::sync::Arc::new(|| {}));
+            Flow::Continue
+        });
+        let has = |r: &mut Rig, n: usize| {
+            let root = r.root(main);
+            let bar = root.bar(main_win::CHANNEL_BAR).unwrap();
+            let buttons: Vec<String> = bar.items.iter().map(|b| b.name.clone()).collect();
+            let wanted: Vec<String> = (1..=n).chain([0]).map(button_name).collect();
+            assert_eq!(buttons, wanted, "{here} here, {there} there");
+            for no in 0..=n {
+                let c = root.find(&console_name(no)).unwrap();
+                assert!(matches!(&c.kind, Kind::Console(k) if k.rows == 700), "channel {no}");
+                assert!(root.find(&input_name(no)).is_some());
+            }
+            assert!(root.find(&console_name(n + 1)).is_none());
+            assert!(root.find(&input_name(n + 1)).is_none());
+        };
+        let there = there as usize;
+        has(&mut r, there);
+        // the channel active at the end is one this computer's settings do not have
+        assert_eq!(r.app.model.active, there);
+        assert!(r.root(main).find(&console_name(there)).unwrap().visible);
+        // a change afterwards
+        r.core(CoreEvent::Channels { count: there + 1 });
+        has(&mut r, there + 1);
+        r.core(CoreEvent::Channels { count: there - 1 });
+        has(&mut r, there - 1);
+    }
+}
+
 /// The channel active at the end is active again at the next start; one the settings no
 /// longer have is not.
 #[test]

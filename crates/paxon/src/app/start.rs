@@ -14,7 +14,9 @@ use services::sounds::{SoundEvent, Sounds};
 use widgets::Control;
 use widgets::window::Context;
 
-use super::main_window::store_placement;
+use crate::forms::main::id as main_win;
+
+use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows, store_placement};
 use super::{App, Splash, actions, channel, images, model, ports, splash, stations, textbuffers};
 
 /// What the program runs on besides its settings: the core and the sound output, whether the
@@ -39,6 +41,7 @@ impl App {
     /// The start is done: the splash screen shown during it closes later.
     pub fn started(&mut self, cx: &mut Context, mut splash: Splash, wake: paxcore::Waker) {
         self.images.shown = images::shown(cx.fonts());
+        self.fit_main_window(cx);
         let hints = actions::ConsoleHints(self.stations.clone());
         cx.set_console_hints(cx.form(), std::rc::Rc::new(hints));
         // (the consoles get their text from the core)
@@ -50,6 +53,20 @@ impl App {
         }
         splash.ready(cx, true, wake);
         self.splash = splash;
+    }
+
+    /// The main window was built before the core was reached, with the settings of this
+    /// computer: it gets the channels and the console rows of the core (on another computer
+    /// they may be others; OE9MKV: ten channels there, eight here).
+    fn fit_main_window(&mut self, cx: &mut Context) {
+        let Some(id) = cx.find(main_win::FORM) else { return };
+        let fonts = cx.fonts();
+        let Some(root) = cx.get(id) else { return };
+        let channels = self.model.channel_count();
+        fit_channel_controls(root, &self.config, channels, self.model.active, self.images.shown);
+        fit_console_rows(root, &self.config, channels);
+        apply_colors(root, &self.config);
+        root.layout(fonts);
     }
 
     /// A message of the start that is not about the station database (a settings file that
