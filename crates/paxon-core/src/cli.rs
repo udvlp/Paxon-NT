@@ -68,7 +68,7 @@ struct Args {
     list_clients: bool,
     /// `--qr`: the access line of a new client as a QR code too.
     qr: bool,
-    /// `--backup FILE`, `--restore FILE`, `--diagnosis FILE` ([`crate::backup`]).
+    /// `--backup FILE`, `--restore FILE`, `--diagnosis FILE` ([`paxon_backup::backup`]).
     backup: Option<PathBuf>,
     restore: Option<PathBuf>,
     diagnosis: Option<PathBuf>,
@@ -298,7 +298,7 @@ pub fn exit_code() -> u8 {
 
 /// `--backup`, `--restore`, `--diagnosis`.
 fn backup(args: &Args, settings: &Path) -> Result<(), String> {
-    use crate::backup::{self, Backup, Choice};
+    use paxon_backup::backup::{self, Backup, Choice};
     let write = |file: &Path, bytes: &[u8]| {
         backup::save(file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         println!("{}", file.display());

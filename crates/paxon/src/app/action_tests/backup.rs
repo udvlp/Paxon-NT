@@ -96,7 +96,7 @@ fn a_backup_made_and_put_back() {
     let settings = other.join("paxon.toml");
     let call = || config::Config::load(&settings).unwrap().my_calls[0].call.clone();
     assert_eq!(call(), "DK9XYZ");
-    paxon_core::backup::apply_staged(&settings, std::time::Duration::ZERO).unwrap().unwrap();
+    paxon_backup::backup::apply_staged(&settings, std::time::Duration::ZERO).unwrap().unwrap();
     assert_eq!(call(), "DL1ABC");
     assert_eq!(std::fs::read_to_string(other.join("paxon-relay.key")).unwrap(), "DK9XYZ");
 }
@@ -130,7 +130,7 @@ fn no_backup_of_a_core_on_another_computer() {
     let text = told(&mut r);
     assert!(text.contains("d.zip"), "{text}");
     let zip = std::fs::read(dir.join("d.zip")).unwrap();
-    let files = paxon_core::archive::unpack(&zip, 1 << 20).unwrap();
+    let files = paxon_backup::archive::unpack(&zip, 1 << 20).unwrap();
     let about = String::from_utf8_lossy(&files["about.txt"]).into_owned();
     assert!(about.contains("on another computer") && !about.contains("pi:9453"), "{about}");
 }

@@ -36,6 +36,9 @@ allow = [
 confidence-threshold = 0.9
 
 [bans]
+# The window talks to the core over its protocol only and shares the crates below it
+# (paxon-engine, paxon-link, ...): it never depends on the server.
+deny = [{ crate = "paxon-core", wrappers = ["paxon-shared"], reason = "the window does not depend on the core's server" }]
 # Reported, not refused: the duplicates come from the dependencies of the dependencies.
 multiple-versions = "warn"
 # The path dependencies between the workspace crates have no version; they are allowed because

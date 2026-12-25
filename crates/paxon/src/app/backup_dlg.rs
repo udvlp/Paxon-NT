@@ -1,10 +1,10 @@
-//! File › Backup ([`paxon_core::backup`]): a backup made, one put back, the diagnosis package.
+//! File › Backup ([`paxon_backup::backup`]): a backup made, one put back, the diagnosis package.
 //! What is put back takes its place while no program uses the files: the window leaves it
 //! beside the settings, ends the core and with it all windows, and `run_program` starts the
 //! program again, which puts it in place first.
 
 use paxcore::Command;
-use paxon_core::backup::{self, Backup, Choice, Problem, Secrets};
+use paxon_backup::backup::{self, Backup, Choice, Problem, Secrets};
 use widgets::Control;
 use widgets::input::Event;
 use widgets::widget::DialogResult;

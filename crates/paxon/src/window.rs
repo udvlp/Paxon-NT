@@ -38,7 +38,7 @@ fn run_program(
     // another window on its core if the settings allow it (`general.more_windows`)
     let settings = file.clone().or_else(config::Config::default_path);
     // (a backup to be put back: the windows before are ending, `App::starts_again`)
-    let restoring = settings.as_deref().is_some_and(paxon_core::backup::staged);
+    let restoring = settings.as_deref().is_some_and(paxon_backup::backup::staged);
     let claimed =
         claim_after(settings.as_deref(), if restoring { RESTORE_WAIT } else { Duration::ZERO });
     let second = claimed.is_none() && more_windows(settings.as_deref());
@@ -75,7 +75,7 @@ fn run_program(
         if let Some(d) = s.parent() {
             crate::log::init(d);
         }
-        paxon_core::backup::apply_staged(s, RESTORE_WAIT)
+        paxon_backup::backup::apply_staged(s, RESTORE_WAIT)
     });
     let named = file.clone();
     let mut loaded = crate::setup::load_config(file, import);

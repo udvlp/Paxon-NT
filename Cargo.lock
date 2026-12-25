@@ -2146,8 +2146,8 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "paxcore",
+ "paxon-backup",
  "paxon-base",
- "paxon-core",
  "paxon-engine",
  "paxon-link",
  "paxon-system",
@@ -2163,6 +2163,26 @@ dependencies = [
  "widgets",
  "winreg",
  "x11-dl",
+]
+
+[[package]]
+name = "paxon-backup"
+version = "4.0.4053"
+dependencies = [
+ "config",
+ "flate2",
+ "getrandom 0.4.4",
+ "i18n",
+ "jiff",
+ "paxon-base",
+ "paxon-link",
+ "ring",
+ "serde",
+ "serde_json",
+ "services",
+ "stationdb",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
@@ -2182,11 +2202,11 @@ version = "4.0.4053"
 dependencies = [
  "config",
  "dirs",
- "flate2",
  "getrandom 0.4.4",
  "i18n",
  "jiff",
  "paxcore",
+ "paxon-backup",
  "paxon-base",
  "paxon-engine",
  "paxon-link",
@@ -2196,8 +2216,6 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
- "services",
- "stationdb",
  "tempfile",
  "toml",
  "tungstenite",

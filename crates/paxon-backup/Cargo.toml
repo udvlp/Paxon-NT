@@ -1,0 +1,32 @@
+[package]
+name = "paxon-backup"
+description = "File › Backup and the diagnosis package of Paxon NT, and their ZIP files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+paxon-base.workspace = true
+paxon-link.workspace = true
+i18n.workspace = true
+config.workspace = true
+services.workspace = true
+stationdb.workspace = true
+jiff.workspace = true
+getrandom.workspace = true
+# ZIP archives (archive.rs)
+flate2.workspace = true
+# passwords of a backup (AES-256-GCM, PBKDF2)
+ring = "0.17"
+serde = { workspace = true, features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

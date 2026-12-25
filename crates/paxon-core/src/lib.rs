@@ -3,8 +3,6 @@
 //! from the configuration, the log; and the server that `paxon-core` runs for its clients.
 //! No windows: it runs headless.
 
-pub mod archive;
-pub mod backup;
 pub mod cli;
 pub mod dialect;
 pub mod files;

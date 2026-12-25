@@ -14,18 +14,14 @@ paxon-base.workspace = true
 paxon-engine.workspace = true
 paxon-system.workspace = true
 paxon-link.workspace = true
+paxon-backup.workspace = true
 i18n.workspace = true
 config.workspace = true
 paxcore.workspace = true
 proto.workspace = true
-services.workspace = true
-stationdb.workspace = true
-update.workspace = true
 jiff.workspace = true
 dirs.workspace = true
 getrandom.workspace = true
-# ZIP archives (archive.rs)
-flate2.workspace = true
 serde = { workspace = true, features = ["derive"] }
 toml = "1"
 # The link to a relay (relay/core.rs): its protocol without the server
@@ -42,6 +38,8 @@ serde_json = "1.0.157"
 shared = ["paxon-base/shared"]
 
 [dev-dependencies]
+# the version an update request names (tests/link.rs)
+update.workspace = true
 tempfile.workspace = true
 # a relay on loopback for the tests of the relay link
 paxon-relay = { path = "../paxon-relay" }
