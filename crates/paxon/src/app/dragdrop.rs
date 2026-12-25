@@ -1,7 +1,7 @@
 //! Files and text dragged onto the main window from other programs: a drop on
 //! a channel button goes to that channel, on a console to the current one, and only to a
 //! connected channel. Resting on a channel button for a moment while dragging switches to its
-//! channel.
+//! channel. An open send wizard takes a drop on itself.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};

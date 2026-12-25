@@ -13,6 +13,7 @@ use widgets::window::{AppEvent, Context, Flow};
 
 use crate::Forms;
 use crate::forms::main::id as main_win;
+use crate::forms::send_file::id as send;
 
 use main_action::MainAction;
 use main_window::focused_console;
@@ -273,6 +274,16 @@ impl App {
             AppEvent::DragOver { target } if form == main_win::FORM => {
                 self.drag_over(cx, target.as_deref())
             }
+            // the send wizard takes drops anywhere
+            AppEvent::DroppedFiles { files, .. } if form == send::FORM => {
+                self.dropped_on_wizard(forms, cx, dragdrop::Dropped::Files(&files));
+                Flow::Continue
+            }
+            AppEvent::DroppedText { text, .. } if form == send::FORM => {
+                self.dropped_on_wizard(forms, cx, dragdrop::Dropped::Text(&text));
+                Flow::Continue
+            }
+            AppEvent::DragOver { .. } if form == send::FORM => Flow::TakeDrop,
             AppEvent::DragLeave => {
                 self.drag_hover = None;
                 Flow::Continue

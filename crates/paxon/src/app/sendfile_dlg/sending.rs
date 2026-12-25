@@ -352,7 +352,9 @@ impl App {
             AppEvent::Control(_)
             | AppEvent::MouseDown(..)
             | AppEvent::MouseUp(..)
-            | AppEvent::DroppedFiles { .. } => Flow::Continue,
+            | AppEvent::DroppedFiles { .. }
+            | AppEvent::DroppedText { .. }
+            | AppEvent::DragOver { .. } => Flow::Continue,
             _ => return None,
         };
         s.disable(cx, cx.form());

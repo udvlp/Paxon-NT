@@ -121,8 +121,30 @@ pub fn delphi_filter(filter: &str) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
-fn with_filter(mut d: rfd::FileDialog, filter: &str) -> rfd::FileDialog {
-    for (name, exts) in delphi_filter(filter) {
+/// The filters as rfd's dialogs on macOS take them, to open a file or to `save` one: "*" is an
+/// extension like any other there, which no file has, so that the panel greys all of them out.
+/// To open, one list of extensions stands for all filters: none if one of them means every
+/// file. To save, the user chooses between them, and one without extensions takes every name.
+fn macos_filters(
+    mut filters: Vec<(String, Vec<String>)>,
+    save: bool,
+) -> Vec<(String, Vec<String>)> {
+    let every = |(_, exts): &(String, Vec<String>)| exts.iter().any(|e| e == "*");
+    if !save && filters.iter().any(every) {
+        return Vec::new();
+    }
+    for f in filters.iter_mut().filter(|f| every(f)) {
+        f.1.clear();
+    }
+    filters
+}
+
+fn with_filter(mut d: rfd::FileDialog, filter: &str, save: bool) -> rfd::FileDialog {
+    let mut filters = delphi_filter(filter);
+    if cfg!(target_os = "macos") {
+        filters = macos_filters(filters, save);
+    }
+    for (name, exts) in filters {
         d = d.add_filter(name, &exts);
     }
     d
@@ -134,6 +156,7 @@ pub fn pick_files(title: &str, dir: &Path) -> Vec<PathBuf> {
     let mut d = with_filter(
         rfd::FileDialog::new().set_title(title),
         i18n::send_file::OPEN_DIALOG_FILTER.text(),
+        false,
     );
     if dir.is_dir() {
         d = d.set_directory(dir);
@@ -143,7 +166,7 @@ pub fn pick_files(title: &str, dir: &Path) -> Vec<PathBuf> {
 
 /// The system's dialog to choose one file to open; `filter` as for [`delphi_filter`].
 pub fn pick_file(title: &str, dir: &Path, filter: &str) -> Option<PathBuf> {
-    let mut d = with_filter(rfd::FileDialog::new().set_title(title), filter);
+    let mut d = with_filter(rfd::FileDialog::new().set_title(title), filter, false);
     if dir.is_dir() {
         d = d.set_directory(dir);
     }
@@ -162,7 +185,8 @@ pub fn pick_folder(title: &str, dir: &Path) -> Option<PathBuf> {
 /// The system's dialog to choose a file to save to; `name` is suggested; `filter` as for
 /// [`delphi_filter`].
 pub fn pick_save(title: &str, dir: &Path, name: &str, filter: &str) -> Option<PathBuf> {
-    let mut d = with_filter(rfd::FileDialog::new().set_title(title).set_file_name(name), filter);
+    let mut d =
+        with_filter(rfd::FileDialog::new().set_title(title).set_file_name(name), filter, true);
     if dir.is_dir() {
         d = d.set_directory(dir);
     }
@@ -235,5 +259,17 @@ mod tests {
             ]
         );
         assert_eq!(delphi_filter("Klang-Dateien (*.wav)|*.wav;*.WAV")[0].1, ["wav", "WAV"]);
+    }
+
+    /// No "*" reaches the panels of macOS: they would grey out every file.
+    #[test]
+    fn filters_on_macos() {
+        let filters = |filter, save| macos_filters(delphi_filter(filter), save);
+        let (all, text) = ("Alle Dateien (*)|*.*", "Text|*.txt|Alle Dateien (*.*)|*.*");
+        assert!(filters(all, false).is_empty() && filters(text, false).is_empty());
+        assert_eq!(filters("Bilder|*.png;*.jpg", false)[0].1, ["png", "jpg"]);
+        let save = filters(text, true);
+        assert_eq!(save[0].1, ["txt"]);
+        assert_eq!(save[1], ("Alle Dateien (*.*)".to_string(), Vec::new()));
     }
 }

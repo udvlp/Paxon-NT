@@ -585,6 +585,40 @@ fn parts_selection_toggles_the_selected_parts() {
 }
 
 #[test]
+fn files_dropped_on_the_send_wizard() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let dir = temp_dir("drop-wizard");
+    let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
+    for f in [&a, &b] {
+        std::fs::write(f, "x").unwrap();
+    }
+    r.connect(2, "DB0XYZ");
+    r.app.model.active = 2;
+    r.menu(main_win::SEND_ITEM);
+    r.app.model.active = 1;
+    let w = r.form(send::FORM);
+    let page = |r: &mut Rig| r.root(w).find(send::PAGES).unwrap().active_page_name().to_string();
+    assert_eq!(page(&mut r), send::START_PAGE);
+    // wherever they are dropped, also where the place is not known
+    for (file, target) in [(&a, None), (&b, Some(send::FILES.to_string()))] {
+        assert_eq!(r.event(w, AppEvent::DragOver { target: target.clone() }), Flow::TakeDrop);
+        r.event(w, AppEvent::DroppedFiles { files: vec![file.clone()], target });
+        assert_eq!(page(&mut r), send::FILES_PAGE);
+    }
+    let s = |p: &Path| p.to_string_lossy().to_string();
+    assert_eq!(ui::list_items(r.root(w), send::FILES), vec![s(&a), s(&b)]);
+    assert!(ui::enabled(r.root(w), send::DONE) && ui::enabled(r.root(w), send::BACK));
+    // the wizard is of channel 2, whatever channel is shown
+    assert_eq!(r.app.model.active, 1);
+    // text goes onto the page for it
+    r.event(w, AppEvent::DroppedText { text: "Hallo".into(), target: None });
+    assert_eq!(ui::text(r.root(w), send::TEXT), "Hallo");
+    assert_eq!(page(&mut r), send::TEXT_PAGE);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn dropped_files_open_the_send_wizard() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);

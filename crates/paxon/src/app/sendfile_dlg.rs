@@ -18,6 +18,7 @@ use i18n::{send_file as S, tr};
 use super::App;
 use super::actions::no_answer;
 use super::dialogs::Dialog;
+use super::dragdrop::Dropped;
 use super::ui::{self, Button};
 use crate::Forms;
 use crate::forms::main::id as main_win;
@@ -775,6 +776,25 @@ impl App {
         self.update_send_dialogs(cx, no);
         if !new {
             cx.bring_to_front(id);
+        }
+    }
+
+    /// Files or text dropped on a send wizard itself: added as on its channel, also without a
+    /// connection; the page with the files shows them.
+    pub(super) fn dropped_on_wizard(&mut self, forms: &Forms, cx: &mut Context, what: Dropped) {
+        let id = cx.form();
+        let Some(no) = self.dialogs.get_mut::<SendDialog>(id).map(|d| d.channel) else { return };
+        match what {
+            Dropped::Text(text) => self.send_dropped_text(forms, cx, no, text),
+            Dropped::Files(files) => {
+                self.send_dropped(forms, cx, no, files);
+                let root = cx.root();
+                if SendDialog::page_enabled(root, send::FILES_PAGE) {
+                    SendDialog::set_page(root, 1);
+                    ui::set_enabled(root, send::BACK, true);
+                    ui::set_enabled(root, send::NEXT, true);
+                }
+            }
         }
     }
 
