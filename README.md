@@ -10,7 +10,7 @@ like Paxon on Windows 11.
 <img src="resources/screenshots/main-en.png" width="700"
   alt="The main window of Paxon NT: a connection to a node, the input area, the channel bar and the monitor">
 
-* **Version:** 4.0.4050 (continues Paxon 3.20)
+* **Version:** 4.0.4051 (continues Paxon 3.20)
 * **Platforms:** Windows (x64; Windows 7 SP1 and later as a 32-bit build), macOS (universal),
   Linux (x64, arm64, 32-bit x86 and 32-bit ARM); no administrator rights needed
 * **Language:** Rust, own widget layer drawn in software (same pixels on every system)
@@ -156,13 +156,13 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   to connect every 5 seconds; the status says why. A core on another computer needs a version
   that knows the device as well, and an older window does not show it.
 * **PaxNet** (new: not yet tried on the air), a node (digipeater) in the core, set up with
-  Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one radio channel
-  to another (AXUDP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not hostmode and
-  FlexNet); at its prompt they connect onwards and ask for the stations heard, the users and your
-  texts. Beacons and a list of blocked stations belong to it. With other nodes it speaks FlexNet
-  (link times, destinations, search for the way, header compression) and NET/ROM (NODES
-  broadcasts, INP3), so that stations reach far destinations by their callsign alone; so far it
-  was tried with (X)NET 1.39, LinBPQ and FlexNet32 over AXUDP. It can be DAMA master on a port,
+  Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one
+  radio channel to another (AXUDP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not
+  hostmode and FlexNet); at its prompt they connect onwards and ask for the stations heard, the
+  users and your texts. Beacons and a list of blocked stations belong to it. With other nodes it
+  speaks FlexNet (link times, destinations, search for the way, header compression) and NET/ROM
+  (NODES broadcasts, INP3), so that stations reach far destinations by their callsign alone; so
+  far it was tried with (X)NET 1.39, LinBPQ and FlexNet32 over AXUDP. It can be DAMA master on a port,
   ports on one transmitter take turns, and a sysop may log in from outside with a password that
   never goes over the air. You visit it yourself through the channel "PaxNet" of the connect
   dialog; View › PaxNet lists its neighbours, destinations and connections. One per core; a
@@ -454,7 +454,7 @@ where the system has it, in Segoe UI. `PAXON_FONTS` names a font directory searc
 `PAXON_FONTS_ONLY=1` leaves out the system's fonts (CI renders with the built-in ones only).
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
-MAJOR.MINOR.BUILD, now 4.0.4050); `crates/paxon-core/src/version.rs` and the packaging scripts
+MAJOR.MINOR.BUILD, now 4.0.4051); `crates/paxon-core/src/version.rs` and the packaging scripts
 (`packaging/version.sh`, `version.ps1`) read it from there. A version bump also changes
 `Cargo.lock` (`cargo metadata` or any build without `--locked` writes it).
 
@@ -502,8 +502,8 @@ kernel), but it cannot load the DLL. Setting `PAXON_FLEXNET_TEST_HELPER` to the 
 
 Scripts in `packaging/` (one directory per system), output in `out/` (staged files in
 `out/stage`). `<version>` and `<release>` are the release version VERSION.BUILD from
-the root `Cargo.toml` (4.0.4050); only the Windows programs carry the four-part file
-version (4.0.0.4050).
+the root `Cargo.toml` (4.0.4051); only the Windows programs carry the four-part file
+version (4.0.0.4051).
 
 | System | Command | Result |
 |---|---|---|
@@ -585,7 +585,7 @@ its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.0
 `relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(the version in `Cargo.toml`, now `v4.0.4050`) runs the checks, signs (Certum
+(the version in `Cargo.toml`, now `v4.0.4051`) runs the checks, signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` (every file listed in it attested with its build provenance,
 `gh attestation verify <file> --repo udvlp/Paxon-NT`) and the notes from

@@ -7,6 +7,27 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4051 (Build 4051, 2026-12-25)
+
+Änderungen seit 4.0.4050.
+
+- PaxNet, ein Knoten (Digipeater) in Paxon, mit eigenem Rufzeichen: Extras › PaxNet richtet ihn
+  ein und schaltet ihn ein. Stationen verbinden sich mit ihm oder durch ihn hindurch, auch von
+  einem Funkkanal auf einen anderen; an seinem Prompt verbinden sie sich weiter und fragen nach
+  gehörten Stationen, Benutzern und deinen Texten. Er sendet Baken, sperrt Stationen und lässt
+  einen Sysop sich von außen anmelden. Noch nicht auf Funk ausprobiert.
+- PaxNet verbindet sich mit anderen Knoten über FlexNet und NET/ROM (mit INP3), sodass ferne Ziele
+  allein mit ihrem Rufzeichen erreichbar sind. Ausprobiert über AXUDP mit (X)NET 1.39, LinBPQ und
+  FlexNet32.
+- PaxNet kann auf einem Kanal DAMA-Master sein (noch nicht mit einem echten TNC ausprobiert), und
+  Kanäle an einem Sender wechseln sich ab.
+- Ansicht › PaxNet zeigt die Nachbarn, Ziele und Verbindungen des Knotens; du selbst besuchst ihn
+  über den Kanal „PaxNet“ im Connect-Dialog.
+- AXUDP: Mehrere Geräte können denselben lokalen UDP-Port benutzen, eines für jeden Partner.
+- AXUDP: Eigene Connects benutzen jetzt AX.25 2.0: Mit dem Angebot von 2.2 dauerte ein Connect
+  durch einen FlexNet-Knoten Sekunden länger. Von Stationen, die 2.2 anbieten, wird es weiterhin
+  angenommen; in den Parametern des Ports lässt sich das Angebot wieder einschalten.
+
 ## Paxon NT 4.0.4050 (Build 4050, 2026-12-24)
 
 Änderungen seit 4.0.4049.

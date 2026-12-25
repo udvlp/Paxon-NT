@@ -7,6 +7,25 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4051 (Build 4051, 2026-12-25)
+
+Changes since 4.0.4050.
+
+- PaxNet, a node (digipeater) in Paxon, with a callsign of its own: Tools › PaxNet sets it up and
+  switches it on. Stations connect to it or through it, also from one radio channel to another;
+  at its prompt they connect onwards and ask for stations heard, users and your texts. It sends
+  beacons, blocks stations and lets a sysop log in from outside. Not yet tried on the air.
+- PaxNet links with other nodes over FlexNet and NET/ROM (with INP3), so that far destinations
+  are reached by their callsign alone. Tried over AXUDP with (X)NET 1.39, LinBPQ and FlexNet32.
+- PaxNet can be DAMA master on a channel (not yet tried with a real TNC), and channels on one
+  transmitter take turns.
+- View › PaxNet lists the neighbours, destinations and connections of the node; you visit it
+  yourself through the channel "PaxNet" of the connect dialog.
+- AXUDP: several devices can use the same local UDP port, one for each partner.
+- AXUDP: own connects use AX.25 2.0 now: with an offer of 2.2 a connect through a FlexNet node
+  took seconds longer. 2.2 is still accepted from stations that offer it; the port's parameters
+  can switch the offer on again.
+
 ## Paxon NT 4.0.4050 (Build 4050, 2026-12-24)
 
 Changes since 4.0.4049.
