@@ -7,6 +7,27 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4054 (Build 4054, 2026-12-25)
+
+Änderungen seit 4.0.4053.
+
+- macOS: In den Dialogen zum Öffnen (Datei senden, Klänge, Sicherung einspielen) lassen sich wieder
+  Dateien wählen; sie waren alle ausgegraut. „Alle Dateien“ wirkt auch beim Speichern.
+- Der Sendedialog nimmt Dateien an, die auf ihm abgelegt werden, auf allen Systemen.
+- Ansicht › Link-Inspektor öffnet für jeden Kanal ein eigenes Fenster, das bei seinem Kanal
+  bleibt, wenn ein anderer der aktive wird; so lassen sich mehrere Links zugleich beobachten.
+- PaxNet begrüßt mit Namen und Version, „PaxNet 4.0.4054“, und deine Begrüßung folgt in derselben
+  Zeile. Das Rufzeichen steht nicht mehr darin: Soll es erscheinen, schreib es in die Begrüßung
+  (Extras › PaxNet › Texte).
+- PaxNet: Ein Sysop trägt Partner des Convers auch im Convers selbst ein: `/links DB0XYZ` nimmt
+  einen auf, `/links - DB0XYZ` nimmt ihn heraus.
+- PaxNet: `C -12` am Prompt verbindet mit dem Rufzeichen des Knotens mit dieser SSID, wie bei
+  FlexNet.
+- PaxNet ist auf Funk gelaufen, mit Links zu FlexNet und (X)NET.
+- Die Dialoge der Geräte an einer seriellen Schnittstelle (KISS, 6PACK, PR430, Hostmode, die PTT
+  des Soundmodems) zeigen eine Schnittstelle, sobald sie eingesteckt ist. Die PTT des Soundmodems
+  bietet die Schnittstellen des Rechners an, auf dem der Core läuft.
+
 ## Paxon NT 4.0.4053 (Build 4053, 2026-12-25)
 
 Änderungen seit 4.0.4052.
