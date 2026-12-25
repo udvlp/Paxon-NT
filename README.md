@@ -170,7 +170,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   in channels with the protocol of ppconvers: `CONVERS [channel]` at the prompt leads into it, `/help`
   lists its commands, and partners entered in the settings (over radio or over TCP on the
   Internet, each names the other one) join it with those of other nodes; tried with conversd-saupp
-  1.70a and (X)NET 1.39. At the prompt the sysop sees all settings of PaxNet but the password and
+  1.70a and (X)NET 1.39. A sysop may also enter them in the convers itself (`/links DB0XYZ`,
+  `/links - DB0XYZ`). At the prompt the sysop sees all settings of PaxNet but the password and
   changes them over the air, with the commands of FlexNet (`MY`, `L`, `P`, `MODE`, `WRITE`; `H` lists
   them): what could shut the sysop out goes back after 10 minutes unless it is kept with `OK` over a
   new connection. After the login everything on that connection counts as the sysop's, as with

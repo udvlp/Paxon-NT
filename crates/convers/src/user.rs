@@ -152,6 +152,7 @@ Commands (may be shortened), anything else goes to your channel:\r\
 /filter [+-user]       hide what somebody writes\r\
 /hosts [host]          servers; with a name the way to it\r\
 /links [host]          links of this server or another\r\
+/links + | - call      sysop: a link to another server, or no more\r\
 /sysinfo [host]        about a server\r\
 /verbose               show who comes and goes, or not\r\
 /width [n]             columns of your screen, 0: no line breaks\r\
@@ -167,6 +168,39 @@ impl Command {
         }
         let found = WORDS.iter().find(|(w, _)| w.starts_with(&word)).map(|(_, c)| *c);
         found.or_else(|| WRITE.starts_with(&word).then_some(Command::Msg))
+    }
+}
+
+/// What a user asks of the links of the server besides those of others. Its owner does it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkCommand {
+    /// `/links`
+    Show,
+    /// `/links name`: the links of this server, or a new one as with (X)NET
+    Named(String),
+    /// `/links + place`, `/links add place`, also without the word if it cannot be the name of
+    /// a server
+    Add(String),
+    /// `/links - place`, `/links drop place`
+    Remove(String),
+}
+
+impl LinkCommand {
+    /// None: the line is something else.
+    pub fn of(line: &[u8]) -> Option<LinkCommand> {
+        let line = String::from_utf8_lossy(line);
+        let (word, rest) = split(line.trim().strip_prefix('/')?.trim_start_matches('/'));
+        if Command::find(word) != Some(Command::Links) {
+            return None;
+        }
+        let (first, more) = split(rest);
+        Some(match first.to_ascii_lowercase().as_str() {
+            "" => LinkCommand::Show,
+            "+" | "add" => LinkCommand::Add(more.into()),
+            "-" | "drop" | "del" => LinkCommand::Remove(more.into()),
+            _ if !more.is_empty() || first.contains(':') => LinkCommand::Add(rest.into()),
+            _ => LinkCommand::Named(first.into()),
+        })
     }
 }
 

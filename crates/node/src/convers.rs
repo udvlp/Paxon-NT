@@ -4,12 +4,12 @@
 
 use std::collections::BTreeMap;
 
-use ::convers::{Action as Does, Clock as Time, Convers, End};
+use ::convers::{Action as Does, Clock as Time, Convers, End, LinkCommand};
 use ax25::{Callsign, Digi};
 
 use crate::config::ConversLink;
 use crate::session::PROMPT;
-use crate::{Action, Clock, LinkId, Neighbour, Node, Port, Role};
+use crate::{Action, Change, Clock, LinkId, Neighbour, Node, Port, Role};
 
 /// The first calls go out so long after the start (ms), when there are routes; the partner
 /// whose call comes later in the alphabet waits longer, so that not both call at once.
@@ -130,10 +130,50 @@ impl Node {
         self.run_convers(now);
     }
 
-    /// A line of a visitor in the convers.
+    /// A line of a visitor in the convers. The links belong to the settings: a sysop changes
+    /// them here as well.
     pub(crate) fn convers_line(&mut self, now: Clock, link: LinkId, line: &[u8]) {
-        self.chat.convers.line(clock(now), link.0, line);
-        self.run_convers(now);
+        let command = LinkCommand::of(line);
+        let sysop = self.is_sysop(link);
+        let new = match &command {
+            Some(LinkCommand::Named(name)) if sysop => self.new_partner(name),
+            _ => None,
+        };
+        let change = match &command {
+            Some(LinkCommand::Named(_)) if new.is_some() => new.map(Change::Partner),
+            None | Some(LinkCommand::Show | LinkCommand::Named(_)) => {
+                self.chat.convers.line(clock(now), link.0, line);
+                self.run_convers(now);
+                if command == Some(LinkCommand::Show) && sysop && !self.config.convers.is_empty() {
+                    let text = self.convers_text();
+                    self.say(link, &text);
+                }
+                return;
+            }
+            Some(_) if !sysop => {
+                return self.say(link, "*** sysop only: /quit, SYSOP, and CONVERS again\r");
+            }
+            Some(LinkCommand::Add(place)) => ConversLink::typed(place).map(Change::Partner),
+            Some(LinkCommand::Remove(place)) => {
+                let all = place == "-" || place.eq_ignore_ascii_case("all");
+                let place = if all { "all" } else { place };
+                (!place.is_empty()).then(|| Change::NoPartner(place.into()))
+            }
+        };
+        match change {
+            Some(change) => self.ask_change(link, change),
+            None => self.say(link, "*** /links + [port:]call [digipeaters] | host[:port]\r"),
+        }
+    }
+
+    /// The station a sysop names alone, if it can be nothing but a new partner: no server that
+    /// is there, whose links are asked for, and none of the settings, whose way would be lost.
+    fn new_partner(&self, name: &str) -> Option<ConversLink> {
+        let new = ConversLink::typed(name)?;
+        let ConversLink::Station { call, .. } = &new else { return None };
+        let has = |f: fn(&char) -> bool| call.call().chars().any(|c| f(&c));
+        let is_call = has(char::is_ascii_digit) && has(char::is_ascii_alphabetic);
+        (is_call && !self.chat.convers.knows_host(name) && !self.is_partner(*call)).then_some(new)
     }
 
     /// What has come over a link to another server.

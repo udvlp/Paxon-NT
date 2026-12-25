@@ -5,7 +5,7 @@
 use ax25::Callsign;
 
 use crate::commands::Command;
-use crate::{Action, LinkConfig, LinkId, Node};
+use crate::{Action, ConversLink, LinkConfig, LinkId, Node};
 
 /// The longest text the sysop writes, in bytes.
 const MAX_TEXT: usize = 8000;
@@ -173,6 +173,10 @@ pub enum Change {
         text: Text,
         lines: Vec<u8>,
     },
+    /// A partner of the convers: instead of the line there that leads to the same server.
+    Partner(ConversLink),
+    /// The partner goes, "all": all of them.
+    NoPartner(String),
     /// Keeps what is on trial.
     Keep,
     /// Nothing is changed: the modes of one port or of all ...
@@ -189,6 +193,7 @@ impl Change {
         match self {
             Change::Set { item, .. } => *item != Item::Timeout,
             Change::Write { text, .. } => matches!(text, Text::Shared | Text::Blocked),
+            Change::Partner(_) | Change::NoPartner(_) => false,
             _ => true,
         }
     }
@@ -300,8 +305,11 @@ impl Node {
     pub(crate) fn answered(&mut self, link: LinkId, text: &[u8]) {
         let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) else { return };
         if std::mem::take(&mut s.waits) {
+            let convers = s.convers;
             self.text(link, text);
-            self.prompt(link);
+            if !convers {
+                self.prompt(link);
+            }
         }
     }
 

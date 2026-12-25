@@ -229,6 +229,37 @@ impl ConversLink {
         let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
         (via.len() < ax25::MAX_DIGIS).then_some(ConversLink::Station { port, call, via })
     }
+
+    /// As a sysop writes it in the convers: also `call port [digipeaters]`, the way of (X)NET,
+    /// and `name group quality address`, that of conversd, with `ax25:` before a callsign.
+    pub(crate) fn typed(line: &str) -> Option<ConversLink> {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let number = |w: &str| w.bytes().all(|b| b.is_ascii_digit());
+        let line = match words[..] {
+            [_, group, quality, address] if number(group) && number(quality) => address.into(),
+            // (the first name again: a link that stands in for no other one)
+            [name, group, quality, address, first]
+                if number(group) && number(quality) && first.eq_ignore_ascii_case(name) =>
+            {
+                address.into()
+            }
+            [call, port, ref via @ ..] if number(port) => {
+                format!("{port}:{call} {}", via.join(" "))
+            }
+            _ => words.join(" "),
+        };
+        let ax25 = line.get(..5).is_some_and(|w| w.eq_ignore_ascii_case("ax25:"));
+        ConversLink::parse(if ax25 { &line[5..] } else { &line })
+    }
+
+    /// Whether both lead to the same server, whatever the way.
+    pub fn is_same(&self, other: &ConversLink) -> bool {
+        match (self, other) {
+            (ConversLink::Station { call: a, .. }, ConversLink::Station { call: b, .. }) => a == b,
+            (ConversLink::Internet(a), ConversLink::Internet(b)) => a.eq_ignore_ascii_case(b),
+            _ => false,
+        }
+    }
 }
 
 impl std::fmt::Display for ConversLink {
@@ -460,6 +491,25 @@ mod tests {
         }
         for none in ["", "x:DB0ABC", "host:0", "host:70000", "a b.c", ":3600", "DB0ABC-77"] {
             assert_eq!(ConversLink::parse(none), None, "{none}");
+        }
+    }
+
+    /// Also as sysops of conversd write them.
+    #[test]
+    fn convers_links_typed() {
+        for (line, read) in [
+            ("7:db0abc-1", "7:DB0ABC-1"),
+            ("db0abc  db0xyz", "DB0ABC DB0XYZ"),
+            ("db0abc 2", "2:DB0ABC"),
+            ("db0abc-7 2 db0xyz db0dig", "2:DB0ABC-7 DB0XYZ DB0DIG"),
+            ("AX25:db0abc-10", "DB0ABC-10"),
+            ("db0abc 1 1 convers.example.org:3600", "convers.example.org:3600"),
+            ("db0abc 1 1 ax25:db0abc-10 DB0ABC", "DB0ABC-10"),
+        ] {
+            assert_eq!(ConversLink::typed(line).map(|l| l.to_string()).as_deref(), Some(read));
+        }
+        for none in ["", "db0abc 1 1 unix:/tcp/x", "db0abc 1 1 ax25:db0abc-10 db0xyz"] {
+            assert_eq!(ConversLink::typed(none), None, "{none}");
         }
     }
 
