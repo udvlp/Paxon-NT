@@ -164,7 +164,7 @@ pub mod id {
     pub const STOP_BUTTON: &str = "stop_button";
     pub const TOOLBAR_SEPARATOR_2: &str = "toolbar_separator_2";
     pub const SETTINGS_BUTTON: &str = "settings_button";
-    pub const NODE_VIEW_BUTTON: &str = "node_view_button";
+    pub const NODE_SETTINGS_BUTTON: &str = "node_settings_button";
     pub const STATIONS_BUTTON: &str = "stations_button";
     pub const STATUS_BAR: &str = "status_bar";
     pub const PROGRESS: &str = "progress";
@@ -936,12 +936,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..item(id::SETTINGS_BUTTON, tr(t::SETTINGS))
                         },
                         MenuItem {
-                            // (shown with a node among the devices, as its item in View)
+                            // (shown with a node among the devices, as the item of its window)
                             visible: false,
                             image_index: Some(21),
                             image_and_text: true,
-                            action: Some(id::NODE_VIEW.into()),
-                            ..item(id::NODE_VIEW_BUTTON, tr(i18n::form::node_device::TITLE))
+                            action: Some(id::NODE_SETTINGS.into()),
+                            ..item(id::NODE_SETTINGS_BUTTON, tr(i18n::form::node_device::TITLE))
                         },
                         MenuItem {
                             image_index: Some(11),
