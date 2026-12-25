@@ -7,6 +7,26 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4052 (Build 4052, 2026-12-25)
+
+Änderungen seit 4.0.4051.
+
+- PaxNet: Ein Connect auf eine höhere SSID eines FlexNet-Nachbarn oder über sie (etwa DB0ABC-1 des
+  Nachbarn DB0ABC) funktioniert. PaxNet setzte das Rufzeichen des Nachbarn zusätzlich in den Pfad,
+  und (X)NET schickt einen solchen Connect zurück.
+- PaxNet: Die Ports haben frei wählbare Nummern (Extras › PaxNet › Kanäle), dieselben in PaxNet
+  und, solange es läuft, im Monitor. Nachbarn, Baken und die anderen Zeilen, die einen Port nennen,
+  folgen einer Änderung.
+- PaxNet: Ein Kanal kann nur für PaxNet da sein, nicht für Paxon. Er wird für eigene Connects und
+  Baken nicht mehr angeboten, und deine Rufzeichen nehmen dort keine direkten Connects an.
+- Solange PaxNet eingeschaltet ist, läuft Paxon nach dem Schließen des letzten Fensters weiter,
+  damit die Links zu den Nachbarn bestehen bleiben.
+- PaxNet ist aus, bis du es unter Extras › PaxNet einschaltest.
+- PaxNet: Eine direkt gehörte Station bleibt erreichbar, wenn ein Digipeater ihre Frames
+  wiederholt.
+- DAMA: Ein Disconnect wartet auf den Poll des Masters, wie spät er auch kommt.
+- Die Statuszeile zeigt nicht mehr, von welchem Rechner ein anderes Fenster gesendet hat.
+
 ## Paxon NT 4.0.4051 (Build 4051, 2026-12-25)
 
 Änderungen seit 4.0.4050.
