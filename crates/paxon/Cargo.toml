@@ -21,7 +21,9 @@ devices.workspace = true
 paxcore.workspace = true
 # version, log, paths, the starter of the shared library
 paxon-base.workspace = true
-# the core's side (extensions, devices, settings for the core), also run as paxon-core
+# the core's settings, devices, texts and the files to send, as the core has them
+paxon-engine.workspace = true
+# the core's side, also run as paxon-core
 paxon-core.workspace = true
 # the update request to a core on another computer (app/core_update.rs)
 proto.workspace = true

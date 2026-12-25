@@ -462,7 +462,7 @@ fn the_node_knows_a_device_by_its_new_name() {
     // as a window does it on OK
     let config::DeviceKind::Axudp(axudp) = &mut c.devices[0].kind else { unreachable!() };
     axudp.name = "Berg".into();
-    let info = paxon_core::specs::device_spec(&c.devices[0].kind).unwrap().info();
+    let info = paxon_engine::specs::device_spec(&c.devices[0].kind).unwrap().info();
     let config::DeviceKind::Node(node) = &mut c.devices[1].kind else { unreachable!() };
     node.set_port_number(&info.node_id(), 7);
     let device = c.devices[1].kind.clone();

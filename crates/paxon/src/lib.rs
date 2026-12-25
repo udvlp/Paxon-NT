@@ -32,9 +32,10 @@ pub mod settings_form;
 pub mod sound_scheme;
 pub mod status_text;
 
-// The core's side lives in paxon-core; its modules keep their paths here.
+// The core's side lives in crates of its own; its modules keep their paths here.
 pub use paxon_base::{log, version};
-pub use paxon_core::{
-    core_link, ext, folder, host, link, packages, pgpcheck, ports, remote, sendfile, session,
-    setup, specs, state, station_texts, transfers,
+pub use paxon_core::{folder, link, packages, session};
+pub use paxon_engine::{
+    core_link, ext, host, pgpcheck, ports, remote, sendfile, setup, specs, state, station_texts,
+    transfers,
 };

@@ -252,7 +252,7 @@ pub fn numbers_back(
 /// not told: the client finds none for it.
 pub fn ui_port(now: &str, numbers: &Numbers, knows: &Knows) -> Option<PortId> {
     let (c, places) = hidden(now, knows)?;
-    let i = crate::setup::ui_port(&c)?.0 as usize;
+    let i = paxon_engine::setup::ui_port(&c)?.0 as usize;
     if !places.contains(&i) {
         return None;
     }
@@ -509,7 +509,7 @@ mod tests {
     fn the_ui_port_stays() {
         let old = Knows::new();
         let mut c = Config { devices: vec![axudp("a"), agwpe()], ..Config::default() };
-        let id = |c: &Config, i: usize| crate::setup::ports(c)[i].1.info().id;
+        let id = |c: &Config, i: usize| paxon_engine::setup::ports(c)[i].1.info().id;
         c.monitor.ui_port = id(&c, 1);
         let now = c.settings_toml().unwrap();
         assert_eq!(ui_port(&now, &Some(ports(&[3, 5])), &old), Some(PortId(5)));

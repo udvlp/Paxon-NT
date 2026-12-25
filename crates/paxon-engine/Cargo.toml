@@ -1,0 +1,41 @@
+[package]
+name = "paxon-engine"
+description = "The Paxon core in a process: from the settings to the running core with its extensions and devices"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# No widgets, no winit: the core runs headless (a server without X or Wayland).
+[dependencies]
+paxon-base.workspace = true
+paxtypes.workspace = true
+locale.workspace = true
+pxtext.workspace = true
+i18n.workspace = true
+ax25.workspace = true
+config.workspace = true
+devices.workspace = true
+paxcore.workspace = true
+services.workspace = true
+stationdb.workspace = true
+transfer.workspace = true
+jiff.workspace = true
+dirs.workspace = true
+getrandom.workspace = true
+# the files sent with 7Plus (sent.rs)
+serde = { workspace = true, features = ["derive"] }
+toml = "1"
+
+# Sound (the soundmodem's sound card) on the desktop systems; on Linux it needs the ALSA
+# development package, so there it is switched on by hand (feature services/audio).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+services = { workspace = true, features = ["audio"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

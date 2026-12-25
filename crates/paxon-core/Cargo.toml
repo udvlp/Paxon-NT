@@ -11,18 +11,13 @@ publish.workspace = true
 # No widgets, no winit: the core runs headless (a server without X or Wayland).
 [dependencies]
 paxon-base.workspace = true
-paxtypes.workspace = true
-locale.workspace = true
-pxtext.workspace = true
+paxon-engine.workspace = true
 i18n.workspace = true
-ax25.workspace = true
 config.workspace = true
-devices.workspace = true
 paxcore.workspace = true
 proto.workspace = true
 services.workspace = true
 stationdb.workspace = true
-transfer.workspace = true
 # the core updated from a client (upgrade.rs): the download of a release
 update.workspace = true
 jiff.workspace = true
@@ -67,11 +62,6 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
 # the Windows service (service/windows.rs), the programs in the way of the setup (running.rs)
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true, features = ["Wdk_System_Threading", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Environment", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_System_Threading", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
-
-# Sound (the soundmodem's sound card) on the desktop systems; on Linux it needs the ALSA
-# development package, so there it is switched on by hand (feature services/audio).
-[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-services = { workspace = true, features = ["audio"] }
 
 [dev-dependencies]
 tempfile.workspace = true

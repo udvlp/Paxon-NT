@@ -2148,6 +2148,7 @@ dependencies = [
  "paxcore",
  "paxon-base",
  "paxon-core",
+ "paxon-engine",
  "paxtypes",
  "proto",
  "pxtext",
@@ -2177,25 +2178,21 @@ dependencies = [
 name = "paxon-core"
 version = "4.0.4053"
 dependencies = [
- "ax25",
  "config",
- "devices",
  "dirs",
  "flate2",
  "getrandom 0.4.4",
  "i18n",
  "jiff",
  "libc",
- "locale",
  "objc2",
  "objc2-foundation",
  "objc2-service-management",
  "paxcore",
  "paxon-base",
+ "paxon-engine",
  "paxon-relay",
- "paxtypes",
  "proto",
- "pxtext",
  "qrcode",
  "ring",
  "rqrr",
@@ -2208,7 +2205,6 @@ dependencies = [
  "tempfile",
  "tempname",
  "toml",
- "transfer",
  "tungstenite",
  "update",
  "windows-sys 0.101.0",
@@ -2223,6 +2219,30 @@ dependencies = [
  "paxon",
  "proto",
  "widgets",
+]
+
+[[package]]
+name = "paxon-engine"
+version = "4.0.4053"
+dependencies = [
+ "ax25",
+ "config",
+ "devices",
+ "dirs",
+ "getrandom 0.4.4",
+ "i18n",
+ "jiff",
+ "locale",
+ "paxcore",
+ "paxon-base",
+ "paxtypes",
+ "pxtext",
+ "serde",
+ "services",
+ "stationdb",
+ "tempfile",
+ "toml",
+ "transfer",
 ]
 
 [[package]]

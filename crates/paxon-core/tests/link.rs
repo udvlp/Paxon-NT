@@ -701,7 +701,7 @@ fn the_window_reads_and_changes_the_settings_of_the_core() {
     let answer = other.wait("the settings", |e| matches!(e, Event::CoreSettings { .. }));
     let Event::CoreSettings { device_numbers, folders, .. } = answer else { unreachable!() };
     // with what empty folders in them mean on the core's computer
-    assert_eq!(folders, Some(paxon_core::state::default_folders(s.parent())));
+    assert_eq!(folders, Some(paxon_engine::state::default_folders(s.parent())));
     assert_eq!(device_numbers, Some(vec![Some(PortId(4))]));
     // a change made from the settings before is refused: the other window learns by whom
     let mut late = c.clone();
