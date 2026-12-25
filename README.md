@@ -155,14 +155,15 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   access with its own timing. While the server does not run or does not answer, Paxon NT tries
   to connect every 5 seconds; the status says why. A core on another computer needs a version
   that knows the device as well, and an older window does not show it.
-* **PaxNet** (new: not yet tried on the air), a node (digipeater) in the core, set up with
+* **PaxNet** (new), a node (digipeater) in the core, set up with
   Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one
   radio channel to another (AXUDP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not
   hostmode and FlexNet); at its prompt they connect onwards and ask for the stations heard, the
   users and your texts. Beacons and a list of blocked stations belong to it. With other nodes it
   speaks FlexNet (link times, destinations, search for the way, header compression) and NET/ROM
-  (NODES broadcasts, INP3), so that stations reach far destinations by their callsign alone; so
-  far it was tried with (X)NET 1.39, LinBPQ and FlexNet32 over AXUDP. It can be DAMA master on a port,
+  (NODES broadcasts, INP3), so that stations reach far destinations by their callsign alone; it
+  runs on the air with links to FlexNet and (X)NET, and was tried with (X)NET 1.39, LinBPQ and
+  FlexNet32 over AXUDP. It can be DAMA master on a port,
   ports on one transmitter take turns, and a sysop may log in from outside with a password that
   never goes over the air. One of its SSIDs can be a station on a port, a BBS for example (neighbour
   `2 DB0XYZ-8 LOCAL`): others know the node only, a connect to DB0XYZ-8 reaches the BBS from

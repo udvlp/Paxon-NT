@@ -170,15 +170,15 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Zeiten. Solange der Server nicht läuft oder nicht antwortet, versucht Paxon NT alle 5
   Sekunden, sich zu verbinden; der Status nennt den Grund. Ein Core auf einem anderen Rechner
   braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
-* **PaxNet** (neu: noch nicht auf Funk ausprobiert), ein Knoten (Digipeater) im Core,
+* **PaxNet** (neu), ein Knoten (Digipeater) im Core,
   eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
   hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, KISS, 6PACK, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
   weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
   Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
   Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
-  deren Rufzeichen erreichen; ausprobiert ist das bisher mit (X)NET 1.39, LinBPQ und FlexNet32
-  über AXUDP. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
+  deren Rufzeichen erreichen; auf Funk läuft er mit Links zu FlexNet und (X)NET, über AXUDP
+  ausprobiert ist er mit (X)NET 1.39, LinBPQ und FlexNet32. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
   und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Eine
   seiner SSIDs kann eine Station auf einem Port sein, etwa eine Mailbox (Nachbar `2 DB0XYZ-8 LOCAL`):
   Andere kennen nur den Knoten, ein Connect auf DB0XYZ-8 erreicht von überall die Mailbox und, solange
