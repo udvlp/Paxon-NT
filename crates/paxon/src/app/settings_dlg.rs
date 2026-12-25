@@ -5,9 +5,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::device_page::{DeviceContext, DeviceOp, DevicePage};
-use crate::ext;
 use crate::settings_form::{self, Loader, Reply, SettingsDialog};
 use crate::setup;
+use crate::state;
 use config::Config;
 use paxcore::Command;
 use widgets::input::{Event, Key, Mods};
@@ -442,10 +442,10 @@ impl App {
 
     /// The program's folders on this computer (received files, sounds): as the settings name
     /// them, with a core on another computer the defaults (its folders are not this one's).
-    pub(super) fn folders(&self) -> ext::Folders {
+    pub(super) fn folders(&self) -> state::Folders {
         let theirs = config::Files::default();
         let files = if self.remote_core() { &theirs } else { &self.config.files };
-        ext::Folders::new(files, self.data.as_deref())
+        state::Folders::new(files, self.data.as_deref())
     }
 
     /// What empty folders in the core's settings mean on its computer, as it has told; a core
@@ -454,7 +454,7 @@ impl App {
     fn default_folders(&self) -> Option<paxcore::DefaultFolders> {
         self.core_folders
             .clone()
-            .or_else(|| (!self.remote_core()).then(|| ext::default_folders(self.data.as_deref())))
+            .or_else(|| (!self.remote_core()).then(|| state::default_folders(self.data.as_deref())))
     }
 
     /// What follows a change of the settings (OK or Apply): the core and the extensions take
@@ -484,7 +484,7 @@ impl App {
             settings: setup::core_settings_for_ports(&self.config, &self.model.ports.devices),
         });
         self.core.send(Command::ExtensionSettings {
-            settings: Box::new(ext::extension_settings(&self.config)),
+            settings: Box::new(state::extension_settings(&self.config)),
         });
     }
 

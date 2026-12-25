@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use crate::service::LINUX_PROGRAM;
+use crate::paths::LINUX_PROGRAM;
 use crate::{lock, log, upgrade, version};
 
 /// The window of the packages.

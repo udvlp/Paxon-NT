@@ -3,15 +3,10 @@
 
 use std::path::PathBuf;
 
-use config::{Config, DeviceKind};
-use devices::axudp::AxudpParams;
-use devices::flexnet::FlexnetDevice;
-use devices::hostmode::{HostmodeDevice, HostmodeParams};
-use devices::kiss::mode::KissMode;
-use devices::tnc::{TncKind, TncParams};
-use paxcore::{ChannelNo, LinkDevice, LinkOpener, LinkParams, MyCall, PortId, SavedLink, Settings};
+use config::Config;
+use paxcore::{ChannelNo, MyCall, PortId, SavedLink, Settings};
 
-use crate::ports::DeviceSpec;
+use crate::specs::{DeviceSpec, device_spec};
 
 /// Settings taken over again from the earlier Paxon (Delphi), replacing the settings file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -83,7 +78,7 @@ impl Loaded {
     /// the default, CC-4).
     pub fn keep_buffered_channels(&mut self) {
         if self.channels_unknown() {
-            let dir = self.data_folder().map(crate::host::text_buffers);
+            let dir = self.data_folder().map(crate::paths::text_buffers);
             let highest = dir.as_deref().and_then(paxcore::journal::highest_channel);
             self.keep_channels_of(highest);
         }
@@ -392,7 +387,7 @@ pub fn core_settings(c: &Config) -> Settings {
         hide_received_sid: c.extended.sid.hide_received,
         local_echo: c.general.local_echo,
         timestamp: c.general.timestamp,
-        greeting: crate::ext::global_text(&c.texts, paxtypes::TextKind::Greeting),
+        greeting: crate::state::global_text(&c.texts, paxtypes::TextKind::Greeting),
         ui_radio: c.monitor.ui_port.clone(),
         ui_port: ui_port(c),
         ui_destination: c.monitor.ui_destination.clone(),
@@ -433,189 +428,6 @@ pub fn core_settings_for_ports(c: &Config, numbers: &[PortId]) -> Settings {
     s
 }
 
-/// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
-/// (AXUDP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
-/// AATiS satellite modes: measured). None for devices without them.
-pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
-    use ax25::AirTime;
-    use devices::pr430::Mode;
-    let (text, air) = match kind {
-        DeviceKind::Axudp(a) => (&a.parameters, AirTime::Off),
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => (&t.parameters, AirTime::Learn),
-        DeviceKind::Aatis(t) => (
-            &t.parameters,
-            match t.baudrate {
-                9600 | 4800 | 1200 => AirTime::Rate(t.baudrate),
-                _ => AirTime::Learn,
-            },
-        ),
-        DeviceKind::Pr430(p) => (
-            &p.parameters,
-            match Mode::from_number(p.mode) {
-                Some(Mode::Fsk) => AirTime::Rate(9600),
-                Some(Mode::Afsk) => AirTime::Rate(1200),
-                _ => AirTime::Learn,
-            },
-        ),
-        DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
-        DeviceKind::Agwpe(a) => (&a.parameters, AirTime::Learn),
-        DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
-        _ => return None,
-    };
-    Some(ax25::Params { air, ..ax25::Params::parse(text) })
-}
-
-/// A device of the settings as a frame port; None for the link-port kinds (FlexNet,
-/// hostmode), which [`link_spec`] gives.
-pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
-    let byte = |v: u32| v.min(255) as u8;
-    let tnc = |t: &config::TncSettings| TncParams {
-        port: t.port.clone(),
-        baudrate: t.baudrate,
-        rts_cts: t.rts_cts,
-        tx_delay: byte(t.tx_delay),
-        persistence: byte(t.persistence),
-        slot_time: byte(t.slot_time),
-        tx_tail: byte(t.tx_tail),
-        full_duplex: t.full_duplex,
-        kiss_port: t.kiss_port.min(15) as u8,
-        checksum: t.kiss_checksum,
-        mode: KissMode {
-            init: t.kiss_init.clone(),
-            leave: t.kiss_leave,
-            exit: t.kiss_exit.clone(),
-        },
-        send_params: t.send_params,
-        ax25: t.parameters.clone(),
-        launch: None,
-        sound: None,
-        login: None,
-    };
-    match kind {
-        DeviceKind::Axudp(a) => Some(DeviceSpec::Axudp(AxudpParams {
-            host: a.host.clone(),
-            name: a.name.clone(),
-            remote_port: a.remote_port.clamp(1, 65535) as u16,
-            local_port: a.local_port.clamp(1, 65535) as u16,
-            keepalive: a.keepalive,
-            ax25: a.parameters.clone(),
-        })),
-        DeviceKind::Kiss(t) => Some(DeviceSpec::Tnc(TncKind::Kiss, Box::new(tnc(t)))),
-        DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, Box::new(tnc(t)))),
-        DeviceKind::Aatis(t) => Some(DeviceSpec::Tnc(TncKind::Aatis, Box::new(tnc(t)))),
-        DeviceKind::Pr430(p) => {
-            let radio = devices::pr430::Radio {
-                frequency: p.frequency,
-                shift: p.shift,
-                mode: devices::pr430::Mode::from_number(p.mode)
-                    .filter(|&m| m != devices::pr430::Mode::Fm),
-                power: p.power.min(3) as u8,
-            };
-            let params = TncParams {
-                port: p.port.clone(),
-                baudrate: devices::pr430::BAUDRATE,
-                rts_cts: false,
-                tx_delay: byte(p.tx_delay),
-                persistence: byte(p.persistence),
-                slot_time: byte(p.slot_time),
-                full_duplex: false,
-                ax25: p.parameters.clone(),
-                ..TncParams::default()
-            };
-            Some(DeviceSpec::Tnc(TncKind::Pr430(radio), Box::new(params)))
-        }
-        DeviceKind::Direwolf(d) => Some(DeviceSpec::Tnc(
-            TncKind::Direwolf,
-            Box::new(TncParams {
-                port: devices::tnc::tcp_address(&d.host, d.port.clamp(1, 65535) as u16),
-                tx_delay: byte(d.tx_delay),
-                persistence: byte(d.persistence),
-                slot_time: byte(d.slot_time),
-                tx_tail: byte(d.tx_tail),
-                full_duplex: d.full_duplex,
-                kiss_port: d.kiss_port.min(15) as u8,
-                send_params: d.send_params,
-                ax25: d.parameters.clone(),
-                launch: d.start.then(|| devices::launch::Launch {
-                    program: d.program.clone(),
-                    config: d.config_file.clone(),
-                }),
-                ..TncParams::default()
-            }),
-        )),
-        DeviceKind::Agwpe(a) => Some(DeviceSpec::Tnc(
-            TncKind::Agwpe,
-            Box::new(TncParams {
-                port: devices::tnc::tcp_address(&a.host, a.port.clamp(1, 65535) as u16),
-                // (the server counts its radio ports from 1, the interface from 0)
-                kiss_port: (a.radio_port.clamp(1, config::AGWPE_MAX_RADIO_PORT) - 1) as u8,
-                login: (!a.user.is_empty()).then(|| devices::agwpe::Login {
-                    user: a.user.clone(),
-                    password: a.password.clone(),
-                }),
-                ax25: a.parameters.clone(),
-                ..TncParams::default()
-            }),
-        )),
-        DeviceKind::Soundmodem(s) => {
-            use devices::ptt::{PttKind, PttParams};
-            let kind = match s.ptt {
-                config::PttMethod::None => PttKind::None,
-                config::PttMethod::Rts => PttKind::Rts,
-                config::PttMethod::Dtr => PttKind::Dtr,
-                config::PttMethod::Cm108 => PttKind::Cm108,
-            };
-            let address = |a: u32| a.clamp(1, config::CIV_MAX_ADDRESS) as u8;
-            let civ = s.civ.as_ref().map(|c| devices::civ::CivParams {
-                address: address(c.address),
-                own: address(c.own),
-                baudrate: c.baudrate.max(300),
-            });
-            let kind = if civ.is_some() { PttKind::Civ } else { kind };
-            let side = |c| match c {
-                config::SoundChannel::Left => devices::soundmodem::Side::Left,
-                config::SoundChannel::Right => devices::soundmodem::Side::Right,
-            };
-            let sound = devices::soundmodem::SoundParams {
-                input: s.input.clone(),
-                input_side: side(s.input_channel),
-                output: s.output.clone(),
-                output_side: s.output_channel.map(side),
-                number: s.number,
-                ptt: PttParams {
-                    kind,
-                    port: s.ptt_port.trim().to_string(),
-                    gpio: s.gpio.clamp(1, 8) as u8,
-                    civ: civ.unwrap_or_default(),
-                },
-                level: s.level.clamp(1, 100) as u8,
-                fec: match s.fec {
-                    config::SoundmodemFec::None => devices::soundmodem::Fec::None,
-                    config::SoundmodemFec::Fx25 => devices::soundmodem::Fec::Fx25,
-                    config::SoundmodemFec::Il2p => devices::soundmodem::Fec::Il2p,
-                    config::SoundmodemFec::Il2pCrc => devices::soundmodem::Fec::Il2pCrc,
-                },
-            };
-            Some(DeviceSpec::Tnc(
-                TncKind::Soundmodem,
-                Box::new(TncParams {
-                    baudrate: s.baudrate,
-                    tx_delay: byte(s.tx_delay),
-                    persistence: byte(s.persistence),
-                    slot_time: byte(s.slot_time),
-                    tx_tail: byte(s.tx_tail),
-                    full_duplex: s.full_duplex,
-                    ax25: s.parameters.clone(),
-                    sound: Some(sound),
-                    ..TncParams::default()
-                }),
-            ))
-        }
-        // (the core has the node itself)
-        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
-    }
-}
-
 /// The ports of the configured devices that are not disabled; the port number is the device's
 /// place in the list.
 pub fn ports(c: &Config) -> Vec<(u32, DeviceSpec)> {
@@ -625,33 +437,6 @@ pub fn ports(c: &Config) -> Vec<(u32, DeviceSpec)> {
         .filter(|(_, d)| !d.disabled)
         .filter_map(|(i, d)| device_spec(&d.kind).map(|s| (i as u32, s)))
         .collect()
-}
-
-/// A device whose layer 2 runs outside Paxon.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LinkSpec {
-    Hostmode(HostmodeParams),
-    Flexnet,
-}
-
-impl LinkSpec {
-    /// What the core calls to open the device.
-    pub fn opener(self) -> LinkOpener {
-        match self {
-            LinkSpec::Hostmode(p) => Box::new(move |sink, startup| {
-                Box::new(HostmodeDevice::open(p, startup, sink)) as Box<dyn LinkDevice>
-            }),
-            LinkSpec::Flexnet => Box::new(|sink, startup| {
-                Box::new(FlexnetDevice::open(startup, sink)) as Box<dyn LinkDevice>
-            }),
-        }
-    }
-
-    /// Hostmode TNCs deliver the data of a link received before Paxon started first; remote
-    /// commands count only after that. FlexNet has no such backlog.
-    pub fn params(&self) -> LinkParams {
-        LinkParams { remote_after_idle: matches!(self, LinkSpec::Hostmode(_)) }
-    }
 }
 
 /// The language of the system for the first start: German
@@ -690,59 +475,6 @@ fn system_locale() -> String {
         .filter_map(|v| std::env::var(v).ok())
         .find(|v| !v.is_empty())
         .unwrap_or_default()
-}
-
-/// The serial port with the COM number `n` on this system.
-pub fn com_port_name(n: u32) -> String {
-    com_port_name_on(n, cfg!(windows))
-}
-
-/// The serial port with the COM number `n` on Windows (`windows`) or another system.
-pub fn com_port_name_on(n: u32, windows: bool) -> String {
-    if windows {
-        format!("COM{n}")
-    } else {
-        // no COM numbers elsewhere: COM1 is the first serial port
-        format!("/dev/ttyS{}", n.saturating_sub(1))
-    }
-}
-
-/// The number of a port named "COMn" (case ignored, as Windows does).
-pub use devices::tnc::com_number;
-
-/// The serial port of a hostmode device on this system ("COMn" outside Windows is the n-th
-/// serial port).
-pub fn hostmode_port(h: &config::HostmodeSerialSettings) -> String {
-    hostmode_port_on(h, cfg!(windows))
-}
-
-/// [`hostmode_port`] on Windows (`windows`) or another system: that of the core.
-pub fn hostmode_port_on(h: &config::HostmodeSerialSettings, windows: bool) -> String {
-    com_number(&h.port).map_or_else(|| h.port.clone(), |n| com_port_name_on(n, windows))
-}
-
-/// A link device of the settings; None for frame devices.
-pub fn link_spec(kind: &DeviceKind) -> Option<LinkSpec> {
-    match kind {
-        DeviceKind::HostmodeSerial(h) => Some(LinkSpec::Hostmode(HostmodeParams {
-            port: hostmode_port(h),
-            baudrate: h.baudrate,
-            init: h.init.clone(),
-            deinit: h.deinit.clone(),
-        })),
-        DeviceKind::Flexnet => Some(LinkSpec::Flexnet),
-        _ => None,
-    }
-}
-
-/// The link ports of the configured devices, numbered as [`ports`].
-#[cfg(test)]
-fn link_ports(c: &Config) -> Vec<(u32, LinkSpec)> {
-    c.devices
-        .iter()
-        .enumerate()
-        .filter_map(|(i, d)| link_spec(&d.kind).map(|s| (i as u32, s)))
-        .collect()
 }
 
 /// A link kept at the last end of the program, as stored with its device.
@@ -785,8 +517,19 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::specs::{LinkSpec, com_port_name, link_spec};
+    use config::DeviceKind;
     use paxcore::testing::ch;
     use paxcore::{BinaryProtocol, StationType};
+
+    /// The link ports of the configured devices, numbered as [`ports`].
+    fn link_ports(c: &Config) -> Vec<(u32, LinkSpec)> {
+        c.devices
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| link_spec(&d.kind).map(|s| (i as u32, s)))
+            .collect()
+    }
 
     /// Other stations see the release with its build in the SID: "{Paxon-4.0.4030-D}".
     #[test]
@@ -798,40 +541,6 @@ mod tests {
             sid,
             format!("{{Paxon-{}.{}-D}}", crate::version::VERSION, crate::version::BUILD)
         );
-    }
-
-    #[test]
-    fn t2_follows_the_air_time_of_radio_devices() {
-        use ax25::AirTime;
-        use config::{AxudpSettings, Pr430Settings, TncSettings};
-        let air = |k: DeviceKind| ax25_params(&k).map(|p| p.air);
-        assert_eq!(air(DeviceKind::Axudp(AxudpSettings::default())), Some(AirTime::Off));
-        assert_eq!(air(DeviceKind::Kiss(TncSettings::default())), Some(AirTime::Learn));
-        let aatis = |baudrate| DeviceKind::Aatis(TncSettings { baudrate, ..Default::default() });
-        assert_eq!(air(aatis(4800)), Some(AirTime::Rate(4800)));
-        assert_eq!(air(aatis(9612)), Some(AirTime::Learn), "satellite mode");
-        let pr430 = |mode| DeviceKind::Pr430(Pr430Settings { mode, ..Default::default() });
-        assert_eq!(air(pr430(2)), Some(AirTime::Rate(1200)));
-        assert_eq!(air(pr430(0)), Some(AirTime::Learn), "mode left as it is");
-        // the stored text is read as before
-        let p = ax25_params(&DeviceKind::Kiss(TncSettings::default())).unwrap();
-        assert_eq!(p.to_text(), ax25::Params::parse(config::DEFAULT_AX25_PARAMETERS).to_text());
-    }
-
-    #[test]
-    fn ports_connect_with_ax25_2_2_only_if_the_text_says_so() {
-        use ax25::Version;
-        use config::{AxudpSettings, TncSettings};
-        let version = |k: DeviceKind| ax25_params(&k).unwrap().ax25_version();
-        assert_eq!(version(DeviceKind::Axudp(AxudpSettings::default())), Version::Accept);
-        assert_eq!(version(DeviceKind::Kiss(TncSettings::default())), Version::Accept);
-        for (line, v) in [("@V 0", Version::V20), ("@V 2", Version::Connect)] {
-            let parameters = format!("{}\n{line}", config::DEFAULT_AX25_PARAMETERS);
-            let axudp = AxudpSettings { parameters: parameters.clone(), ..Default::default() };
-            assert_eq!(version(DeviceKind::Axudp(axudp)), v);
-            let kiss = TncSettings { parameters, ..Default::default() };
-            assert_eq!(version(DeviceKind::Kiss(kiss)), v);
-        }
     }
 
     #[test]
@@ -1102,7 +811,7 @@ mod tests {
     /// kept in the settings.
     #[test]
     fn the_greeting_follows_the_language_until_it_is_set() {
-        use crate::ext::settings_text;
+        use crate::state::settings_text;
         use i18n::Language::{English, German};
         use paxtypes::TextKind;
         let mut c = Config::default();

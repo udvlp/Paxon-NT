@@ -19,11 +19,11 @@ use proto::stream::{self, Receiver, Sender};
 use proto::wire::WriteMessage;
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
-use crate::clients::{LOCAL, sibling};
+use crate::clients::LOCAL;
 use crate::lock::{self, CoreInfo};
-use crate::relay;
-use crate::server::{HANDSHAKE, HEARTBEAT, SILENCE};
-use crate::transport::{self, Closer, Reader, Transport};
+use crate::paths::sibling;
+use crate::relay::client;
+use crate::transport::{self, Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport};
 use crate::version;
 
 /// The halves of a connection.
@@ -45,7 +45,7 @@ const AGAIN: [Duration; 4] = [
     Duration::from_secs(10),
 ];
 /// The wait after a core refused the key: longer than a core blocks an address after
-/// failures ([`crate::server::BLOCK`]), so that a window whose key was taken away does not
+/// failures (`server::BLOCK`, a minute), so that a window whose key was taken away does not
 /// lock out the others behind its address (CC-22).
 const REFUSED: Duration = Duration::from_secs(120);
 
@@ -345,7 +345,7 @@ fn open(target: &Target) -> Result<(String, Conn, Receiver<In>), ConnectError> {
                 (Some(Ok(done)), _) => Ok(done),
                 (direct, Some((url, core))) => {
                     let through = format!("relay {}", short_url(url));
-                    let session = relay::client(url, core, key, LIMITS.handshake)
+                    let session = client::client(url, core, key, LIMITS.handshake)
                         .map_err(|e| format!("{through}: {e}"))?;
                     open_on(session, &through, name, key, LIMITS).map_err(|e| match (direct, e) {
                         // the version tells what to do, wherever it came from
@@ -922,7 +922,7 @@ pub fn connect_local(
 /// takes before it starts a core of its own (K-11): only a window with the user's default
 /// settings does.
 pub fn service_settings(settings: &Path) -> Option<PathBuf> {
-    let service = crate::service::system_config();
+    let service = crate::paths::system_config();
     let default = config::Config::default_path()?;
     (settings == default && settings != service).then_some(service)
 }
@@ -1024,7 +1024,7 @@ impl CoreChoice {
 
     pub fn save(&self, settings: &Path) -> io::Result<()> {
         let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
-        crate::lock::write_private(&CoreChoice::path(settings), text.as_bytes())
+        crate::private::write_private(&CoreChoice::path(settings), text.as_bytes())
     }
 
     /// The core on the other computer as the window keeps its own files of it (the input
@@ -1099,7 +1099,7 @@ impl CoreChoice {
             (Some(Err(TooOld)), _) => Err(TooOld),
             (direct, Some((url, core))) => {
                 let through = format!("relay {}", short_url(&url));
-                let session = relay::client(&url, &core, &key, ANSWER)
+                let session = client::client(&url, &core, &key, ANSWER)
                     .map_err(|e| Failed(format!("{through}: {e}")))?;
                 ask(session, &through).map_err(|e| match (direct, e) {
                     (Some(Err(Failed(d))), Failed(e)) => Failed(format!("{d}; {e}")),
@@ -1258,7 +1258,7 @@ impl Favorites {
 
     pub fn save(&self, settings: &Path) -> io::Result<()> {
         let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
-        crate::lock::write_private(&Favorites::path(settings), text.as_bytes())
+        crate::private::write_private(&Favorites::path(settings), text.as_bytes())
     }
 
     /// The favourite `choice` names.

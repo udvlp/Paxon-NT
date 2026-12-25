@@ -4,6 +4,7 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use paxcore::{Command, Event, RemoteClient};
 use proto::Key;
@@ -29,6 +30,10 @@ pub struct Clients {
     pub clients: Vec<Client>,
 }
 
+/// The keys the server lets in, looked up for each connection (so that a key taken back
+/// counts at once).
+pub type Keys = Arc<dyn Fn(&str) -> Option<Key> + Send + Sync>;
+
 /// The name of the local key in the lock file; no client may have it.
 pub const LOCAL: &str = proto::brake::STOP_KEY;
 
@@ -38,11 +43,6 @@ pub fn same_name(a: &str, b: &str) -> bool {
     a.to_lowercase() == b.to_lowercase()
 }
 
-/// The file of the clients for the settings file `settings`.
-pub fn clients_path(settings: &Path) -> PathBuf {
-    sibling(settings, "clients.toml")
-}
-
 /// The settings file whose clients' file `path` is, if it is there: `--config` with
 /// `paxon-clients.toml` would write the keys into `paxon-clients-clients.toml`, which no core
 /// reads.
@@ -50,12 +50,6 @@ pub fn settings_beside(path: &Path) -> Option<PathBuf> {
     let stem = path.file_name()?.to_str()?.strip_suffix("-clients.toml")?;
     let settings = path.with_file_name(format!("{stem}.toml"));
     settings.is_file().then_some(settings)
-}
-
-/// `<stem>-<suffix>` next to `settings`.
-pub(crate) fn sibling(settings: &Path, suffix: &str) -> PathBuf {
-    let stem = settings.file_stem().and_then(|s| s.to_str()).unwrap_or("paxon");
-    settings.with_file_name(format!("{stem}-{suffix}"))
 }
 
 /// A new key: 25 random characters a–z0–9 ([`Key::generate`]).
@@ -144,7 +138,7 @@ impl Clients {
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
-        crate::lock::write_private(path, text.as_bytes())
+        crate::private::write_private(path, text.as_bytes())
     }
 
     /// The key of `name`.
@@ -180,6 +174,7 @@ impl Clients {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::paths::clients_path;
 
     #[test]
     fn the_file_of_the_clients_is_not_taken_for_the_settings() {

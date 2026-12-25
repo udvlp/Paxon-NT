@@ -5,8 +5,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::ext;
 use crate::setup;
+use crate::specs;
+use crate::state;
 use config::Config;
 use paxcore::{Command, CoreLink, Event as CoreEvent};
 use services::sounds::{SoundEvent, Sounds};
@@ -106,7 +107,7 @@ impl App {
             // shown once the main window runs
             wake();
         }
-        let folders = ext::Folders::new(&config.files, data.as_deref());
+        let folders = state::Folders::new(&config.files, data.as_deref());
         if data.is_some()
             && let Err(e) = services::sounds::install_default_wavs(&folders.sounds)
         {
@@ -121,7 +122,7 @@ impl App {
         {
             let none = stationdb::Repository::default();
             let src =
-                ext::SoundSource { db: &none, sounds: &config.sounds, folder: &folders.sounds };
+                state::SoundSource { db: &none, sounds: &config.sounds, folder: &folders.sounds };
             sounds.play_event(SoundEvent::ProgramStart, None, &src);
         }
         // the copy of the station database, filled by the core's first events; the hints over
@@ -133,7 +134,7 @@ impl App {
         // in the device are known by their kind (a disabled one keeps its number and does not
         // start)
         let link_ports: BTreeSet<paxcore::PortId> = (config.devices.iter().enumerate())
-            .filter(|(_, d)| !d.disabled && setup::link_spec(&d.kind).is_some())
+            .filter(|(_, d)| !d.disabled && specs::link_spec(&d.kind).is_some())
             .map(|(no, _)| paxcore::PortId(no as u32))
             .collect();
         let splash = splash::Splash::Off;
@@ -226,8 +227,8 @@ impl App {
         {
             // (the core is gone: `play_sound` cannot be called)
             let db = self.stations.borrow();
-            let folder = ext::Folders::new(&self.config.files, self.data.as_deref()).sounds;
-            let src = ext::SoundSource { db: &db, sounds: &self.config.sounds, folder: &folder };
+            let folder = state::Folders::new(&self.config.files, self.data.as_deref()).sounds;
+            let src = state::SoundSource { db: &db, sounds: &self.config.sounds, folder: &folder };
             self.sounds.play_event(SoundEvent::ProgramEnd, None, &src);
         }
         self.config.run.state.dirty = false;
@@ -338,5 +339,5 @@ pub(super) fn start_device(
     };
     let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
     core.send(Command::AddPort { port, device: d.kind.clone(), saved });
-    setup::link_spec(&d.kind).is_some()
+    specs::link_spec(&d.kind).is_some()
 }

@@ -819,7 +819,7 @@ impl App {
             TextKind::ALL.into_iter().find(|k| k.key() == Some(digit)).unwrap_or(TextKind::Key0);
         let call = self.model.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone());
         let db = self.stations.borrow();
-        crate::ext::station_text(&db, &self.config.texts, kind, call.as_deref())
+        crate::state::station_text(&db, &self.config.texts, kind, call.as_deref())
     }
 
     /// Ctrl+1..9: the text block of the key, sent on the connection (Ctrl+0 is the font's

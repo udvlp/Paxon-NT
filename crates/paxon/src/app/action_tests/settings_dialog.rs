@@ -96,7 +96,7 @@ fn settings_choose_folders_sounds_and_schemes() {
     );
     // (it shows the default folder, as the core works it out: in the data folder where the
     // user has no documents)
-    let remote = crate::ext::Folders::new(&config::Files::default(), Some(&dir)).remote;
+    let remote = crate::state::Folders::new(&config::Files::default(), Some(&dir)).remote;
     assert_eq!(ui::text(r.root(s), files::REMOTE_FOLDER), remote.to_string_lossy());
 
     // Klänge: one wave file, filtered, from the folder of the sounds

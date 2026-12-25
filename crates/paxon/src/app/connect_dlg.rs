@@ -110,7 +110,7 @@ impl App {
             .model
             .ports
             .device_index(port)
-            .and_then(|i| crate::setup::device_spec(&self.config.devices.get(i)?.kind))
+            .and_then(|i| crate::specs::device_spec(&self.config.devices.get(i)?.kind))
             .map(|s| s.info())
         else {
             return false;

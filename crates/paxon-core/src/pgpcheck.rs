@@ -6,8 +6,8 @@
 //! worker: a block beyond them is not checked, and the channel says so.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
+use std::sync::{Arc, OnceLock};
 
 use i18n::{pgp as P, tr};
 use paxcore::{LineWatcher, ProtocolIo};
@@ -16,7 +16,7 @@ use services::pgp::{Collected, Handled, Imported, PgpCollector, PgpError, SigInf
 use services::remote::REMOTE_PROMPT;
 use services::sounds::SoundEvent;
 
-use crate::ext::Shared;
+use crate::state::Shared;
 
 /// The check of a collected block (collect keys, detailed output, the key ring folder of the
 /// keys of other stations): the text to show and the sound to play; None without gpg (then
@@ -175,13 +175,15 @@ struct Job {
 
 /// The one thread that checks the blocks of all connections, one after the other, so that
 /// at most one gpg runs for them however many blocks arrive.
+#[derive(Default)]
 pub struct Worker {
-    queue: SyncSender<Job>,
+    /// The way to the thread, started with the first block.
+    queue: OnceLock<SyncSender<Job>>,
 }
 
 impl Worker {
     /// Starts the thread; it ends when the worker is dropped.
-    pub fn start() -> Worker {
+    fn start() -> SyncSender<Job> {
         let (queue, jobs) = sync_channel::<Job>(MAX_PENDING);
         // (a thread that cannot be started closes the queue: every block is skipped)
         let _ = std::thread::Builder::new().name("pgp check".into()).spawn(move || {
@@ -193,18 +195,19 @@ impl Worker {
                 let _ = job.reply.send(result.unwrap_or(None));
             }
         });
-        Worker { queue }
+        queue
     }
 
     /// Queues the block; false when too many wait already.
     fn submit(&self, job: Job) -> bool {
-        self.queue.try_send(job).is_ok()
+        self.queue.get_or_init(Worker::start).try_send(job).is_ok()
     }
 }
 
 /// The PGP check of one connection.
 pub struct PgpWatcher {
     shared: Arc<Shared>,
+    worker: Arc<Worker>,
     check: Check,
     collector: PgpCollector,
     tx: Sender<Outcome>,
@@ -217,10 +220,11 @@ pub struct PgpWatcher {
 }
 
 impl PgpWatcher {
-    pub fn new(shared: Arc<Shared>, check: Check) -> PgpWatcher {
+    pub fn new(shared: Arc<Shared>, worker: Arc<Worker>, check: Check) -> PgpWatcher {
         let (tx, rx) = channel();
         PgpWatcher {
             shared,
+            worker,
             check,
             collector: PgpCollector::new(),
             tx,
@@ -248,7 +252,7 @@ impl LineWatcher for PgpWatcher {
             check: self.check,
             reply: self.tx.clone(),
         };
-        if self.shared.pgp_worker().submit(job) {
+        if self.worker.submit(job) {
             self.pending += 1;
             self.told = false;
         } else if !std::mem::replace(&mut self.told, true) {
@@ -285,7 +289,8 @@ mod tests {
     use services::pgp::PgpBlock;
 
     use super::*;
-    use crate::ext::{AppExtensions, ExtSettings, Folders};
+    use crate::ext::AppExtensions;
+    use crate::state::{ExtSettings, Folders};
     use paxcore::PortId;
     use paxcore::testing::{CON1, ch};
 
@@ -373,9 +378,10 @@ mod tests {
             ExtSettings::new(&c, Folders::new(&c.files, Some(&std::env::temp_dir()))),
         ));
         // two connections share the worker
+        let worker = Arc::<Worker>::default();
         let mut watchers = [
-            PgpWatcher::new(shared.clone(), gated_check),
-            PgpWatcher::new(shared.clone(), gated_check),
+            PgpWatcher::new(shared.clone(), worker.clone(), gated_check),
+            PgpWatcher::new(shared.clone(), worker.clone(), gated_check),
         ];
         let info = paxcore::ConnectionInfo::default();
         let mut q = std::collections::VecDeque::new();

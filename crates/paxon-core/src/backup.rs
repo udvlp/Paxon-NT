@@ -25,10 +25,12 @@ use ring::pbkdf2;
 use serde::{Deserialize, Serialize};
 use stationdb::StationDatabase;
 
-use crate::clients::{clients_path, sibling};
 use crate::folder::FolderLock;
 use crate::link::Favorites;
-use crate::{archive, host, log, relay, version};
+use crate::paths::{clients_path, sibling, text_buffers};
+use crate::private::{open_private, write_private};
+use crate::relay::key::identity_path;
+use crate::{archive, log, version};
 
 /// The format of the backups; one of a newer format is not read.
 const FORMAT: u32 = 1;
@@ -175,7 +177,7 @@ pub fn make(settings: &Path, journals: bool, password: Option<&str>) -> Result<V
 /// Writes a backup or a diagnosis package to the file the user has named, for its user only.
 pub fn save(path: &Path, zip: &[u8]) -> io::Result<()> {
     use io::Write;
-    let mut f = crate::lock::open_private(path, true)?;
+    let mut f = open_private(path, true)?;
     f.write_all(zip)?;
     f.sync_all()
 }
@@ -240,7 +242,7 @@ fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>,
         }
     }
     if journals {
-        for (name, path) in files_in(&host::text_buffers(&data), false) {
+        for (name, path) in files_in(&text_buffers(&data), false) {
             if is_journal(&name)
                 && let Some(bytes) = read(&path)?
             {
@@ -263,7 +265,7 @@ fn single_files(settings: &Path) -> [(&'static str, PathBuf); 7] {
         (FAVORITES, Favorites::path(settings)),
         (STATIONS, folder(settings).join("Database").join(stationdb::NATIVE_FILE)),
         (CLIENTS, clients_path(settings)),
-        (RELAY, relay::identity_path(settings)),
+        (RELAY, identity_path(settings)),
     ]
 }
 
@@ -540,8 +542,7 @@ pub fn stage(settings: &Path, backup: &Backup, choice: Choice) -> Result<(), Str
     let text = toml::to_string(&b.manifest).map_err(|e| e.to_string())?;
     files.insert(MANIFEST.into(), text.into_bytes());
     let path = staged_path(settings);
-    crate::lock::write_private(&path, &packed(&files)?)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    write_private(&path, &packed(&files)?).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Whether something is to be put in place at the next start.
@@ -604,7 +605,7 @@ fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
     if journals {
         // the texts of now go: those of the backup are others, also for the channels it has
         // none of
-        for (name, path) in files_in(&host::text_buffers(&data), false) {
+        for (name, path) in files_in(&text_buffers(&data), false) {
             if is_journal(&name) {
                 std::fs::remove_file(&path).map_err(|e| failed(&path, e))?;
             }
@@ -627,7 +628,7 @@ fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
         } else if let Some(n) = name.strip_prefix(STATION_KEYS) {
             data.join("Station Keys").join(n)
         } else if let Some(n) = name.strip_prefix(JOURNALS).filter(|n| is_journal(n)) {
-            host::text_buffers(&data).join(n)
+            text_buffers(&data).join(n)
         } else {
             continue;
         };
@@ -661,7 +662,7 @@ fn keep(settings: &Path, journals: bool) -> Result<PathBuf, String> {
         path = dir.join(format!("Before restore {at} ({n}).zip"));
         n += 1;
     }
-    crate::lock::write_private(&path, &zip).map_err(|e| format!("{}: {e}", path.display()))?;
+    write_private(&path, &zip).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(path)
 }
 
@@ -676,7 +677,7 @@ fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         config::store::keep_owner(&std::fs::File::open(dir)?, &dir.join(".."))?;
     }
     let rights = std::fs::metadata(path).map(|m| m.permissions()).ok();
-    crate::lock::write_private(path, bytes)?;
+    write_private(path, bytes)?;
     match rights {
         Some(r) if cfg!(unix) => std::fs::set_permissions(path, r),
         _ => Ok(()),

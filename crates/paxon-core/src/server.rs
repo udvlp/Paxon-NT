@@ -31,19 +31,14 @@ use config::Config;
 use paxcore::{Command, CoreLink, Event, RequestId, Subscription, Waker};
 use proto::stream::{self, Accepted, Incoming};
 use proto::ws::{self, WsReader};
-use proto::{Hello, Key, ToClient, ToCore};
+use proto::{Hello, ToClient, ToCore};
 
+use crate::clients::Keys;
 use crate::log;
 use crate::network::{Network, Spawn};
 use crate::push::Push;
-use crate::transport::{Closer, Reader, Transport};
+use crate::transport::{Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport, listen_address};
 
-/// A client sends a heartbeat when it had nothing to send for this long; the core as well.
-pub const HEARTBEAT: Duration = Duration::from_secs(10);
-/// A client silent for this long is dropped.
-pub const SILENCE: Duration = Duration::from_secs(30);
-/// The time a client has for the handshake.
-pub const HANDSHAKE: Duration = Duration::from_secs(10);
 /// Failed handshakes of an address after which it is blocked for [`Times::block`].
 pub const STRIKES: u32 = 5;
 /// How long an address is blocked after its last failure; failures longer ago than this
@@ -285,10 +280,6 @@ fn new_run() -> u64 {
         .unwrap_or_default();
     (nanos ^ (u64::from(std::process::id()) << 32)) & ((1 << 53) - 1)
 }
-
-/// The keys the server lets in, looked up for each connection (so that a key taken back
-/// counts at once).
-pub type Keys = Arc<dyn Fn(&str) -> Option<Key> + Send + Sync>;
 
 /// What the loop of the server is told.
 // (AddPort of the node is the largest, and rare)
@@ -922,7 +913,7 @@ impl Server {
                         device_numbers: device_numbers.clone(),
                         folders: settings
                             .as_deref()
-                            .map(|p| crate::ext::default_folders(p.parent())),
+                            .map(|p| crate::state::default_folders(p.parent())),
                     };
                     pass_on(e, &mut clients, &mut asked, &mut seq, &mut kept);
                     continue;
@@ -1284,13 +1275,6 @@ fn pass_on(
     }
 }
 
-/// Where the core listens for other computers by the setting `general.listen` (empty: none;
-/// port 7040 when it names none).
-pub fn listen_address(setting: &str) -> String {
-    let s = setting.trim();
-    if s.is_empty() { String::new() } else { proto::with_port(s) }
-}
-
 /// Accepts clients until one of `stopping` is set (the core ends, the listener is changed).
 fn listen(
     listener: TcpListener,
@@ -1543,6 +1527,7 @@ mod tests {
     use std::time::Instant;
 
     use paxcore::{CoreHandle, Settings};
+    use proto::Key;
     use proto::ws::WsWriter;
     use serde::{Deserialize, Serialize};
 

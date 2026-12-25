@@ -186,8 +186,8 @@ fn listen_of(root: &Control) -> String {
 
 /// Whether the address `listen` and the relay `relay` are the usual ones (shown without More).
 fn usual(listen: &str, relay: &str) -> bool {
-    let listen = paxon_core::server::listen_address(listen);
-    (listen.is_empty() || listen == paxon_core::server::listen_address(ALL_NETWORKS))
+    let listen = paxon_core::transport::listen_address(listen);
+    (listen.is_empty() || listen == paxon_core::transport::listen_address(ALL_NETWORKS))
         && (relay.is_empty() || relay == DEFAULT_RELAY)
 }
 
@@ -211,7 +211,7 @@ fn privacy_url(lang: i18n::Language) -> &'static str {
 /// Whether the dialog `root` has the public relay turned on.
 fn public_relay(root: &Control) -> bool {
     relay_of(root)
-        .and_then(|url| paxon_core::relay::parse_url(&url).ok())
+        .and_then(|url| paxon_core::relay::client::parse_url(&url).ok())
         .is_some_and(|u| u.host.eq_ignore_ascii_case(PUBLIC_RELAY_HOST))
 }
 
@@ -221,7 +221,7 @@ fn relay_of(root: &Control) -> Option<String> {
         return Some(String::new());
     }
     let url = ui::text(root, id::RELAY_URL).trim().to_string();
-    paxon_core::relay::parse_url(&url).is_ok().then_some(url)
+    paxon_core::relay::client::parse_url(&url).is_ok().then_some(url)
 }
 
 /// What the core says of its relay link.
@@ -241,7 +241,7 @@ impl RemoteDialog {
     /// How other computers reach the core in the network, as far as the dialog `root` is
     /// concerned (nothing for this computer only).
     fn reach_text(&self, root: &Control) -> String {
-        use paxon_core::server::listen_address;
+        use paxon_core::transport::listen_address;
         if let Some(r) = self.reach.as_ref().filter(|r| r.fixed) {
             return i18n::tr!(t::REACH_FIXED, &r.listen);
         }
@@ -291,7 +291,7 @@ impl RemoteDialog {
         {
             return tr!(t::RUN_REMOTE_SERVICE, name);
         }
-        let data = paxon_core::service::system_data().to_string_lossy().into_owned();
+        let data = paxon_core::paths::system_data().to_string_lossy().into_owned();
         let mut parts: Vec<String> = Vec::new();
         match to {
             Some(Running::Window) if self.paxnet => parts.push(t::RUN_WINDOW_PAXNET.text().into()),
@@ -363,9 +363,9 @@ impl RemoteDialog {
 /// The group whose members work with the computer's service (K-11), where there is one.
 fn service_group() -> Option<&'static str> {
     if cfg!(target_os = "macos") {
-        Some(paxon_core::service::MAC_ACCOUNT)
+        Some(paxon_core::paths::MAC_ACCOUNT)
     } else if cfg!(target_os = "linux") {
-        Some(paxon_core::service::LINUX_ACCOUNT)
+        Some(paxon_core::paths::LINUX_ACCOUNT)
     } else {
         None
     }

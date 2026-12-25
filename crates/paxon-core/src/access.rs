@@ -7,7 +7,7 @@ use std::path::Path;
 pub use paxon_relay::access::{Access, BadAccess, PREFIX};
 pub use proto::Key;
 
-use crate::relay;
+use crate::relay::key;
 
 /// The access of the client `name` with `key` to the core of the settings file `settings`: its
 /// relay and core ID there when the settings have a relay.
@@ -16,7 +16,7 @@ pub fn of(settings: &Path, name: &str, key: &proto::Key) -> Access {
     let relay = if url.trim().is_empty() {
         None
     } else {
-        relay::identity(settings).ok().map(|me| (url.trim().to_string(), me.core_id()))
+        key::identity(settings).ok().map(|me| (url.trim().to_string(), me.core_id()))
     };
     Access { name: name.into(), key: key.to_text().replace('-', ""), relay, address: None }
 }
@@ -105,7 +105,7 @@ mod tests {
         assert_eq!(proto::Key::from_text(&a.key), Some(key.clone()));
         let (url, core) = a.relay.clone().unwrap();
         assert_eq!(url, "wss://relay.example.org");
-        assert_eq!(Some(core), relay::core_id(&settings));
+        assert_eq!(Some(core), key::core_id(&settings));
         let line = a.to_line();
         assert_eq!(Access::parse(&line), Ok(a));
         let qr = Qr::of(&line).unwrap();

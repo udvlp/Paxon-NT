@@ -9,12 +9,9 @@ use paxcore::journal::JournalFolder;
 use paxcore::{Command, CoreLink, Event, PortId};
 
 use crate::core_link::CoreParts;
+use crate::paths::text_buffers;
+use crate::state::{ExtSettings, Folders};
 use crate::{ext, log, setup};
-
-/// The folder of the journals and the input lines in the program's data folder.
-pub fn text_buffers(data: &Path) -> PathBuf {
-    data.join("Text Buffers")
-}
 
 /// Where the core keeps the journals of the consoles: in the data folder `data`; `legacy`:
 /// the buffers of the earlier Paxon, taken over at the first start.
@@ -63,12 +60,12 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option
     for n in [note, report].into_iter().flatten() {
         log::info(n);
     }
-    let folders = ext::Folders::new(&config.files, Some(data));
+    let folders = Folders::new(&config.files, Some(data));
     // partial files of receptions untouched for 30 days go (beside the start)
     let dir = folders.incomplete.clone();
     std::thread::spawn(move || transfer::tidy_incomplete(&dir, std::time::SystemTime::now()));
     let settings = setup::core_settings(config);
-    let ext = ext::ExtSettings::new(config, folders);
+    let ext = ExtSettings::new(config, folders);
     let legacy = usual.then(legacy_text_buffers).flatten();
     Ok((CoreParts { settings, db, ext, journals: Some(journal_folder(data, legacy)) }, failed))
 }

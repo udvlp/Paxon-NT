@@ -48,7 +48,7 @@ pub fn remember(data: &Path, path: &Path) {
     sent.files.truncate(KEPT);
     let written = toml::to_string(&sent)
         .map_err(std::io::Error::other)
-        .and_then(|t| crate::lock::write_private(&file(data), t.as_bytes()));
+        .and_then(|t| crate::private::write_private(&file(data), t.as_bytes()));
     if let Err(e) = written {
         crate::log::error(format_args!("{}: {e}", file(data).display()));
     }

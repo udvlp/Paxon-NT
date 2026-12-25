@@ -19,8 +19,7 @@ use transfer::{
     Transfer, Work, WorkDone,
 };
 
-use crate::ext::Shared;
-use crate::remote::is_terminal;
+use crate::state::{Shared, is_terminal};
 
 /// How often a transfer is polled while it waits to send.
 const SEND_POLL: Duration = Duration::from_millis(50);
@@ -764,7 +763,7 @@ impl Protocol for TransferProtocol {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ext::{ExtSettings, Folders};
+    use crate::state::{ExtSettings, Folders};
     use paxcore::SendFile;
     use paxcore::testing::ch;
     use std::collections::VecDeque;

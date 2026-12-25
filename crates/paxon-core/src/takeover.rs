@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use crate::clients::clients_path;
+use crate::paths::{RECEIVED, clients_path};
 
 /// The folders of the data folder that go along.
 pub const FOLDERS: &[&str] = &["Database", "Text Buffers", "Incomplete Files", "Station Keys"];
@@ -27,7 +27,7 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
     // folders outside the service's (or the account's own by default): in its folder instead,
     // as its account may not reach the user's
     for (what, name, folder) in [
-        ("received files", crate::ext::RECEIVED, &mut config.files.receive),
+        ("received files", RECEIVED, &mut config.files.receive),
         ("remote commands", "Remote", &mut config.files.remote),
     ] {
         if !Path::new(folder.trim()).starts_with(target) {

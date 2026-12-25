@@ -32,6 +32,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::paths::*;
+
 /// The name of the Windows service.
 pub const WINDOWS_NAME: &str = "PaxonCore";
 /// The name the service is shown with (Windows service, task, units).
@@ -51,20 +53,6 @@ pub const UPDATE_SERVICE_UNIT: &str = "paxon-core-update.service";
 pub const LAUNCHD_LABEL: &str = "app.paxon.core";
 /// The bundle of the macOS app the core is part of.
 pub const BUNDLE_ID: &str = "app.paxon.Paxon";
-/// The account of the system service on Linux.
-pub const LINUX_ACCOUNT: &str = "paxon";
-/// The account of the system service on macOS.
-pub const MAC_ACCOUNT: &str = "_paxon";
-/// The program as the Linux packages install it.
-pub const LINUX_PROGRAM: &str = "/usr/bin/paxon-core";
-/// The data of the Linux system service (`StateDirectory=paxon`).
-pub const LINUX_DATA: &str = "/var/lib/paxon";
-/// The data of the macOS system service.
-pub const MAC_DATA: &str = "/Library/Application Support/Paxon NT";
-/// The folder of the Windows system service below `%ProgramData%`.
-pub const WINDOWS_DATA: &str = "Paxon NT";
-/// The settings file in the data folder of a system service.
-pub const SETTINGS_FILE: &str = "paxon.toml";
 /// How long the service has to end (the links are kept first): systemd, launchd, Windows.
 pub const STOP_SECS: u32 = 40;
 /// The waits before a restart after a failure: first, then later ones.
@@ -105,24 +93,6 @@ pub enum Manage {
     Install,
     Uninstall,
     Status,
-}
-
-/// The settings file of the system service on this system.
-pub fn system_config() -> PathBuf {
-    system_data().join(SETTINGS_FILE)
-}
-
-/// The data folder of the system service on this system.
-pub fn system_data() -> PathBuf {
-    if cfg!(windows) {
-        let base = std::env::var_os("ProgramData")
-            .map_or_else(|| PathBuf::from(r"C:\ProgramData"), PathBuf::from);
-        base.join(WINDOWS_DATA)
-    } else if cfg!(target_os = "macos") {
-        PathBuf::from(MAC_DATA)
-    } else {
-        PathBuf::from(LINUX_DATA)
-    }
 }
 
 /// A service to set up: which kind, which program, with which options.
@@ -400,7 +370,7 @@ pub fn update_path_unit() -> String {
          [Unit]\nDescription=Paxon NT core: requests to update\n\
          Documentation=https://www.paxon.app/\n\n\
          [Path]\nPathExists={}\nUnit={UPDATE_SERVICE_UNIT}\n",
-        crate::upgrade::LINUX_REQUEST
+        LINUX_REQUEST
     )
 }
 
@@ -417,7 +387,7 @@ pub fn update_service_unit() -> String {
          Wants=network-online.target\nAfter=network-online.target\n\n\
          [Service]\nType=oneshot\n\
          ExecStart={LINUX_PROGRAM} --apply-update {}\nTimeoutStartSec=30min\n",
-        crate::upgrade::LINUX_REQUEST
+        LINUX_REQUEST
     )
 }
 
@@ -1051,8 +1021,7 @@ pub(crate) mod windows;
 /// of the update helper beside the system service.
 pub fn install_update_helper() -> Result<String, String> {
     #[cfg(windows)]
-    return windows::install_helper()
-        .map(|()| format!("service {} set up", crate::upgrade::WINDOWS_HELPER));
+    return windows::install_helper().map(|()| format!("service {} set up", WINDOWS_HELPER));
     #[cfg(not(windows))]
     Err("only on Windows".into())
 }

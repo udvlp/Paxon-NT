@@ -15,7 +15,6 @@ use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use paxcore::{
     BinaryProtocol, ConnectionInfo, HeardList, ProtocolIo, RemoteCommands as CoreRemote,
-    StationType,
 };
 use paxtypes::TextKind;
 use services::remote::fs::DELIM;
@@ -27,7 +26,7 @@ use services::remote::{
 use services::sounds::SoundEvent;
 use stationdb::StationDatabase;
 
-use crate::ext::{Shared, SoundSource, station_text};
+use crate::state::{Shared, SoundSource, station_text};
 use crate::transfers::TransferProtocol;
 
 /// The short help of a remote command, in the language set.
@@ -440,15 +439,10 @@ impl CoreRemote for RemoteSession {
     }
 }
 
-/// Whether the other station takes Paxon's status texts (a terminal, or not known yet).
-pub fn is_terminal(t: StationType) -> bool {
-    matches!(t, StationType::Unknown | StationType::Terminal)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ext::{ExtSettings, Folders};
+    use crate::state::{ExtSettings, Folders};
 
     /// A command reads folders and files while the thread of the windows uses the station
     /// database (the settings are never locked for long, see `Shared`).

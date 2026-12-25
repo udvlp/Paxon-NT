@@ -55,7 +55,7 @@ impl From<Taken> for StartFailure {
 
 /// The file of the settings file `settings`.
 pub fn path(settings: &Path) -> PathBuf {
-    crate::clients::sibling(settings, "core.failed")
+    crate::paths::sibling(settings, "core.failed")
 }
 
 /// Writes why the core of `settings` did not start, for the window that started it.

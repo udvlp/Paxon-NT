@@ -1,5 +1,5 @@
 //! The connections between client and core: a WebSocket, directly over TCP ([`proto::ws`]) or
-//! through TLS or a relay (a session of [`crate::relay`]), as a [`Transport`] of messages
+//! through TLS or a relay (a session of [`crate::relay::client`]), as a [`Transport`] of messages
 //! ([`proto::wire`]). The core's server and the client's link run the protocol on it the same
 //! whichever way it came.
 
@@ -9,6 +9,13 @@ use std::time::Duration;
 
 use proto::wire::{ReadMessage, WriteMessage};
 use proto::ws::{self, WsReader};
+
+/// A client sends a heartbeat when it had nothing to send for this long; the core as well.
+pub const HEARTBEAT: Duration = Duration::from_secs(10);
+/// A client silent for this long is dropped.
+pub const SILENCE: Duration = Duration::from_secs(30);
+/// The time a client has for the handshake.
+pub const HANDSHAKE: Duration = Duration::from_secs(10);
 
 /// The reading half of a connection.
 pub trait Reader: ReadMessage + Send {
@@ -72,6 +79,13 @@ pub fn address(text: &str) -> Option<Address> {
     (!host.is_empty()).then(|| Address::Plain { host, path: path.to_string() })
 }
 
+/// Where the core listens for other computers by the setting `general.listen` (empty: none;
+/// port 7040 when it names none).
+pub fn listen_address(setting: &str) -> String {
+    let s = setting.trim();
+    if s.is_empty() { String::new() } else { proto::with_port(s) }
+}
+
 /// The address as the user sees it: `computer:port` for a plain one at `/`, else the URL.
 pub fn shown(text: &str) -> String {
     match address(text) {
@@ -104,7 +118,7 @@ pub fn dial(
             let (r, w) = ws::client(reader, writer, &host, &path).map_err(fail)?;
             Ok(Transport { reader: Box::new(r), writer: Box::new(w), closer: Arc::new(stream) })
         }
-        Some(Address::Tls(url)) => crate::relay::direct(&url, read),
+        Some(Address::Tls(url)) => crate::relay::client::direct(&url, read),
     }
 }
 

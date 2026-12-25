@@ -3,7 +3,7 @@
 //! them), after a link that came back, and whenever another window has changed them.
 
 use crate::form_set::Forms;
-use crate::setup;
+use crate::specs;
 use paxcore::PortId;
 use widgets::window::Context;
 
@@ -69,7 +69,7 @@ impl App {
         ports.link = numbers
             .iter()
             .zip(&self.config.devices)
-            .filter(|(_, d)| !d.disabled && setup::link_spec(&d.kind).is_some())
+            .filter(|(_, d)| !d.disabled && specs::link_spec(&d.kind).is_some())
             .filter_map(|(p, _)| *p)
             .collect();
         ports.devices = devices;

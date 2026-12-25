@@ -284,7 +284,7 @@ impl Entry {
 
 /// The channel the node can work on with the device `kind`.
 fn channel_of(kind: &DeviceKind) -> Option<paxcore::PortInfo> {
-    crate::setup::device_spec(kind).map(|s| s.info())
+    crate::specs::device_spec(kind).map(|s| s.info())
 }
 
 /// A dialog of the page that is open.
@@ -405,8 +405,8 @@ fn agwpe_text(a: &AgwpeSettings) -> String {
 
 /// The parameters of a soundmodem: the recording device and the mode.
 fn soundmodem_text(s: &SoundmodemSettings) -> String {
-    match crate::setup::device_spec(&DeviceKind::Soundmodem(s.clone())) {
-        Some(crate::ports::DeviceSpec::Tnc(_, p)) => devices::soundmodem::ready_text(&p),
+    match crate::specs::device_spec(&DeviceKind::Soundmodem(s.clone())) {
+        Some(crate::specs::DeviceSpec::Tnc(_, p)) => devices::soundmodem::ready_text(&p),
         _ => "-".into(),
     }
 }
@@ -435,12 +435,12 @@ fn hostmode_text(h: &HostmodeSerialSettings) -> String {
 /// always.
 fn hostmode_ports(h: &HostmodeSerialSettings, hardware: &Hardware) -> (Vec<String>, Option<usize>) {
     let windows = core_on_windows(hardware);
-    if windows && let Some(n) = crate::setup::com_number(&h.port) {
+    if windows && let Some(n) = crate::specs::com_number(&h.port) {
         let ports = (1..=255).map(|n| format!("COM{n}")).collect();
         return (ports, (1..=255).contains(&n).then(|| n as usize - 1));
     }
     let mut ports = hardware.serial_ports.clone();
-    let current = crate::setup::hostmode_port_on(h, windows);
+    let current = crate::specs::hostmode_port_on(h, windows);
     if !ports.contains(&current) {
         ports.insert(0, current.clone());
     }
@@ -453,10 +453,10 @@ fn hostmode_ports(h: &HostmodeSerialSettings, hardware: &Hardware) -> (Vec<Strin
 fn set_hostmode_port(h: &mut HostmodeSerialSettings, name: &str, hardware: &Hardware) {
     let windows = core_on_windows(hardware);
     // the unchanged port stays as it is stored (a COM number shown by its name elsewhere)
-    if name == crate::setup::hostmode_port_on(h, windows) {
+    if name == crate::specs::hostmode_port_on(h, windows) {
         return;
     }
-    match crate::setup::com_number(name) {
+    match crate::specs::com_number(name) {
         Some(n) if windows => h.port = format!("COM{n}"),
         _ if name.is_empty() => {}
         _ => h.port = name.to_string(),
@@ -1189,7 +1189,7 @@ impl DevicePage {
                     }
                     if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
                         && a != b
-                        && let Some(params) = crate::setup::ax25_params(new)
+                        && let Some(params) = crate::specs::ax25_params(new)
                     {
                         ops.push(DeviceOp::SetParams { port, params });
                     }
@@ -1920,8 +1920,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
 /// parameters or the init commands change): `AxudpParams::needs_restart`,
 /// `TncParams::needs_restart`, a hostmode TNC on another port or with another baud rate.
 pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
-    use crate::ports::DeviceSpec;
-    use crate::setup::device_spec;
+    use crate::specs::{DeviceSpec, device_spec};
     match (old, new) {
         (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => {
             a.port != b.port || a.baudrate != b.baudrate
@@ -2016,7 +2015,7 @@ mod hostmode_port_tests {
         // a USB adapter by its name
         set_hostmode_port(&mut h, "/dev/ttyUSB0", &linux);
         assert_eq!(h.port, "/dev/ttyUSB0");
-        assert_eq!(crate::setup::hostmode_port(&h), "/dev/ttyUSB0");
+        assert_eq!(crate::specs::hostmode_port(&h), "/dev/ttyUSB0");
         assert_eq!(hostmode_text(&h), "/dev/ttyUSB0, 38400");
         let (ports, index) = hostmode_ports(&h, &linux);
         assert_eq!(index.map(|i| ports[i].as_str()), Some("/dev/ttyUSB0"));
@@ -2205,7 +2204,7 @@ mod pr430_tests {
         d.read(&form, DeviceClass::Direwolf, &NO_HARDWARE);
         assert_eq!((d.host.as_str(), d.port, d.kiss_port), ("pi.local", 65535, 1));
         let kind = DeviceKind::Direwolf(d.clone());
-        let Some(crate::ports::DeviceSpec::Tnc(k, p)) = crate::setup::device_spec(&kind) else {
+        let Some(crate::specs::DeviceSpec::Tnc(k, p)) = crate::specs::device_spec(&kind) else {
             panic!("no TNC");
         };
         let direwolf = devices::tnc::TncKind::Direwolf;
@@ -2244,8 +2243,8 @@ mod pr430_tests {
             matches!(&password.kind, widgets::widget::Kind::Edit(e) if e.password_char.is_some())
         );
         let spec =
-            |a: &AgwpeSettings| match crate::setup::device_spec(&DeviceKind::Agwpe(a.clone())) {
-                Some(crate::ports::DeviceSpec::Tnc(devices::tnc::TncKind::Agwpe, p)) => p,
+            |a: &AgwpeSettings| match crate::specs::device_spec(&DeviceKind::Agwpe(a.clone())) {
+                Some(crate::specs::DeviceSpec::Tnc(devices::tnc::TncKind::Agwpe, p)) => p,
                 _ => panic!("no AGWPE device"),
             };
         assert_eq!((spec(&a).kiss_port, spec(&a).login), (0, None));
@@ -2322,8 +2321,8 @@ mod pr430_tests {
         assert!(s.full_duplex);
 
         let kind = DeviceKind::Soundmodem(s.clone());
-        let Some(crate::ports::DeviceSpec::Tnc(devices::tnc::TncKind::Soundmodem, p)) =
-            crate::setup::device_spec(&kind)
+        let Some(crate::specs::DeviceSpec::Tnc(devices::tnc::TncKind::Soundmodem, p)) =
+            crate::specs::device_spec(&kind)
         else {
             panic!("no soundmodem");
         };
@@ -2427,7 +2426,7 @@ mod pr430_tests {
         let civ = config::CivSettings { address: 0x94, own: 0xE0, baudrate: 115200 };
         assert_eq!((s.ptt, s.civ.as_ref()), (config::PttMethod::None, Some(&civ)));
         let kind = DeviceKind::Soundmodem(s.clone());
-        let Some(crate::ports::DeviceSpec::Tnc(_, p)) = crate::setup::device_spec(&kind) else {
+        let Some(crate::specs::DeviceSpec::Tnc(_, p)) = crate::specs::device_spec(&kind) else {
             panic!("no soundmodem");
         };
         let ptt = &p.sound.as_ref().expect("sound").ptt;
@@ -2470,10 +2469,10 @@ mod pr430_tests {
         }
         assert!(!checked(&form, tnc::START_PROGRAM).expect("start"));
         assert_eq!(text(&form, tnc::PROGRAM).as_deref(), Some("direwolf"));
-        let spec = |d: &DirewolfSettings| match crate::setup::device_spec(&DeviceKind::Direwolf(
+        let spec = |d: &DirewolfSettings| match crate::specs::device_spec(&DeviceKind::Direwolf(
             d.clone(),
         )) {
-            Some(crate::ports::DeviceSpec::Tnc(_, p)) => p,
+            Some(crate::specs::DeviceSpec::Tnc(_, p)) => p,
             _ => panic!("no TNC"),
         };
         assert_eq!(spec(&d).launch, None, "not started unless asked to");

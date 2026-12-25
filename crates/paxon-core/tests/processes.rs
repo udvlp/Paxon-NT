@@ -462,7 +462,7 @@ fn the_node_knows_a_device_by_its_new_name() {
     // as a window does it on OK
     let config::DeviceKind::Axudp(axudp) = &mut c.devices[0].kind else { unreachable!() };
     axudp.name = "Berg".into();
-    let info = paxon_core::setup::device_spec(&c.devices[0].kind).unwrap().info();
+    let info = paxon_core::specs::device_spec(&c.devices[0].kind).unwrap().info();
     let config::DeviceKind::Node(node) = &mut c.devices[1].kind else { unreachable!() };
     node.set_port_number(&info.node_id(), 7);
     let device = c.devices[1].kind.clone();
@@ -570,7 +570,7 @@ fn a_core_with_damaged_settings_keeps_the_journals_of_its_channels() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("paxon.toml");
     std::fs::write(&settings, b"= 1\n").unwrap();
-    let buffers = paxon_core::host::text_buffers(dir.path());
+    let buffers = paxon_core::paths::text_buffers(dir.path());
     std::fs::create_dir_all(&buffers).unwrap();
     let twelve = buffers.join("Journal0C.pxj");
     std::fs::write(&twelve, b"").unwrap();

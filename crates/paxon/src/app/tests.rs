@@ -38,7 +38,7 @@ fn settings_dialog(
     config: &Config,
     devices: DeviceContext,
 ) -> Option<(Control, crate::settings_form::SettingsDialog)> {
-    let folders = Some(crate::ext::default_folders(None));
+    let folders = Some(crate::state::default_folders(None));
     super::settings_dlg::settings_dialog(
         forms,
         fonts,
@@ -818,7 +818,7 @@ fn hostmode_init_commands() {
     let ports = crate::controls::items(&props, hostmode::PORT);
     let port = crate::controls::selected(&props, hostmode::PORT).map(|i| ports[i].clone());
     let config::DeviceKind::HostmodeSerial(h) = &config.devices[0].kind else { unreachable!() };
-    assert_eq!(port, Some(crate::setup::hostmode_port(h)));
+    assert_eq!(port, Some(crate::specs::hostmode_port(h)));
     if cfg!(windows) {
         assert_eq!(port.as_deref(), Some("COM3"));
     }

@@ -207,7 +207,7 @@ impl StationPages {
                     (s.text, s.default_before)
                 }
                 (Some(_), None) => (String::new(), false),
-                (None, _) => (crate::ext::global_text(&config.texts, t.kind), false),
+                (None, _) => (crate::state::global_text(&config.texts, t.kind), false),
             };
             t.text = text.replace('\n', "");
             t.default_before = before;

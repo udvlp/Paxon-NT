@@ -24,13 +24,14 @@ use windows_sys::Win32::System::Services::*;
 
 use super::{
     DESCRIPTION, DISPLAY_NAME, Manage, RESTART_SECS, STOP_SECS, Scope, Setup, TASK_NAME,
-    WINDOWS_NAME, command, system_data,
+    WINDOWS_NAME, command,
 };
+use crate::paths::{REQUEST_FILE, WINDOWS_HELPER, system_data};
 
 type Run = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
 /// The service of the update helper ([`crate::upgrade`]).
-const HELPER: &str = crate::upgrade::WINDOWS_HELPER;
+const HELPER: &str = WINDOWS_HELPER;
 const HELPER_DISPLAY: &str = "Paxon NT Core Update";
 const HELPER_DESCRIPTION: &str =
     "Installs a newer release of Paxon NT when a window on another computer asks the core for it.";
@@ -150,7 +151,7 @@ pub fn start_helper() -> Result<(), String> {
 pub fn install_helper() -> Result<(), String> {
     let scm = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    let request = system_data().join(crate::upgrade::REQUEST_FILE);
+    let request = system_data().join(REQUEST_FILE);
     let line = wide(&format!(
         "{} --apply-update {}",
         super::quote_windows(&program.to_string_lossy()),

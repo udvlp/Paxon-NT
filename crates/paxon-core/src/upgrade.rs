@@ -7,9 +7,9 @@
 //! - Linux packages (deb, rpm, Arch): `paxon-core-update.path` watches [`LINUX_REQUEST`], in
 //!   the data folder of the service; `paxon-core-update.service` (root) runs
 //!   `paxon-core --apply-update` on it.
-//! - Windows: the service [`WINDOWS_HELPER`] (LocalSystem, started on demand; the core's
-//!   account may start it) runs `paxon-core.exe --apply-update` on the file in the data folder
-//!   of the system service.
+//! - Windows: the service [`crate::paths::WINDOWS_HELPER`] (LocalSystem, started on demand; the
+//!   core's account may start it) runs `paxon-core.exe --apply-update` on the file in the data
+//!   folder of the system service.
 //!
 //! The helper takes nothing from the core but the version number: it downloads the packages
 //! and the release's `SHA256SUMS.txt` from GitHub itself, into a folder only it may write to,
@@ -17,7 +17,7 @@
 //! a newer version than its own. The packages restart the service.
 //!
 //! A window installed from the Linux packages has the same done through `pkexec`
-//! ([`crate::packages`], `paxon-core --install-update`, [`install_asked`]).
+//! (the module `packages`, `paxon-core --install-update`, [`install_asked`]).
 //!
 //! An AppImage or the macOS app replace themselves ([`Way::Itself`], [`update::replace`]).
 //! Run as the user's service, the core then ends with [`RESTART_CODE`] for systemd or launchd
@@ -34,15 +34,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use proto::upgrade::{Answer, MAX_VERSION, Reason, is_version};
 
 use crate::log;
+use crate::paths::{LINUX_PROGRAM, LINUX_REQUEST};
+#[cfg(windows)]
+use crate::paths::{REQUEST_FILE, system_data};
 
-/// The request file of the Linux packages' helper.
-pub const LINUX_REQUEST: &str = "/var/lib/paxon/update-request";
 /// The path unit of the Linux packages' helper.
 pub const LINUX_HELPER_UNIT: &str = "/usr/lib/systemd/system/paxon-core-update.path";
-/// The name of the request file in the data folder of the Windows service.
-pub const REQUEST_FILE: &str = "update-request";
-/// The Windows service of the helper.
-pub const WINDOWS_HELPER: &str = "PaxonCoreUpdate";
 /// The exit code of a core that replaced itself: its service starts it again.
 pub const RESTART_CODE: u8 = 75;
 
@@ -140,8 +137,7 @@ pub fn way() -> Result<Way, String> {
     let service = SERVICE.load(Ordering::Relaxed);
     // the packages' helper for the packages' program only: an AppImage or a tar.gz on a
     // computer that has the packages too updates itself (CC-34)
-    let packaged =
-        std::env::current_exe().is_ok_and(|e| is_program(&e, crate::service::LINUX_PROGRAM));
+    let packaged = std::env::current_exe().is_ok_and(|e| is_program(&e, LINUX_PROGRAM));
     if cfg!(target_os = "linux") && packaged && Path::new(LINUX_HELPER_UNIT).is_file() {
         let request = PathBuf::from(LINUX_REQUEST);
         if service && writable(request.parent().unwrap_or(Path::new("/"))) {
@@ -157,7 +153,7 @@ pub fn way() -> Result<Way, String> {
         if !crate::service::windows::helper_installed() {
             return Err(Reason::HelperMissing.text().into());
         }
-        return Ok(Way::Helper(crate::service::system_data().join(REQUEST_FILE)));
+        return Ok(Way::Helper(system_data().join(REQUEST_FILE)));
     }
     match update::install() {
         Some(install) if !matches!(install, update::Install::WindowsSetup) => {
@@ -253,13 +249,12 @@ pub fn apply_request(file: &Path) -> Result<(), String> {
 }
 
 /// `paxon-core --install-update VERSION`, run as root by the window of the Linux packages
-/// ([`crate::packages`]): installs that release over the packages this program is of.
+/// (the module `packages`): installs that release over the packages this program is of.
 pub fn install_asked(version: &str) -> Result<(), String> {
     if !proto::upgrade::is_version(version) {
         return Err(format!("{version:?} is no version"));
     }
-    let packaged =
-        std::env::current_exe().is_ok_and(|e| is_program(&e, crate::service::LINUX_PROGRAM));
+    let packaged = std::env::current_exe().is_ok_and(|e| is_program(&e, LINUX_PROGRAM));
     if !cfg!(target_os = "linux") || !packaged {
         return Err("--install-update is for the core of the Linux packages".into());
     }
@@ -328,7 +323,7 @@ fn take_request(file: &Path) -> Result<String, String> {
 }
 
 /// What the helper does, for the journal (stdout: stderr is for what went wrong, which the
-/// window tells, [`crate::packages`]) and on Windows for its log beside the program
+/// window tells, the module `packages`) and on Windows for its log beside the program
 /// (`update.log`, where only administrators write).
 fn note(line: &str) {
     use std::io::Write;
@@ -546,7 +541,7 @@ mod tests {
     #[test]
     fn only_the_packages_program_goes_through_the_packages() {
         use std::path::Path;
-        let packaged = |exe: &str| super::is_program(Path::new(exe), crate::service::LINUX_PROGRAM);
+        let packaged = |exe: &str| super::is_program(Path::new(exe), LINUX_PROGRAM);
         assert!(packaged("/usr/bin/paxon-core"));
         assert!(!packaged("/opt/paxon/paxon-core"));
         assert!(!packaged("/tmp/.mount_PaxonX/usr/bin/paxon-core"));
@@ -599,7 +594,7 @@ mod tests {
     #[test]
     fn a_request_holds_a_version_and_is_taken_away() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join(REQUEST_FILE);
+        let file = dir.path().join(crate::paths::REQUEST_FILE);
         std::fs::write(&file, "4.0.4040\n").unwrap();
         assert_eq!(take_request(&file).unwrap(), "4.0.4040");
         assert!(!file.exists());
@@ -617,7 +612,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("secret");
         std::fs::write(&target, "4.0.4040").unwrap();
-        let file = dir.path().join(REQUEST_FILE);
+        let file = dir.path().join(crate::paths::REQUEST_FILE);
         std::os::unix::fs::symlink(&target, &file).unwrap();
         assert!(take_request(&file).is_err());
         assert!(!file.exists() && target.exists());
@@ -638,7 +633,7 @@ mod tests {
     /// The reason a window words names the helper's service.
     #[test]
     fn the_missing_helper_is_named() {
-        assert!(Reason::HelperMissing.text().contains(WINDOWS_HELPER));
+        assert!(Reason::HelperMissing.text().contains(crate::paths::WINDOWS_HELPER));
     }
 
     /// Not as a service and not an installation that replaces itself (the tests): by hand.

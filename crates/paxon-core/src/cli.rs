@@ -31,9 +31,13 @@ use crate::clients::{self, Clients, LOCAL};
 use crate::folder::FolderLock;
 use crate::lock::{self as core_lock, CoreLock};
 use crate::network::Network;
-use crate::relay::{self, RelayLink, RelayParts};
-use crate::server::{self, Alone, Server};
+use crate::paths::clients_path;
+use crate::relay::client::parse_url;
+use crate::relay::core::{Outbox, RelayLink, RelayParts};
+use crate::relay::key::identity;
+use crate::server::{Alone, Server};
 use crate::service::{self, Manage, Scope};
+use crate::transport::listen_address;
 use crate::{core_link, host, log, session, setup, version};
 use config::Config;
 use proto::Hello;
@@ -342,7 +346,7 @@ fn ask_password(question: &str) -> Result<String, String> {
 
 /// `--add-client`, `--remove-client`, `--clients`.
 fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String> {
-    let path = clients::clients_path(settings);
+    let path = clients_path(settings);
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut c = Clients::load(&path).map_err(fail)?;
     if let Some(name) = &args.add_client {
@@ -378,7 +382,7 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
 fn set_relay(url: &str, settings: &Path) -> Result<(), String> {
     let url = if url.eq_ignore_ascii_case("off") { "" } else { url.trim() };
     if !url.is_empty() {
-        relay::parse_url(url)?;
+        parse_url(url)?;
     }
     let fail = |e: config::Error| format!("{}: {e}", settings.display());
     let mut c = if settings.exists() {
@@ -391,7 +395,7 @@ fn set_relay(url: &str, settings: &Path) -> Result<(), String> {
     if url.is_empty() {
         println!("no relay");
     } else {
-        let me = relay::identity(settings).map_err(|e| e.to_string())?;
+        let me = identity(settings).map_err(|e| e.to_string())?;
         println!(
             "relay {url}
 core ID {}",
@@ -458,7 +462,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         None => {
             let l = TcpListener::bind(ONLY_HERE).map_err(|e| format!("{ONLY_HERE}: {e}"))?;
-            let listen = server::listen_address(&config.general.listen);
+            let listen = listen_address(&config.general.listen);
             if listen.is_empty() {
                 (l, Network::default(), None)
             } else {
@@ -488,7 +492,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         report = Some(report.map_or_else(|| text.clone(), |r| format!("{r}\r\r{text}")));
     }
     let local = lock.info.key.clone();
-    let clients_file = clients::clients_path(&path);
+    let clients_file = clients_path(&path);
     let keys = Arc::new(move |name: &str| {
         if name == LOCAL {
             return Some(local.clone());
@@ -506,7 +510,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     // the notifications for clients that are not connected go through the relay
-    let outbox = relay::Outbox::default();
+    let outbox = Outbox::default();
     let push = {
         let outbox = outbox.clone();
         let sink = Box::new(move |n| outbox.put(n));
@@ -514,7 +518,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     };
     let mut server = Server::new(listener, keys, hello)
         .with_push(push)
-        .with_clients(clients::clients_path(&path))
+        .with_clients(clients_path(&path))
         .with_network(network);
     // the link to a relay, following the setting (general.relay)
     let relay = {
@@ -523,7 +527,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         RelayLink::start(RelayParts {
             url: Arc::new(move || relay_setting(&settings, &seen)),
             settings: path.clone(),
-            clients: clients::clients_path(&path),
+            clients: clients_path(&path),
             server: server.handle(),
             outbox,
         })

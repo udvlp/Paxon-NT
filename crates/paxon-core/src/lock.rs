@@ -4,7 +4,7 @@
 //! it while it runs, so that a second core for the same settings finds it taken; clients read
 //! it to find the core.
 
-use std::fs::{File, OpenOptions, TryLockError};
+use std::fs::{File, TryLockError};
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,9 @@ use std::time::Duration;
 
 use proto::Key;
 
-use crate::clients::{new_key, sibling};
+use crate::clients::new_key;
+use crate::paths::sibling;
+use crate::private::open_private;
 
 /// What the lock file tells.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -151,7 +153,7 @@ impl CoreLock {
         // the system service's: its group may read it too, whose members' windows take this
         // core (K-11; the folder lets only the group in, Windows grants the user by its ACL)
         #[cfg(unix)]
-        if settings.parent() == Some(crate::service::system_data().as_path()) {
+        if settings.parent() == Some(crate::paths::system_data().as_path()) {
             use std::os::unix::fs::PermissionsExt;
             let _ = file.set_permissions(std::fs::Permissions::from_mode(0o640));
         }
@@ -190,28 +192,6 @@ impl Drop for CoreLock {
         drop(self.file.take());
         let _ = std::fs::remove_file(&self.path);
     }
-}
-
-/// Opens (creating) a file only its user may read and write; `truncate` empties it.
-pub(crate) fn open_private(path: &Path, truncate: bool) -> io::Result<File> {
-    let mut o = OpenOptions::new();
-    o.read(true).write(true).create(true).truncate(truncate);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    o.open(path)
-}
-
-/// Writes a file only its user may read and write (keys); the user of the file it replaces,
-/// or of its folder ([`config::store::keep_owner`]).
-pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let tmp = path.with_extension("tmp");
-    {
-        let mut f = open_private(&tmp, true)?;
-        config::store::keep_owner(&f, path)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-    }
-    std::fs::rename(&tmp, path)
 }
 
 /// Where the windows of this computer reach a core listening on `addr`: on loopback when it

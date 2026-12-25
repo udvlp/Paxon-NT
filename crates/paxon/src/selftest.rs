@@ -14,9 +14,10 @@ use paxcore::{
     ChannelInfo, Command, CoreHandle, DeviceKind, DeviceStatus, Event, MyCall, OutputKind, Settings,
 };
 
-use crate::ext::{AppExtensions, ExtSettings, Folders, Shared};
+use crate::ext::AppExtensions;
 use crate::ports::Devices;
 use crate::sendfile::{self, FileEntry, Options, SendProtocol};
+use crate::state::{ExtSettings, Folders, Shared};
 
 const TIMEOUT: Duration = Duration::from_secs(15);
 /// Time allowed for one file transfer.

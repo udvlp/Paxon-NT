@@ -1,6 +1,6 @@
 //! Notifications for clients that are not connected (the app on a phone, [`Command::SetPush`]):
 //! what happens on the channels, encrypted for the client and handed to the relay
-//! ([`crate::relay`]), which passes it to the push service of the phone.
+//! ([`crate::relay::core`]), which passes it to the push service of the phone.
 //!
 //! Each client's key has one registration (`<stem>-push.toml` next to the settings, readable by
 //! the user only: the device's token). While a client with that key is connected nothing is
@@ -25,9 +25,9 @@ use proto::Key;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
 
-use crate::clients::{LOCAL, same_name, sibling};
+use crate::clients::{Keys, LOCAL, same_name};
 use crate::log;
-use crate::server::Keys;
+use crate::paths::sibling;
 
 /// How long text is collected before the first notification of it.
 const COLLECT: Duration = Duration::from_secs(2);
@@ -146,7 +146,7 @@ impl Push {
     fn save(&self) {
         let saved = toml::to_string(&self.file)
             .map_err(|e| io::Error::other(e.to_string()))
-            .and_then(|t| crate::lock::write_private(&self.path, t.as_bytes()));
+            .and_then(|t| crate::private::write_private(&self.path, t.as_bytes()));
         if let Err(e) = saved {
             log::error(format_args!("{}: {e}", self.path.display()));
         }

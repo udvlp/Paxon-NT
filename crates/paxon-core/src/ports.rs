@@ -10,8 +10,6 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use devices::axudp::{AxudpDevice, AxudpParams};
-use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{
     AgwpeFault, Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, ResyncStep,
     StreamFault,
@@ -20,49 +18,11 @@ use paxcore::{
     BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, Port, PortError, PortInfo, PortSink,
 };
 
-use crate::setup;
+use crate::specs::{self, DeviceSpec};
 
 /// How long `open` waits for the device to report that it is open. A device still starting
 /// after that (a name lookup, a 6PACK TNC that does not answer yet) goes on in the background.
 const OPEN_WAIT: Duration = Duration::from_secs(2);
-
-/// What to open.
-#[derive(Clone, Debug)]
-pub enum DeviceSpec {
-    Axudp(AxudpParams),
-    Tnc(TncKind, Box<TncParams>),
-}
-
-impl DeviceSpec {
-    /// What the port tells the core once it is open.
-    pub fn info(&self) -> PortInfo {
-        match self {
-            DeviceSpec::Axudp(p) => {
-                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
-            }
-            DeviceSpec::Tnc(k, p) => PortInfo {
-                name: p.radio_name(*k),
-                id: p.radio_id(*k),
-                ready_text: p.ready_text_for(*k),
-            },
-        }
-    }
-
-    /// The layer 2 parameters stored with the device (TheFirmware notation).
-    pub fn ax25_text(&self) -> &str {
-        match self {
-            DeviceSpec::Axudp(p) => &p.ax25,
-            DeviceSpec::Tnc(_, p) => &p.ax25,
-        }
-    }
-
-    fn start(&self, events: EventSink) -> Box<dyn Device> {
-        match self {
-            DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
-            DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, TncParams::clone(p), events)),
-        }
-    }
-}
 
 /// The devices of the settings as the core builds them for its ports: frame ports with the
 /// layer 2 parameters of the device, link ports (hostmode TNC, FlexNet) with their opener.
@@ -70,19 +30,19 @@ pub struct Devices;
 
 impl DeviceFactory for Devices {
     fn build(&self, _port: paxcore::PortId, device: &DeviceKind) -> Option<BuiltDevice> {
-        if let Some(spec) = setup::device_spec(device) {
+        if let Some(spec) = specs::device_spec(device) {
             let params =
-                setup::ax25_params(device).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
+                specs::ax25_params(device).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
             let transport = Box::new(DevicePort::new(spec));
             Some(BuiltDevice::Frame { transport, params })
         } else {
-            let spec = setup::link_spec(device)?;
+            let spec = specs::link_spec(device)?;
             Some(BuiltDevice::Link { params: spec.params(), open: spec.opener() })
         }
     }
 
     fn info(&self, device: &DeviceKind) -> Option<PortInfo> {
-        setup::device_spec(device).map(|s| s.info())
+        specs::device_spec(device).map(|s| s.info())
     }
 
     fn hardware(&self) -> paxcore::Hardware {

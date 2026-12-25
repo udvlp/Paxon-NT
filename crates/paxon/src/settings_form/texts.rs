@@ -47,7 +47,7 @@ impl TextsPage {
         // a greeting or end that is not set shows the program's, in its language
         let texts = TextKind::ALL
             .into_iter()
-            .map(|kind| crate::ext::settings_text(&c.texts, kind, language))
+            .map(|kind| crate::state::settings_text(&c.texts, kind, language))
             .collect();
         TextsPage { language, kinds: TextKind::ALL.to_vec(), texts, index: None }
     }
@@ -97,7 +97,7 @@ impl Page for TextsPage {
     fn apply(&mut self, form: &mut Control, c: &mut Config) {
         self.save_current(form);
         for (&kind, t) in self.kinds.iter().zip(&self.texts) {
-            let own = crate::ext::default_text(kind, self.language).as_ref() != Some(t);
+            let own = crate::state::default_text(kind, self.language).as_ref() != Some(t);
             c.texts.set(kind, own.then(|| t.clone()));
         }
     }

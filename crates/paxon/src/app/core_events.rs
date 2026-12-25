@@ -6,8 +6,8 @@ use services::sounds::SoundEvent;
 use widgets::widget::DialogResult;
 use widgets::window::{Context, FormId};
 
-use crate::ext;
 use crate::forms::main::id as main_win;
+use crate::state;
 use crate::status_text::StatusText;
 
 use super::connect_dlg::{ConnectDialog, lock_connect_dialog};
@@ -83,7 +83,7 @@ impl App {
     pub(super) fn play_sound(&self, event: SoundEvent, call: Option<&str>) {
         let db = self.stations.borrow();
         let folder = self.folders().sounds;
-        let src = ext::SoundSource { db: &db, sounds: &self.config.sounds, folder: &folder };
+        let src = state::SoundSource { db: &db, sounds: &self.config.sounds, folder: &folder };
         self.sounds.play_event(event, call, &src);
     }
 

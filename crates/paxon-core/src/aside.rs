@@ -15,7 +15,7 @@ use crate::{link, lock};
 
 /// The note for the settings file `settings`.
 fn note(settings: &Path) -> PathBuf {
-    crate::clients::sibling(settings, "core.again")
+    crate::paths::sibling(settings, "core.again")
 }
 
 /// Ends the core of `settings`, if it runs, for an update, and notes that it ran. Err: it does

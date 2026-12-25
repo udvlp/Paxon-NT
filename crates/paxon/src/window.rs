@@ -1306,10 +1306,10 @@ fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
 fn service_group() -> Option<(&'static str, String)> {
     let user = std::env::var("USER").unwrap_or_else(|_| "NAME".into());
     if cfg!(target_os = "macos") {
-        let group = paxon_core::service::MAC_ACCOUNT;
+        let group = paxon_core::paths::MAC_ACCOUNT;
         Some((group, format!("sudo dseditgroup -o edit -a {user} -t user {group}")))
     } else if cfg!(unix) {
-        let group = paxon_core::service::LINUX_ACCOUNT;
+        let group = paxon_core::paths::LINUX_ACCOUNT;
         Some((group, format!("sudo usermod -aG {group} {user}")))
     } else {
         None

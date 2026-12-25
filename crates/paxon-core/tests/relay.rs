@@ -11,7 +11,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxcore::{Command, Event, RequestId};
-use paxon_core::clients::{Clients, clients_path};
+use paxon_core::clients::Clients;
+use paxon_core::paths::clients_path;
 use paxon_core::{lock, relay};
 use paxon_relay::server::{Limits, Settings, spawn};
 use proto::stream::connect;
@@ -58,7 +59,7 @@ fn relay_at(listen: &str) -> paxon_relay::server::Running {
 
 /// A connection through the relay that has the core's snapshot.
 fn snapshot_through(url: &str, id: &paxon_relay::protocol::CoreId, key: &Key) {
-    let t = until("through the relay", || relay::client(url, id, key, WAIT).ok());
+    let t = until("through the relay", || relay::client::client(url, id, key, WAIT).ok());
     let hello =
         Hello { program: "test".into(), name: "test".into(), knows: vec![], ..Hello::default() };
     let c = connect(t.reader, t.writer, Role::Desktop, ("laptop", key), &hello).unwrap();
@@ -91,11 +92,11 @@ fn the_core_logs_in_again_when_the_relay_comes_back() {
         Process::new(env!("CARGO_BIN_EXE_paxon-core")).arg("--config").arg(&s).spawn().unwrap(),
     );
     until("started", || lock::running(&s));
-    let id = until("a core ID", || relay::core_id(&s));
+    let id = until("a core ID", || relay::key::core_id(&s));
     snapshot_through(&url, &id, &key);
     // a key the core never gave is refused at the relay
     let stranger = Key::from_bytes([9; 32]);
-    let refused = relay::client(&url, &id, &stranger, WAIT).err().unwrap();
+    let refused = relay::client::client(&url, &id, &stranger, WAIT).err().unwrap();
     assert!(refused.contains("ticket"), "{refused}");
 
     // the relay goes away (and with it everything it knew) and comes back at its address
@@ -121,7 +122,7 @@ fn the_window_runs_on_a_core_behind_the_relay() {
         Process::new(env!("CARGO_BIN_EXE_paxon-core")).arg("--config").arg(&s).spawn().unwrap(),
     );
     until("started", || lock::running(&s));
-    let id = until("a core ID", || relay::core_id(&s));
+    let id = until("a core ID", || relay::key::core_id(&s));
     let line = paxon_core::access::of(&s, "laptop", &key).to_line();
     let choice = paxon_core::link::CoreChoice::from_access(
         &paxon_core::access::Access::parse(&line).unwrap(),
@@ -167,7 +168,7 @@ fn a_client_reaches_the_core_through_the_relay() {
         Process::new(env!("CARGO_BIN_EXE_paxon-core")).arg("--config").arg(&s).spawn().unwrap(),
     );
     until("started", || lock::running(&s));
-    let id = until("a core ID", || relay::core_id(&s));
+    let id = until("a core ID", || relay::key::core_id(&s));
 
     // through the relay as soon as the core has logged in
     snapshot_through(&url, &id, &key);
@@ -176,7 +177,7 @@ fn a_client_reaches_the_core_through_the_relay() {
     let mut clients = Clients::load(&clients_path(&s)).unwrap();
     clients.remove("laptop");
     clients.save(&clients_path(&s)).unwrap();
-    let refused = until("refused", || relay::client(&url, &id, &key, WAIT).err());
+    let refused = until("refused", || relay::client::client(&url, &id, &key, WAIT).err());
     assert!(refused.contains("ticket"), "{refused}");
 
     // the relay set off: the core leaves it
@@ -188,6 +189,6 @@ fn a_client_reaches_the_core_through_the_relay() {
     until("gone from the relay", || {
         std::fs::read_to_string(&log).ok().filter(|l| l.contains("left (setting changed)"))
     });
-    let gone = relay::client(&url, &id, &key, WAIT).err().unwrap();
+    let gone = relay::client::client(&url, &id, &key, WAIT).err().unwrap();
     assert!(gone.contains("not reachable"), "{gone}");
 }

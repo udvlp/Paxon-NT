@@ -15,8 +15,8 @@ use std::time::SystemTime;
 
 use paxcore::{Command, Event, FolderEntry, RequestId};
 
-use crate::clients::sibling;
-use crate::ext::Folders;
+use crate::paths::{keys_refused, secret, sibling};
+use crate::state::Folders;
 
 /// The largest piece of a download.
 pub const PIECE: usize = 256 * 1024;
@@ -176,19 +176,6 @@ fn plain_path(p: PathBuf) -> PathBuf {
         Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
         _ => p,
     }
-}
-
-/// Whether `path` is a file of keys (the lock file with the local key, the clients' keys,
-/// the relay's key, and copies of them): never given to a client (CC-9).
-pub(crate) fn secret(path: &Path) -> bool {
-    let real = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let name = real.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-    ["core.lock", "clients.toml", "relay.key"].iter().any(|s| name.contains(s))
-}
-
-/// The error for a file of keys asked for.
-pub(crate) fn keys_refused() -> io::Error {
-    io::Error::new(io::ErrorKind::PermissionDenied, "a file of keys")
 }
 
 fn download(request: RequestId, path: &str, offset: u64) -> Event {

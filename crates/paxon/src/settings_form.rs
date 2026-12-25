@@ -268,7 +268,7 @@ impl SettingsDialog {
         SettingsDialog {
             general: GeneralPage::new(c),
             devices: DevicePage::new(&c.devices, devices),
-            files: FilesPage { defaults: Some(crate::ext::default_folders(None)) },
+            files: FilesPage { defaults: Some(crate::state::default_folders(None)) },
             display: DisplayPage,
             monitor: MonitorPage::new(c),
             texts: TextsPage::new(c, language),

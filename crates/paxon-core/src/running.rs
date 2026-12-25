@@ -20,7 +20,7 @@ pub const CORES: &str = "core.txt";
 /// The windows to be started again.
 pub const WINDOWS: &str = "window.txt";
 
-/// The core's options for coming back ([`crate::aside::come_back`]).
+/// The core's options for coming back (`aside::come_back`).
 pub const COME_BACK: &str = "--come-back";
 
 /// A program that ran, as it is started again.
