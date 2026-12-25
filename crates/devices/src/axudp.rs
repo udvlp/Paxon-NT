@@ -9,6 +9,8 @@
 //! short-lived thread of its own and hands its result to the device thread.
 //! Devices with the same local port share the socket and its reader (`shared`): a node has many
 //! partners on one port.
+//!
+//! [`crate::axip`] is the same without UDP: its device is this one over another `Carrier`.
 
 mod shared;
 
@@ -101,6 +103,86 @@ impl AxudpParams {
         self.host != new.host
             || self.remote_port != new.remote_port
             || self.local_port != new.local_port
+    }
+}
+
+/// What the datagrams go over. Devices on the same one share its socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Carrier {
+    /// UDP, with the local port.
+    Udp(u16),
+    /// IP itself (AXIP): one raw socket for the whole computer, and no ports, so that the
+    /// ports of all addresses are 0.
+    Ip,
+}
+
+impl Carrier {
+    /// For the names of the threads.
+    fn thread_name(self) -> String {
+        match self {
+            Carrier::Udp(port) => format!("axudp-{port}"),
+            Carrier::Ip => "axip".to_string(),
+        }
+    }
+
+    /// While the device starts, and as long as the other station has no address.
+    fn starting(self) -> Detail {
+        match self {
+            Carrier::Udp(port) => Detail::UdpPort(port),
+            Carrier::Ip => Detail::None,
+        }
+    }
+
+    /// The socket cannot be opened.
+    pub(crate) fn not_open(self, e: &io::Error) -> Detail {
+        match self {
+            Carrier::Ip if e.kind() == io::ErrorKind::PermissionDenied => Detail::RawSocketDenied,
+            _ => self.failed(e.to_string()),
+        }
+    }
+
+    /// The socket has failed.
+    fn failed(self, error: String) -> Detail {
+        match self {
+            Carrier::Udp(port) => Detail::UdpPortFailed { port, error },
+            Carrier::Ip => Detail::RawSocketFailed(error),
+        }
+    }
+
+    /// Another device has the station at `remote`.
+    fn taken(self, remote: SocketAddrV4) -> Detail {
+        match self {
+            Carrier::Udp(port) => Detail::PartnerTaken { port, partner: remote.to_string() },
+            Carrier::Ip => Detail::AddressTaken(remote.ip().to_string()),
+        }
+    }
+}
+
+/// What the device thread has to know: the settings of an AXUDP or an AXIP device.
+pub(crate) struct Peer {
+    pub carrier: Carrier,
+    /// Name or IPv4 address of the remote station.
+    pub host: String,
+    /// 0 without UDP.
+    pub remote_port: u16,
+    /// As [`AxudpParams::keepalive`].
+    pub keepalive: u32,
+    pub radio_name: String,
+    pub radio_id: String,
+    pub ready_text: String,
+}
+
+impl From<AxudpParams> for Peer {
+    fn from(p: AxudpParams) -> Peer {
+        Peer {
+            carrier: Carrier::Udp(p.local_port),
+            radio_name: p.radio_name(),
+            radio_id: p.radio_id(),
+            ready_text: p.ready_text(),
+            host: p.host,
+            remote_port: p.remote_port,
+            keepalive: p.keepalive,
+        }
     }
 }
 
@@ -337,7 +419,7 @@ enum Command {
     Close,
 }
 
-/// A running AXUDP device.
+/// A running AXUDP device (over `Carrier::Ip` an AXIP device).
 pub struct AxudpDevice(Handle<Command>);
 
 impl AxudpDevice {
@@ -347,19 +429,25 @@ impl AxudpDevice {
     /// again every 30 s. A station (address and port) that another device on the local port has
     /// is an `Error` ([`Detail::PartnerTaken`]) until that device gives it up.
     pub fn open(params: AxudpParams, events: EventSink) -> Self {
-        Self::open_with(params, events, Arc::new(resolve), RESOLVE_INTERVAL)
+        Self::open_peer(params, events)
     }
 
-    /// As [`Self::open`], with the lookup and the time between two lookups given.
+    /// As [`Self::open`], over any carrier.
+    pub(crate) fn open_peer(peer: impl Into<Peer>, events: EventSink) -> Self {
+        Self::open_with(peer, events, Arc::new(resolve), RESOLVE_INTERVAL)
+    }
+
+    /// As [`Self::open_peer`], with the lookup and the time between two lookups given.
     fn open_with(
-        params: AxudpParams,
+        peer: impl Into<Peer>,
         events: EventSink,
         resolver: Resolver,
         interval: Duration,
     ) -> Self {
         let (tx, rx) = mpsc::channel();
         let own_tx = tx.clone();
-        let name = format!("axudp-{}", params.local_port);
+        let peer = peer.into();
+        let name = peer.carrier.thread_name();
         let thread = name.clone();
         AxudpDevice(Handle::spawn_on(
             tx,
@@ -367,7 +455,7 @@ impl AxudpDevice {
             name,
             events,
             move |events, rx, _| {
-                run(&params, &events, rx, own_tx, resolver, interval);
+                run(&peer, &events, rx, own_tx, resolver, interval);
                 events.send(DeviceEvent::Closed);
             },
             |events, e| events.not_started(&thread, &e),
@@ -421,7 +509,7 @@ fn sooner(wait: &mut Option<Duration>, d: Duration) {
 
 /// The device thread, once its socket has been opened.
 struct Running<'a> {
-    params: &'a AxudpParams,
+    peer: &'a Peer,
     events: &'a EventSink,
     /// The socket; None after it has failed, until it is opened again.
     share: Option<Share>,
@@ -451,10 +539,10 @@ impl Running<'_> {
         }
         let tx = self.tx.clone();
         let resolver = Arc::clone(&self.resolver);
-        let host = self.params.host.clone();
-        let port = self.params.remote_port;
+        let host = self.peer.host.clone();
+        let port = self.peer.remote_port;
         let spawned = thread::Builder::new()
-            .name(format!("axudp-dns-{}", self.params.local_port))
+            .name(format!("{}-dns", self.peer.carrier.thread_name()))
             .spawn(move || {
                 let r = resolver(&host, port).map(|a| *a.ip()).map_err(|e| e.detail());
                 let _ = tx.send(Command::Resolved(r));
@@ -503,9 +591,7 @@ impl Running<'_> {
         self.retry_at = Some(now + self.interval);
         match e {
             PartnerError::Taken => {
-                let port = self.params.local_port;
-                let detail = Detail::PartnerTaken { port, partner: remote.to_string() };
-                self.events.status(DeviceStatus::Error, detail);
+                self.events.status(DeviceStatus::Error, self.peer.carrier.taken(remote));
             }
             PartnerError::Reader(e) => {
                 self.events.status(DeviceStatus::Init, Detail::Text(e.to_string()));
@@ -514,11 +600,10 @@ impl Running<'_> {
     }
 
     /// The socket has failed, or cannot be opened again: later another one.
-    fn socket_failed(&mut self, error: String, now: Instant) {
+    fn socket_failed(&mut self, failed: Detail, now: Instant) {
         self.link = None;
         self.share = None;
         self.retry_at = Some(now + self.interval.min(REOPEN_INTERVAL));
-        let failed = Detail::UdpPortFailed { port: self.params.local_port, error };
         self.events.status(DeviceStatus::Error, Detail::Reopening(Box::new(failed)));
     }
 
@@ -526,9 +611,9 @@ impl Running<'_> {
     fn retry(&mut self, now: Instant) {
         self.retry_at = None;
         if self.share.is_none() {
-            match Share::open(self.params.local_port, self.tx.clone()) {
+            match Share::open(self.peer.carrier, self.tx.clone()) {
                 Ok(share) => self.share = Some(share),
-                Err(e) => return self.socket_failed(e.to_string(), now),
+                Err(e) => return self.socket_failed(self.peer.carrier.not_open(&e), now),
             }
         }
         self.lookup();
@@ -537,16 +622,16 @@ impl Running<'_> {
     /// The remote station has its first address: frames can go out and come in.
     fn start(&mut self, ip: Ipv4Addr, now: Instant) {
         let Some(share) = &self.share else { return };
-        let remote = SocketAddrV4::new(ip, self.params.remote_port);
+        let remote = SocketAddrV4::new(ip, self.peer.remote_port);
         if let Err(e) = share.set_remote(remote) {
             return self.no_link(remote, e, now);
         }
-        let remote_is_name = self.params.host.trim().parse::<Ipv4Addr>().is_err();
+        let remote_is_name = self.peer.host.trim().parse::<Ipv4Addr>().is_err();
         let mut link = AxudpLink::new(remote, remote_is_name, self.keepalive, now);
         link.resolve_interval = self.interval;
         self.link = Some(link);
         self.retry_at = None;
-        self.events.status(DeviceStatus::Ready, Detail::Text(self.params.ready_text()));
+        self.events.status(DeviceStatus::Ready, Detail::Text(self.peer.ready_text.clone()));
         // opens the port mapping of a router at once, so that connects can come in
         if self.keepalive > 0 {
             share.send(&[], remote);
@@ -623,8 +708,8 @@ impl Running<'_> {
     }
 
     /// UDP has a checksum of its own: a wrong FCS is no accident of the way but says that the
-    /// other station sends something else. The device list shows it, otherwise the port would
-    /// just seem deaf.
+    /// other station sends something else. (AXIP has only this one, but the links on the way
+    /// have theirs.) The device list shows it, otherwise the port would just seem deaf.
     fn bad_fcs(&mut self, now: Instant) {
         self.bad_fcs = self.bad_fcs.saturating_add(1);
         if self.bad_fcs_told.is_some_and(|t| now.duration_since(t) < BAD_FCS_INTERVAL) {
@@ -637,36 +722,32 @@ impl Running<'_> {
 
 /// The device thread.
 fn run(
-    params: &AxudpParams,
+    peer: &Peer,
     events: &EventSink,
     rx: Receiver<Command>,
     tx: Sender<Command>,
     resolver: Resolver,
     interval: Duration,
 ) {
-    let host = params.host.trim();
+    let host = peer.host.trim();
     if host.is_empty() {
         events.status(DeviceStatus::Error, Detail::NoRemote);
         return;
     }
-    events.status(DeviceStatus::Init, Detail::UdpPort(params.local_port));
+    events.status(DeviceStatus::Init, peer.carrier.starting());
 
-    let share = match Share::open(params.local_port, tx.clone()) {
+    let share = match Share::open(peer.carrier, tx.clone()) {
         Ok(s) => s,
         Err(e) => {
-            let error = e.to_string();
-            events.status(
-                DeviceStatus::Error,
-                Detail::UdpPortFailed { port: params.local_port, error },
-            );
+            events.status(DeviceStatus::Error, peer.carrier.not_open(&e));
             return;
         }
     };
-    events
-        .send(DeviceEvent::Opened { radio_name: params.radio_name(), radio_id: params.radio_id() });
+    let (radio_name, radio_id) = (peer.radio_name.clone(), peer.radio_id.clone());
+    events.send(DeviceEvent::Opened { radio_name, radio_id });
 
     let mut dev = Running {
-        params,
+        peer,
         events,
         share: Some(share),
         tx,
@@ -675,7 +756,7 @@ fn run(
         link: None,
         looking: false,
         retry_at: None,
-        keepalive: params.keepalive,
+        keepalive: peer.keepalive,
         bad_fcs: 0,
         bad_fcs_told: None,
     };
@@ -683,7 +764,7 @@ fn run(
         Ok(ip) => dev.start(ip, Instant::now()),
         Err(_) => {
             // the socket is open, the station not yet known
-            events.status(DeviceStatus::Init, Detail::UdpPort(params.local_port));
+            events.status(DeviceStatus::Init, peer.carrier.starting());
             dev.lookup();
         }
     }
@@ -702,7 +783,9 @@ fn run(
                     link.heard_foreign();
                 }
             }
-            Ok(Command::Failed(error)) => dev.socket_failed(error, Instant::now()),
+            Ok(Command::Failed(error)) => {
+                dev.socket_failed(peer.carrier.failed(error), Instant::now());
+            }
             Ok(Command::Free) => {
                 if dev.link.is_none() {
                     dev.retry(Instant::now());
@@ -1243,7 +1326,7 @@ mod tests {
             wait_ready(&rx, 1);
             (d, rx)
         });
-        shared::fail(local_port, "gone");
+        shared::fail(Carrier::Udp(local_port), "gone");
         for ((_, rx), peer) in devices.iter().zip(&peers) {
             // once more for each try before the other device has let go of the socket
             let failed = Detail::UdpPortFailed { port: local_port, error: "gone".into() };

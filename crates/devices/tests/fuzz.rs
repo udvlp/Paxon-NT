@@ -1,5 +1,5 @@
 //! Whatever a TNC, the network or a hostmode firmware sends, the decoders take it: random
-//! bytes and nearly valid ones into KISS, 6PACK, PR430, AGWPE, AXUDP and the hostmode readers and text
+//! bytes and nearly valid ones into KISS, 6PACK, PR430, AGWPE, AXUDP, AXIP and the hostmode readers and text
 //! parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
 //! protocol allows, the pieces the bytes arrive in do not change what is decoded, queues
 //! stay bounded.
@@ -7,7 +7,7 @@
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
 use devices::hostmode::{latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
-use devices::{agwpe, axudp, fcs, kiss, pr430, sixpack};
+use devices::{agwpe, axip, axudp, fcs, kiss, pr430, sixpack};
 use std::time::{Duration, Instant};
 
 /// xorshift64*.
@@ -343,6 +343,31 @@ fn sixpack_frames_come_back() {
         assert_eq!(out.frames, vec![frame], "seed {seed}");
         assert!(out.debug.is_empty(), "seed {seed}: {:?}", out.debug);
     }
+}
+
+/// Whatever comes as an IP packet: what is taken out of it is its end, behind a whole header.
+#[test]
+fn axip_takes_only_what_follows_an_ip_header() {
+    let mut taken = 0;
+    for seed in 1..=RUNS * 100 {
+        let mut rng = Rng::new(seed);
+        let n = rng.below(120);
+        let mut packet = rng.stream(n, &[], 0);
+        if n > 9 && rng.chance(70) {
+            packet[0] = 0x40 | (packet[0] & 0x0F);
+            packet[9] = axip::IP_PROTOCOL;
+        }
+        if let Some(payload) = axip::payload(&packet) {
+            assert!(packet.ends_with(payload), "seed {seed}");
+            let header = packet.len() - payload.len();
+            assert!(
+                (20..=60).contains(&header) && header.is_multiple_of(4),
+                "seed {seed}: {header}"
+            );
+            taken += 1;
+        }
+    }
+    assert!(taken > 0);
 }
 
 #[test]

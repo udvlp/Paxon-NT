@@ -1,6 +1,7 @@
-//! The sockets of the AXUDP devices: devices with the same local port share one. Every device
-//! sends from it; one reader thread per socket hands each datagram to the device whose station
-//! sent it. The first device opens the socket, the last one closes it.
+//! The sockets of the AXUDP and AXIP devices: AXUDP devices with the same local port share one,
+//! and so do all AXIP devices ([`Carrier`]). Every device sends from it; one reader thread per
+//! socket hands each datagram to the device whose station sent it. The first device opens the
+//! socket, the last one closes it.
 //!
 //! Only device threads and the reader come here, never the thread of the core.
 
@@ -13,7 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use super::{Command, MAX_DATAGRAM};
+use super::{Carrier, Command, MAX_DATAGRAM};
+use crate::axip;
 
 /// How often the reader thread looks whether it shall end.
 const READ_TIMEOUT: Duration = Duration::from_millis(200);
@@ -23,19 +25,35 @@ const READ_TIMEOUT: Duration = Duration::from_millis(200);
 const ERROR_PAUSE: Duration = Duration::from_millis(50);
 const MAX_ERRORS: u32 = 20;
 
-/// The socket of a local port, None while no device has it. Locked while the socket is opened
+/// The socket of a carrier, None while no device has it. Locked while the socket is opened
 /// or closed, so that a device that comes meanwhile finds the port free.
 type Slot = Arc<Mutex<Option<Open>>>;
 
-/// A slot for each local port used so far.
-static SLOTS: Mutex<BTreeMap<u16, Slot>> = Mutex::new(BTreeMap::new());
+/// A slot for each carrier used so far.
+static SLOTS: Mutex<BTreeMap<Carrier, Slot>> = Mutex::new(BTreeMap::new());
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn slot(port: u16) -> Slot {
-    Arc::clone(lock(&SLOTS).entry(port).or_default())
+fn slot(carrier: Carrier) -> Slot {
+    Arc::clone(lock(&SLOTS).entry(carrier).or_default())
+}
+
+/// Opens the socket of a carrier.
+fn open_socket(carrier: Carrier) -> io::Result<UdpSocket> {
+    match carrier {
+        Carrier::Udp(port) => UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port)),
+        Carrier::Ip => axip::open_socket(),
+    }
+}
+
+/// What a received packet of a carrier holds; None: nothing for a device.
+fn payload(carrier: Carrier, packet: &[u8]) -> Option<&[u8]> {
+    match carrier {
+        Carrier::Udp(_) => Some(packet),
+        Carrier::Ip => axip::payload(packet),
+    }
 }
 
 struct Open {
@@ -162,22 +180,22 @@ pub(super) enum PartnerError {
     Reader(io::Error),
 }
 
-/// A device's share of the socket of its local port.
+/// A device's share of the socket of its carrier.
 pub(super) struct Share {
     slot: Slot,
     /// None only while it is dropped.
     port: Option<Arc<Port>>,
     id: u64,
-    local_port: u16,
+    carrier: Carrier,
 }
 
 impl Share {
     /// Opens the socket, or joins the devices that have it open. `tx`: the device thread.
-    pub fn open(local_port: u16, tx: Sender<Command>) -> io::Result<Share> {
-        let slot = slot(local_port);
+    pub fn open(carrier: Carrier, tx: Sender<Command>) -> io::Result<Share> {
+        let slot = slot(carrier);
         let mut open = lock(&slot);
         if open.is_none() {
-            let socket = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, local_port))?;
+            let socket = open_socket(carrier)?;
             socket.set_read_timeout(Some(READ_TIMEOUT))?;
             let port = Port { socket, stop: AtomicBool::new(false), routes: Mutex::default() };
             let port = Arc::new(port);
@@ -188,7 +206,7 @@ impl Share {
         o.shares += 1;
         let port = Some(Arc::clone(&o.port));
         drop(open);
-        Ok(Share { slot, port, id, local_port })
+        Ok(Share { slot, port, id, carrier })
     }
 
     fn routes(&self) -> Option<MutexGuard<'_, Routes>> {
@@ -212,8 +230,11 @@ impl Share {
         let mut open = lock(&self.slot);
         let Some(o) = open.as_mut().filter(|o| o.reader.is_none()) else { return Ok(()) };
         let port = Arc::clone(&o.port);
-        let name = format!("axudp-rx-{}", self.local_port);
-        let run = move || read_loop(|buf| receive(&port.socket, buf), &port.stop, &port.routes);
+        let name = format!("{}-rx", self.carrier.thread_name());
+        let carrier = self.carrier;
+        let run = move || {
+            read_loop(|buf| receive(&port.socket, buf), carrier, &port.stop, &port.routes);
+        };
         o.reader = Some(thread::Builder::new().name(name).spawn(run)?);
         Ok(())
     }
@@ -300,6 +321,7 @@ fn wait_readable(socket: &UdpSocket) -> io::Result<()> {
 /// The reader thread: the datagrams `recv` gets to their devices.
 fn read_loop(
     mut recv: impl FnMut(&mut [u8]) -> io::Result<(usize, SocketAddr)>,
+    carrier: Carrier,
     stop: &AtomicBool,
     routes: &Mutex<Routes>,
 ) {
@@ -309,10 +331,15 @@ fn read_loop(
     let mut errors = 0;
     while !stop.load(Ordering::Relaxed) {
         match recv(&mut buf) {
-            Ok((n, from)) => {
+            Ok((n, mut from)) => {
                 errors = 0;
-                if n <= MAX_DATAGRAM {
-                    lock(routes).take(from, &buf[..n]);
+                if carrier == Carrier::Ip {
+                    // raw sockets know no ports, whatever the system puts there
+                    from.set_port(0);
+                }
+                let datagram = payload(carrier, &buf[..n]);
+                if let Some(d) = datagram.filter(|d| d.len() <= MAX_DATAGRAM) {
+                    lock(routes).take(from, d);
                 }
             }
             // nothing came; or (Linux) a signal ended the wait, which a read with a timeout is
@@ -338,12 +365,12 @@ fn read_loop(
     }
 }
 
-/// The socket of a local port fails.
+/// The socket of a carrier fails.
 #[cfg(test)]
-pub(super) fn fail(local_port: u16, error: &str) {
-    let slot = slot(local_port);
+pub(super) fn fail(carrier: Carrier, error: &str) {
+    let slot = slot(carrier);
     let open = lock(&slot);
-    lock(&open.as_ref().expect("no device has the port").port.routes).fail(error);
+    lock(&open.as_ref().expect("no device has the socket").port.routes).fail(error);
 }
 
 #[cfg(test)]
@@ -456,8 +483,48 @@ mod tests {
                 _ => Err(io::Error::other("for good")),
             }
         };
-        read_loop(recv, &AtomicBool::new(false), &Mutex::new(r));
+        read_loop(recv, Carrier::Udp(93), &AtomicBool::new(false), &Mutex::new(r));
         assert_eq!(got(&q), ["ddx"]);
         assert_eq!(n, 104 + MAX_ERRORS);
+    }
+
+    /// Packets of a raw socket go by the address alone, without their IP header; what is none
+    /// of AXIP goes nowhere, and an address without a device gets nothing.
+    #[test]
+    fn packets_of_a_raw_socket_go_by_the_address() {
+        let (r, q) = routes(&["10.0.0.1:0", "10.0.0.2:0"]);
+        let packet = |from: &str, protocol: u8, payload: &[u8]| {
+            let mut p = vec![0x46, 0, 0, 0, 0, 0, 0, 0, 64, protocol];
+            p.resize(24, 0);
+            p.extend_from_slice(payload);
+            (SocketAddr::V4(addr(from)), p)
+        };
+        let mut packets = vec![
+            // (a port, as a system might put the protocol there)
+            packet("10.0.0.2:93", 93, b"two"),
+            packet("10.0.0.1:0", 93, b"one"),
+            packet("10.0.0.1:0", 17, b"udp"),
+            packet("10.0.0.9:0", 93, b"foreign"),
+        ]
+        .into_iter();
+        let recv = |buf: &mut [u8]| {
+            let (from, p) = packets.next().ok_or_else(|| io::Error::other("at the end"))?;
+            buf[..p.len()].copy_from_slice(&p);
+            Ok((p.len(), from))
+        };
+        read_loop(recv, Carrier::Ip, &AtomicBool::new(false), &Mutex::new(r));
+        let got: Vec<Vec<(IpAddr, Vec<u8>)>> = q
+            .iter()
+            .map(|(_, rx)| {
+                let datagram = |c| match c {
+                    Command::Datagram(from, d) => Some((from, d)),
+                    _ => None,
+                };
+                rx.try_iter().filter_map(datagram).collect()
+            })
+            .collect();
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        assert_eq!(got[0], [(ip("10.0.0.1"), b"one".to_vec())]);
+        assert_eq!(got[1], [(ip("10.0.0.2"), b"two".to_vec())]);
     }
 }

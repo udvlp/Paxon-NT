@@ -661,6 +661,8 @@ pub enum DeviceKind {
     Agwpe(AgwpeSettings),
     /// The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25
     Soundmodem(SoundmodemSettings),
+    /// AX.25 straight over IP (protocol 93); Paxon runs AX.25
+    Axip(AxipSettings),
     /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
     /// port for the program: its operator connects to and through the node over it. Paxon can
     /// run only one
@@ -681,6 +683,7 @@ impl DeviceKind {
             DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
             DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
             DeviceKind::Axudp(_)
+            | DeviceKind::Axip(_)
             | DeviceKind::Agwpe(_)
             | DeviceKind::Flexnet
             | DeviceKind::HostmodeSerial(_)
@@ -734,6 +737,10 @@ impl DeviceKind {
                         *p = AXUDP_DEFAULT_PORT;
                     }
                 }
+                a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
+            }
+            DeviceKind::Axip(a) => {
+                a.host = a.host.trim().to_string();
                 a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
             }
             DeviceKind::HostmodeSerial(h) => {
@@ -1408,6 +1415,33 @@ impl Default for AxudpSettings {
             remote_port: AXUDP_DEFAULT_PORT,
             local_port: AXUDP_DEFAULT_PORT,
             keepalive: AXUDP_DEFAULT_KEEPALIVE,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+/// AX.25 straight over IP. There are no ports: a device is told from the others by its other
+/// station alone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AxipSettings {
+    /// Host name or address of the other station
+    pub host: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Seconds without a sent packet until an empty one goes out, 0 never, 0..3600, default 0
+    pub keepalive: u32,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for AxipSettings {
+    fn default() -> Self {
+        AxipSettings {
+            host: String::new(),
+            name: String::new(),
+            keepalive: 0,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }

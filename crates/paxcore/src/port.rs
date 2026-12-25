@@ -1,5 +1,5 @@
 //! A port: something that carries raw AX.25 frames (without flags and FCS) to and from the
-//! radio, such as an AXUDP socket or a KISS TNC.
+//! radio, such as an AXUDP or AXIP socket or a KISS TNC.
 //!
 //! The core owns the port and calls it from one thread at a time. What the port receives it
 //! hands to a [`PortSink`] from whatever thread it reads in; the sink wakes the core.
@@ -29,7 +29,8 @@ pub struct PortInfo {
 
 impl PortInfo {
     /// Names the port in the settings of the node: its ID, for AXUDP the device's name after
-    /// it, since devices on one UDP port have the same ID.
+    /// it, since devices on one UDP port have the same ID. (That of an AXIP port has the other
+    /// station in it, which only one device can have.)
     pub fn node_id(&self) -> String {
         match self.name.strip_prefix("AXUDP ") {
             Some(name) if self.id.starts_with("AXUDP") => format!("{} {name}", self.id),
@@ -111,7 +112,8 @@ pub trait Port: Send {
     /// Closes the transport; no frames go to the sink afterwards.
     fn close(&mut self);
 
-    /// A new keepalive time in s (0: none) for the open transport (AXUDP); others ignore it.
+    /// A new keepalive time in s (0: none) for the open transport (AXUDP, AXIP); others ignore
+    /// it.
     fn set_keepalive(&mut self, _seconds: u32) {}
 
     /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations. Others ignore

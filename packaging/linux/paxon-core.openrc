@@ -13,6 +13,8 @@ command="/usr/bin/paxon-core"
 command_args="--service --config /var/lib/paxon/paxon.toml"
 command_user="paxon:paxon"
 command_background=true
+# AXIP devices need a raw socket:
+# capabilities="^cap_net_raw"
 pidfile="/run/${RC_SVCNAME}.pid"
 # time to keep the links before it is killed
 retry="TERM/40/KILL/5"

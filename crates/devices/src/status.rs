@@ -29,13 +29,19 @@ pub enum Detail {
     /// AXUDP: another device on the local UDP port has this other station (address and port).
     /// The device tries again.
     PartnerTaken { port: u16, partner: String },
-    /// AXUDP: no other station is set.
+    /// AXIP: the system gives the program no raw socket for want of rights.
+    RawSocketDenied,
+    /// AXIP: the raw socket cannot be used.
+    RawSocketFailed(String),
+    /// AXIP: another device has the other station with this address. The device tries again.
+    AddressTaken(String),
+    /// AXUDP, AXIP: no other station is set.
     NoRemote,
-    /// AXUDP: the address of the other station is empty.
+    /// AXUDP, AXIP: the address of the other station is empty.
     NoAddress,
-    /// AXUDP: the name of the other station has no (IPv4) address.
+    /// AXUDP, AXIP: the name of the other station has no (IPv4) address.
     HostNotFound(String),
-    /// AXUDP, ready: datagrams of the other station dropped so far because their
+    /// AXUDP, AXIP, ready: datagrams of the other station dropped so far because their
     /// FCS is wrong (its program sends none, or something else than AXUDP).
     BadFcs(u32),
     /// A serial TNC: no port is set.
@@ -281,7 +287,7 @@ impl fmt::Display for FlexFault {
 impl Detail {
     /// With [`DeviceStatus::Error`]: the device goes on by itself once it can.
     pub fn tries_again(&self) -> bool {
-        matches!(self, Detail::Reopening(_) | Detail::PartnerTaken { .. })
+        matches!(self, Detail::Reopening(_) | Detail::PartnerTaken { .. } | Detail::AddressTaken(_))
     }
 }
 
@@ -294,6 +300,11 @@ impl fmt::Display for Detail {
             Detail::UdpPortFailed { port, error } => write!(f, "UDP port {port}: {error}"),
             Detail::PartnerTaken { port, partner } => {
                 write!(f, "UDP port {port}: another device has the remote station {partner}")
+            }
+            Detail::RawSocketDenied => f.write_str("no right to open a raw socket"),
+            Detail::RawSocketFailed(error) => write!(f, "raw socket: {error}"),
+            Detail::AddressTaken(partner) => {
+                write!(f, "another device has the remote station {partner}")
             }
             Detail::NoRemote => f.write_str("no remote station set"),
             Detail::NoAddress => f.write_str("no address given"),

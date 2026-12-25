@@ -208,7 +208,12 @@ impl Setup {
         ));
         if self.scope == Scope::System {
             u.push_str(
-                "CapabilityBoundingSet=\n\
+                "# none of root's rights; AXIP devices need a raw socket, given to them alone with\n\
+                 # `systemctl edit paxon-core.service`:\n\
+                 # [Service]\n\
+                 # CapabilityBoundingSet=CAP_NET_RAW\n\
+                 # AmbientCapabilities=CAP_NET_RAW\n\
+                 CapabilityBoundingSet=\n\
                  NoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=read-only\nPrivateTmp=yes\n",
             );
             // settings elsewhere: the core writes there (settings, state, lock, clients)

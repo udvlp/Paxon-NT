@@ -121,6 +121,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   von der IP-Adresse der Gegenstation angenommen (beliebiger Quellport), ohne weitere
   Authentifizierung. Geräte mit demselben lokalen UDP-Port teilen ihn sich, sodass du mit einem
   Knoten viele Partner auf einem Port haben kannst.
+* **AXIP**: AX.25 direkt in IP-Paketen (Protokoll 93, RFC 1226), ohne UDP, für Knoten, die es
+  noch sprechen. Layer 2 läuft wie bei AXUDP. Ports gibt es nicht: Ein Gerät wird an der
+  Adresse seiner Gegenstation (IPv4) erkannt, jede Station kann also nur ein Gerät haben, und
+  Router mit NAT lassen das Protokoll meist nicht durch. Es braucht Rechte, die Paxon NT von
+  sich aus nicht hat, siehe [Voraussetzungen zur Laufzeit](#voraussetzungen-zur-laufzeit); wo
+  beides geht, ist AXUDP die einfachere Wahl.
 * **KISS** und **6PACK** über eine serielle Schnittstelle: TNCs, die nur HDLC machen und den
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC). 6PACK arbeitet wie der FlexNet-Treiber
@@ -172,7 +178,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
 * **PaxNet** (neu), ein Knoten (Digipeater) im Core,
   eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
-  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, KISS, 6PACK, AGWPE, Direwolf,
+  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
   weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
   Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
@@ -286,7 +292,21 @@ die du entscheidest: der Suche nach neuen Versionen.
   neue Versionen der .deb-, .rpm- und Arch-Pakete aus dem Fenster zu installieren
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
   Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
-  AGWPE-Server, eine AXUDP-Gegenstation oder eine Soundkarte mit Funkgeräte-Interface
+  AGWPE-Server, eine AXUDP- oder AXIP-Gegenstation oder eine Soundkarte mit
+  Funkgeräte-Interface
+* Für AXIP das Recht, Raw-Sockets zu öffnen. Ohne dieses Recht sagt das Gerät es in seinem
+  Status, und alles andere läuft weiter:
+  * Windows: Administratorrechte, Paxon NT also mit „Als Administrator ausführen“ starten (der
+    Dienst läuft als LocalService und kann AXIP nicht nutzen). Die Firewall muss die Pakete
+    hereinlassen, zum Beispiel mit
+    `netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=<Gegenstation>`.
+  * Linux: die Capability `CAP_NET_RAW`. Der Systemdienst bekommt sie mit
+    `sudo systemctl edit paxon-core.service` und den Zeilen `[Service]`,
+    `CapabilityBoundingSet=CAP_NET_RAW` und `AmbientCapabilities=CAP_NET_RAW`, danach
+    `sudo systemctl restart paxon-core.service`. Für einen Core, der als Benutzer läuft:
+    `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (gilt für alle Benutzer des Rechners und
+    ist nach jedem Update zu wiederholen).
+  * macOS: nur root-Rechte, die weder die App noch ihre Dienste haben.
 * Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
   sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
 
@@ -484,7 +504,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
 | `crates/convers` | Der Convers von PaxNet: Benutzer, Kanäle und das Protokoll zwischen den Servern (reine Logik, ohne I/O) |
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
-| `crates/devices` | AXUDP-, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |

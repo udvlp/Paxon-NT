@@ -466,6 +466,16 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(6),
+            device: config::DeviceKind::Axip(config::AxipSettings {
+                host: "db0xyz.de".into(),
+                name: "Nord".into(),
+                keepalive: 60,
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(5),
             device: config::DeviceKind::Node(config::NodeSettings {
                 call: "DB0ABC".into(),

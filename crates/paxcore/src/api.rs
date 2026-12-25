@@ -749,7 +749,8 @@ pub enum Command {
         port: PortId,
         lines: Vec<String>,
     },
-    /// A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP).
+    /// A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP,
+    /// AXIP).
     SetKeepalive {
         port: PortId,
         seconds: u32,

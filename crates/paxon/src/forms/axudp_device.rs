@@ -28,8 +28,8 @@ pub mod id {
     pub use crate::forms::ax25_page::*;
 }
 
-/// The texts of the AX.25 page.
-const AX25_TEXTS: super::shared::Ax25Texts = super::shared::Ax25Texts {
+/// The texts of the AX.25 page, for the AXIP device too.
+pub(super) const AX25_TEXTS: super::shared::Ax25Texts = super::shared::Ax25Texts {
     page: t::AX25_PAGE,
     max_frame: t::MAX_FRAME_LABEL,
     rtt: t::RTT_LABEL,

@@ -383,6 +383,7 @@ fn device_id(kind: &DeviceKind) -> String {
         DeviceKind::Direwolf(d) => format!("{}:{}#{}", d.host, d.port, d.kiss_port),
         DeviceKind::Agwpe(a) => format!("{}:{}#{}", a.host, a.port, a.radio_port),
         DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
+        DeviceKind::Axip(a) => a.host.clone(),
         DeviceKind::HostmodeSerial(h) => h.port.clone(),
         DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
         DeviceKind::Soundmodem(s) => s.input.clone(),

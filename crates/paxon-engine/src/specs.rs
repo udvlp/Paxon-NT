@@ -3,6 +3,7 @@
 //! ([`LinkSpec`]).
 
 use config::DeviceKind;
+use devices::axip::{AxipDevice, AxipParams};
 use devices::axudp::{AxudpDevice, AxudpParams};
 use devices::flexnet::FlexnetDevice;
 use devices::hostmode::{HostmodeDevice, HostmodeParams};
@@ -15,6 +16,7 @@ use paxcore::{LinkDevice, LinkOpener, LinkParams, PortInfo};
 #[derive(Clone, Debug)]
 pub enum DeviceSpec {
     Axudp(AxudpParams),
+    Axip(AxipParams),
     Tnc(TncKind, Box<TncParams>),
 }
 
@@ -23,6 +25,9 @@ impl DeviceSpec {
     pub fn info(&self) -> PortInfo {
         match self {
             DeviceSpec::Axudp(p) => {
+                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
+            }
+            DeviceSpec::Axip(p) => {
                 PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
             }
             DeviceSpec::Tnc(k, p) => PortInfo {
@@ -37,6 +42,7 @@ impl DeviceSpec {
     pub fn ax25_text(&self) -> &str {
         match self {
             DeviceSpec::Axudp(p) => &p.ax25,
+            DeviceSpec::Axip(p) => &p.ax25,
             DeviceSpec::Tnc(_, p) => &p.ax25,
         }
     }
@@ -44,6 +50,7 @@ impl DeviceSpec {
     pub(crate) fn start(&self, events: EventSink) -> Box<dyn Device> {
         match self {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
+            DeviceSpec::Axip(p) => Box::new(AxipDevice::open(p.clone(), events)),
             DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, TncParams::clone(p), events)),
         }
     }
@@ -81,6 +88,12 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             name: a.name.clone(),
             remote_port: a.remote_port.clamp(1, 65535) as u16,
             local_port: a.local_port.clamp(1, 65535) as u16,
+            keepalive: a.keepalive,
+            ax25: a.parameters.clone(),
+        })),
+        DeviceKind::Axip(a) => Some(DeviceSpec::Axip(AxipParams {
+            host: a.host.clone(),
+            name: a.name.clone(),
             keepalive: a.keepalive,
             ax25: a.parameters.clone(),
         })),
@@ -201,13 +214,14 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
 }
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
-/// (AXUDP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
+/// (AXUDP, AXIP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
 /// AATiS satellite modes: measured). None for devices without them.
 pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
     use ax25::AirTime;
     use devices::pr430::Mode;
     let (text, air) = match kind {
         DeviceKind::Axudp(a) => (&a.parameters, AirTime::Off),
+        DeviceKind::Axip(a) => (&a.parameters, AirTime::Off),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => (&t.parameters, AirTime::Learn),
         DeviceKind::Aatis(t) => (
             &t.parameters,
@@ -306,12 +320,37 @@ pub fn hostmode_port_on(h: &config::HostmodeSerialSettings, windows: bool) -> St
 mod tests {
     use super::*;
 
+    /// PaxNet finds its ports again by [`PortInfo::node_id`] after a restart and in its
+    /// settings: that of an AXIP device is its other station, whatever its name, and never that
+    /// of an AXUDP device to the same station.
+    #[test]
+    fn an_axip_port_has_an_id_of_its_own_that_stays() {
+        let info = |k: DeviceKind| device_spec(&k).expect("a frame port").info();
+        let axip = |host: &str, name: &str| {
+            let (host, name) = (host.into(), name.into());
+            info(DeviceKind::Axip(config::AxipSettings { host, name, ..Default::default() }))
+        };
+        let port = axip("DB0XYZ.de", "Nord");
+        assert_eq!((port.name.as_str(), port.id.as_str()), ("AXIP Nord", "AXIP:db0xyz.de"));
+        assert_eq!(port.node_id(), "AXIP:db0xyz.de");
+        assert_eq!(axip("db0xyz.de ", "").node_id(), port.node_id());
+        assert_ne!(axip("db0abc.de", "Nord").node_id(), port.node_id());
+        let axudp = info(DeviceKind::Axudp(config::AxudpSettings {
+            host: "db0xyz.de".into(),
+            name: "Nord".into(),
+            ..Default::default()
+        }));
+        assert_ne!(axudp.node_id(), port.node_id());
+        assert_ne!(axudp.id, port.id);
+    }
+
     #[test]
     fn t2_follows_the_air_time_of_radio_devices() {
         use ax25::AirTime;
         use config::{AxudpSettings, Pr430Settings, TncSettings};
         let air = |k: DeviceKind| ax25_params(&k).map(|p| p.air);
         assert_eq!(air(DeviceKind::Axudp(AxudpSettings::default())), Some(AirTime::Off));
+        assert_eq!(air(DeviceKind::Axip(config::AxipSettings::default())), Some(AirTime::Off));
         assert_eq!(air(DeviceKind::Kiss(TncSettings::default())), Some(AirTime::Learn));
         let aatis = |baudrate| DeviceKind::Aatis(TncSettings { baudrate, ..Default::default() });
         assert_eq!(air(aatis(4800)), Some(AirTime::Rate(4800)));

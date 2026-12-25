@@ -1,4 +1,4 @@
-//! Devices that carry AX.25: AXUDP, KISS and 6PACK TNCs, the PR430 transceiver, the AATiS
+//! Devices that carry AX.25: AXUDP, AXIP, KISS and 6PACK TNCs, the PR430 transceiver, the AATiS
 //! USB modems, AGWPE servers and the soundmodem (frames), hostmode TNCs and FlexNet (links, layer 2 in the
 //! TNC or the FlexNet kernel).
 //!
@@ -7,14 +7,15 @@
 //! changes come out as [`DeviceEvent`]s on the channel given when the device is opened. Frames
 //! are AX.25 without flags and FCS, as layer 2 (crate `ax25`) builds and reads them.
 //!
-//! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`kiss`],
-//! [`sixpack`], [`pr430`], [`aatis`] and [`agwpe`] take bytes and time and return bytes, so they can be
-//! tested without sockets, serial ports or USB. [`axudp::AxudpDevice`] and [`tnc::TncDevice`]
-//! add the threads.
+//! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`axip`],
+//! [`kiss`], [`sixpack`], [`pr430`], [`aatis`] and [`agwpe`] take bytes and time and return bytes,
+//! so they can be tested without sockets, serial ports or USB. [`axudp::AxudpDevice`] (for AXIP
+//! too) and [`tnc::TncDevice`] add the threads.
 
 pub mod aatis;
 pub mod agwpe;
 mod air;
+pub mod axip;
 pub mod axudp;
 pub mod civ;
 mod error;
@@ -67,7 +68,8 @@ pub enum DeviceEvent {
     /// into words.
     Status { status: DeviceStatus, detail: Detail },
     /// The transport is open. `radio_name` is shown, `radio_id` is stored (UI channel, connect
-    /// history) and names what only one device can have (the local UDP port, the serial port).
+    /// history) and names what only one device can have (the local UDP port, the serial port, for AXIP
+    /// the other station).
     Opened { radio_name: String, radio_id: String },
     /// A received frame (AX.25 without FCS).
     Frame(Vec<u8>),

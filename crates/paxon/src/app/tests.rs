@@ -256,7 +256,7 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
 fn kinds_on(system: &str) -> Vec<String> {
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AGWPE", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
+        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
         flexnet,
         &["PR430", "Soundmodem"],
     ]
@@ -642,6 +642,47 @@ fn axudp_name_after_the_status() {
     let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     assert_eq!(crate::controls::text(&props, axudp::NAME).as_deref(), Some("DB0XYZ Digi"));
     close(&mut d, &mut dialog, &props, DialogResult::Cancel);
+}
+
+/// An AXIP device: its address and name as those of an AXUDP device, without ports; a new
+/// address restarts it, a new keepalive and a new name do not.
+#[test]
+fn axip_properties() {
+    use crate::forms::axip_device::id as axip;
+    let fonts = crate::resources::fonts();
+    let device = |host: &str| {
+        let host = host.into();
+        config::Device::new(config::DeviceKind::Axip(config::AxipSettings {
+            host,
+            ..Default::default()
+        }))
+    };
+    let mut config = Config { devices: vec![device("44.1.2.3"), device("")], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    assert_eq!(device_cells(&dialog, 1), ["44.1.2.3", "-"]);
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(props.name, axip::FORM);
+    assert_eq!(crate::controls::text(&props, axip::HOST).as_deref(), Some("44.1.2.3"));
+    assert_eq!(crate::controls::text(&props, axip::KEEPALIVE).as_deref(), Some("0"));
+    crate::controls::set_text(&mut props, axip::KEEPALIVE, "100000");
+    crate::controls::set_text(&mut props, axip::NAME, " Nord ");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    let seconds = devices::axip::MAX_KEEPALIVE;
+    let set = DeviceOp::SetKeepalive { port: PortId(0), seconds };
+    assert_eq!(d.apply(&mut dialog, &mut config), [set]);
+    assert_eq!(device_cells(&dialog, 2), ["Bereit - Nord", "Bereit"]);
+
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    crate::controls::set_text(&mut props, axip::HOST, " db0xyz.de ");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }]
+    );
+    let config::DeviceKind::Axip(a) = &config.devices[0].kind else { panic!("AXIP") };
+    assert_eq!((a.host.as_str(), a.name.as_str(), a.keepalive), ("db0xyz.de", "Nord", seconds));
 }
 
 /// The numbers of the device dialogs follow one rule (`controls::read_number`): a field that

@@ -24,6 +24,11 @@ RestartSteps=1
 RestartMaxDelaySec=30
 WatchdogSec=30
 TimeoutStopSec=40
+# none of root's rights; AXIP devices need a raw socket, given to them alone with
+# `systemctl edit paxon-core.service`:
+# [Service]
+# CapabilityBoundingSet=CAP_NET_RAW
+# AmbientCapabilities=CAP_NET_RAW
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

@@ -146,6 +146,11 @@ udp-port = "Port UDP {}"
 udp-port-failed = "Port UDP {0}\u00A0: {1}"
 udp-partner-taken = "Port UDP {0}\u00A0: un autre périphérique a déjà la station distante {1}"
 udp-bad-fcs = "Datagrammes rejetés pour somme de contrôle (FCS) erronée\u00A0: {}"
+raw-socket-denied-windows = "AXIP a besoin des droits d'administrateur\u00A0: démarrez Paxon en tant qu'administrateur (comme service, il ne les a pas)"
+raw-socket-denied-linux = "AXIP a besoin du droit CAP_NET_RAW, que Paxon n'a pas ici"
+raw-socket-denied-root = "AXIP a besoin des droits root, que Paxon n'a pas ici"
+raw-socket-failed = "Raw socket\u00A0: {}"
+axip-partner-taken = "Un autre périphérique AXIP a déjà la station distante {}"
 no-remote = "Aucune station distante indiquée"
 no-address = "Aucune adresse indiquée"
 host-not-found = "Adresse {} introuvable"
@@ -703,6 +708,10 @@ blocked-page = "Blocage"
 blocked-label = "&Stations\u00A0: [port:]indicatif [connexions]"
 blocked-hint = "Une par ligne, l'indicatif sans SSID\u00A0; * remplace des caractères quelconques, ? un seul. «\u00A0DL1ABC\u00A0» bloque la station, «\u00A02:DL* 3\u00A0» en permet à chacune trois au plus sur le port 2."
 cancel = "Annuler"
+
+[form.axip_device]
+title = "Propriétés AXIP"
+hint = "AXIP envoie AX.25 directement dans des paquets IP (protocole 93), sans UDP et sans ports. Une station distante ne peut avoir qu'un seul périphérique. Paxon a besoin pour cela de droits particuliers\u00A0: droits d'administrateur sous Windows, droits root sous macOS, CAP_NET_RAW sous Linux."
 
 [form.axudp_device]
 title = "Propriétés AXUDP"

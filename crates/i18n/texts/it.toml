@@ -146,6 +146,11 @@ udp-port = "Porta UDP {}"
 udp-port-failed = "Porta UDP {0}: {1}"
 udp-partner-taken = "Porta UDP {0}: un altro dispositivo ha già la stazione remota {1}"
 udp-bad-fcs = "Datagrammi scartati per checksum (FCS) errato: {}"
+raw-socket-denied-windows = "AXIP richiede i diritti di amministratore: avvia Paxon come amministratore (come servizio non li ha)"
+raw-socket-denied-linux = "AXIP richiede il diritto CAP_NET_RAW, che qui Paxon non ha"
+raw-socket-denied-root = "AXIP richiede i diritti di root, che qui Paxon non ha"
+raw-socket-failed = "Raw socket: {}"
+axip-partner-taken = "Un altro dispositivo AXIP ha già la stazione remota {}"
 no-remote = "Nessuna stazione remota indicata"
 no-address = "Nessun indirizzo indicato"
 host-not-found = "Indirizzo {} non trovato"
@@ -707,6 +712,10 @@ blocked-page = "Blocco"
 blocked-label = "&Stazioni: [porta:]nominativo [connessioni]"
 blocked-hint = "Una per riga, il nominativo senza SSID; * indica caratteri qualsiasi, ? uno solo. «DL1ABC» blocca la stazione, «2:DL* 3» permette a ciascuna al massimo tre connessioni sulla porta 2."
 cancel = "Annulla"
+
+[form.axip_device]
+title = "AXIP - Proprietà"
+hint = "AXIP invia AX.25 direttamente in pacchetti IP (protocollo 93), senza UDP e senza porte. Ogni stazione remota può avere un solo dispositivo. A Paxon servono diritti particolari: di amministratore su Windows, di root su macOS, CAP_NET_RAW su Linux."
 
 [form.axudp_device]
 title = "AXUDP - Proprietà"

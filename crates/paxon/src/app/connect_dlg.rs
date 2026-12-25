@@ -93,7 +93,7 @@ impl App {
     /// The radio channels in the order of the connect dialog: the frame ports that have been
     /// opened, and the radio ports of the link devices that have started, by device.
     pub(super) fn radio_channels(&self) -> Vec<RadioChannel> {
-        self.model.ports.radio_channels(|port| self.axudp_name(port))
+        self.model.ports.radio_channels(|port| self.radio_name_now(port))
     }
 
     /// The radio channels frames are heard and sent on: all but that of the node, which runs
@@ -139,18 +139,16 @@ impl App {
         i18n::tr!(i18n::channel::MONITOR_FILTER, parts.join(", "))
     }
 
-    /// The radio channel's name of the AXUDP device on `port` with its name as set now (a
-    /// new name does not restart the device); `None` for another device.
-    fn axudp_name(&self, port: paxcore::PortId) -> Option<String> {
+    /// The radio channel's name of the AXUDP or AXIP device on `port` with its name as set now
+    /// (a new name does not restart the device); `None` for another device.
+    fn radio_name_now(&self, port: paxcore::PortId) -> Option<String> {
+        use crate::specs::{DeviceSpec, device_spec};
         let i = self.model.ports.device_index(port)?;
-        let config::DeviceKind::Axudp(a) = &self.config.devices.get(i)?.kind else { return None };
-        let params = devices::axudp::AxudpParams {
-            host: a.host.clone(),
-            name: a.name.clone(),
-            remote_port: a.remote_port.clamp(1, 65535) as u16,
-            ..Default::default()
-        };
-        Some(params.radio_name())
+        match device_spec(&self.config.devices.get(i)?.kind)? {
+            DeviceSpec::Axudp(p) => Some(p.radio_name()),
+            DeviceSpec::Axip(p) => Some(p.radio_name()),
+            DeviceSpec::Tnc(..) => None,
+        }
     }
 
     /// The own calls to choose from: the history first, then the others, then history entries

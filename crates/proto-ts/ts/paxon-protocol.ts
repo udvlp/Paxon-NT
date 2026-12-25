@@ -260,7 +260,10 @@ export type Command =
 	| { t: 'SetInitCommands'; port: PortId; lines: string[] }
 	/** New deinit commands for the TNC of a link port, sent when it ends (hostmode). */
 	| { t: 'SetDeinitCommands'; port: PortId; lines: string[] }
-	/** A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP). */
+	/**
+	 * A new keepalive time in s (0: none) for the running transport of a frame port (AXUDP,
+	 * AXIP).
+	 */
 	| { t: 'SetKeepalive'; port: PortId; seconds: number }
 	/**
 	 * Calibrates the TNC of a frame port for `minutes` (6PACK); 0 starts no more
@@ -499,6 +502,8 @@ export type DeviceKind =
 	| ({ type: 'agwpe' } & AgwpeSettings)
 	/** The soundmodem: a sound card as the modem (AFSK, G3RUH); Paxon runs AX.25 */
 	| ({ type: 'soundmodem' } & SoundmodemSettings)
+	/** AX.25 straight over IP (protocol 93); Paxon runs AX.25 */
+	| ({ type: 'axip' } & AxipSettings)
 	/**
 	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
 	 * port for the program: its operator connects to and through the node over it. Paxon can
@@ -984,6 +989,21 @@ export interface SoundmodemSettings {
 	output_channel?: SoundChannel | null;
 	/** Tells the soundmodems with one recording device apart (`number_soundmodems`), default 0 */
 	number?: number;
+}
+
+/**
+ * AX.25 straight over IP. There are no ports: a device is told from the others by its other
+ * station alone.
+ */
+export interface AxipSettings {
+	/** Host name or address of the other station */
+	host?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+	/** Seconds without a sent packet until an empty one goes out, 0 never, 0..3600, default 0 */
+	keepalive?: number;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
 }
 
 /** PaxNet, the node (digipeater). */

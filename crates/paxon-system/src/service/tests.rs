@@ -88,6 +88,9 @@ fn the_system_unit_runs_hardened_under_its_account() {
     }
     assert!(!u.contains(MARK));
     assert!(!u.lines().any(|l| l.starts_with("ReadWritePaths=")));
+    // the right AXIP needs is told, not given
+    assert!(u.lines().any(|l| l == "# AmbientCapabilities=CAP_NET_RAW"));
+    assert!(!u.lines().any(|l| l.starts_with("AmbientCapabilities=")));
     // settings elsewhere: writable there; an AppImage's path with a space quoted
     let own = setup(Scope::System, "/opt/my apps/Paxon.AppImage", Some("/srv/paxon/x.toml"), None);
     let u = own.systemd_unit(true);

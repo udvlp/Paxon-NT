@@ -112,6 +112,12 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   keeps it at 2.0 only. As in Paxon, datagrams are taken from the remote station's IP address
   only (any source port), without further authentication. Devices with the same local UDP port
   share it, so that a node can have many partners on one port.
+* **AXIP**: AX.25 straight in IP packets (protocol 93, RFC 1226), without UDP, for nodes that
+  still speak it. Layer 2 runs as with AXUDP. There are no ports: a device is known by the
+  address of its remote station (IPv4), so each station can have one device only, and routers
+  with NAT mostly do not pass the protocol. It needs rights that Paxon NT does not have by
+  default, see [Runtime requirements](#runtime-requirements); where both are possible, AXUDP is
+  the simpler choice.
 * **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the
   transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
   access (p-persistence with the TNC's DCD). 6PACK works as the FlexNet driver `6pack.dll`:
@@ -157,7 +163,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   that knows the device as well, and an older window does not show it.
 * **PaxNet** (new), a node (digipeater) in the core, set up with
   Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one
-  radio channel to another (AXUDP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not
+  radio channel to another (AXUDP, AXIP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not
   hostmode and FlexNet); at its prompt they connect onwards and ask for the stations heard, the
   users and your texts. Beacons and a list of blocked stations belong to it. With other nodes it
   speaks FlexNet (link times, destinations, search for the way, header compression) and NET/ROM
@@ -261,7 +267,19 @@ choose: the check for new versions.
   install new versions of the .deb, .rpm and Arch packages from the window
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
   hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AGWPE server, an
-  AXUDP remote station, or a sound card with a radio interface
+  AXUDP or AXIP remote station, or a sound card with a radio interface
+* For AXIP the right to open raw sockets. Without it the device says so in its status, and
+  everything else runs on:
+  * Windows: administrator rights, so start Paxon NT with "Run as administrator" (the service
+    runs as LocalService and cannot use AXIP). The firewall must let the packets in, for example
+    `netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=<remote station>`.
+  * Linux: the capability `CAP_NET_RAW`. The system service gets it with
+    `sudo systemctl edit paxon-core.service` and the lines `[Service]`,
+    `CapabilityBoundingSet=CAP_NET_RAW` and `AmbientCapabilities=CAP_NET_RAW`, then
+    `sudo systemctl restart paxon-core.service`. For a core that runs as the user:
+    `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (for every user of the computer, and to
+    be repeated after each update).
+  * macOS: root rights only, which neither the app nor its services have.
 * For PGP: GnuPG 2 (on Windows e.g. from [Gpg4win](https://www.gpg4win.org/)). Paxon NT looks
   for `gpg` in `Program Files\GnuPG\bin` and on the path.
 
@@ -449,7 +467,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
 | `crates/convers` | The convers of PaxNet: users, channels and the protocol between servers (pure logic, no I/O) |
 | `crates/node` | PaxNet, the node: connects through it, its prompt, beacons, FlexNet and NET/ROM (pure logic, no I/O) |
-| `crates/devices` | AXUDP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |

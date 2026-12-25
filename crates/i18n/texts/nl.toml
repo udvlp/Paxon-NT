@@ -143,6 +143,11 @@ udp-port = "UDP-poort {}"
 udp-port-failed = "UDP-poort {0}: {1}"
 udp-partner-taken = "UDP-poort {0}: een ander apparaat heeft het tegenstation {1} al"
 udp-bad-fcs = "Datagrammen verworpen wegens verkeerde checksum (FCS): {}"
+raw-socket-denied-windows = "AXIP heeft beheerdersrechten nodig: start Paxon als administrator (als dienst heeft het die niet)"
+raw-socket-denied-linux = "AXIP heeft het recht CAP_NET_RAW nodig, dat Paxon hier niet heeft"
+raw-socket-denied-root = "AXIP heeft rootrechten nodig, die Paxon hier niet heeft"
+raw-socket-failed = "Raw socket: {}"
+axip-partner-taken = "Een ander AXIP-apparaat heeft het tegenstation {} al"
 no-remote = "Geen tegenstation ingevuld"
 no-address = "Geen adres opgegeven"
 host-not-found = "Adres {} niet gevonden"
@@ -678,6 +683,10 @@ blocked-page = "Blokkering"
 blocked-label = "&Stations: [poort:]roepnaam [verbindingen]"
 blocked-hint = "Eén per regel, de roepnaam zonder SSID; * staat voor willekeurige tekens, ? voor één. ‘DL1ABC’ blokkeert het station, ‘2:DL* 3’ staat elk station op poort 2 hoogstens drie verbindingen toe."
 cancel = "Annuleren"
+
+[form.axip_device]
+title = "AXIP - Eigenschappen"
+hint = "AXIP stuurt AX.25 rechtstreeks in IP-pakketten (protocol 93), zonder UDP en zonder poorten. Elk tegenstation kan maar één apparaat hebben. Paxon heeft er bijzondere rechten voor nodig: beheerdersrechten onder Windows, rootrechten onder macOS, CAP_NET_RAW onder Linux."
 
 [form.axudp_device]
 title = "AXUDP - Eigenschappen"

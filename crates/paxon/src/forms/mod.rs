@@ -7,6 +7,7 @@ use widgets::{Control, Fonts};
 pub mod add_device;
 pub mod agwpe_device;
 pub mod allow_client;
+pub mod axip_device;
 pub mod axudp_device;
 pub mod backup;
 pub mod backup_restore;
@@ -60,7 +61,7 @@ pub mod texts;
 pub mod tnc_device;
 pub mod unhandled_exception;
 
-/// Names of the controls of the AX.25 page, which the AXUDP and the TNC device forms share.
+/// Names of the controls of the AX.25 page, which the AXUDP, AXIP and TNC device forms share.
 pub mod ax25_page {
     pub const AX25_PAGE: &str = "ax25_page";
     pub const MAX_FRAME_LABEL: &str = "max_frame_label";
@@ -96,6 +97,7 @@ pub const ALL: &[(&str, Build)] = &[
     (agwpe_device::id::FORM, agwpe_device::build),
     (node_device::id::FORM, node_device::build),
     (node_view::id::FORM, node_view::build),
+    (axip_device::id::FORM, axip_device::build),
     (axudp_device::id::FORM, axudp_device::build),
     (callsign::id::FORM, callsign::build),
     (color_dialog::id::FORM, color_dialog::build),

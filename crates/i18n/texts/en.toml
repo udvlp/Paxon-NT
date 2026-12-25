@@ -143,6 +143,11 @@ udp-port = "UDP port {}"
 udp-port-failed = "UDP port {0}: {1}"
 udp-partner-taken = "UDP port {0}: another device already has the remote station {1}"
 udp-bad-fcs = "Datagrams dropped for a wrong checksum (FCS): {}"
+raw-socket-denied-windows = "AXIP needs administrator rights: start Paxon as administrator (as a service it does not have them)"
+raw-socket-denied-linux = "AXIP needs the right CAP_NET_RAW, which Paxon does not have here"
+raw-socket-denied-root = "AXIP needs root rights, which Paxon does not have here"
+raw-socket-failed = "Raw socket: {}"
+axip-partner-taken = "Another AXIP device already has the remote station {}"
 no-remote = "No remote station entered"
 no-address = "No address given"
 host-not-found = "Address {} not found"
@@ -693,6 +698,10 @@ blocked-page = "Blocked"
 blocked-label = "&Stations: [port:]callsign [connections]"
 blocked-hint = "One per line, the callsign without SSID; * stands for any characters, ? for one. “DL1ABC” blocks the station, “2:DL* 3” allows each at most three connections on port 2."
 cancel = "Cancel"
+
+[form.axip_device]
+title = "AXIP - Properties"
+hint = "AXIP sends AX.25 directly in IP packets (protocol 93), without UDP and without ports. Only one device can have a given remote station. Paxon needs special rights for it: administrator rights on Windows, root rights on macOS, CAP_NET_RAW on Linux."
 
 [form.axudp_device]
 title = "AXUDP - Properties"

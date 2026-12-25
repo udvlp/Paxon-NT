@@ -95,6 +95,9 @@ pub fn detail_text(detail: &Detail) -> String {
         Detail::PartnerTaken { port, partner } => {
             tr!(D::UDP_PARTNER_TAKEN, *port, partner.as_str())
         }
+        Detail::RawSocketDenied => raw_socket_denied(std::env::consts::OS).to_string(),
+        Detail::RawSocketFailed(error) => tr!(D::RAW_SOCKET_FAILED, error.as_str()),
+        Detail::AddressTaken(partner) => tr!(D::AXIP_PARTNER_TAKEN, partner.as_str()),
         Detail::NoRemote => tr!(D::NO_REMOTE).to_string(),
         Detail::NoAddress => tr!(D::NO_ADDRESS).to_string(),
         Detail::HostNotFound(h) => tr!(D::HOST_NOT_FOUND, h.as_str()),
@@ -173,6 +176,16 @@ pub fn detail_text(detail: &Detail) -> String {
     }
 }
 
+/// What the core lacks on `system` (its own) to open a raw socket.
+fn raw_socket_denied(system: &str) -> &'static str {
+    use i18n::device as D;
+    match system {
+        "windows" => i18n::tr!(D::RAW_SOCKET_DENIED_WINDOWS),
+        "linux" => i18n::tr!(D::RAW_SOCKET_DENIED_LINUX),
+        _ => i18n::tr!(D::RAW_SOCKET_DENIED_ROOT),
+    }
+}
+
 /// "Bereit - host:port" as the device list shows it.
 /// Hands one event to the core; false when no more follow (or nobody listens).
 fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
@@ -181,8 +194,8 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Waiting(on) => sink.waiting(on),
         DeviceEvent::Signal(s) => sink.signal(s),
         DeviceEvent::Status { status, detail } => match status {
-            // the serial port has gone, or another device has the AXUDP station; the device
-            // tries again
+            // the serial port has gone, or another device has the AXUDP or AXIP station; the
+            // device tries again
             DeviceStatus::Error if detail.tries_again() => {
                 sink.lost(&detail_text(&detail));
                 true
@@ -366,6 +379,52 @@ mod tests {
             panic!("link port expected");
         };
         assert!(!params.remote_after_idle);
+    }
+
+    /// Without the right to a raw socket an AXIP port shows what is missing, and the core and
+    /// its other ports run on. (With it, the port is ready.)
+    #[test]
+    fn an_axip_port_without_rights_says_so_and_the_core_runs_on() {
+        use paxcore::{Command, CoreHandle, DeviceStatus as S, Event, NoExtensions, Settings};
+        let (factory, ext) = (Arc::new(Devices), Arc::new(NoExtensions));
+        let core = CoreHandle::spawn(Settings::default(), ext, factory, None, None);
+        let host = "127.0.0.1".to_string();
+        let axip = config::AxipSettings { host: host.clone(), ..Default::default() };
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+        let local_port = socket.local_addr().unwrap().port().into();
+        drop(socket);
+        let axudp = config::AxudpSettings { host, local_port, keepalive: 0, ..Default::default() };
+        // the status and detail port `no` comes to rest with
+        let settled = |no| loop {
+            match core.events().recv_timeout(Duration::from_secs(20)).expect("status") {
+                Event::PortStatus { port: PortId(p), status, detail, .. }
+                    if p == no && matches!(status, S::Ready | S::Error) =>
+                {
+                    return (status, detail);
+                }
+                _ => {}
+            }
+        };
+        let add = |port, device| {
+            core.send(Command::AddPort { port: PortId(port), device, saved: Vec::new() });
+        };
+        add(0, DeviceKind::Axip(axip));
+        match settled(0) {
+            (S::Error, detail) => assert_eq!(detail, raw_socket_denied(std::env::consts::OS)),
+            (_, detail) => println!("this program may open raw sockets: ready {detail:?}"),
+        }
+        add(1, DeviceKind::Axudp(axudp));
+        assert_eq!(settled(1).0, S::Ready);
+    }
+
+    /// Each system is told what is missing there.
+    #[test]
+    fn the_missing_right_is_named_for_the_system() {
+        for (system, right) in
+            [("windows", "Administratorrechte"), ("linux", "CAP_NET_RAW"), ("macos", "root")]
+        {
+            assert!(raw_socket_denied(system).contains(right), "{system}");
+        }
     }
 
     /// Two devices of the settings with the same local port run beside each other; one whose

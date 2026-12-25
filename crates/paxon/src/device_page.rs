@@ -13,8 +13,9 @@ use std::collections::BTreeMap;
 
 use crate::status_text::StatusText;
 use config::{
-    AgwpeSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings, HostmodeSerialSettings,
-    KissChecksum, NodeSettings, Pr430Settings, SoundmodemSettings, TncSettings,
+    AgwpeSettings, AxipSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings,
+    HostmodeSerialSettings, KissChecksum, NodeSettings, Pr430Settings, SoundmodemSettings,
+    TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats};
@@ -31,6 +32,7 @@ use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
 use crate::forms::agwpe_device::id as agwpe;
 use crate::forms::ax25_page;
+use crate::forms::axip_device::id as axip;
 use crate::forms::axudp_device::id as axudp;
 use crate::forms::devices::id as dev;
 use crate::forms::flexnet_device::id as flexnet;
@@ -67,6 +69,7 @@ pub enum DeviceClass {
     Sixpack,
     Aatis,
     Agwpe,
+    Axip,
     Axudp,
     Direwolf,
     Hostmode,
@@ -79,10 +82,11 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 11] = [
+    pub const ALL: [DeviceClass; 12] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
+        DeviceClass::Axip,
         DeviceClass::Axudp,
         DeviceClass::Direwolf,
         DeviceClass::Hostmode,
@@ -115,6 +119,7 @@ impl DeviceClass {
             DeviceKind::Aatis(_) => DeviceClass::Aatis,
             DeviceKind::Direwolf(_) => DeviceClass::Direwolf,
             DeviceKind::Agwpe(_) => DeviceClass::Agwpe,
+            DeviceKind::Axip(_) => DeviceClass::Axip,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::Node(_) => DeviceClass::Node,
@@ -130,6 +135,7 @@ impl DeviceClass {
             DeviceClass::Sixpack => "6PACK",
             DeviceClass::Aatis => "AATiS",
             DeviceClass::Agwpe => "AGWPE",
+            DeviceClass::Axip => "AXIP",
             DeviceClass::Axudp => "AXUDP",
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
@@ -147,6 +153,7 @@ impl DeviceClass {
             DeviceClass::Sixpack => DeviceKind::Sixpack(TncSettings::default()),
             DeviceClass::Aatis => DeviceKind::Aatis(TncSettings::default()),
             DeviceClass::Agwpe => DeviceKind::Agwpe(AgwpeSettings::default()),
+            DeviceClass::Axip => DeviceKind::Axip(AxipSettings::default()),
             DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
             DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
@@ -166,6 +173,7 @@ impl DeviceClass {
             | DeviceClass::Aatis
             | DeviceClass::Direwolf => tnc::FORM,
             DeviceClass::Agwpe => agwpe::FORM,
+            DeviceClass::Axip => axip::FORM,
             DeviceClass::Axudp => axudp::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Node => node::FORM,
@@ -258,7 +266,7 @@ pub enum DeviceOp {
     SetInit { port: PortId, lines: Vec<String> },
     /// New deinit commands for the hostmode TNC of the port.
     SetDeinit { port: PortId, lines: Vec<String> },
-    /// A new keepalive time of the running AXUDP port.
+    /// A new keepalive time of the running AXUDP or AXIP port.
     SetKeepalive { port: PortId, seconds: u32 },
 }
 
@@ -416,6 +424,30 @@ fn soundmodem_text(s: &SoundmodemSettings) -> String {
 fn axudp_text(a: &AxudpSettings) -> String {
     let address = devices::tnc::tcp_address(&a.host, a.remote_port.clamp(1, 65535) as u16);
     if address.is_empty() { "-".into() } else { address }
+}
+
+/// The parameters of AXIP: the other station's address.
+fn axip_text(a: &AxipSettings) -> String {
+    let address = a.host.trim();
+    if address.is_empty() { "-".into() } else { address.into() }
+}
+
+/// The name of an AXUDP or AXIP device, as set now; None for other devices.
+fn given_name(k: &DeviceKind) -> Option<&str> {
+    match k {
+        DeviceKind::Axudp(a) => Some(a.name.trim()),
+        DeviceKind::Axip(a) => Some(a.name.trim()),
+        _ => None,
+    }
+}
+
+/// The keepalive time of an AXUDP or AXIP device; None for other devices.
+fn keepalive(k: &DeviceKind) -> Option<u32> {
+    match k {
+        DeviceKind::Axudp(a) => Some(a.keepalive),
+        DeviceKind::Axip(a) => Some(a.keepalive),
+        _ => None,
+    }
 }
 
 /// The parameters of the node: its callsign with the SSIDs, "DB0ABC-0..3".
@@ -581,20 +613,17 @@ impl DevicePage {
     /// The status column: "Deaktiviert" for a device switched off and not running,
     /// "Inaktiv" for one that has not run.
     fn status_text(&self, e: &Entry) -> String {
-        // after "Disabled" and "Ready" an AXUDP device's name as set now (a new name needs no
-        // restart)
-        let named = |status: &str| match &e.device.kind {
-            DeviceKind::Axudp(a) if !a.name.trim().is_empty() => {
-                format!("{status} - {}", a.name.trim())
-            }
+        // after "Disabled" and "Ready" the name of an AXUDP or AXIP device as set now (a new
+        // name needs no restart)
+        let name = given_name(&e.device.kind);
+        let named = |status: &str| match name {
+            Some(name) if !name.is_empty() => format!("{status} - {name}"),
             _ => status.to_string(),
         };
         if e.device.disabled && !e.started {
             return named(i18n::device::STATUS_DISABLED.text());
         }
-        if matches!(e.device.kind, DeviceKind::Axudp(_))
-            && self.status(e) == Some(DeviceStatus::Ready)
-        {
+        if name.is_some() && self.status(e) == Some(DeviceStatus::Ready) {
             return named(DeviceStatus::Ready.text());
         }
         match self.view(e) {
@@ -616,6 +645,7 @@ impl DevicePage {
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
             DeviceKind::Axudp(a) => axudp_text(a),
+            DeviceKind::Axip(a) => axip_text(a),
             DeviceKind::Node(n) => node_text(n),
             DeviceKind::Flexnet => String::new(),
         }
@@ -1217,10 +1247,10 @@ impl DevicePage {
                 // the core gives its node the new settings, the visitors stay
                 (DeviceKind::Node(_), _) => ops.push(DeviceOp::Start { port, index: i }),
                 _ => {
-                    if let (DeviceKind::Axudp(a), DeviceKind::Axudp(b)) = (&old, new)
-                        && a.keepalive != b.keepalive
+                    if let (Some(a), Some(seconds)) = (keepalive(&old), keepalive(new))
+                        && a != seconds
                     {
-                        ops.push(DeviceOp::SetKeepalive { port, seconds: b.keepalive });
+                        ops.push(DeviceOp::SetKeepalive { port, seconds });
                     }
                     if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
                         && a != b
@@ -1276,6 +1306,7 @@ struct FlexnetDialog;
 fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
     Some(match kind {
         DeviceKind::Axudp(a) => a,
+        DeviceKind::Axip(a) => a,
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
         DeviceKind::Pr430(p) => p,
         DeviceKind::Direwolf(d) => d,
@@ -1292,6 +1323,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
 fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
+        DeviceKind::Axip(a) => Some(a),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(t),
         DeviceKind::Pr430(p) => Some(p),
         DeviceKind::Direwolf(d) => Some(d),
@@ -1323,6 +1355,24 @@ impl DeviceDialog for AxudpSettings {
         let max = devices::axudp::MAX_KEEPALIVE as i64;
         self.keepalive =
             read_number(dialog, axudp::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+impl DeviceDialog for AxipSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, axip::STATUS, &shown.status);
+        set_text(form, axip::HOST, &self.host);
+        set_text(form, axip::NAME, &self.name);
+        set_text(form, axip::KEEPALIVE, &self.keepalive.to_string());
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
+        self.host = text(dialog, axip::HOST).unwrap_or_default().trim().to_string();
+        self.name = text(dialog, axip::NAME).unwrap_or_default().trim().to_string();
+        let max = devices::axip::MAX_KEEPALIVE as i64;
+        self.keepalive = read_number(dialog, axip::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
         self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
@@ -1975,6 +2025,7 @@ impl DeviceDialog for FlexnetDialog {
 fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
+        DeviceKind::Axip(a) => Some(&a.parameters),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&t.parameters),
         DeviceKind::Pr430(p) => Some(&p.parameters),
         DeviceKind::Direwolf(d) => Some(&d.parameters),
@@ -1986,7 +2037,8 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
 
 /// Whether the device has to be opened again for the new settings (otherwise only the layer 2
 /// parameters or the init commands change): `AxudpParams::needs_restart`,
-/// `TncParams::needs_restart`, a hostmode TNC on another port or with another baud rate.
+/// `AxipParams::needs_restart`, `TncParams::needs_restart`, a hostmode TNC on another port or
+/// with another baud rate.
 pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
     use crate::specs::{DeviceSpec, device_spec};
     match (old, new) {
@@ -1997,6 +2049,7 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         (DeviceKind::Node(_), DeviceKind::Node(_)) => false,
         _ => match (device_spec(old), device_spec(new)) {
             (Some(DeviceSpec::Axudp(a)), Some(DeviceSpec::Axudp(b))) => a.needs_restart(&b),
+            (Some(DeviceSpec::Axip(a)), Some(DeviceSpec::Axip(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::Tnc(k, a)), Some(DeviceSpec::Tnc(l, b))) => {
                 k != l || a.needs_restart(&b)
             }
@@ -2133,6 +2186,7 @@ mod device_class_tests {
             "6PACK",
             "AATiS",
             "AGWPE",
+            "AXIP",
             "AXUDP",
             "Direwolf",
             "Hostmode",
@@ -2166,7 +2220,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 8);
+        assert_eq!(forms.len(), 9);
     }
 }
 

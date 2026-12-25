@@ -1013,6 +1013,22 @@ fn agwpe_device_in_the_file() {
     assert_eq!(back.devices, c2.devices);
 }
 
+#[test]
+fn axip_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"axip\"\nhost = \" db0xyz.de \"\n\
+        keepalive = 9999\n[[devices]]\ntype = \"axip\"\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Axip(a) = &kind else { panic!("{:?}", c.devices) };
+    assert_eq!((a.host.as_str(), a.keepalive), ("db0xyz.de", AXUDP_MAX_KEEPALIVE));
+    assert_eq!(c.devices[1].kind, DeviceKind::Axip(AxipSettings::default()));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let file = c2.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&file).unwrap().devices, c2.devices);
+}
+
 /// PaxNet, the node: a device of its own kind, its texts with several lines.
 #[test]
 fn node_device_in_the_file() {
