@@ -185,11 +185,19 @@ fn a_client_reaches_the_core_through_the_relay() {
     let mut c = config::Config::load(&s).unwrap();
     c.general.relay.clear();
     c.save_core(&s).unwrap();
-    // (once: the relay limits wrong tickets per address)
     let log = s.with_file_name("paxon-core.log");
     until("gone from the relay", || {
         std::fs::read_to_string(&log).ok().filter(|l| l.contains("left (setting changed)"))
     });
-    let gone = relay::client::client(&url, &id, &key, WAIT).err().unwrap();
+    // (the core says so before the relay has seen the connection end; a few tries only, as the
+    // relay limits wrong tickets per address)
+    let mut gone = String::new();
+    for _ in 0..5 {
+        gone = relay::client::client(&url, &id, &key, WAIT).err().unwrap();
+        if gone.contains("not reachable") {
+            break;
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
     assert!(gone.contains("not reachable"), "{gone}");
 }
