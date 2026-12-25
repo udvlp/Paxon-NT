@@ -585,9 +585,14 @@ impl Core {
         d
     }
 
-    /// The number of the device of port `no` as the monitor shows it.
+    /// The number of the device of port `no` as the monitor shows it: the one the node's
+    /// settings give it, else its place.
     fn device_number(&self, no: PortId) -> u32 {
-        self.device_numbers.get(&no).copied().unwrap_or(no.0)
+        let of_node = self.port_index(no).and_then(|i| {
+            let node = self.node.as_ref()?;
+            node.settings().port_number(&self.ports[i].info.as_ref()?.node_id())
+        });
+        of_node.or_else(|| self.device_numbers.get(&no).copied()).unwrap_or(no.0)
     }
 
     fn port_index(&self, no: PortId) -> Option<usize> {

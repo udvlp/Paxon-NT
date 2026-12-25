@@ -595,6 +595,31 @@ fn the_core_ends_with_its_last_window_unless_it_is_kept_running() {
     until("the core ended", || lock::running(&s).is_none());
 }
 
+/// PaxNet switched on keeps the core running without a window; switched off, the core ends with
+/// the last one.
+#[test]
+fn paxnet_keeps_the_core_running() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("N"), "TEST9", free_port(), free_port());
+    let mut c = config::Config::load(&s).unwrap();
+    let node = config::NodeSettings { call: "DB0ABC".into(), ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(node)));
+    c.save(&s).unwrap();
+    let _cores = Cores(vec![s.clone()]);
+    let mut window = Window::open(&s);
+    let pid = lock::running(&s).unwrap().pid;
+    window.close();
+    std::thread::sleep(Duration::from_millis(1200));
+    assert_eq!(lock::running(&s).map(|i| i.pid), Some(pid));
+    let mut window = Window::open(&s);
+    let mut c = config::Config::load(&s).unwrap();
+    c.devices.last_mut().unwrap().disabled = true;
+    c.save(&s).unwrap();
+    window.close();
+    until("the core ended", || lock::running(&s).is_none());
+}
+
 /// A termination signal ends the core as a client would: its settings written, its lock file
 /// gone.
 #[cfg(unix)]

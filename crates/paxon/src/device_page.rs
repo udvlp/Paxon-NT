@@ -202,6 +202,8 @@ pub struct DeviceContext {
     pub hardware: Hardware,
     /// The kinds of device the core does not know ([`DeviceClass::unknown_to`]).
     pub unknown: Vec<DeviceClass>,
+    /// The core takes numbers for the ports of PaxNet ([`paxcore::CoreLink::numbers_ports`]).
+    pub numbers_ports: bool,
 }
 
 /// No devices (tests).
@@ -237,6 +239,7 @@ impl DeviceContext {
             views: BTreeMap::new(),
             hardware: Hardware::default(),
             unknown: Vec::new(),
+            numbers_ports: true,
         }
     }
 }
@@ -309,6 +312,8 @@ pub struct DevicePage {
     hardware: Hardware,
     /// The kinds of device the core does not know.
     unknown: Vec<DeviceClass>,
+    /// The core takes numbers for the ports of PaxNet.
+    numbers_ports: bool,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -523,6 +528,7 @@ impl DevicePage {
             views: ctx.views,
             hardware: ctx.hardware,
             unknown: ctx.unknown,
+            numbers_ports: ctx.numbers_ports,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -537,7 +543,30 @@ impl DevicePage {
             e.param_text = page.applied_text(&e);
             page.entries.push(e);
         }
+        // the ports of PaxNet keep the numbers they have now, whatever becomes of the devices
+        page.number_node();
         page
+    }
+
+    /// Whether the core takes numbers for the ports of PaxNet.
+    pub fn numbers_ports(&self) -> bool {
+        self.numbers_ports
+    }
+
+    /// The settings `n` of PaxNet have a number for each channel ([`crate::node_form::number_ports`]).
+    pub fn number_ports(&self, n: &mut NodeSettings) {
+        if self.numbers_ports {
+            crate::node_form::number_ports(n, &self.node_channels());
+        }
+    }
+
+    /// The channels without a number get one in the settings of PaxNet, if there is one.
+    fn number_node(&mut self) {
+        let Some(at) = self.entries.iter().position(Entry::is_node) else { return };
+        let DeviceKind::Node(n) = &self.entries[at].device.kind else { return };
+        let mut n = n.clone();
+        self.number_ports(&mut n);
+        self.entries[at].device.kind = DeviceKind::Node(n);
     }
 
     fn view(&self, e: &Entry) -> Option<&PortView> {
@@ -1077,6 +1106,10 @@ impl DevicePage {
     /// the new order.
     pub fn apply(&mut self, page: &mut Control) -> Vec<DeviceOp> {
         self.checks_changed(page);
+        self.number_node();
+        for e in self.entries.iter_mut().filter(|e| e.is_node()) {
+            e.changed |= e.applied.as_ref() != Some(&e.device.kind);
+        }
         let mut ends = Vec::new();
         let mut ops = Vec::new();
         for e in self.deleted.drain(..) {

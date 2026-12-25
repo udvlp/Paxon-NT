@@ -40,6 +40,11 @@ pub const CIV_PTT: &str = "civ-ptt";
 /// [`CIV_PTT`].
 pub const SOUND_CHANNELS: &str = "sound-channels";
 
+/// The numbers of the ports of PaxNet and the ports for it alone
+/// ([`config::NodeSettings::port_numbers`], [`config::NodeSettings::only_ports`]), added after
+/// the protocol version, as the `Hello` of both sides names them: as [`MONITOR_FILTER`].
+pub const NODE_PORTS: &str = "node-ports";
+
 /// Sending with YAPP ([`crate::SendProtocol::Yapp`]), added after the protocol version, as the
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";

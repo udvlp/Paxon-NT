@@ -14,6 +14,7 @@ pub mod id {
     pub const PAGES: &str = "pages";
     pub const NODE_PAGE: &str = "node_page";
     pub const RUNNING: &str = "running";
+    pub const RUNNING_HINT: &str = "running_hint";
     pub const STATUS: &str = "status";
     pub const CALL_LABEL: &str = "call_label";
     pub const CALL: &str = "call";
@@ -32,7 +33,10 @@ pub mod id {
     pub const PORTS_LABEL: &str = "ports_label";
     pub const PORTS: &str = "ports";
     pub const CHANNEL_GROUP: &str = "channel_group";
+    pub const NUMBER_LABEL: &str = "number_label";
+    pub const NUMBER: &str = "number";
     pub const USERS: &str = "users";
+    pub const ONLY: &str = "only";
     pub const FIND: &str = "find";
     pub const NETROM: &str = "netrom";
     pub const DAMA: &str = "dama";
@@ -139,26 +143,27 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         tabs(id::PAGES, id::NODE_PAGE).at(6, 6, 511, 403).tab(0).children([
             tab_page(id::NODE_PAGE, tr(t::NODE_PAGE)).children([
                 check(id::RUNNING, tr(t::RUNNING)).at(12, 12, WIDTH, 17).tab(0),
-                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 35, WIDTH, 26),
-                head(id::CALL_LABEL, t::CALL_LABEL, id::CALL).at(12, 70, 212, 13),
-                edit(id::CALL).at(12, 89, 120, 21).tab(1),
-                head(id::SSID_LOW_LABEL, t::SSID_LOW_LABEL, id::SSID_LOW).at(232, 70, 90, 13),
-                edit(id::SSID_LOW).numbers().at(232, 89, 60, 21).tab(2),
-                head(id::SSID_HIGH_LABEL, t::SSID_HIGH_LABEL, id::SSID_HIGH).at(337, 70, 90, 13),
-                edit(id::SSID_HIGH).numbers().at(337, 89, 60, 21).tab(3),
-                head(id::TIMEOUT_LABEL, t::TIMEOUT_LABEL, id::TIMEOUT).at(12, 119, 212, 13),
-                edit(id::TIMEOUT).numbers().at(12, 138, 60, 21).tab(4),
-                head(id::CONNECTS_LABEL, t::CONNECTS_LABEL, id::CONNECTS).at(232, 119, 255, 13),
-                edit(id::CONNECTS).numbers().at(232, 138, 60, 21).tab(5),
+                hint(id::RUNNING_HINT, t::RUNNING_HINT).at(12, 35, WIDTH, 32),
+                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 75, WIDTH, 26),
+                head(id::CALL_LABEL, t::CALL_LABEL, id::CALL).at(12, 110, 212, 13),
+                edit(id::CALL).at(12, 129, 120, 21).tab(1),
+                head(id::SSID_LOW_LABEL, t::SSID_LOW_LABEL, id::SSID_LOW).at(232, 110, 90, 13),
+                edit(id::SSID_LOW).numbers().at(232, 129, 60, 21).tab(2),
+                head(id::SSID_HIGH_LABEL, t::SSID_HIGH_LABEL, id::SSID_HIGH).at(337, 110, 90, 13),
+                edit(id::SSID_HIGH).numbers().at(337, 129, 60, 21).tab(3),
+                head(id::TIMEOUT_LABEL, t::TIMEOUT_LABEL, id::TIMEOUT).at(12, 159, 212, 13),
+                edit(id::TIMEOUT).numbers().at(12, 178, 60, 21).tab(4),
+                head(id::CONNECTS_LABEL, t::CONNECTS_LABEL, id::CONNECTS).at(232, 159, 255, 13),
+                edit(id::CONNECTS).numbers().at(232, 178, 60, 21).tab(5),
                 head(id::SYSOP_PASSWORD_LABEL, t::SYSOP_PASSWORD_LABEL, id::SYSOP_PASSWORD)
-                    .at(12, 168, WIDTH, 13),
+                    .at(12, 208, WIDTH, 13),
                 ctl(
                     id::SYSOP_PASSWORD,
                     Kind::Edit(Edit { password_char: Some('*'), ..Default::default() }),
                 )
-                .at(12, 187, 280, 21)
+                .at(12, 227, 280, 21)
                 .tab(6),
-                hint(id::SYSOP_PASSWORD_HINT, t::SYSOP_PASSWORD_HINT).at(12, 214, WIDTH, 40),
+                hint(id::SYSOP_PASSWORD_HINT, t::SYSOP_PASSWORD_HINT).at(12, 254, WIDTH, 40),
             ]),
             tab_page(id::CHANNELS_PAGE, tr(t::CHANNELS_PAGE)).children([
                 head(id::PORTS_LABEL, t::PORTS_LABEL, id::PORTS).at(12, 12, WIDTH, 13),
@@ -178,16 +183,19 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(12, 31, WIDTH, 144)
+                .at(12, 31, WIDTH, 161)
                 .tab(0),
                 group(id::CHANNEL_GROUP, tr(t::CHANNEL_GROUP))
-                    .at(12, 183, WIDTH, 112)
+                    .at(12, 200, WIDTH, 95)
                     .tab(1)
                     .children([
-                        check(id::USERS, tr(t::USERS)).at(10, 21, WIDTH - 20, 17).tab(0),
-                        check(id::FIND, tr(t::FIND)).at(10, 42, WIDTH - 20, 17).tab(1),
-                        check(id::NETROM, tr(t::NETROM)).at(10, 63, WIDTH - 20, 17).tab(2),
-                        check(id::DAMA, tr(t::DAMA)).at(10, 84, WIDTH - 20, 17).tab(3),
+                        head(id::NUMBER_LABEL, t::NUMBER_LABEL, id::NUMBER).at(10, 23, 110, 13),
+                        edit(id::NUMBER).numbers().at(125, 19, 40, 21).tab(0),
+                        check(id::USERS, tr(t::USERS)).at(10, 46, 210, 17).tab(1),
+                        check(id::ONLY, tr(t::ONLY)).at(10, 67, 210, 17).tab(2),
+                        check(id::FIND, tr(t::FIND)).at(225, 21, 240, 17).tab(3),
+                        check(id::NETROM, tr(t::NETROM)).at(225, 46, 240, 17).tab(4),
+                        check(id::DAMA, tr(t::DAMA)).at(225, 67, 240, 17).tab(5),
                     ]),
                 head(id::SHARED_LABEL, t::SHARED_LABEL, id::SHARED).at(12, 305, WIDTH, 13),
                 bars(id::SHARED, ScrollBars::Vertical).at(12, 324, WIDTH, 41).tab(2),

@@ -31,7 +31,7 @@ pub(super) struct Heard {
 pub(super) struct HeardTarget {
     /// "CALL DIGI DIGI": the digipeaters it was heard through, the nearest one first.
     pub(super) path: String,
-    port: PortId,
+    pub(super) port: PortId,
     radio: RadioId,
 }
 

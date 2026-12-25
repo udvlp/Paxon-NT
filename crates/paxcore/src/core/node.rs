@@ -60,6 +60,10 @@ impl NodeHost {
         &self.node
     }
 
+    pub(super) fn settings(&self) -> &NodeSettings {
+        &self.settings
+    }
+
     pub(super) fn node_mut(&mut self) -> &mut Node {
         &mut self.node
     }
@@ -189,6 +193,7 @@ impl Core {
         }
         self.set_transmitters(&[]);
         self.node_dama();
+        self.node_only();
         self.node_calls();
         for f in self.ports.iter_mut().filter_map(|p| p.frame()) {
             f.engine.clear_compression();
@@ -244,6 +249,7 @@ impl Core {
         let shared = h.settings.shared.clone();
         self.set_transmitters(&shared);
         self.node_dama();
+        self.node_only();
         let Some(h) = &self.node else { return };
         let before = h.node.config();
         if config == *before {
@@ -271,6 +277,17 @@ impl Core {
                 && f.engine.is_dama_master() != on
             {
                 f.engine.set_dama_master(on);
+            }
+        }
+    }
+
+    /// The ports that are for the node alone: the program's calls do not count there.
+    fn node_only(&mut self) {
+        let s = self.node.as_ref().map(|h| &h.settings).filter(|s| !s.calls().is_empty());
+        for p in &mut self.ports {
+            let on = s.zip(p.info.as_ref()).is_some_and(|(s, i)| i.is_node_only(s));
+            if let Layer::Frame(f) = &mut p.layer {
+                f.set_node_only(on, &self.settings);
             }
         }
     }
@@ -1238,5 +1255,76 @@ mod tests {
         let ended = |e: &Event| matches!(e, Event::Disconnected { .. });
         assert!(!line.caller.take_events().iter().any(ended), "no answer at all");
         assert!(no_links(&line.node));
+    }
+
+    /// What the settings of the node call port `no` of its core.
+    fn node_id(line: &Line, no: u32) -> String {
+        let info = line.node.with_core(|c| c.ports.iter().find(|p| p.no.0 == no)?.info.clone());
+        info.unwrap().node_id()
+    }
+
+    /// The numbers of the settings count at the prompt and in the monitor, as long as there is
+    /// the node.
+    #[test]
+    fn ports_with_numbers_of_their_own() {
+        let line = Line::new();
+        let number = |no| line.node.with_core(|c| c.device_number(PortId(no)));
+        assert_eq!((number(1), number(2)), (1, 2));
+        let port_numbers =
+            vec![format!("12 {}", node_id(&line, 1)), format!("1 {}", node_id(&line, 2))];
+        add_node(&line.node, NodeSettings { port_numbers, ..settings("DB0NOD") });
+        line.net.settle();
+        assert_eq!((number(1), number(2)), (12, 1));
+        line.connect("DB0NOD");
+        line.net.advance(SEC);
+        let users = typed(&line, &line.caller, "u\n");
+        assert!(users.contains("  12 DG1FAZ"), "{users}");
+        assert!(typed(&line, &line.caller, "c db0tst 1\n").contains("*** connected to DB0TST"));
+        line.node.send(Command::RemovePort { port: NODE });
+        line.net.settle();
+        assert_eq!((number(1), number(2)), (1, 2));
+    }
+
+    /// A port for the node alone: a connect to a call of the program gets no answer there, but
+    /// goes through the node; without the node the port is the program's again.
+    #[test]
+    fn a_port_for_the_node_alone() {
+        let line = Line::new();
+        let only = |ports_off: Vec<String>| {
+            let only_ports = vec![node_id(&line, 1)];
+            add_node(&line.node, NodeSettings { only_ports, ports_off, ..settings("DB0NOD") });
+            line.net.settle();
+        };
+        // whether a connect of the caller to `path` is taken; it ends then
+        let taken = |path: &str| {
+            line.caller.take_events();
+            line.connect(path);
+            line.net.advance(SEC * 3);
+            let up = |e: &Event| matches!(e, Event::Connected { .. });
+            let up = line.caller.take_events().iter().any(up);
+            for _ in 0..2 {
+                line.caller.send(Command::Disconnect { channel: ch(1) });
+                line.net.advance(SEC * 3);
+            }
+            up
+        };
+        assert!(taken("DL1OWN"));
+        only(Vec::new());
+        assert!(!taken("DL1OWN"));
+        assert!(taken("DL1OWN DB0NOD"));
+        // the settings of the program change nothing in that
+        let my_calls = vec![MyCall::new("DL1OWN", &[0, 1])];
+        line.node
+            .send(Command::Settings { settings: Settings { my_calls, ..Settings::default() } });
+        line.net.settle();
+        assert!(!taken("DL1OWN-1"));
+        // the node does not work there, or is gone
+        only(vec![node_id(&line, 1)]);
+        assert!(taken("DL1OWN-1"));
+        only(Vec::new());
+        assert!(!taken("DL1OWN"));
+        line.node.send(Command::RemovePort { port: NODE });
+        line.net.settle();
+        assert!(taken("DL1OWN"));
     }
 }

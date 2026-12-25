@@ -42,6 +42,11 @@ impl PortInfo {
     pub fn is_in(&self, list: &[String]) -> bool {
         list.contains(&self.id) || list.contains(&self.node_id())
     }
+
+    /// Whether the port is for the node with these settings alone, not for the program.
+    pub fn is_node_only(&self, node: &config::NodeSettings) -> bool {
+        self.is_in(&node.only_ports) && !self.is_in(&node.ports_off)
+    }
 }
 
 /// Why a port could not be opened or has failed; its text is the error status.

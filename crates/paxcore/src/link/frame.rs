@@ -27,6 +27,8 @@ pub(crate) struct FrameLayer {
     waiting: bool,
     /// Another port has the transmitter: frames wait in `kept`.
     held: bool,
+    /// The port is for the node alone: no connects to the program's calls.
+    node_only: bool,
     kept: Vec<Vec<u8>>,
     /// The bytes handed to the transport, for who shares the transmitter.
     pub sent: usize,
@@ -91,6 +93,7 @@ impl FrameLayer {
             dama: false,
             waiting: false,
             held: false,
+            node_only: false,
             kept: Vec::new(),
             sent: 0,
         }
@@ -112,7 +115,9 @@ impl FrameLayer {
         let node = self.engine.node_calls().to_vec();
         let master = self.engine.is_dama_master();
         let compression = self.engine.compression().map(<[_]>::to_vec);
+        let node_only = self.node_only;
         *self = FrameLayer::new(params, settings);
+        self.set_node_only(node_only, settings);
         self.engine.set_node_calls(&node);
         self.engine.set_dama_master(master);
         if let Some(c) = compression {
@@ -122,6 +127,20 @@ impl FrameLayer {
         if dama && let Some(t) = &mut self.transport {
             t.set_dama(false);
         }
+    }
+
+    /// The port is for the node alone, or no longer: whether the program's calls take connects
+    /// here. Links that are up stay.
+    pub fn set_node_only(&mut self, on: bool, settings: &Settings) {
+        if self.node_only != on {
+            self.node_only = on;
+            self.set_own_calls(settings);
+        }
+    }
+
+    fn set_own_calls(&mut self, settings: &Settings) {
+        let calls = if self.node_only { Vec::new() } else { own_calls(&settings.my_calls) };
+        self.engine.set_own_calls(&calls);
     }
 
     /// The transport waits for the channel with frames of the engine, or no longer.
@@ -236,7 +255,7 @@ impl FrameLayer {
 
 impl LinkLayer for FrameLayer {
     fn apply_settings(&mut self, _old: &Settings, new: &Settings) {
-        self.engine.set_own_calls(&own_calls(&new.my_calls));
+        self.set_own_calls(new);
     }
 
     fn connect(

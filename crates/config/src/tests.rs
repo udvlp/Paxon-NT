@@ -1064,11 +1064,18 @@ fn node_settings_for_the_net() {
     n.find_ports = vec!["KISSCOM3".into()];
     n.netrom_ports = vec!["AXUDP10093".into()];
     n.dama_ports = vec!["KISSCOM3".into()];
+    n.only_ports = vec!["KISSCOM3".into(), " ".into()];
+    n.port_numbers = vec!["3 KISSCOM3".into(), "".into(), "100 X".into(), "x Y".into()];
     // too short a password lets nobody in, but stays to be seen
     n.sysop_password = "x".repeat(19);
     n.normalize();
     assert_eq!((n.nodes_minutes, n.links.len(), n.shared.len()), (24 * 60, 2, 1));
     assert_eq!((n.sysop(), n.sysop_password.len()), (None, 19));
+    assert_eq!(n.only_ports.len(), 1);
+    assert_eq!(n.numbered_ports().collect::<Vec<_>>(), [(3, "KISSCOM3")]);
+    // a name with a space in it, and a number that another had
+    n.set_port_number("AXUDP10093 Nord", 3);
+    assert_eq!((n.port_number("AXUDP10093 Nord"), n.port_number("KISSCOM3")), (Some(3), None));
     n.sysop_password = "ä".repeat(300);
     n.normalize();
     assert_eq!(n.sysop().map(|p| p.chars().count()), Some(200));
@@ -1076,6 +1083,14 @@ fn node_settings_for_the_net() {
     c.devices.push(Device::new(DeviceKind::Node(n)));
     let back = Config::from_toml(&c.to_toml().unwrap()).unwrap();
     assert_eq!(back.devices, c.devices);
+    // it runs with a callsign and switched on only
+    assert!(!c.runs_paxnet());
+    if let DeviceKind::Node(n) = &mut c.devices[0].kind {
+        n.call = "DB0ABC".into();
+    }
+    assert!(c.runs_paxnet());
+    c.devices[0].disabled = true;
+    assert!(!c.runs_paxnet());
 }
 
 #[test]

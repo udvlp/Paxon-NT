@@ -35,6 +35,12 @@ fn set(r: &mut Rig, w: FormId, name: &str, text: &str) {
     crate::controls::set_text(r.root(w), name, text);
 }
 
+/// A callsign, and PaxNet is to run.
+fn switch_on(r: &mut Rig, w: FormId) {
+    set(r, w, node::CALL, "DB0ABC");
+    crate::controls::set_checked(r.root(w), node::RUNNING, true);
+}
+
 /// The settings of the node and whether it is switched on; the last of the devices.
 fn node_of(r: &Rig) -> (NodeSettings, bool) {
     let d = r.app.config.devices.last().unwrap();
@@ -75,7 +81,18 @@ fn paxnet_is_switched_on_and_off() {
     let w = open(&mut r);
     assert!(!r.h.is_modal(w));
     assert_eq!(open(&mut r), w);
-    assert_eq!(crate::controls::checked(r.root(w), node::RUNNING), Some(true));
+    // it is off until the user switches it on, also with a callsign
+    assert_eq!(crate::controls::checked(r.root(w), node::RUNNING), Some(false));
+    set(&mut r, w, node::CALL, "db0abc");
+    r.press(w, node::OK);
+    assert_eq!((node_of(&r).0.call.as_str(), node_of(&r).1), ("DB0ABC", false));
+    assert_eq!(ports(&r), Vec::<String>::new());
+    assert!(!view(&mut r) && !r.app.config.runs_paxnet());
+    r.app.config.devices.truncate(1);
+    r.app.model.ports.devices.truncate(1);
+    r.app.model.ports.next = PortId(1);
+    let w = open(&mut r);
+    crate::controls::set_checked(r.root(w), node::RUNNING, true);
     assert_eq!(caption(r.root(w), node::STATUS), "Deaktiviert");
     assert_eq!(r.root(w).find_list(node::PORTS).unwrap().rows.len(), 1);
     // no callsign: it says so and stays
@@ -131,7 +148,7 @@ fn paxnet_leaves_the_other_devices_alone() {
     let mut r = rig(&fonts, vec![axudp("Nord", 10093), axudp("Ost", 10094)]);
     state(&mut r, 0, paxcore::DeviceStatus::Error);
     let w = open(&mut r);
-    set(&mut r, w, node::CALL, "DB0ABC");
+    switch_on(&mut r, w);
     r.press(w, node::OK);
     assert_eq!(ports(&r), ["+2"]);
 }
@@ -163,7 +180,7 @@ fn paxnet_beside_the_open_settings() {
     };
     rename(&mut r, "West");
     let w = open(&mut r);
-    set(&mut r, w, node::CALL, "DB0ABC");
+    switch_on(&mut r, w);
     crate::controls::set_checked(r.root(w), node::USERS, false);
     r.event(w, AppEvent::Control(Event::Click(node::USERS.into())));
     r.press(w, node::OK);
@@ -223,4 +240,106 @@ fn paxnet_needs_a_core_that_knows_it() {
     assert_eq!(r.action(main_win::NODE_SETTINGS, "Enabled"), Some(false));
     r.menu(main_win::NODE_SETTINGS_ITEM);
     assert!(r.h.find(node::FORM).is_none());
+}
+
+fn number(r: &mut Rig, w: FormId, row: usize, number: &str) {
+    widgets::lists::select_row(r.root(w).find_list_mut(node::PORTS).unwrap(), Some(row));
+    r.event(w, AppEvent::Control(Event::Change(node::PORTS.into())));
+    set(r, w, node::NUMBER, number);
+    r.event(w, AppEvent::Control(Event::Change(node::NUMBER.into())));
+}
+
+/// The numbers of the ports: one twice is not taken; the lines that name a port follow a
+/// change, and the numbers stay with their channels when devices change places or go.
+#[test]
+fn the_ports_of_paxnet_have_numbers() {
+    let fonts = crate::resources::fonts();
+    let mut r = rig(&fonts, vec![axudp("Nord", 10093), axudp("Ost", 10094)]);
+    let w = open(&mut r);
+    switch_on(&mut r, w);
+    set(&mut r, w, node::LINKS, "1 DB0XYZ");
+    number(&mut r, w, 1, "0");
+    r.press(w, node::OK);
+    let m = r.form(msg_box::FORM);
+    let text = i18n::tr!(i18n::device::NODE_PORT_NUMBER, 99);
+    assert_eq!(caption(r.root(m), msg_box::MESSAGE), text);
+    r.close(m, DialogResult::Ok);
+    number(&mut r, w, 1, "12");
+    r.press(w, node::OK);
+    assert!(r.h.find(node::FORM).is_none());
+    let n = node_of(&r).0;
+    assert_eq!(n.port_numbers, ["0 AXUDP10093 Nord", "12 AXUDP10094 Ost"]);
+    assert_eq!(n.links, ["12 DB0XYZ"]);
+
+    // the first device goes: the other keeps its number, a new one gets a free one
+    let main = r.main;
+    for port in 0..3 {
+        state(&mut r, port, paxcore::DeviceStatus::Ready);
+    }
+    ports(&r);
+    r.click(main, main_win::PORTS_ITEM);
+    let s = r.form(settings::FORM);
+    widgets::lists::select_row(r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap(), Some(0));
+    r.click(s, dev::REMOVE);
+    r.close(r.form(msg_box::FORM), DialogResult::Yes);
+    r.press(s, settings::OK);
+    let w = open(&mut r);
+    let rows = &r.root(w).find_list(node::PORTS).unwrap().rows;
+    assert_eq!(rows.iter().map(|r| r.cells[0].as_str()).collect::<Vec<_>>(), ["12"]);
+}
+
+/// Settings of before have no numbers: the ports keep those of their places, also when devices
+/// change places; the core is told.
+#[test]
+fn the_ports_of_paxnet_keep_their_numbers() {
+    let fonts = crate::resources::fonts();
+    let n = NodeSettings { call: "DB0ABC".into(), ..Default::default() };
+    let node_device = Device::new(DeviceKind::Node(n));
+    let mut r = rig(&fonts, vec![axudp("Nord", 10093), axudp("Ost", 10094), node_device]);
+    let main = r.main;
+    for port in 0..3 {
+        state(&mut r, port, paxcore::DeviceStatus::Ready);
+    }
+    r.click(main, main_win::PORTS_ITEM);
+    let s = r.form(settings::FORM);
+    widgets::lists::select_row(r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap(), Some(0));
+    r.click(s, dev::DOWN);
+    ports(&r);
+    r.press(s, settings::OK);
+    assert_eq!(ports(&r), ["+2"]);
+    assert_eq!(node_of(&r).0.port_numbers, ["0 AXUDP10093 Nord", "1 AXUDP10094 Ost"]);
+    assert_eq!(r.app.model.ports.devices, [PortId(1), PortId(0), PortId(2)]);
+}
+
+/// A channel for PaxNet alone is not offered for connects of the program, as long as PaxNet
+/// runs and works on it.
+#[test]
+fn a_channel_for_paxnet_alone() {
+    let fonts = crate::resources::fonts();
+    let mut r = rig(&fonts, vec![axudp("Nord", 10093), axudp("Ost", 10094)]);
+    for (port, name) in [(0, "AXUDP Nord"), (1, "AXUDP Ost")] {
+        let info = paxcore::PortInfo {
+            name: name.into(),
+            id: format!("AXUDP{}", 10093 + port),
+            ready_text: String::new(),
+        };
+        let status = paxcore::DeviceStatus::Ready;
+        let port = PortId(port);
+        r.core(CoreEvent::PortStatus { port, status, detail: String::new(), info: Some(info) });
+    }
+    let offered = |r: &Rig| -> Vec<String> {
+        r.app.own_channels(r.app.radio_channels()).into_iter().map(|c| c.name).collect()
+    };
+    assert_eq!(offered(&r), ["AXUDP Nord", "AXUDP Ost"]);
+    let w = open(&mut r);
+    switch_on(&mut r, w);
+    crate::controls::set_checked(r.root(w), node::ONLY, true);
+    r.event(w, AppEvent::Control(Event::Click(node::ONLY.into())));
+    r.press(w, node::OK);
+    assert_eq!(node_of(&r).0.only_ports, ["AXUDP10093 Nord"]);
+    assert_eq!(offered(&r), ["AXUDP Ost"]);
+    // the monitor has it still
+    assert_eq!(r.app.radio_channels().len(), 2);
+    r.app.config.devices[2].disabled = true;
+    assert_eq!(offered(&r).len(), 2);
 }

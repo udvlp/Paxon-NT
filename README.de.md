@@ -179,8 +179,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
   deren Rufzeichen erreichen; ausprobiert ist das bisher mit (X)NET 1.39, LinBPQ und FlexNet32
   über AXUDP. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
-  und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Du
-  selbst besuchst ihn über den Kanal „PaxNet“ im Connect-Dialog; Ansicht › PaxNet zeigt seine
+  und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Jeder
+  Port hat eine frei wählbare Nummer, für PaxNet und den Monitor dieselbe, und ein Kanal kann nur
+  für PaxNet da sein, nicht für Paxon. PaxNet ist aus, bis du es dort einschaltest; solange es
+  läuft, läuft Paxon auch ohne Fenster weiter. Du selbst besuchst ihn über den Kanal „PaxNet“ im
+  Connect-Dialog; Ansicht › PaxNet zeigt seine
   Nachbarn, Ziele und Verbindungen. Einer je Core; ein Core auf einem anderen Rechner
   braucht ebenfalls eine Version, die ihn kennt.
 * **Soundmodem** (neu): die Soundkarte als Modem,

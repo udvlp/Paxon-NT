@@ -1511,6 +1511,13 @@ fn closing_with_connections_asks_first() {
     r.connect(1, "DB0ABC");
     close(&mut r);
     assert!(!open(&r) && r.h.find(main_win::FORM).is_none());
+    // PaxNet keeps it running as well
+    let node = config::NodeSettings { call: "DB0ABC".into(), ..Default::default() };
+    let devices = vec![config::Device::new(config::DeviceKind::Node(node))];
+    let mut r = Rig::with(&fonts, config::Config { devices, ..Default::default() }, None);
+    r.connect(1, "DB0ABC");
+    close(&mut r);
+    assert!(!open(&r) && r.h.find(main_win::FORM).is_none());
     let mut r = Rig::new(&fonts);
     r.core.link.lock().unwrap().as_mut().unwrap().local = false;
     r.connect(1, "DB0ABC");

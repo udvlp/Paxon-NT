@@ -258,7 +258,7 @@ impl App {
                 last.text = b.text.clone();
             }
         }
-        let radio = self.air_channels();
+        let radio = self.own_channels(self.air_channels());
         let names: Vec<&str> = radio.iter().map(|r| r.name.as_str()).collect();
         let index = radio.iter().position(|r| r.id == last.port);
         let index = index.or((!radio.is_empty()).then_some(0));

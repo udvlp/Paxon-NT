@@ -180,6 +180,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::SOUND_CHANNELS.into());
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
+    knows.push(paxcore::knows::NODE_PORTS.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
@@ -844,6 +845,11 @@ impl CoreLink for RemoteLink {
     fn greets_away(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::AWAY_GREETING))
+    }
+
+    fn numbers_ports(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_PORTS))
     }
 
     fn sends_yapp(&self) -> bool {

@@ -32,8 +32,10 @@ pub(super) struct NodeWindow {
 
 impl NodeWindow {
     /// Puts the settings and the node's state into the window.
-    fn show(&self, form: &mut Control) {
-        node_form::show(form, &self.settings, &self.page.node_channels());
+    fn show(&mut self, form: &mut Control) {
+        self.page.number_ports(&mut self.settings);
+        let numbers = self.page.numbers_ports();
+        node_form::show(form, &self.settings, &self.page.node_channels(), numbers);
         set_caption(form, node::STATUS, &self.page.node_status());
     }
 }
@@ -42,12 +44,21 @@ impl Dialog for NodeWindow {
     fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
         match event {
             Event::Change(n) if n == node::PORTS => node_form::channel_changed(cx.root()),
+            Event::Change(n) if n == node::NUMBER => node_form::number_changed(cx.root()),
+            Event::Exit(n) if n == node::NUMBER => node_form::take_numbers(cx.root()),
             Event::Click(n) if n == node::OK => {
+                if !node_form::numbers_fit(cx.root()) {
+                    let text = i18n::tr!(i18n::device::NODE_PORT_NUMBER, config::NODE_MAX_PORT);
+                    self.ask_for(app, forms, cx, (node::CHANNELS_PAGE, node::NUMBER), &text);
+                    return Flow::Continue;
+                }
+                node_form::take_numbers(cx.root());
                 let on = checked(cx.root(), node::RUNNING).unwrap_or(false);
                 node_form::read(&mut self.settings, cx.root());
                 // without a callsign of its own it would not run
                 if on && self.settings.calls().is_empty() {
-                    self.ask_call(app, forms, cx);
+                    let text = i18n::device::NODE_NO_CALL.text();
+                    self.ask_for(app, forms, cx, (node::NODE_PAGE, node::CALL), text);
                     return Flow::Continue;
                 }
                 app.put_node(cx, self.settings.clone(), on);
@@ -63,24 +74,30 @@ impl Dialog for NodeWindow {
 }
 
 impl NodeWindow {
-    /// Says that the callsign is missing; its field has the focus.
-    fn ask_call(&self, app: &mut App, forms: &Forms, cx: &mut Context) {
+    /// Says what is missing; its field, on the page before it, has the focus.
+    fn ask_for(
+        &self,
+        app: &mut App,
+        forms: &Forms,
+        cx: &mut Context,
+        (page, field): (&str, &str),
+        text: &str,
+    ) {
         let fonts = cx.fonts();
         let root = cx.root();
         if let Some(pages) = root.find_mut(node::PAGES) {
-            pages.set_active_page(node::NODE_PAGE);
+            pages.set_active_page(page);
         }
         root.layout(fonts);
         let form = cx.form();
-        cx.set_focus(form, node::CALL);
-        let text = i18n::device::NODE_NO_CALL.text();
+        cx.set_focus(form, field);
         app.ask(forms, cx, "PaxNet", text, &[Button::Ok], no_answer);
     }
 }
 
 impl App {
-    /// Tools › PaxNet: the window with the settings of the node. One that has none yet is to run
-    /// with those entered now.
+    /// Tools › PaxNet: the window with the settings of the node. It runs only once the user
+    /// switches it on there.
     pub(super) fn open_node_settings(&mut self, forms: &Forms, cx: &mut Context) {
         // open already: it comes to the front
         if let Some((id, _)) = self.dialogs.find_mut::<NodeWindow>() {
@@ -99,8 +116,8 @@ impl App {
         };
         let page = self.device_page();
         let (settings, on) =
-            page.node().map_or((NodeSettings::default(), true), |(n, on)| (n.clone(), on));
-        let w = NodeWindow { page, settings };
+            page.node().map_or((NodeSettings::default(), false), |(n, on)| (n.clone(), on));
+        let mut w = NodeWindow { page, settings };
         w.show(&mut form);
         set_checked(&mut form, node::RUNNING, on);
         // whose settings: those of a core on another computer say so
@@ -146,6 +163,7 @@ impl App {
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };
         let Some(w) = self.dialogs.get_mut::<NodeWindow>(id) else { return };
+        node_form::take_numbers(root);
         node_form::read(&mut w.settings, root);
         page.follow_channels(&mut w.settings, &w.page);
         w.page = page;

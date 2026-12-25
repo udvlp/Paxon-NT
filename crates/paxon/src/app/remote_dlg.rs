@@ -51,6 +51,8 @@ struct RemoteDialog {
     remote: Option<String>,
     /// That core runs as a service: nothing to choose here.
     remote_service: bool,
+    /// PaxNet is switched on: the core goes on without a window.
+    paxnet: bool,
     /// The computer's service may be chosen: the window has the default settings, which it
     /// takes over.
     system_allowed: bool,
@@ -292,6 +294,7 @@ impl RemoteDialog {
         let data = paxon_core::service::system_data().to_string_lossy().into_owned();
         let mut parts: Vec<String> = Vec::new();
         match to {
+            Some(Running::Window) if self.paxnet => parts.push(t::RUN_WINDOW_PAXNET.text().into()),
             Some(Running::Window) => parts.push(t::RUN_WINDOW_NOTE.text().into()),
             Some(Running::Background) => parts.push(t::RUN_BACKGROUND_NOTE.text().into()),
             Some(Running::User) if self.running == Running::User => {
@@ -556,6 +559,7 @@ impl App {
             running,
             remote,
             remote_service,
+            paxnet: self.config.runs_paxnet(),
             system_allowed,
         };
         dialog.update(&mut d);

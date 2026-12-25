@@ -2,7 +2,7 @@
 //! history, and the connect it asks the core for.
 
 use crate::setup;
-use paxcore::{ChannelNo, Command};
+use paxcore::{ChannelNo, Command, NODE_RADIO_ID};
 use widgets::Control;
 use widgets::input::{Event, Key, Mods};
 use widgets::lists::{self, Row};
@@ -100,7 +100,27 @@ impl App {
     /// inside the core.
     pub(super) fn air_channels(&self) -> Vec<RadioChannel> {
         let mut channels = self.radio_channels();
-        channels.retain(|c| c.id != paxcore::NODE_RADIO_ID);
+        channels.retain(|c| c.id != NODE_RADIO_ID);
+        channels
+    }
+
+    /// Whether `port` is for PaxNet alone, as its settings say.
+    fn is_node_only(&self, port: paxcore::PortId) -> bool {
+        let Some(info) = self
+            .model
+            .ports
+            .device_index(port)
+            .and_then(|i| crate::setup::device_spec(&self.config.devices.get(i)?.kind))
+            .map(|s| s.info())
+        else {
+            return false;
+        };
+        self.config.running_paxnet().is_some_and(|n| info.is_node_only(n))
+    }
+
+    /// Those of `channels` that are for the program, too, not for PaxNet alone.
+    pub(super) fn own_channels(&self, mut channels: Vec<RadioChannel>) -> Vec<RadioChannel> {
+        channels.retain(|c| !self.is_node_only(c.port));
         channels
     }
 
@@ -187,11 +207,15 @@ impl App {
                 c.set_text(&t.path);
             }
         }
-        let radio = self.radio_channels();
+        let radio = self.own_channels(self.radio_channels());
+        let node_only = target.is_some_and(|t| self.is_node_only(t.port));
         if let Some(lv) = dialog.find_list_mut(connect::PORTS) {
             lv.rows = radio.iter().map(|r| Row::new([r.name.clone()])).collect();
             let first = match target {
-                Some(t) => t.channel(&radio),
+                // (one that PaxNet alone has heard is reached through it)
+                Some(t) => t
+                    .channel(&radio)
+                    .or_else(|| radio.iter().position(|r| node_only && r.id == NODE_RADIO_ID)),
                 None => stations.first().and_then(|s| radio.iter().position(|r| r.id == s.port)),
             };
             lists::select_row(lv, if radio.is_empty() { None } else { Some(first.unwrap_or(0)) });

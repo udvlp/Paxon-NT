@@ -164,7 +164,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   (NODES broadcasts, INP3), so that stations reach far destinations by their callsign alone; so
   far it was tried with (X)NET 1.39, LinBPQ and FlexNet32 over AXUDP. It can be DAMA master on a port,
   ports on one transmitter take turns, and a sysop may log in from outside with a password that
-  never goes over the air. You visit it yourself through the channel "PaxNet" of the connect
+  never goes over the air. Each port has a number of its own, for PaxNet and the monitor alike, and
+  a channel can be for PaxNet only, not for Paxon. It is off until you switch it on there; while it
+  runs, Paxon goes on without a window. You visit it yourself through the channel "PaxNet" of the
+  connect
   dialog; View › PaxNet lists its neighbours, destinations and connections. One per core; a
   core on another computer needs a version that has it as well.
 * **Soundmodem** (new): the sound card as the modem, with no other

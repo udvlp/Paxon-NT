@@ -87,7 +87,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   with a shared file lock), `folder` (`paxon-folder.lock`: one core per data folder), `clients`
   (`<stem>-clients.toml`, `--add-client`/`--remove-client`/`--clients`). Options
   `--config`, `--listen`, `--foreground`, `--with-clients` (started by the window: ends after
-  its last client unless `general.core_keep_running`); its log is `paxon-core.log`;
+  its last client unless `general.core_keep_running` or PaxNet runs); its log is `paxon-core.log`;
   `running` (`--close-running`, `--start-again`: the Windows setup ends the windows and cores
   of its folder as the end of the session does and starts them again as the user);
   `service` (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`,

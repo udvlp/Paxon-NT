@@ -479,6 +479,8 @@ fn commands() -> Vec<Command> {
                 dama_ports: vec!["KISSCOM4".into()],
                 shared: vec!["1 2".into()],
                 search: vec!["1 DB0DIG".into()],
+                port_numbers: vec!["2 KISSCOM4".into()],
+                only_ports: vec!["KISSCOM4".into()],
                 sysop_password: "0123456789abcdefghijklmn".into(),
                 ..Default::default()
             }),

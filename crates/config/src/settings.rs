@@ -998,6 +998,8 @@ impl Default for AgwpeSettings {
 
 /// Lines of a list of [`NodeSettings`] at most.
 const NODE_MAX_LINES: usize = 200;
+/// The highest number of a port of PaxNet.
+pub const NODE_MAX_PORT: u32 = 99;
 /// Characters of a text of [`NodeSettings`] at most.
 const NODE_MAX_TEXT: usize = 8000;
 /// The smallest and largest [`NodeSettings::horizon`].
@@ -1063,6 +1065,13 @@ pub struct NodeSettings {
     pub shared: Vec<String>,
     /// Ways FIND asks on: `port [digipeaters]`
     pub search: Vec<String>,
+    /// The numbers of the ports, for users, in the lines of these settings and in the monitor:
+    /// "3 KISSCOM3" (named as in [`Self::ports_off`]); one that is not here has that of its
+    /// place among the devices
+    pub port_numbers: Vec<String>,
+    /// The ports that are for the node alone: the program takes no connects there and does not
+    /// offer them for its own, default none
+    pub only_ports: Vec<String>,
     /// Password of the sysop; empty, or shorter than [`NODE_MIN_PASSWORD`]: no sysop from
     /// outside ([`NodeSettings::sysop`])
     pub sysop_password: String,
@@ -1093,6 +1102,8 @@ impl Default for NodeSettings {
             dama_ports: Vec::new(),
             shared: Vec::new(),
             search: Vec::new(),
+            port_numbers: Vec::new(),
+            only_ports: Vec::new(),
             sysop_password: String::new(),
         }
     }
@@ -1122,6 +1133,8 @@ impl NodeSettings {
             &mut self.find_ports,
             &mut self.netrom_ports,
             &mut self.dama_ports,
+            &mut self.port_numbers,
+            &mut self.only_ports,
         ] {
             lines.retain(|l| !l.trim().is_empty());
             lines.truncate(NODE_MAX_LINES);
@@ -1136,6 +1149,30 @@ impl NodeSettings {
                 text.truncate(i);
             }
         }
+    }
+
+    /// The numbers of [`Self::port_numbers`] with the ports they are for.
+    pub fn numbered_ports(&self) -> impl Iterator<Item = (u32, &str)> {
+        self.port_numbers.iter().filter_map(|l| {
+            let (number, port) = l.trim().split_once(' ')?;
+            Some((number.parse().ok().filter(|n| *n <= NODE_MAX_PORT)?, port.trim()))
+        })
+    }
+
+    /// The number set for the port.
+    pub fn port_number(&self, port: &str) -> Option<u32> {
+        self.numbered_ports().find(|(_, p)| *p == port).map(|(n, _)| n)
+    }
+
+    /// Sets the number of the port; no other keeps it.
+    pub fn set_port_number(&mut self, port: &str, number: u32) {
+        if self.port_number(port) == Some(number) {
+            return;
+        }
+        let others = self.numbered_ports().filter(|(n, p)| *n != number && *p != port);
+        let mut lines: Vec<String> = others.map(|(n, p)| format!("{n} {p}")).collect();
+        lines.push(format!("{number} {port}"));
+        self.port_numbers = lines;
     }
 
     /// The password the sysop logs in with from outside; None: nobody does.
@@ -1725,6 +1762,19 @@ impl Config {
     /// Whether the system shows a notification of `event`.
     pub fn notifies(&self, event: SoundEvent) -> bool {
         self.notifications.get(&event).copied().unwrap_or(false)
+    }
+
+    /// Whether PaxNet is switched on: its core goes on without a window.
+    pub fn runs_paxnet(&self) -> bool {
+        self.running_paxnet().is_some()
+    }
+
+    /// The settings of PaxNet while it is switched on.
+    pub fn running_paxnet(&self) -> Option<&NodeSettings> {
+        self.devices.iter().filter(|d| !d.disabled).find_map(|d| match &d.kind {
+            DeviceKind::Node(n) if !n.calls().is_empty() => Some(n),
+            _ => None,
+        })
     }
 
     /// Brings every value into its range, as Paxon does when it reads them.

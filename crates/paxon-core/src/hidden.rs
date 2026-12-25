@@ -7,12 +7,14 @@
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
 //! and passes over; the core puts them back as well ([`device_settings_back`]), and so the CI-V
 //! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
-//! the filter of the monitor ([`MONITOR_FILTER`]) and the greeting without a window
-//! ([`AWAY_GREETING`]).
+//! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
+//! ([`AWAY_GREETING`]) and the numbers of the ports of PaxNet with those for it alone
+//! ([`NODE_PORTS`]).
 
-use config::{Config, DeviceKind, KissChecksum, PttMethod, SoundmodemSettings};
+use config::{Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings};
 use paxcore::knows::{
-    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, SOUND_CHANNELS, device_known_by,
+    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_PORTS, SOUND_CHANNELS,
+    device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -79,12 +81,12 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
-    [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS].iter().all(|k| knows.contains(*k))
+    [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS].iter().all(|k| knows.contains(*k))
 }
 
 /// Gives `device` of a client that knows `knows` the settings that client does not know, from
-/// the settings `now`: [`kiss_settings_back`], and those of a soundmodem. Whether there were
-/// any. `used` are the places of the soundmodems of `now` that others have already taken theirs
+/// the settings `now`: [`kiss_settings_back`], those of PaxNet and of a soundmodem. Whether
+/// there were any. `used` are the places of the soundmodems of `now` that others have already taken theirs
 /// from; that of this one is added.
 pub fn device_settings_back(
     now: &Config,
@@ -92,6 +94,9 @@ pub fn device_settings_back(
     used: &mut Vec<usize>,
     knows: &Knows,
 ) -> bool {
+    if let DeviceKind::Node(n) = device {
+        return !knows.contains(NODE_PORTS) && node_settings_back(now, n);
+    }
     let DeviceKind::Soundmodem(s) = device else { return kiss_settings_back(now, device, knows) };
     let Some((place, same)) = same_soundmodem(now, s, used) else { return false };
     used.push(place);
@@ -106,6 +111,19 @@ pub fn device_settings_back(
         s.number = same.number;
     }
     *s != before
+}
+
+/// Gives PaxNet the numbers of its ports and the ports for it alone (one node per core).
+fn node_settings_back(now: &Config, node: &mut NodeSettings) -> bool {
+    let same = now.devices.iter().find_map(|d| match &d.kind {
+        DeviceKind::Node(o) => Some(o),
+        _ => None,
+    });
+    let Some(o) = same else { return false };
+    let before = node.clone();
+    node.port_numbers = o.port_numbers.clone();
+    node.only_ports = o.only_ports.clone();
+    *node != before
 }
 
 /// The soundmodem of `now` that `s` most likely was, with its place: on the same sound cards,
@@ -320,6 +338,31 @@ mod tests {
             let numbers = Some(ports(&[7, 9, 8]));
             assert_eq!(numbers_back(&now, &numbers, ports(theirs), &old), ports(all));
         }
+    }
+
+    /// A window that knows PaxNet, but not the numbers of its ports: they stay, for the file
+    /// and for the node that takes its settings.
+    #[test]
+    fn an_older_window_does_not_clear_the_numbers_of_the_ports() {
+        let node = |call: &str, new: bool| {
+            let mut n = config::NodeSettings { call: call.into(), ..Default::default() };
+            if new {
+                n.port_numbers = vec!["3 KISSCOM3".into()];
+                n.only_ports = vec!["KISSCOM3".into()];
+            }
+            Device::new(DeviceKind::Node(n))
+        };
+        let now = text(vec![axudp("a"), node("DB0AAA", true)]);
+        let mut knows: Knows = [paxcore::knows::DEVICES[1].to_string()].into();
+        let theirs = text(vec![axudp("a"), node("DB0BBB", false)]);
+        let kept = text(vec![axudp("a"), node("DB0BBB", true)]);
+        assert_eq!(settings_back(&now, theirs.clone(), &knows), kept);
+        let mut device = node("DB0BBB", false).kind;
+        assert!(device_settings_back(&read(&now).unwrap(), &mut device, &mut vec![], &knows));
+        assert_eq!(device, node("DB0BBB", true).kind);
+        // one that knows them can clear them
+        knows.insert(NODE_PORTS.into());
+        assert_eq!(settings_back(&now, theirs.clone(), &knows), theirs);
     }
 
     /// An older window changes the TX delay of a KISS TNC: what it does not know of it stays,

@@ -1041,6 +1041,17 @@ export interface NodeSettings {
 	/** Ways FIND asks on: `port [digipeaters]` */
 	search?: string[];
 	/**
+	 * The numbers of the ports, for users, in the lines of these settings and in the monitor:
+	 * "3 KISSCOM3" (named as in `Self::ports_off`); one that is not here has that of its
+	 * place among the devices
+	 */
+	port_numbers?: string[];
+	/**
+	 * The ports that are for the node alone: the program takes no connects there and does not
+	 * offer them for its own, default none
+	 */
+	only_ports?: string[];
+	/**
 	 * Password of the sysop; empty, or shorter than `NODE_MIN_PASSWORD`: no sysop from
 	 * outside (`NodeSettings::sysop`)
 	 */

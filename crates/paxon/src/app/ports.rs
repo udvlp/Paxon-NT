@@ -72,6 +72,7 @@ impl Ports {
             views: self.devices.iter().map(|&p| (p, self.view(p))).collect(),
             hardware: self.hardware.clone(),
             unknown: DeviceClass::unknown_to(core),
+            numbers_ports: core.numbers_ports(),
         }
     }
 

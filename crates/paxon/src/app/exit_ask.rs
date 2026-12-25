@@ -1,5 +1,6 @@
 //! Closing the main window with connections up, when the core ends with the window (the core
-//! of this computer's settings started by the window, not kept running by its settings): the
+//! of this computer's settings started by the window, not kept running by its settings or by
+//! PaxNet): the
 //! program asks whether the core is to go on running in the background
 //! ([`Command::KeepRunning`]) or to end, which keeps the links in information transfer for the
 //! next start as long as the other stations wait. "Do not ask again" with the background sets
@@ -61,7 +62,8 @@ impl App {
     /// open until it is answered).
     pub(super) fn ask_at_exit(&mut self, forms: &Forms, cx: &mut Context) -> bool {
         let g = &self.config.general;
-        if self.exit_answered || !g.ask_at_exit || g.core_keep_running {
+        let keeps = g.core_keep_running || self.config.runs_paxnet();
+        if self.exit_answered || !g.ask_at_exit || keeps {
             return false;
         }
         if !self.core.may_end_with_window() {

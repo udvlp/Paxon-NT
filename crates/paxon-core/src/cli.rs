@@ -15,8 +15,8 @@
 //! next to the settings with a key for the local clients. Other clients need a key of their
 //! own (`--add-client`). It ends when a client tells it to; then the links kept go into the
 //! settings. Started by the window (`--with-clients`), it also ends a few seconds after its
-//! last client has gone, unless the setting `general.core_keep_running` keeps it
-//! (`PAXON_CORE_LINGER_MS` shortens the wait for tests). As a service (`--service`, set up by
+//! last client has gone, unless the setting `general.core_keep_running` or PaxNet switched on
+//! ([`config::Config::runs_paxnet`]) keeps it (`PAXON_CORE_LINGER_MS` shortens the wait for tests). As a service (`--service`, set up by
 //! `--install-service`) see [`crate::service`]. `--apply-update FILE` is the update
 //! helper's ([`crate::upgrade`]), run as root or LocalSystem; `--install-update-helper`
 //! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
@@ -500,6 +500,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.extend(paxcore::knows::knows(paxcore::knows::DEVICES));
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
+    knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
     let name = crate::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
@@ -538,7 +539,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     if args.with_clients {
         let settings = path.clone();
         let keep = Arc::new(move || {
-            Config::load_core(&settings).is_ok_and(|c| c.general.core_keep_running)
+            let kept = |c: Config| c.general.core_keep_running || c.runs_paxnet();
+            Config::load_core(&settings).is_ok_and(kept)
         });
         let mut alone = Alone::new(keep);
         if let Some(ms) =
