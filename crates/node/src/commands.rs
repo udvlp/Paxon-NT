@@ -98,6 +98,7 @@ const MAX_QUESTIONS: usize = 100;
 const HELP: &str = "\
 Commands (may be shortened):\r\
 C [port:]call [digipeaters]  connect\r\
+C -ssid                      connect to this callsign with another SSID\r\
 CONVERS [channel]            talk to others, /quit ends it\r\
 DEST [pattern] [< call]      destinations of FlexNet\r\
 DEST call [*]                its costs and route; > call: route with costs\r\

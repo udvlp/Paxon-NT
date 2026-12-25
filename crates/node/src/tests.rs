@@ -501,6 +501,31 @@ fn onwards_from_the_prompt_and_back() {
     assert_eq!(a.last(), Some(&Action::Disconnect { link: far, after_data: true }));
 }
 
+/// "C -12" is the callsign of the node with this SSID: a station beside it, or behind one of its
+/// calls.
+#[test]
+fn an_ssid_alone_is_one_of_the_node() {
+    let mut b = Bed::new(config());
+    b.hear(NET, "DB0NOD-12", "");
+    let v = b.visitor();
+    for (line, to, path) in [
+        ("c -12\r", "DB0NOD-12", "DB0NOD*"),
+        ("c 2:-11\r", "DB0NOD-11", "DB0NOD*"),
+        ("c -11 2\r", "DB0NOD-11", "DB0NOD*"),
+        ("c -11 via db0tst\r", "DB0NOD-11", "DB0NOD* DB0TST"),
+    ] {
+        let (far, port, calls, over) = connect(&b.data(v, line));
+        assert_eq!((port, calls), (NET, format!("DG1FAZ-1>{to}")), "{line}");
+        assert_eq!(over, path, "{line}");
+        b.input(Input::Down { link: far, reason: Reason::Busy });
+    }
+
+    let mut b = with_mailbox("2 DB0NOD-2 LOCAL");
+    let v = b.visitor();
+    let (_, port, calls, _) = connect(&b.data(v, "c -2\r"));
+    assert_eq!((port, calls.as_str()), (NET, "DG1FAZ-1>DB0NOD-2"));
+}
+
 #[test]
 fn connects_from_the_prompt_that_fail() {
     let mut b = Bed::new(config());
@@ -514,6 +539,10 @@ fn connects_from_the_prompt_that_fail() {
         ("c db0tst-99", "*** invalid callsign or too many digis\r"),
         ("c 2:a b1 b2 b3 b4 b5 b6 b7", "*** too many digis\r"),
         ("c db0nod-1", "*** loop detected\r"),
+        ("c -1", "*** loop detected\r"),
+        ("c -9", "*** can't route\r"),
+        ("c -16", "*** invalid callsign or too many digis\r"),
+        ("c -", "*** invalid callsign or too many digis\r"),
         ("c dg1faz-1", "*** loop detected\r"),
         ("c 2:db0tst db0nod", "*** loop detected\r"),
     ] {

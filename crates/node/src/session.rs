@@ -199,7 +199,7 @@ impl Node {
         self.prompt(link);
     }
 
-    /// `C [port:]call [digipeaters]`. True: under way.
+    /// `C [port:]call [digipeaters]`, `C -ssid`. True: under way.
     fn connect_onwards(&mut self, now: Clock, link: LinkId, args: &[&str]) -> bool {
         let Some((peer, came, hop)) = self.links.get(&link).map(|l| (l.peer, l.port, l.hop)) else {
             return true;
@@ -217,6 +217,10 @@ impl Node {
         if path.trim().is_empty() {
             self.say(link, "*** C [port:]call [digipeaters]\r");
             return false;
+        }
+        // an SSID alone is one of the node's callsign, as with FlexNet
+        if let Some(node) = self.config.call().filter(|_| path.trim_start().starts_with('-')) {
+            path = format!("{}{}", node.call(), path.trim_start());
         }
         let alias = port.is_none().then(|| self.alias(path.trim())).flatten();
         let Some((to, via)) = alias.map(|c| (c, Vec::new())).or_else(|| ax25::parse_path(&path))
