@@ -11,7 +11,6 @@ publish.workspace = true
 [dependencies]
 paxon-base.workspace = true
 paxon-system.workspace = true
-i18n.workspace = true
 config.workspace = true
 paxcore.workspace = true
 proto.workspace = true
@@ -38,6 +37,7 @@ rqrr = "0.11"
 libc.workspace = true
 
 [dev-dependencies]
+i18n.workspace = true
 tempfile.workspace = true
 
 [lints]

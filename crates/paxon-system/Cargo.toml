@@ -15,7 +15,6 @@ config.workspace = true
 proto.workspace = true
 # the core updated from a client (upgrade.rs): the download of a release
 update.workspace = true
-jiff.workspace = true
 dirs.workspace = true
 
 [target.'cfg(unix)'.dependencies]
@@ -30,6 +29,8 @@ objc2-service-management = { version = "0.3.2", default-features = false, featur
 
 # the Windows service (service/windows.rs), the programs in the way of the setup (running.rs)
 [target.'cfg(windows)'.dependencies]
+# the times in the update helper's log (upgrade.rs)
+jiff.workspace = true
 windows-sys = { workspace = true, features = ["Wdk_System_Threading", "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Environment", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_System_Services", "Win32_System_Threading", "Win32_Security", "Win32_Security_Authorization", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
