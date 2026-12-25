@@ -403,7 +403,7 @@ fn session<D: Dialect>(
                 Err(RecvTimeoutError::Timeout) => ToClient::Heartbeat,
                 Err(RecvTimeoutError::Disconnected) => break,
             };
-            match sender.send(&m) {
+            match D::write(&m).and_then(|b| sender.send_bytes(&b)) {
                 Ok(()) => {}
                 // (nothing went: the connection goes on, CC-31)
                 Err(proto::Error::Encode(e)) => log::error(format_args!("event not sent: {e}")),
@@ -415,7 +415,7 @@ fn session<D: Dialect>(
         drop(writing);
     });
     loop {
-        match receiver.receive::<ToCore<D::Command>>() {
+        match receiver.receive_bytes().and_then(|b| D::read(&b)) {
             Ok(ToCore::Command { command }) => match D::command(command) {
                 Ok(command) => {
                     if tx.send(Msg::Command { id, command }).is_err() {

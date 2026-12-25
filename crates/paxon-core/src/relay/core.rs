@@ -19,7 +19,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxon_relay::protocol::{
-    CORE_PATH, FromRelay, Identity, SessionId, Ticket, TicketHash, ToRelay, decode, session_path,
+    CORE_PATH, FromRelay, Identity, SessionId, Ticket, TicketHash, ToRelay, session_path,
 };
 use tungstenite::protocol::Message;
 
@@ -28,7 +28,7 @@ use crate::server::ServerHandle;
 use paxon_base::log;
 use paxon_link::clients::Clients;
 use paxon_link::relay::client::{
-    answer, fits, io_text, open, pumped, send, unexpected, waiting, ws_text,
+    answer, fits, io_text, open, pumped, read_message, send, unexpected, waiting, ws_text,
 };
 use paxon_link::relay::key::{core_id, identity, identity_path};
 use paxon_link::transport::HANDSHAKE;
@@ -258,7 +258,7 @@ fn control(
             heard = Instant::now();
         }
         match read {
-            Ok(Message::Binary(b)) => match decode::<FromRelay>(&b) {
+            Ok(Message::Binary(b)) => match read_message(&b) {
                 Some(FromRelay::Incoming { session }) => {
                     let (url, server) = (url.to_string(), parts.server.clone());
                     let me = Identity::from_seed(me.seed());

@@ -16,6 +16,7 @@ use proto::wire::WriteMessage;
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
 use super::local::{self, END, wait_ended};
+use crate::messages;
 use crate::relay::client;
 use crate::transport::{self, Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport};
 use paxon_base::version;
@@ -352,7 +353,7 @@ fn writer_thread(
     let (tx, rx) = mpsc::channel::<ToCore<Command>>();
     thread::spawn(move || {
         for m in rx {
-            match sender.send(&m) {
+            match messages::write_command(&m).and_then(|b| sender.send_bytes(&b)) {
                 Ok(()) => {}
                 // (nothing went: the connection goes on, CC-31)
                 Err(proto::Error::Encode(_)) => {}
@@ -512,7 +513,7 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
     let mut again = false;
     loop {
         loop {
-            let m = receiver.receive::<ToClient<Event>>();
+            let m = receiver.receive_bytes().and_then(|b| messages::read_event(&b));
             match m {
                 Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
                     let mut r = shared.resume();

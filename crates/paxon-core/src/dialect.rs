@@ -16,6 +16,8 @@ use serde::de::DeserializeOwned;
 
 use paxcore::knows::Knows;
 use paxcore::{Command, Event};
+use paxon_link::messages;
+use proto::{ToClient, ToCore};
 
 /// The messages of one protocol version, as a client of it writes and reads them.
 pub trait Dialect {
@@ -32,6 +34,16 @@ pub trait Dialect {
     /// The core's event as the client's, for a client that names `knows` in its `Hello`; None:
     /// not for this client (its version cannot say it, or it does not know it, K-1).
     fn event(event: Event, knows: &Knows) -> Option<Self::Event>;
+
+    /// A message of the client.
+    fn read(bytes: &[u8]) -> Result<ToCore<Self::Command>, proto::Error> {
+        proto::decode(bytes)
+    }
+
+    /// A message to the client.
+    fn write(message: &ToClient<Self::Event>) -> Result<Vec<u8>, proto::Error> {
+        proto::try_encode(message)
+    }
 }
 
 /// The core's own protocol version: the messages as they are.
@@ -48,6 +60,15 @@ impl Dialect for Current {
 
     fn event(event: Event, knows: &Knows) -> Option<Event> {
         event.known_by(knows).then(|| crate::hidden::for_client(event, knows))
+    }
+
+    // the code the client's side has already
+    fn read(bytes: &[u8]) -> Result<ToCore<Command>, proto::Error> {
+        messages::read_command(bytes)
+    }
+
+    fn write(message: &ToClient<Event>) -> Result<Vec<u8>, proto::Error> {
+        messages::write_event(message)
     }
 }
 

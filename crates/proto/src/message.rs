@@ -23,6 +23,18 @@ pub struct Hello {
     pub protocol: u16,
 }
 
+impl Hello {
+    /// As CBOR. Like [`Hello::read`] not generic: its code is in the program once, not once in
+    /// each crate that shakes hands.
+    pub(crate) fn write(&self) -> Result<Vec<u8>, Error> {
+        try_encode(self)
+    }
+
+    pub(crate) fn read(bytes: &[u8]) -> Result<Hello, Error> {
+        decode(bytes)
+    }
+}
+
 /// From a client to the core.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t")]

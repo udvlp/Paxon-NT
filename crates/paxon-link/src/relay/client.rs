@@ -272,12 +272,20 @@ pub fn send(ws: &mut Ws, m: &ToRelay) -> Result<(), String> {
     ws.send(Message::Binary(encode(m).into())).map_err(ws_text)
 }
 
+/// A message of the relay's own protocol; `None` if it does not read. (Not generic, for the
+/// core's side as well: see [`crate::messages`].)
+pub fn read_message(bytes: &[u8]) -> Option<FromRelay> {
+    decode(bytes)
+}
+
 /// The relay's next message of its own protocol, within 15 s (`ANSWER`).
 pub fn answer(ws: &mut Ws) -> Result<FromRelay, String> {
     ws.get_ref().tcp().set_read_timeout(Some(ANSWER)).map_err(io_text)?;
     loop {
         match ws.read().map_err(ws_text)? {
-            Message::Binary(b) => return decode(&b).ok_or_else(|| "unreadable answer".into()),
+            Message::Binary(b) => {
+                return read_message(&b).ok_or_else(|| "unreadable answer".into());
+            }
             Message::Close(_) => return Err("closed by the relay".into()),
             _ => {}
         }

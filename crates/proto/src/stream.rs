@@ -113,8 +113,8 @@ pub fn connect_with<R: ReadMessage, W: WriteMessage>(
     let session = i.finish(&answer)?;
     let mut sender = Sender { writer, sealer: session.sealer };
     let mut receiver = Receiver { reader, opener: session.opener };
-    sender.send(&Hello { protocol: version, ..hello.clone() })?;
-    let hello = receiver.receive()?;
+    sender.send_bytes(&Hello { protocol: version, ..hello.clone() }.write()?)?;
+    let hello = Hello::read(&receiver.receive_bytes()?)?;
     Ok(Connected { sender, receiver, hello, version: core.version })
 }
 
@@ -253,8 +253,8 @@ pub fn accept<R: ReadMessage, W: WriteMessage>(
     writer.write_message(&answer)?;
     let mut sender = Sender { writer, sealer: session.sealer };
     let mut receiver = Receiver { reader, opener: session.opener };
-    let theirs: Hello = receiver.receive()?;
-    sender.send(&Hello { protocol: VERSION, ..hello.clone() })?;
+    let theirs = Hello::read(&receiver.receive_bytes()?)?;
+    sender.send_bytes(&Hello { protocol: VERSION, ..hello.clone() }.write()?)?;
     let connected = Connected { sender, receiver, hello: theirs, version };
     Ok(Incoming::Client(Accepted { connected, role: client.role, key_name }))
 }
@@ -267,7 +267,11 @@ pub struct Sender<W> {
 
 impl<W: WriteMessage> Sender<W> {
     pub fn send<T: Serialize>(&mut self, message: &T) -> Result<(), Error> {
-        let plain = try_encode(message)?;
+        self.send_bytes(&try_encode(message)?)
+    }
+
+    /// Sends a message that is CBOR already ([`try_encode`]).
+    pub fn send_bytes(&mut self, plain: &[u8]) -> Result<(), Error> {
         if plain.len() > MAX_MESSAGE {
             return Err(Error::Encode(format!("{} bytes", plain.len())));
         }
@@ -308,6 +312,11 @@ impl<R> Receiver<R> {
 
 impl<R: ReadMessage> Receiver<R> {
     pub fn receive<T: DeserializeOwned>(&mut self) -> Result<T, Error> {
+        decode(&self.receive_bytes()?)
+    }
+
+    /// The next message as it came, for [`decode`].
+    pub fn receive_bytes(&mut self) -> Result<Vec<u8>, Error> {
         let mut message = Vec::new();
         loop {
             let sealed = self.reader.read_message(NOISE_MAX)?;
@@ -323,7 +332,7 @@ impl<R: ReadMessage> Receiver<R> {
                 _ => return Err(Error::Crypto),
             }
         }
-        decode(&message)
+        Ok(message)
     }
 }
 

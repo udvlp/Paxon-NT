@@ -110,7 +110,10 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   which finds or starts the local core; `choice`: `CoreChoice`, `Favorites`); the window always
   runs on it (`main.rs` `separate_core`) and does not start without `paxon-core` next to it.
   `transport` the connections of both sides (a WebSocket over TCP, or a pumped one: relay,
-  `wss://`) and their times; `relay::client` a client's way through a relay, `relay::key` the
+  `wss://`) and their times; `messages` reads and writes the `Command`s and `Event`s for both
+  sides (not generic: serde's code for a type is made anew in every crate that asks for it, and
+  the linker keeps each copy, so no other crate of the program decodes them itself);
+  `relay::client` a client's way through a relay, `relay::key` the
   core's key pair (`<stem>-relay.key`); `clients` (`<stem>-clients.toml`,
   `--add-client`/`--remove-client`/`--clients`), `access` the access line
   `paxon://connect?...` and its QR code; `lock` (`<stem>-core.lock` next to the settings:
