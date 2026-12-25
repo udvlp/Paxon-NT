@@ -467,7 +467,7 @@ where the system has it, in Segoe UI. `PAXON_FONTS` names a font directory searc
 `PAXON_FONTS_ONLY=1` leaves out the system's fonts (CI renders with the built-in ones only).
 
 The product version is set only in the root `Cargo.toml` (`version` of `[workspace.package]`,
-MAJOR.MINOR.BUILD, now 4.0.4053); `crates/paxon-core/src/version.rs` and the packaging scripts
+MAJOR.MINOR.BUILD, now 4.0.4053); `crates/paxon-base/src/version.rs` and the packaging scripts
 (`packaging/version.sh`, `version.ps1`) read it from there. A version bump also changes
 `Cargo.lock` (`cargo metadata` or any build without `--locked` writes it).
 

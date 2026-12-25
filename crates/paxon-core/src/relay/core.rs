@@ -24,7 +24,6 @@ use paxon_relay::protocol::{
 use tungstenite::protocol::Message;
 
 use crate::clients::Clients;
-use crate::log;
 use crate::push::Notification;
 use crate::relay::client::{
     answer, fits, io_text, open, pumped, send, unexpected, waiting, ws_text,
@@ -32,6 +31,7 @@ use crate::relay::client::{
 use crate::relay::key::{core_id, identity, identity_path};
 use crate::server::ServerHandle;
 use crate::transport::HANDSHAKE;
+use paxon_base::log;
 
 /// A ping on the control connection at least this often (NAT tables forget quiet links).
 const PING: Duration = Duration::from_secs(25);

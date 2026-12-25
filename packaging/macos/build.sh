@@ -55,7 +55,7 @@ done
 
 out="$root/out"
 target="${CARGO_TARGET_DIR:-$root/target}"
-# the two programs as starters of the shared library (paxon_core::shared)
+# the two programs as starters of the shared library (paxon_base::shared)
 shared=(-p paxon-shared --features paxon/shared,paxon-core/shared)
 mkdir -p "$out/stage"
 if [ $universal = 1 ]; then

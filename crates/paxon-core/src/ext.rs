@@ -107,11 +107,11 @@ impl Extensions for AppExtensions {
 
     fn sysop_login(&self, port: &str, call: &str, right: bool) {
         let how = if right { "logged in as" } else { "gave a wrong password for" };
-        crate::log::notice(format_args!("PaxNet: {call} on port {port} {how} sysop"));
+        paxon_base::log::notice(format_args!("PaxNet: {call} on port {port} {how} sysop"));
     }
 
     fn sysop_change(&self, call: &str, what: &str) {
-        crate::log::notice(format_args!("PaxNet: settings changed by {call}: {what}"));
+        paxon_base::log::notice(format_args!("PaxNet: settings changed by {call}: {what}"));
     }
 
     fn devices_changed(&self, call: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {

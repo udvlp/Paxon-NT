@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use crate::paths::{RECEIVED, clients_path};
+use paxon_base::paths::{RECEIVED, clients_path};
 
 /// The folders of the data folder that go along.
 pub const FOLDERS: &[&str] = &["Database", "Text Buffers", "Incomplete Files", "Station Keys"];

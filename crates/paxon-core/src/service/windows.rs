@@ -26,7 +26,7 @@ use super::{
     DESCRIPTION, DISPLAY_NAME, Manage, RESTART_SECS, STOP_SECS, Scope, Setup, TASK_NAME,
     WINDOWS_NAME, command,
 };
-use crate::paths::{REQUEST_FILE, WINDOWS_HELPER, system_data};
+use paxon_base::paths::{REQUEST_FILE, WINDOWS_HELPER, system_data};
 
 type Run = Box<dyn FnOnce() -> Result<(), String> + Send>;
 
@@ -451,7 +451,7 @@ fn install(setup: &Setup) -> Result<String, String> {
         }
     }
     let state = wait_for(&service, SERVICE_RUNNING, Duration::from_secs(30))?;
-    let log = data.join(crate::log::CORE_FILE);
+    let log = data.join(paxon_base::log::CORE_FILE);
     if state == SERVICE_RUNNING {
         Ok(format!(
             "{taken}service {WINDOWS_NAME} (\"{DISPLAY_NAME}\") runs; its settings: {}",
@@ -504,7 +504,7 @@ fn configure(service: &Handle) -> Result<(), String> {
     Ok(())
 }
 
-/// The service's source in the application log (K-10, `crate::log::system`).
+/// The service's source in the application log (K-10, `paxon_base::log::system`).
 const EVENT_SOURCE_KEY: &str =
     r"HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\PaxonCore";
 

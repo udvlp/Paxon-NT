@@ -1,6 +1,6 @@
 //! The shared library of the Windows and macOS packages (`paxon_nt.dll`, `libpaxon_nt.dylib`):
 //! the window and the core once, run by the small starters `paxon` and `paxon-core` (their
-//! feature `shared`, `paxon_core::shared`) in their own process. The two programs would
+//! feature `shared`, `paxon_base::shared`) in their own process. The two programs would
 //! otherwise each carry the standard library, the settings, the protocol, TLS and much more.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};

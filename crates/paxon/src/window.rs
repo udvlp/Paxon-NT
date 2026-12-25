@@ -1,6 +1,6 @@
 //! The program `paxon`: the main window wired to the core, the devices of the settings as
 //! ports ([`main`]; in the Windows and macOS packages run from the shared library,
-//! `paxon_core::shared`).
+//! `paxon_base::shared`).
 //!
 //! ```text
 //! paxon [--config <paxon.toml>] [--lang DE|EN|FR|ES|IT|PT|NL]
@@ -1306,10 +1306,10 @@ fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
 fn service_group() -> Option<(&'static str, String)> {
     let user = std::env::var("USER").unwrap_or_else(|_| "NAME".into());
     if cfg!(target_os = "macos") {
-        let group = paxon_core::paths::MAC_ACCOUNT;
+        let group = paxon_base::paths::MAC_ACCOUNT;
         Some((group, format!("sudo dseditgroup -o edit -a {user} -t user {group}")))
     } else if cfg!(unix) {
-        let group = paxon_core::paths::LINUX_ACCOUNT;
+        let group = paxon_base::paths::LINUX_ACCOUNT;
         Some((group, format!("sudo usermod -aG {group} {user}")))
     } else {
         None

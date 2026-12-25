@@ -332,7 +332,7 @@ committed.
 
 The product version is set only in the root `Cargo.toml`: `version = "4.0.4053"` in
 `[workspace.package]` (MAJOR.MINOR.BUILD; every crate but `paxon-relay` inherits it).
-`crates/paxon-core/src/version.rs` derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from
+`crates/paxon-base/src/version.rs` derives `VERSION`, `BUILD`, `RELEASE` and `PRODUCT` from
 `CARGO_PKG_VERSION_*`;
 `packaging/version.sh` and `version.ps1` parse the line (keep it a plain `version = "…"` line
 in that section). Release tag `vVERSION.BUILD`. A version bump also updates `Cargo.lock` (run
@@ -353,7 +353,7 @@ version too (`crates/paxon/tests/version.rs` checks both).
 3. Replace `OLD` by `X.Y.Z` (and the file version `4.0.0.<old build>` by the new one) in
    `README.md`, `README.de.md` and this file; `cargo test -p paxon --release --test version`
    checks the READMEs. The first release of a year also raises `copyright_year!` in
-   `crates/paxon-core/src/version.rs` and the copyright "1996-YYYY" in `LICENSE.md`, the READMEs,
+   `crates/paxon-base/src/version.rs` and the copyright "1996-YYYY" in `LICENSE.md`, the READMEs,
    `packaging/README.txt`, `packaging/linux/build.sh`, `packaging/macos/Info.plist`,
    `packaging/windows/paxon.nsi`, `License-*.txt` and `lang-*.nsh` there (the same test checks them against the date of the newest release in the metainfo).
 4. Add `<release version="X.Y.Z" date="YYYY-MM-DD">` with its `<url>` (pattern of the entry

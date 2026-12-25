@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use paxon_relay::protocol::{CoreId, Identity};
 
-use crate::paths::sibling;
+use paxon_base::paths::sibling;
 
 /// The file of the core's key pair for the relay, for the settings file `settings`.
 pub fn identity_path(settings: &Path) -> PathBuf {
@@ -25,7 +25,7 @@ pub fn identity(settings: &Path) -> io::Result<Identity> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let me = Identity::generate();
             let text = proto::Key::from_bytes(me.seed()).to_text();
-            crate::private::write_private(&path, format!("{text}\n").as_bytes())?;
+            paxon_base::private::write_private(&path, format!("{text}\n").as_bytes())?;
             Ok(me)
         }
         Err(e) => Err(e),

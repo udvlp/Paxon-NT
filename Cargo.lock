@@ -2146,6 +2146,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "paxcore",
+ "paxon-base",
  "paxon-core",
  "paxtypes",
  "proto",
@@ -2162,6 +2163,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "paxon-base"
+version = "4.0.4053"
+dependencies = [
+ "config",
+ "libc",
+ "libloading 0.9.1",
+ "tempfile",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
 name = "paxon-core"
 version = "4.0.4053"
 dependencies = [
@@ -2174,12 +2186,12 @@ dependencies = [
  "i18n",
  "jiff",
  "libc",
- "libloading 0.9.1",
  "locale",
  "objc2",
  "objc2-foundation",
  "objc2-service-management",
  "paxcore",
+ "paxon-base",
  "paxon-relay",
  "paxtypes",
  "proto",

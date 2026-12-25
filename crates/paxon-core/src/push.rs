@@ -26,8 +26,8 @@ use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use serde::{Deserialize, Serialize};
 
 use crate::clients::{Keys, LOCAL, same_name};
-use crate::log;
-use crate::paths::sibling;
+use paxon_base::log;
+use paxon_base::paths::sibling;
 
 /// How long text is collected before the first notification of it.
 const COLLECT: Duration = Duration::from_secs(2);
@@ -146,7 +146,7 @@ impl Push {
     fn save(&self) {
         let saved = toml::to_string(&self.file)
             .map_err(|e| io::Error::other(e.to_string()))
-            .and_then(|t| crate::private::write_private(&self.path, t.as_bytes()));
+            .and_then(|t| paxon_base::private::write_private(&self.path, t.as_bytes()));
         if let Err(e) = saved {
             log::error(format_args!("{}: {e}", self.path.display()));
         }

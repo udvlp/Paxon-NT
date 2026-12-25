@@ -35,7 +35,7 @@ $files = Join-Path $stage 'Paxon'
 $sign = Join-Path $PSScriptRoot 'sign.ps1'
 
 if (-not $NoBuild) {
-    # paxon.exe and paxon-core.exe are small starters of paxon_nt.dll (paxon_core::shared)
+    # paxon.exe and paxon-core.exe are small starters of paxon_nt.dll (paxon_base::shared)
     cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared --manifest-path (Join-Path $root 'Cargo.toml')
     if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
     # FlexNet helper: flxapi32.dll is 32-bit, so the helper is built for i686

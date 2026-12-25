@@ -233,7 +233,7 @@ impl<S: Database> RemoteContext for Context<'_, S> {
     }
 
     fn version(&self) -> String {
-        crate::version::RELEASE.to_string()
+        paxon_base::version::RELEASE.to_string()
     }
 
     fn uptime(&self) -> Duration {
@@ -383,7 +383,7 @@ impl RemoteSession {
                 Action::Disconnect => io.disconnect(),
                 Action::SendSid => {
                     let known = self.shared.with_db(|db| db.lookup(&info.call, true).is_some());
-                    let sid = paxcore::own_sid(crate::version::RELEASE, "D", known) + "\r";
+                    let sid = paxcore::own_sid(paxon_base::version::RELEASE, "D", known) + "\r";
                     let b = paxcore::text::encode(&sid);
                     io.send(&b);
                     if !self.shared.settings().hide_sent_sid {

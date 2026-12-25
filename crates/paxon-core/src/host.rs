@@ -9,9 +9,10 @@ use paxcore::journal::JournalFolder;
 use paxcore::{Command, CoreLink, Event, PortId};
 
 use crate::core_link::CoreParts;
-use crate::paths::text_buffers;
 use crate::state::{ExtSettings, Folders};
-use crate::{ext, log, setup};
+use crate::{ext, setup};
+use paxon_base::log;
+use paxon_base::paths::text_buffers;
 
 /// Where the core keeps the journals of the consoles: in the data folder `data`; `legacy`:
 /// the buffers of the earlier Paxon, taken over at the first start.
@@ -75,13 +76,13 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option
 /// or a core alone).
 pub fn needs_check(config: &Config) -> bool {
     let state = &config.run.state;
-    state.force_database_check || state.last_version != crate::version::PRODUCT
+    state.force_database_check || state.last_version != paxon_base::version::PRODUCT
 }
 
 /// The check is done: noted in the settings written at the end.
 pub fn checked(config: &mut Config) {
     config.run.state.force_database_check = false;
-    config.run.state.last_version = crate::version::PRODUCT.to_string();
+    config.run.state.last_version = paxon_base::version::PRODUCT.to_string();
 }
 
 /// Starts the devices of the settings as ports numbered as they are there, with the links

@@ -1,0 +1,33 @@
+[package]
+name = "paxon-base"
+description = "What every program of Paxon NT needs: its version, its log, its files, the starters of the shared library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+config.workspace = true
+# the starter of the shared library (feature shared, shared.rs)
+libloading = { version = "0.9", optional = true }
+
+[features]
+# the starters of the shared library paxon_nt (crate paxon-shared): `paxon/shared` and
+# `paxon-core/shared` turn it on
+shared = ["dep:libloading"]
+
+[target.'cfg(unix)'.dependencies]
+# the system's log (log.rs)
+libc.workspace = true
+
+# the application log (log.rs), the message box of the starters (shared.rs)
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_EventLog", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -19,6 +19,8 @@ ax25.workspace = true
 config.workspace = true
 devices.workspace = true
 paxcore.workspace = true
+# version, log, paths, the starter of the shared library
+paxon-base.workspace = true
 # the core's side (extensions, devices, settings for the core), also run as paxon-core
 paxon-core.workspace = true
 # the update request to a core on another computer (app/core_update.rs)
@@ -66,7 +68,7 @@ embed-resource = "3"
 [features]
 # `paxon` as the small starter of the shared library paxon_nt (crate paxon-shared), as the
 # Windows and macOS packages have it
-shared = ["paxon-core/shared"]
+shared = ["paxon-base/shared"]
 
 [lints]
 workspace = true

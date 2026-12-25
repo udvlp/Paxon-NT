@@ -21,10 +21,10 @@ use proto::{Hello, Key, Role, ToClient, ToCore};
 
 use crate::clients::LOCAL;
 use crate::lock::{self, CoreInfo};
-use crate::paths::sibling;
 use crate::relay::client;
 use crate::transport::{self, Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport};
-use crate::version;
+use paxon_base::paths::sibling;
+use paxon_base::version;
 
 /// The halves of a connection.
 type In = Box<dyn Reader>;
@@ -690,7 +690,7 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                 // read and opened, but not understood (a newer core's): passed over, the
                 // stream goes on in step (CC-14)
                 Err(proto::Error::Decode(e)) => {
-                    crate::log::info(format_args!("a message of the core passed over: {e}"));
+                    paxon_base::log::info(format_args!("a message of the core passed over: {e}"));
                 }
                 Err(_) => {
                     // (gone before the window hears of it: what it sends then is not sent)
@@ -779,7 +779,10 @@ impl CoreLink for RemoteLink {
     fn send(&self, mut command: Command) -> bool {
         // a command the core does not read is not sent: it would only be passed over (K-1)
         if self.shared.conn().as_ref().is_some_and(|c| !command.known_by(&c.knows)) {
-            crate::log::error(format_args!("the core does not know the command {}", command.tag()));
+            paxon_base::log::error(format_args!(
+                "the core does not know the command {}",
+                command.tag()
+            ));
             return true;
         }
         {
@@ -922,7 +925,7 @@ pub fn connect_local(
 /// takes before it starts a core of its own (K-11): only a window with the user's default
 /// settings does.
 pub fn service_settings(settings: &Path) -> Option<PathBuf> {
-    let service = crate::paths::system_config();
+    let service = paxon_base::paths::system_config();
     let default = config::Config::default_path()?;
     (settings == default && settings != service).then_some(service)
 }
@@ -954,7 +957,7 @@ fn open_started(
 /// ended before, why it did not start, as it wrote it (`failed`).
 fn start_local(program: &Path, settings: &Path) -> Result<CoreInfo, ConnectError> {
     crate::failed::clear(settings);
-    let mut p = crate::quiet::command(program);
+    let mut p = paxon_base::quiet::command(program);
     p.arg("--config").arg(settings).arg("--with-clients");
     p.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -1024,7 +1027,7 @@ impl CoreChoice {
 
     pub fn save(&self, settings: &Path) -> io::Result<()> {
         let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
-        crate::private::write_private(&CoreChoice::path(settings), text.as_bytes())
+        paxon_base::private::write_private(&CoreChoice::path(settings), text.as_bytes())
     }
 
     /// The core on the other computer as the window keeps its own files of it (the input
@@ -1258,7 +1261,7 @@ impl Favorites {
 
     pub fn save(&self, settings: &Path) -> io::Result<()> {
         let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
-        crate::private::write_private(&Favorites::path(settings), text.as_bytes())
+        paxon_base::private::write_private(&Favorites::path(settings), text.as_bytes())
     }
 
     /// The favourite `choice` names.

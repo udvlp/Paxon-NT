@@ -22,7 +22,7 @@ use crate::forms::main::id as main_win;
 
 /// The folder of the journals and the input lines in the program's data folder.
 fn folder(data: &Path) -> PathBuf {
-    paxon_core::paths::text_buffers(data)
+    paxon_base::paths::text_buffers(data)
 }
 
 /// How many journals the window asks the core for at a time: the core copies each for its

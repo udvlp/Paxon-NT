@@ -11,8 +11,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use paxcore::{Command, Event, RequestId};
+use paxon_base::paths::clients_path;
 use paxon_core::clients::Clients;
-use paxon_core::paths::clients_path;
 use paxon_core::{lock, relay};
 use paxon_relay::server::{Limits, Settings, spawn};
 use proto::stream::connect;

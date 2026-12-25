@@ -34,10 +34,10 @@ use proto::ws::{self, WsReader};
 use proto::{Hello, ToClient, ToCore};
 
 use crate::clients::Keys;
-use crate::log;
 use crate::network::{Network, Spawn};
 use crate::push::Push;
 use crate::transport::{Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport, listen_address};
+use paxon_base::log;
 
 /// Failed handshakes of an address after which it is blocked for [`Times::block`].
 pub const STRIKES: u32 = 5;

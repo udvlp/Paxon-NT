@@ -202,8 +202,8 @@ fn the_version_has_the_build() {
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
     let first = text.lines().next().unwrap_or_default();
-    assert_eq!(first, format!("Paxon NT {}", paxon_core::version::RELEASE));
-    assert!(first.ends_with(&paxon_core::version::BUILD.to_string()), "{first}");
+    assert_eq!(first, format!("Paxon NT {}", paxon_base::version::RELEASE));
+    assert!(first.ends_with(&paxon_base::version::BUILD.to_string()), "{first}");
 }
 
 #[test]
@@ -570,7 +570,7 @@ fn a_core_with_damaged_settings_keeps_the_journals_of_its_channels() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("paxon.toml");
     std::fs::write(&settings, b"= 1\n").unwrap();
-    let buffers = paxon_core::paths::text_buffers(dir.path());
+    let buffers = paxon_base::paths::text_buffers(dir.path());
     std::fs::create_dir_all(&buffers).unwrap();
     let twelve = buffers.join("Journal0C.pxj");
     std::fs::write(&twelve, b"").unwrap();

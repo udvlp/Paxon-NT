@@ -15,7 +15,7 @@ use crate::{link, lock};
 
 /// The note for the settings file `settings`.
 fn note(settings: &Path) -> PathBuf {
-    crate::paths::sibling(settings, "core.again")
+    paxon_base::paths::sibling(settings, "core.again")
 }
 
 /// Ends the core of `settings`, if it runs, for an update, and notes that it ran. Err: it does
@@ -26,7 +26,7 @@ pub fn step_aside(settings: &Path) -> Result<(), String> {
     }
     let note = note(settings);
     if let Err(e) = std::fs::write(&note, "") {
-        crate::log::error(format_args!("{}: {e}", note.display()));
+        paxon_base::log::error(format_args!("{}: {e}", note.display()));
     }
     link::end_core(settings)
 }

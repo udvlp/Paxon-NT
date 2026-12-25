@@ -25,12 +25,13 @@ use ring::pbkdf2;
 use serde::{Deserialize, Serialize};
 use stationdb::StationDatabase;
 
+use crate::archive;
 use crate::folder::FolderLock;
 use crate::link::Favorites;
-use crate::paths::{clients_path, sibling, text_buffers};
-use crate::private::{open_private, write_private};
 use crate::relay::key::identity_path;
-use crate::{archive, log, version};
+use paxon_base::paths::{clients_path, sibling, text_buffers};
+use paxon_base::private::{open_private, write_private};
+use paxon_base::{log, version};
 
 /// The format of the backups; one of a newer format is not read.
 const FORMAT: u32 = 1;

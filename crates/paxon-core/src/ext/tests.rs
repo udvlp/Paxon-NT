@@ -336,7 +336,7 @@ fn remote_context_of_a_connection() {
     assert_eq!(sent(&a), "Info: Anne\rExtra fuer Anne\r");
     // //version: the release with its build, as in the SID
     let a = run(&mut rc, &mut db, dir.path(), "//version\r", &mut rang);
-    assert_eq!(sent(&a), format!("<Paxon>: Version {}\r", crate::version::RELEASE));
+    assert_eq!(sent(&a), format!("<Paxon>: Version {}\r", paxon_base::version::RELEASE));
     // //ring plays the ring sound
     let a = run(&mut rc, &mut db, dir.path(), "//ring\r", &mut rang);
     assert!(rang);

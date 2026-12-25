@@ -280,8 +280,8 @@ pub fn jobs(file: SendFile, temp_dir: &Path) -> Result<Vec<SendJob>, SendError> 
         SendSource::File { path, parts } => {
             let binary = matches!(protocol, SendProtocol::AutoBin | SendProtocol::Didadit);
             // nor over the air, to be read at another station (CC-9)
-            if crate::paths::secret(&path) {
-                return Err(SendError::Open(file_name(&path), crate::paths::keys_refused()));
+            if paxon_base::paths::secret(&path) {
+                return Err(SendError::Open(file_name(&path), paxon_base::paths::keys_refused()));
             }
             let handle = transfer::open_deny_write(&path)
                 .map_err(|e| SendError::Open(file_name(&path), e))?;
@@ -293,7 +293,7 @@ pub fn jobs(file: SendFile, temp_dir: &Path) -> Result<Vec<SendJob>, SendError> 
                 size_per_part: file.part_kb.filter(|_| binary).unwrap_or(0),
                 selected_parts: parts,
                 temp_dir: temp_dir.to_path_buf(),
-                app_version: format!("Paxon {}", crate::version::VERSION),
+                app_version: format!("Paxon {}", paxon_base::version::VERSION),
             };
             let mut jobs = pre.prepare().map_err(SendError::Prepare)?;
             // the file itself (not split): sent from the handle opened now; the parts of a

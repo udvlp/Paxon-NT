@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use paxcore::Reach;
 
-use crate::log;
+use paxon_base::log;
 
 /// How often the core tries again to listen at an address where it could not.
 pub const LISTEN_AGAIN: Duration = Duration::from_secs(10);

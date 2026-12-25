@@ -138,7 +138,7 @@ impl Clients {
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
         let text = toml::to_string(self).map_err(|e| io::Error::other(e.to_string()))?;
-        crate::private::write_private(path, text.as_bytes())
+        paxon_base::private::write_private(path, text.as_bytes())
     }
 
     /// The key of `name`.
@@ -174,7 +174,7 @@ impl Clients {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::paths::clients_path;
+    use paxon_base::paths::clients_path;
 
     #[test]
     fn the_file_of_the_clients_is_not_taken_for_the_settings() {

@@ -1,5 +1,5 @@
 //! The program `paxon-core`: the Paxon core as a program of its own, for clients over TCP
-//! ([`main`]; in the Windows and macOS packages run from the shared library, `crate::shared`).
+//! ([`main`]; in the Windows and macOS packages run from the shared library, `paxon_base::shared`).
 //!
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
@@ -31,15 +31,16 @@ use crate::clients::{self, Clients, LOCAL};
 use crate::folder::FolderLock;
 use crate::lock::{self as core_lock, CoreLock};
 use crate::network::Network;
-use crate::paths::clients_path;
 use crate::relay::client::parse_url;
 use crate::relay::core::{Outbox, RelayLink, RelayParts};
 use crate::relay::key::identity;
 use crate::server::{Alone, Server};
 use crate::service::{self, Manage, Scope};
 use crate::transport::listen_address;
-use crate::{core_link, host, log, session, setup, version};
+use crate::{core_link, host, session, setup};
 use config::Config;
+use paxon_base::paths::clients_path;
+use paxon_base::{log, version};
 use proto::Hello;
 
 const USAGE: &str = "\

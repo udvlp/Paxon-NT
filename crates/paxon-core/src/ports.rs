@@ -192,7 +192,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Opened { .. } => true,
         // diagnostics go to stderr and the error log
         DeviceEvent::Debug(t) => {
-            crate::log::error(&t);
+            paxon_base::log::error(&t);
             true
         }
         DeviceEvent::Closed => false,
@@ -244,7 +244,7 @@ impl Port for DevicePort {
                     }
                     // Init while starting: shown by the core already
                     DeviceEvent::Status { .. } => {}
-                    DeviceEvent::Debug(t) => crate::log::error(&t),
+                    DeviceEvent::Debug(t) => paxon_base::log::error(&t),
                     DeviceEvent::Frame(f) => {
                         sink.frame(f);
                     }

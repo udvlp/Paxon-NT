@@ -13,7 +13,7 @@ use services::remote::{ConnectionLine, RemoteCommandSettings};
 use services::sounds::{SoundEvent, SoundSetting, SoundSettingsSource};
 use stationdb::{Repository, StationDatabase};
 
-use crate::paths::RECEIVED;
+use paxon_base::paths::RECEIVED;
 
 mod sounds;
 mod texts;

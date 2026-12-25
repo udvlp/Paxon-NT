@@ -1040,7 +1040,7 @@ fn an_update_request_gets_the_cores_answer() {
         e => panic!("{e:?}"),
     };
     let state = a.link().link_state().unwrap();
-    assert_eq!(state.program, paxon_core::version::RELEASE);
+    assert_eq!(state.program, paxon_base::version::RELEASE);
     let choice = paxon_core::link::CoreChoice {
         remote: true,
         address: state.address.clone(),

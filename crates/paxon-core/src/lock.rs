@@ -13,8 +13,8 @@ use std::time::Duration;
 use proto::Key;
 
 use crate::clients::new_key;
-use crate::paths::sibling;
-use crate::private::open_private;
+use paxon_base::paths::sibling;
+use paxon_base::private::open_private;
 
 /// What the lock file tells.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -153,7 +153,7 @@ impl CoreLock {
         // the system service's: its group may read it too, whose members' windows take this
         // core (K-11; the folder lets only the group in, Windows grants the user by its ACL)
         #[cfg(unix)]
-        if settings.parent() == Some(crate::paths::system_data().as_path()) {
+        if settings.parent() == Some(paxon_base::paths::system_data().as_path()) {
             use std::os::unix::fs::PermissionsExt;
             let _ = file.set_permissions(std::fs::Permissions::from_mode(0o640));
         }

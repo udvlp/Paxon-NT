@@ -15,8 +15,8 @@ use std::time::SystemTime;
 
 use paxcore::{Command, Event, FolderEntry, RequestId};
 
-use crate::paths::{keys_refused, secret, sibling};
 use crate::state::Folders;
+use paxon_base::paths::{keys_refused, secret, sibling};
 
 /// The largest piece of a download.
 pub const PIECE: usize = 256 * 1024;

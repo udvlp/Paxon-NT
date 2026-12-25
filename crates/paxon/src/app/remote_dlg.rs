@@ -291,7 +291,7 @@ impl RemoteDialog {
         {
             return tr!(t::RUN_REMOTE_SERVICE, name);
         }
-        let data = paxon_core::paths::system_data().to_string_lossy().into_owned();
+        let data = paxon_base::paths::system_data().to_string_lossy().into_owned();
         let mut parts: Vec<String> = Vec::new();
         match to {
             Some(Running::Window) if self.paxnet => parts.push(t::RUN_WINDOW_PAXNET.text().into()),
@@ -363,9 +363,9 @@ impl RemoteDialog {
 /// The group whose members work with the computer's service (K-11), where there is one.
 fn service_group() -> Option<&'static str> {
     if cfg!(target_os = "macos") {
-        Some(paxon_core::paths::MAC_ACCOUNT)
+        Some(paxon_base::paths::MAC_ACCOUNT)
     } else if cfg!(target_os = "linux") {
-        Some(paxon_core::paths::LINUX_ACCOUNT)
+        Some(paxon_base::paths::LINUX_ACCOUNT)
     } else {
         None
     }

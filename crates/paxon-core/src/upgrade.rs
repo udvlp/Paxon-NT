@@ -7,7 +7,7 @@
 //! - Linux packages (deb, rpm, Arch): `paxon-core-update.path` watches [`LINUX_REQUEST`], in
 //!   the data folder of the service; `paxon-core-update.service` (root) runs
 //!   `paxon-core --apply-update` on it.
-//! - Windows: the service [`crate::paths::WINDOWS_HELPER`] (LocalSystem, started on demand; the
+//! - Windows: the service [`paxon_base::paths::WINDOWS_HELPER`] (LocalSystem, started on demand; the
 //!   core's account may start it) runs `paxon-core.exe --apply-update` on the file in the data
 //!   folder of the system service.
 //!
@@ -33,10 +33,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use proto::upgrade::{Answer, MAX_VERSION, Reason, is_version};
 
-use crate::log;
-use crate::paths::{LINUX_PROGRAM, LINUX_REQUEST};
+use paxon_base::log;
+use paxon_base::paths::{LINUX_PROGRAM, LINUX_REQUEST};
 #[cfg(windows)]
-use crate::paths::{REQUEST_FILE, system_data};
+use paxon_base::paths::{REQUEST_FILE, system_data};
 
 /// The path unit of the Linux packages' helper.
 pub const LINUX_HELPER_UNIT: &str = "/usr/lib/systemd/system/paxon-core-update.path";
@@ -594,7 +594,7 @@ mod tests {
     #[test]
     fn a_request_holds_a_version_and_is_taken_away() {
         let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join(crate::paths::REQUEST_FILE);
+        let file = dir.path().join(paxon_base::paths::REQUEST_FILE);
         std::fs::write(&file, "4.0.4040\n").unwrap();
         assert_eq!(take_request(&file).unwrap(), "4.0.4040");
         assert!(!file.exists());
@@ -612,7 +612,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("secret");
         std::fs::write(&target, "4.0.4040").unwrap();
-        let file = dir.path().join(crate::paths::REQUEST_FILE);
+        let file = dir.path().join(paxon_base::paths::REQUEST_FILE);
         std::os::unix::fs::symlink(&target, &file).unwrap();
         assert!(take_request(&file).is_err());
         assert!(!file.exists() && target.exists());
@@ -633,7 +633,7 @@ mod tests {
     /// The reason a window words names the helper's service.
     #[test]
     fn the_missing_helper_is_named() {
-        assert!(Reason::HelperMissing.text().contains(crate::paths::WINDOWS_HELPER));
+        assert!(Reason::HelperMissing.text().contains(paxon_base::paths::WINDOWS_HELPER));
     }
 
     /// Not as a service and not an installation that replaces itself (the tests): by hand.

@@ -78,7 +78,7 @@ impl Loaded {
     /// the default, CC-4).
     pub fn keep_buffered_channels(&mut self) {
         if self.channels_unknown() {
-            let dir = self.data_folder().map(crate::paths::text_buffers);
+            let dir = self.data_folder().map(paxon_base::paths::text_buffers);
             let highest = dir.as_deref().and_then(paxcore::journal::highest_channel);
             self.keep_channels_of(highest);
         }
@@ -392,7 +392,7 @@ pub fn core_settings(c: &Config) -> Settings {
         ui_port: ui_port(c),
         ui_destination: c.monitor.ui_destination.clone(),
         ui_my_call: c.monitor.ui_my_call.clone(),
-        version: crate::version::RELEASE.to_string(),
+        version: paxon_base::version::RELEASE.to_string(),
         console_rows: c.general.console_rows as usize,
     }
 }
@@ -535,11 +535,11 @@ mod tests {
     #[test]
     fn the_sid_names_the_build() {
         let v = core_settings(&Config::default()).version;
-        assert_eq!(v, crate::version::RELEASE);
+        assert_eq!(v, paxon_base::version::RELEASE);
         let sid = paxcore::own_sid(&v, "D", true);
         assert_eq!(
             sid,
-            format!("{{Paxon-{}.{}-D}}", crate::version::VERSION, crate::version::BUILD)
+            format!("{{Paxon-{}.{}-D}}", paxon_base::version::VERSION, paxon_base::version::BUILD)
         );
     }
 

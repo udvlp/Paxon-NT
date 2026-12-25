@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/node", "crates/convers", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/node", "crates/convers", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-base", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
 # third_party/alsa and third_party/winit-appkit are patched dependencies ([patch.crates-io]
 # below), not crates of Paxon NT
 exclude = ["third_party/alsa", "third_party/winit-appkit"]
@@ -8,7 +8,7 @@ exclude = ["third_party/alsa", "third_party/winit-appkit"]
 [workspace.package]
 # The product version, the single place it is set: MAJOR.MINOR.BUILD, the release version
 # ("Paxon NT 4.0.4053", tag v4.0.4053). Raise BUILD for every release. Read by
-# crates/paxon-core/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
+# crates/paxon-base/src/version.rs and by packaging/version.sh and version.ps1 (keep the form
 # `version = "4.0.4053"` on a line of its own in this section).
 version = "4.0.4053"
 edition = "2024"
@@ -52,6 +52,7 @@ i18n = { path = "crates/i18n" }
 locale = { path = "crates/locale" }
 node = { path = "crates/node" }
 paxcore = { path = "crates/paxcore" }
+paxon-base = { path = "crates/paxon-base" }
 paxon-core = { path = "crates/paxon-core" }
 paxtypes = { path = "crates/paxtypes" }
 proto = { path = "crates/proto" }

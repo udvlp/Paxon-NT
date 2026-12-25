@@ -32,7 +32,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::paths::*;
+use paxon_base::paths::*;
 
 /// The name of the Windows service.
 pub const WINDOWS_NAME: &str = "PaxonCore";
@@ -537,7 +537,7 @@ pub fn restart_user_core(pid: u32) -> bool {
 #[cfg_attr(not(any(windows, unix)), allow(dead_code))]
 fn command(program: &str, args: &[&str]) -> Result<String, String> {
     let shown = || format!("{program} {}", args.join(" "));
-    let out = crate::quiet::command(program)
+    let out = paxon_base::quiet::command(program)
         .args(args)
         .output()
         .map_err(|e| format!("{}: {e}", shown()))?;
@@ -718,7 +718,7 @@ mod systemd {
         match systemctl(Scope::User, &["restart", UNIT]) {
             Ok(_) => true,
             Err(e) => {
-                crate::log::error(&e);
+                paxon_base::log::error(&e);
                 false
             }
         }

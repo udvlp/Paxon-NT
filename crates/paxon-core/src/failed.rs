@@ -55,7 +55,7 @@ impl From<Taken> for StartFailure {
 
 /// The file of the settings file `settings`.
 pub fn path(settings: &Path) -> PathBuf {
-    crate::paths::sibling(settings, "core.failed")
+    paxon_base::paths::sibling(settings, "core.failed")
 }
 
 /// Writes why the core of `settings` did not start, for the window that started it.
@@ -65,7 +65,7 @@ pub fn write(settings: &Path, failure: &StartFailure) {
         .map_err(|e| e.to_string())
         .and_then(|t| std::fs::write(&p, t).map_err(|e| e.to_string()));
     if let Err(e) = written {
-        crate::log::error(format_args!("{}: {e}", p.display()));
+        paxon_base::log::error(format_args!("{}: {e}", p.display()));
     }
 }
 

@@ -14,8 +14,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use crate::paths::LINUX_PROGRAM;
-use crate::{lock, log, upgrade, version};
+use crate::{lock, upgrade};
+use paxon_base::paths::LINUX_PROGRAM;
+use paxon_base::{log, version};
 
 /// The window of the packages.
 pub const WINDOW: &str = "/usr/bin/paxon";
@@ -90,7 +91,7 @@ impl Packages {
 
     /// The version of the packages installed now, which the program running may be older than.
     fn installed(&self) -> Option<String> {
-        let out = crate::quiet::command(&self.core).arg("--version").output().ok()?;
+        let out = paxon_base::quiet::command(&self.core).arg("--version").output().ok()?;
         version_of(&String::from_utf8_lossy(&out.stdout))
     }
 
@@ -118,7 +119,7 @@ impl Packages {
         };
         let (said, out) = file("log")?;
         let (wrong, err) = file("err")?;
-        let mut command = crate::quiet::command(&self.pkexec);
+        let mut command = paxon_base::quiet::command(&self.pkexec);
         command
             .args(self.args(version))
             .stdin(Stdio::null())
