@@ -1,0 +1,240 @@
+//! The settings file the clients read and change the core's settings in
+//! ([`Command::CoreSettings`], [`Command::PutCoreSettings`]).
+
+use std::path::{Path, PathBuf};
+
+use config::{Config, DeviceKind};
+use paxcore::{Command, Event, PortId, RequestId};
+use paxon_base::log;
+use paxon_link::transport::listen_address;
+
+use super::hub::Hub;
+use crate::hidden;
+
+/// The settings file and who changed it last.
+#[derive(Default)]
+pub(super) struct SettingsFile {
+    /// None: a core without one.
+    path: Option<PathBuf>,
+    /// Who changed the core's settings last (told when a change is refused).
+    changed_by: Option<String>,
+    /// The revision of the settings last written as a window sent them, and of the file then:
+    /// its next change may be made from either (a window that knows other fields than the core
+    /// reads them otherwise, CC-18).
+    accepted: Option<(u64, u64)>,
+}
+
+impl SettingsFile {
+    pub(super) fn new(path: Option<PathBuf>) -> SettingsFile {
+        SettingsFile { path, ..SettingsFile::default() }
+    }
+
+    /// The core's settings, if they can be read.
+    fn text(&self) -> Option<String> {
+        read_settings(self.path.as_deref()?).ok()
+    }
+}
+
+impl Hub {
+    /// The core's settings for the client `id`.
+    pub(super) fn core_settings(&mut self, id: u64, request: RequestId) {
+        let path = self.settings.path.as_deref();
+        let settings = path.map_or_else(String::new, |p| {
+            read_settings(p).unwrap_or_else(|e| {
+                log::error(format_args!("settings not read: {e}"));
+                String::new()
+            })
+        });
+        let e = Event::CoreSettings {
+            request: self.clients.ask(id, request),
+            settings,
+            device_numbers: self.device_numbers.clone(),
+            folders: path.map(|p| paxon_engine::state::default_folders(p.parent())),
+        };
+        self.clients.pass_on(e);
+    }
+
+    /// The core's settings `text` of the client `id`, made from those of the revision `base`,
+    /// into the settings file.
+    pub(super) fn put_core_settings(&mut self, id: u64, text: String, base: Option<u64>) {
+        let Some(p) = self.settings.path.clone() else { return };
+        let client = self.clients.all.get(&id);
+        let who = client.map(|c| c.name.clone()).unwrap_or_default();
+        let knows = client.map(|c| c.knows.clone()).unwrap_or_default();
+        // made from settings that have changed since, or from none though the file has some (a
+        // window that did not get them, CC-3): refused
+        let now = read_settings(&p).ok();
+        let current = |base: u64, now: &str| {
+            // (the client has them as it was told them, `crate::hidden`)
+            config::revision(&hidden::shown(now, &knows)) == base
+                || self.settings.accepted == Some((base, config::revision(now)))
+        };
+        if let Some(now) = &now
+            && !base.is_some_and(|b| current(b, now))
+        {
+            let by = self.settings.changed_by.clone().unwrap_or_else(|| {
+                p.file_name().unwrap_or_default().to_string_lossy().into_owned()
+            });
+            log::info(format_args!("settings of \"{who}\" refused: changed meanwhile by \"{by}\""));
+            let e = Event::CoreSettingsRefused {
+                by,
+                settings: now.clone(),
+                device_numbers: self.device_numbers.clone(),
+            };
+            self.clients.tell_one(e, id);
+            return;
+        }
+        // (the revision the client goes on from is that of its own text)
+        let theirs = config::revision(&text);
+        let text = match &now {
+            Some(now) => hidden::settings_back(now, text, &knows),
+            None => text,
+        };
+        match write_settings(&p, &text) {
+            Ok(true) => {
+                log::info(format_args!("settings changed by \"{who}\""));
+                self.settings.changed_by = Some(who);
+                let written = read_settings(&p).ok();
+                self.settings.accepted = written.as_deref().map(|n| (theirs, config::revision(n)));
+                // the other windows take them over
+                if let Some(settings) = written {
+                    self.tell_changed(settings, id);
+                }
+                self.take_over(&p);
+            }
+            Ok(false) => {}
+            Err(e) => log::error(format_args!("settings not written: {e}")),
+        }
+    }
+
+    /// What the server itself takes from the settings file just written.
+    fn take_over(&mut self, path: &Path) {
+        let Ok(c) = Config::load_core_tolerant(path) else { return };
+        let c = c.value;
+        self.core.devices_written(by_port(&c.devices, self.device_numbers.as_deref()));
+        // the texts to stations in the language now set
+        if let Some(l) = i18n::Language::from_code(&c.general.language) {
+            i18n::set_language(l);
+        }
+        // other computers reach it at the address now set
+        self.network.set(listen_address(&c.general.listen), &self.spawn);
+    }
+
+    /// The sysop `by` of the node has changed devices: into the settings file and to the
+    /// clients.
+    pub(super) fn devices_changed(&mut self, by: String, devices: Vec<(PortId, DeviceKind)>) {
+        let Some(p) = self.settings.path.as_deref() else { return };
+        match write_devices(p, devices, self.device_numbers.as_deref()) {
+            Ok(settings) => {
+                self.settings.changed_by = Some(by);
+                self.settings.accepted = None;
+                // (no client has the number 0: all are told)
+                self.tell_changed(settings, 0);
+            }
+            Err(e) => log::error(format_args!("settings not written: {e}")),
+        }
+    }
+
+    /// The settings as they are now, to every client but `id`.
+    fn tell_changed(&mut self, settings: String, id: u64) {
+        let device_numbers = self.device_numbers.clone();
+        self.clients.tell_others(Event::CoreSettingsChanged { settings, device_numbers }, id);
+    }
+
+    /// Puts back into `command` what the client `id` was not told of the settings
+    /// (`crate::hidden`).
+    pub(super) fn restore_hidden(&self, id: u64, command: &mut Command) {
+        let Some(c) = self.clients.all.get(&id) else { return };
+        if let Command::AddPort { device, .. } = command
+            && !hidden::device_settings_known(&c.knows)
+            && let Some(p) = self.settings.path.as_deref()
+            && let Ok(now) = Config::load_core_tolerant(p)
+        {
+            hidden::device_settings_back(&now.value, device, &mut vec![], &c.knows);
+        }
+        if let Command::Settings { settings } = command
+            && !c.knows.contains(paxcore::knows::MONITOR_FILTER)
+            && let Some(now) = self.settings.text()
+        {
+            hidden::filter_back(&now, settings, &c.knows);
+        }
+        if matches!(command, Command::DeviceNumbers { .. } | Command::Settings { .. })
+            && !hidden::knows_all(&c.knows)
+            && let Some(now) = self.settings.text()
+        {
+            match command {
+                Command::DeviceNumbers { numbers } => {
+                    let theirs = std::mem::take(numbers);
+                    *numbers = hidden::numbers_back(&now, &self.device_numbers, theirs, &c.knows);
+                }
+                Command::Settings { settings } if settings.ui_port.is_none() => {
+                    settings.ui_port = hidden::ui_port(&now, &self.device_numbers, &c.knows);
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+/// The core's settings in the settings file `path` (as far as they can be read).
+fn read_settings(path: &Path) -> Result<String, String> {
+    let c = Config::load_core_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    c.value.settings_toml().map_err(|e| e.to_string())
+}
+
+/// The core's settings `text` into the settings file `path`; the run state there stays.
+/// True: they have changed.
+fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
+    let fail = |e: config::Error| format!("{}: {e}", path.display());
+    let now = Config::load_core_tolerant(path).map_err(fail)?;
+    if now.newer.is_some() {
+        return Err(format!("{}: written by a newer Paxon", path.display()));
+    }
+    let changed = now.value.settings_toml().map_err(fail)? != text;
+    let new = now.value.with_core_settings(text).map_err(fail)?;
+    // (written also unchanged: a file of before is split then)
+    new.value.save_core(path).map_err(fail)?;
+    Ok(changed)
+}
+
+/// The devices of the settings with their ports; `numbers`: the port of each (None: its place).
+fn by_port(
+    devices: &[config::Device],
+    numbers: Option<&[Option<PortId>]>,
+) -> Vec<(PortId, DeviceKind)> {
+    let port = |i: usize| match numbers {
+        Some(n) => n.get(i).copied().flatten(),
+        None => Some(PortId(i as u32)),
+    };
+    let devices = devices.iter().enumerate();
+    devices.filter_map(|(i, d)| Some((port(i)?, d.kind.clone()))).collect()
+}
+
+/// Devices with other settings into the settings file `path`, by their ports; `numbers`: the
+/// port of each device there (None: its place). The settings as they are then.
+fn write_devices(
+    path: &Path,
+    devices: Vec<(PortId, DeviceKind)>,
+    numbers: Option<&[Option<PortId>]>,
+) -> Result<String, String> {
+    let now = Config::load_core_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut new = now.value;
+    for (port, kind) in devices {
+        let i = match numbers {
+            Some(n) => n.iter().position(|p| *p == Some(port)),
+            None => Some(port.0 as usize),
+        };
+        let device = i.and_then(|i| new.devices.get_mut(i));
+        // (the list may have changed since: only a device of the same kind)
+        let same = |d: &&mut config::Device| {
+            std::mem::discriminant(&d.kind) == std::mem::discriminant(&kind)
+        };
+        match device.filter(same) {
+            Some(d) => d.kind = kind,
+            None => return Err(format!("no such device: {}", port.0)),
+        }
+    }
+    let text = new.settings_toml().map_err(|e| e.to_string())?;
+    write_settings(path, &text)?;
+    read_settings(path)
+}
