@@ -260,6 +260,8 @@ fn two_cores_connect_over_axudp_driven_by_clients_over_tcp() {
         part_kb: None,
     };
     a.send(Command::SendFile { channel: ch(1), file });
+    // (a connection that breaks may take a command with it that the core has not read yet)
+    b.wait_text(1, "Zeile 1 der langen Datei\n");
     a.break_off();
     b.wait_text(1, "Zeile 200 der langen Datei\n");
     // and a window that comes again finds the connection as it was
