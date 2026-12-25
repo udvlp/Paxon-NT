@@ -118,8 +118,8 @@ pub(super) struct Ui {
     pub(super) core_service: super::core_service::CoreService,
     /// Edit › Find: what was looked for and the dialog.
     pub(super) find: super::inspect::Find,
-    /// View › Link inspector while it is open.
-    pub(super) inspector: Option<super::inspect::Inspector>,
+    /// The open windows of View › Link inspector, one a channel, in the order they opened.
+    pub(super) inspectors: Vec<super::inspect::Inspector>,
     /// Asks how the soundmodems receive while a window shows it.
     pub(super) signal: super::signal::Asking,
     /// Asks for the serial ports while a dialog lists them.
@@ -211,7 +211,7 @@ impl Ui {
             corrections: Vec::new(),
             core_service: Default::default(),
             find: super::inspect::Find { up: true, ..Default::default() },
-            inspector: None,
+            inspectors: Vec::new(),
             signal: super::signal::Asking::default(),
             serial_ports: super::serial_ports::Asking::default(),
             heard: super::heard::Heard::default(),
@@ -368,7 +368,7 @@ impl App {
             pactor: info.is_some_and(|i| i.pactor),
             default_echo: self.config.general.local_echo,
             logging: self.model.channel_ui(no).is_some_and(|c| c.log.is_some()),
-            link_inspector: self.ui.inspector.is_some(),
+            link_inspector: self.inspector_of(no).is_some(),
             follow: self.ui.follow.is_some(),
             node_known: self.knows_node(),
             node: self.offers_node_view(),

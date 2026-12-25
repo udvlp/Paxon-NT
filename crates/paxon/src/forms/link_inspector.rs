@@ -1,6 +1,6 @@
-//! The window that shows how the link of the active channel works (not in Paxon 3): the
+//! The window that shows how the link of a channel works (not in Paxon 3): the
 //! throughput, the frames not yet acknowledged, T1 and the round trip time, the frames sent
-//! again, over the last minutes, and the counters of the link. It follows the active channel.
+//! again, over the last minutes, and the counters of the link. Each channel has its own.
 
 use super::dsl::{ctl, label, window};
 use i18n::Language;

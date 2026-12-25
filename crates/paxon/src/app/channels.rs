@@ -133,7 +133,6 @@ impl App {
         self.update_images(root);
         self.focus_input(cx, true);
         self.find_channel_changed(cx);
-        self.inspector_wake(cx);
         self.heard_wake(cx);
         self.journal_first(no);
     }

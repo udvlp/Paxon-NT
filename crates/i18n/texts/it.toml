@@ -1477,7 +1477,7 @@ cancel = "Annulla"
 
 [form.link_inspector]
 title = "Paxon - Ispettore del collegamento"
-no-link = "Nessuna connessione nel canale attivo"
+no-link = "Nessuna connessione in questo canale"
 path = "{0} > {1}"
 channel = "Canale {}"
 throughput = "Velocità"

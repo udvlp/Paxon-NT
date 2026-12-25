@@ -1582,7 +1582,7 @@ cancel = "Abbrechen"
 
 [form.link_inspector]
 title = "Paxon - Link-Inspektor"
-no-link = "Keine Verbindung im aktiven Kanal"
+no-link = "Keine Verbindung in diesem Kanal"
 path = "{0} > {1}"
 channel = "Kanal {}"
 throughput = "Durchsatz"

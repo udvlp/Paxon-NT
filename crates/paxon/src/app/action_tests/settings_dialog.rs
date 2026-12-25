@@ -338,6 +338,11 @@ fn another_language_at_once() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     let main = r.main;
+    let inspector_title = |lang| {
+        use i18n::form::link_inspector as t;
+        let channel = t::CHANNEL.text_in(lang).replace("{}", "1");
+        format!("{} - {channel}", t::TITLE.text_in(lang))
+    };
     r.menu(main_win::LINK_INSPECTOR_ITEM);
     let ds = r.form(link_inspector::FORM);
     r.click(main, main_win::SETTINGS);
@@ -369,7 +374,7 @@ fn another_language_at_once() {
             crate::status_text::StatusText::text(paxcore::ConnStatus::Disconnected)
         );
         // a window beside it
-        assert_eq!(r.root(ds).caption(), i18n::form::link_inspector::TITLE.text_in(lang));
+        assert_eq!(r.root(ds).caption(), inspector_title(lang));
         // the dialog: the form's texts and those the program filled in
         assert_eq!(r.root(s).caption(), i18n::form::settings::TITLE.text_in(lang));
         let label = r.root(s).find(general::CHANNELS_LABEL).unwrap().caption().to_string();
@@ -392,7 +397,7 @@ fn another_language_at_once() {
     assert!(r.h.find(link_inspector::FORM).is_none());
     r.menu(main_win::LINK_INSPECTOR_ITEM);
     let ds = r.form(link_inspector::FORM);
-    assert_eq!(r.root(ds).caption(), i18n::form::link_inspector::TITLE.text_in(English));
+    assert_eq!(r.root(ds).caption(), inspector_title(English));
     // OK keeps the greeting the program's: it follows the language
     r.press(s, settings::OK);
     assert_eq!(r.app.config.texts.greeting, None);

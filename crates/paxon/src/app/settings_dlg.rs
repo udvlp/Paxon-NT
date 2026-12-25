@@ -621,6 +621,7 @@ impl App {
         if self.model.active > n {
             self.activate(cx, n);
         }
+        self.close_inspectors_above(cx, n);
         let Some(id) = cx.find(main_win::FORM) else { return };
         let fonts = cx.fonts();
         let Some(root) = cx.get(id) else { return };

@@ -1470,7 +1470,7 @@ cancel = "Annuler"
 
 [form.link_inspector]
 title = "Paxon - Inspecteur de liaison"
-no-link = "Aucune connexion dans le canal actif"
+no-link = "Aucune connexion dans ce canal"
 path = "{0} > {1}"
 channel = "Canal {}"
 throughput = "Débit"

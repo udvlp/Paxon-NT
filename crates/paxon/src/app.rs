@@ -233,7 +233,7 @@ impl App {
                 self.updates_ask(forms, cx);
                 self.core_updates_ask(forms, cx);
                 self.corrections_ask(forms, cx);
-                self.inspector_wake(cx);
+                self.inspectors_wake();
                 self.signal_wake(cx);
                 self.serial_ports_wake();
                 self.heard_wake(cx);

@@ -236,7 +236,7 @@ pub(crate) struct ChannelFacts {
     pub default_echo: bool,
     /// The channel is written to a file ("Mitschreiben").
     pub logging: bool,
-    /// The link inspector is open.
+    /// The link inspector of the channel is open.
     pub link_inspector: bool,
     /// The window that reads along a connection is open.
     pub follow: bool,
@@ -250,7 +250,7 @@ pub(crate) struct ChannelFacts {
 /// The state of the actions that follow the active channel.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ActionStates {
-    /// Disconnect, Send and Stop: on a channel, not on the monitor.
+    /// Disconnect, Send, Stop and the link inspector: on a channel, not on the monitor.
     pub channel_enabled: bool,
     pub save_checked: bool,
     pub local_echo_enabled: bool,
@@ -299,7 +299,7 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
 /// Sets the actions of the main window `root` and the items that run them.
 pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     use MainAction as A;
-    for a in [A::Disconnect, A::Send, A::Stop] {
+    for a in [A::Disconnect, A::Send, A::Stop, A::LinkInspector] {
         ui::set_action_enabled(root, a.name(), s.channel_enabled);
     }
     ui::set_action_checked(root, A::Save.name(), s.save_checked);
@@ -511,7 +511,8 @@ mod tests {
         };
         for s in [on, ActionStates::default()] {
             apply_action_states(&mut form, &s);
-            for a in [MainAction::Disconnect, MainAction::Send, MainAction::Stop] {
+            use MainAction as A;
+            for a in [A::Disconnect, A::Send, A::Stop, A::LinkInspector] {
                 assert_eq!(enabled(&form, a), s.channel_enabled, "{a:?}");
             }
             assert_eq!(checked(&form, MainAction::Save), s.save_checked);

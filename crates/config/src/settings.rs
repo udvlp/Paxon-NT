@@ -1506,7 +1506,7 @@ pub enum WindowState {
 #[serde(default)]
 pub struct Windows {
     pub main: MainWindow,
-    /// The link inspector; none: centred (not written then)
+    /// The link inspectors, where the next one opens; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub link_inspector: Position,
     /// The window that reads along a connection; none: centred (not written then)

@@ -1341,10 +1341,10 @@ fn find_marks_counts_and_selects_in_the_console() {
     assert_eq!(ui::text(r.root(f), find::TEXT), "DB0XYZ");
 }
 
-/// View › Link inspector: the path and the counters of the active channel's link, a sample
-/// a second in the charts; another channel starts anew.
+/// View › Link inspector: the path and the counters of the channel's link, a sample a second
+/// in the charts; it stays with its channel, and another channel gets a window of its own.
 #[test]
-fn link_inspector_shows_the_link_of_the_active_channel() {
+fn each_channel_has_a_link_inspector() {
     use crate::forms::link_inspector::id as li;
     use paxcore::{L2Stats, LinkStats, LinkStatus};
     let fonts = crate::resources::fonts();
@@ -1380,7 +1380,7 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
         stats: Some(LinkStats { rx_bytes: 3000, ..stats }),
     });
     assert_eq!(caption(r.root(w), li::PATH), "TEST1 > DB0XYZ");
-    assert_eq!(caption(r.root(w), li::STATE), "Kanal 1");
+    assert_eq!(r.root(w).caption(), "Paxon - Link-Inspektor - Kanal 1");
     assert_eq!(
         caption(r.root(w), li::FRAME_COUNTS),
         "I-Frames: 12 gesendet, davon 1 wiederholt; 9 empfangen; REJ: 0"
@@ -1402,18 +1402,58 @@ fn link_inspector_shows_the_link_of_the_active_channel() {
         stats: Some(stats),
     });
     assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
-    // another channel: anew, without a link there, its figures asked for at once (not a
-    // second after the last ones)
-    r.app.model.active = 2;
+    // another channel becomes the active one: the window stays with its own, the menu is
+    // about the one of the new channel
+    r.root(w).window_mut().unwrap().placement =
+        widgets::widget::Placement::Saved { x: 100, y: 50, scale: None };
     let main = r.main;
-    let switched = std::time::Instant::now();
+    r.click(main, &button_name(2));
     r.event(main, AppEvent::Wake);
-    assert!(r.app.ui.inspector.as_ref().unwrap().asked.is_some_and(|t| t >= switched));
-    assert_eq!(caption(r.root(w), li::PATH), "Keine Verbindung im aktiven Kanal");
-    assert!(series(&mut r, li::FRAMES)[0].is_empty());
-    r.menu(main_win::LINK_INSPECTOR_ITEM);
-    assert!(r.h.find(li::FORM).is_none());
+    assert_eq!(caption(r.root(w), li::PATH), "TEST1 > DB0XYZ");
+    assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
     assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(false));
+    // its own window, a little beside the first, without a link there
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(true));
+    let forms: Vec<_> = r.app.ui.inspectors.iter().map(|i| i.channel).collect();
+    assert_eq!(forms, [1, 2]);
+    let second = r.app.dialogs.open.keys().copied().find(|&id| id != w).unwrap();
+    assert_eq!(r.root(second).caption(), "Paxon - Link-Inspektor - Kanal 2");
+    assert_eq!(caption(r.root(second), li::PATH), "Keine Verbindung in diesem Kanal");
+    assert_eq!(r.root(second).window().unwrap().placement.saved(), Some((124, 74)));
+    // figures go to the window of their channel
+    r.connect(2, "DB0ABC");
+    r.core(CoreEvent::LinkStats {
+        request: paxcore::RequestId::default(),
+        channel: ch(2),
+        stats: Some(stats),
+    });
+    assert_eq!(caption(r.root(second), li::PATH), "TEST1 > DB0ABC");
+    assert_eq!(series(&mut r, li::FRAMES)[0].len(), 2);
+    // the menu closes that of the active channel; its place beside the first is not kept
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    assert_eq!(r.h.names().iter().filter(|n| *n == li::FORM).count(), 1);
+    assert_eq!(r.app.config.run.windows.link_inspector, config::Position::default());
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(false));
+    assert_eq!(r.root(w).caption(), "Paxon - Link-Inspektor - Kanal 1");
+    // closed while another channel is active: the menu still tells of that one
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    r.close(w, DialogResult::Cancel);
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Checked"), Some(true));
+    assert_eq!(r.app.config.run.windows.link_inspector.x, Some(100));
+    // the monitor has none
+    r.click(main, &button_name(0));
+    assert_eq!(r.action(main_win::LINK_INSPECTOR, "Enabled"), Some(false));
+    // a channel that goes takes its window with it
+    let (app, h, forms) = (&mut r.app, &mut r.h, &r.forms);
+    h.event(main, AppEvent::Wake, &mut |cx, e| match e {
+        AppEvent::Wake => {
+            app.channels_changed(cx, 1);
+            Flow::Continue
+        }
+        e => app.on_event(forms, cx, e),
+    });
+    assert!(r.h.find(li::FORM).is_none() && r.app.ui.inspectors.is_empty());
 }
 
 /// The channel active at the end is active again at the next start; one the settings no

@@ -1481,7 +1481,7 @@ cancel = "Cancelar"
 
 [form.link_inspector]
 title = "Paxon - Inspetor da ligação"
-no-link = "Nenhuma ligação no canal ativo"
+no-link = "Nenhuma ligação neste canal"
 path = "{0} > {1}"
 channel = "Canal {}"
 throughput = "Débito"

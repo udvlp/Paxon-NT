@@ -177,6 +177,7 @@ impl App {
             }
         }
         self.update_all_send_dialogs(cx);
+        self.inspectors_show(cx);
         self.device_page_states(cx);
         self.show_node_view(cx);
         self.station_header_again(cx);

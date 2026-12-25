@@ -1,6 +1,6 @@
 //! Two windows beside the main window that are not in Paxon 3: the search in the console of
 //! the active channel (Edit › Find, Ctrl+F; Find next, Ctrl+G) and the link inspector
-//! (View › Link inspector), which shows how the link of the active channel works.
+//! (View › Link inspector), a window for each channel, which shows how its link works.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -34,13 +34,14 @@ pub(super) struct Find {
     pub(super) up: bool,
 }
 
-/// The link inspector while it is open.
+/// The link inspector of a channel while it is open.
 pub(super) struct Inspector {
-    pub(super) form: FormId,
-    /// The channel shown (the active one when the samples began).
-    channel: usize,
+    form: FormId,
+    pub(super) channel: usize,
+    /// Where it opened beside another one (logical pixels): not a place to keep.
+    beside: Option<(i32, i32)>,
     /// When the figures were asked for last.
-    pub(super) asked: Option<Instant>,
+    asked: Option<Instant>,
     /// The previous answer and when it came: the rates are the difference to it.
     last: Option<(Instant, LinkStats)>,
     samples: VecDeque<Sample>,
@@ -84,9 +85,11 @@ impl Dialog for FindDialog {
     }
 }
 
-/// The link inspector's window; its figures are in `Inspector`, which the core's answers
-/// reach.
-struct InspectorDialog;
+/// The window of the link inspector of a channel; its figures are in `Inspector`, which the
+/// core's answers reach.
+struct InspectorDialog {
+    channel: usize,
+}
 
 impl Dialog for InspectorDialog {
     fn closed(
@@ -97,12 +100,15 @@ impl Dialog for InspectorDialog {
         _: DialogResult,
         root: &mut Control,
     ) {
-        app.inspector_closed(cx, root);
+        app.inspector_closed(cx, self.channel, root);
     }
 }
 
 /// How often the inspector asks for the figures.
 const INTERVAL: Duration = Duration::from_secs(1);
+
+/// How far right of and below the last one another inspector opens (logical pixels).
+const CASCADE: i32 = 24;
 
 impl Sample {
     /// The sample of `now` after `last` (None: the first one, no rates yet).
@@ -285,20 +291,36 @@ impl App {
     // ---------------------------------------------------------------------------------------
     // Link inspector
 
-    /// View › Link inspector: opens or closes it.
+    /// The open link inspector of channel `no`.
+    pub(super) fn inspector_of(&self, no: usize) -> Option<&Inspector> {
+        self.ui.inspectors.iter().find(|i| i.channel == no)
+    }
+
+    /// View › Link inspector: opens or closes that of the active channel (the monitor has
+    /// none). It stays with its channel, whichever becomes the active one.
     pub(super) fn toggle_link_inspector(&mut self, forms: &Forms, cx: &mut Context) {
-        if let Some(i) = &self.ui.inspector {
+        let channel = self.model.active;
+        if channel == 0 {
+            return;
+        }
+        if let Some(i) = self.inspector_of(channel) {
             cx.close(i.form, DialogResult::Cancel);
             return;
         }
         let Ok(mut form) = forms.load(li::FORM, cx.fonts()) else { return };
+        // beside the one opened last, else where one was the last time
+        let last = self.ui.inspectors.last().map(|i| i.form).and_then(|last| {
+            cx.store_placement(last);
+            let placement = cx.get(last)?.window()?.placement;
+            let (x, y) = placement.saved()?;
+            Some((x + CASCADE, y + CASCADE, placement.saved_scale().map(widgets::Scale::dpi)))
+        });
         let p = self.config.run.windows.link_inspector;
-        if let Some(win) = form.window_mut()
-            && let (Some(x), Some(y)) = (p.x, p.y)
-        {
-            win.placement = super::main_window::saved_placement(x, y, p.dpi);
+        let place = last.or_else(|| Some((p.x?, p.y?, p.dpi)));
+        if let (Some(win), Some((x, y, dpi))) = (form.window_mut(), place) {
+            win.placement = super::main_window::saved_placement(x, y, dpi);
         }
-        let id = self.dialogs.show(cx, form, InspectorDialog);
+        let id = self.dialogs.show(cx, form, InspectorDialog { channel });
         let stop = Arc::new(AtomicBool::new(false));
         let (wake, flag) = (self.wake.clone(), stop.clone());
         let _ = std::thread::Builder::new().name("link inspector".into()).spawn(move || {
@@ -307,43 +329,41 @@ impl App {
                 wake();
             }
         });
-        self.ui.inspector = Some(Inspector {
+        self.ui.inspectors.push(Inspector {
             form: id,
-            channel: self.model.active,
+            channel,
+            beside: last.map(|(x, y, _)| (x, y)),
             asked: None,
             last: None,
             samples: VecDeque::new(),
             stop,
         });
-        self.inspector_wake(cx);
-        self.inspector_show(cx, None);
+        self.inspectors_wake();
+        self.inspectors_show(cx);
     }
 
-    /// At each wake of the event loop: asks the core for the figures of the active channel's
-    /// link once a second; another channel starts the charts anew.
-    pub(super) fn inspector_wake(&mut self, cx: &mut Context) {
-        let active = self.model.active;
-        let Some(i) = self.ui.inspector.as_mut() else { return };
-        if i.channel != active {
-            i.channel = active;
-            i.last = None;
-            i.samples.clear();
-            // the new channel's figures at once, not at the next second
-            i.asked = None;
-            self.inspector_show(cx, None);
-        }
-        let Some(i) = self.ui.inspector.as_mut() else { return };
+    /// At each wake of the event loop: asks the core once a second for the figures of the
+    /// links with an inspector.
+    pub(super) fn inspectors_wake(&mut self) {
         let now = Instant::now();
-        if i.asked.is_some_and(|t| now < t + INTERVAL - Duration::from_millis(100)) {
-            return;
+        let mut due = Vec::new();
+        for i in &mut self.ui.inspectors {
+            if i.asked.is_none_or(|t| now >= t + INTERVAL - Duration::from_millis(100)) {
+                i.asked = Some(now);
+                due.extend(paxcore::ChannelNo::new(i.channel));
+            }
         }
-        i.asked = Some(now);
-        if let Some(channel) = paxcore::ChannelNo::new(active) {
-            // (an answer counts for the channel shown, whoever asked)
+        for channel in due {
+            // (an answer counts for the inspector of its channel, whoever asked)
             let request = self.new_request();
             self.core.send(Command::LinkStats { request, channel });
-        } else {
-            self.inspector_show(cx, None);
+        }
+    }
+
+    /// The channels above `n` are gone: their inspectors close.
+    pub(super) fn close_inspectors_above(&self, cx: &mut Context, n: usize) {
+        for i in self.ui.inspectors.iter().filter(|i| i.channel > n) {
+            cx.close(i.form, DialogResult::Cancel);
         }
     }
 
@@ -354,7 +374,7 @@ impl App {
         channel: usize,
         stats: Option<LinkStats>,
     ) {
-        let Some(i) = self.ui.inspector.as_mut().filter(|i| i.channel == channel) else { return };
+        let Some(i) = self.ui.inspectors.iter_mut().find(|i| i.channel == channel) else { return };
         let now = Instant::now();
         match stats {
             Some(s) => {
@@ -370,14 +390,25 @@ impl App {
                 i.samples.clear();
             }
         }
-        self.inspector_show(cx, stats);
+        if let Some(i) = self.inspector_of(channel) {
+            self.inspector_show(cx, i);
+        }
     }
 
-    /// The window: the path and state of the link, the charts and the counters.
-    fn inspector_show(&mut self, cx: &mut Context, stats: Option<LinkStats>) {
-        let Some(i) = &self.ui.inspector else { return };
+    /// All windows, as they were told last (after a change of the language).
+    pub(super) fn inspectors_show(&self, cx: &mut Context) {
+        for i in &self.ui.inspectors {
+            self.inspector_show(cx, i);
+        }
+    }
+
+    /// The window: its channel, the path and state of the link, the charts and the counters.
+    fn inspector_show(&self, cx: &mut Context, i: &Inspector) {
         let no = i.channel;
-        let info = self.model.info(no).filter(|_| no > 0 && stats.is_some());
+        let stats = i.last.as_ref().map(|&(_, s)| s);
+        let channel = tr!(i18n::form::link_inspector::CHANNEL, no);
+        let title = format!("{} - {channel}", tr!(i18n::form::link_inspector::TITLE));
+        let info = self.model.info(no).filter(|_| stats.is_some());
         let path = match info {
             Some(info) => {
                 let to = format!("{} {}", info.call, info.digis);
@@ -387,7 +418,7 @@ impl App {
         };
         let state = match (info, stats) {
             (Some(_), Some(s)) => {
-                let mut words = vec![tr!(i18n::form::link_inspector::CHANNEL, no)];
+                let mut words = Vec::new();
                 let st = s.status.unwrap_or_default();
                 if !st.state_text().is_empty() {
                     words.push(st.state_text());
@@ -423,6 +454,7 @@ impl App {
             (li::REPEATS, [column(|s| s.resent), column(|s| s.tries)]),
         ];
         let Some(root) = cx.get(i.form) else { return };
+        root.set_caption(&title);
         ui::set_caption(root, li::PATH, &path);
         ui::set_caption(root, li::STATE, &state);
         ui::set_caption(root, li::FRAME_COUNTS, &frames);
@@ -436,21 +468,26 @@ impl App {
         }
     }
 
-    /// The link inspector has closed: its thread ends, its place is kept.
-    fn inspector_closed(&mut self, cx: &mut Context, root: &Control) {
-        if let Some(i) = self.ui.inspector.take() {
-            i.stop.store(true, Ordering::Relaxed);
-        }
+    /// The link inspector of `channel` has closed: its thread ends, its place is kept, unless
+    /// it is only the one beside another inspector.
+    fn inspector_closed(&mut self, cx: &mut Context, channel: usize, root: &Control) {
+        let Some(at) = self.ui.inspectors.iter().position(|i| i.channel == channel) else { return };
+        let i = self.ui.inspectors.remove(at);
+        i.stop.store(true, Ordering::Relaxed);
         let placement = root.window().map(|w| w.placement);
         let saved = placement.and_then(|p| p.saved());
-        self.config.run.windows.link_inspector = config::Position {
-            x: saved.map(|(x, _)| x),
-            y: saved.map(|(_, y)| y),
-            dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
-            ..config::Position::default()
-        };
+        let unmoved =
+            |(x, y): (i32, i32), (a, b): (i32, i32)| (x - a).abs() < 2 && (y - b).abs() < 2;
+        if !i.beside.zip(saved).is_some_and(|(b, s)| unmoved(b, s)) {
+            self.config.run.windows.link_inspector = config::Position {
+                x: saved.map(|(x, _)| x),
+                y: saved.map(|(_, y)| y),
+                dpi: placement.and_then(|p| p.saved_scale()).map(widgets::Scale::dpi),
+                ..config::Position::default()
+            };
+        }
         if let Some(m) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
-            ui::set_action_checked(m, main_win::LINK_INSPECTOR, false);
+            self.ui_status(m);
         }
     }
 }

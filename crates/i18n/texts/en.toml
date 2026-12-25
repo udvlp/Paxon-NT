@@ -1444,7 +1444,7 @@ cancel = "Cancel"
 
 [form.link_inspector]
 title = "Paxon - Link inspector"
-no-link = "No connection in the active channel"
+no-link = "No connection in this channel"
 path = "{0} > {1}"
 channel = "Channel {}"
 throughput = "Throughput"

@@ -1424,7 +1424,7 @@ cancel = "Annuleren"
 
 [form.link_inspector]
 title = "Paxon - Linkinspector"
-no-link = "Geen verbinding in het actieve kanaal"
+no-link = "Geen verbinding in dit kanaal"
 path = "{0} > {1}"
 channel = "Kanaal {}"
 throughput = "Doorvoer"
