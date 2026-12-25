@@ -1909,6 +1909,13 @@ fn the_core_lists_the_hardware() {
     assert_eq!(a.core.jobs(), 1);
     a.core.run_job();
     a.wait("hardware", |e| matches!(e, Event::Hardware { hardware: h, .. } if *h == hardware));
+    // the serial ports alone, as they are now
+    let now = vec!["COM3".to_string(), "COM7".to_string()];
+    a.core.devices().set_hardware(paxcore::Hardware { serial_ports: now.clone(), ..hardware });
+    a.cmd(Command::SerialPorts { request: paxcore::RequestId::default() });
+    a.advance(Duration::from_millis(100));
+    a.core.run_job();
+    a.wait("ports", |e| matches!(e, Event::SerialPorts { ports, .. } if *ports == now));
 }
 
 /// Text to send as a file.

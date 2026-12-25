@@ -86,6 +86,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn lists_serial_ports(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn sends_beacon(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

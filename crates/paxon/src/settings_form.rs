@@ -536,7 +536,7 @@ impl SettingsDialog {
                 return Some(DialogResult::Ok);
             }
             (soundmodem::FORM, Event::Change(n)) if n == soundmodem::PTT => {
-                crate::device_page::soundmodem_ptt_changed(dialog)
+                self.devices.soundmodem_ptt_changed(dialog)
             }
             (tnc::FORM, Event::Change(n)) if n == tnc::TEMPLATE => {
                 crate::device_page::kiss_template_changed(dialog)
@@ -642,6 +642,31 @@ impl SettingsDialog {
     /// The devices of the computer of the core, for the device dialogs opened from now on.
     pub fn set_hardware(&mut self, hardware: paxcore::Hardware) {
         self.devices.set_hardware(hardware);
+    }
+
+    /// Its serial ports alone, as [`SettingsDialog::set_hardware`].
+    pub fn set_serial_ports(&mut self, ports: Vec<String>) {
+        self.devices.set_serial_ports(ports);
+    }
+
+    /// The name of the open dialog of a device that lists serial ports.
+    pub fn ports_dialog(&self) -> Option<&str> {
+        match &self.pending {
+            Some((form, Pending::Device(DeviceModal::Properties(i))))
+                if self.devices.lists_ports(*i) =>
+            {
+                Some(form)
+            }
+            _ => None,
+        }
+    }
+
+    /// `dialog`, that of [`SettingsDialog::ports_dialog`], lists the serial ports as they are
+    /// now.
+    pub fn update_ports(&self, dialog: &mut Control) {
+        if let Some((_, Pending::Device(DeviceModal::Properties(i)))) = &self.pending {
+            self.devices.update_ports(*i, dialog);
+        }
     }
 
     /// The console rows entered, if they differ from the settings (the program asks before

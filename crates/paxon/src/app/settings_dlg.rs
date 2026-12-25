@@ -268,11 +268,12 @@ impl App {
     }
 
     /// The core has told which devices its computer has.
-    pub(super) fn hardware_told(&mut self, hardware: paxcore::Hardware) {
+    pub(super) fn hardware_told(&mut self, cx: &mut Context, hardware: paxcore::Hardware) {
         if let Some((_, s)) = self.dialogs.find_mut::<SettingsWindow>() {
             s.d.set_hardware(hardware.clone());
         }
         self.model.ports.hardware = hardware;
+        self.update_port_lists(cx);
     }
 
     /// What a dialog of the settings (`d`, the settings dialog's state) asked for.
@@ -285,7 +286,8 @@ impl App {
         match reply {
             Reply::Show(dialog) => {
                 self.dialogs.show_modal(cx, *dialog, SettingsChild);
-                // a soundmodem's shows how it receives (`signal_wake`, once this call is over)
+                // a soundmodem's shows how it receives, many list the serial ports (`signal_wake`
+                // and `serial_ports_wake`, once this call is over)
                 (self.wake)();
             }
             Reply::PlayWav(file) => {

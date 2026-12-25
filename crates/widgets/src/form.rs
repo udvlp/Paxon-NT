@@ -449,6 +449,15 @@ impl Control {
         }
     }
 
+    /// Replaces the items of a combo box while the user may be working with it
+    /// ([`crate::lists::update_items`]). Returns whether they changed.
+    pub fn update_items<S: AsRef<str>>(&mut self, items: &[S]) -> bool {
+        match &mut self.kind {
+            Kind::ComboBox(cb) => crate::lists::update_items(cb, items),
+            _ => false,
+        }
+    }
+
     /// The selected item of a list box or combo box.
     pub fn selected(&self) -> Option<usize> {
         match &self.kind {

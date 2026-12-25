@@ -117,9 +117,10 @@ fn command_kind(c: &Command) -> usize {
         Command::NodeState { .. } => 53,
         Command::NodeDisconnect { .. } => 54,
         Command::NodeReconnect { .. } => 55,
+        Command::SerialPorts { .. } => 56,
     }
 }
-const COMMANDS: usize = 56;
+const COMMANDS: usize = 57;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -175,9 +176,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Beacon { .. } => 48,
         Event::CorrectionFile { .. } => 49,
         Event::NodeState { .. } => 50,
+        Event::SerialPorts { .. } => 51,
     }
 }
-const EVENTS: usize = 51;
+const EVENTS: usize = 52;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -586,6 +588,7 @@ fn commands() -> Vec<Command> {
         Command::NodeState { request },
         Command::NodeDisconnect { link: (1 << 53) - 1 },
         Command::NodeReconnect { port: 2, call: "DB0XYZ-3".into() },
+        Command::SerialPorts { request },
         Command::Unknown,
     ]
 }
@@ -804,6 +807,7 @@ fn events() -> Vec<Event> {
         },
         Event::NodeState { request, state: Box::default() },
         Event::NodeState { request, state: Box::new(node_state()) },
+        Event::SerialPorts { request, ports: vec!["COM3".into(), "/dev/ttyUSB0".into()] },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,

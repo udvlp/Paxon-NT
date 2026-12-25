@@ -274,6 +274,13 @@ impl Core {
                     let _ = tx.send(Input::Hardware(request, devices.hardware()));
                 }));
             }
+            Command::SerialPorts { request } => {
+                let devices = self.devices.clone();
+                let tx = self.input_tx.clone();
+                self.worker.run(Box::new(move || {
+                    let _ = tx.send(Input::SerialPorts(request, devices.serial_ports()));
+                }));
+            }
             Command::ExtensionSettings { settings: s } => self.ext.set_settings(*s),
             Command::PutStation { station } => self.ext.put_station(station),
             Command::DeleteStation { call } => self.ext.delete_station(&call),

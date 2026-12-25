@@ -26,7 +26,7 @@ pub use soundmodem::Fec;
 use soundmodem::{Demodulator, Level, Mode, Modulator};
 
 use crate::air::{Air, Place};
-use crate::ptt::{PttKind, PttParams};
+use crate::ptt::PttParams;
 use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 use crate::{HeardFrame, OpenError, SignalStats};
 
@@ -639,16 +639,6 @@ impl Write for Writer {
 
     fn flush(&mut self) -> io::Result<()> {
         Ok(())
-    }
-}
-
-/// The PTT kinds offered, with the names of their ports: serial ports for RTS, DTR and CI-V, the
-/// CM108 chips for GPIO.
-pub fn ptt_ports(kind: PttKind) -> Vec<String> {
-    match kind {
-        PttKind::None => Vec::new(),
-        PttKind::Rts | PttKind::Dtr | PttKind::Civ => crate::tnc::list_serial_ports(),
-        PttKind::Cm108 => crate::ptt::list_cm108(),
     }
 }
 

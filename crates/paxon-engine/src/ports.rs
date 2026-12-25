@@ -47,7 +47,7 @@ impl DeviceFactory for Devices {
 
     fn hardware(&self) -> paxcore::Hardware {
         paxcore::Hardware {
-            serial_ports: devices::tnc::list_serial_ports(),
+            serial_ports: self.serial_ports(),
             modems: devices::aatis::list_modems(),
             sound_inputs: devices::soundmodem::input_devices(),
             sound_outputs: devices::soundmodem::output_devices(),
@@ -56,6 +56,10 @@ impl DeviceFactory for Devices {
             civ_ptt: true,
             sound_channels: true,
         }
+    }
+
+    fn serial_ports(&self) -> Vec<String> {
+        devices::tnc::list_serial_ports()
     }
 }
 

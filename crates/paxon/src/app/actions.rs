@@ -122,6 +122,8 @@ pub(super) struct Ui {
     pub(super) inspector: Option<super::inspect::Inspector>,
     /// Asks how the soundmodems receive while a window shows it.
     pub(super) signal: super::signal::Asking,
+    /// Asks for the serial ports while a dialog lists them.
+    pub(super) serial_ports: super::serial_ports::Asking,
     pub(super) heard: super::heard::Heard,
     pub(super) recording: Option<super::recording::Recording>,
     /// View › Follow connection while it is open.
@@ -211,6 +213,7 @@ impl Ui {
             find: super::inspect::Find { up: true, ..Default::default() },
             inspector: None,
             signal: super::signal::Asking::default(),
+            serial_ports: super::serial_ports::Asking::default(),
             heard: super::heard::Heard::default(),
             recording: None,
             follow: None,
