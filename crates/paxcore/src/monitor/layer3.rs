@@ -31,7 +31,7 @@ pub fn describe(pid: u8, ui: bool, info: &[u8], binary: bool) -> Option<Vec<u8>>
     match pid {
         PID_NETROM if ui => nodes(info),
         PID_NETROM => netrom(info, binary),
-        PID_FLEXNET => flexnet(info),
+        PID_FLEXNET => flexnet(ui, info),
         _ => None,
     }
 }
@@ -162,40 +162,124 @@ fn routes(mut info: &[u8]) -> Option<Vec<u8>> {
     Some(text.into_bytes())
 }
 
-/// A message between FlexNet nodes: lines of ASCII, shown as they are but for the list of
-/// destinations, whose entries follow each other without a mark.
-fn flexnet(info: &[u8]) -> Option<Vec<u8>> {
-    let line = info.strip_suffix(b"\r").unwrap_or(info);
-    if line.is_empty() || !line.iter().all(|b| (0x20..0x7F).contains(b) || *b == b'\r') {
-        return None;
+/// A message between FlexNet nodes: a digit for the type, then ASCII, mostly with a CR at the end.
+/// One that is not as the protocol has it is shown as it came.
+fn flexnet(ui: bool, info: &[u8]) -> Option<Vec<u8>> {
+    // nodes that look for each other
+    if ui && info.is_empty() {
+        return Some(b"ANNOUNCE".to_vec());
     }
-    let list = line.strip_prefix(b"3").and_then(destinations);
-    Some(list.map_or_else(|| line.to_vec(), |l| format!("3 {l}").into_bytes()))
+    let line = info.strip_suffix(b"\r").unwrap_or(info);
+    if let Some(text) = std::str::from_utf8(line).ok().and_then(flexnet_message) {
+        return Some(text.into_bytes());
+    }
+    let text = line.iter().all(|b| (0x20..0x7F).contains(b) || *b == b'\r');
+    (text && !line.is_empty()).then(|| line.to_vec())
 }
 
-/// The entries of a list of destinations: the call with 6 characters, its first and its last
-/// SSID (a character each from '0' on), the time to it and a blank.
-fn destinations(mut s: &[u8]) -> Option<String> {
-    let mut list = Vec::new();
-    while !s.is_empty() {
-        let (head, rest) = s.split_at_checked(8)?;
-        let call = std::str::from_utf8(&head[..6]).ok()?.trim_end();
-        Callsign::parse(call).filter(|_| !call.contains('-'))?;
-        let ssid = |b: u8| b.checked_sub(b'0').filter(|n| *n < 16);
-        let (first, last) = (ssid(head[6])?, ssid(head[7])?);
-        let end = rest.iter().position(|b| *b == b' ').unwrap_or(rest.len());
-        let time = std::str::from_utf8(&rest[..end]).ok()?;
-        if time.is_empty() || !time.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
+fn flexnet_message(line: &str) -> Option<String> {
+    let kind = line.chars().next().filter(char::is_ascii_digit)?;
+    let rest = &line[1..];
+    Some(match kind {
+        '0' => {
+            let high = flexnet_ssid(*rest.as_bytes().first()?)?;
+            // ((X)NET sends one character less: no flags)
+            let flags = rest.as_bytes().get(3).filter(|f| (0x20..0x30).contains(*f));
+            let short = if flags.is_some_and(|f| f & 1 != 0) { " COMPRESSION" } else { "" };
+            format!("INIT MAXSSID {high}{short}")
         }
-        list.push(if first == last {
-            format!("{call}-{first} {time}")
-        } else {
-            format!("{call}-{first}..{last} {time}")
-        });
-        s = rest.get(end + 1..).unwrap_or_default();
+        '1' => match number(rest.trim_end())? {
+            // what a node answers that has not measured yet
+            600 => "RTT 600 (unknown)".into(),
+            t => format!("RTT {t} ({}.{}s)", t / 10, t % 10),
+        },
+        // (filled up to the length of a large frame)
+        '2' if rest.trim().is_empty() => "POLL".into(),
+        '3' => flexnet_routes(rest)?,
+        '4' => {
+            let (cost, again) = match rest.strip_suffix('!') {
+                Some(cost) => (cost, " REPEAT ALL"),
+                None => (rest, ""),
+            };
+            format!("LIMIT {}{again}", number(cost.trim_end())?)
+        }
+        '6' | '7' => {
+            let hop = rest.bytes().next()?.checked_sub(0x20)?;
+            let (id, way) = rest.get(1..)?.split_at_checked(5)?;
+            // a bit in the first character of the number asks for the costs
+            let first = id.as_bytes()[0];
+            let id = format!("{}{}", char::from(first & !0x40), id.get(1..)?);
+            let id = number(id.trim())?;
+            let way: Vec<&str> = way.split_whitespace().collect();
+            if way.len() < 2 {
+                return None;
+            }
+            let what = if kind == '6' { "QUERY" } else { "ANSWER" };
+            let costs = if first & 0x40 != 0 { " COSTS" } else { "" };
+            format!("ROUTE {what} {id} HOP {hop}{costs}: {}", way.join(" "))
+        }
+        _ => return None,
+    })
+}
+
+fn number(s: &str) -> Option<u32> {
+    s.parse().ok().filter(|_| s.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// An SSID is a character from '0' on.
+fn flexnet_ssid(b: u8) -> Option<u8> {
+    b.checked_sub(b'0').filter(|n| *n < 16)
+}
+
+/// Destinations, four in a line as the nodes list them, and the signs between them that say who
+/// may send some.
+fn flexnet_routes(mut s: &str) -> Option<String> {
+    const IN_LINE: usize = 4;
+    let mut lines: Vec<String> = Vec::new();
+    let mut in_line = 0;
+    while let Some(c) = s.chars().next() {
+        let sign = match c {
+            '+' => "TOKEN REQUEST",
+            '-' => "TOKEN GIVEN",
+            ';' => "CHOKE",
+            ':' => "CHOKE OFF",
+            _ => {
+                let (cell, rest) = destination(s)?;
+                match in_line {
+                    0 => {
+                        if lines.is_empty() {
+                            lines.push("ROUTES".into());
+                        }
+                        lines.push(cell);
+                    }
+                    _ => lines.last_mut()?.push_str(&format!("  {cell}")),
+                }
+                in_line = (in_line + 1) % IN_LINE;
+                s = rest;
+                continue;
+            }
+        };
+        lines.push(sign.into());
+        in_line = 0;
+        s = &s[1..];
     }
-    (!list.is_empty()).then(|| list.join(", "))
+    (!lines.is_empty()).then(|| lines.join("\r"))
+}
+
+/// The entry at the start, and what follows it: the call with 6 characters, its first and its
+/// last SSID, the cost of the way (0: there is none any more) and a blank.
+fn destination(s: &str) -> Option<(String, &str)> {
+    let (head, rest) = s.split_at_checked(8)?;
+    let call = head.get(..6)?.trim_end();
+    Callsign::parse(call).filter(|_| !call.contains('-'))?;
+    let ssids = head.as_bytes();
+    let range = format!("{}-{}", flexnet_ssid(ssids[6])?, flexnet_ssid(ssids[7])?);
+    let (cost, rest) = rest.split_at(rest.bytes().take_while(u8::is_ascii_digit).count());
+    let cost = match number(cost)? {
+        0 => "gone".to_string(),
+        n => n.to_string(),
+    };
+    Some((format!("{call:<6} {range:>5} {cost:>5}"), rest.strip_prefix(' ').unwrap_or(rest)))
 }
 
 #[cfg(test)]
@@ -276,17 +360,43 @@ mod tests {
 
     #[test]
     fn flexnet_messages() {
-        let flex = |s: &[u8]| text(PID_FLEXNET, false, s);
-        assert_eq!(
-            flex(b"3DB0AAA0812 DB0B  33140 DB0CCC0?7 \r").unwrap(),
-            "3 DB0AAA-0..8 12, DB0B-3 140, DB0CCC-0..15 7"
-        );
-        // anything else as it is, an entry cut at the end of the frame too
-        for s in ["3+", "3-", "10", "2      ", "3DB0AAA0812 DB0B"] {
-            assert_eq!(flex(format!("{s}\r").as_bytes()).unwrap(), s);
+        let flex = |s: &str| text(PID_FLEXNET, false, s.as_bytes());
+        let poll = format!("2{}\r", " ".repeat(199));
+        for (message, shown) in [
+            ("0=  !\r", "INIT MAXSSID 13 COMPRESSION"),
+            ("0<   \r", "INIT MAXSSID 12"),
+            // (X)NET
+            ("07%!\r", "INIT MAXSSID 7"),
+            ("112\r", "RTT 12 (1.2s)"),
+            ("1600\r", "RTT 600 (unknown)"),
+            (&poll, "POLL"),
+            ("3+\r", "TOKEN REQUEST"),
+            ("3-\r", "TOKEN GIVEN"),
+            ("3;\r", "CHOKE"),
+            ("3:\r", "CHOKE OFF"),
+            ("3DB0AAA0812 DB0B  33140 \r", "ROUTES\rDB0AAA   0-8    12  DB0B     3-3   140"),
+            ("3DB0AAA0?0 -\r", "ROUTES\rDB0AAA  0-15  gone\rTOKEN GIVEN"),
+            ("43000 \r", "LIMIT 3000"),
+            ("42500!\r", "LIMIT 2500 REPEAT ALL"),
+            ("6!   17DB0AAA DB0BBB", "ROUTE QUERY 17 HOP 1: DB0AAA DB0BBB"),
+            ("7\"`  17DB0AAA (3) DB0BBB", "ROUTE ANSWER 17 HOP 2 COSTS: DB0AAA (3) DB0BBB"),
+        ] {
+            assert_eq!(flex(message).as_deref(), Some(shown), "{message}");
         }
-        assert_eq!(flex(b""), None);
-        assert_eq!(flex(&[0x31, 0x80]), None);
+        let five = "3DB0AAA001 DB0BBB002 DB0CCC003 DB0DDD004 DB0EEE005 \r";
+        assert_eq!(
+            flex(five).unwrap(),
+            "ROUTES\r\
+             DB0AAA   0-0     1  DB0BBB   0-0     2  DB0CCC   0-0     3  DB0DDD   0-0     4\r\
+             DB0EEE   0-0     5"
+        );
+        // not as the protocol has it: as it is, an entry cut at the end of the frame too
+        for s in ["0", "1x", "2x", "3", "3DB0AAA0812 DB0B", "4", "5", "6!   17DB0AAA", "Hallo"] {
+            assert_eq!(flex(&format!("{s}\r")).unwrap(), s);
+        }
+        assert_eq!(flex(""), None);
+        assert_eq!(text(PID_FLEXNET, false, &[0x31, 0x80]), None);
+        assert_eq!(text(PID_FLEXNET, true, b"").unwrap(), "ANNOUNCE");
     }
 
     /// Whatever comes, nothing panics.
@@ -304,6 +414,9 @@ mod tests {
             for (pid, ui) in [(PID_NETROM, false), (PID_NETROM, true), (PID_FLEXNET, false)] {
                 describe(pid, ui, &f, true);
                 describe(pid, ui, &f[14.min(f.len())..], true);
+                let ascii = f[14..].iter().map(|b| b % 0x60 + 0x20);
+                let typed: Vec<u8> = [b'0' + (n % 8) as u8].into_iter().chain(ascii).collect();
+                describe(pid, ui, &typed, true);
             }
         }
     }

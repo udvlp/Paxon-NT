@@ -448,7 +448,14 @@ impl Transcript {
             (paxcore::monitor::layer3::describe(pid, false, info, false), name)
         });
         let (bytes, whole) = match described {
-            Some((Some(t), _)) => (t, true),
+            Some((Some(t), name)) => {
+                // a message is a line of its own, and says whose it is: nodes speak several
+                // protocols on one link
+                if !self.at_start {
+                    self.new_line(out);
+                }
+                ([name.as_bytes(), b": ", &t].concat(), true)
+            }
             Some((None, name)) => return self.remark(&name, out),
             None if paxcore::monitor::looks_binary(pid, info) => {
                 return self.remark(t::BINARY.text(), out);
