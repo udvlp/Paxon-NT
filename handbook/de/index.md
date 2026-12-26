@@ -17,5 +17,5 @@ kommt, findet unter [Umstieg von Paxon 3](page:from-paxon3), was übernommen wir
 
 ## Abgesetzter Betrieb {#other-computer}
 
-Funkgerät und Bedienplatz müssen nicht am selben Rechner sein: Paxon lässt sich
-[über das lokale Netz](page:lan) von einem anderen Rechner aus bedienen.
+Funkgerät und Bedienplatz müssen nicht am selben Rechner sein: Paxon lässt sich über das lokale Netz oder über das
+Internet von einem anderen Rechner aus bedienen. Einen Überblick gibt [Aufteilung auf zwei Rechner](page:remote-overview).

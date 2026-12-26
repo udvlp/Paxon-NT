@@ -17,5 +17,5 @@ The [First steps](page:what-you-need) cover installation, initial setup and the 
 
 ## Remote operation {#other-computer}
 
-Radio and operating position need not share a computer: Paxon can be operated [over the local network](page:lan) from another
-one.
+Radio and operating position need not share a computer: Paxon can be operated from another one over the local network or over the
+internet. [Division between two computers](page:remote-overview) gives an overview.

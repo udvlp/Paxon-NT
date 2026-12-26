@@ -14,5 +14,13 @@
 	"axudp": {
 		"de": {"l-title": "Eigene Station", "r-title": "Digipeater", "l-name": "Paxon", "r-name": "DB0ABC", "remote": "Gegenstation:", "l-address": "axudp.example.org 10093", "r-address": "eigene Adresse 10093", "local": "lokaler Port 10093", "router": "Router", "router2": "gibt 10093 frei", "internet": "Internet oder HAMNET"},
 		"en": {"l-title": "Own station", "r-title": "Digipeater", "l-name": "Paxon", "r-name": "DB0ABC", "remote": "Remote station:", "l-address": "axudp.example.org 10093", "r-address": "your address 10093", "local": "local port 10093", "router": "Router", "router2": "forwards 10093", "internet": "Internet or HAMNET"}
+	},
+	"remote": {
+		"de": {"radio-computer": "Funkrechner", "core": "Core", "core1": "Rufzeichen, Kanäle", "core2": "Verbindungen, Texte", "core3": "Stationen, Dateien", "devices": "Geräte", "devices2": "TNC, Soundkarte, AXUDP", "laptop": "Laptop", "window": "Fenster", "window1": "Konsolen, Eingabe", "window2": "Aussehen, Klänge", "window3": "Benachrichtigungen", "way1": "verschlüsselt", "way2": "über LAN, VPN", "way3": "oder Relay"},
+		"en": {"radio-computer": "Radio computer", "core": "Core", "core1": "callsigns, channels", "core2": "connections, texts", "core3": "stations, files", "devices": "Devices", "devices2": "TNC, sound card, AXUDP", "laptop": "Laptop", "window": "Window", "window1": "consoles, input", "window2": "look, sounds", "window3": "notifications", "way1": "encrypted", "way2": "over LAN, VPN", "way3": "or relay"}
+	},
+	"relay": {
+		"de": {"relay": "Relay", "relay2": "nur verschlüsselte Daten", "l-title": "Netz am Funkgerät", "r-title": "Netz unterwegs", "router": "Router ohne Freigabe", "radio-computer": "Funkrechner", "laptop": "Laptop", "outward": "ausgehend"},
+		"en": {"relay": "Relay", "relay2": "encrypted data only", "l-title": "Network at the radio", "r-title": "Network elsewhere", "router": "router, no forwarding", "radio-computer": "Radio computer", "laptop": "Laptop", "outward": "outgoing"}
 	}
 }

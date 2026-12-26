@@ -1,0 +1,71 @@
+Der Laptop führt eine Liste der Rechner, mit denen er arbeitet; der Funkrechner eine Liste der Rechner, die er zulässt.
+
+## Liste der Rechner {#list}
+
+**Verwalten** am Ende der Liste in der Menüzeile öffnet den Dialog **Rechner verwalten**.
+
+![Der Dialog »Rechner verwalten«](scene:manage-computers)
+
+- **Kurzname** ändert die Bezeichnung in der Menüzeile.
+- **Nach oben** und **Nach unten** legen die Reihenfolge fest.
+- **Entfernen** löscht den Eintrag samt Schlüssel vom Laptop. Auf dem Funkrechner bleibt der Zugang bestehen, bis er dort gesperrt wird.
+- **Zugang ändern** ersetzt Adresse, Schlüssel und Relay.
+
+## Zugang ändern {#change}
+
+Erforderlich nach einem neuen Schlüssel, einer neuen Adresse oder dem nachträglichen Einschalten des Relays:
+
+1. Wähle den Rechner und klicke auf **Zugang ändern**.
+2. Füg die neue Zugangszeile ein oder ändere die Angaben unter **Von Hand**.
+3. Klicke auf **OK**. Paxon prüft die Verbindung; bei nicht erreichbarem Funkrechner speichert **Trotzdem übernehmen** den Zugang
+   ungeprüft.
+4. Schließe **Rechner verwalten** mit **OK**.
+
+Betrifft die Änderung den gerade benutzten Rechner, wirkt sie ab dem nächsten Start von Paxon.
+
+## Zugelassene Rechner {#allowed}
+
+Auf dem Funkrechner zeigt **Von anderen Rechnern erreichbar** unter **Zugelassene Rechner** jeden erteilten Zugang mit dem Datum der
+letzten Verbindung.
+
+- **Sperren** trennt den Rechner sofort und macht seinen Schlüssel ungültig, auch am Relay.
+- **Rechner zulassen** mit einem vorhandenen Namen erzeugt einen neuen Schlüssel; der alte verliert seine Gültigkeit.
+
+Verwende für jeden Rechner einen eigenen Namen. So lässt sich ein verlorenes Gerät sperren, ohne die übrigen Zugänge zu erneuern.
+
+## Versionen {#versions}
+
+Fenster und Core tauschen beim Verbinden ihre Versionen aus. Unterschiedliche Versionen arbeiten zusammen, solange das Protokoll
+übereinstimmt. Andernfalls nennt Paxon beide Versionen und die zu aktualisierende Seite.
+
+| Core auf dem Funkrechner | Vorgehen |
+|---|---|
+| älter als das Fenster | Paxon bietet die Aktualisierung der Gegenseite an |
+| neuer als das Fenster | [Paxon auf dem Laptop aktualisieren](page:updates) |
+
+## Gegenseite aktualisieren {#update}
+
+Bei älterem Core enthält die Liste der Rechner den Eintrag »… aktualisieren«. Der Funkrechner lädt dieselbe Version, die auf dem Laptop
+läuft, von GitHub, prüft die Prüfsumme, installiert sie und startet neu. Er ist einige Minuten nicht erreichbar; Funkverbindungen werden
+getrennt.
+
+| Installation auf dem Funkrechner | Aktualisierung vom Laptop aus |
+|---|---|
+| Linux-Pakete, Core als Dienst des Rechners | ja |
+| Linux-Pakete, übrige Betriebsarten | nein; Paketverwaltung des Funkrechners |
+| AppImage, macOS | ja |
+| Windows, Core als Dienst des Rechners | ja |
+| Windows-Installationsprogramm, übrige Betriebsarten | nur bei geöffnetem Fenster auf dem Funkrechner |
+| ZIP, `tar.gz` | nein |
+
+## Fehlersuche {#trouble}
+
+»Paxon auf … kann sich nicht selbst aktualisieren«
+:   Die Meldung nennt den Grund, meist die Art der Installation nach der Tabelle oben. Aktualisiere den Funkrechner von Hand.
+
+»… der Dienst PaxonCoreUpdate fehlt«
+:   Der Windows-Dienst stammt aus einer älteren Version. Führe auf dem Funkrechner als Administrator
+    `paxon-core --install-service --system` aus.
+
+»… hat schon diese oder eine neuere Version«
+:   Die Aktualisierung ist bereits erfolgt. Paxon verbindet sich nach dem Neustart des Core wieder.

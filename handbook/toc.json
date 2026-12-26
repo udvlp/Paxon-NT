@@ -237,9 +237,44 @@
 			"optional": true,
 			"pages": [
 				{
+					"id": "remote-overview",
+					"de": { "title": "Aufteilung auf zwei Rechner", "slug": "zwei-rechner", "description": "Core am Funkgerät, Fenster auf einem anderen Rechner: was wo liegt und welche Wege es gibt." },
+					"en": { "title": "Division between two computers", "slug": "two-computers", "description": "Core at the radio, window on another computer: what is where and which ways there are." }
+				},
+				{
+					"id": "without-window",
+					"de": { "title": "Betrieb ohne Fenster", "slug": "ohne-fenster", "description": "Paxon im Hintergrund oder als Dienst: vier Betriebsarten, Rückfrage beim Beenden." },
+					"en": { "title": "Running without a window", "slug": "without-window", "description": "Paxon in the background or as a service: four modes of operation, the question on exit." }
+				},
+				{
 					"id": "lan",
 					"de": { "title": "Im lokalen Netz", "slug": "lokales-netz", "description": "Abgesetzter Betrieb: Paxon von einem anderen Rechner aus bedienen." },
 					"en": { "title": "In the local network", "slug": "local-network", "description": "Remote operation: operate Paxon from another computer." }
+				},
+				{
+					"id": "relay",
+					"de": { "title": "Über das Relay", "slug": "relay", "description": "Zugriff über das Internet ohne Portfreigabe: einschalten, Zugang erteilen, Datenschutz." },
+					"en": { "title": "Over the relay", "slug": "relay", "description": "Access over the internet without port forwarding: switching on, granting access, privacy." }
+				},
+				{
+					"id": "working-remotely",
+					"de": { "title": "Arbeiten am anderen Rechner", "slug": "anderer-rechner", "description": "Rechner wechseln, Dateien übertragen, mehrere Fenster, unterbrochene Verbindung." },
+					"en": { "title": "Working on the other computer", "slug": "other-computer", "description": "Switching computers, transferring files, several windows, interrupted link." }
+				},
+				{
+					"id": "manage-access",
+					"de": { "title": "Zugänge und Versionen", "slug": "zugaenge", "description": "Zugänge ordnen, erneuern und sperren, die Gegenseite aktualisieren." },
+					"en": { "title": "Access and versions", "slug": "access", "description": "Order, renew and block access, update the other side." }
+				},
+				{
+					"id": "server",
+					"de": { "title": "Server und Raspberry Pi", "slug": "server", "description": "Paxon auf einem Rechner ohne grafische Oberfläche: Paket, Dienst, Zugang, Sicherung." },
+					"en": { "title": "Server and Raspberry Pi", "slug": "server", "description": "Paxon on a computer without a graphical desktop: package, service, access, backup." }
+				},
+				{
+					"id": "own-relay",
+					"de": { "title": "Eigenes Relay", "slug": "eigenes-relay", "description": "paxon-relay installieren: systemd, Reverse Proxy mit TLS, Grenzen, Überwachung." },
+					"en": { "title": "Own relay", "slug": "own-relay", "description": "Installing paxon-relay: systemd, reverse proxy with TLS, limits, monitoring." }
 				}
 			]
 		},

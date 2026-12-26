@@ -18,7 +18,10 @@ const MAIN_SIZE: (i32, i32) = (820, 560);
 /// The computer of the pictures.
 const COMPUTER: &str = "funkpc";
 const MY_CALL: &str = "DL1ABC";
-/// A key and a relay ID nobody has.
+/// The computer it is worked from.
+const LAPTOP: &str = "laptop";
+/// A relay ID and a key nobody has.
+const CORE_ID: &str = "k5tq2mzx7rn4wd3hj6vbyfae2p";
 const KEY: &str = "92df58de-c4b7bece-82e1c320-5e6ec795-d2cbda74-8ed08230-2a21c6a3-86ba3e1e";
 
 /// A numbered mark on a picture: the handbook's list under it says what is there.
@@ -45,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 31] = [
+pub const ALL: [Scene; 37] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -77,6 +80,12 @@ pub const ALL: [Scene; 31] = [
     Scene { id: "kiss-server", draw: kiss_server },
     Scene { id: "allow-computer", draw: allow_computer },
     Scene { id: "add-computer", draw: add_computer },
+    Scene { id: "without-window", draw: without_window },
+    Scene { id: "relay", draw: relay },
+    Scene { id: "computers", draw: computers },
+    Scene { id: "computer-files", draw: computer_files },
+    Scene { id: "link-lost", draw: link_lost },
+    Scene { id: "manage-computers", draw: manage_computers },
 ];
 
 impl Scene {
@@ -167,8 +176,10 @@ fn program_with(fonts: &Fonts, config: config::Config) -> Rig<'_> {
 fn picture(r: &mut Rig, fonts: &Fonts, id: FormId, scale: Scale, marks: &[MarkAt]) -> Picture {
     // the name of the computer that draws is not in the picture
     let main = r.main;
-    let label = i18n::tr!(i18n::main::CORE_LOCAL_NAME, COMPUTER);
-    super::menu_marks::show_core_label(r.root(main), &label);
+    let other = r.app.remote_core_name();
+    let here = if other.is_some() { LAPTOP } else { COMPUTER };
+    let here = i18n::tr!(i18n::main::CORE_LOCAL_NAME, here);
+    super::menu_marks::show_core_label(r.root(main), other.as_ref().unwrap_or(&here));
     let bitmap = r.h.render(id, fonts.at(scale)).expect("an open form");
     let root = r.root(id);
     let size = (root.rect.w as f32, root.rect.h as f32);
@@ -308,6 +319,16 @@ fn computer(name: &str, created: &str, connected: bool) -> RemoteClient {
 
 /// The core's answer to the question of Reachable from other computers.
 fn told(r: &mut Rig, clients: Vec<RemoteClient>, key: Option<String>) {
+    told_with(r, clients, key, None);
+}
+
+/// The same with how its link to a relay stands.
+fn told_with(
+    r: &mut Rig,
+    clients: Vec<RemoteClient>,
+    key: Option<String>,
+    relay: Option<paxcore::RelayInfo>,
+) {
     let request = r
         .core
         .take_sent()
@@ -330,7 +351,7 @@ fn told(r: &mut Rig, clients: Vec<RemoteClient>, key: Option<String>) {
         clients,
         key,
         error: String::new(),
-        relay: None,
+        relay,
         reach: Some(reach),
     });
 }
@@ -416,6 +437,185 @@ fn add_computer(fonts: &Fonts, scale: Scale) -> Picture {
     r.click(d, conn::BY_HAND);
     ui::set_text(r.root(d), conn::ADDRESS, "192.0.2.34");
     r.event(d, AppEvent::Control(Event::Change(conn::ADDRESS.into())));
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// How this computer's core runs: in the background, for three hours, one window.
+fn runs_in_background(r: &mut Rig) {
+    let link = paxcore::LinkState {
+        address: "127.0.0.1:9453".into(),
+        local: true,
+        connected: true,
+        generation: 0,
+        program: crate::version::RELEASE.into(),
+        refused: false,
+    };
+    *r.core.link.lock().unwrap() = Some(link);
+    r.core(CoreEvent::Message { text: String::new() });
+    r.core(CoreEvent::CoreState {
+        run: paxcore::CoreRun::Background,
+        up: 3 * 3600,
+        clients: 1,
+        reach: None,
+        relay: None,
+    });
+}
+
+/// Reachable from other computers › Running without a window: on after the window.
+fn without_window(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::remote_access::id as remote;
+    let mut c = config();
+    c.general.core_keep_running = true;
+    let mut r = program_with(fonts, c);
+    runs_in_background(&mut r);
+    let d = open_remote_access(&mut r);
+    show_page(&mut r, d, remote::PAGES, remote::BACKGROUND_PAGE);
+    // (the computer's service takes over the default settings only, which the picture has not)
+    ui::set_enabled(r.root(d), remote::RUN_SYSTEM, true);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Reachable from other computers: through the public relay, two computers allowed.
+fn relay(fonts: &Fonts, scale: Scale) -> Picture {
+    let url = "wss://relay.paxon.app";
+    let mut c = config();
+    c.general.relay = url.into();
+    let mut r = program_with(fonts, c);
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let relay = paxcore::RelayInfo {
+        url: url.into(),
+        core_id: CORE_ID.into(),
+        online: true,
+        ..Default::default()
+    };
+    let clients = vec![computer(LAPTOP, "2026-12-18", true)];
+    told_with(&mut r, clients, None, Some(relay));
+    let d = r.form(crate::forms::remote_access::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// A folder for the files a scene needs, gone with it.
+struct Folder(PathBuf);
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// The window on the laptop, working with the core of the radio computer; another computer is
+/// in its list too. The settings file of the lists is in the folder.
+fn on_laptop(fonts: &Fonts) -> (Rig<'_>, Folder) {
+    use paxon_link::link::{CoreChoice, Favorite, Favorites};
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let no = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let folder = Folder(temp_dir(&format!("scene-{no}")));
+    let settings = folder.0.join("paxon.toml");
+    let choice = |address: &str, relay: bool| CoreChoice {
+        remote: true,
+        address: address.into(),
+        name: LAPTOP.into(),
+        key: KEY.into(),
+        relay: if relay { "wss://relay.paxon.app".into() } else { String::new() },
+        core: if relay { CORE_ID.into() } else { String::new() },
+    };
+    let here = choice("192.0.2.34:7040", true);
+    let favorites = Favorites {
+        cores: vec![
+            Favorite::of(&here, COMPUTER),
+            Favorite::of(&choice("192.0.2.51:7040", false), "raspi"),
+        ],
+    };
+    favorites.save(&settings).expect("the list written");
+    here.save(&settings).expect("the choice written");
+    let mut r = program(fonts);
+    r.app.config_path = Some(settings);
+    far_link(&mut r, true);
+    connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
+    let greeting = words(
+        "\nWillkommen bei DB0XYZ, Digipeater Musterberg, JO40AA\n\
+         Hilfe mit H, gehoerte Stationen mit MH\n\n=>\n",
+        "\nWelcome to DB0XYZ, digipeater Example Hill, JO40AA\n\
+         H for help, MH for the stations heard\n\n=>\n",
+    );
+    output(&mut r, ch(1), OutputKind::Received, greeting);
+    (r, folder)
+}
+
+/// The link to the core of the radio computer, there or lost.
+fn far_link(r: &mut Rig, connected: bool) {
+    *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
+        address: "192.0.2.34:7040".into(),
+        local: false,
+        connected,
+        generation: 0,
+        program: crate::version::RELEASE.into(),
+        refused: false,
+    });
+    r.core(CoreEvent::Message { text: String::new() });
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+}
+
+/// The main window on another computer's core, the list of the computers open.
+fn computers(fonts: &Fonts, scale: Scale) -> Picture {
+    let (mut r, _folder) = on_laptop(fonts);
+    let main = r.main;
+    let here = i18n::tr!(i18n::main::CORE_LOCAL_NAME, LAPTOP);
+    r.root(main).for_each_item_mut(&mut |i| {
+        if i.name == main_win::CORE_LOCAL_ITEM {
+            i.caption = here.clone();
+        }
+    });
+    let ctrl = Mods { ctrl: true, ..Mods::default() };
+    r.event(main, AppEvent::KeyDown(Key::LeftOfOne, ctrl));
+    picture(&mut r, fonts, main, scale, &[])
+}
+
+/// File › Files on funkpc: its folder of received files.
+fn computer_files(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::core_files::id as files;
+    let (mut r, _folder) = on_laptop(fonts);
+    r.menu(main_win::CORE_FILES_ITEM);
+    let d = r.form(files::FORM);
+    let asked = |c: &Command| match c {
+        Command::ListFolder { request, .. } => Some(*request),
+        _ => None,
+    };
+    let request = r.core.take_sent().iter().find_map(asked).expect("asked");
+    let file = |name: &str, size: u64, modified: &str| paxcore::FolderEntry {
+        name: name.into(),
+        folder: false,
+        size,
+        modified: modified.into(),
+    };
+    let entries = vec![
+        file(words("Antenne.jpg", "Antenna.jpg"), 48_210, "2026-12-18 19:42"),
+        file(words("Rundspruch.txt", "Bulletin.txt"), 6_130, "2026-12-17 21:05"),
+        file(words("Schaltplan.pdf", "Circuit.pdf"), 212_400, "2026-12-14 18:20"),
+    ];
+    let path = words("/home/anna/Dokumente/Paxon/Empfang", "/home/anna/Documents/Paxon/Received");
+    r.core(CoreEvent::Folder { request, path: path.into(), entries, error: String::new() });
+    select(&mut r, d, files::LIST, 0);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The main window while the link to the other computer is lost: the band over the consoles.
+fn link_lost(fonts: &Fonts, scale: Scale) -> Picture {
+    let (mut r, _folder) = on_laptop(fonts);
+    far_link(&mut r, false);
+    let since = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(42_100));
+    r.app.ui.link_band.lost = since;
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    picture(&mut r, fonts, main, scale, &[])
+}
+
+/// Manage computers: the two of the list.
+fn manage_computers(fonts: &Fonts, scale: Scale) -> Picture {
+    let (mut r, _folder) = on_laptop(fonts);
+    r.menu(main_win::CORE_FAVORITES_ITEM);
+    let d = r.form(crate::forms::core_favorites::id::FORM);
     picture(&mut r, fonts, d, scale, &[])
 }
 

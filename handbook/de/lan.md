@@ -42,8 +42,8 @@ nächsten Start stellt der Laptop die Verbindung selbst wieder her.
 Ein Klick auf den Rechnernamen öffnet die Liste; der erste Eintrag ist der eigene Rechner. Bestehende Funkverbindungen bleiben beim
 Wechsel erhalten.
 
-Paxon muss auf dem Funkrechner laufen. Den Betrieb ohne geöffnetes Fenster regelt dort die Seite **Betrieb ohne Fenster** im selben
-Dialog.
+Paxon muss auf dem Funkrechner laufen; für den Betrieb ohne geöffnetes Fenster siehe [Betrieb ohne Fenster](page:without-window). Dateien,
+mehrere Fenster und Verbindungsabbrüche behandelt [Arbeiten am anderen Rechner](page:working-remotely).
 
 ## Zugang sperren {#block}
 

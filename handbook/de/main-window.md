@@ -80,5 +80,5 @@ Der Name rechts in der Menüzeile ist der Rechner, auf dem Paxon arbeitet; »lok
 zeigt einen grünen Punkt, wenn alle Geräte bereit sind, sonst einen roten. Ein Klick öffnet die Geräteliste.
 
 ::: more
-Bedienung von einem anderen Rechner aus: [Im lokalen Netz](page:lan).
+Bedienung von einem anderen Rechner aus: [Aufteilung auf zwei Rechner](page:remote-overview).
 :::

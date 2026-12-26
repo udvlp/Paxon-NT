@@ -79,5 +79,5 @@ The name at the right of the menu bar is the computer Paxon works on; »local« 
 when all devices are ready, otherwise a red one. A click opens the list of devices.
 
 ::: more
-Operating from another computer: [In the local network](page:lan).
+Operating from another computer: [Division between two computers](page:remote-overview).
 :::

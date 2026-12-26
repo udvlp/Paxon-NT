@@ -40,8 +40,8 @@ laptop connects again by itself.
 
 A click on the computer name opens the list; the first entry is your own computer. Existing radio connections stay up when you switch.
 
-Paxon must be running on the radio computer. Operation without an open window is set there on the page **Running without a window** of the
-same dialog.
+Paxon must be running on the radio computer; for operation without an open window see [Running without a window](page:without-window).
+Files, several windows and interrupted links are covered in [Working on the other computer](page:working-remotely).
 
 ## Revoking access {#block}
 
