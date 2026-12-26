@@ -1,5 +1,5 @@
-//! AXUDP version 2, as the receivers of dxlAPRS (AFSK, FSK, LoRa) can send it: before the frame
-//! goes a text that says how it came in, and the FCS is over both.
+//! AXUDP version 2, as some receivers (AFSK, FSK, LoRa) can send it: before the frame goes a text
+//! that says how it came in, and the FCS is over both.
 //!
 //! The text begins with the byte 1 and the state of the other station's modem, a digit whose
 //! bits mean its PTT (1), its DCD (2) and frames that wait there (4), or a `?` that asks for this
