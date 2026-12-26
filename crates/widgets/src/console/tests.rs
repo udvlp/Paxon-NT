@@ -155,7 +155,7 @@ fn old_paint(bmp: &mut Bitmap, r: Rect, buf: &Buffer, face: &Face, bg: Rgb) {
         if len < 2 {
             return;
         }
-        for x in [sb.x + 7, sb.x + 8] {
+        for x in [sb.x + 5, sb.x + 6] {
             bmp.vline(x, top, top + len, THUMB);
             bmp.set(x, top, THUMB_END);
             bmp.set(x, top + len - 1, THUMB_END);
