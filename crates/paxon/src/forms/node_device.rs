@@ -207,8 +207,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             ]),
             tab_page(id::LINKS_PAGE, tr(t::LINKS_PAGE)).children([
                 head(id::LINKS_LABEL, t::LINKS_LABEL, id::LINKS).at(12, 12, WIDTH, 13),
-                memo(id::LINKS).at(12, 31, WIDTH, 122).tab(0),
-                hint(id::LINKS_HINT, t::LINKS_HINT).at(12, 161, WIDTH, 64),
+                memo(id::LINKS).at(12, 31, WIDTH, 106).tab(0),
+                hint(id::LINKS_HINT, t::LINKS_HINT).at(12, 145, WIDTH, 80),
                 hint(id::LINKS_MARKS, t::LINKS_MARKS).at(12, 233, WIDTH, 16),
                 label(id::LINKS_MARKS_SIGNS, MARKS.into())
                     .transparent()
