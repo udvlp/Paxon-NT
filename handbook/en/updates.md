@@ -30,8 +30,8 @@ which one you have.
 
 ## It does not work? {#trouble}
 
-“The search for a new version failed”
+»The search for a new version failed«
 :   Mostly there is no Internet at the moment, or a firewall does not let Paxon out. Paxon tries again later.
 
-“Paxon NT … could not be downloaded”
+»Paxon NT … could not be downloaded«
 :   Try again, or download the package by hand and [install](page:install) it over the old one.

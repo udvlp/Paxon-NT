@@ -10,7 +10,7 @@ goes on the air there. Paxon has to be installed on both, best in the same versi
 2. On the page **Access**, choose **In the local network** and click **Apply**.
 3. Below it you now see at which address Paxon can be reached, in the picture `192.0.2.34`. Write it down.
 
-![The dialog “Reachable from other computers” with a laptop allowed](scene:remote-access)
+![The dialog »Reachable from other computers« with a laptop allowed](scene:remote-access)
 
 Reachable does not mean allowed yet. Each computer needs an access of its own:
 
@@ -36,7 +36,7 @@ Give it to this one computer only and delete the file afterwards.
 4. Under **Short name** you can give the radio computer a name for the menu bar, for example `funkpc`.
 5. Click **OK**.
 
-![The dialog “Add another computer” with the address of the radio computer](scene:add-computer)
+![The dialog »Add another computer« with the address of the radio computer](scene:add-computer)
 
 Paxon tries the connection and switches to the radio computer. At the right end of the menu bar it now says `funkpc` with
 a globe instead of the screen, and the consoles show what went on there last. At the next start the laptop connects again
@@ -58,12 +58,12 @@ first.
 
 ## If it does not work {#trouble}
 
-“The other computer cannot be reached”
+»The other computer cannot be reached«
 :   Is Paxon running on the radio computer, and is the address right? Otherwise it is mostly its firewall: it has to let
     TCP port 7040 through from the local network. On Windows, allow Paxon access in private networks; on Linux with
     ufw, `sudo ufw allow 7040/tcp` helps.
 
-“The other computer does not know this key”
+»The other computer does not know this key«
 :   The laptop is blocked there, or has been allowed anew under the same name since. Allow it once more and take the new
     line.
 

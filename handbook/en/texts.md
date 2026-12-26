@@ -10,7 +10,7 @@ Some texts Paxon sends by itself, the greeting for example. Others you send with
 | **Quit text (//Q)** | when the other station writes `//quit` |
 | **Information about your station (//I)** | upon `//info`: place, radio, antenna, what interests you |
 | **News (//NE)** | upon `//news` |
-| “Text macro 1” to “Text macro 10” | at a [key press](page:reading-writing#macros) |
+| »Text macro 1« to »Text macro 10« | at a [key press](page:reading-writing#macros) |
 
 If a text is empty, nothing goes out; upon `//info` and `//news` Paxon then answers that there is none.
 

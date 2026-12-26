@@ -5,7 +5,7 @@ your connections.
 
 **Tools › Settings › Display**:
 
-![The page “Display” of the settings](scene:display)
+![The page »Display« of the settings](scene:display)
 
 **Font size**
 :   From 75 to 300 percent, for console, input area and monitor. It is faster with `Ctrl` and `+` or `-`.
@@ -27,9 +27,9 @@ Below that you set the colours for **Output**, **Input** and **Monitor**; **Prev
 
 **Tools › Settings › Sounds**:
 
-![The page “Sounds” of the settings](scene:sounds)
+![The page »Sounds« of the settings](scene:sounds)
 
-1. Under **Event**, choose what is to make a sound, “Connection: Connected (incoming)” for example.
+1. Under **Event**, choose what is to make a sound, »Connection: Connected (incoming)« for example.
 2. Below it, choose the **Sound**: **None**, **PC speaker** or **Wave file** with a file of your own.
 
 All sounds together are a **Scheme**, which you write into a file with **Save** and get back with **Load**. Single stations
@@ -41,4 +41,4 @@ While you work in another program, your system can show a notification. For that
 event on the same page. At first it is ticked for incoming connections and for `//ring`.
 
 No notification comes
-:   See in the settings of your system whether Paxon may show notifications, and whether “Do not disturb” is on.
+:   See in the settings of your system whether Paxon may show notifications, and whether »Do not disturb« is on.

@@ -7,7 +7,7 @@ Read the messages with the parts in the mailbox, fastest with the [check marks i
 does not matter. You recognize parts by endings like `.p01`, `.p02`, and a file in one piece by `.7pl`.
 
 Paxon saves every part in your folder for received files and reports which are still missing. When the last one is there, it
-puts the file together and writes “7Plus file decoded” into the console. Then it deletes the parts.
+puts the file together and writes »7Plus file decoded« into the console. Then it deletes the parts.
 
 You can switch off both under **Tools › Settings › Files**: **Join the parts automatically** and
 **Delete the parts afterwards**.

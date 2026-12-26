@@ -10,7 +10,7 @@ Funk. Auf beiden muss Paxon installiert sein, am besten in derselben Version.
 2. Wähle auf der Seite **Zugang** die Einstellung **Im lokalen Netz** und klicke auf **Übernehmen**.
 3. Darunter steht nun, unter welcher Adresse Paxon erreichbar ist, im Bild `192.0.2.34`. Schreib sie dir auf.
 
-![Der Dialog „Von anderen Rechnern erreichbar“ mit einem zugelassenen Laptop](scene:remote-access)
+![Der Dialog »Von anderen Rechnern erreichbar« mit einem zugelassenen Laptop](scene:remote-access)
 
 Erreichbar heißt noch nicht zugelassen. Jeder Rechner braucht seinen eigenen Zugang:
 
@@ -36,7 +36,7 @@ Rufzeichen senden. Gib sie nur dem einen Rechner und lösch die Datei danach.
 4. Bei **Kurzname** kannst du dem Funkrechner einen Namen für die Menüzeile geben, zum Beispiel `funkpc`.
 5. Klicke auf **OK**.
 
-![Der Dialog „Anderen Rechner hinzufügen“ mit der Adresse des Funkrechners](scene:add-computer)
+![Der Dialog »Anderen Rechner hinzufügen« mit der Adresse des Funkrechners](scene:add-computer)
 
 Paxon prüft die Verbindung und wechselt zum Funkrechner. Rechts in der Menüzeile steht jetzt `funkpc` mit einer Weltkugel
 statt des Bildschirms, und in den Konsolen siehst du, was dort zuletzt gelaufen ist. Beim nächsten Start verbindet sich
@@ -58,12 +58,12 @@ gegangen, mach das zuerst.
 
 ## Wenn es nicht geht {#trouble}
 
-„Der andere Rechner ist nicht zu erreichen“
+»Der andere Rechner ist nicht zu erreichen«
 :   Läuft Paxon am Funkrechner, und stimmt die Adresse? Sonst blockiert meist seine Firewall: Sie muss TCP-Port 7040
     aus dem lokalen Netz durchlassen. Unter Windows erlaubst du Paxon den Zugriff in privaten Netzen, unter Linux mit
     ufw hilft `sudo ufw allow 7040/tcp`.
 
-„Der andere Rechner kennt diesen Schlüssel nicht“
+»Der andere Rechner kennt diesen Schlüssel nicht«
 :   Der Laptop ist dort gesperrt oder inzwischen unter demselben Namen neu zugelassen. Lass ihn noch einmal zu und nimm
     die neue Zeile.
 

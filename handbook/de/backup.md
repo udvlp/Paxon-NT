@@ -3,7 +3,7 @@ Festplatte stirbt, und für den Umzug auf einen neuen Rechner, auch von Windows 
 
 ## Sichern {#make}
 
-![Der Dialog „Sicherung“](scene:backup)
+![Der Dialog »Sicherung«](scene:backup)
 
 1. Wähle **Datei › Sicherung**.
 2. Entscheide, was außer den Einstellungen, Stationen, Klängen und PGP-Schlüsseln der Stationen hineinsoll:

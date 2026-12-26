@@ -20,7 +20,7 @@ If the dot is red, hold the mouse over it: the hint names the device and the rea
 5. Under **Channels**, choose what you call on. With a single device it is already selected.
 6. Click **OK**.
 
-![The dialog “Connect” with the station DB0XYZ](scene:connect)
+![The dialog »Connect« with the station DB0XYZ](scene:connect)
 
 At the left of the status bar it now says **Connecting...**. Your computer transmits, the digipeater answers, and the
 console shows:
@@ -64,7 +64,7 @@ Many digipeaters also have a command for it, mostly `q`. The text you have read 
 
 ## Nothing happens? {#trouble}
 
-**Connecting...** stays for a long time, then the console says “Link failure”
+**Connecting...** stays for a long time, then the console says »Link failure«
 :   Nobody answered. Paxon has tried ten times. Check the frequency, the callsign and whether your radio goes to transmit at
     all when you connect.
 
@@ -72,7 +72,7 @@ The transmitter comes on, but nobody answers
 :   Mostly the audio is too loud or too quiet, or the transmitter needs longer to come up. Look at the monitor to see
     whether you hear the digipeater: if there is never a blue line, reception is the problem.
 
-The console says “Busy”
+The console says »Busy«
 :   The digipeater has heard you and refused. It takes no connection at the moment; try again later.
 
 There is nothing to choose under **Channels**

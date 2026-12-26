@@ -24,13 +24,13 @@ secret key, which stays with you, and a public one, which others need for checki
 
 When a signed text arrives, Paxon checks it by itself and writes the result into the console:
 
-“The signature is valid.”
+»The signature is valid.«
 :   Text and sender are right.
 
-“The signature is invalid, the message has been altered.”
+»The signature is invalid, the message has been altered.«
 :   Do not trust the text. A character may also have been lost on the way; have it sent again.
 
-“Unknown” with an ID
+»Unknown« with an ID
 :   You do not have the public key of the sender.
 
 With **Show simplified results after checking signatures** under **Tools › Settings › Advanced** Paxon keeps to the essentials.

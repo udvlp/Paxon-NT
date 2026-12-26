@@ -1,6 +1,18 @@
 With AXUDP the packets travel through the Internet instead of over the air, or through HAMNET, the network of the radio
 amateurs. You need no radio, only a digipeater or a friend who enters you at their end.
 
+## Suitable remote stations {#hardware}
+
+Most programs for digipeaters can do AXUDP, and some for radio amateurs at home:
+
+| Program of the remote station | Note |
+|---|---|
+| (X)NET | tried with 1.39 |
+| LinBPQ and BPQ32 | tried; the operator enters you in its list `MAP` |
+| FlexNet32 | tried, with its driver for AXUDP |
+| `ax25ipd` on Linux | |
+| Paxon NT and Paxon 3 | two friends directly with each other, without a digipeater |
+
 ## What you need {#needs}
 
 Write to the operator of the digipeater and exchange:
@@ -50,17 +62,17 @@ Add a device for each one. All may use the same local port; Paxon tells them apa
 
 ## It does not work? {#trouble}
 
-“Ready”, but nobody answers
-:   Here “Ready” only means that Paxon can send. Look at the monitor: if there are only red lines, the remote station has not
+»Ready«, but nobody answers
+:   Here »Ready« only means that Paxon can send. Look at the monitor: if there are only red lines, the remote station has not
     entered you, or with an old address or the wrong port.
 
-“Address … not found”
+»Address … not found«
 :   The name is misspelt, or there is no Internet at the moment.
 
-“another device already has the remote station …”
+»another device already has the remote station …«
 :   Two devices have the same address and the same local port. Remove one.
 
-“Datagrams dropped for a wrong checksum (FCS)”
+»Datagrams dropped for a wrong checksum (FCS)«
 :   Something arrives at your port that is not AXUDP. Now and then that is harmless.
 
 ::: warning

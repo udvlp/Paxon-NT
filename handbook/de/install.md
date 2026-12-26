@@ -12,7 +12,7 @@ In den Namen steht `4.0.4056` für die Version; nimm immer die neueste.
 | Mac mit macOS 11 oder neuer | die Datei mit der Endung `.dmg`, für Apple- und Intel-Prozessoren dieselbe |
 | Debian, Ubuntu, Linux Mint | die beiden Pakete `.deb` für `amd64` |
 | Raspberry Pi mit 64-Bit-System | die beiden Pakete `.deb` für `arm64` |
-| Raspberry Pi mit 32-Bit-System | die beiden Pakete `.deb` für `armhf`, ab Raspberry Pi OS „trixie“ |
+| Raspberry Pi mit 32-Bit-System | die beiden Pakete `.deb` für `armhf`, ab Raspberry Pi OS »trixie« |
 | Fedora, openSUSE | die beiden Pakete `.rpm` |
 | Arch Linux | die beiden Pakete `.pkg.tar.zst` |
 | anderes Linux, ohne Installation | die Datei mit der Endung `.AppImage` |
@@ -22,7 +22,7 @@ Ob ein Raspberry Pi mit 32 oder 64 Bit läuft, sagt im Terminal der Befehl `dpkg
 ## Windows {#windows}
 
 1. Starte die geladene Datei mit einem Doppelklick.
-2. Erlaube Windows die Installation, wenn es fragt. Als Herausgeber steht dort „Open Source Developer Ulf Haueisen“.
+2. Erlaube Windows die Installation, wenn es fragt. Als Herausgeber steht dort »Open Source Developer Ulf Haueisen«.
 3. Folge dem Installationsprogramm bis zum Ende.
 
 Paxon steht danach im Startmenü. Ein vorhandenes Paxon 3 bleibt unberührt, beide lassen sich nebeneinander benutzen.
@@ -33,7 +33,7 @@ Willst du nichts installieren, nimm das Paket mit der Endung `.zip`: Entpacke es
 ## macOS {#macos}
 
 1. Öffne die Datei mit der Endung `.dmg`.
-2. Zieh Paxon in den Ordner „Programme“.
+2. Zieh Paxon in den Ordner »Programme«.
 3. Starte Paxon von dort.
 
 Mit Homebrew geht es in einem Schritt:

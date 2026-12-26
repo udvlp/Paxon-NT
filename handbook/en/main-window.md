@@ -23,7 +23,7 @@ Each channel has a console of its own. The colours tell whose text it is:
 |---|---|
 | Blue | text of the other station |
 | Red | your text |
-| Black | messages like “Connected to DB0XYZ” |
+| Black | messages like »Connected to DB0XYZ« |
 
 The green dot at the edge marks the beginning of a connection. Use the scroll bar or the mouse wheel to read back. If the
 font is too small, `Ctrl` and `+` makes it larger, `Ctrl` and `-` smaller, and `Ctrl` and `0` sets it back.
@@ -79,7 +79,7 @@ If `T` and `U` rise and do not fall again, the radio path is poor. With `T0` and
 
 ## At the right of the menu bar {#computer}
 
-This is where the name of your computer stands, with “local” after it. As long as you use Paxon on this computer only,
+This is where the name of your computer stands, with »local« after it. As long as you use Paxon on this computer only,
 that is all you need to know about it.
 
 The antenna next to it has a green dot when all devices are ready, and a red one when one of them is not. A click on it

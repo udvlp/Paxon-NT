@@ -26,14 +26,14 @@ Below it is the content in green. Blue is what you hear, red what you send yours
 
 | Abbreviation | Meaning |
 |---|---|
-| `SABM` | “I would like to connect.” |
-| `UA` | “Agreed”, also when disconnecting |
-| `DM` | “No”, or “I am not connected with you” |
-| `DISC` | “I am disconnecting.” |
+| `SABM` | »I would like to connect.« |
+| `UA` | »Agreed«, also when disconnecting |
+| `DM` | »No«, or »I am not connected with you« |
+| `DISC` | »I am disconnecting.« |
 | `I` | text, with its own number and the number of the packet expected next |
-| `RR` | “Everything up to here has arrived.” |
-| `RNR` | “Please wait, I cannot keep up.” |
-| `REJ` | “Something is missing, send it again from here.” |
+| `RR` | »Everything up to here has arrived.« |
+| `RNR` | »Please wait, I cannot keep up.« |
+| `REJ` | »Something is missing, send it again from here.« |
 | `UI` | text to everybody, without a connection: beacons, APRS |
 
 If you often see `REJ` or the same `I` number several times, packets get lost. If there is never a blue line after your

@@ -10,7 +10,7 @@ Einige Texte schickt Paxon von sich aus, etwa die Begrüßung. Andere sendest du
 | **Abschied (//Q)** | wenn die andere Station `//quit` schreibt |
 | **Info über die Station (//I)** | auf `//info`: Ort, Funkgerät, Antenne, was dich interessiert |
 | **Neuigkeiten (//NE)** | auf `//news` |
-| „Textbaustein 1“ bis „Textbaustein 10“ | auf einen [Tastendruck](page:reading-writing#macros) |
+| »Textbaustein 1« bis »Textbaustein 10« | auf einen [Tastendruck](page:reading-writing#macros) |
 
 Ist ein Text leer, geht nichts hinaus; auf `//info` und `//news` antwortet Paxon dann, dass es nichts gibt.
 

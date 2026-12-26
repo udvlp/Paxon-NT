@@ -38,7 +38,7 @@ Under **Channels** the same dialog shows what you call on: every [device](page:d
 we call that a *radio channel*, so that it does not get mixed up with the channels of the bar. In the dialog the keys `F1`
 to `F12` select it.
 
-![The dialog “Connect”](scene:connect)
+![The dialog »Connect«](scene:connect)
 
 ## Under which callsign? {#my-call}
 
@@ -51,7 +51,7 @@ moment.
 **Connection › Disconnect** ends the connection of the selected channel properly: Paxon signs off and waits for the
 confirmation, and the status bar says **Disconnecting...**. A second **Disconnect** does not wait any longer.
 
-If the radio path breaks down, Paxon reports “Link failure” after ten attempts in vain and frees the channel.
+If the radio path breaks down, Paxon reports »Link failure« after ten attempts in vain and frees the channel.
 
 ## Exit Paxon {#quit}
 

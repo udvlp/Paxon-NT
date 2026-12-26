@@ -38,7 +38,7 @@ Unter **Kanäle** steht im selben Dialog, worüber du rufst: jedes bereite [Ger�
 nennen das hier *Funkkanal*, damit es nicht mit den Kanälen der Leiste durcheinandergerät. Mit der Tastatur wählen ihn im
 Dialog `F1` bis `F12`.
 
-![Der Dialog „Verbinden“](scene:connect)
+![Der Dialog »Verbinden«](scene:connect)
 
 ## Unter welchem Rufzeichen? {#my-call}
 
@@ -51,7 +51,7 @@ schlägt deshalb von sich aus eine vor, die gerade frei ist.
 **Verbindung › Trennen** beendet die Verbindung des gewählten Kanals ordentlich: Paxon meldet sich ab und wartet auf die
 Bestätigung, in der Statuszeile steht **Trenne...**. Ein zweites **Trennen** wartet nicht mehr.
 
-Bricht die Funkverbindung ab, meldet Paxon nach zehn vergeblichen Versuchen „Verbindungsfehler“ und gibt den Kanal frei.
+Bricht die Funkverbindung ab, meldet Paxon nach zehn vergeblichen Versuchen »Verbindungsfehler« und gibt den Kanal frei.
 
 ## Paxon beenden {#quit}
 

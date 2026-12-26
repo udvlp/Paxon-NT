@@ -24,13 +24,13 @@ entsteht ein geheimer Schlüssel, der bei dir bleibt, und ein öffentlicher, den
 
 Kommt ein unterschriebener Text an, prüft Paxon ihn von selbst und schreibt das Ergebnis in die Konsole:
 
-„Die Unterschrift ist gültig.“
+»Die Unterschrift ist gültig.«
 :   Text und Absender stimmen.
 
-„Die Unterschrift ist ungültig, die Nachricht wurde verändert.“
+»Die Unterschrift ist ungültig, die Nachricht wurde verändert.«
 :   Trau dem Text nicht. Es kann auch ein Zeichen auf dem Weg verloren gegangen sein; lass ihn noch einmal senden.
 
-„Unbekannt“ mit einer Kennung
+»Unbekannt« mit einer Kennung
 :   Dir fehlt der öffentliche Schlüssel des Absenders.
 
 Mit **Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen** unter **Extras › Einstellungen › Erweitert** beschränkt sich

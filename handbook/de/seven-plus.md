@@ -7,7 +7,7 @@ Lies die Nachrichten mit den Teilen in der Mailbox, am schnellsten mit den [Häk
 Reihenfolge ist egal. Teile erkennst du an Endungen wie `.p01`, `.p02`, eine Datei in einem Stück an `.7pl`.
 
 Paxon speichert jeden Teil in deinem Ordner für Empfang und meldet, welche noch fehlen. Ist der letzte da, setzt es die
-Datei zusammen und schreibt „7Plus-Datei dekodiert“ in die Konsole. Die Teile löscht es danach.
+Datei zusammen und schreibt »7Plus-Datei dekodiert« in die Konsole. Die Teile löscht es danach.
 
 Beides lässt sich unter **Extras › Einstellungen › Dateien** abschalten: **Teile automatisch zusammensetzen** und
 **Teile danach löschen**.

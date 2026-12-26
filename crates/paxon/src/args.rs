@@ -125,6 +125,29 @@ mod tests {
         assert_eq!(mode("--version --config"), Mode::Version);
     }
 
+    /// The handbook lists every option of the usage, and no other.
+    #[test]
+    fn the_handbook_has_the_options() {
+        let options = |text: &str| -> std::collections::BTreeSet<String> {
+            let part = |s: &str| {
+                let end = |c: char| !c.is_ascii_lowercase() && c != '-';
+                format!("--{}", s.split(end).next().unwrap())
+            };
+            text.split("--")
+                .skip(1)
+                .filter(|s| s.starts_with(char::is_alphabetic))
+                .map(part)
+                .collect()
+        };
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook");
+        for lang in ["de", "en"] {
+            let page = std::fs::read_to_string(folder.join(lang).join("reference.md")).unwrap();
+            let section = page.split("{#command-line}\n").nth(1).unwrap();
+            let section = section.split("\n## ").next().unwrap();
+            assert_eq!(options(section), options(USAGE), "{lang}/reference");
+        }
+    }
+
     /// Started again, the program has its settings file and language, and imports nothing.
     #[test]
     fn the_arguments_of_the_program_started_again() {

@@ -1,6 +1,20 @@
 A TNC is a modem for radio. In KISS mode it only turns tones into data, Paxon does everything else. Nearly every TNC can do
 KISS, also those built into some radios.
 
+## Suitable devices {#hardware}
+
+| Device | Note |
+|---|---|
+| TNC2 and its clones, for example TNC2C, TNC2H, PacComm Tiny-2, MFJ-1270 | switched over with the template, see [below](page:kiss#kiss-mode) |
+| Kantronics KPC-3, KPC-3 Plus, KPC-9612 | switched over with the lines `INTFACE KISS` and `RESET` |
+| TNC3S and TNC31S | with KISS software, with two modems a device each with its own **KISS port** |
+| SCS PTC-II, Tracker and DR-7800 | switched over with the line `@K` |
+| NinoTNC N9600A | always in KISS mode, 57600 baud on the USB |
+| Mobilinkd TNC3 and TNC4 | always in KISS mode, over the USB cable |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | TNC built in, see [Kenwood](page:kiss#kenwood) |
+
+These are examples from what the makers say; not every one of them has been tried with Paxon NT.
+
 ## What you need {#needs}
 
 - the TNC with power and a cable to the radio,
@@ -20,9 +34,9 @@ KISS, also those built into some radios.
 Many TNCs start with a user interface of their own and have to be switched over first. Paxon does that every time it opens
 them:
 
-![The page “KISS mode” with the template for a TNC2](scene:kiss-mode)
+![The page »KISS mode« with the template for a TNC2](scene:kiss-mode)
 
-1. Choose a **Template**, “TNC2 (TAPR)” or “TNC2 (TheFirmware)” for example.
+1. Choose a **Template**, »TNC2 (TAPR)« or »TNC2 (TheFirmware)« for example.
 2. Click **Fill in**. The commands are then under **Lines before operation**.
 3. With **Leave KISS when closing** the TNC is as before after Paxon.
 
@@ -53,10 +67,10 @@ for you.
 
 ## It does not work? {#trouble}
 
-“Error” with the name of the port
+»Error« with the name of the port
 :   It does not exist, or another program is using it. On Linux the [right to it](page:devices#serial-ports) may be missing.
 
-“Ready”, but nothing arrives in the monitor
+»Ready«, but nothing arrives in the monitor
 :   The TNC is not in KISS mode yet, or the baud rate is wrong. Paxon cannot notice an error there, because a TNC in KISS mode
     says nothing of its own. Also open the squelch: does the lamp for receiving light up on the TNC?
 

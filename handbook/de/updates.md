@@ -30,8 +30,8 @@ Alle Änderungen stehen auf der Seite der
 
 ## Es klappt nicht? {#trouble}
 
-„Die Suche nach einer neuen Version ist fehlgeschlagen“
+»Die Suche nach einer neuen Version ist fehlgeschlagen«
 :   Meist fehlt gerade das Internet, oder eine Firewall lässt Paxon nicht hinaus. Paxon versucht es später wieder.
 
-„Paxon NT … konnte nicht heruntergeladen werden“
+»Paxon NT … konnte nicht heruntergeladen werden«
 :   Versuch es noch einmal, oder lade das Paket von Hand herunter und [installiere](page:install) es darüber.

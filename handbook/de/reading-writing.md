@@ -43,7 +43,7 @@ Steht der Text schon da, markier ihn zuerst: **Speichern** schreibt dann nur die
 
 Zehn kurze Texte liegen auf Tasten, zum Beispiel deine Standortangaben oder ein Gruß.
 
-1. Wähle unter **Extras › Einstellungen › Texte** oben „Textbaustein 1 (Strg+1)“ und schreib deinen Text.
+1. Wähle unter **Extras › Einstellungen › Texte** oben »Textbaustein 1 (Strg+1)« und schreib deinen Text.
 2. Drück auf einem verbundenen Kanal `Strg` und `1`: Der Text geht sofort hinaus.
 3. Mit `Strg`, `Umschalt` und `1` kommt er nur in den Eingabebereich, und du kannst ihn noch ändern.
 

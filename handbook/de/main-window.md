@@ -23,7 +23,7 @@ Jeder Kanal hat seine eigene Konsole. Die Farben sagen, von wem ein Text kommt:
 |---|---|
 | Blau | Text der Gegenstation |
 | Rot | dein Text |
-| Schwarz | Meldungen wie „Verbunden mit DB0XYZ“ |
+| Schwarz | Meldungen wie »Verbunden mit DB0XYZ« |
 
 Der grüne Punkt am Rand markiert den Beginn einer Verbindung. Mit dem Rollbalken oder dem Mausrad liest du zurück.
 Ist die Schrift zu klein, vergrößert sie `Strg` und `+`, `Strg` und `-` verkleinert sie, `Strg` und `0` stellt
@@ -80,7 +80,7 @@ Steigen `T` und `U`, ohne wieder zu fallen, ist die Funkstrecke schlecht. Bei `T
 
 ## Rechts in der Menüzeile {#computer}
 
-Dort steht der Name deines Rechners mit dem Zusatz „lokal“. Mehr brauchst du davon nicht zu wissen, solange du Paxon nur
+Dort steht der Name deines Rechners mit dem Zusatz »lokal«. Mehr brauchst du davon nicht zu wissen, solange du Paxon nur
 an diesem Rechner benutzt.
 
 Die Antenne daneben hat einen grünen Punkt, wenn alle Anschlüsse bereit sind, und einen roten, wenn einer es nicht ist.

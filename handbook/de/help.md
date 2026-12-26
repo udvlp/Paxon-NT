@@ -7,51 +7,52 @@ Es bleibt bei **Verbinde...**
 :   Niemand antwortet. Sieh mit `F12` in den [Monitor](page:monitor): Kommen nur rote Zeilen, hört dich die Gegenstation
     nicht. Prüf Frequenz, Rufzeichen und SSID, danach das Gerät.
 
-„Verbindungsfehler. Getrennt von …“
+»Verbindungsfehler. Getrennt von …«
 :   Zehn Versuche ohne Antwort. Dieselben Ursachen, oder die Strecke ist mitten in der Verbindung schlechter geworden.
 
-„Besetzt. Getrennt von …“
+»Besetzt. Getrennt von …«
 :   Die Gegenstation hat abgelehnt: Sie ist voll, kennt die SSID nicht oder lässt dich nicht zu. Versuch es später.
 
-„Kein Gerät vorhanden.“
+»Kein Gerät vorhanden.«
 :   Unter **Extras › Einstellungen › Geräte** ist keins eingetragen. Fang mit
     [Welches Gerät brauche ich?](page:choose-device) an.
 
-„Alle Kanäle sind belegt.“
+»Alle Kanäle sind belegt.«
 :   Trenn eine Verbindung, oder stell unter **Extras › Einstellungen › Allgemein** mehr **Kanäle** ein.
 
-„Keine freie SSID verfügbar.“
+»Keine freie SSID verfügbar.«
 :   Du bist mit allen angekreuzten SSIDs schon dort verbunden. Kreuz bei deinem Rufzeichen weitere an.
 
 ## Beim Gerät {#devices}
 
 Der Grund steht unter **Extras › Einstellungen › Geräte** in der Spalte **Status**.
 
-„Keine Schnittstelle eingetragen“
+»Keine Schnittstelle eingetragen«
 :   Öffne die **Eigenschaften** und wähl die serielle Schnittstelle.
 
-„COM3: …“ oder „/dev/ttyUSB0: …“
+»COM3: …« oder »/dev/ttyUSB0: …«
 :   Paxon kann die Schnittstelle nicht öffnen; dahinter steht, was dein System sagt. Gibt es sie nicht, steckt der Adapter
-    nicht oder heißt jetzt anders. „Zugriff verweigert“ heißt unter Windows: Ein anderes Programm benutzt sie. Unter Linux
+    nicht oder heißt jetzt anders. »Zugriff verweigert« heißt unter Windows: Ein anderes Programm benutzt sie. Unter Linux
     fehlt dir [das Recht](page:devices#serial-ports).
 
-„TNC antwortet nicht“
+»TNC antwortet nicht«
 :   Prüf Strom, Kabel und Baudrate, und ob die Art des Geräts stimmt: Hostmode und KISS sind verschieden.
 
-„… von einem anderen Gerät mit anderen Einstellungen belegt“
+»… von einem anderen Gerät mit anderen Einstellungen belegt«
 :   Zwei Geräte in Paxon benutzen dieselbe Schnittstelle mit verschiedener Baudrate. Stell beide gleich ein.
 
-„Audiogerät … nicht gefunden“
+»Audiogerät … nicht gefunden«
 :   Die Soundkarte fehlt oder heißt anders, siehe [Soundkarte als Modem](page:soundmodem#trouble).
 
-„Keine Gegenstation eingetragen“, „Adresse … nicht gefunden“
+»Keine Gegenstation eingetragen«, »Adresse … nicht gefunden«
 :   Prüf die Adresse beim [AXUDP](page:axudp#trouble)-Gerät.
 
-„Der Server antwortet nicht (Benutzer und Passwort prüfen)“
-:   Das Programm mit der AGWPE-Schnittstelle läuft nicht, oder es verlangt eine Anmeldung.
+»Der Server antwortet nicht (Benutzer und Passwort prüfen)«
+:   Das Programm mit der [AGWPE](page:agwpe#trouble)-Schnittstelle läuft nicht, oder es verlangt eine Anmeldung.
 
-„Direwolf“ wird nicht bereit
+»Direwolf« wird nicht bereit
 :   Starte Dire Wolf zuerst, und prüf, ob seine Zeile `KISSPORT` 8001 nennt. Paxon versucht es alle fünf Sekunden neu.
+    Mehr dazu steht unter [Direwolf](page:direwolf#trouble).
 
 ## Im Alltag {#daily}
 
@@ -99,7 +100,7 @@ AX.25
 :   Das Protokoll von Packet Radio: wie Pakete aussehen und wie sie bestätigt werden.
 
 Digipeater
-:   Eine automatische Station an gutem Standort, die Pakete weiterreicht. Kurz „Digi“, im Netz auch „Knoten“.
+:   Eine automatische Station an gutem Standort, die Pakete weiterreicht. Kurz »Digi«, im Netz auch »Knoten«.
 
 Frame
 :   Ein einzelnes Paket.
@@ -108,7 +109,7 @@ HAMNET
 :   Ein eigenes Netz der Funkamateure, gebaut wie das Internet, aber über Funk.
 
 Mailbox
-:   Ein Rechner, der Nachrichten für alle aufbewahrt. Auch „BBS“ oder „Box“.
+:   Ein Rechner, der Nachrichten für alle aufbewahrt. Auch »BBS« oder »Box«.
 
 PTT
 :   Die Taste am Mikrofon, hier: die Leitung, mit der der Rechner den Sender einschaltet.

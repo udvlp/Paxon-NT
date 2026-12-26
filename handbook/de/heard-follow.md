@@ -18,7 +18,7 @@ du daneben.
 Ein Doppelklick auf eine Station öffnet **Verbinden** mit ihrem Rufzeichen, dem Weg in umgekehrter Reihenfolge und dem
 richtigen Funkkanal. **OK** genügt, und die Verbindung kommt auf den nächsten freien Kanal.
 
-„Direkt“ heißt: Du hörst sie selbst. Ob sie auch dich hört, zeigt erst der Versuch.
+»Direkt« heißt: Du hörst sie selbst. Ob sie auch dich hört, zeigt erst der Versuch.
 
 ## Eine Verbindung mitlesen {#follow}
 
@@ -31,7 +31,7 @@ Der Monitor zeigt die Pakete aller Stationen durcheinander und jede Wiederholung
 2. Wähle oben unter **Verbindung** eine andere, wenn du willst.
 
 Paxon setzt den Text der beiden Seiten in der richtigen Reihenfolge zusammen und lässt Wiederholungen weg. Hast du ein Paket
-nicht gehört, steht dort „hier fehlen Frames“.
+nicht gehört, steht dort »hier fehlen Frames«.
 
 Aus dem Monitor kommst du auch direkt dorthin: Klicke mit der rechten Maustaste auf ein Paket und wähl
 **Verbindung mitlesen**.

@@ -18,17 +18,21 @@ You choose the name in the right column under **Tools › Settings › Devices**
 | What you have | Device in Paxon |
 |---|---|
 | Radio with a sound card or an interface | `Soundmodem`, see [Sound card as a modem](page:soundmodem) |
-| TNC2 and the like on a serial port | `KISS`, see [KISS TNC](page:kiss) |
+| TNC2, TNC3, NinoTNC, Mobilinkd and the like | `KISS`, see [KISS TNC](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75 or TM-D710 | `KISS`, see [Kenwood](page:kiss#kenwood) |
 | Digipeater that accepts you over the internet or HAMNET | `AXUDP`, see [AXUDP](page:axudp) |
-| Dire Wolf on this computer | `Direwolf`, port 8001 is preset |
-| another program with an AGWPE interface | `AGWPE`, port 8000 is preset |
-| TNC with 6PACK | `6PACK` |
-| TNC with host mode, for example a TNC2 or TNC3 with “The Firmware” | `Hostmode` |
-| PR430 radio modem | `PR430` |
-| USB modem by AATiS | `AATiS` |
-| FlexNet32 on Windows | `PC/FlexNet` |
-| TNC4e on the network | `IPKISS` |
+| Dire Wolf or another program with KISS over TCP | `Direwolf`, see [Direwolf](page:direwolf) |
+| a program with an AGWPE interface | `AGWPE`, see [AGWPE](page:agwpe) |
+| TNC with 6PACK | `6PACK`, see [6PACK](page:sixpack) |
+| TNC with host mode, for example a PTC-II or a TNC2 with »The Firmware« | `Hostmode`, see [Host mode TNC](page:hostmode) |
+| PR430 radio, or Quansheng UV-K5 V3 with Paxon-Modem | `PR430`, see [PR430 and UV-K5 V3](page:pr430) |
+| USB modem AS296 or AS607 by AATiS | `AATiS`, see [AATiS modems](page:aatis) |
+| FlexNet32 on Windows | `PC/FlexNet`, see [PC/FlexNet](page:flexnet) |
+| remote station that can only do AXIP | `AXIP`, see [AXIP](page:axip) |
+| several TNCs with TRKISS in a ring | `SRP`, see [SRP ring](page:srp) |
+| TNC4e on the network | `IPKISS`, see [IPKISS](page:ipkiss) |
+
+Each of these pages names further suitable devices.
 
 If you can choose between KISS and host mode, take KISS: Paxon then does the work itself, and you see everything in the
 monitor.

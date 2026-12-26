@@ -21,7 +21,7 @@ Ist der Punkt rot, halte die Maus darüber: Der Hinweis nennt das Gerät und den
 5. Wähle unter **Kanäle**, worüber du rufst. Mit nur einem Anschluss ist er schon gewählt.
 6. Klicke auf **OK**.
 
-![Der Dialog „Verbinden“ mit der Station DB0XYZ](scene:connect)
+![Der Dialog »Verbinden« mit der Station DB0XYZ](scene:connect)
 
 Unten links in der Statuszeile steht jetzt **Verbinde...**. Dein Rechner sendet, der Digipeater antwortet, und in der
 Konsole erscheint:
@@ -65,7 +65,7 @@ Viele Digipeater kennen auch einen Befehl dafür, meistens `q`. Der gelesene Tex
 
 ## Es passiert nichts? {#trouble}
 
-**Verbinde...** steht lange da, dann meldet die Konsole „Verbindungsfehler“
+**Verbinde...** steht lange da, dann meldet die Konsole »Verbindungsfehler«
 :   Niemand hat geantwortet. Paxon hat es zehnmal versucht. Prüfe Frequenz, Rufzeichen und ob dein Funkgerät beim
     Verbinden überhaupt auf Senden geht.
 
@@ -73,7 +73,7 @@ Der Sender geht an, aber keiner antwortet
 :   Meist ist der Ton zu laut oder zu leise, oder der Sender braucht länger, bis er steht. Sieh im Monitor nach, ob du den
     Digipeater hörst: Kommt dort nie eine blaue Zeile, liegt es am Empfang.
 
-Die Konsole meldet „Besetzt“
+Die Konsole meldet »Besetzt«
 :   Der Digipeater hat dich gehört und abgelehnt. Er nimmt gerade keine Verbindung an; versuch es später.
 
 Unter **Kanäle** ist nichts zu wählen

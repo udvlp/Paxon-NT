@@ -18,7 +18,7 @@ you were sitting beside them.
 A double click on a station opens **Connect** with its callsign, the path in reverse order and the right radio channel.
 **OK** is enough, and the connection goes on the next free channel.
 
-“Direct” means that you hear it yourself. Whether it hears you too only a try will tell.
+»Direct« means that you hear it yourself. Whether it hears you too only a try will tell.
 
 ## Following a connection {#follow}
 
@@ -31,7 +31,7 @@ easier to read:
 2. If you like, choose another one at the top under **Connection**.
 
 Paxon puts the text of both sides together in the right order and leaves out repetitions. If you did not hear a packet, it
-says “frames are missing here”.
+says »frames are missing here«.
 
 You can also get there from the monitor: click a packet with the right mouse button and choose **Follow connection**.
 

@@ -14,13 +14,13 @@ einen freien Kanal; stell bei viel Betrieb unter **Extras › Einstellungen › 
 
 Auf derselben Seite steht unter **Firewall** das Feld **Ankommende Verbindungen**:
 
-![Die Seite „Allgemein“ der Einstellungen](scene:incoming)
+![Die Seite »Allgemein« der Einstellungen](scene:incoming)
 
 | Einstellung | Was der Anrufer merkt |
 |---|---|
 | **annehmen** | Er wird verbunden. So ist es ab Werk. |
 | **ignorieren** | Nichts. Sein Programm versucht es eine Weile und gibt auf. |
-| **abweisen** | Er bekommt sofort ein „Besetzt“. |
+| **abweisen** | Er bekommt sofort ein »Besetzt«. |
 
 Mit der Firewall deines Betriebssystems hat das nichts zu tun: Hier geht es nur um Rufzeichen.
 

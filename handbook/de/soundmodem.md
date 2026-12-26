@@ -14,6 +14,20 @@ dafür gebaut ist.
 
 ![Ton in beide Richtungen, dazu die Leitung, die den Sender einschaltet](drawing:sound-card)
 
+## Geeignete Geräte {#hardware}
+
+| Gerät | **PTT** |
+|---|---|
+| Icom IC-705, IC-7300, IC-9700 | `CI-V` am USB-Kabel, sonst nichts |
+| Yaesu FT-991A, Kenwood TS-590SG und andere mit USB-Soundkarte | `RTS` oder `DTR`, wie im Menü des Funkgeräts eingestellt |
+| SignaLink USB | **keine**, es schaltet selbst |
+| Digirig Mobile | `RTS` |
+| AIOC, das Kabel für Handfunkgeräte von Baofeng, Quansheng und ähnliche | `CM108` |
+| DRA-Serie und RA-35 von Masters Communications | `CM108` |
+
+Digirig, SignaLink und DRA gibt es mit Kabeln für fast jedes Funkgerät mit Datenbuchse. Das sind Beispiele nach den Angaben der
+Hersteller; nicht jedes davon ist mit Paxon NT erprobt.
+
 ## Anlegen in Paxon {#setup}
 
 1. Schließ das Interface an und schalte das Funkgerät ein.
@@ -46,7 +60,7 @@ Davon hängt am meisten ab. Öffne die Eigenschaften noch einmal, Seite **Empfan
 1. Dreh die Rauschsperre am Funkgerät ganz auf.
 2. Warte, bis eine Station sendet. **Letzter Frame** zeigt dann ihr Rufzeichen und ihren Pegel.
 3. Stell den Aufnahmepegel im Betriebssystem oder am Interface so ein, dass dort -20 bis -6 dB steht und bei
-   **Aussteuerung** „gut“.
+   **Aussteuerung** »gut«.
 
 Steigt **Frames beschädigt** schneller als **Frames empfangen**, stimmt der Pegel nicht, oder der Empfang ist zu schwach.
 
@@ -78,12 +92,12 @@ sendet das gewählte Signal eine Minute lang, mit **Stoppen** kürzer:
 
 ## Es klappt nicht? {#trouble}
 
-„Audiogerät … nicht gefunden“
+»Audiogerät … nicht gefunden«
 :   Das Interface ist nicht angesteckt oder heißt nach dem Umstecken anders. Wähl es neu aus.
 
 Der Pegel bleibt ganz unten
 :   Falscher Eingang, oder das Betriebssystem erlaubt Paxon das Mikrofon nicht. Am Mac steht das in den Systemeinstellungen
-    unter „Datenschutz & Sicherheit“, unter Windows bei „Datenschutz und Sicherheit“.
+    unter »Datenschutz & Sicherheit«, unter Windows bei »Datenschutz und Sicherheit«.
 
 Ich höre andere, aber mein Sender geht nicht an
 :   Die PTT stimmt nicht. Unter Linux braucht `CM108` das Recht, auf `/dev/hidraw*` zu schreiben, und serielle Schnittstellen

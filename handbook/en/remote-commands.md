@@ -50,7 +50,7 @@ digipeaters. Otherwise a text in a mailbox could set off commands. You set the t
 
 ## Allowing and forbidding {#allow}
 
-![The page “Remote” of the settings](scene:remote-commands)
+![The page »Remote« of the settings](scene:remote-commands)
 
 *For everybody*
 :   **Tools › Settings › Remote**: a check mark for each command.
@@ -63,7 +63,7 @@ You write the texts for `//info`, `//news` and `//quit` under **Tools › Settin
 
 ## Sharing files {#files}
 
-1. Pick a folder that holds only what everybody may read. At first it is “Paxon” in your documents.
+1. Pick a folder that holds only what everybody may read. At first it is »Paxon« in your documents.
 2. Enter it under **Tools › Settings › Files** at **Remote**.
 3. Allow `dir`, `cd` and `read`.
 

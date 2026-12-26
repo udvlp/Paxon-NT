@@ -13,7 +13,7 @@ Kennst du das alte Paxon, lies [Von Paxon 3 kommen](page:from-paxon3): Deine Ein
 - [Welches Gerät brauche ich?](page:choose-device)
 - [In der Mailbox](page:mailbox) lesen, [Dateien senden](page:send-files)
 - [Der Monitor](page:monitor): was auf der Frequenz geschieht
-- [Alle Tasten](page:reference)
+- [Alle Tasten, Dateien und Optionen](page:reference)
 - [Wenn etwas nicht geht](page:help)
 
 ## Paxon auf einem anderen Rechner {#other-computer}

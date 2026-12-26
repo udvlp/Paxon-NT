@@ -14,13 +14,13 @@ if there is much traffic, set more of them under **Tools › Settings › Genera
 
 On the same page, under **Firewall**, is the field **Incoming connections**:
 
-![The page “General” of the settings](scene:incoming)
+![The page »General« of the settings](scene:incoming)
 
 | Setting | What the caller notices |
 |---|---|
 | **accept** | They are connected. This is the setting at first. |
 | **ignore** | Nothing. Their program tries for a while and gives up. |
-| **reject** | They get a “Busy” at once. |
+| **reject** | They get a »Busy« at once. |
 
 This has nothing to do with the firewall of your operating system: it is only about callsigns.
 

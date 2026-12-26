@@ -50,7 +50,7 @@ Digipeater. Sonst könnte ein Text in einer Mailbox Befehle auslösen. Den Typ s
 
 ## Erlauben und verbieten {#allow}
 
-![Die Seite „Fernsteuerung“ der Einstellungen](scene:remote-commands)
+![Die Seite »Fernsteuerung« der Einstellungen](scene:remote-commands)
 
 *Für alle*
 :   **Extras › Einstellungen › Fernsteuerung**: ein Häkchen je Befehl.
@@ -63,7 +63,7 @@ Die Texte zu `//info`, `//news` und `//quit` schreibst du unter **Extras › Ein
 
 ## Dateien freigeben {#files}
 
-1. Such dir einen Ordner aus, in dem nur liegt, was jeder lesen darf. Ab Werk ist es „Paxon“ in deinen Dokumenten.
+1. Such dir einen Ordner aus, in dem nur liegt, was jeder lesen darf. Ab Werk ist es »Paxon« in deinen Dokumenten.
 2. Trag ihn unter **Extras › Einstellungen › Dateien** bei **Fernsteuerung** ein.
 3. Erlaube `dir`, `cd` und `read`.
 

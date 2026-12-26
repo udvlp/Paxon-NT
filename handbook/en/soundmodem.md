@@ -14,6 +14,20 @@ it.
 
 ![Sound both ways, and the line that switches the transmitter on](drawing:sound-card)
 
+## Suitable devices {#hardware}
+
+| Device | **PTT** |
+|---|---|
+| Icom IC-705, IC-7300, IC-9700 | `CI-V` on the USB cable, nothing else |
+| Yaesu FT-991A, Kenwood TS-590SG and others with a USB sound card | `RTS` or `DTR`, as set in the menu of the radio |
+| SignaLink USB | **none**, it switches itself |
+| Digirig Mobile | `RTS` |
+| AIOC, the cable for handhelds by Baofeng, Quansheng and the like | `CM108` |
+| DRA series and RA-35 by Masters Communications | `CM108` |
+
+Digirig, SignaLink and DRA come with cables for nearly every radio with a data jack. These are examples from what the makers say;
+not every one of them has been tried with Paxon NT.
+
 ## Setting it up in Paxon {#setup}
 
 1. Connect the interface and switch the radio on.
@@ -45,7 +59,7 @@ Most depends on this. Open the properties once more, page **Reception**:
 
 1. Open the squelch of the radio all the way.
 2. Wait until a station transmits. **Last frame** then shows its callsign and its level.
-3. Set the recording level in the operating system or on the interface so that it says -20 to -6 dB there, and “good” at
+3. Set the recording level in the operating system or on the interface so that it says -20 to -6 dB there, and »good« at
    **Recording level**.
 
 If **Frames damaged** rises faster than **Frames received**, the level is wrong or the signal is too weak.
@@ -77,12 +91,12 @@ sends the signal you choose for a minute, with **Stop** for less:
 
 ## It does not work? {#trouble}
 
-“Sound device … not found”
+»Sound device … not found«
 :   The interface is not plugged in or has another name after moving it. Choose it again.
 
 The level stays at the very bottom
 :   Wrong input, or the operating system does not allow Paxon the microphone. On the Mac that is in the system settings under
-    “Privacy & Security”, on Windows under “Privacy & security”.
+    »Privacy & Security«, on Windows under »Privacy & security«.
 
 I hear others, but my transmitter does not come on
 :   The PTT is wrong. On Linux, `CM108` needs the right to write to `/dev/hidraw*`, and serial ports the group

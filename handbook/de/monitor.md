@@ -26,14 +26,14 @@ Darunter steht in Grün der Inhalt. Blau ist, was du hörst, Rot, was du selbst 
 
 | Kürzel | Bedeutung |
 |---|---|
-| `SABM` | „Ich möchte mich verbinden.“ |
-| `UA` | „Einverstanden“, auch beim Trennen |
-| `DM` | „Nein“, oder „Mit dir bin ich nicht verbunden“ |
-| `DISC` | „Ich trenne.“ |
+| `SABM` | »Ich möchte mich verbinden.« |
+| `UA` | »Einverstanden«, auch beim Trennen |
+| `DM` | »Nein«, oder »Mit dir bin ich nicht verbunden« |
+| `DISC` | »Ich trenne.« |
 | `I` | Text, mit eigener Nummer und der Nummer des nächsten erwarteten Pakets |
-| `RR` | „Alles bis hierher angekommen.“ |
-| `RNR` | „Bitte warten, ich komme nicht nach.“ |
-| `REJ` | „Da fehlt etwas, schick es ab hier noch einmal.“ |
+| `RR` | »Alles bis hierher angekommen.« |
+| `RNR` | »Bitte warten, ich komme nicht nach.« |
+| `REJ` | »Da fehlt etwas, schick es ab hier noch einmal.« |
 | `UI` | Text an alle, ohne Verbindung: Baken, APRS |
 
 Siehst du oft `REJ` oder dieselbe `I`-Nummer mehrmals, gehen Pakete verloren. Siehst du auf dein `SABM` nie eine blaue

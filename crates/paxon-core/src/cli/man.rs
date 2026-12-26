@@ -73,6 +73,29 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// The handbook lists every option of the help, and no other.
+    #[test]
+    fn the_handbook_has_the_options() {
+        let options = |text: &str| -> std::collections::BTreeSet<String> {
+            let part = |s: &str| {
+                let end = |c: char| !c.is_ascii_lowercase() && c != '-';
+                format!("--{}", s.split(end).next().unwrap())
+            };
+            text.split("--")
+                .skip(1)
+                .filter(|s| s.starts_with(char::is_alphabetic))
+                .map(part)
+                .collect()
+        };
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook");
+        for lang in ["de", "en"] {
+            let page = std::fs::read_to_string(folder.join(lang).join("reference.md")).unwrap();
+            let section = page.split("{#core}\n").nth(1).unwrap();
+            let section = section.split("\n## ").next().unwrap();
+            assert_eq!(options(section), options(super::super::HELP), "{lang}/reference");
+        }
+    }
+
     /// The file of the packages is that of the help; `PAXON_BLESS=1` writes it.
     #[test]
     fn the_man_page() {

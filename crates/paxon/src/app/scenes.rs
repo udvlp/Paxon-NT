@@ -45,7 +45,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 26] = [
+pub const ALL: [Scene; 30] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -69,6 +69,10 @@ pub const ALL: [Scene; 26] = [
     Scene { id: "soundmodem-reception", draw: soundmodem_reception },
     Scene { id: "kiss-mode", draw: kiss_mode },
     Scene { id: "axudp", draw: axudp },
+    Scene { id: "pr430", draw: pr430 },
+    Scene { id: "direwolf", draw: direwolf },
+    Scene { id: "ax25", draw: ax25_page },
+    Scene { id: "link-inspector", draw: link_inspector },
     Scene { id: "remote-access", draw: remote_access },
     Scene { id: "allow-computer", draw: allow_computer },
     Scene { id: "add-computer", draw: add_computer },
@@ -906,4 +910,157 @@ fn axudp(fonts: &Fonts, scale: Scale) -> Picture {
     let mut r = program_with(fonts, with_devices());
     let d = device_dialog(&mut r, 1, crate::forms::axudp_device::id::FORM);
     picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The dialog of the only device, ready with `detail` as its status.
+fn ready_device<'a>(
+    fonts: &'a Fonts,
+    kind: config::DeviceKind,
+    detail: &str,
+    form: &str,
+) -> (Rig<'a>, FormId) {
+    let mut c = config();
+    c.devices = vec![config::Device::new(kind)];
+    let mut r = program_with(fonts, c);
+    r.core(CoreEvent::PortStatus {
+        port: PortId(0),
+        status: paxcore::DeviceStatus::Ready,
+        detail: detail.into(),
+        info: None,
+    });
+    let d = device_dialog(&mut r, 0, form);
+    (r, d)
+}
+
+/// A PR430 on the frequency of a digipeater with a shift.
+fn pr430(fonts: &Fonts, scale: Scale) -> Picture {
+    let settings = config::Pr430Settings {
+        port: "COM3".into(),
+        frequency: 438_300_000,
+        shift: -7_600_000,
+        mode: 2,
+        power: 2,
+        ..Default::default()
+    };
+    let kind = config::DeviceKind::Pr430(settings);
+    let detail = "COM3, 438.300 MHz -7.6, AFSK 1200";
+    let (mut r, d) = ready_device(fonts, kind, detail, crate::forms::pr430_device::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Direwolf on this computer, which Paxon starts.
+fn direwolf(fonts: &Fonts, scale: Scale) -> Picture {
+    let settings = config::DirewolfSettings {
+        start: true,
+        config_file: r"C:\Direwolf\direwolf.conf".into(),
+        ..Default::default()
+    };
+    let kind = config::DeviceKind::Direwolf(settings);
+    let detail = "DIREWOLF 1.7, localhost:8001";
+    let (mut r, d) = ready_device(fonts, kind, detail, crate::forms::tnc_device::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The page AX.25 of the AXUDP partner, with the defaults.
+fn ax25_page(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::axudp_device::id as axudp;
+    let mut r = program_with(fonts, with_devices());
+    let d = device_dialog(&mut r, 1, axudp::FORM);
+    show_page(&mut r, d, axudp::PAGES, axudp::AX25_PAGE);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// View › Link inspector: a file comes in at 1200 baud, with some repeats on the way.
+fn link_inspector(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::link_inspector::id as li;
+    use paxcore::{L2Stats, LinkStats, LinkStatus};
+    let mut r = program(fonts);
+    connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
+    r.menu(main_win::LINK_INSPECTOR_ITEM);
+    let w = r.form(li::FORM);
+    let l2 = L2Stats {
+        srtt: 2_100,
+        t1: 6_300,
+        i_sent: 41,
+        i_resent: 3,
+        i_received: 96,
+        rejects: 1,
+        dama: false,
+    };
+    let status = LinkStatus { unack: 2, max_frame: Some(7), ..Default::default() };
+    let stats = LinkStats { status: Some(status), rx_bytes: 21_840, tx_bytes: 3_260, l2: Some(l2) };
+    r.core(CoreEvent::LinkStats {
+        request: paxcore::RequestId::default(),
+        channel: CH1,
+        stats: Some(stats),
+    });
+    // the rates hang on the clock: the charts get theirs here, a value for each second
+    let seconds = 0..crate::forms::link_inspector::SPAN as u32;
+    let chart = |f: fn(u32) -> f64| seconds.clone().map(f).collect::<Vec<f64>>();
+    let charts = [
+        (li::THROUGHPUT, [chart(received), chart(sent)]),
+        (li::FRAMES, [chart(|_| 7.0), chart(open_frames)]),
+        (li::TIMES, [chart(|t| 3.0 * round_trip(t)), chart(round_trip)]),
+        (li::REPEATS, [chart(repeated), chart(tries)]),
+    ];
+    for (name, values) in charts {
+        let Some(Kind::Chart(c)) = r.root(w).find_mut(name).map(|c| &mut c.kind) else {
+            panic!("no chart {name}");
+        };
+        for (series, v) in c.series.iter_mut().zip(values) {
+            series.values = v;
+        }
+    }
+    picture(&mut r, fonts, w, scale, &[])
+}
+
+/// The signal of the picture's link fades at this second.
+fn fades(t: u32) -> bool {
+    (138..172).contains(&t)
+}
+
+/// Bytes received in second `t`: bursts, none while the signal fades.
+fn received(t: u32) -> f64 {
+    if fades(t) || t % 14 > 8 { 0.0 } else { f64::from(95 + (t * 37) % 26) }
+}
+
+fn sent(t: u32) -> f64 {
+    if t % 42 == 11 || t % 42 == 12 { f64::from(48 + (t * 13) % 20) } else { 0.0 }
+}
+
+fn open_frames(t: u32) -> f64 {
+    if fades(t) {
+        return 3.0;
+    }
+    match t % 42 {
+        11 => 2.0,
+        12..=15 => 3.0,
+        16 | 17 => 1.0,
+        _ => 0.0,
+    }
+}
+
+/// The round trip time in seconds: it grows while the signal fades.
+fn round_trip(t: u32) -> f64 {
+    let wave = f64::from((t / 14 * 7) % 5) * 0.08;
+    match t {
+        138..172 => 1.9 + f64::from(t - 138) * 0.05,
+        172..240 => 3.6 - f64::from(t - 172) * 0.022 + wave,
+        _ => 1.9 + wave,
+    }
+}
+
+fn repeated(t: u32) -> f64 {
+    if matches!(t, 60 | 173 | 174) { 1.0 } else { 0.0 }
+}
+
+fn tries(t: u32) -> f64 {
+    match t {
+        60..=62 => 1.0,
+        144..150 => 1.0,
+        150..158 => 2.0,
+        158..167 => 3.0,
+        167..173 => 4.0,
+        _ => 0.0,
+    }
 }

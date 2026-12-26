@@ -167,6 +167,61 @@
 					"id": "axudp",
 					"de": { "title": "AXUDP", "slug": "axudp", "description": "Über das Internet oder HAMNET zu einem Digipeater." },
 					"en": { "title": "AXUDP", "slug": "axudp", "description": "To a digipeater over the Internet or HAMNET." }
+				},
+				{
+					"id": "hostmode",
+					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und PTC-II, die ihre Verbindungen selbst führen." },
+					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II that run their connections themselves." }
+				},
+				{
+					"id": "sixpack",
+					"de": { "title": "6PACK", "slug": "6pack", "description": "Ein TNC oder ein Ring von bis zu sieben mit 6PACK." },
+					"en": { "title": "6PACK", "slug": "6pack", "description": "One TNC or a ring of up to seven with 6PACK." }
+				},
+				{
+					"id": "aatis",
+					"de": { "title": "AATiS-Modems", "slug": "aatis", "description": "Die USB-Modems AS296 und AS607, ohne Treiber und serielle Schnittstelle." },
+					"en": { "title": "AATiS modems", "slug": "aatis", "description": "The USB modems AS296 and AS607, without driver and serial port." }
+				},
+				{
+					"id": "pr430",
+					"de": { "title": "PR430 und UV-K5 V3", "slug": "pr430", "description": "Funkgeräte mit eingebautem Modem, deren Frequenz Paxon einstellt." },
+					"en": { "title": "PR430 and UV-K5 V3", "slug": "pr430", "description": "Radios with a built-in modem whose frequency Paxon sets." }
+				},
+				{
+					"id": "direwolf",
+					"de": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf und andere Programme mit KISS über TCP, auf Wunsch von Paxon gestartet." },
+					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other programs with KISS over TCP, started by Paxon if you like." }
+				},
+				{
+					"id": "agwpe",
+					"de": { "title": "AGWPE", "slug": "agwpe", "description": "Die AGW Packet Engine und andere Programme mit ihrer Schnittstelle." },
+					"en": { "title": "AGWPE", "slug": "agwpe", "description": "The AGW Packet Engine and other programs with its interface." }
+				},
+				{
+					"id": "flexnet",
+					"de": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Die Funkkanäle von FlexNet32 unter Windows benutzen." },
+					"en": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Use the radio channels of FlexNet32 on Windows." }
+				},
+				{
+					"id": "axip",
+					"de": { "title": "AXIP", "slug": "axip", "description": "Über das Netzwerk ohne UDP, und welches Recht Paxon dafür braucht." },
+					"en": { "title": "AXIP", "slug": "axip", "description": "Over the network without UDP, and which right Paxon needs for it." }
+				},
+				{
+					"id": "srp",
+					"de": { "title": "SRP-Ring", "slug": "srp", "description": "Mehrere TNC2 und TNC3 mit TRKISS an einer seriellen Schnittstelle." },
+					"en": { "title": "SRP ring", "slug": "srp", "description": "Several TNC2 and TNC3 with TRKISS on one serial port." }
+				},
+				{
+					"id": "ipkiss",
+					"de": { "title": "IPKISS", "slug": "ipkiss", "description": "Ein TNC4e am Netzwerk." },
+					"en": { "title": "IPKISS", "slug": "ipkiss", "description": "A TNC4e on the network." }
+				},
+				{
+					"id": "ax25",
+					"de": { "title": "AX.25 und Link-Inspektor", "slug": "ax25", "description": "Eine Verbindung beobachten, und welcher Wert was bewirkt." },
+					"en": { "title": "AX.25 and link inspector", "slug": "ax25", "description": "Watch a connection, and which value does what." }
 				}
 			]
 		},
@@ -195,8 +250,8 @@
 				},
 				{
 					"id": "reference",
-					"de": { "title": "Tasten", "slug": "tasten", "description": "Alle Tasten von Paxon NT auf einen Blick." },
-					"en": { "title": "Keys", "slug": "keys", "description": "All keys of Paxon NT at a glance." }
+					"de": { "title": "Tasten, Dateien, Befehlszeile", "slug": "tasten", "description": "Alle Tasten, die Ordner und Dateien von Paxon NT und seine Optionen auf der Befehlszeile." },
+					"en": { "title": "Keys, files, command line", "slug": "keys", "description": "All keys, the folders and files of Paxon NT and its options on the command line." }
 				}
 			]
 		}

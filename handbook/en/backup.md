@@ -3,7 +3,7 @@ a new computer, also from Windows to the Mac or Linux.
 
 ## Making a backup {#make}
 
-![The dialog “Backup”](scene:backup)
+![The dialog »Backup«](scene:backup)
 
 1. Choose **File › Backup**.
 2. Decide what is to go in besides the settings, the stations, the sounds and the PGP keys of the stations:

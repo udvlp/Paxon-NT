@@ -19,17 +19,21 @@ Den Namen aus der rechten Spalte wählst du unter **Extras › Einstellungen ›
 | Was du hast | Gerät in Paxon |
 |---|---|
 | Funkgerät mit Soundkarte oder Interface | `Soundmodem`, siehe [Soundkarte als Modem](page:soundmodem) |
-| TNC2 und ähnliche am seriellen Anschluss | `KISS`, siehe [KISS-TNC](page:kiss) |
+| TNC2, TNC3, NinoTNC, Mobilinkd und ähnliche | `KISS`, siehe [KISS-TNC](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75 oder TM-D710 | `KISS`, siehe [Kenwood](page:kiss#kenwood) |
 | Digipeater, der dich über das Internet oder HAMNET annimmt | `AXUDP`, siehe [AXUDP](page:axudp) |
-| Dire Wolf auf diesem Rechner | `Direwolf`, der Port 8001 ist voreingestellt |
-| ein anderes Programm mit AGWPE-Schnittstelle | `AGWPE`, der Port 8000 ist voreingestellt |
-| TNC mit 6PACK | `6PACK` |
-| TNC mit Hostmode, zum Beispiel TNC2 oder TNC3 mit „The Firmware“ | `Hostmode` |
-| Funkmodem PR430 | `PR430` |
-| USB-Modem von AATiS | `AATiS` |
-| FlexNet32 unter Windows | `PC/FlexNet` |
-| TNC4e am Netzwerk | `IPKISS` |
+| Dire Wolf oder ein anderes Programm mit KISS über TCP | `Direwolf`, siehe [Direwolf](page:direwolf) |
+| ein Programm mit AGWPE-Schnittstelle | `AGWPE`, siehe [AGWPE](page:agwpe) |
+| TNC mit 6PACK | `6PACK`, siehe [6PACK](page:sixpack) |
+| TNC mit Hostmode, zum Beispiel PTC-II oder TNC2 mit »The Firmware« | `Hostmode`, siehe [Hostmode-TNC](page:hostmode) |
+| Funkgerät PR430 oder Quansheng UV-K5 V3 mit Paxon-Modem | `PR430`, siehe [PR430 und UV-K5 V3](page:pr430) |
+| USB-Modem AS296 oder AS607 von AATiS | `AATiS`, siehe [AATiS-Modems](page:aatis) |
+| FlexNet32 unter Windows | `PC/FlexNet`, siehe [PC/FlexNet](page:flexnet) |
+| Gegenstation, die nur AXIP kann | `AXIP`, siehe [AXIP](page:axip) |
+| mehrere TNCs mit TRKISS in einem Ring | `SRP`, siehe [SRP-Ring](page:srp) |
+| TNC4e am Netzwerk | `IPKISS`, siehe [IPKISS](page:ipkiss) |
+
+Jede dieser Seiten nennt weitere geeignete Geräte.
 
 Hast du die Wahl zwischen KISS und Hostmode, nimm KISS: Dann rechnet Paxon selbst, und du siehst im Monitor alles.
 

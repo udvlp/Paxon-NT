@@ -41,7 +41,7 @@ If the text is there already, select it first: **Save** then writes only that pa
 
 Ten short texts are on keys, the details of your station perhaps, or a greeting.
 
-1. Under **Tools › Settings › Texts**, choose “Text macro 1 (Ctrl+1)” at the top and write your text.
+1. Under **Tools › Settings › Texts**, choose »Text macro 1 (Ctrl+1)« at the top and write your text.
 2. On a connected channel press `Ctrl` and `1`: the text goes out at once.
 3. With `Ctrl`, `Shift` and `1` it only goes into the input area, and you can still change it.
 

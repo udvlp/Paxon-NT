@@ -25,7 +25,7 @@ eingetragen, ist aber aus.
 Dasselbe in Kurzform zeigt das Antennensymbol rechts in der Menüzeile: ein grüner Punkt, wenn alle bereit sind. Ein Klick
 darauf führt hierher.
 
-„Bereit“ heißt, dass Paxon das Gerät öffnen konnte. Ob dich jemand hört, zeigt erst der [Monitor](page:monitor).
+»Bereit« heißt, dass Paxon das Gerät öffnen konnte. Ob dich jemand hört, zeigt erst der [Monitor](page:monitor).
 
 ## Reihenfolge {#order}
 
@@ -62,18 +62,18 @@ sudo usermod -aG dialout $USER
 
 Unter Arch Linux heißt die Gruppe `uucp`.
 
-## Die Seite „AX.25“ {#ax25}
+## Die Seite »AX.25« {#ax25}
 
-Fast jedes Gerät hat eine zweite Seite **AX.25** mit Zeiten und Zählern. Die Vorgaben passen zum Gerät. Lass sie, wie sie
-sind, bis dir jemand mit Erfahrung etwas anderes rät.
+Fast jedes Gerät hat eine zweite Seite **AX.25** mit Zeiten und Zählern. Die Vorgaben taugen für Funk und
+Internet. Was jeder Wert bewirkt und wann eine Änderung hilft, steht unter [AX.25 und Link-Inspektor](page:ax25).
 
 ## Kalibrieren {#calibrate}
 
 Manche TNCs senden auf Wunsch ein Testsignal, mit dem du den Hub am Funkgerät einstellst. Wähl das Gerät und klicke auf
 **Kalibrieren**. Nach einer Minute hört es von selbst auf, mit **Stoppen** früher.
 
-Der Knopf ist grau, wenn das gewählte Gerät nicht läuft oder das nicht kann. Es geht mit 6PACK, SRP und dem PR430.
-Beim Soundmodem wählst du nach dem Klick das [Testsignal](page:soundmodem#test-signals).
+Der Knopf ist grau, wenn das gewählte Gerät nicht läuft oder das nicht kann. Es geht mit
+[6PACK](page:sixpack#calibrate), SRP und dem PR430. Beim Soundmodem wählst du nach dem Klick das [Testsignal](page:soundmodem#test-signals).
 
 ## Entfernen {#remove}
 

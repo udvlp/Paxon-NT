@@ -1,6 +1,18 @@
 Mit AXUDP reisen die Pakete statt über Funk durch das Internet oder durch HAMNET, das Netz der Funkamateure. Du brauchst kein
 Funkgerät, nur einen Digipeater oder Funkfreund, der dich bei sich einträgt.
 
+## Geeignete Gegenstationen {#hardware}
+
+AXUDP können die meisten Programme für Digipeater und einige für Funkamateure zu Hause:
+
+| Programm der Gegenstation | Hinweis |
+|---|---|
+| (X)NET | erprobt mit 1.39 |
+| LinBPQ und BPQ32 | erprobt; der Betreiber trägt dich in seiner Liste `MAP` ein |
+| FlexNet32 | erprobt, mit seinem Treiber für AXUDP |
+| `ax25ipd` unter Linux | |
+| Paxon NT und Paxon 3 | zwei Funkfreunde direkt miteinander, ohne Digipeater |
+
 ## Was du brauchst {#needs}
 
 Schreib dem Betreiber des Digipeaters und tauscht aus:
@@ -51,17 +63,17 @@ ein Paket kommt.
 
 ## Es klappt nicht? {#trouble}
 
-„Bereit“, aber niemand antwortet
-:   „Bereit“ heißt hier nur, dass Paxon senden kann. Sieh in den Monitor: Kommen nur rote Zeilen, hat die Gegenstation dich
+»Bereit«, aber niemand antwortet
+:   »Bereit« heißt hier nur, dass Paxon senden kann. Sieh in den Monitor: Kommen nur rote Zeilen, hat die Gegenstation dich
     nicht eingetragen, mit einer alten Adresse oder dem falschen Port.
 
-„Adresse … nicht gefunden“
+»Adresse … nicht gefunden«
 :   Der Name ist falsch geschrieben, oder das Internet fehlt gerade.
 
-„Ein anderes Gerät hat schon die Gegenstation …“
+»Ein anderes Gerät hat schon die Gegenstation …«
 :   Zwei Geräte haben dieselbe Adresse und denselben lokalen Port. Entferne eins.
 
-„Datagramme mit falscher Prüfsumme (FCS) verworfen“
+»Datagramme mit falscher Prüfsumme (FCS) verworfen«
 :   An deinem Port kommt etwas an, das kein AXUDP ist. Gelegentlich ist das harmlos.
 
 ::: warning

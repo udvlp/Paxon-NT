@@ -1,6 +1,20 @@
 Ein TNC ist ein Modem für Funk. Im KISS-Modus wandelt er nur Töne in Daten um, alles andere macht Paxon. Fast jeder TNC kann
 KISS, auch die in manchen Funkgeräten eingebauten.
 
+## Geeignete Geräte {#hardware}
+
+| Gerät | Hinweis |
+|---|---|
+| TNC2 und Nachbauten, zum Beispiel TNC2C, TNC2H, PacComm Tiny-2, MFJ-1270 | umschalten mit der Vorlage, siehe [unten](page:kiss#kiss-mode) |
+| Kantronics KPC-3, KPC-3 Plus, KPC-9612 | umschalten mit den Zeilen `INTFACE KISS` und `RESET` |
+| TNC3S und TNC31S | mit KISS-Software, bei zwei Modems je ein Gerät mit eigenem **KISS-Port** |
+| SCS PTC-II, Tracker und DR-7800 | umschalten mit der Zeile `@K` |
+| NinoTNC N9600A | immer im KISS-Modus, 57600 Baud am USB |
+| Mobilinkd TNC3 und TNC4 | immer im KISS-Modus, über das USB-Kabel |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | TNC eingebaut, siehe [Kenwood](page:kiss#kenwood) |
+
+Das sind Beispiele nach den Angaben der Hersteller; nicht jedes davon ist mit Paxon NT erprobt.
+
 ## Was du brauchst {#needs}
 
 - den TNC mit Strom und Kabel zum Funkgerät,
@@ -19,9 +33,9 @@ KISS, auch die in manchen Funkgeräten eingebauten.
 
 Viele TNCs starten mit einer eigenen Bedienung und müssen erst umgeschaltet werden. Paxon macht das bei jedem Öffnen:
 
-![Die Seite „KISS-Modus“ mit der Vorlage für einen TNC2](scene:kiss-mode)
+![Die Seite »KISS-Modus« mit der Vorlage für einen TNC2](scene:kiss-mode)
 
-1. Wähle eine **Vorlage**, zum Beispiel „TNC2 (TAPR)“ oder „TNC2 (TheFirmware)“.
+1. Wähle eine **Vorlage**, zum Beispiel »TNC2 (TAPR)« oder »TNC2 (TheFirmware)«.
 2. Klicke auf **Eintragen**. Die Befehle stehen dann unter **Zeilen vor dem Betrieb**.
 3. Mit **KISS beim Schließen verlassen** ist der TNC nach Paxon wieder wie vorher.
 
@@ -52,11 +66,11 @@ dir geht.
 
 ## Es klappt nicht? {#trouble}
 
-„Fehler“ mit dem Namen der Schnittstelle
+»Fehler« mit dem Namen der Schnittstelle
 :   Es gibt sie nicht, oder ein anderes Programm benutzt sie. Unter Linux fehlt vielleicht das
     [Recht dazu](page:devices#serial-ports).
 
-„Bereit“, aber im Monitor kommt nichts an
+»Bereit«, aber im Monitor kommt nichts an
 :   Der TNC ist noch nicht im KISS-Modus, oder die Baudrate stimmt nicht. Einen Fehler kann Paxon dabei nicht erkennen, weil
     ein TNC im KISS-Modus nichts von sich sagt. Dreh auch die Rauschsperre auf: Leuchtet am TNC die Lampe für Empfang?
 

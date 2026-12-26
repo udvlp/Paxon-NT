@@ -5,7 +5,7 @@ an deinen Verbindungen.
 
 **Extras › Einstellungen › Anzeige**:
 
-![Die Seite „Anzeige“ der Einstellungen](scene:display)
+![Die Seite »Anzeige« der Einstellungen](scene:display)
 
 **Schriftgröße**
 :   Von 75 bis 300 Prozent, für Konsole, Eingabebereich und Monitor. Schneller geht es mit `Strg` und `+` oder `-`.
@@ -27,9 +27,9 @@ Darunter stellst du die Farben für **Ausgabe**, **Eingabe** und **Monitor** ein
 
 **Extras › Einstellungen › Klänge**:
 
-![Die Seite „Klänge“ der Einstellungen](scene:sounds)
+![Die Seite »Klänge« der Einstellungen](scene:sounds)
 
-1. Wähle unter **Ereignis**, wozu etwas klingen soll, zum Beispiel „Verbindung: Hergestellt (ankommend)“.
+1. Wähle unter **Ereignis**, wozu etwas klingen soll, zum Beispiel »Verbindung: Hergestellt (ankommend)«.
 2. Wähle darunter den **Klang**: **keiner**, **PC-Lautsprecher** oder **Wave-Datei** mit einer eigenen Datei.
 
 Alle Klänge zusammen sind ein **Schema**, das du mit **Speichern** in eine Datei schreibst und mit **Laden** zurückholst.
@@ -41,4 +41,4 @@ Arbeitest du in einem anderen Programm, kann dein System einen Hinweis zeigen. S
 Häkchen **Wenn Paxon nicht vorn ist**. Ab Werk ist es bei ankommenden Verbindungen und bei `//ring` gesetzt.
 
 Es kommt kein Hinweis
-:   Sieh in den Einstellungen deines Systems nach, ob Paxon Mitteilungen zeigen darf und ob gerade „Nicht stören“ an ist.
+:   Sieh in den Einstellungen deines Systems nach, ob Paxon Mitteilungen zeigen darf und ob gerade »Nicht stören« an ist.

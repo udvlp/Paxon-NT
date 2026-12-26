@@ -1,13 +1,14 @@
 //! The handbook (`handbook/`, on paxon.app) against the program: the names of controls and the
 //! menu paths it prints bold are the program's in that language, every page is there in German
 //! and English with the same structure, its links and pictures exist, the parts for users of the
-//! terminal alone name nothing they never meet, its remote commands are the program's, and every
-//! picture is drawn.
+//! terminal alone name nothing they never meet, its remote commands are the program's, every kind
+//! of device has its page, and every picture is drawn.
 //!
 //! Needs the feature `scenes` (`cargo test -p paxon --release --features scenes --test handbook`;
 //! in a build of the whole workspace `paxon-dev` turns it on).
 
 use i18n::Language;
+use paxon::device_page::DeviceClass;
 use paxon::scenes;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -21,6 +22,9 @@ const REMOTE_WORDS: [(&str, &[&str]); 2] = [
     ("de", &["Core", "paxon-core", "Relay", "Dienst", "PaxNet"]),
     ("en", &["core", "paxon-core", "relay", "service", "PaxNet"]),
 ];
+
+/// The page to look things up in lists the options of the program without a window too.
+const NAMES_ALL: &str = "reference";
 
 /// The kinds of boxes (`::: tip`) the website knows.
 const BOXES: [&str; 4] = ["tip", "warning", "more", "since"];
@@ -71,6 +75,13 @@ fn read(lang: &str, id: &str) -> Page {
     let source =
         std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     assert!(!source.contains('\r'), "{lang}/{id}: CR");
+    // quotation marks are guillemets, in both languages
+    assert!(!source.contains(['„', '“', '”']), "{lang}/{id}: »...« for quotations");
+    assert_eq!(
+        source.matches('»').count(),
+        source.matches('«').count(),
+        "{lang}/{id}: » without «"
+    );
     let mut page = Page::default();
     let mut code = false;
     for line in source.lines() {
@@ -333,11 +344,61 @@ fn the_remote_commands_are_the_programs() {
 fn the_parts_for_the_terminal_do_not_name_what_comes_later() {
     for (lang, words) in REMOTE_WORDS {
         let pages = contents().1.into_iter().filter(|p| !p.optional).map(|p| p.id);
+        let pages = pages.filter(|id| id != NAMES_ALL);
         for id in pages.chain(["index".to_string()]) {
             let text = read(lang, &id).text;
             for word in text.split(|c: char| !c.is_alphanumeric() && c != '-') {
                 assert!(!words.contains(&word), "{lang}/{id}: {word}");
             }
+        }
+    }
+}
+
+/// The page of a kind of device; none for PaxNet, which is no device to choose.
+fn page_of(class: DeviceClass) -> Option<&'static str> {
+    Some(match class {
+        DeviceClass::Sixpack => "sixpack",
+        DeviceClass::Aatis => "aatis",
+        DeviceClass::Agwpe => "agwpe",
+        DeviceClass::Axip => "axip",
+        DeviceClass::Axudp => "axudp",
+        DeviceClass::Direwolf => "direwolf",
+        DeviceClass::Hostmode => "hostmode",
+        DeviceClass::Ipkiss => "ipkiss",
+        DeviceClass::Kiss => "kiss",
+        DeviceClass::Node => return None,
+        DeviceClass::Flexnet => "flexnet",
+        DeviceClass::Pr430 => "pr430",
+        DeviceClass::Soundmodem => "soundmodem",
+        DeviceClass::Srp => "srp",
+    })
+}
+
+/// Every kind of device has a page of its own among the devices, which says how to add it by
+/// the name in the list, what hardware or programs suit it and what to do when it does not
+/// work; the overview leads there.
+#[test]
+fn every_kind_of_device_has_its_page() {
+    let (toc, _) = contents();
+    let part = toc["parts"].as_array().unwrap().iter().find(|p| p["id"] == "devices").unwrap();
+    let there: BTreeSet<&str> =
+        part["pages"].as_array().unwrap().iter().map(|p| p["id"].as_str().unwrap()).collect();
+    let mut pages = BTreeSet::new();
+    for class in DeviceClass::ALL {
+        let Some(id) = page_of(class) else { continue };
+        assert!(pages.insert(id), "{id}: a page for two kinds of devices");
+        assert!(there.contains(id), "toc.json: {id} is not among the devices");
+        for lang in LANGUAGES.map(code) {
+            let page = read(&lang, id);
+            for anchor in ["hardware", "needs", "setup", "trouble"] {
+                assert!(page.anchors.iter().any(|a| a == anchor), "{lang}/{id}: no {anchor}");
+            }
+            let source = std::fs::read_to_string(folder().join(&lang).join(format!("{id}.md")));
+            let name = format!("`{}`", class.name());
+            assert!(source.unwrap().contains(&name), "{lang}/{id}: no {name}");
+            let to = format!("page:{id}");
+            let overview = read(&lang, "choose-device");
+            assert!(overview.targets.contains(&to), "{lang}/choose-device: no link to {id}");
         }
     }
 }

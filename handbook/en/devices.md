@@ -25,7 +25,7 @@ list but is off.
 The antenna symbol at the right of the menu bar shows the same in short: a green dot if all are ready. A click on it takes you
 here.
 
-“Ready” means that Paxon could open the device. Whether anybody hears you only the [monitor](page:monitor) will show.
+»Ready« means that Paxon could open the device. Whether anybody hears you only the [monitor](page:monitor) will show.
 
 ## Order {#order}
 
@@ -62,17 +62,17 @@ sudo usermod -aG dialout $USER
 
 On Arch Linux the group is called `uucp`.
 
-## The page “AX.25” {#ax25}
+## The page »AX.25« {#ax25}
 
-Nearly every device has a second page **AX.25** with times and counters. The defaults suit the device. Leave them as they are
-until somebody with experience advises you otherwise.
+Nearly every device has a second page **AX.25** with times and counters. The defaults are good for radio and
+Internet. What each value does and when a change helps is under [AX.25 and link inspector](page:ax25).
 
 ## Calibrating {#calibrate}
 
 Some TNCs transmit a test signal on request, with which you set the deviation at the radio. Select the device and click
 **Calibrate**. After a minute it ends by itself, with **Stop** sooner.
 
-The button is grey if the selected device does not run or cannot do this. It works with 6PACK, SRP and the PR430.
+The button is grey if the selected device does not run or cannot do this. It works with [6PACK](page:sixpack#calibrate), SRP and the PR430.
 With the soundmodem you choose the [test signal](page:soundmodem#test-signals) after the click.
 
 ## Removing {#remove}
