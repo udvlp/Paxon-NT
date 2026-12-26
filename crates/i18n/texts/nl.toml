@@ -750,8 +750,8 @@ add = "&Toevoegen"
 remove = "&Verwijderen"
 device-list-column-1 = "Apparaat"
 device-list-column-2 = "Parameters"
-calibrate = "TNC &kalibreren (1 minuut)"
-calibrate-stop = "Kalibratie &beëindigen"
+calibrate = "&Kalibreren"
+calibrate-stop = "&Stoppen"
 
 [form.display]
 title = "Weergave"

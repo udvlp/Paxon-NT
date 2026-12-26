@@ -41,6 +41,11 @@ fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
         .collect();
     out.push((settings::id::FORM.to_string(), paxon::settings_form::compose(lang, fonts)));
     out.extend(tnc_variants(lang, fonts));
+    // the device page while a TNC calibrates
+    let mut calibrating = paxon::settings_form::compose(lang, fonts);
+    let stop = i18n::form::devices::CALIBRATE_STOP.text_in(lang);
+    paxon::controls::set_caption(&mut calibrating, paxon::forms::devices::id::CALIBRATE, stop);
+    out.push((format!("{} (calibrating)", settings::id::FORM), calibrating));
     out
 }
 

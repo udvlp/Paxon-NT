@@ -830,8 +830,8 @@ remove = "Ent&fernen"
 device-list-column-1 = "Gerät"
 device-list-column-2 = "Parameter"
 device-list-column-3 = "Status"
-calibrate = "TNC &kalibrieren (1 Minute)"
-calibrate-stop = "Kalibrierung &beenden"
+calibrate = "&Kalibrieren"
+calibrate-stop = "&Stoppen"
 
 [form.display]
 title = "Anzeige"

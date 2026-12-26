@@ -3,6 +3,7 @@
 //! the event loop; its events go to the consoles, the channel buttons and the status bar.
 
 use std::path::PathBuf;
+use std::time::Instant;
 
 use config::Config;
 use paxcore::{ChannelNo, Command, ConnStatus, Console, CoreLink};
@@ -22,6 +23,7 @@ use main_window::focused_console;
 mod action_tests;
 mod actions;
 mod boxlist;
+mod calibration;
 mod channel;
 mod channels;
 mod ports;
@@ -235,6 +237,7 @@ impl App {
                 self.corrections_ask(forms, cx);
                 self.inspectors_wake();
                 self.signal_wake(cx);
+                self.calibration_wake(cx, Instant::now());
                 self.serial_ports_wake();
                 self.heard_wake(cx);
                 self.recording_wake();

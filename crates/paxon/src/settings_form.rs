@@ -430,7 +430,7 @@ impl SettingsDialog {
             self.visited.insert(PAGE_DEVICES);
             self.devices.checks_changed(form);
             // ... or another one selected
-            self.devices.update_menu(form);
+            self.devices.update_calibrate(form);
             return true;
         }
         self.pages().into_iter().any(|page| page.change(form, name))
@@ -641,6 +641,15 @@ impl SettingsDialog {
     /// A port's state changed while the dialog is open (the device page shows it).
     pub fn port_status(&mut self, form: &mut Control, port: paxcore::PortId, view: PortView) {
         self.devices.port_status(form, port, view);
+    }
+
+    /// The calibrations that run now ([`DevicePage::set_calibrations`]).
+    pub fn set_calibrations(
+        &mut self,
+        form: &mut Control,
+        now: &BTreeMap<paxcore::PortId, std::time::Instant>,
+    ) {
+        self.devices.set_calibrations(form, now);
     }
 
     /// The devices of the computer of the core, for the device dialogs opened from now on.

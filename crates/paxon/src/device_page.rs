@@ -10,6 +10,7 @@
 //! channels renamed.
 
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use crate::status_text::StatusText;
 use config::{
@@ -231,6 +232,8 @@ pub struct DeviceContext {
     pub unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet ([`paxcore::CoreLink::numbers_ports`]).
     pub numbers_ports: bool,
+    /// Until when each port calibrates that this window has started a calibration on.
+    pub calibrations: BTreeMap<PortId, Instant>,
 }
 
 /// No devices (tests).
@@ -267,6 +270,7 @@ impl DeviceContext {
             hardware: Hardware::default(),
             unknown: Vec::new(),
             numbers_ports: true,
+            calibrations: BTreeMap::new(),
         }
     }
 }
@@ -341,6 +345,8 @@ pub struct DevicePage {
     unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet.
     numbers_ports: bool,
+    /// Until when each port calibrates.
+    calibrations: BTreeMap<PortId, Instant>,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -586,6 +592,7 @@ impl DevicePage {
             hardware: ctx.hardware,
             unknown: ctx.unknown,
             numbers_ports: ctx.numbers_ports,
+            calibrations: ctx.calibrations,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -745,12 +752,12 @@ impl DevicePage {
             lists::select_row(lv, first);
             lv.focus = first;
         }
-        self.update_menu(page);
+        self.update_calibrate(page);
     }
 
     /// The core's port of the selected device if it can calibrate (6PACK, SRP, PR430) and
     /// runs.
-    pub fn calibrating(&self, page: &Control) -> Option<PortId> {
+    fn calibrates(&self, page: &Control) -> Option<PortId> {
         let e = self.entries.get(self.selected(page)?)?;
         let can = matches!(
             e.device.kind,
@@ -759,15 +766,28 @@ impl DevicePage {
         e.port.filter(|_| e.started && can)
     }
 
-    /// The context menu of the list calibrates: its items are there while such a device is
-    /// selected only (without items it does not open).
-    pub fn update_menu(&self, page: &mut Control) {
-        let on = self.calibrating(page).is_some();
-        if let Some(lv) = page.find_mut(LIST) {
-            for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
-                item.visible = on;
-            }
-        }
+    /// The port the button starts a calibration on, or stops it (false).
+    pub fn calibrate_click(&self, page: &Control) -> Option<(PortId, bool)> {
+        let port = self.calibrates(page)?;
+        Some((port, !self.calibrations.contains_key(&port)))
+    }
+
+    /// The calibrations that run now, and until when: the button shows that of the device
+    /// selected.
+    pub fn set_calibrations(&mut self, page: &mut Control, now: &BTreeMap<PortId, Instant>) {
+        self.calibrations.clone_from(now);
+        self.update_calibrate(page);
+    }
+
+    /// The button starts a calibration, or stops the one that runs; grey unless the device
+    /// selected runs and can calibrate.
+    pub fn update_calibrate(&self, page: &mut Control) {
+        use i18n::form::devices as t;
+        let port = self.calibrates(page);
+        let runs = port.is_some_and(|p| self.calibrations.contains_key(&p));
+        let caption = if runs { t::CALIBRATE_STOP } else { t::CALIBRATE };
+        set_caption(page, dev::CALIBRATE, caption.text());
+        set_enabled(page, dev::CALIBRATE, port.is_some());
     }
 
     fn refresh(&self, page: &mut Control, i: usize) {
@@ -792,7 +812,7 @@ impl DevicePage {
             lists::select_row(lv, row);
             lv.focus = row;
         }
-        self.update_menu(page);
+        self.update_calibrate(page);
     }
 
     pub fn len(&self) -> usize {
@@ -1222,7 +1242,7 @@ impl DevicePage {
             self.entries[i].param_text = self.applied_text(&self.entries[i]);
             self.refresh(page, i);
         }
-        self.update_menu(page);
+        self.update_calibrate(page);
         ops
     }
 
