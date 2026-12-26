@@ -42,12 +42,12 @@ O conteúdo está a verde por baixo do cabeçalho. As tramas recebidas são azui
 | `SREJ` | pede de novo apenas a trama N(R) (AX.25 2.2) |
 | `FRMR` | erro de protocolo |
 | `XID`, `TEST` | negociação de parâmetros, teste do percurso |
-| `UI` | datagrama sem ligação nem confirmação: balizas, APRS |
+| `UI` | datagrama sem ligação nem confirmação: beacons, APRS |
 
 `REJ` frequentes e tramas I enviadas várias vezes com o mesmo N(S) indiciam erros de transmissão ou colisões. Se um `SABM` ficar sem
 resposta, a estação remota não recebe o seu sinal, ou a resposta dela não chega até si.
 
-As tramas com uma camada 3 que não seja texto estão assinaladas no fim, por exemplo com `NET/ROM`, `FLEXNET` ou `IP`. O que os nós NET/ROM
+As tramas com uma camada 3 que não seja texto estão assinaladas no fim, por exemplo com `NET/ROM`, `FLEXNET` ou `IP`. O que os nodes NET/ROM
 e FlexNet comunicam entre si é apresentado de forma legível, as [tramas APRS](page:beacon-aprs#others) descodificadas.
 
 ## Filtros {#filter}

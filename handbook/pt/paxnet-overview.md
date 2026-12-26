@@ -1,5 +1,5 @@
-O PaxNet é o nó no Paxon. Interliga vários canais de rádio e percursos IP: as estações ligam-se a ele, indicam no prompt o seu destino e são
-passadas para lá. Com os nós vizinhos troca destinos por FlexNet e NET/ROM.
+O PaxNet é o node no Paxon. Interliga vários canais de rádio e percursos IP: as estações ligam-se a ele, indicam no prompt o seu destino e
+são passadas para lá. Com os nodes vizinhos troca destinos por FlexNet e NET/ROM.
 
 Para a operação como terminal, o PaxNet não é necessário. Está desligado até o configurar.
 
@@ -10,11 +10,11 @@ Para a operação como terminal, o PaxNet não é necessário. Está desligado a
 | Área | Funções |
 |---|---|
 | Utilizadores | prompt com os comandos do FlexNet, ligações por todos os canais, procura de estações, convers |
-| Trânsito | ligações através do nó, com uma ligação própria por troço; as tramas UI são repetidas |
+| Trânsito | ligações através do node, com uma ligação própria por troço; as tramas UI são repetidas |
 | FlexNet | medição dos tempos de percurso, destinos, procura de caminhos, compressão de cabeçalhos, os vizinhos encontram-se por si |
 | NET/ROM | `NODES`, circuitos, INP3 |
 | Canal de rádio | mestre DAMA, vários canais num mesmo emissor |
-| Funcionamento | balizas, lista de bloqueio, manutenção pelo sysop via rádio, reinício curto sem perda das ligações |
+| Funcionamento | beacons, lista de bloqueio, manutenção pelo sysop via rádio, reinício curto sem perda das ligações |
 
 Não estão incluídos um router IP nem uma BBS. Uma BBS existente pode ser [integrada](page:paxnet-local).
 
@@ -34,24 +34,24 @@ PR430, Direwolf, AGWPE e soundmodem. Os TNC em hostmode e `PC/FlexNet` executam 
 
 ## Modo de funcionamento {#mode}
 
-O nó funciona no core, um por core. Com o PaxNet ligado, este continua depois da última janela, até terminar a sessão no computador. Para o
-funcionamento permanente é adequado o [serviço](page:without-window#system-service), também num
+O node funciona no core, um por core. Com o PaxNet ligado, este continua depois da última janela, até terminar a sessão no computador. Para
+o funcionamento permanente é adequado o [serviço](page:without-window#system-service), também num
 [computador sem ambiente gráfico](page:paxnet-headless).
 
 ## Licença {#licence}
 
-Um nó via rádio é uma estação que trabalha automaticamente. Consoante o país, são para isso necessários um indicativo próprio ou uma licença
-especial, na Alemanha da Bundesnetzagentur. Esclareça isto antes de o PaxNet emitir num canal de rádio. Para o conhecer basta um percurso
-AXUDP.
+Um node via rádio é uma estação que trabalha automaticamente. Consoante o país, são para isso necessários um indicativo próprio ou uma
+licença especial, na Alemanha da Bundesnetzagentur. Esclareça isto antes de o PaxNet emitir num canal de rádio. Para o conhecer basta um
+percurso AXUDP.
 
 ## Páginas desta parte {#pages}
 
 | Tarefa | Página |
 |---|---|
-| Pôr o nó em funcionamento | [Configurar o PaxNet](page:paxnet-setup) |
-| Usar o nó | [Comandos no prompt](page:paxnet-visitor), [Convers](page:convers) |
-| Ligar a outros nós | [Vizinhos](page:paxnet-neighbours), [Parceiros do convers](page:convers-partners) |
+| Pôr o node em funcionamento | [Configurar o PaxNet](page:paxnet-setup) |
+| Usar o node | [Comandos no prompt](page:paxnet-visitor), [Convers](page:convers) |
+| Ligar a outros nodes | [Vizinhos](page:paxnet-neighbours), [Parceiros do convers](page:convers-partners) |
 | Adaptar os canais de rádio | [Canais e números de porta](page:paxnet-ports) |
-| Integrar uma BBS | [BBS no nó](page:paxnet-local) |
+| Integrar uma BBS | [BBS no node](page:paxnet-local) |
 | Fazer a manutenção via rádio | [Sysop](page:paxnet-sysop) |
-| Vigiar, bloquear, enviar balizas | [Funcionamento](page:paxnet-operation) |
+| Vigiar, bloquear, enviar beacons | [Funcionamento](page:paxnet-operation) |

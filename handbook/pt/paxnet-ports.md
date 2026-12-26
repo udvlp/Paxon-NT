@@ -1,12 +1,12 @@
-A página **Canais** em **Ferramentas › PaxNet** define onde o nó trabalha e o que é permitido em cada canal.
+A página **Canais** em **Ferramentas › PaxNet** define onde o node trabalha e o que é permitido em cada canal.
 
 ![Os canais do PaxNet com números de porta e propriedades](scene:paxnet-channels)
 
 ## Números de porta {#numbers}
 
 Os utilizadores, o sysop e as linhas das definições designam um canal pelo seu número, 0 a 99. Por predefinição, é a posição na lista de
-dispositivos, contada a partir de 0. Se alterar um **Número da porta** na caixa de diálogo, o Paxon adapta as linhas dos vizinhos, dos caminhos
-de procura e da lista de bloqueio.
+dispositivos, contada a partir de 0. Se alterar um **Número da porta** na caixa de diálogo, o Paxon adapta as linhas dos vizinhos, dos
+caminhos de procura e da lista de bloqueio.
 
 São habituais números baixos para os canais de utilizadores. Aparecem em `PARMS` e devem constar do texto para `INFO`. O
 [monitor](page:monitor#line) mostra o mesmo número.
@@ -23,7 +23,7 @@ A caixa na lista liga o PaxNet no canal. Para o canal selecionado vale:
 | **NET/ROM: enviar e aceitar NODES** | ver [NET/ROM](page:paxnet-neighbours#netrom) |
 | **Mestre DAMA** | o PaxNet faz o polling dos utilizadores do canal |
 
-Sem **Reservado ao PaxNet, não ao Paxon**, o terminal e o nó partilham o canal; os indicativos decidem quem recebe um connect.
+Sem **Reservado ao PaxNet, não ao Paxon**, o terminal e o node partilham o canal; os indicativos decidem quem recebe um connect.
 
 ## Acesso pela Internet {#internet}
 
@@ -48,8 +48,8 @@ A função está experimentada com o (X)NET como slave, mas ainda não com um TN
 
 ## Vários canais num mesmo emissor {#shared}
 
-Os canais que partilham um emissor ou uma antena não podem emitir ao mesmo tempo. Em **Canais num mesmo emissor, por linha** introduz-se, por
-emissor, uma linha com os números das portas e a velocidade via rádio:
+Os canais que partilham um emissor ou uma antena não podem emitir ao mesmo tempo. Em **Canais num mesmo emissor, por linha** introduz-se,
+por emissor, uma linha com os números das portas e a velocidade via rádio:
 
 ```
 1 2 9600
@@ -60,5 +60,5 @@ soundmodems no mesmo rádio já se coordenam por si.
 
 ## Parâmetros de emissão {#tx}
 
-O TX-Delay, a persistência e o slottime pertencem ao dispositivo e estão em **Ferramentas › Definições › Dispositivos**. O sysop pode alterar o
-TX-Delay também [via rádio](page:paxnet-sysop#commands).
+O TX-Delay, a persistência e o slottime pertencem ao dispositivo e estão em **Ferramentas › Definições › Dispositivos**. O sysop pode
+alterar o TX-Delay também [via rádio](page:paxnet-sysop#commands).

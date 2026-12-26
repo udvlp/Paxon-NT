@@ -1,11 +1,11 @@
-As balizas são enviadas como tramas UI, uma só vez ou ciclicamente, como texto ou como posição APRS.
+Os beacons são enviados como tramas UI, uma só vez ou ciclicamente, como texto ou como posição APRS.
 
-## Baliza de texto {#text}
+## Texto do beacon {#text}
 
-1. Escolha **Ligação › Baliza** e, na lista das balizas, **Nova**.
+1. Escolha **Ligação › Beacon** e, na lista dos beacons, **Novo**.
 2. Escolha em **Canal** o canal de rádio e, por baixo, o indicativo.
 3. Deixe o tipo em **Texto** e introduza o texto.
-4. **Enviar** envia a baliza uma vez.
+4. **Enviar** envia o beacon uma vez.
 
 **Destino e digipeaters** contém o destino, predefinido como `BEACON`, e a seguir, se necessário, o caminho dos digipeaters como ao
 [ligar](page:connecting#path).
@@ -14,9 +14,9 @@ As balizas são enviadas como tramas UI, uma só vez ou ciclicamente, como texto
 
 Na Europa, o APRS funciona sobretudo em 144,800 MHz com AFSK a 1200 bit/s.
 
-![Uma baliza como posição APRS](scene:beacon)
+![Um beacon como posição APRS](scene:beacon)
 
-1. Escolha **Ligação › Baliza**, **Nova** e depois **Posição APRS**.
+1. Escolha **Ligação › Beacon**, **Novo** e depois **Posição APRS**.
 2. Introduza em **Posição** o locator, por exemplo `JO40IC`, ou coordenadas como `50.1100 8.6800`. Com o locator só é enviado o centro do
    quadrado, caso não queira publicar a localização exata.
 3. Escolha **Símbolo** e **Comentário**.
@@ -29,15 +29,15 @@ Use para o APRS um SSID diferente do das ligações.
 
 ## Enviar ciclicamente {#repeat}
 
-**Repetir a cada** define o intervalo, de 1 a 1440 minutos. Para estações fixas são adequados 30 minutos, para balizas de texto antes mais.
+**Repetir a cada** define o intervalo, de 1 a 1440 minutos. Para estações fixas são adequados 30 minutos, para beacons de texto antes mais.
 
-Um símbolo à direita na barra de menus indica que há balizas ativas. A lista em **Ligação › Baliza** contém todas as balizas cíclicas com a
-última e a próxima emissão. A caixa ativa e desativa uma baliza; **Nova**, **Alterar** e **Eliminar** gerem as entradas.
+Um símbolo à direita na barra de menus indica que há beacons ativos. A lista em **Ligação › Beacon** contém todos os beacons cíclicos com a
+última e a próxima emissão. A caixa ativa e desativa um beacon; **Novo**, **Alterar** e **Eliminar** gerem as entradas.
 
-As balizas terminam com o programa; se o Paxon continuar sem janela [em segundo plano](page:connecting#quit), também elas continuam a ser
-enviadas. **Enviar também após um reinício** retoma-as no arranque seguinte. Em ambos os casos, o emissor trabalha sem vigilância.
+Os beacons terminam com o programa; se o Paxon continuar sem janela [em segundo plano](page:connecting#quit), também eles continuam a ser
+enviados. **Enviar também após um reinício** retoma-os no arranque seguinte. Em ambos os casos, o emissor trabalha sem vigilância.
 
-Se uma baliza esperar mais de um minuto por um canal livre no soundmodem, num modem AATiS, 6PACK ou PR430, essa emissão é suprimida.
+Se um beacon esperar mais de um minuto por um canal livre no soundmodem, num modem AATiS, 6PACK ou PR430, essa emissão é suprimida.
 
 ## Variáveis {#variables}
 

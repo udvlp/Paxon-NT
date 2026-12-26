@@ -405,8 +405,8 @@ PT/axudp_device b3122bbe557927dc 18cb1cd25f4b2123
 PT/axudp_users_device 9806686dddc15e87 ead8d1c33c7ccffd
 PT/backup 2b73acf786c77b2f f52936955fe47af2
 PT/backup_restore 601af3b065b4d306 f119bdb7b3ea550a
-PT/beacon a2034fa7219c841b 09600e782dc893a1
-PT/beacons 742d106732dc8568 0f8b192cdbb930af
+PT/beacon 34833ab0e4ef34aa 09600e782dc893a1
+PT/beacons c35de438e4fd99c0 0f8b192cdbb930af
 PT/callsign c732c6f2be65fa31 41a267136ad5fbbf
 PT/color_dialog 73d36aa0e29e4329 4a269515a48ef5a1
 PT/command 91315124221e229e 87a2daabb4b38862
@@ -430,7 +430,7 @@ PT/link_inspector 99e4c5bf0accf812 94f410e28cb97d28
 PT/main 1ca6638114c85eda e643abac7c2375df
 PT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 PT/monitor 9e54548c49fbbba8 4d7c225d5f3fc112
-PT/node_device 02edd6803ef5055b 9d91f4a3790a0643
+PT/node_device 1a50e509715d128f 9d91f4a3790a0643
 PT/node_view a6b3c8aa903c99d5 52a604f9829664d1
 PT/overwrite_append 3bd8481ddf007f21 8ffd48184da08d06
 PT/pr430_device fc5efd5238cdbfac aea2a15d9e2aebea

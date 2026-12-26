@@ -59,7 +59,7 @@ A maioria dos digipeaters também desliga com o comando `q`. O texto mantém-se 
 
 O emissor é comutado, mas não há resposta
 :   Verifique no monitor se chega a descodificar a estação remota. Em caso afirmativo, a causa está geralmente no sinal emitido:
-    sobremodulação, excursão demasiado pequena ou TXDELAY demasiado curto.
+    sobremodulação, desvio demasiado pequeno ou TXDELAY demasiado curto.
 
 «Ocupado»
 :   A estação remota recusou o `SABM` com `DM`, por exemplo porque nenhum canal está livre ou o SSID não é servido.

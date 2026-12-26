@@ -26,7 +26,7 @@ O Paxon arranca sem as suas definições
 
 **A ligar...** sem resultado
 :   O `SABM` fica sem resposta. Verifique no [monitor](page:monitor) se recebe a estação remota, depois a frequência, o desvio, o indicativo
-    com SSID, o PTT e a excursão.
+    com SSID e o PTT.
 
 «Falha de ligação. Desligado de …»
 :   As tentativas esgotaram-se porque a estação remota deixou de confirmar.

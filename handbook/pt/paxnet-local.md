@@ -11,10 +11,10 @@ A linha na página **Vizinhos** indica a porta, o indicativo e `LOCAL`:
 1 DB0MBX-8 LOCAL
 ```
 
-Os utilizadores alcançam a BBS no prompt com `C DB0MBX-8`. Os vizinhos FlexNet recebem-na como destino com custo 20. Se ocupar vários SSID, o
-mais alto vem a seguir: `1 DB0MBX-8 LOCAL 9` abrange 8 e 9.
+Os utilizadores alcançam a BBS no prompt com `C DB0MBX-8`. Os vizinhos FlexNet recebem-na como destino com custo 20. Se ocupar vários SSID,
+o mais alto vem a seguir: `1 DB0MBX-8 LOCAL 9` abrange 8 e 9.
 
-## BBS com um SSID do nó {#own-ssid}
+## BBS com um SSID do node {#own-ssid}
 
 Uma BBS pode também receber um SSID do intervalo do PaxNet:
 
@@ -25,7 +25,7 @@ Uma BBS pode também receber um SSID do intervalo do PaxNet:
 - Os connects a DB0XYZ-8 vão, de toda a rede, para a BBS; no prompt basta `C -8`.
 - Se ela não responder durante 20 segundos ou recusar, o PaxNet recebe no prompt quem chama. Durante três minutos, as chamadas seguintes vão
   diretamente para lá, a não ser que a BBS se volte a ouvir.
-- Os vizinhos não recebem um destino adicional, pois o SSID já pertence ao nó.
+- Os vizinhos não recebem um destino adicional, pois o SSID já pertence ao node.
 - O PaxNet tem de ficar com pelo menos um SSID para si.
 
 ## Percurso até à BBS {#link}
@@ -37,7 +37,7 @@ Uma BBS pode também receber um SSID do intervalo do PaxNet:
 | atrás de um TNC | KISS ou 6PACK numa porta série |
 
 Neste percurso, mantenha marcada a opção **Os utilizadores podem ligar-se** se a própria BBS estabelecer connects através do PaxNet, por
-exemplo para store and forward. Para o nó, ela é um utilizador.
+exemplo para store and forward. Para o node, ela é um utilizador.
 
 ## Terminal do operador {#terminal}
 

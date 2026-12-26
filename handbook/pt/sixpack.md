@@ -40,7 +40,7 @@ Um TNC isolado liga-se como habitualmente. No *anel*, o TXD do computador vai pa
 
 ## Calibrar {#calibrate}
 
-**Calibrar** em **Ferramentas › Definições › Dispositivos** faz o TNC enviar um sinal de teste para ajustar a excursão: quatro emissões de
+**Calibrar** em **Ferramentas › Definições › Dispositivos** faz o TNC enviar um sinal de teste para ajustar o desvio: quatro emissões de
 cerca de 15 segundos cada no espaço de um minuto, terminadas antes com **Terminar**.
 
 ::: tip

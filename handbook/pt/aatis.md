@@ -45,7 +45,7 @@ O modem não é encontrado
 :   Volte a ligá-lo. No Linux, verifique a [permissão](page:aatis#linux). Nenhum outro programa pode ter o modem aberto.
 
 A estação remota não responde
-:   Verifique a linha de PTT, a excursão e o TXDELAY; estão predefinidos 25, ou seja, 250 ms.
+:   Verifique a linha de PTT, o desvio e o TXDELAY; estão predefinidos 25, ou seja, 250 ms.
 
 Sem receção
 :   Abra o squelch e verifique o **Modo**.

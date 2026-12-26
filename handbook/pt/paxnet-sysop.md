@@ -1,4 +1,4 @@
-O sysop altera as definições do nó no prompt, também via rádio. Os comandos correspondem em grande parte aos do FlexNet.
+O sysop altera as definições do node no prompt, também via rádio. Os comandos correspondem em grande parte aos do FlexNet.
 
 ## Palavra-passe {#password}
 
@@ -25,7 +25,7 @@ palavra-passe. O início de sessão vale até ao fim da ligação.
 ::: warning
 Tudo o que é transmitido pode ser lido por terceiros. Cada início de sessão revela cinco caracteres da palavra-passe, e os indicativos do
 remetente podem ser falsificados. Depois do início de sessão, tudo nesta ligação é considerado do sysop: quem emitir com o mesmo indicativo
-pode introduzir comandos. Use uma palavra-passe longa e aleatória só para este nó e mude-a depois de muitos inícios de sessão.
+pode introduzir comandos. Use uma palavra-passe longa e aleatória só para este node e mude-a depois de muitos inícios de sessão.
 :::
 
 ## Operador no computador {#local}
@@ -56,7 +56,7 @@ imediato e sem confirmação.
 Depois do início de sessão, `H` lista também estes comandos.
 
 Caracteres para `MODE`: `+` liga o PaxNet na porta, `-` desliga, `a` encontrar por si os vizinhos FlexNet, `m` mestre DAMA, `n` `NODES`, `k`
-só nós, `p` só para o PaxNet.
+só nodes, `p` só para o PaxNet.
 
 Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações terminam nessa altura.
 
@@ -66,7 +66,7 @@ Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações term
 |---|---|
 | `C` | saudação |
 | `I`, `A`, `H` | respostas a `INFO`, `AKTUELL`, `HELP` |
-| `B` | balizas |
+| `B` | beacons |
 | `S` | caminhos de procura para `FIND` |
 | `T` | canais num mesmo emissor |
 | `V` | parceiros do convers |
@@ -83,11 +83,11 @@ O que poderia deixar o sysop de fora vale, via rádio, primeiro durante 10 minut
 *** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
 ```
 
-1. Termine a ligação e ligue-se de novo ao nó.
+1. Termine a ligação e ligue-se de novo ao node.
 2. Inicie sessão com `SYSOP`.
 3. Introduza `OK`; a resposta é `*** kept`.
 
-Sem `OK`, o PaxNet repõe o estado anterior no fim do prazo. Valem de imediato `SET TIMEOUT`, os textos, as balizas, os caminhos de procura e
+Sem `OK`, o PaxNet repõe o estado anterior no fim do prazo. Valem de imediato `SET TIMEOUT`, os textos, os beacons, os caminhos de procura e
 os parceiros do convers.
 
 ## Registo {#log}

@@ -1,23 +1,23 @@
-Esta página configura um nó com um canal para utilizadores. Os vizinhos e outras funções seguem-se nas páginas seguintes.
+Esta página configura um node com um canal para utilizadores. Os vizinhos e outras funções seguem-se nas páginas seguintes.
 
 ## Requisitos {#needs}
 
 - Pelo menos um [dispositivo adequado](page:paxnet-overview#channels), configurado e operacional.
-- Um indicativo para o nó. Os indicativos com SSID que constam como próprios em **Ferramentas › Definições** ficam com o terminal; o PaxNet
-  não os aceita.
+- Um indicativo para o node. Os indicativos com SSID que constam como próprios em **Ferramentas › Definições** ficam com o terminal; o
+  PaxNet não os aceita.
 
-## Ligar o nó {#switch-on}
+## Ligar o node {#switch-on}
 
 1. Escolha **Ferramentas › PaxNet**.
 2. Introduza o indicativo em **Indicativo (sem SSID)**, por exemplo `DB0XYZ`.
-3. Defina com **SSID de** e **a** o intervalo a que o nó responde. Identifica-se com o primeiro SSID.
+3. Defina com **SSID de** e **a** o intervalo a que o node responde. Identifica-se com o primeiro SSID.
 4. Marque **Ligar o PaxNet**.
 5. Verifique em **Canais** em que canais o PaxNet trabalha e se aí está marcada a opção **Os utilizadores podem ligar-se**.
 6. Clique em **OK**.
 
 ![O PaxNet com indicativo, intervalo de SSID e palavra-passe de sysop](scene:paxnet)
 
-A caixa de diálogo mostra o estado «Pronto - DB0XYZ» assim que o nó estiver a funcionar.
+A caixa de diálogo mostra o estado «Pronto - DB0XYZ» assim que o node estiver a funcionar.
 
 ::: tip
 Preveja um intervalo de SSID generoso. O [convers](page:convers-partners#call) ocupa um segundo SSID para os vizinhos diretos, e uma
@@ -28,12 +28,12 @@ Preveja um intervalo de SSID generoso. O [convers](page:convers-partners#call) o
 
 O PaxNet aparece na caixa de diálogo **Ligar** como um canal próprio, «PaxNet».
 
-1. Escolha **Ligação › Ligar**, como canal «PaxNet» e como estação o indicativo do nó.
+1. Escolha **Ligação › Ligar**, como canal «PaxNet» e como estação o indicativo do node.
 2. No prompt `=>`, `PARMS` mostra as portas com os seus contadores e `HELP` os comandos.
 3. Verifique o connect a partir de fora, via rádio ou de uma segunda estação.
 
-Neste canal é [sysop](page:paxnet-sysop#local) sem palavra-passe. O canal leva também através do nó: como estação pode ser indicado qualquer
-destino que o PaxNet conheça.
+Neste canal é [sysop](page:paxnet-sysop#local) sem palavra-passe. O canal leva também através do node: como estação pode ser indicado
+qualquer destino que o PaxNet conheça.
 
 ## Saudação e textos {#texts}
 
@@ -52,7 +52,7 @@ A saudação deve ser curta; é enviada em cada connect.
 
 | Definição | Significado |
 |---|---|
-| **SSID de**, **a** | SSID do nó, 0 a 15 |
+| **SSID de**, **a** | SSID do node, 0 a 15 |
 | **Desligar após** | minutos sem tráfego até um utilizador ser desligado, por predefinição 30, 0 = nunca |
 | **Ligações por estação** | ligações simultâneas de uma estação, por predefinição 16, 0 = sem limite |
 | **Palavra-passe de sysop** | pelo menos 20 caracteres, ver [Sysop](page:paxnet-sysop#password) |
@@ -63,7 +63,7 @@ A saudação deve ser curta; é enviada em cada connect.
 :   O campo **Indicativo (sem SSID)** está vazio ou não contém um indicativo válido.
 
 As estações não recebem resposta ao connect
-:   O nó só responde aos SSID do intervalo. Verifique também o estado do dispositivo e o [monitor](page:monitor).
+:   O node só responde aos SSID do intervalo. Verifique também o estado do dispositivo e o [monitor](page:monitor).
 
 As estações recebem um `DM`
 :   No canal falta **Os utilizadores podem ligar-se**, a estação consta da [lista de bloqueio](page:paxnet-operation#blocked) ou atingiu o

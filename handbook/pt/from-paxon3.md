@@ -35,7 +35,7 @@ Se o Paxon NT não funcionar no computador antigo, exporte com o `regedit` a cha
 | Windows-1252 | também UTF-8, ajustável por ligação |
 
 São também novidade a [lista das estações ouvidas](page:heard-follow), a leitura das ligações de terceiros,
-a [baliza e o APRS](page:beacon-aprs), o [inspetor da ligação](page:ax25#inspector), a redução de imagens ao
+o [beacon e o APRS](page:beacon-aprs), o [inspetor da ligação](page:ax25#inspector), a redução de imagens ao
 [enviar](page:send-files) e o YAPP.
 
 ::: tip

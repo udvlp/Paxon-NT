@@ -1,5 +1,5 @@
 O Paxon NT é um terminal de packet radio com uma pilha de protocolo AX.25 própria. Trabalha com placa de som, TNC, rádio-modem ou por
-IP (AXUDP), mantém até 40 ligações em simultâneo e inclui monitor, transferência de ficheiros, base de dados de estações e baliza APRS.
+IP (AXUDP), mantém até 40 ligações em simultâneo e inclui monitor, transferência de ficheiros, base de dados de estações e beacon APRS.
 
 ## Para começar {#new}
 

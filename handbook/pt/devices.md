@@ -72,7 +72,7 @@ Nos dispositivos cuja camada 2 funciona no Paxon, as propriedades contêm a pág
 
 ## Calibrar {#calibrate}
 
-**Calibrar** envia durante um minuto, ou até **Terminar**, um sinal de teste para ajustar a excursão. Está disponível com
+**Calibrar** envia durante um minuto, ou até **Terminar**, um sinal de teste para ajustar o desvio. Está disponível com
 [6PACK](page:sixpack#calibrate), SRP e PR430, quando o dispositivo está a funcionar. No soundmodem, o
 [sinal de teste](page:soundmodem#test-signals) pode ser escolhido.
 

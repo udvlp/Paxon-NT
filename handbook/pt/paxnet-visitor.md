@@ -2,7 +2,7 @@ Esta página descreve o PaxNet do ponto de vista de um utilizador. Os comandos s
 
 ## Connect e prompt {#prompt}
 
-Ligue-se ao nó como a qualquer estação. Ele identifica-se com a versão, a saudação e o prompt `=>`.
+Ligue-se ao node como a qualquer estação. Ele identifica-se com a versão, a saudação e o prompt `=>`.
 
 ![Um utilizador no prompt do PaxNet, a seguir para DB0DEF](scene:paxnet-prompt)
 
@@ -17,10 +17,10 @@ Os comandos podem ser abreviados; maiúsculas e minúsculas são equivalentes. E
 | `C DB0DEF-5` | com SSID |
 | `C 2:DL2ABC` | diretamente na porta 2 |
 | `C 2:DL2ABC DB0DIG` | na porta 2 através do digipeater DB0DIG |
-| `C GIESS` | nó NET/ROM pelo seu alias |
-| `C -8` | o mesmo indicativo do nó, SSID 8 |
+| `C GIESS` | node NET/ROM pelo seu alias |
+| `C -8` | o mesmo indicativo do node, SSID 8 |
 
-Sem indicação da porta, o PaxNet procura o caminho por esta ordem: destinos do FlexNet, nós do NET/ROM, últimas estações ouvidas.
+Sem indicação da porta, o PaxNet procura o caminho por esta ordem: destinos do FlexNet, nodes do NET/ROM, últimas estações ouvidas.
 
 Durante `link setup...`, qualquer entrada interrompe o estabelecimento da ligação. Se o destino desligar, está de novo no prompt:
 
@@ -39,8 +39,8 @@ link setup...
 | `*** busy from` | o destino recusa o connect |
 | `*** can't route` | nenhum caminho conhecido |
 | `*** no such port` | número de porta desconhecido, ver `PARMS` |
-| `*** loop detected` | o destino é o próprio nó, o indicativo do utilizador, ou o caminho volta para trás |
-| `*** too many digis` | mais de seis digipeaters; o nó ocupa dois dos oito campos |
+| `*** loop detected` | o destino é o próprio node, o indicativo do utilizador, ou o caminho volta para trás |
+| `*** too many digis` | mais de seis digipeaters; o node ocupa dois dos oito campos |
 | `Link failure with` | a ligação ao destino caiu |
 
 ## Destinos e caminhos {#destinations}
@@ -53,8 +53,8 @@ link setup...
 | `DEST DB0DEF` | tempo e caminho para DB0DEF |
 | `DEST DB0DEF *` | tempo através de cada vizinho |
 | `DEST > DB0DEF` | caminho com os tempos dos troços |
-| `NODES` | nós do NET/ROM; com `*` em pormenor |
-| `NODES DB0NET` | caminho para um nó e de volta |
+| `NODES` | nodes do NET/ROM; com `*` em pormenor |
+| `NODES DB0NET` | caminho para um node e de volta |
 | `LINKS` | vizinhos com protocolo, número de destinos, custo, tempo e estado |
 
 ```
@@ -63,7 +63,7 @@ link setup...
 *** route: DB0XYZ DB0ABC DB0DEF
 ```
 
-O caminho chega pouco depois da primeira linha, pois é completado pelos nós do percurso.
+O caminho chega pouco depois da primeira linha, pois é completado pelos nodes do percurso.
 
 ## Encontrar estações {#stations}
 
@@ -71,8 +71,8 @@ O caminho chega pouco depois da primeira linha, pois é completado pelos nós do
 |---|---|
 | `MHEARD` | últimas estações ouvidas, no máximo 25 |
 | `MHEARD 1 DL*` | só a porta 1, só os indicativos correspondentes |
-| `USERS` | ligações através do nó |
-| `FIND DL2ABC` | chama a estação pelos caminhos de procura do nó |
+| `USERS` | ligações através do node |
+| `FIND DL2ABC` | chama a estação pelos caminhos de procura do node |
 
 O `FIND` chama durante 35 segundos, no máximo. A resposta indica a porta e o digipeater: `*** DL2ABC found on port 1`.
 
@@ -83,12 +83,12 @@ O `FIND` chama durante 35 segundos, no máximo. A resposta indica a porta e o di
 | `CONVERS 7` | passa para o [convers](page:convers), aqui no canal 7 |
 | `INFO`, `AKTUELL` | textos do operador |
 | `PARMS` | portas com nome, ligações, tramas e quantidade de dados |
-| `STAT` | tempo de funcionamento e contadores do nó |
-| `BEACONS` | balizas do nó |
-| `MYCALL` | indicativo do nó |
+| `STAT` | tempo de funcionamento e contadores do node |
+| `BEACONS` | beacons do node |
+| `MYCALL` | indicativo do node |
 | `VERSION` | versão e saudação |
 | `SYSOP` | início de sessão do [sysop](page:paxnet-sysop) |
 | `HELP` | lista dos comandos ou texto do operador |
 | `QUIT` | desligar |
 
-Sem tráfego, o nó desliga ao fim do tempo definido, por predefinição 30 minutos, com `*** Timeout`.
+Sem tráfego, o node desliga ao fim do tempo definido, por predefinição 30 minutos, com `*** Timeout`.

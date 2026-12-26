@@ -1,17 +1,17 @@
 O convers é uma conferência em canais. O PaxNet contém um servidor de convers próprio, segundo o protocolo do ppconvers, que pode ser ligado
-aos de outros nós.
+aos de outros nodes.
 
 ## Entrar {#start}
 
-No prompt do nó, `CONVERS 7` passa para o canal 7; sem número, para o canal 0. São válidos os números 0 a 32767.
+No prompt do node, `CONVERS 7` passa para o canal 7; sem número, para o canal 0. São válidos os números 0 a 32767.
 
-![Canal 7 do convers com participantes em dois nós](scene:convers)
+![Canal 7 do convers com participantes em dois nodes](scene:convers)
 
 - O texto sem `/` vai para todos os que estão no canal.
 - `/personal Anna, Sample City` dá a conhecer o nome e a localização; o servidor memoriza o texto.
 - `/quit` termina o convers e leva de volta ao prompt.
 
-Os comandos podem ser abreviados. O limite de inatividade do nó não se aplica no convers.
+Os comandos podem ser abreviados. O limite de inatividade do node não se aplica no convers.
 
 ## Canais {#channels}
 

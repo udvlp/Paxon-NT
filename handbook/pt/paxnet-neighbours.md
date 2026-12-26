@@ -1,6 +1,6 @@
-Um vizinho é outro nó com o qual o PaxNet mantém uma ligação permanente e troca destinos. Os dois operadores introduzem o link.
+Um vizinho é outro node com o qual o PaxNet mantém uma ligação permanente e troca destinos. Os dois operadores introduzem o link.
 
-![Quatro nós com FlexNet e NET/ROM, e o que DB0XYZ conhece deles](drawing:paxnet-net)
+![Quatro nodes com FlexNet e NET/ROM, e o que DB0XYZ conhece deles](drawing:paxnet-net)
 
 ## Introduzir vizinhos {#add}
 
@@ -19,7 +19,7 @@ Estrutura de uma linha: `porta indicativo [digipeaters] [tipo] [número] [carác
 | `1 DB0ABC DB0DIG` | FlexNet na porta 1 através do digipeater DB0DIG |
 | `3 DB0NET NETROM 192` | NET/ROM com qualidade 192 |
 | `3 DB0NET INP3` | NET/ROM com INP3 |
-| `1 DB0MBX-8 LOCAL` | estação sem protocolo de rede, ver [BBS no nó](page:paxnet-local) |
+| `1 DB0MBX-8 LOCAL` | estação sem protocolo de rede, ver [BBS no node](page:paxnet-local) |
 
 ## FlexNet {#flexnet}
 
@@ -36,8 +36,8 @@ restringe o que é anunciado:
 | `=` | os destinos do vizinho não são anunciados aos outros, e ele próprio não recebe destinos |
 | `<` | o vizinho não recebe destinos |
 
-Com **Encontrar por si os vizinhos FlexNet**, na página **Canais**, os nós de um canal comum chamam-se com tramas UI para `FLXNET` e
-estabelecem o link sem qualquer entrada. Isto é adequado para canais em que só trabalham nós conhecidos.
+Com **Encontrar por si os vizinhos FlexNet**, na página **Canais**, os nodes de um canal comum chamam-se com tramas UI para `FLXNET` e
+estabelecem o link sem qualquer entrada. Isto é adequado para canais em que só trabalham nodes conhecidos.
 
 ## NET/ROM {#netrom}
 
@@ -46,7 +46,7 @@ estabelecem o link sem qualquer entrada. Isto é adequado para canais em que só
 3. Marque para o canal **NET/ROM: enviar e aceitar NODES**, se aí se pretenderem broadcasts. Com INP3, os vizinhos trocam os seus destinos
    através do link.
 
-O PaxNet alcança os vizinhos NET/ROM e os nós atrás deles por circuitos, os destinos FlexNet pela camada 2.
+O PaxNet alcança os vizinhos NET/ROM e os nodes atrás deles por circuitos, os destinos FlexNet pela camada 2.
 
 ## Outro lado {#other-side}
 
@@ -105,7 +105,7 @@ O FlexNet32 verifica o endereço e a porta do remetente. Atrás de NAT, o router
 
 ### PaxNet {#paxnet}
 
-Os dois lados introduzem o dispositivo e a linha do vizinho. Se a linha faltar num dos lados, o nó aparece aí como um utilizador comum no
+Os dois lados introduzem o dispositivo e a linha do vizinho. Se a linha faltar num dos lados, o node aparece aí como um utilizador comum no
 prompt.
 
 ## Caminhos de procura para FIND {#find}
@@ -134,8 +134,8 @@ Estado **em espera**
     protocolo.
 
 Estado **ligado**, mas sem destinos
-:   No FlexNet, a primeira troca depois de estabelecido o link demora até alguns minutos. Se a lista continuar vazia, um carácter na linha do
-    outro lado retém os destinos.
+:   No FlexNet, a primeira troca depois de estabelecido o link demora até alguns minutos. Se a lista continuar vazia, um carácter na linha
+    do outro lado retém os destinos.
 
 Custo 600 pouco depois de estabelecido o link
 :   O tempo ainda não foi medido. O valor desce com as medições seguintes.

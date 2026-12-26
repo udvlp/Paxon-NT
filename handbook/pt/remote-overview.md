@@ -11,7 +11,7 @@ noutro computador, nesta parte o *portátil*.
 | Função | Local |
 |---|---|
 | Dispositivos, placa de som e PTT do soundmodem | computador do rádio |
-| Indicativos, canais, textos, balizas, comandos remotos | computador do rádio |
+| Indicativos, canais, textos, beacons, comandos remotos | computador do rádio |
 | Ligações, texto das consolas, monitor | computador do rádio |
 | Base de dados de estações, palavras-passe, verificação de assinaturas PGP | computador do rádio |
 | Pasta de receção e ficheiros incompletos | computador do rádio |
@@ -55,6 +55,6 @@ Por predefinição, o core só está acessível a partir do próprio computador.
 - Uma chave bloqueada perde imediatamente a validade.
 
 ::: warning
-Uma chave dá acesso total: emitir com o seu indicativo, todas as definições e a leitura de qualquer ficheiro a que o core tenha acesso, exceto
-os ficheiros de chaves. Não há acessos restritos.
+Uma chave dá acesso total: emitir com o seu indicativo, todas as definições e a leitura de qualquer ficheiro a que o core tenha acesso,
+exceto os ficheiros de chaves. Não há acessos restritos.
 :::

@@ -45,7 +45,7 @@ digipeater com o bit H ativo, senão a origem.
 |---|---|
 | para um indicativo conhecido | o seu último endereço |
 | SSID desconhecido | todas as estações do mesmo indicativo com outro SSID |
-| trama UI para um indicativo desconhecido, por exemplo uma baliza | todas as estações com um sinal de vida nos últimos 15 minutos |
+| trama UI para um indicativo desconhecido, por exemplo um beacon | todas as estações com um sinal de vida nos últimos 15 minutos |
 | outra trama para um indicativo desconhecido | ninguém |
 
 - Qualquer datagrama é um sinal de vida, também um keepalive vazio.
@@ -59,7 +59,7 @@ digipeater com o bit H ativo, senão a origem.
 :   Não chega nada: verifique a redireção da porta, a firewall e os dados introduzidos pelos utilizadores.
 
 Uma ligação a um utilizador fica sem resposta
-:   Um utilizador só fica conhecido por uma trama sua, por exemplo uma ligação ou uma baliza. Sem keepalive, o router dele volta a fechar o
+:   Um utilizador só fica conhecido por uma trama sua, por exemplo uma ligação ou um beacon. Sem keepalive, o router dele volta a fechar o
     caminho ao fim de pouco tempo.
 
 «outro dispositivo já é aí o acesso de utilizadores»

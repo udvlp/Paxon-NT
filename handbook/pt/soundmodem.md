@@ -67,10 +67,10 @@ tramas foram recebidas, corrigidas por FEC e danificadas. A lista de dispositivo
 Se **Tramas danificadas** crescer muito em relação a **Tramas recebidas**, a entrada está saturada, o nível é demasiado baixo ou o sinal
 é demasiado fraco.
 
-## Nível de transmissão e excursão {#transmit-level}
+## Nível de transmissão e desvio {#transmit-level}
 
-Em FM, o nível de transmissão determina a excursão. Os valores de referência são 3 a 3,5 kHz com AFSK a 1200 bit/s em canais de 25 kHz e
-cerca de 3 kHz a 9600 bit/s; em canais de 12,5 kHz, correspondentemente menos. Uma excursão demasiado grande leva a limitação no modulador
+Em FM, o nível de transmissão determina o desvio. Os valores de referência são 3 a 3,5 kHz com AFSK a 1200 bit/s em canais de 25 kHz e
+cerca de 3 kHz a 9600 bit/s; em canais de 12,5 kHz, correspondentemente menos. Um desvio demasiado grande leva a limitação no modulador
 e a distorção na estação remota.
 
 Sem meios de medição, comece com **Nível de transmissão** 50 e baixe o nível até ao ponto em que a estação remota ainda confirma
@@ -118,5 +118,5 @@ O emissor não é comutado
     [`dialout`](page:devices#serial-ports).
 
 O emissor é comutado, a estação remota não responde
-:   Na maioria das vezes, a excursão é demasiado grande ou o TXDELAY demasiado curto. Baixe o **Nível de transmissão** e aumente o
+:   Na maioria das vezes, o desvio é demasiado grande ou o TXDELAY demasiado curto. Baixe o **Nível de transmissão** e aumente o
     **TXDELAY**.

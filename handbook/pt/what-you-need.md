@@ -1,5 +1,5 @@
 O packet radio transmite dados segundo o protocolo AX.25. Numa ligação, a camada 2 protege o percurso: a estação remota confirma cada
-trama I e as tramas em falta são repetidas. Sem ligação são enviadas tramas UI, por exemplo em balizas e no APRS; estas não são
+trama I e as tramas em falta são repetidas. Sem ligação são enviadas tramas UI, por exemplo em beacons e no APRS; estas não são
 confirmadas.
 
 ![Do computador, através do rádio, até ao digipeater e à BBS](drawing:station)

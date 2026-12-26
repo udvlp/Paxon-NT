@@ -1,5 +1,5 @@
 Sem ambiente gráfico, o PaxNet funciona no programa `paxon-core` como serviço. O pacote, o serviço e o acesso a partir do portátil são
-descritos em [Servidor e Raspberry Pi](page:server); esta página trata do nó.
+descritos em [Servidor e Raspberry Pi](page:server); esta página trata do node.
 
 ## Configurar por perguntas {#setup}
 
@@ -11,7 +11,7 @@ O comando pergunta, em alemão ou inglês, o indicativo e os SSID, as portas, os
 outros computadores. Enter aceita a predefinição entre parênteses. Só no fim se escrevem as definições e se reinicia o serviço. Executado de
 novo, o comando altera as definições existentes.
 
-Em alternativa, configure o nó a partir do portátil em **Ferramentas › PaxNet**.
+Em alternativa, configure o node a partir do portátil em **Ferramentas › PaxNet**.
 
 ## Ficheiro de definições {#file}
 
@@ -68,8 +68,8 @@ Depois, reinicie-o com `sudo systemctl restart paxon-core.service`.
 sudo paxon-core --status
 ```
 
-indica as portas, os vizinhos, o número de destinos e as estações ligadas. O código de saída é 0 quando tudo funciona sem erros; com `--json`,
-a saída é adequada para um sistema de vigilância.
+indica as portas, os vizinhos, o número de destinos e as estações ligadas. O código de saída é 0 quando tudo funciona sem erros; com
+`--json`, a saída é adequada para um sistema de vigilância.
 
 ## Prompt no terminal {#node}
 
@@ -77,13 +77,13 @@ a saída é adequada para um sistema de vigilância.
 sudo paxon-core --node DL1ABC
 ```
 
-liga-o ao nó com o seu indicativo, sem palavra-passe e como [sysop](page:paxnet-sysop#commands). `QUIT` ou Ctrl+D termina a ligação. Os membros
-do grupo `paxon` não precisam de `sudo` para nenhum dos dois comandos.
+liga-o ao node com o seu indicativo, sem palavra-passe e como [sysop](page:paxnet-sysop#commands). `QUIT` ou Ctrl+D termina a ligação. Os
+membros do grupo `paxon` não precisam de `sudo` para nenhum dos dois comandos.
 
 ## Resolução de problemas {#trouble}
 
 `paxon-core --check --system` comunica erros de escrita, linhas ilegíveis, portas desconhecidas e direitos em falta
 :   O código de saída é 0 se não houver nada a assinalar.
 
-O nó não arranca
+O node não arranca
 :   `journalctl -u paxon-core -n 50` mostra a causa, na maioria dos casos uma porta cujo dispositivo falta ou um erro no ficheiro.
