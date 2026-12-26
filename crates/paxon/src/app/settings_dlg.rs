@@ -411,6 +411,7 @@ impl App {
     /// The device page applied: removed devices end, changed ones
     /// take their settings or start again, added ones start.
     pub(super) fn devices_applied(&mut self, page: &DevicePage, ops: Vec<DeviceOp>) {
+        self.beacons_follow(page.renamed());
         let ports = page.ports();
         self.model.ports.devices = ports.iter().copied().flatten().collect();
         // the devices numbered anew by their place

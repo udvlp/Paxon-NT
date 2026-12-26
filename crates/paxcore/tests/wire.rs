@@ -7,12 +7,12 @@ use paxcore::testing::ch;
 
 use paxcore::RadioId;
 use paxcore::{
-    Beacon, BeaconState, BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset, Command,
-    ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, ExtensionSettings, Hardware,
-    IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase,
-    LinkStats, LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts,
-    RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent,
-    Station, StationType, TestSignal, TransferProgress,
+    Beacon, BeaconInfo, BeaconState, BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset,
+    Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, ExtensionSettings,
+    Hardware, IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags,
+    LinkPhase, LinkStats, LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort,
+    RadioPorts, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot,
+    SoundEvent, Station, StationType, TestSignal, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -119,9 +119,12 @@ fn command_kind(c: &Command) -> usize {
         Command::NodeReconnect { .. } => 55,
         Command::SerialPorts { .. } => 56,
         Command::TestSignal { .. } => 57,
+        Command::PutBeacon { .. } => 58,
+        Command::SendBeacon { .. } => 59,
+        Command::DeleteBeacon { id: _ } => 60,
     }
 }
-const COMMANDS: usize = 58;
+const COMMANDS: usize = 61;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -178,9 +181,10 @@ fn event_kind(e: &Event) -> usize {
         Event::CorrectionFile { .. } => 49,
         Event::NodeState { .. } => 50,
         Event::SerialPorts { .. } => 51,
+        Event::Beacons { .. } => 52,
     }
 }
-const EVENTS: usize = 52;
+const EVENTS: usize = 53;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -318,6 +322,30 @@ fn station() -> Station {
     let mut s = Station::new("DB0ABC-8");
     s.name = "Box".into();
     s
+}
+
+fn beacon_settings() -> config::BeaconSettings {
+    config::BeaconSettings {
+        channel: "AXUDP10093 host".into(),
+        call: "DG1FAZ-1".into(),
+        destination: "APRS WIDE2-1".into(),
+        text: "%C: %(wx.txt)".into(),
+        minutes: 20,
+        active: true,
+        restart: false,
+    }
+}
+
+fn beacon_info() -> BeaconInfo {
+    BeaconInfo {
+        id: 3,
+        beacon: beacon_settings(),
+        next: Some(1200),
+        last: Some(5),
+        waiting: true,
+        missing: Some("wx.txt".into()),
+        sent: 7,
+    }
 }
 
 fn beacon() -> Beacon {
@@ -624,6 +652,10 @@ fn commands() -> Vec<Command> {
         Command::TestSignal { port: PortId(2), signal: TestSignal::Space, seconds: 0 },
         Command::TestSignal { port: PortId(2), signal: TestSignal::Alternating, seconds: 5 },
         Command::TestSignal { port: PortId(2), signal: TestSignal::BitErrors, seconds: 60 },
+        Command::PutBeacon { id: 0, beacon: beacon_settings() },
+        Command::PutBeacon { id: 3, beacon: config::BeaconSettings::default() },
+        Command::SendBeacon { beacon: beacon_settings() },
+        Command::DeleteBeacon { id: 3 },
         Command::Unknown,
     ]
 }
@@ -858,6 +890,7 @@ fn events() -> Vec<Event> {
         Event::NodeState { request, state: Box::default() },
         Event::NodeState { request, state: Box::new(node_state()) },
         Event::SerialPorts { request, ports: vec!["COM3".into(), "/dev/ttyUSB0".into()] },
+        Event::Beacons { beacons: vec![beacon_info(), BeaconInfo::default()] },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {
             request,
@@ -1063,6 +1096,7 @@ fn snapshot() -> Snapshot {
         ],
         stations: None,
         beacon: None,
+        beacons: None,
     }
 }
 

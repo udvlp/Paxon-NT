@@ -1,7 +1,7 @@
 //! Connection › Beacon: a text or an APRS position report sent as UI frame, once or again and
 //! again (not in Paxon 3).
 
-use super::dsl::{button, cancel, check, combo, ctl, edit, label, radio, window};
+use super::dsl::{cancel, check, combo, ctl, edit, label, radio, window};
 use i18n::Language;
 use i18n::form::beacon as t;
 use widgets::widget::*;
@@ -35,9 +35,9 @@ pub mod id {
     pub const MINUTES: &str = "minutes";
     pub const MINUTES_UPDOWN: &str = "minutes_updown";
     pub const MINUTES_LABEL: &str = "minutes_label";
-    pub const STATE: &str = "state";
+    pub const TEXT_HINT: &str = "text_hint";
+    pub const RESTART: &str = "restart";
     pub const SEND: &str = "send";
-    pub const END: &str = "end";
     pub const CANCEL: &str = "cancel";
 }
 
@@ -63,7 +63,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         330,
-        377,
+        361,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -115,8 +115,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(0, 19, 314, 118)
+                .at(0, 19, 314, 61)
                 .tab(0),
+                label(id::TEXT_HINT, tr(t::TEXT_HINT))
+                    .transparent()
+                    .no_accel()
+                    .wrap()
+                    .at(0, 88, 314, 49),
             ]),
             page(id::APRS_PAGE).children([
                 label(id::PLACE_LABEL, tr(t::PLACE_LABEL))
@@ -171,15 +176,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .at(211, 272, 13, 21)
         .tab(8),
         label(id::MINUTES_LABEL, tr(t::MINUTES_LABEL)).transparent().at(231, 276, 91, 13),
-        label(id::STATE, tr(t::STATE)).transparent().no_accel().wrap().at(8, 303, 314, 32),
+        check(id::RESTART, tr(t::RESTART)).at(8, 301, 314, 17).tab(9),
         ctl(
             id::SEND,
             Kind::Button(Button { caption: tr(t::SEND), default: true, ..Default::default() }),
         )
-        .at(69, 346, 81, 23)
-        .tab(9),
-        button(id::END, tr(t::END)).at(155, 346, 81, 23).disabled().tab(10),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(241, 346, 81, 23).tab(11),
+        .at(155, 330, 81, 23)
+        .tab(10),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(241, 330, 81, 23).tab(11),
     ])
     .finish(fonts)
 }

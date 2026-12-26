@@ -549,8 +549,10 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let damaged = loaded.damaged.is_some();
     let mut config = loaded.config;
     // a damaged file set aside: what the core runs with is in the file at once, for the
-    // windows that ask for it (not the defaults of a missing file)
-    if damaged
+    // windows that ask for it (not the defaults of a missing file); the same for the beacons
+    // of a file of before
+    let taken = paxon_engine::beacons::take_lines(&mut config);
+    if (damaged || taken)
         && let Some(p) = &save
         && let Err(e) = config.save_core(p)
     {
@@ -663,8 +665,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     }
     let changes = {
         let server = Mutex::new(server.handle());
-        Box::new(move |by: &str, devices| {
-            server.lock().unwrap_or_else(|e| e.into_inner()).devices_changed(by, devices);
+        Box::new(move |by: &str, change| {
+            server.lock().unwrap_or_else(|e| e.into_inner()).settings_changed(by, change);
         })
     };
     let core = core_link::in_process(parts, server.attended(), changes, server.waker());

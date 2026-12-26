@@ -8,7 +8,8 @@ DE/axip_device ac24d59babc5b4b6 5b06e096563de2bc
 DE/axudp_device cc67bdd2a726c1de aa4764b141ba8e3a
 DE/backup 02ee160851d72e8f f52936955fe47af2
 DE/backup_restore d6224dc2e86db3f7 f119bdb7b3ea550a
-DE/beacon cfa84113d2e59d0e 6391b82e38ac9f4f
+DE/beacon 139ed450779603d2 dee9159854309092
+DE/beacons 4c4c477bd5fbcf08 0f8b192cdbb930af
 DE/callsign 095ae50de9f94461 67eef8d399f65221
 DE/color_dialog b4e86ec037f1e5cf 83b65c057c1cab4f
 DE/command 0949e2fcc06ec065 4b396f423d15620e
@@ -32,7 +33,7 @@ DE/link_inspector 5e723338043b137a 94f410e28cb97d28
 DE/main bb07c40aa0c0118e e643abac7c2375df
 DE/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 DE/monitor aa2b174a3b0084ca 4d7c225d5f3fc112
-DE/node_device 9534c0fcd20dd40b a147d7094873a3d2
+DE/node_device c52eaf1bbbedfb1d b3de3e97e0bf7e8a
 DE/node_view cd36f0ebebb8c782 69d754085c608c0e
 DE/overwrite_append dfb025e4db8cc47b 32089c9310226ebd
 DE/pr430_device c4c138bf8819d8b5 83b375a6c15e19b8
@@ -72,7 +73,8 @@ EN/axip_device 9b2828b6e6508e9b 5b06e096563de2bc
 EN/axudp_device 8a7a7f16a2a41fb4 aa4764b141ba8e3a
 EN/backup a3ba0a93965bd5a4 f52936955fe47af2
 EN/backup_restore f26ae76eeaa8569d f119bdb7b3ea550a
-EN/beacon 36d4903c7ed5f5aa 6391b82e38ac9f4f
+EN/beacon a308e161a37c2bdc dee9159854309092
+EN/beacons e335574b28832f43 0f8b192cdbb930af
 EN/callsign 7628e28ffd394eee 67eef8d399f65221
 EN/color_dialog ecf26e1a459f072c 83b65c057c1cab4f
 EN/command e560ff1735a0778a 4b396f423d15620e
@@ -96,7 +98,7 @@ EN/link_inspector e8ae755f92b117d1 94f410e28cb97d28
 EN/main 3c099c2cba2bc65c e643abac7c2375df
 EN/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 EN/monitor 73d0e93bd6c41db0 4d7c225d5f3fc112
-EN/node_device 79a02494d4520929 a147d7094873a3d2
+EN/node_device 8a61babe38610101 b3de3e97e0bf7e8a
 EN/node_view 236f75e86a61bbfa 69d754085c608c0e
 EN/overwrite_append c9970495bf25f53f 32089c9310226ebd
 EN/pr430_device 7ff0ee28cc6fbee6 83b375a6c15e19b8
@@ -136,7 +138,8 @@ ES/axip_device 505afad6151e5a91 5b06e096563de2bc
 ES/axudp_device 216ef0804adb417e aa4764b141ba8e3a
 ES/backup 9c7a9bdd24cd1172 f52936955fe47af2
 ES/backup_restore a574b11e89a8fd1c f119bdb7b3ea550a
-ES/beacon 4f468414e4ea81fb 6391b82e38ac9f4f
+ES/beacon 603cf1b54706790f dee9159854309092
+ES/beacons ee93cc330e786601 0f8b192cdbb930af
 ES/callsign 82789f49638ab192 67eef8d399f65221
 ES/color_dialog 17f757032606d177 83b65c057c1cab4f
 ES/command 57bf85ac74990f89 4b396f423d15620e
@@ -160,7 +163,7 @@ ES/link_inspector 6dfd0ff8b5ca0d16 94f410e28cb97d28
 ES/main 345536d222cbbab7 e643abac7c2375df
 ES/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 ES/monitor 3bb10940b338367f 4d7c225d5f3fc112
-ES/node_device 65e2db8094fe3ae4 a147d7094873a3d2
+ES/node_device a4737123e292a41b b3de3e97e0bf7e8a
 ES/node_view 4a87ac09b0fe0428 69d754085c608c0e
 ES/overwrite_append 7a37dc2eea552dc4 32089c9310226ebd
 ES/pr430_device 5611ad382b75fa51 83b375a6c15e19b8
@@ -200,7 +203,8 @@ FR/axip_device dbde1248327e0d4c 5b06e096563de2bc
 FR/axudp_device fa0c100c27bc42af aa4764b141ba8e3a
 FR/backup 3f983c75f5da9117 f52936955fe47af2
 FR/backup_restore 014fd1e5cdefcd24 f119bdb7b3ea550a
-FR/beacon 363eb830c3f08aeb 6391b82e38ac9f4f
+FR/beacon fdf044655eb9573f dee9159854309092
+FR/beacons 08e2a13f2ed5518a 0f8b192cdbb930af
 FR/callsign 1cb059db873a4b23 67eef8d399f65221
 FR/color_dialog 750a7ef143be8e98 83b65c057c1cab4f
 FR/command 730b2ccd6c096e20 4b396f423d15620e
@@ -224,7 +228,7 @@ FR/link_inspector e468d5ce7e362a24 94f410e28cb97d28
 FR/main 4e4525a523e80de0 e643abac7c2375df
 FR/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 FR/monitor f3b214ef95a0bf37 4d7c225d5f3fc112
-FR/node_device 0dc85f88404f754b a147d7094873a3d2
+FR/node_device 580324d5a78ec800 b3de3e97e0bf7e8a
 FR/node_view b39053d63bd024b5 69d754085c608c0e
 FR/overwrite_append 368aca1e8981a161 32089c9310226ebd
 FR/pr430_device d906300ada6d9e5f 83b375a6c15e19b8
@@ -264,7 +268,8 @@ IT/axip_device 66dab0d30191bfc3 5b06e096563de2bc
 IT/axudp_device ea58e18efbafd67e aa4764b141ba8e3a
 IT/backup b5bae4342171fad7 f52936955fe47af2
 IT/backup_restore bcd792673ea906c9 f119bdb7b3ea550a
-IT/beacon e11d1d6e88d6f72c 6391b82e38ac9f4f
+IT/beacon 6fe4ccb7eed5d465 dee9159854309092
+IT/beacons 2f67e1a4678f04e0 0f8b192cdbb930af
 IT/callsign 07ce571341cc7df2 67eef8d399f65221
 IT/color_dialog fa7e831d93943447 83b65c057c1cab4f
 IT/command 03d19c5454f1e851 4b396f423d15620e
@@ -288,7 +293,7 @@ IT/link_inspector 9c8372276f80dbd8 94f410e28cb97d28
 IT/main 83451d431921e4c0 e643abac7c2375df
 IT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 IT/monitor a21457451f0b2ead 4d7c225d5f3fc112
-IT/node_device 9c832c9bcbb342e3 a147d7094873a3d2
+IT/node_device eb97729a0a8c359a b3de3e97e0bf7e8a
 IT/node_view 08a04298166fb27a 69d754085c608c0e
 IT/overwrite_append 55973f27c215ebbd 32089c9310226ebd
 IT/pr430_device 200e4114bf018f11 83b375a6c15e19b8
@@ -328,7 +333,8 @@ NL/axip_device 3609fa4e35d48a01 5b06e096563de2bc
 NL/axudp_device e752f422273cda3f aa4764b141ba8e3a
 NL/backup 1c14dcc27c3e23af f52936955fe47af2
 NL/backup_restore 030c585b4119c22c f119bdb7b3ea550a
-NL/beacon f72086fdc3bda138 6391b82e38ac9f4f
+NL/beacon ea8dc6751a8a4d6d dee9159854309092
+NL/beacons 55b1691bc512733f 0f8b192cdbb930af
 NL/callsign 9809e6c82f907830 67eef8d399f65221
 NL/color_dialog 454b7d78dcf074c3 83b65c057c1cab4f
 NL/command 7006cd9ccca822b3 4b396f423d15620e
@@ -352,7 +358,7 @@ NL/link_inspector ae3ac5a672b054e9 94f410e28cb97d28
 NL/main 20fce3bc1dd701f0 e643abac7c2375df
 NL/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 NL/monitor 8e551e5bf7b5d98e 4d7c225d5f3fc112
-NL/node_device 7b04c18d1e62686e a147d7094873a3d2
+NL/node_device f83f257ca1015e8a b3de3e97e0bf7e8a
 NL/node_view f1841ca719b1eccb 69d754085c608c0e
 NL/overwrite_append fcbc58197a20219d 32089c9310226ebd
 NL/pr430_device e78b174913d592e2 83b375a6c15e19b8
@@ -392,7 +398,8 @@ PT/axip_device b3a99a86724e82c0 5b06e096563de2bc
 PT/axudp_device b3122bbe557927dc aa4764b141ba8e3a
 PT/backup 2b73acf786c77b2f f52936955fe47af2
 PT/backup_restore 601af3b065b4d306 f119bdb7b3ea550a
-PT/beacon 23abca9f4b3e533e 6391b82e38ac9f4f
+PT/beacon a2034fa7219c841b dee9159854309092
+PT/beacons 742d106732dc8568 0f8b192cdbb930af
 PT/callsign 624b7b0388acd326 67eef8d399f65221
 PT/color_dialog 73d36aa0e29e4329 83b65c057c1cab4f
 PT/command 91315124221e229e 4b396f423d15620e
@@ -416,7 +423,7 @@ PT/link_inspector 99e4c5bf0accf812 94f410e28cb97d28
 PT/main 1ca6638114c85eda e643abac7c2375df
 PT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
 PT/monitor 9e54548c49fbbba8 4d7c225d5f3fc112
-PT/node_device 37e2619f5989f990 a147d7094873a3d2
+PT/node_device 02edd6803ef5055b b3de3e97e0bf7e8a
 PT/node_view a6b3c8aa903c99d5 69d754085c608c0e
 PT/overwrite_append 3bd8481ddf007f21 32089c9310226ebd
 PT/pr430_device 0947c864f4016095 83b375a6c15e19b8

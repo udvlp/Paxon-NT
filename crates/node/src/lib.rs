@@ -47,7 +47,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ax25::{Callsign, Digi, Frame, PID_TEXT, Reason};
 use jiff::civil::DateTime;
 
-pub use beacon::{Beacon, Piece};
+pub use beacon::Beacon;
+pub use commands::duration;
 pub use config::{Config, ConversLink, Link as LinkConfig, LinkKind, PortConfig, Rule, Way};
 use flexnet::FlexNet;
 pub use flexnet::LinkOption;
@@ -164,9 +165,6 @@ pub enum Action {
     Disconnect { link: LinkId, after_data: bool },
     /// Sends a frame without a link (without FCS): UI, or one to repeat.
     SendFrame { port: Port, frame: Vec<u8> },
-    /// Sends a beacon as [`Action::SendFrame`], its data put together from `text`, whose files
-    /// the core reads; not at all if one of them is not there.
-    SendBeacon { port: Port, frame: Box<Frame>, text: Vec<Piece> },
     /// The neighbours on the port with which header compression is agreed, all of them.
     Compression { port: Port, calls: Vec<Callsign> },
     /// A station has answered the question for the password of the sysop: for the log.
@@ -301,11 +299,6 @@ pub struct Node {
     away: BTreeMap<Callsign, u64>,
     heard: HeardList,
     traffic: BTreeMap<Port, Traffic>,
-    /// When each beacon of the settings goes out next.
-    beacons: Vec<u64>,
-    /// The beacons that have gone out before their time already, each on this port.
-    #[serde(default)]
-    beacons_early: BTreeSet<(usize, Port)>,
     /// The time of the first call.
     start: Option<u64>,
     /// Connects taken and turned away since then.
@@ -325,10 +318,6 @@ impl Node {
 
     /// Other settings; the links stay.
     pub fn set_config(&mut self, config: Config) {
-        if config.beacons != self.config.beacons {
-            self.beacons.clear();
-            self.beacons_early.clear();
-        }
         if config.sysop_password != self.config.sysop_password {
             self.challenge = None;
         }
@@ -406,7 +395,6 @@ impl Node {
     /// the ms of the clock).
     pub fn poll(&mut self, now: Clock) -> Option<u64> {
         self.begin(now);
-        let beacon = self.run_beacons(now);
         let idle = self.end_idle(now.ms);
         let find = self.run_finds(now.ms);
         let stations = self.run_stations(now);
@@ -421,7 +409,7 @@ impl Node {
             }
             protocols = [Some(now.ms + 1); 2];
         }
-        [beacon, idle, find, stations, convers].into_iter().chain(protocols).flatten().min()
+        [idle, find, stations, convers].into_iter().chain(protocols).flatten().min()
     }
 
     /// What the core is to do, in order.

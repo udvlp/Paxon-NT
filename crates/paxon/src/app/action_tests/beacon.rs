@@ -3,6 +3,9 @@
 use super::*;
 use crate::controls;
 use crate::forms::beacon::id as beacon;
+use crate::forms::beacons::id as list;
+use config::{BeaconSettings, DeviceKind, NodeSettings};
+use paxcore::BeaconInfo;
 
 fn mark(r: &mut Rig) -> widgets::widget::MenuItem {
     let main = r.main;
@@ -15,38 +18,54 @@ fn mark(r: &mut Rig) -> widgets::widget::MenuItem {
     mark.expect("the mark")
 }
 
+fn ready(name: &str, id: &str) -> crate::app::PortState {
+    let info = paxcore::PortInfo { name: name.into(), id: id.into(), ready_text: String::new() };
+    let status = paxcore::DeviceStatus::Ready;
+    crate::app::PortState { status, detail: String::new(), info: Some(info) }
+}
+
+fn shot(r: &mut Rig, d: FormId, name: &str) {
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        let fonts = crate::resources::fonts();
+        r.root(d).render(&fonts).save_png(Path::new(&dir).join(name)).unwrap();
+    }
+}
+
+/// The commands about beacons since the last look.
+fn sent(r: &Rig) -> Vec<Command> {
+    let about = |c: &Command| {
+        use Command::{Beacon, DeleteBeacon, PutBeacon, SendBeacon};
+        matches!(c, Beacon { .. } | DeleteBeacon { .. } | PutBeacon { .. } | SendBeacon { .. })
+    };
+    r.core.take_sent().into_iter().filter(about).collect()
+}
+
+fn change(r: &mut Rig, d: FormId, n: &str, text: &str) {
+    ui::set_text(r.root(d), n, text);
+    r.event(d, AppEvent::Control(Event::Change(n.into())));
+}
+
+fn info(id: u32, beacon: &BeaconSettings) -> BeaconInfo {
+    let next = beacon.active.then_some(600);
+    BeaconInfo { id, beacon: beacon.clone(), next, sent: 1, ..BeaconInfo::default() }
+}
+
+fn row(r: &mut Rig, d: FormId, i: usize) -> widgets::lists::Row {
+    r.root(d).find_list(list::LIST).unwrap().rows[i].clone()
+}
+
+fn select(r: &mut Rig, d: FormId, i: usize) {
+    widgets::lists::select_row(r.root(d).find_list_mut(list::LIST).unwrap(), Some(i));
+    r.event(d, AppEvent::Control(Event::Change(list::LIST.into())));
+}
+
 /// An APRS position: the place as locator or coordinates, symbol and comment make the text; the
 /// dialog finds them again in a beacon that repeats, also in one of another window.
 #[test]
 fn an_aprs_position_is_a_beacon() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
-    let info =
-        paxcore::PortInfo { name: "Eins".into(), id: "TEST98".into(), ready_text: String::new() };
-    let state = crate::app::PortState {
-        status: paxcore::DeviceStatus::Ready,
-        detail: String::new(),
-        info: Some(info),
-    };
-    r.app.model.ports.states.insert(PortId(98), state);
-    let change = |r: &mut Rig, d, n: &str, text: &str| {
-        ui::set_text(r.root(d), n, text);
-        r.event(d, AppEvent::Control(Event::Change(n.into())));
-    };
-    let sent = |r: &Rig| {
-        let sent = r.core.take_sent().into_iter();
-        sent.filter_map(|c| match c {
-            Command::Beacon { beacon } => beacon,
-            _ => None,
-        })
-        .next_back()
-    };
-    let shot = |r: &mut Rig, d, name: &str| {
-        if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
-            let fonts = crate::resources::fonts();
-            r.root(d).render(&fonts).save_png(Path::new(&dir).join(name)).unwrap();
-        }
-    };
+    r.app.model.ports.states.insert(PortId(98), ready("Eins", "TEST98"));
 
     r.menu(main_win::BEACON_ITEM);
     let d = r.form(beacon::FORM);
@@ -75,19 +94,21 @@ fn an_aprs_position_is_a_beacon() {
     change(&mut r, d, beacon::SYMBOL, "I&");
     ui::set_checked(r.root(d), beacon::REPEAT, true);
     r.click(d, beacon::SEND);
-    let b = sent(&r).expect("a beacon");
+    let [Command::PutBeacon { id: 0, beacon: b }] = &sent(&r)[..] else { panic!("a new one") };
+    let b = b.clone();
     assert_eq!(b.destination, "APRS WIDE2-1");
     assert_eq!(b.text, "!4903.50NI00812.10E&Gruesse aus der Pfalz");
-    assert_eq!(b.minutes, 10);
+    assert_eq!((b.minutes, b.restart), (10, false));
 
     // the one running again as it was typed in
-    let state = |b: &paxcore::Beacon| {
-        let state = paxcore::BeaconState { beacon: b.clone(), ..Default::default() };
-        CoreEvent::Beacon { state: Some(state) }
+    let edit = |r: &mut Rig, b: &BeaconSettings| {
+        r.core(CoreEvent::Beacons { beacons: vec![info(4, b)] });
+        r.menu(main_win::BEACON_ITEM);
+        let l = r.form(list::FORM);
+        r.click(l, list::EDIT);
+        (l, r.form(beacon::FORM))
     };
-    r.core(state(&b));
-    r.menu(main_win::BEACON_ITEM);
-    let d = r.form(beacon::FORM);
+    let (l, d) = edit(&mut r, &b);
     assert!(ui::checked(r.root(d), beacon::APRS_MODE));
     assert_eq!(ui::text(r.root(d), beacon::PLACE), "49.0583 8.2017");
     assert_eq!(ui::text(r.root(d), beacon::COMMENT), "Grüße aus der Pfalz");
@@ -97,53 +118,45 @@ fn an_aprs_position_is_a_beacon() {
     assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "BEACON");
     r.click(d, beacon::APRS_MODE);
     assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "APRS WIDE2-1");
+    // a symbol that is a percent sign, before a letter
+    change(&mut r, d, beacon::SYMBOL, "/%");
+    change(&mut r, d, beacon::COMMENT, "Turm %T");
+    r.click(d, beacon::SEND);
+    let percent = BeaconSettings { text: "!4903.50N/00812.10E%%Turm %T".into(), ..b.clone() };
+    assert_eq!(sent(&r), [Command::PutBeacon { id: 4, beacon: percent.clone() }]);
+    r.press(l, list::CLOSE);
+    let (l, d) = edit(&mut r, &percent);
+    assert_eq!(controls::combo_text(r.root(d), beacon::SYMBOL), "/%");
+    assert_eq!(ui::text(r.root(d), beacon::COMMENT), "Turm %T");
     r.press(d, beacon::CANCEL);
+    r.press(l, list::CLOSE);
 
     // one of another window
-    let other = paxcore::Beacon { text: "!5006.12N/00840.50E>Unterwegs".into(), ..b };
-    r.core(state(&other));
-    r.menu(main_win::BEACON_ITEM);
-    let d = r.form(beacon::FORM);
+    let other = BeaconSettings { text: "!5006.12N/00840.50E>Unterwegs".into(), ..b };
+    let (_, d) = edit(&mut r, &other);
     assert_eq!(ui::text(r.root(d), beacon::PLACE), "50°06.12'N 8°40.50'E");
     assert_eq!(controls::combo_text(r.root(d), beacon::SYMBOL), "/> Auto");
     assert_eq!(ui::text(r.root(d), beacon::COMMENT), "Unterwegs");
     r.click(d, beacon::SEND);
-    assert_eq!(sent(&r).map(|b| b.text), Some(other.text));
+    assert_eq!(sent(&r), [Command::PutBeacon { id: 4, beacon: other }]);
 }
 
-/// The dialog starts the beacon in the core and ends it; while it repeats, the menu bar has
-/// its mark and the menu item is checked, also in a window that comes later.
+/// Without a beacon the menu opens the dialog for one; while some repeat it opens their list,
+/// and the menu bar has their mark, also in a window that comes later.
 #[test]
-fn a_beacon_is_started_and_ended() {
+fn beacons_are_started_and_ended() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     let main = r.main;
-    let state = |name: &str, id: &str| crate::app::PortState {
-        status: paxcore::DeviceStatus::Ready,
-        detail: String::new(),
-        info: Some(paxcore::PortInfo {
-            name: name.into(),
-            id: id.into(),
-            ready_text: String::new(),
-        }),
-    };
-    r.app.model.ports.states.insert(PortId(98), state("Eins", "TEST98"));
-    r.app.model.ports.states.insert(PortId(99), state("Zwei", "TEST99"));
-    let beacons = |r: &Rig| {
-        let sent = r.core.take_sent().into_iter();
-        sent.filter_map(|c| match c {
-            Command::Beacon { beacon } => Some(beacon),
-            _ => None,
-        })
-        .collect::<Vec<_>>()
-    };
+    r.app.model.ports.states.insert(PortId(98), ready("Eins", "TEST98"));
+    r.app.model.ports.states.insert(PortId(99), ready("Zwei", "TEST99"));
     assert!(!mark(&mut r).visible);
 
     r.menu(main_win::BEACON_ITEM);
     let d = r.form(beacon::FORM);
     let enabled = |r: &mut Rig, n: &str| r.root(d).find(n).unwrap().enabled;
-    assert!(!enabled(&mut r, beacon::SEND) && !enabled(&mut r, beacon::END));
-    assert!(!enabled(&mut r, beacon::MINUTES));
+    assert!(!enabled(&mut r, beacon::SEND));
+    assert!(!enabled(&mut r, beacon::MINUTES) && !enabled(&mut r, beacon::RESTART));
     controls::set_selected(r.root(d), beacon::CHANNEL, Some(1));
     ui::set_text(r.root(d), beacon::MY_CALL, "DG1FAZ-1");
     ui::set_text(r.root(d), beacon::DESTINATION, "BEACON DB0ABC");
@@ -161,65 +174,183 @@ fn a_beacon_is_started_and_ended() {
     r.event(d, AppEvent::Control(Event::Change(beacon::DESTINATION.into())));
     assert!(!enabled(&mut r, beacon::SEND));
     ui::set_text(r.root(d), beacon::DESTINATION, "beacon db0abc");
+    change(&mut r, d, beacon::TEXT, "%(../x)");
+    assert!(!enabled(&mut r, beacon::SEND), "no file of a beacon");
+    ui::set_text(r.root(d), beacon::TEXT, "Grüße\r\naus JN49\r\n");
     r.event(d, AppEvent::Control(Event::Change(beacon::DESTINATION.into())));
     // every ten minutes at first, every minute at most
     assert_eq!(ui::text(r.root(d), beacon::MINUTES), "10");
     ui::set_text(r.root(d), beacon::MINUTES, "0");
     r.event(d, AppEvent::Control(Event::Exit(beacon::MINUTES.into())));
     assert_eq!(ui::text(r.root(d), beacon::MINUTES), "1");
-    beacons(&r);
+    shot(&mut r, d, "beacon.png");
+    sent(&r);
     r.click(d, beacon::SEND);
     assert!(r.h.find(beacon::FORM).is_none());
-    let b = paxcore::Beacon {
-        radio: "TEST99".into(),
-        my_call: "DG1FAZ-1".into(),
+    let b = BeaconSettings {
+        channel: "TEST99".into(),
+        call: "DG1FAZ-1".into(),
         destination: "BEACON DB0ABC".into(),
         text: "Grüße\naus JN49".into(),
         minutes: 1,
+        active: true,
+        restart: false,
     };
-    assert_eq!(beacons(&r), [Some(b.clone())]);
+    assert_eq!(sent(&r), [Command::PutBeacon { id: 0, beacon: b.clone() }]);
 
     // it has gone out
-    let state = |waiting| paxcore::BeaconState { beacon: b.clone(), next: 600, waiting, sent: 1 };
-    r.core(CoreEvent::Beacon { state: Some(state(false)) });
+    r.core(CoreEvent::Beacons { beacons: vec![info(1, &b)] });
     assert!(r.root(main).find_item(main_win::BEACON_ITEM).unwrap().checked);
     let m = mark(&mut r);
     assert!(m.visible && m.hint.starts_with("Bake an BEACON DB0ABC alle 1 min"), "{m:?}");
     assert_eq!(m.mark.unwrap().tone, widgets::status_mark::Tone::Good);
-    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
-        r.root(main).render(&fonts).save_png(Path::new(&dir).join("beacon-main.png")).unwrap();
-    }
-    r.core(CoreEvent::Beacon { state: Some(state(true)) });
+    shot(&mut r, main, "beacon-main.png");
+    // (what is told for windows of before says nothing new)
+    r.core(CoreEvent::Beacon { state: None });
+    assert!(mark(&mut r).visible);
+    let waits = BeaconInfo { waiting: true, ..info(1, &b) };
+    r.core(CoreEvent::Beacons { beacons: vec![waits.clone()] });
     assert_eq!(mark(&mut r).mark.unwrap().tone, widgets::status_mark::Tone::Bad);
 
-    // a click on the mark opens the dialog with it; End ends it
+    // a click on the mark opens the list
+    let off = BeaconSettings { active: false, channel: "*".into(), ..b.clone() };
+    let missing = BeaconInfo { missing: Some("wx.txt".into()), ..info(3, &b) };
+    r.core(CoreEvent::Beacons { beacons: vec![waits, info(2, &off), missing] });
+    assert!(mark(&mut r).hint.starts_with("2 Baken"), "{:?}", mark(&mut r).hint);
     r.click(main, main_win::BEACON_MARK);
+    let l = r.form(list::FORM);
+    shot(&mut r, l, "beacons.png");
+    let cells = |r: &mut Rig, i| row(r, l, i).cells;
+    assert_eq!(cells(&mut r, 0)[..4], ["DG1FAZ-1", "Zwei", "BEACON DB0ABC", "1"]);
+    assert_eq!(cells(&mut r, 0)[5..], ["wartet auf Kanal", "Grüße aus JN49"]);
+    assert_eq!((&cells(&mut r, 1)[1][..], &cells(&mut r, 1)[5][..]), ("Alle Kanäle", "aus"));
+    assert_eq!(cells(&mut r, 2)[5], "wx.txt fehlt");
+    let on: Vec<bool> = (0..3).map(|i| row(&mut r, l, i).check.is_checked()).collect();
+    assert_eq!(on, [true, false, true]);
+    // a box switches one on or off
+    r.root(l).find_list_mut(list::LIST).unwrap().rows[1].check = widgets::lists::RowCheck::Checked;
+    r.event(l, AppEvent::Control(Event::Change(list::LIST.into())));
+    let on = BeaconSettings { active: true, ..off.clone() };
+    assert_eq!(sent(&r), [Command::PutBeacon { id: 2, beacon: on.clone() }]);
+    // one is changed: it repeats, and one that is off stays off
+    r.core(CoreEvent::Beacons { beacons: vec![info(1, &b), info(2, &off), info(3, &b)] });
+    select(&mut r, l, 1);
+    assert_eq!(sent(&r), []);
+    r.event(l, AppEvent::Control(Event::DoubleClick(widgets::input::Source::named(list::LIST))));
     let d = r.form(beacon::FORM);
-    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
-        r.root(d).render(&fonts).save_png(Path::new(&dir).join("beacon.png")).unwrap();
-    }
+    shot(&mut r, d, "beacon-edit.png");
     assert_eq!(ui::text(r.root(d), beacon::TEXT).replace("\r\n", "\n"), b.text);
-    assert_eq!(controls::selected(r.root(d), beacon::CHANNEL), Some(1));
-    assert!(ui::checked(r.root(d), beacon::REPEAT));
-    let text = r.root(d).find(beacon::STATE).unwrap().caption().to_string();
-    assert!(text.contains("wartet"), "{text}");
-    r.click(d, beacon::END);
-    assert_eq!(beacons(&r), [None]);
-    r.core(CoreEvent::Beacon { state: None });
+    assert_eq!(controls::selected(r.root(d), beacon::CHANNEL), Some(2));
+    assert!(ui::checked(r.root(d), beacon::REPEAT) && !enabled_of(&mut r, d, beacon::REPEAT));
+    ui::set_checked(r.root(d), beacon::RESTART, true);
+    r.click(d, beacon::SEND);
+    let changed = BeaconSettings { restart: true, ..off };
+    assert_eq!(sent(&r), [Command::PutBeacon { id: 2, beacon: changed }]);
+    // the list follows, the last one selected when the one is gone
+    select(&mut r, l, 2);
+    r.click(l, list::DELETE);
+    assert_eq!(sent(&r), [Command::DeleteBeacon { id: 3 }]);
+    r.core(CoreEvent::Beacons { beacons: vec![info(1, &b), info(2, &on)] });
+    let lv = r.root(l).find_list(list::LIST).unwrap();
+    assert_eq!((lv.rows.len(), widgets::lists::selected_row(lv)), (2, Some(1)));
+    r.core(CoreEvent::Beacons { beacons: vec![] });
     assert!(!mark(&mut r).visible);
     assert!(!r.root(main).find_item(main_win::BEACON_ITEM).unwrap().checked);
+    assert!(!enabled_of(&mut r, l, list::EDIT) && enabled_of(&mut r, l, list::NEW));
+    r.press(l, list::CLOSE);
 
-    // the last one is offered again; once: no minutes
+    // the last one is offered again; once
     r.menu(main_win::BEACON_ITEM);
     let d = r.form(beacon::FORM);
     ui::set_checked(r.root(d), beacon::REPEAT, false);
     r.event(d, AppEvent::Control(Event::Click(beacon::REPEAT.into())));
     r.click(d, beacon::SEND);
-    assert_eq!(beacons(&r), [Some(paxcore::Beacon { minutes: 0, ..b })]);
+    assert_eq!(sent(&r), [Command::SendBeacon { beacon: b }]);
     assert_eq!(r.app.config.run.history.beacon.minutes, 1);
 
     // an older core sends none
     r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
     r.menu(main_win::BEACON_ITEM);
     assert!(r.h.find(beacon::FORM).is_none());
+}
+
+fn enabled_of(r: &mut Rig, d: FormId, n: &str) -> bool {
+    r.root(d).find(n).unwrap().enabled
+}
+
+/// PaxNet's callsign is offered while it runs: a beacon under it is one of PaxNet, on its
+/// channels. While it is switched off, its beacons rest and the mark does not count them.
+#[test]
+fn a_beacon_of_paxnet() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.model.ports.states.insert(PortId(98), ready("Eins", "TEST98"));
+    r.app.model.ports.states.insert(PortId(99), ready("Zwei", "TEST99"));
+    let ports_off = vec!["TEST98".to_string()];
+    let node = NodeSettings { call: "DB0NOD".into(), ports_off, ..NodeSettings::default() };
+    r.app.config.devices.push(config::Device::new(DeviceKind::Node(node)));
+    r.app.config.my_calls = vec![config::MyCall { call: "DG1FAZ".into(), ..Default::default() }];
+    r.menu(main_win::BEACON_ITEM);
+    let d = r.form(beacon::FORM);
+    let channels = |r: &mut Rig| controls::items(r.root(d), beacon::CHANNEL);
+    assert_eq!(channels(&mut r), ["Eins", "Zwei", "Alle Kanäle"]);
+    let calls = controls::items(r.root(d), beacon::MY_CALL);
+    assert_eq!(calls.last().map(String::as_str), Some("DB0NOD"));
+    change(&mut r, d, beacon::MY_CALL, "db0nod");
+    assert_eq!(channels(&mut r), ["Zwei", "Alle Kanäle"]);
+    change(&mut r, d, beacon::TEXT, "Digi");
+    ui::set_checked(r.root(d), beacon::REPEAT, true);
+    r.click(d, beacon::SEND);
+    let [Command::PutBeacon { id: 0, beacon: b }] = &sent(&r)[..] else { panic!("a new one") };
+    let b = b.clone();
+    assert_eq!((&b.call[..], &b.channel[..]), ("", "TEST99"));
+
+    r.core(CoreEvent::Beacons { beacons: vec![info(1, &b)] });
+    assert!(mark(&mut r).visible);
+    r.menu(main_win::BEACON_ITEM);
+    let l = r.form(list::FORM);
+    assert_eq!(row(&mut r, l, 0).cells[0], "DB0NOD");
+    r.press(l, list::CLOSE);
+    r.app.config.devices.last_mut().unwrap().disabled = true;
+    r.core(CoreEvent::Beacons { beacons: vec![BeaconInfo { waiting: true, ..info(1, &b) }] });
+    assert!(!mark(&mut r).visible);
+    r.menu(main_win::BEACON_ITEM);
+    let l = r.form(list::FORM);
+    let cells = row(&mut r, l, 0).cells;
+    assert_eq!((&cells[0][..], &cells[5][..]), ("PaxNet", "PaxNet ist aus"));
+}
+
+/// A core that knows one beacon: the list has that one, text and channel are as it takes them.
+#[test]
+fn a_core_with_one_beacon() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.core.one_beacon.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.app.model.ports.states.insert(PortId(98), ready("Eins", "TEST98"));
+    r.menu(main_win::BEACON_ITEM);
+    let d = r.form(beacon::FORM);
+    assert_eq!(controls::items(r.root(d), beacon::CHANNEL), ["Eins"]);
+    change(&mut r, d, beacon::MY_CALL, "DG1FAZ");
+    change(&mut r, d, beacon::TEXT, "%(../x) %T");
+    ui::set_checked(r.root(d), beacon::REPEAT, true);
+    r.event(d, AppEvent::Control(Event::Click(beacon::REPEAT.into())));
+    assert!(!enabled_of(&mut r, d, beacon::RESTART));
+    r.click(d, beacon::SEND);
+    let b = paxcore::Beacon {
+        radio: "TEST98".into(),
+        my_call: "DG1FAZ".into(),
+        destination: "BEACON".into(),
+        text: "%(../x) %T".into(),
+        minutes: 10,
+    };
+    assert_eq!(sent(&r), [Command::Beacon { beacon: Some(b.clone()) }]);
+    let state = paxcore::BeaconState { beacon: b, next: 600, waiting: false, sent: 1 };
+    r.core(CoreEvent::Beacon { state: Some(state) });
+    assert!(mark(&mut r).visible);
+    r.menu(main_win::BEACON_ITEM);
+    let l = r.form(list::FORM);
+    r.click(l, list::DELETE);
+    assert_eq!(sent(&r), [Command::Beacon { beacon: None }]);
+    r.core(CoreEvent::Beacon { state: None });
+    assert!(!mark(&mut r).visible);
 }

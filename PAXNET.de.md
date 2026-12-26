@@ -52,7 +52,7 @@ Jedes `[[devices]]` ist ein Port, und PaxNet ist auch ein Gerät, `type = "node"
 * **Serielle Ports mit ihrem Namen.** `ls /dev/serial/by-id` zeigt einen Namen, der gleich bleibt;
   `/dev/ttyUSB0` kann nach einem Neustart ein anderes TNC sein. Ein Gerät, das dort keinen Namen
   hat, behält `/dev/ttyACM0` oder Ähnliches.
-* **Nummern der Ports.** Benutzer, Nachbarn und Baken nennen einen Port mit seiner Nummer. Ohne
+* **Nummern der Ports.** Benutzer, Nachbarn und der Sysop nennen einen Port mit seiner Nummer. Ohne
   `port_numbers` ist das sein Platz in der Datei, gezählt ab 0. Trag sie wie in den Beispielen ein,
   dann verschiebt ein später ergänztes Gerät sie nicht.
 * **Namen der Ports.** `port_numbers`, `closed_ports` und die anderen Listen von Ports nehmen einen
@@ -207,7 +207,6 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `netrom_ports` | Namen von Ports, auf denen NODES gesendet und angenommen werden |
 | `nodes_minutes` | Minuten zwischen den NODES, 0 = keine; Vorgabe 60 |
 | `search` | Wege, auf denen `FIND` ruft, `"Port [Digipeater]"` |
-| `beacons` | `"Minuten Port Ziel [Digipeater] :Text"`; Port `*` = alle; Variablen im Text: siehe unten |
 | `blocked` | `"[Port:]Muster [Verbindungen]"`, `*` und `?` im Muster: `"DL1ABC"` sperrt die Station, `"2:DL* 3"` erlaubt auf Port 2 je drei Verbindungen |
 | `convers` | Partner des Convers, `"[Port:]Rufzeichen [Digipeater]"` oder `"Rechner[:Port]"` im Internet (ohne Angabe 3600) |
 | `shared` | Ports an einem Sender, `"Port Port [Baud]"` (ohne Angabe 1200): Sie wechseln sich ab |
@@ -228,22 +227,42 @@ einem FlexNet-Nachbarn schränkt ein Zeichen am Ende ein, was gemeldet wird:
 | `=` | seine Ziele nicht weitermelden und ihm nichts melden |
 | `<` | ihm nichts melden: PaxNet hört nur zu |
 
-Im Text einer Bake können Variablen stehen; was keine ist, bleibt, wie es ist:
+### Baken
+
+Jedes `[[beacons]]` ist ein Text, den PaxNet, oder Paxon unter einem eigenen Rufzeichen, immer wieder
+sendet. Es steht neben den Geräten, nicht in einem:
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `text` | der Text, bis zu 256 Zeichen, mit Variablen: siehe unten |
+| `channel` | Name des Ports, wie `paxon-core --check` ihn zeigt; `"*"`, wie ohne Angabe: alle |
+| `call` | Rufzeichen, unter dem sie gesendet wird; ohne Angabe das von PaxNet: Sie ruht, solange PaxNet nicht läuft |
+| `destination` | Ziel und Digipeater; Vorgabe `"BEACON"` |
+| `minutes` | wie oft, 1 bis 1440; Vorgabe 30 |
+| `active` | `false`: abgeschaltet |
+| `restart` | `false`: Sie wird abgeschaltet, wenn der Core neu startet |
+
+Was im Text keine Variable ist, bleibt, wie es ist:
 
 | Variable | Bedeutung |
 |---|---|
 | `%T`, `%D` | Uhrzeit (`14:05`) und Datum (`2026-12-24`) des Rechners |
 | `%Z` | Tag und Uhrzeit in UTC, wie APRS sie hat (`241305z`) |
-| `%V`, `%U`, `%C` | Version, Laufzeit von PaxNet, sein Rufzeichen |
+| `%V`, `%U`, `%C` | Version, Laufzeit des Cores, Rufzeichen der Bake |
 | `%(Name)` | die erste Zeile der Datei `Name` im Ordner `Beacons` neben der Einstellungsdatei |
 | `%%` | ein Prozentzeichen |
 
-So sendet `"30 1 QST :%C, %(wetter.txt)"`, was ein anderes Programm in `Beacons/wetter.txt`
+So sendet `text = "%C, %(wetter.txt)"`, was ein anderes Programm in `Beacons/wetter.txt`
 schreibt (unter Linux `/var/lib/paxon/Beacons/wetter.txt`, lesbar für das Konto `paxon`). Solange
 die Datei fehlt oder ihre erste Zeile leer ist, wird diese Bake nicht gesendet. Namen bestehen aus
 Buchstaben, Ziffern, `-`, `_` und `.`; ein anderer Ordner lässt sich nicht angeben. Eine Bake, die
 bald fällig ist (ein Zehntel ihres Abstands, höchstens eine halbe Minute), geht mit der nächsten
 Aussendung auf ihrem Port hinaus und braucht so keine eigene.
+
+Am Prompt hat der Sysop die eingeschalteten Baken von PaxNet, eine je Zeile, als `Minuten Port Ziel
+[Digipeater] :Text` (Port `*` = alle). Bis Paxon NT 4.0.4056 standen sie auch in den Einstellungen
+so, im Schlüssel `beacons` des Geräts `node`; der Core übernimmt diese Zeilen bei seinem nächsten
+Start.
 
 ### `axudp`
 

@@ -130,8 +130,8 @@ pub(super) struct Ui {
     pub(super) follow: Option<super::follow::Follow>,
     /// View › PaxNet Status while it is open.
     pub(super) node_view: Option<super::node_view::NodeView>,
-    /// The core's beacon that repeats.
-    pub(super) beacon: Option<super::beacon::Running>,
+    /// The core's beacons.
+    pub(super) beacons: Vec<super::beacon::Shown>,
     /// The band over the consoles while the core on another computer is not reached.
     pub(super) link_band: super::link_band::LinkBand,
     /// How the core the window works with runs, as it told it.
@@ -218,7 +218,7 @@ impl Ui {
             recording: None,
             follow: None,
             node_view: None,
-            beacon: None,
+            beacons: Vec::new(),
             link_band: Default::default(),
             core_state: Default::default(),
         }

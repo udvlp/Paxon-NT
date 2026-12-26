@@ -193,6 +193,25 @@ pub struct BeaconState {
     pub sent: u32,
 }
 
+/// A beacon of the core as it runs ([`Event::Beacons`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BeaconInfo {
+    /// Names it in [`Command::PutBeacon`] while the core runs.
+    pub id: u32,
+    pub beacon: config::BeaconSettings,
+    /// The seconds until it goes out next, when this was told; None: it is switched off.
+    pub next: Option<u32>,
+    /// The seconds since it went out last; None: not yet since the start of the core.
+    pub last: Option<u32>,
+    /// It is due, but its radio channel is not ready, or PaxNet does not run: it goes out once
+    /// that has changed.
+    pub waiting: bool,
+    /// It was not sent the last time: this file it names was not there.
+    pub missing: Option<String>,
+    /// How often it went out since the core was started.
+    pub sent: u32,
+}
+
 /// Least and most connection channels.
 pub const MIN_CHANNELS: usize = 1;
 pub const MAX_CHANNELS: usize = 40;
@@ -671,12 +690,25 @@ pub enum Command {
         request: RequestId,
         after: Option<u32>,
     },
-    /// Sends a beacon, once or again and again until told otherwise, in place of the one that
-    /// repeats already. None: that one ends. One that repeats is told to all with
-    /// [`Event::Beacon`]. The core does not keep it: after its end no beacon goes out by
-    /// itself (from 4.0.4049, beyond protocol version 2).
+    /// For clients that know only one beacon, the one of [`Event::Beacon`]: sends a beacon once,
+    /// or again and again in place of that one. None: that one is switched off. Its text has no
+    /// variables (from 4.0.4049, beyond protocol version 2).
     Beacon {
         beacon: Option<Beacon>,
+    },
+    /// Changes the beacon with this [`BeaconInfo::id`], or adds one (0). The core keeps them in
+    /// its settings and tells all with [`Event::Beacons`]. One that is switched on goes out at
+    /// once (as the two that follow beyond protocol version 2).
+    PutBeacon {
+        id: u32,
+        beacon: config::BeaconSettings,
+    },
+    /// Sends a beacon once, now.
+    SendBeacon {
+        beacon: config::BeaconSettings,
+    },
+    DeleteBeacon {
+        id: u32,
     },
     /// Asks what the node (PaxNet) knows and who uses it ([`Event::NodeState`]; from 4.0.4049,
     /// as the two that follow beyond protocol version 2).
@@ -1370,10 +1402,16 @@ pub enum Event {
         last: u32,
         frames: Vec<RecordedFrame>,
     },
-    /// The beacon that repeats has been started or has gone out, or waits for its radio channel;
-    /// None: it has been ended (from 4.0.4049, beyond protocol version 2).
+    /// For clients that know only one beacon: the first one of the program that repeats has been
+    /// started or has gone out, or waits for its radio channel; None: it has been ended (from
+    /// 4.0.4049, beyond protocol version 2).
     Beacon {
         state: Option<BeaconState>,
+    },
+    /// The beacons, in the order of the list: one has changed, has gone out or waits (beyond
+    /// protocol version 2).
+    Beacons {
+        beacons: Vec<BeaconInfo>,
     },
     /// Answer to [`Command::NodeState`]; without a node one without a call (from 4.0.4049,
     /// beyond protocol version 2).

@@ -1,4 +1,4 @@
-use ax25::{Control, FrameKind, Unnumbered};
+use ax25::{Control, Unnumbered};
 
 use super::*;
 
@@ -632,88 +632,6 @@ fn an_idle_visitor_is_disconnected() {
     assert!(a.contains(&Action::Disconnect { link: far, after_data: false }));
     assert_eq!(a.last(), Some(&Action::Disconnect { link: v, after_data: true }));
     assert!(!b.node.links[&own].ending, "not the operator");
-}
-
-#[test]
-fn beacons() {
-    let beacons =
-        ["10 * QST :all", "20 2 BEACON DB0AAA :one"].map(|l| Beacon::parse(l.as_bytes()).unwrap());
-    let mut b = Bed::new(Config { beacons: beacons.to_vec(), ..config() });
-    let sent = |a: Vec<Action>| -> Vec<(u32, String)> {
-        a.into_iter()
-            .map(|a| {
-                let Action::SendFrame { port, frame } = a else { panic!("{a:?}") };
-                let f = Frame::decode(&frame).unwrap();
-                assert_eq!((f.kind(), f.src), (FrameKind::UI, call(NODE)));
-                (port.0, String::from_utf8(f.info).unwrap())
-            })
-            .collect()
-    };
-    let got = |v: &[(u32, &str)]| v.iter().map(|(p, t)| (*p, t.to_string())).collect::<Vec<_>>();
-    assert!(b.wait(0).is_empty());
-    assert_eq!(b.node.poll(b.now()), Some(60_000));
-    assert_eq!(sent(b.wait(60_000)), got(&[(4, "all"), (7, "all"), (7, "one")]));
-    assert!(b.wait(9 * 60_000).is_empty());
-    assert_eq!(sent(b.wait(60_000)), got(&[(4, "all"), (7, "all")]));
-    assert_eq!(sent(b.wait(600_000)).len(), 3);
-}
-
-/// A beacon due soon goes along with what is sent on its port, there alone, and not again when
-/// its time comes; the next one keeps its time.
-#[test]
-fn beacons_go_along() {
-    let beacons = ["10 * QST :all", "1 2 QST :one"].map(|l| Beacon::parse(l.as_bytes()).unwrap());
-    let mut b = Bed::new(Config { beacons: beacons.to_vec(), ..config() });
-    let texts = |a: Vec<Action>| -> Vec<(Port, String)> {
-        let one = |a| match a {
-            Action::SendFrame { port, frame } => {
-                (port, String::from_utf8(Frame::decode(&frame).unwrap().info).unwrap())
-            }
-            a => panic!("{a:?}"),
-        };
-        a.into_iter().map(one).collect()
-    };
-    let ride = |b: &mut Bed, port| {
-        let now = b.now();
-        let rides = b.node.rides(now, port);
-        let a = texts(b.node.ride(now, port));
-        assert_eq!(rides, !a.is_empty());
-        a
-    };
-    let all = |p| (p, "all".to_string());
-    let one = |p| (p, "one".to_string());
-    b.wait(0);
-    assert!(ride(&mut b, NET).is_empty(), "too early");
-    assert_eq!(texts(b.wait(60_000)), [all(RADIO), all(NET), one(NET)]);
-    // the one of a minute at most six seconds before its time
-    b.wait(53_000);
-    assert!(ride(&mut b, NET).is_empty());
-    b.wait(2_000);
-    assert!(ride(&mut b, RADIO).is_empty() && ride(&mut b, Port(9)).is_empty());
-    assert_eq!(ride(&mut b, NET), [one(NET)]);
-    assert!(ride(&mut b, NET).is_empty(), "once");
-    assert!(b.wait(5_000).is_empty(), "it has gone out");
-    for _ in 0..8 {
-        assert_eq!(texts(b.wait(60_000)), [one(NET)]);
-    }
-    // the one of ten minutes half a minute before its time, on one port
-    b.wait(35_000);
-    assert_eq!(ride(&mut b, RADIO), [all(RADIO)]);
-    assert_eq!(texts(b.wait(25_000)), [all(NET), one(NET)]);
-    assert_eq!(texts(b.wait(600_000)), [all(RADIO), all(NET), one(NET)]);
-}
-
-/// The core puts the text of a beacon with a file together.
-#[test]
-fn a_beacon_with_a_file() {
-    let beacons = vec![Beacon::parse(b"10 1 QST :%C: %(wx)").unwrap()];
-    let mut b = Bed::new(Config { beacons, ..config() });
-    b.wait(0);
-    let a = b.wait(60_000);
-    let [Action::SendBeacon { port: RADIO, frame, text }] = &a[..] else { panic!("{a:?}") };
-    assert_eq!((frame.src, frame.dest, frame.kind()), (call(NODE), call("QST"), FrameKind::UI));
-    let line = [Piece::Text(b"DB0NOD: ".to_vec()), Piece::File("wx".into())];
-    assert_eq!(text[..], line);
 }
 
 #[test]

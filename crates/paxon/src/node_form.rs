@@ -169,7 +169,6 @@ pub fn take_numbers(form: &mut Control) {
     change(node::LINKS, &|l| renumber_word(l, 0, &changed));
     change(node::SEARCH, &|l| renumber_word(l, 0, &changed));
     change(node::CONVERS_LINKS, &|l| renumber_rule(l, &changed));
-    change(node::BEACONS, &|l| renumber_word(l, 1, &changed));
     change(node::BLOCKED, &|l| renumber_rule(l, &changed));
     change(node::SHARED, &|l| renumber_shared(l, &changed));
 }
@@ -278,7 +277,6 @@ pub fn show(form: &mut Control, n: &NodeSettings, channels: &[(usize, PortInfo)]
     ] {
         set_text(form, name, text);
     }
-    set_memo_lines(form, node::BEACONS, &n.beacons);
     set_memo_lines(form, node::BLOCKED, &n.blocked);
 }
 
@@ -324,7 +322,6 @@ pub fn read(n: &mut NodeSettings, dialog: &Control) {
     n.info = text(node::INFO);
     n.news = text(node::NEWS);
     n.help = text(node::HELP);
-    n.beacons = memo_lines(dialog, node::BEACONS);
     n.blocked = memo_lines(dialog, node::BLOCKED);
     n.normalize();
 }
@@ -530,7 +527,6 @@ mod tests {
         number_ports(&mut n, &channels);
         assert_eq!(n.port_numbers, ["3 GONE", "0 A", "1 B", "2 C"]);
         n.links = vec!["1 DB0XYZ".into(), "0 DB0NET DB0DIG NETROM 1".into(), "x".into()];
-        n.beacons = vec!["30  1 QST :1 2 3".into(), "1 * QST :x".into()];
         n.blocked = vec!["1:DL* 1".into(), "DL1ABC".into()];
         n.shared = vec!["0 1 1200".into()];
         n.search = vec!["1 DB0DIG".into(), "2".into()];
@@ -560,7 +556,6 @@ mod tests {
         numbers.sort();
         assert_eq!(numbers, [(0, "B"), (1, "A"), (3, "GONE"), (12, "C")]);
         assert_eq!(n.links, ["0 DB0XYZ", "1 DB0NET DB0DIG NETROM 1", "x"]);
-        assert_eq!(n.beacons, ["30  0 QST :1 2 3", "1 * QST :x"]);
         assert_eq!(n.blocked, ["0:DL* 1", "DL1ABC"]);
         assert_eq!(
             (&n.shared[..], &n.search[..]),

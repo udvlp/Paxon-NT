@@ -12,8 +12,8 @@ use std::time::Duration;
 use ax25::Callsign;
 use config::NodeSettings;
 use node::{
-    Action, Beacon, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, Piece, PortConfig,
-    Rule, TrunkState, Way,
+    Action, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, PortConfig, Rule,
+    TrunkState, Way,
 };
 
 use super::node_keep::{Awaited, seed};
@@ -268,7 +268,7 @@ impl Core {
             timeout: s.timeout,
             connects: s.connects,
             blocked: s.blocked.iter().filter_map(|l| Rule::parse(l)).collect(),
-            beacons: s.beacons.iter().filter_map(|l| Beacon::parse(&text::encode(l))).collect(),
+            beacons: self.node_beacons(),
             greeting: text::encode(&s.greeting),
             info: text::encode(&s.info),
             news: text::encode(&s.news),
@@ -658,43 +658,7 @@ impl Core {
                     p.send_frame(frame);
                 }
             }
-            Action::SendBeacon { port, mut frame, text } => {
-                if let Some(info) = self.beacon_text(text)
-                    && let Some(p) = self.node_port(PortId(port.0))
-                {
-                    frame.info = info;
-                    p.send_frame(frame.encode());
-                }
-            }
         }
-    }
-
-    /// Before port `pi` sends: beacons of the node that are due soon go along with the frames of
-    /// the round, in the same transmission.
-    pub(super) fn node_rides(&mut self, pi: usize) {
-        let now = self.clock();
-        let port = node::Port(self.ports[pi].no.0);
-        let rides = self.node.as_ref().is_some_and(|h| h.node.rides(now, port));
-        if !rides || !self.ports[pi].frame().is_some_and(|f| f.is_sending()) {
-            return;
-        }
-        let actions = self.node.as_mut().map(|h| h.node.ride(now, port));
-        for a in actions.into_iter().flatten() {
-            self.node_action(a);
-        }
-    }
-
-    /// The text of a beacon; None: a file it names is not there.
-    fn beacon_text(&self, text: Vec<Piece>) -> Option<Vec<u8>> {
-        let mut out = Vec::new();
-        for piece in text {
-            match piece {
-                Piece::Text(t) => out.extend(t),
-                Piece::File(name) => out.extend(text::encode(&self.ext.beacon_line(&name)?)),
-            }
-        }
-        out.truncate(ax25::MAX_INFO);
-        Some(out)
     }
 
     /// Notes what the node wants on a port that is not there yet after a restart; the action
@@ -978,14 +942,20 @@ mod tests {
             ax25::Params::default(),
             Vec::new(),
         ));
-        let beacons = vec!["10 3 QST :%C: %(wx.txt)".to_string()];
-        add_node(&line.node, NodeSettings { beacons, ..settings("DB0NOD") });
+        line.net.settle();
+        let quoting = config::BeaconSettings {
+            channel: line.node.with_core(|c| c.ports.last().unwrap().info.clone().unwrap().id),
+            text: "%C: %(wx.txt)".into(),
+            minutes: 10,
+            ..Default::default()
+        };
+        line.node.send(Command::PutBeacon { id: 0, beacon: quoting });
         line.net.settle();
         let sent = || std::mem::take(&mut *rounds.lock().unwrap());
-        line.net.advance(SEC * 70);
+        line.net.advance(SEC * 10);
         assert!(sent().is_empty(), "no file yet");
         *weather.0.lock().unwrap() = Some("7 °C".into());
-        // at 60 s and every ten minutes from then on
+        // every ten minutes
         line.net.advance(SEC * 575);
         line.act(beacon(3, 2));
         line.net.advance(SEC * 30);
@@ -1901,12 +1871,13 @@ mod tests {
         say("write b\n10 * QST :x\n");
         assert!(say("10 QST\n/ex\n").contains("not understood: 10 QST\n"));
         say("write b\n10 1 QST :x\n/ab\n");
-        assert!(now(&line).beacons.is_empty() && changes.written().is_empty());
+        assert!(say("read b\n").contains("*** no text"));
         say("write b\n10 1 QST :x\n");
         assert!(say("/ex\n").contains("*** ok"));
-        assert_eq!(now(&line).beacons, ["10 1 QST :x"]);
         assert!(say("read b\n").contains("10 1 QST :x"));
-        assert_eq!(changes.written().len(), 1);
+        assert!(say("b\n").contains("   1   10 QST: x"));
+        // (they are none of its settings)
+        assert!(now(&line).beacons.is_empty() && changes.written().is_empty());
         assert!(say("h\n").contains("Sysop:"));
     }
 

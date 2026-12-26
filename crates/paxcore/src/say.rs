@@ -37,6 +37,8 @@ pub enum Say {
     NoUiPort,
     /// The radio channel chosen for UI frames (its ID) is not there or not ready.
     UiPortGone(String),
+    /// A beacon names a file that is not there.
+    NoBeaconFile(String),
     /// The node has no callsign, or only ones the program itself has.
     NoNodeCall,
     /// A beacon or a blocked station of the node's settings that means nothing.
@@ -263,6 +265,9 @@ impl fmt::Display for Say {
             }
             Say::Password(PasswordError::TooShort) => {
                 f.write_str("Gespeichertes Passwort zu kurz.")
+            }
+            Say::NoBeaconFile(name) => {
+                write!(f, "Die Datei {name} der Bake fehlt oder ist leer.")
             }
             Say::Aprs(a) => a.fmt(f),
         }

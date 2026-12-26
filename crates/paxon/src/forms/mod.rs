@@ -12,6 +12,7 @@ pub mod axudp_device;
 pub mod backup;
 pub mod backup_restore;
 pub mod beacon;
+pub mod beacons;
 pub mod callsign;
 pub mod color_dialog;
 pub mod command;
@@ -118,6 +119,7 @@ pub const ALL: &[(&str, Build)] = &[
     (flexnet_device::id::FORM, flexnet_device::build),
     (follow::id::FORM, follow::build),
     (beacon::id::FORM, beacon::build),
+    (beacons::id::FORM, beacons::build),
     (backup::id::FORM, backup::build),
     (backup_restore::id::FORM, backup_restore::build),
     (send_file_picture::id::FORM, send_file_picture::build),

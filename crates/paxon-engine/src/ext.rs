@@ -18,7 +18,7 @@ use services::remote::ConnectionLine;
 use stationdb::{PasswordMethod, StationDatabase};
 
 use crate::remote::RemoteSession;
-use crate::state::{ExtSettings, Shared, station_text};
+use crate::state::{Change, ExtSettings, Shared, station_text};
 use crate::transfers::TransferProtocol;
 
 mod database;
@@ -126,7 +126,15 @@ impl Extensions for AppExtensions {
     }
 
     fn devices_changed(&self, call: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
-        self.shared.devices_changed(call, devices);
+        self.shared.changed(call, Change::Devices(devices));
+    }
+
+    fn kept_beacons(&self) -> Vec<config::BeaconSettings> {
+        self.shared.beacons().to_vec()
+    }
+
+    fn beacons_changed(&self, call: &str, beacons: Vec<config::BeaconSettings>) {
+        self.shared.changed(call, Change::Beacons(beacons));
     }
 
     fn beacon_line(&self, file: &str) -> Option<String> {
@@ -142,7 +150,7 @@ impl Extensions for AppExtensions {
                 if missing.insert(file.to_string()) {
                     let path = path.display();
                     paxon_base::log::error(format_args!(
-                        "PaxNet: {path}: {e}; the beacon with it is not sent"
+                        "{path}: {e}; the beacon with it is not sent"
                     ));
                 }
             }

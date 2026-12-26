@@ -1,9 +1,10 @@
 //! The lines of the settings of PaxNet as they are read, for whoever checks them.
 
-use config::NodeSettings;
+use config::{BeaconSettings, NodeSettings};
 use node::{Beacon, ConversLink, LinkConfig, Rule, Way};
 
 use super::transmitter::Shared;
+use crate::beacon_text::beacon_files;
 use crate::text;
 
 /// A line of a list of the settings of PaxNet.
@@ -17,11 +18,36 @@ pub struct NodeLine<'a> {
     pub ports: Option<Vec<u32>>,
 }
 
+/// A beacon written as a line, as the sysop of PaxNet does ([`node::Beacon`]); `channel` names
+/// the port with a number ([`crate::PortInfo::node_id`]). None: the line is none, or there is no
+/// such port.
+pub fn beacon_of_line(
+    line: &str,
+    channel: impl Fn(u32) -> Option<String>,
+) -> Option<BeaconSettings> {
+    let b = Beacon::parse(&text::encode(line))?;
+    let (head, text) = line.split_once(':')?;
+    beacon_files(text).ok()?;
+    let channel = match b.port {
+        Some(number) => channel(number)?,
+        None => BeaconSettings::ALL.to_string(),
+    };
+    let destination: Vec<&str> = head.split_whitespace().skip(2).collect();
+    let (destination, text) = (destination.join(" "), text.trim().to_string());
+    let mut beacon =
+        BeaconSettings { channel, destination, text, minutes: b.minutes, ..Default::default() };
+    beacon.normalize();
+    Some(beacon)
+}
+
 /// The lines of `s` that are not empty.
 pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
     type Read = fn(&str) -> Option<Vec<u32>>;
     let lists: [(&'static str, &[String], Read); 6] = [
-        ("beacons", &s.beacons, |l| Some(Vec::from_iter(Beacon::parse(&text::encode(l))?.port))),
+        ("beacons", &s.beacons, |l| {
+            beacon_files(l.split_once(':')?.1).ok()?;
+            Some(Vec::from_iter(Beacon::parse(&text::encode(l))?.port))
+        }),
         ("blocked", &s.blocked, |l| Some(Vec::from_iter(Rule::parse(l)?.port))),
         ("links", &s.links, |l| Some(vec![LinkConfig::parse(l)?.port])),
         ("search", &s.search, |l| Some(vec![Way::parse(l)?.port])),
@@ -35,11 +61,6 @@ pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
         let there = lines.iter().filter(|l| !l.trim().is_empty());
         there.map(move |line| NodeLine { list, line, ports: read(line) })
     })
-}
-
-/// The files a line of `beacons` names ([`crate::Extensions::beacon_line`]).
-pub fn beacon_files(line: &str) -> Vec<String> {
-    Beacon::parse(&text::encode(line)).map(|b| b.files()).unwrap_or_default()
 }
 
 #[cfg(test)]

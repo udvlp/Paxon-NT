@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use config::{Config, DeviceKind};
 use paxcore::{Command, Event, PortId, RequestId};
 use paxon_base::log;
+use paxon_engine::state::Change;
 use paxon_link::transport::listen_address;
 
 use super::hub::Hub;
@@ -90,8 +91,12 @@ impl Hub {
         }
         // (the revision the client goes on from is that of its own text)
         let theirs = config::revision(&text);
+        let mut beacons = Vec::new();
         let text = match &now {
-            Some(now) => hidden::settings_back(now, text, &knows),
+            Some(now) => {
+                let text = hidden::settings_back(now, text, &knows);
+                hidden::beacons_back(now, text, &mut beacons)
+            }
             None => text,
         };
         match write_settings(&p, &text) {
@@ -109,6 +114,10 @@ impl Hub {
             Ok(false) => {}
             Err(e) => log::error(format_args!("settings not written: {e}")),
         }
+        // (the core has them written itself)
+        for beacon in beacons {
+            self.core.send(Command::PutBeacon { id: 0, beacon });
+        }
     }
 
     /// What the server itself takes from the settings file just written.
@@ -124,14 +133,28 @@ impl Hub {
         self.network.set(listen_address(&c.general.listen), &self.spawn);
     }
 
-    /// The sysop `by` of the node has changed devices: into the settings file and to the
-    /// clients.
-    pub(super) fn devices_changed(&mut self, by: String, devices: Vec<(PortId, DeviceKind)>) {
+    /// The core has changed settings itself, `by` the sysop of the node or for a client (empty):
+    /// into the settings file and to the clients.
+    pub(super) fn settings_changed(&mut self, by: String, change: Change) {
         let Some(p) = self.settings.path.as_deref() else { return };
-        match write_devices(p, devices, self.device_numbers.as_deref()) {
+        let mut accepted = None;
+        let written = match change {
+            Change::Devices(devices) => write_devices(p, devices, self.device_numbers.as_deref()),
+            Change::Beacons(beacons) => {
+                // settings made from those before are none of before: they take the beacons of
+                // the file anyway (`hidden::beacons_back`)
+                let before = read_settings(p).map(|now| config::revision(&now)).ok();
+                accepted = match self.settings.accepted {
+                    Some((base, now)) if Some(now) == before => Some(base),
+                    _ => before,
+                };
+                write_beacons(p, beacons)
+            }
+        };
+        match written {
             Ok(settings) => {
-                self.settings.changed_by = Some(by);
-                self.settings.accepted = None;
+                self.settings.changed_by = Some(by).filter(|by| !by.is_empty());
+                self.settings.accepted = accepted.map(|b| (b, config::revision(&settings)));
                 // (no client has the number 0: all are told)
                 self.tell_changed(settings, 0);
             }
@@ -150,11 +173,14 @@ impl Hub {
     pub(super) fn restore_hidden(&self, id: u64, command: &mut Command) {
         let Some(c) = self.clients.all.get(&id) else { return };
         if let Command::AddPort { device, .. } = command
-            && !hidden::device_settings_known(&c.knows)
+            && (!hidden::device_settings_known(&c.knows) || matches!(device, DeviceKind::Node(_)))
             && let Some(p) = self.settings.path.as_deref()
             && let Ok(now) = Config::load_core_tolerant(p)
         {
             hidden::device_settings_back(&now.value, device, &mut vec![], &c.knows);
+            if let DeviceKind::Node(n) = device {
+                n.beacons = hidden::beacon_lines(&now.value).to_vec();
+            }
         }
         if let Command::Settings { settings } = command
             && !c.knows.contains(paxcore::knows::MONITOR_FILTER)
@@ -212,6 +238,18 @@ fn by_port(
     };
     let devices = devices.iter().enumerate();
     devices.filter_map(|(i, d)| Some((port(i)?, d.kind.clone()))).collect()
+}
+
+/// The beacons into the settings file `path`. The settings as they are then.
+fn write_beacons(path: &Path, beacons: Vec<config::BeaconSettings>) -> Result<String, String> {
+    let now = Config::load_core_tolerant(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut new = now.value;
+    // (those still there as lines of PaxNet are among them)
+    paxon_engine::beacons::take_lines(&mut new);
+    new.beacons = beacons;
+    let text = new.settings_toml().map_err(|e| e.to_string())?;
+    write_settings(path, &text)?;
+    read_settings(path)
 }
 
 /// Devices with other settings into the settings file `path`, by their ports; `numbers`: the

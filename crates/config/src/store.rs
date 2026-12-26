@@ -179,6 +179,8 @@ struct SettingsFile<'a> {
     my_calls: &'a [MyCall],
     texts: &'a Texts,
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    beacons: &'a [BeaconSettings],
     /// The devices without their saved connections.
     devices: Vec<DeviceSettings<'a>>,
     templates: &'a Templates,
@@ -311,6 +313,8 @@ struct WholeFile<'a> {
     my_calls: &'a [MyCall],
     texts: &'a Texts,
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    beacons: &'a [BeaconSettings],
     sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
     notifications: &'a std::collections::BTreeMap<SoundEvent, bool>,
     devices: &'a [Device],
@@ -332,6 +336,7 @@ pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
         my_calls: &c.my_calls,
         texts: &c.texts,
         remote_commands: &c.remote_commands,
+        beacons: &c.beacons,
         sounds: &c.sounds,
         notifications: &c.notifications,
         devices: &c.devices,
@@ -420,6 +425,7 @@ impl Config {
             my_calls: &self.my_calls,
             texts: &self.texts,
             remote_commands: &self.remote_commands,
+            beacons: &self.beacons,
             devices: self
                 .devices
                 .iter()

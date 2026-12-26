@@ -321,7 +321,7 @@ impl LinkLayer for FrameLayer {
     }
 
     fn ui_radio(&self, info: Option<&PortInfo>, id: &str) -> Option<Option<RadioId>> {
-        info.is_some_and(|info| info.id == id).then_some(None)
+        info.is_some_and(|info| info.id == id || info.node_id() == id).then_some(None)
     }
 
     fn begin_round(&mut self, now: Time, _out: &mut Vec<LayerEvent>) {

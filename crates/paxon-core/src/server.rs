@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use paxcore::{Command, CoreLink, Event, Subscription, Waker};
+use paxon_engine::state::Change;
 use paxon_link::clients::Keys;
 use paxon_link::transport::{Closer, HANDSHAKE, HEARTBEAT, SILENCE, Transport};
 use proto::{Hello, ToClient};
@@ -133,10 +134,10 @@ enum Msg {
     PushGone {
         token: String,
     },
-    /// The sysop `by` of the node has changed devices ([`ServerHandle::devices_changed`]).
-    DevicesChanged {
+    /// The core has changed settings ([`ServerHandle::settings_changed`]).
+    SettingsChanged {
         by: String,
-        devices: Vec<(paxcore::PortId, config::DeviceKind)>,
+        change: Change,
     },
     /// An update request for a window of this computer ([`paxon_system::upgrade::by_window`]):
     /// `reply`, whether one has it.
@@ -198,10 +199,10 @@ impl ServerHandle {
         let _ = self.tx.send(Msg::PushGone { token });
     }
 
-    /// The core runs with these settings of devices, changed by the sysop `by` of its node at
-    /// the prompt: they go into the settings file and to the clients.
-    pub fn devices_changed(&self, by: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
-        let _ = self.tx.send(Msg::DevicesChanged { by: by.to_string(), devices });
+    /// The core runs with these settings, changed by the sysop `by` of its node at the prompt or
+    /// by a client (empty): they go into the settings file and to the clients.
+    pub fn settings_changed(&self, by: &str, change: Change) {
+        let _ = self.tx.send(Msg::SettingsChanged { by: by.to_string(), change });
     }
 }
 

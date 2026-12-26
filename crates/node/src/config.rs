@@ -26,6 +26,7 @@ pub struct Config {
     /// Connects one station may have at a time, whatever its SSIDs; 0: any number.
     pub connects: u32,
     pub blocked: Vec<Rule>,
+    /// For the command `BEACONS`; the core sends them.
     pub beacons: Vec<Beacon>,
     /// Follows "PaxNet 4.0.4048 " on the same line.
     pub greeting: Vec<u8>,
@@ -84,7 +85,7 @@ impl Config {
         Some(if name == a || name == b { other().unwrap_or(name) } else { name })
     }
 
-    pub(crate) fn port(&self, port: Port) -> Option<&PortConfig> {
+    pub fn port(&self, port: Port) -> Option<&PortConfig> {
         self.ports.iter().find(|p| p.port == port)
     }
 

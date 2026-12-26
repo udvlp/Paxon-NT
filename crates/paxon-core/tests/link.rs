@@ -621,6 +621,71 @@ fn paxnet_keeps_the_core_running() {
     until("the core ended", || lock::running(&s).is_none());
 }
 
+/// The beacons are in the settings file: those of PaxNet written as lines before are taken over,
+/// one a window makes is written and goes on after a new start if it is to, and a window that
+/// writes the settings, also one of before, leaves them alone.
+#[test]
+fn the_core_keeps_the_beacons() {
+    short_linger();
+    let dir = tempfile::tempdir().unwrap();
+    let s = settings(&dir.path().join("B"), "TEST9", free_port(), free_port());
+    let mut c = config::Config::load(&s).unwrap();
+    let beacons = vec!["30 0 QST :Digi".into(), "x".into()];
+    let node = config::NodeSettings { call: "DB0ABC".into(), beacons, ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(node)));
+    c.save(&s).unwrap();
+    let _cores = Cores(vec![s.clone()]);
+    let kept = || config::Config::load(&s).unwrap().beacons;
+    let lines = || config::Config::load(&s).unwrap().running_paxnet().unwrap().beacons.clone();
+    let list = |w: &mut Window| {
+        w.link().send(Command::Snapshot { request: RequestId(1) });
+        match w.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. })) {
+            Event::Snapshot { snapshot, .. } => snapshot.beacons.unwrap(),
+            _ => unreachable!(),
+        }
+    };
+
+    let mut w = Window::open(&s);
+    assert!(w.link().keeps_beacons());
+    let digi = kept();
+    assert_eq!((digi.len(), &digi[0].text[..], &digi[0].call[..]), (1, "Digi", ""));
+    assert_eq!(lines(), ["x"]);
+    assert_eq!(list(&mut w)[0].beacon, digi[0]);
+    let own = |text: &str, restart| config::BeaconSettings {
+        call: "TEST9".into(),
+        text: text.into(),
+        restart,
+        ..Default::default()
+    };
+    // (the settings of before are a base still when only a beacon has changed)
+    let base = Some(config::revision(&w.link().core_settings().unwrap()));
+    for (text, restart) in [("stays", true), ("ends", false)] {
+        w.link().send(Command::PutBeacon { id: 0, beacon: own(text, restart) });
+    }
+    let all = [digi[0].clone(), own("stays", true), own("ends", false)];
+    until("written", || kept() == all);
+    w.wait("the change", |e| matches!(e, Event::CoreSettingsChanged { .. }));
+    // a window that knows none of them, and has a line more for PaxNet
+    let mut old = config::Config::load(&s).unwrap();
+    old.beacons.clear();
+    old.general.channels = 6;
+    if let config::DeviceKind::Node(n) = &mut old.devices[1].kind {
+        n.beacons = vec!["10 * QST :new".into()];
+    }
+    let settings = old.settings_toml().unwrap();
+    w.link().send(Command::PutCoreSettings { settings, base });
+    until("written", || kept().len() == 4);
+    assert_eq!(config::Config::load(&s).unwrap().general.channels, 6);
+    assert_eq!((&kept()[..3], &kept()[3].text[..]), (&all[..], "new"));
+    assert_eq!(lines(), ["x"]);
+    w.stop_core();
+
+    let mut w = Window::open(&s);
+    let on: Vec<bool> = list(&mut w).iter().map(|b| b.next.is_some()).collect();
+    assert_eq!(on, [true, true, false, true]);
+    w.stop_core();
+}
+
 /// A termination signal ends the core as a client would: its settings written, its lock file
 /// gone.
 #[cfg(unix)]

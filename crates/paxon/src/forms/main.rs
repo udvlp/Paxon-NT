@@ -173,7 +173,7 @@ pub mod id {
     /// Paxon 3): whether all are ready; a click opens the settings on the
     /// devices' page.
     pub const PORTS_ITEM: &str = "ports_item";
-    /// Left of the core switcher while a beacon repeats: a click opens Connection › Beacon.
+    /// Left of the core switcher while beacons repeat: a click opens Connection › Beacon.
     pub const BEACON_MARK: &str = "beacon_mark";
     pub const CHANNEL_IMAGES: &str = "channel_images";
     pub const TOOLBAR_IMAGES: &str = "toolbar_images";

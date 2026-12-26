@@ -52,7 +52,7 @@ Each `[[devices]]` is a port, and PaxNet is a device too, `type = "node"`. What 
 * **Serial ports by their names.** `ls /dev/serial/by-id` shows a name that stays the same;
   `/dev/ttyUSB0` may be another TNC after a restart. A device without a name there keeps
   `/dev/ttyACM0` or the like.
-* **Numbers of the ports.** Users, neighbours and beacons name a port by its number. Without
+* **Numbers of the ports.** Users, neighbours and the sysop name a port by its number. Without
   `port_numbers` that is its place in the file, counted from 0. Set them, as the examples do, so
   that a device added later does not shift them.
 * **Names of the ports.** `port_numbers`, `closed_ports` and the other lists of ports take a name
@@ -204,7 +204,6 @@ alone (`AXUDP10093`) means all devices on that UDP port.
 | `netrom_ports` | names of ports on which NODES broadcasts are sent and taken |
 | `nodes_minutes` | minutes between NODES broadcasts, 0 = none; default 60 |
 | `search` | ways `FIND` calls on, `"port [digipeaters]"` |
-| `beacons` | `"minutes port destination [digipeaters] :text"`; port `*` = all; variables in the text: see below |
 | `blocked` | `"[port:]pattern [connects]"`, `*` and `?` in the pattern: `"DL1ABC"` blocks the station, `"2:DL* 3"` allows three connects each on port 2 |
 | `convers` | partners of the convers, `"[port:]call [digipeaters]"` or `"host[:port]"` on the Internet (3600 without one) |
 | `shared` | ports on one transmitter, `"port port [baud]"` (1200 without one): they take turns |
@@ -225,22 +224,42 @@ highest SSID). For a FlexNet neighbour a sign at the end limits what is told:
 | `=` | its destinations are not told to others, and it is told nothing |
 | `<` | it is told nothing: PaxNet only listens |
 
-The text of a beacon may have variables; what is none stays as it is:
+### Beacons
+
+Each `[[beacons]]` is a text that PaxNet, or Paxon under a callsign of its own, sends again and
+again. It stands beside the devices, not in one:
+
+| Key | Meaning |
+|---|---|
+| `text` | the text, up to 256 characters, with variables: see below |
+| `channel` | name of the port, as `paxon-core --check` prints it; `"*"`, as without it: all |
+| `call` | callsign it is sent under; without it that of PaxNet: it rests while PaxNet does not run |
+| `destination` | destination and digipeaters; default `"BEACON"` |
+| `minutes` | how often, 1 to 1440; default 30 |
+| `active` | `false`: switched off |
+| `restart` | `false`: it is switched off when the core starts anew |
+
+What is no variable in the text stays as it is:
 
 | Variable | Meaning |
 |---|---|
 | `%T`, `%D` | time (`14:05`) and date (`2026-12-24`) of the computer |
 | `%Z` | day and time in UTC, as APRS has them (`241305z`) |
-| `%V`, `%U`, `%C` | version, how long PaxNet has been running, its callsign |
+| `%V`, `%U`, `%C` | version, how long the core has been running, the callsign of the beacon |
 | `%(name)` | the first line of the file `name` in the folder `Beacons` beside the settings file |
 | `%%` | a percent sign |
 
-So `"30 1 QST :%C, %(weather.txt)"` sends what another program writes to `Beacons/weather.txt`
+So `text = "%C, %(weather.txt)"` sends what another program writes to `Beacons/weather.txt`
 (on Linux `/var/lib/paxon/Beacons/weather.txt`, readable for the account `paxon`). While there is
 no such file, or its first line is empty, this beacon is not sent. Names consist of letters,
 digits, `-`, `_` and `.`; no other folder can be named. A beacon that is due soon (a tenth of its
 interval, half a minute at most) goes along with the next transmission on its port and so needs
 none of its own.
+
+At the prompt the sysop has the beacons of PaxNet that are switched on, one a line, as `minutes
+port destination [digipeaters] :text` (port `*` = all). Up to Paxon NT 4.0.4056 the settings had
+them so, too, in the key `beacons` of the device `node`; the core takes those lines over at its
+next start.
 
 ### `axudp`
 

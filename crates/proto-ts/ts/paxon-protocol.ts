@@ -196,12 +196,20 @@ export type Command =
 	 */
 	| { t: 'Frames'; request: RequestId; after: number | null }
 	/**
-	 * Sends a beacon, once or again and again until told otherwise, in place of the one that
-	 * repeats already. None: that one ends. One that repeats is told to all with
-	 * `Event::Beacon`. The core does not keep it: after its end no beacon goes out by
-	 * itself (from 4.0.4049, beyond protocol version 2).
+	 * For clients that know only one beacon, the one of `Event::Beacon`: sends a beacon once,
+	 * or again and again in place of that one. None: that one is switched off. Its text has no
+	 * variables (from 4.0.4049, beyond protocol version 2).
 	 */
 	| { t: 'Beacon'; beacon: Beacon | null }
+	/**
+	 * Changes the beacon with this `BeaconInfo::id`, or adds one (0). The core keeps them in
+	 * its settings and tells all with `Event::Beacons`. One that is switched on goes out at
+	 * once (as the two that follow beyond protocol version 2).
+	 */
+	| { t: 'PutBeacon'; id: number; beacon: BeaconSettings }
+	/** Sends a beacon once, now. */
+	| { t: 'SendBeacon'; beacon: BeaconSettings }
+	| { t: 'DeleteBeacon'; id: number }
 	/**
 	 * Asks what the node (PaxNet) knows and who uses it (`Event::NodeState`; from 4.0.4049,
 	 * as the two that follow beyond protocol version 2).
@@ -631,6 +639,27 @@ export interface Beacon {
 	 * 0: once.
 	 */
 	minutes: number;
+}
+
+/** A beacon: a text sent as UI frame again and again. */
+export interface BeaconSettings {
+	/**
+	 * The radio channel by its ID, with AXUDP and the name of the device (as
+	 * `NodeSettings::ports_off`); "*": every port of the sender, default
+	 */
+	channel?: string;
+	/** The callsign it is sent under; empty, default: that of PaxNet, without which it rests */
+	call?: string;
+	/** Destination and digipeaters ("BEACON DB0ABC") */
+	destination?: string;
+	/** The text with its variables (`%T`, `%(file)`, ...) */
+	text?: string;
+	/** Sent every so many minutes (`BEACON_MINUTES`), default 30 */
+	minutes?: number;
+	/** Switched on, default true */
+	active?: boolean;
+	/** Sent again after a new start of the core, default true; else it is switched off then */
+	restart?: boolean;
 }
 
 /** A file to send (`Command::SendFile`). */
@@ -1078,7 +1107,10 @@ export interface NodeSettings {
 	 * and "?" in the pattern
 	 */
 	blocked?: string[];
-	/** Beacons: `minutes port destination [digipeaters] :text`, port "*" = all */
+	/**
+	 * Beacons as they were written before `Config::beacons`, which the core puts them into:
+	 * `minutes port destination [digipeaters] :text`, port "*" = all
+	 */
 	beacons?: string[];
 	/** Greeting, on the same line after "PaxNet" and the version */
 	greeting?: string;
@@ -1461,10 +1493,16 @@ export type Event =
 	 */
 	| { t: 'Frames'; request: RequestId; last: number; frames: RecordedFrame[] }
 	/**
-	 * The beacon that repeats has been started or has gone out, or waits for its radio channel;
-	 * None: it has been ended (from 4.0.4049, beyond protocol version 2).
+	 * For clients that know only one beacon: the first one of the program that repeats has been
+	 * started or has gone out, or waits for its radio channel; None: it has been ended (from
+	 * 4.0.4049, beyond protocol version 2).
 	 */
 	| { t: 'Beacon'; state: BeaconState | null }
+	/**
+	 * The beacons, in the order of the list: one has changed, has gone out or waits (beyond
+	 * protocol version 2).
+	 */
+	| { t: 'Beacons'; beacons: BeaconInfo[] }
 	/**
 	 * Answer to `Command::NodeState`; without a node one without a call (from 4.0.4049,
 	 * beyond protocol version 2).
@@ -1837,6 +1875,26 @@ export interface BeaconState {
 	sent: number;
 }
 
+/** A beacon of the core as it runs (`Event::Beacons`). */
+export interface BeaconInfo {
+	/** Names it in `Command::PutBeacon` while the core runs. */
+	id: number;
+	beacon: BeaconSettings;
+	/** The seconds until it goes out next, when this was told; None: it is switched off. */
+	next: number | null;
+	/** The seconds since it went out last; None: not yet since the start of the core. */
+	last: number | null;
+	/**
+	 * It is due, but its radio channel is not ready, or PaxNet does not run: it goes out once
+	 * that has changed.
+	 */
+	waiting: boolean;
+	/** It was not sent the last time: this file it names was not there. */
+	missing: string | null;
+	/** How often it went out since the core was started. */
+	sent: number;
+}
+
 /** What the node (PaxNet) knows and who uses it (`Event::NodeState`). */
 export interface NodeState {
 	/** The call it names itself with; empty: it does not run. */
@@ -2012,7 +2070,12 @@ export interface Snapshot {
 	 * start: for a client that comes later (None: a core before 4.0.4036).
 	 */
 	stations?: Station[] | null;
-	/** The beacon that repeats (`Event::Beacon`); None: none, or an older core. */
+	/** The beacons (`Event::Beacons`); None: a core that knows only one. */
+	beacons?: BeaconInfo[] | null;
+	/**
+	 * The first beacon that repeats, for clients that know only one
+	 * (`Event::Beacon`); None: none, or an older core.
+	 */
 	beacon?: BeaconState | null;
 }
 

@@ -202,6 +202,11 @@ pub trait CoreLink {
     fn sends_beacon(&self) -> bool {
         true
     }
+    /// Whether the core has a list of beacons: one of before sends only one, which it does not
+    /// keep ([`Command::PutBeacon`]).
+    fn keeps_beacons(&self) -> bool {
+        true
+    }
     /// The connection to a core in another process; None: the core runs in this process.
     fn link_state(&self) -> Option<LinkState> {
         None

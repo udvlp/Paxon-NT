@@ -12,7 +12,7 @@ use stationdb::StationDatabase;
 
 use crate::ext::AppExtensions;
 use crate::ports::Devices;
-use crate::state::{DevicesChanged, ExtSettings, Shared};
+use crate::state::{Changes, ExtSettings, Shared};
 
 /// What a core starts with besides the waker of the window thread.
 pub struct CoreParts {
@@ -24,21 +24,23 @@ pub struct CoreParts {
     pub ext: ExtSettings,
     /// Where the core keeps the journals of the consoles; None: in memory only.
     pub journals: Option<JournalFolder>,
+    /// The beacons of the settings.
+    pub beacons: Vec<config::BeaconSettings>,
     /// The file with the state of the node (PaxNet) between two runs; None: it is not kept.
     pub node_state: Option<PathBuf>,
 }
 
 /// Starts the core in a thread of this process: the program's extensions on the station
 /// database, the devices of this computer. `attended`: whether a window is connected
-/// (`server::Server::attended`); `changes`: takes what the node's sysop changes.
+/// (`server::Server::attended`); `changes`: takes what changes of the settings.
 pub fn in_process(
     parts: CoreParts,
     attended: Arc<AtomicBool>,
-    changes: DevicesChanged,
+    changes: Changes,
     wake: Waker,
 ) -> Box<dyn CoreLink> {
     let shared = Shared::new(parts.db, parts.ext).with_attended(attended).with_changes(changes);
-    let shared = Arc::new(shared.with_node_state(parts.node_state));
+    let shared = Arc::new(shared.with_node_state(parts.node_state).with_beacons(parts.beacons));
     let ext = Arc::new(AppExtensions::new(shared));
     Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake), parts.journals))
 }

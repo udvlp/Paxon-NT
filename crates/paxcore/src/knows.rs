@@ -87,6 +87,9 @@ impl Command {
         "NodeReconnect",
         "SerialPorts",
         "TestSignal",
+        "PutBeacon",
+        "SendBeacon",
+        "DeleteBeacon",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -150,6 +153,9 @@ impl Command {
             Command::NodeReconnect { .. } => "NodeReconnect",
             Command::SerialPorts { .. } => "SerialPorts",
             Command::TestSignal { .. } => "TestSignal",
+            Command::PutBeacon { .. } => "PutBeacon",
+            Command::SendBeacon { .. } => "SendBeacon",
+            Command::DeleteBeacon { .. } => "DeleteBeacon",
         }
     }
 
@@ -179,6 +185,7 @@ impl Event {
         "CorrectionFile",
         "NodeState",
         "SerialPorts",
+        "Beacons",
     ];
 
     /// The event's tag, as it goes over the wire (`t`).
@@ -236,6 +243,7 @@ impl Event {
             Event::CorrectionFile { .. } => "CorrectionFile",
             Event::NodeState { .. } => "NodeState",
             Event::SerialPorts { .. } => "SerialPorts",
+            Event::Beacons { .. } => "Beacons",
         }
     }
 

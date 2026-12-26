@@ -30,6 +30,9 @@ pub struct Config {
     pub texts: Texts,
     /// Remote command name (lower case) -> allowed
     pub remote_commands: BTreeMap<String, bool>,
+    /// The beacons, those of PaxNet among them. The core changes them
+    /// (`paxcore::Command::PutBeacon`), no window writes them with the other settings
+    pub beacons: Vec<BeaconSettings>,
     /// The sounds of the events (in the file by [`SoundEvent::name`])
     pub sounds: BTreeMap<SoundEvent, Sound>,
     /// The events the system shows a notification of while the program is not in front
@@ -1075,7 +1078,8 @@ pub struct NodeSettings {
     /// Stations that may not connect, or only so often: `[port:]pattern [connects]`, with "*"
     /// and "?" in the pattern
     pub blocked: Vec<String>,
-    /// Beacons: `minutes port destination [digipeaters] :text`, port "*" = all
+    /// Beacons as they were written before [`Config::beacons`], which the core puts them into:
+    /// `minutes port destination [digipeaters] :text`, port "*" = all
     pub beacons: Vec<String>,
     /// Greeting, on the same line after "PaxNet" and the version
     pub greeting: String,
@@ -1739,6 +1743,60 @@ impl Sending {
     }
 }
 
+/// Beacons at most.
+pub const MAX_BEACONS: usize = 200;
+/// The time between two transmissions of a beacon (min).
+pub const BEACON_MINUTES: (u32, u32) = (1, 1440);
+
+/// A beacon: a text sent as UI frame again and again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct BeaconSettings {
+    /// The radio channel by its ID, with AXUDP and the name of the device (as
+    /// [`NodeSettings::ports_off`]); "*": every port of the sender, default
+    pub channel: String,
+    /// The callsign it is sent under; empty, default: that of PaxNet, without which it rests
+    pub call: String,
+    /// Destination and digipeaters ("BEACON DB0ABC")
+    pub destination: String,
+    /// The text with its variables (`%T`, `%(file)`, ...)
+    pub text: String,
+    /// Sent every so many minutes ([`BEACON_MINUTES`]), default 30
+    pub minutes: u32,
+    /// Switched on, default true
+    pub active: bool,
+    /// Sent again after a new start of the core, default true; else it is switched off then
+    pub restart: bool,
+}
+
+impl BeaconSettings {
+    /// The channel that means every port.
+    pub const ALL: &str = "*";
+
+    pub fn normalize(&mut self) {
+        for word in [&mut self.channel, &mut self.call, &mut self.destination] {
+            *word = word.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
+        self.call.make_ascii_uppercase();
+        self.destination.make_ascii_uppercase();
+        self.minutes = self.minutes.clamp(BEACON_MINUTES.0, BEACON_MINUTES.1);
+    }
+}
+
+impl Default for BeaconSettings {
+    fn default() -> Self {
+        BeaconSettings {
+            channel: BeaconSettings::ALL.into(),
+            call: String::new(),
+            destination: "BEACON".into(),
+            text: String::new(),
+            minutes: 30,
+            active: true,
+            restart: true,
+        }
+    }
+}
+
 /// The entries of the beacon dialog.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1752,6 +1810,9 @@ pub struct Beacon {
     /// Between two of them, if it repeats
     pub minutes: u32,
     pub repeat: bool,
+    /// [`BeaconSettings::restart`]
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub restart: bool,
     /// An APRS position report, not the text
     pub aprs: bool,
     /// Its destination, with its digipeaters
@@ -1772,6 +1833,7 @@ impl Default for Beacon {
             text: String::new(),
             minutes: 10,
             repeat: false,
+            restart: false,
             aprs: false,
             aprs_destination: String::new(),
             place: String::new(),
@@ -1871,6 +1933,7 @@ impl Default for Config {
             my_calls: Vec::new(),
             texts: Texts::default(),
             remote_commands: default_remote_commands(),
+            beacons: Vec::new(),
             sounds: default_sounds(),
             notifications: default_notifications(),
             devices: Vec::new(),
@@ -1914,6 +1977,8 @@ impl Config {
             d.kind.normalize();
         }
         number_soundmodems(self.devices.iter_mut().map(|d| &mut d.kind));
+        self.beacons.iter_mut().for_each(BeaconSettings::normalize);
+        self.beacons.truncate(MAX_BEACONS);
         self.display.custom_colors.truncate(MAX_CUSTOM_COLORS);
         let w = &mut self.run.windows.main;
         w.input_height = w.input_height.max(0);

@@ -1,5 +1,5 @@
 //! The settings of PaxNet, the node (Tools › PaxNet): whether it runs, its callsign, the channels it works on and what it does
-//! on each, its neighbours, NET/ROM and FlexNet, its texts, beacons and the stations that may
+//! on each, its neighbours, NET/ROM and FlexNet, its texts and the stations that may
 //! not connect.
 
 use super::dsl::{B, cancel, check, ctl, edit, group, label, tab_page, tabs, window};
@@ -75,10 +75,6 @@ pub mod id {
     pub const NEWS: &str = "news";
     pub const HELP_LABEL: &str = "help_label";
     pub const HELP: &str = "help";
-    pub const BEACONS_PAGE: &str = "beacons_page";
-    pub const BEACONS_LABEL: &str = "beacons_label";
-    pub const BEACONS: &str = "beacons";
-    pub const BEACONS_HINT: &str = "beacons_hint";
     pub const BLOCKED_PAGE: &str = "blocked_page";
     pub const BLOCKED_LABEL: &str = "blocked_label";
     pub const BLOCKED: &str = "blocked";
@@ -250,11 +246,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 hint(id::CONVERS_LINKS_HINT, t::CONVERS_LINKS_HINT).at(12, 303, WIDTH, 60),
             ]),
             tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).children(texts.into_iter().flatten()),
-            tab_page(id::BEACONS_PAGE, tr(t::BEACONS_PAGE)).children([
-                head(id::BEACONS_LABEL, t::BEACONS_LABEL, id::BEACONS).at(12, 12, WIDTH, 13),
-                memo(id::BEACONS).at(12, 31, WIDTH, 230).tab(0),
-                hint(id::BEACONS_HINT, t::BEACONS_HINT).at(12, 271, WIDTH, 92),
-            ]),
             tab_page(id::BLOCKED_PAGE, tr(t::BLOCKED_PAGE)).children([
                 head(id::BLOCKED_LABEL, t::BLOCKED_LABEL, id::BLOCKED).at(12, 12, WIDTH, 13),
                 memo(id::BLOCKED).at(12, 31, WIDTH, 262).tab(0),

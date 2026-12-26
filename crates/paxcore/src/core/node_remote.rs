@@ -10,9 +10,7 @@ use std::collections::BTreeMap;
 use ax25::Callsign;
 use config::{DeviceKind, NODE_HORIZON, NODE_MAX_ALIAS, NODE_MAX_LINES, NODE_MAX_PORT};
 use config::{NODE_MAX_TEXT, NodeSettings};
-use node::{
-    Beacon, Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, Rule, Text, Way,
-};
+use node::{Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, Rule, Text, Way};
 
 use super::transmitter::Shared;
 use super::{Core, Layer};
@@ -50,10 +48,10 @@ pub(super) struct Sysop {
 }
 
 /// A port as its number names it.
-struct Numbered {
+pub(super) struct Numbered {
     port: PortId,
-    number: u32,
-    info: PortInfo,
+    pub(super) number: u32,
+    pub(super) info: PortInfo,
 }
 
 impl Core {
@@ -70,7 +68,7 @@ impl Core {
     }
 
     /// The frame ports the node could work on, also those it does not.
-    fn numbered(&self) -> Vec<Numbered> {
+    pub(super) fn numbered(&self) -> Vec<Numbered> {
         let port = |p: &super::PortEntry| {
             let info = p.info.clone().filter(|_| matches!(p.layer, Layer::Frame(_)))?;
             Some(Numbered { port: p.no, number: self.device_number(p.no), info })
@@ -87,12 +85,20 @@ impl Core {
         let s = h.settings();
         match change {
             Change::ShowModes(port) => return self.modes_text(&ports, *port),
+            Change::Read(Text::Beacons) => return Ok(shown(self.read_beacons())),
             Change::Read(text) => return Ok(read(s, *text)),
             Change::ShowItems => return Ok(items_text(s)),
             Change::Keep => return self.keep(who),
             Change::TxDelay { port, delay } => {
                 let p = by_number(&ports, *port)?.port;
                 return self.set_tx_delay(who, p, *delay);
+            }
+            // (they are none of the settings of the node)
+            Change::Write { text: Text::Beacons, lines } => {
+                let lines = lines_of(&written(lines));
+                self.write_beacons(&who.peer.to_string(), &lines)?;
+                self.log_change(who, change, false);
+                return Ok(answer(false));
             }
             _ => {}
         }
@@ -500,14 +506,15 @@ fn items_text(s: &NodeSettings) -> String {
 /// A list of the settings, a line for each entry, and whether a line is one.
 type Lines<'a> = (&'a mut Vec<String>, fn(&str) -> bool);
 
-/// The text, or the list, of the settings.
+/// The text, or the list, of the settings of the node (the beacons are the core's,
+/// [`Core::write_beacons`]).
 fn text_of(s: &mut NodeSettings, text: Text) -> Result<&mut String, Lines<'_>> {
     match text {
         Text::News => Ok(&mut s.news),
         Text::Greeting => Ok(&mut s.greeting),
         Text::Help => Ok(&mut s.help),
         Text::Info => Ok(&mut s.info),
-        Text::Beacons => Err((&mut s.beacons, |l| Beacon::parse(&text::encode(l)).is_some())),
+        Text::Beacons => Err((&mut s.beacons, |_| false)),
         Text::Convers => Err((&mut s.convers, |l| ConversLink::parse(l).is_some())),
         Text::Search => Err((&mut s.search, |l| Way::parse(l).is_some())),
         Text::Shared => Err((&mut s.shared, |l| Shared::parse(l).is_some())),
@@ -517,17 +524,28 @@ fn text_of(s: &mut NodeSettings, text: Text) -> Result<&mut String, Lines<'_>> {
 
 fn read(s: &NodeSettings, text: Text) -> String {
     let mut s = s.clone();
-    let shown = match text_of(&mut s, text) {
+    shown(match text_of(&mut s, text) {
         Ok(text) => text.clone(),
         Err((lines, _)) => lines.join("\n"),
-    };
-    if shown.trim().is_empty() { "*** no text".into() } else { shown }
+    })
+}
+
+fn shown(text: String) -> String {
+    if text.trim().is_empty() { "*** no text".into() } else { text }
+}
+
+/// A text the sysop has written; what is not for a terminal stays out.
+fn written(new: &[u8]) -> String {
+    let new = text::decode_for_console(new);
+    new.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect()
+}
+
+fn lines_of(text: &str) -> Vec<String> {
+    text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
 }
 
 fn write(s: &mut NodeSettings, text: Text, new: &[u8]) -> Result<(), String> {
-    // (what is not for a terminal stays out)
-    let new = text::decode_for_console(new);
-    let new: String = new.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect();
+    let new = written(new);
     match text_of(s, text) {
         Ok(text) => {
             let new = new.trim_end();
@@ -537,8 +555,7 @@ fn write(s: &mut NodeSettings, text: Text, new: &[u8]) -> Result<(), String> {
             *text = new.to_string();
         }
         Err((lines, fits)) => {
-            let new: Vec<String> =
-                new.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            let new = lines_of(&new);
             if let Some(bad) = new.iter().find(|l| !fits(l)) {
                 return Err(format!("nothing changed, not understood: {bad}"));
             }

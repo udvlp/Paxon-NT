@@ -189,7 +189,6 @@ impl Node {
             }
             Action::Dial { .. }
             | Action::SendFrame { .. }
-            | Action::SendBeacon { .. }
             | Action::Compression { .. }
             | Action::Login { .. }
             | Action::Change { .. } => {}

@@ -190,8 +190,29 @@ fn paxnet_beside_the_open_settings() {
         state(&mut r, port, paxcore::DeviceStatus::Ready);
     }
     ports(&r);
+    let beacon = |channel: &str| config::BeaconSettings {
+        channel: channel.into(),
+        text: "x".into(),
+        ..config::BeaconSettings::default()
+    };
+    let of = |id, channel| paxcore::BeaconInfo {
+        id,
+        beacon: beacon(channel),
+        next: Some(60),
+        ..Default::default()
+    };
+    let beacons = vec![of(1, "AXUDP10094 Ost"), of(2, "AXUDP10093 Nord")];
+    r.core(CoreEvent::Beacons { beacons });
+    r.core.take_sent();
     r.press(s, settings::APPLY);
     assert_eq!(node_of(&r).0.closed_ports, ["AXUDP10093 West"]);
+    // a beacon on it as well
+    let commands = r.core.take_sent();
+    let puts: Vec<_> = commands.iter().filter(|c| matches!(c, Command::PutBeacon { .. })).collect();
+    assert_eq!(puts, [&Command::PutBeacon { id: 2, beacon: beacon("AXUDP10093 West") }]);
+    for c in commands {
+        paxcore::CoreLink::send(&r.core, c);
+    }
     assert_eq!(r.app.config.devices.len(), 3);
     assert!(ports(&r).contains(&"+2".to_string()));
 

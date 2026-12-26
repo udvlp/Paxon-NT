@@ -149,6 +149,7 @@ impl App {
             s.d.take_node(&page);
         }
         self.send_settings();
+        self.beacons_may_rest(cx);
         // View › PaxNet Status comes and goes with it
         if let Some(id) = cx.find(main_win::FORM)
             && let Some(root) = cx.get(id)
@@ -160,6 +161,7 @@ impl App {
     /// The devices of the settings have changed: the open window shows their channels as they
     /// are now, with what is chosen for them in it.
     pub(super) fn node_devices_changed(&mut self, cx: &mut Context) {
+        self.beacons_may_rest(cx);
         let Some((id, _)) = self.dialogs.find_mut::<NodeWindow>() else { return };
         let page = self.device_page();
         let fonts = cx.fonts();

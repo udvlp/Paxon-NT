@@ -53,9 +53,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Frames nur einmal, fehlende gekennzeichnet; es beginnt mit dem, was vor dem Öffnen des
   Fensters gehört wurde
 * Verbindung › Bake sendet einen Text als UI-Paket, auch über Digipeater, einmal oder alle 1 bis
-  1440 Minuten. Eine Bake, die wiederholt wird, ist rechts in der Menüzeile zu sehen; sie endet
-  mit dem Core und beginnt nie von selbst wieder. Als APRS-Position nimmt sie einen Locator oder
-  Koordinaten, ein Symbol und einen Kommentar und zeigt, was gesendet wird
+  1440 Minuten, auf Wunsch mit Uhrzeit, Version oder der ersten Zeile einer Datei darin. Als
+  APRS-Position nimmt sie einen Locator oder Koordinaten, ein Symbol und einen Kommentar und
+  zeigt, was gesendet wird. Solange Baken wiederholt werden, ist rechts in der Menüzeile ihr
+  Zeichen zu sehen, und Verbindung › Bake öffnet ihre Liste, in der sie ein- und ausgeschaltet
+  und geändert werden. Nach einem Neustart des Cores laufen nur die weiter, für die du es
+  gewählt hast
 * Eine eigene Begrüßung für die Zeit, in der kein Fenster (und kein Paxon Remote) mit dem Core
   verbunden ist: Einstellungen › Texte, „Begrüßung (abwesend)“, auch je Station. Bleibt sie leer,
   geht die normale Begrüßung hinaus
@@ -205,9 +208,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
   hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, SRP, IPKISS, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
-  weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken (mit Uhrzeit,
-  Version oder der ersten Zeile einer Datei im Text) und eine
-  Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
+  weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken unter
+  seinem Rufzeichen (Verbindung › Bake) und eine Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
   Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
   deren Rufzeichen erreichen; auf Funk läuft er mit Links zu FlexNet und (X)NET, über AXUDP
   ausprobiert ist er mit (X)NET 1.39, LinBPQ und FlexNet32. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,

@@ -430,7 +430,7 @@ impl Hub {
                     p.gone(&token);
                 }
             }
-            Msg::DevicesChanged { by, devices } => self.devices_changed(by, devices),
+            Msg::SettingsChanged { by, change } => self.settings_changed(by, change),
             Msg::UpdateProgram { version, by, reply } => {
                 let _ = reply.send(self.update_program(version, by));
             }

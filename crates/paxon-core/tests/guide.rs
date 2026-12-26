@@ -100,7 +100,9 @@ fn the_tables_have_every_key() {
             let written = toml::Table::try_from(&d).unwrap();
             let name = written["type"].as_str().unwrap();
             let named = tables.get(name).unwrap_or_else(|| panic!("{g}: no table for {name}"));
-            for key in written.keys().filter(|k| *k != "type") {
+            // (the beacons of PaxNet stood there before; the text says so)
+            let old = |k: &str| name == "node" && k == "beacons";
+            for key in written.keys().filter(|k| *k != "type" && !old(k)) {
                 assert!(named.contains(key), "{g}: {name} has no {key}");
             }
         }
@@ -111,6 +113,25 @@ fn the_tables_have_every_key() {
             assert_eq!(config::unknown_keys(&text).unwrap(), Vec::<String>::new(), "{g}: {name}");
         }
         assert_eq!(tables.len(), 12, "{g}");
+    }
+}
+
+#[test]
+fn the_table_of_the_beacons_has_every_key() {
+    let beacon = config::BeaconSettings { call: "DG1FAZ".into(), ..Default::default() };
+    let written = toml::Table::try_from(&beacon).unwrap();
+    let keys: BTreeSet<&str> = written.keys().map(String::as_str).collect();
+    for g in GUIDES {
+        let text = guide(g);
+        let (_, part) = text
+            .split_once("Each `[[beacons]]`")
+            .or(text.split_once("Jedes `[[beacons]]`"))
+            .unwrap();
+        let rows =
+            part.lines().skip_while(|l| !l.starts_with('|')).take_while(|l| l.starts_with('|'));
+        let named: BTreeSet<&str> =
+            rows.filter_map(|l| l.strip_prefix("| `")?.split('`').next()).collect();
+        assert_eq!(named, keys, "{g}");
     }
 }
 

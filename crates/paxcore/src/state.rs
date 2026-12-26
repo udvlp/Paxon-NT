@@ -30,7 +30,11 @@ pub struct Snapshot {
     /// start: for a client that comes later (None: a core before 4.0.4036).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stations: Option<Vec<crate::Station>>,
-    /// The beacon that repeats ([`crate::Event::Beacon`]); None: none, or an older core.
+    /// The beacons ([`crate::Event::Beacons`]); None: a core that knows only one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub beacons: Option<Vec<crate::BeaconInfo>>,
+    /// The first beacon that repeats, for clients that know only one
+    /// ([`crate::Event::Beacon`]); None: none, or an older core.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beacon: Option<crate::BeaconState>,
 }

@@ -50,9 +50,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   others: the text of both stations in order, frames sent again only once, missing ones marked;
   it begins with what was heard before the window opened
 * Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 1 to
-  1440 minutes. A beacon that repeats is shown at the right of the menu bar; it ends with the
-  core and never starts again by itself. As APRS position it takes a locator or coordinates,
-  a symbol and a comment, and shows what goes out
+  1440 minutes, with the time, the version or the first line of a file in it if you like. As
+  APRS position it takes a locator or coordinates, a symbol and a comment, and shows what goes
+  out. While beacons repeat, their mark is at the right of the menu bar, and Connection › Beacon
+  opens their list, where they are switched on and off and changed. After a new start of the
+  core only those go on for which you have chosen it
 * A greeting of its own for the time when no window (and no Paxon Remote) is connected to the
   core: Settings › Texts, "Connect text (away)", also per station. Left empty, the usual connect
   text is sent
@@ -188,8 +190,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one
   radio channel to another (AXUDP, AXIP, KISS, 6PACK, SRP, IPKISS, AGWPE, Direwolf, soundmodem and the like, not
   hostmode and FlexNet); at its prompt they connect onwards and ask for the stations heard, the
-  users and your texts. Beacons (with the time, the version or the first line of a file in their
-  text) and a list of blocked stations belong to it. With other nodes it
+  users and your texts. Beacons under its callsign (Connection › Beacon) and a list of blocked
+  stations belong to it. With other nodes it
   speaks FlexNet (link times, destinations, search for the way, header compression) and NET/ROM
   (NODES broadcasts, INP3), so that stations reach far destinations by their callsign alone; it
   runs on the air with links to FlexNet and (X)NET, and was tried with (X)NET 1.39, LinBPQ and

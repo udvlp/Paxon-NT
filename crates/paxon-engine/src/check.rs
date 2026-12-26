@@ -91,27 +91,61 @@ pub fn check_file(path: &Path) -> Result<(Config, Vec<String>), String> {
     Ok((loaded.value, found))
 }
 
-/// The files PaxNet's beacons quote that cannot be read now; `data`: the folder of the settings.
+/// The files the beacons quote that cannot be read now; `data`: the folder of the settings.
 fn beacon_files(c: &Config, data: &Path) -> Vec<String> {
-    let nodes = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
-    let Some((i, node)) = nodes
-        .filter_map(|(i, d)| match &d.kind {
-            DeviceKind::Node(n) => Some((i, n)),
-            _ => None,
-        })
-        .next()
-    else {
-        return Vec::new();
-    };
-    let files =
-        node.beacons.iter().flat_map(|l| paxcore::beacon_files(l).into_iter().map(move |f| (l, f)));
-    files
-        .filter_map(|(line, f)| {
+    let mut found = Vec::new();
+    let mut look = |at: String, text: &str| {
+        for f in paxcore::beacon_files(text).unwrap_or_default() {
             let path = crate::beacons::path(data, &f);
-            let e = crate::beacons::first_line(&path).err()?;
-            Some(format!("devices[{}].beacons: \"{line}\": {}: {e}", i + 1, path.display()))
-        })
-        .collect()
+            if let Err(e) = crate::beacons::first_line(&path) {
+                found.push(format!("{at}: {}: {e}", path.display()));
+            }
+        }
+    };
+    for (i, d) in c.devices.iter().enumerate().filter(|(_, d)| !d.disabled) {
+        let DeviceKind::Node(n) = &d.kind else { continue };
+        for l in &n.beacons {
+            let text = l.split_once(':').map_or("", |l| l.1);
+            look(format!("devices[{}].beacons: \"{l}\"", i + 1), text);
+        }
+    }
+    for (i, b) in c.beacons.iter().enumerate().filter(|(_, b)| b.active) {
+        look(format!("beacons[{}].text", i + 1), &b.text);
+    }
+    found
+}
+
+/// What is wrong with the beacons that are switched on.
+fn check_beacons(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
+    // (the radio channels of these are known only while they run)
+    let link =
+        |d: &Device| device_spec(&d.kind).is_none() && !matches!(d.kind, DeviceKind::Node(_));
+    let links = c.devices.iter().any(|d| !d.disabled && link(d));
+    for (i, b) in c.beacons.iter().enumerate().filter(|(_, b)| b.active) {
+        let at = format!("beacons[{}]", i + 1);
+        let of_node = b.call.is_empty();
+        if of_node && !c.runs_paxnet() {
+            found.push(format!("{at}.call: empty, the one of PaxNet, which does not run"));
+        } else if !of_node && paxtypes::Callsign::parse(&b.call).is_none() {
+            found.push(format!("{at}.call: \"{}\" is no callsign", b.call));
+        }
+        if ax25::parse_path(&b.destination).is_none() {
+            let text = "is no callsign with digipeaters";
+            found.push(format!("{at}.destination: \"{}\" {text}", b.destination));
+        }
+        let names = |p: &PortLine| {
+            p.on && p.info.as_ref().is_some_and(|i| i.is_in(std::slice::from_ref(&b.channel)))
+        };
+        let there = b.channel == config::BeaconSettings::ALL || ports.iter().any(names);
+        if !there && (of_node || !links) {
+            found.push(format!("{at}.channel: no port has the name \"{}\"", b.channel));
+        }
+        if b.text.trim().is_empty() {
+            found.push(format!("{at}.text: empty"));
+        } else if let Err(name) = paxcore::beacon_files(&b.text) {
+            found.push(format!("{at}.text: \"{name}\" is no name of a file for beacons"));
+        }
+    }
 }
 
 /// What is wrong with the settings, each in one line.
@@ -134,6 +168,7 @@ pub fn check(c: &Config) -> Vec<String> {
             found.push(format!("devices[{}].host: empty", i + 1));
         }
     }
+    check_beacons(c, &ports, &mut found);
     let nodes = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
     let mut nodes = nodes.filter_map(|(i, d)| match &d.kind {
         DeviceKind::Node(n) => Some((format!("devices[{}]", i + 1), n)),
@@ -393,5 +428,34 @@ mod tests {
         std::fs::create_dir(dir.path().join("Beacons")).unwrap();
         std::fs::write(crate::beacons::path(dir.path(), "wx.txt"), "7 °C\n").unwrap();
         assert_eq!(found().len(), 1, "{:?}", found());
+        let quotes = |file: &str| {
+            format!("version = 1\n[[beacons]]\ncall = \"DG1FAZ\"\ntext = \"%({file})\"\n")
+        };
+        for (file, wrong) in [("wx.txt", 0), ("none", 1), ("../x", 1)] {
+            std::fs::write(dir.path().join("paxon.toml"), quotes(file)).unwrap();
+            assert_eq!(found().len(), wrong, "{file}: {:?}", found());
+        }
+    }
+
+    #[test]
+    fn beacons() {
+        let of = |beacon: &str| {
+            let text = format!("{GOOD}\n[[beacons]]\ntext = \"x\"\n{beacon}\n");
+            checked(&text).1
+        };
+        for good in [
+            "",
+            "call = \"DG1FAZ-1\"\nchannel = \"AXUDP10093\"",
+            "channel = \"AXUDP10093 DB0ABC\"\ndestination = \"QST DB0ABC\"",
+            "active = false\ncall = \"?\"",
+        ] {
+            assert!(of(good).is_empty(), "{good}: {:?}", of(good));
+        }
+        for wrong in ["call = \"DG1FAZ-77\"", "channel = \"KISSCOM9\"", "destination = \"\""] {
+            assert_eq!(of(wrong).len(), 1, "{wrong}: {:?}", of(wrong));
+        }
+        let alone = "version = 1\n[[beacons]]\ntext = \"\"\nminute = 5\n";
+        let found = checked(alone).1;
+        assert_eq!(found.len(), 3, "{found:?}");
     }
 }

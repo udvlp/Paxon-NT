@@ -776,6 +776,11 @@ impl CoreLink for RemoteLink {
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 
+    fn keeps_beacons(&self) -> bool {
+        let command = Command::DeleteBeacon { id: 0 };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn link_state(&self) -> Option<LinkState> {
         Some(self.shared.inbox().state.clone())
     }

@@ -187,10 +187,18 @@ impl ConnectionList {
     }
 }
 
-/// Takes the devices whose settings the sysop of the node, a callsign, has changed at its
-/// prompt, by their ports (`server::ServerHandle::devices_changed`).
-pub type DevicesChanged =
-    Box<dyn Fn(&str, Vec<(paxcore::PortId, config::DeviceKind)>) + Send + Sync>;
+/// What has changed of the settings while the core runs, to be written.
+#[derive(Debug)]
+pub enum Change {
+    /// The sysop of the node has given devices other settings, by their ports.
+    Devices(Vec<(paxcore::PortId, config::DeviceKind)>),
+    /// The beacons are these.
+    Beacons(Vec<config::BeaconSettings>),
+}
+
+/// Takes what has changed and who did it: the sysop of the node (a callsign) at its prompt, or a
+/// client (empty; `server::ServerHandle::settings_changed`).
+pub type Changes = Box<dyn Fn(&str, Change) + Send + Sync>;
 
 /// What the hooks and the program share.
 ///
@@ -213,8 +221,10 @@ pub struct Shared {
     last_input: Mutex<Option<Instant>>,
     /// Whether a window is connected to the core.
     attended: Arc<AtomicBool>,
-    /// Where devices changed by the node's sysop go to be written.
-    changes: Option<DevicesChanged>,
+    /// Where changes of the settings go to be written.
+    changes: Option<Changes>,
+    /// The beacons at the start.
+    beacons: Vec<config::BeaconSettings>,
     /// The file with the state of the node between two runs; None: it is not kept.
     node_state: Option<PathBuf>,
 }
@@ -230,6 +240,7 @@ impl Shared {
             last_input: Mutex::new(None),
             attended: Arc::new(AtomicBool::new(true)),
             changes: None,
+            beacons: Vec::new(),
             node_state: None,
         }
     }
@@ -272,9 +283,18 @@ impl Shared {
         Shared { attended, ..self }
     }
 
-    /// What the sysop of the node changes from afar goes to `changes`; without it, nowhere.
-    pub fn with_changes(self, changes: DevicesChanged) -> Shared {
+    /// What changes of the settings goes to `changes`; without it, nowhere.
+    pub fn with_changes(self, changes: Changes) -> Shared {
         Shared { changes: Some(changes), ..self }
+    }
+
+    /// The beacons of the settings.
+    pub fn with_beacons(self, beacons: Vec<config::BeaconSettings>) -> Shared {
+        Shared { beacons, ..self }
+    }
+
+    pub fn beacons(&self) -> &[config::BeaconSettings] {
+        &self.beacons
     }
 
     /// The state of the node is kept in this file.
@@ -301,10 +321,10 @@ impl Shared {
         self.attended.load(Ordering::Relaxed)
     }
 
-    /// Hands on what the node's sysop `call` has changed.
-    pub fn devices_changed(&self, call: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
+    /// Hands on what has changed; `call`: the sysop who did it, empty for a client.
+    pub fn changed(&self, call: &str, change: Change) {
         if let Some(changes) = &self.changes {
-            changes(call, devices);
+            changes(call, change);
         }
     }
 

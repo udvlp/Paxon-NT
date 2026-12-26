@@ -21,6 +21,8 @@ pub(super) struct FakeCore {
     /// Set: a core of before, without the frames for a recording, a filter of the monitor
     /// and the kinds of device added later.
     pub(super) old: Arc<std::sync::atomic::AtomicBool>,
+    /// Set: a core that knows only one beacon.
+    pub(super) one_beacon: Arc<std::sync::atomic::AtomicBool>,
     /// How often the window asked the link to try again now.
     pub(super) tried: Arc<std::sync::atomic::AtomicUsize>,
 }
@@ -96,6 +98,10 @@ impl CoreLink for FakeCore {
 
     fn sends_beacon(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn keeps_beacons(&self) -> bool {
+        self.sends_beacon() && !self.one_beacon.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn separate(&self) -> bool {

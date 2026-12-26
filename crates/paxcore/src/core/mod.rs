@@ -38,7 +38,7 @@ mod thread;
 mod transmitter;
 
 pub use node::NODE_RADIO_ID;
-pub use node_lines::{NodeLine, beacon_files, node_lines};
+pub use node_lines::{NodeLine, beacon_of_line, node_lines};
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -349,7 +349,7 @@ pub(crate) struct Core {
     /// their stations there.
     signals: Vec<(PortId, HeardFrame)>,
     recent: RecentFrames,
-    beacon: Option<beacon::Running>,
+    beacons: beacon::Beacons,
     /// The node on the frame ports, if there is one.
     node: Option<node::NodeHost>,
     /// The devices as they run, but for the node: as [`Command::AddPort`] named them, with what
@@ -383,6 +383,7 @@ impl Core {
         let journals = (0..=n).map(|_| Journal::new(settings.console_rows)).collect();
         let heard = HeardList::new(now);
         ext.heard_list(heard.clone());
+        let beacons = beacon::Beacons::new(ext.kept_beacons(), now.at);
         Core {
             settings,
             ext,
@@ -412,7 +413,7 @@ impl Core {
             heard,
             signals: Vec::new(),
             recent: RecentFrames::default(),
-            beacon: None,
+            beacons,
             node: None,
             kinds: BTreeMap::new(),
             trial: node_remote::Trial::default(),
@@ -507,7 +508,7 @@ impl Core {
     pub fn poll(&mut self, now: Now) -> Instant {
         self.now = now;
         if !self.quit {
-            self.run_beacon();
+            self.run_beacons();
             self.run_ports();
         }
         for (port, frame) in self.signals.drain(..) {

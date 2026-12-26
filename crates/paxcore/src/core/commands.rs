@@ -38,7 +38,9 @@ impl Core {
             }
             // a UI frame goes out on one of the ports
             Command::SendText { channel: Console::Monitor, .. }
-            | Command::Beacon { beacon: Some(_) } => self.ports.iter().any(opening),
+            | Command::Beacon { beacon: Some(_) }
+            | Command::PutBeacon { .. }
+            | Command::SendBeacon { .. } => self.ports.iter().any(opening),
             _ => false,
         }
     }
@@ -231,6 +233,9 @@ impl Core {
                 self.events.push(Event::Frames { request, last, frames });
             }
             Command::Beacon { beacon } => self.set_beacon(beacon),
+            Command::PutBeacon { id, beacon } => self.put_beacon(id, beacon),
+            Command::SendBeacon { beacon } => self.send_beacon(beacon),
+            Command::DeleteBeacon { id } => self.delete_beacon(id),
             Command::NodeState { request } => {
                 let state = Box::new(self.node_state());
                 self.events.push(Event::NodeState { request, state });
@@ -369,9 +374,16 @@ impl Core {
                 let settings = self.settings.clone();
                 let stations = Some(self.ext.stations());
                 let revision = self.revision;
-                let beacon = self.beacon_state();
-                let snapshot =
-                    Box::new(Snapshot { settings, revision, ports, channels, stations, beacon });
+                let (beacon, beacons) = (self.beacon_state(), Some(self.beacon_list()));
+                let snapshot = Box::new(Snapshot {
+                    settings,
+                    revision,
+                    ports,
+                    channels,
+                    stations,
+                    beacon,
+                    beacons,
+                });
                 self.events.push(Event::Snapshot { request, snapshot });
             }
             // a command of a newer client; the settings file and the files on the core's

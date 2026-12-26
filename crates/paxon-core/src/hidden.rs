@@ -11,7 +11,9 @@
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
 //! ([`NODE_PORTS`]) and the partners of its convers ([`NODE_CONVERS`]).
 
-use config::{Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings};
+use config::{
+    BeaconSettings, Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings,
+};
 use paxcore::knows::{
     AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_CONVERS, NODE_PORTS,
     SOUND_CHANNELS, device_known_by,
@@ -221,6 +223,41 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     if any { c.settings_toml().unwrap_or(theirs) } else { theirs }
 }
 
+/// The beacons written as lines of PaxNet in the settings `c`.
+pub fn beacon_lines(c: &Config) -> &[String] {
+    let node = c.devices.iter().find_map(|d| match &d.kind {
+        DeviceKind::Node(n) => Some(&n.beacons[..]),
+        _ => None,
+    });
+    node.unwrap_or_default()
+}
+
+/// The settings `theirs` of a client with the beacons of the settings `now`: it changes them with
+/// commands ([`paxcore::Command::PutBeacon`]), and one of before does not know them. Such a
+/// one writes those of PaxNet as lines; the new ones go to `new`.
+pub fn beacons_back(now: &str, theirs: String, new: &mut Vec<BeaconSettings>) -> String {
+    let (Some(now), Some(mut c)) = (read(now), read(&theirs)) else { return theirs };
+    let lines = beacon_lines(&now);
+    if c.beacons == now.beacons && beacon_lines(&c) == lines {
+        return theirs;
+    }
+    let mut kept = lines.to_vec();
+    for l in beacon_lines(&c).iter().filter(|l| !lines.contains(l)) {
+        match paxon_engine::beacons::of_line(&c, l) {
+            Some(b) if now.beacons.contains(&b) => {}
+            Some(b) => new.push(b),
+            None => kept.push(l.clone()),
+        }
+    }
+    for d in &mut c.devices {
+        if let DeviceKind::Node(n) = &mut d.kind {
+            n.beacons = std::mem::take(&mut kept);
+        }
+    }
+    c.beacons = now.beacons;
+    c.settings_toml().unwrap_or(theirs)
+}
+
 fn devices_back(now: &str, theirs: String, knows: &Knows) -> String {
     let Some((now, places)) = hidden(now, knows) else { return theirs };
     let Some(mut c) = read(&theirs) else { return theirs };
@@ -376,6 +413,39 @@ mod tests {
         assert_eq!(settings_back(&now, theirs.clone(), &knows), kept);
         knows.insert(NODE_CONVERS.into());
         assert_eq!(settings_back(&now, theirs.clone(), &knows), theirs);
+    }
+
+    /// The beacons stay whatever a window writes; a line of PaxNet a window of before adds is a
+    /// new one.
+    #[test]
+    fn no_window_changes_the_beacons_with_the_settings() {
+        let settings = |beacons: &[BeaconSettings], lines: &[&str], channels| {
+            let beacons = beacons.to_vec();
+            let lines = lines.iter().map(|l| l.to_string()).collect();
+            let node = NodeSettings { call: "DB0AAA".into(), beacons: lines, ..Default::default() };
+            let devices = vec![Device::new(DeviceKind::Node(node))];
+            let mut c = Config { beacons, devices, ..Config::default() };
+            c.general.channels = channels;
+            c.settings_toml().unwrap()
+        };
+        let beacon = |text: &str| BeaconSettings {
+            destination: "QST".into(),
+            text: text.into(),
+            minutes: 10,
+            ..Default::default()
+        };
+        let there = [beacon("a")];
+        let now = settings(&there, &[], 8);
+        let back = |theirs: String| {
+            let mut new = Vec::new();
+            (beacons_back(&now, theirs, &mut new), new)
+        };
+        let same = settings(&there, &[], 9);
+        assert_eq!(back(same.clone()), (same.clone(), vec![]));
+        assert_eq!(back(settings(&[], &[], 9)), (same.clone(), vec![]));
+        let lines = ["10 * QST :a", "10 * QST :b"];
+        assert_eq!(back(settings(&[], &lines, 9)), (same, vec![beacon("b")]));
+        assert_eq!(back(settings(&[], &["x"], 9)), (settings(&there, &["x"], 9), vec![]));
     }
 
     /// An older window changes the TX delay of a KISS TNC: what it does not know of it stays,

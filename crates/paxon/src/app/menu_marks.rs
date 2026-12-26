@@ -95,7 +95,7 @@ pub(super) fn show_ports<'a>(root: &mut Control, states: impl Iterator<Item = &'
     });
 }
 
-/// The beacon that repeats: what it does and whether it goes out; None: none. Its menu item
+/// The beacons that repeat: what they do and whether all go out; None: none. Their menu item
 /// is checked, not the mark (a checked item of the bar has a frame).
 pub(super) fn show_beacon(root: &mut Control, running: Option<(String, bool)>) {
     with_item(root, main_win::BEACON_ITEM, |item| item.checked = running.is_some());

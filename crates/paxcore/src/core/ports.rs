@@ -428,7 +428,7 @@ impl Core {
 
         self.node_rooms(i);
         self.before_sending(i);
-        self.node_rides(i);
+        self.beacon_rides(i);
         let mut evs = Vec::new();
         self.ports[i].layer().process(&mut evs);
         self.after_sending(i);

@@ -14,6 +14,7 @@
 
 mod api;
 pub mod aprs;
+mod beacon_text;
 pub mod boxlist;
 mod channel;
 mod clock;
@@ -36,20 +37,21 @@ pub mod text;
 mod worker;
 
 pub use api::{
-    BEACON_MAX_MINUTES, BEACON_MAX_TEXT, BEACON_MIN_MINUTES, Beacon, BeaconState, BinaryProtocol,
-    BitErrors, ChannelInfo, ChannelNo, Charset, Command, ConnStatus, ConnectError, Console,
-    CoreRun, DefaultFolders, DisconnectReason, Event, ExtensionSettings, FolderEntry, Hardware,
-    HeardFrame, HeardSignal, HeardStation, IncomingConnect, Interface, JournalLine, JournalRun,
-    L2Stats, LineMark, LinkFlags, LinkHandle, LinkOpener, LinkParams, LinkPhase, LinkStats,
-    LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, NodeDestination, NodeLinkState, NodeNeighbour,
-    NodeNet, NodeState, NodeVisitor, OutputKind, PortId, PushPlatform, PushTarget, Reach,
-    RecordedFrame, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol,
+    BEACON_MAX_MINUTES, BEACON_MAX_TEXT, BEACON_MIN_MINUTES, Beacon, BeaconInfo, BeaconState,
+    BinaryProtocol, BitErrors, ChannelInfo, ChannelNo, Charset, Command, ConnStatus, ConnectError,
+    Console, CoreRun, DefaultFolders, DisconnectReason, Event, ExtensionSettings, FolderEntry,
+    Hardware, HeardFrame, HeardSignal, HeardStation, IncomingConnect, Interface, JournalLine,
+    JournalRun, L2Stats, LineMark, LinkFlags, LinkHandle, LinkOpener, LinkParams, LinkPhase,
+    LinkStats, LinkStatus, MAX_CHANNELS, MIN_CHANNELS, MyCall, NodeDestination, NodeLinkState,
+    NodeNeighbour, NodeNet, NodeState, NodeVisitor, OutputKind, PortId, PushPlatform, PushTarget,
+    Reach, RecordedFrame, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol,
     SendSource, Settings, SignalStats, SoundEvent, Station, StationType, Subscription, TestSignal,
     TextKind, TransferProgress, monitor as monitor_flags,
 };
+pub use beacon_text::{beacon_files, literal as literal_beacon};
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{
-    CoreHandle, CoreLink, Events, LinkState, NODE_RADIO_ID, NodeLine, Waker, beacon_files,
+    CoreHandle, CoreLink, Events, LinkState, NODE_RADIO_ID, NodeLine, Waker, beacon_of_line,
     node_lines,
 };
 pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};

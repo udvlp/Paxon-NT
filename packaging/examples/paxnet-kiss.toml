@@ -31,4 +31,9 @@ port_numbers = [
 ]
 links = ["2 DB0ABC"]
 closed_ports = ["AXUDP10093 DB0ABC"]           # only nodes connect there
-beacons = ["30 1 QST :PaxNet DB0XYZ"]
+
+[[beacons]]
+channel = "KISS:/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A1B2C3D4-if00-port0:0"
+destination = "QST"
+minutes = 30
+text = "PaxNet %C"

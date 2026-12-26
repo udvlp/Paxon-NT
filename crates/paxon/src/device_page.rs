@@ -346,6 +346,9 @@ pub struct DevicePage {
     numbers_ports: bool,
     /// Its soundmodem sends test signals.
     test_signals: bool,
+    /// The channels that got another name when the page was last applied: the names before and
+    /// now ([`paxcore::PortInfo::node_id`]).
+    renamed: Vec<(String, String)>,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -603,6 +606,7 @@ impl DevicePage {
             unknown: ctx.unknown,
             numbers_ports: ctx.numbers_ports,
             test_signals: ctx.test_signals,
+            renamed: Vec::new(),
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -1236,6 +1240,7 @@ impl DevicePage {
         for e in self.entries.iter_mut().filter(|e| e.is_node()) {
             e.changed |= e.applied.as_ref() != Some(&e.device.kind);
         }
+        self.renamed = self.renamed_channels();
         let mut ends = Vec::new();
         let mut ops = Vec::new();
         for e in self.deleted.drain(..) {
@@ -1255,6 +1260,22 @@ impl DevicePage {
         }
         self.update_menu(page);
         ops
+    }
+
+    pub fn renamed(&self) -> &[(String, String)] {
+        &self.renamed
+    }
+
+    /// The channels that have another name than when the page was applied before; one whose old
+    /// name another device has now is none.
+    fn renamed_channels(&self) -> Vec<(String, String)> {
+        let id = |k: &DeviceKind| channel_of(k).map(|i| i.node_id());
+        let now: Vec<String> = self.entries.iter().filter_map(|e| id(&e.device.kind)).collect();
+        let renamed = self.entries.iter().filter_map(|e| {
+            Some((id(e.applied.as_ref()?)?, id(&e.device.kind)?))
+                .filter(|(old, _)| !now.contains(old))
+        });
+        renamed.collect()
     }
 
     /// Device `i` takes its settings ([`DevicePage::apply`]): what ends for it goes into `ends`,

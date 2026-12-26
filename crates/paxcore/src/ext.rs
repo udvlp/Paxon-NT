@@ -98,8 +98,17 @@ pub trait Extensions: Send + Sync {
     /// taken: they are to be written.
     fn devices_changed(&self, _call: &str, _devices: Vec<(crate::PortId, config::DeviceKind)>) {}
 
-    /// The first line of a file for the beacons of the node, in the folder for them; None: there
-    /// is none. The name has neither a path nor blanks.
+    /// The beacons kept last, for the start of the core.
+    fn kept_beacons(&self) -> Vec<config::BeaconSettings> {
+        Vec::new()
+    }
+
+    /// The beacons have changed: they are to be written. `call`: the sysop of the node who has
+    /// changed them at its prompt, empty for a client.
+    fn beacons_changed(&self, _call: &str, _beacons: Vec<config::BeaconSettings>) {}
+
+    /// The first line of a file for the beacons, in the folder for them; None: there is none.
+    /// The name has neither a path nor blanks.
     fn beacon_line(&self, _file: &str) -> Option<String> {
         None
     }

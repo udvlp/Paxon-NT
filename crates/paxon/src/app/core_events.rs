@@ -21,7 +21,10 @@ impl App {
         if let Some(stations) = s.stations {
             self.stations_told(stations);
         }
-        self.beacon_told(cx, s.beacon);
+        match s.beacons {
+            Some(beacons) => self.beacons_told(cx, beacons),
+            None => self.beacon_told(cx, s.beacon),
+        }
         if s.channels.len() != self.model.channel_count() {
             self.channels_changed(cx, s.channels.len());
         }
@@ -234,7 +237,13 @@ impl App {
                 CoreEvent::Heard { revision, stations, .. } => {
                     self.heard_told(cx, revision, stations)
                 }
-                CoreEvent::Beacon { state } => self.beacon_told(cx, state),
+                CoreEvent::Beacons { beacons } => self.beacons_told(cx, beacons),
+                // (for a window of before; with the list it is told already)
+                CoreEvent::Beacon { state } => {
+                    if !self.core.keeps_beacons() {
+                        self.beacon_told(cx, state);
+                    }
+                }
                 CoreEvent::NodeState { request, state } => self.node_told(cx, request, *state),
                 CoreEvent::Frames { request, last, frames } => {
                     self.follow_told(cx, request, last, &frames);
