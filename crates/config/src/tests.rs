@@ -254,7 +254,7 @@ fn imports_every_group() {
     assert_eq!((a.remote_port, a.local_port, a.keepalive), (10109, AXUDP_DEFAULT_PORT, 3600));
     assert_eq!(a.parameters, DEFAULT_AX25_PARAMETERS);
 
-    assert_eq!(c.devices[2].kind, DeviceKind::Flexnet);
+    assert_eq!(c.devices[2].kind, DeviceKind::Flexnet(Default::default()));
     let DeviceKind::HostmodeSerial(h) = &c.devices[3].kind else { panic!() };
     assert_eq!((h.port.as_str(), h.baudrate), ("COM4", 9600));
     assert_eq!(h.init, vec!["M ISUC", "Y 4", "\u{c4}"]);
@@ -656,7 +656,7 @@ fn save_and_load() {
     let mut c = Config::default();
     c.general.channels = 12;
     c.my_calls.push(MyCall { call: "DL1ABC".into(), ssids: vec![0, 7] });
-    c.devices.push(Device::new(DeviceKind::Flexnet));
+    c.devices.push(Device::new(DeviceKind::Flexnet(Default::default())));
     c.devices.push(Device::new(DeviceKind::Kiss(TncSettings::default())));
     c.save(&path).unwrap();
     c.general.channels = 13;
@@ -942,7 +942,7 @@ fn a_device_of_a_kind_that_is_gone_is_left_out() {
     let text = "version = 1\n\n[[devices]]\ntype = \"kernel\"\ninterface = \"ax0\"\n\n\
                 [[devices]]\ntype = \"flexnet\"\n";
     let l = Config::from_toml_tolerant(text).unwrap();
-    assert_eq!(l.value.devices, [Device::new(DeviceKind::Flexnet)]);
+    assert_eq!(l.value.devices, [Device::new(DeviceKind::Flexnet(Default::default()))]);
     assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
 }
 
@@ -1152,7 +1152,7 @@ fn unknown_device_type_is_skipped_and_reported() {
     assert!(Config::from_toml(text).is_err());
     let Loaded { value: c, warnings, .. } = Config::from_toml_tolerant(text).unwrap();
     let kinds: Vec<&DeviceKind> = c.devices.iter().map(|d| &d.kind).collect();
-    assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet]), "{kinds:?}");
+    assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet(_)]), "{kinds:?}");
     assert_eq!(c.my_calls, vec![MyCall { call: "DL1ABC".into(), ssids: vec![0] }]);
     let sections: Vec<&str> = warnings.iter().map(|w| w.section.as_str()).collect();
     assert_eq!(sections, ["my_calls[2]", "devices[2]", "devices[3]"]);
@@ -1267,7 +1267,7 @@ fn one_bad_value_of_a_list_entry_keeps_the_entry() {
     let saved: Vec<(u32, &str)> =
         axudp.saved_connections.iter().map(|s| (s.handle, s.path.as_str())).collect();
     assert_eq!(saved, [(3, "DB0CCC"), (0, "DB0DDD")]);
-    assert_eq!(flexnet.kind, DeviceKind::Flexnet);
+    assert_eq!(flexnet.kind, DeviceKind::Flexnet(Default::default()));
     // what was taken is a file without anything to report
     let again = Config::from_toml_tolerant(&c.to_toml().unwrap()).unwrap();
     assert_eq!((again.value, again.warnings), (c, vec![]));

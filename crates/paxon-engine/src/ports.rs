@@ -387,7 +387,8 @@ mod tests {
             panic!("link port expected");
         };
         assert!(params.remote_after_idle);
-        let Some(BuiltDevice::Link { params, .. }) = Devices.build(PortId(3), &DeviceKind::Flexnet)
+        let Some(BuiltDevice::Link { params, .. }) =
+            Devices.build(PortId(3), &DeviceKind::Flexnet(Default::default()))
         else {
             panic!("link port expected");
         };

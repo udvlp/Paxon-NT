@@ -198,6 +198,13 @@ fn params_texts() {
     assert_eq!(p.ready_text(), "COM3, 9600");
     assert_eq!(p.ready_text_for(TncKind::Sixpack), "COM3, 9600");
     assert_eq!(TncParams::default().parameter_text(), "-");
+    // a name stands in place of the port, what is stored stays, and nothing opens again
+    let named = TncParams { name: " 70 cm ".into(), ..p.clone() };
+    assert_eq!(named.radio_name(TncKind::Kiss), "KISS 70 cm");
+    assert_eq!(named.radio_name(TncKind::Soundmodem), "Soundmodem 70 cm");
+    assert_eq!(named.radio_name(TncKind::Aatis), "AATiS 70 cm");
+    assert_eq!(named.radio_id(TncKind::Kiss), "KISS:COM3:2");
+    assert!(!p.needs_restart(&named));
     let d = TncParams { port: tcp_address("localhost", DIREWOLF_PORT), ..p.clone() };
     assert_eq!(d.radio_name(TncKind::Direwolf), "Direwolf localhost:8001");
     assert_eq!(d.radio_id(TncKind::Direwolf), "DIREWOLF:localhost:8001:2");

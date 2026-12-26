@@ -16,6 +16,7 @@ pub mod id {
     pub const CHANNELS: &str = "channels";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
+    pub use crate::forms::device_name::*;
 }
 
 /// The form with the texts of `lang`, laid out.
@@ -24,7 +25,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         404,
-        290,
+        339,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -34,7 +35,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 250).tab(0).children([tab_page(
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 299).tab(0).children([tab_page(
             id::DEVICE_PAGE,
             tr(t::DEVICE_PAGE),
         )
@@ -51,9 +52,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             )
             .at(24, 75, 337, 116)
             .tab(0),
-        ])]),
-        ok(id::OK, tr(t::OK)).at(234, 261, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 261, 79, 23).tab(2).no_tab_stop(),
+        ])
+        .children(super::shared::device_name(tr(t::NAME_LABEL), (24, 200), 337, 1))]),
+        ok(id::OK, tr(t::OK)).at(234, 310, 79, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(318, 310, 79, 23).tab(2).no_tab_stop(),
     ])
     .finish(fonts)
 }

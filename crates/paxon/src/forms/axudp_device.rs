@@ -17,15 +17,14 @@ pub mod id {
     pub const REMOTE_PORT_LABEL: &str = "remote_port_label";
     pub const LOCAL_PORT_LABEL: &str = "local_port_label";
     pub const KEEPALIVE_LABEL: &str = "keepalive_label";
-    pub const NAME_LABEL: &str = "name_label";
     pub const HOST: &str = "host";
     pub const REMOTE_PORT: &str = "remote_port";
     pub const LOCAL_PORT: &str = "local_port";
     pub const KEEPALIVE: &str = "keepalive";
-    pub const NAME: &str = "name";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
+    pub use crate::forms::device_name::*;
 }
 
 /// The texts of the AX.25 page, for the AXIP device too.

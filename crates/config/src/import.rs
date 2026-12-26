@@ -348,7 +348,7 @@ fn device(k: &RegKey) -> Option<Device> {
         "tkissdevice" => DeviceKind::Kiss(tnc(k)),
         "tsixpackdevice" => DeviceKind::Sixpack(tnc(k)),
         "taxudpdevice" => DeviceKind::Axudp(axudp(k)),
-        "tflexnetdevice" | "1" | "tgeraetflexnet" => DeviceKind::Flexnet,
+        "tflexnetdevice" | "1" | "tgeraetflexnet" => DeviceKind::Flexnet(Default::default()),
         "thostmodeserialdevice" | "2" | "tgeraethostmode" | "tgeraethostmodeserial" => {
             DeviceKind::HostmodeSerial(hostmode(k))
         }
@@ -368,6 +368,7 @@ fn device(k: &RegKey) -> Option<Device> {
 fn tnc(k: &RegKey) -> TncSettings {
     let d = TncSettings::default();
     TncSettings {
+        name: String::new(),
         port: k.string("Port").map_or(d.port, str::to_string),
         baudrate: k.int("Baudrate").map_or(d.baudrate, |v| v.clamp(50, 4_000_000) as u32),
         rts_cts: k.bool("RtsCts").unwrap_or(d.rts_cts),
@@ -414,6 +415,7 @@ fn axudp(k: &RegKey) -> AxudpSettings {
 fn hostmode(k: &RegKey) -> HostmodeSerialSettings {
     let d = HostmodeSerialSettings::default();
     HostmodeSerialSettings {
+        name: String::new(),
         port: k.dword("ComPort").map_or(d.port, |n| format!("COM{n}")),
         baudrate: k.dword("Baudrate").unwrap_or(d.baudrate),
         init: nul_lines(k.binary("Init")),

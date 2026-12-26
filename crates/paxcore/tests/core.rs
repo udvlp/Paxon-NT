@@ -335,7 +335,7 @@ fn a_device_that_cannot_be_built_is_an_error() {
     let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
     a.cmd(Command::AddPort {
         port: PortId(0),
-        device: paxcore::DeviceKind::Flexnet,
+        device: paxcore::DeviceKind::Flexnet(Default::default()),
         saved: Vec::new(),
     });
     a.wait("error", |e| {

@@ -493,8 +493,8 @@ export type DeviceKind =
 	| ({ type: 'sixpack' } & TncSettings)
 	/** AX.25 over UDP */
 	| ({ type: 'axudp' } & AxudpSettings)
-	/** The FlexNet kernel: no settings of its own */
-	| { type: 'flexnet' }
+	/** The FlexNet kernel: no settings but its name */
+	| ({ type: 'flexnet' } & FlexnetSettings)
 	/** Hostmode TNC on a serial port; the TNC runs AX.25 */
 	| ({ type: 'hostmode_serial' } & HostmodeSerialSettings)
 	/**
@@ -848,6 +848,8 @@ export interface Extended {
 export interface TncSettings {
 	/** Serial port: "COM3", "/dev/ttyUSB0" */
 	port?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/** Bits per second, 50..4000000, default 9600 */
 	baudrate?: number;
 	/** RTS/CTS handshake, default false */
@@ -907,6 +909,12 @@ export interface AxudpSettings {
 	parameters?: string;
 }
 
+/** The FlexNet kernel. */
+export interface FlexnetSettings {
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+}
+
 /** Hostmode TNC on a serial port. */
 export interface HostmodeSerialSettings {
 	/**
@@ -914,6 +922,8 @@ export interface HostmodeSerialSettings {
 	 * port. Default "COM1".
 	 */
 	port?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/** Bits per second, default 38400 */
 	baudrate?: number;
 	/** Commands sent on start, at most 256 characters each */
@@ -926,6 +936,8 @@ export interface HostmodeSerialSettings {
 export interface Pr430Settings {
 	/** Serial port: "COM3", "/dev/ttyUSB0" */
 	port?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/**
 	 * Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
 	 * default 6
@@ -960,6 +972,8 @@ export interface Pr430Settings {
 export interface DirewolfSettings {
 	/** Computer Direwolf runs on, name or address, default "localhost" */
 	host?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/** Its KISS TCP port, 1..65535, default 8001 */
 	port?: number;
 	/** Radio channel of Direwolf (KISS port), 0..15, default 0 */
@@ -993,6 +1007,8 @@ export interface DirewolfSettings {
 export interface AgwpeSettings {
 	/** Computer the server runs on, name or address, default "localhost" */
 	host?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/** Its TCP port, 1..65535, default 8000 */
 	port?: number;
 	/** Radio port of the server as it counts them ("Port1"), 1..100, default 1 */
@@ -1011,6 +1027,8 @@ export interface SoundmodemSettings {
 	input?: string;
 	/** The playing device as the system names it; empty: the system's default */
 	output?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/** The mode by its baud rate (`SOUNDMODEM_MODES`), default 1200 */
 	baudrate?: number;
 	/** Forward error correction of the frames sent, default none */
@@ -1067,6 +1085,8 @@ export interface AxipSettings {
 export interface IpkissSettings {
 	/** Address or host name of the radio port of the TNC */
 	host?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
 	/** AXIP (IP protocol 93) instead of AXUDP, default false */
 	axip?: boolean;
 	/** UDP port of the TNC (AXUDP), 1..65535, default 93 */

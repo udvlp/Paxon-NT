@@ -658,6 +658,7 @@ ui-poll = "Frame &UI con poll"
 version-label = "&Versione AX.25"
 max-frame-ext-label = "Maxframe con modulo &128 (1-127)"
 cancel = "Annulla"
+name-label = "&Nome (facoltativo, mostrato dopo lo stato)"
 
 [form.node_device]
 title = "PaxNet"
@@ -724,6 +725,7 @@ transport-label = "Tra&sporto"
 remote-port-label = "P&orta UDP del TNC"
 crc = "&Verifica il checksum dei frame (non con \"ipkiss -c\")"
 hint = "Ogni porta radio di un TNC4e con IPKISS ha un proprio indirizzo IP e qui è un dispositivo a sé. Il TNC deve avere questo computer come destinazione. A Paxon servono diritti particolari per AXIP su ogni sistema e per le porte UDP inferiori a 1024 su Linux."
+name-label = "&Nome (facoltativo, mostrato dopo lo stato)"
 
 [form.axudp_device]
 title = "AXUDP - Proprietà"
@@ -844,6 +846,7 @@ delete-7plus-parts = "&Elimina poi le parti"
 title = "PC/FlexNet - Proprietà"
 channels-label = "Canali"
 cancel = "Annulla"
+name-label = "&Nome (facoltativo, mostrato dopo lo stato)"
 
 [form.general]
 title = "Generale"
@@ -867,6 +870,7 @@ init-label = "&Inizializzazione"
 baud-rate-label = "&Baud rate"
 port-label = "&Porta"
 cancel = "Annulla"
+name-label = "&Nome (facoltativo, mostrato dopo lo stato)"
 
 [form.info]
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Francoforte, Germania"
@@ -1000,6 +1004,7 @@ ui-poll = "Frame &UI con poll"
 version-label = "&Versione AX.25"
 max-frame-ext-label = "Maxframe con modulo &128 (1-127)"
 cancel = "Annulla"
+name-label = "N&ome (facoltativo, mostrato dopo lo stato)"
 
 [form.remote_settings]
 title = "Comandi remoti"
@@ -1159,6 +1164,7 @@ signal-test-label = "Test errori di bit"
 signal-test = "{0} errori su {1} bit"
 signal-test-last = "ultimi: {0} su {1}"
 signal-hint = "Imposta il livello di registrazione nel sistema operativo in modo che i frame arrivino a circa -20 a -6 dB. I frame danneggiati contano solo se i loro nominativi erano leggibili."
+name-label = "&Nome (facoltativo, mostrato dopo lo stato)"
 
 [form.sounds]
 events-group = "Eventi"
@@ -1447,6 +1453,7 @@ ui-poll = "Frame &UI con poll"
 version-label = "&Versione AX.25"
 max-frame-ext-label = "Maxframe con modulo &128 (1-127)"
 cancel = "Annulla"
+name-label = "Nome (faco&ltativo, mostrato dopo lo stato)"
 
 [form.unhandled_exception]
 title = "Errore imprevisto"

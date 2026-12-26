@@ -27,6 +27,7 @@ pub mod id {
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
+    pub use crate::forms::device_name::*;
 }
 
 /// The texts of the AX.25 page.
@@ -69,40 +70,42 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 301 + AX25_EXTRA_HEIGHT).tab(0).children([
-            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
-                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
-                label(id::HOST_LABEL, tr(t::HOST_LABEL))
-                    .transparent()
-                    .focus(id::HOST)
-                    .at(12, 46, 355, 13),
-                label(id::TCP_PORT_LABEL, tr(t::TCP_PORT_LABEL))
-                    .transparent()
-                    .focus(id::TCP_PORT)
-                    .at(12, 95, 169, 13),
-                label(id::RADIO_PORT_LABEL, tr(t::RADIO_PORT_LABEL))
-                    .transparent()
-                    .focus(id::RADIO_PORT)
-                    .at(198, 95, 169, 13),
-                label(id::USER_LABEL, tr(t::USER_LABEL))
-                    .transparent()
-                    .focus(id::USER)
-                    .at(12, 144, 169, 13),
-                label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
-                    .transparent()
-                    .focus(id::PASSWORD)
-                    .at(198, 144, 169, 13),
-                edit(id::HOST).at(12, 65, 355, 21).tab(0),
-                edit(id::TCP_PORT).numbers().at(12, 114, 80, 21).tab(1),
-                edit(id::RADIO_PORT).numbers().at(198, 114, 80, 21).tab(2),
-                edit(id::USER).at(12, 163, 169, 21).tab(3),
-                ctl(
-                    id::PASSWORD,
-                    Kind::Edit(Edit { password_char: Some('*'), ..Default::default() }),
-                )
-                .at(198, 163, 169, 21)
-                .tab(4),
-                label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 197, 355, 64),
-            ]),
+            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE))
+                .children([
+                    label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
+                    label(id::HOST_LABEL, tr(t::HOST_LABEL))
+                        .transparent()
+                        .focus(id::HOST)
+                        .at(12, 46, 355, 13),
+                    label(id::TCP_PORT_LABEL, tr(t::TCP_PORT_LABEL))
+                        .transparent()
+                        .focus(id::TCP_PORT)
+                        .at(12, 95, 169, 13),
+                    label(id::RADIO_PORT_LABEL, tr(t::RADIO_PORT_LABEL))
+                        .transparent()
+                        .focus(id::RADIO_PORT)
+                        .at(198, 95, 169, 13),
+                    label(id::USER_LABEL, tr(t::USER_LABEL))
+                        .transparent()
+                        .focus(id::USER)
+                        .at(12, 144, 169, 13),
+                    label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
+                        .transparent()
+                        .focus(id::PASSWORD)
+                        .at(198, 144, 169, 13),
+                    edit(id::HOST).at(12, 65, 355, 21).tab(0),
+                    edit(id::TCP_PORT).numbers().at(12, 114, 80, 21).tab(1),
+                    edit(id::RADIO_PORT).numbers().at(198, 114, 80, 21).tab(2),
+                    edit(id::USER).at(12, 163, 169, 21).tab(3),
+                    ctl(
+                        id::PASSWORD,
+                        Kind::Edit(Edit { password_char: Some('*'), ..Default::default() }),
+                    )
+                    .at(198, 163, 169, 21)
+                    .tab(4),
+                    label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 246, 355, 64),
+                ])
+                .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 193), 355, 5)),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),
         ok(id::OK, tr(t::OK)).at(234, 312 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),

@@ -347,6 +347,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `host` | name or IPv4 address of the radio port; needed |
+| `name` | short name |
 | `axip` | AXIP instead of AXUDP, as `ipkiss` was started on the TNC; default `false` |
 | `remote_port`, `local_port` | UDP port of the TNC and the own one, to which it sends (AXUDP); default 93 |
 | `crc` | the TNC sends checksums; `false` for `ipkiss -c`; default `true` |
@@ -358,6 +359,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `port` | serial port; needed |
+| `name` | short name |
 | `baudrate` | between computer and TNC; default 9600 |
 | `rts_cts` | hardware handshake; default `false` |
 | `kiss_port` | port of a TNC with several, 0 to 15 (6PACK: the TNC in the ring, SRP: the port of the ring); default 0 |
@@ -378,6 +380,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `host`, `port` | computer and KISS TCP port; default `"localhost"` and 8001 |
+| `name` | short name |
 | `kiss_port` | radio channel of Direwolf; default 0 |
 | `send_params` | send the times below, instead of Direwolf's own; default `false` |
 | `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 10, `false` |
@@ -390,6 +393,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `host`, `port` | computer and TCP port of the server; default `"localhost"` and 8000 |
+| `name` | short name |
 | `radio_port` | radio port of the server, from 1; default 1 |
 | `user`, `password` | login, if the server asks for one |
 | `parameters` | layer 2 parameters |
@@ -399,6 +403,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `input`, `output` | recording and playing device as the system names them; empty: the default ones |
+| `name` | short name |
 | `input_channel`, `output_channel` | `"left"` or `"right"`; default left, and both for playing |
 | `baudrate` | 300, 1200 or 9600; default 1200 |
 | `fec` | `"none"`, `"fx25"`, `"il2p"` or `"il2p_crc"`; default `"none"` |
@@ -416,6 +421,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `port` | the modem; empty: the first one found |
+| `name` | short name |
 | `baudrate` | mode: 1200, 4800, 9600, 9612 or 1296; default 9600 |
 | `tx_delay`, `persistence`, `slot_time`, `full_duplex` | as with `kiss` |
 | `parameters` | layer 2 parameters |
@@ -425,6 +431,7 @@ A TNC4e on the network, one device for each of its radio ports. Not yet tried wi
 | Key | Meaning |
 |---|---|
 | `port` | serial port; needed |
+| `name` | short name |
 | `frequency`, `shift` | in Hz; 0 leaves the frequency as it is |
 | `mode` | 0 unchanged, 1 FSK 9600, 2 AFSK 1200; default 0 |
 | `power` | 0 unchanged, 1 low, 2 medium, 3 high; default 0 |

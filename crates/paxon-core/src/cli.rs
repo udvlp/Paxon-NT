@@ -693,6 +693,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.push(paxcore::knows::AWAY_GREETING.into());
     knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::NODE_CONVERS.into());
+    knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
     let name = paxon_link::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };

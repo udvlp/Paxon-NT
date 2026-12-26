@@ -69,6 +69,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
     let byte = |v: u32| v.min(255) as u8;
     let tnc = |t: &config::TncSettings| TncParams {
         port: t.port.clone(),
+        name: t.name.clone(),
         baudrate: t.baudrate,
         rts_cts: t.rts_cts,
         tx_delay: byte(t.tx_delay),
@@ -109,6 +110,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             let byte = |v: u32| v.min(255) as u8;
             Some(DeviceSpec::Ipkiss(IpkissParams {
                 host: i.host.clone(),
+                name: i.name.clone(),
                 axip: i.axip,
                 remote_port: port(i.remote_port),
                 local_port: port(i.local_port),
@@ -135,6 +137,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             };
             let params = TncParams {
                 port: p.port.clone(),
+                name: p.name.clone(),
                 baudrate: devices::pr430::BAUDRATE,
                 rts_cts: false,
                 tx_delay: byte(p.tx_delay),
@@ -150,6 +153,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             TncKind::Direwolf,
             Box::new(TncParams {
                 port: devices::tnc::tcp_address(&d.host, d.port.clamp(1, 65535) as u16),
+                name: d.name.clone(),
                 tx_delay: byte(d.tx_delay),
                 persistence: byte(d.persistence),
                 slot_time: byte(d.slot_time),
@@ -169,6 +173,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             TncKind::Agwpe,
             Box::new(TncParams {
                 port: devices::tnc::tcp_address(&a.host, a.port.clamp(1, 65535) as u16),
+                name: a.name.clone(),
                 // (the server counts its radio ports from 1, the interface from 0)
                 kiss_port: (a.radio_port.clamp(1, config::AGWPE_MAX_RADIO_PORT) - 1) as u8,
                 login: (!a.user.is_empty()).then(|| devices::agwpe::Login {
@@ -221,6 +226,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             Some(DeviceSpec::Tnc(
                 TncKind::Soundmodem,
                 Box::new(TncParams {
+                    name: s.name.clone(),
                     baudrate: s.baudrate,
                     tx_delay: byte(s.tx_delay),
                     persistence: byte(s.persistence),
@@ -234,7 +240,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             ))
         }
         // (the core has the node itself)
-        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
+        DeviceKind::Flexnet(_) | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
     }
 }
 
@@ -310,7 +316,7 @@ pub fn link_spec(kind: &DeviceKind) -> Option<LinkSpec> {
             init: h.init.clone(),
             deinit: h.deinit.clone(),
         })),
-        DeviceKind::Flexnet => Some(LinkSpec::Flexnet),
+        DeviceKind::Flexnet(_) => Some(LinkSpec::Flexnet),
         _ => None,
     }
 }

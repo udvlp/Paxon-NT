@@ -76,6 +76,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn names_devices(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn has_convers(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

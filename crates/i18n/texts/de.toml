@@ -687,6 +687,7 @@ version-label = "&AX.25-Version"
 max-frame-ext-label = "Maxframe bei Modulo &128 (1-127)"
 ok = "OK"
 cancel = "Abbrechen"
+name-label = "B&ezeichnung (optional, steht hinter dem Status)"
 
 [form.node_device]
 title = "PaxNet"
@@ -760,6 +761,7 @@ transport-label = "Übe&rtragung"
 remote-port-label = "UDP-P&ort des TNC"
 crc = "Prüf&summe der Frames auswerten (aus bei „ipkiss -c“)"
 hint = "Jeder Funkport eines TNC4e mit IPKISS hat eine eigene IP-Adresse und ist hier ein eigenes Gerät. Im TNC muss dieser Rechner als Ziel eingetragen sein. Besondere Rechte braucht Paxon für AXIP auf jedem System und für UDP-Ports unter 1024 unter Linux."
+name-label = "&Bezeichnung (optional, steht hinter dem Status)"
 
 [form.axudp_device]
 title = "AXUDP - Eigenschaften"
@@ -891,6 +893,7 @@ channels-label = "Kanäle"
 heading = "Version"
 ok = "OK"
 cancel = "Abbrechen"
+name-label = "&Bezeichnung (optional, steht hinter dem Status)"
 
 [form.general]
 title = "Allgemein"
@@ -917,6 +920,7 @@ baud-rate-label = "&Baudrate"
 port-label = "&Anschluss"
 ok = "OK"
 cancel = "Abbrechen"
+name-label = "B&ezeichnung (optional, steht hinter dem Status)"
 
 [form.info]
 version = "XXX"
@@ -1078,6 +1082,7 @@ version-label = "&AX.25-Version"
 max-frame-ext-label = "Maxframe bei Modulo &128 (1-127)"
 ok = "OK"
 cancel = "Abbrechen"
+name-label = "B&ezeichnung (optional, steht hinter dem Status)"
 
 [form.remote_settings]
 title = "Fernsteuerung"
@@ -1252,6 +1257,7 @@ signal-test-label = "Bitfehlertest"
 signal-test = "{0} Fehler auf {1} Bit"
 signal-test-last = "zuletzt {0} auf {1}"
 signal-hint = "Stelle den Aufnahmepegel im Betriebssystem so ein, dass Frames mit etwa -20 bis -6 dB ankommen. Beschädigte Frames zählen nur, wenn ihre Rufzeichen lesbar waren."
+name-label = "Be&zeichnung (optional, steht hinter dem Status)"
 
 [form.sounds]
 events-group = "Ereignisse"
@@ -1549,6 +1555,7 @@ version-label = "&AX.25-Version"
 max-frame-ext-label = "Maxframe bei Modulo &128 (1-127)"
 ok = "OK"
 cancel = "Abbrechen"
+name-label = "B&ezeichnung (optional, steht hinter dem Status)"
 
 [form.unhandled_exception]
 title = "Unerwarteter Fehler"

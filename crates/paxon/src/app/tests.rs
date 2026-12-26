@@ -380,7 +380,7 @@ fn add_class(
 fn device_classes_and_the_limit() {
     let fonts = crate::resources::fonts();
     let mut config = Config::default();
-    config.devices = vec![config::Device::new(config::DeviceKind::Flexnet)];
+    config.devices = vec![config::Device::new(config::DeviceKind::Flexnet(Default::default()))];
     // FlexNet is offered for a core on Windows only, whatever the window's system
     let mut ctx = DeviceContext::numbered(1);
     ctx.hardware.system = "windows".into();
@@ -413,7 +413,7 @@ fn device_classes_and_the_limit() {
 fn flexnet_properties_name_the_kernel() {
     let fonts = crate::resources::fonts();
     let mut config = Config::default();
-    config.devices = vec![config::Device::new(config::DeviceKind::Flexnet)];
+    config.devices = vec![config::Device::new(config::DeviceKind::Flexnet(Default::default()))];
     let mut ctx = running(&config, DeviceStatus::Ready);
     let port = ctx.ports[0];
     let view = ctx.views.get_mut(&port).unwrap();
@@ -642,6 +642,54 @@ fn axudp_name_after_the_status() {
     let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     assert_eq!(crate::controls::text(&props, axudp::NAME).as_deref(), Some("DB0XYZ Digi"));
     close(&mut d, &mut dialog, &props, DialogResult::Cancel);
+}
+
+/// Every kind of device has a name in its settings dialog: it stands after the status, with
+/// what the device tells besides its parameters, and a new one does not restart the device. For
+/// a core of before only AXUDP and AXIP devices have one.
+#[test]
+fn every_device_has_a_name() {
+    use crate::device_page::DeviceClass;
+    use crate::forms::device_name::NAME;
+    let fonts = crate::resources::fonts();
+    let classes: Vec<DeviceClass> =
+        DeviceClass::ALL.into_iter().filter(|&c| c != DeviceClass::Node).collect();
+    let devices = classes.iter().map(|c| config::Device::new(c.new_device())).collect();
+    let mut config = Config { devices, ..Config::default() };
+    let mut ctx = running(&config, DeviceStatus::Ready);
+    let (_, before) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    let direwolf = classes.iter().position(|&c| c == DeviceClass::Direwolf).unwrap();
+    let agwpe = classes.iter().position(|&c| c == DeviceClass::Agwpe).unwrap();
+    for (i, detail) in [(direwolf, "DIREWOLF 1.7, localhost:8001"), (agwpe, "localhost:8000")] {
+        let view = ctx.views.get_mut(&before.devices().ports()[i].unwrap()).unwrap();
+        (view.detail, view.text) = (detail.into(), format!("Bereit - {detail}"));
+    }
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    for (i, class) in classes.iter().enumerate() {
+        select_device(&mut dialog, i);
+        let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+        assert_eq!(props.name, class.form());
+        assert!(props.find(NAME).unwrap().enabled, "{class:?}");
+        crate::controls::set_text(&mut props, NAME, &format!(" Nr. {i} "));
+        close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    }
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    let cells = device_cells(&dialog, 2);
+    for (i, class) in classes.iter().enumerate() {
+        assert_eq!(config.devices[i].kind.name(), Some(format!("Nr. {i}").as_str()), "{class:?}");
+        let more = if i == direwolf { ", DIREWOLF 1.7, localhost:8001" } else { "" };
+        assert_eq!(cells[i], format!("Bereit - Nr. {i}{more}"), "{class:?}");
+    }
+
+    ctx.names_devices = false;
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    for (i, class) in classes.iter().enumerate() {
+        select_device(&mut dialog, i);
+        let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+        let named = matches!(class, DeviceClass::Axudp | DeviceClass::Axip);
+        assert_eq!(props.find(NAME).unwrap().enabled, named, "{class:?}");
+        close(&mut d, &mut dialog, &props, DialogResult::Cancel);
+    }
 }
 
 /// An AXIP device: its address and name as those of an AXUDP device, without ports; a new

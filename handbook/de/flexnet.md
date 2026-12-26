@@ -40,7 +40,7 @@ Betreibt FlexNet eigene Links zu Digipeatern, übernimmt es das Routing zu entfe
 
 ## Einstellungen {#settings}
 
-Alle Parameter werden in FlexNet eingestellt. Die Seite **AX.25** entfällt, der [Link-Inspektor](page:ax25#inspector) zeigt nur einen
+Bis auf die [Bezeichnung](page:devices#name) werden alle Parameter in FlexNet eingestellt. Die Seite **AX.25** entfällt, der [Link-Inspektor](page:ax25#inspector) zeigt nur einen
 Teil der Werte.
 
 ## Fehlersuche {#trouble}

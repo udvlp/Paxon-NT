@@ -93,7 +93,7 @@ impl App {
     /// The radio channels in the order of the connect dialog: the frame ports that have been
     /// opened, and the radio ports of the link devices that have started, by device.
     pub(super) fn radio_channels(&self) -> Vec<RadioChannel> {
-        self.model.ports.radio_channels(|port| self.radio_name_now(port))
+        self.model.ports.radio_channels(|port, reported| self.radio_name_now(port, reported))
     }
 
     /// The radio channels frames are heard and sent on: all but that of the node, which runs
@@ -139,15 +139,16 @@ impl App {
         i18n::tr!(i18n::channel::MONITOR_FILTER, parts.join(", "))
     }
 
-    /// The radio channel's name of the AXUDP or AXIP device on `port` with its name as set now
-    /// (a new name does not restart the device); `None` for another device.
-    fn radio_name_now(&self, port: paxcore::PortId) -> Option<String> {
-        use crate::specs::{DeviceSpec, device_spec};
-        let i = self.model.ports.device_index(port)?;
-        match device_spec(&self.config.devices.get(i)?.kind)? {
-            DeviceSpec::Axudp(p) => Some(p.radio_name()),
-            DeviceSpec::Axip(p) => Some(p.radio_name()),
-            DeviceSpec::Ipkiss(_) | DeviceSpec::Tnc(..) => None,
+    /// The name of the radio channel of `port` that it `reported`, with the name of the device
+    /// as set now (a new one does not restart the device): in place of the address or the serial
+    /// port, for a hostmode TNC and FlexNet after the names of their own channels.
+    fn radio_name_now(&self, port: paxcore::PortId, reported: &str) -> String {
+        let device = self.model.ports.device_index(port).and_then(|i| self.config.devices.get(i));
+        let Some(kind) = device.map(|d| &d.kind) else { return reported.to_string() };
+        match (crate::specs::device_spec(kind), kind.name()) {
+            (Some(spec), _) => spec.info().name,
+            (None, None | Some("")) => reported.to_string(),
+            (None, Some(name)) => format!("{reported} {name}"),
         }
     }
 

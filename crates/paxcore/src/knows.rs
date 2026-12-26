@@ -50,6 +50,10 @@ pub const NODE_PORTS: &str = "node-ports";
 /// the protocol version, as [`NODE_PORTS`].
 pub const NODE_CONVERS: &str = "node-convers";
 
+/// The names of all devices ([`config::DeviceKind::name`]), added after the protocol version, as
+/// [`NODE_PORTS`]: before only AXUDP and AXIP devices had one.
+pub const DEVICE_NAMES: &str = "device-names";
+
 /// Sending with YAPP ([`crate::SendProtocol::Yapp`]), added after the protocol version, as the
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";
@@ -306,7 +310,7 @@ mod tests {
         let ipkiss = add(config::DeviceKind::Ipkiss(Default::default()));
         let before = DEVICES[..4].iter().map(|d| d.to_string()).collect();
         assert!(!ipkiss.known_by(&before) && ipkiss.known_by(&some));
-        assert!(add(config::DeviceKind::Flexnet).known_by(&Knows::new()));
+        assert!(add(config::DeviceKind::Flexnet(Default::default())).known_by(&Knows::new()));
     }
 
     /// A file goes with YAPP only to a core that sends with it.

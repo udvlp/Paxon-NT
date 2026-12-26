@@ -646,6 +646,7 @@ ui-poll = "&UI frames with poll"
 version-label = "AX.25 &version"
 max-frame-ext-label = "Maxframe with modulo &128 (1-127)"
 cancel = "Cancel"
+name-label = "&Name (optional, shown after the status)"
 
 [form.node_device]
 title = "PaxNet"
@@ -710,6 +711,7 @@ transport-label = "T&ransport"
 remote-port-label = "UDP p&ort of the TNC"
 crc = "C&heck the checksum of frames (off for \"ipkiss -c\")"
 hint = "Each radio port of a TNC4e with IPKISS has an IP address of its own and is a device of its own here. The TNC must have this computer as its destination. Paxon needs special rights for AXIP on every system and for UDP ports below 1024 on Linux."
+name-label = "&Name (optional, shown after the status)"
 
 [form.axudp_device]
 title = "AXUDP - Properties"
@@ -825,6 +827,7 @@ delete-7plus-parts = "D&elete the parts afterwards"
 title = "PC/FlexNet - Properties"
 channels-label = "Channels"
 cancel = "Cancel"
+name-label = "&Name (optional, shown after the status)"
 
 [form.general]
 title = "General"
@@ -847,6 +850,7 @@ init-label = "&Initialization"
 port-label = "&Port"
 cancel = "Cancel"
 baud-rate-label = "&Baud rate"
+name-label = "&Name (optional, shown after the status)"
 
 [form.languages]
 also-core = "Also for texts to stations"
@@ -970,6 +974,7 @@ ui-poll = "&UI frames with poll"
 version-label = "AX.25 &version"
 max-frame-ext-label = "Maxframe with modulo &128 (1-127)"
 cancel = "Cancel"
+name-label = "&Name (optional, shown after the status)"
 
 [form.remote_settings]
 title = "Remote commands"
@@ -1123,6 +1128,7 @@ signal-test-label = "Bit error test"
 signal-test = "{0} errors in {1} bits"
 signal-test-last = "last {0} in {1}"
 signal-hint = "Set the recording level in the operating system so that frames come in at about -20 to -6 dB. Damaged frames count only if their callsigns were readable."
+name-label = "&Name (optional, shown after the status)"
 
 [form.sounds]
 events-group = "Events"
@@ -1409,6 +1415,7 @@ ui-poll = "&UI frames with poll"
 version-label = "AX.25 &version"
 max-frame-ext-label = "Maxframe with modulo &128 (1-127)"
 cancel = "Cancel"
+name-label = "Nam&e (optional, shown after the status)"
 
 [form.unhandled_exception]
 title = "Unexpected error"

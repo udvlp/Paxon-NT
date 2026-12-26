@@ -73,7 +73,7 @@ fn has_a_table(kind: &DeviceKind) -> bool {
         | DeviceKind::Soundmodem(_)
         | DeviceKind::Aatis(_)
         | DeviceKind::Pr430(_) => true,
-        DeviceKind::Flexnet | DeviceKind::HostmodeSerial(_) => false,
+        DeviceKind::Flexnet(_) | DeviceKind::HostmodeSerial(_) => false,
     }
 }
 

@@ -353,6 +353,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `host` | Name oder IPv4-Adresse des Funkports; nötig |
+| `name` | Kurzname |
 | `axip` | AXIP statt AXUDP, je nachdem, wie `ipkiss` auf dem TNC gestartet wurde; Vorgabe `false` |
 | `remote_port`, `local_port` | UDP-Port des TNC und der eigene, an den es sendet (AXUDP); Vorgabe 93 |
 | `crc` | das TNC sendet Prüfsummen; `false` bei `ipkiss -c`; Vorgabe `true` |
@@ -364,6 +365,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `port` | serieller Port; nötig |
+| `name` | Kurzname |
 | `baudrate` | zwischen Rechner und TNC; Vorgabe 9600 |
 | `rts_cts` | Hardware-Handshake; Vorgabe `false` |
 | `kiss_port` | Port eines TNC mit mehreren, 0 bis 15 (6PACK: das TNC im Ring, SRP: der Port des Rings); Vorgabe 0 |
@@ -384,6 +386,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `host`, `port` | Rechner und KISS-TCP-Port; Vorgabe `"localhost"` und 8001 |
+| `name` | Kurzname |
 | `kiss_port` | Funkkanal von Direwolf; Vorgabe 0 |
 | `send_params` | die Zeiten unten senden, statt der von Direwolf; Vorgabe `false` |
 | `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 30, 63, 10, 10, `false` |
@@ -396,6 +399,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `host`, `port` | Rechner und TCP-Port des Servers; Vorgabe `"localhost"` und 8000 |
+| `name` | Kurzname |
 | `radio_port` | Funkport des Servers, ab 1; Vorgabe 1 |
 | `user`, `password` | Anmeldung, wenn der Server eine verlangt |
 | `parameters` | Parameter von Layer 2 |
@@ -405,6 +409,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `input`, `output` | Aufnahme- und Wiedergabegerät, wie das System sie nennt; leer: die Standardgeräte |
+| `name` | Kurzname |
 | `input_channel`, `output_channel` | `"left"` oder `"right"`; Vorgabe links, bei der Wiedergabe beide |
 | `baudrate` | 300, 1200 oder 9600; Vorgabe 1200 |
 | `fec` | `"none"`, `"fx25"`, `"il2p"` oder `"il2p_crc"`; Vorgabe `"none"` |
@@ -422,6 +427,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `port` | das Modem; leer: das erste gefundene |
+| `name` | Kurzname |
 | `baudrate` | Betriebsart: 1200, 4800, 9600, 9612 oder 1296; Vorgabe 9600 |
 | `tx_delay`, `persistence`, `slot_time`, `full_duplex` | wie bei `kiss` |
 | `parameters` | Parameter von Layer 2 |
@@ -431,6 +437,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem e
 | Schlüssel | Bedeutung |
 |---|---|
 | `port` | serieller Port; nötig |
+| `name` | Kurzname |
 | `frequency`, `shift` | in Hz; 0 lässt die Frequenz, wie sie ist |
 | `mode` | 0 unverändert, 1 FSK 9600, 2 AFSK 1200; Vorgabe 0 |
 | `power` | 0 unverändert, 1 klein, 2 mittel, 3 groß; Vorgabe 0 |

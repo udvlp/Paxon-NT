@@ -366,7 +366,7 @@ struct StateFile<'a> {
 }
 
 /// The saved connections of a device, with its type and what tells it from the other devices
-/// of that type ([`device_id`]): they are taken only for a device of the same type and id
+/// of that type ([`DeviceKind::device_id`]): they are taken only for a device of the same type and id
 /// ([`put_state`]).
 #[derive(Serialize)]
 struct DeviceState<'a> {
@@ -377,36 +377,10 @@ struct DeviceState<'a> {
     saved_connections: &'a [SavedConnection],
 }
 
-/// What tells a device from the others of its type, as far as the settings have it: the
-/// serial port (with the port of a multi-port KISS TNC, the port of an SRP ring, the TNC of a 6PACK
-/// ring but the first), the other station and both UDP ports; empty for the FlexNet kernel. Of the values as
-/// they are used ([`DeviceKind::normalize`]), so that a value the program corrects does not
-/// make another device of it.
-fn device_id(kind: &DeviceKind) -> String {
-    let mut kind = kind.clone();
-    kind.normalize();
-    match &kind {
-        DeviceKind::Kiss(t) | DeviceKind::Srp(t) => format!("{}#{}", t.port, t.kiss_port),
-        DeviceKind::Sixpack(t) if t.kiss_port > 0 => format!("{}#{}", t.port, t.kiss_port),
-        DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t.port.clone(),
-        DeviceKind::Pr430(p) => p.port.clone(),
-        DeviceKind::Direwolf(d) => format!("{}:{}#{}", d.host, d.port, d.kiss_port),
-        DeviceKind::Agwpe(a) => format!("{}:{}#{}", a.host, a.port, a.radio_port),
-        DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
-        DeviceKind::Axip(a) => a.host.clone(),
-        DeviceKind::Ipkiss(i) => i.host.clone(),
-        DeviceKind::HostmodeSerial(h) => h.port.clone(),
-        DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
-        DeviceKind::Soundmodem(s) => s.input.clone(),
-        // (there is only one of each)
-        DeviceKind::Flexnet | DeviceKind::Node(_) => String::new(),
-    }
-}
-
-/// [`device_id`] of a device of the settings file; None if the device cannot be read.
+/// [`DeviceKind::device_id`] of a device of the settings file; None if the device cannot be read.
 fn table_device_id(device: &Table) -> Option<String> {
     let kind: DeviceKind = Value::Table(device.clone()).try_into().ok()?;
-    Some(device_id(&kind))
+    Some(kind.device_id())
 }
 
 /// The `type` of a device as the files name it (`kiss`, `axudp`, ...).
@@ -486,7 +460,7 @@ impl Config {
             .iter()
             .map(|d| DeviceState {
                 kind: type_name(&d.kind),
-                id: device_id(&d.kind),
+                id: d.kind.device_id(),
                 saved_connections: &d.saved_connections,
             })
             .collect();
@@ -733,7 +707,7 @@ mod tests {
     fn the_settings_text_is_the_whole_text_without_the_run_state() {
         // a field added to Config must go into one of the four files
         let mut c = Config::from_toml(FORMAT_1_WITH_STATE).unwrap();
-        c.devices.push(Device::new(DeviceKind::Flexnet));
+        c.devices.push(Device::new(DeviceKind::Flexnet(Default::default())));
         c.general.update_check = Some(true);
         c.run.state.update_offered = "4.0.5000".into();
         let whole: Table = toml::from_str(&c.to_toml().unwrap()).unwrap();
@@ -766,7 +740,7 @@ mod tests {
         assert!(saved[1].get("saved_connections").is_none());
         // without saved connections no entries at all
         let mut c = Config::default();
-        c.devices.push(Device::new(DeviceKind::Flexnet));
+        c.devices.push(Device::new(DeviceKind::Flexnet(Default::default())));
         let state: Table = toml::from_str(&c.state_toml().unwrap()).unwrap();
         assert!(!state.contains_key("devices"));
     }
@@ -979,7 +953,11 @@ mod tests {
             Device::new(DeviceKind::Kiss(TncSettings { port: port.into(), ..Default::default() }))
         };
         let mut c = Config {
-            devices: vec![kiss("COM3"), kiss("COM3"), Device::new(DeviceKind::Flexnet)],
+            devices: vec![
+                kiss("COM3"),
+                kiss("COM3"),
+                Device::new(DeviceKind::Flexnet(Default::default())),
+            ],
             ..Config::default()
         };
         c.devices[0].disabled = true;
@@ -1013,6 +991,41 @@ mod tests {
         let settings = fs::read_to_string(&path).unwrap();
         assert_eq!(settings.matches("name = \"DB0XYZ\"").count(), 1, "{settings}");
         assert!(!settings.contains("name = \"\""), "{settings}");
+        assert_eq!(Config::load(&path).unwrap(), c);
+    }
+
+    /// Every device can have a name but the node; it is kept, and makes no other device of it.
+    #[test]
+    fn every_device_can_have_a_name() {
+        let mut kinds = vec![
+            DeviceKind::Kiss(Default::default()),
+            DeviceKind::Sixpack(Default::default()),
+            DeviceKind::Srp(Default::default()),
+            DeviceKind::Aatis(Default::default()),
+            DeviceKind::Pr430(Default::default()),
+            DeviceKind::Direwolf(Default::default()),
+            DeviceKind::Agwpe(Default::default()),
+            DeviceKind::Soundmodem(Default::default()),
+            DeviceKind::Axudp(Default::default()),
+            DeviceKind::Axip(Default::default()),
+            DeviceKind::Ipkiss(Default::default()),
+            DeviceKind::HostmodeSerial(Default::default()),
+            DeviceKind::Flexnet(Default::default()),
+        ];
+        for (i, k) in kinds.iter_mut().enumerate() {
+            let (id, plain) = (k.device_id(), toml::to_string(k).unwrap());
+            assert!(!plain.contains("name"), "{plain}");
+            *k.name_mut().unwrap() = format!(" Nr. {i} ");
+            assert_eq!(k.name(), Some(format!("Nr. {i}").as_str()));
+            assert_eq!(k.device_id(), id);
+        }
+        let mut node = DeviceKind::Node(Default::default());
+        assert!(node.name().is_none() && node.name_mut().is_none());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        let devices = kinds.into_iter().map(Device::new).collect();
+        let c = Config { devices, ..Config::default() };
+        c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), c);
     }
 

@@ -101,7 +101,7 @@ impl TestDevices {
         saved: Vec<SavedLink>,
     ) -> Command {
         self.put(port, BuiltDevice::Link { open, params });
-        Command::AddPort { port, device: DeviceKind::Flexnet, saved }
+        Command::AddPort { port, device: DeviceKind::Flexnet(Default::default()), saved }
     }
 }
 

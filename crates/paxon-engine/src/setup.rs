@@ -630,7 +630,7 @@ mod tests {
         let mut good = Config::default();
         good.general.channels = 12;
         good.my_calls.push(config::MyCall { call: "DL1ABC".into(), ssids: vec![0] });
-        good.devices.push(config::Device::new(DeviceKind::Flexnet));
+        good.devices.push(config::Device::new(DeviceKind::Flexnet(Default::default())));
         let text =
             good.to_toml().unwrap().replace("console_rows = 1250", "console_rows = \"many\"")
                 + "\n[[devices]]\ntype = \"tfwin\"\n";
@@ -670,7 +670,7 @@ mod tests {
         std::fs::write(&file, next).unwrap();
         let l = load_config(Some(file.clone()), None);
         let kinds: Vec<&DeviceKind> = l.config.devices.iter().map(|d| &d.kind).collect();
-        assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet]), "{kinds:?}");
+        assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet(_)]), "{kinds:?}");
         let i = l.incomplete.expect("reported");
         assert_eq!(i.warnings[0].section, "devices[1].baudrate");
         let second = dir.path().join("paxon.toml.1.broken");
@@ -835,7 +835,7 @@ mod tests {
     #[test]
     fn devices_become_ports() {
         let mut c = Config::default();
-        c.devices.push(config::Device::new(DeviceKind::Flexnet));
+        c.devices.push(config::Device::new(DeviceKind::Flexnet(Default::default())));
         c.devices.push(config::Device::new(DeviceKind::Axudp(config::AxudpSettings {
             host: "127.0.0.1".into(),
             local_port: 10094,

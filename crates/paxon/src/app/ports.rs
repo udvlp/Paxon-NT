@@ -77,6 +77,7 @@ impl Ports {
             hardware: self.hardware.clone(),
             unknown: DeviceClass::unknown_to(core),
             numbers_ports: core.numbers_ports(),
+            names_devices: core.names_devices(),
             test_signals: core.sends_test_signals(),
             calibrations: self.calibrations.clone(),
         }
@@ -88,6 +89,7 @@ impl Ports {
         PortView {
             status: s.map(|s| s.status),
             text: s.map(PortState::text).unwrap_or_default(),
+            detail: s.map(|s| s.detail.clone()).unwrap_or_default(),
             radio: self
                 .radio
                 .get(&port)
@@ -99,10 +101,10 @@ impl Ports {
     }
 
     /// The ports to connect on: each radio port of a link device, each other port that has
-    /// reported itself; `name` gives a port a name of its own (`None`: the one it reported).
+    /// reported itself; `name` makes the name shown of that a port reported.
     pub(super) fn radio_channels(
         &self,
-        name: impl Fn(PortId) -> Option<String>,
+        name: impl Fn(PortId, &str) -> String,
     ) -> Vec<RadioChannel> {
         let mut out = Vec::new();
         let numbers: BTreeSet<PortId> =
@@ -113,7 +115,7 @@ impl Ports {
                     out.push(RadioChannel {
                         port: no,
                         radio: Some(r.handle),
-                        name: r.name.clone(),
+                        name: name(no, &r.name),
                         id: r.id.clone(),
                     });
                 }
@@ -121,7 +123,7 @@ impl Ports {
                 out.push(RadioChannel {
                     port: no,
                     radio: None,
-                    name: name(no).unwrap_or_else(|| i.name.clone()),
+                    name: name(no, &i.name),
                     id: i.id.clone(),
                 });
             }

@@ -15,8 +15,8 @@ use std::time::Instant;
 use crate::status_text::StatusText;
 use config::{
     AgwpeSettings, AxipSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings,
-    HostmodeSerialSettings, IpkissSettings, KissChecksum, NodeSettings, Pr430Settings,
-    SoundmodemSettings, TncSettings,
+    FlexnetSettings, HostmodeSerialSettings, IpkissSettings, KissChecksum, NodeSettings,
+    Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
@@ -35,6 +35,7 @@ use crate::forms::agwpe_device::id as agwpe;
 use crate::forms::ax25_page;
 use crate::forms::axip_device::id as axip;
 use crate::forms::axudp_device::id as axudp;
+use crate::forms::device_name;
 use crate::forms::devices::id as dev;
 use crate::forms::flexnet_device::id as flexnet;
 use crate::forms::hostmode_device::id as hostmode;
@@ -131,7 +132,7 @@ impl DeviceClass {
             DeviceKind::Axip(_) => DeviceClass::Axip,
             DeviceKind::Ipkiss(_) => DeviceClass::Ipkiss,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
-            DeviceKind::Flexnet => DeviceClass::Flexnet,
+            DeviceKind::Flexnet(_) => DeviceClass::Flexnet,
             DeviceKind::Node(_) => DeviceClass::Node,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
@@ -172,7 +173,7 @@ impl DeviceClass {
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
             DeviceClass::Ipkiss => DeviceKind::Ipkiss(IpkissSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
-            DeviceClass::Flexnet => DeviceKind::Flexnet,
+            DeviceClass::Flexnet => DeviceKind::Flexnet(FlexnetSettings::default()),
             DeviceClass::Node => DeviceKind::Node(NodeSettings::default()),
             DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
             DeviceClass::Soundmodem => DeviceKind::Soundmodem(SoundmodemSettings::default()),
@@ -209,6 +210,8 @@ pub struct PortView {
     pub status: Option<DeviceStatus>,
     /// The status text, e.g. "Bereit - host:port".
     pub text: String,
+    /// What the device says beyond its status ("host:port").
+    pub detail: String,
     /// The radio ports of a link device (handle, name).
     pub radio: Vec<(RadioId, String)>,
     /// How the soundmodem receives, while a window shows it.
@@ -232,6 +235,8 @@ pub struct DeviceContext {
     pub unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet ([`paxcore::CoreLink::numbers_ports`]).
     pub numbers_ports: bool,
+    /// It keeps a name for every device ([`paxcore::CoreLink::names_devices`]).
+    pub names_devices: bool,
     /// Its soundmodem sends test signals ([`paxcore::CoreLink::sends_test_signals`]).
     pub test_signals: bool,
     /// Until when each port calibrates that this window has started a calibration on.
@@ -272,6 +277,7 @@ impl DeviceContext {
             hardware: Hardware::default(),
             unknown: Vec::new(),
             numbers_ports: true,
+            names_devices: true,
             test_signals: true,
             calibrations: BTreeMap::new(),
         }
@@ -368,6 +374,8 @@ pub struct DevicePage {
     unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet.
     numbers_ports: bool,
+    /// It keeps a name for every device.
+    names_devices: bool,
     /// Its soundmodem sends test signals.
     test_signals: bool,
     /// The channels that got another name when the page was last applied: the names before and
@@ -490,12 +498,18 @@ fn ipkiss_text(i: &IpkissSettings) -> String {
     if address.is_empty() { "-".into() } else { address.into() }
 }
 
-/// The name of an AXUDP or AXIP device, as set now; None for other devices.
-fn given_name(k: &DeviceKind) -> Option<&str> {
-    match k {
-        DeviceKind::Axudp(a) => Some(a.name.trim()),
-        DeviceKind::Axip(a) => Some(a.name.trim()),
-        _ => None,
+/// The name of a device in its settings dialog; `known`: the core keeps it for this kind.
+fn show_name(form: &mut Control, kind: &DeviceKind, known: bool) {
+    set_text(form, device_name::NAME, kind.name().unwrap_or_default());
+    for name in [device_name::NAME_LABEL, device_name::NAME] {
+        set_enabled(form, name, known);
+    }
+}
+
+/// The name typed in the settings dialog of a device.
+fn read_name(dialog: &Control, kind: &mut DeviceKind) {
+    if let (Some(name), Some(typed)) = (kind.name_mut(), text(dialog, device_name::NAME)) {
+        *name = typed.trim().to_string();
     }
 }
 
@@ -631,6 +645,7 @@ impl DevicePage {
             hardware: ctx.hardware,
             unknown: ctx.unknown,
             numbers_ports: ctx.numbers_ports,
+            names_devices: ctx.names_devices,
             test_signals: ctx.test_signals,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
@@ -685,18 +700,28 @@ impl DevicePage {
     /// The status column: "Deaktiviert" for a device switched off and not running,
     /// "Inaktiv" for one that has not run.
     fn status_text(&self, e: &Entry) -> String {
-        // after "Disabled" and "Ready" the name of an AXUDP or AXIP device as set now (a new
-        // name needs no restart)
-        let name = given_name(&e.device.kind);
+        // after "Disabled" and "Ready" the name of the device as set now (a new name needs no
+        // restart)
+        let name = e.device.kind.name().unwrap_or_default();
         let named = |status: &str| match name {
-            Some(name) if !name.is_empty() => format!("{status} - {name}"),
-            _ => status.to_string(),
+            "" => status.to_string(),
+            name => format!("{status} - {name}"),
         };
         if e.device.disabled && !e.started {
             return named(i18n::device::STATUS_DISABLED.text());
         }
-        if name.is_some() && self.status(e) == Some(DeviceStatus::Ready) {
-            return named(DeviceStatus::Ready.text());
+        if self.status(e) == Some(DeviceStatus::Ready) {
+            // (the core tells the name of an AXUDP or AXIP device, that of its start)
+            if matches!(e.device.kind, DeviceKind::Axudp(_) | DeviceKind::Axip(_)) {
+                return named(DeviceStatus::Ready.text());
+            }
+            // what the device tells besides its parameters, which the list has
+            let detail = self.view(e).map_or("", |v| v.detail.as_str());
+            if !name.is_empty() {
+                let ready = named(DeviceStatus::Ready.text());
+                let more = !detail.is_empty() && detail != e.param_text;
+                return if more { format!("{ready}, {detail}") } else { ready };
+            }
         }
         match self.view(e) {
             Some(v) if !v.text.is_empty() => v.text.clone(),
@@ -720,7 +745,7 @@ impl DevicePage {
             DeviceKind::Axip(a) => axip_text(a),
             DeviceKind::Ipkiss(i) => ipkiss_text(i),
             DeviceKind::Node(n) => node_text(n),
-            DeviceKind::Flexnet => String::new(),
+            DeviceKind::Flexnet(_) => String::new(),
         }
     }
 
@@ -748,7 +773,11 @@ impl DevicePage {
         match view.and_then(|v| v.signal.as_ref()) {
             Some(s) => {
                 let signal = i18n::tr!(i18n::device::SIGNAL, s.level, s.frames, s.damaged);
-                format!("{} - {signal}", DeviceStatus::Ready.text())
+                let ready = DeviceStatus::Ready.text();
+                match e.device.kind.name() {
+                    None | Some("") => format!("{ready} - {signal}"),
+                    Some(name) => format!("{ready} - {name}, {signal}"),
+                }
             }
             None => self.status_text(e),
         }
@@ -930,7 +959,7 @@ impl DevicePage {
     }
 
     /// The add dialog closed: the new device appended and selected, and its settings dialog
-    /// (FlexNet has nothing to set). A second FlexNet device is not added: the message why (Paxon
+    /// (FlexNet has nothing to set but its name). A second FlexNet device is not added: the message why (Paxon
     /// runs one; a removed one still runs until applied).
     pub fn add_closed(
         &mut self,
@@ -977,7 +1006,9 @@ impl DevicePage {
             lv.rows.push(row);
         }
         self.select(page, Some(i));
-        settings_of_mut(&mut self.entries[i].device.kind)?;
+        if class == DeviceClass::Flexnet {
+            return None;
+        }
         self.properties_clicked(page, load)
     }
 
@@ -1057,6 +1088,9 @@ impl DevicePage {
             hardware: &self.hardware,
         };
         dialog_of(&e.device.kind)?.show(&mut form, &shown);
+        // (AXUDP and AXIP devices had one before the others)
+        let before = matches!(class, DeviceClass::Axudp | DeviceClass::Axip);
+        show_name(&mut form, &e.device.kind, self.names_devices || before);
         Some((DeviceModal::Properties(i), form))
     }
 
@@ -1240,6 +1274,7 @@ impl DevicePage {
         let old = channel_of(&e.device.kind);
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
             d.read(dialog, class, &self.hardware);
+            read_name(dialog, &mut e.device.kind);
             e.changed = true;
             self.number_soundmodem(i);
         }
@@ -1429,7 +1464,8 @@ struct Shown<'a> {
     hardware: &'a Hardware,
 }
 
-/// The settings dialog of a kind of device (the form of `DeviceClass::form`).
+/// The settings dialog of a kind of device (the form of `DeviceClass::form`), but for the name,
+/// which all have ([`show_name`]).
 trait DeviceDialog {
     /// Puts the settings into the dialog.
     fn show(&self, form: &mut Control, shown: &Shown);
@@ -1439,9 +1475,6 @@ trait DeviceDialog {
     /// them.
     fn update_ports(&self, _form: &mut Control, _class: DeviceClass, _hardware: &Hardware) {}
 }
-
-/// The FlexNet kernel: its version and radio ports, nothing to set.
-struct FlexnetDialog;
 
 /// The dialog of the device `kind`; none for the node, which has a window of its own.
 fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
@@ -1458,13 +1491,12 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
         DeviceKind::Agwpe(a) => a,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Soundmodem(s) => s,
-        DeviceKind::Flexnet => &FlexnetDialog,
+        DeviceKind::Flexnet(f) => f,
         DeviceKind::Node(_) => return None,
     })
 }
 
-/// The dialog of the device `kind` to read its settings from; none for a kind without
-/// settings.
+/// The dialog of the device `kind` to read its settings from; none for the node.
 fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
@@ -1479,7 +1511,8 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Agwpe(a) => Some(a),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Soundmodem(s) => Some(s),
-        DeviceKind::Flexnet | DeviceKind::Node(_) => None,
+        DeviceKind::Flexnet(f) => Some(f),
+        DeviceKind::Node(_) => None,
     }
 }
 
@@ -1487,7 +1520,6 @@ impl DeviceDialog for AxudpSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         set_caption(form, axudp::STATUS, &shown.status);
         set_text(form, axudp::HOST, &self.host);
-        set_text(form, axudp::NAME, &self.name);
         set_text(form, axudp::REMOTE_PORT, &self.remote_port.to_string());
         set_text(form, axudp::LOCAL_PORT, &self.local_port.to_string());
         set_text(form, axudp::KEEPALIVE, &self.keepalive.to_string());
@@ -1496,7 +1528,6 @@ impl DeviceDialog for AxudpSettings {
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.host = text(dialog, axudp::HOST).unwrap_or_default().trim().to_string();
-        self.name = text(dialog, axudp::NAME).unwrap_or_default().trim().to_string();
         // every number as `read_number`: the old value for none, else limited
         let port = |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535) as u32;
         self.remote_port = port(axudp::REMOTE_PORT, self.remote_port);
@@ -1512,14 +1543,12 @@ impl DeviceDialog for AxipSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         set_caption(form, axip::STATUS, &shown.status);
         set_text(form, axip::HOST, &self.host);
-        set_text(form, axip::NAME, &self.name);
         set_text(form, axip::KEEPALIVE, &self.keepalive.to_string());
         show_ax25(form, &self.parameters);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
         self.host = text(dialog, axip::HOST).unwrap_or_default().trim().to_string();
-        self.name = text(dialog, axip::NAME).unwrap_or_default().trim().to_string();
         let max = devices::axip::MAX_KEEPALIVE as i64;
         self.keepalive = read_number(dialog, axip::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
         self.parameters = read_ax25(dialog, &self.parameters);
@@ -1734,6 +1763,8 @@ impl DeviceDialog for TncSettings {
             let label = if srp { t::RING_PORT_LABEL } else { t::TNC_NUMBER_LABEL };
             set_caption(form, tnc::KISS_PORT_LABEL, i18n::tr!(label));
         }
+        // below the last field of the kind
+        crate::forms::tnc_device::place_name(form, if kiss { 230 } else { 201 });
         // the modem has no handshake lines
         set_visible(form, tnc::RTS_CTS, !aatis);
         show_ax25(form, &self.parameters);
@@ -2211,7 +2242,8 @@ impl DeviceDialog for HostmodeSerialSettings {
     }
 }
 
-impl DeviceDialog for FlexnetDialog {
+/// The FlexNet kernel: its version and radio ports, nothing to set but the name.
+impl DeviceDialog for FlexnetSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         let ready = shown.state == Some(DeviceStatus::Ready);
         let heading = match shown.state {
@@ -2267,7 +2299,7 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => {
             a.port != b.port || a.baudrate != b.baudrate
         }
-        (DeviceKind::Flexnet, DeviceKind::Flexnet) => false,
+        (DeviceKind::Flexnet(_), DeviceKind::Flexnet(_)) => false,
         (DeviceKind::Node(_), DeviceKind::Node(_)) => false,
         _ => match (device_spec(old), device_spec(new)) {
             (Some(DeviceSpec::Axudp(a)), Some(DeviceSpec::Axudp(b))) => a.needs_restart(&b),

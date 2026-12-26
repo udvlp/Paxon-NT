@@ -39,7 +39,8 @@ If FlexNet runs links to digipeaters of its own, it does the routing to distant 
 
 ## Settings {#settings}
 
-All parameters are set in FlexNet. There is no page **AX.25**, and the [link inspector](page:ax25#inspector) shows only some of the values.
+All parameters but the [name](page:devices#name) are set in FlexNet. There is no page **AX.25**, and the
+[link inspector](page:ax25#inspector) shows only some of the values.
 
 ## Troubleshooting {#trouble}
 

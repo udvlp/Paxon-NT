@@ -214,3 +214,38 @@ fn connect_dialog_names_axudp_channels() {
     let names: Vec<&str> = rows.iter().map(|row| row.cells[0].as_str()).collect();
     assert_eq!(names, ["AXUDP OE2XAL", "AXUDP stwo.biz:10090"]);
 }
+
+/// A name stands in place of the serial port of a TNC, and after the channels of a device with
+/// several.
+#[test]
+fn connect_dialog_names_tnc_channels() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let name = String::from("70 cm");
+    let kiss =
+        config::TncSettings { port: "COM3".into(), name: name.clone(), ..Default::default() };
+    let hostmode = config::HostmodeSerialSettings { name, ..Default::default() };
+    r.app.config.devices = vec![
+        config::Device::new(config::DeviceKind::Kiss(kiss)),
+        config::Device::new(config::DeviceKind::HostmodeSerial(hostmode)),
+    ];
+    r.app.model.ports.devices = vec![PortId(7), PortId(8)];
+    // (the name is new, the device has not opened again)
+    let info = paxcore::PortInfo { name: "KISS COM3".into(), ..Default::default() };
+    let state = crate::app::PortState {
+        status: paxcore::DeviceStatus::Ready,
+        detail: String::new(),
+        info: Some(info),
+    };
+    r.app.model.ports.states.insert(PortId(7), state);
+    r.app.model.ports.link.insert(PortId(8));
+    let radio = |n: u8, name: &str| paxcore::RadioPort {
+        name: name.into(),
+        handle: paxcore::RadioId::Port(n),
+        id: format!("TNC{n}"),
+    };
+    let radios = vec![radio(1, "TNC3 Port 1"), radio(2, "TNC3 Port 2")];
+    r.app.model.ports.radio.insert(PortId(8), radios);
+    let names: Vec<String> = r.app.radio_channels().into_iter().map(|c| c.name).collect();
+    assert_eq!(names, ["KISS 70 cm", "TNC3 Port 1 70 cm", "TNC3 Port 2 70 cm"]);
+}

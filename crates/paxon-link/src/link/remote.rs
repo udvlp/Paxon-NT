@@ -180,6 +180,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::AWAY_GREETING.into());
     knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::NODE_CONVERS.into());
+    knows.push(paxcore::knows::DEVICE_NAMES.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
@@ -769,6 +770,11 @@ impl CoreLink for RemoteLink {
     fn numbers_ports(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_PORTS))
+    }
+
+    fn names_devices(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::DEVICE_NAMES))
     }
 
     fn has_convers(&self) -> bool {

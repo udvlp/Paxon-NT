@@ -177,6 +177,11 @@ pub trait CoreLink {
     fn numbers_ports(&self) -> bool {
         true
     }
+    /// Whether every device can have a name: before only AXUDP and AXIP devices
+    /// ([`crate::knows::DEVICE_NAMES`]).
+    fn names_devices(&self) -> bool {
+        true
+    }
     /// Whether PaxNet has a convers: not for a core of before ([`crate::knows::NODE_CONVERS`]).
     fn has_convers(&self) -> bool {
         true

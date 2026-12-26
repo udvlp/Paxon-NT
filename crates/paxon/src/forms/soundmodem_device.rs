@@ -75,6 +75,7 @@ pub mod id {
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
+    pub use crate::forms::device_name::*;
 }
 
 /// The texts of the AX.25 page.
@@ -157,7 +158,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         403,
-        367 + AX25_EXTRA_HEIGHT,
+        424 + AX25_EXTRA_HEIGHT,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -173,63 +174,71 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 327 + AX25_EXTRA_HEIGHT).tab(0).children([
-            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
-                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
-                label_for(id::INPUT_LABEL, t::INPUT_LABEL, id::INPUT).at(12, 44, 261, 13),
-                label_for(id::INPUT_CHANNEL_LABEL, t::CHANNEL_LABEL, id::INPUT_CHANNEL)
-                    .at(279, 44, 88, 13),
-                label_for(id::OUTPUT_LABEL, t::OUTPUT_LABEL, id::OUTPUT).at(12, 91, 261, 13),
-                label_for(id::OUTPUT_CHANNEL_LABEL, t::CHANNEL_LABEL, id::OUTPUT_CHANNEL)
-                    .at(279, 91, 88, 13),
-                label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(12, 138, 169, 13),
-                label_for(id::LEVEL_LABEL, t::LEVEL_LABEL, id::LEVEL).at(198, 138, 169, 13),
-                label_for(id::FEC_LABEL, t::FEC_LABEL, id::FEC).at(12, 185, 169, 13),
-                label_for(id::PTT_LABEL, t::PTT_LABEL, id::PTT).at(12, 232, 94, 13),
-                label_for(id::PTT_PORT_LABEL, t::PTT_PORT_LABEL, id::PTT_PORT)
-                    .at(112, 232, 186, 13),
-                label_for(id::GPIO_LABEL, t::GPIO_LABEL, id::GPIO).at(304, 232, 63, 13),
-                label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY).at(12, 279, 94, 13),
-                label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST).at(112, 279, 80, 13),
-                label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
-                    .at(198, 279, 92, 13),
-                label_for(id::TX_TAIL_LABEL, t::TX_TAIL_LABEL, id::TX_TAIL).at(296, 279, 80, 13),
-                label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 326, 355, 52),
-                // in place of the hint while the PTT goes over CI-V
-                label_for(id::CIV_ADDRESS_LABEL, t::CIV_ADDRESS_LABEL, id::CIV_ADDRESS)
-                    .at(12, 326, 114, 13)
-                    .hidden(),
-                label_for(id::CIV_OWN_LABEL, t::CIV_OWN_LABEL, id::CIV_OWN)
-                    .at(132, 326, 126, 13)
-                    .hidden(),
-                label_for(id::CIV_BAUD_LABEL, t::CIV_BAUD_LABEL, id::CIV_BAUD)
-                    .at(264, 326, 103, 13)
-                    .hidden(),
-                hex(id::CIV_ADDRESS).at(12, 345, 50, 21).tab(15),
-                hex(id::CIV_OWN).at(132, 345, 50, 21).tab(16),
-                combo(id::CIV_BAUD, ComboStyle::DropDownList).at(264, 345, 90, 21).hidden().tab(17),
-                combo(id::INPUT, ComboStyle::DropDownList).at(12, 63, 261, 21).tab(0),
-                combo(id::INPUT_CHANNEL, ComboStyle::DropDownList).at(279, 63, 88, 21).tab(1),
-                combo(id::OUTPUT, ComboStyle::DropDownList).at(12, 110, 261, 21).tab(2),
-                combo(id::OUTPUT_CHANNEL, ComboStyle::DropDownList).at(279, 110, 88, 21).tab(3),
-                combo(id::MODE, ComboStyle::DropDownList).at(12, 157, 169, 21).tab(4),
-                edit(id::LEVEL).numbers().at(198, 157, 50, 21).tab(5),
-                combo(id::FEC, ComboStyle::DropDownList).at(12, 204, 169, 21).tab(6),
-                check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(198, 206, 169, 17).tab(7),
-                combo(id::PTT, ComboStyle::DropDownList).at(12, 251, 94, 21).tab(8),
-                combo(id::PTT_PORT, ComboStyle::DropDown).at(112, 251, 186, 21).tab(9),
-                edit(id::GPIO).numbers().at(304, 251, 50, 21).tab(10),
-                edit(id::TX_DELAY).numbers().at(12, 298, 50, 21).tab(11),
-                edit(id::PERSIST).numbers().at(112, 298, 50, 21).tab(12),
-                edit(id::SLOT_TIME).numbers().at(198, 298, 50, 21).tab(13),
-                edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(14),
-            ]),
+        tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 384 + AX25_EXTRA_HEIGHT).tab(0).children([
+            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE))
+                .children([
+                    label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
+                    label_for(id::INPUT_LABEL, t::INPUT_LABEL, id::INPUT).at(12, 44, 261, 13),
+                    label_for(id::INPUT_CHANNEL_LABEL, t::CHANNEL_LABEL, id::INPUT_CHANNEL)
+                        .at(279, 44, 88, 13),
+                    label_for(id::OUTPUT_LABEL, t::OUTPUT_LABEL, id::OUTPUT).at(12, 91, 261, 13),
+                    label_for(id::OUTPUT_CHANNEL_LABEL, t::CHANNEL_LABEL, id::OUTPUT_CHANNEL)
+                        .at(279, 91, 88, 13),
+                    label_for(id::MODE_LABEL, t::MODE_LABEL, id::MODE).at(12, 138, 169, 13),
+                    label_for(id::LEVEL_LABEL, t::LEVEL_LABEL, id::LEVEL).at(198, 138, 169, 13),
+                    label_for(id::FEC_LABEL, t::FEC_LABEL, id::FEC).at(12, 185, 169, 13),
+                    label_for(id::PTT_LABEL, t::PTT_LABEL, id::PTT).at(12, 232, 94, 13),
+                    label_for(id::PTT_PORT_LABEL, t::PTT_PORT_LABEL, id::PTT_PORT)
+                        .at(112, 232, 186, 13),
+                    label_for(id::GPIO_LABEL, t::GPIO_LABEL, id::GPIO).at(304, 232, 63, 13),
+                    label_for(id::TX_DELAY_LABEL, t::TX_DELAY_LABEL, id::TX_DELAY)
+                        .at(12, 279, 94, 13),
+                    label_for(id::PERSIST_LABEL, t::PERSIST_LABEL, id::PERSIST)
+                        .at(112, 279, 80, 13),
+                    label_for(id::SLOT_TIME_LABEL, t::SLOT_TIME_LABEL, id::SLOT_TIME)
+                        .at(198, 279, 92, 13),
+                    label_for(id::TX_TAIL_LABEL, t::TX_TAIL_LABEL, id::TX_TAIL)
+                        .at(296, 279, 80, 13),
+                    label(id::HINT, tr(t::HINT)).transparent().wrap().at(12, 326, 355, 52),
+                    // in place of the hint while the PTT goes over CI-V
+                    label_for(id::CIV_ADDRESS_LABEL, t::CIV_ADDRESS_LABEL, id::CIV_ADDRESS)
+                        .at(12, 326, 114, 13)
+                        .hidden(),
+                    label_for(id::CIV_OWN_LABEL, t::CIV_OWN_LABEL, id::CIV_OWN)
+                        .at(132, 326, 126, 13)
+                        .hidden(),
+                    label_for(id::CIV_BAUD_LABEL, t::CIV_BAUD_LABEL, id::CIV_BAUD)
+                        .at(264, 326, 103, 13)
+                        .hidden(),
+                    hex(id::CIV_ADDRESS).at(12, 345, 50, 21).tab(15),
+                    hex(id::CIV_OWN).at(132, 345, 50, 21).tab(16),
+                    combo(id::CIV_BAUD, ComboStyle::DropDownList)
+                        .at(264, 345, 90, 21)
+                        .hidden()
+                        .tab(17),
+                    combo(id::INPUT, ComboStyle::DropDownList).at(12, 63, 261, 21).tab(0),
+                    combo(id::INPUT_CHANNEL, ComboStyle::DropDownList).at(279, 63, 88, 21).tab(1),
+                    combo(id::OUTPUT, ComboStyle::DropDownList).at(12, 110, 261, 21).tab(2),
+                    combo(id::OUTPUT_CHANNEL, ComboStyle::DropDownList).at(279, 110, 88, 21).tab(3),
+                    combo(id::MODE, ComboStyle::DropDownList).at(12, 157, 169, 21).tab(4),
+                    edit(id::LEVEL).numbers().at(198, 157, 50, 21).tab(5),
+                    combo(id::FEC, ComboStyle::DropDownList).at(12, 204, 169, 21).tab(6),
+                    check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(198, 206, 169, 17).tab(7),
+                    combo(id::PTT, ComboStyle::DropDownList).at(12, 251, 94, 21).tab(8),
+                    combo(id::PTT_PORT, ComboStyle::DropDown).at(112, 251, 186, 21).tab(9),
+                    edit(id::GPIO).numbers().at(304, 251, 50, 21).tab(10),
+                    edit(id::TX_DELAY).numbers().at(12, 298, 50, 21).tab(11),
+                    edit(id::PERSIST).numbers().at(112, 298, 50, 21).tab(12),
+                    edit(id::SLOT_TIME).numbers().at(198, 298, 50, 21).tab(13),
+                    edit(id::TX_TAIL).numbers().at(296, 298, 50, 21).tab(14),
+                ])
+                .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 386), 355, 18)),
             super::shared::ax25_page(lang, &AX25_TEXTS),
             signal_page(lang),
         ]),
-        ok(id::OK, tr(t::OK)).at(234, 338 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
+        ok(id::OK, tr(t::OK)).at(234, 395 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(318, 338 + AX25_EXTRA_HEIGHT, 79, 23)
+            .at(318, 395 + AX25_EXTRA_HEIGHT, 79, 23)
             .tab(2)
             .no_tab_stop(),
     ])

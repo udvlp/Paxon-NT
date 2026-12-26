@@ -63,6 +63,8 @@ const MAX_VERSION: usize = 40;
 pub struct IpkissParams {
     /// Name or IPv4 address of the radio port of the TNC.
     pub host: String,
+    /// The name shown in place of the address; empty for none.
+    pub name: String,
     /// AXIP instead of AXUDP; the ports are unused then.
     pub axip: bool,
     pub remote_port: u16,
@@ -85,6 +87,7 @@ impl Default for IpkissParams {
     fn default() -> Self {
         IpkissParams {
             host: String::new(),
+            name: String::new(),
             axip: false,
             remote_port: DEFAULT_PORT,
             local_port: DEFAULT_PORT,
@@ -100,9 +103,13 @@ impl Default for IpkissParams {
 }
 
 impl IpkissParams {
-    /// Shown as the radio channel's name.
+    /// Shown as the radio channel's name: "IPKISS" and the device's name, without one the
+    /// address of the radio port.
     pub fn radio_name(&self) -> String {
-        format!("IPKISS {}", self.host.trim())
+        match self.name.trim() {
+            "" => format!("IPKISS {}", self.host.trim()),
+            name => format!("IPKISS {name}"),
+        }
     }
 
     /// Stored (UI channel, connect history, the node's settings): the address of the radio port.
@@ -110,11 +117,15 @@ impl IpkissParams {
         format!("IPKISS:{}", self.host.trim().to_lowercase())
     }
 
-    /// The device has to be opened again for `new` (otherwise only the layer 2 parameters
-    /// change).
+    /// The device has to be opened again for `new` (otherwise only its name and the layer 2
+    /// parameters change).
     pub fn needs_restart(&self, new: &IpkissParams) -> bool {
-        IpkissParams { ax25: String::new(), ..self.clone() }
-            != IpkissParams { ax25: String::new(), ..new.clone() }
+        let transport = |p: &IpkissParams| IpkissParams {
+            name: String::new(),
+            ax25: String::new(),
+            ..p.clone()
+        };
+        transport(self) != transport(new)
     }
 }
 
@@ -446,6 +457,9 @@ mod tests {
     fn names_id_and_restart() {
         let p = IpkissParams { host: " TNC4.example ".into(), ..Default::default() };
         assert_eq!(p.radio_name(), "IPKISS TNC4.example");
+        let named = IpkissParams { name: " 70 cm ".into(), ..p.clone() };
+        assert_eq!((named.radio_name(), named.radio_id()), ("IPKISS 70 cm".into(), p.radio_id()));
+        assert!(!p.needs_restart(&named));
         assert_eq!(p.radio_id(), "IPKISS:tnc4.example");
         assert!(!p.needs_restart(&IpkissParams { ax25: "O 3".into(), ..p.clone() }));
         for new in [

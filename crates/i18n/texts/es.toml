@@ -657,6 +657,7 @@ ui-poll = "Tramas &UI con poll"
 version-label = "&Versión AX.25"
 max-frame-ext-label = "Maxframe con módulo &128 (1-127)"
 cancel = "Cancelar"
+name-label = "&Nombre (opcional, se muestra tras el estado)"
 
 [form.node_device]
 title = "PaxNet"
@@ -723,6 +724,7 @@ transport-label = "Tran&sporte"
 remote-port-label = "Puert&o UDP del TNC"
 crc = "&Comprobar la suma de verificación (no con \"ipkiss -c\")"
 hint = "Cada puerto de radio de un TNC4e con IPKISS tiene su propia dirección IP y aquí es un dispositivo propio. El TNC debe tener este ordenador como destino. Paxon necesita derechos especiales para AXIP en todos los sistemas y para los puertos UDP inferiores a 1024 en Linux."
+name-label = "&Nombre (opcional, se muestra tras el estado)"
 
 [form.axudp_device]
 title = "AXUDP - Propiedades"
@@ -843,6 +845,7 @@ title = "PC/FlexNet - Propiedades"
 channels-label = "Canales"
 heading = "Versión"
 cancel = "Cancelar"
+name-label = "&Nombre (opcional, se muestra tras el estado)"
 
 [form.general]
 title = "General"
@@ -866,6 +869,7 @@ init-label = "&Inicialización"
 baud-rate-label = "Velocidad (&baudios)"
 port-label = "&Puerto"
 cancel = "Cancelar"
+name-label = "&Nombre (opcional, se muestra tras el estado)"
 
 [form.info]
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Fráncfort, Alemania"
@@ -996,6 +1000,7 @@ ui-poll = "Tramas &UI con poll"
 version-label = "&Versión AX.25"
 max-frame-ext-label = "Maxframe con módulo &128 (1-127)"
 cancel = "Cancelar"
+name-label = "&Nombre (opcional, se muestra tras el estado)"
 
 [form.remote_settings]
 title = "Control remoto"
@@ -1152,6 +1157,7 @@ signal-test-label = "Prueba de errores de bit"
 signal-test = "{0} errores en {1} bits"
 signal-test-last = "últimos: {0} en {1}"
 signal-hint = "Ajusta el nivel de grabación en el sistema operativo para que las tramas lleguen con unos -20 a -6 dB. Las tramas dañadas solo cuentan si sus indicativos eran legibles."
+name-label = "No&mbre (opcional, se muestra tras el estado)"
 
 [form.sounds]
 events-group = "Eventos"
@@ -1440,6 +1446,7 @@ ui-poll = "Tramas &UI con poll"
 version-label = "&Versión AX.25"
 max-frame-ext-label = "Maxframe con módulo &128 (1-127)"
 cancel = "Cancelar"
+name-label = "Nombre (opciona&l, se muestra tras el estado)"
 
 [form.unhandled_exception]
 title = "Error inesperado"

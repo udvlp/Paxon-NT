@@ -9,15 +9,15 @@
 //! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
 //! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
-//! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]) and the servers for other
-//! programs ([`Event::ProgramServers`]).
+//! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]), the names of the devices
+//! ([`DEVICE_NAMES`]) and the servers for other programs ([`Event::ProgramServers`]).
 
 use config::{
     BeaconSettings, Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings,
 };
 use paxcore::knows::{
-    AWAY_GREETING, CIV_PTT, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_CONVERS, NODE_PORTS,
-    SOUND_CHANNELS, device_known_by,
+    AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_CONVERS,
+    NODE_PORTS, SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -87,15 +87,48 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
-    let all = [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS, NODE_CONVERS];
+    let all = [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS, NODE_CONVERS, DEVICE_NAMES];
     all.iter().all(|k| knows.contains(*k))
 }
 
 /// Gives `device` of a client that knows `knows` the settings that client does not know, from
-/// the settings `now`: [`kiss_settings_back`], those of PaxNet and of a soundmodem. Whether
-/// there were any. `used` are the places of the soundmodems of `now` that others have already taken theirs
+/// the settings `now`: [`kiss_settings_back`], those of PaxNet and of a soundmodem, its name
+/// (`name_back`). Whether there were any. `used` are the places of the soundmodems of `now` that others have already taken theirs
 /// from; that of this one is added.
 pub fn device_settings_back(
+    now: &Config,
+    device: &mut DeviceKind,
+    used: &mut Vec<usize>,
+    knows: &Knows,
+) -> bool {
+    // (the name last: a soundmodem is found by the number it gets back)
+    let settings = kind_settings_back(now, device, used, knows);
+    name_back(now, device, knows) || settings
+}
+
+/// Gives `device` the name of the same device in the settings `now`, if the client does not know
+/// names: it knows only those of AXUDP and AXIP devices.
+fn name_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
+    if knows.contains(DEVICE_NAMES)
+        || matches!(device, DeviceKind::Axudp(_) | DeviceKind::Axip(_))
+        || device.name() != Some("")
+    {
+        return false;
+    }
+    let kind_of = std::mem::discriminant::<DeviceKind>;
+    let id = device.device_id();
+    let same = now.devices.iter().map(|d| &d.kind);
+    let same =
+        same.filter(|k| kind_of(k) == kind_of(device) && k.device_id().eq_ignore_ascii_case(&id));
+    let Some(name) = same.filter_map(DeviceKind::name).find(|n| !n.is_empty()) else {
+        return false;
+    };
+    let name = name.to_string();
+    device.name_mut().map(|n| *n = name).is_some()
+}
+
+/// The settings of its kind for [`device_settings_back`].
+fn kind_settings_back(
     now: &Config,
     device: &mut DeviceKind,
     used: &mut Vec<usize>,
@@ -481,6 +514,36 @@ mod tests {
         assert!(kiss_settings_back(&c, &mut device, &old));
         assert_eq!(device, kiss("COM3", 40, true).kind);
         assert!(!kiss_settings_back(&c, &mut kiss("COM5", 40, false).kind, &old));
+    }
+
+    /// An older window changes a device whose name it does not know: the name stays. A window
+    /// that knows names can clear it, and the older one that of an AXUDP device.
+    #[test]
+    fn an_older_window_does_not_clear_the_names() {
+        let kiss = |port: &str, tx_delay, name: &str| {
+            let (port, name) = (port.into(), name.into());
+            let t = config::TncSettings { port, name, tx_delay, ..Default::default() };
+            Device::new(DeviceKind::Kiss(t))
+        };
+        let flexnet = |name: &str| {
+            Device::new(DeviceKind::Flexnet(config::FlexnetSettings { name: name.into() }))
+        };
+        let axudp = |name: &str| {
+            let (host, name) = ("a".into(), name.into());
+            Device::new(DeviceKind::Axudp(AxudpSettings { host, name, ..Default::default() }))
+        };
+        let (old, new) = (Knows::new(), Knows::from([DEVICE_NAMES.to_string()]));
+        let now = [kiss("COM3", 25, "2 m"), flexnet("Nord"), axudp("DB0ABC"), kiss("COM4", 25, "")];
+        let now = text(now.to_vec());
+        let theirs = [kiss("COM4", 25, ""), flexnet(""), axudp(""), kiss("com3", 40, "")];
+        let theirs = text(theirs.to_vec());
+        let all = [kiss("COM4", 25, ""), flexnet("Nord"), axudp(""), kiss("com3", 40, "2 m")];
+        assert_eq!(settings_back(&now, theirs.clone(), &old), text(all.to_vec()));
+        assert_eq!(settings_back(&now, theirs.clone(), &new), theirs);
+        let c = read(&now).unwrap();
+        let mut device = kiss("COM3", 40, "").kind;
+        assert!(device_settings_back(&c, &mut device, &mut vec![], &old));
+        assert_eq!(device, kiss("COM3", 40, "2 m").kind);
     }
 
     /// An older window changes the level of a soundmodem keyed over CI-V: it goes on keying

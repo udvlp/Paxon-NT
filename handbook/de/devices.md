@@ -26,6 +26,12 @@ Das Antennensymbol rechts in der Menüzeile fasst den Zustand zusammen und öffn
 **Bereit** bezieht sich auf die Schnittstelle zum Gerät, nicht auf die Funkstrecke. Bei KISS und AXUDP bemerkt Paxon einen
 stummen Partner nicht, da beide Protokolle keine Rückmeldung vorsehen.
 
+## Bezeichnung {#name}
+
+Jedes Gerät kann in seinen Eigenschaften eine **Bezeichnung** erhalten, zum Beispiel »70 cm« oder das Rufzeichen des Digipeaters. Sie
+steht in der Liste hinter dem Status und im Dialog **Verbinden** anstelle von Schnittstelle oder Adresse; bei Hostmode und PC/FlexNet
+folgt sie dem Namen des Funkkanals. Eine neue Bezeichnung gilt ab **Übernehmen**, bestehende Verbindungen bleiben erhalten.
+
 ## Reihenfolge {#order}
 
 Die Pfeilknöpfe unter der Liste ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im Monitor,

@@ -17,14 +17,13 @@ pub mod id {
     pub const STATUS: &str = "status";
     pub const HOST_LABEL: &str = "host_label";
     pub const KEEPALIVE_LABEL: &str = "keepalive_label";
-    pub const NAME_LABEL: &str = "name_label";
     pub const HOST: &str = "host";
     pub const KEEPALIVE: &str = "keepalive";
-    pub const NAME: &str = "name";
     pub const HINT: &str = "hint";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
+    pub use crate::forms::device_name::*;
 }
 
 /// The form with the texts of `lang`, laid out.

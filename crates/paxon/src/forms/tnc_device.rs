@@ -56,6 +56,7 @@ pub mod id {
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub use crate::forms::ax25_page::*;
+    pub use crate::forms::device_name::*;
 }
 
 /// The texts of the AX.25 page.
@@ -137,6 +138,15 @@ pub fn without_radio(form: &mut Control) {
     }
 }
 
+/// The name of the device moves up to `y`, below what the kind of TNC shows of the page.
+pub fn place_name(form: &mut Control, y: i32) {
+    for (name, y) in [(id::NAME_LABEL, y), (id::NAME, y + 19)] {
+        if let Some(c) = form.find_mut(name) {
+            c.rect.y = y;
+        }
+    }
+}
+
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
@@ -160,70 +170,72 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         tabs(id::PAGES, id::DEVICE_PAGE).at(6, 6, 391, 295 + AX25_EXTRA_HEIGHT).tab(0).children([
-            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE)).children([
-                label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
-                label(id::PORT_LABEL, tr(t::PORT_LABEL))
-                    .transparent()
-                    .focus(id::PORT)
-                    .at(12, 46, 169, 13),
-                label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
-                    .transparent()
-                    .focus(id::BAUD_RATE)
-                    .at(198, 46, 169, 13),
-                label(id::TX_DELAY_LABEL, tr(t::TX_DELAY_LABEL))
-                    .transparent()
-                    .focus(id::TX_DELAY)
-                    .at(12, 95, 94, 13),
-                label(id::PERSIST_LABEL, tr(t::PERSIST_LABEL))
-                    .transparent()
-                    .focus(id::PERSIST)
-                    .at(112, 95, 80, 13),
-                label(id::SLOT_TIME_LABEL, tr(t::SLOT_TIME_LABEL))
-                    .transparent()
-                    .focus(id::SLOT_TIME)
-                    .at(198, 95, 92, 13),
-                label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
-                    .transparent()
-                    .focus(id::TX_TAIL)
-                    .at(296, 95, 80, 13),
-                label(id::KISS_PORT_LABEL, tr(t::KISS_PORT_LABEL))
-                    .transparent()
-                    .focus(id::KISS_PORT)
-                    .at(198, 171, 90, 13),
-                ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 65, 169, 21).tab(0),
-                ctl(id::BAUD_RATE, Kind::ComboBox(Box::default())).at(198, 65, 100, 21).tab(1),
-                edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
-                edit(id::PERSIST).numbers().at(112, 114, 50, 21).tab(3),
-                edit(id::SLOT_TIME).numbers().at(198, 114, 50, 21).tab(4),
-                edit(id::TX_TAIL).numbers().at(296, 114, 50, 21).tab(5),
-                check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(12, 146, 169, 17).tab(6),
-                check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 146, 169, 17).tab(7),
-                check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 170, 169, 17).tab(8),
-                edit(id::KISS_PORT).numbers().at(290, 168, 40, 21).tab(9),
-                // KISS only, in the place of what follows for Direwolf
-                label(id::CHECKSUM_LABEL, tr(t::CHECKSUM_LABEL))
-                    .transparent()
-                    .focus(id::CHECKSUM)
-                    .at(12, 201, 178, 13),
-                combo(id::CHECKSUM, ComboStyle::DropDownList).at(198, 198, 169, 21).tab(10),
-                // Direwolf only
-                check(id::START_PROGRAM, tr(t::START_PROGRAM))
-                    .at(12, 198, 355, 17)
-                    .tab(11)
-                    .hidden(),
-                label(id::PROGRAM_LABEL, tr(t::PROGRAM_LABEL))
-                    .transparent()
-                    .focus(id::PROGRAM)
-                    .at(12, 220, 169, 13)
-                    .hidden(),
-                label(id::CONFIG_FILE_LABEL, tr(t::CONFIG_FILE_LABEL))
-                    .transparent()
-                    .focus(id::CONFIG_FILE)
-                    .at(198, 220, 169, 13)
-                    .hidden(),
-                edit(id::PROGRAM).at(12, 236, 169, 21).tab(12).hidden(),
-                edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(13).hidden(),
-            ]),
+            tab_page(id::DEVICE_PAGE, tr(t::DEVICE_PAGE))
+                .children([
+                    label(id::STATUS, tr(t::STATUS)).transparent().wrap().at(12, 12, 355, 26),
+                    label(id::PORT_LABEL, tr(t::PORT_LABEL))
+                        .transparent()
+                        .focus(id::PORT)
+                        .at(12, 46, 169, 13),
+                    label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
+                        .transparent()
+                        .focus(id::BAUD_RATE)
+                        .at(198, 46, 169, 13),
+                    label(id::TX_DELAY_LABEL, tr(t::TX_DELAY_LABEL))
+                        .transparent()
+                        .focus(id::TX_DELAY)
+                        .at(12, 95, 94, 13),
+                    label(id::PERSIST_LABEL, tr(t::PERSIST_LABEL))
+                        .transparent()
+                        .focus(id::PERSIST)
+                        .at(112, 95, 80, 13),
+                    label(id::SLOT_TIME_LABEL, tr(t::SLOT_TIME_LABEL))
+                        .transparent()
+                        .focus(id::SLOT_TIME)
+                        .at(198, 95, 92, 13),
+                    label(id::TX_TAIL_LABEL, tr(t::TX_TAIL_LABEL))
+                        .transparent()
+                        .focus(id::TX_TAIL)
+                        .at(296, 95, 80, 13),
+                    label(id::KISS_PORT_LABEL, tr(t::KISS_PORT_LABEL))
+                        .transparent()
+                        .focus(id::KISS_PORT)
+                        .at(198, 171, 90, 13),
+                    ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 65, 169, 21).tab(0),
+                    ctl(id::BAUD_RATE, Kind::ComboBox(Box::default())).at(198, 65, 100, 21).tab(1),
+                    edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
+                    edit(id::PERSIST).numbers().at(112, 114, 50, 21).tab(3),
+                    edit(id::SLOT_TIME).numbers().at(198, 114, 50, 21).tab(4),
+                    edit(id::TX_TAIL).numbers().at(296, 114, 50, 21).tab(5),
+                    check(id::FULL_DUPLEX, tr(t::FULL_DUPLEX)).at(12, 146, 169, 17).tab(6),
+                    check(id::RTS_CTS, tr(t::RTS_CTS)).at(198, 146, 169, 17).tab(7),
+                    check(id::SEND_PARAMS, tr(t::SEND_PARAMS)).at(12, 170, 169, 17).tab(8),
+                    edit(id::KISS_PORT).numbers().at(290, 168, 40, 21).tab(9),
+                    // KISS only, in the place of what follows for Direwolf
+                    label(id::CHECKSUM_LABEL, tr(t::CHECKSUM_LABEL))
+                        .transparent()
+                        .focus(id::CHECKSUM)
+                        .at(12, 201, 178, 13),
+                    combo(id::CHECKSUM, ComboStyle::DropDownList).at(198, 198, 169, 21).tab(10),
+                    // Direwolf only
+                    check(id::START_PROGRAM, tr(t::START_PROGRAM))
+                        .at(12, 198, 355, 17)
+                        .tab(11)
+                        .hidden(),
+                    label(id::PROGRAM_LABEL, tr(t::PROGRAM_LABEL))
+                        .transparent()
+                        .focus(id::PROGRAM)
+                        .at(12, 220, 169, 13)
+                        .hidden(),
+                    label(id::CONFIG_FILE_LABEL, tr(t::CONFIG_FILE_LABEL))
+                        .transparent()
+                        .focus(id::CONFIG_FILE)
+                        .at(198, 220, 169, 13)
+                        .hidden(),
+                    edit(id::PROGRAM).at(12, 236, 169, 21).tab(12).hidden(),
+                    edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(13).hidden(),
+                ])
+                .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 268), 355, 14)),
             kiss_page(lang),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),

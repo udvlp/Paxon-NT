@@ -482,7 +482,7 @@ fn commands() -> Vec<Command> {
         Command::AddPort { port: PortId(2), device, saved: vec![saved_link()] },
         Command::AddPort {
             port: PortId(3),
-            device: config::DeviceKind::Flexnet,
+            device: config::DeviceKind::Flexnet(Default::default()),
             saved: Vec::new(),
         },
         // (beyond the version, `knows::DEVICES`)

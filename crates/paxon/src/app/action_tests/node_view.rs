@@ -12,7 +12,10 @@ fn config_with_node() -> config::Config {
     let mut c = config::Config::default();
     let settings = config::NodeSettings { call: "DB0ABC".into(), ..Default::default() };
     c.devices = vec![
-        config::Device::new(config::DeviceKind::Kiss(Default::default())),
+        config::Device::new(config::DeviceKind::Kiss(config::TncSettings {
+            port: "COM3".into(),
+            ..Default::default()
+        })),
         config::Device::new(config::DeviceKind::Node(settings)),
     ];
     c

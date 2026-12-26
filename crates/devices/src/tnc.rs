@@ -116,6 +116,8 @@ impl TncKind {
 pub struct TncParams {
     /// "COM3", "/dev/ttyUSB0"
     pub port: String,
+    /// The name shown in place of the port; empty for none.
+    pub name: String,
     pub baudrate: u32,
     pub rts_cts: bool,
     /// 10 ms
@@ -150,6 +152,7 @@ impl Default for TncParams {
     fn default() -> Self {
         TncParams {
             port: String::new(),
+            name: String::new(),
             baudrate: DEFAULT_BAUDRATE,
             rts_cts: false,
             tx_delay: 25,
@@ -170,10 +173,13 @@ impl Default for TncParams {
 }
 
 impl TncParams {
-    /// Shown as the radio channel's name; a port of a multi-port KISS TNC, a port of an SRP ring or a TNC of a 6PACK
-    /// ring other than the first with its number ("6PACK COM3 #1").
+    /// Shown as the radio channel's name: the kind and the device's name. Without one the port;
+    /// a port of a multi-port KISS TNC, a port of an SRP ring or a TNC of a 6PACK ring other than
+    /// the first with its number ("6PACK COM3 #1").
     pub fn radio_name(&self, kind: TncKind) -> String {
+        let name = self.name.trim();
         match kind {
+            _ if !name.is_empty() => format!("{} {name}", kind.name()),
             TncKind::Aatis if self.port.is_empty() => kind.name().to_string(),
             TncKind::Soundmodem => crate::soundmodem::radio_name(self),
             TncKind::Kiss | TncKind::Sixpack | TncKind::Srp if self.kiss_port > 0 => {
@@ -229,8 +235,8 @@ impl TncParams {
         if self.port.is_empty() { "-".to_string() } else { self.ready_text() }
     }
 
-    /// The device has to be opened again for `new` (otherwise only the layer 2 parameters
-    /// change).
+    /// The device has to be opened again for `new` (otherwise only its name and the layer 2
+    /// parameters change).
     pub fn needs_restart(&self, new: &TncParams) -> bool {
         fn transport(p: &TncParams) -> impl PartialEq + '_ {
             (

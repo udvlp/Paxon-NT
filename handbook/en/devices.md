@@ -26,6 +26,12 @@ The antenna symbol at the right of the menu bar summarises the state and opens t
 **Ready** refers to the interface to the device, not to the radio path. With KISS and AXUDP, Paxon does not notice a silent partner, as
 neither protocol provides for any feedback.
 
+## Name {#name}
+
+Every device can be given a **Name** in its properties, for example »70 cm« or the callsign of the digipeater. In the list it follows the
+status, in the dialog **Connect** it takes the place of the serial port or the address; with Hostmode and PC/FlexNet it follows the name of
+the radio channel. A new name takes effect with **Apply**, existing connections are kept.
+
 ## Order {#order}
 
 The arrow buttons below the list change the order. It determines the arrangement in the dialog **Connect** and the device number in the

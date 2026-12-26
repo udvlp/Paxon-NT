@@ -63,6 +63,12 @@ pub mod texts;
 pub mod tnc_device;
 pub mod unhandled_exception;
 
+/// Names of the controls for the name of a device, which all device forms have.
+pub mod device_name {
+    pub const NAME_LABEL: &str = "name_label";
+    pub const NAME: &str = "name";
+}
+
 /// Names of the controls of the AX.25 page, which the AXUDP, AXIP and TNC device forms share.
 pub mod ax25_page {
     pub const AX25_PAGE: &str = "ax25_page";

@@ -630,6 +630,7 @@ ui-poll = "&UI-frames met poll"
 version-label = "&AX.25-versie"
 max-frame-ext-label = "Maxframe bij modulo &128 (1-127)"
 cancel = "Annuleren"
+name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.node_device]
 title = "PaxNet"
@@ -695,6 +696,7 @@ transport-label = "T&ransport"
 remote-port-label = "UDP-p&oort van de TNC"
 crc = "C&hecksum van de frames controleren (niet bij \"ipkiss -c\")"
 hint = "Elke radiopoort van een TNC4e met IPKISS heeft een eigen IP-adres en is hier een eigen apparaat. De TNC moet deze computer als bestemming hebben. Paxon heeft bijzondere rechten nodig voor AXIP op elk systeem en voor UDP-poorten onder 1024 onder Linux."
+name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.axudp_device]
 title = "AXUDP - Eigenschappen"
@@ -807,6 +809,7 @@ title = "PC/FlexNet - Eigenschappen"
 channels-label = "Kanalen"
 heading = "Versie"
 cancel = "Annuleren"
+name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.general]
 title = "Algemeen"
@@ -828,6 +831,7 @@ deinit-label = "&Deïnitialisatie"
 init-label = "&Initialisatie"
 port-label = "&Aansluiting"
 cancel = "Annuleren"
+name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.info]
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Frankfurt, Duitsland"
@@ -952,6 +956,7 @@ ui-poll = "&UI-frames met poll"
 version-label = "&AX.25-versie"
 max-frame-ext-label = "Maxframe bij modulo &128 (1-127)"
 cancel = "Annuleren"
+name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.remote_settings]
 title = "Afstandsbediening"
@@ -1106,6 +1111,7 @@ signal-test-label = "Bitfouttest"
 signal-test = "{0} fouten op {1} bits"
 signal-test-last = "laatst {0} op {1}"
 signal-hint = "Stel het opnameniveau in het besturingssysteem zo in dat frames met ongeveer -20 tot -6 dB binnenkomen. Beschadigde frames tellen alleen als hun roepnamen leesbaar waren."
+name-label = "&Naam (optioneel, staat achter de status)"
 
 [form.sounds]
 events-group = "Gebeurtenissen"
@@ -1391,6 +1397,7 @@ ui-poll = "&UI-frames met poll"
 version-label = "&AX.25-versie"
 max-frame-ext-label = "Maxframe bij modulo &128 (1-127)"
 cancel = "Annuleren"
+name-label = "Naam (optionee&l, staat achter de status)"
 
 [form.unhandled_exception]
 title = "Onverwachte fout"

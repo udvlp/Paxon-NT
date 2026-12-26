@@ -655,6 +655,7 @@ ui-poll = "Trames &UI avec poll"
 version-label = "&Version AX.25"
 max-frame-ext-label = "Maxframe en modulo &128 (1-127)"
 cancel = "Annuler"
+name-label = "&Nom (facultatif, affiché après l’état)"
 
 [form.node_device]
 title = "PaxNet"
@@ -720,6 +721,7 @@ transport-label = "T&ransport"
 remote-port-label = "P&ort UDP du TNC"
 crc = "&Vérifier la somme de contrôle des trames (sauf «\u00A0ipkiss -c\u00A0»)"
 hint = "Chaque port radio d’un TNC4e avec IPKISS a sa propre adresse IP et constitue ici un périphérique à part. Le TNC doit avoir cet ordinateur comme destination. Paxon a besoin de droits particuliers pour AXIP sur tous les systèmes et pour les ports UDP inférieurs à 1024 sous Linux."
+name-label = "&Nom (facultatif, affiché après l’état)"
 
 [form.axudp_device]
 title = "Propriétés AXUDP"
@@ -839,6 +841,7 @@ delete-7plus-parts = "&Supprimer les parties ensuite"
 title = "Propriétés PC/FlexNet"
 channels-label = "Canaux"
 cancel = "Annuler"
+name-label = "&Nom (facultatif, affiché après l’état)"
 
 [form.general]
 title = "Général"
@@ -862,6 +865,7 @@ init-label = "&Initialisation"
 baud-rate-label = "Débit (&bauds)"
 port-label = "&Port"
 cancel = "Annuler"
+name-label = "&Nom (facultatif, affiché après l’état)"
 
 [form.info]
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Francfort, Allemagne"
@@ -995,6 +999,7 @@ ui-poll = "Trames &UI avec poll"
 version-label = "&Version AX.25"
 max-frame-ext-label = "Maxframe en modulo &128 (1-127)"
 cancel = "Annuler"
+name-label = "&Nom (facultatif, affiché après l’état)"
 
 [form.remote_settings]
 title = "Télécommande"
@@ -1152,6 +1157,7 @@ signal-test-label = "Test d’erreurs de bits"
 signal-test = "{0} erreurs sur {1} bits"
 signal-test-last = "récemment {0} sur {1}"
 signal-hint = "Réglez le niveau d’enregistrement dans le système d’exploitation pour que les trames arrivent entre -20 et -6 dB environ. Les trames endommagées ne comptent que si leurs indicatifs étaient lisibles."
+name-label = "N&om (facultatif, affiché après l’état)"
 
 [form.sounds]
 events-group = "Événements"
@@ -1411,7 +1417,7 @@ host-label = "&Hôte (adresse ou nom)"
 tcp-port-label = "Port T&CP"
 persist-label = "&Persistance"
 kiss-port-label = "P&ort KISS"
-tnc-number-label = "&Numéro du TNC"
+tnc-number-label = "Nu&méro du TNC"
 ring-port-label = "P&ort de l’anneau"
 checksum-label = "Somme de contrô&le KISS"
 checksum-none = "aucune"
@@ -1440,6 +1446,7 @@ ui-poll = "Trames &UI avec poll"
 version-label = "&Version AX.25"
 max-frame-ext-label = "Maxframe en modulo &128 (1-127)"
 cancel = "Annuler"
+name-label = "&Nom (facultatif, affiché après l’état)"
 
 [form.unhandled_exception]
 title = "Erreur inattendue"

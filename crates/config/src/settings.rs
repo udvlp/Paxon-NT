@@ -759,8 +759,8 @@ pub enum DeviceKind {
     Sixpack(TncSettings),
     /// AX.25 over UDP
     Axudp(AxudpSettings),
-    /// The FlexNet kernel: no settings of its own
-    Flexnet,
+    /// The FlexNet kernel: no settings but its name
+    Flexnet(FlexnetSettings),
     /// Hostmode TNC on a serial port; the TNC runs AX.25
     HostmodeSerial(HostmodeSerialSettings),
     /// AATiS USB modem AS296 or AS607; Paxon runs AX.25. `port` names the modem (empty: the
@@ -796,6 +796,74 @@ pub enum DeviceKind {
 pub const AATIS_MODES: [u32; 5] = [9600, 4800, 1200, 9612, 1296];
 
 impl DeviceKind {
+    /// The name the user has given the device, trimmed, "" for none; None: the node, which has
+    /// none.
+    pub fn name(&self) -> Option<&str> {
+        let name = match self {
+            DeviceKind::Kiss(t)
+            | DeviceKind::Sixpack(t)
+            | DeviceKind::Srp(t)
+            | DeviceKind::Aatis(t) => &t.name,
+            DeviceKind::Pr430(p) => &p.name,
+            DeviceKind::Direwolf(d) => &d.name,
+            DeviceKind::Agwpe(a) => &a.name,
+            DeviceKind::Soundmodem(s) => &s.name,
+            DeviceKind::Axudp(a) => &a.name,
+            DeviceKind::Axip(a) => &a.name,
+            DeviceKind::Ipkiss(i) => &i.name,
+            DeviceKind::HostmodeSerial(h) => &h.name,
+            DeviceKind::Flexnet(f) => &f.name,
+            DeviceKind::Node(_) => return None,
+        };
+        Some(name.trim())
+    }
+
+    /// The name of the device ([`Self::name`]) to change it.
+    pub fn name_mut(&mut self) -> Option<&mut String> {
+        match self {
+            DeviceKind::Kiss(t)
+            | DeviceKind::Sixpack(t)
+            | DeviceKind::Srp(t)
+            | DeviceKind::Aatis(t) => Some(&mut t.name),
+            DeviceKind::Pr430(p) => Some(&mut p.name),
+            DeviceKind::Direwolf(d) => Some(&mut d.name),
+            DeviceKind::Agwpe(a) => Some(&mut a.name),
+            DeviceKind::Soundmodem(s) => Some(&mut s.name),
+            DeviceKind::Axudp(a) => Some(&mut a.name),
+            DeviceKind::Axip(a) => Some(&mut a.name),
+            DeviceKind::Ipkiss(i) => Some(&mut i.name),
+            DeviceKind::HostmodeSerial(h) => Some(&mut h.name),
+            DeviceKind::Flexnet(f) => Some(&mut f.name),
+            DeviceKind::Node(_) => None,
+        }
+    }
+
+    /// What tells a device from the others of its type, as far as the settings have it: the
+    /// serial port (with the port of a multi-port KISS TNC, the port of an SRP ring, the TNC of
+    /// a 6PACK ring but the first), the other station and both UDP ports; empty for the FlexNet
+    /// kernel. Of the values as they are used ([`Self::normalize`]), so that a value the program
+    /// corrects does not make another device of it; never of its name.
+    pub fn device_id(&self) -> String {
+        let mut kind = self.clone();
+        kind.normalize();
+        match &kind {
+            DeviceKind::Kiss(t) | DeviceKind::Srp(t) => format!("{}#{}", t.port, t.kiss_port),
+            DeviceKind::Sixpack(t) if t.kiss_port > 0 => format!("{}#{}", t.port, t.kiss_port),
+            DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t.port.clone(),
+            DeviceKind::Pr430(p) => p.port.clone(),
+            DeviceKind::Direwolf(d) => format!("{}:{}#{}", d.host, d.port, d.kiss_port),
+            DeviceKind::Agwpe(a) => format!("{}:{}#{}", a.host, a.port, a.radio_port),
+            DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
+            DeviceKind::Axip(a) => a.host.clone(),
+            DeviceKind::Ipkiss(i) => i.host.clone(),
+            DeviceKind::HostmodeSerial(h) => h.port.clone(),
+            DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
+            DeviceKind::Soundmodem(s) => s.input.clone(),
+            // (there is only one of each)
+            DeviceKind::Flexnet(_) | DeviceKind::Node(_) => String::new(),
+        }
+    }
+
     /// The TX delay (10 ms, 0..255) of a device that takes it from these settings.
     pub fn tx_delay_mut(&mut self) -> Option<&mut u32> {
         match self {
@@ -810,7 +878,7 @@ impl DeviceKind {
             DeviceKind::Axudp(_)
             | DeviceKind::Axip(_)
             | DeviceKind::Agwpe(_)
-            | DeviceKind::Flexnet
+            | DeviceKind::Flexnet(_)
             | DeviceKind::HostmodeSerial(_)
             | DeviceKind::Node(_) => None,
         }
@@ -913,7 +981,7 @@ impl DeviceKind {
                 s.slot_time = s.slot_time.min(255);
                 s.tx_tail = s.tx_tail.min(255);
             }
-            DeviceKind::Flexnet => {}
+            DeviceKind::Flexnet(_) => {}
         }
         if let DeviceKind::Sixpack(t) = self {
             t.kiss_port = t.kiss_port.min(6);
@@ -943,6 +1011,9 @@ pub const PR430_MAX_SHIFT: i32 = 12_700_000;
 pub struct Pr430Settings {
     /// Serial port: "COM3", "/dev/ttyUSB0"
     pub port: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Delay from keying the transmitter to the data, 10 ms, 0..255 (at most 251 sent),
     /// default 6
     pub tx_delay: u32,
@@ -968,6 +1039,7 @@ impl Default for Pr430Settings {
     fn default() -> Self {
         Pr430Settings {
             port: String::new(),
+            name: String::new(),
             tx_delay: 6,
             persistence: 63,
             slot_time: 10,
@@ -986,6 +1058,9 @@ impl Default for Pr430Settings {
 pub struct TncSettings {
     /// Serial port: "COM3", "/dev/ttyUSB0"
     pub port: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Bits per second, 50..4000000, default 9600
     pub baudrate: u32,
     /// RTS/CTS handshake, default false
@@ -1043,6 +1118,7 @@ impl Default for TncSettings {
     fn default() -> Self {
         TncSettings {
             port: String::new(),
+            name: String::new(),
             baudrate: 9600,
             rts_cts: false,
             tx_delay: 25,
@@ -1071,6 +1147,9 @@ pub const DIREWOLF_DEFAULT_PORT: u32 = 8001;
 pub struct DirewolfSettings {
     /// Computer Direwolf runs on, name or address, default "localhost"
     pub host: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Its KISS TCP port, 1..65535, default 8001
     pub port: u32,
     /// Radio channel of Direwolf (KISS port), 0..15, default 0
@@ -1101,6 +1180,7 @@ impl Default for DirewolfSettings {
     fn default() -> Self {
         DirewolfSettings {
             host: "localhost".into(),
+            name: String::new(),
             port: DIREWOLF_DEFAULT_PORT,
             kiss_port: 0,
             tx_delay: 30,
@@ -1130,6 +1210,9 @@ pub const AGWPE_MAX_RADIO_PORT: u32 = 100;
 pub struct AgwpeSettings {
     /// Computer the server runs on, name or address, default "localhost"
     pub host: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Its TCP port, 1..65535, default 8000
     pub port: u32,
     /// Radio port of the server as it counts them ("Port1"), 1..100, default 1
@@ -1146,6 +1229,7 @@ impl Default for AgwpeSettings {
     fn default() -> Self {
         AgwpeSettings {
             host: "localhost".into(),
+            name: String::new(),
             port: AGWPE_DEFAULT_PORT,
             radio_port: 1,
             user: String::new(),
@@ -1438,6 +1522,9 @@ pub struct SoundmodemSettings {
     pub input: String,
     /// The playing device as the system names it; empty: the system's default
     pub output: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// The mode by its baud rate ([`SOUNDMODEM_MODES`]), default 1200
     pub baudrate: u32,
     /// Forward error correction of the frames sent, default none
@@ -1500,6 +1587,7 @@ impl Default for SoundmodemSettings {
         SoundmodemSettings {
             input: String::new(),
             output: String::new(),
+            name: String::new(),
             baudrate: 1200,
             fec: SoundmodemFec::None,
             ptt: PttMethod::None,
@@ -1593,6 +1681,9 @@ pub const IPKISS_DEFAULT_PORT: u32 = 93;
 pub struct IpkissSettings {
     /// Address or host name of the radio port of the TNC
     pub host: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// AXIP (IP protocol 93) instead of AXUDP, default false
     pub axip: bool,
     /// UDP port of the TNC (AXUDP), 1..65535, default 93
@@ -1619,6 +1710,7 @@ impl Default for IpkissSettings {
     fn default() -> Self {
         IpkissSettings {
             host: String::new(),
+            name: String::new(),
             axip: false,
             remote_port: IPKISS_DEFAULT_PORT,
             local_port: IPKISS_DEFAULT_PORT,
@@ -1640,6 +1732,9 @@ pub struct HostmodeSerialSettings {
     /// Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
     /// port. Default "COM1".
     pub port: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
     /// Bits per second, default 38400
     pub baudrate: u32,
     /// Commands sent on start, at most 256 characters each
@@ -1652,11 +1747,21 @@ impl Default for HostmodeSerialSettings {
     fn default() -> Self {
         HostmodeSerialSettings {
             port: "COM1".into(),
+            name: String::new(),
             baudrate: 38400,
             init: Vec::new(),
             deinit: Vec::new(),
         }
     }
+}
+
+/// The FlexNet kernel.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FlexnetSettings {
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 /// A connection saved on exit and restored on the next start.

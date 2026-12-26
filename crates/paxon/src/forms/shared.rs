@@ -2,6 +2,7 @@
 //! the link to the station database on the settings pages.
 
 use super::ax25_page as id;
+use super::device_name as name;
 use super::dsl::{B, anchor, check, combo, ctl, edit, label, panel, tab_page};
 use i18n::Language;
 use widgets::Rgb;
@@ -88,6 +89,14 @@ pub fn ax25_page(lang: Language, t: &Ax25Texts) -> B {
             .at(12, 234 + AX25_EXTRA_HEIGHT, 260, 17)
             .tab(next as i32 + 3),
     ])
+}
+
+/// The label and the field for the name of a device, `width` wide, the label at `x`, `y`.
+pub fn device_name(caption: String, (x, y): (i32, i32), width: i32, tab: i32) -> [B; 2] {
+    [
+        label(name::NAME_LABEL, caption).transparent().focus(name::NAME).at(x, y, width, 13),
+        edit(name::NAME).at(x, y + 19, width, 21).tab(tab),
+    ]
 }
 
 /// The yellow panel `panel_id` at the bottom of the texts, remote and sounds pages with the
