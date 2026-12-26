@@ -510,6 +510,25 @@ fn a_connect_to_an_ssid_of_a_neighbour_with_the_same_callsign() {
     }
 }
 
+/// The program has the highest SSID of a node for itself: the neighbour and the node behind it
+/// hear of all of them all the same (as reported from the net: "12-12" instead of "12-13").
+#[test]
+fn the_neighbours_hear_of_an_ssid_the_program_has() {
+    let mut net = row(&["OE9MKV-12", "OE9MKV", "DB0CCC"], |i, c| {
+        if i == 0 {
+            (c.own, c.ssid_high) = (vec![call("OE9MKV-13")], 13);
+        }
+    });
+    net.run(30 * 60_000);
+    for node in &net.nodes[1..] {
+        let known = node.flexnet.destinations().find(|d| d.call == call("OE9MKV-12"));
+        assert_eq!(known.map(|d| d.high), Some(13));
+    }
+    let to = call("OE9MKV-13");
+    assert_eq!(net.nodes[1].route(to, &[]).unwrap().via, Vec::new());
+    assert_eq!(net.nodes[0].route(to, &[]).unwrap().port, Port::PROGRAM);
+}
+
 /// A mailbox under a call of the last node: the others know the node only, with all its SSIDs,
 /// and a connect to the mailbox gets there from everywhere; without it, to the node.
 #[test]

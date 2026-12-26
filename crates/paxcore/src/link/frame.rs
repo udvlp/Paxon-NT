@@ -138,6 +138,10 @@ impl FrameLayer {
         }
     }
 
+    pub fn is_node_only(&self) -> bool {
+        self.node_only
+    }
+
     fn set_own_calls(&mut self, settings: &Settings) {
         let calls = if self.node_only { Vec::new() } else { own_calls(&settings.my_calls) };
         self.engine.set_own_calls(&calls);

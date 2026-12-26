@@ -66,7 +66,7 @@ impl Node {
         let s = flexnet::Settings {
             call,
             low: call.ssid(),
-            high: c.calls.iter().map(|c| c.ssid()).max().unwrap_or(call.ssid()),
+            high: c.calls.iter().map(|c| c.ssid()).fold(c.ssid_high, u8::max),
             horizon: c.horizon,
             compression: true,
         };

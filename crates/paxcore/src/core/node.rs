@@ -267,6 +267,7 @@ impl Core {
         ports.sort_by_key(|p| p.number);
         Config {
             calls: calls.filter(|c| !own.contains(c)).collect(),
+            ssid_high: s.ssid_high,
             version: self.settings.version.clone(),
             own,
             ports,
@@ -337,16 +338,25 @@ impl Core {
                 f.set_node_only(on, &self.settings);
             }
         }
+        self.node_calls();
     }
 
-    /// The ports the node works on learn its calls.
+    /// The ports the node works on learn its calls. One for the node alone also those of its
+    /// range the program has: the neighbours name them, and the node leads to the program.
     pub(super) fn node_calls(&mut self) {
         let none = Config::default();
         let c = self.node.as_ref().map_or(&none, |h| h.node.config());
+        let range = self.node.as_ref().map(|h| h.settings.calls()).unwrap_or_default();
+        let range = range.into_iter().map(Callsign::from);
+        let taken = range.filter(|r| c.own.contains(r) && !c.calls.is_empty());
+        let all: Vec<Callsign> = c.calls.iter().copied().chain(taken).collect();
         for p in &mut self.ports {
             let on = c.ports.iter().any(|q| q.port.0 == p.no.0);
             match &mut p.layer {
-                Layer::Frame(f) => f.engine.set_node_calls(if on { &c.calls } else { &[] }),
+                Layer::Frame(f) => {
+                    let calls = if f.is_node_only() { &all } else { &c.calls };
+                    f.engine.set_node_calls(if on { calls } else { &[] });
+                }
                 Layer::Node(n) => n.set_calls(&c.calls),
                 Layer::Device(_) => {}
             }
@@ -1627,6 +1637,36 @@ mod tests {
         line.node.send(Command::RemovePort { port: NODE });
         line.net.settle();
         assert!(taken("DL1OWN"));
+    }
+
+    /// A call of the node's range that the program has: the neighbours hear of it as well, and a
+    /// connect to it gets to the program, on a port for the node alone too.
+    #[test]
+    fn a_call_of_the_range_that_the_program_has() {
+        let line = Line::new();
+        let my_calls = vec![MyCall::new("DB0NOD", &[13])];
+        line.node
+            .send(Command::Settings { settings: Settings { my_calls, ..Settings::default() } });
+        for only_ports in [Vec::new(), vec![node_id(&line, 1)]] {
+            let range = NodeSettings { ssid_low: 12, ssid_high: 13, ..settings("DB0NOD") };
+            add_node(&line.node, NodeSettings { only_ports, ..range });
+            line.net.settle();
+            let (calls, high) = line.node.with_core(|c| {
+                let c = c.node.as_ref().unwrap().node.config();
+                (c.calls.clone(), c.ssid_high)
+            });
+            assert_eq!((calls, high), (vec![call("DB0NOD-12")], 13));
+            line.node.take_events();
+            line.connect("DB0NOD-13");
+            line.net.advance(SEC * 3);
+            let up = |e: &Event| matches!(e, Event::Connected { .. });
+            assert!(line.caller.take_events().iter().any(up));
+            assert!(line.node.take_events().iter().any(up), "the program has it");
+            for _ in 0..2 {
+                line.caller.send(Command::Disconnect { channel: ch(1) });
+                line.net.advance(SEC * 3);
+            }
+        }
     }
 
     /// What the node's sysop has changed, as the program is told.
