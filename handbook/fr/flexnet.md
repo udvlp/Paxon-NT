@@ -41,8 +41,8 @@ cela le canal sans numéro.
 
 ## Paramètres {#settings}
 
-Tous les paramètres se règlent dans FlexNet. La page **AX.25** n’existe pas, l’[inspecteur de liaison](page:ax25#inspector) n’affiche
-qu’une partie des valeurs.
+À l’exception du [nom](page:devices#name), tous les paramètres se règlent dans FlexNet. La page **AX.25** n’existe pas,
+l’[inspecteur de liaison](page:ax25#inspector) n’affiche qu’une partie des valeurs.
 
 ## Dépannage {#trouble}
 

@@ -26,6 +26,12 @@ L’icône d’antenne à droite dans la barre de menus résume l’état et ouv
 **Prêt** se rapporte à l’interface avec le périphérique, pas à la liaison radio. Avec KISS et AXUDP, Paxon ne remarque pas un partenaire
 muet, car ces deux protocoles ne prévoient aucun retour d’information.
 
+## Nom {#name}
+
+Chaque périphérique peut recevoir un **Nom** dans ses propriétés, par exemple « 70 cm » ou l’indicatif du digipeater. Il figure dans la
+liste après l’état et remplace dans le dialogue **Connecter** le port série ou l’adresse ; en mode hôte et avec PC/FlexNet, il suit le nom
+du canal radio. Un nouveau nom prend effet avec **Appliquer**, les connexions en cours sont conservées.
+
 ## Ordre {#order}
 
 Les boutons fléchés sous la liste changent l’ordre. Il détermine la disposition dans le dialogue **Connecter** et le numéro du

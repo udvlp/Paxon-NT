@@ -26,6 +26,12 @@ L’icona dell’antenna a destra nella barra dei menu riassume lo stato e apre 
 **Pronto** si riferisce all’interfaccia verso il dispositivo, non alla tratta radio. Con KISS e AXUDP Paxon non si accorge di un partner
 muto, perché nessuno dei due protocolli prevede un riscontro.
 
+## Nome {#name}
+
+Ogni dispositivo può ricevere un **Nome** nelle sue proprietà, per esempio «70 cm» o il nominativo del digipeater. Compare nell’elenco dopo
+lo stato e, nella finestra di dialogo **Connetti**, al posto della porta seriale o dell’indirizzo; in hostmode e con PC/FlexNet segue il nome
+del canale radio. Un nuovo nome vale da **Applica**, le connessioni in corso restano attive.
+
 ## Ordine {#order}
 
 I pulsanti freccia sotto l’elenco cambiano l’ordine. Esso determina la disposizione nella finestra di dialogo **Connetti** e il numero del

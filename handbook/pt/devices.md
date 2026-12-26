@@ -26,6 +26,12 @@ O símbolo da antena, à direita na barra de menus, resume o estado e abre esta 
 **Pronto** refere-se à interface com o dispositivo, não ao percurso de rádio. Com KISS e AXUDP, o Paxon não dá por um parceiro mudo, pois
 nenhum dos protocolos prevê qualquer retorno.
 
+## Nome {#name}
+
+Cada dispositivo pode receber um **Nome** nas suas propriedades, por exemplo «70 cm» ou o indicativo do digipeater. Aparece na lista a
+seguir ao estado e, na caixa de diálogo **Ligar**, em vez da porta série ou do endereço; em hostmode e com PC/FlexNet, segue-se ao nome do
+canal de rádio. Um novo nome é válido a partir de **Aplicar**; as ligações existentes mantêm-se.
+
 ## Ordem {#order}
 
 Os botões de seta por baixo da lista alteram a ordem. Esta determina a disposição na caixa de diálogo **Ligar** e o número do dispositivo no

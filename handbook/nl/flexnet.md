@@ -40,8 +40,8 @@ Heeft FlexNet eigen links naar digipeaters, dan verzorgt het de routering naar v
 
 ## Instellingen {#settings}
 
-Alle parameters stel je in FlexNet in. De pagina **AX.25** vervalt, de [linkinspector](page:ax25#inspector) toont maar een deel van de
-waarden.
+Op de [naam](page:devices#name) na stel je alle parameters in FlexNet in. De pagina **AX.25** vervalt, de
+[linkinspector](page:ax25#inspector) toont maar een deel van de waarden.
 
 ## Problemen oplossen {#trouble}
 

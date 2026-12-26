@@ -41,8 +41,8 @@ número.
 
 ## Ajustes {#settings}
 
-Todos los parámetros se ajustan en FlexNet. No hay página **AX.25**, y el [inspector de enlace](page:ax25#inspector) solo muestra una
-parte de los valores.
+Salvo el [nombre](page:devices#name), todos los parámetros se ajustan en FlexNet. No hay página **AX.25**, y el
+[inspector de enlace](page:ax25#inspector) solo muestra una parte de los valores.
 
 ## Solución de problemas {#trouble}
 

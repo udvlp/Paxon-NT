@@ -40,8 +40,8 @@ Se FlexNet gestisce link propri verso digipeater, si occupa del routing verso de
 
 ## Impostazioni {#settings}
 
-Tutti i parametri si impostano in FlexNet. La pagina **AX.25** non c’è, l’[ispettore del collegamento](page:ax25#inspector) mostra solo una
-parte dei valori.
+Tranne il [nome](page:devices#name), tutti i parametri si impostano in FlexNet. La pagina **AX.25** non c’è,
+l’[ispettore del collegamento](page:ax25#inspector) mostra solo una parte dei valori.
 
 ## Risoluzione dei problemi {#trouble}
 

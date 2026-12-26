@@ -26,6 +26,12 @@ Het antennesymbool rechts in de menubalk vat de status samen en opent deze pagin
 **Gereed** slaat op de poort naar het apparaat, niet op het radiotraject. Bij KISS en AXUDP merkt Paxon een zwijgende andere kant niet
 op, omdat beide protocollen geen terugmelding kennen.
 
+## Naam {#name}
+
+Elk apparaat kan in zijn eigenschappen een **Naam** krijgen, bijvoorbeeld «70 cm» of de roepnaam van de digipeater. Die staat in de lijst
+achter de status en in het dialoogvenster **Verbinden** in plaats van de seriële poort of het adres; bij hostmode en PC/FlexNet volgt hij op
+de naam van het radiokanaal. Een nieuwe naam geldt vanaf **Toepassen**, bestaande verbindingen blijven behouden.
+
 ## Volgorde {#order}
 
 De pijlknoppen onder de lijst wijzigen de volgorde. Die bepaalt de plaats in het dialoogvenster **Verbinden** en het apparaatnummer in
