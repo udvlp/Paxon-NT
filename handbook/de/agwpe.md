@@ -50,5 +50,5 @@ Benutzer und Passwort werden unverschlüsselt übertragen. Verwende sie nur in v
 :   Am Port antwortet ein anderes Programm, häufig der KISS-Server auf 8001.
 
 Das Gerät wird nicht bereit
-:   Prüfe, ob das Programm läuft und sein AGWPE-Server aktiviert ist. Auf einem anderen Rechner muss die Firewall den Port
-    freigeben.
+:   Paxon versucht es alle 5 Sekunden erneut, der Status nennt den Grund. Prüfe, ob das Programm läuft und sein AGWPE-Server aktiviert ist.
+    Auf einem anderen Rechner muss die Firewall den Port freigeben.

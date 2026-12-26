@@ -12,7 +12,7 @@ Paxon führt eine Liste aller gehörten Stationen und rekonstruiert aus den Fram
 | **Kanal** | Funkkanal |
 | **Weg** | **direkt** oder die durchlaufenen Digipeater |
 | **Frames** | Zahl der empfangenen Frames |
-| **Signal** | NF-Pegel und Güte des letzten Frames, beim Soundmodem |
+| **Signal** | Pegel und Güte des letzten Frames, beim Soundmodem und bei AXUDP Version 2 (dort vom entfernten Empfänger) |
 
 Ein Doppelklick öffnet **Verbinden** mit Rufzeichen, umgekehrtem Digipeaterpfad und Funkkanal. Die Verbindung belegt den nächsten
 freien Kanal.

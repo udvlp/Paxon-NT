@@ -22,6 +22,7 @@ pub mod dialogs;
 pub mod follow;
 pub mod form_set;
 pub mod forms;
+pub mod handbook;
 pub mod instance;
 pub mod node_form;
 pub mod os;

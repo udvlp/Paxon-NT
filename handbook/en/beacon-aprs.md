@@ -29,13 +29,15 @@ Use a different SSID for APRS than for connections.
 
 ## Sending periodically {#repeat}
 
-**Repeat every** sets the interval in minutes. For fixed stations 30 minutes are appropriate, for text beacons rather more.
+**Repeat every** sets the interval, 1 to 1440 minutes. For fixed stations 30 minutes are appropriate, for text beacons rather more.
 
 A symbol at the right of the menu bar indicates active beacons. The list under **Connection › Beacon** contains all periodic beacons
 with their last and next transmission. The box switches a beacon on and off; **New**, **Edit** and **Delete** manage the entries.
 
-Beacons end with the program. **Keep sending after a restart** continues them at the next start; the transmitter then also operates
-unattended.
+Beacons end with the program; if Paxon goes on without a window [in the background](page:connecting#quit), they are still sent.
+**Keep sending after a restart** continues them at the next start. In both cases the transmitter operates unattended.
+
+If a beacon has waited for a free channel for more than a minute with soundmodem, AATiS modem, 6PACK or PR430, this transmission is skipped.
 
 ## Variables {#variables}
 
@@ -53,7 +55,14 @@ If the file is missing or its first line is empty, the transmission is skipped; 
 
 ## Receiving APRS {#others}
 
-The [monitor](page:monitor) decodes APRS frames: position with locator, course, weather, messages. There is no map display; an
+The [monitor](page:monitor) decodes APRS frames:
+
+- positions with locator, course and altitude, also with the extra decimals from `!DAO!`,
+- power, antenna and range (`PHG`, `RNG`),
+- status and radio of Mic-E stations, raw NMEA sentences of GPS receivers,
+- objects, messages, weather and telemetry, the latter with the values as sent.
+
+There is no map display; an
 [APRS program can be run through Paxon](page:other-programs) for that.
 
 ::: more

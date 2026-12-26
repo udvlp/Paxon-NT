@@ -30,7 +30,7 @@ Serielle TNCs an einem Netzwerkadapter sprechen dagegen KISS über TCP und gehö
 |---|---|
 | **Übertragung** | `AXUDP` mit UDP-Port 93 oder `AXIP` |
 | **Prüfsumme der Frames auswerten** | auszuschalten, wenn der TNC mit `ipkiss -c` läuft |
-| **TXDELAY**, **Persistenz**, **Slottime**, **TXTAIL** | werden je Funkport einmal je Minute an den TNC übertragen |
+| **TXDELAY**, **Persistenz**, **Slottime**, **TXTAIL**, **Vollduplex** | werden je Funkport einmal je Minute und nach einem Reset an den TNC übertragen |
 
 ## Berechtigung {#rights}
 
@@ -41,13 +41,15 @@ Linux, weil Port 93 unter 1024 liegt:
 sudo setcap cap_net_bind_service+ep /usr/bin/paxon-core
 ```
 
-Die Capability gilt für alle Benutzer des Rechners und ist nach jeder Aktualisierung neu zu setzen. Starte Paxon danach neu.
+Die Capability gilt für alle Benutzer des Rechners und ist nach jeder Aktualisierung neu zu setzen. Starte Paxon danach neu. Läuft Paxon
+[ab dem Start des Rechners](page:without-window#system-service), gilt stattdessen der Weg über `systemctl edit` wie bei
+[AXIP](page:axip#rights), mit `CAP_NET_BIND_SERVICE`.
 
 ## Fehlersuche {#trouble}
 
 **Bereit**, aber kein Empfang
 :   Der Status bezieht sich auf den Socket; einen stummen TNC erkennt Paxon nicht. Sobald der TNC sich meldet, nennt der Status seine
-    Version. Prüfe dort, ob dieser Rechner als Ziel eingetragen ist.
+    Version und die Baudrate des Modems. Prüfe dort, ob dieser Rechner als Ziel eingetragen ist.
 
 »Datagramme mit falscher Prüfsumme (FCS) verworfen«
 :   Der TNC läuft mit `ipkiss -c`. Schalte **Prüfsumme der Frames auswerten** aus.

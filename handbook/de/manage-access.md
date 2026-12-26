@@ -31,12 +31,14 @@ letzten Verbindung.
 - **Sperren** trennt den Rechner sofort und macht seinen Schlüssel ungültig, auch am Relay.
 - **Rechner zulassen** mit einem vorhandenen Namen erzeugt einen neuen Schlüssel; der alte verliert seine Gültigkeit.
 
-Verwende für jeden Rechner einen eigenen Namen. So lässt sich ein verlorenes Gerät sperren, ohne die übrigen Zugänge zu erneuern.
+Verwende für jeden Rechner einen eigenen Namen; Groß- und Kleinschreibung werden nicht unterschieden. So lässt sich ein verlorenes Gerät
+sperren, ohne die übrigen Zugänge zu erneuern.
 
 ## Versionen {#versions}
 
 Fenster und Core tauschen beim Verbinden ihre Versionen aus. Unterschiedliche Versionen arbeiten zusammen, solange das Protokoll
-übereinstimmt. Andernfalls nennt Paxon beide Versionen und die zu aktualisierende Seite.
+übereinstimmt. Andernfalls nennt Paxon beide Versionen und die zu aktualisierende Seite. Geräte einer neueren Art bietet das Fenster nur an,
+wenn der Core sie kennt; ein älteres Fenster zeigt sie nicht an.
 
 | Core auf dem Funkrechner | Vorgehen |
 |---|---|

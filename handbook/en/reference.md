@@ -65,6 +65,11 @@ Keys, [folders and files](page:reference#files) and [command line options](page:
 | `Ins`, `Del` | list of stations | adds a station or removes it |
 | `Enter` | stations heard | opens **Connect** with the station |
 
+::: since 4.0.4058
+`F1` opens the page of the manual about the dialog, or about the page it shows, in the browser; **Info › Manual** opens the contents. In
+**Connect** and **Send**, `F1` selects a channel as in the main window.
+:::
+
 Underlined letters are access keys: `Alt` and `F` opens the menu **File**. They do not exist on macOS.
 
 ## Folders and files {#files}
@@ -79,10 +84,14 @@ Settings and data are in one folder:
 
 | File or folder | Contents |
 |---|---|
-| `paxon.toml` | callsigns, devices, channels, texts |
-| `client.toml` | look, sounds, notifications |
+| `paxon.toml` | callsigns, devices, channels, texts, folders |
+| `client.toml` | look, sounds, notifications, splash screen, check for new versions |
 | `state.toml`, `client.state.toml` | stored connections, window positions, entries used last |
 | `paxon.toml.bak` | settings before a conversion or an import |
+| `paxon.toml.broken` | settings that could not be read; Paxon then begins with the defaults |
+| `paxon-cores.toml` | other computers this Paxon works on, with their keys |
+| `paxon-clients.toml`, `paxon-relay.key` | keys of the computers allowed, key for the relay |
+| `paxon-paxnet.state` | connections of PaxNet between the end and the next start |
 | `Database` | station database |
 | `Station Keys` | public PGP keys of the stations |
 | `Sound` | sounds |
@@ -110,7 +119,8 @@ Options of `paxon`:
 | `--import-reg old.reg` | imports them from an export of the Registry Editor |
 | `--version` | prints the version |
 
-Every settings file has state files of its own. With different settings files in separate folders, Paxon can run several times. On macOS
+Every settings file has companion files of its own, `test.toml` for example `test.client.toml`, `test.state.toml` and
+`test.client.state.toml`. With different settings files in separate folders, Paxon can run several times. On macOS
 the program is in `Paxon.app/Contents/MacOS`.
 
 ## Paxon without a window {#core}
@@ -137,10 +147,16 @@ graphical desktop:
 | `--remove-client NAME`, `--clients` | revokes a key, lists all |
 | `--relay URL` | sets the relay the core is reached through; `off` switches it off |
 | `--backup FILE` | makes a backup; with `--with-texts` including the texts, with `--with-keys` the passwords and keys |
-| `--restore FILE` | restores a backup |
+| `--restore FILE` | restores a backup; with `--with-keys` also the keys for other computers and the relay, only if this computer replaces the one backed up |
 | `--diagnosis FILE` | writes a diagnosis package |
 | `--install-update VERSION` | installs this version on Linux, or the newest with `latest` |
 | `--version`, `--help` | prints version or help |
+
+`--status` and `--node` take the user's running core, else that of the system-wide service, and start none. `--setup-paxnet` and `--edit` work
+on the settings of the system-wide service (macOS: the user's), all others without `--system` on the user's. `--listen` applies to this run in
+place of `listen` in the settings file, together with `--install-service` permanently.
+
+The Linux packages contain a man page: `man paxon-core`.
 
 Setting up a computer without a graphical desktop is described in [Server and Raspberry Pi](page:server) and
 [PaxNet without a desktop](page:paxnet-headless).

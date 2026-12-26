@@ -5,7 +5,8 @@ sie von einem zweiten Rechner aus, hier dem *Laptop*. Auf beiden ist Paxon insta
 
 1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Von anderen Rechnern erreichbar**.
 2. Wähle auf der Seite **Zugang** die Einstellung **Im lokalen Netz** und klicke auf **Übernehmen**.
-3. Notiere die darunter angezeigte Adresse, im Bild `192.0.2.34`.
+3. Notiere die darunter angezeigte Adresse, im Bild `192.0.2.34`. Eine andere Adresse oder ein anderer Port als 7040 lässt sich unter
+   **Mehr** einstellen.
 
 ![Der Dialog »Von anderen Rechnern erreichbar« mit einem zugelassenen Laptop](scene:remote-access)
 
@@ -29,10 +30,12 @@ sicherem Weg und lösch Kopien danach.
    geleert.
 3. Klicke auf **Von Hand** und trag unter **Adresse** die Adresse des Funkrechners ein: `192.0.2.34`. Ohne Relay ist sie nicht in
    der Zugangszeile enthalten.
-4. **Kurzname** legt die Bezeichnung in der Menüzeile fest, zum Beispiel `funkpc`.
+4. **Kurzname** legt die Bezeichnung in der Menüzeile fest, zum Beispiel `funkpc`; leer gilt der Name des anderen Rechners.
 5. Klicke auf **OK**.
 
 ![Der Dialog »Anderen Rechner hinzufügen« mit der Adresse des Funkrechners](scene:add-computer)
+
+Paxon prüft die Verbindung. Kommt sie nicht zustande, nennt der Dialog den Grund und fügt den Rechner auf Wunsch trotzdem hinzu.
 
 Paxon wechselt zum Funkrechner. In der Menüzeile steht `funkpc` mit einer Weltkugel, die Konsolen zeigen den dortigen Verlauf. Beim
 nächsten Start stellt der Laptop die Verbindung selbst wieder her.

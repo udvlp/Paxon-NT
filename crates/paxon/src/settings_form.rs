@@ -26,7 +26,7 @@ use widgets::{Control, Fonts, Rgb, Scale};
 
 pub use self::texts::{text_kind_name, text_kind_names};
 pub use crate::controls::{checked, selected, set_checked, set_items, set_text, text};
-use crate::device_page::{DeviceContext, DeviceModal, DeviceOp, DevicePage, PortView};
+use crate::device_page::{DeviceClass, DeviceContext, DeviceModal, DeviceOp, DevicePage, PortView};
 use crate::dialogs::{self, COLOR_DIALOG, color_id};
 use crate::forms::add_device::id as add_dev;
 use crate::forms::callsign::id as callsign;
@@ -510,6 +510,16 @@ impl SettingsDialog {
     /// Whether `form` is a dialog the settings opened and wait for.
     pub fn owns_modal(&self, form: &str) -> bool {
         self.pending.as_ref().is_some_and(|(n, _)| n == form)
+    }
+
+    /// The kind of the device whose settings the open dialog `form` has.
+    pub fn device_open(&self, form: &str) -> Option<DeviceClass> {
+        match &self.pending {
+            Some((open, Pending::Device(DeviceModal::Properties(i)))) if open == form => {
+                self.devices.class(*i)
+            }
+            _ => None,
+        }
     }
 
     /// The port of the soundmodem whose dialog is open, if it runs.

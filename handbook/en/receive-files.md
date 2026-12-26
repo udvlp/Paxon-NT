@@ -11,8 +11,8 @@ location in the console. **Stop** on the toolbar ends the reception.
 
 ## Receive folder {#folder}
 
-The folder is under **Tools › Settings › Files** at **Receive**. Existing files are not overwritten; one with the same name becomes
-`Antenna (1).jpg`, for example.
+The folder is under **Tools › Settings › Files** at **Receive**; preset is the Downloads folder. Existing files are not overwritten; one
+with the same name becomes `Antenna (1).jpg`, for example.
 
 ## Automatic reception {#automatic}
 

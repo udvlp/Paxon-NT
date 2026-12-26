@@ -57,7 +57,7 @@ Unlike with KISS, the TNCs respond during initialization. The status **Ready** t
 :   Check power supply, cabling, baud rate and firmware. In a ring, a single failed TNC interrupts the communication with all of them.
 
 »… in use by another device with other settings«
-:   Devices on the same serial port have different baud rates.
+:   Devices on the same serial port have different baud rates or RTS/CTS handshake.
 
 Reception works, the transmitter is not keyed
 :   The TNC reports DCD permanently. With modems that have simple carrier detection, the squelch must be closed.

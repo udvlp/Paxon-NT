@@ -294,3 +294,35 @@ fn a_soundmodem_shows_how_it_receives() {
     told(&mut r, None);
     assert_eq!(shown(&mut r)[..2], ["-", "Das Gerät läuft nicht."]);
 }
+
+/// F1 opens the handbook at the page of the dialog: of the settings' page shown, of the kind
+/// of device in the form several kinds share; a message box has none.
+#[test]
+fn f1_opens_the_handbook() {
+    let fonts = crate::resources::fonts();
+    let kind = config::DeviceKind::Sixpack(Default::default());
+    let devices = vec![config::Device::new(kind)];
+    let mut r = Rig::with(&fonts, config::Config { devices, ..Default::default() }, None);
+    let f1 = || AppEvent::KeyDown(Key::F(1), Mods::default());
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    assert_eq!(r.event(s, f1()), Flow::UsedUp);
+    let pc = r.root(s).find_mut(settings::PAGES).unwrap();
+    pc.set_active_page(settings::DEVICES_PAGE);
+    r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
+    r.event(s, f1());
+    r.root(s).layout(&fonts);
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
+    r.click(s, dev::PROPERTIES);
+    let d = r.form(crate::forms::tnc_device::id::FORM);
+    r.event(d, f1());
+    let pages = ["first-start#callsign", "devices", "sixpack"];
+    let urls = pages.map(|p| format!("https://paxon.app/hb/de/{p}"));
+    assert_eq!(r.calls.borrow().urls, urls);
+    // with Shift it is no help
+    let shift = Mods { shift: true, ..Mods::default() };
+    r.event(d, AppEvent::KeyDown(Key::F(1), shift));
+    assert_eq!(r.calls.borrow().urls.len(), 3);
+}

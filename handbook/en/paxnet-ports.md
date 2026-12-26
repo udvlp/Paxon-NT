@@ -7,7 +7,8 @@ The page **Channels** under **Tools › PaxNet** sets where the node works and w
 Users, the sysop and the lines of the settings refer to a channel by its number, 0 to 99. The default is the position in the list of
 devices, counted from 0. If you change a **Port number** in the dialog, Paxon adapts the lines of neighbours, search ways and block list.
 
-Low numbers for user channels are usual. They appear in `PARMS` and belong in the text for `INFO`.
+Low numbers for user channels are usual. They appear in `PARMS` and belong in the text for `INFO`. The [monitor](page:monitor#line) shows
+the same number.
 
 ## Properties {#properties}
 

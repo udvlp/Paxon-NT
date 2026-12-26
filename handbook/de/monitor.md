@@ -47,8 +47,8 @@ Der Inhalt steht grün unter dem Kopf. Empfangene Frames sind blau, gesendete ro
 Häufige `REJ` und mehrfach gesendete I-Frames mit gleichem N(S) weisen auf Übertragungsfehler oder Kollisionen hin. Bleibt ein
 `SABM` unbeantwortet, empfängt dich die Gegenstation nicht, oder du empfängst ihre Antwort nicht.
 
-Frames mit einem anderen Layer 3 als Text sind am Ende gekennzeichnet, etwa mit `NET/ROM`, `FLEXNET` oder `IP`. APRS-Frames gibt
-Paxon dekodiert aus: Position, Wetter, Nachrichten.
+Frames mit einem anderen Layer 3 als Text sind am Ende gekennzeichnet, etwa mit `NET/ROM`, `FLEXNET` oder `IP`. Was NET/ROM- und
+FlexNet-Knoten einander melden, gibt Paxon lesbar aus, [APRS-Frames](page:beacon-aprs#others) dekodiert.
 
 ## Filter {#filter}
 
@@ -66,7 +66,7 @@ Ein aktiver Filter steht in der Statuszeile des Monitors.
 
 ## Aufzeichnung {#record}
 
-**Datei › Monitor aufzeichnen** schreibt alle Frames ungefiltert und mit Zeitstempel in eine Datei für
+**Datei › Monitor aufzeichnen** schreibt alle Frames ungefiltert und mit Zeitstempel in eine Datei (pcapng) für
 [Wireshark](https://www.wireshark.org/). Der gleiche Befehl beendet die Aufzeichnung.
 
 Den angezeigten Text speichert **Datei › Speichern** bei gewähltem Monitor.

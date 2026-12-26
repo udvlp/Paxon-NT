@@ -9,7 +9,8 @@ Read the messages with the parts in any order, best with the [marks in the list]
 Paxon saves the parts in the receive folder and reports which are missing. With the last one it decodes the file, reports »7Plus file
 decoded« and deletes the parts.
 
-Both can be switched off under **Tools › Settings › Files**: **Join the parts automatically** and **Delete the parts afterwards**.
+Both can be switched off under **Tools › Settings › Files**: **Join the parts automatically** and **Delete the parts afterwards**
+(`decode_7plus` and `delete_7plus_parts` under `[files]` in `paxon.toml`).
 
 ## Error correction {#damaged}
 
@@ -20,7 +21,7 @@ Every line has a checksum. Paxon corrects single wrong characters itself. If lin
 2. They create a *correction file* (`.cor`) with the missing lines from it.
 3. Read the correction file. Paxon fills in the lines and decodes the file.
 
-Until then the parts have to stay in the receive folder.
+Until then the parts have to stay in the receive folder. Error report and correction file are those of 7PLUS 2.25.
 
 ## Sending {#send}
 

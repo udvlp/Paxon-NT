@@ -7,7 +7,8 @@ Paxon benötigt GnuPG 2:
 
 - Linux: Paket `gnupg`, meist bereits installiert.
 - macOS: `brew install gnupg`.
-- Windows: [Gpg4win](https://www.gpg4win.org/).
+- Windows: [Gpg4win](https://www.gpg4win.org/). Paxon sucht `gpg` in `Program Files\GnuPG\bin`, dann wie auf den anderen Systemen im
+  Suchpfad.
 
 Ein Schlüsselpaar erzeugst du in Kleopatra (Gpg4win) oder mit `gpg --quick-gen-key DL1ABC`. Den öffentlichen Schlüssel benötigen
 die Stationen, die deine Signaturen prüfen sollen.

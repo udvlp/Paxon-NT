@@ -3,14 +3,14 @@ Beim ersten Start sind Sprache und Updatesuche festzulegen, danach das Rufzeiche
 
 ## Sprache {#language}
 
-Paxon übernimmt die Sprache des Systems, wenn sie Deutsch oder Englisch ist, und fragt sonst nach einer von sieben. Ändern lässt
-sie sich unter **Extras › Sprache**, ohne Neustart. **Auch für Texte an Stationen** gilt für Texte, die über Funk hinausgehen,
-etwa Antworten auf [Fernsteuerbefehle](page:remote-commands).
+Paxon übernimmt die Sprache des Systems, wenn sie Deutsch oder Englisch ist, und fragt sonst nach einer von sieben: Deutsch, Englisch,
+Französisch, Italienisch, Niederländisch, Portugiesisch und Spanisch. Ändern lässt sie sich unter **Extras › Sprache**, ohne Neustart.
+**Auch für Texte an Stationen** gilt für Texte, die über Funk hinausgehen, etwa Antworten auf [Fernsteuerbefehle](page:remote-commands).
 
 ## Suche nach neuen Versionen {#consent}
 
-Nach deiner Zustimmung fragt Paxon bei jedem Start und danach stündlich bei GitHub nach der neuesten Version. Übertragen werden
-dabei nur IP-Adresse und Programmversion. Ohne Zustimmung unterbleibt die Abfrage; ändern lässt sich das unter
+Nach deiner Zustimmung fragt Paxon bei jedem Start und danach stündlich bei GitHub nach der neuesten Version. Übertragen werden dabei nur
+IP-Adresse und Programmversion. Ohne Zustimmung fragt Paxon nur, wenn du **Info › Nach Updates suchen** wählst; ändern lässt sich das unter
 **Extras › Einstellungen › Erweitert**.
 
 ## Eigene Rufzeichen {#callsign}

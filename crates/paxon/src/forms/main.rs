@@ -47,6 +47,7 @@ pub mod id {
     pub const CORE_STOP: &str = "core_stop";
     /// The core switcher's list, Manage...: the favourites (not in Paxon 3).
     pub const CORE_FAVORITES: &str = "core_favorites";
+    pub const HANDBOOK: &str = "handbook";
     pub const WEBSITE: &str = "website";
     pub const INFO: &str = "info";
     pub const CHECK_UPDATES: &str = "check_updates";
@@ -152,6 +153,7 @@ pub mod id {
     pub const LANGUAGE_ITEM: &str = "language_item";
     pub const STATIONS_ITEM: &str = "stations_item";
     pub const INFO_MENU: &str = "info_menu";
+    pub const HANDBOOK_ITEM: &str = "handbook_item";
     pub const WEBSITE_ITEM: &str = "website_item";
     pub const INFO_ITEM: &str = "info_item";
     pub const CHECK_UPDATES_ITEM: &str = "check_updates_item";
@@ -302,6 +304,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Action { enabled: false, ..action(id::CORE_UPDATE, tr(t::CORE_UPDATE)) },
                 Action { enabled: false, ..action(id::CORE_STOP, tr(t::CORE_STOP)) },
                 action(id::CORE_FAVORITES, tr(t::CORE_FAVORITES)),
+                action(id::HANDBOOK, tr(t::HANDBOOK)),
                 action(id::WEBSITE, tr(t::WEBSITE)),
                 action(id::INFO, tr(t::INFO)),
                 action(id::CHECK_UPDATES, tr(t::CHECK_UPDATES)),
@@ -814,6 +817,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         },
                         MenuItem {
                             submenu: Some(vec![
+                                MenuItem {
+                                    action: Some(id::HANDBOOK.into()),
+                                    ..item(id::HANDBOOK_ITEM, tr(t::HANDBOOK))
+                                },
                                 MenuItem {
                                     action: Some(id::WEBSITE.into()),
                                     ..item(id::WEBSITE_ITEM, tr(t::WEBSITE))

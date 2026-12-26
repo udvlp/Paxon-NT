@@ -39,8 +39,9 @@ Der Core läuft sofort und nach jedem Systemstart. Dein Konto wird in die Gruppe
     listen = "0.0.0.0:7040"
     ```
 
-    `0.0.0.0` steht für alle Netze des Rechners, eine einzelne Adresse nur für deren Netz. Nach dem Speichern prüft `--edit` die Datei und
-    startet den Dienst neu.
+    `0.0.0.0` steht für alle Netze des Rechners, eine einzelne Adresse nur für deren Netz. Ohne Port gilt 7040, ohne `listen` ist nur dieser
+    Rechner zugelassen. Eine Änderung der Zeile übernimmt der laufende Core auch ohne Neustart. Nach dem Speichern prüft `--edit` die Datei
+    und startet den Dienst neu.
 
 2. Öffne den Port bei aktiver Firewall: `sudo ufw allow 7040/tcp`.
 
@@ -63,6 +64,22 @@ sudo paxon-core --system --add-client laptop --qr
 `listen` und eine Portfreigabe sind dafür nicht erforderlich. Der erste Befehl gibt die Relay-Kennung aus; führe ihn vor `--add-client`
 aus, damit die Zugangszeile das Relay enthält. `--relay off` schaltet es ab. Zum Datenschutz siehe [Über das Relay](page:relay#privacy).
 
+## Server für andere Programme {#programs}
+
+Die [KISS- und AGWPE-Server](page:other-programs) schaltest du ohne Fenster in der Einstellungsdatei ein:
+
+```toml
+[programs.kiss]
+on = true
+port = 8001
+network = true
+allowed = ["192.168.1.20"]
+```
+
+`[programs.agwpe]` hat dieselben Schlüssel, Vorgabe ist Port 8000. `network` öffnet den Server für andere Rechner, `allowed` beschränkt ihn auf
+Adressen oder Netze, `radio` auf einen Funkkanal mit dem Namen aus `--check`, und `sent = true` gibt den Programmen auch gesendete Frames.
+`--status` zeigt den Zustand der Server.
+
 ## Zugänge verwalten {#clients}
 
 | Befehl | Wirkung |
@@ -79,8 +96,8 @@ Benutzers.
 Rufzeichen und Geräte richtest du vom Laptop aus unter **Extras › Einstellungen** ein. Schnittstellen, Modems und Soundkarten des Servers
 listet `paxon-core --list-devices` auf.
 
-Das Konto `paxon` gehört den Gruppen `dialout` (Arch Linux: `uucp`), `audio` und `plugdev` an. Verlangt eine Schnittstelle eine andere Gruppe, nenne sie in
-`sudo usermod -aG <gruppe> paxon` und starte den Dienst neu.
+Das Konto `paxon` gehört den Gruppen `dialout` (Arch Linux: `uucp`), `audio` und `plugdev` an. Verlangt eine Schnittstelle eine andere
+Gruppe, nenne sie in `sudo usermod -aG <gruppe> paxon` und starte den Dienst neu.
 
 ## Sicherung {#backup}
 
@@ -88,7 +105,9 @@ Das Konto `paxon` gehört den Gruppen `dialout` (Arch Linux: `uucp`), `audio` un
 sudo paxon-core --system --backup /root/paxon.zip --with-keys
 ```
 
-`--with-keys` nimmt Passwörter und Schlüssel verschlüsselt auf und fragt nach einem Passwort. Zum Einspielen wird der Dienst angehalten:
+`--with-keys` nimmt Passwörter und Schlüssel verschlüsselt auf und fragt nach einem Passwort. Zum Einspielen wird der Dienst angehalten.
+Dort bezieht sich `--with-keys` nur auf die Schlüssel für andere Rechner und das Relay; lass es weg, wenn der Rechner den gesicherten nicht
+ersetzt:
 
 ```
 sudo systemctl stop paxon-core
@@ -103,7 +122,8 @@ sudo paxon-core --install-update latest
 ```
 
 Der Befehl lädt die Pakete der neuesten Version, prüft und installiert sie und startet den Dienst neu. Alternativ
-[aktualisiert der Laptop die Gegenseite](page:manage-access#update). Selbsttätig aktualisiert sich der Dienst nicht.
+[aktualisiert der Laptop die Gegenseite](page:manage-access#update). Selbsttätig aktualisiert sich der Dienst nicht. Wird das
+Paket entfernt, endet er.
 
 ## Protokoll und Zustand {#log}
 
@@ -123,7 +143,7 @@ Alle Optionen enthält die [Referenz](page:reference#core).
 | Linux ohne Paket | `paxon-core` aus dem `tar.gz`; AppImage: `./Paxon-<version>-x86_64.AppImage --core --install-service --user` |
 | Linux ohne systemd | `paxon-core --service --config <datei>` durch das Init-System; ein [Beispiel für OpenRC](https://github.com/udvlp/Paxon-NT/blob/main/packaging/linux/paxon-core.openrc) liegt dem Quelltext bei |
 | macOS | `/Applications/Paxon.app/Contents/MacOS/paxon-core --install-service` |
-| Windows | Option »Paxon Core als Dienst einrichten« im Installationsprogramm; sie legt auch die Firewall-Regel für private Netze und Domänennetze an |
+| Windows | Option »Paxon Core als Dienst einrichten« im Installationsprogramm (unbeaufsichtigt: `/S /SERVICE`); sie legt auch die Firewall-Regel für private Netze und Domänennetze an |
 
 ## Fehlersuche {#trouble}
 

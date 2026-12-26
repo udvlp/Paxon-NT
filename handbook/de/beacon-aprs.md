@@ -29,14 +29,16 @@ Verwende für APRS eine andere SSID als für Verbindungen.
 
 ## Zyklisch senden {#repeat}
 
-**Wiederholen alle** legt das Intervall in Minuten fest. Für Feststationen sind 30 Minuten angemessen, für Textbaken eher mehr.
+**Wiederholen alle** legt das Intervall fest, 1 bis 1440 Minuten. Für Feststationen sind 30 Minuten angemessen, für Textbaken eher mehr.
 
 Ein Symbol rechts in der Menüzeile zeigt an, dass Baken aktiv sind. Die Liste unter **Verbindung › Bake** enthält alle zyklischen
 Baken mit letzter und nächster Aussendung. Das Kästchen schaltet eine Bake ein und aus; **Neu**, **Ändern** und **Löschen**
 verwalten die Einträge.
 
-Baken enden mit dem Programm. **Auch nach einem Neustart senden** setzt sie beim nächsten Start fort; der Sender arbeitet dann
-auch unbeaufsichtigt.
+Baken enden mit dem Programm; läuft Paxon ohne Fenster [im Hintergrund](page:connecting#quit) weiter, werden auch sie weiter gesendet.
+**Auch nach einem Neustart senden** setzt sie beim nächsten Start fort. In beiden Fällen arbeitet der Sender unbeaufsichtigt.
+
+Wartet eine Bake bei Soundmodem, AATiS-Modem, 6PACK oder PR430 länger als eine Minute auf einen freien Kanal, entfällt diese Aussendung.
 
 ## Variablen {#variables}
 
@@ -54,7 +56,14 @@ Fehlt die Datei oder ist ihre erste Zeile leer, entfällt die Aussendung; die Li
 
 ## APRS empfangen {#others}
 
-Der [Monitor](page:monitor) dekodiert APRS-Frames: Position mit Locator, Kurs, Wetter, Nachrichten. Eine Kartendarstellung gibt es
+Der [Monitor](page:monitor) dekodiert APRS-Frames:
+
+- Positionen mit Locator, Kurs und Höhe, auch mit den Nachkommastellen aus `!DAO!`,
+- Leistung, Antenne und Reichweite (`PHG`, `RNG`),
+- Status und Gerät von Mic-E-Stationen, rohe NMEA-Sätze von GPS-Empfängern,
+- Objekte, Nachrichten, Wetter und Telemetrie, diese mit den Werten wie gesendet.
+
+Eine Kartendarstellung gibt es
 nicht; dafür lässt sich ein [APRS-Programm über Paxon](page:other-programs) betreiben.
 
 ::: more

@@ -889,12 +889,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         f.restart_caret();
         let named = named_key(&event.logical_key).or_else(|| left_of_one(event.physical_key, mods));
         // A held Escape would close a dialog and open the next one (`key_preview`) many times a
-        // second: only the first press counts.
-        if event.repeat && named == Some(Key::Escape) {
+        // second, a held F1 as many pages of the handbook: only the first press counts.
+        if event.repeat && matches!(named, Some(Key::Escape | Key::F(1))) {
             return;
         }
-        // `key_preview`: the form's `AppEvent::KeyDown` first (not while a menu is open)
-        if s.root.window().is_some_and(|w| w.key_preview)
+        // `key_preview`, and F1 (help) on every form: the form's `AppEvent::KeyDown` first (not
+        // while a menu is open)
+        if (named == Some(Key::F(1)) || s.root.window().is_some_and(|w| w.key_preview))
             && !s.interaction.menus.is_active()
             && let Some(k) = named.or_else(|| shortcut_char(&event).map(Key::Char))
         {

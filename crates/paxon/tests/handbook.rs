@@ -2,13 +2,14 @@
 //! menu paths it prints bold are the program's in that language, every page is there in German
 //! and English with the same structure, its links and pictures exist, the parts for users of the
 //! terminal alone name nothing they never meet, its remote commands are the program's, every kind
-//! of device has its page, and every picture is drawn.
+//! of device has its page, the pages the program opens (F1) exist, and every picture is drawn.
 //!
 //! Needs the feature `scenes` (`cargo test -p paxon --release --features scenes --test handbook`;
 //! in a build of the whole workspace `paxon-dev` turns it on).
 
 use i18n::Language;
 use paxon::device_page::DeviceClass;
+use paxon::handbook::{HELP, WITHOUT, page_of};
 use paxon::scenes;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -363,24 +364,55 @@ fn the_parts_for_the_terminal_do_not_name_what_comes_later() {
     }
 }
 
-/// The page of a kind of device; none for PaxNet, which is no device to choose.
-fn page_of(class: DeviceClass) -> Option<&'static str> {
-    Some(match class {
-        DeviceClass::Sixpack => "sixpack",
-        DeviceClass::Aatis => "aatis",
-        DeviceClass::Agwpe => "agwpe",
-        DeviceClass::Axip => "axip",
-        DeviceClass::Axudp => "axudp",
-        DeviceClass::Direwolf => "direwolf",
-        DeviceClass::Hostmode => "hostmode",
-        DeviceClass::Ipkiss => "ipkiss",
-        DeviceClass::Kiss => "kiss",
-        DeviceClass::Node => return None,
-        DeviceClass::Flexnet => "flexnet",
-        DeviceClass::Pr430 => "pr430",
-        DeviceClass::Soundmodem => "soundmodem",
-        DeviceClass::Srp => "srp",
-    })
+/// F1 has a page for every form, or the form is among those without; the pages and anchors
+/// the program opens are in the handbook, and the pages of a form's tabs in the form.
+#[test]
+fn the_pages_the_program_opens_exist() {
+    let fonts = scenes::fonts();
+    for (form, build) in paxon::forms::ALL {
+        let rows: Vec<_> = HELP.iter().filter(|(f, ..)| f == form).collect();
+        assert_ne!(rows.is_empty(), !WITHOUT.contains(form), "{form}: HELP or WITHOUT");
+        let root = if *form == paxon::forms::settings::id::FORM {
+            paxon::settings_form::compose(Language::German, &fonts)
+        } else {
+            build(Language::German, &fonts)
+        };
+        for (_, tab, _) in rows {
+            assert!(tab.is_empty() || root.find(tab).is_some(), "{form}: no page {tab}");
+        }
+    }
+    let kinds = DeviceClass::ALL.into_iter().filter_map(page_of);
+    let pages = HELP.iter().map(|(.., page)| *page).chain(kinds);
+    let start =
+        [paxon::handbook::START, paxon::handbook::START_SERVICE, paxon::handbook::START_VERSION];
+    for page in pages.chain(start) {
+        for lang in LANGUAGES.map(code) {
+            assert_exists(&lang, page);
+        }
+    }
+}
+
+/// That the handbook has `page` with its anchor.
+fn assert_exists(lang: &str, page: &str) {
+    let (id, anchor) = page.split_once('#').unwrap_or((page, ""));
+    let there = read(lang, id).anchors;
+    assert!(anchor.is_empty() || there.iter().any(|a| a == anchor), "{lang}: no {page}");
+}
+
+/// The READMEs leave the details to the handbook: their links lead to pages there are, in the
+/// README's language.
+#[test]
+fn the_links_of_the_readmes_exist() {
+    for (file, lang) in [("README.md", "en"), ("README.de.md", "de")] {
+        let text = std::fs::read_to_string(folder().join("..").join(file)).unwrap();
+        let links: Vec<_> = text.split("https://paxon.app/hb/").skip(1).collect();
+        assert!(links.len() > 30, "{file}: {} links", links.len());
+        for link in links {
+            let link = link.split(')').next().unwrap();
+            let page = link.strip_prefix(lang).and_then(|l| l.strip_prefix('/'));
+            assert_exists(lang, page.unwrap_or_else(|| panic!("{file}: {link}")));
+        }
+    }
 }
 
 /// Every kind of device has a page of its own among the devices, which says how to add it by

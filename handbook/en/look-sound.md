@@ -36,8 +36,11 @@ station are in the [station database](page:stations#own).
 
 ## Notifications {#notifications}
 
-**When Paxon is not in front** on the same page enables a notification of the operating system for each event. It is preset for incoming
-connections and for `//ring`.
+**When Paxon is not in front** on the same page enables a notification of the operating system for each event:
+connections, disconnects, link failures, `//ring`, received text and file transfers. It is preset for incoming connections and for
+`//ring`. A click on it brings up the channel.
+
+Linux needs the notification daemon of the desktop; macOS asks once whether Paxon may show notifications.
 
 No notification appears
 :   Check the permission for Paxon and the mode »Do not disturb« in the system settings.

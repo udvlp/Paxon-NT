@@ -7,9 +7,9 @@ Ohne grafische Oberfläche läuft PaxNet im Programm `paxon-core` als Dienst. Pa
 sudo paxon-core --setup-paxnet
 ```
 
-Der Befehl fragt Rufzeichen und SSIDs, Ports, Nachbarn, Texte, Sysop-Passwort und den Zugang für andere Rechner ab. Enter übernimmt die
-Vorgabe in Klammern. Erst am Ende wird geschrieben und der Dienst neu gestartet. Ein weiterer Aufruf ändert die vorhandenen
-Einstellungen.
+Der Befehl fragt auf Deutsch oder Englisch Rufzeichen und SSIDs, Ports, Nachbarn, Texte, Sysop-Passwort und den Zugang für andere Rechner
+ab. Enter übernimmt die Vorgabe in Klammern. Erst am Ende wird geschrieben und der Dienst neu gestartet. Ein weiterer Aufruf ändert die
+vorhandenen Einstellungen.
 
 Alternativ richtest du den Knoten vom Laptop aus unter **Extras › PaxNet** ein.
 
@@ -59,6 +59,8 @@ Rechte erhält der Dienst mit `sudo systemctl edit paxon-core.service`:
 CapabilityBoundingSet=CAP_NET_RAW
 AmbientCapabilities=CAP_NET_RAW
 ```
+
+Danach startest du ihn mit `sudo systemctl restart paxon-core.service` neu.
 
 ## Zustand {#status}
 

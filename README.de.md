@@ -35,543 +35,123 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 
 ## Funktionen
 
+Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich.
+
 **Verbindungen**
 
-* Mehrere gleichzeitige Kanäle mit Kanalumschaltung, Monitor und Statuszeile
-* Stationsdatenbank mit Rufzeichen, Notizen, Passwörtern (User/Sysop) und automatischer
-  Passwortantwort; das Passwortfenster öffnet sich nach dem Login und nach eigenen Befehlen wie
-  `SYS`, `SYSOP`, `PRIV` oder `PW`
-* Gehörte Stationen: Ist der Monitor der aktive Kanal (F12), listet der Bereich darunter sie mit
-  Uhrzeit, Funkkanal, Weg (direkt oder über welche Digipeater), Zahl der Frames und beim
-  Soundmodem Pegel und Güte des letzten; ein Doppelklick öffnet den Verbinden-Dialog. Andere
-  Stationen bekommen die letzten zehn mit `//mheard`
-* Der Monitor nennt andere Protokolle beim Namen (NET/ROM, FlexNet, IP, ...) und zeigt lesbar,
-  was NET/ROM- und FlexNet-Knoten einander melden; Datei › Monitor aufzeichnen schreibt die
-  Frames aller Funkkanäle in eine Datei für Wireshark (pcapng). Ein Filter (Einstellungen ›
-  Monitor) zeigt nur die Frames bestimmter Rufzeichen (`DB0ABC DG1FAZ-7 DB0*`) oder eines
-  Funkkanals
-* Der Monitor zeigt APRS-Frames als eine lesbare Zeile: Positionen mit den Nachkommastellen aus
-  `!DAO!`, Kurs, Höhe, Leistung, Antenne und Reichweite (PHG, RNG), Status und Gerät von
-  Mic-E-Stationen, rohe Sätze von GPS-Empfängern, Objekte, Nachrichten, Wetter und Telemetrie
-  (die Werte wie gesendet)
-* Ansicht › Verbindung mitlesen (auch im Kontextmenü des Monitors) zeigt eine Verbindung
-  anderer als Gespräch: den Text beider Stationen in der richtigen Reihenfolge, wiederholte
-  Frames nur einmal, fehlende gekennzeichnet; es beginnt mit dem, was vor dem Öffnen des
-  Fensters gehört wurde
-* Verbindung › Bake sendet einen Text als UI-Paket, auch über Digipeater, einmal oder alle 1 bis
-  1440 Minuten, auf Wunsch mit Uhrzeit, Version oder der ersten Zeile einer Datei darin. Als
-  APRS-Position nimmt sie einen Locator oder Koordinaten, ein Symbol und einen Kommentar und
-  zeigt, was gesendet wird. Baken, die wiederholt werden, stehen in einer Liste, in der sie ein-
-  und ausgeschaltet und geändert werden; solange ist rechts in der Menüzeile ihr Zeichen zu
-  sehen. Nach einem Neustart des Cores laufen nur die weiter, für die du es gewählt hast
-* Andere Programme (neu), etwa für APRS, arbeiten über die Geräte von Paxon, auf demselben Rechner
-  oder im lokalen Netz: ein KISS-Server über TCP und ein AGWPE-Server, jeder im Core-Umschalter
-  unter „Von anderen Rechnern erreichbar“ eingeschaltet, mit seinem Port und den Funkkanälen, die
-  er anbietet. Ihre Frames stehen im Monitor wie die von Paxon selbst. Über den AGWPE-Server bauen
-  Programme auch Verbindungen auf und werden gerufen, unter eigenen Rufzeichen, und lesen den
-  Monitor mit. Ein Passwort kennt keines der beiden Protokolle; die Server lassen sich auf einzelne
-  Adressen im Netz beschränken. Über Hostmode-TNCs und FlexNet gehen Verbindungen und UI-Frames mit
-  Text, andere Frames eines Programms gehen dort nicht hinaus
-* Eine eigene Begrüßung für die Zeit, in der kein Fenster (und kein Paxon Remote) mit dem Core
-  verbunden ist: Einstellungen › Texte, „Begrüßung (abwesend)“, auch je Station. Bleibt sie leer,
-  geht die normale Begrüßung hinaus
-* Kompression des Textes einer Verbindung wie bei TNT und LinPac: `//COMP ON` bittet die
-  Gegenstation, ab dann jedes Paket zu packen, `//COMP OFF` beendet es; bei Text ist etwa ein
-  Drittel weniger zu senden
-* Fernsteuerbefehle: die eigene Station über die Funkverbindung steuern; `//del` erst nach einem
-  Sysop-Login mit `//sys` (MD5 über eine Zufallszahl und das Sysop-Passwort aus der
-  Stationsdatenbank). `//time` antwortet mit Datum und Uhrzeit, `//uptime` damit, wie lange
-  Paxon läuft, `//activity` damit, wie lange deine letzte Eingabe her ist (aus, bis du es
-  erlaubst)
-* Mehrere eigene Rufzeichen mit SSIDs; ein Connect nimmt zuerst eine SSID, die keine andere
-  Verbindung benutzt
-* Umlaute in Latin-1 (Windows-1252) und UTF-8: empfangener Text wird Zeichen für Zeichen
-  gelesen, als UTF-8, wo die Bytes ein UTF-8-Zeichen bilden, sonst als Windows-1252.
-  Verbindung › Zeichensatz legt fest, was eine Verbindung sendet: Latin-1 (Windows-1252, die
-  Vorgabe), UTF-8 oder Automatisch (UTF-8, sobald die Gegenstation UTF-8 geschrieben hat);
-  empfangener Text wird in jedem Fall erkannt
+* [Mehrere gleichzeitige Verbindungen](https://paxon.app/hb/de/connecting), jede mit eigenem Kanal, über
+  alle Geräte zugleich, unter mehreren eigenen Rufzeichen mit SSIDs
+* [Stationsdatenbank](https://paxon.app/hb/de/stations) mit Notizen und Texten je Station,
+  [Passwörter](https://paxon.app/hb/de/passwords) mit automatischer Antwort
+* [Monitor](https://paxon.app/hb/de/monitor) mit Filter, lesbaren NET/ROM-, FlexNet- und APRS-Frames und
+  einer Aufzeichnung für Wireshark
+* [Gehörte Stationen](https://paxon.app/hb/de/heard-follow) mit Weg und Pegel; Verbindungen anderer
+  lassen sich als Gespräch mitlesen
+* [Baken](https://paxon.app/hb/de/beacon-aprs), einmalig oder wiederholt, auch als APRS-Position
+* [Fernsteuerbefehle](https://paxon.app/hb/de/remote-commands) für andere Stationen, mit
+  Sysop-Anmeldung, und [Texte](https://paxon.app/hb/de/texts) für Begrüßung, Info und Abwesenheit
+* [Latin-1 und UTF-8](https://paxon.app/hb/de/reading-writing), beim Empfang erkannt, und Kompression des
+  Textes einer Verbindung
+* [KISS- und AGWPE-Server](https://paxon.app/hb/de/other-programs): Andere Programme, etwa für APRS,
+  benutzen die Geräte von Paxon
 
-**Dateiübertragung**
+**Dateiübertragung und PGP**
 
-* Senden: AutoBIN, DIDADIT, YAPP, 7Plus, GoText, Text. Der Senden-Dialog sagt, wie lange die
-  Dateien brauchen: nach der Rate der letzten Übertragung auf der Verbindung, sonst nach der des
-  Funkkanals, wo Paxon sie kennt (Soundmodem, AATiS-Modems)
-* Bilder lassen sich vor dem Senden verkleinern, mit Vorschau, Größe und Sendezeit; auch ein Bild
-  aus der Zwischenablage lässt sich senden. Das Original bleibt, wie es ist. Dateien gehen auf
-  Wunsch als ZIP, wo sie dadurch kleiner werden
-* Empfangen: AutoBIN, DIDADIT, YAPP, 7Plus, GoText; empfangene Dateien landen im
-  Download-Ordner, bei einem Dienst ohne einen solchen in `received` in seinem Datenordner
-* YAPP mit Prüfsummen (YappC) und Fortsetzen, für Mailboxen und Programme ohne DIDADIT: eine
-  abgebrochene Datei geht dort weiter, wo sie aufgehört hat, wenn die Gegenstation das kann
-* 7Plus wird dekodiert, sobald alle Teile da sind; Zeilen mit einem falschen Zeichen werden
-  repariert, die Teile danach gelöscht; für fehlende oder beschädigte Zeilen entsteht eine
-  `.err`-Datei für den Absender, und seine Korrekturdatei (`.cor`) vervollständigt die Datei,
-  sobald sie empfangen ist, wie bei 7PLUS 2.25 (`decode_7plus` und `delete_7plus_parts` in
-  `[files]` der `paxon.toml`)
-* Kommt zu einer mit 7Plus gesendeten Datei eine `.err`-Datei zurück, schreibt Paxon die
-  Korrekturdatei und fragt, ob es sie senden soll. Es findet die Datei dort, von wo sie gesendet
-  wurde; für eine seitdem geänderte gibt es keine
-* Sendewarteschlange, Vorlagen, Aufteilen großer Dateien (BinSplit), Vor- und Nachbearbeitung,
-  CRC- und MD5-Prüfung
-* Dateien per Drag-and-drop auf die Konsole, einen Kanalknopf oder den Sendedialog senden
+* [Senden](https://paxon.app/hb/de/send-files) mit AutoBIN, DIDADIT, YAPP, 7Plus, GoText oder als Text:
+  Warteschlange, Teilen, ZIP, verkleinerte Bilder, Drag-and-drop
+* [Empfangen](https://paxon.app/hb/de/receive-files) mit Wiederaufnahme, und
+  [7Plus](https://paxon.app/hb/de/seven-plus) mit Dekodieren, Reparatur und Korrekturdateien
+* [PGP-Signaturen](https://paxon.app/hb/de/pgp) von Texten mit GnuPG
 
-**PGP**
+**Geräte**
 
-* Klartextsignatur ausgehender Texte mit GnuPG (`gpg`); die Passphrase fragt GnuPG in seinem
-  eigenen Pinentry-Fenster ab
-* Prüfung eingehender signierter Nachrichten, optionaler Import empfangener Public-Key-Blöcke
-  (standardmäßig aus) in einen eigenen Schlüsselbund von Paxon NT (`Station Keys` neben den
-  Einstellungen), nicht in den persönlichen; Blöcke mit geheimen Schlüsseln werden abgelehnt
+| Gerät | |
+|---|---|
+| [Soundmodem](https://paxon.app/hb/de/soundmodem) | die Soundkarte als Modem: AFSK 300 und 1200, G3RUH 9600, FX.25, IL2P; PTT über RTS/DTR, CM108 oder CI-V |
+| [KISS](https://paxon.app/hb/de/kiss), [6PACK](https://paxon.app/hb/de/sixpack) | TNCs an einer seriellen Schnittstelle, auch mit mehreren Ports oder im Ring |
+| [Hostmode](https://paxon.app/hb/de/hostmode) | TNCs mit TheFirmware und andere WA8DED-kompatible |
+| [AXUDP](https://paxon.app/hb/de/axudp), [AXIP](https://paxon.app/hb/de/axip) | AX.25 über Internet oder HAMNET, ohne TNC |
+| [AATiS-Modems](https://paxon.app/hb/de/aatis) | AS296 und AS607 am USB, ohne Treiber |
+| [PR430](https://paxon.app/hb/de/pr430) | der 70-cm-Transceiver, und das Quansheng UV-K5 V3 mit 6PACK-Firmware |
+| [Direwolf](https://paxon.app/hb/de/direwolf) | und andere Programme mit KISS über TCP |
+| [AGWPE](https://paxon.app/hb/de/agwpe) | die AGW Packet Engine und Programme mit ihrer Schnittstelle (noch nicht mit einem echten Server erprobt) |
+| [SRP](https://paxon.app/hb/de/srp), [IPKISS](https://paxon.app/hb/de/ipkiss) | TNCs im Ring mit TRKISS, ein TNC4e im Netz (noch nicht mit echten TNCs erprobt) |
+| [PC/FlexNet](https://paxon.app/hb/de/flexnet) | über `flxapi32.dll` (nur Windows) |
 
-**Anbindung von TNC oder Modem**
+[AX.25](https://paxon.app/hb/de/ax25) Layer 2 läuft in Paxon NT, außer bei Hostmode und FlexNet: mit dem
+Verhalten der TheFirmware 2.7b, dazu AX.25 2.2 (Modulo 128, XID, SREJ beim Empfang).
 
-* **FlexNet** über `flxapi32.dll` (nur Windows, über das 32-Bit-Hilfsprogramm `paxon-flexnet.exe`)
-* **Hostmode** über eine serielle Schnittstelle: TNCs mit TheFirmware (TF) und andere
-  WA8DED-kompatible TNCs; unter macOS und Linux wird der Port über seinen Namen gewählt
-  (USB-Adapter)
-* **AXUDP**: AX.25 über UDP zu einem Knoten oder einer anderen Station, ohne TNC. Paxon NT
-  übernimmt AX.25-Layer 2 selbst, mit Umfang und Timing von TheFirmware 2.7b, dazu AX.25 2.2
-  (Modulo 128, XID, empfangene SREJ): 2.2 wird von Stationen angenommen, die es anbieten; eigene
-  Verbindungen nutzen SABM. Die Zeile `@V 2` in den Parametern des Ports lässt ihn zuerst SABME
-  versuchen, mit Rückfall auf SABM, `@V 0` hält ihn bei 2.0. Wie in Paxon werden Datagramme nur
-  von der IP-Adresse der Gegenstation angenommen (beliebiger Quellport), ohne weitere
-  Authentifizierung. Datagramme von AXUDP Version 2, deren Kopf Pegel und Güte eines Frames an
-  einem entfernten Empfänger nennt, werden ebenfalls gelesen; die Liste der gehörten Stationen
-  zeigt sie. Geräte mit demselben lokalen UDP-Port teilen ihn sich, sodass du mit einem
-  Knoten viele Partner auf einem Port haben kannst.
-* **AXIP**: AX.25 direkt in IP-Paketen (Protokoll 93, RFC 1226), ohne UDP, für Knoten, die es
-  noch sprechen. Layer 2 läuft wie bei AXUDP. Ports gibt es nicht: Ein Gerät wird an der
-  Adresse seiner Gegenstation (IPv4) erkannt, jede Station kann also nur ein Gerät haben, und
-  Router mit NAT lassen das Protokoll meist nicht durch. Es braucht Rechte, die Paxon NT von
-  sich aus nicht hat, siehe [Voraussetzungen zur Laufzeit](#voraussetzungen-zur-laufzeit); wo
-  beides geht, ist AXUDP die einfachere Wahl.
-* **KISS** und **6PACK** über eine serielle Schnittstelle: TNCs, die nur HDLC machen und den
-  Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
-  Kanalzugriff (p-Persistenz mit dem DCD des TNC). 6PACK arbeitet wie der FlexNet-Treiber
-  `6pack.dll`: Ein Gerät bedient einen TNC eines Rings von bis zu sieben an der Schnittstelle
-  (seine Nummer steht, wo KISS seinen Port hat), und „Kalibrieren“ auf der Geräteseite
-  kalibriert ihn eine Minute lang oder bis „Stoppen“. Für mehrere TNCs eines Rings, etwa die
-  beiden Modems eines TNC3S, oder mehrere Ports eines Mehrport-KISS-TNC legt man je ein Gerät
-  an derselben seriellen Schnittstelle mit eigener Nummer an; sie teilen sich die Schnittstelle
-  (mit Baudrate und Handshake des Geräts, das sie zuerst geöffnet hat) und sind beim Connect je
-  ein eigener Port. Kennt ein KISS-TNC eine Prüfsumme auf der seriellen Leitung (SMACK oder die
-  von RMNC und FlexNet), lässt sie sich einschalten: Ein auf der Leitung beschädigter Rahmen
-  wird dann verworfen und wiederholt. Die Seite „KISS-Modus“ seiner Einstellungen schaltet
-  einen TNC mit Zeilen für seinen Befehlsmodus in KISS, auch wenn er dorthin zurückfällt, und
-  beim Schließen des Geräts wieder heraus; Vorlagen tragen die Zeilen für einen TNC2 (TAPR oder
-  TheFirmware) und die TNCs in Kenwood TH-D72, TM-D710, TH-D74 und TH-D75 mit Datenband und
-  1200 oder 9600 Bit/s ein (mit den Funkgeräten bisher ungetestet)
-* **SRP** (neu: noch mit keinem echten TNC erprobt), das Serial Ring Protocol von DL1GJI,
-  dessen Master bei (X)NET SRPM heißt: mehrere TNCs im Ring an einer seriellen Schnittstelle,
-  bis zu 16 Funkports, jeder Rahmen mit Prüfsumme. Es läuft auf einem TNC2 und einem TNC3 mit
-  der Software TRKISS. Die TNCs nummerieren ihre Ports selbst, in der Reihenfolge, in der sie
-  im Ring aufeinander folgen; für jeden Port legt man ein Gerät mit seiner Nummer (ab 0) an,
-  alle an derselben seriellen Schnittstelle. Layer 2 läuft in Paxon NT, den Kanalzugriff machen
-  die TNCs. Der Status nennt die Version des TNC und die Baudrate seines Modems, sobald der TNC
-  sie meldet, und sagt, wenn der Ring nicht antwortet oder den Port nicht hat; „Kalibrieren“
-  auf der Geräteseite kalibriert. Ein TNC, der erst eingeschaltet werden muss, etwa SCS
-  PTC-IIpro und DR-7800 (Befehl `@K`), bekommt Zeilen für seinen Befehlsmodus, solange der Ring
-  nicht antwortet: Seite „KISS-Modus“ der Einstellungen wie bei KISS, bei einem Port des Rings;
-  ob KISS am Ende verlassen wird, bestimmt das Gerät, das zuletzt schließt. Ein Core auf einem
-  anderen Rechner braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster
-  zeigt es nicht.
-* **IPKISS** (neu: noch mit keinem echten TNC erprobt): ein TNC4e von DL1GJI im Netzwerk, der für
-  jeden seiner Funkports eine eigene IP-Adresse hat; für jeden Port legt man ein Gerät mit seiner
-  Adresse an. Die Rahmen gehen als AXUDP (UDP-Port 93) oder AXIP, je nachdem, wie `ipkiss` auf dem
-  TNC gestartet ist; dort muss dieser Rechner als Ziel stehen. Layer 2 läuft in Paxon NT, den
-  Kanalzugriff macht der TNC und bekommt dafür TXDELAY, Persistenz, Slottime, TXTAIL und Duplex, jede
-  Minute und nach einem Reset erneut. Der Status nennt seine Version und die Baudrate seines Modems,
-  sobald der TNC sie meldet. Dass ein TNC nicht antwortet, kann er nicht sagen, denn ein TNC darf
-  schweigen. Für einen TNC ohne Prüfsummen (`ipkiss -c`) schaltest du deren Auswertung aus. Ein Core
-  auf einem anderen Rechner braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres
-  Fenster zeigt es nicht.
-* **AATiS-Modems** AS296 und AS607 am USB (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
-  beiden Satellitenbetriebsarten 9600/1200 und 1200/9600), ohne Treiber: Paxon NT spricht sie
-  als USB-HID-Geräte an, stellt Betriebsart und TXDELAY ein und übernimmt Layer 2 und den
-  Kanalzugriff (p-Persistenz mit dem DCD des Modems) selbst; die Rahmen tragen die
-  FlexNet-Prüfsumme, wie sie der Linux-Treiber von DG1CPA sendet. Linux braucht für
-  `/dev/hidraw*` die udev-Regel `packaging/linux/70-paxon-aatis.rules`; die .deb-, .rpm- und
-  Arch-Pakete installieren sie, das tar.gz enthält sie (nach `/etc/udev/rules.d` kopieren und
-  das Modem neu einstecken).
-* **PR430** über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem 6PACK-Modem, so
-  angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz, Ablage,
-  Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den Geräteeinstellungen ein
-  und zeigt Frequenz und Betriebsart des Transceivers im Status; „Kalibrieren“ auf der
-  Geräteseite kalibriert ihn. Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware wird genauso
-  angesteuert, auch auf 2 m.
-* **Direwolf**, das Soundkarten-Modem in Software, über TCP mit KISS: Rechner und KISS-TCP-Port
-  (vorgegeben `localhost:8001`), der KISS-Port ist Direwolfs Funkkanal. Layer 2 läuft in Paxon
-  NT wie bei KISS; Direwolf tastet den Sender und übernimmt den Kanalzugriff mit den Zeiten
-  seiner Konfigurationsdatei, sofern „Parameter an TNC senden“ nicht gesetzt ist. Der Status
-  zeigt Direwolfs Version (ab 1.7); solange Direwolf nicht läuft, versucht Paxon NT alle 5
-  Sekunden, sich zu verbinden. Auf Wunsch startet Paxon NT Direwolf auf diesem Rechner, wenn er
-  nicht läuft (das Programm, vorgegeben `direwolf` aus dem PATH, und seine Konfigurationsdatei,
-  übergeben mit `-c`), höchstens einmal je Minute, unter Windows in einem eigenen
-  Konsolenfenster; Direwolf läuft weiter, wenn Paxon NT endet. Andere Programme, die KISS über
-  TCP anbieten, gehen genauso.
-* **AGWPE** (neu: noch nicht an einem echten Server ausprobiert): die AGW Packet Engine oder
-  ein anderes Programm mit ihrer TCP-Schnittstelle: Rechner und TCP-Port (vorgegeben
-  `localhost:8000`), der Funkport des Servers nach dessen Zählung (ab 1) sowie Benutzer und
-  Passwort für einen Server, der eine Anmeldung verlangt (die Schnittstelle überträgt sie
-  unverschlüsselt). Darüber gehen nur rohe Rahmen: Layer 2 läuft in Paxon NT wie bei KISS,
-  nicht im Server; der tastet den Sender und übernimmt den Kanalzugriff mit seinen eigenen
-  Zeiten. Solange der Server nicht läuft oder nicht antwortet, versucht Paxon NT alle 5
-  Sekunden, sich zu verbinden; der Status nennt den Grund. Ein Core auf einem anderen Rechner
-  braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
-* **PaxNet** (neu), ein Knoten (Digipeater) im Core,
-  eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
-  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, SRP, IPKISS, AGWPE, Direwolf,
-  Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
-  weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken unter
-  seinem Rufzeichen (Verbindung › Bake) und eine Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
-  Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
-  deren Rufzeichen erreichen; auf Funk läuft er mit Links zu FlexNet und (X)NET, über AXUDP
-  ausprobiert ist er mit (X)NET 1.39, LinBPQ und FlexNet32. Auf einem Port kann er DAMA-Master sein, Ports an einem Sender wechseln sich ab,
-  und ein Sysop kann sich von außen anmelden, mit einem Passwort, das nie über Funk geht. Eine
-  seiner SSIDs kann eine Station auf einem Port sein, etwa eine Mailbox (Nachbar `2 DB0XYZ-8 LOCAL`):
-  Andere kennen nur den Knoten, ein Connect auf DB0XYZ-8 erreicht von überall die Mailbox und, solange
-  sie nicht antwortet, den Knoten selbst. PaxNet hat einen Convers, eine Konferenz in Kanälen mit dem
-  Protokoll von ppconvers: `CONVERS [Kanal]` am Prompt führt hinein, `/help` nennt seine Befehle,
-  und Partner aus den Einstellungen (über Funk oder über TCP im Internet, jeder trägt den
-  anderen ein) verbinden ihn mit denen anderer Knoten; ausprobiert mit conversd-saupp 1.70a und
-  (X)NET 1.39. Ein Sysop kann sie auch im Convers selbst eintragen (`/links DB0XYZ`,
-  `/links - DB0XYZ`). Am
-  Prompt sieht der Sysop alle Einstellungen von PaxNet außer dem Passwort und ändert sie über Funk,
-  mit den Befehlen von FlexNet (`MY`, `L`, `P`, `MODE`, `WRITE`; `H` zählt sie auf): Was den Sysop
-  aussperren könnte, springt nach 10 Minuten zurück, wenn es nicht über eine neue Verbindung mit
-  `OK` behalten wird. Nach der Anmeldung gilt wie bei FlexNet alles auf dieser Verbindung als vom
-  Sysop: Wer unter demselben Rufzeichen sendet, könnte Befehle einschleusen. Jeder Port hat eine
-  frei wählbare Nummer, für PaxNet und den Monitor dieselbe, und ein Kanal kann nur
-  für PaxNet da sein, nicht für Paxon. PaxNet ist aus, bis du es dort einschaltest; solange es
-  läuft, läuft Paxon auch ohne Fenster weiter. Ein kurzer Neustart, etwa für ein Update, beendet
-  seine Verbindungen nicht: Besucher, Nachbarn und der Convers machen danach weiter (Partner über
-  TCP werden neu gerufen). Du selbst besuchst ihn über den Kanal „PaxNet“ im
-  Connect-Dialog; Ansicht › PaxNet-Status zeigt seine
-  Nachbarn, Ziele und Verbindungen. Einer je Core; ein Core auf einem anderen Rechner
-  braucht ebenfalls eine Version, die ihn kennt. Auf einem Raspberry Pi oder einem Server ohne Desktop
-  genügt der Core: [PAXNET.de.md](PAXNET.de.md) führt vom Paket bis zum laufenden Knoten.
-* **Soundmodem** (neu): die Soundkarte als Modem,
-  ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
-  (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens
-  38400 Hz und ein Funkgerät mit 9600-Baud-Anschluss). Aufnahme- und Wiedergabegerät
-  (Standard: das des Systems), Sendepegel und die PTT: keine (VOX), RTS oder DTR einer
-  seriellen Schnittstelle, ein GPIO-Pin eines USB-Soundchips der CM108-Familie (die
-  meisten Soundkarten-Interfaces; Linux braucht Lese- und Schreibrecht auf sein
-  `/dev/hidraw*`) oder CI-V, die Befehlsschnittstelle der Icom-Transceiver (ein IC-705
-  braucht dann nur sein USB-Kabel; Adresse und Baudrate wie im Transceiver eingestellt;
-  mit dem IC-9700 erprobt). Mehrere Soundmodems können eine Soundkarte benutzen:
-  zwei Funkgeräte an ihrem linken und rechten Kanal, jedes mit eigener PTT (etwa RTS und DTR
-  einer seriellen Schnittstelle), oder 1200 und 9600 Baud gleichzeitig an einem Funkgerät. Dafür
-  bei beiden dieselben Geräte, Kanäle und dieselbe PTT wählen; sie warten dann aufeinander, und
-  während eines sendet, sendet und hört das andere nicht. Der Demodulator dekodiert mit mehreren Entscheidern zugleich und kommt so
-  mit der Schieflage des NF-Pegels zwischen Funkgeräten zurecht; Layer 2 und der Kanalzugriff
-  (p-Persistenz mit dem DCD des Demodulators) laufen in Paxon NT wie bei den AATiS-Modems.
-  Vorwärtsfehlerkorrektur: Frames gehen als reines AX.25, als FX.25 (Reed-Solomon-Prüfbytes,
-  die AX.25-Empfänger überspringen) oder als IL2P (mit oder ohne dessen CRC; nur
-  IL2P-Stationen lesen es); empfangen werden alle drei zugleich verstanden. Die Seite
-  „Empfang“ seiner Einstellungen zeigt bei laufendem Gerät den Aufnahmepegel (zu leise, gut,
-  übersteuert), ob der Kanal belegt ist, die empfangenen, korrigierten und beschädigten Frames
-  sowie Pegel und Güte des letzten; die Geräteliste zeigt sie in Kurzform. Um den
-  Hub des Senders einzustellen, sendet „Kalibrieren“ auf der Geräteseite eine Minute lang oder
-  bis „Stoppen“ ein Testsignal: Mark-, Space- oder Wechselton, bei 9600 Baud einen
-  Bitfehlertest, dessen Fehler die Seite „Empfang“ einer anderen Station mit Paxon NT zählt.
-  Baken und andere UI-Frames, die eine Minute auf einen freien Kanal gewartet haben, werden nicht mehr gesendet. Für Paxon NT nach
-  den veröffentlichten Beschreibungen und Spezifikationen geschrieben (MIT); kein Code von
-  Dire Wolf oder seinen Portierungen.
+**[PaxNet](https://paxon.app/hb/de/paxnet-overview)**
+
+* Ein Knoten (Digipeater) mit Prompt, gehörten Stationen, Baken und Sysop-Anmeldung, über alle
+  Funkkanäle außer Hostmode und FlexNet
+* [Links](https://paxon.app/hb/de/paxnet-neighbours) zu anderen Knoten mit FlexNet und NET/ROM (INP3),
+  erprobt mit (X)NET, LinBPQ und FlexNet32; DAMA-Master
+* [Convers](https://paxon.app/hb/de/convers) mit dem Protokoll von ppconvers, mit Partnern über Funk oder TCP
+* [Ohne Desktop](https://paxon.app/hb/de/paxnet-headless), etwa auf einem Raspberry Pi:
+  [PAXNET.de.md](PAXNET.de.md) führt vom Paket zum laufenden Knoten
 
 **Benutzeroberfläche**
 
 * Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch
-* Einstellbare Klänge, Farben und Schriften; Terminalschrift enthalten
-* Benachrichtigungen des Systems (neu), solange Paxon nicht vorn ist: eine Station verbindet sich
-  oder klingelt; auf Wunsch auch empfangener Text, Trennungen und Dateiübertragungen, jeweils
-  neben dem Klang unter Einstellungen › Klänge eingeschaltet. Ein Klick holt den Kanal nach vorn.
-  (Linux: der Benachrichtigungsdienst der Oberfläche; macOS fragt einmal, ob Paxon sie zeigen
-  darf.)
-* Der Fensterrahmen des Systems; am rechten Ende der Menüzeile der Core-Umschalter (der Core,
-  mit dem das Fenster arbeitet, mit Namen: der dieses Rechners oder einer auf einem anderen,
-  verbunden oder verloren; ein Klick öffnet die Liste der Cores) und das Symbol der Geräte
-  (alle bereit oder nicht; ein Klick öffnet Einstellungen › Geräte)
-* Neue Versionen: angeboten, sobald sie erscheinen, und mit einem Klick installiert (siehe unten)
+* [Farben, Schriften, Klänge und Benachrichtigungen](https://paxon.app/hb/de/look-sound) des Systems
+* Das Fenster arbeitet auch mit einem [Paxon auf einem anderen Rechner](https://paxon.app/hb/de/remote-overview),
+  im lokalen Netz oder über ein Relay
+* [Sicherung](https://paxon.app/hb/de/backup) von Einstellungen und Daten in einer Datei
 
 ## Neue Versionen und Datenschutz
 
-Paxon NT sendet nichts irgendwohin außer über deine Funk-Anschlüsse, mit einer Ausnahme, über
-die du entscheidest: der Suche nach neuen Versionen.
-
-* **Wann:** Beim ersten Start fragt Paxon NT, ob es nach neuen Versionen suchen darf. Nur wenn
-  du zustimmst, fragt es bei GitHub nach, bei jedem Start und dann stündlich. Deine Antwort
-  kannst du unter Einstellungen › Erweitert ändern. Info › Nach Updates suchen fragt einmal,
-  wann immer du es anklickst.
-* **Was gesendet wird:** eine Anfrage an `api.github.com` nach dem neuesten Release von
-  Paxon NT. Wie jede Verbindung zeigt sie GitHub deine IP-Adresse und die Uhrzeit; die Anfrage
-  nennt nur Paxon NT und seine Version (`User-Agent: Paxon-NT/<Version>`). Paxon NT merkt sich
-  die neueste angebotene Version in `client.state.toml`, damit es jede Version nur einmal
-  anbietet.
-* **Installieren:** Eine neue Version wird nur geladen, wenn du zustimmst. Mit dem
-  Windows-Installer, als macOS-App oder als AppImage installiert, lädt Paxon NT das Paket des
-  Releases und `SHA256SUMS.txt` aus diesem GitHub-Release, installiert das Paket nur, wenn seine
-  Prüfsumme stimmt (unter Windows außerdem nur, wenn Windows der Signatur des Installers traut
-  und sie vom Herausgeber des installierten Programms stammt), beendet sich und startet die neue
-  Version (unter Windows, nachdem Windows nach Administratorrechten gefragt hat). Ein AppImage
-  mit dem Namen aus dem Release (`Paxon-<Version>-x86_64.AppImage`) wird durch das neue unter
-  dessen Namen ersetzt; ein von dir umbenanntes behält deinen Namen. Das Update ersetzt Fenster
-  und Core zusammen.
-* **Linux-Pakete (.deb, .rpm, Arch):** Nach deinem Ja fragt das System nach dem Passwort
-  (`pkexec`), und das installierte Core-Programm lädt als root die Pakete `paxon-core` und
-  `paxon` aus diesem Release, prüft sie gegen `SHA256SUMS.txt` und installiert sie mit der
-  Paketverwaltung des Systems; das Fenster übergibt ihm nur die Version. Danach fragt Paxon NT,
-  bevor es sich beendet und die neue Version startet. Ein Core, der als Dienst des Systems oder
-  des Benutzers läuft, wird neu gestartet; ein Core des Fensters wird durch den neuen ersetzt,
-  seine Verbindungen bleiben erhalten wie bei jedem Beenden. Wo das System nicht nach dem
-  Passwort fragen kann (kein `pkexec`, kein polkit-Agent in der Sitzung), bietet Paxon NT die
-  Seite des Releases an.
-* **Andere Pakete (zip, tar.gz)** werden aktualisiert, wie sie installiert wurden; dort öffnet
-  Paxon NT die Seite des Releases.
+Paxon NT sendet nichts irgendwohin außer über die Funkkanäle und zu den Rechnern, die du einrichtest, mit einer
+Ausnahme, über die du entscheidest: der Suche nach neuen Versionen. Von sich aus fragt es GitHub nur nach deiner
+Zustimmung nach dem neuesten Release, bei jedem Start und jede Stunde; GitHub sieht deine IP-Adresse und die
+Programmversion. Heruntergeladen wird eine neue Version erst, wenn du zustimmst, installiert nur bei passender
+Prüfsumme. Was gesendet wird und wie jedes Paket aktualisiert wird, steht im Handbuch unter
+[Aktualisierungen](https://paxon.app/hb/de/updates). Info › Handbuch und F1 in einem Dialog öffnen eine Seite des
+Handbuchs im Browser.
 
 ---
 
 ## Voraussetzungen zur Laufzeit
 
-* Windows 10/11 (x64), Windows 7 SP1 oder neuer (32-Bit-Version), macOS oder Linux mit X11
-  oder Wayland
-* Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity; `pkexec` (polkit), um
-  neue Versionen der .deb-, .rpm- und Arch-Pakete aus dem Fenster zu installieren
-* Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
-  Hostmode, KISS, 6PACK oder SRP, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
-  AGWPE-Server, eine AXUDP- oder AXIP-Gegenstation, ein TNC4e mit IPKISS oder eine Soundkarte mit
-  Funkgeräte-Interface
-* Für AXIP (und IPKISS darüber) das Recht, Raw-Sockets zu öffnen. Ohne dieses Recht sagt das
-  Gerät es in seinem Status, und alles andere läuft weiter:
-  * Windows: Administratorrechte, Paxon NT also mit „Als Administrator ausführen“ starten (der
-    Dienst läuft als LocalService und kann AXIP nicht nutzen). Die Firewall muss die Pakete
-    hereinlassen, zum Beispiel mit
-    `netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=<Gegenstation>`.
-  * Linux: die Capability `CAP_NET_RAW`. Der Systemdienst bekommt sie mit
-    `sudo systemctl edit paxon-core.service` und den Zeilen `[Service]`,
-    `CapabilityBoundingSet=CAP_NET_RAW` und `AmbientCapabilities=CAP_NET_RAW`, danach
-    `sudo systemctl restart paxon-core.service`. Für einen Core, der als Benutzer läuft:
-    `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (gilt für alle Benutzer des Rechners und
-    ist nach jedem Update zu wiederholen).
-  * macOS: nur root-Rechte, die weder die App noch ihre Dienste haben.
-* Für einen lokalen UDP-Port unter 1024 unter Linux, etwa Port 93 von IPKISS über AXUDP, die
-  Capability `CAP_NET_BIND_SERVICE`, vergeben wie `CAP_NET_RAW` oben.
-* Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
-  sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
+* Windows 10/11 (x64), Windows 7 SP1 oder neuer (32-Bit-Ausgabe), macOS 11 oder neuer, oder Linux mit
+  X11 oder Wayland
+* Linux: ALSA für den Ton; Dateidialoge über xdg-desktop-portal oder zenity; `pkexec` (polkit), um neue
+  Versionen der .deb-, .rpm- und Arch-Pakete aus dem Fenster zu installieren
+* Ein Gerät: eine Soundkarte mit Funkinterface, ein TNC, eines der Modems oben oder eine
+  AXUDP-Gegenstation ([welches](https://paxon.app/hb/de/choose-device))
+* Für [AXIP](https://paxon.app/hb/de/axip) das Recht, Raw Sockets zu öffnen
+* Für [PGP](https://paxon.app/hb/de/pgp): GnuPG 2
 
-FlexNet und GnuPG sind eigenständige Programme ihrer jeweiligen Autoren. Sie sind nicht Teil
-dieses Repositorys.
+FlexNet und GnuPG sind eigenständige Programme ihrer jeweiligen Autoren. Sie sind nicht Teil dieses
+Repositorys.
 
-**Einstellungen** werden in einer Datei `paxon.toml` im Konfigurationsordner des Benutzers
-gespeichert (`%APPDATA%\Paxon`, `~/Library/Application Support/Paxon`, `~/.config/paxon`), nicht
-in der Registry. Beim ersten Start unter Windows übernimmt Paxon NT die Einstellungen einer
-installierten Delphi-Version aus `HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon`.
-`paxon.toml` enthält die Einstellungen des Cores (Rufzeichen, Geräte, Kanäle, Texte, Ordner);
-die des Fensters (Darstellung, Klänge, Benachrichtigungen, Startbild, Update-Prüfung) stehen
-daneben in `client.toml`. Was das Programm während des Laufs für sich festhält, steht in
-`state.toml` (die über einen Neustart gehaltenen Verbindungen; die von PaxNet stehen vom Ende
-bis zum nächsten Start in `paxon-paxnet.state`) und `client.state.toml`
-(Fensterpositionen, die Listen der zuletzt benutzten Einträge). Das erste Speichern einer `paxon.toml` einer früheren
-Version verschiebt die Werte des Fensters in die neuen Dateien und behält die alte Datei als
-`paxon.toml.bak`. Eine andere Einstellungsdatei (`--config test.toml`) hat ihre eigene
-`test.state.toml`, `test.client.toml` und `test.client.state.toml`. Kommandozeile:
-
-```
-paxon [--config <paxon.toml>] [--lang DE|EN|FR|ES|IT|PT|NL] [--import-registry | --import-reg <file.reg>]
-paxon --version
-```
-
-`--import-registry` importiert die Delphi-Einstellungen erneut, `--import-reg` aus einem
-`.reg`-Export (etwa um sie von Windows auf ein anderes System mitzunehmen); die alte Datei bleibt
-als `paxon.toml.bak` erhalten.
-
-Paxon NT wird neben der Delphi-Version installiert: Beide können gleichzeitig installiert sein.
-
-Als AppImage gestartet, legt Paxon NT für den Benutzer seinen Menüeintrag und sein Symbol an
-(`~/.local/share/applications/paxon.desktop`, `~/.local/share/icons/hicolor`), damit Desktops
-wie GNOME sein Symbol zeigen; wird das AppImage verschoben, zieht der Eintrag mit. Es schreibt
-nichts, wo ein Paket Paxon installiert hat oder schon eine eigene `paxon.desktop` des Benutzers
-liegt.
-
-Das Fenster wird in der Skalierung des Bildschirms gezeichnet (Windows, macOS, Wayland). X11
-kennt keine: Dort nimmt Paxon NT wie GTK- und Qt-Programme die Schriftauflösung `Xft.dpi`, die
-der Desktop setzt (120 sind 125 %, 192 sind 200 %), und ohne sie 100 %.
-`WINIT_X11_SCALE_FACTOR` setzt den Faktor direkt (`2`), `randr` nimmt ihn aus der Größe des
-Monitors. Das Protokoll `paxon.log` nennt die Skalierung und woher sie kommt.
-
-### Sicherung, Umzug, Diagnose
-
-Datei › Sicherung legt die Einstellungen, die Stationsdatenbank, eigene Klänge, die
-PGP-Schlüssel der Stationen und auf Wunsch die Texte der Kanäle in eine ZIP-Datei. Passwörter
-und Schlüssel kommen nur mit einem eigenen Passwort verschlüsselt hinein (AES-256-GCM, der
-Schlüssel mit PBKDF2 aus dem Passwort), sonst bleiben sie weg. Einspielen zeigt zuerst, was die
-Sicherung enthält, und fragt, was davon übernommen wird. Danach beendet sich Paxon, startet neu
-und setzt es ein; der Stand davor bleibt mit seinen Passwörtern im Ordner `Backups` neben den
-Einstellungen und lässt sich genauso wieder einspielen. Die Zugangsschlüssel anderer Rechner und
-der Schlüssel für das Relay sind eine eigene Auswahl: Übernimm sie nur, wenn der Rechner den
-alten ersetzt, denn zwei Cores mit demselben Schlüssel stören sich am Relay.
-
-Das Diagnosepaket enthält die Protokolle, die Versionen, Namen und Größen der Dateien von Paxon
-und die Einstellungen ohne Passwörter und Schlüssel; Rufzeichen und Adressen stehen darin.
-
-Ohne Fenster und für einen Dienst (seine Einstellungsdatei mit `--config`, für `--restore` der
-Core beendet; das Passwort wird von der Konsole gelesen):
-
-```
-paxon-core [--config <paxon.toml>] --backup <datei.zip> [--with-texts] [--with-keys]
-paxon-core [--config <paxon.toml>] --restore <datei.zip> [--with-keys]
-paxon-core [--config <paxon.toml>] --diagnosis <datei.zip>
-```
+Einstellungen und Daten sind Dateien im Ordner des Benutzers, nicht in der Registry; eine installierte
+Delphi-Version bleibt, wie sie ist, und ihre Einstellungen werden beim ersten Start
+[übernommen](https://paxon.app/hb/de/from-paxon3). Dateien, Ordner und Optionen der Befehlszeile stehen in der
+[Referenz](https://paxon.app/hb/de/reference) des Handbuchs; die des Cores listen auch
+`paxon-core --help` und `man paxon-core`.
 
 ### Fenster und Core
 
-Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-core` (Anschlüsse,
-Verbindungen, Übertragungen; ohne Fenster). Das Fenster startet den Core daneben und spricht mit
-ihm über einen WebSocket auf diesem Rechner; ohne `paxon-core` läuft es nicht. Der Core kann auch allein
-als Dienst laufen, sodass die Verbindungen ohne Fenster weiterlaufen und sich Fenster auf
-anderen Rechnern mit ihm verbinden (Core-Umschalter › Von anderen Rechnern erreichbar):
+Jedes Paket enthält zwei Programme: das Fenster `paxon` und den Core `paxon-core` (Funkkanäle, Verbindungen,
+Übertragungen; ohne Fenster). Das Fenster startet den Core neben sich und spricht mit ihm über einen WebSocket
+auf diesem Rechner; ohne `paxon-core` läuft es nicht. Der Core kann auch für sich laufen:
 
-```
-paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]
-paxon-core --uninstall-service | --service-status [--system|--user]
-paxon-core --check [--system|--config <paxon.toml>]
-paxon-core --status [--json] | --node <Rufzeichen> [--system|--config <paxon.toml>]
-paxon-core --list-devices
-paxon-core --setup-paxnet | --edit [--user|--config <paxon.toml>]
-sudo paxon-core --install-update <Version>|latest
-```
-
-`--status` zeigt, wie es dem laufenden Core geht: seine Ports und PaxNet mit Nachbarn, Zielen und
-Verbundenen (`--json` für Programme; Exit-Code 1, wenn etwas nicht geht, 2, wenn kein Core läuft).
-`--node` öffnet den Prompt von PaxNet im Terminal, verbunden als `<Rufzeichen>` und mit den Rechten
-des Sysops. Beide nehmen den Core des Benutzers oder, wenn keiner läuft, den des Systemdienstes und
-starten selbst keinen. `--list-devices` zeigt die seriellen Ports, AATiS-Modems und Soundkarten so,
-wie die Einstellungen sie nennen.
-
-`--setup-paxnet` richtet PaxNet samt Dienst mit Fragen im Terminal ein (deutsch oder englisch).
-`--edit` öffnet eine Kopie der Einstellungen in einem Editor und übernimmt sie erst, wenn sie wie mit
-`--check` geprüft ist. Beide meinen die Einstellungen des Systemdienstes (unter macOS die des
-Benutzers), wenn `--user` oder `--config` keine anderen nennt, und starten den Dienst damit neu.
-`--install-update` installiert ein Release über die Linux-Pakete; `latest` fragt GitHub nach dem
-neuesten. Die Pakete enthalten eine man-Page, `man paxon-core`.
-
-`--check` sieht die Einstellungen durch, ohne etwas zu starten oder zu ändern: vertippte
-Schlüssel, Zeilen von PaxNet, die sich nicht lesen lassen, Ports, die es nicht gibt, dazu die
-Ports mit Nummer und Name (Exit-Code 0 ohne Befund, sonst 1). `--system` meint dabei wie bei
-`--add-client`, `--remove-client`, `--clients`, `--relay`, `--backup`, `--restore` und
-`--diagnosis` die Einstellungen des Systemdienstes. `--help` listet alle Optionen auf. Das
-Protokoll nennt die Ports, wie es ihnen geht, PaxNet mit seinen Nachbarn und was an den
-Einstellungen nicht stimmt. Ein Dienst, dessen Einstellungsdatei sich nicht lesen lässt, endet und
-lässt die Datei, wie sie ist (ein Core des Benutzers legt sie beiseite und startet mit den
-Vorgaben).
-
-* **Windows:** Das Setup bietet „Paxon Core als Dienst einrichten“ (still: `/SERVICE`): den
-  Dienst `PaxonCore` unter LocalService mit seinen Daten in `%ProgramData%\Paxon NT` und eine
-  eingehende Firewall-Regel „Paxon NT Core“ für `paxon-core.exe` in privaten und
-  Domänennetzen. `--user` richtet stattdessen eine Aufgabe bei der Anmeldung ein.
-* **Linux:** Die .deb-, .rpm- und Arch-Pakete gibt es zu zweit: `paxon-core` (der Core, seine
-  systemd-Units für System und Benutzer, das Konto `paxon` mit `/var/lib/paxon`, die udev-Regel;
-  er braucht nur glibc, libgcc und libasound und lässt sich so auf einem Raspberry Pi ohne
-  Desktop installieren) und `paxon`, das `paxon-core` in genau seiner Version braucht
-  (das .deb: in seiner oder einer neueren). Beide in einem Befehl installieren und
-  aktualisieren. Die Pakete schalten den Dienst nie ein; ein Update startet einen laufenden
-  neu, das Entfernen des Pakets hält ihn an. Das tar.gz enthält beide Programme; das
-  AppImage startet den Core mit `--core`
-  (`./Paxon-<version>-x86_64.AppImage --core --install-service --user`). Andere
-  Init-Systeme starten `paxon-core --service --config <Datei>`;
-  `packaging/linux/paxon-core.openrc` ist ein Beispiel für OpenRC.
-* **macOS:** `Paxon.app/Contents/MacOS/paxon-core`; `--install-service` richtet ihn als
-  LaunchAgent `app.paxon.core` des Benutzers ein.
-
-Das Fenster macht dasselbe im Core-Umschalter unter „Von anderen Rechnern erreichbar“ ›
-„Betrieb ohne Fenster“, eine Wahl aus vier: Paxon läuft nur, solange ein Fenster offen ist,
-nach dem Fenster weiter bis zur Abmeldung, ab der Anmeldung des Benutzers (Dienst des
-Benutzers) oder ab dem Rechnerstart (Dienst des Rechners: mit Administratorrechten, die das
-System abfragt; der Dienst übernimmt die Daten der Einstellungen des Fensters mit
-`--take-data <paxon.toml>`). Die Seite zeigt, wie Paxon gerade läuft und was die Wahl
-bedeutet; OK oder Übernehmen richtet den gewählten Dienst ein und entfernt den bisherigen. Sein
-eigener Core endet zuvor, und das Fenster wechselt zum Core des Dienstes.
-
-Ein Fenster mit den Standardeinstellungen nimmt den laufenden Core des Systemdienstes, statt
-einen eigenen zu starten, wo es den Schlüssel des Dienstes lesen darf: unter Windows der
-Benutzer, der den Dienst eingerichtet hat, unter Linux und macOS die Mitglieder der Gruppe
-`paxon` (`_paxon` unter macOS; wer ihn mit sudo einrichtet, wird aufgenommen). Ein Dienst
-schreibt Start, Ende, Fehler und abgewiesene Verbindungen auch ins Protokoll des Systems: das
-Windows-Anwendungsprotokoll (Quelle `PaxonCore`), das vereinheitlichte Protokoll von macOS,
-unter Linux das Journal.
-
-Ein Fenster auf einem anderen Rechner braucht einen Schlüssel des Cores. Auf dem Rechner des
-Cores wählt „Von anderen Rechnern erreichbar“ im Core-Umschalter „Nur dieser Rechner“ oder „Im
-lokalen Netz“ (alle Netze des Rechners, Port 7040; andere Adresse oder anderer Port unter „Mehr…“;
-gilt sofort und zeigt die Adresse, unter der andere den Core erreichen) und lässt die anderen
-Rechner einzeln zu: „Rechner zulassen…“ gibt den Schlüssel des neuen als Zugangszeile
-`paxon://connect?...` und ihren QR-Code, zum Kopieren oder Scannen (ohne Fenster:
-`paxon-core --add-client <Name> --qr`); die Liste zeigt, wann sich jeder zuletzt verbunden hat,
-und „Sperren“ nimmt einem Rechner seinen Schlüssel (der Schlüsselname gilt in jeder
-Schreibung). Auf dem anderen Rechner übernimmt „Anderen Rechner hinzufügen“ im Core-Umschalter
-die Zugangszeile aus der Zwischenablage oder eingefügt (oder Adresse, Schlüsselname und
-Schlüssel unter „Von Hand“) und einen Kurznamen (leer: der Name des anderen Rechners); OK prüft
-zuerst die Verbindung: erreicht, kommt der Core in die Liste des Umschalters
-(`<stem>-cores.toml`, geordnet, umbenannt und mit neuem Zugang über „Verwalten“), und das
-Fenster wechselt sofort zu ihm, zurück zum lokalen über die Liste; nicht erreicht, sagt der
-Dialog warum und kann ihn trotzdem aufnehmen.
-Was in den Eingabezeilen vorgeschrieben ist, bleibt beim Core, für den es geschrieben wurde. Ein
-Core hinter NAT ist über ein Relay erreichbar, wenn sein Benutzer das
-einschaltet („Von anderen Rechnern erreichbar“, vorbelegt mit dem öffentlichen Relay `wss://relay.paxon.app`,
-oder `paxon-core --relay <wss://...>`): zuerst wird die Adresse versucht, dann das Relay. Zu sendende Dateien gehen zuerst auf den Rechner des Cores; Datei ›
-Dateien auf <Name> holt, was der Core empfangen hat, und die Ordner der Einstellungen werden auf
-dem Rechner des Cores gewählt. Einem Core, der älter ist als das Fenster, wird ein Update auf
-die Version des Fensters angeboten (auch in der Liste des Core-Umschalters): Der Core der
-Linux-Pakete und der Windows-Dienst installieren es über einen Helfer mit
-Administratorrechten (`paxon-core-update.path`, der Dienst `PaxonCoreUpdate`), der vom Core
-nur die Version nimmt und das Release selbst lädt und prüft; ein AppImage oder die macOS-App
-ersetzen sich selbst. Ohne Dienst aktualisiert ein Fenster auf dem Rechner des Cores sich und
-seinen Core nach einem Hinweis; ohne Fenster dort startet der Core die neue Version selbst.
-
-Ohne Fenster auf seinem Rechner wird ein Core in seiner Einstellungsdatei erreichbar gemacht:
-`listen` in `[general]` der `paxon.toml` (`/var/lib/paxon/paxon.toml` beim Linux-Systemdienst,
-`%ProgramData%\Paxon NT\paxon.toml` beim Windows-Dienst, `/Library/Application
-Support/Paxon NT/paxon.toml` bei dem von macOS, sonst die oben genannte Datei des Benutzers).
-Das ist Adresse und Port, unter denen andere den Core erreichen: `"0.0.0.0:7040"` auf allen
-Netzen des Rechners, eine eigene Adresse (`"192.168.1.20:7040"`) nur in diesem Netz, 7040, wenn
-der Port fehlt, und nur dieser Rechner, wenn der Eintrag leer ist oder fehlt. Der Core folgt
-einer Änderung, während er läuft. `--listen <Adresse>` legt die Adresse stattdessen für diesen
-Lauf fest, dann wird die Einstellung nicht gelesen (`--install-service --listen` schreibt sie in
-den Aufruf des Dienstes). Jeder andere Rechner wird danach mit
-`paxon-core --add-client <Name> --qr` zugelassen, beim Systemdienst mit dessen
-Einstellungen: `sudo paxon-core --system --add-client <Name> --qr`
-(die Schlüssel, die der Dienst liest, liegen in der Datei neben seinen Einstellungen; was root
-dort schreibt, bleibt dem Konto des Dienstes). Unter Linux muss der Port in der Firewall offen sein; unter Windows lässt
-die Firewall-Regel des Setups den Core in privaten Netzen und Domänennetzen durch.
-
-```toml
-[general]
-listen = "0.0.0.0:7040"
-```
-
-Auch die Server für andere Programme werden dort eingeschaltet (jeder Schlüssel darf fehlen; dies
-sind die Vorgaben, bis auf `on`), und `paxon-core --status` sagt, wie es um sie steht:
-
-```toml
-[programs.kiss]
-on = true
-port = 8001      # AGWPE, [programs.agwpe]: 8000
-network = false  # true: auch Programme auf anderen Rechnern (ein Passwort gibt es nicht)
-allowed = []     # davon nur diese, etwa ["192.168.1.20", "192.168.2.0/24"]; []: alle
-radio = ""       # ein Port mit dem Namen, den paxon-core --check zeigt; "": alle
-sent = false     # true: die Programme bekommen auch, was Paxon und andere Programme senden
-```
+* [Ohne Fenster](https://paxon.app/hb/de/without-window), als Dienst des Benutzers oder des Rechners
+  (Windows-Dienst, systemd, LaunchAgent)
+* Für Fenster auf anderen Rechnern, im [lokalen Netz](https://paxon.app/hb/de/lan) oder hinter NAT
+  [über ein Relay](https://paxon.app/hb/de/relay)
+* Auf einem [Server oder Raspberry Pi](https://paxon.app/hb/de/server) ohne Desktop: das Paket
+  `paxon-core` allein, eingerichtet über die Befehlszeile
 
 ### Relay (selbst betreiben)
 
-Mit `paxon-relay` erreicht ein Fenster einen Core hinter NAT: Beide verbinden sich nach außen
-zum Relay, das ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts speichert. Es hat
-eine eigene Version und eigene Releases (Tags `relay-v<version>`), jedes mit
-`paxon-relay-<version>-linux-x86_64.tar.gz` und `paxon-relay-<version>-linux-aarch64.tar.gz`:
-dem Programm, seiner systemd-Unit und `relay.toml`;
-[packaging/relay/README.md](packaging/relay/README.md) beschreibt die Installation hinter einem
-Reverse-Proxy mit TLS: Das Relay selbst spricht unverschlüsselte WebSockets auf Loopback, der
-Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Programms.
+Über `paxon-relay` erreicht ein Fenster einen Core hinter NAT: Beide verbinden sich nach außen mit dem Relay, das
+ihre Ende-zu-Ende verschlüsselten Bytes durchreicht und nichts aufbewahrt. Es hat eine eigene Version und eigene
+Releases (Tags `relay-v<version>`) mit Archiven für Linux auf x86_64 und aarch64 und gehört nicht zu den Paketen
+des Programms. Das Handbuch ([Eigenes Relay](https://paxon.app/hb/de/own-relay)) und
+[packaging/relay/README.md](packaging/relay/README.md) beschreiben die Installation hinter einem Reverse-Proxy
+mit TLS.
 
 ---
 
@@ -718,8 +298,8 @@ Starter (Features `paxon/shared`, `paxon-core/shared`) von `paxon_nt.dll` (Crate
 die Fenster und Core einmal enthält, mit den Formularen, Schriften und Klängen, und in ihrem
 Prozess läuft. `7z l out\Paxon-<version>-windows-x64-setup.exe`
 listet sie auf. Die Option, den Core als Dienst einzurichten, und seine Firewall-Regel stehen
-unter „Fenster und Core“. Ein laufendes Fenster oder ein laufender Core wird für die Installation
-von selbst beendet, Einstellungen und Links bleiben erhalten (`paxon-core --close-running`);
+im [Handbuch](https://paxon.app/hb/de/server#other-systems). Ein laufendes Fenster oder ein laufender
+Core wird für die Installation von selbst beendet, Einstellungen und Links bleiben erhalten (`paxon-core --close-running`);
 danach läuft ein Core, der ohne Fenster lief, wieder, und ein Fenster mit der letzten Seite des
 Setups („Paxon ausführen“ ist dann angehakt).
 

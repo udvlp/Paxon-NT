@@ -30,7 +30,7 @@ Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mi
 
 ## Umschaltung in den KISS-Modus {#kiss-mode}
 
-Paxon kann beim Öffnen des Geräts Befehle an den Kommandointerpreter des TNC senden:
+Paxon kann beim Öffnen des Geräts Befehle an den Kommandointerpreter des TNC senden, und erneut, wenn der TNC in ihn zurückfällt:
 
 ![Die Seite »KISS-Modus« mit der Vorlage für einen TNC2](scene:kiss-mode)
 
@@ -44,7 +44,7 @@ TH-D72, TH-D74, TH-D75 und TM-D710 haben einen eingebauten TNC, der als serielle
 
 1. Leg ein `KISS`-Gerät mit dieser Schnittstelle an.
 2. Wähle auf der Seite **KISS-Modus** die Vorlage des Funkgeräts.
-3. Stell **Datenband** und **Funkrate (Bit/s)** ein und klicke auf **Eintragen**.
+3. Stell **Datenband** und **Funkrate (Bit/s)** (1200 oder 9600) ein und klicke auf **Eintragen**.
 4. Klicke auf **OK** und dann auf **Übernehmen**.
 
 Die Frequenz stellst du am Funkgerät auf dem Datenband ein. Die Vorlagen sind nach den Handbüchern von Kenwood erstellt und noch
@@ -55,7 +55,7 @@ nicht an den Geräten erprobt; Rückmeldungen sind willkommen.
 | Einstellung | Bedeutung |
 |---|---|
 | **KISS-Port** | Funkport bei TNCs mit mehreren Modems, sonst 0; je Port ein Gerät |
-| **KISS-Prüfsumme** | sichert die serielle Strecke; der TNC muss dasselbe Verfahren beherrschen (SMACK oder RMNC) |
+| **KISS-Prüfsumme** | sichert die serielle Strecke: Ein dort beschädigter Frame wird verworfen und von Layer 2 wiederholt; der TNC muss dasselbe Verfahren beherrschen (SMACK, oder RMNC wie bei FlexNet) |
 | **TXDELAY** | Vorlauf nach dem Tasten in Einheiten von 10 ms; 25 sind 250 ms |
 | **Parameter an TNC senden** | überträgt TXDELAY, Persistenz und Slottime an den TNC; ohne Häkchen gelten dessen eigene Werte |
 | **RTS/CTS-Handshake** | Hardware-Flusssteuerung, nur wenn der TNC sie unterstützt |

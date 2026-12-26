@@ -23,8 +23,9 @@ After three wrong answers the station is locked on this port for 60 minutes. `**
 is valid until the end of the connection.
 
 ::: warning
-Everything transmitted can be read by others. Each login reveals five characters of the password, and sender callsigns can be forged. Use a
-long random password for this node only, and change it after many logins.
+Everything transmitted can be read by others. Each login reveals five characters of the password, and sender callsigns can be forged. After
+the login everything on this connection counts as the sysop's: whoever transmits under the same callsign can slip in commands. Use a long
+random password for this node only, and change it after many logins.
 :::
 
 ## Operator at the computer {#local}
@@ -52,8 +53,10 @@ here and need no confirmation.
 | `RESET 2:DB0ABC` | sets up the link to the neighbour anew |
 | `OK` | keeps changes on trial |
 
-Characters for `MODE`: `+` PaxNet on for the port, `-` off, `a` find FlexNet neighbours, `m` DAMA master, `n` `NODES`, `k` nodes only, `p` only for
-PaxNet.
+After the login, `H` lists these commands too.
+
+Characters for `MODE`: `+` PaxNet on for the port, `-` off, `a` find FlexNet neighbours, `m` DAMA master, `n` `NODES`, `k` nodes only, `p`
+only for PaxNet.
 
 After `P T` the port restarts after 20 seconds; its connections end.
 

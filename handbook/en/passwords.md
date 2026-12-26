@@ -36,8 +36,8 @@ characters.
 
 ## Response window {#when}
 
-Paxon responds only within the first 20 lines after connecting and within the three lines after a command of yours like `sys`, `priv`,
-`pw` or `password`. A remote station therefore cannot request responses at any time it likes.
+Paxon responds only within the first 20 lines after connecting and within the three lines after a command of yours: `sys`, `sysop`, `priv`,
+`pw`, `password`, `passwd` or `//sys`. A remote station therefore cannot request responses at any time it likes.
 
 ## Troubleshooting {#trouble}
 

@@ -5,19 +5,40 @@ Paxon can check GitHub for new versions and install them. Settings and data are 
 If you agreed at the first start, Paxon checks at every start and hourly after that. The setting is called
 **Regularly look for a new version of Paxon** and is under **Tools › Settings › Advanced**.
 
-Only the IP address and the program version are transmitted.
+The request goes to `api.github.com`. GitHub learns the IP address, the time and the program version (`User-Agent: Paxon-NT/…`), nothing
+else. Nothing is downloaded before you agree. Paxon offers each version only once by itself; after **No** it is still available under
+**Info › Check for updates**.
 
 ## Manual check {#now}
 
+The manual check asks GitHub even if the automatic one is switched off.
+
 1. Choose **Info › Check for updates**.
 2. Confirm the installation of a version found with **Yes**.
-3. Paxon downloads it, verifies the checksum, installs it and restarts. Existing connections are ended.
+3. Paxon downloads it, installs it and restarts. It then resumes existing connections as after
+   [exiting](page:connecting#quit).
 
 | Package | Installation |
 |---|---|
-| Windows installer, macOS, AppImage | by Paxon |
+| Windows installer | by Paxon; Windows asks for administrator rights |
+| macOS, AppImage | by Paxon |
 | Linux packages | by Paxon, after entering the administrator password |
 | ZIP, `tar.gz` | by hand; Paxon opens the download page |
+
+## Verification of the download {#check}
+
+The package and `SHA256SUMS.txt` come from the same release on GitHub. It is installed only if the checksum matches, on Windows also only
+with a valid signature by the publisher of the installed program.
+
+*Linux packages*
+:   The system asks for the password through `pkexec`. `paxon-core` then downloads the packages `paxon-core` and `paxon` as root, verifies
+    them and installs them with the package manager. Paxon asks before it restarts.
+
+*AppImage*
+:   If the file is named as in the release (`Paxon-<version>-x86_64.AppImage`), the new one has its name from the release too. A renamed
+    one keeps its name.
+
+If Paxon runs in the background or without a window, that part is replaced and restarted as well.
 
 ## Changes {#whats-new}
 
@@ -28,6 +49,9 @@ version.
 
 »The search for a new version failed«
 :   No connection to GitHub, because of missing Internet access or a firewall for example. Paxon repeats the check.
+
+»Paxon NT … cannot be installed from here, because …«
+:   On Linux, `pkexec` is missing, or a polkit agent in the session that asks for the password. Install the packages by hand.
 
 »Paxon NT … could not be downloaded«
 :   Download the package by hand and [install](page:install) it over the existing version.

@@ -11,8 +11,8 @@ Paxon einen Klang und nennt den Speicherort in der Konsole. **Abbrechen** in der
 
 ## Empfangsordner {#folder}
 
-Der Ordner steht unter **Extras › Einstellungen › Dateien** bei **Empfang**. Vorhandene Dateien werden nicht überschrieben; eine
-gleichnamige heißt zum Beispiel `Antenne (1).jpg`.
+Der Ordner steht unter **Extras › Einstellungen › Dateien** bei **Empfang**; vorgegeben ist der Ordner für Downloads. Vorhandene Dateien
+werden nicht überschrieben; eine gleichnamige heißt zum Beispiel `Antenne (1).jpg`.
 
 ## Automatischer Empfang {#automatic}
 

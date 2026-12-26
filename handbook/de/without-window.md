@@ -48,7 +48,10 @@ Texte in seinen Datenordner:
 | Windows | `%ProgramData%\Paxon NT` | der Benutzer, der den Dienst eingerichtet hat |
 
 Unter Linux und macOS nimmt Paxon dein Konto in die Gruppe auf; das wirkt nach erneuter Anmeldung. Der Empfangsordner und der Ordner der
-Fernsteuerbefehle liegen beim Dienst ebenfalls im Datenordner.
+Fernsteuerbefehle liegen beim Dienst ebenfalls im Datenordner (`received` für empfangene Dateien).
+
+Ein Fenster mit der Standard-Einstellungsdatei arbeitet danach mit dem laufenden Dienst, statt einen eigenen Core zu starten. Unter Windows heißt
+der Dienst `PaxonCore`, läuft unter `LocalService` und erhält die Firewallregel »Paxon NT Core« für private Netze und Domänennetze.
 
 ::: warning
 Unter macOS erhält ein Dienst des Rechners keinen Zugriff auf das Mikrofon. Mit dem [Soundmodem](page:soundmodem) ist dort
@@ -78,8 +81,8 @@ Ein eingerichteter Dienst startet mit der nächsten Anmeldung oder dem nächsten
 :   Das Konto gehört nicht zur Gruppe des Dienstes, oder du hast dich nach der Aufnahme noch nicht neu angemeldet.
 
 Der Dienst startet nicht
-:   Die Ursache steht in `paxon-core.log` im Datenordner, unter Linux auch in `journalctl -u paxon-core`, unter Windows in der
-    Ereignisanzeige unter der Quelle `PaxonCore`.
+:   Die Ursache steht in `paxon-core.log` im Datenordner, unter Linux auch in `journalctl -u paxon-core`, unter macOS im System-Protokoll,
+    unter Windows in der Ereignisanzeige unter der Quelle `PaxonCore`. Dort stehen auch abgewiesene Verbindungen.
 
 Der serielle Port ist im Dienst nicht zugänglich
 :   Unter Linux muss das Konto `paxon` zur Gruppe des Geräts gehören, meist `dialout`: `sudo usermod -aG dialout paxon`, danach

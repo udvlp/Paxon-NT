@@ -27,12 +27,12 @@ bleiben sie wirkungslos, damit gelesene Nachrichten keine Befehle auslösen. Den
 | `//name Anna` | `//n` | trägt den Namen in die Stationsdatenbank ein | an |
 | `//echo Text` | `//e` | sendet den Text zurück | an |
 | `//rtt` | `//rt` | misst die Umlaufzeit (RTT) | an |
-| `//mheard` | `//mh` | zeigt die zuletzt gehörten Stationen | an |
+| `//mheard` | `//mh` | zeigt die zehn zuletzt gehörten Stationen | an |
 | `//time` | `//ti` | zeigt Datum und Uhrzeit, auch in UTC | an |
 | `//uptime` | `//up` | zeigt die Laufzeit des Programms | an |
 | `//ring` | `//ri` | löst den Rufton aus | an |
 | `//version` | `//v` | zeigt die Programmversion | an |
-| `//comp on` | `//comp` | schaltet die Kompression der Verbindung ein, `off` schaltet sie aus | an |
+| `//comp on` | `//comp` | schaltet die [Kompression](page:remote-commands#compression) der Verbindung ein, `off` schaltet sie aus | an |
 | `//sid` | `//sid` | sendet die Programmkennung (SID) | an |
 | `//binmode` | `//bin` | zeigt oder wählt das Binärprotokoll: `didadit`, `autobin` | an |
 | `//quit` | `//q` | sendet den Abschiedstext und trennt | an |
@@ -44,6 +44,11 @@ bleiben sie wirkungslos, damit gelesene Nachrichten keine Befehle auslösen. Den
 | `//delete Datei` | `//del` | löscht eine Datei, nur nach `//sys` | aus |
 | `//cstatus` | `//cs` | zeigt die bestehenden Verbindungen | aus |
 | `//activity` | `//ac` | zeigt die Zeit seit der letzten Eingabe | aus |
+
+## Kompression {#compression}
+
+Mit `//comp on` forderst auch du die Gegenstation auf, ab dann jeden I-Frame zu komprimieren; Paxon komprimiert die eigenen ebenso.
+`//comp off` beendet das. Das Verfahren ist das von TNT und LinPac und spart bei Text rund ein Drittel.
 
 ## Berechtigungen {#allow}
 

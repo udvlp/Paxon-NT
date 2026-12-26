@@ -4,7 +4,8 @@
 
 1. Select the connected channel, then **File › Send**.
 2. Choose **File(s)** on the left and the protocol on the right, then **Next**.
-3. Put the files together with **Add**. Size and estimated time are shown below them.
+3. Put the files together with **Add**. Size and, where known, the estimated time are shown below them: from the last transfer on
+   this connection, else from the data rate of the radio channel (soundmodem, AATiS modems).
 4. Click **Finish**; further steps are optional.
 
 ![The send dialog with the choice of the protocol](scene:send)
@@ -12,7 +13,7 @@
 Several files are sent one after the other. The [status bar](page:receive-files#progress) shows the progress, **Queue** in the same
 dialog the files waiting. **Stop** on the toolbar ends the running transfer.
 
-Files can also be dragged from the file manager onto the console or onto a channel of the bar.
+Files can also be dragged from the file manager onto the console, a channel of the bar or the send dialog.
 
 ## Protocols {#protocol}
 
@@ -21,7 +22,7 @@ Both sides must support the protocol:
 | Protocol | Features | Found in |
 |---|---|---|
 | **Didadit** | checksum per block, resumes after an interruption | Paxon and other newer terminals |
-| **YAPP** | resumes if the other side supports it | BPQMail and many programs outside Germany |
+| **YAPP** | checksums (YappC) and resuming if the other side supports them | BPQMail and many programs outside Germany |
 | **AutoBin** | checksum at the end, does not resume | almost all German terminals, DieBox, OpenBCM |
 | **7Plus** | text encoding with error correction for messages, see [7Plus](page:seven-plus) | mailboxes |
 | **GoText** | text saved as a file at the receiving end | some terminals |
@@ -41,8 +42,8 @@ The original file is not changed. **Paste picture** takes a picture from the cli
 
 **Send as ZIP if that makes it smaller** compresses every file where it pays. The remote station has to unpack it.
 
-**Split** in the following step cuts up large files, into parts of 10 kB for example. After an interruption only the missing parts have
-to be repeated. Paxon joins such parts itself on reception.
+**Split** in the following step cuts up large files, into parts of 10 kB for example (format BinSplit). After an interruption only the
+missing parts have to be repeated. Paxon joins such parts itself on reception.
 
 ## Sending texts {#text}
 

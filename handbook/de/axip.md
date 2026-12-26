@@ -41,6 +41,17 @@ sudo setcap cap_net_raw+ep /usr/bin/paxon-core
 
 Die Capability gilt für alle Benutzer des Rechners und ist nach jeder Aktualisierung neu zu setzen. Starte Paxon danach neu.
 
+Läuft Paxon [ab dem Start des Rechners](page:without-window#system-service), wirkt `setcap` nicht. Öffne stattdessen
+`sudo systemctl edit paxon-core.service`, trag diese Zeilen ein und starte mit `sudo systemctl restart paxon-core.service` neu:
+
+```
+[Service]
+CapabilityBoundingSet=CAP_NET_RAW
+AmbientCapabilities=CAP_NET_RAW
+```
+
+Unter Windows ist AXIP in dieser Betriebsart nicht möglich, weil das Konto `LocalService` keine Administratorrechte hat.
+
 Windows, in einer Eingabeaufforderung mit Administratorrechten und der Adresse der Gegenstation:
 
 ```

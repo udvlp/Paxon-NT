@@ -14,7 +14,7 @@ Receiving alone works without a callsign entered; the [monitor](page:monitor) sh
 ## Computer {#computer}
 
 Paxon runs on Linux, on macOS from version 11 and on Windows from Windows 7 SP1, and on a Raspberry Pi as well. No particular
-computing power is needed, not even for the soundmodem.
+computing power is needed, not even for the soundmodem. On Linux the window needs X11 or Wayland.
 
 ## Access to the radio channel {#device}
 

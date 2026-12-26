@@ -30,7 +30,7 @@ Serial TNCs on a network adapter, by contrast, speak KISS over TCP and belong to
 |---|---|
 | **Transport** | `AXUDP` with UDP port 93, or `AXIP` |
 | **Check the checksum of frames** | to be switched off if the TNC runs with `ipkiss -c` |
-| **TXDELAY**, **Persistence**, **Slottime**, **TXTAIL** | transferred to the TNC once a minute per radio port |
+| **TXDELAY**, **Persistence**, **Slottime**, **TXTAIL**, **Full duplex** | transferred to the TNC once a minute per radio port and after a reset |
 
 ## Permission {#rights}
 
@@ -41,13 +41,15 @@ port 93 is below 1024:
 sudo setcap cap_net_bind_service+ep /usr/bin/paxon-core
 ```
 
-The capability applies to all users of the computer and has to be set again after every update. Restart Paxon afterwards.
+The capability applies to all users of the computer and has to be set again after every update. Restart Paxon afterwards. If Paxon runs
+[from the start of the computer](page:without-window#system-service), use `systemctl edit` as with [AXIP](page:axip#rights) instead, with
+`CAP_NET_BIND_SERVICE`.
 
 ## Troubleshooting {#trouble}
 
 **Ready**, but nothing is received
-:   The status refers to the socket; Paxon does not detect a silent TNC. As soon as the TNC responds, the status names its version. Check
-    there that this computer is entered as the destination.
+:   The status refers to the socket; Paxon does not detect a silent TNC. As soon as the TNC responds, the status names its version and the
+    baud rate of its modem. Check there that this computer is entered as the destination.
 
 »Datagrams dropped for a wrong checksum (FCS)«
 :   The TNC runs with `ipkiss -c`. Switch off **Check the checksum of frames**.

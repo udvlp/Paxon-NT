@@ -37,8 +37,8 @@ zufälliger Zeichen.
 
 ## Zeitfenster der Antwort {#when}
 
-Paxon antwortet nur in den ersten 20 Zeilen nach dem Verbindungsaufbau und in den drei Zeilen nach einem eigenen Befehl wie `sys`,
-`priv`, `pw` oder `password`. Eine Gegenstation kann also nicht zu beliebiger Zeit Antworten abfragen.
+Paxon antwortet nur in den ersten 20 Zeilen nach dem Verbindungsaufbau und in den drei Zeilen nach einem eigenen Befehl: `sys`, `sysop`,
+`priv`, `pw`, `password`, `passwd` oder `//sys`. Eine Gegenstation kann also nicht zu beliebiger Zeit Antworten abfragen.
 
 ## Fehlersuche {#trouble}
 

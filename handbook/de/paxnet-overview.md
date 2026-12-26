@@ -20,8 +20,8 @@ Nicht enthalten sind ein IP-Router und eine Mailbox. Eine vorhandene Mailbox lä
 
 ## Kanäle {#channels}
 
-PaxNet arbeitet auf allen Geräten, bei denen Paxon Layer 2 selbst führt: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS-Modems, Direwolf,
-AGWPE und Soundmodem. Hostmode-TNCs und `PC/FlexNet` führen Layer 2 im Gerät und scheiden aus.
+PaxNet arbeitet auf allen Geräten, bei denen Paxon Layer 2 selbst führt: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS-Modems, PR430,
+Direwolf, AGWPE und Soundmodem. Hostmode-TNCs und `PC/FlexNet` führen Layer 2 im Gerät und scheiden aus.
 
 ## Erprobte Gegenstellen {#tested}
 
@@ -34,8 +34,8 @@ AGWPE und Soundmodem. Hostmode-TNCs und `PC/FlexNet` führen Layer 2 im Gerät u
 
 ## Betriebsart {#mode}
 
-Der Knoten läuft im Core. Mit eingeschaltetem PaxNet läuft dieser nach dem letzten Fenster weiter, bis zur Abmeldung am Rechner. Für
-den Dauerbetrieb eignet sich der [Dienst](page:without-window#system-service), auch auf einem
+Der Knoten läuft im Core, einer je Core. Mit eingeschaltetem PaxNet läuft dieser nach dem letzten Fenster weiter, bis zur Abmeldung am
+Rechner. Für den Dauerbetrieb eignet sich der [Dienst](page:without-window#system-service), auch auf einem
 [Rechner ohne Desktop](page:paxnet-headless).
 
 ## Genehmigung {#licence}

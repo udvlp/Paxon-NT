@@ -42,8 +42,8 @@ The text **Connect text** under **Tools › Settings › Texts** is sent once th
 Hello %n, this is Anna in Example Town, JO40. Ring me with //ring
 ```
 
-**Connect text (away)** is sent while Paxon runs in the background without a window. If it is empty, the normal greeting is used then
-too.
+**Connect text (away)** is sent while Paxon runs in the background and no window, not even one on another computer, and no Paxon Remote is
+connected. If it is empty, the normal greeting is used then too.
 
 ## Remote commands {#remote}
 

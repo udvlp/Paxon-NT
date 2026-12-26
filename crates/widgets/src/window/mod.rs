@@ -331,7 +331,7 @@ pub enum AppEvent {
     /// A control of the form reported an event.
     Control(Event),
     /// A key pressed on a form with `key_preview`, before its controls get it; letters come as
-    /// `Key::Char` in lower case. Not while a menu is open.
+    /// `Key::Char` in lower case. F1 comes to every form. Not while a menu is open.
     KeyDown(Key, Mods),
     /// The mouse wheel turned with Ctrl (Cmd on macOS) held over a form with `key_preview`,
     /// before its controls get it: whole notches, > 0 away from the user (larger). Not while a

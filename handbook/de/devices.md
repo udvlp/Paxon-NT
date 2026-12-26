@@ -28,16 +28,18 @@ stummen Partner nicht, da beide Protokolle keine Rückmeldung vorsehen.
 
 ## Reihenfolge {#order}
 
-Die Pfeilknöpfe unter der Liste ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im
-Monitor, beginnend mit `0`.
+Die Pfeilknöpfe unter der Liste ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im Monitor,
+beginnend mit `0`, sofern dem Funkkanal keine andere [Portnummer](page:paxnet-ports#numbers) gegeben ist.
 
 ## Mehrere Geräte {#several}
 
 Möglich sind bis zu 32 Geräte. Gemeinsam nutzen können
 
 - mehrere AXUDP-Geräte einen lokalen UDP-Port, bei verschiedenen Gegenstationen,
-- mehrere KISS-Geräte eine serielle Schnittstelle, mit verschiedenem **KISS-Port**,
-- mehrere Soundmodems eine Soundkarte, etwa zwei Funkgeräte am linken und rechten Kanal oder 1200 und 9600 Bit/s an einem.
+- mehrere KISS-, 6PACK- oder SRP-Geräte eine serielle Schnittstelle, mit verschiedener Nummer, aber gleicher Baudrate und gleichem
+  RTS/CTS-Handshake,
+- mehrere Soundmodems eine [Soundkarte](page:soundmodem#shared), etwa zwei Funkgeräte am linken und rechten Kanal oder 1200 und
+  9600 Bit/s an einem.
 
 Andere Programme können eine von Paxon geöffnete serielle Schnittstelle nicht gleichzeitig benutzen. Für sie stellt Paxon einen
 [KISS- und einen AGWPE-Server](page:other-programs) bereit.

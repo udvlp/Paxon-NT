@@ -23,8 +23,9 @@ Nach drei falschen Antworten ist die Station auf diesem Port 60 Minuten gesperrt
 Passwort. Die Anmeldung gilt bis zum Ende der Verbindung.
 
 ::: warning
-Alles Übertragene ist mitlesbar. Jede Anmeldung gibt fünf Zeichen des Passworts preis, und Absenderrufzeichen lassen sich fälschen.
-Benutze ein langes, zufälliges Passwort nur für diesen Knoten und wechsle es nach vielen Anmeldungen.
+Alles Übertragene ist mitlesbar. Jede Anmeldung gibt fünf Zeichen des Passworts preis, und Absenderrufzeichen lassen sich fälschen. Nach der
+Anmeldung gilt alles auf dieser Verbindung als vom Sysop: Wer unter demselben Rufzeichen sendet, kann Befehle einschleusen. Benutze ein
+langes, zufälliges Passwort nur für diesen Knoten und wechsle es nach vielen Anmeldungen.
 :::
 
 ## Betreiber am Rechner {#local}
@@ -52,8 +53,10 @@ ohne Bestätigung.
 | `RESET 2:DB0ABC` | Link zum Nachbarn neu aufbauen |
 | `OK` | Änderungen auf Probe übernehmen |
 
-Zeichen für `MODE`: `+` PaxNet auf dem Port ein, `-` aus, `a` FlexNet-Nachbarn selbst finden, `m` DAMA-Master, `n` `NODES`, `k` nur Knoten, `p` nur für
-PaxNet.
+`H` listet nach der Anmeldung auch diese Befehle.
+
+Zeichen für `MODE`: `+` PaxNet auf dem Port ein, `-` aus, `a` FlexNet-Nachbarn selbst finden, `m` DAMA-Master, `n` `NODES`, `k` nur Knoten,
+`p` nur für PaxNet.
 
 Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei.
 

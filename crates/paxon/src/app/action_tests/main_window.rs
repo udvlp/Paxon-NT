@@ -114,7 +114,8 @@ fn website_language_and_toolbar_text() {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     r.menu(main_win::WEBSITE_ITEM);
-    assert_eq!(r.calls.borrow().urls, ["https://paxon.app"]);
+    r.menu(main_win::HANDBOOK_ITEM);
+    assert_eq!(r.calls.borrow().urls, ["https://paxon.app", "https://paxon.app/hb/de/index"]);
     // a web address clicked in a console opens in the browser
     let main = r.form(main_win::FORM);
     let link = Event::OpenLink(console_name(1).into(), "http://www.darc.de".into());

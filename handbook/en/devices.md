@@ -29,15 +29,16 @@ neither protocol provides for any feedback.
 ## Order {#order}
 
 The arrow buttons below the list change the order. It determines the arrangement in the dialog **Connect** and the device number in the
-monitor, starting with `0`.
+monitor, starting with `0`, unless the radio channel has been given another [port number](page:paxnet-ports#numbers).
 
 ## Several devices {#several}
 
 Up to 32 devices are possible. The following can be shared:
 
 - a local UDP port by several AXUDP devices with different remote stations,
-- a serial port by several KISS devices with different **KISS port**,
-- a sound card by several soundmodems, for example two radios on the left and right channel, or 1200 and 9600 bit/s on one.
+- a serial port by several KISS, 6PACK or SRP devices with different numbers, but the same baud rate and RTS/CTS handshake,
+- a [sound card](page:soundmodem#shared) by several soundmodems, for example two radios on the left and right channel, or 1200 and
+  9600 bit/s on one.
 
 Other programs cannot use a serial port at the same time that Paxon has opened. For them Paxon provides a
 [KISS and an AGWPE server](page:other-programs).

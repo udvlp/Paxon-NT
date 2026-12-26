@@ -1,5 +1,27 @@
 Messages and common symptoms with their causes. What is specific to a device is at the end of its page.
 
+## Program start {#start}
+
+»Paxon cannot start (…)«
+:   The brackets contain the cause. **Open the log** shows the messages before it, **Try again** starts once more. If neither helps, create
+    a [diagnosis package](page:backup#diagnosis) and [report the error](page:help#report).
+
+»The installation of Paxon is incomplete: … is missing.«
+:   The window needs a second program in the same folder. It was not unpacked or was moved, or a virus scanner removed it.
+    [Install](page:install) Paxon again.
+
+»The data folder … is already in use«
+:   Another Paxon uses the same folder, for example in the session of another user or with a second settings file in the same folder. Exit
+    it, or put the second [settings file](page:reference#command-line) into a folder of its own.
+
+»Paxon already runs on this computer in a newer version«
+:   Two versions are installed on the computer, for example an old AppImage beside a package. Start the newer one or
+    [update](page:updates) the older one.
+
+Paxon starts without your settings
+:   The settings file could not be read. Paxon has set it aside as `paxon.toml.broken` and begins with the defaults. Restore a
+    [backup](page:backup#restore), or correct the file and rename it back while Paxon is not running.
+
 ## Connecting {#connecting}
 
 **Connecting...** without a result
@@ -36,7 +58,7 @@ The cause is under **Tools › Settings › Devices** in the column **Status**.
 :   Check power supply, cable, baud rate and whether the kind of device matches the firmware of the TNC.
 
 »… in use by another device with other settings«
-:   Two devices use the same port with different baud rates.
+:   Two devices use the same port with different baud rates or RTS/CTS handshake.
 
 »Sound device … not found«
 :   The sound card is missing or has another name, see [Soundmodem](page:soundmodem#trouble).
@@ -67,6 +89,11 @@ The monitor stays empty
 A file is not received
 :   See [Receiving files](page:receive-files#trouble).
 
+The window is too small or too large on Linux
+:   Wayland uses the scale of the display, X11 the font resolution `Xft.dpi` of the desktop (120 is 125 %, 192 is 200 %), without it 100 %.
+    The environment variable `WINIT_X11_SCALE_FACTOR` sets the factor, `2` for example; with `randr` it follows the size of the display.
+    `paxon.log` names the factor and its origin.
+
 ## General questions {#questions}
 
 Running in parallel with Paxon 3
@@ -80,7 +107,8 @@ Licence
 :   The process that serves devices and connections. It starts and ends with the program.
 
 Data sent to the Internet
-:   Only through devices like [AXUDP](page:axudp) and, with your consent, when looking for [new versions](page:updates).
+:   Only through devices like [AXUDP](page:axudp), when looking for [new versions](page:updates#automatic) and, if set up, to a
+    [Paxon on another computer](page:remote-overview). The manual is opened by your browser.
 
 Mobile devices
 :   The app Paxon Remote operates a Paxon on another computer.

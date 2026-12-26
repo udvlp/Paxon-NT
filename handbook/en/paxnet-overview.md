@@ -20,7 +20,7 @@ An IP router and a mailbox are not included. An existing mailbox can be [attache
 
 ## Channels {#channels}
 
-PaxNet works on all devices on which Paxon itself runs layer 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS modems, Direwolf, AGWPE and
+PaxNet works on all devices on which Paxon itself runs layer 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS modems, PR430, Direwolf, AGWPE and
 soundmodem. Host mode TNCs and `PC/FlexNet` run layer 2 in the device and cannot be used.
 
 ## Tested counterparts {#tested}
@@ -34,8 +34,8 @@ soundmodem. Host mode TNCs and `PC/FlexNet` run layer 2 in the device and cannot
 
 ## Mode of operation {#mode}
 
-The node runs in the core. With PaxNet switched on, the core goes on running after the last window is closed, until you log out of the
-computer. For permanent operation use the [service](page:without-window#system-service), also on a
+The node runs in the core, one per core. With PaxNet switched on, the core goes on running after the last window is closed, until you log
+out of the computer. For permanent operation use the [service](page:without-window#system-service), also on a
 [computer without a desktop](page:paxnet-headless).
 
 ## Licence {#licence}

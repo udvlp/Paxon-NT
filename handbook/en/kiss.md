@@ -30,7 +30,7 @@ This information is based on the manufacturers' documents; not every device has 
 
 ## Switching to KISS mode {#kiss-mode}
 
-When opening the device, Paxon can send commands to the command interpreter of the TNC:
+When opening the device, Paxon can send commands to the command interpreter of the TNC, and again when the TNC falls back into it:
 
 ![The page »KISS mode« with the template for a TNC2](scene:kiss-mode)
 
@@ -44,7 +44,7 @@ TH-D72, TH-D74, TH-D75 and TM-D710 have a built-in TNC that appears as a serial 
 
 1. Add a `KISS` device with this port.
 2. On the page **KISS mode**, choose the template of the radio.
-3. Set **Data band** and **Air rate (bit/s)** and click **Fill in**.
+3. Set **Data band** and **Air rate (bit/s)** (1200 or 9600) and click **Fill in**.
 4. Click **OK** and then **Apply**.
 
 The frequency is set on the radio, on the data band. The templates were made from the Kenwood manuals and have not been tried with the
@@ -55,7 +55,7 @@ radios yet; feedback is welcome.
 | Setting | Meaning |
 |---|---|
 | **KISS port** | radio port of TNCs with several modems, otherwise 0; one device per port |
-| **KISS checksum** | secures the serial line; the TNC must support the same method (SMACK or RMNC) |
+| **KISS checksum** | secures the serial line: a frame damaged there is dropped and repeated by layer 2; the TNC must support the same method (SMACK, or RMNC as with FlexNet) |
 | **TXDELAY** | time after keying in units of 10 ms; 25 is 250 ms |
 | **Send parameters to TNC** | transfers TXDELAY, persistence and slot time to the TNC; without the check mark its own values apply |
 | **RTS/CTS handshake** | hardware flow control, only if the TNC supports it |

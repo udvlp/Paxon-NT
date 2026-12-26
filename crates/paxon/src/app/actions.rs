@@ -393,6 +393,18 @@ impl App {
         }
     }
 
+    /// Opens a web address in the browser.
+    fn open_address(&mut self, url: &str) {
+        if let Err(e) = self.ui.host.open_url(url) {
+            crate::log::error(format_args!("{url}: {e}"));
+        }
+    }
+
+    /// Opens a page of the handbook in the browser.
+    pub(super) fn open_handbook(&mut self, page: &str) {
+        self.open_address(&crate::handbook::address(page));
+    }
+
     /// Events of the controls that belong to the actions and their dialogs; None for the rest.
     pub(super) fn ui_control(
         &mut self,
@@ -403,9 +415,7 @@ impl App {
     ) -> Option<Flow> {
         // a web address clicked in a console opens in the browser
         if let Event::OpenLink(_, url) = event {
-            if let Err(e) = self.ui.host.open_url(url) {
-                crate::log::error(format_args!("{url}: {e}"));
-            }
+            self.open_address(url);
             return Some(Flow::Continue);
         }
         if form != main_win::FORM {
@@ -514,11 +524,8 @@ impl App {
             }
             A::Language => self.open_languages(forms, cx),
             A::Stations => self.open_stations(forms, cx),
-            A::Website => {
-                if let Err(e) = self.ui.host.open_url(WEBSITE_URL) {
-                    crate::log::error(format_args!("{WEBSITE_URL}: {e}"));
-                }
-            }
+            A::Handbook => self.open_handbook(crate::handbook::INDEX),
+            A::Website => self.open_address(WEBSITE_URL),
             A::CheckUpdates => self.check_updates(),
             A::Hint => self.show_channel_hint(cx),
             // the console's menu on a line of a mailbox list: no toggle, no next line

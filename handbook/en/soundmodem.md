@@ -58,6 +58,9 @@ The page **Reception** of the properties shows level and statistics of the runni
 
 ![The reception is set well](scene:soundmodem-reception)
 
+**Recording level** judges the level (»too low«, »good«, »overdriven«); below it are whether the channel is free or busy and how many frames
+were received, corrected by FEC and damaged. The list of devices shows this in short.
+
 1. Open the squelch completely. Paxon derives the DCD from the demodulator, not from the squelch.
 2. Set the recording level so that **Last frame** shows -20 to -6 dB and **Recording level** »good«.
 
@@ -87,10 +90,19 @@ Compressor, noise reduction and sound enhancements in the radio and the operatin
 
 | Setting | Meaning |
 |---|---|
-| **Error correction** | FEC of the frames sent. **none**: plain AX.25. `FX.25`: Reed-Solomon check bytes that older receivers ignore. `IL2P`: decodable by IL2P stations only. All three are always received. |
+| **Error correction** | FEC of the frames sent. **none**: plain AX.25. `FX.25`: Reed-Solomon check bytes that older receivers ignore. `IL2P`: decodable by IL2P stations only, with or without CRC. All three are always received. |
 | **Channel** | left or right channel of the sound card |
 | **TXDELAY** | time from keying to the first frame in units of 10 ms; 30 is 300 ms |
 | **Persistence**, **Slottime** | p-persistent channel access; slot time in units of 10 ms |
+
+## Several soundmodems on one sound card {#shared}
+
+*Two radios*
+:   One on the left, one on the right **Channel**, each with a PTT of its own, `RTS` and `DTR` of the same serial port for example.
+
+*1200 and 9600 bit/s on one radio*
+:   Choose the same sound devices, channels and PTT for both. They then wait for each other; while one transmits, the other neither
+    transmits nor receives.
 
 ## Troubleshooting {#trouble}
 

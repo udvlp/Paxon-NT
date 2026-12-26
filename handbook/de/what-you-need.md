@@ -14,7 +14,7 @@ Reiner Empfang ist ohne eingetragenes Rufzeichen möglich; der [Monitor](page:mo
 ## Rechner {#computer}
 
 Paxon läuft unter Linux, unter macOS ab Version 11 und unter Windows ab Windows 7 SP1, auch auf einem Raspberry Pi. Besondere
-Rechenleistung ist nicht erforderlich, auch nicht für das Soundmodem.
+Rechenleistung ist nicht erforderlich, auch nicht für das Soundmodem. Unter Linux benötigt das Fenster X11 oder Wayland.
 
 ## Anbindung an den Funkkanal {#device}
 

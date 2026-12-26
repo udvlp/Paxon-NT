@@ -5,7 +5,8 @@ Text.
 
 1. Wähle den verbundenen Kanal und dann **Datei › Senden**.
 2. Wähle links **Datei(en)** und rechts das Protokoll, dann **Weiter**.
-3. Stell mit **Hinzufügen** die Dateien zusammen. Darunter stehen Größe und geschätzte Dauer.
+3. Stell mit **Hinzufügen** die Dateien zusammen. Darunter stehen Größe und, soweit bekannt, die geschätzte
+   Dauer: nach der letzten Übertragung auf dieser Verbindung, sonst nach der Datenrate des Funkkanals (Soundmodem, AATiS-Modems).
 4. Klicke auf **Fertigstellen**; weitere Schritte sind optional.
 
 ![Der Senden-Dialog mit der Wahl des Protokolls](scene:send)
@@ -13,7 +14,7 @@ Text.
 Mehrere Dateien werden nacheinander übertragen. Den Fortschritt zeigt die [Statuszeile](page:receive-files#progress), wartende
 Dateien die **Warteschlange** im selben Dialog. **Abbrechen** in der Befehlsleiste beendet die laufende Übertragung.
 
-Dateien lassen sich auch aus dem Dateimanager auf die Konsole oder einen Kanal der Leiste ziehen.
+Dateien lassen sich auch aus dem Dateimanager auf die Konsole, einen Kanal der Leiste oder den Senden-Dialog ziehen.
 
 ## Protokolle {#protocol}
 
@@ -22,7 +23,7 @@ Beide Seiten müssen das Protokoll beherrschen:
 | Protokoll | Merkmale | Verbreitung |
 |---|---|---|
 | **Didadit** | Prüfsumme je Block, Wiederaufnahme nach Abbruch | Paxon und andere neuere Terminals |
-| **YAPP** | Wiederaufnahme, wenn die Gegenseite sie unterstützt | BPQMail und viele Programme außerhalb Deutschlands |
+| **YAPP** | Prüfsummen (YappC) und Wiederaufnahme, wenn die Gegenseite sie unterstützt | BPQMail und viele Programme außerhalb Deutschlands |
 | **AutoBin** | Prüfsumme am Ende, keine Wiederaufnahme | fast alle deutschen Terminals, DieBox, OpenBCM |
 | **7Plus** | Textkodierung mit Fehlerkorrektur für Nachrichten, siehe [7Plus](page:seven-plus) | Mailboxen |
 | **GoText** | Text, der beim Empfänger als Datei gespeichert wird | einige Terminals |
@@ -42,7 +43,7 @@ Die Originaldatei bleibt unverändert. **Bild einfügen** übernimmt ein Bild au
 
 **Als ZIP senden, wenn es dadurch kleiner wird** komprimiert jede Datei, bei der es lohnt. Die Gegenstation muss sie entpacken.
 
-**Teilen** im folgenden Schritt zerlegt große Dateien, zum Beispiel in Teile zu 10 kB. Nach einem Abbruch sind dann nur die
+**Teilen** im folgenden Schritt zerlegt große Dateien, zum Beispiel in Teile zu 10 kB (Format BinSplit). Nach einem Abbruch sind dann nur die
 fehlenden Teile zu wiederholen. Paxon setzt solche Teile beim Empfang selbst zusammen.
 
 ## Texte senden {#text}

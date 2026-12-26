@@ -778,7 +778,7 @@ impl Program<'_> {
 
     /// The start failed (`why`, there is no core): told in the program's own message box over
     /// the main window, which has nothing to show, with the help for its kind ([`help`]): try
-    /// again, open the log or the download page, update this program; or end (exit code 1).
+    /// again, open the log, the download page or the handbook, update this program; or end (exit code 1).
     /// Not in the system's message box: on Linux that needs zenity, without which the program
     /// ended with nothing shown.
     fn fail(&mut self, cx: &mut Context, why: NoCore) -> Option<app::App> {
@@ -848,6 +848,13 @@ impl Program<'_> {
                 std::process::exit(1);
             }
             HelpButton::Update => self.update_at_start(cx, why),
+            HelpButton::Handbook => {
+                let url = crate::handbook::address(why.handbook());
+                if let Err(e) = crate::os::open_url(&url) {
+                    crate::log::error(format_args!("{url}: {e}"));
+                }
+                self.fail(cx, why);
+            }
             HelpButton::Here => {
                 let a = self.begin(cx, None, std::time::Instant::now());
                 self.keep(a);
@@ -1143,6 +1150,16 @@ impl NoCore {
             NoCore::Failed(_) => "",
         }
     }
+
+    /// The page of the handbook about it.
+    fn handbook(&self) -> &'static str {
+        use crate::link::ConnectError;
+        match self {
+            NoCore::Newer { .. } => crate::handbook::START_VERSION,
+            NoCore::Failed(ConnectError::ServiceHidden { .. }) => crate::handbook::START_SERVICE,
+            NoCore::Missing(_) | NoCore::Failed(_) => crate::handbook::START,
+        }
+    }
 }
 
 impl std::fmt::Display for NoCore {
@@ -1205,16 +1222,19 @@ enum HelpButton {
     Update,
     /// Works on this computer (the newer core was another computer's).
     Here,
+    /// Opens the page of the handbook about it.
+    Handbook,
     Quit,
 }
 
 impl HelpButton {
-    const ALL: [HelpButton; 6] = [
+    const ALL: [HelpButton; 7] = [
         HelpButton::Retry,
         HelpButton::Log,
         HelpButton::Page,
         HelpButton::Update,
         HelpButton::Here,
+        HelpButton::Handbook,
         HelpButton::Quit,
     ];
 
@@ -1226,6 +1246,7 @@ impl HelpButton {
             HelpButton::Page => t::CORE_HELP_PAGE.text(),
             HelpButton::Update => t::CORE_HELP_UPDATE.text(),
             HelpButton::Here => t::CORE_UNREACHED_HERE.text(),
+            HelpButton::Handbook => t::CORE_HELP_HANDBOOK.text(),
             HelpButton::Quit => t::CORE_UNREACHED_QUIT.text(),
         }
     }
@@ -1238,6 +1259,7 @@ impl HelpButton {
             HelpButton::Page => DialogResult::Ok,
             HelpButton::Update => DialogResult::Yes,
             HelpButton::Here => DialogResult::No,
+            HelpButton::Handbook => DialogResult::All,
             HelpButton::Quit => DialogResult::Abort,
         }
     }
@@ -1253,28 +1275,34 @@ impl HelpButton {
 /// update itself ([`can_install`]).
 fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
     use crate::link::ConnectError;
-    use HelpButton::{Here, Log, Page, Quit, Retry, Update};
+    use HelpButton::{Handbook, Here, Log, Page, Quit, Retry, Update};
     use i18n::main as t;
     let shown = |p: &Path| p.display().to_string();
     match why {
-        NoCore::Missing(p) => (i18n::tr!(t::CORE_MISSING, &shown(p)), vec![Page, Quit]),
+        NoCore::Missing(p) => (i18n::tr!(t::CORE_MISSING, &shown(p)), vec![Page, Handbook, Quit]),
         // the newer core on another computer: or work on this one
         NoCore::Newer { program, protocol, on: Some(name) } => {
             let theirs = theirs(program, *protocol);
             let text = i18n::tr!(t::CORE_NEWER_START, name, &theirs, crate::version::RELEASE);
             if can_install {
-                (format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()), vec![Update, Here, Quit])
+                (
+                    format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()),
+                    vec![Update, Here, Handbook, Quit],
+                )
             } else {
-                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Here, Quit])
+                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Here, Handbook, Quit])
             }
         }
         NoCore::Newer { program, protocol, on: None } => {
             let theirs = theirs(program, *protocol);
             let text = i18n::tr!(t::CORE_LOCAL_NEWER, &theirs, crate::version::RELEASE);
             if can_install {
-                (format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()), vec![Update, Quit])
+                (
+                    format!("{text}\r\r{}", t::CORE_NEWER_INSTALL.text()),
+                    vec![Update, Handbook, Quit],
+                )
             } else {
-                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Page, Quit])
+                (format!("{text}\r\r{}", t::CORE_NEWER_PAGE.text()), vec![Page, Handbook, Quit])
             }
         }
         NoCore::Failed(ConnectError::Start(paxon_link::failed::StartFailure::FolderTaken {
@@ -1288,16 +1316,18 @@ fn help(why: &NoCore, can_install: bool) -> (String, Vec<HelpButton>) {
                 }
                 _ => i18n::tr!(t::FOLDER_TAKEN, &shown(folder)),
             };
-            (text, vec![Retry, Quit])
+            (text, vec![Retry, Handbook, Quit])
         }
         NoCore::Failed(ConnectError::ServiceHidden { .. }) => {
             let mut text = t::CORE_SERVICE_HIDDEN.text().to_string();
             if let Some((group, join)) = service_group() {
                 text = format!("{text} {}", i18n::tr!(t::CORE_SERVICE_GROUP, group, &join));
             }
-            (text, vec![Retry, Quit])
+            (text, vec![Retry, Handbook, Quit])
         }
-        NoCore::Failed(e) => (i18n::tr!(t::NO_CORE, &e.to_string()), vec![Retry, Log, Quit]),
+        NoCore::Failed(e) => {
+            (i18n::tr!(t::NO_CORE, &e.to_string()), vec![Retry, Log, Handbook, Quit])
+        }
     }
 }
 
@@ -1458,20 +1488,20 @@ mod tests {
     /// about it, Quit always last (Esc), and the box's answer read back as its button.
     #[test]
     fn a_failed_start_offers_help_by_its_kind() {
-        use HelpButton::{Log, Page, Quit, Retry, Update};
+        use HelpButton::{Handbook, Log, Page, Quit, Retry, Update};
         use paxon_link::failed::StartFailure;
         i18n::isolate_thread();
         i18n::set_language(i18n::Language::English);
         let (text, buttons) = help(&NoCore::Missing("/opt/paxon/paxon-core".into()), true);
         assert!(text.contains("incomplete") && text.contains("paxon-core is missing"), "{text}");
-        assert_eq!(buttons, [Page, Quit]);
+        assert_eq!(buttons, [Page, Handbook, Quit]);
         let newer = NoCore::Newer { program: "4.1.5000".into(), protocol: 12, on: None };
         let (text, buttons) = help(&newer, true);
         assert!(text.contains("newer version (4.1.5000)") && text.contains("Update now"), "{text}");
-        assert_eq!(buttons, [Update, Quit]);
+        assert_eq!(buttons, [Update, Handbook, Quit]);
         let (text, buttons) = help(&newer, false);
         assert!(text.contains("package manager"), "{text}");
-        assert_eq!(buttons, [Page, Quit]);
+        assert_eq!(buttons, [Page, Handbook, Quit]);
         assert_eq!(newer.version(), "4.1.5000");
         assert_eq!(NoCore::Newer { program: String::new(), protocol: 12, on: None }.version(), "");
         let taken = NoCore::Failed(ConnectError::Start(StartFailure::FolderTaken {
@@ -1481,16 +1511,16 @@ mod tests {
         }));
         let (text, buttons) = help(&taken, true);
         assert!(text.contains("other.toml (process 42)") && text.contains("try again"), "{text}");
-        assert_eq!(buttons, [Retry, Quit]);
+        assert_eq!(buttons, [Retry, Handbook, Quit]);
         let hidden = NoCore::Failed(ConnectError::ServiceHidden { settings: "/var".into() });
         let (text, buttons) = help(&hidden, true);
         assert!(text.contains("as a service"), "{text}");
         assert_eq!(text.contains("usermod"), cfg!(all(unix, not(target_os = "macos"))), "{text}");
-        assert_eq!(buttons, [Retry, Quit]);
+        assert_eq!(buttons, [Retry, Handbook, Quit]);
         let other = NoCore::Failed(ConnectError::Other("port 7040: denied".into()));
         let (text, buttons) = help(&other, true);
         assert!(text.contains("(port 7040: denied)") && text.contains("paxon-core.log"), "{text}");
-        assert_eq!(buttons, [Retry, Log, Quit]);
+        assert_eq!(buttons, [Retry, Log, Handbook, Quit]);
         for b in HelpButton::ALL {
             assert_eq!(HelpButton::of(b.result()), b);
         }
@@ -1499,8 +1529,8 @@ mod tests {
         let on = NoCore::Newer { program: "4.1.5000".into(), protocol: 12, on: Some("pi".into()) };
         let (text, buttons) = help(&on, true);
         assert!(text.starts_with("Paxon on pi is newer (4.1.5000)"), "{text}");
-        assert_eq!(buttons, [Update, HelpButton::Here, Quit]);
-        assert_eq!(help(&on, false).1, [HelpButton::Here, Quit]);
+        assert_eq!(buttons, [Update, HelpButton::Here, Handbook, Quit]);
+        assert_eq!(help(&on, false).1, [HelpButton::Here, Handbook, Quit]);
     }
 
     /// The core on another computer not worked with at the start is asked about, never left

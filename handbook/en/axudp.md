@@ -52,7 +52,7 @@ Every remote station gets a device of its own. All can use the same local port; 
 | Setting | Meaning |
 |---|---|
 | **UDP port of the remote station** | destination port |
-| **Local UDP port** | receiving port, to be entered as the destination port at the remote station |
+| **Local UDP port** | receiving port, to be entered as the destination port at the remote station; below 1024 (93 for example) Linux requires a [permission](page:ipkiss#rights) |
 | **Keepalive interval in seconds (0 = off)** | interval of the empty datagrams that keep the NAT mapping alive |
 
 ## Troubleshooting {#trouble}

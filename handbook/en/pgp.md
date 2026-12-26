@@ -7,7 +7,8 @@ Paxon requires GnuPG 2:
 
 - Linux: package `gnupg`, mostly installed already.
 - macOS: `brew install gnupg`.
-- Windows: [Gpg4win](https://www.gpg4win.org/).
+- Windows: [Gpg4win](https://www.gpg4win.org/). Paxon looks for `gpg` in `Program Files\GnuPG\bin`, then on the path as on the other
+  systems.
 
 Create a key pair in Kleopatra (Gpg4win) or with `gpg --quick-gen-key DL1ABC`. The stations that are to check your signatures need the
 public key.

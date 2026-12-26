@@ -5,9 +5,11 @@ Die Seite **Kanäle** unter **Extras › PaxNet** legt fest, wo der Knoten arbei
 ## Portnummern {#numbers}
 
 Benutzer, Sysop und die Zeilen der Einstellungen bezeichnen einen Kanal mit seiner Nummer, 0 bis 99. Vorgegeben ist
-die Position in der Geräteliste, gezählt ab 0. Änderst du eine **Portnummer** im Dialog, passt Paxon die Zeilen der Nachbarn, Suchwege und Sperrliste an.
+die Position in der Geräteliste, gezählt ab 0. Änderst du eine **Portnummer** im Dialog, passt Paxon die Zeilen der Nachbarn, Suchwege und
+Sperrliste an.
 
-Üblich sind niedrige Nummern für Benutzerkanäle. Sie stehen in `PARMS` und gehören in den Text für `INFO`.
+Üblich sind niedrige Nummern für Benutzerkanäle. Sie stehen in `PARMS` und gehören in den Text für `INFO`. Dieselbe Nummer zeigt der
+[Monitor](page:monitor#line).
 
 ## Eigenschaften {#properties}
 

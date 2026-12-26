@@ -6,13 +6,13 @@ sendet.
 | Text | Gesendet |
 |---|---|
 | **Begrüßung** | nach einem ankommenden Verbindungsaufbau |
-| **Begrüßung (abwesend)** | an deren Stelle, während Paxon ohne Fenster im Hintergrund läuft |
+| **Begrüßung (abwesend)** | an deren Stelle, solange weder ein Fenster noch Paxon Remote mit Paxon verbunden ist; leer: **Begrüßung** |
 | **Abschied (//Q)** | auf `//quit` |
 | **Info über die Station (//I)** | auf `//info`: üblich sind Standort, Gerät und Antenne |
 | **Neuigkeiten (//NE)** | auf `//news` |
 | »Textbaustein 1« bis »Textbaustein 10« | auf [Tastendruck](page:reading-writing#macros) |
 
-Leere Texte werden nicht gesendet; auf `//info` und `//news` folgt dann ein entsprechender Hinweis.
+Andere leere Texte werden nicht gesendet; auf `//info` und `//news` folgt dann ein entsprechender Hinweis.
 
 ## Platzhalter {#placeholders}
 

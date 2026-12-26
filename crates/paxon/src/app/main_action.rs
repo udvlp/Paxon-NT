@@ -71,6 +71,8 @@ pub(crate) enum MainAction {
     NodeSettings,
     Language,
     Stations,
+    /// Info › Handbook: the handbook on paxon.app in the browser (not in Paxon 3).
+    Handbook,
     /// Info › Website: paxon.app in the browser (Paxon 3: the help).
     Website,
     Info,
@@ -85,7 +87,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 49] = [
+    pub(crate) const ALL: [MainAction; 50] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -127,6 +129,7 @@ impl MainAction {
         MainAction::NodeSettings,
         MainAction::Language,
         MainAction::Stations,
+        MainAction::Handbook,
         MainAction::Website,
         MainAction::Info,
         MainAction::CheckUpdates,
@@ -182,6 +185,7 @@ impl MainAction {
             MainAction::NodeSettings => main_win::NODE_SETTINGS,
             MainAction::Language => main_win::LANGUAGE,
             MainAction::Stations => main_win::STATIONS,
+            MainAction::Handbook => main_win::HANDBOOK,
             MainAction::Website => main_win::WEBSITE,
             MainAction::Info => main_win::INFO,
             MainAction::CheckUpdates => main_win::CHECK_UPDATES,

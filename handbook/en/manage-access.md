@@ -30,12 +30,13 @@ connection.
 - **Block** disconnects the computer at once and invalidates its key, at the relay as well.
 - **Allow a computer** with an existing name creates a new key; the old one becomes invalid.
 
-Use a name of its own for every computer. A lost device can then be blocked without renewing the other accesses.
+Use a name of its own for every computer; case does not matter. A lost device can then be blocked without renewing the other accesses.
 
 ## Versions {#versions}
 
 Window and core exchange their versions when they connect. Different versions work together as long as the protocol matches. Otherwise Paxon
-names both versions and the side to be updated.
+names both versions and the side to be updated. The window offers devices of a newer kind only if the core knows them; an older window does
+not show them.
 
 | Core on the radio computer | Procedure |
 |---|---|

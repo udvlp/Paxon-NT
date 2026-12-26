@@ -39,8 +39,9 @@ longer needs `sudo`.
     listen = "0.0.0.0:7040"
     ```
 
-    `0.0.0.0` stands for all networks of the computer, a single address for its network only. After saving, `--edit` checks the file and
-    restarts the service.
+    `0.0.0.0` stands for all networks of the computer, a single address for its network only. Without a port 7040 applies, without `listen`
+    only this computer is admitted. The running core takes over a change of the line without a restart, too. After saving, `--edit` checks
+    the file and restarts the service.
 
 2. If a firewall is active, open the port: `sudo ufw allow 7040/tcp`.
 
@@ -62,6 +63,22 @@ sudo paxon-core --system --add-client laptop --qr
 
 `listen` and port forwarding are not required for this. The first command prints the relay ID; run it before `--add-client`, so that the
 access line contains the relay. `--relay off` switches it off. On privacy see [Over the relay](page:relay#privacy).
+
+## Servers for other programs {#programs}
+
+Without a window, the [KISS and AGWPE servers](page:other-programs) are switched on in the settings file:
+
+```toml
+[programs.kiss]
+on = true
+port = 8001
+network = true
+allowed = ["192.168.1.20"]
+```
+
+`[programs.agwpe]` has the same keys, with port 8000 by default. `network` opens the server for other computers, `allowed` restricts it to
+addresses or networks, `radio` to one radio channel by its name from `--check`, and `sent = true` gives the programs the frames sent as well.
+`--status` shows the state of the servers.
 
 ## Managing access {#clients}
 
@@ -87,7 +104,8 @@ The account `paxon` belongs to the groups `dialout` (Arch Linux: `uucp`), `audio
 sudo paxon-core --system --backup /root/paxon.zip --with-keys
 ```
 
-`--with-keys` includes passwords and keys in encrypted form and asks for a password. To restore, the service is stopped:
+`--with-keys` includes passwords and keys in encrypted form and asks for a password. To restore, the service is stopped. There
+`--with-keys` refers only to the keys for other computers and the relay; leave it out if the computer does not replace the one backed up:
 
 ```
 sudo systemctl stop paxon-core
@@ -102,7 +120,8 @@ sudo paxon-core --install-update latest
 ```
 
 The command downloads the packages of the newest version, verifies and installs them and restarts the service. Alternatively the
-[laptop updates the other side](page:manage-access#update). The service does not update itself automatically.
+[laptop updates the other side](page:manage-access#update). The service does not update itself automatically. If the
+package is removed, it ends.
 
 ## Log and state {#log}
 
@@ -122,7 +141,7 @@ All options are in the [reference](page:reference#core).
 | Linux without a package | `paxon-core` from the `tar.gz`; AppImage: `./Paxon-<version>-x86_64.AppImage --core --install-service --user` |
 | Linux without systemd | `paxon-core --service --config <file>` run by the init system; an [example for OpenRC](https://github.com/udvlp/Paxon-NT/blob/main/packaging/linux/paxon-core.openrc) is part of the source |
 | macOS | `/Applications/Paxon.app/Contents/MacOS/paxon-core --install-service` |
-| Windows | option »Set up Paxon Core as a service« in the installer; it also creates the firewall rule for private and domain networks |
+| Windows | option »Set up Paxon Core as a service« in the installer (silent: `/S /SERVICE`); it also creates the firewall rule for private and domain networks |
 
 ## Troubleshooting {#trouble}
 

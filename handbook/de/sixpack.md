@@ -60,7 +60,7 @@ antwortet.
     allen.
 
 »… von einem anderen Gerät mit anderen Einstellungen belegt«
-:   Geräte an derselben Schnittstelle haben verschiedene Baudraten.
+:   Geräte an derselben Schnittstelle haben verschiedene Baudraten oder unterschiedlichen RTS/CTS-Handshake.
 
 Empfang funktioniert, der Sender wird nicht getastet
 :   Der TNC meldet dauernd DCD. Bei Modems mit einfacher Trägererkennung muss die Rauschsperre geschlossen sein.

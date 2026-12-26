@@ -5,7 +5,7 @@ computer, here the *laptop*. Paxon is installed on both, preferably in the same 
 
 1. Click the computer name at the right of the menu bar and choose **Reachable from other computers**.
 2. On the page **Access**, choose **In the local network** and click **Apply**.
-3. Note the address shown below, `192.0.2.34` in the picture.
+3. Note the address shown below, `192.0.2.34` in the picture. Another address or a port other than 7040 can be set under **More**.
 
 ![The dialog »Reachable from other computers« with a laptop allowed](scene:remote-access)
 
@@ -28,10 +28,12 @@ and delete copies afterwards.
 2. Paste the line under **Access line**; Paxon takes it from the clipboard by itself. The field is cleared once evaluated.
 3. Click **By hand** and enter the address of the radio computer under **Address**: `192.0.2.34`. Without a relay it is not part of the
    access line.
-4. **Short name** sets the name in the menu bar, `funkpc` for example.
+4. **Short name** sets the name in the menu bar, `funkpc` for example; left empty, the name of the other computer applies.
 5. Click **OK**.
 
 ![The dialog »Add another computer« with the address of the radio computer](scene:add-computer)
+
+Paxon tests the connection. If it fails, the dialog names the reason and adds the computer all the same if you want.
 
 Paxon switches to the radio computer. The menu bar shows `funkpc` with a globe, the consoles show the history there. At the next start the
 laptop connects again by itself.

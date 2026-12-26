@@ -59,6 +59,9 @@ Die Seite **Empfang** der Eigenschaften zeigt Pegel und Statistik des laufenden 
 
 ![Der Empfang ist gut eingepegelt](scene:soundmodem-reception)
 
+**Aussteuerung** beurteilt den Pegel (»zu leise«, »gut«, »übersteuert«); darunter steht, ob der Kanal frei oder belegt ist und wie viele
+Frames empfangen, durch FEC korrigiert und beschädigt wurden. Die Geräteliste zeigt das in Kurzform.
+
 1. Öffne die Rauschsperre vollständig. Die DCD gewinnt Paxon aus dem Demodulator, nicht aus der Rauschsperre.
 2. Stell den Aufnahmepegel so ein, dass **Letzter Frame** -20 bis -6 dB zeigt und **Aussteuerung** »gut«.
 
@@ -87,10 +90,19 @@ Kompressor, Rauschunterdrückung und Klangverbesserungen im Funkgerät und im Be
 
 | Einstellung | Bedeutung |
 |---|---|
-| **Fehlerkorrektur** | FEC der gesendeten Frames. **keine**: reines AX.25. `FX.25`: Reed-Solomon-Prüfbytes, die ältere Empfänger ignorieren. `IL2P`: nur von IL2P-Stationen dekodierbar. Empfangen werden stets alle drei. |
+| **Fehlerkorrektur** | FEC der gesendeten Frames. **keine**: reines AX.25. `FX.25`: Reed-Solomon-Prüfbytes, die ältere Empfänger ignorieren. `IL2P`: nur von IL2P-Stationen dekodierbar, mit oder ohne CRC. Empfangen werden stets alle drei. |
 | **Kanal** | linker oder rechter Kanal der Soundkarte |
 | **TXDELAY** | Vorlauf vom Tasten bis zum ersten Frame in Einheiten von 10 ms; 30 sind 300 ms |
 | **Persistenz**, **Slottime** | Kanalzugriff nach p-Persistenz; Slottime in Einheiten von 10 ms |
+
+## Mehrere Soundmodems an einer Soundkarte {#shared}
+
+*Zwei Funkgeräte*
+:   Eines am linken, eines am rechten **Kanal**, jedes mit eigener PTT, zum Beispiel `RTS` und `DTR` derselben seriellen Schnittstelle.
+
+*1200 und 9600 Bit/s an einem Funkgerät*
+:   Wähle bei beiden dieselben Audiogeräte, Kanäle und dieselbe PTT. Sie warten dann aufeinander; während das eine sendet, sendet und
+    empfängt das andere nicht.
 
 ## Fehlersuche {#trouble}
 

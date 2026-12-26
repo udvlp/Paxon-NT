@@ -21,8 +21,11 @@ Without the second option the backup contains no passwords.
 3. If asked, enter the password of the backup and click **Open**.
 4. Choose the parts to take over and click **Restore**.
 
-Paxon ends all connections and restarts. The previous state is kept in the folder `Backups` beside the settings and can be restored the
-same way.
+Paxon ends all connections and restarts. The previous state is kept with its passwords in the folder `Backups` beside the settings and can
+be restored the same way.
+
+The keys with which other computers connect to this one are a choice of their own. Take them over only if the computer replaces the one
+backed up; two computers with the same keys disturb each other.
 
 ::: tip
 After moving to another computer, check the serial ports and sound cards under **Tools › Settings › Devices**; their names usually
@@ -31,8 +34,8 @@ change.
 
 ## Diagnosis package {#diagnosis}
 
-The **Diagnosis package** in the same dialog contains logs and settings without passwords and keys, but with callsigns and addresses.
-Pass it on selectively only.
+The **Diagnosis package** in the same dialog contains logs, versions, names and sizes of Paxon's files and the settings without passwords
+and keys, but with callsigns and addresses. Pass it on selectively only.
 
 ## Data folder {#folders}
 

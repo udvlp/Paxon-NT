@@ -321,6 +321,14 @@ impl App {
             return flow;
         }
         let plain = mods == Mods::default();
+        if key == Key::F(1) && plain && form != main_win::FORM {
+            let settings = self.dialogs.find_mut::<settings_dlg::SettingsWindow>();
+            let device = settings.and_then(|(_, s)| s.d.device_open(form));
+            if let Some(page) = crate::handbook::page_for(cx.root(), device) {
+                self.open_handbook(page);
+            }
+            return Flow::UsedUp;
+        }
         match (form, key) {
             (main_win::FORM, Key::F(n @ 1..=10)) if !mods.alt => {
                 let no =

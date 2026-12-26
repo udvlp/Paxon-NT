@@ -43,8 +43,8 @@ Namen aus der [Stationsdatenbank](page:stations), ersatzweise für das Rufzeiche
 Hallo %n, hier ist Anna in Musterstadt, JO40. Rufen mit //ring
 ```
 
-**Begrüßung (abwesend)** wird gesendet, während Paxon ohne Fenster im Hintergrund läuft. Ist der Text leer, gilt auch dann die
-normale Begrüßung.
+**Begrüßung (abwesend)** wird gesendet, solange Paxon im Hintergrund läuft und kein Fenster, auch keines auf einem anderen Rechner, und kein
+Paxon Remote verbunden ist. Ist der Text leer, gilt auch dann die normale Begrüßung.
 
 ## Fernsteuerung {#remote}
 

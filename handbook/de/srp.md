@@ -26,8 +26,11 @@ Die Implementierung beruht auf Mitschnitten und ist noch mit keinem echten TNC e
 4. Trag den **Ringport** ein. Die Funkports sind in der Reihenfolge des Rings ab 0 nummeriert.
 5. Leg für jeden weiteren Funkport ein Gerät an derselben Schnittstelle an und klicke auf **Übernehmen**.
 
-TNCs von SCS müssen erst umgeschaltet werden: Wähle auf der Seite **KISS-Modus** die **Vorlage** und klicke auf **Eintragen**. Für TNCs
-mit TRKISS entfällt das.
+TNCs von SCS müssen erst umgeschaltet werden: Wähle auf der Seite **KISS-Modus** die **Vorlage** und klicke auf **Eintragen**, nur bei
+einem der Geräte des Rings. Paxon sendet die Zeilen, solange der Ring nicht antwortet; das zuletzt geschlossene Gerät verlässt den Modus
+wieder. Für TNCs mit TRKISS entfällt das.
+
+Sobald die TNCs sie melden, nennt der Status Version und Modem-Baudrate.
 
 ## Einstellungen {#settings}
 

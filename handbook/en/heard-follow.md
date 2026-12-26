@@ -12,7 +12,7 @@ Paxon keeps a list of all stations heard and reconstructs the text of other stat
 | **Channel** | radio channel |
 | **Path** | **direct** or the digipeaters passed |
 | **Frames** | number of frames received |
-| **Signal** | audio level and quality of the last frame, with the soundmodem |
+| **Signal** | level and quality of the last frame, with the soundmodem and with AXUDP version 2 (there from the remote receiver) |
 
 A double click opens **Connect** with callsign, reversed digipeater path and radio channel. The connection takes the next free channel.
 

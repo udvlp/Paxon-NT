@@ -1172,6 +1172,10 @@ impl DevicePage {
     }
 
     /// The port of the soundmodem in row `i` if it runs in the core.
+    pub fn class(&self, i: usize) -> Option<DeviceClass> {
+        self.entries.get(i).map(|e| DeviceClass::of(&e.device.kind))
+    }
+
     pub fn soundmodem_port(&self, i: usize) -> Option<PortId> {
         let e = self.entries.get(i)?;
         let applied = matches!(e.applied, Some(DeviceKind::Soundmodem(_)));

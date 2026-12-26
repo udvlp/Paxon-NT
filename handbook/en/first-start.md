@@ -2,14 +2,15 @@ At the first start, language and update check are to be decided, then the callsi
 
 ## Language {#language}
 
-Paxon takes the language of the system if it is German or English, and otherwise asks for one of seven. It can be changed under
-**Tools › Language** without a restart. **Also for texts to stations** applies to texts sent over the air, such as answers to
-[remote commands](page:remote-commands).
+Paxon takes the language of the system if it is German or English, and otherwise asks for one of seven: Dutch, English, French, German,
+Italian, Portuguese and Spanish. It can be changed under **Tools › Language** without a restart. **Also for texts to stations** applies to
+texts sent over the air, such as answers to [remote commands](page:remote-commands).
 
 ## Check for new versions {#consent}
 
 With your consent Paxon asks GitHub for the latest version at every start and hourly after that. Only the IP address and the program
-version are transmitted. Without consent there is no request; the setting is under **Tools › Settings › Advanced**.
+version are transmitted. Without consent Paxon only asks when you choose **Info › Check for updates**; the setting is under **Tools ›
+Settings › Advanced**.
 
 ## Own callsigns {#callsign}
 

@@ -65,6 +65,11 @@ entspricht `Cmd` der Taste `Strg`.
 | `Einfg`, `Entf` | Stationsliste | fügt eine Station hinzu oder entfernt sie |
 | `Enter` | gehörte Stationen | öffnet **Verbinden** mit der Station |
 
+::: since 4.0.4058
+`F1` öffnet im Browser die Handbuchseite zum Dialog oder zu seiner gerade gezeigten Seite, **Info › Handbuch** das Inhaltsverzeichnis. In
+**Verbinden** und **Senden** wählt `F1` wie im Hauptfenster einen Kanal.
+:::
+
 Unterstrichene Buchstaben sind Zugriffstasten: `Alt` und `D` öffnet das Menü **Datei**. Unter macOS gibt es sie nicht.
 
 ## Ordner und Dateien {#files}
@@ -79,10 +84,14 @@ Einstellungen und Daten liegen in einem Ordner:
 
 | Datei oder Ordner | Inhalt |
 |---|---|
-| `paxon.toml` | Rufzeichen, Geräte, Kanäle, Texte |
-| `client.toml` | Aussehen, Klänge, Benachrichtigungen |
+| `paxon.toml` | Rufzeichen, Geräte, Kanäle, Texte, Ordner |
+| `client.toml` | Aussehen, Klänge, Benachrichtigungen, Startbild, Suche nach neuen Versionen |
 | `state.toml`, `client.state.toml` | gespeicherte Verbindungen, Fensterpositionen, zuletzt benutzte Einträge |
 | `paxon.toml.bak` | Einstellungen vor einer Umstellung oder einem Import |
+| `paxon.toml.broken` | nicht lesbare Einstellungen; Paxon beginnt dann mit den Vorgaben |
+| `paxon-cores.toml` | andere Rechner, auf denen dieses Paxon arbeitet, mit ihren Schlüsseln |
+| `paxon-clients.toml`, `paxon-relay.key` | Schlüssel der zugelassenen Rechner, Schlüssel für das Relay |
+| `paxon-paxnet.state` | Verbindungen von PaxNet zwischen Ende und nächstem Start |
 | `Database` | Stationsdatenbank |
 | `Station Keys` | öffentliche PGP-Schlüssel der Stationen |
 | `Sound` | Klänge |
@@ -110,7 +119,8 @@ Optionen von `paxon`:
 | `--import-reg alt.reg` | importiert sie aus einem Export des Registrierungs-Editors |
 | `--version` | gibt die Version aus |
 
-Zu jeder Einstellungsdatei gehören eigene Zustandsdateien. Mit verschiedenen Einstellungsdateien in getrennten Ordnern kann Paxon
+Zu jeder Einstellungsdatei gehören eigene Begleitdateien, bei `test.toml` also `test.client.toml`, `test.state.toml` und
+`test.client.state.toml`. Mit verschiedenen Einstellungsdateien in getrennten Ordnern kann Paxon
 mehrfach laufen. Unter macOS liegt das Programm in `Paxon.app/Contents/MacOS`.
 
 ## Paxon ohne Fenster {#core}
@@ -137,10 +147,16 @@ grafische Oberfläche gedacht:
 | `--remove-client NAME`, `--clients` | widerruft einen Schlüssel, listet alle auf |
 | `--relay URL` | stellt das Relay ein, über das der Core erreichbar ist; `off` schaltet es ab |
 | `--backup DATEI` | erstellt eine Sicherung; mit `--with-texts` einschließlich der Texte, mit `--with-keys` der Passwörter und Schlüssel |
-| `--restore DATEI` | spielt eine Sicherung ein |
+| `--restore DATEI` | spielt eine Sicherung ein; mit `--with-keys` auch die Schlüssel für andere Rechner und das Relay, nur wenn dieser Rechner den gesicherten ersetzt |
 | `--diagnosis DATEI` | schreibt ein Diagnosepaket |
 | `--install-update VERSION` | installiert unter Linux diese Version oder mit `latest` die neueste |
 | `--version`, `--help` | gibt Version oder Hilfe aus |
+
+`--status` und `--node` nehmen den laufenden Core des Benutzers, sonst den des systemweiten Dienstes, und starten keinen. `--setup-paxnet` und
+`--edit` bearbeiten die Einstellungen des systemweiten Dienstes (macOS: des Benutzers), alle anderen ohne `--system` die des Benutzers.
+`--listen` gilt für diesen Lauf anstelle von `listen` in der Einstellungsdatei, zusammen mit `--install-service` dauerhaft.
+
+Die Linux-Pakete enthalten eine Handbuchseite: `man paxon-core`.
 
 Die Einrichtung eines Rechners ohne grafische Oberfläche beschreiben [Server und Raspberry Pi](page:server) und
 [PaxNet ohne Desktop](page:paxnet-headless).

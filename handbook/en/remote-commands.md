@@ -26,12 +26,12 @@ no effect, so that messages you read do not trigger commands. The type is set in
 | `//name Anna` | `//n` | enters the name in the station database | on |
 | `//echo text` | `//e` | sends the text back | on |
 | `//rtt` | `//rt` | measures the round trip time (RTT) | on |
-| `//mheard` | `//mh` | shows the stations heard last | on |
+| `//mheard` | `//mh` | shows the ten stations heard last | on |
 | `//time` | `//ti` | shows date and time, also in UTC | on |
 | `//uptime` | `//up` | shows the uptime of the program | on |
 | `//ring` | `//ri` | rings at the computer | on |
 | `//version` | `//v` | shows the program version | on |
-| `//comp on` | `//comp` | switches the compression of the connection on, `off` switches it off | on |
+| `//comp on` | `//comp` | switches the [compression](page:remote-commands#compression) of the connection on, `off` switches it off | on |
 | `//sid` | `//sid` | sends the program identification (SID) | on |
 | `//binmode` | `//bin` | shows or selects the binary protocol: `didadit`, `autobin` | on |
 | `//quit` | `//q` | sends the farewell text and disconnects | on |
@@ -43,6 +43,11 @@ no effect, so that messages you read do not trigger commands. The type is set in
 | `//delete file` | `//del` | deletes a file, only after `//sys` | off |
 | `//cstatus` | `//cs` | shows the current connections | off |
 | `//activity` | `//ac` | shows the time since the last input | off |
+
+## Compression {#compression}
+
+With `//comp on` you, too, can ask the remote station to compress every I frame from then on; Paxon then compresses its own as well.
+`//comp off` ends it. The method is that of TNT and LinPac and saves about a third with text.
 
 ## Permissions {#allow}
 

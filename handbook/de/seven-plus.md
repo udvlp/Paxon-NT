@@ -9,8 +9,8 @@ Teile tragen die Endungen `.p01`, `.p02` und so weiter, eine ungeteilte Datei `.
 Paxon speichert die Teile im Empfangsordner und meldet, welche noch fehlen. Mit dem letzten dekodiert es die Datei, meldet
 »7Plus-Datei dekodiert« und löscht die Teile.
 
-Beides ist unter **Extras › Einstellungen › Dateien** abschaltbar: **Teile automatisch zusammensetzen** und
-**Teile danach löschen**.
+Beides ist unter **Extras › Einstellungen › Dateien** abschaltbar: **Teile automatisch zusammensetzen** und **Teile danach löschen**
+(`decode_7plus` und `delete_7plus_parts` unter `[files]` in `paxon.toml`).
 
 ## Fehlerkorrektur {#damaged}
 
@@ -21,7 +21,7 @@ schreibt es einen *Fehlerbericht* (`.err`):
 2. Er erzeugt daraus eine *Korrekturdatei* (`.cor`) mit den fehlenden Zeilen.
 3. Lies die Korrekturdatei. Paxon ergänzt die Zeilen und dekodiert die Datei.
 
-Die Teile müssen bis dahin im Empfangsordner bleiben.
+Die Teile müssen bis dahin im Empfangsordner bleiben. Fehlerbericht und Korrekturdatei entsprechen denen von 7PLUS 2.25.
 
 ## Senden {#send}
 

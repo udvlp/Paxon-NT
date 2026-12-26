@@ -40,6 +40,8 @@ Arch Linux:
 sudo pacman -U paxon-*.pkg.tar.zst
 ```
 
+Sound goes through ALSA. The file dialogs need xdg-desktop-portal or zenity, updates from the window `pkexec` (polkit).
+
 For serial ports your user must be in the group `dialout` (Arch Linux: `uucp`). The change takes effect at the next login:
 
 ```
@@ -49,7 +51,8 @@ sudo usermod -aG dialout $USER
 ## Linux, AppImage {#appimage}
 
 Make the file executable with `chmod +x Paxon-*.AppImage` and start it. The menu entry is created at the first start; if the file is
-moved, Paxon adjusts it at the next start.
+moved, Paxon adjusts it at the next start. It is in `~/.local/share/applications/paxon.desktop`, the icon in `~/.local/share/icons/hicolor`.
+If Paxon is installed as a package or there is a `paxon.desktop` of your own already, Paxon writes nothing.
 
 ## macOS {#macos}
 

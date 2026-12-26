@@ -50,4 +50,5 @@ User and password are transmitted unencrypted. Use them in trusted networks only
 :   Another program answers at the port, often the KISS server on 8001.
 
 The device does not become ready
-:   Check that the program is running and its AGWPE server is enabled. On another computer the firewall has to admit the port.
+:   Paxon tries again every 5 seconds, the status names the reason. Check that the program is running and its AGWPE server is enabled. On
+    another computer the firewall has to admit the port.

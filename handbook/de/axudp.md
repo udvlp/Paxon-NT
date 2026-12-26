@@ -53,7 +53,7 @@ Absenderadresse.
 | Einstellung | Bedeutung |
 |---|---|
 | **UDP-Port der Gegenstation** | Zielport |
-| **Lokaler UDP-Port** | Empfangsport, bei der Gegenstation als Zielport einzutragen |
+| **Lokaler UDP-Port** | Empfangsport, bei der Gegenstation als Zielport einzutragen; unter 1024 (etwa 93) ist unter Linux eine [Berechtigung](page:ipkiss#rights) nötig |
 | **Keepalive-Intervall in Sekunden (0 = aus)** | Abstand der leeren Datagramme zum Offenhalten der NAT-Zuordnung |
 
 ## Fehlersuche {#trouble}

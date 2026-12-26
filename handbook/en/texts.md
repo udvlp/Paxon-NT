@@ -5,13 +5,13 @@
 | Text | Sent |
 |---|---|
 | **Connect text** | after an incoming connection is up |
-| **Connect text (away)** | in its place while Paxon runs in the background without a window |
+| **Connect text (away)** | in its place while neither a window nor Paxon Remote is connected to Paxon; empty: **Connect text** |
 | **Quit text (//Q)** | upon `//quit` |
 | **Information about your station (//I)** | upon `//info`: usually location, equipment and antenna |
 | **News (//NE)** | upon `//news` |
 | »Text macro 1« to »Text macro 10« | at a [key press](page:reading-writing#macros) |
 
-Empty texts are not sent; `//info` and `//news` are then answered with a note saying so.
+Other empty texts are not sent; `//info` and `//news` are then answered with a note saying so.
 
 ## Placeholders {#placeholders}
 

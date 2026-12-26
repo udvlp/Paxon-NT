@@ -46,7 +46,10 @@ its data folder:
 | Windows | `%ProgramData%\Paxon NT` | the user who set up the service |
 
 On Linux and macOS Paxon adds your account to the group; this takes effect after logging in again. With the service, the folder for
-received files and the folder of the remote commands are in the data folder too.
+received files (`received`) and the folder of the remote commands are in the data folder too.
+
+A window with the default settings file then works with the running service instead of starting a core of its own. On Windows the service is
+called `PaxonCore`, runs under `LocalService` and gets the firewall rule »Paxon NT Core« for private and domain networks.
 
 ::: warning
 On macOS a service of the computer has no access to the microphone. With the [soundmodem](page:soundmodem),
@@ -76,8 +79,8 @@ that has been set up starts again with the next login or the next start of the c
 :   The account does not belong to the group of the service, or you have not logged in again since it was added.
 
 The service does not start
-:   The cause is in `paxon-core.log` in the data folder, on Linux also in `journalctl -u paxon-core`, on Windows in the Event Viewer under the
-    source `PaxonCore`.
+:   The cause is in `paxon-core.log` in the data folder, on Linux also in `journalctl -u paxon-core`, on macOS in the system log, on Windows
+    in the Event Viewer under the source `PaxonCore`. Refused connections are there as well.
 
 The serial port is not accessible to the service
 :   On Linux the account `paxon` must belong to the group of the device, usually `dialout`: `sudo usermod -aG dialout paxon`, then

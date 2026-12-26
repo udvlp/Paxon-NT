@@ -47,8 +47,8 @@ The content is below the header in green. Received frames are blue, sent ones re
 Frequent `REJ` and I frames sent repeatedly with the same N(S) point to transmission errors or collisions. If a `SABM` remains
 unanswered, the remote station does not receive you, or you do not receive its answer.
 
-Frames with a layer 3 other than text are labelled at the end, with `NET/ROM`, `FLEXNET` or `IP` for example. APRS frames are displayed
-decoded: position, weather, messages.
+Frames with a layer 3 other than text are labelled at the end, with `NET/ROM`, `FLEXNET` or `IP` for example. What NET/ROM and FlexNet
+nodes tell each other is displayed as readable lines, [APRS frames](page:beacon-aprs#others) are decoded.
 
 ## Filters {#filter}
 
@@ -66,7 +66,7 @@ An active filter is shown in the status bar of the monitor.
 
 ## Recording {#record}
 
-**File › Record monitor** writes all frames, unfiltered and with timestamps, to a file for [Wireshark](https://www.wireshark.org/). The
+**File › Record monitor** writes all frames, unfiltered and with timestamps, to a file (pcapng) for [Wireshark](https://www.wireshark.org/). The
 same command ends the recording.
 
 **File › Save** saves the displayed text while the monitor is selected.

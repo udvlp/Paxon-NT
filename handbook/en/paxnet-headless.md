@@ -7,8 +7,9 @@ Without a graphical desktop PaxNet runs in the program `paxon-core` as a service
 sudo paxon-core --setup-paxnet
 ```
 
-The command asks for callsign and SSIDs, ports, neighbours, texts, sysop password and access for other computers. Enter takes the default in
-brackets. Only at the end are the settings written and the service restarted. Running it again changes the existing settings.
+The command asks in German or English for callsign and SSIDs, ports, neighbours, texts, sysop password and access for other computers. Enter
+takes the default in brackets. Only at the end are the settings written and the service restarted. Running it again changes the existing
+settings.
 
 Alternatively set up the node from the laptop under **Tools › PaxNet**.
 
@@ -58,6 +59,8 @@ The service gets rights with `sudo systemctl edit paxon-core.service`:
 CapabilityBoundingSet=CAP_NET_RAW
 AmbientCapabilities=CAP_NET_RAW
 ```
+
+Then restart it with `sudo systemctl restart paxon-core.service`.
 
 ## State {#status}
 

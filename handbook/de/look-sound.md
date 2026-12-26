@@ -36,8 +36,11 @@ Abweichende Klänge je Station stehen in der [Stationsdatenbank](page:stations#o
 
 ## Benachrichtigungen {#notifications}
 
-**Wenn Paxon nicht vorn ist** auf derselben Seite schaltet je Ereignis eine Benachrichtigung des Betriebssystems ein. Vorgegeben
-ist sie bei ankommenden Verbindungen und bei `//ring`.
+**Wenn Paxon nicht vorn ist** auf derselben Seite schaltet je Ereignis eine Benachrichtigung des Betriebssystems ein:
+Verbindungen, Trennungen, Verbindungsfehler, `//ring`, empfangener Text und Dateiübertragungen. Vorgegeben ist sie bei ankommenden
+Verbindungen und bei `//ring`. Ein Klick darauf zeigt den Kanal.
+
+Unter Linux ist der Benachrichtigungsdienst des Desktops nötig; macOS fragt einmal, ob Paxon Mitteilungen anzeigen darf.
 
 Es erscheint keine Benachrichtigung
 :   Prüfe in den Systemeinstellungen die Berechtigung für Paxon und den Modus »Nicht stören«.

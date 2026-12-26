@@ -25,8 +25,11 @@ The implementation is based on recordings and has not been tried with a real TNC
 4. Enter the **Ring port**. The radio ports are numbered from 0 in the order of the ring.
 5. For every further radio port, add a device on the same serial port and click **Apply**.
 
-TNCs by SCS have to be switched over first: on the page **KISS mode**, choose the **Template** and click **Fill in**. TNCs with TRKISS do
-not need that.
+TNCs by SCS have to be switched over first: on the page **KISS mode**, choose the **Template** and click **Fill in**, for one of the
+devices of the ring only. Paxon sends the lines while the ring does not answer; the device closed last leaves the mode again. TNCs with
+TRKISS do not need that.
+
+The status names version and baud rate of the modem as soon as the TNCs report them.
 
 ## Settings {#settings}
 

@@ -1,5 +1,27 @@
 Meldungen und häufige Fehlerbilder mit ihren Ursachen. Gerätespezifisches steht am Ende der jeweiligen Geräteseite.
 
+## Programmstart {#start}
+
+»Paxon kann nicht starten (…)«
+:   In der Klammer steht die Ursache. **Protokoll öffnen** zeigt die Meldungen davor, **Erneut versuchen** startet noch einmal. Hilft
+    beides nicht, erstelle ein [Diagnosepaket](page:backup#diagnosis) und [melde den Fehler](page:help#report).
+
+»Die Installation von Paxon ist unvollständig: … fehlt.«
+:   Zum Fenster gehört ein zweites Programm im selben Ordner. Es wurde nicht mit entpackt oder verschoben, oder ein Virenscanner hat es
+    entfernt. [Installiere](page:install) Paxon erneut.
+
+»Der Datenordner … ist schon in Gebrauch«
+:   Ein anderes Paxon benutzt denselben Ordner, etwa in der Sitzung eines anderen Benutzers oder mit einer zweiten Einstellungsdatei im
+    selben Ordner. Beende es, oder leg die zweite [Einstellungsdatei](page:reference#command-line) in einen eigenen Ordner.
+
+»Auf diesem Rechner läuft Paxon schon in einer neueren Version«
+:   Auf dem Rechner sind zwei Versionen installiert, zum Beispiel ein altes AppImage neben einem Paket. Starte die neuere oder
+    [aktualisiere](page:updates) die ältere.
+
+Paxon startet ohne deine Einstellungen
+:   Die Einstellungsdatei war nicht lesbar. Paxon hat sie als `paxon.toml.broken` beiseitegelegt und beginnt mit den Vorgaben. Spiel eine
+    [Sicherung](page:backup#restore) ein, oder berichtige die Datei und benenne sie bei beendetem Paxon zurück.
+
 ## Verbindungsaufbau {#connecting}
 
 **Verbinde...** ohne Ergebnis
@@ -36,7 +58,7 @@ Die Ursache steht unter **Extras › Einstellungen › Geräte** in der Spalte *
 :   Prüfe Versorgung, Kabel, Baudrate und ob die Geräteart zur Firmware des TNC passt.
 
 »… von einem anderen Gerät mit anderen Einstellungen belegt«
-:   Zwei Geräte benutzen dieselbe Schnittstelle mit verschiedener Baudrate.
+:   Zwei Geräte benutzen dieselbe Schnittstelle mit verschiedener Baudrate oder unterschiedlichem RTS/CTS-Handshake.
 
 »Audiogerät … nicht gefunden«
 :   Die Soundkarte fehlt oder hat einen anderen Namen, siehe [Soundmodem](page:soundmodem#trouble).
@@ -69,6 +91,11 @@ Der Monitor bleibt leer
 Eine Datei wird nicht empfangen
 :   Siehe [Dateien empfangen](page:receive-files#trouble).
 
+Das Fenster ist unter Linux zu klein oder zu groß
+:   Unter Wayland gilt die Skalierung des Bildschirms, unter X11 die Schriftauflösung `Xft.dpi` des Desktops (120 sind 125 %, 192 sind
+    200 %), ohne sie 100 %. Die Umgebungsvariable `WINIT_X11_SCALE_FACTOR` legt den Faktor fest, zum Beispiel `2`; mit `randr` folgt er der
+    Größe des Bildschirms. `paxon.log` nennt Faktor und Herkunft.
+
 ## Allgemeine Fragen {#questions}
 
 Parallelbetrieb mit Paxon 3
@@ -82,7 +109,8 @@ Lizenz
 :   Der Prozess, der Geräte und Verbindungen bedient. Er startet und endet mit dem Programm.
 
 Datenübertragung ins Internet
-:   Nur über Geräte wie [AXUDP](page:axudp) und, nach Zustimmung, bei der Suche nach [neuen Versionen](page:updates).
+:   Nur über Geräte wie [AXUDP](page:axudp), bei der Suche nach [neuen Versionen](page:updates#automatic) und, falls eingerichtet, zu einem
+    [Paxon auf einem anderen Rechner](page:remote-overview). Das Handbuch öffnet dein Browser.
 
 Mobilgeräte
 :   Die App Paxon Remote bedient ein Paxon auf einem anderen Rechner.
