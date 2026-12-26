@@ -58,14 +58,106 @@ jobs:
             echo "display=$PAXON_DISPLAY"
           } >> "$GITHUB_OUTPUT"
 
+  # The CI run of the push to main counts for the same commit: `main` is pushed just before the
+  # tag, and this waits for that run instead of testing everything twice. Without one, or if a
+  # newer push has cancelled it, `checks` runs here; one that has failed ends the release.
+  tested:
+    name: CI of main
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      actions: read
+    outputs:
+      missing: ${{ steps.ci.outputs.missing }}
+    steps:
+      - id: ci
+        name: Wait for the CI run of this commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs"
+          # (GitHub may need a moment to start the run of a push)
+          for _ in 1 2 3 4 5 6; do
+            run=$(gh api "$runs?head_sha=$GITHUB_SHA&branch=main&event=push" --jq '.workflow_runs[0].id // empty') || run=
+            if [ -n "$run" ]; then break; fi
+            sleep 10
+          done
+          if [ -z "$run" ]; then
+            echo "No CI run of main for $GITHUB_SHA: the checks run here."
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "CI run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          while :; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.status + " " + (.conclusion // "")') || state=
+            case "$state" in
+              "completed success") echo "missing=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              "completed cancelled")
+                echo "The CI run was cancelled: the checks run here."
+                echo "missing=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+              completed*) echo "::error::The CI run of main ended with: ${state#completed }"; exit 1 ;;
+            esac
+            sleep 20
+          done
+
   checks:
     name: Checks
+    needs: [tested]
+    if: needs.tested.outputs.missing == 'true'
     uses: ./.github/workflows/ci.yml
 
-  # The builds start beside the checks instead of after them; `publish` waits for both.
+  # The programs are compiled in jobs of their own, beside each other and the checks, and without
+  # the signing secrets; `build-windows` and `build-macos` pack and sign what these hand over.
+  compile-windows:
+    name: Build (Windows ${{ matrix.name }})
+    needs: [version]
+    strategy:
+      matrix:
+        include:
+          # paxon.exe and paxon-core.exe (x64) and the FlexNet helper paxon-flexnet.exe (i686, for
+          # the 32-bit flxapi32.dll), where packaging/windows/build.ps1 looks for them.
+          - name: x64
+            target: target/dist
+            helper: target/i686-pc-windows-msvc/dist
+            build: |
+              cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              cargo build --profile dist --locked -p flexnet-helper --target i686-pc-windows-msvc
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Windows 7 (32 bit): i686 with YY-Thunks and VC-LTL5.
+          - name: 7-x86
+            build: packaging/windows/win7.ps1 -OnlyBuild
+            target: target/win7/i686-pc-windows-msvc/dist
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - name: Build
+        run: ${{ matrix.build }}
+      # As a tar file, which keeps their folders below target/.
+      - name: Hand the programs over
+        env:
+          DIST: ${{ matrix.target }}
+          HELPER: ${{ matrix.helper || matrix.target }}
+        run: |
+          tar -cf "programs-windows-${{ matrix.name }}.tar" "$env:DIST/paxon.exe" "$env:DIST/paxon-core.exe" "$env:DIST/paxon_nt.dll" "$env:HELPER/paxon-flexnet.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-Windows-${{ matrix.name }}
+          path: programs-*.tar
+          if-no-files-found: error
+          retention-days: 1
+
   build-windows:
     name: Package (Windows x64, Windows 7 x86)
-    needs: [version]
+    needs: [version, compile-windows]
     runs-on: windows-latest
     # Holds the Certum code-signing secrets: CERTUM_EMAIL, the SimplySign account, and
     # CERTUM_OTPAUTH, the otpauth://totp/… line of the SimplySign activation QR code, which gives
@@ -73,8 +165,7 @@ jobs:
     environment: release
     env:
       RELEASE: ${{ needs.version.outputs.release }}
-      # Whether the secrets are there; the secrets themselves reach only the login step, not the
-      # build scripts of the dependencies.
+      # Whether the secrets are there; the secrets themselves reach only the login step.
       SIGN: ${{ secrets.CERTUM_EMAIL != '' && secrets.CERTUM_OTPAUTH != '' }}
     defaults:
       run:
@@ -86,19 +177,17 @@ jobs:
           echo "::error::The release environment lacks CERTUM_EMAIL or CERTUM_OTPAUTH"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # The programs of `compile-windows`, into target/.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          toolchain: stable
-          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
-
-      # paxon.exe and paxon-core.exe (x64) and the FlexNet helper paxon-flexnet.exe (i686, for
-      # the 32-bit flxapi32.dll), where packaging/windows/build.ps1 looks for them.
-      - name: Build
+          pattern: programs-Windows-*
+          merge-multiple: true
+      - name: Unpack the programs
         run: |
-          cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cargo build --profile dist --locked -p flexnet-helper --target i686-pc-windows-msvc
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($f in 'programs-windows-x64.tar', 'programs-windows-7-x86.tar') {
+            tar -xf $f
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
 
       - name: Install NSIS
         run: |
@@ -129,15 +218,15 @@ jobs:
           }
           packaging/windows/build.ps1 -NoBuild
 
-      # Installer and zip for Windows 7 (32 bit): built for i686 with YY-Thunks and VC-LTL5,
-      # signed like the others (packaging/windows/win7.ps1).
+      # Installer and zip for Windows 7 (32 bit), signed like the others
+      # (packaging/windows/win7.ps1).
       - name: Package for Windows 7
         run: |
           if ($env:SIGN -eq 'true') {
             $env:SIGN_THUMBPRINT = $env:CODESIGN_THUMBPRINT
             $env:SIGNTOOL = $env:CODESIGN_SIGNTOOL
           }
-          packaging/windows/win7.ps1
+          packaging/windows/win7.ps1 -NoBuild
 
       # Ends the SimplySign session, also when a step before failed.
       - name: Log out of Certum SimplySign
@@ -276,9 +365,38 @@ jobs:
             out/*.zip
           if-no-files-found: error
 
+  # See `compile-windows`.
+  compile-macos:
+    name: Build (macOS ${{ matrix.arch }})
+    needs: [version]
+    strategy:
+      matrix:
+        arch: [aarch64, x86_64]
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      TARGET: ${{ matrix.arch }}-apple-darwin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.arch }}-apple-darwin
+      - name: Build
+        run: cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared --target "$TARGET"
+      # As a tar file, which keeps their folder and mode.
+      - name: Hand the programs over
+        run: tar -cf "programs-macos-$TARGET.tar" "target/$TARGET/dist/"{paxon,paxon-core,libpaxon_nt.dylib}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: programs-macOS-${{ matrix.arch }}
+          path: programs-*.tar
+          if-no-files-found: error
+          retention-days: 1
+
   build-macos:
     name: Package (macOS universal)
-    needs: [version]
+    needs: [version, compile-macos]
     runs-on: macos-latest
     # Holds the Apple secrets: MACOS_CERTIFICATE, the Developer ID Application certificate with
     # its key as a base64 .p12, and MACOS_CERTIFICATE_PASSWORD; APPLE_API_KEY (the text of the
@@ -287,7 +405,6 @@ jobs:
     environment: release
     env:
       RELEASE: ${{ needs.version.outputs.release }}
-      MACOSX_DEPLOYMENT_TARGET: "11.0"
       # See `build-windows`.
       SIGN: >-
         ${{ secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_CERTIFICATE_PASSWORD != ''
@@ -300,16 +417,16 @@ jobs:
           echo "::error::The release environment lacks the MACOS_* or APPLE_* secrets"
           exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+      # Both architectures of `compile-macos`, into target/; packaging/macos/build.sh joins them
+      # with lipo.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          toolchain: stable
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      # Both architectures; packaging/macos/build.sh joins them with lipo.
-      - name: Build
+          pattern: programs-macOS-*
+          merge-multiple: true
+      - name: Unpack the programs
         run: |
-          for target in aarch64-apple-darwin x86_64-apple-darwin; do
-            cargo build --profile dist --locked -p paxon -p paxon-core -p paxon-shared --features paxon/shared,paxon-core/shared --target "$target"
+          for arch in aarch64 x86_64; do
+            tar -xf "programs-macos-$arch-apple-darwin.tar"
           done
 
       # Into a keychain of its own, which the runner throws away with the job.
@@ -687,9 +804,28 @@ jobs:
 
   publish:
     name: Draft release
-    if: github.ref_type == 'tag'
+    # Each result named, since `checks` is skipped when the CI run of main counts, which without
+    # this would skip the release as well.
+    if: >-
+      !cancelled() && github.ref_type == 'tag'
+      && needs.version.result == 'success'
+      && needs.tested.result == 'success'
+      && (needs.checks.result == 'success'
+      || needs.checks.result == 'skipped' && needs.tested.outputs.missing == 'false')
+      && needs.build-windows.result == 'success'
+      && needs.build-macos.result == 'success'
+      && needs.build-linux.result == 'success'
+      && needs.build-linux-i686.result == 'success'
+      && needs.build-linux-armv7.result == 'success'
     needs:
-      [version, checks, build-windows, build-macos, build-linux, build-linux-i686, build-linux-armv7]
+      - version
+      - tested
+      - checks
+      - build-windows
+      - build-macos
+      - build-linux
+      - build-linux-i686
+      - build-linux-armv7
     runs-on: ubuntu-latest
     permissions:
       contents: write

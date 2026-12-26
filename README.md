@@ -727,7 +727,8 @@ its architecture), tar.gz and the .debs for i686 (cross-built on x64 Ubuntu 22.0
 `relay-v<version>`).
 `.github/workflows/arch.yml` builds the PKGBUILD from the checkout in an Arch container when the
 packaging or the dependencies change. Pushing a tag `vVERSION.BUILD`
-(the version in `Cargo.toml`, now `v4.0.4057`) runs the checks, signs (Certum
+(the version in `Cargo.toml`, now `v4.0.4057`) waits for the CI run of the same commit on `main`
+(without one it runs the checks itself), signs (Certum
 SimplySign on Windows, Developer ID and notarization on macOS) and creates a draft release with
 the packages, `SHA256SUMS.txt` (every file listed in it attested with its build provenance,
 `gh attestation verify <file> --repo udvlp/Paxon-NT`) and the notes from

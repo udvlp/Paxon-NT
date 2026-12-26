@@ -775,7 +775,8 @@ gestartet): 27 Dateien und `SHA256SUMS.txt`. Das Relay erscheint getrennt davon 
 `.github/workflows/relay.yml` (Tags `relay-v<Version>`).
 `.github/workflows/arch.yml` baut das PKGBUILD aus dem Checkout in einem Arch-Container, wenn
 sich die Paketierung oder die Abhängigkeiten ändern. Das Pushen eines Tags `vVERSION.BUILD`
-(die Version in `Cargo.toml`, derzeit `v4.0.4057`) führt die Prüfungen aus, signiert (Certum
+(die Version in `Cargo.toml`, derzeit `v4.0.4057`) wartet auf den CI-Lauf desselben Commits auf
+`main` (ohne einen führt es die Prüfungen selbst aus), signiert (Certum
 SimplySign unter Windows, Developer ID und Notarisierung unter macOS) und legt einen
 Release-Entwurf mit den Paketen, `SHA256SUMS.txt` (jede darin genannte Datei mit ihrer
 Build-Herkunft beglaubigt, `gh attestation verify <datei> --repo udvlp/Paxon-NT`) und den
