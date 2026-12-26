@@ -783,6 +783,8 @@ fn beacon_dialog(fonts: &Fonts, scale: Scale) -> Picture {
     use crate::forms::beacon::id as beacon;
     let mut r = program(fonts);
     r.menu(main_win::BEACON_ITEM);
+    let l = r.form(crate::forms::beacons::id::FORM);
+    r.click(l, crate::forms::beacons::id::NEW);
     let d = r.form(beacon::FORM);
     r.click(d, beacon::APRS_MODE);
     typed(&mut r, d, beacon::PLACE, "50.1100 8.6800");

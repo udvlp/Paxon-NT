@@ -59,6 +59,14 @@ fn select(r: &mut Rig, d: FormId, i: usize) {
     r.event(d, AppEvent::Control(Event::Change(list::LIST.into())));
 }
 
+/// Connection › Beacon and New: the list and the dialog for a new beacon.
+fn new_beacon(r: &mut Rig) -> (FormId, FormId) {
+    r.menu(main_win::BEACON_ITEM);
+    let l = r.form(list::FORM);
+    r.click(l, list::NEW);
+    (l, r.form(beacon::FORM))
+}
+
 /// An APRS position: the place as locator or coordinates, symbol and comment make the text; the
 /// dialog finds them again in a beacon that repeats, also in one of another window.
 #[test]
@@ -67,8 +75,7 @@ fn an_aprs_position_is_a_beacon() {
     let mut r = Rig::new(&fonts);
     r.app.model.ports.states.insert(PortId(98), ready("Eins", "TEST98"));
 
-    r.menu(main_win::BEACON_ITEM);
-    let d = r.form(beacon::FORM);
+    let (l, d) = new_beacon(&mut r);
     change(&mut r, d, beacon::MY_CALL, "DG1FAZ-1");
     assert_eq!(controls::combo_text(r.root(d), beacon::DESTINATION), "BEACON");
     r.click(d, beacon::APRS_MODE);
@@ -99,6 +106,7 @@ fn an_aprs_position_is_a_beacon() {
     assert_eq!(b.destination, "APRS WIDE2-1");
     assert_eq!(b.text, "!4903.50NI00812.10E&Gruesse aus der Pfalz");
     assert_eq!((b.minutes, b.restart), (10, false));
+    r.press(l, list::CLOSE);
 
     // the one running again as it was typed in
     let edit = |r: &mut Rig, b: &BeaconSettings| {
@@ -141,8 +149,8 @@ fn an_aprs_position_is_a_beacon() {
     assert_eq!(sent(&r), [Command::PutBeacon { id: 4, beacon: other }]);
 }
 
-/// Without a beacon the menu opens the dialog for one; while some repeat it opens their list,
-/// and the menu bar has their mark, also in a window that comes later.
+/// The menu opens the list, also without a beacon, and New the dialog for one; while some repeat
+/// the menu bar has their mark, also in a window that comes later.
 #[test]
 fn beacons_are_started_and_ended() {
     let fonts = crate::resources::fonts();
@@ -153,6 +161,13 @@ fn beacons_are_started_and_ended() {
     assert!(!mark(&mut r).visible);
 
     r.menu(main_win::BEACON_ITEM);
+    let first = r.form(list::FORM);
+    assert!(r.h.find(beacon::FORM).is_none());
+    shot(&mut r, first, "beacons-empty.png");
+    assert!(r.root(first).find_list(list::LIST).unwrap().rows.is_empty());
+    let buttons = [list::NEW, list::EDIT, list::DELETE].map(|n| enabled_of(&mut r, first, n));
+    assert_eq!(buttons, [true, false, false]);
+    r.click(first, list::NEW);
     let d = r.form(beacon::FORM);
     let enabled = |r: &mut Rig, n: &str| r.root(d).find(n).unwrap().enabled;
     assert!(!enabled(&mut r, beacon::SEND));
@@ -198,8 +213,12 @@ fn beacons_are_started_and_ended() {
     };
     assert_eq!(sent(&r), [Command::PutBeacon { id: 0, beacon: b.clone() }]);
 
-    // it has gone out
+    // it has gone out, and is the one selected in the list
     r.core(CoreEvent::Beacons { beacons: vec![info(1, &b)] });
+    let lv = r.root(first).find_list(list::LIST).unwrap();
+    assert_eq!((lv.rows.len(), widgets::lists::selected_row(lv)), (1, Some(0)));
+    assert!(enabled_of(&mut r, first, list::EDIT) && enabled_of(&mut r, first, list::DELETE));
+    r.press(first, list::CLOSE);
     assert!(r.root(main).find_item(main_win::BEACON_ITEM).unwrap().checked);
     let m = mark(&mut r);
     assert!(m.visible && m.hint.starts_with("Bake an BEACON DB0ABC alle 1 min"), "{m:?}");
@@ -260,18 +279,18 @@ fn beacons_are_started_and_ended() {
     r.press(l, list::CLOSE);
 
     // the last one is offered again; once
-    r.menu(main_win::BEACON_ITEM);
-    let d = r.form(beacon::FORM);
+    let (l, d) = new_beacon(&mut r);
     ui::set_checked(r.root(d), beacon::REPEAT, false);
     r.event(d, AppEvent::Control(Event::Click(beacon::REPEAT.into())));
     r.click(d, beacon::SEND);
     assert_eq!(sent(&r), [Command::SendBeacon { beacon: b }]);
     assert_eq!(r.app.config.run.history.beacon.minutes, 1);
+    r.press(l, list::CLOSE);
 
     // an older core sends none
     r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
     r.menu(main_win::BEACON_ITEM);
-    assert!(r.h.find(beacon::FORM).is_none());
+    assert!(r.h.find(list::FORM).is_none());
 }
 
 fn enabled_of(r: &mut Rig, d: FormId, n: &str) -> bool {
@@ -290,8 +309,7 @@ fn a_beacon_of_paxnet() {
     let node = NodeSettings { call: "DB0NOD".into(), ports_off, ..NodeSettings::default() };
     r.app.config.devices.push(config::Device::new(DeviceKind::Node(node)));
     r.app.config.my_calls = vec![config::MyCall { call: "DG1FAZ".into(), ..Default::default() }];
-    r.menu(main_win::BEACON_ITEM);
-    let d = r.form(beacon::FORM);
+    let (l, d) = new_beacon(&mut r);
     let channels = |r: &mut Rig| controls::items(r.root(d), beacon::CHANNEL);
     assert_eq!(channels(&mut r), ["Eins", "Zwei", "Alle Kanäle"]);
     let calls = controls::items(r.root(d), beacon::MY_CALL);
@@ -304,6 +322,7 @@ fn a_beacon_of_paxnet() {
     let [Command::PutBeacon { id: 0, beacon: b }] = &sent(&r)[..] else { panic!("a new one") };
     let b = b.clone();
     assert_eq!((&b.call[..], &b.channel[..]), ("", "TEST99"));
+    r.press(l, list::CLOSE);
 
     r.core(CoreEvent::Beacons { beacons: vec![info(1, &b)] });
     assert!(mark(&mut r).visible);
@@ -327,8 +346,7 @@ fn a_core_with_one_beacon() {
     let mut r = Rig::new(&fonts);
     r.core.one_beacon.store(true, std::sync::atomic::Ordering::SeqCst);
     r.app.model.ports.states.insert(PortId(98), ready("Eins", "TEST98"));
-    r.menu(main_win::BEACON_ITEM);
-    let d = r.form(beacon::FORM);
+    let (l, d) = new_beacon(&mut r);
     assert_eq!(controls::items(r.root(d), beacon::CHANNEL), ["Eins"]);
     change(&mut r, d, beacon::MY_CALL, "DG1FAZ");
     change(&mut r, d, beacon::TEXT, "%(../x) %T");
@@ -347,8 +365,6 @@ fn a_core_with_one_beacon() {
     let state = paxcore::BeaconState { beacon: b, next: 600, waiting: false, sent: 1 };
     r.core(CoreEvent::Beacon { state: Some(state) });
     assert!(mark(&mut r).visible);
-    r.menu(main_win::BEACON_ITEM);
-    let l = r.form(list::FORM);
     r.click(l, list::DELETE);
     assert_eq!(sent(&r), [Command::Beacon { beacon: None }]);
     r.core(CoreEvent::Beacon { state: None });

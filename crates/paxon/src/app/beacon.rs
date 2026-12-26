@@ -1,7 +1,7 @@
-//! Connection › Beacon: the dialog that sends a beacon, once or again and again, or, while there
-//! are some that repeat, first the list of them, to change them, switch them off and delete them
-//! ([`paxcore::Command::PutBeacon`]); and the mark in the menu bar while one repeats. One sent
-//! under the callsign of PaxNet belongs to it (its settings name no callsign).
+//! Connection › Beacon: the list of the beacons that repeat, to change them, switch them off and
+//! delete them ([`paxcore::Command::PutBeacon`]); from it the dialog that sends a beacon, once or
+//! again and again; and the mark in the menu bar while one repeats. One sent under the callsign
+//! of PaxNet belongs to it (its settings name no callsign).
 //!
 //! A core of before knows one beacon, without variables, and does not keep it
 //! ([`paxcore::CoreLink::keeps_beacons`]): it is a list of one here.
@@ -416,22 +416,15 @@ impl Dialog for BeaconList {
 }
 
 impl App {
-    /// Connection › Beacon: the list, or without any beacon the dialog for a new one.
+    /// Connection › Beacon: the list, also without any beacon.
     pub(super) fn open_beacon(&mut self, forms: &Forms, cx: &mut Context) {
         if !self.core.sends_beacon() {
             self.ui.add_report(i18n::channel::BEACON_OLD_CORE.text().to_string());
             (self.wake)();
             return;
         }
-        if self.ui.beacons.is_empty() {
-            return self.open_beacon_dialog(forms, cx, None);
-        }
         let Ok(mut root) = forms.live_form(list::FORM, None, cx.fonts()) else { return };
         self.show_beacons(&mut root);
-        if let Some(l) = root.find_list_mut(list::LIST) {
-            select_row(l, Some(0));
-        }
-        check_list(self, &mut root);
         self.dialogs.show_modal(cx, root, BeaconList);
     }
 
@@ -601,13 +594,13 @@ impl App {
         }
     }
 
-    /// The beacons in the open list; the one selected stays it.
+    /// The beacons in the open list; the one selected stays it, in an empty one the first gets it.
     fn show_beacons(&self, root: &mut Control) {
         let channels = self.beacon_channels();
         let call = self.node_call().unwrap_or_else(|| "PaxNet".into());
         let rows = self.ui.beacons.iter().map(|b| b.row(&call, &channels)).collect();
         if let Some(l) = root.find_list_mut(list::LIST) {
-            let row = selected_row(l);
+            let row = selected_row(l).or(l.rows.is_empty().then_some(0));
             l.rows = rows;
             let last = l.rows.len().checked_sub(1);
             select_row(l, row.zip(last).map(|(row, last)| row.min(last)));

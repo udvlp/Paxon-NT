@@ -61,10 +61,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Verbindung › Bake sendet einen Text als UI-Paket, auch über Digipeater, einmal oder alle 1 bis
   1440 Minuten, auf Wunsch mit Uhrzeit, Version oder der ersten Zeile einer Datei darin. Als
   APRS-Position nimmt sie einen Locator oder Koordinaten, ein Symbol und einen Kommentar und
-  zeigt, was gesendet wird. Solange Baken wiederholt werden, ist rechts in der Menüzeile ihr
-  Zeichen zu sehen, und Verbindung › Bake öffnet ihre Liste, in der sie ein- und ausgeschaltet
-  und geändert werden. Nach einem Neustart des Cores laufen nur die weiter, für die du es
-  gewählt hast
+  zeigt, was gesendet wird. Baken, die wiederholt werden, stehen in einer Liste, in der sie ein-
+  und ausgeschaltet und geändert werden; solange ist rechts in der Menüzeile ihr Zeichen zu
+  sehen. Nach einem Neustart des Cores laufen nur die weiter, für die du es gewählt hast
 * Andere Programme (neu), etwa für APRS, arbeiten über die Geräte von Paxon, auf demselben Rechner
   oder im lokalen Netz: ein KISS-Server über TCP und ein AGWPE-Server, jeder im Core-Umschalter
   unter „Von anderen Rechnern erreichbar“ eingeschaltet, mit seinem Port und den Funkkanälen, die

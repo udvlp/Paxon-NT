@@ -2,7 +2,7 @@ Baken werden als UI-Frames gesendet, einmalig oder zyklisch, als Text oder APRS-
 
 ## Textbake {#text}
 
-1. Wähle **Verbindung › Bake**.
+1. Wähle **Verbindung › Bake** und in der Liste der Baken **Neu**.
 2. Wähle unter **Kanal** den Funkkanal und darunter das Rufzeichen.
 3. Lass die Art auf **Text** und gib den Text ein.
 4. **Senden** sendet die Bake einmal.
@@ -16,7 +16,7 @@ APRS läuft in Europa überwiegend auf 144,800 MHz mit 1200 Bit/s AFSK.
 
 ![Eine Bake als APRS-Position](scene:beacon)
 
-1. Wähle **APRS-Position**.
+1. Wähle **Verbindung › Bake**, **Neu** und dann **APRS-Position**.
 2. Trag unter **Position** den Locator ein, zum Beispiel `JO40IC`, oder Koordinaten wie `50.1100 8.6800`. Mit dem Locator wird
    nur die Mitte des Feldes gesendet, wenn der genaue Standort nicht veröffentlicht werden soll.
 3. Wähle **Symbol** und **Kommentar**.
@@ -31,8 +31,9 @@ Verwende für APRS eine andere SSID als für Verbindungen.
 
 **Wiederholen alle** legt das Intervall in Minuten fest. Für Feststationen sind 30 Minuten angemessen, für Textbaken eher mehr.
 
-Ein Symbol rechts in der Menüzeile zeigt an, dass Baken aktiv sind. **Verbindung › Bake** öffnet dann die Liste mit letzter und
-nächster Aussendung. Das Kästchen schaltet eine Bake ein und aus; **Neu**, **Ändern** und **Löschen** verwalten die Einträge.
+Ein Symbol rechts in der Menüzeile zeigt an, dass Baken aktiv sind. Die Liste unter **Verbindung › Bake** enthält alle zyklischen
+Baken mit letzter und nächster Aussendung. Das Kästchen schaltet eine Bake ein und aus; **Neu**, **Ändern** und **Löschen**
+verwalten die Einträge.
 
 Baken enden mit dem Programm. **Auch nach einem Neustart senden** setzt sie beim nächsten Start fort; der Sender arbeitet dann
 auch unbeaufsichtigt.

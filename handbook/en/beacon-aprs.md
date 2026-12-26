@@ -2,7 +2,7 @@ Beacons are sent as UI frames, once or periodically, as text or as an APRS posit
 
 ## Text beacon {#text}
 
-1. Choose **Connection › Beacon**.
+1. Choose **Connection › Beacon** and, in the list of beacons, **New**.
 2. Choose the radio channel under **Channel**, and the callsign below it.
 3. Leave the kind at **Text** and enter the text.
 4. **Send** sends the beacon once.
@@ -16,7 +16,7 @@ In Europe, APRS mostly runs on 144.800 MHz with 1200 bit/s AFSK.
 
 ![A beacon as an APRS position](scene:beacon)
 
-1. Choose **APRS position**.
+1. Choose **Connection › Beacon**, **New** and then **APRS position**.
 2. Under **Position**, enter the locator, `JO40IC` for example, or coordinates like `50.1100 8.6800`. With the locator only the centre
    of the square is sent, if the exact location is not to be published.
 3. Choose **Symbol** and **Comment**.
@@ -31,8 +31,8 @@ Use a different SSID for APRS than for connections.
 
 **Repeat every** sets the interval in minutes. For fixed stations 30 minutes are appropriate, for text beacons rather more.
 
-A symbol at the right of the menu bar indicates active beacons. **Connection › Beacon** then opens the list with the last and next
-transmission. The box switches a beacon on and off; **New**, **Edit** and **Delete** manage the entries.
+A symbol at the right of the menu bar indicates active beacons. The list under **Connection › Beacon** contains all periodic beacons
+with their last and next transmission. The box switches a beacon on and off; **New**, **Edit** and **Delete** manage the entries.
 
 Beacons end with the program. **Keep sending after a restart** continues them at the next start; the transmitter then also operates
 unattended.

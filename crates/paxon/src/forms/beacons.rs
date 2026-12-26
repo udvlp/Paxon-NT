@@ -1,5 +1,5 @@
-//! Connection › Beacon while there are beacons that repeat: their list, each switched on or off
-//! with its box (not in Paxon 3).
+//! Connection › Beacon: the list of the beacons that repeat, each switched on or off with its
+//! box (not in Paxon 3).
 
 use super::dsl::{button, cancel, ctl, label, window};
 use i18n::Language;

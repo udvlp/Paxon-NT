@@ -58,9 +58,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
 * Connection › Beacon sends a text as UI frame, also through digipeaters, once or every 1 to
   1440 minutes, with the time, the version or the first line of a file in it if you like. As
   APRS position it takes a locator or coordinates, a symbol and a comment, and shows what goes
-  out. While beacons repeat, their mark is at the right of the menu bar, and Connection › Beacon
-  opens their list, where they are switched on and off and changed. After a new start of the
-  core only those go on for which you have chosen it
+  out. Beacons that repeat are in a list, where they are switched on and off and changed; their
+  mark is at the right of the menu bar meanwhile. After a new start of the core only those go on
+  for which you have chosen it
 * Other programs (new), such as those for APRS, work over Paxon's devices, on the same computer or
   in the local network: a KISS server over TCP and an AGWPE server, each switched on in the core
   switcher's Reachable from other computers with its port and the radio channels it offers. Their
