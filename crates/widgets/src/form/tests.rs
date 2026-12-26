@@ -59,3 +59,20 @@ fn centre_anchors_lose_no_pixels() {
     odd.set_size(100, 60, &fonts);
     assert_eq!(at(&odd), (40, 20));
 }
+
+/// The top line of a group box does not go through a check box that stands on it as its caption.
+#[test]
+fn a_group_ends_its_line_at_a_check_box() {
+    let fonts = Fonts::new(None, &[]);
+    let mut group =
+        Control::new("G", Kind::GroupBox(widget::GroupBox::default()), Rect::new(0, 0, 200, 60));
+    let bare = group.render_as(&fonts, false);
+    let line = (0..20).find(|&y| bare.get(150, y) != bare.get(150, 30)).expect("a line");
+    let check = widget::CheckBox { caption: "i i".into(), ..Default::default() };
+    group.child("C", Kind::CheckBox(check), Rect::new(8, 0, 100, 16), |_| {});
+    let with = group.render_as(&fonts, false);
+    // between box and caption the background, behind the caption the line again
+    assert_eq!(with.get(8 + 14, line), bare.get(150, 30));
+    assert_eq!(with.get(150, line), bare.get(150, line));
+    assert_eq!(with.get(4, line), bare.get(4, line));
+}

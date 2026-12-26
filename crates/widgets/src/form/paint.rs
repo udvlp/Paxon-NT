@@ -179,6 +179,19 @@ impl Control {
         self.rect.h
     }
 
+    /// The frame of a group box ends at a check box or radio button on its top line, which
+    /// stands there as its caption, as it does at a caption of its own.
+    fn clear_behind_captions(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>, fill: Rgb) {
+        for c in self.children.iter().filter(|c| c.visible && c.rect.y <= 0) {
+            if matches!(c.kind, Kind::CheckBox(_) | Kind::RadioButton(_)) {
+                let r = c.paint_rect(fonts);
+                let face = c.scaled_face(fonts);
+                let w = theme::check_width(c.caption(), &face, fonts.scale()).min(r.w);
+                bmp.fill_rect(Rect::new(r.x, r.y, w, r.h), fill);
+            }
+        }
+    }
+
     /// The dotted focus rectangle of a focused control, in its coordinates.
     fn paint_focus(&self, bmp: &mut Bitmap, fonts: &Fonts) {
         let r = Rect::new(0, 0, self.rect.w, self.rect.h);
@@ -216,6 +229,7 @@ impl Control {
                 let fill = if g.inherit_background { bg } else { self.color };
                 bmp.fill_rect(r, fill);
                 theme::groupbox(bmp, r, &g.caption, &face, fg, fill);
+                self.clear_behind_captions(bmp, fonts, fill);
                 fill
             }
             Kind::ColorButton => {

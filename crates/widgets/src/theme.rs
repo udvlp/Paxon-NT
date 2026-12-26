@@ -947,6 +947,11 @@ pub fn tab_focus_rect(a: Rect, tab_height: i32) -> Rect {
     Rect::new(a.x + 3, a.y + 2, a.w - 6, tab_height - 1)
 }
 
+/// The width a check box or radio button takes with its caption, and a little room behind it.
+pub fn check_width(caption: &str, face: &Face, s: Scale) -> i32 {
+    BOX + 4 + scaled_caption_width(caption, face, s) + 2
+}
+
 /// The focus rectangle around the caption of a check box or radio button at `r`.
 pub fn check_focus_rect(r: Rect, s: State, caption: &str, face: &Face) -> Rect {
     let x = if s.left_text { r.x } else { r.x + BOX + 4 };
