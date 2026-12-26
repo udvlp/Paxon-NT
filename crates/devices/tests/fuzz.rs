@@ -1,13 +1,13 @@
 //! Whatever a TNC, the network or a hostmode firmware sends, the decoders take it: random
-//! bytes and nearly valid ones into KISS, 6PACK, SRP, PR430, AGWPE, AXUDP, AXIP and the hostmode readers and text
-//! parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
+//! bytes and nearly valid ones into KISS, 6PACK, SRP, PR430, AGWPE, AXUDP, AXIP, IPKISS and the hostmode readers
+//! and text parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
 //! protocol allows, the pieces the bytes arrive in do not change what is decoded, queues
 //! stay bounded.
 
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
 use devices::hostmode::{latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
-use devices::{agwpe, axip, axudp, fcs, kiss, pr430, sixpack, srp};
+use devices::{agwpe, axip, axudp, fcs, ipkiss, kiss, pr430, sixpack, srp};
 use std::time::{Duration, Instant};
 
 /// xorshift64*.
@@ -419,6 +419,42 @@ fn axip_takes_only_what_follows_an_ip_header() {
         }
     }
     assert!(taken > 0);
+}
+
+/// A packet of a TNC with IPKISS is a report or not, and no frame is taken for one: AX.25
+/// addresses and the short headers of FlexNet, with and without FCS.
+#[test]
+fn ipkiss_takes_any_packet_and_no_frame_for_a_report() {
+    let mut reports = 0;
+    for seed in 1..=RUNS * 100 {
+        let mut rng = Rng::new(seed);
+        let n = rng.below(40);
+        let packet = rng.stream(n, &[0x00, 0x01, 0x07, 0x0C, 0x40, 0x80, 0x81], 60);
+        if let Some(r) = ipkiss::report(&packet) {
+            reports += 1;
+            if let ipkiss::Report::Version(v) = r {
+                assert!(!v.is_empty() && v.len() <= 40, "seed {seed}: {v}");
+            }
+        }
+        // a whole frame: the bytes of the addresses are letters and digits, shifted
+        let n = 15 + rng.below(40);
+        let mut frame = rng.stream(n, &[], 0);
+        for b in &mut frame[..14] {
+            *b = rng.pick(b"ABCXYZ0189 ") << 1;
+        }
+        assert_eq!(ipkiss::report(&frame), None, "seed {seed}");
+        assert_eq!(ipkiss::report(&axudp::encode(&frame)), None, "seed {seed} with FCS");
+        // a short header: bit 0 of the second byte
+        let n = 7 + rng.below(40);
+        let mut short = rng.stream(n, &[], 0);
+        short[1] |= 1;
+        short[2] |= 1;
+        let with_fcs = axudp::encode(&short);
+        if with_fcs.len() > 10 {
+            assert_eq!(ipkiss::report(&with_fcs), None, "seed {seed} short");
+        }
+    }
+    assert!(reports > 0);
 }
 
 #[test]

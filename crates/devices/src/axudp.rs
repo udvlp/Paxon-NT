@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 
 pub use crate::DEFAULT_AX25_PARAMS;
 use crate::fcs::{append_fcs, check_fcs};
+use crate::ipkiss::Master;
 use crate::shutdown::{CloseLimits, Handle};
 use crate::{Detail, Device, DeviceEvent, DeviceStatus, EventSink};
 use shared::{PartnerError, Share};
@@ -158,7 +159,7 @@ impl Carrier {
     }
 }
 
-/// What the device thread has to know: the settings of an AXUDP or an AXIP device.
+/// What the device thread has to know: the settings of an AXUDP, an AXIP or an IPKISS device.
 pub(crate) struct Peer {
     pub carrier: Carrier,
     /// Name or IPv4 address of the remote station.
@@ -170,6 +171,8 @@ pub(crate) struct Peer {
     pub radio_name: String,
     pub radio_id: String,
     pub ready_text: String,
+    /// IPKISS: the other station is a TNC, which gets its parameters.
+    pub tnc: Option<Master>,
 }
 
 impl From<AxudpParams> for Peer {
@@ -182,6 +185,7 @@ impl From<AxudpParams> for Peer {
             host: p.host,
             remote_port: p.remote_port,
             keepalive: p.keepalive,
+            tnc: None,
         }
     }
 }
@@ -333,6 +337,26 @@ impl AxudpLink {
         Ok(frame.to_vec())
     }
 
+    /// As [`Self::receive`] from the TNC of `tnc` (IPKISS). None: a report, no frame.
+    fn receive_from_tnc(
+        &mut self,
+        tnc: &mut Master,
+        from: IpAddr,
+        datagram: &[u8],
+        now: Instant,
+    ) -> Result<Option<Vec<u8>>, Discard> {
+        if from != IpAddr::V4(*self.remote.ip()) {
+            self.foreign = true;
+            return Err(Discard::Foreign);
+        }
+        let frame = match tnc.take_report(datagram, now) {
+            true => None,
+            false => Some(tnc.decode(datagram)?.to_vec()),
+        };
+        self.last_heard = now;
+        Ok(frame)
+    }
+
     /// Before sending `outbox` frames: true when the remote name shall be looked up again
     /// (datagrams came from elsewhere, or the station does not answer). Call it also with 0
     /// after a foreign datagram. Then pass the result of the lookup to [`Self::set_remote_ip`].
@@ -404,6 +428,8 @@ enum Command {
     Send(Vec<Vec<u8>>),
     /// A new keepalive time in s.
     Keepalive(u32),
+    /// IPKISS: a DAMA master controls the channel, or no longer.
+    Dama(bool),
     /// From the reader thread: a datagram of the remote station's address.
     Datagram(IpAddr, Vec<u8>),
     /// From the reader thread: a datagram came from another address, the first one since the
@@ -419,7 +445,7 @@ enum Command {
     Close,
 }
 
-/// A running AXUDP device (over `Carrier::Ip` an AXIP device).
+/// A running AXUDP device (over `Carrier::Ip` an AXIP device; with a TNC an IPKISS device).
 pub struct AxudpDevice(Handle<Command>);
 
 impl AxudpDevice {
@@ -477,6 +503,10 @@ impl Device for AxudpDevice {
         self.0.send(Command::Keepalive(seconds));
     }
 
+    fn set_dama(&self, on: bool) {
+        self.0.send(Command::Dama(on));
+    }
+
     /// The frames handed over before still go out. Nothing in the device thread waits for
     /// long (name lookups run in threads of their own), so it ends at once.
     fn close(&mut self) {
@@ -524,6 +554,8 @@ struct Running<'a> {
     /// Without a link: when to open the socket or look the name up again.
     retry_at: Option<Instant>,
     keepalive: u32,
+    /// As [`Peer::tnc`].
+    tnc: Option<Master>,
     /// Datagrams of the remote station with a wrong FCS, and when they were last reported.
     bad_fcs: u32,
     bad_fcs_told: Option<Instant>,
@@ -581,7 +613,10 @@ impl Running<'_> {
         link.set_remote_ip(ip);
         let remote = link.remote();
         if let Err(e) = share.set_remote(remote) {
-            self.no_link(remote, e, now);
+            return self.no_link(remote, e, now);
+        }
+        if let Some(tnc) = &mut self.tnc {
+            tnc.restart();
         }
     }
 
@@ -631,7 +666,14 @@ impl Running<'_> {
         link.resolve_interval = self.interval;
         self.link = Some(link);
         self.retry_at = None;
-        self.events.status(DeviceStatus::Ready, Detail::Text(self.peer.ready_text.clone()));
+        let ready = match &mut self.tnc {
+            Some(tnc) => {
+                tnc.restart();
+                tnc.ready()
+            }
+            None => Detail::Text(self.peer.ready_text.clone()),
+        };
+        self.events.status(DeviceStatus::Ready, ready);
         // opens the port mapping of a router at once, so that connects can come in
         if self.keepalive > 0 {
             share.send(&[], remote);
@@ -649,6 +691,12 @@ impl Running<'_> {
             }
             if let Some(n) = next {
                 sooner(&mut wait, n);
+            }
+            if let Some(tnc) = &mut self.tnc {
+                for d in tnc.due(now) {
+                    share.send(&d, link.remote());
+                }
+                sooner(&mut wait, tnc.wait(now));
             }
             // datagrams came from elsewhere: a lookup as soon as one is allowed again
             match link.resolve_due(now) {
@@ -691,16 +739,40 @@ impl Running<'_> {
         }
     }
 
+    /// A DAMA master controls the channel of the TNC, or no longer.
+    fn set_dama(&mut self, on: bool) {
+        let Some(tnc) = &mut self.tnc else { return };
+        let commands = tnc.set_dama(on);
+        if let (Some(link), Some(share)) = (&self.link, &self.share) {
+            for d in &commands {
+                share.send(d, link.remote());
+            }
+        }
+    }
+
     /// A datagram of the remote station's address (the reader has dropped the others): its
     /// frame goes to layer 2.
     fn receive(&mut self, from: IpAddr, datagram: &[u8]) {
         let Some(link) = &mut self.link else { return };
         // `Foreign` only when the address changed since the reader looked: the link notes it
         let now = Instant::now();
-        match link.receive(from, datagram, now) {
-            Ok(frame) => {
+        let received = match &mut self.tnc {
+            None => link.receive(from, datagram, now).map(Some),
+            Some(tnc) => {
+                let before = tnc.ready();
+                let r = link.receive_from_tnc(tnc, from, datagram, now);
+                let ready = tnc.ready();
+                if ready != before {
+                    self.events.status(DeviceStatus::Ready, ready);
+                }
+                r
+            }
+        };
+        match received {
+            Ok(Some(frame)) => {
                 self.events.send(DeviceEvent::Frame(frame));
             }
+            Ok(None) => {}
             Err(Discard::BadFcs) => self.bad_fcs(now),
             // too short: keepalives
             Err(Discard::Foreign | Discard::TooShort) => {}
@@ -757,6 +829,7 @@ fn run(
         looking: false,
         retry_at: None,
         keepalive: peer.keepalive,
+        tnc: peer.tnc.clone(),
         bad_fcs: 0,
         bad_fcs_told: None,
     };
@@ -798,6 +871,7 @@ fn run(
                     link.set_keepalive(s);
                 }
             }
+            Ok(Command::Dama(on)) => dev.set_dama(on),
             Ok(Command::Resolved(r)) => dev.resolved(r, Instant::now()),
             Ok(Command::Close) | Err(RecvTimeoutError::Disconnected) => break,
         }

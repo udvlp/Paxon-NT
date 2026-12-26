@@ -30,6 +30,7 @@ pub mod follow;
 pub mod general;
 pub mod hostmode_device;
 pub mod info;
+pub mod ipkiss_device;
 pub mod languages;
 pub mod link_inspector;
 pub mod main;
@@ -99,6 +100,7 @@ pub const ALL: &[(&str, Build)] = &[
     (node_view::id::FORM, node_view::build),
     (axip_device::id::FORM, axip_device::build),
     (axudp_device::id::FORM, axudp_device::build),
+    (ipkiss_device::id::FORM, ipkiss_device::build),
     (callsign::id::FORM, callsign::build),
     (color_dialog::id::FORM, color_dialog::build),
     (command::id::FORM, command::build),

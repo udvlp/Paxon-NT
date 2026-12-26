@@ -486,6 +486,16 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(8),
+            device: config::DeviceKind::Ipkiss(config::IpkissSettings {
+                host: "192.168.44.4".into(),
+                crc: false,
+                tx_delay: 10,
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(5),
             device: config::DeviceKind::Node(config::NodeSettings {
                 call: "DB0ABC".into(),

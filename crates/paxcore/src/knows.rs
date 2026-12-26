@@ -15,7 +15,8 @@ use crate::{Command, Event};
 pub type Knows = HashSet<String>;
 
 /// The kinds of device added after the protocol version, as a `Hello` names them.
-pub const DEVICES: &[&str] = &["device-agwpe", "device-node", "device-axip", "device-srp"];
+pub const DEVICES: &[&str] =
+    &["device-agwpe", "device-node", "device-axip", "device-srp", "device-ipkiss"];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
 /// KISS and out of it), as the `Hello` of a window names them: one that does not know them
@@ -60,6 +61,7 @@ pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
         config::DeviceKind::Node(_) => Some(DEVICES[1]),
         config::DeviceKind::Axip(_) => Some(DEVICES[2]),
         config::DeviceKind::Srp(_) => Some(DEVICES[3]),
+        config::DeviceKind::Ipkiss(_) => Some(DEVICES[4]),
         _ => None,
     }
 }
@@ -282,6 +284,9 @@ mod tests {
         let srp = add(config::DeviceKind::Srp(Default::default()));
         let before = DEVICES[..3].iter().map(|d| d.to_string()).collect();
         assert!(!srp.known_by(&before) && srp.known_by(&some));
+        let ipkiss = add(config::DeviceKind::Ipkiss(Default::default()));
+        let before = DEVICES[..4].iter().map(|d| d.to_string()).collect();
+        assert!(!ipkiss.known_by(&before) && ipkiss.known_by(&some));
         assert!(add(config::DeviceKind::Flexnet).known_by(&Knows::new()));
     }
 

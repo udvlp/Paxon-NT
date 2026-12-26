@@ -510,6 +510,11 @@ export type DeviceKind =
 	 */
 	| ({ type: 'srp' } & TncSettings)
 	/**
+	 * A radio port of a TNC on the network (TNC4e with IPKISS), over AXUDP or AXIP; Paxon runs
+	 * AX.25
+	 */
+	| ({ type: 'ipkiss' } & IpkissSettings)
+	/**
 	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
 	 * port for the program: its operator connects to and through the node over it. Paxon can
 	 * run only one
@@ -1007,6 +1012,32 @@ export interface AxipSettings {
 	name?: string;
 	/** Seconds without a sent packet until an empty one goes out, 0 never, 0..3600, default 0 */
 	keepalive?: number;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
+}
+
+/** A radio port of a TNC on the network (TNC4e with IPKISS), told from the others by its address. */
+export interface IpkissSettings {
+	/** Address or host name of the radio port of the TNC */
+	host?: string;
+	/** AXIP (IP protocol 93) instead of AXUDP, default false */
+	axip?: boolean;
+	/** UDP port of the TNC (AXUDP), 1..65535, default 93 */
+	remote_port?: number;
+	/** Own UDP port (AXUDP), 1..65535, default 93, to which the TNC sends */
+	local_port?: number;
+	/** The TNC sends a checksum with its frames, default true; false for `ipkiss -c` */
+	crc?: boolean;
+	/** Delay from keying the transmitter to the data, 10 ms, 0..255, default 25 */
+	tx_delay?: number;
+	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
+	persistence?: number;
+	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
+	slot_time?: number;
+	/** Hold of the transmitter after the data, 10 ms, 0..255, default 3 */
+	tx_tail?: number;
+	/** Send without waiting for a free channel, default false */
+	full_duplex?: boolean;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
 	parameters?: string;
 }

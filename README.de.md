@@ -156,6 +156,16 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   „KISS-Modus“ der Einstellungen wie bei KISS, bei einem Port des Rings; ob KISS am Ende verlassen
   wird, bestimmt das Gerät, das zuletzt schließt. Ein Core auf einem anderen Rechner braucht
   ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
+* **IPKISS** (neu: noch mit keinem echten TNC erprobt): ein TNC4e von DL1GJI im Netzwerk, der für
+  jeden seiner Funkports eine eigene IP-Adresse hat; für jeden Port legt man ein Gerät mit seiner
+  Adresse an. Die Rahmen gehen als AXUDP (UDP-Port 93) oder AXIP, je nachdem, wie `ipkiss` auf dem
+  TNC gestartet ist; dort muss dieser Rechner als Ziel stehen. Layer 2 läuft in Paxon NT, den
+  Kanalzugriff macht der TNC und bekommt dafür TXDELAY, Persistenz, Slottime, TXTAIL und Duplex, jede
+  Minute und nach einem Reset erneut. Der Status nennt seine Version und die Baudrate seines Modems,
+  sobald der TNC sie meldet. Dass ein TNC nicht antwortet, kann er nicht sagen, denn ein TNC darf
+  schweigen. Für einen TNC ohne Prüfsummen (`ipkiss -c`) schaltest du deren Auswertung aus. Ein Core
+  auf einem anderen Rechner braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres
+  Fenster zeigt es nicht.
 * **AATiS-Modems** AS296 und AS607 am USB (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
   beiden Satellitenbetriebsarten 9600/1200 und 1200/9600), ohne Treiber: Paxon NT spricht sie
   als USB-HID-Geräte an, stellt Betriebsart und TXDELAY ein und übernimmt Layer 2 und den
@@ -191,7 +201,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
 * **PaxNet** (neu), ein Knoten (Digipeater) im Core,
   eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
-  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, SRP, AGWPE, Direwolf,
+  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, SRP, IPKISS, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
   weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
   Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
@@ -305,10 +315,10 @@ die du entscheidest: der Suche nach neuen Versionen.
   neue Versionen der .deb-, .rpm- und Arch-Pakete aus dem Fenster zu installieren
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
   Hostmode, KISS, 6PACK oder SRP, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
-  AGWPE-Server, eine AXUDP- oder AXIP-Gegenstation oder eine Soundkarte mit
+  AGWPE-Server, eine AXUDP- oder AXIP-Gegenstation, ein TNC4e mit IPKISS oder eine Soundkarte mit
   Funkgeräte-Interface
-* Für AXIP das Recht, Raw-Sockets zu öffnen. Ohne dieses Recht sagt das Gerät es in seinem
-  Status, und alles andere läuft weiter:
+* Für AXIP (und IPKISS darüber) das Recht, Raw-Sockets zu öffnen. Ohne dieses Recht sagt das
+  Gerät es in seinem Status, und alles andere läuft weiter:
   * Windows: Administratorrechte, Paxon NT also mit „Als Administrator ausführen“ starten (der
     Dienst läuft als LocalService und kann AXIP nicht nutzen). Die Firewall muss die Pakete
     hereinlassen, zum Beispiel mit
@@ -320,6 +330,8 @@ die du entscheidest: der Suche nach neuen Versionen.
     `sudo setcap cap_net_raw+ep /usr/bin/paxon-core` (gilt für alle Benutzer des Rechners und
     ist nach jedem Update zu wiederholen).
   * macOS: nur root-Rechte, die weder die App noch ihre Dienste haben.
+* Für einen lokalen UDP-Port unter 1024 unter Linux, etwa Port 93 von IPKISS über AXUDP, die
+  Capability `CAP_NET_BIND_SERVICE`, vergeben wie `CAP_NET_RAW` oben.
 * Für PGP: GnuPG 2 (unter Windows z. B. aus [Gpg4win](https://www.gpg4win.org/)). Paxon NT
   sucht `gpg` in `Program Files\GnuPG\bin` und im Suchpfad.
 
@@ -517,7 +529,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
 | `crates/convers` | Der Convers von PaxNet: Benutzer, Kanäle und das Protokoll zwischen den Servern (reine Logik, ohne I/O) |
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
-| `crates/devices` | AXUDP, AXIP, KISS-, 6PACK- und SRP-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS-, 6PACK-, SRP- und IPKISS-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |

@@ -1028,6 +1028,24 @@ fn srp_device_in_the_file() {
 }
 
 #[test]
+fn ipkiss_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"ipkiss\"\nhost = \" 192.168.44.4 \"\n\
+        remote_port = 0\nlocal_port = 10093\ntx_delay = 999\ncrc = false\n[[devices]]\ntype = \"ipkiss\"\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Ipkiss(i) = &kind else { panic!("{:?}", c.devices) };
+    assert_eq!((i.host.as_str(), i.tx_delay), ("192.168.44.4", 255));
+    assert_eq!((i.remote_port, i.local_port), (93, 10093));
+    assert!(!i.crc && !i.axip);
+    assert_eq!(c.devices[1].kind, DeviceKind::Ipkiss(IpkissSettings::default()));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let file = c2.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&file).unwrap().devices, c2.devices);
+}
+
+#[test]
 fn axip_device_in_the_file() {
     let text = "version = 1\n[[devices]]\ntype = \"axip\"\nhost = \" db0xyz.de \"\n\
         keepalive = 9999\n[[devices]]\ntype = \"axip\"\n";

@@ -384,6 +384,7 @@ fn device_id(kind: &DeviceKind) -> String {
         DeviceKind::Agwpe(a) => format!("{}:{}#{}", a.host, a.port, a.radio_port),
         DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
         DeviceKind::Axip(a) => a.host.clone(),
+        DeviceKind::Ipkiss(i) => i.host.clone(),
         DeviceKind::HostmodeSerial(h) => h.port.clone(),
         DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
         DeviceKind::Soundmodem(s) => s.input.clone(),

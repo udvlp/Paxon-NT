@@ -717,6 +717,14 @@ cancel = "Cancelar"
 title = "AXIP - Propiedades"
 hint = "AXIP envía AX.25 directamente en paquetes IP (protocolo 93), sin UDP y sin puertos. Cada estación remota solo puede tener un dispositivo. Paxon necesita para ello derechos especiales: de administrador en Windows, de root en macOS, CAP_NET_RAW en Linux."
 
+[form.ipkiss_device]
+title = "IPKISS - Propiedades"
+host-label = "Di&rección del TNC (dirección IP o nombre)"
+transport-label = "Tran&sporte"
+remote-port-label = "Puert&o UDP del TNC"
+crc = "&Comprobar la suma de verificación (no con \"ipkiss -c\")"
+hint = "Cada puerto de radio de un TNC4e con IPKISS tiene su propia dirección IP y aquí es un dispositivo propio. El TNC debe tener este ordenador como destino. Paxon necesita derechos especiales para AXIP en todos los sistemas y para los puertos UDP inferiores a 1024 en Linux."
+
 [form.axudp_device]
 title = "AXUDP - Propiedades"
 status = "Estado"

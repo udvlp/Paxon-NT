@@ -147,7 +147,7 @@ impl App {
         match device_spec(&self.config.devices.get(i)?.kind)? {
             DeviceSpec::Axudp(p) => Some(p.radio_name()),
             DeviceSpec::Axip(p) => Some(p.radio_name()),
-            DeviceSpec::Tnc(..) => None,
+            DeviceSpec::Ipkiss(_) | DeviceSpec::Tnc(..) => None,
         }
     }
 

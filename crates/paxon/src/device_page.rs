@@ -14,8 +14,8 @@ use std::collections::BTreeMap;
 use crate::status_text::StatusText;
 use config::{
     AgwpeSettings, AxipSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings,
-    HostmodeSerialSettings, KissChecksum, NodeSettings, Pr430Settings, SoundmodemSettings,
-    TncSettings,
+    HostmodeSerialSettings, IpkissSettings, KissChecksum, NodeSettings, Pr430Settings,
+    SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats};
@@ -37,6 +37,7 @@ use crate::forms::axudp_device::id as axudp;
 use crate::forms::devices::id as dev;
 use crate::forms::flexnet_device::id as flexnet;
 use crate::forms::hostmode_device::id as hostmode;
+use crate::forms::ipkiss_device::id as ipkiss;
 use crate::forms::message_box::id as msg_box;
 use crate::forms::node_device::id as node;
 use crate::forms::pr430_device::id as pr430_form;
@@ -76,6 +77,7 @@ pub enum DeviceClass {
     Axudp,
     Direwolf,
     Hostmode,
+    Ipkiss,
     Kiss,
     Flexnet,
     Node,
@@ -86,7 +88,7 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 13] = [
+    pub const ALL: [DeviceClass; 14] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -94,6 +96,7 @@ impl DeviceClass {
         DeviceClass::Axudp,
         DeviceClass::Direwolf,
         DeviceClass::Hostmode,
+        DeviceClass::Ipkiss,
         DeviceClass::Kiss,
         DeviceClass::Node,
         DeviceClass::Flexnet,
@@ -125,6 +128,7 @@ impl DeviceClass {
             DeviceKind::Direwolf(_) => DeviceClass::Direwolf,
             DeviceKind::Agwpe(_) => DeviceClass::Agwpe,
             DeviceKind::Axip(_) => DeviceClass::Axip,
+            DeviceKind::Ipkiss(_) => DeviceClass::Ipkiss,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
             DeviceKind::Flexnet => DeviceClass::Flexnet,
             DeviceKind::Node(_) => DeviceClass::Node,
@@ -145,6 +149,7 @@ impl DeviceClass {
             DeviceClass::Axudp => "AXUDP",
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
+            DeviceClass::Ipkiss => "IPKISS",
             DeviceClass::Kiss => "KISS",
             DeviceClass::Flexnet => "PC/FlexNet",
             DeviceClass::Node => "PaxNet",
@@ -164,6 +169,7 @@ impl DeviceClass {
             DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
             DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
+            DeviceClass::Ipkiss => DeviceKind::Ipkiss(IpkissSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet,
             DeviceClass::Node => DeviceKind::Node(NodeSettings::default()),
@@ -185,6 +191,7 @@ impl DeviceClass {
             | DeviceClass::Direwolf => tnc::FORM,
             DeviceClass::Agwpe => agwpe::FORM,
             DeviceClass::Axip => axip::FORM,
+            DeviceClass::Ipkiss => ipkiss::FORM,
             DeviceClass::Axudp => axudp::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Node => node::FORM,
@@ -443,6 +450,12 @@ fn axip_text(a: &AxipSettings) -> String {
     if address.is_empty() { "-".into() } else { address.into() }
 }
 
+/// The parameters of IPKISS: the address of the radio port of the TNC.
+fn ipkiss_text(i: &IpkissSettings) -> String {
+    let address = i.host.trim();
+    if address.is_empty() { "-".into() } else { address.into() }
+}
+
 /// The name of an AXUDP or AXIP device, as set now; None for other devices.
 fn given_name(k: &DeviceKind) -> Option<&str> {
     match k {
@@ -657,6 +670,7 @@ impl DevicePage {
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
             DeviceKind::Axudp(a) => axudp_text(a),
             DeviceKind::Axip(a) => axip_text(a),
+            DeviceKind::Ipkiss(i) => ipkiss_text(i),
             DeviceKind::Node(n) => node_text(n),
             DeviceKind::Flexnet => String::new(),
         }
@@ -1323,6 +1337,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
     Some(match kind {
         DeviceKind::Axudp(a) => a,
         DeviceKind::Axip(a) => a,
+        DeviceKind::Ipkiss(i) => i,
         DeviceKind::Kiss(t)
         | DeviceKind::Sixpack(t)
         | DeviceKind::Srp(t)
@@ -1343,6 +1358,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
         DeviceKind::Axip(a) => Some(a),
+        DeviceKind::Ipkiss(i) => Some(i),
         DeviceKind::Kiss(t)
         | DeviceKind::Sixpack(t)
         | DeviceKind::Srp(t)
@@ -1395,6 +1411,57 @@ impl DeviceDialog for AxipSettings {
         self.name = text(dialog, axip::NAME).unwrap_or_default().trim().to_string();
         let max = devices::axip::MAX_KEEPALIVE as i64;
         self.keepalive = read_number(dialog, axip::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+/// How the frames get to a TNC with IPKISS, as its dialog lists it: without and with
+/// [`IpkissSettings::axip`].
+const IPKISS_TRANSPORTS: [&str; 2] = ["AXUDP", "AXIP"];
+
+/// The transport chosen in the IPKISS dialog has changed: AXIP has no ports.
+pub fn ipkiss_transport_changed(dialog: &mut Control) {
+    let udp = selected(dialog, ipkiss::TRANSPORT) != Some(1);
+    for name in [
+        ipkiss::REMOTE_PORT_LABEL,
+        ipkiss::REMOTE_PORT,
+        ipkiss::LOCAL_PORT_LABEL,
+        ipkiss::LOCAL_PORT,
+    ] {
+        set_enabled(dialog, name, udp);
+    }
+}
+
+impl DeviceDialog for IpkissSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, ipkiss::STATUS, &shown.status);
+        set_text(form, ipkiss::HOST, &self.host);
+        set_items(form, ipkiss::TRANSPORT, &IPKISS_TRANSPORTS, Some(self.axip.into()));
+        set_text(form, ipkiss::REMOTE_PORT, &self.remote_port.to_string());
+        set_text(form, ipkiss::LOCAL_PORT, &self.local_port.to_string());
+        ipkiss_transport_changed(form);
+        set_text(form, ipkiss::TX_DELAY, &self.tx_delay.to_string());
+        set_text(form, ipkiss::PERSIST, &self.persistence.to_string());
+        set_text(form, ipkiss::SLOT_TIME, &self.slot_time.to_string());
+        set_text(form, ipkiss::TX_TAIL, &self.tx_tail.to_string());
+        set_checked(form, ipkiss::FULL_DUPLEX, self.full_duplex);
+        set_checked(form, ipkiss::CRC, self.crc);
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
+        self.host = text(dialog, ipkiss::HOST).unwrap_or_default().trim().to_string();
+        self.axip = selected(dialog, ipkiss::TRANSPORT).map_or(self.axip, |i| i == 1);
+        let port = |name: &str, old: u32| read_number(dialog, name, old as i64, 1, 65535) as u32;
+        self.remote_port = port(ipkiss::REMOTE_PORT, self.remote_port);
+        self.local_port = port(ipkiss::LOCAL_PORT, self.local_port);
+        let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
+        self.tx_delay = byte(ipkiss::TX_DELAY, self.tx_delay);
+        self.persistence = byte(ipkiss::PERSIST, self.persistence);
+        self.slot_time = byte(ipkiss::SLOT_TIME, self.slot_time);
+        self.tx_tail = byte(ipkiss::TX_TAIL, self.tx_tail);
+        self.full_duplex = checked(dialog, ipkiss::FULL_DUPLEX).unwrap_or(self.full_duplex);
+        self.crc = checked(dialog, ipkiss::CRC).unwrap_or(self.crc);
         self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
@@ -2066,6 +2133,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
         DeviceKind::Axip(a) => Some(&a.parameters),
+        DeviceKind::Ipkiss(i) => Some(&i.parameters),
         DeviceKind::Kiss(t)
         | DeviceKind::Sixpack(t)
         | DeviceKind::Srp(t)
@@ -2080,8 +2148,8 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
 
 /// Whether the device has to be opened again for the new settings (otherwise only the layer 2
 /// parameters or the init commands change): `AxudpParams::needs_restart`,
-/// `AxipParams::needs_restart`, `TncParams::needs_restart`, a hostmode TNC on another port or
-/// with another baud rate.
+/// `AxipParams::needs_restart`, `IpkissParams::needs_restart`, `TncParams::needs_restart`, a
+/// hostmode TNC on another port or with another baud rate.
 pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
     use crate::specs::{DeviceSpec, device_spec};
     match (old, new) {
@@ -2093,6 +2161,7 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         _ => match (device_spec(old), device_spec(new)) {
             (Some(DeviceSpec::Axudp(a)), Some(DeviceSpec::Axudp(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::Axip(a)), Some(DeviceSpec::Axip(b))) => a.needs_restart(&b),
+            (Some(DeviceSpec::Ipkiss(a)), Some(DeviceSpec::Ipkiss(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::Tnc(k, a)), Some(DeviceSpec::Tnc(l, b))) => {
                 k != l || a.needs_restart(&b)
             }
@@ -2233,6 +2302,7 @@ mod device_class_tests {
             "AXUDP",
             "Direwolf",
             "Hostmode",
+            "IPKISS",
             "KISS",
             "PaxNet",
             "PC/FlexNet",
@@ -2265,7 +2335,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 9);
+        assert_eq!(forms.len(), 10);
     }
 }
 
