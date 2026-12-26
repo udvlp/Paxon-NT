@@ -26,6 +26,7 @@ struct Entry {
     radio: u8,
     at: Instant,
     wall: DateTime,
+    first: DateTime,
     /// When it was heard itself last, not through a digipeater.
     direct: Option<Instant>,
     /// The digipeaters it came through, in their order; empty: heard directly.
@@ -153,6 +154,20 @@ impl HeardList {
             .collect()
     }
 
+    /// The `count` stations heard last on `port` (`radio`: on this radio port of it), the last
+    /// one first: the call, when it was heard first and last.
+    pub(crate) fn on(
+        &self,
+        port: PortId,
+        radio: Option<u8>,
+        count: usize,
+    ) -> Vec<(String, DateTime, DateTime)> {
+        let list = self.list();
+        let here = |e: &&Entry| e.port == port && radio.is_none_or(|r| r == e.radio);
+        let last = list.entries.iter().rev().filter(here).take(count);
+        last.map(|e| (e.call.to_string(), e.first, e.wall)).collect()
+    }
+
     /// The `count` stations heard last, each once, the last one first.
     pub fn last(&self, count: usize) -> Vec<LastHeard> {
         let list = self.list();
@@ -183,6 +198,7 @@ impl List {
                 radio,
                 at: now.at,
                 wall: now.wall,
+                first: now.wall,
                 direct: None,
                 via: Vec::new(),
                 frames: 0,

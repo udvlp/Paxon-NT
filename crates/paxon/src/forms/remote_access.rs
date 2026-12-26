@@ -69,6 +69,9 @@ pub mod id {
         pub here: &'static str,
         pub network: &'static str,
         pub risk: &'static str,
+        /// Of the network only programs at these addresses.
+        pub allowed_label: &'static str,
+        pub allowed: &'static str,
         pub port_label: &'static str,
         pub port: &'static str,
         pub radio_label: &'static str,
@@ -89,6 +92,8 @@ pub mod id {
         here: "kiss_here",
         network: "kiss_network",
         risk: "kiss_risk",
+        allowed_label: "kiss_allowed_label",
+        allowed: "kiss_allowed",
         port_label: "kiss_port_label",
         port: "kiss_port",
         radio_label: "kiss_radio_label",
@@ -106,6 +111,8 @@ pub mod id {
         here: "agwpe_here",
         network: "agwpe_network",
         risk: "agwpe_risk",
+        allowed_label: "agwpe_allowed_label",
+        allowed: "agwpe_allowed",
         port_label: "agwpe_port_label",
         port: "agwpe_port",
         radio_label: "agwpe_radio_label",
@@ -232,23 +239,28 @@ fn server(lang: Language, ids: &id::ServerIds, on: i18n::Id, intro: i18n::Id) ->
         radio(ids.here, tr(t::PROGRAMS_HERE)).at(24, 86, 448, 17).tab(1),
         radio(ids.network, tr(t::PROGRAMS_NETWORK)).at(24, 108, 448, 17).tab(2),
         label(ids.risk, tr(t::PROGRAMS_RISK)).transparent().wrap().at(40, 130, 432, 32),
+        label(ids.allowed_label, tr(t::PROGRAMS_ALLOWED))
+            .transparent()
+            .focus(ids.allowed)
+            .at(40, 171, 164, 13),
+        edit(ids.allowed).at(208, 168, 264, 21).tab(3),
         label(ids.port_label, tr(t::PROGRAMS_PORT))
             .transparent()
             .focus(ids.port)
-            .at(24, 174, 110, 13),
-        edit(ids.port).numbers().at(138, 171, 70, 21).tab(3),
+            .at(24, 202, 110, 13),
+        edit(ids.port).numbers().at(138, 199, 70, 21).tab(4),
         label(ids.radio_label, tr(t::PROGRAMS_RADIO))
             .transparent()
             .focus(ids.radio)
-            .at(24, 202, 110, 13),
-        combo(ids.radio, ComboStyle::DropDownList).at(138, 199, 334, 21).tab(4),
-        check(ids.sent, tr(t::PROGRAMS_SENT)).at(24, 230, 448, 17).tab(5),
+            .at(24, 230, 110, 13),
+        combo(ids.radio, ComboStyle::DropDownList).at(138, 227, 334, 21).tab(5),
+        check(ids.sent, tr(t::PROGRAMS_SENT)).at(24, 258, 448, 17).tab(6),
         // (filled by the program)
-        label(ids.state, String::new()).transparent().wrap().at(24, 256, 448, 32),
+        label(ids.state, String::new()).transparent().wrap().at(24, 284, 448, 32),
         label(ids.numbers_label, tr(t::PROGRAMS_NUMBERS))
             .transparent()
             .focus(ids.numbers)
-            .at(24, 296, 448, 13),
+            .at(24, 324, 448, 13),
         ctl(
             ids.numbers,
             Kind::ListView(ListView {
@@ -261,8 +273,8 @@ fn server(lang: Language, ids: &id::ServerIds, on: i18n::Id, intro: i18n::Id) ->
                 ..Default::default()
             }),
         )
-        .at(24, 315, 448, 108)
-        .tab(6),
+        .at(24, 343, 448, 80)
+        .tab(7),
         label(ids.hint, tr(t::PROGRAMS_HINT)).transparent().wrap().at(24, 429, 448, 32),
     ]
 }

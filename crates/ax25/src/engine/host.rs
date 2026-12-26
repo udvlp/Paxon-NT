@@ -10,6 +10,7 @@ impl Engine {
                 params: Params::default(),
                 own: Vec::new(),
                 node: Vec::new(),
+                guests: Vec::new(),
                 next_handle: 1,
                 monitoring: false,
                 outbox: Vec::new(),
@@ -64,6 +65,17 @@ impl Engine {
 
     pub fn node_calls(&self) -> &[Callsign] {
         &self.core.node
+    }
+
+    /// The calls of other programs that have their links through this engine; none at the
+    /// start. Connects to them go to the host as those to the node ([`EventKind::NodeIncoming`],
+    /// no digipeater marked), unless the call is an own one too.
+    pub fn set_guest_calls(&mut self, calls: &[Callsign]) {
+        self.core.guests = calls.to_vec();
+    }
+
+    pub fn guest_calls(&self) -> &[Callsign] {
+        &self.core.guests
     }
 
     /// Monitor events for every received and sent frame.
@@ -416,7 +428,7 @@ impl Engine {
         // header compression: the number of the link in a SABM or UA
         let of_node = match link {
             Some(i) => self.links[i].node,
-            None => through.is_some() || self.core.node.contains(&f.dest),
+            None => through.is_some() || self.core.is_for_host(&f.dest),
         };
         let mut number = 0;
         if self.core.compression.is_some()
@@ -453,10 +465,10 @@ impl Engine {
                 c.sabm_number(l);
             }
             // anything else for a pending link waits for accept or refuse
-        } else if through.is_some() || c.node.contains(&dest) || c.is_own(&dest) {
+        } else if through.is_some() || c.is_for_host(&dest) || c.is_own(&dest) {
             // a free link block
             let mut t = Link::new(dest, src, reverse_path(&c.rx.via));
-            t.node = through.is_some() || c.node.contains(&dest);
+            t.node = through.is_some() || c.is_for_host(&dest);
             c.init_link(&mut t);
             c.receive(&mut t);
             // an incoming connect waits for the host; an answer held while the port is held

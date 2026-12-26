@@ -1916,8 +1916,7 @@ export interface ProgramServerState {
 	error: string;
 	/** It does not, since a device of the core connects to this port (Direwolf, AGWPE). */
 	device_port: boolean;
-	/** The programs connected, by their addresses. */
-	programs: string[];
+	programs: ConnectedProgram[];
 	/** The names of its radio channels in the order of their numbers, the first one 0. */
 	radios: string[];
 }
@@ -2182,6 +2181,14 @@ export interface HeardSignal {
 	level: number;
 	/** In percent; 0: not told. */
 	quality: number;
+}
+
+/** A program connected to a server (`ProgramServerState`). */
+export interface ConnectedProgram {
+	/** "127.0.0.1:50123" */
+	address: string;
+	/** Its connections with stations, who has called first: "DL1ABC-7 > DB0ABC". */
+	links: string[];
 }
 
 /** A node or station next to the node. */

@@ -21,7 +21,7 @@
 //! a link port. The parts: [`commands`] runs the commands, [`ports`] adds, opens and ends
 //! ports and runs their rounds, [`connect`] sets connections up and down and takes the events
 //! of the links, [`node`] connects the node with its links on the frame ports, [`programs`] serves
-//! other programs, [`persist`] keeps links across the end of the program.
+//! other programs, [`program_links`] has their connections, [`persist`] keeps links across the end of the program.
 
 mod beacon;
 mod commands;
@@ -34,6 +34,7 @@ mod node_state;
 mod node_tcp;
 mod persist;
 mod ports;
+mod program_links;
 mod programs;
 mod thread;
 mod transmitter;

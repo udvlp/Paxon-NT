@@ -310,18 +310,22 @@ Start.
 ### Andere Programme
 
 Programme, etwa für APRS, können die Ports des Cores neben PaxNet über TCP benutzen: über KISS
-(`[programs.kiss]`) oder wie bei der AGW Packet Engine (`[programs.agwpe]`, ohne Verbindungen).
-Jeder der beiden Abschnitte hat diese Schlüssel:
+(`[programs.kiss]`) oder wie bei der AGW Packet Engine (`[programs.agwpe]`), dort auch mit
+Verbindungen unter eigenen Rufzeichen. Die des Cores und von PaxNet bleiben bei ihnen: Ein Connect
+dorthin geht nie an ein Programm. Jeder der beiden Abschnitte hat diese Schlüssel:
 
 | Schlüssel | Bedeutung |
 |---|---|
 | `on` | `true`: Der Server läuft; Vorgabe `false` |
 | `port` | TCP-Port; Vorgabe 8001 für KISS, 8000 für AGWPE |
 | `network` | `true`: Auch Programme auf anderen Rechnern erreichen ihn; Vorgabe `false`. Ein Passwort gibt es nicht: Wer den Port erreicht, kann senden |
-| `radio` | Name des einen Ports, den er anbietet, wie `paxon-core --check` ihn zeigt; ohne Angabe alle, nummeriert in der Reihenfolge der Geräte, bei KISS ab 0, bei AGWPE ab 1 |
+| `allowed` | mit `network`: nur Programme unter diesen IPv4-Adressen oder in diesen Netzen, etwa `["192.168.1.20", "192.168.2.0/24"]`; ohne Angabe alle. Dieser Rechner selbst immer |
+| `radio` | Name des einen Ports, den er anbietet, wie `paxon-core --check` ihn zeigt, oder die ID des Funkports eines Hostmode-TNCs oder von FlexNet; ohne Angabe alle, nummeriert in der Reihenfolge der Geräte, bei KISS ab 0, bei AGWPE ab 1, die von Hostmode-TNCs und FlexNet zuletzt |
 | `sent` | `true`: Die Programme bekommen auch, was der Core und andere Programme senden; Vorgabe `false` |
 
-`--status` nennt die verbundenen Programme. Hostmode-TNCs und FlexNet werden nicht angeboten.
+`--status` nennt die verbundenen Programme und ihre Verbindungen. Hostmode-TNCs und FlexNet machen
+Layer 2 selbst: Von den Frames, die ein Programm selbst baut, gehen über sie nur UI-Frames mit Text
+hinaus.
 
 ### `axudp`
 

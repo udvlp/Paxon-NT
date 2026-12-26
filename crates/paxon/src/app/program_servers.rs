@@ -6,7 +6,7 @@
 use std::time::{Duration, Instant};
 
 use config::{ProgramServer, Programs};
-use paxcore::{Command, CoreLink, ProgramServerState, RequestId};
+use paxcore::{Command, ConnectedProgram, CoreLink, ProgramServerState, RadioId, RequestId};
 use widgets::Control;
 use widgets::lists::Row;
 use widgets::window::Context;
@@ -50,6 +50,13 @@ fn port_of(root: &Control, ids: &ServerIds) -> Option<u32> {
     (1..=65535).contains(&port).then_some(port)
 }
 
+/// The addresses typed on a page.
+fn allowed_of(root: &Control, ids: &ServerIds) -> Vec<String> {
+    let typed = ui::text(root, ids.allowed);
+    let parts = typed.split([',', ';', ' ']).map(str::trim);
+    parts.filter(|a| !a.is_empty()).map(str::to_string).collect()
+}
+
 impl ServerPages {
     /// The settings on the page `ids`. A port that cannot be read stays as it was; it
     /// matters only while the server is on ([`Self::usable`]).
@@ -61,6 +68,7 @@ impl ServerPages {
             on: ui::checked(root, ids.on),
             port: port_of(root, ids).unwrap_or(saved.port),
             network: ui::checked(root, ids.network),
+            allowed: allowed_of(root, ids),
             radio: radio.map(|(id, _)| id.clone()).unwrap_or_default(),
             sent: ui::checked(root, ids.sent),
         }
@@ -73,20 +81,27 @@ impl ServerPages {
         }
     }
 
-    /// Why the page's port does not do; None: it does.
-    fn wrong_port(&self, root: &Control, ids: &ServerIds) -> Option<i18n::Id> {
+    /// What on the page cannot be used; None: nothing.
+    fn wrong(&self, root: &Control, ids: &ServerIds) -> Option<String> {
         if !ui::checked(root, ids.on) {
             return None;
         }
-        let Some(port) = port_of(root, ids) else { return Some(t::PROGRAMS_BAD_PORT) };
+        let Some(port) = port_of(root, ids) else {
+            return Some(t::PROGRAMS_BAD_PORT.text().into());
+        };
         let other = if ids.page == id::KISS.page { &id::AGWPE } else { &id::KISS };
         let same = ui::checked(root, other.on) && port_of(root, other) == Some(port);
-        same.then_some(t::PROGRAMS_SAME_PORT)
+        if same {
+            return Some(t::PROGRAMS_SAME_PORT.text().into());
+        }
+        let server = self.server(root, ids, &ProgramServer::default());
+        let bad = server.bad_address().filter(|_| server.network);
+        bad.map(|a| i18n::tr!(t::PROGRAMS_BAD_ADDRESS, a))
     }
 
     /// Whether the dialog `root` can be applied, as far as the servers go.
     pub(super) fn usable(&self, root: &Control) -> bool {
-        !self.known || [id::KISS, id::AGWPE].iter().all(|i| self.wrong_port(root, i).is_none())
+        !self.known || [id::KISS, id::AGWPE].iter().all(|i| self.wrong(root, i).is_none())
     }
 
     /// The pages follow what is chosen on them and what the core has told.
@@ -113,10 +128,13 @@ impl ServerPages {
             ] {
                 ui::set_enabled(root, c, on);
             }
+            for c in [ids.allowed_label, ids.allowed] {
+                ui::set_enabled(root, c, on && now.network);
+            }
             let state = if !self.known {
                 t::PROGRAMS_OLD.text().to_string()
-            } else if let Some(wrong) = self.wrong_port(root, ids) {
-                wrong.text().to_string()
+            } else if let Some(wrong) = self.wrong(root, ids) {
+                wrong
             } else if now != saved {
                 t::REACH_PENDING.text().to_string()
             } else {
@@ -182,11 +200,21 @@ fn state_text(s: &ProgramServerState, port: u32) -> String {
     if s.programs.is_empty() {
         return tr!(t::PROGRAMS_RUNNING, &s.listen);
     }
-    let mut names: Vec<String> = s.programs.iter().take(NAMED).cloned().collect();
+    let mut names: Vec<String> = s.programs.iter().take(NAMED).map(program_text).collect();
     if s.programs.len() > NAMED {
         names.push(format!("+{}", s.programs.len() - NAMED));
     }
     tr!(t::PROGRAMS_CONNECTED, &s.listen, names.join(", "))
+}
+
+/// "127.0.0.1:50123 (DL1ABC-7 > DB0ABC)"; of several connections the first one, the others
+/// counted.
+fn program_text(p: &ConnectedProgram) -> String {
+    match &p.links[..] {
+        [] => p.address.clone(),
+        [one] => format!("{} ({one})", p.address),
+        [first, more @ ..] => format!("{} ({first}, +{})", p.address, more.len()),
+    }
 }
 
 impl App {
@@ -195,9 +223,14 @@ impl App {
     pub(super) fn server_pages(&self, d: &mut Control, remote: Option<&str>) -> ServerPages {
         let saved = self.config.programs.clone();
         let mut radios: Vec<(String, String)> = Vec::new();
-        for c in self.air_channels().into_iter().filter(|c| c.radio.is_none()) {
+        for c in self.air_channels() {
             let info = self.model.ports.states.get(&c.port).and_then(|s| s.info.as_ref());
-            radios.extend(info.map(|i| (i.node_id(), c.name)));
+            match c.radio {
+                None => radios.extend(info.map(|i| (i.node_id(), c.name))),
+                // (no AX.25 there)
+                Some(RadioId::PACTOR) => {}
+                Some(_) => radios.push((c.id, c.name)),
+            }
         }
         for (ids, s) in [(&id::KISS, &saved.kiss), (&id::AGWPE, &saved.agwpe)] {
             // (its device is gone or switched off)
@@ -214,6 +247,7 @@ impl App {
             ui::set_checked(d, ids.on, s.on);
             ui::set_checked(d, ids.here, !s.network);
             ui::set_checked(d, ids.network, s.network);
+            ui::set_text(d, ids.allowed, &s.allowed.join(", "));
             ui::set_text(d, ids.port, &s.port.to_string());
             ui::set_checked(d, ids.sent, s.sent);
             let place = radios.iter().position(|r| r.0 == s.radio).map_or(0, |i| i + 1);

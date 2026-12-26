@@ -18,13 +18,22 @@ As soon as the program connects, the page shows it. What it sends you see in the
 | Page | For programs that |
 |---|---|
 | **KISS server** | talk to a TNC in KISS mode over the network; almost all can do that |
-| **AGWPE server** | work with the AGW Packet Engine; they can read the monitor as well |
+| **AGWPE server** | work with the AGW Packet Engine; they can also connect to stations and read the monitor |
 
 You can switch on both at once, each needs a port of its own. Usual are 8001 for KISS and 8000 for AGWPE.
 
-Through the AGWPE server programs receive and send single packets, as APRS needs them. Paxon does not make connections to a
-mailbox or a digipeater for them; the program is told at once that the station does not answer. A program that can make
-connections by itself does so over KISS.
+For APRS both will do: the programs receive and send single packets.
+
+## Connections {#connections}
+
+Through the AGWPE server a program also connects to a mailbox or a digipeater, and other stations can call it. It uses the
+callsign you enter in the program. Give it one of its own, with another SSID than Paxon: calls to a callsign of Paxon always
+go to Paxon. If two programs want the same callsign, the first one has it.
+
+These connections take no channel in Paxon. The page **AGWPE server** shows them behind the program, and you can read them
+in the [monitor](page:monitor). If the program ends, Paxon ends its connections.
+
+A program that makes its connections by itself can also do so over KISS, but not over a TNC in hostmode or FlexNet.
 
 ## Settings {#settings}
 
@@ -32,12 +41,13 @@ connections by itself does so over KISS.
 |---|---|
 | **Only programs on this computer** | No other computer gets at it. |
 | **Also programs in the local network** | Programs on other computers as well; they need the address of this computer in place of `127.0.0.1`. |
+| **Only these addresses** | Of the programs in the network only those at these addresses, separated by commas. `192.168.1.0/24` is a whole network. Empty: all. |
 | **Channel** | One radio channel, or **All channels**: then the program chooses the channel by its number. The list below names them. |
 | **Programs also get what Paxon and other programs send** | Without the tick they only get what comes in over the air. |
 
 ::: warning
 Neither KISS nor AGWPE knows a password. Whoever reaches the port can send with your radios. Open it only in a network you
-trust, and never forward it in the router for the Internet.
+trust, best only for the addresses you need, and never forward it in the router for the Internet.
 :::
 
 ## It does not work? {#trouble}
@@ -55,5 +65,16 @@ The program receives nothing
 The program does not send
 :   The channel has to be ready in Paxon. Look at the monitor: if the packet is there, Paxon has sent it.
 
+The program cannot connect to a station
+:   Does it use the **AGWPE server**, and has the channel the right number? In the monitor you see whether Paxon calls the
+    station and whether it answers.
+
+Nobody can reach the program
+:   It has to register its callsign when it starts, and Paxon must not have the same one.
+
+The program receives over a TNC in hostmode or FlexNet, but does not send
+:   These devices take only UI packets with text from it, as APRS sends them, and connections through the
+    **AGWPE server**.
+
 A channel is missing in the list
-:   TNCs in hostmode and FlexNet do not hand out raw packets. It does not work with them.
+:   The channels of a TNC in hostmode and of FlexNet are there only while the device runs.

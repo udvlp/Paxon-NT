@@ -1,11 +1,11 @@
 //! The server's side of the AGWPE interface, over which other programs use Paxon's radio
-//! channels, sans-I/O: the bytes of a program in, answers and the frames it sends out
-//! ([`Session`]). Written from the published description, as the client's side ([`super`]).
+//! channels, sans-I/O: the bytes of a program in, what it wants out ([`Session`], [`Request`]),
+//! and the messages to it. Written from the published description, as the client's side
+//! ([`super`]).
 //!
-//! Offered is what goes without a connection: the version, the radio ports, raw frames in both
-//! directions, UI frames to send and the monitor. The connections of the interface are not: a
-//! program that calls a station is told at once that it did not answer, so that it does not
-//! wait. (Over raw frames, or KISS, a program connects with a layer 2 of its own.)
+//! Frames and the monitor the session does by itself; the connections, the calls registered
+//! and the stations heard are the core's, which answers with [`connected`], [`data`] and the
+//! other functions here.
 
 use ax25::{Callsign, Control, Digi, Frame, FrameKind, Unnumbered};
 
@@ -15,10 +15,15 @@ use crate::kiss::MAX_FRAME;
 const VERSION: u8 = b'R';
 const PORT_STATE: u8 = b'g';
 const REGISTER: u8 = b'X';
+const UNREGISTER: u8 = b'x';
+const HEARD: u8 = b'H';
 const MONITOR_ON: u8 = b'm';
 const SEND_UI: u8 = b'M';
 const SEND_UI_VIA: u8 = b'V';
-const CONNECT: [u8; 3] = *b"Cvc";
+const CONNECT: u8 = b'C';
+const CONNECT_VIA: u8 = b'v';
+const CONNECT_PID: u8 = b'c';
+const DATA: u8 = b'D';
 const DISCONNECT: u8 = b'd';
 const WAITING_PORT: u8 = b'y';
 const WAITING_LINK: u8 = b'Y';
@@ -28,6 +33,8 @@ const AGWPE_VERSION: (u16, u16) = (2005, 127);
 
 /// A call takes this many bytes in the header and in a list of digipeaters.
 const CALL_LEN: usize = 10;
+/// So many stations heard are told, empty ones for those that are not there.
+pub const HEARD_COUNT: usize = 20;
 
 /// What a program with a connection to the server has asked for so far.
 #[derive(Debug, Clone, Default)]
@@ -37,13 +44,97 @@ pub struct Session {
     monitor: bool,
 }
 
-/// What came of the bytes of a program.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Taken {
+/// A connection as a program names it: the radio port (0 for the first) and the calls.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinkName {
+    pub port: u8,
+    /// The program's call.
+    pub my: Callsign,
+    pub peer: Callsign,
+}
+
+/// What a program wants, in the order it has asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Request {
     /// Goes back to the program.
-    pub answer: Vec<u8>,
-    /// Frames to send, each with its radio port (0 for the first).
-    pub frames: Vec<(u8, Vec<u8>)>,
+    Answer(Vec<u8>),
+    /// A frame to send.
+    Frame {
+        port: u8,
+        frame: Vec<u8>,
+    },
+    /// Takes the connects to `call`; answer with [`registered`].
+    Register {
+        port: u8,
+        call: Option<Callsign>,
+        name: String,
+    },
+    Unregister {
+        call: Callsign,
+    },
+    /// Answer with [`connected`] or [`disconnected`].
+    Connect {
+        link: LinkName,
+        via: Vec<Digi>,
+        pid: u8,
+    },
+    /// `pid` 0: that of the connection.
+    Data {
+        link: LinkName,
+        pid: u8,
+        data: Vec<u8>,
+    },
+    Disconnect {
+        link: LinkName,
+    },
+    /// The frames waiting for a connection; answer with [`waiting`]. (Which of the calls is the
+    /// program's depends on who has begun the connection.)
+    Waiting {
+        link: LinkName,
+    },
+    /// The frames waiting on a radio port; answer with [`waiting_on`].
+    WaitingOn {
+        port: u8,
+    },
+    /// Answer with [`port_state`].
+    PortState {
+        port: u8,
+    },
+    /// Answer with [`heard`].
+    Heard {
+        port: u8,
+    },
+}
+
+/// How a connection has ended, or not come about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// Disconnected, or refused.
+    Normal,
+    /// The other station does not answer.
+    NoAnswer,
+}
+
+/// A local time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Stamp {
+    pub year: u16,
+    /// 1..12
+    pub month: u16,
+    /// 0..6 from Sunday
+    pub weekday: u16,
+    pub day: u16,
+    pub hour: u16,
+    pub minute: u16,
+    pub second: u16,
+}
+
+/// A station heard, when for the first time and when for the last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Heard {
+    pub call: String,
+    pub first: Stamp,
+    pub last: Stamp,
 }
 
 /// A message with a PID and calls in its header.
@@ -71,21 +162,103 @@ fn port_list(ports: &[String]) -> Vec<u8> {
     data
 }
 
+/// Tells the program whether it gets the connects to the call `name`.
+pub fn registered(port: u8, name: &str, well: bool) -> Vec<u8> {
+    message(port, REGISTER, 0, name, "", &[u8::from(well)])
+}
+
+/// The connection is up. `incoming`: the other station has called.
+pub fn connected(link: &LinkName, incoming: bool) -> Vec<u8> {
+    let how = if incoming { "To Station" } else { "With" };
+    notice(link, CONNECT, &format!("*** CONNECTED {how} {}", link.peer))
+}
+
+/// The connection has ended, or did not come about.
+pub fn disconnected(link: &LinkName, end: End) -> Vec<u8> {
+    let how = match end {
+        End::Normal => "From Station",
+        End::NoAnswer => "RETRYOUT With",
+    };
+    notice(link, DISCONNECT, &format!("*** DISCONNECTED {how} {}", link.peer))
+}
+
+fn notice(link: &LinkName, kind: u8, text: &str) -> Vec<u8> {
+    from_peer(link, kind, 0, format!("{text}\r\0").as_bytes())
+}
+
+/// Data the other station has sent.
+pub fn data(link: &LinkName, pid: u8, data: &[u8]) -> Vec<u8> {
+    from_peer(link, DATA, pid, data)
+}
+
+fn from_peer(link: &LinkName, kind: u8, pid: u8, data: &[u8]) -> Vec<u8> {
+    message(link.port, kind, pid, &link.peer.to_string(), &link.my.to_string(), data)
+}
+
+/// The frames waiting for a connection, which is named as the program has asked.
+pub fn waiting(link: &LinkName, frames: u32) -> Vec<u8> {
+    let (from, to) = (link.my.to_string(), link.peer.to_string());
+    message(link.port, WAITING_LINK, 0, &from, &to, &frames.to_le_bytes())
+}
+
+/// The frames waiting on a radio port.
+pub fn waiting_on(port: u8, frames: u32) -> Vec<u8> {
+    message(port, WAITING_PORT, 0, "", "", &frames.to_le_bytes())
+}
+
+/// The state of a radio port with its connections: the speed (1200), the load (not told) and
+/// the usual parameters, since the devices have their own; no bytes counted.
+pub fn port_state(port: u8, links: u8) -> Vec<u8> {
+    message(port, PORT_STATE, 0, "", "", &[0, 0xFF, 25, 4, 63, 10, 7, links, 0, 0, 0, 0])
+}
+
+/// The stations heard on a radio port, the last one first: always [`HEARD_COUNT`] messages.
+pub fn heard(port: u8, stations: &[Heard]) -> Vec<u8> {
+    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+    const MONTHS: [&str; 12] =
+        ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let text = |s: &Stamp| {
+        let day = DAYS.get(usize::from(s.weekday)).unwrap_or(&"");
+        let month = MONTHS.get(usize::from(s.month).wrapping_sub(1)).unwrap_or(&"");
+        let (h, m, sec) = (s.hour, s.minute, s.second);
+        format!("{day},{:02}{month}{} {h:02}:{m:02}:{sec:02}", s.day, s.year)
+    };
+    let mut out = Vec::new();
+    for i in 0..HEARD_COUNT {
+        let (line, first, last) = match stations.get(i) {
+            Some(s) => {
+                let line = format!("{} {} {} \0", s.call, text(&s.first), text(&s.last));
+                (line, s.first, s.last)
+            }
+            None => (" 00:00:00 00:00:00 \0".into(), Stamp::default(), Stamp::default()),
+        };
+        let mut data = line.into_bytes();
+        for s in [first, last] {
+            // (as Windows has a time, with the milliseconds at the end)
+            for n in [s.year, s.month, s.weekday, s.day, s.hour, s.minute, s.second, 0] {
+                data.extend(n.to_le_bytes());
+            }
+        }
+        out.extend(message(port, HEARD, 0, "", "", &data));
+    }
+    out
+}
+
+/// The digipeaters in front of the data (their number, then the calls), and the rest.
+fn digipeaters(data: &[u8]) -> Option<(Vec<Digi>, &[u8])> {
+    let (&count, rest) = data.split_first()?;
+    let (calls, rest) = rest.split_at_checked(usize::from(count) * CALL_LEN)?;
+    let digi = |call: &[u8]| {
+        Some(Digi { call: Callsign::parse(&super::call_text(call))?, repeated: false })
+    };
+    let via: Option<Vec<Digi>> = calls.chunks(CALL_LEN).map(digi).collect();
+    via.filter(|v| v.len() <= ax25::MAX_DIGIS).map(|v| (v, rest))
+}
+
 /// The UI frame a program has Paxon build.
 fn ui_frame(m: &Message) -> Option<Vec<u8>> {
-    let mut info = &m.data[..];
-    let mut via = Vec::new();
-    if m.kind == SEND_UI_VIA {
-        let (&count, rest) = info.split_first()?;
-        let (calls, rest) = rest.split_at_checked(usize::from(count) * CALL_LEN)?;
-        for call in calls.chunks(CALL_LEN) {
-            via.push(Digi { call: Callsign::parse(&super::call_text(call))?, repeated: false });
-        }
-        info = rest;
-    }
-    if via.len() > ax25::MAX_DIGIS {
-        return None;
-    }
+    let (via, info) =
+        if m.kind == SEND_UI_VIA { digipeaters(&m.data)? } else { (Vec::new(), &m.data[..]) };
     let frame = Frame {
         src: Callsign::parse(&m.from)?,
         dest: Callsign::parse(&m.to)?,
@@ -114,54 +287,73 @@ impl Session {
 
     /// Takes the bytes of the program; `ports`: the names of the radio ports, the first one
     /// has the number 0. After an error nothing can be read any more.
-    pub fn input(&mut self, data: &[u8], ports: &[String]) -> Result<Taken, OutOfStep> {
+    pub fn input(&mut self, data: &[u8], ports: &[String]) -> Result<Vec<Request>, OutOfStep> {
         let mut messages = Vec::new();
         self.decoder.input(data, |m| messages.push(m))?;
-        let mut taken = Taken::default();
-        for m in messages {
-            self.message(m, ports, &mut taken);
-        }
-        Ok(taken)
+        Ok(messages.into_iter().filter_map(|m| self.message(m, ports)).collect())
     }
 
-    fn message(&mut self, m: Message, ports: &[String], taken: &mut Taken) {
-        let mut answer =
-            |data: &[u8]| taken.answer.extend(message(m.port, m.kind, 0, &m.from, &m.to, data));
+    fn message(&mut self, m: Message, ports: &[String]) -> Option<Request> {
+        let port = m.port;
+        let answer =
+            |data: &[u8]| Some(Request::Answer(message(port, m.kind, 0, &m.from, &m.to, data)));
+        let link = || {
+            let (my, peer) = (Callsign::parse(&m.from)?, Callsign::parse(&m.to)?);
+            Some(LinkName { port, my, peer })
+        };
         match m.kind {
             VERSION => {
                 let mut data = [0; 8];
                 data[..2].copy_from_slice(&AGWPE_VERSION.0.to_le_bytes());
                 data[4..6].copy_from_slice(&AGWPE_VERSION.1.to_le_bytes());
-                answer(&data);
+                answer(&data)
             }
             PORTS => answer(&port_list(ports)),
-            // the speed (1200), the load (not told), the usual parameters, no connections and
-            // no bytes counted: the devices have their own
-            PORT_STATE => answer(&[0, 0xFF, 25, 4, 63, 10, 7, 0, 0, 0, 0, 0]),
+            PORT_STATE => Some(Request::PortState { port }),
+            HEARD => Some(Request::Heard { port }),
             // (both are switches)
-            RAW_ON => self.raw = !self.raw,
-            MONITOR_ON => self.monitor = !self.monitor,
-            // many programs register their call and send nothing until that was a success
-            REGISTER => answer(&[u8::from(Callsign::parse(&m.from).is_some())]),
-            WAITING_PORT | WAITING_LINK => answer(&[0; 4]),
+            RAW_ON => {
+                self.raw = !self.raw;
+                None
+            }
+            MONITOR_ON => {
+                self.monitor = !self.monitor;
+                None
+            }
+            REGISTER => {
+                Some(Request::Register { port, call: Callsign::parse(&m.from), name: m.from })
+            }
+            UNREGISTER => Some(Request::Unregister { call: Callsign::parse(&m.from)? }),
+            WAITING_PORT => Some(Request::WaitingOn { port }),
+            WAITING_LINK => Some(Request::Waiting { link: link()? }),
             RAW_FRAME => {
                 // in front of the frame the byte with the port, as KISS has it
-                if let Some(f) = m.data.get(1..).filter(|f| f.len() <= MAX_FRAME) {
-                    taken.frames.push((m.port, f.to_vec()));
-                }
+                let f = m.data.get(1..).filter(|f| f.len() <= MAX_FRAME)?;
+                Some(Request::Frame { port, frame: f.to_vec() })
             }
             SEND_UI | SEND_UI_VIA => {
-                let frame = ui_frame(&m).filter(|f| f.len() <= MAX_FRAME);
-                taken.frames.extend(frame.map(|f| (m.port, f)));
+                let frame = ui_frame(&m).filter(|f| f.len() <= MAX_FRAME)?;
+                Some(Request::Frame { port, frame })
             }
-            kind if CONNECT.contains(&kind) => {
+            CONNECT | CONNECT_VIA | CONNECT_PID => {
+                let via = match m.kind {
+                    CONNECT_VIA => digipeaters(&m.data).map(|(via, _)| via),
+                    _ => Some(Vec::new()),
+                };
+                if let (Some(link), Some(via)) = (link(), via) {
+                    let pid = if m.kind == CONNECT_PID { m.pid } else { 0 };
+                    return Some(Request::Connect { link, via, pid });
+                }
+                // no calls to connect with: told as a station that does not answer
                 let text = format!("*** DISCONNECTED RETRYOUT With {}\r\0", m.to);
-                let no = message(m.port, DISCONNECT, 0, &m.to, &m.from, text.as_bytes());
-                taken.answer.extend(no);
+                let no = message(port, DISCONNECT, 0, &m.to, &m.from, text.as_bytes());
+                Some(Request::Answer(no))
             }
+            DATA => Some(Request::Data { link: link()?, pid: m.pid, data: m.data }),
+            DISCONNECT => Some(Request::Disconnect { link: link()? }),
             // whoever reaches the port may use it
-            LOGIN => {}
-            _ => {}
+            LOGIN => None,
+            _ => None,
         }
     }
 
@@ -279,6 +471,14 @@ mod tests {
         v
     }
 
+    fn input(s: &mut Session, wire: &[u8]) -> Vec<Request> {
+        s.input(wire, &ports()).unwrap()
+    }
+
+    fn link(port: u8, my: &str, peer: &str) -> LinkName {
+        LinkName { port, my: call(my), peer: call(peer) }
+    }
+
     /// The answers a program waits for at its start, which Paxon's own client reads as well.
     #[test]
     fn a_program_learns_the_ports() {
@@ -289,9 +489,29 @@ mod tests {
         wire.extend(message(0, REGISTER, 0, "?", "", &[]));
         wire.extend(encode(1, PORT_STATE, &[]));
         wire.extend(encode(1, WAITING_PORT, &[]));
-        let t = s.input(&wire, &ports()).unwrap();
-        assert!(t.frames.is_empty());
-        let a = read(&t.answer);
+        wire.extend(message(0, UNREGISTER, 0, "DL1ABC-9", "", &[]));
+        let r = input(&mut s, &wire);
+        let [Request::Answer(version), Request::Answer(list), r @ ..] = &r[..] else {
+            panic!("{r:?}")
+        };
+        let register =
+            |call, name: &str| Request::Register { port: 0, call, name: name.to_string() };
+        assert_eq!(
+            r,
+            [
+                register(Some(call("DL1ABC-9")), "DL1ABC-9"),
+                register(None, "?"),
+                Request::PortState { port: 1 },
+                Request::WaitingOn { port: 1 },
+                Request::Unregister { call: call("DL1ABC-9") },
+            ]
+        );
+        let mut answers = [&version[..], list].concat();
+        answers.extend(registered(0, "DL1ABC-9", true));
+        answers.extend(registered(0, "?", false));
+        answers.extend(port_state(1, 3));
+        answers.extend(waiting_on(1, 258));
+        let a = read(&answers);
         assert_eq!(a.iter().map(|m| m.kind).collect::<Vec<_>>(), *b"RGXXgy");
         assert_eq!(a[0].data, [0xD5, 7, 0, 0, 127, 0, 0, 0]);
         let list = RadioPorts::parse(&a[1].data);
@@ -300,7 +520,8 @@ mod tests {
         assert!(list.lacks(3));
         assert_eq!((&a[2].data[..], a[2].from.as_str()), (&[1][..], "DL1ABC-9"));
         assert_eq!(a[3].data, [0]);
-        assert_eq!((a[4].port, a[4].data.len(), a[5].data.len()), (1, 12, 4));
+        assert_eq!((a[4].port, a[4].data.len(), a[4].data[7]), (1, 12, 3));
+        assert_eq!(a[5].data, [2, 1, 0, 0]);
     }
 
     #[test]
@@ -321,9 +542,14 @@ mod tests {
         wire.extend(message(0, SEND_UI, 0, "", "APRS", b"x"));
         wire.extend(message(0, SEND_UI_VIA, 0, "DL1ABC-9", "APRS", &[3, b'A']));
         wire.extend(message(0, SEND_UI, 0, "DL1ABC-9", "APRS", &[b'x'; MAX_FRAME]));
-        let t = s.input(&wire, &ports()).unwrap();
-        assert!(t.answer.is_empty());
-        let [raw, via, ui] = &t.frames[..] else { panic!("{:?}", t.frames) };
+        let frames: Vec<(u8, Vec<u8>)> = input(&mut s, &wire)
+            .into_iter()
+            .map(|r| match r {
+                Request::Frame { port, frame } => (port, frame),
+                r => panic!("{r:?}"),
+            })
+            .collect();
+        let [raw, via, ui] = &frames[..] else { panic!("{frames:?}") };
         assert_eq!(*raw, (1, f.encode()));
         let mut plain = f.clone();
         plain.via[0].repeated = false;
@@ -363,15 +589,71 @@ mod tests {
         assert!(String::from_utf8_lossy(&m.data).contains("<SABM P >"));
     }
 
-    /// A connect is refused at once.
+    /// What a program asks for around a connection, and what it is told.
     #[test]
-    fn there_are_no_connections() {
+    fn connections() {
         let mut s = Session::default();
-        let c = message(0, CONNECT[0], 0, "DL1ABC", "DB0ABC", &[]);
-        let t = s.input(&c, &ports()).unwrap();
-        let m = &read(&t.answer)[0];
-        assert_eq!((m.kind, m.from.as_str(), m.to.as_str()), (b'd', "DB0ABC", "DL1ABC"));
-        assert!(t.frames.is_empty());
+        let mut wire = message(1, CONNECT, 0xF0, "DL1ABC", "DB0ABC", &[]);
+        let mut digi = b"\x01DB0XYZ-2".to_vec();
+        digi.resize(1 + CALL_LEN, 0);
+        wire.extend(message(0, CONNECT_VIA, 0, "DL1ABC", "DB0ABC", &digi));
+        wire.extend(message(0, CONNECT_PID, 0xCF, "DL1ABC", "DB0ABC", &[]));
+        wire.extend(message(1, DATA, 0xF0, "DL1ABC", "DB0ABC", b"hello\r"));
+        wire.extend(message(1, WAITING_LINK, 0, "DL1ABC", "DB0ABC", &[]));
+        wire.extend(message(1, DISCONNECT, 0, "DL1ABC", "DB0ABC", &[]));
+        wire.extend(encode(1, HEARD, &[]));
+        let l = |port| link(port, "DL1ABC", "DB0ABC");
+        let digi = Digi { call: call("DB0XYZ-2"), repeated: false };
+        assert_eq!(
+            input(&mut s, &wire),
+            [
+                Request::Connect { link: l(1), via: vec![], pid: 0 },
+                Request::Connect { link: l(0), via: vec![digi], pid: 0 },
+                Request::Connect { link: l(0), via: vec![], pid: 0xCF },
+                Request::Data { link: l(1), pid: 0xF0, data: b"hello\r".to_vec() },
+                Request::Waiting { link: l(1) },
+                Request::Disconnect { link: l(1) },
+                Request::Heard { port: 1 },
+            ]
+        );
+        let told = |m: Vec<u8>| {
+            let m = read(&m).remove(0);
+            let text = String::from_utf8(m.data).unwrap();
+            assert_eq!((m.port, m.from.as_str(), m.to.as_str()), (1, "DB0ABC", "DL1ABC"));
+            (m.kind, text)
+        };
+        let text = |kind, s: &str| (kind, format!("*** {s} DB0ABC\r\0"));
+        assert_eq!(told(connected(&l(1), false)), text(b'C', "CONNECTED With"));
+        assert_eq!(told(connected(&l(1), true)), text(b'C', "CONNECTED To Station"));
+        let end = |end| told(disconnected(&l(1), end));
+        assert_eq!(end(End::Normal), text(b'd', "DISCONNECTED From Station"));
+        assert_eq!(end(End::NoAnswer), text(b'd', "DISCONNECTED RETRYOUT With"));
+        assert_eq!(told(data(&l(1), 0xF0, b"hi")), (b'D', "hi".into()));
+        let m = read(&waiting(&l(1), 7)).remove(0);
+        assert_eq!((m.kind, m.from.as_str(), &m.data[..]), (b'Y', "DL1ABC", &[7, 0, 0, 0][..]));
+        // calls that are none: no connection, and the program is told
+        let r = input(&mut s, &message(0, CONNECT, 0, "DL1ABC", "", &[]));
+        let [Request::Answer(no)] = &r[..] else { panic!("{r:?}") };
+        assert_eq!(read(no)[0].kind, b'd');
+    }
+
+    #[test]
+    fn stations_heard() {
+        let first =
+            Stamp { year: 2000, month: 2, weekday: 2, day: 22, hour: 11, minute: 14, second: 30 };
+        let last = Stamp { hour: 12, ..first };
+        let all = read(&heard(1, &[Heard { call: "DL1ABC-4".into(), first, last }]));
+        assert_eq!((all.len(), all[0].port), (HEARD_COUNT, 1));
+        let text = b"DL1ABC-4 Tue,22Feb2000 11:14:30 Tue,22Feb2000 12:14:30 \0";
+        let (line, times) = all[0].data.split_at(text.len());
+        assert_eq!((line, times.len()), (&text[..], 32));
+        assert_eq!(times[..8], [0xD0, 7, 2, 0, 2, 0, 22, 0]);
+        assert!(all[1].data.starts_with(b" 00:00:00"));
+    }
+
+    #[test]
+    fn bytes_out_of_step() {
+        let mut s = Session::default();
         let mut bad = encode(0, RAW_FRAME, &[]);
         bad[28..32].copy_from_slice(&u32::MAX.to_le_bytes());
         assert_eq!(s.input(&bad, &ports()), Err(OutOfStep));

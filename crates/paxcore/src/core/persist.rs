@@ -127,6 +127,7 @@ impl Core {
             self.keep_node();
         }
         self.quit = true;
+        self.end_program_links();
         for i in 0..self.ports.len() {
             // a port not yet open: its links stay as they were saved
             if let Some(o) = self.ports[i].opening.take() {

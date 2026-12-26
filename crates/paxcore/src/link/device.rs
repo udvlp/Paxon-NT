@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
+use ax25::Callsign;
 use devices::hostmode::{
     self as hm, LinkCommand, LinkDevice, LinkEvent, RadioId, RadioPort, Refusal as HmRefusal,
 };
@@ -52,6 +53,10 @@ pub(crate) struct DeviceLayer {
     counts: BTreeMap<u16, Counts>,
     /// The channel of the Pactor port of a PTC (LinkEvent::Info).
     pactor: Option<u16>,
+    /// The calls of other programs, which the device takes connects for as well.
+    guests: Vec<Callsign>,
+    /// Other programs want all frames, whatever the monitor shows.
+    watched: bool,
 }
 
 fn connect_error(e: hm::ConnectError) -> ConnectError {
@@ -84,6 +89,8 @@ impl DeviceLayer {
             next_request: 1,
             counts: BTreeMap::new(),
             pactor: None,
+            guests: Vec::new(),
+            watched: false,
         }
     }
 
@@ -129,6 +136,36 @@ impl DeviceLayer {
     pub fn set_info(&mut self, radio: Vec<RadioPort>, pactor: Option<u16>) {
         self.radio = radio;
         self.pactor = pactor;
+    }
+
+    pub fn radio_ports(&self) -> &[RadioPort] {
+        &self.radio
+    }
+
+    /// What other programs want of the device ([`crate::CoreLink::programs_written`]): the
+    /// connects to their calls, and all frames.
+    pub fn serve_programs(&mut self, guests: &[Callsign], watched: bool, settings: &Settings) {
+        if self.guests != guests {
+            self.guests = guests.to_vec();
+            self.command(LinkCommand::OwnCalls(self.calls(settings)));
+        }
+        let before = self.monitor(settings);
+        self.watched = watched;
+        let now = self.monitor(settings);
+        if now != before {
+            self.command(LinkCommand::Monitor(now));
+        }
+    }
+
+    fn calls(&self, settings: &Settings) -> Vec<Vec<String>> {
+        let guests = self.guests.iter().map(|c| vec![c.to_string()]);
+        link_calls(&settings.my_calls).into_iter().chain(guests).collect()
+    }
+
+    /// The bits of the monitor the device is asked for (the core shows what the settings say).
+    fn monitor(&self, settings: &Settings) -> u32 {
+        let all = hm::monitor::ENABLED | hm::monitor::INFORMATION_CONTENT;
+        settings.monitor | if self.watched { all } else { 0 }
     }
 
     /// Closes a device in a job.
@@ -225,10 +262,10 @@ impl DeviceLayer {
 impl LinkLayer for DeviceLayer {
     fn apply_settings(&mut self, old: &Settings, new: &Settings) {
         if old.my_calls != new.my_calls {
-            self.command(LinkCommand::OwnCalls(link_calls(&new.my_calls)));
+            self.command(LinkCommand::OwnCalls(self.calls(new)));
         }
-        if old.monitor != new.monitor {
-            self.command(LinkCommand::Monitor(new.monitor));
+        if self.monitor(old) != self.monitor(new) {
+            self.command(LinkCommand::Monitor(self.monitor(new)));
         }
     }
 

@@ -370,14 +370,13 @@ impl Core {
 
     fn link_event(&mut self, pi: usize, e: LayerEvent) {
         let port = self.ports[pi].no;
+        let Some(e) = self.program_link_event(pi, e) else { return };
         let Some(e) = self.node_event(port, e) else { return };
         match e {
             LayerEvent::Monitor(m) => {
                 self.station_heard(port, &m);
                 self.recent.take(port, &m, self.now);
-                if let Monitored::Frame { frame, sent } = &m {
-                    self.frame_to_programs(port, frame, *sent);
-                }
+                self.frame_to_programs(port, &m);
                 if !self.monitor_shows(pi, &m) {
                     return;
                 }

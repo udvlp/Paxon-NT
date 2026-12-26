@@ -107,7 +107,8 @@ pub enum EventKind {
     Data(Vec<u8>),
     /// A SABM for the node ([`Engine::set_node_calls`]) waits for [`Engine::accept`] or
     /// [`Engine::refuse`]: to one of its calls, or from `peer` to another station (`my`) with
-    /// the node as the digipeater whose turn it is. `via` is the path back to `peer`, the
+    /// the node as the digipeater whose turn it is; or for a guest
+    /// ([`Engine::set_guest_calls`]). `via` is the path back to `peer`, the
     /// digipeaters the answer starts behind marked as repeated: up to the last mark it is, read
     /// backwards, the node's call and the rest of the way to `my`.
     NodeIncoming {
@@ -240,6 +241,8 @@ struct Core {
     own: Vec<Callsign>,
     /// The calls of the node.
     node: Vec<Callsign>,
+    /// The calls of other programs ([`Engine::set_guest_calls`]).
+    guests: Vec<Callsign>,
     next_handle: u32,
     monitoring: bool,
     outbox: Vec<Vec<u8>>,
@@ -447,6 +450,9 @@ enum Held {
 ///   links give the host the I frames of every PID ([`EventKind::NodeData`]) and take them
 ///   ([`send_info`](Engine::send_info)). They are told from a link of the program with the same
 ///   two calls by the digipeater the node stands for.
+/// * Guests ([`set_guest_calls`](Engine::set_guest_calls)): connects to their calls come as
+///   [`EventKind::NodeIncoming`] too, and their links are like those of a node; nothing is
+///   repeated for them.
 /// * Frames with an invalid call in an address field (other characters than `A`-`Z` and
 ///   `0`-`9`, blanks inside, lower case) are only monitored: no link, no digipeating, no
 ///   answer.
@@ -489,6 +495,11 @@ impl Core {
 
     fn event_monitor(&mut self, frame: Frame, sent: bool) {
         self.new_event(EventKind::Monitor { frame, sent }, None);
+    }
+
+    /// Connects to this call are not the program's: a call of the node, or of a guest.
+    fn is_for_host(&self, a: &Callsign) -> bool {
+        self.node.contains(a) || self.guests.contains(a) && !self.is_own(a)
     }
 
     fn is_own(&self, a: &Callsign) -> bool {
@@ -592,7 +603,8 @@ impl Core {
 
     /// Sends a frame as it is; as a DAMA master one of our own with the mark.
     fn put_built(&mut self, mut raw: Vec<u8>, mut f: Frame) {
-        if self.master.is_some() && (self.node.contains(&f.src) || self.is_own(&f.src)) {
+        let ours = |c| self.node.contains(c) || self.guests.contains(c) || self.is_own(c);
+        if self.master.is_some() && ours(&f.src) {
             f.dama = true;
             raw[13] &= !0x20;
         }

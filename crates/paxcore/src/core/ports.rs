@@ -243,6 +243,7 @@ impl Core {
         }
         self.link_events(i, evs);
         self.node_port_gone(no);
+        self.program_port_gone(no);
         // connections whose link did not exist (any more)
         while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
             self.end_connection(ci, stopped.reason);
@@ -275,6 +276,7 @@ impl Core {
                 f.lost(settings);
             }
             self.node_port_gone(no);
+            self.program_port_gone(no);
             while let Some(ci) = self.conns.iter().position(|c| c.port == no) {
                 self.end_connection(ci, DisconnectReason::LinkFailure);
             }
@@ -427,6 +429,7 @@ impl Core {
         }
 
         self.node_rooms(i);
+        self.program_links_round(i);
         self.before_sending(i);
         self.beacon_rides(i);
         let mut evs = Vec::new();

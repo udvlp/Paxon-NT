@@ -90,8 +90,25 @@ struct ProgramServer {
     ok: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     error: String,
-    /// The programs connected, by their addresses.
-    connected: Vec<String>,
+    connected: Vec<Program>,
+}
+
+/// A program connected to a server.
+#[derive(Debug, Serialize)]
+struct Program {
+    address: String,
+    /// "DL1ABC-7 > DB0ABC"
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    links: Vec<String>,
+}
+
+impl Program {
+    fn text(&self) -> String {
+        if self.links.is_empty() {
+            return self.address.clone();
+        }
+        format!("{} ({})", self.address, self.links.join(", "))
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -295,7 +312,9 @@ fn program_server(
         address: s.listen,
         ok: s.listening,
         error,
-        connected: s.programs,
+        connected: (s.programs.into_iter())
+            .map(|p| Program { address: p.address, links: p.links })
+            .collect(),
     };
     (!server.address.is_empty()).then_some(server)
 }
@@ -461,7 +480,10 @@ impl Status {
             let state = match p.connected.len() {
                 _ if !p.ok => not_working(&p.error),
                 0 => "ready, no program connected".into(),
-                _ => format!("ready, connected: {}", p.connected.join(", ")),
+                _ => {
+                    let programs: Vec<String> = p.connected.iter().map(Program::text).collect();
+                    format!("ready, connected: {}", programs.join(", "))
+                }
             };
             writeln!(t, "  {:<5}  {}: {state}", p.protocol, p.address)?;
         }

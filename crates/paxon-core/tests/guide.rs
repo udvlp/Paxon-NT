@@ -124,7 +124,11 @@ fn the_table_of_the_beacons_has_every_key() {
 
 #[test]
 fn the_table_of_the_servers_for_programs_has_every_key() {
-    let server = config::ProgramServer { radio: "KISS:COM3:0".into(), ..Default::default() };
+    let server = config::ProgramServer {
+        radio: "KISS:COM3:0".into(),
+        allowed: vec!["192.168.1.0/24".into()],
+        ..Default::default()
+    };
     has_every_key(["\n### Other programs\n", "\n### Andere Programme\n"], &server);
 }
 

@@ -395,3 +395,24 @@ fn a_link_of_the_node_across_a_restart() {
     again.disconnect(hn, false);
     assert!(again.node_link_snapshot(hn).is_none());
 }
+
+/// The calls of other programs: connects to them are the host's to answer, an own call stays
+/// the program's, and nothing is repeated through them.
+#[test]
+fn guests() {
+    let mut e = engine("DL1OWN", Params::default());
+    e.set_guest_calls(&[call("DL1GST-5"), call("DL1OWN")]);
+    e.input(&frame(CALLER, "DL1GST-5", "DB0ABC*", Unnumbered::Sabm, true).encode());
+    let ev = e.take_events();
+    let [Event { handle, kind: EventKind::NodeIncoming { my, peer, via }, .. }] = &ev[..] else {
+        panic!("{ev:?}")
+    };
+    assert_eq!((*my, *peer, marks(via).as_str()), (call("DL1GST-5"), call(CALLER), "DB0ABC"));
+    e.accept(*handle);
+    assert_eq!(sent(&mut e)[0].kind(), FrameKind::UA);
+    e.input(&frame(CALLER, "DL1OWN", "", Unnumbered::Sabm, true).encode());
+    assert!(matches!(e.take_events()[..], [Event { kind: EventKind::Incoming, .. }]));
+    let ui = frame(CALLER, "APRS", "DL1GST-5", Unnumbered::Ui, false);
+    e.input(&ui.encode());
+    assert!(e.take_events().is_empty() && sent(&mut e).is_empty());
+}

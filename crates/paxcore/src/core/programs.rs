@@ -4,6 +4,13 @@
 //! the parameters of the device. The ports have numbers in the order of the devices, the first
 //! one 0 in both protocols; with one radio channel chosen there is only that.
 //!
+//! The radio ports of the link ports (hostmode TNCs, FlexNet) come after those of the frame
+//! ports, since they are known only while their device runs. Such a device neither gives nor
+//! takes raw frames: a program gets them put together from what the device's monitor tells
+//! ([`device_frame`]), and of its own only UI frames of text go out.
+//!
+//! The connections of the programs at the AGWPE server are in [`super::program_links`].
+//!
 //! Every server has a thread that waits for programs, every program one that reads and one that
 //! writes; what they have to tell comes as [`Input::Program`]. The core never waits for a
 //! program: one that does not take its frames is put out.
@@ -12,18 +19,23 @@ use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, channel, sync_channel};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use ax25::Frame;
+use ax25::{Callsign, Control, Digi, Frame, FrameKind, Supervisory, Unnumbered};
 use config::{DeviceKind, ProgramServer};
+use devices::agwpe::server::{self as agw, Request};
+use devices::hostmode::{FrameType, MonitorFrame, RadioId};
 use devices::{agwpe, kiss};
+use jiff::civil::DateTime;
 
+use super::program_links::ProgramLink;
 use super::{Core, Input, Layer};
-use crate::api::{Event, ProgramServerState};
+use crate::api::{ConnectedProgram, Event, ProgramServerState};
 use crate::ids::PortId;
+use crate::link::Monitored;
 
 /// How often a server tries again to listen where it could not.
 const LISTEN_AGAIN: Duration = Duration::from_secs(5);
@@ -74,15 +86,19 @@ pub(crate) enum ProgramEvent {
 
 /// The servers with their programs.
 pub(super) struct Programs {
-    kiss: Server,
-    agwpe: Server,
+    pub(super) kiss: Server,
+    pub(super) agwpe: Server,
+    /// The connections of the programs at the AGWPE server.
+    pub(super) links: Vec<ProgramLink>,
+    /// The ports have been told what programs want ([`Core::sync_program_sides`]).
+    pub(super) sided: bool,
     /// The number of the last listener or program.
     last: u64,
 }
 
-struct Server {
+pub(super) struct Server {
     kind: Kind,
-    settings: ProgramServer,
+    pub(super) settings: ProgramServer,
     listening: Option<Listening>,
     /// Why it does not listen.
     error: String,
@@ -90,7 +106,24 @@ struct Server {
     device_port: bool,
     /// When it tries again.
     again: Option<Instant>,
-    programs: Vec<Program>,
+    pub(super) programs: Vec<Program>,
+}
+
+/// A radio channel of a server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Radio {
+    /// The place of its port in the list of the ports.
+    pub(super) at: usize,
+    /// The radio port of a device; a frame port is one itself.
+    pub(super) radio: Option<RadioId>,
+    name: String,
+}
+
+impl Radio {
+    /// Whether what the device reports of its radio port `port` is of this one.
+    fn hears(&self, port: u8) -> bool {
+        self.radio.and_then(RadioId::number).is_none_or(|n| n == port)
+    }
 }
 
 /// The thread that waits for programs; dropped, it has ended and the port is free.
@@ -115,16 +148,29 @@ impl Drop for Listening {
 }
 
 /// A program connected; dropped, the connection is broken off and its threads end.
-struct Program {
-    number: u64,
+pub(super) struct Program {
+    pub(super) number: u64,
     peer: SocketAddr,
     stream: Arc<TcpStream>,
     out: SyncSender<Vec<u8>>,
+    unsent: Arc<Unsent>,
     /// Tells its reader that the core has taken the last bytes.
     taken: Sender<()>,
+    /// Its reader waits for that.
+    reads: bool,
     side: Side,
+    /// The calls it has registered.
+    pub(super) calls: Vec<Callsign>,
     /// Its last frames not yet seen going out.
     own: VecDeque<(PortId, Frame)>,
+}
+
+/// The messages for a program its writer has not sent yet.
+#[derive(Default)]
+struct Unsent {
+    count: AtomicUsize,
+    /// A connection waits until they have gone.
+    awaited: AtomicBool,
 }
 
 enum Side {
@@ -145,11 +191,41 @@ fn shut_down(stream: &TcpStream) {
 }
 
 impl Program {
+    /// Sends it a message; false: it does not take what is sent, and is to be put out.
+    fn send(&self, data: Vec<u8>) -> bool {
+        self.unsent.count.fetch_add(1, Ordering::SeqCst);
+        self.out.try_send(data).is_ok()
+    }
+
+    /// The messages not sent yet. With `limit` of them the core is woken once they have gone.
+    pub(super) fn waiting(&self, limit: usize) -> usize {
+        let count = || self.unsent.count.load(Ordering::SeqCst);
+        if count() >= limit {
+            self.unsent.awaited.store(true, Ordering::SeqCst);
+        }
+        // (they may have gone since)
+        count()
+    }
+
+    /// It wants frames, raw or in the monitor.
+    pub(super) fn wants_frames(&self) -> bool {
+        match &self.side {
+            Side::Kiss(_) => true,
+            Side::Agwpe(s) => s.wants_raw() || s.wants_monitor(),
+        }
+    }
+
     /// Whether `frame`, going out on `port`, is one it has sent itself; it is forgotten then.
     fn is_own(&mut self, port: PortId, frame: &Frame) -> bool {
-        // (a DAMA master may have marked it)
-        let same =
-            |(p, f): &(PortId, Frame)| *p == port && *f == Frame { dama: f.dama, ..frame.clone() };
+        // (a DAMA master may have marked it, a device chooses poll and command itself)
+        let calls = |f: &Frame| f.via.iter().map(|d| d.call).collect::<Vec<_>>();
+        let same = |(p, f): &(PortId, Frame)| {
+            *p == port
+                && (f.src, f.dest, f.control, f.pid)
+                    == (frame.src, frame.dest, frame.control, frame.pid)
+                && f.info == frame.info
+                && calls(f) == calls(frame)
+        };
         let found = self.own.iter().position(same);
         found.is_some_and(|i| self.own.remove(i).is_some())
     }
@@ -161,6 +237,8 @@ impl Default for Programs {
         Programs {
             kiss: Server::new(Kind::Kiss, off.kiss),
             agwpe: Server::new(Kind::Agwpe, off.agwpe),
+            links: Vec::new(),
+            sided: false,
             last: 0,
         }
     }
@@ -226,6 +304,8 @@ impl Server {
     fn set(&mut self, settings: ProgramServer, now: Instant) {
         let before = self.address();
         self.settings = settings;
+        let Server { settings, programs, .. } = self;
+        programs.retain(|p| settings.allows(p.peer.ip()));
         if self.address() != before {
             self.stop();
             self.again = self.address().map(|_| now);
@@ -245,13 +325,17 @@ impl Server {
         Ok(())
     }
 
-    fn state(&self, radios: Vec<String>) -> ProgramServerState {
+    fn state(&self, radios: Vec<String>, links: &[ProgramLink]) -> ProgramServerState {
+        let program = |p: &Program| ConnectedProgram {
+            address: p.peer.to_string(),
+            links: links.iter().filter(|l| l.program == p.number).map(|l| l.text()).collect(),
+        };
         ProgramServerState {
             listen: self.address().map(|a| a.to_string()).unwrap_or_default(),
             listening: self.listening.is_some(),
             error: self.error.clone(),
             device_port: self.device_port,
-            programs: self.programs.iter().map(|p| p.peer.to_string()).collect(),
+            programs: self.programs.iter().map(program).collect(),
             radios,
         }
     }
@@ -295,10 +379,14 @@ fn read(number: u64, mut stream: &TcpStream, taken: &Receiver<()>, tx: &Sender<I
     let _ = tx.send(Input::Program(ProgramEvent::Gone { program: number }));
 }
 
-fn write(mut stream: &TcpStream, out: &Receiver<Vec<u8>>) {
+fn write(mut stream: &TcpStream, out: &Receiver<Vec<u8>>, unsent: &Unsent, tx: &Sender<Input>) {
     while let Ok(data) = out.recv() {
         if stream.write_all(&data).is_err() {
             break;
+        }
+        let last = unsent.count.fetch_sub(1, Ordering::SeqCst) == 1;
+        if last && unsent.awaited.swap(false, Ordering::SeqCst) {
+            let _ = tx.send(Input::Wake);
         }
     }
     // (its reader reads the end of it)
@@ -317,6 +405,58 @@ pub fn connects_to(kind: &DeviceKind, port: u32) -> bool {
     let here = host.eq_ignore_ascii_case("localhost")
         || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
     here && its == port
+}
+
+/// A frame as a device has told it for the monitor, put together again; None: the device does
+/// not tell enough of it (FRMR, XID), or nonsense.
+fn device_frame(m: &MonitorFrame) -> Option<Frame> {
+    let digis: Vec<&str> = m.digis.split_whitespace().collect();
+    // (the star is behind the last one that has repeated it)
+    let repeated = digis.iter().rposition(|d| d.ends_with('*')).map_or(0, |i| i + 1);
+    let digi = |(i, d): (usize, &&str)| {
+        Some(Digi { call: Callsign::parse(d.trim_end_matches('*'))?, repeated: i < repeated })
+    };
+    let (nr, ns) = (m.rx_seq & 7, m.tx_seq & 7);
+    let s = |kind| Control::S { kind, nr };
+    let control = match m.kind {
+        FrameType::I => Control::I { ns, nr },
+        FrameType::Ui => Control::U(Unnumbered::Ui),
+        FrameType::Rr => s(Supervisory::Rr),
+        FrameType::Rnr => s(Supervisory::Rnr),
+        FrameType::Rej => s(Supervisory::Rej),
+        FrameType::Sabm => Control::U(Unnumbered::Sabm),
+        FrameType::Disc => Control::U(Unnumbered::Disc),
+        FrameType::Dm => Control::U(Unnumbered::Dm),
+        FrameType::Ua => Control::U(Unnumbered::Ua),
+        _ => return None,
+    };
+    let with_info = matches!(m.kind, FrameType::I | FrameType::Ui);
+    Some(Frame {
+        src: Callsign::parse(&m.src)?,
+        dest: Callsign::parse(&m.dest)?,
+        via: digis.iter().enumerate().map(digi).collect::<Option<_>>()?,
+        control,
+        cmd: m.command,
+        pf: m.poll_final,
+        v2: true,
+        dama: m.dama,
+        pid: if with_info { m.pid } else { 0 },
+        info: if with_info { m.text.clone() } else { Vec::new() },
+        ..Frame::default()
+    })
+}
+
+fn stamp(t: DateTime) -> agw::Stamp {
+    let part = |n: i8| u16::try_from(n).unwrap_or_default();
+    agw::Stamp {
+        year: u16::try_from(t.year()).unwrap_or_default(),
+        month: part(t.month()),
+        weekday: part(t.weekday().to_sunday_zero_offset()),
+        day: part(t.day()),
+        hour: part(t.hour()),
+        minute: part(t.minute()),
+        second: part(t.second()),
+    }
 }
 
 impl Core {
@@ -364,29 +504,62 @@ impl Core {
             }
         }
         programs.last = number;
+        self.end_orphans();
+        self.sync_program_sides();
+        self.programs_go_on();
     }
 
-    /// The radio ports of a server with the radio channel `radio` (empty: all) in the order of
-    /// their numbers, as places in the list of the ports.
-    fn program_ports(&self, radio: &str) -> Vec<usize> {
-        let mut all: Vec<usize> =
-            (0..self.ports.len()).filter(|&i| self.is_program_port(i, radio)).collect();
+    /// The programs whose bytes have been taken may send more, as long as their connections
+    /// have room.
+    fn programs_go_on(&mut self) {
+        for kind in [Kind::Kiss, Kind::Agwpe] {
+            for i in 0..self.programs.server(kind).programs.len() {
+                let p = &self.programs.server(kind).programs[i];
+                let (number, waits) = (p.number, p.reads);
+                if waits && self.takes_more(number) {
+                    let p = &mut self.programs.server(kind).programs[i];
+                    p.reads = false;
+                    let _ = p.taken.send(());
+                }
+            }
+        }
+    }
+
+    /// The radio channels of a server with the channel `radio` (empty: all) in the order of
+    /// their numbers.
+    pub(super) fn program_radios(&self, radio: &str) -> Vec<Radio> {
+        let mut all: Vec<Radio> = Vec::new();
+        for (at, p) in self.ports.iter().enumerate() {
+            match &p.layer {
+                Layer::Frame(_) => {
+                    let info = self.port_info(at);
+                    let is = |i: &crate::port::PortInfo| i.id == radio || i.node_id() == radio;
+                    if radio.is_empty() || info.as_ref().is_some_and(is) {
+                        let name = info.map(|i| i.name).unwrap_or_default();
+                        all.push(Radio { at, radio: None, name });
+                    }
+                }
+                Layer::Device(d) => {
+                    let ports = d.radio_ports().iter().filter(|r| {
+                        // (no AX.25 there)
+                        r.handle != RadioId::PACTOR && (radio.is_empty() || r.id == radio)
+                    });
+                    all.extend(ports.map(|r| Radio {
+                        at,
+                        radio: Some(r.handle),
+                        name: r.name.clone(),
+                    }));
+                }
+                Layer::Node(_) => {}
+            }
+        }
         // (the settings may have the devices in another order than they were added)
-        let place = |i: &usize| {
-            let no = self.ports[*i].no;
-            (self.device_numbers.get(&no).copied().unwrap_or(no.0), no)
+        let place = |r: &Radio| {
+            let no = self.ports[r.at].no;
+            (r.radio.is_some(), self.device_numbers.get(&no).copied().unwrap_or(no.0), no)
         };
         all.sort_by_key(place);
         all
-    }
-
-    fn is_program_port(&self, i: usize, radio: &str) -> bool {
-        let p = &self.ports[i];
-        matches!(p.layer, Layer::Frame(_))
-            && (radio.is_empty()
-                || self
-                    .port_info(i)
-                    .is_some_and(|info| info.id == radio || info.node_id() == radio))
     }
 
     /// What the port tells about itself, or will once it is open.
@@ -395,15 +568,12 @@ impl Core {
         p.info.clone().or_else(|| self.devices.info(self.kinds.get(&p.no)?))
     }
 
-    /// The names of the [`Self::program_ports`].
-    fn program_radios(&self, radio: &str) -> Vec<String> {
-        let name = |i| self.port_info(i).map(|info| info.name).unwrap_or_default();
-        self.program_ports(radio).into_iter().map(name).collect()
-    }
-
     /// How the servers stand: KISS and AGWPE.
     pub(super) fn program_states(&self) -> (ProgramServerState, ProgramServerState) {
-        let state = |s: &Server| s.state(self.program_radios(&s.settings.radio));
+        let state = |s: &Server| {
+            let radios = self.program_radios(&s.settings.radio);
+            s.state(radios.into_iter().map(|r| r.name).collect(), &self.programs.links)
+        };
         (state(&self.programs.kiss), state(&self.programs.agwpe))
     }
 
@@ -421,6 +591,15 @@ impl Core {
         for s in self.programs.servers() {
             s.programs.retain(|p| p.number != program);
         }
+        self.end_orphans();
+    }
+
+    /// Sends a message to a program at the AGWPE server.
+    pub(super) fn tell_program(&mut self, program: u64, message: Vec<u8>) {
+        let p = self.programs.agwpe.programs.iter().find(|p| p.number == program);
+        if p.is_some_and(|p| !p.send(message)) {
+            self.put_out(program);
+        }
     }
 
     /// A program has connected (dropped again, if it is one too many or its server has ended).
@@ -429,7 +608,7 @@ impl Core {
         let tx = self.input_tx.clone();
         let s = self.programs.server(kind);
         let current = s.listening.as_ref().is_some_and(|l| l.number == listener);
-        if !current || s.programs.len() >= MAX_PROGRAMS {
+        if !current || s.programs.len() >= MAX_PROGRAMS || !s.settings.allows(peer.ip()) {
             return;
         }
         let _ = stream.set_nodelay(true);
@@ -442,10 +621,23 @@ impl Core {
             Kind::Agwpe => Side::Agwpe(agwpe::server::Session::default()),
         };
         // (dropped, it ends the threads there are)
-        let program = Program { number, peer, stream, out, taken, side, own: VecDeque::new() };
+        let program = Program {
+            number,
+            peer,
+            stream,
+            out,
+            unsent: Arc::default(),
+            taken,
+            reads: false,
+            side,
+            calls: Vec::new(),
+            own: VecDeque::new(),
+        };
         let (a, b) = (program.stream.clone(), program.stream.clone());
+        let (unsent, wake) = (program.unsent.clone(), tx.clone());
         let thread = |name: &str| std::thread::Builder::new().name(name.into());
-        let running = thread("program-send").spawn(move || write(&a, &waiting)).is_ok()
+        let send = move || write(&a, &waiting, &unsent, &wake);
+        let running = thread("program-send").spawn(send).is_ok()
             && thread("program-read").spawn(move || read(number, &b, &more, &tx)).is_ok();
         if running {
             s.programs.push(program);
@@ -461,40 +653,88 @@ impl Core {
             _ => return,
         };
         let radio = self.programs.server(kind).settings.radio.clone();
-        let ports = self.program_ports(&radio);
-        let names = match kind {
-            Kind::Kiss => Vec::new(),
-            Kind::Agwpe => self.program_radios(&radio),
-        };
+        let radios = self.program_radios(&radio);
         let p = &mut self.programs.server(kind).programs[i];
-        let mut frames = Vec::new();
-        let well = match &mut p.side {
+        p.reads = true;
+        let requests = match &mut p.side {
             Side::Kiss(d) => {
-                d.input(data, |port, f| frames.push((port, f)));
-                true
+                let mut frames = Vec::new();
+                d.input(data, |port, frame| frames.push(Request::Frame { port, frame }));
+                frames
             }
-            Side::Agwpe(s) => match s.input(data, &names) {
-                Ok(t) => {
-                    frames = t.frames;
-                    t.answer.is_empty() || p.out.try_send(t.answer).is_ok()
+            Side::Agwpe(s) => {
+                let names: Vec<String> = radios.iter().map(|r| r.name.clone()).collect();
+                match s.input(data, &names) {
+                    Ok(requests) => requests,
+                    Err(agwpe::OutOfStep) => return self.put_out(number),
                 }
-                Err(agwpe::OutOfStep) => false,
-            },
-        };
-        let _ = p.taken.send(());
-        for (port, raw) in frames {
-            if let Some(&pi) = ports.get(usize::from(port)) {
-                self.program_frame(kind, i, pi, raw);
             }
+        };
+        for r in requests {
+            self.program_request(kind, number, &radios, r);
         }
-        if !well {
-            self.put_out(number);
+        self.programs_go_on();
+    }
+
+    fn program_request(&mut self, kind: Kind, number: u64, radios: &[Radio], request: Request) {
+        let at = |port: u8| radios.get(usize::from(port));
+        match request {
+            Request::Answer(a) => self.tell_program(number, a),
+            Request::Frame { port, frame } => {
+                if let Some(r) = at(port) {
+                    self.program_frame(kind, number, r, frame);
+                }
+            }
+            // many programs register their call and send nothing until that was a success: a
+            // call of Paxon itself is one, too, its connects stay Paxon's
+            Request::Register { port, call, name } => {
+                let well = call.is_some_and(|c| self.register_call(number, c));
+                self.tell_program(number, agw::registered(port, &name, well));
+            }
+            Request::Unregister { call } => {
+                let programs = &mut self.programs.agwpe.programs;
+                if let Some(p) = programs.iter_mut().find(|p| p.number == number) {
+                    p.calls.retain(|c| *c != call);
+                }
+            }
+            Request::Connect { link, via, pid } => {
+                let radio = at(link.port).cloned();
+                self.program_connect(number, radio, link, via, pid);
+            }
+            Request::Data { link, pid, data } => self.program_link_data(number, &link, pid, data),
+            Request::Disconnect { link } => self.program_disconnect(number, link),
+            Request::Waiting { link } => {
+                let frames = self.waiting_for(number, &link);
+                self.tell_program(number, agw::waiting(&link, frames));
+            }
+            Request::WaitingOn { port } => {
+                let frames = at(port).map_or(0, |r| self.waiting_on(r));
+                self.tell_program(number, agw::waiting_on(port, frames));
+            }
+            Request::PortState { port } => {
+                let links = at(port).map_or(0, |r| self.links_on(r));
+                self.tell_program(number, agw::port_state(port, links));
+            }
+            Request::Heard { port } => {
+                let stations = at(port).map_or(Vec::new(), |r| {
+                    let radio = r.radio.and_then(RadioId::number);
+                    self.heard.on(self.ports[r.at].no, radio, agw::HEARD_COUNT)
+                });
+                let heard = |(call, first, last)| agw::Heard {
+                    call,
+                    first: stamp(first),
+                    last: stamp(last),
+                };
+                let stations: Vec<agw::Heard> = stations.into_iter().map(heard).collect();
+                self.tell_program(number, agw::heard(port, &stations));
+            }
         }
     }
 
-    /// A frame of program `i` for the port `pi`: out with those of the core. On a port that does
-    /// not run it is dropped, as a TNC without a radio does.
-    fn program_frame(&mut self, kind: Kind, i: usize, pi: usize, mut raw: Vec<u8>) {
+    /// A frame of a program for the radio channel `radio`: out with those of the core. On a
+    /// port that does not run it is dropped, as a TNC without a radio does.
+    fn program_frame(&mut self, kind: Kind, number: u64, radio: &Radio, mut raw: Vec<u8>) {
+        let pi = radio.at;
         if raw.len() < 15 || !self.ports[pi].running {
             return;
         }
@@ -503,18 +743,50 @@ impl Core {
         raw[13] |= 0x20;
         let Some(frame) = Frame::decode(&raw) else { return };
         let no = self.ports[pi].no;
-        let p = &mut self.programs.server(kind).programs[i];
-        if p.own.len() == OWN_FRAMES {
-            p.own.pop_front();
-        }
-        p.own.push_back((no, frame));
-        if let Some(f) = self.ports[pi].frame() {
-            f.engine.send_frame(raw);
+        let programs = &mut self.programs.server(kind).programs;
+        let Some(p) = programs.iter_mut().find(|p| p.number == number) else { return };
+        let mut own = |frame| {
+            if p.own.len() == OWN_FRAMES {
+                p.own.pop_front();
+            }
+            p.own.push_back((no, frame));
+        };
+        match &mut self.ports[pi].layer {
+            Layer::Frame(f) => {
+                own(frame);
+                f.engine.send_frame(raw);
+            }
+            // UI frames of text; the device cannot send one on for a digipeater
+            Layer::Device(_)
+                if frame.kind() == FrameKind::UI
+                    && frame.pid == ax25::PID_TEXT
+                    && !frame.info.is_empty()
+                    && !frame.via.iter().any(|d| d.repeated) =>
+            {
+                let calls = std::iter::once(frame.dest).chain(frame.via.iter().map(|d| d.call));
+                let path: Vec<String> = calls.map(|c| c.to_string()).collect();
+                let (my, info) = (frame.src.to_string(), frame.info.clone());
+                own(frame);
+                self.ports[pi].layer().send_ui(radio.radio, &my, &path.join(" "), &info);
+            }
+            Layer::Device(_) | Layer::Node(_) => {}
         }
     }
 
     /// A frame of the port `port`, received or going out: to the programs that want it.
-    pub(super) fn frame_to_programs(&mut self, port: PortId, frame: &Frame, sent: bool) {
+    pub(super) fn frame_to_programs(&mut self, port: PortId, m: &Monitored) {
+        if self.programs.servers().iter().all(|s| s.programs.is_empty()) {
+            return;
+        }
+        let of_device;
+        let (frame, sent, heard_on) = match m {
+            Monitored::Frame { frame, sent } => (frame, *sent, None),
+            Monitored::Device(m) => {
+                let Some(f) = device_frame(m) else { return };
+                of_device = f;
+                (&of_device, m.sent, Some(m.port))
+            }
+        };
         let wall = self.now.wall;
         let part = |n: i8| u8::try_from(n).unwrap_or_default();
         let time = (part(wall.hour()), part(wall.minute()), part(wall.second()));
@@ -524,7 +796,10 @@ impl Core {
                 continue;
             }
             let (radio, with_sent) = (s.settings.radio.clone(), s.settings.sent);
-            let place = self.program_ports(&radio).iter().position(|&i| self.ports[i].no == port);
+            let here = |r: &Radio| {
+                self.ports[r.at].no == port && heard_on.is_none_or(|port| r.hears(port))
+            };
+            let place = self.program_radios(&radio).iter().position(here);
             // (a KISS port is a number up to 15)
             let limit = if kind == Kind::Kiss { 15 } else { 255 };
             let Some(no) = place.and_then(|i| u8::try_from(i).ok()).filter(|&no| no <= limit)
@@ -539,14 +814,14 @@ impl Core {
                     // (its monitor shows what goes out, its own as well)
                     Side::Agwpe(a) => a.frame(no, frame, sent, with_sent && !own, time),
                 };
-                data.is_empty() || p.out.try_send(data).is_ok()
+                data.is_empty() || p.send(data)
             });
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::api::{Command, RequestId, Settings};
     use crate::ext::NoExtensions;
@@ -556,13 +831,13 @@ mod tests {
     const SECOND: Duration = Duration::from_secs(1);
 
     /// A core with two ports, whose other ends are the ports of a second one.
-    struct Two {
-        net: TestNet,
-        here: TestCore,
-        there: TestCore,
+    pub(crate) struct Two {
+        pub(crate) net: TestNet,
+        pub(crate) here: TestCore,
+        pub(crate) there: TestCore,
     }
 
-    fn two() -> Two {
+    pub(crate) fn two() -> Two {
         let net = TestNet::new();
         let core = || net.core(Settings::default(), Arc::new(NoExtensions));
         let (here, there) = (core(), core());
@@ -578,16 +853,16 @@ mod tests {
     }
 
     /// A port that is free now.
-    fn free_port() -> u32 {
+    pub(crate) fn free_port() -> u32 {
         let l = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         l.local_addr().unwrap().port().into()
     }
 
-    fn server(port: u32) -> ProgramServer {
+    pub(crate) fn server(port: u32) -> ProgramServer {
         ProgramServer { on: true, port, ..Default::default() }
     }
 
-    fn states(c: &TestCore) -> (ProgramServerState, ProgramServerState) {
+    pub(crate) fn states(c: &TestCore) -> (ProgramServerState, ProgramServerState) {
         c.send(Command::ProgramServers { request: RequestId(1) });
         let found = c.take_events().into_iter().find_map(|e| match e {
             Event::ProgramServers { kiss, agwpe, .. } => Some((kiss, agwpe)),
@@ -598,16 +873,17 @@ mod tests {
 
     /// Lets the net run until `done`: the programs are on real sockets, their bytes take a
     /// moment of real time.
-    fn wait(net: &TestNet, mut done: impl FnMut() -> bool) {
+    pub(crate) fn wait(net: &TestNet, mut done: impl FnMut() -> bool) {
         let end = Instant::now() + Duration::from_secs(20);
         while !done() {
             assert!(Instant::now() < end, "nothing has come");
-            net.settle();
+            // (a link needs time for its acknowledgements)
+            net.advance(Duration::from_millis(250));
             std::thread::sleep(Duration::from_millis(2));
         }
     }
 
-    fn connect(t: &Two, port: u32) -> TcpStream {
+    pub(crate) fn connect(t: &Two, port: u32) -> TcpStream {
         let count = |t: &Two| {
             let (k, a) = states(&t.here);
             k.programs.len() + a.programs.len()
@@ -620,7 +896,7 @@ mod tests {
     }
 
     /// The next bytes for a program, `n` of them.
-    fn read_from(net: &TestNet, mut s: &TcpStream, n: usize) -> Vec<u8> {
+    pub(crate) fn read_from(net: &TestNet, mut s: &TcpStream, n: usize) -> Vec<u8> {
         let mut got = Vec::new();
         wait(net, || {
             let mut buffer = vec![0; n - got.len()];
@@ -632,7 +908,7 @@ mod tests {
         got
     }
 
-    fn position(from: &str) -> Vec<u8> {
+    pub(crate) fn position(from: &str) -> Vec<u8> {
         let call = |s: &str| ax25::Callsign::parse(s).unwrap();
         Frame {
             src: call(from),
@@ -648,7 +924,7 @@ mod tests {
     }
 
     /// The frames a core has received and sent: port, whether sent, and the frame.
-    fn frames(c: &TestCore) -> Vec<(u32, bool, Vec<u8>)> {
+    pub(crate) fn frames(c: &TestCore) -> Vec<(u32, bool, Vec<u8>)> {
         c.send(Command::Frames { request: RequestId(2), after: Some(0) });
         let found = c.take_events().into_iter().find_map(|e| match e {
             Event::Frames { frames, .. } => Some(frames),
@@ -657,7 +933,7 @@ mod tests {
         found.unwrap().into_iter().map(|f| (f.port.0, f.sent, f.data)).collect()
     }
 
-    fn send(c: &TestCore, port: u32, frame: &[u8]) {
+    pub(crate) fn send(c: &TestCore, port: u32, frame: &[u8]) {
         let frame = frame.to_vec();
         c.with_core(|c| {
             let i = c.port_index(PortId(port)).unwrap();
@@ -757,6 +1033,46 @@ mod tests {
         // bytes that are no message: put out
         (&one).write_all(&[0xFF; 100]).unwrap();
         wait(&t.net, || states(&t.here).1.programs.is_empty());
+    }
+
+    /// Only the addresses named are let in from the network, this computer always.
+    #[test]
+    fn who_may_connect() {
+        let ip = |s: &str| s.parse::<std::net::IpAddr>().unwrap();
+        let mut s = ProgramServer { network: true, ..server(8001) };
+        assert!(s.allows(ip("192.168.1.7")) && s.allows(ip("127.0.0.1")));
+        s.allowed = vec!["192.168.1.0/24".into(), " 10.0.0.5 ".into()];
+        assert_eq!(s.bad_address(), None);
+        assert!(s.allows(ip("192.168.1.7")) && s.allows(ip("10.0.0.5")));
+        assert!(!s.allows(ip("192.168.2.7")) && !s.allows(ip("10.0.0.6")));
+        s.allowed = vec!["kitchen".into()];
+        assert_eq!(s.bad_address(), Some("kitchen"));
+        assert!(!s.allows(ip("192.168.1.7")) && s.allows(ip("127.0.0.1")));
+        s.allowed = vec!["0.0.0.0/0".into()];
+        assert!(s.allows(ip("192.168.1.7")));
+        s.network = false;
+        assert!(!s.allows(ip("192.168.1.7")));
+    }
+
+    #[test]
+    fn frames_of_a_device() {
+        let m = MonitorFrame {
+            src: "DL1ABC-7".into(),
+            dest: "APRS".into(),
+            digis: "DB0ABC DB0XYZ* WIDE2-1".into(),
+            pid: 0xF0,
+            text: b"hi".to_vec(),
+            command: true,
+            ..MonitorFrame::default()
+        };
+        let f = device_frame(&m).unwrap();
+        assert_eq!(f.via.iter().map(|d| d.repeated).collect::<Vec<_>>(), [true, true, false]);
+        assert_eq!(Frame::decode(&f.encode()).unwrap(), f);
+        let rr = MonitorFrame { kind: FrameType::Rr, rx_seq: 5, ..m.clone() };
+        let f = device_frame(&rr).unwrap();
+        assert_eq!((f.kind(), f.info.len()), (FrameKind::RR, 0));
+        assert!(device_frame(&MonitorFrame { kind: FrameType::Frmr, ..m.clone() }).is_none());
+        assert!(device_frame(&MonitorFrame { dest: "?".into(), ..m }).is_none());
     }
 
     /// A port in use is told and tried again; one a device of Paxon connects to is left alone.

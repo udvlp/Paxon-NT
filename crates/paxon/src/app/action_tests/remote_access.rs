@@ -405,6 +405,21 @@ fn the_servers_for_other_programs() {
     assert!(!ui::enabled(r.root(d), remote::OK));
     ui::set_checked(r.root(d), AGWPE.on, false);
     r.click(d, AGWPE.on);
+    // only from some addresses of the network
+    assert!(!ui::enabled(r.root(d), KISS.allowed));
+    ui::set_checked(r.root(d), KISS.here, false);
+    ui::set_checked(r.root(d), KISS.network, true);
+    r.click(d, KISS.network);
+    assert!(ui::enabled(r.root(d), KISS.allowed));
+    let allowed = |r: &mut Rig, text: &str| {
+        ui::set_text(r.root(d), KISS.allowed, text);
+        r.event(d, AppEvent::Control(Event::Change(KISS.allowed.into())));
+    };
+    allowed(&mut r, "192.168.1.0/24, laptop");
+    assert_eq!(caption(r.root(d), KISS.state), i18n::tr!(t::PROGRAMS_BAD_ADDRESS, "laptop"));
+    assert!(!ui::enabled(r.root(d), remote::OK));
+    allowed(&mut r, "192.168.1.0/24; 10.0.0.5,");
+    assert!(ui::enabled(r.root(d), remote::OK));
     // one channel, which is the first one then
     crate::controls::set_selected(r.root(d), KISS.radio, Some(2));
     r.event(d, AppEvent::Control(Event::Change(KISS.radio.into())));
@@ -415,7 +430,8 @@ fn the_servers_for_other_programs() {
     let kiss = config::ProgramServer {
         on: true,
         port: 8000,
-        network: false,
+        network: true,
+        allowed: vec!["192.168.1.0/24".into(), "10.0.0.5".into()],
         radio: "AXUDP DB0ABC".into(),
         sent: true,
     };
@@ -437,10 +453,16 @@ fn the_servers_for_other_programs() {
     servers_told(&mut r, running.clone());
     assert_eq!(state(&mut r), i18n::tr!(t::PROGRAMS_RUNNING, "127.0.0.1:8000"));
     ask(&mut r);
-    let programs = (1..6).map(|n| format!("127.0.0.1:{n}")).collect();
+    let program = |n: usize| paxcore::ConnectedProgram {
+        address: format!("127.0.0.1:{n}"),
+        links: vec!["DL1ABC-7 > DB0ABC".to_string(); n - 1],
+    };
+    let programs = (1..6).map(program).collect();
     servers_told(&mut r, paxcore::ProgramServerState { programs, ..running.clone() });
     let text = state(&mut r);
-    assert!(text.contains("127.0.0.1:3, +2") && !text.contains("127.0.0.1:4"), "{text}");
+    let named = "127.0.0.1:1, 127.0.0.1:2 (DL1ABC-7 > DB0ABC), \
+                 127.0.0.1:3 (DL1ABC-7 > DB0ABC, +1), +2";
+    assert!(text.contains(named) && !text.contains("127.0.0.1:4"), "{text}");
     ask(&mut r);
     let failed =
         paxcore::ProgramServerState { listening: false, error: "in use".into(), ..running };

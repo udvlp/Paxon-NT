@@ -2,6 +2,7 @@
 //! range and default.
 
 use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr};
 
 use serde::{Deserialize, Serialize};
 
@@ -145,7 +146,7 @@ pub const AGWPE_SERVER_PORT: u32 = 8000;
 pub struct Programs {
     /// KISS over TCP: the raw AX.25 frames
     pub kiss: ProgramServer,
-    /// The TCP interface of the AGW Packet Engine, without its connections
+    /// The TCP interface of the AGW Packet Engine
     pub agwpe: ProgramServer,
 }
 
@@ -176,8 +177,13 @@ pub struct ProgramServer {
     /// Programs on other computers reach it as well, default false: only those of the core's
     /// computer. Neither protocol has a password worth the name: whoever reaches the port sends
     pub network: bool,
-    /// The radio channel, as the settings of PaxNet name it (`PortInfo::node_id`); empty: all,
-    /// numbered in the order of the devices
+    /// With `network` only from these addresses, "192.168.1.20" or "192.168.1.0/24"; empty: all.
+    /// The core's computer always reaches it
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<String>,
+    /// The radio channel, as the settings of PaxNet name it (`PortInfo::node_id`), or the radio
+    /// port of a hostmode TNC or FlexNet by its ID ("HM31"); empty: all, numbered in the order
+    /// of the devices, first those of PaxNet
     #[serde(skip_serializing_if = "String::is_empty")]
     pub radio: String,
     /// The programs also get the frames that Paxon and the other programs send, default false
@@ -193,7 +199,47 @@ impl ProgramServer {
         if !(1..=65535).contains(&self.port) {
             self.port = port;
         }
+        self.allowed.retain(|a| !a.trim().is_empty());
     }
+
+    /// Whether a program at `address` may use the server. An entry of [`Self::allowed`] nobody
+    /// can read lets nobody in.
+    pub fn allows(&self, address: IpAddr) -> bool {
+        address.is_loopback()
+            || self.network
+                && (self.allowed.is_empty()
+                    || self.allowed.iter().filter_map(|a| network_of(a)).any(|n| n.has(address)))
+    }
+
+    /// The first entry of [`Self::allowed`] that is neither an address nor a network.
+    pub fn bad_address(&self) -> Option<&str> {
+        self.allowed.iter().find(|a| network_of(a).is_none()).map(String::as_str)
+    }
+}
+
+/// An IPv4 network; a single address has 32 bits.
+struct Network {
+    address: u32,
+    bits: u32,
+}
+
+impl Network {
+    fn has(&self, address: IpAddr) -> bool {
+        let IpAddr::V4(a) = address.to_canonical() else { return false };
+        // (with 0 bits nothing is left to compare)
+        let differs = (a.to_bits() ^ self.address).checked_shr(32 - self.bits).unwrap_or(0);
+        differs == 0
+    }
+}
+
+/// "192.168.1.20" or "192.168.1.0/24"
+fn network_of(text: &str) -> Option<Network> {
+    let (address, bits) = match text.trim().split_once('/') {
+        Some((a, bits)) => (a, bits.trim().parse().ok().filter(|b| *b <= 32)?),
+        None => (text.trim(), 32),
+    };
+    let address: Ipv4Addr = address.trim().parse().ok()?;
+    Some(Network { address: address.to_bits(), bits })
 }
 
 // ------------------------------------------------------------------------------------------------

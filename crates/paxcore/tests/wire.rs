@@ -897,7 +897,10 @@ fn events() -> Vec<Event> {
             kiss: paxcore::ProgramServerState {
                 listen: "0.0.0.0:8001".into(),
                 listening: true,
-                programs: vec!["127.0.0.1:50123".into()],
+                programs: vec![paxcore::ConnectedProgram {
+                    address: "127.0.0.1:50123".into(),
+                    links: vec!["DL1ABC-7 > DB0ABC".into()],
+                }],
                 radios: vec!["KISS COM3".into(), "AXUDP DB0ABC".into()],
                 ..Default::default()
             },

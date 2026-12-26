@@ -115,6 +115,14 @@ fn beacon_files(c: &Config, data: &Path) -> Vec<String> {
     found
 }
 
+/// Whether there are link devices (hostmode TNCs, FlexNet), whose radio channels are known only
+/// while they run.
+fn has_links(c: &Config) -> bool {
+    let link =
+        |d: &Device| device_spec(&d.kind).is_none() && !matches!(d.kind, DeviceKind::Node(_));
+    c.devices.iter().any(|d| !d.disabled && link(d))
+}
+
 /// What is wrong with the servers for other programs that are switched on.
 fn check_programs(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
     let (kiss, agwpe) = (&c.programs.kiss, &c.programs.agwpe);
@@ -126,8 +134,12 @@ fn check_programs(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
         }
         let names =
             |p: &PortLine| p.info.as_ref().is_some_and(|i| i.is_in(std::slice::from_ref(&s.radio)));
-        if !s.radio.is_empty() && !ports.iter().any(names) {
+        if !s.radio.is_empty() && !ports.iter().any(names) && !has_links(c) {
             found.push(format!("programs.{name}.radio: no port has the name \"{}\"", s.radio));
+        }
+        if let Some(a) = s.bad_address() {
+            let text = "is no IPv4 address or network (192.168.1.0/24)";
+            found.push(format!("programs.{name}.allowed: \"{a}\" {text}"));
         }
     }
     if kiss.on && agwpe.on && kiss.port == agwpe.port {
@@ -137,10 +149,7 @@ fn check_programs(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
 
 /// What is wrong with the beacons that are switched on.
 fn check_beacons(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
-    // (the radio channels of these are known only while they run)
-    let link =
-        |d: &Device| device_spec(&d.kind).is_none() && !matches!(d.kind, DeviceKind::Node(_));
-    let links = c.devices.iter().any(|d| !d.disabled && link(d));
+    let links = has_links(c);
     for (i, b) in c.beacons.iter().enumerate().filter(|(_, b)| b.active) {
         let at = format!("beacons[{}]", i + 1);
         let of_node = b.call.is_empty();

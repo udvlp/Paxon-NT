@@ -1210,10 +1210,18 @@ pub struct ProgramServerState {
     pub error: String,
     /// It does not, since a device of the core connects to this port (Direwolf, AGWPE).
     pub device_port: bool,
-    /// The programs connected, by their addresses.
-    pub programs: Vec<String>,
+    pub programs: Vec<ConnectedProgram>,
     /// The names of its radio channels in the order of their numbers, the first one 0.
     pub radios: Vec<String>,
+}
+
+/// A program connected to a server ([`ProgramServerState`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConnectedProgram {
+    /// "127.0.0.1:50123"
+    pub address: String,
+    /// Its connections with stations, who has called first: "DL1ABC-7 > DB0ABC".
+    pub links: Vec<String>,
 }
 
 /// What the node (PaxNet) knows and who uses it ([`Event::NodeState`]).

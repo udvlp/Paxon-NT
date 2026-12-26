@@ -368,7 +368,10 @@ fn kiss_server(fonts: &Fonts, scale: Scale) -> Picture {
     let kiss = paxcore::ProgramServerState {
         listen: "127.0.0.1:8001".into(),
         listening: true,
-        programs: vec!["127.0.0.1:50123".into()],
+        programs: vec![paxcore::ConnectedProgram {
+            address: "127.0.0.1:50123".into(),
+            links: Vec::new(),
+        }],
         radios,
         ..Default::default()
     };
