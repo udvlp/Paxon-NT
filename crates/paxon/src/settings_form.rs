@@ -549,6 +549,11 @@ impl SettingsDialog {
             (soundmodem::FORM, Event::Change(n)) if n == soundmodem::PTT => {
                 self.devices.soundmodem_ptt_changed(dialog)
             }
+            (tnc::FORM, Event::Change(n)) if n == tnc::PORT => {
+                if let Some((_, Pending::Device(DeviceModal::Properties(i)))) = &self.pending {
+                    self.devices.tnc_port_changed(*i, dialog)
+                }
+            }
             (tnc::FORM, Event::Change(n)) if n == tnc::TEMPLATE => {
                 crate::device_page::kiss_template_changed(dialog)
             }

@@ -1,8 +1,6 @@
 SRP (Serial Ring Protocol de DL1GJI, llamado SRPM en (X)NET) hace funcionar varios TNC, con hasta 16 puertos de radio en total, en anillo
 en un solo puerto serie. El acceso al canal está en los TNC y la capa 2, en Paxon. Para un solo TNC es más sencillo [KISS](page:kiss).
 
-La implementación se basa en registros del tráfico y aún no se ha probado con ningún TNC real; los comentarios son bienvenidos.
-
 ## Dispositivos adecuados {#hardware}
 
 | Dispositivo | Nota |
@@ -23,7 +21,8 @@ La implementación se basa en registros del tráfico y aún no se ha probado con
 2. Elige **Herramientas › Configuración › Dispositivos**, haz clic en **Añadir** y elige `SRP`.
 3. Elige **Puerto serie** y **Velocidad**; por defecto son 19200 baudios.
 4. Introduce el **Puerto del anillo**. Los puertos de radio se numeran desde 0 en el orden del anillo.
-5. Por cada puerto de radio adicional, añade un dispositivo en el mismo puerto serie y haz clic en **Aplicar**.
+5. Por cada puerto de radio adicional, también el segundo de un TNC3, añade un dispositivo en el mismo puerto serie y haz clic en
+   **Aplicar**. La velocidad y el handshake RTS/CTS son iguales para todos los dispositivos de un puerto serie.
 
 Los TNC de SCS hay que conmutarlos antes: elige en la página **Modo KISS** la **Plantilla** y haz clic en **Insertar**, solo en uno de los
 dispositivos del anillo. Paxon envía las líneas mientras el anillo no responda; el último dispositivo que se cierra vuelve a salir del
@@ -45,3 +44,6 @@ En cuanto los TNC las comunican, el estado indica la versión y la velocidad del
 
 «El TNC no responde»
 :   El anillo está interrumpido: comprueba la alimentación y el cableado de todos los TNC y sus velocidades.
+
+«… ocupado por otro dispositivo con otros ajustes»
+:   Los dispositivos del mismo puerto serie tienen velocidades distintas o diferente handshake RTS/CTS.

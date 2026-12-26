@@ -1,8 +1,6 @@
 SRP (Serial Ring Protocol van DL1GJI, in (X)NET SRPM genoemd) laat meerdere TNC’s met samen tot 16 radiopoorten in een ring op één
 seriële poort werken. De kanaaltoegang zit in de TNC’s, laag 2 in Paxon. Voor één TNC is [KISS](page:kiss) de eenvoudigere keuze.
 
-De implementatie berust op opgenomen verkeer en is nog met geen enkele echte TNC beproefd; ervaringen zijn welkom.
-
 ## Geschikte apparaten {#hardware}
 
 | Apparaat | Opmerking |
@@ -24,7 +22,8 @@ De implementatie berust op opgenomen verkeer en is nog met geen enkele echte TNC
 2. Kies **Extra › Instellingen › Apparaten**, klik op **Toevoegen** en kies `SRP`.
 3. Kies **Poort** en **Baudrate**; standaard is 19200 baud.
 4. Vul de **Ringpoort** in. De radiopoorten zijn in de volgorde van de ring genummerd, vanaf 0.
-5. Voeg voor elke volgende radiopoort een apparaat op dezelfde poort toe en klik op **Toepassen**.
+5. Voeg voor elke volgende radiopoort, ook voor de tweede van een TNC3, een apparaat op dezelfde poort toe en klik op
+   **Toepassen**. Baudrate en RTS/CTS-handshake zijn gelijk voor alle apparaten op één poort.
 
 TNC’s van SCS moeten eerst worden omgeschakeld: kies op de pagina **KISS-modus** het **Sjabloon** en klik op **Invullen**, alleen bij één
 van de apparaten van de ring. Paxon verzendt de regels zolang de ring niet antwoordt; het laatst gesloten apparaat verlaat de modus weer.
@@ -46,3 +45,6 @@ Zodra de TNC’s ze melden, noemt de status versie en modembaudrate.
 
 «TNC antwoordt niet»
 :   De ring is onderbroken: controleer voeding en bekabeling van alle TNC’s en hun baudraten.
+
+«… bezet door een ander apparaat met andere instellingen»
+:   Apparaten op dezelfde poort hebben verschillende baudraten of een verschillende RTS/CTS-handshake.

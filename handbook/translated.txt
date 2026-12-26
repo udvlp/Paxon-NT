@@ -21,7 +21,7 @@ es/hostmode 1ec90717213f315d
 es/incoming 2235e01ec041d1d8
 es/index b7a9670e29f6802e
 es/install fffce843cce8e7d7
-es/ipkiss 81b5c0a61700abfc
+es/ipkiss 089e5d1bd4a94131
 es/kiss a4507536f79ab67f
 es/lan 00e644161fd70319
 es/look-sound 0433e515f8faf5f6
@@ -54,7 +54,7 @@ es/server 5d1435655a8889c9
 es/seven-plus b08c6ecab9426937
 es/sixpack 50c424a35d90b61c
 es/soundmodem 3fe966cdba33b187
-es/srp a36fb9e9c8a88b53
+es/srp 2f5a833ee03f0767
 es/stations adb553755945e051
 es/texts 406a9920a1c30823
 es/updates 230ec543d290433a
@@ -84,7 +84,7 @@ fr/hostmode 1ec90717213f315d
 fr/incoming 2235e01ec041d1d8
 fr/index b7a9670e29f6802e
 fr/install fffce843cce8e7d7
-fr/ipkiss 81b5c0a61700abfc
+fr/ipkiss 089e5d1bd4a94131
 fr/kiss a4507536f79ab67f
 fr/lan 00e644161fd70319
 fr/look-sound 0433e515f8faf5f6
@@ -117,7 +117,7 @@ fr/server 5d1435655a8889c9
 fr/seven-plus b08c6ecab9426937
 fr/sixpack 50c424a35d90b61c
 fr/soundmodem 3fe966cdba33b187
-fr/srp a36fb9e9c8a88b53
+fr/srp 2f5a833ee03f0767
 fr/stations adb553755945e051
 fr/texts 406a9920a1c30823
 fr/updates 230ec543d290433a
@@ -147,7 +147,7 @@ it/hostmode 1ec90717213f315d
 it/incoming 2235e01ec041d1d8
 it/index b7a9670e29f6802e
 it/install fffce843cce8e7d7
-it/ipkiss 81b5c0a61700abfc
+it/ipkiss 089e5d1bd4a94131
 it/kiss a4507536f79ab67f
 it/lan 00e644161fd70319
 it/look-sound 0433e515f8faf5f6
@@ -180,7 +180,7 @@ it/server 5d1435655a8889c9
 it/seven-plus b08c6ecab9426937
 it/sixpack 50c424a35d90b61c
 it/soundmodem 3fe966cdba33b187
-it/srp a36fb9e9c8a88b53
+it/srp 2f5a833ee03f0767
 it/stations adb553755945e051
 it/texts 406a9920a1c30823
 it/updates 230ec543d290433a
@@ -210,7 +210,7 @@ nl/hostmode 1ec90717213f315d
 nl/incoming 2235e01ec041d1d8
 nl/index b7a9670e29f6802e
 nl/install fffce843cce8e7d7
-nl/ipkiss 81b5c0a61700abfc
+nl/ipkiss 089e5d1bd4a94131
 nl/kiss a4507536f79ab67f
 nl/lan 00e644161fd70319
 nl/look-sound 0433e515f8faf5f6
@@ -243,7 +243,7 @@ nl/server 5d1435655a8889c9
 nl/seven-plus b08c6ecab9426937
 nl/sixpack 50c424a35d90b61c
 nl/soundmodem 3fe966cdba33b187
-nl/srp a36fb9e9c8a88b53
+nl/srp 2f5a833ee03f0767
 nl/stations adb553755945e051
 nl/texts 406a9920a1c30823
 nl/updates 230ec543d290433a
@@ -273,7 +273,7 @@ pt/hostmode 1ec90717213f315d
 pt/incoming 2235e01ec041d1d8
 pt/index b7a9670e29f6802e
 pt/install fffce843cce8e7d7
-pt/ipkiss 81b5c0a61700abfc
+pt/ipkiss 089e5d1bd4a94131
 pt/kiss a4507536f79ab67f
 pt/lan 00e644161fd70319
 pt/look-sound 0433e515f8faf5f6
@@ -306,7 +306,7 @@ pt/server 5d1435655a8889c9
 pt/seven-plus b08c6ecab9426937
 pt/sixpack 50c424a35d90b61c
 pt/soundmodem 3fe966cdba33b187
-pt/srp a36fb9e9c8a88b53
+pt/srp 2f5a833ee03f0767
 pt/stations adb553755945e051
 pt/texts 406a9920a1c30823
 pt/updates 230ec543d290433a

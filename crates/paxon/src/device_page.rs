@@ -1263,6 +1263,59 @@ impl DevicePage {
         soundmodem_ptt_changed(dialog, &self.hardware);
     }
 
+    /// Another serial port in the open TNC dialog of the device `i`: if other devices are on it,
+    /// their baud rate and handshake are shown, which all on one port have in common, and the
+    /// first number (KISS port, TNC, port of the ring) that none of them has.
+    pub fn tnc_port_changed(&self, i: usize, dialog: &mut Control) {
+        let Some(class) = self.entries.get(i).map(|e| DeviceClass::of(&e.device.kind)) else {
+            return;
+        };
+        if !matches!(class, DeviceClass::Kiss | DeviceClass::Sixpack | DeviceClass::Srp) {
+            return;
+        }
+        let port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
+        let others = self.entries.iter().enumerate().filter(|(n, _)| *n != i);
+        let others: Vec<&TncSettings> =
+            others.filter_map(|(_, e)| on_line(&e.device.kind, &port)).collect();
+        let Some(first) = others.first() else { return };
+        set_text(dialog, tnc::BAUD_RATE, &first.baudrate.to_string());
+        set_checked(dialog, tnc::RTS_CTS, first.rts_cts);
+        let taken = |n: i64| others.iter().any(|t| i64::from(t.kiss_port) == n);
+        let max = max_tnc_number(class);
+        if taken(read_number(dialog, tnc::KISS_PORT, 0, 0, max))
+            && let Some(free) = (0..=max).find(|&n| !taken(n))
+        {
+            set_text(dialog, tnc::KISS_PORT, &free.to_string());
+        }
+    }
+
+    /// The other devices on the serial port of the device `i` get its baud rate and handshake,
+    /// if its dialog changed its line (`old`: its settings before): the port has one of each, and
+    /// a device with others is refused.
+    fn share_line(&mut self, page: &mut Control, i: usize, old: &DeviceKind) {
+        let line = |t: &TncSettings| (t.port.clone(), t.baudrate, t.rts_cts);
+        let Some(new) = tnc_on_line(&self.entries[i].device.kind).map(line) else { return };
+        if tnc_on_line(old).map(line).as_ref() == Some(&new) {
+            return;
+        }
+        let (port, baudrate, rts_cts) = new;
+        for n in (0..self.entries.len()).filter(|&n| n != i) {
+            let e = &mut self.entries[n];
+            if on_line(&e.device.kind, &port)
+                .is_none_or(|t| (t.baudrate, t.rts_cts) == (baudrate, rts_cts))
+            {
+                continue;
+            }
+            if let DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) =
+                &mut e.device.kind
+            {
+                (t.baudrate, t.rts_cts) = (baudrate, rts_cts);
+            }
+            e.changed = true;
+            self.refresh(page, n);
+        }
+    }
+
     /// The settings dialog closed: with OK the values of the dialog, checked and limited,
     /// become the device's new settings, and those of PaxNet name its channel as it is now.
     pub fn properties_closed(&mut self, page: &mut Control, i: usize, dialog: &Control, ok: bool) {
@@ -1272,11 +1325,13 @@ impl DevicePage {
         let class = DeviceClass::of(&e.device.kind);
         // (with the number a soundmodem gets here: its channel is stored by it)
         let old = channel_of(&e.device.kind);
+        let before = e.device.kind.clone();
         if ok && let Some(d) = settings_of_mut(&mut e.device.kind) {
             d.read(dialog, class, &self.hardware);
             read_name(dialog, &mut e.device.kind);
             e.changed = true;
             self.number_soundmodem(i);
+            self.share_line(page, i, &before);
         }
         if let (Some(old), Some(new)) = (old, channel_of(&self.entries[i].device.kind))
             && let Some(at) = self.entries.iter().position(Entry::is_node)
@@ -1474,6 +1529,25 @@ trait DeviceDialog {
     /// The serial ports of `hardware` into the open dialog of a device of `class`, if it lists
     /// them.
     fn update_ports(&self, _form: &mut Control, _class: DeviceClass, _hardware: &Hardware) {}
+}
+
+/// The settings of a TNC that can share its serial port with others: the ports of a KISS TNC, the
+/// TNCs of a 6PACK ring and the ports of an SRP ring.
+fn tnc_on_line(kind: &DeviceKind) -> Option<&TncSettings> {
+    match kind {
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => Some(t),
+        _ => None,
+    }
+}
+
+/// Those of a device on the serial port `port`; none if that is empty.
+fn on_line<'a>(kind: &'a DeviceKind, port: &str) -> Option<&'a TncSettings> {
+    tnc_on_line(kind).filter(|t| !port.is_empty() && t.port.eq_ignore_ascii_case(port))
+}
+
+/// The highest KISS port, number of a TNC in a 6PACK ring or port of an SRP ring.
+fn max_tnc_number(class: DeviceClass) -> i64 {
+    if class == DeviceClass::Sixpack { MAX_SIXPACK_TNC } else { 15 }
 }
 
 /// The dialog of the device `kind`; none for the node, which has a window of its own.
@@ -1798,7 +1872,7 @@ impl DeviceDialog for TncSettings {
         self.slot_time = byte(tnc::SLOT_TIME, self.slot_time);
         self.tx_tail = byte(tnc::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, tnc::FULL_DUPLEX).unwrap_or(self.full_duplex);
-        let max = if class == DeviceClass::Sixpack { MAX_SIXPACK_TNC } else { 15 };
+        let max = max_tnc_number(class);
         self.kiss_port = read_number(dialog, tnc::KISS_PORT, self.kiss_port as i64, 0, max) as u32;
         let checksum = selected(dialog, tnc::CHECKSUM).and_then(|i| KissChecksum::ALL.get(i));
         // (the high ports have none)

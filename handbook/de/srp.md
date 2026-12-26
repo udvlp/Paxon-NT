@@ -2,8 +2,6 @@ SRP (Serial Ring Protocol von DL1GJI, in (X)NET als SRPM bezeichnet) betreibt me
 einer seriellen Schnittstelle. Der Kanalzugriff liegt in den TNCs, Layer 2 in Paxon. Für einen einzelnen TNC ist
 [KISS](page:kiss) die einfachere Wahl.
 
-Die Implementierung beruht auf Mitschnitten und ist noch mit keinem echten TNC erprobt; Rückmeldungen sind willkommen.
-
 ## Geeignete Geräte {#hardware}
 
 | Gerät | Hinweis |
@@ -24,7 +22,8 @@ Die Implementierung beruht auf Mitschnitten und ist noch mit keinem echten TNC e
 2. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `SRP`.
 3. Wähle **Schnittstelle** und **Baudrate**; vorgegeben sind 19200 Baud.
 4. Trag den **Ringport** ein. Die Funkports sind in der Reihenfolge des Rings ab 0 nummeriert.
-5. Leg für jeden weiteren Funkport ein Gerät an derselben Schnittstelle an und klicke auf **Übernehmen**.
+5. Leg für jeden weiteren Funkport ein Gerät an derselben Schnittstelle an, auch für den zweiten Port eines TNC3, und klicke auf
+   **Übernehmen**. Baudrate und RTS/CTS-Handshake sind für alle Geräte an einer Schnittstelle gleich.
 
 TNCs von SCS müssen erst umgeschaltet werden: Wähle auf der Seite **KISS-Modus** die **Vorlage** und klicke auf **Eintragen**, nur bei
 einem der Geräte des Rings. Paxon sendet die Zeilen, solange der Ring nicht antwortet; das zuletzt geschlossene Gerät verlässt den Modus
@@ -46,3 +45,6 @@ Sobald die TNCs sie melden, nennt der Status Version und Modem-Baudrate.
 
 »TNC antwortet nicht«
 :   Der Ring ist unterbrochen: Prüfe Versorgung und Verkabelung aller TNCs und ihre Baudraten.
+
+»… von einem anderen Gerät mit anderen Einstellungen belegt«
+:   Geräte an derselben Schnittstelle haben verschiedene Baudraten oder unterschiedlichen RTS/CTS-Handshake.

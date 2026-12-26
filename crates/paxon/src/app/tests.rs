@@ -918,6 +918,88 @@ fn kiss_checksum_in_the_dialog() {
     }
 }
 
+/// The ports of an SRP ring are devices on one serial port, which has one baud rate: a new
+/// device takes that of the others with the port, and the next port of the ring; a change of one
+/// is one of all.
+#[test]
+fn devices_on_one_serial_port_share_its_baud_rate() {
+    use crate::forms::add_device::id as add_dev;
+    use crate::forms::tnc_device::id as tnc_id;
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let tnc = |port: &str| config::TncSettings {
+        port: port.into(),
+        baudrate: 115200,
+        rts_cts: true,
+        ..Default::default()
+    };
+    config.devices = vec![
+        config::Device::new(config::DeviceKind::Srp(tnc("COM3"))),
+        config::Device::new(config::DeviceKind::Kiss(tnc("COM4"))),
+    ];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    let lines = |c: &Config| -> Vec<(String, u32, bool, u32)> {
+        let of = |d: &config::Device| match &d.kind {
+            config::DeviceKind::Srp(t) | config::DeviceKind::Kiss(t) => {
+                (t.port.clone(), t.baudrate, t.rts_cts, t.kiss_port)
+            }
+            _ => unreachable!(),
+        };
+        c.devices.iter().map(of).collect()
+    };
+    let line = |port: &str, rate, rts, n| (port.to_string(), rate, rts, n);
+
+    // the second port of the ring
+    let mut add = shown(click(&mut d, &mut dialog, dev::ADD, &fonts));
+    let srp = crate::controls::items(&add, add_dev::KINDS).iter().position(|k| k == "SRP");
+    crate::controls::set_selected(&mut add, add_dev::KINDS, srp);
+    let mut props = shown(close_reply(&mut d, &mut dialog, &add, DialogResult::Ok));
+    let text = |f: &Control, name| crate::controls::text(f, name).unwrap();
+    assert_eq!(text(&props, tnc_id::BAUD_RATE), "19200");
+    crate::controls::set_text(&mut props, tnc_id::PORT, "com3");
+    d.modal_event(&mut props, &Event::Change(tnc_id::PORT.into()));
+    assert_eq!(text(&props, tnc_id::BAUD_RATE), "115200");
+    assert_eq!(crate::controls::checked(&props, tnc_id::RTS_CTS), Some(true));
+    assert_eq!(text(&props, tnc_id::KISS_PORT), "1");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    d.apply(&mut dialog, &mut config);
+    let (first, kiss) = (line("COM3", 115200, true, 0), line("COM4", 115200, true, 0));
+    let second = |rate, rts| line("COM3", rate, rts, 1);
+    assert_eq!(lines(&config), [first, kiss.clone(), second(115200, true)]);
+
+    // another rate for one of them is one for both; the device on another port keeps its own
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    crate::controls::set_text(&mut props, tnc_id::BAUD_RATE, "38400");
+    crate::controls::set_checked(&mut props, tnc_id::RTS_CTS, false);
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    d.apply(&mut dialog, &mut config);
+    assert_eq!(lines(&config), [line("COM3", 38400, false, 0), kiss, second(38400, false)]);
+}
+
+/// An unchanged dialog of a device whose baud rate differs from that of the others on its serial
+/// port leaves the others alone.
+#[test]
+fn an_unchanged_device_does_not_change_the_others_on_its_port() {
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let srp = |baudrate, kiss_port| {
+        let t =
+            config::TncSettings { port: "COM3".into(), baudrate, kiss_port, ..Default::default() };
+        config::Device::new(config::DeviceKind::Srp(t))
+    };
+    config.devices = vec![srp(115200, 0), srp(19200, 1)];
+    let before = config.devices.clone();
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 1);
+    let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    d.apply(&mut dialog, &mut config);
+    assert_eq!(config.devices, before);
+}
+
 /// The templates fill in the lines that switch a KISS TNC into KISS; they are kept, and the
 /// device starts again with them. Other TNCs have no such page.
 #[test]
