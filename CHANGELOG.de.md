@@ -7,6 +7,15 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4059 (Build 4059, 2026-12-26)
+
+Änderungen seit 4.0.4058.
+
+- PaxNet listet Links und Ports nach Portnummer auf: `LINKS`, `PARMS` und Ansicht › PaxNet-Status,
+  gleich wie sie in den Einstellungen stehen.
+- PaxNet, Sysop: Ein Nachbar wird so entfernt, wie er eingetragen wird, `L - 2 DB0ABC`, und
+  `RESET 2 DB0ABC` baut den Link neu auf. Mit Doppelpunkt, `2:DB0ABC`, gehen alle drei ebenso.
+
 ## Paxon NT 4.0.4058 (Build 4058, 2026-12-26)
 
 Änderungen seit 4.0.4057.
