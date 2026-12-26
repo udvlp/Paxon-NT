@@ -2,10 +2,16 @@
 
 # Paxon NT – Packet-Radio-Terminal
 
-Paxon NT ist ein Packet-Radio-Terminal für Windows, macOS und Linux, geschrieben in Rust. Es löst
-[Paxon 3.20](https://github.com/udvlp/Paxon) vollständig ab, den seit 1996 in Delphi 7
+Paxon NT ist ein Packet-Radio-Terminal für Windows, macOS und Linux, geschrieben in Rust. Es
+löst [Paxon 3.20](https://github.com/udvlp/Paxon) vollständig ab, den seit 1996 in Delphi 7
 geschriebenen Vorgänger für Windows. Funktionen, Einstellungen und Dateien von Paxon bleiben
-erhalten, und auf jedem System sieht es aus wie Paxon unter Windows 11.
+erhalten, und auf jedem System sieht es aus wie Paxon unter Windows 11. Neu ist PaxNet, ein
+Knoten (Digipeater) mit FlexNet, NET/ROM und Convers, der auch auf einem Raspberry Pi oder
+einem Server ohne Desktop läuft ([PAXNET.de.md](PAXNET.de.md)).
+
+Das [Handbuch](https://paxon.app/handbuch/) führt von der Installation zur ersten Verbindung und
+erklärt jeden Teil des Programms. Was in jeder Version neu ist, steht im
+[Änderungsprotokoll](CHANGELOG.de.md).
 
 <img src="resources/screenshots/main-de.png" width="700"
   alt="Das Hauptfenster von Paxon NT: eine Verbindung zu einem Knoten, der Eingabebereich, die Kanalleiste und der Monitor">
@@ -563,6 +569,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` der Windows- und macOS-Pakete: Fenster und Core einmal, geladen von kleinen Startprogrammen |
 | `crates/paxon-dev` | Entwicklerwerkzeug (Bilder der Formulare, Selbsttests); wird nicht ausgeliefert |
 | `crates/proto` | Protokoll zwischen Core und Fenstern: mit Noise verschlüsselte WebSocket-Nachrichten (auch für WebAssembly) |
+| `crates/proto-ts` | Die TypeScript-Typen der Protokolle, erzeugt aus dem Rust-Quelltext (für die App Paxon Remote); wird nicht ausgeliefert |
 | `crates/paxon-relay` | Der Relay-Server (eigene Version und eigene Releases) |
 | `crates/widgets` | Eigene Widget-Schicht: Framebuffer, Zeichnen, Schriften, Fenster, Windows-11-Optik |
 | `crates/paxcore` | Kanäle, Verbindungen und ihre Textströme, das Journal der Konsolen |
@@ -571,6 +578,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
 | `crates/devices` | AXUDP, AXIP, KISS-, 6PACK-, SRP- und IPKISS-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
+| `crates/soundcard` | Die Soundkarte für das Soundmodem: Aufnahme und Wiedergabe |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |
 | `crates/transfer` | AutoBIN, DIDADIT, YAPP, 7Plus, GoText, Textübertragung, BinSplit |
@@ -578,8 +586,17 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/stationdb` | Stationsdatenbank |
 | `crates/config` | Einstellungsdateien und der Import der Delphi-Einstellungen |
 | `crates/cp1252` | Windows-1252 (Dateien der Delphi-Version, Stationen, die Latin-1 senden) |
+| `crates/delphi` | Formate der Delphi-Version, die mehrere Crates lesen oder schreiben |
+| `crates/paxtypes` | Typen, die sich Einstellungen, Stationsdatenbank, Dienste und Core teilen |
+| `crates/pxtext` | Text, wie Paxon ihn sendet: Steuerzeichen, Zeilenumbruch, sein Prompt |
+| `crates/locale` | Die Formate des Benutzers für Datum, Uhrzeit und Zahlen |
+| `crates/tempname` | Neue Dateien mit eindeutigen Namen, temporäre Dateien |
 | `crates/i18n` | Die Texte auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 | `crates/update` | Die Suche nach neuen Versionen bei GitHub, ihr Download und ihre Installation |
+
+Das Handbuch liegt in `handbook/`: eine Markdown-Datei je Seite auf Deutsch und Englisch,
+`toc.json` mit Reihenfolge und Adressen und die Zeichnungen. paxon.app zeigt es an; die Bilder der
+Fenster darin zeichnet das Programm selbst.
 
 Die Konsolenschrift `Paxon.fon`, die Bilder und die Icons liegen in `resources/` und werden von
 `crates/paxon/build.rs` in das Programm eingebaut.
@@ -609,18 +626,21 @@ cargo build
 cargo test
 cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
 cargo run -p paxon-dev -- --render-all out/all --lang EN
+cargo run -p paxon-dev --release -- --handbook out/handbook
 ```
 
 Die Entwicklermodi sind das eigene Programm `paxon-dev` (`crates/paxon-dev`), das die Pakete
 nicht mitliefern; `paxon` selbst kennt nur `--config`, `--lang`, `--import-registry`,
 `--import-reg` und `--version`. `--render` zeichnet ein Formular so, wie es beim Öffnen
 erscheint (beim Einstellungsdialog mit der Seite `--page` ausgefüllt), `--show` öffnet es in
-einem Fenster; die Bilder sind die Sichtprüfung eines Formulars. Maßstab für die Formulare ist
-Paxon NT, nicht die Delphi-Version. `crates/paxon/tests/texts.rs` prüft in jeder Sprache,
-dass die Texte in ihre Steuerelemente passen und die Zugriffstasten eindeutig sind.
-Vor einem Commit: `cargo fmt --all` und
-`cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings`
-(die CI prüft beides).
+einem Fenster; die Bilder sind die Sichtprüfung eines Formulars. `--handbook` zeichnet die
+Bilder des Handbuchs. Maßstab für die Formulare ist Paxon NT, nicht die Delphi-Version.
+`crates/paxon/tests/texts.rs` prüft in jeder Sprache, dass die Texte in ihre Steuerelemente
+passen und die Zugriffstasten eindeutig sind, `spacing.rs` die Abstände zwischen den
+Steuerelementen und dass sie auf gemeinsamen Linien stehen, `handbook.rs` die Seiten des
+Handbuchs (mit `--features scenes`). Vor einem Commit: `cargo fmt --all` und `cargo clippy
+--workspace --all-targets --locked --features services/audio -- -D warnings` (die CI prüft
+beides).
 
 ### FlexNet-Hilfsprogramm (Windows)
 
@@ -719,13 +739,12 @@ Connect (`APPLE_API_KEY_FILE`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER`).
 
 ## CI und Releases
 
-`.github/workflows/ci.yml` prüft jeden Push: `cargo fmt --check` (`rustfmt.toml`),
-`cargo deny check` (`deny.toml`), Clippy mit `-D warnings` und die Tests unter Windows, Linux
-(x64, arm64 und i686, Letzteres über Kreuz auf x64 gebaut; armv7 über Kreuz gebaut und nur mit
-Clippy geprüft) und macOS sowie, dass alle Formulare
-auf allen fünf bitgleich gezeichnet werden und das Protokoll für WebAssembly baut; außerdem
-richtet sie den Core als Dienst ein (Windows- und Linux-Systemdienst, macOS-LaunchAgent) und
-spricht mit ihm.
+`.github/workflows/ci.yml` prüft jeden Push: `cargo fmt --check` (`rustfmt.toml`), `cargo deny
+check` (`deny.toml`), Clippy mit `-D warnings` und die Tests unter Windows, Linux (x64, arm64
+und i686, Letzteres über Kreuz auf x64 gebaut; armv7 über Kreuz gebaut und nur mit Clippy
+geprüft) und macOS sowie, dass alle Formulare auf allen fünf bitgleich gezeichnet werden und
+das Protokoll für WebAssembly baut; außerdem zeichnet sie die Bilder des Handbuchs, richtet den
+Core als Dienst ein (Windows- und Linux-Systemdienst, macOS-LaunchAgent) und spricht mit ihm.
 
 `.github/workflows/release.yml` baut die Pakete mit den obigen Skripten: Windows-Installer und
 -Zip (x64 und Windows 7 x86), macOS-Universal-dmg, Linux-tar.gz und AppImage sowie die .deb-,

@@ -4,8 +4,14 @@
 
 Paxon NT is a packet radio terminal for Windows, macOS and Linux, written in Rust. It fully
 replaces [Paxon 3.20](https://github.com/udvlp/Paxon), its predecessor for Windows, written in
-Delphi 7 since 1996. It keeps Paxon's features, settings and files, and on every system it looks
-like Paxon on Windows 11.
+Delphi 7 since 1996. It keeps Paxon's features, settings and files, and on every system it
+looks like Paxon on Windows 11. New is PaxNet, a node (digipeater) with FlexNet, NET/ROM and
+convers, which also runs on a Raspberry Pi or a server without a desktop
+([PAXNET.md](PAXNET.md)).
+
+The [manual](https://paxon.app/en/manual/) leads from the installation to the first connection
+and explains every part of the program. What is new in each version is in the
+[changelog](CHANGELOG.md).
 
 <img src="resources/screenshots/main-en.png" width="700"
   alt="The main window of Paxon NT: a connection to a node, the input area, the channel bar and the monitor">
@@ -521,6 +527,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` of the Windows and macOS packages: window and core once, loaded by small starters |
 | `crates/paxon-dev` | Developer tool (renders of the forms, self tests); not shipped |
 | `crates/proto` | Protocol between core and windows: Noise-encrypted WebSocket messages (also for WebAssembly) |
+| `crates/proto-ts` | The TypeScript types of the protocols, generated from the Rust source (for the app Paxon Remote); not shipped |
 | `crates/paxon-relay` | The relay server (own version and releases) |
 | `crates/widgets` | Own widget layer: framebuffer, drawing, fonts, windows, Windows 11 look |
 | `crates/paxcore` | Channels, connections and their text streams, the journal of the consoles |
@@ -529,6 +536,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/node` | PaxNet, the node: connects through it, its prompt, beacons, FlexNet and NET/ROM (pure logic, no I/O) |
 | `crates/devices` | AXUDP, AXIP, KISS, 6PACK, SRP and IPKISS TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
+| `crates/soundcard` | The sound card for the soundmodem: recording and playing |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |
 | `crates/transfer` | AutoBIN, DIDADIT, YAPP, 7Plus, GoText, text transfer, BinSplit |
@@ -536,8 +544,17 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/stationdb` | Station database |
 | `crates/config` | Settings files and the import of the Delphi settings |
 | `crates/cp1252` | Windows-1252 (the Delphi version's files, stations sending Latin-1) |
+| `crates/delphi` | Formats of the Delphi version that several crates read or write |
+| `crates/paxtypes` | Types that the settings, the station database, the services and the core share |
+| `crates/pxtext` | Text as Paxon sends it: control characters, line wrapping, its prompt |
+| `crates/locale` | The user's formats of date, time and numbers |
+| `crates/tempname` | New files with unique names, temporary files |
 | `crates/update` | The check for new versions on GitHub, their download and installation |
 | `crates/i18n` | The texts in German, English, French, Spanish, Italian, Portuguese and Dutch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
+
+The manual is in `handbook/`: a Markdown file per page in German and English, `toc.json` with their
+order and addresses, and the drawings. paxon.app shows it; its pictures of windows are drawn by the
+program itself.
 
 The console font `Paxon.fon`, the images and the icons are in `resources/` and built into the
 program by `crates/paxon/build.rs`.
@@ -566,17 +583,20 @@ cargo build
 cargo test
 cargo run -p paxon-dev -- --render settings --page 0 --out out/settings.png --show
 cargo run -p paxon-dev -- --render-all out/all --lang EN
+cargo run -p paxon-dev --release -- --handbook out/handbook
 ```
 
 The developer modes are the separate program `paxon-dev` (`crates/paxon-dev`), which the
 packages do not ship; `paxon` itself knows only `--config`, `--lang`, `--import-registry`,
 `--import-reg` and `--version`. `--render` draws a form as it appears when opened (for the
 settings dialog with the page `--page` filled in), `--show` opens it in a window; the renders
-are the visual check of a form. Paxon NT, not the Delphi version, is the measure for its forms.
-`crates/paxon/tests/texts.rs` checks in every language that the texts fit their controls and
-that the access keys are unique. Before a commit: `cargo fmt --all` and
-`cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings`
-(the CI checks both).
+are the visual check of a form. `--handbook` draws the pictures of the manual. Paxon NT, not
+the Delphi version, is the measure for its forms. `crates/paxon/tests/texts.rs` checks in every
+language that the texts fit their controls and that the access keys are unique, `spacing.rs`
+the room between the controls and that they stand on common lines, `handbook.rs` the pages of
+the manual (with `--features scenes`). Before a commit: `cargo fmt --all` and `cargo clippy
+--workspace --all-targets --locked --features services/audio -- -D warnings` (the CI checks
+both).
 
 ### FlexNet helper (Windows)
 
@@ -670,12 +690,12 @@ signs with `MACOS_SIGN_IDENTITY` and notarizes with the notarytool keychain prof
 
 ## CI and releases
 
-`.github/workflows/ci.yml` checks every push: `cargo fmt --check` (`rustfmt.toml`),
-`cargo deny check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux (x64,
-arm64 and i686, the latter cross-built on x64; armv7 cross-built and checked by Clippy only) and
-macOS, that all forms render
-bit-identically on the five, that the protocol builds for WebAssembly, and it sets the core up
-as a service (Windows and Linux system service, macOS LaunchAgent) and talks to it.
+`.github/workflows/ci.yml` checks every push: `cargo fmt --check` (`rustfmt.toml`), `cargo deny
+check` (`deny.toml`), Clippy with `-D warnings` and the tests on Windows, Linux (x64, arm64 and
+i686, the latter cross-built on x64; armv7 cross-built and checked by Clippy only) and macOS,
+that all forms render bit-identically on the five, that the protocol builds for WebAssembly,
+and it draws the pictures of the manual, sets the core up as a service (Windows and Linux
+system service, macOS LaunchAgent) and talks to it.
 
 `.github/workflows/release.yml` builds the packages with the scripts above: Windows installer
 and zip (x64, and Windows 7 x86), macOS universal dmg, Linux tar.gz and AppImage and the .deb,
