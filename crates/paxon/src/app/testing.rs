@@ -193,9 +193,19 @@ impl<'f> Rig<'f> {
     ) -> Rig<'f> {
         // a test that chooses another language changes only its own thread's
         i18n::isolate_thread();
-        let forms = Forms::default();
-        let mut form = forms.load(main_win::FORM, fonts).unwrap();
+        let mut form = Forms::default().load(main_win::FORM, fonts).unwrap();
         build_main_window(&mut form, fonts, here);
+        Rig::on_window(fonts, form, config, path)
+    }
+
+    /// The program started with `config` on the main window `form`, built by the caller.
+    pub(super) fn on_window(
+        fonts: &'f Fonts,
+        form: Control,
+        config: config::Config,
+        path: Option<PathBuf>,
+    ) -> Rig<'f> {
+        let forms = Forms::default();
         let mut app = App::start(config, path, || {});
         let core = super::fake_core::last();
         let calls = Rc::new(RefCell::new(Calls::default()));

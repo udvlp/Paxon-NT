@@ -187,6 +187,20 @@ jobs:
         with:
           name: renders-${{ matrix.name }}
           path: renders
+      # The handbook for paxon.app: its pages with the pictures the program draws, taken by
+      # Paxon-Web when it is deployed (Deploy/handbook.ps1).
+      - name: Draw the pictures of the handbook
+        if: matrix.name == 'Linux'
+        env:
+          PAXON_FONTS_ONLY: "1"
+        run: |
+          cp -r handbook ../handbook
+          target/release/paxon-dev --handbook ../handbook/images
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.name == 'Linux'
+        with:
+          name: handbook
+          path: handbook
 
   # The core set up as a service on each system (K-4): set up, started, a window's link over
   # loopback answered (tests/link.rs the_service_core_answers, which finds the service's lock

@@ -7,6 +7,9 @@
 mod app;
 mod args;
 pub mod window;
+/// The pictures of the handbook, the program in given states (feature `scenes`).
+#[cfg(any(test, feature = "scenes"))]
+pub use app::scenes;
 // `crate::Forms` and `crate::action_of` for the modules of `app`
 use form_set::{Forms, action_of};
 

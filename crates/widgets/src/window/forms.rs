@@ -436,6 +436,15 @@ impl<'f> Harness<'f> {
         self.forms.inactive = !active;
     }
 
+    /// Form `id` drawn with its open menus and its hint, as its window shows it.
+    pub fn render<'s>(
+        &self,
+        id: FormId,
+        fonts: impl Into<crate::font::ScaledFonts<'s>>,
+    ) -> Option<crate::bitmap::Bitmap> {
+        self.forms.get(id).map(|s| s.interaction.render(&s.root, fonts))
+    }
+
     /// An open form by its name.
     pub fn find(&self, name: &str) -> Option<FormId> {
         self.forms.slots.iter().find(|s| s.root.name == name).map(|s| s.id)

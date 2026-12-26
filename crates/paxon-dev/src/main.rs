@@ -7,6 +7,8 @@
 //!   (both: [--marks], the status marks of the menu bar shown, the main window's)
 //! paxon-dev --render-all <dir> [--lang <l>] [--scale <f>]
 //!   (<l>: DE|EN|FR|ES|IT|PT|NL)
+//! paxon-dev --handbook <dir> [--lang <l>]
+//!   (the pictures of the handbook, `paxon::scenes`: <dir>/<language>/<scene>.png and scenes.json)
 //! paxon-dev --selftest-axudp
 //! paxon-dev --dump-proto <file | ->
 //! paxon-dev --advances <text> [--out <file.png>] | --pixels <file.png> <x,y,w,h> | --zoom <file.png> <x,y,w,h> <factor> <out.png>
@@ -21,6 +23,7 @@ mod args;
 mod dump;
 
 use args::{Args, Mode};
+use i18n::Language;
 use paxon::form_set::{Forms, action_of};
 use paxon::forms::command::id as command;
 use paxon::forms::connect::id as connect;
@@ -163,6 +166,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("{name}");
             }
         }
+        Mode::Handbook { dir } => {
+            // German and English for now, the languages of the handbook
+            let langs = lang.map_or(vec![Language::German, Language::English], |l| vec![l]);
+            for l in langs {
+                handbook(&Path::new(&dir).join(l.code().to_lowercase()), l)?;
+            }
+        }
         Mode::DumpProto { file } => {
             let text = if file == "-" {
                 std::io::read_to_string(std::io::stdin())?
@@ -202,6 +212,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     }
+    Ok(())
+}
+
+/// The pictures of the handbook in `lang`, at 200 % for sharp text on every screen, and
+/// `scenes.json` with their titles, sizes and numbered marks for the website.
+fn handbook(dir: &Path, lang: Language) -> Result<(), Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(dir)?;
+    let fonts = paxon::scenes::fonts();
+    let mut list = serde_json::Map::new();
+    for scene in &paxon::scenes::ALL {
+        let p = scene.draw(lang, &fonts, widgets::Scale::whole(2));
+        p.bitmap.save_png(dir.join(format!("{}.png", scene.id)))?;
+        let tenths = |v: f32| (f64::from(v) * 10.0).round() / 10.0;
+        let marks: Vec<_> = p
+            .marks
+            .iter()
+            .map(|m| serde_json::json!({"n": m.number, "x": tenths(m.x), "y": tenths(m.y)}))
+            .collect();
+        let entry = serde_json::json!({
+            "title": p.title,
+            "width": p.bitmap.width() / 2,
+            "height": p.bitmap.height() / 2,
+            "marks": marks,
+        });
+        list.insert(scene.id.into(), entry);
+        println!("{} {}", lang.code(), scene.id);
+    }
+    let mut text = serde_json::to_string_pretty(&list)?;
+    text.push('\n');
+    std::fs::write(dir.join("scenes.json"), text)?;
     Ok(())
 }
 

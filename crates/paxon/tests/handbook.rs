@@ -1,0 +1,362 @@
+//! The handbook (`handbook/`, on paxon.app) against the program: the names of controls and the
+//! menu paths it prints bold are the program's in that language, every page is there in German
+//! and English with the same structure, its links and pictures exist, the parts for users of the
+//! terminal alone name nothing they never meet, its remote commands are the program's, and every
+//! picture is drawn.
+//!
+//! Needs the feature `scenes` (`cargo test -p paxon --release --features scenes --test handbook`;
+//! in a build of the whole workspace `paxon-dev` turns it on).
+
+use i18n::Language;
+use paxon::scenes;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use widgets::Scale;
+use widgets::widget::MenuItem;
+
+const LANGUAGES: [Language; 2] = [Language::German, Language::English];
+
+/// What a user of the terminal alone never meets, by language (whole words).
+const REMOTE_WORDS: [(&str, &[&str]); 2] = [
+    ("de", &["Core", "paxon-core", "Relay", "Dienst", "PaxNet"]),
+    ("en", &["core", "paxon-core", "relay", "service", "PaxNet"]),
+];
+
+/// The kinds of boxes (`::: tip`) the website knows.
+const BOXES: [&str; 4] = ["tip", "warning", "more", "since"];
+
+fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook")
+}
+
+fn code(lang: Language) -> String {
+    lang.code().to_lowercase()
+}
+
+/// A page of the table of contents; `optional`: of a part not everybody needs.
+struct Entry {
+    id: String,
+    optional: bool,
+}
+
+fn contents() -> (serde_json::Value, Vec<Entry>) {
+    let text = std::fs::read_to_string(folder().join("toc.json")).unwrap();
+    let toc: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let mut pages = Vec::new();
+    for part in toc["parts"].as_array().unwrap() {
+        for page in part["pages"].as_array().unwrap() {
+            pages.push(Entry {
+                id: page["id"].as_str().unwrap().to_string(),
+                optional: part["optional"].as_bool().unwrap_or(false),
+            });
+        }
+    }
+    (toc, pages)
+}
+
+/// A page as the tests need it.
+#[derive(Default)]
+struct Page {
+    /// The text without code: neither blocks nor `code` in a line.
+    text: String,
+    anchors: Vec<String>,
+    /// Headings, pictures and boxes in their order.
+    structure: Vec<String>,
+    /// The targets of links and pictures.
+    targets: Vec<String>,
+}
+
+fn read(lang: &str, id: &str) -> Page {
+    let file = folder().join(lang).join(format!("{id}.md"));
+    let source =
+        std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    assert!(!source.contains('\r'), "{lang}/{id}: CR");
+    let mut page = Page::default();
+    let mut code = false;
+    for line in source.lines() {
+        if line.trim_start().starts_with("```") {
+            code = !code;
+            continue;
+        }
+        if code {
+            continue;
+        }
+        if line.starts_with('#') {
+            let level = line.chars().take_while(|c| *c == '#').count();
+            let anchor = line
+                .rsplit_once("{#")
+                .and_then(|(_, a)| a.strip_suffix('}'))
+                .unwrap_or_else(|| panic!("{lang}/{id}: no anchor: {line}"));
+            assert!(level > 1, "{lang}/{id}: the title is in toc.json: {line}");
+            page.anchors.push(anchor.to_string());
+            page.structure.push(format!("{level} #{anchor}"));
+        }
+        if let Some(kind) = line.strip_prefix(":::").map(str::trim).filter(|k| !k.is_empty()) {
+            let kind = kind.split(' ').next().unwrap();
+            assert!(BOXES.contains(&kind), "{lang}/{id}: unknown box: {line}");
+            page.structure.push(format!("box {kind}"));
+        }
+        let mut in_code = false;
+        for part in line.split('`') {
+            if !in_code {
+                page.text.push_str(part);
+            }
+            in_code = !in_code;
+        }
+        page.text.push('\n');
+    }
+    assert!(!code, "{lang}/{id}: a code block without its end");
+    // [text](target) and ![caption](target)
+    for (at, _) in page.text.match_indices("](") {
+        let target = page.text[at + 2..].split(')').next().unwrap().to_string();
+        let start = page.text[..at].rfind('[').unwrap();
+        if page.text[..start].ends_with('!') {
+            assert!(at > start + 1, "{lang}/{id}: {target} without a caption");
+            page.structure.push(target.clone());
+        }
+        page.targets.push(target);
+    }
+    page
+}
+
+/// The name of a control as the handbook writes it: without access key, "...", colon, arrow
+/// and an explanation in brackets.
+fn plain(name: &str) -> String {
+    let name = name.replace("&&", "\0").replace('&', "").replace('\0', "&");
+    // (the arrows of "< Back" and "Next >")
+    let mut name = name.trim_matches([' ', '<', '>', ':']);
+    if let Some((before, _)) = name.split_once(" (").filter(|_| name.ends_with(')')) {
+        name = before;
+    }
+    name.trim_end_matches(['.', '…', ':', '›', '‹', ' ']).to_string()
+}
+
+/// What is printed bold, line breaks in it as spaces.
+fn bold(text: &str) -> Vec<String> {
+    let parts: Vec<&str> = text.split("**").collect();
+    assert!(parts.len() % 2 == 1, "** without its end");
+    parts
+        .iter()
+        .skip(1)
+        .step_by(2)
+        .map(|b| b.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+fn submenu(items: &[MenuItem], caption: &str) -> Option<Option<Vec<MenuItem>>> {
+    items.iter().find(|i| plain(&i.caption) == caption).map(|i| i.submenu.clone())
+}
+
+/// Walks the menu path `path` as far as it is in the menus; what follows is a page or a control
+/// of the window it opens. The first part that is not there: the error.
+fn walk(menus: &[MenuItem], path: &[String]) -> Result<(), String> {
+    let mut items = menus.to_vec();
+    for part in path {
+        match submenu(&items, part) {
+            Some(Some(sub)) => items = sub,
+            Some(None) => return Ok(()),
+            None => return Err(part.clone()),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn names_and_menu_paths_are_the_programs() {
+    let fonts = scenes::fonts();
+    let mut wrong = Vec::new();
+    for lang in LANGUAGES {
+        let names: BTreeSet<String> = i18n::Id::all().map(|id| plain(id.text_in(lang))).collect();
+        let mut menus = Vec::new();
+        paxon::forms::main::build(lang, &fonts).for_each_item_mut(&mut |i| {
+            if i.submenu.is_some() {
+                menus.push(i.clone());
+            }
+        });
+        let ids = contents().1.into_iter().map(|p| p.id).chain(["index".to_string()]);
+        for id in ids {
+            for b in bold(&read(&code(lang), &id).text) {
+                let path: Vec<String> = b.split(" › ").map(plain).collect();
+                for part in &path {
+                    if !names.contains(part) {
+                        wrong.push(format!("{}/{id}: no name of the program: {part}", code(lang)));
+                    }
+                }
+                if path.len() > 1
+                    && let Err(part) = walk(&menus, &path)
+                {
+                    wrong.push(format!("{}/{id}: {b}: no menu item {part}", code(lang)));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+}
+
+#[test]
+fn every_page_is_there_in_both_languages_with_the_same_structure() {
+    let (toc, pages) = contents();
+    let mut slugs = BTreeSet::new();
+    let mut check = |entry: &serde_json::Value, id: &str, slug: bool| {
+        for lang in LANGUAGES.map(code) {
+            let e = &entry[&lang];
+            for key in ["title", "description"] {
+                assert!(e[key].as_str().is_some_and(|t| !t.is_empty()), "{lang}/{id}: no {key}");
+            }
+            if slug {
+                let s = e["slug"].as_str().unwrap_or_else(|| panic!("{lang}/{id}: no slug"));
+                let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+                assert!(!s.is_empty() && s.chars().all(fits), "{lang}/{id}: {s}");
+                assert!(slugs.insert(format!("{lang}/{s}")), "{lang}/{s} twice");
+            }
+        }
+    };
+    check(&toc["index"], "index", false);
+    let mut ids = BTreeSet::from(["index".to_string()]);
+    for part in toc["parts"].as_array().unwrap() {
+        for lang in LANGUAGES.map(code) {
+            assert!(part[&lang].is_string(), "{}: no {lang}", part["id"]);
+        }
+        for page in part["pages"].as_array().unwrap() {
+            let id = page["id"].as_str().unwrap();
+            check(page, id, true);
+            assert!(ids.insert(id.to_string()), "{id} twice");
+        }
+    }
+    assert_eq!(ids.len(), pages.len() + 1);
+    for lang in LANGUAGES.map(code) {
+        let files: BTreeSet<String> = std::fs::read_dir(folder().join(&lang))
+            .unwrap()
+            .map(|f| f.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(files, ids, "{lang}: pages and toc.json");
+    }
+    for id in &ids {
+        let (de, en) = (read("de", id), read("en", id));
+        assert_eq!(de.structure, en.structure, "{id}: German and English differ");
+        let anchors: BTreeSet<&String> = de.anchors.iter().collect();
+        assert_eq!(anchors.len(), de.anchors.len(), "{id}: an anchor twice");
+    }
+}
+
+#[test]
+fn links_and_pictures_exist() {
+    let ids: Vec<String> =
+        contents().1.into_iter().map(|p| p.id).chain(["index".to_string()]).collect();
+    let drawings = drawings();
+    let (mut used, mut drawn) = (BTreeSet::new(), BTreeSet::new());
+    for lang in LANGUAGES.map(code) {
+        let pages: BTreeMap<&String, Page> = ids.iter().map(|id| (id, read(&lang, id))).collect();
+        for (id, page) in &pages {
+            for target in &page.targets {
+                // "#marks": with the numbers of its areas
+                if let Some(scene) = target.strip_prefix("scene:") {
+                    let scene = scene.strip_suffix("#marks").unwrap_or(scene);
+                    let there = scenes::ALL.iter().any(|s| s.id == scene);
+                    assert!(there, "{lang}/{id}: no scene {scene}");
+                    used.insert(scene.to_string());
+                } else if let Some(drawing) = target.strip_prefix("drawing:") {
+                    assert!(drawings.contains(drawing), "{lang}/{id}: no drawing {drawing}");
+                    drawn.insert(drawing.to_string());
+                } else if let Some(to) = target.strip_prefix("page:") {
+                    let (to, anchor) = to.split_once('#').unwrap_or((to, ""));
+                    let there = pages.get(&to.to_string()).is_some_and(|p| {
+                        anchor.is_empty() || p.anchors.iter().any(|a| a == anchor)
+                    });
+                    assert!(there, "{lang}/{id}: no page {target}");
+                } else {
+                    assert!(target.starts_with("https://"), "{lang}/{id}: {target}");
+                }
+            }
+        }
+    }
+    let all: BTreeSet<String> = scenes::ALL.iter().map(|s| s.id.to_string()).collect();
+    assert_eq!(used, all, "scenes on the pages and those drawn");
+    assert_eq!(drawn, drawings, "drawings on the pages and those there");
+}
+
+/// The drawings (`drawings/<id>.svg`): their texts are `{{key}}`, in every language in
+/// `labels.json`.
+fn drawings() -> BTreeSet<String> {
+    let folder = folder().join("drawings");
+    let labels = std::fs::read_to_string(folder.join("labels.json")).unwrap();
+    let labels: serde_json::Value = serde_json::from_str(&labels).unwrap();
+    let mut ids = BTreeSet::new();
+    for file in std::fs::read_dir(&folder).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_none_or(|e| e != "svg") {
+            continue;
+        }
+        let id = path.file_stem().unwrap().to_string_lossy().into_owned();
+        let svg = std::fs::read_to_string(&path).unwrap();
+        assert!(!svg.contains('\r'), "{id}: CR");
+        let keys: BTreeSet<&str> =
+            svg.split("{{").skip(1).map(|k| k.split("}}").next().unwrap()).collect();
+        for lang in LANGUAGES.map(code) {
+            let texts = labels[&id][&lang]
+                .as_object()
+                .unwrap_or_else(|| panic!("labels.json: no {id} in {lang}"));
+            let there: BTreeSet<&str> = texts.keys().map(String::as_str).collect();
+            assert_eq!(keys, there, "{id}: the keys of the drawing and its texts in {lang}");
+        }
+        ids.insert(id);
+    }
+    let named: BTreeSet<String> = labels.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(named, ids, "labels.json and the drawings");
+    ids
+}
+
+#[test]
+fn the_remote_commands_are_the_programs() {
+    let commands = config::default_remote_commands();
+    for (lang, on, off) in [("de", "an", "aus"), ("en", "on", "off")] {
+        let file = folder().join(lang).join("remote-commands.md");
+        let source = std::fs::read_to_string(file).unwrap();
+        // | `//name Anna` | `//n` | effect | on |
+        let mut listed = BTreeMap::new();
+        for line in source.lines().filter(|l| l.starts_with("| `//")) {
+            let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+            let word = |cell: &str| {
+                cell.trim_matches('`').split(' ').next().unwrap().trim_matches('/').to_string()
+            };
+            let name = word(cells[0]);
+            assert!(name.starts_with(&word(cells[1])), "{lang}: {line}");
+            let state = *cells.last().unwrap();
+            assert!(state == on || state == off, "{lang}: {line}");
+            assert!(listed.insert(name, state == on).is_none(), "{lang}: twice: {line}");
+        }
+        assert_eq!(listed, commands, "{lang}");
+    }
+}
+
+#[test]
+fn the_parts_for_the_terminal_do_not_name_what_comes_later() {
+    for (lang, words) in REMOTE_WORDS {
+        let pages = contents().1.into_iter().filter(|p| !p.optional).map(|p| p.id);
+        for id in pages.chain(["index".to_string()]) {
+            let text = read(lang, &id).text;
+            for word in text.split(|c: char| !c.is_alphanumeric() && c != '-') {
+                assert!(!words.contains(&word), "{lang}/{id}: {word}");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_picture_is_drawn() {
+    let fonts = scenes::fonts();
+    for lang in LANGUAGES {
+        for scene in &scenes::ALL {
+            let p = scene.draw(lang, &fonts, Scale::whole(1));
+            let what = format!("{}/{}", code(lang), scene.id);
+            assert!(!p.title.is_empty(), "{what}: no title");
+            let colours: BTreeSet<u32> = p.bitmap.pixels().iter().copied().collect();
+            assert!(p.bitmap.width() > 100 && colours.len() > 10, "{what}: empty");
+            for (i, m) in p.marks.iter().enumerate() {
+                assert_eq!(m.number as usize, i + 1, "{what}: numbers of the marks");
+                let inside = |v: f32| (0.0..=100.0).contains(&v);
+                assert!(inside(m.x) && inside(m.y), "{what}: mark {} outside", m.number);
+            }
+        }
+    }
+}
