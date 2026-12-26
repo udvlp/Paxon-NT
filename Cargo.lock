@@ -2160,6 +2160,7 @@ dependencies = [
  "proto",
  "pxtext",
  "rfd",
+ "serde_json",
  "services",
  "stationdb",
  "tempfile",
@@ -2238,6 +2239,7 @@ dependencies = [
  "paxcore",
  "paxon",
  "proto",
+ "serde_json",
  "widgets",
 ]
 

@@ -66,6 +66,8 @@ x11-dl.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+# the handbook's table of contents (tests/handbook.rs)
+serde_json = "1.0.157"
 
 [build-dependencies]
 # Windows version resource and icon (build.rs); does nothing for other targets.
@@ -75,6 +77,13 @@ embed-resource = "3"
 # `paxon` as the small starter of the shared library paxon_nt (crate paxon-shared), as the
 # Windows and macOS packages have it
 shared = ["paxon-base/shared"]
+# the pictures of the handbook (`paxon::scenes`), for paxon-dev and the tests only: the program
+# on the fake core of the tests
+scenes = []
+
+[[test]]
+name = "handbook"
+required-features = ["scenes"]
 
 [lints]
 workspace = true

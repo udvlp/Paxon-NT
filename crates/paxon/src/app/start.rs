@@ -77,7 +77,7 @@ impl App {
     }
 
     /// Starts the program on the fake core of the tests.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "scenes"))]
     pub fn start(
         config: Config,
         config_path: Option<PathBuf>,

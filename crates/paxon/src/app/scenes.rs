@@ -1,0 +1,909 @@
+//! The pictures of the handbook (`handbook/`, on the website as `scene:<id>`): the program in
+//! states a reader meets, on the fake core of the tests, drawn without windows. The same on
+//! every system: nothing of the computer (its name, clock, fonts, regional settings) is in them.
+//! The developer tool draws them (`paxon-dev --handbook`).
+//!
+//! The stations, names, addresses and keys are made up.
+
+use paxcore::{LineMark, OutputKind, RemoteClient};
+use widgets::interact::{find_path, origin};
+use widgets::{Bitmap, Rect, Scale};
+
+use super::testing::*;
+use i18n::Language;
+
+/// The size of the main window in the pictures: what a screen of the website's column shows
+/// without the console's text getting too small.
+const MAIN_SIZE: (i32, i32) = (820, 560);
+/// The computer of the pictures.
+const COMPUTER: &str = "funkpc";
+const MY_CALL: &str = "DL1ABC";
+/// A key and a relay ID nobody has.
+const KEY: &str = "92df58de-c4b7bece-82e1c320-5e6ec795-d2cbda74-8ed08230-2a21c6a3-86ba3e1e";
+
+/// A numbered mark on a picture: the handbook's list under it says what is there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    pub number: u32,
+    /// The mark's middle, in percent of the picture's width and height.
+    pub x: f32,
+    pub y: f32,
+}
+
+/// A picture of the handbook.
+pub struct Picture {
+    pub bitmap: Bitmap,
+    /// The caption of the window; its frame is the system's and not in the picture.
+    pub title: String,
+    pub marks: Vec<Mark>,
+}
+
+/// A scene: its name in the handbook and what draws it.
+pub struct Scene {
+    pub id: &'static str,
+    draw: fn(&Fonts, Scale) -> Picture,
+}
+
+/// All scenes.
+pub const ALL: [Scene; 26] = [
+    Scene { id: "connect", draw: connect_dialog },
+    Scene { id: "main-connected", draw: main_connected },
+    Scene { id: "own-callsign", draw: own_callsign },
+    Scene { id: "incoming", draw: incoming },
+    Scene { id: "mailbox-list", draw: mailbox_list },
+    Scene { id: "stations", draw: stations },
+    Scene { id: "station-password", draw: station_password },
+    Scene { id: "send", draw: send_start },
+    Scene { id: "shrink-picture", draw: shrink_picture },
+    Scene { id: "transfer", draw: transfer },
+    Scene { id: "monitor", draw: monitor },
+    Scene { id: "heard", draw: heard },
+    Scene { id: "follow", draw: follow_connection },
+    Scene { id: "beacon", draw: beacon_dialog },
+    Scene { id: "remote-commands", draw: remote_commands },
+    Scene { id: "display", draw: display_page },
+    Scene { id: "sounds", draw: sounds_page },
+    Scene { id: "backup", draw: backup },
+    Scene { id: "devices", draw: device_list },
+    Scene { id: "soundmodem", draw: soundmodem },
+    Scene { id: "soundmodem-reception", draw: soundmodem_reception },
+    Scene { id: "kiss-mode", draw: kiss_mode },
+    Scene { id: "axudp", draw: axudp },
+    Scene { id: "remote-access", draw: remote_access },
+    Scene { id: "allow-computer", draw: allow_computer },
+    Scene { id: "add-computer", draw: add_computer },
+];
+
+impl Scene {
+    /// Draws the scene in `lang` at `scale`. `fonts`: the built-in ones, with their images
+    /// ([`fonts`]).
+    pub fn draw(&self, lang: Language, fonts: &Fonts, scale: Scale) -> Picture {
+        i18n::isolate_thread();
+        i18n::set_language(lang);
+        locale::set_current(Some(locale::Locale::posix(match lang {
+            Language::German => "de_DE",
+            Language::English => "en_GB",
+            Language::French => "fr_FR",
+            Language::Spanish => "es_ES",
+            Language::Italian => "it_IT",
+            Language::Portuguese => "pt_PT",
+            Language::Dutch => "nl_NL",
+        })));
+        let picture = (self.draw)(fonts, scale);
+        locale::set_current(None);
+        picture
+    }
+}
+
+/// The fonts of the pictures: with the images of the program.
+pub fn fonts() -> Fonts {
+    let fonts = crate::resources::fonts();
+    crate::resources::register_glyphs(&fonts);
+    super::image_list_init(&fonts);
+    fonts
+}
+
+/// The settings of the pictures: a callsign, a soundmodem and an AXUDP partner.
+fn config() -> config::Config {
+    use config::{AxudpSettings, Device, DeviceKind, MruStation, SoundmodemSettings};
+    let mut c = config::Config::default();
+    c.general.channels = 6;
+    c.my_calls = vec![config::MyCall { call: MY_CALL.into(), ssids: vec![0, 1, 2] }];
+    let axudp =
+        AxudpSettings { host: "192.0.2.10".into(), name: "DB0ABC".into(), ..Default::default() };
+    c.devices = vec![
+        Device::new(DeviceKind::Soundmodem(SoundmodemSettings::default())),
+        Device::new(DeviceKind::Axudp(axudp)),
+    ];
+    let station = |call: &str| MruStation { call: call.into(), ..Default::default() };
+    c.run.history.stations = vec![station("DB0XYZ"), station("DB0ABC")];
+    let w = &mut c.run.windows.main;
+    (w.width, w.height) = (Some(MAIN_SIZE.0), Some(MAIN_SIZE.1));
+    (w.monitor_height, w.input_height) = (110, 48);
+    c
+}
+
+/// The program as it runs with [`config`], its devices ready.
+fn program(fonts: &Fonts) -> Rig<'_> {
+    program_with(fonts, config())
+}
+
+/// The program with the settings `config`.
+fn program_with(fonts: &Fonts, config: config::Config) -> Rig<'_> {
+    let mut form = Forms::default().load(main_win::FORM, fonts).unwrap();
+    super::restore_placement(&mut form, &config.run.windows.main, fonts);
+    super::editor_gutter(&mut form, fonts);
+    form.set_caption("Paxon NT");
+    build_main_window(&mut form, fonts, &config);
+    let infos: Vec<_> = config
+        .devices
+        .iter()
+        .map(|d| crate::specs::device_spec(&d.kind).expect("a device of its own").info())
+        .collect();
+    let mut r = Rig::on_window(fonts, form, config, None);
+    let main = r.main;
+    r.h.event(main, AppEvent::Wake, &mut |cx, _| {
+        r.app.started(cx, super::splash::Splash::Off, std::sync::Arc::new(|| {}));
+        Flow::Continue
+    });
+    for (port, info) in infos.into_iter().enumerate() {
+        r.core(CoreEvent::PortStatus {
+            port: PortId(port as u32),
+            status: paxcore::DeviceStatus::Ready,
+            detail: String::new(),
+            info: Some(info),
+        });
+    }
+    r.core.take_sent();
+    r
+}
+
+/// Form `id` drawn, with `marks` on its controls and items.
+fn picture(r: &mut Rig, fonts: &Fonts, id: FormId, scale: Scale, marks: &[MarkAt]) -> Picture {
+    // the name of the computer that draws is not in the picture
+    let main = r.main;
+    let label = i18n::tr!(i18n::main::CORE_LOCAL_NAME, COMPUTER);
+    super::menu_marks::show_core_label(r.root(main), &label);
+    let bitmap = r.h.render(id, fonts.at(scale)).expect("an open form");
+    let root = r.root(id);
+    let size = (root.rect.w as f32, root.rect.h as f32);
+    let marks = marks
+        .iter()
+        .zip(1..)
+        .map(|(m, number)| {
+            let at = rect_of(root, fonts, m.name).unwrap_or_else(|| panic!("no {}", m.name));
+            Mark {
+                number,
+                x: (at.x as f32 + at.w as f32 * m.x) * 100.0 / size.0,
+                y: (at.y as f32 + at.h as f32 * m.y) * 100.0 / size.1,
+            }
+        })
+        .collect();
+    Picture { bitmap, title: root.caption().to_string(), marks }
+}
+
+/// Where a mark is: a control or an item of a bar, and the place in it (0 to 1).
+struct MarkAt {
+    name: &'static str,
+    x: f32,
+    y: f32,
+}
+
+const fn at(name: &'static str, x: f32, y: f32) -> MarkAt {
+    MarkAt { name, x, y }
+}
+
+/// Control or bar item `name` in coordinates of the form.
+fn rect_of(root: &Control, fonts: &Fonts, name: &str) -> Option<Rect> {
+    if let Some(path) = find_path(root, name) {
+        let (x, y) = origin(root, &path);
+        let c = root.find(name)?;
+        return Some(Rect::new(x, y, c.rect.w, c.rect.h));
+    }
+    root.toolbar_item_rect(fonts, name)
+}
+
+fn output(r: &mut Rig, channel: Console, kind: OutputKind, text: &str) {
+    r.core(CoreEvent::Output { channel, kind, text: text.into() });
+}
+
+/// A connection on channel `no` with its line in the console.
+fn connected(r: &mut Rig, no: u8, call: &str, station_type: paxcore::StationType) {
+    let info = ChannelInfo {
+        channel: ch(no),
+        status: ConnStatus::Connected,
+        call: call.into(),
+        my_call: MY_CALL.into(),
+        station_type,
+        outgoing: true,
+        local_echo: true,
+        ..ChannelInfo::default()
+    };
+    let line = i18n::tr!(i18n::channel::CONNECTED_TO, MY_CALL, call) + "\n";
+    r.core(CoreEvent::LineMark { channel: ch(no), mark: LineMark::Connected });
+    output(r, ch(no), OutputKind::Status, &line);
+    r.core(CoreEvent::Channel { info });
+}
+
+/// The text in the language of the picture: German, else English.
+fn words<'a>(german: &'a str, english: &'a str) -> &'a str {
+    if i18n::language() == Language::German { german } else { english }
+}
+
+/// Connection › Connect, with the station DB0XYZ.
+fn connect_dialog(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    r.menu(main_win::CONNECT_ITEM);
+    let d = r.form(connect::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The main window: connected with the digipeater DB0XYZ, a second connection with something
+/// new, the monitor below.
+fn main_connected(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    connected(&mut r, 2, "DB0ABC", paxcore::StationType::Box);
+    output(&mut r, ch(2), OutputKind::Received, "(DB0ABC) DL1ABC de DB0ABC>\n");
+    connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
+    let greeting = words(
+        "\nWillkommen bei DB0XYZ, Digipeater Musterberg, JO40AA\n\
+         Hilfe mit H, gehoerte Stationen mit MH\n\n=>\n",
+        "\nWelcome to DB0XYZ, digipeater Example Hill, JO40AA\n\
+         H for help, MH for the stations heard\n\n=>\n",
+    );
+    output(&mut r, ch(1), OutputKind::Received, greeting);
+    output(&mut r, ch(1), OutputKind::Sent, "mh\n");
+    let heard = words(
+        "Zuletzt gehoert auf 438.300 MHz:\n  DL1ABC     vor  0:00\n  DB0ABC     vor  0:02\n  \
+         DL2ABC-7   vor  0:14\n=>\n",
+        "Last heard on 438.300 MHz:\n  DL1ABC     0:00 ago\n  DB0ABC     0:02 ago\n  \
+         DL2ABC-7   0:14 ago\n=>\n",
+    );
+    output(&mut r, ch(1), OutputKind::Received, heard);
+    let line = heard.lines().next().unwrap_or_default();
+    for (kind, text) in [
+        (OutputKind::MonitorTx, "[000: DL1ABC > DB0XYZ I31^]\n"),
+        (OutputKind::MonitorText, "mh\n\n"),
+        (OutputKind::MonitorRx, "[000: DB0XYZ > DL1ABC RR2v]\n"),
+        (OutputKind::MonitorRx, "[000: DB0XYZ > DL1ABC I23+]\n"),
+        (OutputKind::MonitorText, line),
+        (OutputKind::MonitorText, "\n\n"),
+        (OutputKind::MonitorTx, "[000: DL1ABC > DB0XYZ RR4-]\n"),
+    ] {
+        output(&mut r, Console::Monitor, kind, text);
+    }
+    let status = paxcore::LinkStatus {
+        frack: Some(3),
+        max_frame: Some(7),
+        ..paxcore::LinkStatus::default()
+    };
+    r.core(CoreEvent::LinkStatus { channel: CH1, status });
+    let main = r.main;
+    picture(
+        &mut r,
+        fonts,
+        main,
+        scale,
+        &[
+            at(main_win::INFO_MENU, 1.4, 0.5),
+            at(main_win::CORE_MENU, -0.1, 0.5),
+            at(main_win::STATIONS_BUTTON, 1.3, 0.5),
+            at(main_win::OUTPUT, 0.93, 0.12),
+            at(main_win::INPUT, 0.93, 0.5),
+            at(main_win::CHANNEL_DOCK, 0.93, 0.5),
+            at(main_win::MONITOR, 0.93, 0.3),
+            at(main_win::STATUS_BAR, 0.3, 0.5),
+        ],
+    )
+}
+
+fn computer(name: &str, created: &str, connected: bool) -> RemoteClient {
+    RemoteClient { name: name.into(), created: created.into(), connected, ..Default::default() }
+}
+
+/// The core's answer to the question of Reachable from other computers.
+fn told(r: &mut Rig, clients: Vec<RemoteClient>, key: Option<String>) {
+    let request = r
+        .core
+        .take_sent()
+        .iter()
+        .rev()
+        .find_map(|c| match c {
+            Command::ListClients { request } | Command::AddClient { request, .. } => Some(*request),
+            _ => None,
+        })
+        .expect("asked");
+    let reach = paxcore::Reach {
+        listen: "0.0.0.0:7040".into(),
+        listening: true,
+        addresses: vec!["192.0.2.34".into()],
+        port: 7040,
+        ..Default::default()
+    };
+    r.core(CoreEvent::Clients {
+        request,
+        clients,
+        key,
+        error: String::new(),
+        relay: None,
+        reach: Some(reach),
+    });
+}
+
+/// Reachable from other computers, in the local network, opened.
+fn open_remote_access(r: &mut Rig) -> FormId {
+    r.app.config.general.listen = "0.0.0.0".into();
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    told(r, vec![computer("laptop", "2026-12-18", true)], None);
+    r.form(crate::forms::remote_access::id::FORM)
+}
+
+/// Reachable from other computers: in the local network, a laptop allowed.
+fn remote_access(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let d = open_remote_access(&mut r);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Allow a computer: the laptop's access line as a QR code and as text.
+fn allow_computer(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::allow_client::id as allow;
+    use crate::forms::remote_access::id as remote;
+    let mut r = program(fonts);
+    let d = open_remote_access(&mut r);
+    r.click(d, remote::ALLOW);
+    let w = r.form(allow::FORM);
+    ui::set_text(r.root(w), allow::NAME, "laptop");
+    r.event(w, AppEvent::Control(Event::Change(allow::NAME.into())));
+    r.click(w, allow::ALLOW);
+    told(&mut r, vec![computer("laptop", "2026-12-18", false)], Some(KEY.into()));
+    picture(&mut r, fonts, w, scale, &[])
+}
+
+/// The settings file some dialogs need; this one is never there.
+fn no_settings() -> PathBuf {
+    PathBuf::from("no-such-folder").join("paxon.toml")
+}
+
+/// Add another computer: the access line of a computer in the local network taken in, its
+/// address typed By hand (without a relay the line has none).
+fn add_computer(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::core_connection::id as conn;
+    let mut r = program(fonts);
+    r.app.config_path = Some(no_settings());
+    r.menu(main_win::CORE_CONNECTION_ITEM);
+    let d = r.form(conn::FORM);
+    let key = KEY.replace('-', "");
+    let line =
+        paxon_link::access::Access { name: "laptop".into(), key, relay: None, address: None };
+    ui::set_text(r.root(d), conn::SHORT_NAME, COMPUTER);
+    ui::set_text(r.root(d), conn::ACCESS, &line.to_line());
+    r.event(d, AppEvent::Control(Event::Change(conn::ACCESS.into())));
+    r.click(d, conn::BY_HAND);
+    ui::set_text(r.root(d), conn::ADDRESS, "192.0.2.34");
+    r.event(d, AppEvent::Control(Event::Change(conn::ADDRESS.into())));
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Something typed into `name`, as the dialog hears of it.
+fn typed(r: &mut Rig, form: FormId, name: &str, text: &str) {
+    ui::set_text(r.root(form), name, text);
+    r.event(form, AppEvent::Control(Event::Change(name.into())));
+}
+
+/// Row `row` of the list `name` selected.
+fn select(r: &mut Rig, form: FormId, name: &str, row: usize) {
+    let lv = r.root(form).find_list_mut(name).expect("a list");
+    widgets::lists::select_row(lv, Some(row));
+    r.event(form, AppEvent::Control(Event::Change(name.into())));
+}
+
+/// Tools › Settings on `page`.
+fn settings_page(r: &mut Rig, page: &str) -> FormId {
+    r.menu(main_win::SETTINGS_ITEM);
+    let s = r.form(settings::FORM);
+    show_page(r, s, settings::PAGES, page);
+    s
+}
+
+fn show_page(r: &mut Rig, form: FormId, pages: &str, page: &str) {
+    r.root(form).find_mut(pages).expect("pages").set_active_page(page);
+    r.event(form, AppEvent::Control(Event::Change(pages.into())));
+}
+
+fn draw_settings_page(fonts: &Fonts, scale: Scale, page: &str) -> Picture {
+    let mut r = program(fonts);
+    let s = settings_page(&mut r, page);
+    picture(&mut r, fonts, s, scale, &[])
+}
+
+/// Own callsigns: the callsign with its SSIDs.
+fn own_callsign(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let s = settings_page(&mut r, settings::GENERAL_PAGE);
+    select(&mut r, s, general::CALLSIGNS, 0);
+    r.click(s, general::EDIT_CALLSIGN);
+    let d = r.form(crate::forms::callsign::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Settings, General: own callsigns, channels and Paxon's firewall.
+fn incoming(fonts: &Fonts, scale: Scale) -> Picture {
+    draw_settings_page(fonts, scale, settings::GENERAL_PAGE)
+}
+
+/// A mailbox: the list of a board, two messages marked to be read and one to be erased.
+fn mailbox_list(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let main = r.main;
+    connected(&mut r, 1, "DB0ABC", paxcore::StationType::Box);
+    output(&mut r, ch(1), OutputKind::Received, "(DB0ABC) DL1ABC de DB0ABC>\n");
+    output(&mut r, ch(1), OutputKind::Sent, "list paxon\n");
+    let subjects = words(
+        "Neue Version da|Soundmodem: welcher Pegel?|Re: Soundmodem: welcher Pegel?|\
+         Treffen am Samstag|Suche Schaltplan TNC2",
+        "New version is out|Soundmodem: which level?|Re: Soundmodem: which level?|\
+         Meeting on Saturday|Wanted: diagram of a TNC2",
+    );
+    output(&mut r, ch(1), OutputKind::Received, "Board PAXON:\n");
+    let from = ["DL2ABC", "DL3ABC", "DL2ABC", "DL4ABC", "DL5ABC"];
+    let sizes = [1840, 612, 955, 430, 388];
+    for (i, subject) in subjects.split('|').enumerate() {
+        let (day, no) = (14 + i, 11 + i);
+        let line = format!("{no:>3} {:<7} {day}.12.26 18:0{i} {:>5} {subject}", from[i], sizes[i]);
+        output(&mut r, ch(1), OutputKind::Received, &format!("{line}\n"));
+        assert!(paxcore::boxlist::box_list_line(&line).is_some(), "{line}");
+        r.core(CoreEvent::BoxListLine { channel: ch(1) });
+    }
+    output(&mut r, ch(1), OutputKind::Received, "(DB0ABC) DL1ABC de DB0ABC>\n");
+    r.event(main, AppEvent::KeyDown(Key::F(11), Mods::default()));
+    for (up, key) in [(4, 'r'), (2, 'r'), (0, 'e')] {
+        // (the harness gives the keys to the program only, not to the console)
+        let console = r.root(main).find_mut(&console_name(1)).expect("a console");
+        let view = console.console_view(fonts);
+        let buf = console.console_mut().expect("a console");
+        let last = (0..buf.rows).rfind(|&y| buf.line(y).starts_with(" 15 ")).expect("the list");
+        buf.move_caret(&view, 0, last as i32 - up);
+        r.event(main, AppEvent::KeyDown(Key::Char(key), Mods::default()));
+    }
+    picture(&mut r, fonts, main, scale, &[])
+}
+
+/// The station database with a few stations, DB0XYZ selected.
+fn stations_dialog(r: &mut Rig) -> FormId {
+    use paxcore::StationType as T;
+    let list = [
+        ("DB0ABC", words("Mailbox Musterstadt", "BBS Example Town"), T::Box),
+        ("DB0XYZ", words("Digi Musterberg", "Digi Example Hill"), T::Digi),
+        ("DL2ABC", "Anna", T::Terminal),
+        ("DL3ABC", "Ben", T::Terminal),
+    ];
+    let stations = list
+        .map(|(call, name, kind)| {
+            let mut e = stationdb::Entry { name: name.into(), ..stationdb::Entry::new(call) };
+            e.station_type = kind;
+            if call == "DB0XYZ" {
+                e.notes = words(
+                    "438.300 MHz, 1200 Bd\r\nLink nach DB0ABC\r\nSysop: DL4ABC",
+                    "438.300 MHz, 1200 Bd\r\nLink to DB0ABC\r\nSysop: DL4ABC",
+                )
+                .into();
+            }
+            e
+        })
+        .to_vec();
+    r.core(CoreEvent::Stations { stations });
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    select(r, s, stations_win::CALLSIGNS, 1);
+    s
+}
+
+/// Tools › Stations.
+fn stations(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let s = stations_dialog(&mut r);
+    picture(&mut r, fonts, s, scale, &[])
+}
+
+/// A password for a station.
+fn station_password(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let s = stations_dialog(&mut r);
+    show_page(&mut r, s, stations_win::PAGES, stations_win::PASSWORDS_PAGE);
+    r.click(s, stations_win::ADD_PASSWORD);
+    let p = r.form(station_pw::FORM);
+    typed(&mut r, p, station_pw::MY_CALL, MY_CALL);
+    typed(&mut r, p, station_pw::PASSWORD, "MusterPasswort");
+    picture(&mut r, fonts, p, scale, &[])
+}
+
+/// The send dialog for DB0ABC.
+fn send_dialog(r: &mut Rig) -> FormId {
+    connected(r, 1, "DB0ABC", paxcore::StationType::Box);
+    r.menu(main_win::SEND_ITEM);
+    r.form(send::FORM)
+}
+
+/// The send dialog, its first page.
+fn send_start(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let w = send_dialog(&mut r);
+    picture(&mut r, fonts, w, scale, &[])
+}
+
+/// A drawn photo: a hill with an antenna in the evening.
+fn photo() -> image::RgbImage {
+    let (w, h) = (1600u32, 1200u32);
+    image::RgbImage::from_fn(w, h, |x, y| {
+        let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
+        let hill = 0.74 - 0.16 * (-((fx - 0.62) / 0.3).powi(2)).exp() + 0.02 * (fx * 9.0).sin();
+        let far = 0.70 - 0.05 * (fx * 5.0 + 1.0).sin();
+        let mast = (fx - 0.62).abs() < 0.0035 && fy > 0.2;
+        let arms = [(0.24, 0.10), (0.30, 0.075), (0.36, 0.05)];
+        let arm =
+            arms.iter().any(|&(at, half)| (fy - at).abs() < 0.0035 && (fx - 0.62).abs() < half);
+        let sun = (fx - 0.24).powi(2) + ((fy - 0.5) * 0.75).powi(2) < 0.0032;
+        if fy > hill {
+            let d = ((fy - hill) * 90.0) as u8;
+            image::Rgb([34 + d / 2, 52 + d, 38 + d / 2])
+        } else if mast || arm {
+            image::Rgb([38, 38, 46])
+        } else if fy > far {
+            image::Rgb([86, 92, 122])
+        } else if sun {
+            image::Rgb([255, 236, 190])
+        } else {
+            let t = fy / 0.74;
+            let mix = |a: f32, b: f32| (a + (b - a) * t) as u8;
+            image::Rgb([mix(70.0, 250.0), mix(104.0, 178.0), mix(168.0, 128.0)])
+        }
+    })
+}
+
+/// Shrink picture: the photo as it will be sent.
+fn shrink_picture(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::send_file_picture::id as shrink;
+    let mut r = program(fonts);
+    let w = send_dialog(&mut r);
+    let dir = std::env::temp_dir().join(format!("paxon-scene-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder for the photo");
+    let file = dir.join(words("Antenne.png", "Antenna.png"));
+    photo().save(&file).expect("the photo");
+    r.calls.borrow_mut().files = vec![file];
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    if let Kind::ListBox(lb) = &mut r.root(w).find_mut(send::FILES).expect("the files").kind {
+        lb.list.marked = [0].into_iter().collect();
+    }
+    r.event(w, AppEvent::Control(Event::Change(send::FILES.into())));
+    r.click(w, send::SHRINK_PICTURE);
+    let d = r.form(shrink::FORM);
+    let main = r.main;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while !ui::enabled(r.root(d), shrink::OK) {
+        assert!(std::time::Instant::now() < end, "the photo is not ready");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        r.event(main, AppEvent::Wake);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The main window while a file comes in.
+fn transfer(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let main = r.main;
+    let name = words("Antenne.jpg", "Antenna.jpg");
+    connected(&mut r, 1, "DL2ABC-7", paxcore::StationType::Terminal);
+    let text = words(
+        "Hallo, hier kommt das Bild von der Antenne.\n",
+        "Hello, here is the picture of the antenna.\n",
+    );
+    output(&mut r, ch(1), OutputKind::Received, text);
+    r.core(CoreEvent::CanCancel { channel: CH1, can: true });
+    r.core(CoreEvent::Transfer {
+        channel: CH1,
+        progress: Some(TransferProgress {
+            file_name: name.into(),
+            percent: 42.0,
+            bytes: 11_760,
+            total: 28_000,
+            baud: 780,
+            preparing: false,
+        }),
+    });
+    picture(&mut r, fonts, main, scale, &[at(main_win::STATUS_BAR, 0.5, 0.5)])
+}
+
+/// The monitor's page.
+fn monitor(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let main = r.main;
+    r.click(main, &button_name(0));
+    stations_heard(&mut r);
+    use OutputKind::{MonitorRx, MonitorText, MonitorTx};
+    let beacon = words("Digipeater Musterberg, JO40AA\n\n", "Digipeater Example Hill, JO40AA\n\n");
+    let info = words("Willkommen bei DB0XYZ\n\n", "Welcome to DB0XYZ\n\n");
+    for (kind, text) in [
+        (MonitorRx, "[000: DB0XYZ > BEACON UI^]\n"),
+        (MonitorText, beacon),
+        (MonitorTx, "[000: DL1ABC > DB0XYZ SABM+]\n"),
+        (MonitorRx, "[000: DB0XYZ > DL1ABC UA-]\n"),
+        (MonitorRx, "[000: DB0XYZ > DL1ABC I00+]\n"),
+        (MonitorText, info),
+        (MonitorTx, "[000: DL1ABC > DB0XYZ RR1-]\n"),
+        (MonitorRx, "[000: DL2ABC-7 > DB0ABC v DB0XYZ* I21^]\n"),
+        (MonitorText, "list paxon\n\n"),
+        (MonitorRx, "[100: DB0ABC > NODES UI^ NET/ROM]\n"),
+    ] {
+        output(&mut r, Console::Monitor, kind, text);
+    }
+    picture(&mut r, fonts, main, scale, &[])
+}
+
+/// The list of the stations heard, at a fixed time of day.
+fn stations_heard(r: &mut Rig) {
+    use paxcore::{HeardSignal, HeardStation};
+    let station = |call: &str, port, via: &[&str], frames, signal| HeardStation {
+        call: call.into(),
+        port: PortId(port),
+        radio: 0,
+        ago: 0,
+        via: via.iter().map(|v| v.to_string()).collect(),
+        frames,
+        signal,
+    };
+    let signal = |level, quality| Some(HeardSignal { level, quality });
+    let stations = vec![
+        station("DB0XYZ", 0, &[], 214, signal(-12, 94)),
+        station("DL2ABC-7", 0, &["DB0XYZ"], 31, signal(-12, 93)),
+        station("DB0ABC", 1, &[], 87, None),
+        station("DL3ABC", 0, &[], 6, signal(-21, 71)),
+        station("DL4ABC", 0, &["DB0XYZ"], 2, signal(-13, 90)),
+    ];
+    r.core(CoreEvent::Heard {
+        request: paxcore::RequestId::default(),
+        revision: 1,
+        stations: Some(stations),
+    });
+    let main = r.main;
+    let times = ["20:15:32", "20:15:07", "20:14:51", "20:09:18", "19:58:40"];
+    let lv = r.root(main).find_list_mut(main_win::HEARD).expect("the list");
+    for (row, time) in lv.rows.iter_mut().zip(times) {
+        row.cells[1] = time.into();
+    }
+}
+
+/// The monitor's page with much room for the stations heard.
+fn heard(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut c = config();
+    c.run.windows.main.monitor_height = 210;
+    let mut r = program_with(fonts, c);
+    let main = r.main;
+    r.click(main, &button_name(0));
+    stations_heard(&mut r);
+    for (kind, text) in [
+        (OutputKind::MonitorRx, "[000: DB0XYZ > DL2ABC-7 RR3v]\n"),
+        (OutputKind::MonitorRx, "[000: DL3ABC > CQ UI^]\n"),
+        (OutputKind::MonitorText, words("Wer ist da?\n\n", "Anybody there?\n\n")),
+    ] {
+        output(&mut r, Console::Monitor, kind, text);
+    }
+    picture(&mut r, fonts, main, scale, &[])
+}
+
+/// View › Follow connection: DL2ABC-7 at the mailbox DB0ABC.
+fn follow_connection(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::follow::id as follow;
+    use ax25::{Control as C, Unnumbered as U};
+    let mut r = program(fonts);
+    r.menu(main_win::FOLLOW_CONNECTION_ITEM);
+    let w = r.form(follow::FORM);
+    let sent = r.core.take_sent();
+    let request = sent.iter().rev().find_map(|c| match c {
+        Command::Frames { request, .. } => Some(*request),
+        _ => None,
+    });
+    // the same time of day wherever the picture is drawn
+    let begin = jiff::civil::date(2026, 12, 18).at(20, 15, 5, 0);
+    let begin = jiff::tz::TimeZone::system().to_timestamp(begin).expect("a time");
+    let begin = begin.as_millisecond();
+    let (terminal, bbs) = ("DL2ABC-7", "DB0ABC");
+    let mut frames = Vec::new();
+    let mut frame = |from: &str, to: &str, control, text: &str| {
+        let call = |c: &str| ax25::Callsign::parse(c).expect("a callsign");
+        let f = ax25::Frame {
+            dest: call(to),
+            src: call(from),
+            control,
+            cmd: true,
+            v2: true,
+            pid: ax25::PID_TEXT,
+            info: text.replace('\n', "\r").into_bytes(),
+            ..Default::default()
+        };
+        let at = begin + frames.len() as i64 * 4_000;
+        let data = f.encode();
+        frames.push(paxcore::RecordedFrame { port: PortId(0), radio: 0, sent: false, at, data });
+    };
+    frame(terminal, bbs, C::U(U::Sabm), "");
+    frame(bbs, terminal, C::U(U::Ua), "");
+    let prompt = "(DB0ABC) DL2ABC de DB0ABC>\n";
+    let hello = words("Mailbox DB0ABC, Musterstadt\n", "BBS DB0ABC, Example Town\n");
+    frame(bbs, terminal, C::I { ns: 0, nr: 0 }, &format!("{hello}{prompt}"));
+    frame(terminal, bbs, C::I { ns: 0, nr: 1 }, "read paxon 11\n");
+    let mail = words(
+        "Neue Version da\n\nHallo zusammen, die neue Version ist fertig.\n73, Anna\n",
+        "New version is out\n\nHello all, the new version is ready.\n73, Anna\n",
+    );
+    frame(bbs, terminal, C::I { ns: 1, nr: 1 }, mail);
+    frame(bbs, terminal, C::I { ns: 2, nr: 1 }, prompt);
+    let last = frames.len() as u32;
+    r.core(CoreEvent::Frames { request: request.expect("asked"), last, frames });
+    picture(&mut r, fonts, w, scale, &[])
+}
+
+/// Connection › Beacon with an APRS position.
+fn beacon_dialog(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::beacon::id as beacon;
+    let mut r = program(fonts);
+    r.menu(main_win::BEACON_ITEM);
+    let d = r.form(beacon::FORM);
+    r.click(d, beacon::APRS_MODE);
+    typed(&mut r, d, beacon::PLACE, "50.1100 8.6800");
+    typed(&mut r, d, beacon::COMMENT, "Paxon in Frankfurt");
+    ui::set_checked(r.root(d), beacon::REPEAT, true);
+    r.click(d, beacon::REPEAT);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Settings, Remote commands.
+fn remote_commands(fonts: &Fonts, scale: Scale) -> Picture {
+    draw_settings_page(fonts, scale, settings::REMOTE_PAGE)
+}
+
+/// Settings, Display.
+fn display_page(fonts: &Fonts, scale: Scale) -> Picture {
+    draw_settings_page(fonts, scale, settings::DISPLAY_PAGE)
+}
+
+/// Settings, Sounds: that of an incoming connection.
+fn sounds_page(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let s = settings_page(&mut r, settings::SOUNDS_PAGE);
+    let events = config::SoundEvent::ALL;
+    let incoming = events.iter().position(|&e| e == config::SoundEvent::ConnectedIn);
+    crate::controls::set_selected(r.root(s), sounds::EVENT, incoming);
+    r.event(s, AppEvent::Control(Event::Change(sounds::EVENT.into())));
+    picture(&mut r, fonts, s, scale, &[])
+}
+
+/// File › Backup.
+fn backup(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    r.app.config_path = Some(no_settings());
+    r.menu(main_win::BACKUP_ITEM);
+    let d = r.form(crate::forms::backup::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The settings with a device of each kind the handbook begins with.
+fn with_devices() -> config::Config {
+    use config::{Device, DeviceKind, TncSettings};
+    let mut c = config();
+    let tnc = TncSettings { port: "COM3".into(), ..Default::default() };
+    c.devices.push(Device::new(DeviceKind::Kiss(tnc)));
+    c
+}
+
+/// The sound card of the interface at the radio.
+fn sound_input() -> &'static str {
+    words("Mikrofon (USB Audio Device)", "Microphone (USB Audio Device)")
+}
+
+fn sound_output() -> &'static str {
+    words("Lautsprecher (USB Audio Device)", "Speakers (USB Audio Device)")
+}
+
+/// What the computer of the pictures has.
+fn hardware(r: &mut Rig) {
+    let sound = |name: &str| vec![name.to_string()];
+    r.core(CoreEvent::Hardware {
+        request: paxcore::RequestId::default(),
+        hardware: paxcore::Hardware {
+            serial_ports: vec!["COM3".into(), "COM4".into()],
+            sound_inputs: sound(sound_input()),
+            sound_outputs: sound(sound_output()),
+            system: "windows".into(),
+            civ_ptt: true,
+            sound_channels: true,
+            ..Default::default()
+        },
+    });
+}
+
+/// Settings, Devices: a soundmodem and an AXUDP partner ready, a TNC that cannot be opened.
+fn device_list(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program_with(fonts, with_devices());
+    let status = |port, status, detail: &str| CoreEvent::PortStatus {
+        port: PortId(port),
+        status,
+        detail: detail.into(),
+        info: None,
+    };
+    use paxcore::DeviceStatus::{Error, Ready};
+    r.core(status(0, Ready, words("Standard, 1200 Bd", "Default, 1200 Bd")));
+    r.core(status(1, Ready, "192.0.2.10:10093"));
+    let gone = words("Das System kann die Datei nicht finden", "The system cannot find the file");
+    r.core(status(2, Error, gone));
+    let s = settings_page(&mut r, settings::DEVICES_PAGE);
+    select(&mut r, s, dev::DEVICE_LIST, 0);
+    picture(&mut r, fonts, s, scale, &[])
+}
+
+/// The dialog `form` of device `row`.
+fn device_dialog(r: &mut Rig, row: usize, form: &str) -> FormId {
+    let s = settings_page(r, settings::DEVICES_PAGE);
+    hardware(r);
+    select(r, s, dev::DEVICE_LIST, row);
+    r.click(s, dev::PROPERTIES);
+    r.form(form)
+}
+
+/// The soundmodem's settings.
+fn soundmodem(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::soundmodem_device::id as sm;
+    let mut c = with_devices();
+    // on the interface at the radio, not the system's sound card
+    if let config::DeviceKind::Soundmodem(s) = &mut c.devices[0].kind {
+        (s.input, s.output) = (sound_input().into(), sound_output().into());
+        s.ptt = config::PttMethod::Cm108;
+    }
+    let mut r = program_with(fonts, c);
+    let d = device_dialog(&mut r, 0, sm::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The soundmodem's page Reception while it hears DB0XYZ.
+fn soundmodem_reception(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::soundmodem_device::id as sm;
+    use paxcore::{HeardFrame, SignalStats};
+    let mut r = program_with(fonts, with_devices());
+    let d = device_dialog(&mut r, 0, sm::FORM);
+    let last = HeardFrame { from: "DB0XYZ".into(), level: -12, quality: 94, ..Default::default() };
+    let stats = SignalStats {
+        level: -12,
+        dcd: true,
+        frames: 214,
+        damaged: 3,
+        last: Some(last),
+        ..Default::default()
+    };
+    show_page(&mut r, d, sm::PAGES, sm::SIGNAL_PAGE);
+    r.core(CoreEvent::SignalStats {
+        request: paxcore::RequestId::default(),
+        port: PortId(0),
+        stats: Some(stats),
+    });
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The KISS TNC's page with the lines into KISS.
+fn kiss_mode(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::tnc_device::id as tnc;
+    let mut r = program_with(fonts, with_devices());
+    let d = device_dialog(&mut r, 2, tnc::FORM);
+    show_page(&mut r, d, tnc::PAGES, tnc::KISS_PAGE);
+    crate::controls::set_selected(r.root(d), tnc::TEMPLATE, Some(0));
+    r.event(d, AppEvent::Control(Event::Change(tnc::TEMPLATE.into())));
+    r.click(d, tnc::FILL_IN);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The AXUDP partner.
+fn axudp(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program_with(fonts, with_devices());
+    let d = device_dialog(&mut r, 1, crate::forms::axudp_device::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}

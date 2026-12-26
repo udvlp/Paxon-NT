@@ -1,0 +1,22 @@
+{
+	"station": {
+		"de": {"home": "Bei dir", "computer": "Rechner", "paxon": "mit Paxon", "modem": "Soundkarte", "or": "oder TNC", "radio": "Funkgerät", "out": "Bei anderen", "mailbox": "Mailbox", "mailbox2": "Nachrichten", "digi": "Digipeater", "digi2": "reicht weiter", "air": "Funk"},
+		"en": {"home": "At your place", "computer": "Computer", "paxon": "with Paxon", "modem": "Sound card", "or": "or TNC", "radio": "Radio", "out": "Elsewhere", "mailbox": "Mailbox", "mailbox2": "messages", "digi": "Digipeater", "digi2": "passes on", "air": "On the air"}
+	},
+	"choose-device": {
+		"de": {"q1a": "Hast du ein Funkgerät und", "q1b": "einen Digipeater in Reichweite?", "no": "nein", "yes": "ja", "axudp": "AXUDP", "axudp2": "übers Internet", "q2a": "Hast du einen TNC,", "q2b": "eigenständig oder eingebaut?", "kiss": "KISS", "kiss2": "mit dem TNC", "sound": "Soundmodem", "sound2": "die Soundkarte als Modem"},
+		"en": {"q1a": "Do you have a radio and", "q1b": "a digipeater within reach?", "no": "no", "yes": "yes", "axudp": "AXUDP", "axudp2": "over the Internet", "q2a": "Do you have a TNC,", "q2b": "separate or built in?", "kiss": "KISS", "kiss2": "with the TNC", "sound": "Soundmodem", "sound2": "the sound card as modem"}
+	},
+	"path": {
+		"de": {"direct": "Über einen Digipeater", "direct2": "Station: DB0ABC DB0XYZ", "net": "Durch das Netz", "net2": "Station: DB0XYZ, dort: c DB0ABC", "you": "du", "one": "eine Verbindung von Ende zu Ende", "part": "Verbindung"},
+		"en": {"direct": "Through a digipeater", "direct2": "Station: DB0ABC DB0XYZ", "net": "Through the network", "net2": "Station: DB0XYZ, then there: c DB0ABC", "you": "you", "one": "one connection from end to end", "part": "connection"}
+	},
+	"sound-card": {
+		"de": {"computer": "Rechner", "paxon": "mit Paxon", "interface": "Interface", "with": "mit USB-", "card": "Soundkarte", "radio": "Funkgerät", "send": "Ton senden", "receive": "Ton hören", "ptt": "PTT: schaltet den Sender ein"},
+		"en": {"computer": "Computer", "paxon": "with Paxon", "interface": "Interface", "with": "with a USB", "card": "sound card", "radio": "Radio", "send": "sound out", "receive": "sound in", "ptt": "PTT: switches the transmitter on"}
+	},
+	"axudp": {
+		"de": {"l-title": "Bei dir", "r-title": "Beim Digipeater", "l-name": "Paxon", "r-name": "DB0ABC", "remote": "Gegenstation:", "l-address": "axudp.example.org 10093", "r-address": "deine Adresse 10093", "local": "lokaler Port 10093", "router": "Router", "router2": "gibt 10093 frei", "internet": "Internet oder HAMNET"},
+		"en": {"l-title": "At your place", "r-title": "At the digipeater", "l-name": "Paxon", "r-name": "DB0ABC", "remote": "Remote station:", "l-address": "axudp.example.org 10093", "r-address": "your address 10093", "local": "local port 10093", "router": "Router", "router2": "forwards 10093", "internet": "Internet or HAMNET"}
+	}
+}

@@ -8,6 +8,7 @@ pub const USAGE: &str = "\
 usage: paxon-dev --render <form> [--page <n>] [--lang <l>] [--scale <f>] [--out <file.png>] [--show]
        paxon-dev --run <form> [--page <n>] [--lang <l>]
        paxon-dev --render-all <dir> [--lang <l>] [--scale <f>]
+       paxon-dev --handbook <dir> [--lang <l>]
        (<l>: DE|EN|FR|ES|IT|PT|NL;
         every mode: [--smoothing mono|gray|rgb|bgr|system], gray by default; [--dark];
         --render and --run: [--marks])
@@ -35,6 +36,10 @@ pub enum Mode {
         show: bool,
     },
     RenderAll {
+        dir: String,
+    },
+    /// The pictures of the handbook (`handbook/`), in the language given or in all it has.
+    Handbook {
         dir: String,
     },
     /// One form live in a window.
@@ -80,7 +85,7 @@ pub struct Args {
 }
 
 /// The flags that take a value.
-const VALUE_FLAGS: [&str; 11] = [
+const VALUE_FLAGS: [&str; 12] = [
     "--lang",
     "--smoothing",
     "--scale",
@@ -88,6 +93,7 @@ const VALUE_FLAGS: [&str; 11] = [
     "--pixels",
     "--zoom",
     "--render-all",
+    "--handbook",
     "--page",
     "--run",
     "--render",
@@ -168,6 +174,8 @@ pub fn parse(args: &[String]) -> Result<Args, String> {
         Mode::DumpProto { file: file.into() }
     } else if let Some(dir) = value("--render-all")? {
         Mode::RenderAll { dir: dir.into() }
+    } else if let Some(dir) = value("--handbook")? {
+        Mode::Handbook { dir: dir.into() }
     } else if has("--selftest-axudp") {
         Mode::SelfTest
     } else if let Some(form) = value("--run")? {
@@ -238,6 +246,7 @@ mod tests {
         let a = parse_line("--render-all out/all --lang FR").unwrap();
         assert_eq!(a.mode, Mode::RenderAll { dir: "out/all".into() });
         assert_eq!(a.lang, Some(Language::French));
+        assert_eq!(mode("--handbook out/h"), Mode::Handbook { dir: "out/h".into() });
         assert_eq!(mode("--selftest-axudp"), Mode::SelfTest);
         assert_eq!(mode("--dump-proto rec.txt"), Mode::DumpProto { file: "rec.txt".into() });
     }

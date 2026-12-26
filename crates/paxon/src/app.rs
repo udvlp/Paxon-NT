@@ -27,7 +27,8 @@ mod calibration;
 mod channel;
 mod channels;
 mod ports;
-#[cfg(test)]
+#[cfg(any(test, feature = "scenes"))]
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod testing;
 
 use ports::PortState;
@@ -48,7 +49,8 @@ mod correction;
 mod dialogs;
 mod dragdrop;
 mod exit_ask;
-#[cfg(test)]
+#[cfg(any(test, feature = "scenes"))]
+#[cfg_attr(not(test), allow(dead_code))]
 mod fake_core;
 mod follow;
 mod heard;
@@ -66,6 +68,8 @@ mod node_view;
 mod notes;
 mod recording;
 mod remote_dlg;
+#[cfg(any(test, feature = "scenes"))]
+pub mod scenes;
 mod sendfile_dlg;
 mod serial_ports;
 mod settings_dlg;

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 284">
+	<defs>
+		<marker id="path-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="#2f6fb8"/></marker>
+	</defs>
+	<rect x="2" y="2" width="356" height="136" rx="10" fill="#f0f7ff" stroke="#a1c2e5"/>
+	<text x="14" y="22" fill="#1b2430" font-size="12" text-anchor="start" font-weight="600">{{direct}}</text>
+	<text x="14" y="126" fill="#5b6676" font-size="12" text-anchor="start">{{direct2}}</text>
+	<rect x="12" y="64" width="88" height="34" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="56" y="85" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{you}}</text>
+	<rect x="136" y="64" width="88" height="34" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="180" y="85" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">DB0XYZ</text>
+	<rect x="260" y="64" width="88" height="34" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="304" y="85" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">DB0ABC</text>
+	<path d="M102 81 H134" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#path-arrow)"/>
+	<path d="M226 81 H258" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#path-arrow)"/>
+	<rect x="2" y="146" width="356" height="136" rx="10" fill="#f0f7ff" stroke="#a1c2e5"/>
+	<text x="14" y="166" fill="#1b2430" font-size="12" text-anchor="start" font-weight="600">{{net}}</text>
+	<text x="14" y="270" fill="#5b6676" font-size="12" text-anchor="start">{{net2}}</text>
+	<rect x="12" y="208" width="88" height="34" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="56" y="229" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{you}}</text>
+	<rect x="136" y="208" width="88" height="34" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="180" y="229" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">DB0XYZ</text>
+	<rect x="260" y="208" width="88" height="34" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="304" y="229" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">DB0ABC</text>
+	<path d="M102 225 H134" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#path-arrow)" marker-end="url(#path-arrow)"/>
+	<path d="M226 225 H258" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#path-arrow)" marker-end="url(#path-arrow)"/>
+	<path d="M56 62 V48 H304 V62" fill="none" stroke="#2f6fb8" stroke-width="2" stroke-dasharray="5 4" marker-start="url(#path-arrow)" marker-end="url(#path-arrow)"/>
+	<text x="180" y="43" fill="#2f6fb8" font-size="12" text-anchor="middle">{{one}}</text>
+	<text x="118" y="198" fill="#2f6fb8" font-size="12" text-anchor="middle">{{part}}</text>
+	<text x="242" y="198" fill="#2f6fb8" font-size="12" text-anchor="middle">{{part}}</text>
+</svg>

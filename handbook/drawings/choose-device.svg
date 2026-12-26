@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 282">
+	<defs>
+		<marker id="choose-device-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="#2f6fb8"/></marker>
+	</defs>
+	<rect x="4" y="4" width="214" height="60" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="111" y="30.5" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{q1a}}</text>
+	<text x="111" y="45.5" fill="#1b2430" font-size="12" text-anchor="middle">{{q1b}}</text>
+	<rect x="254" y="4" width="102" height="60" rx="6" fill="#2f6fb8" stroke="#2f6fb8" stroke-width="1.5"/>
+	<text x="305" y="30.5" fill="#ffffff" font-size="12" text-anchor="middle" font-weight="600">{{axudp}}</text>
+	<text x="305" y="45.5" fill="#ffffff" font-size="12" text-anchor="middle">{{axudp2}}</text>
+	<path d="M219 34 H252" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#choose-device-arrow)"/>
+	<text x="235" y="27" fill="#5b6676" font-size="12" text-anchor="middle">{{no}}</text>
+	<path d="M111 65 V108" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#choose-device-arrow)"/>
+	<text x="119" y="91" fill="#5b6676" font-size="12" text-anchor="start">{{yes}}</text>
+	<rect x="4" y="110" width="214" height="60" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="111" y="136.5" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{q2a}}</text>
+	<text x="111" y="151.5" fill="#1b2430" font-size="12" text-anchor="middle">{{q2b}}</text>
+	<rect x="254" y="110" width="102" height="60" rx="6" fill="#2f6fb8" stroke="#2f6fb8" stroke-width="1.5"/>
+	<text x="305" y="136.5" fill="#ffffff" font-size="12" text-anchor="middle" font-weight="600">{{kiss}}</text>
+	<text x="305" y="151.5" fill="#ffffff" font-size="12" text-anchor="middle">{{kiss2}}</text>
+	<path d="M219 140 H252" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#choose-device-arrow)"/>
+	<text x="235" y="133" fill="#5b6676" font-size="12" text-anchor="middle">{{yes}}</text>
+	<path d="M111 171 V214" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#choose-device-arrow)"/>
+	<text x="119" y="197" fill="#5b6676" font-size="12" text-anchor="start">{{no}}</text>
+	<rect x="4" y="216" width="214" height="60" rx="6" fill="#2f6fb8" stroke="#2f6fb8" stroke-width="1.5"/>
+	<text x="111" y="242.5" fill="#ffffff" font-size="12" text-anchor="middle" font-weight="600">{{sound}}</text>
+	<text x="111" y="257.5" fill="#ffffff" font-size="12" text-anchor="middle">{{sound2}}</text>
+</svg>

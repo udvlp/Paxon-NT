@@ -9,12 +9,14 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-paxon = { path = "../paxon" }
+paxon = { path = "../paxon", features = ["scenes"] }
 i18n.workspace = true
 widgets.workspace = true
 # --dump-proto
 paxcore.workspace = true
 proto.workspace = true
+# --handbook
+serde_json = "1.0.157"
 
 [lints]
 workspace = true
