@@ -830,12 +830,12 @@ fn tab_width(caption: &str, face: &Face) -> i32 {
     (caption_width(caption, face) + 12).max(42)
 }
 
-/// A tab row with the page frame, as measured on Windows 11. `tabs`: captions; returns the
-/// client rectangle of a page.
+/// A tab row with the page frame, as measured on Windows 11 but for the light strip Windows
+/// leaves outside the frame at the right and bottom, which looks like a second edge. `tabs`:
+/// captions; returns the client rectangle of a page.
 ///
 /// Inactive tabs are `tab_height` high from `r.y + 2`, the active one is 2 px larger on the
-/// left, right and top. Tab corners are softened by single lighter pixels; the pane has a 2 px
-/// light strip at the right and 1 px at the bottom.
+/// left, right and top. Tab corners are softened by single lighter pixels.
 pub fn tabs(
     bmp: &mut Bitmap,
     r: Rect,
@@ -857,9 +857,7 @@ pub fn tabs(
         )
     };
     let (c0, c1) = (corner(TAB_CORNER_0), corner(TAB_CORNER_1));
-    let pane = Rect::new(r.x, pane_top, r.w - 2, r.bottom() - 1 - pane_top);
-    bmp.fill_rect(Rect::new(r.right() - 2, pane_top, 2, r.bottom() - pane_top), TAB_INACTIVE);
-    bmp.hline(r.x, r.right(), r.bottom() - 1, TAB_INACTIVE);
+    let pane = Rect::new(r.x, pane_top, r.w, r.bottom() - pane_top);
     bmp.fill_rect(pane, TAB_PANE);
     hair_frame(bmp, pane, TAB_BORDER);
     // Corner pixels are measured at 100 %; at higher scales the corners stay square.
