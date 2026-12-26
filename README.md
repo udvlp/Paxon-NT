@@ -74,7 +74,7 @@ The [manual](https://paxon.app/hb/en/index) describes each of them in full.
 | [PR430](https://paxon.app/hb/en/pr430) | the 70 cm transceiver, and the Quansheng UV-K5 V3 with 6PACK firmware |
 | [Direwolf](https://paxon.app/hb/en/direwolf) | and other programs with KISS over TCP |
 | [AGWPE](https://paxon.app/hb/en/agwpe) | the AGW Packet Engine and programs with its interface (not yet tried with a real server) |
-| [SRP](https://paxon.app/hb/en/srp), [IPKISS](https://paxon.app/hb/en/ipkiss) | TNCs in a ring with TRKISS, a TNC4e on the network (not yet tried with real TNCs) |
+| [SRP](https://paxon.app/hb/en/srp), [IPKISS](https://paxon.app/hb/en/ipkiss) | TNCs in a ring with TRKISS, a TNC4e on the network |
 | [PC/FlexNet](https://paxon.app/hb/en/flexnet) | via `flxapi32.dll` (Windows only) |
 
 [AX.25](https://paxon.app/hb/en/ax25) layer 2 runs in Paxon NT, but for hostmode and FlexNet: with the

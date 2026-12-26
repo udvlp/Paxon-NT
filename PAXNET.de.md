@@ -348,7 +348,7 @@ hinaus.
 
 ### `ipkiss`
 
-Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät. Noch mit keinem echten TNC erprobt.
+Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät.
 
 | Schlüssel | Bedeutung |
 |---|---|

@@ -1,8 +1,6 @@
 IPKISS bindet einen TNC4e über Ethernet an. Jeder Funkport des TNC hat eine eigene IP-Adresse und ist in Paxon ein eigenes Gerät. Der
 Kanalzugriff liegt im TNC, Layer 2 in Paxon.
 
-Die Implementierung beruht auf Mitschnitten und ist noch mit keinem echten TNC erprobt; Rückmeldungen sind willkommen.
-
 ## Geeignete Geräte {#hardware}
 
 | Gerät | Hinweis |

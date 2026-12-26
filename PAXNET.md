@@ -342,7 +342,7 @@ themselves: of the frames a program builds itself, only UI frames with text go o
 
 ### `ipkiss`
 
-A TNC4e on the network, one device for each of its radio ports. Not yet tried with a real TNC.
+A TNC4e on the network, one device for each of its radio ports.
 
 | Key | Meaning |
 |---|---|

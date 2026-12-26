@@ -1,8 +1,6 @@
 IPKISS conecta un TNC4e por Ethernet. Cada puerto de radio del TNC tiene su propia dirección IP y es en Paxon un dispositivo propio. El
 acceso al canal está en el TNC y la capa 2, en Paxon.
 
-La implementación se basa en registros del tráfico y aún no se ha probado con ningún TNC real; los comentarios son bienvenidos.
-
 ## Dispositivos adecuados {#hardware}
 
 | Dispositivo | Nota |
