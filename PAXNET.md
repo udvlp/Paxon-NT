@@ -302,6 +302,22 @@ port destination [digipeaters] :text` (port `*` = all). Up to Paxon NT 4.0.4056 
 them so, too, in the key `beacons` of the device `node`; the core takes those lines over at its
 next start.
 
+### Other programs
+
+Programs such as those for APRS can use the ports of the core over TCP, beside PaxNet: over KISS
+(`[programs.kiss]`) or as at the AGW Packet Engine (`[programs.agwpe]`, without connections). Each
+of the two sections has these keys:
+
+| Key | Meaning |
+|---|---|
+| `on` | `true`: the server runs; default `false` |
+| `port` | TCP port; default 8001 for KISS, 8000 for AGWPE |
+| `network` | `true`: programs on other computers reach it too; default `false`. There is no password: whoever reaches the port can send |
+| `radio` | name of the one port it offers, as `paxon-core --check` prints it; without it all, numbered in the order of the devices, for KISS from 0, for AGWPE from 1 |
+| `sent` | `true`: the programs also get what the core and other programs send; default `false` |
+
+`--status` names the programs connected. TNCs in hostmode and FlexNet are not offered.
+
 ### `axudp`
 
 | Key | Meaning |
@@ -437,9 +453,9 @@ and every port that does not work. A port's error is written once, not at every 
 | nobody gets in as sysop | `sysop_password` has fewer than 20 characters |
 
 A program that watches the computer takes the exit code of `paxon-core --status`: 0 all is well, 1 a
-port or PaxNet does not work, 2 no core runs, as Nagios has them. (A neighbour that is down is no
+port, a server for other programs or PaxNet does not work, 2 no core runs, as Nagios has them. (A neighbour that is down is no
 error.) `--status --json` prints everything for programs: `ok`, `ports` with their `state` (`ready`,
-`starting`, `error`, `off`), and `paxnet` with `neighbours`, `destinations` and `visitors`. Times are
+`starting`, `error`, `off`), `programs` (the servers for other programs), and `paxnet` with `neighbours`, `destinations` and `visitors`. Times are
 in seconds, those of the links and the costs in tenths of a second. A file
 `/etc/cron.d/paxnet` with this line mails when something is wrong:
 

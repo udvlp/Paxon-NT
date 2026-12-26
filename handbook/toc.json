@@ -222,6 +222,11 @@
 					"id": "ax25",
 					"de": { "title": "AX.25 und Link-Inspektor", "slug": "ax25", "description": "Eine Verbindung beobachten, und welcher Wert was bewirkt." },
 					"en": { "title": "AX.25 and link inspector", "slug": "ax25", "description": "Watch a connection, and which value does what." }
+				},
+				{
+					"id": "other-programs",
+					"de": { "title": "Andere Programme über Paxon", "slug": "andere-programme", "description": "APRS-Programme über KISS oder AGWPE an den Geräten von Paxon mitbenutzen." },
+					"en": { "title": "Other programs through Paxon", "slug": "other-programs", "description": "Let APRS programs use the devices of Paxon over KISS or AGWPE." }
 				}
 			]
 		},

@@ -27,6 +27,7 @@ mod calibration;
 mod channel;
 mod channels;
 mod ports;
+mod program_servers;
 #[cfg(any(test, feature = "scenes"))]
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 mod testing;
@@ -247,6 +248,7 @@ impl App {
                 self.recording_wake();
                 self.follow_wake(cx);
                 self.node_view_wake(cx);
+                self.program_servers_wake();
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);
                 self.notes_wake(cx);

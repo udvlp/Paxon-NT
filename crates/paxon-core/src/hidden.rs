@@ -9,7 +9,8 @@
 //! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
 //! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
-//! ([`NODE_PORTS`]) and the partners of its convers ([`NODE_CONVERS`]).
+//! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]) and the servers for other
+//! programs ([`Event::ProgramServers`]).
 
 use config::{
     BeaconSettings, Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings,
@@ -19,6 +20,9 @@ use paxcore::knows::{
     SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
+
+/// The event by which a client knows the servers for other programs and their settings.
+const PROGRAMS: &str = "ProgramServers";
 
 /// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
 /// None: numbered by their place.
@@ -201,7 +205,7 @@ pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
     if device_settings_known(knows)
-        && [MONITOR_FILTER, AWAY_GREETING].iter().all(|k| knows.contains(*k))
+        && [MONITOR_FILTER, AWAY_GREETING, PROGRAMS].iter().all(|k| knows.contains(*k))
     {
         return theirs;
     }
@@ -215,6 +219,10 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     if !knows.contains(AWAY_GREETING) {
         any |= c.texts.away_greeting != now.texts.away_greeting;
         c.texts.away_greeting = now.texts.away_greeting.clone();
+    }
+    if !knows.contains(PROGRAMS) {
+        any |= c.programs != now.programs;
+        c.programs = now.programs.clone();
     }
     let mut used = Vec::new();
     for d in &mut c.devices {
@@ -572,6 +580,25 @@ mod tests {
         assert_eq!(settings_back(&now, theirs(), &knows), settings("New\n", "Away\n"));
         knows.insert(AWAY_GREETING.to_string());
         assert_eq!(settings_back(&now, theirs(), &knows), theirs());
+    }
+
+    /// A window that does not know the servers for other programs does not switch them off.
+    #[test]
+    fn an_older_window_does_not_clear_the_program_servers() {
+        let settings = |news: &str, on: bool| {
+            let mut c = Config::default();
+            c.texts.news = news.into();
+            (c.programs.kiss.on, c.programs.kiss.radio) = (on, "KISS:COM3:0".into());
+            c.settings_toml().unwrap()
+        };
+        let mut knows = Knows::new();
+        let now = settings("", true);
+        let mut without = Config::default();
+        without.texts.news = "New\n".into();
+        let theirs = || without.settings_toml().unwrap();
+        assert_eq!(settings_back(&now, theirs(), &knows), settings("New\n", true));
+        knows.insert(PROGRAMS.to_string());
+        assert!(!read(&settings_back(&now, theirs(), &knows)).unwrap().programs.kiss.on);
     }
 
     /// The UI frames stay on the device the older window does not know.

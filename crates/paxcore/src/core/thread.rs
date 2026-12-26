@@ -144,6 +144,9 @@ pub trait CoreLink {
     /// The settings of the devices as they have been written, by their ports: the core goes by
     /// them where a change starts no device anew (its name). Only for the core in this process.
     fn devices_written(&self, _devices: Vec<(PortId, config::DeviceKind)>) {}
+    /// The servers for other programs as the settings have them, at the start and once they
+    /// have been written. Only for the core in this process.
+    fn programs_written(&self, _programs: config::Programs) {}
     /// All events waiting now.
     fn take_events(&self) -> Vec<Event>;
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
@@ -207,6 +210,11 @@ pub trait CoreLink {
     fn keeps_beacons(&self) -> bool {
         true
     }
+    /// Whether the core has servers for other programs: one of before does not
+    /// ([`Command::ProgramServers`]).
+    fn serves_programs(&self) -> bool {
+        true
+    }
     /// The connection to a core in another process; None: the core runs in this process.
     fn link_state(&self) -> Option<LinkState> {
         None
@@ -250,6 +258,10 @@ impl CoreLink for CoreHandle {
 
     fn devices_written(&self, devices: Vec<(PortId, config::DeviceKind)>) {
         let _ = self.tx.send(Input::Devices(devices));
+    }
+
+    fn programs_written(&self, programs: config::Programs) {
+        let _ = self.tx.send(Input::Programs(programs));
     }
 
     fn take_events(&self) -> Vec<Event> {

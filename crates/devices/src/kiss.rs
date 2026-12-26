@@ -188,6 +188,29 @@ impl Decoder {
     }
 }
 
+/// Takes the bytes of a program apart that uses Paxon as its TNC (the server's side): the data
+/// frames of all ports. Parameters and the like are passed over, the devices have their own.
+#[derive(Debug, Clone, Default)]
+pub struct ServerDecoder {
+    deframer: Deframer,
+}
+
+impl ServerDecoder {
+    /// Feeds bytes; every data frame goes to `frames` with its port (0..15), without the type
+    /// byte.
+    pub fn input(&mut self, data: &[u8], mut frames: impl FnMut(u8, Vec<u8>)) {
+        for &b in data {
+            if let Some(frame) = self.deframer.input(b)
+                && let Some((kind, f)) = frame.split_first()
+                && kind & 0x0F == CMD_DATA
+                && !f.is_empty()
+            {
+                frames(kind >> 4, f.to_vec());
+            }
+        }
+    }
+}
+
 /// The name and version of the TNC in an answer to [`TNC_QUERY`] ("DIREWOLF 1.7", also with
 /// "TNC:" in front); None for an empty answer.
 pub fn tnc_answer(data: &[u8]) -> Option<String> {
@@ -443,6 +466,22 @@ pub fn dama_sequence(p: &TncParams, on: bool) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_sends_on_any_port() {
+        let mut wire = encode(0, CMD_DATA, b"one");
+        wire.extend(encode(0, CMD_TXDELAY, &[30]));
+        wire.extend(encode(12, CMD_DATA, &[FEND, FESC, 1]));
+        wire.extend(escape(CMD_RETURN, &[]));
+        wire.extend(encode(1, CMD_DATA, &[]));
+        for size in [1, 2, wire.len()] {
+            let (mut d, mut got) = (ServerDecoder::default(), Vec::new());
+            for piece in wire.chunks(size) {
+                d.input(piece, |port, f| got.push((port, f)));
+            }
+            assert_eq!(got, [(0, b"one".to_vec()), (12, vec![FEND, FESC, 1])]);
+        }
+    }
 
     fn decode_all(port: u8, data: &[u8]) -> Vec<Vec<u8>> {
         let mut v = Vec::new();

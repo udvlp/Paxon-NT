@@ -5,9 +5,12 @@
 //! in, with when they connected last (allowed and blocked here, on the core's own computer).
 //! Running without a
 //! window: one choice how Paxon runs (with the window, on after it, as the user's service, as
-//! the computer's service), how it runs now and what the choice means; and stopped.
+//! the computer's service), how it runs now and what the choice means; and stopped. A page
+//! each for the servers for other programs, KISS and AGWPE (`app/program_servers.rs`).
 
-use super::dsl::{B, button, cancel, check, ctl, edit, label, ok, radio, tab_page, tabs, window};
+use super::dsl::{
+    B, button, cancel, check, combo, ctl, edit, label, ok, radio, tab_page, tabs, window,
+};
 use i18n::Language;
 use i18n::form::remote_access as t;
 use widgets::widget::*;
@@ -57,6 +60,62 @@ pub mod id {
     pub const MORE_WINDOWS: &str = "more_windows";
     pub const STOP: &str = "stop";
     pub const STOP_NOTE: &str = "stop_note";
+    /// The controls of a page with a server for other programs.
+    pub struct ServerIds {
+        pub page: &'static str,
+        pub on: &'static str,
+        pub intro: &'static str,
+        /// Programs of this computer only.
+        pub here: &'static str,
+        pub network: &'static str,
+        pub risk: &'static str,
+        pub port_label: &'static str,
+        pub port: &'static str,
+        pub radio_label: &'static str,
+        pub radio: &'static str,
+        /// The programs also get what goes out.
+        pub sent: &'static str,
+        /// How it stands, as the core tells it.
+        pub state: &'static str,
+        /// The radio channels with the numbers programs know them by.
+        pub numbers_label: &'static str,
+        pub numbers: &'static str,
+        pub hint: &'static str,
+    }
+    pub const KISS: ServerIds = ServerIds {
+        page: "kiss_page",
+        on: "kiss_on",
+        intro: "kiss_intro",
+        here: "kiss_here",
+        network: "kiss_network",
+        risk: "kiss_risk",
+        port_label: "kiss_port_label",
+        port: "kiss_port",
+        radio_label: "kiss_radio_label",
+        radio: "kiss_radio",
+        sent: "kiss_sent",
+        state: "kiss_state",
+        numbers_label: "kiss_numbers_label",
+        numbers: "kiss_numbers",
+        hint: "kiss_hint",
+    };
+    pub const AGWPE: ServerIds = ServerIds {
+        page: "agwpe_page",
+        on: "agwpe_on",
+        intro: "agwpe_intro",
+        here: "agwpe_here",
+        network: "agwpe_network",
+        risk: "agwpe_risk",
+        port_label: "agwpe_port_label",
+        port: "agwpe_port",
+        radio_label: "agwpe_radio_label",
+        radio: "agwpe_radio",
+        sent: "agwpe_sent",
+        state: "agwpe_state",
+        numbers_label: "agwpe_numbers_label",
+        numbers: "agwpe_numbers",
+        hint: "agwpe_hint",
+    };
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
     pub const APPLY: &str = "apply";
@@ -68,7 +127,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         498,
-        502,
+        542,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -83,13 +142,25 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::ACCESS_PAGE).at(6, 6, 486, 458).tab(0).children([
+        tabs(id::PAGES, id::ACCESS_PAGE).at(6, 6, 486, 498).tab(0).children([
             tab_page(id::ACCESS_PAGE, tr(t::ACCESS_PAGE)).children(access(lang)),
             tab_page(id::BACKGROUND_PAGE, tr(t::BACKGROUND_PAGE)).children(background(lang)),
+            tab_page(id::KISS.page, tr(t::KISS_PAGE)).children(server(
+                lang,
+                &id::KISS,
+                t::KISS_ON,
+                t::KISS_INTRO,
+            )),
+            tab_page(id::AGWPE.page, tr(t::AGWPE_PAGE)).children(server(
+                lang,
+                &id::AGWPE,
+                t::AGWPE_ON,
+                t::AGWPE_INTRO,
+            )),
         ]),
-        ok(id::OK, tr(t::OK)).at(221, 471, 87, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(313, 471, 87, 23).tab(2),
-        button(id::APPLY, tr(t::APPLY)).at(405, 471, 87, 23).tab(3),
+        ok(id::OK, tr(t::OK)).at(221, 511, 87, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(313, 511, 87, 23).tab(2),
+        button(id::APPLY, tr(t::APPLY)).at(405, 511, 87, 23).tab(3),
     ])
     .finish(fonts)
 }
@@ -147,6 +218,52 @@ fn access(lang: Language) -> Vec<B> {
         button(id::ALLOW, tr(t::ALLOW)).at(8, 333, 163, 23).tab(7),
         button(id::REMOVE, tr(t::REMOVE)).at(179, 333, 100, 23).tab(8),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 364, 464, 48),
+    ]
+}
+
+/// The page of a server for other programs, with the captions `on` and `intro`.
+fn server(lang: Language, ids: &id::ServerIds, on: i18n::Id, intro: i18n::Id) -> Vec<B> {
+    let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    let column =
+        |caption: i18n::Id, width| Column { caption: tr(caption), width, ..Default::default() };
+    vec![
+        check(ids.on, tr(on)).at(8, 10, 464, 17).tab(0),
+        label(ids.intro, tr(intro)).transparent().wrap().at(24, 32, 448, 48),
+        radio(ids.here, tr(t::PROGRAMS_HERE)).at(24, 86, 448, 17).tab(1),
+        radio(ids.network, tr(t::PROGRAMS_NETWORK)).at(24, 108, 448, 17).tab(2),
+        label(ids.risk, tr(t::PROGRAMS_RISK)).transparent().wrap().at(40, 130, 432, 32),
+        label(ids.port_label, tr(t::PROGRAMS_PORT))
+            .transparent()
+            .focus(ids.port)
+            .at(24, 174, 110, 13),
+        edit(ids.port).numbers().at(138, 171, 70, 21).tab(3),
+        label(ids.radio_label, tr(t::PROGRAMS_RADIO))
+            .transparent()
+            .focus(ids.radio)
+            .at(24, 202, 110, 13),
+        combo(ids.radio, ComboStyle::DropDownList).at(138, 199, 334, 21).tab(4),
+        check(ids.sent, tr(t::PROGRAMS_SENT)).at(24, 230, 448, 17).tab(5),
+        // (filled by the program)
+        label(ids.state, String::new()).transparent().wrap().at(24, 256, 448, 32),
+        label(ids.numbers_label, tr(t::PROGRAMS_NUMBERS))
+            .transparent()
+            .focus(ids.numbers)
+            .at(24, 296, 448, 13),
+        ctl(
+            ids.numbers,
+            Kind::ListView(ListView {
+                columns: vec![
+                    column(t::PROGRAMS_NUMBERS_COLUMN_1, 80),
+                    column(t::PROGRAMS_NUMBERS_COLUMN_2, 340),
+                ],
+                row_select: true,
+                read_only: true,
+                ..Default::default()
+            }),
+        )
+        .at(24, 315, 448, 108)
+        .tab(6),
+        label(ids.hint, tr(t::PROGRAMS_HINT)).transparent().wrap().at(24, 429, 448, 32),
     ]
 }
 

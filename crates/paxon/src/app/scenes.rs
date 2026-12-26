@@ -45,7 +45,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 30] = [
+pub const ALL: [Scene; 31] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -74,6 +74,7 @@ pub const ALL: [Scene; 30] = [
     Scene { id: "ax25", draw: ax25_page },
     Scene { id: "link-inspector", draw: link_inspector },
     Scene { id: "remote-access", draw: remote_access },
+    Scene { id: "kiss-server", draw: kiss_server },
     Scene { id: "allow-computer", draw: allow_computer },
     Scene { id: "add-computer", draw: add_computer },
 ];
@@ -346,6 +347,32 @@ fn open_remote_access(r: &mut Rig) -> FormId {
 fn remote_access(fonts: &Fonts, scale: Scale) -> Picture {
     let mut r = program(fonts);
     let d = open_remote_access(&mut r);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The KISS server switched on, a program connected.
+fn kiss_server(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::remote_access::id as remote;
+    let mut c = config();
+    c.programs.kiss.on = true;
+    let mut r = program_with(fonts, c);
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    show_page(&mut r, d, remote::PAGES, remote::KISS.page);
+    let asked = |c: &Command| match c {
+        Command::ProgramServers { request } => Some(*request),
+        _ => None,
+    };
+    let request = r.core.take_sent().iter().find_map(asked).expect("asked");
+    let radios = r.app.air_channels().into_iter().map(|c| c.name).collect();
+    let kiss = paxcore::ProgramServerState {
+        listen: "127.0.0.1:8001".into(),
+        listening: true,
+        programs: vec!["127.0.0.1:50123".into()],
+        radios,
+        ..Default::default()
+    };
+    r.core(CoreEvent::ProgramServers { request, kiss, agwpe: Default::default() });
     picture(&mut r, fonts, d, scale, &[])
 }
 

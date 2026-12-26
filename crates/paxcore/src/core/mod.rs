@@ -20,8 +20,8 @@
 //! sets up, feeds and ends its links, the engine of the core for a frame port, the device for
 //! a link port. The parts: [`commands`] runs the commands, [`ports`] adds, opens and ends
 //! ports and runs their rounds, [`connect`] sets connections up and down and takes the events
-//! of the links, [`node`] connects the node with its links on the frame ports, [`persist`] keeps
-//! links across the end of the program.
+//! of the links, [`node`] connects the node with its links on the frame ports, [`programs`] serves
+//! other programs, [`persist`] keeps links across the end of the program.
 
 mod beacon;
 mod commands;
@@ -34,11 +34,13 @@ mod node_state;
 mod node_tcp;
 mod persist;
 mod ports;
+mod programs;
 mod thread;
 mod transmitter;
 
 pub use node::NODE_RADIO_ID;
 pub use node_lines::{NodeLine, beacon_of_line, node_lines};
+pub use programs::connects_to;
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -125,6 +127,10 @@ pub(crate) enum Input {
     Command(Command),
     /// [`CoreLink::devices_written`].
     Devices(Vec<(PortId, config::DeviceKind)>),
+    /// [`CoreLink::programs_written`].
+    Programs(config::Programs),
+    /// Of a server for other programs.
+    Program(programs::ProgramEvent),
     /// The UI has taken received data a link waited for ([`Backlog::taken`]).
     Wake,
     Frame {
@@ -361,6 +367,8 @@ pub(crate) struct Core {
     reopen: Vec<(u64, PortId, config::DeviceKind)>,
     /// The transmitters several ports share.
     transmitters: Vec<transmitter::Transmitter>,
+    /// The servers for other programs.
+    programs: programs::Programs,
 }
 
 impl Core {
@@ -419,6 +427,7 @@ impl Core {
             trial: node_remote::Trial::default(),
             reopen: Vec::new(),
             transmitters: Vec::new(),
+            programs: programs::Programs::default(),
         }
     }
 
@@ -508,6 +517,7 @@ impl Core {
     pub fn poll(&mut self, now: Now) -> Instant {
         self.now = now;
         if !self.quit {
+            self.run_programs();
             self.run_beacons();
             self.run_ports();
         }
@@ -556,6 +566,7 @@ impl Core {
     /// waits in `rx`) is closed as well. The last event is [`Event::Stopped`].
     pub fn finish(&mut self, rx: &Receiver<Input>, now: Now) {
         self.now = now;
+        self.programs.end();
         self.worker.finish();
         let late: Vec<Input> = rx
             .try_iter()
@@ -610,7 +621,7 @@ impl Core {
         if let Some(t) = self.transmitter_timer(now) {
             d = d.min(t);
         }
-        if let Some(t) = self.beacon_timer() {
+        for t in [self.beacon_timer(), self.programs.again()].into_iter().flatten() {
             d = d.min(t.saturating_duration_since(now.at));
         }
         for c in &self.conns {
@@ -704,6 +715,8 @@ impl Core {
         match i {
             Input::Command(c) => self.command(c),
             Input::Devices(devices) => self.devices_written(devices),
+            Input::Programs(settings) => self.set_programs(settings),
+            Input::Program(event) => self.program_event(event),
             // the rounds that follow give the links their room
             Input::Wake => {}
             Input::NodeTcp { line, event } => self.node_tcp(&line, event),

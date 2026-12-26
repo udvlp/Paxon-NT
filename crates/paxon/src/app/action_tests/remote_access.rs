@@ -138,7 +138,7 @@ fn computers_are_allowed_and_blocked_through_the_core() {
     r.menu(main_win::REMOTE_ACCESS_ITEM);
     let d = r.form(remote::FORM);
     let request = match r.core.take_sent().as_slice() {
-        [Command::ListClients { request }] => *request,
+        [Command::ListClients { request }, Command::ProgramServers { .. }] => *request,
         sent => panic!("{sent:?}"),
     };
     let laptop = paxcore::RemoteClient {
@@ -331,4 +331,148 @@ fn the_relay_is_turned_on_with_its_address() {
     assert!(state.contains("abcdefghijklmnopqrstuvwxyz"), "{state}");
     r.press(d, remote::OK);
     assert_eq!(r.app.config.general.relay, "wss://relay.example.org");
+}
+
+/// Two channels, and the dialog open.
+fn with_channels<'a>(fonts: &'a Fonts, settings: config::Programs) -> (Rig<'a>, FormId) {
+    let mut r = Rig::new(fonts);
+    for (n, name) in [(0, "KISS COM3"), (1, "AXUDP DB0ABC")] {
+        r.core(CoreEvent::PortStatus {
+            port: paxcore::PortId(n),
+            status: paxcore::DeviceStatus::Ready,
+            detail: String::new(),
+            info: Some(paxcore::PortInfo {
+                name: name.into(),
+                id: name.split(' ').next().unwrap().into(),
+                ready_text: String::new(),
+            }),
+        });
+    }
+    r.app.config.programs = settings;
+    r.core.take_sent();
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    (r, d)
+}
+
+/// The answer to the last question how the servers stand.
+fn servers_told(r: &mut Rig, kiss: paxcore::ProgramServerState) {
+    let asked = |c: &Command| match c {
+        Command::ProgramServers { request } => Some(*request),
+        _ => None,
+    };
+    let request = r.core.take_sent().iter().rev().find_map(asked).expect("asked");
+    r.core(CoreEvent::ProgramServers { request, kiss, agwpe: Default::default() });
+}
+
+/// The servers for other programs: switched on with a port and a channel, kept and applied at
+/// once, and how they stand then shown.
+#[test]
+fn the_servers_for_other_programs() {
+    use i18n::form::remote_access as t;
+    const KISS: remote::ServerIds = remote::KISS;
+    const AGWPE: remote::ServerIds = remote::AGWPE;
+    let fonts = crate::resources::fonts();
+    let (mut r, d) = with_channels(&fonts, config::Programs::default());
+    let rows = |r: &mut Rig, list: &str| {
+        let lv = r.root(d).find_list(list).unwrap();
+        lv.rows.iter().map(|row| row.cells.join(" ")).collect::<Vec<_>>()
+    };
+    assert!(!ui::checked(r.root(d), KISS.on) && !ui::enabled(r.root(d), KISS.port));
+    assert_eq!(ui::text(r.root(d), KISS.port), "8001");
+    assert_eq!(ui::text(r.root(d), AGWPE.port), "8000");
+    servers_told(&mut r, Default::default());
+    // switched on
+    ui::set_checked(r.root(d), KISS.on, true);
+    r.click(d, KISS.on);
+    assert!(ui::enabled(r.root(d), KISS.port) && ui::checked(r.root(d), KISS.here));
+    assert_eq!(caption(r.root(d), KISS.state), t::REACH_PENDING.text());
+    // no port, and that of the other server
+    let port = |r: &mut Rig, port: &str| {
+        ui::set_text(r.root(d), KISS.port, port);
+        r.event(d, AppEvent::Control(Event::Change(KISS.port.into())));
+    };
+    for wrong in ["", "0", "65536"] {
+        port(&mut r, wrong);
+        assert_eq!(caption(r.root(d), KISS.state), t::PROGRAMS_BAD_PORT.text());
+        assert!(!ui::enabled(r.root(d), remote::OK) && !ui::enabled(r.root(d), remote::APPLY));
+    }
+    port(&mut r, "8000");
+    assert!(ui::enabled(r.root(d), remote::OK), "the other one is off");
+    ui::set_checked(r.root(d), AGWPE.on, true);
+    r.click(d, AGWPE.on);
+    assert_eq!(caption(r.root(d), KISS.state), t::PROGRAMS_SAME_PORT.text());
+    assert!(!ui::enabled(r.root(d), remote::OK));
+    ui::set_checked(r.root(d), AGWPE.on, false);
+    r.click(d, AGWPE.on);
+    // one channel, which is the first one then
+    crate::controls::set_selected(r.root(d), KISS.radio, Some(2));
+    r.event(d, AppEvent::Control(Event::Change(KISS.radio.into())));
+    assert_eq!(rows(&mut r, KISS.numbers), ["0 AXUDP DB0ABC"]);
+    ui::set_checked(r.root(d), KISS.sent, true);
+    r.click(d, KISS.sent);
+    r.click(d, remote::APPLY);
+    let kiss = config::ProgramServer {
+        on: true,
+        port: 8000,
+        network: false,
+        radio: "AXUDP DB0ABC".into(),
+        sent: true,
+    };
+    assert_eq!(r.app.config.programs.kiss, kiss);
+    assert!(!r.app.config.programs.agwpe.on);
+    // how it stands
+    let running = paxcore::ProgramServerState {
+        listen: "127.0.0.1:8000".into(),
+        listening: true,
+        radios: vec!["AXUDP DB0ABC".into()],
+        ..Default::default()
+    };
+    let ask = |r: &mut Rig| {
+        r.app.program_servers_lost();
+        let main = r.main;
+        r.event(main, AppEvent::Wake);
+    };
+    let state = |r: &mut Rig| caption(r.root(d), KISS.state).to_string();
+    servers_told(&mut r, running.clone());
+    assert_eq!(state(&mut r), i18n::tr!(t::PROGRAMS_RUNNING, "127.0.0.1:8000"));
+    ask(&mut r);
+    let programs = (1..6).map(|n| format!("127.0.0.1:{n}")).collect();
+    servers_told(&mut r, paxcore::ProgramServerState { programs, ..running.clone() });
+    let text = state(&mut r);
+    assert!(text.contains("127.0.0.1:3, +2") && !text.contains("127.0.0.1:4"), "{text}");
+    ask(&mut r);
+    let failed =
+        paxcore::ProgramServerState { listening: false, error: "in use".into(), ..running };
+    servers_told(&mut r, failed.clone());
+    assert_eq!(state(&mut r), i18n::tr!(t::PROGRAMS_FAILED, "in use"));
+    ask(&mut r);
+    servers_told(&mut r, paxcore::ProgramServerState { device_port: true, ..failed });
+    assert_eq!(state(&mut r), i18n::tr!(t::PROGRAMS_DEVICE, 8000));
+}
+
+/// A channel whose device is gone stays chosen; a channel renamed takes its server along; a
+/// core of before has no such servers, and the settings stay.
+#[test]
+fn the_channel_of_a_server_stays() {
+    let fonts = crate::resources::fonts();
+    let mut settings = config::Programs::default();
+    (settings.kiss.on, settings.kiss.radio) = (true, "SIXPACK:COM9".into());
+    let (mut r, d) = with_channels(&fonts, settings.clone());
+    assert_eq!(crate::controls::selected(r.root(d), remote::KISS.radio), Some(3));
+    r.press(d, remote::OK);
+    assert_eq!(r.app.config.programs, settings);
+    r.app.program_servers_follow(&[("SIXPACK:COM9".into(), "SIXPACK:COM7".into())]);
+    assert_eq!(r.app.config.programs.kiss.radio, "SIXPACK:COM7");
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.core.take_sent();
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    assert!(!r.core.take_sent().iter().any(|c| matches!(c, Command::ProgramServers { .. })));
+    assert!(!ui::enabled(r.root(d), remote::KISS.on));
+    let old = i18n::form::remote_access::PROGRAMS_OLD.text();
+    assert_eq!(caption(r.root(d), remote::KISS.state), old);
+    assert!(ui::enabled(r.root(d), remote::OK));
+    r.press(d, remote::OK);
+    assert!(r.app.config.programs.kiss.on);
 }

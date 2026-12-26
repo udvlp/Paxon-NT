@@ -141,6 +141,7 @@ pub(crate) fn tolerant(text: &str, sides: &Sides) -> Result<Loaded<Config>, Erro
     let mut r = Reader { table, warnings };
     let mut c = Config::default();
     r.section("general", &mut c.general);
+    r.section("programs", &mut c.programs);
     r.section("display", &mut c.display);
     r.section("monitor", &mut c.monitor);
     r.section("files", &mut c.files);

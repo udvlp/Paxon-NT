@@ -307,6 +307,22 @@ Am Prompt hat der Sysop die eingeschalteten Baken von PaxNet, eine je Zeile, als
 so, im Schlüssel `beacons` des Geräts `node`; der Core übernimmt diese Zeilen bei seinem nächsten
 Start.
 
+### Andere Programme
+
+Programme, etwa für APRS, können die Ports des Cores neben PaxNet über TCP benutzen: über KISS
+(`[programs.kiss]`) oder wie bei der AGW Packet Engine (`[programs.agwpe]`, ohne Verbindungen).
+Jeder der beiden Abschnitte hat diese Schlüssel:
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `on` | `true`: Der Server läuft; Vorgabe `false` |
+| `port` | TCP-Port; Vorgabe 8001 für KISS, 8000 für AGWPE |
+| `network` | `true`: Auch Programme auf anderen Rechnern erreichen ihn; Vorgabe `false`. Ein Passwort gibt es nicht: Wer den Port erreicht, kann senden |
+| `radio` | Name des einen Ports, den er anbietet, wie `paxon-core --check` ihn zeigt; ohne Angabe alle, nummeriert in der Reihenfolge der Geräte, bei KISS ab 0, bei AGWPE ab 1 |
+| `sent` | `true`: Die Programme bekommen auch, was der Core und andere Programme senden; Vorgabe `false` |
+
+`--status` nennt die verbundenen Programme. Hostmode-TNCs und FlexNet werden nicht angeboten.
+
 ### `axudp`
 
 | Schlüssel | Bedeutung |
@@ -443,9 +459,10 @@ Versuch.
 | niemand kommt als Sysop hinein | `sysop_password` hat weniger als 20 Zeichen |
 
 Ein Programm, das den Rechner überwacht, nimmt den Exit-Code von `paxon-core --status`: 0 alles in
-Ordnung, 1 ein Port oder PaxNet geht nicht, 2 es läuft kein Core, passend zu Nagios. (Ein Nachbar, der
+Ordnung, 1 ein Port, ein Server für andere Programme oder PaxNet geht nicht, 2 es läuft kein Core,
+passend zu Nagios. (Ein Nachbar, der
 weg ist, gilt nicht als Fehler.) `--status --json` gibt alles für Programme aus: `ok`, `ports` mit
-ihrem `state` (`ready`, `starting`, `error`, `off`) und `paxnet` mit `neighbours`, `destinations` und
+ihrem `state` (`ready`, `starting`, `error`, `off`), `programs` (die Server für andere Programme) und `paxnet` mit `neighbours`, `destinations` und
 `visitors`. Zeiten sind Sekunden, die der Links und die Kosten Zehntelsekunden. Eine Datei
 `/etc/cron.d/paxnet` mit dieser Zeile schickt eine Mail, wenn etwas nicht stimmt:
 

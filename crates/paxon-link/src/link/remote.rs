@@ -797,6 +797,11 @@ impl CoreLink for RemoteLink {
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 
+    fn serves_programs(&self) -> bool {
+        let command = Command::ProgramServers { request: Default::default() };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn sends_beacon(&self) -> bool {
         let command = Command::Beacon { beacon: None };
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
