@@ -7,6 +7,28 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4058 (Build 4058, 2026-12-26)
+
+Changes since 4.0.4057.
+
+- New device AXUDP user access: users reach PaxNet over the Internet or HAMNET from any address,
+  without the sysop entering them. Paxon remembers for each callsign where it last sent from. AXUDP
+  devices with a fixed remote station can use the same UDP port. Frames between the users also go
+  directly if you want. Callsigns are not verified. Not yet tried with users from the Internet.
+- Every device can have a name, as AXUDP devices already could. It is shown after the status in the
+  device list and with the radio channel in the dialog Connect.
+- The manual is there in all seven languages. Info › Manual opens it, F1 in a dialog the page about
+  it, and errors at the start offer theirs.
+- IPKISS is tried with a TNC4E, SRP with TNC2 and TNC3S.
+- Several devices on one serial port: a new one takes baud rate and handshake from the others and
+  the next free number; a change applies to all. Before, a second device with another baud rate was
+  refused.
+- Connection › Beacon always opens the list of beacons, also while it is empty.
+- French, Spanish, Italian, Portuguese and Dutch texts revised: consistent terms and forms of
+  address.
+- Blanks at the end of a full line no longer scroll wrapped text sideways.
+- Tabs are as wide as their captions at every display scale.
+
 ## Paxon NT 4.0.4057 (Build 4057, 2026-12-26)
 
 Changes since 4.0.4056.

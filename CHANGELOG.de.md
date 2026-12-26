@@ -7,6 +7,29 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4058 (Build 4058, 2026-12-26)
+
+Änderungen seit 4.0.4057.
+
+- Neues Gerät AXUDP-Userzugang: Benutzer erreichen PaxNet über Internet oder HAMNET von beliebigen
+  Adressen, ohne dass der Sysop sie einträgt. Paxon merkt sich zu jedem Rufzeichen, von wo es
+  zuletzt gesendet hat. AXUDP-Geräte mit fester Gegenstation können denselben UDP-Port benutzen.
+  Frames zwischen den Benutzern gehen auf Wunsch auch direkt. Rufzeichen werden nicht geprüft. Noch
+  nicht mit Benutzern aus dem Internet erprobt.
+- Jedes Gerät kann eine Bezeichnung bekommen, wie bisher schon AXUDP. Sie steht in der Geräteliste
+  hinter dem Status und im Dialog „Verbinden“ beim Funkkanal.
+- Das Handbuch gibt es jetzt in allen sieben Sprachen. Info › Handbuch öffnet es, F1 in einem
+  Dialog die passende Seite, und Fehler beim Start bieten die Seite dazu an.
+- IPKISS ist mit einem TNC4E erprobt, SRP mit TNC2 und TNC3S.
+- Mehrere Geräte an einem seriellen Port: Ein neues übernimmt Baudrate und Handshake der anderen
+  und die nächste freie Nummer; eine Änderung gilt für alle. Bisher wurde das zweite Gerät mit
+  abweichender Baudrate abgewiesen.
+- Verbindung › Bake öffnet immer die Liste der Baken, auch wenn sie leer ist.
+- Französische, spanische, italienische, portugiesische und niederländische Texte überarbeitet:
+  einheitliche Begriffe und Anrede.
+- Leerzeichen am Ende einer vollen Zeile verschieben umbrochenen Text nicht mehr zur Seite.
+- Registerkarten sind bei jeder Bildschirmskalierung so breit wie ihre Beschriftung.
+
 ## Paxon NT 4.0.4057 (Build 4057, 2026-12-26)
 
 Änderungen seit 4.0.4056.
