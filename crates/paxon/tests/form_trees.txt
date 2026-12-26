@@ -17,7 +17,7 @@ DE/connect f553de3cfd5203a5 e866051f2d45f270
 DE/core_connection e1b4d6ee28bf8440 c3899555fa092ce5
 DE/core_favorites 7c61690c4c638e9a 62409c5c4a90261c
 DE/core_files 69fcea265ffe8e40 a321c3c1b5e6c9b8
-DE/devices 6d5e88e8da0cc00a 61de819494f8f0aa
+DE/devices 9a8c595489dcddf5 7b88bb1cd749f9fb
 DE/display 437b99239fba4eaf 12f64fb123283fb3
 DE/extended efd349313746c2cf 2efe43995e2c5a3a
 DE/files 482bd9e658180810 c76aa74b5328b9db
@@ -46,7 +46,7 @@ DE/send_file_picture 62efe0fa20b29f51 e70d61c18da9d6f3
 DE/send_file_templates 44d0d310a711c0d7 9bad8f780d545e19
 DE/settings 6b3dcd2483e75336 fcada4a7dd2543c6
 DE/settings-0 16edff77aaf90d10 15005503c4c02131
-DE/settings-1 679ed7df791bcf1c 004ff52fb41eeb8d
+DE/settings-1 a810844ad001073b 298711a39b6a6f1b
 DE/settings-2 639fe59826ad3a9f 5cb730c5dd1abb4b
 DE/settings-3 774b575f8f5be00d 9c965ac7eefc44a6
 DE/settings-4 08fcae1dd06fb482 72091e85a06111a6
@@ -82,7 +82,7 @@ EN/connect 6fc03cd18785cca4 e866051f2d45f270
 EN/core_connection ec83096dcbe95769 c3899555fa092ce5
 EN/core_favorites a24ef45fff451dc8 62409c5c4a90261c
 EN/core_files 895181a7f7198197 a321c3c1b5e6c9b8
-EN/devices e8a2c10750c04a19 61de819494f8f0aa
+EN/devices d303974fc29605f5 7b88bb1cd749f9fb
 EN/display 14948e2bd25821b9 12f64fb123283fb3
 EN/extended 260ae74e7422ce54 2efe43995e2c5a3a
 EN/files 516aef792ceedeee c76aa74b5328b9db
@@ -111,7 +111,7 @@ EN/send_file_picture 4924e82b2f22c7a5 e70d61c18da9d6f3
 EN/send_file_templates ee15b99d0941ead8 9bad8f780d545e19
 EN/settings 7fa1b1da6a6da29e fcada4a7dd2543c6
 EN/settings-0 41a87f10f82fb861 15005503c4c02131
-EN/settings-1 4380e805ab4723ea 004ff52fb41eeb8d
+EN/settings-1 1f5c12bfe34d63ae 298711a39b6a6f1b
 EN/settings-2 8e3306e0d230cb98 5cb730c5dd1abb4b
 EN/settings-3 f965e27d34b20a42 9c965ac7eefc44a6
 EN/settings-4 9fb22c01008d0518 72091e85a06111a6
@@ -147,7 +147,7 @@ ES/connect 9dc8f9f07186ff4a e866051f2d45f270
 ES/core_connection c0f949154dcb1f21 c3899555fa092ce5
 ES/core_favorites e1cdc5de971f1a1d 62409c5c4a90261c
 ES/core_files 6823fcc20a6e020b a321c3c1b5e6c9b8
-ES/devices 1853bbb3c9bd9c09 61de819494f8f0aa
+ES/devices 8a4f90b11c4a2e82 7b88bb1cd749f9fb
 ES/display b9d2bd79ef909fac 12f64fb123283fb3
 ES/extended e886ee0965ac4a00 2efe43995e2c5a3a
 ES/files def55a9e06bdf535 c76aa74b5328b9db
@@ -176,7 +176,7 @@ ES/send_file_picture 5b16d75a0de89475 e70d61c18da9d6f3
 ES/send_file_templates 1d5beeb1b28c8ea7 9bad8f780d545e19
 ES/settings d631811721fc73de fcada4a7dd2543c6
 ES/settings-0 b88b3e649a44eafc 15005503c4c02131
-ES/settings-1 c37ae29954f99bf9 004ff52fb41eeb8d
+ES/settings-1 c3a558b1bb3678d6 298711a39b6a6f1b
 ES/settings-2 111b95d05d39dbd7 5cb730c5dd1abb4b
 ES/settings-3 4e9d9f9624bdd386 9c965ac7eefc44a6
 ES/settings-4 13f86a2eafb62e03 72091e85a06111a6
@@ -212,7 +212,7 @@ FR/connect 59649af5010b81fa e866051f2d45f270
 FR/core_connection 5a3164d25a29bb6a c3899555fa092ce5
 FR/core_favorites 0cd8125a944e3851 62409c5c4a90261c
 FR/core_files aec1adee9d806470 a321c3c1b5e6c9b8
-FR/devices a6ab9d73404beccc 61de819494f8f0aa
+FR/devices 038a90313acaa3a1 7b88bb1cd749f9fb
 FR/display ab98b8f747b67e4a 12f64fb123283fb3
 FR/extended b7ee3ec8705f5f46 2efe43995e2c5a3a
 FR/files 9384060f846290be c76aa74b5328b9db
@@ -241,7 +241,7 @@ FR/send_file_picture 343932949adcceed e70d61c18da9d6f3
 FR/send_file_templates a38a4cb4b5d5daaf 9bad8f780d545e19
 FR/settings 807109a1470be438 fcada4a7dd2543c6
 FR/settings-0 17f30e823bf58c50 15005503c4c02131
-FR/settings-1 6d9d4044ca2562ac 004ff52fb41eeb8d
+FR/settings-1 e4c7b39c3e518bcb 298711a39b6a6f1b
 FR/settings-2 07a16643c6f7bc66 5cb730c5dd1abb4b
 FR/settings-3 b9fa0a61cc4fa4ef 9c965ac7eefc44a6
 FR/settings-4 9d536d089db22bb4 72091e85a06111a6
@@ -277,7 +277,7 @@ IT/connect 31ec3ab39e517dba e866051f2d45f270
 IT/core_connection e2a2e106e405900a c3899555fa092ce5
 IT/core_favorites 4ebfaf3c379c3cd0 62409c5c4a90261c
 IT/core_files 20a644fee3a64598 a321c3c1b5e6c9b8
-IT/devices 37bc56b467363023 61de819494f8f0aa
+IT/devices 342080dff5dedae2 7b88bb1cd749f9fb
 IT/display 31c606599f4d0a0d 12f64fb123283fb3
 IT/extended 7816491ce3156af4 2efe43995e2c5a3a
 IT/files 60c033f16c21496e c76aa74b5328b9db
@@ -306,7 +306,7 @@ IT/send_file_picture 6d8c6b971dd74589 e70d61c18da9d6f3
 IT/send_file_templates 98c1b4bd300e2407 9bad8f780d545e19
 IT/settings e559f86242032bb0 fcada4a7dd2543c6
 IT/settings-0 406aabe5a408921e 15005503c4c02131
-IT/settings-1 ac0007a4b97ffad2 004ff52fb41eeb8d
+IT/settings-1 29b4c5ea266516a1 298711a39b6a6f1b
 IT/settings-2 11823732152cbdb7 5cb730c5dd1abb4b
 IT/settings-3 9459a44d9e1a6979 9c965ac7eefc44a6
 IT/settings-4 c835f28674e68849 72091e85a06111a6
@@ -342,7 +342,7 @@ NL/connect 317248e5af32b061 e866051f2d45f270
 NL/core_connection e259beb333190418 c3899555fa092ce5
 NL/core_favorites 70822d650b1a00a3 62409c5c4a90261c
 NL/core_files 27f734deeb40c8ba a321c3c1b5e6c9b8
-NL/devices da3db9607d32479d 61de819494f8f0aa
+NL/devices 7f493ed244f9a3bf 7b88bb1cd749f9fb
 NL/display b583661a6b6aa602 12f64fb123283fb3
 NL/extended 09d2c64e09c6ce43 2efe43995e2c5a3a
 NL/files 54f8df5e960ce56f c76aa74b5328b9db
@@ -371,7 +371,7 @@ NL/send_file_picture 9f94e1a78fa7b983 e70d61c18da9d6f3
 NL/send_file_templates 270a361a1d3df764 9bad8f780d545e19
 NL/settings dc5365300b8a3afc fcada4a7dd2543c6
 NL/settings-0 ac04e983af735d99 15005503c4c02131
-NL/settings-1 dd190aef12296301 004ff52fb41eeb8d
+NL/settings-1 e62d6c4bef115143 298711a39b6a6f1b
 NL/settings-2 2bb78f70ca406516 5cb730c5dd1abb4b
 NL/settings-3 3f70e5b1c96da78b 9c965ac7eefc44a6
 NL/settings-4 4b8b40b55b0413f8 72091e85a06111a6
@@ -407,7 +407,7 @@ PT/connect 7eecf760dea18b6e e866051f2d45f270
 PT/core_connection 40bedd45aae07016 c3899555fa092ce5
 PT/core_favorites 3703331c78dc1ef0 62409c5c4a90261c
 PT/core_files b5068814322d548f a321c3c1b5e6c9b8
-PT/devices e600a507da2ac174 61de819494f8f0aa
+PT/devices e1d90ceb5e0e2977 7b88bb1cd749f9fb
 PT/display 524aa8d76b6f5863 12f64fb123283fb3
 PT/extended ab9ddc3f086f6b28 2efe43995e2c5a3a
 PT/files 0c0c47d29b294577 c76aa74b5328b9db
@@ -436,7 +436,7 @@ PT/send_file_picture cf2250f3505c87e9 e70d61c18da9d6f3
 PT/send_file_templates 76ed785b493256ef 9bad8f780d545e19
 PT/settings e6fa0a41654a9552 fcada4a7dd2543c6
 PT/settings-0 aa3c0dbdb429f229 15005503c4c02131
-PT/settings-1 3cb1117982ea6818 004ff52fb41eeb8d
+PT/settings-1 c053fbeda70b70eb 298711a39b6a6f1b
 PT/settings-2 290a62850fe82494 5cb730c5dd1abb4b
 PT/settings-3 fa4fda52dfa6486c 9c965ac7eefc44a6
 PT/settings-4 31092439f5f73918 72091e85a06111a6

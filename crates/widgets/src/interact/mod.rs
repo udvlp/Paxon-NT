@@ -1039,6 +1039,20 @@ impl Interaction {
         ok
     }
 
+    /// Opens the context menu `name` below the control `below`, as [`Interaction::popup`].
+    pub fn popup_below(
+        &mut self,
+        root: &mut Control,
+        fonts: &Fonts,
+        name: &str,
+        below: &str,
+    ) -> bool {
+        let Some(path) = find_path(root, below) else { return false };
+        let (x, y) = origin(root, &path);
+        let h = node(root, &path).map_or(0, |c| c.rect.h);
+        self.popup(root, fonts, name, x, y + h)
+    }
+
     /// Opens a context menu the program built, as Paxon's channel does for its console and
     /// input line.
     pub fn popup_menu(

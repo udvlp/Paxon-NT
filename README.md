@@ -122,32 +122,32 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   with NAT mostly do not pass the protocol. It needs rights that Paxon NT does not have by
   default, see [Runtime requirements](#runtime-requirements); where both are possible, AXUDP is
   the simpler choice.
-* **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the
-  transmitter. Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel
-  access (p-persistence with the TNC's DCD). 6PACK works as the FlexNet driver `6pack.dll`:
-  a device serves one TNC of a ring of up to seven on the port (its number where KISS has
-  its port), and the context menu of the device list calibrates it. For several TNCs of a ring,
-  such as the two modems of a TNC3S, or several ports of a multi-port KISS TNC, add one device
-  each on the same serial port with its own number; they share the port (with the baud rate
-  and handshake of the device that opened it first) and each is a port of its own when
-  connecting. A KISS TNC that knows a checksum on the serial line (SMACK, or that of RMNC and
-  FlexNet) can use it: a frame that the line damages is then dropped and sent again. The page
-  KISS mode of its settings switches a TNC into KISS with lines for its command mode, again when
-  it falls back into it, and out of KISS when the device closes; templates fill in the lines for
-  a TNC2 (TAPR or TheFirmware) and for the TNCs in the Kenwood TH-D72, TM-D710, TH-D74 and
-  TH-D75 with data band and 1200 or 9600 bit/s (untested with the radios so far)
-* **SRP** (new: not yet tried with a real TNC), the Serial Ring Protocol of DL1GJI, whose master
-  (X)NET calls SRPM: several TNCs in a ring on one serial port, up to 16 radio ports, each frame
-  with a checksum. It runs on a TNC2 and a TNC3 with the software TRKISS. The TNCs number their
-  ports themselves, in the order in which they follow each other in the ring; add one device per
-  port with its number (from 0), all on the same serial port. Layer 2 runs in Paxon NT, the TNCs do the
-  channel access. The status names the TNC's version and the baud rate of its modem once the TNC
-  reports them, and says when the ring does not answer or has no such port; the context menu of the
-  device list calibrates. A TNC that has to be switched on first, such as the SCS PTC-IIpro and
-  DR-7800 (command `@K`), gets lines for its command mode while the ring does not answer: the page
-  KISS mode of the settings, as with KISS, for one port of the ring; leaving KISS at the end is up
-  to the device that closes last. A core on another computer needs a version that knows the device
-  as well, and an older window does not show it.
+* **KISS** and **6PACK** over a serial port: TNCs that only do HDLC and key the transmitter.
+  Layer 2 runs as with AXUDP; with 6PACK Paxon NT also does the channel access (p-persistence
+  with the TNC's DCD). 6PACK works as the FlexNet driver `6pack.dll`: a device serves one TNC
+  of a ring of up to seven on the port (its number where KISS has its port), and "Calibrate" on
+  the device page calibrates it for a minute, or until "Stop". For several TNCs of a ring, such
+  as the two modems of a TNC3S, or several ports of a multi-port KISS TNC, add one device each
+  on the same serial port with its own number; they share the port (with the baud rate and
+  handshake of the device that opened it first) and each is a port of its own when connecting.
+  A KISS TNC that knows a checksum on the serial line (SMACK, or that of RMNC and FlexNet) can
+  use it: a frame that the line damages is then dropped and sent again. The page KISS mode of
+  its settings switches a TNC into KISS with lines for its command mode, again when it falls
+  back into it, and out of KISS when the device closes; templates fill in the lines for a TNC2
+  (TAPR or TheFirmware) and for the TNCs in the Kenwood TH-D72, TM-D710, TH-D74 and TH-D75 with
+  data band and 1200 or 9600 bit/s (untested with the radios so far)
+* **SRP** (new: not yet tried with a real TNC), the Serial Ring Protocol of DL1GJI, whose
+  master (X)NET calls SRPM: several TNCs in a ring on one serial port, up to 16 radio ports,
+  each frame with a checksum. It runs on a TNC2 and a TNC3 with the software TRKISS. The TNCs
+  number their ports themselves, in the order in which they follow each other in the ring; add
+  one device per port with its number (from 0), all on the same serial port. Layer 2 runs in
+  Paxon NT, the TNCs do the channel access. The status names the TNC's version and the baud
+  rate of its modem once the TNC reports them, and says when the ring does not answer or has no
+  such port; "Calibrate" on the device page calibrates. A TNC that has to be switched on first,
+  such as the SCS PTC-IIpro and DR-7800 (command `@K`), gets lines for its command mode while
+  the ring does not answer: the page KISS mode of the settings, as with KISS, for one port of
+  the ring; leaving KISS at the end is up to the device that closes last. A core on another
+  computer needs a version that knows the device as well, and an older window does not show it.
 * **IPKISS** (new: not yet tried with a real TNC): a TNC4e of DL1GJI's on the network, which has an
   IP address for each of its radio ports; add one device per port with its address. Frames go as
   AXUDP (UDP port 93) or AXIP, as `ipkiss` was started on the TNC, which must name this computer
@@ -164,11 +164,11 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Linux driver sends them. Linux needs the udev rule `packaging/linux/70-paxon-aatis.rules`
   for `/dev/hidraw*`; the .deb, .rpm and Arch packages install it, the tar.gz carries it
   (copy it to `/etc/udev/rules.d` and plug the modem in again).
-* **PR430** over a serial port: the 70 cm transceiver with its 6PACK modem, as the
-  FlexNet driver `pr430.dll` drives it. Paxon NT sets frequency, shift, mode (9600 baud FSK,
-  1200 baud AFSK) and transmit power from the device settings and shows the transceiver's
-  frequency and mode in the status; the context menu of the device list calibrates it. The
-  Quansheng UV-K5 V3 with its 6PACK firmware is driven the same way, on 2 m too.
+* **PR430** over a serial port: the 70 cm transceiver with its 6PACK modem, as the FlexNet
+  driver `pr430.dll` drives it. Paxon NT sets frequency, shift, mode (9600 baud FSK, 1200 baud
+  AFSK) and transmit power from the device settings and shows the transceiver's frequency and
+  mode in the status; "Calibrate" on the device page calibrates it. The Quansheng UV-K5 V3 with
+  its 6PACK firmware is driven the same way, on 2 m too.
 * **Direwolf**, the software TNC (sound card modem), over TCP with KISS: computer and KISS TCP
   port (default `localhost:8001`), the KISS port is Direwolf's radio channel. Layer 2 runs in
   Paxon NT as with KISS; Direwolf keys the transmitter and does the channel access with the
@@ -236,8 +236,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   understood at once. The page Reception of its settings shows the level of the recording
   while the device runs (too low, good, overdriven), whether the channel is busy, the frames
   received, corrected and damaged, and level and quality of the last one; the device list
-  shows them in short. To set the deviation of the transmitter, the context menu of the device
-  list sends a test signal for a minute: mark, space or alternating tones, at 9600 baud a bit
+  shows them in short. To set the deviation of the transmitter, "Calibrate" on the device
+  page sends a test signal for a minute, or until "Stop": mark, space or alternating tones, at 9600 baud a bit
   error test, whose errors the page Reception of another station with Paxon NT counts. Beacons and
   other UI frames that have waited for a free channel for a minute are no longer sent. Written for Paxon NT from the published descriptions and
   specifications (MIT); no code of Dire Wolf or its ports.

@@ -350,6 +350,14 @@ impl<'a> Context<'a> {
         s.interaction.popup(&mut s.root, fonts, name, x, y)
     }
 
+    /// Opens the menu `name` below the control `below` of the event's form (a button with a
+    /// menu), see `Interaction::popup_below`.
+    pub fn popup_below(&mut self, name: &str, below: &str) -> bool {
+        let fonts = self.fonts;
+        let Some(s) = self.forms.get_mut(self.form) else { return false };
+        s.interaction.popup_below(&mut s.root, fonts, name, below)
+    }
+
     /// Opens a context menu built by the program on the event's form, see
     /// `Interaction::popup_menu`.
     pub fn popup_menu(&mut self, menu: widget::PopupMenu, x: i32, y: i32) -> bool {

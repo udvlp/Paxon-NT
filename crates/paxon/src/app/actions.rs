@@ -122,6 +122,8 @@ pub(super) struct Ui {
     pub(super) inspectors: Vec<super::inspect::Inspector>,
     /// Asks how the soundmodems receive while a window shows it.
     pub(super) signal: super::signal::Asking,
+    /// Wakes the event loop while a TNC calibrates.
+    pub(super) calibration: Option<super::ticker::Ticker>,
     /// Asks for the serial ports while a dialog lists them.
     pub(super) serial_ports: super::serial_ports::Asking,
     pub(super) heard: super::heard::Heard,
@@ -213,6 +215,7 @@ impl Ui {
             find: super::inspect::Find { up: true, ..Default::default() },
             inspectors: Vec::new(),
             signal: super::signal::Asking::default(),
+            calibration: None,
             serial_ports: super::serial_ports::Asking::default(),
             heard: super::heard::Heard::default(),
             recording: None,

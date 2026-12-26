@@ -52,8 +52,8 @@ fn the_devices_symbol_opens_the_device_page() {
     assert_eq!(page(&mut r, s), settings::GENERAL_PAGE);
 }
 
-/// The context menu of the device list calibrates a 6PACK or SRP TNC or a PR430: its items are there
-/// only while such a device is selected that runs.
+/// The button calibrates a 6PACK or SRP TNC or a PR430 that runs and stops it again; it is grey
+/// for the other devices.
 #[test]
 fn the_device_page_calibrates_a_sixpack_tnc() {
     let fonts = crate::resources::fonts();
@@ -72,17 +72,13 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
     config.devices[3].disabled = true;
     let mut r = Rig::with(&fonts, config, None);
     let s = device_page(&mut r);
+    let button = |r: &mut Rig| r.root(s).find(dev::CALIBRATE).unwrap().caption().to_string();
     let select = |r: &mut Rig, row: usize| {
         let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
         widgets::lists::select_row(lv, Some(row));
         r.event(s, AppEvent::Control(Event::Change(dev::DEVICE_LIST.into())));
-        let lv = r.root(s).find(dev::DEVICE_LIST).unwrap();
-        let items = &lv.menus[0].items;
-        assert_eq!(lv.popup_menu.as_deref(), Some(dev::DEVICE_MENU));
-        let shown: Vec<&str> =
-            items.iter().filter(|i| i.visible).map(|i| i.name.as_str()).collect();
-        assert!(shown.is_empty() || shown == [dev::CALIBRATE, dev::CALIBRATE_STOP], "{shown:?}");
-        !shown.is_empty()
+        assert_eq!(button(r), i18n::form::devices::CALIBRATE.text());
+        r.root(s).find(dev::CALIBRATE).unwrap().enabled
     };
     assert!(!select(&mut r, 0));
     assert!(select(&mut r, 2));
@@ -90,8 +86,25 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
     assert!(!select(&mut r, 3), "disabled");
     assert!(select(&mut r, 1));
     r.core.take_sent();
+    let stop = i18n::form::devices::CALIBRATE_STOP.text();
     r.click(s, dev::CALIBRATE);
-    r.click(s, dev::CALIBRATE_STOP);
+    assert_eq!(button(&mut r), stop);
+    // another device does not calibrate, this one still does
+    assert!(select(&mut r, 2));
+    widgets::lists::select_row(r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap(), Some(1));
+    r.event(s, AppEvent::Control(Event::Change(dev::DEVICE_LIST.into())));
+    assert_eq!(button(&mut r), stop);
+    r.click(s, dev::CALIBRATE);
+    assert_eq!(button(&mut r), i18n::form::devices::CALIBRATE.text());
+    // over by itself after its time
+    r.click(s, dev::CALIBRATE);
+    r.event(r.main, AppEvent::Wake);
+    assert_eq!(button(&mut r), stop);
+    for until in r.app.model.ports.calibrations.values_mut() {
+        *until = std::time::Instant::now();
+    }
+    r.event(r.main, AppEvent::Wake);
+    assert_eq!(button(&mut r), i18n::form::devices::CALIBRATE.text());
     let sent: Vec<(u32, u32)> = r
         .core
         .take_sent()
@@ -101,7 +114,7 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
             _ => None,
         })
         .collect();
-    assert_eq!(sent, [(1, 1), (1, 0)]);
+    assert_eq!(sent, [(1, 1), (1, 0), (1, 1)]);
 }
 
 /// It has a soundmodem send the test signals of its mode, if the core can.
@@ -118,32 +131,42 @@ fn the_device_page_sends_test_signals() {
     };
     config.devices = vec![modem(1200), modem(9600), modem(300)];
     config.devices[2].disabled = true;
+    // what the menu of the button has; none if it is grey
     let shown = |r: &mut Rig, s, row: usize| -> Vec<String> {
         let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
         widgets::lists::select_row(lv, Some(row));
         r.event(s, AppEvent::Control(Event::Change(dev::DEVICE_LIST.into())));
-        let items = &r.root(s).find(dev::DEVICE_LIST).unwrap().menus[0].items;
-        items.iter().filter(|i| i.visible).map(|i| i.name.clone()).collect()
+        let button = r.root(s).find(dev::CALIBRATE).unwrap();
+        let items = button.menus[0].items.iter().filter(|i| i.visible);
+        let items: Vec<String> = items.map(|i| i.name.clone()).collect();
+        assert_eq!(button.enabled, !items.is_empty());
+        items
     };
+    let caption = |r: &mut Rig, s| r.root(s).find(dev::CALIBRATE).unwrap().caption().to_string();
     let mut r = Rig::with(&fonts, config.clone(), None);
     let s = device_page(&mut r);
-    let afsk = [dev::TEST_MARK, dev::TEST_SPACE, dev::TEST_ALTERNATING, dev::TEST_STOP];
-    assert_eq!(shown(&mut r, s, 0), afsk);
+    assert_eq!(shown(&mut r, s, 0), [dev::TEST_MARK, dev::TEST_SPACE, dev::TEST_ALTERNATING]);
     assert!(shown(&mut r, s, 2).is_empty(), "disabled");
-    let g3ruh = [dev::TEST_ALTERNATING, dev::TEST_BIT_ERRORS, dev::TEST_STOP];
-    assert_eq!(shown(&mut r, s, 1), g3ruh);
+    assert_eq!(shown(&mut r, s, 1), [dev::TEST_ALTERNATING, dev::TEST_BIT_ERRORS]);
     r.core.take_sent();
-    r.click(s, dev::TEST_BIT_ERRORS);
-    r.click(s, dev::TEST_STOP);
-    let sent = r.core.take_sent();
-    let tests: Vec<_> = sent
-        .iter()
-        .filter_map(|c| match c {
+    let tests = |r: &mut Rig| -> Vec<_> {
+        let sent = r.core.take_sent();
+        let tests = sent.iter().filter_map(|c| match c {
             Command::TestSignal { port, signal, seconds } => Some((port.0, *signal, *seconds)),
             _ => None,
-        })
-        .collect();
-    assert_eq!(tests, [(1, TestSignal::BitErrors, 60), (1, TestSignal::Alternating, 0)]);
+        });
+        tests.collect()
+    };
+    // the button opens the menu, which sends one; then the button stops it
+    r.click(s, dev::CALIBRATE);
+    assert!(r.h.popup_open(s));
+    assert_eq!(tests(&mut r), []);
+    r.click(s, dev::TEST_BIT_ERRORS);
+    assert_eq!(tests(&mut r), [(1, TestSignal::BitErrors, 60)]);
+    assert_eq!(caption(&mut r, s), i18n::form::devices::CALIBRATE_STOP.text());
+    r.click(s, dev::CALIBRATE);
+    assert_eq!(tests(&mut r), [(1, TestSignal::Alternating, 0)]);
+    assert_eq!(caption(&mut r, s), i18n::form::devices::CALIBRATE.text());
 
     // a core of before has none
     let mut r = Rig::with(&fonts, config, None);

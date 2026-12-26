@@ -10,6 +10,7 @@
 //! channels renamed.
 
 use std::collections::BTreeMap;
+use std::time::Instant;
 
 use crate::status_text::StatusText;
 use config::{
@@ -233,6 +234,8 @@ pub struct DeviceContext {
     pub numbers_ports: bool,
     /// Its soundmodem sends test signals ([`paxcore::CoreLink::sends_test_signals`]).
     pub test_signals: bool,
+    /// Until when each port calibrates that this window has started a calibration on.
+    pub calibrations: BTreeMap<PortId, Instant>,
 }
 
 /// No devices (tests).
@@ -270,6 +273,7 @@ impl DeviceContext {
             unknown: Vec::new(),
             numbers_ports: true,
             test_signals: true,
+            calibrations: BTreeMap::new(),
         }
     }
 }
@@ -330,6 +334,26 @@ pub enum DeviceModal {
     Message,
 }
 
+/// How a device calibrates.
+enum Calibrates {
+    Tnc,
+    /// With one of the test signals of its mode.
+    Soundmodem(&'static [TestSignal]),
+}
+
+/// What the button "Calibrate" does with the device selected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CalibrateClick {
+    Tnc {
+        port: PortId,
+        /// false: it stops.
+        start: bool,
+    },
+    /// The menu with the test signals of a soundmodem.
+    TestMenu,
+    StopTest(PortId),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct DevicePage {
     /// The devices in their order, the node among them (not in the list).
@@ -349,6 +373,8 @@ pub struct DevicePage {
     /// The channels that got another name when the page was last applied: the names before and
     /// now ([`paxcore::PortInfo::node_id`]).
     renamed: Vec<(String, String)>,
+    /// Until when each port calibrates.
+    calibrations: BTreeMap<PortId, Instant>,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -607,6 +633,7 @@ impl DevicePage {
             numbers_ports: ctx.numbers_ports,
             test_signals: ctx.test_signals,
             renamed: Vec::new(),
+            calibrations: ctx.calibrations,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -766,41 +793,69 @@ impl DevicePage {
             lists::select_row(lv, first);
             lv.focus = first;
         }
-        self.update_menu(page);
+        self.update_calibrate(page);
     }
 
-    /// The core's port of the selected device if it can calibrate (6PACK, SRP, PR430) and
-    /// runs.
-    pub fn calibrating(&self, page: &Control) -> Option<PortId> {
+    /// The core's port of the selected device if it runs and can calibrate or send test
+    /// signals, and which of both.
+    fn calibrates(&self, page: &Control) -> Option<(PortId, Calibrates)> {
         let e = self.entries.get(self.selected(page)?)?;
-        let can = matches!(
-            e.device.kind,
-            DeviceKind::Sixpack(_) | DeviceKind::Srp(_) | DeviceKind::Pr430(_)
-        );
-        e.port.filter(|_| e.started && can)
+        let port = e.port.filter(|_| e.started)?;
+        let how = match (&e.device.kind, &e.applied) {
+            (DeviceKind::Sixpack(_) | DeviceKind::Srp(_) | DeviceKind::Pr430(_), _) => {
+                Calibrates::Tnc
+            }
+            // (of the mode the core has it in)
+            (_, Some(DeviceKind::Soundmodem(s))) if self.test_signals => {
+                Calibrates::Soundmodem(devices::soundmodem::test_signals(s.baudrate))
+            }
+            _ => return None,
+        };
+        Some((port, how))
     }
 
-    /// The core's port of the selected soundmodem if it runs, with the test signals of its mode
-    /// as the core has it.
-    pub fn testing(&self, page: &Control) -> Option<(PortId, &'static [TestSignal])> {
-        let e = self.entries.get(self.selected(page)?)?;
-        let Some(DeviceKind::Soundmodem(s)) = &e.applied else { return None };
-        let port = e.port.filter(|_| e.started && self.test_signals)?;
-        Some((port, devices::soundmodem::test_signals(s.baudrate)))
+    /// What a click on the button does.
+    pub fn calibrate_click(&self, page: &Control) -> Option<CalibrateClick> {
+        let (port, how) = self.calibrates(page)?;
+        let runs = self.calibrations.contains_key(&port);
+        Some(match how {
+            Calibrates::Tnc => CalibrateClick::Tnc { port, start: !runs },
+            Calibrates::Soundmodem(_) if runs => CalibrateClick::StopTest(port),
+            Calibrates::Soundmodem(_) => CalibrateClick::TestMenu,
+        })
     }
 
-    /// The context menu of the list calibrates and sends test signals: its items are there while
-    /// a device they are for is selected only (without items it does not open).
-    pub fn update_menu(&self, page: &mut Control) {
-        let calibrates = self.calibrating(page).is_some();
-        let tests = self.testing(page).map_or(&[][..], |(_, signals)| signals);
-        if let Some(lv) = page.find_mut(LIST) {
-            for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
-                item.visible = match item.name.as_str() {
-                    dev::CALIBRATE | dev::CALIBRATE_STOP => calibrates,
-                    dev::TEST_STOP => !tests.is_empty(),
-                    n => dev::test_signal(n).is_some_and(|s| tests.contains(&s)),
-                };
+    /// The core's port of the selected soundmodem if it sends `signal`.
+    pub fn tests(&self, page: &Control, signal: TestSignal) -> Option<PortId> {
+        match self.calibrates(page)? {
+            (port, Calibrates::Soundmodem(signals)) if signals.contains(&signal) => Some(port),
+            _ => None,
+        }
+    }
+
+    /// The calibrations and test signals that run now, and until when: the button shows that of
+    /// the device selected.
+    pub fn set_calibrations(&mut self, page: &mut Control, now: &BTreeMap<PortId, Instant>) {
+        self.calibrations.clone_from(now);
+        self.update_calibrate(page);
+    }
+
+    /// The button starts a calibration or a test signal, or stops the one that runs; grey unless
+    /// the device selected runs and can do that. Its menu has the signals of the device.
+    pub fn update_calibrate(&self, page: &mut Control) {
+        use i18n::form::devices as t;
+        let (port, tests) = match self.calibrates(page) {
+            Some((port, Calibrates::Soundmodem(signals))) => (Some(port), signals),
+            Some((port, Calibrates::Tnc)) => (Some(port), &[][..]),
+            None => (None, &[][..]),
+        };
+        let runs = port.is_some_and(|p| self.calibrations.contains_key(&p));
+        let caption = if runs { t::CALIBRATE_STOP } else { t::CALIBRATE };
+        set_caption(page, dev::CALIBRATE, caption.text());
+        set_enabled(page, dev::CALIBRATE, port.is_some());
+        if let Some(button) = page.find_mut(dev::CALIBRATE) {
+            for item in button.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
+                item.visible = dev::test_signal(&item.name).is_some_and(|s| tests.contains(&s));
             }
         }
     }
@@ -827,7 +882,7 @@ impl DevicePage {
             lists::select_row(lv, row);
             lv.focus = row;
         }
-        self.update_menu(page);
+        self.update_calibrate(page);
     }
 
     pub fn len(&self) -> usize {
@@ -1258,7 +1313,7 @@ impl DevicePage {
             self.entries[i].param_text = self.applied_text(&self.entries[i]);
             self.refresh(page, i);
         }
-        self.update_menu(page);
+        self.update_calibrate(page);
         ops
     }
 

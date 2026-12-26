@@ -2,6 +2,7 @@
 //! devices, and which device of the settings each one is.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
 use crate::device_page::{DeviceClass, DeviceContext, PortView};
 use paxcore::{CoreLink, DeviceStatus, PortId, PortInfo, RadioPort, SignalStats};
@@ -36,6 +37,8 @@ pub(super) struct Ports {
     pub(super) versions: BTreeMap<PortId, String>,
     /// How the soundmodems receive, as told last ([`super::signal`]).
     pub(super) signals: BTreeMap<PortId, SignalStats>,
+    /// Until when the TNCs calibrate, as started here ([`super::calibration`]).
+    pub(super) calibrations: BTreeMap<PortId, Instant>,
     /// The core's port of each device of the settings, in their order.
     pub(super) devices: Vec<PortId>,
     /// The next port number not used yet (a removed device's number is not used again).
@@ -53,6 +56,7 @@ impl Ports {
             radio: BTreeMap::new(),
             versions: BTreeMap::new(),
             signals: BTreeMap::new(),
+            calibrations: BTreeMap::new(),
             devices: (0..count).map(PortId).collect(),
             next: PortId(count),
             hardware: paxcore::Hardware::default(),
@@ -74,6 +78,7 @@ impl Ports {
             unknown: DeviceClass::unknown_to(core),
             numbers_ports: core.numbers_ports(),
             test_signals: core.sends_test_signals(),
+            calibrations: self.calibrations.clone(),
         }
     }
 
@@ -130,6 +135,7 @@ impl Ports {
         self.radio.remove(&port);
         self.versions.remove(&port);
         self.signals.remove(&port);
+        self.calibrations.remove(&port);
         self.states.remove(&port);
     }
 }

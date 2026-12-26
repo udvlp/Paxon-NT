@@ -4,12 +4,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::device_page::{DeviceContext, DeviceOp, DevicePage};
+use crate::device_page::{CalibrateClick, DeviceContext, DeviceOp, DevicePage};
 use crate::settings_form::{self, Loader, Reply, SettingsDialog};
 use crate::setup;
 use crate::state;
 use config::Config;
-use paxcore::{Command, TestSignal};
+use paxcore::Command;
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
@@ -25,9 +25,6 @@ use super::dialogs::Dialog;
 use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows};
 use super::start::start_device;
 use super::{App, MONITOR_VIEW, console_name, input_name, ui};
-
-/// A test signal of the soundmodem lasts so long (s).
-const TEST_SECONDS: u32 = 60;
 
 /// The settings dialog while it is open.
 pub(super) struct SettingsWindow {
@@ -78,17 +75,24 @@ impl Dialog for SettingsWindow {
                         app.settings_apply(cx, d);
                     }
                 }
-                n @ (devices::CALIBRATE | devices::CALIBRATE_STOP) => {
-                    if let Some(port) = d.devices().calibrating(cx.root()) {
-                        let minutes = u32::from(n == devices::CALIBRATE);
-                        app.core.send(Command::Calibrate { port, minutes });
+                devices::CALIBRATE => {
+                    // (the focus on the device list, as with the other buttons of the page)
+                    let id = cx.form();
+                    cx.set_focus(id, crate::device_page::LIST);
+                    match d.devices().calibrate_click(cx.root()) {
+                        Some(CalibrateClick::Tnc { port, start }) => app.calibrate(port, start),
+                        Some(CalibrateClick::StopTest(port)) => app.test_signal(port, None),
+                        Some(CalibrateClick::TestMenu) => {
+                            cx.popup_below(devices::TEST_MENU, devices::CALIBRATE);
+                        }
+                        None => {}
                     }
+                    d.set_calibrations(cx.root(), &app.model.ports.calibrations);
                 }
-                n if n == devices::TEST_STOP || devices::test_signal(n).is_some() => {
-                    if let Some((port, _)) = d.devices().testing(cx.root()) {
-                        let seconds = if n == devices::TEST_STOP { 0 } else { TEST_SECONDS };
-                        let signal = devices::test_signal(n).unwrap_or(TestSignal::Alternating);
-                        app.core.send(Command::TestSignal { port, signal, seconds });
+                n if let Some(signal) = devices::test_signal(n) => {
+                    if let Some(port) = d.devices().tests(cx.root(), signal) {
+                        app.test_signal(port, Some(signal));
+                        d.set_calibrations(cx.root(), &app.model.ports.calibrations);
                     }
                 }
                 n => {
