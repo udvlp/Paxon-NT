@@ -1,4 +1,4 @@
-//! The properties of a KISS or 6PACK TNC.
+//! The properties of a KISS, 6PACK or SRP TNC.
 
 use super::dsl::{B, button, cancel, check, combo, ctl, edit, label, ok, tab_page, tabs, window};
 use super::shared::AX25_EXTRA_HEIGHT;
@@ -39,7 +39,7 @@ pub mod id {
     pub const PROGRAM: &str = "program";
     pub const CONFIG_FILE_LABEL: &str = "config_file_label";
     pub const CONFIG_FILE: &str = "config_file";
-    /// KISS only: how the TNC is switched into KISS and out of it.
+    /// KISS and SRP: how the TNC is switched into KISS and out of it.
     pub const KISS_PAGE: &str = "kiss_page";
     pub const TEMPLATE_LABEL: &str = "template_label";
     pub const TEMPLATE: &str = "template";
@@ -89,7 +89,7 @@ fn lines(name: &str) -> B {
     )
 }
 
-/// The page with the lines that switch a KISS TNC into KISS, a template to fill them in, and
+/// The page with the lines that switch a KISS or SRP TNC into KISS, a template to fill them in, and
 /// how it leaves KISS.
 fn kiss_page(lang: Language) -> B {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
@@ -109,6 +109,32 @@ fn kiss_page(lang: Language) -> B {
         text(id::KISS_EXIT_LABEL, t::KISS_EXIT_LABEL, id::KISS_EXIT).at(12, 264, 355, 13),
         lines(id::KISS_EXIT).at(12, 283, 355, 52).tab(6),
     ])
+}
+
+/// The page of the lines without data band and rate on the air, which only the templates of KISS
+/// have (SRP): the button stands beside the template, the rest moves up.
+pub fn without_radio(form: &mut Control) {
+    const UP: i32 = 52;
+    for name in [id::DATA_BAND_LABEL, id::DATA_BAND, id::AIR_RATE_LABEL, id::AIR_RATE] {
+        if let Some(c) = form.find_mut(name) {
+            c.visible = false;
+        }
+    }
+    if let Some(c) = form.find_mut(id::TEMPLATE) {
+        c.rect.w = 243;
+    }
+    for name in [
+        id::FILL_IN,
+        id::KISS_INIT_LABEL,
+        id::KISS_INIT,
+        id::KISS_LEAVE,
+        id::KISS_EXIT_LABEL,
+        id::KISS_EXIT,
+    ] {
+        if let Some(c) = form.find_mut(name) {
+            c.rect.y -= UP;
+        }
+    }
 }
 
 /// The form with the texts of `lang`, laid out.

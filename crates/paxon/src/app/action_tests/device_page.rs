@@ -52,7 +52,7 @@ fn the_devices_symbol_opens_the_device_page() {
     assert_eq!(page(&mut r, s), settings::GENERAL_PAGE);
 }
 
-/// The context menu of the device list calibrates a 6PACK TNC or a PR430: its items are there
+/// The context menu of the device list calibrates a 6PACK or SRP TNC or a PR430: its items are there
 /// only while such a device is selected that runs.
 #[test]
 fn the_device_page_calibrates_a_sixpack_tnc() {
@@ -67,6 +67,7 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
             ..Default::default()
         })),
         config::Device::new(config::DeviceKind::Sixpack(tnc("COM96"))),
+        config::Device::new(config::DeviceKind::Srp(tnc("COM95"))),
     ];
     config.devices[3].disabled = true;
     let mut r = Rig::with(&fonts, config, None);
@@ -83,6 +84,7 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
     };
     assert!(!select(&mut r, 0));
     assert!(select(&mut r, 2));
+    assert!(select(&mut r, 4));
     assert!(!select(&mut r, 3), "disabled");
     assert!(select(&mut r, 1));
     r.core.take_sent();

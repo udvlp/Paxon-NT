@@ -1,5 +1,5 @@
 //! The protocol between host and a TNC that sends frames, without I/O: what each step
-//! produced ([`Output`]) and the steps ([`Protocol`]), implemented by KISS, 6PACK, the PR430,
+//! produced ([`Output`]) and the steps ([`Protocol`]), implemented by KISS, 6PACK, SRP, the PR430,
 //! the AATiS modems, AGWPE and the soundmodem. The device thread of [`super`] drives it.
 
 use std::time::{Duration, Instant};
@@ -75,7 +75,7 @@ pub trait Protocol: Send {
     fn waiting(&self, now: Instant) -> bool {
         self.pending(now) == Pending::Waiting
     }
-    /// Calibrates the TNC for `minutes` (6PACK); 0 starts no more calibrations.
+    /// Calibrates the TNC for `minutes` (6PACK, SRP); 0 starts no more calibrations.
     fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
     /// Under DAMA (see [`crate::Device::set_dama`]) the channel access sends at once, without
     /// looking at the DCD; also called after the start when DAMA is on.

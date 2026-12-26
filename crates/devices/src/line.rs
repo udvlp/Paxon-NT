@@ -1,5 +1,5 @@
-//! A serial port shared by several devices. Each port of a multi-port KISS TNC and each TNC of a
-//! 6PACK ring is a device of its own, with its own settings and layer 2, but they all hang on
+//! A serial port shared by several devices. Each port of a multi-port KISS TNC, each TNC of a
+//! 6PACK ring and each port of an SRP ring is a device of its own, with its own settings and layer 2, but they all hang on
 //! one serial port. The first device to open the port opens it; the others attach to it
 //! ([`open`]). A reader thread hands every byte from the port to all devices on it (each
 //! protocol takes what is addressed to it); the writes of the devices go out one after the
@@ -55,6 +55,8 @@ struct Member {
     tx: Sender<Chunk>,
     /// It is closing ([`Peers::last_to_leave`]).
     leaving: bool,
+    /// It has lines that switch the ring on ([`Peers::asks`]).
+    lines: bool,
 }
 
 struct Line {
@@ -62,7 +64,8 @@ struct Line {
     settings: LineSettings,
     writer: Mutex<Box<dyn Write + Send>>,
     members: Mutex<Vec<Member>>,
-    /// The device that switches the TNC into KISS, 0 before one has ([`Peers::switches`]).
+    /// The device that switches the TNC into KISS ([`Peers::switches`]) or asks the ring for its
+    /// state ([`Peers::asks`]), 0 before one has.
     switcher: AtomicU64,
     /// Set when the last device has let go: the reader thread ends.
     stop: AtomicBool,
@@ -128,7 +131,7 @@ pub fn open(
     };
     let (tx, rx) = mpsc::channel();
     let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-    lock(&line.members).push(Member { id, tag, tx, leaving: false });
+    lock(&line.members).push(Member { id, tag, tx, leaving: false, lines: false });
     drop(lines);
     Ok(Link {
         reader: Box::new(Tap { line: Arc::clone(&line), id, rx, pending: Vec::new() }),
@@ -273,12 +276,30 @@ impl Peers {
             .fold(0, |mask, m| mask | 1 << m.tag)
     }
 
-    /// Whether this device is the one that switches the TNC on the line into KISS: the first
-    /// that asks, once; `again`: the same one, or another once that has let go of the line.
+    /// Whether this device is the one that switches the TNC into KISS: the first that asks,
+    /// once; `again`: the same one, or another once that has let go of the line.
     pub fn switches(&self, again: bool) -> bool {
         let members = lock(&self.line.members);
         let by = self.line.switcher.load(Ordering::Relaxed);
         let mine = by == 0 || again && (by == self.id || members.iter().all(|m| m.id != by));
+        if mine {
+            self.line.switcher.store(self.id, Ordering::Relaxed);
+        }
+        mine
+    }
+
+    /// Whether this device is the one that asks an SRP ring for its state and switches it on: the
+    /// same one until it lets go of the line. A device with `lines` for that comes before one
+    /// without, so that it is enough to set them for one port of the ring.
+    pub fn asks(&self, lines: bool) -> bool {
+        let mut members = lock(&self.line.members);
+        if let Some(m) = members.iter_mut().find(|m| m.id == self.id) {
+            m.lines = lines;
+        }
+        let any = members.iter().any(|m| m.lines);
+        let by = self.line.switcher.load(Ordering::Relaxed);
+        let other = members.iter().any(|m| m.id == by && m.id != self.id && (m.lines || !any));
+        let mine = !other && (lines || !any);
         if mine {
             self.line.switcher.store(self.id, Ordering::Relaxed);
         }

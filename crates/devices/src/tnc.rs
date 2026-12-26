@@ -25,6 +25,7 @@ use crate::line::{self, LineSettings, Peers};
 use crate::pr430::{self, Pr430};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
+use crate::srp::Srp;
 use crate::{
     DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, KissChecksum,
     OpenError, REOPEN_INTERVAL, StreamError, is_gone,
@@ -66,6 +67,9 @@ pub const SERIAL_READ_TIMEOUT: Duration =
 pub enum TncKind {
     Kiss,
     Sixpack,
+    /// A ring of TNCs with the Serial Ring Protocol ([`crate::srp`]): `kiss_port` is the port
+    /// of the ring.
+    Srp,
     /// AS296 or AS607 of AATiS on the USB: `port` names the modem ([`crate::aatis::list_modems`],
     /// empty for the first one found), `baudrate` the mode ([`crate::aatis::MODES`]).
     Aatis,
@@ -89,6 +93,7 @@ impl TncKind {
         match self {
             TncKind::Kiss => "KISS",
             TncKind::Sixpack => "6PACK",
+            TncKind::Srp => "SRP",
             TncKind::Aatis => "AATiS",
             TncKind::Pr430(_) => "PR430",
             TncKind::Direwolf => "Direwolf",
@@ -121,7 +126,7 @@ pub struct TncParams {
     pub tx_tail: u8,
     pub full_duplex: bool,
     /// Port of a TNC with several, 0..15 (KISS); the number of the TNC in its ring, 0..6
-    /// (6PACK); the radio port of the server, 0 for the first (AGWPE).
+    /// (6PACK); the port of the ring, 0..15 (SRP); the radio port of the server, 0 for the first (AGWPE).
     pub kiss_port: u8,
     /// The checksum of the data frames between computer and TNC (KISS).
     pub checksum: KissChecksum,
@@ -164,13 +169,13 @@ impl Default for TncParams {
 }
 
 impl TncParams {
-    /// Shown as the radio channel's name; a port of a multi-port KISS TNC or a TNC of a 6PACK
+    /// Shown as the radio channel's name; a port of a multi-port KISS TNC, a port of an SRP ring or a TNC of a 6PACK
     /// ring other than the first with its number ("6PACK COM3 #1").
     pub fn radio_name(&self, kind: TncKind) -> String {
         match kind {
             TncKind::Aatis if self.port.is_empty() => kind.name().to_string(),
             TncKind::Soundmodem => crate::soundmodem::radio_name(self),
-            TncKind::Kiss | TncKind::Sixpack if self.kiss_port > 0 => {
+            TncKind::Kiss | TncKind::Sixpack | TncKind::Srp if self.kiss_port > 0 => {
                 format!("{} {} #{}", kind.name(), self.port, self.kiss_port)
             }
             // the server counts its radio ports from 1
@@ -182,7 +187,7 @@ impl TncParams {
     }
 
     /// Stored (UI channel, connect history): the port, which only one device can have, with
-    /// the KISS port or the TNC of a 6PACK ring (not for the first TNC, whose id stays as it
+    /// the KISS port, the port of an SRP ring or the TNC of a 6PACK ring (not for the first TNC, whose id stays as it
     /// was).
     pub fn radio_id(&self, kind: TncKind) -> String {
         match kind {
@@ -191,6 +196,7 @@ impl TncParams {
                 format!("6PACK:{}:{}", self.port, self.kiss_port)
             }
             TncKind::Sixpack => format!("6PACK:{}", self.port),
+            TncKind::Srp => format!("SRP:{}:{}", self.port, self.kiss_port),
             TncKind::Aatis => format!("AATIS:{}", self.port),
             TncKind::Pr430(_) => format!("PR430:{}", self.port),
             TncKind::Direwolf => format!("DIREWOLF:{}:{}", self.port, self.kiss_port),
@@ -211,7 +217,9 @@ impl TncParams {
             TncKind::Aatis => crate::aatis::ready_text(self),
             TncKind::Soundmodem => crate::soundmodem::ready_text(self),
             TncKind::Direwolf | TncKind::Agwpe => self.port.clone(),
-            TncKind::Kiss | TncKind::Sixpack | TncKind::Pr430(_) => self.ready_text(),
+            TncKind::Kiss | TncKind::Sixpack | TncKind::Srp | TncKind::Pr430(_) => {
+                self.ready_text()
+            }
         }
     }
 
@@ -585,7 +593,7 @@ enum Command {
     Close,
 }
 
-/// A running KISS or 6PACK device.
+/// A running KISS, 6PACK or SRP device.
 pub struct TncDevice(Handle<Command>, Arc<AtomicBool>);
 
 /// What the device thread needs besides the protocol and the link.
@@ -603,6 +611,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
     match kind {
         TncKind::Kiss => Box::new(Kiss::new(params)),
         TncKind::Sixpack => Box::new(Sixpack::new(params)),
+        TncKind::Srp => Box::new(Srp::new(params)),
         TncKind::Aatis => Box::new(Aatis::new(params)),
         TncKind::Pr430(radio) => Box::new(Pr430::new(params, radio)),
         TncKind::Direwolf => Box::new(Kiss::direwolf(params)),
@@ -687,7 +696,7 @@ fn wait_to_reopen(rx: &Receiver<Command>, flags: &StopFlags, pause: Duration) ->
 
 impl TncDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
-    /// `Opened` and `Ready` (6PACK: `Init` with a note while the TNC does not answer), or
+    /// `Opened` and `Ready` (6PACK, SRP: `Init` with a note while the TNC does not answer), or
     /// `Error`. A port that goes away while the device runs (USB adapter pulled, [`is_gone`])
     /// or takes nothing for ten seconds is opened again every [`REOPEN_INTERVAL`] (status
     /// `Error` with [`Detail::Reopening`] meanwhile); once it is back the device starts afresh (KISS parameters sent again) and
@@ -717,9 +726,10 @@ impl TncDevice {
         }
         let open = {
             let (port, baudrate, rts_cts) = (params.port.clone(), params.baudrate, params.rts_cts);
-            // the ports of a multi-port KISS TNC and the TNCs of a 6PACK ring are devices of
-            // their own on one serial port
-            let tag = matches!(kind, TncKind::Kiss | TncKind::Sixpack).then_some(params.kiss_port);
+            // the ports of a multi-port KISS TNC or of an SRP ring and the TNCs of a 6PACK ring
+            // are devices of their own on one serial port
+            let shares = matches!(kind, TncKind::Kiss | TncKind::Sixpack | TncKind::Srp);
+            let tag = shares.then_some(params.kiss_port);
             move || {
                 if port.is_empty() {
                     return Err(OpenError::NoPort);

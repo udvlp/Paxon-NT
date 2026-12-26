@@ -368,15 +368,15 @@ struct DeviceState<'a> {
 }
 
 /// What tells a device from the others of its type, as far as the settings have it: the
-/// serial port (with the port of a multi-port KISS TNC, the TNC of a 6PACK ring but the
-/// first), the other station and both UDP ports; empty for the FlexNet kernel. Of the values as
+/// serial port (with the port of a multi-port KISS TNC, the port of an SRP ring, the TNC of a 6PACK
+/// ring but the first), the other station and both UDP ports; empty for the FlexNet kernel. Of the values as
 /// they are used ([`DeviceKind::normalize`]), so that a value the program corrects does not
 /// make another device of it.
 fn device_id(kind: &DeviceKind) -> String {
     let mut kind = kind.clone();
     kind.normalize();
     match &kind {
-        DeviceKind::Kiss(t) => format!("{}#{}", t.port, t.kiss_port),
+        DeviceKind::Kiss(t) | DeviceKind::Srp(t) => format!("{}#{}", t.port, t.kiss_port),
         DeviceKind::Sixpack(t) if t.kiss_port > 0 => format!("{}#{}", t.port, t.kiss_port),
         DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t.port.clone(),
         DeviceKind::Pr430(p) => p.port.clone(),

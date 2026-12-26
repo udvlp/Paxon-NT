@@ -570,6 +570,7 @@ default-quit-text = "<Paxon>: Tschüss...\r"
 [tnc]
 tnc-no-port = "Keine Schnittstelle eingetragen"
 tnc-no-answer = "TNC antwortet nicht"
+not-in-ring = "Port {0} fehlt im Ring (Anzahl der Ports: {1})"
 
 [aprs]
 position = "Position"
@@ -1474,6 +1475,7 @@ slot-time-label = "Slot&time (10 ms)"
 tx-tail-label = "TXTA&IL (10 ms)"
 kiss-port-label = "KISS-P&ort"
 tnc-number-label = "TNC-&Nummer"
+ring-port-label = "Ringp&ort"
 checksum-label = "KISS-Prü&fsumme"
 checksum-none = "keine"
 kiss-page = "KISS-Modus"

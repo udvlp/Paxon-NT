@@ -1,13 +1,13 @@
 //! Switching a TNC into KISS and out of it: the lines its command mode takes before the
 //! operation, the command that leaves KISS when the device closes, and the lines after it.
-//! What to send and when, without I/O; [`super::Kiss`] drives it.
+//! What to send and when, without I/O; [`super::Kiss`] and [`crate::srp::Srp`] drive it.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use super::{CMD_RETURN, FEND};
 
-/// The settings of a KISS TNC for it.
+/// The settings of a KISS TNC, or a ring with SRP, for it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct KissMode {
     /// Lines for the command mode of the TNC before the operation ("KISS ON", "RESTART"), with
@@ -96,6 +96,31 @@ fn line(text: &str) -> Vec<u8> {
     let mut out = pxtext::expand_control_chars(&pxtext::to_ansi(text));
     out.push(b'\r');
     out
+}
+
+/// What the TNC answers to the lines, for the log: what to look at when it does not work.
+#[derive(Debug, Clone, Default)]
+pub struct Answer(Vec<u8>);
+
+impl Answer {
+    /// Bytes kept.
+    const MAX: usize = 2000;
+
+    pub fn input(&mut self, data: &[u8]) {
+        let room = Self::MAX.saturating_sub(self.0.len());
+        self.0.extend(data.iter().take(room));
+    }
+
+    /// The lines with text in them; nothing is left after it.
+    pub fn take(&mut self) -> Vec<String> {
+        let answer = std::mem::take(&mut self.0);
+        String::from_utf8_lossy(&answer)
+            .split(['\r', '\n'])
+            .map(|l| l.chars().filter(|c| !c.is_control() && *c != '\u{FFFD}').take(80).collect())
+            .map(|l: String| l.trim().to_string())
+            .filter(|l| !l.is_empty())
+            .collect()
+    }
 }
 
 /// Notices that the TNC has fallen back into its command mode (switched off and on): its prompt

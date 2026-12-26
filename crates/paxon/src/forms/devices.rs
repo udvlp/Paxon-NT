@@ -1,5 +1,5 @@
 //! The settings page of the devices. The list has a context menu (not in Paxon 3) that
-//! calibrates a 6PACK TNC or a PR430; the page shows its items for those devices only.
+//! calibrates a 6PACK or SRP TNC or a PR430; the page shows its items for those devices only.
 
 use super::dsl::{anchor, button, ctl, group, window};
 use i18n::Language;

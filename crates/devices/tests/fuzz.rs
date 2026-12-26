@@ -1,5 +1,5 @@
 //! Whatever a TNC, the network or a hostmode firmware sends, the decoders take it: random
-//! bytes and nearly valid ones into KISS, 6PACK, PR430, AGWPE, AXUDP, AXIP and the hostmode readers and text
+//! bytes and nearly valid ones into KISS, 6PACK, SRP, PR430, AGWPE, AXUDP, AXIP and the hostmode readers and text
 //! parsers, with fixed seeds (std only). Held: nothing panics, a frame is no longer than the
 //! protocol allows, the pieces the bytes arrive in do not change what is decoded, queues
 //! stay bounded.
@@ -7,7 +7,7 @@
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
 use devices::hostmode::{latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
-use devices::{agwpe, axip, axudp, fcs, kiss, pr430, sixpack};
+use devices::{agwpe, axip, axudp, fcs, kiss, pr430, sixpack, srp};
 use std::time::{Duration, Instant};
 
 /// xorshift64*.
@@ -186,6 +186,57 @@ fn sixpack_takes_any_bytes() {
         }
         // an answer per priority byte at most, and the frames to send
         assert!(whole.1.len() <= data.len() + 1, "seed {seed}: {} bytes written", whole.1.len());
+    }
+}
+
+#[test]
+fn srp_takes_any_bytes() {
+    // the framing, the state of the ring, port 0 with and without a CRC, a reset
+    let special = [0xC0, 0xDB, 0xDC, 0xDD, 0xFF, 0x10, 0x02, 0x80, 0x00, 0x0C];
+    let mut frames_seen = 0;
+    for (seed, mut rng, data) in streams(&special) {
+        let now = Instant::now();
+        let run = |pieces: &[&[u8]]| {
+            let mut s = srp::Srp::new(&TncParams::default());
+            let mut out = Output::default();
+            s.start(now, &mut out);
+            s.input(&srp::encode_state(1), now, &mut out);
+            for piece in pieces {
+                s.input(piece, now, &mut out);
+            }
+            s.service(now, &mut out);
+            out
+        };
+        let whole = run(&[&data]);
+        assert_eq!(whole, run(&rng.pieces(&data)), "seed {seed}: the pieces change the result");
+        for f in &whole.frames {
+            assert!(f.len() <= kiss::MAX_FRAME, "seed {seed}: frame of {} bytes", f.len());
+        }
+        frames_seen += whole.frames.len();
+    }
+    assert!(frames_seen > 0, "the streams hold frames");
+}
+
+/// Any frame for a port of the ring comes back as it was sent, from this port only.
+#[test]
+fn srp_frames_come_back() {
+    for seed in 1..=RUNS * 10 {
+        let mut rng = Rng::new(seed);
+        let port = rng.below(srp::MAX_PORTS as usize) as u8;
+        let n = 15 + rng.below(300);
+        let frame = rng.stream(n, &[0xC0, 0xDB], 20);
+        let now = Instant::now();
+        let received = |device: u8, pieces: &[&[u8]]| {
+            let params = TncParams { kiss_port: device, ..TncParams::default() };
+            let mut s = srp::Srp::new(&params);
+            let mut out = Output::default();
+            s.input(&srp::encode_state(srp::MAX_PORTS), now, &mut out);
+            pieces.iter().for_each(|p| s.input(p, now, &mut out));
+            out.frames
+        };
+        let wire = srp::encode_data(port, &frame);
+        assert_eq!(received(port, &rng.pieces(&wire)), vec![frame], "seed {seed}");
+        assert!(received((port + 1) % srp::MAX_PORTS, &[&wire]).is_empty(), "seed {seed}");
     }
 }
 

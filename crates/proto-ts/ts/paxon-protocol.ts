@@ -505,6 +505,11 @@ export type DeviceKind =
 	/** AX.25 straight over IP (protocol 93); Paxon runs AX.25 */
 	| ({ type: 'axip' } & AxipSettings)
 	/**
+	 * A port of a ring of TNCs with the Serial Ring Protocol, `kiss_port`, on a serial port
+	 * (sending the parameters unused); Paxon runs AX.25
+	 */
+	| ({ type: 'srp' } & TncSettings)
+	/**
 	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
 	 * port for the program: its operator connects to and through the node over it. Paxon can
 	 * run only one
@@ -787,7 +792,7 @@ export interface Extended {
 	sid?: Sid;
 }
 
-/** KISS and 6PACK TNC on a serial port. */
+/** KISS, 6PACK and SRP TNC on a serial port. */
 export interface TncSettings {
 	/** Serial port: "COM3", "/dev/ttyUSB0" */
 	port?: string;
@@ -801,13 +806,13 @@ export interface TncSettings {
 	persistence?: number;
 	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
 	slot_time?: number;
-	/** Hold of the transmitter after the data (KISS), 10 ms, 0..255, default 3 */
+	/** Hold of the transmitter after the data (KISS, SRP), 10 ms, 0..255, default 3 */
 	tx_tail?: number;
 	/** Send without waiting for a free channel, default false */
 	full_duplex?: boolean;
 	/**
 	 * Port of a multi-port KISS TNC, 0..15, default 0; for 6PACK the number of the TNC in its
-	 * ring, 0..6
+	 * ring, 0..6, for SRP the port of the ring
 	 */
 	kiss_port?: number;
 	/**
@@ -816,14 +821,14 @@ export interface TncSettings {
 	 */
 	kiss_checksum?: KissChecksum;
 	/**
-	 * Lines for the command mode of the TNC that switch it into KISS (KISS), `^` for control
-	 * characters, at most 32 with 256 characters each; none: it is in KISS already. This and
-	 * the next two are written only when set
+	 * Lines for the command mode of the TNC that switch it into KISS (KISS, SRP), `^` for control
+	 * characters, at most 32 with 256 characters each; none: it is in KISS already. For SRP
+	 * only when the ring does not answer. This and the next two are written only when set
 	 */
 	kiss_init?: string[];
-	/** Leave KISS when the device closes (KISS), default false */
+	/** Leave KISS when the device closes (KISS, SRP), default false */
 	kiss_leave?: boolean;
-	/** Lines for the command mode after that (KISS), as `kiss_init` */
+	/** Lines for the command mode after that (KISS, SRP), as `kiss_init` */
 	kiss_exit?: string[];
 	/** Send TX delay and the others to the TNC (KISS), default true */
 	send_params?: boolean;

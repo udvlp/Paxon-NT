@@ -49,8 +49,11 @@ pub const MAX_DEVICES: usize = 32;
 /// The name of the list view of the page.
 pub const LIST: &str = dev::DEVICE_LIST;
 
-/// The baud rates offered for KISS and 6PACK.
+/// The baud rates offered for KISS, 6PACK and SRP.
 const TNC_BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
+
+/// The baud rate of a new SRP device: a TNC2 takes no more without a change to its hardware.
+const SRP_BAUDRATE: u32 = 19200;
 
 /// The baud rates offered for hostmode.
 const HOSTMODE_BAUDRATES: [u32; 7] = [4800, 9600, 19200, 38400, 57600, 115200, 230400];
@@ -78,11 +81,12 @@ pub enum DeviceClass {
     Node,
     Pr430,
     Soundmodem,
+    Srp,
 }
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 12] = [
+    pub const ALL: [DeviceClass; 13] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -95,6 +99,7 @@ impl DeviceClass {
         DeviceClass::Flexnet,
         DeviceClass::Pr430,
         DeviceClass::Soundmodem,
+        DeviceClass::Srp,
     ];
 
     /// Whether the add dialog offers the kind for a core on `system` (as
@@ -126,6 +131,7 @@ impl DeviceClass {
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
             DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
+            DeviceKind::Srp(_) => DeviceClass::Srp,
         }
     }
 
@@ -144,6 +150,7 @@ impl DeviceClass {
             DeviceClass::Node => "PaxNet",
             DeviceClass::Pr430 => "PR430",
             DeviceClass::Soundmodem => "Soundmodem",
+            DeviceClass::Srp => "SRP",
         }
     }
 
@@ -162,6 +169,9 @@ impl DeviceClass {
             DeviceClass::Node => DeviceKind::Node(NodeSettings::default()),
             DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
             DeviceClass::Soundmodem => DeviceKind::Soundmodem(SoundmodemSettings::default()),
+            DeviceClass::Srp => {
+                DeviceKind::Srp(TncSettings { baudrate: SRP_BAUDRATE, ..TncSettings::default() })
+            }
         }
     }
 
@@ -170,6 +180,7 @@ impl DeviceClass {
         match self {
             DeviceClass::Kiss
             | DeviceClass::Sixpack
+            | DeviceClass::Srp
             | DeviceClass::Aatis
             | DeviceClass::Direwolf => tnc::FORM,
             DeviceClass::Agwpe => agwpe::FORM,
@@ -637,7 +648,7 @@ impl DevicePage {
     /// TNC's port unless it is inactive.
     fn applied_text(&self, e: &Entry) -> String {
         match &e.device.kind {
-            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => tnc_text(t),
+            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => tnc_text(t),
             DeviceKind::Aatis(t) => aatis_text(t),
             DeviceKind::Pr430(p) => pr430_text(p),
             DeviceKind::Direwolf(d) => direwolf_text(d),
@@ -723,10 +734,14 @@ impl DevicePage {
         self.update_menu(page);
     }
 
-    /// The core's port of the selected device if it can calibrate (6PACK, PR430) and runs.
+    /// The core's port of the selected device if it can calibrate (6PACK, SRP, PR430) and
+    /// runs.
     pub fn calibrating(&self, page: &Control) -> Option<PortId> {
         let e = self.entries.get(self.selected(page)?)?;
-        let can = matches!(e.device.kind, DeviceKind::Sixpack(_) | DeviceKind::Pr430(_));
+        let can = matches!(
+            e.device.kind,
+            DeviceKind::Sixpack(_) | DeviceKind::Srp(_) | DeviceKind::Pr430(_)
+        );
         e.port.filter(|_| e.started && can)
     }
 
@@ -1083,6 +1098,7 @@ impl DevicePage {
                 e.device.kind,
                 DeviceKind::Kiss(_)
                     | DeviceKind::Sixpack(_)
+                    | DeviceKind::Srp(_)
                     | DeviceKind::Pr430(_)
                     | DeviceKind::HostmodeSerial(_)
                     | DeviceKind::Soundmodem(_)
@@ -1307,7 +1323,10 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
     Some(match kind {
         DeviceKind::Axudp(a) => a,
         DeviceKind::Axip(a) => a,
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t,
+        DeviceKind::Kiss(t)
+        | DeviceKind::Sixpack(t)
+        | DeviceKind::Srp(t)
+        | DeviceKind::Aatis(t) => t,
         DeviceKind::Pr430(p) => p,
         DeviceKind::Direwolf(d) => d,
         DeviceKind::Agwpe(a) => a,
@@ -1324,7 +1343,10 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
         DeviceKind::Axip(a) => Some(a),
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(t),
+        DeviceKind::Kiss(t)
+        | DeviceKind::Sixpack(t)
+        | DeviceKind::Srp(t)
+        | DeviceKind::Aatis(t) => Some(t),
         DeviceKind::Pr430(p) => Some(p),
         DeviceKind::Direwolf(d) => Some(d),
         DeviceKind::Agwpe(a) => Some(a),
@@ -1390,6 +1412,10 @@ fn checksum_names() -> [&'static str; 3] {
 const KISS_TEMPLATES: [&str; 4] =
     ["TNC2 (TAPR)", "TNC2 (TheFirmware)", "Kenwood TH-D72, TM-D710", "Kenwood TH-D74, TH-D75"];
 
+/// The TNCs whose lines for the way to SRP the dialog knows. After "@K" the modems of SCS are in
+/// KISS and find SRP themselves (their manual); a TNC with TRKISS needs no lines.
+const SRP_TEMPLATES: [&str; 1] = ["SCS PTC-IIpro, DR-7800"];
+
 /// The rates on the air the templates of the radios offer.
 const KISS_AIR_RATES: [&str; 2] = ["1200", "9600"];
 
@@ -1434,14 +1460,19 @@ pub fn kiss_template_changed(dialog: &mut Control) {
 /// The lines of the template chosen in the TNC dialog go into it.
 pub fn fill_in_kiss_template(dialog: &mut Control) {
     let Some(template) = selected(dialog, tnc::TEMPLATE) else { return };
-    let band = selected(dialog, tnc::DATA_BAND).unwrap_or(0);
-    let fast = selected(dialog, tnc::AIR_RATE) == Some(1);
-    set_memo_lines(dialog, tnc::KISS_INIT, &kiss_template(template, band, fast));
+    let lines = if items(dialog, tnc::TEMPLATE) == SRP_TEMPLATES {
+        vec!["@K".into()]
+    } else {
+        let band = selected(dialog, tnc::DATA_BAND).unwrap_or(0);
+        let fast = selected(dialog, tnc::AIR_RATE) == Some(1);
+        kiss_template(template, band, fast)
+    };
+    set_memo_lines(dialog, tnc::KISS_INIT, &lines);
     set_checked(dialog, tnc::KISS_LEAVE, true);
     set_memo_lines(dialog, tnc::KISS_EXIT, &[]);
 }
 
-/// The page of the lines into KISS and out of it is for a KISS TNC on a serial port only.
+/// The page of the lines into KISS and out of it is for a KISS or SRP TNC on a serial port only.
 fn hide_kiss_page(form: &mut Control) {
     if let Some(Kind::TabPage(p)) = form.find_mut(tnc::KISS_PAGE).map(|c| &mut c.kind) {
         p.tab_visible = false;
@@ -1461,6 +1492,7 @@ impl DeviceDialog for TncSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
         let kiss = shown.class == DeviceClass::Kiss;
         let sixpack = shown.class == DeviceClass::Sixpack;
+        let srp = shown.class == DeviceClass::Srp;
         let aatis = shown.class == DeviceClass::Aatis;
         show_tnc_heading(form, shown);
         if aatis {
@@ -1489,20 +1521,27 @@ impl DeviceDialog for TncSettings {
         set_checked(form, tnc::FULL_DUPLEX, self.full_duplex);
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
-        // TX tail and sending the parameters are KISS only; the KISS port is the number of the
-        // TNC in the ring for 6PACK
-        for c in
-            [tnc::TX_TAIL_LABEL, tnc::TX_TAIL, tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM]
-        {
+        // TX tail is for KISS and SRP, sending the parameters or not and the checksum are KISS
+        // only; the KISS port is the number of the TNC in the ring for 6PACK, the port of the
+        // ring for SRP
+        for c in [tnc::TX_TAIL_LABEL, tnc::TX_TAIL] {
+            set_visible(form, c, kiss || srp);
+        }
+        for c in [tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM] {
             set_visible(form, c, kiss);
         }
         let checksum = KissChecksum::ALL.iter().position(|&c| c == self.kiss_checksum);
         set_items(form, tnc::CHECKSUM, &checksum_names(), checksum);
-        if kiss {
-            set_items(form, tnc::TEMPLATE, &KISS_TEMPLATES, Some(0));
-            set_items(form, tnc::DATA_BAND, &["A", "B"], Some(0));
-            set_items(form, tnc::AIR_RATE, &KISS_AIR_RATES, Some(0));
-            kiss_template_changed(form);
+        if kiss || srp {
+            if srp {
+                crate::forms::tnc_device::without_radio(form);
+                set_items(form, tnc::TEMPLATE, &SRP_TEMPLATES, Some(0));
+            } else {
+                set_items(form, tnc::TEMPLATE, &KISS_TEMPLATES, Some(0));
+                set_items(form, tnc::DATA_BAND, &["A", "B"], Some(0));
+                set_items(form, tnc::AIR_RATE, &KISS_AIR_RATES, Some(0));
+                kiss_template_changed(form);
+            }
             set_memo_lines(form, tnc::KISS_INIT, &self.kiss_init);
             set_checked(form, tnc::KISS_LEAVE, self.kiss_leave);
             set_memo_lines(form, tnc::KISS_EXIT, &self.kiss_exit);
@@ -1510,11 +1549,12 @@ impl DeviceDialog for TncSettings {
             hide_kiss_page(form);
         }
         for c in [tnc::KISS_PORT_LABEL, tnc::KISS_PORT] {
-            set_visible(form, c, kiss || sixpack);
+            set_visible(form, c, kiss || sixpack || srp);
         }
-        if sixpack {
+        if sixpack || srp {
             use i18n::form::tnc_device as t;
-            set_caption(form, tnc::KISS_PORT_LABEL, i18n::tr!(t::TNC_NUMBER_LABEL));
+            let label = if srp { t::RING_PORT_LABEL } else { t::TNC_NUMBER_LABEL };
+            set_caption(form, tnc::KISS_PORT_LABEL, i18n::tr!(label));
         }
         // the modem has no handshake lines
         set_visible(form, tnc::RTS_CTS, !aatis);
@@ -1555,7 +1595,7 @@ impl DeviceDialog for TncSettings {
         // (the high ports have none)
         self.kiss_checksum =
             checksum.copied().unwrap_or(self.kiss_checksum).for_port(self.kiss_port);
-        if class == DeviceClass::Kiss {
+        if matches!(class, DeviceClass::Kiss | DeviceClass::Srp) {
             self.kiss_init = memo_lines(dialog, tnc::KISS_INIT);
             self.kiss_leave = checked(dialog, tnc::KISS_LEAVE).unwrap_or(self.kiss_leave);
             self.kiss_exit = memo_lines(dialog, tnc::KISS_EXIT);
@@ -2026,7 +2066,10 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
         DeviceKind::Axip(a) => Some(&a.parameters),
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&t.parameters),
+        DeviceKind::Kiss(t)
+        | DeviceKind::Sixpack(t)
+        | DeviceKind::Srp(t)
+        | DeviceKind::Aatis(t) => Some(&t.parameters),
         DeviceKind::Pr430(p) => Some(&p.parameters),
         DeviceKind::Direwolf(d) => Some(&d.parameters),
         DeviceKind::Agwpe(a) => Some(&a.parameters),
@@ -2195,6 +2238,7 @@ mod device_class_tests {
             "PC/FlexNet",
             "PR430",
             "Soundmodem",
+            "SRP",
         ];
         assert_eq!(names, all);
         // FlexNet exists on Windows only
@@ -2214,8 +2258,9 @@ mod device_class_tests {
             assert_eq!(DeviceClass::of(&c.new_device()), c);
             assert!(crate::forms::by_name(c.form()).is_some(), "{c:?}: no form {}", c.form());
         }
-        // KISS, 6PACK, AATiS and Direwolf share a dialog, the others have their own
+        // KISS, 6PACK, SRP, AATiS and Direwolf share a dialog, the others have their own
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Sixpack.form());
+        assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Srp.form());
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Aatis.form());
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =

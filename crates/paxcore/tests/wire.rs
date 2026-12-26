@@ -476,6 +476,16 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(7),
+            device: config::DeviceKind::Srp(config::TncSettings {
+                port: "COM3".into(),
+                baudrate: 19200,
+                kiss_port: 1,
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(5),
             device: config::DeviceKind::Node(config::NodeSettings {
                 call: "DB0ABC".into(),

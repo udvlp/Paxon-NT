@@ -37,10 +37,14 @@ pub fn fits(checksum: KissChecksum, data: &[u8]) -> bool {
     }
 }
 
-/// The CRC-16 of SMACK (polynomial 0xA001, reflected, from 0). Sent low byte first; over data
-/// and CRC it gives 0.
+/// The CRC-16 of SMACK, from 0. Sent low byte first; over data and CRC it gives 0.
 pub fn smack_crc(data: &[u8]) -> u16 {
-    data.iter().fold(0, |crc: u16, &b| {
+    crc16(0, data)
+}
+
+/// The CRC-16 with the polynomial 0xA001, reflected, going on from `start`.
+pub fn crc16(start: u16, data: &[u8]) -> u16 {
+    data.iter().fold(start, |crc, &b| {
         (0..8).fold(crc ^ u16::from(b), |c, _| if c & 1 != 0 { c >> 1 ^ 0xA001 } else { c >> 1 })
     })
 }

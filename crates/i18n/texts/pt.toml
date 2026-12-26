@@ -552,6 +552,7 @@ default-quit-text = "<Paxon>: Até logo...\r"
 [tnc]
 tnc-no-port = "Nenhuma porta indicada"
 tnc-no-answer = "O TNC não responde"
+not-in-ring = "Não há porta {0} no anel (número de portas: {1})"
 
 [aprs]
 position = "Posição"
@@ -1376,6 +1377,7 @@ tcp-port-label = "Porta T&CP"
 persist-label = "&Persistência"
 kiss-port-label = "P&orta KISS"
 tnc-number-label = "&Número do TNC"
+ring-port-label = "P&orta do anel"
 checksum-label = "Soma de &verificação KISS"
 checksum-none = "nenhuma"
 kiss-page = "Modo KISS"

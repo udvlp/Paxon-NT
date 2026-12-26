@@ -258,7 +258,7 @@ fn kinds_on(system: &str) -> Vec<String> {
     [
         &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
         flexnet,
-        &["PR430", "Soundmodem"],
+        &["PR430", "Soundmodem", "SRP"],
     ]
     .concat()
     .into_iter()
@@ -752,6 +752,49 @@ fn sixpack_tnc_number() {
     d.apply(&mut dialog, &mut config);
     let config::DeviceKind::Sixpack(t) = &config.devices[0].kind else { panic!("6PACK") };
     assert_eq!(t.kiss_port, 6);
+}
+
+/// An SRP device has the port of its ring where KISS has its port, 0..15, and a TX tail; its
+/// parameters always go to the TNC.
+#[test]
+fn srp_ring_port() {
+    use crate::forms::tnc_device::id as tnc_id;
+    use widgets::widget::Kind;
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let tnc = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    config.devices = vec![config::Device::new(config::DeviceKind::Srp(tnc))];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    let visible = |name: &str| props.find(name).unwrap().visible;
+    assert!(visible(tnc_id::KISS_PORT) && visible(tnc_id::KISS_PORT_LABEL));
+    assert!(visible(tnc_id::TX_TAIL) && visible(tnc_id::RTS_CTS));
+    assert!(!visible(tnc_id::SEND_PARAMS) && !visible(tnc_id::CHECKSUM));
+    let label = props.find(tnc_id::KISS_PORT_LABEL).unwrap().caption();
+    assert_eq!(label, i18n::tr!(i18n::form::tnc_device::RING_PORT_LABEL));
+    if let Some(out) = std::env::var_os("PAXON_TEST_PNG") {
+        let out = std::path::Path::new(&out);
+        props.render(&fonts).save_png(out.join("srp.png")).unwrap();
+        let mut page = props.clone();
+        if let Some(Kind::Tabs(t)) = page.find_mut(tnc_id::PAGES).map(|c| &mut c.kind) {
+            t.active_page = tnc_id::KISS_PAGE.into();
+        }
+        page.render(&fonts).save_png(out.join("srp-lines.png")).unwrap();
+    }
+    // the lines that switch the ring on: a template without the data band and rate of a radio
+    assert!(matches!(&props.find(tnc_id::KISS_PAGE).unwrap().kind,
+        Kind::TabPage(p) if p.tab_visible));
+    assert!(!props.find(tnc_id::DATA_BAND).unwrap().visible);
+    d.modal_event(&mut props, &Event::Click(tnc_id::FILL_IN.into()));
+    crate::controls::set_text(&mut props, tnc_id::KISS_PORT, "99");
+    crate::controls::set_text(&mut props, tnc_id::TX_TAIL, "7");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    d.apply(&mut dialog, &mut config);
+    let config::DeviceKind::Srp(t) = &config.devices[0].kind else { panic!("SRP") };
+    assert_eq!((t.kiss_port, t.tx_tail), (15, 7));
+    assert!(t.kiss_init == ["@K"] && t.kiss_leave && t.kiss_exit.is_empty());
 }
 
 /// The checksum of a KISS TNC is chosen in its dialog; a port its mark leaves no room for has

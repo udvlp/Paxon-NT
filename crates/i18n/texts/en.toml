@@ -546,6 +546,7 @@ default-quit-text = "<Paxon>: Bye...\r"
 [tnc]
 tnc-no-port = "No serial port entered"
 tnc-no-answer = "TNC not responding"
+not-in-ring = "No port {0} in the ring (number of ports: {1})"
 
 [aprs]
 course = "Course {}°"
@@ -1339,6 +1340,7 @@ tcp-port-label = "T&CP port"
 persist-label = "&Persistence"
 kiss-port-label = "KISS p&ort"
 tnc-number-label = "TNC &number"
+ring-port-label = "Ring p&ort"
 checksum-label = "KISS chec&ksum"
 checksum-none = "none"
 kiss-page = "KISS mode"

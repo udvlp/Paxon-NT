@@ -533,6 +533,7 @@ default-quit-text = "<Paxon>: Tot ziens...\r"
 [tnc]
 tnc-no-port = "Geen poort ingevuld"
 tnc-no-answer = "TNC antwoordt niet"
+not-in-ring = "Geen poort {0} in de ring (aantal poorten: {1})"
 
 [aprs]
 position = "Positie"
@@ -1319,6 +1320,7 @@ tcp-port-label = "TCP-p&oort"
 persist-label = "P&ersistentie"
 kiss-port-label = "KISS-p&oort"
 tnc-number-label = "TNC-&nummer"
+ring-port-label = "Ringp&oort"
 checksum-label = "KISS-c&hecksum"
 checksum-none = "geen"
 kiss-page = "KISS-modus"

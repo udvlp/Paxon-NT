@@ -99,6 +99,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         })),
         DeviceKind::Kiss(t) => Some(DeviceSpec::Tnc(TncKind::Kiss, Box::new(tnc(t)))),
         DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, Box::new(tnc(t)))),
+        DeviceKind::Srp(t) => Some(DeviceSpec::Tnc(TncKind::Srp, Box::new(tnc(t)))),
         DeviceKind::Aatis(t) => Some(DeviceSpec::Tnc(TncKind::Aatis, Box::new(tnc(t)))),
         DeviceKind::Pr430(p) => {
             let radio = devices::pr430::Radio {
@@ -214,15 +215,17 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
 }
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
-/// (AXUDP, AXIP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, Direwolf and the
-/// AATiS satellite modes: measured). None for devices without them.
+/// (AXUDP, AXIP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, SRP, Direwolf and
+/// the AATiS satellite modes: measured). None for devices without them.
 pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
     use ax25::AirTime;
     use devices::pr430::Mode;
     let (text, air) = match kind {
         DeviceKind::Axudp(a) => (&a.parameters, AirTime::Off),
         DeviceKind::Axip(a) => (&a.parameters, AirTime::Off),
-        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => (&t.parameters, AirTime::Learn),
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => {
+            (&t.parameters, AirTime::Learn)
+        }
         DeviceKind::Aatis(t) => (
             &t.parameters,
             match t.baudrate {

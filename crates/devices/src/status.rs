@@ -59,15 +59,18 @@ pub enum Detail {
     SoundNotFound(String),
     /// The byte stream to the TNC has failed.
     Stream(StreamFault),
-    /// 6PACK: the TNC on `port` does not answer.
+    /// 6PACK, SRP: the TNC on `port` does not answer.
     TncNoAnswer { port: String },
+    /// SRP: the ring on the serial port `port` has `ports` ports (numbered from 0), so none
+    /// with the number `ring_port`.
+    NotInRing { port: String, ring_port: u8, ports: u8 },
     /// Hostmode: a resync step.
     Resync(ResyncStep),
     /// Hostmode: the TNC is in hostmode, the init commands go out.
     SendingInit,
     /// Hostmode, ready again: the resyncs so far.
     ErrorCount(u32),
-    /// A serial device (hostmode, KISS, 6PACK): the port has gone, takes nothing or cannot be
+    /// A serial device (hostmode, KISS, 6PACK, SRP): the port has gone, takes nothing or cannot be
     /// opened (the cause) and is opened again shortly.
     Reopening(Box<Detail>),
     /// FlexNet: a step of the start.
@@ -321,6 +324,9 @@ impl fmt::Display for Detail {
             Detail::SoundNotFound(d) => write!(f, "sound device {d} not found"),
             Detail::Stream(s) => s.fmt(f),
             Detail::TncNoAnswer { port } => write!(f, "{port} - TNC does not answer"),
+            Detail::NotInRing { port, ring_port, ports } => {
+                write!(f, "{port} - no port {ring_port} in the ring (ports: {ports})")
+            }
             Detail::Resync(s) => match s {
                 ResyncStep::Start => f.write_str("Resync: start"),
                 ResyncStep::Byte(n) => write!(f, "Resync: {n}"),

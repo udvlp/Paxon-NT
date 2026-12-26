@@ -143,6 +143,19 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   des Geräts wieder heraus; Vorlagen tragen die Zeilen für einen TNC2 (TAPR oder TheFirmware)
   und die TNCs in Kenwood TH-D72, TM-D710, TH-D74 und TH-D75 mit Datenband und 1200 oder
   9600 Bit/s ein (mit den Funkgeräten bisher ungetestet)
+* **SRP** (neu: noch mit keinem echten TNC erprobt), das Serial Ring Protocol von DL1GJI, dessen
+  Master bei (X)NET SRPM heißt: mehrere TNCs im Ring an einer seriellen Schnittstelle, bis zu 16
+  Funkports, jeder Rahmen mit Prüfsumme. Es läuft auf einem TNC2 und einem TNC3 mit der Software
+  TRKISS. Die TNCs nummerieren ihre Ports selbst, in der Reihenfolge, in der sie im Ring
+  aufeinander folgen; für jeden Port legt man ein Gerät mit seiner Nummer (ab 0) an, alle an derselben
+  seriellen Schnittstelle. Layer 2 läuft in Paxon NT, den Kanalzugriff machen die TNCs. Der Status
+  nennt die Version des TNC und die Baudrate seines Modems, sobald der TNC sie meldet, und sagt,
+  wenn der Ring nicht antwortet oder den Port nicht hat; das Kontextmenü der Geräteliste
+  kalibriert. Ein TNC, der erst eingeschaltet werden muss, etwa SCS PTC-IIpro und DR-7800 (Befehl
+  `@K`), bekommt Zeilen für seinen Befehlsmodus, solange der Ring nicht antwortet: Seite
+  „KISS-Modus“ der Einstellungen wie bei KISS, bei einem Port des Rings; ob KISS am Ende verlassen
+  wird, bestimmt das Gerät, das zuletzt schließt. Ein Core auf einem anderen Rechner braucht
+  ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
 * **AATiS-Modems** AS296 und AS607 am USB (9600 und 4800 Baud FSK, 1200 Baud AFSK und die
   beiden Satellitenbetriebsarten 9600/1200 und 1200/9600), ohne Treiber: Paxon NT spricht sie
   als USB-HID-Geräte an, stellt Betriebsart und TXDELAY ein und übernimmt Layer 2 und den
@@ -178,7 +191,7 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
 * **PaxNet** (neu), ein Knoten (Digipeater) im Core,
   eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
-  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, AGWPE, Direwolf,
+  hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, SRP, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
   weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
   Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
@@ -291,7 +304,7 @@ die du entscheidest: der Suche nach neuen Versionen.
 * Linux: ALSA für Klang; Dateidialoge über xdg-desktop-portal oder zenity; `pkexec` (polkit), um
   neue Versionen der .deb-, .rpm- und Arch-Pakete aus dem Fenster zu installieren
 * Je nach eingestelltem Gerät: FlexNet (`flxapi32.dll`, Windows), ein serieller TNC im
-  Hostmode, KISS oder 6PACK, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
+  Hostmode, KISS, 6PACK oder SRP, ein AATiS-USB-Modem, ein PR430, Direwolf, ein
   AGWPE-Server, eine AXUDP- oder AXIP-Gegenstation oder eine Soundkarte mit
   Funkgeräte-Interface
 * Für AXIP das Recht, Raw-Sockets zu öffnen. Ohne dieses Recht sagt das Gerät es in seinem
@@ -504,7 +517,7 @@ Proxy ergänzt TLS (`wss://`). Das Relay gehört nicht zu den Paketen des Progra
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
 | `crates/convers` | Der Convers von PaxNet: Benutzer, Kanäle und das Protokoll zwischen den Servern (reine Logik, ohne I/O) |
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
-| `crates/devices` | AXUDP, AXIP, KISS- und 6PACK-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS-, 6PACK- und SRP-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-Bit-Hilfsprogramm, das `flxapi32.dll` lädt |

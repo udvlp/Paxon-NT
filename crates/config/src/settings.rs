@@ -663,6 +663,9 @@ pub enum DeviceKind {
     Soundmodem(SoundmodemSettings),
     /// AX.25 straight over IP (protocol 93); Paxon runs AX.25
     Axip(AxipSettings),
+    /// A port of a ring of TNCs with the Serial Ring Protocol, `kiss_port`, on a serial port
+    /// (sending the parameters unused); Paxon runs AX.25
+    Srp(TncSettings),
     /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
     /// port for the program: its operator connects to and through the node over it. Paxon can
     /// run only one
@@ -678,7 +681,9 @@ impl DeviceKind {
     pub fn tx_delay_mut(&mut self) -> Option<&mut u32> {
         match self {
             DeviceKind::Kiss(t) => t.send_params.then_some(&mut t.tx_delay),
-            DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => Some(&mut t.tx_delay),
+            DeviceKind::Sixpack(t) | DeviceKind::Srp(t) | DeviceKind::Aatis(t) => {
+                Some(&mut t.tx_delay)
+            }
             DeviceKind::Direwolf(d) => d.send_params.then_some(&mut d.tx_delay),
             DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
             DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
@@ -694,7 +699,7 @@ impl DeviceKind {
     /// Values out of range set to the nearest that is in range, or to the default.
     pub fn normalize(&mut self) {
         match self {
-            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) => {
+            DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => {
                 t.baudrate = t.baudrate.clamp(50, 4_000_000);
                 t.tx_delay = t.tx_delay.min(255);
                 t.persistence = t.persistence.min(255);
@@ -844,7 +849,7 @@ impl Default for Pr430Settings {
     }
 }
 
-/// KISS and 6PACK TNC on a serial port.
+/// KISS, 6PACK and SRP TNC on a serial port.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct TncSettings {
@@ -860,26 +865,26 @@ pub struct TncSettings {
     pub persistence: u32,
     /// Wait between checks of the channel, 10 ms, 0..255, default 10
     pub slot_time: u32,
-    /// Hold of the transmitter after the data (KISS), 10 ms, 0..255, default 3
+    /// Hold of the transmitter after the data (KISS, SRP), 10 ms, 0..255, default 3
     pub tx_tail: u32,
     /// Send without waiting for a free channel, default false
     pub full_duplex: bool,
     /// Port of a multi-port KISS TNC, 0..15, default 0; for 6PACK the number of the TNC in its
-    /// ring, 0..6
+    /// ring, 0..6, for SRP the port of the ring
     pub kiss_port: u32,
     /// Checksum of the data frames between computer and TNC (KISS), default none; SMACK leaves
     /// the KISS ports 0..7, RMNC port 0; written only when set
     #[serde(skip_serializing_if = "KissChecksum::is_none")]
     pub kiss_checksum: KissChecksum,
-    /// Lines for the command mode of the TNC that switch it into KISS (KISS), `^` for control
-    /// characters, at most 32 with 256 characters each; none: it is in KISS already. This and
-    /// the next two are written only when set
+    /// Lines for the command mode of the TNC that switch it into KISS (KISS, SRP), `^` for control
+    /// characters, at most 32 with 256 characters each; none: it is in KISS already. For SRP
+    /// only when the ring does not answer. This and the next two are written only when set
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kiss_init: Vec<String>,
-    /// Leave KISS when the device closes (KISS), default false
+    /// Leave KISS when the device closes (KISS, SRP), default false
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub kiss_leave: bool,
-    /// Lines for the command mode after that (KISS), as `kiss_init`
+    /// Lines for the command mode after that (KISS, SRP), as `kiss_init`
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub kiss_exit: Vec<String>,
     /// Send TX delay and the others to the TNC (KISS), default true

@@ -44,8 +44,8 @@ fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
     out
 }
 
-/// The TNC dialog as the program shows it for an AATiS modem and a 6PACK TNC, where it
-/// changes captions and hides controls (`device_page.rs`, `TncSettings::show`).
+/// The TNC dialog as the program shows it for an AATiS modem, a 6PACK and an SRP TNC, where
+/// it changes captions and hides controls (`device_page.rs`, `TncSettings::show`).
 fn tnc_variants(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
     use i18n::form::tnc_device as t;
     use paxon::controls::set_caption;
@@ -74,7 +74,16 @@ fn tnc_variants(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
     let mut sixpack = tnc_device::build(lang, fonts);
     set_caption(&mut sixpack, tnc::KISS_PORT_LABEL, t::TNC_NUMBER_LABEL.text_in(lang));
     remove(&mut sixpack, &kiss_only);
-    vec![(format!("{} (AATiS)", tnc::FORM), aatis), (format!("{} (6PACK)", tnc::FORM), sixpack)]
+    let mut srp = tnc_device::build(lang, fonts);
+    set_caption(&mut srp, tnc::KISS_PORT_LABEL, t::RING_PORT_LABEL.text_in(lang));
+    tnc_device::without_radio(&mut srp);
+    remove(&mut srp, &[tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM]);
+    remove(&mut srp, &[tnc::DATA_BAND_LABEL, tnc::DATA_BAND, tnc::AIR_RATE_LABEL, tnc::AIR_RATE]);
+    vec![
+        (format!("{} (AATiS)", tnc::FORM), aatis),
+        (format!("{} (6PACK)", tnc::FORM), sixpack),
+        (format!("{} (SRP)", tnc::FORM), srp),
+    ]
 }
 
 /// Runs `f` with the forms of each language.

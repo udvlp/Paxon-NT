@@ -1014,6 +1014,20 @@ fn agwpe_device_in_the_file() {
 }
 
 #[test]
+fn srp_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"srp\"\nport = \"COM3\"\nkiss_port = 99\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let DeviceKind::Srp(t) = &kind else { panic!("{:?}", c.devices) };
+    assert_eq!((t.port.as_str(), t.kiss_port), ("COM3", 15));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let file = c2.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&file).unwrap().devices, c2.devices);
+}
+
+#[test]
 fn axip_device_in_the_file() {
     let text = "version = 1\n[[devices]]\ntype = \"axip\"\nhost = \" db0xyz.de \"\n\
         keepalive = 9999\n[[devices]]\ntype = \"axip\"\n";

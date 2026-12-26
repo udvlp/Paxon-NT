@@ -132,6 +132,18 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   it falls back into it, and out of KISS when the device closes; templates fill in the lines for
   a TNC2 (TAPR or TheFirmware) and for the TNCs in the Kenwood TH-D72, TM-D710, TH-D74 and
   TH-D75 with data band and 1200 or 9600 bit/s (untested with the radios so far)
+* **SRP** (new: not yet tried with a real TNC), the Serial Ring Protocol of DL1GJI, whose master
+  (X)NET calls SRPM: several TNCs in a ring on one serial port, up to 16 radio ports, each frame
+  with a checksum. It runs on a TNC2 and a TNC3 with the software TRKISS. The TNCs number their
+  ports themselves, in the order in which they follow each other in the ring; add one device per
+  port with its number (from 0), all on the same serial port. Layer 2 runs in Paxon NT, the TNCs do the
+  channel access. The status names the TNC's version and the baud rate of its modem once the TNC
+  reports them, and says when the ring does not answer or has no such port; the context menu of the
+  device list calibrates. A TNC that has to be switched on first, such as the SCS PTC-IIpro and
+  DR-7800 (command `@K`), gets lines for its command mode while the ring does not answer: the page
+  KISS mode of the settings, as with KISS, for one port of the ring; leaving KISS at the end is up
+  to the device that closes last. A core on another computer needs a version that knows the device
+  as well, and an older window does not show it.
 * **AATiS modems** AS296 and AS607 on the USB (9600 and 4800 baud FSK, 1200 baud AFSK, and
   the two satellite modes 9600/1200 and 1200/9600), without a driver: Paxon NT talks to them as
   USB HID devices, sets mode and TXDELAY, and does layer 2 and the channel access
@@ -163,7 +175,7 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   that knows the device as well, and an older window does not show it.
 * **PaxNet** (new), a node (digipeater) in the core, set up with
   Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one
-  radio channel to another (AXUDP, AXIP, KISS, 6PACK, AGWPE, Direwolf, soundmodem and the like, not
+  radio channel to another (AXUDP, AXIP, KISS, 6PACK, SRP, AGWPE, Direwolf, soundmodem and the like, not
   hostmode and FlexNet); at its prompt they connect onwards and ask for the stations heard, the
   users and your texts. Beacons and a list of blocked stations belong to it. With other nodes it
   speaks FlexNet (link times, destinations, search for the way, header compression) and NET/ROM
@@ -266,7 +278,7 @@ choose: the check for new versions.
 * Linux: ALSA for sound; file dialogs through xdg-desktop-portal or zenity; `pkexec` (polkit) to
   install new versions of the .deb, .rpm and Arch packages from the window
 * Depending on the configured device: FlexNet (`flxapi32.dll`, Windows), a serial TNC in
-  hostmode, KISS or 6PACK, an AATiS USB modem, a PR430, Direwolf, an AGWPE server, an
+  hostmode, KISS, 6PACK or SRP, an AATiS USB modem, a PR430, Direwolf, an AGWPE server, an
   AXUDP or AXIP remote station, or a sound card with a radio interface
 * For AXIP the right to open raw sockets. Without it the device says so in its status, and
   everything else runs on:
@@ -467,7 +479,7 @@ reverse proxy with TLS: the relay itself speaks plain WebSockets on loopback, th
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
 | `crates/convers` | The convers of PaxNet: users, channels and the protocol between servers (pure logic, no I/O) |
 | `crates/node` | PaxNet, the node: connects through it, its prompt, beacons, FlexNet and NET/ROM (pure logic, no I/O) |
-| `crates/devices` | AXUDP, AXIP, KISS and 6PACK TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS, 6PACK and SRP TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |
 | `crates/flexnet-helper` | `paxon-flexnet`: 32-bit helper that loads `flxapi32.dll` |

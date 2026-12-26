@@ -549,6 +549,7 @@ default-quit-text = "<Paxon>: Hasta luego...\r"
 [tnc]
 tnc-no-port = "No se ha indicado ningún puerto"
 tnc-no-answer = "El TNC no responde"
+not-in-ring = "No hay puerto {0} en el anillo (número de puertos: {1})"
 
 [aprs]
 position = "Posición"
@@ -1369,6 +1370,7 @@ tcp-port-label = "Puerto T&CP"
 persist-label = "&Persistencia"
 kiss-port-label = "Puert&o KISS"
 tnc-number-label = "&Número de TNC"
+ring-port-label = "Puert&o del anillo"
 checksum-label = "S&uma de verificación KISS"
 checksum-none = "ninguna"
 kiss-page = "Modo KISS"

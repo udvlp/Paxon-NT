@@ -160,7 +160,7 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
 - `paxcore` – Paxon without UI: ports, connections, channels, text streams. Runs in its own
   thread (`CoreHandle::spawn`); the UI sends `Command`s and receives `Event`s, a waker
   (winit `EventLoopProxy`) wakes the event loop. Two port kinds: frame ports (AXUDP, AXIP, KISS,
-  6PACK, AGWPE; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs,
+  6PACK, SRP, AGWPE; layer 2 is the `ax25` engine inside the core) and link ports (hostmode TNCs,
   FlexNet; layer 2 in the device), besides them the port of the node (below). `Command::AddPort` names the device as the settings describe it
   (`config::DeviceKind`); the core has it built by a `DeviceFactory` (`paxon_engine::ports::Devices`,
   in tests `TestDevices`). Transfers, remote commands, passwords and the station database
@@ -234,13 +234,15 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `Carrier::Ip`, all devices on one raw socket and told apart by the partner's address alone; the
   raw socket needs an administrator on Windows, `CAP_NET_RAW` on Linux, root on macOS, and no
   service has it by default: `Detail::RawSocketDenied`, opt-in comment in the systemd unit; its
-  test with a real raw socket is ignored), KISS, 6PACK, AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
+  test with a real raw socket is ignored), KISS, 6PACK, SRP (`srp`: the ring of TNCs that (X)NET
+  drives as SRPM, a device per port on one serial line, one of them asks for the state; its
+  frames are those recorded from (X)NET, untested with a real TNC so far), AATiS USB modems (HID via `hidapi`), Direwolf (KISS over
   TCP), AGWPE (`agwpe`: a TNC kind over TCP that exchanges raw frames only, layer 2 stays in the
   core; untested with a real server so far), the soundmodem (`soundmodem`: a TNC kind
   whose link is the sound card, samples as 16-bit LE bytes; PTT in `ptt`: RTS/DTR, CM108
   GPIO, Icom's CI-V in `civ`, each interface opened once for all modems that key over it; `air`:
   soundmodems on one transceiver share the DCD and take turns sending), hostmode, FlexNet.
-  Protocol logic is sans-I/O (`fcs`, `axudp`, `axip`, `kiss`, `sixpack`, `aatis`, `agwpe`); I/O runs in
+  Protocol logic is sans-I/O (`fcs`, `axudp`, `axip`, `kiss`, `sixpack`, `srp`, `aatis`, `agwpe`); I/O runs in
   per-device threads talking via channels (`DeviceEvent`).
 - `soundmodem` – AFSK 300/1200 and G3RUH 9600 modulator and demodulator with HDLC, FX.25 and
   IL2P (`rs`: Reed-Solomon; FX.25 and IL2P checked against the vectors of their published

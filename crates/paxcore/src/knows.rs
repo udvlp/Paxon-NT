@@ -15,7 +15,7 @@ use crate::{Command, Event};
 pub type Knows = HashSet<String>;
 
 /// The kinds of device added after the protocol version, as a `Hello` names them.
-pub const DEVICES: &[&str] = &["device-agwpe", "device-node", "device-axip"];
+pub const DEVICES: &[&str] = &["device-agwpe", "device-node", "device-axip", "device-srp"];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
 /// KISS and out of it), as the `Hello` of a window names them: one that does not know them
@@ -59,6 +59,7 @@ pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
         config::DeviceKind::Agwpe(_) => Some(DEVICES[0]),
         config::DeviceKind::Node(_) => Some(DEVICES[1]),
         config::DeviceKind::Axip(_) => Some(DEVICES[2]),
+        config::DeviceKind::Srp(_) => Some(DEVICES[3]),
         _ => None,
     }
 }
@@ -265,8 +266,8 @@ mod tests {
         assert_eq!(knows(&beyond), vec!["New".to_string()]);
     }
 
-    /// An AGWPE device, the node and an AXIP device go only to a core that knows them, the kinds
-    /// of the version to all.
+    /// An AGWPE device, the node, an AXIP and an SRP device go only to a core that knows them,
+    /// the kinds of the version to all.
     #[test]
     fn a_device_beyond_the_version_goes_only_to_who_knows_it() {
         let add = |device| Command::AddPort { port: crate::PortId(0), device, saved: Vec::new() };
@@ -278,6 +279,9 @@ mod tests {
         let axip = add(config::DeviceKind::Axip(Default::default()));
         let before = ["device-agwpe".to_string(), "device-node".to_string()].into();
         assert!(!axip.known_by(&before) && axip.known_by(&some));
+        let srp = add(config::DeviceKind::Srp(Default::default()));
+        let before = DEVICES[..3].iter().map(|d| d.to_string()).collect();
+        assert!(!srp.known_by(&before) && srp.known_by(&some));
         assert!(add(config::DeviceKind::Flexnet).known_by(&Knows::new()));
     }
 

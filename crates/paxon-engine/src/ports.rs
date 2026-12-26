@@ -21,7 +21,7 @@ use paxcore::{
 use crate::specs::{self, DeviceSpec};
 
 /// How long `open` waits for the device to report that it is open. A device still starting
-/// after that (a name lookup, a 6PACK TNC that does not answer yet) goes on in the background.
+/// after that (a name lookup, a 6PACK or SRP TNC that does not answer yet) goes on in the background.
 const OPEN_WAIT: Duration = Duration::from_secs(2);
 
 /// The devices of the settings as the core builds them for its ports: frame ports with the
@@ -122,6 +122,9 @@ pub fn detail_text(detail: &Detail) -> String {
             },
         },
         Detail::TncNoAnswer { port } => format!("{port} - {}", tr!(i18n::tnc::TNC_NO_ANSWER)),
+        Detail::NotInRing { port, ring_port, ports } => {
+            format!("{port} - {}", tr!(i18n::tnc::NOT_IN_RING, *ring_port, *ports))
+        }
         Detail::Resync(step) => {
             use i18n::hostmode as H;
             let step = match step {

@@ -11,7 +11,7 @@ use crate::{Detail, DeviceStatus, KissChecksum};
 pub mod checksum;
 pub mod mode;
 
-use mode::{PromptWatch, Steps};
+use mode::{Answer, PromptWatch, Steps};
 
 pub const FEND: u8 = 0xC0;
 pub const FESC: u8 = 0xDB;
@@ -58,7 +58,7 @@ pub fn encode_data(port: u8, checksum: KissChecksum, frame: &[u8]) -> Vec<u8> {
 }
 
 /// The type byte `kind` and `data`, escaped, between two FEND.
-fn escape(kind: u8, data: &[u8]) -> Vec<u8> {
+pub(crate) fn escape(kind: u8, data: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(2 * data.len() + 4);
     out.push(FEND);
     for &b in std::iter::once(&kind).chain(data) {
@@ -84,6 +84,41 @@ pub fn init_sequence(p: &TncParams) -> Vec<u8> {
     out
 }
 
+/// Takes the bytes from the TNC apart at the FEND and resolves the escapes.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Deframer {
+    frame: Vec<u8>,
+    escape: bool,
+    overflow: bool,
+}
+
+impl Deframer {
+    /// Feeds a byte. A FEND gives what stands before it, unless that is nothing or longer than
+    /// [`MAX_FRAME`].
+    pub(crate) fn input(&mut self, b: u8) -> Option<Vec<u8>> {
+        if b == FEND {
+            let whole = std::mem::take(self);
+            return (!whole.overflow && !whole.frame.is_empty()).then_some(whole.frame);
+        }
+        if b == FESC {
+            self.escape = true;
+            return None;
+        }
+        let c = match b {
+            TFEND if self.escape => FEND,
+            TFESC if self.escape => FESC,
+            _ => b,
+        };
+        self.escape = false;
+        if self.frame.len() <= MAX_FRAME {
+            self.frame.push(c);
+        } else {
+            self.overflow = true;
+        }
+        None
+    }
+}
+
 /// Takes the bytes from the TNC apart: data frames of one port.
 #[derive(Debug, Clone, Default)]
 pub struct Decoder {
@@ -91,9 +126,7 @@ pub struct Decoder {
     checksum: KissChecksum,
     /// Frames of our port whose checksum did not fit.
     damaged: u64,
-    frame: Vec<u8>,
-    escape: bool,
-    overflow: bool,
+    deframer: Deframer,
 }
 
 impl Decoder {
@@ -113,23 +146,23 @@ impl Decoder {
         self.damaged
     }
 
-    /// The frame that has come, if it is one of our port: its command and what follows the
-    /// type byte.
-    fn whole(&mut self) -> Option<(u8, &[u8])> {
-        if self.overflow || self.frame.len() < 2 {
+    /// The frame `frame` that has come, if it is one of our port: its command and what follows
+    /// the type byte.
+    fn whole<'a>(&mut self, frame: &'a [u8]) -> Option<(u8, &'a [u8])> {
+        if frame.len() < 2 {
             return None;
         }
-        let kind = self.frame[0];
+        let kind = frame[0];
         let mark = checksum::mark(self.checksum);
         // only data frames carry a checksum
         if mark != 0 && kind == self.port << 4 | mark {
-            if !checksum::fits(self.checksum, &self.frame) {
+            if !checksum::fits(self.checksum, frame) {
                 self.damaged += 1;
                 return None;
             }
-            return Some((CMD_DATA, &self.frame[1..self.frame.len() - 2]));
+            return Some((CMD_DATA, &frame[1..frame.len() - 2]));
         }
-        (kind >> 4 == self.port).then(|| (kind & 0x0F, &self.frame[1..]))
+        (kind >> 4 == self.port).then(|| (kind & 0x0F, &frame[1..]))
     }
 
     /// Feeds bytes; the data frames of our port (without the type byte) go to `frames`.
@@ -146,30 +179,10 @@ impl Decoder {
     /// of the type byte) and without the type byte.
     pub fn input_all(&mut self, data: &[u8], mut frames: impl FnMut(u8, Vec<u8>)) {
         for &b in data {
-            if b == FEND {
-                if let Some((command, f)) = self.whole() {
-                    frames(command, f.to_vec());
-                }
-                self.frame.clear();
-                self.escape = false;
-                self.overflow = false;
-            } else if b == FESC {
-                self.escape = true;
-            } else {
-                let mut c = b;
-                if self.escape {
-                    c = match b {
-                        TFEND => FEND,
-                        TFESC => FESC,
-                        _ => b,
-                    };
-                    self.escape = false;
-                }
-                if self.frame.len() <= MAX_FRAME {
-                    self.frame.push(c);
-                } else {
-                    self.overflow = true;
-                }
+            if let Some(frame) = self.deframer.input(b)
+                && let Some((command, f)) = self.whole(&frame)
+            {
+                frames(command, f.to_vec());
             }
         }
     }
@@ -198,7 +211,7 @@ pub struct Kiss {
     switched: Option<Instant>,
     prompt: PromptWatch,
     /// What the TNC has answered to the lines, for the log.
-    answer: Vec<u8>,
+    answer: Answer,
     /// Frames that wait until the TNC is in KISS again.
     held: Vec<Vec<u8>>,
     /// When what was sent is off the air (estimated).
@@ -218,11 +231,9 @@ enum Phase {
 
 /// A TNC that falls back into its command mode is switched into KISS again after this long at
 /// the earliest: one that does not know the lines is not written to for ever.
-const SWITCH_AGAIN: Duration = Duration::from_secs(30);
+pub(crate) const SWITCH_AGAIN: Duration = Duration::from_secs(30);
 /// Frames kept while the TNC is switched into KISS again.
 const MAX_HELD: usize = 100;
-/// Bytes kept of the answers of the TNC.
-const MAX_ANSWER: usize = 2000;
 
 impl Kiss {
     pub fn new(params: &TncParams) -> Self {
@@ -235,7 +246,7 @@ impl Kiss {
             phase: Phase::Running,
             switched: None,
             prompt: PromptWatch::default(),
-            answer: Vec::new(),
+            answer: Answer::default(),
             held: Vec::new(),
             busy_until: None,
             dama: false,
@@ -261,7 +272,7 @@ impl Kiss {
         self.phase = Phase::Entering(steps);
         self.switched = Some(now);
         self.prompt = PromptWatch::default();
-        self.answer.clear();
+        self.answer = Answer::default();
     }
 
     /// The TNC is in KISS: its parameters, and the frames that waited.
@@ -280,18 +291,6 @@ impl Kiss {
         }
     }
 
-    /// The answers of the TNC to the lines, for the log: what to look at when it does not work.
-    fn log_answer(&mut self, out: &mut Output) {
-        let answer = std::mem::take(&mut self.answer);
-        for line in String::from_utf8_lossy(&answer).split(['\r', '\n']) {
-            let line: String =
-                line.chars().filter(|c| !c.is_control() && *c != '\u{FFFD}').take(80).collect();
-            if !line.trim().is_empty() {
-                out.debug(format!("TNC: {}", line.trim()));
-            }
-        }
-    }
-
     /// The timers: the steps into KISS and out of it, and the prompt of a TNC that has fallen
     /// back into its command mode.
     fn timers(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
@@ -300,7 +299,9 @@ impl Kiss {
                 if let Some(wait) = steps.step(now, &mut out.write) {
                     return Some(wait);
                 }
-                self.log_answer(out);
+                for line in self.answer.take() {
+                    out.debug(format!("TNC: {line}"));
+                }
                 self.begin(now, out);
                 None
             }
@@ -382,8 +383,7 @@ impl Protocol for Kiss {
         match self.phase {
             Phase::Running => self.prompt.input(data, now),
             Phase::Entering(_) => {
-                let room = MAX_ANSWER.saturating_sub(self.answer.len());
-                self.answer.extend(data.iter().take(room));
+                self.answer.input(data);
                 return;
             }
             Phase::Leaving(_) => return,
