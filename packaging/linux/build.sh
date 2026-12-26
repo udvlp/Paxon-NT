@@ -48,7 +48,8 @@
 # is libdbus for the file dialogs of xdg-desktop-portal (zenity is the fallback). It runs pkexec
 # to install a new version of the packages. The .deb of paxon lists them as dependencies and
 # recommendations. The AppImage cannot: it has those few of them that a system may lack
-# ($appimage_libs, taken from this machine), and uses each only where the system has none.
+# ($appimage_libs, taken from this machine), and uses each only where the system has none (the
+# two of libxkbcommon together).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
@@ -335,14 +336,21 @@ case "${1:-}" in
         ;;
 esac
 # The windowing libraries this system does not have; its own come first, as they fit its
-# keyboard tables and display server.
+# keyboard tables and display server. libxkbcommon-x11 reaches into libxkbcommon and crashes
+# with one of another version: both are the system's, or both are these.
 ldcache=$(PATH="$PATH:/usr/sbin:/sbin" ldconfig -p 2>/dev/null)
+has() {
+    case $ldcache in
+        *"$1 (@ABI@"*) ;;
+        *) return 1 ;;
+    esac
+}
 for dir in "$here"/usr/lib/*/; do
     dir=${dir%/}
-    case $ldcache in
-        *"${dir##*/} (@ABI@"*) ;;
-        *) LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$dir ;;
-    esac
+    case ${dir##*/} in
+        libxkbcommon*) has libxkbcommon.so.0 && has libxkbcommon-x11.so.0 ;;
+        *) has "${dir##*/}" ;;
+    esac || LD_LIBRARY_PATH=${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$dir
 done
 [ -z "${LD_LIBRARY_PATH:-}" ] || export LD_LIBRARY_PATH
 exec "$here/usr/bin/paxon" "$@"
