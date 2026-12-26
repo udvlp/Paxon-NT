@@ -258,8 +258,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   seriellen Schnittstelle, ein GPIO-Pin eines USB-Soundchips der CM108-Familie (die
   meisten Soundkarten-Interfaces; Linux braucht Lese- und Schreibrecht auf sein
   `/dev/hidraw*`) oder CI-V, die Befehlsschnittstelle der Icom-Transceiver (ein IC-705
-  braucht dann nur sein USB-Kabel; Adresse und Baudrate wie im Transceiver eingestellt, noch
-  nicht an einem echten Gerät erprobt). Mehrere Soundmodems können eine Soundkarte benutzen:
+  braucht dann nur sein USB-Kabel; Adresse und Baudrate wie im Transceiver eingestellt;
+  mit dem IC-9700 erprobt). Mehrere Soundmodems können eine Soundkarte benutzen:
   zwei Funkgeräte an ihrem linken und rechten Kanal, jedes mit eigener PTT (etwa RTS und DTR
   einer seriellen Schnittstelle), oder 1200 und 9600 Baud gleichzeitig an einem Funkgerät. Dafür
   bei beiden dieselben Geräte, Kanäle und dieselbe PTT wählen; sie warten dann aufeinander, und

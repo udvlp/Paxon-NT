@@ -50,7 +50,7 @@ This information is based on the manufacturers' documents; not every device has 
 | `CM108` | GPIO pin of a USB sound chip of the CM108 family; **GPIO** 3 is usual |
 | `CI-V` | CAT command to Icom transceivers; address and baud rate as set in the transceiver |
 
-CI-V has not been tried with a real transceiver yet.
+CI-V has been tried with the IC-9700.
 
 ## Receive level {#receive-level}
 

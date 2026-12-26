@@ -51,7 +51,7 @@ Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mi
 | `CM108` | GPIO-Pin eines USB-Soundchips der CM108-Familie; üblich ist **GPIO** 3 |
 | `CI-V` | CAT-Befehl an Icom-Transceiver; Adresse und Baudrate wie im Transceiver eingestellt |
 
-CI-V ist noch nicht an einem echten Transceiver erprobt.
+CI-V ist mit dem IC-9700 erprobt.
 
 ## Empfangspegel {#receive-level}
 

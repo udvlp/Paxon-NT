@@ -237,8 +237,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   PTT: none (VOX), RTS or DTR of a serial port, a GPIO pin of a USB sound chip of the CM108
   family (most sound card interfaces; Linux needs read and write access to its
   `/dev/hidraw*`), or CI-V, the command interface of Icom transceivers (an IC-705 then needs
-  its USB cable only; its address and baud rate as set in the transceiver, not yet tried with
-  a real one). Several soundmodems can use one sound card: two transceivers on its left and
+  its USB cable only; its address and baud rate as set in the transceiver; tried with
+  the IC-9700). Several soundmodems can use one sound card: two transceivers on its left and
   right channel, each with its own PTT (RTS and DTR of one serial port, for example), or 1200
   and 9600 baud at the same time on one transceiver. For that, choose the same devices,
   channels and PTT for both; they then wait for each other, and while one sends the other does
