@@ -67,6 +67,13 @@ On Arch Linux the group is called `uucp`.
 Nearly every device has a second page **AX.25** with times and counters. The defaults suit the device. Leave them as they are
 until somebody with experience advises you otherwise.
 
+## Calibrating {#calibrate}
+
+Some TNCs transmit a test signal on request, with which you set the deviation at the radio. Select the device and click
+**Calibrate**. After a minute it ends by itself, with **Stop** sooner.
+
+The button is grey if the selected device does not run or cannot do this. It works with 6PACK, SRP and the PR430.
+
 ## Removing {#remove}
 
 Select the device and click **Remove**. Connections on it end with **Apply**.

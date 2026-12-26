@@ -67,6 +67,13 @@ Unter Arch Linux heißt die Gruppe `uucp`.
 Fast jedes Gerät hat eine zweite Seite **AX.25** mit Zeiten und Zählern. Die Vorgaben passen zum Gerät. Lass sie, wie sie
 sind, bis dir jemand mit Erfahrung etwas anderes rät.
 
+## Kalibrieren {#calibrate}
+
+Manche TNCs senden auf Wunsch ein Testsignal, mit dem du den Hub am Funkgerät einstellst. Wähl das Gerät und klicke auf
+**Kalibrieren**. Nach einer Minute hört es von selbst auf, mit **Stoppen** früher.
+
+Der Knopf ist grau, wenn das gewählte Gerät nicht läuft oder das nicht kann. Es geht mit 6PACK, SRP und dem PR430.
+
 ## Entfernen {#remove}
 
 Wähl das Gerät und klicke auf **Entfernen**. Verbindungen darüber enden mit **Übernehmen**.
