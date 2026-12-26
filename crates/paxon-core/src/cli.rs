@@ -751,6 +751,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     let core = core_link::in_process(parts, server.attended(), changes, server.waker());
     check::log_settings(save.as_deref(), &config);
     host::add_ports(&*core, &mut config);
+    core.programs_written(config.programs.clone());
     log::notice(format_args!(
         "Paxon NT {} listens on {addr} ({})",
         version::RELEASE,

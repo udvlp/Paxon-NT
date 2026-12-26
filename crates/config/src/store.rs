@@ -173,6 +173,8 @@ pub fn state_file_name(settings: &Path) -> String {
 struct SettingsFile<'a> {
     version: u32,
     general: GeneralCore<'a>,
+    #[serde(skip_serializing_if = "Programs::is_default")]
+    programs: &'a Programs,
     monitor: &'a Monitor,
     files: &'a Files,
     extended: &'a Extended,
@@ -306,6 +308,8 @@ struct ClientStateFile<'a> {
 struct WholeFile<'a> {
     version: u32,
     general: &'a General,
+    #[serde(skip_serializing_if = "Programs::is_default")]
+    programs: &'a Programs,
     display: &'a Display,
     monitor: &'a Monitor,
     files: &'a Files,
@@ -329,6 +333,7 @@ pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
     let file = WholeFile {
         version: c.version,
         general: &c.general,
+        programs: &c.programs,
         display: &c.display,
         monitor: &c.monitor,
         files: &c.files,
@@ -419,6 +424,7 @@ impl Config {
         let file = SettingsFile {
             version: CURRENT_VERSION,
             general: general_parts(&self.general).0,
+            programs: &self.programs,
             monitor: &self.monitor,
             files: &self.files,
             extended: &self.extended,

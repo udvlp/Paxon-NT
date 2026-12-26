@@ -167,6 +167,11 @@
 					"id": "axudp",
 					"de": { "title": "AXUDP", "slug": "axudp", "description": "Über das Internet oder HAMNET zu einem Digipeater." },
 					"en": { "title": "AXUDP", "slug": "axudp", "description": "To a digipeater over the Internet or HAMNET." }
+				},
+				{
+					"id": "other-programs",
+					"de": { "title": "Andere Programme über Paxon", "slug": "andere-programme", "description": "APRS-Programme über KISS oder AGWPE an den Geräten von Paxon mitbenutzen." },
+					"en": { "title": "Other programs through Paxon", "slug": "other-programs", "description": "Let APRS programs use the devices of Paxon over KISS or AGWPE." }
 				}
 			]
 		},

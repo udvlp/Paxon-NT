@@ -115,6 +115,26 @@ fn beacon_files(c: &Config, data: &Path) -> Vec<String> {
     found
 }
 
+/// What is wrong with the servers for other programs that are switched on.
+fn check_programs(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
+    let (kiss, agwpe) = (&c.programs.kiss, &c.programs.agwpe);
+    for (name, s) in [("kiss", kiss), ("agwpe", agwpe)].into_iter().filter(|(_, s)| s.on) {
+        let port = s.port;
+        let connects = |d: &Device| !d.disabled && paxcore::connects_to(&d.kind, port);
+        if let Some(i) = c.devices.iter().position(connects) {
+            found.push(format!("programs.{name}.port: devices[{}] connects to {port}", i + 1));
+        }
+        let names =
+            |p: &PortLine| p.info.as_ref().is_some_and(|i| i.is_in(std::slice::from_ref(&s.radio)));
+        if !s.radio.is_empty() && !ports.iter().any(names) {
+            found.push(format!("programs.{name}.radio: no port has the name \"{}\"", s.radio));
+        }
+    }
+    if kiss.on && agwpe.on && kiss.port == agwpe.port {
+        found.push(format!("programs.agwpe.port: {} is that of programs.kiss", agwpe.port));
+    }
+}
+
 /// What is wrong with the beacons that are switched on.
 fn check_beacons(c: &Config, ports: &[PortLine], found: &mut Vec<String>) {
     // (the radio channels of these are known only while they run)
@@ -169,6 +189,7 @@ pub fn check(c: &Config) -> Vec<String> {
         }
     }
     check_beacons(c, &ports, &mut found);
+    check_programs(c, &ports, &mut found);
     let nodes = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
     let mut nodes = nodes.filter_map(|(i, d)| match &d.kind {
         DeviceKind::Node(n) => Some((format!("devices[{}]", i + 1), n)),

@@ -65,6 +65,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Zeichen zu sehen, und Verbindung › Bake öffnet ihre Liste, in der sie ein- und ausgeschaltet
   und geändert werden. Nach einem Neustart des Cores laufen nur die weiter, für die du es
   gewählt hast
+* Andere Programme (neu), etwa für APRS, arbeiten über die Geräte von Paxon, auf demselben Rechner
+  oder im lokalen Netz: ein KISS-Server über TCP und ein AGWPE-Server, jeder im Core-Umschalter
+  unter „Von anderen Rechnern erreichbar“ eingeschaltet, mit seinem Port und den Funkkanälen, die
+  er anbietet. Ihre Frames stehen im Monitor wie die von Paxon selbst. Der AGWPE-Server empfängt,
+  sendet und gibt den Monitor weiter, baut aber keine Verbindungen auf; ein Passwort kennt keines
+  der beiden Protokolle. Hostmode-TNCs und FlexNet lassen sich nicht anbieten
 * Eine eigene Begrüßung für die Zeit, in der kein Fenster (und kein Paxon Remote) mit dem Core
   verbunden ist: Einstellungen › Texte, „Begrüßung (abwesend)“, auch je Station. Bleibt sie leer,
   geht die normale Begrüßung hinaus
@@ -540,6 +546,18 @@ die Firewall-Regel des Setups den Core in privaten Netzen und Domänennetzen dur
 ```toml
 [general]
 listen = "0.0.0.0:7040"
+```
+
+Auch die Server für andere Programme werden dort eingeschaltet (jeder Schlüssel darf fehlen; dies
+sind die Vorgaben, bis auf `on`), und `paxon-core --status` sagt, wie es um sie steht:
+
+```toml
+[programs.kiss]
+on = true
+port = 8001      # AGWPE, [programs.agwpe]: 8000
+network = false  # true: auch Programme auf anderen Rechnern (ein Passwort gibt es nicht)
+radio = ""       # ein Port mit dem Namen, den paxon-core --check zeigt; "": alle
+sent = false     # true: die Programme bekommen auch, was Paxon und andere Programme senden
 ```
 
 ### Relay (selbst betreiben)

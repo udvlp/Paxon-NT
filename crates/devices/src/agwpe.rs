@@ -28,6 +28,8 @@ use crate::kiss::MAX_FRAME;
 use crate::tnc::{Output, Protocol, TncParams};
 use crate::{AgwpeFault, Detail, DeviceStatus};
 
+pub mod server;
+
 /// The TCP port of the server unless its settings say otherwise.
 pub const DEFAULT_PORT: u16 = 8000;
 
@@ -93,7 +95,17 @@ pub struct Message {
     /// The radio port, 0 for the first.
     pub port: u8,
     pub kind: u8,
+    pub pid: u8,
+    /// The calls of the header, as text; empty: none.
+    pub from: String,
+    pub to: String,
     pub data: Vec<u8>,
+}
+
+/// A call of the header: up to its zero.
+fn call_text(field: &[u8]) -> String {
+    let end = field.iter().position(|&b| b == 0).unwrap_or(field.len());
+    cp1252::decode(&field[..end]).trim().to_string()
 }
 
 /// One message; PID and calls stay empty (the kinds used have them in the data or not at all).
@@ -148,7 +160,14 @@ impl Decoder {
                 return Err(OutOfStep);
             }
             let Some((data, next)) = after.split_at_checked(len) else { break };
-            messages(Message { port: header[0], kind: header[4], data: data.to_vec() });
+            messages(Message {
+                port: header[0],
+                kind: header[4],
+                pid: header[6],
+                from: call_text(&header[8..18]),
+                to: call_text(&header[18..28]),
+                data: data.to_vec(),
+            });
             rest = next;
         }
         let used = self.buffer.len() - rest.len();
@@ -374,7 +393,9 @@ mod tests {
         assert_eq!(m[28..36], [3, 0, 0, 0, 0, 0, 0, 0]);
         assert_eq!(&m[36..], b"abc");
         assert!(m[5..28].iter().all(|&b| b == 0), "no PID, no calls");
-        assert_eq!(decode(&m), [Message { port: 1, kind: b'K', data: b"abc".to_vec() }]);
+        let [m] = &decode(&m)[..] else { panic!() };
+        assert_eq!((m.port, m.kind, m.pid, &m.data[..]), (1, b'K', 0, &b"abc"[..]));
+        assert!(m.from.is_empty() && m.to.is_empty());
         // the byte in front of a raw frame: the port in the high nibble
         assert_eq!(encode_frame(0, &[9])[36..], [0x00, 9]);
         assert_eq!(encode_frame(2, &[9])[36..], [0x20, 9]);

@@ -95,6 +95,7 @@ impl Command {
         "PutBeacon",
         "SendBeacon",
         "DeleteBeacon",
+        "ProgramServers",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -161,6 +162,7 @@ impl Command {
             Command::PutBeacon { .. } => "PutBeacon",
             Command::SendBeacon { .. } => "SendBeacon",
             Command::DeleteBeacon { .. } => "DeleteBeacon",
+            Command::ProgramServers { .. } => "ProgramServers",
         }
     }
 
@@ -191,6 +193,7 @@ impl Event {
         "NodeState",
         "SerialPorts",
         "Beacons",
+        "ProgramServers",
     ];
 
     /// The event's tag, as it goes over the wire (`t`).
@@ -247,6 +250,7 @@ impl Event {
             Event::Beacon { .. } => "Beacon",
             Event::CorrectionFile { .. } => "CorrectionFile",
             Event::NodeState { .. } => "NodeState",
+            Event::ProgramServers { .. } => "ProgramServers",
             Event::SerialPorts { .. } => "SerialPorts",
             Event::Beacons { .. } => "Beacons",
         }

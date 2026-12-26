@@ -61,6 +61,12 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   out. While beacons repeat, their mark is at the right of the menu bar, and Connection › Beacon
   opens their list, where they are switched on and off and changed. After a new start of the
   core only those go on for which you have chosen it
+* Other programs (new), such as those for APRS, work over Paxon's devices, on the same computer or
+  in the local network: a KISS server over TCP and an AGWPE server, each switched on in the core
+  switcher's Reachable from other computers with its port and the radio channels it offers. Their
+  frames show in the monitor as Paxon's own do. The AGWPE server receives, sends and gives the
+  monitor, but makes no connections; neither protocol has a password. Hostmode TNCs and FlexNet
+  cannot be offered
 * A greeting of its own for the time when no window (and no Paxon Remote) is connected to the
   core: Settings › Texts, "Connect text (away)", also per station. Left empty, the usual connect
   text is sent
@@ -499,6 +505,18 @@ firewall rule lets the core through on private and domain networks.
 ```toml
 [general]
 listen = "0.0.0.0:7040"
+```
+
+The servers for other programs are switched on there too (each key may be left out; these are the
+defaults, but for `on`), and `paxon-core --status` tells how they stand:
+
+```toml
+[programs.kiss]
+on = true
+port = 8001      # AGWPE, [programs.agwpe]: 8000
+network = false  # true: programs on other computers too (there is no password)
+radio = ""       # one port, by its name as paxon-core --check prints it; "": all
+sent = false     # true: the programs also get what Paxon and other programs send
 ```
 
 ### Relay (self-hosting)

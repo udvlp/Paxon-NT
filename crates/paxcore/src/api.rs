@@ -513,6 +513,7 @@ impl Command {
             | Command::Heard { request, .. }
             | Command::Frames { request, .. }
             | Command::NodeState { request }
+            | Command::ProgramServers { request }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
             | Command::Upload { request, .. }
@@ -534,6 +535,7 @@ impl Event {
             | Event::Heard { request, .. }
             | Event::Frames { request, .. }
             | Event::NodeState { request, .. }
+            | Event::ProgramServers { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::StationChanged { request }
@@ -709,6 +711,11 @@ pub enum Command {
     },
     DeleteBeacon {
         id: u32,
+    },
+    /// Asks how the servers for other programs stand ([`Event::ProgramServers`]; from 4.0.4057,
+    /// beyond protocol version 2).
+    ProgramServers {
+        request: RequestId,
     },
     /// Asks what the node (PaxNet) knows and who uses it ([`Event::NodeState`]; from 4.0.4049,
     /// as the two that follow beyond protocol version 2).
@@ -1193,6 +1200,22 @@ pub struct HeardSignal {
     pub quality: u8,
 }
 
+/// How a server for other programs stands ([`Event::ProgramServers`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProgramServerState {
+    /// Where it is to listen ("127.0.0.1:8001"); empty: it is off.
+    pub listen: String,
+    pub listening: bool,
+    /// Why it does not, as the system says; it tries again.
+    pub error: String,
+    /// It does not, since a device of the core connects to this port (Direwolf, AGWPE).
+    pub device_port: bool,
+    /// The programs connected, by their addresses.
+    pub programs: Vec<String>,
+    /// The names of its radio channels in the order of their numbers, the first one 0.
+    pub radios: Vec<String>,
+}
+
 /// What the node (PaxNet) knows and who uses it ([`Event::NodeState`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NodeState {
@@ -1412,6 +1435,12 @@ pub enum Event {
     /// protocol version 2).
     Beacons {
         beacons: Vec<BeaconInfo>,
+    },
+    /// Answer to [`Command::ProgramServers`] (from 4.0.4057, beyond protocol version 2).
+    ProgramServers {
+        request: RequestId,
+        kiss: ProgramServerState,
+        agwpe: ProgramServerState,
     },
     /// Answer to [`Command::NodeState`]; without a node one without a call (from 4.0.4049,
     /// beyond protocol version 2).

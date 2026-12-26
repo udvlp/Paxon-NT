@@ -122,9 +122,10 @@ fn command_kind(c: &Command) -> usize {
         Command::PutBeacon { .. } => 58,
         Command::SendBeacon { .. } => 59,
         Command::DeleteBeacon { id: _ } => 60,
+        Command::ProgramServers { .. } => 61,
     }
 }
-const COMMANDS: usize = 61;
+const COMMANDS: usize = 62;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -182,9 +183,10 @@ fn event_kind(e: &Event) -> usize {
         Event::NodeState { .. } => 50,
         Event::SerialPorts { .. } => 51,
         Event::Beacons { .. } => 52,
+        Event::ProgramServers { .. } => 53,
     }
 }
-const EVENTS: usize = 53;
+const EVENTS: usize = 54;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -656,6 +658,7 @@ fn commands() -> Vec<Command> {
         Command::PutBeacon { id: 3, beacon: config::BeaconSettings::default() },
         Command::SendBeacon { beacon: beacon_settings() },
         Command::DeleteBeacon { id: 3 },
+        Command::ProgramServers { request },
         Command::Unknown,
     ]
 }
@@ -889,6 +892,22 @@ fn events() -> Vec<Event> {
         },
         Event::NodeState { request, state: Box::default() },
         Event::NodeState { request, state: Box::new(node_state()) },
+        Event::ProgramServers {
+            request,
+            kiss: paxcore::ProgramServerState {
+                listen: "0.0.0.0:8001".into(),
+                listening: true,
+                programs: vec!["127.0.0.1:50123".into()],
+                radios: vec!["KISS COM3".into(), "AXUDP DB0ABC".into()],
+                ..Default::default()
+            },
+            agwpe: paxcore::ProgramServerState {
+                listen: "127.0.0.1:8000".into(),
+                error: "address in use".into(),
+                device_port: true,
+                ..Default::default()
+            },
+        },
         Event::SerialPorts { request, ports: vec!["COM3".into(), "/dev/ttyUSB0".into()] },
         Event::Beacons { beacons: vec![beacon_info(), BeaconInfo::default()] },
         Event::Session { run: 0x0012_3456_789a_bcde },

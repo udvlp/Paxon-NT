@@ -119,14 +119,22 @@ fn the_tables_have_every_key() {
 #[test]
 fn the_table_of_the_beacons_has_every_key() {
     let beacon = config::BeaconSettings { call: "DG1FAZ".into(), ..Default::default() };
-    let written = toml::Table::try_from(&beacon).unwrap();
+    has_every_key(["Each `[[beacons]]`", "Jedes `[[beacons]]`"], &beacon);
+}
+
+#[test]
+fn the_table_of_the_servers_for_programs_has_every_key() {
+    let server = config::ProgramServer { radio: "KISS:COM3:0".into(), ..Default::default() };
+    has_every_key(["\n### Other programs\n", "\n### Andere Programme\n"], &server);
+}
+
+/// The first table after `head` (English, German) names the keys of `settings`, and no others.
+fn has_every_key(head: [&str; 2], settings: &impl serde::Serialize) {
+    let written = toml::Table::try_from(settings).unwrap();
     let keys: BTreeSet<&str> = written.keys().map(String::as_str).collect();
     for g in GUIDES {
         let text = guide(g);
-        let (_, part) = text
-            .split_once("Each `[[beacons]]`")
-            .or(text.split_once("Jedes `[[beacons]]`"))
-            .unwrap();
+        let (_, part) = text.split_once(head[0]).or(text.split_once(head[1])).unwrap();
         let rows =
             part.lines().skip_while(|l| !l.starts_with('|')).take_while(|l| l.starts_with('|'));
         let named: BTreeSet<&str> =

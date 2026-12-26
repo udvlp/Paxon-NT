@@ -211,6 +211,11 @@ export type Command =
 	| { t: 'SendBeacon'; beacon: BeaconSettings }
 	| { t: 'DeleteBeacon'; id: number }
 	/**
+	 * Asks how the servers for other programs stand (`Event::ProgramServers`; from 4.0.4057,
+	 * beyond protocol version 2).
+	 */
+	| { t: 'ProgramServers'; request: RequestId }
+	/**
 	 * Asks what the node (PaxNet) knows and who uses it (`Event::NodeState`; from 4.0.4049,
 	 * as the two that follow beyond protocol version 2).
 	 */
@@ -1503,6 +1508,13 @@ export type Event =
 	 * protocol version 2).
 	 */
 	| { t: 'Beacons'; beacons: BeaconInfo[] }
+	/** Answer to `Command::ProgramServers` (from 4.0.4057, beyond protocol version 2). */
+	| {
+			t: 'ProgramServers';
+			request: RequestId;
+			kiss: ProgramServerState;
+			agwpe: ProgramServerState;
+	  }
 	/**
 	 * Answer to `Command::NodeState`; without a node one without a call (from 4.0.4049,
 	 * beyond protocol version 2).
@@ -1893,6 +1905,21 @@ export interface BeaconInfo {
 	missing: string | null;
 	/** How often it went out since the core was started. */
 	sent: number;
+}
+
+/** How a server for other programs stands (`Event::ProgramServers`). */
+export interface ProgramServerState {
+	/** Where it is to listen ("127.0.0.1:8001"); empty: it is off. */
+	listen: string;
+	listening: boolean;
+	/** Why it does not, as the system says; it tries again. */
+	error: string;
+	/** It does not, since a device of the core connects to this port (Direwolf, AGWPE). */
+	device_port: boolean;
+	/** The programs connected, by their addresses. */
+	programs: string[];
+	/** The names of its radio channels in the order of their numbers, the first one 0. */
+	radios: string[];
 }
 
 /** What the node (PaxNet) knows and who uses it (`Event::NodeState`). */

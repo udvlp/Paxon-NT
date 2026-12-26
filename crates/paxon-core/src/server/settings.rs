@@ -125,6 +125,7 @@ impl Hub {
         let Ok(c) = Config::load_core_tolerant(path) else { return };
         let c = c.value;
         self.core.devices_written(by_port(&c.devices, self.device_numbers.as_deref()));
+        self.core.programs_written(c.programs);
         // the texts to stations in the language now set
         if let Some(l) = i18n::Language::from_code(&c.general.language) {
             i18n::set_language(l);

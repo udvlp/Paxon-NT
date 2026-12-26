@@ -10,7 +10,8 @@
 //! or the computer's service, `core_service.rs`), how it runs now and what the way chosen
 //! means; done at OK or Apply. With a core on another computer only the first two (a
 //! setting of that core), and nothing while it runs as a service. More windows on it
-//! (`general.more_windows`) and the core stopped.
+//! (`general.more_windows`) and the core stopped. The servers for other programs have pages of
+//! their own (`program_servers.rs`).
 
 use paxcore::{Command, Reach, RelayInfo, RemoteClient, RequestId};
 use widgets::Control;
@@ -25,12 +26,15 @@ use i18n::form::remote_access as t;
 use super::App;
 use super::core_service::Running;
 use super::dialogs::Dialog;
+use super::program_servers::ServerPages;
 use super::ui;
 use crate::Forms;
 
 /// The open dialog: the clients as the core last told them, and why the keys cannot be
 /// managed from here (None: they can).
-struct RemoteDialog {
+pub(super) struct RemoteDialog {
+    /// The servers for other programs.
+    pub(super) programs: ServerPages,
     clients: Vec<RemoteClient>,
     cannot: Option<i18n::Id>,
     /// How the core's relay link stands, as told.
@@ -327,6 +331,11 @@ impl RemoteDialog {
         parts.join(" ")
     }
 
+    /// Whether the dialog `root` can be applied.
+    fn usable(&self, root: &Control) -> bool {
+        relay_of(root).is_some() && self.programs.usable(root)
+    }
+
     fn update(&self, root: &mut Control) {
         self.update_running(root);
         let can = self.cannot.is_none();
@@ -355,8 +364,10 @@ impl RemoteDialog {
         if let Some(c) = root.find_mut(id::RELAY_PRIVACY) {
             c.visible = public;
         }
-        ui::set_enabled(root, id::OK, readable);
-        ui::set_enabled(root, id::APPLY, readable);
+        self.programs.update(root);
+        let usable = self.usable(root);
+        ui::set_enabled(root, id::OK, usable);
+        ui::set_enabled(root, id::APPLY, usable);
     }
 }
 
@@ -376,7 +387,10 @@ impl RemoteDialog {
     /// runs on this computer changed when another one is chosen.
     fn apply(&mut self, app: &mut App, root: &Control) {
         let to = chosen(root);
-        apply(app, root, to);
+        let programs = self.programs.apply(root, &mut app.config.programs);
+        if apply(app, root, to) || programs {
+            app.persist();
+        }
         if let Some(to) = to
             && self.remote.is_none()
             && to != self.running
@@ -388,8 +402,8 @@ impl RemoteDialog {
 }
 
 /// The settings of the dialog `root` into the program's and the core's, with the way `to`
-/// (on after the window or not).
-fn apply(app: &mut App, root: &Control, to: Option<Running>) {
+/// (on after the window or not); whether they are others.
+fn apply(app: &mut App, root: &Control, to: Option<Running>) -> bool {
     let listen = listen_of(root);
     let relay = relay_of(root).unwrap_or_else(|| app.config.general.relay.clone());
     let keep_running = match to {
@@ -400,11 +414,10 @@ fn apply(app: &mut App, root: &Control, to: Option<Running>) {
     let more_windows = ui::checked(root, id::MORE_WINDOWS);
     let g = &mut app.config.general;
     let new = (listen, relay, keep_running, more_windows);
-    if (&g.listen, &g.relay, g.core_keep_running, g.more_windows) != (&new.0, &new.1, new.2, new.3)
-    {
-        (g.listen, g.relay, g.core_keep_running, g.more_windows) = new;
-        app.persist();
-    }
+    let before = (&g.listen, &g.relay, g.core_keep_running, g.more_windows);
+    let changed = before != (&new.0, &new.1, new.2, new.3);
+    (g.listen, g.relay, g.core_keep_running, g.more_windows) = new;
+    changed
 }
 
 impl Dialog for RemoteDialog {
@@ -444,8 +457,10 @@ impl Dialog for RemoteDialog {
                 }
             }
             // applied at once, and how the core is reached then asked for
-            Event::Click(n) if n == id::APPLY && relay_of(cx.root()).is_some() => {
+            Event::Click(n) if n == id::APPLY && self.usable(cx.root()) => {
                 self.apply(app, cx.root());
+                let asked = app.new_request();
+                self.programs.ask(asked, &*app.core);
                 let request = app.new_request();
                 app.core.send(Command::ListClients { request });
             }
@@ -547,7 +562,9 @@ impl App {
             let name = self.remote_core_name().unwrap_or_default();
             ui::set_caption(&mut d, id::NOTE, &i18n::tr!(t::NOT_HERE, &name));
         }
+        let programs = self.server_pages(&mut d, remote.as_deref());
         let dialog = RemoteDialog {
+            programs,
             clients: Vec::new(),
             cannot,
             relay: String::new(),
@@ -566,6 +583,7 @@ impl App {
         self.dialogs.show_modal(cx, d, dialog);
         let request = self.new_request();
         self.core.send(Command::ListClients { request });
+        self.ask_program_servers();
     }
 
     /// The core has told the clients' keys (answering this window: the dialog asked).

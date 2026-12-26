@@ -375,6 +375,9 @@ impl Core {
             LayerEvent::Monitor(m) => {
                 self.station_heard(port, &m);
                 self.recent.take(port, &m, self.now);
+                if let Monitored::Frame { frame, sent } = &m {
+                    self.frame_to_programs(port, frame, *sent);
+                }
                 if !self.monitor_shows(pi, &m) {
                     return;
                 }

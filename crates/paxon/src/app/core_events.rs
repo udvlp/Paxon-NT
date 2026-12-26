@@ -140,6 +140,7 @@ impl App {
         }
         self.files_lost(cx, &text);
         self.node_view_lost();
+        self.program_servers_lost();
     }
 
     /// A change for the core that did not go (no connection): the window says so; once the
@@ -245,6 +246,9 @@ impl App {
                     }
                 }
                 CoreEvent::NodeState { request, state } => self.node_told(cx, request, *state),
+                CoreEvent::ProgramServers { request, kiss, agwpe } => {
+                    self.program_servers_told(cx, request, kiss, agwpe)
+                }
                 CoreEvent::Frames { request, last, frames } => {
                     self.follow_told(cx, request, last, &frames);
                     self.frames_told(cx, request, last, frames)

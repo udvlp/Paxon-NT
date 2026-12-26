@@ -21,6 +21,8 @@ pub struct Config {
     /// file without it has the format 0 (see [`crate::migrate`]).
     pub version: u32,
     pub general: General,
+    /// The servers for other programs
+    pub programs: Programs,
     pub display: Display,
     pub monitor: Monitor,
     pub files: Files,
@@ -125,6 +127,71 @@ impl Default for General {
             relay: String::new(),
             more_windows: false,
             ask_at_exit: true,
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------------------------
+// Other programs
+
+/// The usual TCP port of a KISS server (that of Direwolf).
+pub const KISS_SERVER_PORT: u32 = 8001;
+/// The usual TCP port of an AGWPE server.
+pub const AGWPE_SERVER_PORT: u32 = 8000;
+
+/// The servers of the core over which other programs (APRS) use its radio channels.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Programs {
+    /// KISS over TCP: the raw AX.25 frames
+    pub kiss: ProgramServer,
+    /// The TCP interface of the AGW Packet Engine, without its connections
+    pub agwpe: ProgramServer,
+}
+
+impl Default for Programs {
+    fn default() -> Self {
+        Programs {
+            kiss: ProgramServer::at(KISS_SERVER_PORT),
+            agwpe: ProgramServer::at(AGWPE_SERVER_PORT),
+        }
+    }
+}
+
+impl Programs {
+    /// Nothing set: left out of the settings file.
+    pub fn is_default(&self) -> bool {
+        *self == Programs::default()
+    }
+}
+
+/// One of the servers of [`Programs`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProgramServer {
+    /// It runs, default false
+    pub on: bool,
+    /// TCP port, 1..65535, default 8001 (KISS) and 8000 (AGWPE); 0: the default
+    pub port: u32,
+    /// Programs on other computers reach it as well, default false: only those of the core's
+    /// computer. Neither protocol has a password worth the name: whoever reaches the port sends
+    pub network: bool,
+    /// The radio channel, as the settings of PaxNet name it (`PortInfo::node_id`); empty: all,
+    /// numbered in the order of the devices
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub radio: String,
+    /// The programs also get the frames that Paxon and the other programs send, default false
+    pub sent: bool,
+}
+
+impl ProgramServer {
+    fn at(port: u32) -> ProgramServer {
+        ProgramServer { port, ..ProgramServer::default() }
+    }
+
+    fn normalize(&mut self, port: u32) {
+        if !(1..=65535).contains(&self.port) {
+            self.port = port;
         }
     }
 }
@@ -1926,6 +1993,7 @@ impl Default for Config {
         Config {
             version: CURRENT_VERSION,
             general: General::default(),
+            programs: Programs::default(),
             display: Display::default(),
             monitor: Monitor::default(),
             files: Files::default(),
@@ -1973,6 +2041,8 @@ impl Config {
         if !CONSOLE_FONT_PERCENTS.contains(&self.display.font_percent) {
             self.display.font_percent = 100;
         }
+        self.programs.kiss.normalize(KISS_SERVER_PORT);
+        self.programs.agwpe.normalize(AGWPE_SERVER_PORT);
         for d in &mut self.devices {
             d.kind.normalize();
         }

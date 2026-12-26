@@ -240,6 +240,12 @@ impl Core {
                 let state = Box::new(self.node_state());
                 self.events.push(Event::NodeState { request, state });
             }
+            Command::ProgramServers { request } => {
+                // (a device given just now may need the port of a server)
+                self.run_programs();
+                let (kiss, agwpe) = self.program_states();
+                self.events.push(Event::ProgramServers { request, kiss, agwpe });
+            }
             Command::NodeDisconnect { link } => self.node_disconnect(link),
             Command::NodeReconnect { port, call } => self.node_reconnect(port, &call),
             Command::SendTextKey { channel, key } => {

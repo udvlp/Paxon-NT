@@ -45,6 +45,8 @@ struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     relay: Option<Reached>,
     ports: Vec<Port>,
+    /// The servers for other programs that are switched on.
+    programs: Vec<ProgramServer>,
     /// None: it is not switched on.
     paxnet: Option<PaxNet>,
 }
@@ -77,6 +79,19 @@ enum PortState {
     Error,
     /// Switched off in the settings.
     Off,
+}
+
+/// A server for other programs.
+#[derive(Debug, Serialize)]
+struct ProgramServer {
+    /// "KISS" or "AGWPE"
+    protocol: &'static str,
+    address: String,
+    ok: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    error: String,
+    /// The programs connected, by their addresses.
+    connected: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -230,6 +245,16 @@ fn ask(settings: &Path, or_service: bool) -> Result<Status, String> {
         Event::NodeState { state, .. } => Some(*state),
         _ => None,
     })?;
+    let programs = if core.link.serves_programs() {
+        core.link.send(Command::ProgramServers { request: RequestId(1) });
+        let (kiss, agwpe) = core.wait(|e| match e {
+            Event::ProgramServers { kiss, agwpe, .. } => Some((kiss, agwpe)),
+            _ => None,
+        })?;
+        [("KISS", kiss), ("AGWPE", agwpe)].into_iter().filter_map(program_server).collect()
+    } else {
+        Vec::new()
+    };
     if core.state.is_none() {
         core.wait(|e| matches!(e, Event::CoreState { .. }).then_some(()))?;
     }
@@ -239,6 +264,7 @@ fn ask(settings: &Path, or_service: bool) -> Result<Status, String> {
 
     let paxnet = config.running_paxnet().map(|_| paxnet(node, &places));
     let ok = ports.iter().all(|p| matches!(p.state, PortState::Ready | PortState::Off))
+        && programs.iter().all(|p: &ProgramServer| p.ok)
         && paxnet.as_ref().is_none_or(|p| p.running);
     let reached = |address, ok, error| Reached { address, ok, error };
     Ok(Status {
@@ -254,8 +280,24 @@ fn ask(settings: &Path, or_service: bool) -> Result<Status, String> {
             .map(|r| reached(r.listen, r.listening, r.error)),
         relay: relay.map(|r| reached(r.url, r.online, r.error)),
         ports: ports.into_iter().filter(|p| p.kind != "node").collect(),
+        programs,
         paxnet,
     })
+}
+
+/// A server for other programs; None: it is switched off.
+fn program_server(
+    (protocol, s): (&'static str, paxcore::ProgramServerState),
+) -> Option<ProgramServer> {
+    let error = if s.device_port { "a device connects to this port".into() } else { s.error };
+    let server = ProgramServer {
+        protocol,
+        address: s.listen,
+        ok: s.listening,
+        error,
+        connected: s.programs,
+    };
+    (!server.address.is_empty()).then_some(server)
 }
 
 /// The devices of the settings and the ports the core has them as.
@@ -411,6 +453,17 @@ impl Status {
                 PortState::Off => "switched off".into(),
             };
             writeln!(t, "{:>4}  {:<width$}  {state}", p.number, p.name)?;
+        }
+        if !self.programs.is_empty() {
+            writeln!(t, "\nservers for other programs:")?;
+        }
+        for p in &self.programs {
+            let state = match p.connected.len() {
+                _ if !p.ok => not_working(&p.error),
+                0 => "ready, no program connected".into(),
+                _ => format!("ready, connected: {}", p.connected.join(", ")),
+            };
+            writeln!(t, "  {:<5}  {}: {state}", p.protocol, p.address)?;
         }
         match &self.paxnet {
             None => writeln!(t, "\nPaxNet: not switched on"),
