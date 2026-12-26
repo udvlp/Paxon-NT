@@ -25,6 +25,7 @@
 //! over NET/ROM are no links of a port but circuits: to the rest of the node they are links on
 //! [`Port::NETROM`].
 
+mod beacon;
 mod commands;
 mod config;
 mod convers;
@@ -46,9 +47,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ax25::{Callsign, Digi, Frame, PID_TEXT, Reason};
 use jiff::civil::DateTime;
 
-pub use config::{
-    Beacon, Config, ConversLink, Link as LinkConfig, LinkKind, PortConfig, Rule, Way,
-};
+pub use beacon::{Beacon, Piece};
+pub use config::{Config, ConversLink, Link as LinkConfig, LinkKind, PortConfig, Rule, Way};
 use flexnet::FlexNet;
 pub use flexnet::LinkOption;
 use heard::HeardList;
@@ -164,6 +164,9 @@ pub enum Action {
     Disconnect { link: LinkId, after_data: bool },
     /// Sends a frame without a link (without FCS): UI, or one to repeat.
     SendFrame { port: Port, frame: Vec<u8> },
+    /// Sends a beacon as [`Action::SendFrame`], its data put together from `text`, whose files
+    /// the core reads; not at all if one of them is not there.
+    SendBeacon { port: Port, frame: Box<Frame>, text: Vec<Piece> },
     /// The neighbours on the port with which header compression is agreed, all of them.
     Compression { port: Port, calls: Vec<Callsign> },
     /// A station has answered the question for the password of the sysop: for the log.
@@ -184,8 +187,6 @@ const MAX_CONNECTS: usize = 100;
 const STATION_ANSWERS: u64 = 20_000;
 /// ...and those who come so long after that at once, unless the station is heard again.
 const STATION_AWAY: u64 = 180_000;
-/// The first beacons go out so long after the start, each then in its own time.
-const FIRST_BEACON: u64 = 60_000;
 
 /// What a link is to the node.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -302,6 +303,9 @@ pub struct Node {
     traffic: BTreeMap<Port, Traffic>,
     /// When each beacon of the settings goes out next.
     beacons: Vec<u64>,
+    /// The beacons that have gone out before their time already, each on this port.
+    #[serde(default)]
+    beacons_early: BTreeSet<(usize, Port)>,
     /// The time of the first call.
     start: Option<u64>,
     /// Connects taken and turned away since then.
@@ -323,6 +327,7 @@ impl Node {
     pub fn set_config(&mut self, config: Config) {
         if config.beacons != self.config.beacons {
             self.beacons.clear();
+            self.beacons_early.clear();
         }
         if config.sysop_password != self.config.sysop_password {
             self.challenge = None;
@@ -401,7 +406,7 @@ impl Node {
     /// the ms of the clock).
     pub fn poll(&mut self, now: Clock) -> Option<u64> {
         self.begin(now);
-        let beacon = self.run_beacons(now.ms);
+        let beacon = self.run_beacons(now);
         let idle = self.end_idle(now.ms);
         let find = self.run_finds(now.ms);
         let stations = self.run_stations(now);
@@ -866,38 +871,6 @@ impl Node {
             l.takes = takes;
             self.actions.push(Action::SetRoom { link, frames: takes });
         }
-    }
-
-    // -----------------------------------------------------------------------------------------
-    // Beacons
-
-    /// Sends the beacons that are due; the time of the next one.
-    fn run_beacons(&mut self, now: u64) -> Option<u64> {
-        let node = self.config.call()?;
-        let Node { config, beacons, actions, .. } = self;
-        beacons.resize(config.beacons.len(), now + FIRST_BEACON);
-        for (b, next) in config.beacons.iter().zip(beacons.iter_mut()) {
-            if *next > now {
-                continue;
-            }
-            *next = now + u64::from(b.minutes) * 60_000;
-            let frame = Frame {
-                src: node,
-                dest: b.destination,
-                via: b.via.clone(),
-                control: ax25::Unnumbered::Ui.into(),
-                cmd: true,
-                v2: true,
-                pid: PID_TEXT,
-                info: b.text.clone(),
-                ..Frame::default()
-            }
-            .encode();
-            for p in config.ports.iter().filter(|p| b.port.is_none_or(|n| n == p.number)) {
-                actions.push(Action::SendFrame { port: p.port, frame: frame.clone() });
-            }
-        }
-        beacons.iter().min().copied()
     }
 }
 

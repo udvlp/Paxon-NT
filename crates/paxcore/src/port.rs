@@ -8,7 +8,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::api::SignalStats;
+use crate::api::{HeardFrame, SignalStats, TestSignal};
 use crate::core::Input;
 use crate::ids::PortId;
 
@@ -120,6 +120,9 @@ pub trait Port: Send {
     /// it.
     fn calibrate(&mut self, _minutes: u32) {}
 
+    /// Sends a test signal for `seconds` (the soundmodem); 0 ends it. Others ignore it.
+    fn test_signal(&mut self, _signal: TestSignal, _seconds: u32) {}
+
     /// A DAMA master controls the channel: frames go out as soon as the channel is free
     /// (persistence 255); false: the channel access as set again. Ports without channel
     /// access ignore it.
@@ -149,6 +152,12 @@ impl PortSink {
     /// How the modem of the port receives, for whoever asks ([`crate::Command::SignalStats`]).
     pub fn signal(&self, stats: SignalStats) -> bool {
         self.put(Input::Signal { port: self.port, generation: self.generation, stats })
+    }
+
+    /// How the last frame came in at the station that has passed it on, for the list of the
+    /// stations heard ([`crate::Command::Heard`]).
+    pub fn heard(&self, frame: HeardFrame) -> bool {
+        self.put(Input::Heard { port: self.port, generation: self.generation, frame })
     }
 
     /// A change of the status the port wants to show (e.g. "Init" while a TNC starts), with

@@ -79,8 +79,10 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
         let lv = r.root(s).find(dev::DEVICE_LIST).unwrap();
         let items = &lv.menus[0].items;
         assert_eq!(lv.popup_menu.as_deref(), Some(dev::DEVICE_MENU));
-        assert_eq!(items.len(), 2);
-        items.iter().all(|i| i.visible)
+        let shown: Vec<&str> =
+            items.iter().filter(|i| i.visible).map(|i| i.name.as_str()).collect();
+        assert!(shown.is_empty() || shown == [dev::CALIBRATE, dev::CALIBRATE_STOP], "{shown:?}");
+        !shown.is_empty()
     };
     assert!(!select(&mut r, 0));
     assert!(select(&mut r, 2));
@@ -100,6 +102,54 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
         })
         .collect();
     assert_eq!(sent, [(1, 1), (1, 0)]);
+}
+
+/// It has a soundmodem send the test signals of its mode, if the core can.
+#[test]
+fn the_device_page_sends_test_signals() {
+    use paxcore::TestSignal;
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let modem = |baudrate| {
+        config::Device::new(config::DeviceKind::Soundmodem(config::SoundmodemSettings {
+            baudrate,
+            ..Default::default()
+        }))
+    };
+    config.devices = vec![modem(1200), modem(9600), modem(300)];
+    config.devices[2].disabled = true;
+    let shown = |r: &mut Rig, s, row: usize| -> Vec<String> {
+        let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+        widgets::lists::select_row(lv, Some(row));
+        r.event(s, AppEvent::Control(Event::Change(dev::DEVICE_LIST.into())));
+        let items = &r.root(s).find(dev::DEVICE_LIST).unwrap().menus[0].items;
+        items.iter().filter(|i| i.visible).map(|i| i.name.clone()).collect()
+    };
+    let mut r = Rig::with(&fonts, config.clone(), None);
+    let s = device_page(&mut r);
+    let afsk = [dev::TEST_MARK, dev::TEST_SPACE, dev::TEST_ALTERNATING, dev::TEST_STOP];
+    assert_eq!(shown(&mut r, s, 0), afsk);
+    assert!(shown(&mut r, s, 2).is_empty(), "disabled");
+    let g3ruh = [dev::TEST_ALTERNATING, dev::TEST_BIT_ERRORS, dev::TEST_STOP];
+    assert_eq!(shown(&mut r, s, 1), g3ruh);
+    r.core.take_sent();
+    r.click(s, dev::TEST_BIT_ERRORS);
+    r.click(s, dev::TEST_STOP);
+    let sent = r.core.take_sent();
+    let tests: Vec<_> = sent
+        .iter()
+        .filter_map(|c| match c {
+            Command::TestSignal { port, signal, seconds } => Some((port.0, *signal, *seconds)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tests, [(1, TestSignal::BitErrors, 60), (1, TestSignal::Alternating, 0)]);
+
+    // a core of before has none
+    let mut r = Rig::with(&fonts, config, None);
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    let s = device_page(&mut r);
+    assert!(shown(&mut r, s, 0).is_empty());
 }
 
 #[test]
@@ -205,6 +255,12 @@ fn a_soundmodem_shows_how_it_receives() {
             .map(|n| caption(r.root(d), n))
     };
     assert_eq!(shown(&mut r), ["-40 dB", "gut", "120", "DB0ABC-1: -12 dB, Güte 87 %"]);
+    // the test signal of another station
+    let test = |r: &mut Rig| [sm::SIGNAL_TEST, sm::SIGNAL_TEST_LAST].map(|n| caption(r.root(d), n));
+    assert_eq!(test(&mut r), ["-", ""]);
+    let errors = paxcore::BitErrors { bits: 96_000, errors: 12, last_bits: 10_000, last_errors: 1 };
+    told(&mut r, Some(SignalStats { bit_errors: Some(errors), ..stats.clone() }));
+    assert_eq!(test(&mut r), ["12 Fehler auf 96000 Bit", "zuletzt 1 auf 10000"]);
     // too strong now, whatever the last frame was
     told(&mut r, Some(SignalStats { level: 0, clipped: true, ..stats }));
     assert_eq!(shown(&mut r)[..2], ["0 dB", "übersteuert"]);

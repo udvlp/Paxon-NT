@@ -18,7 +18,8 @@ use crate::state::Snapshot;
 pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects.
 pub use paxtypes::{
-    BinaryProtocol, HeardFrame, IncomingConnect, SignalStats, StationType, TextKind,
+    BinaryProtocol, BitErrors, HeardFrame, IncomingConnect, SignalStats, StationType, TestSignal,
+    TextKind,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -761,6 +762,12 @@ pub enum Command {
         port: PortId,
         minutes: u32,
     },
+    /// The soundmodem of the port sends a test signal for `seconds`, 60 at most; 0 ends it.
+    TestSignal {
+        port: PortId,
+        signal: TestSignal,
+        seconds: u32,
+    },
     /// Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port).
     PactorBreakIn {
         channel: ChannelNo,
@@ -1125,7 +1132,7 @@ pub struct HeardStation {
     pub via: Vec<String>,
     /// Frames heard of it, the repeated ones too.
     pub frames: u32,
-    /// How its last frame came in, where the modem tells (the soundmodem).
+    /// How its last frame came in, where the modem tells (the soundmodem, a receiver on AXUDP).
     pub signal: Option<HeardSignal>,
 }
 
@@ -1148,9 +1155,9 @@ pub struct RecordedFrame {
 /// As [`HeardFrame`] tells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeardSignal {
-    /// In dB below the end of the sound card's range.
+    /// In dB below the end of the sound card's range; of other receivers their field strength.
     pub level: i8,
-    /// In percent.
+    /// In percent; 0: not told.
     pub quality: u8,
 }
 

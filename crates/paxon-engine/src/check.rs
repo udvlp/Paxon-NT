@@ -87,7 +87,31 @@ pub fn check_file(path: &Path) -> Result<(Config, Vec<String>), String> {
     found.extend(unknown.iter().map(|k| format!("{k}: no setting of this name")));
     // (a device that cannot be read is left out, so the places of the others may differ)
     found.extend(check(&loaded.value));
+    found.extend(beacon_files(&loaded.value, path.parent().unwrap_or(Path::new(""))));
     Ok((loaded.value, found))
+}
+
+/// The files PaxNet's beacons quote that cannot be read now; `data`: the folder of the settings.
+fn beacon_files(c: &Config, data: &Path) -> Vec<String> {
+    let nodes = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
+    let Some((i, node)) = nodes
+        .filter_map(|(i, d)| match &d.kind {
+            DeviceKind::Node(n) => Some((i, n)),
+            _ => None,
+        })
+        .next()
+    else {
+        return Vec::new();
+    };
+    let files =
+        node.beacons.iter().flat_map(|l| paxcore::beacon_files(l).into_iter().map(move |f| (l, f)));
+    files
+        .filter_map(|(line, f)| {
+            let path = crate::beacons::path(data, &f);
+            let e = crate::beacons::first_line(&path).err()?;
+            Some(format!("devices[{}].beacons: \"{line}\": {}: {e}", i + 1, path.display()))
+        })
+        .collect()
 }
 
 /// What is wrong with the settings, each in one line.
@@ -353,5 +377,21 @@ mod tests {
         std::fs::write(&file, "[[devices]\n").unwrap();
         assert!(check_file(&file).unwrap_err().contains("line 1"));
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    /// A file a beacon quotes is looked for beside the settings.
+    #[test]
+    fn files_of_beacons() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        let text = "version = 1\n[[devices]]\ntype = \"node\"\ncall = \"DB0XYZ\"\n\
+                    beacons = [\"10 * QST :%T %(wx.txt)\", \"10 * QST :%(../x)\"]\n";
+        std::fs::write(&file, text).unwrap();
+        let found = || check_file(&file).unwrap().1;
+        assert_eq!(found().len(), 2, "{:?}", found());
+        assert!(found()[0].contains("cannot be read") && found()[1].contains("wx.txt"));
+        std::fs::create_dir(dir.path().join("Beacons")).unwrap();
+        std::fs::write(crate::beacons::path(dir.path(), "wx.txt"), "7 °C\n").unwrap();
+        assert_eq!(found().len(), 1, "{:?}", found());
     }
 }

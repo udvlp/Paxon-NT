@@ -111,7 +111,9 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   `@V 2` in the port's parameters makes a port try SABME first, with SABM as the fallback, `@V 0`
   keeps it at 2.0 only. As in Paxon, datagrams are taken from the remote station's IP address
   only (any source port), without further authentication. Devices with the same local UDP port
-  share it, so that a node can have many partners on one port.
+  share it, so that a node can have many partners on one port. Datagrams of AXUDP version 2,
+  whose header tells the level and quality of a frame at a remote receiver, are read as well;
+  the list of stations heard shows them.
 * **AXIP**: AX.25 straight in IP packets (protocol 93, RFC 1226), without UDP, for nodes that
   still speak it. Layer 2 runs as with AXUDP. There are no ports: a device is known by the
   address of its remote station (IPv4), so each station can have one device only, and routers
@@ -186,7 +188,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Tools › PaxNet, with a callsign of its own. Stations connect to it or through it, also from one
   radio channel to another (AXUDP, AXIP, KISS, 6PACK, SRP, IPKISS, AGWPE, Direwolf, soundmodem and the like, not
   hostmode and FlexNet); at its prompt they connect onwards and ask for the stations heard, the
-  users and your texts. Beacons and a list of blocked stations belong to it. With other nodes it
+  users and your texts. Beacons (with the time, the version or the first line of a file in their
+  text) and a list of blocked stations belong to it. With other nodes it
   speaks FlexNet (link times, destinations, search for the way, header compression) and NET/ROM
   (NODES broadcasts, INP3), so that stations reach far destinations by their callsign alone; it
   runs on the air with links to FlexNet and (X)NET, and was tried with (X)NET 1.39, LinBPQ and
@@ -231,7 +234,10 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   understood at once. The page Reception of its settings shows the level of the recording
   while the device runs (too low, good, overdriven), whether the channel is busy, the frames
   received, corrected and damaged, and level and quality of the last one; the device list
-  shows them in short. Written for Paxon NT from the published descriptions and
+  shows them in short. To set the deviation of the transmitter, the context menu of the device
+  list sends a test signal for a minute: mark, space or alternating tones, at 9600 baud a bit
+  error test, whose errors the page Reception of another station with Paxon NT counts. Beacons and
+  other UI frames that have waited for a free channel for a minute are no longer sent. Written for Paxon NT from the published descriptions and
   specifications (MIT); no code of Dire Wolf or its ports.
 
 **User interface**

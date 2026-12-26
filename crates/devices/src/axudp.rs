@@ -1,6 +1,7 @@
 //! AXUDP: AX.25 frames in UDP datagrams to one other station (a node or another terminal), as
 //! ax25ipd, BPQ, XNet and FlexNet nodes speak it. Every datagram holds one frame without flags
-//! and bit stuffing, followed by its FCS (CRC-16 of X.25, low byte first).
+//! and bit stuffing, followed by its FCS (CRC-16 of X.25, low byte first). Some receivers say
+//! before the frame how it came in (`v2`).
 //!
 //! [`AxudpLink`] holds the logic (who may talk to us, when to look the remote name up again,
 //! keepalive);
@@ -13,6 +14,7 @@
 //! [`crate::axip`] is the same without UDP: its device is this one over another `Carrier`.
 
 mod shared;
+mod v2;
 
 use std::fmt;
 use std::io;
@@ -26,8 +28,9 @@ pub use crate::DEFAULT_AX25_PARAMS;
 use crate::fcs::{append_fcs, check_fcs};
 use crate::ipkiss::Master;
 use crate::shutdown::{CloseLimits, Handle};
-use crate::{Detail, Device, DeviceEvent, DeviceStatus, EventSink};
+use crate::{Detail, Device, DeviceEvent, DeviceStatus, EventSink, HeardFrame, sender};
 use shared::{PartnerError, Share};
+pub use v2::Signal;
 
 pub const DEFAULT_PORT: u16 = 10093;
 /// s; NAT routers often forget a UDP port mapping after 30 s without traffic.
@@ -205,6 +208,16 @@ pub enum Discard {
     Foreign,
     TooShort,
     BadFcs,
+    /// AXUDP version 2 with nothing for layer 2: the state of the other station's modem.
+    NoFrame,
+}
+
+/// What [`AxudpLink::receive`] has taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Received {
+    pub frame: Vec<u8>,
+    /// How the frame came in at the other station, if it has told it (AXUDP version 2).
+    pub signal: Option<Signal>,
 }
 
 /// The frame in a datagram, without its FCS.
@@ -327,14 +340,17 @@ impl AxudpLink {
         from: IpAddr,
         datagram: &[u8],
         now: Instant,
-    ) -> Result<Vec<u8>, Discard> {
+    ) -> Result<Received, Discard> {
         if from != IpAddr::V4(*self.remote.ip()) {
             self.foreign = true;
             return Err(Discard::Foreign);
         }
-        let frame = decode(datagram)?;
+        let content = decode(datagram)?;
         self.last_heard = now;
-        Ok(frame.to_vec())
+        match v2::split(content) {
+            v2::Content::Frame(frame, signal) => Ok(Received { frame: frame.to_vec(), signal }),
+            v2::Content::Other => Err(Discard::NoFrame),
+        }
     }
 
     /// As [`Self::receive`] from the TNC of `tnc` (IPKISS). None: a report, no frame.
@@ -765,17 +781,26 @@ impl Running<'_> {
                 if ready != before {
                     self.events.status(DeviceStatus::Ready, ready);
                 }
-                r
+                r.map(|frame| frame.map(|frame| Received { frame, signal: None }))
             }
         };
         match received {
-            Ok(Some(frame)) => {
+            Ok(Some(Received { frame, signal })) => {
+                let heard = signal.map(|s| HeardFrame {
+                    from: sender(&frame),
+                    level: s.level,
+                    quality: s.quality,
+                    ..HeardFrame::default()
+                });
                 self.events.send(DeviceEvent::Frame(frame));
+                if let Some(heard) = heard {
+                    self.events.send(DeviceEvent::Heard(heard));
+                }
             }
             Ok(None) => {}
             Err(Discard::BadFcs) => self.bad_fcs(now),
             // too short: keepalives
-            Err(Discard::Foreign | Discard::TooShort) => {}
+            Err(Discard::Foreign | Discard::TooShort | Discard::NoFrame) => {}
         }
     }
 
@@ -951,7 +976,10 @@ mod tests {
         let mut l = AxudpLink::new(remote, true, 0, t0);
         let d = encode(&frame());
         assert_eq!(l.receive("10.0.0.2".parse().unwrap(), &d, t0), Err(Discard::Foreign));
-        assert_eq!(l.receive("10.0.0.1".parse().unwrap(), &d, t0), Ok(frame()));
+        assert_eq!(
+            l.receive("10.0.0.1".parse().unwrap(), &d, t0),
+            Ok(Received { frame: frame(), signal: None })
+        );
         // too early for a lookup, but the foreign flag stays
         assert!(!l.should_resolve(0, t0 + Duration::from_secs(10)));
         assert!(l.should_resolve(0, t0 + Duration::from_secs(30)));
@@ -1094,6 +1122,42 @@ mod tests {
         assert_eq!(next_event(&rxb).event, DeviceEvent::Closed);
     }
 
+    /// A receiver that speaks version 2 says how each frame came in; the state of its modem
+    /// alone is nothing for layer 2, and no error.
+    #[test]
+    fn version_2_tells_the_signal() {
+        let raw = station();
+        let (tx, rx) = mpsc::channel();
+        let local_port = free_port();
+        let mut d = AxudpDevice::open(
+            AxudpParams {
+                host: "127.0.0.1".into(),
+                remote_port: raw.local_addr().unwrap().port(),
+                local_port,
+                keepalive: 0,
+                ..Default::default()
+            },
+            EventSink::new(1, tx),
+        );
+        wait_ready(&rx, 1);
+        let f = crate::queue::tests::frame(0x03, "hello");
+        let send = |header: &[u8], frame: &[u8]| {
+            let d = encode(&[header, frame].concat());
+            raw.send_to(&d, ("127.0.0.1", local_port)).unwrap();
+        };
+        send(b"\x012\0", b"");
+        send(b"\x013D0 B1200 t250 \0", b"");
+        send(b"\x012T300 V-9 Q93 \0", &f);
+        send(b"", &f);
+        assert_eq!(next_event(&rx).event, DeviceEvent::Frame(f.clone()));
+        let heard =
+            HeardFrame { from: "DG1FAZ".into(), level: -9, quality: 93, ..HeardFrame::default() };
+        assert_eq!(next_event(&rx).event, DeviceEvent::Heard(heard));
+        assert_eq!(next_event(&rx).event, DeviceEvent::Frame(f));
+        d.close();
+        assert_eq!(next_event(&rx).event, DeviceEvent::Closed);
+    }
+
     /// Datagrams from elsewhere are reported to the device thread once, not one by one.
     #[test]
     fn foreign_datagrams_queue_one_command() {
@@ -1126,7 +1190,7 @@ mod tests {
         // datagrams of the station itself still come through, from any port, to the link
         routes.take(SocketAddr::new(station.into(), 4711), &d);
         let Ok(Command::Datagram(from, datagram)) = rx.try_recv() else { panic!("no datagram") };
-        assert_eq!(link.receive(from, &datagram, later), Ok(frame()));
+        assert_eq!(link.receive(from, &datagram, later).unwrap().frame, frame());
         // a new address: the reader follows it
         assert!(routes.set_remote(id, Some("10.0.0.2:93".parse().unwrap())));
         routes.take(stranger, &d);

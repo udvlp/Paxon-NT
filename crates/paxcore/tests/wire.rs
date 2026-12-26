@@ -12,7 +12,7 @@ use paxcore::{
     IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags, LinkPhase,
     LinkStats, LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts,
     RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot, SoundEvent,
-    Station, StationType, TransferProgress,
+    Station, StationType, TestSignal, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -118,9 +118,10 @@ fn command_kind(c: &Command) -> usize {
         Command::NodeDisconnect { .. } => 54,
         Command::NodeReconnect { .. } => 55,
         Command::SerialPorts { .. } => 56,
+        Command::TestSignal { .. } => 57,
     }
 }
-const COMMANDS: usize = 57;
+const COMMANDS: usize = 58;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -619,6 +620,10 @@ fn commands() -> Vec<Command> {
         Command::NodeDisconnect { link: (1 << 53) - 1 },
         Command::NodeReconnect { port: 2, call: "DB0XYZ-3".into() },
         Command::SerialPorts { request },
+        Command::TestSignal { port: PortId(2), signal: TestSignal::Mark, seconds: 60 },
+        Command::TestSignal { port: PortId(2), signal: TestSignal::Space, seconds: 0 },
+        Command::TestSignal { port: PortId(2), signal: TestSignal::Alternating, seconds: 5 },
+        Command::TestSignal { port: PortId(2), signal: TestSignal::BitErrors, seconds: 60 },
         Command::Unknown,
     ]
 }
@@ -786,6 +791,21 @@ fn events() -> Vec<Event> {
                     quality: 87,
                     corrected: 4,
                 }),
+                bit_errors: None,
+            }),
+        },
+        Event::SignalStats {
+            request,
+            port: PortId(4),
+            stats: Some(paxcore::SignalStats {
+                level: -12,
+                bit_errors: Some(paxcore::BitErrors {
+                    bits: 96_000,
+                    errors: 12,
+                    last_bits: 10_000,
+                    last_errors: 1,
+                }),
+                ..Default::default()
             }),
         },
         Event::SignalStats { request, port: PortId(3), stats: None },

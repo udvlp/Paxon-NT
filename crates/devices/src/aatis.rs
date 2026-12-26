@@ -14,13 +14,13 @@
 //! [`Aatis`] is the protocol without I/O; [`open`] opens a modem as a [`Link`] for the TNC
 //! device thread.
 
-use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::kiss::checksum::{FLEX_CHECK, flex_crc};
 use crate::kiss::{self, FEND};
+use crate::queue::{Queue, expired_note};
 use crate::tnc::{Link, Output, Pending, Protocol, TncParams};
 use crate::{Detail, DeviceStatus, KissChecksum, OpenError};
 
@@ -108,7 +108,7 @@ pub struct Aatis {
     params: TncParams,
     decoder: kiss::Decoder,
     /// Frames waiting for a free channel.
-    queue: VecDeque<Vec<u8>>,
+    queue: Queue,
     /// The last status the modem reported.
     status: u8,
     /// When the channel is looked at again; None while nothing waits.
@@ -138,7 +138,7 @@ impl Aatis {
         Aatis {
             params: params.clone(),
             decoder: kiss::Decoder::new(TYPE_FLEX >> 4),
-            queue: VecDeque::new(),
+            queue: Queue::default(),
             status: 0,
             next_try: None,
             dama: false,
@@ -223,8 +223,7 @@ impl Protocol for Aatis {
     }
 
     fn send(&mut self, frames: &[Vec<u8>], now: Instant, _out: &mut Output) {
-        self.queue.extend(frames.iter().cloned());
-        ax25::drop_outdated(&mut self.queue);
+        self.queue.extend(frames, now);
         if !self.queue.is_empty() && self.next_try.is_none() {
             self.next_try = Some(now);
         }
@@ -236,6 +235,10 @@ impl Protocol for Aatis {
     /// master's poll has given us the channel); a modem that reports itself busy is waited for.
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
         let next = self.next_try?;
+        let expired = self.queue.drop_expired(now);
+        if expired > 0 {
+            out.debug(expired_note("AATiS", expired));
+        }
         if self.queue.is_empty() {
             self.next_try = None;
             return None;
@@ -256,7 +259,7 @@ impl Protocol for Aatis {
         }
         // each frame in reports of its own: the modem takes nothing after the FEND that ends a
         // frame in the same report (a second frame there never went on air)
-        for f in self.queue.drain(..) {
+        for f in self.queue.drain() {
             out.write.extend(encode(&f));
             pad(&mut out.write);
         }

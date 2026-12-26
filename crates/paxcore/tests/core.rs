@@ -1239,6 +1239,42 @@ fn port_replaced_while_connected() {
     assert_eq!(state2.lock().unwrap().closed, 1);
 }
 
+/// How a frame came in stands with its station from the first frame on.
+#[test]
+fn a_frame_and_its_signal() {
+    let net = TestNet::new();
+    let (pa, _pb, _) = LoopbackPort::pair("A", "B");
+    let (pa, state) = WatchedPort::new(pa);
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    let call = |c: &str| ax25::Callsign::parse(c).unwrap();
+    let frame = Frame {
+        dest: call("BEACON"),
+        src: call("DL1ABC"),
+        control: ax25::Unnumbered::Ui.into(),
+        pid: 0xF0,
+        info: b"hello".to_vec(),
+        ..Frame::default()
+    };
+    let last = paxcore::HeardFrame {
+        from: "DL1ABC".into(),
+        level: -97,
+        quality: 80,
+        ..Default::default()
+    };
+    assert!(sink.frame(frame.encode()) && sink.heard(last));
+    a.wait_text(0, OutputKind::MonitorRx, "DL1ABC");
+    a.cmd(Command::Heard { request: paxcore::RequestId::default(), revision: 0 });
+    match a.wait("heard", |e| matches!(e, Event::Heard { .. })) {
+        Event::Heard { stations: Some(s), .. } => {
+            let signal = Some(paxcore::HeardSignal { level: -97, quality: 80 });
+            assert_eq!((s.len(), s[0].call.as_str(), s[0].signal), (1, "DL1ABC", signal));
+        }
+        e => panic!("{e:?}"),
+    }
+}
+
 /// The transport of a port fails (PortSink::fail, or an error of its service): its
 /// connections end, the port shows the error and is closed.
 #[test]

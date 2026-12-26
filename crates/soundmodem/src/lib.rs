@@ -19,6 +19,7 @@
 //! KK4HEJ, draft 0.6). How each part works is described in its module.
 
 mod afsk;
+mod biterrors;
 mod clock;
 mod decoders;
 mod filter;
@@ -28,13 +29,16 @@ pub mod hdlc;
 mod il2p;
 mod meter;
 mod modulator;
+mod pattern;
 mod rs;
 
 use std::collections::VecDeque;
 
+pub use biterrors::BitErrors;
 use decoders::Found;
 pub use meter::{Level, Meter};
 pub use modulator::Modulator;
+pub use pattern::{Pattern, PatternSamples};
 
 /// The modes of the modem.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -317,6 +321,15 @@ impl Demodulator {
     /// correction got them whole.
     pub fn damaged(&self) -> u32 {
         self.damaged
+    }
+
+    /// The bit errors of the test signal ([`Pattern::Ones`]) that is or was last on the
+    /// channel; None: there was none.
+    pub fn bit_errors(&self) -> Option<BitErrors> {
+        match &self.inner {
+            Inner::Afsk(_) => None,
+            Inner::G3ruh(g) => g.errors.errors(),
+        }
     }
 
     /// A signal of the mode is on the channel (data carrier detect).

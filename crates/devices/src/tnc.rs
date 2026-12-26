@@ -16,6 +16,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::TestSignal;
 use crate::aatis::Aatis;
 use crate::agwpe::{self, Agwpe};
 use crate::kiss::Kiss;
@@ -587,6 +588,7 @@ enum Command {
     Failed(StreamError),
     Send(Vec<Vec<u8>>),
     Calibrate(u32),
+    TestSignal(TestSignal, u32),
     /// The DAMA state has changed (it is in [`Names::dama`]).
     Dama,
     /// From [`Device::close`], after the stop flag: the commands before it are done.
@@ -867,6 +869,10 @@ impl Device for TncDevice {
         self.0.send(Command::Calibrate(minutes));
     }
 
+    fn test_signal(&self, signal: TestSignal, seconds: u32) {
+        self.0.send(Command::TestSignal(signal, seconds));
+    }
+
     fn set_dama(&self, on: bool) {
         if self.1.swap(on, Ordering::Relaxed) != on {
             self.0.send(Command::Dama);
@@ -1065,6 +1071,11 @@ fn drive(
             Ok(Command::Calibrate(minutes)) => {
                 if opened && closing.is_none() {
                     protocol.calibrate(minutes, now, &mut out);
+                }
+            }
+            Ok(Command::TestSignal(signal, seconds)) => {
+                if opened && closing.is_none() {
+                    protocol.test_signal(signal, seconds, now);
                 }
             }
             Ok(Command::Dama) => protocol.set_dama(dama.load(Ordering::Relaxed), &mut out),

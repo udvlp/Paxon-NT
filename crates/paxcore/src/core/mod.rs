@@ -38,7 +38,7 @@ mod thread;
 mod transmitter;
 
 pub use node::NODE_RADIO_ID;
-pub use node_lines::{NodeLine, node_lines};
+pub use node_lines::{NodeLine, beacon_files, node_lines};
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -51,8 +51,8 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 
 use crate::api::Subscription;
 use crate::api::{
-    ChannelNo, Command, Console, Event, Hardware, LinkHandle, MAX_CHANNELS, MIN_CHANNELS,
-    OutputKind, SavedLink, Settings, SignalStats,
+    ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, MAX_CHANNELS,
+    MIN_CHANNELS, OutputKind, SavedLink, Settings, SignalStats,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -144,6 +144,12 @@ pub(crate) enum Input {
         generation: u64,
         stats: SignalStats,
     },
+    /// [`PortSink::heard`].
+    Heard {
+        port: PortId,
+        generation: u64,
+        frame: HeardFrame,
+    },
     PortStatus {
         port: PortId,
         generation: u64,
@@ -204,6 +210,7 @@ impl Input {
             Input::Frame { port, generation, .. }
             | Input::Waiting { port, generation, .. }
             | Input::Signal { port, generation, .. }
+            | Input::Heard { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
             | Input::PortFailed { port, generation, .. }
             | Input::PortLost { port, generation, .. } => Some((*port, *generation)),
@@ -338,6 +345,9 @@ pub(crate) struct Core {
     /// The consoles whose output goes out ([`Command::Subscribe`]).
     subscription: Subscription,
     heard: HeardList,
+    /// How frames of this round came in: for the list once the ports have worked, which puts
+    /// their stations there.
+    signals: Vec<(PortId, HeardFrame)>,
     recent: RecentFrames,
     beacon: Option<beacon::Running>,
     /// The node on the frame ports, if there is one.
@@ -400,6 +410,7 @@ impl Core {
             // all, the monitor too, until its window tells otherwise
             subscription: Subscription { channels: None, monitor: true },
             heard,
+            signals: Vec::new(),
             recent: RecentFrames::default(),
             beacon: None,
             node: None,
@@ -498,6 +509,9 @@ impl Core {
         if !self.quit {
             self.run_beacon();
             self.run_ports();
+        }
+        for (port, frame) in self.signals.drain(..) {
+            self.heard.signal(port, &frame);
         }
         for (call, station) in self.ext.station_changes() {
             self.events.push(Event::Station { call, station });
@@ -740,10 +754,13 @@ impl Core {
             }
             Input::Signal { port, generation, stats } => {
                 if let Some(pi) = self.port_of(port, generation) {
-                    if let Some(last) = &stats.last {
-                        self.heard.signal(port, last);
-                    }
+                    self.signals.extend(stats.last.iter().map(|last| (port, last.clone())));
                     self.ports[pi].signal = Some(stats);
+                }
+            }
+            Input::Heard { port, generation, frame } => {
+                if self.port_of(port, generation).is_some() {
+                    self.signals.push((port, frame));
                 }
             }
             Input::PortStatus { port, generation, status, detail } => {

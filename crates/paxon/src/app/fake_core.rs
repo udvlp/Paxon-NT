@@ -90,6 +90,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn sends_test_signals(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn sends_beacon(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

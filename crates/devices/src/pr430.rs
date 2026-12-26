@@ -35,9 +35,10 @@
 
 use std::time::{Duration, Instant};
 
+use crate::queue::{Queue, expired_note};
 use crate::sixpack::{
-    self, CALIBRATE, CALIBRATIONS_PER_MINUTE, FRAME_MARK, LED_CON, LED_IDLE, LED_STA, PRIO_TX,
-    RESYNC, Rng, code, encode,
+    self, CALIBRATE, CALIBRATIONS_PER_MINUTE, FRAME_MARK, LED_CON, LED_IDLE, LED_STA, RESYNC, Rng,
+    code, encode,
 };
 use crate::tnc::{Output, Protocol, TncParams};
 use crate::{Detail, DeviceStatus};
@@ -294,7 +295,7 @@ pub struct Pr430 {
     ticks: u8,
     ask_mode: bool,
     // sending
-    queue: Vec<u8>,
+    queue: Queue,
     next_try: Instant,
     rng: Rng,
     /// Under DAMA: send at once, without looking at the DCD (as FlexNet).
@@ -335,7 +336,7 @@ impl Pr430 {
             next_tick: now,
             ticks: 0,
             ask_mode: false,
-            queue: Vec::new(),
+            queue: Queue::default(),
             next_try: now,
             rng: Rng::from_time(),
             dama: false,
@@ -369,7 +370,7 @@ impl Pr430 {
 
     /// Coded bytes waiting for the channel.
     pub fn queued(&self) -> usize {
-        self.queue.len()
+        self.queue.bytes()
     }
 
     /// Calibrations still to start, and whether one is running.
@@ -706,15 +707,10 @@ impl Protocol for Pr430 {
             self.next_try = now;
         }
         for f in frames {
-            self.queue.extend(encode(0, self.params.tx_delay, f));
+            self.queue.push_coded(f, encode(0, self.params.tx_delay, f), now);
         }
-        // while the channel is busy, T1 adds repetitions: drop the oldest frames
-        while self.queue.len() > MAX_QUEUE {
-            let Some(n) = self.queue[1..].iter().position(|&b| b == PRIO_TX) else {
-                break;
-            };
-            self.queue.drain(..n + 1);
-        }
+        // while the channel is busy, T1 adds repetitions
+        self.queue.limit(MAX_QUEUE);
         self.update_led(out);
     }
 
@@ -765,14 +761,18 @@ impl Protocol for Pr430 {
         // channel access: p-persistence while the transceiver reports no DCD; under DAMA at
         // once and without looking at the DCD, as FlexNet (the master's poll has given us the
         // channel)
+        let expired = self.queue.drop_expired(now);
+        if expired > 0 {
+            out.debug(expired_note("PR430", expired));
+        }
         if !self.queue.is_empty() && self.calibrating_left == 0 && now >= self.next_try {
             if self.dama || (!self.dcd && self.rng.byte() <= self.params.persistence) {
-                let frames = self.queue.iter().filter(|&&b| b == PRIO_TX).count() as u32;
+                let frames = self.queue.len() as u32;
                 if self.tx_pending == 0 {
                     self.tx_left = PENDING_SECONDS;
                 }
                 self.tx_pending += frames;
-                out.write.append(&mut self.queue);
+                out.write.extend(self.queue.drain().flatten());
             } else {
                 self.next_try =
                     now + Duration::from_millis((self.params.slot_time as u64 + 1) * 10);
@@ -793,6 +793,7 @@ impl Protocol for Pr430 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sixpack::PRIO_TX;
 
     fn frame() -> Vec<u8> {
         let mut f = Vec::new();

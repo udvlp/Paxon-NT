@@ -73,6 +73,7 @@ impl Ports {
             hardware: self.hardware.clone(),
             unknown: DeviceClass::unknown_to(core),
             numbers_ports: core.numbers_ports(),
+            test_signals: core.sends_test_signals(),
         }
     }
 

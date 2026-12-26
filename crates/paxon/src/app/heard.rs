@@ -136,9 +136,10 @@ impl App {
             } else {
                 format!("via {}", s.via.join(" "))
             };
-            let signal = s.signal.map(|g| {
-                let quality = format!("{}\u{a0}%", g.quality);
-                i18n::tr!(i18n::channel::HEARD_SIGNAL, g.level, quality)
+            let signal = s.signal.map(|g| match g.quality {
+                // (a receiver on AXUDP that does not tell it)
+                0 => format!("{} dB", g.level),
+                q => i18n::tr!(i18n::channel::HEARD_SIGNAL, g.level, format!("{q}\u{a0}%")),
             });
             Row::new([
                 s.call.clone(),

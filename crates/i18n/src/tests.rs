@@ -47,9 +47,10 @@ fn tables_complete() {
 #[test]
 fn translations_keep_the_arguments() {
     // the same placeholders in every language, in the same order; no `%` specifiers
-    // left (the send templates' %n/%p/%q and the strftime pattern are no
-    // placeholders)
+    // left (the send templates' %n/%p/%q, the strftime pattern and the variables of
+    // PaxNet's beacons are no placeholders)
     let own_syntax = [
+        "form.node_device.beacons-hint",
         "pgp.creation-time",
         "send_file.standard-text-before-template1",
         "texts.default-connect-text",

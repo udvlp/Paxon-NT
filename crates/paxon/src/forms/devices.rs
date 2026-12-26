@@ -1,5 +1,6 @@
 //! The settings page of the devices. The list has a context menu (not in Paxon 3) that
-//! calibrates a 6PACK or SRP TNC or a PR430; the page shows its items for those devices only.
+//! calibrates a 6PACK or SRP TNC or a PR430 and has the soundmodem send test signals; the page
+//! shows its items for those devices only.
 
 use super::dsl::{anchor, button, ctl, group, window};
 use i18n::Language;
@@ -21,12 +22,43 @@ pub mod id {
     pub const DEVICE_MENU: &str = "device_menu";
     pub const CALIBRATE: &str = "calibrate";
     pub const CALIBRATE_STOP: &str = "calibrate_stop";
+    pub const TEST_MARK: &str = "test_mark";
+    pub const TEST_SPACE: &str = "test_space";
+    pub const TEST_ALTERNATING: &str = "test_alternating";
+    pub const TEST_BIT_ERRORS: &str = "test_bit_errors";
+    pub const TEST_STOP: &str = "test_stop";
+
+    /// The test signal an item of the menu sends.
+    pub fn test_signal(item: &str) -> Option<paxcore::TestSignal> {
+        use paxcore::TestSignal;
+        Some(match item {
+            TEST_MARK => TestSignal::Mark,
+            TEST_SPACE => TestSignal::Space,
+            TEST_ALTERNATING => TestSignal::Alternating,
+            TEST_BIT_ERRORS => TestSignal::BitErrors,
+            _ => return None,
+        })
+    }
 }
 
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
-    let (calibrate, stop) = (tr(t::CALIBRATE), tr(t::CALIBRATE_STOP));
+    let items = [
+        (id::CALIBRATE, t::CALIBRATE),
+        (id::CALIBRATE_STOP, t::CALIBRATE_STOP),
+        (id::TEST_MARK, t::TEST_MARK),
+        (id::TEST_SPACE, t::TEST_SPACE),
+        (id::TEST_ALTERNATING, t::TEST_ALTERNATING),
+        (id::TEST_BIT_ERRORS, t::TEST_BIT_ERRORS),
+        (id::TEST_STOP, t::TEST_STOP),
+    ]
+    .map(|(name, text)| MenuItem {
+        name: name.into(),
+        caption: tr(text),
+        visible: false,
+        ..MenuItem::default()
+    });
     window(
         id::FORM,
         439,
@@ -96,17 +128,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .anchors(Anchors::ALL)
             .tab(0)
             .with(move |c| {
-                let item = |name: &str, caption: String| MenuItem {
-                    name: name.into(),
-                    caption,
-                    visible: false,
-                    ..MenuItem::default()
-                };
                 c.popup_menu = Some(id::DEVICE_MENU.into());
                 c.menus = vec![PopupMenu {
                     name: id::DEVICE_MENU.into(),
                     images: None,
-                    items: vec![item(id::CALIBRATE, calibrate), item(id::CALIBRATE_STOP, stop)],
+                    items: items.into(),
                 }];
             }),
             ctl(

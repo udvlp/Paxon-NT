@@ -193,6 +193,11 @@ pub trait CoreLink {
     fn lists_serial_ports(&self) -> bool {
         true
     }
+    /// Whether the soundmodem sends test signals: not that of a core of before
+    /// ([`Command::TestSignal`]).
+    fn sends_test_signals(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

@@ -86,6 +86,7 @@ impl Command {
         "NodeDisconnect",
         "NodeReconnect",
         "SerialPorts",
+        "TestSignal",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -148,6 +149,7 @@ impl Command {
             Command::NodeDisconnect { .. } => "NodeDisconnect",
             Command::NodeReconnect { .. } => "NodeReconnect",
             Command::SerialPorts { .. } => "SerialPorts",
+            Command::TestSignal { .. } => "TestSignal",
         }
     }
 

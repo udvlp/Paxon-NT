@@ -19,4 +19,4 @@ pub use frame::{
     Unnumbered, is_long_enough, normalize_legacy_ssid, parse_path, via_to_string,
 };
 pub use params::{AirTime, DEFAULT_PARAMS_TEXT, MAX_FRAME_EXT, Params, Version, Window};
-pub use queue::drop_outdated;
+pub use queue::{drop_outdated, is_ui};

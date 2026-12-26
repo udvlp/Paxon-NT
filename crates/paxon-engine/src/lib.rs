@@ -4,6 +4,7 @@
 //! the core's settings ([`setup`], looked over by [`check`]). No windows, no network of its own: the server for clients is
 //! `paxon-core`.
 
+pub mod beacons;
 pub mod check;
 pub mod core_link;
 pub mod ext;

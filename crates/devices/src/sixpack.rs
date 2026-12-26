@@ -28,6 +28,7 @@
 use std::time::{Duration, Instant};
 
 use crate::line::Peers;
+use crate::queue::{Queue, expired_note};
 use crate::tnc::{Output, Protocol, TncParams};
 use crate::{Detail, DeviceStatus};
 
@@ -168,7 +169,7 @@ pub struct Sixpack {
     led: u8,
     next_tick: Instant,
     /// Coded frames waiting for the channel.
-    queue: Vec<u8>,
+    queue: Queue,
     next_try: Instant,
     rng: Rng,
     /// Under DAMA: send at once, without looking at the DCD (as FlexNet).
@@ -198,7 +199,7 @@ impl Sixpack {
             rx: Rx::default(),
             led: 0,
             next_tick: now,
-            queue: Vec::new(),
+            queue: Queue::default(),
             next_try: now,
             rng: Rng::from_time(),
             dama: false,
@@ -220,7 +221,7 @@ impl Sixpack {
 
     /// Coded bytes waiting for the channel.
     pub fn queued(&self) -> usize {
-        self.queue.len()
+        self.queue.bytes()
     }
 
     /// Calibrations still to start, and whether one runs.
@@ -432,6 +433,10 @@ impl Sixpack {
             self.queue.clear();
             return;
         }
+        let expired = self.queue.drop_expired(now);
+        if expired > 0 {
+            out.debug(expired_note("6PACK", expired));
+        }
         if self.queue.is_empty() || self.alive_left == 0 || self.calibrating_left > 0 {
             return;
         }
@@ -447,12 +452,12 @@ impl Sixpack {
                 return;
             }
         }
-        let frames = self.queue.iter().filter(|&&b| b == PRIO_TX | self.tnc).count() as u32;
+        let frames = self.queue.len() as u32;
         if self.tx_pending == 0 {
             self.tx_left = PENDING_SECONDS;
         }
         self.tx_pending += frames;
-        out.write.append(&mut self.queue);
+        out.write.extend(self.queue.drain().flatten());
     }
 }
 
@@ -507,16 +512,10 @@ impl Protocol for Sixpack {
             self.next_try = now;
         }
         for f in frames {
-            self.queue.extend(encode(self.tnc, self.params.tx_delay, f));
+            self.queue.push_coded(f, encode(self.tnc, self.params.tx_delay, f), now);
         }
-        // While the channel is busy, T1 adds repetitions of frames already waiting: drop the
-        // oldest frames (each starts with the TX priority byte, which the coded data never has).
-        while self.queue.len() > MAX_QUEUE {
-            let Some(n) = self.queue[1..].iter().position(|&b| b == PRIO_TX | self.tnc) else {
-                break;
-            };
-            self.queue.drain(..n + 1);
-        }
+        // while the channel is busy, T1 adds repetitions of frames already waiting
+        self.queue.limit(MAX_QUEUE);
         self.transmit(now, out);
         self.update_led(out);
     }
@@ -940,7 +939,7 @@ mod tests {
             s.send(std::slice::from_ref(&big), now, &mut out);
         }
         assert!(s.queued() <= MAX_QUEUE);
-        assert_eq!(s.queue[0], PRIO_TX);
+        assert!(s.queue.iter().all(|f| f[0] == PRIO_TX));
         let one = encode(0, 25, &big).len();
         assert_eq!(s.queued() % one, 0);
     }

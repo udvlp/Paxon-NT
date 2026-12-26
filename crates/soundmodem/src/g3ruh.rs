@@ -4,6 +4,7 @@
 //! clock and descrambles. IL2P goes without this scrambler and NRZI (it has a scrambler of its
 //! own): the receiver hands it the bits as decided.
 
+use crate::biterrors::Counter;
 use crate::clock::BitClock;
 use crate::decoders::{Decoders, Found};
 use crate::filter::{Fir, lowpass, odd_taps};
@@ -48,6 +49,8 @@ pub(crate) struct G3ruh {
     clock: BitClock,
     scrambler: Scrambler,
     decoders: Decoders,
+    /// The errors of a test signal.
+    pub(crate) errors: Counter,
 }
 
 impl G3ruh {
@@ -61,6 +64,7 @@ impl G3ruh {
             clock: BitClock::new(baud, fs, MAX_RUN),
             scrambler: Scrambler::default(),
             decoders: Decoders::new(il2p_crc),
+            errors: Counter::default(),
         }
     }
 
@@ -70,6 +74,7 @@ impl G3ruh {
         let Some(level) = self.clock.push(y - self.mean) else { return };
         // IL2P has its own scrambler and goes without G3RUH's
         let line = self.scrambler.descramble(level);
+        self.errors.push(line);
         self.decoders.push(level, line, found);
     }
 
@@ -87,6 +92,7 @@ impl G3ruh {
         self.clock.reset();
         self.scrambler = Scrambler::default();
         self.decoders.reset();
+        self.errors.interrupt();
     }
 }
 

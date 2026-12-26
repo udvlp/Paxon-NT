@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use crate::line::Peers;
-use crate::{AgwpeFault, Detail, DeviceStatus, SignalStats};
+use crate::{AgwpeFault, Detail, DeviceStatus, SignalStats, TestSignal};
 
 /// What a protocol step produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -77,6 +77,8 @@ pub trait Protocol: Send {
     }
     /// Calibrates the TNC for `minutes` (6PACK, SRP); 0 starts no more calibrations.
     fn calibrate(&mut self, _minutes: u32, _now: Instant, _out: &mut Output) {}
+    /// Sends a test signal for `seconds` (the soundmodem); 0 ends it.
+    fn test_signal(&mut self, _signal: TestSignal, _seconds: u32, _now: Instant) {}
     /// Under DAMA (see [`crate::Device::set_dama`]) the channel access sends at once, without
     /// looking at the DCD; also called after the start when DAMA is on.
     fn set_dama(&mut self, _on: bool, _out: &mut Output) {}

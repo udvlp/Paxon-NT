@@ -204,7 +204,7 @@ alone (`AXUDP10093`) means all devices on that UDP port.
 | `netrom_ports` | names of ports on which NODES broadcasts are sent and taken |
 | `nodes_minutes` | minutes between NODES broadcasts, 0 = none; default 60 |
 | `search` | ways `FIND` calls on, `"port [digipeaters]"` |
-| `beacons` | `"minutes port destination [digipeaters] :text"`; port `*` = all |
+| `beacons` | `"minutes port destination [digipeaters] :text"`; port `*` = all; variables in the text: see below |
 | `blocked` | `"[port:]pattern [connects]"`, `*` and `?` in the pattern: `"DL1ABC"` blocks the station, `"2:DL* 3"` allows three connects each on port 2 |
 | `convers` | partners of the convers, `"[port:]call [digipeaters]"` or `"host[:port]"` on the Internet (3600 without one) |
 | `shared` | ports on one transmitter, `"port port [baud]"` (1200 without one): they take turns |
@@ -224,6 +224,23 @@ highest SSID). For a FlexNet neighbour a sign at the end limits what is told:
 | `+` | dearer by 2000: a way round only |
 | `=` | its destinations are not told to others, and it is told nothing |
 | `<` | it is told nothing: PaxNet only listens |
+
+The text of a beacon may have variables; what is none stays as it is:
+
+| Variable | Meaning |
+|---|---|
+| `%T`, `%D` | time (`14:05`) and date (`2026-12-24`) of the computer |
+| `%Z` | day and time in UTC, as APRS has them (`241305z`) |
+| `%V`, `%U`, `%C` | version, how long PaxNet has been running, its callsign |
+| `%(name)` | the first line of the file `name` in the folder `Beacons` beside the settings file |
+| `%%` | a percent sign |
+
+So `"30 1 QST :%C, %(weather.txt)"` sends what another program writes to `Beacons/weather.txt`
+(on Linux `/var/lib/paxon/Beacons/weather.txt`, readable for the account `paxon`). While there is
+no such file, or its first line is empty, this beacon is not sent. Names consist of letters,
+digits, `-`, `_` and `.`; no other folder can be named. A beacon that is due soon (a tenth of its
+interval, half a minute at most) goes along with the next transmission on its port and so needs
+none of its own.
 
 ### `axudp`
 

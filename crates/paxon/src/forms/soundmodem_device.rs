@@ -68,6 +68,9 @@ pub mod id {
     pub const SIGNAL_LAST_LABEL: &str = "signal_last_label";
     pub const SIGNAL_LAST: &str = "signal_last";
     pub const SIGNAL_LAST_CORRECTED: &str = "signal_last_corrected";
+    pub const SIGNAL_TEST_LABEL: &str = "signal_test_label";
+    pub const SIGNAL_TEST: &str = "signal_test";
+    pub const SIGNAL_TEST_LAST: &str = "signal_test_last";
     pub const SIGNAL_HINT: &str = "signal_hint";
     pub const OK: &str = "ok";
     pub const CANCEL: &str = "cancel";
@@ -135,7 +138,10 @@ fn signal_page(lang: Language) -> B {
         name(id::SIGNAL_LAST_LABEL, t::SIGNAL_LAST_LABEL, 180),
         value(id::SIGNAL_LAST, 180),
         value(id::SIGNAL_LAST_CORRECTED, 204),
-        label(id::SIGNAL_HINT, tr(t::SIGNAL_HINT)).transparent().wrap().at(12, 240, 355, 84),
+        name(id::SIGNAL_TEST_LABEL, t::SIGNAL_TEST_LABEL, 240),
+        value(id::SIGNAL_TEST, 240),
+        value(id::SIGNAL_TEST_LAST, 264),
+        label(id::SIGNAL_HINT, tr(t::SIGNAL_HINT)).transparent().wrap().at(12, 300, 355, 84),
     ])
 }
 

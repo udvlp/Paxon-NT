@@ -1674,7 +1674,9 @@ fn stations_heard_below_the_monitor() {
     };
     let mut first = station("DL1ABC-7", 0, 0, &[]);
     first.signal = Some(HeardSignal { level: -12, quality: 87 });
-    let second = station("DB0XYZ", 1, 1, &["DB0AAA", "DB0BBB"]);
+    let mut second = station("DB0XYZ", 1, 1, &["DB0AAA", "DB0BBB"]);
+    // a receiver that does not tell the quality
+    second.signal = Some(HeardSignal { level: -97, quality: 0 });
     let mut old = station("DB0OLD", 9, 0, &[]);
     old.ago = 200_000;
     let heard = |revision, stations| CoreEvent::Heard {
@@ -1690,6 +1692,7 @@ fn stations_heard_below_the_monitor() {
     assert_eq!((row[0].as_str(), row[2].as_str()), ("DL1ABC-7", "Soundmodem 1200"));
     assert_eq!(row[3..], ["direkt", "12", "-12 dB, Güte 87\u{a0}%"]);
     assert_eq!(cells(&mut r, 1)[2..4], ["TNC3 Port 1", "via DB0AAA DB0BBB"]);
+    assert_eq!(cells(&mut r, 1)[5], "-97 dB");
     // an old one with its date; its device is gone
     assert!(cells(&mut r, 2)[1].contains(", ") && cells(&mut r, 2)[2].is_empty());
     if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {

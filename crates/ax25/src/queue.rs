@@ -45,31 +45,37 @@ impl Head<'_> {
     }
 }
 
+/// Whether a frame (without FCS) is a UI frame: it belongs to no link, and nobody repeats it.
+pub fn is_ui(frame: &[u8]) -> bool {
+    Head::of(frame).is_some_and(|h| h.control[0] & !0x10 == 0x03)
+}
+
 /// Drops from the frames waiting for the channel (without FCS, oldest first) what tells the
 /// other station nothing by the time they go out, all in one transmission: an RR without P/F
 /// followed by another RR, an RNR or a REJ of the link (N(R) only grows), and a frame that
 /// follows the same frame of the link (SABMs or polls repeated while the channel was busy).
 /// An I frame does not stand for the RR: it does not end an RNR sent before. Nothing is
 /// dropped across a U frame of the link, and the order of the rest stays.
-pub fn drop_outdated(queue: &mut VecDeque<Vec<u8>>) {
+pub fn drop_outdated<F: AsRef<[u8]>>(queue: &mut VecDeque<F>) {
     if queue.len() < 2 {
         return;
     }
     let outdated = |i: usize| {
-        let Some(head) = Head::of(&queue[i]) else { return false };
+        let Some(head) = Head::of(queue[i].as_ref()) else { return false };
         if head.outside_links() {
             return false;
         }
         let of_link =
-            |f: &&Vec<u8>| Head::of(f).is_some_and(|h| h.same_link(&head) && !h.outside_links());
-        if queue.range(..i).rev().find(of_link) == Some(&queue[i]) {
+            |f: &&[u8]| Head::of(f).is_some_and(|h| h.same_link(&head) && !h.outside_links());
+        if queue.range(..i).rev().map(F::as_ref).find(of_link) == Some(queue[i].as_ref()) {
             return true;
         }
         head.plain_rr()
             && queue
                 .range(i + 1..)
+                .map(F::as_ref)
                 .filter(of_link)
-                .filter_map(|f| Head::of(f))
+                .filter_map(Head::of)
                 .take_while(|h| h.control[0] & 0x03 != 0x03)
                 .any(|h| h.supervises())
     };
@@ -152,6 +158,8 @@ mod tests {
         // a beacon sent twice is meant so
         let ui = u(Unnumbered::Ui, false);
         check(&[ui.clone(), ui], &[0, 1]);
+        assert!(is_ui(&u(Unnumbered::Ui, false)) && is_ui(&u(Unnumbered::Ui, true)));
+        assert!(![u(Unnumbered::Sabm, true), i(0, 1), s(Rr, 1), vec![]].iter().any(|f| is_ui(f)));
         // no frame at all
         check(&[vec![], vec![1], vec![1]], &[0, 1, 2]);
     }

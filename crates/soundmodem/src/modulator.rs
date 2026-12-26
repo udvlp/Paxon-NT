@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use crate::filter::{Fir, lowpass, odd_taps};
 use crate::g3ruh::Scrambler;
+use crate::pattern::{G3RUH_PEAK, Pattern, PatternSamples};
 use crate::{Fec, Mode, Tones};
 use crate::{fx25, hdlc, il2p};
 
@@ -15,9 +16,9 @@ const G3RUH_SPAN: f32 = 4.0;
 /// Turns frames (AX.25 without FCS) into the samples of a transmission.
 #[derive(Debug, Clone)]
 pub struct Modulator {
-    mode: Mode,
-    fs: u32,
-    level: f32,
+    pub(crate) mode: Mode,
+    pub(crate) fs: u32,
+    pub(crate) level: f32,
     fec: Fec,
 }
 
@@ -39,6 +40,11 @@ impl Modulator {
 
     pub fn sample_rate(&self) -> u32 {
         self.fs
+    }
+
+    /// A signal to adjust the transceiver by; None: the mode does not have it.
+    pub fn pattern(&self, pattern: Pattern) -> Option<PatternSamples> {
+        PatternSamples::new(self, pattern)
     }
 
     /// The samples of one transmission: flags for `tx_delay` (at least two; the receivers find
@@ -111,6 +117,12 @@ impl Modulator {
             .collect()
     }
 
+    /// The transmit filter of G3RUH.
+    pub(crate) fn g3ruh_filter(&self) -> Fir {
+        let (fs, baud) = (self.fs as f32, self.mode.baud() as f32);
+        Fir::new(lowpass(G3RUH_LOWPASS * baud, fs, odd_taps(G3RUH_SPAN * fs / baud)))
+    }
+
     /// G3RUH: the line scrambled (not for IL2P, which has its own), two levels through a low
     /// pass.
     fn g3ruh(&self, line: &[bool], scramble: bool) -> Vec<f32> {
@@ -120,16 +132,14 @@ impl Modulator {
             .map(|&b| if scramble { s.scramble(b) } else { b })
             .map(|b| if b { 1.0 } else { -1.0 })
             .collect();
-        let fs = self.fs as f32;
-        let baud = self.mode.baud() as f32;
-        let mut fir = Fir::new(lowpass(G3RUH_LOWPASS * baud, fs, odd_taps(G3RUH_SPAN * fs / baud)));
+        let mut fir = self.g3ruh_filter();
         let delay = fir.delay();
         let n = self.samples(levels.len());
         // the filter's delay: the first outputs are dropped, the last level is held for them
         (0..n + delay)
             .map(|i| fir.push(levels[self.bit_at(i.min(n - 1), levels.len())]))
             .skip(delay)
-            .map(|x| self.level * x / 1.1)
+            .map(|x| self.level * x / G3RUH_PEAK)
             .collect()
     }
 }

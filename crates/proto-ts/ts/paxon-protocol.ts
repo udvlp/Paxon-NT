@@ -270,6 +270,8 @@ export type Command =
 	 * calibrations.
 	 */
 	| { t: 'Calibrate'; port: PortId; minutes: number }
+	/** The soundmodem of the port sends a test signal for `seconds`, 60 at most; 0 ends it. */
+	| { t: 'TestSignal'; port: PortId; signal: TestSignal; seconds: number }
 	/** Pactor: break in ("%I") on the link of the channel (PTC on a hostmode port). */
 	| { t: 'PactorBreakIn'; channel: ChannelNo }
 	/** Pactor: change over ("%O") on the link of the channel. */
@@ -670,6 +672,17 @@ export interface Station {
 	 */
 	extra?: { [key: string]: string };
 }
+
+/** What the soundmodem sends without frames, to adjust the transceiver by. */
+export type TestSignal =
+	/** The mark tone (AFSK). */
+	| 'mark'
+	/** The space tone (AFSK). */
+	| 'space'
+	/** Mark and space bit by bit; at 9600 baud a tone of 4800 Hz. */
+	| 'alternating'
+	/** 9600 baud: a signal whose wrong bits the receiver counts (`BitErrors`). */
+	| 'biterrors';
 
 /** Where the notifications of a client go and which it wants (`Command::SetPush`). */
 export interface PushTarget {
@@ -1774,6 +1787,11 @@ export interface SignalStats {
 	damaged: number;
 	/** The last frame received. */
 	last: HeardFrame | null;
+	/**
+	 * The bit errors of the test signal (`TestSignal::BitErrors`) of another station that is
+	 * or was last on the channel.
+	 */
+	bit_errors?: BitErrors | null;
 }
 
 /** A station heard on a radio channel (`Event::Heard`). */
@@ -1788,7 +1806,7 @@ export interface HeardStation {
 	via: string[];
 	/** Frames heard of it, the repeated ones too. */
 	frames: number;
-	/** How its last frame came in, where the modem tells (the soundmodem). */
+	/** How its last frame came in, where the modem tells (the soundmodem, a receiver on AXUDP). */
 	signal: HeardSignal | null;
 }
 
@@ -2058,11 +2076,21 @@ export interface HeardFrame {
 	corrected: number;
 }
 
+/** The bit errors of a test signal received. */
+export interface BitErrors {
+	/** The bits since it came, and how many of them were wrong. */
+	bits: number;
+	errors: number;
+	/** Those of about the last second. */
+	last_bits: number;
+	last_errors: number;
+}
+
 /** As `HeardFrame` tells it. */
 export interface HeardSignal {
-	/** In dB below the end of the sound card's range. */
+	/** In dB below the end of the sound card's range; of other receivers their field strength. */
 	level: number;
-	/** In percent. */
+	/** In percent; 0: not told. */
 	quality: number;
 }
 

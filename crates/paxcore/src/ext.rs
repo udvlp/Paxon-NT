@@ -98,6 +98,12 @@ pub trait Extensions: Send + Sync {
     /// taken: they are to be written.
     fn devices_changed(&self, _call: &str, _devices: Vec<(crate::PortId, config::DeviceKind)>) {}
 
+    /// The first line of a file for the beacons of the node, in the folder for them; None: there
+    /// is none. The name has neither a path nor blanks.
+    fn beacon_line(&self, _file: &str) -> Option<String> {
+        None
+    }
+
     /// The state of the node (PaxNet) at the end of the program, for the next start. It has what
     /// stations have written to each other.
     fn keep_node(&self, _state: &[u8]) {}

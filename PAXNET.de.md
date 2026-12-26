@@ -207,7 +207,7 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `netrom_ports` | Namen von Ports, auf denen NODES gesendet und angenommen werden |
 | `nodes_minutes` | Minuten zwischen den NODES, 0 = keine; Vorgabe 60 |
 | `search` | Wege, auf denen `FIND` ruft, `"Port [Digipeater]"` |
-| `beacons` | `"Minuten Port Ziel [Digipeater] :Text"`; Port `*` = alle |
+| `beacons` | `"Minuten Port Ziel [Digipeater] :Text"`; Port `*` = alle; Variablen im Text: siehe unten |
 | `blocked` | `"[Port:]Muster [Verbindungen]"`, `*` und `?` im Muster: `"DL1ABC"` sperrt die Station, `"2:DL* 3"` erlaubt auf Port 2 je drei Verbindungen |
 | `convers` | Partner des Convers, `"[Port:]Rufzeichen [Digipeater]"` oder `"Rechner[:Port]"` im Internet (ohne Angabe 3600) |
 | `shared` | Ports an einem Sender, `"Port Port [Baud]"` (ohne Angabe 1200): Sie wechseln sich ab |
@@ -227,6 +227,23 @@ einem FlexNet-Nachbarn schränkt ein Zeichen am Ende ein, was gemeldet wird:
 | `+` | um 2000 teurer: nur als Ausweichweg |
 | `=` | seine Ziele nicht weitermelden und ihm nichts melden |
 | `<` | ihm nichts melden: PaxNet hört nur zu |
+
+Im Text einer Bake können Variablen stehen; was keine ist, bleibt, wie es ist:
+
+| Variable | Bedeutung |
+|---|---|
+| `%T`, `%D` | Uhrzeit (`14:05`) und Datum (`2026-12-24`) des Rechners |
+| `%Z` | Tag und Uhrzeit in UTC, wie APRS sie hat (`241305z`) |
+| `%V`, `%U`, `%C` | Version, Laufzeit von PaxNet, sein Rufzeichen |
+| `%(Name)` | die erste Zeile der Datei `Name` im Ordner `Beacons` neben der Einstellungsdatei |
+| `%%` | ein Prozentzeichen |
+
+So sendet `"30 1 QST :%C, %(wetter.txt)"`, was ein anderes Programm in `Beacons/wetter.txt`
+schreibt (unter Linux `/var/lib/paxon/Beacons/wetter.txt`, lesbar für das Konto `paxon`). Solange
+die Datei fehlt oder ihre erste Zeile leer ist, wird diese Bake nicht gesendet. Namen bestehen aus
+Buchstaben, Ziffern, `-`, `_` und `.`; ein anderer Ordner lässt sich nicht angeben. Eine Bake, die
+bald fällig ist (ein Zehntel ihres Abstands, höchstens eine halbe Minute), geht mit der nächsten
+Aussendung auf ihrem Port hinaus und braucht so keine eigene.
 
 ### `axudp`
 

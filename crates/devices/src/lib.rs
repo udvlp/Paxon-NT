@@ -32,6 +32,7 @@ pub mod link;
 mod ports;
 pub mod pr430;
 pub mod ptt;
+mod queue;
 pub mod shutdown;
 pub mod sixpack;
 pub mod soundmodem;
@@ -61,7 +62,7 @@ pub const RESTORE_WAIT: Duration = Duration::from_secs(180);
 pub const DEFAULT_AX25_PARAMS: &str =
     "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0\r\n@L 9000";
 
-pub use paxtypes::{HeardFrame, KissChecksum, SignalStats};
+pub use paxtypes::{HeardFrame, KissChecksum, SignalStats, TestSignal};
 
 /// What a device thread reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +81,9 @@ pub enum DeviceEvent {
     Waiting(bool),
     /// How the soundmodem receives, some times a second while it runs.
     Signal(SignalStats),
+    /// How the last [`DeviceEvent::Frame`] came in at the station that has passed it on (AXUDP
+    /// version 2).
+    Heard(HeardFrame),
     /// A note for the debug log.
     Debug(String),
     /// The device thread has ended; no more events follow.
@@ -132,6 +136,17 @@ impl EventSink {
     }
 }
 
+/// The callsign of the station whose transmitter was heard with an AX.25 frame: the last
+/// digipeater that has repeated it, else its source.
+pub(crate) fn sender(frame: &[u8]) -> String {
+    let heard = |f: ax25::Frame| f.via.iter().rev().find(|d| d.repeated).map_or(f.src, |d| d.call);
+    match ax25::Frame::decode(frame).map(heard) {
+        Some(c) if c.ssid() > 0 => format!("{}-{}", c.call(), c.ssid()),
+        Some(c) => c.call().to_string(),
+        None => String::new(),
+    }
+}
+
 /// The detail of a device whose thread `name` did not start.
 pub(crate) fn not_started(name: &str, e: &std::io::Error) -> Detail {
     Detail::OpenFailed { port: name.to_string(), error: e.to_string() }
@@ -150,6 +165,9 @@ pub trait Device: Send {
     /// Calibrates the TNC for `minutes` (6PACK, SRP); 0 starts no more calibrations. Devices
     /// without calibration ignore it.
     fn calibrate(&self, _minutes: u32) {}
+    /// Sends a test signal for `seconds`; 0 ends it. Devices other than the soundmodem ignore
+    /// it.
+    fn test_signal(&self, _signal: TestSignal, _seconds: u32) {}
     /// A DAMA master controls the channel: what layer 2 hands over goes out at once, as the
     /// master expects the answer to its poll at once. Devices whose channel access Paxon does
     /// (AATiS, 6PACK, PR430) send without looking at the DCD, as FlexNet does; KISS, IPKISS and SRP TNCs get

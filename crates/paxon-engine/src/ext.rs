@@ -5,6 +5,7 @@
 //!
 //! Everything the hooks share lives in [`Shared`]; the hooks run in the core thread.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -51,6 +52,8 @@ pub struct AppExtensions {
     /// The thread that checks them, one for all connections.
     pgp_worker: Arc<crate::pgpcheck::Worker>,
     saver: Mutex<Saver>,
+    /// The files of beacons that could not be read last: told once.
+    beacons_missing: Mutex<BTreeSet<String>>,
 }
 
 impl AppExtensions {
@@ -60,6 +63,7 @@ impl AppExtensions {
             pgp_check: crate::pgpcheck::gpg_check,
             pgp_worker: Arc::default(),
             saver: Mutex::new(Saver::default()),
+            beacons_missing: Mutex::default(),
         }
     }
 }
@@ -123,6 +127,27 @@ impl Extensions for AppExtensions {
 
     fn devices_changed(&self, call: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
         self.shared.devices_changed(call, devices);
+    }
+
+    fn beacon_line(&self, file: &str) -> Option<String> {
+        let data = self.shared.settings().folders.data.clone()?;
+        let path = crate::beacons::path(&data, file);
+        let line = crate::beacons::first_line(&path);
+        let mut missing = self.beacons_missing.lock().unwrap_or_else(|e| e.into_inner());
+        match &line {
+            Ok(_) => {
+                missing.remove(file);
+            }
+            Err(e) => {
+                if missing.insert(file.to_string()) {
+                    let path = path.display();
+                    paxon_base::log::error(format_args!(
+                        "PaxNet: {path}: {e}; the beacon with it is not sent"
+                    ));
+                }
+            }
+        }
+        line.ok()
     }
 
     fn keep_node(&self, state: &[u8]) {

@@ -12,8 +12,8 @@ use std::time::Duration;
 use ax25::Callsign;
 use config::NodeSettings;
 use node::{
-    Action, Beacon, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, PortConfig, Rule,
-    TrunkState, Way,
+    Action, Beacon, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, Piece, PortConfig,
+    Rule, TrunkState, Way,
 };
 
 use super::node_keep::{Awaited, seed};
@@ -658,7 +658,43 @@ impl Core {
                     p.send_frame(frame);
                 }
             }
+            Action::SendBeacon { port, mut frame, text } => {
+                if let Some(info) = self.beacon_text(text)
+                    && let Some(p) = self.node_port(PortId(port.0))
+                {
+                    frame.info = info;
+                    p.send_frame(frame.encode());
+                }
+            }
         }
+    }
+
+    /// Before port `pi` sends: beacons of the node that are due soon go along with the frames of
+    /// the round, in the same transmission.
+    pub(super) fn node_rides(&mut self, pi: usize) {
+        let now = self.clock();
+        let port = node::Port(self.ports[pi].no.0);
+        let rides = self.node.as_ref().is_some_and(|h| h.node.rides(now, port));
+        if !rides || !self.ports[pi].frame().is_some_and(|f| f.is_sending()) {
+            return;
+        }
+        let actions = self.node.as_mut().map(|h| h.node.ride(now, port));
+        for a in actions.into_iter().flatten() {
+            self.node_action(a);
+        }
+    }
+
+    /// The text of a beacon; None: a file it names is not there.
+    fn beacon_text(&self, text: Vec<Piece>) -> Option<Vec<u8>> {
+        let mut out = Vec::new();
+        for piece in text {
+            match piece {
+                Piece::Text(t) => out.extend(t),
+                Piece::File(name) => out.extend(text::encode(&self.ext.beacon_line(&name)?)),
+            }
+        }
+        out.truncate(ax25::MAX_INFO);
+        Some(out)
     }
 
     /// Notes what the node wants on a port that is not there yet after a restart; the action
@@ -708,7 +744,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use ax25::{Callsign, Control, Digi, Frame, PID_TEXT, Unnumbered};
     use node::Port;
@@ -892,6 +928,70 @@ mod tests {
             ..Frame::default()
         };
         Action::SendFrame { port: Port(port), frame: f.encode() }
+    }
+
+    /// A port that notes the texts of the UI frames it gets at once: they go out in one
+    /// transmission.
+    struct Rounds(LoopbackPort, Arc<Mutex<Vec<Vec<String>>>>);
+
+    impl crate::Port for Rounds {
+        fn open(&mut self, sink: crate::PortSink) -> Result<PortInfo, crate::PortError> {
+            self.0.open(sink)
+        }
+
+        fn send(&mut self, frame: &[u8]) {
+            self.0.send(frame);
+        }
+
+        fn send_all(&mut self, frames: Vec<Vec<u8>>) {
+            let text = |f: &Vec<u8>| crate::text::decode(&Frame::decode(f).unwrap().info);
+            self.1.lock().unwrap().push(frames.iter().map(text).collect());
+            for f in frames {
+                self.send(&f);
+            }
+        }
+
+        fn close(&mut self) {
+            self.0.close();
+        }
+    }
+
+    /// A beacon that is due soon goes out with a frame that is sent anyway. It quotes a file;
+    /// without the file it does not go out.
+    #[test]
+    fn a_beacon_goes_along_in_one_transmission() {
+        #[derive(Default)]
+        struct Weather(Mutex<Option<String>>);
+        impl crate::Extensions for Weather {
+            fn beacon_line(&self, file: &str) -> Option<String> {
+                assert_eq!(file, "wx.txt");
+                self.0.lock().unwrap().clone()
+            }
+        }
+        let weather = Arc::new(Weather::default());
+        let line = Line::with(weather.clone());
+        let rounds = Arc::new(Mutex::new(Vec::new()));
+        let (port, _other, _) = LoopbackPort::pair("c", "d");
+        line.node.send(line.node.devices().add_port(
+            PortId(3),
+            Box::new(Rounds(port, Arc::clone(&rounds))),
+            ax25::Params::default(),
+            Vec::new(),
+        ));
+        let beacons = vec!["10 3 QST :%C: %(wx.txt)".to_string()];
+        add_node(&line.node, NodeSettings { beacons, ..settings("DB0NOD") });
+        line.net.settle();
+        let sent = || std::mem::take(&mut *rounds.lock().unwrap());
+        line.net.advance(SEC * 70);
+        assert!(sent().is_empty(), "no file yet");
+        *weather.0.lock().unwrap() = Some("7 °C".into());
+        // at 60 s and every ten minutes from then on
+        line.net.advance(SEC * 575);
+        line.act(beacon(3, 2));
+        line.net.advance(SEC * 30);
+        assert_eq!(sent(), [["xx", "DB0NOD: 7 °C"]]);
+        line.net.advance(SEC * 600);
+        assert_eq!(sent(), [["DB0NOD: 7 °C"]]);
     }
 
     #[test]

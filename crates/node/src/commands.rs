@@ -130,7 +130,7 @@ impl Command {
 }
 
 /// "3d 04:05:06", the days only if there are any.
-fn duration(ms: u64) -> String {
+pub(crate) fn duration(ms: u64) -> String {
     let s = ms / 1000;
     let clock = format!("{:02}:{:02}:{:02}", s / 3600 % 24, s / 60 % 60, s % 60);
     match s / 86_400 {

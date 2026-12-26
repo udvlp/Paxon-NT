@@ -718,6 +718,11 @@ impl Engine {
         std::mem::take(&mut self.core.events)
     }
 
+    /// Frames wait for [`Self::take_outbox`].
+    pub fn has_frames(&self) -> bool {
+        !self.core.outbox.is_empty()
+    }
+
     pub fn has_output(&self) -> bool {
         !self.core.outbox.is_empty() || !self.core.events.is_empty() || self.master_due()
     }

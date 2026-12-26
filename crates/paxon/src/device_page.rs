@@ -18,7 +18,7 @@ use config::{
     SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats};
+use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
 use widgets::lists::{self, Row, RowCheck};
 use widgets::widget::{DialogResult, Kind};
 use widgets::{Control, Fonts};
@@ -231,6 +231,8 @@ pub struct DeviceContext {
     pub unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet ([`paxcore::CoreLink::numbers_ports`]).
     pub numbers_ports: bool,
+    /// Its soundmodem sends test signals ([`paxcore::CoreLink::sends_test_signals`]).
+    pub test_signals: bool,
 }
 
 /// No devices (tests).
@@ -267,6 +269,7 @@ impl DeviceContext {
             hardware: Hardware::default(),
             unknown: Vec::new(),
             numbers_ports: true,
+            test_signals: true,
         }
     }
 }
@@ -341,6 +344,8 @@ pub struct DevicePage {
     unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet.
     numbers_ports: bool,
+    /// Its soundmodem sends test signals.
+    test_signals: bool,
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -553,6 +558,7 @@ pub fn show_signal(form: &mut Control, stats: Option<&SignalStats>) {
     let channel = stats.map(|s| if s.dcd { t::SIGNAL_BUSY } else { t::SIGNAL_FREE });
     let last = stats.and_then(|s| s.last.as_ref());
     let corrected = last.filter(|f| f.corrected > 0);
+    let test = stats.and_then(|s| s.bit_errors);
     let values = [
         (soundmodem::SIGNAL_DB, stats.map_or("-".into(), |s| format!("{} dB", s.level))),
         (soundmodem::SIGNAL_STATE, state.to_string()),
@@ -570,6 +576,16 @@ pub fn show_signal(form: &mut Control, stats: Option<&SignalStats>) {
             soundmodem::SIGNAL_LAST_CORRECTED,
             corrected.map_or(String::new(), |f| i18n::tr!(t::SIGNAL_LAST_CORRECTED, f.corrected)),
         ),
+        (
+            soundmodem::SIGNAL_TEST,
+            test.map_or("-".into(), |e| i18n::tr!(t::SIGNAL_TEST, e.errors, e.bits)),
+        ),
+        (
+            soundmodem::SIGNAL_TEST_LAST,
+            test.map_or(String::new(), |e| {
+                i18n::tr!(t::SIGNAL_TEST_LAST, e.last_errors, e.last_bits)
+            }),
+        ),
     ];
     for (name, text) in values {
         set_caption(form, name, &text);
@@ -586,6 +602,7 @@ impl DevicePage {
             hardware: ctx.hardware,
             unknown: ctx.unknown,
             numbers_ports: ctx.numbers_ports,
+            test_signals: ctx.test_signals,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -759,13 +776,27 @@ impl DevicePage {
         e.port.filter(|_| e.started && can)
     }
 
-    /// The context menu of the list calibrates: its items are there while such a device is
-    /// selected only (without items it does not open).
+    /// The core's port of the selected soundmodem if it runs, with the test signals of its mode
+    /// as the core has it.
+    pub fn testing(&self, page: &Control) -> Option<(PortId, &'static [TestSignal])> {
+        let e = self.entries.get(self.selected(page)?)?;
+        let Some(DeviceKind::Soundmodem(s)) = &e.applied else { return None };
+        let port = e.port.filter(|_| e.started && self.test_signals)?;
+        Some((port, devices::soundmodem::test_signals(s.baudrate)))
+    }
+
+    /// The context menu of the list calibrates and sends test signals: its items are there while
+    /// a device they are for is selected only (without items it does not open).
     pub fn update_menu(&self, page: &mut Control) {
-        let on = self.calibrating(page).is_some();
+        let calibrates = self.calibrating(page).is_some();
+        let tests = self.testing(page).map_or(&[][..], |(_, signals)| signals);
         if let Some(lv) = page.find_mut(LIST) {
             for item in lv.menus.iter_mut().flat_map(|m| m.items.iter_mut()) {
-                item.visible = on;
+                item.visible = match item.name.as_str() {
+                    dev::CALIBRATE | dev::CALIBRATE_STOP => calibrates,
+                    dev::TEST_STOP => !tests.is_empty(),
+                    n => dev::test_signal(n).is_some_and(|s| tests.contains(&s)),
+                };
             }
         }
     }

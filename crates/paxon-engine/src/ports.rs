@@ -196,6 +196,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Frame(f) => sink.frame(f),
         DeviceEvent::Waiting(on) => sink.waiting(on),
         DeviceEvent::Signal(s) => sink.signal(s),
+        DeviceEvent::Heard(h) => sink.heard(h),
         DeviceEvent::Status { status, detail } => match status {
             // the serial port has gone, or another device has the AXUDP or AXIP station; the
             // device tries again
@@ -274,6 +275,9 @@ impl Port for DevicePort {
                     DeviceEvent::Signal(s) => {
                         sink.signal(s);
                     }
+                    DeviceEvent::Heard(h) => {
+                        sink.heard(h);
+                    }
                 },
                 Err(RecvTimeoutError::Timeout) => break,
                 Err(RecvTimeoutError::Disconnected) => {
@@ -317,6 +321,12 @@ impl Port for DevicePort {
     fn calibrate(&mut self, minutes: u32) {
         if let Some(d) = &self.device {
             d.calibrate(minutes);
+        }
+    }
+
+    fn test_signal(&mut self, signal: paxcore::TestSignal, seconds: u32) {
+        if let Some(d) = &self.device {
+            d.test_signal(signal, seconds);
         }
     }
 

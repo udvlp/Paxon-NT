@@ -32,7 +32,8 @@ impl Core {
         match c {
             Command::Connect { port, .. }
             | Command::SetKeepalive { port, .. }
-            | Command::Calibrate { port, .. } => {
+            | Command::Calibrate { port, .. }
+            | Command::TestSignal { port, .. } => {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
             }
             // a UI frame goes out on one of the ports
@@ -328,6 +329,14 @@ impl Core {
                     && let Some(t) = &mut f.transport
                 {
                     t.calibrate(minutes);
+                }
+            }
+            Command::TestSignal { port, signal, seconds } => {
+                if let Some(i) = self.port_index(port)
+                    && let Layer::Frame(f) = &mut self.ports[i].layer
+                    && let Some(t) = &mut f.transport
+                {
+                    t.test_signal(signal, seconds);
                 }
             }
             Command::PactorBreakIn { channel } => {

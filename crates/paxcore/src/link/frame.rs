@@ -169,6 +169,12 @@ impl FrameLayer {
         !self.kept.is_empty()
     }
 
+    /// Whether the round is about to send something: what is handed over now goes along.
+    pub fn is_sending(&mut self) -> bool {
+        self.engine.process();
+        !self.held && (self.engine.has_frames() || self.holds())
+    }
+
     /// Tells the transport when DAMA begins or ends, before the frames of the round.
     fn sync_dama(&mut self) {
         let on = self.engine.dama();

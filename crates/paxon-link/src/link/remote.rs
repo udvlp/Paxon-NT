@@ -765,6 +765,12 @@ impl CoreLink for RemoteLink {
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 
+    fn sends_test_signals(&self) -> bool {
+        let (port, signal) = (paxcore::PortId(0), paxcore::TestSignal::Mark);
+        let command = Command::TestSignal { port, signal, seconds: 0 };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn sends_beacon(&self) -> bool {
         let command = Command::Beacon { beacon: None };
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))

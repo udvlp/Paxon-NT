@@ -119,7 +119,9 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Verbindungen nutzen SABM. Die Zeile `@V 2` in den Parametern des Ports lässt ihn zuerst SABME
   versuchen, mit Rückfall auf SABM, `@V 0` hält ihn bei 2.0. Wie in Paxon werden Datagramme nur
   von der IP-Adresse der Gegenstation angenommen (beliebiger Quellport), ohne weitere
-  Authentifizierung. Geräte mit demselben lokalen UDP-Port teilen ihn sich, sodass du mit einem
+  Authentifizierung. Datagramme von AXUDP Version 2, deren Kopf Pegel und Güte eines Frames an
+  einem entfernten Empfänger nennt, werden ebenfalls gelesen; die Liste der gehörten Stationen
+  zeigt sie. Geräte mit demselben lokalen UDP-Port teilen ihn sich, sodass du mit einem
   Knoten viele Partner auf einem Port haben kannst.
 * **AXIP**: AX.25 direkt in IP-Paketen (Protokoll 93, RFC 1226), ohne UDP, für Knoten, die es
   noch sprechen. Layer 2 läuft wie bei AXUDP. Ports gibt es nicht: Ein Gerät wird an der
@@ -203,7 +205,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   eingerichtet mit Extras › PaxNet, mit eigenem Rufzeichen. Stationen verbinden sich mit ihm oder durch ihn
   hindurch, auch von einem Funkkanal auf einen anderen (AXUDP, AXIP, KISS, 6PACK, SRP, IPKISS, AGWPE, Direwolf,
   Soundmodem und ähnliche, nicht Hostmode und FlexNet); an seinem Prompt verbinden sie sich
-  weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken und eine
+  weiter und fragen nach gehörten Stationen, den Benutzern und deinen Texten. Baken (mit Uhrzeit,
+  Version oder der ersten Zeile einer Datei im Text) und eine
   Sperrliste gehören dazu. Mit anderen Knoten spricht er FlexNet (Linkzeiten, Ziele, Wegsuche,
   Kopfkompression) und NET/ROM (NODES-Rundsprüche, INP3), sodass Stationen ferne Ziele allein mit
   deren Rufzeichen erreichen; auf Funk läuft er mit Links zu FlexNet und (X)NET, über AXUDP
@@ -252,7 +255,11 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   IL2P-Stationen lesen es); empfangen werden alle drei zugleich verstanden. Die Seite
   „Empfang“ seiner Einstellungen zeigt bei laufendem Gerät den Aufnahmepegel (zu leise, gut,
   übersteuert), ob der Kanal belegt ist, die empfangenen, korrigierten und beschädigten Frames
-  sowie Pegel und Güte des letzten; die Geräteliste zeigt sie in Kurzform. Für Paxon NT nach
+  sowie Pegel und Güte des letzten; die Geräteliste zeigt sie in Kurzform. Um den
+  Hub des Senders einzustellen, sendet das Kontextmenü der Geräteliste eine Minute lang ein
+  Testsignal: Mark-, Space- oder Wechselton, bei 9600 Baud einen Bitfehlertest, dessen Fehler die
+  Seite „Empfang“ einer anderen Station mit Paxon NT zählt. Baken und andere UI-Frames, die eine
+  Minute auf einen freien Kanal gewartet haben, werden nicht mehr gesendet. Für Paxon NT nach
   den veröffentlichten Beschreibungen und Spezifikationen geschrieben (MIT); kein Code von
   Dire Wolf oder seinen Portierungen.
 

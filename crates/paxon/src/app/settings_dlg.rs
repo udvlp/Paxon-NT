@@ -9,7 +9,7 @@ use crate::settings_form::{self, Loader, Reply, SettingsDialog};
 use crate::setup;
 use crate::state;
 use config::Config;
-use paxcore::Command;
+use paxcore::{Command, TestSignal};
 use widgets::input::{Event, Key, Mods};
 use widgets::widget::DialogResult;
 use widgets::window::{Context, Flow};
@@ -25,6 +25,9 @@ use super::dialogs::Dialog;
 use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows};
 use super::start::start_device;
 use super::{App, MONITOR_VIEW, console_name, input_name, ui};
+
+/// A test signal of the soundmodem lasts so long (s).
+const TEST_SECONDS: u32 = 60;
 
 /// The settings dialog while it is open.
 pub(super) struct SettingsWindow {
@@ -79,6 +82,13 @@ impl Dialog for SettingsWindow {
                     if let Some(port) = d.devices().calibrating(cx.root()) {
                         let minutes = u32::from(n == devices::CALIBRATE);
                         app.core.send(Command::Calibrate { port, minutes });
+                    }
+                }
+                n if n == devices::TEST_STOP || devices::test_signal(n).is_some() => {
+                    if let Some((port, _)) = d.devices().testing(cx.root()) {
+                        let seconds = if n == devices::TEST_STOP { 0 } else { TEST_SECONDS };
+                        let signal = devices::test_signal(n).unwrap_or(TestSignal::Alternating);
+                        app.core.send(Command::TestSignal { port, signal, seconds });
                     }
                 }
                 n => {

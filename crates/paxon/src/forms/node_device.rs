@@ -252,8 +252,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).children(texts.into_iter().flatten()),
             tab_page(id::BEACONS_PAGE, tr(t::BEACONS_PAGE)).children([
                 head(id::BEACONS_LABEL, t::BEACONS_LABEL, id::BEACONS).at(12, 12, WIDTH, 13),
-                memo(id::BEACONS).at(12, 31, WIDTH, 262).tab(0),
-                hint(id::BEACONS_HINT, t::BEACONS_HINT).at(12, 303, WIDTH, 60),
+                memo(id::BEACONS).at(12, 31, WIDTH, 230).tab(0),
+                hint(id::BEACONS_HINT, t::BEACONS_HINT).at(12, 271, WIDTH, 92),
             ]),
             tab_page(id::BLOCKED_PAGE, tr(t::BLOCKED_PAGE)).children([
                 head(id::BLOCKED_LABEL, t::BLOCKED_LABEL, id::BLOCKED).at(12, 12, WIDTH, 13),

@@ -37,6 +37,11 @@ pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
     })
 }
 
+/// The files a line of `beacons` names ([`crate::Extensions::beacon_line`]).
+pub fn beacon_files(line: &str) -> Vec<String> {
+    Beacon::parse(&text::encode(line)).map(|b| b.files()).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
