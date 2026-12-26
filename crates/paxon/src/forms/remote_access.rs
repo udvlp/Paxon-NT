@@ -104,7 +104,7 @@ fn access(lang: Language) -> Vec<B> {
         radio(id::NETWORK, tr(t::NETWORK)).at(8, 33, 184, 17).tab(1),
         // under More
         edit(id::LISTEN).at(196, 31, 180, 21).hidden().tab(2),
-        button(id::MORE, tr(t::MORE)).at(392, 8, 80, 23).tab(3),
+        button(id::MORE, tr(t::MORE)).at(392, 7, 80, 23).tab(3),
         label(id::REACH, String::new()).transparent().wrap().at(24, 54, 448, 26),
         check(id::RELAY, tr(t::RELAY)).at(8, 86, 184, 17).tab(4),
         // under More

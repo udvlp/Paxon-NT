@@ -62,10 +62,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         )
         .at(8, 29, 290, 190)
         .tab(0),
-        button(id::UP, tr(t::UP)).at(306, 29, 118, 23).tab(1),
-        button(id::DOWN, tr(t::DOWN)).at(306, 56, 118, 23).tab(2),
-        button(id::REMOVE, tr(t::REMOVE)).at(306, 83, 118, 23).tab(3),
-        button(id::CHANGE_ACCESS, tr(t::CHANGE_ACCESS)).at(306, 118, 118, 23).tab(4),
+        button(id::UP, tr(t::UP)).at(306, 28, 118, 23).tab(1),
+        button(id::DOWN, tr(t::DOWN)).at(306, 55, 118, 23).tab(2),
+        button(id::REMOVE, tr(t::REMOVE)).at(306, 82, 118, 23).tab(3),
+        button(id::CHANGE_ACCESS, tr(t::CHANGE_ACCESS)).at(306, 117, 118, 23).tab(4),
         label(id::NAME_LABEL, tr(t::NAME_LABEL)).transparent().focus(id::NAME).at(8, 226, 290, 13),
         edit(id::NAME).at(8, 245, 290, 21).tab(5),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 274, 416, 32),

@@ -39,7 +39,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        label(id::TEXT_LABEL, tr(t::TEXT_LABEL)).at(8, 12, 80, 13).focus(id::TEXT),
+        label(id::TEXT_LABEL, tr(t::TEXT_LABEL)).at(8, 11, 80, 13).focus(id::TEXT),
         edit(id::TEXT).at(90, 8, 164, 21).tab(0),
         label(id::COUNT, String::new()).at(90, 33, 164, 13),
         check(id::MATCH_CASE, tr(t::MATCH_CASE)).at(8, 52, 246, 17).tab(1),
@@ -51,9 +51,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::FIND_NEXT,
             Kind::Button(Button { caption: tr(t::FIND_NEXT), default: true, ..Default::default() }),
         )
-        .at(262, 8, 110, 23)
+        .at(262, 7, 110, 23)
         .tab(3),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(262, 37, 110, 23).tab(4),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(262, 36, 110, 23).tab(4),
     ])
     .finish(fonts)
 }

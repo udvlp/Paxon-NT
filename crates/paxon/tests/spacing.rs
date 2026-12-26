@@ -12,6 +12,11 @@
 //!   between the swatches of the colour grid and before an up-down control;
 //! - from the edge of a window, a tab page, a group box or a panel with an edge: [`MARGIN`],
 //!   below a group box's caption [`BELOW_CAPTION`]; separators go where they like.
+//!
+//! And the lines the controls stand on: the seen edges of two controls (fields, lists, buttons,
+//! group boxes, panels with an edge) are on one line or [`NEARLY`] pixels and more apart, left
+//! and right where one is below the other, top and bottom where they are side by side; and what
+//! is in one row (a label and its field) has one middle.
 
 use i18n::Language;
 use paxon::forms::{settings, stations};
@@ -32,6 +37,8 @@ const BESIDE: i32 = 4;
 const MARGIN: i32 = 6;
 /// Room below the caption of a group box.
 const BELOW_CAPTION: i32 = 2;
+/// Edges closer than this without being on one line look like a mistake (pixels).
+const NEARLY: i32 = 5;
 
 /// The box of a check box or radio button and the room before its caption.
 const BOX_AND_GAP: i32 = 13 + 4;
@@ -352,4 +359,120 @@ fn every_dialog_leaves_room_between_its_controls_and_frames() {
     }
     i18n::set_language(Language::German);
     assert!(found.is_empty(), "too little room:\n  {}", found.join("\n  "));
+}
+
+/// A control with edges to see, or None (labels, check boxes, lines, pictures, the pages of
+/// tabs and what only holds other controls): the rectangle it is drawn in.
+fn seen_edges(c: &Control, r: Rect, face: &Face) -> Option<Rect> {
+    match &c.kind {
+        // drawn a pixel inside its rectangle; left and right all buttons are, and count as full
+        Kind::Button(_) => Some(Rect::new(r.x, r.y + 1, r.w, r.h - 2)),
+        // the frame starts in the middle of the caption
+        Kind::GroupBox(_) => {
+            let top = face.height() / 2;
+            Some(Rect::new(r.x, r.y + top, r.w, r.h - top))
+        }
+        Kind::Panel(p) if p.outer_edge != Edge::None || p.single_border => Some(r),
+        Kind::Tabs(t) if !t.hidden => Some(r),
+        Kind::Edit(e) if e.borderless => None,
+        Kind::Edit(_) | Kind::ComboBox(_) | Kind::ListBox(_) | Kind::ListView(_) => Some(r),
+        _ => None,
+    }
+}
+
+/// The controls of a form with edges to see that are shown together: a list for every page.
+fn edges(
+    c: &Control,
+    at: (i32, i32),
+    fonts: &Fonts,
+    seen: &mut Vec<(String, Rect)>,
+    pages: &mut Vec<Vec<(String, Rect)>>,
+) {
+    for child in c.children.iter().filter(|ch| ch.visible) {
+        let r = Rect::new(at.0 + child.rect.x, at.1 + child.rect.y, child.rect.w, child.rect.h);
+        if let Some(rect) = seen_edges(child, r, &child.face(fonts)) {
+            seen.push((child.name.clone(), rect));
+        }
+        if matches!(child.kind, Kind::TabPage(_) | Kind::StackPage) {
+            let mut page = Vec::new();
+            edges(child, (r.x, r.y), fonts, &mut page, pages);
+            pages.push(page);
+        } else {
+            edges(child, (r.x, r.y), fonts, seen, pages);
+        }
+    }
+}
+
+/// The pairs of edges that are nearly on one line.
+fn nearly_aligned(form: &str, seen: &[(String, Rect)], out: &mut Vec<String>) {
+    for (i, (a, ra)) in seen.iter().enumerate() {
+        for (b, rb) in &seen[i + 1..] {
+            let below = !overlap(ra.y, ra.bottom(), rb.y, rb.bottom());
+            let beside = !overlap(ra.x, ra.right(), rb.x, rb.right());
+            let pairs = [
+                (below, "left", ra.x, rb.x),
+                (below, "right", ra.right(), rb.right()),
+                (beside, "top", ra.y, rb.y),
+                (beside, "bottom", ra.bottom(), rb.bottom()),
+            ];
+            for (_, edge, va, vb) in pairs.into_iter().filter(|p| p.0) {
+                if va != vb && (va - vb).abs() < NEARLY {
+                    out.push(format!("{form}: {edge} of {a} at {va}, of {b} at {vb}"));
+                }
+            }
+        }
+    }
+}
+
+/// The controls of one line in the frame `c` whose middles are one to three pixels apart (more
+/// than that they are rows of two columns).
+fn uneven_rows(form: &str, c: &Control, fonts: &Fonts, out: &mut Vec<String>) {
+    let row: Vec<(&str, Rect)> = c
+        .children
+        .iter()
+        .filter(|ch| ch.visible)
+        .filter_map(|ch| {
+            let ink = label_ink(ch, ch.rect, &ch.face(fonts));
+            let one_line = match &ch.kind {
+                Kind::Label(l) => !l.caption.is_empty() && !l.word_wrap,
+                Kind::CheckBox(_) | Kind::RadioButton(_) => true,
+                Kind::Button(_) | Kind::ComboBox(_) | Kind::Edit(_) => ink.h <= 25,
+                _ => false,
+            };
+            one_line.then_some((ch.name.as_str(), ink))
+        })
+        .collect();
+    for (i, (a, ra)) in row.iter().enumerate() {
+        for (b, rb) in &row[i + 1..] {
+            // twice the distance of the middles
+            let d = (2 * ra.y + ra.h - 2 * rb.y - rb.h).abs();
+            if !overlap(ra.x, ra.right(), rb.x, rb.right()) && (2..=6).contains(&d) {
+                out.push(format!("{form}: {a} and {b} in one row, {} px apart", d as f32 / 2.0));
+            }
+        }
+    }
+    for child in c.children.iter().filter(|ch| ch.visible) {
+        uneven_rows(form, child, fonts, out);
+    }
+}
+
+#[test]
+fn the_controls_of_every_dialog_stand_on_common_lines() {
+    let _lock = LANGUAGE.lock().unwrap_or_else(|e| e.into_inner());
+    let fonts = fonts().with_selawik();
+    let mut found = Vec::new();
+    for lang in Language::ALL {
+        i18n::set_language(lang);
+        for (name, form) in all_forms(lang, &fonts) {
+            let name = format!("{} {name}", lang.code());
+            let (mut seen, mut pages) = (Vec::new(), Vec::new());
+            edges(&form, (0, 0), &fonts, &mut seen, &mut pages);
+            pages.push(seen);
+            for page in &pages {
+                nearly_aligned(&name, page, &mut found);
+            }
+            uneven_rows(&name, &form, &fonts, &mut found);
+        }
+    }
+    assert!(found.is_empty(), "{} not in line:\n{}", found.len(), found.join("\n"));
 }

@@ -62,11 +62,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 edit(id::RECEIVE_FOLDER).at(99, 24, 296, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(0),
                 edit(id::REMOTE_FOLDER).at(99, 60, 296, 21).anchors(anchor::LEFT_TOP_RIGHT).tab(1),
                 button(id::RECEIVE_BROWSE, "...".into())
-                    .at(400, 24, 21, 21)
+                    .at(400, 23, 21, 23)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(2),
                 button(id::REMOTE_BROWSE, "...".into())
-                    .at(400, 60, 21, 21)
+                    .at(400, 59, 21, 23)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(3),
             ]),

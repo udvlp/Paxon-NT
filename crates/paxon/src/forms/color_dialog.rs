@@ -86,7 +86,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     kids.extend(swatches(104, [color::WINDOW; CUSTOM_COLORS], id::custom, 16));
     let preview =
         Panel { outer_edge: Edge::Sunken, inherit_background: false, ..Default::default() };
-    kids.push(ctl(id::PREVIEW, Kind::Panel(preview)).at(8, 166, 64, 71).tab(32));
+    kids.push(ctl(id::PREVIEW, Kind::Panel(preview)).at(8, 166, 62, 71).tab(32));
     let rows = [
         (id::RED_LABEL, id::RED, t::RED),
         (id::GREEN_LABEL, id::GREEN, t::GREEN),
@@ -94,17 +94,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     ];
     for (i, (label_name, name, caption)) in rows.into_iter().enumerate() {
         let y = 166 + i as i32 * 25;
-        kids.push(label(label_name, tr(caption)).focus(name).at(84, y + 3, 56, 13));
+        kids.push(label(label_name, tr(caption)).focus(name).at(78, y + 3, 56, 13));
         let edit = Edit { max_length: 3, ..Default::default() };
-        kids.push(ctl(name, Kind::Edit(edit)).at(142, y, 40, 21).tab(40 + i as i32));
+        kids.push(ctl(name, Kind::Edit(edit)).at(136, y, 40, 21).tab(40 + i as i32));
     }
     let add = Button { caption: tr(t::ADD_CUSTOM), ..Default::default() };
-    kids.push(ctl(id::ADD_CUSTOM, Kind::Button(add)).at(186, 166, 80, 23).tab(50));
-    kids.push(ok(id::OK, tr(t::OK)).at(108, 243, 75, 23).tab(51));
-    kids.push(cancel(id::CANCEL, tr(t::CANCEL)).at(189, 243, 75, 23).tab(52));
+    kids.push(ctl(id::ADD_CUSTOM, Kind::Button(add)).at(182, 165, 80, 23).tab(50));
+    kids.push(ok(id::OK, tr(t::OK)).at(96, 243, 80, 23).tab(51));
+    kids.push(cancel(id::CANCEL, tr(t::CANCEL)).at(182, 243, 80, 23).tab(52));
     window(
         id::FORM,
-        272,
+        270,
         272,
         Window {
             caption: tr(t::TITLE),
