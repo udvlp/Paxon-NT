@@ -1,0 +1,43 @@
+En Paxon, un *dispositivo* es un acceso a un canal de radio o a una estación remota en la red: tarjeta de sonido, TNC, radiomódem, otro
+programa o un trayecto IP. Cada tipo de dispositivo tiene su propia página con requisitos, hardware adecuado y parámetros.
+
+## Configuraciones habituales {#easy}
+
+*Transceptor sin TNC*
+:   [Soundmodem](page:soundmodem). Con transceptores que llevan tarjeta de sonido USB basta el cable USB; si no, hace falta una interfaz
+    con control de PTT.
+
+*TNC existente*
+:   [KISS](page:kiss), si el TNC lo admite. La capa 2 funciona entonces en Paxon.
+
+*Sin digipeater al alcance por radio*
+:   [AXUDP](page:axudp) por Internet o HAMNET. El operador del digipeater tiene que configurar el enlace en su lado.
+
+## Hardware y tipo de dispositivo {#have}
+
+El tipo de dispositivo se elige en **Herramientas › Configuración › Dispositivos** con **Añadir**.
+
+| Hardware o extremo remoto | Tipo de dispositivo |
+|---|---|
+| Transceptor con tarjeta de sonido USB o interfaz para tarjeta de sonido | `Soundmodem`, véase [Soundmodem](page:soundmodem) |
+| TNC2, TNC3, NinoTNC, Mobilinkd y otros TNC con KISS | `KISS`, véase [TNC KISS](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, véase [Kenwood](page:kiss#kenwood) |
+| Digipeater por Internet o HAMNET | `AXUDP`, véase [AXUDP](page:axudp) |
+| TNC2, TNC3 o PTC-II con modo host WA8DED | `Hostmode`, véase [TNC en modo host](page:hostmode) |
+| TNC con 6PACK, suelto o en anillo | `6PACK`, véase [6PACK](page:sixpack) |
+| Módem USB AS296 o AS607 de AATiS | `AATiS`, véase [Módems AATiS](page:aatis) |
+| PR430, Quansheng UV-K5 V3 con Paxon-Modem | `PR430`, véase [PR430 y UV-K5 V3](page:pr430) |
+| Dire Wolf y otros programas con KISS sobre TCP | `Direwolf`, véase [Direwolf](page:direwolf) |
+| Programas con interfaz AGWPE | `AGWPE`, véase [AGWPE](page:agwpe) |
+| FlexNet32 en Windows | `PC/FlexNet`, véase [PC/FlexNet](page:flexnet) |
+| Extremo remoto que solo admite AXIP | `AXIP`, véase [AXIP](page:axip) |
+| Anillo de TNC con TRKISS | `SRP`, véase [Anillo SRP](page:srp) |
+| TNC4e en la red | `IPKISS`, véase [IPKISS](page:ipkiss) |
+
+Si un TNC admite tanto KISS como el modo host, es preferible KISS: solo así están disponibles todos los parámetros AX.25, AX.25 2.2 y la
+información completa en el monitor y el inspector de enlace.
+
+## Varios dispositivos {#several}
+
+Pueden funcionar hasta 32 dispositivos a la vez. El canal de radio se elige al conectar. Qué pueden compartir varios dispositivos se
+explica en [Gestionar dispositivos](page:devices#several).

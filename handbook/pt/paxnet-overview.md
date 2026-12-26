@@ -1,0 +1,57 @@
+O PaxNet é o nó no Paxon. Interliga vários canais de rádio e percursos IP: as estações ligam-se a ele, indicam no prompt o seu destino e são
+passadas para lá. Com os nós vizinhos troca destinos por FlexNet e NET/ROM.
+
+Para a operação como terminal, o PaxNet não é necessário. Está desligado até o configurar.
+
+![Utilizadores, vizinhos e o próprio terminal no PaxNet](drawing:paxnet)
+
+## Funções {#functions}
+
+| Área | Funções |
+|---|---|
+| Utilizadores | prompt com os comandos do FlexNet, ligações por todos os canais, procura de estações, convers |
+| Trânsito | ligações através do nó, com uma ligação própria por troço; as tramas UI são repetidas |
+| FlexNet | medição dos tempos de percurso, destinos, procura de caminhos, compressão de cabeçalhos, os vizinhos encontram-se por si |
+| NET/ROM | `NODES`, circuitos, INP3 |
+| Canal de rádio | mestre DAMA, vários canais num mesmo emissor |
+| Funcionamento | balizas, lista de bloqueio, manutenção pelo sysop via rádio, reinício curto sem perda das ligações |
+
+Não estão incluídos um router IP nem uma BBS. Uma BBS existente pode ser [integrada](page:paxnet-local).
+
+## Canais {#channels}
+
+O PaxNet trabalha em todos os dispositivos em que o próprio Paxon executa a camada 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, modems AATiS,
+PR430, Direwolf, AGWPE e soundmodem. Os TNC em hostmode e `PC/FlexNet` executam a camada 2 no dispositivo e ficam excluídos.
+
+## Parceiros experimentados {#tested}
+
+| Software | Experimentado |
+|---|---|
+| (X)NET 1.39 | FlexNet, NET/ROM, INP3, convers, como slave do mestre DAMA |
+| LinBPQ 6.0.26 | NET/ROM, INP3; FlexNet com a extensão FlexNet |
+| FlexNet32 3.3g | FlexNet por AXUDP |
+| conversd-saupp 1.70a | convers por TCP |
+
+## Modo de funcionamento {#mode}
+
+O nó funciona no core, um por core. Com o PaxNet ligado, este continua depois da última janela, até terminar a sessão no computador. Para o
+funcionamento permanente é adequado o [serviço](page:without-window#system-service), também num
+[computador sem ambiente gráfico](page:paxnet-headless).
+
+## Licença {#licence}
+
+Um nó via rádio é uma estação que trabalha automaticamente. Consoante o país, são para isso necessários um indicativo próprio ou uma licença
+especial, na Alemanha da Bundesnetzagentur. Esclareça isto antes de o PaxNet emitir num canal de rádio. Para o conhecer basta um percurso
+AXUDP.
+
+## Páginas desta parte {#pages}
+
+| Tarefa | Página |
+|---|---|
+| Pôr o nó em funcionamento | [Configurar o PaxNet](page:paxnet-setup) |
+| Usar o nó | [Comandos no prompt](page:paxnet-visitor), [Convers](page:convers) |
+| Ligar a outros nós | [Vizinhos](page:paxnet-neighbours), [Parceiros do convers](page:convers-partners) |
+| Adaptar os canais de rádio | [Canais e números de porta](page:paxnet-ports) |
+| Integrar uma BBS | [BBS no nó](page:paxnet-local) |
+| Fazer a manutenção via rádio | [Sysop](page:paxnet-sysop) |
+| Vigiar, bloquear, enviar balizas | [Funcionamento](page:paxnet-operation) |

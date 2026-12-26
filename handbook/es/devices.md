@@ -1,0 +1,75 @@
+Un *dispositivo* conecta un canal de radio o una estación remota de la red. Esta página describe lo que vale para todos los tipos; cómo
+elegir uno se explica en [Elegir el dispositivo](page:choose-device).
+
+![La lista de dispositivos: dos están listos y uno tiene un error](scene:devices)
+
+## Añadir dispositivos {#add}
+
+1. Elige **Herramientas › Configuración › Dispositivos** y haz clic en **Añadir**.
+2. Elige el tipo de dispositivo.
+3. Ajusta las propiedades y confirma con **OK**.
+4. Haz clic en **Aplicar**. Solo entonces abre Paxon el dispositivo; el resultado aparece en la columna **Estado**.
+
+**Propiedades** vuelve a abrir los ajustes. Sin su marca, un dispositivo sigue en la lista, pero está desactivado.
+
+## Estado {#status}
+
+| Estado | Significado |
+|---|---|
+| **Listo** | dispositivo abierto |
+| **Error** | con indicación de la causa, véase [Solución de problemas](page:help#devices) |
+| **Desactivado** | marca no puesta |
+| **Inactivo** | recién añadido, aún no abierto con **Aplicar** |
+
+El icono de antena, a la derecha de la barra de menús, resume el estado y abre esta página.
+
+**Listo** se refiere a la conexión con el dispositivo, no al trayecto por radio. Con KISS y AXUDP, Paxon no se da cuenta de que el otro
+extremo está mudo, porque ninguno de los dos protocolos prevé una respuesta.
+
+## Orden {#order}
+
+Los botones de flecha de debajo de la lista cambian el orden. Este determina la disposición en el diálogo **Conectar** y el número de
+dispositivo en el monitor, empezando por `0`, salvo que el canal de radio tenga asignado otro [número de puerto](page:paxnet-ports#numbers).
+
+## Varios dispositivos {#several}
+
+Puede haber hasta 32 dispositivos. Pueden compartir
+
+- varios dispositivos AXUDP, un puerto UDP local, con estaciones remotas distintas,
+- varios dispositivos KISS, 6PACK o SRP, un puerto serie, con números distintos, pero la misma velocidad y el mismo handshake RTS/CTS,
+- varios soundmodems, una [tarjeta de sonido](page:soundmodem#shared), por ejemplo dos equipos en los canales izquierdo y derecho, o 1200
+  y 9600 bit/s en uno solo.
+
+Otros programas no pueden usar a la vez un puerto serie abierto por Paxon. Para ellos, Paxon ofrece un
+[servidor KISS y otro AGWPE](page:other-programs).
+
+## Puertos serie {#serial-ports}
+
+Las propiedades muestran los puertos existentes. Para encontrar un adaptador USB, compara la lista antes y después de enchufarlo.
+
+| Sistema | Ejemplo |
+|---|---|
+| Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
+| macOS | `/dev/cu.usbserial-1420` |
+| Windows | `COM3` |
+
+En Linux, el usuario debe pertenecer al grupo `dialout` (Arch Linux: `uucp`). El cambio vale a partir del siguiente inicio de sesión:
+
+```
+sudo usermod -aG dialout $USER
+```
+
+## Parámetros AX.25 {#ax25}
+
+En los dispositivos cuya capa 2 funciona en Paxon, las propiedades incluyen la página **AX.25**. Los parámetros y su efecto se describen
+en [AX.25 e inspector de enlace](page:ax25).
+
+## Calibrar {#calibrate}
+
+**Calibrar** transmite durante un minuto, o hasta **Detener**, una señal de prueba para ajustar la desviación. Está disponible con
+[6PACK](page:sixpack#calibrate), SRP y PR430 mientras funciona el dispositivo. Con el soundmodem se puede elegir la
+[señal de prueba](page:soundmodem#test-signals).
+
+## Quitar dispositivos {#remove}
+
+**Quitar** borra el dispositivo seleccionado. Las conexiones que pasan por él terminan con **Aplicar**.

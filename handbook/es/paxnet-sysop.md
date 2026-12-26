@@ -1,0 +1,95 @@
+El sysop cambia los ajustes del nodo en el prompt, también por radio. Los comandos corresponden en gran parte a los de FlexNet.
+
+## Contraseña {#password}
+
+Introduce en **Herramientas › PaxNet** una **Contraseña de sysop** de al menos 20 caracteres, mejor más de 40 aleatorios. Una más corta
+desactiva el acceso desde fuera. Por radio no se puede cambiar.
+
+## Inicio de sesión {#login}
+
+```
+=>sysop
+DB0XYZ> 6 9 7 23 16
+```
+
+Los números son posiciones de la contraseña, contadas desde 1. La respuesta contiene los caracteres de esas posiciones, en ese orden y sin
+espacios; delante y detrás puede haber cualquier texto, y la línea puede tener 80 caracteres como máximo. Tanto si se acierta como si se
+falla, solo aparece el prompt. `MODE` muestra si el inicio de sesión es válido.
+
+Paxon responde al desafío por sí mismo si para la estación hay una contraseña de tipo **Sysop** con el método `BayCom`; véase
+[Contraseñas](page:passwords).
+
+Tras tres respuestas erróneas, la estación queda bloqueada 60 minutos en ese puerto. `*** not possible` significa bloqueo o falta de
+contraseña. La sesión vale hasta el final de la conexión.
+
+::: warning
+Todo lo que se transmite lo pueden leer otros. Cada inicio de sesión revela cinco caracteres de la contraseña, y los indicativos de origen se
+pueden falsificar. Después, todo lo que llega por esta conexión se toma como del sysop: quien transmita con el mismo indicativo puede colar
+comandos. Usa una contraseña larga y aleatoria solo para este nodo y cámbiala después de muchos inicios de sesión.
+:::
+
+## Operador ante el ordenador {#local}
+
+Por el canal «PaxNet» del diálogo **Conectar** y con `paxon-core --node` eres sysop sin contraseña. Aquí los cambios valen de inmediato y sin
+confirmación.
+
+## Comandos {#commands}
+
+| Comando | Efecto |
+|---|---|
+| `MY DB0XYZ 0 9` | indicativo y rango de SSID |
+| `L 2 DB0ABC` | introduce un vecino, con la línea como en la página [Vecinos](page:paxnet-neighbours#add) |
+| `L - 2:DB0ABC` | quita un vecino |
+| `MODE` | puertos con propiedades y TXDELAY |
+| `MODE 1 +mk` | fija de nuevo las propiedades del puerto 1; lo que no se nombra queda desactivado |
+| `P N 2 5` | el puerto 5 recibe el número 2 |
+| `P I 30` | minutos hasta desconectar a los usuarios inactivos, como `SET TIMEOUT` |
+| `P T 25 1` | TXDELAY del puerto 1, en 10 ms |
+| `SET ALIAS GIESS` | alias en NET/ROM |
+| `SET HORIZON 3000` | horizonte; igual con `NODES`, `CONNECTS`, `TIMEOUT` |
+| `READ I` | muestra un texto o una lista |
+| `WRITE I` | sustituye un texto o una lista |
+| `KILL 12` | corta una conexión, con el número de `USERS` |
+| `RESET 2:DB0ABC` | restablece el enlace con el vecino |
+| `OK` | confirma los cambios a prueba |
+
+Tras iniciar sesión, `H` muestra también estos comandos.
+
+Caracteres de `MODE`: `+` PaxNet activado en el puerto, `-` desactivado, `a` encontrar por sí mismo vecinos FlexNet, `m` maestro DAMA, `n`
+`NODES`, `k` solo nodos, `p` reservado a PaxNet.
+
+Tras `P T`, el puerto se reinicia a los 20 segundos; sus conexiones terminan.
+
+## Textos y listas {#texts}
+
+| Letra | Contenido |
+|---|---|
+| `C` | saludo |
+| `I`, `A`, `H` | respuestas a `INFO`, `AKTUELL`, `HELP` |
+| `B` | balizas |
+| `S` | caminos de búsqueda para `FIND` |
+| `T` | canales en un mismo transmisor |
+| `V` | socios del convers |
+| `X` | lista de bloqueo |
+
+`WRITE` admite líneas hasta que llega `/EX`. `/AB` descarta la entrada. Un texto puede tener 8000 caracteres.
+
+## Cambios a prueba {#trial}
+
+Lo que podría dejar fuera al sysop vale por radio primero durante 10 minutos:
+
+```
+=>l 1 db0def >
+*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+```
+
+1. Desconecta y vuelve a conectar con el nodo.
+2. Inicia sesión con `SYSOP`.
+3. Introduce `OK`; la respuesta es `*** kept`.
+
+Sin `OK`, PaxNet restaura el estado anterior al acabar el plazo. `SET TIMEOUT`, los textos, las balizas, los caminos de búsqueda y los socios
+de convers valen de inmediato.
+
+## Registro {#log}
+
+Los inicios de sesión y los cambios figuran con el indicativo en el registro `paxon-core.log`.

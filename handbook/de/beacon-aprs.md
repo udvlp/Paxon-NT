@@ -63,8 +63,7 @@ Der [Monitor](page:monitor) dekodiert APRS-Frames:
 - Status und Gerät von Mic-E-Stationen, rohe NMEA-Sätze von GPS-Empfängern,
 - Objekte, Nachrichten, Wetter und Telemetrie, diese mit den Werten wie gesendet.
 
-Eine Kartendarstellung gibt es
-nicht; dafür lässt sich ein [APRS-Programm über Paxon](page:other-programs) betreiben.
+Eine Kartendarstellung gibt es nicht; dafür lässt sich ein [APRS-Programm über Paxon](page:other-programs) betreiben.
 
 ::: more
 UI-Frames von Hand sendest du über den Monitor: Bei gewähltem Monitor stellt **Verbinden** Ziel und Pfad ein.

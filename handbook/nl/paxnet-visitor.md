@@ -1,0 +1,94 @@
+Deze pagina beschrijft PaxNet vanuit een gebruiker gezien. De commando's volgen het voorbeeld van FlexNet.
+
+## Connect en prompt {#prompt}
+
+Connect de node zoals elk station. Hij meldt zich met versie, begroeting en de prompt `=>`.
+
+![Een gebruiker aan de prompt van PaxNet, verder naar DB0DEF](scene:paxnet-prompt)
+
+Commando's kun je afkorten, hoofdletters en kleine letters maken niet uit. Bij meer mogelijkheden geldt: `C` = `CONNECT`, `D` =
+`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Een lege regel brengt de prompt terug.
+
+## Verder verbinden {#connect}
+
+| Invoer | Werking |
+|---|---|
+| `C DB0DEF` | connect naar DB0DEF, PaxNet kiest de weg |
+| `C DB0DEF-5` | met SSID |
+| `C 2:DL2ABC` | rechtstreeks op poort 2 |
+| `C 2:DL2ABC DB0DIG` | op poort 2 via de digipeater DB0DIG |
+| `C GIESS` | NET/ROM-node via zijn alias |
+| `C -8` | dezelfde roepnaam als de node, SSID 8 |
+
+Zonder poort zoekt PaxNet de weg in deze volgorde: doelen van FlexNet, nodes van NET/ROM, ten slotte gehoorde stations.
+
+Tijdens `link setup...` breekt elke invoer de opbouw af. Verbreekt het doel de verbinding, dan ben je weer aan de prompt:
+
+```
+=>c db0net
+link setup...
+*** connected to DB0NET
+...
+*** reconnected to DB0XYZ
+=>
+```
+
+| Melding | Oorzaak |
+|---|---|
+| `*** failure with` | geen antwoord van het doel |
+| `*** busy from` | doel wijst de connect af |
+| `*** can't route` | geen weg bekend |
+| `*** no such port` | poortnummer onbekend, zie `PARMS` |
+| `*** loop detected` | doel is de node zelf, de eigen roepnaam, of de weg leidt terug |
+| `*** too many digis` | meer dan zes digipeaters; twee van de acht velden gebruikt de node |
+| `Link failure with` | de verbinding met het doel is weggevallen |
+
+## Doelen en wegen {#destinations}
+
+| Commando | Uitvoer |
+|---|---|
+| `DEST` | alle doelen van FlexNet met SSID-bereik en looptijd in 1/10 s |
+| `DEST DB0*` | selectie, `*` en `?` als jokertekens |
+| `DEST < DB0ABC` | doelen via de buur DB0ABC |
+| `DEST DB0DEF` | looptijd en weg naar DB0DEF |
+| `DEST DB0DEF *` | looptijd via elke buur |
+| `DEST > DB0DEF` | weg met de looptijden van de deeltrajecten |
+| `NODES` | nodes van NET/ROM; met `*` uitgebreid |
+| `NODES DB0NET` | weg naar een node en terug |
+| `LINKS` | buren met protocol, aantal doelen, kosten, looptijd en toestand |
+
+```
+=>dest db0def
+*** DB0DEF (0-3) T=2
+*** route: DB0XYZ DB0ABC DB0DEF
+```
+
+De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvullen.
+
+## Stations vinden {#stations}
+
+| Commando | Uitvoer |
+|---|---|
+| `MHEARD` | laatst gehoorde stations, hoogstens 25 |
+| `MHEARD 1 DL*` | alleen poort 1, alleen passende roepnamen |
+| `USERS` | verbindingen via de node |
+| `FIND DL2ABC` | roept het station via de zoekwegen van de node |
+
+`FIND` roept hoogstens 35 seconden lang. Het antwoord noemt poort en digipeaters: `*** DL2ABC found on port 1`.
+
+## Overige commando's {#others}
+
+| Commando | Uitvoer |
+|---|---|
+| `CONVERS 7` | gaat naar de [convers](page:convers), hier op kanaal 7 |
+| `INFO`, `AKTUELL` | teksten van de beheerder |
+| `PARMS` | poorten met namen, verbindingen, frames en hoeveelheid gegevens |
+| `STAT` | looptijd en tellers van de node |
+| `BEACONS` | bakens van de node |
+| `MYCALL` | roepnaam van de node |
+| `VERSION` | versie en begroeting |
+| `SYSOP` | aanmelding van de [sysop](page:paxnet-sysop) |
+| `HELP` | lijst met commando's of tekst van de beheerder |
+| `QUIT` | disconnect |
+
+Zonder verkeer verbreekt de node na de ingestelde tijd, standaard 30 minuten, met `*** Timeout`.

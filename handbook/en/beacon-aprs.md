@@ -62,8 +62,7 @@ The [monitor](page:monitor) decodes APRS frames:
 - status and radio of Mic-E stations, raw NMEA sentences of GPS receivers,
 - objects, messages, weather and telemetry, the latter with the values as sent.
 
-There is no map display; an
-[APRS program can be run through Paxon](page:other-programs) for that.
+There is no map display; an [APRS program can be run through Paxon](page:other-programs) for that.
 
 ::: more
 UI frames are sent by hand through the monitor: with the monitor selected, **Connect** sets destination and path.

@@ -1,0 +1,95 @@
+O sysop altera as definições do nó no prompt, também via rádio. Os comandos correspondem em grande parte aos do FlexNet.
+
+## Palavra-passe {#password}
+
+Introduza em **Ferramentas › PaxNet** uma **Palavra-passe de sysop** com pelo menos 20 caracteres, de preferência mais de 40 caracteres
+aleatórios. Uma mais curta desativa o acesso a partir de fora. Não pode ser alterada via rádio.
+
+## Início de sessão {#login}
+
+```
+=>sysop
+DB0XYZ> 6 9 7 23 16
+```
+
+Os números são posições na palavra-passe, contadas a partir de 1. A resposta contém os caracteres dessas posições, por esta ordem e sem
+espaços; antes e depois pode haver qualquer texto, e a linha pode ter no máximo 80 caracteres. Tanto em caso de êxito como de insucesso
+aparece apenas o prompt. `MODE` mostra se o início de sessão é válido.
+
+O próprio Paxon responde ao desafio se, para a estação, estiver introduzida uma palavra-passe do tipo **Sysop** com o método `BayCom`; ver
+[Palavras-passe](page:passwords).
+
+Depois de três respostas erradas, a estação fica bloqueada nesta porta durante 60 minutos. `*** not possible` significa bloqueio ou falta de
+palavra-passe. O início de sessão vale até ao fim da ligação.
+
+::: warning
+Tudo o que é transmitido pode ser lido por terceiros. Cada início de sessão revela cinco caracteres da palavra-passe, e os indicativos do
+remetente podem ser falsificados. Depois do início de sessão, tudo nesta ligação é considerado do sysop: quem emitir com o mesmo indicativo
+pode introduzir comandos. Use uma palavra-passe longa e aleatória só para este nó e mude-a depois de muitos inícios de sessão.
+:::
+
+## Operador no computador {#local}
+
+Através do canal «PaxNet» na caixa de diálogo **Ligar** e com `paxon-core --node`, é sysop sem palavra-passe. Aqui, as alterações valem de
+imediato e sem confirmação.
+
+## Comandos {#commands}
+
+| Comando | Efeito |
+|---|---|
+| `MY DB0XYZ 0 9` | indicativo e intervalo de SSID |
+| `L 2 DB0ABC` | introduz um vizinho, linha como na página [Vizinhos](page:paxnet-neighbours#add) |
+| `L - 2:DB0ABC` | remove um vizinho |
+| `MODE` | portas com propriedades e TX-Delay |
+| `MODE 1 +mk` | redefine as propriedades da porta 1; o que não é indicado fica desligado |
+| `P N 2 5` | a porta 5 recebe o número 2 |
+| `P I 30` | minutos até os utilizadores inativos serem desligados, como `SET TIMEOUT` |
+| `P T 25 1` | TX-Delay da porta 1, em 10 ms |
+| `SET ALIAS GIESS` | alias no NET/ROM |
+| `SET HORIZON 3000` | horizonte, do mesmo modo `NODES`, `CONNECTS`, `TIMEOUT` |
+| `READ I` | mostra um texto ou uma lista |
+| `WRITE I` | substitui um texto ou uma lista |
+| `KILL 12` | termina uma ligação, número indicado por `USERS` |
+| `RESET 2:DB0ABC` | restabelece o link com o vizinho |
+| `OK` | confirma as alterações à experiência |
+
+Depois do início de sessão, `H` lista também estes comandos.
+
+Caracteres para `MODE`: `+` liga o PaxNet na porta, `-` desliga, `a` encontrar por si os vizinhos FlexNet, `m` mestre DAMA, `n` `NODES`, `k`
+só nós, `p` só para o PaxNet.
+
+Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações terminam nessa altura.
+
+## Textos e listas {#texts}
+
+| Letra | Conteúdo |
+|---|---|
+| `C` | saudação |
+| `I`, `A`, `H` | respostas a `INFO`, `AKTUELL`, `HELP` |
+| `B` | balizas |
+| `S` | caminhos de procura para `FIND` |
+| `T` | canais num mesmo emissor |
+| `V` | parceiros do convers |
+| `X` | lista de bloqueio |
+
+`WRITE` recebe linhas até surgir `/EX`. `/AB` rejeita o que foi introduzido. Um texto pode ter 8000 caracteres.
+
+## Alterações à experiência {#trial}
+
+O que poderia deixar o sysop de fora vale, via rádio, primeiro durante 10 minutos:
+
+```
+=>l 1 db0def >
+*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+```
+
+1. Termine a ligação e ligue-se de novo ao nó.
+2. Inicie sessão com `SYSOP`.
+3. Introduza `OK`; a resposta é `*** kept`.
+
+Sem `OK`, o PaxNet repõe o estado anterior no fim do prazo. Valem de imediato `SET TIMEOUT`, os textos, as balizas, os caminhos de procura e
+os parceiros do convers.
+
+## Registo {#log}
+
+Os inícios de sessão e as alterações constam, com o indicativo, do registo `paxon-core.log`.

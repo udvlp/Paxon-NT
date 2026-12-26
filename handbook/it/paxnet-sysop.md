@@ -1,0 +1,95 @@
+Il sysop modifica le impostazioni del nodo al prompt, anche via radio. I comandi corrispondono in gran parte a quelli di FlexNet.
+
+## Password {#password}
+
+Inserisci in **Strumenti › PaxNet** una **Password sysop** di almeno 20 caratteri, meglio se più di 40 caratteri casuali. Una più corta
+disattiva l’accesso dall’esterno. Via radio non si può modificare.
+
+## Accesso {#login}
+
+```
+=>sysop
+DB0XYZ> 6 9 7 23 16
+```
+
+I numeri sono posizioni nella password, contate da 1. La risposta contiene i caratteri in queste posizioni, in quest’ordine e senza spazi;
+prima e dopo può esserci testo qualsiasi, la riga può avere al massimo 80 caratteri. In caso di successo come di insuccesso compare solo il
+prompt. Se l’accesso è valido lo mostra `MODE`.
+
+Paxon risponde da sé alla richiesta se per la stazione è inserita una password del tipo **Sysop** con il metodo `BayCom`, vedi
+[Password](page:passwords).
+
+Dopo tre risposte sbagliate la stazione è bloccata su questa porta per 60 minuti. `*** not possible` significa blocco o password mancante.
+L’accesso vale fino alla fine della connessione.
+
+::: warning
+Tutto ciò che viene trasmesso può essere letto da altri. Ogni accesso rivela cinque caratteri della password, e i nominativi dei mittenti si
+possono falsificare. Dopo l’accesso tutto su questa connessione è considerato inviato dal sysop: chi trasmette con lo stesso nominativo può
+inserirvi comandi. Usa una password lunga e casuale solo per questo nodo e cambiala dopo molti accessi.
+:::
+
+## Gestore al computer {#local}
+
+Tramite il canale «PaxNet» nella finestra di dialogo **Connetti** e con `paxon-core --node` sei sysop senza password. Qui le modifiche hanno
+effetto subito e senza conferma.
+
+## Comandi {#commands}
+
+| Comando | Effetto |
+|---|---|
+| `MY DB0XYZ 0 9` | nominativo e intervallo di SSID |
+| `L 2 DB0ABC` | inserisce un vicino, riga come nella pagina [Vicini](page:paxnet-neighbours#add) |
+| `L - 2:DB0ABC` | rimuove un vicino |
+| `MODE` | porte con proprietà e TX delay |
+| `MODE 1 +mk` | stabilisce da capo le proprietà della porta 1; ciò che non è indicato è disattivato |
+| `P N 2 5` | la porta 5 riceve il numero 2 |
+| `P I 30` | minuti fino alla disconnessione degli utenti inattivi, come `SET TIMEOUT` |
+| `P T 25 1` | TX delay della porta 1, in 10 ms |
+| `SET ALIAS GIESS` | alias in NET/ROM |
+| `SET HORIZON 3000` | orizzonte, allo stesso modo `NODES`, `CONNECTS`, `TIMEOUT` |
+| `READ I` | mostra un testo o un elenco |
+| `WRITE I` | sostituisce un testo o un elenco |
+| `KILL 12` | chiude una connessione, numero da `USERS` |
+| `RESET 2:DB0ABC` | ristabilisce il link con il vicino |
+| `OK` | conferma le modifiche in prova |
+
+Dopo l’accesso `H` elenca anche questi comandi.
+
+Caratteri per `MODE`: `+` PaxNet attivo sulla porta, `-` disattivato, `a` trova da sé i vicini FlexNet, `m` master DAMA, `n` `NODES`, `k` solo
+nodi, `p` riservato a PaxNet.
+
+Dopo `P T` la porta si riavvia trascorsi 20 secondi; le sue connessioni terminano.
+
+## Testi ed elenchi {#texts}
+
+| Sigla | Contenuto |
+|---|---|
+| `C` | saluto |
+| `I`, `A`, `H` | risposte a `INFO`, `AKTUELL`, `HELP` |
+| `B` | beacon |
+| `S` | vie di ricerca per `FIND` |
+| `T` | canali su un solo trasmettitore |
+| `V` | partner del convers |
+| `X` | lista di blocco |
+
+`WRITE` accetta righe finché non segue `/EX`. `/AB` annulla l’immissione. Un testo può avere fino a 8000 caratteri.
+
+## Modifiche in prova {#trial}
+
+Ciò che potrebbe chiudere fuori il sysop vale via radio dapprima per 10 minuti:
+
+```
+=>l 1 db0def >
+*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+```
+
+1. Chiudi la connessione e connetti di nuovo il nodo.
+2. Accedi con `SYSOP`.
+3. Inserisci `OK`; la risposta è `*** kept`.
+
+Senza `OK` PaxNet ripristina alla scadenza lo stato precedente. Hanno effetto immediato `SET TIMEOUT`, testi, beacon, vie di ricerca e partner
+del convers.
+
+## Registro {#log}
+
+Accessi e modifiche sono annotati con il nominativo nel registro `paxon-core.log`.

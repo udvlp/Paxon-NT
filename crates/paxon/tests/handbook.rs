@@ -1,8 +1,14 @@
 //! The handbook (`handbook/`, on paxon.app) against the program: the names of controls and the
-//! menu paths it prints bold are the program's in that language, every page is there in German
-//! and English with the same structure, its links and pictures exist, the parts for users of the
+//! menu paths it prints bold are the program's in that language, every page is there in every
+//! language with the same structure, its links and pictures exist, the parts for users of the
 //! terminal alone name nothing they never meet, its remote commands are the program's, every kind
 //! of device has its page, the pages the program opens (F1) exist, and every picture is drawn.
+//!
+//! German and English are written together. The other languages are translated from the German
+//! page, `translated.txt` has the hash of the page each was made from: one whose German page
+//! changed since is listed (`--nocapture`) and need not have its structure, until it is made
+//! again and `PAXON_TRANSLATED=fr/kiss,nl` (pages or whole languages) records it.
+//! `PAXON_HANDBOOK_LANG=fr` checks one language alone.
 //!
 //! Needs the feature `scenes` (`cargo test -p paxon --release --features scenes --test handbook`;
 //! in a build of the whole workspace `paxon-dev` turns it on).
@@ -16,12 +22,39 @@ use std::path::{Path, PathBuf};
 use widgets::Scale;
 use widgets::widget::MenuItem;
 
-const LANGUAGES: [Language; 2] = [Language::German, Language::English];
+/// The languages written together; the others are translations.
+const WRITTEN: [&str; 2] = ["de", "en"];
+
+fn languages() -> Vec<Language> {
+    let only = std::env::var("PAXON_HANDBOOK_LANG").ok();
+    let all = Language::ALL.into_iter();
+    all.filter(|l| only.as_ref().is_none_or(|o| *o == code(*l))).collect()
+}
+
+fn codes() -> Vec<String> {
+    languages().into_iter().map(code).collect()
+}
 
 /// What a user of the terminal alone never meets, by language (whole words).
-const REMOTE_WORDS: [(&str, &[&str]); 2] = [
+const REMOTE_WORDS: [(&str, &[&str]); 7] = [
     ("de", &["Core", "paxon-core", "Relay", "Dienst", "PaxNet"]),
     ("en", &["core", "paxon-core", "relay", "service", "PaxNet"]),
+    ("fr", &["core", "Core", "paxon-core", "relais", "service", "PaxNet"]),
+    ("es", &["core", "Core", "paxon-core", "relé", "servicio", "PaxNet"]),
+    ("it", &["core", "Core", "paxon-core", "relay", "servizio", "PaxNet"]),
+    ("pt", &["core", "Core", "paxon-core", "relay", "serviço", "PaxNet"]),
+    ("nl", &["core", "Core", "paxon-core", "relay", "dienst", "PaxNet"]),
+];
+
+/// What the table of the remote commands says for on and off.
+const ON_OFF: [(&str, &str, &str); 7] = [
+    ("de", "an", "aus"),
+    ("en", "on", "off"),
+    ("fr", "activé", "désactivé"),
+    ("es", "activado", "desactivado"),
+    ("it", "attivo", "inattivo"),
+    ("pt", "ativo", "inativo"),
+    ("nl", "aan", "uit"),
 ];
 
 /// The page to look things up in lists the options of the program without a window too.
@@ -76,13 +109,7 @@ fn read(lang: &str, id: &str) -> Page {
     let source =
         std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     assert!(!source.contains('\r'), "{lang}/{id}: CR");
-    // quotation marks are guillemets, in both languages
-    assert!(!source.contains(['„', '“', '”']), "{lang}/{id}: »...« for quotations");
-    assert_eq!(
-        source.matches('»').count(),
-        source.matches('«').count(),
-        "{lang}/{id}: » without «"
-    );
+    typography(lang, id, &source);
     let mut page = Page::default();
     let mut code = false;
     for line in source.lines() {
@@ -131,6 +158,64 @@ fn read(lang: &str, id: &str) -> Page {
     page
 }
 
+/// Quotation marks are guillemets, »...« in German and English, «...» in the others; French has
+/// a non-breaking space inside them and before `: ; ? !`.
+fn typography(lang: &str, id: &str, source: &str) {
+    let (open, close) = if WRITTEN.contains(&lang) { ('»', '«') } else { ('«', '»') };
+    let marks = source.chars().filter(|c| "»«„“”".contains(*c));
+    for (i, c) in marks.enumerate() {
+        let wanted = if i % 2 == 0 { open } else { close };
+        assert_eq!(c, wanted, "{lang}/{id}: quotation mark {}: {open}...{close}", i + 1);
+    }
+    assert_eq!(source.matches(open).count(), source.matches(close).count(), "{lang}/{id}: {open}");
+    if lang != "fr" {
+        return;
+    }
+    let mut block = false;
+    for line in source.lines() {
+        if line.trim_start().starts_with("```") {
+            block = !block;
+        }
+        if block || line.trim_start().starts_with(':') {
+            continue;
+        }
+        // (code counts as a letter, a target of a link as nothing)
+        let text: String = line.split('`').step_by(2).collect::<Vec<_>>().join("x");
+        let text: Vec<char> = text.chars().collect();
+        for (i, c) in text.iter().enumerate() {
+            let before = i.checked_sub(1).map_or(' ', |b| text[b]);
+            let after = text.get(i + 1).copied().unwrap_or(' ');
+            let ends = after.is_whitespace() || "*|)]".contains(after);
+            let right = match c {
+                ':' | ';' | '?' | '!' if ends => before == '\u{a0}',
+                '»' => before == '\u{a0}',
+                '«' => after == '\u{a0}',
+                _ => true,
+            };
+            assert!(right, "{lang}/{id}: a non-breaking space at {c}: {line}");
+        }
+    }
+}
+
+/// The hash of a page as `translated.txt` has it (FNV-1a).
+fn hash(lang: &str, id: &str) -> String {
+    let bytes = std::fs::read(folder().join(lang).join(format!("{id}.md"))).unwrap();
+    let step = |h: u64, b: &u8| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3);
+    format!("{:016x}", bytes.iter().fold(0xcbf2_9ce4_8422_2325, step))
+}
+
+/// The German pages the translations were made from: `fr/kiss` and the hash of `de/kiss.md`.
+fn translated() -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(folder().join("translated.txt")).unwrap_or_default();
+    let line = |l: &str| l.split_once(' ').map(|(page, hash)| (page.into(), hash.into()));
+    text.lines().filter_map(line).collect()
+}
+
+/// Whether the page has all the German one has now.
+fn is_current(lang: &str, id: &str) -> bool {
+    WRITTEN.contains(&lang) || translated().get(&format!("{lang}/{id}")) == Some(&hash("de", id))
+}
+
 /// The name of a control as the handbook writes it: without access key, "...", colon, arrow
 /// and an explanation in brackets.
 fn plain(name: &str) -> String {
@@ -146,9 +231,13 @@ fn plain(name: &str) -> String {
 /// The names a text of the program stands for: itself, and what a colon explains
 /// ("Search ways for FIND: port [digipeaters]", "Horizon (1/10 s): destinations ...").
 fn names(text: &str) -> impl Iterator<Item = String> {
-    let explained =
-        text.split_once(": ").filter(|(name, form)| form.contains('[') || name.ends_with(')'));
-    [Some(text), explained.map(|(name, _)| name)].into_iter().flatten().map(plain)
+    // (French has a non-breaking space before the colon)
+    let text = text.replace('\u{a0}', " ");
+    let explained = text
+        .split_once(": ")
+        .filter(|(name, form)| form.contains('[') || name.trim_end().ends_with(')'));
+    let explained = explained.map(|(name, _)| plain(name));
+    [Some(plain(&text)), explained].into_iter().flatten()
 }
 
 /// What is printed bold, line breaks in it as spaces.
@@ -185,7 +274,7 @@ fn walk(menus: &[MenuItem], path: &[String]) -> Result<(), String> {
 fn names_and_menu_paths_are_the_programs() {
     let fonts = scenes::fonts();
     let mut wrong = Vec::new();
-    for lang in LANGUAGES {
+    for lang in languages() {
         let names: BTreeSet<String> =
             i18n::Id::all().flat_map(|id| names(id.text_in(lang))).collect();
         let mut menus = Vec::new();
@@ -215,11 +304,11 @@ fn names_and_menu_paths_are_the_programs() {
 }
 
 #[test]
-fn every_page_is_there_in_both_languages_with_the_same_structure() {
+fn every_page_is_there_in_every_language_with_the_same_structure() {
     let (toc, pages) = contents();
     let mut slugs = BTreeSet::new();
     let mut check = |entry: &serde_json::Value, id: &str, slug: bool| {
-        for lang in LANGUAGES.map(code) {
+        for lang in codes() {
             let e = &entry[&lang];
             for key in ["title", "description"] {
                 assert!(e[key].as_str().is_some_and(|t| !t.is_empty()), "{lang}/{id}: no {key}");
@@ -235,7 +324,7 @@ fn every_page_is_there_in_both_languages_with_the_same_structure() {
     check(&toc["index"], "index", false);
     let mut ids = BTreeSet::from(["index".to_string()]);
     for part in toc["parts"].as_array().unwrap() {
-        for lang in LANGUAGES.map(code) {
+        for lang in codes() {
             assert!(part[&lang].is_string(), "{}: no {lang}", part["id"]);
         }
         for page in part["pages"].as_array().unwrap() {
@@ -245,19 +334,49 @@ fn every_page_is_there_in_both_languages_with_the_same_structure() {
         }
     }
     assert_eq!(ids.len(), pages.len() + 1);
-    for lang in LANGUAGES.map(code) {
+    for lang in codes() {
         let files: BTreeSet<String> = std::fs::read_dir(folder().join(&lang))
             .unwrap()
             .map(|f| f.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned())
             .collect();
         assert_eq!(files, ids, "{lang}: pages and toc.json");
     }
+    record(&ids);
     for id in &ids {
-        let (de, en) = (read("de", id), read("en", id));
-        assert_eq!(de.structure, en.structure, "{id}: German and English differ");
+        let de = read("de", id);
         let anchors: BTreeSet<&String> = de.anchors.iter().collect();
         assert_eq!(anchors.len(), de.anchors.len(), "{id}: an anchor twice");
+        for lang in codes() {
+            if is_current(&lang, id) {
+                assert_eq!(de.structure, read(&lang, id).structure, "{id}: de and {lang} differ");
+            } else {
+                println!("{lang}/{id}: the German page changed since the translation");
+            }
+        }
     }
+    let translated: BTreeSet<String> = translated().into_keys().collect();
+    let langs = Language::ALL.map(code).into_iter().filter(|l| !WRITTEN.contains(&l.as_str()));
+    let wanted: BTreeSet<String> =
+        langs.flat_map(|l| ids.iter().map(move |id| format!("{l}/{id}"))).collect();
+    if std::env::var_os("PAXON_HANDBOOK_LANG").is_none() {
+        assert_eq!(translated, wanted, "translated.txt (PAXON_TRANSLATED)");
+    }
+}
+
+/// `PAXON_TRANSLATED=fr/kiss,nl`: these translations are of the German pages of now.
+fn record(ids: &BTreeSet<String>) {
+    let Ok(done) = std::env::var("PAXON_TRANSLATED") else { return };
+    let mut all = translated();
+    for done in done.split(',') {
+        let (lang, page) = done.split_once('/').map_or((done, None), |(l, p)| (l, Some(p)));
+        let known = !WRITTEN.contains(&lang) && Language::from_code(lang).is_some();
+        assert!(known && page.is_none_or(|p| ids.contains(p)), "PAXON_TRANSLATED: {done}");
+        for id in ids.iter().filter(|id| page.is_none_or(|p| p == *id)) {
+            all.insert(format!("{lang}/{id}"), hash("de", id));
+        }
+    }
+    let text: String = all.iter().map(|(page, hash)| format!("{page} {hash}\n")).collect();
+    std::fs::write(folder().join("translated.txt"), text).unwrap();
 }
 
 #[test]
@@ -266,7 +385,7 @@ fn links_and_pictures_exist() {
         contents().1.into_iter().map(|p| p.id).chain(["index".to_string()]).collect();
     let drawings = drawings();
     let (mut used, mut drawn) = (BTreeSet::new(), BTreeSet::new());
-    for lang in LANGUAGES.map(code) {
+    for lang in codes() {
         let pages: BTreeMap<&String, Page> = ids.iter().map(|id| (id, read(&lang, id))).collect();
         for (id, page) in &pages {
             for target in &page.targets {
@@ -313,7 +432,7 @@ fn drawings() -> BTreeSet<String> {
         assert!(!svg.contains('\r'), "{id}: CR");
         let keys: BTreeSet<&str> =
             svg.split("{{").skip(1).map(|k| k.split("}}").next().unwrap()).collect();
-        for lang in LANGUAGES.map(code) {
+        for lang in codes() {
             let texts = labels[&id][&lang]
                 .as_object()
                 .unwrap_or_else(|| panic!("labels.json: no {id} in {lang}"));
@@ -330,7 +449,10 @@ fn drawings() -> BTreeSet<String> {
 #[test]
 fn the_remote_commands_are_the_programs() {
     let commands = config::default_remote_commands();
-    for (lang, on, off) in [("de", "an", "aus"), ("en", "on", "off")] {
+    for (lang, on, off) in ON_OFF {
+        if !codes().iter().any(|l| l == lang) {
+            continue;
+        }
         let file = folder().join(lang).join("remote-commands.md");
         let source = std::fs::read_to_string(file).unwrap();
         // | `//name Anna` | `//n` | effect | on |
@@ -353,6 +475,9 @@ fn the_remote_commands_are_the_programs() {
 #[test]
 fn the_parts_for_the_terminal_do_not_name_what_comes_later() {
     for (lang, words) in REMOTE_WORDS {
+        if !codes().iter().any(|l| l == lang) {
+            continue;
+        }
         let pages = contents().1.into_iter().filter(|p| !p.optional).map(|p| p.id);
         let pages = pages.filter(|id| id != NAMES_ALL);
         for id in pages.chain(["index".to_string()]) {
@@ -386,15 +511,17 @@ fn the_pages_the_program_opens_exist() {
     let start =
         [paxon::handbook::START, paxon::handbook::START_SERVICE, paxon::handbook::START_VERSION];
     for page in pages.chain(start) {
-        for lang in LANGUAGES.map(code) {
+        for lang in codes() {
             assert_exists(&lang, page);
         }
     }
 }
 
-/// That the handbook has `page` with its anchor.
+/// That the handbook has `page` with its anchor (a translation the German page has left behind
+/// opens at its top).
 fn assert_exists(lang: &str, page: &str) {
     let (id, anchor) = page.split_once('#').unwrap_or((page, ""));
+    let anchor = if is_current(lang, id) { anchor } else { "" };
     let there = read(lang, id).anchors;
     assert!(anchor.is_empty() || there.iter().any(|a| a == anchor), "{lang}: no {page}");
 }
@@ -429,7 +556,7 @@ fn every_kind_of_device_has_its_page() {
         let Some(id) = page_of(class) else { continue };
         assert!(pages.insert(id), "{id}: a page for two kinds of devices");
         assert!(there.contains(id), "toc.json: {id} is not among the devices");
-        for lang in LANGUAGES.map(code) {
+        for lang in codes() {
             let page = read(&lang, id);
             for anchor in ["hardware", "needs", "setup", "trouble"] {
                 assert!(page.anchors.iter().any(|a| a == anchor), "{lang}/{id}: no {anchor}");
@@ -447,7 +574,7 @@ fn every_kind_of_device_has_its_page() {
 #[test]
 fn every_picture_is_drawn() {
     let fonts = scenes::fonts();
-    for lang in LANGUAGES {
+    for lang in languages() {
         for scene in &scenes::ALL {
             let p = scene.draw(lang, &fonts, Scale::whole(1));
             let what = format!("{}/{}", code(lang), scene.id);

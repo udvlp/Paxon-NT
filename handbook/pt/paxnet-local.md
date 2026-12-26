@@ -1,0 +1,53 @@
+Uma estação sem protocolo de rede próprio, como uma BBS, é introduzida como vizinho local. O PaxNet anuncia-a na rede e passa-lhe os
+connects.
+
+![Connects a DB0XYZ e à BBS DB0XYZ-8](drawing:paxnet-mailbox)
+
+## BBS com indicativo próprio {#own-call}
+
+A linha na página **Vizinhos** indica a porta, o indicativo e `LOCAL`:
+
+```
+1 DB0MBX-8 LOCAL
+```
+
+Os utilizadores alcançam a BBS no prompt com `C DB0MBX-8`. Os vizinhos FlexNet recebem-na como destino com custo 20. Se ocupar vários SSID, o
+mais alto vem a seguir: `1 DB0MBX-8 LOCAL 9` abrange 8 e 9.
+
+## BBS com um SSID do nó {#own-ssid}
+
+Uma BBS pode também receber um SSID do intervalo do PaxNet:
+
+```
+1 DB0XYZ-8 LOCAL
+```
+
+- Os connects a DB0XYZ-8 vão, de toda a rede, para a BBS; no prompt basta `C -8`.
+- Se ela não responder durante 20 segundos ou recusar, o PaxNet recebe no prompt quem chama. Durante três minutos, as chamadas seguintes vão
+  diretamente para lá, a não ser que a BBS se volte a ouvir.
+- Os vizinhos não recebem um destino adicional, pois o SSID já pertence ao nó.
+- O PaxNet tem de ficar com pelo menos um SSID para si.
+
+## Percurso até à BBS {#link}
+
+| BBS | Percurso |
+|---|---|
+| noutro computador | AXUDP |
+| no mesmo computador | AXUDP por `127.0.0.1` com duas portas UDP diferentes |
+| atrás de um TNC | KISS ou 6PACK numa porta série |
+
+Neste percurso, mantenha marcada a opção **Os utilizadores podem ligar-se** se a própria BBS estabelecer connects através do PaxNet, por
+exemplo para store and forward. Para o nó, ela é um utilizador.
+
+## Terminal do operador {#terminal}
+
+Os indicativos próprios do Paxon estão acessíveis através do canal «PaxNet»: um utilizador faz no prompt `C DL1ABC` e o connect aparece no
+terminal. Para isso não é preciso qualquer entrada.
+
+## Resolução de problemas {#trouble}
+
+Em vez da BBS responde o prompt
+:   A BBS não aceitou o connect. Verifique o percurso com um connect a partir do terminal, e o número da porta na linha.
+
+A BBS não consegue ligar-se através do PaxNet
+:   Falta ao canal a opção **Os utilizadores podem ligar-se**, ou o valor de **Ligações por estação** é demasiado baixo.

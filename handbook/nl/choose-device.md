@@ -1,0 +1,43 @@
+Een *apparaat* is in Paxon een toegang tot een radiokanaal of tot een tegenstation in het netwerk: geluidskaart, TNC, radiomodem,
+een ander programma of een IP-traject. Elk soort apparaat heeft een eigen pagina met vereisten, geschikte hardware en parameters.
+
+## Gebruikelijke configuraties {#easy}
+
+*Transceiver zonder TNC*
+:   [Soundmodem](page:soundmodem). Bij transceivers met USB-geluidskaart is de USB-kabel genoeg, anders is een interface met
+    PTT-sturing nodig.
+
+*Aanwezige TNC*
+:   [KISS](page:kiss), als de TNC dat kent. Laag 2 draait dan in Paxon.
+
+*Geen digipeater binnen radiobereik*
+:   [AXUDP](page:axudp) via internet of HAMNET. De beheerder van de digipeater moet het traject aan zijn kant invoeren.
+
+## Hardware en soort apparaat {#have}
+
+Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **Toevoegen**.
+
+| Hardware of andere kant | Soort apparaat |
+|---|---|
+| Transceiver met USB-geluidskaart of geluidskaartinterface | `Soundmodem`, zie [Soundmodem](page:soundmodem) |
+| TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC's met KISS | `KISS`, zie [KISS-TNC](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, zie [Kenwood](page:kiss#kenwood) |
+| Digipeater via internet of HAMNET | `AXUDP`, zie [AXUDP](page:axudp) |
+| TNC2, TNC3 of PTC-II met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |
+| TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
+| USB-modem AS296 of AS607 van AATiS | `AATiS`, zie [AATiS-modems](page:aatis) |
+| PR430, Quansheng UV-K5 V3 met Paxon-Modem | `PR430`, zie [PR430 en UV-K5 V3](page:pr430) |
+| Dire Wolf en andere programma's met KISS via TCP | `Direwolf`, zie [Direwolf](page:direwolf) |
+| Programma's met AGWPE-interface | `AGWPE`, zie [AGWPE](page:agwpe) |
+| FlexNet32 onder Windows | `PC/FlexNet`, zie [PC/FlexNet](page:flexnet) |
+| Andere kant die alleen AXIP ondersteunt | `AXIP`, zie [AXIP](page:axip) |
+| TNC-ring met TRKISS | `SRP`, zie [SRP-ring](page:srp) |
+| TNC4e in het netwerk | `IPKISS`, zie [IPKISS](page:ipkiss) |
+
+Kent een TNC zowel KISS als hostmode, kies dan KISS: alleen dan zijn alle AX.25-parameters, AX.25 2.2 en de volledige weergave in
+monitor en linkinspector beschikbaar.
+
+## Meerdere apparaten {#several}
+
+Er kunnen tot 32 apparaten tegelijk draaien. Het radiokanaal kies je bij het opbouwen van de verbinding. Wat meerdere apparaten
+kunnen delen, staat onder [Apparaten beheren](page:devices#several).

@@ -167,8 +167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         Mode::Handbook { dir } => {
-            // German and English for now, the languages of the handbook
-            let langs = lang.map_or(vec![Language::German, Language::English], |l| vec![l]);
+            let langs = lang.map_or(Language::ALL.to_vec(), |l| vec![l]);
             for l in langs {
                 handbook(&Path::new(&dir).join(l.code().to_lowercase()), l)?;
             }

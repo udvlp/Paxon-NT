@@ -1155,10 +1155,11 @@ mod tests {
     /// The handbook has every command there is, and no other.
     #[test]
     fn the_handbook_has_the_commands() {
-        for lang in ["de", "en"] {
+        for lang in ["de", "en", "fr", "es", "it", "pt", "nl"] {
             let page = format!("{lang}/convers.md");
             // (these stand in the text)
-            let text = commands_of(&page, &["Befehl", "Command"]);
+            let text =
+                commands_of(&page, &["Befehl", "Command", "Commande", "Comando", "Commando"]);
             let mut listed = vec![Command::Quit, Command::Personal, Command::Mode];
             for word in text {
                 let command = word.strip_prefix('/').and_then(Command::find);

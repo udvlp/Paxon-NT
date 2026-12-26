@@ -194,8 +194,9 @@ mit TLS.
 | `crates/i18n` | Die Texte auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 | `crates/update` | Die Suche nach neuen Versionen bei GitHub, ihr Download und ihre Installation |
 
-Das Handbuch liegt in `handbook/`: eine Markdown-Datei je Seite auf Deutsch und Englisch,
-`toc.json` mit Reihenfolge und Adressen und die Zeichnungen. paxon.app zeigt es an; die Bilder der
+Das Handbuch liegt in `handbook/`: eine Markdown-Datei je Seite in den sieben Sprachen des
+Programms, `toc.json` mit Reihenfolge und Adressen und die Zeichnungen. Deutsch und Englisch entstehen
+zusammen, die übrigen sind aus der deutschen Seite übersetzt (`translated.txt`: aus welchem Stand). paxon.app zeigt es an; die Bilder der
 Fenster darin zeichnet das Programm selbst.
 
 Die Konsolenschrift `Paxon.fon`, die Bilder und die Icons liegen in `resources/` und werden von

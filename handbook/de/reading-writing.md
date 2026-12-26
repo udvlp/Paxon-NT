@@ -61,4 +61,4 @@ Beim Empfang erkennt Paxon die Kodierung selbst. Für die Senderichtung gilt **V
 ## Schriftgröße {#zoom}
 
 `Strg` und `+` oder `-` ändert die Schriftgröße in Konsole, Eingabebereich und Monitor, `Strg` und `0` stellt sie zurück.
-Schriftart und Farben stehen unter [Aussehen, Klänge, Hinweise](page:look-sound).
+Schriftart und Farben stehen unter [Darstellung und Klänge](page:look-sound).

@@ -1,0 +1,95 @@
+Cette page décrit PaxNet du point de vue d’un utilisateur. Les commandes suivent le modèle de FlexNet.
+
+## Connexion et invite {#prompt}
+
+On se connecte au nœud comme à toute autre station. Il répond avec sa version, le texte d’accueil et l’invite `=>`.
+
+![Un utilisateur à l’invite de PaxNet, puis vers DB0DEF](scene:paxnet-prompt)
+
+Les commandes peuvent être abrégées, majuscules et minuscules sont équivalentes. En cas d’ambiguïté : `C` = `CONNECT`, `D` =
+`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Une ligne vide rappelle l’invite.
+
+## Se connecter plus loin {#connect}
+
+| Saisie | Effet |
+|---|---|
+| `C DB0DEF` | connexion à DB0DEF, PaxNet choisit le chemin |
+| `C DB0DEF-5` | avec SSID |
+| `C 2:DL2ABC` | directement sur le port 2 |
+| `C 2:DL2ABC DB0DIG` | sur le port 2 via le digipeater DB0DIG |
+| `C GIESS` | nœud NET/ROM par son alias |
+| `C -8` | même indicatif que le nœud, SSID 8 |
+
+Sans indication de port, PaxNet cherche le chemin dans cet ordre : destinations de FlexNet, nœuds de NET/ROM, dernières stations
+entendues.
+
+Pendant `link setup...`, toute saisie interrompt l’établissement. Quand la destination déconnecte, vous revenez à l’invite :
+
+```
+=>c db0net
+link setup...
+*** connected to DB0NET
+...
+*** reconnected to DB0XYZ
+=>
+```
+
+| Message | Cause |
+|---|---|
+| `*** failure with` | aucune réponse de la destination |
+| `*** busy from` | la destination refuse la connexion |
+| `*** can't route` | aucun chemin connu |
+| `*** no such port` | numéro de port inconnu, voir `PARMS` |
+| `*** loop detected` | la destination est le nœud lui-même ou votre propre indicatif, ou le chemin revient en arrière |
+| `*** too many digis` | plus de six digipeaters ; le nœud occupe deux des huit champs |
+| `Link failure with` | la connexion à la destination est rompue |
+
+## Destinations et chemins {#destinations}
+
+| Commande | Sortie |
+|---|---|
+| `DEST` | toutes les destinations de FlexNet avec plage de SSID et temps de parcours en 1/10 s |
+| `DEST DB0*` | sélection, avec `*` et `?` comme caractères génériques |
+| `DEST < DB0ABC` | destinations par le voisin DB0ABC |
+| `DEST DB0DEF` | temps de parcours et chemin vers DB0DEF |
+| `DEST DB0DEF *` | temps de parcours par chaque voisin |
+| `DEST > DB0DEF` | chemin avec le temps de parcours de chaque tronçon |
+| `NODES` | nœuds de NET/ROM ; en détail avec `*` |
+| `NODES DB0NET` | chemin vers un nœud, aller et retour |
+| `LINKS` | voisins avec protocole, nombre de destinations, coût, temps de parcours et état |
+
+```
+=>dest db0def
+*** DB0DEF (0-3) T=2
+*** route: DB0XYZ DB0ABC DB0DEF
+```
+
+Le chemin arrive peu après la première ligne, car les nœuds en cours de route le complètent.
+
+## Trouver des stations {#stations}
+
+| Commande | Sortie |
+|---|---|
+| `MHEARD` | dernières stations entendues, 25 au plus |
+| `MHEARD 1 DL*` | seulement le port 1 et les indicatifs correspondants |
+| `USERS` | connexions passant par le nœud |
+| `FIND DL2ABC` | appelle la station sur les chemins de recherche du nœud |
+
+`FIND` appelle pendant 35 secondes au plus. La réponse indique le port et les digipeaters : `*** DL2ABC found on port 1`.
+
+## Autres commandes {#others}
+
+| Commande | Sortie |
+|---|---|
+| `CONVERS 7` | passe dans le [convers](page:convers), ici sur le canal 7 |
+| `INFO`, `AKTUELL` | textes de l’exploitant |
+| `PARMS` | ports avec noms, connexions, trames et quantité de données |
+| `STAT` | durée de fonctionnement et compteurs du nœud |
+| `BEACONS` | balises du nœud |
+| `MYCALL` | indicatif du nœud |
+| `VERSION` | version et accueil |
+| `SYSOP` | identification du [sysop](page:paxnet-sysop) |
+| `HELP` | liste des commandes ou texte de l’exploitant |
+| `QUIT` | déconnexion |
+
+Sans trafic, le nœud déconnecte après la durée réglée, 30 minutes par défaut, avec `*** Timeout`.

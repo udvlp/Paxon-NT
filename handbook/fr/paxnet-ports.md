@@ -1,0 +1,58 @@
+La page **Canaux** sous **Outils › PaxNet** fixe où le nœud travaille et ce qui est permis sur chaque canal.
+
+![Les canaux de PaxNet avec numéros de port et propriétés](scene:paxnet-channels)
+
+## Numéros de port {#numbers}
+
+Les utilisateurs, le sysop et les lignes des paramètres désignent un canal par son numéro, de 0 à 99. Par défaut, c’est sa position dans
+la liste des périphériques, comptée à partir de 0. Si vous changez un **Numéro de port** dans le dialogue, Paxon adapte les lignes des
+voisins, des chemins de recherche et de la liste de blocage.
+
+Les numéros bas sont d’usage pour les canaux d’utilisateurs. Ils figurent dans `PARMS` et ont leur place dans le texte pour `INFO`. Le
+[moniteur](page:monitor#line) affiche le même numéro.
+
+## Propriétés {#properties}
+
+La case dans la liste active PaxNet sur le canal. Pour le canal sélectionné :
+
+| Réglage | Effet |
+|---|---|
+| **Ouvert aux utilisateurs** | désactivé : seulement les voisins et ce qui arrive par eux ; pour les canaux de liaison |
+| **Réservé à PaxNet, pas à Paxon** | le terminal n’y accepte pas de connexions et ne propose pas ce canal pour se connecter |
+| **Trouver lui-même les voisins FlexNet** | voir [FlexNet](page:paxnet-neighbours#flexnet) |
+| **NET/ROM : émettre et accepter NODES** | voir [NET/ROM](page:paxnet-neighbours#netrom) |
+| **Maître DAMA** | PaxNet interroge les utilisateurs du canal |
+
+Sans **Réservé à PaxNet, pas à Paxon**, le terminal et le nœud se partagent le canal ; les indicatifs décident qui reçoit une connexion.
+
+## DAMA {#dama}
+
+Comme maître DAMA, PaxNet interroge à tour de rôle les stations connectées, qui n’émettent que sur demande. Cela évite les collisions sur
+les canaux où les utilisateurs ne s’entendent pas entre eux.
+
+- Les stations qui ont des données sont interrogées plus souvent, les inactives seulement toutes les 10 secondes.
+- Toutes les 30 secondes, le maître laisse une pause pour les nouvelles connexions.
+- Un seul maître peut travailler sur un canal. Sur les canaux de liaison, DAMA reste désactivé.
+
+L’utilisateur n’a pas à activer DAMA dans Paxon ; son terminal reconnaît le maître à ses trames.
+
+::: more
+Cette fonction a été éprouvée avec (X)NET comme esclave, pas encore avec un TNC sur un canal radio.
+:::
+
+## Plusieurs canaux sur un émetteur {#shared}
+
+Si des canaux se partagent un émetteur ou une antenne, ils ne doivent pas émettre en même temps. Sous **Canaux d'un même émetteur, par
+ligne**, chaque émetteur a une ligne avec les numéros de port et le débit radio :
+
+```
+1 2 9600
+```
+
+Les canaux émettent alors à tour de rôle. Paxon calcule le temps d’émission d’après la longueur et le débit ; sans indication, 1200 bit/s
+s’appliquent. Les soundmodems d’un même transceiver s’accordent déjà d’eux-mêmes.
+
+## Paramètres d’émission {#tx}
+
+TXDELAY, persistance et slottime appartiennent au périphérique et se trouvent sous **Outils › Paramètres › Périphériques**. Le sysop peut
+aussi changer le TXDELAY [par radio](page:paxnet-sysop#commands).

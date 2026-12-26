@@ -1,0 +1,96 @@
+Le sysop modifie les paramètres du nœud à l’invite, y compris par radio. Les commandes correspondent en grande partie à celles de FlexNet.
+
+## Mot de passe {#password}
+
+Sous **Outils › PaxNet**, saisissez un **Mot de passe sysop** d’au moins 20 caractères, de préférence plus de 40 caractères aléatoires. Un
+mot de passe plus court désactive l’accès de l’extérieur. Il ne peut pas être modifié par radio.
+
+## Identification {#login}
+
+```
+=>sysop
+DB0XYZ> 6 9 7 23 16
+```
+
+Les nombres sont des positions dans le mot de passe, comptées à partir de 1. La réponse contient les caractères à ces positions, dans cet
+ordre et sans espace ; un texte quelconque peut se trouver avant et après, la ligne ayant 80 caractères au plus. En cas de succès comme
+d’échec, seule l’invite apparaît. `MODE` montre si l’identification est acquise.
+
+Paxon répond lui-même à la demande si un mot de passe de type **Sysop** avec la méthode `BayCom` est enregistré pour la station, voir
+[Mots de passe](page:passwords).
+
+Après trois réponses fausses, la station est bloquée pendant 60 minutes sur ce port. `*** not possible` signifie un blocage ou l’absence
+de mot de passe. L’identification vaut jusqu’à la fin de la connexion.
+
+::: warning
+Tout ce qui est transmis peut être lu. Chaque identification dévoile cinq caractères du mot de passe, et un indicatif d’expéditeur peut
+être falsifié. Après l’identification, tout ce qui arrive sur cette connexion passe pour venir du sysop : quiconque émet sous le même
+indicatif peut y glisser des commandes. Utilisez un mot de passe long et aléatoire pour ce seul nœud, et changez-le après de nombreuses
+identifications.
+:::
+
+## Exploitant devant l’ordinateur {#local}
+
+Par le canal « PaxNet » du dialogue **Connecter** et avec `paxon-core --node`, vous êtes sysop sans mot de passe. Les modifications y
+prennent effet immédiatement et sans confirmation.
+
+## Commandes {#commands}
+
+| Commande | Effet |
+|---|---|
+| `MY DB0XYZ 0 9` | indicatif et plage de SSID |
+| `L 2 DB0ABC` | inscrire un voisin, ligne comme sur la page [Voisins](page:paxnet-neighbours#add) |
+| `L - 2:DB0ABC` | retirer un voisin |
+| `MODE` | ports avec propriétés et TXDELAY |
+| `MODE 1 +mk` | redéfinir les propriétés du port 1 ; ce qui n’est pas cité est désactivé |
+| `P N 2 5` | le port 5 reçoit le numéro 2 |
+| `P I 30` | minutes avant la déconnexion des utilisateurs inactifs, comme `SET TIMEOUT` |
+| `P T 25 1` | TXDELAY du port 1, en 10 ms |
+| `SET ALIAS GIESS` | alias dans NET/ROM |
+| `SET HORIZON 3000` | horizon, de même `NODES`, `CONNECTS`, `TIMEOUT` |
+| `READ I` | afficher un texte ou une liste |
+| `WRITE I` | remplacer un texte ou une liste |
+| `KILL 12` | couper une connexion, numéro donné par `USERS` |
+| `RESET 2:DB0ABC` | rétablir la liaison avec le voisin |
+| `OK` | conserver les modifications à l’essai |
+
+Après l’identification, `H` énumère aussi ces commandes.
+
+Caractères pour `MODE` : `+` PaxNet activé sur le port, `-` désactivé, `a` trouver lui-même les voisins FlexNet, `m` maître DAMA, `n`
+`NODES`, `k` nœuds seulement, `p` réservé à PaxNet.
+
+Après `P T`, le port redémarre au bout de 20 secondes ; ses connexions se terminent alors.
+
+## Textes et listes {#texts}
+
+| Code | Contenu |
+|---|---|
+| `C` | accueil |
+| `I`, `A`, `H` | réponses à `INFO`, `AKTUELL`, `HELP` |
+| `B` | balises |
+| `S` | chemins de recherche pour `FIND` |
+| `T` | canaux d’un même émetteur |
+| `V` | partenaires du convers |
+| `X` | liste de blocage |
+
+`WRITE` accepte des lignes jusqu’à `/EX`. `/AB` abandonne la saisie. Un texte peut compter 8000 caractères.
+
+## Modifications à l’essai {#trial}
+
+Par radio, ce qui pourrait exclure le sysop ne vaut d’abord que 10 minutes :
+
+```
+=>l 1 db0def >
+*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+```
+
+1. Déconnectez-vous, puis reconnectez-vous au nœud.
+2. Identifiez-vous avec `SYSOP`.
+3. Entrez `OK` ; la réponse est `*** kept`.
+
+Sans `OK`, PaxNet rétablit l’état précédent à l’expiration du délai. `SET TIMEOUT`, les textes, les balises, les chemins de recherche et
+les partenaires du convers prennent effet immédiatement.
+
+## Journal {#log}
+
+Les identifications et les modifications figurent avec l’indicatif dans le journal `paxon-core.log`.

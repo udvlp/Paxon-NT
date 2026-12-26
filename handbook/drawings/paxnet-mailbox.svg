@@ -17,7 +17,7 @@
 	<text x="180" y="134.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">{{through}}</text>
 	<text x="180" y="149.5" fill="#1b2430" font-size="11.5" text-anchor="middle">DB0XYZ-8</text>
 	<rect x="280" y="118" width="78" height="40" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
-	<text x="319" y="134.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">Mailbox</text>
+	<text x="319" y="134.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">{{mailbox}}</text>
 	<text x="319" y="149.5" fill="#1b2430" font-size="11.5" text-anchor="middle">DB0XYZ-8</text>
 	<path d="M82 60 H120" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#paxnet-mailbox-arrow)"/>
 	<path d="M82 138 H120" fill="none" stroke="#2f6fb8" stroke-width="2" marker-end="url(#paxnet-mailbox-arrow)"/>

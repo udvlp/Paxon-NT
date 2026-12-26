@@ -1,0 +1,86 @@
+O convers é uma conferência em canais. O PaxNet contém um servidor de convers próprio, segundo o protocolo do ppconvers, que pode ser ligado
+aos de outros nós.
+
+## Entrar {#start}
+
+No prompt do nó, `CONVERS 7` passa para o canal 7; sem número, para o canal 0. São válidos os números 0 a 32767.
+
+![Canal 7 do convers com participantes em dois nós](scene:convers)
+
+- O texto sem `/` vai para todos os que estão no canal.
+- `/personal Anna, Sample City` dá a conhecer o nome e a localização; o servidor memoriza o texto.
+- `/quit` termina o convers e leva de volta ao prompt.
+
+Os comandos podem ser abreviados. O limite de inatividade do nó não se aplica no convers.
+
+## Canais {#channels}
+
+| Comando | Efeito |
+|---|---|
+| `/channel 9` | entra no canal 9 ou torna-o o canal atual; os restantes mantêm-se |
+| `/leave 9` | sai do canal 9 |
+| `/list` | canais com tema e participantes |
+| `/topic Antennas` | define o tema, `/topic @` elimina-o |
+| `/invite dl2abc` | convida para o canal atual |
+
+## Participantes {#users}
+
+| Comando | Saída |
+|---|---|
+| `/who` | canais e participantes |
+| `/who *` | participantes do canal atual, em pormenor |
+| `/who @db0abc` | participantes num servidor |
+| `/online` | todos os participantes, um por linha |
+| `/whois dl2abc` | dados sobre um participante |
+| `/notify +dl2abc` | avisa quando a estação aparecer |
+| `/filter +dl3abc` | oculta o que ela escreve, com `-` volta a mostrá-lo |
+
+## Mensagens {#messages}
+
+| Comando | Efeito |
+|---|---|
+| `/msg dl2abc text` | mensagem privada |
+| `/msg #9 text` | para outro canal em que tenha entrado |
+| `/query dl2abc` | tudo o que se segue vai só para esta estação, `/query` anula-o |
+| `/all text` | para todos os canais em que tenha entrado |
+| `/me takes it down` | descrição de uma ação |
+| `/away dinner` | indica que está ausente, `/away` anula-o |
+
+As mensagens privadas só são privadas dentro do convers. Via rádio, qualquer pessoa as pode ler.
+
+## Modos do canal {#modes}
+
+Quem abre um canal a partir do 1 é o operador deste. `/mode` mostra os modos, `/mode +pt` ativa-os, `/mode -p` anula-os.
+
+| Modo | Significado |
+|---|---|
+| `p` | entrada só por convite |
+| `t` | só os operadores definem o tema |
+| `m` | só os operadores escrevem |
+| `s` | número oculto para quem está fora |
+| `i` | canal invisível para quem está fora |
+| `l` | só neste servidor |
+
+`/mode o dl2abc` nomeia mais um operador.
+
+## Apresentação {#display}
+
+| Comando | Efeito |
+|---|---|
+| `/width 0` | deixa a quebra de linha ao terminal, caso contrário o número de colunas |
+| `/charset utf8` | conjunto de caracteres: `iso`, `ibm`, `utf8` ou `ascii`; para o Paxon é adequado `iso` |
+| `/verbose` | mostrar ou não quem entra e sai |
+
+## Rede e servidores {#net}
+
+| Comando | Saída |
+|---|---|
+| `/hosts` | servidores da rede com tempo e número de participantes |
+| `/hosts db0def` | caminho para um servidor |
+| `/links` | links deste servidor |
+| `/sysinfo db0abc` | informações do operador |
+| `/time`, `/uptime`, `/version` | hora, tempo de funcionamento e versão do servidor |
+| `/beep` | sinal sonoro para teste |
+| `/help` | lista dos comandos |
+
+Os números habituais numa rede são definidos pelos operadores desta.

@@ -1,0 +1,58 @@
+De pagina **Kanalen** onder **Extra › PaxNet** legt vast waar de node werkt en wat op elk kanaal is toegestaan.
+
+![De kanalen van PaxNet met poortnummers en eigenschappen](scene:paxnet-channels)
+
+## Poortnummers {#numbers}
+
+Gebruikers, sysop en de regels van de instellingen duiden een kanaal aan met zijn nummer, 0 tot 99. Standaard is dat de plaats in de lijst
+met apparaten, geteld vanaf 0. Wijzig je een **Poortnummer** in het dialoogvenster, dan past Paxon de regels van buren, zoekwegen en
+blokkering aan.
+
+Gebruikelijk zijn lage nummers voor gebruikerskanalen. Ze staan in `PARMS` en horen in de tekst voor `INFO`. Hetzelfde nummer toont de
+[monitor](page:monitor#line).
+
+## Eigenschappen {#properties}
+
+Het selectievakje in de lijst schakelt PaxNet op het kanaal in. Voor het geselecteerde kanaal geldt:
+
+| Instelling | Werking |
+|---|---|
+| **Gebruikers mogen verbinden** | uit: alleen buren en wat via hen komt; voor linktrajecten |
+| **Alleen voor PaxNet, niet voor Paxon** | de terminal neemt daar geen connects aan en biedt het kanaal bij het verbinden niet aan |
+| **FlexNet-buren zelf vinden** | zie [FlexNet](page:paxnet-neighbours#flexnet) |
+| **NET/ROM: NODES zenden en aannemen** | zie [NET/ROM](page:paxnet-neighbours#netrom) |
+| **DAMA-master** | PaxNet pollt de gebruikers van het kanaal |
+
+Zonder **Alleen voor PaxNet, niet voor Paxon** delen terminal en node het kanaal; de roepnamen bepalen wie een connect krijgt.
+
+## DAMA {#dama}
+
+Als DAMA-master pollt PaxNet de verbonden stations om de beurt, ze zenden alleen op verzoek. Dat voorkomt collisions op kanalen waarop de
+gebruikers elkaar niet horen.
+
+- Stations met gegevens worden vaker gepolld, inactieve maar om de 10 seconden.
+- Om de 30 seconden laat de master een pauze voor nieuwe connects.
+- Op een kanaal mag maar één master werken. Op linktrajecten blijft DAMA uit.
+
+De gebruiker hoeft DAMA in Paxon niet in te schakelen; zijn terminal herkent de master aan diens frames.
+
+::: more
+De functie is met (X)NET als slave beproefd, nog niet met een TNC op een radiokanaal.
+:::
+
+## Meerdere kanalen op één zender {#shared}
+
+Delen kanalen een zender of een antenne, dan mogen ze niet tegelijk zenden. Onder **Kanalen op één zender, per regel** staat per zender een
+regel met de poortnummers en de baudrate op de radio:
+
+```
+1 2 9600
+```
+
+De kanalen zenden dan om beurten. Paxon berekent de zendtijd uit lengte en baudrate; zonder opgave geldt 1200 bit/s. Soundmodems aan
+dezelfde transceiver stemmen onderling al zelf af.
+
+## Zendparameters {#tx}
+
+TX-delay, persistence en slottime horen bij het apparaat en staan onder **Extra › Instellingen › Apparaten**. De sysop kan de TX-delay ook
+[via de radio](page:paxnet-sysop#commands) wijzigen.

@@ -1,48 +1,93 @@
 {
 	"index": {
 		"de": { "title": "Handbuch", "description": "Das Handbuch zu Paxon NT: Installation, Betrieb, Geräte und AX.25-Parameter." },
-		"en": { "title": "Manual", "description": "The manual of Paxon NT: installation, operation, devices and AX.25 parameters." }
+		"en": { "title": "Manual", "description": "The manual of Paxon NT: installation, operation, devices and AX.25 parameters." },
+		"fr": { "title": "Manuel", "description": "Le manuel de Paxon NT : installation, utilisation, périphériques et paramètres AX.25." },
+		"es": { "title": "Manual", "description": "El manual de Paxon NT: instalación, uso, dispositivos y parámetros AX.25." },
+		"it": { "title": "Manuale", "description": "Il manuale di Paxon NT: installazione, uso, dispositivi e parametri AX.25." },
+		"pt": { "title": "Manual", "description": "O manual do Paxon NT: instalação, operação, dispositivos e parâmetros AX.25." },
+		"nl": { "title": "Handleiding", "description": "De handleiding van Paxon NT: installatie, gebruik, apparaten en AX.25-parameters." }
 	},
 	"parts": [
 		{
 			"id": "start",
 			"de": "Erste Schritte",
 			"en": "First steps",
+			"fr": "Premiers pas",
+			"es": "Primeros pasos",
+			"it": "Primi passi",
+			"pt": "Primeiros passos",
+			"nl": "Eerste stappen",
 			"pages": [
 				{
 					"id": "what-you-need",
 					"de": { "title": "Voraussetzungen", "slug": "was-du-brauchst", "description": "Rufzeichen, Rechner, Zugang zum Funkkanal und Gegenstation." },
-					"en": { "title": "Requirements", "slug": "what-you-need", "description": "Callsign, computer, access to the radio channel and remote station." }
+					"en": { "title": "Requirements", "slug": "what-you-need", "description": "Callsign, computer, access to the radio channel and remote station." },
+					"fr": { "title": "Prérequis", "slug": "prerequis", "description": "Indicatif, ordinateur, accès au canal radio et station distante." },
+					"es": { "title": "Requisitos", "slug": "requisitos", "description": "Indicativo, ordenador, acceso al canal de radio y estación remota." },
+					"it": { "title": "Requisiti", "slug": "requisiti", "description": "Nominativo, computer, accesso al canale radio e stazione remota." },
+					"pt": { "title": "Requisitos", "slug": "requisitos", "description": "Indicativo, computador, acesso ao canal de rádio e estação remota." },
+					"nl": { "title": "Vereisten", "slug": "vereisten", "description": "Roepnaam, computer, toegang tot het radiokanaal en tegenstation." }
 				},
 				{
 					"id": "install",
 					"de": { "title": "Installation", "slug": "installieren", "description": "Paxon NT unter Linux, macOS und Windows installieren." },
-					"en": { "title": "Installation", "slug": "installing", "description": "Install Paxon NT on Linux, macOS and Windows." }
+					"en": { "title": "Installation", "slug": "installing", "description": "Install Paxon NT on Linux, macOS and Windows." },
+					"fr": { "title": "Installation", "slug": "installation", "description": "Installer Paxon NT sous Linux, macOS et Windows." },
+					"es": { "title": "Instalación", "slug": "instalacion", "description": "Instalar Paxon NT en Linux, macOS y Windows." },
+					"it": { "title": "Installazione", "slug": "installazione", "description": "Installare Paxon NT su Linux, macOS e Windows." },
+					"pt": { "title": "Instalação", "slug": "instalacao", "description": "Instalar o Paxon NT no Linux, macOS e Windows." },
+					"nl": { "title": "Installatie", "slug": "installeren", "description": "Paxon NT installeren op Linux, macOS en Windows." }
 				},
 				{
 					"id": "first-start",
 					"de": { "title": "Ersteinrichtung", "slug": "erster-start", "description": "Sprache, Updatesuche, eigene Rufzeichen und SSIDs." },
-					"en": { "title": "Initial setup", "slug": "first-start", "description": "Language, update check, own callsigns and SSIDs." }
+					"en": { "title": "Initial setup", "slug": "first-start", "description": "Language, update check, own callsigns and SSIDs." },
+					"fr": { "title": "Configuration initiale", "slug": "premier-demarrage", "description": "Langue, recherche de mises à jour, indicatifs propres et SSID." },
+					"es": { "title": "Configuración inicial", "slug": "primer-inicio", "description": "Idioma, búsqueda de actualizaciones, indicativos propios y SSID." },
+					"it": { "title": "Configurazione iniziale", "slug": "primo-avvio", "description": "Lingua, ricerca di aggiornamenti, nominativi propri e SSID." },
+					"pt": { "title": "Configuração inicial", "slug": "primeiro-arranque", "description": "Idioma, procura de atualizações, indicativos próprios e SSID." },
+					"nl": { "title": "Eerste instellingen", "slug": "eerste-start", "description": "Taal, zoeken naar updates, eigen roepnamen en SSID's." }
 				},
 				{
 					"id": "choose-device",
 					"de": { "title": "Geräteauswahl", "slug": "welches-geraet", "description": "Soundmodem, TNC oder IP: welche Geräteart zu welcher Hardware gehört." },
-					"en": { "title": "Choosing a device", "slug": "which-device", "description": "Soundmodem, TNC or IP: which kind of device goes with which hardware." }
+					"en": { "title": "Choosing a device", "slug": "which-device", "description": "Soundmodem, TNC or IP: which kind of device goes with which hardware." },
+					"fr": { "title": "Choix du périphérique", "slug": "quel-peripherique", "description": "Soundmodem, TNC ou IP : quel type de périphérique pour quel matériel." },
+					"es": { "title": "Elegir el dispositivo", "slug": "elegir-dispositivo", "description": "Soundmodem, TNC o IP: qué tipo de dispositivo corresponde a cada hardware." },
+					"it": { "title": "Scelta del dispositivo", "slug": "quale-dispositivo", "description": "Soundmodem, TNC o IP: quale tipo di dispositivo per quale hardware." },
+					"pt": { "title": "Escolha do dispositivo", "slug": "que-dispositivo", "description": "Soundmodem, TNC ou IP: que tipo de dispositivo corresponde a que hardware." },
+					"nl": { "title": "Apparaat kiezen", "slug": "welk-apparaat", "description": "Soundmodem, TNC of IP: welk soort apparaat bij welke hardware hoort." }
 				},
 				{
 					"id": "first-connection",
 					"de": { "title": "Erste Verbindung", "slug": "erste-verbindung", "description": "Verbindungsaufbau zu einem Digipeater, Befehle und Verbindungsabbau." },
-					"en": { "title": "First connection", "slug": "first-connection", "description": "Connecting to a digipeater, commands and disconnecting." }
+					"en": { "title": "First connection", "slug": "first-connection", "description": "Connecting to a digipeater, commands and disconnecting." },
+					"fr": { "title": "Première connexion", "slug": "premiere-connexion", "description": "Connexion à un digipeater, commandes et déconnexion." },
+					"es": { "title": "Primera conexión", "slug": "primera-conexion", "description": "Conectar con un digipeater, comandos y desconexión." },
+					"it": { "title": "Prima connessione", "slug": "prima-connessione", "description": "Connessione a un digipeater, comandi e disconnessione." },
+					"pt": { "title": "Primeira ligação", "slug": "primeira-ligacao", "description": "Ligar-se a um digipeater, comandos e fim da ligação." },
+					"nl": { "title": "Eerste verbinding", "slug": "eerste-verbinding", "description": "Verbinding maken met een digipeater, commando's en de verbinding verbreken." }
 				},
 				{
 					"id": "main-window",
 					"de": { "title": "Hauptfenster", "slug": "fenster", "description": "Konsole, Eingabebereich, Kanalleiste, Monitor und Statuszeile." },
-					"en": { "title": "Main window", "slug": "window", "description": "Console, input area, channel bar, monitor and status bar." }
+					"en": { "title": "Main window", "slug": "window", "description": "Console, input area, channel bar, monitor and status bar." },
+					"fr": { "title": "Fenêtre principale", "slug": "fenetre", "description": "Console, zone de saisie, barre des canaux, moniteur et barre d’état." },
+					"es": { "title": "Ventana principal", "slug": "ventana", "description": "Consola, área de entrada, barra de canales, monitor y barra de estado." },
+					"it": { "title": "Finestra principale", "slug": "finestra", "description": "Console, area di input, barra dei canali, monitor e barra di stato." },
+					"pt": { "title": "Janela principal", "slug": "janela", "description": "Consola, área de entrada, barra de canais, monitor e barra de estado." },
+					"nl": { "title": "Hoofdvenster", "slug": "venster", "description": "Uitvoervenster, invoervak, kanaalbalk, monitor en statusbalk." }
 				},
 				{
 					"id": "from-paxon3",
 					"de": { "title": "Umstieg von Paxon 3", "slug": "von-paxon-3", "description": "Übernommene Daten, Umzug auf einen anderen Rechner und Unterschiede." },
-					"en": { "title": "Moving from Paxon 3", "slug": "from-paxon-3", "description": "Data taken over, moving to another computer and differences." }
+					"en": { "title": "Moving from Paxon 3", "slug": "from-paxon-3", "description": "Data taken over, moving to another computer and differences." },
+					"fr": { "title": "Passer de Paxon 3 à Paxon NT", "slug": "depuis-paxon-3", "description": "Données reprises, passage à un autre ordinateur et différences." },
+					"es": { "title": "Cambio desde Paxon 3", "slug": "desde-paxon-3", "description": "Datos que se conservan, traslado a otro ordenador y diferencias." },
+					"it": { "title": "Passaggio da Paxon 3", "slug": "da-paxon-3", "description": "Dati ripresi, trasferimento su un altro computer e differenze." },
+					"pt": { "title": "Mudança do Paxon 3", "slug": "do-paxon-3", "description": "Dados adotados, mudança para outro computador e diferenças." },
+					"nl": { "title": "Overstappen van Paxon 3", "slug": "van-paxon-3", "description": "Overgenomen gegevens, verhuizen naar een andere computer en verschillen." }
 				}
 			]
 		},
@@ -50,96 +95,191 @@
 			"id": "use",
 			"de": "Betrieb",
 			"en": "Operation",
+			"fr": "Utilisation",
+			"es": "Uso",
+			"it": "Utilizzo",
+			"pt": "Operação",
+			"nl": "Gebruik",
 			"pages": [
 				{
 					"id": "connecting",
 					"de": { "title": "Verbindungen und Kanäle", "slug": "verbinden", "description": "Mehrere Verbindungen, Digipeaterpfade, Funkkanal und SSID." },
-					"en": { "title": "Connections and channels", "slug": "connecting", "description": "Several connections, digipeater paths, radio channel and SSID." }
+					"en": { "title": "Connections and channels", "slug": "connecting", "description": "Several connections, digipeater paths, radio channel and SSID." },
+					"fr": { "title": "Connexions et canaux", "slug": "connexions", "description": "Plusieurs connexions, chemins par digipeaters, canal radio et SSID." },
+					"es": { "title": "Conexiones y canales", "slug": "conexiones", "description": "Varias conexiones, rutas por digipeater, canal de radio y SSID." },
+					"it": { "title": "Connessioni e canali", "slug": "connessioni", "description": "Più connessioni, percorsi via digipeater, canale radio e SSID." },
+					"pt": { "title": "Ligações e canais", "slug": "ligar", "description": "Várias ligações, caminhos de digipeaters, canal de rádio e SSID." },
+					"nl": { "title": "Verbindingen en kanalen", "slug": "verbinden", "description": "Meerdere verbindingen, digipeaterpaden, radiokanaal en SSID." }
 				},
 				{
 					"id": "incoming",
 					"de": { "title": "Ankommende Verbindungen", "slug": "angerufen-werden", "description": "Annahme, Filterung nach Rufzeichen und Begrüßung." },
-					"en": { "title": "Incoming connections", "slug": "being-called", "description": "Acceptance, filtering by callsign and greeting." }
+					"en": { "title": "Incoming connections", "slug": "being-called", "description": "Acceptance, filtering by callsign and greeting." },
+					"fr": { "title": "Connexions entrantes", "slug": "connexions-entrantes", "description": "Acceptation, filtrage par indicatif et texte d’accueil." },
+					"es": { "title": "Conexiones entrantes", "slug": "conexiones-entrantes", "description": "Aceptación, filtro por indicativo y saludo." },
+					"it": { "title": "Connessioni in entrata", "slug": "connessioni-in-entrata", "description": "Accettazione, filtro per nominativo e benvenuto." },
+					"pt": { "title": "Ligações de entrada", "slug": "ligacoes-de-entrada", "description": "Aceitação, filtragem por indicativo e saudação." },
+					"nl": { "title": "Inkomende verbindingen", "slug": "inkomende-verbindingen", "description": "Aannemen, filteren op roepnaam en begroeting." }
 				},
 				{
 					"id": "reading-writing",
 					"de": { "title": "Konsole und Eingabe", "slug": "lesen-schreiben", "description": "Senden, Suchen, Mitschnitt, Textbausteine und Zeichensätze." },
-					"en": { "title": "Console and input", "slug": "reading-writing", "description": "Sending, finding, logging, text macros and character sets." }
+					"en": { "title": "Console and input", "slug": "reading-writing", "description": "Sending, finding, logging, text macros and character sets." },
+					"fr": { "title": "Console et saisie", "slug": "console-saisie", "description": "Envoi, recherche, enregistrement, textes prédéfinis et jeux de caractères." },
+					"es": { "title": "Consola y entrada", "slug": "consola", "description": "Enviar, buscar, registrar, bloques de texto y juegos de caracteres." },
+					"it": { "title": "Console e input", "slug": "console", "description": "Invio, ricerca, registrazione, macro di testo e set di caratteri." },
+					"pt": { "title": "Consola e entrada", "slug": "ler-escrever", "description": "Enviar, procurar, gravar, blocos de texto e conjuntos de caracteres." },
+					"nl": { "title": "Uitvoer en invoer", "slug": "lezen-schrijven", "description": "Verzenden, zoeken, opslaan, tekstblokken en tekensets." }
 				},
 				{
 					"id": "mailbox",
 					"de": { "title": "Mailboxbetrieb", "slug": "mailbox", "description": "Nachrichtenlisten markieren, Nachrichten lesen, löschen, speichern und schreiben." },
-					"en": { "title": "Mailbox operation", "slug": "mailbox", "description": "Mark message lists; read, erase, save and write messages." }
+					"en": { "title": "Mailbox operation", "slug": "mailbox", "description": "Mark message lists; read, erase, save and write messages." },
+					"fr": { "title": "Utilisation des BBS", "slug": "bbs", "description": "Marquer les listes de messages ; lire, supprimer, enregistrer et écrire des messages." },
+					"es": { "title": "Uso de la BBS", "slug": "bbs", "description": "Marcar listas de mensajes; leer, borrar, guardar y escribir mensajes." },
+					"it": { "title": "Uso delle BBS", "slug": "bbs", "description": "Segnare gli elenchi dei messaggi; leggere, eliminare, salvare e scrivere messaggi." },
+					"pt": { "title": "Operação com BBS", "slug": "bbs", "description": "Marcar listas de mensagens; ler, apagar, guardar e escrever mensagens." },
+					"nl": { "title": "Werken met mailboxen", "slug": "mailbox", "description": "Berichtenlijsten markeren, berichten lezen, verwijderen, opslaan en schrijven." }
 				},
 				{
 					"id": "stations",
 					"de": { "title": "Stationsdatenbank", "slug": "stationen", "description": "Name, Typ und abweichende Einstellungen je Station." },
-					"en": { "title": "Station database", "slug": "stations", "description": "Name, type and differing settings per station." }
+					"en": { "title": "Station database", "slug": "stations", "description": "Name, type and differing settings per station." },
+					"fr": { "title": "Base de données des stations", "slug": "stations", "description": "Nom, type et paramètres particuliers de chaque station." },
+					"es": { "title": "Base de datos de estaciones", "slug": "estaciones", "description": "Nombre, tipo y ajustes propios de cada estación." },
+					"it": { "title": "Database delle stazioni", "slug": "stazioni", "description": "Nome, tipo e impostazioni specifiche per stazione." },
+					"pt": { "title": "Base de dados de estações", "slug": "estacoes", "description": "Nome, tipo e definições diferentes por estação." },
+					"nl": { "title": "Stationsdatabase", "slug": "stations", "description": "Naam, type en afwijkende instellingen per station." }
 				},
 				{
 					"id": "passwords",
 					"de": { "title": "Passwörter", "slug": "passwoerter", "description": "Anmeldung nach BayCom, MD5 und DieBox." },
-					"en": { "title": "Passwords", "slug": "passwords", "description": "Login by BayCom, MD5 and DieBox." }
+					"en": { "title": "Passwords", "slug": "passwords", "description": "Login by BayCom, MD5 and DieBox." },
+					"fr": { "title": "Mots de passe", "slug": "mots-de-passe", "description": "Identification selon BayCom, MD5 et DieBox." },
+					"es": { "title": "Contraseñas", "slug": "contrasenas", "description": "Inicio de sesión según BayCom, MD5 y DieBox." },
+					"it": { "title": "Password", "slug": "password", "description": "Accesso con BayCom, MD5 e DieBox." },
+					"pt": { "title": "Palavras-passe", "slug": "palavras-passe", "description": "Início de sessão segundo BayCom, MD5 e DieBox." },
+					"nl": { "title": "Wachtwoorden", "slug": "wachtwoorden", "description": "Aanmelden volgens BayCom, MD5 en DieBox." }
 				},
 				{
 					"id": "send-files",
 					"de": { "title": "Dateien senden", "slug": "dateien-senden", "description": "Binärprotokolle, Bilder, ZIP, geteilte Dateien und Texte." },
-					"en": { "title": "Sending files", "slug": "sending-files", "description": "Binary protocols, pictures, ZIP, split files and texts." }
+					"en": { "title": "Sending files", "slug": "sending-files", "description": "Binary protocols, pictures, ZIP, split files and texts." },
+					"fr": { "title": "Envoyer des fichiers", "slug": "envoyer-fichiers", "description": "Protocoles binaires, images, ZIP, fichiers découpés et textes." },
+					"es": { "title": "Enviar archivos", "slug": "enviar-archivos", "description": "Protocolos binarios, imágenes, ZIP, archivos divididos y textos." },
+					"it": { "title": "Invio di file", "slug": "inviare-file", "description": "Protocolli binari, immagini, ZIP, file divisi e testi." },
+					"pt": { "title": "Enviar ficheiros", "slug": "enviar-ficheiros", "description": "Protocolos binários, imagens, ZIP, ficheiros divididos e textos." },
+					"nl": { "title": "Bestanden verzenden", "slug": "bestanden-verzenden", "description": "Binaire protocollen, afbeeldingen, ZIP, gesplitste bestanden en teksten." }
 				},
 				{
 					"id": "receive-files",
 					"de": { "title": "Dateien empfangen", "slug": "dateien-empfangen", "description": "Automatischer Empfang, Empfangsordner und Wiederaufnahme." },
-					"en": { "title": "Receiving files", "slug": "receiving-files", "description": "Automatic reception, receive folder and resuming." }
+					"en": { "title": "Receiving files", "slug": "receiving-files", "description": "Automatic reception, receive folder and resuming." },
+					"fr": { "title": "Recevoir des fichiers", "slug": "recevoir-fichiers", "description": "Réception automatique, dossier de réception et reprise." },
+					"es": { "title": "Recibir archivos", "slug": "recibir-archivos", "description": "Recepción automática, carpeta de recepción y reanudación." },
+					"it": { "title": "Ricezione di file", "slug": "ricevere-file", "description": "Ricezione automatica, cartella di ricezione e ripresa." },
+					"pt": { "title": "Receber ficheiros", "slug": "receber-ficheiros", "description": "Receção automática, pasta de receção e retoma." },
+					"nl": { "title": "Bestanden ontvangen", "slug": "bestanden-ontvangen", "description": "Automatische ontvangst, ontvangstmap en hervatten." }
 				},
 				{
 					"id": "seven-plus",
 					"de": { "title": "7Plus", "slug": "7plus", "description": "Dateien als Nachrichten in Mailboxen, mit Fehlerberichten und Korrekturdateien." },
-					"en": { "title": "7Plus", "slug": "7plus", "description": "Files as messages in mailboxes, with error reports and correction files." }
+					"en": { "title": "7Plus", "slug": "7plus", "description": "Files as messages in mailboxes, with error reports and correction files." },
+					"fr": { "title": "7Plus", "slug": "7plus", "description": "Des fichiers sous forme de messages dans les BBS, avec rapports d’erreurs et fichiers de correction." },
+					"es": { "title": "7Plus", "slug": "7plus", "description": "Archivos como mensajes en las BBS, con informes de errores y archivos de corrección." },
+					"it": { "title": "7Plus", "slug": "7plus", "description": "File come messaggi nelle BBS, con rapporti errori e file di correzione." },
+					"pt": { "title": "7Plus", "slug": "7plus", "description": "Ficheiros como mensagens em BBS, com relatórios de erros e ficheiros de correção." },
+					"nl": { "title": "7Plus", "slug": "7plus", "description": "Bestanden als berichten in mailboxen, met foutrapporten en correctiebestanden." }
 				},
 				{
 					"id": "monitor",
 					"de": { "title": "Monitor", "slug": "monitor", "description": "Notation der AX.25-Frames, Filter und Aufzeichnung für Wireshark." },
-					"en": { "title": "Monitor", "slug": "monitor", "description": "Notation of the AX.25 frames, filters and recording for Wireshark." }
+					"en": { "title": "Monitor", "slug": "monitor", "description": "Notation of the AX.25 frames, filters and recording for Wireshark." },
+					"fr": { "title": "Moniteur", "slug": "moniteur", "description": "Notation des trames AX.25, filtres et enregistrement pour Wireshark." },
+					"es": { "title": "Monitor", "slug": "monitor", "description": "Notación de las tramas AX.25, filtros y grabación para Wireshark." },
+					"it": { "title": "Monitor", "slug": "monitor", "description": "Notazione dei frame AX.25, filtri e registrazione per Wireshark." },
+					"pt": { "title": "Monitor", "slug": "monitor", "description": "Notação das tramas AX.25, filtros e gravação para o Wireshark." },
+					"nl": { "title": "Monitor", "slug": "monitor", "description": "Notatie van de AX.25-frames, filters en opname voor Wireshark." }
 				},
 				{
 					"id": "heard-follow",
 					"de": { "title": "Gehörte Stationen, Mitlesen", "slug": "gehoerte-stationen", "description": "Liste der gehörten Stationen und Mitlesen fremder Verbindungen." },
-					"en": { "title": "Stations heard, following", "slug": "stations-heard", "description": "List of the stations heard and following the connections of others." }
+					"en": { "title": "Stations heard, following", "slug": "stations-heard", "description": "List of the stations heard and following the connections of others." },
+					"fr": { "title": "Stations entendues, suivi", "slug": "stations-entendues", "description": "Liste des stations entendues et suivi des connexions d’autres stations." },
+					"es": { "title": "Estaciones escuchadas y seguimiento", "slug": "estaciones-escuchadas", "description": "Lista de estaciones escuchadas y seguimiento de conexiones ajenas." },
+					"it": { "title": "Stazioni ascoltate, connessioni altrui", "slug": "stazioni-ascoltate", "description": "Elenco delle stazioni ascoltate e lettura delle connessioni altrui." },
+					"pt": { "title": "Estações ouvidas, seguir ligações", "slug": "estacoes-ouvidas", "description": "Lista das estações ouvidas e leitura das ligações de terceiros." },
+					"nl": { "title": "Gehoorde stations, volgen", "slug": "gehoorde-stations", "description": "Lijst van gehoorde stations en verbindingen van anderen volgen." }
 				},
 				{
 					"id": "beacon-aprs",
 					"de": { "title": "Bake und APRS", "slug": "bake-aprs", "description": "Textbaken und APRS-Positionen, einmalig oder zyklisch." },
-					"en": { "title": "Beacon and APRS", "slug": "beacon-aprs", "description": "Text beacons and APRS positions, once or periodically." }
+					"en": { "title": "Beacon and APRS", "slug": "beacon-aprs", "description": "Text beacons and APRS positions, once or periodically." },
+					"fr": { "title": "Balise et APRS", "slug": "balise-aprs", "description": "Balises de texte et positions APRS, une fois ou périodiquement." },
+					"es": { "title": "Baliza y APRS", "slug": "baliza-aprs", "description": "Balizas de texto y posiciones APRS, una sola vez o periódicas." },
+					"it": { "title": "Beacon e APRS", "slug": "beacon-aprs", "description": "Beacon di testo e posizioni APRS, una volta o periodicamente." },
+					"pt": { "title": "Baliza e APRS", "slug": "baliza-aprs", "description": "Balizas de texto e posições APRS, uma só vez ou ciclicamente." },
+					"nl": { "title": "Baken en APRS", "slug": "baken-aprs", "description": "Tekstbakens en APRS-posities, eenmalig of periodiek." }
 				},
 				{
 					"id": "remote-commands",
 					"de": { "title": "Fernsteuerbefehle", "slug": "fernsteuerbefehle", "description": "Befehle mit // für verbundene Stationen, Berechtigungen und Dateizugriff." },
-					"en": { "title": "Remote commands", "slug": "remote-commands", "description": "Commands with // for connected stations, permissions and file access." }
+					"en": { "title": "Remote commands", "slug": "remote-commands", "description": "Commands with // for connected stations, permissions and file access." },
+					"fr": { "title": "Commandes à distance", "slug": "commandes-a-distance", "description": "Commandes en // pour les stations connectées, autorisations et accès aux fichiers." },
+					"es": { "title": "Comandos remotos", "slug": "comandos-remotos", "description": "Comandos con // para las estaciones conectadas, permisos y acceso a archivos." },
+					"it": { "title": "Comandi remoti", "slug": "comandi-remoti", "description": "Comandi con // per le stazioni connesse, permessi e accesso ai file." },
+					"pt": { "title": "Comandos remotos", "slug": "comandos-remotos", "description": "Comandos com // para estações ligadas, permissões e acesso a ficheiros." },
+					"nl": { "title": "Afstandscommando's", "slug": "afstandscommandos", "description": "Commando's met // voor verbonden stations, rechten en toegang tot bestanden." }
 				},
 				{
 					"id": "texts",
 					"de": { "title": "Texte", "slug": "texte", "description": "Begrüßung, Abschied, Stationsinformation und Textbausteine." },
-					"en": { "title": "Texts", "slug": "texts", "description": "Greeting, farewell, station information and text macros." }
+					"en": { "title": "Texts", "slug": "texts", "description": "Greeting, farewell, station information and text macros." },
+					"fr": { "title": "Textes", "slug": "textes", "description": "Accueil, au revoir, information sur la station et textes prédéfinis." },
+					"es": { "title": "Textos", "slug": "textos", "description": "Saludo, despedida, información de la estación y bloques de texto." },
+					"it": { "title": "Testi", "slug": "testi", "description": "Benvenuto, commiato, informazioni sulla stazione e macro di testo." },
+					"pt": { "title": "Textos", "slug": "textos", "description": "Saudação, despedida, informação sobre a estação e blocos de texto." },
+					"nl": { "title": "Teksten", "slug": "teksten", "description": "Begroeting, afscheid, stationsinformatie en tekstblokken." }
 				},
 				{
 					"id": "pgp",
 					"de": { "title": "PGP-Signaturen", "slug": "pgp", "description": "Texte signieren und Signaturen prüfen." },
-					"en": { "title": "PGP signatures", "slug": "pgp", "description": "Sign texts and check signatures." }
+					"en": { "title": "PGP signatures", "slug": "pgp", "description": "Sign texts and check signatures." },
+					"fr": { "title": "Signatures PGP", "slug": "pgp", "description": "Signer des textes et vérifier des signatures." },
+					"es": { "title": "Firmas PGP", "slug": "pgp", "description": "Firmar textos y comprobar firmas." },
+					"it": { "title": "Firme PGP", "slug": "pgp", "description": "Firmare testi e verificare le firme." },
+					"pt": { "title": "Assinaturas PGP", "slug": "pgp", "description": "Assinar textos e verificar assinaturas." },
+					"nl": { "title": "PGP-handtekeningen", "slug": "pgp", "description": "Teksten ondertekenen en handtekeningen controleren." }
 				},
 				{
 					"id": "look-sound",
 					"de": { "title": "Darstellung und Klänge", "slug": "aussehen-klaenge", "description": "Schrift, Farben, Klänge und Benachrichtigungen." },
-					"en": { "title": "Appearance and sounds", "slug": "look-sounds", "description": "Font, colours, sounds and notifications." }
+					"en": { "title": "Appearance and sounds", "slug": "look-sounds", "description": "Font, colours, sounds and notifications." },
+					"fr": { "title": "Affichage et sons", "slug": "affichage-sons", "description": "Police, couleurs, sons et notifications." },
+					"es": { "title": "Apariencia y sonidos", "slug": "apariencia-sonidos", "description": "Fuente, colores, sonidos y notificaciones." },
+					"it": { "title": "Aspetto e suoni", "slug": "aspetto-suoni", "description": "Font, colori, suoni e notifiche." },
+					"pt": { "title": "Aspeto e sons", "slug": "aspeto-sons", "description": "Tipo de letra, cores, sons e notificações." },
+					"nl": { "title": "Weergave en geluiden", "slug": "weergave-geluiden", "description": "Lettertype, kleuren, geluiden en meldingen." }
 				},
 				{
 					"id": "backup",
 					"de": { "title": "Sicherung und Umzug", "slug": "sicherung", "description": "Sicherung erstellen und einspielen, Diagnosepaket, Datenordner." },
-					"en": { "title": "Backup and moving", "slug": "backup", "description": "Make and restore a backup, diagnosis package, data folder." }
+					"en": { "title": "Backup and moving", "slug": "backup", "description": "Make and restore a backup, diagnosis package, data folder." },
+					"fr": { "title": "Sauvegarde et transfert", "slug": "sauvegarde", "description": "Créer et restaurer une sauvegarde, paquet de diagnostic, dossier de données." },
+					"es": { "title": "Copia de seguridad y traslado", "slug": "copia-seguridad", "description": "Hacer y restaurar una copia de seguridad, paquete de diagnóstico, carpeta de datos." },
+					"it": { "title": "Backup e trasferimento", "slug": "backup", "description": "Creare e ripristinare un backup, pacchetto di diagnosi, cartella dei dati." },
+					"pt": { "title": "Cópia de segurança e mudança", "slug": "copia-de-seguranca", "description": "Fazer e repor uma cópia de segurança, pacote de diagnóstico, pasta de dados." },
+					"nl": { "title": "Reservekopie en verhuizen", "slug": "reservekopie", "description": "Reservekopie maken en terugzetten, diagnosepakket, gegevensmap." }
 				},
 				{
 					"id": "updates",
 					"de": { "title": "Aktualisierungen", "slug": "neue-versionen", "description": "Suche nach neuen Versionen und ihre Installation." },
-					"en": { "title": "Updates", "slug": "new-versions", "description": "Checking for new versions and installing them." }
+					"en": { "title": "Updates", "slug": "new-versions", "description": "Checking for new versions and installing them." },
+					"fr": { "title": "Mises à jour", "slug": "mises-a-jour", "description": "Recherche de nouvelles versions et installation." },
+					"es": { "title": "Actualizaciones", "slug": "actualizaciones", "description": "Búsqueda de nuevas versiones y su instalación." },
+					"it": { "title": "Aggiornamenti", "slug": "aggiornamenti", "description": "Ricerca di nuove versioni e loro installazione." },
+					"pt": { "title": "Atualizações", "slug": "novas-versoes", "description": "Procura de novas versões e respetiva instalação." },
+					"nl": { "title": "Updates", "slug": "nieuwe-versies", "description": "Zoeken naar nieuwe versies en de installatie ervan." }
 				}
 			]
 		},
@@ -147,86 +287,171 @@
 			"id": "devices",
 			"de": "Anschlüsse",
 			"en": "Devices",
+			"fr": "Périphériques",
+			"es": "Dispositivos",
+			"it": "Dispositivi",
+			"pt": "Dispositivos",
+			"nl": "Aansluitingen",
 			"pages": [
 				{
 					"id": "devices",
 					"de": { "title": "Geräte verwalten", "slug": "geraete", "description": "Geräte anlegen, Status, Reihenfolge und serielle Schnittstellen." },
-					"en": { "title": "Managing devices", "slug": "devices", "description": "Adding devices, status, order and serial ports." }
+					"en": { "title": "Managing devices", "slug": "devices", "description": "Adding devices, status, order and serial ports." },
+					"fr": { "title": "Gérer les périphériques", "slug": "peripheriques", "description": "Ajouter des périphériques, état, ordre et ports série." },
+					"es": { "title": "Gestionar dispositivos", "slug": "dispositivos", "description": "Añadir dispositivos, estado, orden y puertos serie." },
+					"it": { "title": "Gestione dei dispositivi", "slug": "dispositivi", "description": "Aggiungere dispositivi, stato, ordine e porte seriali." },
+					"pt": { "title": "Gerir dispositivos", "slug": "dispositivos", "description": "Criar dispositivos, estado, ordem e portas série." },
+					"nl": { "title": "Apparaten beheren", "slug": "apparaten", "description": "Apparaten toevoegen, status, volgorde en seriële poorten." }
 				},
 				{
 					"id": "soundmodem",
 					"de": { "title": "Soundmodem", "slug": "soundkarte", "description": "AFSK und FSK über die Soundkarte: PTT, Pegel, Hub und FEC." },
-					"en": { "title": "Soundmodem", "slug": "sound-card", "description": "AFSK and FSK through the sound card: PTT, levels, deviation and FEC." }
+					"en": { "title": "Soundmodem", "slug": "sound-card", "description": "AFSK and FSK through the sound card: PTT, levels, deviation and FEC." },
+					"fr": { "title": "Soundmodem", "slug": "carte-son", "description": "AFSK et FSK par la carte son : PTT, niveaux, excursion et FEC." },
+					"es": { "title": "Soundmodem", "slug": "soundmodem", "description": "AFSK y FSK por la tarjeta de sonido: PTT, niveles, desviación y FEC." },
+					"it": { "title": "Soundmodem", "slug": "scheda-audio", "description": "AFSK e FSK con la scheda audio: PTT, livelli, deviazione e FEC." },
+					"pt": { "title": "Soundmodem", "slug": "placa-de-som", "description": "AFSK e FSK através da placa de som: PTT, níveis, excursão e FEC." },
+					"nl": { "title": "Soundmodem", "slug": "geluidskaart", "description": "AFSK en FSK via de geluidskaart: PTT, niveaus, zwaai en FEC." }
 				},
 				{
 					"id": "kiss",
 					"de": { "title": "KISS-TNC", "slug": "kiss", "description": "TNCs und Kenwood-Funkgeräte im KISS-Modus." },
-					"en": { "title": "KISS TNC", "slug": "kiss", "description": "TNCs and Kenwood radios in KISS mode." }
+					"en": { "title": "KISS TNC", "slug": "kiss", "description": "TNCs and Kenwood radios in KISS mode." },
+					"fr": { "title": "TNC KISS", "slug": "kiss", "description": "TNC et transceivers Kenwood en mode KISS." },
+					"es": { "title": "TNC KISS", "slug": "kiss", "description": "TNC y equipos Kenwood en modo KISS." },
+					"it": { "title": "TNC KISS", "slug": "kiss", "description": "TNC e radio Kenwood in modo KISS." },
+					"pt": { "title": "TNC KISS", "slug": "kiss", "description": "TNC e rádios Kenwood em modo KISS." },
+					"nl": { "title": "KISS-TNC", "slug": "kiss", "description": "TNC's en Kenwood-transceivers in KISS-modus." }
 				},
 				{
 					"id": "axudp",
 					"de": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 über UDP zu einem Digipeater, über Internet oder HAMNET." },
-					"en": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 over UDP to a digipeater, over the Internet or HAMNET." }
+					"en": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 over UDP to a digipeater, over the Internet or HAMNET." },
+					"fr": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 sur UDP vers un digipeater, par Internet ou HAMNET." },
+					"es": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 sobre UDP hasta un digipeater, por Internet o HAMNET." },
+					"it": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 su UDP verso un digipeater, via Internet o HAMNET." },
+					"pt": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 sobre UDP até um digipeater, pela Internet ou pela HAMNET." },
+					"nl": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 via UDP naar een digipeater, over internet of HAMNET." }
 				},
 				{
 					"id": "hostmode",
 					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und PTC-II mit WA8DED-Hostmode." },
-					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II with WA8DED host mode." }
+					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II with WA8DED host mode." },
+					"fr": { "title": "TNC en mode hôte", "slug": "mode-hote", "description": "TNC2, TNC3 et PTC-II en mode hôte WA8DED." },
+					"es": { "title": "TNC en modo host", "slug": "modo-host", "description": "TNC2, TNC3 y PTC-II con modo host WA8DED." },
+					"it": { "title": "TNC in hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e PTC-II con l’hostmode WA8DED." },
+					"pt": { "title": "TNC em hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e PTC-II com hostmode WA8DED." },
+					"nl": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 en PTC-II met WA8DED-hostmode." }
 				},
 				{
 					"id": "sixpack",
 					"de": { "title": "6PACK", "slug": "6pack", "description": "Einzelne TNCs und Ringe mit bis zu sieben TNCs." },
-					"en": { "title": "6PACK", "slug": "6pack", "description": "Single TNCs and rings of up to seven TNCs." }
+					"en": { "title": "6PACK", "slug": "6pack", "description": "Single TNCs and rings of up to seven TNCs." },
+					"fr": { "title": "6PACK", "slug": "6pack", "description": "TNC seuls et anneaux de sept TNC au plus." },
+					"es": { "title": "6PACK", "slug": "6pack", "description": "TNC sueltos y anillos de hasta siete TNC." },
+					"it": { "title": "6PACK", "slug": "6pack", "description": "TNC singoli e anelli fino a sette TNC." },
+					"pt": { "title": "6PACK", "slug": "6pack", "description": "TNC isolados e anéis de até sete TNC." },
+					"nl": { "title": "6PACK", "slug": "6pack", "description": "Losse TNC's en ringen van maximaal zeven TNC's." }
 				},
 				{
 					"id": "aatis",
 					"de": { "title": "AATiS-Modems", "slug": "aatis", "description": "Die USB-Modems AS296 und AS607." },
-					"en": { "title": "AATiS modems", "slug": "aatis", "description": "The USB modems AS296 and AS607." }
+					"en": { "title": "AATiS modems", "slug": "aatis", "description": "The USB modems AS296 and AS607." },
+					"fr": { "title": "Modems AATiS", "slug": "aatis", "description": "Les modems USB AS296 et AS607." },
+					"es": { "title": "Módems AATiS", "slug": "aatis", "description": "Los módems USB AS296 y AS607." },
+					"it": { "title": "Modem AATiS", "slug": "aatis", "description": "I modem USB AS296 e AS607." },
+					"pt": { "title": "Modems AATiS", "slug": "aatis", "description": "Os modems USB AS296 e AS607." },
+					"nl": { "title": "AATiS-modems", "slug": "aatis", "description": "De USB-modems AS296 en AS607." }
 				},
 				{
 					"id": "pr430",
 					"de": { "title": "PR430 und UV-K5 V3", "slug": "pr430", "description": "Datentransceiver mit Frequenzsteuerung durch Paxon." },
-					"en": { "title": "PR430 and UV-K5 V3", "slug": "pr430", "description": "Data transceivers with frequency control by Paxon." }
+					"en": { "title": "PR430 and UV-K5 V3", "slug": "pr430", "description": "Data transceivers with frequency control by Paxon." },
+					"fr": { "title": "PR430 et UV-K5 V3", "slug": "pr430", "description": "Transceivers de données dont Paxon commande la fréquence." },
+					"es": { "title": "PR430 y UV-K5 V3", "slug": "pr430", "description": "Transceptores de datos con control de frecuencia desde Paxon." },
+					"it": { "title": "PR430 e UV-K5 V3", "slug": "pr430", "description": "Ricetrasmettitori dati con frequenza controllata da Paxon." },
+					"pt": { "title": "PR430 e UV-K5 V3", "slug": "pr430", "description": "Transcetores de dados com controlo da frequência pelo Paxon." },
+					"nl": { "title": "PR430 en UV-K5 V3", "slug": "pr430", "description": "Datatransceivers waarvan Paxon de frequentie instelt." }
 				},
 				{
 					"id": "direwolf",
 					"de": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf und andere Softwaremodems mit KISS über TCP." },
-					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other software modems with KISS over TCP." }
+					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other software modems with KISS over TCP." },
+					"fr": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf et autres modems logiciels en KISS sur TCP." },
+					"es": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf y otros módems por software con KISS sobre TCP." },
+					"it": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf e altri modem software con KISS su TCP." },
+					"pt": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf e outros modems por software com KISS sobre TCP." },
+					"nl": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf en andere softwaremodems met KISS via TCP." }
 				},
 				{
 					"id": "agwpe",
 					"de": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine und andere Programme mit AGWPE-Server." },
-					"en": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine and other programs with an AGWPE server." }
+					"en": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine and other programs with an AGWPE server." },
+					"fr": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine et autres programmes avec serveur AGWPE." },
+					"es": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine y otros programas con servidor AGWPE." },
+					"it": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine e altri programmi con server AGWPE." },
+					"pt": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine e outros programas com servidor AGWPE." },
+					"nl": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine en andere programma's met een AGWPE-server." }
 				},
 				{
 					"id": "flexnet",
 					"de": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Funkkanäle von FlexNet32 unter Windows." },
-					"en": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Radio channels of FlexNet32 on Windows." }
+					"en": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Radio channels of FlexNet32 on Windows." },
+					"fr": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Canaux radio de FlexNet32 sous Windows." },
+					"es": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Canales de radio de FlexNet32 en Windows." },
+					"it": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Canali radio di FlexNet32 su Windows." },
+					"pt": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Canais de rádio do FlexNet32 no Windows." },
+					"nl": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Radiokanalen van FlexNet32 onder Windows." }
 				},
 				{
 					"id": "axip",
 					"de": { "title": "AXIP", "slug": "axip", "description": "AX.25 direkt über IP-Protokoll 93 und die nötige Berechtigung." },
-					"en": { "title": "AXIP", "slug": "axip", "description": "AX.25 directly over IP protocol 93, and the permission required." }
+					"en": { "title": "AXIP", "slug": "axip", "description": "AX.25 directly over IP protocol 93, and the permission required." },
+					"fr": { "title": "AXIP", "slug": "axip", "description": "AX.25 directement sur le protocole IP 93, et les droits nécessaires." },
+					"es": { "title": "AXIP", "slug": "axip", "description": "AX.25 directamente sobre el protocolo IP 93 y el permiso necesario." },
+					"it": { "title": "AXIP", "slug": "axip", "description": "AX.25 direttamente sul protocollo IP 93 e i permessi necessari." },
+					"pt": { "title": "AXIP", "slug": "axip", "description": "AX.25 diretamente sobre o protocolo IP 93, e a permissão necessária." },
+					"nl": { "title": "AXIP", "slug": "axip", "description": "AX.25 rechtstreeks via IP-protocol 93 en het recht dat daarvoor nodig is." }
 				},
 				{
 					"id": "srp",
 					"de": { "title": "SRP-Ring", "slug": "srp", "description": "TNC2 und TNC3 mit TRKISS im Ring an einer Schnittstelle." },
-					"en": { "title": "SRP ring", "slug": "srp", "description": "TNC2 and TNC3 with TRKISS in a ring on one port." }
+					"en": { "title": "SRP ring", "slug": "srp", "description": "TNC2 and TNC3 with TRKISS in a ring on one port." },
+					"fr": { "title": "Anneau SRP", "slug": "srp", "description": "TNC2 et TNC3 avec TRKISS en anneau sur un même port." },
+					"es": { "title": "Anillo SRP", "slug": "srp", "description": "TNC2 y TNC3 con TRKISS en anillo en un solo puerto serie." },
+					"it": { "title": "Anello SRP", "slug": "srp", "description": "TNC2 e TNC3 con TRKISS ad anello su una porta seriale." },
+					"pt": { "title": "Anel SRP", "slug": "srp", "description": "TNC2 e TNC3 com TRKISS num anel numa só porta." },
+					"nl": { "title": "SRP-ring", "slug": "srp", "description": "TNC2 en TNC3 met TRKISS in een ring op één poort." }
 				},
 				{
 					"id": "ipkiss",
 					"de": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e über Ethernet." },
-					"en": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e over Ethernet." }
+					"en": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e over Ethernet." },
+					"fr": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e par Ethernet." },
+					"es": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e por Ethernet." },
+					"it": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e via Ethernet." },
+					"pt": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e por Ethernet." },
+					"nl": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e via ethernet." }
 				},
 				{
 					"id": "ax25",
 					"de": { "title": "AX.25 und Link-Inspektor", "slug": "ax25", "description": "Verbindungen analysieren und Layer-2-Parameter anpassen." },
-					"en": { "title": "AX.25 and link inspector", "slug": "ax25", "description": "Analyse connections and adjust layer 2 parameters." }
+					"en": { "title": "AX.25 and link inspector", "slug": "ax25", "description": "Analyse connections and adjust layer 2 parameters." },
+					"fr": { "title": "AX.25 et inspecteur de liaison", "slug": "ax25", "description": "Analyser les connexions et adapter les paramètres de la couche 2." },
+					"es": { "title": "AX.25 e inspector de enlace", "slug": "ax25", "description": "Analizar conexiones y ajustar los parámetros de la capa 2." },
+					"it": { "title": "AX.25 e ispettore del collegamento", "slug": "ax25", "description": "Analizzare le connessioni e adattare i parametri del layer 2." },
+					"pt": { "title": "AX.25 e inspetor da ligação", "slug": "ax25", "description": "Analisar ligações e ajustar os parâmetros da camada 2." },
+					"nl": { "title": "AX.25 en linkinspector", "slug": "ax25", "description": "Verbindingen analyseren en laag 2-parameters aanpassen." }
 				},
 				{
 					"id": "other-programs",
 					"de": { "title": "Andere Programme über Paxon", "slug": "andere-programme", "description": "KISS- und AGWPE-Server für APRS- und andere Programme." },
-					"en": { "title": "Other programs through Paxon", "slug": "other-programs", "description": "KISS and AGWPE server for APRS and other programs." }
+					"en": { "title": "Other programs through Paxon", "slug": "other-programs", "description": "KISS and AGWPE server for APRS and other programs." },
+					"fr": { "title": "Autres programmes via Paxon", "slug": "autres-programmes", "description": "Serveur KISS et serveur AGWPE pour les programmes APRS et autres." },
+					"es": { "title": "Otros programas a través de Paxon", "slug": "otros-programas", "description": "Servidores KISS y AGWPE para programas APRS y de otro tipo." },
+					"it": { "title": "Altri programmi tramite Paxon", "slug": "altri-programmi", "description": "Server KISS e AGWPE per programmi APRS e altri." },
+					"pt": { "title": "Outros programas através do Paxon", "slug": "outros-programas", "description": "Servidor KISS e AGWPE para programas APRS e outros." },
+					"nl": { "title": "Andere programma's via Paxon", "slug": "andere-programmas", "description": "KISS- en AGWPE-server voor APRS- en andere programma's." }
 				}
 			]
 		},
@@ -234,47 +459,92 @@
 			"id": "remote",
 			"de": "Paxon auf einem anderen Rechner",
 			"en": "Paxon on another computer",
+			"fr": "Paxon sur un autre ordinateur",
+			"es": "Paxon en otro ordenador",
+			"it": "Paxon su un altro computer",
+			"pt": "Paxon noutro computador",
+			"nl": "Paxon op een andere computer",
 			"optional": true,
 			"pages": [
 				{
 					"id": "remote-overview",
 					"de": { "title": "Aufteilung auf zwei Rechner", "slug": "zwei-rechner", "description": "Core am Funkgerät, Fenster auf einem anderen Rechner: was wo liegt und welche Wege es gibt." },
-					"en": { "title": "Division between two computers", "slug": "two-computers", "description": "Core at the radio, window on another computer: what is where and which ways there are." }
+					"en": { "title": "Division between two computers", "slug": "two-computers", "description": "Core at the radio, window on another computer: what is where and which ways there are." },
+					"fr": { "title": "Répartition sur deux ordinateurs", "slug": "deux-ordinateurs", "description": "Le core près du transceiver, la fenêtre sur un autre ordinateur : qui fait quoi et par quels chemins." },
+					"es": { "title": "Reparto entre dos ordenadores", "slug": "dos-ordenadores", "description": "El core junto a la radio, la ventana en otro ordenador: qué está dónde y qué caminos hay." },
+					"it": { "title": "Suddivisione su due computer", "slug": "due-computer", "description": "Core alla radio, finestra su un altro computer: che cosa sta dove e quali vie esistono." },
+					"pt": { "title": "Divisão por dois computadores", "slug": "dois-computadores", "description": "Core junto ao rádio, janela noutro computador: o que está onde e que caminhos existem." },
+					"nl": { "title": "Verdeling over twee computers", "slug": "twee-computers", "description": "Core bij de transceiver, venster op een andere computer: wat waar staat en welke wegen er zijn." }
 				},
 				{
 					"id": "without-window",
 					"de": { "title": "Betrieb ohne Fenster", "slug": "ohne-fenster", "description": "Paxon im Hintergrund oder als Dienst: vier Betriebsarten, Rückfrage beim Beenden." },
-					"en": { "title": "Running without a window", "slug": "without-window", "description": "Paxon in the background or as a service: four modes of operation, the question on exit." }
+					"en": { "title": "Running without a window", "slug": "without-window", "description": "Paxon in the background or as a service: four modes of operation, the question on exit." },
+					"fr": { "title": "Fonctionnement sans fenêtre", "slug": "sans-fenetre", "description": "Paxon en arrière-plan ou comme service : quatre modes, la question à la fermeture." },
+					"es": { "title": "Funcionamiento sin ventana", "slug": "sin-ventana", "description": "Paxon en segundo plano o como servicio: cuatro modos, la pregunta al salir." },
+					"it": { "title": "Funzionamento senza finestra", "slug": "senza-finestra", "description": "Paxon in background o come servizio: quattro modalità, domanda all’uscita." },
+					"pt": { "title": "Funcionamento sem janela", "slug": "sem-janela", "description": "Paxon em segundo plano ou como serviço: quatro modos de funcionamento, pergunta ao sair." },
+					"nl": { "title": "Werken zonder venster", "slug": "zonder-venster", "description": "Paxon op de achtergrond of als dienst: vier werkwijzen, de vraag bij het afsluiten." }
 				},
 				{
 					"id": "lan",
 					"de": { "title": "Im lokalen Netz", "slug": "lokales-netz", "description": "Abgesetzter Betrieb: Paxon von einem anderen Rechner aus bedienen." },
-					"en": { "title": "In the local network", "slug": "local-network", "description": "Remote operation: operate Paxon from another computer." }
+					"en": { "title": "In the local network", "slug": "local-network", "description": "Remote operation: operate Paxon from another computer." },
+					"fr": { "title": "Dans le réseau local", "slug": "reseau-local", "description": "Exploitation à distance : piloter Paxon depuis un autre ordinateur." },
+					"es": { "title": "En la red local", "slug": "red-local", "description": "Operación a distancia: manejar Paxon desde otro ordenador." },
+					"it": { "title": "Nella rete locale", "slug": "rete-locale", "description": "Uso remoto: comandare Paxon da un altro computer." },
+					"pt": { "title": "Na rede local", "slug": "rede-local", "description": "Operação à distância: usar o Paxon a partir de outro computador." },
+					"nl": { "title": "In het lokale netwerk", "slug": "lokaal-netwerk", "description": "Bediening op afstand: Paxon vanaf een andere computer bedienen." }
 				},
 				{
 					"id": "relay",
 					"de": { "title": "Über das Relay", "slug": "relay", "description": "Zugriff über das Internet ohne Portfreigabe: einschalten, Zugang erteilen, Datenschutz." },
-					"en": { "title": "Over the relay", "slug": "relay", "description": "Access over the internet without port forwarding: switching on, granting access, privacy." }
+					"en": { "title": "Over the relay", "slug": "relay", "description": "Access over the internet without port forwarding: switching on, granting access, privacy." },
+					"fr": { "title": "Par le relais", "slug": "relais", "description": "Accès par Internet sans redirection de port : activation, octroi d’un accès, confidentialité." },
+					"es": { "title": "A través del relé", "slug": "rele", "description": "Acceso por Internet sin abrir puertos: activación, dar acceso, privacidad." },
+					"it": { "title": "Tramite il relay", "slug": "relay", "description": "Accesso via Internet senza inoltro di porte: attivazione, autorizzazione, privacy." },
+					"pt": { "title": "Através do relay", "slug": "relay", "description": "Acesso pela Internet sem redireção de portas: ativar, dar acesso, proteção de dados." },
+					"nl": { "title": "Via de relay", "slug": "relay", "description": "Toegang via internet zonder port forwarding: inschakelen, toegang geven, privacy." }
 				},
 				{
 					"id": "working-remotely",
 					"de": { "title": "Arbeiten am anderen Rechner", "slug": "anderer-rechner", "description": "Rechner wechseln, Dateien übertragen, mehrere Fenster, unterbrochene Verbindung." },
-					"en": { "title": "Working on the other computer", "slug": "other-computer", "description": "Switching computers, transferring files, several windows, interrupted link." }
+					"en": { "title": "Working on the other computer", "slug": "other-computer", "description": "Switching computers, transferring files, several windows, interrupted link." },
+					"fr": { "title": "Travailler sur l’autre ordinateur", "slug": "autre-ordinateur", "description": "Changer d’ordinateur, transférer des fichiers, plusieurs fenêtres, liaison interrompue." },
+					"es": { "title": "Trabajar en el otro ordenador", "slug": "otro-ordenador", "description": "Cambiar de ordenador, transferir archivos, varias ventanas, conexión interrumpida." },
+					"it": { "title": "Lavorare sull’altro computer", "slug": "altro-computer", "description": "Cambiare computer, trasferire file, più finestre, connessione interrotta." },
+					"pt": { "title": "Trabalhar no outro computador", "slug": "outro-computador", "description": "Mudar de computador, transferir ficheiros, várias janelas, ligação interrompida." },
+					"nl": { "title": "Werken op de andere computer", "slug": "andere-computer", "description": "Van computer wisselen, bestanden overdragen, meerdere vensters, onderbroken verbinding." }
 				},
 				{
 					"id": "manage-access",
 					"de": { "title": "Zugänge und Versionen", "slug": "zugaenge", "description": "Zugänge ordnen, erneuern und sperren, die Gegenseite aktualisieren." },
-					"en": { "title": "Access and versions", "slug": "access", "description": "Order, renew and block access, update the other side." }
+					"en": { "title": "Access and versions", "slug": "access", "description": "Order, renew and block access, update the other side." },
+					"fr": { "title": "Accès et versions", "slug": "acces", "description": "Ordonner, renouveler et bloquer les accès, mettre à jour l’autre côté." },
+					"es": { "title": "Accesos y versiones", "slug": "accesos", "description": "Ordenar, renovar y bloquear accesos, actualizar el otro lado." },
+					"it": { "title": "Accessi e versioni", "slug": "accessi", "description": "Ordinare, rinnovare e bloccare gli accessi, aggiornare l’altro lato." },
+					"pt": { "title": "Acessos e versões", "slug": "acessos", "description": "Ordenar, renovar e bloquear acessos, atualizar o outro lado." },
+					"nl": { "title": "Toegang en versies", "slug": "toegang", "description": "Toegang ordenen, vernieuwen en blokkeren, de andere kant bijwerken." }
 				},
 				{
 					"id": "server",
 					"de": { "title": "Server und Raspberry Pi", "slug": "server", "description": "Paxon auf einem Rechner ohne grafische Oberfläche: Paket, Dienst, Zugang, Sicherung." },
-					"en": { "title": "Server and Raspberry Pi", "slug": "server", "description": "Paxon on a computer without a graphical desktop: package, service, access, backup." }
+					"en": { "title": "Server and Raspberry Pi", "slug": "server", "description": "Paxon on a computer without a graphical desktop: package, service, access, backup." },
+					"fr": { "title": "Serveur et Raspberry Pi", "slug": "serveur", "description": "Paxon sur un ordinateur sans interface graphique : paquet, service, accès, sauvegarde." },
+					"es": { "title": "Servidor y Raspberry Pi", "slug": "servidor", "description": "Paxon en un ordenador sin entorno gráfico: paquete, servicio, acceso, copia de seguridad." },
+					"it": { "title": "Server e Raspberry Pi", "slug": "server", "description": "Paxon su un computer senza interfaccia grafica: pacchetto, servizio, accesso, backup." },
+					"pt": { "title": "Servidor e Raspberry Pi", "slug": "servidor", "description": "Paxon num computador sem ambiente gráfico: pacote, serviço, acesso, cópia de segurança." },
+					"nl": { "title": "Server en Raspberry Pi", "slug": "server", "description": "Paxon op een computer zonder grafische omgeving: pakket, dienst, toegang, reservekopie." }
 				},
 				{
 					"id": "own-relay",
 					"de": { "title": "Eigenes Relay", "slug": "eigenes-relay", "description": "paxon-relay installieren: systemd, Reverse Proxy mit TLS, Grenzen, Überwachung." },
-					"en": { "title": "Own relay", "slug": "own-relay", "description": "Installing paxon-relay: systemd, reverse proxy with TLS, limits, monitoring." }
+					"en": { "title": "Own relay", "slug": "own-relay", "description": "Installing paxon-relay: systemd, reverse proxy with TLS, limits, monitoring." },
+					"fr": { "title": "Relais propre", "slug": "relais-propre", "description": "Installer paxon-relay : systemd, reverse proxy avec TLS, limites, surveillance." },
+					"es": { "title": "Relé propio", "slug": "rele-propio", "description": "Instalar paxon-relay: systemd, proxy inverso con TLS, límites, supervisión." },
+					"it": { "title": "Relay proprio", "slug": "relay-proprio", "description": "Installare paxon-relay: systemd, reverse proxy con TLS, limiti, sorveglianza." },
+					"pt": { "title": "Relay próprio", "slug": "relay-proprio", "description": "Instalar o paxon-relay: systemd, reverse proxy com TLS, limites, vigilância." },
+					"nl": { "title": "Eigen relay", "slug": "eigen-relay", "description": "paxon-relay installeren: systemd, reverse proxy met TLS, limieten, bewaking." }
 				}
 			]
 		},
@@ -282,62 +552,122 @@
 			"id": "paxnet",
 			"de": "PaxNet und Convers",
 			"en": "PaxNet and convers",
+			"fr": "PaxNet et convers",
+			"es": "PaxNet y convers",
+			"it": "PaxNet e convers",
+			"pt": "PaxNet e convers",
+			"nl": "PaxNet en convers",
 			"optional": true,
 			"pages": [
 				{
 					"id": "paxnet-overview",
 					"de": { "title": "PaxNet", "slug": "paxnet", "description": "Der Knoten in Paxon: Funktionen, geeignete Kanäle, erprobte Gegenstellen, Genehmigung." },
-					"en": { "title": "PaxNet", "slug": "paxnet", "description": "The node in Paxon: functions, suitable channels, tested counterparts, licence." }
+					"en": { "title": "PaxNet", "slug": "paxnet", "description": "The node in Paxon: functions, suitable channels, tested counterparts, licence." },
+					"fr": { "title": "PaxNet", "slug": "paxnet", "description": "Le nœud dans Paxon : fonctions, canaux adaptés, correspondants éprouvés, licence." },
+					"es": { "title": "PaxNet", "slug": "paxnet", "description": "El nodo de Paxon: funciones, canales adecuados, equipos probados, autorización." },
+					"it": { "title": "PaxNet", "slug": "paxnet", "description": "Il nodo in Paxon: funzioni, canali adatti, software provati, licenza." },
+					"pt": { "title": "PaxNet", "slug": "paxnet", "description": "O nó no Paxon: funções, canais adequados, parceiros experimentados, licença." },
+					"nl": { "title": "PaxNet", "slug": "paxnet", "description": "De node in Paxon: functies, geschikte kanalen, beproefde tegenstations, vergunning." }
 				},
 				{
 					"id": "paxnet-setup",
 					"de": { "title": "PaxNet einrichten", "slug": "paxnet-einrichten", "description": "Rufzeichen, SSIDs, Kanäle und Texte des Knotens, erster Test." },
-					"en": { "title": "Setting up PaxNet", "slug": "paxnet-setup", "description": "Callsign, SSIDs, channels and texts of the node, first test." }
+					"en": { "title": "Setting up PaxNet", "slug": "paxnet-setup", "description": "Callsign, SSIDs, channels and texts of the node, first test." },
+					"fr": { "title": "Configurer PaxNet", "slug": "configurer-paxnet", "description": "Indicatif, SSID, canaux et textes du nœud, premier essai." },
+					"es": { "title": "Configurar PaxNet", "slug": "configurar-paxnet", "description": "Indicativo, SSID, canales y textos del nodo, primera prueba." },
+					"it": { "title": "Configurare PaxNet", "slug": "configurare-paxnet", "description": "Nominativo, SSID, canali e testi del nodo, prima prova." },
+					"pt": { "title": "Configurar o PaxNet", "slug": "configurar-paxnet", "description": "Indicativo, SSID, canais e textos do nó, primeiro teste." },
+					"nl": { "title": "PaxNet instellen", "slug": "paxnet-instellen", "description": "Roepnaam, SSID's, kanalen en teksten van de node, eerste test." }
 				},
 				{
 					"id": "paxnet-visitor",
 					"de": { "title": "Befehle am Prompt", "slug": "prompt", "description": "PaxNet benutzen: Connect über den Knoten, Ziele, Wege, Suche nach Stationen." },
-					"en": { "title": "Commands at the prompt", "slug": "prompt", "description": "Using PaxNet: connecting through the node, destinations, routes, finding stations." }
+					"en": { "title": "Commands at the prompt", "slug": "prompt", "description": "Using PaxNet: connecting through the node, destinations, routes, finding stations." },
+					"fr": { "title": "Commandes à l’invite", "slug": "invite", "description": "Utiliser PaxNet : connexion à travers le nœud, destinations, chemins, recherche de stations." },
+					"es": { "title": "Comandos en el prompt", "slug": "prompt", "description": "Usar PaxNet: conectar a través del nodo, destinos, rutas, búsqueda de estaciones." },
+					"it": { "title": "Comandi al prompt", "slug": "prompt", "description": "Usare PaxNet: connect attraverso il nodo, destinazioni, percorsi, ricerca di stazioni." },
+					"pt": { "title": "Comandos no prompt", "slug": "prompt", "description": "Usar o PaxNet: ligar-se através do nó, destinos, caminhos, procura de estações." },
+					"nl": { "title": "Commando's aan de prompt", "slug": "prompt", "description": "PaxNet gebruiken: connect via de node, doelen, wegen, stations zoeken." }
 				},
 				{
 					"id": "paxnet-neighbours",
 					"de": { "title": "Nachbarn: FlexNet und NET/ROM", "slug": "nachbarn", "description": "Links zu anderen Knoten, mit Einträgen für (X)NET, LinBPQ und FlexNet32." },
-					"en": { "title": "Neighbours: FlexNet and NET/ROM", "slug": "neighbours", "description": "Links to other nodes, with entries for (X)NET, LinBPQ and FlexNet32." }
+					"en": { "title": "Neighbours: FlexNet and NET/ROM", "slug": "neighbours", "description": "Links to other nodes, with entries for (X)NET, LinBPQ and FlexNet32." },
+					"fr": { "title": "Voisins : FlexNet et NET/ROM", "slug": "voisins", "description": "Liaisons avec d’autres nœuds, avec les entrées pour (X)NET, LinBPQ et FlexNet32." },
+					"es": { "title": "Vecinos: FlexNet y NET/ROM", "slug": "vecinos", "description": "Enlaces con otros nodos, con las entradas para (X)NET, LinBPQ y FlexNet32." },
+					"it": { "title": "Vicini: FlexNet e NET/ROM", "slug": "vicini", "description": "Link con altri nodi, con le voci per (X)NET, LinBPQ e FlexNet32." },
+					"pt": { "title": "Vizinhos: FlexNet e NET/ROM", "slug": "vizinhos", "description": "Links com outros nós, com entradas para (X)NET, LinBPQ e FlexNet32." },
+					"nl": { "title": "Buren: FlexNet en NET/ROM", "slug": "buren", "description": "Links naar andere nodes, met de regels voor (X)NET, LinBPQ en FlexNet32." }
 				},
 				{
 					"id": "paxnet-ports",
 					"de": { "title": "Kanäle und Portnummern", "slug": "paxnet-kanaele", "description": "Portnummern, Benutzer- und Linkkanäle, DAMA-Master, mehrere Kanäle an einem Sender." },
-					"en": { "title": "Channels and port numbers", "slug": "paxnet-channels", "description": "Port numbers, user and link channels, DAMA master, several channels on one transmitter." }
+					"en": { "title": "Channels and port numbers", "slug": "paxnet-channels", "description": "Port numbers, user and link channels, DAMA master, several channels on one transmitter." },
+					"fr": { "title": "Canaux et numéros de port", "slug": "canaux-paxnet", "description": "Numéros de port, canaux d’utilisateurs et de liaison, maître DAMA, plusieurs canaux sur un émetteur." },
+					"es": { "title": "Canales y números de puerto", "slug": "canales-paxnet", "description": "Números de puerto, canales de usuarios y de enlace, maestro DAMA, varios canales en un transmisor." },
+					"it": { "title": "Canali e numeri di porta", "slug": "paxnet-canali", "description": "Numeri di porta, canali per utenti e per link, master DAMA, più canali su un trasmettitore." },
+					"pt": { "title": "Canais e números de porta", "slug": "canais-paxnet", "description": "Números de porta, canais de utilizadores e de links, mestre DAMA, vários canais num mesmo emissor." },
+					"nl": { "title": "Kanalen en poortnummers", "slug": "paxnet-kanalen", "description": "Poortnummers, gebruikers- en linkkanalen, DAMA-master, meerdere kanalen op één zender." }
 				},
 				{
 					"id": "paxnet-local",
 					"de": { "title": "Mailbox am Knoten", "slug": "knoten-mailbox", "description": "Eine Mailbox mit eigenem Rufzeichen oder unter einer SSID des Knotens anschließen." },
-					"en": { "title": "Mailbox at the node", "slug": "node-mailbox", "description": "Attaching a mailbox with a callsign of its own or under an SSID of the node." }
+					"en": { "title": "Mailbox at the node", "slug": "node-mailbox", "description": "Attaching a mailbox with a callsign of its own or under an SSID of the node." },
+					"fr": { "title": "BBS rattachée au nœud", "slug": "bbs-du-noeud", "description": "Rattacher une BBS avec son propre indicatif ou sous un SSID du nœud." },
+					"es": { "title": "BBS en el nodo", "slug": "bbs-nodo", "description": "Conectar una BBS con indicativo propio o bajo un SSID del nodo." },
+					"it": { "title": "BBS al nodo", "slug": "nodo-bbs", "description": "Collegare una BBS con nominativo proprio o sotto un SSID del nodo." },
+					"pt": { "title": "BBS no nó", "slug": "bbs-no-no", "description": "Integrar uma BBS com indicativo próprio ou sob um SSID do nó." },
+					"nl": { "title": "Mailbox bij de node", "slug": "node-mailbox", "description": "Een mailbox met eigen roepnaam of onder een SSID van de node aansluiten." }
 				},
 				{
 					"id": "paxnet-sysop",
 					"de": { "title": "Sysop", "slug": "sysop", "description": "Den Knoten über Funk einstellen: Anmeldung, Befehle, Änderungen auf Probe." },
-					"en": { "title": "Sysop", "slug": "sysop", "description": "Changing the settings of the node over the air: login, commands, changes on trial." }
+					"en": { "title": "Sysop", "slug": "sysop", "description": "Changing the settings of the node over the air: login, commands, changes on trial." },
+					"fr": { "title": "Sysop", "slug": "sysop", "description": "Régler le nœud par radio : identification, commandes, modifications à l’essai." },
+					"es": { "title": "Sysop", "slug": "sysop", "description": "Configurar el nodo por radio: inicio de sesión, comandos, cambios a prueba." },
+					"it": { "title": "Sysop", "slug": "sysop", "description": "Configurare il nodo via radio: accesso, comandi, modifiche in prova." },
+					"pt": { "title": "Sysop", "slug": "sysop", "description": "Ajustar o nó via rádio: início de sessão, comandos, alterações à experiência." },
+					"nl": { "title": "Sysop", "slug": "sysop", "description": "De node via de radio instellen: aanmelden, commando's, wijzigingen op proef." }
 				},
 				{
 					"id": "paxnet-operation",
 					"de": { "title": "Betrieb", "slug": "paxnet-betrieb", "description": "PaxNet-Status, Baken, Sperrliste, Neustart ohne Verlust der Verbindungen." },
-					"en": { "title": "Operation", "slug": "paxnet-operation", "description": "PaxNet status, beacons, block list, restart without losing connections." }
+					"en": { "title": "Operation", "slug": "paxnet-operation", "description": "PaxNet status, beacons, block list, restart without losing connections." },
+					"fr": { "title": "Exploitation", "slug": "exploitation-paxnet", "description": "État de PaxNet, balises, liste de blocage, redémarrage sans perte des connexions." },
+					"es": { "title": "Operación", "slug": "operacion-paxnet", "description": "Estado de PaxNet, balizas, lista de bloqueo, reinicio sin perder las conexiones." },
+					"it": { "title": "Esercizio", "slug": "paxnet-esercizio", "description": "Stato di PaxNet, beacon, lista di blocco, riavvio senza perdita delle connessioni." },
+					"pt": { "title": "Funcionamento", "slug": "funcionamento-paxnet", "description": "Estado do PaxNet, balizas, lista de bloqueio, reinício sem perda das ligações." },
+					"nl": { "title": "De node in bedrijf", "slug": "paxnet-in-bedrijf", "description": "PaxNet-status, bakens, blokkering, herstart zonder verlies van de verbindingen." }
 				},
 				{
 					"id": "paxnet-headless",
 					"de": { "title": "PaxNet ohne Desktop", "slug": "paxnet-ohne-desktop", "description": "Der Knoten als Dienst: Einrichten im Terminal, Einstellungsdatei, Rechte, Zustand." },
-					"en": { "title": "PaxNet without a desktop", "slug": "paxnet-headless", "description": "The node as a service: setup in the terminal, settings file, rights, state." }
+					"en": { "title": "PaxNet without a desktop", "slug": "paxnet-headless", "description": "The node as a service: setup in the terminal, settings file, rights, state." },
+					"fr": { "title": "PaxNet sans bureau", "slug": "paxnet-sans-bureau", "description": "Le nœud comme service : configuration dans le terminal, fichier de paramètres, droits, état." },
+					"es": { "title": "PaxNet sin escritorio", "slug": "paxnet-sin-escritorio", "description": "El nodo como servicio: configuración en el terminal, archivo de configuración, permisos, estado." },
+					"it": { "title": "PaxNet senza desktop", "slug": "paxnet-senza-desktop", "description": "Il nodo come servizio: configurazione nel terminale, file delle impostazioni, diritti, stato." },
+					"pt": { "title": "PaxNet sem ambiente gráfico", "slug": "paxnet-sem-ambiente-grafico", "description": "O nó como serviço: configuração no terminal, ficheiro de definições, permissões, estado." },
+					"nl": { "title": "PaxNet zonder desktop", "slug": "paxnet-zonder-desktop", "description": "De node als dienst: instellen in de terminal, instellingenbestand, rechten, status." }
 				},
 				{
 					"id": "convers",
 					"de": { "title": "Convers", "slug": "convers", "description": "Konferenz in Kanälen: Einstieg und Befehle." },
-					"en": { "title": "Convers", "slug": "convers", "description": "Conference in channels: entering and commands." }
+					"en": { "title": "Convers", "slug": "convers", "description": "Conference in channels: entering and commands." },
+					"fr": { "title": "Convers", "slug": "convers", "description": "Conférence en canaux : entrée et commandes." },
+					"es": { "title": "Convers", "slug": "convers", "description": "Conferencia en canales: entrada y comandos." },
+					"it": { "title": "Convers", "slug": "convers", "description": "Conferenza in canali: ingresso e comandi." },
+					"pt": { "title": "Convers", "slug": "convers", "description": "Conferência em canais: entrada e comandos." },
+					"nl": { "title": "Convers", "slug": "convers", "description": "Conferentie in kanalen: binnenkomen en commando's." }
 				},
 				{
 					"id": "convers-partners",
 					"de": { "title": "Convers-Partner", "slug": "convers-partner", "description": "Den Convers mit anderen Servern verbinden, über AX.25 oder TCP." },
-					"en": { "title": "Convers partners", "slug": "convers-partners", "description": "Linking the convers with other servers, over AX.25 or TCP." }
+					"en": { "title": "Convers partners", "slug": "convers-partners", "description": "Linking the convers with other servers, over AX.25 or TCP." },
+					"fr": { "title": "Partenaires du convers", "slug": "partenaires-convers", "description": "Relier le convers à d’autres serveurs, par AX.25 ou TCP." },
+					"es": { "title": "Socios de convers", "slug": "socios-convers", "description": "Enlazar el convers con otros servidores, por AX.25 o TCP." },
+					"it": { "title": "Partner del convers", "slug": "partner-convers", "description": "Collegare il convers ad altri server, via AX.25 o TCP." },
+					"pt": { "title": "Parceiros do convers", "slug": "parceiros-convers", "description": "Ligar o convers a outros servidores, por AX.25 ou TCP." },
+					"nl": { "title": "Convers-partners", "slug": "convers-partners", "description": "De convers met andere servers verbinden, via AX.25 of TCP." }
 				}
 			]
 		},
@@ -345,16 +675,31 @@
 			"id": "help",
 			"de": "Hilfe und Referenz",
 			"en": "Help and reference",
+			"fr": "Aide et référence",
+			"es": "Ayuda y referencia",
+			"it": "Aiuto e riferimento",
+			"pt": "Ajuda e referência",
+			"nl": "Hulp en naslag",
 			"pages": [
 				{
 					"id": "help",
 					"de": { "title": "Fehlersuche", "slug": "hilfe", "description": "Meldungen, Ursachen und Abhilfe, Abkürzungen und Fehlermeldung." },
-					"en": { "title": "Troubleshooting", "slug": "help", "description": "Messages, causes and remedies, abbreviations and reporting errors." }
+					"en": { "title": "Troubleshooting", "slug": "help", "description": "Messages, causes and remedies, abbreviations and reporting errors." },
+					"fr": { "title": "Dépannage", "slug": "depannage", "description": "Messages, causes et remèdes, abréviations et signalement d’erreurs." },
+					"es": { "title": "Solución de problemas", "slug": "ayuda", "description": "Mensajes, causas y remedios, abreviaturas e informe de errores." },
+					"it": { "title": "Risoluzione dei problemi", "slug": "aiuto", "description": "Messaggi, cause e rimedi, abbreviazioni e segnalazione di errori." },
+					"pt": { "title": "Resolução de problemas", "slug": "ajuda", "description": "Mensagens, causas e soluções, abreviaturas e comunicação de erros." },
+					"nl": { "title": "Problemen oplossen", "slug": "hulp", "description": "Meldingen, oorzaken en oplossingen, afkortingen en fouten melden." }
 				},
 				{
 					"id": "reference",
 					"de": { "title": "Tasten, Dateien, Befehlszeile", "slug": "tasten", "description": "Tastenbelegung, Ordner und Dateien, Befehlszeilenoptionen." },
-					"en": { "title": "Keys, files, command line", "slug": "keys", "description": "Keys, folders and files, command line options." }
+					"en": { "title": "Keys, files, command line", "slug": "keys", "description": "Keys, folders and files, command line options." },
+					"fr": { "title": "Touches, fichiers, ligne de commande", "slug": "touches", "description": "Touches, dossiers et fichiers, options de la ligne de commande." },
+					"es": { "title": "Teclas, archivos, línea de comandos", "slug": "teclas", "description": "Teclas, carpetas y archivos, opciones de la línea de comandos." },
+					"it": { "title": "Tasti, file, riga di comando", "slug": "tasti", "description": "Tasti, cartelle e file, opzioni della riga di comando." },
+					"pt": { "title": "Teclas, ficheiros, linha de comandos", "slug": "teclas", "description": "Atribuição das teclas, pastas e ficheiros, opções da linha de comandos." },
+					"nl": { "title": "Toetsen, bestanden, opdrachtregel", "slug": "toetsen", "description": "Toetsen, mappen en bestanden, opdrachtregelopties." }
 				}
 			]
 		}

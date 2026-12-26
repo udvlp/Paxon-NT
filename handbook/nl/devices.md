@@ -1,0 +1,76 @@
+Een *apparaat* sluit een radiokanaal of een tegenstation in het netwerk aan. Deze pagina beschrijft wat voor alle soorten apparaten
+geldt; de keuze van het soort staat onder [Apparaat kiezen](page:choose-device).
+
+![De lijst met apparaten: twee apparaten zijn gereed, één heeft een fout](scene:devices)
+
+## Apparaten toevoegen {#add}
+
+1. Kies **Extra › Instellingen › Apparaten** en klik op **Toevoegen**.
+2. Kies het soort apparaat.
+3. Stel de eigenschappen in en bevestig met **OK**.
+4. Klik op **Toepassen**. Pas nu opent Paxon het apparaat; het resultaat staat in de kolom **Status**.
+
+**Eigenschappen** opent de instellingen opnieuw. Zonder vinkje blijft een apparaat in de lijst staan, maar is het uitgeschakeld.
+
+## Status {#status}
+
+| Status | Betekenis |
+|---|---|
+| **Gereed** | apparaat geopend |
+| **Fout** | met de oorzaak, zie [Problemen oplossen](page:help#devices) |
+| **Uitgeschakeld** | geen vinkje |
+| **Inactief** | nieuw toegevoegd, nog niet met **Toepassen** geopend |
+
+Het antennesymbool rechts in de menubalk vat de status samen en opent deze pagina.
+
+**Gereed** slaat op de poort naar het apparaat, niet op het radiotraject. Bij KISS en AXUDP merkt Paxon een zwijgende andere kant niet
+op, omdat beide protocollen geen terugmelding kennen.
+
+## Volgorde {#order}
+
+De pijlknoppen onder de lijst wijzigen de volgorde. Die bepaalt de plaats in het dialoogvenster **Verbinden** en het apparaatnummer in
+de monitor, beginnend met `0`, tenzij het radiokanaal een ander [poortnummer](page:paxnet-ports#numbers) heeft gekregen.
+
+## Meerdere apparaten {#several}
+
+Er zijn tot 32 apparaten mogelijk. Samen gebruiken kunnen
+
+- meerdere AXUDP-apparaten één lokale UDP-poort, bij verschillende tegenstations,
+- meerdere KISS-, 6PACK- of SRP-apparaten één seriële poort, met verschillende nummers maar dezelfde baudrate en dezelfde
+  RTS/CTS-handshake,
+- meerdere soundmodems één [geluidskaart](page:soundmodem#shared), bijvoorbeeld twee transceivers op het linker- en rechterkanaal, of
+  1200 en 9600 bit/s op één.
+
+Andere programma's kunnen een seriële poort die Paxon heeft geopend, niet tegelijk gebruiken. Daarvoor heeft Paxon een
+[KISS- en een AGWPE-server](page:other-programs).
+
+## Seriële poorten {#serial-ports}
+
+De eigenschappen tonen de aanwezige poorten. Een USB-adapter vind je door de lijst vóór en na het insteken te vergelijken.
+
+| Systeem | Voorbeeld |
+|---|---|
+| Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
+| macOS | `/dev/cu.usbserial-1420` |
+| Windows | `COM3` |
+
+Onder Linux moet de gebruiker lid zijn van de groep `dialout` (Arch Linux: `uucp`). De wijziging geldt vanaf de volgende aanmelding:
+
+```
+sudo usermod -aG dialout $USER
+```
+
+## AX.25-parameters {#ax25}
+
+Bij apparaten waarvan laag 2 in Paxon draait, bevatten de eigenschappen de pagina **AX.25**. De parameters en hun werking worden
+beschreven onder [AX.25 en linkinspector](page:ax25).
+
+## Kalibreren {#calibrate}
+
+**Kalibreren** zendt een minuut lang of tot **Stoppen** een testsignaal uit om de zwaai in te stellen. Het is beschikbaar bij
+[6PACK](page:sixpack#calibrate), SRP en PR430, als het apparaat draait. Bij de soundmodem kun je het
+[testsignaal](page:soundmodem#test-signals) kiezen.
+
+## Apparaten verwijderen {#remove}
+
+**Verwijderen** wist het gekozen apparaat. Verbindingen daarover eindigen met **Toepassen**.

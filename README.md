@@ -192,8 +192,9 @@ with TLS.
 | `crates/update` | The check for new versions on GitHub, their download and installation |
 | `crates/i18n` | The texts in German, English, French, Spanish, Italian, Portuguese and Dutch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 
-The manual is in `handbook/`: a Markdown file per page in German and English, `toc.json` with their
-order and addresses, and the drawings. paxon.app shows it; its pictures of windows are drawn by the
+The manual is in `handbook/`: a Markdown file per page in the seven languages of the program,
+`toc.json` with their order and addresses, and the drawings. German and English are written together,
+the others translated from the German page (`translated.txt`: from which state). paxon.app shows it; its pictures of windows are drawn by the
 program itself.
 
 The console font `Paxon.fon`, the images and the icons are in `resources/` and built into the

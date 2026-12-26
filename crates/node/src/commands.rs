@@ -616,11 +616,14 @@ mod tests {
     /// The handbook has every command there is, and no other.
     #[test]
     fn the_handbook_has_the_commands() {
-        for lang in ["de", "en"] {
+        let command = ["Befehl", "Command", "Commande", "Comando", "Commando"];
+        let input = ["Eingabe", "Input", "Saisie", "Entrada", "Immissione", "Invoer"];
+        let heads = [&command[..], &input[..]].concat();
+        for lang in ["de", "en", "fr", "es", "it", "pt", "nl"] {
             let mut listed = Vec::new();
             for (page, sysop) in [("paxnet-visitor", false), ("paxnet-sysop", true)] {
                 let page = format!("{lang}/{page}.md");
-                for word in commands_of(&page, &["Befehl", "Eingabe", "Command", "Input"]) {
+                for word in commands_of(&page, &heads) {
                     let command = Command::find(&word);
                     listed.push(command.unwrap_or_else(|| panic!("{page}: {word}")));
                     assert!(sysop || !listed.last().unwrap().is_locked(), "{page}: {word}");

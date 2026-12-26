@@ -1,0 +1,58 @@
+A página **Canais** em **Ferramentas › PaxNet** define onde o nó trabalha e o que é permitido em cada canal.
+
+![Os canais do PaxNet com números de porta e propriedades](scene:paxnet-channels)
+
+## Números de porta {#numbers}
+
+Os utilizadores, o sysop e as linhas das definições designam um canal pelo seu número, 0 a 99. Por predefinição, é a posição na lista de
+dispositivos, contada a partir de 0. Se alterar um **Número da porta** na caixa de diálogo, o Paxon adapta as linhas dos vizinhos, dos caminhos
+de procura e da lista de bloqueio.
+
+São habituais números baixos para os canais de utilizadores. Aparecem em `PARMS` e devem constar do texto para `INFO`. O
+[monitor](page:monitor#line) mostra o mesmo número.
+
+## Propriedades {#properties}
+
+A caixa na lista liga o PaxNet no canal. Para o canal selecionado vale:
+
+| Definição | Efeito |
+|---|---|
+| **Os utilizadores podem ligar-se** | desmarcado: só vizinhos e o que chega através deles; para percursos de link |
+| **Reservado ao PaxNet, não ao Paxon** | o terminal não aceita aí connects e não propõe o canal ao ligar |
+| **Encontrar por si os vizinhos FlexNet** | ver [FlexNet](page:paxnet-neighbours#flexnet) |
+| **NET/ROM: enviar e aceitar NODES** | ver [NET/ROM](page:paxnet-neighbours#netrom) |
+| **Mestre DAMA** | o PaxNet faz o polling dos utilizadores do canal |
+
+Sem **Reservado ao PaxNet, não ao Paxon**, o terminal e o nó partilham o canal; os indicativos decidem quem recebe um connect.
+
+## DAMA {#dama}
+
+Como mestre DAMA, o PaxNet interroga à vez as estações ligadas, que só emitem quando solicitadas. Isto evita colisões em canais onde os
+utilizadores não se ouvem uns aos outros.
+
+- As estações com dados são interrogadas mais vezes, as inativas só a cada 10 segundos.
+- A cada 30 segundos, o mestre deixa uma pausa para novos connects.
+- Num canal só pode trabalhar um mestre. Nos percursos de link, o DAMA fica desligado.
+
+O utilizador não precisa de ligar o DAMA no Paxon; o seu terminal reconhece o mestre pelas tramas deste.
+
+::: more
+A função está experimentada com o (X)NET como slave, mas ainda não com um TNC num canal de rádio.
+:::
+
+## Vários canais num mesmo emissor {#shared}
+
+Os canais que partilham um emissor ou uma antena não podem emitir ao mesmo tempo. Em **Canais num mesmo emissor, por linha** introduz-se, por
+emissor, uma linha com os números das portas e a velocidade via rádio:
+
+```
+1 2 9600
+```
+
+Os canais emitem então à vez. O Paxon calcula o tempo de emissão a partir do comprimento e da velocidade; sem indicação valem 1200 bit/s. Os
+soundmodems no mesmo rádio já se coordenam por si.
+
+## Parâmetros de emissão {#tx}
+
+O TX-Delay, a persistência e o slottime pertencem ao dispositivo e estão em **Ferramentas › Definições › Dispositivos**. O sysop pode alterar o
+TX-Delay também [via rádio](page:paxnet-sysop#commands).

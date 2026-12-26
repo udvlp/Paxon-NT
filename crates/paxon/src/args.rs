@@ -140,7 +140,7 @@ mod tests {
                 .collect()
         };
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook");
-        for lang in ["de", "en"] {
+        for lang in ["de", "en", "fr", "es", "it", "pt", "nl"] {
             let page = std::fs::read_to_string(folder.join(lang).join("reference.md")).unwrap();
             let section = page.split("{#command-line}\n").nth(1).unwrap();
             let section = section.split("\n## ").next().unwrap();

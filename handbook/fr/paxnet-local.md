@@ -1,0 +1,54 @@
+Une station sans protocole de réseau, par exemple une BBS, s’inscrit comme voisin local. PaxNet l’annonce dans le réseau et lui transmet
+les connexions.
+
+![Connexions à DB0XYZ et à la BBS DB0XYZ-8](drawing:paxnet-mailbox)
+
+## BBS avec son propre indicatif {#own-call}
+
+La ligne de la page **Voisins** indique le port, l’indicatif et `LOCAL` :
+
+```
+1 DB0MBX-8 LOCAL
+```
+
+Les utilisateurs atteignent la BBS à l’invite avec `C DB0MBX-8`. Les voisins FlexNet la reçoivent comme destination de coût 20. Si elle
+occupe plusieurs SSID, le plus élevé figure à la fin : `1 DB0MBX-8 LOCAL 9` couvre 8 et 9.
+
+## BBS sous un SSID du nœud {#own-ssid}
+
+Une BBS peut aussi recevoir un SSID de la plage de PaxNet :
+
+```
+1 DB0XYZ-8 LOCAL
+```
+
+- Les connexions à DB0XYZ-8 arrivent à la BBS depuis tout le réseau ; à l’invite, `C -8` suffit.
+- Si elle ne répond pas pendant 20 secondes ou si elle refuse, PaxNet prend l’appelant à l’invite. Pendant trois minutes, les appelants
+  suivants y vont directement, sauf si la BBS se fait de nouveau entendre.
+- Les voisins ne reçoivent pas de destination supplémentaire, puisque le SSID appartient déjà au nœud.
+- PaxNet doit garder au moins un SSID pour lui-même.
+
+## Liaison avec la BBS {#link}
+
+| BBS | Liaison |
+|---|---|
+| sur un autre ordinateur | AXUDP |
+| sur le même ordinateur | AXUDP par `127.0.0.1` avec deux ports UDP différents |
+| derrière un TNC | KISS ou 6PACK sur un port série |
+
+Sur cette liaison, ne décochez pas **Ouvert aux utilisateurs** si la BBS établit elle-même des connexions à travers PaxNet, par exemple
+pour le store and forward. Pour le nœud, elle est un utilisateur.
+
+## Terminal de l’exploitant {#terminal}
+
+Les indicatifs propres de Paxon sont joignables par le canal « PaxNet » : à l’invite, un utilisateur tape `C DL1ABC`, et la connexion
+apparaît dans le terminal. Aucune inscription n’est nécessaire.
+
+## Dépannage {#trouble}
+
+L’invite répond à la place de la BBS
+:   La BBS n’a pas accepté la connexion. Vérifiez la liaison par une connexion depuis le terminal, ainsi que le numéro de port dans la
+    ligne.
+
+La BBS ne peut pas se connecter à travers PaxNet
+:   **Ouvert aux utilisateurs** n’est pas coché sur le canal, ou **Connexions par station** est trop bas.
