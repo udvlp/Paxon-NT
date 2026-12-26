@@ -33,6 +33,7 @@ use crate::forms::callsign::id as callsign;
 use crate::forms::devices::id as dev;
 use crate::forms::display::id as display_ids;
 use crate::forms::general::id as general_ids;
+use crate::forms::ipkiss_device::id as ipkiss;
 use crate::forms::remote_commands::id as remote_cmds;
 use crate::forms::settings::id as settings;
 use crate::forms::soundmodem_device::id as soundmodem;
@@ -540,6 +541,9 @@ impl SettingsDialog {
             }
             (tnc::FORM, Event::Change(n)) if n == tnc::TEMPLATE => {
                 crate::device_page::kiss_template_changed(dialog)
+            }
+            (ipkiss::FORM, Event::Change(n)) if n == ipkiss::TRANSPORT => {
+                crate::device_page::ipkiss_transport_changed(dialog)
             }
             (tnc::FORM, Event::Click(n)) if n == tnc::FILL_IN => {
                 crate::device_page::fill_in_kiss_template(dialog)

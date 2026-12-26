@@ -64,6 +64,7 @@ fn has_a_table(kind: &DeviceKind) -> bool {
         DeviceKind::Node(_)
         | DeviceKind::Axudp(_)
         | DeviceKind::Axip(_)
+        | DeviceKind::Ipkiss(_)
         | DeviceKind::Kiss(_)
         | DeviceKind::Sixpack(_)
         | DeviceKind::Srp(_)
@@ -84,6 +85,7 @@ fn the_tables_have_every_key() {
             DeviceKind::Node(Default::default()),
             DeviceKind::Axudp(Default::default()),
             DeviceKind::Axip(Default::default()),
+            DeviceKind::Ipkiss(Default::default()),
             DeviceKind::Kiss(Default::default()),
             DeviceKind::Sixpack(Default::default()),
             DeviceKind::Srp(Default::default()),
@@ -108,7 +110,7 @@ fn the_tables_have_every_key() {
             let text = format!("[[devices]]\ntype = \"{name}\"\n{lines}");
             assert_eq!(config::unknown_keys(&text).unwrap(), Vec::<String>::new(), "{g}: {name}");
         }
-        assert_eq!(tables.len(), 11, "{g}");
+        assert_eq!(tables.len(), 12, "{g}");
     }
 }
 

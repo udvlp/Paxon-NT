@@ -1,4 +1,4 @@
-//! Devices that carry AX.25: AXUDP, AXIP, KISS, 6PACK and SRP TNCs, the PR430 transceiver, the
+//! Devices that carry AX.25: AXUDP, AXIP, IPKISS (a TNC on the network), KISS, 6PACK and SRP TNCs, the PR430 transceiver, the
 //! AATiS USB modems, AGWPE servers and the soundmodem (frames), hostmode TNCs and FlexNet (links, layer 2 in the
 //! TNC or the FlexNet kernel).
 //!
@@ -7,10 +7,10 @@
 //! changes come out as [`DeviceEvent`]s on the channel given when the device is opened. Frames
 //! are AX.25 without flags and FCS, as layer 2 (crate `ax25`) builds and reads them.
 //!
-//! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`axip`],
+//! The protocol logic is kept apart from the I/O (sans-I/O): [`fcs`], [`axudp`], [`axip`], [`ipkiss`],
 //! [`kiss`], [`sixpack`], [`srp`], [`pr430`], [`aatis`] and [`agwpe`] take bytes and time and return bytes,
 //! so they can be tested without sockets, serial ports or USB. [`axudp::AxudpDevice`] (for AXIP
-//! too) and [`tnc::TncDevice`] add the threads.
+//! and IPKISS too) and [`tnc::TncDevice`] add the threads.
 
 pub mod aatis;
 pub mod agwpe;
@@ -22,6 +22,7 @@ mod error;
 pub mod fcs;
 pub mod flexnet;
 pub mod hostmode;
+pub mod ipkiss;
 pub mod kiss;
 pub mod launch;
 pub mod line;
@@ -70,7 +71,7 @@ pub enum DeviceEvent {
     Status { status: DeviceStatus, detail: Detail },
     /// The transport is open. `radio_name` is shown, `radio_id` is stored (UI channel, connect
     /// history) and names what only one device can have (the local UDP port, the serial port, for AXIP
-    /// the other station).
+    /// and IPKISS the other station).
     Opened { radio_name: String, radio_id: String },
     /// A received frame (AX.25 without FCS).
     Frame(Vec<u8>),
@@ -151,7 +152,7 @@ pub trait Device: Send {
     fn calibrate(&self, _minutes: u32) {}
     /// A DAMA master controls the channel: what layer 2 hands over goes out at once, as the
     /// master expects the answer to its poll at once. Devices whose channel access Paxon does
-    /// (AATiS, 6PACK, PR430) send without looking at the DCD, as FlexNet does; KISS and SRP TNCs get
+    /// (AATiS, 6PACK, PR430) send without looking at the DCD, as FlexNet does; KISS, IPKISS and SRP TNCs get
     /// persistence 255 and slot time 0 and keep their own DCD. False: the channel access as
     /// set again. Devices without channel access ignore it.
     fn set_dama(&self, _on: bool) {}

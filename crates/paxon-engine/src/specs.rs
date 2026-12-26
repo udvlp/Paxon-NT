@@ -7,6 +7,7 @@ use devices::axip::{AxipDevice, AxipParams};
 use devices::axudp::{AxudpDevice, AxudpParams};
 use devices::flexnet::FlexnetDevice;
 use devices::hostmode::{HostmodeDevice, HostmodeParams};
+use devices::ipkiss::{IpkissDevice, IpkissParams};
 use devices::kiss::mode::KissMode;
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{Device, EventSink};
@@ -17,6 +18,7 @@ use paxcore::{LinkDevice, LinkOpener, LinkParams, PortInfo};
 pub enum DeviceSpec {
     Axudp(AxudpParams),
     Axip(AxipParams),
+    Ipkiss(IpkissParams),
     Tnc(TncKind, Box<TncParams>),
 }
 
@@ -29,6 +31,9 @@ impl DeviceSpec {
             }
             DeviceSpec::Axip(p) => {
                 PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
+            }
+            DeviceSpec::Ipkiss(p) => {
+                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: String::new() }
             }
             DeviceSpec::Tnc(k, p) => PortInfo {
                 name: p.radio_name(*k),
@@ -43,6 +48,7 @@ impl DeviceSpec {
         match self {
             DeviceSpec::Axudp(p) => &p.ax25,
             DeviceSpec::Axip(p) => &p.ax25,
+            DeviceSpec::Ipkiss(p) => &p.ax25,
             DeviceSpec::Tnc(_, p) => &p.ax25,
         }
     }
@@ -51,6 +57,7 @@ impl DeviceSpec {
         match self {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
             DeviceSpec::Axip(p) => Box::new(AxipDevice::open(p.clone(), events)),
+            DeviceSpec::Ipkiss(p) => Box::new(IpkissDevice::open(p.clone(), events)),
             DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, TncParams::clone(p), events)),
         }
     }
@@ -97,6 +104,23 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             keepalive: a.keepalive,
             ax25: a.parameters.clone(),
         })),
+        DeviceKind::Ipkiss(i) => {
+            let port = |p: u32| p.clamp(1, 65535) as u16;
+            let byte = |v: u32| v.min(255) as u8;
+            Some(DeviceSpec::Ipkiss(IpkissParams {
+                host: i.host.clone(),
+                axip: i.axip,
+                remote_port: port(i.remote_port),
+                local_port: port(i.local_port),
+                crc: i.crc,
+                tx_delay: byte(i.tx_delay),
+                persistence: byte(i.persistence),
+                slot_time: byte(i.slot_time),
+                tx_tail: byte(i.tx_tail),
+                full_duplex: i.full_duplex,
+                ax25: i.parameters.clone(),
+            }))
+        }
         DeviceKind::Kiss(t) => Some(DeviceSpec::Tnc(TncKind::Kiss, Box::new(tnc(t)))),
         DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, Box::new(tnc(t)))),
         DeviceKind::Srp(t) => Some(DeviceSpec::Tnc(TncKind::Srp, Box::new(tnc(t)))),
@@ -215,14 +239,15 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
 }
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
-/// (AXUDP, AXIP: not at all; AATiS and PR430: the speed of the mode; KISS, 6PACK, SRP, Direwolf and
-/// the AATiS satellite modes: measured). None for devices without them.
+/// (AXUDP, AXIP: not at all; AATiS and PR430: the speed of the mode; KISS, IPKISS, 6PACK, SRP,
+/// Direwolf and the AATiS satellite modes: measured). None for devices without them.
 pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
     use ax25::AirTime;
     use devices::pr430::Mode;
     let (text, air) = match kind {
         DeviceKind::Axudp(a) => (&a.parameters, AirTime::Off),
         DeviceKind::Axip(a) => (&a.parameters, AirTime::Off),
+        DeviceKind::Ipkiss(i) => (&i.parameters, AirTime::Learn),
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => {
             (&t.parameters, AirTime::Learn)
         }

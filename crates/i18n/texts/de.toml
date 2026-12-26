@@ -753,6 +753,15 @@ title = "AXIP - Eigenschaften"
 device-page = "AXIP"
 hint = "AXIP schickt AX.25 direkt in IP-Paketen (Protokoll 93), ohne UDP und ohne Ports. Jede Gegenstation kann nur ein Gerät haben. Paxon braucht dafür besondere Rechte: Administratorrechte unter Windows, root-Rechte unter macOS, CAP_NET_RAW unter Linux."
 
+[form.ipkiss_device]
+title = "IPKISS - Eigenschaften"
+device-page = "IPKISS"
+host-label = "&Adresse des TNC (IP-Adresse oder Name)"
+transport-label = "Übe&rtragung"
+remote-port-label = "UDP-P&ort des TNC"
+crc = "Prüf&summe der Frames auswerten (aus bei „ipkiss -c“)"
+hint = "Jeder Funkport eines TNC4e mit IPKISS hat eine eigene IP-Adresse und ist hier ein eigenes Gerät. Im TNC muss dieser Rechner als Ziel eingetragen sein. Besondere Rechte braucht Paxon für AXIP auf jedem System und für UDP-Ports unter 1024 unter Linux."
+
 [form.axudp_device]
 title = "AXUDP - Eigenschaften"
 device-page = "AXUDP"

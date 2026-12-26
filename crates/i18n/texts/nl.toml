@@ -689,6 +689,14 @@ cancel = "Annuleren"
 title = "AXIP - Eigenschappen"
 hint = "AXIP stuurt AX.25 rechtstreeks in IP-pakketten (protocol 93), zonder UDP en zonder poorten. Elk tegenstation kan maar één apparaat hebben. Paxon heeft er bijzondere rechten voor nodig: beheerdersrechten onder Windows, rootrechten onder macOS, CAP_NET_RAW onder Linux."
 
+[form.ipkiss_device]
+title = "IPKISS - Eigenschappen"
+host-label = "&Adres van de TNC (IP-adres of naam)"
+transport-label = "T&ransport"
+remote-port-label = "UDP-p&oort van de TNC"
+crc = "C&hecksum van de frames controleren (niet bij \"ipkiss -c\")"
+hint = "Elke radiopoort van een TNC4e met IPKISS heeft een eigen IP-adres en is hier een eigen apparaat. De TNC moet deze computer als bestemming hebben. Paxon heeft bijzondere rechten nodig voor AXIP op elk systeem en voor UDP-poorten onder 1024 onder Linux."
+
 [form.axudp_device]
 title = "AXUDP - Eigenschappen"
 host-label = "&Tegenstation (adres of naam)"

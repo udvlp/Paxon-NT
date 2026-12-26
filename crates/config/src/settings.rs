@@ -666,6 +666,9 @@ pub enum DeviceKind {
     /// A port of a ring of TNCs with the Serial Ring Protocol, `kiss_port`, on a serial port
     /// (sending the parameters unused); Paxon runs AX.25
     Srp(TncSettings),
+    /// A radio port of a TNC on the network (TNC4e with IPKISS), over AXUDP or AXIP; Paxon runs
+    /// AX.25
+    Ipkiss(IpkissSettings),
     /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
     /// port for the program: its operator connects to and through the node over it. Paxon can
     /// run only one
@@ -685,6 +688,7 @@ impl DeviceKind {
                 Some(&mut t.tx_delay)
             }
             DeviceKind::Direwolf(d) => d.send_params.then_some(&mut d.tx_delay),
+            DeviceKind::Ipkiss(i) => Some(&mut i.tx_delay),
             DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
             DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
             DeviceKind::Axudp(_)
@@ -747,6 +751,17 @@ impl DeviceKind {
             DeviceKind::Axip(a) => {
                 a.host = a.host.trim().to_string();
                 a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
+            }
+            DeviceKind::Ipkiss(i) => {
+                i.host = i.host.trim().to_string();
+                for port in [&mut i.remote_port, &mut i.local_port] {
+                    if !(1..=65535).contains(port) {
+                        *port = IPKISS_DEFAULT_PORT;
+                    }
+                }
+                for v in [&mut i.tx_delay, &mut i.persistence, &mut i.slot_time, &mut i.tx_tail] {
+                    *v = (*v).min(255);
+                }
             }
             DeviceKind::HostmodeSerial(h) => {
                 h.baudrate = h.baudrate.clamp(50, 4_000_000);
@@ -1447,6 +1462,55 @@ impl Default for AxipSettings {
             host: String::new(),
             name: String::new(),
             keepalive: 0,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+/// The UDP port of a TNC with IPKISS.
+pub const IPKISS_DEFAULT_PORT: u32 = 93;
+
+/// A radio port of a TNC on the network (TNC4e with IPKISS), told from the others by its address.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct IpkissSettings {
+    /// Address or host name of the radio port of the TNC
+    pub host: String,
+    /// AXIP (IP protocol 93) instead of AXUDP, default false
+    pub axip: bool,
+    /// UDP port of the TNC (AXUDP), 1..65535, default 93
+    pub remote_port: u32,
+    /// Own UDP port (AXUDP), 1..65535, default 93, to which the TNC sends
+    pub local_port: u32,
+    /// The TNC sends a checksum with its frames, default true; false for `ipkiss -c`
+    pub crc: bool,
+    /// Delay from keying the transmitter to the data, 10 ms, 0..255, default 25
+    pub tx_delay: u32,
+    /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
+    pub persistence: u32,
+    /// Wait between checks of the channel, 10 ms, 0..255, default 10
+    pub slot_time: u32,
+    /// Hold of the transmitter after the data, 10 ms, 0..255, default 3
+    pub tx_tail: u32,
+    /// Send without waiting for a free channel, default false
+    pub full_duplex: bool,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for IpkissSettings {
+    fn default() -> Self {
+        IpkissSettings {
+            host: String::new(),
+            axip: false,
+            remote_port: IPKISS_DEFAULT_PORT,
+            local_port: IPKISS_DEFAULT_PORT,
+            crc: true,
+            tx_delay: 25,
+            persistence: 63,
+            slot_time: 10,
+            tx_tail: 3,
+            full_duplex: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }

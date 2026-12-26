@@ -101,6 +101,7 @@ pub fn check(c: &Config) -> Vec<String> {
         let host = match &d.kind {
             DeviceKind::Axudp(a) => &a.host,
             DeviceKind::Axip(a) => &a.host,
+            DeviceKind::Ipkiss(i) => &i.host,
             DeviceKind::Direwolf(d) => &d.host,
             DeviceKind::Agwpe(a) => &a.host,
             _ => continue,
@@ -321,6 +322,20 @@ mod tests {
         for (f, e) in found.iter().zip(expected) {
             assert!(f.starts_with(e), "{f}\n{e}");
         }
+    }
+
+    #[test]
+    fn a_tnc_on_the_network() {
+        let (host, name) = ("host = \"10.0.0.7\"", "IPKISS:10.0.0.7");
+        let text = GOOD
+            .replace("type = \"kiss\"", "type = \"ipkiss\"")
+            .replace("port = \"/dev/ttyUSB0\"", host)
+            .replace("KISS:/dev/ttyUSB0:0", name);
+        let (c, found) = checked(&text);
+        assert_eq!(found, Vec::<String>::new());
+        assert_eq!(ports(&c)[0].to_string(), format!("port 1 ({name})"));
+        let (_, found) = checked(&text.replace(host, ""));
+        assert_eq!(found[0], "devices[1].host: empty");
     }
 
     #[test]

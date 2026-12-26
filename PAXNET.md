@@ -71,6 +71,11 @@ Each `[[devices]]` is a port, and PaxNet is a device too, `type = "node"`. What 
   AmbientCapabilities=CAP_NET_RAW
   ```
 
+* **IPKISS** needs a right too: over AXUDP `CAP_NET_BIND_SERVICE` for its local UDP port 93 (any
+  below 1024), over AXIP `CAP_NET_RAW`. Give it in the same way; several stand in one line, with
+  spaces between them. The TNC must name this computer as its destination, and port 93 must be open
+  in the firewall (`sudo ufw allow 93/udp`).
+
 * **Comments are lost.** The core writes the file anew when it ends or a window or a sysop changes
   something. Keep a copy with your comments elsewhere.
 
@@ -239,6 +244,19 @@ highest SSID). For a FlexNet neighbour a sign at the end limits what is told:
 | `keepalive` | as with `axudp`; default 0 |
 | `parameters` | layer 2 parameters |
 
+### `ipkiss`
+
+A TNC4e on the network, one device for each of its radio ports. Not yet tried with a real TNC.
+
+| Key | Meaning |
+|---|---|
+| `host` | name or IPv4 address of the radio port; needed |
+| `axip` | AXIP instead of AXUDP, as `ipkiss` was started on the TNC; default `false` |
+| `remote_port`, `local_port` | UDP port of the TNC and the own one, to which it sends (AXUDP); default 93 |
+| `crc` | the TNC sends checksums; `false` for `ipkiss -c`; default `true` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 25, 63, 10, 3, `false` |
+| `parameters` | layer 2 parameters |
+
 ### `kiss`, `sixpack`, `srp`
 
 | Key | Meaning |
@@ -335,6 +353,7 @@ and every port that does not work. A port's error is written once, not at every 
 | `port 1 (...): does not work: ...` | the TNC is not there or the port is taken; it is tried again and works once it is there |
 | no right to open the serial port | the port's group is not one of the account's: `ls -l` on the port names it, `sudo usermod -aG <group> paxon` adds the account, then restart the service |
 | the port is ready, nobody hears PaxNet | the baud rate between computer and TNC, the TNC not in KISS, `tx_delay` too short |
+| IPKISS is ready, nothing is heard | it is ready without an answer of the TNC: its address, its destination, the firewall, `axip` and `crc` as `ipkiss` was started |
 | AXUDP is ready, the neighbour stays away | the UDP port in the firewall or router, or the other side has not entered this computer |
 | the neighbour does not come up | it needs PaxNet as its neighbour too, with the right call and protocol |
 | nobody gets in as sysop | `sysop_password` has fewer than 20 characters |

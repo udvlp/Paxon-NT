@@ -256,7 +256,7 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
 fn kinds_on(system: &str) -> Vec<String> {
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "Direwolf", "Hostmode", "KISS"][..],
+        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "Direwolf", "Hostmode", "IPKISS", "KISS"][..],
         flexnet,
         &["PR430", "Soundmodem", "SRP"],
     ]
@@ -683,6 +683,52 @@ fn axip_properties() {
     );
     let config::DeviceKind::Axip(a) = &config.devices[0].kind else { panic!("AXIP") };
     assert_eq!((a.host.as_str(), a.name.as_str(), a.keepalive), ("db0xyz.de", "Nord", seconds));
+}
+
+/// A TNC with IPKISS: over AXIP the ports are not to be set; every change but one of AX.25
+/// restarts the device, which has its parameters from the start.
+#[test]
+fn ipkiss_properties() {
+    use crate::forms::ipkiss_device::id as ipkiss;
+    let fonts = crate::resources::fonts();
+    let device = |host: &str| {
+        let host = host.into();
+        config::Device::new(config::DeviceKind::Ipkiss(config::IpkissSettings {
+            host,
+            ..Default::default()
+        }))
+    };
+    let devices = vec![device("192.168.44.4"), device("")];
+    let mut config = Config { devices, ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    assert_eq!(device_cells(&dialog, 1), ["192.168.44.4", "-"]);
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(props.name, ipkiss::FORM);
+    let enabled = |p: &Control| p.find(ipkiss::REMOTE_PORT).unwrap().enabled;
+    assert!(enabled(&props));
+    assert_eq!(crate::controls::text(&props, ipkiss::LOCAL_PORT).as_deref(), Some("93"));
+    crate::controls::set_selected(&mut props, ipkiss::TRANSPORT, Some(1));
+    crate::device_page::ipkiss_transport_changed(&mut props);
+    assert!(!enabled(&props));
+    crate::controls::set_text(&mut props, ipkiss::HOST, " 192.168.44.5 ");
+    crate::controls::set_text(&mut props, ipkiss::TX_DELAY, "300");
+    crate::controls::set_checked(&mut props, ipkiss::CRC, false);
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }]
+    );
+    let config::DeviceKind::Ipkiss(i) = &config.devices[0].kind else { panic!("IPKISS") };
+    let wanted = config::IpkissSettings {
+        host: "192.168.44.5".into(),
+        axip: true,
+        crc: false,
+        tx_delay: 255,
+        ..Default::default()
+    };
+    assert_eq!(*i, wanted);
 }
 
 /// The numbers of the device dialogs follow one rule (`controls::read_number`): a field that

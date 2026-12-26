@@ -323,7 +323,7 @@ fn what_frames_carry() {
     assert_eq!(send(&mut air, 3, PID_TEXT, &[0, 1, 2]), "\n[Binärdaten]\n");
     assert_eq!(send(&mut air, 4, PID_TEXT, &[0, 1, 3]), "");
     assert_eq!(send(&mut air, 5, PID_TEXT, b"Ende\r"), "Ende\n");
-    assert_eq!(send(&mut air, 6, 0xCE, b"3+\r"), "3+\n");
+    assert_eq!(send(&mut air, 6, 0xCE, b"3+\r"), "FLEXNET: TOKEN REQUEST\n");
     assert_eq!(send(&mut air, 7, 0xCC, b"E123"), "[IP]\n");
 }
 

@@ -95,6 +95,7 @@ impl From<AxipParams> for Peer {
             host: p.host,
             remote_port: 0,
             keepalive: p.keepalive,
+            tnc: None,
         }
     }
 }

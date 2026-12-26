@@ -12,6 +12,9 @@ pub struct Config {
     /// The calls of the node, each with its SSID; the first is the one it names itself with.
     /// Without one the node takes nothing.
     pub calls: Vec<Callsign>,
+    /// The highest SSID the settings give the node. The program may have taken it for itself (then
+    /// it is not among the calls): neighbours hear of it all the same, the way to it is the node.
+    pub ssid_high: u8,
     /// The version in its greeting ("4.0.4048").
     pub version: String,
     /// The calls of the program the node runs in: connects to them go to [`Port::PROGRAM`].

@@ -286,7 +286,7 @@ mod tests {
         let binary = m::DEFAULT | m::INFORMATION_BINARY;
         assert_eq!(show(UI, 0xCC, b"E123", binary), is("UI^ IP]", "E123"));
         assert_eq!(show(UI, 0xCF, b"\xFFNODE  ", m::DEFAULT), is("UI^ NET/ROM]", "NODES NODE"));
-        assert_eq!(show(I, 0xCE, b"3+\r", m::DEFAULT), is("I21^ FLEXNET]", "3+"));
+        assert_eq!(show(I, 0xCE, b"3+\r", m::DEFAULT), is("I21^ FLEXNET]", "TOKEN REQUEST"));
         assert_eq!(show(I, 0xC5, b"x", m::DEFAULT), is("I21^ BIN1 $C5]", ""));
         // the content of I frames hidden
         let hidden = m::DEFAULT & !m::INFORMATION_CONTENT;
