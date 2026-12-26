@@ -87,9 +87,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             tab_page(id::ACCESS_PAGE, tr(t::ACCESS_PAGE)).children(access(lang)),
             tab_page(id::BACKGROUND_PAGE, tr(t::BACKGROUND_PAGE)).children(background(lang)),
         ]),
-        ok(id::OK, tr(t::OK)).at(245, 471, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(329, 471, 79, 23).tab(2),
-        button(id::APPLY, tr(t::APPLY)).at(413, 471, 79, 23).tab(3),
+        ok(id::OK, tr(t::OK)).at(221, 471, 87, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(313, 471, 87, 23).tab(2),
+        button(id::APPLY, tr(t::APPLY)).at(405, 471, 87, 23).tab(3),
     ])
     .finish(fonts)
 }
@@ -104,7 +104,7 @@ fn access(lang: Language) -> Vec<B> {
         radio(id::NETWORK, tr(t::NETWORK)).at(8, 33, 184, 17).tab(1),
         // under More
         edit(id::LISTEN).at(196, 31, 180, 21).hidden().tab(2),
-        button(id::MORE, tr(t::MORE)).at(392, 8, 80, 23).tab(3),
+        button(id::MORE, tr(t::MORE)).at(392, 7, 80, 23).tab(3),
         label(id::REACH, String::new()).transparent().wrap().at(24, 54, 448, 26),
         check(id::RELAY, tr(t::RELAY)).at(8, 86, 184, 17).tab(4),
         // under More
@@ -144,8 +144,8 @@ fn access(lang: Language) -> Vec<B> {
         )
         .at(8, 197, 464, 128)
         .tab(6),
-        button(id::ALLOW, tr(t::ALLOW)).at(8, 333, 150, 23).tab(7),
-        button(id::REMOVE, tr(t::REMOVE)).at(166, 333, 100, 23).tab(8),
+        button(id::ALLOW, tr(t::ALLOW)).at(8, 333, 163, 23).tab(7),
+        button(id::REMOVE, tr(t::REMOVE)).at(179, 333, 100, 23).tab(8),
         label(id::NOTE, tr(t::NOTE)).transparent().wrap().at(8, 364, 464, 48),
     ]
 }
@@ -164,7 +164,7 @@ fn background(lang: Language) -> Vec<B> {
         label(id::RUN_NOW, String::new()).transparent().at(8, 124, 464, 13),
         label(id::RUN_NOTE, String::new()).transparent().wrap().at(8, 145, 464, 80),
         check(id::MORE_WINDOWS, tr(t::MORE_WINDOWS)).at(8, 235, 464, 17).tab(4),
-        button(id::STOP, tr(t::STOP)).at(8, 268, 160, 23).tab(5),
-        label(id::STOP_NOTE, tr(t::STOP_NOTE)).transparent().wrap().at(176, 268, 296, 32),
+        button(id::STOP, tr(t::STOP)).at(8, 268, 175, 23).tab(5),
+        label(id::STOP_NOTE, tr(t::STOP_NOTE)).transparent().wrap().at(191, 268, 281, 32),
     ]
 }

@@ -467,6 +467,38 @@ fn focus_rectangle_after_keyboard_use() {
     assert_ne!(before.pixels(), after.pixels());
 }
 
+/// A click hides the focus rectangle again, wherever it goes: on a tab, which takes the focus,
+/// or beside every control; Tab shows it again.
+#[test]
+fn no_focus_rectangle_with_the_mouse() {
+    let fonts = fonts();
+    let mut form = small(&fonts);
+    let mut ia = Interaction::new(&mut form);
+    let click = |ia: &mut Interaction, form: &mut widgets::Control, x, y| {
+        ia.mouse_down(form, &fonts, x, y, MouseButton::Left, NONE);
+        ia.mouse_up(form, &fonts, x, y, MouseButton::Left, NONE);
+    };
+    let pages = form.find("PC").unwrap();
+    let (r, tab) = (pages.rect, pages.tab_rects(&fonts)[0].1);
+    let (x, y) = (r.x + tab.x + tab.w / 2, r.y + tab.y + tab.h / 2);
+    click(&mut ia, &mut form, x, y);
+    assert_eq!(focused(&ia, &form), "PC");
+    ia.mouse_leave(&mut form);
+    let plain = form.render(&fonts);
+    for (x, y) in [(x, y), (299, 199)] {
+        ia.key_down(&mut form, &fonts, Key::Tab, NONE);
+        ia.key_down(&mut form, &fonts, Key::Tab, SHIFT);
+        assert_eq!(focused(&ia, &form), "PC");
+        assert!(ia.keyboard_cues());
+        assert_ne!(form.render(&fonts).pixels(), plain.pixels());
+        click(&mut ia, &mut form, x, y);
+        ia.mouse_leave(&mut form);
+        assert!(!ia.keyboard_cues());
+        assert_eq!(focused(&ia, &form), "PC");
+        assert!(form.render(&fonts).pixels() == plain.pixels(), "{x}, {y}");
+    }
+}
+
 fn small(fonts: &widgets::Fonts) -> widgets::Control {
     use widgets::widget::*;
     use widgets::{Control, Rect};

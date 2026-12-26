@@ -1027,11 +1027,11 @@ fn settings_dialog_of_the_sources() {
     let mut d = SettingsDialog::new(&config, DeviceContext::numbered(0));
     d.fill(&mut dialog, &config);
     let page = dialog.find(&tab).unwrap();
-    // the texts form 6 pixels in, 48 pixels less high than the page
+    // the texts form 6 pixels in, 51 pixels less high than the page (as the forms beside it)
     let group = page.find(texts::TEXTS_GROUP).unwrap();
     assert_eq!((group.rect.x, group.rect.y), (6, 6));
-    assert_eq!(group.rect.h, page.rect.h - 48);
-    // the memo 18 pixels taller, within its group box
+    assert_eq!(group.rect.h, page.rect.h - 51);
+    // the memo 19 pixels taller, within its group box
     let memo = group.find(texts::TEXT).unwrap();
     assert!(memo.rect.bottom() < group.rect.h, "{:?} in {:?}", memo.rect, group.rect);
     assert!(!page.find(texts::DEFAULT_TEXT_FIRST).unwrap().visible);

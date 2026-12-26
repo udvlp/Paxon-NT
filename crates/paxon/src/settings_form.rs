@@ -430,7 +430,7 @@ impl SettingsDialog {
             self.visited.insert(PAGE_DEVICES);
             self.devices.checks_changed(form);
             // ... or another one selected
-            self.devices.update_menu(form);
+            self.devices.update_calibrate(form);
             return true;
         }
         self.pages().into_iter().any(|page| page.change(form, name))
@@ -643,6 +643,15 @@ impl SettingsDialog {
         self.devices.port_status(form, port, view);
     }
 
+    /// The calibrations that run now ([`DevicePage::set_calibrations`]).
+    pub fn set_calibrations(
+        &mut self,
+        form: &mut Control,
+        now: &BTreeMap<paxcore::PortId, std::time::Instant>,
+    ) {
+        self.devices.set_calibrations(form, now);
+    }
+
     /// The devices of the computer of the core, for the device dialogs opened from now on.
     pub fn set_hardware(&mut self, hardware: paxcore::Hardware) {
         self.devices.set_hardware(hardware);
@@ -725,14 +734,14 @@ pub fn embed_form<'a>(
     Some(page)
 }
 
-/// The controls of the texts form go onto the page `tab` (see [`embed_form`], 48 pixels less):
+/// The controls of the texts form go onto the page `tab` (see [`embed_form`], 51 pixels less):
 /// a taller memo in the console font, no check box for the default text.
 pub fn embed_texts(form: &mut Control, tab: &str, texts: Control, fonts: &Fonts) -> bool {
-    let Some(page) = embed_form(form, tab, texts, 48, fonts) else {
+    let Some(page) = embed_form(form, tab, texts, 51, fonts) else {
         return false;
     };
     if let Some(m) = page.find_mut(text_ids::TEXT) {
-        m.rect.h += 18;
+        m.rect.h += 19;
         m.font.name = "Paxon".into();
         m.font.height = -12;
     }

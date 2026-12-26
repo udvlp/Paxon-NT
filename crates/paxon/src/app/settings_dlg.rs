@@ -75,10 +75,13 @@ impl Dialog for SettingsWindow {
                         app.settings_apply(cx, d);
                     }
                 }
-                n @ (devices::CALIBRATE | devices::CALIBRATE_STOP) => {
-                    if let Some(port) = d.devices().calibrating(cx.root()) {
-                        let minutes = u32::from(n == devices::CALIBRATE);
-                        app.core.send(Command::Calibrate { port, minutes });
+                devices::CALIBRATE => {
+                    // (the focus on the device list, as with the other buttons of the page)
+                    let id = cx.form();
+                    cx.set_focus(id, crate::device_page::LIST);
+                    if let Some((port, start)) = d.devices().calibrate_click(cx.root()) {
+                        app.calibrate(port, start);
+                        d.set_calibrations(cx.root(), &app.model.ports.calibrations);
                     }
                 }
                 n => {

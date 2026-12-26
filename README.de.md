@@ -131,31 +131,32 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   Sender tasten. Layer 2 läuft wie bei AXUDP; bei 6PACK übernimmt Paxon NT zusätzlich den
   Kanalzugriff (p-Persistenz mit dem DCD des TNC). 6PACK arbeitet wie der FlexNet-Treiber
   `6pack.dll`: Ein Gerät bedient einen TNC eines Rings von bis zu sieben an der Schnittstelle
-  (seine Nummer steht, wo KISS seinen Port hat), und das Kontextmenü der Geräteliste
-  kalibriert ihn. Für mehrere TNCs eines Rings, etwa die beiden Modems eines TNC3S, oder
-  mehrere Ports eines Mehrport-KISS-TNC legt man je ein Gerät an derselben seriellen
-  Schnittstelle mit eigener Nummer an; sie teilen sich die Schnittstelle (mit Baudrate und
-  Handshake des Geräts, das sie zuerst geöffnet hat) und sind beim Connect je ein eigener Port.
-  Kennt ein KISS-TNC eine Prüfsumme auf der seriellen Leitung (SMACK oder die von RMNC und
-  FlexNet), lässt sie sich einschalten: Ein auf der Leitung beschädigter Rahmen wird dann
-  verworfen und wiederholt. Die Seite „KISS-Modus“ seiner Einstellungen schaltet einen TNC mit
-  Zeilen für seinen Befehlsmodus in KISS, auch wenn er dorthin zurückfällt, und beim Schließen
-  des Geräts wieder heraus; Vorlagen tragen die Zeilen für einen TNC2 (TAPR oder TheFirmware)
-  und die TNCs in Kenwood TH-D72, TM-D710, TH-D74 und TH-D75 mit Datenband und 1200 oder
-  9600 Bit/s ein (mit den Funkgeräten bisher ungetestet)
-* **SRP** (neu: noch mit keinem echten TNC erprobt), das Serial Ring Protocol von DL1GJI, dessen
-  Master bei (X)NET SRPM heißt: mehrere TNCs im Ring an einer seriellen Schnittstelle, bis zu 16
-  Funkports, jeder Rahmen mit Prüfsumme. Es läuft auf einem TNC2 und einem TNC3 mit der Software
-  TRKISS. Die TNCs nummerieren ihre Ports selbst, in der Reihenfolge, in der sie im Ring
-  aufeinander folgen; für jeden Port legt man ein Gerät mit seiner Nummer (ab 0) an, alle an derselben
-  seriellen Schnittstelle. Layer 2 läuft in Paxon NT, den Kanalzugriff machen die TNCs. Der Status
-  nennt die Version des TNC und die Baudrate seines Modems, sobald der TNC sie meldet, und sagt,
-  wenn der Ring nicht antwortet oder den Port nicht hat; das Kontextmenü der Geräteliste
-  kalibriert. Ein TNC, der erst eingeschaltet werden muss, etwa SCS PTC-IIpro und DR-7800 (Befehl
-  `@K`), bekommt Zeilen für seinen Befehlsmodus, solange der Ring nicht antwortet: Seite
-  „KISS-Modus“ der Einstellungen wie bei KISS, bei einem Port des Rings; ob KISS am Ende verlassen
-  wird, bestimmt das Gerät, das zuletzt schließt. Ein Core auf einem anderen Rechner braucht
-  ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster zeigt es nicht.
+  (seine Nummer steht, wo KISS seinen Port hat), und „Kalibrieren“ auf der Geräteseite
+  kalibriert ihn eine Minute lang oder bis „Stoppen“. Für mehrere TNCs eines Rings, etwa die
+  beiden Modems eines TNC3S, oder mehrere Ports eines Mehrport-KISS-TNC legt man je ein Gerät
+  an derselben seriellen Schnittstelle mit eigener Nummer an; sie teilen sich die Schnittstelle
+  (mit Baudrate und Handshake des Geräts, das sie zuerst geöffnet hat) und sind beim Connect je
+  ein eigener Port. Kennt ein KISS-TNC eine Prüfsumme auf der seriellen Leitung (SMACK oder die
+  von RMNC und FlexNet), lässt sie sich einschalten: Ein auf der Leitung beschädigter Rahmen
+  wird dann verworfen und wiederholt. Die Seite „KISS-Modus“ seiner Einstellungen schaltet
+  einen TNC mit Zeilen für seinen Befehlsmodus in KISS, auch wenn er dorthin zurückfällt, und
+  beim Schließen des Geräts wieder heraus; Vorlagen tragen die Zeilen für einen TNC2 (TAPR oder
+  TheFirmware) und die TNCs in Kenwood TH-D72, TM-D710, TH-D74 und TH-D75 mit Datenband und
+  1200 oder 9600 Bit/s ein (mit den Funkgeräten bisher ungetestet)
+* **SRP** (neu: noch mit keinem echten TNC erprobt), das Serial Ring Protocol von DL1GJI,
+  dessen Master bei (X)NET SRPM heißt: mehrere TNCs im Ring an einer seriellen Schnittstelle,
+  bis zu 16 Funkports, jeder Rahmen mit Prüfsumme. Es läuft auf einem TNC2 und einem TNC3 mit
+  der Software TRKISS. Die TNCs nummerieren ihre Ports selbst, in der Reihenfolge, in der sie
+  im Ring aufeinander folgen; für jeden Port legt man ein Gerät mit seiner Nummer (ab 0) an,
+  alle an derselben seriellen Schnittstelle. Layer 2 läuft in Paxon NT, den Kanalzugriff machen
+  die TNCs. Der Status nennt die Version des TNC und die Baudrate seines Modems, sobald der TNC
+  sie meldet, und sagt, wenn der Ring nicht antwortet oder den Port nicht hat; „Kalibrieren“
+  auf der Geräteseite kalibriert. Ein TNC, der erst eingeschaltet werden muss, etwa SCS
+  PTC-IIpro und DR-7800 (Befehl `@K`), bekommt Zeilen für seinen Befehlsmodus, solange der Ring
+  nicht antwortet: Seite „KISS-Modus“ der Einstellungen wie bei KISS, bei einem Port des Rings;
+  ob KISS am Ende verlassen wird, bestimmt das Gerät, das zuletzt schließt. Ein Core auf einem
+  anderen Rechner braucht ebenfalls eine Version, die das Gerät kennt, und ein älteres Fenster
+  zeigt es nicht.
 * **IPKISS** (neu: noch mit keinem echten TNC erprobt): ein TNC4e von DL1GJI im Netzwerk, der für
   jeden seiner Funkports eine eigene IP-Adresse hat; für jeden Port legt man ein Gerät mit seiner
   Adresse an. Die Rahmen gehen als AXUDP (UDP-Port 93) oder AXIP, je nachdem, wie `ipkiss` auf dem
@@ -174,12 +175,12 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   `/dev/hidraw*` die udev-Regel `packaging/linux/70-paxon-aatis.rules`; die .deb-, .rpm- und
   Arch-Pakete installieren sie, das tar.gz enthält sie (nach `/etc/udev/rules.d` kopieren und
   das Modem neu einstecken).
-* **PR430** über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem
-  6PACK-Modem, so angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz,
-  Ablage, Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den
-  Geräteeinstellungen ein und zeigt Frequenz und Betriebsart des Transceivers im Status; das
-  Kontextmenü der Geräteliste kalibriert ihn. Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware
-  wird genauso angesteuert, auch auf 2 m.
+* **PR430** über eine serielle Schnittstelle: der 70-cm-Transceiver mit seinem 6PACK-Modem, so
+  angesteuert wie vom FlexNet-Treiber `pr430.dll`. Paxon NT stellt Frequenz, Ablage,
+  Betriebsart (9600 Baud FSK, 1200 Baud AFSK) und Sendeleistung aus den Geräteeinstellungen ein
+  und zeigt Frequenz und Betriebsart des Transceivers im Status; „Kalibrieren“ auf der
+  Geräteseite kalibriert ihn. Das Quansheng UV-K5 V3 mit seiner 6PACK-Firmware wird genauso
+  angesteuert, auch auf 2 m.
 * **Direwolf**, das Soundkarten-Modem in Software, über TCP mit KISS: Rechner und KISS-TCP-Port
   (vorgegeben `localhost:8001`), der KISS-Port ist Direwolfs Funkkanal. Layer 2 läuft in Paxon
   NT wie bei KISS; Direwolf tastet den Sender und übernimmt den Kanalzugriff mit den Zeiten
@@ -412,7 +413,25 @@ anderen Rechnern mit ihm verbinden (Core-Umschalter › Von anderen Rechnern err
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]
 paxon-core --uninstall-service | --service-status [--system|--user]
 paxon-core --check [--system|--config <paxon.toml>]
+paxon-core --status [--json] | --node <Rufzeichen> [--system|--config <paxon.toml>]
+paxon-core --list-devices
+paxon-core --setup-paxnet | --edit [--user|--config <paxon.toml>]
+sudo paxon-core --install-update <Version>|latest
 ```
+
+`--status` zeigt, wie es dem laufenden Core geht: seine Ports und PaxNet mit Nachbarn, Zielen und
+Verbundenen (`--json` für Programme; Exit-Code 1, wenn etwas nicht geht, 2, wenn kein Core läuft).
+`--node` öffnet den Prompt von PaxNet im Terminal, verbunden als `<Rufzeichen>` und mit den Rechten
+des Sysops. Beide nehmen den Core des Benutzers oder, wenn keiner läuft, den des Systemdienstes und
+starten selbst keinen. `--list-devices` zeigt die seriellen Ports, AATiS-Modems und Soundkarten so,
+wie die Einstellungen sie nennen.
+
+`--setup-paxnet` richtet PaxNet samt Dienst mit Fragen im Terminal ein (deutsch oder englisch).
+`--edit` öffnet eine Kopie der Einstellungen in einem Editor und übernimmt sie erst, wenn sie wie mit
+`--check` geprüft ist. Beide meinen die Einstellungen des Systemdienstes (unter macOS die des
+Benutzers), wenn `--user` oder `--config` keine anderen nennt, und starten den Dienst damit neu.
+`--install-update` installiert ein Release über die Linux-Pakete; `latest` fragt GitHub nach dem
+neuesten. Die Pakete enthalten eine man-Page, `man paxon-core`.
 
 `--check` sieht die Einstellungen durch, ohne etwas zu starten oder zu ändern: vertippte
 Schlüssel, Zeilen von PaxNet, die sich nicht lesen lassen, Ports, die es nicht gibt, dazu die

@@ -122,7 +122,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(84, 37, 59, 21)
+                .at(84, 37, 61, 21)
                 .tab(2),
                 ctl(
                     id::LINES_UPDOWN,
@@ -135,7 +135,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         thousands: false,
                     }),
                 )
-                .at(143, 37, 12, 21)
+                .at(145, 37, 12, 21)
                 .tab(3),
                 check(id::LOCAL_ECHO, tr(t::LOCAL_ECHO)).at(6, 67, 97, 18).tab(4),
                 check(id::TIMESTAMP, tr(t::TIMESTAMP)).at(6, 88, 97, 18).tab(5),

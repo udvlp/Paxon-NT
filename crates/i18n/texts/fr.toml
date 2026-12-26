@@ -780,8 +780,8 @@ remove = "&Supprimer"
 device-list-column-1 = "Périphérique"
 device-list-column-2 = "Paramètres"
 device-list-column-3 = "État"
-calibrate = "&Calibrer le TNC (1 minute)"
-calibrate-stop = "&Arrêter le calibrage"
+calibrate = "&Calibrer"
+calibrate-stop = "A&rrêter"
 
 [form.display]
 title = "Affichage"

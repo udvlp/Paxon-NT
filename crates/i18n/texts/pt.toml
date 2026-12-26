@@ -787,8 +787,8 @@ remove = "&Remover"
 device-list-column-1 = "Dispositivo"
 device-list-column-2 = "Parâmetros"
 device-list-column-3 = "Estado"
-calibrate = "&Calibrar TNC (1 minuto)"
-calibrate-stop = "&Parar calibração"
+calibrate = "Ca&librar"
+calibrate-stop = "&Terminar"
 
 [form.display]
 title = "Ecrã"

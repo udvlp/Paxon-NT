@@ -769,8 +769,8 @@ add = "A&dd"
 remove = "&Remove"
 device-list-column-1 = "Device"
 device-list-column-2 = "Parameters"
-calibrate = "&Calibrate TNC (1 minute)"
-calibrate-stop = "&Stop calibrating"
+calibrate = "&Calibrate"
+calibrate-stop = "&Stop"
 
 [form.display]
 title = "Display"

@@ -100,8 +100,11 @@ pub fn now_secs() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// Width of the vertical scroll bar of Windows 11 at 96 dpi (measured).
+/// Width of the vertical scroll bar.
 pub const SCROLLBAR: i32 = scrollbar::SIZE;
+// that of the gutter as it is painted, with its line (the last pixel of `GUTTER` is the text's
+// distance), so that the text has the same frame on both sides
+const _: () = assert!(SCROLLBAR == GUTTER - 1);
 
 /// Lines the view moves when the mouse selects above or below it.
 const SELECT_SCROLL: i32 = 3;

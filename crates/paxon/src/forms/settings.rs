@@ -96,19 +96,19 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::OK,
             Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
         )
-        .at(244, 330, 79, 23)
+        .at(220, 330, 87, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(1),
         ctl(
             id::CANCEL,
             Kind::Button(Button { caption: tr(t::CANCEL), cancel: true, ..Default::default() }),
         )
-        .at(328, 330, 79, 23)
+        .at(312, 330, 87, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(2)
         .no_tab_stop(),
         button(id::APPLY, tr(t::APPLY))
-            .at(412, 330, 79, 23)
+            .at(404, 330, 87, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(3)
             .no_tab_stop(),

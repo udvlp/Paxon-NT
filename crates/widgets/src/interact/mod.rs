@@ -74,8 +74,9 @@ pub struct Interaction {
     pub(crate) hot: Option<ControlId>,
     /// The control that has the mouse captured (pressed with the left button).
     pub(crate) capture: Option<ControlId>,
-    /// Keyboard cues: on from the first Tab, arrow or Alt key; the focused control then shows
-    /// its focus rectangle (as Windows clears `UISF_HIDEFOCUS`).
+    /// Keyboard cues: on from a Tab, arrow or Alt key to the next click; the focused control
+    /// then shows its focus rectangle. (Windows keeps them until the window closes,
+    /// `UISF_HIDEFOCUS`.)
     pub(crate) keyboard_cues: bool,
     /// The button, check box or radio button held down with Space.
     pub(crate) space: Option<ControlId>,
@@ -372,6 +373,9 @@ impl Interaction {
     ) -> Vec<Event> {
         self.mouse = (x, y);
         self.hint.input();
+        if std::mem::take(&mut self.keyboard_cues) {
+            self.sync(root);
+        }
         if let Some(events) = self.menu_mouse(root, fonts, MouseAction::Down(button), x, y) {
             return events;
         }

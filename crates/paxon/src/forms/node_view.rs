@@ -89,7 +89,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        label(id::STATUS, String::new()).no_accel().at(8, 8, 688, 16).anchors(top),
+        label(id::STATUS, String::new()).no_accel().at(6, 8, 692, 16).anchors(top),
         tabs(id::PAGES, id::NEIGHBOURS_PAGE)
             .at(6, 30, 692, 344)
             .anchors(Anchors::ALL)

@@ -58,7 +58,7 @@ pub fn ax25_page(lang: Language, t: &Ax25Texts) -> B {
     // one row every 28 pixels; the labels first, then the edits (the order of the DFM)
     let y = |row: usize| 28 * row as i32;
     let labels = rows.iter().enumerate().map(|(row, &(name, text, field))| {
-        label(name, tr(text)).transparent().focus(field).at(12, 16 + y(row), 260, 13)
+        label(name, tr(text)).transparent().focus(field).at(12, 15 + y(row), 260, 13)
     });
     let edits = rows.iter().enumerate().map(|(row, &(_, _, name))| {
         edit(name).numbers().at(280, 12 + y(row), 60, 21).tab(row as i32)
@@ -68,7 +68,7 @@ pub fn ax25_page(lang: Language, t: &Ax25Texts) -> B {
     tab_page(id::AX25_PAGE, tr(t.page)).image(1).children(labels).children(edits).children([
         label(id::VERSION_LABEL, tr(t.version)).transparent().focus(id::VERSION).at(
             12,
-            16 + y(next),
+            15 + y(next),
             150,
             13,
         ),
@@ -79,7 +79,7 @@ pub fn ax25_page(lang: Language, t: &Ax25Texts) -> B {
         label(id::MAX_FRAME_EXT_LABEL, tr(t.max_frame_ext))
             .transparent()
             .focus(id::MAX_FRAME_EXT)
-            .at(12, 16 + y(next + 1), 260, 13),
+            .at(12, 15 + y(next + 1), 260, 13),
         edit(id::MAX_FRAME_EXT).numbers().at(280, 12 + y(next + 1), 60, 21).tab(next as i32 + 1),
         check(id::DIGIPEAT, tr(t.digipeat))
             .at(12, 210 + AX25_EXTRA_HEIGHT, 260, 17)
@@ -111,7 +111,7 @@ pub fn database_panel(
             ..Default::default()
         }),
     )
-    .at(12, 2, link_width, 21)
+    .at(8, 2, link_width, 21)
     .font_color(Rgb::new(0, 0, 128));
     if let Some(cursor) = cursor {
         link = link.cursor(cursor);

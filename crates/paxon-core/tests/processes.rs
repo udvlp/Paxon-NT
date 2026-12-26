@@ -775,3 +775,171 @@ fn a_service_does_not_start_without_its_settings() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "[[devices]\n");
     assert!(!dir.path().join("paxon.toml.damaged").exists());
 }
+
+/// A command of the command line on the core of `settings`, with `input`: its exit code and
+/// what it says.
+fn asked(settings: &Path, args: &[&str], input: &str) -> (Option<i32>, String) {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut p = Process::new(env!("CARGO_BIN_EXE_paxon-core"));
+    p.args(args).arg("--config").arg(settings);
+    p.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = p.spawn().unwrap();
+    let _ = child.stdin.take().unwrap().write_all(input.as_bytes());
+    let out = child.wait_with_output().unwrap();
+    let text = [out.stdout, out.stderr].concat();
+    (out.status.code(), String::from_utf8(text).unwrap())
+}
+
+/// The settings of a core with PaxNet DB0NOD on an AXUDP device.
+fn paxnet(dir: &Path) -> PathBuf {
+    let path = settings(dir, "TEST2", free_port(), free_port());
+    let mut c = config::Config::load(&path).unwrap();
+    let node = config::NodeSettings { call: "DB0NOD".into(), ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(node)));
+    c.save(&path).unwrap();
+    path
+}
+
+/// `--status` tells the ports and PaxNet, with an exit code for programs that watch the core.
+#[test]
+fn the_status_of_a_core() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = paxnet(dir.path());
+    let json = |text: &str| serde_json::from_str::<serde_json::Value>(text).unwrap();
+
+    let (code, said) = asked(&file, &["--status"], "");
+    assert!(code == Some(2) && said.contains("no core runs"), "{said}");
+    let (code, said) = asked(&file, &["--status", "--json"], "");
+    assert_eq!((code, &json(&said)["running"]), (Some(2), &false.into()));
+    assert!(lock::running(&file).is_none(), "it starts none");
+
+    let core = Core::start(file.clone());
+    let mut window = Client::window(&core);
+    window.send(Command::Snapshot { request: RequestId(1) });
+    let (code, said) = asked(&file, &["--status"], "");
+    assert_eq!(code, Some(0), "{said}");
+    for part in ["windows and apps connected: 1\n", "   0  AXUDP", "  ready", "PaxNet: DB0NOD"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let (code, said) = asked(&file, &["--status", "--json"], "");
+    let s = json(&said);
+    assert_eq!((code, &s["ok"], &s["run"]), (Some(0), &true.into(), &"background".into()));
+    assert_eq!(
+        (&s["ports"][0]["type"], &s["ports"][0]["state"]),
+        (&"axudp".into(), &"ready".into())
+    );
+    assert_eq!(s["ports"].as_array().unwrap().len(), 1);
+    assert_eq!(s["paxnet"]["running"], true);
+    // the window has heard nothing of it
+    window.pump();
+    let counted = |e: &&Event| matches!(e, Event::CoreState { .. });
+    assert_eq!(window.log.iter().filter(counted).count(), 1);
+    drop((window, core));
+
+    // a TNC that is not there
+    let mut c = config::Config::load(&file).unwrap();
+    let port = dir.path().join("none").to_string_lossy().into_owned();
+    let tnc = config::TncSettings { port, ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Kiss(tnc)));
+    c.save(&file).unwrap();
+    let _core = Core::start(file.clone());
+    let (code, said) = asked(&file, &["--status"], "");
+    assert!(code == Some(1) && said.contains("does not work"), "{code:?} {said}");
+}
+
+/// `--node` is the prompt of PaxNet as its operator has it; its connection ends with it, also
+/// when it is killed or the core ends.
+#[test]
+fn the_prompt_of_paxnet_in_the_terminal() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = paxnet(dir.path());
+    let mut core = Core::start(file.clone());
+    let (code, said) = asked(&file, &["--node", "nonsense!"], "");
+    assert!(code == Some(1) && said.contains("no callsign"), "{said}");
+
+    // from a file: the commands, what PaxNet answers, the end
+    let (code, said) =
+        asked(&file, &["--node", "dl1abc"], "users\nwrite i\nAuf dem Hügel ^G\n/ex\n");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("PaxNet") && said.contains("DL1ABC") && said.contains("=>"), "{said}");
+    let c = config::Config::load(&file).unwrap();
+    let info = &c.running_paxnet().unwrap().info;
+    assert!(info.contains("Hügel ^G"), "{info} {said}");
+    let (code, said) = asked(&file, &["--node", "DL1ABC-3"], "quit\n");
+    assert!(code == Some(0) && said.contains("PaxNet"), "{said}");
+
+    let mut window = Client::window(&core);
+    window.send(Command::Snapshot { request: RequestId(1) });
+    let prompt = || {
+        let mut p = Process::new(env!("CARGO_BIN_EXE_paxon-core"));
+        p.args(["--node", "DL1ABC", "--config"]).arg(&file);
+        p.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null());
+        p.spawn().unwrap()
+    };
+    let mut child = prompt();
+    window.wait("connected", connected(1));
+    child.kill().unwrap();
+    child.wait().unwrap();
+    window.wait("disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
+
+    // the core ends: the prompt too, and nobody finds the connection after the next start
+    window.log.clear();
+    let mut child = prompt();
+    window.wait("connected", connected(1));
+    window.send(Command::Shutdown { keep_links: true });
+    assert!(core.ended());
+    child.wait().unwrap();
+    let c = config::Config::load(&file).unwrap();
+    assert!(c.devices.iter().all(|d| d.saved_connections.is_empty()));
+}
+
+/// Two cores set up from the command line alone, the one by the questions of `--setup-paxnet`,
+/// the other by its file: `--node` at the one goes through PaxNet to the other.
+#[test]
+fn from_a_terminal_through_paxnet_to_another() {
+    let (pa, pb) = (free_port(), free_port());
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let file = a.path().join("paxon.toml");
+    let answers = format!(
+        "en\ndb0aaa\n0\n0\n1\ndb0bbb\n127.0.0.1\n{pb}\n{pa}\ny\n\n\nHello from A\nn\nl\nlaptop\ny\n"
+    );
+    let (code, said) = asked(&file, &["--setup-paxnet"], &answers.replace("\ny\n", "\nx\n"));
+    assert!(code == Some(1) && !file.exists(), "{said}");
+    let (code, said) = asked(&file, &["--setup-paxnet"], &answers);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("access line") && said.contains(&format!("{pa}/udp, 7040/tcp")),
+        "{said}"
+    );
+    let (code, said) = asked(&file, &["--check"], "");
+    assert_eq!(code, Some(0), "{said}");
+    // (another core or test may have the port of the settings)
+    let mut c = config::Config::load(&file).unwrap();
+    c.general.listen.clear();
+    c.save(&file).unwrap();
+
+    let other = b.path().join("paxon.toml");
+    let text = format!(
+        "version = 1\n[[devices]]\ntype = \"axudp\"\nhost = \"127.0.0.1\"\nname = \"A\"\n\
+         remote_port = {pa}\nlocal_port = {pb}\n[[devices]]\ntype = \"node\"\n\
+         call = \"DB0BBB\"\ngreeting = \"Hello from B\"\nlinks = [\"0 DB0AAA\"]\n"
+    );
+    std::fs::write(&other, text).unwrap();
+    let (_a, _b) = (Core::start(file.clone()), Core::start(other));
+    let until = Instant::now() + WAIT;
+    let up = || asked(&file, &["--status"], "").1.contains("flexnet  up");
+    while !up() {
+        assert!(Instant::now() < until, "no neighbours: {}", asked(&file, &["--status"], "").1);
+        thread::sleep(Duration::from_millis(200));
+    }
+    let (code, said) = asked(&file, &["--node", "DL1ABC"], "c db0bbb\n");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("Hello from A") && said.contains("Hello from B"), "{said}");
+
+    // the settings are not changed under a core that runs
+    for command in ["--setup-paxnet", "--edit"] {
+        let (code, said) = asked(&file, &[command], "");
+        assert!(code == Some(1) && said.contains("end it first"), "{said}");
+    }
+}

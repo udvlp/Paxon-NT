@@ -73,6 +73,6 @@ fn controls(lang: Language) -> Vec<B> {
             .at(8, 414, 180, 21)
             .tab(2),
         button(id::COPY, tr(t::COPY)).at(192, 413, 80, 23).tab(3),
-        cancel(id::CLOSE, tr(t::CLOSE)).at(193, 445, 79, 23).tab(4),
+        cancel(id::CLOSE, tr(t::CLOSE)).at(192, 445, 80, 23).tab(4),
     ]
 }
