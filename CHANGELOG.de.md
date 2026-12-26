@@ -7,6 +7,48 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4057 (Build 4057, 2026-12-26)
+
+Änderungen seit 4.0.4056.
+
+- Andere Programme, etwa für APRS, benutzen die Funkkanäle von Paxon neben Paxon: ein KISS-Server
+  über TCP und ein AGWPE-Server, eingeschaltet unter „Von anderen Rechnern erreichbar“, nur für
+  diesen Rechner oder für das lokale Netz. Über AGWPE lesen Programme auch den Monitor mit, bauen
+  Verbindungen auf und werden gerufen, unter eigenen Rufzeichen. Ein Passwort kennt keines der
+  beiden Protokolle; „Nur diese Adressen“ nennt die Rechner, die einen Server benutzen dürfen. Über
+  Hostmode-TNCs und FlexNet gehen Verbindungen und UI-Frames mit Text. Noch nicht mit echten
+  Programmen erprobt.
+- Es gibt jetzt ein Handbuch, auf Deutsch und Englisch: <https://paxon.app/handbuch/>
+- Die Baken von PaxNet und die von Verbindung › Bake sind eine Liste, in der jede ein- und
+  ausgeschaltet und geändert wird. Eine Bake kann nach einem Neustart weiterlaufen, und ihr Text
+  kann Uhrzeit, Datum, Version und die erste Zeile einer Datei enthalten. Die Seite „Baken“ der
+  PaxNet-Einstellungen entfällt, ihre Baken werden übernommen.
+- PaxNet auf einem Raspberry Pi oder einem Server ohne Desktop: `paxon-core --setup-paxnet` richtet
+  es mit Fragen ein, `--edit` ändert die Einstellungen und prüft sie dabei, `--check` findet Fehler
+  darin, `--status` zeigt Ports, Nachbarn und Besucher, `--node` öffnet den Prompt, `--list-devices`
+  nennt die seriellen Ports, Modems und Soundkarten. `PAXNET.de.md` führt vom Paket bis zum
+  laufenden Knoten, und die Linux-Pakete haben eine man-Page.
+- Neues Gerät IPKISS: ein TNC4e im Netzwerk, ein Gerät für jeden seiner Funkports, über AXUDP oder
+  AXIP. Noch mit keinem echten TNC erprobt.
+- Soundmodem: „Kalibrieren“ sendet eine Minute lang Mark-, Space- oder Wechselton, bei 9600 Baud
+  auch einen Bitfehlertest, dessen Fehler die Seite „Empfang“ einer anderen Station mit Paxon NT
+  zählt.
+- Einstellungen › Geräte hat einen Knopf, der das Kalibrieren startet und stoppt, anstelle des
+  Kontextmenüs der Liste.
+- Baken und andere UI-Frames, die eine Minute auf einen freien Kanal gewartet haben, werden nicht
+  mehr gesendet (Soundmodem, AATiS, 6PACK, PR430).
+- AXUDP liest auch Datagramme der Version 2; die Liste der gehörten Stationen zeigt den Pegel und
+  die Güte, die sie nennen.
+- Der Monitor und „Verbindung mitlesen“ zeigen die Meldungen von FlexNet-Knoten in Worten, ihre
+  Ziele in Spalten.
+- PaxNet nennt seinen Nachbarn die höchste SSID seiner Einstellungen, auch wenn Paxon sie als
+  eigenes Rufzeichen hat.
+- Ein Systemdienst, dessen Einstellungsdatei sich nicht lesen lässt, endet und lässt die Datei, wie
+  sie ist, statt ohne Geräte weiterzulaufen.
+- Dialoge: Steuerelemente auf gemeinsamen Linien, schmalere Bildlaufleisten, kleinere Pfeile in
+  Kombinationsfeldern, Panels mit einfachem Rahmen und mehr Platz neben dem Text von Knöpfen. Das
+  Fokusrechteck erscheint nur, solange die Tastatur benutzt wird.
+
 ## Paxon NT 4.0.4056 (Build 4056, 2026-12-26)
 
 Änderungen seit 4.0.4055.

@@ -7,6 +7,46 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4057 (Build 4057, 2026-12-26)
+
+Changes since 4.0.4056.
+
+- Other programs, such as those for APRS, use Paxon's radio channels beside Paxon: a KISS server
+  over TCP and an AGWPE server, switched on in Reachable from other computers, for this computer
+  only or for the local network. Over AGWPE programs also read the monitor, connect to stations and
+  are called, under callsigns of their own. Neither protocol has a password; "Only these addresses"
+  names the computers that may use a server. Over hostmode TNCs and FlexNet, connections and UI
+  frames with text work. Not yet tried with real programs.
+- There is a manual now, in English and German: <https://paxon.app/en/manual/>
+- The beacons of PaxNet and the one of Connection › Beacon are one list, where each is switched on
+  and off and changed. A beacon can go on after a new start, and its text can have the time, the
+  date, the version and the first line of a file. The page Beacons of the PaxNet settings is gone,
+  its beacons are taken over.
+- PaxNet on a Raspberry Pi or a server without a desktop: `paxon-core --setup-paxnet` sets it up by
+  questions, `--edit` changes the settings and looks them over, `--check` finds mistakes in them,
+  `--status` shows the ports, neighbours and visitors, `--node` opens the prompt, `--list-devices`
+  names the serial ports, modems and sound cards. `PAXNET.md` leads from the package to the running
+  node, and the Linux packages have a man page.
+- New device IPKISS: a TNC4e on the network, a device for each of its radio ports, over AXUDP or
+  AXIP. Not yet tried with a real TNC.
+- Soundmodem: Calibrate sends mark, space or alternating tones for a minute, at 9600 baud also a bit
+  error test, whose errors the page Reception of another station with Paxon NT counts.
+- Settings › Devices has a button that starts and stops calibrating, in place of the context menu
+  of the list.
+- Beacons and other UI frames that have waited a minute for a free channel are no longer sent
+  (soundmodem, AATiS, 6PACK, PR430).
+- AXUDP also reads datagrams of version 2; the list of stations heard shows the level and quality
+  they carry.
+- The monitor and Follow connection show the messages of FlexNet nodes in words, their
+  destinations in columns.
+- PaxNet tells its neighbours the highest SSID of its settings, also when Paxon has it as a callsign
+  of its own.
+- A system service whose settings file cannot be read ends and leaves the file as it is, instead of
+  running on without devices.
+- Dialogs: controls stand on common lines, narrower scroll bars, smaller arrows in combo boxes,
+  panels with a plain frame, and more room beside the text of buttons. The focus rectangle shows
+  only while the keyboard is used.
+
 ## Paxon NT 4.0.4056 (Build 4056, 2026-12-26)
 
 Changes since 4.0.4055.
