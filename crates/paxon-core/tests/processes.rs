@@ -893,3 +893,53 @@ fn the_prompt_of_paxnet_in_the_terminal() {
     let c = config::Config::load(&file).unwrap();
     assert!(c.devices.iter().all(|d| d.saved_connections.is_empty()));
 }
+
+/// Two cores set up from the command line alone, the one by the questions of `--setup-paxnet`,
+/// the other by its file: `--node` at the one goes through PaxNet to the other.
+#[test]
+fn from_a_terminal_through_paxnet_to_another() {
+    let (pa, pb) = (free_port(), free_port());
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let file = a.path().join("paxon.toml");
+    let answers = format!(
+        "en\ndb0aaa\n0\n0\n1\ndb0bbb\n127.0.0.1\n{pb}\n{pa}\ny\n\n\nHello from A\nn\nl\nlaptop\ny\n"
+    );
+    let (code, said) = asked(&file, &["--setup-paxnet"], &answers.replace("\ny\n", "\nx\n"));
+    assert!(code == Some(1) && !file.exists(), "{said}");
+    let (code, said) = asked(&file, &["--setup-paxnet"], &answers);
+    assert_eq!(code, Some(0), "{said}");
+    assert!(
+        said.contains("access line") && said.contains(&format!("{pa}/udp, 7040/tcp")),
+        "{said}"
+    );
+    let (code, said) = asked(&file, &["--check"], "");
+    assert_eq!(code, Some(0), "{said}");
+    // (another core or test may have the port of the settings)
+    let mut c = config::Config::load(&file).unwrap();
+    c.general.listen.clear();
+    c.save(&file).unwrap();
+
+    let other = b.path().join("paxon.toml");
+    let text = format!(
+        "version = 1\n[[devices]]\ntype = \"axudp\"\nhost = \"127.0.0.1\"\nname = \"A\"\n\
+         remote_port = {pa}\nlocal_port = {pb}\n[[devices]]\ntype = \"node\"\n\
+         call = \"DB0BBB\"\ngreeting = \"Hello from B\"\nlinks = [\"0 DB0AAA\"]\n"
+    );
+    std::fs::write(&other, text).unwrap();
+    let (_a, _b) = (Core::start(file.clone()), Core::start(other));
+    let until = Instant::now() + WAIT;
+    let up = || asked(&file, &["--status"], "").1.contains("flexnet  up");
+    while !up() {
+        assert!(Instant::now() < until, "no neighbours: {}", asked(&file, &["--status"], "").1);
+        thread::sleep(Duration::from_millis(200));
+    }
+    let (code, said) = asked(&file, &["--node", "DL1ABC"], "c db0bbb\n");
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("Hello from A") && said.contains("Hello from B"), "{said}");
+
+    // the settings are not changed under a core that runs
+    for command in ["--setup-paxnet", "--edit"] {
+        let (code, said) = asked(&file, &[command], "");
+        assert!(code == Some(1) && said.contains("end it first"), "{said}");
+    }
+}

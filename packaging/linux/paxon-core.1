@@ -1,0 +1,116 @@
+.\" Made of the text of paxon-core --help (crates/paxon-core/src/cli.rs):
+.\" PAXON_BLESS=1 cargo test -p paxon-core the_man_page
+.TH PAXON\-CORE 1 "" "Paxon NT"
+.SH NAME
+paxon\-core \- packet radio without windows, the core of Paxon NT with the node PaxNet
+.SH SYNOPSIS
+.B paxon\-core
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+Without an option that asks for something else, it runs the core.
+.SS Run it
+.TP
+.B \-\-config FILE
+the settings file, instead of the user's
+.TP
+.B \-\-listen ADDRESS
+listen there for windows (port 7040 unless named)
+.TP
+.B \-\-foreground
+the log on the console too
+.SS As a service
+.TP
+.B \-\-install\-service
+set it up and start it
+.TP
+.B \-\-uninstall\-service
+stop and remove it
+.TP
+.B \-\-service\-status
+whether it is set up and runs
+.TP
+.B \-\-system | \-\-user
+for the computer or for the user
+.TP
+.B \-\-config FILE, \-\-listen ADDRESS
+.TP
+.B \-\-take\-data FILE
+the system service takes over the data of these settings
+.SS PaxNet, the node, and the settings
+.TP
+.B \-\-setup\-paxnet
+set PaxNet up by questions, with its service
+.TP
+.B \-\-edit
+the settings in an editor (EDITOR); they are looked over
+.br
+before they are taken, and the service starts anew
+.br
+both: the system service's, \-\-user: the user's
+.TP
+.B \-\-check
+look the settings over; changes and starts nothing
+.TP
+.B \-\-list\-devices
+serial ports, modems and sound cards as the settings name them
+.SS A core that runs (without \-\-config or \-\-system: the user's, else the system service's)
+.TP
+.B \-\-status
+how it does, its ports and PaxNet; \-\-json for programs
+.br
+exit code 1: something does not work, 2: no core runs
+.TP
+.B \-\-node CALL
+the prompt of PaxNet as its sysop, connected as CALL;
+.br
+Quit or the end of the input (Ctrl+D) ends it
+.SS Clients on other computers
+.TP
+.B \-\-add\-client NAME
+a key for a client; \-\-qr: its access line as a QR code too
+.TP
+.B \-\-remove\-client NAME
+take its key back
+.TP
+.B \-\-clients
+list the clients
+.TP
+.B \-\-relay URL|off
+the relay the core is reached through
+.SS Backup
+.TP
+.B \-\-backup FILE
+\-\-with\-texts: the text of the channels too
+.br
+\-\-with\-keys: the passwords and keys too, encrypted
+.TP
+.B \-\-restore FILE
+\-\-with\-keys: the keys for other computers too
+.TP
+.B \-\-diagnosis FILE
+a file for a problem report
+.PP
+These read and change the user's settings, those of the system service with
+\-\-system, or the file of \-\-config FILE.
+.TP
+.B \-\-install\-update VERSION
+install this release over the Linux packages (as root);
+.br
+latest: the newest
+.TP
+.B \-\-version, \-\-help
+.PP
+The guide for PaxNet on a computer without a desktop is PAXNET.md
+(/usr/share/doc/paxon\-core/ on Linux).
+.SH FILES
+.TP
+.I /var/lib/paxon/paxon.toml
+the settings of the system service
+.TP
+.I ~/.config/paxon/paxon.toml
+those of the user
+.TP
+.I /usr/share/doc/paxon\-core/PAXNET.md
+the guide for PaxNet, with every key of the settings file
+.SH SEE ALSO
+https://paxon.app/

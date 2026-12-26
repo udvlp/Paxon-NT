@@ -28,7 +28,12 @@ pub(super) fn find(settings: &Path, or_service: bool) -> Result<(PathBuf, CoreIn
     };
     Err(match asked.iter().find(|s| hidden(s)) {
         Some(s) => format!("you have no right to ask the core of {}: {WHO_MAY}", s.display()),
-        None => format!("no core runs for {}", settings.display()),
+        None => {
+            // (without settings of the user the service's are meant)
+            let services = or_service && !settings.exists() && service::installed(Scope::System);
+            let meant = if services { service.as_path() } else { settings };
+            format!("no core runs for {}", meant.display())
+        }
     })
 }
 

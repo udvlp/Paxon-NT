@@ -12,21 +12,44 @@ const BY_ID: &str = "/dev/serial/by-id";
 
 /// Prints them.
 pub(super) fn run() {
-    let h = Devices.hardware();
-    let serial = names(Path::new(BY_ID), &h.serial_ports);
-    let plain = |v: Vec<String>| v.into_iter().map(|n| (n, None)).collect::<Vec<Entry>>();
+    let f = Found::here();
     let groups = [
-        ("serial ports (kiss, sixpack, srp, pr430, ptt_port)", "port", serial),
-        ("AATiS modems (aatis)", "port", plain(h.modems)),
-        ("sound cards, recording (soundmodem)", "input", plain(h.sound_inputs)),
-        ("sound cards, playing (soundmodem)", "output", plain(h.sound_outputs)),
-        ("CM108 for the PTT (soundmodem)", "ptt_port", plain(devices::ptt::list_cm108())),
+        ("serial ports (kiss, sixpack, srp, pr430, ptt_port)", "port", f.serial),
+        ("AATiS modems (aatis)", "port", f.modems),
+        ("sound cards, recording (soundmodem)", "input", f.inputs),
+        ("sound cards, playing (soundmodem)", "output", f.outputs),
+        ("CM108 for the PTT (soundmodem)", "ptt_port", f.cm108),
     ];
     print!("{}", text(&groups));
 }
 
-/// A name and what else is to be said about it.
-type Entry = (String, Option<String>);
+/// A name as the settings have it and what else is to be said about it.
+pub(super) type Entry = (String, Option<String>);
+
+/// What there is.
+#[derive(Default)]
+pub(super) struct Found {
+    pub serial: Vec<Entry>,
+    pub modems: Vec<Entry>,
+    pub inputs: Vec<Entry>,
+    pub outputs: Vec<Entry>,
+    pub cm108: Vec<Entry>,
+}
+
+impl Found {
+    /// Looks through this computer.
+    pub fn here() -> Found {
+        let h = Devices.hardware();
+        let plain = |v: Vec<String>| v.into_iter().map(|n| (n, None)).collect::<Vec<Entry>>();
+        Found {
+            serial: names(Path::new(BY_ID), &h.serial_ports),
+            modems: plain(h.modems),
+            inputs: plain(h.sound_inputs),
+            outputs: plain(h.sound_outputs),
+            cm108: plain(devices::ptt::list_cm108()),
+        }
+    }
+}
 
 /// The serial ports `ports`, those of the folder `by_id` with their names there, which stay
 /// the same whatever is plugged in.

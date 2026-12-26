@@ -32,7 +32,18 @@ The package makes the account `paxon` with the folder `/var/lib/paxon` and switc
 
 ## 2. Write the settings
 
-The service reads `/var/lib/paxon/paxon.toml`. Start from the example that is nearest to what
+The short way asks for everything in the terminal: callsign, ports, neighbours, greeting, sysop,
+and the access for a window on another computer.
+
+```
+sudo paxon-core --setup-paxnet
+```
+
+It writes the file, switches the service on and shows how it does; go on with
+[step 5](#5-test) then. Called again, it proposes what is set, and leaves alone what it does not
+ask for.
+
+The other way is to write the file yourself. The service reads `/var/lib/paxon/paxon.toml`. Start from the example that is nearest to what
 you want; they are in `/usr/share/doc/paxon-core/examples`
 ([packaging/examples](packaging/examples) in the source):
 
@@ -137,14 +148,18 @@ Members of the group `paxon` need no `sudo` for these two.
 
 ## 6. Change something later
 
-Edit the file, check it, restart the service:
-
 ```
-sudo nano /var/lib/paxon/paxon.toml
-sudo paxon-core --check --system && sudo systemctl restart paxon-core
+sudo paxon-core --edit
 ```
 
-Always check first: at the restart the core writes the file anew, and a mistyped key is gone then.
+opens a copy of the file in your editor (`editor`, `nano`, or the one `EDITOR` names) and looks it
+over as `--check` does. Only when nothing is wrong, or you say so, it takes the place of the file and
+the service starts anew with it. `sudo paxon-core --setup-paxnet` asks the questions of step 2 again.
+
+A script writes the file itself, checks it and restarts the service:
+`sudo paxon-core --check --system && sudo systemctl restart paxon-core`. Always check first: at the
+restart the core writes the file anew, and a mistyped key is gone then.
+
 PaxNet keeps its connections over a restart of up to 15 minutes.
 
 Most settings of PaxNet change without a restart at its prompt: `sudo paxon-core --node DL1ABC`, `H`
@@ -185,8 +200,14 @@ sudo systemctl start paxon-core
 ```
 
 An update is the new package, installed as in step 1, or
-`sudo paxon-core --install-update <version>`, which downloads and checks it. The service restarts
-by itself.
+
+```
+sudo paxon-core --install-update latest
+```
+
+which asks GitHub for the newest release, downloads its packages, checks them and installs them if
+they are newer. A version in place of `latest` takes that one. The service restarts by itself.
+Nothing is updated without being asked.
 
 ## 9. Keys of the settings file
 
@@ -367,7 +388,7 @@ and every port that does not work. A port's error is written once, not at every 
 
 | What you see | What it is |
 |---|---|
-| `the core does not start without its settings` | the file cannot be read; the line is named above. Mend it: the service tries again every 5 to 30 seconds and then starts by itself |
+| `the core does not start without its settings` | the file cannot be read; the line is named above. Mend it with `sudo paxon-core --edit`: the service tries again every 5 to 30 seconds and then starts by itself |
 | `Permission denied` for `paxon.toml` | `sudo chown paxon:paxon /var/lib/paxon/paxon.toml` |
 | `settings: ... no setting of this name` | a mistyped key; what it was to set has its default |
 | `settings: ... cannot be read and is left out` | a line of PaxNet with a mistake in it; the others work |

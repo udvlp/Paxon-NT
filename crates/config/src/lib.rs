@@ -244,6 +244,13 @@ impl Config {
         Ok(())
     }
 
+    /// Writes `text`, a settings file somebody has written by hand, to `path` as it is, as
+    /// [`Config::save_core`] writes the file (atomically, with the rights and the owner of the
+    /// old one or of the folder).
+    pub fn write_text(path: &Path, text: &str) -> Result<(), Error> {
+        store::write_if_changed(path, text).map(|_| ())
+    }
+
     /// Writes the window's files next to the settings file `path`: its settings
     /// ([`client_path`], [`Config::client_toml`]) and its run state ([`client_state_path`],
     /// [`Config::client_state_toml`]), the state first. A window on a core in its own process

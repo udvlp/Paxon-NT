@@ -382,6 +382,8 @@ paxon-core --uninstall-service | --service-status [--system|--user]
 paxon-core --check [--system|--config <paxon.toml>]
 paxon-core --status [--json] | --node <call> [--system|--config <paxon.toml>]
 paxon-core --list-devices
+paxon-core --setup-paxnet | --edit [--user|--config <paxon.toml>]
+sudo paxon-core --install-update <version>|latest
 ```
 
 `--status` shows how the core that runs does: its ports, and PaxNet with its neighbours,
@@ -390,6 +392,13 @@ core runs). `--node` opens the prompt of PaxNet in the terminal, connected as `<
 rights of its sysop. Both take the user's core or, if none runs, that of the system service, and
 start none. `--list-devices` prints the serial ports, AATiS modems and sound cards as the settings
 name them.
+
+`--setup-paxnet` sets PaxNet up by questions in the terminal (in German or English), with its service.
+`--edit` opens a copy of the settings in an editor and takes it only once it has been looked over as
+`--check` does. Both are about the system service's settings (on macOS the user's) unless `--user` or
+`--config` names others, and start the service anew with them. `--install-update` installs a release
+over the Linux packages; `latest` asks GitHub for the newest one. The packages have a man page,
+`man paxon-core`.
 
 `--check` looks the settings over without starting or changing anything: mistyped keys, lines of
 PaxNet that cannot be read, ports that do not exist, and the ports with their numbers and names

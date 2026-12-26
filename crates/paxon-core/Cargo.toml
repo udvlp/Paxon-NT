@@ -20,6 +20,7 @@ config.workspace = true
 paxcore.workspace = true
 paxtypes.workspace = true
 devices.workspace = true
+tempname.workspace = true
 proto.workspace = true
 jiff.workspace = true
 dirs.workspace = true

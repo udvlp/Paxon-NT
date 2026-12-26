@@ -248,11 +248,15 @@ pub fn apply_request(file: &Path) -> Result<(), String> {
     install_newer(&take_request(file)?)
 }
 
+/// The version `paxon-core --install-update` takes for the newest release.
+const LATEST: &str = "latest";
+
 /// `paxon-core --install-update VERSION`, run as root by the window of the Linux packages
-/// (the module `packages`): installs that release over the packages this program is of.
+/// (the module `packages`) or by hand: installs that release over the packages this program is
+/// of. `latest` is the newest one, which GitHub names; it may be the one installed.
 pub fn install_asked(version: &str) -> Result<(), String> {
-    if !proto::upgrade::is_version(version) {
-        return Err(format!("{version:?} is no version"));
+    if version != LATEST && !proto::upgrade::is_version(version) {
+        return Err(format!("{version:?} is no version ({LATEST}: the newest)"));
     }
     let packaged = std::env::current_exe().is_ok_and(|e| is_program(&e, LINUX_PROGRAM));
     if !cfg!(target_os = "linux") || !packaged {
@@ -263,7 +267,17 @@ pub fn install_asked(version: &str) -> Result<(), String> {
     if unsafe { libc::geteuid() } != 0 {
         return Err("--install-update needs administrator rights".into());
     }
-    install_newer(version)
+    if version != LATEST {
+        return install_newer(version);
+    }
+    let tag = update::fetch_latest().map_err(|e| format!("the newest release: {e}"))?;
+    match update::newer(&tag, env!("CARGO_PKG_VERSION")) {
+        Some(version) => install_newer(&version),
+        None => {
+            println!("Paxon NT {} is the newest release", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+    }
 }
 
 /// Installs the release `version` if it is newer than this program.

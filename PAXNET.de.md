@@ -32,7 +32,18 @@ Das Paket legt das Konto `paxon` mit dem Ordner `/var/lib/paxon` an und schaltet
 
 ## 2. Einstellungen schreiben
 
-Der Dienst liest `/var/lib/paxon/paxon.toml`. Fang mit dem Beispiel an, das deinem Vorhaben am
+Der kurze Weg fragt im Terminal alles ab: Rufzeichen, Ports, Nachbarn, Begrüßung, Sysop und den
+Zugang für ein Fenster auf einem anderen Rechner.
+
+```
+sudo paxon-core --setup-paxnet
+```
+
+Er schreibt die Datei, schaltet den Dienst ein und zeigt, wie es ihm geht; weiter geht es dann mit
+[Schritt 5](#5-testen). Noch einmal aufgerufen, schlägt er vor, was eingestellt ist, und lässt in
+Ruhe, wonach er nicht fragt.
+
+Der andere Weg ist, die Datei selbst zu schreiben. Der Dienst liest `/var/lib/paxon/paxon.toml`. Fang mit dem Beispiel an, das deinem Vorhaben am
 nächsten kommt; sie liegen in `/usr/share/doc/paxon-core/examples`
 ([packaging/examples](packaging/examples) im Quelltext):
 
@@ -139,15 +150,20 @@ Wer in der Gruppe `paxon` ist, braucht für diese beiden Befehle kein `sudo`.
 
 ## 6. Später etwas ändern
 
-Datei bearbeiten, prüfen, Dienst neu starten:
-
 ```
-sudo nano /var/lib/paxon/paxon.toml
-sudo paxon-core --check --system && sudo systemctl restart paxon-core
+sudo paxon-core --edit
 ```
 
-Prüf immer zuerst: Beim Neustart schreibt der Core die Datei neu, und ein vertippter Schlüssel ist
-dann weg. PaxNet behält seine Verbindungen über einen Neustart von bis zu 15 Minuten.
+öffnet eine Kopie der Datei in deinem Editor (`editor`, `nano` oder dem, den `EDITOR` nennt) und
+prüft sie wie `--check`. Erst wenn alles stimmt oder du es so willst, ersetzt sie die Datei, und der
+Dienst startet damit neu. `sudo paxon-core --setup-paxnet` stellt noch einmal die Fragen aus
+Schritt 2.
+
+Ein Skript schreibt die Datei selbst, prüft sie und startet den Dienst neu:
+`sudo paxon-core --check --system && sudo systemctl restart paxon-core`. Prüf immer zuerst: Beim
+Neustart schreibt der Core die Datei neu, und ein vertippter Schlüssel ist dann weg.
+
+PaxNet behält seine Verbindungen über einen Neustart von bis zu 15 Minuten.
 
 Die meisten Einstellungen von PaxNet änderst du ohne Neustart an seinem Prompt:
 `sudo paxon-core --node DL1ABC`, `H` nennt die Befehle des Sysops. Sie gelten sofort und bleiben. Die
@@ -189,8 +205,14 @@ sudo systemctl start paxon-core
 ```
 
 Ein Update ist das neue Paket, installiert wie in Schritt 1, oder
-`sudo paxon-core --install-update <version>`, das es herunterlädt und prüft. Der Dienst startet dabei
-von selbst neu.
+
+```
+sudo paxon-core --install-update latest
+```
+
+Das fragt GitHub nach dem neuesten Release, lädt dessen Pakete herunter, prüft sie und installiert
+sie, wenn sie neuer sind. Mit einer Version statt `latest` nimmt es diese. Der Dienst startet dabei
+von selbst neu. Ohne Aufforderung wird nichts aktualisiert.
 
 ## 9. Schlüssel der Einstellungsdatei
 
@@ -372,7 +394,7 @@ Versuch.
 
 | Was du siehst | Was es ist |
 |---|---|
-| `the core does not start without its settings` | die Datei lässt sich nicht lesen; die Zeile steht darüber. Berichtige sie: Der Dienst versucht es alle 5 bis 30 Sekunden wieder und startet dann von selbst |
+| `the core does not start without its settings` | die Datei lässt sich nicht lesen; die Zeile steht darüber. Berichtige sie mit `sudo paxon-core --edit`: Der Dienst versucht es alle 5 bis 30 Sekunden wieder und startet dann von selbst |
 | `Permission denied` bei `paxon.toml` | `sudo chown paxon:paxon /var/lib/paxon/paxon.toml` |
 | `settings: ... no setting of this name` | ein vertippter Schlüssel; was er setzen sollte, hat die Vorgabe |
 | `settings: ... cannot be read and is left out` | eine Zeile von PaxNet mit einem Fehler darin; die anderen gelten |

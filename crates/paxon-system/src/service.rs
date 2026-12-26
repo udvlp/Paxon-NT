@@ -529,6 +529,66 @@ pub fn active(scope: Scope) -> bool {
     runs
 }
 
+/// Whether this program may change the service of `scope` and its settings: the system's takes
+/// administrator rights. `command` is what was asked for, named in the message.
+pub fn may_change(scope: Scope, command: &str) -> Result<(), String> {
+    if scope == Scope::User {
+        return Ok(());
+    }
+    #[cfg(windows)]
+    let may = {
+        let _ = command;
+        windows::may_change()
+    };
+    #[cfg(unix)]
+    // SAFETY: no arguments, no state
+    let may = match unsafe { libc::geteuid() } {
+        0 => Ok(()),
+        _ => Err(format!("the system service needs root: sudo paxon-core {command}")),
+    };
+    #[cfg(not(any(windows, unix)))]
+    let may = {
+        let _ = command;
+        Ok(())
+    };
+    may
+}
+
+/// Stops the service of `scope` for a change of its settings, if it runs or tries to again and
+/// again (its settings unusable): whether it did. [`start`] it afterwards. On macOS it runs on
+/// until then. Not for the user's task on Windows: false.
+pub fn stop(scope: Scope) -> Result<bool, String> {
+    #[cfg(windows)]
+    let ran = windows::stop(scope);
+    #[cfg(target_os = "linux")]
+    let ran = systemd::stop(scope);
+    #[cfg(target_os = "macos")]
+    let ran = Ok(launchd::runs(scope));
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let ran = {
+        let _ = scope;
+        Ok(false)
+    };
+    ran
+}
+
+/// Starts the service of `scope`, which is set up, with its settings as they are now, and
+/// waits until it runs (not on macOS).
+pub fn start(scope: Scope) -> Result<(), String> {
+    #[cfg(windows)]
+    let started = windows::start(scope);
+    #[cfg(target_os = "linux")]
+    let started = systemd::start(scope);
+    #[cfg(target_os = "macos")]
+    let started = launchd::start(scope);
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    let started = {
+        let _ = scope;
+        Err("no service manager known here".into())
+    };
+    started
+}
+
 /// Restarts the core with the process ID `pid` if it is that of the user's service (Linux),
 /// with the program installed now; whether it was and runs again. Ended by a client instead, it
 /// would stay away until the next login: systemd starts only a failed one again.

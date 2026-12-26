@@ -144,6 +144,15 @@ pub(super) fn run(settings: &Path, or_service: bool, json: bool) -> u8 {
     }
 }
 
+/// Prints how the core of `settings` does, which has just been started.
+pub(super) fn wait_and_print(settings: &Path) {
+    let until = Instant::now() + ANSWER;
+    while paxon_link::lock::running(settings).is_none() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    run(settings, false, false);
+}
+
 fn to_json(value: &impl Serialize) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }

@@ -242,6 +242,16 @@ jobs:
           $failed = $LASTEXITCODE
           Get-WinEvent -LogName Application -MaxEvents 50 |
             Where-Object ProviderName -eq 'PaxonCore' | Format-Table TimeCreated, Id, Message -Wrap
+          # PaxNet by the questions, then a change in an "editor": the service starts anew
+          $answers = 'en', 'db0new', '', '', '1', 'db0abc', '127.0.0.1', '', '', 'y', '', '', '', 'n', 'n', 'y'
+          $answers | & "$dir\paxon-core.exe" --setup-paxnet
+          if ($LASTEXITCODE) { $failed = 1 }
+          Set-Content "$env:RUNNER_TEMP\editor.cmd" '@echo # edited>> %1'
+          $env:EDITOR = "$env:RUNNER_TEMP\editor.cmd"
+          & "$dir\paxon-core.exe" --edit
+          if ($LASTEXITCODE) { $failed = 1 }
+          $status = & "$dir\paxon-core.exe" --status --system --json | ConvertFrom-Json
+          if (-not $status.ok -or $status.paxnet.call -ne 'DB0NEW') { $status; $failed = 1 }
           & "$dir\paxon-core.exe" --uninstall-service --system
           if ($LASTEXITCODE -or $failed) { exit 1 }
           if (Get-Service PaxonCore -ErrorAction SilentlyContinue) { throw 'still there' }
@@ -278,6 +288,15 @@ jobs:
           test "$(sudo cat $settings)" = '[[devices]' || failed=1
           sudo install -o paxon -g paxon -m 640 "$RUNNER_TEMP/paxnet.toml" $settings
           timeout 60 sh -c 'until systemctl is-active --quiet paxon-core; do sleep 1; done' || failed=1
+          # changed in an "editor", which the service starts anew with
+          printf '#!/bin/sh\nsed -i s/DB0XYZ/DB0EDT/ "$1"\n' > "$RUNNER_TEMP/editor"
+          chmod +x "$RUNNER_TEMP/editor"
+          sudo env EDITOR="$RUNNER_TEMP/editor" /usr/local/bin/paxon-core --edit || failed=1
+          sudo /usr/local/bin/paxon-core --status | grep -F 'PaxNet: DB0EDT' || failed=1
+          # and by the questions: the language, another call, Enter to the rest
+          printf 'en,db0new,,,,,,,,,,,,' | tr , '\n' | sudo /usr/local/bin/paxon-core --setup-paxnet || failed=1
+          sudo /usr/local/bin/paxon-core --status | grep -F 'PaxNet: DB0NEW' || failed=1
+          test "$(sudo stat -c %U:%G $settings)" = paxon:paxon || failed=1
           sudo journalctl -u paxon-core --no-pager | tail -40
           sudo rm $settings
           sudo /usr/local/bin/paxon-core --uninstall-service --system
@@ -296,6 +315,15 @@ jobs:
           /usr/bin/log show --last 5m --predicate 'process == "paxon-core"' --style compact | tail -20
           target/release/paxon-core --uninstall-service --user
           test ! -e ~/Library/LaunchAgents/app.paxon.core.plist
+          # PaxNet by the questions, then a change in an "editor": the service starts anew
+          printf 'en,db0new,,,1,db0abc,127.0.0.1,,,y,,,,n,n,y,' | tr , '\n' | target/release/paxon-core --setup-paxnet || failed=1
+          printf '#!/bin/sh\nsed -i "" s/DB0NEW/DB0EDT/ "$1"\n' > "$RUNNER_TEMP/editor"
+          chmod +x "$RUNNER_TEMP/editor"
+          EDITOR="$RUNNER_TEMP/editor" target/release/paxon-core --edit || failed=1
+          timeout=30; until target/release/paxon-core --status --user | grep -F 'PaxNet: DB0EDT'; do
+            sleep 1; timeout=$((timeout - 1)); test $timeout -gt 0 || { failed=1; break; }
+          done
+          target/release/paxon-core --uninstall-service --user
           test -z "$failed"
 
   compare:

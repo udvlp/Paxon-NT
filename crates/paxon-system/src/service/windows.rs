@@ -443,14 +443,8 @@ fn install(setup: &Setup) -> Result<String, String> {
     }
     // (the files take the folder's rights)
     let taken = super::take_data(None)?;
-    // SAFETY: an open service, no arguments
-    if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
-        let e = last_error();
-        if !is(&e, ERROR_SERVICE_ALREADY_RUNNING) {
-            return Err(format!("the service was set up but did not start: {e}"));
-        }
-    }
-    let state = wait_for(&service, SERVICE_RUNNING, Duration::from_secs(30))?;
+    let state = start_and_wait(&service)
+        .map_err(|e| format!("the service was set up but did not start: {e}"))?;
     let log = data.join(paxon_base::log::CORE_FILE);
     if state == SERVICE_RUNNING {
         Ok(format!(
@@ -625,11 +619,20 @@ fn system_tool(name: &str) -> String {
     format!(r"{root}\System32\{name}")
 }
 
-fn uninstall() -> Result<String, String> {
-    let scm = manager(SC_MANAGER_CONNECT)?;
-    let Some(service) = open(&scm, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE)? else {
-        return Ok(format!("no service {WINDOWS_NAME}"));
-    };
+/// Starts the service and waits for it; its state then.
+fn start_and_wait(service: &Handle) -> Result<u32, String> {
+    // SAFETY: an open service, no arguments
+    if unsafe { StartServiceW(service.0, 0, std::ptr::null()) } == 0 {
+        let e = last_error();
+        if !is(&e, ERROR_SERVICE_ALREADY_RUNNING) {
+            return Err(e.to_string());
+        }
+    }
+    wait_for(service, SERVICE_RUNNING, Duration::from_secs(30))
+}
+
+/// Stops the service and waits for its end; its state then.
+fn stop_and_wait(service: &Handle) -> Result<u32, String> {
     // SAFETY: an all-integer struct
     let mut s: SERVICE_STATUS = unsafe { std::mem::zeroed() };
     // SAFETY: an open service and a live status
@@ -639,8 +642,52 @@ fn uninstall() -> Result<String, String> {
             return Err(format!("{WINDOWS_NAME} does not stop: {e}"));
         }
     }
-    let wait = Duration::from_secs(u64::from(STOP_SECS) + 5);
-    let state = wait_for(&service, SERVICE_STOPPED, wait)?;
+    wait_for(service, SERVICE_STOPPED, Duration::from_secs(u64::from(STOP_SECS) + 5))
+}
+
+/// Whether this program has the rights to change the service.
+pub fn may_change() -> Result<(), String> {
+    manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE).map(|_| ())
+}
+
+/// Stops the system service if it runs; whether it did.
+pub fn stop(scope: Scope) -> Result<bool, String> {
+    if scope == Scope::User {
+        return Ok(false);
+    }
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let Some(service) = open(&scm, SERVICE_STOP | SERVICE_QUERY_STATUS)? else {
+        return Ok(false);
+    };
+    if query(&service)?.dwCurrentState == SERVICE_STOPPED {
+        return Ok(false);
+    }
+    match stop_and_wait(&service)? {
+        SERVICE_STOPPED => Ok(true),
+        state => Err(format!("{WINDOWS_NAME} does not stop: it is still {}", state_word(state))),
+    }
+}
+
+/// Starts the system service or the user's task.
+pub fn start(scope: Scope) -> Result<(), String> {
+    if scope == Scope::User {
+        return run_task();
+    }
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let service = open(&scm, SERVICE_START | SERVICE_QUERY_STATUS)?
+        .ok_or_else(|| format!("no service {WINDOWS_NAME}"))?;
+    match start_and_wait(&service)? {
+        SERVICE_RUNNING => Ok(()),
+        state => Err(format!("{WINDOWS_NAME} is {}", state_word(state))),
+    }
+}
+
+fn uninstall() -> Result<String, String> {
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let Some(service) = open(&scm, SERVICE_STOP | SERVICE_QUERY_STATUS | DELETE)? else {
+        return Ok(format!("no service {WINDOWS_NAME}"));
+    };
+    let state = stop_and_wait(&service)?;
     // SAFETY: an open service
     if unsafe { DeleteService(service.0) } == 0 {
         return Err(format!("{WINDOWS_NAME}: {}", last_error()));
