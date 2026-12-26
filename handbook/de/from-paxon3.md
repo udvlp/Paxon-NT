@@ -33,7 +33,7 @@ Stationsdatenbank ist dann nicht dabei. Exportiere mit `regedit` den Schlüssel
 
 | In Paxon 3 | In Paxon NT |
 |---|---|
-| nur Windows | Windows, macOS und Linux |
+| nur Windows | Linux, macOS und Windows |
 | Soundkarte nur mit einem Zusatzprogramm | [Soundkarte als Modem](page:soundmodem) eingebaut |
 | Einstellungen in der Registry | Dateien in einem Ordner, siehe [Sicherung und Umzug](page:backup) |
 | eine Schrift in festen Größen | glatte Schrift von 75 bis 300 %, die alte gibt es weiter |

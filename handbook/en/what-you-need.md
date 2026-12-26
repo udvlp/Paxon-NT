@@ -16,8 +16,8 @@ going on on the frequency, even if you never transmit.
 
 ## The computer {#computer}
 
-An ordinary PC or Mac will do, and so will a Raspberry Pi. Paxon runs on Windows from Windows 7, on macOS from version
-11 and on Linux. The computer does not have to be fast.
+An ordinary PC or Mac will do, and so will a Raspberry Pi. Paxon runs on Linux, on macOS from version 11 and
+on Windows from Windows 7. The computer does not have to be fast.
 
 ## The link to the radio {#device}
 

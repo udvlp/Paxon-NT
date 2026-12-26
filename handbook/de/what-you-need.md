@@ -16,8 +16,8 @@ selbst wenn du nie sendest.
 
 ## Der Rechner {#computer}
 
-Ein gewöhnlicher PC oder Mac genügt, auch ein Raspberry Pi. Paxon läuft unter Windows ab Windows 7, unter macOS ab
-Version 11 und unter Linux. Schnell sein muss der Rechner nicht.
+Ein gewöhnlicher PC oder Mac genügt, auch ein Raspberry Pi. Paxon läuft unter Linux, unter macOS ab Version 11
+und unter Windows ab Windows 7. Schnell sein muss der Rechner nicht.
 
 ## Der Anschluss {#device}
 

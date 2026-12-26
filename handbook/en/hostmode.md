@@ -22,6 +22,8 @@ If you have the choice, take KISS. »The Firmware« can do both.
 | SCS PTC-II, PTC-IIpro, PTC-IIe, PTC-IIusb | With the PTC-II, Pactor is a radio channel in Paxon too. |
 | SCS Tracker and DSP TNC | a serial port on the USB cable |
 
+These are examples from what the makers say; not every one of them has been tried with Paxon NT.
+
 Not suitable are TNCs whose host mode is one of the maker's own: those by Kantronics (KPC-3, KAM) and the PK-232 by AEA. Take
 [KISS](page:kiss) for them.
 

@@ -10,6 +10,8 @@ routers at home do not let that through. Take it only if the remote station cann
 | JNOS | |
 | `ax25ipd` on Linux | can do AXUDP too |
 
+These are examples from the descriptions of the programs; not every one of them has been tried with Paxon NT.
+
 ## What you need {#needs}
 
 - the address of the remote station; it needs yours,
@@ -28,8 +30,8 @@ AXIP goes past the ordinary network of the operating system. Paxon needs a speci
 
 | System | What to do |
 |---|---|
-| Windows | Start Paxon with the right mouse button through »Run as administrator«. |
 | Linux | Give `paxon-core` the right, with the command below. |
+| Windows | Start Paxon with the right mouse button through »Run as administrator«. |
 | macOS | It needs root rights, which Paxon does not have there. Take AXUDP. |
 
 On Windows the firewall has to let the packets in as well. Enter in a command prompt as administrator, with the address of your

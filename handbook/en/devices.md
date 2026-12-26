@@ -49,9 +49,9 @@ one.
 
 | System | Example |
 |---|---|
+| Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
 | Windows | `COM3` |
 | macOS | `/dev/cu.usbserial-1420` |
-| Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
 
 On Linux an ordinary user often may not open them. This command allows it on Debian, Ubuntu and Fedora; log in again
 afterwards:

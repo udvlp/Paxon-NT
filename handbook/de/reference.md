@@ -74,9 +74,9 @@ Paxon hält alles, was du einstellst, in einem Ordner:
 
 | System | Ordner |
 |---|---|
+| Linux | `~/.config/paxon` |
 | Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
-| Linux | `~/.config/paxon` |
 
 | Datei oder Ordner darin | Inhalt |
 |---|---|

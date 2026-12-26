@@ -20,7 +20,7 @@ Windows noch geht, musst du ausprobieren.
 
 ## Was du brauchst {#needs}
 
-- Windows. Unter macOS und Linux gibt es das Gerät nicht.
+- Windows. Unter Linux und macOS gibt es das Gerät nicht.
 - FlexNet32, installiert und mit mindestens einem Kanal eingerichtet. Es ist kein Teil von Paxon.
 
 ## Anlegen in Paxon {#setup}

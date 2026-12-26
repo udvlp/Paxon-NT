@@ -16,8 +16,8 @@
 				},
 				{
 					"id": "install",
-					"de": { "title": "Installieren", "slug": "installieren", "description": "Paxon NT unter Windows, macOS und Linux installieren." },
-					"en": { "title": "Installing", "slug": "installing", "description": "Install Paxon NT on Windows, macOS and Linux." }
+					"de": { "title": "Installieren", "slug": "installieren", "description": "Paxon NT unter Linux, macOS und Windows installieren." },
+					"en": { "title": "Installing", "slug": "installing", "description": "Install Paxon NT on Linux, macOS and Windows." }
 				},
 				{
 					"id": "first-start",

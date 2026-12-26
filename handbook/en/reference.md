@@ -74,9 +74,9 @@ Paxon keeps everything you set in one folder:
 
 | System | Folder |
 |---|---|
+| Linux | `~/.config/paxon` |
 | Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
-| Linux | `~/.config/paxon` |
 
 | File or folder in it | Contents |
 |---|---|

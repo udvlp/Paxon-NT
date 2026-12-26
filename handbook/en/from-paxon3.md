@@ -31,7 +31,7 @@ on the new computer in a terminal with `paxon --import-reg paxon3.reg`. On Windo
 
 | In Paxon 3 | In Paxon NT |
 |---|---|
-| Windows only | Windows, macOS and Linux |
+| Windows only | Linux, macOS and Windows |
 | sound card only with an extra program | [Sound card as a modem](page:soundmodem) built in |
 | settings in the registry | files in a folder, see [Backup and moving](page:backup) |
 | one font in fixed sizes | a smooth font from 75 to 300 %, the old one is still there |

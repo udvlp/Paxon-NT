@@ -10,6 +10,8 @@ Hause lassen das nicht durch. Nimm es nur, wenn die Gegenstation kein [AXUDP](pa
 | JNOS | |
 | `ax25ipd` unter Linux | kann auch AXUDP |
 
+Das sind Beispiele nach den Beschreibungen der Programme; nicht jedes davon ist mit Paxon NT erprobt.
+
 ## Was du brauchst {#needs}
 
 - die Adresse der Gegenstation; sie braucht deine,
@@ -28,8 +30,8 @@ AXIP geht am gewöhnlichen Netzwerk des Betriebssystems vorbei. Dafür braucht P
 
 | System | Was zu tun ist |
 |---|---|
-| Windows | Starte Paxon mit der rechten Maustaste über »Als Administrator ausführen«. |
 | Linux | Gib `paxon-core` das Recht, mit dem Befehl unten. |
+| Windows | Starte Paxon mit der rechten Maustaste über »Als Administrator ausführen«. |
 | macOS | Es braucht root-Rechte, die Paxon dort nicht hat. Nimm AXUDP. |
 
 Unter Windows muss außerdem die Firewall die Pakete hereinlassen. Gib in einer Eingabeaufforderung als Administrator ein, mit

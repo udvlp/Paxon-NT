@@ -14,7 +14,7 @@ This device speaks KISS over TCP. Others can do that as well:
 | QtSoundModem | is in its settings |
 | `ser2net` with a KISS TNC on another computer | the one you choose there |
 
-It is made for Dire Wolf; it has not been tried with the others yet.
+It is made for Dire Wolf. It has not been tried with a real Dire Wolf or the others yet.
 
 ## What you need {#needs}
 

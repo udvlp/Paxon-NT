@@ -20,7 +20,7 @@ you have to try.
 
 ## What you need {#needs}
 
-- Windows. On macOS and Linux the device does not exist.
+- Windows. On Linux and macOS the device does not exist.
 - FlexNet32, installed and set up with at least one channel. It is not a part of Paxon.
 
 ## Setting it up in Paxon {#setup}

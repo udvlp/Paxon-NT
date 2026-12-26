@@ -40,8 +40,8 @@ zeigen willst.
 
 | System | Ordner |
 |---|---|
+| Linux | `~/.config/paxon` |
 | Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
-| Linux | `~/.config/paxon` |
 
 Von Hand brauchst du daran nichts zu tun. Änderst du dort doch einmal etwas, beende Paxon vorher.

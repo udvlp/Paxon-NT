@@ -3,7 +3,7 @@ Paxon @VERSION@ - Packet-Radio-Terminal (Rust version)
 
 Paxon is a packet-radio terminal: AX.25 connections over AXUDP, KISS, 6PACK and
 host-mode TNCs. It is written in Rust, looks like a Windows 11 program and runs on
-Windows, macOS and Linux.
+Linux, macOS and Windows.
 
 Start
 -----

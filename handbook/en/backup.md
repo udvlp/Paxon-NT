@@ -38,8 +38,8 @@ settings, without passwords and keys. Callsigns and addresses are in it; so only
 
 | System | Folder |
 |---|---|
+| Linux | `~/.config/paxon` |
 | Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
-| Linux | `~/.config/paxon` |
 
 You need not do anything there by hand. If you do change something one day, exit Paxon first.

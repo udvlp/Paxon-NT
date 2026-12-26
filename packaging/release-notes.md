@@ -1,5 +1,5 @@
 Paxon @VERSION@, the Rust version of the packet-radio terminal: it looks like Paxon on
-Windows 11 and runs on Windows, macOS and Linux. Every package holds the window (`paxon`) and
+Windows 11 and runs on Linux, macOS and Windows. Every package holds the window (`paxon`) and
 the core (`paxon-core`), which the window starts or which runs as a service
 (`paxon-core --install-service`); on Linux the .deb, .rpm and Arch packages come in two.
 

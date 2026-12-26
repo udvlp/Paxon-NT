@@ -49,9 +49,9 @@ wiederkommt, ist es.
 
 | System | Beispiel |
 |---|---|
+| Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
 | Windows | `COM3` |
 | macOS | `/dev/cu.usbserial-1420` |
-| Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
 
 Unter Linux darf ein normaler Benutzer sie oft nicht öffnen. Dieser Befehl erlaubt es unter Debian, Ubuntu und Fedora; melde
 dich danach neu an:
