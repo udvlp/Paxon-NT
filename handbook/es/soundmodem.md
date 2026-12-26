@@ -59,11 +59,11 @@ La página **Recepción** de las propiedades muestra el nivel y las estadística
 
 ![La recepción tiene un buen nivel](scene:soundmodem-reception)
 
-**Ajuste** valora el nivel («demasiado bajo», «bueno», «saturado»); debajo se ve si el canal está libre u ocupado y cuántas tramas se han
-recibido, cuántas ha corregido la FEC y cuántas están dañadas. La lista de dispositivos lo muestra en forma abreviada.
+**Nivel de grabación** valora el nivel («demasiado bajo», «bueno», «saturado»); debajo se ve si el canal está libre u ocupado y cuántas
+tramas se han recibido, cuántas ha corregido la FEC y cuántas están dañadas. La lista de dispositivos lo muestra en forma abreviada.
 
 1. Abre del todo el squelch. Paxon obtiene la DCD del demodulador, no del squelch.
-2. Ajusta el nivel de grabación de modo que **Última trama** muestre de -20 a -6 dB y **Ajuste**, «bueno».
+2. Ajusta el nivel de grabación de modo que **Última trama** muestre de -20 a -6 dB y **Nivel de grabación**, «bueno».
 
 Si **Tramas dañadas** crece mucho en proporción a **Tramas recibidas**, la entrada está saturada, el nivel es demasiado bajo o la señal
 es demasiado débil.

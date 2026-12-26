@@ -7,7 +7,7 @@ Zonder grafische omgeving draait PaxNet in het programma `paxon-core` als dienst
 sudo paxon-core --setup-paxnet
 ```
 
-Het commando vraagt in het Duits of Engels naar roepnaam en SSID's, poorten, buren, teksten, sysop-wachtwoord en de toegang voor andere
+Het commando vraagt in het Duits of Engels naar roepnaam en SSID’s, poorten, buren, teksten, sysop-wachtwoord en de toegang voor andere
 computers. Enter neemt de standaardwaarde tussen haakjes over. Pas aan het eind wordt er geschreven en start de dienst opnieuw. Nog een keer
 aanroepen wijzigt de bestaande instellingen.
 
@@ -78,7 +78,7 @@ sudo paxon-core --node DL1ABC
 ```
 
 verbindt je onder je roepnaam met de node, zonder wachtwoord als [sysop](page:paxnet-sysop#commands). `QUIT` of Ctrl+D beëindigt de
-verbinding. Leden van de groep `paxon` hebben voor beide commando's geen `sudo` nodig.
+verbinding. Leden van de groep `paxon` hebben voor beide commando’s geen `sudo` nodig.
 
 ## Problemen oplossen {#trouble}
 

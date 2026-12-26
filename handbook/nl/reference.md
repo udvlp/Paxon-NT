@@ -44,7 +44,7 @@ met `Ctrl`.
 | `F11` | naar de laatste lijst, nogmaals: naar het einde |
 | `R` of spatiebalk | bericht markeren om te lezen |
 | `E` | bericht markeren om te verwijderen |
-| `Enter` | commando's voor de markeringen verzenden |
+| `Enter` | commando’s voor de markeringen verzenden |
 | `Ctrl` en `Pijl omhoog`, `Pijl omlaag` | lijst ervoor of erna |
 
 ## Tekst bewerken {#edit}

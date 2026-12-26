@@ -12,7 +12,7 @@ De regel op de pagina **Buren** noemt poort, roepnaam en `LOCAL`:
 ```
 
 Gebruikers bereiken de mailbox aan de prompt met `C DB0MBX-8`. FlexNet-buren krijgen haar als doel met kosten 20. Gebruikt ze meerdere
-SSID's, dan staat de hoogste erachter: `1 DB0MBX-8 LOCAL 9` omvat 8 en 9.
+SSID’s, dan staat de hoogste erachter: `1 DB0MBX-8 LOCAL 9` omvat 8 en 9.
 
 ## Mailbox onder een SSID van de node {#own-ssid}
 

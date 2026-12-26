@@ -54,7 +54,7 @@ Con `//comp on` anche tu chiedi alla stazione remota di comprimere da quel momen
 ![La pagina «Remoto» delle impostazioni](scene:remote-commands)
 
 *In generale*
-:   **Strumenti › Impostazioni › Remoto**
+:   **Strumenti › Impostazioni › Comandi remoti**
 
 *Per stazione*
 :   **Strumenti › Stazioni**, pagina **Comandi remoti**, con precedenza sull’impostazione generale. Una voce senza SSID può bloccare i
@@ -64,8 +64,8 @@ I testi per `//info`, `//news` e `//quit` sono in **Strumenti › Impostazioni �
 
 ## Accesso ai file {#files}
 
-1. Stabilisci in **Strumenti › Impostazioni › File**, alla voce **Remoto**, la cartella condivisa. Predefinita è «Paxon» nella cartella dei
-   documenti.
+1. Stabilisci in **Strumenti › Impostazioni › File**, alla voce **Remoto**, la cartella condivisa. Predefinita è «Paxon» nella
+   cartella dei documenti.
 2. Permetti `dir`, `cd` e `read`, in generale o per singole stazioni.
 
 L’accesso è limitato a questa cartella e alle sue sottocartelle.
@@ -81,5 +81,6 @@ calcola da sé. Dopo tre tentativi falliti l’accesso è bloccato per questa co
 ## Sicurezza {#security}
 
 - AX.25 non autentica i nominativi. I permessi per stazione non proteggono quindi da un nominativo mittente falsificato.
-- Challenge e risposta di `//sys` si possono leggere sul canale e consentono attacchi offline. Usa una password lunga che serva solo a questo.
+- Challenge e risposta di `//sys` si possono leggere sul canale e consentono attacchi offline. Usa una password lunga che serva solo a
+  questo.
 - Se nella coda di trasmissione ci sono più di 100 frame, Paxon ignora altri comandi.

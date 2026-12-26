@@ -1,5 +1,5 @@
-Tramite il protocollo TCP dell’AGW Packet Engine Paxon usa i canali radio di altri programmi. Vengono scambiati frame AX.25 completi; il layer
-2 gira in Paxon.
+Tramite il protocollo TCP dell’AGW Packet Engine Paxon usa i canali radio di altri programmi. Vengono scambiati frame AX.25 completi; il
+layer 2 gira in Paxon.
 
 ## Programmi adatti {#hardware}
 
@@ -40,13 +40,13 @@ Utente e password vengono trasmessi in chiaro. Usali solo in reti affidabili e n
 
 ## Risoluzione dei problemi {#trouble}
 
-«Il server non risponde (controllare utente e password)»
+«Il server non risponde (controlla utente e password)»
 :   L’accesso manca o è stato rifiutato.
 
 «Il server non ha una porta radio …»
 :   La **Porta radio del server** è superiore al numero dei suoi canali.
 
-«Non è un server AGWPE (controllare la porta TCP)»
+«Non è un server AGWPE (controlla la porta TCP)»
 :   Alla porta risponde un altro programma, spesso il server KISS sulla 8001.
 
 Il dispositivo non diventa pronto

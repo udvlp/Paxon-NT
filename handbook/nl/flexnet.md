@@ -1,7 +1,7 @@
 Paxon gebruikt de radiokanalen van een PC/FlexNet-installatie (FlexNet32 van DK7WJ) onder Windows. Laag 2 draait in FlexNet; andere
 FlexNet-toepassingen kunnen ernaast werken.
 
-FlexNet speciaal voor Paxon installeren loont meestal niet, omdat Paxon de meeste modems en TNC's
+FlexNet speciaal voor Paxon installeren loont meestal niet, omdat Paxon de meeste modems en TNC’s
 [rechtstreeks](page:choose-device#have) aanstuurt.
 
 ## Geschikte apparaten {#hardware}
@@ -15,7 +15,7 @@ Alle apparaten met een stuurprogramma voor FlexNet32. Zinvol is dat voor modems 
 | USCC-kaart en EPP-adapter van BayCom | `USCC`, `EPP` |
 | YAM-modem | `YAM` |
 
-Deze stuurprogramma's benaderen de hardware rechtstreeks en werken meestal niet met USB-adapters. Of ze onder een actuele Windows nog
+Deze stuurprogramma’s benaderen de hardware rechtstreeks en werken meestal niet met USB-adapters. Of ze onder een actuele Windows nog
 werken, moet je per geval nagaan.
 
 ## Vereisten {#needs}

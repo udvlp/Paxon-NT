@@ -59,7 +59,7 @@ schrijft Paxon niets.
 
 ## macOS {#macos}
 
-Sleep Paxon uit de `.dmg` naar de map «Programma's», of installeer met Homebrew:
+Sleep Paxon uit de `.dmg` naar de map «Programma’s», of installeer met Homebrew:
 
 ```
 brew install --cask udvlp/tap/paxon

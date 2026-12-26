@@ -24,7 +24,7 @@ L’implémentation repose sur des enregistrements et n’a encore été essayé
 1. Câblez les TNC en anneau selon leur manuel.
 2. Choisissez **Outils › Paramètres › Périphériques**, cliquez sur **Ajouter** et choisissez `SRP`.
 3. Choisissez **Port série** et **Débit** ; la valeur par défaut est de 19200 bauds.
-4. Indiquez le **Port de l'anneau**. Les ports radio sont numérotés dans l’ordre de l’anneau, à partir de 0.
+4. Indiquez le **Port de l’anneau**. Les ports radio sont numérotés dans l’ordre de l’anneau, à partir de 0.
 5. Pour chaque autre port radio, ajoutez un périphérique sur le même port série, puis cliquez sur **Appliquer**.
 
 Les TNC de SCS doivent d’abord être commutés : sur la page **Mode KISS**, choisissez le **Modèle** et cliquez sur **Insérer**, pour un
@@ -37,12 +37,12 @@ Dès que les TNC les communiquent, l’état indique la version et le débit du 
 
 | Réglage | Signification |
 |---|---|
-| **Port de l'anneau** | port radio dans l’anneau, à partir de 0 |
+| **Port de l’anneau** | port radio dans l’anneau, à partir de 0 |
 | **TXDELAY**, **Persistance**, **Slottime**, **TXTAIL** | transmis au TNC pour chaque port radio |
 
 ## Dépannage {#trouble}
 
-« Pas de port … dans l'anneau »
+« Pas de port … dans l’anneau »
 :   Le nombre entre parenthèses indique les ports radio présents. La numérotation commence à 0.
 
 « Le TNC ne répond pas »

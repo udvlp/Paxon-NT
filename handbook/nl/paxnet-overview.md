@@ -9,7 +9,7 @@ Voor gebruik als terminal is PaxNet niet nodig. Het is uitgeschakeld tot je het 
 
 | Gebied | Functies |
 |---|---|
-| Gebruikers | prompt met de commando's van FlexNet, connects over alle kanalen, zoeken naar stations, convers |
+| Gebruikers | prompt met de commando’s van FlexNet, connects over alle kanalen, zoeken naar stations, convers |
 | Doorgaand verkeer | connects door de node, een eigen verbinding per deeltraject; UI-frames worden herhaald |
 | FlexNet | meting van de looptijd, doelen, zoeken van wegen, headercompressie, buren vinden elkaar zelf |
 | NET/ROM | `NODES`, circuits, INP3 |
@@ -21,7 +21,7 @@ Een IP-router en een mailbox zijn niet inbegrepen. Een bestaande mailbox kun je 
 ## Kanalen {#channels}
 
 PaxNet werkt op alle apparaten waarbij Paxon laag 2 zelf afhandelt: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS-modems, PR430, Direwolf,
-AGWPE en soundmodem. Hostmode-TNC's en `PC/FlexNet` verzorgen laag 2 in het apparaat en vallen af.
+AGWPE en soundmodem. Hostmode-TNC’s en `PC/FlexNet` verzorgen laag 2 in het apparaat en vallen af.
 
 ## Beproefde tegenstations {#tested}
 
@@ -44,12 +44,12 @@ Een node op de radio is een automatisch werkend station. Afhankelijk van het lan
 vergunning nodig, in Duitsland van de Bundesnetzagentur. Zoek dat uit voordat PaxNet op een radiokanaal zendt. Om kennis te maken is een
 AXUDP-traject genoeg.
 
-## Pagina's van dit deel {#pages}
+## Pagina’s van dit deel {#pages}
 
 | Taak | Pagina |
 |---|---|
 | Node in bedrijf nemen | [PaxNet instellen](page:paxnet-setup) |
-| Node gebruiken | [Commando's aan de prompt](page:paxnet-visitor), [Convers](page:convers) |
+| Node gebruiken | [Commando’s aan de prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Met andere nodes verbinden | [Buren](page:paxnet-neighbours), [Convers-partners](page:convers-partners) |
 | Radiokanalen aanpassen | [Kanalen en poortnummers](page:paxnet-ports) |
 | Mailbox aansluiten | [Mailbox bij de node](page:paxnet-local) |

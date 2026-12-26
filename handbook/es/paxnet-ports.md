@@ -42,7 +42,7 @@ La función está probada con (X)NET como esclavo, todavía no con un TNC en un 
 
 ## Varios canales en un mismo transmisor {#shared}
 
-Los canales que comparten un transmisor o una antena no deben transmitir a la vez. En **Canales en un mismo emisor, por línea** va una línea
+Los canales que comparten un transmisor o una antena no deben transmitir a la vez. En **Canales en un transmisor, por línea** va una línea
 por transmisor con los números de puerto y la velocidad en radio:
 
 ```

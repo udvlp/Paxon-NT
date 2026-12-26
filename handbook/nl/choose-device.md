@@ -20,15 +20,15 @@ Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **
 | Hardware of andere kant | Soort apparaat |
 |---|---|
 | Transceiver met USB-geluidskaart of geluidskaartinterface | `Soundmodem`, zie [Soundmodem](page:soundmodem) |
-| TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC's met KISS | `KISS`, zie [KISS-TNC](page:kiss) |
+| TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC’s met KISS | `KISS`, zie [KISS-TNC](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, zie [Kenwood](page:kiss#kenwood) |
 | Digipeater via internet of HAMNET | `AXUDP`, zie [AXUDP](page:axudp) |
 | TNC2, TNC3 of PTC-II met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |
 | TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
 | USB-modem AS296 of AS607 van AATiS | `AATiS`, zie [AATiS-modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 met Paxon-Modem | `PR430`, zie [PR430 en UV-K5 V3](page:pr430) |
-| Dire Wolf en andere programma's met KISS via TCP | `Direwolf`, zie [Direwolf](page:direwolf) |
-| Programma's met AGWPE-interface | `AGWPE`, zie [AGWPE](page:agwpe) |
+| Dire Wolf en andere programma’s met KISS via TCP | `Direwolf`, zie [Direwolf](page:direwolf) |
+| Programma’s met AGWPE-interface | `AGWPE`, zie [AGWPE](page:agwpe) |
 | FlexNet32 onder Windows | `PC/FlexNet`, zie [PC/FlexNet](page:flexnet) |
 | Andere kant die alleen AXIP ondersteunt | `AXIP`, zie [AXIP](page:axip) |
 | TNC-ring met TRKISS | `SRP`, zie [SRP-ring](page:srp) |

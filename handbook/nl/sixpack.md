@@ -1,4 +1,4 @@
-6PACK brengt naast de frames ook DCD en zendstatus van de TNC in real time over. De kanaaltoegang regelt daarom Paxon, en tot zeven TNC's
+6PACK brengt naast de frames ook DCD en zendstatus van de TNC in real time over. De kanaaltoegang regelt daarom Paxon, en tot zeven TNC’s
 kunnen in een ring op één seriële poort werken. Paxon gedraagt zich daarbij als het FlexNet-stuurprogramma `6pack.dll`.
 
 ## Geschikte apparaten {#hardware}
@@ -13,12 +13,12 @@ Voor de PR430 is er een [eigen soort apparaat](page:pr430).
 
 ## Vereisten {#needs}
 
-- een of meer TNC's met 6PACK-firmware,
+- een of meer TNC’s met 6PACK-firmware,
 - seriële poort of USB-adapter,
-- dezelfde baudrate bij alle TNC's.
+- dezelfde baudrate bij alle TNC’s.
 
 Een enkele TNC sluit je op de gebruikelijke manier aan. In een *ring* gaat TXD van de computer naar RXD van de eerste TNC, de TXD daarvan
-naar de volgende en de laatste terug naar de computer; bijzonderheden staan in het handboek van de TNC's.
+naar de volgende en de laatste terug naar de computer; bijzonderheden staan in het handboek van de TNC’s.
 
 ## Instellen {#setup}
 
@@ -49,12 +49,12 @@ Gebruik daarbij een kunstantenne of een vrije frequentie.
 
 ## Controleren {#check}
 
-Anders dan bij KISS melden de TNC's zich bij de initialisatie. De status **Gereed** bevestigt dus ook dat de TNC antwoordt.
+Anders dan bij KISS melden de TNC’s zich bij de initialisatie. De status **Gereed** bevestigt dus ook dat de TNC antwoordt.
 
 ## Problemen oplossen {#trouble}
 
 «TNC antwoordt niet»
-:   Controleer voeding, bekabeling, baudrate en firmware. In een ring onderbreekt één uitgevallen TNC de communicatie met alle TNC's.
+:   Controleer voeding, bekabeling, baudrate en firmware. In een ring onderbreekt één uitgevallen TNC de communicatie met alle TNC’s.
 
 «… bezet door een ander apparaat met andere instellingen»
 :   Apparaten op dezelfde poort hebben verschillende baudraten of een verschillende RTS/CTS-handshake.

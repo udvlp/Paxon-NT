@@ -1,6 +1,6 @@
 Gebruik je Paxon op maar één computer, dan heb je dit deel niet nodig.
 
-Paxon bestaat uit twee programma's: de *core* (`paxon-core`) bedient apparaten en verbindingen, het *venster* (`paxon`) toont ze en neemt
+Paxon bestaat uit twee programma’s: de *core* (`paxon-core`) bedient apparaten en verbindingen, het *venster* (`paxon`) toont ze en neemt
 invoer aan. Op één computer start het venster de core zelf. Bij bediening op afstand draait de core op de *radiocomputer* en het venster op
 een andere computer, in dit deel de *laptop*.
 
@@ -11,7 +11,7 @@ een andere computer, in dit deel de *laptop*.
 | Functie | Plaats |
 |---|---|
 | apparaten, geluidskaart en PTT van de soundmodem | radiocomputer |
-| roepnamen, kanalen, teksten, bakens, afstandscommando's | radiocomputer |
+| roepnamen, kanalen, teksten, bakens, afstandscommando’s | radiocomputer |
 | verbindingen, tekst van de uitvoervensters, monitor | radiocomputer |
 | stationsdatabase, wachtwoorden, controle van PGP-handtekeningen | radiocomputer |
 | ontvangstmap en onvolledige bestanden | radiocomputer |

@@ -1,5 +1,5 @@
-Un *dispositivo* collega un canale radio o una stazione remota in rete. Questa pagina descrive ciò che vale per tutti i tipi di dispositivo; per
-la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
+Un *dispositivo* collega un canale radio o una stazione remota in rete. Questa pagina descrive ciò che vale per tutti i tipi di dispositivo;
+per la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
 
 ![L’elenco dei dispositivi: due sono pronti, uno ha un errore](scene:devices)
 
@@ -23,8 +23,8 @@ la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
 
 L’icona dell’antenna a destra nella barra dei menu riassume lo stato e apre questa pagina.
 
-**Pronto** si riferisce all’interfaccia verso il dispositivo, non alla tratta radio. Con KISS e AXUDP Paxon non si accorge di un partner muto,
-perché nessuno dei due protocolli prevede un riscontro.
+**Pronto** si riferisce all’interfaccia verso il dispositivo, non alla tratta radio. Con KISS e AXUDP Paxon non si accorge di un partner
+muto, perché nessuno dei due protocolli prevede un riscontro.
 
 ## Ordine {#order}
 
@@ -66,7 +66,7 @@ Per i dispositivi il cui layer 2 gira in Paxon, le proprietà contengono la pagi
 
 ## Calibrazione {#calibrate}
 
-**Calibra** trasmette per un minuto, o fino a **Termina**, un segnale di prova per regolare la deviazione. È disponibile con
+**Calibra** trasmette per un minuto, o fino a **Interrompi**, un segnale di prova per regolare la deviazione. È disponibile con
 [6PACK](page:sixpack#calibrate), SRP e PR430, quando il dispositivo è in funzione. Con il soundmodem si può scegliere il
 [segnale di prova](page:soundmodem#test-signals).
 

@@ -55,7 +55,7 @@ clair ce que les nœuds NET/ROM et FlexNet s’annoncent, et décode les [trames
 Sous **Outils › Paramètres › Moniteur**, on masque des types de trames et des contenus, par exemple avec **État** toutes les trames sans
 données utiles. L’exemple à côté en montre l’effet.
 
-**Indicatifs**
+**Indicatifs seulement**
 :   Trames provenant de ces indicatifs ou destinées à ceux-ci, séparés par des espaces. `DG1*` représente tous les indicatifs qui
     commencent ainsi ; sans SSID, tous les SSID sont compris.
 

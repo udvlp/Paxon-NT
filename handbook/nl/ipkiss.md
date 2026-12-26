@@ -9,7 +9,7 @@ De implementatie berust op opgenomen verkeer en is nog met geen enkele echte TNC
 |---|---|
 | TNC4e van DL4SAI en DL1GJI | met het programma `ipkiss`, tot drie radiopoorten |
 
-Seriële TNC's aan een netwerkadapter spreken daarentegen KISS via TCP en horen bij het soort apparaat
+Seriële TNC’s aan een netwerkadapter spreken daarentegen KISS via TCP en horen bij het soort apparaat
 [Direwolf](page:direwolf#hardware).
 
 ## Vereisten {#needs}

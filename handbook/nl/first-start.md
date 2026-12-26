@@ -5,7 +5,7 @@ Bij de eerste start leg je de taal en het zoeken naar updates vast, daarna de ro
 
 Paxon neemt de taal van het systeem over als dat Duits of Engels is, en vraagt anders om een van zeven talen: Duits, Engels, Frans,
 Italiaans, Nederlands, Portugees en Spaans. Je wijzigt de taal onder **Extra › Taal**, zonder herstart. **Ook voor teksten aan
-stations** geldt voor teksten die de lucht in gaan, zoals antwoorden op [afstandscommando's](page:remote-commands).
+stations** geldt voor teksten die de lucht in gaan, zoals antwoorden op [afstandscommando’s](page:remote-commands).
 
 ## Zoeken naar nieuwe versies {#consent}
 
@@ -18,18 +18,18 @@ wijzigt dit onder **Extra › Instellingen › Geavanceerd**.
 1. Kies **Extra › Instellingen**, pagina **Algemeen**.
 2. Klik onder **Eigen roepnamen** op **Toevoegen**.
 3. Vul onder **Roepnaam** de roepnaam zonder SSID in, bijvoorbeeld `DL1ABC`.
-4. Vink onder **SSIDs** de SSID's aan die Paxon mag gebruiken.
+4. Vink onder **SSIDs** de SSID’s aan die Paxon mag gebruiken.
 5. Bevestig met **OK**, daarna ook de instellingen.
 
-![De eigen roepnaam met drie SSID's](scene:own-callsign)
+![De eigen roepnaam met drie SSID’s](scene:own-callsign)
 
 Paxon roept onder deze roepnamen en neemt verbindingen ernaartoe aan.
 
-## SSID's {#ssid}
+## SSID’s {#ssid}
 
 De SSID (0 tot 15) maakt deel uit van het AX.25-adres en onderscheidt meerdere stations onder één roepnaam. `DL1ABC` en
 `DL1ABC-0` zijn hetzelfde adres.
 
 Een verbinding ligt vast door radiokanaal, bron- en doelroepnaam. Voor meerdere gelijktijdige verbindingen met hetzelfde
-tegenstation zijn daarom verschillende eigen SSID's nodig. Draaien er op hetzelfde kanaal nog andere programma's onder je roepnaam,
+tegenstation zijn daarom verschillende eigen SSID’s nodig. Draaien er op hetzelfde kanaal nog andere programma’s onder je roepnaam,
 bijvoorbeeld voor APRS, dan hebben ook die een eigen SSID nodig.

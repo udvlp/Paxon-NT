@@ -1,7 +1,7 @@
-Via het TCP-protocol van de AGW Packet Engine gebruikt Paxon de radiokanalen van andere programma's. Er worden volledige AX.25-frames
+Via het TCP-protocol van de AGW Packet Engine gebruikt Paxon de radiokanalen van andere programma’s. Er worden volledige AX.25-frames
 overgedragen; laag 2 draait in Paxon.
 
-## Geschikte programma's {#hardware}
+## Geschikte programma’s {#hardware}
 
 | Programma | TCP-poort |
 |---|---|

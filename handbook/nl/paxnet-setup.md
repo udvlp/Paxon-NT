@@ -1,4 +1,4 @@
-Deze pagina stelt een node met één gebruikerskanaal in. Buren en verdere functies volgen op de volgende pagina's.
+Deze pagina stelt een node met één gebruikerskanaal in. Buren en verdere functies volgen op de volgende pagina’s.
 
 ## Vereisten {#needs}
 
@@ -29,7 +29,7 @@ Kies het SSID-bereik ruim. De [convers](page:convers-partners#call) gebruikt voo
 PaxNet verschijnt in het dialoogvenster **Verbinden** als eigen kanaal «PaxNet».
 
 1. Kies **Verbinding › Verbinden**, als kanaal «PaxNet» en als station de roepnaam van de node.
-2. Aan de prompt `=>` toont `PARMS` de poorten met hun tellers, `HELP` de commando's.
+2. Aan de prompt `=>` toont `PARMS` de poorten met hun tellers, `HELP` de commando’s.
 3. Test de connect van buitenaf, via de radio of vanaf een tweede station.
 
 Via dit kanaal ben je zonder wachtwoord [sysop](page:paxnet-sysop#local). Het leidt ook door de node heen: als station kun je elk doel
@@ -44,7 +44,7 @@ De pagina **Teksten** bevat:
 | **Begroeting** | staat na «PaxNet» en de versie in de eerste regel |
 | **Antwoord op INFO** | locatie, frequenties, beheerder |
 | **Antwoord op AKTUELL** | nieuws |
-| **Antwoord op HELP** | leeg: lijst met commando's |
+| **Antwoord op HELP** | leeg: lijst met commando’s |
 
 Houd de begroeting kort; ze wordt bij elke connect verzonden.
 
@@ -52,7 +52,7 @@ Houd de begroeting kort; ze wordt bij elke connect verzonden.
 
 | Instelling | Betekenis |
 |---|---|
-| **SSID van**, **tot** | SSID's van de node, 0 tot 15 |
+| **SSID van**, **tot** | SSID’s van de node, 0 tot 15 |
 | **Verbreken na** | minuten zonder verkeer tot de disconnect van een gebruiker, standaard 30, 0 = nooit |
 | **Verbindingen per station** | gelijktijdige verbindingen van één station, standaard 16, 0 = onbeperkt |
 | **Sysop-wachtwoord** | minstens 20 tekens, zie [Sysop](page:paxnet-sysop#password) |
@@ -63,7 +63,7 @@ Houd de begroeting kort; ze wordt bij elke connect verzonden.
 :   Het veld **Roepnaam (zonder SSID)** is leeg of bevat geen geldige roepnaam.
 
 Stations krijgen op de connect geen antwoord
-:   De node luistert alleen naar de SSID's van het bereik. Controleer ook de status van het apparaat en de [monitor](page:monitor).
+:   De node luistert alleen naar de SSID’s van het bereik. Controleer ook de status van het apparaat en de [monitor](page:monitor).
 
 Stations krijgen een `DM`
 :   Op het kanaal ontbreekt **Gebruikers mogen verbinden**, het station staat in de [blokkering](page:paxnet-operation#blocked), of het

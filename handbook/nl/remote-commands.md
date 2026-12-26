@@ -1,5 +1,5 @@
 Verbonden stations besturen Paxon met regels die met `//` beginnen: ze vragen stationsinformatie op, laten een oproepsignaal klinken of
-gebruiken vrijgegeven bestanden. Welke commando's zijn toegestaan, is in het algemeen en per station in te stellen.
+gebruiken vrijgegeven bestanden. Welke commando’s zijn toegestaan, is in het algemeen en per station in te stellen.
 
 ## Voorbeelden {#example}
 
@@ -11,17 +11,17 @@ gebruiken vrijgegeven bestanden. Welke commando's zijn toegestaan, is in het alg
 //q                 afscheidstekst en verbinding verbreken
 ```
 
-Antwoorden beginnen met `<Paxon>:`. Hoofdletters en kleine letters maken niet uit, commando's kun je afkorten.
+Antwoorden beginnen met `<Paxon>:`. Hoofdletters en kleine letters maken niet uit, commando’s kun je afkorten.
 
-Commando's worden alleen uitgevoerd voor stations van het type **Terminal** en stations van onbekend type. Bij mailboxen en digipeaters
-hebben ze geen effect, zodat gelezen berichten geen commando's uitlokken. Het type ligt vast in de
+Commando’s worden alleen uitgevoerd voor stations van het type **Terminal** en stations van onbekend type. Bij mailboxen en digipeaters
+hebben ze geen effect, zodat gelezen berichten geen commando’s uitlokken. Het type ligt vast in de
 [stationsdatabase](page:stations#general).
 
-## Overzicht van de commando's {#commands}
+## Overzicht van de commando’s {#commands}
 
 | Commando | Kort | Werking | Standaard |
 |---|---|---|---|
-| `//help` | `//h` | toont de toegestane commando's | aan |
+| `//help` | `//h` | toont de toegestane commando’s | aan |
 | `//info` | `//i` | verzendt de stationsinformatie | aan |
 | `//news` | `//ne` | verzendt het nieuws | aan |
 | `//name Anna` | `//n` | zet de naam in de stationsdatabase | aan |
@@ -58,8 +58,8 @@ Met `//comp on` vraag ook jij het tegenstation om vanaf dan elk I-frame te compr
 :   **Extra › Instellingen › Afstandsbediening**
 
 *Per station*
-:   **Extra › Stations**, pagina **Op afstand**, met voorrang boven de algemene instelling. Een vermelding zonder SSID kan commando's
-    voor alle SSID's blokkeren, maar niet toestaan.
+:   **Extra › Stations**, pagina **Op afstand**, met voorrang boven de algemene instelling. Een vermelding zonder SSID kan commando’s
+    voor alle SSID’s blokkeren, maar niet toestaan.
 
 De teksten voor `//info`, `//news` en `//quit` staan onder **Extra › Instellingen › Teksten**.
 
@@ -84,4 +84,4 @@ wachtwoord; Paxon berekent die zelf. Na drie mislukte pogingen is de aanmelding 
 - AX.25 authenticeert roepnamen niet. Rechten per station beschermen dus niet tegen een vervalste afzenderroepnaam.
 - Challenge en antwoord van `//sys` zijn op het kanaal mee te lezen en maken offline-aanvallen mogelijk. Gebruik een lang wachtwoord dat
   alleen hiervoor dient.
-- Staan er meer dan 100 frames in de zendwachtrij, dan negeert Paxon verdere commando's.
+- Staan er meer dan 100 frames in de zendwachtrij, dan negeert Paxon verdere commando’s.

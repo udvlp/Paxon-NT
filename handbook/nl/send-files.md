@@ -23,11 +23,11 @@ Beide kanten moeten het protocol kennen:
 | Protocol | Kenmerken | Verspreiding |
 |---|---|---|
 | **Didadit** | checksum per blok, hervatten na afbreken | Paxon en andere nieuwere terminals |
-| **YAPP** | checksums (YappC) en hervatten, als de andere kant dat ondersteunt | BPQMail en veel programma's buiten Duitsland |
+| **YAPP** | checksums (YappC) en hervatten, als de andere kant dat ondersteunt | BPQMail en veel programma’s buiten Duitsland |
 | **AutoBin** | checksum aan het eind, geen hervatten | bijna alle Duitse terminals, DieBox, OpenBCM |
 | **7Plus** | tekstcodering met foutcorrectie voor berichten, zie [7Plus](page:seven-plus) | mailboxen |
 | **GoText** | tekst die bij de ontvanger als bestand wordt opgeslagen | enkele terminals |
-| **Text** | zonder protocol | elk tegenstation |
+| **Tekst** | zonder protocol | elk tegenstation |
 
 ## Afbeeldingen verkleinen {#picture}
 

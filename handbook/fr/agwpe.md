@@ -40,13 +40,13 @@ L’utilisateur et le mot de passe sont transmis en clair. Ne les utilisez que d
 
 ## Dépannage {#trouble}
 
-« Le serveur ne répond pas (vérifier l'utilisateur et le mot de passe) »
+« Le serveur ne répond pas (vérifier l’utilisateur et le mot de passe) »
 :   L’identification manque ou a été refusée.
 
-« Le serveur n'a pas de port radio … »
+« Le serveur n’a pas de port radio … »
 :   Le **Port radio du serveur** est supérieur au nombre de ses canaux.
 
-« Ce n'est pas un serveur AGWPE (vérifier le port TCP) »
+« Ce n’est pas un serveur AGWPE (vérifier le port TCP) »
 :   Un autre programme répond sur ce port, souvent le serveur KISS sur 8001.
 
 Le périphérique ne devient pas prêt

@@ -33,7 +33,7 @@ De pagina **Blokkering** onder **Extra › PaxNet** bevat per regel `[poort:]pat
 
 | Regel | Werking |
 |---|---|
-| `DL1ABC` | geblokkeerd, alle SSID's, alle poorten |
+| `DL1ABC` | geblokkeerd, alle SSID’s, alle poorten |
 | `1:DL1ABC` | geblokkeerd op poort 1 |
 | `2:DL* 3` | per station hoogstens drie verbindingen op poort 2 |
 | `N0CALL*` | alle roepnamen met dit begin |

@@ -57,7 +57,7 @@ Contrairement à KISS, les TNC se manifestent lors de l’initialisation. L’é
 :   Vérifiez l’alimentation, le câblage, le débit et le firmware. Dans l’anneau, un seul TNC en panne interrompt la communication avec
     tous.
 
-« … : utilisé par un autre périphérique avec d'autres paramètres »
+« … : utilisé par un autre périphérique avec d’autres paramètres »
 :   Des périphériques sur le même port série ont des débits ou un contrôle RTS/CTS différents.
 
 La réception fonctionne, l’émetteur ne passe pas en émission

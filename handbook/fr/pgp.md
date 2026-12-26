@@ -27,7 +27,7 @@ Paxon vérifie les textes signés à la réception et écrit le résultat dans l
 « La signature est valide. »
 :   Texte inchangé, la signature correspond à la clé.
 
-« La signature n'est pas valide, le message a été modifié. »
+« La signature n’est pas valide, le message a été modifié. »
 :   Le texte a été falsifié ou modifié en route, par exemple par une conversion du jeu de caractères dans une BBS.
 
 « Inconnu » avec un identifiant

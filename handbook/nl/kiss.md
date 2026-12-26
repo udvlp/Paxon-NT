@@ -1,4 +1,4 @@
-In KISS-modus verzorgt de TNC modem, HDLC en kanaaltoegang, laag 2 draait in Paxon. Bijna alle TNC's kennen KISS, ook die welke in
+In KISS-modus verzorgt de TNC modem, HDLC en kanaaltoegang, laag 2 draait in Paxon. Bijna alle TNC’s kennen KISS, ook die welke in
 sommige transceivers zijn ingebouwd.
 
 ## Geschikte apparaten {#hardware}
@@ -25,18 +25,18 @@ De gegevens berusten op de documentatie van de fabrikanten; niet elk apparaat is
 
 1. Kies **Extra › Instellingen › Apparaten**, klik op **Toevoegen** en kies `KISS`.
 2. Kies [**Poort**](page:devices#serial-ports) en **Baudrate**.
-3. Start de TNC niet in KISS-modus, vul dan op de pagina **KISS-modus** de omschakelcommando's in, zie hieronder.
+3. Start de TNC niet in KISS-modus, vul dan op de pagina **KISS-modus** de omschakelcommando’s in, zie hieronder.
 4. Klik op **OK** en dan op **Toepassen**.
 
 ## Omschakelen naar KISS-modus {#kiss-mode}
 
-Paxon kan bij het openen van het apparaat commando's naar de commando-interpreter van de TNC sturen, en opnieuw als de TNC daarnaar
+Paxon kan bij het openen van het apparaat commando’s naar de commando-interpreter van de TNC sturen, en opnieuw als de TNC daarnaar
 terugvalt:
 
 ![De pagina «KISS-modus» met het sjabloon voor een TNC2](scene:kiss-mode)
 
 1. Kies een **Sjabloon**, bijvoorbeeld «TNC2 (TAPR)» of «TNC2 (TheFirmware)».
-2. **Invullen** neemt de commando's ervan over onder **Regels vóór gebruik**. Je kunt ze wijzigen en aanvullen, één commando per regel.
+2. **Invullen** neemt de commando’s ervan over onder **Regels vóór gebruik**. Je kunt ze wijzigen en aanvullen, één commando per regel.
 3. **KISS verlaten bij het sluiten** schakelt de TNC aan het eind terug naar de vorige modus.
 
 ## Kenwood-transceivers {#kenwood}
@@ -55,7 +55,7 @@ apparaten beproefd; ervaringen zijn welkom.
 
 | Instelling | Betekenis |
 |---|---|
-| **KISS-poort** | radiopoort bij TNC's met meerdere modems, anders 0; per poort één apparaat |
+| **KISS-poort** | radiopoort bij TNC’s met meerdere modems, anders 0; per poort één apparaat |
 | **KISS-checksum** | bewaakt het seriële traject: een daar beschadigd frame wordt verworpen en door laag 2 herhaald; de TNC moet dezelfde methode kennen (SMACK, of RMNC zoals bij FlexNet) |
 | **TXDELAY** | tijd na het opkomen van de zender in eenheden van 10 ms; 25 is 250 ms |
 | **TNC-parameters sturen** | stuurt TXDELAY, persistentie en slottime naar de TNC; zonder vinkje gelden de eigen waarden daarvan |

@@ -20,7 +20,7 @@ rétablit les valeurs d’origine.
 
 ## Barre d’outils {#toolbar}
 
-**Affichage › Barre d'outils** fixe la présentation des boutons : **Texte à droite**, **Texte dessous** ou **Icônes seulement**.
+**Affichage › Barre d’outils** fixe la présentation des boutons : **Texte à droite**, **Texte dessous** ou **Icônes seulement**.
 
 ## Sons {#sounds}
 

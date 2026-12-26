@@ -41,7 +41,7 @@ La pagina **Testi** contiene:
 
 | Campo | Uso |
 |---|---|
-| **Saluto** | segue «PaxNet» e la versione nella prima riga |
+| **Benvenuto** | segue «PaxNet» e la versione nella prima riga |
 | **Risposta a INFO** | posizione, frequenze, gestore |
 | **Risposta ad AKTUELL** | novità |
 | **Risposta a HELP** | vuoto: elenco dei comandi |

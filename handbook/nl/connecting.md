@@ -39,7 +39,7 @@ ter onderscheiding van de kanalen van de balk. Met het toetsenbord kies je ze me
 
 ## Eigen roepnaam en SSID {#my-call}
 
-**Eigen roepnaam** bevat alle roepnamen met de SSID's die ervoor zijn vrijgegeven. Verbindingen met hetzelfde tegenstation op hetzelfde
+**Eigen roepnaam** bevat alle roepnamen met de SSID’s die ervoor zijn vrijgegeven. Verbindingen met hetzelfde tegenstation op hetzelfde
 radiokanaal verschillen alleen door de eigen roepnaam; Paxon stelt daarom een vrije SSID voor.
 
 ## Verbinding verbreken {#disconnect}

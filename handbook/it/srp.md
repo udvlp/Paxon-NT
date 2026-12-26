@@ -22,12 +22,12 @@ L’implementazione si basa su registrazioni e non è ancora stata provata con u
 1. Collega i TNC ad anello secondo il loro manuale.
 2. Scegli **Strumenti › Impostazioni › Dispositivi**, fai clic su **Aggiungi** e scegli `SRP`.
 3. Scegli **Porta seriale** e **Baud rate**; il valore predefinito è 19200 baud.
-4. Inserisci la **Porta dell'anello**. Le porte radio sono numerate da 0 nell’ordine dell’anello.
+4. Inserisci la **Porta dell’anello**. Le porte radio sono numerate da 0 nell’ordine dell’anello.
 5. Per ogni altra porta radio crea un dispositivo sulla stessa porta seriale e fai clic su **Applica**.
 
-I TNC SCS vanno prima commutati: nella pagina **Modo KISS** scegli il **Modello** e fai clic su **Inserisci**, solo per uno dei dispositivi
-dell’anello. Paxon invia le righe finché l’anello non risponde; il dispositivo chiuso per ultimo lascia di nuovo il modo. Per i TNC con
-TRKISS non è necessario.
+I TNC SCS vanno prima commutati: nella pagina **Modalità KISS** scegli il **Modello** e fai clic su **Inserisci**, solo per uno dei
+dispositivi dell’anello. Paxon invia le righe finché l’anello non risponde; il dispositivo chiuso per ultimo lascia di nuovo il modo. Per i
+TNC con TRKISS non è necessario.
 
 Appena i TNC le comunicano, lo stato indica versione e baud rate del modem.
 
@@ -35,7 +35,7 @@ Appena i TNC le comunicano, lo stato indica versione e baud rate del modem.
 
 | Impostazione | Significato |
 |---|---|
-| **Porta dell'anello** | porta radio nell’anello, da 0 |
+| **Porta dell’anello** | porta radio nell’anello, da 0 |
 | **TXDELAY**, **Persistenza**, **Slottime**, **TXTAIL** | vengono trasferiti al TNC per ogni porta radio |
 
 ## Risoluzione dei problemi {#trouble}

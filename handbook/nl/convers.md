@@ -11,7 +11,7 @@ Aan de prompt van de node gaat `CONVERS 7` naar kanaal 7; zonder nummer naar kan
 - `/personal Anna, Voorbeeldstad` maakt naam en locatie bekend; de server onthoudt de tekst.
 - `/quit` beëindigt de convers en leidt terug naar de prompt.
 
-Commando's kun je afkorten. De inactiviteitstime-out van de node geldt in de convers niet.
+Commando’s kun je afkorten. De inactiviteitstime-out van de node geldt in de convers niet.
 
 ## Kanalen {#channels}
 
@@ -81,6 +81,6 @@ Wie een kanaal vanaf 1 opent, is er operator van. `/mode` toont de modi, `/mode 
 | `/sysinfo db0abc` | gegevens van de beheerder |
 | `/time`, `/uptime`, `/version` | tijd, looptijd en versie van de server |
 | `/beep` | geluidssignaal om te testen |
-| `/help` | lijst met commando's |
+| `/help` | lijst met commando’s |
 
 Welke nummers in een netwerk gebruikelijk zijn, bepalen de beheerders ervan.

@@ -54,7 +54,7 @@ suyas. `//comp off` lo termina. El método es el de TNT y LinPac y ahorra cerca 
 ![La página «Remoto» de la configuración](scene:remote-commands)
 
 *En general*
-:   **Herramientas › Configuración › Remoto**
+:   **Herramientas › Configuración › Control remoto**
 
 *Por estación*
 :   **Herramientas › Estaciones**, página **Control remoto**, con prioridad sobre el ajuste general. Una entrada sin SSID puede bloquear
@@ -64,7 +64,7 @@ Los textos de `//info`, `//news` y `//quit` están en **Herramientas › Configu
 
 ## Acceso a archivos {#files}
 
-1. Fija la carpeta compartida en **Herramientas › Configuración › Archivos**, en **Remoto**. Por defecto es «Paxon» en la carpeta de
+1. Fija la carpeta compartida en **Herramientas › Configuración › Archivos**, en **Control remoto**. Por defecto es «Paxon» en la carpeta de
    documentos.
 2. Permite `dir`, `cd` y `read`, en general o para determinadas estaciones.
 

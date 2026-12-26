@@ -49,7 +49,7 @@ esquerda da linha mostra-a.
 
 ## Conjunto de caracteres {#charset}
 
-Na receção, o Paxon reconhece a codificação por si. Para o envio aplica-se **Ligação › Conjunto de carateres**, por ligação:
+Na receção, o Paxon reconhece a codificação por si. Para o envio aplica-se **Ligação › Conjunto de caracteres**, por ligação:
 
 | Escolha | Utilização |
 |---|---|

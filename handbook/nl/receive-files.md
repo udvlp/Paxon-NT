@@ -46,5 +46,5 @@ De overdracht hapert
     I-frames wijzen op overdrachtsfouten of collisions.
 
 ::: warning
-De checksums bewaken de overdracht, niet de inhoud. Open programma's en documenten alleen als ze uit betrouwbare bron komen.
+De checksums bewaken de overdracht, niet de inhoud. Open programma’s en documenten alleen als ze uit betrouwbare bron komen.
 :::

@@ -30,7 +30,7 @@ Een vermelding in de stationsdatabase gaat voor de algemene instelling.
 2. Zet op de pagina **Algemeen** de optie **Firewall** aan.
 3. Kies daaronder het gedrag.
 
-Een vermelding zonder SSID geldt voor alle SSID's die geen eigen vermelding hebben. Zo kun je bijvoorbeeld in het algemeen weigeren en
+Een vermelding zonder SSID geldt voor alle SSID’s die geen eigen vermelding hebben. Zo kun je bijvoorbeeld in het algemeen weigeren en
 alleen gekozen stations toelaten.
 
 ## Begroeting {#greeting}
@@ -47,8 +47,8 @@ geen Paxon Remote verbonden is. Is de tekst leeg, dan geldt ook dan de normale b
 
 ## Afstandsbediening {#remote}
 
-Met commando's als `//help` of `//ring` kan het roepende station informatie opvragen of je naar de computer roepen. Welke commando's zijn
-toegestaan, staat onder [Afstandscommando's](page:remote-commands).
+Met commando’s als `//help` of `//ring` kan het roepende station informatie opvragen of je naar de computer roepen. Welke commando’s zijn
+toegestaan, staat onder [Afstandscommando’s](page:remote-commands).
 
 ::: tip
 Een eigen geluid voor een bepaald station stel je in onder **Extra › Stations** op de pagina **Geluiden**.

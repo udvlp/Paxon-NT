@@ -10,7 +10,7 @@ het protocol meestal niet door; [AXUDP](page:axudp) is daarom de betere keuze al
 | JNOS | |
 | `ax25ipd` onder Linux | ondersteunt ook AXUDP |
 
-De gegevens berusten op de beschrijvingen van de programma's; niet elk programma is met Paxon NT beproefd.
+De gegevens berusten op de beschrijvingen van de programma’s; niet elk programma is met Paxon NT beproefd.
 
 ## Vereisten {#needs}
 

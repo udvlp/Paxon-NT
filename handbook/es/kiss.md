@@ -35,8 +35,7 @@ Al abrir el dispositivo, Paxon puede enviar comandos al intérprete de comandos 
 ![La página «Modo KISS» con la plantilla para un TNC2](scene:kiss-mode)
 
 1. Elige una **Plantilla**, por ejemplo «TNC2 (TAPR)» o «TNC2 (TheFirmware)».
-2. **Insertar** pone sus comandos en el campo superior, el de las líneas que se envían al abrir. Se pueden modificar y completar, un
-   comando por línea.
+2. **Insertar** pone sus comandos en **Líneas antes del uso**. Se pueden modificar y completar, un comando por línea.
 3. **Salir de KISS al cerrar** devuelve al final el TNC a su modo anterior.
 
 ## Equipos Kenwood {#kenwood}

@@ -25,7 +25,7 @@ Le indicazioni si basano sulla documentazione dei produttori; non tutti i dispos
 
 1. Scegli **Strumenti › Impostazioni › Dispositivi**, fai clic su **Aggiungi** e scegli `KISS`.
 2. Scegli [**Porta seriale**](page:devices#serial-ports) e **Baud rate**.
-3. Se il TNC non si avvia in modo KISS, inserisci nella pagina **Modo KISS** i comandi di commutazione, vedi sotto.
+3. Se il TNC non si avvia in modo KISS, inserisci nella pagina **Modalità KISS** i comandi di commutazione, vedi sotto.
 4. Fai clic su **OK** e poi su **Applica**.
 
 ## Passaggio al modo KISS {#kiss-mode}
@@ -35,20 +35,20 @@ All’apertura del dispositivo Paxon può inviare comandi all’interprete dei c
 ![La pagina «Modo KISS» con il modello per un TNC2](scene:kiss-mode)
 
 1. Scegli un **Modello**, per esempio «TNC2 (TAPR)» o «TNC2 (TheFirmware)».
-2. **Inserisci** ne riporta i comandi in **Righe prima dell'esercizio**. Si possono modificare e completare, un comando per riga.
-3. **Uscire da KISS alla chiusura** riporta alla fine il TNC nel modo precedente.
+2. **Inserisci** ne riporta i comandi in **Righe prima dell’esercizio**. Si possono modificare e completare, un comando per riga.
+3. **Esci da KISS alla chiusura** riporta alla fine il TNC nel modo precedente.
 
 ## Radio Kenwood {#kenwood}
 
 TH-D72, TH-D74, TH-D75 e TM-D710 hanno un TNC incorporato che compare come porta seriale.
 
 1. Crea un dispositivo `KISS` con questa porta.
-2. Scegli nella pagina **Modo KISS** il modello della radio.
+2. Scegli nella pagina **Modalità KISS** il modello della radio.
 3. Imposta **Banda dati** e **Velocità radio (bit/s)** (1200 o 9600) e fai clic su **Inserisci**.
 4. Fai clic su **OK** e poi su **Applica**.
 
-La frequenza si imposta sulla radio, nella banda dati. I modelli sono stati preparati in base ai manuali Kenwood e non ancora provati con gli
-apparati; i riscontri sono benvenuti.
+La frequenza si imposta sulla radio, nella banda dati. I modelli sono stati preparati in base ai manuali Kenwood e non ancora provati con
+gli apparati; i riscontri sono benvenuti.
 
 ## Impostazioni {#settings}
 

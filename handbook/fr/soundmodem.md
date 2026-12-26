@@ -58,11 +58,11 @@ La page **Réception** des propriétés affiche le niveau et les statistiques du
 
 ![La réception est bien réglée](scene:soundmodem-reception)
 
-**Réglage** évalue le niveau (« trop faible », « bon », « saturé ») ; en dessous figurent l’état du canal, libre ou occupé, et le nombre
-de trames reçues, corrigées par FEC et endommagées. La liste des périphériques en donne un résumé.
+**Niveau d’enregistrement** évalue le niveau (« trop faible », « bon », « saturé ») ; en dessous figurent l’état du canal, libre ou occupé,
+et le nombre de trames reçues, corrigées par FEC et endommagées. La liste des périphériques en donne un résumé.
 
 1. Ouvrez entièrement le squelch. Paxon tire la DCD du démodulateur, pas du squelch.
-2. Réglez le niveau d’enregistrement pour que **Dernière trame** indique -20 à -6 dB et **Réglage** « bon ».
+2. Réglez le niveau d’enregistrement pour que **Dernière trame** indique -20 à -6 dB et **Niveau d’enregistrement** « bon ».
 
 Si **Trames endommagées** augmente fortement par rapport à **Trames reçues**, l’entrée est saturée, le niveau trop bas ou le signal trop
 faible.
@@ -73,7 +73,7 @@ En FM, le niveau d’émission détermine l’excursion. Les valeurs indicatives
 et d’environ 3 kHz à 9600 bit/s ; au pas de 12,5 kHz, moins en proportion. Une excursion excessive entraîne un écrêtage dans le modulateur
 et des distorsions chez la station distante.
 
-Sans moyen de mesure, partez de **Niveau d'émission** 50 et réduisez le niveau jusqu’à ce que la station distante acquitte tout juste
+Sans moyen de mesure, partez de **Niveau d’émission** 50 et réduisez le niveau jusqu’à ce que la station distante acquitte tout juste
 encore sans erreur, puis remontez légèrement. En BLU sur ondes courtes, l’ALC ne doit pas entrer en action.
 
 Compresseur, réduction de bruit et améliorations sonores doivent être désactivés dans le transceiver et dans le système d’exploitation.
@@ -90,7 +90,7 @@ Compresseur, réduction de bruit et améliorations sonores doivent être désact
 
 | Réglage | Signification |
 |---|---|
-| **Correction d'erreurs** | FEC des trames émises. **aucune** : AX.25 pur. `FX.25` : octets de contrôle Reed-Solomon, ignorés par les récepteurs anciens. `IL2P` : décodable seulement par les stations IL2P, avec ou sans CRC. Les trois sont toujours reçus. |
+| **Correction d’erreurs** | FEC des trames émises. **aucune** : AX.25 pur. `FX.25` : octets de contrôle Reed-Solomon, ignorés par les récepteurs anciens. `IL2P` : décodable seulement par les stations IL2P, avec ou sans CRC. Les trois sont toujours reçus. |
 | **Canal** | canal gauche ou droit de la carte son |
 | **TXDELAY** | délai entre le passage en émission et la première trame, en unités de 10 ms ; 30 correspond à 300 ms |
 | **Persistance**, **Slottime** | accès au canal selon la p-persistance ; Slottime en unités de 10 ms |
@@ -118,4 +118,4 @@ L’émetteur ne passe pas en émission
     [`dialout`](page:devices#serial-ports).
 
 L’émetteur passe en émission, la station distante ne répond pas
-:   Le plus souvent, l’excursion est trop forte ou le TXDELAY trop court. Réduisez le **Niveau d'émission** et augmentez le **TXDELAY**.
+:   Le plus souvent, l’excursion est trop forte ou le TXDELAY trop court. Réduisez le **Niveau d’émission** et augmentez le **TXDELAY**.

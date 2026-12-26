@@ -8,7 +8,7 @@ De stationsdatabase bevat bij elk tegenstation naam, type en notities, en instel
 2. Klik op **Toevoegen** en vul de roepnaam in.
 3. Vul rechts de gewenste gegevens aan; ze gelden meteen.
 
-Een vermelding zonder SSID geldt voor alle SSID's van de roepnaam, tenzij een SSID een eigen vermelding heeft.
+Een vermelding zonder SSID geldt voor alle SSID’s van de roepnaam, tenzij een SSID een eigen vermelding heeft.
 
 ## Naam, type, notities {#general}
 
@@ -18,22 +18,22 @@ Een vermelding zonder SSID geldt voor alle SSID's van de roepnaam, tenzij een SS
 
 **Type**
 :   **Terminal**, **Mailbox**, **Digi**, **Convers** of **Cluster**. Met **Automatisch** leidt Paxon het af uit de eerste regels. Van
-    het type hangt af of [afstandscommando's](page:remote-commands) worden uitgevoerd en bestanden
+    het type hangt af of [afstandscommando’s](page:remote-commands) worden uitgevoerd en bestanden
     [automatisch worden ontvangen](page:receive-files#automatic). Wordt het verkeerd herkend, stel het dan hier vast in.
 
 **Notities**
-:   Vrije tekst, bijvoorbeeld frequentie, beheerder en commando's.
+:   Vrije tekst, bijvoorbeeld frequentie, beheerder en commando’s.
 
 **Firewall**
 :   Gedrag bij verbindingen van dit station, zie [Inkomende verbindingen](page:incoming#per-station).
 
 ## Afwijkende instellingen {#own}
 
-De overige pagina's komen overeen met die van de algemene instellingen, maar gelden alleen voor dit station:
+De overige pagina’s komen overeen met die van de algemene instellingen, maar gelden alleen voor dit station:
 
 - **Wachtwoorden**: aanmeldingen die Paxon beantwoordt, zie [Wachtwoorden](page:passwords).
 - **Teksten**: eigen begroeting en eigen afscheid. Met **Eerst standaardtekst verzenden** wordt eerst de algemene tekst verzonden.
-- **Op afstand**: toegestane commando's.
+- **Op afstand**: toegestane commando’s.
 - **Geluiden**: met **Eigen geluid** afwijkende geluiden, bijvoorbeeld als het station verbinding maakt.
 
 ## Vermeldingen verwijderen {#remove}

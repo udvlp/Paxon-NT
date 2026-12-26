@@ -42,7 +42,7 @@ Cette fonction a été éprouvée avec (X)NET comme esclave, pas encore avec un 
 
 ## Plusieurs canaux sur un émetteur {#shared}
 
-Si des canaux se partagent un émetteur ou une antenne, ils ne doivent pas émettre en même temps. Sous **Canaux d'un même émetteur, par
+Si des canaux se partagent un émetteur ou une antenne, ils ne doivent pas émettre en même temps. Sous **Canaux d’un même émetteur, par
 ligne**, chaque émetteur a une ligne avec les numéros de port et le débit radio :
 
 ```

@@ -9,7 +9,7 @@ de stationsdatabase daarvan over.
 - stationsdatabase met namen, wachtwoorden en notities,
 - vensterposities en laatst geroepen stations.
 
-Dit gebeurt eenmalig; Paxon 3 blijft daarbij ongewijzigd. Latere wijzigingen daar worden niet meer overgenomen. De twee programma's
+Dit gebeurt eenmalig; Paxon 3 blijft daarbij ongewijzigd. Latere wijzigingen daar worden niet meer overgenomen. De twee programma’s
 kunnen niet tegelijk dezelfde seriële poort gebruiken.
 
 ## Verhuizen naar een andere computer {#other-system}

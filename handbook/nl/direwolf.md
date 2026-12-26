@@ -3,7 +3,7 @@ draait in Paxon.
 
 Alleen om een geluidskaart te gebruiken heb je Dire Wolf niet nodig; daarvoor heeft Paxon een eigen [soundmodem](page:soundmodem).
 
-## Geschikte programma's {#hardware}
+## Geschikte programma’s {#hardware}
 
 | Programma | TCP-poort |
 |---|---|
@@ -12,7 +12,7 @@ Alleen om een geluidskaart te gebruiken heb je Dire Wolf niet nodig; daarvoor he
 | QtSoundModem | volgens de instellingen daarvan |
 | `ser2net` met een KISS-TNC | volgens de configuratie daarvan |
 
-Dit soort apparaat is ontwikkeld voor Dire Wolf. Met de genoemde programma's zelf is het nog niet beproefd.
+Dit soort apparaat is ontwikkeld voor Dire Wolf. Met de genoemde programma’s zelf is het nog niet beproefd.
 
 ## Vereisten {#needs}
 

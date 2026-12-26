@@ -76,7 +76,7 @@ A causa está em **Ferramentas › Definições › Dispositivos**, na coluna **
 ## Operação {#daily}
 
 Os caracteres acentuados aparecem errados
-:   Mude para a ligação **Ligação › Conjunto de carateres**, ver [Conjunto de caracteres](page:reading-writing#charset).
+:   Mude para a ligação **Ligação › Conjunto de caracteres**, ver [Conjunto de caracteres](page:reading-writing#charset).
 
 O próprio texto aparece em duplicado
 :   A estação remota envia um eco. Desative **Ligação › Eco local**.
@@ -140,8 +140,8 @@ Maxframe
 :   Número máximo de tramas I não confirmadas.
 
 Persistência, slottime
-:   Acesso ao canal segundo a p-persistência: com o canal livre, emite-se com a probabilidade (persistência + 1) / 256; caso contrário, volta a
-    decidir-se depois de um slottime.
+:   Acesso ao canal segundo a p-persistência: com o canal livre, emite-se com a probabilidade (persistência + 1) / 256; caso contrário,
+    volta a decidir-se depois de um slottime.
 
 SRTT
 :   Smoothed Round Trip Time, tempo de ida e volta suavizado; o Paxon deduz dele o T1.
@@ -156,4 +156,5 @@ TXDELAY, TXTAIL
 3. Descreva no [GitHub](https://github.com/udvlp/Paxon-NT/issues) os passos, o comportamento esperado e o verificado, bem como o texto exato
    da mensagem.
 
-O pacote de diagnóstico contém indicativos e endereços e não deve ser incluído numa comunicação pública. Mencione apenas que está disponível.
+O pacote de diagnóstico contém indicativos e endereços e não deve ser incluído numa comunicação pública. Mencione apenas que está
+disponível.

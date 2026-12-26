@@ -34,13 +34,13 @@ Paxon démarre sans vos paramètres
 « Occupé. Déconnecté de … »
 :   La station distante a refusé avec `DM` : aucun canal libre, SSID inconnu ou accès bloqué.
 
-« Aucun périphérique n'est disponible. »
+« Aucun périphérique n’est disponible. »
 :   Aucun périphérique n’est enregistré sous **Outils › Paramètres › Périphériques**, voir [Choix du périphérique](page:choose-device).
 
 « Tous les canaux sont occupés. »
 :   Coupez une connexion ou augmentez le nombre de **Canaux** sous **Outils › Paramètres › Général**.
 
-« Aucun SSID n'est disponible. »
+« Aucun SSID n’est disponible. »
 :   Des connexions avec cette station distante existent déjà sous tous les SSID autorisés. Autorisez-en d’autres pour l’indicatif.
 
 ## Périphériques {#devices}
@@ -57,7 +57,7 @@ La cause figure sous **Outils › Paramètres › Périphériques** dans la colo
 « Le TNC ne répond pas »
 :   Vérifiez l’alimentation, le câble, le débit, et si le type de périphérique correspond au firmware du TNC.
 
-« … : utilisé par un autre périphérique avec d'autres paramètres »
+« … : utilisé par un autre périphérique avec d’autres paramètres »
 :   Deux périphériques utilisent le même port avec des débits ou un contrôle RTS/CTS différents.
 
 « Périphérique audio … introuvable »
@@ -66,7 +66,7 @@ La cause figure sous **Outils › Paramètres › Périphériques** dans la colo
 « Aucune station distante indiquée », « Adresse … introuvable »
 :   Vérifiez l’adresse du périphérique [AXUDP](page:axudp#trouble).
 
-« Le serveur ne répond pas (vérifier l'utilisateur et le mot de passe) »
+« Le serveur ne répond pas (vérifier l’utilisateur et le mot de passe) »
 :   Le serveur [AGWPE](page:agwpe#trouble) ne fonctionne pas ou exige une identification.
 
 « Direwolf » ne devient pas prêt

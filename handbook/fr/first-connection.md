@@ -67,5 +67,5 @@ L’émetteur passe en émission, mais aucune réponse n’arrive
 Aucun canal radio ne figure sous **Canaux**
 :   Aucun périphérique n’est prêt. Un clic sur l’icône d’antenne ouvre la page **Périphériques**.
 
-**Choisir destination UI** s’ouvre au lieu de **Connecter**
+**Choisir la destination UI** s’ouvre au lieu de **Connecter**
 :   Le moniteur est sélectionné dans la barre des canaux. Passez à un canal libre.

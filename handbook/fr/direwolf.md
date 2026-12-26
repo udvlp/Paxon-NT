@@ -33,7 +33,7 @@ les cinq secondes.
 
 ## Démarrer Dire Wolf automatiquement {#start}
 
-1. Activez **Démarrer Direwolf s'il ne tourne pas sur cet ordinateur**.
+1. Activez **Démarrer Direwolf s’il ne tourne pas sur cet ordinateur**.
 2. Sous **Programme**, indiquez le chemin complet si `direwolf` ne se trouve pas dans le chemin de recherche.
 3. Sous **Fichier de configuration**, indiquez le `direwolf.conf`.
 
@@ -44,7 +44,7 @@ une fois par minute au plus.
 
 | Réglage | Signification |
 |---|---|
-| **Envoyer paramètres au TNC** | transmet TXDELAY, persistance et slottime ; sans coche, les valeurs de `direwolf.conf` s’appliquent |
+| **Envoyer les paramètres** | transmet TXDELAY, persistance et slottime ; sans coche, les valeurs de `direwolf.conf` s’appliquent |
 | **TXDELAY** | délai après le passage en émission, en unités de 10 ms ; 30 correspond à 300 ms |
 
 ## Dépannage {#trouble}

@@ -1,4 +1,4 @@
-Onder **Extra › Instellingen › Teksten** staan de teksten die Paxon automatisch, op afstandscommando's of op een toetsaanslag verzendt.
+Onder **Extra › Instellingen › Teksten** staan de teksten die Paxon automatisch, op afstandscommando’s of op een toetsaanslag verzendt.
 
 ## Overzicht {#which}
 
@@ -27,7 +27,7 @@ procentteken.
 ## Tekens met accenten en lengte {#style}
 
 Zonder andere instelling gaan teksten in Windows-1252 de lucht in. Terminals met een andere tekenset tonen tekens met accenten of
-trema's verkeerd; voor die terminals zijn gewone letters de veilige keuze.
+trema’s verkeerd; voor die terminals zijn gewone letters de veilige keuze.
 
 Een scherm vol met 2000 tekens bezet het kanaal bij 1200 bit/s ongeveer 15 seconden, zonder bevestigingen en herhalingen. Houd
 automatisch verzonden teksten daarom kort.

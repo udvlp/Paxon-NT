@@ -55,9 +55,9 @@ FlexNet-nodes elkaar melden, geeft Paxon leesbaar weer, [APRS-frames](page:beaco
 Onder **Extra › Instellingen › Monitor** kun je frametypen en inhoud verbergen, bijvoorbeeld met **Status** alle frames zonder
 gebruikersgegevens. Het voorbeeld ernaast toont het effect.
 
-**Roepnamen**
+**Alleen roepnamen**
 :   Frames van of naar deze roepnamen, gescheiden door spaties. `DG1*` staat voor alle roepnamen die zo beginnen; zonder SSID zijn alle
-    SSID's bedoeld.
+    SSID’s bedoeld.
 
 **Kanaal**
 :   Frames van één radiokanaal. **Alle kanalen** heft de beperking op.

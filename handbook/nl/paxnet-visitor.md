@@ -1,4 +1,4 @@
-Deze pagina beschrijft PaxNet vanuit een gebruiker gezien. De commando's volgen het voorbeeld van FlexNet.
+Deze pagina beschrijft PaxNet vanuit een gebruiker gezien. De commando’s volgen het voorbeeld van FlexNet.
 
 ## Connect en prompt {#prompt}
 
@@ -6,7 +6,7 @@ Connect de node zoals elk station. Hij meldt zich met versie, begroeting en de p
 
 ![Een gebruiker aan de prompt van PaxNet, verder naar DB0DEF](scene:paxnet-prompt)
 
-Commando's kun je afkorten, hoofdletters en kleine letters maken niet uit. Bij meer mogelijkheden geldt: `C` = `CONNECT`, `D` =
+Commando’s kun je afkorten, hoofdletters en kleine letters maken niet uit. Bij meer mogelijkheden geldt: `C` = `CONNECT`, `D` =
 `DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Een lege regel brengt de prompt terug.
 
 ## Verder verbinden {#connect}
@@ -76,7 +76,7 @@ De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvulle
 
 `FIND` roept hoogstens 35 seconden lang. Het antwoord noemt poort en digipeaters: `*** DL2ABC found on port 1`.
 
-## Overige commando's {#others}
+## Overige commando’s {#others}
 
 | Commando | Uitvoer |
 |---|---|
@@ -88,7 +88,7 @@ De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvulle
 | `MYCALL` | roepnaam van de node |
 | `VERSION` | versie en begroeting |
 | `SYSOP` | aanmelding van de [sysop](page:paxnet-sysop) |
-| `HELP` | lijst met commando's of tekst van de beheerder |
+| `HELP` | lijst met commando’s of tekst van de beheerder |
 | `QUIT` | disconnect |
 
 Zonder verkeer verbreekt de node na de ingestelde tijd, standaard 30 minuten, met `*** Timeout`.

@@ -47,7 +47,7 @@ gegevensmap:
 | Windows | `%ProgramData%\Paxon NT` | de gebruiker die de dienst heeft ingesteld |
 
 Onder Linux en macOS neemt Paxon je account op in de groep; dat werkt nadat je je opnieuw hebt aangemeld. De ontvangstmap en de map van de
-afstandscommando's staan bij de dienst ook in de gegevensmap (`received` voor ontvangen bestanden).
+afstandscommando’s staan bij de dienst ook in de gegevensmap (`received` voor ontvangen bestanden).
 
 Een venster met het standaard-instellingenbestand werkt daarna met de draaiende dienst, in plaats van een eigen core te starten. Onder
 Windows heet de dienst `PaxonCore`, draait onder `LocalService` en krijgt de firewallregel «Paxon NT Core» voor particuliere netwerken en

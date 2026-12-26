@@ -50,13 +50,13 @@ qu’une partie des valeurs.
 :   `flxapi32.dll` manque dans le dossier de FlexNet. Réinstallez FlexNet, ou faites pointer la variable d’environnement `flexnet` sur son
     dossier et redémarrez Paxon.
 
-« FlexNet a besoin des droits d'administrateur ; la demande a été refusée »
+« FlexNet a besoin des droits d’administrateur ; la demande a été refusée »
 :   Désactivez le périphérique sous **Périphériques**, cliquez sur **Appliquer**, réactivez-le et cliquez de nouveau sur **Appliquer**.
 
 « Programme auxiliaire FlexNet introuvable »
 :   `paxon-flexnet.exe` manque dans le dossier du programme. Réinstallez Paxon.
 
-« FlexNet n'est disponible que sous Windows »
+« FlexNet n’est disponible que sous Windows »
 :   Utilisez l’un des [autres types de périphérique](page:choose-device#have).
 
 La liste **Canaux** est vide

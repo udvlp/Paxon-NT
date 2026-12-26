@@ -47,7 +47,7 @@
 					"es": { "title": "Configuración inicial", "slug": "primer-inicio", "description": "Idioma, búsqueda de actualizaciones, indicativos propios y SSID." },
 					"it": { "title": "Configurazione iniziale", "slug": "primo-avvio", "description": "Lingua, ricerca di aggiornamenti, nominativi propri e SSID." },
 					"pt": { "title": "Configuração inicial", "slug": "primeiro-arranque", "description": "Idioma, procura de atualizações, indicativos próprios e SSID." },
-					"nl": { "title": "Eerste instellingen", "slug": "eerste-start", "description": "Taal, zoeken naar updates, eigen roepnamen en SSID's." }
+					"nl": { "title": "Eerste instellingen", "slug": "eerste-start", "description": "Taal, zoeken naar updates, eigen roepnamen en SSID’s." }
 				},
 				{
 					"id": "choose-device",
@@ -67,7 +67,7 @@
 					"es": { "title": "Primera conexión", "slug": "primera-conexion", "description": "Conectar con un digipeater, comandos y desconexión." },
 					"it": { "title": "Prima connessione", "slug": "prima-connessione", "description": "Connessione a un digipeater, comandi e disconnessione." },
 					"pt": { "title": "Primeira ligação", "slug": "primeira-ligacao", "description": "Ligar-se a um digipeater, comandos e fim da ligação." },
-					"nl": { "title": "Eerste verbinding", "slug": "eerste-verbinding", "description": "Verbinding maken met een digipeater, commando's en de verbinding verbreken." }
+					"nl": { "title": "Eerste verbinding", "slug": "eerste-verbinding", "description": "Verbinding maken met een digipeater, commando’s en de verbinding verbreken." }
 				},
 				{
 					"id": "main-window",
@@ -229,7 +229,7 @@
 					"es": { "title": "Comandos remotos", "slug": "comandos-remotos", "description": "Comandos con // para las estaciones conectadas, permisos y acceso a archivos." },
 					"it": { "title": "Comandi remoti", "slug": "comandi-remoti", "description": "Comandi con // per le stazioni connesse, permessi e accesso ai file." },
 					"pt": { "title": "Comandos remotos", "slug": "comandos-remotos", "description": "Comandos com // para estações ligadas, permissões e acesso a ficheiros." },
-					"nl": { "title": "Afstandscommando's", "slug": "afstandscommandos", "description": "Commando's met // voor verbonden stations, rechten en toegang tot bestanden." }
+					"nl": { "title": "Afstandscommando’s", "slug": "afstandscommandos", "description": "Commando’s met // voor verbonden stations, rechten en toegang tot bestanden." }
 				},
 				{
 					"id": "texts",
@@ -321,7 +321,7 @@
 					"es": { "title": "TNC KISS", "slug": "kiss", "description": "TNC y equipos Kenwood en modo KISS." },
 					"it": { "title": "TNC KISS", "slug": "kiss", "description": "TNC e radio Kenwood in modo KISS." },
 					"pt": { "title": "TNC KISS", "slug": "kiss", "description": "TNC e rádios Kenwood em modo KISS." },
-					"nl": { "title": "KISS-TNC", "slug": "kiss", "description": "TNC's en Kenwood-transceivers in KISS-modus." }
+					"nl": { "title": "KISS-TNC", "slug": "kiss", "description": "TNC’s en Kenwood-transceivers in KISS-modus." }
 				},
 				{
 					"id": "axudp",
@@ -351,7 +351,7 @@
 					"es": { "title": "6PACK", "slug": "6pack", "description": "TNC sueltos y anillos de hasta siete TNC." },
 					"it": { "title": "6PACK", "slug": "6pack", "description": "TNC singoli e anelli fino a sette TNC." },
 					"pt": { "title": "6PACK", "slug": "6pack", "description": "TNC isolados e anéis de até sete TNC." },
-					"nl": { "title": "6PACK", "slug": "6pack", "description": "Losse TNC's en ringen van maximaal zeven TNC's." }
+					"nl": { "title": "6PACK", "slug": "6pack", "description": "Losse TNC’s en ringen van maximaal zeven TNC’s." }
 				},
 				{
 					"id": "aatis",
@@ -391,7 +391,7 @@
 					"es": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine y otros programas con servidor AGWPE." },
 					"it": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine e altri programmi con server AGWPE." },
 					"pt": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine e outros programas com servidor AGWPE." },
-					"nl": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine en andere programma's met een AGWPE-server." }
+					"nl": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine en andere programma’s met een AGWPE-server." }
 				},
 				{
 					"id": "flexnet",
@@ -451,7 +451,7 @@
 					"es": { "title": "Otros programas a través de Paxon", "slug": "otros-programas", "description": "Servidores KISS y AGWPE para programas APRS y de otro tipo." },
 					"it": { "title": "Altri programmi tramite Paxon", "slug": "altri-programmi", "description": "Server KISS e AGWPE per programmi APRS e altri." },
 					"pt": { "title": "Outros programas através do Paxon", "slug": "outros-programas", "description": "Servidor KISS e AGWPE para programas APRS e outros." },
-					"nl": { "title": "Andere programma's via Paxon", "slug": "andere-programmas", "description": "KISS- en AGWPE-server voor APRS- en andere programma's." }
+					"nl": { "title": "Andere programma’s via Paxon", "slug": "andere-programmas", "description": "KISS- en AGWPE-server voor APRS- en andere programma’s." }
 				}
 			]
 		},
@@ -577,7 +577,7 @@
 					"es": { "title": "Configurar PaxNet", "slug": "configurar-paxnet", "description": "Indicativo, SSID, canales y textos del nodo, primera prueba." },
 					"it": { "title": "Configurare PaxNet", "slug": "configurare-paxnet", "description": "Nominativo, SSID, canali e testi del nodo, prima prova." },
 					"pt": { "title": "Configurar o PaxNet", "slug": "configurar-paxnet", "description": "Indicativo, SSID, canais e textos do nó, primeiro teste." },
-					"nl": { "title": "PaxNet instellen", "slug": "paxnet-instellen", "description": "Roepnaam, SSID's, kanalen en teksten van de node, eerste test." }
+					"nl": { "title": "PaxNet instellen", "slug": "paxnet-instellen", "description": "Roepnaam, SSID’s, kanalen en teksten van de node, eerste test." }
 				},
 				{
 					"id": "paxnet-visitor",
@@ -587,7 +587,7 @@
 					"es": { "title": "Comandos en el prompt", "slug": "prompt", "description": "Usar PaxNet: conectar a través del nodo, destinos, rutas, búsqueda de estaciones." },
 					"it": { "title": "Comandi al prompt", "slug": "prompt", "description": "Usare PaxNet: connect attraverso il nodo, destinazioni, percorsi, ricerca di stazioni." },
 					"pt": { "title": "Comandos no prompt", "slug": "prompt", "description": "Usar o PaxNet: ligar-se através do nó, destinos, caminhos, procura de estações." },
-					"nl": { "title": "Commando's aan de prompt", "slug": "prompt", "description": "PaxNet gebruiken: connect via de node, doelen, wegen, stations zoeken." }
+					"nl": { "title": "Commando’s aan de prompt", "slug": "prompt", "description": "PaxNet gebruiken: connect via de node, doelen, wegen, stations zoeken." }
 				},
 				{
 					"id": "paxnet-neighbours",
@@ -627,7 +627,7 @@
 					"es": { "title": "Sysop", "slug": "sysop", "description": "Configurar el nodo por radio: inicio de sesión, comandos, cambios a prueba." },
 					"it": { "title": "Sysop", "slug": "sysop", "description": "Configurare il nodo via radio: accesso, comandi, modifiche in prova." },
 					"pt": { "title": "Sysop", "slug": "sysop", "description": "Ajustar o nó via rádio: início de sessão, comandos, alterações à experiência." },
-					"nl": { "title": "Sysop", "slug": "sysop", "description": "De node via de radio instellen: aanmelden, commando's, wijzigingen op proef." }
+					"nl": { "title": "Sysop", "slug": "sysop", "description": "De node via de radio instellen: aanmelden, commando’s, wijzigingen op proef." }
 				},
 				{
 					"id": "paxnet-operation",
@@ -657,7 +657,7 @@
 					"es": { "title": "Convers", "slug": "convers", "description": "Conferencia en canales: entrada y comandos." },
 					"it": { "title": "Convers", "slug": "convers", "description": "Conferenza in canali: ingresso e comandi." },
 					"pt": { "title": "Convers", "slug": "convers", "description": "Conferência em canais: entrada e comandos." },
-					"nl": { "title": "Convers", "slug": "convers", "description": "Conferentie in kanalen: binnenkomen en commando's." }
+					"nl": { "title": "Convers", "slug": "convers", "description": "Conferentie in kanalen: binnenkomen en commando’s." }
 				},
 				{
 					"id": "convers-partners",

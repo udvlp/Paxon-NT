@@ -1,5 +1,5 @@
-Il soundmodem modula e demodula via software attraverso una scheda audio. HDLC, accesso al canale e layer 2 girano in Paxon; non servono né un
-TNC né un altro programma.
+Il soundmodem modula e demodula via software attraverso una scheda audio. HDLC, accesso al canale e layer 2 girano in Paxon; non servono né
+un TNC né un altro programma.
 
 | Modalità | Modulazione | Uso |
 |---|---|---|
@@ -58,11 +58,11 @@ La pagina **Ricezione** delle proprietà mostra livello e statistica del demodul
 
 ![Il livello di ricezione è regolato bene](scene:soundmodem-reception)
 
-**Regolazione** valuta il livello («troppo basso», «buono», «saturato»); sotto è indicato se il canale è libero o occupato e quanti frame sono
-stati ricevuti, corretti dal FEC e danneggiati. L’elenco dei dispositivi lo mostra in breve.
+**Livello di registrazione** valuta il livello («troppo basso», «buono», «saturato»); sotto è indicato se il canale è libero o occupato e
+quanti frame sono stati ricevuti, corretti dal FEC e danneggiati. L’elenco dei dispositivi lo mostra in breve.
 
 1. Apri completamente lo squelch. Paxon ricava la DCD dal demodulatore, non dallo squelch.
-2. Regola il livello di registrazione in modo che **Ultimo frame** indichi da -20 a -6 dB e **Regolazione** «buono».
+2. Regola il livello di registrazione in modo che **Ultimo frame** indichi da -20 a -6 dB e **Livello di registrazione** «buono».
 
 Se **Frame danneggiati** cresce molto rispetto a **Frame ricevuti**, l’ingresso è saturato, il livello è troppo basso o il segnale è troppo
 debole.
@@ -73,14 +73,14 @@ In FM il livello di trasmissione determina la deviazione. I valori indicativi so
 25 kHz e circa 3 kHz a 9600 bit/s; con canalizzazione a 12,5 kHz proporzionalmente meno. Una deviazione eccessiva provoca limitazione nel
 modulatore e distorsione nella stazione remota.
 
-Senza possibilità di misura inizia con **Livello di trasmissione** 50, riducilo fino al minimo con cui la stazione remota conferma ancora senza
-errori, poi sali leggermente. In SSB sulle HF l’ALC non deve intervenire.
+Senza possibilità di misura inizia con **Livello di trasmissione** 50, riducilo fino al minimo con cui la stazione remota conferma ancora
+senza errori, poi sali leggermente. In SSB sulle HF l’ALC non deve intervenire.
 
 Compressore, riduzione del rumore e miglioramenti audio nella radio e nel sistema operativo devono essere disattivati.
 
 ## Segnali di prova {#test-signals}
 
-**Calibra** nell’elenco dei dispositivi trasmette il segnale scelto per un minuto o fino a **Termina**:
+**Calibra** nell’elenco dei dispositivi trasmette il segnale scelto per un minuto o fino a **Interrompi**:
 
 - 300 e 1200 bit/s: `Mark`, `Space` o l’alternanza tra i due,
 - 9600 bit/s: toni alternati o test errori di bit. Gli errori di bit li conta una stazione remota con Paxon NT nella pagina **Ricezione**.

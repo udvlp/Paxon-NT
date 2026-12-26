@@ -20,7 +20,7 @@ De sysop voert partners ook in de convers in: `/links + 2:DB0ABC` en `/links - D
 ## Roepnaam van de link {#call}
 
 Tussen directe buren bestaat al de verbinding voor FlexNet of NET/ROM. Voor de convers is een tweede paar roepnamen nodig: PaxNet gebruikt
-de hoogste vrije SSID van zijn bereik. **SSID van** en **tot** moeten daarom minstens twee SSID's omvatten. De andere kant ziet de connect
+de hoogste vrije SSID van zijn bereik. **SSID van** en **tot** moeten daarom minstens twee SSID’s omvatten. De andere kant ziet de connect
 van deze roepnaam.
 
 ## Andere kant {#other-side}

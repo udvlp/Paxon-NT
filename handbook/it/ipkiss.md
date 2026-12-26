@@ -29,21 +29,21 @@ I TNC seriali su un adattatore di rete parlano invece KISS su TCP e appartengono
 | Impostazione | Significato |
 |---|---|
 | **Trasporto** | `AXUDP` con porta UDP 93 o `AXIP` |
-| **Verificare il checksum dei frame** | da disattivare se il TNC gira con `ipkiss -c` |
+| **Verifica il checksum dei frame** | da disattivare se il TNC gira con `ipkiss -c` |
 | **TXDELAY**, **Persistenza**, **Slottime**, **TXTAIL**, **Full duplex** | vengono trasferiti al TNC per ogni porta radio una volta al minuto e dopo un reset |
 
 ## Permesso {#rights}
 
-`AXIP` richiede su ogni sistema il permesso per i raw socket, vedi [AXIP](page:axip#rights). `AXUDP` ne richiede uno solo su Linux, perché la
-porta 93 è inferiore a 1024:
+`AXIP` richiede su ogni sistema il permesso per i raw socket, vedi [AXIP](page:axip#rights). `AXUDP` ne richiede uno solo su Linux, perché
+la porta 93 è inferiore a 1024:
 
 ```
 sudo setcap cap_net_bind_service+ep /usr/bin/paxon-core
 ```
 
 La capability vale per tutti gli utenti del computer e va impostata di nuovo dopo ogni aggiornamento. Poi riavvia Paxon. Se Paxon funziona
-[dall’avvio del computer](page:without-window#system-service), vale invece la via tramite `systemctl edit` come per [AXIP](page:axip#rights),
-con `CAP_NET_BIND_SERVICE`.
+[dall’avvio del computer](page:without-window#system-service), vale invece la via tramite `systemctl edit` come per
+[AXIP](page:axip#rights), con `CAP_NET_BIND_SERVICE`.
 
 ## Risoluzione dei problemi {#trouble}
 
@@ -52,4 +52,4 @@ con `CAP_NET_BIND_SERVICE`.
     del modem. Controlla lì che questo computer sia inserito come destinazione.
 
 «Datagrammi scartati per checksum (FCS) errato»
-:   Il TNC gira con `ipkiss -c`. Disattiva **Verificare il checksum dei frame**.
+:   Il TNC gira con `ipkiss -c`. Disattiva **Verifica il checksum dei frame**.

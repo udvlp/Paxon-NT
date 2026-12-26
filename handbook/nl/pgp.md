@@ -15,7 +15,7 @@ handtekeningen moeten controleren.
 
 ## Teksten ondertekenen {#sign}
 
-1. Kies onder **Bestand › Verzenden** het protocol **Text**.
+1. Kies onder **Bestand › Verzenden** het protocol **Tekst**.
 2. Ga met **Volgende** naar de laatste stap.
 3. Zet **Ondertekenen** aan en kies onder **Privésleutel** de sleutel.
 4. Klik op **Voltooien**. De wachtzin vraagt GnuPG zelf.

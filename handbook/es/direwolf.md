@@ -33,7 +33,7 @@ cinco segundos.
 
 ## Iniciar Dire Wolf automáticamente {#start}
 
-1. Activa **Iniciar Direwolf si no se ejecuta en este equipo**.
+1. Activa **Iniciar Direwolf si no se ejecuta en este ordenador**.
 2. Introduce en **Programa** la ruta completa si `direwolf` no está en la ruta de búsqueda.
 3. Indica en **Archivo de configuración** el `direwolf.conf`.
 

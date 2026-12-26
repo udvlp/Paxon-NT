@@ -64,7 +64,7 @@ sudo paxon-core --system --add-client laptop --qr
 `listen` en port forwarding zijn daarvoor niet nodig. Het eerste commando toont de relay-ID; voer het vóór `--add-client` uit, zodat de
 toegangsregel de relay bevat. `--relay off` schakelt hem uit. Zie over privacy [Via de relay](page:relay#privacy).
 
-## Servers voor andere programma's {#programs}
+## Servers voor andere programma’s {#programs}
 
 De [KISS- en AGWPE-server](page:other-programs) schakel je zonder venster in het instellingenbestand in:
 
@@ -77,7 +77,7 @@ allowed = ["192.168.1.20"]
 ```
 
 `[programs.agwpe]` heeft dezelfde sleutels, standaard is poort 8000. `network` stelt de server open voor andere computers, `allowed` beperkt
-hem tot adressen of netwerken, `radio` tot één radiokanaal met de naam uit `--check`, en `sent = true` geeft de programma's ook verzonden
+hem tot adressen of netwerken, `radio` tot één radiokanaal met de naam uit `--check`, en `sent = true` geeft de programma’s ook verzonden
 frames. `--status` toont de status van de servers.
 
 ## Toegang beheren {#clients}
@@ -88,7 +88,7 @@ frames. `--status` toont de status van de servers.
 | `sudo paxon-core --system --remove-client laptop` | blokkeert de sleutel |
 | `sudo paxon-core --system --add-client laptop` | maakt een nieuwe sleutel, de oude wordt ongeldig |
 
-`--system` slaat op de instellingen van de dienst. Zonder deze optie gelden de commando's voor de instellingen van de aangemelde gebruiker.
+`--system` slaat op de instellingen van de dienst. Zonder deze optie gelden de commando’s voor de instellingen van de aangemelde gebruiker.
 
 ## Apparaten instellen {#devices}
 
@@ -104,8 +104,8 @@ dan in `sudo usermod -aG <groep> paxon` en start de dienst opnieuw.
 sudo paxon-core --system --backup /root/paxon.zip --with-keys
 ```
 
-`--with-keys` neemt wachtwoorden en sleutels versleuteld op en vraagt om een wachtwoord. Voor het terugzetten wordt de dienst stilgezet. Daar
-slaat `--with-keys` alleen op de sleutels voor andere computers en de relay; laat het weg als de computer de gekopieerde niet vervangt:
+`--with-keys` neemt wachtwoorden en sleutels versleuteld op en vraagt om een wachtwoord. Voor het terugzetten wordt de dienst stilgezet.
+Daar slaat `--with-keys` alleen op de sleutels voor andere computers en de relay; laat het weg als de computer de gekopieerde niet vervangt:
 
 ```
 sudo systemctl stop paxon-core
@@ -141,7 +141,7 @@ Alle opties staan in het [naslagdeel](page:reference#core).
 | Linux zonder pakket | `paxon-core` uit de `tar.gz`; AppImage: `./Paxon-<versie>-x86_64.AppImage --core --install-service --user` |
 | Linux zonder systemd | `paxon-core --service --config <bestand>` door het init-systeem; een [voorbeeld voor OpenRC](https://github.com/udvlp/Paxon-NT/blob/main/packaging/linux/paxon-core.openrc) zit bij de broncode |
 | macOS | `/Applications/Paxon.app/Contents/MacOS/paxon-core --install-service` |
-| Windows | optie «Paxon Core als service installeren» in het installatieprogramma (onbemand: `/S /SERVICE`); die maakt ook de firewallregel voor particuliere netwerken en domeinnetwerken aan |
+| Windows | optie «Paxon Core als dienst installeren» in het installatieprogramma (onbemand: `/S /SERVICE`); die maakt ook de firewallregel voor particuliere netwerken en domeinnetwerken aan |
 
 ## Problemen oplossen {#trouble}
 

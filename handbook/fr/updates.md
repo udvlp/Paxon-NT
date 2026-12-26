@@ -46,11 +46,11 @@ Tous les changements figurent dans le [journal des modifications](https://github
 
 ## Dépannage {#trouble}
 
-« La recherche d'une nouvelle version a échoué »
+« La recherche d’une nouvelle version a échoué »
 :   Pas de liaison avec GitHub, par exemple faute d’accès à Internet ou à cause d’un pare-feu. Paxon répète la recherche.
 
-« Paxon NT … ne peut pas être installé d'ici, car … »
+« Paxon NT … ne peut pas être installé d’ici, car … »
 :   Sous Linux, il manque `pkexec` ou, dans la session, un agent polkit qui demande le mot de passe. Installez les paquets à la main.
 
-« Paxon NT … n'a pas pu être téléchargé »
+« Paxon NT … n’a pas pu être téléchargé »
 :   Téléchargez le paquet à la main et [installez-le](page:install) par-dessus la version existante.

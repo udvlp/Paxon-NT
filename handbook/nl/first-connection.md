@@ -31,9 +31,9 @@ Digipeaters voor het pad staan achter het doel: `DB0XYZ DB0ABC` roept `DB0XYZ` v
 [Station en pad](page:connecting#path).
 :::
 
-## Commando's aan het tegenstation {#command}
+## Commando’s aan het tegenstation {#command}
 
-Invoer gaat met `Enter` vanuit het invoervak onder het uitvoervenster de lucht in. De set commando's hangt af van de software van het
+Invoer gaat met `Enter` vanuit het invoervak onder het uitvoervenster de lucht in. De set commando’s hangt af van de software van het
 tegenstation; bij de meeste digipeaters geeft `h` een overzicht en `mh` de laatst gehoorde stations.
 
 ![Verbonden met DB0XYZ, het commando mh en het antwoord](scene:main-connected)

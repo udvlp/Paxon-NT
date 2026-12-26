@@ -41,7 +41,7 @@ Er zijn tot 32 apparaten mogelijk. Samen gebruiken kunnen
 - meerdere soundmodems één [geluidskaart](page:soundmodem#shared), bijvoorbeeld twee transceivers op het linker- en rechterkanaal, of
   1200 en 9600 bit/s op één.
 
-Andere programma's kunnen een seriële poort die Paxon heeft geopend, niet tegelijk gebruiken. Daarvoor heeft Paxon een
+Andere programma’s kunnen een seriële poort die Paxon heeft geopend, niet tegelijk gebruiken. Daarvoor heeft Paxon een
 [KISS- en een AGWPE-server](page:other-programs).
 
 ## Seriële poorten {#serial-ports}

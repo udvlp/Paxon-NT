@@ -1,4 +1,4 @@
-In WA8DED-hostmode draait laag 2 in de TNC: die maakt verbindingen, bevestigt en herhaalt. Paxon wisselt met hem alleen commando's en
+In WA8DED-hostmode draait laag 2 in de TNC: die maakt verbindingen, bevestigt en herhaalt. Paxon wisselt met hem alleen commando’s en
 gebruikersgegevens uit.
 
 ## Hostmode of KISS {#or-kiss}
@@ -7,7 +7,7 @@ gebruikersgegevens uit.
 |---|---|---|
 | Laag 2 | in de TNC | in Paxon |
 | gelijktijdige verbindingen | begrensd door de kanalen van de TNC | begrensd door de kanalen in Paxon |
-| AX.25-parameters, AX.25 2.2 | afhankelijk van de firmware, via de commando's daarvan | pagina [**AX.25**](page:ax25) van het apparaat |
+| AX.25-parameters, AX.25 2.2 | afhankelijk van de firmware, via de commando’s daarvan | pagina [**AX.25**](page:ax25) van het apparaat |
 | [Linkinspector](page:ax25#inspector) | beperkt | volledig |
 
 «The Firmware» kent beide modi; meestal is KISS de betere keuze.
@@ -23,7 +23,7 @@ gebruikersgegevens uit.
 
 De gegevens berusten op de documentatie van de fabrikanten; niet elk apparaat is met Paxon NT beproefd.
 
-Niet geschikt zijn TNC's met een eigen host mode van de fabrikant, zoals Kantronics KPC-3 en KAM of AEA PK-232. Gebruik die met
+Niet geschikt zijn TNC’s met een eigen host mode van de fabrikant, zoals Kantronics KPC-3 en KAM of AEA PK-232. Gebruik die met
 [KISS](page:kiss).
 
 ## Vereisten {#needs}
@@ -43,7 +43,7 @@ naar **Gereed**.
 
 ## Initialisatie {#init}
 
-**Initialisatie** bevat commando's die bij het openen worden verzonden, **Deïnitialisatie** die bij het sluiten; één commando per regel,
+**Initialisatie** bevat commando’s die bij het openen worden verzonden, **Deïnitialisatie** die bij het sluiten; één commando per regel,
 zonder `Esc` ervoor. Voorbeelden voor «The Firmware»:
 
 | Regel | Betekenis |
@@ -53,7 +53,7 @@ zonder `Esc` ervoor. Voorbeelden voor «The Firmware»:
 | `W 10` | slottime 100 ms |
 | `O 4` | maxframe 4 |
 
-Commando's met de beginletters `C`, `D`, `I`, `M`, `Q` en `Y` slaat Paxon over, omdat het verbindingen, roepnamen, monitor en aantal
+Commando’s met de beginletters `C`, `D`, `I`, `M`, `Q` en `Y` slaat Paxon over, omdat het verbindingen, roepnamen, monitor en aantal
 kanalen zelf beheert. De antwoorden van de TNC staan in de monitor.
 
 ## Controleren {#check}

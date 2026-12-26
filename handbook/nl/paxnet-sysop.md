@@ -1,4 +1,4 @@
-De sysop wijzigt de instellingen van de node aan de prompt, ook via de radio. De commando's komen grotendeels overeen met die van FlexNet.
+De sysop wijzigt de instellingen van de node aan de prompt, ook via de radio. De commando’s komen grotendeels overeen met die van FlexNet.
 
 ## Wachtwoord {#password}
 
@@ -25,7 +25,7 @@ wachtwoord. De aanmelding geldt tot het einde van de verbinding.
 ::: warning
 Alles wat wordt overgedragen, kan worden meegelezen. Elke aanmelding geeft vijf tekens van het wachtwoord prijs, en roepnamen van afzenders
 kunnen worden vervalst. Na de aanmelding geldt alles op deze verbinding als afkomstig van de sysop: wie onder dezelfde roepnaam zendt, kan
-commando's binnensmokkelen. Gebruik een lang, willekeurig wachtwoord alleen voor deze node en vervang het na veel aanmeldingen.
+commando’s binnensmokkelen. Gebruik een lang, willekeurig wachtwoord alleen voor deze node en vervang het na veel aanmeldingen.
 :::
 
 ## Beheerder aan de computer {#local}
@@ -33,7 +33,7 @@ commando's binnensmokkelen. Gebruik een lang, willekeurig wachtwoord alleen voor
 Via het kanaal «PaxNet» in het dialoogvenster **Verbinden** en met `paxon-core --node` ben je zonder wachtwoord sysop. Wijzigingen gelden
 hier meteen en zonder bevestiging.
 
-## Commando's {#commands}
+## Commando’s {#commands}
 
 | Commando | Werking |
 |---|---|
@@ -53,7 +53,7 @@ hier meteen en zonder bevestiging.
 | `RESET 2:DB0ABC` | link naar de buur opnieuw opbouwen |
 | `OK` | wijzigingen op proef overnemen |
 
-`H` toont na de aanmelding ook deze commando's.
+`H` toont na de aanmelding ook deze commando’s.
 
 Tekens voor `MODE`: `+` PaxNet op de poort aan, `-` uit, `a` FlexNet-buren zelf vinden, `m` DAMA-master, `n` `NODES`, `k` alleen nodes, `p`
 alleen voor PaxNet.

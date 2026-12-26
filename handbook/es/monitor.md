@@ -55,7 +55,7 @@ entre sí los nodos NET/ROM y FlexNet se muestra en forma legible; las [tramas A
 En **Herramientas › Configuración › Monitor** se pueden ocultar tipos de trama y contenidos, por ejemplo con **Estado** todas las tramas
 sin datos útiles. La vista previa de al lado muestra el efecto.
 
-**Indicativos**
+**Solo indicativos**
 :   Tramas de estos indicativos o dirigidas a ellos, separados por espacios. `DG1*` representa todos los indicativos que empiezan así;
     sin SSID se incluyen todos los SSID.
 

@@ -1,5 +1,5 @@
-Dopo l’aggiunta di un computer radio la finestra lavora con il core di quel computer. Uso e finestre di dialogo corrispondono all’uso locale;
-ci sono differenze con i file, con più finestre e in caso di connessione interrotta.
+Dopo l’aggiunta di un computer radio la finestra lavora con il core di quel computer. Uso e finestre di dialogo corrispondono all’uso
+locale; ci sono differenze con i file, con più finestre e in caso di connessione interrotta.
 
 ## Cambiare computer {#switch}
 
@@ -18,7 +18,8 @@ Quando cambi computer, le connessioni radio di entrambi restano, se il core lì
 ## Inviare file {#send}
 
 [Invio di file](page:send-files) sceglie i file sul portatile. Paxon li carica prima sul computer radio; la barra di stato mostra
-l’avanzamento. Poi inizia il trasferimento via radio. Da quel momento un’interruzione della connessione con il portatile non lo influenza più.
+l’avanzamento. Poi inizia il trasferimento via radio. Da quel momento un’interruzione della connessione con il portatile non lo influenza
+più.
 
 ## Prelevare file {#fetch}
 
@@ -29,19 +30,19 @@ I file ricevuti si trovano sul computer radio. «File su …» nel menu **File**
 
 ![La cartella di ricezione del computer radio](scene:computer-files)
 
-I file delle chiavi non si possono scaricare. La stessa vista compare quando scegli una cartella nelle impostazioni, perché essa si trova sul
-computer radio.
+I file delle chiavi non si possono scaricare. La stessa vista compare quando scegli una cartella nelle impostazioni, perché essa si trova
+sul computer radio.
 
 ## Più finestre {#windows}
 
-Più finestre possono lavorare contemporaneamente con un core, per esempio una sul computer radio e una sul portatile. Tutte mostrano le stesse
-connessioni, console e impostazioni; il testo inviato compare ovunque. L’area di input appartiene alla singola finestra.
+Più finestre possono lavorare contemporaneamente con un core, per esempio una sul computer radio e una sul portatile. Tutte mostrano le
+stesse connessioni, console e impostazioni; il testo inviato compare ovunque. L’area di input appartiene alla singola finestra.
 
 Se due finestre modificano contemporaneamente le impostazioni, vale la prima modifica. L’altra finestra segnala da quale computer proviene e
 adotta il nuovo stato; ripeti allora la tua modifica.
 
-Sullo stesso computer un altro avvio del programma apre una seconda finestra solo se in **Funzionamento senza finestra** è attivata l’opzione
-**Un nuovo avvio apre un'altra finestra con le stesse connessioni**.
+Sullo stesso computer un altro avvio del programma apre una seconda finestra solo se in **Funzionamento senza finestra** è attivata
+l’opzione **Un nuovo avvio apre un’altra finestra con le stesse connessioni**.
 
 ## Connessione interrotta {#interrupted}
 

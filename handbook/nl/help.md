@@ -41,7 +41,7 @@ Paxon start zonder je instellingen
 :   Verbreek een verbinding of verhoog onder **Extra › Instellingen › Algemeen** het aantal **Kanalen**.
 
 «Geen vrije SSID beschikbaar.»
-:   Met alle vrijgegeven SSID's bestaan al verbindingen met dit tegenstation. Geef bij de roepnaam er meer vrij.
+:   Met alle vrijgegeven SSID’s bestaan al verbindingen met dit tegenstation. Geef bij de roepnaam er meer vrij.
 
 ## Apparaten {#devices}
 
@@ -97,7 +97,7 @@ Het venster is onder Linux te klein of te groot
 ## Algemene vragen {#questions}
 
 Naast Paxon 3 gebruiken
-:   Beide programma's kunnen geïnstalleerd zijn en tegelijk draaien, maar niet dezelfde poort gebruiken. Zie
+:   Beide programma’s kunnen geïnstalleerd zijn en tegelijk draaien, maar niet dezelfde poort gebruiken. Zie
     [Overstappen van Paxon 3](page:from-paxon3).
 
 Licentie

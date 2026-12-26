@@ -54,7 +54,7 @@ Com `//comp on` pode também pedir à estação remota que, a partir daí, compr
 ![A página «Remoto» das definições](scene:remote-commands)
 
 *Em geral*
-:   **Ferramentas › Definições › Remoto**
+:   **Ferramentas › Definições › Controlo remoto**
 
 *Por estação*
 :   **Ferramentas › Estações**, página **Controlo remoto**, com precedência sobre a definição geral. Uma entrada sem SSID pode bloquear
@@ -64,7 +64,8 @@ Os textos para `//info`, `//news` e `//quit` estão em **Ferramentas › Defini�
 
 ## Acesso a ficheiros {#files}
 
-1. Defina a pasta partilhada em **Ferramentas › Definições › Ficheiros**, em **Remoto**. A predefinição é «Paxon» na pasta de documentos.
+1. Defina a pasta partilhada em **Ferramentas › Definições › Ficheiros**, em **Remoto**. A predefinição é «Paxon» na pasta de
+   documentos.
 2. Permita `dir`, `cd` e `read`, em geral ou para determinadas estações.
 
 O acesso está limitado a esta pasta e às suas subpastas.

@@ -35,7 +35,7 @@ Ces indications reposent sur la documentation des fabricants ; tous les apparei
 ![La page « Mode KISS » avec le modèle pour un TNC2](scene:kiss-mode)
 
 1. Choisissez un **Modèle**, par exemple « TNC2 (TAPR) » ou « TNC2 (TheFirmware) ».
-2. **Insérer** reprend ses commandes sous **Lignes avant l'exploitation**. Elles peuvent être modifiées et complétées, une commande par
+2. **Insérer** reprend ses commandes sous **Lignes avant l’exploitation**. Elles peuvent être modifiées et complétées, une commande par
    ligne.
 3. **Quitter KISS à la fermeture** remet à la fin le TNC dans le mode précédent.
 
@@ -58,7 +58,7 @@ encore été essayés sur les appareils ; vos retours sont les bienvenus.
 | **Port KISS** | port radio des TNC à plusieurs modems, sinon 0 ; un périphérique par port |
 | **Somme de contrôle KISS** | protège la liaison série : une trame qui y est endommagée est rejetée, puis répétée par la couche 2 ; le TNC doit connaître la même méthode (SMACK, ou RMNC comme avec FlexNet) |
 | **TXDELAY** | délai après le passage en émission, en unités de 10 ms ; 25 correspond à 250 ms |
-| **Envoyer paramètres au TNC** | transmet TXDELAY, persistance et slottime au TNC ; sans coche, ses propres valeurs s’appliquent |
+| **Envoyer les paramètres** | transmet TXDELAY, persistance et slottime au TNC ; sans coche, ses propres valeurs s’appliquent |
 | **Contrôle RTS/CTS** | contrôle de flux matériel, seulement si le TNC le prend en charge |
 
 ## Dépannage {#trouble}

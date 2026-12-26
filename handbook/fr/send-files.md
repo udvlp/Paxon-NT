@@ -12,7 +12,7 @@ simple.
 ![Le dialogue d’envoi avec le choix du protocole](scene:send)
 
 Plusieurs fichiers sont transmis l’un après l’autre. La [barre d’état](page:receive-files#progress) indique la progression, la **File
-d'attente** du même dialogue les fichiers en attente. **Arrêter** dans la barre d’outils met fin au transfert en cours.
+d’attente** du même dialogue les fichiers en attente. **Arrêter** dans la barre d’outils met fin au transfert en cours.
 
 Vous pouvez aussi faire glisser des fichiers du gestionnaire de fichiers vers la console, un canal de la barre ou le dialogue d’envoi.
 

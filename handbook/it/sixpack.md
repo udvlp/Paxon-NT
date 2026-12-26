@@ -41,7 +41,7 @@ torna al computer; i dettagli sono nel manuale dei TNC.
 ## Calibrazione {#calibrate}
 
 **Calibra** in **Strumenti › Impostazioni › Dispositivi** fa trasmettere al TNC un segnale di prova per regolare la deviazione: quattro
-trasmissioni di circa 15 secondi ciascuna entro un minuto, terminate in anticipo con **Termina**.
+trasmissioni di circa 15 secondi ciascuna entro un minuto, terminate in anticipo con **Interrompi**.
 
 ::: tip
 Usa un carico fittizio o una frequenza libera.

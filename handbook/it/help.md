@@ -66,7 +66,7 @@ La causa è indicata in **Strumenti › Impostazioni › Dispositivi** nella col
 «Nessuna stazione remota indicata», «Indirizzo … non trovato»
 :   Controlla l’indirizzo del dispositivo [AXUDP](page:axudp#trouble).
 
-«Il server non risponde (controllare utente e password)»
+«Il server non risponde (controlla utente e password)»
 :   Il server [AGWPE](page:agwpe#trouble) non è in funzione o richiede un accesso.
 
 «Direwolf» non diventa pronto
