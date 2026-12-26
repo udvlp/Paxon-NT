@@ -380,7 +380,16 @@ connect to it (core switcher › Reachable from other computers):
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <address>]
 paxon-core --uninstall-service | --service-status [--system|--user]
 paxon-core --check [--system|--config <paxon.toml>]
+paxon-core --status [--json] | --node <call> [--system|--config <paxon.toml>]
+paxon-core --list-devices
 ```
+
+`--status` shows how the core that runs does: its ports, and PaxNet with its neighbours,
+destinations and visitors (`--json` for programs; exit code 1 if something does not work, 2 if no
+core runs). `--node` opens the prompt of PaxNet in the terminal, connected as `<call>` with the
+rights of its sysop. Both take the user's core or, if none runs, that of the system service, and
+start none. `--list-devices` prints the serial ports, AATiS modems and sound cards as the settings
+name them.
 
 `--check` looks the settings over without starting or changing anything: mistyped keys, lines of
 PaxNet that cannot be read, ports that do not exist, and the ports with their numbers and names

@@ -264,6 +264,11 @@ jobs:
           sudo journalctl -u paxon-core --no-pager > "$RUNNER_TEMP/journal"
           grep -F 'PaxNet: DB0XYZ-0 to DB0XYZ-3' "$RUNNER_TEMP/journal"
           grep -F 'port 1 (AXUDP10093 DB0ABC): ready' "$RUNNER_TEMP/journal"
+          # asked as the guide has it: root, and a member of the group
+          sudo /usr/local/bin/paxon-core --status
+          sg paxon -c "/usr/local/bin/paxon-core --status --json" | jq -e '.ok and .run == "service" and .paxnet.call == "DB0XYZ"'
+          echo LINKS | sudo /usr/local/bin/paxon-core --node DL1ABC | tee "$RUNNER_TEMP/prompt"
+          grep -F DB0ABC "$RUNNER_TEMP/prompt"
           sg paxon -c "PAXON_TEST_SERVICE=/var/lib/paxon/paxon.toml cargo test --release --locked -p paxon-core --test link -- --ignored the_service_core_answers" || failed=1
           # a file that cannot be read: the service ends and leaves it alone; mended, it runs again
           echo '[[devices]' | sudo tee $settings > /dev/null

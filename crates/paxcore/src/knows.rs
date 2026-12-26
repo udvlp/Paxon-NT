@@ -54,6 +54,11 @@ pub const NODE_CONVERS: &str = "node-convers";
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";
 
+/// The `Hello` of a command of the core's own command line (`paxon-core --status`): it is no
+/// window. The core does not count it among its clients, stations are greeted as if nobody were
+/// there, and the connection it has set up ends with it.
+pub const TOOL: &str = "tool";
+
 /// The name of `kind` in [`DEVICES`]; None: a kind of the protocol version.
 pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
     match kind {

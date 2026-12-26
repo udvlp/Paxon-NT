@@ -16,6 +16,8 @@ use proto::wire::WriteMessage;
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
 use super::local::{self, END, wait_ended};
+use crate::clients::LOCAL;
+use crate::lock::CoreInfo;
 use crate::messages;
 use crate::relay::client;
 use crate::transport::{self, Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport};
@@ -56,6 +58,9 @@ pub(super) enum Target {
     },
     /// A core on another computer: at `address` directly (empty: none), else through `relay`.
     Remote { address: String, relay: Option<(String, CoreId)>, name: String, key: Key },
+    /// The core of this computer at `address`, for a command of the command line
+    /// ([`paxcore::knows::TOOL`]).
+    Tool { address: String, key: Key },
 }
 
 /// The events come, the state of the connection.
@@ -261,6 +266,12 @@ pub(super) fn open(target: &Target) -> Result<Opened, ConnectError> {
         Target::Local { program, settings, service, on_service } => {
             local::open(program, settings, service.as_deref(), on_service)
         }
+        Target::Tool { address, key } => {
+            let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
+            let mut hello = hello();
+            hello.knows.push(paxcore::knows::TOOL.into());
+            shake_hands(t, address, (LOCAL, key), &hello, LIMITS)
+        }
         Target::Remote { address, relay, name, key } => {
             // directly first (the same network), then through the relay
             let direct = if address.is_empty() { None } else { Some(open_at(address, name, key)) };
@@ -319,20 +330,28 @@ pub(super) fn open_on(
     key: &Key,
     limits: Limits,
 ) -> Result<Opened, ConnectError> {
+    shake_hands(transport, address, (name, key), &hello(), limits)
+}
+
+/// [`open_on`] with the `hello` of this client.
+fn shake_hands(
+    transport: Transport,
+    address: &str,
+    key: (&str, &Key),
+    hello: &Hello,
+    limits: Limits,
+) -> Result<Opened, ConnectError> {
     let Transport { reader, writer, closer } = transport;
-    let c =
-        stream::connect(reader, writer, Role::Desktop, (name, key), &hello()).map_err(
-            |e| match e {
-                proto::Error::Version { protocol, program } => ConnectError::Version {
-                    at: address.to_string(),
-                    newer: protocol > proto::VERSION,
-                    protocol,
-                    program,
-                },
-                proto::Error::UnknownKey(_) => ConnectError::UnknownKey { at: address.into() },
-                e => ConnectError::Other(format!("{address}: {e}")),
-            },
-        )?;
+    let c = stream::connect(reader, writer, Role::Desktop, key, hello).map_err(|e| match e {
+        proto::Error::Version { protocol, program } => ConnectError::Version {
+            at: address.to_string(),
+            newer: protocol > proto::VERSION,
+            protocol,
+            program,
+        },
+        proto::Error::UnknownKey(_) => ConnectError::UnknownKey { at: address.into() },
+        e => ConnectError::Other(format!("{address}: {e}")),
+    })?;
     let program = c.hello.program.clone();
     let computer = c.hello.name.clone();
     let knows = c.hello.knows.iter().cloned().collect();
@@ -415,6 +434,13 @@ impl RemoteLink {
         RemoteLink::start(Target::Remote { address, relay: None, name, key }, wake)
     }
 
+    /// Connects to the core `core` that runs on this computer, for a command of the command
+    /// line: no window ([`paxcore::knows::TOOL`]).
+    pub fn connect_tool(core: &CoreInfo, wake: Waker) -> Result<RemoteLink, ConnectError> {
+        let (address, key) = (core.address.to_string(), core.key.clone());
+        RemoteLink::start(Target::Tool { address, key }, wake)
+    }
+
     /// Connects to the core `core` through the relay `url` with the key named `name`.
     pub fn connect_relay(
         url: &str,
@@ -429,7 +455,7 @@ impl RemoteLink {
 
     pub(super) fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
-        let local = matches!(target, Target::Local { .. });
+        let local = !matches!(target, Target::Remote { .. });
         let program = conn.program.clone();
         let state =
             LinkState { address, local, connected: true, generation: 0, program, refused: false };

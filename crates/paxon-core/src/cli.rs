@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
-//! paxon-core [--config FILE | --system] --check
+//! paxon-core [--config FILE | --system] --check | --status [--json] | --node CALL
+//! paxon-core --list-devices
 //! paxon-core [--config FILE | --system] --add-client NAME | --remove-client NAME | --clients
 //! paxon-core [--config FILE | --system] --backup FILE | --restore FILE | --diagnosis FILE
 //! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
@@ -24,6 +25,10 @@
 //! a window of the Linux packages ([`paxon_link::packages`]).
 
 mod check;
+mod hardware;
+mod prompt;
+mod running;
+mod status;
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -67,6 +72,13 @@ As a service
 
 The settings
   --check                  look the settings over; changes and starts nothing
+  --list-devices           serial ports, modems and sound cards as the settings name them
+
+A core that runs (without --config or --system: the user's, else the system service's)
+  --status                 how it does, its ports and PaxNet; --json for programs
+                           exit code 1: something does not work, 2: no core runs
+  --node CALL              the prompt of PaxNet as its sysop, connected as CALL;
+                           Quit or the end of the input (Ctrl+D) ends it
 
 Clients on other computers
   --add-client NAME        a key for a client; --qr: its access line as a QR code too
@@ -114,6 +126,13 @@ struct Args {
     relay: Option<String>,
     /// `--check`: the settings looked over.
     check: bool,
+    /// `--status`: how the core that runs does; `--json`: for programs.
+    status: bool,
+    json: bool,
+    /// `--node CALL`: the prompt of PaxNet.
+    node: Option<String>,
+    /// `--list-devices`: what the settings of the devices can name.
+    list_devices: bool,
     help: bool,
     version: bool,
     /// Run as the service (`--service`).
@@ -150,6 +169,8 @@ impl Args {
     /// with `--system` those of the system service.
     fn about_data(&self) -> bool {
         self.check
+            || self.status
+            || self.node.is_some()
             || self.list_clients
             || self.add_client.is_some()
             || self.remove_client.is_some()
@@ -187,6 +208,10 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--with-texts" => a.with_texts = true,
             "--with-keys" => a.with_keys = true,
             "--check" => a.check = true,
+            "--status" => a.status = true,
+            "--json" => a.json = true,
+            "--node" => a.node = Some(value("--node")?),
+            "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,
             "--version" => a.version = true,
             "--service" => a.service = true,
@@ -242,6 +267,10 @@ pub fn exit_code() -> u8 {
             FAILURE
         }
     };
+    if args.list_devices {
+        hardware::run();
+        return SUCCESS;
+    }
     if let Some(dir) = &args.close_running {
         return said(paxon_system::running::close(dir, args.again.as_deref()));
     }
@@ -314,6 +343,14 @@ pub fn exit_code() -> u8 {
             settings.display()
         );
         return FAILURE;
+    }
+    // the core that runs: the user's, else that of the system service, as a window takes it
+    let any = args.config.is_none() && args.scope.is_none();
+    if args.status {
+        return status::run(&path, any, args.json);
+    }
+    if let Some(call) = &args.node {
+        return said(prompt::run(&path, any, call));
     }
     if args.about_data()
         && args.config.is_none()
@@ -755,6 +792,8 @@ mod tests {
         assert_eq!(of(&["--check", "--system"]), Some(system_config()));
         assert_eq!(of(&["--system", "--add-client", "x"]), Some(system_config()));
         assert_eq!(of(&["--check", "--system", "--config", "x"]), Some("x".into()));
+        assert_eq!(of(&["--status", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--node", "DL1ABC", "--system"]), Some(system_config()));
         assert_eq!(of(&["--check"]), Config::default_path());
         assert_eq!(of(&["--clients", "--user"]), Config::default_path());
         // (a core that is to run has no scope)
