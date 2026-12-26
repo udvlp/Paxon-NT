@@ -125,8 +125,11 @@ pub struct Layout {
     pub widths: Vec<i32>,
     pub lines: Vec<Line>,
     pub line_height: i32,
-    /// Width of the longest line.
+    /// Width of the longest line; not more than the width wrapped at, over which only blanks
+    /// hang.
     pub max_width: i32,
+    /// The width wrapped at.
+    wrap: Option<i32>,
 }
 
 impl Layout {
@@ -146,6 +149,7 @@ impl Layout {
             lines: Vec::new(),
             line_height: m.line_height().max(1),
             max_width: 0,
+            wrap: wrap.filter(|_| opts.multiline),
         };
         if !opts.multiline {
             lay.lines.push(Line { start: 0, end: lay.chars.len(), hard: true });
@@ -170,9 +174,14 @@ impl Layout {
                 start = end + 1;
             }
         }
-        lay.max_width =
-            lay.lines.iter().map(|l| lay.widths[l.start..l.end].iter().sum()).max().unwrap_or(0);
+        let longest = lay.lines.iter().map(|l| lay.widths[l.start..l.end].iter().sum()).max();
+        lay.max_width = lay.within(longest.unwrap_or(0));
         lay
+    }
+
+    /// `x`, at most the width wrapped at.
+    fn within(&self, x: i32) -> i32 {
+        self.wrap.map_or(x, |w| x.min(w))
     }
 
     /// Gives the tabs of the line `s..e` their widths: each reaches to the next tab stop.
@@ -265,9 +274,11 @@ impl Layout {
     }
 
     /// The x of the caret at `i` relative to the start of its line ([`Layout::caret_line`]).
+    /// Behind blanks that hang over the edge of a wrapped line it stays at the edge, as in
+    /// Windows: a wrapped text does not scroll sideways.
     pub fn caret_x(&self, i: usize, after_wrap: bool) -> i32 {
         let l = self.lines[self.caret_line(i, after_wrap)];
-        self.widths[l.start..i.min(l.end)].iter().sum()
+        self.within(self.widths[l.start..i.min(l.end)].iter().sum())
     }
 
     /// The char boundary in `line` nearest to `x` (relative to the line start).

@@ -422,6 +422,25 @@ fn wrapping_and_the_scroll_bar() {
     assert!(!range.scrollable());
 }
 
+/// Blanks behind a full line hang over the edge: the caret stays there and nothing scrolls
+/// sideways; the next word goes to the next line.
+#[test]
+fn blanks_at_the_edge_do_not_scroll_sideways() {
+    let mut t = T::new();
+    t.typ("abcdefghij");
+    let edge = t.il.caret_rect(&Mono, R).x;
+    assert_eq!(edge, 61);
+    for _ in 0..5 {
+        t.typ(" ");
+        assert_eq!((t.il.state.scroll_x, t.il.caret_rect(&Mono, R).x), (0, edge));
+    }
+    t.typ("k");
+    assert_eq!((t.il.state.scroll_x, t.il.caret_rect(&Mono, R).x), (0, 7));
+    t.k(Key::Left);
+    t.k(Key::Left);
+    assert_eq!((t.il.state.scroll_x, t.il.caret_rect(&Mono, R).x), (0, edge));
+}
+
 #[test]
 fn scrolling() {
     let mut t = T::new();
