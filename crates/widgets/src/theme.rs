@@ -587,6 +587,13 @@ fn fill_behind(bmp: &mut Bitmap, r: Rect, c: Rgb) -> Rgb {
     behind
 }
 
+/// A panel with a sunken edge, filled with `fill`: the frame of a combo box instead of Windows'
+/// shaded one with its white line.
+pub fn panel(bmp: &mut Bitmap, r: Rect, fill: Rgb) {
+    let behind = fill_behind(bmp, r, fill);
+    soft_frame(bmp, r, FIELD_BORDER, FIELD_BORDER, 0.34, behind);
+}
+
 /// One-line text inside an edit area, vertically centred, with Windows' left margin.
 pub fn edit_text(bmp: &mut Bitmap, area: Rect, text: &str, face: &Face, c: Rgb) {
     // spaced as the edit control draws it, so the text does not move when the edit gets focus

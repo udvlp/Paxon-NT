@@ -59,6 +59,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(295, 11, 169, 134)
             .anchors(anchor::TOP_RIGHT)
             .color(Rgb::new(255, 255, 225))
+            // filled in the colour of the text in it, up to its frame
+            .with(|c| {
+                if let Kind::Panel(p) = &mut c.kind {
+                    p.inherit_background = false;
+                }
+            })
             .tab(2)
             .children([ctl(
                 id::HELP,
