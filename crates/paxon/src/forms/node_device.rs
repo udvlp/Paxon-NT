@@ -190,7 +190,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(12, 200, WIDTH, 95)
                     .tab(1)
                     .children([
-                        head(id::NUMBER_LABEL, t::NUMBER_LABEL, id::NUMBER).at(10, 23, 110, 13),
+                        head(id::NUMBER_LABEL, t::NUMBER_LABEL, id::NUMBER).at(10, 22, 110, 13),
                         edit(id::NUMBER).numbers().at(125, 19, 40, 21).tab(0),
                         check(id::USERS, tr(t::USERS)).at(10, 44, 211, 17).tab(1),
                         check(id::ONLY, tr(t::ONLY)).at(10, 67, 211, 17).tab(2),

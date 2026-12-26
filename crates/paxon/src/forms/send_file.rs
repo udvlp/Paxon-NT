@@ -195,7 +195,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .children([
                             ctl("", Kind::StackPage).children([
                                 button(id::QUEUE_DELETE, tr(t::QUEUE_DELETE))
-                                    .at(6, 97, 99, 23)
+                                    .at(6, 97, 105, 23)
                                     .anchors(anchor::LEFT_BOTTOM)
                                     .disabled()
                                     .tab(1),
@@ -250,35 +250,35 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ..Default::default()
                         }),
                     )
-                    .at(12, 18, 448, 197)
+                    .at(6, 18, 456, 197)
                     .anchors(Anchors::ALL)
                     .tab(0),
                     button(id::ADD_FILE, tr(t::ADD_FILE))
-                        .at(12, 220, 79, 23)
+                        .at(6, 220, 79, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(1),
                     button(id::REMOVE_FILE, tr(t::REMOVE_FILE))
-                        .at(96, 220, 79, 23)
+                        .at(90, 220, 79, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(2),
                     // not in Paxon 3: pictures, ZIP and how long it takes
                     button(id::SHRINK_PICTURE, tr(t::SHRINK_PICTURE))
-                        .at(180, 220, 132, 23)
+                        .at(174, 220, 142, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .disabled()
                         .tab(3),
                     button(id::PASTE_PICTURE, tr(t::PASTE_PICTURE))
-                        .at(317, 220, 132, 23)
+                        .at(321, 220, 141, 23)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(4),
                     check(id::ZIP, tr(t::ZIP))
-                        .at(12, 250, 437, 17)
+                        .at(6, 250, 437, 17)
                         .anchors(anchor::LEFT_BOTTOM)
                         .tab(5),
                     label(id::SIZE, String::new())
                         .transparent()
                         .no_accel()
-                        .at(12, 274, 448, 13)
+                        .at(6, 274, 448, 13)
                         .anchors(anchor::LEFT_RIGHT_BOTTOM),
                 ])]),
             ctl(
@@ -350,11 +350,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .children([
                             label(id::PART_SIZE_UNIT, tr(t::PART_SIZE_UNIT))
                                 .text_align(HAlign::Right, VAlign::Top)
-                                .at(206, 21, 16, 13),
+                                .at(206, 20, 16, 13),
                             label(id::PART_SIZE_LABEL, tr(t::PART_SIZE_LABEL))
                                 .text_align(HAlign::Right, VAlign::Top)
                                 .focus(id::PART_SIZE)
-                                .at(67, 21, 82, 13),
+                                .at(67, 20, 82, 13),
                             check(id::SPLIT, tr(t::SPLIT))
                                 .at(12, 20, lang.pick(61, 61, 70, 70, 70, 70, 70), 17)
                                 .tab(0),
@@ -430,7 +430,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             .anchors(Anchors::ALL)
                             .tab(3),
                             button(id::PARTS_PROPERTIES, tr(t::PARTS_PROPERTIES))
-                                .at(12, 123, lang.pick(79, 79, 79, 79, 79, 79, 89), 23)
+                                .at(12, 123, 96, 23)
                                 .anchors(anchor::LEFT_BOTTOM)
                                 .disabled()
                                 .tab(4),
@@ -453,7 +453,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .children([
                         label(id::WORD_WRAP_UNIT, tr(t::WORD_WRAP_UNIT))
                             .transparent()
-                            .at(152, 29, 70, 13)
+                            .at(152, 28, 70, 13)
                             .disabled(),
                         check(id::WORD_WRAP, tr(t::WORD_WRAP))
                             .at(12, 25, 90, 22)
@@ -614,7 +614,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .children([
                 line(id::BUTTON_LINE, LineShape::Top).at(0, 0, 480, 3).align(Align::Top),
                 button(id::DONE, tr(t::DONE))
-                    .at(395, 7, 79, 23)
+                    .at(387, 7, 87, 23)
                     .anchors(anchor::TOP_RIGHT)
                     .disabled()
                     .tab(3),
@@ -626,12 +626,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(305, 7, 79, 23)
+                .at(289, 7, 87, 23)
                 .anchors(anchor::TOP_RIGHT)
                 .tab(0),
-                button(id::BACK, tr(t::BACK)).at(221, 7, 79, 23).anchors(anchor::TOP_RIGHT).tab(1),
+                button(id::BACK, tr(t::BACK)).at(197, 7, 87, 23).anchors(anchor::TOP_RIGHT).tab(1),
                 cancel(id::CANCEL, tr(t::CANCEL))
-                    .at(131, 7, 79, 23)
+                    .at(99, 7, 87, 23)
                     .anchors(anchor::TOP_RIGHT)
                     .tab(2),
             ]),

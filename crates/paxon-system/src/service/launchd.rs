@@ -85,6 +85,18 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
     }
 }
 
+/// Whether launchd has the service.
+pub fn runs(scope: Scope) -> bool {
+    command("launchctl", &["print", &format!("{}/{LAUNCHD_LABEL}", domain(scope))]).is_ok()
+}
+
+/// Starts the service anew, ending the core that runs (its plist keeps it running, so it
+/// cannot just be stopped before).
+pub fn start(scope: Scope) -> Result<(), String> {
+    let service = format!("{}/{LAUNCHD_LABEL}", domain(scope));
+    command("launchctl", &["kickstart", "-k", &service]).map(|_| ())
+}
+
 pub fn installed(scope: Scope) -> bool {
     let item = scope == Scope::User
         && login_items::available()

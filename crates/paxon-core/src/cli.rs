@@ -3,7 +3,9 @@
 //!
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
-//! paxon-core [--config FILE | --system] --check
+//! paxon-core [--config FILE | --system] --check | --status [--json] | --node CALL
+//! paxon-core --list-devices
+//! paxon-core [--config FILE | --user] --setup-paxnet | --edit
 //! paxon-core [--config FILE | --system] --add-client NAME | --remove-client NAME | --clients
 //! paxon-core [--config FILE | --system] --backup FILE | --restore FILE | --diagnosis FILE
 //! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
@@ -23,7 +25,17 @@
 //! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
 //! a window of the Linux packages ([`paxon_link::packages`]).
 
+mod apply;
+mod ask;
 mod check;
+mod edit;
+mod hardware;
+#[cfg(test)]
+mod man;
+mod prompt;
+mod running;
+mod setup_paxnet;
+mod status;
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -65,8 +77,19 @@ As a service
       --config FILE, --listen ADDRESS
       --take-data FILE     the system service takes over the data of these settings
 
-The settings
+PaxNet, the node, and the settings
+  --setup-paxnet           set PaxNet up by questions, with its service
+  --edit                   the settings in an editor (EDITOR); they are looked over
+                           before they are taken, and the service starts anew
+                           both: the system service's, --user: the user's
   --check                  look the settings over; changes and starts nothing
+  --list-devices           serial ports, modems and sound cards as the settings name them
+
+A core that runs (without --config or --system: the user's, else the system service's)
+  --status                 how it does, its ports and PaxNet; --json for programs
+                           exit code 1: something does not work, 2: no core runs
+  --node CALL              the prompt of PaxNet as its sysop, connected as CALL;
+                           Quit or the end of the input (Ctrl+D) ends it
 
 Clients on other computers
   --add-client NAME        a key for a client; --qr: its access line as a QR code too
@@ -83,7 +106,8 @@ Backup
 These read and change the user's settings, those of the system service with
 --system, or the file of --config FILE.
 
-  --install-update VERSION install this release over the Linux packages (as root)
+  --install-update VERSION install this release over the Linux packages (as root);
+                           latest: the newest
   --version, --help
 
 The guide for PaxNet on a computer without a desktop is PAXNET.md
@@ -112,8 +136,19 @@ struct Args {
     with_keys: bool,
     /// `--relay URL|off`: the relay set in the settings.
     relay: Option<String>,
+    /// `--setup-paxnet`: PaxNet set up by questions.
+    setup_paxnet: bool,
+    /// `--edit`: the settings in an editor.
+    edit: bool,
     /// `--check`: the settings looked over.
     check: bool,
+    /// `--status`: how the core that runs does; `--json`: for programs.
+    status: bool,
+    json: bool,
+    /// `--node CALL`: the prompt of PaxNet.
+    node: Option<String>,
+    /// `--list-devices`: what the settings of the devices can name.
+    list_devices: bool,
     help: bool,
     version: bool,
     /// Run as the service (`--service`).
@@ -150,6 +185,10 @@ impl Args {
     /// with `--system` those of the system service.
     fn about_data(&self) -> bool {
         self.check
+            || self.setup_paxnet
+            || self.edit
+            || self.status
+            || self.node.is_some()
             || self.list_clients
             || self.add_client.is_some()
             || self.remove_client.is_some()
@@ -161,7 +200,12 @@ impl Args {
 
     /// The settings file: that of `--config`, the system service's, else the user's.
     fn settings(&self) -> Option<PathBuf> {
-        let system = self.scope == Some(Scope::System) && self.about_data();
+        // (set up by hand is above all the service of the computer)
+        let scope = match self.scope {
+            None if self.setup_paxnet || self.edit => Some(Scope::default_here()),
+            scope => scope,
+        };
+        let system = scope == Some(Scope::System) && self.about_data();
         let named = self.config.clone().or_else(|| system.then(system_config));
         named.or_else(Config::default_path)
     }
@@ -186,7 +230,13 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--diagnosis" => a.diagnosis = Some(value("--diagnosis")?.into()),
             "--with-texts" => a.with_texts = true,
             "--with-keys" => a.with_keys = true,
+            "--setup-paxnet" => a.setup_paxnet = true,
+            "--edit" => a.edit = true,
             "--check" => a.check = true,
+            "--status" => a.status = true,
+            "--json" => a.json = true,
+            "--node" => a.node = Some(value("--node")?),
+            "--list-devices" => a.list_devices = true,
             "--help" | "-h" => a.help = true,
             "--version" => a.version = true,
             "--service" => a.service = true,
@@ -242,6 +292,10 @@ pub fn exit_code() -> u8 {
             FAILURE
         }
     };
+    if args.list_devices {
+        hardware::run();
+        return SUCCESS;
+    }
     if let Some(dir) = &args.close_running {
         return said(paxon_system::running::close(dir, args.again.as_deref()));
     }
@@ -314,6 +368,20 @@ pub fn exit_code() -> u8 {
             settings.display()
         );
         return FAILURE;
+    }
+    // the core that runs: the user's, else that of the system service, as a window takes it
+    let any = args.config.is_none() && args.scope.is_none();
+    if args.status {
+        return status::run(&path, any, args.json);
+    }
+    if let Some(call) = &args.node {
+        return said(prompt::run(&path, any, call));
+    }
+    if args.setup_paxnet {
+        return said(setup_paxnet::run(&path));
+    }
+    if args.edit {
+        return said(edit::run(&path));
     }
     if args.about_data()
         && args.config.is_none()
@@ -456,17 +524,8 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut c = Clients::load(&path).map_err(fail)?;
     if let Some(name) = &args.add_client {
-        let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
-        c.save(&path).map_err(fail)?;
-        println!("key of client \"{name}\":\n{}", key.to_text());
-        let line = paxon_link::access::of(settings, name, &key).to_line();
-        println!("access line (the key in it: give it to this client only):\n{line}");
-        if args.qr {
-            match paxon_link::access::Qr::of(&line) {
-                Some(qr) => print!("{}", qr.to_text()),
-                None => println!("(too long for a QR code)"),
-            }
-        }
+        add_client(settings, name, args.qr)?;
+        c = Clients::load(&path).map_err(fail)?;
     }
     if let Some(name) = &args.remove_client {
         if !c.remove(name) {
@@ -478,6 +537,26 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
     if args.list_clients {
         for client in &c.clients {
             println!("{}\t{}\t{}", client.name, client.created, client.last);
+        }
+    }
+    Ok(())
+}
+
+/// Makes a key for the client `name` and prints it with its access line, with `qr` also as a
+/// QR code.
+fn add_client(settings: &Path, name: &str, qr: bool) -> Result<(), String> {
+    let path = clients_path(settings);
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    let mut c = Clients::load(&path).map_err(fail)?;
+    let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
+    c.save(&path).map_err(fail)?;
+    println!("key of client \"{name}\":\n{}", key.to_text());
+    let line = paxon_link::access::of(settings, name, &key).to_line();
+    println!("access line (the key in it: give it to this client only):\n{line}");
+    if qr {
+        match paxon_link::access::Qr::of(&line) {
+            Some(qr) => print!("{}", qr.to_text()),
+            None => println!("(too long for a QR code)"),
         }
     }
     Ok(())
@@ -757,6 +836,13 @@ mod tests {
         assert_eq!(of(&["--check", "--system"]), Some(system_config()));
         assert_eq!(of(&["--system", "--add-client", "x"]), Some(system_config()));
         assert_eq!(of(&["--check", "--system", "--config", "x"]), Some("x".into()));
+        assert_eq!(of(&["--status", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--node", "DL1ABC", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--edit", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--setup-paxnet", "--user"]), Config::default_path());
+        let here =
+            if cfg!(target_os = "macos") { Config::default_path() } else { Some(system_config()) };
+        assert_eq!(of(&["--edit"]), here);
         assert_eq!(of(&["--check"]), Config::default_path());
         assert_eq!(of(&["--clients", "--user"]), Config::default_path());
         // (a core that is to run has no scope)

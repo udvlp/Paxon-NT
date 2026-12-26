@@ -18,17 +18,7 @@ pub(super) fn run(settings: &Path, system: bool) -> Result<(), String> {
         println!("{:>4}  {:<16}{}{off}", p.number, p.kind, p.name);
     }
     println!("\nPaxNet: {}", check::paxnet(&config).unwrap_or_else(|| "not switched on".into()));
-    let account = rights::system_account().filter(|_| system);
-    for (at, port) in check::serial_ports(&config) {
-        let who = account.map_or("you have".to_string(), |a| format!("the account {a} has"));
-        if port.trim().is_empty() {
-            found.push(format!("{at}.port: empty"));
-        } else if !check::serial_port_there(&port) {
-            found.push(format!("{at}.port: {port} is not there"));
-        } else if !rights::may_open(Path::new(port.trim()), account.is_some()) {
-            found.push(format!("{at}.port: {who} no right to open {port}"));
-        }
-    }
+    found.extend(serial_ports(&config, system));
     println!();
     if found.is_empty() {
         println!("no problems found");
@@ -41,6 +31,24 @@ pub(super) fn run(settings: &Path, system: bool) -> Result<(), String> {
         1 => "1 problem found".into(),
         n => format!("{n} problems found"),
     })
+}
+
+/// What is wrong with the serial ports of the settings; `system`: the account of the system
+/// service opens them.
+pub(super) fn serial_ports(config: &Config, system: bool) -> Vec<String> {
+    let mut found = Vec::new();
+    let account = rights::system_account().filter(|_| system);
+    for (at, port) in check::serial_ports(config) {
+        let who = account.map_or("you have".to_string(), |a| format!("the account {a} has"));
+        if port.trim().is_empty() {
+            found.push(format!("{at}.port: empty"));
+        } else if !check::serial_port_there(&port) {
+            found.push(format!("{at}.port: {port} is not there"));
+        } else if !rights::may_open(Path::new(port.trim()), account.is_some()) {
+            found.push(format!("{at}.port: {who} no right to open {port}"));
+        }
+    }
+    found
 }
 
 /// The ports, PaxNet and what is wrong with the settings in the log, at the start of the core.

@@ -310,7 +310,8 @@ pub struct RadioButton {
     pub multiline: bool,
 }
 
-/// A 3D edge of a panel.
+/// An edge of a panel. One sunken outside is drawn as a plain frame, that of a combo box, with
+/// or without a raised one inside, which only takes its room (`theme::panel`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Edge {
     #[default]

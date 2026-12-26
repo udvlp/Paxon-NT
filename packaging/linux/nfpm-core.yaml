@@ -5,7 +5,7 @@
 #   nfpm package -f out/stage/linux/nfpm-core.yaml -p archlinux -t out/paxon-core-4.0.4035-1-x86_64.pkg.tar.zst
 #   nfpm package -f out/stage/linux/nfpm-core.yaml -p rpm -t out/paxon-core-4.0.4035-1.x86_64.rpm
 # /usr/bin/paxon-core, the systemd units (system and user), sysusers.d, tmpfiles.d, the udev
-# rule and the guide for PaxNet with its examples; no windowing libraries, so that it installs on a computer without a desktop. The
+# rule, the man page and the guide for PaxNet with its examples; no windowing libraries, so that it installs on a computer without a desktop. The
 # scripts restart a running service on an update and switch it off on removal; they never
 # switch it on (paxon-core --install-service does). On Arch the hooks of systemd and udev also
 # take up the sysusers, tmpfiles and udev files.

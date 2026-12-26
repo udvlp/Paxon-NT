@@ -2206,6 +2206,7 @@ name = "paxon-core"
 version = "4.0.4056"
 dependencies = [
  "config",
+ "devices",
  "dirs",
  "getrandom 0.4.4",
  "i18n",
@@ -2217,11 +2218,13 @@ dependencies = [
  "paxon-link",
  "paxon-relay",
  "paxon-system",
+ "paxtypes",
  "proto",
  "ring",
  "serde",
  "serde_json",
  "tempfile",
+ "tempname",
  "toml",
  "tungstenite",
  "update",

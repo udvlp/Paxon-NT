@@ -163,6 +163,8 @@ struct Client {
     /// Nothing comes here: disconnected once its writer has ended.
     written: Receiver<()>,
     subscription: Subscription,
+    /// A command of the command line, no window ([`paxcore::knows::TOOL`]).
+    tool: bool,
     /// Whether it gets the events as they come: from its first command, or once a client
     /// that comes back has had what it missed ([`Command::Resume`]); before, they would
     /// come twice and out of order (CC-6).
@@ -840,9 +842,14 @@ mod tests {
         assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 1, true));
         let (s2, w2, older) = join(&Hello::default());
         assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 2, true));
+        // a command of the command line is told at once, and is no client to anyone
+        let tool = vec!["CoreState".into(), paxcore::knows::TOOL.into()];
+        let (_s3, _w3, mut tool) = join(&Hello { knows: tool, ..Hello::default() });
+        assert_eq!(state(&mut tool), (paxcore::CoreRun::Window, 2, true));
         s2.shutdown(Shutdown::Both).unwrap();
         drop((s2, w2, older));
         assert_eq!(state(&mut first), (paxcore::CoreRun::Window, 1, true));
+        assert_eq!(state(&mut tool), (paxcore::CoreRun::Window, 1, true));
         handle.stop(false);
         run.join().unwrap();
     }

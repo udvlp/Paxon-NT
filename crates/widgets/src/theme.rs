@@ -587,6 +587,13 @@ fn fill_behind(bmp: &mut Bitmap, r: Rect, c: Rgb) -> Rgb {
     behind
 }
 
+/// A panel with a sunken edge, filled with `fill`: the frame of a combo box instead of Windows'
+/// shaded one with its white line.
+pub fn panel(bmp: &mut Bitmap, r: Rect, fill: Rgb) {
+    let behind = fill_behind(bmp, r, fill);
+    soft_frame(bmp, r, FIELD_BORDER, FIELD_BORDER, 0.34, behind);
+}
+
 /// One-line text inside an edit area, vertically centred, with Windows' left margin.
 pub fn edit_text(bmp: &mut Bitmap, area: Rect, text: &str, face: &Face, c: Rgb) {
     // spaced as the edit control draws it, so the text does not move when the edit gets focus
@@ -661,57 +668,14 @@ fn soft_frame(bmp: &mut Bitmap, r: Rect, border: Rgb, bottom: Rgb, corner: f32, 
     }
 }
 
-/// The drop-down arrow of a combo box: the theme glyph at 100 %, its larger form (drawn in
-/// 2×2 blocks) at 200 %. Values are the glyph over white; `ink` replaces its darkest grey.
+/// The drop-down arrow of a combo box: a thin chevron 8 px wide in the middle of the button, at
+/// 45 degrees through the middles of the pixels, so that it is sharp at 100 % too. (Windows'
+/// glyph is 10 px wide, at 200 % 13 px.)
 fn combo_arrow(bmp: &mut Bitmap, r: Rect, ink: Rgb) {
-    const SMALL: [&[u8]; 6] = [
-        &[0xFA, 0xDF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xDF, 0xFA],
-        &[0xF9, 0x6F, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x6F, 0xF8],
-        &[0xFF, 0xF4, 0x6F, 0xCD, 0xFF, 0xFF, 0xCD, 0x6F, 0xF4, 0xFF],
-        &[0xFF, 0xFF, 0xF4, 0x6F, 0xCD, 0xCD, 0x6F, 0xF4, 0xFF, 0xFF],
-        &[0xFF, 0xFF, 0xFF, 0xF4, 0x6F, 0x6F, 0xF4, 0xFF, 0xFF, 0xFF],
-        &[0xFF, 0xFF, 0xFF, 0xFF, 0xF7, 0xF7, 0xFF, 0xFF, 0xFF, 0xFF],
-    ];
-    const LARGE: [&[u8]; 7] = [
-        &[0x70, 0xBA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xBA, 0x6E],
-        &[0xCD, 0x48, 0xBA, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xBA, 0x48, 0xCD],
-        &[0xFF, 0xCD, 0x48, 0xB0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xB0, 0x48, 0xCD, 0xFF],
-        &[0xFF, 0xFF, 0xCD, 0x47, 0xB0, 0xFF, 0xFF, 0xFF, 0xB0, 0x47, 0xCD, 0xFF, 0xFF],
-        &[0xFF, 0xFF, 0xFF, 0xCD, 0x47, 0xB0, 0xFF, 0xB0, 0x47, 0xCD, 0xFF, 0xFF, 0xFF],
-        &[0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x47, 0x81, 0x47, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF],
-        &[0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xCD, 0x4F, 0xCD, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
-    ];
-    let top = r.y + (r.h - 6) / 2 + 1;
-    // (glyph, its darkest value, cell size and top left in physical pixels)
-    let (rows, darkest, cell, px, py): (&[&[u8]], u8, i32, i32, i32) =
-        match bmp.scale().whole_factor() {
-            Some(1) => (&SMALL, 0x6F, 1, r.right() - 14, top),
-            Some(s) => (&LARGE, 0x47, s, (r.right() - 15) * s, top * s + (r.h - 21) / 2),
-            // between whole scales the larger glyph in blocks of the whole part of the factor
-            // (1 below 200 %), centred in the button's 17 px as at 200 %, one logical pixel
-            // below the middle as at 100 %
-            None => {
-                let cell = (bmp.scale().factor() as i32).max(1);
-                let (gw, gh) = (LARGE[0].len() as i32 * cell, LARGE.len() as i32 * cell);
-                let (left, right) = (bmp.px_x(r.right() - COMBO_BUTTON), bmp.px_x(r.right()));
-                let (y0, y1) = (bmp.px_y(r.y + 1), bmp.px_y(r.bottom() + 1));
-                (&LARGE, 0x47, cell, (left + right - gw) / 2, (y0 + y1 - gh) / 2)
-            }
-        };
-    let ink = if ink == COMBO_ARROW { Rgb::new(darkest, darkest, darkest) } else { ink };
-    for (j, row) in rows.iter().enumerate() {
-        for (i, &v) in row.iter().enumerate().filter(|&(_, &v)| v != 0xFF) {
-            let a = ((255 - v) as f32 / (255 - darkest) as f32).min(1.0);
-            for by in 0..cell {
-                for bx in 0..cell {
-                    let (x, y) = (px + i as i32 * cell + bx, py + j as i32 * cell + by);
-                    if let Some(b) = bmp.get_px(x, y) {
-                        bmp.set_px(x, y, mix(b, ink, a));
-                    }
-                }
-            }
-        }
-    }
+    const HALF: f32 = 3.5;
+    let x = (r.right() - COMBO_BUTTON / 2 - 1) as f32;
+    let top = (r.y + r.h / 2) as f32 - 1.5;
+    stroke(bmp, &[(x - HALF, top), (x, top + HALF), (x + HALF, top)], 1.2, ink);
 }
 
 /// Up-down control: two buttons above each other.

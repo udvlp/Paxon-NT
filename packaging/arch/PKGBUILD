@@ -111,6 +111,7 @@ package_paxon-core() {
   # PaxNet without a desktop: the guide and its settings files
   install -Dm644 PAXNET.md PAXNET.de.md -t "$pkgdir/usr/share/doc/$pkgname"
   install -Dm644 packaging/examples/*.toml -t "$pkgdir/usr/share/doc/$pkgname/examples"
+  install -Dm644 packaging/linux/paxon-core.1 -t "$pkgdir/usr/share/man/man1"
   . packaging/version.sh
   sed "s/@VERSION@/$PAXON_DISPLAY/" packaging/README.txt > README.txt
   install -Dm644 README.txt -t "$pkgdir/usr/share/doc/$pkgname"

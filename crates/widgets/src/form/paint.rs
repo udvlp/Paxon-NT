@@ -287,7 +287,11 @@ impl Control {
                 bg
             }
             Kind::Edit(e) => {
-                theme::edit(bmp, r, s, self.color);
+                if e.borderless {
+                    bmp.fill_rect(r, self.color);
+                } else {
+                    theme::edit(bmp, r, s, self.color);
+                }
                 let areas = crate::edit::Areas::of(r, e, &face);
                 let opts = crate::edit::Options::of(e);
                 let look = crate::edit::Look {
@@ -452,7 +456,12 @@ impl Control {
         let fg = self.font.color;
         // With themes a panel shows its parent's background unless it has its own.
         let fill = if p.inherit_background || p.no_paint { bg } else { self.color };
-        bmp.fill_rect(r, fill);
+        let framed = p.outer_edge == widget::Edge::Sunken && !p.single_border;
+        if framed {
+            theme::panel(bmp, r, fill);
+        } else {
+            bmp.fill_rect(r, fill);
+        }
         let mut edge = r;
         if p.single_border {
             theme::client_edge(bmp, edge);
@@ -461,7 +470,9 @@ impl Control {
         let draw_edge = |bmp: &mut Bitmap, edge: &mut Rect, kind: widget::Edge| {
             if kind != widget::Edge::None {
                 for _ in 0..p.edge_width {
-                    theme::edge(bmp, *edge, kind == widget::Edge::Raised);
+                    if !framed {
+                        theme::edge(bmp, *edge, kind == widget::Edge::Raised);
+                    }
                     *edge = edge.inflate(-1, -1);
                 }
             }

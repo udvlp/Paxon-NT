@@ -189,7 +189,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::KISS_PORT_LABEL, tr(t::KISS_PORT_LABEL))
                     .transparent()
                     .focus(id::KISS_PORT)
-                    .at(198, 172, 90, 13),
+                    .at(198, 171, 90, 13),
                 ctl(id::PORT, Kind::ComboBox(Box::default())).at(12, 65, 169, 21).tab(0),
                 ctl(id::BAUD_RATE, Kind::ComboBox(Box::default())).at(198, 65, 100, 21).tab(1),
                 edit(id::TX_DELAY).numbers().at(12, 114, 50, 21).tab(2),
@@ -204,7 +204,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 label(id::CHECKSUM_LABEL, tr(t::CHECKSUM_LABEL))
                     .transparent()
                     .focus(id::CHECKSUM)
-                    .at(12, 202, 178, 13),
+                    .at(12, 201, 178, 13),
                 combo(id::CHECKSUM, ComboStyle::DropDownList).at(198, 198, 169, 21).tab(10),
                 // Direwolf only
                 check(id::START_PROGRAM, tr(t::START_PROGRAM))

@@ -32,7 +32,18 @@ Das Paket legt das Konto `paxon` mit dem Ordner `/var/lib/paxon` an und schaltet
 
 ## 2. Einstellungen schreiben
 
-Der Dienst liest `/var/lib/paxon/paxon.toml`. Fang mit dem Beispiel an, das deinem Vorhaben am
+Der kurze Weg fragt im Terminal alles ab: Rufzeichen, Ports, Nachbarn, Begrüßung, Sysop und den
+Zugang für ein Fenster auf einem anderen Rechner.
+
+```
+sudo paxon-core --setup-paxnet
+```
+
+Er schreibt die Datei, schaltet den Dienst ein und zeigt, wie es ihm geht; weiter geht es dann mit
+[Schritt 5](#5-testen). Noch einmal aufgerufen, schlägt er vor, was eingestellt ist, und lässt in
+Ruhe, wonach er nicht fragt.
+
+Der andere Weg ist, die Datei selbst zu schreiben. Der Dienst liest `/var/lib/paxon/paxon.toml`. Fang mit dem Beispiel an, das deinem Vorhaben am
 nächsten kommt; sie liegen in `/usr/share/doc/paxon-core/examples`
 ([packaging/examples](packaging/examples) im Quelltext):
 
@@ -49,9 +60,10 @@ sudo nano /var/lib/paxon/paxon.toml
 
 Jedes `[[devices]]` ist ein Port, und PaxNet ist auch ein Gerät, `type = "node"`. Worauf es ankommt:
 
-* **Serielle Ports mit ihrem Namen.** `ls /dev/serial/by-id` zeigt einen Namen, der gleich bleibt;
-  `/dev/ttyUSB0` kann nach einem Neustart ein anderes TNC sein. Ein Gerät, das dort keinen Namen
-  hat, behält `/dev/ttyACM0` oder Ähnliches.
+* **Serielle Ports mit ihrem Namen.** `sudo paxon-core --list-devices` zeigt die seriellen Ports,
+  AATiS-Modems und Soundkarten so, wie sie in der Datei stehen müssen. Bei einem USB-Gerät ist das der
+  Name aus `/dev/serial/by-id`, der gleich bleibt; `/dev/ttyUSB0` kann nach einem Neustart ein anderes
+  TNC sein.
 * **Nummern der Ports.** Benutzer, Nachbarn und der Sysop nennen einen Port mit seiner Nummer. Ohne
   `port_numbers` ist das sein Platz in der Datei, gezählt ab 0. Trag sie wie in den Beispielen ein,
   dann verschiebt ein später ergänztes Gerät sie nicht.
@@ -118,22 +130,47 @@ port 1 (KISS:/dev/ttyACM0:0): ready, /dev/ttyACM0, 9600
 PaxNet: neighbour DB0ABC (FlexNet) on port 2 up
 ```
 
-Dann verbinde dich über Funk oder vom Nachbarn aus mit dem Rufzeichen von PaxNet. `HELP` am Prompt
-nennt die Befehle.
+Wie es ihm gerade geht, zeigt jederzeit
+
+```
+sudo paxon-core --status
+```
+
+mit dem Zustand der Ports, den Nachbarn von PaxNet, den bekannten Zielen und den Verbundenen.
+
+```
+sudo paxon-core --node DL1ABC
+```
+
+verbindet dich im Terminal mit PaxNet, mit deinem Rufzeichen und als Sysop, ohne Passwort. `HELP`
+nennt die Befehle, `QUIT` oder Strg+D beendet die Verbindung. Danach verbinde dich über Funk oder vom
+Nachbarn aus.
+
+Wer in der Gruppe `paxon` ist, braucht für diese beiden Befehle kein `sudo`.
 
 ## 6. Später etwas ändern
 
-Datei bearbeiten, prüfen, Dienst neu starten:
-
 ```
-sudo nano /var/lib/paxon/paxon.toml
-sudo paxon-core --check --system && sudo systemctl restart paxon-core
+sudo paxon-core --edit
 ```
 
-Prüf immer zuerst: Beim Neustart schreibt der Core die Datei neu, und ein vertippter Schlüssel ist
-dann weg. PaxNet behält seine Verbindungen über einen Neustart von bis zu 15 Minuten.
+öffnet eine Kopie der Datei in deinem Editor (`editor`, `nano` oder dem, den `EDITOR` nennt) und
+prüft sie wie `--check`. Erst wenn alles stimmt oder du es so willst, ersetzt sie die Datei, und der
+Dienst startet damit neu. `sudo paxon-core --setup-paxnet` stellt noch einmal die Fragen aus
+Schritt 2.
 
-Ein Sysop ändert Einstellungen auch am Prompt, über Funk: `SYSOP` fragt nach einzelnen Zeichen aus
+Ein Skript schreibt die Datei selbst, prüft sie und startet den Dienst neu:
+`sudo paxon-core --check --system && sudo systemctl restart paxon-core`. Prüf immer zuerst: Beim
+Neustart schreibt der Core die Datei neu, und ein vertippter Schlüssel ist dann weg.
+
+PaxNet behält seine Verbindungen über einen Neustart von bis zu 15 Minuten.
+
+Die meisten Einstellungen von PaxNet änderst du ohne Neustart an seinem Prompt:
+`sudo paxon-core --node DL1ABC`, `H` nennt die Befehle des Sysops. Sie gelten sofort und bleiben. Die
+Befehle können auch aus einer Datei oder einem Skript kommen, zum Beispiel
+`echo "LINKS" | sudo paxon-core --node DL1ABC`.
+
+Ein Sysop kann das auch über Funk: `SYSOP` fragt nach einzelnen Zeichen aus
 `sysop_password`, danach nennt `H` die Befehle. Was den Sysop aussperren könnte, wird nach 10 Minuten
 zurückgenommen, wenn es nicht über eine neue Verbindung mit `OK` bestätigt wird.
 
@@ -168,8 +205,14 @@ sudo systemctl start paxon-core
 ```
 
 Ein Update ist das neue Paket, installiert wie in Schritt 1, oder
-`sudo paxon-core --install-update <version>`, das es herunterlädt und prüft. Der Dienst startet dabei
-von selbst neu.
+
+```
+sudo paxon-core --install-update latest
+```
+
+Das fragt GitHub nach dem neuesten Release, lädt dessen Pakete herunter, prüft sie und installiert
+sie, wenn sie neuer sind. Mit einer Version statt `latest` nimmt es diese. Der Dienst startet dabei
+von selbst neu. Ohne Aufforderung wird nichts aktualisiert.
 
 ## 9. Schlüssel der Einstellungsdatei
 
@@ -380,13 +423,14 @@ es weg, wenn du nichts Bestimmtes ändern willst.
 
 ## 10. Wenn etwas nicht geht
 
-Zuerst `journalctl -u paxon-core -n 50`: Der Core nennt beim Start, was an den Einstellungen nicht
+`sudo paxon-core --status` zeigt, was gerade nicht geht, `journalctl -u paxon-core -n 50`, was
+geschehen ist: Der Core nennt beim Start, was an den Einstellungen nicht
 stimmt, und jeden Port, der nicht geht. Den Fehler eines Ports schreibt er einmal, nicht bei jedem
 Versuch.
 
 | Was du siehst | Was es ist |
 |---|---|
-| `the core does not start without its settings` | die Datei lässt sich nicht lesen; die Zeile steht darüber. Berichtige sie: Der Dienst versucht es alle 5 bis 30 Sekunden wieder und startet dann von selbst |
+| `the core does not start without its settings` | die Datei lässt sich nicht lesen; die Zeile steht darüber. Berichtige sie mit `sudo paxon-core --edit`: Der Dienst versucht es alle 5 bis 30 Sekunden wieder und startet dann von selbst |
 | `Permission denied` bei `paxon.toml` | `sudo chown paxon:paxon /var/lib/paxon/paxon.toml` |
 | `settings: ... no setting of this name` | ein vertippter Schlüssel; was er setzen sollte, hat die Vorgabe |
 | `settings: ... cannot be read and is left out` | eine Zeile von PaxNet mit einem Fehler darin; die anderen gelten |
@@ -397,6 +441,17 @@ Versuch.
 | AXUDP ist bereit, der Nachbar bleibt weg | der UDP-Port in Firewall oder Router, oder die Gegenseite hat diesen Rechner nicht eingetragen |
 | der Nachbar kommt nicht hoch | er braucht PaxNet auch als seinen Nachbarn, mit richtigem Rufzeichen und Protokoll |
 | niemand kommt als Sysop hinein | `sysop_password` hat weniger als 20 Zeichen |
+
+Ein Programm, das den Rechner überwacht, nimmt den Exit-Code von `paxon-core --status`: 0 alles in
+Ordnung, 1 ein Port oder PaxNet geht nicht, 2 es läuft kein Core, passend zu Nagios. (Ein Nachbar, der
+weg ist, gilt nicht als Fehler.) `--status --json` gibt alles für Programme aus: `ok`, `ports` mit
+ihrem `state` (`ready`, `starting`, `error`, `off`) und `paxnet` mit `neighbours`, `destinations` und
+`visitors`. Zeiten sind Sekunden, die der Links und die Kosten Zehntelsekunden. Eine Datei
+`/etc/cron.d/paxnet` mit dieser Zeile schickt eine Mail, wenn etwas nicht stimmt:
+
+```
+*/10 * * * * root paxon-core --status --system > /run/paxnet.txt 2>&1 || cat /run/paxnet.txt
+```
 
 `sudo paxon-core --system --diagnosis problem.zip` sammelt die Protokolle und die Einstellungen ohne
 Passwörter für eine [Problemmeldung](https://github.com/udvlp/Paxon-NT/issues); Rufzeichen und

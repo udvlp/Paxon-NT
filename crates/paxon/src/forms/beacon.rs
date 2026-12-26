@@ -175,7 +175,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         )
         .at(211, 272, 13, 21)
         .tab(8),
-        label(id::MINUTES_LABEL, tr(t::MINUTES_LABEL)).transparent().at(231, 276, 91, 13),
+        label(id::MINUTES_LABEL, tr(t::MINUTES_LABEL)).transparent().at(231, 275, 91, 13),
         check(id::RESTART, tr(t::RESTART)).at(8, 301, 314, 17).tab(9),
         ctl(
             id::SEND,

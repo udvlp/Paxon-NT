@@ -378,6 +378,7 @@ fn session<D: Dialect>(
         name: name.clone(),
         key: key_name,
         computer: connected.hello.name.clone(),
+        tool: knows.contains(paxcore::knows::TOOL),
         knows: knows.clone(),
         out,
         closer: closer.clone(),

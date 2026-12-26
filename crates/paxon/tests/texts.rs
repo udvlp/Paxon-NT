@@ -279,6 +279,9 @@ fn every_access_key_is_used_once_per_dialog_and_menu_level() {
 
 /// Space a check box or radio button takes left of its caption (box and gap).
 const BOX_AND_GAP: i32 = 13 + 4;
+/// Least room between a button's caption and its edge, on each side. (Not for the "..." of the
+/// small buttons beside a field.)
+const BUTTON_PAD: i32 = 7;
 /// The left end of a group box's caption.
 const GROUP_CAPTION_X: i32 = 8;
 
@@ -315,7 +318,10 @@ fn overflow_at(c: &Control, face: &Face, s: Scale) -> Option<String> {
             let text = if l.accel { l.caption.clone() } else { l.caption.replace('&', "&&") };
             if l.word_wrap { lines_fit(&text, w) } else { one_line(&text, w) }
         }
-        Kind::Button(b) if b.glyph.is_none() && !b.caption.is_empty() => one_line(&b.caption, w),
+        Kind::Button(b) if b.glyph.is_none() && !b.caption.is_empty() => {
+            let pad = if b.caption == "..." { 0 } else { BUTTON_PAD };
+            one_line(&b.caption, w - 2 * pad)
+        }
         Kind::CheckBox(_) | Kind::RadioButton(_) if !c.caption().is_empty() => {
             let multiline = match &c.kind {
                 Kind::CheckBox(x) => x.multiline,

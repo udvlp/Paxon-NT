@@ -45,20 +45,26 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     )
     .children([
         ok(id::OK, tr(t::OK))
-            .at(298, 349, 79, 23)
+            .at(301, 349, 79, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(3)
             .no_tab_stop(),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(382, 349, 79, 23)
+            .at(385, 349, 79, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(4)
             .no_tab_stop(),
         panel(id::HELP_PANEL, Edge::Sunken)
             .inner(Edge::Raised)
-            .at(295, 11, 169, 134)
+            .at(295, 14, 169, 134)
             .anchors(anchor::TOP_RIGHT)
             .color(Rgb::new(255, 255, 225))
+            // filled in the colour of the text in it, up to its frame
+            .with(|c| {
+                if let Kind::Panel(p) = &mut c.kind {
+                    p.inherit_background = false;
+                }
+            })
             .tab(2)
             .children([ctl(
                 id::HELP,

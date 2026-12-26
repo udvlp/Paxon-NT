@@ -28,6 +28,21 @@ pub fn active(scope: Scope) -> bool {
     systemctl(scope, &["is-active", "--quiet", UNIT]).is_ok()
 }
 
+/// Stops the unit unless it is inactive already (a failed one is waiting for its next try).
+pub fn stop(scope: Scope) -> Result<bool, String> {
+    let state = systemctl(scope, &["show", "--property=ActiveState", "--value", UNIT])?;
+    if state.trim() == "inactive" {
+        return Ok(false);
+    }
+    systemctl(scope, &["stop", UNIT]).map(|_| true)
+}
+
+pub fn start(scope: Scope) -> Result<(), String> {
+    // (several changes in a row count as starting too often)
+    let _ = systemctl(scope, &["reset-failed", UNIT]);
+    systemctl(scope, &["start", UNIT]).map(|_| ())
+}
+
 pub fn restart_user_core(pid: u32) -> bool {
     let main = systemctl(Scope::User, &["show", "--property=MainPID", "--value", UNIT]);
     if !main.is_ok_and(|p| p.trim().parse() == Ok(pid)) {

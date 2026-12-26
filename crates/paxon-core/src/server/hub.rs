@@ -106,6 +106,18 @@ impl Clients {
         RequestId(self.next_request)
     }
 
+    /// The windows and apps connected: all but the commands of the command line
+    /// ([`paxcore::knows::TOOL`]), for which the core does nothing it would not do alone.
+    fn windows(&self) -> usize {
+        self.all.values().filter(|c| !c.tool).count()
+    }
+
+    /// The command of the command line that asked `request`, if it was one.
+    fn tool_asking(&self, request: RequestId) -> Option<u64> {
+        let (id, _) = self.asked.get(&request)?;
+        self.all.get(id).filter(|c| c.tool).map(|_| *id)
+    }
+
     /// The client `id` goes: its queue is full.
     fn drop_slow(&mut self, id: u64) {
         if let Some(c) = self.all.remove(&id) {
@@ -245,6 +257,9 @@ pub(super) struct Hub {
     run: u64,
     /// The channels each client keeps for its connect dialog: given free when it goes.
     reserved: HashMap<u64, BTreeSet<ChannelNo>>,
+    /// The channels of the connections the commands of the command line have set up, and which
+    /// one: they end with it.
+    tool_channels: HashMap<ChannelNo, u64>,
     /// Since when the core has had no client, and how long it waits then.
     empty: Option<(Instant, Option<Duration>)>,
     /// Whether the core comes back: its clients connect again.
@@ -320,6 +335,7 @@ impl Hub {
             port_log: PortLog::default(),
             run: new_run(),
             reserved: HashMap::new(),
+            tool_channels: HashMap::new(),
             empty,
             restart: false,
             keep_once: false,
@@ -332,10 +348,11 @@ impl Hub {
     /// Passes commands and events on until the core ends.
     pub(super) fn run(mut self) -> Ended {
         let end = loop {
-            self.attended.store(!self.clients.all.is_empty(), Ordering::Relaxed);
+            let windows = self.clients.windows();
+            self.attended.store(windows > 0, Ordering::Relaxed);
             self.tell_state();
             // the last client gone (left or dropped)
-            if self.clients.all.is_empty() && self.empty.is_none() {
+            if windows == 0 && self.empty.is_none() {
                 self.empty = Some((Instant::now(), self.alone.as_ref().map(|a| a.linger)));
             }
             let flow = match self.wait() {
@@ -352,7 +369,7 @@ impl Hub {
 
     /// Tells the clients how the core runs when that has changed.
     fn tell_state(&mut self) {
-        let clients = self.clients.all.len();
+        let clients = self.clients.windows();
         if Instant::now() < self.look && self.told.as_ref().is_some_and(|t| t.clients == clients) {
             return;
         }
@@ -449,6 +466,7 @@ impl Hub {
         for e in self.core.take_events() {
             ended |= matches!(e, Event::Stopped { .. });
             self.log_port(&e);
+            self.note_tool_channel(&e);
             if let Some(p) = &mut self.push {
                 let here = |key: &str| self.clients.all.values().any(|c| same_name(&c.key, key));
                 p.take(&e, here, Instant::now());
@@ -458,7 +476,35 @@ impl Hub {
         if ended { Flow::Break(End::Stopped) } else { Flow::Continue(()) }
     }
 
+    /// Keeps which channels the commands of the command line are connected on.
+    fn note_tool_channel(&mut self, e: &Event) {
+        match e {
+            Event::ConnectResult { request, channel: Some(channel), result: Ok(()) } => {
+                if let Some(id) = self.clients.tool_asking(*request) {
+                    self.tool_channels.insert(*channel, id);
+                }
+            }
+            Event::Disconnected { channel, .. } => {
+                self.tool_channels.remove(channel);
+            }
+            _ => {}
+        }
+    }
+
+    /// A command of the command line comes: it asks and goes, which nobody else is told.
+    fn tool_joined(&mut self, id: u64, client: Client) {
+        let session = Event::Session { run: self.run };
+        let state = self.told.as_ref().map(|t| t.event(self.started.elapsed()));
+        for event in [Some(session), state].into_iter().flatten() {
+            let _ = client.out.try_send(ToClient::Event { seq: 0, event });
+        }
+        self.clients.all.insert(id, client);
+    }
+
     fn joined(&mut self, id: u64, client: Client) {
+        if client.tool {
+            return self.tool_joined(id, client);
+        }
         log::info(format_args!("client \"{}\" connected", client.name));
         // when it connected last, for the list of the clients
         if let Some(p) = &self.keys_file
@@ -482,8 +528,13 @@ impl Hub {
 
     fn left(&mut self, id: u64) {
         if let Some(c) = self.clients.all.remove(&id) {
-            log::info(format_args!("client \"{}\" disconnected", c.name));
+            if !c.tool {
+                log::info(format_args!("client \"{}\" disconnected", c.name));
+            }
             c.closer.shutdown(Shutdown::Both);
+        }
+        for (channel, _) in self.tool_channels.extract_if(|_, by| *by == id) {
+            self.core.send(Command::Disconnect { channel });
         }
         self.clients.asked.retain(|_, (client, _)| *client != id);
         for channel in self.reserved.remove(&id).unwrap_or_default() {
@@ -498,7 +549,7 @@ impl Hub {
         let event = Event::UpdateProgram { version, by };
         let mut windows = self.clients.all.values();
         windows
-            .find(|c| c.key == LOCAL && event.known_by(&c.knows))
+            .find(|c| c.key == LOCAL && !c.tool && event.known_by(&c.knows))
             .is_some_and(|c| c.out.try_send(ToClient::Event { seq: 0, event }).is_ok())
     }
 
@@ -575,7 +626,7 @@ impl Hub {
             *relay = self.relay.as_ref().map(|f| f());
             *reach = Some(self.network.reach());
             for l in listed {
-                l.connected = clients.values().any(|c| same_name(&c.key, &l.name));
+                l.connected = clients.values().any(|c| !c.tool && same_name(&c.key, &l.name));
             }
         }
         if let (
@@ -660,6 +711,10 @@ impl Hub {
     /// Ends the core if it still runs; its last events go to the clients, then the listeners
     /// end.
     fn finish(self, end: End) -> Ended {
+        // (at once, so that they are not kept: nobody would be there after the start)
+        for &channel in self.tool_channels.keys().chain(self.tool_channels.keys()) {
+            self.core.send(Command::Disconnect { channel });
+        }
         let Hub { core, mut clients, mut network, restart, stopping, addr, device_numbers, .. } =
             self;
         let last = match end {

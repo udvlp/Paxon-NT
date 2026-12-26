@@ -38,8 +38,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        ok(id::OK, tr(t::OK)).at(6, 200, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(90, 200, 79, 23).tab(2).no_tab_stop(),
+        ok(id::OK, tr(t::OK)).at(6, 200, 80, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(91, 200, 80, 23).tab(2).no_tab_stop(),
         ctl(
             id::KINDS,
             Kind::ListBox(ListBox {

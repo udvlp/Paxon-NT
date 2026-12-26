@@ -14,8 +14,11 @@ use crate::color::{self, Rgb};
 use crate::theme;
 use std::time::{Duration, Instant};
 
-/// Width of a vertical bar and height of a horizontal one at 96 dpi (measured).
-pub const SIZE: i32 = 16;
+/// Width of a vertical bar and height of a horizontal one at 96 dpi: that of the console's
+/// gutter with its line, narrower than the 16 px of Windows 11.
+pub const SIZE: i32 = 13;
+/// Where the thin thumb begins across the bar.
+const THIN: i32 = (SIZE - 2) / 2;
 /// Length of an arrow button: the thumb never enters it (measured).
 pub const ARROW: i32 = 17;
 /// Shortest thumb.
@@ -366,13 +369,13 @@ fn paint_thumb(bmp: &mut Bitmap, t: Rect, vertical: bool, wide: bool, c: Rgb) {
     if !wide && scale.is_one() {
         // 2 px, the end pixels lighter (measured at 100 %)
         if vertical {
-            for x in [t.x + 7, t.x + 8] {
+            for x in [t.x + THIN, t.x + THIN + 1] {
                 bmp.vline(x, t.y, t.bottom(), c);
                 bmp.set(x, t.y, THUMB_END);
                 bmp.set(x, t.bottom() - 1, THUMB_END);
             }
         } else {
-            for y in [t.y + 7, t.y + 8] {
+            for y in [t.y + THIN, t.y + THIN + 1] {
                 bmp.hline(t.x, t.right(), y, c);
                 bmp.set(t.x, y, THUMB_END);
                 bmp.set(t.right() - 1, y, THUMB_END);
@@ -380,13 +383,13 @@ fn paint_thumb(bmp: &mut Bitmap, t: Rect, vertical: bool, wide: bool, c: Rgb) {
         }
         return;
     }
-    // 200 %: 5 px from physical column 14 with round ends (measured); wide: centred. In
-    // between, the thin thumb 2.5 logical pixels across (rounded down) from logical column 7.
+    // 200 %: 5 px with round ends (measured), in the middle as the wide one. In between, the
+    // thin thumb 2.5 logical pixels across (rounded down) from logical column `THIN`.
     let (from, across) = match scale.whole_factor() {
-        Some(s) if wide => ((SIZE - WIDE_THUMB) / 2 * s, WIDE_THUMB * s),
-        Some(s) => (7 * s, 2 * s + s / 2),
+        Some(s) if wide => ((SIZE - WIDE_THUMB) * s / 2, WIDE_THUMB * s),
+        Some(s) => ((SIZE - 2) * s / 2, 2 * s + s / 2),
         None if wide => (scale.px((SIZE - WIDE_THUMB) / 2), scale.min_len(WIDE_THUMB)),
-        None => (scale.px(7), (5 * scale.dpi() as i32) / (2 * 96)),
+        None => (scale.px(THIN), (5 * scale.dpi() as i32) / (2 * 96)),
     };
     let p = bmp.px_rect(t);
     let r = if vertical {
@@ -403,7 +406,8 @@ fn paint_thumb(bmp: &mut Bitmap, t: Rect, vertical: bool, wide: bool, c: Rgb) {
 fn paint_arrow(bmp: &mut Bitmap, b: Rect, vertical: bool, forward: bool, c: Rgb) {
     // the triangle pointing up in a frame where (0, 0) is the button's top left corner:
     // apex 1.8 px wide at y = 6, sides widening 0.7 px per row, base 7.8 px wide at y = 12
-    let mid = SIZE as f32 / 2.0;
+    // over the middle of the thumb, which is on whole pixels
+    let mid = if bmp.scale().is_one() { (SIZE / 2) as f32 } else { SIZE as f32 / 2.0 };
     let pts = [
         (mid - 0.9, 6.0),
         (mid + 0.9, 6.0),
@@ -719,28 +723,50 @@ mod tests {
         let t = layout(r, true, &range).thumb.unwrap();
         let mut b = bitmap(SIZE, 134, 1);
         paint(&mut b, r, true, &range, &ScrollBar::default(), true);
-        assert_eq!(b.get(7, t.y + 4), Some(THUMB));
-        assert_eq!(b.get(8, t.y), Some(THUMB_END));
-        assert_eq!(b.get(6, t.y + 4), Some(color::BTN_FACE));
+        assert_eq!(b.get(5, t.y + 4), Some(THUMB));
+        assert_eq!(b.get(6, t.y), Some(THUMB_END));
+        assert_eq!(b.get(4, t.y + 4), Some(color::BTN_FACE));
         assert_eq!(b.get(8, 5), Some(color::BTN_FACE));
-        // 200 %: physical columns 14–18, the middle row solid, the first row light at the sides
+        // 200 %: physical columns 11–15, the middle row solid, the first row light at the sides
         let mut b = bitmap(SIZE, 134, 2);
         paint(&mut b, r, true, &range, &ScrollBar::default(), true);
         let y = t.y * 2 + 8;
-        assert_eq!(b.get_px(13, y), Some(color::BTN_FACE));
-        for x in 14..19 {
+        assert_eq!(b.get_px(10, y), Some(color::BTN_FACE));
+        for x in 11..16 {
             assert_eq!(b.get_px(x, y), Some(THUMB), "{x}");
         }
-        assert_eq!(b.get_px(19, y), Some(color::BTN_FACE));
-        assert_eq!(b.get_px(16, t.y * 2), Some(THUMB));
-        let corner = b.get_px(14, t.y * 2).unwrap();
+        assert_eq!(b.get_px(16, y), Some(color::BTN_FACE));
+        assert_eq!(b.get_px(13, t.y * 2), Some(THUMB));
+        let corner = b.get_px(11, t.y * 2).unwrap();
         assert!(corner.r() > 0xD0 && corner.r() < 0xF0, "{corner:?}");
+    }
+
+    /// The bar has an odd width: the thumb is in the middle, thin and wide, to half a pixel.
+    #[test]
+    fn the_thumb_is_in_the_middle_of_the_bar() {
+        let r = Rect::new(0, 0, SIZE, 134);
+        let range = Range::lines(100, 9, 91);
+        let y = layout(r, true, &range).thumb.unwrap().y + 4;
+        let hot = ScrollBar { hot: true, ..ScrollBar::default() };
+        for s in 1..=4 {
+            for (st, name) in [(&ScrollBar::default(), "thin"), (&hot, "wide")] {
+                let mut b = bitmap(SIZE, 134, s);
+                paint(&mut b, r, true, &range, st, true);
+                let at = |x: i32| b.get_px(x, y * s) != Some(color::BTN_FACE);
+                let left = (0..SIZE * s).take_while(|&x| !at(x)).count() as i32;
+                let right = (0..SIZE * s).rev().take_while(|&x| !at(x)).count() as i32;
+                assert!(
+                    left > 0 && (left - right).abs() <= (s + 1) / 2,
+                    "{name} {s}: {left} {right}"
+                );
+            }
+        }
     }
 
     #[test]
     fn disabled_arrows_match_the_reference() {
         // serial hostmode device settings at 100 %: the up arrow of a disabled vertical bar,
-        // rows 6–11 of the bar, columns 3–12 (reference pixels, grey levels)
+        // rows 6–11 of the bar, columns 3–12 of its 16 (reference pixels, grey levels), here 1–10
         const UP: [[u8; 10]; 6] = [
             [0xF0, 0xF0, 0xF0, 0xE2, 0xAB, 0xAB, 0xE2, 0xF0, 0xF0, 0xF0],
             [0xF0, 0xF0, 0xED, 0xAF, 0xA4, 0xA4, 0xAF, 0xED, 0xF0, 0xF0],
@@ -755,33 +781,33 @@ mod tests {
         let mut worst = 0;
         for (j, row) in UP.iter().enumerate() {
             for (i, &want) in row.iter().enumerate() {
-                let got = b.get(3 + i as i32, 6 + j as i32).unwrap().r();
+                let got = b.get(1 + i as i32, 6 + j as i32).unwrap().r();
                 worst = worst.max((got as i32 - want as i32).abs());
             }
         }
         assert!(worst <= 16, "worst difference {worst}");
         // the rows around it are empty; the down arrow is the mirror image
-        assert_eq!(b.get(8, 5), Some(color::BTN_FACE));
-        assert_eq!(b.get(8, 12), Some(color::BTN_FACE));
-        assert_eq!(b.get(7, 101 - 7), b.get(7, 6));
-        assert_eq!(b.get(7, 101 - 12), b.get(7, 11));
+        assert_eq!(b.get(6, 5), Some(color::BTN_FACE));
+        assert_eq!(b.get(6, 12), Some(color::BTN_FACE));
+        assert_eq!(b.get(5, 101 - 7), b.get(5, 6));
+        assert_eq!(b.get(5, 101 - 12), b.get(5, 11));
         // horizontal: the left arrow's tip in column 5, the right arrow's in column w - 7
         let r = Rect::new(0, 0, 149, SIZE);
         let mut b = bitmap(149, SIZE, 1);
         paint(&mut b, r, false, &Range::lines(1, 7, 0), &ScrollBar::default(), true);
-        assert!(b.get(5, 7).unwrap().r() < 0xC0);
-        assert_eq!(b.get(4, 7), Some(color::BTN_FACE));
-        assert!(b.get(149 - 7, 7).unwrap().r() < 0xC0);
-        assert_eq!(b.get(149 - 6, 7), Some(color::BTN_FACE));
+        assert!(b.get(5, 5).unwrap().r() < 0xC0);
+        assert_eq!(b.get(4, 5), Some(color::BTN_FACE));
+        assert!(b.get(149 - 7, 5).unwrap().r() < 0xC0);
+        assert_eq!(b.get(149 - 6, 5), Some(color::BTN_FACE));
     }
 
     #[test]
     fn split_areas() {
         let (c, v, h, k) = split(Rect::new(1, 1, 100, 50), true, true);
-        assert_eq!(c, Rect::new(1, 1, 84, 34));
-        assert_eq!(v, Some(Rect::new(85, 1, SIZE, 34)));
-        assert_eq!(h, Some(Rect::new(1, 35, 84, SIZE)));
-        assert_eq!(k, Some(Rect::new(85, 35, SIZE, SIZE)));
+        assert_eq!(c, Rect::new(1, 1, 87, 37));
+        assert_eq!(v, Some(Rect::new(88, 1, SIZE, 37)));
+        assert_eq!(h, Some(Rect::new(1, 38, 87, SIZE)));
+        assert_eq!(k, Some(Rect::new(88, 38, SIZE, SIZE)));
         assert_eq!(
             split(Rect::new(0, 0, 10, 10), false, false),
             (Rect::new(0, 0, 10, 10), None, None, None)

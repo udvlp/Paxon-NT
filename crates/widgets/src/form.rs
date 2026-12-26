@@ -79,8 +79,8 @@ pub struct Ui {
     pub pressed: bool,
     /// Has the keyboard focus.
     pub focused: bool,
-    /// Keyboard cues are on: a focused control shows its focus rectangle (Windows hides it
-    /// until the keyboard is used, `UISF_HIDEFOCUS`).
+    /// Keyboard cues are on: a focused control shows its focus rectangle (hidden while the
+    /// mouse is used).
     pub cues: bool,
     /// Buttons: whether the button looks like the default one, set by focus changes (the
     /// focused button takes the default look); `None` = as its `default` property says.
