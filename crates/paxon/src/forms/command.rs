@@ -46,10 +46,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ..Default::default()
             }),
         )
-        .at(36, 12, 79, 23)
+        .at(27, 12, 95, 23)
         .tab(0),
-        button(id::DISCONNECT, tr(t::DISCONNECT)).at(36, 42, 79, 23).tab(1),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(36, 87, 79, 23).tab(2),
+        button(id::DISCONNECT, tr(t::DISCONNECT)).at(27, 42, 95, 23).tab(1),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(27, 87, 95, 23).tab(2),
     ])
     .finish(fonts)
 }

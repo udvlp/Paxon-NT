@@ -154,7 +154,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(6, 6, 31, 23)
                         .color(color::WINDOW)
                         .tab(0),
-                    button(id::OUTPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(88, 149, 103, 23).tab(5),
+                    button(id::OUTPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(83, 149, 108, 23).tab(5),
                     ctl(id::OUTPUT_BACKGROUND, Kind::ColorButton)
                         .at(6, 117, 31, 23)
                         .color(color::WINDOW)
@@ -195,7 +195,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .at(6, 69, 31, 23)
                         .color(color::WINDOW)
                         .tab(2),
-                    button(id::INPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(88, 149, 103, 23).tab(3),
+                    button(id::INPUT_DEFAULTS, tr(t::OUTPUT_DEFAULTS)).at(83, 149, 108, 23).tab(3),
                 ]),
                 tab_page(id::MONITOR_COLORS_PAGE, tr(t::MONITOR_COLORS_PAGE)).image(1).children([
                     label(id::MONITOR_HEADER_RECEIVED_LABEL, tr(t::MONITOR_HEADER_RECEIVED_LABEL))
@@ -231,7 +231,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .color(color::WINDOW)
                         .tab(3),
                     button(id::MONITOR_DEFAULTS, tr(t::OUTPUT_DEFAULTS))
-                        .at(88, 149, 103, 23)
+                        .at(83, 149, 108, 23)
                         .tab(4),
                     ctl(id::MONITOR_LOCAL, Kind::ColorButton)
                         .at(6, 78, 31, 23)

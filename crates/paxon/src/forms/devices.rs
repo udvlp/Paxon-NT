@@ -49,17 +49,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .tab(0)
         .tab_stop(true)
         .children([
-            // Dutch: "Eigenschappen" needs a wider button, the others move right
             button(id::PROPERTIES, tr(t::PROPERTIES))
-                .at(6, 234, lang.pick(79, 79, 79, 79, 79, 79, 89), 23)
+                .at(6, 234, 96, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(1),
-            button(id::ADD, tr(t::ADD))
-                .at(lang.pick(90, 90, 90, 90, 90, 90, 100), 234, 79, 23)
-                .anchors(anchor::LEFT_BOTTOM)
-                .tab(2),
+            button(id::ADD, tr(t::ADD)).at(107, 234, 79, 23).anchors(anchor::LEFT_BOTTOM).tab(2),
             button(id::REMOVE, tr(t::REMOVE))
-                .at(lang.pick(174, 174, 174, 174, 174, 174, 184), 234, 79, 23)
+                .at(191, 234, 79, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(3),
             ctl(
@@ -113,11 +109,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 id::DOWN,
                 Kind::Button(Button { glyph: Some("down".into()), ..Default::default() }),
             )
-            .at(295, 234, 23, 23)
+            .at(312, 234, 23, 23)
             .anchors(anchor::LEFT_BOTTOM)
             .tab(5),
             ctl(id::UP, Kind::Button(Button { glyph: Some("up".into()), ..Default::default() }))
-                .at(268, 234, 23, 23)
+                .at(285, 234, 23, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(4),
         ])])

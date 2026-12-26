@@ -23,7 +23,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        289,
+        310,
         129,
         Window {
             caption: tr(t::TITLE),
@@ -34,14 +34,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        panel(id::MESSAGE_PANEL, Edge::None).at(0, 0, 289, 99).align(Align::Fill).tab(0).children(
+        panel(id::MESSAGE_PANEL, Edge::None).at(0, 0, 310, 99).align(Align::Fill).tab(0).children(
             [label(id::MESSAGE, "...".into())
                 .text_align(HAlign::Center, VAlign::Center)
                 .wrap()
-                .at(24, 13, 241, 73)],
+                .at(24, 13, 262, 73)],
         ),
         panel(id::BUTTON_PANEL, Edge::None)
-            .at(0, 99, 289, 30)
+            .at(0, 99, 310, 30)
             .align(Align::Bottom)
             .tab(1)
             .children([
@@ -53,7 +53,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(12, 0, 85, 23)
+                .at(12, 0, 92, 23)
                 .tab(2),
                 ctl(
                     id::APPEND,
@@ -64,9 +64,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         ..Default::default()
                     }),
                 )
-                .at(102, 0, 85, 23)
+                .at(109, 0, 92, 23)
                 .tab(0),
-                cancel(id::CANCEL, tr(t::CANCEL)).at(192, 0, 85, 23).tab(1),
+                cancel(id::CANCEL, tr(t::CANCEL)).at(206, 0, 92, 23).tab(1),
             ]),
     ])
     .finish(fonts)

@@ -104,7 +104,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     check(id::OWN_SOUND, tr(t::OWN_SOUND)).at(8, 0, 127, 16).tab(6),
                 ]),
             group(id::NOTIFY_GROUP, tr(t::NOTIFY_GROUP))
-                .at(6, 154, 182, 74)
+                .at(6, 154, 181, 74)
                 .anchors(anchor::LEFT_TOP_RIGHT)
                 .tab(2)
                 .children([check(id::NOTIFY, tr(t::NOTIFY))
@@ -112,12 +112,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .anchors(anchor::LEFT_TOP_RIGHT)
                     .tab(0)]),
             group(id::SCHEME_GROUP, tr(t::SCHEME_GROUP))
-                .at(194, 154, 91, 74)
+                .at(193, 154, 92, 74)
                 .anchors(anchor::TOP_RIGHT)
                 .tab(3)
                 .children([
-                    button(id::SCHEME_LOAD, tr(t::SCHEME_LOAD)).at(6, 18, 79, 23).tab(0),
-                    button(id::SCHEME_SAVE, tr(t::SCHEME_SAVE)).at(6, 45, 79, 23).tab(1),
+                    button(id::SCHEME_LOAD, tr(t::SCHEME_LOAD)).at(6, 18, 80, 23).tab(0),
+                    button(id::SCHEME_SAVE, tr(t::SCHEME_SAVE)).at(6, 45, 80, 23).tab(1),
                 ]),
         ])])
     .finish(fonts)

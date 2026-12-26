@@ -27,7 +27,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     window(
         id::FORM,
-        372,
+        380,
         121,
         Window {
             caption: tr(t::TITLE),
@@ -51,9 +51,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::FIND_NEXT,
             Kind::Button(Button { caption: tr(t::FIND_NEXT), default: true, ..Default::default() }),
         )
-        .at(262, 8, 102, 23)
+        .at(262, 8, 110, 23)
         .tab(3),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(262, 37, 102, 23).tab(4),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(262, 37, 110, 23).tab(4),
     ])
     .finish(fonts)
 }
