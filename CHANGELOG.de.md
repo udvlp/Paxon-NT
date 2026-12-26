@@ -7,6 +7,35 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4056 (Build 4056, 2026-12-26)
+
+Änderungen seit 4.0.4055.
+
+- PaxNet behält seine Verbindungen über einen kurzen Neustart (bis zu 15 Minuten), etwa bei einem
+  Update: Besucher, Nachbarn, Circuits und der Convers machen dort weiter, wo sie waren.
+  Convers-Partner über TCP werden neu gerufen. Das beendete Programm muss das schon können, es wirkt
+  also ab dem Update nach diesem.
+- Neues Gerät AXIP: AX.25 direkt in IP-Paketen (Protokoll 93), ohne UDP, für Knoten, die es noch
+  sprechen. Es braucht besondere Rechte: Administratorrechte unter Windows, `CAP_NET_RAW` unter
+  Linux, root unter macOS (siehe README). Noch nicht mit anderen Programmen erprobt.
+- Neues Gerät SRP, das Serial Ring Protocol, dessen Master bei (X)NET SRPM heißt: mehrere TNCs im
+  Ring an einer seriellen Schnittstelle, mit bis zu 16 Funkports. Noch mit keinem echten TNC
+  erprobt.
+- PaxNet: Jede Eingabe während „link setup...“ bricht den Verbindungsaufbau ab, nicht nur eine
+  leere Zeile, wie bei FlexNet und (X)NET.
+- PaxNet hat ein Icon und, solange es eingerichtet ist, einen Knopf in der Befehlsleiste, der seine
+  Einstellungen öffnet.
+- Convers: Eine Station mit mehreren Anmeldungen steht nur einmal in den Listen, jeder Kanal einmal,
+  mit ihrer ältesten Anmeldung.
+- Convers: Vor einem Partner darf der Port auch mit Leerzeichen stehen, wie bei einem Nachbarn
+  (`4 DB0ABC-5`); eine solche Zeile wurde nie verbunden.
+- Die Einstellungen von PaxNet nennen die Syntax von Nachbarn, Convers-Partnern, Baken und
+  Sperrliste unter dem Feld statt in seiner Beschriftung.
+- Felder, Listen, Auswahlfelder und Knöpfe haben Rahmen in einem Grau, Gruppenfelder und Register in
+  einem anderen, besser zu sehen als bisher; die Registerseiten sehen rechts und unten nicht mehr
+  aus, als hätten sie einen zweiten Rahmen.
+- Linux: Das AppImage startet auch auf Systemen ohne `libxkbcommon-x11` und ähnliche Bibliotheken.
+
 ## Paxon NT 4.0.4055 (Build 4055, 2026-12-25)
 
 Änderungen seit 4.0.4054.
