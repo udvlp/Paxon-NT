@@ -1007,6 +1007,7 @@ mod tests {
             DeviceKind::Agwpe(Default::default()),
             DeviceKind::Soundmodem(Default::default()),
             DeviceKind::Axudp(Default::default()),
+            DeviceKind::AxudpUsers(Default::default()),
             DeviceKind::Axip(Default::default()),
             DeviceKind::Ipkiss(Default::default()),
             DeviceKind::HostmodeSerial(Default::default()),

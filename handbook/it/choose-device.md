@@ -23,6 +23,7 @@ Il tipo di dispositivo si sceglie in **Strumenti › Impostazioni › Dispositiv
 | TNC2, TNC3, NinoTNC, Mobilinkd e altri TNC con KISS | `KISS`, vedi [TNC KISS](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, vedi [Kenwood](page:kiss#kenwood) |
 | Digipeater via Internet o HAMNET | `AXUDP`, vedi [AXUDP](page:axudp) |
+| Utenti da qualsiasi indirizzo, sul proprio digipeater | `AXUDP accesso utenti`, vedi [AXUDP accesso utenti](page:axudp-users) |
 | TNC2, TNC3 o PTC-II con hostmode WA8DED | `Hostmode`, vedi [TNC in hostmode](page:hostmode) |
 | TNC con 6PACK, singolo o ad anello | `6PACK`, vedi [6PACK](page:sixpack) |
 | Modem USB AS296 o AS607 di AATiS | `AATiS`, vedi [Modem AATiS](page:aatis) |

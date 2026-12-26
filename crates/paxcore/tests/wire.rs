@@ -527,6 +527,16 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(9),
+            device: config::DeviceKind::AxudpUsers(config::AxudpUsersSettings {
+                name: "Users".into(),
+                local_port: 10094,
+                direct: true,
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(5),
             device: config::DeviceKind::Node(config::NodeSettings {
                 call: "DB0ABC".into(),

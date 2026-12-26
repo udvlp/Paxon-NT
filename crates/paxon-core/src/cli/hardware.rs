@@ -39,7 +39,7 @@ pub(super) struct Found {
 impl Found {
     /// Looks through this computer.
     pub fn here() -> Found {
-        let h = Devices.hardware();
+        let h = Devices::default().hardware();
         let plain = |v: Vec<String>| v.into_iter().map(|n| (n, None)).collect::<Vec<Entry>>();
         Found {
             serial: names(Path::new(BY_ID), &h.serial_ports),

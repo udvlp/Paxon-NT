@@ -70,8 +70,9 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option
     let legacy = usual.then(legacy_text_buffers).flatten();
     let journals = Some(journal_folder(data, legacy));
     let node_state = Some(node_state_path(config_path));
+    let settings_file = Some(config_path.to_path_buf());
     let beacons = config.beacons.clone();
-    Ok((CoreParts { settings, db, ext, journals, beacons, node_state }, failed))
+    Ok((CoreParts { settings, db, ext, journals, beacons, node_state, settings_file }, failed))
 }
 
 /// Whether the station database is to be checked at the start: asked for, or the settings

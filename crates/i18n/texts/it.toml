@@ -146,6 +146,9 @@ flexnet-inactive = "Inattivo: chiudi questa finestra con OK e poi fai clic su «
 udp-port = "Porta UDP {}"
 udp-port-failed = "Porta UDP {0}: {1}"
 udp-partner-taken = "Porta UDP {0}: un altro dispositivo ha già la stazione remota {1}"
+axudp-users = "AXUDP accesso utenti"
+udp-users-taken = "Porta UDP {}: un altro dispositivo vi è già l’accesso utenti"
+udp-users = "stazioni note: {}"
 udp-bad-fcs = "Datagrammi scartati per checksum (FCS) errato: {}"
 raw-socket-denied-windows = "AXIP richiede i diritti di amministratore: avvia Paxon come amministratore (come servizio non li ha)"
 raw-socket-denied-linux = "AXIP richiede il diritto CAP_NET_RAW, che qui Paxon non ha"
@@ -746,6 +749,11 @@ ui-poll = "Frame &UI con poll"
 version-label = "&Versione AX.25"
 max-frame-ext-label = "Maxframe con modulo &128 (1-127)"
 cancel = "Annulla"
+
+[form.axudp_users_device]
+title = "AXUDP accesso utenti - Proprietà"
+direct = "Inoltra i frame tra queste stazioni anche &direttamente"
+hint = "Accetta stazioni da qualsiasi indirizzo senza che siano inserite qui, e ricorda per ogni nominativo da dove ha trasmesso l’ultima volta. Le stazioni remote dei dispositivi AXUDP sulla stessa porta UDP mantengono il loro dispositivo. La porta UDP deve essere raggiungibile dall’esterno. I nominativi non vengono verificati."
 
 [form.callsign]
 title = "Nominativo proprio"

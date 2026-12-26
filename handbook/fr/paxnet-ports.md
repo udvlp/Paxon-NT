@@ -25,6 +25,12 @@ La case dans la liste active PaxNet sur le canal. Pour le canal sélectionné :
 
 Sans **Réservé à PaxNet, pas à Paxon**, le terminal et le nœud se partagent le canal ; les indicatifs décident qui reçoit une connexion.
 
+## Accès par Internet {#internet}
+
+Les utilisateurs de n’importe quelle adresse joignent PaxNet par le périphérique [AXUDP accès utilisateurs](page:axudp-users) sans y être
+saisis. Les indicatifs ne sont pas vérifiés sur ce canal. Ne l’utilisez donc pas pour des liaisons : les voisins ont leur propre
+périphérique [AXUDP](page:axudp).
+
 ## DAMA {#dama}
 
 Comme maître DAMA, PaxNet interroge à tour de rôle les stations connectées, qui n’émettent que sur demande. Cela évite les collisions sur

@@ -556,13 +556,18 @@ fn every_kind_of_device_has_its_page() {
         let Some(id) = page_of(class) else { continue };
         assert!(pages.insert(id), "{id}: a page for two kinds of devices");
         assert!(there.contains(id), "toc.json: {id} is not among the devices");
-        for lang in codes() {
+        for language in languages() {
+            let lang = code(language);
             let page = read(&lang, id);
             for anchor in ["hardware", "needs", "setup", "trouble"] {
                 assert!(page.anchors.iter().any(|a| a == anchor), "{lang}/{id}: no {anchor}");
             }
             let source = std::fs::read_to_string(folder().join(&lang).join(format!("{id}.md")));
-            let name = format!("`{}`", class.name());
+            let name = match class {
+                DeviceClass::AxudpUsers => i18n::device::AXUDP_USERS.text_in(language),
+                _ => class.name(),
+            };
+            let name = format!("`{name}`");
             assert!(source.unwrap().contains(&name), "{lang}/{id}: no {name}");
             let to = format!("page:{id}");
             let overview = read(&lang, "choose-device");

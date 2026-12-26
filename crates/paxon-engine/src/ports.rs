@@ -6,6 +6,7 @@
 //! cannot be opened shows its error at once) and then hands what the device reports to the
 //! core's `PortSink`, in the device's own thread.
 
+use std::path::PathBuf;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -26,11 +27,26 @@ const OPEN_WAIT: Duration = Duration::from_secs(2);
 
 /// The devices of the settings as the core builds them for its ports: frame ports with the
 /// layer 2 parameters of the device, link ports (hostmode TNC, FlexNet) with their opener.
-pub struct Devices;
+#[derive(Default)]
+pub struct Devices {
+    /// The settings file, next to which the user access over AXUDP keeps its stations; None: it
+    /// does not.
+    settings: Option<PathBuf>,
+}
+
+impl Devices {
+    pub fn new(settings: Option<PathBuf>) -> Devices {
+        Devices { settings }
+    }
+}
 
 impl DeviceFactory for Devices {
     fn build(&self, _port: paxcore::PortId, device: &DeviceKind) -> Option<BuiltDevice> {
-        if let Some(spec) = specs::device_spec(device) {
+        if let Some(mut spec) = specs::device_spec(device) {
+            if let DeviceSpec::AxudpUsers(p) = &mut spec {
+                let file = |s: &PathBuf| paxon_base::paths::axudp_users_path(s, p.local_port);
+                p.file = self.settings.as_ref().map(file);
+            }
             let params =
                 specs::ax25_params(device).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
             let transport = Box::new(DevicePort::new(spec));
@@ -95,6 +111,8 @@ pub fn detail_text(detail: &Detail) -> String {
         Detail::PartnerTaken { port, partner } => {
             tr!(D::UDP_PARTNER_TAKEN, *port, partner.as_str())
         }
+        Detail::UsersTaken(port) => tr!(D::UDP_USERS_TAKEN, *port),
+        Detail::Users(n) => tr!(D::UDP_USERS, *n),
         Detail::RawSocketDenied => raw_socket_denied(std::env::consts::OS).to_string(),
         Detail::RawSocketFailed(error) => tr!(D::RAW_SOCKET_FAILED, error.as_str()),
         Detail::AddressTaken(partner) => tr!(D::AXIP_PARTNER_TAKEN, partner.as_str()),
@@ -372,23 +390,25 @@ mod tests {
             ..Default::default()
         };
         let Some(BuiltDevice::Frame { params, .. }) =
-            Devices.build(PortId(0), &DeviceKind::Kiss(kiss))
+            Devices::default().build(PortId(0), &DeviceKind::Kiss(kiss))
         else {
             panic!("frame port expected");
         };
         assert_eq!((params.max_frame, params.air), (3, ax25::AirTime::Learn));
         let axudp = DeviceKind::Axudp(config::AxudpSettings::default());
-        let Some(BuiltDevice::Frame { params, .. }) = Devices.build(PortId(1), &axudp) else {
+        let Some(BuiltDevice::Frame { params, .. }) = Devices::default().build(PortId(1), &axudp)
+        else {
             panic!("frame port expected");
         };
         assert_eq!(params.ax25_version(), ax25::Version::Accept);
         let hostmode = DeviceKind::HostmodeSerial(config::HostmodeSerialSettings::default());
-        let Some(BuiltDevice::Link { params, .. }) = Devices.build(PortId(2), &hostmode) else {
+        let Some(BuiltDevice::Link { params, .. }) = Devices::default().build(PortId(2), &hostmode)
+        else {
             panic!("link port expected");
         };
         assert!(params.remote_after_idle);
         let Some(BuiltDevice::Link { params, .. }) =
-            Devices.build(PortId(3), &DeviceKind::Flexnet(Default::default()))
+            Devices::default().build(PortId(3), &DeviceKind::Flexnet(Default::default()))
         else {
             panic!("link port expected");
         };
@@ -400,7 +420,7 @@ mod tests {
     #[test]
     fn an_axip_port_without_rights_says_so_and_the_core_runs_on() {
         use paxcore::{Command, CoreHandle, DeviceStatus as S, Event, NoExtensions, Settings};
-        let (factory, ext) = (Arc::new(Devices), Arc::new(NoExtensions));
+        let (factory, ext) = (Arc::new(Devices::default()), Arc::new(NoExtensions));
         let core = CoreHandle::spawn(Settings::default(), ext, factory, None, None);
         let host = "127.0.0.1".to_string();
         let axip = config::AxipSettings { host: host.clone(), ..Default::default() };
@@ -454,7 +474,7 @@ mod tests {
         let core = CoreHandle::spawn(
             Settings::default(),
             Arc::new(NoExtensions),
-            Arc::new(Devices),
+            Arc::new(Devices::default()),
             None,
             None,
         );
@@ -491,6 +511,85 @@ mod tests {
         assert_eq!(wait(2, S::Error), taken);
         core.send(Command::RemovePort { port: PortId(0) });
         wait(2, S::Ready);
+    }
+
+    /// A station that nobody has entered connects through the user access, from any UDP port, and
+    /// the access knows it again when the core has been started anew.
+    #[test]
+    fn a_station_from_anywhere_reaches_the_user_access() {
+        use devices::axudp::{decode, encode};
+        use paxcore::{Command, CoreHandle, DeviceStatus as S, Event, NoExtensions, Settings};
+        let folder = std::env::temp_dir().join(format!("paxon-access-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let settings = folder.join("test.toml");
+        let sockets = [(); 2].map(|()| std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
+        let [local_port, _] = sockets.each_ref().map(|s| s.local_addr().unwrap().port());
+        let [local, station] = sockets;
+        drop(local);
+        station.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let device = DeviceKind::AxudpUsers(config::AxudpUsersSettings {
+            local_port: local_port.into(),
+            ..Default::default()
+        });
+        // the core, once the port is ready with `wanted` after it
+        let start = |wanted: &str| {
+            let factory = Arc::new(Devices::new(Some(settings.clone())));
+            let ext = Arc::new(NoExtensions);
+            let core = CoreHandle::spawn(Settings::default(), ext, factory, None, None);
+            let (port, saved) = (PortId(0), Vec::new());
+            core.send(Command::AddPort { port, device: device.clone(), saved });
+            loop {
+                match core.events().recv_timeout(Duration::from_secs(20)).expect("status") {
+                    Event::PortStatus { status: S::Ready, detail, .. } if detail == wanted => {
+                        return core;
+                    }
+                    Event::PortStatus { status: S::Error, detail, .. } => panic!("{detail}"),
+                    _ => {}
+                }
+            }
+        };
+        let core = start("");
+        let call = |c: &str| ax25::Callsign::parse(c).unwrap();
+        let ui = ax25::Frame {
+            dest: call("CQ"),
+            src: call("DL1ABC-7"),
+            control: ax25::Control::from_byte(0x03),
+            v2: true,
+            cmd: true,
+            pid: 0xF0,
+            info: b"hello".to_vec(),
+            ..Default::default()
+        };
+        station.send_to(&encode(&ui.encode()), ("127.0.0.1", local_port)).unwrap();
+        loop {
+            match core.events().recv_timeout(Duration::from_secs(20)).expect("the station") {
+                Event::PortStatus { detail, .. } if detail == "bekannte Stationen: 1" => break,
+                _ => {}
+            }
+        }
+        drop(core);
+        assert!(paxon_base::paths::axudp_users_path(&settings, local_port).exists());
+
+        let core = start("bekannte Stationen: 1");
+        core.send(Command::Connect {
+            request: paxcore::RequestId(1),
+            channel: None,
+            port: PortId(0),
+            radio: None,
+            my_call: "DB0NOD".into(),
+            path: "DL1ABC-7".into(),
+        });
+        let mut buf = [0; 512];
+        let n = loop {
+            match station.recv_from(&mut buf) {
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                r => break r.expect("the connect").0,
+            }
+        };
+        let frame = ax25::Frame::decode(decode(&buf[..n]).unwrap()).unwrap();
+        assert_eq!((frame.src, frame.dest), (call("DB0NOD"), call("DL1ABC-7")));
+        drop(core);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// The failures of the FlexNet helper in the program's language (German in the tests),

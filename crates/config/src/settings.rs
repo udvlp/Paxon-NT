@@ -785,6 +785,8 @@ pub enum DeviceKind {
     /// A radio port of a TNC on the network (TNC4e with IPKISS), over AXUDP or AXIP; Paxon runs
     /// AX.25
     Ipkiss(IpkissSettings),
+    /// AX.25 over UDP for stations nobody has entered, from any address; Paxon runs AX.25
+    AxudpUsers(AxudpUsersSettings),
     /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
     /// port for the program: its operator connects to and through the node over it. Paxon can
     /// run only one
@@ -810,6 +812,7 @@ impl DeviceKind {
             DeviceKind::Soundmodem(s) => &s.name,
             DeviceKind::Axudp(a) => &a.name,
             DeviceKind::Axip(a) => &a.name,
+            DeviceKind::AxudpUsers(a) => &a.name,
             DeviceKind::Ipkiss(i) => &i.name,
             DeviceKind::HostmodeSerial(h) => &h.name,
             DeviceKind::Flexnet(f) => &f.name,
@@ -831,6 +834,7 @@ impl DeviceKind {
             DeviceKind::Soundmodem(s) => Some(&mut s.name),
             DeviceKind::Axudp(a) => Some(&mut a.name),
             DeviceKind::Axip(a) => Some(&mut a.name),
+            DeviceKind::AxudpUsers(a) => Some(&mut a.name),
             DeviceKind::Ipkiss(i) => Some(&mut i.name),
             DeviceKind::HostmodeSerial(h) => Some(&mut h.name),
             DeviceKind::Flexnet(f) => Some(&mut f.name),
@@ -855,6 +859,7 @@ impl DeviceKind {
             DeviceKind::Agwpe(a) => format!("{}:{}#{}", a.host, a.port, a.radio_port),
             DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
             DeviceKind::Axip(a) => a.host.clone(),
+            DeviceKind::AxudpUsers(a) => a.local_port.to_string(),
             DeviceKind::Ipkiss(i) => i.host.clone(),
             DeviceKind::HostmodeSerial(h) => h.port.clone(),
             DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
@@ -876,6 +881,7 @@ impl DeviceKind {
             DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
             DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
             DeviceKind::Axudp(_)
+            | DeviceKind::AxudpUsers(_)
             | DeviceKind::Axip(_)
             | DeviceKind::Agwpe(_)
             | DeviceKind::Flexnet(_)
@@ -931,6 +937,11 @@ impl DeviceKind {
                     }
                 }
                 a.keepalive = a.keepalive.min(AXUDP_MAX_KEEPALIVE);
+            }
+            DeviceKind::AxudpUsers(a) => {
+                if !(1..=65535).contains(&a.local_port) {
+                    a.local_port = AXUDP_DEFAULT_PORT;
+                }
             }
             DeviceKind::Axip(a) => {
                 a.host = a.host.trim().to_string();
@@ -1640,6 +1651,35 @@ impl Default for AxudpSettings {
             remote_port: AXUDP_DEFAULT_PORT,
             local_port: AXUDP_DEFAULT_PORT,
             keepalive: AXUDP_DEFAULT_KEEPALIVE,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+/// AX.25 over UDP for users: stations from any address, whose callsigns the device remembers
+/// with the address they came from. Told from the others by its UDP port, on which AXUDP devices
+/// may be too: they have their stations first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AxudpUsersSettings {
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Own UDP port, 1..65535, default 10093, to which the users send
+    pub local_port: u32,
+    /// Frames of a user for another one go there directly too, default false: users hear only
+    /// this station
+    pub direct: bool,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for AxudpUsersSettings {
+    fn default() -> Self {
+        AxudpUsersSettings {
+            name: String::new(),
+            local_port: AXUDP_DEFAULT_PORT,
+            direct: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }

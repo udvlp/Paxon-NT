@@ -1,18 +1,19 @@
 //! The sockets of the AXUDP and AXIP devices: AXUDP devices with the same local port share one,
 //! and so do all AXIP devices ([`Carrier`]). Every device sends from it; one reader thread per
-//! socket hands each datagram to the device whose station sent it. The first device opens the
+//! socket hands each datagram to the device whose station sent it, those of all others to the
+//! user access of the port ([`super::users`]), if there is one. The first device opens the
 //! socket, the last one closes it.
 //!
 //! Only device threads and the reader come here, never the thread of the core.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{self, ErrorKind};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Carrier, Command, MAX_DATAGRAM};
 use crate::axip;
@@ -24,6 +25,11 @@ const READ_TIMEOUT: Duration = Duration::from_millis(200);
 /// gives the socket up.
 const ERROR_PAUSE: Duration = Duration::from_millis(50);
 const MAX_ERRORS: u32 = 20;
+
+/// With a user access on the port unknown addresses are nothing special: the other devices are
+/// told of each only this often, for so many addresses at most.
+const TOLD_AGAIN: Duration = Duration::from_secs(600);
+const MAX_TOLD: usize = 1000;
 
 /// The socket of a carrier, None while no device has it. Locked while the socket is opened
 /// or closed, so that a device that comes meanwhile finds the port free.
@@ -77,6 +83,10 @@ pub(super) struct Routes {
     next: u64,
     /// The socket has failed: nobody joins it any more.
     failed: Option<String>,
+    /// The device that gets the datagrams of all stations no other has.
+    users: Option<u64>,
+    /// The addresses it got datagrams of, and when the other devices were told of them.
+    told: HashMap<Ipv4Addr, Instant>,
 }
 
 struct Route {
@@ -86,6 +96,8 @@ struct Route {
     remote: Option<SocketAddrV4>,
     /// The address asked for that another device has.
     wanted: Option<SocketAddrV4>,
+    /// It wants to be the user access, which another device is.
+    wants_users: bool,
     /// The device has been told of a datagram from elsewhere and has not answered it yet.
     foreign: bool,
 }
@@ -97,13 +109,48 @@ impl Routes {
         }
         let id = self.next;
         self.next += 1;
-        self.list.push(Route { id, tx, remote: None, wanted: None, foreign: false });
+        let route =
+            Route { id, tx, remote: None, wanted: None, wants_users: false, foreign: false };
+        self.list.push(route);
         Ok(id)
     }
 
     fn remove(&mut self, id: u64) {
         self.set_remote(id, None);
         self.list.retain(|r| r.id != id);
+        if self.users == Some(id) {
+            self.users = None;
+            for r in self.list.iter_mut().filter(|r| r.wants_users) {
+                r.wants_users = false;
+                let _ = r.tx.send(Command::Free);
+            }
+        }
+    }
+
+    /// The device is the user access from now on; false when another one is: it hears of it when
+    /// that has gone ([`Command::Free`]).
+    pub(super) fn set_users(&mut self, id: u64) -> bool {
+        let free = self.users.is_none_or(|u| u == id);
+        if free {
+            self.users = Some(id);
+        }
+        if let Some(r) = self.list.iter_mut().find(|r| r.id == id) {
+            r.wants_users = !free;
+        }
+        free
+    }
+
+    /// Whether the other devices are to be told of a datagram for the user access from this
+    /// address.
+    fn is_news(&mut self, ip: Ipv4Addr, now: Instant) -> bool {
+        if self.told.get(&ip).is_some_and(|t| now.duration_since(*t) < TOLD_AGAIN) {
+            return false;
+        }
+        if self.told.len() >= MAX_TOLD {
+            self.told.clear();
+        }
+        self.told.insert(ip, now);
+        true
     }
 
     /// The address of a device's station; false when another device has this station: then the
@@ -132,7 +179,8 @@ impl Routes {
     }
 
     /// One received datagram goes to the device whose station has this address and port, else to
-    /// the only one whose station has this address (a router may have changed the port).
+    /// the only one whose station has this address (a router may have changed the port); from an
+    /// address that no station has, to the user access.
     ///
     /// Other stations may have got a new address: a datagram of an unknown address may be from
     /// any of them, one of a known address with another port from those that use this port.
@@ -147,11 +195,12 @@ impl Routes {
         });
         let first = there.next();
         let only = first.filter(|_| there.next().is_none());
-        if let Some(i) = exact.or(only) {
-            let d = Command::Datagram(IpAddr::V4(*from.ip()), datagram.to_vec());
-            let _ = self.list[i].tx.send(d);
+        let users = self.users.filter(|_| first.is_none());
+        let users = users.and_then(|id| self.list.iter().position(|r| r.id == id));
+        if let Some(i) = exact.or(only).or(users) {
+            let _ = self.list[i].tx.send(Command::Datagram(from, datagram.to_vec()));
         }
-        if exact.is_some() {
+        if exact.is_some() || (users.is_some() && !self.is_news(*from.ip(), Instant::now())) {
             return;
         }
         for r in &mut self.list {
@@ -172,9 +221,9 @@ impl Routes {
     }
 }
 
-/// Why a station cannot be set.
+/// Why a station cannot be set, or a device be the user access.
 pub(super) enum PartnerError {
-    /// Another device on the port has it.
+    /// Another device on the port has it, or is it.
     Taken,
     /// The reader thread cannot be started.
     Reader(io::Error),
@@ -224,6 +273,14 @@ impl Share {
             }
             PartnerError::Reader(e)
         })
+    }
+
+    /// From now on the device gets the datagrams of all stations that no other has.
+    pub fn set_users(&self) -> Result<(), PartnerError> {
+        if !self.routes().is_some_and(|mut r| r.set_users(self.id)) {
+            return Err(PartnerError::Taken);
+        }
+        self.start_reader().map_err(PartnerError::Reader)
     }
 
     fn start_reader(&self) -> io::Result<()> {
@@ -439,6 +496,39 @@ mod tests {
         assert_eq!(got(&q), ["d", "", ""]);
     }
 
+    /// The user access gets what no other device has, the source port with it; the others are told
+    /// of an unknown address, but not of each datagram.
+    #[test]
+    fn the_user_access_gets_the_rest() {
+        let (mut r, mut q) = routes(&["10.0.0.1:93", "10.0.0.2:93", "10.0.0.2:94"]);
+        for _ in 0..2 {
+            let (tx, rx) = mpsc::channel();
+            q.push((r.add(tx).unwrap(), rx));
+        }
+        let (users, second) = (q[3].0, q[4].0);
+        assert!(r.set_users(users) && r.set_users(users));
+        assert!(!r.set_users(second), "one only");
+        r.take(SocketAddr::V4(addr("10.0.0.1:93")), b"x");
+        r.take(SocketAddr::V4(addr("10.0.0.1:5")), b"x");
+        assert_eq!(got(&q), ["dd", "", "", "", ""]);
+        r.take(SocketAddr::V4(addr("10.0.0.2:5")), b"x");
+        assert_eq!(got(&q), ["", "", "", "", ""], "of one of two devices");
+        r.take(SocketAddr::V4(addr("10.0.0.9:5")), b"x");
+        assert!(
+            matches!(q[3].1.try_recv(), Ok(Command::Datagram(f, _)) if f == addr("10.0.0.9:5"))
+        );
+        assert_eq!(got(&q), ["f", "f", "f", "", ""]);
+        q[..3].iter().for_each(|(id, _)| r.answered(*id));
+        r.take(SocketAddr::V4(addr("10.0.0.9:6")), b"x");
+        assert_eq!(got(&q), ["", "", "", "d", ""], "told of it before");
+        // the next one takes its place
+        r.remove(users);
+        assert_eq!(got(&q), ["", "", "", "", "!"]);
+        assert!(r.set_users(second));
+        r.take(SocketAddr::V4(addr("10.0.0.9:6")), b"x");
+        assert_eq!(got(&q)[4], "d");
+    }
+
     #[test]
     fn a_station_belongs_to_one_device() {
         let (mut r, q) = routes(&["10.0.0.1:93", "10.0.0.2:93"]);
@@ -513,7 +603,7 @@ mod tests {
             Ok((p.len(), from))
         };
         read_loop(recv, Carrier::Ip, &AtomicBool::new(false), &Mutex::new(r));
-        let got: Vec<Vec<(IpAddr, Vec<u8>)>> = q
+        let got: Vec<Vec<(SocketAddrV4, Vec<u8>)>> = q
             .iter()
             .map(|(_, rx)| {
                 let datagram = |c| match c {
@@ -523,8 +613,7 @@ mod tests {
                 rx.try_iter().filter_map(datagram).collect()
             })
             .collect();
-        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
-        assert_eq!(got[0], [(ip("10.0.0.1"), b"one".to_vec())]);
-        assert_eq!(got[1], [(ip("10.0.0.2"), b"two".to_vec())]);
+        assert_eq!(got[0], [(addr("10.0.0.1:0"), b"one".to_vec())]);
+        assert_eq!(got[1], [(addr("10.0.0.2:0"), b"two".to_vec())]);
     }
 }

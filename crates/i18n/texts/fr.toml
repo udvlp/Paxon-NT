@@ -146,6 +146,9 @@ flexnet-inactive = "Inactif\u00A0: Fermez cette fenêtre avec OK puis cliquez su
 udp-port = "Port UDP {}"
 udp-port-failed = "Port UDP {0}\u00A0: {1}"
 udp-partner-taken = "Port UDP {0}\u00A0: un autre périphérique a déjà la station distante {1}"
+axudp-users = "AXUDP accès utilisateurs"
+udp-users-taken = "Port UDP {}\u00A0: un autre périphérique y est déjà l’accès utilisateurs"
+udp-users = "stations connues\u00A0: {}"
 udp-bad-fcs = "Datagrammes rejetés pour somme de contrôle (FCS) erronée\u00A0: {}"
 raw-socket-denied-windows = "AXIP a besoin des droits d’administrateur\u00A0: démarrez Paxon en tant qu’administrateur (comme service, il ne les a pas)"
 raw-socket-denied-linux = "AXIP a besoin du droit CAP_NET_RAW, que Paxon n’a pas ici"
@@ -742,6 +745,11 @@ ui-poll = "Trames &UI avec poll"
 version-label = "&Version AX.25"
 max-frame-ext-label = "Maxframe en modulo &128 (1-127)"
 cancel = "Annuler"
+
+[form.axudp_users_device]
+title = "Propriétés AXUDP accès utilisateurs"
+direct = "Transmettre aussi &directement les trames entre ces stations"
+hint = "Accepte des stations de n’importe quelle adresse sans qu’elles soient saisies ici, et retient pour chaque indicatif d’où il a émis en dernier. Les stations distantes des périphériques AXUDP sur le même port UDP gardent leur périphérique. Le port UDP doit être accessible de l’extérieur. Les indicatifs ne sont pas vérifiés."
 
 [form.callsign]
 title = "Mon indicatif"

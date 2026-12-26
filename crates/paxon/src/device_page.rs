@@ -14,9 +14,9 @@ use std::time::Instant;
 
 use crate::status_text::StatusText;
 use config::{
-    AgwpeSettings, AxipSettings, AxudpSettings, Device, DeviceKind, DirewolfSettings,
-    FlexnetSettings, HostmodeSerialSettings, IpkissSettings, KissChecksum, NodeSettings,
-    Pr430Settings, SoundmodemSettings, TncSettings,
+    AgwpeSettings, AxipSettings, AxudpSettings, AxudpUsersSettings, Device, DeviceKind,
+    DirewolfSettings, FlexnetSettings, HostmodeSerialSettings, IpkissSettings, KissChecksum,
+    NodeSettings, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
@@ -35,6 +35,7 @@ use crate::forms::agwpe_device::id as agwpe;
 use crate::forms::ax25_page;
 use crate::forms::axip_device::id as axip;
 use crate::forms::axudp_device::id as axudp;
+use crate::forms::axudp_users_device::id as users;
 use crate::forms::device_name;
 use crate::forms::devices::id as dev;
 use crate::forms::flexnet_device::id as flexnet;
@@ -77,6 +78,7 @@ pub enum DeviceClass {
     Agwpe,
     Axip,
     Axudp,
+    AxudpUsers,
     Direwolf,
     Hostmode,
     Ipkiss,
@@ -90,12 +92,13 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 14] = [
+    pub const ALL: [DeviceClass; 15] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
         DeviceClass::Axip,
         DeviceClass::Axudp,
+        DeviceClass::AxudpUsers,
         DeviceClass::Direwolf,
         DeviceClass::Hostmode,
         DeviceClass::Ipkiss,
@@ -132,6 +135,7 @@ impl DeviceClass {
             DeviceKind::Axip(_) => DeviceClass::Axip,
             DeviceKind::Ipkiss(_) => DeviceClass::Ipkiss,
             DeviceKind::Axudp(_) => DeviceClass::Axudp,
+            DeviceKind::AxudpUsers(_) => DeviceClass::AxudpUsers,
             DeviceKind::Flexnet(_) => DeviceClass::Flexnet,
             DeviceKind::Node(_) => DeviceClass::Node,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
@@ -141,7 +145,8 @@ impl DeviceClass {
         }
     }
 
-    /// The name of the kind, as the lists show it (the same in every language).
+    /// The name of the kind, as the lists show it (the same in every language, but for the user
+    /// access).
     pub fn name(self) -> &'static str {
         match self {
             DeviceClass::Sixpack => "6PACK",
@@ -149,6 +154,7 @@ impl DeviceClass {
             DeviceClass::Agwpe => "AGWPE",
             DeviceClass::Axip => "AXIP",
             DeviceClass::Axudp => "AXUDP",
+            DeviceClass::AxudpUsers => i18n::device::AXUDP_USERS.text(),
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
             DeviceClass::Ipkiss => "IPKISS",
@@ -169,6 +175,7 @@ impl DeviceClass {
             DeviceClass::Agwpe => DeviceKind::Agwpe(AgwpeSettings::default()),
             DeviceClass::Axip => DeviceKind::Axip(AxipSettings::default()),
             DeviceClass::Axudp => DeviceKind::Axudp(AxudpSettings::default()),
+            DeviceClass::AxudpUsers => DeviceKind::AxudpUsers(AxudpUsersSettings::default()),
             DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
             DeviceClass::Ipkiss => DeviceKind::Ipkiss(IpkissSettings::default()),
@@ -195,6 +202,7 @@ impl DeviceClass {
             DeviceClass::Axip => axip::FORM,
             DeviceClass::Ipkiss => ipkiss::FORM,
             DeviceClass::Axudp => axudp::FORM,
+            DeviceClass::AxudpUsers => users::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Node => node::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
@@ -486,6 +494,11 @@ fn axudp_text(a: &AxudpSettings) -> String {
     if address.is_empty() { "-".into() } else { address }
 }
 
+/// The parameters of the user access: its UDP port.
+fn users_text(a: &AxudpUsersSettings) -> String {
+    i18n::tr!(i18n::device::UDP_PORT, a.local_port)
+}
+
 /// The parameters of AXIP: the other station's address.
 fn axip_text(a: &AxipSettings) -> String {
     let address = a.host.trim();
@@ -742,6 +755,7 @@ impl DevicePage {
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
             DeviceKind::Axudp(a) => axudp_text(a),
+            DeviceKind::AxudpUsers(a) => users_text(a),
             DeviceKind::Axip(a) => axip_text(a),
             DeviceKind::Ipkiss(i) => ipkiss_text(i),
             DeviceKind::Node(n) => node_text(n),
@@ -1554,6 +1568,7 @@ fn max_tnc_number(class: DeviceClass) -> i64 {
 fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
     Some(match kind {
         DeviceKind::Axudp(a) => a,
+        DeviceKind::AxudpUsers(a) => a,
         DeviceKind::Axip(a) => a,
         DeviceKind::Ipkiss(i) => i,
         DeviceKind::Kiss(t)
@@ -1574,6 +1589,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
 fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
+        DeviceKind::AxudpUsers(a) => Some(a),
         DeviceKind::Axip(a) => Some(a),
         DeviceKind::Ipkiss(i) => Some(i),
         DeviceKind::Kiss(t)
@@ -1609,6 +1625,22 @@ impl DeviceDialog for AxudpSettings {
         let max = devices::axudp::MAX_KEEPALIVE as i64;
         self.keepalive =
             read_number(dialog, axudp::KEEPALIVE, self.keepalive as i64, 0, max) as u32;
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+impl DeviceDialog for AxudpUsersSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, users::STATUS, &shown.status);
+        set_text(form, users::LOCAL_PORT, &self.local_port.to_string());
+        set_checked(form, users::DIRECT, self.direct);
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
+        let old = self.local_port as i64;
+        self.local_port = read_number(dialog, users::LOCAL_PORT, old, 1, 65535) as u32;
+        self.direct = checked(dialog, users::DIRECT).unwrap_or(self.direct);
         self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
@@ -2349,6 +2381,7 @@ impl DeviceDialog for FlexnetSettings {
 fn ax25_text(k: &DeviceKind) -> Option<&str> {
     match k {
         DeviceKind::Axudp(a) => Some(&a.parameters),
+        DeviceKind::AxudpUsers(a) => Some(&a.parameters),
         DeviceKind::Axip(a) => Some(&a.parameters),
         DeviceKind::Ipkiss(i) => Some(&i.parameters),
         DeviceKind::Kiss(t)
@@ -2377,6 +2410,9 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         (DeviceKind::Node(_), DeviceKind::Node(_)) => false,
         _ => match (device_spec(old), device_spec(new)) {
             (Some(DeviceSpec::Axudp(a)), Some(DeviceSpec::Axudp(b))) => a.needs_restart(&b),
+            (Some(DeviceSpec::AxudpUsers(a)), Some(DeviceSpec::AxudpUsers(b))) => {
+                a.needs_restart(&b)
+            }
             (Some(DeviceSpec::Axip(a)), Some(DeviceSpec::Axip(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::Ipkiss(a)), Some(DeviceSpec::Ipkiss(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::Tnc(k, a)), Some(DeviceSpec::Tnc(l, b))) => {
@@ -2517,6 +2553,7 @@ mod device_class_tests {
             "AGWPE",
             "AXIP",
             "AXUDP",
+            "AXUDP-Userzugang",
             "Direwolf",
             "Hostmode",
             "IPKISS",
@@ -2552,7 +2589,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 10);
+        assert_eq!(forms.len(), 11);
     }
 }
 

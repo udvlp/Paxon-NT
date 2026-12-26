@@ -71,6 +71,7 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
 | [KISS](https://paxon.app/hb/de/kiss), [6PACK](https://paxon.app/hb/de/sixpack) | TNCs an einer seriellen Schnittstelle, auch mit mehreren Ports oder im Ring |
 | [Hostmode](https://paxon.app/hb/de/hostmode) | TNCs mit TheFirmware und andere WA8DED-kompatible |
 | [AXUDP](https://paxon.app/hb/de/axudp), [AXIP](https://paxon.app/hb/de/axip) | AX.25 über Internet oder HAMNET, ohne TNC |
+| [AXUDP-Userzugang](https://paxon.app/hb/de/axudp-users) | Benutzer des eigenen Digipeaters von beliebigen Adressen, ohne sie einzutragen |
 | [AATiS-Modems](https://paxon.app/hb/de/aatis) | AS296 und AS607 am USB, ohne Treiber |
 | [PR430](https://paxon.app/hb/de/pr430) | der 70-cm-Transceiver, und das Quansheng UV-K5 V3 mit 6PACK-Firmware |
 | [Direwolf](https://paxon.app/hb/de/direwolf) | und andere Programme mit KISS über TCP |

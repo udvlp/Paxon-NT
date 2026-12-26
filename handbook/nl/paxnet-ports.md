@@ -25,6 +25,11 @@ Het selectievakje in de lijst schakelt PaxNet op het kanaal in. Voor het geselec
 
 Zonder **Alleen voor PaxNet, niet voor Paxon** delen terminal en node het kanaal; de roepnamen bepalen wie een connect krijgt.
 
+## Toegang via internet {#internet}
+
+Gebruikers vanaf elk adres bereiken PaxNet via het apparaat [AXUDP-gebruikerstoegang](page:axudp-users) zonder daar te zijn ingevoerd.
+Roepnamen worden op dit kanaal niet gecontroleerd. Gebruik het daarom niet voor links: buren krijgen een eigen apparaat [AXUDP](page:axudp).
+
 ## DAMA {#dama}
 
 Als DAMA-master pollt PaxNet de verbonden stations om de beurt, ze zenden alleen op verzoek. Dat voorkomt collisions op kanalen waarop de

@@ -15,8 +15,14 @@ use crate::{Command, Event};
 pub type Knows = HashSet<String>;
 
 /// The kinds of device added after the protocol version, as a `Hello` names them.
-pub const DEVICES: &[&str] =
-    &["device-agwpe", "device-node", "device-axip", "device-srp", "device-ipkiss"];
+pub const DEVICES: &[&str] = &[
+    "device-agwpe",
+    "device-node",
+    "device-axip",
+    "device-srp",
+    "device-ipkiss",
+    "device-axudp-users",
+];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
 /// KISS and out of it), as the `Hello` of a window names them: one that does not know them
@@ -71,6 +77,7 @@ pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
         config::DeviceKind::Axip(_) => Some(DEVICES[2]),
         config::DeviceKind::Srp(_) => Some(DEVICES[3]),
         config::DeviceKind::Ipkiss(_) => Some(DEVICES[4]),
+        config::DeviceKind::AxudpUsers(_) => Some(DEVICES[5]),
         _ => None,
     }
 }

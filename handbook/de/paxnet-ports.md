@@ -25,6 +25,12 @@ Das Kästchen in der Liste schaltet PaxNet auf dem Kanal ein. Für den markierte
 
 Ohne **Nur für PaxNet, nicht für Paxon** teilen sich Terminal und Knoten den Kanal; die Rufzeichen entscheiden, wer einen Connect erhält.
 
+## Zugang über Internet {#internet}
+
+Benutzer von beliebigen Adressen erreichen PaxNet über das Gerät [AXUDP-Userzugang](page:axudp-users), ohne dass sie dort eingetragen sind.
+Rufzeichen sind an diesem Kanal nicht geprüft. Schalte ihn deshalb nicht für Links frei: Nachbarn erhalten ein eigenes Gerät
+[AXUDP](page:axudp).
+
 ## DAMA {#dama}
 
 Als DAMA-Master fragt PaxNet die verbundenen Stationen reihum ab, sie senden nur auf Aufforderung. Das vermeidet Kollisionen auf Kanälen, auf

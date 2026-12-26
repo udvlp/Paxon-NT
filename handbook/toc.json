@@ -334,6 +334,16 @@
 					"nl": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 via UDP naar een digipeater, over internet of HAMNET." }
 				},
 				{
+					"id": "axudp-users",
+					"de": { "title": "AXUDP-Userzugang", "slug": "axudp-userzugang", "description": "Stationen von beliebigen Adressen annehmen, ohne sie einzutragen." },
+					"en": { "title": "AXUDP user access", "slug": "axudp-user-access", "description": "Taking stations from any address without entering them." },
+					"fr": { "title": "AXUDP accès utilisateurs", "slug": "axudp-acces-utilisateurs", "description": "Accepter des stations de n’importe quelle adresse sans les saisir." },
+					"es": { "title": "AXUDP acceso de usuarios", "slug": "axudp-acceso-usuarios", "description": "Aceptar estaciones de cualquier dirección sin introducirlas." },
+					"it": { "title": "AXUDP accesso utenti", "slug": "axudp-accesso-utenti", "description": "Accettare stazioni da qualsiasi indirizzo senza inserirle." },
+					"pt": { "title": "AXUDP acesso de utilizadores", "slug": "axudp-acesso-utilizadores", "description": "Aceitar estações de qualquer endereço sem as introduzir." },
+					"nl": { "title": "AXUDP-gebruikerstoegang", "slug": "axudp-gebruikerstoegang", "description": "Stations van elk adres aannemen zonder ze in te voeren." }
+				},
+				{
 					"id": "hostmode",
 					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und PTC-II mit WA8DED-Hostmode." },
 					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II with WA8DED host mode." },

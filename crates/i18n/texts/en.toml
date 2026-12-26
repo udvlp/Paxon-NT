@@ -143,6 +143,9 @@ flexnet-inactive = "Inactive: Close this window with OK and then click 'Apply' t
 udp-port = "UDP port {}"
 udp-port-failed = "UDP port {0}: {1}"
 udp-partner-taken = "UDP port {0}: another device already has the remote station {1}"
+axudp-users = "AXUDP user access"
+udp-users-taken = "UDP port {}: another device is already the user access there"
+udp-users = "stations known: {}"
 udp-bad-fcs = "Datagrams dropped for a wrong checksum (FCS): {}"
 raw-socket-denied-windows = "AXIP needs administrator rights: start Paxon as administrator (as a service it does not have them)"
 raw-socket-denied-linux = "AXIP needs the right CAP_NET_RAW, which Paxon does not have here"
@@ -731,6 +734,11 @@ ui-poll = "&UI frames with poll"
 version-label = "AX.25 &version"
 max-frame-ext-label = "Maxframe with modulo &128 (1-127)"
 cancel = "Cancel"
+
+[form.axudp_users_device]
+title = "AXUDP user access - Properties"
+direct = "Pass on frames between these stations &directly, too"
+hint = "Takes stations from any address without their being entered here, and remembers for each callsign where it last sent from. Remote stations of AXUDP devices on the same UDP port keep their device. The UDP port must be reachable from outside. Callsigns are not verified."
 
 [form.callsign]
 title = "Own callsign"

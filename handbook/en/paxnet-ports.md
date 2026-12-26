@@ -24,6 +24,11 @@ The box in the list switches PaxNet on for the channel. For the channel selected
 
 Without **Only for PaxNet, not for Paxon** terminal and node share the channel; the callsigns decide who gets a connect.
 
+## Access over the Internet {#internet}
+
+Users from any address reach PaxNet through the device [AXUDP user access](page:axudp-users) without being entered there. Callsigns are not
+verified on this channel. So do not use it for links: neighbours get a device [AXUDP](page:axudp) of their own.
+
 ## DAMA {#dama}
 
 As DAMA master PaxNet polls the connected stations in turn; they transmit only when asked. This avoids collisions on channels where the

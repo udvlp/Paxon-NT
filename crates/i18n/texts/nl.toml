@@ -143,6 +143,9 @@ flexnet-inactive = "Inactief: sluit dit venster met OK en klik dan op ‘Toepass
 udp-port = "UDP-poort {}"
 udp-port-failed = "UDP-poort {0}: {1}"
 udp-partner-taken = "UDP-poort {0}: een ander apparaat heeft het tegenstation {1} al"
+axudp-users = "AXUDP-gebruikerstoegang"
+udp-users-taken = "UDP-poort {}: een ander apparaat is daar al de gebruikerstoegang"
+udp-users = "bekende stations: {}"
 udp-bad-fcs = "Datagrammen verworpen wegens verkeerde checksum (FCS): {}"
 raw-socket-denied-windows = "AXIP heeft beheerdersrechten nodig: start Paxon als administrator (als dienst heeft het die niet)"
 raw-socket-denied-linux = "AXIP heeft het recht CAP_NET_RAW nodig, dat Paxon hier niet heeft"
@@ -716,6 +719,11 @@ ui-poll = "&UI-frames met poll"
 version-label = "&AX.25-versie"
 max-frame-ext-label = "Maxframe bij modulo &128 (1-127)"
 cancel = "Annuleren"
+
+[form.axudp_users_device]
+title = "AXUDP-gebruikerstoegang - Eigenschappen"
+direct = "Frames tussen deze stations ook &rechtstreeks doorgeven"
+hint = "Neemt stations van elk adres aan zonder dat ze hier zijn ingevuld, en onthoudt bij elke roepnaam waarvandaan die het laatst heeft gezonden. Tegenstations van AXUDP-apparaten op dezelfde UDP-poort houden hun apparaat. De UDP-poort moet van buitenaf bereikbaar zijn. Roepnamen worden niet gecontroleerd."
 
 [form.callsign]
 title = "Eigen roepnaam"

@@ -23,6 +23,7 @@ Le type de périphérique se choisit sous **Outils › Paramètres › Périphé
 | TNC2, TNC3, NinoTNC, Mobilinkd et autres TNC avec KISS | `KISS`, voir [TNC KISS](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, voir [Kenwood](page:kiss#kenwood) |
 | Digipeater par Internet ou HAMNET | `AXUDP`, voir [AXUDP](page:axudp) |
+| Utilisateurs de n’importe quelle adresse, sur votre propre digipeater | `AXUDP accès utilisateurs`, voir [AXUDP accès utilisateurs](page:axudp-users) |
 | TNC2, TNC3 ou PTC-II en mode hôte WA8DED | `Hostmode`, voir [TNC en mode hôte](page:hostmode) |
 | TNC avec 6PACK, seul ou en anneau | `6PACK`, voir [6PACK](page:sixpack) |
 | Modem USB AS296 ou AS607 d’AATiS | `AATiS`, voir [Modems AATiS](page:aatis) |

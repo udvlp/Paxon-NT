@@ -28,6 +28,8 @@ pub struct CoreParts {
     pub beacons: Vec<config::BeaconSettings>,
     /// The file with the state of the node (PaxNet) between two runs; None: it is not kept.
     pub node_state: Option<PathBuf>,
+    /// The settings file; None: the devices keep nothing between two runs.
+    pub settings_file: Option<PathBuf>,
 }
 
 /// Starts the core in a thread of this process: the program's extensions on the station
@@ -42,5 +44,6 @@ pub fn in_process(
     let shared = Shared::new(parts.db, parts.ext).with_attended(attended).with_changes(changes);
     let shared = Arc::new(shared.with_node_state(parts.node_state).with_beacons(parts.beacons));
     let ext = Arc::new(AppExtensions::new(shared));
-    Box::new(CoreHandle::spawn(parts.settings, ext, Arc::new(Devices), Some(wake), parts.journals))
+    let devices = Arc::new(Devices::new(parts.settings_file));
+    Box::new(CoreHandle::spawn(parts.settings, ext, devices, Some(wake), parts.journals))
 }

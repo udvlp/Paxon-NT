@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use config::{
-    AATIS_MODES, AxudpSettings, Config, Device, DeviceKind, DirewolfSettings, NODE_MIN_PASSWORD,
-    NodeSettings, PttMethod, SoundmodemSettings, TncSettings,
+    AATIS_MODES, AxudpSettings, AxudpUsersSettings, Config, Device, DeviceKind, DirewolfSettings,
+    NODE_MIN_PASSWORD, NodeSettings, PttMethod, SoundmodemSettings, TncSettings,
 };
 use i18n::Language;
 use paxon_engine::check::{self, PortLine};
@@ -335,24 +335,27 @@ fn add_port(
          3  TNC with 6PACK on a serial port\n  \
          4  sound card (soundmodem, 300, 1200 or 9600 baud)\n  \
          5  AATiS USB modem\n  \
-         6  Direwolf, on this or another computer\n\
+         6  Direwolf, on this or another computer\n  \
+         7  AXUDP user access: stations from any address, without entering them\n\
          Others, and all their other settings: paxon-core --edit, the guide PAXNET.md.",
         "\n  1  AXUDP: ein anderer Knoten oder eine Station über Internet oder Netzwerk\n  \
          2  TNC mit KISS an einem seriellen Port\n  \
          3  TNC mit 6PACK an einem seriellen Port\n  \
          4  Soundkarte (Soundmodem, 300, 1200 oder 9600 Baud)\n  \
          5  AATiS-USB-Modem\n  \
-         6  Direwolf, auf diesem oder einem anderen Rechner\n\
+         6  Direwolf, auf diesem oder einem anderen Rechner\n  \
+         7  AXUDP-Userzugang: Stationen von jeder Adresse, ohne sie einzutragen\n\
          Andere und alle weiteren Einstellungen: paxon-core --edit, Anleitung PAXNET.de.md.",
     ));
     let mut neighbour = None;
-    let kind = match ask.number(ask.t("New port", "Neuer Port"), 1..=6, 1)? {
+    let kind = match ask.number(ask.t("New port", "Neuer Port"), 1..=7, 1)? {
         1 => DeviceKind::Axudp(axudp(ask, &mut neighbour)?),
         2 => DeviceKind::Kiss(tnc(ask, found)?),
         3 => DeviceKind::Sixpack(tnc(ask, found)?),
         4 => DeviceKind::Soundmodem(soundmodem(ask, found)?),
         5 => DeviceKind::Aatis(aatis(ask, found)?),
-        _ => DeviceKind::Direwolf(direwolf(ask)?),
+        6 => DeviceKind::Direwolf(direwolf(ask)?),
+        _ => DeviceKind::AxudpUsers(user_access(ask)?),
     };
     c.devices.push(Device::new(kind));
     let all = lines(c, node);
@@ -394,6 +397,13 @@ fn axudp(ask: &mut Ask<'_>, neighbour: &mut Option<String>) -> Result<AxudpSetti
     let name = if call.is_empty() { host.clone() } else { call.clone() };
     *neighbour = Some(call).filter(|c| !c.is_empty());
     Ok(AxudpSettings { host, name, remote_port, local_port, ..defaults })
+}
+
+fn user_access(ask: &mut Ask<'_>) -> Result<AxudpUsersSettings, String> {
+    let defaults = AxudpUsersSettings::default();
+    let q = ask.t("Own UDP port", "Eigener UDP-Port");
+    let local_port = ask.number(q, 1..=65535, defaults.local_port)?;
+    Ok(AxudpUsersSettings { local_port, ..defaults })
 }
 
 /// An answer of one word.
@@ -721,10 +731,13 @@ fn summary(ask: &mut Ask<'_>, c: &Config, system: bool) {
 fn next_steps(c: &Config, german: bool) -> String {
     let mut open: Vec<String> = Vec::new();
     for d in c.devices.iter().filter(|d| !d.disabled) {
-        if let DeviceKind::Axudp(a) = &d.kind {
-            open.push(format!("{}/udp", a.local_port));
+        match &d.kind {
+            DeviceKind::Axudp(a) => open.push(format!("{}/udp", a.local_port)),
+            DeviceKind::AxudpUsers(a) => open.push(format!("{}/udp", a.local_port)),
+            _ => {}
         }
     }
+    open.sort();
     let listen = paxon_link::transport::listen_address(&c.general.listen);
     if let Some((_, port)) = listen.rsplit_once(':') {
         open.push(format!("{port}/tcp"));
@@ -845,6 +858,27 @@ mod tests {
         // and the settings file has it all
         let read = Config::from_toml(&c.settings_toml().unwrap()).unwrap();
         assert_eq!(node(&read), n);
+    }
+
+    /// The user access asks for its UDP port only; its port is there once.
+    #[test]
+    fn a_user_access() {
+        let first = answers(FIRST);
+        let c = asked(Config::default(), &[], &first).0.unwrap().unwrap().config;
+        let more = "\n\n\n\n".to_string() + &"a\n7\n10094\n".repeat(2) + &"\n".repeat(20);
+        let (done, said) = asked(c, &[], &more);
+        let c = done.unwrap().expect(&said).config;
+        let users = |k: &DeviceKind| match k {
+            DeviceKind::AxudpUsers(a) => Some((a.local_port, a.direct)),
+            _ => None,
+        };
+        let there: Vec<_> = c.devices.iter().filter_map(|d| users(&d.kind)).collect();
+        assert_eq!(there, [(10094, false)]);
+        let numbers = &node(&c).port_numbers;
+        assert!(numbers.contains(&"3 AXUDP10094 users".to_string()), "{numbers:?}");
+        assert!(said.contains("gibt es schon"));
+        assert_eq!(check::check(&c), Vec::<String>::new());
+        assert!(next_steps(&c, true).contains("durchlassen: 10094/udp"));
     }
 
     /// Enter to everything changes nothing but the numbers of the ports, which are written.

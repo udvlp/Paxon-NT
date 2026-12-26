@@ -256,7 +256,8 @@ fn axudp_of(config: &Config, i: usize) -> config::AxudpSettings {
 fn kinds_on(system: &str) -> Vec<String> {
     let flexnet: &[&str] = if system == "windows" { &["PC/FlexNet"] } else { &[] };
     [
-        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "Direwolf", "Hostmode", "IPKISS", "KISS"][..],
+        &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "AXUDP-Userzugang", "Direwolf"][..],
+        &["Hostmode", "IPKISS", "KISS"],
         flexnet,
         &["PR430", "Soundmodem", "SRP"],
     ]
@@ -690,6 +691,53 @@ fn every_device_has_a_name() {
         assert_eq!(props.find(NAME).unwrap().enabled, named, "{class:?}");
         close(&mut d, &mut dialog, &props, DialogResult::Cancel);
     }
+}
+
+/// The user access: its UDP port stands for its parameters, and the stations it knows after
+/// "Ready"; another port or passing frames on directly restarts it, a new name does not.
+#[test]
+fn axudp_users_properties() {
+    use crate::controls::{checked, set_checked, set_text, text};
+    use crate::forms::axudp_users_device::id as users;
+    let fonts = crate::resources::fonts();
+    let settings = config::AxudpUsersSettings::default();
+    let device = config::Device::new(config::DeviceKind::AxudpUsers(settings.clone()));
+    let mut config = Config { devices: vec![device], ..Config::default() };
+    let mut ctx = running(&config, DeviceStatus::Ready);
+    let (_, before) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    let view = ctx.views.get_mut(&before.devices().ports()[0].unwrap()).unwrap();
+    let known = "bekannte Stationen: 3";
+    (view.detail, view.text) = (known.into(), format!("Bereit - {known}"));
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    assert_eq!(device_cells(&dialog, 0), ["AXUDP-Userzugang"]);
+    assert_eq!(device_cells(&dialog, 1), ["UDP-Port 10093"]);
+    assert_eq!(device_cells(&dialog, 2), [format!("Bereit - {known}")]);
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(props.name, users::FORM);
+    assert_eq!(text(&props, users::LOCAL_PORT).as_deref(), Some("10093"));
+    assert_eq!(checked(&props, users::DIRECT), Some(false));
+    set_text(&mut props, users::NAME, "Zugang");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(device_cells(&dialog, 2), [format!("Bereit - Zugang, {known}")]);
+
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    set_text(&mut props, users::LOCAL_PORT, "99999");
+    set_checked(&mut props, users::DIRECT, true);
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    assert_eq!(
+        d.apply(&mut dialog, &mut config),
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }]
+    );
+    let config::DeviceKind::AxudpUsers(a) = &config.devices[0].kind else { panic!("access") };
+    let wanted = config::AxudpUsersSettings {
+        name: "Zugang".into(),
+        local_port: 65535,
+        direct: true,
+        ..settings
+    };
+    assert_eq!(*a, wanted);
 }
 
 /// An AXIP device: its address and name as those of an AXUDP device, without ports; a new

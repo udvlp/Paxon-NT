@@ -29,6 +29,10 @@ pub enum Detail {
     /// AXUDP: another device on the local UDP port has this other station (address and port).
     /// The device tries again.
     PartnerTaken { port: u16, partner: String },
+    /// AXUDP: another device on the local UDP port is its user access. The device tries again.
+    UsersTaken(u16),
+    /// The user access, ready: the number of stations known.
+    Users(usize),
     /// AXIP: the system gives the program no raw socket for want of rights.
     RawSocketDenied,
     /// AXIP: the raw socket cannot be used.
@@ -290,7 +294,13 @@ impl fmt::Display for FlexFault {
 impl Detail {
     /// With [`DeviceStatus::Error`]: the device goes on by itself once it can.
     pub fn tries_again(&self) -> bool {
-        matches!(self, Detail::Reopening(_) | Detail::PartnerTaken { .. } | Detail::AddressTaken(_))
+        matches!(
+            self,
+            Detail::Reopening(_)
+                | Detail::PartnerTaken { .. }
+                | Detail::UsersTaken(_)
+                | Detail::AddressTaken(_)
+        )
     }
 }
 
@@ -304,6 +314,10 @@ impl fmt::Display for Detail {
             Detail::PartnerTaken { port, partner } => {
                 write!(f, "UDP port {port}: another device has the remote station {partner}")
             }
+            Detail::UsersTaken(port) => {
+                write!(f, "UDP port {port}: another device is its user access")
+            }
+            Detail::Users(n) => write!(f, "stations known: {n}"),
             Detail::RawSocketDenied => f.write_str("no right to open a raw socket"),
             Detail::RawSocketFailed(error) => write!(f, "raw socket: {error}"),
             Detail::AddressTaken(partner) => {

@@ -25,6 +25,12 @@ A caixa na lista liga o PaxNet no canal. Para o canal selecionado vale:
 
 Sem **Reservado ao PaxNet, não ao Paxon**, o terminal e o nó partilham o canal; os indicativos decidem quem recebe um connect.
 
+## Acesso pela Internet {#internet}
+
+Os utilizadores de qualquer endereço chegam ao PaxNet pelo dispositivo [AXUDP acesso de utilizadores](page:axudp-users) sem estarem aí
+introduzidos. Os indicativos não são verificados neste canal. Por isso, não o use para links: os vizinhos têm um dispositivo
+[AXUDP](page:axudp) próprio.
+
 ## DAMA {#dama}
 
 Como mestre DAMA, o PaxNet interroga à vez as estações ligadas, que só emitem quando solicitadas. Isto evita colisões em canais onde os

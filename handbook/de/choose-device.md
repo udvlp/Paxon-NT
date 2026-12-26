@@ -24,6 +24,7 @@ Die Geräteart wird unter **Extras › Einstellungen › Geräte** mit **Hinzuf�
 | TNC2, TNC3, NinoTNC, Mobilinkd und andere TNCs mit KISS | `KISS`, siehe [KISS-TNC](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, siehe [Kenwood](page:kiss#kenwood) |
 | Digipeater über Internet oder HAMNET | `AXUDP`, siehe [AXUDP](page:axudp) |
+| Benutzer von beliebigen Adressen, am eigenen Digipeater | `AXUDP-Userzugang`, siehe [AXUDP-Userzugang](page:axudp-users) |
 | TNC2, TNC3 oder PTC-II mit WA8DED-Hostmode | `Hostmode`, siehe [Hostmode-TNC](page:hostmode) |
 | TNC mit 6PACK, einzeln oder im Ring | `6PACK`, siehe [6PACK](page:sixpack) |
 | USB-Modem AS296 oder AS607 von AATiS | `AATiS`, siehe [AATiS-Modems](page:aatis) |

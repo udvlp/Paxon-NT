@@ -25,6 +25,12 @@ La casella nell’elenco attiva PaxNet sul canale. Per il canale selezionato val
 
 Senza **Riservato a PaxNet, non a Paxon** terminale e nodo condividono il canale; i nominativi decidono chi riceve un connect.
 
+## Accesso via Internet {#internet}
+
+Gli utenti da qualsiasi indirizzo raggiungono PaxNet tramite il dispositivo [AXUDP accesso utenti](page:axudp-users) senza esservi inseriti.
+Su questo canale i nominativi non vengono verificati. Non usarlo quindi per i link: i vicini ricevono un proprio dispositivo
+[AXUDP](page:axudp).
+
 ## DAMA {#dama}
 
 Come master DAMA PaxNet interroga a turno le stazioni connesse, che trasmettono solo su richiesta. Ciò evita collisioni sui canali in cui gli

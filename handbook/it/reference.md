@@ -92,6 +92,7 @@ Impostazioni e dati si trovano in una cartella:
 | `paxon-cores.toml` | altri computer su cui lavora questo Paxon, con le loro chiavi |
 | `paxon-clients.toml`, `paxon-relay.key` | chiavi dei computer autorizzati, chiave per il relay |
 | `paxon-paxnet.state` | connessioni di PaxNet tra la chiusura e l’avvio successivo |
+| `paxon-axudp-10093.state` | stazioni dell’[accesso utenti AXUDP](page:axudp-users) con i loro indirizzi; al posto di 10093 la sua porta UDP |
 | `Database` | database delle stazioni |
 | `Station Keys` | chiavi PGP pubbliche delle stazioni |
 | `Sound` | suoni |

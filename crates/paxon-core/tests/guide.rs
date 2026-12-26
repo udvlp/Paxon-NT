@@ -63,6 +63,7 @@ fn has_a_table(kind: &DeviceKind) -> bool {
     match kind {
         DeviceKind::Node(_)
         | DeviceKind::Axudp(_)
+        | DeviceKind::AxudpUsers(_)
         | DeviceKind::Axip(_)
         | DeviceKind::Ipkiss(_)
         | DeviceKind::Kiss(_)
@@ -84,6 +85,7 @@ fn the_tables_have_every_key() {
         let kinds = [
             DeviceKind::Node(Default::default()),
             DeviceKind::Axudp(Default::default()),
+            DeviceKind::AxudpUsers(Default::default()),
             DeviceKind::Axip(Default::default()),
             DeviceKind::Ipkiss(Default::default()),
             DeviceKind::Kiss(Default::default()),
@@ -112,7 +114,7 @@ fn the_tables_have_every_key() {
             let text = format!("[[devices]]\ntype = \"{name}\"\n{lines}");
             assert_eq!(config::unknown_keys(&text).unwrap(), Vec::<String>::new(), "{g}: {name}");
         }
-        assert_eq!(tables.len(), 12, "{g}");
+        assert_eq!(tables.len(), 13, "{g}");
     }
 }
 

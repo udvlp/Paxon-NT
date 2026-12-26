@@ -153,6 +153,9 @@ flexnet-inactive = "Inaktiv: Schließe dieses Fenster mit OK und klicke dann auf
 udp-port = "UDP-Port {}"
 udp-port-failed = "UDP-Port {0}: {1}"
 udp-partner-taken = "UDP-Port {0}: Ein anderes Gerät hat schon die Gegenstation {1}"
+axudp-users = "AXUDP-Userzugang"
+udp-users-taken = "UDP-Port {}: Ein anderes Gerät ist dort schon der Userzugang"
+udp-users = "bekannte Stationen: {}"
 udp-bad-fcs = "Datagramme mit falscher Prüfsumme (FCS) verworfen: {}"
 raw-socket-denied-windows = "AXIP braucht Administratorrechte: Starte Paxon als Administrator (als Dienst hat es sie nicht)"
 raw-socket-denied-linux = "AXIP braucht das Recht CAP_NET_RAW, das Paxon hier nicht hat"
@@ -787,6 +790,11 @@ version-label = "&AX.25-Version"
 max-frame-ext-label = "Maxframe bei Modulo &128 (1-127)"
 ok = "OK"
 cancel = "Abbrechen"
+
+[form.axudp_users_device]
+title = "AXUDP-Userzugang - Eigenschaften"
+direct = "Frames zwischen diesen Stationen auch &direkt weitergeben"
+hint = "Nimmt Stationen von beliebigen Adressen an, ohne dass sie hier eingetragen sind, und merkt sich zu jedem Rufzeichen, von wo es zuletzt gesendet hat. Gegenstationen von AXUDP-Geräten am selben UDP-Port behalten ihr Gerät. Der UDP-Port muss von außen erreichbar sein. Rufzeichen werden nicht geprüft."
 
 [form.callsign]
 title = "Eigenes Rufzeichen"

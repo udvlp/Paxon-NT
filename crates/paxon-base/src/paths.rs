@@ -60,6 +60,12 @@ pub fn node_state_path(settings: &Path) -> PathBuf {
     sibling(settings, "paxnet.state")
 }
 
+/// The file with the stations of the user access over AXUDP on the UDP port `port`, for the
+/// settings file `settings`.
+pub fn axudp_users_path(settings: &Path, port: u16) -> PathBuf {
+    sibling(settings, &format!("axudp-{port}.state"))
+}
+
 /// The folder of the journals and the input lines in the program's data folder.
 pub fn text_buffers(data: &Path) -> PathBuf {
     data.join("Text Buffers")

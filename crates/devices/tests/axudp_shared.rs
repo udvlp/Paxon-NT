@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::Duration;
 
-use devices::axudp::{AxudpDevice, AxudpParams, encode};
+use devices::axudp::{AxudpDevice, AxudpParams, AxudpUsersDevice, AxudpUsersParams, encode};
 use devices::{Detail, Device, DeviceEvent, DeviceMessage, DeviceStatus, EventSink};
 use ports::free_port;
 
@@ -249,4 +249,111 @@ fn a_port_of_another_program() {
     }
     drop(other);
     Opened::ready(port, station.port()).close();
+}
+
+/// An SABM `from` -> `to`.
+fn sabm(from: &str, to: &str) -> Vec<u8> {
+    let mut f = Vec::new();
+    for (call, ssid) in [(to, 0xE0), (from, 0x61)] {
+        f.extend(format!("{call:6}").bytes().map(|b| b << 1));
+        f.push(ssid);
+    }
+    f.push(0x3F);
+    f
+}
+
+struct Access {
+    device: AxudpUsersDevice,
+    events: Receiver<DeviceMessage>,
+}
+
+impl Access {
+    fn new(params: &AxudpUsersParams) -> Access {
+        let (tx, events) = mpsc::channel();
+        Access { device: AxudpUsersDevice::open(params.clone(), EventSink::new(1, tx)), events }
+    }
+
+    /// The next event but `Init`, `Opened` and a new number of stations.
+    fn next(&self) -> DeviceEvent {
+        loop {
+            match self.events.recv_timeout(WAIT).expect("event").event {
+                DeviceEvent::Status { status: DeviceStatus::Init, .. }
+                | DeviceEvent::Status { detail: Detail::Users(_), .. }
+                | DeviceEvent::Opened { .. } => {}
+                e => return e,
+            }
+        }
+    }
+
+    fn close(mut self) {
+        self.device.close();
+        assert_eq!(self.next(), DeviceEvent::Closed);
+    }
+}
+
+const READY: DeviceEvent =
+    DeviceEvent::Status { status: DeviceStatus::Ready, detail: Detail::None };
+
+impl Station {
+    fn send_raw(&self, to: u16, frame: &[u8]) {
+        self.0.send_to(&encode(frame), ("127.0.0.1", to)).unwrap();
+    }
+
+    fn expect_raw(&self, frame: &[u8]) {
+        let mut buf = [0u8; 512];
+        let n = loop {
+            match self.0.recv_from(&mut buf) {
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                r => break r.expect("datagram").0,
+            }
+        };
+        assert_eq!(buf[..n], encode(frame)[..]);
+    }
+}
+
+/// Stations nobody has entered reach the user access and get its answers at the port they send
+/// from; with `direct` each other too. They are known again after a restart.
+#[test]
+fn users_from_anywhere() {
+    let folder = std::env::temp_dir().join(format!("paxon-users-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = Some(folder.join("users.state"));
+    let port = free_port();
+    let params = AxudpUsersParams { local_port: port, direct: true, file, ..Default::default() };
+    let access = Access::new(&params);
+    assert_eq!(access.next(), READY);
+    let (a, b) = (Station::new(), Station::new());
+    a.send_raw(port, &sabm("DL1ABC", "DB0NOD"));
+    assert_eq!(access.next(), DeviceEvent::Frame(sabm("DL1ABC", "DB0NOD")));
+    b.send_raw(port, &sabm("DL2XYZ", "DL1ABC"));
+    assert_eq!(access.next(), DeviceEvent::Frame(sabm("DL2XYZ", "DL1ABC")));
+    a.expect_raw(&sabm("DL2XYZ", "DL1ABC"));
+    let to = |call: &str| sabm("DB0NOD", call);
+    assert!(access.device.send(vec![to("DL9ZZZ"), to("DL2XYZ"), to("DL1ABC")]));
+    a.expect_raw(&to("DL1ABC"));
+    b.expect_raw(&to("DL2XYZ"));
+
+    // a second one on the port waits until the first has gone
+    let second = Access::new(&AxudpUsersParams { direct: false, ..params.clone() });
+    let taken = Detail::UsersTaken(port);
+    assert!(taken.tries_again());
+    let status = DeviceStatus::Error;
+    assert_eq!(second.next(), DeviceEvent::Status { status, detail: taken });
+    access.close();
+    assert_eq!(second.next(), READY);
+    second.close();
+
+    let again = Access::new(&params);
+    loop {
+        // (told with the stations it knows)
+        let e = again.events.recv_timeout(WAIT).expect("event").event;
+        if e == (DeviceEvent::Status { status: DeviceStatus::Ready, detail: Detail::Users(2) }) {
+            break;
+        }
+    }
+    assert!(again.device.send(vec![to("DL1ABC")]));
+    a.expect_raw(&to("DL1ABC"));
+    again.close();
+    assert!(is_free(port));
+    std::fs::remove_dir_all(&folder).unwrap();
 }

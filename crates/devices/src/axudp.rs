@@ -9,11 +9,13 @@
 //! keepalive), the reader thread receives. Neither waits for a name lookup: each one runs in a
 //! short-lived thread of its own and hands its result to the device thread.
 //! Devices with the same local port share the socket and its reader (`shared`): a node has many
-//! partners on one port.
+//! partners on one port. The user access (`users`) is such a device without a set station: it
+//! takes all others.
 //!
 //! [`crate::axip`] is the same without UDP: its device is this one over another `Carrier`.
 
 mod shared;
+mod users;
 mod v2;
 
 use std::fmt;
@@ -30,6 +32,7 @@ use crate::ipkiss::Master;
 use crate::shutdown::{CloseLimits, Handle};
 use crate::{Detail, Device, DeviceEvent, DeviceStatus, EventSink, HeardFrame, sender};
 use shared::{PartnerError, Share};
+pub use users::{AxudpUsersDevice, AxudpUsersParams, Users};
 pub use v2::Signal;
 
 pub const DEFAULT_PORT: u16 = 10093;
@@ -446,8 +449,9 @@ enum Command {
     Keepalive(u32),
     /// IPKISS: a DAMA master controls the channel, or no longer.
     Dama(bool),
-    /// From the reader thread: a datagram of the remote station's address.
-    Datagram(IpAddr, Vec<u8>),
+    /// From the reader thread: a datagram of the remote station's address (for the user access of
+    /// any other), and where it came from.
+    Datagram(SocketAddrV4, Vec<u8>),
     /// From the reader thread: a datagram came from another address, the first one since the
     /// last lookup.
     Foreign,
@@ -874,7 +878,7 @@ fn run(
         };
         match cmd {
             Ok(Command::Send(frames)) => dev.send(&frames),
-            Ok(Command::Datagram(from, datagram)) => dev.receive(from, &datagram),
+            Ok(Command::Datagram(from, datagram)) => dev.receive(IpAddr::V4(*from.ip()), &datagram),
             // `service` starts the lookup when one is allowed
             Ok(Command::Foreign) => {
                 if let Some(link) = &mut dev.link {
@@ -1190,6 +1194,7 @@ mod tests {
         // datagrams of the station itself still come through, from any port, to the link
         routes.take(SocketAddr::new(station.into(), 4711), &d);
         let Ok(Command::Datagram(from, datagram)) = rx.try_recv() else { panic!("no datagram") };
+        let from = IpAddr::V4(*from.ip());
         assert_eq!(link.receive(from, &datagram, later).unwrap().frame, frame());
         // a new address: the reader follows it
         assert!(routes.set_remote(id, Some("10.0.0.2:93".parse().unwrap())));

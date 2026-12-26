@@ -337,6 +337,19 @@ hinaus.
 | `keepalive` | Sekunden, bis ein leeres Datagramm den Weg durch einen Router offen hält, 0 = nie; Vorgabe 25 |
 | `parameters` | Parameter von Layer 2 |
 
+### `axudp_users`
+
+Der Userzugang: Stationen von beliebigen Adressen, ohne Eintrag. PaxNet merkt sich zu jedem Rufzeichen,
+von wo es zuletzt gesendet hat, auch über einen Neustart. Geräte `axudp` am selben UDP-Port behalten ihre
+Gegenstationen; je UDP-Port gibt es einen Userzugang. Rufzeichen sind dort nicht geprüft.
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `local_port` | eigener UDP-Port, an den die Benutzer senden; Vorgabe 10093 |
+| `direct` | `true`: Frames an das Rufzeichen eines anderen Benutzers gehen auch direkt an ihn; Vorgabe `false`: Die Benutzer hören nur PaxNet |
+| `name` | Kurzname, Teil vom Namen des Ports; ohne ihn heißt er `AXUDP10093 users` |
+| `parameters` | Parameter von Layer 2 |
+
 ### `axip`
 
 | Schlüssel | Bedeutung |

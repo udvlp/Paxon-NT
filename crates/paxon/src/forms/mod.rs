@@ -9,6 +9,7 @@ pub mod agwpe_device;
 pub mod allow_client;
 pub mod axip_device;
 pub mod axudp_device;
+pub mod axudp_users_device;
 pub mod backup;
 pub mod backup_restore;
 pub mod beacon;
@@ -107,6 +108,7 @@ pub const ALL: &[(&str, Build)] = &[
     (node_view::id::FORM, node_view::build),
     (axip_device::id::FORM, axip_device::build),
     (axudp_device::id::FORM, axudp_device::build),
+    (axudp_users_device::id::FORM, axudp_users_device::build),
     (ipkiss_device::id::FORM, ipkiss_device::build),
     (callsign::id::FORM, callsign::build),
     (color_dialog::id::FORM, color_dialog::build),

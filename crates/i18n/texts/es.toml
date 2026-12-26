@@ -144,6 +144,9 @@ flexnet-inactive = "Inactivo: cierra esta ventana con OK y haz clic en «Aplicar
 udp-port = "Puerto UDP {}"
 udp-port-failed = "Puerto UDP {0}: {1}"
 udp-partner-taken = "Puerto UDP {0}: otro dispositivo ya tiene la estación remota {1}"
+axudp-users = "AXUDP acceso de usuarios"
+udp-users-taken = "Puerto UDP {}: otro dispositivo ya es allí el acceso de usuarios"
+udp-users = "estaciones conocidas: {}"
 udp-bad-fcs = "Datagramas descartados por suma de comprobación (FCS) errónea: {}"
 raw-socket-denied-windows = "AXIP necesita derechos de administrador: inicia Paxon como administrador (como servicio no los tiene)"
 raw-socket-denied-linux = "AXIP necesita el derecho CAP_NET_RAW, que Paxon no tiene aquí"
@@ -745,6 +748,11 @@ ui-poll = "Tramas &UI con poll"
 version-label = "&Versión AX.25"
 max-frame-ext-label = "Maxframe con módulo &128 (1-127)"
 cancel = "Cancelar"
+
+[form.axudp_users_device]
+title = "AXUDP acceso de usuarios - Propiedades"
+direct = "Pasar las tramas entre estas estaciones también &directamente"
+hint = "Acepta estaciones de cualquier dirección sin que estén introducidas aquí, y recuerda para cada indicativo desde dónde transmitió por última vez. Las estaciones remotas de dispositivos AXUDP en el mismo puerto UDP conservan su dispositivo. El puerto UDP debe ser accesible desde fuera. Los indicativos no se comprueban."
 
 [form.callsign]
 title = "Indicativo propio"

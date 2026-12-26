@@ -197,6 +197,15 @@ pub fn check(c: &Config) -> Vec<String> {
             found.push(format!("devices[{}].host: empty", i + 1));
         }
     }
+    let mut accesses = Vec::new();
+    for (i, d) in c.devices.iter().enumerate().filter(|(_, d)| !d.disabled) {
+        let DeviceKind::AxudpUsers(a) = &d.kind else { continue };
+        if accesses.contains(&a.local_port) {
+            let port = a.local_port;
+            found.push(format!("devices[{}].local_port: a second user access on {port}", i + 1));
+        }
+        accesses.push(a.local_port);
+    }
     check_beacons(c, &ports, &mut found);
     check_programs(c, &ports, &mut found);
     let nodes = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
@@ -411,6 +420,18 @@ mod tests {
         for (f, e) in found.iter().zip(expected) {
             assert!(f.starts_with(e), "{f}\n{e}");
         }
+    }
+
+    #[test]
+    fn one_user_access_on_a_udp_port() {
+        let access = |port| format!("[[devices]]\ntype = \"axudp_users\"\nlocal_port = {port}\n");
+        let (c, found) = checked(&format!("{GOOD}\n{}{}", access(10093), access(10094)));
+        assert_eq!(found, Vec::<String>::new());
+        let names: Vec<String> = ports(&c).iter().map(|p| p.name.clone()).collect();
+        assert!(names.contains(&"AXUDP10093 users".to_string()), "{names:?}");
+        let (c, found) = checked(&format!("{GOOD}\n{}{}", access(10093), access(10093)));
+        let second = format!("devices[{}].local_port: a second user access", c.devices.len());
+        assert!(found[0].starts_with(&second), "{found:?}");
     }
 
     #[test]

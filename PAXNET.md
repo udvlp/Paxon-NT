@@ -331,6 +331,19 @@ themselves: of the frames a program builds itself, only UI frames with text go o
 | `keepalive` | seconds until an empty datagram keeps the way through a router open, 0 = never; default 25 |
 | `parameters` | layer 2 parameters |
 
+### `axudp_users`
+
+The user access: stations from any address, without entering them. PaxNet remembers for each callsign
+where it last sent from, over a restart too. Devices `axudp` on the same UDP port keep their stations;
+there is one user access per UDP port. Callsigns are not verified there.
+
+| Key | Meaning |
+|---|---|
+| `local_port` | own UDP port, to which the users send; default 10093 |
+| `direct` | `true`: frames for the callsign of another user also go to them directly; default `false`: the users hear only PaxNet |
+| `name` | short name, part of the port's name; without it that is `AXUDP10093 users` |
+| `parameters` | layer 2 parameters |
+
 ### `axip`
 
 | Key | Meaning |

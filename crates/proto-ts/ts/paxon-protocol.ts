@@ -529,6 +529,8 @@ export type DeviceKind =
 	 * AX.25
 	 */
 	| ({ type: 'ipkiss' } & IpkissSettings)
+	/** AX.25 over UDP for stations nobody has entered, from any address; Paxon runs AX.25 */
+	| ({ type: 'axudp_users' } & AxudpUsersSettings)
 	/**
 	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
 	 * port for the program: its operator connects to and through the node over it. Paxon can
@@ -1105,6 +1107,25 @@ export interface IpkissSettings {
 	tx_tail?: number;
 	/** Send without waiting for a free channel, default false */
 	full_duplex?: boolean;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
+}
+
+/**
+ * AX.25 over UDP for users: stations from any address, whose callsigns the device remembers
+ * with the address they came from. Told from the others by its UDP port, on which AXUDP devices
+ * may be too: they have their stations first.
+ */
+export interface AxudpUsersSettings {
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+	/** Own UDP port, 1..65535, default 10093, to which the users send */
+	local_port?: number;
+	/**
+	 * Frames of a user for another one go there directly too, default false: users hear only
+	 * this station
+	 */
+	direct?: boolean;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
 	parameters?: string;
 }
