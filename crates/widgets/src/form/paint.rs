@@ -3,14 +3,14 @@
 use super::Control;
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
-use crate::font::{Face, Fonts, ScaledFonts};
+use crate::font::{Face, ScaledFonts};
 use crate::lists::Look;
 use crate::theme::{self, Check, State};
 use crate::widget::{self, CheckState, Kind, LineShape};
 
 impl Control {
     /// The control's font for drawing at the scale of `fonts`.
-    fn scaled_face(&self, fonts: ScaledFonts<'_>) -> Face {
+    pub(super) fn scaled_face(&self, fonts: ScaledFonts<'_>) -> Face {
         fonts.face(&self.font.name, self.font.height, self.font.bold)
     }
 
@@ -134,7 +134,7 @@ impl Control {
         bmp.with_clip(r, |b| {
             let inner = self.paint_self(b, fonts, bg);
             if self.ui.focused && self.ui.cues {
-                self.paint_focus(b, fonts.logical());
+                self.paint_focus(b, fonts);
             }
             self.paint_children(b, fonts, inner);
         });
@@ -193,9 +193,9 @@ impl Control {
     }
 
     /// The dotted focus rectangle of a focused control, in its coordinates.
-    fn paint_focus(&self, bmp: &mut Bitmap, fonts: &Fonts) {
+    fn paint_focus(&self, bmp: &mut Bitmap, fonts: ScaledFonts<'_>) {
         let r = Rect::new(0, 0, self.rect.w, self.rect.h);
-        let face = self.face(fonts);
+        let face = self.face(fonts.logical());
         let focus = match &self.kind {
             Kind::Button(_) | Kind::ColorButton => Some(theme::button_focus_rect(r)),
             Kind::CheckBox(_) | Kind::RadioButton(_) if !self.caption().is_empty() => {
@@ -204,7 +204,7 @@ impl Control {
             Kind::Tabs(_) => self
                 .tab_rects(fonts)
                 .first()
-                .map(|&(_, a)| theme::tab_focus_rect(a, self.tab_height(fonts))),
+                .map(|&(_, a)| theme::tab_focus_rect(a, self.tab_height(fonts.logical()))),
             _ => None,
         };
         if let Some(f) = focus {

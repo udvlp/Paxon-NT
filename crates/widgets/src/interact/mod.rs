@@ -15,6 +15,7 @@ use crate::form::{Control, ControlId};
 use crate::input::{Event, Key, Mods, MouseButton, Source};
 use crate::lists;
 use crate::menu::{MenuState, Menus, Outcome};
+use crate::scale::Scale;
 use crate::widget::{Cursor, Kind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -86,6 +87,8 @@ pub struct Interaction {
     pub(crate) menus: MenuState,
     /// The caret is in its visible blink phase and the window is active (set by the host).
     pub(crate) caret_visible: bool,
+    /// The scale the form is drawn at (set by the host): the tabs are where they are drawn.
+    pub(crate) scale: Scale,
     clipboard: Clip,
     /// The edit or memo whose built-in context menu is open.
     edit_menu: Option<ControlId>,
@@ -388,7 +391,7 @@ impl Interaction {
         self.hot = id_at(root, &path);
         let mut events = Vec::new();
         if button == MouseButton::Left {
-            if let Some(page) = tab_at(root, fonts, &path, x, y) {
+            if let Some(page) = tab_at(root, fonts.at(self.scale), &path, x, y) {
                 // comctl32 tabs switch on button down and take the focus
                 events = self.select_page(root, &path, page);
                 self.focus = id_at(root, &path);

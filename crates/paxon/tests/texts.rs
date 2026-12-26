@@ -358,10 +358,14 @@ fn overflows(c: &Control, fonts: &Fonts, path: &str, out: &mut Vec<String>) {
         out.push(format!("{path} {:?}: {o}", c.caption()));
     }
     // (the last tab, made active, is drawn 2 px wider)
-    if let Some(right) = c.tab_rects(fonts).iter().map(|(_, r)| r.right()).max()
-        && right + 2 > c.rect.w
-    {
-        out.push(format!("{path} (tabs): {right} px in {}", c.rect.w));
+    for dpi in DPIS {
+        let tabs = c.tab_rects(fonts.at(Scale::from_dpi(dpi)));
+        if let Some(right) = tabs.iter().map(|(_, r)| r.right()).max()
+            && right + 2 > c.rect.w
+        {
+            let percent = dpi * 100 / 96;
+            out.push(format!("{path} (tabs): {right} px in {} at {percent} %", c.rect.w));
+        }
     }
     for child in &c.children {
         overflows(child, fonts, &path, out);

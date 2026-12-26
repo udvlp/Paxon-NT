@@ -3,7 +3,7 @@
 //! keys.
 
 use crate::bitmap::Rect;
-use crate::font::Fonts;
+use crate::font::{Fonts, ScaledFonts};
 use crate::form::{Control, ControlId};
 use crate::input::{Event, Source};
 use crate::theme;
@@ -331,7 +331,7 @@ pub fn hit_test(root: &Control, x: i32, y: i32) -> Option<Path> {
 /// The page (child index) whose tab is at the point, if the control at `path` has tabs.
 pub(super) fn tab_at(
     root: &Control,
-    fonts: &Fonts,
+    fonts: ScaledFonts<'_>,
     path: &[usize],
     x: i32,
     y: i32,

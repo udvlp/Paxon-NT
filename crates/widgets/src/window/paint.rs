@@ -78,6 +78,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         f.title.clone_from(&w.caption);
     }
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
+    s.interaction.scale = f.scale;
     let image = &mut f.frame;
     s.interaction.render_into(&s.root, fonts.at(f.scale), image);
     let shown = present(

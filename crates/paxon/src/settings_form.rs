@@ -22,7 +22,7 @@ use paxcore::PortId;
 use std::collections::{BTreeMap, BTreeSet};
 use widgets::input::Event;
 use widgets::widget::DialogResult;
-use widgets::{Control, Fonts, Rgb};
+use widgets::{Control, Fonts, Rgb, Scale};
 
 pub use self::texts::{text_kind_name, text_kind_names};
 pub use crate::controls::{checked, selected, set_checked, set_items, set_text, text};
@@ -796,10 +796,14 @@ pub fn compose(lang: i18n::Language, fonts: &Fonts) -> Control {
 const TAB_ROW_ROOM: i32 = 8;
 
 /// Widens the dialog until its tabs fit in one row with [`TAB_ROW_ROOM`] to spare, should a
-/// text need more than the dialog has (French and Dutch do).
+/// text need more than the dialog has (French and Dutch do). The widest of the common display
+/// scales counts: the dialog keeps its size on a display of another one.
 pub(crate) fn fit_tabs(dialog: &mut Control, fonts: &Fonts) {
     let Some(pc) = dialog.find(settings::PAGES) else { return };
-    let need = pc.tab_rects(fonts).iter().map(|(_, r)| r.right()).max().unwrap_or(0);
+    let right =
+        |dpi| pc.tab_rects(fonts.at(Scale::from_dpi(dpi))).iter().map(|(_, r)| r.right()).max();
+    let need =
+        [96, 120, 144, 168, 192, 240, 288, 384].into_iter().filter_map(right).max().unwrap_or(0);
     let dx = need + TAB_ROW_ROOM - pc.rect.w;
     if dx <= 0 {
         return;

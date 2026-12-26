@@ -430,3 +430,49 @@ fn the_hit_policies_differ_at_disabled_controls() {
     // outside the form
     assert_eq!(at(250, 15, HitPolicy::Cursor), None);
 }
+
+/// The tabs are as wide as their captions at the scale drawn at, with the same room on both
+/// sides, and a click meets the tab drawn there.
+#[test]
+fn a_click_meets_the_tab_drawn_at_the_scale() {
+    use crate::widget::{TabPage, Tabs};
+    let Some((_, fonts, _)) = setup() else { return };
+    let fonts = fonts.with_selawik();
+    let mut form = Control::new("F", Kind::Window(Window::default()), Rect::new(0, 0, 500, 200));
+    form.child(
+        "T",
+        Kind::Tabs(Tabs { active_page: "P0".into(), ..Tabs::default() }),
+        Rect::new(0, 0, 500, 200),
+        |c| {
+            for i in 0..3 {
+                let caption = "Betrieb ohne Fenster".to_string();
+                let page = Kind::TabPage(TabPage { caption, ..TabPage::default() });
+                c.child(&format!("P{i}"), page, Rect::new(0, 0, 0, 0), |_| {});
+            }
+        },
+    );
+    form.layout(&fonts);
+    let mut widths = Vec::new();
+    for dpi in [96, 120, 144, 168, 192, 288] {
+        let at = fonts.at(Scale::from_dpi(dpi));
+        let c = form.find("T").unwrap();
+        let tabs = c.tab_rects(at);
+        let text = at
+            .face(&c.font.name, c.font.height, c.font.bold)
+            .scaled_text_width("Betrieb ohne Fenster", at.scale());
+        // (the first one is the active tab, 2 px wider on each side)
+        assert!(tabs[1..].iter().all(|(_, r)| r.w == text + 12), "{dpi} dpi");
+        widths.push(text);
+        for &(page, r) in &tabs[1..] {
+            for x in [r.x + 3, r.right() - 1] {
+                let mut ia = Interaction::new(&mut form);
+                ia.scale = at.scale();
+                ia.mouse_down(&mut form, &fonts, x, r.y + 5, MouseButton::Left, NONE);
+                let c = form.find_mut("T").unwrap();
+                assert_eq!(c.active_page_name(), format!("P{page}"), "{dpi} dpi, x {x}");
+                c.set_active_page("P0");
+            }
+        }
+    }
+    assert!(widths.iter().any(|&w| w != widths[0]), "{widths:?}");
+}

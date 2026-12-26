@@ -2,7 +2,7 @@
 
 use super::{Align, Control};
 use crate::bitmap::Rect;
-use crate::font::{Face, Fonts};
+use crate::font::{Face, Fonts, ScaledFonts};
 use crate::images::Assets;
 use crate::theme;
 use crate::widget::{self, Kind};
@@ -98,17 +98,19 @@ impl Control {
     }
 
     /// Tabs with visible tabs: each tab's page (child index) and rectangle in the control's
-    /// coordinates, the active tab first.
-    pub fn tab_rects(&self, fonts: &Fonts) -> Vec<(usize, Rect)> {
+    /// coordinates, the active tab first. Their widths depend on the scale drawn at, as those
+    /// of their captions do.
+    pub fn tab_rects<'a>(&self, fonts: impl Into<ScaledFonts<'a>>) -> Vec<(usize, Rect)> {
         if !matches!(&self.kind, Kind::Tabs(t) if !t.hidden) {
             return Vec::new();
         }
+        let fonts = fonts.into();
         let (pages, active) = self.tab_pages();
         let captions: Vec<String> =
             pages.iter().map(|&i| self.children[i].caption().to_string()).collect();
         let r = Rect::new(0, 0, self.rect.w, self.rect.h);
-        let rects =
-            theme::tab_rects(r, &captions, active, self.tab_height(fonts), &self.face(fonts));
+        let (height, face) = (self.tab_height(fonts.logical()), self.scaled_face(fonts));
+        let rects = theme::tab_rects(r, &captions, active, height, &face, fonts.scale());
         let mut tabs: Vec<(usize, Rect)> = pages.into_iter().zip(rects).collect();
         if active < tabs.len() {
             let a = tabs.remove(active);

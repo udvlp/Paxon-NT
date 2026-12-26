@@ -146,7 +146,7 @@ pub fn scaled_caption_width(caption: &str, face: &Face, s: Scale) -> i32 {
 
 /// A caption centred in `r` (`DT_CENTER | DT_VCENTER | DT_SINGLELINE`), access key underlined.
 pub fn caption_centered(bmp: &mut Bitmap, r: Rect, caption: &str, face: &Face, c: Rgb) {
-    let w = caption_width(caption, face);
+    let w = scaled_caption_width(caption, face, bmp.scale());
     draw_caption(
         bmp,
         r.x + (r.w - w) / 2,
@@ -784,9 +784,10 @@ pub fn header(
     h
 }
 
-/// Width of a tab (comctl32: text extent plus 6 px padding on each side, at least 42 px).
-fn tab_width(caption: &str, face: &Face) -> i32 {
-    (caption_width(caption, face) + 12).max(42)
+/// Width of a tab at scale `s` (comctl32: text extent plus 6 px padding on each side, at least
+/// 42 px).
+fn tab_width(caption: &str, face: &Face, s: Scale) -> i32 {
+    (scaled_caption_width(caption, face, s) + 12).max(42)
 }
 
 /// A tab row with the page frame, as measured on Windows 11 but for the light strip Windows
@@ -822,7 +823,7 @@ pub fn tabs(
     // Corner pixels are measured at 100 %; at higher scales the corners stay square.
     let corners = bmp.scale().is_one();
 
-    let rects = tab_rects(r, tabs, active, tab_height, face);
+    let rects = tab_rects(r, tabs, active, tab_height, face, bmp.scale());
     for (i, (item, caption)) in rects.iter().zip(tabs).enumerate() {
         if i == active {
             continue;
@@ -878,7 +879,7 @@ pub fn tabs(
     tab_page_rect(r, tab_height)
 }
 
-/// The tabs of a tab row at `r` as `tabs` draws them: inactive tabs `tab_height` high from
+/// The tabs of a tab row at `r` as `tabs` draws them at scale `s`: inactive tabs `tab_height` high from
 /// `r.y + 2`, the active one 2 px larger on the left, right and top and reaching 1 px into the
 /// pane.
 pub fn tab_rects(
@@ -887,6 +888,7 @@ pub fn tab_rects(
     active: usize,
     tab_height: i32,
     face: &Face,
+    s: Scale,
 ) -> Vec<Rect> {
     let top = r.y + 2;
     let mut x = r.x + 2;
@@ -894,7 +896,7 @@ pub fn tab_rects(
         .iter()
         .enumerate()
         .map(|(i, c)| {
-            let w = tab_width(c, face);
+            let w = tab_width(c, face, s);
             let item = Rect::new(x, top, w, tab_height);
             x += w;
             if i == active {
