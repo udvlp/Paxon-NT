@@ -4,7 +4,10 @@
 # with paxon.exe, paxon-core.exe (starters of paxon_nt.dll) and paxon-flexnet.exe for 32-bit Windows 7 SP1 (they run on
 # 64-bit Windows 7 and later as well), README.txt, LICENSE.md and the fonts' licenses.
 #
-#   pwsh packaging/windows/win7.ps1 [-Makensis <path to makensis.exe>]
+#   pwsh packaging/windows/win7.ps1 [-OnlyBuild | -NoBuild] [-Makensis <path to makensis.exe>]
+#
+# -OnlyBuild ends after the programs are compiled, -NoBuild packs what is there (release.yml does
+# the two in jobs of their own).
 #
 # Rust's i686-pc-windows-msvc target needs Windows 10. The programs are built for it and
 # linked with YY-Thunks (Windows API functions newer than Windows 7, looked up at run time,
@@ -20,6 +23,8 @@
 # Builds in target\win7 (or $CARGO_TARGET_DIR\win7) to keep apart from the normal build.
 
 param(
+    [switch]$OnlyBuild,
+    [switch]$NoBuild,
     [string]$Makensis
 )
 $ErrorActionPreference = 'Stop'
@@ -58,49 +63,55 @@ $allowed = @(
     'userenv.dll', 'uxtheme.dll', 'winmm.dll', 'wintrust.dll', 'ws2_32.dll', 'wtsapi32.dll'
 )
 
-$7z = @(
-    (Get-Command 7z.exe -ErrorAction SilentlyContinue | ForEach-Object Source),
-    "$env:ProgramFiles\7-Zip\7z.exe"
-) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $7z) { throw '7z.exe not found: install 7-Zip' }
+if (-not $NoBuild) {
+    $7z = @(
+        (Get-Command 7z.exe -ErrorAction SilentlyContinue | ForEach-Object Source),
+        "$env:ProgramFiles\7-Zip\7z.exe"
+    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $7z) { throw '7z.exe not found: install 7-Zip' }
+
+    # YY-Thunks and VC-LTL5
+    New-Item -ItemType Directory -Force $tools | Out-Null
+    foreach ($d in $downloads) {
+        $file = Join-Path $tools $d.Name
+        if (-not (Test-Path $file) -or (Get-FileHash -Algorithm SHA256 $file).Hash -ne $d.Sha256) {
+            Invoke-WebRequest -Uri $d.Url -OutFile $file
+        }
+        $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
+        if ($hash -ne $d.Sha256) { throw "$($d.Name) has SHA-256 $hash, not $($d.Sha256)" }
+        $dir = Join-Path $tools $d.Dir
+        if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
+        & $7z x -y -bso0 "-o$dir" $file
+        if ($LASTEXITCODE) { throw "7z could not unpack $($d.Name)" }
+    }
+    $thunks = Join-Path $tools 'yy\objs\x86\YY_Thunks_for_Win7.obj'
+    $crt = Join-Path $tools 'ltl\TargetPlatform\6.0.6000.0\lib\Win32'
+    foreach ($p in $thunks, $crt) { if (-not (Test-Path $p)) { throw "missing $p" } }
+
+    # Build
+    $oldTarget = $env:CARGO_TARGET_DIR
+    $env:CARGO_TARGET_DIR = $target
+    $env:CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS = "-L native=$crt -C link-arg=$thunks"
+    try {
+        cargo build --profile dist --locked --target i686-pc-windows-msvc -p paxon --bin paxon -p paxon-core --bin paxon-core -p paxon-shared --lib --features paxon/shared,paxon-core/shared --manifest-path (Join-Path $root 'Cargo.toml')
+        if ($LASTEXITCODE) { throw 'cargo build of paxon and paxon-core (Windows 7) failed' }
+        cargo build --profile dist --locked --target i686-pc-windows-msvc -p flexnet-helper --manifest-path (Join-Path $root 'Cargo.toml')
+        if ($LASTEXITCODE) { throw 'cargo build of paxon-flexnet (Windows 7) failed' }
+    } finally {
+        Remove-Item Env:\CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS
+        $env:CARGO_TARGET_DIR = $oldTarget
+    }
+}
+if ($OnlyBuild) { return }
+$release = Join-Path $target 'i686-pc-windows-msvc\dist'
+foreach ($f in 'paxon.exe', 'paxon-core.exe', 'paxon_nt.dll', 'paxon-flexnet.exe') {
+    if (-not (Test-Path (Join-Path $release $f))) { throw "missing $(Join-Path $release $f)" }
+}
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $dumpbin = & $vswhere -latest -prerelease -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x86\dumpbin.exe' |
     Select-Object -First 1
 if (-not $dumpbin) { throw 'dumpbin.exe not found: install the C++ tools of Visual Studio' }
-
-# YY-Thunks and VC-LTL5
-New-Item -ItemType Directory -Force $tools | Out-Null
-foreach ($d in $downloads) {
-    $file = Join-Path $tools $d.Name
-    if (-not (Test-Path $file) -or (Get-FileHash -Algorithm SHA256 $file).Hash -ne $d.Sha256) {
-        Invoke-WebRequest -Uri $d.Url -OutFile $file
-    }
-    $hash = (Get-FileHash -Algorithm SHA256 $file).Hash
-    if ($hash -ne $d.Sha256) { throw "$($d.Name) has SHA-256 $hash, not $($d.Sha256)" }
-    $dir = Join-Path $tools $d.Dir
-    if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
-    & $7z x -y -bso0 "-o$dir" $file
-    if ($LASTEXITCODE) { throw "7z could not unpack $($d.Name)" }
-}
-$thunks = Join-Path $tools 'yy\objs\x86\YY_Thunks_for_Win7.obj'
-$crt = Join-Path $tools 'ltl\TargetPlatform\6.0.6000.0\lib\Win32'
-foreach ($p in $thunks, $crt) { if (-not (Test-Path $p)) { throw "missing $p" } }
-
-# Build
-$oldTarget = $env:CARGO_TARGET_DIR
-$env:CARGO_TARGET_DIR = $target
-$env:CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS = "-L native=$crt -C link-arg=$thunks"
-try {
-    cargo build --profile dist --locked --target i686-pc-windows-msvc -p paxon --bin paxon -p paxon-core --bin paxon-core -p paxon-shared --lib --features paxon/shared,paxon-core/shared --manifest-path (Join-Path $root 'Cargo.toml')
-    if ($LASTEXITCODE) { throw 'cargo build of paxon and paxon-core (Windows 7) failed' }
-    cargo build --profile dist --locked --target i686-pc-windows-msvc -p flexnet-helper --manifest-path (Join-Path $root 'Cargo.toml')
-    if ($LASTEXITCODE) { throw 'cargo build of paxon-flexnet (Windows 7) failed' }
-} finally {
-    Remove-Item Env:\CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS
-    $env:CARGO_TARGET_DIR = $oldTarget
-}
-$release = Join-Path $target 'i686-pc-windows-msvc\dist'
 
 # Stage the files
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }

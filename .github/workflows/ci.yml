@@ -11,7 +11,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-  # The release workflow runs these checks on the tagged commit before it publishes.
+  # The release workflows need these checks before they publish: release.yml takes the run of the
+  # push to main for the tagged commit and runs them itself only without one, relay.yml always.
   workflow_call:
   # Mondays 05:00 UTC, cargo-deny only: new advisories also when nothing is pushed.
   schedule:
@@ -72,8 +73,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Windows, the slowest, draws the forms in a job of its own beside the tests.
           - name: Windows
             os: windows-latest
+            no_renders: true
+          - name: Windows, renders
+            os: windows-latest
+            renders_only: true
+            renders: Windows
           - name: Linux
             os: ubuntu-latest
           # aarch64: another FMA behaviour, the sharpest test of the software rendering's
@@ -143,11 +150,14 @@ jobs:
           workspaces: Paxon-NT
           # (the Linux runners of the matrix differ in the architecture or the target only)
           key: ${{ runner.arch }}${{ matrix.target && format('-{0}', matrix.target) || '' }}
-      - run: cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings
+          # (the two Windows jobs share a cache; only the tests build all of it)
+          save-if: ${{ !matrix.renders_only }}
+      - if: ${{ !matrix.renders_only }}
+        run: cargo clippy --workspace --all-targets --locked --features services/audio -- -D warnings
       # the Windows 7 packages are 32-bit (packaging/windows/win7.ps1), where structures of the
       # Windows API are laid out in another way: the programs compile there too
       - name: Programs for 32-bit Windows compile
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !matrix.renders_only
         run: >-
           cargo check --locked --target i686-pc-windows-msvc -p paxon -p paxon-core
           -p paxon-shared --features paxon/shared,paxon-core/shared
@@ -162,12 +172,12 @@ jobs:
       - name: Built-in fonts for the tests
         if: runner.os == 'Linux'
         run: echo "PAXON_FONTS_ONLY=1" >> "$GITHUB_ENV"
-      - if: ${{ !matrix.build_only }}
+      - if: ${{ !matrix.build_only && !matrix.renders_only }}
         run: cargo test --workspace --release --locked --features services/audio --no-fail-fast
       # flxapi32.dll is 32-bit: the FlexNet helper paxon-flexnet.exe is built for i686 and
       # tested against the 64-bit Paxon side.
       - name: FlexNet helper (i686)
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !matrix.renders_only
         run: |
           cargo build --release --locked -p flexnet-helper --target i686-pc-windows-msvc
           PAXON_FLEXNET_TEST_HELPER=$(cygpath -w "$PWD/target/i686-pc-windows-msvc/release/paxon-flexnet.exe") \
@@ -176,16 +186,16 @@ jobs:
       # The developer tool paxon-dev renders (the shipped paxon has no developer modes); built
       # together with paxon and its features, so nothing is compiled again after the tests.
       - name: Render all forms
-        if: ${{ !matrix.build_only }}
+        if: ${{ !matrix.build_only && !matrix.no_renders }}
         env:
           PAXON_FONTS_ONLY: "1"
         run: |
           cargo build --release --locked --features services/audio -p paxon -p paxon-dev
           "target/${CARGO_BUILD_TARGET:+$CARGO_BUILD_TARGET/}release/paxon-dev" --render-all ../renders
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !matrix.build_only }}
+        if: ${{ !matrix.build_only && !matrix.no_renders }}
         with:
-          name: renders-${{ matrix.name }}
+          name: renders-${{ matrix.renders || matrix.name }}
           path: renders
       # The handbook for paxon.app: its pages with the pictures the program draws, taken by
       # Paxon-Web when it is deployed (Deploy/handbook.ps1).
