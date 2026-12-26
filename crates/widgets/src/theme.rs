@@ -31,8 +31,6 @@ const ACCENT: Rgb = Rgb::hex(0x0078D4);
 const ACCENT_BOTTOM: Rgb = Rgb::hex(0x006BBE);
 const ACCENT_DARK: Rgb = Rgb::hex(0x005499);
 const BUTTON_FILL: Rgb = Rgb::hex(0xFDFDFD);
-const BUTTON_BORDER: Rgb = Rgb::hex(0xD0D0D0);
-const BUTTON_BOTTOM: Rgb = Rgb::hex(0xBABABA);
 const HOT_FILL: Rgb = Rgb::hex(0xE5F1FB);
 const PRESSED_FILL: Rgb = Rgb::hex(0xCCE4F7);
 const DISABLED_BORDER: Rgb = Rgb::hex(0xBFBFBF);
@@ -42,20 +40,20 @@ const BOX_BORDER: Rgb = Rgb::hex(0x626262);
 const CHECKED_FILL: Rgb = Rgb::hex(0x005FB8);
 /// The slightly darker ring around the dot of a checked radio button.
 const RADIO_DOT_RING: Rgb = Rgb::hex(0x0055A5);
-const GROUP_BORDER: Rgb = Rgb::hex(0xDCDCDC);
-const TAB_BORDER: Rgb = Rgb::hex(0xE5E5E5);
+/// The frame of group boxes and tab controls.
+const GROUP_BORDER: Rgb = Rgb::hex(0xA0A0A0);
 /// Fill of the tab pane and the active tab (also the background of tab sheets).
 pub const TAB_PANE: Rgb = Rgb::hex(0xF4F4F4);
 const TAB_INACTIVE: Rgb = Rgb::hex(0xF3F3F3);
 /// Coverage of the border colour in the corner pixels of tabs: outermost, next to it. They are
-/// mixed with what lies behind the control (ECECEC and E6E6E6 on BTN_FACE).
+/// mixed with what lies behind the control.
 const TAB_CORNER_0: u8 = 93;
 const TAB_CORNER_1: u8 = 232;
 /// The pixel diagonally inside a corner of an inactive tab.
 const TAB_CORNER_2: Rgb = Rgb::hex(0xF2F2F2);
 const TAB_ACTIVE_CORNER: Rgb = Rgb::hex(0xF7F7F7);
-/// The frame of edits, memos, list boxes and list views.
-const FIELD_BORDER: Rgb = Rgb::hex(0x888888);
+/// The frame of edits, memos, combo boxes, list boxes, list views and buttons.
+const FIELD_BORDER: Rgb = Rgb::hex(0x909090);
 const HEADER_DIVIDER: Rgb = Rgb::hex(0xE5E5E5);
 const ARROW: Rgb = Rgb::hex(0x606060);
 
@@ -279,7 +277,7 @@ pub(crate) fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
     Rgb::new(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 
-/// A Windows 11 push button face: 1 px margin, rounded border with a darker bottom edge.
+/// A Windows 11 push button face: 1 px margin, rounded border with a bottom edge of its own.
 fn button_face(bmp: &mut Bitmap, r: Rect, fill: Rgb, border: Rgb, bottom: Rgb) {
     let s = bmp.scale();
     rounded_frame(bmp, r, 1, scaled_radius(BUTTON_RADIUS, s), 1.0, border, bottom, fill);
@@ -343,7 +341,7 @@ pub fn button(bmp: &mut Bitmap, r: Rect, s: State, caption: &str, face: &Face, t
     } else if s.default || s.focused {
         (BUTTON_FILL, ACCENT, ACCENT_BOTTOM)
     } else {
-        (BUTTON_FILL, BUTTON_BORDER, BUTTON_BOTTOM)
+        (BUTTON_FILL, FIELD_BORDER, FIELD_BORDER)
     };
     button_face(bmp, r, fill, border, bottom);
     caption_centered(bmp, r, caption, face, if s.disabled { BUTTON_DISABLED_TEXT } else { text });
@@ -614,7 +612,7 @@ pub fn combobox(
         } else if s.hot || s.focused {
             (HOT_FILL, ACCENT, ACCENT)
         } else {
-            (BUTTON_FILL, COMBO_BORDER, COMBO_BOTTOM)
+            (BUTTON_FILL, FIELD_BORDER, FIELD_BORDER)
         };
         let behind = fill_behind(bmp, r, fill);
         soft_frame(bmp, r, border, bottom, 0.34, behind);
@@ -624,7 +622,7 @@ pub fn combobox(
         // Windows 11 draws an editable combo box with an even dark outline and the arrow
         // inside the white field (no button).
         let behind = fill_behind(bmp, r, bg);
-        let border = if s.disabled { DISABLED_BORDER } else { COMBO_EDIT_BORDER };
+        let border = if s.disabled { DISABLED_BORDER } else { FIELD_BORDER };
         soft_frame(bmp, r, border, if s.focused { ACCENT } else { border }, 0.34, behind);
         let area = r.inflate(-2, -1);
         edit_text(
@@ -638,9 +636,6 @@ pub fn combobox(
     combo_arrow(bmp, r, if s.disabled { DISABLED_BORDER } else { COMBO_ARROW });
 }
 
-const COMBO_BORDER: Rgb = Rgb::hex(0xD2D2D2);
-const COMBO_BOTTOM: Rgb = Rgb::hex(0xBCBCBC);
-const COMBO_EDIT_BORDER: Rgb = Rgb::hex(0x8D8D8D);
 const COMBO_ARROW: Rgb = Rgb::hex(0x474747);
 
 /// A one-physical-pixel frame with softened corners, as Windows 11 draws combo boxes at every
@@ -727,7 +722,7 @@ pub fn updown(bmp: &mut Bitmap, r: Rect, s: State) {
     let (fill, border, arrow) = if s.disabled {
         (BUTTON_DISABLED_FILL, BUTTON_DISABLED_BORDER, BUTTON_DISABLED_BORDER)
     } else {
-        (BUTTON_FILL, BUTTON_BORDER, ARROW)
+        (BUTTON_FILL, FIELD_BORDER, ARROW)
     };
     for b in [up, down] {
         bmp.fill_rect(b, fill);
@@ -851,15 +846,15 @@ pub fn tabs(
         let mix =
             |f: u8, b: u8| ((f as u32 * a as u32 + b as u32 * (255 - a as u32) + 127) / 255) as u8;
         Rgb::new(
-            mix(TAB_BORDER.r(), behind.r()),
-            mix(TAB_BORDER.g(), behind.g()),
-            mix(TAB_BORDER.b(), behind.b()),
+            mix(GROUP_BORDER.r(), behind.r()),
+            mix(GROUP_BORDER.g(), behind.g()),
+            mix(GROUP_BORDER.b(), behind.b()),
         )
     };
     let (c0, c1) = (corner(TAB_CORNER_0), corner(TAB_CORNER_1));
     let pane = Rect::new(r.x, pane_top, r.w, r.bottom() - pane_top);
     bmp.fill_rect(pane, TAB_PANE);
-    hair_frame(bmp, pane, TAB_BORDER);
+    hair_frame(bmp, pane, GROUP_BORDER);
     // Corner pixels are measured at 100 %; at higher scales the corners stay square.
     let corners = bmp.scale().is_one();
 
@@ -870,8 +865,8 @@ pub fn tabs(
         }
         let (l, rt) = (item.x, item.right() - 1);
         bmp.fill_rect(Rect::new(l, top, rt - l, tab_height), TAB_INACTIVE);
-        hair_h(bmp, l, rt + 1, top, false, TAB_BORDER);
-        hair_v(bmp, rt, top, pane_top, true, TAB_BORDER);
+        hair_h(bmp, l, rt + 1, top, false, GROUP_BORDER);
+        hair_v(bmp, rt, top, pane_top, true, GROUP_BORDER);
         if corners {
             bmp.set(rt - 1, top, c1);
             bmp.set(rt, top, c0);
@@ -879,7 +874,7 @@ pub fn tabs(
             bmp.set(rt, top + 1, c1);
         }
         if i == 0 {
-            hair_v(bmp, l, top, pane_top, false, TAB_BORDER);
+            hair_v(bmp, l, top, pane_top, false, GROUP_BORDER);
             if corners {
                 bmp.set(l, top, c0);
                 bmp.set(l + 1, top, c1);
@@ -894,9 +889,14 @@ pub fn tabs(
         let item = Rect::new(a.x + 2, top, a.w - 4, tab_height);
         let rt = a.right() - 1;
         bmp.fill_rect(a, TAB_PANE);
-        hair_h(bmp, a.x, a.right(), a.y, false, TAB_BORDER);
-        hair_v(bmp, a.x, a.y, pane_top + 1, false, TAB_BORDER);
-        hair_v(bmp, rt, a.y, pane_top + 1, true, TAB_BORDER);
+        hair_h(bmp, a.x, a.right(), a.y, false, GROUP_BORDER);
+        // down to the pane's line, one physical pixel at every scale; the first tab's left side
+        // goes on in the pane's
+        let (line, below) = (bmp.px_y(pane_top) + 1, bmp.px_y(pane_top + 1));
+        let y = bmp.px_y(a.y);
+        let left = if a.x == r.x { below } else { line };
+        bmp.fill_rect_px(Rect::new(bmp.px_x(a.x), y, 1, left - y), GROUP_BORDER);
+        bmp.fill_rect_px(Rect::new(bmp.px_x(rt + 1) - 1, y, 1, line - y), GROUP_BORDER);
         for (x, inner) in [(a.x, a.x + 1), (rt, rt - 1)].into_iter().filter(|_| corners) {
             bmp.set(x, a.y, c0);
             bmp.set(inner, a.y, c1);
