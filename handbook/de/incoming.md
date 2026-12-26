@@ -1,59 +1,56 @@
-Andere können auch dich anrufen: Solange Paxon läuft und dein Rufzeichen eingetragen ist, nimmt es Verbindungen an. Hier
-steht, was der Anrufer dann sieht und wie du bestimmst, wer durchkommt.
+Paxon nimmt Verbindungen an alle eigenen Rufzeichen an. Diese Seite beschreibt den Ablauf, die Filterung nach Rufzeichen und die
+Begrüßung.
 
-## Was passiert {#what-happens}
+## Ablauf {#what-happens}
 
-Ruft dich jemand, nimmt Paxon an und legt die Verbindung auf den nächsten freien Kanal. Es spielt einen Klang, und wenn
-Paxon gerade nicht vorn ist, zeigt dein System einen Hinweis. Der Anrufer bekommt deine Begrüßung; danach schreibst du mit
-ihm wie bei jeder Verbindung.
+Eine ankommende Verbindung belegt den nächsten freien Kanal. Paxon spielt den eingestellten Klang, zeigt im Hintergrund eine
+Benachrichtigung und sendet die Begrüßung.
 
-Ist kein Kanal mehr frei, sagt Paxon dem Anrufer das und trennt. Verbindungen, die du selbst aufbaust, brauchen ebenfalls
-einen freien Kanal; stell bei viel Betrieb unter **Extras › Einstellungen › Allgemein** mehr davon ein.
+Ist kein Kanal frei, teilt Paxon das dem Anrufer mit und trennt. Abgehende Verbindungen benötigen ebenfalls einen freien Kanal;
+die Zahl der Kanäle steht unter **Extras › Einstellungen › Allgemein**.
 
 ## Annehmen, ignorieren, abweisen {#firewall}
 
-Auf derselben Seite steht unter **Firewall** das Feld **Ankommende Verbindungen**:
+Auf derselben Seite legt **Ankommende Verbindungen** im Bereich **Firewall** das allgemeine Verhalten fest:
 
 ![Die Seite »Allgemein« der Einstellungen](scene:incoming)
 
-| Einstellung | Was der Anrufer merkt |
+| Einstellung | Verhalten |
 |---|---|
-| **annehmen** | Er wird verbunden. So ist es ab Werk. |
-| **ignorieren** | Nichts. Sein Programm versucht es eine Weile und gibt auf. |
-| **abweisen** | Er bekommt sofort ein »Besetzt«. |
+| **annehmen** | Verbindung wird angenommen (Vorgabe) |
+| **ignorieren** | keine Antwort; der Anrufer läuft in seinen Timeout |
+| **abweisen** | Antwort mit `DM`, der Anrufer erhält »Besetzt« |
 
-Mit der Firewall deines Betriebssystems hat das nichts zu tun: Hier geht es nur um Rufzeichen.
+Gefiltert wird ausschließlich nach Rufzeichen, unabhängig von der Firewall des Betriebssystems.
 
 ## Ausnahmen für einzelne Stationen {#per-station}
 
-Eine Station kann ihre eigene Regel haben. Sie geht der allgemeinen vor.
+Ein Eintrag in der Stationsdatenbank hat Vorrang vor der allgemeinen Einstellung.
 
-1. Wähle **Extras › Stationen** und links die Station. Fehlt sie, trägt **Hinzufügen** sie ein.
-2. Setz auf der Seite **Allgemein** das Häkchen bei **Firewall**.
-3. Wähle darunter, was mit ihren Anrufen geschieht.
+1. Wähle unter **Extras › Stationen** die Station oder leg sie mit **Hinzufügen** an.
+2. Aktiviere auf der Seite **Allgemein** die Option **Firewall**.
+3. Wähle darunter das Verhalten.
 
-Ein Eintrag ohne SSID, also `DL2ABC`, gilt für alle SSIDs dieser Station, solange `DL2ABC-7` keinen eigenen Eintrag hat. So
-kannst du alle abweisen und nur deine Freunde annehmen, oder umgekehrt.
+Ein Eintrag ohne SSID gilt für alle SSIDs, für die kein eigener Eintrag besteht. So lässt sich zum Beispiel allgemein abweisen
+und nur ausgewählten Stationen der Zugang erlauben.
 
-## Die Begrüßung {#greeting}
+## Begrüßung {#greeting}
 
-Unter **Extras › Einstellungen › Texte** wählst du oben den Text **Begrüßung** und schreibst, was jeder Anrufer zuerst
-liest. Halt ihn kurz, über Funk kostet jede Zeile Zeit. `%n` setzt Paxon als Namen des Anrufers ein, wenn er in deiner
-[Stationsdatenbank](page:stations) steht, sonst als sein Rufzeichen.
+Der Text **Begrüßung** unter **Extras › Einstellungen › Texte** wird nach dem Verbindungsaufbau gesendet. `%n` steht für den
+Namen aus der [Stationsdatenbank](page:stations), ersatzweise für das Rufzeichen.
 
 ```
-Hallo %n, hier ist Anna in Musterstadt. Klingeln mit //ring
+Hallo %n, hier ist Anna in Musterstadt, JO40. Rufen mit //ring
 ```
 
-Der Text **Begrüßung (abwesend)** geht hinaus, während Paxon ohne Fenster im Hintergrund läuft. Lässt du ihn leer, gilt
-auch dann die normale Begrüßung.
+**Begrüßung (abwesend)** wird gesendet, während Paxon ohne Fenster im Hintergrund läuft. Ist der Text leer, gilt auch dann die
+normale Begrüßung.
 
-## Was Anrufer bei dir können {#remote}
+## Fernsteuerung {#remote}
 
-Mit Zeilen wie `//help` oder `//ring` kann ein Anrufer Paxon selbst etwas fragen oder dich an den Rechner rufen. Was
-erlaubt ist, bestimmst du: [Fernsteuerbefehle](page:remote-commands).
+Mit Befehlen wie `//help` oder `//ring` kann der Anrufer Informationen abrufen oder dich an den Rechner rufen. Welche Befehle
+zugelassen sind, steht unter [Fernsteuerbefehle](page:remote-commands).
 
 ::: tip
-Ein Klang für den Anruf eines bestimmten Freundes? Den stellst du bei seinem Eintrag unter **Extras › Stationen** auf der
-Seite **Klänge** ein.
+Einen eigenen Klang für eine bestimmte Station stellst du unter **Extras › Stationen** auf der Seite **Klänge** ein.
 :::

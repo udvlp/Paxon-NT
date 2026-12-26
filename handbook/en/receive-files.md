@@ -1,52 +1,50 @@
-To receive you need not do anything: when the other station begins a transfer, Paxon recognizes the protocol and puts the
-file into your folder for downloads.
+Paxon recognises the start of a transfer by the protocol header and saves the file in the receive folder.
 
-## The progress {#progress}
+## Progress {#progress}
 
-At the left of the status bar a yellow bar runs, beside it are name and size of the file:
+The status bar shows progress bar, file name and size:
 
 ![A file is coming in: 42 percent](scene:transfer#marks)
 
-The bar (1) shows the selected channel. On other channels transfers go on while you read elsewhere. When the file is there,
-Paxon plays a sound and names its place in the console. **Stop** on the toolbar ends the reception.
+The bar (1) belongs to the selected channel; transfers on other channels run independently. At the end Paxon plays a sound and names the
+location in the console. **Stop** on the toolbar ends the reception.
 
-## Where do the files go? {#folder}
+## Receive folder {#folder}
 
-Under **Tools › Settings › Files**, **Receive** names the folder. If there is a file of that name already, the new one is
-called `Antenna (1).jpg`, for example; nothing is ever overwritten.
+The folder is under **Tools › Settings › Files** at **Receive**. Existing files are not overwritten; one with the same name becomes
+`Antenna (1).jpg`, for example.
 
-## What starts by itself {#automatic}
+## Automatic reception {#automatic}
 
-Paxon recognizes Didadit, YAPP, AutoBin, 7Plus and GoText by their first line. On the same page you decide whether the
-reception begins then:
+Didadit, YAPP, AutoBin, 7Plus and GoText are recognised. The same page sets when reception starts:
 
 | Setting | Meaning |
 |---|---|
 | **always** | with every station |
-| **not from BBS/node** | with terminals only; from mailboxes and digipeaters it stays text |
-| **never** | Paxon only shows what comes |
+| **not from BBS/node** | with terminals only, not with mailboxes and digipeaters |
+| **never** | reception does not start |
 
-Paxon recognizes by itself what kind of station it is; you can fix it in the [station database](page:stations).
+What counts is the type of station, detected by Paxon or set by you in the [station database](page:stations#general).
 
-## Going on after an interruption {#resume}
+## Resuming after an interruption {#resume}
 
-If a transfer with Didadit or YAPP breaks off, Paxon keeps the beginning for 30 days. Have the same file sent again, and it
-goes on from there. With YAPP the other side has to be able to do that too. AutoBin always starts from the beginning.
+Incomplete files of Didadit and YAPP are kept for 30 days. If the same file is sent again, the transfer continues where it broke off;
+with YAPP the other side has to support that. AutoBin always starts from the beginning.
 
-## Files in parts {#parts}
+## Split files {#parts}
 
-If a file comes in parts, Paxon puts them together as soon as the last one is there. If one is missing, the others stay and
-wait. The same goes for 7Plus, with a bit more to it: [7Plus](page:seven-plus).
+Paxon joins split files as soon as all parts are there. The same goes for 7Plus, including its
+[error correction](page:seven-plus#damaged).
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
-Instead of a file there are strange characters in the console
-:   The reception has not started. See whether it is switched on under **Automatic reception**, and have the file sent again.
+Binary data in the console
+:   Reception was not started. Check **Automatic reception** and the type of the station, and have the file sent again.
 
-The other side sends, but nothing moves here
-:   Look at the monitor. If blue lines come there, it just takes time; if many of them have `REJ`, the radio path is poor.
+The transfer stalls
+:   Check the path in the [monitor](page:monitor) or in the [link inspector](page:ax25#inspector). Frequent `REJ` and repeated I frames
+    point to transmission errors or collisions.
 
 ::: warning
-Only open programs and documents if you trust the sender. Paxon checks whether a file has arrived intact, not whether it is
-harmless.
+The checksums protect the transfer, not the content. Only open programs and documents from a trustworthy source.
 :::

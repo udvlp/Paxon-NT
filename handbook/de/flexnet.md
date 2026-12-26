@@ -1,65 +1,62 @@
-PC/FlexNet ist ein Programm von DK7WJ für Windows, das Packet Radio im Hintergrund macht. Läuft es auf deinem Rechner,
-benutzt Paxon seine Funkkanäle, und andere Programme können das zugleich.
+Paxon benutzt die Funkkanäle einer PC/FlexNet-Installation (FlexNet32 von DK7WJ) unter Windows. Layer 2 läuft in FlexNet; andere
+FlexNet-Anwendungen können parallel arbeiten.
 
-Hast du noch kein FlexNet, brauchst du es für Paxon nicht: Fast alles, was es ansteuert, kann Paxon
-[selbst](page:choose-device#have).
+Eine Neuinstallation von FlexNet lohnt sich für Paxon in der Regel nicht, da Paxon die meisten Modems und TNCs
+[direkt](page:choose-device#have) ansteuert.
 
 ## Geeignete Geräte {#hardware}
 
-Alles, wofür es einen Treiber für FlexNet32 gibt. Lohnend ist das für Modems, die Paxon selbst nicht ansteuert:
+Alle Geräte mit einem Treiber für FlexNet32. Sinnvoll ist das für Modems, die Paxon nicht direkt unterstützt:
 
-| Gerät | Treiber in FlexNet |
+| Gerät | FlexNet-Treiber |
 |---|---|
 | BayCom-Modem an der seriellen Schnittstelle, 1200 Baud | `SER12` |
-| BayCom-Modem am Druckeranschluss, 9600 Baud | `PAR96` |
+| BayCom-Modem an der Parallelschnittstelle, 9600 Baud | `PAR96` |
 | USCC-Karte und EPP-Adapter von BayCom | `USCC`, `EPP` |
 | YAM-Modem | `YAM` |
 
-Diese Modems brauchen echte Anschlüsse; an einem USB-Adapter laufen die meisten nicht. Ob ihr Treiber auf einem heutigen
-Windows noch geht, musst du ausprobieren.
+Diese Treiber greifen direkt auf die Hardware zu und laufen mit USB-Adaptern meist nicht. Ob sie unter aktuellem Windows noch
+funktionieren, ist im Einzelfall zu prüfen.
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- Windows. Unter Linux und macOS gibt es das Gerät nicht.
-- FlexNet32, installiert und mit mindestens einem Kanal eingerichtet. Es ist kein Teil von Paxon.
+- Windows; unter Linux und macOS ist die Geräteart nicht verfügbar,
+- FlexNet32 mit mindestens einem eingerichteten Kanal. Es ist nicht Bestandteil von Paxon.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
-1. Prüf in FlexNet selbst, ob deine Kanäle laufen.
+1. Prüfe in FlexNet, ob die Kanäle arbeiten.
 2. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `PC/FlexNet`.
-3. Klicke auf **OK** und dann auf **Übernehmen**. Einstellen kannst du nichts.
-4. Fragt Windows, ob `paxon-flexnet.exe` Änderungen vornehmen darf, sag ja.
+3. Klicke auf **OK** und dann auf **Übernehmen**.
+4. Bestätige die Abfrage der Benutzerkontensteuerung für `paxon-flexnet.exe`.
 
-FlexNet lässt sich nur mit Administratorrechten laden. Die bekommt das kleine Hilfsprogramm, Paxon selbst läuft ohne sie.
+Der FlexNet-Kernel lässt sich nur mit Administratorrechten laden. Sie erhält ausschließlich das Hilfsprogramm, nicht Paxon.
 
 ## Prüfen {#check}
 
-Öffne die **Eigenschaften** des Geräts noch einmal: Oben steht die Version von FlexNet, unter **Kanäle** stehen seine
-Funkkanäle. Dieselben Kanäle bietet der Dialog **Verbinden** an.
+Die **Eigenschaften** zeigen die FlexNet-Version und unter **Kanäle** die Funkkanäle, die auch der Dialog **Verbinden** anbietet.
 
-Hat FlexNet selbst Verbindungen zu Digipeatern, findet es die Wege zu fernen Stationen allein. Wähl dazu den Kanal ohne
-Nummer.
+Betreibt FlexNet eigene Links zu Digipeatern, übernimmt es das Routing zu entfernten Zielen. Wähle dafür den Kanal ohne Nummer.
 
 ## Einstellungen {#settings}
 
-TXDELAY, Baudraten und alles andere stellst du in FlexNet ein, nicht in Paxon. Auch die Seite **AX.25** fehlt hier, und der
-[Link-Inspektor](page:ax25#inspector) zeigt nur einen Teil der Werte.
+Alle Parameter werden in FlexNet eingestellt. Die Seite **AX.25** entfällt, der [Link-Inspektor](page:ax25#inspector) zeigt nur einen
+Teil der Werte.
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »DLL nicht gefunden«
-:   Paxon sucht `flxapi32.dll` dort, wo FlexNet installiert ist. Installier FlexNet neu, oder setz die Umgebungsvariable
-    `flexnet` auf seinen Ordner und starte Paxon neu.
+:   `flxapi32.dll` fehlt im FlexNet-Ordner. Installiere FlexNet neu, oder setz die Umgebungsvariable `flexnet` auf seinen Ordner und
+    starte Paxon neu.
 
 »FlexNet braucht Administratorrechte; die Abfrage wurde abgelehnt«
-:   Du hast die Frage von Windows verneint. Nimm bei **Geräte** den Haken vor FlexNet weg, klicke auf **Übernehmen**, setz
-    ihn wieder und klicke noch einmal auf **Übernehmen**.
+:   Schalte das Gerät unter **Geräte** aus, klicke auf **Übernehmen**, schalte es wieder ein und klicke erneut auf **Übernehmen**.
 
 »FlexNet-Hilfsprogramm nicht gefunden«
-:   Neben Paxon fehlt `paxon-flexnet.exe`. Installier Paxon neu.
+:   `paxon-flexnet.exe` fehlt im Programmordner. Installiere Paxon neu.
 
 »FlexNet ist nur unter Windows verfügbar«
-:   Richte dein TNC oder Funkgerät hier mit einem der [anderen Geräte](page:choose-device#have) ein.
+:   Verwende eine der [anderen Gerätearten](page:choose-device#have).
 
 Die Liste **Kanäle** ist leer
 :   In FlexNet ist kein Kanal eingerichtet.

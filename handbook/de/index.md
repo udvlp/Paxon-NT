@@ -1,22 +1,21 @@
-Paxon ist ein Terminal für Packet Radio: Du rufst damit Digipeater, Mailboxen und andere Stationen und liest und
-schreibst mit ihnen. Mehr als einen Rechner, einen Anschluss ans Funkgerät und dieses Programm brauchst du dafür nicht.
+Paxon NT ist ein Packet-Radio-Terminal mit eigenem AX.25-Protokollstack. Es arbeitet mit Soundkarte, TNC, Funkmodem oder über
+IP (AXUDP), führt bis zu 40 Verbindungen gleichzeitig und bringt Monitor, Dateitransfer, Stationsdatenbank und APRS-Bake mit.
 
-## Neu hier? {#new}
+## Einstieg {#new}
 
-Die [Ersten Schritte](page:what-you-need) führen dich der Reihe nach von der Installation bis zur ersten Verbindung. Du
-brauchst dafür keine Vorkenntnisse.
+Die [Ersten Schritte](page:what-you-need) beschreiben Installation, Ersteinrichtung und die erste Verbindung. Wer von Paxon 3
+kommt, findet unter [Umstieg von Paxon 3](page:from-paxon3), was übernommen wird und was sich geändert hat.
 
-Kennst du das alte Paxon, lies [Von Paxon 3 kommen](page:from-paxon3): Deine Einstellungen ziehen mit um.
+## Häufig gebraucht {#looking-up}
 
-## Du suchst etwas Bestimmtes? {#looking-up}
+- [Geräteauswahl](page:choose-device): welche Hardware mit welcher Geräteart läuft
+- [Mailboxbetrieb](page:mailbox) und [Dateien senden](page:send-files)
+- [Monitor](page:monitor): Notation der Frames, Filter, Aufzeichnung
+- [AX.25-Parameter und Link-Inspektor](page:ax25)
+- [Tasten, Dateien, Befehlszeile](page:reference)
+- [Fehlersuche](page:help)
 
-- [Welches Gerät brauche ich?](page:choose-device)
-- [In der Mailbox](page:mailbox) lesen, [Dateien senden](page:send-files)
-- [Der Monitor](page:monitor): was auf der Frequenz geschieht
-- [Alle Tasten, Dateien und Optionen](page:reference)
-- [Wenn etwas nicht geht](page:help)
+## Abgesetzter Betrieb {#other-computer}
 
-## Paxon auf einem anderen Rechner {#other-computer}
-
-Steht dein Funkgerät im Keller und du sitzt im Wohnzimmer? Dann arbeite
-[über das lokale Netz](page:lan) mit dem Paxon, das dort läuft.
+Funkgerät und Bedienplatz müssen nicht am selben Rechner sein: Paxon lässt sich
+[über das lokale Netz](page:lan) von einem anderen Rechner aus bedienen.

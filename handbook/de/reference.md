@@ -1,5 +1,5 @@
-Alle Tasten auf einen Blick, danach die [Ordner und Dateien](page:reference#files) von Paxon und seine
-[Optionen](page:reference#command-line) auf der Befehlszeile. Am Mac wirkt `Cmd` wie `Strg`.
+Tastenbelegung, [Ordner und Dateien](page:reference#files) und [Befehlszeilenoptionen](page:reference#command-line). Unter macOS
+entspricht `Cmd` der Taste `Strg`.
 
 ## Kanäle {#channels}
 
@@ -11,17 +11,17 @@ Alle Tasten auf einen Blick, danach die [Ordner und Dateien](page:reference#file
 | `F12` | Monitor und gehörte Stationen |
 | `Esc` | Befehlszeile: `c DB0XYZ` verbindet, `d` trennt |
 
-## Schreiben {#input}
+## Eingabebereich {#input}
 
 | Taste | Wirkung |
 |---|---|
 | `Enter` | sendet die Zeile, in der der Cursor steht |
 | `Strg` und `Enter` | neue Zeile, ohne zu senden |
-| `Strg`, `Umschalt` und `Enter` | sendet die Zeile ohne Zeilenende |
+| `Strg`, `Umschalt` und `Enter` | sendet die Zeile ohne abschließendes CR |
 | `Strg` und `1` bis `9` | sendet den Textbaustein 1 bis 9 |
-| `Strg`, `Umschalt` und `1` bis `0` | setzt den Textbaustein 1 bis 10 in den Eingabebereich |
+| `Strg`, `Umschalt` und `1` bis `0` | fügt den Textbaustein 1 bis 10 in den Eingabebereich ein |
 
-## Lesen {#output}
+## Konsole {#output}
 
 | Taste | Wirkung |
 |---|---|
@@ -33,15 +33,15 @@ Alle Tasten auf einen Blick, danach die [Ordner und Dateien](page:reference#file
 | `Strg` und `F` | suchen |
 | `Strg` und `G` | weitersuchen |
 | `Strg` und `+`, `-` | Schrift größer oder kleiner |
-| `Strg` und `0` | Schrift wie eingestellt |
+| `Strg` und `0` | eingestellte Schriftgröße |
 | `Strg` und `E` | lokales Echo an oder aus |
-| `Strg` und `H` | zeigt, was Paxon über die Verbindung weiß |
+| `Strg` und `H` | zeigt Angaben zur Verbindung |
 
-## Listen in der Mailbox {#mailbox}
+## Mailboxlisten {#mailbox}
 
 | Taste | Wirkung |
 |---|---|
-| `F11` | zur letzten Liste, noch einmal: zurück ans Ende |
+| `F11` | zur letzten Liste, erneut: ans Ende |
 | `R` oder Leertaste | Nachricht zum Lesen markieren |
 | `E` | Nachricht zum Löschen markieren |
 | `Enter` | Befehle für die Markierungen absenden |
@@ -65,84 +65,82 @@ Alle Tasten auf einen Blick, danach die [Ordner und Dateien](page:reference#file
 | `Einfg`, `Entf` | Stationsliste | fügt eine Station hinzu oder entfernt sie |
 | `Enter` | gehörte Stationen | öffnet **Verbinden** mit der Station |
 
-Unterstrichene Buchstaben erreichst du mit `Alt`: `Alt` und `D` öffnet zum Beispiel das Menü **Datei**. Unter macOS gibt es
-das nicht.
+Unterstrichene Buchstaben sind Zugriffstasten: `Alt` und `D` öffnet das Menü **Datei**. Unter macOS gibt es sie nicht.
 
 ## Ordner und Dateien {#files}
 
-Paxon hält alles, was du einstellst, in einem Ordner:
+Einstellungen und Daten liegen in einem Ordner:
 
 | System | Ordner |
 |---|---|
 | Linux | `~/.config/paxon` |
-| Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
+| Windows | `%APPDATA%\Paxon` |
 
-| Datei oder Ordner darin | Inhalt |
+| Datei oder Ordner | Inhalt |
 |---|---|
-| `paxon.toml` | Rufzeichen, Geräte, Kanäle, Texte und alles, was nicht zum Fenster gehört |
+| `paxon.toml` | Rufzeichen, Geräte, Kanäle, Texte |
 | `client.toml` | Aussehen, Klänge, Benachrichtigungen |
-| `state.toml`, `client.state.toml` | gemerkte Verbindungen, Fensterpositionen, zuletzt benutzte Einträge |
-| `paxon.toml.bak` | die Einstellungen vor einer Umstellung oder einem Import |
-| `Database` | die Stationsdatenbank |
-| `Station Keys` | die öffentlichen PGP-Schlüssel der Stationen |
-| `Sound` | die Klänge |
-| `Text Buffers` | der Text der Konsolen und die angefangenen Eingabezeilen |
-| `Incomplete Files` | angefangene Dateien, die sich fortsetzen lassen |
-| `Backups` | was vor dem Einspielen einer [Sicherung](page:backup) da war |
-| `paxon.log`, `paxon-core.log` | die Protokolle, mit `.old` am Ende das ältere |
+| `state.toml`, `client.state.toml` | gespeicherte Verbindungen, Fensterpositionen, zuletzt benutzte Einträge |
+| `paxon.toml.bak` | Einstellungen vor einer Umstellung oder einem Import |
+| `Database` | Stationsdatenbank |
+| `Station Keys` | öffentliche PGP-Schlüssel der Stationen |
+| `Sound` | Klänge |
+| `Text Buffers` | Text der Konsolen und Inhalt der Eingabebereiche |
+| `Incomplete Files` | unvollständige Dateien für die Wiederaufnahme |
+| `Backups` | Stand vor dem Einspielen einer [Sicherung](page:backup) |
+| `paxon.log`, `paxon-core.log` | Protokolle, mit der Endung `.old` das vorige |
 
-Empfangene Dateien liegen nicht hier, sondern im Ordner für [empfangene Dateien](page:receive-files). Beende Paxon, bevor du an
-diesen Dateien etwas änderst.
+Empfangene Dateien liegen im [Empfangsordner](page:receive-files#folder). Beende Paxon, bevor du Dateien von Hand änderst.
 
 ::: warning
-In diesem Ordner stehen auch deine Passwörter und Schlüssel. Gib ihn nicht weiter. Zum Melden eines Fehlers ist das
-[Diagnosepaket](page:backup#diagnosis) da.
+Der Ordner enthält Passwörter und Schlüssel im Klartext. Gib für Fehlermeldungen nur das
+[Diagnosepaket](page:backup#diagnosis) weiter.
 :::
 
-## Paxon mit Optionen starten {#command-line}
+## Befehlszeile {#command-line}
 
-`paxon` versteht auf der Befehlszeile:
+Optionen von `paxon`:
 
 | Option | Wirkung |
 |---|---|
-| `--config test.toml` | nimmt diese Einstellungsdatei statt der gewöhnlichen, zum Beispiel für ein zweites Rufzeichen |
+| `--config test.toml` | verwendet diese Einstellungsdatei, zum Beispiel für ein zweites Rufzeichen |
 | `--lang EN` | startet in dieser Sprache: `DE`, `EN`, `FR`, `ES`, `IT`, `PT` oder `NL` |
-| `--import-registry` | übernimmt die Einstellungen von [Paxon 3](page:from-paxon3) noch einmal |
-| `--import-reg alt.reg` | übernimmt sie aus einer Datei, die der Registrierungs-Editor exportiert hat |
-| `--version` | nennt die Version und endet |
+| `--import-registry` | importiert die Einstellungen von [Paxon 3](page:from-paxon3) erneut |
+| `--import-reg alt.reg` | importiert sie aus einem Export des Registrierungs-Editors |
+| `--version` | gibt die Version aus |
 
-Jede Einstellungsdatei hat ihre eigenen Dateien daneben; mit verschiedenen kann Paxon zweimal zugleich laufen. Am Mac steht das
-Programm in `Paxon.app/Contents/MacOS`.
+Zu jeder Einstellungsdatei gehören eigene Zustandsdateien. Mit verschiedenen Einstellungsdateien in getrennten Ordnern kann Paxon
+mehrfach laufen. Unter macOS liegt das Programm in `Paxon.app/Contents/MacOS`.
 
 ## Paxon ohne Fenster {#core}
 
-`paxon-core` ist der Teil von Paxon, der Geräte und Verbindungen bedient. Das Fenster startet ihn von selbst. Von Hand brauchst
-du ihn nur für einen Rechner ohne Bildschirm:
+`paxon-core` bedient Geräte und Verbindungen und wird normalerweise vom Fenster gestartet. Der direkte Aufruf ist für Rechner ohne
+grafische Oberfläche gedacht:
 
 | Option | Wirkung |
 |---|---|
-| `--config DATEI` | nimmt diese Einstellungsdatei |
-| `--listen ADRESSE` | nimmt dort Fenster von anderen Rechnern an, ohne Angabe auf dem Port 7040 |
-| `--foreground` | zeigt das Protokoll auch auf der Konsole |
-| `--install-service`, `--uninstall-service` | richtet den Core als Dienst ein, der mit dem Rechner startet, oder entfernt ihn |
-| `--service-status` | sagt, ob der Dienst eingerichtet ist und läuft |
-| `--system`, `--user` | meint den Dienst des Rechners oder deinen eigenen |
-| `--take-data DATEI` | übergibt dem Dienst des Rechners die Daten dieser Einstellungen |
-| `--setup-paxnet` | richtet PaxNet mit Fragen ein |
-| `--edit` | öffnet die Einstellungen in einem Editor und prüft sie, bevor sie gelten |
-| `--check` | prüft die Einstellungen, ändert nichts |
-| `--list-devices` | nennt serielle Schnittstellen, Modems und Soundkarten |
-| `--status` | sagt, wie es dem laufenden Core geht; mit `--json` für Programme |
+| `--config DATEI` | verwendet diese Einstellungsdatei |
+| `--listen ADRESSE` | nimmt unter dieser Adresse Verbindungen von Fenstern auf anderen Rechnern an, Vorgabe Port 7040 |
+| `--foreground` | gibt das Protokoll zusätzlich im Terminal aus |
+| `--install-service`, `--uninstall-service` | installiert oder entfernt den Core als Dienst |
+| `--service-status` | zeigt den Zustand des Dienstes |
+| `--system`, `--user` | wählt den systemweiten Dienst oder den des Benutzers |
+| `--take-data DATEI` | übergibt dem systemweiten Dienst die Daten dieser Einstellungen |
+| `--setup-paxnet` | richtet PaxNet im Dialog ein |
+| `--edit` | öffnet die Einstellungen in einem Editor und prüft sie vor der Übernahme |
+| `--check` | prüft die Einstellungen ohne Änderung |
+| `--list-devices` | listet serielle Schnittstellen, Modems und Soundkarten |
+| `--status` | zeigt den Zustand des laufenden Core; mit `--json` maschinenlesbar |
 | `--node RUFZEICHEN` | öffnet den Prompt von PaxNet als Sysop |
-| `--add-client NAME` | macht einen Schlüssel für einen anderen Rechner; mit `--qr` auch als QR-Code |
-| `--remove-client NAME`, `--clients` | nimmt einen Schlüssel zurück, zählt sie auf |
+| `--add-client NAME` | erzeugt einen Schlüssel für einen anderen Rechner; mit `--qr` auch als QR-Code |
+| `--remove-client NAME`, `--clients` | widerruft einen Schlüssel, listet alle auf |
 | `--relay URL` | stellt das Relay ein, über das der Core erreichbar ist; `off` schaltet es ab |
-| `--backup DATEI` | sichert; mit `--with-texts` auch die Texte, mit `--with-keys` auch Passwörter und Schlüssel |
+| `--backup DATEI` | erstellt eine Sicherung; mit `--with-texts` einschließlich der Texte, mit `--with-keys` der Passwörter und Schlüssel |
 | `--restore DATEI` | spielt eine Sicherung ein |
 | `--diagnosis DATEI` | schreibt ein Diagnosepaket |
-| `--install-update VERSION` | installiert unter Linux diese Version, `latest` die neueste |
-| `--version`, `--help` | nennt die Version oder alle Optionen |
+| `--install-update VERSION` | installiert unter Linux diese Version oder mit `latest` die neueste |
+| `--version`, `--help` | gibt Version oder Hilfe aus |
 
-Für einen ganzen Rechner ohne Bildschirm gibt es eine
+Die Einrichtung eines Rechners ohne grafische Oberfläche beschreibt eine
 [eigene Anleitung](https://github.com/udvlp/Paxon-NT/blob/main/PAXNET.de.md).

@@ -1,54 +1,51 @@
-AATiS is a German working group for amateur radio and telecommunication in schools. Its modems for packet radio plug into the USB
-port and need no driver and no serial port.
+The USB modems of AATiS, the German working group for amateur radio and telecommunication in schools, work as HID devices, without a
+driver and without a serial port. Layer 2 and channel access run in Paxon.
 
 ## Suitable devices {#hardware}
 
-| Device | Note |
+| Device | Modes |
 |---|---|
-| AATiS AS296 | 1200, 4800 and 9600 baud |
-| AATiS AS607 | the same |
+| AATiS AS296 | 1200 baud AFSK, 4800 and 9600 baud FSK |
+| AATiS AS607 | same as AS296 |
 
-Other kits by AATiS are no modems for this device. The transceiver PR430 has [its own page](page:pr430).
+The transceiver PR430 has a [kind of device of its own](page:pr430).
 
-## What you need {#needs}
+## Requirements {#needs}
 
-- the modem and a USB cable,
-- a cable to the radio. For 4800 and 9600 baud it needs a data jack that is made for it.
+- modem with USB cable,
+- connection to the radio; for 4800 and 9600 baud a data jack with direct access to discriminator and modulator.
 
-## Setting it up in Paxon {#setup}
+## Setting up {#setup}
 
-1. Plug the modem in and connect it to the radio.
-2. Choose **Tools › Settings › Devices**, click **Add** and choose `AATiS`.
-3. Leave **Modem** empty if you have only one. Otherwise choose it from the list.
-4. Choose the **Mode**, see the table.
-5. Click **OK** and then **Apply**.
+1. Choose **Tools › Settings › Devices**, click **Add** and choose `AATiS`.
+2. **Modem** stays empty with a single modem, otherwise choose it from the list.
+3. Choose the **Mode**.
+4. Click **OK** and then **Apply**.
 
-| Mode | For |
+| Mode | Use |
 |---|---|
-| `1200` | the usual radio channel on 2 m |
-| `9600`, `4800` | fast channels; the radio needs a jack for 9600 |
-| `9600/1200`, `1200/9600` | for satellites, with different speeds for the two directions |
+| `1200` | AFSK, usual on 2 m |
+| `9600`, `4800` | FSK, usual on 70 cm |
+| `9600/1200`, `1200/9600` | satellite operation with different data rates for uplink and downlink |
 
-The status shows the modem, the mode and the version of its firmware.
+The status names modem, mode and firmware version.
 
-## The right on Linux {#linux}
+## Permission on Linux {#linux}
 
-On Linux your user must be allowed to open the modem. The packages for Debian, Fedora and Arch see to that when they are installed.
-If you unpacked the `tar.gz`, copy the file from it once by hand:
+Access to the HID device requires a udev rule. The packages for Debian, Fedora and Arch install it; with the `tar.gz`, copy it by hand and
+replug the modem afterwards:
 
 ```
 sudo cp 70-paxon-aatis.rules /etc/udev/rules.d/
 ```
 
-Then unplug the modem and plug it in again.
-
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
 The modem is not found
-:   Unplug it and plug it in again. On Linux [the right](page:aatis#linux) may be missing. No other program may be using it.
+:   Replug it. On Linux, check the [permission](page:aatis#linux). No other program may have the modem open.
 
-I hear others, but nobody hears me
-:   Check the cable to the radio and the TXDELAY. It is at 25, that is 250 milliseconds.
+The remote station does not answer
+:   Check PTT line, deviation and TXDELAY; 25 is preset, that is 250 ms.
 
-I hear nothing
-:   Open the squelch, and check whether the **Mode** is that of the digipeater.
+Nothing is received
+:   Open the squelch and check the **Mode**.

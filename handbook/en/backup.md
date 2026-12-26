@@ -1,45 +1,45 @@
-A backup is one single file with everything you have set up in Paxon. You need it for the day the disk dies, and for moving to
-a new computer, also from Windows to the Mac or Linux.
+A backup combines settings, station database, sounds and PGP keys of the stations in one file. It can be restored on every operating
+system supported.
 
 ## Making a backup {#make}
 
 ![The dialog »Backup«](scene:backup)
 
 1. Choose **File › Backup**.
-2. Decide what is to go in besides the settings, the stations, the sounds and the PGP keys of the stations:
-    - **Include the texts of the channels**: everything that is in the consoles.
-    - **Include passwords and keys, encrypted**: then you enter a password for the backup. If you forget it, the passwords in
-      it are lost, the rest is not.
-3. Click **Back up** and choose where to. Better not on the same disk.
+2. Set what else to include:
+    - **Include the texts of the channels**: contents of the consoles.
+    - **Include passwords and keys, encrypted**: requires a password for the backup. Without this password only the credentials are lost,
+      the other contents remain readable.
+3. Click **Back up** and choose the location.
 
-Without the second check mark the passwords are missing from the backup altogether.
+Without the second option the backup contains no passwords.
 
-## Restoring {#restore}
+## Restoring a backup {#restore}
 
-1. Install Paxon on the new computer and start it.
-2. Choose **File › Backup** and click **Restore**.
-3. Choose the file. Paxon shows when it was made and what it contains.
-4. Enter the password of the backup and click **Open** if there are passwords in it.
-5. Tick what you want to take over and click **Restore**.
+1. Choose **File › Backup** and click **Restore**.
+2. Choose the file. Paxon shows its date and contents.
+3. If asked, enter the password of the backup and click **Open**.
+4. Choose the parts to take over and click **Restore**.
 
-Paxon ends all connections, starts again and is as it was in the backup. What was there before is in the folder `Backups`
-beside your settings and can be brought back the same way.
+Paxon ends all connections and restarts. The previous state is kept in the folder `Backups` beside the settings and can be restored the
+same way.
 
 ::: tip
-After moving, check **Tools › Settings › Devices**: serial ports and sound cards mostly have other names on the new computer.
+After moving to another computer, check the serial ports and sound cards under **Tools › Settings › Devices**; their names usually
+change.
 :::
 
-## The diagnosis package {#diagnosis}
+## Diagnosis package {#diagnosis}
 
-If you are looking for a fault with somebody, the **Diagnosis package** in the same dialog helps: the logs of Paxon and your
-settings, without passwords and keys. Callsigns and addresses are in it; so only send it to people you want to see them.
+The **Diagnosis package** in the same dialog contains logs and settings without passwords and keys, but with callsigns and addresses.
+Pass it on selectively only.
 
-## Where the files are {#folders}
+## Data folder {#folders}
 
 | System | Folder |
 |---|---|
 | Linux | `~/.config/paxon` |
-| Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
+| Windows | `%APPDATA%\Paxon` |
 
-You need not do anything there by hand. If you do change something one day, exit Paxon first.
+Quit Paxon before changing files in it by hand. The contents are described under [Folders and files](page:reference#files).

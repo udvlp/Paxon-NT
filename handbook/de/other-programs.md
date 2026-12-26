@@ -1,80 +1,76 @@
-Ein TNC oder eine Soundkarte gehört immer nur einem Programm. Möchtest du neben Paxon noch ein anderes benutzen, etwa eine
-Karte für APRS, lässt du es über Paxon laufen: Paxon behält das Gerät, das andere Programm empfängt und sendet mit.
+TNC oder Soundkarte kann nur ein Programm zugleich öffnen. Paxon stellt seine Funkkanäle deshalb anderen Programmen über einen KISS-
+und einen AGWPE-Server zur Verfügung, etwa für eine APRS-Karte.
 
 ## Einschalten {#switch-on}
 
-1. Klicke rechts in der Menüzeile auf den Namen des Rechners und wähle **Von anderen Rechnern erreichbar**.
-2. Öffne die Seite **KISS-Server** und setz den Haken bei **KISS-Server einschalten**.
-3. Klicke auf **Übernehmen**. Darunter steht nun, unter welcher Adresse der Server läuft.
-4. Wähle im anderen Programm als Anschluss *KISS über TCP* (oft auch *TCPKISS* oder *Network KISS*) und trag als Adresse
-   `127.0.0.1` und als Port `8001` ein.
+1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Von anderen Rechnern erreichbar**.
+2. Aktiviere auf der Seite **KISS-Server** die Option **KISS-Server einschalten**.
+3. Klicke auf **Übernehmen**. Darunter steht die Adresse des Servers.
+4. Wähle im anderen Programm *KISS über TCP* (auch *TCPKISS* oder *Network KISS*) mit der Adresse `127.0.0.1` und dem Port `8001`.
 
 ![Die Seite »KISS-Server« mit einem verbundenen Programm](scene:kiss-server)
 
-Sobald sich das Programm verbindet, steht es auf der Seite. Was es sendet, siehst du im [Monitor](page:monitor) von Paxon.
+Die Seite listet die verbundenen Programme auf. Ihre gesendeten Frames erscheinen im [Monitor](page:monitor).
 
-## KISS oder AGWPE? {#which}
+## KISS oder AGWPE {#which}
 
-| Seite | Für Programme, die |
+| Seite | Anwendung |
 |---|---|
-| **KISS-Server** | einen TNC im KISS-Modus über das Netz ansprechen; das können fast alle |
-| **AGWPE-Server** | mit der AGW Packet Engine arbeiten; sie können auch Verbindungen aufbauen und den Monitor mitlesen |
+| **KISS-Server** | Programme, die einen KISS-TNC über TCP ansprechen; Layer 2 liegt beim Programm |
+| **AGWPE-Server** | Programme für die AGW Packet Engine; zusätzlich Verbindungen über Layer 2 von Paxon und Monitordaten |
 
-Du kannst beide zugleich einschalten, jeder braucht seinen eigenen Port. Üblich sind 8001 für KISS und 8000 für AGWPE.
-
-Für APRS eignen sich beide: Die Programme empfangen und senden einzelne Pakete.
+Beide Server können gleichzeitig laufen. Üblich sind Port 8001 für KISS und 8000 für AGWPE. Für APRS eignen sich beide.
 
 ## Verbindungen {#connections}
 
-Über den AGWPE-Server verbindet sich ein Programm auch mit einer Mailbox oder einem Digipeater, und andere Stationen können
-es rufen. Es benutzt das Rufzeichen, das du im Programm einträgst. Gib ihm ein eigenes, mit einer anderen SSID als Paxon:
-Rufe an ein Rufzeichen von Paxon gehen immer an Paxon. Wollen zwei Programme dasselbe Rufzeichen, bekommt es das erste.
+Über den AGWPE-Server kann ein Programm Verbindungen aufbauen und unter seinem angemeldeten Rufzeichen annehmen. Vergib dafür eine
+SSID, die Paxon nicht benutzt: Verbindungen an eigene Rufzeichen von Paxon gehen immer an Paxon. Melden zwei Programme dasselbe
+Rufzeichen an, erhält es das erste.
 
-Diese Verbindungen belegen keinen Kanal in Paxon. Die Seite **AGWPE-Server** zeigt sie hinter dem Programm, und im
-[Monitor](page:monitor) liest du sie mit. Endet das Programm, beendet Paxon seine Verbindungen.
+Diese Verbindungen belegen keinen Kanal in Paxon. Die Seite **AGWPE-Server** zeigt sie beim jeweiligen Programm. Endet das Programm,
+trennt Paxon seine Verbindungen.
 
-Ein Programm, das Verbindungen selbst aufbaut, kann das auch über KISS, aber nicht über einen TNC im Hostmode oder FlexNet.
+Programme mit eigenem Layer 2 können Verbindungen auch über KISS führen, nicht jedoch über Hostmode-TNCs und FlexNet.
 
 ## Einstellungen {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **Nur Programme auf diesem Rechner** | Kein anderer Rechner kommt heran. |
-| **Auch Programme im lokalen Netz** | Auch Programme auf anderen Rechnern; sie brauchen die Adresse dieses Rechners statt `127.0.0.1`. |
-| **Nur diese Adressen** | Von den Programmen im Netz nur die unter diesen Adressen, durch Kommas getrennt. `192.168.1.0/24` ist ein ganzes Netz. Leer: alle. |
-| **Kanal** | Ein Funkkanal, oder **Alle Kanäle**: Dann wählt das Programm den Kanal über seine Nummer. Die Liste unten nennt sie. |
-| **Programme bekommen auch, was Paxon und andere Programme senden** | Ohne Haken bekommen sie nur, was über Funk hereinkommt. |
+| **Nur Programme auf diesem Rechner** | Zugriff nur lokal |
+| **Auch Programme im lokalen Netz** | Zugriff von anderen Rechnern über die Adresse dieses Rechners |
+| **Nur diese Adressen** | Beschränkung auf Adressen oder Netze, durch Kommas getrennt, zum Beispiel `192.168.1.0/24`; leer: alle |
+| **Kanal** | ein Funkkanal oder **Alle Kanäle**; dann wählt das Programm über die Portnummer, die Zuordnung zeigt die Liste darunter |
+| **Programme bekommen auch, was Paxon und andere Programme senden** | ohne Häkchen erhalten sie nur empfangene Frames |
 
 ::: warning
-Weder KISS noch AGWPE kennt ein Passwort. Wer den Port erreicht, kann über deine Funkgeräte senden. Öffne ihn nur in einem
-Netz, dem du traust, am besten nur für die Adressen, die du brauchst, und gib ihn nie im Router für das Internet frei.
+KISS und AGWPE kennen keine wirksame Authentifizierung. Wer den Port erreicht, kann über deine Funkgeräte senden. Öffne ihn nur in
+vertrauenswürdigen Netzen, möglichst nur für einzelne Adressen, und leite ihn nicht aus dem Internet weiter.
 :::
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »Läuft noch nicht«
-:   Ein anderes Programm benutzt den Port schon, oft Dire Wolf mit 8001. Gib einen anderen an, hier und im Programm.
+:   Der Port ist belegt, häufig durch Dire Wolf auf 8001. Wähle einen anderen, auch im Programm.
 
 »Mit Port 8001 dieses Rechners verbindet sich schon ein Gerät von Paxon«
-:   Du benutzt Dire Wolf als [Gerät](page:devices), und dort lauscht Dire Wolf selbst. Nimm für den Server einen anderen
-    Port, zum Beispiel 8002.
+:   Dire Wolf ist als [Gerät](page:devices) eingerichtet und lauscht selbst auf diesem Port. Wähle für den Server einen anderen, zum
+    Beispiel 8002.
 
 Das Programm empfängt nichts
-:   Steht es auf der Seite als verbunden? Dann vergleich die Nummer des Kanals. Manche Programme zählen ab 0, andere ab 1.
+:   Prüfe, ob die Seite es als verbunden zeigt, und vergleiche die Portnummer. Manche Programme zählen ab 0, andere ab 1.
 
 Das Programm sendet nicht
-:   Der Kanal muss in Paxon bereit sein. Sieh in den Monitor: Steht das Paket dort, hat Paxon es gesendet.
+:   Der Funkkanal muss in Paxon bereit sein. Erscheint der Frame im Monitor, hat Paxon ihn gesendet.
 
-Das Programm bekommt keine Verbindung zu einer Station
-:   Benutzt es den **AGWPE-Server**, und stimmt die Nummer des Kanals? Im Monitor siehst du, ob Paxon die Station ruft und
-    ob sie antwortet.
+Das Programm baut keine Verbindung auf
+:   Verbindungen über Layer 2 von Paxon erfordern den **AGWPE-Server**. Prüfe die Portnummer und im Monitor, ob `SABM` gesendet und
+    beantwortet wird.
 
-Niemand erreicht das Programm
-:   Es muss sein Rufzeichen beim Start anmelden, und Paxon darf nicht dasselbe haben.
+Das Programm ist nicht erreichbar
+:   Es muss sein Rufzeichen anmelden, und dieses darf nicht in Paxon eingetragen sein.
 
-Das Programm empfängt über einen TNC im Hostmode oder FlexNet, sendet aber nicht
-:   Diese Geräte nehmen von ihm nur UI-Pakete mit Text an, wie APRS sie sendet, und Verbindungen über den
-    **AGWPE-Server**.
+Über Hostmode-TNC oder FlexNet empfängt das Programm nur
+:   Diese Geräte übernehmen nur UI-Frames mit Text, wie bei APRS, sowie Verbindungen über den **AGWPE-Server**.
 
-Ein Kanal fehlt in der Liste
-:   Die Kanäle eines TNCs im Hostmode und von FlexNet gibt es nur, solange das Gerät läuft.
+Ein Funkkanal fehlt in der Liste
+:   Funkkanäle von Hostmode-TNCs und FlexNet erscheinen nur bei laufendem Gerät.

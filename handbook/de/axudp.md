@@ -1,82 +1,77 @@
-Mit AXUDP reisen die Pakete statt über Funk durch das Internet oder durch HAMNET, das Netz der Funkamateure. Du brauchst kein
-Funkgerät, nur einen Digipeater oder Funkfreund, der dich bei sich einträgt.
+AXUDP überträgt AX.25-Frames in UDP-Datagrammen über Internet oder HAMNET. Jedes Gerät bildet eine Strecke zu einer Gegenstation,
+in der Regel einem Digipeater.
 
 ## Geeignete Gegenstationen {#hardware}
 
-AXUDP können die meisten Programme für Digipeater und einige für Funkamateure zu Hause:
-
-| Programm der Gegenstation | Hinweis |
+| Software der Gegenstation | Hinweis |
 |---|---|
 | (X)NET | erprobt mit 1.39 |
-| LinBPQ und BPQ32 | erprobt; der Betreiber trägt dich in seiner Liste `MAP` ein |
-| FlexNet32 | erprobt, mit seinem Treiber für AXUDP |
+| LinBPQ und BPQ32 | erprobt; Eintrag beim Betreiber mit `MAP` |
+| FlexNet32 | erprobt, mit dem AXUDP-Treiber |
 | `ax25ipd` unter Linux | |
-| Paxon NT und Paxon 3 | zwei Funkfreunde direkt miteinander, ohne Digipeater |
+| Paxon NT und Paxon 3 | direkte Strecke zwischen zwei Terminals |
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-Schreib dem Betreiber des Digipeaters und tauscht aus:
+Der Betreiber der Gegenstation muss die Strecke bei sich eintragen. Auszutauschen sind:
 
-| Du bekommst von ihm | Er bekommt von dir |
+| Angabe der Gegenstation | Deine Angabe |
 |---|---|
-| die Adresse, zum Beispiel `axudp.example.org` | dein Rufzeichen |
-| den UDP-Port, oft 10093 | deinen UDP-Port, wenn er danach fragt |
-| | deine Adresse, wenn sie fest ist |
+| Adresse, zum Beispiel `axudp.example.org` | Rufzeichen mit SSID |
+| UDP-Port, üblich 10093 | UDP-Port, sofern verlangt |
+| | feste Adresse oder dynamischer DNS-Name, sofern verlangt |
 
-Hast du zu Hause keine feste Adresse, hilft ein Anbieter für dynamische Namen (DynDNS). Viele Digipeater kommen auch ohne aus;
-frag den Betreiber.
+Viele Digipeater lernen die Absenderadresse selbst; dann entfällt die eigene Adresse.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
 1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `AXUDP`.
-2. Trag bei **Gegenstation (Adresse oder Name)** die Adresse ein und daneben ihren Port.
-3. Lass den lokalen Port auf 10093, wenn nichts anderes vereinbart ist.
-4. Gib dem Gerät eine Bezeichnung, am besten das Rufzeichen des Digipeaters. Sie steht später im Dialog **Verbinden**.
+2. Trag unter **Gegenstation (Adresse oder Name)** Adresse und Port ein.
+3. Der lokale Port bleibt 10093, sofern nichts anderes vereinbart ist.
+4. Gib als Bezeichnung das Rufzeichen des Digipeaters ein; sie erscheint im Dialog **Verbinden**.
 5. Klicke auf **OK** und dann auf **Übernehmen**.
 
 ![Die Eigenschaften eines AXUDP-Geräts](scene:axudp)
 
-Jetzt ruf den Digipeater, wie unter [Die erste Verbindung](page:first-connection) beschrieben.
-
 ## Router und Firewall {#router}
 
-Paxon meldet sich alle 25 Sekunden kurz bei der Gegenstation. Damit bleibt der Weg durch deinen Router offen, und meistens musst
-du nichts weiter tun.
+Paxon sendet alle 25 Sekunden ein leeres Datagramm, damit die NAT-Zuordnung im Router bestehen bleibt. Für abgehende Verbindungen
+genügt das in der Regel.
 
 ![Zwei Rechner hinter Routern, und wo welche Adresse hingehört](drawing:axudp)
 
-Soll dich die Gegenstation auch erreichen, wenn dein Router den Weg vergessen hat, richte dort eine *Portfreigabe* ein:
-UDP-Port 10093 an deinen Rechner. Fragt die Firewall deines Rechners, ob Paxon Verbindungen annehmen darf, erlaube es.
+Soll die Gegenstation dich jederzeit erreichen, ist im Router eine Portweiterleitung von UDP 10093 auf den Rechner nötig, dazu eine
+Freigabe in dessen Firewall.
 
 ## Mehrere Gegenstationen {#several}
 
-Leg für jede ein eigenes Gerät an. Alle dürfen denselben lokalen Port benutzen; Paxon unterscheidet sie an der Adresse, von der
-ein Paket kommt.
+Jede Gegenstation erhält ein eigenes Gerät. Alle können denselben lokalen Port benutzen; die Zuordnung erfolgt nach der
+Absenderadresse.
 
 ## Einstellungen {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **UDP-Port der Gegenstation** | wohin Paxon sendet |
-| **Lokaler UDP-Port** | wo Paxon empfängt; den trägt die Gegenstation bei sich ein |
-| **Keepalive-Intervall in Sekunden (0 = aus)** | wie oft Paxon den Weg durch den Router offen hält |
+| **UDP-Port der Gegenstation** | Zielport |
+| **Lokaler UDP-Port** | Empfangsport, bei der Gegenstation als Zielport einzutragen |
+| **Keepalive-Intervall in Sekunden (0 = aus)** | Abstand der leeren Datagramme zum Offenhalten der NAT-Zuordnung |
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
-»Bereit«, aber niemand antwortet
-:   »Bereit« heißt hier nur, dass Paxon senden kann. Sieh in den Monitor: Kommen nur rote Zeilen, hat die Gegenstation dich
-    nicht eingetragen, mit einer alten Adresse oder dem falschen Port.
+**Bereit**, aber keine Antwort
+:   Der Status sagt nur, dass der Socket geöffnet ist. Zeigt der Monitor ausschließlich gesendete Frames, fehlt der Eintrag bei
+    der Gegenstation, oder Adresse und Port stimmen dort nicht.
 
 »Adresse … nicht gefunden«
-:   Der Name ist falsch geschrieben, oder das Internet fehlt gerade.
+:   Der Name lässt sich nicht auflösen: Schreibweise oder Netzzugang prüfen.
 
 »Ein anderes Gerät hat schon die Gegenstation …«
-:   Zwei Geräte haben dieselbe Adresse und denselben lokalen Port. Entferne eins.
+:   Zwei Geräte haben dieselbe Gegenstation und denselben lokalen Port.
 
 »Datagramme mit falscher Prüfsumme (FCS) verworfen«
-:   An deinem Port kommt etwas an, das kein AXUDP ist. Gelegentlich ist das harmlos.
+:   Am Port treffen Daten ein, die kein AXUDP sind. Vereinzelt ist das unkritisch.
 
 ::: warning
-AXUDP prüft kein Passwort. Paxon nimmt nur Pakete von der eingetragenen Adresse an, aber Adressen lassen sich fälschen. Trag nur
-Gegenstationen ein, die du kennst.
+AXUDP kennt keine Authentifizierung. Paxon akzeptiert nur Datagramme von der eingetragenen Adresse, Absenderadressen lassen sich
+aber fälschen.
 :::

@@ -1,57 +1,53 @@
-In einer Mailbox liegen Nachrichten, sortiert nach *Rubriken*. Du lässt dir eine Liste zeigen, liest, was dich angeht, und
-löschst Erledigtes. Paxon erkennt solche Listen und spart dir das Abtippen der Nummern.
+Paxon erkennt die Nachrichtenlisten der gängigen Mailboxsysteme. Nachrichten lassen sich darin zum Lesen oder Löschen markieren;
+die zugehörigen Befehle sendet Paxon.
 
-## Eine Liste holen {#list}
+## Liste anfordern {#list}
 
-Verbinde dich mit der Mailbox und fordere eine Liste an. Der Befehl hängt von ihrer Software ab:
+Listen- und Lesebefehle hängen von der Mailboxsoftware ab:
 
 | Mailbox | Liste | Lesen |
 |---|---|---|
 | DieBox, OpenBCM, BayBox | `list paxon` | `read paxon 12` |
 | FBB, BPQMail | `l` | `r 1234` |
 
-`help` erklärt in fast jeder, was sie kennt.
+## Nachrichten markieren {#mark}
 
-## Nachrichten ankreuzen {#mark}
-
-Vor jeder Zeile, die Paxon als Nachricht erkennt, steht am Rand ein kleiner Punkt. Ein Klick darauf macht daraus ein
-Häkchen: *lesen*. Noch ein Klick nimmt es weg.
+Erkannte Listenzeilen haben am Rand einen Punkt. Ein Klick markiert die Nachricht zum Lesen, ein weiterer hebt die Markierung
+auf.
 
 ![Eine Liste in der Mailbox: zwei Nachrichten zum Lesen, eine zum Löschen markiert](scene:mailbox-list)
 
-Mit der Tastatur geht es schneller:
+Mit der Tastatur:
 
-1. Drück `F11`. Der Cursor springt auf die letzte Zeile der jüngsten Liste.
-2. Geh mit den Pfeiltasten durch die Liste. `R` oder die Leertaste markiert zum Lesen, `E` zum Löschen. Noch einmal
-   dieselbe Taste nimmt die Markierung weg.
-3. Drück `Enter`. Paxon schickt der Mailbox die Befehle für alles, was markiert ist.
-4. `F11` bringt dich zurück ans Ende.
+1. `F11` setzt den Cursor auf die letzte Zeile der jüngsten Liste.
+2. `R` oder die Leertaste markiert zum Lesen, `E` zum Löschen; dieselbe Taste hebt die Markierung auf.
+3. `Enter` sendet die Befehle für alle markierten Nachrichten.
+4. `F11` springt zurück ans Ende.
 
-`Strg` und `Pfeil auf` springt zur Liste davor, `Strg` und `Pfeil ab` wieder vor. Dasselbe steht im Menü der rechten
-Maustaste: **Nachricht zum Lesen markieren**, **Nachricht zum Löschen markieren** und **Befehle absenden**.
+`Strg` und `Pfeil auf` oder `Pfeil ab` wechselt zur vorigen oder nächsten Liste. Das Kontextmenü enthält dieselben Funktionen:
+**Nachricht zum Lesen markieren**, **Nachricht zum Löschen markieren** und **Befehle absenden**.
 
-Löschen lässt eine Mailbox dich nur, was dir gehört: Nachrichten von dir oder an dich.
+Ob eine Nachricht gelöscht werden darf, entscheidet die Mailbox, in der Regel nur bei eigenen Nachrichten.
 
-## Eine Nachricht aufheben {#save}
+## Nachrichten speichern {#save}
 
-1. Wähle **Datei › Speichern** und einen Namen für die Datei.
-2. Lass dir die Nachricht zeigen.
-3. Klicke noch einmal auf **Speichern**, dann ist die Datei fertig.
+1. Starte mit **Datei › Speichern** den Mitschnitt.
+2. Rufe die Nachricht ab.
+3. Beende den Mitschnitt mit **Speichern**.
 
-Enthält die Nachricht eine Datei, etwa mit 7Plus, erkennt Paxon sie von selbst. Dazu mehr unter
-[Dateien empfangen](page:receive-files) und [7Plus](page:seven-plus).
+In Nachrichten enthaltene Dateien, etwa 7Plus-Teile, erkennt Paxon selbst, siehe [Dateien empfangen](page:receive-files) und
+[7Plus](page:seven-plus).
 
-## Eine Nachricht schreiben {#write}
+## Nachrichten schreiben {#write}
 
-Der Befehl dafür ist meist `s` mit Empfänger, danach fragt die Mailbox nach dem Titel. Schreib den Text ruhig vorher:
-entweder mit `Strg` und `Enter` im Eingabebereich, oder im [Senden-Dialog](page:send-files#text), der auch das Zeichen fürs
-Ende anhängen kann.
+Der übliche Befehl ist `s` mit Empfänger oder Rubrik, danach fragt die Mailbox den Titel ab. Text lässt sich im Eingabebereich
+mit `Strg` und `Enter` vorbereiten oder über den [Senden-Dialog](page:send-files#text) samt Befehl und Endekennung senden.
 
-## Anmelden mit Passwort {#login}
+## Anmeldung mit Passwort {#login}
 
-Verlangt die Mailbox ein Passwort, kann Paxon die Antwort selbst ausrechnen: [Passwörter](page:passwords).
+Paxon beantwortet die Passwortabfragen nach BayCom, MD5 und DieBox, siehe [Passwörter](page:passwords).
 
 ::: tip
-Der Punkt am Rand fehlt? Dann kennt Paxon das Format der Liste nicht. Melde es über den Verweis
-am Ende dieser Seite, mit ein paar Zeilen der Liste und dem Namen der Mailbox-Software, dann lernt Paxon sie.
+Erscheinen am Rand keine Punkte, kennt Paxon das Listenformat nicht. Eine Meldung über den Verweis am Ende dieser Seite, mit
+einigen Listenzeilen und dem Namen der Mailboxsoftware, genügt, um es zu ergänzen.
 :::

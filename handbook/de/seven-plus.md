@@ -1,45 +1,44 @@
-7Plus verwandelt eine Datei in Text, damit sie als gewöhnliche Nachricht in einer Mailbox liegen kann. Große Dateien werden
-dabei zu mehreren Teilen. Früher brauchte man dafür ein eigenes Programm, Paxon macht es selbst.
+7Plus kodiert Binärdateien als Text, damit sie sich als Nachrichten in Mailboxen ablegen und weiterleiten lassen. Paxon enthält
+Kodierer, Dekodierer und Fehlerkorrektur; ein externes Programm ist nicht nötig.
 
 ## Empfangen {#receive}
 
-Lies die Nachrichten mit den Teilen in der Mailbox, am schnellsten mit den [Häkchen in der Liste](page:mailbox#mark). Die
-Reihenfolge ist egal. Teile erkennst du an Endungen wie `.p01`, `.p02`, eine Datei in einem Stück an `.7pl`.
+Lies die Nachrichten mit den Teilen in beliebiger Reihenfolge, am besten über die [Markierungen in der Liste](page:mailbox#mark).
+Teile tragen die Endungen `.p01`, `.p02` und so weiter, eine ungeteilte Datei `.7pl`.
 
-Paxon speichert jeden Teil in deinem Ordner für Empfang und meldet, welche noch fehlen. Ist der letzte da, setzt es die
-Datei zusammen und schreibt »7Plus-Datei dekodiert« in die Konsole. Die Teile löscht es danach.
+Paxon speichert die Teile im Empfangsordner und meldet, welche noch fehlen. Mit dem letzten dekodiert es die Datei, meldet
+»7Plus-Datei dekodiert« und löscht die Teile.
 
-Beides lässt sich unter **Extras › Einstellungen › Dateien** abschalten: **Teile automatisch zusammensetzen** und
+Beides ist unter **Extras › Einstellungen › Dateien** abschaltbar: **Teile automatisch zusammensetzen** und
 **Teile danach löschen**.
 
-## Wenn etwas beschädigt ist {#damaged}
+## Fehlerkorrektur {#damaged}
 
-Jede Zeile hat eine Prüfsumme. Ein einzelnes falsches Zeichen repariert Paxon selbst. Sind Zeilen verloren, schreibt es
-einen *Fehlerbericht*, eine kleine Datei mit der Endung `.err`:
+Jede Zeile trägt eine Prüfsumme. Einzelne Zeichenfehler korrigiert Paxon selbst. Fehlen Zeilen oder sind sie nicht korrigierbar,
+schreibt es einen *Fehlerbericht* (`.err`):
 
-1. Schick den Fehlerbericht als Nachricht an den, von dem die Datei stammt.
-2. Er schickt eine *Korrekturdatei* mit der Endung `.cor`, die nur die fehlenden Zeilen enthält.
-3. Lies sie wie die Teile. Paxon ergänzt die Zeilen und setzt die Datei zusammen.
+1. Sende den Fehlerbericht als Nachricht an den Absender der Datei.
+2. Er erzeugt daraus eine *Korrekturdatei* (`.cor`) mit den fehlenden Zeilen.
+3. Lies die Korrekturdatei. Paxon ergänzt die Zeilen und dekodiert die Datei.
 
-Lösch die Teile bis dahin nicht.
+Die Teile müssen bis dahin im Empfangsordner bleiben.
 
 ## Senden {#send}
 
-1. Verbinde dich mit der Mailbox und wähle **Datei › Senden**.
-2. Wähle das Protokoll **7Plus** und auf der nächsten Seite die Datei. Sie darf höchstens 8 MB groß sein.
-3. Trag im Schritt danach unter **Text vorher** den Befehl für eine Nachricht ein, etwa `s bilder@dl %n (%p/%q)`,
-   und unter **Text nachher** `^Z`. Dann wird aus jedem Teil von selbst eine Nachricht. Beides gibt es auch als
-   **Vorlagen**.
+1. Wähle auf dem Kanal der Mailbox **Datei › Senden** und das Protokoll **7Plus**.
+2. Wähle die Datei, höchstens 8 MB.
+3. Trag im folgenden Schritt unter **Text vorher** den Sendebefehl ein, etwa `s bilder@dl %n (%p/%q)`, und unter
+   **Text nachher** die Endekennung `^Z`. So wird jeder Teil eine eigene Nachricht. Beides steht auch unter **Vorlagen**.
 4. Klicke auf **Fertigstellen**.
 
-Den genauen Befehl für neue Nachrichten zeigt dir `help` in der Mailbox.
+Die Syntax des Sendebefehls hängt von der Mailboxsoftware ab.
 
-## Jemand braucht Zeilen noch einmal {#correction}
+## Korrekturdatei erzeugen {#correction}
 
-Bekommst du einen Fehlerbericht zu einer Datei, die du gesendet hast, macht Paxon die Korrekturdatei von selbst und fragt, ob
-es sie gleich senden soll. Dazu muss die Datei noch dort liegen, von wo du sie gesendet hast, und unverändert sein.
+Empfängst du einen Fehlerbericht zu einer von dir gesendeten Datei, erzeugt Paxon die Korrekturdatei und bietet an, sie zu senden.
+Voraussetzung ist, dass die Originaldatei unverändert am selben Ort liegt.
 
 ::: tip
-Zwischen zwei Paxon-Stationen, die direkt verbunden sind, brauchst du 7Plus nicht. Didadit ist schneller und macht nach
-einem Abbruch weiter.
+Bei einer direkten Verbindung zwischen zwei Terminals ist Didadit vorzuziehen: Es überträgt binär, also mit weniger Overhead, und
+kann Übertragungen wieder aufnehmen.
 :::

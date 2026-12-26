@@ -1,49 +1,44 @@
-Ein *Gerät* ist für Paxon der Weg hinaus: eine Soundkarte, ein TNC oder eine Verbindung übers Netz. Hier findest du
-heraus, welches du brauchst. Ausprobieren schadet nicht, du kannst jedes Gerät wieder entfernen.
+Ein *Gerät* ist in Paxon ein Zugang zu einem Funkkanal oder zu einer Gegenstation im Netz: Soundkarte, TNC, Funkmodem, ein
+anderes Programm oder eine IP-Strecke. Jede Geräteart hat eine eigene Seite mit Voraussetzungen, geeigneter Hardware und
+Parametern.
 
-## Die zwei einfachsten Wege {#easy}
+## Übliche Konfigurationen {#easy}
 
-*Du hast ein Funkgerät und einen Digipeater in Reichweite.*
-:   Nimm die [Soundkarte als Modem](page:soundmodem). Mit einem Funkgerät, das eine eigene USB-Soundkarte hat, genügt
-    ein USB-Kabel; sonst brauchst du ein kleines Interface.
+*Transceiver ohne TNC*
+:   [Soundmodem](page:soundmodem). Bei Transceivern mit USB-Soundkarte genügt das USB-Kabel, sonst ist ein Interface mit
+    PTT-Steuerung nötig.
 
-*Du hast kein Funkgerät am Rechner, oder keinen Digipeater in Reichweite.*
-:   Nimm [AXUDP](page:axudp), die Verbindung übers Internet oder HAMNET. Dafür brauchst du einen Digipeater, dessen
-    Betreiber dich bei sich einträgt. Schreib ihm und nenne dein Rufzeichen.
+*Vorhandener TNC*
+:   [KISS](page:kiss), sofern der TNC es beherrscht. Layer 2 läuft dann in Paxon.
 
-## Ich habe … {#have}
+*Kein Digipeater in Funkreichweite*
+:   [AXUDP](page:axudp) über Internet oder HAMNET. Der Betreiber des Digipeaters muss die Strecke bei sich eintragen.
 
-Den Namen aus der rechten Spalte wählst du unter **Extras › Einstellungen › Geräte** nach einem Klick auf
-**Hinzufügen**.
+## Hardware und Geräteart {#have}
 
-| Was du hast | Gerät in Paxon |
+Die Geräteart wird unter **Extras › Einstellungen › Geräte** mit **Hinzufügen** gewählt.
+
+| Hardware oder Gegenstelle | Geräteart |
 |---|---|
-| Funkgerät mit Soundkarte oder Interface | `Soundmodem`, siehe [Soundkarte als Modem](page:soundmodem) |
-| TNC2, TNC3, NinoTNC, Mobilinkd und ähnliche | `KISS`, siehe [KISS-TNC](page:kiss) |
-| Kenwood TH-D72, TH-D74, TH-D75 oder TM-D710 | `KISS`, siehe [Kenwood](page:kiss#kenwood) |
-| Digipeater, der dich über das Internet oder HAMNET annimmt | `AXUDP`, siehe [AXUDP](page:axudp) |
-| Dire Wolf oder ein anderes Programm mit KISS über TCP | `Direwolf`, siehe [Direwolf](page:direwolf) |
-| ein Programm mit AGWPE-Schnittstelle | `AGWPE`, siehe [AGWPE](page:agwpe) |
-| TNC mit 6PACK | `6PACK`, siehe [6PACK](page:sixpack) |
-| TNC mit Hostmode, zum Beispiel PTC-II oder TNC2 mit »The Firmware« | `Hostmode`, siehe [Hostmode-TNC](page:hostmode) |
-| Funkgerät PR430 oder Quansheng UV-K5 V3 mit Paxon-Modem | `PR430`, siehe [PR430 und UV-K5 V3](page:pr430) |
+| Transceiver mit USB-Soundkarte oder Soundkarten-Interface | `Soundmodem`, siehe [Soundmodem](page:soundmodem) |
+| TNC2, TNC3, NinoTNC, Mobilinkd und andere TNCs mit KISS | `KISS`, siehe [KISS-TNC](page:kiss) |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, siehe [Kenwood](page:kiss#kenwood) |
+| Digipeater über Internet oder HAMNET | `AXUDP`, siehe [AXUDP](page:axudp) |
+| TNC2, TNC3 oder PTC-II mit WA8DED-Hostmode | `Hostmode`, siehe [Hostmode-TNC](page:hostmode) |
+| TNC mit 6PACK, einzeln oder im Ring | `6PACK`, siehe [6PACK](page:sixpack) |
 | USB-Modem AS296 oder AS607 von AATiS | `AATiS`, siehe [AATiS-Modems](page:aatis) |
+| PR430, Quansheng UV-K5 V3 mit Paxon-Modem | `PR430`, siehe [PR430 und UV-K5 V3](page:pr430) |
+| Dire Wolf und andere Programme mit KISS über TCP | `Direwolf`, siehe [Direwolf](page:direwolf) |
+| Programme mit AGWPE-Schnittstelle | `AGWPE`, siehe [AGWPE](page:agwpe) |
 | FlexNet32 unter Windows | `PC/FlexNet`, siehe [PC/FlexNet](page:flexnet) |
-| Gegenstation, die nur AXIP kann | `AXIP`, siehe [AXIP](page:axip) |
-| mehrere TNCs mit TRKISS in einem Ring | `SRP`, siehe [SRP-Ring](page:srp) |
+| Gegenstelle, die nur AXIP unterstützt | `AXIP`, siehe [AXIP](page:axip) |
+| TNC-Ring mit TRKISS | `SRP`, siehe [SRP-Ring](page:srp) |
 | TNC4e am Netzwerk | `IPKISS`, siehe [IPKISS](page:ipkiss) |
 
-Jede dieser Seiten nennt weitere geeignete Geräte.
-
-Hast du die Wahl zwischen KISS und Hostmode, nimm KISS: Dann rechnet Paxon selbst, und du siehst im Monitor alles.
+Beherrscht ein TNC sowohl KISS als auch Hostmode, ist KISS vorzuziehen: Nur dann stehen alle AX.25-Parameter, AX.25 2.2 und die
+vollständige Anzeige in Monitor und Link-Inspektor zur Verfügung.
 
 ## Mehrere Geräte {#several}
 
-Du kannst mehrere Geräte zugleich benutzen, etwa ein Funkgerät und zwei Verbindungen übers Internet. Paxon hört dann auf
-allen, und beim Verbinden wählst du unter **Kanäle**, worüber du rufst. Mehr dazu steht unter
-[Geräte verwalten](page:devices).
-
-## Weiter {#next}
-
-Richte dein Gerät nach seiner Seite ein. Wird der Punkt am Antennensymbol rechts in der Menüzeile grün, ist alles bereit
-für [die erste Verbindung](page:first-connection).
+Bis zu 32 Geräte laufen gleichzeitig. Der Funkkanal wird beim Verbindungsaufbau gewählt. Was sich mehrere Geräte teilen können,
+steht unter [Geräte verwalten](page:devices#several).

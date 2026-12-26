@@ -1,45 +1,43 @@
-7Plus turns a file into text, so that it can be kept as an ordinary message in a mailbox. Large files become several parts.
-It used to take a program of its own, Paxon does it itself.
+7Plus encodes binary files as text, so that they can be stored and forwarded as messages in mailboxes. Paxon contains encoder, decoder
+and error correction; no external program is needed.
 
 ## Receiving {#receive}
 
-Read the messages with the parts in the mailbox, fastest with the [check marks in the list](page:mailbox#mark). The order
-does not matter. You recognize parts by endings like `.p01`, `.p02`, and a file in one piece by `.7pl`.
+Read the messages with the parts in any order, best with the [marks in the list](page:mailbox#mark). Parts have the endings `.p01`,
+`.p02` and so on, a file in one piece `.7pl`.
 
-Paxon saves every part in your folder for received files and reports which are still missing. When the last one is there, it
-puts the file together and writes »7Plus file decoded« into the console. Then it deletes the parts.
+Paxon saves the parts in the receive folder and reports which are missing. With the last one it decodes the file, reports »7Plus file
+decoded« and deletes the parts.
 
-You can switch off both under **Tools › Settings › Files**: **Join the parts automatically** and
-**Delete the parts afterwards**.
+Both can be switched off under **Tools › Settings › Files**: **Join the parts automatically** and **Delete the parts afterwards**.
 
-## If something is damaged {#damaged}
+## Error correction {#damaged}
 
-Every line has a checksum. A single wrong character is repaired by Paxon itself. If lines are lost, it writes an *error
-report*, a small file ending in `.err`:
+Every line has a checksum. Paxon corrects single wrong characters itself. If lines are missing or cannot be corrected, it writes an
+*error report* (`.err`):
 
-1. Send the error report as a message to the one the file came from.
-2. They send a *correction file* ending in `.cor` that contains only the missing lines.
-3. Read it like the parts. Paxon fills in the lines and puts the file together.
+1. Send the error report as a message to the sender of the file.
+2. They create a *correction file* (`.cor`) with the missing lines from it.
+3. Read the correction file. Paxon fills in the lines and decodes the file.
 
-Do not delete the parts until then.
+Until then the parts have to stay in the receive folder.
 
 ## Sending {#send}
 
-1. Connect to the mailbox and choose **File › Send**.
-2. Choose the protocol **7Plus** and the file on the next page. It may have 8 MB at most.
-3. In the step after that, enter the command for a message under **Text before**, `s pictures@dl %n (%p/%q)`
-   perhaps, and `^Z` under **Text after**. Then every part becomes a message by itself. Both are among the **Templates**
-   too.
+1. On the channel of the mailbox, choose **File › Send** and the protocol **7Plus**.
+2. Choose the file, 8 MB at most.
+3. In the following step, enter the send command under **Text before**, `s pictures@dl %n (%p/%q)` for example, and the end of message
+   `^Z` under **Text after**. Every part then becomes a message of its own. Both are among the **Templates** too.
 4. Click **Finish**.
 
-The exact command for new messages is shown by `help` in the mailbox.
+The syntax of the send command depends on the mailbox software.
 
-## Somebody needs lines again {#correction}
+## Creating a correction file {#correction}
 
-If you get an error report about a file you have sent, Paxon makes the correction file by itself and asks whether to send it
-at once. For that the file must still be where you sent it from, unchanged.
+If you receive an error report on a file you have sent, Paxon creates the correction file and offers to send it. The original file has
+to be in the same place, unchanged.
 
 ::: tip
-Between two Paxon stations that are connected directly you do not need 7Plus. Didadit is faster and goes on after an
-interruption.
+On a direct connection between two terminals, Didadit is preferable: it transfers binary data, so with less overhead, and can resume
+transfers.
 :::

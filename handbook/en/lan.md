@@ -1,74 +1,64 @@
-If you use Paxon on one computer only, you do not need this page.
+This page describes remote operation in the local network. Devices and connections run on the *radio computer*, operated from a second
+computer, here the *laptop*. Paxon is installed on both, preferably in the same version.
 
-This is about two computers in the same network: the radio is connected to the *radio computer*. You sit at the *laptop*.
-Afterwards the window on the laptop shows the connections, consoles and stations of the radio computer, and what you type
-goes on the air there. Paxon has to be installed on both, best in the same version.
+## Setting up the radio computer {#radio-computer}
 
-## On the radio computer {#radio-computer}
-
-1. At the right end of the menu bar, click the name of the computer and choose **Reachable from other computers**.
+1. Click the computer name at the right of the menu bar and choose **Reachable from other computers**.
 2. On the page **Access**, choose **In the local network** and click **Apply**.
-3. Below it you now see at which address Paxon can be reached, in the picture `192.0.2.34`. Write it down.
+3. Note the address shown below, `192.0.2.34` in the picture.
 
 ![The dialog »Reachable from other computers« with a laptop allowed](scene:remote-access)
 
-Reachable does not mean allowed yet. Each computer needs an access of its own:
+Every computer that connects needs a key of its own:
 
 4. Click **Allow a computer**.
-5. Give the laptop a name, for example `laptop`, and click **Allow**.
-6. Paxon shows the *access line* of the laptop, as text and as a QR code. Click **Copy** and take the line to the laptop,
-   on a USB stick for example.
+5. Enter a name, `laptop` for example, and click **Allow**.
+6. Transfer the *access line* shown to the laptop with **Copy**.
 
 ![The access line for the laptop as a QR code and as text](scene:allow-computer)
 
 ::: warning
-The access line holds the key to your Paxon. Whoever has it and reaches your network can transmit under your callsign.
-Give it to this one computer only and delete the file afterwards.
+The access line contains the key. Whoever has it and reaches the network can transmit under your callsign. Transfer it in a secure way
+and delete copies afterwards.
 :::
 
-## On the laptop {#laptop}
+## Setting up the laptop {#laptop}
 
-1. At the right end of the menu bar, click the name of the computer and choose **Add another computer**.
-2. Paste the line under **Access line**. If you have just copied it, it is already taken in. Paxon takes it apart at once;
-   the field is empty again afterwards.
-3. Click **By hand** and enter the address of the radio computer under **Address**: `192.0.2.34`. Without a relay it is
-   not in the access line.
-4. Under **Short name** you can give the radio computer a name for the menu bar, for example `funkpc`.
+1. Click the computer name at the right of the menu bar and choose **Add another computer**.
+2. Paste the line under **Access line**; Paxon takes it from the clipboard by itself. The field is cleared once evaluated.
+3. Click **By hand** and enter the address of the radio computer under **Address**: `192.0.2.34`. Without a relay it is not part of the
+   access line.
+4. **Short name** sets the name in the menu bar, `funkpc` for example.
 5. Click **OK**.
 
 ![The dialog »Add another computer« with the address of the radio computer](scene:add-computer)
 
-Paxon tries the connection and switches to the radio computer. At the right end of the menu bar it now says `funkpc` with
-a globe instead of the screen, and the consoles show what went on there last. At the next start the laptop connects again
-by itself.
+Paxon switches to the radio computer. The menu bar shows `funkpc` with a globe, the consoles show the history there. At the next start the
+laptop connects again by itself.
 
-## Switching back and forth {#switch}
+## Switching between computers {#switch}
 
-A click on the name at the right end of the menu bar opens the list of the computers. The first entry is always the one
-you sit at. All connections stay when you switch.
+A click on the computer name opens the list; the first entry is your own computer. Existing radio connections stay up when you switch.
 
-Paxon has to run on the radio computer while you work from the laptop. If it is to go on without an open window, set that
-in the same dialog on the page **Running without a window**.
+Paxon must be running on the radio computer. Operation without an open window is set there on the page **Running without a window** of the
+same dialog.
 
-## Locking a computer out again {#block}
+## Revoking access {#block}
 
-On the radio computer, open **Reachable from other computers**, select the computer under **Allowed computers** and
-click **Block**. It is disconnected at once and does not get in again with its access line. If a laptop is lost, do this
-first.
+On the radio computer, select the entry under **Allowed computers** and click **Block**. The connection is ended at once and the key
+becomes invalid. If a computer is lost, do this without delay.
 
-## If it does not work {#trouble}
+## Troubleshooting {#trouble}
 
 »The other computer cannot be reached«
-:   Is Paxon running on the radio computer, and is the address right? Otherwise it is mostly its firewall: it has to let
-    TCP port 7040 through from the local network. On Windows, allow Paxon access in private networks; on Linux with
-    ufw, `sudo ufw allow 7040/tcp` helps.
+:   Check that Paxon is running on the radio computer and that the address is right. Its firewall has to admit TCP port 7040 from the
+    local network, on Linux with ufw through `sudo ufw allow 7040/tcp`, on Windows by allowing access in private networks.
 
 »The other computer does not know this key«
-:   The laptop is blocked there, or has been allowed anew under the same name since. Allow it once more and take the new
-    line.
+:   The access was blocked or granted anew under the same name. Allow the computer again and use the new access line.
 
-It worked yesterday
-:   The router has given the radio computer another address. Set the router so that it always gets the same one.
+The connection no longer works after some time
+:   The radio computer has received another address by DHCP. Set up a fixed assignment in the router.
 
-**OK** stays grey
-:   Something is still missing; the text above it says what.
+**OK** is grey
+:   The text above it names what is missing.

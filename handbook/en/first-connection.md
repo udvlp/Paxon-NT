@@ -1,82 +1,70 @@
-On this page you call a digipeater, read its greeting, give it a command and disconnect again. It takes five minutes. In
-the example you are `DL1ABC` and the digipeater is `DB0XYZ`; put in your own callsign and a digipeater you can hear.
+This page shows a complete sequence: connecting to a digipeater, a command, disconnecting. In the example, `DL1ABC` calls the
+digipeater `DB0XYZ`.
 
-## Before you start {#before}
+## Requirements {#before}
 
-Two things have to be set up:
+- a callsign of your own under **Tools › Settings › General**,
+- a working device under **Tools › Settings › Devices**.
 
-- your callsign under **Tools › Settings › General**,
-- a link to your radio or to the network under **Tools › Settings › Devices**.
+The antenna symbol at the right of the menu bar has a green dot when all devices are ready. With a red dot, the tooltip names the
+device concerned and the cause.
 
-The antenna symbol at the right end of the menu bar shows whether the device is ready. With a green dot you can start.
-If the dot is red, hold the mouse over it: the hint names the device and the reason.
+## Connecting {#connect}
 
-## Connect {#connect}
-
-1. In the bar below the input area, click a free channel, best the first one.
-2. Choose **Connection › Connect** or the button **Connect** on the toolbar.
-3. Enter the callsign under **Station**: `DB0XYZ`. Upper or lower case does not matter.
-4. Check that **Own callsign** shows yours.
-5. Under **Channels**, choose what you call on. With a single device it is already selected.
+1. Select a free channel in the channel bar.
+2. Choose **Connection › Connect** or **Connect** on the toolbar.
+3. Enter the callsign under **Station**: `DB0XYZ`.
+4. Choose callsign and SSID under **Own callsign**.
+5. Choose the radio channel under **Channels**.
 6. Click **OK**.
 
 ![The dialog »Connect« with the station DB0XYZ](scene:connect)
 
-At the left of the status bar it now says **Connecting...**. Your computer transmits, the digipeater answers, and the
-console shows:
+Paxon sends `SABM`, the status bar shows **Connecting...**. With the `UA` of the remote station the connection is up:
 
 ```
 DL1ABC: Connected to DB0XYZ
 ```
 
-The greeting of the digipeater usually follows at once. That is your first connection.
-
 ::: tip
-If you hear the digipeater only through another one, write the other one after it: `DB0XYZ DB0ABC` calls `DB0XYZ`
-through `DB0ABC`.
+Digipeaters for the path follow the destination: `DB0XYZ DB0ABC` calls `DB0XYZ` through `DB0ABC`, see
+[Station and path](page:connecting#path).
 :::
 
-## Give a command {#command}
+## Commands to the remote station {#command}
 
-At the end of its greeting the digipeater waits for you, often with a sign like `=>`.
-
-1. Click into the input area, the narrow field below the console.
-2. Type `h` and press `Enter`. Many digipeaters answer with their commands.
-3. Read the answer, then try `mh`: on many of them that is the list of the stations heard last.
+Input is sent with `Enter` from the input area below the console. The command set depends on the software of the remote station; on
+most digipeaters `h` gives an overview and `mh` the stations heard last.
 
 ![Connected with DB0XYZ, the command mh and its answer](scene:main-connected)
 
-What you send is red in the console, what the other station sends is blue. Which commands there are is up to the
-digipeater, not to Paxon.
+Sent text is red in the console, received text blue. The frames behind it, with acknowledgements and repeats, are in the
+[monitor](page:monitor).
 
-On the air an answer may take a while: everybody on the frequency shares the same channel. In the monitor at the bottom
-you can watch what is sent and heard.
+## Disconnecting {#disconnect}
 
-## Disconnect {#disconnect}
-
-Choose **Connection › Disconnect** or the button **Disconnect**. The console then says:
+**Connection › Disconnect** or **Disconnect** on the toolbar sends `DISC`. After the confirmation the console reports:
 
 ```
 DL1ABC: Disconnected from DB0XYZ
 ```
 
-Many digipeaters also have a command for it, mostly `q`. The text you have read stays in the console.
+Most digipeaters also disconnect on the command `q`. The text remains in the console.
 
-## Nothing happens? {#trouble}
+## Troubleshooting {#trouble}
 
-**Connecting...** stays for a long time, then the console says »Link failure«
-:   Nobody answered. Paxon has tried ten times. Check the frequency, the callsign and whether your radio goes to transmit at
-    all when you connect.
+»Link failure« after a long **Connecting...**
+:   No `SABM` was answered; ten tries are preset. Check frequency, shift, data rate, callsign with SSID, and the PTT.
 
-The transmitter comes on, but nobody answers
-:   Mostly the audio is too loud or too quiet, or the transmitter needs longer to come up. Look at the monitor to see
-    whether you hear the digipeater: if there is never a blue line, reception is the problem.
+The transmitter is keyed, but there is no answer
+:   Check in the monitor whether you decode the remote station at all. If so, the cause is mostly the transmitted signal:
+    overdeviation, too little deviation or too short a TXDELAY.
 
-The console says »Busy«
-:   The digipeater has heard you and refused. It takes no connection at the moment; try again later.
+»Busy«
+:   The remote station refused the `SABM` with `DM`, because no channel is free or the SSID is not served, for example.
 
-There is nothing to choose under **Channels**
-:   No device is ready. Click the antenna symbol at the right end of the menu bar, it opens the page **Devices**.
+No radio channel under **Channels**
+:   No device is ready. A click on the antenna symbol opens the page **Devices**.
 
 **Set UI destination** opens instead of **Connect**
-:   The monitor is selected. Click a free channel first.
+:   The monitor is selected in the channel bar. Switch to a free channel.

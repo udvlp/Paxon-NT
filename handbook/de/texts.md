@@ -1,33 +1,34 @@
-Einige Texte schickt Paxon von sich aus, etwa die Begrüßung. Andere sendest du mit einem Tastendruck. Alle stehen unter
-**Extras › Einstellungen › Texte**: Wähl oben den Text, schreib ihn darunter.
+Unter **Extras › Einstellungen › Texte** stehen die Texte, die Paxon automatisch, auf Fernsteuerbefehle oder auf Tastendruck
+sendet.
 
-## Welche es gibt {#which}
+## Übersicht {#which}
 
-| Text | Wann er hinausgeht |
+| Text | Gesendet |
 |---|---|
-| **Begrüßung** | wenn dich jemand anruft |
-| **Begrüßung (abwesend)** | stattdessen, während Paxon ohne Fenster im Hintergrund läuft |
-| **Abschied (//Q)** | wenn die andere Station `//quit` schreibt |
-| **Info über die Station (//I)** | auf `//info`: Ort, Funkgerät, Antenne, was dich interessiert |
+| **Begrüßung** | nach einem ankommenden Verbindungsaufbau |
+| **Begrüßung (abwesend)** | an deren Stelle, während Paxon ohne Fenster im Hintergrund läuft |
+| **Abschied (//Q)** | auf `//quit` |
+| **Info über die Station (//I)** | auf `//info`: üblich sind Standort, Gerät und Antenne |
 | **Neuigkeiten (//NE)** | auf `//news` |
-| »Textbaustein 1« bis »Textbaustein 10« | auf einen [Tastendruck](page:reading-writing#macros) |
+| »Textbaustein 1« bis »Textbaustein 10« | auf [Tastendruck](page:reading-writing#macros) |
 
-Ist ein Text leer, geht nichts hinaus; auf `//info` und `//news` antwortet Paxon dann, dass es nichts gibt.
+Leere Texte werden nicht gesendet; auf `//info` und `//news` folgt dann ein entsprechender Hinweis.
 
-## Was Paxon einsetzt {#placeholders}
+## Platzhalter {#placeholders}
 
-`%n` wird zum Namen der Gegenstation, wenn er in der [Stationsdatenbank](page:stations) steht, sonst zu ihrem Rufzeichen. Ein
-echtes Prozentzeichen schreibst du als `%%`.
+`%n` steht für den Namen der Gegenstation aus der [Stationsdatenbank](page:stations), ersatzweise für ihr Rufzeichen, `%%` für ein
+Prozentzeichen.
 
-## Andere Texte für einzelne Stationen {#per-station}
+## Texte je Station {#per-station}
 
-1. Wähle **Extras › Stationen** und links die Station.
-2. Wähle auf der Seite **Texte** den Text und schreib den besonderen.
-3. **Vorher Standardtext senden** bestimmt, ob der allgemeine davor kommt oder ganz ersetzt wird.
+1. Wähle unter **Extras › Stationen** die Station und die Seite **Texte**.
+2. Wähle den Text und gib die abweichende Fassung ein.
+3. **Vorher Standardtext senden** bestimmt, ob der allgemeine Text vorangeht oder ersetzt wird.
 
 ## Umlaute und Länge {#style}
 
-Umlaute kommen bei den meisten Stationen richtig an. Schreibst du für ältere Geräte, nimm lieber `ae`, `oe` und `ue`.
+Texte gehen ohne andere Einstellung in Windows-1252 hinaus. Terminals mit einem anderen Zeichensatz zeigen Umlaute falsch an; für
+sie sind `ae`, `oe` und `ue` die sichere Wahl.
 
-Über Funk mit 1200 Bit/s braucht eine volle Bildschirmseite gut zehn Sekunden, an schlechten Tagen eine Minute. Zwei Zeilen
-Begrüßung sind freundlicher als zwanzig.
+Eine Bildschirmseite mit 2000 Zeichen belegt den Kanal bei 1200 Bit/s rund 15 Sekunden, ohne Quittungen und Wiederholungen.
+Halte automatisch gesendete Texte entsprechend kurz.

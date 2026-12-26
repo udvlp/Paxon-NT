@@ -1,42 +1,36 @@
-Wer ist gerade da? Paxon führt Buch über jede Station, die es hört, und kann dir fremde Verbindungen so zeigen, als säßest
-du daneben.
+Paxon führt eine Liste aller gehörten Stationen und rekonstruiert aus den Frames auf dem Kanal den Text fremder Verbindungen.
 
-## Die Liste der gehörten Stationen {#heard}
+## Gehörte Stationen {#heard}
 
-`F12` zeigt sie unter dem Monitor, die zuletzt gehörte oben:
+`F12` zeigt die Liste unter dem Monitor, die zuletzt gehörte Station zuerst:
 
 ![Die Liste der gehörten Stationen](scene:heard)
 
 | Spalte | Bedeutung |
 |---|---|
-| **Zuletzt gehört** | die Uhrzeit, bei älteren mit dem Tag |
-| **Kanal** | auf welchem Funkkanal |
-| **Weg** | **direkt**, oder über welche Digipeater das Paket kam |
-| **Frames** | wie viele Pakete es bisher waren |
-| **Signal** | Pegel und Güte, wo das Gerät sie misst, zum Beispiel die Soundkarte |
+| **Zuletzt gehört** | Uhrzeit, bei älteren Einträgen mit Datum |
+| **Kanal** | Funkkanal |
+| **Weg** | **direkt** oder die durchlaufenen Digipeater |
+| **Frames** | Zahl der empfangenen Frames |
+| **Signal** | NF-Pegel und Güte des letzten Frames, beim Soundmodem |
 
-Ein Doppelklick auf eine Station öffnet **Verbinden** mit ihrem Rufzeichen, dem Weg in umgekehrter Reihenfolge und dem
-richtigen Funkkanal. **OK** genügt, und die Verbindung kommt auf den nächsten freien Kanal.
+Ein Doppelklick öffnet **Verbinden** mit Rufzeichen, umgekehrtem Digipeaterpfad und Funkkanal. Die Verbindung belegt den nächsten
+freien Kanal.
 
-»Direkt« heißt: Du hörst sie selbst. Ob sie auch dich hört, zeigt erst der Versuch.
+**direkt** besagt nur, dass du die Station ohne Digipeater empfängst; der umgekehrte Weg kann schlechter sein.
 
-## Eine Verbindung mitlesen {#follow}
+## Verbindungen mitlesen {#follow}
 
-Der Monitor zeigt die Pakete aller Stationen durcheinander und jede Wiederholung einzeln. Übersichtlicher ist
-**Ansicht › Verbindung mitlesen**:
+**Ansicht › Verbindung mitlesen** setzt den Text beider Richtungen in der richtigen Reihenfolge zusammen und entfernt
+Wiederholungen:
 
 ![DL2ABC-7 liest in der Mailbox DB0ABC](scene:follow)
 
-1. Öffne das Fenster. Es zeigt gleich die jüngste Verbindung, auch das, was davor schon zu hören war.
-2. Wähle oben unter **Verbindung** eine andere, wenn du willst.
+Das Fenster zeigt zunächst die jüngste Verbindung, einschließlich der bereits empfangenen Frames; andere stehen unter
+**Verbindung** zur Wahl. Nicht empfangene Frames sind mit »hier fehlen Frames« gekennzeichnet.
 
-Paxon setzt den Text der beiden Seiten in der richtigen Reihenfolge zusammen und lässt Wiederholungen weg. Hast du ein Paket
-nicht gehört, steht dort »hier fehlen Frames«.
-
-Aus dem Monitor kommst du auch direkt dorthin: Klicke mit der rechten Maustaste auf ein Paket und wähl
-**Verbindung mitlesen**.
+Aus dem Monitor öffnet **Verbindung mitlesen** im Kontextmenü eines Frames das Fenster für dessen Verbindung.
 
 ::: tip
-Packet Radio ist offen, mitlesen darf jeder Funker. Das gilt auch für deine eigenen Verbindungen; schreib nichts, was nicht
-alle lesen dürfen.
+AX.25 überträgt unverschlüsselt. Auch deine Verbindungen kann jede Station in Reichweite auf diese Weise mitlesen.
 :::

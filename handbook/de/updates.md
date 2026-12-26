@@ -1,37 +1,33 @@
-Paxon sagt dir, wenn es eine neue Version gibt, und installiert sie auf Wunsch gleich. Deine Einstellungen, Stationen und Texte
-bleiben dabei, wie sie sind.
+Paxon kann bei GitHub nach neuen Versionen suchen und sie installieren. Einstellungen und Daten bleiben dabei erhalten.
 
-## Von selbst nachsehen lassen {#automatic}
+## Automatische Suche {#automatic}
 
-Beim ersten Start fragt Paxon, ob es bei jedem Start und dann stündlich nachsehen darf. Ändern kannst du das unter
-**Extras › Einstellungen › Erweitert** mit **Regelmäßig nachsehen, ob es eine neue Version von Paxon gibt**.
+Nach Zustimmung beim ersten Start fragt Paxon bei jedem Start und danach stündlich nach. Die Einstellung heißt
+**Regelmäßig nachsehen, ob es eine neue Version von Paxon gibt** und steht unter **Extras › Einstellungen › Erweitert**.
 
-Paxon fragt dazu bei GitHub nach, wo die Versionen liegen. GitHub erfährt deine IP-Adresse und deine Version von Paxon, sonst
-nichts.
+Übertragen werden dabei nur IP-Adresse und Programmversion.
 
-## Jetzt nachsehen {#now}
+## Suche von Hand {#now}
 
 1. Wähle **Info › Nach Updates suchen**.
-2. Gibt es etwas Neues, klicke auf **Ja**.
-3. Paxon lädt die neue Version, beendet sich, installiert sie und startet wieder. Verbindungen werden dabei getrennt.
+2. Bestätige die Installation einer gefundenen Version mit **Ja**.
+3. Paxon lädt sie, prüft die Prüfsumme, installiert sie und startet neu. Bestehende Verbindungen werden getrennt.
 
-Je nach Paket geht der letzte Schritt etwas anders:
-
-| Installiert mit | Was geschieht |
+| Paket | Installation |
 |---|---|
-| Windows-Installationsprogramm, macOS, AppImage | Paxon macht alles selbst |
-| Linux-Pakete | dein System fragt nach deinem Passwort |
-| ZIP oder tar.gz | die Seite zum Herunterladen öffnet sich, auspacken musst du selbst |
+| Windows-Installationsprogramm, macOS, AppImage | durch Paxon |
+| Linux-Pakete | durch Paxon, nach Eingabe des Administratorpassworts |
+| ZIP, `tar.gz` | von Hand; Paxon öffnet die Download-Seite |
 
-## Was ist neu? {#whats-new}
+## Änderungen {#whats-new}
 
-Alle Änderungen stehen auf der Seite der
-[Versionen](https://github.com/udvlp/Paxon-NT/blob/main/CHANGELOG.de.md). Welche du hast, zeigt **Info › Über**.
+Alle Änderungen stehen im [Änderungsprotokoll](https://github.com/udvlp/Paxon-NT/blob/main/CHANGELOG.de.md). Die installierte
+Version zeigt **Info › Über**.
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »Die Suche nach einer neuen Version ist fehlgeschlagen«
-:   Meist fehlt gerade das Internet, oder eine Firewall lässt Paxon nicht hinaus. Paxon versucht es später wieder.
+:   Keine Verbindung zu GitHub, etwa wegen fehlenden Internetzugangs oder einer Firewall. Paxon wiederholt die Suche.
 
 »Paxon NT … konnte nicht heruntergeladen werden«
-:   Versuch es noch einmal, oder lade das Paket von Hand herunter und [installiere](page:install) es darüber.
+:   Lade das Paket von Hand und [installiere](page:install) es über die vorhandene Version.

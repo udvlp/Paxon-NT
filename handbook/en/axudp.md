@@ -1,81 +1,75 @@
-With AXUDP the packets travel through the Internet instead of over the air, or through HAMNET, the network of the radio
-amateurs. You need no radio, only a digipeater or a friend who enters you at their end.
+AXUDP carries AX.25 frames in UDP datagrams over the Internet or HAMNET. Every device forms a link to one remote station, usually a
+digipeater.
 
 ## Suitable remote stations {#hardware}
 
-Most programs for digipeaters can do AXUDP, and some for radio amateurs at home:
-
-| Program of the remote station | Note |
+| Software of the remote station | Note |
 |---|---|
 | (X)NET | tried with 1.39 |
-| LinBPQ and BPQ32 | tried; the operator enters you in its list `MAP` |
-| FlexNet32 | tried, with its driver for AXUDP |
+| LinBPQ and BPQ32 | tried; entered by the operator with `MAP` |
+| FlexNet32 | tried, with the AXUDP driver |
 | `ax25ipd` on Linux | |
-| Paxon NT and Paxon 3 | two friends directly with each other, without a digipeater |
+| Paxon NT and Paxon 3 | direct link between two terminals |
 
-## What you need {#needs}
+## Requirements {#needs}
 
-Write to the operator of the digipeater and exchange:
+The operator of the remote station has to enter the link there. To be exchanged:
 
-| You get from them | They get from you |
+| From the remote station | From you |
 |---|---|
-| the address, `axudp.example.org` for example | your callsign |
-| the UDP port, often 10093 | your UDP port, if they ask for it |
-| | your address, if it is a fixed one |
+| address, for example `axudp.example.org` | callsign with SSID |
+| UDP port, usually 10093 | UDP port, if requested |
+| | fixed address or dynamic DNS name, if requested |
 
-If you have no fixed address at home, a provider of dynamic names (DynDNS) helps. Many digipeaters do without; ask the
-operator.
+Many digipeaters learn the source address themselves; your own address is then not needed.
 
-## Setting it up in Paxon {#setup}
+## Setting up {#setup}
 
 1. Choose **Tools › Settings › Devices**, click **Add** and choose `AXUDP`.
-2. Under **Remote station (address or name)**, enter the address, and its port beside it.
-3. Leave the local port at 10093 unless something else is agreed.
-4. Give the device a name, best the callsign of the digipeater. It is in the dialog **Connect** later.
+2. Under **Remote station (address or name)**, enter address and port.
+3. The local port stays at 10093 unless agreed otherwise.
+4. As the name, enter the callsign of the digipeater; it appears in the dialog **Connect**.
 5. Click **OK** and then **Apply**.
 
 ![The properties of an AXUDP device](scene:axudp)
 
-Now call the digipeater as described under [The first connection](page:first-connection).
-
 ## Router and firewall {#router}
 
-Paxon sends a short sign to the remote station every 25 seconds. That keeps the way through your router open, and mostly you
-need not do anything else.
+Paxon sends an empty datagram every 25 seconds to keep the NAT mapping in the router alive. For outgoing connections that is usually
+sufficient.
 
 ![Two computers behind routers, and which address belongs where](drawing:axudp)
 
-If the remote station is to reach you even when your router has forgotten the way, set up a *port forwarding* there: UDP port
-10093 to your computer. If the firewall of your computer asks whether Paxon may accept connections, allow it.
+If the remote station is to reach you at any time, the router needs a port forwarding of UDP 10093 to the computer, and the computer's
+firewall has to let it in.
 
 ## Several remote stations {#several}
 
-Add a device for each one. All may use the same local port; Paxon tells them apart by the address a packet comes from.
+Every remote station gets a device of its own. All can use the same local port; they are told apart by the source address.
 
 ## Settings {#settings}
 
 | Setting | Meaning |
 |---|---|
-| **UDP port of the remote station** | where Paxon sends to |
-| **Local UDP port** | where Paxon receives; the remote station enters this one |
-| **Keepalive interval in seconds (0 = off)** | how often Paxon keeps the way through the router open |
+| **UDP port of the remote station** | destination port |
+| **Local UDP port** | receiving port, to be entered as the destination port at the remote station |
+| **Keepalive interval in seconds (0 = off)** | interval of the empty datagrams that keep the NAT mapping alive |
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
-»Ready«, but nobody answers
-:   Here »Ready« only means that Paxon can send. Look at the monitor: if there are only red lines, the remote station has not
-    entered you, or with an old address or the wrong port.
+**Ready**, but no answer
+:   The status only says that the socket is open. If the monitor shows sent frames only, the entry at the remote station is missing, or
+    address and port are wrong there.
 
 »Address … not found«
-:   The name is misspelt, or there is no Internet at the moment.
+:   The name cannot be resolved: check spelling and network access.
 
 »another device already has the remote station …«
-:   Two devices have the same address and the same local port. Remove one.
+:   Two devices have the same remote station and the same local port.
 
 »Datagrams dropped for a wrong checksum (FCS)«
-:   Something arrives at your port that is not AXUDP. Now and then that is harmless.
+:   Data that is not AXUDP arrives at the port. Occasionally that is harmless.
 
 ::: warning
-AXUDP checks no password. Paxon only takes packets from the address entered, but addresses can be faked. Only enter remote
-stations you know.
+AXUDP has no authentication. Paxon accepts datagrams from the address entered only, but source addresses can be forged.
 :::

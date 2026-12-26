@@ -1,62 +1,57 @@
-The window of Paxon has eight areas. The picture shows them during a connection with the digipeater `DB0XYZ`; the numbers
-belong to the list below it.
+The main window during a connection with `DB0XYZ`:
 
 ![The main window during a connection with DB0XYZ](scene:main-connected#marks)
 
-1. *Menu bar*: everything Paxon can do.
-2. *Your computer and your devices*: at the right the name of the computer Paxon works on, next to it the antenna with
-   the state of your devices.
-3. *Toolbar*: the commands used most, as buttons.
-4. *Console*: what the other station writes, and what you have written to it.
-5. *Input area*: this is where you write.
-6. *Channel bar*: your connections, one on each channel.
-7. *Monitor*: everything sent and heard on your devices.
-8. *Status bar*: how the selected connection is doing.
+1. *Menu bar*
+2. *Computer and devices*: the computer Paxon works on, next to it the antenna symbol with the state of the devices
+3. *Toolbar*
+4. *Console* of the selected channel
+5. *Input area*
+6. *Channel bar*
+7. *Monitor*: sent and received frames of all radio channels
+8. *Status bar*: state of the selected connection
 
-The borders between console, input area and monitor can be moved with the mouse.
+The division between console, input area and monitor can be changed with the mouse.
 
 ## Console {#console}
 
-Each channel has a console of its own. The colours tell whose text it is:
+Every channel has a console of its own.
 
 | Colour | Meaning |
 |---|---|
-| Blue | text of the other station |
-| Red | your text |
-| Black | messages like »Connected to DB0XYZ« |
+| Blue | received text |
+| Red | sent text |
+| Black | status messages like »Connected to DB0XYZ« |
 
-The green dot at the edge marks the beginning of a connection. Use the scroll bar or the mouse wheel to read back. If the
-font is too small, `Ctrl` and `+` makes it larger, `Ctrl` and `-` smaller, and `Ctrl` and `0` sets it back.
+A green dot at the edge marks the beginning of a connection. `Ctrl` and `+` or `-` change the font size, `Ctrl` and `0` resets it.
 
 ## Input area {#input}
 
-`Enter` sends the line the cursor is in. What has been sent stays there: move the cursor back and press `Enter` again, and
-the line goes out once more. `Ctrl` and `Enter` adds a new line without sending; that way you write a text ahead.
+`Enter` sends the line the cursor is in. Sent lines stay and can be sent again with `Enter`. `Ctrl` and `Enter` inserts a line without
+sending.
 
-## Channels {#channels}
+## Channel bar {#channels}
 
-A channel is a place for one connection. You can have several at the same time and switch between them with a click or
-with the keys `F1` to `F10`. The symbol in front of the callsign shows the state:
+Every channel holds one connection. Switch with the mouse or with `F1` to `F10`. The symbol shows the state:
 
-- a grey sheet: the channel is free,
-- a white sheet: connected, everything read,
-- a yellow sheet: something has come in here that you have not seen yet.
+- grey sheet: free,
+- white sheet: connected, no unread text,
+- yellow sheet: unread text.
 
-You set the number of channels under **Tools › Settings › General**.
+The number of channels is under **Tools › Settings › General**.
 
 ## Monitor {#monitor}
 
-The monitor shows every packet, those of other stations too: sent ones red, heard ones blue, their content green. A line
-like
+The monitor shows sent frames in red, received ones in blue and their content in green:
 
 ```
 [000: DB0XYZ > DL1ABC I23+]
 ```
 
-means: on the first device (`000`), `DB0XYZ` sends `DL1ABC` a packet with text (`I`). To begin with, it is enough to look
-at the callsigns. If there are no blue lines at all, you hear nobody.
+Here `DB0XYZ` sends `DL1ABC` an I frame with N(R) = 2, N(S) = 3 and the poll bit set on the first radio channel. The complete notation
+is under [Monitor](page:monitor#line).
 
-`F12` or a click on **Monitor** in the channel bar shows the monitor in full size, with the list of the stations heard.
+`F12` or **Monitor** in the channel bar shows it in full size, together with the stations heard.
 
 ## Status bar {#status}
 
@@ -64,27 +59,25 @@ From left to right:
 
 | Field | Meaning |
 |---|---|
-| **Connected** | the state of the channel, else **Disconnected**, **Connecting...** or **Disconnecting...** |
-| empty | the file being sent, received or logged |
-| `DL1ABC` | your callsign on this channel |
-| `DB0XYZ` | the other station |
-| **Node** | what kind of station it is, once Paxon has recognised it |
-| `T0` | how often the last packet was repeated |
-| `U0` | how many packets are not acknowledged yet |
-| `F3` | how long Paxon waits for an acknowledgement, in seconds |
-| `M7` | how many packets may be under way without one |
-| empty | special states of the connection, for example `busy` |
+| **Connected** | state of the channel, else **Disconnected**, **Connecting...** or **Disconnecting...** |
+| empty | running transfer or log |
+| `DL1ABC` | own callsign on this channel |
+| `DB0XYZ` | remote station |
+| **Node** | type of station recognised |
+| `T0` | consecutive tries without an answer |
+| `U0` | unacknowledged frames |
+| `F3` | T1 (FRACK) in seconds |
+| `M7` | maxframe |
+| empty | states like `busy`, `rbusy`, `reject` or `polling` |
 
-If `T` and `U` rise and do not fall again, the radio path is poor. With `T0` and `U0`, everything has arrived.
+If `T` rises while `U` does not fall, the acknowledgements of the remote station are missing. The course over time is in the
+[link inspector](page:ax25#inspector).
 
-## At the right of the menu bar {#computer}
+## Computer and devices {#computer}
 
-This is where the name of your computer stands, with »local« after it. As long as you use Paxon on this computer only,
-that is all you need to know about it.
-
-The antenna next to it has a green dot when all devices are ready, and a red one when one of them is not. A click on it
-opens your devices.
+The name at the right of the menu bar is the computer Paxon works on; »local« stands for your own. The antenna symbol has a green dot
+when all devices are ready, otherwise a red one. A click opens the list of devices.
 
 ::: more
-Working from the laptop with the Paxon next to the radio: [In the local network](page:lan).
+Operating from another computer: [In the local network](page:lan).
 :::

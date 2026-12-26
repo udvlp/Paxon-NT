@@ -1,80 +1,75 @@
-Ein *Gerät* ist ein Weg nach draußen: Soundkarte, TNC oder eine Verbindung übers Netz. Hier steht, was für alle gilt. Welches zu
-dir passt, sagt dir [Welches Gerät brauche ich?](page:choose-device)
+Ein *Gerät* bindet einen Funkkanal oder eine Gegenstation im Netz an. Diese Seite beschreibt, was für alle Gerätearten gilt; die
+Wahl der Geräteart steht unter [Geräteauswahl](page:choose-device).
 
 ![Die Geräteliste: zwei Geräte sind bereit, eins hat einen Fehler](scene:devices)
 
-## Ein Gerät hinzufügen {#add}
+## Geräte anlegen {#add}
 
 1. Wähle **Extras › Einstellungen › Geräte** und klicke auf **Hinzufügen**.
-2. Wähle die Art des Geräts und bestätige. Seine Eigenschaften öffnen sich.
-3. Trag ein, was auf seiner Seite im Handbuch steht, und klicke auf **OK**.
-4. Klicke auf **Übernehmen**. Jetzt erst öffnet Paxon das Gerät, und in der Spalte **Status** steht das Ergebnis.
+2. Wähle die Geräteart.
+3. Stell die Eigenschaften ein und bestätige mit **OK**.
+4. Klicke auf **Übernehmen**. Erst jetzt öffnet Paxon das Gerät; das Ergebnis steht in der Spalte **Status**.
 
-**Eigenschaften** oder ein Doppelklick öffnet die Angaben wieder. Nimmst du das Häkchen vor einem Gerät weg, bleibt es
-eingetragen, ist aber aus.
+**Eigenschaften** öffnet die Einstellungen erneut. Ohne Häkchen bleibt ein Gerät eingetragen, ist aber abgeschaltet.
 
-## Der Status {#status}
+## Status {#status}
 
 | Status | Bedeutung |
 |---|---|
-| **Bereit** | alles in Ordnung |
-| **Fehler** | dahinter steht der Grund, siehe [Wenn etwas nicht geht](page:help#devices) |
-| **Deaktiviert** | das Häkchen fehlt |
-| **Inaktiv** | neu eingetragen, aber noch nicht mit **Übernehmen** geöffnet |
+| **Bereit** | Gerät geöffnet |
+| **Fehler** | mit Angabe der Ursache, siehe [Fehlersuche](page:help#devices) |
+| **Deaktiviert** | Häkchen nicht gesetzt |
+| **Inaktiv** | neu eingetragen, noch nicht mit **Übernehmen** geöffnet |
 
-Dasselbe in Kurzform zeigt das Antennensymbol rechts in der Menüzeile: ein grüner Punkt, wenn alle bereit sind. Ein Klick
-darauf führt hierher.
+Das Antennensymbol rechts in der Menüzeile fasst den Zustand zusammen und öffnet diese Seite.
 
-»Bereit« heißt, dass Paxon das Gerät öffnen konnte. Ob dich jemand hört, zeigt erst der [Monitor](page:monitor).
+**Bereit** bezieht sich auf die Schnittstelle zum Gerät, nicht auf die Funkstrecke. Bei KISS und AXUDP bemerkt Paxon einen
+stummen Partner nicht, da beide Protokolle keine Rückmeldung vorsehen.
 
 ## Reihenfolge {#order}
 
-Mit den Pfeilknöpfen unter der Liste verschiebst du ein Gerät. In dieser Reihenfolge stehen die Geräte im Dialog
-**Verbinden**, und im Monitor beginnt jede Zeile mit der Nummer des Geräts: `0` ist das erste.
+Die Pfeilknöpfe unter der Liste ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im
+Monitor, beginnend mit `0`.
 
 ## Mehrere Geräte {#several}
 
-Bis zu 32 Geräte laufen zugleich. Einige dürfen sich sogar etwas teilen:
+Möglich sind bis zu 32 Geräte. Gemeinsam nutzen können
 
-- mehrere AXUDP-Geräte denselben UDP-Port, jedes für eine andere Gegenstation,
-- mehrere KISS-Geräte dieselbe serielle Schnittstelle, jedes mit eigenem **KISS-Port**,
-- mehrere Soundmodems dieselbe Soundkarte, etwa links und rechts ein Funkgerät.
+- mehrere AXUDP-Geräte einen lokalen UDP-Port, bei verschiedenen Gegenstationen,
+- mehrere KISS-Geräte eine serielle Schnittstelle, mit verschiedenem **KISS-Port**,
+- mehrere Soundmodems eine Soundkarte, etwa zwei Funkgeräte am linken und rechten Kanal oder 1200 und 9600 Bit/s an einem.
 
-Zwei Programme können eine serielle Schnittstelle dagegen nicht zugleich benutzen. Beende das andere vorher.
+Andere Programme können eine von Paxon geöffnete serielle Schnittstelle nicht gleichzeitig benutzen. Für sie stellt Paxon einen
+[KISS- und einen AGWPE-Server](page:other-programs) bereit.
 
-## Wie heißt meine serielle Schnittstelle? {#serial-ports}
+## Serielle Schnittstellen {#serial-ports}
 
-Paxon bietet die vorhandenen in der Liste an. Steck den Adapter einmal ab und wieder an: Der Name, der verschwindet und
-wiederkommt, ist es.
+Die Eigenschaften listen die vorhandenen Schnittstellen auf. Einen USB-Adapter findest du, indem du die Liste vor und nach dem
+Anstecken vergleichst.
 
 | System | Beispiel |
 |---|---|
 | Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
-| Windows | `COM3` |
 | macOS | `/dev/cu.usbserial-1420` |
+| Windows | `COM3` |
 
-Unter Linux darf ein normaler Benutzer sie oft nicht öffnen. Dieser Befehl erlaubt es unter Debian, Ubuntu und Fedora; melde
-dich danach neu an:
+Unter Linux muss der Benutzer in der Gruppe `dialout` sein (Arch Linux: `uucp`). Die Änderung gilt ab der nächsten Anmeldung:
 
 ```
 sudo usermod -aG dialout $USER
 ```
 
-Unter Arch Linux heißt die Gruppe `uucp`.
+## AX.25-Parameter {#ax25}
 
-## Die Seite »AX.25« {#ax25}
-
-Fast jedes Gerät hat eine zweite Seite **AX.25** mit Zeiten und Zählern. Die Vorgaben taugen für Funk und
-Internet. Was jeder Wert bewirkt und wann eine Änderung hilft, steht unter [AX.25 und Link-Inspektor](page:ax25).
+Bei Geräten, deren Layer 2 in Paxon läuft, enthalten die Eigenschaften die Seite **AX.25**. Die Parameter und ihre Wirkung
+beschreibt [AX.25 und Link-Inspektor](page:ax25).
 
 ## Kalibrieren {#calibrate}
 
-Manche TNCs senden auf Wunsch ein Testsignal, mit dem du den Hub am Funkgerät einstellst. Wähl das Gerät und klicke auf
-**Kalibrieren**. Nach einer Minute hört es von selbst auf, mit **Stoppen** früher.
+**Kalibrieren** sendet eine Minute lang oder bis **Stoppen** ein Testsignal zum Einstellen des Hubs. Verfügbar ist es bei
+[6PACK](page:sixpack#calibrate), SRP und PR430, wenn das Gerät läuft. Beim Soundmodem ist das
+[Testsignal](page:soundmodem#test-signals) wählbar.
 
-Der Knopf ist grau, wenn das gewählte Gerät nicht läuft oder das nicht kann. Es geht mit
-[6PACK](page:sixpack#calibrate), SRP und dem PR430. Beim Soundmodem wählst du nach dem Klick das [Testsignal](page:soundmodem#test-signals).
+## Geräte entfernen {#remove}
 
-## Entfernen {#remove}
-
-Wähl das Gerät und klicke auf **Entfernen**. Verbindungen darüber enden mit **Übernehmen**.
+**Entfernen** löscht das gewählte Gerät. Verbindungen darüber enden mit **Übernehmen**.

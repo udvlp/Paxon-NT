@@ -1,47 +1,41 @@
-Paxon keeps a database of the stations you deal with. It holds their names, what they are, and what should be different
-for them than for the others.
+For every remote station the station database holds name, type and notes, and settings that differ from the general ones.
 
 ![The station database with the entry DB0XYZ](scene:stations)
 
-## Entering a station {#add}
+## Creating entries {#add}
 
-1. Choose **Tools › Stations** or the button **Stations** on the toolbar.
-2. Below the list, click **Add** and enter the callsign.
-3. Fill in on the right what you need. All of it is optional and applies at once.
+1. Choose **Tools › Stations** or **Stations** on the toolbar.
+2. Click **Add** and enter the callsign.
+3. Fill in the details on the right; they apply at once.
 
-The callsign without SSID stands for all SSIDs of the station. If `DL2ABC-7` has an entry of its own, only that one goes
-for this SSID.
+An entry without SSID applies to all SSIDs of the callsign unless an SSID has an entry of its own.
 
 ## Name, type, notes {#general}
 
 **Name**
-:   It replaces `%n` in your [greeting](page:incoming#greeting) and is in the hint when you hold the mouse on the callsign
-    in the console. Callers can enter it themselves with `//name`.
+:   Replaces `%n` in [texts](page:texts#placeholders) and appears in the tooltip of the callsign in the console. The remote station can
+    enter it itself with `//name`.
 
 **Type**
-:   What kind of station it is: **Terminal**, **BBS**, **Node**, **Convers** or **Cluster**. With **Automatic** Paxon
-    recognizes it by the first lines. It decides whether [remote commands](page:remote-commands) are carried out and
-    whether files are [received by themselves](page:receive-files). If Paxon gets it wrong, set the type here.
+:   **Terminal**, **BBS**, **Node**, **Convers** or **Cluster**. With **Automatic**, Paxon derives it from the first lines. The type
+    decides whether [remote commands](page:remote-commands) are carried out and files
+    [received automatically](page:receive-files#automatic). If the detection is wrong, set it here.
 
 **Notes**
-:   What you want to remember: frequency, operator, useful commands.
+:   Free text, such as frequency, operator and commands.
 
 **Firewall**
-:   Whether this station may call you, see [Being called](page:incoming#per-station).
+:   What happens to connections from this station, see [Incoming connections](page:incoming#per-station).
 
-## Texts, sounds and rights of its own {#own}
+## Differing settings {#own}
 
-You know the other pages from the settings. Here they go for this one station only:
+The other pages correspond to those of the general settings, but apply to this station only:
 
-- **Passwords**: logins that Paxon answers for you, see [Passwords](page:passwords).
-- **Texts**: a greeting and a farewell of its own. If you leave **Send default text first** ticked, the general text goes
-  out first, then this one.
-- **Remote**: which commands this station may use with you.
-- **Sounds**: a sound of its own, for the call of a friend perhaps. Tick **Custom sound** for that.
+- **Passwords**: logins Paxon answers, see [Passwords](page:passwords).
+- **Texts**: greeting and farewell of its own. With **Send default text first**, the general text is sent first.
+- **Remote**: commands allowed.
+- **Sounds**: with **Custom sound**, different sounds, when it connects for example.
 
-What you do not change stays as in the settings.
+## Removing entries {#remove}
 
-## Removing and taking along {#remove}
-
-**Delete** removes the selected station with all that is entered for it; Paxon asks first. The database is in every
-[backup](page:backup), that is how it gets to another computer. From Paxon 3 it is taken over at the first start.
+**Delete** removes the station with all its details after a confirmation. The database is part of every [backup](page:backup).

@@ -1,55 +1,52 @@
-AATiS ist der Arbeitskreis Amateurfunk und Telekommunikation in der Schule. Seine Modems für Packet Radio stecken am
-USB-Anschluss und brauchen keinen Treiber und keine serielle Schnittstelle.
+Die USB-Modems des Arbeitskreises Amateurfunk und Telekommunikation in der Schule (AATiS) arbeiten als HID-Geräte, ohne Treiber und
+ohne serielle Schnittstelle. Layer 2 und Kanalzugriff laufen in Paxon.
 
 ## Geeignete Geräte {#hardware}
 
-| Gerät | Hinweis |
+| Gerät | Betriebsarten |
 |---|---|
-| AATiS AS296 | 1200, 4800 und 9600 Baud |
-| AATiS AS607 | ebenso |
+| AATiS AS296 | 1200 Baud AFSK, 4800 und 9600 Baud FSK |
+| AATiS AS607 | wie AS296 |
 
-Andere Bausätze des AATiS sind keine Modems für dieses Gerät. Der Transceiver PR430 hat [seine eigene Seite](page:pr430).
+Der Transceiver PR430 hat eine [eigene Geräteart](page:pr430).
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- das Modem und ein USB-Kabel,
-- ein Kabel zum Funkgerät. Für 4800 und 9600 Baud braucht es eine Datenbuchse, die dafür gebaut ist.
+- Modem mit USB-Kabel,
+- Anschluss an das Funkgerät; für 4800 und 9600 Baud ein Datenanschluss mit direktem Zugang zu Diskriminator und Modulator.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
-1. Steck das Modem an und verbinde es mit dem Funkgerät.
-2. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `AATiS`.
-3. Lass **Modem** leer, wenn du nur eins hast. Sonst wähl es aus der Liste.
-4. Wähle die **Betriebsart**, siehe die Tabelle.
-5. Klicke auf **OK** und dann auf **Übernehmen**.
+1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `AATiS`.
+2. **Modem** bleibt bei einem einzelnen Modem leer, sonst wähle es aus der Liste.
+3. Wähle die **Betriebsart**.
+4. Klicke auf **OK** und dann auf **Übernehmen**.
 
-| Betriebsart | Wofür |
+| Betriebsart | Anwendung |
 |---|---|
-| `1200` | der übliche Funkkanal auf 2 m |
-| `9600`, `4800` | schnelle Kanäle; das Funkgerät braucht eine Buchse für 9600 |
-| `9600/1200`, `1200/9600` | für Satelliten, mit verschiedenen Geschwindigkeiten für Hin- und Rückweg |
+| `1200` | AFSK, üblich auf 2 m |
+| `9600`, `4800` | FSK, üblich auf 70 cm |
+| `9600/1200`, `1200/9600` | Satellitenbetrieb mit verschiedenen Datenraten für Uplink und Downlink |
 
-Der Status zeigt das Modem, die Betriebsart und die Version seiner Firmware.
+Der Status nennt Modem, Betriebsart und Firmwareversion.
 
-## Das Recht unter Linux {#linux}
+## Berechtigung unter Linux {#linux}
 
-Unter Linux muss dein Benutzer das Modem öffnen dürfen. Die Pakete für Debian, Fedora und Arch regeln das bei der Installation.
-Hast du das `tar.gz` entpackt, kopier die Datei daraus einmal von Hand:
+Der Zugriff auf das HID-Gerät erfordert eine udev-Regel. Die Pakete für Debian, Fedora und Arch installieren sie; beim `tar.gz` ist
+sie von Hand zu kopieren, danach das Modem neu anzustecken:
 
 ```
 sudo cp 70-paxon-aatis.rules /etc/udev/rules.d/
 ```
 
-Steck das Modem danach ab und wieder an.
-
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 Das Modem wird nicht gefunden
-:   Steck es ab und wieder an. Unter Linux fehlt vielleicht [das Recht](page:aatis#linux). Ein anderes Programm darf es nicht
-    benutzen.
+:   Steck es neu an. Unter Linux prüfe die [Berechtigung](page:aatis#linux). Ein anderes Programm darf das Modem nicht geöffnet
+    haben.
 
-Ich höre andere, aber niemand hört mich
-:   Prüf das Kabel zum Funkgerät und den TXDELAY. Er steht auf 25, das sind 250 Millisekunden.
+Die Gegenstation antwortet nicht
+:   Prüfe PTT-Leitung, Hub und TXDELAY; vorgegeben sind 25, also 250 ms.
 
-Ich höre nichts
-:   Dreh die Rauschsperre auf, und prüf, ob die **Betriebsart** die des Digipeaters ist.
+Kein Empfang
+:   Öffne die Rauschsperre und prüfe die **Betriebsart**.

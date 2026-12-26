@@ -1,71 +1,65 @@
-With the [first connection](page:first-connection) behind you, this page is about the rest: several connections at once,
-paths over other digipeaters, and who sees you under which callsign.
+Several connections, paths through digipeaters, choice of radio channel and SSID, and what happens on exit.
 
 ## Channels {#channels}
 
-Every connection has a *channel* of its own. The bar below the input area shows them all; a click takes you there. If you
-like keys: `F1` to `F10` are the channels 1 to 10, with `Shift` they are 11 to 20, with `Ctrl` 21 to 30.
+Every connection takes a *channel* of the bar below the input area. `F1` to `F10` select channels 1 to 10, with `Shift` 11 to 20, with
+`Ctrl` 21 to 30.
 
-A yellow sheet in front of the callsign means: something has arrived there while you were elsewhere. You can still read it
-after the connection has ended, because every channel keeps its text.
+A yellow sheet marks unread text. The text of a channel is kept after disconnecting.
 
-There are eight channels at first and up to 40 if you want: **Tools › Settings › General**, field **Channels**. Beside it,
-**Lines** says how much text each channel keeps.
+Eight channels are preset, up to 40 are possible: **Tools › Settings › General**, field **Channels**. **Lines** sets how much text is
+stored per channel.
 
 ## Station and path {#path}
 
-In the dialog **Connect** you enter under **Station** whom you call, and after it through whom:
+In the dialog **Connect**, **Station** takes the destination first, followed by the digipeater path:
 
 | Entry | Meaning |
 |---|---|
-| `DB0XYZ` | directly |
-| `DB0ABC DB0XYZ` | `DB0ABC` through the digipeater `DB0XYZ` |
-| `DL2ABC-7 DB0XYZ DB0ABC` | first through `DB0XYZ`, then through `DB0ABC` |
+| `DB0XYZ` | direct |
+| `DB0ABC DB0XYZ` | `DB0ABC` via `DB0XYZ` |
+| `DL2ABC-7 DB0XYZ DB0ABC` | via `DB0XYZ`, then `DB0ABC` |
 
-The order is the one in which your packet travels. You may write the word `via` in between, Paxon passes over it. Up to
-eight digipeaters are allowed; on the air even two get slow, because each one repeats every packet.
+The digipeaters are listed in the order in which the frame passes them. Up to eight are allowed; `via` may stand in between.
 
 ![A path through a digipeater and one through the network of the digipeaters](drawing:path)
 
-Modern digipeaters can do more: you connect to your nearest one and ask it for the destination, mostly with `c DB0ABC`.
-Then every section takes care of its own repeats, and it works more reliably.
+Digipeating along a path is acknowledged end to end: if a frame is lost on one section, the sender repeats it over the whole path.
+Digipeaters with network functions (FlexNet, NET/ROM, (X)NET, BPQ) secure every section by itself. There, connect to the nearest
+digipeater and continue with `c DB0ABC`.
 
-The stations called last are in the list of the field; Paxon selects the radio channel of last time along with them.
+The list of the field contains the stations called last with their radio channel.
 
-## The radio channel {#ports}
+## Radio channel {#ports}
 
-Under **Channels** the same dialog shows what you call on: every [device](page:devices) that is ready, by its name. Here
-we call that a *radio channel*, so that it does not get mixed up with the channels of the bar. In the dialog the keys `F1`
-to `F12` select it.
+Under **Channels** the dialog lists all [devices](page:devices) that are ready. This manual calls them *radio channels*, to
+distinguish them from the channels of the bar. On the keyboard, `F1` to `F12` select them.
 
 ![The dialog »Connect«](scene:connect)
 
-## Under which callsign? {#my-call}
+## Own callsign and SSID {#my-call}
 
-**Own callsign** offers your callsigns with all SSIDs you have ticked for them. Two connections to the same station on the
-same radio channel need different SSIDs, or nobody can tell them apart. That is why Paxon proposes one that is free at the
-moment.
+**Own callsign** contains all callsigns with the SSIDs enabled for them. Connections to the same remote station on the same radio
+channel differ only in your own callsign; Paxon therefore proposes a free SSID.
 
-## Disconnect {#disconnect}
+## Disconnecting {#disconnect}
 
-**Connection › Disconnect** ends the connection of the selected channel properly: Paxon signs off and waits for the
-confirmation, and the status bar says **Disconnecting...**. A second **Disconnect** does not wait any longer.
+**Connection › Disconnect** sends `DISC` and waits for the confirmation (**Disconnecting...**). Another **Disconnect** frees the
+channel at once.
 
-If the radio path breaks down, Paxon reports »Link failure« after ten attempts in vain and frees the channel.
+If the remote station no longer answers, Paxon reports »Link failure« once the tries are used up and frees the channel. Number and
+minimum time are among the [AX.25 parameters](page:ax25#page).
 
-## Exit Paxon {#quit}
-
-If connections are still open when you exit, Paxon asks:
+## Exiting with open connections {#quit}
 
 **Run in the background**
-:   The window closes, the connections stay. When you open Paxon again, everything is there, including what came
-    meanwhile.
+:   The window closes, the connections stay up. When it is opened again, the consoles also contain the text received meanwhile.
 
 **Exit**
-:   Paxon stops but remembers the connections. If you start it again soon, it takes them up if the other station has
-    waited that long.
+:   The program ends and stores the state of the connections. At the next start it resumes them, provided the remote station has not
+    given them up.
 
-## With the keyboard {#keys}
+## Command line {#keys}
 
-`Esc` opens a command line. In it `c DB0XYZ` connects and `d` disconnects. All keys are on the page
-[Keys](page:reference).
+`Esc` opens a command line: `c DB0XYZ` connects, `d` disconnects. All keys are under
+[Keys, files, command line](page:reference).

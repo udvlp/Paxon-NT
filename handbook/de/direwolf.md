@@ -1,64 +1,60 @@
-Dire Wolf ist ein Programm, das aus der Soundkarte ein Modem macht. Läuft es bei dir schon, etwa für APRS, verbindet sich Paxon
-damit, auch auf einem anderen Rechner.
+Diese Geräteart verbindet Paxon per KISS über TCP mit Dire Wolf oder einem anderen Softwaremodem, lokal oder auf einem anderen
+Rechner. Layer 2 läuft in Paxon.
 
-Willst du nur eine Soundkarte benutzen, brauchst du kein zweites Programm: Paxon hat selbst ein
-[Soundmodem](page:soundmodem).
+Für den Betrieb einer Soundkarte allein ist Dire Wolf nicht nötig; dafür enthält Paxon ein eigenes [Soundmodem](page:soundmodem).
 
 ## Geeignete Programme {#hardware}
-
-Dieses Gerät spricht KISS über TCP. Das können auch andere:
 
 | Programm | TCP-Port |
 |---|---|
 | Dire Wolf | 8001 |
-| SoundModem von UZ7HO | 8100, erst in seinen Einstellungen einschalten |
-| QtSoundModem | steht in seinen Einstellungen |
-| `ser2net` mit einem KISS-TNC an einem anderen Rechner | der, den du dort festlegst |
+| SoundModem von UZ7HO | 8100, in dessen Einstellungen zu aktivieren |
+| QtSoundModem | nach dessen Einstellungen |
+| `ser2net` mit einem KISS-TNC | nach dessen Konfiguration |
 
-Gebaut ist es für Dire Wolf. Mit einem echten Dire Wolf und den anderen ist es noch nicht erprobt.
+Entwickelt ist die Geräteart für Dire Wolf. Mit den genannten Programmen selbst ist sie noch nicht erprobt.
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- das Programm, eingerichtet und mit deinem Funkgerät erprobt,
-- Adresse oder Namen des Rechners, auf dem es läuft, und seinen TCP-Port.
+- ein konfiguriertes Softwaremodem,
+- Adresse und TCP-Port seines KISS-Servers.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
 ![Die Eigenschaften eines Direwolf-Geräts](scene:direwolf)
 
 1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `Direwolf`.
-2. Läuft Dire Wolf auf diesem Rechner, lass bei **Rechner** `localhost` stehen. Sonst trag Adresse oder Namen ein.
-3. Hat Dire Wolf mehrere Funkkanäle, wähl den Kanal mit **KISS-Port**: 0 ist der erste.
+2. Trag unter **Rechner** Adresse oder Namen ein; `localhost` steht für den eigenen Rechner.
+3. **KISS-Port** wählt den Funkkanal des Programms, beginnend mit 0.
 4. Klicke auf **OK** und dann auf **Übernehmen**.
 
-Der Status wird **Bereit** und nennt ab Dire Wolf 1.7 dessen Version. Solange Dire Wolf nicht läuft, versucht es Paxon alle
-fünf Sekunden neu.
+Der Status nennt ab Dire Wolf 1.7 dessen Version. Ist der Server nicht erreichbar, wiederholt Paxon den Verbindungsaufbau alle fünf
+Sekunden.
 
-## Dire Wolf von Paxon starten lassen {#start}
+## Dire Wolf automatisch starten {#start}
 
-1. Setz den Haken bei **Direwolf starten, wenn er auf diesem Rechner nicht läuft**.
-2. Lass **Programm** auf `direwolf`, wenn dein System es unter diesem Namen findet. Sonst trag den ganzen Pfad ein.
-3. Gib unter **Konfigurationsdatei** deine `direwolf.conf` an.
+1. Aktiviere **Direwolf starten, wenn er auf diesem Rechner nicht läuft**.
+2. Trag unter **Programm** den vollständigen Pfad ein, wenn `direwolf` nicht im Suchpfad liegt.
+3. Gib unter **Konfigurationsdatei** die `direwolf.conf` an.
 
-Unter Windows bekommt Dire Wolf ein eigenes Konsolenfenster. Es läuft weiter, wenn du Paxon beendest. Stürzt es ab, startet
-Paxon es wieder, höchstens einmal in der Minute.
+Unter Windows läuft Dire Wolf in einem eigenen Konsolenfenster. Es läuft nach dem Beenden von Paxon weiter. Nach einem Absturz startet
+Paxon es neu, höchstens einmal je Minute.
 
 ## Einstellungen {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **Parameter an TNC senden** | Ohne Haken gelten TXDELAY und die anderen Zeiten aus `direwolf.conf`, mit Haken die von hier. |
-| **TXDELAY** | Wartezeit nach dem Einschalten des Senders, 30 sind 300 Millisekunden |
+| **Parameter an TNC senden** | überträgt TXDELAY, Persistenz und Slottime; ohne Häkchen gelten die Werte aus `direwolf.conf` |
+| **TXDELAY** | Vorlauf nach dem Tasten in Einheiten von 10 ms; 30 sind 300 ms |
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 Das Gerät wird nicht bereit
-:   Läuft das Programm, und stimmt der Port? Bei Dire Wolf steht er in `direwolf.conf` hinter `KISSPORT`. Auf einem anderen
-    Rechner muss dessen Firewall den Port hereinlassen.
+:   Prüfe, ob das Programm läuft und der Port stimmt; bei Dire Wolf steht er in `direwolf.conf` unter `KISSPORT`. Auf einem anderen
+    Rechner muss die Firewall ihn freigeben.
 
 Dire Wolf startet nicht
-:   Trag den ganzen Pfad des Programms ein. Starte es einmal von Hand mit derselben Konfigurationsdatei; dann siehst du, was
-    ihm fehlt.
+:   Prüfe den Programmpfad und starte Dire Wolf mit derselben Konfigurationsdatei in einem Terminal, um die Fehlermeldung zu sehen.
 
-Ich höre andere, aber mein Sender geht nicht an
-:   Den Sender schaltet Dire Wolf. Prüf in `direwolf.conf` die Zeile `PTT`.
+Der Sender wird nicht getastet
+:   Die PTT steuert Dire Wolf; prüfe die Zeile `PTT` in `direwolf.conf`.

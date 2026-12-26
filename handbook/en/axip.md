@@ -1,62 +1,58 @@
-AXIP sends the packets through the network as a protocol of its own with the number 93, without UDP and without ports. Most
-routers at home do not let that through. Take it only if the remote station cannot do [AXUDP](page:axudp).
+AXIP carries AX.25 frames directly in IP packets (protocol 93, RFC 1226), without UDP and without ports. Routers with NAT mostly do not
+forward the protocol; [AXUDP](page:axudp) is therefore preferable if the remote station supports it.
 
 ## Suitable remote stations {#hardware}
 
-| Program of the remote station | Note |
+| Software of the remote station | Note |
 |---|---|
-| (X)NET | can do AXUDP too |
-| LinBPQ and BPQ32 | can do AXUDP too |
+| (X)NET | also supports AXUDP |
+| LinBPQ and BPQ32 | also support AXUDP |
 | JNOS | |
-| `ax25ipd` on Linux | can do AXUDP too |
+| `ax25ipd` on Linux | also supports AXUDP |
 
-These are examples from the descriptions of the programs; not every one of them has been tried with Paxon NT.
+This information is based on the descriptions of the programs; not every one has been tried with Paxon NT.
 
-## What you need {#needs}
+## Requirements {#needs}
 
-- the address of the remote station; it needs yours,
-- a way without a router in between that translates addresses, in your own network or in HAMNET for example,
-- a special [right](page:axip#rights) on your computer.
+- IPv4 addresses of both sides,
+- a path without NAT, in your own network or in HAMNET for example,
+- the [permission](page:axip#rights) for raw sockets.
 
-## Setting it up in Paxon {#setup}
+## Setting up {#setup}
 
 1. Choose **Tools › Settings › Devices**, click **Add** and choose `AXIP`.
-2. Enter the **Remote station** and a **Name**. Each remote station can have only one device.
+2. Enter **Remote station** and **Name**. Only one device per remote station is possible, as it is recognised by its address alone.
 3. Click **OK** and then **Apply**.
 
-## The right for AXIP {#rights}
+## Permission {#rights}
 
-AXIP goes past the ordinary network of the operating system. Paxon needs a special right for that:
-
-| System | What to do |
+| System | Required |
 |---|---|
-| Linux | Give `paxon-core` the right, with the command below. |
-| Windows | Start Paxon with the right mouse button through »Run as administrator«. |
-| macOS | It needs root rights, which Paxon does not have there. Take AXUDP. |
+| Linux | `CAP_NET_RAW` for `paxon-core` |
+| macOS | root; not available to Paxon, use AXUDP |
+| Windows | start with »Run as administrator« and a firewall rule |
 
-On Windows the firewall has to let the packets in as well. Enter in a command prompt as administrator, with the address of your
-remote station:
-
-```
-netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=192.0.2.20
-```
-
-On Linux:
+Linux:
 
 ```
 sudo setcap cap_net_raw+ep /usr/bin/paxon-core
 ```
 
-The command applies to all users of the computer, and you have to repeat it after every new version. Quit Paxon afterwards and
-start it again.
+The capability applies to all users of the computer and has to be set again after every update. Restart Paxon afterwards.
 
-## It does not work? {#trouble}
+Windows, in a command prompt with administrator rights and with the address of the remote station:
+
+```
+netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=192.0.2.20
+```
+
+## Troubleshooting {#trouble}
 
 »AXIP needs …«
-:   The [right](page:axip#rights) is missing. All other devices run all the same.
+:   The [permission](page:axip#rights) is missing. Other devices are not affected.
 
 »Another AXIP device already has the remote station …«
-:   Without ports Paxon cannot tell two devices to the same address apart. Remove one.
+:   Two devices have the same remote station.
 
-The device is ready, but nothing arrives
-:   A router or a firewall on the way throws protocol 93 away. Ask your remote station for AXUDP.
+**Ready**, but nothing is received
+:   A router or firewall on the path discards protocol 93. Change to AXUDP if possible.

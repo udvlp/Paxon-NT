@@ -1,44 +1,33 @@
-At its first start Paxon asks two things at most. Then you enter your callsign, and Paxon is ready for the link to your
-radio.
+At the first start, language and update check are to be decided, then the callsign and at least one [device](page:choose-device).
 
-## The language {#language}
+## Language {#language}
 
-Paxon takes the language of your system if it is German or English. Otherwise a list with seven languages opens: choose
-one and click **OK**.
-
-You can change it at any time under **Tools › Language**; it applies at once. With the check mark
-**Also for texts to stations** Paxon answers other stations in this language too, for example to
+Paxon takes the language of the system if it is German or English, and otherwise asks for one of seven. It can be changed under
+**Tools › Language** without a restart. **Also for texts to stations** applies to texts sent over the air, such as answers to
 [remote commands](page:remote-commands).
 
-## The question about new versions {#consent}
+## Check for new versions {#consent}
 
-Then Paxon asks whether it may look for new versions. If you say yes, it looks at GitHub at every start and every hour
-after that. GitHub learns your IP address and the version of Paxon, nothing else. Nothing is installed unless you agree
-once more.
+With your consent Paxon asks GitHub for the latest version at every start and hourly after that. Only the IP address and the program
+version are transmitted. Without consent there is no request; the setting is under **Tools › Settings › Advanced**.
 
-You can change that later under **Tools › Settings › Advanced**. With no, Paxon never goes to the internet by itself.
+## Own callsigns {#callsign}
 
-## Your callsign {#callsign}
-
-1. Choose **Tools › Settings**. The dialog begins with the page **General**.
+1. Choose **Tools › Settings**, page **General**.
 2. Under **Own callsigns**, click **Add**.
-3. Enter your callsign under **Callsign**, without any suffix: `DL1ABC`.
-4. Under **SSIDs**, tick the numbers you want to use. For a start `-0` is enough.
-5. Click **OK**, and **OK** again in the dialog of the settings.
+3. Enter the callsign without SSID under **Callsign**, for example `DL1ABC`.
+4. Under **SSIDs**, tick the SSIDs Paxon may use.
+5. Confirm with **OK**, then the settings as well.
 
 ![Your own callsign with three SSIDs](scene:own-callsign)
 
-Now Paxon offers your callsign when you connect, and others can call you under it.
+Paxon calls under these callsigns and accepts connections to them.
 
-## What is an SSID? {#ssid}
+## SSIDs {#ssid}
 
-A number from 0 to 15 after the callsign. It tells several stations of the same operator apart: `DL1ABC` at home,
-`DL1ABC-7` on the road. The 0 is not written; `DL1ABC` and `DL1ABC-0` are the same.
+The SSID (0 to 15) is part of the AX.25 address and distinguishes several stations under one callsign. `DL1ABC` and `DL1ABC-0` are
+the same address.
 
-With several SSIDs you can reach the same digipeater several times at once, because it tells the connections apart by
-your callsign. For a start you do not need that. If you already use your callsign in another program, for APRS perhaps,
-give Paxon a different SSID.
-
-## Next {#next}
-
-Paxon knows you now. Next it needs the way to your radio: [Which device?](page:choose-device)
+A connection is identified by radio channel, source and destination callsign. Several simultaneous connections to the same remote
+station therefore need different SSIDs of your own. Other programs under your callsign on the same channel, for APRS for example, need
+an SSID of their own too.

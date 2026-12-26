@@ -1,65 +1,63 @@
-With 6PACK up to seven TNCs hang on a single serial port, and Paxon controls their transmitters more precisely than with KISS.
-You need it if your TNCs run with 6PACK, as they used to under FlexNet with `6pack.dll`.
+Besides the frames, 6PACK carries the DCD and transmit state of the TNC in real time. Channel access is therefore controlled by Paxon, and
+up to seven TNCs can be run in a ring on one serial port. Paxon behaves like the FlexNet driver `6pack.dll`.
 
 ## Suitable devices {#hardware}
 
 | Device | Note |
 |---|---|
-| TNC2, for example TNC2C and TNC2H | with the EPROM `6pack.bin` by the FlexNet group; they do not have it from the factory |
-| TNC3S | with 6PACK software. Its two modems are two devices in Paxon. Tried that way. |
-| Quansheng UV-K5 V3 | with its 6PACK firmware; better as [`PR430`](page:pr430#uv-k5), then Paxon sets the frequency too |
+| TNC2, for example TNC2C and TNC2H | with the EPROM `6pack.bin` by the FlexNet group |
+| TNC3S | with 6PACK firmware; the two modems are two devices in Paxon. Tried in this form. |
+| Quansheng UV-K5 V3 | with 6PACK firmware; with [`PR430`](page:pr430#uv-k5) Paxon also controls the frequency |
 
-There is a [device of its own](page:pr430) for the transceiver PR430.
+There is a [kind of device of its own](page:pr430) for the PR430.
 
-## What you need {#needs}
+## Requirements {#needs}
 
-- one or more TNCs with 6PACK in their EPROM,
-- a serial port or a USB adapter,
-- the baud rate of the TNCs, the same for all of them.
+- one or more TNCs with 6PACK firmware,
+- serial port or USB adapter,
+- the same baud rate for all TNCs.
 
-A single TNC is connected like any other. Several hang in a *ring*: the computer sends to the first, each sends to the next, and
-the last sends back to the computer. What the cables for it look like is in the manual of the TNCs.
+A single TNC is connected as usual. In a *ring*, TXD of the computer goes to RXD of the first TNC, its TXD to the next one, and the last
+one back to the computer; the manual of the TNCs has the details.
 
-## Setting it up in Paxon {#setup}
+## Setting up {#setup}
 
 1. Choose **Tools › Settings › Devices**, click **Add** and choose `6PACK`.
-2. Choose the **Serial port** and the **Baud rate**.
-3. Enter the **TNC number**. The first TNC in the ring has 0, and so has a single one.
+2. Choose **Serial port** and **Baud rate**.
+3. Enter the **TNC number**: 0 for the first or only TNC.
 4. Click **OK**.
-5. Add a device of its own for each further TNC, with the same serial port, the same baud rate and the next number.
+5. For every further TNC, add a device with the same serial port and baud rate and the next number.
 6. Click **Apply**.
 
 ## Settings {#settings}
 
 | Setting | Meaning |
 |---|---|
-| **TNC number** | the place in the ring, 0 to 6 |
-| **TXDELAY** | the time to wait after switching the transmitter on, 25 is 250 milliseconds |
-| **Persistence**, **Slottime** | how politely Paxon waits for a free frequency; 63 and 10 fit nearly always |
-| **Full duplex** | transmits without waiting for a free frequency. Only if you transmit on another frequency than you hear. |
+| **TNC number** | position in the ring, 0 to 6 |
+| **TXDELAY** | time after keying in units of 10 ms; 25 is 250 ms |
+| **Persistence**, **Slottime** | p-persistent channel access, usually 63 and 10 (100 ms) |
+| **Full duplex** | transmits regardless of the DCD; only with separate transmit and receive frequencies |
 
 ## Calibrating {#calibrate}
 
-For setting the deviation the TNC transmits a test signal: under **Tools › Settings › Devices**, choose the device and click
-**Calibrate**. For a minute the transmitter comes on four times for about 15 seconds each; with **Stop** it ends sooner.
+**Calibrate** under **Tools › Settings › Devices** has the TNC send a test signal for setting the deviation: four transmissions of about
+15 seconds each within a minute, ended early with **Stop**.
 
 ::: tip
-Transmit into a dummy load or on a free frequency while doing so.
+Use a dummy load or a free frequency.
 :::
 
 ## Checking {#check}
 
-The status is **Ready**. As every TNC reports whether it hears something, Paxon notices here, unlike with KISS, when one is
-missing.
+Unlike with KISS, the TNCs respond during initialization. The status **Ready** therefore also confirms that the TNC answers.
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
 »TNC not responding«
-:   Check power, cable and baud rate. In the ring one TNC without power is enough, and all are silent. The TNC must know 6PACK and
-    be set to it.
+:   Check power supply, cabling, baud rate and firmware. In a ring, a single failed TNC interrupts the communication with all of them.
 
 »… in use by another device with other settings«
-:   Two devices on the same serial port have different baud rates. Set them all the same.
+:   Devices on the same serial port have different baud rates.
 
-I hear others, but my transmitter does not come on
-:   The TNC reports a busy frequency. Close the squelch until its lamp for receiving goes out while nobody transmits.
+Reception works, the transmitter is not keyed
+:   The TNC reports DCD permanently. With modems that have simple carrier detection, the squelch must be closed.

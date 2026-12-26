@@ -1,73 +1,66 @@
-With **File › Send** you send files and longer texts. A dialog takes you through it in four steps at most, and mostly the
-second one is enough: choose the file, **Finish**.
+**File › Send** transfers files and texts on the selected channel, with one of the usual binary protocols or as plain text.
 
-## Step by step {#steps}
+## Sequence {#steps}
 
-1. Connect to the station and select its channel.
-2. Choose **File › Send**. Tell the other station beforehand if somebody is sitting there.
-3. Choose **File(s)** on the left and the protocol on the right. Click **Next**.
-4. Click **Add** and pick the files. Below them you see how large they are and about how long it takes.
-5. Click **Finish**.
+1. Select the connected channel, then **File › Send**.
+2. Choose **File(s)** on the left and the protocol on the right, then **Next**.
+3. Put the files together with **Add**. Size and estimated time are shown below them.
+4. Click **Finish**; further steps are optional.
 
 ![The send dialog with the choice of the protocol](scene:send)
 
-The files go out one after the other. The [status bar](page:receive-files#progress) shows how far Paxon has come; meanwhile
-you can work on other channels. What is still waiting is in the same dialog under **Queue**. **Stop** on the toolbar ends
-the transfer that is running.
+Several files are sent one after the other. The [status bar](page:receive-files#progress) shows the progress, **Queue** in the same
+dialog the files waiting. **Stop** on the toolbar ends the running transfer.
 
-It is faster with the mouse: drag a file from the file manager onto the console or onto a channel of the bar. The dialog
-opens, and the file is in it already.
+Files can also be dragged from the file manager onto the console or onto a channel of the bar.
 
-## Which protocol? {#protocol}
+## Protocols {#protocol}
 
-Both sides have to know the same one. If you know nothing about the other one, ask, or try them in this order:
+Both sides must support the protocol:
 
-| Protocol | What for |
-|---|---|
-| **Didadit** | Paxon and other newer programs. Checks every section and goes on after an interruption. |
-| **YAPP** | Mailboxes like BPQMail and many programs outside Germany. Resumes if the other side can. |
-| **AutoBin** | nearly every German terminal program, DieBox and OpenBCM. Checks at the end, does not resume. |
-| **7Plus** | files that are to be kept as a message in a mailbox, see [7Plus](page:seven-plus). |
-| **GoText** | texts to other terminals that go straight into a file there. |
-| **Text** | plain text, as if typed by hand. The other side needs to know nothing. |
+| Protocol | Features | Found in |
+|---|---|---|
+| **Didadit** | checksum per block, resumes after an interruption | Paxon and other newer terminals |
+| **YAPP** | resumes if the other side supports it | BPQMail and many programs outside Germany |
+| **AutoBin** | checksum at the end, does not resume | almost all German terminals, DieBox, OpenBCM |
+| **7Plus** | text encoding with error correction for messages, see [7Plus](page:seven-plus) | mailboxes |
+| **GoText** | text saved as a file at the receiving end | some terminals |
+| **Text** | no protocol | any remote station |
 
 ## Shrinking pictures {#picture}
 
-A photo from a phone has several megabytes. At 1200 bit/s it would take hours. So:
-
-1. Select the picture in the list and click **Shrink picture**.
-2. Set under **Longer edge** and **Quality** what is good enough for you. The picture and the time below it show you the
-   result.
-3. Click **OK**.
+At 1200 bit/s the throughput is little more than 100 bytes/s at best; a photo of 3 MB would take over seven hours. **Shrink picture**
+converts the selected picture before sending. **Longer edge** and **Quality** determine the result; preview and transfer time follow
+along.
 
 ![A photo is shrunk before sending](scene:shrink-picture)
 
-Your original stays as it is. **Paste picture** takes a picture from the clipboard, a screenshot perhaps.
+The original file is not changed. **Paste picture** takes a picture from the clipboard.
 
-## As ZIP and in parts {#zip}
+## ZIP and splitting {#zip}
 
-**Send as ZIP if that makes it smaller** packs every file where it pays. The other station has to unpack it.
+**Send as ZIP if that makes it smaller** compresses every file where it pays. The remote station has to unpack it.
 
-Large files can be cut up in the step after that with **Split**, into 10 kB per part perhaps. If the connection breaks, only
-one part is missing. A Paxon station puts the parts together by itself.
+**Split** in the following step cuts up large files, into parts of 10 kB for example. After an interruption only the missing parts have
+to be repeated. Paxon joins such parts itself on reception.
 
-## Writing a text {#text}
+## Sending texts {#text}
 
 1. In the first step, choose **Text input** instead of **File(s)**.
-2. On the next page write your text or paste it.
-3. For a message in a mailbox go one more step with **Next**: tick **Text after** there and enter `^Z`, the character for the
-   end of the message.
+2. Enter or paste the text.
+3. For a message to a mailbox, enter the command under **Text before** in the next step, `s dl2abc Hello` for example, and the end of
+   message `^Z` under **Text after**.
 4. Click **Finish**.
 
-With **Text before** you first send a line like `s dl2abc Hello`, then the command is included. You keep both texts with
-**Templates**. In them `%n` becomes the name of the file, `%p` the number of the part and `%q` the number of all parts.
+Both texts can be stored as **Templates**. In them `%n` stands for the file name, `%p` for the number of the part and `%q` for the
+number of parts.
 
-A text can be signed with PGP in the last step, see [PGP](page:pgp).
+Texts can be [signed with PGP](page:pgp#sign) in the last step.
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
-Nothing happens for a long time
-:   The other side does not know the protocol. Stop and try another one.
+The transfer does not start
+:   The other side does not know the protocol or has switched off automatic reception.
 
 **Finish** is grey
-:   The channel is not connected, or no file has been chosen yet.
+:   The channel is not connected, or no file has been chosen.

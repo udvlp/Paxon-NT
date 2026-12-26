@@ -1,66 +1,61 @@
-Eine *Bake* ist ein kurzer Text an alle, ohne Verbindung. Damit zeigst du, dass es dich gibt, oder als APRS-Position, wo du
-bist.
+Baken werden als UI-Frames gesendet, einmalig oder zyklisch, als Text oder APRS-Position.
 
-## Eine Bake senden {#text}
+## Textbake {#text}
 
 1. Wähle **Verbindung › Bake**.
-2. Wähle bei **Kanal**, worüber sie gehen soll, und dein Rufzeichen.
-3. Lass die Auswahl auf **Text** und schreib eine kurze Zeile.
-4. Klicke auf **Senden**. Das geht einmal hinaus.
+2. Wähle unter **Kanal** den Funkkanal und darunter das Rufzeichen.
+3. Lass die Art auf **Text** und gib den Text ein.
+4. **Senden** sendet die Bake einmal.
 
-Bei **Ziel und Digipeater** steht `BEACON`; `CQ` ist ebenso üblich. Digipeater schreibst du dahinter, wie beim
+**Ziel und Digipeater** enthält das Ziel, vorgegeben `BEACON`, und dahinter bei Bedarf den Digipeaterpfad wie beim
 [Verbinden](page:connecting#path).
 
-## Die Position für APRS {#aprs}
+## APRS-Position {#aprs}
 
-APRS-Stationen zeigen einander auf der Karte. Sie arbeiten in Europa meist auf 144,800 MHz mit 1200 Bit/s.
+APRS läuft in Europa überwiegend auf 144,800 MHz mit 1200 Bit/s AFSK.
 
 ![Eine Bake als APRS-Position](scene:beacon)
 
 1. Wähle **APRS-Position**.
-2. Trag bei **Position** deinen Locator ein, zum Beispiel `JO40IC`, oder Koordinaten wie `50.1100 8.6800`. Der Locator ist
-   ungefähr, das genügt oft und verrät nicht dein Haus.
-3. Wähle ein **Symbol** und schreib einen kurzen **Kommentar**.
-4. Prüf darunter, was Paxon daraus macht.
-5. Klicke auf **Senden**.
+2. Trag unter **Position** den Locator ein, zum Beispiel `JO40IC`, oder Koordinaten wie `50.1100 8.6800`. Mit dem Locator wird
+   nur die Mitte des Feldes gesendet, wenn der genaue Standort nicht veröffentlicht werden soll.
+3. Wähle **Symbol** und **Kommentar**.
+4. Prüfe die Vorschau des Frames und klicke auf **Senden**.
 
-Das Ziel ist jetzt `APRS WIDE2-1`: ein Digipeater soll die Bake weiterreichen. Für ein tragbares Gerät mit kleiner Leistung
-passt `APRS WIDE1-1 WIDE2-1`. Nimm nicht mehr, sonst belegst du die Frequenz für alle.
+Vorgegeben ist der Pfad `APRS WIDE2-1`, also eine Wiederholung durch einen Digipeater. Für Mobil- und Portabelstationen mit
+kleiner Leistung ist `APRS WIDE1-1 WIDE2-1` üblich. Längere Pfade belasten den Kanal unnötig.
 
-Benutzt du für APRS dasselbe Rufzeichen wie zum Verbinden, gib ihm eine andere SSID.
+Verwende für APRS eine andere SSID als für Verbindungen.
 
-## Regelmäßig senden {#repeat}
+## Zyklisch senden {#repeat}
 
-Setz ein Häkchen bei **Wiederholen alle** und trag die Minuten ein. Für einen festen Ort genügen 30, bei einer Bake als Text
-gern noch mehr.
+**Wiederholen alle** legt das Intervall in Minuten fest. Für Feststationen sind 30 Minuten angemessen, für Textbaken eher mehr.
 
-Solange die Bake läuft, steht rechts in der Menüzeile ein Zeichen dafür. Ein erneutes **Verbindung › Bake** zeigt dann die
-Liste deiner Baken: wann jede zuletzt gesendet hat und wann sie wieder sendet. Das Kästchen vor einer Bake schaltet sie aus
-und wieder ein; mit **Neu** kommt eine weitere dazu, **Ändern** und **Löschen** gelten für die gewählte.
+Ein Symbol rechts in der Menüzeile zeigt an, dass Baken aktiv sind. **Verbindung › Bake** öffnet dann die Liste mit letzter und
+nächster Aussendung. Das Kästchen schaltet eine Bake ein und aus; **Neu**, **Ändern** und **Löschen** verwalten die Einträge.
 
-Wird Paxon beendet, endet auch die Bake, und beim nächsten Start beginnt sie nicht von selbst. Soll sie das, setz ein Häkchen
-bei **Auch nach einem Neustart senden**. Denk daran, dass dein Sender dann auch sendet, wenn du nicht am Rechner sitzt.
+Baken enden mit dem Programm. **Auch nach einem Neustart senden** setzt sie beim nächsten Start fort; der Sender arbeitet dann
+auch unbeaufsichtigt.
 
-## Text, der sich ändert {#variables}
+## Variablen {#variables}
 
-Im Text und im Kommentar setzt Paxon bei jeder Aussendung den aktuellen Wert ein:
+Text und Kommentar werden bei jeder Aussendung neu ausgewertet:
 
-| Im Text | wird zu |
+| Variable | Wert |
 |---|---|
 | `%T`, `%D` | Uhrzeit, Datum |
-| `%C` | dein Rufzeichen |
+| `%C` | eigenes Rufzeichen |
 | `%V`, `%U` | Version und Laufzeit von Paxon |
 | `%(wetter.txt)` | erste Zeile der Datei `wetter.txt` im Ordner `Beacons` neben der Einstellungsdatei |
-| `%%` | ein Prozentzeichen |
+| `%%` | Prozentzeichen |
 
-Fehlt die Datei oder ist ihre erste Zeile leer, fällt die Bake aus. Die Liste sagt dir das.
+Fehlt die Datei oder ist ihre erste Zeile leer, entfällt die Aussendung; die Liste zeigt den Grund.
 
-## Andere sehen {#others}
+## APRS empfangen {#others}
 
-APRS-Pakete anderer Stationen übersetzt der [Monitor](page:monitor): Position mit Locator, Kurs, Wetter, Nachrichten. Eine
-Karte zeigt Paxon nicht.
+Der [Monitor](page:monitor) dekodiert APRS-Frames: Position mit Locator, Kurs, Wetter, Nachrichten. Eine Kartendarstellung gibt es
+nicht; dafür lässt sich ein [APRS-Programm über Paxon](page:other-programs) betreiben.
 
 ::: more
-Für Nachrichten über APRS wählst du den Monitor-Kanal und öffnest **Verbinden**: Dort stellst du ein Ziel ein, dem du ohne
-Verbindung schreibst.
+UI-Frames von Hand sendest du über den Monitor: Bei gewähltem Monitor stellt **Verbinden** Ziel und Pfad ein.
 :::

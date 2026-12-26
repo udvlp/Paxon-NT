@@ -1,45 +1,44 @@
-On the air anybody can transmit under any callsign. With PGP you sign a text so that the other side can check whether it is
-really from you and unchanged. It stays readable for everybody: encryption is not allowed in amateur radio, and Paxon does
-not offer it.
+The source callsign of an AX.25 frame is not authenticated. A PGP signature proves the origin and integrity of a text; the text itself
+stays in plain. Paxon does not offer encryption, as it is not permitted in amateur radio.
 
-## Preparing {#prepare}
+## Setting up GnuPG {#prepare}
 
-Paxon uses the free program GnuPG 2 for it:
+Paxon requires GnuPG 2:
 
-- Windows: install [Gpg4win](https://www.gpg4win.org/).
+- Linux: package `gnupg`, mostly installed already.
 - macOS: `brew install gnupg`.
-- Linux: the package `gnupg` is mostly there already.
+- Windows: [Gpg4win](https://www.gpg4win.org/).
 
-If you have no key yet, make one, in Kleopatra of Gpg4win or in a terminal with `gpg --quick-gen-key DL1ABC`. That makes a
-secret key, which stays with you, and a public one, which others need for checking.
+Create a key pair in Kleopatra (Gpg4win) or with `gpg --quick-gen-key DL1ABC`. The stations that are to check your signatures need the
+public key.
 
-## Signing a text {#sign}
+## Signing texts {#sign}
 
-1. Choose **File › Send**, then **Text** as the protocol.
+1. Under **File › Send**, choose the protocol **Text**.
 2. Go to the last step with **Next**.
-3. Tick **Sign** and choose your key under **Private key**.
-4. Click **Finish**. GnuPG asks for the passphrase in a window of its own.
+3. Enable **Sign** and choose the key under **Private key**.
+4. Click **Finish**. GnuPG asks for the passphrase itself.
 
 ## Checking signatures {#check}
 
-When a signed text arrives, Paxon checks it by itself and writes the result into the console:
+Paxon checks signed texts on reception and writes the result to the console:
 
 »The signature is valid.«
-:   Text and sender are right.
+:   Text unchanged, signature matches the key.
 
 »The signature is invalid, the message has been altered.«
-:   Do not trust the text. A character may also have been lost on the way; have it sent again.
+:   The text was tampered with or altered on the way, by a character set conversion in a mailbox for example.
 
 »Unknown« with an ID
-:   You do not have the public key of the sender.
+:   The public key of the sender is missing.
 
-With **Show simplified results after checking signatures** under **Tools › Settings › Advanced** Paxon keeps to the essentials.
+**Show simplified results after checking signatures** under **Tools › Settings › Advanced** shortens the output.
 
-## Keys of others {#keys}
+## Public keys {#keys}
 
-Public keys are often distributed in mailboxes. With **Automatically add received public keys to keyring** on the same page
-Paxon collects every one you come across in a keyring of its own. At first that is off. Paxon never takes secret keys.
+**Automatically add received public keys to keyring** on the same page adds received public keys to a keyring of its own; it is off by
+default. Paxon does not accept secret keys.
 
 ::: warning
-A collected key does not prove whom it belongs to. Compare its fingerprint with the owner, best in person.
+A key received over the air is no proof of identity. Compare the fingerprint with its owner through another channel.
 :::

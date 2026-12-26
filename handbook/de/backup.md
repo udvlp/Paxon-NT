@@ -1,47 +1,45 @@
-Eine Sicherung ist eine einzige Datei mit allem, was du in Paxon eingestellt hast. Du brauchst sie für den Tag, an dem die
-Festplatte stirbt, und für den Umzug auf einen neuen Rechner, auch von Windows auf den Mac oder Linux.
+Eine Sicherung fasst Einstellungen, Stationsdatenbank, Klänge und PGP-Schlüssel der Stationen in einer Datei zusammen. Sie lässt
+sich auf jedem unterstützten Betriebssystem einspielen.
 
-## Sichern {#make}
+## Sicherung erstellen {#make}
 
 ![Der Dialog »Sicherung«](scene:backup)
 
 1. Wähle **Datei › Sicherung**.
-2. Entscheide, was außer den Einstellungen, Stationen, Klängen und PGP-Schlüsseln der Stationen hineinsoll:
-    - **Texte der Kanäle mitsichern**: alles, was in den Konsolen steht.
-    - **Passwörter und Schlüssel mitsichern, verschlüsselt**: dann gibst du ein Passwort für die Sicherung ein. Vergisst du
-      es, sind die Passwörter darin verloren, der Rest nicht.
-3. Klicke auf **Sichern** und wähle, wohin. Am besten nicht auf dieselbe Festplatte.
+2. Leg den weiteren Umfang fest:
+    - **Texte der Kanäle mitsichern**: Inhalt der Konsolen.
+    - **Passwörter und Schlüssel mitsichern, verschlüsselt**: erfordert ein Passwort für die Sicherung. Ohne dieses Passwort sind
+      nur die Zugangsdaten verloren, der übrige Inhalt bleibt lesbar.
+3. Klicke auf **Sichern** und wähle den Speicherort.
 
-Ohne den zweiten Haken fehlen die Passwörter in der Sicherung ganz.
+Ohne die zweite Option enthält die Sicherung keine Passwörter.
 
-## Einspielen {#restore}
+## Sicherung einspielen {#restore}
 
-1. Installiere Paxon auf dem neuen Rechner und starte es.
-2. Wähle **Datei › Sicherung** und klicke auf **Einspielen**.
-3. Wähle die Datei. Paxon zeigt, von wann sie ist und was sie enthält.
-4. Gib das Passwort der Sicherung ein und klicke auf **Öffnen**, falls Passwörter darin sind.
-5. Kreuz an, was du übernehmen willst, und klicke auf **Einspielen**.
+1. Wähle **Datei › Sicherung** und klicke auf **Einspielen**.
+2. Wähle die Datei. Paxon zeigt Datum und Inhalt an.
+3. Gib gegebenenfalls das Passwort der Sicherung ein und klicke auf **Öffnen**.
+4. Wähle die zu übernehmenden Teile und klicke auf **Einspielen**.
 
-Paxon trennt alle Verbindungen, startet neu und ist auf dem Stand der Sicherung. Was vorher da war, liegt im Ordner `Backups`
-neben deinen Einstellungen und lässt sich auf dieselbe Weise zurückholen.
+Paxon trennt alle Verbindungen und startet neu. Der bisherige Stand bleibt im Ordner `Backups` neben den Einstellungen erhalten und
+lässt sich auf demselben Weg wiederherstellen.
 
 ::: tip
-Sieh nach dem Umzug unter **Extras › Einstellungen › Geräte** nach: Serielle Schnittstellen und Soundkarten heißen auf dem
-neuen Rechner meist anders.
+Prüfe nach dem Umzug auf einen anderen Rechner unter **Extras › Einstellungen › Geräte** die seriellen Schnittstellen und
+Soundkarten; ihre Namen ändern sich in der Regel.
 :::
 
-## Das Diagnosepaket {#diagnosis}
+## Diagnosepaket {#diagnosis}
 
-Suchst du mit jemandem einen Fehler, hilft das **Diagnosepaket** im selben Dialog: die Protokolle von Paxon und deine
-Einstellungen, ohne Passwörter und Schlüssel. Rufzeichen und Adressen stehen darin; schick es also nur an Leute, denen du das
-zeigen willst.
+Das **Diagnosepaket** im selben Dialog enthält Protokolle und Einstellungen ohne Passwörter und Schlüssel, aber mit Rufzeichen und
+Adressen. Gib es nur gezielt weiter.
 
-## Wo die Dateien liegen {#folders}
+## Datenordner {#folders}
 
 | System | Ordner |
 |---|---|
 | Linux | `~/.config/paxon` |
-| Windows | `%APPDATA%\Paxon` |
 | macOS | `~/Library/Application Support/Paxon` |
+| Windows | `%APPDATA%\Paxon` |
 
-Von Hand brauchst du daran nichts zu tun. Änderst du dort doch einmal etwas, beende Paxon vorher.
+Beende Paxon, bevor du Dateien darin von Hand änderst. Den Inhalt beschreibt [Ordner und Dateien](page:reference#files).

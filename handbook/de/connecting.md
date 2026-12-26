@@ -1,70 +1,67 @@
-Hast du die [erste Verbindung](page:first-connection) hinter dir, geht es hier um den Rest: mehrere Verbindungen zugleich,
-Wege über andere Digipeater und die Frage, wer dich unter welchem Rufzeichen sieht.
+Mehrere Verbindungen, Wege über Digipeater, Wahl von Funkkanal und SSID sowie das Verhalten beim Beenden.
 
 ## Kanäle {#channels}
 
-Jede Verbindung liegt auf einem eigenen *Kanal*. Die Leiste unter dem Eingabebereich zeigt sie alle; ein Klick wechselt
-dorthin. Wer Tasten mag: `F1` bis `F10` sind die Kanäle 1 bis 10, mit `Umschalt` sind es 11 bis 20, mit `Strg` 21 bis 30.
+Jede Verbindung belegt einen *Kanal* der Leiste unter dem Eingabebereich. `F1` bis `F10` wählen die Kanäle 1 bis 10, mit
+`Umschalt` 11 bis 20, mit `Strg` 21 bis 30.
 
-Ein gelbes Blatt vor dem Rufzeichen heißt: Dort ist etwas angekommen, während du woanders warst. Sehen kannst du es
-auch nach dem Trennen noch, denn jeder Kanal behält seinen Text.
+Ein gelbes Blatt kennzeichnet ungelesenen Text. Der Text eines Kanals bleibt nach dem Verbindungsabbau erhalten.
 
-Ab Werk gibt es acht Kanäle, bis zu 40 sind möglich: **Extras › Einstellungen › Allgemein**, Feld **Kanäle**. Daneben
-steht unter **Zeilen**, wie viel Text jeder Kanal behält.
+Vorgegeben sind acht Kanäle, möglich sind 40: **Extras › Einstellungen › Allgemein**, Feld **Kanäle**. **Zeilen** legt fest, wie
+viel Text je Kanal gespeichert wird.
 
 ## Station und Weg {#path}
 
-Im Dialog **Verbinden** trägst du bei **Station** ein, wen du rufst, und dahinter, über wen:
+Im Dialog **Verbinden** steht unter **Station** zuerst das Ziel, dahinter der Digipeaterpfad:
 
 | Eingabe | Bedeutung |
 |---|---|
 | `DB0XYZ` | direkt |
-| `DB0ABC DB0XYZ` | `DB0ABC` über den Digipeater `DB0XYZ` |
-| `DL2ABC-7 DB0XYZ DB0ABC` | erst über `DB0XYZ`, dann über `DB0ABC` |
+| `DB0ABC DB0XYZ` | `DB0ABC` über `DB0XYZ` |
+| `DL2ABC-7 DB0XYZ DB0ABC` | über `DB0XYZ`, dann `DB0ABC` |
 
-Die Reihenfolge ist die, in der dein Paket unterwegs ist. Das Wort `via` darfst du dazwischenschreiben, Paxon überliest
-es. Bis zu acht Digipeater sind erlaubt; über Funk werden schon zwei langsam, weil jeder jedes Paket wiederholt.
+Die Digipeater stehen in der Reihenfolge, in der der Frame sie durchläuft. Zulässig sind bis zu acht; `via` darf dazwischen
+stehen.
 
 ![Ein Weg über einen Digipeater und einer durch das Netz der Digipeater](drawing:path)
 
-Moderne Digipeater können mehr: Du verbindest dich mit deinem nächsten und bittest ihn dort um das Ziel, meistens mit
-`c DB0ABC`. Dann sorgt jeder Abschnitt selbst für seine Wiederholungen, und es geht zuverlässiger.
+Beim Digipeating über den Pfad wird Ende zu Ende quittiert: Geht ein Frame auf einem Abschnitt verloren, wiederholt ihn der
+Absender über den ganzen Weg. Digipeater mit Netzfunktion (FlexNet, NET/ROM, (X)NET, BPQ) sichern jeden Abschnitt einzeln.
+Verbinde dich dort mit dem nächstgelegenen Digipeater und setze die Verbindung mit `c DB0ABC` fort.
 
-Zuletzt gerufene Stationen stehen in der Liste des Feldes; Paxon wählt den Funkkanal vom letzten Mal gleich mit.
+Die Liste des Feldes enthält die zuletzt gerufenen Stationen samt Funkkanal.
 
-## Der Funkkanal {#ports}
+## Funkkanal {#ports}
 
-Unter **Kanäle** steht im selben Dialog, worüber du rufst: jedes bereite [Gerät](page:devices) mit seinem Namen. Wir
-nennen das hier *Funkkanal*, damit es nicht mit den Kanälen der Leiste durcheinandergerät. Mit der Tastatur wählen ihn im
-Dialog `F1` bis `F12`.
+Unter **Kanäle** listet der Dialog alle bereiten [Geräte](page:devices). In diesem Handbuch heißen sie *Funkkanäle*, zur
+Unterscheidung von den Kanälen der Leiste. Mit der Tastatur wählen `F1` bis `F12`.
 
 ![Der Dialog »Verbinden«](scene:connect)
 
-## Unter welchem Rufzeichen? {#my-call}
+## Eigenes Rufzeichen und SSID {#my-call}
 
-**Eigenes Rufzeichen** bietet deine Rufzeichen mit allen SSIDs an, die du dafür angekreuzt hast. Zwei Verbindungen zur
-selben Station auf demselben Funkkanal brauchen verschiedene SSIDs, sonst kann niemand sie auseinanderhalten. Paxon
-schlägt deshalb von sich aus eine vor, die gerade frei ist.
+**Eigenes Rufzeichen** enthält alle Rufzeichen mit ihren freigegebenen SSIDs. Verbindungen zur selben Gegenstation auf demselben
+Funkkanal unterscheiden sich nur durch das eigene Rufzeichen; Paxon schlägt deshalb eine freie SSID vor.
 
-## Trennen {#disconnect}
+## Verbindungsabbau {#disconnect}
 
-**Verbindung › Trennen** beendet die Verbindung des gewählten Kanals ordentlich: Paxon meldet sich ab und wartet auf die
-Bestätigung, in der Statuszeile steht **Trenne...**. Ein zweites **Trennen** wartet nicht mehr.
+**Verbindung › Trennen** sendet `DISC` und wartet auf die Bestätigung (**Trenne...**). Nochmaliges **Trennen** gibt den Kanal
+sofort frei.
 
-Bricht die Funkverbindung ab, meldet Paxon nach zehn vergeblichen Versuchen »Verbindungsfehler« und gibt den Kanal frei.
+Antwortet die Gegenstation nicht mehr, meldet Paxon nach Ablauf der Versuche »Verbindungsfehler« und gibt den Kanal frei. Anzahl
+und Mindestdauer stehen unter den [AX.25-Parametern](page:ax25#page).
 
-## Paxon beenden {#quit}
-
-Sind beim Beenden noch Verbindungen offen, fragt Paxon nach:
+## Beenden bei offenen Verbindungen {#quit}
 
 **Im Hintergrund weiterlaufen**
-:   Das Fenster schließt sich, die Verbindungen bleiben. Beim nächsten Öffnen ist alles da, auch was inzwischen kam.
+:   Das Fenster wird geschlossen, die Verbindungen bleiben bestehen. Beim nächsten Öffnen steht auch der inzwischen empfangene
+    Text in den Konsolen.
 
 **Beenden**
-:   Paxon hört auf, merkt sich die Verbindungen aber. Startest du es bald wieder, nimmt es sie auf, wenn die
-    Gegenstation so lange gewartet hat.
+:   Das Programm endet und speichert den Zustand der Verbindungen. Beim nächsten Start setzt es sie fort, sofern die
+    Gegenstation sie noch nicht aufgegeben hat.
 
-## Mit der Tastatur {#keys}
+## Befehlszeile {#keys}
 
-`Esc` öffnet eine Befehlszeile. `c DB0XYZ` darin verbindet, `d` trennt. Alle Tasten stehen auf der Seite
-[Tasten](page:reference).
+`Esc` öffnet eine Befehlszeile: `c DB0XYZ` baut eine Verbindung auf, `d` trennt sie. Alle Tasten stehen unter
+[Tasten, Dateien, Befehlszeile](page:reference).

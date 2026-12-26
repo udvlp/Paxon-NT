@@ -1,54 +1,26 @@
-Paxon ist kostenlos und in wenigen Minuten installiert. Lade das Paket für deinen Rechner von der
-[Download-Seite](https://paxon.app/download.html) und folge dann dem Abschnitt für dein System.
+Die aktuellen Pakete stehen auf der [Download-Seite](https://paxon.app/download.html).
 
-## Welches Paket? {#which}
+## Pakete {#which}
 
-In den Namen steht `4.0.4056` für die Version; nimm immer die neueste.
+Im Dateinamen steht die Version, hier `4.0.4057`.
 
-| Rechner | Paket |
+| System | Paket |
 |---|---|
-| Windows 10 oder 11 | `Paxon-4.0.4056-windows-x64-setup.exe` |
-| Windows 7 mit SP1 oder Windows mit 32 Bit | `Paxon-4.0.4056-windows7-x86-setup.exe` |
-| Mac mit macOS 11 oder neuer | die Datei mit der Endung `.dmg`, für Apple- und Intel-Prozessoren dieselbe |
-| Debian, Ubuntu, Linux Mint | die beiden Pakete `.deb` für `amd64` |
-| Raspberry Pi mit 64-Bit-System | die beiden Pakete `.deb` für `arm64` |
-| Raspberry Pi mit 32-Bit-System | die beiden Pakete `.deb` für `armhf`, ab Raspberry Pi OS »trixie« |
-| Fedora, openSUSE | die beiden Pakete `.rpm` |
-| Arch Linux | die beiden Pakete `.pkg.tar.zst` |
-| anderes Linux, ohne Installation | die Datei mit der Endung `.AppImage` |
+| Debian, Ubuntu, Linux Mint | `paxon` und `paxon-core` als `.deb` für `amd64` |
+| Raspberry Pi OS, 64 Bit | beide `.deb` für `arm64` |
+| Raspberry Pi OS, 32 Bit | beide `.deb` für `armhf`, ab »trixie« |
+| Fedora, openSUSE | beide `.rpm` |
+| Arch Linux | beide `.pkg.tar.zst` |
+| andere Linux-Distributionen | `.AppImage` oder `.tar.gz` |
+| macOS ab 11 | `.dmg`, für Apple Silicon und Intel |
+| Windows 10 und 11 | `Paxon-4.0.4057-windows-x64-setup.exe` |
+| Windows 7 SP1 und 32-Bit-Windows | `Paxon-4.0.4057-windows7-x86-setup.exe` |
 
-Ob ein Raspberry Pi mit 32 oder 64 Bit läuft, sagt im Terminal der Befehl `dpkg --print-architecture`.
+Die Architektur eines Raspberry Pi nennt `dpkg --print-architecture`.
 
-## Windows {#windows}
+## Linux, Pakete der Distribution {#linux}
 
-1. Starte die geladene Datei mit einem Doppelklick.
-2. Erlaube Windows die Installation, wenn es fragt. Als Herausgeber steht dort »Open Source Developer Ulf Haueisen«.
-3. Folge dem Installationsprogramm bis zum Ende.
-
-Paxon steht danach im Startmenü. Ein vorhandenes Paxon 3 bleibt unberührt, beide lassen sich nebeneinander benutzen.
-
-Willst du nichts installieren, nimm das Paket mit der Endung `.zip`: Entpacke es in einen eigenen Ordner und starte dort
-`paxon.exe`. Lass alle Dateien beisammen, Paxon braucht sie.
-
-## macOS {#macos}
-
-1. Öffne die Datei mit der Endung `.dmg`.
-2. Zieh Paxon in den Ordner »Programme«.
-3. Starte Paxon von dort.
-
-Mit Homebrew geht es in einem Schritt:
-
-```
-brew install --cask udvlp/tap/paxon
-```
-
-Beim ersten Benutzen der Soundkarte fragt macOS, ob Paxon auf das Mikrofon zugreifen darf. Erlaube es, sonst hört Paxon
-nichts.
-
-## Linux mit Paketen {#linux}
-
-Es sind immer zwei Pakete, und Paxon braucht beide in derselben Version. Leg sie in einen Ordner, öffne dort ein
-Terminal und gib den Befehl für dein System ein.
+`paxon` setzt `paxon-core` in derselben Version voraus; installiere beide zusammen.
 
 Debian, Ubuntu, Linux Mint und Raspberry Pi OS:
 
@@ -68,24 +40,36 @@ Arch Linux:
 sudo pacman -U paxon-*.pkg.tar.zst
 ```
 
-Paxon steht danach im Menü deiner Oberfläche. Für einen TNC an einer seriellen Schnittstelle muss dein Benutzer sie
-öffnen dürfen. Das erlaubt unter Debian und seinen Verwandten dieser Befehl; melde dich danach ab und wieder an:
+Für serielle Schnittstellen muss dein Benutzer in der Gruppe `dialout` sein (Arch Linux: `uucp`). Die Änderung gilt ab der
+nächsten Anmeldung:
 
 ```
-sudo adduser $USER dialout
+sudo usermod -aG dialout $USER
 ```
 
-## Linux ohne Installation {#appimage}
+## Linux, AppImage {#appimage}
 
-1. Lade die Datei mit der Endung `.AppImage` in einen Ordner, in dem sie bleiben kann.
-2. Mach sie in ihren Eigenschaften ausführbar, oder im Terminal mit `chmod +x Paxon-*.AppImage`.
-3. Starte sie mit einem Doppelklick.
+Mach die Datei mit `chmod +x Paxon-*.AppImage` ausführbar und starte sie. Der Menüeintrag entsteht beim ersten Start; wird die
+Datei verschoben, passt Paxon ihn beim nächsten Start an.
 
-Den Menüeintrag legt Paxon dabei selbst an. Verschiebst du die Datei, zieht er beim nächsten Start mit.
+## macOS {#macos}
 
-## Neue Versionen {#updates}
+Zieh Paxon aus dem `.dmg` in den Ordner »Programme«, oder installiere mit Homebrew:
 
-Um neue Versionen musst du dich nicht kümmern: Paxon fragt beim ersten Start, ob es danach suchen darf. Mehr dazu
-steht unter [Neue Versionen](page:updates).
+```
+brew install --cask udvlp/tap/paxon
+```
 
-Jetzt [starte Paxon zum ersten Mal](page:first-start).
+Das Soundmodem braucht den Zugriff auf das Mikrofon, nach dem macOS bei der ersten Benutzung fragt.
+
+## Windows {#windows}
+
+Das Installationsprogramm ist signiert, Herausgeber »Open Source Developer Ulf Haueisen«. Ein vorhandenes Paxon 3 bleibt
+unverändert.
+
+Das `.zip` läuft ohne Installation: in einen eigenen Ordner entpacken und `paxon.exe` starten. Alle Dateien des Pakets müssen
+im selben Ordner bleiben.
+
+## Aktualisierungen {#updates}
+
+Paxon kann selbst nach neuen Versionen suchen und sie installieren, siehe [Aktualisierungen](page:updates).

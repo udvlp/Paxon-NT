@@ -1,11 +1,9 @@
-Der Monitor zeigt, was auf deinen Funkkanälen wirklich geschieht: jedes Paket, das du sendest, und jedes, das du hörst. Hier
-lernst du, seine Zeilen zu lesen, und wie du nur siehst, was dich interessiert.
-
-Er läuft immer unten im Fenster mit. `F12` oder ein Klick auf **Monitor** in der Kanalleiste zeigt ihn groß.
+Der Monitor zeigt alle gesendeten und empfangenen AX.25-Frames der Funkkanäle. Er läuft unten im Fenster mit; `F12` oder
+**Monitor** in der Kanalleiste zeigt ihn in voller Größe.
 
 ![Der Monitor, darunter die gehörten Stationen](scene:monitor)
 
-## Eine Zeile lesen {#line}
+## Aufbau einer Zeile {#line}
 
 ```
 [000: DL2ABC-7 > DB0ABC v DB0XYZ* I21^]
@@ -14,56 +12,65 @@ list paxon
 
 | Teil | Bedeutung |
 |---|---|
-| `000` | der Funkkanal: `0` ist das erste [Gerät](page:devices) deiner Liste, `00` dessen erster Anschluss |
-| `DL2ABC-7 > DB0ABC` | wer an wen sendet |
-| `v DB0XYZ*` | der Weg; der Stern sagt, dass `DB0XYZ` das Paket schon weitergereicht hat |
-| `I21` | was für ein Paket, hier Text mit seinen Nummern |
-| `^` | Frage oder Antwort, für den Anfang unwichtig |
+| `000` | Funkkanal: `0` ist die Nummer des [Geräts](page:devices#order), `00` der Port daran |
+| `DL2ABC-7 > DB0ABC` | Quelle und Ziel |
+| `v DB0XYZ*` | Digipeaterpfad; `*` markiert Digipeater, die den Frame bereits wiederholt haben (H-Bit) |
+| `I21` | Frametyp mit N(R) und N(S), hier N(R) = 2 und N(S) = 1; bei `RR`, `RNR`, `REJ` und `SREJ` nur N(R) |
+| `^` | Command/Response und Poll/Final, siehe unten |
 
-Darunter steht in Grün der Inhalt. Blau ist, was du hörst, Rot, was du selbst sendest.
+| Zeichen | C/R | P/F |
+|---|---|---|
+| `^` | Command | 0 |
+| `+` | Command | 1 (Poll) |
+| `v` | Response | 0 |
+| `-` | Response | 1 (Final) |
 
-## Was die Pakete bedeuten {#types}
+Der Inhalt steht grün unter dem Kopf. Empfangene Frames sind blau, gesendete rot.
 
-| Kürzel | Bedeutung |
+## Frametypen {#types}
+
+| Typ | Funktion |
 |---|---|
-| `SABM` | »Ich möchte mich verbinden.« |
-| `UA` | »Einverstanden«, auch beim Trennen |
-| `DM` | »Nein«, oder »Mit dir bin ich nicht verbunden« |
-| `DISC` | »Ich trenne.« |
-| `I` | Text, mit eigener Nummer und der Nummer des nächsten erwarteten Pakets |
-| `RR` | »Alles bis hierher angekommen.« |
-| `RNR` | »Bitte warten, ich komme nicht nach.« |
-| `REJ` | »Da fehlt etwas, schick es ab hier noch einmal.« |
-| `UI` | Text an alle, ohne Verbindung: Baken, APRS |
+| `SABM`, `SABME` | Verbindungsaufbau mit Modulo 8 (AX.25 2.0) oder Modulo 128 (AX.25 2.2) |
+| `UA` | Bestätigung von `SABM`, `SABME` und `DISC` |
+| `DM` | Ablehnung des Verbindungsaufbaus, oder es besteht keine Verbindung |
+| `DISC` | Verbindungsabbau |
+| `I` | Informationsframe, nummeriert und quittungspflichtig |
+| `RR` | empfangsbereit, quittiert alle Frames bis N(R) - 1 |
+| `RNR` | wie `RR`, aber nicht empfangsbereit |
+| `REJ` | fordert alle Frames ab N(R) erneut an |
+| `SREJ` | fordert nur den Frame N(R) erneut an (AX.25 2.2) |
+| `FRMR` | Protokollfehler |
+| `XID`, `TEST` | Aushandlung von Parametern, Test der Strecke |
+| `UI` | Datagramm ohne Verbindung und Quittung: Baken, APRS |
 
-Siehst du oft `REJ` oder dieselbe `I`-Nummer mehrmals, gehen Pakete verloren. Siehst du auf dein `SABM` nie eine blaue
-Zeile, hört dich niemand.
+Häufige `REJ` und mehrfach gesendete I-Frames mit gleichem N(S) weisen auf Übertragungsfehler oder Kollisionen hin. Bleibt ein
+`SABM` unbeantwortet, empfängt dich die Gegenstation nicht, oder du empfängst ihre Antwort nicht.
 
-Steht am Ende noch `NET/ROM`, `FLEXNET` oder `IP`, unterhalten sich Digipeater untereinander. APRS-Pakete übersetzt Paxon in
-eine lesbare Zeile mit Position, Wetter oder Nachricht.
+Frames mit einem anderen Layer 3 als Text sind am Ende gekennzeichnet, etwa mit `NET/ROM`, `FLEXNET` oder `IP`. APRS-Frames gibt
+Paxon dekodiert aus: Position, Wetter, Nachrichten.
 
-## Nur zeigen, was dich angeht {#filter}
+## Filter {#filter}
 
-Unter **Extras › Einstellungen › Monitor** nimmst du heraus, was stört, zum Beispiel die Bestätigungen mit **Status** oder
-den Text mit **Inhalt**. Das Beispiel daneben zeigt gleich die Wirkung.
+Unter **Extras › Einstellungen › Monitor** lassen sich Frametypen und Inhalte ausblenden, zum Beispiel mit **Status** alle Frames
+ohne Nutzdaten. Das Beispiel daneben zeigt die Wirkung.
 
 **Nur Rufzeichen**
-:   Nur Pakete von oder an diese Stationen. Mehrere trennst du mit Leerzeichen, `DG1*` steht für alle, die so beginnen. Ohne
+:   Frames von oder an diese Rufzeichen, durch Leerzeichen getrennt. `DG1*` steht für alle Rufzeichen mit diesem Anfang; ohne
     SSID sind alle SSIDs gemeint.
 
 **Nur Kanal**
-:   Nur dieser Funkkanal. **Alle Kanäle** hebt es wieder auf.
+:   Frames eines Funkkanals. **Alle Kanäle** hebt die Beschränkung auf.
 
-Ist ein Filter gesetzt, steht er in der Statuszeile des Monitors. Wundert dich ein leerer Monitor, sieh zuerst dort nach.
+Ein aktiver Filter steht in der Statuszeile des Monitors.
 
-## Aufzeichnen {#record}
+## Aufzeichnung {#record}
 
-**Datei › Monitor aufzeichnen** schreibt alle Pakete in eine Datei für das Programm
-[Wireshark](https://www.wireshark.org/), ungefiltert und mit genauer Zeit. Noch einmal gewählt, endet die Aufzeichnung. Das
-hilft, wenn du mit einem Sysop zusammen einen Fehler suchst.
+**Datei › Monitor aufzeichnen** schreibt alle Frames ungefiltert und mit Zeitstempel in eine Datei für
+[Wireshark](https://www.wireshark.org/). Der gleiche Befehl beendet die Aufzeichnung.
 
-Nur den sichtbaren Text schreibt **Datei › Speichern** mit, während der Monitor gewählt ist.
+Den angezeigten Text speichert **Datei › Speichern** bei gewähltem Monitor.
 
 ::: warning
-Eine Aufzeichnung enthält auch die Gespräche anderer. Gib sie nur an Leute weiter, denen du das zutraust.
+Aufzeichnungen enthalten auch den Verkehr anderer Stationen. Gib sie nur gezielt weiter, etwa zur Fehlersuche an einen Sysop.
 :::

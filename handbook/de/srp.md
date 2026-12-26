@@ -1,45 +1,45 @@
-SRP ist der *serielle Ring* von DL1GJI, den (X)NET unter dem Namen SRPM kennt: Mehrere TNCs mit zusammen bis zu 16 Funkkanälen
-hängen an einer einzigen seriellen Schnittstelle. Das ist etwas für Digipeater. Hast du einen einzelnen TNC, nimm
-[KISS](page:kiss).
+SRP (Serial Ring Protocol von DL1GJI, in (X)NET als SRPM bezeichnet) betreibt mehrere TNCs mit zusammen bis zu 16 Funkports im Ring an
+einer seriellen Schnittstelle. Der Kanalzugriff liegt in den TNCs, Layer 2 in Paxon. Für einen einzelnen TNC ist
+[KISS](page:kiss) die einfachere Wahl.
 
-SRP ist nach Mitschnitten gebaut und noch mit keinem echten TNC erprobt. Schreib uns, ob es bei dir geht.
+Die Implementierung beruht auf Mitschnitten und ist noch mit keinem echten TNC erprobt; Rückmeldungen sind willkommen.
 
 ## Geeignete Geräte {#hardware}
 
 | Gerät | Hinweis |
 |---|---|
 | TNC2, zum Beispiel TNC2C und TNC2H | mit TRKISS im EPROM; ohne Umbau höchstens 19200 Baud |
-| TNC3, zum Beispiel TNC3S | mit TRKISS; jedes Modem ist ein eigener Funkkanal |
-| SCS PTC-IIpro und DR-7800 | mit der Vorlage umschalten, siehe unten |
+| TNC3, zum Beispiel TNC3S | mit TRKISS; je Modem ein Funkport |
+| SCS PTC-IIpro und DR-7800 | Umschaltung mit einer Vorlage, siehe unten |
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- die TNCs, alle auf dieselbe Baudrate eingestellt,
-- die Kabel für den Ring: Der Rechner sendet an den ersten, jeder TNC an den nächsten, der letzte zurück an den Rechner,
-- eine serielle Schnittstelle oder einen USB-Adapter.
+- gleiche Baudrate bei allen TNCs,
+- Ringverkabelung: TXD des Rechners an RXD des ersten TNC, dessen TXD an den nächsten, der letzte zurück an den Rechner,
+- serielle Schnittstelle oder USB-Adapter.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
-1. Verbinde die TNCs zum Ring, wie es ihr Handbuch zeigt.
+1. Verkabele die TNCs nach ihrem Handbuch zum Ring.
 2. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `SRP`.
-3. Wähle **Schnittstelle** und **Baudrate**. Voreingestellt ist 19200.
-4. Trag den **Ringport** ein. Die Funkkanäle zählen von 0 an in der Reihenfolge, in der sie im Ring hängen.
-5. Leg für jeden weiteren Funkkanal ein eigenes Gerät an derselben Schnittstelle an und klicke auf **Übernehmen**.
+3. Wähle **Schnittstelle** und **Baudrate**; vorgegeben sind 19200 Baud.
+4. Trag den **Ringport** ein. Die Funkports sind in der Reihenfolge des Rings ab 0 nummeriert.
+5. Leg für jeden weiteren Funkport ein Gerät an derselben Schnittstelle an und klicke auf **Übernehmen**.
 
-Muss ein TNC erst umgeschaltet werden, etwa einer von SCS, geh auf die Seite **KISS-Modus**, wähl die **Vorlage** und klicke
-auf **Eintragen**. TNCs mit TRKISS brauchen das nicht.
+TNCs von SCS müssen erst umgeschaltet werden: Wähle auf der Seite **KISS-Modus** die **Vorlage** und klicke auf **Eintragen**. Für TNCs
+mit TRKISS entfällt das.
 
 ## Einstellungen {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **Ringport** | der Funkkanal im Ring, ab 0 |
-| **TXDELAY**, **Persistenz**, **Slottime**, **TXTAIL** | bekommt der TNC von Paxon, für jeden Funkkanal eigene |
+| **Ringport** | Funkport im Ring, ab 0 |
+| **TXDELAY**, **Persistenz**, **Slottime**, **TXTAIL** | werden je Funkport an den TNC übertragen |
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »Port … fehlt im Ring«
-:   Die Zahl in der Klammer sagt, wie viele Funkkanäle der Ring hat. Der **Ringport** zählt von 0 an.
+:   Die Zahl in Klammern nennt die vorhandenen Funkports. Die Zählung beginnt bei 0.
 
 »TNC antwortet nicht«
-:   Ein TNC im Ring hat keinen Strom, das Kabel ist offen, oder die Baudrate stimmt nicht bei allen.
+:   Der Ring ist unterbrochen: Prüfe Versorgung und Verkabelung aller TNCs und ihre Baudraten.

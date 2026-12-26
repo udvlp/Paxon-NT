@@ -1,136 +1,130 @@
-Such dir heraus, was du siehst. Steht es nicht hier, hilft der letzte Abschnitt der Seite, um die es geht, oder
-[eine Meldung an uns](page:help#report).
+Meldungen und häufige Fehlerbilder mit ihren Ursachen. Gerätespezifisches steht am Ende der jeweiligen Geräteseite.
 
-## Beim Verbinden {#connecting}
+## Verbindungsaufbau {#connecting}
 
-Es bleibt bei **Verbinde...**
-:   Niemand antwortet. Sieh mit `F12` in den [Monitor](page:monitor): Kommen nur rote Zeilen, hört dich die Gegenstation
-    nicht. Prüf Frequenz, Rufzeichen und SSID, danach das Gerät.
+**Verbinde...** ohne Ergebnis
+:   Der `SABM` bleibt unbeantwortet. Prüfe im [Monitor](page:monitor), ob du die Gegenstation empfängst, danach Frequenz, Ablage,
+    Rufzeichen mit SSID, PTT und Hub.
 
 »Verbindungsfehler. Getrennt von …«
-:   Zehn Versuche ohne Antwort. Dieselben Ursachen, oder die Strecke ist mitten in der Verbindung schlechter geworden.
+:   Die Versuche sind abgelaufen, weil die Gegenstation nicht mehr quittiert hat.
 
 »Besetzt. Getrennt von …«
-:   Die Gegenstation hat abgelehnt: Sie ist voll, kennt die SSID nicht oder lässt dich nicht zu. Versuch es später.
+:   Die Gegenstation hat mit `DM` abgelehnt: kein freier Kanal, unbekannte SSID oder Zugang gesperrt.
 
 »Kein Gerät vorhanden.«
-:   Unter **Extras › Einstellungen › Geräte** ist keins eingetragen. Fang mit
-    [Welches Gerät brauche ich?](page:choose-device) an.
+:   Unter **Extras › Einstellungen › Geräte** ist kein Gerät eingetragen, siehe [Geräteauswahl](page:choose-device).
 
 »Alle Kanäle sind belegt.«
-:   Trenn eine Verbindung, oder stell unter **Extras › Einstellungen › Allgemein** mehr **Kanäle** ein.
+:   Trenne eine Verbindung oder erhöhe unter **Extras › Einstellungen › Allgemein** die Zahl der **Kanäle**.
 
 »Keine freie SSID verfügbar.«
-:   Du bist mit allen angekreuzten SSIDs schon dort verbunden. Kreuz bei deinem Rufzeichen weitere an.
+:   Mit allen freigegebenen SSIDs bestehen bereits Verbindungen zu dieser Gegenstation. Gib beim Rufzeichen weitere frei.
 
-## Beim Gerät {#devices}
+## Geräte {#devices}
 
-Der Grund steht unter **Extras › Einstellungen › Geräte** in der Spalte **Status**.
+Die Ursache steht unter **Extras › Einstellungen › Geräte** in der Spalte **Status**.
 
 »Keine Schnittstelle eingetragen«
-:   Öffne die **Eigenschaften** und wähl die serielle Schnittstelle.
+:   Wähle in den **Eigenschaften** die serielle Schnittstelle.
 
 »COM3: …« oder »/dev/ttyUSB0: …«
-:   Paxon kann die Schnittstelle nicht öffnen; dahinter steht, was dein System sagt. Gibt es sie nicht, steckt der Adapter
-    nicht oder heißt jetzt anders. »Zugriff verweigert« heißt unter Windows: Ein anderes Programm benutzt sie. Unter Linux
-    fehlt dir [das Recht](page:devices#serial-ports).
+:   Die Schnittstelle lässt sich nicht öffnen; dahinter steht die Meldung des Betriebssystems. Entweder fehlt sie, ein anderes
+    Programm belegt sie (Windows: »Zugriff verweigert«), oder unter Linux fehlt die [Berechtigung](page:devices#serial-ports).
 
 »TNC antwortet nicht«
-:   Prüf Strom, Kabel und Baudrate, und ob die Art des Geräts stimmt: Hostmode und KISS sind verschieden.
+:   Prüfe Versorgung, Kabel, Baudrate und ob die Geräteart zur Firmware des TNC passt.
 
 »… von einem anderen Gerät mit anderen Einstellungen belegt«
-:   Zwei Geräte in Paxon benutzen dieselbe Schnittstelle mit verschiedener Baudrate. Stell beide gleich ein.
+:   Zwei Geräte benutzen dieselbe Schnittstelle mit verschiedener Baudrate.
 
 »Audiogerät … nicht gefunden«
-:   Die Soundkarte fehlt oder heißt anders, siehe [Soundkarte als Modem](page:soundmodem#trouble).
+:   Die Soundkarte fehlt oder hat einen anderen Namen, siehe [Soundmodem](page:soundmodem#trouble).
 
 »Keine Gegenstation eingetragen«, »Adresse … nicht gefunden«
-:   Prüf die Adresse beim [AXUDP](page:axudp#trouble)-Gerät.
+:   Prüfe die Adresse des [AXUDP](page:axudp#trouble)-Geräts.
 
 »Der Server antwortet nicht (Benutzer und Passwort prüfen)«
-:   Das Programm mit der [AGWPE](page:agwpe#trouble)-Schnittstelle läuft nicht, oder es verlangt eine Anmeldung.
+:   Der [AGWPE](page:agwpe#trouble)-Server läuft nicht oder verlangt eine Anmeldung.
 
 »Direwolf« wird nicht bereit
-:   Starte Dire Wolf zuerst, und prüf, ob seine Zeile `KISSPORT` 8001 nennt. Paxon versucht es alle fünf Sekunden neu.
-    Mehr dazu steht unter [Direwolf](page:direwolf#trouble).
+:   Dire Wolf läuft nicht, oder sein `KISSPORT` stimmt nicht mit dem eingetragenen Port überein, siehe
+    [Direwolf](page:direwolf#trouble).
 
-## Im Alltag {#daily}
+## Betrieb {#daily}
 
-Umlaute sind Zeichensalat
-:   Stell für diese Verbindung **Verbindung › Zeichensatz** um, siehe [Lesen und schreiben](page:reading-writing#charset).
+Umlaute werden falsch dargestellt
+:   Stell für die Verbindung **Verbindung › Zeichensatz** um, siehe [Zeichensatz](page:reading-writing#charset).
 
-Alles, was ich schreibe, steht zweimal da
-:   Die Gegenstation schickt deine Zeilen zurück. Schalt **Verbindung › Lokales Echo** aus.
+Eigener Text erscheint doppelt
+:   Die Gegenstation sendet ein Echo. Schalte **Verbindung › Lokales Echo** aus.
 
-Der Monitor ist leer
-:   Steht in seiner Statuszeile ein Filter? Sonst hört dein Gerät nichts.
+Der Monitor bleibt leer
+:   Prüfe den Filter in seiner Statuszeile, danach Rauschsperre, Pegel und Schnittstelle des Geräts.
 
-Paxon antwortet nicht auf `//help`
-:   Die andere Station gilt als Mailbox oder Digipeater. Stell ihren Typ auf **Terminal**, siehe
+`//help` bleibt unbeantwortet
+:   Die Gegenstation ist als Mailbox oder Digipeater eingestuft. Setz ihren Typ auf **Terminal**, siehe
     [Stationen](page:stations#general).
 
-Eine Datei kommt nicht an
+Eine Datei wird nicht empfangen
 :   Siehe [Dateien empfangen](page:receive-files#trouble).
 
-## Fragen {#questions}
+## Allgemeine Fragen {#questions}
 
-Kann ich Paxon 3 und Paxon NT nebeneinander benutzen?
-:   Installiert ja, aber nicht zugleich am selben TNC. Siehe [Von Paxon 3 kommen](page:from-paxon3).
+Parallelbetrieb mit Paxon 3
+:   Beide Programme können installiert sein und gleichzeitig laufen, aber nicht dieselbe Schnittstelle benutzen. Siehe
+    [Umstieg von Paxon 3](page:from-paxon3).
 
-Was kostet Paxon NT?
-:   Nichts. Es ist freie Software, der Quelltext liegt bei [GitHub](https://github.com/udvlp/Paxon-NT).
+Lizenz
+:   Paxon NT ist freie Software, der Quelltext liegt auf [GitHub](https://github.com/udvlp/Paxon-NT).
 
-Was ist `paxon-core`?
-:   Der Teil von Paxon ohne Fenster, der Geräte und Verbindungen bedient. Er startet und endet mit dem Programm; du musst dich
-    nicht um ihn kümmern.
+`paxon-core`
+:   Der Prozess, der Geräte und Verbindungen bedient. Er startet und endet mit dem Programm.
 
-Sendet Paxon etwas ins Internet?
-:   Nur, was du über [AXUDP](page:axudp) und ähnliche Geräte sendest, und, wenn du zustimmst, die Frage nach
-    [neuen Versionen](page:updates).
+Datenübertragung ins Internet
+:   Nur über Geräte wie [AXUDP](page:axudp) und, nach Zustimmung, bei der Suche nach [neuen Versionen](page:updates).
 
-Gibt es Paxon fürs Telefon?
-:   Ja, die App Paxon Remote arbeitet mit dem Paxon auf deinem Rechner. Sie bekommt später eine eigene Seite.
+Mobilgeräte
+:   Die App Paxon Remote bedient ein Paxon auf einem anderen Rechner.
 
-## Begriffe {#glossary}
+## Abkürzungen {#glossary}
 
-APRS
-:   Positionen, Wetter und kurze Nachrichten als Bake an alle.
+AFSK, FSK
+:   (Audio) Frequency Shift Keying. AFSK tastet NF-Töne um (300 und 1200 Bit/s), FSK nach G3RUH direkt den Träger (9600 Bit/s).
 
-AX.25
-:   Das Protokoll von Packet Radio: wie Pakete aussehen und wie sie bestätigt werden.
+DAMA
+:   Demand Assigned Multiple Access: Der Digipeater teilt den Stationen per Polling den Kanal zu.
 
-Digipeater
-:   Eine automatische Station an gutem Standort, die Pakete weiterreicht. Kurz »Digi«, im Netz auch »Knoten«.
+DCD
+:   Data Carrier Detect, die Erkennung eines belegten Kanals.
 
-Frame
-:   Ein einzelnes Paket.
+FEC
+:   Vorwärtsfehlerkorrektur, bei Packet Radio FX.25 und IL2P.
+
+FRACK, T1
+:   Wartezeit auf eine Quittung bis zur Wiederholung.
 
 HAMNET
-:   Ein eigenes Netz der Funkamateure, gebaut wie das Internet, aber über Funk.
+:   IP-Netz der Funkamateure auf eigenen Funkstrecken.
 
-Mailbox
-:   Ein Rechner, der Nachrichten für alle aufbewahrt. Auch »BBS« oder »Box«.
+Maxframe
+:   Höchstzahl unquittierter I-Frames.
 
-PTT
-:   Die Taste am Mikrofon, hier: die Leitung, mit der der Rechner den Sender einschaltet.
+Persistenz, Slottime
+:   Kanalzugriff nach p-Persistenz: Bei freiem Kanal wird mit der Wahrscheinlichkeit (Persistenz + 1) / 256 gesendet, sonst nach einer
+    Slottime neu entschieden.
 
-SSID
-:   Die Zahl hinter dem Rufzeichen, 0 bis 15. Sie unterscheidet mehrere Stationen desselben Funkamateurs.
+SRTT
+:   Smoothed Round Trip Time, geglättete Umlaufzeit; Paxon leitet daraus T1 ab.
 
-Sysop
-:   Der Betreiber eines Digipeaters oder einer Mailbox.
+TXDELAY, TXTAIL
+:   Vorlauf zwischen Tasten und erstem Frame, Nachlauf nach dem letzten.
 
-TNC
-:   Ein Modem für Packet Radio, zwischen Rechner und Funkgerät.
+## Fehler melden {#report}
 
-TXDELAY
-:   Die kurze Wartezeit nach dem Einschalten des Senders, bevor die Daten kommen.
-
-## Ein Problem melden {#report}
-
-1. Sieh unter **Info › Über** nach, welche Version du hast.
+1. Notiere die Version unter **Info › Über**.
 2. Speichere unter **Datei › Sicherung** ein [Diagnosepaket](page:backup#diagnosis).
-3. Beschreib bei [GitHub](https://github.com/udvlp/Paxon-NT/issues), was du getan hast, was du erwartet hast und was
-   geschehen ist, mit dem genauen Wortlaut der Meldung.
+3. Beschreibe auf [GitHub](https://github.com/udvlp/Paxon-NT/issues) Ablauf, erwartetes und tatsächliches Verhalten sowie den
+   genauen Wortlaut der Meldung.
 
-Häng das Diagnosepaket dort nicht an: Rufzeichen und Adressen darin könnte jeder lesen. Sag nur, dass du es hast.
+Das Diagnosepaket enthält Rufzeichen und Adressen und gehört nicht in eine öffentliche Meldung. Erwähne nur, dass es vorliegt.

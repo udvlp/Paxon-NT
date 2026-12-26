@@ -1,78 +1,74 @@
-Ein TNC ist ein Modem für Funk. Im KISS-Modus wandelt er nur Töne in Daten um, alles andere macht Paxon. Fast jeder TNC kann
-KISS, auch die in manchen Funkgeräten eingebauten.
+Im KISS-Modus übernimmt der TNC Modem, HDLC und Kanalzugriff, Layer 2 läuft in Paxon. KISS beherrschen nahezu alle TNCs, auch die
+in einigen Funkgeräten eingebauten.
 
 ## Geeignete Geräte {#hardware}
 
 | Gerät | Hinweis |
 |---|---|
-| TNC2 und Nachbauten, zum Beispiel TNC2C, TNC2H, PacComm Tiny-2, MFJ-1270 | umschalten mit der Vorlage, siehe [unten](page:kiss#kiss-mode) |
-| Kantronics KPC-3, KPC-3 Plus, KPC-9612 | umschalten mit den Zeilen `INTFACE KISS` und `RESET` |
-| TNC3S und TNC31S | mit KISS-Software, bei zwei Modems je ein Gerät mit eigenem **KISS-Port** |
-| SCS PTC-II, Tracker und DR-7800 | umschalten mit der Zeile `@K` |
-| NinoTNC N9600A | immer im KISS-Modus, 57600 Baud am USB |
-| Mobilinkd TNC3 und TNC4 | immer im KISS-Modus, über das USB-Kabel |
-| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | TNC eingebaut, siehe [Kenwood](page:kiss#kenwood) |
+| TNC2 und Nachbauten, zum Beispiel TNC2C, TNC2H, PacComm Tiny-2, MFJ-1270 | Umschaltung mit einer [Vorlage](page:kiss#kiss-mode) |
+| Kantronics KPC-3, KPC-3 Plus, KPC-9612 | Umschaltung mit `INTFACE KISS` und `RESET` |
+| TNC3S und TNC31S | mit KISS-Software; bei zwei Modems je ein Gerät mit eigenem **KISS-Port** |
+| SCS PTC-II, Tracker und DR-7800 | Umschaltung mit `@K` |
+| NinoTNC N9600A | immer im KISS-Modus, 57600 Baud über USB |
+| Mobilinkd TNC3 und TNC4 | immer im KISS-Modus, über USB |
+| Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | eingebauter TNC, siehe [Kenwood](page:kiss#kenwood) |
 
-Das sind Beispiele nach den Angaben der Hersteller; nicht jedes davon ist mit Paxon NT erprobt.
+Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mit Paxon NT erprobt.
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- den TNC mit Strom und Kabel zum Funkgerät,
-- eine serielle Schnittstelle oder einen USB-Adapter dafür,
-- die Baudrate, mit der er zum Rechner spricht. Sie steht in seinem Handbuch, oft ist es 9600.
+- TNC mit KISS-Modus und Anschluss an das Funkgerät,
+- serielle Schnittstelle oder USB-Adapter,
+- die Terminalbaudrate des TNC.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
 1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `KISS`.
-2. Wähle die **Schnittstelle**. Wie sie heißt, steht unter [Geräte verwalten](page:devices#serial-ports).
-3. Wähle die **Baudrate**.
-4. Ist dein TNC nicht schon im KISS-Modus, geh auf die Seite **KISS-Modus**, siehe unten.
-5. Klicke auf **OK** und dann auf **Übernehmen**.
+2. Wähle [**Schnittstelle**](page:devices#serial-ports) und **Baudrate**.
+3. Startet der TNC nicht im KISS-Modus, trag auf der Seite **KISS-Modus** die Umschaltbefehle ein, siehe unten.
+4. Klicke auf **OK** und dann auf **Übernehmen**.
 
-## In den KISS-Modus schalten {#kiss-mode}
+## Umschaltung in den KISS-Modus {#kiss-mode}
 
-Viele TNCs starten mit einer eigenen Bedienung und müssen erst umgeschaltet werden. Paxon macht das bei jedem Öffnen:
+Paxon kann beim Öffnen des Geräts Befehle an den Kommandointerpreter des TNC senden:
 
 ![Die Seite »KISS-Modus« mit der Vorlage für einen TNC2](scene:kiss-mode)
 
 1. Wähle eine **Vorlage**, zum Beispiel »TNC2 (TAPR)« oder »TNC2 (TheFirmware)«.
-2. Klicke auf **Eintragen**. Die Befehle stehen dann unter **Zeilen vor dem Betrieb**.
-3. Mit **KISS beim Schließen verlassen** ist der TNC nach Paxon wieder wie vorher.
-
-Passt keine Vorlage, trag die Befehle aus dem Handbuch deines TNCs ein, eine Zeile je Befehl.
+2. **Eintragen** übernimmt ihre Befehle unter **Zeilen vor dem Betrieb**. Sie lassen sich ändern und ergänzen, ein Befehl je Zeile.
+3. **KISS beim Schließen verlassen** schaltet den TNC am Ende in den vorherigen Modus zurück.
 
 ## Kenwood-Funkgeräte {#kenwood}
 
-TH-D72, TH-D74, TH-D75 und TM-D710 haben einen TNC eingebaut. Das Funkgerät erscheint am USB-Kabel als serielle Schnittstelle.
+TH-D72, TH-D74, TH-D75 und TM-D710 haben einen eingebauten TNC, der als serielle Schnittstelle erscheint.
 
 1. Leg ein `KISS`-Gerät mit dieser Schnittstelle an.
-2. Wähle auf der Seite **KISS-Modus** die Vorlage mit dem Namen deines Funkgeräts.
-3. Wähle das **Datenband**, also welche Seite des Funkgeräts Daten macht, und die **Funkrate (Bit/s)**.
-4. Klicke auf **Eintragen**, auf **OK** und auf **Übernehmen**.
-5. Stell am Funkgerät auf dem Datenband die Frequenz des Digipeaters ein.
+2. Wähle auf der Seite **KISS-Modus** die Vorlage des Funkgeräts.
+3. Stell **Datenband** und **Funkrate (Bit/s)** ein und klicke auf **Eintragen**.
+4. Klicke auf **OK** und dann auf **Übernehmen**.
 
-Diese Vorlagen stammen aus den Handbüchern von Kenwood und sind noch nicht an den Funkgeräten erprobt. Schreib uns, ob es bei
-dir geht.
+Die Frequenz stellst du am Funkgerät auf dem Datenband ein. Die Vorlagen sind nach den Handbüchern von Kenwood erstellt und noch
+nicht an den Geräten erprobt; Rückmeldungen sind willkommen.
 
 ## Einstellungen {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **KISS-Port** | bei TNCs mit mehreren Funkanschlüssen der gewünschte, sonst 0. Leg je Anschluss ein eigenes Gerät an. |
-| **KISS-Prüfsumme** | schützt die Leitung zum Rechner. Nur einschalten, wenn der TNC dieselbe kann: SMACK oder RMNC. |
-| **TXDELAY** | Wartezeit nach dem Einschalten des Senders, 25 sind 250 Millisekunden |
-| **Parameter an TNC senden** | Paxon gibt dem TNC diese Zeiten. Ohne Haken gelten seine eigenen. |
-| **RTS/CTS-Handshake** | nur wenn das Handbuch des TNCs es verlangt |
+| **KISS-Port** | Funkport bei TNCs mit mehreren Modems, sonst 0; je Port ein Gerät |
+| **KISS-Prüfsumme** | sichert die serielle Strecke; der TNC muss dasselbe Verfahren beherrschen (SMACK oder RMNC) |
+| **TXDELAY** | Vorlauf nach dem Tasten in Einheiten von 10 ms; 25 sind 250 ms |
+| **Parameter an TNC senden** | überträgt TXDELAY, Persistenz und Slottime an den TNC; ohne Häkchen gelten dessen eigene Werte |
+| **RTS/CTS-Handshake** | Hardware-Flusssteuerung, nur wenn der TNC sie unterstützt |
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »Fehler« mit dem Namen der Schnittstelle
-:   Es gibt sie nicht, oder ein anderes Programm benutzt sie. Unter Linux fehlt vielleicht das
-    [Recht dazu](page:devices#serial-ports).
+:   Die Schnittstelle fehlt, ist durch ein anderes Programm belegt, oder unter Linux fehlt die
+    [Berechtigung](page:devices#serial-ports).
 
-»Bereit«, aber im Monitor kommt nichts an
-:   Der TNC ist noch nicht im KISS-Modus, oder die Baudrate stimmt nicht. Einen Fehler kann Paxon dabei nicht erkennen, weil
-    ein TNC im KISS-Modus nichts von sich sagt. Dreh auch die Rauschsperre auf: Leuchtet am TNC die Lampe für Empfang?
+**Bereit**, aber kein Empfang
+:   KISS kennt keine Rückmeldung, Paxon kann einen stummen TNC daher nicht erkennen. Prüfe Baudrate und KISS-Modus. Spricht die
+    DCD-Anzeige des TNC nicht an, liegt es an Rauschsperre, NF-Pegel oder Kabel.
 
-Ich empfange, aber mein Sender geht nicht an
-:   Prüf das Kabel zwischen TNC und Funkgerät und den TXDELAY.
+Der Sender wird nicht getastet
+:   Prüfe die PTT-Leitung. Bei Dauerbelegung durch die DCD sendet der TNC nicht.

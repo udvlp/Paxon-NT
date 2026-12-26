@@ -1,74 +1,63 @@
-At the top the console for reading, below it the input area for writing. This page tells what the two can do that you do
-not see at first glance.
+Functions of console and input area, logging, text macros and character sets.
 
-## Writing {#input}
+## Sending {#input}
 
-`Enter` sends the line the cursor is in. Lines you have sent stay in the input area; go there and press `Enter` again, and
-they go out once more. That is how you repeat a long command.
+`Enter` sends the line the cursor is in. Sent lines stay in the input area and can be sent again.
 
-- `Ctrl` and `Enter` starts a new line without sending. With it you prepare a text.
-- `Ctrl`, `Shift` and `Enter` sends the line without a line end. You rarely need that, for entering a single character
-  perhaps.
-- `^` and a letter sends a control character: `^Z` is the character `Ctrl` and `Z` that ends a message in many
-  mailboxes.
+- `Ctrl` and `Enter`: new line without sending.
+- `Ctrl`, `Shift` and `Enter`: send the line without the final CR.
+- `^` and a letter: control character, for example `^Z` (0x1A), the end of message in many mailboxes.
 
-If you paste several lines from the clipboard, Paxon sends nothing until you press `Enter`.
+Lines pasted from the clipboard are only sent with `Enter`.
 
-## Reading back {#scroll}
+## Scrolling back {#scroll}
 
-The mouse wheel, the scroll bar and `Page Up` go back in the console. If new text comes meanwhile, the view stays where
-you are reading. `F11` takes you to the end and back to the input area.
-
-`Tab` goes from the console to the input area, `Shift` and `Tab` back.
+Mouse wheel, scroll bar and `Page Up` scroll in the console. New text does not move the view meanwhile. `F11` jumps to the end and into
+the input area; `Tab` and `Shift` and `Tab` switch between the areas.
 
 ![Console, input area and monitor](scene:main-connected)
 
 ## Finding and copying {#find}
 
-**Edit › Find** or `Ctrl` and `F` searches the area you are in. `Ctrl` and `G` jumps to the next match.
+**Edit › Find** (`Ctrl` and `F`) searches the active area, `Ctrl` and `G` jumps to the next match. `Ctrl` and `C` copies selected text.
+**Edit › Clear output window** empties the console of the channel after a confirmation.
 
-You select text with the mouse button held down, `Ctrl` and `C` copies it. **Edit › Clear output window** empties the
-console of the channel; Paxon asks first.
+## Logging to a file {#save}
 
-## Writing along into a file {#save}
+**File › Save** writes all text of the channel from this moment on to a file, until **Save** is chosen again. The status bar shows the
+file name. An existing file can be appended to.
 
-**File › Save** writes everything that appears in the console of this channel from now on into a file. The status bar shows its
-name. A second click on **Save** ends it. If the file is there already, you can replace it or append to it.
-
-If the text is there already, select it first: **Save** then writes only that passage into the file.
+If text is selected, the command saves only the selection.
 
 ## Text macros {#macros}
 
-Ten short texts are on keys, the details of your station perhaps, or a greeting.
+Ten texts can be assigned to keys, under **Tools › Settings › Texts** from »Text macro 1 (Ctrl+1)« on.
 
-1. Under **Tools › Settings › Texts**, choose »Text macro 1 (Ctrl+1)« at the top and write your text.
-2. On a connected channel press `Ctrl` and `1`: the text goes out at once.
-3. With `Ctrl`, `Shift` and `1` it only goes into the input area, and you can still change it.
+1. `Ctrl` and `1` to `9` sends the macro at once.
+2. `Ctrl`, `Shift` and `1` to `0` inserts it into the input area.
 
-The tenth macro is there the second way only, with `Ctrl`, `Shift` and `0`: `Ctrl` and `0` resets the size of the font.
+The tenth macro is available the second way only, as `Ctrl` and `0` resets the font size.
 
 ## Local echo {#echo}
 
-Normally the console also shows what you write yourself, in red. Some stations send everything back, and you see it twice.
-For those, switch off **Connection › Local echo**; it goes for this channel only.
+Paxon displays sent text itself. If the remote station echoes, switch off **Connection › Local echo** for this channel.
 
-## Time of the lines {#timestamp}
+## Timestamp {#timestamp}
 
-With **Timestamp** under **Tools › Settings › General** the time it came is in front of the text. Paxon knows it without
-the check mark too: hold the mouse on the margin to the left of a line.
+**Timestamp** under **Tools › Settings › General** puts the time of reception in front of the text. The tooltip at the left margin of a
+line shows it in any case.
 
-## Accented letters {#charset}
+## Character set {#charset}
 
-When reading, Paxon recognizes by itself how accented letters are written. When sending, it takes the older way that
-nearly all mailboxes understand. If the other station sees garbage from you, choose **Connection › Character set**:
+On reception Paxon detects the encoding itself. For sending, **Connection › Character set** applies, per connection:
 
-| Choice | What for |
+| Choice | Use |
 |---|---|
-| **Latin-1** | the setting at first; older mailboxes and terminals |
-| **UTF-8** | new programs and Linux |
-| **Automatic** | UTF-8 as soon as the other station uses it itself |
+| **Latin-1** | preset; older mailboxes and terminals (Windows-1252) |
+| **UTF-8** | current software |
+| **Automatic** | UTF-8 as soon as the remote station uses it |
 
-## Larger and smaller {#zoom}
+## Font size {#zoom}
 
-`Ctrl` and `+` enlarges the text in console, input area and monitor, `Ctrl` and `-` makes it smaller, `Ctrl` and `0` resets
-it. Font and colours are under [Look and sounds](page:look-sound).
+`Ctrl` and `+` or `-` changes the font size in console, input area and monitor, `Ctrl` and `0` resets it. Font and colours are under
+[Appearance and sounds](page:look-sound).

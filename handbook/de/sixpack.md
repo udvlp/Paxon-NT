@@ -1,64 +1,66 @@
-Mit 6PACK hängen bis zu sieben TNCs an einer einzigen seriellen Schnittstelle, und Paxon steuert ihren Sender genauer als mit
-KISS. Du brauchst es, wenn deine TNCs mit 6PACK laufen, so wie früher unter FlexNet mit `6pack.dll`.
+6PACK überträgt neben den Frames auch DCD und Sendezustand des TNC in Echtzeit. Den Kanalzugriff steuert deshalb Paxon, und bis zu
+sieben TNCs lassen sich im Ring an einer seriellen Schnittstelle betreiben. Paxon verhält sich dabei wie der FlexNet-Treiber
+`6pack.dll`.
 
 ## Geeignete Geräte {#hardware}
 
 | Gerät | Hinweis |
 |---|---|
-| TNC2, zum Beispiel TNC2C und TNC2H | mit dem EPROM `6pack.bin` der FlexNet-Gruppe; ab Werk haben sie es nicht |
-| TNC3S | mit 6PACK-Software. Seine beiden Modems sind zwei Geräte in Paxon. So erprobt. |
-| Quansheng UV-K5 V3 | mit seiner 6PACK-Firmware; besser als [`PR430`](page:pr430#uv-k5), dann stellt Paxon auch die Frequenz |
+| TNC2, zum Beispiel TNC2C und TNC2H | mit dem EPROM `6pack.bin` der FlexNet-Gruppe |
+| TNC3S | mit 6PACK-Firmware; die beiden Modems sind zwei Geräte in Paxon. In dieser Form erprobt. |
+| Quansheng UV-K5 V3 | mit 6PACK-Firmware; mit [`PR430`](page:pr430#uv-k5) steuert Paxon zusätzlich die Frequenz |
 
-Für den Transceiver PR430 gibt es ein [eigenes Gerät](page:pr430).
+Für den PR430 gibt es eine [eigene Geräteart](page:pr430).
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- einen oder mehrere TNCs mit 6PACK in ihrem EPROM,
-- eine serielle Schnittstelle oder einen USB-Adapter,
-- die Baudrate der TNCs, bei allen dieselbe.
+- ein oder mehrere TNCs mit 6PACK-Firmware,
+- serielle Schnittstelle oder USB-Adapter,
+- gleiche Baudrate bei allen TNCs.
 
-Ein einzelner TNC wird angeschlossen wie jeder andere. Mehrere hängen in einem *Ring*: Der Rechner sendet an den ersten, jeder
-sendet an den nächsten und der letzte zurück an den Rechner. Wie die Kabel dafür aussehen, steht im Handbuch der TNCs.
+Ein einzelner TNC wird wie üblich angeschlossen. Im *Ring* führt TXD des Rechners zu RXD des ersten TNC, dessen TXD zum nächsten und
+der letzte zurück zum Rechner; Einzelheiten nennt das Handbuch der TNCs.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
 1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `6PACK`.
-2. Wähle die **Schnittstelle** und die **Baudrate**.
-3. Trag die **TNC-Nummer** ein. Der erste TNC im Ring hat die 0, ein einzelner auch.
+2. Wähle **Schnittstelle** und **Baudrate**.
+3. Trag die **TNC-Nummer** ein: 0 für den ersten oder einzigen TNC.
 4. Klicke auf **OK**.
-5. Leg für jeden weiteren TNC ein eigenes Gerät an, mit derselben Schnittstelle, derselben Baudrate und der nächsten Nummer.
+5. Leg für jeden weiteren TNC ein Gerät mit derselben Schnittstelle und Baudrate und der nächsten Nummer an.
 6. Klicke auf **Übernehmen**.
 
 ## Einstellungen {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **TNC-Nummer** | der Platz im Ring, 0 bis 6 |
-| **TXDELAY** | Wartezeit nach dem Einschalten des Senders, 25 sind 250 Millisekunden |
-| **Persistenz**, **Slottime** | wie höflich Paxon auf eine freie Frequenz wartet; 63 und 10 passen fast immer |
-| **Vollduplex** | sendet, ohne auf eine freie Frequenz zu warten. Nur wenn du auf einer anderen Frequenz sendest, als du hörst. |
+| **TNC-Nummer** | Position im Ring, 0 bis 6 |
+| **TXDELAY** | Vorlauf nach dem Tasten in Einheiten von 10 ms; 25 sind 250 ms |
+| **Persistenz**, **Slottime** | Kanalzugriff nach p-Persistenz, üblich 63 und 10 (100 ms) |
+| **Vollduplex** | sendet ohne Rücksicht auf die DCD; nur bei getrennter Sende- und Empfangsfrequenz |
 
 ## Kalibrieren {#calibrate}
 
-Zum Einstellen des Hubs sendet der TNC ein Testsignal: Wähl unter **Extras › Einstellungen › Geräte** das Gerät und klicke auf
-**Kalibrieren**. Eine Minute lang geht der Sender viermal für etwa 15 Sekunden an, mit **Stoppen** ist früher Schluss.
+**Kalibrieren** unter **Extras › Einstellungen › Geräte** lässt den TNC zum Einstellen des Hubs ein Testsignal senden: vier
+Aussendungen von je rund 15 Sekunden innerhalb einer Minute, vorzeitig beendet mit **Stoppen**.
 
 ::: tip
-Sende dabei in eine Kunstantenne oder auf einer freien Frequenz.
+Verwende dabei eine Kunstantenne oder eine freie Frequenz.
 :::
 
 ## Prüfen {#check}
 
-Der Status ist **Bereit**. Weil jeder TNC meldet, ob er etwas hört, merkt Paxon hier, anders als bei KISS, wenn einer fehlt.
+Anders als bei KISS melden sich die TNCs bei der Initialisierung. Der Status **Bereit** bestätigt daher auch, dass der TNC
+antwortet.
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »TNC antwortet nicht«
-:   Prüf Strom, Kabel und Baudrate. Im Ring genügt ein TNC ohne Strom, und alle schweigen. Der TNC muss 6PACK können und
-    darauf eingestellt sein.
+:   Prüfe Versorgung, Verkabelung, Baudrate und Firmware. Im Ring unterbricht ein einziger ausgefallener TNC die Kommunikation mit
+    allen.
 
 »… von einem anderen Gerät mit anderen Einstellungen belegt«
-:   Zwei Geräte an derselben Schnittstelle haben verschiedene Baudraten. Stell alle gleich ein.
+:   Geräte an derselben Schnittstelle haben verschiedene Baudraten.
 
-Ich höre andere, aber mein Sender geht nicht an
-:   Der TNC meldet eine belegte Frequenz. Dreh die Rauschsperre zu, bis seine Lampe für Empfang ausgeht, wenn niemand sendet.
+Empfang funktioniert, der Sender wird nicht getastet
+:   Der TNC meldet dauernd DCD. Bei Modems mit einfacher Trägererkennung muss die Rauschsperre geschlossen sein.

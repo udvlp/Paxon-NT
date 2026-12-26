@@ -1,106 +1,109 @@
-Paxon can transmit and receive with the sound card, without a TNC and without another program. It makes the tones itself and
-evaluates what the radio hears.
+The soundmodem modulates and demodulates in software through a sound card. HDLC, channel access and layer 2 run in Paxon; neither a TNC
+nor another program is needed.
 
-## What you need {#needs}
+| Mode | Modulation | Use |
+|---|---|---|
+| 300 bit/s | AFSK, 1600/1800 Hz | HF |
+| 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
+| 9600 bit/s | FSK (G3RUH) | 70 cm |
 
-A radio and a connection to the computer that carries sound both ways and switches the transmitter on:
+## Requirements {#needs}
 
-- *Radio with a built-in USB sound card*: a USB cable, nothing else.
-- *Any other*: an interface with a USB sound card of its own, Digirig or SignaLink USB for example, and the cable for your
-  radio.
+- *Transceiver with a USB sound card*: USB cable.
+- *Other radios*: interface with a USB sound card and PTT circuit, Digirig or SignaLink USB for example, with a suitable cable.
 
-For 1200 bit/s the jacks for speaker and microphone are enough. For 9600 bit/s the radio needs a data jack that is made for
-it.
+At 1200 bit/s the speaker and microphone jacks are sufficient. 9600 bit/s requires a data jack with direct access to discriminator and
+modulator, without de-emphasis and pre-emphasis, and a sound card with a sample rate of at least 38400 Hz.
 
-![Sound both ways, and the line that switches the transmitter on](drawing:sound-card)
+![Audio in both directions and PTT line](drawing:sound-card)
 
 ## Suitable devices {#hardware}
 
 | Device | **PTT** |
 |---|---|
-| Icom IC-705, IC-7300, IC-9700 | `CI-V` on the USB cable, nothing else |
-| Yaesu FT-991A, Kenwood TS-590SG and others with a USB sound card | `RTS` or `DTR`, as set in the menu of the radio |
-| SignaLink USB | **none**, it switches itself |
+| Icom IC-705, IC-7300, IC-9700 | `CI-V` over the USB cable |
+| Yaesu FT-991A, Kenwood TS-590SG and others with a USB sound card | `RTS` or `DTR`, depending on the menu setting of the transceiver |
+| SignaLink USB | **none** (VOX in the interface) |
 | Digirig Mobile | `RTS` |
-| AIOC, the cable for handhelds by Baofeng, Quansheng and the like | `CM108` |
+| AIOC for handhelds by Baofeng, Quansheng and the like | `CM108` |
 | DRA series and RA-35 by Masters Communications | `CM108` |
 
-Digirig, SignaLink and DRA come with cables for nearly every radio with a data jack. These are examples from what the makers say;
-not every one of them has been tried with Paxon NT.
+This information is based on the manufacturers' documents; not every device has been tried with Paxon NT.
 
-## Setting it up in Paxon {#setup}
+## Setting up {#setup}
 
-1. Connect the interface and switch the radio on.
-2. Choose **Tools › Settings › Devices**, click **Add** and choose `Soundmodem`.
-3. Under **Input (recording)** and **Output (playback)**, choose the sound card of the interface. Do not leave the normal sound
-   card there, or you will transmit the sounds of your system.
-4. Choose the **Mode** of your digipeater, nearly always 1200 Bd AFSK.
-5. Under **PTT**, choose how the transmitter is switched on, see the next table.
-6. Click **OK** and then **Apply**.
+1. Choose **Tools › Settings › Devices**, click **Add** and choose `Soundmodem`.
+2. Under **Input (recording)** and **Output (playback)**, choose the sound card of the interface, not the default device of the system;
+   otherwise system sounds go on the air as well.
+3. Choose the **Mode**.
+4. Under **PTT**, choose how the transmitter is keyed.
+5. Click **OK** and then **Apply**.
 
 ![The properties of the soundmodem](scene:soundmodem)
 
-## Switching the transmitter on {#ptt}
+## PTT {#ptt}
 
-| **PTT** | For |
+| **PTT** | Keying |
 |---|---|
-| **none** | interfaces that notice by the sound itself that you transmit (VOX), SignaLink USB for example |
-| `RTS`, `DTR` | interfaces with a serial port, Digirig for example; choose it under **PTT port** |
-| `CM108` | interfaces with a USB sound chip that switches the transmitter itself; **GPIO** 3 is mostly right |
-| `CI-V` | Icom radios over their USB cable; address and baud rate as set in the radio |
+| **none** | VOX in the interface or radio |
+| `RTS`, `DTR` | control line of a serial port, selected under **PTT port** |
+| `CM108` | GPIO pin of a USB sound chip of the CM108 family; **GPIO** 3 is usual |
+| `CI-V` | CAT command to Icom transceivers; address and baud rate as set in the transceiver |
 
-CI-V has not been tried with a real radio yet.
+CI-V has not been tried with a real transceiver yet.
 
-## Setting the receive level {#receive-level}
+## Receive level {#receive-level}
 
-Most depends on this. Open the properties once more, page **Reception**:
+The page **Reception** of the properties shows level and statistics of the running demodulator:
 
 ![The reception is set well](scene:soundmodem-reception)
 
-1. Open the squelch of the radio all the way.
-2. Wait until a station transmits. **Last frame** then shows its callsign and its level.
-3. Set the recording level in the operating system or on the interface so that it says -20 to -6 dB there, and »good« at
-   **Recording level**.
+1. Open the squelch completely. Paxon derives the DCD from the demodulator, not from the squelch.
+2. Set the recording level so that **Last frame** shows -20 to -6 dB and **Recording level** »good«.
 
-If **Frames damaged** rises faster than **Frames received**, the level is wrong or the signal is too weak.
+If **Frames damaged** grows strongly in relation to **Frames received**, the input is overdriven, the level is too low or the signal is
+too weak.
 
-## Setting the transmit level {#transmit-level}
+## Transmit level and deviation {#transmit-level}
 
-Too loud is worse than too low: nobody understands a distorted signal. Start with **Transmit level** 50 and turn the volume of
-the sound card down as far as the digipeater still answers reliably. Best have a friend listen with a second radio.
+With FM the transmit level determines the deviation. Guide values are 3 to 3.5 kHz for AFSK at 1200 bit/s in 25 kHz channel spacing and
+about 3 kHz at 9600 bit/s; correspondingly less in 12.5 kHz spacing. Too much deviation leads to limiting in the modulator and distortion
+at the remote station.
 
-Switch off all sound enhancements of the operating system and the radio, compressor and noise reduction too.
+Without a means of measuring, start with **Transmit level** 50 and reduce it until the remote station only just acknowledges without
+errors, then go slightly above that. With SSB on HF the ALC must not respond.
 
-## Setting it with a test signal {#test-signals}
+Compressor, noise reduction and sound enhancements in the radio and the operating system have to be switched off.
 
-If you can measure the deviation, select the soundmodem under **Tools › Settings › Devices** and click **Calibrate**. It
-sends the signal you choose for a minute, with **Stop** for less:
+## Test signals {#test-signals}
 
-- `Mark`, `Space` or the change between both at 300 and 1200 bit/s,
-- alternating tones or a bit error test at 9600 bit/s. The bit errors are counted by another station with Paxon NT on its
-  page **Reception**.
+**Calibrate** in the list of devices sends the chosen signal for a minute or until **Stop**:
 
-## The other settings {#settings}
+- 300 and 1200 bit/s: `Mark`, `Space` or the change between both,
+- 9600 bit/s: alternating tones or a bit error test. The bit errors are counted by a remote station with Paxon NT on its page
+  **Reception**.
+
+## Other parameters {#settings}
 
 | Setting | Meaning |
 |---|---|
-| **Error correction** | **none** is right everywhere. `FX.25` helps with weak signals and does not disturb others; `IL2P` is understood only by stations that use it too. All of them are always received. |
-| **Channel** | left or right if two radios are on the sound card |
-| **TXDELAY** | the time until your transmitter really transmits: 30 is 300 milliseconds. Better try smaller values only when everything works. |
-| **Persistence**, **Slottime** | how politely Paxon waits for a free frequency; leave them |
+| **Error correction** | FEC of the frames sent. **none**: plain AX.25. `FX.25`: Reed-Solomon check bytes that older receivers ignore. `IL2P`: decodable by IL2P stations only. All three are always received. |
+| **Channel** | left or right channel of the sound card |
+| **TXDELAY** | time from keying to the first frame in units of 10 ms; 30 is 300 ms |
+| **Persistence**, **Slottime** | p-persistent channel access; slot time in units of 10 ms |
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
 »Sound device … not found«
-:   The interface is not plugged in or has another name after moving it. Choose it again.
+:   The interface is missing or has another name after being replugged. Select it again.
 
-The level stays at the very bottom
-:   Wrong input, or the operating system does not allow Paxon the microphone. On the Mac that is in the system settings under
-    »Privacy & Security«, on Windows under »Privacy & security«.
+No receive level
+:   Wrong input, or the operating system denies access to the microphone. The permission is under »Privacy & Security« on macOS and under
+    »Privacy & security« on Windows.
 
-I hear others, but my transmitter does not come on
-:   The PTT is wrong. On Linux, `CM108` needs the right to write to `/dev/hidraw*`, and serial ports the group
+The transmitter is not keyed
+:   Check the kind of **PTT** and the port. On Linux, `CM108` requires write permission for `/dev/hidraw*`, a serial port the group
     [`dialout`](page:devices#serial-ports).
 
-My transmitter comes on, but nobody answers
-:   Mostly the sound is too loud. Turn it down clearly and try again.
+The transmitter is keyed, the remote station does not answer
+:   Mostly the deviation is too high or the TXDELAY too short. Reduce the **Transmit level** and raise the **TXDELAY**.

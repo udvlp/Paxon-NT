@@ -1,77 +1,64 @@
-Oben die Konsole zum Lesen, darunter der Eingabebereich zum Schreiben. Hier steht, was die beiden können, das man nicht
-auf den ersten Blick sieht.
+Funktionen von Konsole und Eingabebereich, Mitschnitt, Textbausteine und Zeichensätze.
 
-## Schreiben {#input}
+## Senden {#input}
 
-`Enter` sendet die Zeile, in der der Cursor steht. Gesendete Zeilen bleiben im Eingabebereich stehen; geh hin und drück
-noch einmal `Enter`, dann gehen sie wieder hinaus. So wiederholst du einen langen Befehl.
+`Enter` sendet die Zeile, in der der Cursor steht. Gesendete Zeilen bleiben im Eingabebereich und lassen sich erneut absenden.
 
-- `Strg` und `Enter` macht eine neue Zeile, ohne zu senden. Damit bereitest du einen Text vor.
-- `Strg`, `Umschalt` und `Enter` sendet die Zeile ohne Zeilenende. Das brauchst du selten, etwa für die Eingabe eines
-  einzelnen Zeichens.
-- `^` und ein Buchstabe sendet ein Steuerzeichen: `^Z` ist das Zeichen `Strg` und `Z`, mit dem viele Mailboxen eine
-  Nachricht beenden.
+- `Strg` und `Enter`: neue Zeile, ohne zu senden.
+- `Strg`, `Umschalt` und `Enter`: Zeile ohne abschließendes CR senden.
+- `^` und ein Buchstabe: Steuerzeichen, zum Beispiel `^Z` (0x1A) als Endekennung einer Nachricht in vielen Mailboxen.
 
-Markierst du mehrere Zeilen und fügst sie aus der Zwischenablage ein, sendet Paxon nichts, bis du `Enter` drückst.
+Aus der Zwischenablage eingefügte Zeilen werden erst mit `Enter` gesendet.
 
-## Zurücklesen {#scroll}
+## Zurückblättern {#scroll}
 
-Das Mausrad, der Rollbalken und `Bild auf` blättern in der Konsole zurück. Kommt inzwischen neuer Text, bleibt die Anzeige
-stehen, wo du liest. `F11` bringt dich ans Ende und zurück zum Eingabebereich.
-
-`Tab` wechselt von der Konsole in den Eingabebereich, `Umschalt` und `Tab` zurück.
+Mausrad, Rollbalken und `Bild auf` blättern in der Konsole. Neuer Text verschiebt die Ansicht dabei nicht. `F11` springt ans Ende
+und in den Eingabebereich; `Tab` und `Umschalt` und `Tab` wechseln zwischen den Bereichen.
 
 ![Konsole, Eingabebereich und Monitor](scene:main-connected)
 
-## Suchen und kopieren {#find}
+## Suchen und Kopieren {#find}
 
-**Bearbeiten › Suchen** oder `Strg` und `F` sucht in dem Bereich, in dem du gerade bist. `Strg` und `G` springt zum nächsten
-Treffer.
+**Bearbeiten › Suchen** (`Strg` und `F`) durchsucht den aktiven Bereich, `Strg` und `G` springt zum nächsten Treffer. Markierter
+Text wird mit `Strg` und `C` kopiert. **Bearbeiten › Ausgabefenster löschen** leert die Konsole des Kanals nach Rückfrage.
 
-Text markierst du mit gedrückter Maustaste, `Strg` und `C` kopiert ihn. **Bearbeiten › Ausgabefenster löschen** leert die
-Konsole des Kanals; Paxon fragt vorher.
+## Mitschnitt in eine Datei {#save}
 
-## In eine Datei mitschreiben {#save}
+**Datei › Speichern** schreibt ab diesem Zeitpunkt den gesamten Text des Kanals in eine Datei, bis **Speichern** erneut gewählt
+wird. Die Statuszeile zeigt den Dateinamen. An eine vorhandene Datei kann angehängt werden.
 
-**Datei › Speichern** schreibt ab jetzt alles, was in der Konsole dieses Kanals erscheint, in eine Datei. In der Statuszeile
-steht ihr Name. Ein zweiter Klick auf **Speichern** beendet das Mitschreiben. Gibt es die Datei schon, kannst du sie ersetzen
-oder anhängen.
-
-Steht der Text schon da, markier ihn zuerst: **Speichern** schreibt dann nur diese Stelle in die Datei.
+Ist Text markiert, speichert der Befehl nur die Markierung.
 
 ## Textbausteine {#macros}
 
-Zehn kurze Texte liegen auf Tasten, zum Beispiel deine Standortangaben oder ein Gruß.
+Zehn Texte lassen sich auf Tasten legen, unter **Extras › Einstellungen › Texte** ab »Textbaustein 1 (Strg+1)«.
 
-1. Wähle unter **Extras › Einstellungen › Texte** oben »Textbaustein 1 (Strg+1)« und schreib deinen Text.
-2. Drück auf einem verbundenen Kanal `Strg` und `1`: Der Text geht sofort hinaus.
-3. Mit `Strg`, `Umschalt` und `1` kommt er nur in den Eingabebereich, und du kannst ihn noch ändern.
+1. `Strg` und `1` bis `9` sendet den Baustein sofort.
+2. `Strg`, `Umschalt` und `1` bis `0` fügt ihn in den Eingabebereich ein.
 
-Den zehnten Baustein gibt es nur auf dem zweiten Weg, mit `Strg`, `Umschalt` und `0`: `Strg` und `0` stellt die
-Schriftgröße zurück.
+Der zehnte Baustein ist nur auf dem zweiten Weg erreichbar, da `Strg` und `0` die Schriftgröße zurückstellt.
 
 ## Lokales Echo {#echo}
 
-Normal steht in der Konsole auch, was du selbst schreibst, in Rot. Manche Gegenstationen schicken alles zurück, dann siehst
-du es doppelt. Schalt dafür **Verbindung › Lokales Echo** aus, es gilt nur für diesen Kanal.
+Paxon zeigt gesendeten Text selbst an. Sendet die Gegenstation ein Echo, schalte **Verbindung › Lokales Echo** für diesen Kanal
+aus.
 
-## Uhrzeit an den Zeilen {#timestamp}
+## Zeitstempel {#timestamp}
 
-Mit **Zeitstempel** unter **Extras › Einstellungen › Allgemein** steht vor dem Text, wann er kam. Auch ohne den Haken weiß
-Paxon es: Halte die Maus auf den Rand links neben einer Zeile.
+**Zeitstempel** unter **Extras › Einstellungen › Allgemein** stellt dem Text die Empfangszeit voran. Unabhängig davon zeigt sie
+der Tooltip am linken Rand der Zeile.
 
-## Umlaute {#charset}
+## Zeichensatz {#charset}
 
-Beim Lesen erkennt Paxon selbst, wie Umlaute geschrieben sind. Beim Senden nimmt es die ältere Schreibweise, die fast alle
-Mailboxen verstehen. Sieht die Gegenstation bei dir Zeichensalat, wähl **Verbindung › Zeichensatz**:
+Beim Empfang erkennt Paxon die Kodierung selbst. Für die Senderichtung gilt **Verbindung › Zeichensatz**, je Verbindung:
 
-| Auswahl | Wofür |
+| Auswahl | Anwendung |
 |---|---|
-| **Latin-1** | ab Werk; ältere Mailboxen und Terminals |
-| **UTF-8** | neue Programme und Linux |
-| **Automatisch** | UTF-8, sobald die Gegenstation es selbst benutzt |
+| **Latin-1** | Vorgabe; ältere Mailboxen und Terminals (Windows-1252) |
+| **UTF-8** | aktuelle Software |
+| **Automatisch** | UTF-8, sobald die Gegenstation es verwendet |
 
-## Größer und kleiner {#zoom}
+## Schriftgröße {#zoom}
 
-`Strg` und `+` vergrößert die Schrift in Konsole, Eingabebereich und Monitor, `Strg` und `-` verkleinert sie, `Strg` und
-`0` stellt sie zurück. Schriftart und Farben stehen unter [Aussehen und Klänge](page:look-sound).
+`Strg` und `+` oder `-` ändert die Schriftgröße in Konsole, Eingabebereich und Monitor, `Strg` und `0` stellt sie zurück.
+Schriftart und Farben stehen unter [Aussehen, Klänge, Hinweise](page:look-sound).

@@ -1,62 +1,59 @@
-Dire Wolf is a program that makes a modem of the sound card. If you have it running already, for APRS perhaps, Paxon connects
-to it, on another computer too.
+This kind of device connects Paxon by KISS over TCP to Dire Wolf or another software modem, on this or another computer. Layer 2 runs in
+Paxon.
 
-If you only want to use a sound card, you need no second program: Paxon has a [soundmodem](page:soundmodem) itself.
+Dire Wolf is not needed just to use a sound card; Paxon has a [soundmodem](page:soundmodem) of its own for that.
 
 ## Suitable programs {#hardware}
-
-This device speaks KISS over TCP. Others can do that as well:
 
 | Program | TCP port |
 |---|---|
 | Dire Wolf | 8001 |
-| SoundModem by UZ7HO | 8100, to be switched on in its settings first |
-| QtSoundModem | is in its settings |
-| `ser2net` with a KISS TNC on another computer | the one you choose there |
+| SoundModem by UZ7HO | 8100, to be enabled in its settings |
+| QtSoundModem | according to its settings |
+| `ser2net` with a KISS TNC | according to its configuration |
 
-It is made for Dire Wolf. It has not been tried with a real Dire Wolf or the others yet.
+The kind of device was developed for Dire Wolf. It has not been tried with the programs themselves yet.
 
-## What you need {#needs}
+## Requirements {#needs}
 
-- the program, set up and tried with your radio,
-- the address or name of the computer it runs on, and its TCP port.
+- a configured software modem,
+- address and TCP port of its KISS server.
 
-## Setting it up in Paxon {#setup}
+## Setting up {#setup}
 
 ![The properties of a Direwolf device](scene:direwolf)
 
 1. Choose **Tools › Settings › Devices**, click **Add** and choose `Direwolf`.
-2. If Dire Wolf runs on this computer, leave `localhost` under **Host**. Otherwise enter the address or name.
-3. If Dire Wolf has several radio channels, choose the channel with **KISS port**: 0 is the first.
+2. Enter the address or name under **Host**; `localhost` stands for your own computer.
+3. **KISS port** selects the radio channel of the program, starting with 0.
 4. Click **OK** and then **Apply**.
 
-The status becomes **Ready** and names the version of Dire Wolf from 1.7 on. While Dire Wolf is not running, Paxon tries again
-every five seconds.
+From Dire Wolf 1.7 on, the status names its version. If the server cannot be reached, Paxon tries again every five seconds.
 
-## Letting Paxon start Dire Wolf {#start}
+## Starting Dire Wolf automatically {#start}
 
-1. Set the check mark at **Start Direwolf if it is not running on this computer**.
-2. Leave **Program** at `direwolf` if your system finds it by that name. Otherwise enter the whole path.
-3. Under **Configuration file**, name your `direwolf.conf`.
+1. Enable **Start Direwolf if it is not running on this computer**.
+2. Under **Program**, enter the full path if `direwolf` is not in the search path.
+3. Under **Configuration file**, name the `direwolf.conf`.
 
-On Windows Dire Wolf gets a console window of its own. It goes on running when you quit Paxon. If it crashes, Paxon starts it
-again, at most once a minute.
+On Windows, Dire Wolf runs in a console window of its own. It goes on running after Paxon has ended. After a crash Paxon restarts it, at
+most once a minute.
 
 ## Settings {#settings}
 
 | Setting | Meaning |
 |---|---|
-| **Send parameters to TNC** | Without the check mark TXDELAY and the other times of `direwolf.conf` apply, with it those from here. |
-| **TXDELAY** | the time to wait after switching the transmitter on, 30 is 300 milliseconds |
+| **Send parameters to TNC** | transfers TXDELAY, persistence and slot time; without the check mark the values of `direwolf.conf` apply |
+| **TXDELAY** | time after keying in units of 10 ms; 30 is 300 ms |
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
-The device does not get ready
-:   Is the program running, and is the port right? With Dire Wolf it is in `direwolf.conf` after `KISSPORT`. On another computer
-    its firewall has to let the port in.
+The device does not become ready
+:   Check that the program is running and the port is right; for Dire Wolf it is in `direwolf.conf` under `KISSPORT`. On another computer
+    the firewall has to admit it.
 
 Dire Wolf does not start
-:   Enter the whole path of the program. Start it once by hand with the same configuration file; then you see what it is missing.
+:   Check the program path and start Dire Wolf with the same configuration file in a terminal to see the error message.
 
-I hear others, but my transmitter does not come on
-:   Dire Wolf switches the transmitter. Check the line `PTT` in `direwolf.conf`.
+The transmitter is not keyed
+:   Dire Wolf controls the PTT; check the line `PTT` in `direwolf.conf`.

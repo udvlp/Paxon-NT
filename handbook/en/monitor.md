@@ -1,11 +1,9 @@
-The monitor shows what really happens on your radio channels: every packet you send and every packet you hear. Here you
-learn to read its lines, and how to see only what interests you.
-
-It always runs along at the bottom of the window. `F12` or a click on **Monitor** in the channel bar shows it large.
+The monitor shows all AX.25 frames sent and received on the radio channels. It runs at the bottom of the window; `F12` or **Monitor**
+in the channel bar shows it in full size.
 
 ![The monitor, below it the stations heard](scene:monitor)
 
-## Reading a line {#line}
+## Structure of a line {#line}
 
 ```
 [000: DL2ABC-7 > DB0ABC v DB0XYZ* I21^]
@@ -14,56 +12,65 @@ list paxon
 
 | Part | Meaning |
 |---|---|
-| `000` | the radio channel: `0` is the first [device](page:devices) of your list, `00` its first port |
-| `DL2ABC-7 > DB0ABC` | who sends to whom |
-| `v DB0XYZ*` | the path; the asterisk says that `DB0XYZ` has already passed the packet on |
-| `I21` | the kind of packet, here text with its numbers |
-| `^` | question or answer, not important for a start |
+| `000` | radio channel: `0` is the number of the [device](page:devices#order), `00` the port on it |
+| `DL2ABC-7 > DB0ABC` | source and destination |
+| `v DB0XYZ*` | digipeater path; `*` marks digipeaters that have already repeated the frame (H bit) |
+| `I21` | frame type with N(R) and N(S), here N(R) = 2 and N(S) = 1; `RR`, `RNR`, `REJ` and `SREJ` have N(R) only |
+| `^` | command/response and poll/final, see below |
 
-Below it is the content in green. Blue is what you hear, red what you send yourself.
+| Character | C/R | P/F |
+|---|---|---|
+| `^` | command | 0 |
+| `+` | command | 1 (poll) |
+| `v` | response | 0 |
+| `-` | response | 1 (final) |
 
-## What the packets mean {#types}
+The content is below the header in green. Received frames are blue, sent ones red.
 
-| Abbreviation | Meaning |
+## Frame types {#types}
+
+| Type | Function |
 |---|---|
-| `SABM` | »I would like to connect.« |
-| `UA` | »Agreed«, also when disconnecting |
-| `DM` | »No«, or »I am not connected with you« |
-| `DISC` | »I am disconnecting.« |
-| `I` | text, with its own number and the number of the packet expected next |
-| `RR` | »Everything up to here has arrived.« |
-| `RNR` | »Please wait, I cannot keep up.« |
-| `REJ` | »Something is missing, send it again from here.« |
-| `UI` | text to everybody, without a connection: beacons, APRS |
+| `SABM`, `SABME` | connection setup with modulo 8 (AX.25 2.0) or modulo 128 (AX.25 2.2) |
+| `UA` | confirms `SABM`, `SABME` and `DISC` |
+| `DM` | connection refused, or no connection exists |
+| `DISC` | disconnect |
+| `I` | information frame, numbered and to be acknowledged |
+| `RR` | receive ready, acknowledges all frames up to N(R) - 1 |
+| `RNR` | like `RR`, but not ready to receive |
+| `REJ` | requests all frames from N(R) on again |
+| `SREJ` | requests only the frame N(R) again (AX.25 2.2) |
+| `FRMR` | protocol error |
+| `XID`, `TEST` | negotiation of parameters, test of the link |
+| `UI` | datagram without connection and acknowledgement: beacons, APRS |
 
-If you often see `REJ` or the same `I` number several times, packets get lost. If there is never a blue line after your
-`SABM`, nobody hears you.
+Frequent `REJ` and I frames sent repeatedly with the same N(S) point to transmission errors or collisions. If a `SABM` remains
+unanswered, the remote station does not receive you, or you do not receive its answer.
 
-If `NET/ROM`, `FLEXNET` or `IP` is at the end, digipeaters are talking among themselves. Paxon translates APRS packets into
-a readable line with position, weather or message.
+Frames with a layer 3 other than text are labelled at the end, with `NET/ROM`, `FLEXNET` or `IP` for example. APRS frames are displayed
+decoded: position, weather, messages.
 
-## Showing only what concerns you {#filter}
+## Filters {#filter}
 
-Under **Tools › Settings › Monitor** you take out what is in the way, the confirmations with **Status** for example, or the
-text with **Contents**. The preview beside it shows the effect at once.
+Under **Tools › Settings › Monitor**, frame types and contents can be hidden, with **Status** for example all frames without user data.
+The preview beside it shows the effect.
 
 **Only callsigns**
-:   Only packets from or to these stations. Separate several with spaces, `DG1*` stands for all that begin like that.
-    Without SSID all SSIDs are meant.
+:   Frames from or to these callsigns, separated by spaces. `DG1*` stands for all callsigns beginning like that; without SSID all SSIDs
+    are meant.
 
 **Only channel**
-:   Only this radio channel. **All channels** takes it back.
+:   Frames of one radio channel. **All channels** removes the restriction.
 
-If a filter is set, the status bar of the monitor shows it. If an empty monitor surprises you, look there first.
+An active filter is shown in the status bar of the monitor.
 
 ## Recording {#record}
 
-**File › Record monitor** writes all packets into a file for the program [Wireshark](https://www.wireshark.org/), unfiltered
-and with the exact time. Chosen once more, it ends the recording. That helps when you look for a fault together with a
-sysop.
+**File › Record monitor** writes all frames, unfiltered and with timestamps, to a file for [Wireshark](https://www.wireshark.org/). The
+same command ends the recording.
 
-Only the visible text is written by **File › Save** while the monitor is selected.
+**File › Save** saves the displayed text while the monitor is selected.
 
 ::: warning
-A recording also contains the conversations of others. Only pass it on to people you trust with it.
+Recordings also contain the traffic of other stations. Pass them on selectively only, to a sysop for troubleshooting for example.
 :::

@@ -1,57 +1,55 @@
-Manche Mailboxen und Digipeater wollen wissen, ob du es wirklich bist. Ein Passwort im Klartext wäre über Funk für alle
-lesbar. Deshalb stellen sie eine Frage, die nur beantworten kann, wer das Passwort kennt. Paxon rechnet die Antwort für dich
-aus.
+Mailboxen und Digipeater authentifizieren Benutzer und Sysops über Challenge-Response-Verfahren, damit das Passwort nie im
+Klartext über Funk geht. Paxon berechnet die Antwort aus dem gespeicherten Passwort.
 
-## Wie das aussieht {#how}
+## Ablauf {#how}
 
-Du gibst zum Beispiel `priv` oder `sys` ein, und die Gegenstation schickt Zahlen:
+Nach einem Befehl wie `priv` oder `sys` sendet die Gegenstation eine Challenge, hier nach BayCom:
 
 ```
 DB0ABC> 3 7 1 12 5
 ```
 
-Gemeint sind das dritte, siebte, erste, zwölfte und fünfte Zeichen deines Passworts. Kennt Paxon es, sendet es die Antwort
-sofort, versteckt in einer Zeile aus zufälligen Zeichen. Wer mithört, kann damit nichts anfangen, und beim nächsten Mal
-sind es andere Zahlen.
+Verlangt sind die Zeichen an den Positionen 3, 7, 1, 12 und 5 des Passworts. Paxon sendet sie sofort, eingebettet in eine Zeile
+zufälliger Zeichen.
 
-## Ein Passwort eintragen {#add}
+## Passwort eintragen {#add}
 
-1. Wähle **Extras › Stationen** und links die Mailbox oder den Digipeater.
+1. Wähle unter **Extras › Stationen** die Gegenstation.
 2. Klicke auf der Seite **Passwörter** auf **Hinzufügen**.
-3. Wähle dein Rufzeichen. Die SSID spielt keine Rolle.
-4. Wähle **Art** und **Verfahren** wie unten beschrieben.
-5. Schreib das Passwort genau so ab, wie du es bekommen hast, mit Groß- und Kleinschreibung, und klicke auf **OK**.
+3. Wähle das eigene Rufzeichen. Die SSID bleibt unberücksichtigt.
+4. Wähle **Art** und **Verfahren**.
+5. Trag das Passwort ein; Groß- und Kleinschreibung sowie Leerzeichen sind signifikant.
 
 ![Ein Passwort für DB0XYZ](scene:station-password)
 
 **Art**
-:   **Benutzer** für deine Anmeldung als gewöhnlicher Nutzer, **Sysop** für die als Betreiber. Hast du nur eins von beiden
-    eingetragen, nimmt Paxon es für beides.
+:   **Benutzer** für die Anmeldung als Benutzer, **Sysop** für die als Betreiber. Ist nur eine Art eingetragen, gilt das
+    Passwort für beide.
 
 **Verfahren**
-:   Welche Rechnung die Gegenstation erwartet. Ihr Betreiber weiß es:
+:   Vorgegeben durch die Gegenstation:
 
-| Verfahren | Die Gegenstation schickt |
+| Verfahren | Challenge |
 |---|---|
-| `BayCom` | fünf Zahlen, wie im Beispiel oben |
-| `MD5` | eine Zeichenfolge in eckigen Klammern: `[1234567890]` |
-| `DieBox` | Datum und Uhrzeit deiner letzten Anmeldung; das Passwort ist eine lange Tabelle aus 1620 Zeichen |
+| `BayCom` | fünf Positionen im Passwort |
+| `MD5` | Zeichenfolge in eckigen Klammern: `[1234567890]`; Antwort ist der MD5-Hash aus Zeichenfolge und Passwort |
+| `DieBox` | Datum und Uhrzeit der letzten Anmeldung; das Passwort ist eine Tabelle aus 1620 Zeichen |
 
-## Wann Paxon antwortet {#when}
+## Zeitfenster der Antwort {#when}
 
-Nur wenn eine Frage zu erwarten ist: in den ersten 20 Zeilen nach dem Verbinden und in den drei Zeilen nach einem Befehl
-wie `sys`, `priv`, `pw` oder `password`. So kann dir niemand später im Gespräch eine Antwort entlocken.
+Paxon antwortet nur in den ersten 20 Zeilen nach dem Verbindungsaufbau und in den drei Zeilen nach einem eigenen Befehl wie `sys`,
+`priv`, `pw` oder `password`. Eine Gegenstation kann also nicht zu beliebiger Zeit Antworten abfragen.
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
-Paxon antwortet gar nicht
-:   Sieh nach, ob das Passwort beim richtigen Rufzeichen steht: bei dem der Gegenstation, so wie es in der Statuszeile
-    steht, und für dein eigenes, mit dem du gerade verbunden bist.
+Paxon antwortet nicht
+:   Das Passwort muss beim Rufzeichen der Gegenstation aus der Statuszeile und für das gerade benutzte eigene Rufzeichen
+    eingetragen sein.
 
 Die Gegenstation lehnt ab
-:   Meist ist das Verfahren falsch oder ein Zeichen im Passwort. Leerzeichen am Anfang und Ende zählen mit.
+:   Prüfe das Verfahren und die genaue Schreibweise des Passworts.
 
 ::: warning
-Die Passwörter liegen lesbar in der Stationsdatenbank auf deinem Rechner. Gib die Datei nicht weiter. In eine
-[Sicherung](page:backup) kommen sie nur, wenn du es willst, und dann verschlüsselt.
+Die Passwörter stehen unverschlüsselt in der Stationsdatenbank. Gib diese Datei nicht weiter. In eine [Sicherung](page:backup)
+gelangen sie nur auf Wunsch und verschlüsselt.
 :::

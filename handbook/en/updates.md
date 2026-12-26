@@ -1,37 +1,33 @@
-Paxon tells you when there is a new version and installs it at once if you like. Your settings, stations and texts stay as
-they are.
+Paxon can check GitHub for new versions and install them. Settings and data are kept.
 
-## Having it look by itself {#automatic}
+## Automatic check {#automatic}
 
-At the first start Paxon asks whether it may look at every start and then hourly. You can change that under
-**Tools › Settings › Advanced** with **Regularly look for a new version of Paxon**.
+If you agreed at the first start, Paxon checks at every start and hourly after that. The setting is called
+**Regularly look for a new version of Paxon** and is under **Tools › Settings › Advanced**.
 
-For that Paxon asks GitHub, where the versions are kept. GitHub learns your IP address and your version of Paxon, nothing
-else.
+Only the IP address and the program version are transmitted.
 
-## Looking now {#now}
+## Manual check {#now}
 
 1. Choose **Info › Check for updates**.
-2. If there is something new, click **Yes**.
-3. Paxon downloads the new version, exits, installs it and starts again. Connections are ended by that.
+2. Confirm the installation of a version found with **Yes**.
+3. Paxon downloads it, verifies the checksum, installs it and restarts. Existing connections are ended.
 
-Depending on the package the last step is a little different:
-
-| Installed with | What happens |
+| Package | Installation |
 |---|---|
-| Windows installer, macOS, AppImage | Paxon does everything itself |
-| Linux packages | your system asks for your password |
-| ZIP or tar.gz | the page for downloading opens, you have to unpack it yourself |
+| Windows installer, macOS, AppImage | by Paxon |
+| Linux packages | by Paxon, after entering the administrator password |
+| ZIP, `tar.gz` | by hand; Paxon opens the download page |
 
-## What is new? {#whats-new}
+## Changes {#whats-new}
 
-All changes are on the page of the [versions](https://github.com/udvlp/Paxon-NT/blob/main/CHANGELOG.md). **Info › About** shows
-which one you have.
+All changes are in the [changelog](https://github.com/udvlp/Paxon-NT/blob/main/CHANGELOG.md). **Info › About** shows the installed
+version.
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
 »The search for a new version failed«
-:   Mostly there is no Internet at the moment, or a firewall does not let Paxon out. Paxon tries again later.
+:   No connection to GitHub, because of missing Internet access or a firewall for example. Paxon repeats the check.
 
 »Paxon NT … could not be downloaded«
-:   Try again, or download the package by hand and [install](page:install) it over the old one.
+:   Download the package by hand and [install](page:install) it over the existing version.

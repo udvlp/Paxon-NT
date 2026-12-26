@@ -1,45 +1,35 @@
-Beim ersten Start fragt Paxon höchstens zwei Dinge. Danach trägst du dein Rufzeichen ein, und Paxon ist bereit für den
-Anschluss ans Funkgerät.
+Beim ersten Start sind Sprache und Updatesuche festzulegen, danach das Rufzeichen und mindestens ein
+[Gerät](page:choose-device).
 
-## Die Sprache {#language}
+## Sprache {#language}
 
-Paxon nimmt die Sprache deines Systems, wenn sie Deutsch oder Englisch ist. Sonst öffnet sich eine Liste mit sieben
-Sprachen: Wähl eine und klicke auf **OK**.
+Paxon übernimmt die Sprache des Systems, wenn sie Deutsch oder Englisch ist, und fragt sonst nach einer von sieben. Ändern lässt
+sie sich unter **Extras › Sprache**, ohne Neustart. **Auch für Texte an Stationen** gilt für Texte, die über Funk hinausgehen,
+etwa Antworten auf [Fernsteuerbefehle](page:remote-commands).
 
-Ändern kannst du sie jederzeit unter **Extras › Sprache**; sie gilt sofort. Mit dem Häkchen
-**Auch für Texte an Stationen** antwortet Paxon auch anderen Stationen in dieser Sprache, etwa auf
-[Fernsteuerbefehle](page:remote-commands).
+## Suche nach neuen Versionen {#consent}
 
-## Die Frage nach neuen Versionen {#consent}
+Nach deiner Zustimmung fragt Paxon bei jedem Start und danach stündlich bei GitHub nach der neuesten Version. Übertragen werden
+dabei nur IP-Adresse und Programmversion. Ohne Zustimmung unterbleibt die Abfrage; ändern lässt sich das unter
+**Extras › Einstellungen › Erweitert**.
 
-Dann fragt Paxon, ob es nach neuen Versionen suchen darf. Sagst du ja, sieht es bei jedem Start und danach stündlich bei
-GitHub nach. GitHub erfährt dabei deine IP-Adresse und die Version von Paxon, sonst nichts. Installiert wird nur, wenn du
-noch einmal zustimmst.
+## Eigene Rufzeichen {#callsign}
 
-Du kannst das später unter **Extras › Einstellungen › Erweitert** ändern. Mit nein geht Paxon nie von sich aus ins
-Internet.
-
-## Dein Rufzeichen {#callsign}
-
-1. Wähle **Extras › Einstellungen**. Der Dialog beginnt mit der Seite **Allgemein**.
+1. Wähle **Extras › Einstellungen**, Seite **Allgemein**.
 2. Klicke unter **Eigene Rufzeichen** auf **Hinzufügen**.
-3. Trag bei **Rufzeichen** dein Rufzeichen ein, ohne Zusatz, also `DL1ABC`.
-4. Setz bei **SSIDs** Häkchen vor die Zahlen, die du benutzen willst. Fürs Erste genügt `-0`.
-5. Klicke auf **OK** und im Dialog der Einstellungen noch einmal auf **OK**.
+3. Trag unter **Rufzeichen** das Rufzeichen ohne SSID ein, zum Beispiel `DL1ABC`.
+4. Markiere unter **SSIDs** die SSIDs, die Paxon benutzen darf.
+5. Bestätige mit **OK**, danach auch die Einstellungen.
 
 ![Das eigene Rufzeichen mit drei SSIDs](scene:own-callsign)
 
-Jetzt bietet Paxon dein Rufzeichen beim Verbinden an, und andere können dich unter ihm anrufen.
+Paxon ruft unter diesen Rufzeichen und nimmt Verbindungen an sie an.
 
-## Was ist eine SSID? {#ssid}
+## SSIDs {#ssid}
 
-Eine Zahl von 0 bis 15 hinter dem Rufzeichen. Sie unterscheidet mehrere Stationen desselben Funkers: `DL1ABC` zu Hause,
-`DL1ABC-7` unterwegs. Die 0 schreibt man nicht mit; `DL1ABC` und `DL1ABC-0` sind dasselbe.
+Die SSID (0 bis 15) ist Teil der AX.25-Adresse und unterscheidet mehrere Stationen unter einem Rufzeichen. `DL1ABC` und
+`DL1ABC-0` sind dieselbe Adresse.
 
-Mit mehreren SSIDs kannst du denselben Digipeater mehrmals zugleich erreichen, denn er unterscheidet die Verbindungen an
-deinem Rufzeichen. Für den Anfang brauchst du das nicht. Benutzt du dein Rufzeichen schon in einem anderen Programm, zum
-Beispiel für APRS, gib Paxon eine andere SSID.
-
-## Weiter {#next}
-
-Paxon kennt dich nun. Als Nächstes braucht es den Weg zum Funkgerät: [Welcher Anschluss?](page:choose-device)
+Eine Verbindung ist durch Funkkanal, Quell- und Zielrufzeichen bestimmt. Für mehrere gleichzeitige Verbindungen zur selben
+Gegenstation sind deshalb verschiedene eigene SSIDs nötig. Laufen auf demselben Kanal weitere Programme unter deinem Rufzeichen,
+etwa für APRS, brauchen auch sie eine eigene SSID.

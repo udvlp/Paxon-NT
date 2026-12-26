@@ -1,62 +1,59 @@
-AXIP schickt die Pakete als eigenes Protokoll mit der Nummer 93 durchs Netz, ohne UDP und ohne Ports. Die meisten Router zu
-Hause lassen das nicht durch. Nimm es nur, wenn die Gegenstation kein [AXUDP](page:axudp) kann.
+AXIP überträgt AX.25-Frames direkt in IP-Paketen (Protokoll 93, RFC 1226), ohne UDP und ohne Ports. Router mit NAT leiten das
+Protokoll meist nicht weiter; [AXUDP](page:axudp) ist daher vorzuziehen, wenn die Gegenstation es unterstützt.
 
 ## Geeignete Gegenstationen {#hardware}
 
-| Programm der Gegenstation | Hinweis |
+| Software der Gegenstation | Hinweis |
 |---|---|
-| (X)NET | kann auch AXUDP |
-| LinBPQ und BPQ32 | können auch AXUDP |
+| (X)NET | unterstützt auch AXUDP |
+| LinBPQ und BPQ32 | unterstützen auch AXUDP |
 | JNOS | |
-| `ax25ipd` unter Linux | kann auch AXUDP |
+| `ax25ipd` unter Linux | unterstützt auch AXUDP |
 
-Das sind Beispiele nach den Beschreibungen der Programme; nicht jedes davon ist mit Paxon NT erprobt.
+Die Angaben beruhen auf den Beschreibungen der Programme; nicht jedes ist mit Paxon NT erprobt.
 
-## Was du brauchst {#needs}
+## Voraussetzungen {#needs}
 
-- die Adresse der Gegenstation; sie braucht deine,
-- einen Weg ohne Router dazwischen, der Adressen übersetzt, etwa im eigenen Netz oder im HAMNET,
-- ein besonderes [Recht](page:axip#rights) auf deinem Rechner.
+- IPv4-Adressen beider Seiten,
+- eine Strecke ohne NAT, etwa im eigenen Netz oder im HAMNET,
+- die [Berechtigung](page:axip#rights) für Raw Sockets.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
 1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `AXIP`.
-2. Trag die **Gegenstation** ein und eine **Bezeichnung**. Jede Gegenstation kann nur ein Gerät haben.
+2. Trag **Gegenstation** und **Bezeichnung** ein. Je Gegenstation ist nur ein Gerät möglich, da sie allein an der Adresse erkannt
+   wird.
 3. Klicke auf **OK** und dann auf **Übernehmen**.
 
-## Das Recht für AXIP {#rights}
+## Berechtigung {#rights}
 
-AXIP geht am gewöhnlichen Netzwerk des Betriebssystems vorbei. Dafür braucht Paxon ein besonderes Recht:
-
-| System | Was zu tun ist |
+| System | Erforderlich |
 |---|---|
-| Linux | Gib `paxon-core` das Recht, mit dem Befehl unten. |
-| Windows | Starte Paxon mit der rechten Maustaste über »Als Administrator ausführen«. |
-| macOS | Es braucht root-Rechte, die Paxon dort nicht hat. Nimm AXUDP. |
+| Linux | `CAP_NET_RAW` für `paxon-core` |
+| macOS | root; unter Paxon nicht verfügbar, verwende AXUDP |
+| Windows | Start mit »Als Administrator ausführen« und eine Firewallregel |
 
-Unter Windows muss außerdem die Firewall die Pakete hereinlassen. Gib in einer Eingabeaufforderung als Administrator ein, mit
-der Adresse deiner Gegenstation:
-
-```
-netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=192.0.2.20
-```
-
-Unter Linux:
+Linux:
 
 ```
 sudo setcap cap_net_raw+ep /usr/bin/paxon-core
 ```
 
-Der Befehl gilt für alle Benutzer des Rechners, und du musst ihn nach jeder neuen Version wiederholen. Beende Paxon danach und
-starte es neu.
+Die Capability gilt für alle Benutzer des Rechners und ist nach jeder Aktualisierung neu zu setzen. Starte Paxon danach neu.
 
-## Es klappt nicht? {#trouble}
+Windows, in einer Eingabeaufforderung mit Administratorrechten und der Adresse der Gegenstation:
+
+```
+netsh advfirewall firewall add rule name="Paxon AXIP" dir=in action=allow protocol=93 remoteip=192.0.2.20
+```
+
+## Fehlersuche {#trouble}
 
 »AXIP braucht …«
-:   Das [Recht](page:axip#rights) fehlt. Alle anderen Geräte laufen trotzdem.
+:   Die [Berechtigung](page:axip#rights) fehlt. Andere Geräte sind davon nicht betroffen.
 
 »Ein anderes AXIP-Gerät hat schon die Gegenstation …«
-:   Ohne Ports kann Paxon zwei Geräte zur selben Adresse nicht unterscheiden. Entferne eins.
+:   Zwei Geräte haben dieselbe Gegenstation.
 
-Das Gerät ist bereit, aber nichts kommt an
-:   Ein Router oder eine Firewall auf dem Weg wirft das Protokoll 93 weg. Frag deine Gegenstation nach AXUDP.
+**Bereit**, aber kein Empfang
+:   Ein Router oder eine Firewall auf der Strecke verwirft Protokoll 93. Weich nach Möglichkeit auf AXUDP aus.

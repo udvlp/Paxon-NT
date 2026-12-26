@@ -1,57 +1,52 @@
-A mailbox keeps messages, sorted by *boards*. You have it show a list, read what concerns you, and erase what is done.
-Paxon recognizes such lists and saves you typing the numbers.
+Paxon recognises the message lists of the common mailbox systems. Messages in them can be marked for reading or erasing; Paxon sends
+the commands for it.
 
-## Getting a list {#list}
+## Requesting a list {#list}
 
-Connect to the mailbox and ask for a list. The command depends on its software:
+The commands for listing and reading depend on the mailbox software:
 
 | Mailbox | List | Read |
 |---|---|---|
 | DieBox, OpenBCM, BayBox | `list paxon` | `read paxon 12` |
 | FBB, BPQMail | `l` | `r 1234` |
 
-In nearly every one `help` explains what it knows.
+## Marking messages {#mark}
 
-## Ticking messages {#mark}
-
-In front of every line that Paxon recognizes as a message there is a small dot in the margin. A click turns it into a check
-mark: *read*. Another click takes it away.
+List lines that were recognised have a dot in the margin. A click marks the message for reading, another one removes the mark.
 
 ![A list in the mailbox: two messages marked to be read, one to be erased](scene:mailbox-list)
 
-With the keyboard it is faster:
+With the keyboard:
 
-1. Press `F11`. The cursor jumps to the last line of the latest list.
-2. Go through the list with the arrow keys. `R` or the space bar marks a message to be read, `E` to be erased. The same key
-   once more takes the mark away.
-3. Press `Enter`. Paxon sends the mailbox the commands for everything marked.
-4. `F11` takes you back to the end.
+1. `F11` puts the cursor on the last line of the latest list.
+2. `R` or the space bar marks for reading, `E` for erasing; the same key removes the mark.
+3. `Enter` sends the commands for all marked messages.
+4. `F11` returns to the end.
 
-`Ctrl` and `Up` jumps to the list before, `Ctrl` and `Down` forward again. The menu of the right mouse button has the same:
-**Mark message to be read**, **Mark message to be erased** and **Send commands**.
+`Ctrl` and `Up` or `Down` goes to the previous or next list. The context menu has the same functions: **Mark message to be read**,
+**Mark message to be erased** and **Send commands**.
 
-A mailbox lets you erase only what is yours: messages from you or to you.
+Whether a message may be erased is decided by the mailbox, usually for your own messages only.
 
-## Keeping a message {#save}
+## Saving messages {#save}
 
-1. Choose **File › Save** and a name for the file.
-2. Have the message shown.
-3. Click **Save** once more, and the file is finished.
+1. Start the log with **File › Save**.
+2. Retrieve the message.
+3. End the log with **Save**.
 
-If the message contains a file, with 7Plus perhaps, Paxon recognizes it by itself. More about that is under
-[Receiving files](page:receive-files) and [7Plus](page:seven-plus).
+Files contained in messages, 7Plus parts for example, are recognised by Paxon, see [Receiving files](page:receive-files) and
+[7Plus](page:seven-plus).
 
-## Writing a message {#write}
+## Writing messages {#write}
 
-The command for it is mostly `s` with the addressee, then the mailbox asks for the title. You may well write the text
-beforehand: either with `Ctrl` and `Enter` in the input area, or in the [send dialog](page:send-files#text), which can also
-add the character for the end.
+The usual command is `s` with addressee or board, after which the mailbox asks for the title. Text can be prepared in the input area
+with `Ctrl` and `Enter`, or sent through the [send dialog](page:send-files#text) including command and end of message.
 
 ## Login with a password {#login}
 
-If the mailbox asks for a password, Paxon can work out the answer itself: [Passwords](page:passwords).
+Paxon answers the password requests by BayCom, MD5 and DieBox, see [Passwords](page:passwords).
 
 ::: tip
-The dot in the margin is missing? Then Paxon does not know the format of the list. Report it with the
-link at the end of this page, with a few lines of the list and the name of the mailbox software, and Paxon will learn it.
+If there are no dots in the margin, Paxon does not know the format of the list. A report through the link at the end of this page, with
+some lines of the list and the name of the mailbox software, is enough to add it.
 :::

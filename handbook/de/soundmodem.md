@@ -1,107 +1,109 @@
-Paxon kann mit der Soundkarte senden und empfangen, ohne TNC und ohne ein weiteres Programm. Es erzeugt die Töne selbst und
-wertet aus, was das Funkgerät hört.
+Das Soundmodem moduliert und demoduliert in Software über eine Soundkarte. HDLC, Kanalzugriff und Layer 2 laufen in Paxon; ein
+TNC oder ein weiteres Programm ist nicht nötig.
 
-## Was du brauchst {#needs}
+| Betriebsart | Modulation | Anwendung |
+|---|---|---|
+| 300 Bit/s | AFSK, 1600/1800 Hz | Kurzwelle |
+| 1200 Bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
+| 9600 Bit/s | FSK nach G3RUH | 70 cm |
 
-Ein Funkgerät und eine Verbindung zum Rechner, die Ton in beide Richtungen bringt und den Sender einschaltet:
+## Voraussetzungen {#needs}
 
-- *Funkgerät mit eingebauter USB-Soundkarte*: ein USB-Kabel, sonst nichts.
-- *Jedes andere*: ein Interface mit eigener USB-Soundkarte, zum Beispiel Digirig oder SignaLink USB, und das Kabel für dein
-  Funkgerät.
+- *Transceiver mit USB-Soundkarte*: USB-Kabel.
+- *Andere Funkgeräte*: Interface mit USB-Soundkarte und PTT-Schaltung, zum Beispiel Digirig oder SignaLink USB, mit passendem
+  Kabel.
 
-Für 1200 Bit/s genügen die Buchsen für Lautsprecher und Mikrofon. Für 9600 Bit/s braucht das Funkgerät eine Datenbuchse, die
-dafür gebaut ist.
+Bei 1200 Bit/s genügen Lautsprecher- und Mikrofonanschluss. 9600 Bit/s erfordern einen Datenanschluss mit direktem Zugang zu
+Diskriminator und Modulator, ohne De- und Preemphase, und eine Soundkarte mit mindestens 38400 Hz Abtastrate.
 
-![Ton in beide Richtungen, dazu die Leitung, die den Sender einschaltet](drawing:sound-card)
+![NF in beide Richtungen und PTT-Leitung](drawing:sound-card)
 
 ## Geeignete Geräte {#hardware}
 
 | Gerät | **PTT** |
 |---|---|
-| Icom IC-705, IC-7300, IC-9700 | `CI-V` am USB-Kabel, sonst nichts |
-| Yaesu FT-991A, Kenwood TS-590SG und andere mit USB-Soundkarte | `RTS` oder `DTR`, wie im Menü des Funkgeräts eingestellt |
-| SignaLink USB | **keine**, es schaltet selbst |
+| Icom IC-705, IC-7300, IC-9700 | `CI-V` über das USB-Kabel |
+| Yaesu FT-991A, Kenwood TS-590SG und andere mit USB-Soundkarte | `RTS` oder `DTR`, je nach Menüeinstellung des Transceivers |
+| SignaLink USB | **keine** (VOX im Interface) |
 | Digirig Mobile | `RTS` |
-| AIOC, das Kabel für Handfunkgeräte von Baofeng, Quansheng und ähnliche | `CM108` |
+| AIOC für Handfunkgeräte von Baofeng, Quansheng und ähnliche | `CM108` |
 | DRA-Serie und RA-35 von Masters Communications | `CM108` |
 
-Digirig, SignaLink und DRA gibt es mit Kabeln für fast jedes Funkgerät mit Datenbuchse. Das sind Beispiele nach den Angaben der
-Hersteller; nicht jedes davon ist mit Paxon NT erprobt.
+Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mit Paxon NT erprobt.
 
-## Anlegen in Paxon {#setup}
+## Einrichten {#setup}
 
-1. Schließ das Interface an und schalte das Funkgerät ein.
-2. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `Soundmodem`.
-3. Wähle bei **Eingang (Aufnahme)** und **Ausgang (Wiedergabe)** die Soundkarte des Interfaces. Lass dort nicht die normale
-   Soundkarte stehen, sonst sendest du die Klänge deines Systems.
-4. Wähle die **Betriebsart** deines Digipeaters, fast immer 1200 Bd AFSK.
-5. Wähle unter **PTT**, wie der Sender eingeschaltet wird, siehe die nächste Tabelle.
-6. Klicke auf **OK** und dann auf **Übernehmen**.
+1. Wähle **Extras › Einstellungen › Geräte**, klicke auf **Hinzufügen** und wähle `Soundmodem`.
+2. Wähle bei **Eingang (Aufnahme)** und **Ausgang (Wiedergabe)** die Soundkarte des Interfaces, nicht das Standardgerät des
+   Systems; sonst werden auch Systemklänge ausgesendet.
+3. Wähle die **Betriebsart**.
+4. Wähle unter **PTT** die Sendertastung.
+5. Klicke auf **OK** und dann auf **Übernehmen**.
 
 ![Die Eigenschaften des Soundmodems](scene:soundmodem)
 
-## Den Sender einschalten {#ptt}
+## PTT {#ptt}
 
-| **PTT** | Für |
+| **PTT** | Tastung |
 |---|---|
-| **keine** | Interfaces, die am Ton selbst merken, dass gesendet wird (VOX), zum Beispiel SignaLink USB |
-| `RTS`, `DTR` | Interfaces mit serieller Schnittstelle, zum Beispiel Digirig; wähl sie bei **PTT-Schnittstelle** |
-| `CM108` | Interfaces mit einem USB-Soundchip, der den Sender selbst schaltet; **GPIO** 3 passt meist |
-| `CI-V` | Icom-Funkgeräte über ihr USB-Kabel; Adresse und Baudrate wie im Funkgerät eingestellt |
+| **keine** | VOX im Interface oder Funkgerät |
+| `RTS`, `DTR` | Steuerleitung einer seriellen Schnittstelle, gewählt bei **PTT-Schnittstelle** |
+| `CM108` | GPIO-Pin eines USB-Soundchips der CM108-Familie; üblich ist **GPIO** 3 |
+| `CI-V` | CAT-Befehl an Icom-Transceiver; Adresse und Baudrate wie im Transceiver eingestellt |
 
-CI-V ist noch nicht an einem echten Funkgerät erprobt.
+CI-V ist noch nicht an einem echten Transceiver erprobt.
 
-## Den Empfang einpegeln {#receive-level}
+## Empfangspegel {#receive-level}
 
-Davon hängt am meisten ab. Öffne die Eigenschaften noch einmal, Seite **Empfang**:
+Die Seite **Empfang** der Eigenschaften zeigt Pegel und Statistik des laufenden Demodulators:
 
 ![Der Empfang ist gut eingepegelt](scene:soundmodem-reception)
 
-1. Dreh die Rauschsperre am Funkgerät ganz auf.
-2. Warte, bis eine Station sendet. **Letzter Frame** zeigt dann ihr Rufzeichen und ihren Pegel.
-3. Stell den Aufnahmepegel im Betriebssystem oder am Interface so ein, dass dort -20 bis -6 dB steht und bei
-   **Aussteuerung** »gut«.
+1. Öffne die Rauschsperre vollständig. Die DCD gewinnt Paxon aus dem Demodulator, nicht aus der Rauschsperre.
+2. Stell den Aufnahmepegel so ein, dass **Letzter Frame** -20 bis -6 dB zeigt und **Aussteuerung** »gut«.
 
-Steigt **Frames beschädigt** schneller als **Frames empfangen**, stimmt der Pegel nicht, oder der Empfang ist zu schwach.
+Wächst **Frames beschädigt** im Verhältnis zu **Frames empfangen** stark an, ist der Eingang übersteuert, der Pegel zu niedrig
+oder das Signal zu schwach.
 
-## Den Sender einpegeln {#transmit-level}
+## Sendepegel und Hub {#transmit-level}
 
-Zu laut ist schlimmer als zu leise: Ein verzerrtes Signal versteht niemand. Fang mit **Sendepegel** 50 an und regle die
-Lautstärke der Soundkarte so weit hinunter, dass der Digipeater gerade noch zuverlässig antwortet. Am besten hört ein
-Funkfreund mit einem zweiten Gerät zu.
+Der Sendepegel bestimmt bei FM den Hub. Richtwerte sind 3 bis 3,5 kHz bei AFSK mit 1200 Bit/s im 25-kHz-Raster und rund 3 kHz bei
+9600 Bit/s; im 12,5-kHz-Raster entsprechend weniger. Zu großer Hub führt zu Begrenzung im Modulator und Verzerrungen in der
+Gegenstation.
 
-Schalte alle Klangverbesserungen von Betriebssystem und Funkgerät aus, auch Kompressor und Rauschunterdrückung.
+Ohne Messmöglichkeit beginnst du mit **Sendepegel** 50 und verringerst den Pegel, bis die Gegenstation gerade noch fehlerfrei
+quittiert, und gehst dann etwas darüber. Bei SSB auf Kurzwelle darf die ALC nicht ansprechen.
 
-## Mit einem Testsignal einpegeln {#test-signals}
+Kompressor, Rauschunterdrückung und Klangverbesserungen im Funkgerät und im Betriebssystem müssen ausgeschaltet sein.
 
-Kannst du den Hub messen, wähl das Soundmodem unter **Extras › Einstellungen › Geräte** und klicke auf **Kalibrieren**. Es
-sendet das gewählte Signal eine Minute lang, mit **Stoppen** kürzer:
+## Testsignale {#test-signals}
 
-- `Mark`, `Space` oder den Wechsel zwischen beiden bei 300 und 1200 Bit/s,
-- Wechselton oder Bitfehlertest bei 9600 Bit/s. Die Bitfehler zählt eine andere Station mit Paxon NT auf ihrer Seite
-  **Empfang**.
+**Kalibrieren** in der Geräteliste sendet das gewählte Signal eine Minute lang oder bis **Stoppen**:
 
-## Die übrigen Einstellungen {#settings}
+- 300 und 1200 Bit/s: `Mark`, `Space` oder den Wechsel zwischen beiden,
+- 9600 Bit/s: Wechselton oder Bitfehlertest. Die Bitfehler zählt eine Gegenstation mit Paxon NT auf der Seite **Empfang**.
+
+## Weitere Parameter {#settings}
 
 | Einstellung | Bedeutung |
 |---|---|
-| **Fehlerkorrektur** | **keine** passt überall. `FX.25` hilft bei schwachem Signal und stört andere nicht; `IL2P` verstehen nur Stationen, die es auch benutzen. Empfangen wird immer alles. |
-| **Kanal** | links oder rechts, wenn an der Soundkarte zwei Funkgeräte hängen |
-| **TXDELAY** | Wartezeit, bis dein Sender wirklich sendet: 30 sind 300 Millisekunden. Kleinere Werte probierst du besser erst, wenn alles läuft. |
-| **Persistenz**, **Slottime** | wie höflich Paxon auf eine freie Frequenz wartet; lass sie stehen |
+| **Fehlerkorrektur** | FEC der gesendeten Frames. **keine**: reines AX.25. `FX.25`: Reed-Solomon-Prüfbytes, die ältere Empfänger ignorieren. `IL2P`: nur von IL2P-Stationen dekodierbar. Empfangen werden stets alle drei. |
+| **Kanal** | linker oder rechter Kanal der Soundkarte |
+| **TXDELAY** | Vorlauf vom Tasten bis zum ersten Frame in Einheiten von 10 ms; 30 sind 300 ms |
+| **Persistenz**, **Slottime** | Kanalzugriff nach p-Persistenz; Slottime in Einheiten von 10 ms |
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
 »Audiogerät … nicht gefunden«
-:   Das Interface ist nicht angesteckt oder heißt nach dem Umstecken anders. Wähl es neu aus.
+:   Das Interface fehlt oder hat nach dem Umstecken einen anderen Namen. Wähle es neu.
 
-Der Pegel bleibt ganz unten
-:   Falscher Eingang, oder das Betriebssystem erlaubt Paxon das Mikrofon nicht. Am Mac steht das in den Systemeinstellungen
-    unter »Datenschutz & Sicherheit«, unter Windows bei »Datenschutz und Sicherheit«.
+Kein Empfangspegel
+:   Falscher Eingang, oder das Betriebssystem verweigert den Zugriff auf das Mikrofon. Die Berechtigung steht unter macOS in
+    »Datenschutz & Sicherheit«, unter Windows in »Datenschutz und Sicherheit«.
 
-Ich höre andere, aber mein Sender geht nicht an
-:   Die PTT stimmt nicht. Unter Linux braucht `CM108` das Recht, auf `/dev/hidraw*` zu schreiben, und serielle Schnittstellen
-    die Gruppe [`dialout`](page:devices#serial-ports).
+Der Sender wird nicht getastet
+:   Prüfe die Art der **PTT** und die Schnittstelle. Unter Linux erfordert `CM108` Schreibrecht auf `/dev/hidraw*`, eine serielle
+    Schnittstelle die Gruppe [`dialout`](page:devices#serial-ports).
 
-Mein Sender geht an, aber niemand antwortet
-:   Meist ist der Ton zu laut. Mach ihn deutlich leiser und versuch es noch einmal.
+Der Sender tastet, die Gegenstation antwortet nicht
+:   Meist ist der Hub zu groß oder der TXDELAY zu kurz. Verringere den **Sendepegel** und erhöhe den **TXDELAY**.

@@ -1,56 +1,53 @@
-Some mailboxes and digipeaters want to know whether it is really you. A password in plain text could be read by everybody on
-the air. So they ask a question that only somebody who knows the password can answer. Paxon works out the answer for you.
+Mailboxes and digipeaters authenticate users and sysops with challenge-response methods, so that the password never goes over the air
+in plain text. Paxon computes the response from the stored password.
 
-## What it looks like {#how}
+## Sequence {#how}
 
-You enter `priv` or `sys`, for example, and the other station sends numbers:
+After a command like `priv` or `sys` the remote station sends a challenge, here by BayCom:
 
 ```
 DB0ABC> 3 7 1 12 5
 ```
 
-They mean the third, seventh, first, twelfth and fifth character of your password. If Paxon knows it, it sends the answer at
-once, hidden in a line of random characters. Those who listen cannot do anything with it, and next time the numbers are
-different.
+It asks for the characters at positions 3, 7, 1, 12 and 5 of the password. Paxon sends them at once, embedded in a line of random
+characters.
 
 ## Entering a password {#add}
 
-1. Choose **Tools › Stations** and the mailbox or digipeater on the left.
+1. Select the remote station under **Tools › Stations**.
 2. On the page **Passwords**, click **Add**.
-3. Choose your callsign. The SSID does not matter.
-4. Choose **Type** and **Method** as described below.
-5. Copy the password exactly as you got it, with upper and lower case, and click **OK**.
+3. Choose your callsign. The SSID is ignored.
+4. Choose **Type** and **Method**.
+5. Enter the password; case and spaces are significant.
 
 ![A password for DB0XYZ](scene:station-password)
 
 **Type**
-:   **User** for your login as an ordinary user, **Sysop** for that of the operator. If you have entered only one of them,
-    Paxon takes it for both.
+:   **User** for logging in as a user, **Sysop** for the operator. If only one type is entered, its password is used for both.
 
 **Method**
-:   The calculation the other station expects. Its operator knows:
+:   Determined by the remote station:
 
-| Method | The other station sends |
+| Method | Challenge |
 |---|---|
-| `BayCom` | five numbers, as in the example above |
-| `MD5` | a string in square brackets: `[1234567890]` |
-| `DieBox` | date and time of your last login; the password is a long table of 1620 characters |
+| `BayCom` | five positions in the password |
+| `MD5` | a string in square brackets: `[1234567890]`; the response is the MD5 hash of string and password |
+| `DieBox` | date and time of the last login; the password is a table of 1620 characters |
 
-## When Paxon answers {#when}
+## Response window {#when}
 
-Only when a question is to be expected: in the first 20 lines after connecting, and in the three lines after a command like
-`sys`, `priv`, `pw` or `password`. So nobody can coax an answer out of you later in a conversation.
+Paxon responds only within the first 20 lines after connecting and within the three lines after a command of yours like `sys`, `priv`,
+`pw` or `password`. A remote station therefore cannot request responses at any time it likes.
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
-Paxon does not answer at all
-:   See whether the password is entered at the right callsign: at that of the other station as the status bar shows it, and
-    for your own one that you are connected with.
+Paxon does not respond
+:   The password must be entered at the callsign of the remote station shown in the status bar, and for the callsign of yours in use.
 
-The other station refuses
-:   Mostly the method is wrong, or a character of the password. Spaces at the beginning and the end count.
+The remote station refuses
+:   Check the method and the exact spelling of the password.
 
 ::: warning
-The passwords are readable in the station database on your computer. Do not pass that file on. They only go into a
-[backup](page:backup) if you want them to, and then encrypted.
+The passwords are stored unencrypted in the station database. Do not pass this file on. They go into a [backup](page:backup) only on
+request, and encrypted.
 :::

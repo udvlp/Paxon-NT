@@ -1,41 +1,34 @@
-Who is there right now? Paxon keeps a record of every station it hears, and it can show you the connections of others as if
-you were sitting beside them.
+Paxon keeps a list of all stations heard and reconstructs the text of other stations' connections from the frames on the channel.
 
-## The list of the stations heard {#heard}
+## Stations heard {#heard}
 
-`F12` shows it below the monitor, the one heard last at the top:
+`F12` shows the list below the monitor, the station heard last first:
 
 ![The list of the stations heard](scene:heard)
 
 | Column | Meaning |
 |---|---|
-| **Last heard** | the time of day, with the day for older ones |
-| **Channel** | on which radio channel |
-| **Path** | **direct**, or the digipeaters the packet came through |
-| **Frames** | how many packets there have been |
-| **Signal** | level and quality where the device measures them, the sound card for example |
+| **Last heard** | time, with the date for older entries |
+| **Channel** | radio channel |
+| **Path** | **direct** or the digipeaters passed |
+| **Frames** | number of frames received |
+| **Signal** | audio level and quality of the last frame, with the soundmodem |
 
-A double click on a station opens **Connect** with its callsign, the path in reverse order and the right radio channel.
-**OK** is enough, and the connection goes on the next free channel.
+A double click opens **Connect** with callsign, reversed digipeater path and radio channel. The connection takes the next free channel.
 
-»Direct« means that you hear it yourself. Whether it hears you too only a try will tell.
+**direct** only says that you receive the station without a digipeater; the reverse path may be worse.
 
-## Following a connection {#follow}
+## Following connections {#follow}
 
-The monitor shows the packets of all stations mixed up, and every repetition by itself. **View › Follow connection** is
-easier to read:
+**View › Follow connection** puts the text of both directions together in the right order and removes repeats:
 
 ![DL2ABC-7 reads in the mailbox DB0ABC](scene:follow)
 
-1. Open the window. It shows the latest connection at once, including what could be heard of it before.
-2. If you like, choose another one at the top under **Connection**.
+The window first shows the latest connection, including the frames already received; others can be chosen under **Connection**. Frames
+not received are marked »frames are missing here«.
 
-Paxon puts the text of both sides together in the right order and leaves out repetitions. If you did not hear a packet, it
-says »frames are missing here«.
-
-You can also get there from the monitor: click a packet with the right mouse button and choose **Follow connection**.
+From the monitor, **Follow connection** in the context menu of a frame opens the window for its connection.
 
 ::: tip
-Packet radio is open, every operator may read along. That goes for your own connections as well; write nothing that not
-everybody may read.
+AX.25 is unencrypted. Any station within range can follow your connections in the same way.
 :::

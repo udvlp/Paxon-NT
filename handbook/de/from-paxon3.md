@@ -1,53 +1,46 @@
-Paxon NT setzt Paxon 3 fort. Es sieht ihm ähnlich, liest seine Einstellungen und kann neben ihm installiert sein. Beim
-ersten Start unter Windows übernimmt es alles von selbst.
+Paxon NT löst Paxon 3 ab und lässt sich parallel dazu installieren. Beim ersten Start unter Windows übernimmt es dessen
+Einstellungen und Stationsdatenbank.
 
-## Was übernommen wird {#taken}
+## Übernommene Daten {#taken}
 
-- eigene Rufzeichen, Kanäle, Anzeige und Farben, Monitor,
-- Geräte mit ihren Einstellungen,
+- eigene Rufzeichen, Kanäle, Anzeige, Farben und Monitorfilter,
+- Geräte mit ihren Parametern,
 - Ordner, Texte, Fernsteuerung und Klänge,
-- die Stationsdatenbank mit Namen, Passwörtern und Notizen,
-- Fensterplätze und die zuletzt gerufenen Stationen.
+- Stationsdatenbank mit Namen, Passwörtern und Notizen,
+- Fensterpositionen und zuletzt gerufene Stationen.
 
-An Paxon 3 ändert sich dabei nichts. Du kannst es weiter benutzen, nur nicht beide zugleich am selben TNC. Was du nach
-dem ersten Start in Paxon 3 änderst, kommt nicht mehr herüber.
+Die Übernahme erfolgt einmalig; Paxon 3 bleibt dabei unverändert. Spätere Änderungen dort werden nicht mehr übertragen. Beide
+Programme können nicht gleichzeitig dieselbe serielle Schnittstelle belegen.
 
-## Auf einen anderen Rechner {#other-system}
+## Umzug auf einen anderen Rechner {#other-system}
 
-Für einen neuen PC, einen Mac oder Linux nimmst du alles in einer Sicherung mit:
+1. Installiere Paxon NT auf dem alten Rechner und starte es einmal, damit es die Daten aus Paxon 3 übernimmt.
+2. Erstelle mit **Datei › Sicherung** eine Sicherung einschließlich der Passwörter.
+3. Spiel sie auf dem neuen Rechner ein, siehe [Sicherung und Umzug](page:backup).
 
-1. Installiere Paxon NT auf dem alten Rechner und starte es einmal. Es übernimmt alles aus Paxon 3.
-2. Mach dort mit **Datei › Sicherung** eine Sicherung, mit den Passwörtern.
-3. Spiel sie auf dem neuen Rechner ein. Beides steht Schritt für Schritt unter [Sicherung und Umzug](page:backup).
-
-Prüfe danach unter **Extras › Einstellungen › Geräte** die Schnittstellen: Aus `COM3` wird unter Linux zum Beispiel
+Prüfe danach die Schnittstellen unter **Extras › Einstellungen › Geräte**: Aus `COM3` wird unter Linux zum Beispiel
 `/dev/ttyUSB0`.
 
-Lässt sich Paxon NT auf dem alten Rechner nicht starten, genügt auch ein Export aus der Registry; die
-Stationsdatenbank ist dann nicht dabei. Exportiere mit `regedit` den Schlüssel
-`HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon` als `paxon3.reg` und starte Paxon auf dem neuen Rechner im Terminal mit
-`paxon --import-reg paxon3.reg`. Unter Windows schreibst du statt `paxon` den ganzen Pfad,
-`"C:\Program Files\Paxon\paxon.exe"`.
+Läuft Paxon NT auf dem alten Rechner nicht, exportiere mit `regedit` den Schlüssel
+`HKEY_CURRENT_USER\Software\Ulf Haueisen\Paxon` als `paxon3.reg` und importiere ihn auf dem neuen Rechner mit
+`paxon --import-reg paxon3.reg`, unter Windows mit dem vollen Pfad `"C:\Program Files\Paxon\paxon.exe"`. Die
+Stationsdatenbank ist in diesem Export nicht enthalten.
 
-## Was anders ist {#different}
+## Unterschiede {#different}
 
-| In Paxon 3 | In Paxon NT |
+| Paxon 3 | Paxon NT |
 |---|---|
 | nur Windows | Linux, macOS und Windows |
-| Soundkarte nur mit einem Zusatzprogramm | [Soundkarte als Modem](page:soundmodem) eingebaut |
-| Einstellungen in der Registry | Dateien in einem Ordner, siehe [Sicherung und Umzug](page:backup) |
-| eine Schrift in festen Größen | glatte Schrift von 75 bis 300 %, die alte gibt es weiter |
-| Windows-1252 | dazu UTF-8, je Verbindung umstellbar |
+| Soundkarte nur über ein Zusatzprogramm | integriertes [Soundmodem](page:soundmodem) mit FX.25 und IL2P |
+| Einstellungen in der Registry | TOML-Dateien, siehe [Ordner und Dateien](page:reference#files) |
+| Rasterschrift in festen Größen | skalierbare Schrift von 75 bis 300 %, Rasterschrift weiterhin wählbar |
+| Windows-1252 | zusätzlich UTF-8, je Verbindung einstellbar |
 
-Neu sind außerdem die [Liste der gehörten Stationen](page:heard-follow), das Mitlesen fremder Verbindungen, die
-[Bake und APRS](page:beacon-aprs), das Verkleinern von Bildern beim [Senden](page:send-files) und YAPP.
+Neu sind außerdem die [Liste der gehörten Stationen](page:heard-follow), das Mitlesen fremder Verbindungen,
+[Bake und APRS](page:beacon-aprs), der [Link-Inspektor](page:ax25#inspector), das Verkleinern von Bildern beim
+[Senden](page:send-files) und YAPP.
 
 ::: tip
-Die moderne Schrift gefällt dir nicht? Nimm unter **Extras › Einstellungen › Anzeige** das Häkchen bei **Moderne Schrift**
-weg, dann sieht der Text aus wie in Paxon 3.
+Die Rasterschrift von Paxon 3 erhältst du, wenn du unter **Extras › Einstellungen › Anzeige** das Häkchen bei
+**Moderne Schrift** entfernst.
 :::
-
-## Weiter {#next}
-
-Sieh nach, ob das Antennensymbol rechts in der Menüzeile einen grünen Punkt hat. Dann geht es weiter wie gewohnt; ein
-Rundgang ist [das Fenster im Überblick](page:main-window).

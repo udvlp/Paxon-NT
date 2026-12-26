@@ -1,7 +1,7 @@
 {
 	"index": {
-		"de": { "title": "Handbuch", "description": "Das Handbuch zu Paxon NT: vom ersten Anschluss bis zur Verbindung mit einem Digipeater." },
-		"en": { "title": "Manual", "description": "The manual of Paxon NT: from the first device to a connection with a digipeater." }
+		"de": { "title": "Handbuch", "description": "Das Handbuch zu Paxon NT: Installation, Betrieb, Geräte und AX.25-Parameter." },
+		"en": { "title": "Manual", "description": "The manual of Paxon NT: installation, operation, devices and AX.25 parameters." }
 	},
 	"parts": [
 		{
@@ -11,135 +11,135 @@
 			"pages": [
 				{
 					"id": "what-you-need",
-					"de": { "title": "Was du brauchst", "slug": "was-du-brauchst", "description": "Rufzeichen, Rechner, Funkgerät oder Internet: was zu Packet Radio gehört." },
-					"en": { "title": "What you need", "slug": "what-you-need", "description": "Callsign, computer, radio or Internet: what belongs to packet radio." }
+					"de": { "title": "Voraussetzungen", "slug": "was-du-brauchst", "description": "Rufzeichen, Rechner, Zugang zum Funkkanal und Gegenstation." },
+					"en": { "title": "Requirements", "slug": "what-you-need", "description": "Callsign, computer, access to the radio channel and remote station." }
 				},
 				{
 					"id": "install",
-					"de": { "title": "Installieren", "slug": "installieren", "description": "Paxon NT unter Linux, macOS und Windows installieren." },
-					"en": { "title": "Installing", "slug": "installing", "description": "Install Paxon NT on Linux, macOS and Windows." }
+					"de": { "title": "Installation", "slug": "installieren", "description": "Paxon NT unter Linux, macOS und Windows installieren." },
+					"en": { "title": "Installation", "slug": "installing", "description": "Install Paxon NT on Linux, macOS and Windows." }
 				},
 				{
 					"id": "first-start",
-					"de": { "title": "Der erste Start", "slug": "erster-start", "description": "Sprache, neue Versionen und dein Rufzeichen einstellen." },
-					"en": { "title": "The first start", "slug": "first-start", "description": "Set the language, new versions and your callsign." }
+					"de": { "title": "Ersteinrichtung", "slug": "erster-start", "description": "Sprache, Updatesuche, eigene Rufzeichen und SSIDs." },
+					"en": { "title": "Initial setup", "slug": "first-start", "description": "Language, update check, own callsigns and SSIDs." }
 				},
 				{
 					"id": "choose-device",
-					"de": { "title": "Welches Gerät brauche ich?", "slug": "welches-geraet", "description": "Soundkarte, TNC oder Internet: das passende Gerät finden." },
-					"en": { "title": "Which device do I need?", "slug": "which-device", "description": "Sound card, TNC or Internet: find the right device." }
+					"de": { "title": "Geräteauswahl", "slug": "welches-geraet", "description": "Soundmodem, TNC oder IP: welche Geräteart zu welcher Hardware gehört." },
+					"en": { "title": "Choosing a device", "slug": "which-device", "description": "Soundmodem, TNC or IP: which kind of device goes with which hardware." }
 				},
 				{
 					"id": "first-connection",
-					"de": { "title": "Die erste Verbindung", "slug": "erste-verbindung", "description": "Einen Digipeater rufen, seine Begrüßung lesen, einen Befehl geben und wieder trennen." },
-					"en": { "title": "The first connection", "slug": "first-connection", "description": "Call a digipeater, read its greeting, give a command and disconnect again." }
+					"de": { "title": "Erste Verbindung", "slug": "erste-verbindung", "description": "Verbindungsaufbau zu einem Digipeater, Befehle und Verbindungsabbau." },
+					"en": { "title": "First connection", "slug": "first-connection", "description": "Connecting to a digipeater, commands and disconnecting." }
 				},
 				{
 					"id": "main-window",
-					"de": { "title": "Das Fenster im Überblick", "slug": "fenster", "description": "Was wo steht: Konsole, Eingabebereich, Kanäle, Monitor und Statuszeile." },
-					"en": { "title": "The window at a glance", "slug": "window", "description": "What is where: console, input area, channels, monitor and status bar." }
+					"de": { "title": "Hauptfenster", "slug": "fenster", "description": "Konsole, Eingabebereich, Kanalleiste, Monitor und Statuszeile." },
+					"en": { "title": "Main window", "slug": "window", "description": "Console, input area, channel bar, monitor and status bar." }
 				},
 				{
 					"id": "from-paxon3",
-					"de": { "title": "Von Paxon 3 kommen", "slug": "von-paxon-3", "description": "Was beim Umstieg von selbst mitkommt und was anders ist." },
-					"en": { "title": "Coming from Paxon 3", "slug": "from-paxon-3", "description": "What moves along by itself and what is different." }
+					"de": { "title": "Umstieg von Paxon 3", "slug": "von-paxon-3", "description": "Übernommene Daten, Umzug auf einen anderen Rechner und Unterschiede." },
+					"en": { "title": "Moving from Paxon 3", "slug": "from-paxon-3", "description": "Data taken over, moving to another computer and differences." }
 				}
 			]
 		},
 		{
 			"id": "use",
-			"de": "Mit Paxon arbeiten",
-			"en": "Working with Paxon",
+			"de": "Betrieb",
+			"en": "Operation",
 			"pages": [
 				{
 					"id": "connecting",
-					"de": { "title": "Verbinden und Kanäle", "slug": "verbinden", "description": "Mehrere Verbindungen zugleich, Wege über Digipeater, Funkkanal und SSID." },
-					"en": { "title": "Connecting and channels", "slug": "connecting", "description": "Several connections at once, paths over digipeaters, radio channel and SSID." }
+					"de": { "title": "Verbindungen und Kanäle", "slug": "verbinden", "description": "Mehrere Verbindungen, Digipeaterpfade, Funkkanal und SSID." },
+					"en": { "title": "Connections and channels", "slug": "connecting", "description": "Several connections, digipeater paths, radio channel and SSID." }
 				},
 				{
 					"id": "incoming",
-					"de": { "title": "Angerufen werden", "slug": "angerufen-werden", "description": "Anrufe annehmen oder abweisen, Ausnahmen je Station, die Begrüßung." },
-					"en": { "title": "Being called", "slug": "being-called", "description": "Accept or reject calls, exceptions per station, the greeting." }
+					"de": { "title": "Ankommende Verbindungen", "slug": "angerufen-werden", "description": "Annahme, Filterung nach Rufzeichen und Begrüßung." },
+					"en": { "title": "Incoming connections", "slug": "being-called", "description": "Acceptance, filtering by callsign and greeting." }
 				},
 				{
 					"id": "reading-writing",
-					"de": { "title": "Lesen und schreiben", "slug": "lesen-schreiben", "description": "Senden, zurückblättern, suchen, mitschreiben, Textbausteine und Umlaute." },
-					"en": { "title": "Reading and writing", "slug": "reading-writing", "description": "Send, scroll back, find, save, text macros and accented letters." }
+					"de": { "title": "Konsole und Eingabe", "slug": "lesen-schreiben", "description": "Senden, Suchen, Mitschnitt, Textbausteine und Zeichensätze." },
+					"en": { "title": "Console and input", "slug": "reading-writing", "description": "Sending, finding, logging, text macros and character sets." }
 				},
 				{
 					"id": "mailbox",
-					"de": { "title": "In der Mailbox", "slug": "mailbox", "description": "Listen ankreuzen statt abtippen, Nachrichten lesen, löschen und aufheben." },
-					"en": { "title": "In the mailbox", "slug": "mailbox", "description": "Tick lists in place of typing, read, erase and keep messages." }
+					"de": { "title": "Mailboxbetrieb", "slug": "mailbox", "description": "Nachrichtenlisten markieren, Nachrichten lesen, löschen, speichern und schreiben." },
+					"en": { "title": "Mailbox operation", "slug": "mailbox", "description": "Mark message lists; read, erase, save and write messages." }
 				},
 				{
 					"id": "stations",
-					"de": { "title": "Stationen", "slug": "stationen", "description": "Die Stationsdatenbank: Namen, Typen und eigene Regeln je Station." },
-					"en": { "title": "Stations", "slug": "stations", "description": "The station database: names, types and rules for each station." }
+					"de": { "title": "Stationsdatenbank", "slug": "stationen", "description": "Name, Typ und abweichende Einstellungen je Station." },
+					"en": { "title": "Station database", "slug": "stations", "description": "Name, type and differing settings per station." }
 				},
 				{
 					"id": "passwords",
-					"de": { "title": "Passwörter", "slug": "passwoerter", "description": "Paxon beantwortet die Anmeldung bei Mailboxen und Digipeatern." },
-					"en": { "title": "Passwords", "slug": "passwords", "description": "Paxon answers the login at mailboxes and digipeaters." }
+					"de": { "title": "Passwörter", "slug": "passwoerter", "description": "Anmeldung nach BayCom, MD5 und DieBox." },
+					"en": { "title": "Passwords", "slug": "passwords", "description": "Login by BayCom, MD5 and DieBox." }
 				},
 				{
 					"id": "send-files",
-					"de": { "title": "Dateien senden", "slug": "dateien-senden", "description": "Dateien, Bilder und lange Texte senden, das Protokoll wählen." },
-					"en": { "title": "Sending files", "slug": "sending-files", "description": "Send files, pictures and long texts, choose the protocol." }
+					"de": { "title": "Dateien senden", "slug": "dateien-senden", "description": "Binärprotokolle, Bilder, ZIP, geteilte Dateien und Texte." },
+					"en": { "title": "Sending files", "slug": "sending-files", "description": "Binary protocols, pictures, ZIP, split files and texts." }
 				},
 				{
 					"id": "receive-files",
-					"de": { "title": "Dateien empfangen", "slug": "dateien-empfangen", "description": "Wie der Empfang von selbst startet und wo die Dateien landen." },
-					"en": { "title": "Receiving files", "slug": "receiving-files", "description": "How reception starts by itself and where the files go." }
+					"de": { "title": "Dateien empfangen", "slug": "dateien-empfangen", "description": "Automatischer Empfang, Empfangsordner und Wiederaufnahme." },
+					"en": { "title": "Receiving files", "slug": "receiving-files", "description": "Automatic reception, receive folder and resuming." }
 				},
 				{
 					"id": "seven-plus",
-					"de": { "title": "7Plus", "slug": "7plus", "description": "Dateien als Nachricht in der Mailbox: Teile, Fehlerberichte, Korrekturen." },
-					"en": { "title": "7Plus", "slug": "7plus", "description": "Files as messages in the mailbox: parts, error reports, corrections." }
+					"de": { "title": "7Plus", "slug": "7plus", "description": "Dateien als Nachrichten in Mailboxen, mit Fehlerberichten und Korrekturdateien." },
+					"en": { "title": "7Plus", "slug": "7plus", "description": "Files as messages in mailboxes, with error reports and correction files." }
 				},
 				{
 					"id": "monitor",
-					"de": { "title": "Der Monitor", "slug": "monitor", "description": "Die Zeilen des Monitors lesen, filtern und aufzeichnen." },
-					"en": { "title": "The monitor", "slug": "monitor", "description": "Read, filter and record the lines of the monitor." }
+					"de": { "title": "Monitor", "slug": "monitor", "description": "Notation der AX.25-Frames, Filter und Aufzeichnung für Wireshark." },
+					"en": { "title": "Monitor", "slug": "monitor", "description": "Notation of the AX.25 frames, filters and recording for Wireshark." }
 				},
 				{
 					"id": "heard-follow",
-					"de": { "title": "Gehörte Stationen, mitlesen", "slug": "gehoerte-stationen", "description": "Wer da ist, und wie du Verbindungen anderer mitliest." },
-					"en": { "title": "Stations heard, following", "slug": "stations-heard", "description": "Who is there, and how to follow the connections of others." }
+					"de": { "title": "Gehörte Stationen, Mitlesen", "slug": "gehoerte-stationen", "description": "Liste der gehörten Stationen und Mitlesen fremder Verbindungen." },
+					"en": { "title": "Stations heard, following", "slug": "stations-heard", "description": "List of the stations heard and following the connections of others." }
 				},
 				{
 					"id": "beacon-aprs",
-					"de": { "title": "Bake und APRS", "slug": "bake-aprs", "description": "Eine Bake oder deine Position senden, einmal oder regelmäßig." },
-					"en": { "title": "Beacon and APRS", "slug": "beacon-aprs", "description": "Send a beacon or your position, once or regularly." }
+					"de": { "title": "Bake und APRS", "slug": "bake-aprs", "description": "Textbaken und APRS-Positionen, einmalig oder zyklisch." },
+					"en": { "title": "Beacon and APRS", "slug": "beacon-aprs", "description": "Text beacons and APRS positions, once or periodically." }
 				},
 				{
 					"id": "remote-commands",
-					"de": { "title": "Fernsteuerbefehle", "slug": "fernsteuerbefehle", "description": "Was andere mit // bei dir abfragen können und wie du es erlaubst." },
-					"en": { "title": "Remote commands", "slug": "remote-commands", "description": "What others can ask your Paxon with //, and how you allow it." }
+					"de": { "title": "Fernsteuerbefehle", "slug": "fernsteuerbefehle", "description": "Befehle mit // für verbundene Stationen, Berechtigungen und Dateizugriff." },
+					"en": { "title": "Remote commands", "slug": "remote-commands", "description": "Commands with // for connected stations, permissions and file access." }
 				},
 				{
 					"id": "texts",
-					"de": { "title": "Texte", "slug": "texte", "description": "Begrüßung, Abschied, Stationsinfo und Textbausteine." },
+					"de": { "title": "Texte", "slug": "texte", "description": "Begrüßung, Abschied, Stationsinformation und Textbausteine." },
 					"en": { "title": "Texts", "slug": "texts", "description": "Greeting, farewell, station information and text macros." }
 				},
 				{
 					"id": "pgp",
-					"de": { "title": "PGP", "slug": "pgp", "description": "Texte unterschreiben und Unterschriften prüfen." },
-					"en": { "title": "PGP", "slug": "pgp", "description": "Sign texts and check signatures." }
+					"de": { "title": "PGP-Signaturen", "slug": "pgp", "description": "Texte signieren und Signaturen prüfen." },
+					"en": { "title": "PGP signatures", "slug": "pgp", "description": "Sign texts and check signatures." }
 				},
 				{
 					"id": "look-sound",
-					"de": { "title": "Aussehen, Klänge, Hinweise", "slug": "aussehen-klaenge", "description": "Schrift, Farben, Klänge und Benachrichtigungen einstellen." },
-					"en": { "title": "Look and sounds", "slug": "look-sounds", "description": "Set font, colours, sounds and notifications." }
+					"de": { "title": "Darstellung und Klänge", "slug": "aussehen-klaenge", "description": "Schrift, Farben, Klänge und Benachrichtigungen." },
+					"en": { "title": "Appearance and sounds", "slug": "look-sounds", "description": "Font, colours, sounds and notifications." }
 				},
 				{
 					"id": "backup",
-					"de": { "title": "Sicherung und Umzug", "slug": "sicherung", "description": "Alles in einer Datei sichern und auf einem anderen Rechner einspielen." },
-					"en": { "title": "Backup and moving", "slug": "backup", "description": "Back up everything in one file and restore it on another computer." }
+					"de": { "title": "Sicherung und Umzug", "slug": "sicherung", "description": "Sicherung erstellen und einspielen, Diagnosepaket, Datenordner." },
+					"en": { "title": "Backup and moving", "slug": "backup", "description": "Make and restore a backup, diagnosis package, data folder." }
 				},
 				{
 					"id": "updates",
-					"de": { "title": "Neue Versionen", "slug": "neue-versionen", "description": "Wie Paxon nach neuen Versionen sieht und sie installiert." },
-					"en": { "title": "New versions", "slug": "new-versions", "description": "How Paxon looks for new versions and installs them." }
+					"de": { "title": "Aktualisierungen", "slug": "neue-versionen", "description": "Suche nach neuen Versionen und ihre Installation." },
+					"en": { "title": "Updates", "slug": "new-versions", "description": "Checking for new versions and installing them." }
 				}
 			]
 		},
@@ -150,83 +150,83 @@
 			"pages": [
 				{
 					"id": "devices",
-					"de": { "title": "Geräte verwalten", "slug": "geraete", "description": "Geräte hinzufügen und ordnen, den Status lesen, die serielle Schnittstelle finden." },
-					"en": { "title": "Managing devices", "slug": "devices", "description": "Add and order devices, read the status, find the serial port." }
+					"de": { "title": "Geräte verwalten", "slug": "geraete", "description": "Geräte anlegen, Status, Reihenfolge und serielle Schnittstellen." },
+					"en": { "title": "Managing devices", "slug": "devices", "description": "Adding devices, status, order and serial ports." }
 				},
 				{
 					"id": "soundmodem",
-					"de": { "title": "Soundkarte als Modem", "slug": "soundkarte", "description": "Funkgerät und Soundkarte verbinden, PTT und Pegel einstellen." },
-					"en": { "title": "Sound card as modem", "slug": "sound-card", "description": "Connect radio and sound card, set PTT and levels." }
+					"de": { "title": "Soundmodem", "slug": "soundkarte", "description": "AFSK und FSK über die Soundkarte: PTT, Pegel, Hub und FEC." },
+					"en": { "title": "Soundmodem", "slug": "sound-card", "description": "AFSK and FSK through the sound card: PTT, levels, deviation and FEC." }
 				},
 				{
 					"id": "kiss",
-					"de": { "title": "KISS-TNC", "slug": "kiss", "description": "Einen TNC oder ein Kenwood-Funkgerät im KISS-Modus anschließen." },
-					"en": { "title": "KISS TNC", "slug": "kiss", "description": "Connect a TNC or a Kenwood radio in KISS mode." }
+					"de": { "title": "KISS-TNC", "slug": "kiss", "description": "TNCs und Kenwood-Funkgeräte im KISS-Modus." },
+					"en": { "title": "KISS TNC", "slug": "kiss", "description": "TNCs and Kenwood radios in KISS mode." }
 				},
 				{
 					"id": "axudp",
-					"de": { "title": "AXUDP", "slug": "axudp", "description": "Über das Internet oder HAMNET zu einem Digipeater." },
-					"en": { "title": "AXUDP", "slug": "axudp", "description": "To a digipeater over the Internet or HAMNET." }
+					"de": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 über UDP zu einem Digipeater, über Internet oder HAMNET." },
+					"en": { "title": "AXUDP", "slug": "axudp", "description": "AX.25 over UDP to a digipeater, over the Internet or HAMNET." }
 				},
 				{
 					"id": "hostmode",
-					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und PTC-II, die ihre Verbindungen selbst führen." },
-					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II that run their connections themselves." }
+					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und PTC-II mit WA8DED-Hostmode." },
+					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II with WA8DED host mode." }
 				},
 				{
 					"id": "sixpack",
-					"de": { "title": "6PACK", "slug": "6pack", "description": "Ein TNC oder ein Ring von bis zu sieben mit 6PACK." },
-					"en": { "title": "6PACK", "slug": "6pack", "description": "One TNC or a ring of up to seven with 6PACK." }
+					"de": { "title": "6PACK", "slug": "6pack", "description": "Einzelne TNCs und Ringe mit bis zu sieben TNCs." },
+					"en": { "title": "6PACK", "slug": "6pack", "description": "Single TNCs and rings of up to seven TNCs." }
 				},
 				{
 					"id": "aatis",
-					"de": { "title": "AATiS-Modems", "slug": "aatis", "description": "Die USB-Modems AS296 und AS607, ohne Treiber und serielle Schnittstelle." },
-					"en": { "title": "AATiS modems", "slug": "aatis", "description": "The USB modems AS296 and AS607, without driver and serial port." }
+					"de": { "title": "AATiS-Modems", "slug": "aatis", "description": "Die USB-Modems AS296 und AS607." },
+					"en": { "title": "AATiS modems", "slug": "aatis", "description": "The USB modems AS296 and AS607." }
 				},
 				{
 					"id": "pr430",
-					"de": { "title": "PR430 und UV-K5 V3", "slug": "pr430", "description": "Funkgeräte mit eingebautem Modem, deren Frequenz Paxon einstellt." },
-					"en": { "title": "PR430 and UV-K5 V3", "slug": "pr430", "description": "Radios with a built-in modem whose frequency Paxon sets." }
+					"de": { "title": "PR430 und UV-K5 V3", "slug": "pr430", "description": "Datentransceiver mit Frequenzsteuerung durch Paxon." },
+					"en": { "title": "PR430 and UV-K5 V3", "slug": "pr430", "description": "Data transceivers with frequency control by Paxon." }
 				},
 				{
 					"id": "direwolf",
-					"de": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf und andere Programme mit KISS über TCP, auf Wunsch von Paxon gestartet." },
-					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other programs with KISS over TCP, started by Paxon if you like." }
+					"de": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf und andere Softwaremodems mit KISS über TCP." },
+					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other software modems with KISS over TCP." }
 				},
 				{
 					"id": "agwpe",
-					"de": { "title": "AGWPE", "slug": "agwpe", "description": "Die AGW Packet Engine und andere Programme mit ihrer Schnittstelle." },
-					"en": { "title": "AGWPE", "slug": "agwpe", "description": "The AGW Packet Engine and other programs with its interface." }
+					"de": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine und andere Programme mit AGWPE-Server." },
+					"en": { "title": "AGWPE", "slug": "agwpe", "description": "AGW Packet Engine and other programs with an AGWPE server." }
 				},
 				{
 					"id": "flexnet",
-					"de": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Die Funkkanäle von FlexNet32 unter Windows benutzen." },
-					"en": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Use the radio channels of FlexNet32 on Windows." }
+					"de": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Funkkanäle von FlexNet32 unter Windows." },
+					"en": { "title": "PC/FlexNet", "slug": "flexnet", "description": "Radio channels of FlexNet32 on Windows." }
 				},
 				{
 					"id": "axip",
-					"de": { "title": "AXIP", "slug": "axip", "description": "Über das Netzwerk ohne UDP, und welches Recht Paxon dafür braucht." },
-					"en": { "title": "AXIP", "slug": "axip", "description": "Over the network without UDP, and which right Paxon needs for it." }
+					"de": { "title": "AXIP", "slug": "axip", "description": "AX.25 direkt über IP-Protokoll 93 und die nötige Berechtigung." },
+					"en": { "title": "AXIP", "slug": "axip", "description": "AX.25 directly over IP protocol 93, and the permission required." }
 				},
 				{
 					"id": "srp",
-					"de": { "title": "SRP-Ring", "slug": "srp", "description": "Mehrere TNC2 und TNC3 mit TRKISS an einer seriellen Schnittstelle." },
-					"en": { "title": "SRP ring", "slug": "srp", "description": "Several TNC2 and TNC3 with TRKISS on one serial port." }
+					"de": { "title": "SRP-Ring", "slug": "srp", "description": "TNC2 und TNC3 mit TRKISS im Ring an einer Schnittstelle." },
+					"en": { "title": "SRP ring", "slug": "srp", "description": "TNC2 and TNC3 with TRKISS in a ring on one port." }
 				},
 				{
 					"id": "ipkiss",
-					"de": { "title": "IPKISS", "slug": "ipkiss", "description": "Ein TNC4e am Netzwerk." },
-					"en": { "title": "IPKISS", "slug": "ipkiss", "description": "A TNC4e on the network." }
+					"de": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e über Ethernet." },
+					"en": { "title": "IPKISS", "slug": "ipkiss", "description": "TNC4e over Ethernet." }
 				},
 				{
 					"id": "ax25",
-					"de": { "title": "AX.25 und Link-Inspektor", "slug": "ax25", "description": "Eine Verbindung beobachten, und welcher Wert was bewirkt." },
-					"en": { "title": "AX.25 and link inspector", "slug": "ax25", "description": "Watch a connection, and which value does what." }
+					"de": { "title": "AX.25 und Link-Inspektor", "slug": "ax25", "description": "Verbindungen analysieren und Layer-2-Parameter anpassen." },
+					"en": { "title": "AX.25 and link inspector", "slug": "ax25", "description": "Analyse connections and adjust layer 2 parameters." }
 				},
 				{
 					"id": "other-programs",
-					"de": { "title": "Andere Programme über Paxon", "slug": "andere-programme", "description": "APRS-Programme über KISS oder AGWPE an den Geräten von Paxon mitbenutzen." },
-					"en": { "title": "Other programs through Paxon", "slug": "other-programs", "description": "Let APRS programs use the devices of Paxon over KISS or AGWPE." }
+					"de": { "title": "Andere Programme über Paxon", "slug": "andere-programme", "description": "KISS- und AGWPE-Server für APRS- und andere Programme." },
+					"en": { "title": "Other programs through Paxon", "slug": "other-programs", "description": "KISS and AGWPE server for APRS and other programs." }
 				}
 			]
 		},
@@ -238,25 +238,25 @@
 			"pages": [
 				{
 					"id": "lan",
-					"de": { "title": "Im lokalen Netz", "slug": "lokales-netz", "description": "Vom Laptop aus mit dem Paxon arbeiten, das am Funkgerät läuft." },
-					"en": { "title": "In the local network", "slug": "local-network", "description": "Work from the laptop with the Paxon that runs next to the radio." }
+					"de": { "title": "Im lokalen Netz", "slug": "lokales-netz", "description": "Abgesetzter Betrieb: Paxon von einem anderen Rechner aus bedienen." },
+					"en": { "title": "In the local network", "slug": "local-network", "description": "Remote operation: operate Paxon from another computer." }
 				}
 			]
 		},
 		{
 			"id": "help",
-			"de": "Hilfe und Nachschlagen",
+			"de": "Hilfe und Referenz",
 			"en": "Help and reference",
 			"pages": [
 				{
 					"id": "help",
-					"de": { "title": "Wenn etwas nicht geht", "slug": "hilfe", "description": "Meldungen, ihre Ursachen und was hilft; Fragen und Begriffe." },
-					"en": { "title": "If something does not work", "slug": "help", "description": "Messages, their causes and what helps; questions and terms." }
+					"de": { "title": "Fehlersuche", "slug": "hilfe", "description": "Meldungen, Ursachen und Abhilfe, Abkürzungen und Fehlermeldung." },
+					"en": { "title": "Troubleshooting", "slug": "help", "description": "Messages, causes and remedies, abbreviations and reporting errors." }
 				},
 				{
 					"id": "reference",
-					"de": { "title": "Tasten, Dateien, Befehlszeile", "slug": "tasten", "description": "Alle Tasten, die Ordner und Dateien von Paxon NT und seine Optionen auf der Befehlszeile." },
-					"en": { "title": "Keys, files, command line", "slug": "keys", "description": "All keys, the folders and files of Paxon NT and its options on the command line." }
+					"de": { "title": "Tasten, Dateien, Befehlszeile", "slug": "tasten", "description": "Tastenbelegung, Ordner und Dateien, Befehlszeilenoptionen." },
+					"en": { "title": "Keys, files, command line", "slug": "keys", "description": "Keys, folders and files, command line options." }
 				}
 			]
 		}

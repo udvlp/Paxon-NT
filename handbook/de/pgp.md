@@ -1,48 +1,45 @@
-Auf Funk kann jeder unter jedem Rufzeichen senden. Mit PGP unterschreibst du einen Text so, dass die Gegenseite prüfen kann,
-ob er wirklich von dir stammt und unverändert ist. Lesbar bleibt er für alle: Verschlüsseln ist im Amateurfunk nicht
-erlaubt, und Paxon bietet es nicht an.
+Das Absenderrufzeichen eines AX.25-Frames ist nicht authentifiziert. Eine PGP-Signatur weist Urheber und Unversehrtheit eines
+Textes nach; der Text selbst bleibt im Klartext. Verschlüsselung bietet Paxon nicht an, da sie im Amateurfunk nicht zulässig ist.
 
-## Vorbereiten {#prepare}
+## GnuPG einrichten {#prepare}
 
-Paxon benutzt dafür das freie Programm GnuPG 2:
+Paxon benötigt GnuPG 2:
 
-- Windows: installiere [Gpg4win](https://www.gpg4win.org/).
+- Linux: Paket `gnupg`, meist bereits installiert.
 - macOS: `brew install gnupg`.
-- Linux: das Paket `gnupg` ist meist schon da.
+- Windows: [Gpg4win](https://www.gpg4win.org/).
 
-Hast du noch keinen Schlüssel, leg einen an, in Kleopatra von Gpg4win oder im Terminal mit `gpg --quick-gen-key DL1ABC`. Dabei
-entsteht ein geheimer Schlüssel, der bei dir bleibt, und ein öffentlicher, den andere zum Prüfen brauchen.
+Ein Schlüsselpaar erzeugst du in Kleopatra (Gpg4win) oder mit `gpg --quick-gen-key DL1ABC`. Den öffentlichen Schlüssel benötigen
+die Stationen, die deine Signaturen prüfen sollen.
 
-## Einen Text unterschreiben {#sign}
+## Texte signieren {#sign}
 
-1. Wähle **Datei › Senden**, dann **Text** als Protokoll.
-2. Geh mit **Weiter** bis zum letzten Schritt.
-3. Kreuz **Signieren** an und wähle deinen Schlüssel unter **Privater Schlüssel**.
-4. Klicke auf **Fertigstellen**. GnuPG fragt in einem eigenen Fenster nach der Passphrase.
+1. Wähle unter **Datei › Senden** das Protokoll **Text**.
+2. Geh mit **Weiter** zum letzten Schritt.
+3. Aktiviere **Signieren** und wähle unter **Privater Schlüssel** den Schlüssel.
+4. Klicke auf **Fertigstellen**. Die Passphrase fragt GnuPG selbst ab.
 
-## Unterschriften prüfen {#check}
+## Signaturen prüfen {#check}
 
-Kommt ein unterschriebener Text an, prüft Paxon ihn von selbst und schreibt das Ergebnis in die Konsole:
+Signierte Texte prüft Paxon beim Empfang und schreibt das Ergebnis in die Konsole:
 
 »Die Unterschrift ist gültig.«
-:   Text und Absender stimmen.
+:   Text unverändert, Signatur passt zum Schlüssel.
 
 »Die Unterschrift ist ungültig, die Nachricht wurde verändert.«
-:   Trau dem Text nicht. Es kann auch ein Zeichen auf dem Weg verloren gegangen sein; lass ihn noch einmal senden.
+:   Der Text wurde manipuliert oder unterwegs verändert, etwa durch eine Umwandlung des Zeichensatzes in einer Mailbox.
 
 »Unbekannt« mit einer Kennung
-:   Dir fehlt der öffentliche Schlüssel des Absenders.
+:   Der öffentliche Schlüssel des Absenders fehlt.
 
-Mit **Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen** unter **Extras › Einstellungen › Erweitert** beschränkt sich
-Paxon auf das Wesentliche.
+**Vereinfachte Ergebnisse von Signatur- prüfungen anzeigen** unter **Extras › Einstellungen › Erweitert** kürzt die Ausgabe.
 
-## Schlüssel anderer {#keys}
+## Öffentliche Schlüssel {#keys}
 
-Öffentliche Schlüssel werden oft in Mailboxen verteilt. Mit
-**Öffentliche Schlüssel automatisch zum Schlüsselring hinzufügen** auf derselben Seite sammelt Paxon jeden, der dir begegnet,
-in einem eigenen Schlüsselring. Ab Werk ist das aus. Geheime Schlüssel nimmt Paxon nie an.
+**Öffentliche Schlüssel automatisch zum Schlüsselring hinzufügen** auf derselben Seite übernimmt empfangene öffentliche Schlüssel
+in einen eigenen Schlüsselring; vorgegeben ist das aus. Geheime Schlüssel nimmt Paxon nicht an.
 
 ::: warning
-Ein gesammelter Schlüssel beweist nicht, wem er gehört. Vergleich seinen Fingerabdruck mit dem Besitzer, am besten im
-Gespräch.
+Ein über Funk empfangener Schlüssel ist noch kein Nachweis der Identität. Vergleiche den Fingerabdruck mit dem Inhaber auf einem
+anderen Weg.
 :::

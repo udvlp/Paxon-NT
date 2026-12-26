@@ -1,134 +1,128 @@
-Look for what you see. If it is not here, the last section of the page in question helps, or [a report to us](page:help#report).
+Messages and common symptoms with their causes. What is specific to a device is at the end of its page.
 
-## When connecting {#connecting}
+## Connecting {#connecting}
 
-It stays at **Connecting...**
-:   Nobody answers. Look at the [monitor](page:monitor) with `F12`: if there are only red lines, the other station does not hear
-    you. Check frequency, callsign and SSID, then the device.
+**Connecting...** without a result
+:   The `SABM` remains unanswered. Check in the [monitor](page:monitor) whether you receive the remote station, then frequency, shift,
+    callsign with SSID, PTT and deviation.
 
 »Link failure. Disconnected from …«
-:   Ten attempts without an answer. The same causes, or the path has got worse in the middle of the connection.
+:   The tries are used up because the remote station no longer acknowledged.
 
 »Busy. Disconnected from …«
-:   The other station has refused: it is full, does not know the SSID or does not admit you. Try again later.
+:   The remote station refused with `DM`: no free channel, unknown SSID or access blocked.
 
 »No device available.«
-:   None is entered under **Tools › Settings › Devices**. Begin with [Which device do I need?](page:choose-device)
+:   There is no device under **Tools › Settings › Devices**, see [Choosing a device](page:choose-device).
 
 »All channels are busy.«
-:   End a connection, or set more **Channels** under **Tools › Settings › General**.
+:   End a connection or raise the number of **Channels** under **Tools › Settings › General**.
 
 »No free SSID available.«
-:   You are already connected there with all the SSIDs ticked. Tick more of them at your callsign.
+:   Connections to this remote station already exist with all SSIDs enabled. Enable more of them at the callsign.
 
-## With the device {#devices}
+## Devices {#devices}
 
-The reason is under **Tools › Settings › Devices** in the column **Status**.
+The cause is under **Tools › Settings › Devices** in the column **Status**.
 
 »No serial port entered«
-:   Open the **Properties** and choose the serial port.
+:   Choose the serial port in the **Properties**.
 
 »COM3: …« or »/dev/ttyUSB0: …«
-:   Paxon cannot open the port; behind it is what your system says. If it does not exist, the adapter is not plugged in or has
-    another name now. »Access is denied« means on Windows: another program is using it. On Linux you do not have
-    [the right](page:devices#serial-ports).
+:   The port cannot be opened; the message of the operating system follows. Either it is missing, another program is using it (Windows:
+    »Access is denied«), or on Linux the [permission](page:devices#serial-ports) is missing.
 
 »TNC not responding«
-:   Check power, cable and baud rate, and whether the kind of device is right: Hostmode and KISS are different things.
+:   Check power supply, cable, baud rate and whether the kind of device matches the firmware of the TNC.
 
 »… in use by another device with other settings«
-:   Two devices in Paxon use the same port with different baud rates. Set both alike.
+:   Two devices use the same port with different baud rates.
 
 »Sound device … not found«
-:   The sound card is missing or has another name, see [Sound card as modem](page:soundmodem#trouble).
+:   The sound card is missing or has another name, see [Soundmodem](page:soundmodem#trouble).
 
 »No remote station entered«, »Address … not found«
 :   Check the address of the [AXUDP](page:axudp#trouble) device.
 
 »The server does not answer (check user and password)«
-:   The program with the [AGWPE](page:agwpe#trouble) interface is not running, or it demands a login.
+:   The [AGWPE](page:agwpe#trouble) server is not running or requires a login.
 
-»Direwolf« does not get ready
-:   Start Dire Wolf first, and check whether its line `KISSPORT` says 8001. Paxon tries again every five seconds.
-    More is under [Direwolf](page:direwolf#trouble).
+»Direwolf« does not become ready
+:   Dire Wolf is not running, or its `KISSPORT` differs from the port entered, see [Direwolf](page:direwolf#trouble).
 
-## In daily use {#daily}
+## Operation {#daily}
 
-Accented letters are garbage
-:   Change **Connection › Character set** for this connection, see [Reading and writing](page:reading-writing#charset).
+Accented letters are displayed wrongly
+:   Change **Connection › Character set** for the connection, see [Character set](page:reading-writing#charset).
 
-Everything I write is there twice
-:   The other station sends your lines back. Switch off **Connection › Local echo**.
+Your own text appears twice
+:   The remote station sends an echo. Switch off **Connection › Local echo**.
 
-The monitor is empty
-:   Is there a filter in its status bar? If not, your device hears nothing.
+The monitor stays empty
+:   Check the filter in its status bar, then squelch, level and port of the device.
 
-Paxon does not answer to `//help`
-:   The other station is taken for a mailbox or a digipeater. Set its type to **Terminal**, see
-    [Stations](page:stations#general).
+`//help` is not answered
+:   The remote station is classified as a mailbox or digipeater. Set its type to **Terminal**, see [Stations](page:stations#general).
 
-A file does not arrive
+A file is not received
 :   See [Receiving files](page:receive-files#trouble).
 
-## Questions {#questions}
+## General questions {#questions}
 
-Can I use Paxon 3 and Paxon NT side by side?
-:   Installed yes, but not at the same time on the same TNC. See [Coming from Paxon 3](page:from-paxon3).
+Running in parallel with Paxon 3
+:   Both programs can be installed and run at the same time, but cannot use the same port. See
+    [Moving from Paxon 3](page:from-paxon3).
 
-What does Paxon NT cost?
-:   Nothing. It is free software, the source is on [GitHub](https://github.com/udvlp/Paxon-NT).
+Licence
+:   Paxon NT is free software, the source is on [GitHub](https://github.com/udvlp/Paxon-NT).
 
-What is `paxon-core`?
-:   The part of Paxon without a window that serves devices and connections. It starts and ends with the program; you need not
-    care about it.
+`paxon-core`
+:   The process that serves devices and connections. It starts and ends with the program.
 
-Does Paxon send anything to the Internet?
-:   Only what you send over [AXUDP](page:axudp) and similar devices and, if you agree, the question for
-    [new versions](page:updates).
+Data sent to the Internet
+:   Only through devices like [AXUDP](page:axudp) and, with your consent, when looking for [new versions](page:updates).
 
-Is there a Paxon for the phone?
-:   Yes, the app Paxon Remote works with the Paxon on your computer. It will get a page of its own later.
+Mobile devices
+:   The app Paxon Remote operates a Paxon on another computer.
 
-## Terms {#glossary}
+## Abbreviations {#glossary}
 
-APRS
-:   Positions, weather and short messages as a beacon to everybody.
+AFSK, FSK
+:   (Audio) frequency shift keying. AFSK shifts audio tones (300 and 1200 bit/s), FSK by G3RUH the carrier directly (9600 bit/s).
 
-AX.25
-:   The protocol of packet radio: what packets look like and how they are confirmed.
+DAMA
+:   Demand assigned multiple access: the digipeater assigns the channel to the stations by polling.
 
-Digipeater
-:   An automatic station at a good location that passes packets on. Also »digi«, in a network »node«.
+DCD
+:   Data carrier detect, the detection of a busy channel.
 
-Frame
-:   A single packet.
+FEC
+:   Forward error correction, in packet radio FX.25 and IL2P.
+
+FRACK, T1
+:   Time to wait for an acknowledgement before repeating.
 
 HAMNET
-:   A network of the radio amateurs, built like the Internet, but over the air.
+:   IP network of the radio amateurs on radio links of their own.
 
-Mailbox
-:   A computer that keeps messages for everybody. Also »BBS«.
+Maxframe
+:   Highest number of unacknowledged I frames.
 
-PTT
-:   The button on the microphone, here: the line with which the computer switches the transmitter on.
+Persistence, slot time
+:   p-persistent channel access: on a free channel, transmission starts with the probability (persistence + 1) / 256, otherwise the decision
+    is made again after a slot time.
 
-SSID
-:   The number after the callsign, 0 to 15. It tells several stations of the same amateur apart.
+SRTT
+:   Smoothed round trip time; Paxon derives T1 from it.
 
-Sysop
-:   The operator of a digipeater or a mailbox.
+TXDELAY, TXTAIL
+:   Time between keying and the first frame, and after the last one.
 
-TNC
-:   A modem for packet radio, between computer and radio.
+## Reporting errors {#report}
 
-TXDELAY
-:   The short time after switching the transmitter on before the data come.
-
-## Reporting a problem {#report}
-
-1. See under **Info › About** which version you have.
+1. Note the version under **Info › About**.
 2. Under **File › Backup**, save a [diagnosis package](page:backup#diagnosis).
-3. Describe on [GitHub](https://github.com/udvlp/Paxon-NT/issues) what you did, what you expected and what happened, with the
-   exact wording of the message.
+3. On [GitHub](https://github.com/udvlp/Paxon-NT/issues), describe the steps, the expected and the actual behaviour, and the exact wording
+   of the message.
 
-Do not attach the diagnosis package there: anybody could read the callsigns and addresses in it. Just say that you have it.
+The diagnosis package contains callsigns and addresses and does not belong in a public report. Just mention that it is available.

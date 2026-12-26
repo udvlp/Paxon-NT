@@ -1,85 +1,82 @@
-Eine verbundene Station kann Paxon Fragen stellen, auch wenn du nicht am Rechner sitzt: Sie schreibt eine Zeile, die mit `//`
-beginnt, und Paxon antwortet. So bekommt sie deine Stationsbeschreibung, ruft dich mit einem Klang herbei oder holt sich eine
-Datei, wenn du das erlaubst.
+Verbundene Stationen steuern Paxon mit Zeilen, die mit `//` beginnen: Sie rufen Stationsinformationen ab, lösen einen Rufton aus
+oder greifen auf freigegebene Dateien zu. Welche Befehle zugelassen sind, ist allgemein und je Station einstellbar.
 
-## So sieht es aus {#example}
-
-Links, was die andere Station schreibt, rechts, was geschieht:
+## Beispiele {#example}
 
 ```
-//h                 die Liste der erlaubten Befehle
-//i                 dein Text über die Station
-//ri                bei dir klingelt es
-//r bericht.txt     die Datei wird gesendet
-//q                 dein Abschiedstext, dann die Trennung
+//h                 Liste der zugelassenen Befehle
+//i                 Stationsinformation
+//ri                Rufton an deinem Rechner
+//r bericht.txt     Datei senden
+//q                 Abschiedstext und Verbindungsabbau
 ```
 
-Antworten von Paxon beginnen mit `<Paxon>:`. Groß- und Kleinschreibung sind egal, und jeder Befehl lässt sich abkürzen.
+Antworten beginnen mit `<Paxon>:`. Groß- und Kleinschreibung werden nicht unterschieden, Befehle lassen sich abkürzen.
 
-Paxon hört nur auf Stationen vom Typ **Terminal** oder solche, deren Typ es nicht kennt, nicht auf Mailboxen und
-Digipeater. Sonst könnte ein Text in einer Mailbox Befehle auslösen. Den Typ stellst du in der
-[Stationsdatenbank](page:stations) ein.
+Ausgeführt werden Befehle nur von Stationen des Typs **Terminal** und solchen mit unbekanntem Typ. Bei Mailboxen und Digipeatern
+bleiben sie wirkungslos, damit gelesene Nachrichten keine Befehle auslösen. Den Typ legt die
+[Stationsdatenbank](page:stations#general) fest.
 
-## Die Befehle {#commands}
+## Befehlsübersicht {#commands}
 
-| Befehl | Kürzel | Wirkung | Ab Werk |
+| Befehl | Kürzel | Wirkung | Vorgabe |
 |---|---|---|---|
-| `//help` | `//h` | zeigt die erlaubten Befehle | an |
-| `//info` | `//i` | sendet deinen Text über die Station | an |
-| `//news` | `//ne` | sendet deinen Text mit Neuigkeiten | an |
-| `//name Anna` | `//n` | trägt den Namen in deine Stationsdatenbank ein | an |
+| `//help` | `//h` | listet die zugelassenen Befehle | an |
+| `//info` | `//i` | sendet die Stationsinformation | an |
+| `//news` | `//ne` | sendet die Neuigkeiten | an |
+| `//name Anna` | `//n` | trägt den Namen in die Stationsdatenbank ein | an |
 | `//echo Text` | `//e` | sendet den Text zurück | an |
-| `//rtt` | `//rt` | misst die Laufzeit hin und zurück | an |
+| `//rtt` | `//rt` | misst die Umlaufzeit (RTT) | an |
 | `//mheard` | `//mh` | zeigt die zuletzt gehörten Stationen | an |
 | `//time` | `//ti` | zeigt Datum und Uhrzeit, auch in UTC | an |
-| `//uptime` | `//up` | zeigt, wie lange Paxon läuft | an |
-| `//ring` | `//ri` | ruft dich mit einem Klang an den Platz | an |
-| `//version` | `//v` | nennt die Version von Paxon | an |
+| `//uptime` | `//up` | zeigt die Laufzeit des Programms | an |
+| `//ring` | `//ri` | löst den Rufton aus | an |
+| `//version` | `//v` | zeigt die Programmversion | an |
 | `//comp on` | `//comp` | schaltet die Kompression der Verbindung ein, `off` schaltet sie aus | an |
-| `//sid` | `//sid` | sendet die Kennung des Programms | an |
-| `//binmode` | `//bin` | zeigt oder wählt das Protokoll für Dateien: `didadit`, `autobin` | an |
-| `//quit` | `//q` | sendet deinen Abschiedstext und trennt | an |
-| `//disconnect` | `//dis` | trennt sofort | an |
-| `//sys` | `//sys` | meldet als Sysop an, nötig für `//delete` | an |
-| `//dir` | `//dir` | listet deinen freigegebenen Ordner | aus |
-| `//cd Ordner` | `//cd` | wechselt den Ordner darin | aus |
-| `//read Datei` | `//r` | sendet eine Datei daraus | aus |
-| `//delete Datei` | `//del` | löscht eine Datei darin, nur nach `//sys` | aus |
-| `//cstatus` | `//cs` | zeigt deine bestehenden Verbindungen | aus |
-| `//activity` | `//ac` | zeigt, wie lange deine letzte Eingabe her ist | aus |
+| `//sid` | `//sid` | sendet die Programmkennung (SID) | an |
+| `//binmode` | `//bin` | zeigt oder wählt das Binärprotokoll: `didadit`, `autobin` | an |
+| `//quit` | `//q` | sendet den Abschiedstext und trennt | an |
+| `//disconnect` | `//dis` | trennt ohne Abschiedstext | an |
+| `//sys` | `//sys` | Anmeldung als Sysop, Voraussetzung für `//delete` | an |
+| `//dir` | `//dir` | listet den freigegebenen Ordner | aus |
+| `//cd Ordner` | `//cd` | wechselt den Unterordner | aus |
+| `//read Datei` | `//r` | sendet eine Datei | aus |
+| `//delete Datei` | `//del` | löscht eine Datei, nur nach `//sys` | aus |
+| `//cstatus` | `//cs` | zeigt die bestehenden Verbindungen | aus |
+| `//activity` | `//ac` | zeigt die Zeit seit der letzten Eingabe | aus |
 
-## Erlauben und verbieten {#allow}
+## Berechtigungen {#allow}
 
 ![Die Seite »Fernsteuerung« der Einstellungen](scene:remote-commands)
 
-*Für alle*
-:   **Extras › Einstellungen › Fernsteuerung**: ein Häkchen je Befehl.
+*Allgemein*
+:   **Extras › Einstellungen › Fernsteuerung**
 
-*Für eine Station*
-:   **Extras › Stationen**, die Station wählen, Seite **Fernsteuerung**. Was dort steht, geht vor. Ein Eintrag ohne SSID kann
-    Befehle für alle SSIDs verbieten, aber nicht erlauben.
+*Je Station*
+:   **Extras › Stationen**, Seite **Fernsteuerung**, mit Vorrang vor der allgemeinen Einstellung. Ein Eintrag ohne SSID kann
+    Befehle für alle SSIDs sperren, aber nicht zulassen.
 
-Die Texte zu `//info`, `//news` und `//quit` schreibst du unter **Extras › Einstellungen › Texte**.
+Die Texte zu `//info`, `//news` und `//quit` stehen unter **Extras › Einstellungen › Texte**.
 
-## Dateien freigeben {#files}
+## Dateizugriff {#files}
 
-1. Such dir einen Ordner aus, in dem nur liegt, was jeder lesen darf. Ab Werk ist es »Paxon« in deinen Dokumenten.
-2. Trag ihn unter **Extras › Einstellungen › Dateien** bei **Fernsteuerung** ein.
-3. Erlaube `dir`, `cd` und `read`.
+1. Leg unter **Extras › Einstellungen › Dateien** bei **Fernsteuerung** den freigegebenen Ordner fest. Vorgabe ist »Paxon« im
+   Ordner für Dokumente.
+2. Lass `dir`, `cd` und `read` zu, allgemein oder für einzelne Stationen.
 
-An Dateien außerhalb dieses Ordners kommt niemand heran.
+Der Zugriff ist auf diesen Ordner und seine Unterordner beschränkt.
 
-## Löschen nur mit Anmeldung {#sysop}
+## Sysop-Anmeldung {#sysop}
 
-`//delete` verlangt vorher `//sys`. Das Passwort dafür trägst du bei der Station ein, die sich anmelden soll:
-[Passwörter](page:passwords#add), **Art** **Sysop**, **Verfahren** `MD5`. Dasselbe Passwort braucht die andere Seite.
+`//delete` setzt eine Anmeldung mit `//sys` voraus. Das Passwort wird bei der Station eingetragen, die sich anmelden soll:
+[Passwörter](page:passwords#add), **Art** **Sysop**, **Verfahren** `MD5`. Die Gegenseite benötigt dasselbe Passwort.
 
-Paxon schickt auf `//sys` zehn zufällige Ziffern. Die andere Seite antwortet innerhalb von fünf Zeilen mit der MD5-Summe aus
-diesen Ziffern und dem Passwort; ein Paxon dort macht das von selbst. Nach drei falschen Antworten ist bis zur nächsten
-Verbindung Schluss.
+Auf `//sys` sendet Paxon eine Challenge aus zehn Ziffern. Die Gegenseite antwortet innerhalb von fünf Zeilen mit dem MD5-Hash aus
+Ziffern und Passwort; Paxon berechnet ihn selbst. Nach drei Fehlversuchen ist die Anmeldung für diese Verbindung gesperrt.
 
 ## Sicherheit {#security}
 
-- Rufzeichen lassen sich fälschen. Erlaube nur, was jede Station dürfen soll.
-- Ziffern und Antwort von `//sys` gehen offen über Funk. Nimm ein langes Passwort, das du sonst nirgends benutzt.
-- Warten schon mehr als 100 Pakete aufs Senden, überhört Paxon weitere Befehle.
+- AX.25 authentifiziert Rufzeichen nicht. Berechtigungen je Station schützen deshalb nicht gegen ein gefälschtes Absenderrufzeichen.
+- Challenge und Antwort von `//sys` sind auf dem Kanal mitlesbar und erlauben Offline-Angriffe. Verwende ein langes Passwort, das
+  nur hierfür dient.
+- Stehen mehr als 100 Frames in der Sendewarteschlange, ignoriert Paxon weitere Befehle.

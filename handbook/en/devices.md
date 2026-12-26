@@ -1,80 +1,74 @@
-A *device* is a way out: a sound card, a TNC or a connection over the network. This page has what goes for all of them. Which
-one is right for you is told by [Which device do I need?](page:choose-device)
+A *device* connects a radio channel or a remote station on the network. This page covers what applies to all kinds; how to choose one is
+under [Choosing a device](page:choose-device).
 
 ![The list of devices: two are ready, one has an error](scene:devices)
 
-## Adding a device {#add}
+## Adding devices {#add}
 
 1. Choose **Tools › Settings › Devices** and click **Add**.
-2. Choose the kind of device and confirm. Its properties open.
-3. Enter what its page in the manual says and click **OK**.
-4. Click **Apply**. Only now does Paxon open the device, and the column **Status** has the result.
+2. Choose the kind of device.
+3. Set the properties and confirm with **OK**.
+4. Click **Apply**. Only now does Paxon open the device; the result is in the column **Status**.
 
-**Properties** or a double click opens the entries again. If you take away the check mark in front of a device, it stays in the
-list but is off.
+**Properties** opens the settings again. Without its check mark a device stays in the list but is switched off.
 
-## The status {#status}
+## Status {#status}
 
 | Status | Meaning |
 |---|---|
-| **Ready** | everything is fine |
-| **Error** | the reason is behind it, see [If something does not work](page:help#devices) |
-| **Disabled** | the check mark is missing |
-| **Inactive** | newly entered, but not opened with **Apply** yet |
+| **Ready** | device opened |
+| **Error** | with the cause, see [Troubleshooting](page:help#devices) |
+| **Disabled** | check mark not set |
+| **Inactive** | newly entered, not opened with **Apply** yet |
 
-The antenna symbol at the right of the menu bar shows the same in short: a green dot if all are ready. A click on it takes you
-here.
+The antenna symbol at the right of the menu bar summarises the state and opens this page.
 
-»Ready« means that Paxon could open the device. Whether anybody hears you only the [monitor](page:monitor) will show.
+**Ready** refers to the interface to the device, not to the radio path. With KISS and AXUDP, Paxon does not notice a silent partner, as
+neither protocol provides for any feedback.
 
 ## Order {#order}
 
-With the arrow buttons below the list you move a device. In this order the devices are in the dialog **Connect**, and in the
-monitor every line begins with the number of the device: `0` is the first.
+The arrow buttons below the list change the order. It determines the arrangement in the dialog **Connect** and the device number in the
+monitor, starting with `0`.
 
 ## Several devices {#several}
 
-Up to 32 devices run at the same time. Some may even share something:
+Up to 32 devices are possible. The following can be shared:
 
-- several AXUDP devices the same UDP port, each for a different remote station,
-- several KISS devices the same serial port, each with its own **KISS port**,
-- several soundmodems the same sound card, a radio on the left and one on the right perhaps.
+- a local UDP port by several AXUDP devices with different remote stations,
+- a serial port by several KISS devices with different **KISS port**,
+- a sound card by several soundmodems, for example two radios on the left and right channel, or 1200 and 9600 bit/s on one.
 
-Two programs, however, cannot use a serial port at the same time. Exit the other one first.
+Other programs cannot use a serial port at the same time that Paxon has opened. For them Paxon provides a
+[KISS and an AGWPE server](page:other-programs).
 
-## What is my serial port called? {#serial-ports}
+## Serial ports {#serial-ports}
 
-Paxon offers those present in the list. Unplug the adapter and plug it in again: the name that goes and comes back is the
-one.
+The properties list the ports present. To find a USB adapter, compare the list before and after plugging it in.
 
 | System | Example |
 |---|---|
 | Linux | `/dev/ttyUSB0`, `/dev/ttyACM0` |
-| Windows | `COM3` |
 | macOS | `/dev/cu.usbserial-1420` |
+| Windows | `COM3` |
 
-On Linux an ordinary user often may not open them. This command allows it on Debian, Ubuntu and Fedora; log in again
-afterwards:
+On Linux the user must be in the group `dialout` (Arch Linux: `uucp`). The change takes effect at the next login:
 
 ```
 sudo usermod -aG dialout $USER
 ```
 
-On Arch Linux the group is called `uucp`.
+## AX.25 parameters {#ax25}
 
-## The page »AX.25« {#ax25}
-
-Nearly every device has a second page **AX.25** with times and counters. The defaults are good for radio and
-Internet. What each value does and when a change helps is under [AX.25 and link inspector](page:ax25).
+For devices whose layer 2 runs in Paxon, the properties include the page **AX.25**. The parameters and their effect are described under
+[AX.25 and link inspector](page:ax25).
 
 ## Calibrating {#calibrate}
 
-Some TNCs transmit a test signal on request, with which you set the deviation at the radio. Select the device and click
-**Calibrate**. After a minute it ends by itself, with **Stop** sooner.
+**Calibrate** sends a test signal for setting the deviation, for a minute or until **Stop**. It is available for
+[6PACK](page:sixpack#calibrate), SRP and PR430 while the device runs. With the soundmodem the
+[test signal](page:soundmodem#test-signals) can be chosen.
 
-The button is grey if the selected device does not run or cannot do this. It works with [6PACK](page:sixpack#calibrate), SRP and the PR430.
-With the soundmodem you choose the [test signal](page:soundmodem#test-signals) after the click.
+## Removing devices {#remove}
 
-## Removing {#remove}
-
-Select the device and click **Remove**. Connections on it end with **Apply**.
+**Remove** deletes the selected device. Connections on it end with **Apply**.

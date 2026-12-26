@@ -1,47 +1,36 @@
-Packet Radio ist Text über Funk: Ein Rechner zerlegt, was du schreibst, in kleine Pakete, das Funkgerät sendet sie, und
-die Gegenstation bestätigt jedes. Geht ein Paket verloren, schickt der Rechner es noch einmal. Darum kommt der Text am
-Ende vollständig an. Digipeater auf Bergen und Türmen reichen Pakete weiter, wenn es direkt nicht reicht, und in
-Mailboxen liegen Nachrichten zum Nachlesen. Einige Digipeater sind zusätzlich über das Internet erreichbar.
+Packet Radio überträgt Daten nach dem Protokoll AX.25. Bei einer Verbindung sichert Layer 2 die Strecke: Die Gegenstation
+quittiert jeden I-Frame, fehlende Frames werden wiederholt. Ohne Verbindung werden UI-Frames gesendet, etwa bei Baken und APRS;
+sie werden nicht quittiert.
 
 ![Vom Rechner über das Funkgerät zum Digipeater und zur Mailbox](drawing:station)
 
-## Lizenz und Rufzeichen {#licence}
+## Rufzeichen {#licence}
 
-Packet Radio läuft auf Amateurfunkfrequenzen. Zum Senden brauchst du ein Amateurfunkzeugnis und ein eigenes Rufzeichen;
-es steht in jedem Paket, das du sendest. Das gilt auch für Verbindungen über das Internet, denn die Gegenstation kann
-sie auf eine Funkfrequenz weitergeben.
+Jeder Frame trägt das Rufzeichen des Absenders. Auch über [AXUDP](page:axudp) ist ein gültiges Rufzeichen nötig, denn die
+Gegenstation kann die Verbindung auf einen Funkkanal weiterleiten.
 
-Zuhören darfst du in Deutschland auch ohne: Der [Monitor](page:main-window#monitor) zeigt, was auf der Frequenz los ist,
-selbst wenn du nie sendest.
+Reiner Empfang ist ohne eingetragenes Rufzeichen möglich; der [Monitor](page:monitor) zeigt alle Frames auf dem Kanal.
 
-## Der Rechner {#computer}
+## Rechner {#computer}
 
-Ein gewöhnlicher PC oder Mac genügt, auch ein Raspberry Pi. Paxon läuft unter Linux, unter macOS ab Version 11
-und unter Windows ab Windows 7. Schnell sein muss der Rechner nicht.
+Paxon läuft unter Linux, unter macOS ab Version 11 und unter Windows ab Windows 7 SP1, auch auf einem Raspberry Pi. Besondere
+Rechenleistung ist nicht erforderlich, auch nicht für das Soundmodem.
 
-## Der Anschluss {#device}
-
-Zwischen Rechner und Funkgerät sitzt etwas, das aus Text Töne macht und umgekehrt. Dafür gibt es zwei Wege:
+## Anbindung an den Funkkanal {#device}
 
 *Soundkarte*
-:   Der Rechner erzeugt die Töne selbst. Du brauchst ein Kabel oder ein kleines Interface zwischen Soundkarte und
-    Funkgerät. Viele neuere Funkgeräte haben die Soundkarte schon eingebaut und brauchen nur ein USB-Kabel.
+:   Paxon moduliert und demoduliert selbst: AFSK mit 300 und 1200 Bit/s, FSK nach G3RUH mit 9600 Bit/s. Nötig ist eine
+    NF-Verbindung mit PTT, über ein Interface oder die USB-Soundkarte im Transceiver.
 
 *TNC*
-:   Ein eigenes Gerät übernimmt das Umwandeln. Hast du noch eins aus früheren Zeiten, kannst du es fast immer
-    weiterverwenden.
+:   Modem und HDLC liegen im TNC. Unterstützt werden unter anderem KISS, 6PACK und Hostmode.
 
-Ganz ohne Funkgerät geht es auch: mit einer Verbindung über das Internet zu einem Digipeater, dessen Betreiber
-dich dort einträgt. Was für dich passt, klärt die Seite [Welcher Anschluss?](page:choose-device)
+*IP*
+:   AXUDP transportiert AX.25-Frames über Internet oder HAMNET zu einem Digipeater, ohne eigenes Funkgerät.
 
-## Jemand am anderen Ende {#other-station}
+Welche Geräteart zu welcher Hardware gehört, steht unter [Geräteauswahl](page:choose-device).
 
-Du brauchst einen Digipeater, eine Mailbox oder einen Freund in Reichweite. Frag im Ortsverband nach der Frequenz des
-nächsten Digipeaters und seiner Geschwindigkeit: meist 1200 Bit/s, manchmal 9600.
+## Gegenstation {#other-station}
 
-Hast du ihn gefunden, stell die Frequenz am Funkgerät ein und hör hin. Kurze kratzende Töne sind Pakete.
-
-## Weiter {#next}
-
-Als Nächstes kommt Paxon auf den Rechner: [Installieren](page:install). Hast du bisher mit Paxon 3 gearbeitet, lies
-danach den [Umstieg von Paxon 3](page:from-paxon3); vieles ist dann schon eingestellt.
+Für die erste Verbindung brauchst du einen Digipeater oder eine Mailbox in Reichweite, mit Frequenz, Ablage und Datenrate. Auf
+2 m sind 1200 Bit/s AFSK üblich, auf 70 cm auch 9600 Bit/s FSK.

@@ -1,80 +1,74 @@
-A TNC or a sound card always belongs to one program only. If you want to use another one beside Paxon, a map for APRS for
-example, let it work through Paxon: Paxon keeps the device, and the other program receives and sends along.
+Only one program at a time can open a TNC or sound card. Paxon therefore makes its radio channels available to other programs through a KISS
+and an AGWPE server, for an APRS map for example.
 
-## Switching it on {#switch-on}
+## Switching on {#switch-on}
 
-1. At the right end of the menu bar, click the name of the computer and choose **Reachable from other computers**.
-2. Open the page **KISS server** and tick **Switch on the KISS server**.
-3. Click **Apply**. Below it you now see at which address the server runs.
-4. In the other program, choose *KISS over TCP* as the connection (often called *TCPKISS* or *Network KISS*) and enter
-   `127.0.0.1` as the address and `8001` as the port.
+1. Click the computer name at the right of the menu bar and choose **Reachable from other computers**.
+2. On the page **KISS server**, enable **Switch on the KISS server**.
+3. Click **Apply**. The address of the server is shown below.
+4. In the other program, choose *KISS over TCP* (also *TCPKISS* or *Network KISS*) with the address `127.0.0.1` and the port `8001`.
 
 ![The page »KISS server« with a program connected](scene:kiss-server)
 
-As soon as the program connects, the page shows it. What it sends you see in the [monitor](page:monitor) of Paxon.
+The page lists the programs connected. The frames they send appear in the [monitor](page:monitor).
 
-## KISS or AGWPE? {#which}
+## KISS or AGWPE {#which}
 
-| Page | For programs that |
+| Page | Use |
 |---|---|
-| **KISS server** | talk to a TNC in KISS mode over the network; almost all can do that |
-| **AGWPE server** | work with the AGW Packet Engine; they can also connect to stations and read the monitor |
+| **KISS server** | programs that address a KISS TNC over TCP; layer 2 is in the program |
+| **AGWPE server** | programs for the AGW Packet Engine; in addition connections through layer 2 of Paxon, and monitor data |
 
-You can switch on both at once, each needs a port of its own. Usual are 8001 for KISS and 8000 for AGWPE.
-
-For APRS both will do: the programs receive and send single packets.
+Both servers can run at the same time. Port 8001 is usual for KISS and 8000 for AGWPE. Both are suitable for APRS.
 
 ## Connections {#connections}
 
-Through the AGWPE server a program also connects to a mailbox or a digipeater, and other stations can call it. It uses the
-callsign you enter in the program. Give it one of its own, with another SSID than Paxon: calls to a callsign of Paxon always
-go to Paxon. If two programs want the same callsign, the first one has it.
+Through the AGWPE server a program can set up connections and accept them under the callsign it registers. Give it an SSID Paxon does not
+use: connections to callsigns of Paxon always go to Paxon. If two programs register the same callsign, the first one gets it.
 
-These connections take no channel in Paxon. The page **AGWPE server** shows them behind the program, and you can read them
-in the [monitor](page:monitor). If the program ends, Paxon ends its connections.
+These connections take no channel in Paxon. The page **AGWPE server** shows them with the program concerned. If the program ends, Paxon
+ends its connections.
 
-A program that makes its connections by itself can also do so over KISS, but not over a TNC in hostmode or FlexNet.
+Programs with a layer 2 of their own can run connections over KISS too, but not through host mode TNCs and FlexNet.
 
 ## Settings {#settings}
 
 | Setting | Meaning |
 |---|---|
-| **Only programs on this computer** | No other computer gets at it. |
-| **Also programs in the local network** | Programs on other computers as well; they need the address of this computer in place of `127.0.0.1`. |
-| **Only these addresses** | Of the programs in the network only those at these addresses, separated by commas. `192.168.1.0/24` is a whole network. Empty: all. |
-| **Channel** | One radio channel, or **All channels**: then the program chooses the channel by its number. The list below names them. |
-| **Programs also get what Paxon and other programs send** | Without the tick they only get what comes in over the air. |
+| **Only programs on this computer** | local access only |
+| **Also programs in the local network** | access from other computers through the address of this one |
+| **Only these addresses** | restricts access to addresses or networks, separated by commas, for example `192.168.1.0/24`; empty: all |
+| **Channel** | one radio channel or **All channels**; the program then selects by port number, the list below shows the assignment |
+| **Programs also get what Paxon and other programs send** | without the check mark they get received frames only |
 
 ::: warning
-Neither KISS nor AGWPE knows a password. Whoever reaches the port can send with your radios. Open it only in a network you
-trust, best only for the addresses you need, and never forward it in the router for the Internet.
+KISS and AGWPE have no effective authentication. Whoever reaches the port can transmit with your radios. Open it in trusted networks only,
+if possible for single addresses, and do not forward it from the Internet.
 :::
 
-## It does not work? {#trouble}
+## Troubleshooting {#trouble}
 
 »Does not run yet«
-:   Another program already uses the port, often Dire Wolf with 8001. Give another one, here and in the program.
+:   The port is in use, often by Dire Wolf on 8001. Choose another one, in the program too.
 
 »A device of Paxon already connects to port 8001 of this computer«
-:   You use Dire Wolf as a [device](page:devices), and there Dire Wolf itself listens. Take another port for the server,
-    8002 for example.
+:   Dire Wolf is set up as a [device](page:devices) and listens on this port itself. Choose another one for the server, 8002 for example.
 
 The program receives nothing
-:   Does the page show it as connected? Then compare the number of the channel. Some programs count from 0, others from 1.
+:   Check that the page shows it as connected, and compare the port number. Some programs count from 0, others from 1.
 
-The program does not send
-:   The channel has to be ready in Paxon. Look at the monitor: if the packet is there, Paxon has sent it.
+The program does not transmit
+:   The radio channel has to be ready in Paxon. If the frame appears in the monitor, Paxon has sent it.
 
-The program cannot connect to a station
-:   Does it use the **AGWPE server**, and has the channel the right number? In the monitor you see whether Paxon calls the
-    station and whether it answers.
+The program does not connect to a station
+:   Connections through layer 2 of Paxon require the **AGWPE server**. Check the port number, and in the monitor whether `SABM` is sent and
+    answered.
 
-Nobody can reach the program
-:   It has to register its callsign when it starts, and Paxon must not have the same one.
+The program cannot be reached
+:   It has to register its callsign, and this must not be entered in Paxon.
 
-The program receives over a TNC in hostmode or FlexNet, but does not send
-:   These devices take only UI packets with text from it, as APRS sends them, and connections through the
-    **AGWPE server**.
+Through a host mode TNC or FlexNet the program only receives
+:   These devices only take UI frames with text, as with APRS, and connections through the **AGWPE server**.
 
-A channel is missing in the list
-:   The channels of a TNC in hostmode and of FlexNet are there only while the device runs.
+A radio channel is missing in the list
+:   Radio channels of host mode TNCs and FlexNet appear only while the device runs.

@@ -1,75 +1,67 @@
-Mit **Datei › Senden** schickst du Dateien und längere Texte. Ein Dialog führt dich in höchstens vier Schritten hindurch,
-und meistens genügt der zweite: Datei wählen, **Fertigstellen**.
+**Datei › Senden** überträgt Dateien und Texte auf dem gewählten Kanal, mit einem der üblichen Binärprotokolle oder als reiner
+Text.
 
-## Schritt für Schritt {#steps}
+## Ablauf {#steps}
 
-1. Verbinde dich mit der Station und wähle ihren Kanal.
-2. Wähle **Datei › Senden**. Sag der Gegenstation vorher Bescheid, wenn dort jemand sitzt.
-3. Wähle links **Datei(en)** und rechts das Protokoll. Klicke auf **Weiter**.
-4. Klicke auf **Hinzufügen** und such die Dateien aus. Darunter steht, wie groß sie sind und wie lange es etwa dauert.
-5. Klicke auf **Fertigstellen**.
+1. Wähle den verbundenen Kanal und dann **Datei › Senden**.
+2. Wähle links **Datei(en)** und rechts das Protokoll, dann **Weiter**.
+3. Stell mit **Hinzufügen** die Dateien zusammen. Darunter stehen Größe und geschätzte Dauer.
+4. Klicke auf **Fertigstellen**; weitere Schritte sind optional.
 
 ![Der Senden-Dialog mit der Wahl des Protokolls](scene:send)
 
-Die Dateien gehen nacheinander hinaus. Wie weit Paxon ist, zeigt die [Statuszeile](page:receive-files#progress); du kannst
-inzwischen auf anderen Kanälen arbeiten. Was noch wartet, steht im selben Dialog unter **Warteschlange**. **Abbrechen** in
-der Befehlsleiste beendet die laufende Übertragung.
+Mehrere Dateien werden nacheinander übertragen. Den Fortschritt zeigt die [Statuszeile](page:receive-files#progress), wartende
+Dateien die **Warteschlange** im selben Dialog. **Abbrechen** in der Befehlsleiste beendet die laufende Übertragung.
 
-Schneller geht es mit der Maus: Zieh eine Datei aus dem Dateimanager auf die Konsole oder auf einen Kanal der Leiste. Der
-Dialog öffnet sich, und die Datei steht schon darin.
+Dateien lassen sich auch aus dem Dateimanager auf die Konsole oder einen Kanal der Leiste ziehen.
 
-## Welches Protokoll? {#protocol}
+## Protokolle {#protocol}
 
-Beide Seiten müssen dasselbe beherrschen. Weißt du nichts über die andere, frag, oder probier es in dieser Reihenfolge:
+Beide Seiten müssen das Protokoll beherrschen:
 
-| Protokoll | Wofür |
-|---|---|
-| **Didadit** | Paxon und andere neuere Programme. Prüft jeden Abschnitt und macht nach einem Abbruch dort weiter. |
-| **YAPP** | Mailboxen wie BPQMail und viele Programme außerhalb von Deutschland. Setzt fort, wenn die Gegenseite es kann. |
-| **AutoBin** | fast jedes deutsche Terminalprogramm, DieBox und OpenBCM. Prüft am Ende, setzt nicht fort. |
-| **7Plus** | Dateien, die als Nachricht in einer Mailbox liegen sollen, siehe [7Plus](page:seven-plus). |
-| **GoText** | Texte an andere Terminals, die dort gleich in einer Datei landen. |
-| **Text** | reiner Text, wie von Hand getippt. Die Gegenseite muss nichts können. |
+| Protokoll | Merkmale | Verbreitung |
+|---|---|---|
+| **Didadit** | Prüfsumme je Block, Wiederaufnahme nach Abbruch | Paxon und andere neuere Terminals |
+| **YAPP** | Wiederaufnahme, wenn die Gegenseite sie unterstützt | BPQMail und viele Programme außerhalb Deutschlands |
+| **AutoBin** | Prüfsumme am Ende, keine Wiederaufnahme | fast alle deutschen Terminals, DieBox, OpenBCM |
+| **7Plus** | Textkodierung mit Fehlerkorrektur für Nachrichten, siehe [7Plus](page:seven-plus) | Mailboxen |
+| **GoText** | Text, der beim Empfänger als Datei gespeichert wird | einige Terminals |
+| **Text** | ohne Protokoll | jede Gegenstation |
 
 ## Bilder verkleinern {#picture}
 
-Ein Foto aus dem Telefon hat mehrere Megabyte. Bei 1200 Bit/s wäre es Stunden unterwegs. Darum:
-
-1. Wähl das Bild in der Liste und klicke auf **Bild verkleinern**.
-2. Stell bei **Längere Kante** und **Qualität** ein, was dir genügt. Das Bild und die Dauer darunter zeigen dir das
-   Ergebnis.
-3. Klicke auf **OK**.
+Bei 1200 Bit/s liegt der Durchsatz im besten Fall bei gut 100 Byte/s; ein Foto von 3 MB bräuchte über sieben Stunden.
+**Bild verkleinern** rechnet das gewählte Bild vor dem Senden um. **Längere Kante** und **Qualität** bestimmen das Ergebnis,
+Vorschau und Übertragungsdauer werden mitgeführt.
 
 ![Ein Foto wird vor dem Senden verkleinert](scene:shrink-picture)
 
-Dein Original bleibt, wie es ist. **Bild einfügen** nimmt ein Bild aus der Zwischenablage, etwa ein Bildschirmfoto.
+Die Originaldatei bleibt unverändert. **Bild einfügen** übernimmt ein Bild aus der Zwischenablage.
 
-## Als ZIP und in Teilen {#zip}
+## ZIP und Teilen {#zip}
 
-**Als ZIP senden, wenn es dadurch kleiner wird** packt jede Datei, bei der es sich lohnt. Die Gegenstation muss sie
-auspacken.
+**Als ZIP senden, wenn es dadurch kleiner wird** komprimiert jede Datei, bei der es lohnt. Die Gegenstation muss sie entpacken.
 
-Große Dateien kannst du im Schritt danach mit **Teilen** zerlegen, etwa in 10 kB je Teil. Reißt die Verbindung ab, fehlt
-nur ein Teil. Eine Paxon-Station setzt die Teile von selbst zusammen.
+**Teilen** im folgenden Schritt zerlegt große Dateien, zum Beispiel in Teile zu 10 kB. Nach einem Abbruch sind dann nur die
+fehlenden Teile zu wiederholen. Paxon setzt solche Teile beim Empfang selbst zusammen.
 
-## Einen Text schreiben {#text}
+## Texte senden {#text}
 
 1. Wähle im ersten Schritt **Texteingabe** statt **Datei(en)**.
-2. Schreib auf der nächsten Seite deinen Text oder füg ihn ein.
-3. Für eine Nachricht in einer Mailbox gehst du noch einen Schritt **Weiter**: Kreuz dort **Text nachher** an und trag
-   `^Z` ein, das Zeichen fürs Ende der Nachricht.
+2. Gib den Text ein oder füg ihn ein.
+3. Für eine Nachricht an eine Mailbox trägst du im nächsten Schritt unter **Text vorher** den Befehl ein, etwa
+   `s dl2abc Hallo`, und unter **Text nachher** die Endekennung `^Z`.
 4. Klicke auf **Fertigstellen**.
 
-Mit **Text vorher** schickst du zuerst eine Zeile wie `s dl2abc Hallo`, dann ist der Befehl gleich dabei. Beide Texte
-merkst du dir mit **Vorlagen**. Darin wird `%n` zum Namen der Datei, `%p` zur Nummer des Teils und `%q` zur Zahl aller
-Teile.
+Beide Texte lassen sich als **Vorlagen** speichern. Darin steht `%n` für den Dateinamen, `%p` für die Nummer des Teils und `%q`
+für die Anzahl der Teile.
 
-Mit PGP unterschreiben lässt sich ein Text im letzten Schritt, siehe [PGP](page:pgp).
+Texte können im letzten Schritt [mit PGP signiert](page:pgp#sign) werden.
 
-## Es klappt nicht? {#trouble}
+## Fehlersuche {#trouble}
 
-Es passiert lange nichts
-:   Die Gegenseite kennt das Protokoll nicht. Brich ab und versuch ein anderes.
+Die Übertragung beginnt nicht
+:   Die Gegenseite kennt das Protokoll nicht oder hat den automatischen Empfang ausgeschaltet.
 
 **Fertigstellen** ist grau
-:   Der Kanal ist nicht verbunden, oder es ist noch keine Datei gewählt.
+:   Der Kanal ist nicht verbunden, oder es ist keine Datei gewählt.
