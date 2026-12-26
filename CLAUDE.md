@@ -459,5 +459,5 @@ not the workspace's) and is released only when it changed, apart from the progra
   `CHANGELOG.md` and `CHANGELOG.de.md`, `PAXNET.md` and `PAXNET.de.md`.
 - LF line endings everywhere (`.gitattributes`), except `*.cmd`/`*.bat`.
 - `docs/` (gitignored, German) holds the local planning notes: `PLAN.md`, `OFFEN.md` (open
-  points and decisions waiting for Ulf), `FUNKTIONSABGLEICH.md` (feature comparison with the
-  Delphi version). `out/` is gitignored build/render output.
+  points and decisions waiting for Ulf), `Core.md` (core and window, protocol, relay, service),
+  `handoff-node.md` (PaxNet; its reports in `node/`). `out/` is gitignored build/render output.
