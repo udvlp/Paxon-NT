@@ -1,0 +1,92 @@
+The sysop changes the settings of the node at the prompt, over the air as well. The commands largely correspond to those of FlexNet.
+
+## Password {#password}
+
+Under **Tools › PaxNet** enter a **Sysop password** of at least 20 characters, preferably more than 40 random ones. A shorter one switches off
+access from outside. It cannot be changed over the air.
+
+## Login {#login}
+
+```
+=>sysop
+DB0XYZ> 6 9 7 23 16
+```
+
+The numbers are positions in the password, counted from 1. The answer contains the characters at these positions in this order and without
+spaces; any text may stand before and after them, on a line of 80 characters at most. On success and on failure alike only the prompt
+appears. `MODE` shows whether the login is valid.
+
+Paxon answers the challenge by itself if a password of the type **Sysop** with the method `BayCom` is entered for the station, see
+[Passwords](page:passwords).
+
+After three wrong answers the station is locked on this port for 60 minutes. `*** not possible` means a lock or a missing password. The login
+is valid until the end of the connection.
+
+::: warning
+Everything transmitted can be read by others. Each login reveals five characters of the password, and sender callsigns can be forged. Use a
+long random password for this node only, and change it after many logins.
+:::
+
+## Operator at the computer {#local}
+
+Over the channel »PaxNet« in the dialog **Connect** and with `paxon-core --node` you are sysop without a password. Changes take effect at once
+here and need no confirmation.
+
+## Commands {#commands}
+
+| Command | Effect |
+|---|---|
+| `MY DB0XYZ 0 9` | callsign and SSID range |
+| `L 2 DB0ABC` | enters a neighbour, line as on the page [Neighbours](page:paxnet-neighbours#add) |
+| `L - 2:DB0ABC` | removes a neighbour |
+| `MODE` | ports with properties and TX delay |
+| `MODE 1 +mk` | sets the properties of port 1 anew; what is not named is off |
+| `P N 2 5` | port 5 gets number 2 |
+| `P I 30` | minutes until idle users are disconnected, as `SET TIMEOUT` |
+| `P T 25 1` | TX delay of port 1, in 10 ms |
+| `SET ALIAS GIESS` | alias in NET/ROM |
+| `SET HORIZON 3000` | horizon, likewise `NODES`, `CONNECTS`, `TIMEOUT` |
+| `READ I` | prints a text or list |
+| `WRITE I` | replaces a text or list |
+| `KILL 12` | ends a connection, number from `USERS` |
+| `RESET 2:DB0ABC` | sets up the link to the neighbour anew |
+| `OK` | keeps changes on trial |
+
+Characters for `MODE`: `+` PaxNet on for the port, `-` off, `a` find FlexNet neighbours, `m` DAMA master, `n` `NODES`, `k` nodes only, `p` only for
+PaxNet.
+
+After `P T` the port restarts after 20 seconds; its connections end.
+
+## Texts and lists {#texts}
+
+| Letter | Content |
+|---|---|
+| `C` | greeting |
+| `I`, `A`, `H` | answers to `INFO`, `AKTUELL`, `HELP` |
+| `B` | beacons |
+| `S` | search ways for `FIND` |
+| `T` | channels on one transmitter |
+| `V` | partners of the convers |
+| `X` | block list |
+
+`WRITE` takes lines until `/EX` follows. `/AB` discards the input. A text may have 8000 characters.
+
+## Changes on trial {#trial}
+
+What could shut the sysop out is first valid for 10 minutes when changed over the air:
+
+```
+=>l 1 db0def >
+*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+```
+
+1. Disconnect and connect to the node again.
+2. Log in with `SYSOP`.
+3. Enter `OK`; the answer is `*** kept`.
+
+Without `OK` PaxNet restores the previous state when the time is over. `SET TIMEOUT`, texts, beacons, search ways and convers partners take
+effect at once.
+
+## Log {#log}
+
+Logins and changes are recorded with the callsign in the log `paxon-core.log`.

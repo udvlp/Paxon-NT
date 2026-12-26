@@ -142,6 +142,14 @@ fn plain(name: &str) -> String {
     name.trim_end_matches(['.', '…', ':', '›', '‹', ' ']).to_string()
 }
 
+/// The names a text of the program stands for: itself, and what a colon explains
+/// ("Search ways for FIND: port [digipeaters]", "Horizon (1/10 s): destinations ...").
+fn names(text: &str) -> impl Iterator<Item = String> {
+    let explained =
+        text.split_once(": ").filter(|(name, form)| form.contains('[') || name.ends_with(')'));
+    [Some(text), explained.map(|(name, _)| name)].into_iter().flatten().map(plain)
+}
+
 /// What is printed bold, line breaks in it as spaces.
 fn bold(text: &str) -> Vec<String> {
     let parts: Vec<&str> = text.split("**").collect();
@@ -177,7 +185,8 @@ fn names_and_menu_paths_are_the_programs() {
     let fonts = scenes::fonts();
     let mut wrong = Vec::new();
     for lang in LANGUAGES {
-        let names: BTreeSet<String> = i18n::Id::all().map(|id| plain(id.text_in(lang))).collect();
+        let names: BTreeSet<String> =
+            i18n::Id::all().flat_map(|id| names(id.text_in(lang))).collect();
         let mut menus = Vec::new();
         paxon::forms::main::build(lang, &fonts).for_each_item_mut(&mut |i| {
             if i.submenu.is_some() {

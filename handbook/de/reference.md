@@ -142,5 +142,5 @@ grafische Oberfläche gedacht:
 | `--install-update VERSION` | installiert unter Linux diese Version oder mit `latest` die neueste |
 | `--version`, `--help` | gibt Version oder Hilfe aus |
 
-Die Einrichtung eines Rechners ohne grafische Oberfläche beschreibt eine
-[eigene Anleitung](https://github.com/udvlp/Paxon-NT/blob/main/PAXNET.de.md).
+Die Einrichtung eines Rechners ohne grafische Oberfläche beschreiben [Server und Raspberry Pi](page:server) und
+[PaxNet ohne Desktop](page:paxnet-headless).

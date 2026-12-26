@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 262">
+	<defs>
+		<marker id="paxnet-net-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="#2f6fb8"/></marker>
+	</defs>
+	<rect x="2" y="24" width="92" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="48" y="41.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0XYZ</text>
+	<text x="48" y="56.5" fill="#1b2430" font-size="11.5" text-anchor="middle">PaxNet</text>
+	<rect x="134" y="24" width="92" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="180" y="41.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0ABC</text>
+	<text x="180" y="56.5" fill="#1b2430" font-size="11.5" text-anchor="middle">(X)NET</text>
+	<rect x="266" y="24" width="92" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="312" y="41.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0DEF</text>
+	<text x="312" y="56.5" fill="#1b2430" font-size="11.5" text-anchor="middle">FlexNet</text>
+	<path d="M96 45 H132" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-net-arrow)" marker-end="url(#paxnet-net-arrow)"/>
+	<path d="M228 45 H264" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-net-arrow)" marker-end="url(#paxnet-net-arrow)"/>
+	<text x="114" y="16" fill="#2f6fb8" font-size="11.5" text-anchor="middle">FlexNet</text>
+	<text x="246" y="16" fill="#2f6fb8" font-size="11.5" text-anchor="middle">FlexNet</text>
+	<rect x="2" y="116" width="92" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="48" y="133.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0NET</text>
+	<text x="48" y="148.5" fill="#1b2430" font-size="11.5" text-anchor="middle">LinBPQ</text>
+	<path d="M48 68 V114" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-net-arrow)" marker-end="url(#paxnet-net-arrow)"/>
+	<text x="56" y="95" fill="#2f6fb8" font-size="11.5" text-anchor="start">NET/ROM</text>
+	<rect x="134" y="82" width="224" height="178" rx="10" fill="#f0f7ff" stroke="#a1c2e5"/>
+	<text x="246" y="102" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{knows}}</text>
+	<text x="146" y="126" fill="#1b2430" font-size="11.5" text-anchor="start" font-weight="600">DB0ABC</text>
+	<text x="210" y="126" fill="#1b2430" font-size="11.5" text-anchor="start">{{at1}}</text>
+	<text x="146" y="144" fill="#1b2430" font-size="11.5" text-anchor="start" font-weight="600">DB0DEF</text>
+	<text x="210" y="144" fill="#1b2430" font-size="11.5" text-anchor="start">{{at2}}</text>
+	<text x="146" y="162" fill="#1b2430" font-size="11.5" text-anchor="start" font-weight="600">DB0NET</text>
+	<text x="210" y="162" fill="#1b2430" font-size="11.5" text-anchor="start">{{at3}}</text>
+	<text x="146" y="196" fill="#1b2430" font-size="11.5" text-anchor="start" font-weight="600">c db0def</text>
+	<text x="146" y="211" fill="#1b2430" font-size="11.5" text-anchor="start">{{way1}}</text>
+	<text x="146" y="232" fill="#1b2430" font-size="11.5" text-anchor="start" font-weight="600">c giess</text>
+	<text x="146" y="247" fill="#1b2430" font-size="11.5" text-anchor="start">{{way2}}</text>
+</svg>

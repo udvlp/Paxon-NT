@@ -142,5 +142,5 @@ graphical desktop:
 | `--install-update VERSION` | installs this version on Linux, or the newest with `latest` |
 | `--version`, `--help` | prints version or help |
 
-Setting up a computer without a graphical desktop is described in a
-[guide of its own](https://github.com/udvlp/Paxon-NT/blob/main/PAXNET.md).
+Setting up a computer without a graphical desktop is described in [Server and Raspberry Pi](page:server) and
+[PaxNet without a desktop](page:paxnet-headless).

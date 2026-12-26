@@ -1,0 +1,53 @@
+A station without a network protocol of its own, such as a mailbox, is entered as a local neighbour. PaxNet advertises it in the network and
+passes connects on to it.
+
+![Connects to DB0XYZ and to the mailbox DB0XYZ-8](drawing:paxnet-mailbox)
+
+## Mailbox with a callsign of its own {#own-call}
+
+The line on the page **Neighbours** names port, callsign and `LOCAL`:
+
+```
+1 DB0MBX-8 LOCAL
+```
+
+Users reach the mailbox at the prompt with `C DB0MBX-8`. FlexNet neighbours get it as a destination with cost 20. If it uses several SSIDs, the
+highest follows: `1 DB0MBX-8 LOCAL 9` covers 8 and 9.
+
+## Mailbox under an SSID of the node {#own-ssid}
+
+A mailbox can also have an SSID from the range of PaxNet:
+
+```
+1 DB0XYZ-8 LOCAL
+```
+
+- Connects to DB0XYZ-8 go to the mailbox from the whole network; at the prompt `C -8` is enough.
+- If it does not answer for 20 seconds or refuses, PaxNet takes the caller at the prompt. For three minutes further callers go straight
+  there, unless the mailbox is heard again.
+- The neighbours get no additional destination, as the SSID already belongs to the node.
+- PaxNet must keep at least one SSID for itself.
+
+## Link to the mailbox {#link}
+
+| Mailbox | Link |
+|---|---|
+| on another computer | AXUDP |
+| on the same computer | AXUDP over `127.0.0.1` with two different UDP ports |
+| behind a TNC | KISS or 6PACK on a serial port |
+
+Leave **Users may connect** set on this link if the mailbox itself connects through PaxNet, for example for store and forward. To the node it
+is a user.
+
+## Terminal of the operator {#terminal}
+
+Paxon's own callsigns can be reached over the channel »PaxNet«: a user connects with `C DL1ABC` at the prompt, and the connect appears in the
+terminal. No entry is needed for this.
+
+## Troubleshooting {#trouble}
+
+The prompt answers instead of the mailbox
+:   The mailbox has not accepted the connect. Check the link with a connect from the terminal, and the port number in the line.
+
+The mailbox cannot connect through PaxNet
+:   **Users may connect** is not set for the channel, or **Connections per station** is too low.

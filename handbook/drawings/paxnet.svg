@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 236">
+	<defs>
+		<marker id="paxnet-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="#2f6fb8"/></marker>
+	</defs>
+	<rect x="110" y="2" width="140" height="232" rx="10" fill="#f0f7ff" stroke="#a1c2e5"/>
+	<text x="180" y="22" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{computer}}</text>
+	<rect x="120" y="34" width="120" height="104" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="180" y="60.0" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">PaxNet</text>
+	<text x="180" y="75.0" fill="#1b2430" font-size="11.5" text-anchor="middle">DB0XYZ</text>
+	<text x="180" y="90.0" fill="#1b2430" font-size="11.5" text-anchor="middle">{{does1}}</text>
+	<text x="180" y="105.0" fill="#1b2430" font-size="11.5" text-anchor="middle">{{does2}}</text>
+	<text x="180" y="120.0" fill="#1b2430" font-size="11.5" text-anchor="middle">{{does3}}</text>
+	<rect x="120" y="176" width="120" height="46" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="180" y="195.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">{{terminal}}</text>
+	<text x="180" y="210.5" fill="#1b2430" font-size="11.5" text-anchor="middle">{{terminal2}}</text>
+	<path d="M180 140 V174" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-arrow)" marker-end="url(#paxnet-arrow)"/>
+	<text x="188" y="161" fill="#2f6fb8" font-size="11.5" text-anchor="start">{{channel}}</text>
+	<rect x="2" y="44" width="82" height="36" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="43" y="58.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DL1ABC</text>
+	<text x="43" y="73.5" fill="#1b2430" font-size="11.5" text-anchor="middle">{{user}}</text>
+	<path d="M86 62 H118" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-arrow)" marker-end="url(#paxnet-arrow)"/>
+	<rect x="2" y="94" width="82" height="36" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="43" y="108.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DL2ABC</text>
+	<text x="43" y="123.5" fill="#1b2430" font-size="11.5" text-anchor="middle">{{user}}</text>
+	<path d="M86 112 H118" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-arrow)" marker-end="url(#paxnet-arrow)"/>
+	<rect x="276" y="34" width="82" height="36" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="317" y="48.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0ABC</text>
+	<text x="317" y="63.5" fill="#1b2430" font-size="11.5" text-anchor="middle">FlexNet</text>
+	<rect x="276" y="76" width="82" height="36" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="317" y="90.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0NET</text>
+	<text x="317" y="105.5" fill="#1b2430" font-size="11.5" text-anchor="middle">NET/ROM</text>
+	<rect x="276" y="118" width="82" height="36" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="317" y="132.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">DB0XYZ-8</text>
+	<text x="317" y="147.5" fill="#1b2430" font-size="11.5" text-anchor="middle">{{mailbox}}</text>
+	<path d="M242 52 H274" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-arrow)" marker-end="url(#paxnet-arrow)"/>
+	<path d="M242 94 H274" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-arrow)" marker-end="url(#paxnet-arrow)"/>
+	<path d="M242 130 H274" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#paxnet-arrow)" marker-end="url(#paxnet-arrow)"/>
+	<text x="43" y="158" fill="#5b6676" font-size="11.5" text-anchor="middle">{{left}}</text>
+	<text x="43" y="173" fill="#5b6676" font-size="11.5" text-anchor="middle">{{left2}}</text>
+	<text x="317" y="176" fill="#5b6676" font-size="11.5" text-anchor="middle">{{right}}</text>
+	<text x="317" y="191" fill="#5b6676" font-size="11.5" text-anchor="middle">{{right2}}</text>
+</svg>

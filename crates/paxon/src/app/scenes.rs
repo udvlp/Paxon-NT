@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 37] = [
+pub const ALL: [Scene; 44] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -86,6 +86,13 @@ pub const ALL: [Scene; 37] = [
     Scene { id: "computer-files", draw: computer_files },
     Scene { id: "link-lost", draw: link_lost },
     Scene { id: "manage-computers", draw: manage_computers },
+    Scene { id: "paxnet", draw: paxnet_dialog },
+    Scene { id: "paxnet-channels", draw: paxnet_channels },
+    Scene { id: "paxnet-prompt", draw: paxnet_prompt },
+    Scene { id: "paxnet-neighbours", draw: paxnet_neighbours },
+    Scene { id: "paxnet-status", draw: paxnet_status },
+    Scene { id: "convers", draw: convers },
+    Scene { id: "convers-partners", draw: convers_partners },
 ];
 
 impl Scene {
@@ -149,11 +156,15 @@ fn program_with(fonts: &Fonts, config: config::Config) -> Rig<'_> {
     super::editor_gutter(&mut form, fonts);
     form.set_caption("Paxon NT");
     build_main_window(&mut form, fonts, &config);
-    let infos: Vec<_> = config
-        .devices
-        .iter()
-        .map(|d| crate::specs::device_spec(&d.kind).expect("a device of its own").info())
-        .collect();
+    let info = |d: &config::Device| match &d.kind {
+        config::DeviceKind::Node(_) => paxcore::PortInfo {
+            name: "PaxNet".into(),
+            id: paxcore::NODE_RADIO_ID.into(),
+            ..Default::default()
+        },
+        kind => crate::specs::device_spec(kind).expect("a device of its own").info(),
+    };
+    let infos: Vec<_> = config.devices.iter().map(info).collect();
     let mut r = Rig::on_window(fonts, form, config, None);
     let main = r.main;
     r.h.event(main, AppEvent::Wake, &mut |cx, _| {
@@ -617,6 +628,179 @@ fn manage_computers(fonts: &Fonts, scale: Scale) -> Picture {
     r.menu(main_win::CORE_FAVORITES_ITEM);
     let d = r.form(crate::forms::core_favorites::id::FORM);
     picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The settings with PaxNet, DB0XYZ: the soundmodem for users, a FlexNet and a NET/ROM
+/// neighbour over AXUDP, a mailbox.
+fn with_paxnet() -> config::Config {
+    use config::{AxudpSettings, Device, DeviceKind, NodeSettings};
+    let mut c = config();
+    let second = AxudpSettings {
+        host: "192.0.2.20".into(),
+        name: "DB0NET".into(),
+        local_port: 10094,
+        ..Default::default()
+    };
+    c.devices.push(Device::new(DeviceKind::Axudp(second)));
+    let name = words("Digipeater Musterberg, JO40AA", "Digipeater Example Hill, JO40AA");
+    let mut n = NodeSettings {
+        call: "DB0XYZ".into(),
+        ssid_high: 9,
+        greeting: name.into(),
+        alias: "MBERG".into(),
+        links: vec!["2 DB0ABC".into(), "3 DB0NET NETROM 192".into(), "1 DB0XYZ-8 LOCAL".into()],
+        convers: vec!["DB0ABC".into(), "convers.example.org:3600".into()],
+        sysop_password: KEY.into(),
+        ..Default::default()
+    };
+    for (d, number) in c.devices.iter().zip(1..) {
+        let id = crate::specs::device_spec(&d.kind).expect("a device of its own").info().node_id();
+        n.set_port_number(&id, number);
+        if number > 1 {
+            n.closed_ports.push(id.clone());
+        }
+        if number > 2 {
+            n.netrom_ports.push(id);
+        }
+    }
+    c.devices.push(Device::new(DeviceKind::Node(n)));
+    c
+}
+
+/// Tools › PaxNet on `page`.
+fn paxnet_page(fonts: &Fonts, scale: Scale, page: &str) -> Picture {
+    use crate::forms::node_device::id as node;
+    let mut r = program_with(fonts, with_paxnet());
+    let status = CoreEvent::PortStatus {
+        port: PortId(3),
+        status: paxcore::DeviceStatus::Ready,
+        detail: "DB0XYZ".into(),
+        info: None,
+    };
+    r.core(status);
+    r.menu(main_win::NODE_SETTINGS_ITEM);
+    let d = r.form(node::FORM);
+    show_page(&mut r, d, node::PAGES, page);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// Tools › PaxNet: callsign, SSIDs, limits and the sysop's password.
+fn paxnet_dialog(fonts: &Fonts, scale: Scale) -> Picture {
+    paxnet_page(fonts, scale, crate::forms::node_device::id::NODE_PAGE)
+}
+
+/// ... its channels.
+fn paxnet_channels(fonts: &Fonts, scale: Scale) -> Picture {
+    paxnet_page(fonts, scale, crate::forms::node_device::id::CHANNELS_PAGE)
+}
+
+/// ... its neighbours.
+fn paxnet_neighbours(fonts: &Fonts, scale: Scale) -> Picture {
+    paxnet_page(fonts, scale, crate::forms::node_device::id::LINKS_PAGE)
+}
+
+/// ... the partners of its convers.
+fn convers_partners(fonts: &Fonts, scale: Scale) -> Picture {
+    paxnet_page(fonts, scale, crate::forms::node_device::id::CONVERS_PAGE)
+}
+
+/// View › PaxNet Status: the neighbours.
+fn paxnet_status(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::node_view::id as view;
+    use paxcore::{NodeLinkState as Link, NodeNeighbour, NodeNet, NodeState};
+    let mut r = program_with(fonts, with_paxnet());
+    r.menu(main_win::NODE_VIEW_ITEM);
+    let w = r.form(view::FORM);
+    let asked = |c: &Command| match c {
+        Command::NodeState { request } => Some(*request),
+        _ => None,
+    };
+    let request = r.core.take_sent().iter().find_map(asked).expect("asked");
+    let neighbour = |port, call: &str, net, cost| NodeNeighbour {
+        port,
+        call: call.into(),
+        net,
+        state: Link::Up,
+        cost: Some(cost),
+        ..Default::default()
+    };
+    let neighbours = vec![
+        NodeNeighbour {
+            own: Some(3),
+            other: Some(4),
+            destinations: 214,
+            ..neighbour(1, "DB0ABC", NodeNet::FlexNet, 4)
+        },
+        NodeNeighbour { destinations: 31, ..neighbour(2, "DB0NET", NodeNet::NetRom, 192) },
+        neighbour(0, "DB0XYZ-8", NodeNet::Local, 20),
+    ];
+    let state = NodeState { call: "DB0XYZ".into(), uptime: 0, neighbours, ..Default::default() };
+    r.core(CoreEvent::NodeState { request, state: Box::new(state) });
+    // the same time wherever the picture is drawn
+    let since = i18n::tr!(i18n::form::node_view::RUNNING, "DB0XYZ", "18:20:04");
+    ui::set_caption(r.root(w), view::STATUS, &since);
+    let lv = r.root(w).find_list_mut(view::NEIGHBOURS).expect("the list");
+    widgets::lists::select_row(lv, Some(0));
+    r.event(w, AppEvent::Control(Event::Change(view::NEIGHBOURS.into())));
+    picture(&mut r, fonts, w, scale, &[])
+}
+
+/// A visitor at the prompt of PaxNet: its links, onwards to DB0DEF.
+fn paxnet_prompt(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let main = r.main;
+    connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
+    let name = words("Digipeater Musterberg, JO40AA", "Digipeater Example Hill, JO40AA");
+    let greeting = format!("PaxNet {} {name}\n\n=>\n", env!("CARGO_PKG_VERSION"));
+    let links = "Port Link to    SSID   Net      Dest  Cost  RTT     State\n   \
+                 1 DB0XYZ-8   8-8    Local       0    20  -/-     up\n   \
+                 2 DB0ABC     0-7    FlexNet   214     4  3/4     up\n   \
+                 3 DB0NET     0      NET/ROM    31   192  -/-     up\n\n=>\n";
+    for (kind, text) in [
+        (OutputKind::Received, greeting.as_str()),
+        (OutputKind::Sent, "l\n"),
+        (OutputKind::Received, links),
+        (OutputKind::Sent, "c db0def\n"),
+        (OutputKind::Received, "link setup...\n*** connected to DB0DEF\n"),
+    ] {
+        output(&mut r, ch(1), kind, text);
+    }
+    picture(&mut r, fonts, main, scale, &[])
+}
+
+/// The convers of PaxNet: channel 7 with somebody of another node.
+fn convers(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    let main = r.main;
+    connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
+    let build = crate::version::BUILD;
+    let start = format!(
+        "*** starting convers at db0xyz, pxpp{build}\n* Type /help for help, /quit to leave.\n\
+         *** 1 user on 1 channel.\n*** (20:15) You are on channel 7 with 1 user.\n\
+         *** Topic, set by dl2abc:\n    {}\n",
+        words("Antennen für 70 cm", "Antennas for 70 cm"),
+    );
+    let ben = words(
+        "<dl2abc>: Hallo Anna, die neue Antenne steht.\n",
+        "<dl2abc>: Hello Anna, the new antenna is up.\n",
+    );
+    let more = words(
+        "*** (20:17) dl3abc@db0def joined channel 7:\n    Tom, Beispielstadt\n\
+         <dl3abc>: Guten Abend zusammen\n<dl2abc>: Moin Tom, 3 S-Stufen mehr als vorher\n",
+        "*** (20:17) dl3abc@db0def joined channel 7:\n    Tom, Sample City\n\
+         <dl3abc>: Good evening all\n<dl2abc>: Hi Tom, 3 S units more than before\n",
+    );
+    for (kind, text) in [
+        (OutputKind::Received, "=>\n"),
+        (OutputKind::Sent, "convers 7\n"),
+        (OutputKind::Received, start.as_str()),
+        (OutputKind::Received, ben),
+        (OutputKind::Sent, words("Gratuliere! Wie hoch?\n", "Congratulations! How high?\n")),
+        (OutputKind::Received, more),
+    ] {
+        output(&mut r, ch(1), kind, text);
+    }
+    picture(&mut r, fonts, main, scale, &[])
 }
 
 /// Something typed into `name`, as the dialog hears of it.

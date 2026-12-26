@@ -1,0 +1,91 @@
+Der Sysop ändert die Einstellungen des Knotens am Prompt, auch über Funk. Die Befehle entsprechen weitgehend denen von FlexNet.
+
+## Passwort {#password}
+
+Trag unter **Extras › PaxNet** ein **Sysop-Passwort** mit mindestens 20 Zeichen ein, besser mehr als 40 zufällige Zeichen. Ein kürzeres
+schaltet den Zugang von außen ab. Über Funk lässt es sich nicht ändern.
+
+## Anmeldung {#login}
+
+```
+=>sysop
+DB0XYZ> 6 9 7 23 16
+```
+
+Die Zahlen sind Positionen im Passwort, gezählt ab 1. Die Antwort enthält die Zeichen an diesen Stellen in dieser Reihenfolge und ohne
+Zwischenraum; davor und dahinter darf beliebiger Text stehen, die Zeile höchstens 80 Zeichen lang sein. Bei Erfolg und bei Misserfolg
+erscheint nur der Prompt. Ob die Anmeldung gilt, zeigt `MODE`.
+
+Paxon beantwortet die Abfrage selbst, wenn für die Station ein Passwort der Art **Sysop** mit dem Verfahren `BayCom` eingetragen ist, siehe
+[Passwörter](page:passwords).
+
+Nach drei falschen Antworten ist die Station auf diesem Port 60 Minuten gesperrt. `*** not possible` bedeutet Sperre oder fehlendes
+Passwort. Die Anmeldung gilt bis zum Ende der Verbindung.
+
+::: warning
+Alles Übertragene ist mitlesbar. Jede Anmeldung gibt fünf Zeichen des Passworts preis, und Absenderrufzeichen lassen sich fälschen.
+Benutze ein langes, zufälliges Passwort nur für diesen Knoten und wechsle es nach vielen Anmeldungen.
+:::
+
+## Betreiber am Rechner {#local}
+
+Über den Kanal »PaxNet« im Dialog **Verbinden** und mit `paxon-core --node` bist du ohne Passwort Sysop. Änderungen gelten hier sofort und
+ohne Bestätigung.
+
+## Befehle {#commands}
+
+| Befehl | Wirkung |
+|---|---|
+| `MY DB0XYZ 0 9` | Rufzeichen und SSID-Bereich |
+| `L 2 DB0ABC` | Nachbar eintragen, Zeile wie auf der Seite [Nachbarn](page:paxnet-neighbours#add) |
+| `L - 2:DB0ABC` | Nachbar entfernen |
+| `MODE` | Ports mit Eigenschaften und TX-Delay |
+| `MODE 1 +mk` | Eigenschaften von Port 1 neu festlegen; was nicht genannt ist, ist aus |
+| `P N 2 5` | Port 5 erhält Nummer 2 |
+| `P I 30` | Minuten bis zum Disconnect untätiger Benutzer, wie `SET TIMEOUT` |
+| `P T 25 1` | TX-Delay von Port 1, in 10 ms |
+| `SET ALIAS GIESS` | Alias in NET/ROM |
+| `SET HORIZON 3000` | Horizont, ebenso `NODES`, `CONNECTS`, `TIMEOUT` |
+| `READ I` | Text oder Liste ausgeben |
+| `WRITE I` | Text oder Liste ersetzen |
+| `KILL 12` | Verbindung trennen, Nummer aus `USERS` |
+| `RESET 2:DB0ABC` | Link zum Nachbarn neu aufbauen |
+| `OK` | Änderungen auf Probe übernehmen |
+
+Zeichen für `MODE`: `+` PaxNet auf dem Port ein, `-` aus, `a` FlexNet-Nachbarn selbst finden, `m` DAMA-Master, `n` `NODES`, `k` nur Knoten, `p` nur für
+PaxNet.
+
+Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei.
+
+## Texte und Listen {#texts}
+
+| Kennung | Inhalt |
+|---|---|
+| `C` | Begrüßung |
+| `I`, `A`, `H` | Antworten auf `INFO`, `AKTUELL`, `HELP` |
+| `B` | Baken |
+| `S` | Suchwege für `FIND` |
+| `T` | Kanäle auf einem Sender |
+| `V` | Partner des Convers |
+| `X` | Sperrliste |
+
+`WRITE` nimmt Zeilen entgegen, bis `/EX` folgt. `/AB` verwirft die Eingabe. Ein Text darf 8000 Zeichen lang sein.
+
+## Änderungen auf Probe {#trial}
+
+Was den Sysop aussperren könnte, gilt über Funk zunächst 10 Minuten:
+
+```
+=>l 1 db0def >
+*** ok, on trial for 10 min: connect anew and enter SYSOP and OK to keep it
+```
+
+1. Trenne die Verbindung und connecte den Knoten neu.
+2. Melde dich mit `SYSOP` an.
+3. Gib `OK` ein; die Antwort ist `*** kept`.
+
+Ohne `OK` stellt PaxNet nach Ablauf den alten Stand wieder her. Sofort gelten `SET TIMEOUT`, Texte, Baken, Suchwege und Convers-Partner.
+
+## Protokoll {#log}
+
+Anmeldungen und Änderungen stehen mit Rufzeichen im Protokoll `paxon-core.log`.

@@ -11,7 +11,7 @@ unabhängig betreiben.
 
 **nur, solange ein Fenster offen ist**
 :   Voreinstellung. Beim Beenden speichert Paxon offene Verbindungen und setzt sie beim nächsten Start fort, sofern die Gegenstation den
-    Link noch hält. Ist PaxNet eingeschaltet, läuft der Core bis zur Abmeldung weiter.
+    Link noch hält. Ist [PaxNet](page:paxnet-overview) eingeschaltet, läuft der Core bis zur Abmeldung weiter.
 
 **nach dem Schließen weiter, bis du dich abmeldest**
 :   Der Core bleibt nach dem letzten Fenster im Hintergrund aktiv. Ein neues Fenster übernimmt die bestehenden Verbindungen.

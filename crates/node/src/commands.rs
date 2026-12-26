@@ -549,6 +549,8 @@ impl Node {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::*;
 
     #[test]
@@ -587,6 +589,46 @@ mod tests {
         }
         for none in ["", "connects", "x", "mm"] {
             assert_eq!(Command::find(none), None, "{none}");
+        }
+    }
+
+    /// The words the tables of a page of the handbook begin their rows with, those below
+    /// one of `heads` only.
+    fn commands_of(page: &str, heads: &[&str]) -> Vec<String> {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook").join(page);
+        let text = std::fs::read_to_string(file).unwrap();
+        let (mut words, mut listed, mut before) = (Vec::new(), false, "");
+        for line in text.lines() {
+            let cell = line.strip_prefix("| ").and_then(|l| l.split(" | ").next());
+            match cell {
+                Some(cell) if !before.starts_with('|') => listed = heads.contains(&cell),
+                Some(cell) if listed => {
+                    let codes = cell.split('`').skip(1).step_by(2);
+                    words.extend(codes.map(|c| c.split(' ').next().unwrap().to_string()));
+                }
+                _ => {}
+            }
+            before = line;
+        }
+        words
+    }
+
+    /// The handbook has every command there is, and no other.
+    #[test]
+    fn the_handbook_has_the_commands() {
+        for lang in ["de", "en"] {
+            let mut listed = Vec::new();
+            for (page, sysop) in [("paxnet-visitor", false), ("paxnet-sysop", true)] {
+                let page = format!("{lang}/{page}.md");
+                for word in commands_of(&page, &["Befehl", "Eingabe", "Command", "Input"]) {
+                    let command = Command::find(&word);
+                    listed.push(command.unwrap_or_else(|| panic!("{page}: {word}")));
+                    assert!(sysop || !listed.last().unwrap().is_locked(), "{page}: {word}");
+                }
+            }
+            for (word, command) in WORDS {
+                assert!(listed.contains(&command), "{lang}: no {word}");
+            }
         }
     }
 

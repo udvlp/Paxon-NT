@@ -10,7 +10,7 @@ By default Paxon ends with the last window. For remote or unattended operation t
 
 **only while a window is open**
 :   Default. On exit Paxon saves open connections and resumes them at the next start, provided the remote station still holds the link. If
-    PaxNet is switched on, the core goes on running until you log off.
+    [PaxNet](page:paxnet-overview) is switched on, the core goes on running until you log off.
 
 **on after closing, until you log off**
 :   The core stays active in the background after the last window. A new window takes over the existing connections.

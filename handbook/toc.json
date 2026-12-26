@@ -279,6 +279,69 @@
 			]
 		},
 		{
+			"id": "paxnet",
+			"de": "PaxNet und Convers",
+			"en": "PaxNet and convers",
+			"optional": true,
+			"pages": [
+				{
+					"id": "paxnet-overview",
+					"de": { "title": "PaxNet", "slug": "paxnet", "description": "Der Knoten in Paxon: Funktionen, geeignete Kanäle, erprobte Gegenstellen, Genehmigung." },
+					"en": { "title": "PaxNet", "slug": "paxnet", "description": "The node in Paxon: functions, suitable channels, tested counterparts, licence." }
+				},
+				{
+					"id": "paxnet-setup",
+					"de": { "title": "PaxNet einrichten", "slug": "paxnet-einrichten", "description": "Rufzeichen, SSIDs, Kanäle und Texte des Knotens, erster Test." },
+					"en": { "title": "Setting up PaxNet", "slug": "paxnet-setup", "description": "Callsign, SSIDs, channels and texts of the node, first test." }
+				},
+				{
+					"id": "paxnet-visitor",
+					"de": { "title": "Befehle am Prompt", "slug": "prompt", "description": "PaxNet benutzen: Connect über den Knoten, Ziele, Wege, Suche nach Stationen." },
+					"en": { "title": "Commands at the prompt", "slug": "prompt", "description": "Using PaxNet: connecting through the node, destinations, routes, finding stations." }
+				},
+				{
+					"id": "paxnet-neighbours",
+					"de": { "title": "Nachbarn: FlexNet und NET/ROM", "slug": "nachbarn", "description": "Links zu anderen Knoten, mit Einträgen für (X)NET, LinBPQ und FlexNet32." },
+					"en": { "title": "Neighbours: FlexNet and NET/ROM", "slug": "neighbours", "description": "Links to other nodes, with entries for (X)NET, LinBPQ and FlexNet32." }
+				},
+				{
+					"id": "paxnet-ports",
+					"de": { "title": "Kanäle und Portnummern", "slug": "paxnet-kanaele", "description": "Portnummern, Benutzer- und Linkkanäle, DAMA-Master, mehrere Kanäle an einem Sender." },
+					"en": { "title": "Channels and port numbers", "slug": "paxnet-channels", "description": "Port numbers, user and link channels, DAMA master, several channels on one transmitter." }
+				},
+				{
+					"id": "paxnet-local",
+					"de": { "title": "Mailbox am Knoten", "slug": "knoten-mailbox", "description": "Eine Mailbox mit eigenem Rufzeichen oder unter einer SSID des Knotens anschließen." },
+					"en": { "title": "Mailbox at the node", "slug": "node-mailbox", "description": "Attaching a mailbox with a callsign of its own or under an SSID of the node." }
+				},
+				{
+					"id": "paxnet-sysop",
+					"de": { "title": "Sysop", "slug": "sysop", "description": "Den Knoten über Funk einstellen: Anmeldung, Befehle, Änderungen auf Probe." },
+					"en": { "title": "Sysop", "slug": "sysop", "description": "Changing the settings of the node over the air: login, commands, changes on trial." }
+				},
+				{
+					"id": "paxnet-operation",
+					"de": { "title": "Betrieb", "slug": "paxnet-betrieb", "description": "PaxNet-Status, Baken, Sperrliste, Neustart ohne Verlust der Verbindungen." },
+					"en": { "title": "Operation", "slug": "paxnet-operation", "description": "PaxNet status, beacons, block list, restart without losing connections." }
+				},
+				{
+					"id": "paxnet-headless",
+					"de": { "title": "PaxNet ohne Desktop", "slug": "paxnet-ohne-desktop", "description": "Der Knoten als Dienst: Einrichten im Terminal, Einstellungsdatei, Rechte, Zustand." },
+					"en": { "title": "PaxNet without a desktop", "slug": "paxnet-headless", "description": "The node as a service: setup in the terminal, settings file, rights, state." }
+				},
+				{
+					"id": "convers",
+					"de": { "title": "Convers", "slug": "convers", "description": "Konferenz in Kanälen: Einstieg und Befehle." },
+					"en": { "title": "Convers", "slug": "convers", "description": "Conference in channels: entering and commands." }
+				},
+				{
+					"id": "convers-partners",
+					"de": { "title": "Convers-Partner", "slug": "convers-partner", "description": "Den Convers mit anderen Servern verbinden, über AX.25 oder TCP." },
+					"en": { "title": "Convers partners", "slug": "convers-partners", "description": "Linking the convers with other servers, over AX.25 or TCP." }
+				}
+			]
+		},
+		{
 			"id": "help",
 			"de": "Hilfe und Referenz",
 			"en": "Help and reference",

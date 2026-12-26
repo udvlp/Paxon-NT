@@ -22,5 +22,21 @@
 	"relay": {
 		"de": {"relay": "Relay", "relay2": "nur verschlüsselte Daten", "l-title": "Netz am Funkgerät", "r-title": "Netz unterwegs", "router": "Router ohne Freigabe", "radio-computer": "Funkrechner", "laptop": "Laptop", "outward": "ausgehend"},
 		"en": {"relay": "Relay", "relay2": "encrypted data only", "l-title": "Network at the radio", "r-title": "Network elsewhere", "router": "router, no forwarding", "radio-computer": "Radio computer", "laptop": "Laptop", "outward": "outgoing"}
+	},
+	"paxnet": {
+		"de": {"computer": "Rechner mit Paxon", "does1": "Prompt", "does2": "Wegsuche", "does3": "Convers, Baken", "terminal": "Terminal", "terminal2": "eigene Rufzeichen", "channel": "»PaxNet«", "user": "Benutzer", "mailbox": "Mailbox", "left": "über Funk", "left2": "oder AXUDP", "right": "Nachbarn über", "right2": "jeden Kanal"},
+		"en": {"computer": "Computer with Paxon", "does1": "prompt", "does2": "routing", "does3": "convers, beacons", "terminal": "Terminal", "terminal2": "own callsigns", "channel": "»PaxNet«", "user": "user", "mailbox": "mailbox", "left": "on the air", "left2": "or by AXUDP", "right": "neighbours on", "right2": "any channel"}
+	},
+	"paxnet-net": {
+		"de": {"knows": "DB0XYZ kennt", "at1": "FlexNet, Kosten 4", "at2": "FlexNet, Kosten 9", "at3": "NET/ROM GIESS, Q 192", "way1": "geht über DB0ABC", "way2": "geht über NET/ROM zu DB0NET"},
+		"en": {"knows": "DB0XYZ knows", "at1": "FlexNet, cost 4", "at2": "FlexNet, cost 9", "at3": "NET/ROM GIESS, Q 192", "way1": "goes through DB0ABC", "way2": "goes over NET/ROM to DB0NET"}
+	},
+	"paxnet-mailbox": {
+		"de": {"user": "Benutzer", "prompt": "Prompt", "through": "Weiterleitung", "away1": "Mailbox", "away2": "antwortet nicht:", "away3": "Prompt", "local": "1 DB0XYZ-8 LOCAL"},
+		"en": {"user": "user", "prompt": "Prompt", "through": "passed on", "away1": "mailbox does", "away2": "not answer:", "away3": "prompt", "local": "1 DB0XYZ-8 LOCAL"}
+	},
+	"convers": {
+		"de": {"radio": "AX.25", "loop": "zweiter Weg: Schleife", "loop2": "nicht eintragen", "channel": "Kanal 7 auf allen Servern", "channel2": "dl1abc, dl2abc, dl3abc"},
+		"en": {"radio": "AX.25", "loop": "second way: loop", "loop2": "do not enter it", "channel": "Channel 7 on all servers", "channel2": "dl1abc, dl2abc, dl3abc"}
 	}
 }

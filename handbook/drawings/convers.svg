@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 232">
+	<defs>
+		<marker id="convers-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 z" fill="#2f6fb8"/></marker>
+	</defs>
+	<rect x="126" y="2" width="108" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="180" y="19.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">db0xyz</text>
+	<text x="180" y="34.5" fill="#1b2430" font-size="11.5" text-anchor="middle">PaxNet</text>
+	<rect x="2" y="92" width="108" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="56" y="109.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">db0abc</text>
+	<text x="56" y="124.5" fill="#1b2430" font-size="11.5" text-anchor="middle">(X)NET</text>
+	<rect x="250" y="92" width="108" height="42" rx="6" fill="#ffffff" stroke="#7aa2cc" stroke-width="1.5"/>
+	<text x="304" y="109.5" fill="#1b2430" font-size="11.5" text-anchor="middle" font-weight="600">db0def</text>
+	<text x="304" y="124.5" fill="#1b2430" font-size="11.5" text-anchor="middle">conversd</text>
+	<path d="M124 34 L58 90" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#convers-arrow)" marker-end="url(#convers-arrow)"/>
+	<path d="M236 34 L302 90" fill="none" stroke="#2f6fb8" stroke-width="2" marker-start="url(#convers-arrow)" marker-end="url(#convers-arrow)"/>
+	<text x="74" y="56" fill="#2f6fb8" font-size="11.5" text-anchor="end">{{radio}}</text>
+	<text x="286" y="56" fill="#2f6fb8" font-size="11.5" text-anchor="start">TCP</text>
+	<path d="M112 113 H248" fill="none" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4"/>
+	<text x="180" y="105" fill="#c0392b" font-size="11.5" text-anchor="middle">{{loop}}</text>
+	<text x="180" y="131" fill="#c0392b" font-size="11.5" text-anchor="middle">{{loop2}}</text>
+	<text x="180" y="62" fill="#1b2430" font-size="11.5" text-anchor="middle">dl1abc</text>
+	<text x="56" y="154" fill="#1b2430" font-size="11.5" text-anchor="middle">dl2abc</text>
+	<text x="304" y="154" fill="#1b2430" font-size="11.5" text-anchor="middle">dl3abc</text>
+	<rect x="2" y="172" width="356" height="58" rx="10" fill="#f0f7ff" stroke="#a1c2e5"/>
+	<text x="180" y="197" fill="#1b2430" font-size="12" text-anchor="middle" font-weight="600">{{channel}}</text>
+	<text x="180" y="215" fill="#1b2430" font-size="11.5" text-anchor="middle">{{channel2}}</text>
+</svg>

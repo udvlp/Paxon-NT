@@ -1,0 +1,94 @@
+Diese Seite beschreibt PaxNet aus der Sicht eines Benutzers. Die Befehle folgen dem Vorbild von FlexNet.
+
+## Connect und Prompt {#prompt}
+
+Connecte den Knoten wie jede Station. Er meldet sich mit Version, Begrüßung und dem Prompt `=>`.
+
+![Ein Benutzer am Prompt von PaxNet, weiter nach DB0DEF](scene:paxnet-prompt)
+
+Befehle lassen sich abkürzen, Groß- und Kleinschreibung ist gleichgültig. Bei Mehrdeutigkeit gilt: `C` = `CONNECT`, `D` =
+`DESTINATIONS`, `M` = `MYCALL`, `S` = `STAT`. Eine Leerzeile bringt den Prompt zurück.
+
+## Weiterverbinden {#connect}
+
+| Eingabe | Wirkung |
+|---|---|
+| `C DB0DEF` | Connect zu DB0DEF, PaxNet wählt den Weg |
+| `C DB0DEF-5` | mit SSID |
+| `C 2:DL2ABC` | direkt auf Port 2 |
+| `C 2:DL2ABC DB0DIG` | auf Port 2 über den Digipeater DB0DIG |
+| `C GIESS` | NET/ROM-Knoten über seinen Alias |
+| `C -8` | dasselbe Rufzeichen wie der Knoten, SSID 8 |
+
+Ohne Portangabe sucht PaxNet den Weg in dieser Reihenfolge: Ziele von FlexNet, Knoten von NET/ROM, zuletzt gehörte Stationen.
+
+Während `link setup...` bricht jede Eingabe den Aufbau ab. Trennt das Ziel, bist du wieder am Prompt:
+
+```
+=>c db0net
+link setup...
+*** connected to DB0NET
+...
+*** reconnected to DB0XYZ
+=>
+```
+
+| Meldung | Ursache |
+|---|---|
+| `*** failure with` | keine Antwort vom Ziel |
+| `*** busy from` | Ziel lehnt den Connect ab |
+| `*** can't route` | kein Weg bekannt |
+| `*** no such port` | Portnummer unbekannt, siehe `PARMS` |
+| `*** loop detected` | Ziel ist der Knoten selbst, das eigene Rufzeichen, oder der Weg führt zurück |
+| `*** too many digis` | mehr als sechs Digipeater; zwei der acht Felder belegt der Knoten |
+| `Link failure with` | die Verbindung zum Ziel ist abgerissen |
+
+## Ziele und Wege {#destinations}
+
+| Befehl | Ausgabe |
+|---|---|
+| `DEST` | alle Ziele von FlexNet mit SSID-Bereich und Laufzeit in 1/10 s |
+| `DEST DB0*` | Auswahl, `*` und `?` als Platzhalter |
+| `DEST < DB0ABC` | Ziele über den Nachbarn DB0ABC |
+| `DEST DB0DEF` | Laufzeit und Weg zu DB0DEF |
+| `DEST DB0DEF *` | Laufzeit über jeden Nachbarn |
+| `DEST > DB0DEF` | Weg mit den Laufzeiten der Teilstrecken |
+| `NODES` | Knoten von NET/ROM; mit `*` ausführlich |
+| `NODES DB0NET` | Weg zu einem Knoten und zurück |
+| `LINKS` | Nachbarn mit Protokoll, Zahl der Ziele, Kosten, Laufzeit und Zustand |
+
+```
+=>dest db0def
+*** DB0DEF (0-3) T=2
+*** route: DB0XYZ DB0ABC DB0DEF
+```
+
+Der Weg trifft kurz nach der ersten Zeile ein, da ihn die Knoten unterwegs ergänzen.
+
+## Stationen finden {#stations}
+
+| Befehl | Ausgabe |
+|---|---|
+| `MHEARD` | zuletzt gehörte Stationen, höchstens 25 |
+| `MHEARD 1 DL*` | nur Port 1, nur passende Rufzeichen |
+| `USERS` | Verbindungen über den Knoten |
+| `FIND DL2ABC` | ruft die Station auf den Suchwegen des Knotens |
+
+`FIND` ruft bis zu 35 Sekunden lang. Die Antwort nennt Port und Digipeater: `*** DL2ABC found on port 1`.
+
+## Übrige Befehle {#others}
+
+| Befehl | Ausgabe |
+|---|---|
+| `CONVERS 7` | wechselt in den [Convers](page:convers), hier auf Kanal 7 |
+| `INFO`, `AKTUELL` | Texte des Betreibers |
+| `PARMS` | Ports mit Namen, Verbindungen, Frames und Datenmenge |
+| `STAT` | Laufzeit und Zähler des Knotens |
+| `BEACONS` | Baken des Knotens |
+| `MYCALL` | Rufzeichen des Knotens |
+| `VERSION` | Version und Begrüßung |
+| `SYSOP` | Anmeldung des [Sysops](page:paxnet-sysop) |
+| `HELP` | Liste der Befehle oder Text des Betreibers |
+| `QUIT` | Disconnect |
+
+Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, vorgegeben sind 30 Minuten, mit `*** Timeout`.
