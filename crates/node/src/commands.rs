@@ -378,9 +378,10 @@ impl Node {
         s
     }
 
+    /// The links by port number, however they stand in the settings.
     fn links_text(&self, all: bool) -> String {
         let time = |t: Option<u32>| t.map_or("-".into(), |t| t.to_string());
-        let mut s = String::from("Port Link to    SSID   Net      Dest  Cost  RTT     State\r");
+        let mut lines = Vec::new();
         let shown = |o: LinkOption| all || o != LinkOption::Secret;
         for p in self.flexnet.peers().filter(|p| shown(p.option)) {
             let n = p.neighbour;
@@ -394,22 +395,21 @@ impl Node {
             let away = self.is_away(n.call);
             let state = if away { "down".into() } else { format!("{:?}", p.state) };
             let state = state.to_ascii_lowercase();
-            let _ = write!(
-                s,
+            let line = format!(
                 "{:>4} {:<9}{mark:<1} {range:<6} {net:<8} {:>4} {:>5}  {rtt:<7} {state}\r",
                 self.port_label(n.port),
                 n.call.to_string(),
                 p.destinations,
                 time(p.cost),
             );
+            lines.push((self.config.place(n), line));
         }
         for p in self.netrom.neighbours() {
             let n = p.neighbour;
             let net = if p.inp3 { "INP3" } else { "NET/ROM" };
             let state = format!("{:?}", p.state).to_ascii_lowercase();
             let rtt = format!("{}/{}", time(p.own), time(p.other));
-            let _ = write!(
-                s,
+            let line = format!(
                 "{:>4} {:<9}  {:<6} {net:<8} {:>4} {:>5}  {:<7} {}\r",
                 self.port_label(n.port),
                 n.call.to_string(),
@@ -419,8 +419,11 @@ impl Node {
                 rtt,
                 state,
             );
+            lines.push((self.config.place(n), line));
         }
-        s
+        lines.sort_by_key(|(place, _)| *place);
+        let head = "Port Link to    SSID   Net      Dest  Cost  RTT     State\r".to_string();
+        lines.into_iter().fold(head, |s, (_, line)| s + &line)
     }
 
     pub(crate) fn port_label(&self, port: Port) -> String {
@@ -504,7 +507,9 @@ impl Node {
     fn parms_text(&self) -> String {
         let mut s =
             String::from("Port Name            Links  RX frames  kBytes  TX frames  kBytes\r");
-        for p in &self.config.ports {
+        let mut ports: Vec<_> = self.config.ports.iter().collect();
+        ports.sort_by_key(|p| p.number);
+        for p in ports {
             let t = self.traffic.get(&p.port).copied().unwrap_or_default();
             let name: String = p.name.chars().filter(char::is_ascii).take(15).collect();
             let _ = write!(

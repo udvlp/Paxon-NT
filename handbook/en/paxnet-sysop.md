@@ -39,7 +39,7 @@ here and need no confirmation.
 |---|---|
 | `MY DB0XYZ 0 9` | callsign and SSID range |
 | `L 2 DB0ABC` | enters a neighbour, line as on the page [Neighbours](page:paxnet-neighbours#add) |
-| `L - 2:DB0ABC` | removes a neighbour |
+| `L - 2 DB0ABC` | removes a neighbour |
 | `MODE` | ports with properties and TX delay |
 | `MODE 1 +mk` | sets the properties of port 1 anew; what is not named is off |
 | `P N 2 5` | port 5 gets number 2 |
@@ -50,7 +50,7 @@ here and need no confirmation.
 | `READ I` | prints a text or list |
 | `WRITE I` | replaces a text or list |
 | `KILL 12` | ends a connection, number from `USERS` |
-| `RESET 2:DB0ABC` | sets up the link to the neighbour anew |
+| `RESET 2 DB0ABC` | sets up the link to the neighbour anew |
 | `OK` | keeps changes on trial |
 
 After the login, `H` lists these commands too.

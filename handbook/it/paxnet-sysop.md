@@ -39,7 +39,7 @@ effetto subito e senza conferma.
 |---|---|
 | `MY DB0XYZ 0 9` | nominativo e intervallo di SSID |
 | `L 2 DB0ABC` | inserisce un vicino, riga come nella pagina [Vicini](page:paxnet-neighbours#add) |
-| `L - 2:DB0ABC` | rimuove un vicino |
+| `L - 2 DB0ABC` | rimuove un vicino |
 | `MODE` | porte con proprietà e TX delay |
 | `MODE 1 +mk` | stabilisce da capo le proprietà della porta 1; ciò che non è indicato è disattivato |
 | `P N 2 5` | la porta 5 riceve il numero 2 |
@@ -50,7 +50,7 @@ effetto subito e senza conferma.
 | `READ I` | mostra un testo o un elenco |
 | `WRITE I` | sostituisce un testo o un elenco |
 | `KILL 12` | chiude una connessione, numero da `USERS` |
-| `RESET 2:DB0ABC` | ristabilisce il link con il vicino |
+| `RESET 2 DB0ABC` | ristabilisce il link con il vicino |
 | `OK` | conferma le modifiche in prova |
 
 Dopo l’accesso `H` elenca anche questi comandi.

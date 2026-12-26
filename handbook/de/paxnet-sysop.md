@@ -39,7 +39,7 @@ ohne Bestätigung.
 |---|---|
 | `MY DB0XYZ 0 9` | Rufzeichen und SSID-Bereich |
 | `L 2 DB0ABC` | Nachbar eintragen, Zeile wie auf der Seite [Nachbarn](page:paxnet-neighbours#add) |
-| `L - 2:DB0ABC` | Nachbar entfernen |
+| `L - 2 DB0ABC` | Nachbar entfernen |
 | `MODE` | Ports mit Eigenschaften und TX-Delay |
 | `MODE 1 +mk` | Eigenschaften von Port 1 neu festlegen; was nicht genannt ist, ist aus |
 | `P N 2 5` | Port 5 erhält Nummer 2 |
@@ -50,7 +50,7 @@ ohne Bestätigung.
 | `READ I` | Text oder Liste ausgeben |
 | `WRITE I` | Text oder Liste ersetzen |
 | `KILL 12` | Verbindung trennen, Nummer aus `USERS` |
-| `RESET 2:DB0ABC` | Link zum Nachbarn neu aufbauen |
+| `RESET 2 DB0ABC` | Link zum Nachbarn neu aufbauen |
 | `OK` | Änderungen auf Probe übernehmen |
 
 `H` listet nach der Anmeldung auch diese Befehle.

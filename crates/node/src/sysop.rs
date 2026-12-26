@@ -6,6 +6,7 @@
 
 use std::fmt::Write;
 
+use crate::remote::separate;
 use crate::{Action, Clock, LinkId, Neighbour, Node, Port};
 
 /// The places asked for.
@@ -134,12 +135,14 @@ impl Node {
         }
     }
 
-    /// RESET: sets up the link to a neighbour anew, `RESET port:call`.
+    /// RESET: sets up the link to a neighbour anew, `RESET port call`.
     pub(crate) fn reset_link(&mut self, now: Clock, link: LinkId, args: &[&str]) {
-        let named = args.first().and_then(|a| a.split_once(':')).and_then(|(p, c)| {
-            let port = self.config.by_number(p.parse().ok()?)?.port;
-            Some(Neighbour { port, call: ax25::Callsign::parse(c)? })
-        });
+        let named = || {
+            let [port, call] = separate(args)[..] else { return None };
+            let port = self.config.by_number(port.parse().ok()?)?.port;
+            Some(Neighbour { port, call: ax25::Callsign::parse(call)? })
+        };
+        let named = named();
         let done = named.is_some_and(|n| self.renew(now, n));
         self.say(link, if done { "*** ok\r" } else { "*** no such link\r" });
     }

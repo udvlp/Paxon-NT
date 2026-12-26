@@ -733,6 +733,31 @@ fn both_over_one_link() {
     assert!(net.nodes.iter().all(|n| n.circuits.is_empty()));
 }
 
+/// Links and ports are listed by port number, not in the order of the devices or the settings.
+#[test]
+fn lists_go_by_port_number() {
+    let mut net = row(&ROW[..1], |_, c| {
+        for (p, number) in c.ports.iter_mut().zip([15, 14, 3]) {
+            p.number = number;
+            p.netrom = true;
+        }
+        c.alias = "NODE1".into();
+        let links = ["15 DB0XFR-10", "14 DB0MKV", "14 DB0AAB NETROM", "3 DB0ZZZ"];
+        c.links = links.map(|l| LinkConfig::parse(l).unwrap()).into();
+    });
+    let caller = net.station(0, 3, "DL1AAA");
+    net.call(caller, "DB0AAA", "");
+    let first = |text: String, n: usize| -> Vec<String> {
+        let words = |l: &str| l.split_whitespace().take(n).collect::<Vec<_>>().join(" ");
+        text.lines().map(words).filter(|l| l.starts_with(|c: char| c.is_ascii_digit())).collect()
+    };
+    let links = ["3 DB0ZZZ", "14 DB0AAB", "14 DB0MKV", "15 DB0XFR-10"];
+    assert_eq!(first(net.line(caller, "l", 5000), 2), links);
+    assert_eq!(first(net.line(caller, "p", 5000), 1), ["3", "14", "15"]);
+    let calls: Vec<_> = net.nodes[0].neighbours().iter().map(|n| n.call.to_string()).collect();
+    assert_eq!(calls, ["DB0ZZZ", "DB0AAB", "DB0MKV", "DB0XFR-10"]);
+}
+
 #[test]
 fn a_station_is_looked_for() {
     let mut net = row(&ROW[..1], |_, c| {
@@ -773,7 +798,7 @@ fn the_sysop() {
     assert_eq!(net.stations[other].link, None);
     // a link between nodes set up again
     let before: Vec<LinkId> = net.nodes[0].trunks.values().map(|t| t.link).collect();
-    assert!(net.line(sysop, "reset 1:db0bbb", 5000).contains("*** ok"));
+    assert!(net.line(sysop, "reset 1 db0bbb", 5000).contains("*** ok"));
     let after: Vec<LinkId> = net.nodes[0].trunks.values().map(|t| t.link).collect();
     assert!(after.len() == 1 && before != after, "{before:?} {after:?}");
 

@@ -40,7 +40,7 @@ prennent effet immédiatement et sans confirmation.
 |---|---|
 | `MY DB0XYZ 0 9` | indicatif et plage de SSID |
 | `L 2 DB0ABC` | inscrire un voisin, ligne comme sur la page [Voisins](page:paxnet-neighbours#add) |
-| `L - 2:DB0ABC` | retirer un voisin |
+| `L - 2 DB0ABC` | retirer un voisin |
 | `MODE` | ports avec propriétés et TXDELAY |
 | `MODE 1 +mk` | redéfinir les propriétés du port 1 ; ce qui n’est pas cité est désactivé |
 | `P N 2 5` | le port 5 reçoit le numéro 2 |
@@ -51,7 +51,7 @@ prennent effet immédiatement et sans confirmation.
 | `READ I` | afficher un texte ou une liste |
 | `WRITE I` | remplacer un texte ou une liste |
 | `KILL 12` | couper une connexion, numéro donné par `USERS` |
-| `RESET 2:DB0ABC` | rétablir la liaison avec le voisin |
+| `RESET 2 DB0ABC` | rétablir la liaison avec le voisin |
 | `OK` | conserver les modifications à l’essai |
 
 Après l’identification, `H` énumère aussi ces commandes.

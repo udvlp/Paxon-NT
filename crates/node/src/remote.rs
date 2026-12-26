@@ -15,7 +15,7 @@ pub(crate) const HELP: &str = "\
 Sysop:\r\
 MY call [low [high]]         calls of this node\r\
 L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]\r\
-L - [port:]call              a neighbour less\r\
+L - [port] call              a neighbour less\r\
 MODE [port [letters]]        - off, + on, a find neighbours, m DAMA master,\r\
                              n NODES, k nodes only, p PaxNet only\r\
 P I minutes                  idle visitors, 0 never\r\
@@ -26,7 +26,7 @@ READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
                              s ways of FIND, t transmitters,\r\
                              v convers servers, x blocked\r\
 OK                           keeps what is on trial\r\
-KILL number, RESET port:call ends a connection, a link anew\r";
+KILL number, RESET port call ends a connection, a link anew\r";
 
 /// A text of the settings, or a list with a line for each entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -207,9 +207,9 @@ impl Change {
             Command::MyCall if !args.is_empty() => {
                 Change::calls(args).ok_or("MY call [low [high]]")
             }
-            Command::Links if first == "-" => Change::unlink(args).ok_or("L - [port:]call"),
+            Command::Links if first == "-" => Change::unlink(args).ok_or("L - [port] call"),
             Command::Links if args.len() > 1 => {
-                let line = args.join(" ").to_ascii_uppercase();
+                let line = separate(args).join(" ").to_ascii_uppercase();
                 let known = LinkConfig::parse(&line).map(|_| Change::Link(line));
                 known.ok_or("L port call [digipeaters] [kind] [number] [option]")
             }
@@ -275,13 +275,21 @@ impl Change {
     }
 
     fn unlink(args: &[&str]) -> Option<Change> {
-        let [_, name] = args else { return None };
-        let (port, call) = match name.split_once(':') {
-            Some((p, c)) => (Some(p.parse().ok()?), c),
-            None => (None, *name),
+        let (port, call) = match separate(&args[1..])[..] {
+            [call] => (None, call),
+            [port, call] => (Some(port.parse().ok()?), call),
+            _ => return None,
         };
         Some(Change::Unlink { port, call: Callsign::parse(call)? })
     }
+}
+
+/// A neighbour as it is named in a command: `port call`, as in its line of the settings, or
+/// `port:call`, as in a connect. The words, port and callsign apart.
+pub(crate) fn separate<'a>(args: &[&'a str]) -> Vec<&'a str> {
+    let Some((first, rest)) = args.split_first() else { return Vec::new() };
+    let first = first.split_once(':').map_or(vec![*first], |(port, call)| vec![port, call]);
+    first.into_iter().chain(rest.iter().copied()).collect()
 }
 
 /// A text the sysop is writing.
@@ -378,7 +386,9 @@ mod tests {
             ("my db0nod-3 5", calls("DB0NOD", 3, 5)),
             ("l 2 db0abc-1 >", link("2 DB0ABC-1 >")),
             ("l - db0abc-1", Change::Unlink { port: None, call: db0abc }),
+            ("l - 2 db0abc-1", Change::Unlink { port: Some(2), call: db0abc }),
             ("l - 2:db0abc-1", Change::Unlink { port: Some(2), call: db0abc }),
+            ("l 14:oe9mkv )", Change::Link("14 OE9MKV )".into())),
             ("p i 90", set(Item::Timeout, "90")),
             ("p n 7 1", Change::Number { port: 1, number: 7 }),
             ("p t 25 1", Change::TxDelay { port: 1, delay: 25 }),
@@ -403,6 +413,8 @@ mod tests {
             "l 2 db0abc ?",
             "my 5",
             "l -",
+            "l - :db0abc",
+            "l - 2: db0abc",
             "p t 25",
             "p n x 1",
             "p i",

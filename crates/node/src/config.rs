@@ -4,7 +4,7 @@
 use ax25::Callsign;
 
 use crate::flexnet::LinkOption;
-use crate::{Beacon, Port};
+use crate::{Beacon, Neighbour, Port};
 
 /// The settings of the node. Texts are bytes as they go on the air, lines ending with CR.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -87,6 +87,11 @@ impl Config {
 
     pub fn port(&self, port: Port) -> Option<&PortConfig> {
         self.ports.iter().find(|p| p.port == port)
+    }
+
+    /// Where a neighbour stands in a list: by the number of its port, then by its callsign.
+    pub(crate) fn place(&self, n: Neighbour) -> (u32, Callsign) {
+        (self.port(n.port).map_or(u32::MAX, |p| p.number), n.call)
     }
 
     pub(crate) fn by_number(&self, number: u32) -> Option<&PortConfig> {

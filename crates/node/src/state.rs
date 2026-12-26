@@ -110,7 +110,7 @@ impl Node {
             cost: Some(p.time.unwrap_or(u32::from(p.quality))),
             destinations: p.nodes as u32,
         }));
-        all.sort_by_key(|n| (n.port, n.call));
+        all.sort_by_key(|n| self.config.place(Neighbour { port: n.port, call: n.call }));
         all
     }
 

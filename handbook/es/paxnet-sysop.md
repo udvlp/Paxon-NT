@@ -39,7 +39,7 @@ confirmación.
 |---|---|
 | `MY DB0XYZ 0 9` | indicativo y rango de SSID |
 | `L 2 DB0ABC` | introduce un vecino, con la línea como en la página [Vecinos](page:paxnet-neighbours#add) |
-| `L - 2:DB0ABC` | quita un vecino |
+| `L - 2 DB0ABC` | quita un vecino |
 | `MODE` | puertos con propiedades y TXDELAY |
 | `MODE 1 +mk` | fija de nuevo las propiedades del puerto 1; lo que no se nombra queda desactivado |
 | `P N 2 5` | el puerto 5 recibe el número 2 |
@@ -50,7 +50,7 @@ confirmación.
 | `READ I` | muestra un texto o una lista |
 | `WRITE I` | sustituye un texto o una lista |
 | `KILL 12` | corta una conexión, con el número de `USERS` |
-| `RESET 2:DB0ABC` | restablece el enlace con el vecino |
+| `RESET 2 DB0ABC` | restablece el enlace con el vecino |
 | `OK` | confirma los cambios a prueba |
 
 Tras iniciar sesión, `H` muestra también estos comandos.

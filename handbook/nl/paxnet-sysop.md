@@ -39,7 +39,7 @@ hier meteen en zonder bevestiging.
 |---|---|
 | `MY DB0XYZ 0 9` | roepnaam en SSID-bereik |
 | `L 2 DB0ABC` | buur invoeren, regel zoals op de pagina [Buren](page:paxnet-neighbours#add) |
-| `L - 2:DB0ABC` | buur verwijderen |
+| `L - 2 DB0ABC` | buur verwijderen |
 | `MODE` | poorten met eigenschappen en TX-delay |
 | `MODE 1 +mk` | eigenschappen van poort 1 opnieuw vastleggen; wat niet is genoemd, is uit |
 | `P N 2 5` | poort 5 krijgt nummer 2 |
@@ -50,7 +50,7 @@ hier meteen en zonder bevestiging.
 | `READ I` | tekst of lijst weergeven |
 | `WRITE I` | tekst of lijst vervangen |
 | `KILL 12` | verbinding verbreken, nummer uit `USERS` |
-| `RESET 2:DB0ABC` | link naar de buur opnieuw opbouwen |
+| `RESET 2 DB0ABC` | link naar de buur opnieuw opbouwen |
 | `OK` | wijzigingen op proef overnemen |
 
 `H` toont na de aanmelding ook deze commando’s.
