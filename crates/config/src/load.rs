@@ -62,7 +62,7 @@ impl std::fmt::Display for Warning {
 
 /// The table of a settings file in the current format, and the format it had. A `version`
 /// that is no number from 0 on names no format: the file is not read.
-fn current_table(text: &str) -> Result<(Table, u32), Error> {
+pub(crate) fn current_table(text: &str) -> Result<(Table, u32), Error> {
     let mut table: Table = toml::from_str(text).map_err(Error::Parse)?;
     let version = match table.remove("version") {
         None => 0,

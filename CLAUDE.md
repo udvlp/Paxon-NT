@@ -89,7 +89,9 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   `ext` (`AppExtensions`, the hooks of `paxcore`) on top of `remote`, `transfers`, `pgpcheck`,
   `sendfile`; `specs` (a device of the settings as `DeviceSpec` or `LinkSpec`), `ports` (the
   `DeviceFactory`), `setup` (the core settings from the configuration), `core_link`, `host`
-  (settings → core and ports, links kept at the end).
+  (settings → core and ports, links kept at the end), `check` (the settings looked over for
+  `paxon-core --check` and the log: unknown keys, `config::unknown_keys`; lines of PaxNet nobody
+  can read, `paxcore::node_lines`; ports with their numbers and names).
 - `paxon-system` – what has to do with the operating system: `service`
   (`--install-service`/`--uninstall-service`/`--service-status` `--system|--user`, run with
   `--service`: Windows service `PaxonCore` or a logon task, systemd units with `sd_notify`,
@@ -136,7 +138,13 @@ Workspace of crates under `crates/`; dependencies point down this list roughly:
   with a key derived from the client's, handed to the relay as `ToRelay::Notify`; Paxon Remote
   decrypts and words them natively); `dialect` and `hidden` (below, `paxcore`); `files` the
   uploads, folder lists and downloads a client on another computer asks for (`<stem>-uploads`,
-  emptied at every start). Options `--config`, `--listen`, `--foreground`, `--with-clients`
+  emptied at every start). `server/port_log.rs` logs the states of the ports, changes only;
+  `--check` (`cli/check.rs`) and `--system` for the commands about data are for a core without a
+  window, whose guide is `PAXNET.md`/`PAXNET.de.md` with `packaging/examples` (in the packages
+  too; `tests/guide.rs` checks the examples and that the tables have every key of the devices).
+  A system service whose settings cannot be read ends (`service::UNUSABLE_SETTINGS`); systemd
+  tries again until the file is mended.
+  Options `--config`, `--listen`, `--foreground`, `--with-clients`
   (started by the window: ends after its last client unless `general.core_keep_running` or PaxNet
   runs); its log is `paxon-core.log`. Every package ships `paxon-core` beside `paxon`, on Linux
   .deb/.rpm/Arch as a package `paxon-core` of its own that `paxon` needs in the same version,
@@ -445,7 +453,7 @@ not the workspace's) and is released only when it changed, apart from the progra
   descriptive sentences without prefix ("macOS: no endless loop while ...").
 - `README.de.md` is the German translation of `README.md`; every change to `README.md`
   (version bumps included) is made in `README.de.md` in the same commit. The same goes for
-  `CHANGELOG.md` and `CHANGELOG.de.md`.
+  `CHANGELOG.md` and `CHANGELOG.de.md`, `PAXNET.md` and `PAXNET.de.md`.
 - LF line endings everywhere (`.gitattributes`), except `*.cmd`/`*.bat`.
 - `docs/` (gitignored, German) holds the local planning notes: `PLAN.md`, `OFFEN.md` (open
   points and decisions waiting for Ulf), `FUNKTIONSABGLEICH.md` (feature comparison with the

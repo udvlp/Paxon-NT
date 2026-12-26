@@ -13,13 +13,13 @@ use ax25::Callsign;
 use config::NodeSettings;
 use node::{
     Action, Beacon, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, PortConfig, Rule,
-    Way,
+    TrunkState, Way,
 };
 
 use super::node_keep::{Awaited, seed};
+use super::node_lines::node_lines;
 use super::node_remote::Sysop;
 use super::node_tcp::{Line as TcpLine, TcpEvent, TcpLink};
-use super::transmitter::Shared;
 use super::{Core, Layer, PortEntry, RX_LIMIT};
 use crate::api::{DisconnectReason, LinkHandle, SavedLink};
 use crate::ids::PortId;
@@ -48,6 +48,9 @@ pub(super) struct NodeHost {
     pub(super) offset: u64,
     /// After a restart: what waits for the ports.
     pub(super) awaited: Awaited,
+    /// The neighbours whose links are up, as told last, and when that was looked at (ms).
+    up: Vec<(node::Port, Callsign, node::Net)>,
+    looked: Option<u64>,
     /// The tests play the node: its inputs go here instead.
     #[cfg(test)]
     played: Option<Vec<Input>>,
@@ -180,6 +183,8 @@ impl Core {
                     next: None,
                     offset: 0,
                     awaited: Awaited::default(),
+                    up: Vec::new(),
+                    looked: None,
                     #[cfg(test)]
                     played: None,
                 });
@@ -197,19 +202,8 @@ impl Core {
         let (no, works) = (h.port, !h.node.config().calls.is_empty());
         let info = self.port_index(no).and_then(|i| self.ports[i].info.clone());
         if works {
-            let s = &h.settings;
-            let beacon = |l: &&String| Beacon::parse(&text::encode(l)).is_none();
-            let rule = |l: &&String| Rule::parse(l).is_none();
-            let link = |l: &&String| LinkConfig::parse(l).is_none();
-            let way = |l: &&String| Way::parse(l).is_none();
-            let shared = |l: &&String| Shared::parse(l).is_none();
-            let convers = |l: &&String| ConversLink::parse(l).is_none();
-            let lines = s.beacons.iter().filter(beacon).chain(s.blocked.iter().filter(rule));
-            let lines = lines.chain(s.links.iter().filter(link));
-            let lines = lines.chain(s.search.iter().filter(way));
-            let lines = lines.chain(s.convers.iter().filter(convers));
-            let mut lines = lines.chain(s.shared.iter().filter(shared));
-            let bad = lines.find(|l| !l.trim().is_empty()).cloned();
+            let bad = node_lines(&h.settings).find(|l| l.ports.is_none());
+            let bad = bad.map(|l| l.line.to_string());
             let text = bad.map(|l| self.ext.say(&Say::NodeBadLine(l))).unwrap_or_default();
             self.port_status(no, DeviceStatus::Ready, text, info);
         } else {
@@ -480,7 +474,31 @@ impl Core {
         for a in actions {
             self.node_action(a);
         }
+        self.tell_neighbours(now.ms);
         any
+    }
+
+    /// Tells the extensions which links to neighbours have come up or gone down (for the log);
+    /// looked at once a second at most.
+    fn tell_neighbours(&mut self, now: u64) {
+        let Some(h) = &mut self.node else { return };
+        if h.looked.is_some_and(|at| now.saturating_sub(at) < 1000) {
+            return;
+        }
+        h.looked = Some(now);
+        let all = h.node.neighbours().into_iter();
+        let up = all.filter(|n| n.state == TrunkState::Up).map(|n| (n.port, n.call, n.net));
+        let up: Vec<_> = up.collect();
+        if up == h.up {
+            return;
+        }
+        let before = std::mem::replace(&mut h.up, up.clone());
+        let gone = before.iter().filter(|n| !up.contains(n)).map(|n| (n, false));
+        let new = up.iter().filter(|n| !before.contains(n)).map(|n| (n, true));
+        for ((port, call, net), up) in gone.chain(new) {
+            let port = self.device_number(PortId(port.0));
+            self.ext.node_neighbour(port, &call.to_string(), super::node_state::net(*net), up);
+        }
     }
 
     /// The node had something for the ports in every round: it goes on at once, after what has
@@ -1130,6 +1148,36 @@ mod tests {
             net.settle();
             assert!(state().neighbours.iter().any(|n| n.state == crate::NodeLinkState::Up));
         }
+    }
+
+    /// The extensions are told when the link to a neighbour comes up and goes down.
+    #[test]
+    fn neighbours_that_come_and_go_are_told() {
+        #[derive(Default)]
+        struct Told(std::sync::Mutex<Vec<String>>);
+        impl crate::Extensions for Told {
+            fn node_neighbour(&self, port: u32, call: &str, net: crate::NodeNet, up: bool) {
+                self.0.lock().unwrap().push(format!("{port} {call} {net:?} {up}"));
+            }
+        }
+        let net = TestNet::new();
+        let told = Arc::new(Told::default());
+        let here = net.core(crate::Settings::default(), told.clone());
+        let there = core(&net, "DL1AAA");
+        let (a, b, _) = LoopbackPort::pair("a", "b");
+        for (core, port) in [(&here, a), (&there, b)] {
+            let (port, params) = (Box::new(port), ax25::Params::default());
+            core.send(core.devices().add_port(PortId(1), port, params, Vec::new()));
+        }
+        let with =
+            |call: &str, link: &str| NodeSettings { links: vec![link.into()], ..settings(call) };
+        add_node(&here, with("DB0AAA", "1 DB0BBB"));
+        add_node(&there, with("DB0BBB", "1 DB0AAA"));
+        net.advance(SEC * 300);
+        assert_eq!(*told.0.lock().unwrap(), ["1 DB0BBB FlexNet true"]);
+        there.send(Command::RemovePort { port: NODE });
+        net.advance(SEC * 300);
+        assert_eq!(told.0.lock().unwrap()[1..], ["1 DB0BBB FlexNet false"]);
     }
 
     #[test]

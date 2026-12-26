@@ -9,8 +9,8 @@
 #   Two packages each for Debian/Ubuntu (dpkg-deb), Fedora/openSUSE (--rpm) and Arch Linux/
 #   Manjaro (--arch; Arch Linux ARM on aarch64), from the trees in out/stage/linux/pkg:
 #     paxon-core: /usr/bin/paxon-core, the systemd units (system and user), sysusers.d and
-#       tmpfiles.d (the account paxon and /var/lib/paxon), the udev rule; needs only glibc,
-#       libgcc and libasound, so it installs without a desktop. postinst/prerm
+#       tmpfiles.d (the account paxon and /var/lib/paxon), the udev rule, the guide PAXNET.md
+#       with its examples (/usr/share/doc/paxon-core); needs only glibc, libgcc and libasound, so it installs without a desktop. postinst/prerm
 #       (paxon-core.postinst, paxon-core.prerm) restart a running service on an update and
 #       switch it off on removal, but never switch it on.
 #     paxon: /usr/bin/paxon, the menu entry and icons; needs paxon-core of exactly its version,
@@ -148,6 +148,9 @@ install -Dm644 "$here/paxon-core.tmpfiles" "$core/usr/lib/tmpfiles.d/paxon.conf"
 # the core opens the devices
 install -Dm644 "$here/70-paxon-aatis.rules" "$core/usr/lib/udev/rules.d/70-paxon-aatis.rules"
 install -Dm644 "$stage/README.txt" "$core/usr/share/doc/paxon-core/README.txt"
+# PaxNet without a desktop: the guide and its settings files
+install -Dm644 -t "$core/usr/share/doc/paxon-core" "$root/PAXNET.md" "$root/PAXNET.de.md"
+install -Dm644 -t "$core/usr/share/doc/paxon-core/examples" "$root"/packaging/examples/*.toml
 install -Dm644 "$root/LICENSE.md" "$core/usr/share/licenses/paxon-core/LICENSE.md"
 
 install -Dm755 "$stage/paxon" "$client/usr/bin/paxon"

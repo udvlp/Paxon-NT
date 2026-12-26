@@ -114,6 +114,13 @@ impl Extensions for AppExtensions {
         paxon_base::log::notice(format_args!("PaxNet: settings changed by {call}: {what}"));
     }
 
+    fn node_neighbour(&self, port: u32, call: &str, net: paxcore::NodeNet, up: bool) {
+        let how = if up { "up" } else { "down" };
+        paxon_base::log::info(format_args!(
+            "PaxNet: neighbour {call} ({net:?}) on port {port} {how}"
+        ));
+    }
+
     fn devices_changed(&self, call: &str, devices: Vec<(paxcore::PortId, config::DeviceKind)>) {
         self.shared.devices_changed(call, devices);
     }

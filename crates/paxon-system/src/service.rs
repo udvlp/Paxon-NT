@@ -107,6 +107,11 @@ pub struct Setup {
     pub listen: Option<String>,
 }
 
+/// The exit code of a system service whose settings file cannot be read (`EX_CONFIG` of
+/// sysexits.h). It is started again like after any other error, so it runs once the file is
+/// mended.
+pub const UNUSABLE_SETTINGS: u8 = 78;
+
 impl Setup {
     /// The service for this program (the AppImage's file for an AppImage).
     pub fn here(

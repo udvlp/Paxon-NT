@@ -19,7 +19,7 @@ fn link(number: u64) -> u64 {
     if number & CIRCUIT == 0 { number } else { number & !CIRCUIT | node::CIRCUIT }
 }
 
-fn net(n: Net) -> NodeNet {
+pub(super) fn net(n: Net) -> NodeNet {
     match n {
         Net::FlexNet => NodeNet::FlexNet,
         Net::NetRom => NodeNet::NetRom,

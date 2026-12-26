@@ -15,6 +15,7 @@ pub mod reg_file;
 mod registry;
 mod settings;
 pub mod store;
+mod unknown;
 
 use std::fmt;
 use std::fs;
@@ -32,6 +33,7 @@ pub use store::{
     CLIENT_FILE_NAME, CLIENT_STATE_FILE_NAME, STATE_FILE_NAME, client_path, client_state_path,
     side_files, state_file_name, state_path,
 };
+pub use unknown::unknown_keys;
 
 /// Name of the settings file in the config folder.
 pub const FILE_NAME: &str = "paxon.toml";

@@ -1,0 +1,344 @@
+# PaxNet on a computer without a desktop
+
+A guide from the package to the running node, for a Raspberry Pi or a server with Linux and
+systemd. Only the core is needed, the package `paxon-core`; everything is set in one file.
+[Deutsch](PAXNET.de.md)
+
+1. [Install](#1-install)
+2. [Write the settings](#2-write-the-settings)
+3. [Check them](#3-check-them)
+4. [Switch the service on](#4-switch-the-service-on)
+5. [Test](#5-test)
+6. [Change something later](#6-change-something-later)
+7. [A window on another computer](#7-a-window-on-another-computer)
+8. [Backup and update](#8-backup-and-update)
+9. [Keys of the settings file](#9-keys-of-the-settings-file)
+10. [When something does not work](#10-when-something-does-not-work)
+
+## 1. Install
+
+Take the package `paxon-core` for your system from the
+[releases](https://github.com/udvlp/Paxon-NT/releases/latest); `paxon`, the window, is not
+needed. `dpkg --print-architecture` names the architecture: `arm64` for a 64-bit Raspberry Pi
+OS, `armhf` for the 32-bit one (from Debian 13 on), `amd64` for a PC.
+
+| System | Command |
+|---|---|
+| Debian, Ubuntu, Raspberry Pi OS | `sudo apt install ./paxon-core_<version>_arm64.deb` |
+| Fedora | `sudo dnf install ./paxon-core-<version>-1.x86_64.rpm` |
+| Arch Linux, Manjaro | `sudo pacman -U paxon-core-<version>-1-x86_64.pkg.tar.zst` |
+
+The package makes the account `paxon` with the folder `/var/lib/paxon` and switches nothing on.
+
+## 2. Write the settings
+
+The service reads `/var/lib/paxon/paxon.toml`. Start from the example that is nearest to what
+you want; they are in `/usr/share/doc/paxon-core/examples`
+([packaging/examples](packaging/examples) in the source):
+
+| Example | What it is |
+|---|---|
+| `paxnet-axudp.toml` | one AXUDP link to another node, no radio |
+| `paxnet-kiss.toml` | a KISS TNC on a radio channel and an AXUDP link |
+| `paxnet-flexnet.toml` | two radio channels, a FlexNet neighbour, a mailbox |
+
+```
+sudo install -o paxon -g paxon -m 640 /usr/share/doc/paxon-core/examples/paxnet-kiss.toml /var/lib/paxon/paxon.toml
+sudo nano /var/lib/paxon/paxon.toml
+```
+
+Each `[[devices]]` is a port, and PaxNet is a device too, `type = "node"`. What to look out for:
+
+* **Serial ports by their names.** `ls /dev/serial/by-id` shows a name that stays the same;
+  `/dev/ttyUSB0` may be another TNC after a restart. A device without a name there keeps
+  `/dev/ttyACM0` or the like.
+* **Numbers of the ports.** Users, neighbours and beacons name a port by its number. Without
+  `port_numbers` that is its place in the file, counted from 0. Set them, as the examples do, so
+  that a device added later does not shift them.
+* **Names of the ports.** `port_numbers`, `closed_ports` and the other lists of ports take a name
+  like `KISS:/dev/ttyACM0:0` or `AXUDP10093 DB0ABC`. `paxon-core --check` prints it for every
+  device: write the devices first, check, then copy the names.
+* **Language.** `language = "en"` in `[general]` sets that of the texts the core writes itself.
+  Without it the core takes the system's if that is English or German, else German.
+* **AXUDP** needs its local UDP port open in the firewall (`sudo ufw allow 10093/udp`) and, behind
+  a router, forwarded to this computer.
+* **AXIP** needs the right to open raw sockets: `sudo systemctl edit paxon-core.service` with the
+  lines
+
+  ```
+  [Service]
+  CapabilityBoundingSet=CAP_NET_RAW
+  AmbientCapabilities=CAP_NET_RAW
+  ```
+
+* **Comments are lost.** The core writes the file anew when it ends or a window or a sysop changes
+  something. Keep a copy with your comments elsewhere.
+
+## 3. Check them
+
+```
+sudo paxon-core --check --system
+```
+
+It prints the ports with their numbers and names, the calls of PaxNet, and what is wrong:
+mistyped keys, lines that cannot be read, ports that do not exist, serial ports that are missing
+or that the account `paxon` may not open. It changes and starts nothing. Its exit code is 0
+without problems, else 1.
+
+## 4. Switch the service on
+
+```
+sudo paxon-core --install-service --system
+```
+
+The core runs now and after every start of the computer. The user who runs this joins the group
+`paxon`. `sudo paxon-core --uninstall-service --system` switches it off again; the settings stay.
+
+## 5. Test
+
+```
+journalctl -u paxon-core -f
+```
+
+shows the ports and how they do, for example
+
+```
+port 1 (KISS:/dev/ttyACM0:0): kiss
+port 2 (AXUDP10093 DB0ABC): axudp
+PaxNet: DB0XYZ-0 to DB0XYZ-3, neighbours set: 1, no sysop password
+Paxon NT <version> listens on 127.0.0.1:40123 (/var/lib/paxon/paxon.toml)
+port 1 (KISS:/dev/ttyACM0:0): ready, /dev/ttyACM0, 9600
+PaxNet: neighbour DB0ABC (FlexNet) on port 2 up
+```
+
+Then connect to the callsign of PaxNet over the air or from the neighbour. `HELP` at the prompt
+lists the commands.
+
+## 6. Change something later
+
+Edit the file, check it, restart the service:
+
+```
+sudo nano /var/lib/paxon/paxon.toml
+sudo paxon-core --check --system && sudo systemctl restart paxon-core
+```
+
+Always check first: at the restart the core writes the file anew, and a mistyped key is gone then.
+PaxNet keeps its connections over a restart of up to 15 minutes.
+
+A sysop changes settings at the prompt too, over the air: `SYSOP` asks for some characters of
+`sysop_password`, `H` then lists the commands. What could shut the sysop out goes back after 10
+minutes unless it is kept with `OK` over a new connection.
+
+## 7. A window on another computer
+
+Paxon on a PC shows this core with all its dialogs, Tools › PaxNet and View › PaxNet Status among
+them. In the same network, set `listen = "0.0.0.0:7040"` in `[general]`, restart the service, open
+TCP port 7040 in the firewall, and make a key for the PC:
+
+```
+sudo paxon-core --system --add-client laptop --qr
+```
+
+The access line it prints goes into the core switcher of the window, Add another computer. From
+outside, a relay needs no open port: `sudo paxon-core --system --relay wss://relay.paxon.app`.
+`--clients` lists the keys, `--remove-client laptop` takes one back.
+
+## 8. Backup and update
+
+```
+sudo paxon-core --system --backup /root/paxnet.zip --with-keys
+```
+
+puts the settings into one file; `--with-keys` adds the passwords and keys, encrypted with a
+password it asks for. To put it back:
+
+```
+sudo systemctl stop paxon-core
+sudo paxon-core --system --restore /root/paxnet.zip --with-keys
+sudo systemctl start paxon-core
+```
+
+An update is the new package, installed as in step 1, or
+`sudo paxon-core --install-update <version>`, which downloads and checks it. The service restarts
+by itself.
+
+## 9. Keys of the settings file
+
+Every key may be left out; its default then applies. Times of a TNC are in steps of 10 ms.
+
+### Every device
+
+| Key | Meaning |
+|---|---|
+| `type` | what it is: one of the headings below |
+| `disabled` | `true` switches the device off; default `false` |
+
+### `node`
+
+PaxNet itself, once per file. "Names of ports" are those `--check` prints; for AXUDP the first word
+alone (`AXUDP10093`) means all devices on that UDP port.
+
+| Key | Meaning |
+|---|---|
+| `call` | callsign without SSID; needed |
+| `ssid_low`, `ssid_high` | first and last SSID PaxNet answers, 0 to 15; default 0 and 0. It names itself with the first |
+| `greeting` | text after "PaxNet" and the version |
+| `info`, `news` | answers to `INFO` and `AKTUELL` |
+| `help` | answer to `HELP`; empty: the list of the commands |
+| `timeout` | minutes without traffic until a visitor is disconnected, 0 = never; default 30 |
+| `connects` | connects of a station at a time, 0 = any number; default 16 |
+| `port_numbers` | numbers of the ports, `"number name"`, up to 99: `"1 KISS:/dev/ttyACM0:0"` |
+| `ports_off` | names of ports PaxNet does not work on |
+| `closed_ports` | names of ports on which only nodes may connect |
+| `only_ports` | names of ports that are for PaxNet alone, not for Paxon's own connections |
+| `links` | neighbours, `"port call [digipeaters] [kind] [number] [sign]"`: see below |
+| `horizon` | destinations this far away (1/10 s) or more are not reached, 16 to 5000; default 3000 |
+| `find_ports` | names of ports on which FlexNet neighbours find each other |
+| `alias` | alias in NET/ROM, up to 6 characters; empty: no NET/ROM |
+| `netrom_ports` | names of ports on which NODES broadcasts are sent and taken |
+| `nodes_minutes` | minutes between NODES broadcasts, 0 = none; default 60 |
+| `search` | ways `FIND` calls on, `"port [digipeaters]"` |
+| `beacons` | `"minutes port destination [digipeaters] :text"`; port `*` = all |
+| `blocked` | `"[port:]pattern [connects]"`, `*` and `?` in the pattern: `"DL1ABC"` blocks the station, `"2:DL* 3"` allows three connects each on port 2 |
+| `convers` | partners of the convers, `"[port:]call [digipeaters]"` or `"host[:port]"` on the Internet (3600 without one) |
+| `shared` | ports on one transmitter, `"port port [baud]"` (1200 without one): they take turns |
+| `dama_ports` | names of ports on which PaxNet is DAMA master |
+| `sysop_password` | 20 characters at least, else nobody gets in as sysop |
+
+A neighbour in `links` is `FLEXNET` (also without a kind), `NETROM` (the number is its quality),
+`INP3`, or `LOCAL`, a station without a network of its own, such as a mailbox (the number is its
+highest SSID). For a FlexNet neighbour a sign at the end limits what is told:
+
+| Sign | Meaning |
+|---|---|
+| `-` | the neighbour itself is not told to others |
+| `!` | its destinations are not told to others |
+| `>` | neither is |
+| `)` | neither is, and users do not see it |
+| `+` | dearer by 2000: a way round only |
+| `=` | its destinations are not told to others, and it is told nothing |
+| `<` | it is told nothing: PaxNet only listens |
+
+### `axudp`
+
+| Key | Meaning |
+|---|---|
+| `host` | name or IPv4 address of the other station; needed |
+| `remote_port`, `local_port` | its UDP port and the own one; default 10093 |
+| `name` | short name, part of the port's name |
+| `keepalive` | seconds until an empty datagram keeps the way through a router open, 0 = never; default 25 |
+| `parameters` | layer 2 parameters |
+
+### `axip`
+
+| Key | Meaning |
+|---|---|
+| `host` | name or IPv4 address of the other station; needed |
+| `name` | short name |
+| `keepalive` | as with `axudp`; default 0 |
+| `parameters` | layer 2 parameters |
+
+### `kiss`, `sixpack`, `srp`
+
+| Key | Meaning |
+|---|---|
+| `port` | serial port; needed |
+| `baudrate` | between computer and TNC; default 9600 |
+| `rts_cts` | hardware handshake; default `false` |
+| `kiss_port` | port of a TNC with several, 0 to 15 (6PACK: the TNC in the ring, SRP: the port of the ring); default 0 |
+| `tx_delay` | from keying to the data; default 25 |
+| `persistence` | chance of sending on a free channel, 0 to 255; default 63 |
+| `slot_time` | wait between looks at the channel; default 10 |
+| `tx_tail` | hold of the transmitter after the data; default 3 |
+| `full_duplex` | send without waiting for a free channel; default `false` |
+| `send_params` | send these values to the TNC (KISS); default `true` |
+| `kiss_checksum` | `"none"`, `"smack"` or `"rmnc"`; default `"none"` |
+| `kiss_init` | lines that switch the TNC into KISS, `^` for control characters; empty: it is in KISS |
+| `kiss_leave` | leave KISS at the end; default `false` |
+| `kiss_exit` | lines for the TNC after that |
+| `parameters` | layer 2 parameters |
+
+### `direwolf`
+
+| Key | Meaning |
+|---|---|
+| `host`, `port` | computer and KISS TCP port; default `"localhost"` and 8001 |
+| `kiss_port` | radio channel of Direwolf; default 0 |
+| `send_params` | send the times below, instead of Direwolf's own; default `false` |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 10, `false` |
+| `start` | start Direwolf if it does not run; default `false` |
+| `program`, `config_file` | what is started then; default `"direwolf"` and its own configuration |
+| `parameters` | layer 2 parameters |
+
+### `agwpe`
+
+| Key | Meaning |
+|---|---|
+| `host`, `port` | computer and TCP port of the server; default `"localhost"` and 8000 |
+| `radio_port` | radio port of the server, from 1; default 1 |
+| `user`, `password` | login, if the server asks for one |
+| `parameters` | layer 2 parameters |
+
+### `soundmodem`
+
+| Key | Meaning |
+|---|---|
+| `input`, `output` | recording and playing device as the system names them; empty: the default ones |
+| `input_channel`, `output_channel` | `"left"` or `"right"`; default left, and both for playing |
+| `baudrate` | 300, 1200 or 9600; default 1200 |
+| `fec` | `"none"`, `"fx25"`, `"il2p"` or `"il2p_crc"`; default `"none"` |
+| `ptt` | `"none"` (VOX), `"rts"`, `"dtr"` or `"cm108"`; default `"none"` |
+| `ptt_port` | serial port or CM108 device for it |
+| `gpio` | pin of the CM108, 1 to 8; default 3 |
+| `civ` | keying over Icom's CI-V, `{ address = 164, own = 224, baudrate = 19200 }` |
+| `level` | transmit level in percent; default 50 |
+| `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 3, `false` |
+| `number` | tells soundmodems with one recording device apart; default 0 |
+| `parameters` | layer 2 parameters |
+
+### `aatis`
+
+| Key | Meaning |
+|---|---|
+| `port` | the modem; empty: the first one found |
+| `baudrate` | mode: 1200, 4800, 9600, 9612 or 1296; default 9600 |
+| `tx_delay`, `persistence`, `slot_time`, `full_duplex` | as with `kiss` |
+| `parameters` | layer 2 parameters |
+
+### `pr430`
+
+| Key | Meaning |
+|---|---|
+| `port` | serial port; needed |
+| `frequency`, `shift` | in Hz; 0 leaves the frequency as it is |
+| `mode` | 0 unchanged, 1 FSK 9600, 2 AFSK 1200; default 0 |
+| `power` | 0 unchanged, 1 low, 2 medium, 3 high; default 0 |
+| `tx_delay`, `persistence`, `slot_time` | as with `kiss`; default 6, 63, 10 |
+| `parameters` | layer 2 parameters |
+
+A TNC in hostmode (`hostmode_serial`) and FlexNet (`flexnet`) do their own layer 2: PaxNet does not
+work on them. `parameters` has the layer 2 parameters of TheFirmware, one per line; leave it out
+unless you know what you want to change.
+
+## 10. When something does not work
+
+`journalctl -u paxon-core -n 50` first: the core names what is wrong with the settings at its start
+and every port that does not work. A port's error is written once, not at every attempt.
+
+| What you see | What it is |
+|---|---|
+| `the core does not start without its settings` | the file cannot be read; the line is named above. Mend it: the service tries again every 5 to 30 seconds and then starts by itself |
+| `Permission denied` for `paxon.toml` | `sudo chown paxon:paxon /var/lib/paxon/paxon.toml` |
+| `settings: ... no setting of this name` | a mistyped key; what it was to set has its default |
+| `settings: ... cannot be read and is left out` | a line of PaxNet with a mistake in it; the others work |
+| `port 1 (...): does not work: ...` | the TNC is not there or the port is taken; it is tried again and works once it is there |
+| no right to open the serial port | the port's group is not one of the account's: `ls -l` on the port names it, `sudo usermod -aG <group> paxon` adds the account, then restart the service |
+| the port is ready, nobody hears PaxNet | the baud rate between computer and TNC, the TNC not in KISS, `tx_delay` too short |
+| AXUDP is ready, the neighbour stays away | the UDP port in the firewall or router, or the other side has not entered this computer |
+| the neighbour does not come up | it needs PaxNet as its neighbour too, with the right call and protocol |
+| nobody gets in as sysop | `sysop_password` has fewer than 20 characters |
+
+`sudo paxon-core --system --diagnosis problem.zip` collects the logs and the settings without
+passwords for a [problem report](https://github.com/udvlp/Paxon-NT/issues); callsigns and
+addresses are in it.

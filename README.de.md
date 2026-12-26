@@ -219,7 +219,8 @@ es aus dem Tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   TCP werden neu gerufen). Du selbst besuchst ihn über den Kanal „PaxNet“ im
   Connect-Dialog; Ansicht › PaxNet-Status zeigt seine
   Nachbarn, Ziele und Verbindungen. Einer je Core; ein Core auf einem anderen Rechner
-  braucht ebenfalls eine Version, die ihn kennt.
+  braucht ebenfalls eine Version, die ihn kennt. Auf einem Raspberry Pi oder einem Server ohne Desktop
+  genügt der Core: [PAXNET.de.md](PAXNET.de.md) führt vom Paket bis zum laufenden Knoten.
 * **Soundmodem** (neu): die Soundkarte als Modem,
   ohne weiteres Programm, auf jedem System: 300 Baud AFSK (1600/1800 Hz), 1200 Baud AFSK
   (1200/2200 Hz) und 9600 Baud FSK nach G3RUH (braucht eine Soundkarte mit mindestens
@@ -398,7 +399,18 @@ anderen Rechnern mit ihm verbinden (Core-Umschalter › Von anderen Rechnern err
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <Adresse>]
 paxon-core --uninstall-service | --service-status [--system|--user]
+paxon-core --check [--system|--config <paxon.toml>]
 ```
+
+`--check` sieht die Einstellungen durch, ohne etwas zu starten oder zu ändern: vertippte
+Schlüssel, Zeilen von PaxNet, die sich nicht lesen lassen, Ports, die es nicht gibt, dazu die
+Ports mit Nummer und Name (Exit-Code 0 ohne Befund, sonst 1). `--system` meint dabei wie bei
+`--add-client`, `--remove-client`, `--clients`, `--relay`, `--backup`, `--restore` und
+`--diagnosis` die Einstellungen des Systemdienstes. `--help` listet alle Optionen auf. Das
+Protokoll nennt die Ports, wie es ihnen geht, PaxNet mit seinen Nachbarn und was an den
+Einstellungen nicht stimmt. Ein Dienst, dessen Einstellungsdatei sich nicht lesen lässt, endet und
+lässt die Datei, wie sie ist (ein Core des Benutzers legt sie beiseite und startet mit den
+Vorgaben).
 
 * **Windows:** Das Setup bietet „Paxon Core als Dienst einrichten“ (still: `/SERVICE`): den
   Dienst `PaxonCore` unter LocalService mit seinen Daten in `%ProgramData%\Paxon NT` und eine
@@ -473,8 +485,8 @@ der Port fehlt, und nur dieser Rechner, wenn der Eintrag leer ist oder fehlt. De
 einer Änderung, während er läuft. `--listen <Adresse>` legt die Adresse stattdessen für diesen
 Lauf fest, dann wird die Einstellung nicht gelesen (`--install-service --listen` schreibt sie in
 den Aufruf des Dienstes). Jeder andere Rechner wird danach mit
-`paxon-core --add-client <Name> --qr` zugelassen, bei einem Dienst mit seiner
-Einstellungsdatei: `sudo paxon-core --config /var/lib/paxon/paxon.toml --add-client <Name> --qr`
+`paxon-core --add-client <Name> --qr` zugelassen, beim Systemdienst mit dessen
+Einstellungen: `sudo paxon-core --system --add-client <Name> --qr`
 (die Schlüssel, die der Dienst liest, liegen in der Datei neben seinen Einstellungen; was root
 dort schreibt, bleibt dem Konto des Dienstes). Unter Linux muss der Port in der Firewall offen sein; unter Windows lässt
 die Firewall-Regel des Setups den Core in privaten Netzen und Domänennetzen durch.

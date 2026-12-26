@@ -16,7 +16,7 @@ const MAX_WAIT: u64 = 20_000;
 /// Ports on one transmitter: `port port ... [baud]`, by the numbers of their devices.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Shared {
-    ports: Vec<u32>,
+    pub(super) ports: Vec<u32>,
     baud: u64,
 }
 

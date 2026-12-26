@@ -3,8 +3,9 @@
 //!
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
-//! paxon-core [--config FILE] --add-client NAME | --remove-client NAME | --clients
-//! paxon-core [--config FILE] --backup FILE | --restore FILE | --diagnosis FILE
+//! paxon-core [--config FILE | --system] --check
+//! paxon-core [--config FILE | --system] --add-client NAME | --remove-client NAME | --clients
+//! paxon-core [--config FILE | --system] --backup FILE | --restore FILE | --diagnosis FILE
 //! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
 //! ```
 //!
@@ -22,6 +23,8 @@
 //! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
 //! a window of the Linux packages ([`paxon_link::packages`]).
 
+mod check;
+
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -31,7 +34,7 @@ use crate::network::Network;
 use crate::relay::core::{Outbox, RelayLink, RelayParts};
 use crate::server::{Alone, Server};
 use config::Config;
-use paxon_base::paths::clients_path;
+use paxon_base::paths::{clients_path, system_config};
 use paxon_base::{log, version};
 use paxon_engine::{core_link, host, setup};
 use paxon_link::clients::{self, Clients, LOCAL};
@@ -44,17 +47,47 @@ use paxon_system::service::{self, Manage, Scope};
 use paxon_system::session;
 use proto::Hello;
 
-const USAGE: &str = "\
-usage: paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
-       paxon-core [--config FILE] --add-client NAME [--qr] | --remove-client NAME | --clients
-       paxon-core [--config FILE] --relay URL|off
-       paxon-core [--config FILE] --backup FILE [--with-texts] [--with-keys]
-       paxon-core [--config FILE] --restore FILE [--with-keys]
-       paxon-core [--config FILE] --diagnosis FILE
-       paxon-core --install-service [--system|--user] [--config FILE] [--listen ADDRESS]
-                  [--take-data FILE]
-       paxon-core --uninstall-service | --service-status [--system|--user]
-       paxon-core --version";
+const HELP: &str = "\
+Paxon NT core: packet radio without windows
+
+usage: paxon-core [OPTIONS]                  run the core
+
+Run it
+  --config FILE            the settings file, instead of the user's
+  --listen ADDRESS         listen there for windows (port 7040 unless named)
+  --foreground             the log on the console too
+
+As a service
+  --install-service        set it up and start it
+  --uninstall-service      stop and remove it
+  --service-status         whether it is set up and runs
+      --system | --user    for the computer or for the user
+      --config FILE, --listen ADDRESS
+      --take-data FILE     the system service takes over the data of these settings
+
+The settings
+  --check                  look the settings over; changes and starts nothing
+
+Clients on other computers
+  --add-client NAME        a key for a client; --qr: its access line as a QR code too
+  --remove-client NAME     take its key back
+  --clients                list the clients
+  --relay URL|off          the relay the core is reached through
+
+Backup
+  --backup FILE            --with-texts: the text of the channels too
+                           --with-keys: the passwords and keys too, encrypted
+  --restore FILE           --with-keys: the keys for other computers too
+  --diagnosis FILE         a file for a problem report
+
+These read and change the user's settings, those of the system service with
+--system, or the file of --config FILE.
+
+  --install-update VERSION install this release over the Linux packages (as root)
+  --version, --help
+
+The guide for PaxNet on a computer without a desktop is PAXNET.md
+(/usr/share/doc/paxon-core/ on Linux).";
 
 /// What the command line asks for.
 #[derive(Debug, Default)]
@@ -79,6 +112,9 @@ struct Args {
     with_keys: bool,
     /// `--relay URL|off`: the relay set in the settings.
     relay: Option<String>,
+    /// `--check`: the settings looked over.
+    check: bool,
+    help: bool,
     version: bool,
     /// Run as the service (`--service`).
     service: bool,
@@ -109,6 +145,28 @@ struct Args {
     report: Option<PathBuf>,
 }
 
+impl Args {
+    /// Whether it is about the settings and the data beside them, not a core that is to run:
+    /// with `--system` those of the system service.
+    fn about_data(&self) -> bool {
+        self.check
+            || self.list_clients
+            || self.add_client.is_some()
+            || self.remove_client.is_some()
+            || self.relay.is_some()
+            || self.backup.is_some()
+            || self.restore.is_some()
+            || self.diagnosis.is_some()
+    }
+
+    /// The settings file: that of `--config`, the system service's, else the user's.
+    fn settings(&self) -> Option<PathBuf> {
+        let system = self.scope == Some(Scope::System) && self.about_data();
+        let named = self.config.clone().or_else(|| system.then(system_config));
+        named.or_else(Config::default_path)
+    }
+}
+
 fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
     let mut a = Args::default();
     while let Some(arg) = args.next() {
@@ -128,6 +186,8 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--diagnosis" => a.diagnosis = Some(value("--diagnosis")?.into()),
             "--with-texts" => a.with_texts = true,
             "--with-keys" => a.with_keys = true,
+            "--check" => a.check = true,
+            "--help" | "-h" => a.help = true,
             "--version" => a.version = true,
             "--service" => a.service = true,
             "--install-service" => a.manage = Some(Manage::Install),
@@ -163,10 +223,14 @@ pub fn exit_code() -> u8 {
     let args = match parse(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
-            eprintln!("{e}\n{USAGE}");
+            eprintln!("{e}\npaxon-core --help lists the options");
             return 2;
         }
     };
+    if args.help {
+        println!("{HELP}");
+        return SUCCESS;
+    }
     if args.version {
         println!("{}", version::version_text());
         return SUCCESS;
@@ -238,7 +302,7 @@ pub fn exit_code() -> u8 {
             }
         };
     }
-    let Some(path) = args.config.clone().or_else(Config::default_path) else {
+    let Some(path) = args.settings() else {
         eprintln!("no folder for the settings; name a file with --config");
         return FAILURE;
     };
@@ -250,6 +314,21 @@ pub fn exit_code() -> u8 {
             settings.display()
         );
         return FAILURE;
+    }
+    if args.about_data()
+        && args.config.is_none()
+        && args.scope.is_none()
+        && !path.exists()
+        && service::installed(Scope::System)
+    {
+        eprintln!(
+            "note: {} is not there; for the settings of the system service, {}, add --system",
+            path.display(),
+            system_config().display()
+        );
+    }
+    if args.check {
+        return said(check::run(&path, args.scope == Some(Scope::System)));
     }
     if args.step_aside {
         return said(paxon_link::aside::step_aside(&path));
@@ -263,13 +342,19 @@ pub fn exit_code() -> u8 {
     }
     // a core started by a window tells it why it did not start (`failed`)
     let mut told = None;
+    let mut unusable = false;
     let result = if let Some(url) = &args.relay {
         set_relay(url, &path)
     } else if args.add_client.is_some() || args.remove_client.is_some() || args.list_clients {
         manage_clients(&args, &path)
     } else {
         told = args.with_clients.then(|| path.clone());
-        service::run_as(args.service, move || run(&args, path))
+        let broken = args.service.then(|| unusable_settings(&path)).flatten();
+        unusable = broken.is_some();
+        service::run_as(args.service, move || match broken {
+            Some(e) => Err(e),
+            None => run(&args, path),
+        })
     };
     if let (Err(e), Some(settings)) = (&result, &told)
         && !paxon_link::failed::path(settings).exists()
@@ -291,9 +376,25 @@ pub fn exit_code() -> u8 {
         Ok(()) => SUCCESS,
         Err(e) => {
             log::error(&e);
-            FAILURE
+            if unusable { service::UNUSABLE_SETTINGS } else { FAILURE }
         }
     }
+}
+
+/// Why the settings of a system service (one with another file than the user's usual one)
+/// cannot be used, if so: there is nobody it could tell,
+/// so it ends, instead of running with the defaults (without devices), and the file stays where
+/// it is. A core of the user sets it aside ([`setup::load_core_config`]) and tells the window.
+fn unusable_settings(path: &Path) -> Option<String> {
+    if Config::default_path().as_deref() == Some(path) {
+        return None;
+    }
+    let e = Config::load_core_tolerant(path).err()?;
+    if let Some(data) = path.parent() {
+        log::init_core(data, cfg!(unix));
+    }
+    log::to_system_log();
+    Some(format!("{}: {e}\nthe core does not start without its settings", path.display()))
 }
 
 /// `--backup`, `--restore`, `--diagnosis`.
@@ -567,6 +668,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         })
     };
     let core = core_link::in_process(parts, server.attended(), changes, server.waker());
+    check::log_settings(save.as_deref(), &config);
     host::add_ports(&*core, &mut config);
     log::notice(format_args!(
         "Paxon NT {} listens on {addr} ({})",
@@ -645,5 +747,44 @@ mod tests {
         let a = args(&["--install-update", "4.0.4049"]).unwrap();
         assert_eq!(a.install_update.as_deref(), Some("4.0.4049"));
         assert!(args(&["--install-update"]).is_err());
+    }
+
+    #[test]
+    fn the_settings_it_is_about() {
+        let of = |a: &[&str]| args(a).unwrap().settings();
+        assert_eq!(of(&["--check", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--system", "--add-client", "x"]), Some(system_config()));
+        assert_eq!(of(&["--check", "--system", "--config", "x"]), Some("x".into()));
+        assert_eq!(of(&["--check"]), Config::default_path());
+        assert_eq!(of(&["--clients", "--user"]), Config::default_path());
+        // (a core that is to run has no scope)
+        assert_eq!(of(&["--system"]), Config::default_path());
+    }
+
+    /// The help names every option but those only Paxon itself uses.
+    #[test]
+    fn the_help_is_complete() {
+        let source = include_str!("cli.rs");
+        let (_, parser) = source.split_once("match arg.as_str() {").unwrap();
+        let (parser, _) = parser.split_once("unknown argument").unwrap();
+        let of_paxon = [
+            "--with-clients",
+            "--service",
+            "--apply-update",
+            "--install-update-helper",
+            "--step-aside",
+            "--close-running",
+            "--again",
+            "--start-again",
+            "--report",
+        ];
+        let options = parser.lines().filter_map(|l| l.trim().strip_prefix('"')?.split('"').next());
+        let options: Vec<&str> = options.filter(|o| o.starts_with("--")).collect();
+        assert!(options.len() > 20);
+        let part = |c: char| c.is_ascii_alphabetic() || c == '-';
+        let named: Vec<&str> = HELP.split(|c| !part(c)).collect();
+        for o in options {
+            assert_ne!(named.contains(&o), of_paxon.contains(&o), "{o}");
+        }
     }
 }

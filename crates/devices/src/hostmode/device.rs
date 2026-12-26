@@ -301,10 +301,8 @@ impl HostmodeDevice {
                     ended.sink.status(DeviceStatus::Init, Detail::OpeningPort);
                     match open() {
                         Ok(port) => break Some(port),
-                        Err(e) => {
-                            ended.sink.debug(format!("Schnittstelle nicht geöffnet: {e}"));
-                            cause = Detail::from(&e);
-                        }
+                        // (the status names it: nothing for the log each time)
+                        Err(e) => cause = Detail::from(&e),
                     }
                 };
                 let Some(port) = port else { break };

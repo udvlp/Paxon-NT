@@ -111,11 +111,14 @@ impl Core {
                 if let Some(f) = p.frame() {
                     f.opened(transport, now);
                 }
-                self.port_status(no, DeviceStatus::Ready, text, Some(info));
+                // not there yet and tried again (a USB adapter the system has not found): it is
+                // not ready, and the links wait for it
+                let lost = o.early.iter().any(|i| matches!(i, Input::PortLost { .. }));
+                if !lost {
+                    self.port_status(no, DeviceStatus::Ready, text, Some(info));
+                }
                 self.refresh_node();
-                // not there yet and tried again (a USB adapter the system has not found): the
-                // links wait for it
-                if o.early.iter().any(|i| matches!(i, Input::PortLost { .. })) {
+                if lost {
                     self.ports[pi].waiting = Some((o.saved, now.at + devices::RESTORE_WAIT));
                 } else {
                     self.resume_links(pi, o.saved);

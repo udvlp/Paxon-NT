@@ -254,8 +254,27 @@ jobs:
           sudo /usr/local/bin/paxon-core --install-service --system
           systemd-analyze verify /etc/systemd/system/paxon-core.service
           sudo /usr/local/bin/paxon-core --service-status --system
+          # PaxNet with an example of the guide (PAXNET.md): checked, and named in the journal
+          settings=/var/lib/paxon/paxon.toml
+          sed 's/db0abc.example.org/127.0.0.1/' packaging/examples/paxnet-axudp.toml > "$RUNNER_TEMP/paxnet.toml"
+          sudo install -o paxon -g paxon -m 640 "$RUNNER_TEMP/paxnet.toml" $settings
+          sudo /usr/local/bin/paxon-core --check --system
+          sudo systemctl restart paxon-core
+          sleep 5
+          sudo journalctl -u paxon-core --no-pager > "$RUNNER_TEMP/journal"
+          grep -F 'PaxNet: DB0XYZ-0 to DB0XYZ-3' "$RUNNER_TEMP/journal"
+          grep -F 'port 1 (AXUDP10093 DB0ABC): ready' "$RUNNER_TEMP/journal"
           sg paxon -c "PAXON_TEST_SERVICE=/var/lib/paxon/paxon.toml cargo test --release --locked -p paxon-core --test link -- --ignored the_service_core_answers" || failed=1
-          sudo journalctl -u paxon-core --no-pager | tail -20
+          # a file that cannot be read: the service ends and leaves it alone; mended, it runs again
+          echo '[[devices]' | sudo tee $settings > /dev/null
+          if sudo /usr/local/bin/paxon-core --check --system; then failed=1; fi
+          if sudo systemctl restart paxon-core; then failed=1; fi
+          test "$(systemctl show -P ExecMainStatus paxon-core)" = 78 || failed=1
+          test "$(sudo cat $settings)" = '[[devices]' || failed=1
+          sudo install -o paxon -g paxon -m 640 "$RUNNER_TEMP/paxnet.toml" $settings
+          timeout 60 sh -c 'until systemctl is-active --quiet paxon-core; do sleep 1; done' || failed=1
+          sudo journalctl -u paxon-core --no-pager | tail -40
+          sudo rm $settings
           sudo /usr/local/bin/paxon-core --uninstall-service --system
           if systemctl is-active --quiet paxon-core; then exit 1; fi
           test -z "$failed"

@@ -28,6 +28,7 @@ mod commands;
 mod connect;
 mod node;
 mod node_keep;
+mod node_lines;
 mod node_remote;
 mod node_state;
 mod node_tcp;
@@ -37,6 +38,7 @@ mod thread;
 mod transmitter;
 
 pub use node::NODE_RADIO_ID;
+pub use node_lines::{NodeLine, node_lines};
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
 use std::collections::{BTreeMap, HashMap, VecDeque};

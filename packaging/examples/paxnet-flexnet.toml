@@ -1,0 +1,37 @@
+# PaxNet on two radio channels: port 1 for the users, port 2 for the link to a FlexNet
+# neighbour, and a mailbox at the node. See PAXNET.md.
+version = 1
+
+[general]
+language = "en"
+listen = "0.0.0.0:7040"        # windows on other computers, each with a key (--add-client)
+
+[[devices]]
+type = "kiss"                  # one KISS TNC with two radio ports
+port = "/dev/ttyACM0"
+baudrate = 38400
+kiss_port = 0
+
+[[devices]]
+type = "kiss"
+port = "/dev/ttyACM0"
+baudrate = 38400
+kiss_port = 1
+tx_delay = 10
+
+[[devices]]
+type = "node"
+call = "DB0XYZ"
+ssid_high = 8
+greeting = "Welcome to DB0XYZ"
+port_numbers = ["1 KISS:/dev/ttyACM0:0", "2 KISS:/dev/ttyACM0:1"]
+links = [
+    "2 DB0ABC",                # the FlexNet neighbour
+    "1 DB0XYZ-8 LOCAL",        # the mailbox, under an SSID of the node
+]
+closed_ports = ["KISS:/dev/ttyACM0:1"]
+beacons = ["30 1 QST :PaxNet DB0XYZ"]
+blocked = ["1:N0CALL*"]
+search = ["1"]
+# 20 characters at least; make one of your own: openssl rand -hex 20
+sysop_password = ""

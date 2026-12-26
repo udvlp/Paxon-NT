@@ -18,6 +18,7 @@ use paxon_link::transport::Transport;
 use proto::{Hello, ToClient};
 
 use super::listen::{self, listen};
+use super::port_log::PortLog;
 use super::settings::SettingsFile;
 use super::{Alone, Client, Ended, KEPT, Msg, RelayInfoFn, Server, Times};
 use crate::network::{Network, Spawn};
@@ -239,6 +240,7 @@ pub(super) struct Hub {
     files: Option<Sender<(u64, Command)>>,
     pub(super) clients: Clients,
     pub(super) device_numbers: Option<Vec<Option<PortId>>>,
+    pub(super) port_log: PortLog,
     /// This run of the core.
     run: u64,
     /// The channels each client keeps for its connect dialog: given free when it goes.
@@ -315,6 +317,7 @@ impl Hub {
             files,
             clients: Clients::default(),
             device_numbers: None,
+            port_log: PortLog::default(),
             run: new_run(),
             reserved: HashMap::new(),
             empty,
@@ -445,6 +448,7 @@ impl Hub {
         let mut ended = false;
         for e in self.core.take_events() {
             ended |= matches!(e, Event::Stopped { .. });
+            self.log_port(&e);
             if let Some(p) = &mut self.push {
                 let here = |key: &str| self.clients.all.values().any(|c| same_name(&c.key, key));
                 p.take(&e, here, Instant::now());

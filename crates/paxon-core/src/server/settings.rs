@@ -29,6 +29,10 @@ impl SettingsFile {
         SettingsFile { path, ..SettingsFile::default() }
     }
 
+    pub(super) fn path(&self) -> Option<&Path> {
+        self.path.as_deref()
+    }
+
     /// The core's settings, if they can be read.
     fn text(&self) -> Option<String> {
         read_settings(self.path.as_deref()?).ok()

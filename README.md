@@ -200,7 +200,8 @@ from the tap `udvlp/tap`: `brew install --cask udvlp/tap/paxon`.
   connections: visitors, neighbours and the convers go on after it (partners over TCP are called
   again). You visit it yourself through the channel "PaxNet" of the
   connect dialog; View › PaxNet Status lists its neighbours, destinations and connections. One per core; a
-  core on another computer needs a version that has it as well.
+  core on another computer needs a version that has it as well. On a Raspberry Pi or a server without
+  a desktop it needs the core only: [PAXNET.md](PAXNET.md) leads from the package to the running node.
 * **Soundmodem** (new): the sound card as the modem, with no other
   program, on every system: 300 baud AFSK (1600/1800 Hz), 1200 baud AFSK (1200/2200 Hz) and
   9600 baud FSK after G3RUH (needs a sound card of at least 38400 Hz and a radio with a 9600
@@ -367,7 +368,17 @@ connect to it (core switcher › Reachable from other computers):
 ```
 paxon-core --install-service [--system|--user] [--config <paxon.toml>] [--listen <address>]
 paxon-core --uninstall-service | --service-status [--system|--user]
+paxon-core --check [--system|--config <paxon.toml>]
 ```
+
+`--check` looks the settings over without starting or changing anything: mistyped keys, lines of
+PaxNet that cannot be read, ports that do not exist, and the ports with their numbers and names
+(exit code 0 without problems, else 1). `--system` with it, and with `--add-client`,
+`--remove-client`, `--clients`, `--relay`, `--backup`, `--restore` and `--diagnosis`, means the
+settings of the system service. `--help` lists all options. The log names the ports, how they do,
+PaxNet with its neighbours, and what is wrong with the settings. A service whose settings file
+cannot be read ends and leaves the file as it is (a core of the user sets it aside and starts with
+the defaults).
 
 * **Windows:** the setup offers "Set up Paxon Core as a service" (silent: `/SERVICE`): the
   service `PaxonCore` under LocalService with its data in `%ProgramData%\Paxon NT`, and an
@@ -436,8 +447,8 @@ address of its own (`"192.168.1.20:7040"`) on that network only, 7040 when the p
 out, and only this computer when it is empty or missing. The core follows a change while it
 runs. `--listen <address>` instead fixes the address for that run, and the setting is not read
 (`--install-service --listen` writes it into the service's command line). Each other computer
-is then allowed with `paxon-core --add-client <name> --qr`, for a service with its settings
-file: `sudo paxon-core --config /var/lib/paxon/paxon.toml --add-client <name> --qr` (the
+is then allowed with `paxon-core --add-client <name> --qr`, for the system service with its
+settings: `sudo paxon-core --system --add-client <name> --qr` (the
 keys the service reads are in the file next to its settings; what root writes there stays the
 service account's). On Linux the port must be open in the firewall; on Windows the setup's
 firewall rule lets the core through on private and domain networks.

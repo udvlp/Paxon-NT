@@ -1,0 +1,73 @@
+//! The lines of the settings of PaxNet as they are read, for whoever checks them.
+
+use config::NodeSettings;
+use node::{Beacon, ConversLink, LinkConfig, Rule, Way};
+
+use super::transmitter::Shared;
+use crate::text;
+
+/// A line of a list of the settings of PaxNet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NodeLine<'a> {
+    /// The name of the list in the settings file.
+    pub list: &'static str,
+    pub line: &'a str,
+    /// The numbers of the ports it names; None: the line means nothing, and PaxNet passes over
+    /// it.
+    pub ports: Option<Vec<u32>>,
+}
+
+/// The lines of `s` that are not empty.
+pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
+    type Read = fn(&str) -> Option<Vec<u32>>;
+    let lists: [(&'static str, &[String], Read); 6] = [
+        ("beacons", &s.beacons, |l| Some(Vec::from_iter(Beacon::parse(&text::encode(l))?.port))),
+        ("blocked", &s.blocked, |l| Some(Vec::from_iter(Rule::parse(l)?.port))),
+        ("links", &s.links, |l| Some(vec![LinkConfig::parse(l)?.port])),
+        ("search", &s.search, |l| Some(vec![Way::parse(l)?.port])),
+        ("convers", &s.convers, |l| match ConversLink::parse(l)? {
+            ConversLink::Station { port, .. } => Some(Vec::from_iter(port)),
+            ConversLink::Internet(_) => Some(Vec::new()),
+        }),
+        ("shared", &s.shared, |l| Some(Shared::parse(l)?.ports)),
+    ];
+    lists.into_iter().flat_map(|(list, lines, read)| {
+        let there = lines.iter().filter(|l| !l.trim().is_empty());
+        there.map(move |line| NodeLine { list, line, ports: read(line) })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_with_their_ports() {
+        let lines = |l: &[&str]| l.iter().map(|l| l.to_string()).collect::<Vec<_>>();
+        let s = NodeSettings {
+            links: lines(&["1 DB0ABC NETROM 1", " ", "nonsense"]),
+            beacons: lines(&["10 * QST :all", "10 2 QST :one"]),
+            blocked: lines(&["DL1*", "3:DL1* 1"]),
+            search: lines(&["4 DB0ABC"]),
+            convers: lines(&["1.example:3600", "5:DB0XYZ"]),
+            shared: lines(&["1 2 9600", "1"]),
+            ..NodeSettings::default()
+        };
+        let read: Vec<_> = node_lines(&s).map(|l| (l.list, l.ports)).collect();
+        let ports = |p: &[u32]| Some(p.to_vec());
+        let expected = [
+            ("beacons", ports(&[])),
+            ("beacons", ports(&[2])),
+            ("blocked", ports(&[])),
+            ("blocked", ports(&[3])),
+            ("links", ports(&[1])),
+            ("links", None),
+            ("search", ports(&[4])),
+            ("convers", ports(&[])),
+            ("convers", ports(&[5])),
+            ("shared", ports(&[1, 2])),
+            ("shared", None),
+        ];
+        assert_eq!(read, expected);
+    }
+}

@@ -708,3 +708,70 @@ fn a_backup_is_made_while_the_core_runs_and_put_back_after_it() {
     assert_eq!(call(), "TEST1");
     assert_eq!(std::fs::read_dir(dir.path().join("Backups")).unwrap().count(), 1);
 }
+
+/// `--check` tells what is wrong without a change, and the core names it in its log with the
+/// ports and PaxNet.
+#[test]
+fn the_settings_are_checked_and_named_in_the_log() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paxon.toml");
+    let check = || {
+        let mut p = Process::new(env!("CARGO_BIN_EXE_paxon-core"));
+        let out = p.arg("--check").arg("--config").arg(&file).output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let (here, there) = (free_port(), free_port());
+    let text = |more: &str| {
+        format!(
+            "version = 1\n[general]\nlanguage = \"en\"\n\
+             [[devices]]\ntype = \"axudp\"\nhost = \"127.0.0.1\"\nname = \"DB0ABC\"\n\
+             remote_port = {there}\nlocal_port = {here}\nkeepalive = 0\n\
+             [[devices]]\ntype = \"node\"\ncall = \"DB0XYZ\"\n\
+             port_numbers = [\"5 AXUDP{here} DB0ABC\"]\n{more}"
+        )
+    };
+    std::fs::write(&file, text("links = [\"5 DB0ABC\"]\n")).unwrap();
+    let (code, said) = check();
+    assert_eq!(code, Some(0), "{said}");
+    assert!(said.contains("   5  axudp ") && said.contains("PaxNet: DB0XYZ-0"), "{said}");
+
+    let bad = text("links = [\"6 DB0ABC\"]\nsysop_pasword = \"x\"\n");
+    std::fs::write(&file, &bad).unwrap();
+    let (code, said) = check();
+    assert_eq!(code, Some(1), "{said}");
+    let wrong = ["sysop_pasword: no setting of this name", "port 6 does not exist"];
+    assert!(wrong.iter().all(|w| said.contains(w)), "{said}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), bad);
+
+    let _core = Core::start(file.clone());
+    let port = format!("port 5 (AXUDP{here} DB0ABC)");
+    let lines = [format!("{port}: axudp"), format!("{port}: ready"), "PaxNet: DB0XYZ-0".into()];
+    let begun = Instant::now();
+    loop {
+        let log = dir.path().join(paxon_base::log::CORE_FILE);
+        let log = std::fs::read_to_string(log).unwrap_or_default();
+        if lines.iter().map(String::as_str).chain(wrong).all(|l| log.contains(l)) {
+            break;
+        }
+        assert!(begun.elapsed() < WAIT, "{log}");
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// A service with settings that cannot be read ends and leaves the file as it is. (Not on
+/// Windows, where it would write into the system's log.)
+#[cfg(target_os = "linux")]
+#[test]
+fn a_service_does_not_start_without_its_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paxon.toml");
+    std::fs::write(&file, "[[devices]\n").unwrap();
+    let mut p = Process::new(env!("CARGO_BIN_EXE_paxon-core"));
+    let out = p.arg("--service").arg("--config").arg(&file).output().unwrap();
+    assert_eq!(out.status.code(), Some(paxon_system::service::UNUSABLE_SETTINGS.into()));
+    let said = String::from_utf8(out.stderr).unwrap();
+    assert!(said.contains("line 1") && said.contains("does not start"), "{said}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "[[devices]\n");
+    assert!(!dir.path().join("paxon.toml.damaged").exists());
+}

@@ -90,6 +90,10 @@ pub trait Extensions: Send + Sync {
     /// The sysop `call` has changed the settings of the node at its prompt (for the log).
     fn sysop_change(&self, _call: &str, _what: &str) {}
 
+    /// The link of the node to its neighbour `call` on the port with the number `port` has come up
+    /// or gone down (for the log).
+    fn node_neighbour(&self, _port: u32, _call: &str, _net: crate::NodeNet, _up: bool) {}
+
     /// The sysop `call` of the node has given these devices other settings, which the core has
     /// taken: they are to be written.
     fn devices_changed(&self, _call: &str, _devices: Vec<(crate::PortId, config::DeviceKind)>) {}

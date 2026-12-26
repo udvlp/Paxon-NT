@@ -1,0 +1,342 @@
+//! The settings looked over for somebody who writes the file by hand ([`check`]): what the core
+//! would pass over without a word, and the ports with the numbers and names PaxNet's settings
+//! use. Its texts are English, for the console and the log.
+
+use std::path::Path;
+
+use config::{Config, Device, DeviceKind, NODE_MAX_PORT, NODE_MIN_PASSWORD, NodeSettings};
+use paxcore::PortInfo;
+
+use crate::specs::{device_spec, hostmode_port};
+
+/// A device of the settings as a port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortLine {
+    /// The number users, the lines of PaxNet and the monitor know it by.
+    pub number: u32,
+    /// The `type` of the device.
+    pub kind: String,
+    /// What it tells about itself; None: a port PaxNet cannot work on.
+    pub info: Option<PortInfo>,
+    /// Its name: with `info` the one in the lists of PaxNet's settings.
+    pub name: String,
+    pub on: bool,
+}
+
+impl std::fmt::Display for PortLine {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // (the port of PaxNet has a number nobody uses)
+        match self.info.is_none() && self.kind == "node" {
+            true => f.write_str(&self.name),
+            false => write!(f, "port {} ({})", self.number, self.name),
+        }
+    }
+}
+
+/// The devices of the settings as ports, in their order there.
+pub fn ports(c: &Config) -> Vec<PortLine> {
+    let node = c.running_paxnet();
+    let line = |(i, d): (usize, &Device)| {
+        let info = device_spec(&d.kind).map(|s| s.info());
+        let name = match (&info, &d.kind) {
+            (Some(i), _) => i.node_id(),
+            (None, DeviceKind::Node(_)) => "PaxNet".to_string(),
+            (None, DeviceKind::HostmodeSerial(h)) => format!("hostmode {}", hostmode_port(h)),
+            (None, _) => "FlexNet".to_string(),
+        };
+        let set = info.as_ref().and_then(|_| node?.port_number(&name));
+        PortLine {
+            number: set.unwrap_or(i as u32),
+            kind: kind(&d.kind),
+            info,
+            name,
+            on: !d.disabled,
+        }
+    };
+    c.devices.iter().enumerate().map(line).collect()
+}
+
+/// The `type` of a device in the settings file.
+fn kind(k: &DeviceKind) -> String {
+    let table = toml::Table::try_from(k).unwrap_or_default();
+    table.get("type").and_then(toml::Value::as_str).unwrap_or_default().to_string()
+}
+
+/// PaxNet in one line: its calls and what it is set to do.
+pub fn paxnet(c: &Config) -> Option<String> {
+    let node = c.running_paxnet()?;
+    let calls = node.calls();
+    let (first, last) = (calls.first()?, calls.last()?);
+    let calls = if first == last { first.to_string() } else { format!("{first} to {last}") };
+    let sysop = if node.sysop().is_some() { "a sysop password" } else { "no sysop password" };
+    Some(format!("{calls}, neighbours set: {}, {sysop}", node.links.len()))
+}
+
+/// The settings file as the core reads it, and what is wrong with it. Nothing is written. Err:
+/// the core cannot read it at all.
+pub fn check_file(path: &Path) -> Result<(Config, Vec<String>), String> {
+    let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    let text = std::fs::read_to_string(path).map_err(|e| fail(&e))?;
+    let loaded = Config::load_core_tolerant(path).map_err(|e| fail(&e))?;
+    let mut found = Vec::new();
+    if let Some(format) = loaded.newer {
+        found.push(format!("written by a newer version of Paxon NT (format {format})"));
+    }
+    found.extend(loaded.warnings.iter().map(|w| w.to_string()));
+    let unknown = config::unknown_keys(&text).map_err(|e| fail(&e))?;
+    found.extend(unknown.iter().map(|k| format!("{k}: no setting of this name")));
+    // (a device that cannot be read is left out, so the places of the others may differ)
+    found.extend(check(&loaded.value));
+    Ok((loaded.value, found))
+}
+
+/// What is wrong with the settings, each in one line.
+pub fn check(c: &Config) -> Vec<String> {
+    let mut found = Vec::new();
+    let ports = ports(c);
+    for m in c.my_calls.iter().filter(|m| paxtypes::Callsign::parse(&m.call).is_none()) {
+        found.push(format!("my_calls: \"{}\" is no callsign", m.call));
+    }
+    for (i, d) in c.devices.iter().enumerate().filter(|(_, d)| !d.disabled) {
+        let host = match &d.kind {
+            DeviceKind::Axudp(a) => &a.host,
+            DeviceKind::Axip(a) => &a.host,
+            DeviceKind::Direwolf(d) => &d.host,
+            DeviceKind::Agwpe(a) => &a.host,
+            _ => continue,
+        };
+        if host.trim().is_empty() {
+            found.push(format!("devices[{}].host: empty", i + 1));
+        }
+    }
+    let nodes = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
+    let mut nodes = nodes.filter_map(|(i, d)| match &d.kind {
+        DeviceKind::Node(n) => Some((format!("devices[{}]", i + 1), n)),
+        _ => None,
+    });
+    if let Some((at, node)) = nodes.next() {
+        check_node(c, node, &at, &ports, &mut found);
+    }
+    found.extend(nodes.map(|(at, _)| format!("{at}: a second PaxNet; there can be only one")));
+    found
+}
+
+fn check_node(
+    c: &Config,
+    node: &NodeSettings,
+    at: &str,
+    ports: &[PortLine],
+    found: &mut Vec<String>,
+) {
+    let calls = node.calls();
+    let own = |call: &paxtypes::Callsign| {
+        let is = |m: &config::MyCall, ssid: &u8| {
+            paxtypes::Callsign::parse(&format!("{}-{ssid}", m.call)).as_ref() == Some(call)
+        };
+        c.my_calls.iter().any(|m| m.ssids.iter().any(|s| is(m, s)))
+    };
+    if node.call.trim().is_empty() {
+        found.push(format!("{at}.call: empty; PaxNet does not work without a callsign"));
+    } else if calls.is_empty() {
+        let text = "no callsign (without an SSID: ssid_low and ssid_high name them)";
+        found.push(format!("{at}.call: \"{}\" is {text}", node.call));
+    } else if calls.iter().all(own) {
+        found.push(format!("{at}.call: all calls of PaxNet are in my_calls too"));
+    }
+    if !node.sysop_password.is_empty() && node.sysop().is_none() {
+        found.push(format!(
+            "{at}.sysop_password: shorter than {NODE_MIN_PASSWORD} characters; nobody gets in as sysop"
+        ));
+    }
+    if node.alias.is_empty() && !node.netrom_ports.is_empty() {
+        found.push(format!("{at}.netrom_ports: there is no NET/ROM without an alias"));
+    }
+
+    // the ports named by their names
+    let there = |name: &str| {
+        let name = [name.to_string()];
+        ports.iter().any(|p| p.info.as_ref().is_some_and(|i| i.is_in(&name)))
+    };
+    for l in &node.port_numbers {
+        let one = NodeSettings { port_numbers: vec![l.clone()], ..NodeSettings::default() };
+        match one.numbered_ports().next() {
+            None => found.push(format!(
+                "{at}.port_numbers: \"{l}\" is no number (up to {NODE_MAX_PORT}) with the name of a port"
+            )),
+            Some((_, name)) if !there(name) => {
+                found.push(format!("{at}.port_numbers: no port has the name \"{name}\""));
+            }
+            _ => {}
+        }
+    }
+    for (list, names) in [
+        ("ports_off", &node.ports_off),
+        ("closed_ports", &node.closed_ports),
+        ("find_ports", &node.find_ports),
+        ("netrom_ports", &node.netrom_ports),
+        ("dama_ports", &node.dama_ports),
+        ("only_ports", &node.only_ports),
+    ] {
+        for name in names.iter().filter(|n| !there(n)) {
+            found.push(format!("{at}.{list}: no port has the name \"{name}\""));
+        }
+    }
+
+    // the ports named by their numbers
+    let works = |p: &&PortLine| p.info.is_some() && p.on;
+    for (i, p) in ports.iter().enumerate().filter(|(_, p)| works(p)) {
+        if ports[..i].iter().filter(works).any(|q| q.number == p.number) {
+            found.push(format!("{p}: another port has this number; set {at}.port_numbers"));
+        }
+    }
+    for l in paxcore::node_lines(node) {
+        let Some(named) = l.ports else {
+            found.push(format!("{at}.{}: \"{}\" cannot be read and is left out", l.list, l.line));
+            continue;
+        };
+        for n in named {
+            let of_number = || ports.iter().filter(|p| p.number == n);
+            let why = if of_number()
+                .any(|p| works(&p) && !p.info.as_ref().is_some_and(|i| i.is_in(&node.ports_off)))
+            {
+                continue;
+            } else if of_number().any(|p| works(&p)) {
+                "is in ports_off"
+            } else if of_number().any(|p| p.info.is_some()) {
+                "is switched off"
+            } else if of_number().next().is_some() {
+                "is none PaxNet works on"
+            } else {
+                "does not exist"
+            };
+            found.push(format!("{at}.{}: \"{}\": port {n} {why}", l.list, l.line));
+        }
+    }
+}
+
+/// The serial ports of the devices that are switched on, each with the place of its device in
+/// the file.
+pub fn serial_ports(c: &Config) -> Vec<(String, String)> {
+    let port = |k: &DeviceKind| match k {
+        DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => Some(t.port.clone()),
+        DeviceKind::Pr430(p) => Some(p.port.clone()),
+        DeviceKind::HostmodeSerial(h) => Some(hostmode_port(h)),
+        DeviceKind::Soundmodem(s) => {
+            let serial = matches!(s.ptt, config::PttMethod::Rts | config::PttMethod::Dtr);
+            (serial || s.civ.is_some()).then(|| s.ptt_port.clone())
+        }
+        _ => None,
+    };
+    let devices = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
+    devices.filter_map(|(i, d)| Some((format!("devices[{}]", i + 1), port(&d.kind)?))).collect()
+}
+
+/// Whether this computer has the serial port now.
+pub fn serial_port_there(port: &str) -> bool {
+    if cfg!(windows) {
+        let all = devices::tnc::list_serial_ports();
+        all.iter().any(|p| p.eq_ignore_ascii_case(port.trim()))
+    } else {
+        Path::new(port.trim()).exists()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checked(text: &str) -> (Config, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        std::fs::write(&file, text).unwrap();
+        let checked = check_file(&file).unwrap();
+        // nothing else is there, and the file is as it was
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        checked
+    }
+
+    const GOOD: &str = r#"
+        version = 1
+        [[devices]]
+        type = "kiss"
+        port = "/dev/ttyUSB0"
+        [[devices]]
+        type = "axudp"
+        host = "db0abc.example"
+        name = "DB0ABC"
+        [[devices]]
+        type = "node"
+        call = "DB0XYZ"
+        ssid_high = 3
+        port_numbers = ["1 KISS:/dev/ttyUSB0:0", "2 AXUDP10093 DB0ABC"]
+        find_ports = ["AXUDP10093"]
+        links = ["2 DB0ABC"]
+        beacons = ["10 * QST :PaxNet"]
+        [[devices]]
+        type = "flexnet"
+        disabled = true
+    "#;
+
+    #[test]
+    fn a_good_file() {
+        let (c, found) = checked(GOOD);
+        assert_eq!(found, Vec::<String>::new());
+        let shown: Vec<String> = ports(&c).iter().map(|p| p.to_string()).collect();
+        let expected = [
+            "port 1 (KISS:/dev/ttyUSB0:0)",
+            "port 2 (AXUDP10093 DB0ABC)",
+            "PaxNet",
+            "port 3 (FlexNet)",
+        ];
+        assert_eq!(shown, expected);
+        let line = "DB0XYZ-0 to DB0XYZ-3, neighbours set: 1, no sysop password";
+        assert_eq!(paxnet(&c).as_deref(), Some(line));
+        assert_eq!(serial_ports(&c), [("devices[1]".to_string(), "/dev/ttyUSB0".to_string())]);
+    }
+
+    #[test]
+    fn what_is_wrong_is_named() {
+        let text = GOOD
+            .replace("links = [", "sysop_pasword = 1\nsysop_password = \"short\"\nlinks = [\"nonsense\", \"7 DB0DEF\", \"3 DB0GHI\", ")
+            .replace("find_ports = [", "netrom_ports = [\"KISS:COM1:0\"]\nfind_ports = [")
+            .replace("\"2 AXUDP10093 DB0ABC\"", "\"1 AXUDP10093 DB0ABC\", \"x\"")
+            .replace("host = \"db0abc.example\"", "host = \"\"\nlocal_port = \"x\"");
+        let (_, found) = checked(&text);
+        let expected = [
+            "devices[2].local_port: ",
+            "devices[3].sysop_pasword: no setting of this name",
+            "devices[2].host: empty",
+            "devices[3].sysop_password: shorter than 20 characters",
+            "devices[3].netrom_ports: there is no NET/ROM without an alias",
+            "devices[3].port_numbers: \"x\" is no number",
+            "devices[3].netrom_ports: no port has the name \"KISS:COM1:0\"",
+            "port 1 (AXUDP10093 DB0ABC): another port has this number",
+            "devices[3].links: \"nonsense\" cannot be read",
+            "devices[3].links: \"7 DB0DEF\": port 7 does not exist",
+            "devices[3].links: \"3 DB0GHI\": port 3 is none PaxNet works on",
+            "devices[3].links: \"2 DB0ABC\": port 2 is none PaxNet works on",
+        ];
+        assert_eq!(found.len(), expected.len(), "{found:#?}");
+        for (f, e) in found.iter().zip(expected) {
+            assert!(f.starts_with(e), "{f}\n{e}");
+        }
+    }
+
+    #[test]
+    fn the_call_of_the_node() {
+        let with = |call: &str| checked(&GOOD.replace("DB0XYZ", call)).1.join("\n");
+        assert!(with("").contains("does not work without a callsign"));
+        assert!(with("DB0XYZ-1").contains("is no callsign (without an SSID"));
+    }
+
+    #[test]
+    fn a_file_that_is_no_settings_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("paxon.toml");
+        assert!(check_file(&file).is_err());
+        std::fs::write(&file, "[[devices]\n").unwrap();
+        assert!(check_file(&file).unwrap_err().contains("line 1"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}

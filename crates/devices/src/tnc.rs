@@ -820,11 +820,8 @@ impl TncDevice {
                 init();
                 match open() {
                     Ok(link) => return Some(link),
-                    Err(e) => {
-                        events
-                            .send(DeviceEvent::Debug(format!("Schnittstelle nicht geöffnet: {e}")));
-                        cause = Detail::from(&e);
-                    }
+                    // (the status names it: nothing for the log each time)
+                    Err(e) => cause = Detail::from(&e),
                 }
             };
             let mut link = match first {

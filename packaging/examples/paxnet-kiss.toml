@@ -1,0 +1,34 @@
+# PaxNet on a radio channel with a KISS TNC, with one AXUDP link to another node. See PAXNET.md.
+version = 1
+
+[general]
+language = "en"
+
+[[devices]]
+type = "kiss"
+# the name of your TNC: ls /dev/serial/by-id
+port = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A1B2C3D4-if00-port0"
+baudrate = 9600                # between computer and TNC, not on the air
+tx_delay = 25                  # 250 ms
+
+[[devices]]
+type = "axudp"
+host = "db0abc.example.org"
+name = "DB0ABC"
+
+[[devices]]
+type = "node"
+call = "DB0XYZ"
+ssid_high = 3
+greeting = "Welcome to DB0XYZ"
+info = """
+DB0XYZ, Example Town
+Port 1: 438.300 MHz, 1200 baud
+"""
+port_numbers = [
+    "1 KISS:/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A1B2C3D4-if00-port0:0",
+    "2 AXUDP10093 DB0ABC",
+]
+links = ["2 DB0ABC"]
+closed_ports = ["AXUDP10093 DB0ABC"]           # only nodes connect there
+beacons = ["30 1 QST :PaxNet DB0XYZ"]

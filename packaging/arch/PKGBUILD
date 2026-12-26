@@ -108,6 +108,9 @@ package_paxon-core() {
   install -Dm644 packaging/linux/paxon-core.tmpfiles "$pkgdir/usr/lib/tmpfiles.d/paxon.conf"
   # AATiS USB modems: /dev/hidraw* for the user at the seat (the core opens the devices)
   install -Dm644 packaging/linux/70-paxon-aatis.rules -t "$pkgdir/usr/lib/udev/rules.d"
+  # PaxNet without a desktop: the guide and its settings files
+  install -Dm644 PAXNET.md PAXNET.de.md -t "$pkgdir/usr/share/doc/$pkgname"
+  install -Dm644 packaging/examples/*.toml -t "$pkgdir/usr/share/doc/$pkgname/examples"
   . packaging/version.sh
   sed "s/@VERSION@/$PAXON_DISPLAY/" packaging/README.txt > README.txt
   install -Dm644 README.txt -t "$pkgdir/usr/share/doc/$pkgname"

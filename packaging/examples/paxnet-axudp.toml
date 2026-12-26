@@ -1,0 +1,22 @@
+# PaxNet over the Internet only: one AXUDP link to another node, which has this computer entered
+# on its side. See PAXNET.md.
+version = 1
+
+[general]
+language = "en"
+
+[[devices]]
+type = "axudp"
+host = "db0abc.example.org"    # the other node
+remote_port = 10093
+local_port = 10093             # open for UDP in the firewall
+name = "DB0ABC"
+
+[[devices]]
+type = "node"
+call = "DB0XYZ"                # the callsign of PaxNet, without SSID
+ssid_low = 0
+ssid_high = 3
+greeting = "Welcome to DB0XYZ"
+port_numbers = ["1 AXUDP10093 DB0ABC"]
+links = ["1 DB0ABC"]           # FlexNet with the node on port 1
