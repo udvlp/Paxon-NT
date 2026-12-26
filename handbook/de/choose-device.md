@@ -1,8 +1,6 @@
 Ein *Gerät* ist für Paxon der Weg hinaus: eine Soundkarte, ein TNC oder eine Verbindung übers Netz. Hier findest du
 heraus, welches du brauchst. Ausprobieren schadet nicht, du kannst jedes Gerät wieder entfernen.
 
-![Welches Gerät passt? Ein Entscheidungsbaum](drawing:choose-device)
-
 ## Die zwei einfachsten Wege {#easy}
 
 *Du hast ein Funkgerät und einen Digipeater in Reichweite.*

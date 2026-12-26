@@ -1,8 +1,6 @@
 To Paxon a *device* is the way out: a sound card, a TNC or a connection over the network. Here you find out which one you
 need. Trying does no harm, you can remove every device again.
 
-![Which device fits? A decision tree](drawing:choose-device)
-
 ## The two easiest ways {#easy}
 
 *You have a radio and a digipeater within range.*
