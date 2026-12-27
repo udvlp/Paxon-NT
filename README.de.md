@@ -198,7 +198,8 @@ mit TLS.
 Das Handbuch liegt in `handbook/`: eine Markdown-Datei je Seite in den sieben Sprachen des
 Programms, `toc.json` mit Reihenfolge und Adressen und die Zeichnungen. Deutsch und Englisch entstehen
 zusammen, die übrigen sind aus der deutschen Seite übersetzt (`translated.txt`: aus welchem Stand). paxon.app zeigt es an; die Bilder der
-Fenster darin zeichnet das Programm selbst.
+Fenster darin zeichnet das Programm selbst. Die Regeln dafür stehen in
+[`handbook/README.md`](handbook/README.md) (englisch).
 
 Die Konsolenschrift `Paxon.fon`, die Bilder und die Icons liegen in `resources/` und werden von
 `crates/paxon/build.rs` in das Programm eingebaut.

@@ -196,7 +196,7 @@ with TLS.
 The manual is in `handbook/`: a Markdown file per page in the seven languages of the program,
 `toc.json` with their order and addresses, and the drawings. German and English are written together,
 the others translated from the German page (`translated.txt`: from which state). paxon.app shows it; its pictures of windows are drawn by the
-program itself.
+program itself. The rules for writing it are in [`handbook/README.md`](handbook/README.md).
 
 The console font `Paxon.fon`, the images and the icons are in `resources/` and built into the
 program by `crates/paxon/build.rs`.
