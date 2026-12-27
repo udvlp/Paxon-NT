@@ -767,10 +767,51 @@ fn a_station_is_looked_for() {
     net.station(0, 3, "DL2BBB");
     net.call(caller, "DB0AAA", "");
     let a = net.line(caller, "f dl2bbb", 5000);
+    assert!(a.contains("searching on ports 2 3...\n"), "{a}");
     assert!(a.contains("*** DL2BBB found on port 3\n\n=>"), "{a}");
     let a = net.line(caller, "f dl3ccc", 60_000);
-    assert!(a.contains("*** DL3CCC not found"), "{a}");
+    assert!(a.contains("*** DL3CCC not found\n"), "{a}");
     assert!(net.nodes[0].finds.is_empty());
+    // away by now
+    net.at.retain(|s| s.2 == caller);
+    let a = net.line(caller, "f dl2bbb", 60_000);
+    assert!(a.contains("*** DL2BBB not found, last heard on port 3, 24.12. 14:05\n"), "{a}");
+}
+
+/// Those at the node, in the convers and among the destinations are found without a call by
+/// radio.
+#[test]
+fn a_station_the_node_knows_is_not_looked_for() {
+    let mut net = row(&ROW[..3], |i, c| {
+        if i == 0 {
+            c.links.push(LinkConfig::parse("1 DB0ZZZ >").unwrap());
+            c.links.push(LinkConfig::parse("1 DB0YYY").unwrap());
+        }
+    });
+    let caller = net.station(0, 3, "DL1AAA");
+    let other = net.station(0, 3, "DL2BBB-7");
+    net.run(30 * 60_000);
+    net.call(caller, "DB0AAA", "");
+    net.call(other, "DB0AAA", "");
+    for (find, answer) in [
+        ("dl2bbb", "DL2BBB-7 is connected on port 3"),
+        ("db0ccc", "DB0CCC is a destination, T="),
+        ("db0aaa", "DB0AAA is this node"),
+        ("db0yyy", "DB0YYY is a neighbour on port 1, not connected"),
+    ] {
+        let a = net.line(caller, &format!("f {find}"), 5000);
+        assert!(a.starts_with(&format!("*** {answer}")) && a.ends_with("\n=>"), "{a}");
+    }
+    // another SSID is another station
+    let a = net.line(caller, "f dl2bbb-3", 60_000);
+    assert!(a.starts_with("searching on ports 1 2 3..."), "{a}");
+
+    let mut net = netrom_row("NETROM");
+    let caller = net.station(0, 3, "DL1AAA");
+    net.run(60 * 60_000);
+    net.call(caller, "DB0AAA", "");
+    let a = net.line(caller, "f db0ddd", 5000);
+    assert!(a.starts_with("*** NODE4:DB0DDD is a node of NET/ROM\n"), "{a}");
 }
 
 #[test]

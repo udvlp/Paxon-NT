@@ -112,6 +112,9 @@ gebruiker aan de prompt.
 `FIND` roept op alle kanalen waarop gebruikers mogen verbinden. Regels onder **Zoekwegen voor FIND** vervangen deze standaard, bijvoorbeeld
 `1` voor poort 1 rechtstreeks en `1 DB0DIG` via een digipeater.
 
+De zoekweg `14 DB0ABC` loopt via een buurnode: die geeft de oproep door en vindt zo stations op zijn gebruikerstoegang. Bij FlexNet hoort de
+SSID van de gebruikerspoort erbij, bijvoorbeeld `14 DB0ABC-3`.
+
 ## Instellingen in het netwerk {#settings}
 
 | Instelling | Betekenis |

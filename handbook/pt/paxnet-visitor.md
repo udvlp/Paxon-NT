@@ -77,9 +77,11 @@ O caminho chega pouco depois da primeira linha, pois é completado pelos nodes d
 | `MHEARD` | últimas estações ouvidas, no máximo 25 |
 | `MHEARD 1 DL*` | só a porta 1, só os indicativos correspondentes |
 | `USERS` | ligações através do node |
-| `FIND DL2ABC` | chama a estação pelos caminhos de procura do node |
+| `FIND DL2ABC` | procura uma estação |
 
-O `FIND` chama durante 35 segundos, no máximo. A resposta indica a porta e o digipeater: `*** DL2ABC found on port 1`.
+O `FIND` procura primeiro nas ligações do node, no convers e nos destinos: `*** DL2ABC is connected on port 19`. Se a estação não estiver aí,
+o node chama-a pelos seus caminhos de procura durante 35 segundos, no máximo. A resposta indica a porta e o digipeater,
+`*** DL2ABC found on port 1`, ou quando a estação foi ouvida pela última vez.
 
 ## Restantes comandos {#others}
 

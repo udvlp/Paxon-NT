@@ -114,6 +114,9 @@ corriente.
 `FIND` llama en todos los canales en los que pueden conectar usuarios. Las entradas de **Caminos de búsqueda para FIND** sustituyen este
 valor por defecto, por ejemplo `1` para el puerto 1 en directo y `1 DB0DIG` a través de un digipeater.
 
+El camino de búsqueda `14 DB0ABC` pasa por un nodo vecino: este transmite la llamada y encuentra así estaciones en su acceso de usuarios. Con
+FlexNet hay que añadir el SSID del puerto de usuarios, por ejemplo `14 DB0ABC-3`.
+
 ## Ajustes de red {#settings}
 
 | Ajuste | Significado |

@@ -78,9 +78,11 @@ Le chemin arrive peu après la première ligne, car les nœuds en cours de route
 | `MHEARD` | dernières stations entendues, 25 au plus |
 | `MHEARD 1 DL*` | seulement le port 1 et les indicatifs correspondants |
 | `USERS` | connexions passant par le nœud |
-| `FIND DL2ABC` | appelle la station sur les chemins de recherche du nœud |
+| `FIND DL2ABC` | cherche une station |
 
-`FIND` appelle pendant 35 secondes au plus. La réponse indique le port et les digipeaters : `*** DL2ABC found on port 1`.
+`FIND` regarde d’abord parmi les connexions du nœud, dans le convers et parmi les destinations : `*** DL2ABC is connected on port 19`.
+Si la station n’y est pas, le nœud l’appelle sur ses chemins de recherche pendant 35 secondes au plus. La réponse indique le port et les
+digipeaters, `*** DL2ABC found on port 1`, ou quand la station a été entendue pour la dernière fois.
 
 ## Autres commandes {#others}
 

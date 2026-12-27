@@ -77,9 +77,11 @@ Der Weg trifft kurz nach der ersten Zeile ein, da ihn die Knoten unterwegs ergä
 | `MHEARD` | zuletzt gehörte Stationen, höchstens 25 |
 | `MHEARD 1 DL*` | nur Port 1, nur passende Rufzeichen |
 | `USERS` | Verbindungen über den Knoten |
-| `FIND DL2ABC` | ruft die Station auf den Suchwegen des Knotens |
+| `FIND DL2ABC` | sucht eine Station |
 
-`FIND` ruft bis zu 35 Sekunden lang. Die Antwort nennt Port und Digipeater: `*** DL2ABC found on port 1`.
+`FIND` sieht zuerst bei den Verbindungen des Knotens, im Convers und bei den Zielen nach: `*** DL2ABC is connected on port 19`. Ist die
+Station dort nicht zu finden, ruft der Knoten sie bis zu 35 Sekunden lang auf seinen Suchwegen. Die Antwort nennt Port und Digipeater,
+`*** DL2ABC found on port 1`, oder wann die Station zuletzt gehört wurde.
 
 ## Übrige Befehle {#others}
 

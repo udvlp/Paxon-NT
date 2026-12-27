@@ -115,6 +115,9 @@ Benutzer am Prompt.
 `FIND` ruft auf allen Kanälen, auf denen Benutzer verbinden dürfen. Einträge unter **Suchwege für FIND** ersetzen diese Vorgabe, zum
 Beispiel `1` für Port 1 direkt und `1 DB0DIG` über einen Digipeater.
 
+Über einen Nachbarknoten führt der Suchweg `14 DB0ABC`: Er gibt den Ruf weiter und findet so Stationen an seinem Einstieg. Bei FlexNet
+gehört die SSID des Benutzerports dazu, zum Beispiel `14 DB0ABC-3`.
+
 ## Einstellungen im Netz {#settings}
 
 | Einstellung | Bedeutung |

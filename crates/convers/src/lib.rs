@@ -359,6 +359,12 @@ impl Convers {
         }
     }
 
+    /// The server a user of the call `call` (without SSID) is at.
+    pub fn host_of(&self, call: &str) -> Option<&str> {
+        let is = |u: &&User| u.name.split('-').next().is_some_and(|n| same(n, call));
+        self.users.values().find(is).map(|u| u.host.as_str())
+    }
+
     /// Whether a server of this name is there, this one or behind a link.
     pub fn knows_host(&self, host: &str) -> bool {
         host.eq_ignore_ascii_case(&self.host) || self.hosts.contains_key(&host.to_ascii_lowercase())

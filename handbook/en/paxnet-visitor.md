@@ -77,9 +77,11 @@ The route arrives shortly after the first line, as the nodes on the way complete
 | `MHEARD` | stations heard last, 25 at most |
 | `MHEARD 1 DL*` | port 1 only, matching callsigns only |
 | `USERS` | connections over the node |
-| `FIND DL2ABC` | calls the station on the search ways of the node |
+| `FIND DL2ABC` | looks for a station |
 
-`FIND` calls for up to 35 seconds. The answer names port and digipeater: `*** DL2ABC found on port 1`.
+`FIND` first looks among the connections of the node, in the convers and among the destinations: `*** DL2ABC is connected on port 19`. If the
+station is not there, the node calls it on its search ways for up to 35 seconds. The answer names port and digipeater,
+`*** DL2ABC found on port 1`, or when the station was last heard.
 
 ## Other commands {#others}
 

@@ -1,10 +1,11 @@
-//! FIND: looks for a station nobody knows a way to. The node sends it a UI frame that asks for
-//! an answer (P) on the ways of the settings; whatever is heard of the station then, normally
-//! its DM, tells where it is.
+//! FIND: looks for a station, in the order of FlexNet: among those at the node, among the
+//! destinations, and last by radio. The node sends it a UI frame that asks for an answer (P) on
+//! the ways of the settings; whatever is heard of the station then, normally its DM, tells where
+//! it is.
 
 use ax25::{Callsign, Digi, Frame, PID_TEXT, Unnumbered};
 
-use crate::{Action, Clock, LinkId, Node, Port, Way};
+use crate::{Action, Clock, LinkId, LinkOption, Node, Port, Role, Way};
 
 /// The frame is repeated after so long, and given up after so long.
 const AGAIN: u64 = 10_000;
@@ -28,13 +29,78 @@ impl Node {
         let Some(call) = args.first().and_then(|a| Callsign::parse(a)) else {
             return self.say(link, "*** FIND call\r");
         };
+        if let Some(place) = self.place_of(link, call) {
+            return self.say(link, &format!("*** {place}\r"));
+        }
         let busy = self.finds.len() >= MAX_FINDS || self.finds.iter().any(|f| f.link == link);
         if busy {
             return self.say(link, "*** busy\r");
         }
-        self.say(link, "searching...\r");
+        let mut ports: Vec<u32> =
+            self.ways().iter().filter_map(|w| Some(self.config.port(w.0)?.number)).collect();
+        ports.sort_unstable();
+        ports.dedup();
+        let numbers: Vec<String> = ports.iter().map(u32::to_string).collect();
+        match &numbers[..] {
+            [] => return self.say(link, &format!("*** {}\r", self.not_found(call))),
+            [one] => self.say(link, &format!("searching on port {one}...\r")),
+            _ => self.say(link, &format!("searching on ports {}...\r", numbers.join(" "))),
+        }
         self.finds.push(Find { link, call, next: now.ms, until: now.ms + GIVE_UP });
         self.run_finds(now.ms);
+    }
+
+    /// Where the station is, if the node knows without asking for it. As everywhere at the
+    /// prompt a call without SSID stands for all of them.
+    fn place_of(&self, link: LinkId, call: Callsign) -> Option<String> {
+        let all = self.is_sysop(link);
+        if self.config.calls.contains(&call) {
+            return Some(format!("{call} is this node"));
+        }
+        if self.config.own.contains(&call) {
+            return Some(format!("{call} is the station of this node"));
+        }
+        let same = |c: Callsign| c.call() == call.call() && (call.ssid() == 0 || c == call);
+        let here = |l: &&crate::Link| {
+            let station = l.role.is_incoming() || matches!(l.role, Role::Far);
+            station && l.up && same(l.peer)
+        };
+        if let Some(l) = self.links.values().find(here) {
+            return Some(match l.port {
+                Port::NETROM => format!("{} is connected over NET/ROM", l.peer),
+                p => format!("{} is connected on port {}", l.peer, self.port_label(p)),
+            });
+        }
+        if let Some(host) = self.convers_host_of(call.call()) {
+            return Some(format!("{} is in the convers at {host}", call.call()));
+        }
+        let shown = |d: &crate::flexnet::Destination| {
+            let range = (d.call.ssid()..=d.high).contains(&call.ssid());
+            d.call.call() == call.call() && (range || call.ssid() == 0) && (all || !d.hidden)
+        };
+        if let Some(d) = self.flexnet.destinations().find(shown) {
+            let range = (d.call.ssid()..=d.high).contains(&call.ssid());
+            let is = if range { call } else { d.call };
+            return Some(format!("{is} is a destination, T={}", d.cost));
+        }
+        if let Some(n) =
+            self.netrom.nodes().find(|n| same(n.call) && (all || !n.alias.starts_with('#')))
+        {
+            return Some(format!("{} is a node of NET/ROM", crate::commands::node_name(&n)));
+        }
+        let neighbour =
+            |l: &&crate::LinkConfig| same(l.call) && (all || l.option != LinkOption::Secret);
+        let l = self.config.links.iter().find(neighbour)?;
+        Some(format!("{} is a neighbour on port {}, not connected", l.call, l.port))
+    }
+
+    fn not_found(&self, call: Callsign) -> String {
+        let same = |c: Callsign| c.call() == call.call() && (call.ssid() == 0 || c == call);
+        let last = self.heard.iter().find(|h| same(h.call)).map(|h| {
+            let time = h.last.wall.strftime("%d.%m. %H:%M");
+            format!(", last heard on port {}, {time}", self.port_label(h.port))
+        });
+        format!("{call} not found{}", last.unwrap_or_default())
     }
 
     /// The ways of the settings; without any every port with users.
@@ -75,7 +141,7 @@ impl Node {
         }
         self.finds = open;
         for f in over {
-            self.later(f.link, &format!("*** {} not found", f.call));
+            self.later(f.link, &format!("*** {}", self.not_found(f.call)));
         }
         self.finds.iter().map(|f| f.next.min(f.until)).min()
     }

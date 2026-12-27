@@ -112,6 +112,9 @@ at the prompt.
 `FIND` calls on all channels on which users may connect. Entries under **Search ways for FIND** replace this default, for example `1` for
 port 1 directly and `1 DB0DIG` through a digipeater.
 
+The search way `14 DB0ABC` leads through a neighbouring node: it passes the call on and so finds stations at its user access. With FlexNet the
+SSID of the user port belongs to it, for example `14 DB0ABC-3`.
+
 ## Network settings {#settings}
 
 | Setting | Meaning |

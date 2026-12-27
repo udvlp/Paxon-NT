@@ -114,6 +114,9 @@ ordinaire à l’invite.
 `FIND` appelle sur tous les canaux ouverts aux utilisateurs. Des entrées sous **Chemins de recherche pour FIND** remplacent ce réglage par
 défaut, par exemple `1` pour le port 1 en direct et `1 DB0DIG` via un digipeater.
 
+Le chemin de recherche `14 DB0ABC` passe par un nœud voisin : il transmet l’appel et trouve ainsi des stations à son accès utilisateur.
+Avec FlexNet, il faut y ajouter le SSID du port des utilisateurs, par exemple `14 DB0ABC-3`.
+
 ## Paramètres du réseau {#settings}
 
 | Réglage | Signification |

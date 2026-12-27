@@ -77,9 +77,11 @@ De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvulle
 | `MHEARD` | laatst gehoorde stations, hoogstens 25 |
 | `MHEARD 1 DL*` | alleen poort 1, alleen passende roepnamen |
 | `USERS` | verbindingen via de node |
-| `FIND DL2ABC` | roept het station via de zoekwegen van de node |
+| `FIND DL2ABC` | zoekt een station |
 
-`FIND` roept hoogstens 35 seconden lang. Het antwoord noemt poort en digipeaters: `*** DL2ABC found on port 1`.
+`FIND` kijkt eerst bij de verbindingen van de node, in de convers en bij de bestemmingen: `*** DL2ABC is connected on port 19`. Is het station
+daar niet te vinden, dan roept de node het hoogstens 35 seconden lang via zijn zoekwegen. Het antwoord noemt poort en digipeaters,
+`*** DL2ABC found on port 1`, of wanneer het station het laatst is gehoord.
 
 ## Overige commando’s {#others}
 

@@ -419,6 +419,11 @@ impl Node {
     }
 
     /// The channel of a visitor who is in the convers.
+    /// The convers server a station is at, by its call without SSID.
+    pub(crate) fn convers_host_of(&self, call: &str) -> Option<&str> {
+        self.chat.convers.host_of(call)
+    }
+
     pub(crate) fn convers_channel(&self, link: LinkId) -> Option<i32> {
         self.chat.convers.channel_of(link.0)
     }

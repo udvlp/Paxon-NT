@@ -77,9 +77,11 @@ La ruta llega poco después de la primera línea, porque la completan los nodos 
 | `MHEARD` | últimas estaciones escuchadas, 25 como máximo |
 | `MHEARD 1 DL*` | solo el puerto 1, solo los indicativos que coinciden |
 | `USERS` | conexiones a través del nodo |
-| `FIND DL2ABC` | llama a la estación por los caminos de búsqueda del nodo |
+| `FIND DL2ABC` | busca una estación |
 
-`FIND` llama durante 35 segundos como máximo. La respuesta indica el puerto y el digipeater: `*** DL2ABC found on port 1`.
+`FIND` mira primero entre las conexiones del nodo, en el convers y entre los destinos: `*** DL2ABC is connected on port 19`. Si la estación no
+está ahí, el nodo la llama por sus caminos de búsqueda durante 35 segundos como máximo. La respuesta indica el puerto y el digipeater,
+`*** DL2ABC found on port 1`, o cuándo se escuchó la estación por última vez.
 
 ## Otros comandos {#others}
 

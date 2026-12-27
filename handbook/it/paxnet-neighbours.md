@@ -115,6 +115,9 @@ utente.
 `FIND` chiama su tutti i canali su cui gli utenti possono connettersi. Le voci in **Vie di ricerca per FIND** sostituiscono questo valore
 predefinito, per esempio `1` per la porta 1 diretta e `1 DB0DIG` tramite un digipeater.
 
+La via di ricerca `14 DB0ABC` passa per un nodo vicino: questo inoltra la chiamata e trova così stazioni al suo accesso utenti. Con FlexNet
+va aggiunto l’SSID della porta degli utenti, per esempio `14 DB0ABC-3`.
+
 ## Impostazioni di rete {#settings}
 
 | Impostazione | Significato |
