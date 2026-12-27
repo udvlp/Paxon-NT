@@ -121,6 +121,33 @@ pub fn stamp(line: &mut MonitorLine, at: jiff::civil::DateTime) {
     };
 }
 
+/// The frame as the prompt of the node shows it to its sysop, on the port with the number
+/// `number`: "[14: DG1FAZ > DB0ABC I21^]", then its content, lines ending with CR. The words are
+/// English like all texts of the node; APRS therefore stays as it was sent. The lines of the
+/// content are indented: at the start of a line the program of the sysop would take it for a
+/// remote command or for the begin of a transfer.
+pub(crate) fn plain(frame: &Frame, sent: bool, number: u32) -> Vec<u8> {
+    let flags = m::STATUS | m::INFORMATION | m::INFORMATION_CONTENT | m::UNPROTO;
+    // (only APRS has words)
+    let Some(mut line) = format(frame, sent, 0, flags, &|_| String::new()) else {
+        return Vec::new();
+    };
+    if frame.kind() == FrameKind::UI && frame.pid == PID_TEXT {
+        line.text.clone_from(&frame.info);
+    }
+    let mut out = match line.header.strip_prefix('[') {
+        Some(rest) => format!("[{number}: {rest}\r"),
+        None => format!("{number}: {}\r", line.header),
+    }
+    .into_bytes();
+    for l in line.text.split(|b| matches!(b, b'\r' | b'\n')).filter(|l| !l.is_empty()) {
+        out.extend(b"  ");
+        out.extend(l.iter().map(|&b| if b < 0x20 || b == 0x7F { b'.' } else { b }));
+        out.push(b'\r');
+    }
+    out
+}
+
 /// The monitor line of a frame a link port (hostmode TNC, FlexNet) reports.
 pub fn format_link(
     frame: &MonitorFrame,

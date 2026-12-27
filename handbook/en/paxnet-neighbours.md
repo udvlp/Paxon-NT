@@ -113,7 +113,8 @@ at the prompt.
 port 1 directly and `1 DB0DIG` through a digipeater.
 
 The search way `14 DB0ABC` leads through a neighbouring node: it passes the call on and so finds stations at its user access. With FlexNet the
-SSID of the user port belongs to it, for example `14 DB0ABC-3`.
+SSID of the user port belongs to it, for example `14 DB0ABC-3`. Each user access is a search way of its own; the answer names the one the
+station is at.
 
 PaxNet itself passes on the search of another node for a station it does not know, on all ports for users.
 

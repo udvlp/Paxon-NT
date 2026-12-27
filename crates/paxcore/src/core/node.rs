@@ -24,6 +24,7 @@ use super::{Core, Layer, PortEntry, RX_LIMIT};
 use crate::api::{DisconnectReason, LinkHandle, SavedLink};
 use crate::ids::PortId;
 use crate::link::{DiscLevel, LayerEvent, Monitored, NodeLayer, NodeSide, Refusal, own_calls};
+use crate::monitor;
 use crate::port::{DeviceStatus, PortInfo};
 use crate::say::Say;
 use crate::text;
@@ -692,6 +693,14 @@ impl Core {
                 let own = port == node::Port::PROGRAM;
                 let since = since.saturating_sub(self.node.as_ref().map_or(0, |h| h.offset));
                 self.node_change(&Sysop { link, own, peer, since }, change);
+            }
+            Action::Trace { link, number, frame, sent } => {
+                if let Some(h) = &mut self.node {
+                    h.input(
+                        now,
+                        Input::Traced { link, text: monitor::plain(&frame, sent, number) },
+                    );
+                }
             }
             Action::SendFrame { port, frame } => {
                 if let Some(p) = self.node_port(PortId(port.0)) {
@@ -1485,8 +1494,12 @@ mod tests {
 
     /// What `core` receives in the next minutes.
     fn taken(line: &Line, core: &TestCore) -> String {
+        taken_for(line, core, 300)
+    }
+
+    fn taken_for(line: &Line, core: &TestCore, seconds: u32) -> String {
         let mut got = String::new();
-        for _ in 0..300 {
+        for _ in 0..seconds {
             line.net.advance(SEC);
             got += &received(&core.take_events());
         }
@@ -1860,11 +1873,17 @@ mod tests {
         line.connect(call);
         line.net.advance(SEC * 5);
         assert!(received(&line.caller.take_events()).contains("=>"), "{call}");
-        let q = typed(line, &line.caller, "sysop\n");
+        answer_login(line, call);
+    }
+
+    /// The caller, at the prompt of `call`, logs in as the sysop.
+    fn answer_login(line: &Line, call: &str) {
+        let q = typed(line, &line.caller, "sysop\n") + &taken_for(line, &line.caller, 5);
         let places = q.lines().find_map(|l| l.strip_prefix(&format!("{call}>")[..])).unwrap();
         let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
         let answer: String = places.split_whitespace().map(char).collect();
-        assert!(typed(line, &line.caller, &format!("{answer}\n")).contains("*** ok"));
+        let a = typed(line, &line.caller, &format!("{answer}\n"));
+        assert!((a + &taken_for(line, &line.caller, 5)).contains("*** ok"));
     }
 
     fn leave(line: &Line) {
@@ -1880,6 +1899,67 @@ mod tests {
         add_node(&line.node, NodeSettings { sysop_password, ..settings("DB0NOD") });
         line.net.settle();
         (line, changes)
+    }
+
+    /// MONITOR over the air shows what others send, but nothing of what brings it: over AX.25,
+    /// over FlexNet and over a circuit of NET/ROM it would never end otherwise.
+    #[test]
+    fn the_monitor_does_not_feed_itself() {
+        for nets in ["none", "", "NETROM", "INP3"] {
+            let line = Line::new();
+            let far = nets != "none";
+            let node = |name: &str, other: &str, port: u32| NodeSettings {
+                sysop_password: PASSWORD.into(),
+                links: if far { vec![format!("{port} {other} {nets}")] } else { Vec::new() },
+                alias: if nets.len() > 3 { name[3..].into() } else { String::new() },
+                nodes_minutes: 5,
+                ..settings(name)
+            };
+            add_node(&line.node, node("DB0NOD", "DB0ZZZ", 2));
+            // (his node, and a port besides the one he comes over)
+            let at = if far { &line.dest } else { &line.node };
+            if far {
+                add_node(&line.dest, node("DB0ZZZ", "DB0NOD", 1));
+            }
+            line.net.advance(SEC * 60 * 30);
+            line.caller.take_events();
+            line.connect("DB0NOD");
+            line.net.advance(SEC * 5);
+            if far {
+                let a =
+                    typed(&line, &line.caller, "c db0zzz\n") + &taken_for(&line, &line.caller, 20);
+                assert!(a.contains("*** connected to DB0ZZZ"), "{nets}: {a}");
+            }
+            line.caller.take_events();
+            answer_login(&line, if far { "DB0ZZZ" } else { "DB0NOD" });
+            let a = typed(&line, &line.caller, "mon\n");
+            assert!(a.contains("*** monitoring"), "{nets}: {a}");
+            // NODES and the like of an hour, no more
+            let a = taken_for(&line, &line.caller, 3600);
+            let lines = a.lines().filter(|l| l.starts_with('[')).count();
+            assert!(lines < 200, "{nets}: {lines} lines, {}", &a[..a.len().min(2000)]);
+            assert!(!a.contains("DG1FAZ") && !a.contains("lost"), "{nets}: {a}");
+            // what others send is there, a line like a remote command indented
+            let ui = Frame {
+                src: call("DL9XYZ"),
+                dest: call("QST"),
+                control: Control::U(Unnumbered::Ui),
+                v2: true,
+                cmd: true,
+                pid: PID_TEXT,
+                info: b"//q\rHallo\x07".to_vec(),
+                ..Frame::default()
+            };
+            let (from, port) = if far { (&line.node, 2) } else { (&line.dest, 1) };
+            from.with_core(|c| c.node_port(PortId(port)).unwrap().send_frame(ui.encode()));
+            let a = taken_for(&line, &line.caller, 30);
+            let number = if far { 1 } else { 2 };
+            let shown = format!("[{number}: DL9XYZ > QST UI^]\n  //q\n  Hallo.\n");
+            assert!(a.contains(&shown), "{nets}: {a}");
+            let a = typed(&line, &line.caller, "\n") + &taken_for(&line, &line.caller, 20);
+            assert!(a.ends_with("\n=>"), "{nets}: {a}");
+            at.with_core(|c| assert!(c.node.is_some()));
+        }
     }
 
     fn now(line: &Line) -> NodeSettings {

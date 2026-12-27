@@ -80,8 +80,15 @@ Il percorso arriva poco dopo la prima riga, perché lo completano i nodi lungo l
 | `FIND DL2ABC` | cerca una stazione |
 
 `FIND` guarda prima tra le connessioni del nodo, nel convers e tra le destinazioni: `*** DL2ABC is connected on port 19`. Se la stazione non è
-lì, il nodo la chiama sulle sue vie di ricerca per un massimo di 35 secondi. La risposta indica porta e digipeater,
-`*** DL2ABC found on port 1`, oppure quando la stazione è stata ascoltata l’ultima volta.
+lì, il nodo la chiama sulle sue vie di ricerca per un massimo di 35 secondi. La risposta indica la porta e
+il digipeater a cui si trova la stazione, `*** DL2ABC found on port 1 via DB0ABC`, oppure quando è stata ascoltata l’ultima volta. Una riga vuota
+termina la ricerca.
+
+::: since 4.0.4060
+| Comando | Output |
+|---|---|
+| `SETSEARCH` | vie di ricerca di `FIND`; il sysop le modifica con `WRITE S` |
+:::
 
 ## Altri comandi {#others}
 

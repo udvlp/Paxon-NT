@@ -3,6 +3,7 @@
 use ax25::{Callsign, Reason};
 
 use crate::commands::Command;
+use crate::monitor::Monitor;
 use crate::remote::Writing;
 use crate::sysop::Places;
 use crate::{Clock, Link, LinkId, Node, Port, QUEUE, Role};
@@ -33,6 +34,9 @@ pub(crate) struct Session {
     pub waits: bool,
     /// The lines go to the convers.
     pub convers: bool,
+    /// The frames the sysop reads until the next line.
+    #[serde(skip)]
+    pub monitor: Option<Box<Monitor>>,
 }
 
 impl Session {
@@ -46,6 +50,7 @@ impl Session {
             writing: None,
             waits: false,
             convers: false,
+            monitor: None,
         }
     }
 }
@@ -148,7 +153,10 @@ impl Node {
             return self.relayed(now, link, &line);
         }
         let session = self.links.get_mut(&link).and_then(Link::session);
-        let (asked, writing) = session.map_or((None, None), |s| (s.asked.take(), s.writing.take()));
+        // (any line ends the monitor, a command is carried out besides)
+        let (asked, writing, read) = session.map_or((None, None, false), |s| {
+            (s.asked.take(), s.writing.take(), s.monitor.take().is_some())
+        });
         if let Some(w) = writing {
             return self.text_line(link, w, line);
         }
@@ -159,6 +167,9 @@ impl Node {
         let line = String::from_utf8_lossy(line);
         let line = line.trim();
         if line.is_empty() {
+            if !read {
+                self.end_find(link);
+            }
             return self.prompt(link);
         }
         let mut words = line.split_whitespace();
@@ -189,6 +200,11 @@ impl Node {
                 match channel.map(i32::from).filter(|c| *c < 32_768) {
                     Some(c) => return self.enter_convers(now, link, c),
                     None => self.say(link, "*** CONVERS [channel 0-32767]\r"),
+                }
+            }
+            Some(Command::Monitor) if self.is_sysop(link) => {
+                if self.begin_monitor(link, &args) {
+                    return;
                 }
             }
             Some(c) if Node::is_for_sysop(c, &args) => {
@@ -304,7 +320,7 @@ impl Node {
         for (&id, l) in &self.links {
             // (not the program's operator)
             let Role::Session(s) = &l.role else { continue };
-            if l.port == Port::PROGRAM || s.convers || l.ending || l.ended {
+            if l.port == Port::PROGRAM || s.convers || s.monitor.is_some() || l.ending || l.ended {
                 continue;
             }
             let until = s.active + limit;

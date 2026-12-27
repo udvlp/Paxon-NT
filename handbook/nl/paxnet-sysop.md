@@ -60,6 +60,16 @@ alleen voor PaxNet.
 
 Na `P T` start de poort na 20 seconden opnieuw; zijn verbindingen eindigen daarbij.
 
+::: since 4.0.4060
+| Commando | Werking |
+|---|---|
+| `MONITOR` | toont de frames van alle poorten tot een lege regel |
+| `MONITOR 1 DL*` | alleen poort 1 en alleen roepnamen die bij het patroon passen; meer poorten kan ook |
+
+`TRACE` doet hetzelfde. De node toont de frames van je eigen verbinding niet, omdat elke regel nieuwe frames zou veroorzaken. Via NET/ROM zie je
+de links tussen NET/ROM-nodes niet. Houdt de link het niet bij, dan vervallen er regels: `*** 12 frames lost`.
+:::
+
 ## Teksten en lijsten {#texts}
 
 | Aanduiding | Inhoud |

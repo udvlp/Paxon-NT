@@ -12,7 +12,13 @@ const AGAIN: u64 = 10_000;
 const GIVE_UP: u64 = 35_000;
 /// Stations looked for at a time.
 const MAX_FINDS: usize = 20;
-const TEXT: &[u8] = b"PaxNet-Search";
+/// The text of the frame. With that of FlexNet a node of FlexNet takes the port of the SSID it is
+/// named with, so that the answer tells where the station is; with another it takes the port it
+/// has heard the station on, whatever the SSID.
+const EXACT: &[u8] = b"FlexNet-Search";
+const ANYWHERE: &[u8] = b"PaxNet-Search";
+/// So many frames go out with the first text before the others get the second.
+const EXACT_TRIES: u32 = 2;
 /// The same search of another node is passed on once in this time, whatever ways it comes.
 const PASS_ON: u64 = 5_000;
 
@@ -23,6 +29,9 @@ pub(crate) struct Find {
     call: Callsign,
     next: u64,
     until: u64,
+    /// Frames sent.
+    #[serde(default)]
+    tries: u32,
 }
 
 impl Node {
@@ -48,8 +57,16 @@ impl Node {
             [one] => self.say(link, &format!("searching on port {one}...\r")),
             _ => self.say(link, &format!("searching on ports {}...\r", numbers.join(" "))),
         }
-        self.finds.push(Find { link, call, next: now.ms, until: now.ms + GIVE_UP });
+        self.finds.push(Find { link, call, next: now.ms, until: now.ms + GIVE_UP, tries: 0 });
         self.run_finds(now.ms);
+    }
+
+    /// An empty line: whoever looks for a station gives up, as during a connect.
+    pub(crate) fn end_find(&mut self, link: LinkId) {
+        if let Some(i) = self.finds.iter().position(|f| f.link == link) {
+            let call = self.finds.remove(i).call;
+            self.say(link, &format!("*** search for {call} ended\r"));
+        }
     }
 
     /// Where the station is, if the node knows without asking for it. As everywhere at the
@@ -115,6 +132,16 @@ impl Node {
         self.config.search.iter().filter_map(port).collect()
     }
 
+    /// SETSEARCH: the ways, for everybody. The sysop changes them with WRITE S.
+    pub(crate) fn search_text(&self) -> String {
+        if !self.config.search.is_empty() {
+            return self.config.search.iter().map(|w| format!("{w}\r")).collect();
+        }
+        let open = self.config.ports.iter().filter(|p| p.users);
+        let open: Vec<String> = open.map(|p| p.number.to_string()).collect();
+        format!("*** ports with users: {}\r", open.join(" "))
+    }
+
     /// Sends what is due, and gives up what has taken too long; the time of the next.
     pub(crate) fn run_finds(&mut self, now: u64) -> Option<u64> {
         let gone = |f: &Find| !self.links.contains_key(&f.link);
@@ -123,6 +150,8 @@ impl Node {
         let ways = if open.is_empty() { Vec::new() } else { self.ways() };
         for f in open.iter_mut().filter(|f| f.next <= now) {
             f.next = now + AGAIN;
+            f.tries += 1;
+            let text = if f.tries > EXACT_TRIES { ANYWHERE } else { EXACT };
             let Some(src) = self.config.call() else { continue };
             for (port, via) in &ways {
                 let digi = |&call: &Callsign| Digi { call, repeated: false };
@@ -135,7 +164,7 @@ impl Node {
                     cmd: true,
                     pf: true,
                     pid: PID_TEXT,
-                    info: TEXT.to_vec(),
+                    info: text.to_vec(),
                     ..Frame::default()
                 };
                 self.actions.push(Action::SendFrame { port: *port, frame: frame.encode() });
@@ -180,7 +209,8 @@ impl Node {
         if !self.finds.iter().any(hit) {
             return;
         }
-        let via = f.via.iter().rfind(|d| d.repeated).map(|d| format!(" via {}", d.call));
+        // (the first digipeater is the one the station is at, as with FlexNet and (X)NET)
+        let via = f.via.first().filter(|d| d.repeated).map(|d| format!(" via {}", d.call));
         let number = self.port_label(port);
         let text = format!("*** {} found on port {number}{}", f.src, via.unwrap_or_default());
         let (hits, open): (Vec<Find>, Vec<Find>) = self.finds.iter().partition(|s| hit(s));

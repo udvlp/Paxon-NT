@@ -1,0 +1,159 @@
+//! MONITOR (or TRACE, as FlexNet calls it): the sysop at the prompt reads the frames of the
+//! ports. The node chooses them, the core words them ([`Action::Trace`], [`Input::Traced`]).
+//!
+//! What it shows goes out in frames itself. Those that carry it are never shown, or each line
+//! would bring about the next: see [`Monitor::carries`].
+//!
+//! [`Input::Traced`]: crate::Input::Traced
+
+use std::collections::{BTreeSet, VecDeque};
+
+use ax25::{Callsign, Frame, FrameKind};
+
+use crate::neighbours::PID_NETROM;
+use crate::session::Session;
+use crate::{Action, Link, LinkId, Node, Port, Role, config};
+
+/// Frames that wait for the link of the sysop at most; more are lost.
+const MOST_WAITING: usize = 20;
+/// I frames of the link the monitor fills in advance.
+const AHEAD: usize = 2;
+/// Links between nodes noted at most ([`Monitor::circuits`]).
+const MOST_CIRCUITS: usize = 200;
+
+/// What a sysop reads. Not kept across a restart.
+#[derive(Debug)]
+pub(crate) struct Monitor {
+    /// Empty: all.
+    ports: Vec<Port>,
+    /// Of the call at either end.
+    pattern: String,
+    waiting: VecDeque<Vec<u8>>,
+    lost: usize,
+    /// Links NET/ROM has been heard on, by the calls at their ends.
+    circuits: BTreeSet<(Callsign, Callsign)>,
+}
+
+/// The two ends of the link a frame belongs to, whatever its direction.
+fn ends(a: Callsign, b: Callsign) -> (Callsign, Callsign) {
+    (a.min(b), a.max(b))
+}
+
+impl Monitor {
+    fn wants(&self, port: Port, frame: &Frame) -> bool {
+        (self.ports.is_empty() || self.ports.contains(&port))
+            && [frame.src, frame.dest].iter().any(|c| config::call_matches(&self.pattern, c))
+    }
+
+    /// Whether the frame may belong to the connection of the sysop `peer`, who is on `port`.
+    ///
+    /// Over AX.25 and FlexNet every link on the way to him has his call at one end, with any
+    /// SSID; over NET/ROM it is a link between nodes, which has those of the nodes: all such
+    /// links stay out, as the way there and back may differ and other nodes' may be heard too.
+    /// UI frames never carry it, nor does any frame what the operator reads in the program.
+    fn carries(&mut self, port: Port, peer: Callsign, frame: &Frame) -> bool {
+        if port == Port::PROGRAM || frame.kind() == FrameKind::UI {
+            return false;
+        }
+        if [frame.src, frame.dest].iter().any(|c| c.call() == peer.call()) {
+            return true;
+        }
+        if port != Port::NETROM {
+            return false;
+        }
+        let link = ends(frame.src, frame.dest);
+        if frame.kind() == FrameKind::I && frame.pid == PID_NETROM {
+            if self.circuits.len() < MOST_CIRCUITS {
+                self.circuits.insert(link);
+            }
+            return true;
+        }
+        self.circuits.contains(&link)
+    }
+
+    /// The next line for the link; what was lost is told once all before it is out.
+    fn next(&mut self) -> Option<Vec<u8>> {
+        let line = self.waiting.pop_front();
+        line.or_else(|| match std::mem::take(&mut self.lost) {
+            0 => None,
+            n => Some(format!("*** {n} frames lost\r").into_bytes()),
+        })
+    }
+}
+
+impl Node {
+    /// `MONITOR [ports] [call]`. True: it runs, without a prompt.
+    pub(crate) fn begin_monitor(&mut self, link: LinkId, args: &[&str]) -> bool {
+        let mut ports = Vec::new();
+        let mut pattern = None;
+        for a in args {
+            match a.parse::<u32>() {
+                Ok(n) => match self.config.by_number(n) {
+                    Some(p) => ports.push(p.port),
+                    None => {
+                        self.say(link, "*** no such port\r");
+                        return false;
+                    }
+                },
+                Err(_) if pattern.is_none() => pattern = Some(a.to_ascii_uppercase()),
+                Err(_) => {
+                    self.say(link, "*** MONITOR [ports] [call]\r");
+                    return false;
+                }
+            }
+        }
+        // (their links are known before NET/ROM is heard on them)
+        let own = self.config.calls.iter();
+        let partners = self.trunks.iter().filter(|(_, t)| t.netrom);
+        let circuits = partners.flat_map(|(n, _)| own.clone().map(|c| ends(*c, n.call))).collect();
+        self.say(link, "*** monitoring, an empty line ends it\r");
+        let Some(s) = self.links.get_mut(&link).and_then(Link::session) else { return false };
+        s.monitor = Some(Box::new(Monitor {
+            ports,
+            pattern: pattern.unwrap_or_else(|| "*".into()),
+            waiting: VecDeque::new(),
+            lost: 0,
+            circuits,
+        }));
+        true
+    }
+
+    /// A frame received or sent on a port: for the sysops who read it.
+    pub(crate) fn trace(&mut self, port: Port, frame: &Frame, sent: bool) {
+        let Some(number) = self.config.port(port).map(|p| p.number) else { return };
+        for (&link, l) in &mut self.links {
+            let (on, peer) = (l.port, l.peer);
+            let Role::Session(Session { monitor: Some(m), .. }) = &mut l.role else { continue };
+            // (every frame: it learns the links between nodes from them)
+            if m.carries(on, peer, frame) || !m.wants(port, frame) {
+                continue;
+            }
+            // once some are lost the others wait until that has been told
+            if m.lost > 0 || m.waiting.len() >= MOST_WAITING {
+                m.lost += 1;
+                l.touched = true;
+                continue;
+            }
+            self.actions.push(Action::Trace { link, number, frame: frame.clone(), sent });
+        }
+    }
+
+    /// The words of the core for a frame.
+    pub(crate) fn traced(&mut self, link: LinkId, text: Vec<u8>) {
+        let Some(l) = self.links.get_mut(&link) else { return };
+        if let Some(m) = l.session().and_then(|s| s.monitor.as_mut()) {
+            m.waiting.push_back(text);
+            l.touched = true;
+        }
+    }
+
+    /// Puts as much as the link takes soon into its queue: the rest can still be dropped, and
+    /// the line that ends the monitor is read.
+    pub(crate) fn fill_from_monitor(&mut self, link: LinkId) {
+        loop {
+            let Some(l) = self.links.get_mut(&link).filter(|l| l.out.len() < AHEAD) else { return };
+            let Some(text) = l.session().and_then(|s| s.monitor.as_mut()?.next()) else { return };
+            self.send_text(link, &text);
+        }
+    }
+}

@@ -60,6 +60,16 @@ nodi, `p` riservato a PaxNet.
 
 Dopo `P T` la porta si riavvia trascorsi 20 secondi; le sue connessioni terminano.
 
+::: since 4.0.4060
+| Comando | Effetto |
+|---|---|
+| `MONITOR` | mostra i frame di tutte le porte fino a una riga vuota |
+| `MONITOR 1 DL*` | solo la porta 1 e i nominativi che corrispondono al modello; sono possibili anche più porte |
+
+`TRACE` fa lo stesso. Il nodo non mostra i frame della tua connessione, perché ogni riga ne provocherebbe di nuovi. Via NET/ROM non vedi i
+link tra nodi NET/ROM. Se il link non tiene il passo, alcune righe vengono omesse: `*** 12 frames lost`.
+:::
+
 ## Testi ed elenchi {#texts}
 
 | Sigla | Contenuto |

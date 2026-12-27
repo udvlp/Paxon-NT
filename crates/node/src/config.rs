@@ -426,6 +426,13 @@ impl Way {
     }
 }
 
+impl std::fmt::Display for Way {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.port)?;
+        self.via.iter().try_for_each(|c| write!(f, " {c}"))
+    }
+}
+
 /// A station that may not connect, or only so often: `[port:]pattern [connects]`. The pattern
 /// is a call without SSID with `*` (any characters) and `?` (one); without a number of
 /// connects the stations are turned away.
@@ -452,6 +459,14 @@ impl Rule {
         }
         let connects = words.next().map(|w| w.parse()).transpose().ok()?;
         words.next().is_none().then_some(Rule { port, pattern, connects })
+    }
+}
+
+/// Whether `call` is as `pattern` says. With an SSID in the pattern the whole call is meant.
+pub(crate) fn call_matches(pattern: &str, call: &Callsign) -> bool {
+    match pattern.contains('-') {
+        true => matches(pattern, &call.to_string()),
+        false => matches(pattern, call.call()),
     }
 }
 

@@ -668,6 +668,43 @@ fn an_idle_visitor_is_disconnected() {
     assert!(!b.node.links[&own].ending, "not the operator");
 }
 
+/// The answer names the digipeater the station is at. Two calls let FlexNet take the port of the
+/// SSID, the others the one it has heard the station on. Everybody sees the ways.
+#[test]
+fn the_digipeater_of_a_station_found() {
+    let ways = |lines: &[&str]| lines.iter().map(|l| Way::parse(l).unwrap()).collect();
+    let mut b = Bed::new(Config { search: ways(&["2 DB0XFR-7", "2 DB0XFR DB0ZZR"]), ..config() });
+    let v = b.visitor();
+    assert_eq!(b.line(v, "sets\r"), "2 DB0XFR-7\r2 DB0XFR DB0ZZR\r\r=>");
+    let texts = |a: &[Action]| -> Vec<String> {
+        let info = |a: &Action| match a {
+            Action::SendFrame { frame, .. } => Frame::decode(frame).map(|f| f.info),
+            _ => None,
+        };
+        a.iter().filter_map(info).map(|i| String::from_utf8(i).unwrap()).collect()
+    };
+    let mut sent = texts(&b.data(v, "f dl7qqq\r"));
+    for _ in 0..3 {
+        sent.extend(texts(&b.wait(10_000)));
+    }
+    let twice = |s: &str| vec![s.to_string(); 4];
+    assert_eq!(sent, [twice("FlexNet-Search"), twice("PaxNet-Search")].concat());
+    let dm = Frame {
+        src: call("DL7QQQ"),
+        dest: call("DB0NOD"),
+        via: via("DB0ZZR* DB0XFR*"),
+        control: Control::U(Unnumbered::Dm),
+        v2: true,
+        ..Frame::default()
+    };
+    let a = b.input(Input::Heard { port: NET, frame: dm });
+    assert_eq!(text(&a, v), "\r*** DL7QQQ found on port 2 via DB0ZZR\r\r=>");
+
+    let mut b = Bed::new(config());
+    let v = b.visitor();
+    assert_eq!(b.line(v, "setsearch\r"), "*** ports with users: 1 2\r\r=>");
+}
+
 /// The search of another node for a station that has not been heard goes out on the other ports
 /// with users, once whatever ways it comes; other frames go back where they came from.
 #[test]

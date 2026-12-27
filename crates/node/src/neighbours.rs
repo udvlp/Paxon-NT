@@ -191,7 +191,8 @@ impl Node {
             | Action::SendFrame { .. }
             | Action::Compression { .. }
             | Action::Login { .. }
-            | Action::Change { .. } => {}
+            | Action::Change { .. }
+            | Action::Trace { .. } => {}
         }
         true
     }

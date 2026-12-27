@@ -80,8 +80,14 @@ The route arrives shortly after the first line, as the nodes on the way complete
 | `FIND DL2ABC` | looks for a station |
 
 `FIND` first looks among the connections of the node, in the convers and among the destinations: `*** DL2ABC is connected on port 19`. If the
-station is not there, the node calls it on its search ways for up to 35 seconds. The answer names port and digipeater,
-`*** DL2ABC found on port 1`, or when the station was last heard.
+station is not there, the node calls it on its search ways for up to 35 seconds. The answer names the port and the
+digipeater the station is at, `*** DL2ABC found on port 1 via DB0ABC`, or when it was last heard. An empty line ends the search.
+
+::: since 4.0.4060
+| Command | Output |
+|---|---|
+| `SETSEARCH` | search ways of `FIND`; the sysop changes them with `WRITE S` |
+:::
 
 ## Other commands {#others}
 

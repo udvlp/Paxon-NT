@@ -113,7 +113,8 @@ gebruiker aan de prompt.
 `1` voor poort 1 rechtstreeks en `1 DB0DIG` via een digipeater.
 
 De zoekweg `14 DB0ABC` loopt via een buurnode: die geeft de oproep door en vindt zo stations op zijn gebruikerstoegang. Bij FlexNet hoort de
-SSID van de gebruikerspoort erbij, bijvoorbeeld `14 DB0ABC-3`.
+SSID van de gebruikerspoort erbij, bijvoorbeeld `14 DB0ABC-3`. Elke toegang is een eigen zoekweg; het antwoord noemt
+die waaraan het station zit.
 
 PaxNet zelf geeft de zoekoproep van een andere node naar een station dat het niet kent door op alle gebruikerspoorten.
 

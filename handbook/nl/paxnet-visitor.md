@@ -80,8 +80,15 @@ De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvulle
 | `FIND DL2ABC` | zoekt een station |
 
 `FIND` kijkt eerst bij de verbindingen van de node, in de convers en bij de bestemmingen: `*** DL2ABC is connected on port 19`. Is het station
-daar niet te vinden, dan roept de node het hoogstens 35 seconden lang via zijn zoekwegen. Het antwoord noemt poort en digipeaters,
-`*** DL2ABC found on port 1`, of wanneer het station het laatst is gehoord.
+daar niet te vinden, dan roept de node het hoogstens 35 seconden lang via zijn zoekwegen. Het antwoord noemt de poort en
+de digipeater waaraan het station zit, `*** DL2ABC found on port 1 via DB0ABC`, of wanneer het het laatst is gehoord. Een lege regel beëindigt
+het zoeken.
+
+::: since 4.0.4060
+| Commando | Uitvoer |
+|---|---|
+| `SETSEARCH` | zoekwegen van `FIND`; de sysop wijzigt ze met `WRITE S` |
+:::
 
 ## Overige commando’s {#others}
 

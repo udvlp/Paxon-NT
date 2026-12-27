@@ -33,7 +33,9 @@ pub(crate) enum Command {
     Kill,
     Reset,
     Mode,
+    Monitor,
     Set,
+    SetSearch,
     Read,
     Write,
     Keep,
@@ -47,6 +49,7 @@ impl Command {
             Command::Kill
                 | Command::Reset
                 | Command::Mode
+                | Command::Monitor
                 | Command::Set
                 | Command::Read
                 | Command::Write
@@ -57,7 +60,7 @@ impl Command {
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-const WORDS: [(&str, Command); 27] = [
+const WORDS: [(&str, Command); 30] = [
     ("MYCALL", Command::MyCall),
     ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
@@ -81,7 +84,11 @@ const WORDS: [(&str, Command); 27] = [
     ("KILL", Command::Kill),
     ("RESET", Command::Reset),
     ("MODE", Command::Mode),
+    ("MONITOR", Command::Monitor),
+    ("TRACE", Command::Monitor),
     ("SET", Command::Set),
+    // (FlexNet shows the ways of FIND with it: SETS, as SET is a command here)
+    ("SETSEARCH", Command::SetSearch),
     ("READ", Command::Read),
     ("WRITE", Command::Write),
     ("OK", Command::Keep),
@@ -106,6 +113,7 @@ NODES [*] [pattern]          nodes of NET/ROM\r\
 NODES node                   the way to one and back\r\
 LINKS                        links to other nodes\r\
 FIND call                    look for a station\r\
+SETSEARCH                    where FIND looks\r\
 MHEARD [port] [pattern]      stations heard\r\
 USERS                        who is connected\r\
 PARMS                        ports\r\
@@ -234,6 +242,7 @@ impl Node {
             Command::Version => format!("{}\r", self.name_line()),
             Command::Heard => self.heard_text(args),
             Command::Beacons => self.beacons_text(),
+            Command::SetSearch => self.search_text(),
             Command::Stat => self.stat_text(now),
             Command::Parms => self.parms_text(),
             Command::Users => self.users_text(now, self.is_sysop(link)),
@@ -460,12 +469,7 @@ impl Node {
                 Err(_) => pattern = a.to_ascii_uppercase(),
             }
         }
-        // with an SSID in the pattern the whole call is meant
-        let whole = pattern.contains('-');
-        let fits = |c: &ax25::Callsign| match whole {
-            true => config::matches(&pattern, &c.to_string()),
-            false => config::matches(&pattern, c.call()),
-        };
+        let fits = |c: &ax25::Callsign| config::call_matches(&pattern, c);
         let mut s = String::from("Port Call      Via       Last heard     Frames   Bytes\r");
         let all = self.heard.iter().filter(|h| port.is_none_or(|p| h.port == p) && fits(&h.call));
         for h in all.take(HEARD_LINES) {

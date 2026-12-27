@@ -32,6 +32,7 @@ mod convers;
 mod find;
 mod flexnet;
 mod heard;
+mod monitor;
 mod neighbours;
 mod netrom;
 mod remote;
@@ -143,6 +144,8 @@ pub enum Input {
     Digipeat { port: Port, frame: Vec<u8> },
     /// The answer to [`Action::Change`], for the sysop at the prompt.
     Answer { link: LinkId, text: Vec<u8> },
+    /// The frame of an [`Action::Trace`] in words, its lines ending with CR.
+    Traced { link: LinkId, text: Vec<u8> },
 }
 
 /// What the core is to do.
@@ -176,6 +179,9 @@ pub enum Action {
     /// The sysop `peer` at the prompt wants the settings changed, over a link that is there
     /// since `since` (ms). [`Input::Answer`] is to follow.
     Change { link: LinkId, port: Port, peer: Callsign, since: u64, change: Change },
+    /// The sysop at the prompt reads this frame of the port with the number `number`.
+    /// [`Input::Traced`] is to follow at once.
+    Trace { link: LinkId, number: u32, frame: Frame, sent: bool },
 }
 
 /// I frames of one link that wait for the other at most: then its station is held.
@@ -374,6 +380,7 @@ impl Node {
                 self.trunk_room(now, link);
             }
             Input::Heard { port, frame } => {
+                self.trace(port, &frame, false);
                 let station = self.is_station_of(frame.src, port);
                 if station && let Some(l) = self.config.station(frame.src) {
                     self.away.remove(&l.call);
@@ -390,11 +397,13 @@ impl Node {
                 }
             }
             Input::Sent { port, frame } => {
+                self.trace(port, &frame, true);
                 let t = &mut self.traffic.entry(port).or_default().sent;
                 *t = (t.0 + 1, t.1 + heard::length(&frame) as u64);
             }
             Input::Digipeat { port, frame } => self.repeat(now, port, frame),
             Input::Answer { link, text } => self.answered(link, &text),
+            Input::Traced { link, text } => self.traced(link, text),
         }
     }
 
@@ -829,6 +838,7 @@ impl Node {
 
     /// Hands the core what it takes for the link, and ends the link once nothing is left.
     fn flush_link(&mut self, link: LinkId) {
+        self.fill_from_monitor(link);
         let Some(l) = self.links.get_mut(&link).filter(|l| l.up && !l.ended) else { return };
         while l.room > 0
             && let Some((pid, data)) = l.out.pop_front()

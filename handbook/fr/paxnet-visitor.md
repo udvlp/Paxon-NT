@@ -81,8 +81,15 @@ Le chemin arrive peu après la première ligne, car les nœuds en cours de route
 | `FIND DL2ABC` | cherche une station |
 
 `FIND` regarde d’abord parmi les connexions du nœud, dans le convers et parmi les destinations : `*** DL2ABC is connected on port 19`.
-Si la station n’y est pas, le nœud l’appelle sur ses chemins de recherche pendant 35 secondes au plus. La réponse indique le port et les
-digipeaters, `*** DL2ABC found on port 1`, ou quand la station a été entendue pour la dernière fois.
+Si la station n’y est pas, le nœud l’appelle sur ses chemins de recherche pendant 35 secondes au plus. La réponse indique le port et le
+digipeater où se trouve la station, `*** DL2ABC found on port 1 via DB0ABC`, ou quand elle a été entendue pour la dernière fois. Une ligne
+vide arrête la recherche.
+
+::: since 4.0.4060
+| Commande | Sortie |
+|---|---|
+| `SETSEARCH` | chemins de recherche de `FIND` ; le sysop les modifie avec `WRITE S` |
+:::
 
 ## Autres commandes {#others}
 

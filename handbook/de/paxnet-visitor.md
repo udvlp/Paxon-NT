@@ -80,8 +80,15 @@ Der Weg trifft kurz nach der ersten Zeile ein, da ihn die Knoten unterwegs ergä
 | `FIND DL2ABC` | sucht eine Station |
 
 `FIND` sieht zuerst bei den Verbindungen des Knotens, im Convers und bei den Zielen nach: `*** DL2ABC is connected on port 19`. Ist die
-Station dort nicht zu finden, ruft der Knoten sie bis zu 35 Sekunden lang auf seinen Suchwegen. Die Antwort nennt Port und Digipeater,
-`*** DL2ABC found on port 1`, oder wann die Station zuletzt gehört wurde.
+Station dort nicht zu finden, ruft der Knoten sie bis zu 35 Sekunden lang auf seinen Suchwegen. Die Antwort nennt den Port und
+den Digipeater, an dem die Station ist, `*** DL2ABC found on port 1 via DB0ABC`, oder wann sie zuletzt gehört wurde. Eine leere Zeile bricht
+die Suche ab.
+
+::: since 4.0.4060
+| Befehl | Ausgabe |
+|---|---|
+| `SETSEARCH` | Suchwege von `FIND`; der Sysop ändert sie mit `WRITE S` |
+:::
 
 ## Übrige Befehle {#others}
 

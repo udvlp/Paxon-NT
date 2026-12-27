@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use ax25::Unnumbered;
+use ax25::{Control, Unnumbered};
 
 use super::*;
 
@@ -293,6 +293,10 @@ impl Net {
                 }
             }
             Action::SendFrame { port, frame } => self.frame(n, port, frame),
+            Action::Trace { link, number, frame, .. } => {
+                let text = format!("[{number}: {} > {}]\r", frame.src, frame.dest).into_bytes();
+                self.input(n, Input::Traced { link, text });
+            }
             a => self.actions.push((n, a)),
         }
     }
@@ -778,6 +782,13 @@ fn a_station_is_looked_for() {
     let a = net.line(caller, "f dl3ccc", 60_000);
     assert!(a.contains("*** DL3CCC not found\n"), "{a}");
     assert!(net.nodes[0].finds.is_empty());
+    // an empty line ends the search, another command does not
+    net.line(caller, "f dl3ccc", 5000);
+    assert!(net.line(caller, "my", 5000).starts_with("DB0AAA\n"));
+    assert_eq!(net.nodes[0].finds.len(), 1);
+    assert_eq!(net.line(caller, "", 60_000), "*** search for DL3CCC ended\n\n=>");
+    assert!(net.nodes[0].finds.is_empty());
+    assert_eq!(net.line(caller, "", 5000), "\n=>");
     // away by now
     net.at.retain(|s| s.2 == caller);
     let a = net.line(caller, "f dl2bbb", 60_000);
@@ -883,6 +894,96 @@ fn the_sysop() {
         })
         .collect();
     assert_eq!(logins, [true, false, false, false]);
+}
+
+#[test]
+fn the_sysop_reads_the_frames() {
+    const PASSWORD: &str = "the quick brown fox jumps";
+    let mut net = row(&["DB0AAA"], |_, c| {
+        c.sysop_password = PASSWORD.into();
+        c.timeout = 10;
+    });
+    let sysop = net.station(0, 3, "DL1AAA");
+    net.call(sysop, "DB0AAA", "");
+    for word in ["monitor", "mon 1", "t"] {
+        assert!(net.line(sysop, word, 5000).contains("*** sysop only"), "{word}");
+    }
+    let q = net.line(sysop, "sys", 5000);
+    let places = q.lines().find_map(|l| l.strip_prefix("DB0AAA>")).unwrap();
+    let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
+    let answer: String = places.split_whitespace().map(char).collect();
+    net.line(sysop, &answer, 5000);
+    let frame = |src: &str, dest: &str, control: Control| Frame {
+        src: call(src),
+        dest: call(dest),
+        control,
+        v2: true,
+        cmd: true,
+        pid: PID_TEXT,
+        ..Frame::default()
+    };
+    let rr = Control::S { kind: ax25::Supervisory::Rr, nr: 1 };
+    let ui = Control::from(Unnumbered::Ui);
+    let shown = |net: &mut Net| {
+        net.run(5000);
+        std::mem::take(&mut net.stations[sysop].text).replace('\r', "\n")
+    };
+    let hear = |net: &mut Net, port, frame: Frame| {
+        net.stations[sysop].text.clear();
+        net.input(0, Input::Heard { port: Port(port), frame });
+        shown(net)
+    };
+
+    // wrong lines leave him at the prompt
+    assert!(net.line(sysop, "mon 9", 5000).ends_with("*** no such port\n\n=>"));
+    assert!(net.line(sysop, "mon dl* db*", 5000).contains("*** MONITOR [ports] [call]\n\n=>"));
+    // all ports, received and sent; his own connection only if it is no link of it
+    let a = net.line(sysop, "mon", 5000);
+    assert_eq!(a, "*** monitoring, an empty line ends it\n");
+    assert_eq!(hear(&mut net, 1, frame("DL2BBB", "DB0AAA", rr)), "[1: DL2BBB > DB0AAA]\n");
+    net.stations[sysop].text.clear();
+    let sent = Input::Sent { port: Port(2), frame: frame("DB0AAA", "DL2BBB", rr) };
+    net.input(0, sent);
+    assert_eq!(shown(&mut net), "[2: DB0AAA > DL2BBB]\n");
+    for (src, dest) in [("DL1AAA", "DB0AAA"), ("DB0AAA", "DL1AAA"), ("DL1AAA-14", "DB0BBB")] {
+        for port in 1..=3 {
+            assert_eq!(hear(&mut net, port, frame(src, dest, rr)), "", "{src} {dest}");
+        }
+    }
+    assert_eq!(hear(&mut net, 1, frame("DL1AAA", "APRS", ui)), "[1: DL1AAA > APRS]\n");
+    // nobody is idle who reads
+    net.run(3_600_000);
+    assert!(net.stations[sysop].link.is_some());
+    assert_eq!(net.line(sysop, "", 5000), "\n=>");
+    assert_eq!(hear(&mut net, 1, frame("DL2BBB", "DB0AAA", rr)), "");
+
+    // ports and calls; a command ends it as well
+    net.line(sysop, "trace 1 2 dl*", 5000);
+    assert_eq!(hear(&mut net, 3, frame("DL2BBB", "DB0AAA", rr)), "");
+    assert_eq!(hear(&mut net, 2, frame("DB0AAA", "DL2BBB-7", rr)), "[2: DB0AAA > DL2BBB-7]\n");
+    assert_eq!(hear(&mut net, 2, frame("OE1AAA", "DB0BBB", rr)), "");
+    assert_eq!(net.line(sysop, "my", 5000), "DB0AAA\n\n=>");
+    assert_eq!(hear(&mut net, 1, frame("DL2BBB", "DB0AAA", rr)), "");
+
+    // more than the link takes
+    net.line(sysop, "mon", 5000);
+    let long = || frame("DL2BBB", "DB0AAA", ui);
+    net.stations[sysop].text.clear();
+    for _ in 0..500 {
+        net.input(0, Input::Heard { port: Port(1), frame: long() });
+        net.act_all(0);
+    }
+    let got = shown(&mut net);
+    let (lines, end) = got.split_once("*** ").unwrap();
+    let lost: usize = end.strip_suffix(" frames lost\n").unwrap().parse().unwrap();
+    assert_eq!(lines.lines().count() + lost, 500);
+    assert!(lost > 200, "{lost}");
+    assert_eq!(hear(&mut net, 1, long()), "[1: DL2BBB > DB0AAA]\n");
+
+    // a restart ends it, the sysop is at the prompt
+    net.restart(0, &[]);
+    assert_eq!(hear(&mut net, 1, long()), "");
+    assert_eq!(net.line(sysop, "my", 5000), "DB0AAA\n\n=>");
 }
 
 #[test]

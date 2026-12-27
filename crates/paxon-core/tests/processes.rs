@@ -546,7 +546,7 @@ fn the_node_knows_a_device_by_its_new_name() {
         w.send(Command::SendText { channel: ch(1), text: "p\n".into() });
         w.wait_text(1, "=>");
         let answer = w.received(1);
-        if answer.contains("\n   7 AXUDP Berg") {
+        if answer.contains("\n   7 Berg ") {
             break;
         }
         assert!(begun.elapsed() < Duration::from_secs(5), "{answer}");
