@@ -7,14 +7,6 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
-## Nächste Version
-
-Änderungen seit 4.0.4061.
-
-- macOS: In der Liste der seriellen Schnittstellen fehlen jetzt die systemeigenen
-  (Bluetooth-Incoming-Port, debug-console), und jede andere steht nur noch einmal da, als
-  `/dev/cu.*`, nicht mehr auch als `/dev/tty.*`.
-
 ## Paxon NT 4.0.4061 (Build 4061, 2026-12-27)
 
 Änderungen seit 4.0.4060.
@@ -27,6 +19,9 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 - Linux: Ein Update aus dem Fenster endet nicht mehr mit einem unerwarteten Fehler, wenn das Terminal,
   aus dem Paxon gestartet wurde, schon geschlossen ist. Beim Update auf diese Version kann er noch
   einmal erscheinen: Paxon beenden und neu starten.
+- macOS: In der Liste der seriellen Schnittstellen fehlen jetzt die systemeigenen
+  (Bluetooth-Incoming-Port, debug-console), und jede andere steht nur noch einmal da, als
+  `/dev/cu.*`, nicht mehr auch als `/dev/tty.*`.
 - `paxon-core --self-update` installiert die neueste Version durch den laufenden Core, als Dienst ohne
   eigene Administratorrechte.
 - PaxNet: `FIND` mit SSID sucht weiter, wenn nur das Rufzeichen im Convers steht, der keine SSIDs
