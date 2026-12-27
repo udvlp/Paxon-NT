@@ -291,6 +291,9 @@ pub struct Node {
     questions: BTreeMap<u32, LinkId>,
     question: u32,
     finds: Vec<find::Find>,
+    /// The searches of other nodes passed on last: who looks for whom, and when.
+    #[serde(skip)]
+    searches: Vec<(Callsign, Callsign, u64)>,
     chat: convers::Chat,
     /// The state of the random numbers.
     random: u64,
@@ -390,7 +393,7 @@ impl Node {
                 let t = &mut self.traffic.entry(port).or_default().sent;
                 *t = (t.0 + 1, t.1 + heard::length(&frame) as u64);
             }
-            Input::Digipeat { port, frame } => self.repeat(port, frame),
+            Input::Digipeat { port, frame } => self.repeat(now, port, frame),
             Input::Answer { link, text } => self.answered(link, &text),
         }
     }

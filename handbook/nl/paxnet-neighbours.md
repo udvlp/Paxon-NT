@@ -115,6 +115,8 @@ gebruiker aan de prompt.
 De zoekweg `14 DB0ABC` loopt via een buurnode: die geeft de oproep door en vindt zo stations op zijn gebruikerstoegang. Bij FlexNet hoort de
 SSID van de gebruikerspoort erbij, bijvoorbeeld `14 DB0ABC-3`.
 
+PaxNet zelf geeft de zoekoproep van een andere node naar een station dat het niet kent door op alle gebruikerspoorten.
+
 ## Instellingen in het netwerk {#settings}
 
 | Instelling | Betekenis |

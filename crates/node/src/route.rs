@@ -4,7 +4,7 @@
 use ax25::{Callsign, Digi, Frame};
 
 use crate::flexnet::{PeerInfo, PeerKind};
-use crate::{Action, Neighbour, Node, Port};
+use crate::{Action, Clock, Neighbour, Node, Port};
 
 /// The way to a station.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,8 +112,8 @@ impl Node {
     }
 
     /// Repeats a frame that belongs to no link on the port of the next station, or where it
-    /// came from.
-    pub(crate) fn repeat(&mut self, port: Port, mut frame: Vec<u8>) {
+    /// came from. A search for a station nobody knows goes out on every port with users.
+    pub(crate) fn repeat(&mut self, now: Clock, port: Port, mut frame: Vec<u8>) {
         let Some(f) = Frame::decode(&frame) else { return };
         // it has been here before
         let ours = |d: &&Digi| d.repeated && self.config.calls.contains(&d.call);
@@ -151,7 +151,10 @@ impl Node {
                 }
                 to
             }
-            None => self.heard.port_of(next).unwrap_or(port),
+            None => match self.heard.port_of(next) {
+                None if Node::is_search(&f) => return self.search_on(now, port, &f, &frame),
+                to => to.unwrap_or(port),
+            },
         };
         if to != port {
             // the mark of a DAMA master counts on its own port only

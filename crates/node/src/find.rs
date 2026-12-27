@@ -3,7 +3,7 @@
 //! the ways of the settings; whatever is heard of the station then, normally its DM, tells where
 //! it is.
 
-use ax25::{Callsign, Digi, Frame, PID_TEXT, Unnumbered};
+use ax25::{Callsign, Digi, Frame, FrameKind, PID_TEXT, Unnumbered};
 
 use crate::{Action, Clock, LinkId, LinkOption, Node, Port, Role, Way};
 
@@ -13,6 +13,8 @@ const GIVE_UP: u64 = 35_000;
 /// Stations looked for at a time.
 const MAX_FINDS: usize = 20;
 const TEXT: &[u8] = b"PaxNet-Search";
+/// The same search of another node is passed on once in this time, whatever ways it comes.
+const PASS_ON: u64 = 5_000;
 
 /// A station somebody looks for.
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
@@ -144,6 +146,32 @@ impl Node {
             self.later(f.link, &format!("*** {}", self.not_found(f.call)));
         }
         self.finds.iter().map(|f| f.next.min(f.until)).min()
+    }
+
+    /// Whether `f` is the search of another node (FlexNet, (X)NET and PaxNet all name themselves
+    /// in front of this) with its station next.
+    pub(crate) fn is_search(f: &Frame) -> bool {
+        f.kind() == FrameKind::UI
+            && f.pf
+            && f.via.iter().all(|d| d.repeated)
+            && f.info.trim_ascii_end().ends_with(b"-Search")
+    }
+
+    /// Passes on the search of another node for a station nobody has heard: on the ports with
+    /// users, but not where it came from.
+    pub(crate) fn search_on(&mut self, now: Clock, from: Port, f: &Frame, frame: &[u8]) {
+        self.searches.retain(|s| now.ms.saturating_sub(s.2) < PASS_ON);
+        let known = self.searches.iter().any(|s| (s.0, s.1) == (f.src, f.dest));
+        if known || self.searches.len() >= MAX_FINDS {
+            return;
+        }
+        self.searches.push((f.src, f.dest, now.ms));
+        let mut frame = frame.to_vec();
+        // the mark of a DAMA master counts on its own port only
+        frame[13] |= 0x20;
+        for p in self.config.ports.iter().filter(|p| p.users && p.port != from) {
+            self.actions.push(Action::SendFrame { port: p.port, frame: frame.clone() });
+        }
     }
 
     /// A frame has been heard: from a station somebody looks for?

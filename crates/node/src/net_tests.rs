@@ -389,8 +389,14 @@ impl Net {
         {
             let via = f.via.iter().rev().map(|d| Digi { call: d.call, repeated: false }).collect();
             let control = Unnumbered::Dm.into();
-            let dm = Frame { src: f.dest, dest: f.src, via, control, v2: true, ..Frame::default() };
-            self.later(Way2::Input(n, Input::Heard { port, frame: dm }));
+            let mut dm =
+                Frame { src: f.dest, dest: f.src, via, control, v2: true, ..Frame::default() };
+            self.later(Way2::Input(n, Input::Heard { port, frame: dm.clone() }));
+            let calls = &self.nodes[n].config.calls;
+            if let Some(d) = dm.via.first_mut().filter(|d| calls.contains(&d.call)) {
+                d.repeated = true;
+                self.later(Way2::Input(n, Input::Digipeat { port, frame: dm.encode() }));
+            }
         }
     }
 
@@ -776,6 +782,24 @@ fn a_station_is_looked_for() {
     net.at.retain(|s| s.2 == caller);
     let a = net.line(caller, "f dl2bbb", 60_000);
     assert!(a.contains("*** DL2BBB not found, last heard on port 3, 24.12. 14:05\n"), "{a}");
+}
+
+/// The search goes through a neighbour, which has never heard the station either.
+#[test]
+fn a_station_is_looked_for_through_a_neighbour() {
+    let mut net = row(&ROW[..2], |i, c| {
+        if i == 0 {
+            c.search = vec![Way::parse("1 DB0BBB").unwrap()];
+        }
+    });
+    let caller = net.station(0, 3, "DL1AAA");
+    net.station(1, 3, "DL2BBB");
+    net.run(20 * 60_000);
+    net.call(caller, "DB0AAA", "");
+    let a = net.line(caller, "f dl2bbb", 5000);
+    assert!(a.contains("*** DL2BBB found on port 1 via DB0BBB\n"), "{a}");
+    let a = net.line(caller, "f dl3ccc", 60_000);
+    assert!(a.contains("*** DL3CCC not found\n"), "{a}");
 }
 
 /// Those at the node, in the convers and among the destinations are found without a call by

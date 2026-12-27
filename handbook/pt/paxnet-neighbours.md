@@ -116,6 +116,8 @@ predefinição, por exemplo `1` para a porta 1 diretamente e `1 DB0DIG` através
 O caminho de procura `14 DB0ABC` passa por um node vizinho: este transmite a chamada e encontra assim estações no seu acesso de utilizadores.
 Com FlexNet é preciso acrescentar o SSID da porta dos utilizadores, por exemplo `14 DB0ABC-3`.
 
+O próprio PaxNet transmite a chamada de procura de outro node, por uma estação que não conhece, em todas as portas dos utilizadores.
+
 ## Definições da rede {#settings}
 
 | Definição | Significado |

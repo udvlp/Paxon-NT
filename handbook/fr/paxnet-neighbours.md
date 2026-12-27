@@ -117,6 +117,8 @@ défaut, par exemple `1` pour le port 1 en direct et `1 DB0DIG` via un digipeate
 Le chemin de recherche `14 DB0ABC` passe par un nœud voisin : il transmet l’appel et trouve ainsi des stations à son accès utilisateur.
 Avec FlexNet, il faut y ajouter le SSID du port des utilisateurs, par exemple `14 DB0ABC-3`.
 
+PaxNet lui-même transmet l’appel de recherche d’un autre nœud, pour une station qu’il ne connaît pas, sur tous les ports des utilisateurs.
+
 ## Paramètres du réseau {#settings}
 
 | Réglage | Signification |

@@ -118,6 +118,8 @@ predefinito, per esempio `1` per la porta 1 diretta e `1 DB0DIG` tramite un digi
 La via di ricerca `14 DB0ABC` passa per un nodo vicino: questo inoltra la chiamata e trova così stazioni al suo accesso utenti. Con FlexNet
 va aggiunto l’SSID della porta degli utenti, per esempio `14 DB0ABC-3`.
 
+PaxNet stesso inoltra su tutte le porte degli utenti la chiamata di ricerca di un altro nodo, se non conosce la stazione.
+
 ## Impostazioni di rete {#settings}
 
 | Impostazione | Significato |

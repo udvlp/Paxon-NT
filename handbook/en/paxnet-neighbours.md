@@ -115,6 +115,8 @@ port 1 directly and `1 DB0DIG` through a digipeater.
 The search way `14 DB0ABC` leads through a neighbouring node: it passes the call on and so finds stations at its user access. With FlexNet the
 SSID of the user port belongs to it, for example `14 DB0ABC-3`.
 
+PaxNet itself passes on the search of another node for a station it does not know, on all ports for users.
+
 ## Network settings {#settings}
 
 | Setting | Meaning |

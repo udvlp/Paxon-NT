@@ -118,6 +118,8 @@ Beispiel `1` für Port 1 direkt und `1 DB0DIG` über einen Digipeater.
 Über einen Nachbarknoten führt der Suchweg `14 DB0ABC`: Er gibt den Ruf weiter und findet so Stationen an seinem Einstieg. Bei FlexNet
 gehört die SSID des Benutzerports dazu, zum Beispiel `14 DB0ABC-3`.
 
+PaxNet selbst gibt den Suchruf eines anderen Knotens nach einer Station, die es nicht kennt, auf allen Ports für Benutzer weiter.
+
 ## Einstellungen im Netz {#settings}
 
 | Einstellung | Bedeutung |

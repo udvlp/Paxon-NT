@@ -117,6 +117,8 @@ valor por defecto, por ejemplo `1` para el puerto 1 en directo y `1 DB0DIG` a tr
 El camino de búsqueda `14 DB0ABC` pasa por un nodo vecino: este transmite la llamada y encuentra así estaciones en su acceso de usuarios. Con
 FlexNet hay que añadir el SSID del puerto de usuarios, por ejemplo `14 DB0ABC-3`.
 
+El propio PaxNet transmite por todos los puertos de usuarios la llamada de búsqueda de otro nodo si no conoce la estación.
+
 ## Ajustes de red {#settings}
 
 | Ajuste | Significado |

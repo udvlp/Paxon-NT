@@ -668,6 +668,43 @@ fn an_idle_visitor_is_disconnected() {
     assert!(!b.node.links[&own].ending, "not the operator");
 }
 
+/// The search of another node for a station that has not been heard goes out on the other ports
+/// with users, once whatever ways it comes; other frames go back where they came from.
+#[test]
+fn a_search_to_pass_on() {
+    let mut c = config();
+    let more = |n, users| PortConfig { port: Port(n), number: n, users, ..PortConfig::default() };
+    c.ports.extend([more(8, true), more(9, false)]);
+    let mut b = Bed::new(c);
+    let ui = |text: &str, dest: &str, path: &str, pf| {
+        let control = Control::U(Unnumbered::Ui);
+        let (src, dest, via) = (call("DB0AAA"), call(dest), via(path));
+        let info = text.into();
+        Frame { src, dest, via, control, v2: true, cmd: true, pf, info, ..Frame::default() }
+            .encode()
+    };
+    let ports = |b: &mut Bed, port, frame| -> Vec<Port> {
+        let a = b.input(Input::Digipeat { port, frame });
+        let port = |a: &Action| match a {
+            Action::SendFrame { port, .. } => *port,
+            _ => panic!("{a:?}"),
+        };
+        a.iter().map(port).collect()
+    };
+    const SEARCH: &str = "FlexNet-Search";
+    let search = |dest| ui(SEARCH, dest, "DB0NOD*", true);
+    assert_eq!(ports(&mut b, NET, search("DL7QQQ")), [RADIO, Port(8)]);
+    // the same over another way, and its repetition
+    assert_eq!(ports(&mut b, Port(8), search("DL7QQQ")), []);
+    b.wait(10_000);
+    assert_eq!(ports(&mut b, NET, search("DL7QQQ")), [RADIO, Port(8)]);
+    // a station that has been heard, a frame that is no search or has further to go
+    assert_eq!(ports(&mut b, RADIO, search(FAR)), [NET]);
+    assert_eq!(ports(&mut b, NET, ui("hello", "DL7QQQ", "DB0NOD*", true)), [NET]);
+    assert_eq!(ports(&mut b, NET, ui(SEARCH, "DL7QQQ", "DB0NOD*", false)), [NET]);
+    assert_eq!(ports(&mut b, NET, ui(SEARCH, "DL7QQQ", "DB0NOD* DB0QQQ", true)), [NET]);
+}
+
 /// The names of the ports in letters every terminal shows, and lines of less than 80 characters.
 #[test]
 fn the_ports() {
