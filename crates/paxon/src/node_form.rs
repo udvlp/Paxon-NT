@@ -351,6 +351,7 @@ mod tests {
             name: name.into(),
             id: id.into(),
             ready_text: String::new(),
+            ..Default::default()
         };
         let channels = [(0, info("AXUDP", "AXUDP10093")), (2, info("KISS", "KISSCOM3"))];
         number_ports(&mut n, &channels);
@@ -392,6 +393,7 @@ mod tests {
             name: format!("AXUDP {name}"),
             id: "AXUDP10093".into(),
             ready_text: String::new(),
+            ..Default::default()
         };
         let channels = [(0, info("Nord")), (1, info("Sued")), (2, info("West"))];
         let mut n = NodeSettings {
@@ -427,6 +429,7 @@ mod tests {
             name: name.into(),
             id: id.into(),
             ready_text: String::new(),
+            ..Default::default()
         };
         let renamed = |list: &[&str], old, new, shared| {
             let list = list.iter().map(|p| p.to_string()).collect();

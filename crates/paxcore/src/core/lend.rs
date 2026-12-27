@@ -188,7 +188,9 @@ impl Core {
             Ok((loan, _)) => (Some(*loan), None),
             Err(e) => (None, Some(e.clone())),
         };
-        self.events.push(Event::PortBorrowed { request, loan, refused });
+        let kind = result.as_ref().ok().and_then(|(_, no)| self.kinds.get(no));
+        let calibration = kind.map(|k| self.devices.calibration(k)).unwrap_or_default();
+        self.events.push(Event::PortBorrowed { request, loan, refused, calibration });
         let Ok((loan, no)) = result else { return };
         let what = if self.ports.iter().any(|p| p.no == no && p.running) {
             LoanEvent::Ready

@@ -1843,13 +1843,15 @@ export type Event =
 	| { t: 'OtherPorts'; request: RequestId; ports: LentPort[]; error?: string }
 	/**
 	 * Answer to `Command::BorrowPort`: the number of the loan, or why there is none.
-	 * `LoanEvent::Ready` or `LoanEvent::Lost` follows a loan at once.
+	 * `LoanEvent::Ready` or `LoanEvent::Lost` follows a loan at once. `calibration`: how the
+	 * device is calibrated (`LoanCommand::Calibrate`, `LoanCommand::TestSignal`).
 	 */
 	| {
 			t: 'PortBorrowed';
 			request: RequestId;
 			loan?: number | null;
 			refused?: LoanRefusal | null;
+			calibration?: Calibration;
 	  }
 	/** From the borrowed port `loan`, for its borrower alone. */
 	| { t: 'Loan'; loan: number; what: LoanEvent }
@@ -1870,6 +1872,11 @@ export interface PortInfo {
 	id: string;
 	/** Text of the ready status ("host:10093"). */
 	ready_text: string;
+	/**
+	 * The port of another Paxon: how the device there is calibrated (from 4.0.4060); of one's
+	 * own devices the settings tell it.
+	 */
+	calibration?: Calibration;
 }
 
 /** A radio port of the device, offered for connects and UI frames. */
@@ -2279,6 +2286,14 @@ export type LoanRefusal =
 	| 'NotLent'
 	/** Another Paxon uses it, with the key `by`. */
 	| { InUse: { by: string } };
+
+/** How a device can be calibrated, for the window that offers it. */
+export interface Calibration {
+	/** Its TNC calibrates by itself for a time. */
+	tnc?: boolean;
+	/** The test signals it sends. */
+	signals?: TestSignal[];
+}
 
 /** What comes from a borrowed port (`Event::Loan`). */
 export type LoanEvent =

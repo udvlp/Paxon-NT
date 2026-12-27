@@ -202,19 +202,16 @@ struct Bed {
     far: Paxon,
 }
 
-/// The three with the port lent and borrowed; `more`: other devices of the desk.
-fn bed(more: Vec<Device>) -> Bed {
-    let dir = tempfile::tempdir().unwrap();
-    let (a, b) = (free_port(), free_port());
+/// The owner, which lends `device`, with a key for the desk; the way there, and the device of
+/// the desk for the port `port`.
+fn lender(dir: &Path, device: Device, port: String) -> (Network, Paxon, Device) {
     let network = Network::new();
-    let owned = Device { lent: true, ..axudp(a, b) };
-    let mut owner = Paxon::start(&dir.path().join("owner"), "DG1FAZ", vec![owned]);
+    let owned = Device { lent: true, ..device };
+    let owner = Paxon::start(&dir.join("owner"), "DG1FAZ", vec![owned]);
     let mut keys = Clients::default();
     let key = keys.add(NAME, "2026-12-27".into()).unwrap();
     keys.save(&clients_path(&owner.settings)).unwrap();
-    owner.port(DeviceStatus::Ready, "lent, not in use");
     network.lead_to(&owner.settings);
-    let far = Paxon::start(&dir.path().join("far"), "DB0TST", vec![axudp(b, a)]);
     let access = paxon_link::access::Access {
         name: NAME.into(),
         key: key.to_text().replace('-', ""),
@@ -225,10 +222,21 @@ fn bed(more: Vec<Device>) -> Bed {
         name: "Hill".into(),
         access: access.to_line(),
         address: network.address.to_string(),
-        port: format!("AXUDP{a} name of before"),
+        port,
         parameters: format!("{}\nF 100\n@T2 5\n", config::DEFAULT_AX25_PARAMETERS),
     });
-    let devices = [vec![Device::new(borrowed)], more].concat();
+    (network, owner, Device::new(borrowed))
+}
+
+/// The three with the port lent and borrowed; `more`: other devices of the desk.
+fn bed(more: Vec<Device>) -> Bed {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (free_port(), free_port());
+    let port = format!("AXUDP{a} name of before");
+    let (network, mut owner, borrowed) = lender(dir.path(), axudp(a, b), port);
+    owner.port(DeviceStatus::Ready, "lent, not in use");
+    let far = Paxon::start(&dir.path().join("far"), "DB0TST", vec![axudp(b, a)]);
+    let devices = [vec![borrowed], more].concat();
     let mut desk = Paxon::start(&dir.path().join("desk"), "DL5XY", devices);
     desk.port(DeviceStatus::Ready, "Hill");
     owner.port(DeviceStatus::Ready, "lent to desk");
@@ -326,6 +334,23 @@ fn the_experiment_is_switched_off() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(!std::fs::read_to_string(&desk.settings).unwrap().contains("paxon://"));
+}
+
+/// The desk learns how the device of the owner is calibrated, also while that does not work.
+#[test]
+fn the_desk_learns_how_the_device_is_calibrated() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = "no-such-port".to_string();
+    let tnc = DeviceKind::Sixpack(config::TncSettings { port, ..Default::default() });
+    let id = paxon_engine::specs::device_spec(&tnc).unwrap().info().node_id();
+    let (_network, _owner, borrowed) = lender(dir.path(), Device::new(tnc), id);
+    let mut desk = Paxon::start(&dir.path().join("desk"), "DL5XY", vec![borrowed]);
+    let tnc = |i: &Option<paxcore::PortInfo>| i.as_ref().is_some_and(|i| i.calibration.tnc);
+    desk.wait("how it calibrates", |e| match e {
+        Event::PortStatus { info, .. } => tnc(info),
+        Event::Snapshot { snapshot, .. } => snapshot.ports.iter().any(|p| tnc(&p.info)),
+        _ => false,
+    });
 }
 
 /// PaxNet of the desk answers on the radio of the owner.

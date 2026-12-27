@@ -452,7 +452,13 @@ impl App {
             if b.call.is_empty() {
                 last.my_call = node_call.clone().unwrap_or_default();
             }
-            if !channels.iter().any(|c| c.id == b.channel) {
+            if let Some(c) = channels.iter_mut().find(|c| c.id == b.channel) {
+                // (one that is offered no more, such as one lent, stays chosen)
+                match b.call.is_empty() {
+                    true => c.of_node = true,
+                    false => c.own = true,
+                }
+            } else {
                 // its device is gone, or it is for all with this radio ID
                 let id = b.channel.clone();
                 let (radio, name) = (id.clone(), id.clone());
@@ -529,7 +535,8 @@ impl App {
                     radio: c.id,
                     name: c.name,
                     own: own.contains(&c.port),
-                    of_node: node.zip(info).is_some_and(|(n, i)| !i.is_in(&n.ports_off)),
+                    of_node: node.zip(info).is_some_and(|(n, i)| !i.is_in(&n.ports_off))
+                        && !self.is_lent(c.port),
                 }
             })
             .collect();

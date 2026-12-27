@@ -69,6 +69,10 @@ impl DeviceFactory for Devices {
         specs::device_spec(device).map(|s| s.info())
     }
 
+    fn calibration(&self, device: &DeviceKind) -> paxcore::Calibration {
+        specs::calibration(device)
+    }
+
     fn hardware(&self) -> paxcore::Hardware {
         paxcore::Hardware {
             serial_ports: self.serial_ports(),

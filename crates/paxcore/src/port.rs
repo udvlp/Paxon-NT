@@ -8,7 +8,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::api::{HeardFrame, SignalStats, TestSignal};
+use crate::api::{Calibration, HeardFrame, SignalStats, TestSignal};
 use crate::core::Input;
 use crate::ids::PortId;
 
@@ -25,6 +25,10 @@ pub struct PortInfo {
     pub id: String,
     /// Text of the ready status ("host:10093").
     pub ready_text: String,
+    /// The port of another Paxon: how the device there is calibrated (from 4.0.4060); of one's
+    /// own devices the settings tell it.
+    #[serde(default, skip_serializing_if = "Calibration::is_none")]
+    pub calibration: Calibration,
 }
 
 impl PortInfo {
@@ -179,6 +183,12 @@ impl PortSink {
         self.put(Input::Heard { port: self.port, generation: self.generation, frame })
     }
 
+    /// How the device behind the port is calibrated, once that is known
+    /// ([`PortInfo::calibration`]).
+    pub fn calibration(&self, calibration: Calibration) -> bool {
+        self.put(Input::Calibration { port: self.port, generation: self.generation, calibration })
+    }
+
     /// A change of the status the port wants to show (e.g. "Init" while a TNC starts), with
     /// what the device says beyond it ([`crate::Event::PortStatus`]).
     pub fn status(&self, status: DeviceStatus, detail: &str) -> bool {
@@ -273,6 +283,7 @@ impl Port for LoopbackPort {
             name: format!("Loopback {}", self.name),
             id: format!("LOOP{}", self.name),
             ready_text: self.name.clone(),
+            ..Default::default()
         })
     }
 

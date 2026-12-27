@@ -4,7 +4,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
-use crate::api::{Command, Hardware, LinkOpener, LinkParams, SavedLink};
+use crate::api::{Calibration, Command, Hardware, LinkOpener, LinkParams, SavedLink};
 use crate::ids::PortId;
 use crate::port::{Port, PortInfo};
 
@@ -32,6 +32,11 @@ pub trait DeviceFactory: Send + Sync {
     /// None: only the open device knows.
     fn info(&self, _device: &DeviceKind) -> Option<PortInfo> {
         None
+    }
+
+    /// How a device with these settings is calibrated.
+    fn calibration(&self, _device: &DeviceKind) -> Calibration {
+        Calibration::default()
     }
 
     /// The devices of the computer the settings can choose from; runs beside the core thread.

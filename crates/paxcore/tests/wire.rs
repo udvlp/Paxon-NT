@@ -7,13 +7,13 @@ use paxcore::testing::ch;
 
 use paxcore::RadioId;
 use paxcore::{
-    Beacon, BeaconInfo, BeaconState, BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset,
-    Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, ExtensionSettings,
-    Hardware, HeardFrame, IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LentPort,
-    LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd, LoanEvent,
-    LoanRefusal, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RawFrame,
-    RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, Snapshot,
-    SoundEvent, Station, StationType, TestSignal, TransferProgress,
+    Beacon, BeaconInfo, BeaconState, BinaryProtocol, Calibration, ChannelInfo, ChannelSnapshot,
+    Charset, Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event,
+    ExtensionSettings, Hardware, HeardFrame, IncomingConnect, Interface, JournalLine, JournalRun,
+    L2Stats, LentPort, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd,
+    LoanEvent, LoanRefusal, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts,
+    RawFrame, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats,
+    Snapshot, SoundEvent, Station, StationType, TestSignal, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -765,6 +765,7 @@ fn events() -> Vec<Event> {
                 name: "AXUDP host:10093".into(),
                 id: "AXUDP10093".into(),
                 ready_text: "host:10093".into(),
+                ..Default::default()
             }),
         },
         Event::PortStatus {
@@ -971,13 +972,38 @@ fn events() -> Vec<Event> {
             ports: vec![LentPort { id: "KISSCOM3".into(), ..Default::default() }],
             error: String::new(),
         },
-        Event::PortBorrowed { request, loan: Some(3), refused: None },
-        Event::PortBorrowed { request, loan: None, refused: Some(LoanRefusal::UnknownPort) },
-        Event::PortBorrowed { request, loan: None, refused: Some(LoanRefusal::NotLent) },
+        Event::PortBorrowed {
+            request,
+            loan: Some(3),
+            refused: None,
+            calibration: Default::default(),
+        },
+        Event::PortBorrowed {
+            request,
+            loan: Some(4),
+            refused: None,
+            calibration: Calibration {
+                tnc: true,
+                signals: vec![TestSignal::Mark, TestSignal::BitErrors],
+            },
+        },
+        Event::PortBorrowed {
+            request,
+            loan: None,
+            refused: Some(LoanRefusal::UnknownPort),
+            calibration: Default::default(),
+        },
+        Event::PortBorrowed {
+            request,
+            loan: None,
+            refused: Some(LoanRefusal::NotLent),
+            calibration: Default::default(),
+        },
         Event::PortBorrowed {
             request,
             loan: None,
             refused: Some(LoanRefusal::InUse { by: "buero".into() }),
+            calibration: Default::default(),
         },
         Event::Loan {
             loan: 3,

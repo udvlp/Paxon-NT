@@ -187,6 +187,7 @@ fn the_filter_of_the_monitor() {
             name: "AXUDP DB0ABC".into(),
             id: "AXUDP1".into(),
             ready_text: String::new(),
+            ..Default::default()
         }),
     });
     r.app.config.monitor.filter_port = "GONE".into();
@@ -249,6 +250,7 @@ fn the_monitor_is_recorded() {
             name: "AXUDP DB0ABC".into(),
             id: "X".into(),
             ready_text: String::new(),
+            ..Default::default()
         }),
     });
     // the dialog cancelled
@@ -1649,6 +1651,7 @@ fn stations_heard_below_the_monitor() {
             name: "Soundmodem 1200".into(),
             id: "SM".into(),
             ready_text: String::new(),
+            ..Default::default()
         }),
     });
     r.app.model.ports.link.insert(PortId(1));

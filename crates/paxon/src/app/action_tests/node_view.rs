@@ -120,6 +120,7 @@ fn tnc_reports(r: &mut Rig) {
             name: "KISS COM3".into(),
             id: "KISSCOM3".into(),
             ready_text: String::new(),
+            ..Default::default()
         }),
     });
 }

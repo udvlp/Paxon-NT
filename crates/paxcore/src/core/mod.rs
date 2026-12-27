@@ -56,8 +56,8 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 
 use crate::api::Subscription;
 use crate::api::{
-    ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, LoanEvent, MAX_CHANNELS,
-    MIN_CHANNELS, OutputKind, RawFrame, SavedLink, Settings, SignalStats,
+    Calibration, ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, LoanEvent,
+    MAX_CHANNELS, MIN_CHANNELS, OutputKind, RawFrame, SavedLink, Settings, SignalStats,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -161,6 +161,12 @@ pub(crate) enum Input {
         generation: u64,
         frame: HeardFrame,
     },
+    /// [`PortSink::calibration`].
+    Calibration {
+        port: PortId,
+        generation: u64,
+        calibration: Calibration,
+    },
     PortStatus {
         port: PortId,
         generation: u64,
@@ -222,6 +228,7 @@ impl Input {
             | Input::Waiting { port, generation, .. }
             | Input::Signal { port, generation, .. }
             | Input::Heard { port, generation, .. }
+            | Input::Calibration { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
             | Input::PortFailed { port, generation, .. }
             | Input::PortLost { port, generation, .. } => Some((*port, *generation)),
@@ -794,6 +801,20 @@ impl Core {
                 if self.port_of(port, generation).is_some() {
                     self.tell_borrower(port, || LoanEvent::Heard { frame: frame.clone() });
                     self.signals.push((port, frame));
+                }
+            }
+            Input::Calibration { port, generation, calibration } => {
+                if let Some(pi) = self.port_of(port, generation)
+                    && let Some(info) = &mut self.ports[pi].info
+                    && info.calibration != calibration
+                {
+                    info.calibration = calibration;
+                    let info = info.clone();
+                    // (one that is lost tells it once it is back)
+                    if self.ports[pi].running {
+                        let text = info.ready_text.clone();
+                        self.port_status(port, DeviceStatus::Ready, text, Some(info));
+                    }
                 }
             }
             Input::PortStatus { port, generation, status, detail } => {

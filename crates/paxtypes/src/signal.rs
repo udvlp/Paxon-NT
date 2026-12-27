@@ -51,6 +51,25 @@ pub enum TestSignal {
     BitErrors,
 }
 
+/// How a device can be calibrated, for the window that offers it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Calibration {
+    /// Its TNC calibrates by itself for a time.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tnc: bool,
+    /// The test signals it sends.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub signals: Vec<TestSignal>,
+}
+
+impl Calibration {
+    /// Whether it cannot be calibrated.
+    pub fn is_none(&self) -> bool {
+        !self.tnc && self.signals.is_empty()
+    }
+}
+
 /// How a frame came in.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HeardFrame {
