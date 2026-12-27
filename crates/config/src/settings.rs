@@ -1991,6 +1991,9 @@ pub struct Windows {
     /// The settings of PaxNet; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub node_device: Position,
+    /// The settings; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub settings: Position,
 }
 
 /// The main window in logical pixels; none: 2/3 of the screen, centred.

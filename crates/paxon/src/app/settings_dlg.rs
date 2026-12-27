@@ -23,7 +23,7 @@ use crate::forms::settings::id as settings;
 use crate::forms::sounds::id as sounds;
 
 use super::dialogs::Dialog;
-use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows};
+use super::main_window::{self, apply_colors, fit_channel_controls, fit_console_rows};
 use super::start::start_device;
 use super::{App, MONITOR_VIEW, console_name, input_name, ui};
 
@@ -165,6 +165,8 @@ impl Dialog for SettingsWindow {
         result: DialogResult,
         root: &mut Control,
     ) {
+        // (its place and size for the next time, whatever becomes of the settings)
+        app.config.run.windows.settings = main_window::position_of(root);
         if result != DialogResult::Ok {
             return;
         }
@@ -247,6 +249,10 @@ impl App {
         {
             w.caption = format!("{} – {name}", w.caption);
         }
+        let p = self.config.run.windows.settings;
+        let least = dialog.window().map_or(0, |w| w.min_width);
+        main_window::restore_position(&mut dialog, p, least, cx.fonts());
+        dialog.layout(cx.fonts());
         self.dialogs.show(cx, dialog, SettingsWindow { d });
         // the devices of the core's computer as they are now (USB adapters come and go)
         let request = self.new_request();

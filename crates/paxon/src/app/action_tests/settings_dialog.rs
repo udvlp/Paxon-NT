@@ -330,6 +330,35 @@ fn the_serial_ports_follow_while_a_device_dialog_is_open() {
     assert_eq!(asked(&mut r), 0, "a core of before");
 }
 
+/// The dialog opens as large as it was, closed with OK or not, and no smaller than its pages.
+#[test]
+fn the_settings_keep_their_size() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let open = |r: &mut Rig| {
+        r.click(main, main_win::SETTINGS);
+        let s = r.form(settings::FORM);
+        let pages = r.root(s).find(settings::PAGES).unwrap().rect;
+        (s, pages, r.root(s).window().unwrap().outer_size)
+    };
+    let (mut s, first, _) = open(&mut r);
+    let mut before = first;
+    for (size, close) in [((900, 600), settings::CANCEL), ((1000, 700), settings::OK)] {
+        r.root(s).set_outer_size(size.0, size.1, &fonts);
+        r.press(s, close);
+        let (again, pages, now) = open(&mut r);
+        assert_eq!(now, Some(size));
+        assert!(pages.w > before.w && pages.h > before.h, "{pages:?} {before:?}");
+        (s, before) = (again, pages);
+    }
+    r.press(s, settings::CANCEL);
+    let kept = &mut r.app.config.run.windows.settings;
+    (kept.width, kept.height) = (Some(100), Some(100));
+    let (_, pages, _) = open(&mut r);
+    assert!(pages.w >= first.w && pages.h >= first.h, "{pages:?} {first:?}");
+}
+
 /// Another language takes effect at once: the main window's menus and status bar and the
 /// open settings dialog show it, and what the user did in the dialog stays.
 #[test]

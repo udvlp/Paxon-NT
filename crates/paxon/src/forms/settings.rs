@@ -64,8 +64,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             caption: tr(t::TITLE),
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
-            min_width: 505,
-            min_height: 386,
+            // (with the frame: no smaller than it opens)
+            min_width: 513,
+            min_height: 398,
             ..Default::default()
         },
     )
