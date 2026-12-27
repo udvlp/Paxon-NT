@@ -87,6 +87,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (f::node_device::id::FORM, f::node_device::id::NET_PAGE, "paxnet-neighbours#settings"),
     (f::node_device::id::FORM, f::node_device::id::CONVERS_PAGE, "convers-partners#add"),
     (f::node_device::id::FORM, f::node_device::id::TEXTS_PAGE, "paxnet-setup#texts"),
+    (f::node_device::id::FORM, f::node_device::id::COMMANDS_PAGE, "paxnet-setup#commands"),
     (f::node_device::id::FORM, f::node_device::id::BLOCKED_PAGE, "paxnet-operation#blocked"),
     (f::node_view::id::FORM, "", "paxnet-operation#status"),
 ];

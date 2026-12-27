@@ -48,6 +48,25 @@ La page **Textes** contient :
 
 L’accueil doit rester court ; il est émis à chaque connexion.
 
+## Commandes propres {#commands}
+
+::: since 4.0.4060
+La page **Commandes** contient des commandes de l’invite qui connectent à une station donnée, par exemple la BBS ou le DX-Cluster, une par
+ligne, `nom [port:]indicatif [digipeaters]` :
+
+| Ligne | Effet |
+|---|---|
+| `DX DB0ABC-6` | `DX` connecte comme `C DB0ABC-6` |
+| `M -8` | `M` connecte comme `C -8` au SSID 8 du nœud, voir [BBS](page:paxnet-local#own-ssid) |
+| `BOX 2:DB0MBX-8 DB0DIG` | sur le port 2 via le digipeater DB0DIG |
+
+- Le nom comporte au plus 12 lettres et chiffres et peut être abrégé.
+- Il passe avant les abréviations des commandes intégrées : si `M` mène à une BBS, `MYCALL` reste accessible par `MY`.
+- Les commandes intégrées en toutes lettres ainsi que `C`, `H`, `Q` et `SY` sont exclues.
+- `HELP` énumère les commandes propres tant que **Réponse à HELP** est vide.
+- Par radio, le sysop les modifie avec `READ M` et `WRITE M`.
+:::
+
 ## Paramètres {#settings}
 
 | Réglage | Signification |

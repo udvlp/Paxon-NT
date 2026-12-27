@@ -306,6 +306,7 @@ fn forget(node: &mut NodeSettings, name: &str, number: u32) {
             "links" => &mut node.links,
             "search" => &mut node.search,
             "convers" => &mut node.convers,
+            "commands" => &mut node.commands,
             _ => &mut node.shared,
         };
         lines.retain(|l| *l != line);

@@ -20,6 +20,11 @@ Commands can be shortened, upper and lower case are the same. Where several matc
 | `C GIESS` | NET/ROM node by its alias |
 | `C -8` | the callsign of the node with SSID 8 |
 
+::: since 4.0.4060
+The operator can add [own commands](page:paxnet-setup#commands) that connect to a certain station, for example `DX` to the DX cluster.
+`HELP` lists them.
+:::
+
 Without a port PaxNet looks for the route in this order: destinations of FlexNet, nodes of NET/ROM, finally stations heard.
 
 During `link setup...` any input aborts the setup. When the destination disconnects, you are back at the prompt:

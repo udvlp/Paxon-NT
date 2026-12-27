@@ -20,6 +20,11 @@ Commando’s kun je afkorten, hoofdletters en kleine letters maken niet uit. Bij
 | `C GIESS` | NET/ROM-node via zijn alias |
 | `C -8` | dezelfde roepnaam als de node, SSID 8 |
 
+::: since 4.0.4060
+De beheerder kan [eigen commando’s](page:paxnet-setup#commands) aanmaken die met een bepaald station verbinden, bijvoorbeeld `DX` met het
+DX-cluster. `HELP` noemt ze.
+:::
+
 Zonder poort zoekt PaxNet de weg in deze volgorde: doelen van FlexNet, nodes van NET/ROM, ten slotte gehoorde stations.
 
 Tijdens `link setup...` breekt elke invoer de opbouw af. Verbreekt het doel de verbinding, dan ben je weer aan de prompt:

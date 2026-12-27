@@ -1297,6 +1297,9 @@ pub struct NodeSettings {
     pub news: String,
     /// Answer to HELP, empty: the list of the commands
     pub help: String,
+    /// Commands of the prompt that connect to a certain station: `name [port:]call
+    /// [digipeaters]`, also `name -ssid` for one of the node's callsign
+    pub commands: Vec<String>,
     /// Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
     /// the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
     /// `- ! > ) + = <` (what a FlexNet link may do). A LOCAL may have one of the node's own
@@ -1351,6 +1354,7 @@ impl Default for NodeSettings {
             info: String::new(),
             news: String::new(),
             help: String::new(),
+            commands: Vec::new(),
             links: Vec::new(),
             horizon: 3000,
             alias: String::new(),
@@ -1389,6 +1393,7 @@ impl NodeSettings {
             &mut self.shared,
             &mut self.search,
             &mut self.convers,
+            &mut self.commands,
             &mut self.ports_off,
             &mut self.closed_ports,
             &mut self.find_ports,

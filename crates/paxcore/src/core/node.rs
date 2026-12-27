@@ -12,8 +12,8 @@ use std::time::Duration;
 use ax25::Callsign;
 use config::NodeSettings;
 use node::{
-    Action, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, PortConfig, Rule,
-    TrunkState, Way,
+    Action, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, OwnCommand, PortConfig,
+    Rule, TrunkState, Way,
 };
 
 use super::node_keep::{Awaited, seed};
@@ -273,6 +273,7 @@ impl Core {
             info: text::encode(&s.info),
             news: text::encode(&s.news),
             help: text::encode(&s.help),
+            commands: s.commands.iter().filter_map(|l| OwnCommand::parse(l)).collect(),
             links: s.links.iter().filter_map(|l| LinkConfig::parse(l)).collect(),
             horizon: s.horizon,
             alias: s.alias.clone(),
@@ -1878,7 +1879,15 @@ mod tests {
         assert!(say("b\n").contains("   1   10 QST: x"));
         // (they are none of its settings)
         assert!(now(&line).beacons.is_empty() && changes.written().is_empty());
-        assert!(say("h\n").contains("Sysop:"));
+        // commands of the sysop's own count at once
+        say("write m\nmycall DB0ABC\n");
+        assert!(say("/ex\n").contains("not understood: mycall DB0ABC\n"));
+        say("write m\ndx 9:DB0ABC-6\n");
+        assert!(say("/ex\n").contains("*** ok"));
+        assert_eq!(now(&line).commands, ["dx 9:DB0ABC-6"]);
+        assert!(say("dx\n").contains("*** can't route"));
+        let help = say("h\n");
+        assert!(help.contains("connect to 9:DB0ABC-6\n") && help.contains("Sysop:"), "{help}");
     }
 
     #[test]

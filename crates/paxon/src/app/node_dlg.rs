@@ -121,6 +121,7 @@ impl App {
         w.show(&mut form);
         // (one of before would lose them)
         set_enabled(&mut form, node::CONVERS_LINKS, self.core.has_convers());
+        set_enabled(&mut form, node::COMMANDS, self.core.has_node_commands());
         set_checked(&mut form, node::RUNNING, on);
         // whose settings: those of a core on another computer say so
         if let Some(name) = self.remote_core_name()

@@ -73,6 +73,10 @@ Après `P T`, le port redémarre au bout de 20 secondes ; ses connexions se ter
 | `V` | partenaires du convers |
 | `X` | liste de blocage |
 
+::: since 4.0.4060
+`M` désigne les [commandes propres](page:paxnet-setup#commands) du nœud. Leurs modifications s’appliquent aussitôt.
+:::
+
 `WRITE` accepte des lignes jusqu’à `/EX`. `/AB` abandonne la saisie. Un texte peut compter 8000 caractères.
 
 ## Modifications à l’essai {#trial}

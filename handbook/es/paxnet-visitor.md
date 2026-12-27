@@ -20,6 +20,11 @@ Los comandos se pueden abreviar; no se distinguen mayúsculas y minúsculas. En 
 | `C GIESS` | nodo NET/ROM por su alias |
 | `C -8` | el mismo indicativo que el nodo, SSID 8 |
 
+::: since 4.0.4060
+El operador puede crear [comandos propios](page:paxnet-setup#commands) que conectan con una estación determinada, por ejemplo `DX` con el
+DX-Cluster. `HELP` los enumera.
+:::
+
 Si no se indica el puerto, PaxNet busca la ruta en este orden: destinos de FlexNet, nodos de NET/ROM y, por último, estaciones escuchadas.
 
 Durante `link setup...`, cualquier entrada interrumpe el establecimiento. Si el destino desconecta, vuelves al prompt:

@@ -72,6 +72,10 @@ After `P T` the port restarts after 20 seconds; its connections end.
 | `V` | partners of the convers |
 | `X` | block list |
 
+::: since 4.0.4060
+`M` stands for the node’s [own commands](page:paxnet-setup#commands). Changes to them apply at once.
+:::
+
 `WRITE` takes lines until `/EX` follows. `/AB` discards the input. A text may have 8000 characters.
 
 ## Changes on trial {#trial}

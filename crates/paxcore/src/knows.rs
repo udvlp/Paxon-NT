@@ -56,6 +56,10 @@ pub const NODE_PORTS: &str = "node-ports";
 /// the protocol version, as [`NODE_PORTS`].
 pub const NODE_CONVERS: &str = "node-convers";
 
+/// The commands of the sysop's own at the prompt of PaxNet ([`config::NodeSettings::commands`]),
+/// added after the protocol version, as [`NODE_PORTS`].
+pub const NODE_COMMANDS: &str = "node-commands";
+
 /// The names of all devices ([`config::DeviceKind::name`]), added after the protocol version, as
 /// [`NODE_PORTS`]: before only AXUDP and AXIP devices had one.
 pub const DEVICE_NAMES: &str = "device-names";

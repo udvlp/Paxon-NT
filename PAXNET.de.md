@@ -237,6 +237,7 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `greeting` | Text nach „PaxNet“ und der Version |
 | `info`, `news` | Antworten auf `INFO` und `AKTUELL` |
 | `help` | Antwort auf `HELP`; leer: die Liste der Befehle |
+| `commands` | eigene Befehle am Prompt, die mit einer Station verbinden, `"Name [Port:]Rufzeichen [Digipeater]"`: `"DX DB0ABC-6"`; `"M -8"` ist SSID 8 des Knotens |
 | `timeout` | Minuten ohne Verkehr, bis ein Besucher getrennt wird, 0 = nie; Vorgabe 30 |
 | `connects` | Verbindungen einer Station zugleich, 0 = beliebig; Vorgabe 16 |
 | `port_numbers` | Nummern der Ports, `"Nummer Name"`, bis 99: `"1 KISS:/dev/ttyACM0:0"` |

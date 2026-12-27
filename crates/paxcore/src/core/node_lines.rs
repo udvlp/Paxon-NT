@@ -1,7 +1,7 @@
 //! The lines of the settings of PaxNet as they are read, for whoever checks them.
 
 use config::{BeaconSettings, NodeSettings};
-use node::{Beacon, ConversLink, LinkConfig, Rule, Way};
+use node::{Beacon, ConversLink, LinkConfig, OwnCommand, Rule, Way};
 
 use super::transmitter::Shared;
 use crate::beacon_text::beacon_files;
@@ -43,7 +43,7 @@ pub fn beacon_of_line(
 /// The lines of `s` that are not empty.
 pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
     type Read = fn(&str) -> Option<Vec<u32>>;
-    let lists: [(&'static str, &[String], Read); 6] = [
+    let lists: [(&'static str, &[String], Read); 7] = [
         ("beacons", &s.beacons, |l| {
             beacon_files(l.split_once(':')?.1).ok()?;
             Some(Vec::from_iter(Beacon::parse(&text::encode(l))?.port))
@@ -55,6 +55,7 @@ pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
             ConversLink::Station { port, .. } => Some(Vec::from_iter(port)),
             ConversLink::Internet(_) => Some(Vec::new()),
         }),
+        ("commands", &s.commands, |l| Some(Vec::from_iter(OwnCommand::parse(l)?.port))),
         ("shared", &s.shared, |l| Some(Shared::parse(l)?.ports)),
     ];
     lists.into_iter().flat_map(|(list, lines, read)| {
@@ -76,6 +77,7 @@ mod tests {
             blocked: lines(&["DL1*", "3:DL1* 1"]),
             search: lines(&["4 DB0ABC"]),
             convers: lines(&["1.example:3600", "5:DB0XYZ"]),
+            commands: lines(&["M DB0ABC", "DX 3:DB0XYZ", "CONNECT DB0XYZ"]),
             shared: lines(&["1 2 9600", "1"]),
             ..NodeSettings::default()
         };
@@ -91,6 +93,9 @@ mod tests {
             ("search", ports(&[4])),
             ("convers", ports(&[])),
             ("convers", ports(&[5])),
+            ("commands", ports(&[])),
+            ("commands", ports(&[3])),
+            ("commands", None),
             ("shared", ports(&[1, 2])),
             ("shared", None),
         ];

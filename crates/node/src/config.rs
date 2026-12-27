@@ -3,6 +3,7 @@
 
 use ax25::Callsign;
 
+use crate::commands::Command;
 use crate::flexnet::LinkOption;
 use crate::{Beacon, Neighbour, Port};
 
@@ -36,6 +37,8 @@ pub struct Config {
     pub news: Vec<u8>,
     /// The answer to HELP.
     pub help: Vec<u8>,
+    /// Commands of the prompt that connect to a certain station.
+    pub commands: Vec<OwnCommand>,
     /// The neighbours; several lines may name one (FlexNet and NET/ROM over one link).
     pub links: Vec<Link>,
     /// The highest cost of a FlexNet destination that is taken.
@@ -83,6 +86,14 @@ impl Config {
         let name = self.call()?;
         let other = || self.calls.iter().copied().find(free);
         Some(if name == a || name == b { other().unwrap_or(name) } else { name })
+    }
+
+    /// The sysop's own command `word`, whole; `short`: also shortened.
+    pub(crate) fn command(&self, word: &str, short: bool) -> Option<&OwnCommand> {
+        let word = word.to_ascii_uppercase();
+        let whole = self.commands.iter().find(|c| c.name == word);
+        let begins = |c: &&OwnCommand| short && !word.is_empty() && c.name.starts_with(&word);
+        whole.or_else(|| self.commands.iter().find(begins))
     }
 
     pub fn port(&self, port: Port) -> Option<&PortConfig> {
@@ -293,6 +304,48 @@ impl std::fmt::Display for ConversLink {
     }
 }
 
+/// A command of the sysop's own, which connects to a station: `name [port:]call [digipeaters]`,
+/// the station as CONNECT has it, also `-ssid` for one of the node's callsign and an alias of
+/// NET/ROM.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnCommand {
+    /// In capitals.
+    pub name: String,
+    /// Number of the port, if the line names one.
+    pub port: Option<u32>,
+    /// What follows CONNECT.
+    pub station: String,
+}
+
+/// The longest name of a command of the sysop's own.
+const MAX_NAME: usize = 12;
+
+impl OwnCommand {
+    /// None: the line is none, or its name is that of a command of the node.
+    pub fn parse(line: &str) -> Option<OwnCommand> {
+        let (name, station) = line.trim().split_once(char::is_whitespace)?;
+        let name = name.to_ascii_uppercase();
+        let fits = name.len() <= MAX_NAME && name.bytes().all(|b| b.is_ascii_alphanumeric());
+        if !fits || Command::is_taken(&name) {
+            return None;
+        }
+        let station = station.trim().to_ascii_uppercase();
+        let (port, path) = match station.split_once(':') {
+            Some((p, rest)) => (Some(p.trim().parse().ok()?), rest.trim_start()),
+            None => (None, &station[..]),
+        };
+        // (the node's callsign comes in front of an SSID alone)
+        let path = if path.starts_with('-') { format!("NODE{path}") } else { path.to_string() };
+        let (call, via) = ax25::parse_path(&path)?;
+        // (a number is a port in the wrong place, no station)
+        let number = |c: &Callsign| c.call().bytes().all(|b| b.is_ascii_digit());
+        let stations = !via.iter().map(|d| &d.call).chain([&call]).any(number);
+        // two digipeaters go in front, as with CONNECT
+        let fits = stations && via.len() + 2 <= ax25::MAX_DIGIS;
+        fits.then_some(OwnCommand { name, port, station })
+    }
+}
+
 impl LinkOption {
     fn parse(word: &str) -> Option<LinkOption> {
         Some(match word {
@@ -500,6 +553,42 @@ mod tests {
         }
         for none in ["", "db0abc 1 1 unix:/tcp/x", "db0abc 1 1 ax25:db0abc-10 db0xyz"] {
             assert_eq!(ConversLink::typed(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn own_commands() {
+        for (line, name, port, station) in [
+            ("dx db0abc-6", "DX", None, "DB0ABC-6"),
+            (" M  2:DB0ABC DB0XYZ ", "M", Some(2), "2:DB0ABC DB0XYZ"),
+            ("BOX -8", "BOX", None, "-8"),
+            ("NET GIESS", "NET", None, "GIESS"),
+            // (shortened ones are free)
+            ("MY DB0ABC", "MY", None, "DB0ABC"),
+        ] {
+            let read = OwnCommand { name: name.into(), port, station: station.into() };
+            assert_eq!(OwnCommand::parse(line), Some(read), "{line}");
+        }
+        for none in [
+            "",
+            "DX",
+            "DX ?",
+            "DX 2 DB0ABC",
+            "DX x:DB0ABC",
+            "DX DB0ABC-77",
+            "DX -77",
+            "D-X DB0ABC",
+            "ABCDEFGHIJKLM DB0ABC",
+            "DX A B1 B2 B3 B4 B5 B6 B7",
+            "mycall DB0ABC",
+            "c DB0ABC",
+            "H DB0ABC",
+            "? DB0ABC",
+            "Q DB0ABC",
+            "sy DB0ABC",
+            "OK DB0ABC",
+        ] {
+            assert_eq!(OwnCommand::parse(none), None, "{none}");
         }
     }
 

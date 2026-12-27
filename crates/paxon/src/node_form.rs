@@ -2,7 +2,7 @@
 //! the node and takes from it: its channels with what it does on each, its neighbours, texts
 //! and the other values.
 
-use config::node_lines::{renumber_rule, renumber_shared, renumber_word};
+use config::node_lines::{renumber_command, renumber_rule, renumber_shared, renumber_word};
 use config::{NODE_MAX_PORT, NodeSettings};
 use paxcore::PortInfo;
 use widgets::Control;
@@ -169,6 +169,7 @@ pub fn take_numbers(form: &mut Control) {
     change(node::LINKS, &|l| renumber_word(l, 0, &changed));
     change(node::SEARCH, &|l| renumber_word(l, 0, &changed));
     change(node::CONVERS_LINKS, &|l| renumber_rule(l, &changed));
+    change(node::COMMANDS, &|l| renumber_command(l, &changed));
     change(node::BLOCKED, &|l| renumber_rule(l, &changed));
     change(node::SHARED, &|l| renumber_shared(l, &changed));
 }
@@ -269,6 +270,7 @@ pub fn show(form: &mut Control, n: &NodeSettings, channels: &[(usize, PortInfo)]
     set_memo_lines(form, node::LINKS, &n.links);
     set_memo_lines(form, node::SEARCH, &n.search);
     set_memo_lines(form, node::CONVERS_LINKS, &n.convers);
+    set_memo_lines(form, node::COMMANDS, &n.commands);
     for (name, text) in [
         (node::GREETING, &n.greeting),
         (node::INFO, &n.info),
@@ -317,6 +319,7 @@ pub fn read(n: &mut NodeSettings, dialog: &Control) {
     n.links = memo_lines(dialog, node::LINKS);
     n.search = memo_lines(dialog, node::SEARCH);
     n.convers = memo_lines(dialog, node::CONVERS_LINKS);
+    n.commands = memo_lines(dialog, node::COMMANDS);
     let text = |name: &str| memo_lines(dialog, name).join("\n");
     n.greeting = text(node::GREETING);
     n.info = text(node::INFO);

@@ -23,6 +23,7 @@ P N number port              another number for a port\r\
 P T txdelay port             TX delay in 10 ms\r\
 SET [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT\r\
 READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
+                             m own commands (name [port:]call),\r\
                              s ways of FIND, t transmitters,\r\
                              v convers servers, x blocked\r\
 OK                           keeps what is on trial\r\
@@ -36,6 +37,8 @@ pub enum Text {
     Greeting,
     Help,
     Info,
+    /// The sysop's own commands
+    Commands,
     /// The ways FIND asks on
     Search,
     /// Ports on one transmitter
@@ -46,7 +49,7 @@ pub enum Text {
 }
 
 impl Text {
-    /// The letter of WRITE: FlexNet's, and four more.
+    /// The letter of WRITE: FlexNet's, and five more.
     fn of(word: &str) -> Option<Text> {
         Some(match word.to_ascii_lowercase().as_str() {
             "a" => Text::News,
@@ -54,6 +57,7 @@ impl Text {
             "c" => Text::Greeting,
             "h" => Text::Help,
             "i" => Text::Info,
+            "m" => Text::Commands,
             "s" => Text::Search,
             "t" => Text::Shared,
             "v" => Text::Convers,
@@ -247,7 +251,7 @@ impl Change {
             }
             Command::Read => match (args.len(), Text::of(&first)) {
                 (1, Some(t)) => Ok(Change::Read(t)),
-                _ => Err("READ a|b|c|h|i|s|t|v|x"),
+                _ => Err("READ a|b|c|h|i|m|s|t|v|x"),
             },
             Command::Keep => Ok(Change::Keep),
             _ => return None,
@@ -325,7 +329,7 @@ impl Node {
     pub(crate) fn begin_text(&mut self, link: LinkId, args: &[&str]) -> bool {
         let text = args.first().filter(|_| args.len() == 1).and_then(|a| Text::of(a));
         let Some(text) = text else {
-            self.say(link, "*** WRITE a|b|c|h|i|s|t|v|x\r");
+            self.say(link, "*** WRITE a|b|c|h|i|m|s|t|v|x\r");
             return false;
         };
         if let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) {
@@ -401,6 +405,7 @@ mod tests {
             ("set alias giess", set(Item::Alias, "giess")),
             ("set alias", set(Item::Alias, "")),
             ("read x", Change::Read(Text::Blocked)),
+            ("read m", Change::Read(Text::Commands)),
             ("ok", Change::Keep),
         ] {
             assert_eq!(of(line), Some(Ok(change)), "{line}");

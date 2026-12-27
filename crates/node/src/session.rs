@@ -162,8 +162,18 @@ impl Node {
             return self.prompt(link);
         }
         let mut words = line.split_whitespace();
-        let command = Command::find(words.next().unwrap_or_default());
+        let word = words.next().unwrap_or_default();
         let args: Vec<&str> = words.collect();
+        // the sysop's own commands go before shortened ones, shortened themselves behind them
+        let command = Command::find(word);
+        if let Some(own) = self.config.command(word, command.is_none()) {
+            let station = own.station.clone();
+            let station: Vec<&str> = station.split_whitespace().collect();
+            if !self.connect_onwards(now, link, &station) {
+                self.prompt(link);
+            }
+            return;
+        }
         match command {
             Some(Command::Quit) => {
                 self.say(link, "73!\r");

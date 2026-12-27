@@ -507,6 +507,40 @@ fn onwards_from_the_prompt_and_back() {
 
 /// "C -12" is the callsign of the node with this SSID: a station beside it, or behind one of its
 /// calls.
+/// The sysop's own commands: they go before a shortened one, connect as CONNECT does and lead
+/// back to the prompt.
+#[test]
+fn the_sysops_own_commands() {
+    let commands = ["M DB0TST", "DXC 2:DB0TST-6 DB0DIG", "CLUSTER DB0NOD"];
+    let commands = commands.map(|l| OwnCommand::parse(l).unwrap()).to_vec();
+    let mut b = Bed::new(Config { commands, ..config() });
+    let l = b.visitor();
+    // (what follows the word does not count)
+    b.room(l, 8);
+    let a = b.data(l, "m x\r");
+    assert_eq!(text(&a, l), "link setup...\r");
+    let (far, port, calls, _) = connect(&a);
+    assert_eq!((port, calls.as_str()), (NET, "DG1FAZ-1>DB0TST"));
+    b.input(Input::Up { link: far });
+    let a = b.input(Input::Down { link: far, reason: Reason::Normal });
+    assert_eq!(text(&a, l), "\r*** reconnected to DB0NOD\r\r=>");
+    // shortened, on a port and over a digipeater
+    b.room(l, 8);
+    let (far, port, calls, path) = connect(&b.data(l, "dx\r"));
+    assert_eq!((port, calls.as_str()), (NET, "DG1FAZ-1>DB0TST-6"));
+    assert!(path.ends_with("DB0DIG"), "{path}");
+    b.input(Input::Down { link: far, reason: Reason::Busy });
+    // the node's own ones stay
+    assert_eq!(b.line(l, "my\r"), "DB0NOD DB0NOD-1\r\r=>");
+    assert!(b.line(l, "d\r").contains("none"));
+    assert_eq!(b.line(l, "cl\r"), "*** loop detected\r\r=>");
+    let help = b.line(l, "h\r");
+    assert!(
+        help.contains("\rDXC                          connect to 2:DB0TST-6 DB0DIG\r"),
+        "{help}"
+    );
+}
+
 #[test]
 fn an_ssid_alone_is_one_of_the_node() {
     let mut b = Bed::new(config());

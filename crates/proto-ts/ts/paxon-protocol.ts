@@ -1167,6 +1167,11 @@ export interface NodeSettings {
 	/** Answer to HELP, empty: the list of the commands */
 	help?: string;
 	/**
+	 * Commands of the prompt that connect to a certain station: `name [port:]call
+	 * [digipeaters]`, also `name -ssid` for one of the node's callsign
+	 */
+	commands?: string[];
+	/**
 	 * Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
 	 * the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
 	 * `- ! > ) + = <` (what a FlexNet link may do). A LOCAL may have one of the node's own

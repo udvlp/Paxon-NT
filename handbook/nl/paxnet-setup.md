@@ -48,6 +48,25 @@ De pagina **Teksten** bevat:
 
 Houd de begroeting kort; ze wordt bij elke connect verzonden.
 
+## Eigen commando’s {#commands}
+
+::: since 4.0.4060
+De pagina **Commando’s** bevat commando’s die aan de prompt met een bepaald station verbinden, bijvoorbeeld de mailbox of het DX-cluster, één
+per regel, `naam [poort:]roepnaam [digipeaters]`:
+
+| Regel | Werking |
+|---|---|
+| `DX DB0ABC-6` | `DX` verbindt zoals `C DB0ABC-6` |
+| `M -8` | `M` verbindt zoals `C -8` met SSID 8 van de node, zie [Mailbox](page:paxnet-local#own-ssid) |
+| `BOX 2:DB0MBX-8 DB0DIG` | op poort 2 via de digipeater DB0DIG |
+
+- De naam heeft hoogstens 12 letters en cijfers en kan worden afgekort.
+- Hij gaat voor de afkortingen van de ingebouwde commando’s: leidt `M` naar een mailbox, dan blijft `MYCALL` bereikbaar als `MY`.
+- Voluit geschreven ingebouwde commando’s en `C`, `H`, `Q` en `SY` zijn niet mogelijk.
+- `HELP` noemt de eigen commando’s zolang **Antwoord op HELP** leeg is.
+- Via de radio bewerkt de sysop ze met `READ M` en `WRITE M`.
+:::
+
 ## Instellingen {#settings}
 
 | Instelling | Betekenis |

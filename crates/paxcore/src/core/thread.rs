@@ -186,6 +186,11 @@ pub trait CoreLink {
     fn has_convers(&self) -> bool {
         true
     }
+    /// Whether the prompt of PaxNet has commands of the sysop's own: not for a core of before
+    /// ([`crate::knows::NODE_COMMANDS`]).
+    fn has_node_commands(&self) -> bool {
+        true
+    }
     /// Whether the core gives its frames for a recording: one of before does not
     /// ([`Command::Frames`]).
     fn records_frames(&self) -> bool {
