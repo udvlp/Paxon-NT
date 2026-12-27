@@ -96,4 +96,4 @@ The route arrives shortly after the first line, as the nodes on the way complete
 | `HELP` | list of the commands or text of the operator |
 | `QUIT` | disconnect |
 
-Without traffic the node disconnects after the time set, 30 minutes by default, with `*** Timeout`.
+Without traffic the node disconnects after the time set, never by default, with `*** Timeout`.

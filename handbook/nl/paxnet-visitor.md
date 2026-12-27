@@ -96,4 +96,4 @@ De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvulle
 | `HELP` | lijst met commando’s of tekst van de beheerder |
 | `QUIT` | disconnect |
 
-Zonder verkeer verbreekt de node na de ingestelde tijd, standaard 30 minuten, met `*** Timeout`.
+Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** Timeout`.

@@ -97,4 +97,4 @@ Le chemin arrive peu après la première ligne, car les nœuds en cours de route
 | `HELP` | liste des commandes ou texte de l’exploitant |
 | `QUIT` | déconnexion |
 
-Sans trafic, le nœud déconnecte après la durée réglée, 30 minutes par défaut, avec `*** Timeout`.
+Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** Timeout`.

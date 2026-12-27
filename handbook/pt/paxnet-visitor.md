@@ -96,4 +96,4 @@ O `FIND` chama durante 35 segundos, no máximo. A resposta indica a porta e o di
 | `HELP` | lista dos comandos ou texto do operador |
 | `QUIT` | desligar |
 
-Sem tráfego, o node desliga ao fim do tempo definido, por predefinição 30 minutos, com `*** Timeout`.
+Sem tráfego, o node desliga ao fim do tempo definido, por predefinição nunca, com `*** Timeout`.

@@ -96,4 +96,4 @@ La ruta llega poco después de la primera línea, porque la completan los nodos 
 | `HELP` | lista de comandos o texto del operador |
 | `QUIT` | desconexión |
 
-Sin tráfico, el nodo desconecta tras el tiempo ajustado, 30 minutos por defecto, con `*** Timeout`.
+Sin tráfico, el nodo desconecta tras el tiempo ajustado, por defecto nunca, con `*** Timeout`.

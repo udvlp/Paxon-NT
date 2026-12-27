@@ -96,4 +96,4 @@ Der Weg trifft kurz nach der ersten Zeile ein, da ihn die Knoten unterwegs ergä
 | `HELP` | Liste der Befehle oder Text des Betreibers |
 | `QUIT` | Disconnect |
 
-Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, vorgegeben sind 30 Minuten, mit `*** Timeout`.
+Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** Timeout`.

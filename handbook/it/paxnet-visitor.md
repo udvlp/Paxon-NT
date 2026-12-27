@@ -96,4 +96,4 @@ Il percorso arriva poco dopo la prima riga, perché lo completano i nodi lungo l
 | `HELP` | elenco dei comandi o testo del gestore |
 | `QUIT` | disconnessione |
 
-Senza traffico il nodo disconnette dopo il tempo impostato, 30 minuti per impostazione predefinita, con `*** Timeout`.
+Senza traffico il nodo disconnette dopo il tempo impostato, mai per impostazione predefinita, con `*** Timeout`.
