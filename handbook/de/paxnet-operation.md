@@ -45,7 +45,8 @@ Das Rufzeichen steht ohne SSID. Es gilt die erste passende Zeile. Eingetragene N
 Beim Beenden sichert PaxNet Nachbarn, Benutzer und durchgereichte Verbindungen und setzt sie nach dem Start fort, sofern höchstens
 15 Minuten vergangen sind. Die Stationen bemerken nur eine Pause. Das gilt auch für Aktualisierungen.
 
-Nicht fortgesetzt werden Convers-Links über TCP, die PaxNet neu aufbaut, und alle Verbindungen nach einem Absturz oder Stromausfall.
+Neu aufgebaut werden Convers-Links über TCP und nach einer Aktualisierung alle Convers-Links: Nur so erfahren die Partner die neue Version.
+Nach einem Absturz oder Stromausfall sind alle Verbindungen verloren.
 
 ## Protokoll {#log}
 

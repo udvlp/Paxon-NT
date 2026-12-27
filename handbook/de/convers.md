@@ -8,7 +8,7 @@ Am Prompt des Knotens wechselt `CONVERS 7` auf Kanal 7; ohne Nummer auf Kanal 0.
 ![Kanal 7 im Convers mit Teilnehmern an zwei Knoten](scene:convers)
 
 - Text ohne `/` geht an alle auf dem Kanal.
-- `/personal Anna, Musterstadt` gibt Name und Standort bekannt; der Server merkt sich den Text.
+- `/personal Anna, Musterstadt` gibt Name und Standort bekannt; der Server merkt sich den Text dauerhaft.
 - `/quit` beendet den Convers und führt zum Prompt zurück.
 
 Befehle lassen sich abkürzen. Der Leerlauf-Timeout des Knotens gilt im Convers nicht.

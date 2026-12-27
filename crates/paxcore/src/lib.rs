@@ -36,6 +36,8 @@ pub mod testing;
 pub mod text;
 mod worker;
 
+/// What a visitor has set in the convers of the node.
+pub use ::node::ConversProfile;
 pub use api::{
     BEACON_MAX_MINUTES, BEACON_MAX_TEXT, BEACON_MIN_MINUTES, Beacon, BeaconInfo, BeaconState,
     BinaryProtocol, BitErrors, ChannelInfo, ChannelNo, Charset, Command, ConnStatus, ConnectError,

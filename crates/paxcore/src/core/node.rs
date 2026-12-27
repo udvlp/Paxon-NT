@@ -33,6 +33,9 @@ const NAME: &str = "PaxNet";
 /// Radio ID of the port of the node.
 pub const NODE_RADIO_ID: &str = "PAXNET";
 
+/// What visitors have set in the convers is written so long after the first change (ms).
+const CONVERS_WAIT: u64 = 5000;
+
 /// The node and its links.
 pub(super) struct NodeHost {
     node: Node,
@@ -51,6 +54,8 @@ pub(super) struct NodeHost {
     /// The neighbours whose links are up, as told last, and when that was looked at (ms).
     up: Vec<(node::Port, Callsign, node::Net)>,
     looked: Option<u64>,
+    /// When what visitors have set in the convers is written (ms of [`Core::time`]).
+    convers_due: Option<u64>,
     /// The tests play the node: its inputs go here instead.
     #[cfg(test)]
     played: Option<Vec<Input>>,
@@ -185,10 +190,16 @@ impl Core {
                     awaited: Awaited::default(),
                     up: Vec::new(),
                     looked: None,
+                    convers_due: None,
                     #[cfg(test)]
                     played: None,
                 });
                 self.resume_node(saved);
+                let kept = self.ext.kept_convers();
+                let now = self.clock();
+                if let Some(h) = &mut self.node {
+                    h.node.restore_convers_profiles(now, kept);
+                }
             }
         }
         self.refresh_node();
@@ -214,6 +225,9 @@ impl Core {
 
     /// The port `no` has gone: if it was the node's, the node goes too, with its links.
     pub(super) fn node_gone(&mut self, no: PortId) {
+        if self.node.as_ref().is_some_and(|h| h.port == no) {
+            self.keep_convers(true);
+        }
         let Some(h) = self.node.take_if(|h| h.port == no) else { return };
         for l in h.links {
             if let Some(p) = self.node_port(l.port) {
@@ -489,7 +503,24 @@ impl Core {
             self.node_action(a);
         }
         self.tell_neighbours(now.ms);
+        self.keep_convers(false);
         any
+    }
+
+    /// Has written what visitors have set in the convers, some time after it has changed (more
+    /// may follow), or at once at the `end`.
+    pub(super) fn keep_convers(&mut self, end: bool) {
+        let now = self.time().ms;
+        let Some(h) = &mut self.node else { return };
+        if h.node.convers_profiles_changed() {
+            h.convers_due.get_or_insert(now + CONVERS_WAIT);
+        }
+        if end || h.convers_due.is_some_and(|t| t <= now) {
+            h.convers_due = None;
+            if let Some(profiles) = h.node.take_convers_profiles() {
+                self.ext.keep_convers(profiles, end);
+            }
+        }
     }
 
     /// Tells the extensions which links to neighbours have come up or gone down (for the log);
@@ -527,7 +558,8 @@ impl Core {
     /// The time until the node wants to be polled.
     pub(super) fn node_timer(&self, now: crate::link::Time) -> Option<Duration> {
         let node = self.node.as_ref().and_then(|h| Some(h.next?.saturating_sub(h.offset)));
-        let next = node.into_iter().chain(self.node_changes_due()).min()?;
+        let convers = self.node.as_ref().and_then(|h| h.convers_due);
+        let next = node.into_iter().chain(convers).chain(self.node_changes_due()).min()?;
         Some(Duration::from_millis(next.saturating_sub(now.ms)))
     }
 

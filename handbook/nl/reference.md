@@ -99,6 +99,7 @@ Instellingen en gegevens staan in één map:
 | `paxon-cores.toml` | andere computers waarop deze Paxon werkt, met hun sleutels |
 | `paxon-clients.toml`, `paxon-relay.key` | sleutels van de toegestane computers, sleutel voor de relay |
 | `paxon-paxnet.state` | verbindingen van PaxNet tussen einde en volgende start |
+| `paxon-convers.toml` | wat bezoekers in de [convers](page:convers) hebben ingesteld: `/personal`, breedte, tekenset |
 | `paxon-axudp-10093.state` | stations van de [AXUDP-gebruikerstoegang](page:axudp-users) met hun adressen; in plaats van 10093 de UDP-poort daarvan |
 | `Database` | stationsdatabase |
 | `Station Keys` | openbare PGP-sleutels van de stations |

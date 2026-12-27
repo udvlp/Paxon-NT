@@ -6,11 +6,12 @@ use std::fmt::Write;
 
 use crate::text::{Charset, cut, wrapped};
 use crate::{
-    Action, Clock, Convers, End, FLAGS, LinkId, MAX_CHANNEL, MAX_KEPT, MAX_MESSAGE, MAX_NAME,
-    MAX_TEXT, Member, Role, SERVER, User, is_name, same,
+    Action, Clock, Convers, End, FLAGS, LinkId, MAX_CHANNEL, MAX_MESSAGE, MAX_NAME, MAX_TEXT,
+    Member, Role, SERVER, User, is_name, same,
 };
 
 const WIDTH: usize = 80;
+pub(crate) const MAX_WIDTH: usize = 255;
 /// Stations on the lists of a user (ignored, watched) at most.
 const MAX_LISTED: usize = 50;
 /// Channels a user is on at most.
@@ -19,16 +20,27 @@ const MAX_JOINED: usize = 20;
 /// What a user has set, kept for the next visit.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Kept {
-    personal: String,
-    width: usize,
-    charset: Charset,
+    pub personal: String,
+    pub width: usize,
+    pub charset: Charset,
     /// Shows who comes and goes.
-    verbose: bool,
+    pub verbose: bool,
+    /// The last visit (s since 1970).
+    #[serde(default)]
+    pub seen: i64,
 }
 
 impl Default for Kept {
     fn default() -> Kept {
-        Kept { personal: String::new(), width: WIDTH, charset: Charset::default(), verbose: true }
+        let (personal, charset) = (String::new(), Charset::default());
+        Kept { personal, width: WIDTH, charset, verbose: true, seen: 0 }
+    }
+}
+
+impl Kept {
+    /// Whether the same is set, whenever that was.
+    pub fn sets_as(&self, other: &Kept) -> bool {
+        *self == Kept { seen: self.seen, ..other.clone() }
     }
 }
 
@@ -36,7 +48,7 @@ impl Default for Kept {
 #[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Terminal {
     pub current: i32,
-    set: Kept,
+    pub set: Kept,
     /// The private channel the user has been invited to.
     invited: Option<i32>,
     /// Everything goes to this user.
@@ -275,10 +287,8 @@ impl Convers {
     pub(crate) fn user_gone(&mut self, now: Clock, link: LinkId, t: Terminal) {
         let Some(u) = self.users.get(&link) else { return };
         let (name, on) = (u.name.clone(), u.on.clone());
-        if t.set != Kept::default() && (self.kept.len() < MAX_KEPT || self.kept.contains_key(&name))
-        {
-            self.kept.insert(name, t.set);
-        }
+        // (another login of the station may have set something else since)
+        self.visited(now, &name);
         let why = if t.farewell.is_empty() { "/quit" } else { &t.farewell };
         for m in on {
             self.part(now, link, m.channel, why);
@@ -742,6 +752,7 @@ impl Convers {
                 if let Some(t) = self.terminal(link) {
                     t.set.personal = text;
                 }
+                self.keep_of(now, link);
                 self.notice(link, "*** Personal text set.\r");
             }
             Command::Topic => self.topic_command(now, link, current, rest),
@@ -763,13 +774,15 @@ impl Convers {
                 t.set.verbose = !t.set.verbose;
                 let on = if t.set.verbose { "" } else { "not " };
                 let text = format!("*** Who comes and goes is {on}shown.\r");
+                self.keep_of(now, link);
                 self.notice(link, &text);
             }
             Command::Width => {
-                if let Some(n) = first.parse::<usize>().ok().filter(|n| *n <= 255) {
+                if let Some(n) = first.parse::<usize>().ok().filter(|n| *n <= MAX_WIDTH) {
                     t.set.width = n;
                 }
                 let text = format!("*** Width: {} columns.\r", t.set.width);
+                self.keep_of(now, link);
                 self.notice(link, &text);
             }
             Command::Charset => {
@@ -779,6 +792,7 @@ impl Convers {
                 let names: Vec<&str> = Charset::ALL.iter().map(|(n, _)| *n).collect();
                 let text =
                     format!("*** Charset: {} (of {}).\r", t.set.charset.name(), names.join(", "));
+                self.keep_of(now, link);
                 self.notice(link, &text);
             }
             Command::Links if !first.is_empty() && !same(first, &self.host) => {

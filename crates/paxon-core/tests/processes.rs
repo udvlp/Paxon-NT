@@ -394,6 +394,51 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     }
 }
 
+/// What the operator of a node sets in the convers is in its file soon: a core that is killed
+/// has it as well.
+#[test]
+fn the_convers_knows_its_visitors_after_a_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = settings(dir.path(), "TEST2", free_port(), free_port());
+    let mut c = config::Config::load(&path).unwrap();
+    let paxnet = config::NodeSettings { call: "DB0NOD".into(), ..Default::default() };
+    c.devices.push(config::Device::new(config::DeviceKind::Node(paxnet)));
+    c.save(&path).unwrap();
+    let convers = |core: &Core| {
+        let mut n = Client::connect(core, None).unwrap();
+        n.send(Command::Connect {
+            request: RequestId(1),
+            channel: Some(ch(1)),
+            port: PortId(1),
+            radio: None,
+            my_call: "TEST2".into(),
+            path: "DB0NOD".into(),
+        });
+        n.wait_text(1, "=>");
+        n.send(Command::SendText { channel: ch(1), text: "convers\n".into() });
+        n.wait_text(1, "/quit to leave");
+        n
+    };
+    let core = Core::start(path.clone());
+    let mut n = convers(&core);
+    n.wait_text(1, "Please tell the others");
+    n.send(Command::SendText { channel: ch(1), text: "/personal Tom, Ulm\n".into() });
+    let file = paxon_base::paths::convers_path(&path);
+    let begun = Instant::now();
+    while !std::fs::read_to_string(&file).is_ok_and(|t| t.contains("Tom, Ulm")) {
+        assert!(begun.elapsed() < WAIT, "not written");
+        thread::sleep(Duration::from_millis(100));
+    }
+    // (killed)
+    drop(core);
+    let core = Core::start(path);
+    let mut n = convers(&core);
+    n.send(Command::SendText { channel: ch(1), text: "/personal\n".into() });
+    // (lines with *** are no text of a station)
+    let answer = "Your personal text: Tom, Ulm";
+    n.wait("the text", |e| matches!(e, Event::Output { text, .. } if text.contains(answer)));
+}
+
 /// The sysop of a node changes its settings from another station: they go into the settings
 /// file of its core, and its windows are told.
 #[test]

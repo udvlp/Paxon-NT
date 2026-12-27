@@ -8,7 +8,7 @@ ceux d’autres nœuds.
 ![Le canal 7 du convers avec des participants sur deux nœuds](scene:convers)
 
 - Un texte sans `/` va à tous ceux du canal.
-- `/personal Anna, Sample City` fait connaître le nom et le lieu ; le serveur retient ce texte.
+- `/personal Anna, Sample City` fait connaître le nom et le lieu ; le serveur retient ce texte durablement.
 - `/quit` quitte le convers et ramène à l’invite.
 
 Les commandes peuvent être abrégées. Le délai d’inactivité du nœud ne vaut pas dans le convers.

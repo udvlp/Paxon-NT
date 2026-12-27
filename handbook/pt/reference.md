@@ -99,6 +99,7 @@ As definições e os dados estão numa só pasta:
 | `paxon-cores.toml` | outros computadores em que este Paxon trabalha, com as respetivas chaves |
 | `paxon-clients.toml`, `paxon-relay.key` | chaves dos computadores autorizados, chave para o relay |
 | `paxon-paxnet.state` | ligações do PaxNet entre o fim e o arranque seguinte |
+| `paxon-convers.toml` | o que os visitantes definiram no [convers](page:convers): `/personal`, largura, conjunto de caracteres |
 | `paxon-axudp-10093.state` | estações do [acesso de utilizadores AXUDP](page:axudp-users) com os seus endereços; em vez de 10093, a sua porta UDP |
 | `Database` | base de dados de estações |
 | `Station Keys` | chaves PGP públicas das estações |

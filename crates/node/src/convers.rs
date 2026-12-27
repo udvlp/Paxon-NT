@@ -9,7 +9,7 @@ use ax25::{Callsign, Digi};
 
 use crate::config::ConversLink;
 use crate::session::PROMPT;
-use crate::{Action, Change, Clock, LinkId, Neighbour, Node, Port, Role};
+use crate::{Action, Change, Clock, ConversProfile, LinkId, Neighbour, Node, Port, Role};
 
 /// The first calls go out so long after the start (ms), when there are routes; the partner
 /// whose call comes later in the alphabet waits longer, so that not both call at once.
@@ -47,6 +47,13 @@ struct Partner {
     next: u64,
     /// The waiting time after the next failure.
     wait: u64,
+}
+
+impl Partner {
+    /// Called again soon, not as one that has failed.
+    fn soon(now: Clock) -> Partner {
+        Partner { link: None, next: now.ms + FIRST, wait: RETRY }
+    }
 }
 
 /// A link to another server.
@@ -95,6 +102,22 @@ impl Node {
             self.drop_relay(now, link);
         }
         self.run_convers(now);
+    }
+
+    /// Takes over what visitors have set in the convers ([`Node::take_convers_profiles`]), as
+    /// kept by the last program.
+    pub fn restore_convers_profiles(&mut self, now: Clock, profiles: Vec<ConversProfile>) {
+        self.chat.convers.restore_profiles(clock(now), profiles);
+    }
+
+    /// What visitors have set in the convers, for the next time, if it has changed since.
+    pub fn take_convers_profiles(&mut self) -> Option<Vec<ConversProfile>> {
+        self.chat.convers.take_profiles()
+    }
+
+    /// Whether [`Node::take_convers_profiles`] has something.
+    pub fn convers_profiles_changed(&self) -> bool {
+        self.chat.convers.profiles_changed()
     }
 
     /// Whether the settings have the convers of this station as a partner.
@@ -232,7 +255,7 @@ impl Node {
     pub(crate) fn call_again(&mut self, now: Clock, lost: &[LinkId]) {
         for p in self.chat.partners.values_mut() {
             if p.link.is_some_and(|l| lost.contains(&l)) {
-                *p = Partner { link: None, next: now.ms + FIRST, wait: RETRY };
+                *p = Partner::soon(now);
             }
         }
     }
@@ -259,10 +282,12 @@ impl Node {
                     let Some(l) = self.links.get_mut(&id) else { continue };
                     if let Role::Relay(r) = &l.role {
                         let partner = r.partner.as_ref();
-                        if let Some(p) = partner.and_then(|p| self.chat.partners.get_mut(p))
-                            && why == End::Loop
-                        {
-                            p.next = now.ms + LOOPED;
+                        if let Some(p) = partner.and_then(|p| self.chat.partners.get_mut(p)) {
+                            match why {
+                                End::Loop => p.next = now.ms + LOOPED,
+                                End::Renewed => *p = Partner::soon(now),
+                                End::Quit | End::Closed => {}
+                            }
                         }
                         self.end(id, true);
                     } else if let Some(s) = l.session() {

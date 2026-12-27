@@ -47,6 +47,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ax25::{Callsign, Digi, Frame, PID_TEXT, Reason};
 use jiff::civil::DateTime;
 
+pub use ::convers::Profile as ConversProfile;
 pub use beacon::Beacon;
 pub use commands::duration;
 pub use config::{

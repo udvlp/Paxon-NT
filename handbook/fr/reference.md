@@ -100,6 +100,7 @@ Les paramètres et les données se trouvent dans un même dossier :
 | `paxon-cores.toml` | autres ordinateurs sur lesquels travaille ce Paxon, avec leurs clés |
 | `paxon-clients.toml`, `paxon-relay.key` | clés des ordinateurs autorisés, clé pour le relais |
 | `paxon-paxnet.state` | connexions de PaxNet entre l’arrêt et le démarrage suivant |
+| `paxon-convers.toml` | réglages des visiteurs dans le [convers](page:convers) : `/personal`, largeur, jeu de caractères |
 | `paxon-axudp-10093.state` | stations de l’[accès utilisateurs AXUDP](page:axudp-users) avec leurs adresses ; au lieu de 10093, son port UDP |
 | `Database` | base de données des stations |
 | `Station Keys` | clés PGP publiques des stations |

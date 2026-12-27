@@ -13,10 +13,17 @@ fn reread(n: &Node) -> Node {
 impl Net {
     /// The program of node `n` starts again; the links in `lost` have not come through.
     pub(super) fn restart(&mut self, n: usize, lost: &[LinkId]) {
+        let version = self.nodes[n].config().version.clone();
+        self.restart_as(n, lost, &version);
+    }
+
+    /// ... in this version.
+    fn restart_as(&mut self, n: usize, lost: &[LinkId], version: &str) {
         let now = self.clock();
         self.nodes[n].prepare_to_be_kept(now);
         self.act_all(n);
-        let config = self.nodes[n].config().clone();
+        let mut config = self.nodes[n].config().clone();
+        config.version = version.into();
         let ids = |l: &End| if let End::Node(m, l) = l { (*m == n).then_some(*l) } else { None };
         // (those a refusal or an end is under way for as well)
         let links = self.links.keys().filter_map(ids).chain(self.nodes[n].links.keys().copied());
@@ -89,6 +96,44 @@ fn a_partner_whose_link_gets_lost() {
     assert_eq!(up(&net), 1);
     // the visitor is still in there
     assert!(net.line(caller, "/w", 5000).contains("dl1aaa"));
+}
+
+/// After an update the partners of the convers learn the new version: their links are set up
+/// anew at once, by whoever has called. The visitors stay.
+#[test]
+fn a_new_version_in_the_convers() {
+    let mut net = row(&ROW[..3], |i, c| {
+        let partners: &[&str] = [&["DB0BBB"][..], &["DB0CCC-7", "DB0AAA"], &["DB0BBB"]][i];
+        c.convers = partners.iter().map(|l| ConversLink::parse(l).unwrap()).collect();
+        c.calls = (0..16).map(|s| call(&format!("{}-{s}", ROW[i]))).collect();
+    });
+    let caller = net.station(1, 3, "DL1AAA");
+    net.run(60 * 60_000);
+    let told = |net: &Net| {
+        let of = |n: usize| net.nodes[n].chat.convers.servers();
+        [0, 2].map(|n| of(n).first().map(|s| s.software.clone()))
+    };
+    assert_eq!(told(&net), [Some("pxpp1".to_string()), Some("pxpp1".to_string())]);
+    net.call(caller, "DB0BBB", "");
+    net.line(caller, "conv 5", 5000);
+    net.line(caller, "/pers Tom, Ulm", 5000);
+    // the same version: the links stay
+    net.restart(1, &[]);
+    net.run(1000);
+    assert!(told(&net).iter().all(Option::is_some));
+    net.restart_as(1, &[], "4.0.2");
+    net.run(10_000);
+    assert_eq!(told(&net), [None, None]);
+    net.run(80_000);
+    assert_eq!(told(&net), [Some("pxpp2".to_string()), Some("pxpp2".to_string())]);
+    let text = net.line(caller, "/who", 5000);
+    assert!(text.contains("dl1aaa"), "{text}");
+    // what the visitor has set is handed out while it is still there, also if the program before
+    // has left no file with it
+    let now = net.clock();
+    net.nodes[1].restore_convers_profiles(now, Vec::new());
+    let kept = net.nodes[1].take_convers_profiles();
+    assert_eq!(kept.unwrap()[0].personal, "Tom, Ulm");
 }
 
 /// What a version before has written can still be read. Recorded with

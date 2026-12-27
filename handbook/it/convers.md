@@ -8,7 +8,7 @@ Al prompt del nodo `CONVERS 7` passa al canale 7; senza numero al canale 0. Sono
 ![Il canale 7 del convers con partecipanti su due nodi](scene:convers)
 
 - Il testo senza `/` va a tutti sul canale.
-- `/personal Anna, Sample City` comunica nome e località; il server ricorda il testo.
+- `/personal Anna, Sample City` comunica nome e località; il server ricorda il testo in modo permanente.
 - `/quit` termina il convers e riporta al prompt.
 
 I comandi si possono abbreviare. Il timeout di inattività del nodo non vale nel convers.

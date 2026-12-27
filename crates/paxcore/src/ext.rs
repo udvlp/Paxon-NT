@@ -122,6 +122,15 @@ pub trait Extensions: Send + Sync {
         None
     }
 
+    /// What visitors have set in the convers of the node has changed: it is to be written.
+    /// `end`: the program or the node ends, nothing comes after it.
+    fn keep_convers(&self, _profiles: Vec<crate::ConversProfile>, _end: bool) {}
+
+    /// What [`Self::keep_convers`] has kept last.
+    fn kept_convers(&self) -> Vec<crate::ConversProfile> {
+        Vec::new()
+    }
+
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
         None

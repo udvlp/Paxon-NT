@@ -8,7 +8,7 @@ Aan de prompt van de node gaat `CONVERS 7` naar kanaal 7; zonder nummer naar kan
 ![Kanaal 7 in de convers met deelnemers aan twee nodes](scene:convers)
 
 - Tekst zonder `/` gaat naar iedereen op het kanaal.
-- `/personal Anna, Voorbeeldstad` maakt naam en locatie bekend; de server onthoudt de tekst.
+- `/personal Anna, Voorbeeldstad` maakt naam en locatie bekend; de server onthoudt de tekst blijvend.
 - `/quit` beëindigt de convers en leidt terug naar de prompt.
 
 Commando’s kun je afkorten. De inactiviteitstime-out van de node geldt in de convers niet.

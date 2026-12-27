@@ -8,7 +8,7 @@ At the prompt of the node, `CONVERS 7` enters channel 7, without a number channe
 ![Channel 7 in the convers with users at two nodes](scene:convers)
 
 - Text without `/` goes to everybody on the channel.
-- `/personal Anna, Sample City` tells name and location; the server remembers the text.
+- `/personal Anna, Sample City` tells name and location; the server remembers the text permanently.
 - `/quit` ends the convers and leads back to the prompt.
 
 Commands can be shortened. The idle timeout of the node does not apply in the convers.

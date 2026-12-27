@@ -568,6 +568,43 @@ fn the_extensions_keep_the_connection_list() {
     assert!(shared.connections.lock().unwrap().lines().is_empty());
 }
 
+/// What visitors have set in the convers stays in its file; one that cannot be read is put
+/// aside.
+#[test]
+fn what_visitors_set_in_the_convers() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paxon-convers.toml");
+    let new = || {
+        let c = config::Config::default();
+        let folders = Folders::new(&c.files, Some(dir.path()));
+        let shared = Shared::new(StationDatabase::new(), ExtSettings::new(&c, folders));
+        AppExtensions::new(Arc::new(shared.with_convers(Some(file.clone()))))
+    };
+    let tom = paxcore::ConversProfile {
+        call: "dl1aaa".into(),
+        // (as the convers has it: a character for each byte)
+        personal: "Tom \"T\", M\u{fc}nchen \u{c3}\u{bc}".into(),
+        width: 40,
+        charset: "ibm".into(),
+        verbose: false,
+        seen: 1_798_117_500,
+    };
+    let ext = new();
+    assert_eq!(ext.kept_convers(), []);
+    ext.keep_convers(vec![tom.clone()], false);
+    assert_eq!(ext.kept_convers(), std::slice::from_ref(&tom));
+    ext.keep_convers(vec![tom.clone(), tom.clone()], false);
+    ext.save(true).unwrap();
+    assert_eq!(new().kept_convers().len(), 2);
+    // written by hand
+    std::fs::write(&file, "[[station]]\ncall = \"dl2bbb\"\npersonal = \"Eva\"\n").unwrap();
+    let eva = &new().kept_convers()[0];
+    assert_eq!((eva.width, eva.charset.as_str(), eva.verbose), (80, "iso", true));
+    std::fs::write(&file, "[[station]\n").unwrap();
+    assert_eq!(new().kept_convers(), []);
+    assert!(!file.exists() && dir.path().join("paxon-convers.toml.bad").exists());
+}
+
 /// The state of the node goes through its file once; without a file there is none.
 #[test]
 fn the_state_of_the_node() {

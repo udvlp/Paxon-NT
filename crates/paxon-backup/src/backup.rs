@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use stationdb::StationDatabase;
 
 use crate::archive;
-use paxon_base::paths::{clients_path, sibling, text_buffers};
+use paxon_base::paths::{clients_path, convers_path, sibling, text_buffers};
 use paxon_base::private::{open_private, write_private};
 use paxon_base::{log, version};
 use paxon_link::folder::FolderLock;
@@ -48,6 +48,7 @@ const SECRETS: &str = "secrets.bin";
 const CORE: &str = "settings/paxon.toml";
 const CLIENT: &str = "settings/client.toml";
 const CLIENT_STATE: &str = "settings/client.state.toml";
+const CONVERS: &str = "settings/convers.toml";
 const FAVORITES: &str = "settings/cores.toml";
 const SOUNDS: &str = "settings/Sound/";
 const STATIONS: &str = "stations/Stations.json";
@@ -258,11 +259,12 @@ fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>,
 }
 
 /// The single files of a backup and where they belong.
-fn single_files(settings: &Path) -> [(&'static str, PathBuf); 7] {
+fn single_files(settings: &Path) -> [(&'static str, PathBuf); 8] {
     [
         (CORE, settings.to_path_buf()),
         (CLIENT, config::store::client_path(settings)),
         (CLIENT_STATE, config::store::client_state_path(settings)),
+        (CONVERS, convers_path(settings)),
         (FAVORITES, Favorites::path(settings)),
         (STATIONS, folder(settings).join("Database").join(stationdb::NATIVE_FILE)),
         (CLIENTS, clients_path(settings)),
@@ -449,7 +451,7 @@ impl Backup {
                 return Err(newer(format!("paxon.toml: {format}")));
             }
         }
-        for name in [CLIENT, CLIENT_STATE, FAVORITES, CLIENTS] {
+        for name in [CLIENT, CLIENT_STATE, CONVERS, FAVORITES, CLIENTS] {
             if let Some(text) = self.text(name)? {
                 toml::from_str::<toml::Table>(text)
                     .map_err(|e| Problem::Damaged(format!("{name}: {}", e.message())))?;
@@ -881,6 +883,7 @@ mod tests {
             ("paxon-clients.toml", "[[clients]]\nname = \"a\"\nkey = \"GEHEIM-CLIENT\"\n"),
             ("paxon-relay.key", "GEHEIM-RELAY\n"),
             ("paxon-cores.toml", "[[cores]]\nlabel = \"Shack\"\nkey = \"GEHEIM-CORE\"\n"),
+            ("paxon-convers.toml", "[[station]]\ncall = \"dl1aaa\"\npersonal = \"Tom\"\n"),
             ("paxon.log", "a line\n"),
         ] {
             put(dir.path(), name, text);
@@ -906,6 +909,7 @@ mod tests {
                 MANIFEST,
                 CLIENT,
                 CLIENT_STATE,
+                CONVERS,
                 CORE,
                 "stations/Station Keys/pubring.kbx",
                 STATIONS,
@@ -957,6 +961,7 @@ mod tests {
         assert_eq!(here("Text Buffers/Journal01.pxj").as_deref(), Some("journal"));
         assert_eq!(here("Text Buffers/Input01.txt").as_deref(), Some("input"));
         assert_eq!(here("Sound/Default/Meins.wav").as_deref(), Some("own"));
+        assert!(here("test-convers.toml").is_some());
         assert!(here("test.client.toml").is_some() && here("test-cores.toml").is_some());
         assert!(here("test.state.toml").is_none(), "the links of the settings before");
         // the keys only when asked for: two cores with one relay key disturb each other

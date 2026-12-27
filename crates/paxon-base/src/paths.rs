@@ -60,6 +60,12 @@ pub fn node_state_path(settings: &Path) -> PathBuf {
     sibling(settings, "paxnet.state")
 }
 
+/// The file with what visitors have set in the convers of the node, for the settings file
+/// `settings`.
+pub fn convers_path(settings: &Path) -> PathBuf {
+    sibling(settings, "convers.toml")
+}
+
 /// The file with the stations of the user access over AXUDP on the UDP port `port`, for the
 /// settings file `settings`.
 pub fn axudp_users_path(settings: &Path, port: u16) -> PathBuf {

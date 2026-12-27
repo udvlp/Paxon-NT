@@ -8,7 +8,7 @@ No prompt do node, `CONVERS 7` passa para o canal 7; sem número, para o canal 0
 ![Canal 7 do convers com participantes em dois nodes](scene:convers)
 
 - O texto sem `/` vai para todos os que estão no canal.
-- `/personal Anna, Sample City` dá a conhecer o nome e a localização; o servidor memoriza o texto.
+- `/personal Anna, Sample City` dá a conhecer o nome e a localização; o servidor memoriza o texto de forma permanente.
 - `/quit` termina o convers e leva de volta ao prompt.
 
 Os comandos podem ser abreviados. O limite de inatividade do node não se aplica no convers.

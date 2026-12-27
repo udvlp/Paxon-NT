@@ -45,7 +45,8 @@ The callsign is given without SSID. The first matching line applies. Neighbours 
 When it ends, PaxNet saves neighbours, users and connections passed through, and resumes them after the start if no more than 15 minutes
 have passed. The stations notice only a pause. This also applies to updates.
 
-Not resumed are convers links over TCP, which PaxNet sets up anew, and any connections after a crash or power failure.
+Convers links over TCP are set up anew, and after an update all convers links: only this way do the partners learn the new version. After a
+crash or power failure all connections are lost.
 
 ## Log {#log}
 

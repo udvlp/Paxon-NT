@@ -1,14 +1,14 @@
 //! The data of the user's core taken over by the system service when it is set up
 //! (`--install-service --system --take-data FILE`, K-9): the core's settings and run state,
-//! the keys of the clients, the station database, the journals of the channels and the files
-//! half received go into the service's data folder; the window's own files (`client.toml`,
-//! `client.state.toml`) stay with the user. Folders for received files and remote commands
-//! outside the service's folder become folders in it (`received`, `Remote`), which its
-//! account may write and its group read.
+//! the keys of the clients, what visitors have set in the convers, the station database, the
+//! journals of the channels and the files half received go into the service's data folder; the
+//! window's own files (`client.toml`, `client.state.toml`) stay with the user. Folders for
+//! received files and remote commands outside the service's folder become folders in it
+//! (`received`, `Remote`), which its account may write and its group read.
 
 use std::path::Path;
 
-use paxon_base::paths::{RECEIVED, clients_path};
+use paxon_base::paths::{RECEIVED, clients_path, convers_path};
 
 /// The folders of the data folder that go along.
 pub const FOLDERS: &[&str] = &["Database", "Text Buffers", "Incomplete Files", "Station Keys"];
@@ -39,11 +39,13 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
     }
     config.save_core(to).map_err(|e| format!("{}: {e}", to.display()))?;
     said += &format!("\n{}", to.display());
-    let clients = clients_path(from);
-    if clients.is_file() {
-        let theirs = clients_path(to);
-        std::fs::copy(&clients, &theirs).map_err(|e| format!("{}: {e}", clients.display()))?;
-        said += &format!("\n{}", theirs.display());
+    for (file, theirs) in
+        [(clients_path(from), clients_path(to)), (convers_path(from), convers_path(to))]
+    {
+        if file.is_file() {
+            std::fs::copy(&file, &theirs).map_err(|e| format!("{}: {e}", file.display()))?;
+            said += &format!("\n{}", theirs.display());
+        }
     }
     for name in FOLDERS {
         let folder = source.join(name);
@@ -92,6 +94,7 @@ mod tests {
         config.files.remote = service.join("Fern").to_string_lossy().into();
         config.save(&from).unwrap();
         std::fs::write(clients_path(&from), "[clients]\n").unwrap();
+        std::fs::write(convers_path(&from), "station = []\n").unwrap();
         let to = service.join("paxon.toml");
         let said = take_data(&from, &to).unwrap();
         assert!(said.contains("received files"), "{said}");
@@ -105,7 +108,7 @@ mod tests {
         );
         assert!(received.is_dir());
         assert_eq!(taken.files.remote, config.files.remote, "one in the service's folder stays");
-        assert!(clients_path(&to).is_file());
+        assert!(clients_path(&to).is_file() && convers_path(&to).is_file());
         assert_eq!(std::fs::read(service.join("Database/stations.json")).unwrap(), b"[]");
         assert!(service.join("Text Buffers/old/Journal01.pxj").is_file());
         // never over settings that are there

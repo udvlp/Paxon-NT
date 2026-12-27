@@ -227,6 +227,8 @@ pub struct Shared {
     beacons: Vec<config::BeaconSettings>,
     /// The file with the state of the node between two runs; None: it is not kept.
     node_state: Option<PathBuf>,
+    /// The file with what visitors have set in the convers of the node; None: it is not kept.
+    convers: Option<PathBuf>,
 }
 
 impl Shared {
@@ -242,6 +244,7 @@ impl Shared {
             changes: None,
             beacons: Vec::new(),
             node_state: None,
+            convers: None,
         }
     }
 
@@ -304,6 +307,15 @@ impl Shared {
 
     pub fn node_state(&self) -> Option<&Path> {
         self.node_state.as_deref()
+    }
+
+    /// What visitors set in the convers of the node is kept in this file.
+    pub fn with_convers(self, file: Option<PathBuf>) -> Shared {
+        Shared { convers: file, ..self }
+    }
+
+    pub fn convers(&self) -> Option<&Path> {
+        self.convers.as_deref()
     }
 
     /// How long the core has run (`//uptime`).

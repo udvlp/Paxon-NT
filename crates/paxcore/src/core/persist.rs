@@ -115,6 +115,7 @@ impl Core {
     }
 
     pub(super) fn shutdown(&mut self, keep_links: bool) {
+        self.keep_convers(true);
         let mut kept = Vec::new();
         if keep_links && self.node.is_some() {
             // the node with all its links at one moment, when nothing is under way inside

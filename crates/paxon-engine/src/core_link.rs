@@ -44,7 +44,9 @@ pub fn in_process(
     wake: Waker,
 ) -> Box<dyn CoreLink> {
     let shared = Shared::new(parts.db, parts.ext).with_attended(attended).with_changes(changes);
-    let shared = Arc::new(shared.with_node_state(parts.node_state).with_beacons(parts.beacons));
+    let convers = parts.settings_file.as_deref().map(paxon_base::paths::convers_path);
+    let shared = shared.with_node_state(parts.node_state).with_convers(convers);
+    let shared = Arc::new(shared.with_beacons(parts.beacons));
     let ext = Arc::new(AppExtensions::new(shared));
     let devices = Arc::new(Devices::new(parts.settings_file, parts.borrow));
     Box::new(CoreHandle::spawn(parts.settings, ext, devices, Some(wake), parts.journals))

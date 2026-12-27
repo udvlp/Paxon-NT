@@ -323,7 +323,7 @@ mod tests {
 
     /// Keeps the state of the node as the program does in its file.
     #[derive(Default)]
-    struct Keeps(Mutex<Option<Vec<u8>>>);
+    struct Keeps(Mutex<Option<Vec<u8>>>, Mutex<Vec<crate::ConversProfile>>);
 
     impl crate::Extensions for Keeps {
         fn keep_node(&self, state: &[u8]) {
@@ -332,6 +332,14 @@ mod tests {
 
         fn kept_node(&self) -> Option<Vec<u8>> {
             self.0.lock().unwrap().take()
+        }
+
+        fn keep_convers(&self, profiles: Vec<crate::ConversProfile>, _end: bool) {
+            *self.1.lock().unwrap() = profiles;
+        }
+
+        fn kept_convers(&self) -> Vec<crate::ConversProfile> {
+            self.1.lock().unwrap().clone()
         }
     }
 
@@ -523,6 +531,32 @@ mod tests {
             s.net.advance(SEC * 10);
             assert_eq!(ended(&s.caller.take_events()), 1);
         }
+    }
+
+    /// What a visitor has set in the convers is there after a long pause as well, and is written
+    /// soon after it has changed: the program may not end as it should.
+    #[test]
+    fn what_a_visitor_has_set_in_the_convers() {
+        const HINT: &str = "Please tell the others";
+        let mut s = Site::new();
+        s.connect(&s.caller, 1, PortId(1), "DG1FAZ", "DB0NOD");
+        assert!(s.line(&s.caller, 1, "convers").contains(HINT));
+        assert!(s.ext.1.lock().unwrap().is_empty());
+        s.line(&s.caller, 1, "/personal Tom, Ulm");
+        assert_eq!(s.ext.1.lock().unwrap()[0].personal, "Tom, Ulm");
+        s.stop(SEC * 3600);
+        s.start_ports(["near", "far"]);
+        s.start_node();
+        s.net.advance(SEC * 600);
+        s.connect(&s.caller, 2, PortId(1), "DG1FAZ-1", "DB0NOD");
+        let text = s.line(&s.caller, 2, "convers");
+        assert!(text.contains("starting convers") && !text.contains(HINT), "{text}");
+        // the node switched off and on, at once after a change
+        s.caller.send(Command::SendText { channel: ch(2), text: "/personal Tom, Bonn\n".into() });
+        s.net.advance(SEC);
+        s.node.send(Command::RemovePort { port: NODE });
+        s.net.settle();
+        assert_eq!(s.ext.1.lock().unwrap()[0].personal, "Tom, Bonn");
     }
 
     /// The program starts again before a port is there: the links still wait for it. If it

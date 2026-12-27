@@ -45,8 +45,8 @@ O indicativo escreve-se sem SSID. Vale a primeira linha que corresponder. Os viz
 Ao terminar, o PaxNet guarda os vizinhos, os utilizadores e as ligações de passagem e retoma-os depois do arranque, desde que não tenham
 passado mais de 15 minutos. As estações só notam uma pausa. O mesmo vale para as atualizações.
 
-Não são retomados os links do convers por TCP, que o PaxNet volta a estabelecer, nem quaisquer ligações depois de uma falha do programa ou
-de energia.
+Os links do convers por TCP são estabelecidos de novo e, depois de uma atualização, todos os links do convers: só assim os parceiros ficam a
+conhecer a nova versão. Depois de uma falha do programa ou de energia, todas as ligações se perdem.
 
 ## Registo {#log}
 

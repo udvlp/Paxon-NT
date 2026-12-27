@@ -99,6 +99,7 @@ La configuración y los datos están en una carpeta:
 | `paxon-cores.toml` | otros ordenadores en los que trabaja este Paxon, con sus claves |
 | `paxon-clients.toml`, `paxon-relay.key` | claves de los ordenadores permitidos, clave para el relé |
 | `paxon-paxnet.state` | conexiones de PaxNet entre el final y el siguiente inicio |
+| `paxon-convers.toml` | lo que los visitantes han ajustado en el [convers](page:convers): `/personal`, ancho, juego de caracteres |
 | `paxon-axudp-10093.state` | estaciones del [acceso de usuarios AXUDP](page:axudp-users) con sus direcciones; en lugar de 10093, su puerto UDP |
 | `Database` | base de datos de estaciones |
 | `Station Keys` | claves PGP públicas de las estaciones |

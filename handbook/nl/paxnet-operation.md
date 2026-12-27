@@ -45,7 +45,8 @@ De roepnaam staat zonder SSID. De eerste passende regel geldt. Ingevoerde buren 
 Bij het afsluiten bewaart PaxNet buren, gebruikers en doorgegeven verbindingen en zet ze na de start voort, als er hoogstens 15 minuten zijn
 verstreken. De stations merken alleen een pauze. Dat geldt ook voor updates.
 
-Niet voortgezet worden convers-links via TCP, die PaxNet opnieuw opbouwt, en alle verbindingen na een crash of stroomuitval.
+Convers-links via TCP worden opnieuw opgebouwd, en na een update alle convers-links: alleen zo vernemen de partners de nieuwe versie. Na een
+crash of stroomuitval zijn alle verbindingen verloren.
 
 ## Logbestand {#log}
 

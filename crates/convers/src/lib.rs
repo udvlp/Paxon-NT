@@ -12,12 +12,14 @@
 //! observed behaviour of servers only: never take code from conversd, which is under no free
 //! licence.
 
+mod profile;
 mod server;
 mod text;
 mod user;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use profile::Profile;
 use server::Server;
 use text::to_bytes;
 pub use user::LinkCommand;
@@ -81,6 +83,8 @@ pub enum End {
     Closed,
     /// The link would close a loop: not again for a while.
     Loop,
+    /// The other server is to learn that this one is another version now: again at once.
+    Renewed,
 }
 
 /// What the owner is to do.
@@ -229,6 +233,9 @@ pub struct Convers {
     hosts: BTreeMap<String, Host>,
     /// What users have set, for their next visit.
     kept: BTreeMap<String, user::Kept>,
+    /// ... which has changed since [`Convers::take_profiles`].
+    #[serde(skip)]
+    kept_changed: bool,
     #[serde(skip)]
     actions: Vec<Action>,
     /// The time of the first call, and of this one.
@@ -266,11 +273,16 @@ impl Convers {
     }
 
     /// The name of this server in the net, and its program (eight characters at most). With
-    /// another name all links end.
+    /// another name all links end; with another program those to other servers, which learn it
+    /// only when a link is set up (a second `HOST` counts for nobody).
     pub fn set_name(&mut self, now: Clock, host: &str, software: &str) {
         self.begin(now);
-        self.software = software.chars().filter(|c| is_graphic(*c)).take(8).collect();
+        let software: String = software.chars().filter(|c| is_graphic(*c)).take(8).collect();
+        let renewed = std::mem::replace(&mut self.software, software) != self.software;
         if self.host == host {
+            if renewed {
+                self.renew_links(now);
+            }
             return;
         }
         for link in self.links.keys().copied().collect::<Vec<_>>() {
@@ -278,6 +290,20 @@ impl Convers {
             self.actions.push(Action::End { link, why: End::Closed });
         }
         self.host = host.to_string();
+    }
+
+    /// Ends the links to other servers, to be set up anew.
+    fn renew_links(&mut self, now: Clock) {
+        let servers = |(&id, r): (&LinkId, &mut Role)| {
+            let Role::Server(s) = r else { return None };
+            // (they need not hear of each other's end)
+            s.up = false;
+            Some(id)
+        };
+        for link in self.links.iter_mut().filter_map(servers).collect::<Vec<_>>() {
+            self.gone(now, link);
+            self.actions.push(Action::End { link, why: End::Renewed });
+        }
     }
 
     /// Before anything else in a call.

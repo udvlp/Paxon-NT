@@ -551,6 +551,91 @@ fn what_a_user_has_set_is_kept() {
     assert_eq!(n.reads(a), "*** Width: 40 columns.\r");
 }
 
+/// ... also across the end of the program, whether the user has left by then or not.
+#[test]
+fn what_users_have_set_is_handed_out() {
+    let mut n = Net::new(&["db0aaa"]);
+    assert_eq!(n.servers[0].take_profiles(), None);
+    let a = n.login(0, "dl1aaa", 0);
+    assert_eq!(n.servers[0].take_profiles(), None);
+    n.types(a, "/pers Tom, Ulm");
+    n.types(a, "/charset ibm");
+    let kept = n.servers[0].take_profiles().unwrap();
+    let unix = n.now().unix;
+    let tom = |personal: &str, charset: &str| Profile {
+        call: "dl1aaa".into(),
+        personal: personal.into(),
+        width: 80,
+        charset: charset.into(),
+        verbose: true,
+        seen: unix,
+    };
+    assert_eq!(kept, [tom("Tom, Ulm", "ibm")]);
+    // looking changes nothing, and neither does a second login that leaves
+    n.types(a, "/pers");
+    let b = n.login(0, "dl1aaa", 0);
+    n.types(a, "/charset iso");
+    n.types(b, "/quit");
+    assert_eq!(n.servers[0].take_profiles(), Some(vec![tom("Tom, Ulm", "iso")]));
+
+    // the next program
+    let mut m = Net::new(&["db0aaa"]);
+    let now = m.now();
+    m.servers[0].restore_profiles(now, kept);
+    assert_eq!(m.servers[0].take_profiles(), None);
+    let a = m.login(0, "dl1aaa", 0);
+    let text = m.reads(a);
+    assert!(!text.contains("Please tell"), "{text}");
+    // back to what everybody has: forgotten
+    m.types(a, "/pers @");
+    m.types(a, "/charset iso");
+    assert_eq!(m.servers[0].take_profiles(), Some(Vec::new()));
+
+    // what is there is newer than the file, what a file has wrong does no harm
+    let now = n.now();
+    let odd = Profile { call: "DL9ODD".into(), width: 9999, ..tom("a\u{7}b\u{2026}", "?") };
+    n.servers[0].restore_profiles(now, vec![tom("old", "iso"), odd]);
+    let all = n.servers[0].take_profiles().unwrap();
+    assert_eq!(all[0].personal, "Tom, Ulm");
+    let odd = &all[1];
+    assert_eq!((odd.personal.as_str(), odd.width, odd.charset.as_str()), ("ab", 255, "iso"));
+}
+
+/// With too many the station that has been away longest is forgotten.
+#[test]
+fn the_oldest_is_forgotten() {
+    let mut n = Net::new(&["db0aaa"]);
+    for i in 0..=MAX_KEPT {
+        n.ms += 1000;
+        let u = n.login(0, &format!("dl{i}"), 0);
+        n.types(u, "/pers me");
+        n.types(u, "/quit");
+    }
+    let kept = n.servers[0].take_profiles().unwrap();
+    assert_eq!(kept.len(), MAX_KEPT);
+    assert!(kept.iter().all(|p| p.call != "dl0") && kept.iter().any(|p| p.call == "dl500"));
+}
+
+/// Another version of the program: the links to other servers end, to be set up again; the
+/// users stay.
+#[test]
+fn another_version() {
+    let mut n = Net::new(&["db0aaa", "db0bbb", "db0ccc"]);
+    n.link(0, 1);
+    n.link(0, 2);
+    let a = n.login(0, "dl1aaa", 5);
+    let now = n.now();
+    n.servers[0].set_name(now, "db0aaa", "PaxNet99");
+    n.run();
+    assert!(n.ended.is_empty());
+    n.servers[0].set_name(now, "db0aaa", "PaxNet98");
+    n.run();
+    assert_eq!(n.ended.iter().map(|e| e.2).collect::<Vec<_>>(), [End::Renewed; 2]);
+    assert!(n.servers[0].servers().is_empty() && n.servers[0].channel_of(a.1) == Some(5));
+    n.link(0, 1);
+    assert_eq!(n.servers[1].servers()[0].software, "PaxNet98");
+}
+
 #[test]
 fn hidden_and_watched_stations() {
     let mut n = Net::new(&["db0aaa", "db0bbb"]);
