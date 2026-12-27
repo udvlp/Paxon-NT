@@ -7,6 +7,23 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4061 (Build 4061, 2026-12-27)
+
+Änderungen seit 4.0.4060.
+
+- „Für andere Rechner freigeben“ (bisher „Von anderen Rechnern erreichbar“) rechts in der Menüzeile
+  öffnet sich auch für einen Core auf einem anderen Rechner: seine Netzwerkadresse, sein Relay, KISS-
+  und AGWPE-Server und die Rechner mit Zugang. Vor einer Änderung, die dieses Fenster aussperren
+  würde, fragt Paxon nach.
+- Im Dialog „Verbinden“ ist die Station beim Öffnen markiert, Tippen überschreibt sie.
+- Linux: Ein Update aus dem Fenster endet nicht mehr mit einem unerwarteten Fehler, wenn das Terminal,
+  aus dem Paxon gestartet wurde, schon geschlossen ist. Beim Update auf diese Version kann er noch
+  einmal erscheinen: Paxon beenden und neu starten.
+- `paxon-core --self-update` installiert die neueste Version durch den laufenden Core, als Dienst ohne
+  eigene Administratorrechte.
+- PaxNet: `FIND` mit SSID sucht weiter, wenn nur das Rufzeichen im Convers steht, der keine SSIDs
+  kennt.
+
 ## Paxon NT 4.0.4060 (Build 4060, 2026-12-27)
 
 Änderungen seit 4.0.4059.
