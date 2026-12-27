@@ -177,16 +177,20 @@ zurückgenommen, wenn es nicht über eine neue Verbindung mit `OK` bestätigt wi
 ## 7. Ein Fenster auf einem anderen Rechner
 
 Paxon auf einem PC zeigt diesen Core mit allen Dialogen, darunter Extras › PaxNet und Ansicht ›
-PaxNet-Status. Im selben Netz trägst du `listen = "0.0.0.0:7040"` in `[general]` ein, startest den
-Dienst neu, öffnest den TCP-Port 7040 in der Firewall und machst einen Schlüssel für den PC:
+PaxNet-Status. Hast du den Zugang nicht schon in Schritt 2 eingerichtet, fragt das hier nur danach,
+im selben Netz oder von außen über ein Relay, und lässt Geräte und PaxNet, wie sie sind:
 
 ```
-sudo paxon-core --system --add-client laptop --qr
+sudo paxon-core --setup-core
 ```
 
 Die Zugangszeile, die dabei herauskommt, gehört in den Core-Umschalter des Fensters, „Anderen
-Rechner hinzufügen“. Von außen geht es ohne offenen Port über ein Relay:
-`sudo paxon-core --system --relay wss://relay.paxon.app`. `--clients` listet die Schlüssel auf,
+Rechner hinzufügen“, zusammen mit der genannten Adresse. Im selben Netz öffnest du den TCP-Port 7040
+in der Firewall; ein Relay braucht keinen offenen Port.
+
+Von Hand ist es `listen = "0.0.0.0:7040"` in `[general]` für dasselbe Netz oder
+`sudo paxon-core --system --relay wss://relay.paxon.app` für das Relay, danach ein Schlüssel für den
+PC: `sudo paxon-core --system --add-client laptop --qr`. `--clients` listet die Schlüssel auf,
 `--remove-client laptop` nimmt einen zurück.
 
 ## 8. Sicherung und Update

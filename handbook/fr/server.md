@@ -24,6 +24,21 @@ Le paquet crée le compte `paxon` et le dossier de données `/var/lib/paxon`. Le
 
 ## Activer le service {#service}
 
+::: since 4.0.4060
+La voie courte demande l’accès pour d’autres ordinateurs et active le service :
+
+```
+sudo paxon-core --setup-core
+```
+
+À la question sur l’accès, répondez `l` pour le réseau local, `r` pour le relais ou `b` pour les deux. À la fin s’affichent la clé, la ligne
+d’accès, le code QR et l’adresse pour le portable ; poursuivez-y avec [Ajouter un autre ordinateur](page:lan#laptop). Si un pare-feu est actif,
+ouvrez le port indiqué, voir [Accès depuis le réseau local](page:server#network). Un nouvel appel modifie l’accès. Les périphériques et PaxNet restent
+inchangés.
+
+Les étapes une à une, à la main :
+:::
+
 ```
 sudo paxon-core --install-service --system
 sudo paxon-core --status

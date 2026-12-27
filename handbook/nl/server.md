@@ -24,6 +24,21 @@ Het pakket maakt het account `paxon` en de gegevensmap `/var/lib/paxon` aan. De 
 
 ## Dienst inschakelen {#service}
 
+::: since 4.0.4060
+De korte weg vraagt naar de toegang voor andere computers en schakelt de dienst in:
+
+```
+sudo paxon-core --setup-core
+```
+
+Beantwoord de vraag naar de toegang met `l` voor het lokale netwerk, `r` voor de relay of `b` voor beide. Aan het eind verschijnen de sleutel,
+de toegangsregel, de QR-code en het adres voor de laptop; ga daar verder met [Andere computer toevoegen](page:lan#laptop). Open bij een actieve
+firewall de genoemde poort, zie [Toegang uit het lokale netwerk](page:server#network). Nog eens aanroepen wijzigt de toegang. Apparaten en PaxNet blijven
+zoals ze zijn.
+
+De afzonderlijke stappen met de hand:
+:::
+
 ```
 sudo paxon-core --install-service --system
 sudo paxon-core --status

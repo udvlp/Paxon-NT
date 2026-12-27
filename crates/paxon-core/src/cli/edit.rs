@@ -30,7 +30,10 @@ pub(super) fn run(settings: &Path) -> Result<(), String> {
     let fail = |e: std::io::Error| format!("{}: {e}", settings.display());
     let before = match std::fs::read_to_string(settings) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return Err(format!("{}\npaxon-core --setup-paxnet writes a first one", fail(e)));
+            return Err(format!(
+                "{}\npaxon-core --setup-core or --setup-paxnet writes a first one",
+                fail(e)
+            ));
         }
         read => read.map_err(fail)?,
     };

@@ -1,4 +1,4 @@
-//! The settings changed by the command line (`--edit`, `--setup-paxnet`) while no core runs
+//! The settings changed by the command line (`--edit`, `--setup-core`, `--setup-paxnet`) while no core runs
 //! with them: a core that ends writes them.
 
 use std::path::Path;

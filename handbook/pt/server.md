@@ -24,6 +24,20 @@ O pacote cria a conta `paxon` e a pasta de dados `/var/lib/paxon`. O serviço ai
 
 ## Ativar o serviço {#service}
 
+::: since 4.0.4060
+A via curta pergunta pelo acesso para outros computadores e ativa o serviço:
+
+```
+sudo paxon-core --setup-core
+```
+
+À pergunta sobre o acesso responda `l` para a rede local, `r` para o relay ou `b` para ambos. No fim aparecem a chave, a linha de acesso, o
+código QR e o endereço para o portátil; continue aí com [Adicionar outro computador](page:lan#laptop). Se houver uma firewall ativa, abra a
+porta indicada, ver [Acesso a partir da rede local](page:server#network). Uma nova execução altera o acesso. Os dispositivos e o PaxNet ficam como estão.
+
+Os passos um a um, à mão:
+:::
+
 ```
 sudo paxon-core --install-service --system
 sudo paxon-core --status

@@ -161,6 +161,11 @@ graphical desktop:
 | `--install-update VERSION` | installs this version on Linux, or the newest with `latest` |
 | `--version`, `--help` | prints version or help |
 
+::: since 4.0.4060
+`--setup-core` asks for the access for other computers, in the own network or over a relay, and sets up the service, see
+[Server and Raspberry Pi](page:server#service). It works on the same settings as `--setup-paxnet`.
+:::
+
 `--status` and `--node` take the user's running core, else that of the system-wide service, and start none. `--setup-paxnet` and `--edit` work
 on the settings of the system-wide service (macOS: the user's), all others without `--system` on the user's. `--listen` applies to this run in
 place of `listen` in the settings file, together with `--install-service` permanently.

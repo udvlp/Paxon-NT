@@ -320,6 +320,12 @@ jobs:
           # and by the questions: the language, another call, Enter to the rest
           printf 'en,db0new,,,,,,,,,,,,' | tr , '\n' | sudo /usr/local/bin/paxon-core --setup-paxnet || failed=1
           sudo /usr/local/bin/paxon-core --status | grep -F 'PaxNet: DB0NEW' || failed=1
+          # the access for windows alone: PaxNet stays
+          printf 'en,l,laptop,y,' | tr , '\n' | sudo /usr/local/bin/paxon-core --setup-core || failed=1
+          sudo /usr/local/bin/paxon-core --status > "$RUNNER_TEMP/status" || failed=1
+          grep -F 'listens on 0.0.0.0:7040: ok' "$RUNNER_TEMP/status" || failed=1
+          grep -F 'PaxNet: DB0NEW' "$RUNNER_TEMP/status" || failed=1
+          sudo /usr/local/bin/paxon-core --system --clients | grep laptop || failed=1
           test "$(sudo stat -c %U:%G $settings)" = paxon:paxon || failed=1
           sudo journalctl -u paxon-core --no-pager | tail -40
           sudo rm $settings

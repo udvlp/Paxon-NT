@@ -161,6 +161,11 @@ ordenadores sin entorno gráfico:
 | `--install-update VERSION` | instala en Linux esta versión o, con `latest`, la más reciente |
 | `--version`, `--help` | muestra la versión o la ayuda |
 
+::: since 4.0.4060
+`--setup-core` pregunta por el acceso para otros ordenadores, en la red local o a través de un relé, y configura el servicio, véase
+[Servidor y Raspberry Pi](page:server#service). Trabaja con la misma configuración que `--setup-paxnet`.
+:::
+
 `--status` y `--node` usan el core en marcha del usuario o, si no hay, el del servicio del sistema, y no inician ninguno. `--setup-paxnet` y
 `--edit` trabajan con la configuración del servicio del sistema (macOS: la del usuario); todas las demás, sin `--system`, con la del usuario.
 `--listen` vale en esta ejecución en lugar de `listen` en el archivo de configuración; junto con `--install-service`, de forma permanente.

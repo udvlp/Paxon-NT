@@ -2,7 +2,8 @@
 # After installing or updating the package paxon-core (.deb postinst, rpm %post, Arch
 # post_install/post_upgrade; packaging/linux/build.sh): the account and the data folder of the
 # system service, the units read again, and a running service restarted with the new program.
-# The service is never switched on here: `paxon-core --install-service` does that.
+# The service is never switched on here: `paxon-core --install-service` does that, or
+# `paxon-core --setup-core`, which a first installation names.
 if command -v systemd-sysusers >/dev/null 2>&1; then
     systemd-sysusers paxon.conf || true
 fi
@@ -16,4 +17,12 @@ fi
 if command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload-rules 2>/dev/null || true
 fi
+# a first installation; .deb: "configure" and the version before, rpm: the number of packages
+# there now, Arch: the new version and the one before
+case "${1:-}:${2:-}" in
+    configure: | 1: | [0-9]*-*:)
+        echo "Without a window on this computer: sudo paxon-core --setup-core"
+        echo "switches the service on and asks how windows on other computers reach it."
+        ;;
+esac
 true

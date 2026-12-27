@@ -941,6 +941,27 @@ fn the_prompt_of_paxnet_in_the_terminal() {
     assert!(c.devices.iter().all(|d| d.saved_connections.is_empty()));
 }
 
+/// `--setup-core` opens a core to the own network, with a key for a window; asked once more, it
+/// keeps what is set.
+#[test]
+fn a_core_set_up_from_a_terminal() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paxon.toml");
+    let (code, said) = asked(&file, &["--setup-core"], "en\nl\nlaptop\nn\n");
+    assert!(code == Some(0) && said.contains("nothing changed") && !file.exists(), "{said}");
+    let (code, said) = asked(&file, &["--setup-core"], "en\nl\nlaptop\ny\n");
+    assert!(code == Some(0) && said.contains("key of client \"laptop\""), "{said}");
+    assert!(said.contains("must let in: 7040/tcp"), "{said}");
+    let set = std::fs::read_to_string(&file).unwrap();
+    assert_eq!(config::Config::load(&file).unwrap().general.listen, "0.0.0.0:7040");
+    let (code, said) = asked(&file, &["--clients"], "");
+    assert!(code == Some(0) && said.starts_with("laptop\t"), "{said}");
+
+    let (code, said) = asked(&file, &["--setup-core"], "\n\n\n\n");
+    assert!(code == Some(0) && !said.contains("key of client"), "{said}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), set);
+}
+
 /// Two cores set up from the command line alone, the one by the questions of `--setup-paxnet`,
 /// the other by its file: `--node` at the one goes through PaxNet to the other.
 #[test]
@@ -985,7 +1006,7 @@ fn from_a_terminal_through_paxnet_to_another() {
     assert!(said.contains("Hello from A") && said.contains("Hello from B"), "{said}");
 
     // the settings are not changed under a core that runs
-    for command in ["--setup-paxnet", "--edit"] {
+    for command in ["--setup-core", "--setup-paxnet", "--edit"] {
         let (code, said) = asked(&file, &[command], "");
         assert!(code == Some(1) && said.contains("end it first"), "{said}");
     }

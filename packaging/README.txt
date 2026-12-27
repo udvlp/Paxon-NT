@@ -13,7 +13,8 @@ macOS:    Paxon.app
 
 paxon-core is the core: ports and connections, without windows. The window starts
 it; "paxon-core --install-service" sets it up as a service that runs without a
-window (macOS: Paxon.app/Contents/MacOS/paxon-core).
+window (macOS: Paxon.app/Contents/MacOS/paxon-core), and "paxon-core --setup-core"
+does that too and asks how windows on other computers reach it.
 
 Settings are stored in a file (paxon.toml), window positions and other values the
 program keeps for itself next to it (state.toml). At the first start the settings of an
