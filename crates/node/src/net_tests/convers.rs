@@ -50,7 +50,7 @@ fn a_talk_over_a_row(restarting: bool) {
     // the way out
     let text = net.line(a, "/quit", 10_000);
     assert_eq!(text, "*** Good bye.\n=>");
-    assert!(net.line(a, "v", 5000).contains("PaxNet V4.0.1"));
+    assert!(net.line(a, "v", 5000).contains("PaxNet 4.0.1"));
     let text = net.line(a, "find dl2bbb", 5000);
     assert!(text.starts_with("*** DL2BBB is in the convers at db0ddd\n"), "{text}");
     assert!(net.stations[b].text.ends_with("dl1aaa@db0aaa left channel 7.\r"));

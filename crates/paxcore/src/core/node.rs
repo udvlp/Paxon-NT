@@ -285,6 +285,7 @@ impl Core {
             calls: calls.filter(|c| !own.contains(c)).collect(),
             ssid_high: s.ssid_high,
             version: self.settings.version.clone(),
+            about: text::encode(&self.ext.node_version()),
             own,
             ports,
             timeout: s.timeout,

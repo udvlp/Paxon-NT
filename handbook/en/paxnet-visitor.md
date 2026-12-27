@@ -99,7 +99,7 @@ digipeater the station is at, `*** DL2ABC found on port 1 via DB0ABC`, or when i
 | `STAT` | uptime and counters of the node |
 | `BEACONS` | beacons of the node |
 | `MYCALL` | callsigns of the node |
-| `VERSION` | version and greeting |
+| `VERSION` | version, system and copyright |
 | `SYSOP` | login of the [sysop](page:paxnet-sysop) |
 | `HELP` | list of the commands or text of the operator |
 | `QUIT` | disconnect |

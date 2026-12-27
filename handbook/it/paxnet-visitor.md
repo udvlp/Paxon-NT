@@ -100,7 +100,7 @@ termina la ricerca.
 | `STAT` | tempo di attività e contatori del nodo |
 | `BEACONS` | beacon del nodo |
 | `MYCALL` | nominativo del nodo |
-| `VERSION` | versione e saluto |
+| `VERSION` | versione, sistema e copyright |
 | `SYSOP` | accesso del [sysop](page:paxnet-sysop) |
 | `HELP` | elenco dei comandi o testo del gestore |
 | `QUIT` | disconnessione |

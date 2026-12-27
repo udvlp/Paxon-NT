@@ -427,7 +427,10 @@ fn the_prompt() {
     assert_eq!(b.line(link, "a\r"), "*** no text\r\r=>");
     assert_eq!(b.line(link, "my\r"), "DB0NOD DB0NOD-1\r\r=>");
     assert_eq!(b.line(link, "ver"), "", "no end of the line yet");
-    assert_eq!(b.line(link, "sion\r\n"), "PaxNet V4.0.1 - DB0NOD\r\r=>");
+    assert_eq!(b.line(link, "sion\r\n"), "PaxNet 4.0.1\r\r=>");
+    let about = b"4.0.1 Linux x64\r1996-2026\rhttps://paxon.app".to_vec();
+    b.node.set_config(Config { about, ..b.node.config().clone() });
+    assert_eq!(b.line(link, "v\r"), "PaxNet 4.0.1 Linux x64\r1996-2026\rhttps://paxon.app\r\r=>");
     assert_eq!(b.line(link, "\r"), "\r=>");
     assert!(b.line(link, "xyzzy\r").starts_with("*** unknown command"));
     assert!(b.line(link, "h\r").contains("MHEARD"));

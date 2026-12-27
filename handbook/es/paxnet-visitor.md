@@ -100,7 +100,7 @@ búsqueda.
 | `STAT` | tiempo en marcha y contadores del nodo |
 | `BEACONS` | balizas del nodo |
 | `MYCALL` | indicativos del nodo |
-| `VERSION` | versión y saludo |
+| `VERSION` | versión, sistema y copyright |
 | `SYSOP` | inicio de sesión del [sysop](page:paxnet-sysop) |
 | `HELP` | lista de comandos o texto del operador |
 | `QUIT` | desconexión |

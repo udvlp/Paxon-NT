@@ -84,6 +84,12 @@ pub trait Extensions: Send + Sync {
         s.to_string()
     }
 
+    /// What VERSION at the prompt of the node says after "PaxNet": version, copyright, website,
+    /// a line each. Empty: the version alone.
+    fn node_version(&self) -> String {
+        String::new()
+    }
+
     /// A station has answered the node's question for the password of the sysop (for the log).
     fn sysop_login(&self, _port: &str, _call: &str, _right: bool) {}
 

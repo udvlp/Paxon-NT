@@ -292,7 +292,7 @@ pub fn exit_code() -> u8 {
         return SUCCESS;
     }
     if args.version {
-        println!("{}", version::version_text());
+        version::print_version();
         return SUCCESS;
     }
     let said = |done: Result<(), String>| match done {

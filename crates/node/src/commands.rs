@@ -221,6 +221,14 @@ impl Node {
             Command::Sysop => return self.ask_password(now, link),
             Command::Kill => return self.kill(link, args),
             Command::Reset => return self.reset_link(now, link, args),
+            Command::Version => {
+                self.say(link, "PaxNet ");
+                let about = match self.config.about.is_empty() {
+                    true => self.config.version.clone().into_bytes(),
+                    false => self.config.about.clone(),
+                };
+                return self.text(link, &about);
+            }
             _ => {}
         }
         let sysop = match command {
@@ -239,7 +247,6 @@ impl Node {
                 let calls: Vec<String> = self.config.calls.iter().map(|c| c.to_string()).collect();
                 format!("{}\r", calls.join(" "))
             }
-            Command::Version => format!("{}\r", self.name_line()),
             Command::Heard => self.heard_text(args),
             Command::Beacons => self.beacons_text(),
             Command::SetSearch => self.search_text(),

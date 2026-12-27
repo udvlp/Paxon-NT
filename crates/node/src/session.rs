@@ -65,7 +65,7 @@ impl Node {
         self.prompt(link);
     }
 
-    /// "PaxNet V4.0.4048 - DB0ABC": how the node names itself in VERSION and STAT.
+    /// "PaxNet V4.0.4048 - DB0ABC": how the node names itself in STAT.
     pub(crate) fn name_line(&self) -> String {
         let call = self.config.call().map(|c| c.to_string()).unwrap_or_default();
         format!("PaxNet V{} - {call}", self.config.version)

@@ -65,7 +65,7 @@ fn frames_a_circuit_does_not_carry() {
             net.later(Way2::Data(end, pid, data.to_vec()));
         }
         net.run(60_000);
-        assert!(net.line(caller, "v", 60_000).contains("DB0DDD"), "PID {pid:x}");
+        assert!(net.line(caller, "my", 60_000).contains("DB0DDD"), "PID {pid:x}");
     }
 }
 

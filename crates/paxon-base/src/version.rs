@@ -47,10 +47,45 @@ pub const COPYRIGHT_YEAR: &str = copyright_year!();
 pub const COPYRIGHT: &str =
     concat!("1996-", copyright_year!(), " Ulf Haueisen, Frankfurt, Germany. MIT License.");
 
-/// What `--version` prints, the same for `paxon` and `paxon-core`: the release version with
-/// its build ("Paxon NT 4.0.4037") and the copyright line.
+/// The program with its version and platform ("Paxon NT 4.0.4060 Linux x64"), the copyright
+/// and the website, a line each.
 pub fn version_text() -> String {
-    format!("Paxon NT {RELEASE}\n{COPYRIGHT}")
+    format!("Paxon NT {}", node_text())
+}
+
+/// `--version`, the same for `paxon` and `paxon-core`: [`version_text`]. On Linux a program that
+/// reads it gets the first line without the platform: the windows of the packages up to
+/// 4.0.4059 ask the core just installed for its version and take nothing else for one.
+pub fn print_version() {
+    use std::io::IsTerminal;
+    let read = cfg!(target_os = "linux") && !std::io::stdout().is_terminal();
+    println!("{}", if read { text_for_programs() } else { version_text() });
+}
+
+/// [`version_text`] without the platform.
+fn text_for_programs() -> String {
+    version_text().replacen(&format!(" {}", platform()), "", 1)
+}
+
+/// The system and processor the program was built for: "Linux x64", "Windows x64", "macOS arm64".
+pub fn platform() -> String {
+    let system = match std::env::consts::OS {
+        "windows" => "Windows",
+        "linux" => "Linux",
+        "macos" => "macOS",
+        other => other,
+    };
+    format!("{system} {ARCH}")
+}
+
+/// What VERSION at the prompt of PaxNet says after its name: the release version with the
+/// platform, the copyright and the website, a line each.
+pub fn node_text() -> String {
+    format!(
+        "{RELEASE} {}\n1996-{COPYRIGHT_YEAR} Ulf Haueisen (dg1faz), Frankfurt, Germany. MIT License.\n\
+         https://paxon.app",
+        platform()
+    )
 }
 
 /// The build number of the version's third part; the build fails for anything but digits
@@ -82,6 +117,24 @@ mod tests {
         assert_eq!(RELEASE, format!("{VERSION}.{BUILD}"));
         assert_eq!(parse_build("4005"), 4005);
         assert_eq!(parse_build("0"), 0);
+    }
+
+    #[test]
+    fn a_program_reads_the_version_alone() {
+        assert!(version_text().starts_with(&format!("Paxon NT {RELEASE} {}\n1996-", platform())));
+        assert!(text_for_programs().starts_with(&format!("Paxon NT {RELEASE}\n1996-")));
+    }
+
+    #[test]
+    fn the_version_of_the_node() {
+        let text = node_text();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], format!("{RELEASE} {}", platform()));
+        #[cfg(all(windows, target_arch = "x86_64"))]
+        assert_eq!(platform(), "Windows x64");
+        // the copyright of `--version`, with the call
+        assert_eq!(lines[1].replace(" (dg1faz)", ""), COPYRIGHT);
     }
 
     #[test]

@@ -18,6 +18,8 @@ pub struct Config {
     pub ssid_high: u8,
     /// The version in its greeting ("4.0.4048").
     pub version: String,
+    /// What VERSION says after "PaxNet", as sent; empty: the version.
+    pub about: Vec<u8>,
     /// The calls of the program the node runs in: connects to them go to [`Port::PROGRAM`].
     pub own: Vec<Callsign>,
     /// The frame ports it works on.

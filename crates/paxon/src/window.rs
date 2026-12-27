@@ -1079,7 +1079,7 @@ pub fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     match mode {
         Mode::Version => {
-            println!("{}", version::version_text());
+            version::print_version();
         }
         Mode::Run { config, import } => {
             // the texts in the language of --lang (the program's own setting comes in

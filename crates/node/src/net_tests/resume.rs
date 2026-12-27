@@ -64,7 +64,7 @@ fn a_link_that_gets_lost() {
     net.run(5000);
     let text = &net.stations[caller].text;
     assert!(text.contains("*** reconnected to DB0AAA"), "{text}");
-    assert!(net.line(caller, "v", 5000).contains("PaxNet V4.0.1"));
+    assert!(net.line(caller, "v", 5000).contains("PaxNet 4.0.1"));
     // the neighbour's link goes on with what was known
     assert!(net.line(caller, "d", 5000).contains("DB0BBB"));
 }

@@ -100,7 +100,7 @@ die Suche ab.
 | `STAT` | Laufzeit und Zähler des Knotens |
 | `BEACONS` | Baken des Knotens |
 | `MYCALL` | Rufzeichen des Knotens |
-| `VERSION` | Version und Begrüßung |
+| `VERSION` | Version, System und Copyright |
 | `SYSOP` | Anmeldung des [Sysops](page:paxnet-sysop) |
 | `HELP` | Liste der Befehle oder Text des Betreibers |
 | `QUIT` | Disconnect |

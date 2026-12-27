@@ -205,8 +205,11 @@ fn the_version_has_the_build() {
     assert!(out.status.success());
     let text = String::from_utf8(out.stdout).unwrap();
     let first = text.lines().next().unwrap_or_default();
-    assert_eq!(first, format!("Paxon NT {}", paxon_base::version::RELEASE));
-    assert!(first.ends_with(&paxon_base::version::BUILD.to_string()), "{first}");
+    use paxon_base::version::{RELEASE, platform};
+    // (on Linux a program reads the version alone: `print_version`)
+    let platform = if cfg!(target_os = "linux") { "".into() } else { format!(" {}", platform()) };
+    assert_eq!(first, format!("Paxon NT {RELEASE}{platform}"));
+    assert_eq!(text.lines().last(), Some("https://paxon.app"));
 }
 
 #[test]

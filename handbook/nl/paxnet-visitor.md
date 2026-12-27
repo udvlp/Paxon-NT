@@ -100,7 +100,7 @@ het zoeken.
 | `STAT` | looptijd en tellers van de node |
 | `BEACONS` | bakens van de node |
 | `MYCALL` | roepnaam van de node |
-| `VERSION` | versie en begroeting |
+| `VERSION` | versie, systeem en copyright |
 | `SYSOP` | aanmelding van de [sysop](page:paxnet-sysop) |
 | `HELP` | lijst met commando’s of tekst van de beheerder |
 | `QUIT` | disconnect |

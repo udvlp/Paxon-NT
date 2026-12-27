@@ -146,9 +146,10 @@ impl Packages {
     }
 }
 
-/// The version in what `--version` prints ([`version::version_text`]).
+/// The version in what `--version` prints ([`version::print_version`]), with the platform or not.
 fn version_of(text: &str) -> Option<String> {
     let version = text.lines().next()?.trim().strip_prefix("Paxon NT ")?;
+    let version = version.split(' ').next()?;
     proto::upgrade::is_version(version).then(|| version.to_string())
 }
 
@@ -239,6 +240,7 @@ mod tests {
     #[test]
     fn the_version_installed_is_read() {
         assert_eq!(version_of(&version::version_text()).as_deref(), Some(version::RELEASE));
+        assert_eq!(version_of("Paxon NT 4.0.4059\n1996").as_deref(), Some("4.0.4059"));
         assert_eq!(version_of("Paxon NT 4.0\n"), None);
         assert_eq!(version_of(""), None);
     }

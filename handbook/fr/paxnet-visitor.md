@@ -101,7 +101,7 @@ vide arrête la recherche.
 | `STAT` | durée de fonctionnement et compteurs du nœud |
 | `BEACONS` | balises du nœud |
 | `MYCALL` | indicatif du nœud |
-| `VERSION` | version et accueil |
+| `VERSION` | version, système et copyright |
 | `SYSOP` | identification du [sysop](page:paxnet-sysop) |
 | `HELP` | liste des commandes ou texte de l’exploitant |
 | `QUIT` | déconnexion |
