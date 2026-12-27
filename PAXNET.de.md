@@ -216,7 +216,15 @@ sudo paxon-core --install-update latest
 
 Das fragt GitHub nach dem neuesten Release, lädt dessen Pakete herunter, prüft sie und installiert
 sie, wenn sie neuer sind. Mit einer Version statt `latest` nimmt es diese. Der Dienst startet dabei
-von selbst neu. Ohne Aufforderung wird nichts aktualisiert.
+von selbst neu.
+
+```
+paxon-core --self-update
+```
+
+lässt den laufenden Dienst dasselbe tun, ohne `sudo`: Es genügt, Mitglied der Gruppe `paxon` zu sein,
+wie es nach der nächsten Anmeldung ist, wer den Dienst eingerichtet hat. Der Befehl wartet, bis der
+Dienst in der neuen Version läuft. Ohne Aufforderung wird nichts aktualisiert.
 
 ## 9. Schlüssel der Einstellungsdatei
 

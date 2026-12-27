@@ -1143,6 +1143,10 @@ fn an_update_request_gets_the_cores_answer() {
         ..choice.clone()
     };
     assert!(stranger.request_update("99.0.1").is_err());
+    // `--self-update` asks with the key of the lock file
+    let info = paxon_link::lock::running(&s).unwrap();
+    let (answer, why) = paxon_link::link::request_local_update(&info, "99.0.1").unwrap();
+    assert_eq!(answer, Answer::NoWay, "{why}");
     // the core goes on
     a.link().send(Command::Snapshot { request: RequestId(2) });
     a.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));

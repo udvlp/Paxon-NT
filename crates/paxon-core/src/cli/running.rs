@@ -1,5 +1,5 @@
 //! The core that runs on this computer, asked by the commands of the command line (`--status`,
-//! `--node`). They never start one.
+//! `--node`, `--self-update`). They never start one.
 
 use std::path::{Path, PathBuf};
 
@@ -9,9 +9,26 @@ use paxon_link::link::RemoteLink;
 use paxon_link::lock::{self, CoreInfo};
 use paxon_system::service::{self, Scope};
 
+/// Why there is no core to ask.
+#[derive(Debug)]
+pub(super) enum NoCore {
+    /// One runs, but this user has no right to ask it.
+    Hidden(String),
+    /// None runs.
+    Absent(String),
+}
+
+impl From<NoCore> for String {
+    fn from(n: NoCore) -> String {
+        match n {
+            NoCore::Hidden(e) | NoCore::Absent(e) => e,
+        }
+    }
+}
+
 /// The settings file of the core that runs and the core: that of `settings`, else with
 /// `or_service` that of the system service, as a window takes it.
-pub(super) fn find(settings: &Path, or_service: bool) -> Result<(PathBuf, CoreInfo), String> {
+pub(super) fn find(settings: &Path, or_service: bool) -> Result<(PathBuf, CoreInfo), NoCore> {
     let service = system_config();
     let mut asked = vec![settings.to_path_buf()];
     if or_service && settings != service {
@@ -27,12 +44,15 @@ pub(super) fn find(settings: &Path, or_service: bool) -> Result<(PathBuf, CoreIn
         lock::hidden(s).unwrap_or_else(|| *s == service && service::active(Scope::System))
     };
     Err(match asked.iter().find(|s| hidden(s)) {
-        Some(s) => format!("you have no right to ask the core of {}: {WHO_MAY}", s.display()),
+        Some(s) => NoCore::Hidden(format!(
+            "you have no right to ask the core of {}: {WHO_MAY}",
+            s.display()
+        )),
         None => {
             // (without settings of the user the service's are meant)
             let services = or_service && !settings.exists() && service::installed(Scope::System);
             let meant = if services { service.as_path() } else { settings };
-            format!("no core runs for {}", meant.display())
+            NoCore::Absent(format!("no core runs for {}", meant.display()))
         }
     })
 }

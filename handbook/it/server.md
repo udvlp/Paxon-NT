@@ -140,6 +140,11 @@ sudo paxon-core --install-update latest
 Il comando scarica i pacchetti della versione più recente, li verifica, li installa e riavvia il servizio. In alternativa
 [il portatile aggiorna l’altro lato](page:manage-access#update). Il servizio non si aggiorna da solo. Se il pacchetto viene rimosso, termina.
 
+::: since 4.0.4061
+`paxon-core --self-update` incarica il servizio in esecuzione dello stesso aggiornamento e attende che funzioni nella nuova versione. Non
+serve `sudo`; basta che il tuo account appartenga al gruppo `paxon`.
+:::
+
 ## Registro e stato {#log}
 
 | Comando | Output |

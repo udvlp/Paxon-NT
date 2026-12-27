@@ -139,6 +139,11 @@ sudo paxon-core --install-update latest
 O comando transfere os pacotes da versão mais recente, verifica-os, instala-os e reinicia o serviço. Em alternativa, o
 [portátil atualiza o outro lado](page:manage-access#update). O serviço não se atualiza por si. Se o pacote for removido, o serviço termina.
 
+::: since 4.0.4061
+`paxon-core --self-update` encarrega o serviço em execução da mesma atualização e espera até que funcione na nova versão. Não requer
+`sudo`; basta que a sua conta pertença ao grupo `paxon`.
+:::
+
 ## Registo e estado {#log}
 
 | Comando | Saída |

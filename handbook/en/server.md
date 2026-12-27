@@ -139,6 +139,11 @@ The command downloads the packages of the newest version, verifies and installs 
 [laptop updates the other side](page:manage-access#update). The service does not update itself automatically. If the
 package is removed, it ends.
 
+::: since 4.0.4061
+`paxon-core --self-update` has the running service make the same update and waits until it runs in the new version. This needs no `sudo`; it
+is enough that your account belongs to the group `paxon`.
+:::
+
 ## Log and state {#log}
 
 | Command | Output |

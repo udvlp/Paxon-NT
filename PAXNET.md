@@ -211,7 +211,14 @@ sudo paxon-core --install-update latest
 
 which asks GitHub for the newest release, downloads its packages, checks them and installs them if
 they are newer. A version in place of `latest` takes that one. The service restarts by itself.
-Nothing is updated without being asked.
+
+```
+paxon-core --self-update
+```
+
+has the running service do the same, without `sudo`: it is enough to be a member of the group `paxon`,
+as whoever set the service up is after logging in again. It waits until the service runs in the new
+version. Nothing is updated without being asked.
 
 ## 9. Keys of the settings file
 

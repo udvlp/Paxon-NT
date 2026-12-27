@@ -353,6 +353,22 @@ pub fn replace(install: &Install, download: &Download) -> Result<(), String> {
     done
 }
 
+/// Installs the downloaded package where no Paxon runs, without starting it afterwards (the
+/// core's command line): as [`replace`], and on Windows by the silent installer, its signature
+/// checked, after Windows asked for administrator rights. The installer waits up to a minute
+/// for this program to end.
+pub fn install_alone(install: &Install, download: &Download) -> Result<(), String> {
+    if *install != Install::WindowsSetup {
+        return replace(install, download);
+    }
+    let held = download.hold()?;
+    let own = std::env::current_exe().map_err(|e| e.to_string())?;
+    check_setup(&download.file, &own)?;
+    let started = run_elevated(&download.file, "/S");
+    drop(held);
+    started
+}
+
 /// The package `name` in `dir`, downloaded unless it is there with the checksum `expected`.
 fn fetch(
     agent: &ureq::Agent,

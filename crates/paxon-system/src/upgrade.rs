@@ -19,6 +19,10 @@
 //! A window installed from the Linux packages has the same done through `pkexec`
 //! (the module `packages`, `paxon-core --install-update`, [`install_asked`]).
 //!
+//! `paxon-core --self-update` sends the core that runs on this computer the same request
+//! ([`Helper`] tells how its helper does); where none runs, the program installs the release
+//! over its own installation ([`install_here`]).
+//!
 //! An AppImage or the macOS app replace themselves ([`Way::Itself`], [`update::replace`]).
 //! Run as the user's service, the core then ends with [`RESTART_CODE`] for systemd or launchd
 //! to start it again; without a service it starts the new program itself ([`start_again`]).
@@ -262,9 +266,7 @@ pub fn install_asked(version: &str) -> Result<(), String> {
     if !cfg!(target_os = "linux") || !packaged {
         return Err("--install-update is for the core of the Linux packages".into());
     }
-    #[cfg(unix)]
-    // SAFETY: no arguments, no state
-    if unsafe { libc::geteuid() } != 0 {
+    if !administrator() {
         return Err("--install-update needs administrator rights".into());
     }
     if version != LATEST {
@@ -278,6 +280,96 @@ pub fn install_asked(version: &str) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+/// Whether this program may install packages (root).
+fn administrator() -> bool {
+    #[cfg(unix)]
+    // SAFETY: no arguments, no state
+    return unsafe { libc::geteuid() } == 0;
+    #[cfg(not(unix))]
+    false
+}
+
+/// `paxon-core --self-update` without a core that does it: installs the release `version` over
+/// the installation this program is of; what is to be told then.
+pub fn install_here(version: &str) -> Result<String, String> {
+    let current = update::current_version();
+    if update::newer(version, &current).is_none() {
+        return Ok(format!("Paxon NT {current} is installed already"));
+    }
+    if cfg!(target_os = "linux")
+        && std::env::current_exe().is_ok_and(|e| is_program(&e, LINUX_PROGRAM))
+    {
+        if !administrator() {
+            return Err(format!(
+                "Paxon NT {version} is there, but without the system's service only root may \
+                 install the packages: sudo paxon-core --self-update"
+            ));
+        }
+        return install_newer(version).map(|()| String::new());
+    }
+    let Some(install) = update::install() else {
+        return Err(format!(
+            "Paxon NT {version} is there, but this installation is updated by hand: {}",
+            update::release_url(version)
+        ));
+    };
+    let failed = |e: String| format!("Paxon NT {version} not installed: {e}");
+    note(&format!("downloading Paxon NT {version} (installed: {current})"));
+    let got = update::download(install, version, |_, _| {}).map_err(failed)?;
+    update::install_alone(install, &got).map_err(failed)?;
+    Ok(match install {
+        update::Install::WindowsSetup => {
+            format!("the setup of Paxon NT {version} installs it now; Paxon has to be closed")
+        }
+        _ => format!("Paxon NT {version} installed"),
+    })
+}
+
+/// The helper of the Linux packages as the service manager sees it, for the one who asked for
+/// an update: the core cannot tell that the helper failed.
+pub struct Helper {
+    /// When it last ended, before the request.
+    ended: String,
+}
+
+impl Helper {
+    /// Before the request.
+    pub fn now() -> Helper {
+        Helper { ended: helper_state().1 }
+    }
+
+    /// Whether it has failed since.
+    pub fn failed(&self) -> bool {
+        let (failed, ended) = helper_state();
+        failed && ended != self.ended
+    }
+}
+
+/// Whether the helper's last run failed, and when it ended; elsewhere nothing.
+fn helper_state() -> (bool, String) {
+    #[cfg(target_os = "linux")]
+    if let Some(text) = output(
+        "systemctl",
+        &[
+            "show",
+            crate::service::UPDATE_SERVICE_UNIT,
+            "--property=ActiveState,InactiveEnterTimestampMonotonic",
+        ],
+    ) {
+        return parse_state(&text);
+    }
+    (false, String::new())
+}
+
+/// The properties `systemctl show` prints.
+#[cfg(any(target_os = "linux", test))]
+fn parse_state(text: &str) -> (bool, String) {
+    let value = |name: &str| {
+        text.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('=')).unwrap_or_default()
+    };
+    (value("ActiveState") == "failed", value("InactiveEnterTimestampMonotonic").to_string())
 }
 
 /// Installs the release `version` if it is newer than this program.
@@ -569,6 +661,26 @@ mod tests {
         assert!(e.contains("no version"), "{e}");
         let e = super::install_asked("99.0.1").unwrap_err();
         assert!(e.contains("Linux packages"), "{e}");
+    }
+
+    /// `--self-update` without a core: nothing to do for the version there is; an installation
+    /// that cannot replace itself (the tests) names the page of the release.
+    #[test]
+    fn without_a_core_the_program_updates_itself_or_says_where() {
+        let done = super::install_here(&update::current_version()).unwrap();
+        assert!(done.contains("installed already"), "{done}");
+        let e = super::install_here("99.0.1").unwrap_err();
+        assert!(e.contains("releases/tag/v99.0.1"), "{e}");
+    }
+
+    #[test]
+    fn the_state_of_the_helper_is_read() {
+        let of = super::parse_state;
+        let failed = "ActiveState=failed\nInactiveEnterTimestampMonotonic=71\n";
+        assert_eq!(of(failed), (true, "71".into()));
+        let never = "ActiveState=inactive\nInactiveEnterTimestampMonotonic=0\n";
+        assert_eq!(of(never), (false, "0".into()));
+        assert_eq!(of(""), (false, String::new()));
     }
 
     #[cfg(not(windows))]

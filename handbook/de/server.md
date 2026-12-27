@@ -142,6 +142,11 @@ Der Befehl lädt die Pakete der neuesten Version, prüft und installiert sie und
 [aktualisiert der Laptop die Gegenseite](page:manage-access#update). Selbsttätig aktualisiert sich der Dienst nicht. Wird das
 Paket entfernt, endet er.
 
+::: since 4.0.4061
+`paxon-core --self-update` beauftragt den laufenden Dienst mit derselben Aktualisierung und wartet, bis er in der neuen Version läuft. Das
+geht ohne `sudo`; es genügt, dass dein Konto der Gruppe `paxon` angehört.
+:::
+
 ## Protokoll und Zustand {#log}
 
 | Befehl | Ausgabe |

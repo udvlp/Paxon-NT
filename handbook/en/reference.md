@@ -166,6 +166,12 @@ graphical desktop:
 [Server and Raspberry Pi](page:server#service). It works on the same settings as `--setup-paxnet`.
 :::
 
+::: since 4.0.4061
+`--self-update` installs the newest version through the running core, as a system-wide service without administrator rights, see
+[Update](page:server#update). If no core runs, it replaces an AppImage or the macOS app itself, starts the installer on Windows and requires
+`sudo` with the Linux packages. It does not update a ZIP or `tar.gz`.
+:::
+
 `--status` and `--node` take the user's running core, else that of the system-wide service, and start none. `--setup-paxnet` and `--edit` work
 on the settings of the system-wide service (macOS: the user's), all others without `--system` on the user's. `--listen` applies to this run in
 place of `listen` in the settings file, together with `--install-service` permanently.

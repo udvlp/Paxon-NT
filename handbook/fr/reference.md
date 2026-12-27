@@ -168,6 +168,12 @@ ordinateurs sans interface graphique :
 [Serveur et Raspberry Pi](page:server#service). Il porte sur les mêmes paramètres que `--setup-paxnet`.
 :::
 
+::: since 4.0.4061
+`--self-update` installe la version la plus récente par le core en cours d’exécution, sans droits d’administrateur s’il est le service du
+système, voir [Mise à jour](page:server#update). Si aucun core ne tourne, il remplace lui-même une AppImage ou l’application macOS, lance le
+programme d’installation sous Windows et exige `sudo` avec les paquets Linux. Il ne met pas à jour un ZIP ou un `tar.gz`.
+:::
+
 `--status` et `--node` s’adressent au core en marche de l’utilisateur, sinon à celui du service du système, et n’en démarrent aucun.
 `--setup-paxnet` et `--edit` portent sur les paramètres du service du système (macOS : de l’utilisateur), toutes les autres options sans
 `--system` sur ceux de l’utilisateur. `--listen` remplace `listen` du fichier de paramètres pour ce démarrage, et durablement avec

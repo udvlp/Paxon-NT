@@ -4,6 +4,7 @@
 //! ```text
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
 //! paxon-core [--config FILE | --system] --check | --status [--json] | --node CALL
+//! paxon-core [--config FILE | --system] --self-update
 //! paxon-core --list-devices
 //! paxon-core [--config FILE | --user] --setup-core | --setup-paxnet | --edit
 //! paxon-core [--config FILE | --system] --add-client NAME | --remove-client NAME | --clients
@@ -23,7 +24,8 @@
 //! `--install-service`) see [`paxon_system::service`]. `--apply-update FILE` is the update
 //! helper's ([`paxon_system::upgrade`]), run as root or LocalSystem; `--install-update-helper`
 //! sets up its Windows service (for the installer). `--install-update VERSION` is run as root by
-//! a window of the Linux packages ([`paxon_link::packages`]).
+//! a window of the Linux packages ([`paxon_link::packages`]). `--self-update` asks the core that
+//! runs to install the newest release, as a window on another computer does.
 
 mod apply;
 mod ask;
@@ -35,6 +37,7 @@ mod man;
 mod prompt;
 mod questions;
 mod running;
+mod self_update;
 mod setup_core;
 mod setup_paxnet;
 mod status;
@@ -110,6 +113,8 @@ Backup
 These read and change the user's settings, those of the system service with
 --system, or the file of --config FILE.
 
+  --self-update            install the newest release: the core that runs does it, as a
+                           service without administrator rights of yours
   --install-update VERSION install this release over the Linux packages (as root);
                            latest: the newest
   --version, --help
@@ -165,6 +170,8 @@ struct Args {
     scope: Option<Scope>,
     /// `--apply-update FILE`: the update helper on the request file.
     apply_update: Option<PathBuf>,
+    /// `--self-update`: the newest release, by the core that runs.
+    self_update: bool,
     /// `--install-update VERSION`: install that release over the Linux packages.
     install_update: Option<String>,
     /// `--install-update-helper`.
@@ -196,6 +203,7 @@ impl Args {
             || self.edit
             || self.status
             || self.node.is_some()
+            || self.self_update
             || self.list_clients
             || self.add_client.is_some()
             || self.remove_client.is_some()
@@ -256,6 +264,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--system" => a.scope = Some(Scope::System),
             "--user" => a.scope = Some(Scope::User),
             "--apply-update" => a.apply_update = Some(value("--apply-update")?.into()),
+            "--self-update" => a.self_update = true,
             "--install-update" => a.install_update = Some(value("--install-update")?),
             "--install-update-helper" => a.install_helper = true,
             "--step-aside" => a.step_aside = true,
@@ -383,6 +392,9 @@ pub fn exit_code() -> u8 {
     let any = args.config.is_none() && args.scope.is_none();
     if args.status {
         return status::run(&path, any, args.json);
+    }
+    if args.self_update {
+        return said(self_update::run(&path, any));
     }
     if let Some(call) = &args.node {
         return said(prompt::run(&path, any, call));
@@ -852,6 +864,7 @@ mod tests {
         let a = args(&["--install-update", "4.0.4049"]).unwrap();
         assert_eq!(a.install_update.as_deref(), Some("4.0.4049"));
         assert!(args(&["--install-update"]).is_err());
+        assert!(args(&["--self-update"]).unwrap().self_update);
     }
 
     #[test]
@@ -862,6 +875,7 @@ mod tests {
         assert_eq!(of(&["--check", "--system", "--config", "x"]), Some("x".into()));
         assert_eq!(of(&["--status", "--system"]), Some(system_config()));
         assert_eq!(of(&["--node", "DL1ABC", "--system"]), Some(system_config()));
+        assert_eq!(of(&["--self-update", "--system"]), Some(system_config()));
         assert_eq!(of(&["--edit", "--system"]), Some(system_config()));
         assert_eq!(of(&["--setup-paxnet", "--user"]), Config::default_path());
         let here =

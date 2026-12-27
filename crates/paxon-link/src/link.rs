@@ -9,6 +9,8 @@ mod remote;
 #[cfg(test)]
 mod tests;
 
-pub use choice::{CoreChoice, Favorite, Favorites, Tried, UpdateRequestError, default_label};
+pub use choice::{
+    CoreChoice, Favorite, Favorites, Tried, UpdateRequestError, default_label, request_local_update,
+};
 pub use local::{connect_local, core_program, end_core, pull_brake, service_settings};
 pub use remote::{ConnectError, RemoteLink, computer_name};

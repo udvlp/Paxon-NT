@@ -140,6 +140,11 @@ Het commando downloadt de pakketten van de nieuwste versie, controleert en insta
 [de andere kant vanaf de laptop bijwerken](page:manage-access#update). Vanzelf werkt de dienst zich niet bij. Wordt het pakket verwijderd,
 dan stopt hij.
 
+::: since 4.0.4061
+`paxon-core --self-update` laat de draaiende dienst dezelfde update uitvoeren en wacht tot hij in de nieuwe versie draait. Dat kan zonder
+`sudo`; het is genoeg dat je account tot de groep `paxon` behoort.
+:::
+
 ## Logbestand en status {#log}
 
 | Commando | Uitvoer |

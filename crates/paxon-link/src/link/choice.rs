@@ -11,6 +11,7 @@ use paxon_relay::protocol::CoreId;
 use proto::{Key, stream};
 
 use super::remote::{CONNECT, ConnectError, RemoteLink, Target, open, short_url};
+use crate::lock::CoreInfo;
 use crate::relay::client;
 use crate::transport::{self, Transport};
 
@@ -32,6 +33,35 @@ impl std::fmt::Display for UpdateRequestError {
             UpdateRequestError::Failed(e) => f.write_str(e),
         }
     }
+}
+
+/// How long the answer to an update request is waited for.
+const ANSWER: Duration = Duration::from_secs(30);
+
+/// Asks the core at the other end of `t`, shown as `at`, to install `version`.
+fn ask_update(
+    t: Transport,
+    at: &str,
+    key: (&str, &Key),
+    version: &str,
+) -> Result<(proto::upgrade::Answer, String), UpdateRequestError> {
+    let asked = stream::request_update(t.reader, t.writer, key, version);
+    t.closer.shutdown(Shutdown::Both);
+    asked.map_err(|e| match e {
+        proto::Error::NoUpdate => UpdateRequestError::TooOld,
+        e => UpdateRequestError::Failed(format!("{at}: {e}")),
+    })
+}
+
+/// Asks the core of this computer `info` to install `version`, with the key of its lock file
+/// (`paxon-core --self-update`). Its answer and reason.
+pub fn request_local_update(
+    info: &CoreInfo,
+    version: &str,
+) -> Result<(proto::upgrade::Answer, String), UpdateRequestError> {
+    let at = info.address.to_string();
+    let t = transport::dial(&at, CONNECT, ANSWER, ANSWER).map_err(UpdateRequestError::Failed)?;
+    ask_update(t, &at, (crate::clients::LOCAL, &info.key), version)
 }
 
 /// Which core the window of a settings file runs on (`<stem>-remote.toml` next to the
@@ -126,16 +156,7 @@ impl CoreChoice {
     ) -> Result<(proto::upgrade::Answer, String), UpdateRequestError> {
         use UpdateRequestError::{Failed, TooOld};
         let key = self.key().ok_or_else(|| Failed(format!("{}: no key", self.address)))?;
-        // (the core answers once it has looked for the release)
-        const ANSWER: Duration = Duration::from_secs(30);
-        let ask = |t: Transport, at: &str| {
-            let asked = stream::request_update(t.reader, t.writer, (&self.name, &key), version);
-            t.closer.shutdown(Shutdown::Both);
-            asked.map_err(|e| match e {
-                proto::Error::NoUpdate => TooOld,
-                e => Failed(format!("{at}: {e}")),
-            })
-        };
+        let ask = |t: Transport, at: &str| ask_update(t, at, (&self.name, &key), version);
         let address = self.address.trim();
         let direct = if address.is_empty() {
             None

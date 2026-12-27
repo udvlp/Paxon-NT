@@ -22,6 +22,7 @@ paxtypes.workspace = true
 devices.workspace = true
 tempname.workspace = true
 proto.workspace = true
+update.workspace = true
 jiff.workspace = true
 dirs.workspace = true
 getrandom.workspace = true
@@ -41,8 +42,6 @@ serde_json = "1.0.157"
 shared = ["paxon-base/shared"]
 
 [dev-dependencies]
-# the version an update request names (tests/link.rs)
-update.workspace = true
 tempfile.workspace = true
 # a relay on loopback for the tests of the relay link
 paxon-relay = { path = "../paxon-relay" }

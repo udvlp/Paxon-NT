@@ -166,6 +166,12 @@ zonder grafische omgeving:
 [Server en Raspberry Pi](page:server#service). Het bewerkt dezelfde instellingen als `--setup-paxnet`.
 :::
 
+::: since 4.0.4061
+`--self-update` installeert de nieuwste versie via de draaiende core, zonder beheerdersrechten als die de dienst van het systeem is, zie
+[Bijwerken](page:server#update). Draait er geen core, dan vervangt het zelf een AppImage of de macOS-app, start het onder Windows het
+installatieprogramma en vereist het `sudo` bij de Linux-pakketten. Een ZIP of `tar.gz` werkt het niet bij.
+:::
+
 `--status` en `--node` nemen de draaiende core van de gebruiker, anders die van de systeemdienst, en starten er geen. `--setup-paxnet` en
 `--edit` bewerken de instellingen van de systeemdienst (macOS: van de gebruiker), alle andere zonder `--system` die van de gebruiker.
 `--listen` geldt voor deze keer in plaats van `listen` in het instellingenbestand, samen met `--install-service` blijvend.

@@ -140,6 +140,11 @@ El comando descarga los paquetes de la última versión, los comprueba, los inst
 [el portátil actualiza el otro lado](page:manage-access#update). El servicio no se actualiza por sí solo. Si se desinstala el paquete,
 termina.
 
+::: since 4.0.4061
+`paxon-core --self-update` encarga la misma actualización al servicio en ejecución y espera hasta que funcione con la nueva versión. No
+requiere `sudo`; basta con que tu cuenta pertenezca al grupo `paxon`.
+:::
+
 ## Registro y estado {#log}
 
 | Comando | Salida |

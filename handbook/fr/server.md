@@ -142,6 +142,11 @@ La commande télécharge les paquets de la version la plus récente, les vérifi
 aussi mettre à jour l’autre côté](page:manage-access#update). Le service ne se met pas à jour de lui-même. Si le paquet est désinstallé,
 il s’arrête.
 
+::: since 4.0.4061
+`paxon-core --self-update` charge le service en cours d’exécution de la même mise à jour et attend qu’il tourne dans la nouvelle version.
+Cela ne demande pas `sudo` ; il suffit que votre compte appartienne au groupe `paxon`.
+:::
+
 ## Journal et état {#log}
 
 | Commande | Sortie |
