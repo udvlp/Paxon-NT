@@ -38,7 +38,7 @@ mod serial;
 #[cfg(all(test, windows))]
 use serial::SerialWriter;
 #[cfg(test)]
-use serial::tidy_ports;
+use serial::{mac_ports, tidy_ports};
 
 pub use protocol::{Output, Pending, Protocol, SampleRates};
 pub use serial::{

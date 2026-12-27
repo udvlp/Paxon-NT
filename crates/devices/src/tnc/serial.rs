@@ -47,9 +47,28 @@ fn system_ports() -> Vec<String> {
 
 #[cfg(not(windows))]
 fn system_ports() -> Vec<String> {
-    serialport::available_ports()
+    let ports = serialport::available_ports()
         .map(|v| v.into_iter().map(|p| p.port_name).collect())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if cfg!(target_os = "macos") { mac_ports(ports) } else { ports }
+}
+
+/// The ports of macOS a device can be on. Each one is there twice, `/dev/cu.*` to call out and
+/// `/dev/tty.*` for calls coming in, of which only the first is kept; and the system's own (the
+/// serial port of its Bluetooth, the consoles for debugging) are left out.
+#[cfg(any(test, not(windows)))]
+pub(super) fn mac_ports(mut ports: Vec<String>) -> Vec<String> {
+    const OWN: [&str; 3] = ["Bluetooth-Incoming-Port", "debug-console", "wlan-debug"];
+    ports.retain(|p| {
+        let name = p.strip_prefix("/dev/cu.").or_else(|| p.strip_prefix("/dev/tty."));
+        !name.is_some_and(|n| OWN.contains(&n))
+    });
+    let all = ports.clone();
+    ports.retain(|p| match p.strip_prefix("/dev/tty.") {
+        Some(name) => !all.contains(&format!("/dev/cu.{name}")),
+        None => true,
+    });
+    ports
 }
 
 /// Trimmed, without empty names and doubles (ignoring case), sorted.

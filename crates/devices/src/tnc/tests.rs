@@ -252,6 +252,27 @@ fn port_list_tidied() {
     assert_eq!(tidy_ports(ports.clone()), ports);
 }
 
+#[test]
+fn mac_ports_of_devices_only() {
+    let raw = [
+        "/dev/cu.Bluetooth-Incoming-Port",
+        "/dev/tty.Bluetooth-Incoming-Port",
+        "/dev/cu.debug-console",
+        "/dev/tty.debug-console",
+        "/dev/cu.wlan-debug",
+        "/dev/tty.wlan-debug",
+        "/dev/cu.usbmodem6P00011",
+        "/dev/tty.usbmodem6P00011",
+        // a TNC paired over Bluetooth
+        "/dev/cu.TH-D75",
+        "/dev/tty.TH-D75",
+        // without its pair
+        "/dev/tty.alone",
+    ];
+    let ports = mac_ports(raw.map(String::from).to_vec());
+    assert_eq!(ports, ["/dev/cu.usbmodem6P00011", "/dev/cu.TH-D75", "/dev/tty.alone"]);
+}
+
 /// Only a pty is carried without line settings, not whatever fails to open as a serial
 /// port.
 #[cfg(unix)]
