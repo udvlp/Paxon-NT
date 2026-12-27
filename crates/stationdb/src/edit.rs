@@ -25,6 +25,8 @@ pub struct GeneralFields {
     pub name: String,
     pub notes: String,
     pub station_type: StationType,
+    /// The language of the texts to the station; empty: that of the program.
+    pub language: String,
     /// `false`: the checkbox "Firewall" is off, the global setting applies.
     pub own_incoming: bool,
     /// Shown in the combo box; with `own_incoming` off this is the global setting.
@@ -38,6 +40,7 @@ impl GeneralFields {
             name: entry.name.clone(),
             notes: truncate_notes(&entry.notes),
             station_type: entry.station_type,
+            language: entry.language.clone(),
             own_incoming: entry.incoming_connect.is_some(),
             incoming: entry.incoming_connect.unwrap_or(global),
         }
@@ -58,6 +61,10 @@ impl GeneralFields {
         }
         if self.station_type != loaded.station_type {
             entry.station_type = self.station_type;
+            changed = true;
+        }
+        if self.language != loaded.language {
+            entry.language = self.language.clone();
             changed = true;
         }
         let ic = self.incoming_connect();

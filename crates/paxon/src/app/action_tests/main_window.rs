@@ -143,6 +143,7 @@ fn website_language_and_toolbar_text() {
     );
     r.close(lang, DialogResult::Ok);
     assert_eq!(r.app.config.general.language, "EN");
+    assert_eq!(r.app.config.display.language, "");
     // at once, without a restart
     assert_eq!(r.h.names(), vec![main_win::FORM.to_string()]);
     assert_eq!(i18n::language(), i18n::Language::English);

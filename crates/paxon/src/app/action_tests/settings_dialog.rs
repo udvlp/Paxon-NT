@@ -356,7 +356,7 @@ fn another_language_at_once() {
     r.root(s).window_mut().unwrap().placement = placed;
     let greeting = ui::text(r.root(s), texts::TEXT);
     assert_eq!(i18n::language(), German);
-    for (row, lang) in [(1, English), (2, French), (0, German), (1, English)] {
+    for (row, lang) in [(1, English), (3, French), (0, German), (1, English)] {
         r.menu(main_win::LANGUAGE_ITEM);
         let l = r.form(languages::FORM);
         let list = r.root(l).find_list_mut(languages::LANGUAGE_LIST).unwrap();

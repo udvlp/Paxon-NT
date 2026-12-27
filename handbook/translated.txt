@@ -13,7 +13,7 @@ es/convers-partners 3b00baecb67c42a1
 es/devices b7d07c811a19038e
 es/direwolf 0a5be2e6119e900f
 es/first-connection 80f01a52c74c2050
-es/first-start 62a38997307ee850
+es/first-start 03eaa0e81de903e6
 es/flexnet 8ebd6ae97d60cc18
 es/from-paxon3 e7b2684946404ac5
 es/heard-follow 1d0abb14e5cfaf1c
@@ -56,7 +56,7 @@ es/seven-plus b08c6ecab9426937
 es/sixpack 50c424a35d90b61c
 es/soundmodem 3fe966cdba33b187
 es/srp 2f5a833ee03f0767
-es/stations adb553755945e051
+es/stations c0f70828f637cc02
 es/texts 406a9920a1c30823
 es/updates 230ec543d290433a
 es/what-you-need f7f7a6390bb09807
@@ -77,7 +77,7 @@ fr/convers-partners 3b00baecb67c42a1
 fr/devices b7d07c811a19038e
 fr/direwolf 0a5be2e6119e900f
 fr/first-connection 80f01a52c74c2050
-fr/first-start 62a38997307ee850
+fr/first-start 03eaa0e81de903e6
 fr/flexnet 8ebd6ae97d60cc18
 fr/from-paxon3 e7b2684946404ac5
 fr/heard-follow 1d0abb14e5cfaf1c
@@ -120,7 +120,7 @@ fr/seven-plus b08c6ecab9426937
 fr/sixpack 50c424a35d90b61c
 fr/soundmodem 3fe966cdba33b187
 fr/srp 2f5a833ee03f0767
-fr/stations adb553755945e051
+fr/stations c0f70828f637cc02
 fr/texts 406a9920a1c30823
 fr/updates 230ec543d290433a
 fr/what-you-need f7f7a6390bb09807
@@ -141,7 +141,7 @@ it/convers-partners 3b00baecb67c42a1
 it/devices b7d07c811a19038e
 it/direwolf 0a5be2e6119e900f
 it/first-connection 80f01a52c74c2050
-it/first-start 62a38997307ee850
+it/first-start 03eaa0e81de903e6
 it/flexnet 8ebd6ae97d60cc18
 it/from-paxon3 e7b2684946404ac5
 it/heard-follow 1d0abb14e5cfaf1c
@@ -184,7 +184,7 @@ it/seven-plus b08c6ecab9426937
 it/sixpack 50c424a35d90b61c
 it/soundmodem 3fe966cdba33b187
 it/srp 2f5a833ee03f0767
-it/stations adb553755945e051
+it/stations c0f70828f637cc02
 it/texts 406a9920a1c30823
 it/updates 230ec543d290433a
 it/what-you-need f7f7a6390bb09807
@@ -205,7 +205,7 @@ nl/convers-partners 3b00baecb67c42a1
 nl/devices b7d07c811a19038e
 nl/direwolf 0a5be2e6119e900f
 nl/first-connection 80f01a52c74c2050
-nl/first-start 62a38997307ee850
+nl/first-start 03eaa0e81de903e6
 nl/flexnet 8ebd6ae97d60cc18
 nl/from-paxon3 e7b2684946404ac5
 nl/heard-follow 1d0abb14e5cfaf1c
@@ -248,7 +248,7 @@ nl/seven-plus b08c6ecab9426937
 nl/sixpack 50c424a35d90b61c
 nl/soundmodem 3fe966cdba33b187
 nl/srp 2f5a833ee03f0767
-nl/stations adb553755945e051
+nl/stations c0f70828f637cc02
 nl/texts 406a9920a1c30823
 nl/updates 230ec543d290433a
 nl/what-you-need f7f7a6390bb09807
@@ -269,7 +269,7 @@ pt/convers-partners 3b00baecb67c42a1
 pt/devices b7d07c811a19038e
 pt/direwolf 0a5be2e6119e900f
 pt/first-connection 80f01a52c74c2050
-pt/first-start 62a38997307ee850
+pt/first-start 03eaa0e81de903e6
 pt/flexnet 8ebd6ae97d60cc18
 pt/from-paxon3 e7b2684946404ac5
 pt/heard-follow 1d0abb14e5cfaf1c
@@ -312,7 +312,7 @@ pt/seven-plus b08c6ecab9426937
 pt/sixpack 50c424a35d90b61c
 pt/soundmodem 3fe966cdba33b187
 pt/srp 2f5a833ee03f0767
-pt/stations adb553755945e051
+pt/stations c0f70828f637cc02
 pt/texts 406a9920a1c30823
 pt/updates 230ec543d290433a
 pt/what-you-need f7f7a6390bb09807

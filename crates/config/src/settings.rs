@@ -392,7 +392,9 @@ pub struct Display {
     /// Toolbar captions, default right of the icons
     pub toolbar_text: ToolbarText,
     /// The language of this window, if it has one of its own: else that of the core
-    /// (`general.language`, also the language of the texts sent to stations)
+    /// (`general.language`, also the language of the texts sent to stations without one of
+    /// their own). Only settings of before or written by hand have it: Tools › Language sets
+    /// that of the core
     #[serde(skip_serializing_if = "String::is_empty")]
     pub language: String,
 }

@@ -718,6 +718,11 @@ export interface Station {
 	type?: StationType;
 	/** The station's own handling of incoming connects ("Firewall"); none: the global setting. */
 	incoming_connect?: IncomingConnect | null;
+	/**
+	 * The language of the program's texts to the station (greeting, answers of the remote
+	 * commands), a code as in `general.language` ("DE"); empty: that of the program.
+	 */
+	language?: string;
 	notes?: string;
 	passwords?: Password[];
 	/** By event ID. */

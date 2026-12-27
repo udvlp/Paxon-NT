@@ -28,6 +28,10 @@ Una entrada sin SSID vale para todos los SSID del indicativo, salvo los que teng
 **Cortafuegos**
 :   Comportamiento ante conexiones de esta estación, véase [Conexiones entrantes](page:incoming#per-station).
 
+**Idioma**
+:   Idioma en el que Paxon envía sus textos a esta estación: saludo y despedida, mientras no se hayan modificado, y respuestas a los
+    [comandos remotos](page:remote-commands). **Como Paxon** es el idioma del programa. Tus propios textos quedan como están.
+
 ## Ajustes propios {#own}
 
 Las demás páginas corresponden a las de la configuración general, pero solo valen para esta estación:

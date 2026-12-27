@@ -539,6 +539,7 @@ station-exists = "La estación ya existe en la base de datos."
 properties-of = "Ajustes de {}:"
 remove-caption = "Quitar"
 remove = "¿Seguro que quieres quitar la estación?"
+language-default = "Como Paxon"
 
 [station_password]
 add-password = "Añadir contraseña..."
@@ -923,7 +924,6 @@ name-label = "&Nombre (opcional, se muestra tras el estado)"
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Fráncfort, Alemania"
 
 [form.languages]
-also-core = "También para textos a estaciones"
 language-list-column-1 = "Idioma"
 
 [form.main]
@@ -1229,6 +1229,8 @@ station-type-label = "&Tipo"
 notes-group = "Notas"
 incoming-label = "Conexiones entrantes:"
 firewall = "Cortafuegos"
+language-group = "Idioma"
+language-label = "Textos a la estación:"
 passwords-page = "Contraseñas"
 passwords-column-1 = "Indicativo propio"
 passwords-column-2 = "Usuario/Sysop"

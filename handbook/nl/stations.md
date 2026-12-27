@@ -27,6 +27,10 @@ Een vermelding zonder SSID geldt voor alle SSID’s van de roepnaam, tenzij een 
 **Firewall**
 :   Gedrag bij verbindingen van dit station, zie [Inkomende verbindingen](page:incoming#per-station).
 
+**Taal**
+:   Taal waarin Paxon zijn teksten aan dit station verzendt: begroeting en afscheid, zolang ze niet gewijzigd zijn, en antwoorden op
+    [afstandscommando’s](page:remote-commands). **Zoals Paxon** is de taal van het programma. Eigen teksten blijven zoals ze zijn.
+
 ## Afwijkende instellingen {#own}
 
 De overige pagina’s komen overeen met die van de algemene instellingen, maar gelden alleen voor dit station:

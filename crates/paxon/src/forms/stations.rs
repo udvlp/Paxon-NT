@@ -25,6 +25,9 @@ pub mod id {
     pub const INCOMING_LABEL: &str = "incoming_label";
     pub const INCOMING: &str = "incoming";
     pub const FIREWALL: &str = "firewall";
+    pub const LANGUAGE_GROUP: &str = "language_group";
+    pub const LANGUAGE_LABEL: &str = "language_label";
+    pub const LANGUAGE: &str = "language";
     pub const PASSWORDS_PAGE: &str = "passwords_page";
     pub const PASSWORDS_GROUP: &str = "passwords_group";
     pub const PASSWORDS: &str = "passwords";
@@ -117,6 +120,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                 .at(6, 20, 160, 13),
                             combo(id::INCOMING, ComboStyle::DropDownList).at(6, 39, 160, 21).tab(1),
                             check(id::FIREWALL, tr(t::FIREWALL)).at(8, 0, 85, 16).tab(0),
+                        ]),
+                    // the language of the program's texts to the station
+                    group(id::LANGUAGE_GROUP, tr(t::LANGUAGE_GROUP))
+                        .at(187, 203, 172, 67)
+                        .anchors(anchor::LEFT_BOTTOM)
+                        .tab(3)
+                        .children([
+                            label(id::LANGUAGE_LABEL, tr(t::LANGUAGE_LABEL))
+                                .transparent()
+                                .at(6, 20, 160, 13),
+                            combo(id::LANGUAGE, ComboStyle::DropDownList).at(6, 39, 160, 21).tab(0),
                         ]),
                 ]),
                 tab_page(id::PASSWORDS_PAGE, tr(t::PASSWORDS_PAGE)).children([group(

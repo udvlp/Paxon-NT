@@ -19,7 +19,7 @@ use widgets::window::{Context, Flow, FormId};
 use i18n::{stations as D, tr};
 
 use super::App;
-use super::actions::no_answer;
+use super::actions::{LANGUAGES, no_answer};
 use super::dialogs::Dialog;
 use super::station_pages::{self, StationPages};
 use super::ui::{self, Button};
@@ -74,6 +74,22 @@ fn set_combo<S: AsRef<str>>(root: &mut Control, name: &str, items: &[S], index: 
     if let Some(c) = root.find_mut(name) {
         c.set_items(items, index);
     }
+}
+
+/// The place of the language `code` in the combo box: first that of the program, then
+/// [`LANGUAGES`].
+fn language_index(code: &str) -> usize {
+    LANGUAGES.iter().position(|(c, _)| c.eq_ignore_ascii_case(code)).map_or(0, |i| i + 1)
+}
+
+/// The language chosen in the combo box; one that this window does not know stays while the
+/// choice is not changed.
+fn chosen_language(index: Option<usize>, loaded: &str) -> String {
+    let index = index.unwrap_or(0);
+    if index == language_index(loaded) {
+        return loaded.to_string();
+    }
+    index.checked_sub(1).and_then(|i| LANGUAGES.get(i)).map_or("", |(c, _)| c).to_string()
 }
 
 fn combo_index(root: &Control, name: &str) -> Option<usize> {
@@ -444,6 +460,10 @@ impl App {
         set_combo(&mut f, stations_win::STATION_TYPE, &types, Some(0));
         let incoming: Vec<&str> = INCOMING.iter().map(|(_, t)| t.text()).collect();
         set_combo(&mut f, stations_win::INCOMING, &incoming, Some(0));
+        let languages: Vec<&str> = std::iter::once(tr!(D::LANGUAGE_DEFAULT))
+            .chain(LANGUAGES.iter().map(|(_, n)| *n))
+            .collect();
+        set_combo(&mut f, stations_win::LANGUAGE, &languages, Some(0));
         let calls = self.stations.borrow().calls();
         if let Some(lv) = f.find_list_mut(stations_win::CALLSIGNS) {
             lv.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
@@ -471,6 +491,7 @@ impl App {
             station_type: combo_index(root, stations_win::STATION_TYPE)
                 .and_then(|i| STATION_TYPES.get(i).copied())
                 .unwrap_or_default(),
+            language: chosen_language(combo_index(root, stations_win::LANGUAGE), &loaded.language),
             own_incoming: ui::checked(root, stations_win::FIREWALL) && incoming.is_some(),
             incoming: incoming.unwrap_or_default(),
         };
@@ -498,6 +519,7 @@ impl App {
     fn show_station(&mut self, cx: &mut Context, s: &mut StationsDialog, call: Option<String>) {
         let global = self.config.general.incoming_connects;
         let entry = call.as_deref().and_then(|c| self.station(c));
+        let languages = entry.is_some() && self.core.has_station_languages();
         let Some(root) = cx.get(s.form) else { return };
         let fields = entry.as_ref().map(|e| GeneralFields::from_entry(e, global));
         ui::set_caption(root, stations_win::HEADER, &station_header(call.as_deref()));
@@ -505,6 +527,7 @@ impl App {
             name: String::new(),
             notes: String::new(),
             station_type: StationType::Unknown,
+            language: String::new(),
             own_incoming: false,
             incoming: global,
         });
@@ -513,6 +536,11 @@ impl App {
         if let Some(c) = root.find_mut(stations_win::STATION_TYPE) {
             c.set_selected(STATION_TYPES.iter().position(|t| *t == f.station_type));
         }
+        if let Some(c) = root.find_mut(stations_win::LANGUAGE) {
+            c.set_selected(Some(language_index(&f.language)));
+        }
+        ui::set_enabled(root, stations_win::LANGUAGE, languages);
+        ui::set_enabled(root, stations_win::LANGUAGE_LABEL, languages);
         ui::set_checked(root, stations_win::FIREWALL, f.own_incoming);
         if let Some(c) = root.find_mut(stations_win::INCOMING) {
             c.set_selected(INCOMING.iter().position(|(i, _)| *i == f.incoming));

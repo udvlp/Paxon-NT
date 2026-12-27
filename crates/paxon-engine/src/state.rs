@@ -20,7 +20,8 @@ mod texts;
 
 pub use sounds::SoundSource;
 pub use texts::{
-    default_text, expand_variables, global_text, settings_text, station_text, wire_text,
+    default_text, expand_variables, global_text, settings_text, station_language, station_text,
+    wire_text,
 };
 
 /// The folders of the program.

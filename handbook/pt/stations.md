@@ -28,6 +28,10 @@ Uma entrada sem SSID aplica-se a todos os SSID do indicativo que não tenham ent
 **Firewall**
 :   Comportamento perante ligações desta estação, ver [Ligações de entrada](page:incoming#per-station).
 
+**Idioma**
+:   Idioma em que o Paxon envia os seus textos a esta estação: saudação e despedida, enquanto não forem alteradas, e respostas a
+    [comandos remotos](page:remote-commands). **Como o Paxon** é o idioma do programa. Os textos próprios ficam como estão.
+
 ## Definições diferentes {#own}
 
 As restantes páginas correspondem às das definições gerais, mas aplicam-se só a esta estação:

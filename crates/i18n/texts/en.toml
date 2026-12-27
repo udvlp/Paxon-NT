@@ -535,6 +535,7 @@ station-exists = "The station already exists in the database."
 properties-of = "Settings for {}:"
 remove-caption = "Remove"
 remove = "Really remove station?"
+language-default = "Like Paxon"
 
 [station_password]
 add-password = "Add password..."
@@ -900,7 +901,6 @@ baud-rate-label = "&Baud rate"
 name-label = "&Name (optional, shown after the status)"
 
 [form.languages]
-also-core = "Also for texts to stations"
 language-list-column-1 = "Language"
 
 [form.main]
@@ -1198,6 +1198,8 @@ station-type-label = "&Type"
 notes-group = "Notes"
 incoming-label = "Incoming connections:"
 firewall = "&Firewall"
+language-group = "Language"
+language-label = "Texts to the station:"
 passwords-page = "Passwords"
 passwords-column-1 = "Own callsign"
 passwords-column-2 = "User/Sysop"

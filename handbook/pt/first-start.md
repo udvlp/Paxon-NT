@@ -4,8 +4,9 @@ No primeiro arranque definem-se o idioma e a procura de atualizações, depois o
 ## Idioma {#language}
 
 O Paxon adota o idioma do sistema se este for alemão ou inglês; caso contrário, pergunta por um de sete: alemão, espanhol, francês,
-inglês, italiano, neerlandês e português. Pode ser alterado em **Ferramentas › Idioma**, sem reiniciar. **Também para textos às
-estações** aplica-se aos textos enviados via rádio, por exemplo as respostas a [comandos remotos](page:remote-commands).
+inglês, italiano, neerlandês e português. Pode ser alterado em **Ferramentas › Idioma**, sem reiniciar. O Paxon usa-o também nos
+seus textos às estações, por exemplo nas respostas a [comandos remotos](page:remote-commands); a
+[base de dados de estações](page:stations#general) define outro para estações individuais.
 
 ## Procura de novas versões {#consent}
 

@@ -28,6 +28,10 @@ Una voce senza SSID vale per tutti gli SSID del nominativo, salvo quelli che han
 **Firewall**
 :   Comportamento con le connessioni da questa stazione, vedi [Connessioni in entrata](page:incoming#per-station).
 
+**Lingua**
+:   Lingua in cui Paxon invia i suoi testi a questa stazione: benvenuto e commiato, finché non sono stati modificati, e risposte ai
+    [comandi remoti](page:remote-commands). **Come Paxon** è la lingua del programma. I tuoi testi restano come sono.
+
 ## Impostazioni specifiche {#own}
 
 Le altre pagine corrispondono a quelle delle impostazioni generali, ma valgono solo per questa stazione:

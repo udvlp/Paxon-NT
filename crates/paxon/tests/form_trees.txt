@@ -30,7 +30,7 @@ DE/general 79309962dd783ec6 20de6775eb887eb9
 DE/hostmode_device 1e20073d835e584d d7150f280df1ab3d
 DE/info 72f29e1569d47d49 397bb07e075bbf60
 DE/ipkiss_device 35b5797fba321148 2683fd23649b6a7d
-DE/languages e9eb57f614004251 dc4c4a2629a584fa
+DE/languages 86ca0cd38851de09 01d5886553be3e75
 DE/link_inspector 5e723338043b137a 94f410e28cb97d28
 DE/main bb07c40aa0c0118e e643abac7c2375df
 DE/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -64,7 +64,7 @@ DE/splash c64b166670aac806 55e735e085dd916c
 DE/station_edit ed3bb992c78f1702 e797e857bbe7f58e
 DE/station_password d2a6312faddd9d67 e7bf9b5c68668784
 DE/station_progress ec8a00be50d0b7e8 061bb8b63de392f2
-DE/stations fb04a8d5d301b5d0 5ac6eff693dd021c
+DE/stations ab6622b5289ec4b5 a46dbaf6f52c5e5f
 DE/text_settings 72413cbcf487a57f e875fbbc88e3a8d2
 DE/texts e953e9a701a54be4 d8bccf2930a15f6a
 DE/tnc_device 08a3fedf3e8dde4f 95399bb37a488602
@@ -98,7 +98,7 @@ EN/general 28c3e559655efafd 20de6775eb887eb9
 EN/hostmode_device bce53d260911f8f2 d7150f280df1ab3d
 EN/info 72f29e1569d47d49 397bb07e075bbf60
 EN/ipkiss_device ca70d8367846e48a 2683fd23649b6a7d
-EN/languages cf45d3ac51099947 dc4c4a2629a584fa
+EN/languages 86ca0cd38851de09 01d5886553be3e75
 EN/link_inspector e8ae755f92b117d1 94f410e28cb97d28
 EN/main 3c099c2cba2bc65c e643abac7c2375df
 EN/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -132,7 +132,7 @@ EN/splash c64b166670aac806 55e735e085dd916c
 EN/station_edit 5b7f9b263e37a8b4 e797e857bbe7f58e
 EN/station_password 284ed3f5eab3936c e7bf9b5c68668784
 EN/station_progress dcb039075f757e73 061bb8b63de392f2
-EN/stations a303443840f7c39b 5ac6eff693dd021c
+EN/stations ef48158a19a38b83 a46dbaf6f52c5e5f
 EN/text_settings 66d3d2d85c3e0d0b e875fbbc88e3a8d2
 EN/texts c522a915621c6a0d d8bccf2930a15f6a
 EN/tnc_device bb5fc36f8dd81e5a 95399bb37a488602
@@ -166,7 +166,7 @@ ES/general 7ca38c1f951d452e 20de6775eb887eb9
 ES/hostmode_device ddd26f16c534e46b d7150f280df1ab3d
 ES/info 6df500de3b2826cc 397bb07e075bbf60
 ES/ipkiss_device ea360df0d6f2e2b0 2683fd23649b6a7d
-ES/languages 4aed7eda84d71020 dc4c4a2629a584fa
+ES/languages 86ca0cd38851de09 01d5886553be3e75
 ES/link_inspector 6dfd0ff8b5ca0d16 94f410e28cb97d28
 ES/main 345536d222cbbab7 e643abac7c2375df
 ES/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -200,7 +200,7 @@ ES/splash c64b166670aac806 55e735e085dd916c
 ES/station_edit 1e726f8877c8c8a0 e797e857bbe7f58e
 ES/station_password abcba16708d683b1 e7bf9b5c68668784
 ES/station_progress 123ee44496191999 061bb8b63de392f2
-ES/stations b1e1b2b4c5fc355c 5ac6eff693dd021c
+ES/stations abdc23c45799dff7 a46dbaf6f52c5e5f
 ES/text_settings 9c9ca1584e408e26 e875fbbc88e3a8d2
 ES/texts ea54a9b5723eb070 d8bccf2930a15f6a
 ES/tnc_device 272c689a2039c4e1 95399bb37a488602
@@ -234,7 +234,7 @@ FR/general 9da3a4b6ac73465c 20de6775eb887eb9
 FR/hostmode_device 607e827817a40137 d7150f280df1ab3d
 FR/info cc31f2ac06192d77 397bb07e075bbf60
 FR/ipkiss_device ff4972cbfa2223db 2683fd23649b6a7d
-FR/languages 4d8c5c8537f5769a dc4c4a2629a584fa
+FR/languages 86ca0cd38851de09 01d5886553be3e75
 FR/link_inspector e468d5ce7e362a24 94f410e28cb97d28
 FR/main 4e4525a523e80de0 e643abac7c2375df
 FR/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -268,7 +268,7 @@ FR/splash c64b166670aac806 55e735e085dd916c
 FR/station_edit 907cb374bf089466 e797e857bbe7f58e
 FR/station_password 1825e66ab391a977 e7bf9b5c68668784
 FR/station_progress a6e62aef7dfcaebf 061bb8b63de392f2
-FR/stations ae4b4d7ae011f0eb 5ac6eff693dd021c
+FR/stations f6a9b9381df34b16 a46dbaf6f52c5e5f
 FR/text_settings f5b489cf50670605 e875fbbc88e3a8d2
 FR/texts 0d8e5b4cb0bdec0c d8bccf2930a15f6a
 FR/tnc_device f7395fde82015876 95399bb37a488602
@@ -302,7 +302,7 @@ IT/general 15a12731d71c65e7 20de6775eb887eb9
 IT/hostmode_device 90ff23fa7c906038 d7150f280df1ab3d
 IT/info 47ac292c33b6df95 397bb07e075bbf60
 IT/ipkiss_device dc91957093cb5dee 2683fd23649b6a7d
-IT/languages 1973509a6ef9a9c4 dc4c4a2629a584fa
+IT/languages 86ca0cd38851de09 01d5886553be3e75
 IT/link_inspector 9c8372276f80dbd8 94f410e28cb97d28
 IT/main 83451d431921e4c0 e643abac7c2375df
 IT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -336,7 +336,7 @@ IT/splash c64b166670aac806 55e735e085dd916c
 IT/station_edit a1a0cbf2768f2b0e e797e857bbe7f58e
 IT/station_password a2a9b93bc9ba479c e7bf9b5c68668784
 IT/station_progress b3ac14db09667833 061bb8b63de392f2
-IT/stations 80d90837f77a157d 5ac6eff693dd021c
+IT/stations 8c9f2ae39ae8e6b7 a46dbaf6f52c5e5f
 IT/text_settings 35ba34c882dd1c76 e875fbbc88e3a8d2
 IT/texts c58fdc6ae52c958b d8bccf2930a15f6a
 IT/tnc_device 58a69e51d674a0a5 95399bb37a488602
@@ -370,7 +370,7 @@ NL/general 9b45663cd6ab96c5 20de6775eb887eb9
 NL/hostmode_device cce8bd497408de3c d7150f280df1ab3d
 NL/info 208259d4a0b587ab 397bb07e075bbf60
 NL/ipkiss_device 8673ea9b04c96411 2683fd23649b6a7d
-NL/languages d570a3ef5de47fc1 dc4c4a2629a584fa
+NL/languages 86ca0cd38851de09 01d5886553be3e75
 NL/link_inspector ae3ac5a672b054e9 94f410e28cb97d28
 NL/main 20fce3bc1dd701f0 e643abac7c2375df
 NL/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -404,7 +404,7 @@ NL/splash c64b166670aac806 55e735e085dd916c
 NL/station_edit 2bb26cdf2fcd9777 e797e857bbe7f58e
 NL/station_password 446be0d2e0d7b0c8 e7bf9b5c68668784
 NL/station_progress 7ab019e2d5d07216 061bb8b63de392f2
-NL/stations 3b009b9fb400f6bd 5ac6eff693dd021c
+NL/stations 0ec37bcdc69e7fb2 a46dbaf6f52c5e5f
 NL/text_settings 5e2ad7fab5349f7f e875fbbc88e3a8d2
 NL/texts 3f51d18ee5895d50 d8bccf2930a15f6a
 NL/tnc_device 580c49a88d3dcd28 95399bb37a488602
@@ -438,7 +438,7 @@ PT/general b349a0d86a406904 20de6775eb887eb9
 PT/hostmode_device ad33e8bac10bf4d8 d7150f280df1ab3d
 PT/info 105e715df51438e6 397bb07e075bbf60
 PT/ipkiss_device 556dd46841322f4c 2683fd23649b6a7d
-PT/languages d4b73bfbcecf1fca dc4c4a2629a584fa
+PT/languages 86ca0cd38851de09 01d5886553be3e75
 PT/link_inspector 99e4c5bf0accf812 94f410e28cb97d28
 PT/main 1ca6638114c85eda e643abac7c2375df
 PT/message_box 6d5c8de22c2a4beb cafdb8a97bdf8745
@@ -472,7 +472,7 @@ PT/splash c64b166670aac806 55e735e085dd916c
 PT/station_edit 4f199bf136c1190f e797e857bbe7f58e
 PT/station_password a7a1c7da449a9fb6 e7bf9b5c68668784
 PT/station_progress 980462d3e76d1e32 061bb8b63de392f2
-PT/stations bc86e3c6ae2adcf2 5ac6eff693dd021c
+PT/stations 76b071dc7e4b923b a46dbaf6f52c5e5f
 PT/text_settings a46fb75fa86cbbb4 e875fbbc88e3a8d2
 PT/texts 54cd4e47310839a5 d8bccf2930a15f6a
 PT/tnc_device 815a808e044dfc5d 95399bb37a488602

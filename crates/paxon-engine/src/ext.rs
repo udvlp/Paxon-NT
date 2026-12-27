@@ -237,13 +237,22 @@ impl Extensions for AppExtensions {
     fn change_station(
         &self,
         call: &str,
-        station: Option<paxcore::Station>,
+        mut station: Option<paxcore::Station>,
         base: u64,
     ) -> Result<(), Box<Option<paxcore::Station>>> {
         self.shared.with_db(|db| {
             let now = db.get(call).cloned();
             if paxcore::Station::revision_of(now.as_ref()) != base {
-                return Err(Box::new(now));
+                // a window that does not know the language of a station changes the rest of it
+                // (`paxcore::knows::STATION_LANGUAGE`)
+                match now {
+                    Some(now) if now.is_without_language(base) => {
+                        if let Some(s) = &mut station {
+                            s.language = now.language;
+                        }
+                    }
+                    now => return Err(Box::new(now)),
+                }
             }
             match station {
                 Some(s) => {

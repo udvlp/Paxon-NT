@@ -28,6 +28,10 @@ Ein Eintrag ohne SSID gilt für alle SSIDs des Rufzeichens, sofern für eine SSI
 **Firewall**
 :   Verhalten bei Verbindungen von dieser Station, siehe [Ankommende Verbindungen](page:incoming#per-station).
 
+**Sprache**
+:   Sprache, in der Paxon dieser Station seine Texte sendet: Begrüßung und Abschied, solange sie nicht geändert sind, und Antworten auf
+    [Fernsteuerbefehle](page:remote-commands). **Wie Paxon** ist die Sprache des Programms. Eigene Texte bleiben, wie sie sind.
+
 ## Abweichende Einstellungen {#own}
 
 Die übrigen Seiten entsprechen denen der allgemeinen Einstellungen, gelten aber nur für diese Station:

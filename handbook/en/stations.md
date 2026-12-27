@@ -27,6 +27,11 @@ An entry without SSID applies to all SSIDs of the callsign unless an SSID has an
 **Firewall**
 :   What happens to connections from this station, see [Incoming connections](page:incoming#per-station).
 
+**Language**
+:   The language in which Paxon sends its texts to this station: greeting and farewell, as long as they have not been changed, and
+    answers to [remote commands](page:remote-commands). **Like Paxon** is the language of the program. Your own texts stay as they
+    are.
+
 ## Differing settings {#own}
 
 The other pages correspond to those of the general settings, but apply to this station only:
