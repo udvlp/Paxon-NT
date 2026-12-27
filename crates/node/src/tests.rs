@@ -668,6 +668,24 @@ fn an_idle_visitor_is_disconnected() {
     assert!(!b.node.links[&own].ending, "not the operator");
 }
 
+/// The names of the ports in letters every terminal shows, and lines of less than 80 characters.
+#[test]
+fn the_ports() {
+    let mut c = config();
+    c.ports[0].kind = "Soundmodem".into();
+    c.ports[0].name = "Höhenstraße 70 cm, Süd".into();
+    c.ports[1].kind = "AXUDP".into();
+    c.ports[1].name = "HAMNET: OE9XXX".into();
+    let mut b = Bed::new(c);
+    let v = b.visitor();
+    let t = b.line(v, "p\r");
+    let lines: Vec<&str> = t.split('\r').collect();
+    assert!(lines[0].starts_with("Port Name                 Type     Links  RX frames"), "{t}");
+    assert!(lines[1].starts_with("   1 Hoehenstrasse 70 cm, Soundmod     1 "), "{t}");
+    assert!(lines[2].starts_with("   2 HAMNET: OE9XXX       AXUDP        0 "), "{t}");
+    assert!(lines.iter().all(|l| l.len() <= 78), "{t}");
+}
+
 #[test]
 fn frames_to_repeat() {
     let blocked = vec![Rule::parse("DL9*").unwrap()];

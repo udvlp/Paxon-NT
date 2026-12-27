@@ -87,7 +87,7 @@ The route arrives shortly after the first line, as the nodes on the way complete
 |---|---|
 | `CONVERS 7` | enters the [convers](page:convers), here on channel 7 |
 | `INFO`, `AKTUELL` | texts of the operator |
-| `PARMS` | ports with name, connections, frames and amount of data |
+| `PARMS` | ports with name, type, connections, frames and amount of data |
 | `STAT` | uptime and counters of the node |
 | `BEACONS` | beacons of the node |
 | `MYCALL` | callsigns of the node |

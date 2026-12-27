@@ -87,7 +87,7 @@ De weg komt kort na de eerste regel binnen, omdat de nodes onderweg hem aanvulle
 |---|---|
 | `CONVERS 7` | gaat naar de [convers](page:convers), hier op kanaal 7 |
 | `INFO`, `AKTUELL` | teksten van de beheerder |
-| `PARMS` | poorten met namen, verbindingen, frames en hoeveelheid gegevens |
+| `PARMS` | poorten met namen, soort, verbindingen, frames en hoeveelheid gegevens |
 | `STAT` | looptijd en tellers van de node |
 | `BEACONS` | bakens van de node |
 | `MYCALL` | roepnaam van de node |

@@ -146,7 +146,7 @@ pub fn duration(ms: u64) -> String {
 }
 
 /// "ALIAS:CALL", the call alone for a node without one.
-fn node_name(n: &crate::netrom::NodeInfo) -> String {
+pub(crate) fn node_name(n: &crate::netrom::NodeInfo) -> String {
     match n.alias.as_str() {
         "" => n.call.to_string(),
         a => format!("{a}:{}", n.call),
@@ -517,17 +517,17 @@ impl Node {
     }
 
     fn parms_text(&self) -> String {
-        let mut s =
-            String::from("Port Name            Links  RX frames  kBytes  TX frames  kBytes\r");
+        let head = config::port_columns("Name", "Type");
+        let mut s = format!("Port {head} Links  RX frames  kBytes  TX frames  kBytes\r");
         let mut ports: Vec<_> = self.config.ports.iter().collect();
         ports.sort_by_key(|p| p.number);
         for p in ports {
             let t = self.traffic.get(&p.port).copied().unwrap_or_default();
-            let name: String = p.name.chars().filter(char::is_ascii).take(15).collect();
             let _ = write!(
                 s,
-                "{:>4} {name:<15} {:>5} {:>10} {:>7} {:>10} {:>7}\r",
+                "{:>4} {} {:>5} {:>10} {:>7} {:>10} {:>7}\r",
                 p.number,
+                config::port_columns(&p.name, &p.kind),
                 self.links.values().filter(|l| l.port == p.port).count(),
                 t.received.0,
                 t.received.1 / 1024,

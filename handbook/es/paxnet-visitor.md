@@ -87,7 +87,7 @@ La ruta llega poco después de la primera línea, porque la completan los nodos 
 |---|---|
 | `CONVERS 7` | pasa al [convers](page:convers), aquí al canal 7 |
 | `INFO`, `AKTUELL` | textos del operador |
-| `PARMS` | puertos con nombre, conexiones, tramas y cantidad de datos |
+| `PARMS` | puertos con nombre, tipo, conexiones, tramas y cantidad de datos |
 | `STAT` | tiempo en marcha y contadores del nodo |
 | `BEACONS` | balizas del nodo |
 | `MYCALL` | indicativos del nodo |

@@ -87,7 +87,7 @@ O `FIND` chama durante 35 segundos, no máximo. A resposta indica a porta e o di
 |---|---|
 | `CONVERS 7` | passa para o [convers](page:convers), aqui no canal 7 |
 | `INFO`, `AKTUELL` | textos do operador |
-| `PARMS` | portas com nome, ligações, tramas e quantidade de dados |
+| `PARMS` | portas com nome, tipo, ligações, tramas e quantidade de dados |
 | `STAT` | tempo de funcionamento e contadores do node |
 | `BEACONS` | beacons do node |
 | `MYCALL` | indicativo do node |

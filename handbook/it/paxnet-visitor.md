@@ -87,7 +87,7 @@ Il percorso arriva poco dopo la prima riga, perché lo completano i nodi lungo l
 |---|---|
 | `CONVERS 7` | passa al [convers](page:convers), qui sul canale 7 |
 | `INFO`, `AKTUELL` | testi del gestore |
-| `PARMS` | porte con nome, connessioni, frame e quantità di dati |
+| `PARMS` | porte con nome, tipo, connessioni, frame e quantità di dati |
 | `STAT` | tempo di attività e contatori del nodo |
 | `BEACONS` | beacon del nodo |
 | `MYCALL` | nominativo del nodo |

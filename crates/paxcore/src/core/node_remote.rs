@@ -303,13 +303,14 @@ impl Core {
         if let Some(n) = only {
             by_number(ports, n)?;
         }
-        let mut out = String::from("Port Name            Mode    TX delay");
+        let mut out = format!("Port {} Mode    TX delay", node::port_columns("Name", "Type"));
         for p in ports.iter().filter(|p| only.is_none_or(|n| n == p.number)) {
-            let name: String = p.info.name.chars().filter(char::is_ascii).take(15).collect();
+            let (kind, name) = p.info.kind_and_name();
+            let name = node::port_columns(name, kind);
             let mode = mode_of(h.settings(), &p.info).to_string();
             let delay = self.kinds.get(&p.port).and_then(|k| k.clone().tx_delay_mut().copied());
             let delay = delay.map_or("-".into(), |d| d.to_string());
-            out.push_str(&format!("\r{:>4} {name:<15} {mode:<7} {delay:>8}", p.number));
+            out.push_str(&format!("\r{:>4} {name} {mode:<7} {delay:>8}", p.number));
         }
         Ok(out)
     }

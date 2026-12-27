@@ -87,7 +87,7 @@ Der Weg trifft kurz nach der ersten Zeile ein, da ihn die Knoten unterwegs ergä
 |---|---|
 | `CONVERS 7` | wechselt in den [Convers](page:convers), hier auf Kanal 7 |
 | `INFO`, `AKTUELL` | Texte des Betreibers |
-| `PARMS` | Ports mit Namen, Verbindungen, Frames und Datenmenge |
+| `PARMS` | Ports mit Namen, Art, Verbindungen, Frames und Datenmenge |
 | `STAT` | Laufzeit und Zähler des Knotens |
 | `BEACONS` | Baken des Knotens |
 | `MYCALL` | Rufzeichen des Knotens |

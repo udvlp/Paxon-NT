@@ -52,6 +52,7 @@ pub use beacon::Beacon;
 pub use commands::duration;
 pub use config::{
     Config, ConversLink, Link as LinkConfig, LinkKind, OwnCommand, PortConfig, Rule, Way,
+    port_columns,
 };
 use flexnet::FlexNet;
 pub use flexnet::LinkOption;

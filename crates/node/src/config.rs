@@ -110,12 +110,39 @@ impl Config {
     }
 }
 
+/// The two columns of a table that name a port, with their heading: `HAMNET: OE9XXX  AXUDP`.
+pub fn port_columns(name: &str, kind: &str) -> String {
+    format!("{:<20} {:<8}", plain(name, 20), plain(kind, 8))
+}
+
+/// At most `len` characters of `text` that every terminal shows.
+fn plain(text: &str, len: usize) -> String {
+    let mut s = String::new();
+    for c in text.chars() {
+        match c {
+            'ä' => s.push_str("ae"),
+            'ö' => s.push_str("oe"),
+            'ü' => s.push_str("ue"),
+            'Ä' => s.push_str("Ae"),
+            'Ö' => s.push_str("Oe"),
+            'Ü' => s.push_str("Ue"),
+            'ß' => s.push_str("ss"),
+            ' '..='~' => s.push(c),
+            _ => s.push('?'),
+        }
+    }
+    s.truncate(len);
+    s
+}
+
 /// A port of the node.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PortConfig {
     pub port: Port,
     /// The number users know it by.
     pub number: u32,
+    /// The kind of its device ("AXUDP"), and its name or address.
+    pub kind: String,
     pub name: String,
     /// Other stations than neighbours may connect.
     pub users: bool,

@@ -88,7 +88,7 @@ Le chemin arrive peu après la première ligne, car les nœuds en cours de route
 |---|---|
 | `CONVERS 7` | passe dans le [convers](page:convers), ici sur le canal 7 |
 | `INFO`, `AKTUELL` | textes de l’exploitant |
-| `PARMS` | ports avec noms, connexions, trames et quantité de données |
+| `PARMS` | ports avec noms, type, connexions, trames et quantité de données |
 | `STAT` | durée de fonctionnement et compteurs du nœud |
 | `BEACONS` | balises du nœud |
 | `MYCALL` | indicatif du nœud |

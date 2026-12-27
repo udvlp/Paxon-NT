@@ -264,13 +264,17 @@ impl Core {
                 all.push(p.clone());
             }
         }
-        let port = |(no, info): &(PortId, PortInfo)| PortConfig {
-            port: node::Port(no.0),
-            number: self.number_of(*no, Some(info)),
-            name: info.name.clone(),
-            users: !info.is_in(&s.closed_ports),
-            find: info.is_in(&s.find_ports),
-            netrom: info.is_in(&s.netrom_ports),
+        let port = |(no, info): &(PortId, PortInfo)| {
+            let (kind, name) = info.kind_and_name();
+            PortConfig {
+                port: node::Port(no.0),
+                number: self.number_of(*no, Some(info)),
+                kind: kind.into(),
+                name: name.into(),
+                users: !info.is_in(&s.closed_ports),
+                find: info.is_in(&s.find_ports),
+                netrom: info.is_in(&s.netrom_ports),
+            }
         };
         let on = all.iter().filter(|(_, info)| !info.is_in(&s.ports_off));
         let mut ports: Vec<PortConfig> = on.map(port).collect();
@@ -1497,10 +1501,8 @@ mod tests {
         assert!(hello.contains(&format!("PaxNet {version} ")), "{hello}");
         assert!(typed(&line, &line.caller, "mh\n").contains("   2 DB0TST"));
         let parms = typed(&line, &line.caller, "p\n");
-        assert!(
-            parms.contains("   1 Loopback near") && parms.contains("   2 Loopback far"),
-            "{parms}"
-        );
+        let ports = ["   1 near                 Loopback ", "   2 far                  Loopback "];
+        assert!(ports.iter().all(|p| parms.contains(p)), "{parms}");
 
         // onwards, the destination sees the visitor and the node
         assert!(typed(&line, &line.caller, "c db0tst\n").contains("*** connected to DB0TST"));

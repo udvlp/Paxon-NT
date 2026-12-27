@@ -28,6 +28,12 @@ pub struct PortInfo {
 }
 
 impl PortInfo {
+    /// The kind of the device and what it is called: "AXUDP", "host:10093". One that has no
+    /// name is called by its kind.
+    pub fn kind_and_name(&self) -> (&str, &str) {
+        self.name.split_once(' ').unwrap_or((&self.name, &self.name))
+    }
+
     /// Names the port in the settings of the node: its ID, for AXUDP the device's name after
     /// it, since devices on one UDP port have the same ID. (That of an AXIP port has the other
     /// station in it, which only one device can have.)
