@@ -6,11 +6,39 @@
 //! there is `#[serde(default)]`. A state that cannot be read is given up, and the node starts
 //! afresh.
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ax25::{Callsign, Reason};
 
 use crate::{Clock, Config, Input, LinkId, Node, Port};
+
+thread_local! {
+    /// The ports that have another number now, while [`renumbered`] reads a state.
+    static NUMBERS: RefCell<BTreeMap<Port, Port>> = const { RefCell::new(BTreeMap::new()) };
+}
+
+/// Reads a state with `read`, in which the ports `numbers` get other numbers, wherever they
+/// stand in it: the core counts its ports anew at every start.
+pub fn renumbered<T>(numbers: BTreeMap<Port, Port>, read: impl FnOnce() -> T) -> T {
+    /// Forgets them again, also if `read` panics.
+    struct Forget;
+    impl Drop for Forget {
+        fn drop(&mut self) {
+            NUMBERS.with_borrow_mut(BTreeMap::clear);
+        }
+    }
+    NUMBERS.set(numbers);
+    let _forget = Forget;
+    read()
+}
+
+impl<'de> serde::Deserialize<'de> for Port {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Port, D::Error> {
+        let port = Port(u32::deserialize(d)?);
+        Ok(NUMBERS.with_borrow(|n| n.get(&port).copied()).unwrap_or(port))
+    }
+}
 
 impl Node {
     /// Does what is left between the parts of the node: nothing of it is kept.

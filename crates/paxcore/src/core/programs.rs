@@ -564,8 +564,7 @@ impl Core {
 
     /// What the port tells about itself, or will once it is open.
     fn port_info(&self, i: usize) -> Option<crate::port::PortInfo> {
-        let p = &self.ports[i];
-        p.info.clone().or_else(|| self.devices.info(self.kinds.get(&p.no)?))
+        self.info_of(&self.ports[i])
     }
 
     /// How the servers stand: KISS and AGWPE.

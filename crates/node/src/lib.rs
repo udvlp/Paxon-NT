@@ -61,24 +61,13 @@ use heard::HeardList;
 use neighbours::Trunk;
 use netrom::NetRom;
 pub use remote::{Change, Item, Mode, Text};
+pub use resume::renumbered;
 use session::Session;
 pub use state::{CIRCUIT, Net, NodeDestination, NodeNeighbour, NodeVisitor, TrunkState};
 pub use sysop::MIN_PASSWORD;
 
 /// A frame port, by the number the core gives it, or the program itself.
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    Default,
-    PartialEq,
-    Eq,
-    Hash,
-    PartialOrd,
-    Ord,
-    serde::Serialize,
-    serde::Deserialize,
-)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct Port(pub u32);
 
 impl Port {

@@ -383,7 +383,7 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     let state = paxon_base::paths::node_state_path(&node);
     assert!(state.exists());
     a.send(Command::SendText { channel: ch(1), text: "Vor dem Start\n".into() });
-    core_n = Core::start(node);
+    core_n = Core::start(node.clone());
     c.wait_text(1, "Vor dem Start\n");
     c.send(Command::SendText { channel: ch(1), text: "Nach dem Start\n".into() });
     a.wait_text(1, "Nach dem Start\n");
@@ -391,6 +391,22 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     n.send(Command::SendText { channel: ch(1), text: "users\n".into() });
     n.wait_text(1, "TEST1");
     assert!(!state.exists());
+
+    // and again with another device before the others in the settings, which moves the ports
+    n.send(Command::Shutdown { keep_links: true });
+    n.wait("the end", |e| matches!(e, Event::Stopped { .. }));
+    assert!(core_n.ended());
+    let mut moved = config::Config::load(&node).unwrap();
+    moved.devices.insert(0, axudp(free_port(), free_port()));
+    moved.save(&node).unwrap();
+    core_n = Core::start(node);
+    a.send(Command::SendText { channel: ch(1), text: "Anderer Port\n".into() });
+    c.wait_text(1, "Anderer Port\n");
+    c.send(Command::SendText { channel: ch(1), text: "Noch da\n".into() });
+    a.wait_text(1, "Noch da\n");
+    let mut n = Client::connect(&core_n, None).unwrap();
+    n.send(Command::SendText { channel: ch(1), text: "mheard\n".into() });
+    n.wait_text(1, "TEST3");
     for client in [&mut a, &mut c, &mut n] {
         client.pump();
         assert!(!client.log.iter().any(|e| matches!(e, Event::Disconnected { .. })));

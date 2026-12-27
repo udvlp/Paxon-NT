@@ -164,7 +164,7 @@ impl Core {
     }
 
     /// What the port tells about itself, or will once it is open.
-    fn info_of(&self, p: &PortEntry) -> Option<PortInfo> {
+    pub(super) fn info_of(&self, p: &PortEntry) -> Option<PortInfo> {
         p.info.clone().or_else(|| self.devices.info(self.kinds.get(&p.no)?))
     }
 

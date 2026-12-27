@@ -94,8 +94,11 @@ pub fn checked(config: &mut Config) {
 
 /// Starts the devices of the settings as ports numbered as they are there, with the links
 /// kept at the last end; a disabled one keeps its number and its links and does not start.
+/// PaxNet comes last: it finds the ports it had among the others.
 pub fn add_ports(core: &dyn CoreLink, config: &mut Config) {
-    for (no, d) in config.devices.iter_mut().enumerate() {
+    let mut devices: Vec<_> = config.devices.iter_mut().enumerate().collect();
+    devices.sort_by_key(|(_, d)| matches!(d.kind, config::DeviceKind::Node(_)));
+    for (no, d) in devices {
         if d.disabled {
             continue;
         }
