@@ -1,5 +1,6 @@
 //! Ports: adding, opening and ending them, and their rounds.
 
+use std::io::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -511,9 +512,10 @@ impl Core {
                     self.stop_port(pi, false, None, false);
                 }
             }
-            // diagnostics (e.g. why a port could not be opened) go to stderr
+            // diagnostics (e.g. why a port could not be opened) go to stderr, if it is still
+            // there (`eprintln!` panics without)
             LinkEvent::Device(DeviceEvent::Debug(t)) => {
-                eprintln!("port {port}: {t}");
+                let _ = writeln!(std::io::stderr(), "port {port}: {t}");
             }
             LinkEvent::Device(DeviceEvent::Frame(_)) => {}
             _ if !running => {}

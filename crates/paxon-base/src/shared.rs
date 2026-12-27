@@ -59,7 +59,7 @@ fn call(entry: &str) -> Result<u8, String> {
 /// Why the program cannot start: on the error output, and on Windows in a message box too
 /// (the window's program has no console).
 fn tell(why: &str) {
-    eprintln!("Paxon NT cannot start: {why}");
+    crate::log::to_stderr(format_args!("Paxon NT cannot start: {why}"));
     #[cfg(windows)]
     {
         use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK, MessageBoxW};

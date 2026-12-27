@@ -91,9 +91,15 @@ enum Level {
     Error,
 }
 
+/// A line on stderr. Not `eprintln!`, which panics where it cannot write: the terminal the
+/// program was started from may be closed by now.
+pub fn to_stderr(text: impl Display) {
+    let _ = writeln!(std::io::stderr(), "{text}");
+}
+
 fn record(text: &str, level: Level) {
     if lock().stderr {
-        eprintln!("{text}");
+        to_stderr(text);
     }
     if write(text) && level != Level::Info && lock().system {
         #[cfg(not(test))]
@@ -254,6 +260,31 @@ mod tests {
     fn writes_into_the_system_log() {
         system::report(false, "a notice of the test writes_into_the_system_log");
         system::report(true, "an error of the test writes_into_the_system_log");
+    }
+
+    /// The terminal a program was started from is closed while it runs on: what it says there
+    /// is lost, nothing else. The test runs itself again as that program.
+    #[test]
+    fn nobody_reads_the_error_output() {
+        use std::process::{Command, Stdio};
+        const PROGRAM: &str = "PAXON_TEST_NOBODY_READS";
+        if std::env::var_os(PROGRAM).is_some() {
+            // until the other end is closed
+            let _ = std::io::stdin().read_line(&mut String::new());
+            error("nobody reads this");
+            return;
+        }
+        let mut program = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "log::tests::nobody_reads_the_error_output", "--nocapture"])
+            .env(PROGRAM, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop(program.stderr.take());
+        drop(program.stdin.take());
+        assert!(program.wait().unwrap().success());
     }
 
     #[test]

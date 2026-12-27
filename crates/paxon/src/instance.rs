@@ -254,7 +254,7 @@ pub fn tell_running() {
 /// Tells `text` in a message box of the system before the program ends, and on stderr (on
 /// Linux the box needs zenity).
 pub fn tell_error(text: &str) {
-    eprintln!("{WINDOW_CAPTION}: {text}");
+    crate::log::to_stderr(format_args!("{WINDOW_CAPTION}: {text}"));
     let _ = rfd::MessageDialog::new()
         .set_title(WINDOW_CAPTION)
         .set_description(text)

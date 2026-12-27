@@ -8,6 +8,7 @@
 //! override it. The log goes to stderr; `PAXON_RELAY_LOG` sets its level (error, warn, info,
 //! debug; default info). It runs until interrupted (Ctrl+C, SIGTERM).
 
+use std::io::Write as _;
 use std::process::ExitCode;
 
 use paxon_relay::server::{Settings, serve};
@@ -49,7 +50,9 @@ impl log::Log for Logger {
 
     fn log(&self, r: &log::Record) {
         if self.enabled(r.metadata()) {
-            eprintln!("{:.0} {:5} {}", jiff::Timestamp::now(), r.level(), r.args());
+            // (`eprintln!` panics when nobody reads any more)
+            let now = jiff::Timestamp::now();
+            let _ = writeln!(std::io::stderr(), "{now:.0} {:5} {}", r.level(), r.args());
         }
     }
 

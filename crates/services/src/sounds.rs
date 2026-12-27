@@ -300,7 +300,7 @@ fn play_limit(length: Option<Duration>) -> Duration {
 
 #[cfg(feature = "audio")]
 mod rodio_backend {
-    use std::io::BufReader;
+    use std::io::{BufReader, Write as _};
     use std::num::NonZero;
     use std::path::Path;
     use std::time::Duration;
@@ -335,7 +335,8 @@ mod rodio_backend {
     /// such, and rodio's default callback would print each of them to stderr.
     fn stream_error(err: rodio::CpalError) {
         if err.kind() != rodio::CpalErrorKind::Xrun {
-            eprintln!("audio stream error: {err}");
+            // (`eprintln!` panics when the terminal has been closed)
+            let _ = writeln!(std::io::stderr(), "audio stream error: {err}");
         }
     }
 
