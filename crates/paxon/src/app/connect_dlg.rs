@@ -236,7 +236,9 @@ impl App {
         // move them
         let channel = ChannelNo::new(self.model.active);
         let d = ConnectDialog { channel, monitor, radio, pending: None, error: None };
-        self.dialogs.show_modal(cx, dialog, d);
+        let form = self.dialogs.show_modal(cx, dialog, d);
+        // the station of the last connect is selected: typing replaces it
+        cx.set_focus(form, connect::CALL);
         // the channel is reserved; an incoming connect takes another channel
         if let Some(channel) = channel {
             self.core.send(Command::Reserve { channel, reserved: true });

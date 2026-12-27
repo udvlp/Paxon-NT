@@ -148,6 +148,11 @@ fn connect_dialog_function_keys_and_history() {
     assert_eq!(r.app.config.run.history.own_callsigns.len(), 50);
     assert_eq!(r.app.config.run.history.stations.len(), 50);
     assert_eq!(r.app.config.run.history.stations[0].call, "DB59ZZ");
+    // the last station is selected as the dialog opens: typing replaces it
+    r.click(main, main_win::CONNECT);
+    let d = r.form(connect::FORM);
+    let Kind::ComboBox(c) = &r.root(d).find(connect::CALL).unwrap().kind else { panic!() };
+    assert_eq!((c.text.as_str(), c.edit.selection()), ("DB59ZZ", (0, 6)));
 }
 
 #[test]
