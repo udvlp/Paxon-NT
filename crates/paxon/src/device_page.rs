@@ -19,7 +19,7 @@ use config::{
     NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
+use paxcore::{Calibration, DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
 use widgets::lists::{self, Row, RowCheck};
 use widgets::widget::{DialogResult, Kind};
 use widgets::{Control, Fonts};
@@ -231,6 +231,8 @@ pub struct PortView {
     pub radio: Vec<(RadioId, String)>,
     /// How the soundmodem receives, while a window shows it.
     pub signal: Option<SignalStats>,
+    /// The port of another Paxon: how the device there is calibrated.
+    pub calibration: Calibration,
     /// What a link device says about itself ("PC/FlexNet Kernel Version 3.3h mit
     /// Digipeater-Modul"); empty before it has.
     pub version: String,
@@ -361,10 +363,11 @@ pub enum DeviceModal {
 }
 
 /// How a device calibrates.
+#[derive(Clone, Debug)]
 enum Calibrates {
     Tnc,
     /// With one of the test signals of its mode.
-    Soundmodem(&'static [TestSignal]),
+    Soundmodem(Vec<TestSignal>),
 }
 
 /// What the button "Calibrate" does with the device selected.
@@ -879,17 +882,22 @@ impl DevicePage {
     fn calibrates(&self, page: &Control) -> Option<(PortId, Calibrates)> {
         let e = self.entries.get(self.selected(page)?)?;
         let port = e.port.filter(|_| e.started)?;
-        let how = match (&e.device.kind, &e.applied) {
-            (DeviceKind::Sixpack(_) | DeviceKind::Srp(_) | DeviceKind::Pr430(_), _) => {
-                Calibrates::Tnc
+        // (as the core has it: the mode of a soundmodem)
+        let calibration = match e.applied.as_ref()? {
+            // (while it works: what is asked for meanwhile would be lost)
+            DeviceKind::Paxon(_) => {
+                let view = self.views.get(&port);
+                view.filter(|v| v.status == Some(DeviceStatus::Ready))?.calibration.clone()
             }
-            // (of the mode the core has it in)
-            (_, Some(DeviceKind::Soundmodem(s))) if self.test_signals => {
-                Calibrates::Soundmodem(devices::soundmodem::test_signals(s.baudrate))
-            }
-            _ => return None,
+            kind => crate::specs::calibration(kind),
         };
-        Some((port, how))
+        match calibration {
+            Calibration { tnc: true, .. } => Some((port, Calibrates::Tnc)),
+            Calibration { signals, .. } if self.test_signals && !signals.is_empty() => {
+                Some((port, Calibrates::Soundmodem(signals)))
+            }
+            _ => None,
+        }
     }
 
     /// What a click on the button does.
@@ -966,8 +974,8 @@ impl DevicePage {
         use i18n::form::devices as t;
         let (port, tests) = match self.calibrates(page) {
             Some((port, Calibrates::Soundmodem(signals))) => (Some(port), signals),
-            Some((port, Calibrates::Tnc)) => (Some(port), &[][..]),
-            None => (None, &[][..]),
+            Some((port, Calibrates::Tnc)) => (Some(port), Vec::new()),
+            None => (None, Vec::new()),
         };
         let runs = port.is_some_and(|p| self.calibrations.contains_key(&p));
         let caption = if runs { t::CALIBRATE_STOP } else { t::CALIBRATE };
@@ -1472,6 +1480,7 @@ impl DevicePage {
                 self.refresh(page, i);
             }
         }
+        self.update_calibrate(page);
     }
 
     /// Applies the page: the removed devices end, then each device takes its settings: one

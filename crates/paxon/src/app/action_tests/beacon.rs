@@ -19,7 +19,12 @@ fn mark(r: &mut Rig) -> widgets::widget::MenuItem {
 }
 
 fn ready(name: &str, id: &str) -> crate::app::PortState {
-    let info = paxcore::PortInfo { name: name.into(), id: id.into(), ready_text: String::new() };
+    let info = paxcore::PortInfo {
+        name: name.into(),
+        id: id.into(),
+        ready_text: String::new(),
+        ..Default::default()
+    };
     let status = paxcore::DeviceStatus::Ready;
     crate::app::PortState { status, detail: String::new(), info: Some(info) }
 }
@@ -337,6 +342,48 @@ fn a_beacon_of_paxnet() {
     let l = r.form(list::FORM);
     let cells = row(&mut r, l, 0).cells;
     assert_eq!((&cells[0][..], &cells[5][..]), ("PaxNet", "PaxNet ist aus"));
+}
+
+/// A channel lent to another Paxon takes no beacon, neither of the program nor of PaxNet; one
+/// that is on it stays there when it is changed.
+#[test]
+fn no_beacon_on_a_lent_channel() {
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    let tnc = |port: &str| {
+        let t = config::TncSettings { port: port.into(), ..Default::default() };
+        config::Device::new(DeviceKind::Kiss(t))
+    };
+    let node = NodeSettings { call: "DB0NOD".into(), ..NodeSettings::default() };
+    config.devices = vec![tnc("COM98"), tnc("COM99"), config::Device::new(DeviceKind::Node(node))];
+    config.devices[0].lent = true;
+    config.my_calls = vec![config::MyCall { call: "DG1FAZ".into(), ..Default::default() }];
+    let mut r = Rig::with(&fonts, config, None);
+    r.app.model.ports.states.insert(PortId(0), ready("KISS COM98", "TEST98"));
+    r.app.model.ports.states.insert(PortId(1), ready("KISS COM99", "TEST99"));
+    let (l, d) = new_beacon(&mut r);
+    let channels = |r: &mut Rig, d| controls::items(r.root(d), beacon::CHANNEL);
+    assert_eq!(channels(&mut r, d), ["KISS COM99", "Alle Kanäle"]);
+    change(&mut r, d, beacon::MY_CALL, "db0nod");
+    assert_eq!(channels(&mut r, d), ["KISS COM99", "Alle Kanäle"]);
+    r.press(d, beacon::CANCEL);
+
+    let b = BeaconSettings {
+        channel: "TEST98".into(),
+        call: "DG1FAZ".into(),
+        destination: "BEACON".into(),
+        text: "Hallo".into(),
+        minutes: 10,
+        active: true,
+        restart: false,
+    };
+    r.core(CoreEvent::Beacons { beacons: vec![info(1, &b)] });
+    assert_eq!(row(&mut r, l, 0).cells[1], "KISS COM98");
+    select(&mut r, l, 0);
+    r.click(l, list::EDIT);
+    let d = r.form(beacon::FORM);
+    assert_eq!(channels(&mut r, d), ["KISS COM98", "KISS COM99", "Alle Kanäle"]);
+    assert_eq!(controls::selected(r.root(d), beacon::CHANNEL), Some(0));
 }
 
 /// A core that knows one beacon: the list has that one, text and channel are as it takes them.

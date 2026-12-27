@@ -11,7 +11,7 @@ use devices::ipkiss::{IpkissDevice, IpkissParams};
 use devices::kiss::mode::KissMode;
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{Device, EventSink};
-use paxcore::{LinkDevice, LinkOpener, LinkParams, PortInfo};
+use paxcore::{Calibration, LinkDevice, LinkOpener, LinkParams, PortInfo};
 
 /// What to open.
 #[derive(Clone, Debug)]
@@ -30,22 +30,35 @@ impl DeviceSpec {
     /// What the port tells the core once it is open.
     pub fn info(&self) -> PortInfo {
         match self {
-            DeviceSpec::Axudp(p) => {
-                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
-            }
-            DeviceSpec::AxudpUsers(p) => {
-                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
-            }
-            DeviceSpec::Axip(p) => {
-                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: p.ready_text() }
-            }
-            DeviceSpec::Ipkiss(p) => {
-                PortInfo { name: p.radio_name(), id: p.radio_id(), ready_text: String::new() }
-            }
+            DeviceSpec::Axudp(p) => PortInfo {
+                name: p.radio_name(),
+                id: p.radio_id(),
+                ready_text: p.ready_text(),
+                ..Default::default()
+            },
+            DeviceSpec::AxudpUsers(p) => PortInfo {
+                name: p.radio_name(),
+                id: p.radio_id(),
+                ready_text: p.ready_text(),
+                ..Default::default()
+            },
+            DeviceSpec::Axip(p) => PortInfo {
+                name: p.radio_name(),
+                id: p.radio_id(),
+                ready_text: p.ready_text(),
+                ..Default::default()
+            },
+            DeviceSpec::Ipkiss(p) => PortInfo {
+                name: p.radio_name(),
+                id: p.radio_id(),
+                ready_text: String::new(),
+                ..Default::default()
+            },
             DeviceSpec::Tnc(k, p) => PortInfo {
                 name: p.radio_name(*k),
                 id: p.radio_id(*k),
                 ready_text: p.ready_text_for(*k),
+                ..Default::default()
             },
             DeviceSpec::Paxon(info, _) => info.clone(),
         }
@@ -294,7 +307,21 @@ fn borrowed_info(p: &config::PaxonSettings) -> PortInfo {
         (name, _) => format!("Paxon {name}"),
     };
     let id = format!("PAXON:{place}/{}", p.port.trim());
-    PortInfo { name, id, ready_text: p.name.trim().to_string() }
+    PortInfo { name, id, ready_text: p.name.trim().to_string(), ..Default::default() }
+}
+
+/// How a device with these settings is calibrated.
+pub fn calibration(kind: &DeviceKind) -> Calibration {
+    match kind {
+        DeviceKind::Sixpack(_) | DeviceKind::Srp(_) | DeviceKind::Pr430(_) => {
+            Calibration { tnc: true, ..Calibration::default() }
+        }
+        DeviceKind::Soundmodem(s) => {
+            let signals = devices::soundmodem::test_signals(s.baudrate).to_vec();
+            Calibration { signals, ..Calibration::default() }
+        }
+        _ => Calibration::default(),
+    }
 }
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time

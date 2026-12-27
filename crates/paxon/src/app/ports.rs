@@ -97,6 +97,9 @@ impl Ports {
                 .map(|v| v.iter().map(|r| (r.handle, r.name.clone())).collect())
                 .unwrap_or_default(),
             signal: self.signals.get(&port).cloned(),
+            calibration: s
+                .and_then(|s| Some(s.info.as_ref()?.calibration.clone()))
+                .unwrap_or_default(),
             version: self.versions.get(&port).cloned().unwrap_or_default(),
         }
     }

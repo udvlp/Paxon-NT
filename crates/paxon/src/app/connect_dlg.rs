@@ -119,7 +119,7 @@ impl App {
     }
 
     /// Whether `port` is lent to another Paxon.
-    fn is_lent(&self, port: paxcore::PortId) -> bool {
+    pub(super) fn is_lent(&self, port: paxcore::PortId) -> bool {
         let device = self.model.ports.device_index(port).and_then(|i| self.config.devices.get(i));
         device.is_some_and(config::Device::is_lent)
     }

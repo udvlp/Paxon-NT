@@ -345,6 +345,7 @@ fn with_channels<'a>(fonts: &'a Fonts, settings: config::Programs) -> (Rig<'a>, 
                 name: name.into(),
                 id: name.split(' ').next().unwrap().into(),
                 ready_text: String::new(),
+                ..Default::default()
             }),
         });
     }
@@ -471,6 +472,29 @@ fn the_servers_for_other_programs() {
     ask(&mut r);
     servers_told(&mut r, paxcore::ProgramServerState { device_port: true, ..failed });
     assert_eq!(state(&mut r), i18n::tr!(t::PROGRAMS_DEVICE, 8000));
+}
+
+/// A channel lent to another Paxon is not offered; it stays where it is chosen, with its name.
+#[test]
+fn the_servers_do_not_offer_a_lent_channel() {
+    let fonts = crate::resources::fonts();
+    let (mut r, d) = with_channels(&fonts, config::Programs::default());
+    let offered = |r: &mut Rig, d| crate::controls::items(r.root(d), remote::KISS.radio);
+    assert_eq!(offered(&mut r, d).len(), 3);
+    r.press(d, remote::OK);
+    let t = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    let lent = config::Device::new(config::DeviceKind::Kiss(t));
+    r.app.config.devices = vec![config::Device { lent: true, ..lent }];
+    r.app.model.ports.devices = vec![paxcore::PortId(0)];
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    assert_eq!(offered(&mut r, d)[1..], ["AXUDP DB0ABC"]);
+    r.press(d, remote::OK);
+    r.app.config.programs.agwpe.radio = "KISS".into();
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    assert_eq!(offered(&mut r, d)[1..], ["KISS COM3", "AXUDP DB0ABC"]);
+    assert_eq!(crate::controls::selected(r.root(d), remote::AGWPE.radio), Some(1));
 }
 
 /// A channel whose device is gone stays chosen; a channel renamed takes its server along; a

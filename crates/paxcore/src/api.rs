@@ -18,8 +18,8 @@ use crate::state::Snapshot;
 pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects.
 pub use paxtypes::{
-    BinaryProtocol, BitErrors, HeardFrame, IncomingConnect, SignalStats, StationType, TestSignal,
-    TextKind,
+    BinaryProtocol, BitErrors, Calibration, HeardFrame, IncomingConnect, SignalStats, StationType,
+    TestSignal, TextKind,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -1837,13 +1837,16 @@ pub enum Event {
         error: String,
     },
     /// Answer to [`Command::BorrowPort`]: the number of the loan, or why there is none.
-    /// [`LoanEvent::Ready`] or [`LoanEvent::Lost`] follows a loan at once.
+    /// [`LoanEvent::Ready`] or [`LoanEvent::Lost`] follows a loan at once. `calibration`: how the
+    /// device is calibrated ([`LoanCommand::Calibrate`], [`LoanCommand::TestSignal`]).
     PortBorrowed {
         request: RequestId,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         loan: Option<u32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         refused: Option<LoanRefusal>,
+        #[serde(default, skip_serializing_if = "Calibration::is_none")]
+        calibration: Calibration,
     },
     /// From the borrowed port `loan`, for its borrower alone.
     Loan {

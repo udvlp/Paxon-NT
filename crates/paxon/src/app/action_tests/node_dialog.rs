@@ -347,6 +347,7 @@ fn a_channel_for_paxnet_alone() {
             name: name.into(),
             id: format!("AXUDP{}", 10093 + port),
             ready_text: String::new(),
+            ..Default::default()
         };
         let status = paxcore::DeviceStatus::Ready;
         let port = PortId(port);

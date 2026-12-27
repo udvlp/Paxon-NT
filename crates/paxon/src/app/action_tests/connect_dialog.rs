@@ -51,6 +51,7 @@ fn connect_dialog_ok_messages_and_reserve() {
                 name: "Testport".into(),
                 id: "TEST99".into(),
                 ready_text: String::new(),
+                ..Default::default()
             }),
         },
     );
@@ -124,6 +125,7 @@ fn connect_dialog_function_keys_and_history() {
                 name: "Testport".into(),
                 id: "TEST99".into(),
                 ready_text: String::new(),
+                ..Default::default()
             }),
         },
     );
@@ -159,6 +161,7 @@ fn connect_dialog_keeps_the_ports_it_shows() {
             name: name.into(),
             id: id.into(),
             ready_text: String::new(),
+            ..Default::default()
         }),
     };
     r.app.model.ports.states.insert(PortId(99), port("Testport", "TEST99"));
@@ -199,6 +202,7 @@ fn connect_dialog_names_axudp_channels() {
             name: name.into(),
             id: format!("AXUDP{no}"),
             ready_text: String::new(),
+            ..Default::default()
         };
         let state = crate::app::PortState {
             status: paxcore::DeviceStatus::Ready,

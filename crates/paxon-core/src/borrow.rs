@@ -322,8 +322,9 @@ impl Borrower {
         loop {
             for e in link.take_events() {
                 match e {
-                    Event::PortBorrowed { loan: Some(id), .. } => {
+                    Event::PortBorrowed { loan: Some(id), calibration, .. } => {
                         loan = Some(id);
+                        self.sink.calibration(calibration);
                         if self.dama {
                             link.send(Command::Loan {
                                 loan: id,

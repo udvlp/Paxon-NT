@@ -225,8 +225,14 @@ impl App {
         let mut radios: Vec<(String, String)> = Vec::new();
         for c in self.air_channels() {
             let info = self.model.ports.states.get(&c.port).and_then(|s| s.info.as_ref());
+            let id = info.filter(|_| c.radio.is_none()).map(|i| i.node_id());
+            let chosen = |s: &ProgramServer| Some(&s.radio) == id.as_ref();
+            // (one lent stays only where it is chosen: the core gives it to no program)
+            if self.is_lent(c.port) && !chosen(&saved.kiss) && !chosen(&saved.agwpe) {
+                continue;
+            }
             match c.radio {
-                None => radios.extend(info.map(|i| (i.node_id(), c.name))),
+                None => radios.extend(id.map(|id| (id, c.name))),
                 // (no AX.25 there)
                 Some(RadioId::PACTOR) => {}
                 Some(_) => radios.push((c.id, c.name)),

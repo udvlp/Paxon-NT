@@ -495,8 +495,12 @@ impl Core {
                 self.port_status(port, status, text, info);
             }
             LinkEvent::Device(DeviceEvent::Opened { radio_name, radio_id }) => {
-                self.ports[pi].info =
-                    Some(PortInfo { name: radio_name, id: radio_id, ready_text: String::new() });
+                self.ports[pi].info = Some(PortInfo {
+                    name: radio_name,
+                    id: radio_id,
+                    ready_text: String::new(),
+                    ..Default::default()
+                });
             }
             LinkEvent::Device(DeviceEvent::Closed) => {
                 // the device has ended by itself (after an error): what is left of its links

@@ -117,6 +117,42 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
     assert_eq!(sent, [(1, 1), (1, 0), (1, 1)]);
 }
 
+/// The port of another Paxon calibrates as the device there does, while it works.
+#[test]
+fn the_device_page_calibrates_the_port_of_another_paxon() {
+    use paxcore::{Calibration, DeviceStatus, TestSignal};
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    config.set_experiment(config::Experiment::LendPorts, true);
+    let borrowed = config::PaxonSettings::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Paxon(borrowed))];
+    let mut r = Rig::with(&fonts, config, None);
+    let s = device_page(&mut r);
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
+    r.event(s, AppEvent::Control(Event::Change(dev::DEVICE_LIST.into())));
+    // whether the button works then, and what its menu has
+    let told = |r: &mut Rig, status, calibration: Calibration| {
+        let info = Some(paxcore::PortInfo { calibration, ..Default::default() });
+        r.core(CoreEvent::PortStatus { port: PortId(0), status, detail: String::new(), info });
+        let button = r.root(s).find(dev::CALIBRATE).unwrap();
+        let shown = button.menus[0].items.iter().filter(|i| i.visible);
+        (button.enabled, shown.map(|i| i.name.clone()).collect::<Vec<_>>())
+    };
+    let tnc = Calibration { tnc: true, ..Default::default() };
+    let modem =
+        Calibration { signals: vec![TestSignal::Mark, TestSignal::Space], ..Default::default() };
+    assert_eq!(told(&mut r, DeviceStatus::Ready, Calibration::default()), (false, vec![]));
+    let menu = vec![dev::TEST_MARK.to_string(), dev::TEST_SPACE.to_string()];
+    assert_eq!(told(&mut r, DeviceStatus::Ready, modem), (true, menu));
+    assert_eq!(told(&mut r, DeviceStatus::Error, tnc.clone()), (false, vec![]));
+    assert_eq!(told(&mut r, DeviceStatus::Ready, tnc), (true, vec![]));
+    r.core.take_sent();
+    r.click(s, dev::CALIBRATE);
+    let sent = r.core.take_sent();
+    assert!(sent.contains(&Command::Calibrate { port: PortId(0), minutes: 1 }), "{sent:?}");
+}
+
 /// It has a soundmodem send the test signals of its mode, if the core can.
 #[test]
 fn the_device_page_sends_test_signals() {

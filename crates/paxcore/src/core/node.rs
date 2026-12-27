@@ -169,6 +169,7 @@ impl Core {
                         name: NAME.into(),
                         id: NODE_RADIO_ID.into(),
                         ready_text: String::new(),
+                        ..Default::default()
                     }),
                     opening: None,
                     waiting: None,
