@@ -91,6 +91,8 @@ pub(super) struct Conn {
     pub(super) computer: String,
     /// The commands and devices beyond the protocol version that the core knows (K-1).
     knows: paxcore::knows::Knows,
+    /// Through the core's relay, not at its address.
+    relay: bool,
 }
 
 impl Conn {
@@ -303,7 +305,10 @@ fn open_as(target: &Target, hello: &Hello) -> Result<Opened, ConnectError> {
                     let through = format!("relay {}", short_url(url));
                     let session = client::client(url, core, key.1, LIMITS.handshake)
                         .map_err(|e| format!("{through}: {e}"))?;
-                    let opened = shake_hands(session, &through, key, hello, LIMITS);
+                    let mut opened = shake_hands(session, &through, key, hello, LIMITS);
+                    if let Ok((_, conn, _)) = &mut opened {
+                        conn.relay = true;
+                    }
                     opened.map_err(|e| match (direct, e) {
                         // the version tells what to do, wherever it came from
                         (Some(Err(d @ ConnectError::Version { .. })), _)
@@ -382,7 +387,8 @@ fn shake_hands(
     c.receiver.get_ref().lift(limits.silence);
     let unwritten = Arc::new(AtomicUsize::new(0));
     let out = writer_thread(c.sender, closer.clone(), unwritten.clone());
-    Ok((address.to_string(), Conn { out, unwritten, closer, program, computer, knows }, c.receiver))
+    let conn = Conn { out, unwritten, closer, program, computer, knows, relay: false };
+    Ok((address.to_string(), conn, c.receiver))
 }
 
 /// The thread that writes what the client sends; a write that does not go through in time
@@ -842,6 +848,15 @@ impl CoreLink for RemoteLink {
     fn lends_ports(&self) -> bool {
         let command = Command::LentPorts { request: Default::default() };
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
+    fn keys_from_afar(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::CLIENT_KEYS))
+    }
+
+    fn through_relay(&self) -> Option<bool> {
+        self.shared.conn().as_ref().map(|c| c.relay)
     }
 
     fn serves_programs(&self) -> bool {

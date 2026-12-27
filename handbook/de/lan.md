@@ -3,12 +3,12 @@ sie von einem zweiten Rechner aus, hier dem *Laptop*. Auf beiden ist Paxon insta
 
 ## Funkrechner einrichten {#radio-computer}
 
-1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Von anderen Rechnern erreichbar**.
+1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Für andere Rechner freigeben**.
 2. Wähle auf der Seite **Zugang** die Einstellung **Im lokalen Netz** und klicke auf **Übernehmen**.
 3. Notiere die darunter angezeigte Adresse, im Bild `192.0.2.34`. Eine andere Adresse oder ein anderer Port als 7040 lässt sich unter
    **Mehr** einstellen.
 
-![Der Dialog »Von anderen Rechnern erreichbar« mit einem zugelassenen Laptop](scene:remote-access)
+![Der Dialog »Für andere Rechner freigeben« mit einem zugelassenen Laptop](scene:remote-access)
 
 Jeder zugreifende Rechner benötigt einen eigenen Schlüssel:
 

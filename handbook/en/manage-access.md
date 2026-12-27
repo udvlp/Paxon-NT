@@ -32,6 +32,21 @@ connection.
 
 Use a name of its own for every computer; case does not matter. A lost device can then be blocked without renewing the other accesses.
 
+::: since 4.0.4061
+**Reachable from other computers** also opens from the laptop while it works with the radio computer, whose name is in the title. Network
+address, relay, KISS and AGWPE server and the allowed computers are then those of the radio computer. Every allowed computer can allow
+further ones and block others. After losing a device, therefore check the list for unknown entries.
+
+Paxon asks before the laptop shuts itself out:
+
+- The network address or the relay it is connected through is changed or switched off.
+- Paxon on the radio computer is to end with the last window or at once.
+- Its own access is blocked or gets a new key.
+
+The core on the radio computer needs at least version 4.0.4061 for computers to be allowed and blocked from the laptop. Services are set up
+at the radio computer itself.
+:::
+
 ## Versions {#versions}
 
 Window and core exchange their versions when they connect. Different versions work together as long as the protocol matches. Otherwise Paxon

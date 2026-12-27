@@ -69,6 +69,11 @@ pub const DEVICE_NAMES: &str = "device-names";
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";
 
+/// Clients on other computers manage the clients' keys too ([`crate::Command::AddClient`],
+/// [`crate::Command::RemoveClient`]), added after the protocol version, as the `Hello` of a core
+/// names it: one of before lets only the window on its own computer.
+pub const CLIENT_KEYS: &str = "client-keys";
+
 /// The language of a station's texts ([`crate::Station::language`]), added after the protocol
 /// version, as the `Hello` of a core names it: a window offers it only for such a core. A
 /// change by a window that does not know it leaves it as it is (`Extensions::change_station`).

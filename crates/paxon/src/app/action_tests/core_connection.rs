@@ -132,7 +132,7 @@ fn the_window_goes_over_to_another_core_and_back() {
     let main = r.main;
     let files = r.root(main).find_item(main_win::CORE_FILES_ITEM).unwrap().clone();
     assert!(files.visible && files.caption.contains("Pi"), "{files:?}");
-    assert!(!r.root(main).find_item(main_win::REMOTE_ACCESS_ITEM).unwrap().visible);
+    assert!(r.root(main).find_item(main_win::REMOTE_ACCESS_ITEM).unwrap().visible);
     // the settings say whose they are
     r.click(main, main_win::SETTINGS);
     let s = r.form(crate::forms::settings::id::FORM);

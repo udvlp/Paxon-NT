@@ -6,7 +6,8 @@
 //!
 //! A client with a key controls the station and may send any file of the core's computer
 //! over the air anyway; reading the files of the core's user adds nothing to that. The files
-//! of keys are the exception: with the local key a client could manage the others' keys.
+//! of keys are the exception: with another's key, or the local one, a client would still get
+//! in once its own is taken back.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};

@@ -15,7 +15,7 @@ DE/callsign 095ae50de9f94461 41a267136ad5fbbf
 DE/color_dialog b4e86ec037f1e5cf 4a269515a48ef5a1
 DE/command 0949e2fcc06ec065 87a2daabb4b38862
 DE/connect f553de3cfd5203a5 e866051f2d45f270
-DE/core_connection e1b4d6ee28bf8440 c3899555fa092ce5
+DE/core_connection e0d3978623a4bbe2 c3899555fa092ce5
 DE/core_favorites 7c61690c4c638e9a 62409c5c4a90261c
 DE/core_files 69fcea265ffe8e40 a321c3c1b5e6c9b8
 DE/devices 5e2a28bfa0e84ff5 61b1c3097ca273d5
@@ -38,9 +38,9 @@ DE/monitor aa2b174a3b0084ca 4d7c225d5f3fc112
 DE/node_device ea583265147536c7 0a26faf9d89f3b01
 DE/node_view cd36f0ebebb8c782 52a604f9829664d1
 DE/overwrite_append dfb025e4db8cc47b 8ffd48184da08d06
-DE/paxon_device 87c20291b00d9bfb ff04ab31d9a6fe26
+DE/paxon_device 81bd3dca3f2ab8a5 ff04ab31d9a6fe26
 DE/pr430_device 698bfa4073c9d624 aea2a15d9e2aebea
-DE/remote_access 649f9eea0ff3f850 d4ccbec402768630
+DE/remote_access 59cf82f1d83011be d4ccbec402768630
 DE/remote_commands a6158074f06b8b3f b28641ea1a4500ea
 DE/remote_settings c4029188955a7c6d 42ffd9cab19cc859
 DE/send_file d4646fb85e0c315f 0fd614264faff4f9

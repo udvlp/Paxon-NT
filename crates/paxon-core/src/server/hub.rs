@@ -661,11 +661,13 @@ impl Hub {
     }
 
     /// The keys of the clients: answered to the asker only; a client whose key is taken back
-    /// or made anew goes at once (CC-28).
+    /// or made anew goes at once (CC-28). The asker itself goes after its answer when it took
+    /// back its own key; with a new one it stays as long as its connection does.
     fn manage_clients(&mut self, id: u64, command: &Command) {
         let Some(c) = self.clients.all.get(&id) else { return };
+        let (by, own) = (c.name.clone(), c.key.clone());
         let answer = match &self.keys_file {
-            Some(p) => paxon_link::clients::manage(p, &c.key, command),
+            Some(p) => paxon_link::clients::manage(p, command),
             None => None,
         };
         let mut answer = answer.unwrap_or_else(|| Event::Clients {
@@ -691,7 +693,11 @@ impl Hub {
         ) = (command, &answer)
             && error.is_empty()
         {
-            log::info(format_args!("key of client \"{name}\" taken back"));
+            let done = match command {
+                Command::AddClient { .. } => "made",
+                _ => "taken back",
+            };
+            log::info(format_args!("key of client \"{name}\" {done} by \"{by}\""));
             if let Some(p) = &mut self.push {
                 p.forget(name);
             }
@@ -705,7 +711,22 @@ impl Hub {
                 g.closer.shutdown(Shutdown::Both);
             }
         }
+        let blocked = match (command, &answer) {
+            (Command::RemoveClient { name, .. }, Event::Clients { error, .. }) => {
+                error.is_empty() && same_name(&own, name)
+            }
+            _ => false,
+        };
         self.clients.tell_one(answer, id);
+        if blocked && let Some(c) = self.clients.all.remove(&id) {
+            // (its writer sends what is queued and ends with its sender)
+            let Client { out, written, closer, .. } = c;
+            drop(out);
+            thread::spawn(move || {
+                let _ = written.recv_timeout(LAST_EVENTS);
+                closer.shutdown(Shutdown::Both);
+            });
+        }
     }
 
     /// A command for the core itself.

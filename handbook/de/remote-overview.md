@@ -49,7 +49,7 @@ Linux, macOS und Windows lassen sich beliebig kombinieren.
 ## Sicherheit {#security}
 
 In der Voreinstellung ist der Core nur vom eigenen Rechner aus erreichbar. Freigegeben wird er im Dialog
-**Von anderen Rechnern erreichbar**.
+**Für andere Rechner freigeben**.
 
 - Jede Verbindung ist mit dem Schlüssel des Rechners Ende-zu-Ende verschlüsselt, auch im LAN und über das Relay.
 - Nach fünf Fehlversuchen weist der Core die betreffende Adresse eine Minute lang ab.

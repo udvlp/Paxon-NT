@@ -522,3 +522,181 @@ fn the_channel_of_a_server_stays() {
     r.press(d, remote::OK);
     assert!(r.app.config.programs.kiss.on);
 }
+
+/// The window works with the core "Pi" on another computer, reached at its address with the key
+/// `laptop`, and the dialog is open.
+fn on_pi<'a>(
+    fonts: &'a Fonts,
+    dir: &std::path::Path,
+    general: config::General,
+) -> (Rig<'a>, FormId) {
+    use crate::link::{CoreChoice, Favorite, Favorites};
+    let settings = dir.join("paxon.toml");
+    let choice = CoreChoice {
+        remote: true,
+        address: "pi:7040".into(),
+        name: "laptop".into(),
+        key: KEY.into(),
+        ..Default::default()
+    };
+    choice.save(&settings).unwrap();
+    Favorites { cores: vec![Favorite::of(&choice, "Pi")] }.save(&settings).unwrap();
+    let config = config::Config { general, ..Default::default() };
+    let mut r = Rig::with(fonts, config, Some(settings));
+    *r.core.link.lock().unwrap() = Some(paxcore::LinkState {
+        address: "pi:7040".into(),
+        local: false,
+        connected: true,
+        generation: 0,
+        program: String::new(),
+        refused: false,
+    });
+    *r.core.by_relay.lock().unwrap() = Some(false);
+    r.core.take_sent();
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    (r, d)
+}
+
+/// The question open, answered with `result`; its text.
+fn answered(r: &mut Rig, result: DialogResult) -> String {
+    let m = r.form(msg_box::FORM);
+    let text = caption(r.root(m), msg_box::MESSAGE).to_string();
+    r.close(m, result);
+    text
+}
+
+/// On another computer: named in the title and the texts, and what takes this window its way
+/// there is asked first, with OK and with Apply.
+#[test]
+fn the_access_of_another_computer_asks_before_it_shuts_this_window_out() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let general =
+        config::General { listen: "0.0.0.0".into(), core_keep_running: true, ..Default::default() };
+    let (mut r, d) = on_pi(&fonts, dir.path(), general);
+    assert!(r.root(d).window().unwrap().caption.ends_with(" – Pi"));
+    assert_eq!(caption(r.root(d), remote::ONLY_HERE), "Nur Pi");
+    assert!(caption(r.root(d), remote::RELAY_NOTE).contains("Pi"));
+    // the relay as well: nothing is lost
+    ui::set_checked(r.root(d), remote::RELAY, true);
+    r.click(d, remote::RELAY);
+    r.click(d, remote::APPLY);
+    assert!(!r.app.questions_open());
+    assert_eq!(r.app.config.general.relay, "wss://relay.paxon.app");
+    // no longer in the network: No keeps the dialog and the settings
+    ui::set_checked(r.root(d), remote::NETWORK, false);
+    ui::set_checked(r.root(d), remote::ONLY_HERE, true);
+    r.click(d, remote::ONLY_HERE);
+    r.click(d, remote::APPLY);
+    assert_eq!(r.app.config.general.listen, "0.0.0.0", "asked first");
+    let text = answered(&mut r, DialogResult::No);
+    assert!(text.contains("Pi") && text.ends_with("Trotzdem ändern?"), "{text}");
+    assert_eq!(r.app.config.general.listen, "0.0.0.0");
+    r.press(d, remote::OK);
+    answered(&mut r, DialogResult::No);
+    assert!(r.h.find(remote::FORM).is_some());
+    assert_eq!(r.app.config.general.listen, "0.0.0.0");
+    // Yes: applied, and not asked again
+    r.click(d, remote::APPLY);
+    answered(&mut r, DialogResult::Yes);
+    assert_eq!(r.app.config.general.listen, "");
+    // the core with its last window: OK, Yes
+    ui::set_checked(r.root(d), remote::RUN_BACKGROUND, false);
+    ui::set_checked(r.root(d), remote::RUN_WINDOW, true);
+    r.click(d, remote::RUN_WINDOW);
+    r.press(d, remote::OK);
+    let text = answered(&mut r, DialogResult::Yes);
+    assert!(text.contains("letzten Fenster"), "{text}");
+    assert!(!r.app.config.general.core_keep_running);
+    assert!(r.h.find(remote::FORM).is_none(), "closed with OK");
+}
+
+/// The core on another computer is stopped only after a question.
+#[test]
+fn another_computers_core_is_stopped_after_a_question() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, d) = on_pi(&fonts, dir.path(), config::General::default());
+    let stopped = |r: &mut Rig| {
+        r.core.take_sent().iter().any(|c| matches!(c, Command::Shutdown { keep_links: true }))
+    };
+    r.click(d, remote::STOP);
+    answered(&mut r, DialogResult::No);
+    assert!(!stopped(&mut r));
+    r.click(d, remote::STOP);
+    answered(&mut r, DialogResult::Yes);
+    assert!(stopped(&mut r));
+}
+
+/// Computers are allowed and blocked on another computer too; this window's own key only after
+/// a question. A core of before lets nobody but its own window do it, which the dialog says.
+#[test]
+fn computers_are_allowed_and_blocked_on_another_computer() {
+    use crate::forms::allow_client::id as allow;
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let (mut r, d) = on_pi(&fonts, dir.path(), config::General::default());
+    let list = |r: &mut Rig| {
+        let named = |n: &str| paxcore::RemoteClient { name: n.into(), ..Default::default() };
+        r.core(CoreEvent::Clients {
+            request: paxcore::RequestId(0),
+            clients: vec![named("phone"), named("Laptop")],
+            key: None,
+            error: String::new(),
+            relay: None,
+            reach: None,
+        });
+    };
+    list(&mut r);
+    let block = |r: &mut Rig, row: usize| {
+        widgets::lists::select_row(r.root(d).find_list_mut(remote::CLIENTS).unwrap(), Some(row));
+        r.event(d, AppEvent::Control(Event::Change(remote::CLIENTS.into())));
+        r.click(d, remote::REMOVE);
+    };
+    let changed = |r: &mut Rig| {
+        let sent = r.core.take_sent();
+        let name = |c: &Command| match c {
+            Command::AddClient { name, .. } => Some(format!("+{name}")),
+            Command::RemoveClient { name, .. } => Some(format!("-{name}")),
+            _ => None,
+        };
+        sent.iter().filter_map(name).collect::<Vec<_>>()
+    };
+    block(&mut r, 0);
+    assert_eq!(changed(&mut r), ["-phone"]);
+    block(&mut r, 1);
+    let text = answered(&mut r, DialogResult::No);
+    assert!(text.contains("„Laptop“") && text.contains("Pi"), "{text}");
+    assert!(changed(&mut r).is_empty());
+    block(&mut r, 1);
+    answered(&mut r, DialogResult::Yes);
+    assert_eq!(changed(&mut r), ["-Laptop"]);
+    // a new key: another computer's at once, the own one after the question
+    r.click(d, remote::ALLOW);
+    let w = r.form(allow::FORM);
+    let add = |r: &mut Rig, name: &str| {
+        ui::set_text(r.root(w), allow::NAME, name);
+        r.event(w, AppEvent::Control(Event::Change(allow::NAME.into())));
+        r.click(w, allow::ALLOW);
+    };
+    add(&mut r, "laptop");
+    answered(&mut r, DialogResult::No);
+    assert!(changed(&mut r).is_empty() && ui::enabled(r.root(w), allow::ALLOW));
+    add(&mut r, "laptop");
+    answered(&mut r, DialogResult::Yes);
+    assert_eq!(changed(&mut r), ["+laptop"]);
+    assert!(!ui::enabled(r.root(w), allow::ALLOW), "asked once");
+    list(&mut r);
+    add(&mut r, "tablet");
+    assert_eq!(changed(&mut r), ["+tablet"]);
+    r.press(w, allow::CLOSE);
+    r.press(d, remote::OK);
+    // a core of before
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    list(&mut r);
+    assert!(!ui::enabled(r.root(d), remote::ALLOW) && ui::enabled(r.root(d), remote::CLIENTS));
+    assert!(caption(r.root(d), remote::NOTE).contains("an Pi selbst"));
+}

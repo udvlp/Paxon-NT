@@ -4,8 +4,9 @@
 //! from outside (`general.relay`, the user's consent; the core follows it at once; another
 //! relay under More) and the computers it lets in, with when they connected last: allowed in
 //! a window of its own that shows the new computer's access line as a QR code and as text
-//! ([`Command::AddClient`]), and blocked ([`Command::RemoveClient`]), by the window on the
-//! core's own computer. Running without a window: how Paxon runs, one of four ways
+//! ([`Command::AddClient`]), and blocked ([`Command::RemoveClient`]). All of it is that of the
+//! core the window works with, on another computer too; what would shut the window out there
+//! is asked first (`remote_cut.rs`). Running without a window: how Paxon runs, one of four ways
 //! ([`Running`]: with the window, on after it with `general.core_keep_running`, as the user's
 //! or the computer's service, `core_service.rs`), how it runs now and what the way chosen
 //! means; done at OK or Apply. With a core on another computer only the first two (a
@@ -14,6 +15,7 @@
 //! their own (`program_servers.rs`).
 
 use paxcore::{Command, Reach, RelayInfo, RemoteClient, RequestId};
+use paxon_link::clients::same_name;
 use widgets::Control;
 use widgets::input::Event;
 use widgets::lists::{Row, selected_row};
@@ -25,18 +27,20 @@ use i18n::form::remote_access as t;
 
 use super::App;
 use super::core_service::Running;
+use super::core_switcher::plain;
 use super::dialogs::Dialog;
 use super::program_servers::ServerPages;
+use super::remote_cut::{self, Access};
 use super::ui;
 use crate::Forms;
 
 /// The open dialog: the clients as the core last told them, and why the keys cannot be
-/// managed from here (None: they can).
+/// managed from here (None: they can; not on a core of before on another computer).
 pub(super) struct RemoteDialog {
     /// The servers for other programs.
     pub(super) programs: ServerPages,
     clients: Vec<RemoteClient>,
-    cannot: Option<i18n::Id>,
+    cannot: Option<String>,
     /// How the core's relay link stands, as told.
     relay: String,
     relay_info: Option<RelayInfo>,
@@ -86,6 +90,13 @@ struct AllowDialog {
 }
 
 impl AllowDialog {
+    /// Asks the core for the key of `name`.
+    fn add(&mut self, app: &mut App, name: String) {
+        let request = app.new_request();
+        self.adding = Some(name.clone());
+        app.core.send(Command::AddClient { request, name });
+    }
+
     fn update(&self, root: &mut Control) {
         use crate::forms::allow_client::id as a;
         let name = ui::text(root, a::NAME).trim().to_string();
@@ -96,16 +107,28 @@ impl AllowDialog {
 }
 
 impl Dialog for AllowDialog {
-    fn event(&mut self, app: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+    fn event(&mut self, app: &mut App, forms: &Forms, cx: &mut Context, event: &Event) -> Flow {
         use crate::forms::allow_client::id as a;
         use i18n::form::allow_client as ta;
         match event {
             Event::Click(n) if n == a::ALLOW && self.adding.is_none() => {
                 let name = ui::text(cx.root(), a::NAME).trim().to_string();
-                if !name.is_empty() {
-                    let request = app.new_request();
-                    self.adding = Some(name.clone());
-                    app.core.send(Command::AddClient { request, name });
+                // (a new key for this window's own name: the one it has is no longer good)
+                let own = self.names.iter().any(|n| same_name(n, &name)) && app.is_own_key(&name);
+                if own {
+                    let core = app.remote_core_name().unwrap_or_default();
+                    let text = i18n::tr!(t::CUT_RENEW, &name, &core);
+                    let form = cx.form();
+                    app.ask_cut(forms, cx, &text, move |app, cx| {
+                        app.with_dialog_at::<AllowDialog, _>(form, |app, d| {
+                            d.add(app, name);
+                            if let Some(root) = cx.get(form) {
+                                d.update(root);
+                            }
+                        });
+                    });
+                } else if !name.is_empty() {
+                    self.add(app, name);
                 }
             }
             Event::Click(n) if n == a::COPY => {
@@ -340,9 +363,7 @@ impl RemoteDialog {
         self.update_running(root);
         let can = self.cannot.is_none();
         let selected = self.selected(root).is_some();
-        for c in [id::CLIENTS_LABEL, id::CLIENTS, id::ALLOW] {
-            ui::set_enabled(root, c, can);
-        }
+        ui::set_enabled(root, id::ALLOW, can);
         ui::set_enabled(root, id::REMOVE, can && selected);
         // the address: fixed on the core's command line, else changed here
         let fixed = self.reach.as_ref().is_some_and(|r| r.fixed);
@@ -399,6 +420,40 @@ impl RemoteDialog {
             self.running = to;
         }
     }
+
+    /// What applying the dialog `root` would do to this window on a core on another computer,
+    /// as a question: it loses its way there, or the core ends with its last window. None:
+    /// nothing.
+    fn cut(&self, app: &App, root: &Control) -> Option<String> {
+        let name = self.remote.as_ref()?;
+        let g = &app.config.general;
+        let (listen, relay) = (listen_of(root), relay_of(root)?);
+        let online = self.relay_info.as_ref().is_some_and(|r| r.online);
+        let way = app.cuts_own_way(online, Access { listen: &listen, relay: &relay });
+        let run = chosen(root) == Some(Running::Window) && g.core_keep_running && !self.paxnet;
+        remote_cut::question(name, way, run)
+    }
+
+    /// Apply: applied at once, and how the core is reached then asked for.
+    fn apply_now(&mut self, app: &mut App, root: &Control) {
+        self.apply(app, root);
+        let asked = app.new_request();
+        self.programs.ask(asked, &*app.core);
+        let request = app.new_request();
+        app.core.send(Command::ListClients { request });
+    }
+}
+
+/// Stops the core: the windows on its computer close when it has ended (`core_ended`).
+fn stop(app: &mut App) {
+    let sent = app.core.send(Command::Shutdown { keep_links: true });
+    app.change_sent(sent);
+}
+
+/// Blocks the computer `name`.
+fn block(app: &mut App, name: String) {
+    let request = app.new_request();
+    app.core.send(Command::RemoveClient { request, name });
 }
 
 /// The settings of the dialog `root` into the program's and the core's, with the way `to`
@@ -456,23 +511,46 @@ impl Dialog for RemoteDialog {
                     ui::set_text(root, id::LISTEN, ALL_NETWORKS);
                 }
             }
-            // applied at once, and how the core is reached then asked for
             Event::Click(n) if n == id::APPLY && self.usable(cx.root()) => {
-                self.apply(app, cx.root());
-                let asked = app.new_request();
-                self.programs.ask(asked, &*app.core);
-                let request = app.new_request();
-                app.core.send(Command::ListClients { request });
+                match self.cut(app, cx.root()) {
+                    None => self.apply_now(app, cx.root()),
+                    Some(text) => {
+                        let form = cx.form();
+                        app.ask_cut(forms, cx, &text, move |app, cx| {
+                            app.with_dialog_at::<RemoteDialog, _>(form, |app, d| {
+                                if let Some(root) = cx.get(form) {
+                                    d.apply_now(app, root);
+                                    d.update(root);
+                                }
+                            });
+                        });
+                    }
+                }
             }
-            // the windows close when the core has ended (`core_ended`)
-            Event::Click(n) if n == id::STOP => {
-                let sent = app.core.send(Command::Shutdown { keep_links: true });
-                app.change_sent(sent);
+            // (once it is answered with Yes the dialog closes with OK, unasked)
+            Event::Close(DialogResult::Ok) => {
+                if let Some(text) = self.cut(app, cx.root()) {
+                    let form = cx.form();
+                    app.ask_cut(forms, cx, &text, move |_, cx| cx.close(form, DialogResult::Ok));
+                    return Flow::StayOpen;
+                }
             }
+            Event::Click(n) if n == id::STOP => match &self.remote {
+                Some(name) => {
+                    let text = i18n::tr!(t::CUT_STOP, name);
+                    app.ask_cut(forms, cx, &text, |app, _| stop(app));
+                }
+                None => stop(app),
+            },
             Event::Click(n) if n == id::REMOVE && self.cannot.is_none() => {
-                if let Some(c) = self.selected(cx.root()) {
-                    let request = app.new_request();
-                    app.core.send(Command::RemoveClient { request, name: c.name.clone() });
+                if let Some(name) = self.selected(cx.root()).map(|c| c.name.clone()) {
+                    if app.is_own_key(&name) {
+                        let core = self.remote.clone().unwrap_or_default();
+                        let text = i18n::tr!(t::CUT_BLOCK, &name, &core);
+                        app.ask_cut(forms, cx, &text, |app, _| block(app, name));
+                    } else {
+                        block(app, name);
+                    }
                 }
             }
             _ => {}
@@ -541,8 +619,20 @@ impl App {
             let c = WAYS.iter().find(|(_, r)| *r == running).map_or(id::RUN_WINDOW, |(c, _)| c);
             ui::set_checked(&mut d, c, true);
         }
+        // whose access: that of a core on another computer says so
         if let Some(name) = &remote {
-            ui::set_caption(&mut d, id::RUN_HEAD, &i18n::tr!(t::RUN_HEAD_AT, name));
+            if let Some(w) = d.window_mut() {
+                w.caption = format!("{} – {name}", w.caption);
+            }
+            let name = plain(name);
+            for (c, text) in [
+                (id::ONLY_HERE, i18n::tr!(t::ONLY_HERE_AT, &name)),
+                (id::RELAY_NOTE, i18n::tr!(t::RELAY_NOTE_AT, &name)),
+                (id::RUN_HEAD, i18n::tr!(t::RUN_HEAD_AT, &name)),
+                (id::STOP_NOTE, i18n::tr!(t::STOP_NOTE_AT, &name)),
+            ] {
+                ui::set_caption(&mut d, c, &text);
+            }
         }
         let connected = link.as_ref().is_some_and(|l| l.connected);
         let now = match state {
@@ -555,12 +645,13 @@ impl App {
         let system_allowed =
             self.config_path.as_ref().is_some_and(|p| crate::link::service_settings(p).is_some());
         ui::set_enabled(&mut d, id::STOP, link.is_some());
-        // keys only for the core on this computer
-        let elsewhere = self.core.link_state().is_some_and(|l| !l.local);
-        let cannot = elsewhere.then_some(t::NOT_HERE);
-        if cannot.is_some() {
-            let name = self.remote_core_name().unwrap_or_default();
-            ui::set_caption(&mut d, id::NOTE, &i18n::tr!(t::NOT_HERE, &name));
+        // a core of before lets only the window on its own computer manage the keys
+        let cannot = remote
+            .as_ref()
+            .filter(|_| !self.core.keys_from_afar())
+            .map(|name| i18n::tr!(t::NOT_HERE, &plain(name)));
+        if let Some(why) = &cannot {
+            ui::set_caption(&mut d, id::NOTE, why);
         }
         let programs = self.server_pages(&mut d, remote.as_deref());
         let dialog = RemoteDialog {
@@ -629,10 +720,10 @@ impl App {
             Some(paxon_link::access::Access { name, key, relay, address: None }.to_line())
         });
         // a failed change: said in the window that asked for it
-        let note = if error.is_empty() || adding.is_some() {
-            t::NOTE.text().to_string()
-        } else {
-            i18n::tr!(t::KEYS_FAILED, &error)
+        let note = match &d.cannot {
+            Some(why) => why.clone(),
+            None if error.is_empty() || adding.is_some() => t::NOTE.text().to_string(),
+            None => i18n::tr!(t::KEYS_FAILED, &error),
         };
         ui::set_caption(root, id::NOTE, &note);
         d.update(root);

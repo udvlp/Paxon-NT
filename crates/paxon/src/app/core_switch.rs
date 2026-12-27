@@ -60,7 +60,7 @@ fn reason(e: &ConnectError) -> String {
 
 impl App {
     /// The core the window runs on: on another computer, and which.
-    fn core_now(&self) -> Option<CoreChoice> {
+    pub(super) fn core_now(&self) -> Option<CoreChoice> {
         let remote = self.core.link_state().is_some_and(|l| !l.local);
         let settings = self.config_path.as_deref()?;
         Some(CoreChoice::load(settings)).filter(|c| remote && c.remote)

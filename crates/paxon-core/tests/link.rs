@@ -924,7 +924,8 @@ fn a_broken_connection_resumes_where_it_was() {
 
 /// The window on the core's computer makes a key for another computer, which connects with
 /// it; made anew or taken back, the other computer is let go at once and not let in again
-/// with the old key (CC-28). The other computer itself cannot make keys.
+/// with the old key (CC-28). The other computer makes and takes back keys too; it goes, with
+/// its answer, once it has taken back its own.
 #[test]
 fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     short_linger();
@@ -948,8 +949,24 @@ fn a_key_made_by_the_window_lets_another_computer_in_until_taken_back() {
     b.link().send(Command::Snapshot { request: RequestId(9) });
     b.wait("the snapshot", |e| matches!(e, Event::Snapshot { .. }));
     b.link().send(Command::AddClient { request: RequestId(2), name: "phone".into() });
-    let refused = b.wait("refused", |e| matches!(e, Event::Clients { .. }));
-    assert!(matches!(refused, Event::Clients { key: None, ref error, .. } if !error.is_empty()));
+    assert!(b.link().keys_from_afar());
+    assert_eq!(b.link().through_relay(), Some(false));
+    let phone = match b.wait("its key", |e| matches!(e, Event::Clients { .. })) {
+        Event::Clients { key: Some(key), clients, .. } => {
+            assert_eq!(clients.len(), 2);
+            proto::Key::from_text(&key).unwrap()
+        }
+        e => panic!("{e:?}"),
+    };
+    let with_phone = || RemoteLink::connect(&address, ("phone", &phone), Arc::new(|| {}));
+    let mut p = Window { link: Some(with_phone().unwrap()), log: Vec::new() };
+    p.link().send(Command::RemoveClient { request: RequestId(7), name: "Phone".into() });
+    let last = p.wait("the answer", |e| matches!(e, Event::Clients { .. }));
+    assert!(matches!(last, Event::Clients { ref clients, ref error, .. }
+        if clients.len() == 1 && error.is_empty()));
+    until("the phone let go", || !p.link().connected());
+    assert!(with_phone().is_err());
+    p.close();
     // a new key for the name (the laptop was lost)
     a.link().send(Command::AddClient { request: RequestId(3), name: "laptop".into() });
     let new = match a

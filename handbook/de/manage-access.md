@@ -25,7 +25,7 @@ Betrifft die Änderung den gerade benutzten Rechner, wirkt sie ab dem nächsten 
 
 ## Zugelassene Rechner {#allowed}
 
-Auf dem Funkrechner zeigt **Von anderen Rechnern erreichbar** unter **Zugelassene Rechner** jeden erteilten Zugang mit dem Datum der
+Auf dem Funkrechner zeigt **Für andere Rechner freigeben** unter **Zugelassene Rechner** jeden erteilten Zugang mit dem Datum der
 letzten Verbindung.
 
 - **Sperren** trennt den Rechner sofort und macht seinen Schlüssel ungültig, auch am Relay.
@@ -33,6 +33,21 @@ letzten Verbindung.
 
 Verwende für jeden Rechner einen eigenen Namen; Groß- und Kleinschreibung werden nicht unterschieden. So lässt sich ein verlorenes Gerät
 sperren, ohne die übrigen Zugänge zu erneuern.
+
+::: since 4.0.4061
+**Für andere Rechner freigeben** öffnet sich auch vom Laptop aus, während er mit dem Funkrechner arbeitet; der Titel nennt dessen
+Namen. Netzwerkadresse, Relay, KISS- und AGWPE-Server und die zugelassenen Rechner sind dann die des Funkrechners. Jeder zugelassene
+Rechner kann weitere zulassen und andere sperren. Prüf daher nach dem Verlust eines Geräts, ob die Liste unbekannte Einträge enthält.
+
+Paxon fragt nach, bevor sich der Laptop selbst aussperrt:
+
+- Die Netzwerkadresse oder das Relay, über das er verbunden ist, wird geändert oder abgeschaltet.
+- Paxon auf dem Funkrechner soll mit dem letzten Fenster oder sofort enden.
+- Sein eigener Zugang wird gesperrt oder erhält einen neuen Schlüssel.
+
+Der Core auf dem Funkrechner benötigt mindestens Version 4.0.4061, damit sich Rechner vom Laptop aus zulassen und sperren lassen. Dienste
+richtest du am Funkrechner selbst ein.
+:::
 
 ## Versionen {#versions}
 

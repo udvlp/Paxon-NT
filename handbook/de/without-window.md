@@ -3,7 +3,7 @@ unabhängig betreiben.
 
 ## Betriebsart festlegen {#modes}
 
-1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Von anderen Rechnern erreichbar**.
+1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Für andere Rechner freigeben**.
 2. Wähle auf der Seite **Betrieb ohne Fenster** eine der vier Betriebsarten.
 3. Klicke auf **OK** oder **Übernehmen**.
 

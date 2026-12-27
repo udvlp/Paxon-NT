@@ -289,7 +289,7 @@ impl Server {
         Server { settings: Some(path), ..self }
     }
 
-    /// The local client manages the keys of the clients in the file `path`
+    /// The clients manage their keys in the file `path`
     /// ([`Command::ListClients`], [`Command::AddClient`], [`Command::RemoveClient`]).
     pub fn with_clients(self, path: PathBuf) -> Server {
         Server { clients: Some(path), ..self }

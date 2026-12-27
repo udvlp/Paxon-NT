@@ -59,7 +59,8 @@ If the radio computer cannot be reached at program start, Paxon repeats the atte
 
 ## Restrictions {#limits}
 
-- Access, relay keys and services are managed at the radio computer itself, not from the laptop.
+- Services are set up at the radio computer itself, not from the laptop. For the accesses see
+  [Allowed computers](page:manage-access#allowed).
 - **File › Backup** covers your own computer only. Back up the radio computer there or with
   [`paxon-core --backup`](page:server#backup).
 - Each window plays sounds and shows notifications according to its own settings.

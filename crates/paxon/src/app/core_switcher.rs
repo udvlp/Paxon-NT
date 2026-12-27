@@ -3,7 +3,7 @@
 //! computer), then the cores on other computers in the order the user keeps them
 //! ([`Favorites`]), the active one checked; a click on another goes over to it
 //! (`core_switch.rs`). Below: the update of a core older than the window, Add another
-//! computer, Reachable from other computers (the core of this computer only) and Manage.
+//! computer, Reachable from other computers (of the core the window works with) and Manage.
 //! The hint of the switcher tells how the core runs, a line each (`core_state.rs`).
 
 use widgets::Control;
@@ -30,7 +30,7 @@ pub(super) enum Active {
 }
 
 /// `name` for a menu caption: an `&` is shown, not taken as an access key.
-fn plain(name: &str) -> String {
+pub(super) fn plain(name: &str) -> String {
     name.replace('&', "&&")
 }
 
@@ -144,7 +144,6 @@ impl App {
         let named = plain(&short(&name));
         let update = root.action(main_win::CORE_UPDATE).is_some_and(|a| a.enabled);
         root.for_each_item_mut(&mut |i| match i.name.as_str() {
-            main_win::REMOTE_ACCESS_ITEM => i.visible = local,
             main_win::CORE_UPDATE_ITEM => {
                 i.visible = update;
                 i.caption = i18n::tr!(t::CORE_UPDATE, &named);

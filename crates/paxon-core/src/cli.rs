@@ -710,6 +710,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
     knows.push(paxcore::knows::STATION_LANGUAGE.into());
+    knows.push(paxcore::knows::CLIENT_KEYS.into());
     let name = paxon_link::link::computer_name();
     let hello = Hello { program: version::RELEASE.into(), name, knows, ..Hello::default() };
     // the notifications for clients that are not connected go through the relay

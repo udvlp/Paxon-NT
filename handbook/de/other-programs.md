@@ -3,7 +3,7 @@ und einen AGWPE-Server zur Verfügung, etwa für eine APRS-Karte.
 
 ## Einschalten {#switch-on}
 
-1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Von anderen Rechnern erreichbar**.
+1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Für andere Rechner freigeben**.
 2. Aktiviere auf der Seite **KISS-Server** die Option **KISS-Server einschalten**.
 3. Klicke auf **Übernehmen**. Darunter steht die Adresse des Servers.
 4. Wähle im anderen Programm *KISS über TCP* (auch *TCPKISS* oder *Network KISS*) mit der Adresse `127.0.0.1` und dem Port `8001`.

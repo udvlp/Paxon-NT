@@ -61,7 +61,8 @@ Ist der Funkrechner beim Programmstart nicht erreichbar, wiederholt Paxon den Ve
 
 ## Einschränkungen {#limits}
 
-- Zugänge, Relay-Schlüssel und Dienste verwaltest du am Funkrechner selbst, nicht vom Laptop aus.
+- Dienste richtest du am Funkrechner selbst ein, nicht vom Laptop aus. Zu den Zugängen siehe
+  [Zugelassene Rechner](page:manage-access#allowed).
 - **Datei › Sicherung** erfasst nur den eigenen Rechner. Den Funkrechner sicherst du dort oder mit
   [`paxon-core --backup`](page:server#backup).
 - Klänge und Benachrichtigungen gibt jedes Fenster nach seinen eigenen Einstellungen aus.

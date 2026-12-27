@@ -438,6 +438,41 @@ fn the_longest_notes_of_the_running_page_fit() {
     assert!(found.is_empty(), "notes wider than their label:\n  {}", found.join("\n  "));
 }
 
+/// What Reachable from other computers says of a core on another computer, with a name as long
+/// as the program shows one, fits as the texts of this computer do.
+#[test]
+fn the_access_of_a_computer_with_a_long_name_fits() {
+    use i18n::form::remote_access as t;
+    use paxon::forms::remote_access::id;
+    let name = "Funkraum-Dachgeschoss-1";
+    let mut found = Vec::new();
+    let mut sets = vec![(" (Selawik)", fonts().with_selawik())];
+    if fonts().has_segoe() {
+        sets.push((" (Segoe UI)", fonts()));
+    }
+    for (what, fonts) in &sets {
+        each_language_in(fonts, |lang, fonts, forms| {
+            let form = &forms.iter().find(|(n, _)| n == id::FORM).unwrap().1;
+            for (control, text) in [
+                (id::ONLY_HERE, t::ONLY_HERE_AT),
+                (id::RELAY_NOTE, t::RELAY_NOTE_AT),
+                (id::NOTE, t::NOT_HERE),
+                (id::RUN_HEAD, t::RUN_HEAD_AT),
+                (id::STOP_NOTE, t::STOP_NOTE_AT),
+                (id::KISS.intro, t::KISS_INTRO_AT),
+                (id::KISS.here, t::PROGRAMS_HERE_AT),
+            ] {
+                let mut c = form.find(control).unwrap().clone();
+                c.set_caption(&i18n::format(text.text_in(lang), &[name.into()]));
+                if let Some(o) = overflow(&c, fonts) {
+                    found.push(format!("{}{what}: {o}", code(lang)));
+                }
+            }
+        });
+    }
+    assert!(found.is_empty(), "texts wider than their controls:\n  {}", found.join("\n  "));
+}
+
 /// Fails unless each finding of `found` is allowed: it starts with the first and contains the
 /// second text of an entry of `allowed`; and unless each entry still allows a finding.
 fn check(found: &[String], allowed: impl IntoIterator<Item = (String, String)>, what: &str) {

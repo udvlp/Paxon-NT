@@ -233,6 +233,16 @@ pub trait CoreLink {
     fn serves_programs(&self) -> bool {
         true
     }
+    /// Whether clients on other computers manage the clients' keys: not for a core of before
+    /// ([`crate::knows::CLIENT_KEYS`]).
+    fn keys_from_afar(&self) -> bool {
+        true
+    }
+    /// Whether the core on another computer is reached through its relay, not at its address
+    /// (None: not connected).
+    fn through_relay(&self) -> Option<bool> {
+        None
+    }
     /// Whether the core lends its ports to other Paxons: one of before does not
     /// ([`Command::BorrowPort`]).
     fn lends_ports(&self) -> bool {

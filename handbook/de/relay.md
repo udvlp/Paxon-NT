@@ -12,7 +12,7 @@ der [direkte Weg](page:lan).
 
 ## Funkrechner einrichten {#radio-computer}
 
-1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Von anderen Rechnern erreichbar**.
+1. Klicke rechts in der Menüzeile auf den Rechnernamen und wähle **Für andere Rechner freigeben**.
 2. Schalte auf der Seite **Zugang** die Option **Auch über das Internet (Relay)** ein und klicke auf **Übernehmen**.
 3. Warte, bis »Beim Relay angemeldet« mit der *Relay-Kennung* erscheint.
 4. Klicke auf **Rechner zulassen**, vergib einen Namen und klicke auf **Zulassen**.
@@ -72,4 +72,4 @@ Für den Packet-Betrieb genügt das; für große Dateiübertragungen zwischen de
     letzten Fenster.
 
 »Die Relay-Kennung ist ungültig«
-:   Die Kennung umfasst 26 Zeichen. Übernimm sie aus dem Dialog **Von anderen Rechnern erreichbar** des Funkrechners.
+:   Die Kennung umfasst 26 Zeichen. Übernimm sie aus dem Dialog **Für andere Rechner freigeben** des Funkrechners.

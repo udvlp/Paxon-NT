@@ -235,8 +235,8 @@ fn serve_tcp(
         Ok(done) => done,
         Err(e) => return refused(&e),
     };
-    // the local key only from this computer (it manages the clients' keys, CC-9), not through
-    // a proxy on it
+    // the local key only from this computer (CC-9: it cannot be taken back), not through a
+    // proxy on it
     let local = here && !request.forwarded;
     let transport =
         Transport { reader: Box::new(reader), writer: Box::new(writer), closer: Arc::new(stream) };

@@ -2,7 +2,7 @@
 //! local network (with how others reach it there; the address itself under More), the relay
 //! it is reached through from outside (with what the relay sees, and a link to the privacy
 //! policy of the public relay; another relay under More), and the computers the core lets
-//! in, with when they connected last (allowed and blocked here, on the core's own computer).
+//! in, with when they connected last (allowed and blocked here).
 //! Running without a
 //! window: one choice how Paxon runs (with the window, on after it, as the user's service, as
 //! the computer's service), how it runs now and what the choice means; and stopped. A page

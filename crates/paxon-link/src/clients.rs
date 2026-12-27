@@ -82,8 +82,8 @@ pub fn seen(path: &Path, name: &str) -> io::Result<()> {
 
 /// What a client asked of the keys ([`Command::ListClients`], [`Command::AddClient`],
 /// [`Command::RemoveClient`]) done on the file `path`: the [`Event::Clients`] answering it.
-/// Only the window on the core's own computer (the local key) manages the keys.
-pub fn manage(path: &Path, asker: &str, command: &Command) -> Option<Event> {
+/// Every client may: one with a key controls the station anyway.
+pub fn manage(path: &Path, command: &Command) -> Option<Event> {
     let (request, change) = match command {
         Command::ListClients { request } => (*request, None),
         Command::AddClient { request, name } => (*request, Some((true, name.trim()))),
@@ -98,7 +98,6 @@ pub fn manage(path: &Path, asker: &str, command: &Command) -> Option<Event> {
     });
     match change {
         _ if !error.is_empty() => {}
-        Some(_) if asker != LOCAL => error = "only on the core's own computer".into(),
         Some((true, name)) => match clients.add(name, today()) {
             Ok(k) => key = Some(k.to_text()),
             Err(e) => error = e.to_string(),

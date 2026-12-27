@@ -23,6 +23,8 @@ pub(super) struct FakeCore {
     pub(super) old: Arc<std::sync::atomic::AtomicBool>,
     /// Set: a core that knows only one beacon.
     pub(super) one_beacon: Arc<std::sync::atomic::AtomicBool>,
+    /// What the link says of the way to the core ([`CoreLink::through_relay`]).
+    pub(super) by_relay: Arc<Mutex<Option<bool>>>,
     /// How often the window asked the link to try again now.
     pub(super) tried: Arc<std::sync::atomic::AtomicUsize>,
 }
@@ -110,6 +112,14 @@ impl CoreLink for FakeCore {
 
     fn sends_test_signals(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn keys_from_afar(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn through_relay(&self) -> Option<bool> {
+        *self.by_relay.lock().unwrap()
     }
 
     fn serves_programs(&self) -> bool {

@@ -68,6 +68,7 @@ mod node_dlg;
 mod node_view;
 mod notes;
 mod recording;
+mod remote_cut;
 mod remote_dlg;
 #[cfg(any(test, feature = "scenes"))]
 pub mod scenes;

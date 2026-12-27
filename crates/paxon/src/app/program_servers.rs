@@ -16,6 +16,7 @@ use crate::forms::remote_access::id::{self, ServerIds};
 use i18n::form::remote_access as t;
 
 use super::App;
+use super::core_switcher::plain;
 use super::remote_dlg::RemoteDialog;
 use super::ticker::Ticker;
 use super::ui;
@@ -244,8 +245,13 @@ impl App {
                 radios.push((s.radio.clone(), s.radio.clone()));
             }
             if let Some(name) = remote {
-                ui::set_caption(d, ids.here, &i18n::tr!(t::PROGRAMS_HERE_AT, name));
+                let name = plain(name);
+                ui::set_caption(d, ids.here, &i18n::tr!(t::PROGRAMS_HERE_AT, &name));
             }
+        }
+        if let Some(name) = remote {
+            let intro = i18n::tr!(t::KISS_INTRO_AT, &plain(name));
+            ui::set_caption(d, id::KISS.intro, &intro);
         }
         let mut names = vec![i18n::form::beacon::ALL_CHANNELS.text().to_string()];
         names.extend(radios.iter().map(|r| r.1.clone()));

@@ -53,7 +53,7 @@ Clients und nicht für den Proxy.
 
 ## In Paxon eintragen {#paxon}
 
-1. Klicke auf dem Funkrechner unter **Von anderen Rechnern erreichbar** auf **Mehr**.
+1. Klicke auf dem Funkrechner unter **Für andere Rechner freigeben** auf **Mehr**.
 2. Trag `wss://relay.example.org` ein und klicke auf **Übernehmen**. Ohne Fenster:
    `sudo paxon-core --system --relay wss://relay.example.org`.
 3. Erteile die Zugänge neu oder ändere auf den übrigen Rechnern die Relay-Adresse unter [Zugang ändern](page:manage-access#change).
