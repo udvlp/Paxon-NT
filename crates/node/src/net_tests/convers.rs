@@ -53,6 +53,11 @@ fn a_talk_over_a_row(restarting: bool) {
     assert!(net.line(a, "v", 5000).contains("PaxNet 4.0.1"));
     let text = net.line(a, "find dl2bbb", 5000);
     assert!(text.starts_with("*** DL2BBB is in the convers at db0ddd\n"), "{text}");
+    // which SSID it is there with nobody knows: one that is asked for is looked for
+    let text = net.line(a, "find dl2bbb-3", 60_000);
+    assert!(text.starts_with("searching on ports "), "{text}");
+    let end = "*** DL2BBB-3 not found, DL2BBB is in the convers at db0ddd\n\n=>";
+    assert!(text.ends_with(end), "{text}");
     assert!(net.stations[b].text.ends_with("dl1aaa@db0aaa left channel 7.\r"));
     // a wire fails, and works again
     net.line(a, "conv 7", 5000);

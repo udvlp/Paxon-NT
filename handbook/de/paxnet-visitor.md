@@ -84,6 +84,11 @@ Station dort nicht zu finden, ruft der Knoten sie bis zu 35 Sekunden lang auf se
 den Digipeater, an dem die Station ist, `*** DL2ABC found on port 1 via DB0ABC`, oder wann sie zuletzt gehört wurde. Eine leere Zeile bricht
 die Suche ab.
 
+::: since 4.0.4061
+Der Convers führt Stationen ohne SSID. Mit SSID, `FIND DL2ABC-7`, sucht der Knoten deshalb weiter und nennt den Convers erst, wenn er
+die Station nicht findet: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`.
+:::
+
 ::: since 4.0.4060
 | Befehl | Ausgabe |
 |---|---|

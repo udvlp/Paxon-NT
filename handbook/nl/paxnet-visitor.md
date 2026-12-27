@@ -84,6 +84,11 @@ daar niet te vinden, dan roept de node het hoogstens 35 seconden lang via zijn z
 de digipeater waaraan het station zit, `*** DL2ABC found on port 1 via DB0ABC`, of wanneer het het laatst is gehoord. Een lege regel beëindigt
 het zoeken.
 
+::: since 4.0.4061
+De convers toont stations zonder SSID. Met SSID, `FIND DL2ABC-7`, zoekt de node daarom verder en noemt hij de convers pas als hij het
+station niet vindt: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`.
+:::
+
 ::: since 4.0.4060
 | Commando | Uitvoer |
 |---|---|

@@ -83,6 +83,11 @@ The route arrives shortly after the first line, as the nodes on the way complete
 station is not there, the node calls it on its search ways for up to 35 seconds. The answer names the port and the
 digipeater the station is at, `*** DL2ABC found on port 1 via DB0ABC`, or when it was last heard. An empty line ends the search.
 
+::: since 4.0.4061
+The convers lists stations without SSID. With an SSID, `FIND DL2ABC-7`, the node therefore goes on searching and names the convers only if
+it does not find the station: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`.
+:::
+
 ::: since 4.0.4060
 | Command | Output |
 |---|---|

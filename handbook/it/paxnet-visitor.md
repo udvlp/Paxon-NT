@@ -84,6 +84,11 @@ lì, il nodo la chiama sulle sue vie di ricerca per un massimo di 35 secondi. La
 il digipeater a cui si trova la stazione, `*** DL2ABC found on port 1 via DB0ABC`, oppure quando è stata ascoltata l’ultima volta. Una riga vuota
 termina la ricerca.
 
+::: since 4.0.4061
+Il convers elenca le stazioni senza SSID. Con un SSID, `FIND DL2ABC-7`, il nodo continua perciò a cercare e nomina il convers solo se
+non trova la stazione: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`.
+:::
+
 ::: since 4.0.4060
 | Comando | Output |
 |---|---|

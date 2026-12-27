@@ -85,6 +85,11 @@ Si la station n’y est pas, le nœud l’appelle sur ses chemins de recherche p
 digipeater où se trouve la station, `*** DL2ABC found on port 1 via DB0ABC`, ou quand elle a été entendue pour la dernière fois. Une ligne
 vide arrête la recherche.
 
+::: since 4.0.4061
+Le convers indique les stations sans SSID. Avec un SSID, `FIND DL2ABC-7`, le nœud poursuit donc la recherche et ne mentionne le convers
+que s’il ne trouve pas la station : `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`.
+:::
+
 ::: since 4.0.4060
 | Commande | Sortie |
 |---|---|

@@ -70,7 +70,8 @@ impl Node {
     }
 
     /// Where the station is, if the node knows without asking for it. As everywhere at the
-    /// prompt a call without SSID stands for all of them.
+    /// prompt a call without SSID stands for all of them. The convers knows no SSIDs: whoever
+    /// asks for one is not answered by it ([`Node::not_found`] names it).
     fn place_of(&self, link: LinkId, call: Callsign) -> Option<String> {
         let all = self.is_sysop(link);
         if self.config.calls.contains(&call) {
@@ -90,8 +91,8 @@ impl Node {
                 p => format!("{} is connected on port {}", l.peer, self.port_label(p)),
             });
         }
-        if let Some(host) = self.convers_host_of(call.call()) {
-            return Some(format!("{} is in the convers at {host}", call.call()));
+        if let Some(place) = self.convers_place(call).filter(|_| call.ssid() == 0) {
+            return Some(place);
         }
         let shown = |d: &crate::flexnet::Destination| {
             let range = (d.call.ssid()..=d.high).contains(&call.ssid());
@@ -113,13 +114,19 @@ impl Node {
         Some(format!("{} is a neighbour on port {}, not connected", l.call, l.port))
     }
 
+    fn convers_place(&self, call: Callsign) -> Option<String> {
+        let host = self.convers_host_of(call.call())?;
+        Some(format!("{} is in the convers at {host}", call.call()))
+    }
+
     fn not_found(&self, call: Callsign) -> String {
         let same = |c: Callsign| c.call() == call.call() && (call.ssid() == 0 || c == call);
         let last = self.heard.iter().find(|h| same(h.call)).map(|h| {
             let time = h.last.wall.strftime("%d.%m. %H:%M");
             format!(", last heard on port {}, {time}", self.port_label(h.port))
         });
-        format!("{call} not found{}", last.unwrap_or_default())
+        let convers = self.convers_place(call).map(|p| format!(", {p}"));
+        format!("{call} not found{}{}", last.unwrap_or_default(), convers.unwrap_or_default())
     }
 
     /// The ways of the settings; without any every port with users.
