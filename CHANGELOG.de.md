@@ -7,6 +7,14 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Nächste Version
+
+Änderungen seit 4.0.4061.
+
+- macOS: In der Liste der seriellen Schnittstellen fehlen jetzt die systemeigenen
+  (Bluetooth-Incoming-Port, debug-console), und jede andere steht nur noch einmal da, als
+  `/dev/cu.*`, nicht mehr auch als `/dev/tty.*`.
+
 ## Paxon NT 4.0.4061 (Build 4061, 2026-12-27)
 
 Änderungen seit 4.0.4060.
