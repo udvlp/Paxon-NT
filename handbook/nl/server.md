@@ -3,7 +3,9 @@ het instellen onder Linux, bijvoorbeeld op een Raspberry Pi bij de transceiver.
 
 ## Vereisten {#needs}
 
-- Linux met systemd, 64 bit (`amd64`, `arm64`) of 32 bit (`i386`, `armhf`), `armhf` vanaf Debian 13.
+- Linux met systemd, 64 bit (`amd64`, `arm64`) of 32 bit (`i386`, `armhf`).
+- Debian vanaf 12 (`armhf` vanaf 13), Raspberry Pi OS vanaf «bookworm» (32 bit vanaf «trixie»), Ubuntu vanaf 22.04 of een andere
+  distributie met glibc vanaf 2.35.
 - Toegang via SSH of console met beheerdersrechten.
 - Paxon met venster op een tweede computer.
 

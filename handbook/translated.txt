@@ -21,7 +21,7 @@ es/help 516ac6fff2d818de
 es/hostmode 1ec90717213f315d
 es/incoming 2235e01ec041d1d8
 es/index b7a9670e29f6802e
-es/install fffce843cce8e7d7
+es/install c0a9087a8e28dc57
 es/ipkiss 089e5d1bd4a94131
 es/kiss a4507536f79ab67f
 es/lan 00e644161fd70319
@@ -51,7 +51,7 @@ es/relay 5a4c00480c034dda
 es/remote-commands 33a1867a738f90b8
 es/remote-overview ddd9b24fc68ebc1d
 es/send-files 2efe029968be03f9
-es/server 5d1435655a8889c9
+es/server 180ec1d04892c0f6
 es/seven-plus b08c6ecab9426937
 es/sixpack 50c424a35d90b61c
 es/soundmodem 3fe966cdba33b187
@@ -85,7 +85,7 @@ fr/help 516ac6fff2d818de
 fr/hostmode 1ec90717213f315d
 fr/incoming 2235e01ec041d1d8
 fr/index b7a9670e29f6802e
-fr/install fffce843cce8e7d7
+fr/install c0a9087a8e28dc57
 fr/ipkiss 089e5d1bd4a94131
 fr/kiss a4507536f79ab67f
 fr/lan 00e644161fd70319
@@ -115,7 +115,7 @@ fr/relay 5a4c00480c034dda
 fr/remote-commands 33a1867a738f90b8
 fr/remote-overview ddd9b24fc68ebc1d
 fr/send-files 2efe029968be03f9
-fr/server 5d1435655a8889c9
+fr/server 180ec1d04892c0f6
 fr/seven-plus b08c6ecab9426937
 fr/sixpack 50c424a35d90b61c
 fr/soundmodem 3fe966cdba33b187
@@ -149,7 +149,7 @@ it/help 516ac6fff2d818de
 it/hostmode 1ec90717213f315d
 it/incoming 2235e01ec041d1d8
 it/index b7a9670e29f6802e
-it/install fffce843cce8e7d7
+it/install c0a9087a8e28dc57
 it/ipkiss 089e5d1bd4a94131
 it/kiss a4507536f79ab67f
 it/lan 00e644161fd70319
@@ -179,7 +179,7 @@ it/relay 5a4c00480c034dda
 it/remote-commands 33a1867a738f90b8
 it/remote-overview ddd9b24fc68ebc1d
 it/send-files 2efe029968be03f9
-it/server 5d1435655a8889c9
+it/server 180ec1d04892c0f6
 it/seven-plus b08c6ecab9426937
 it/sixpack 50c424a35d90b61c
 it/soundmodem 3fe966cdba33b187
@@ -213,7 +213,7 @@ nl/help 516ac6fff2d818de
 nl/hostmode 1ec90717213f315d
 nl/incoming 2235e01ec041d1d8
 nl/index b7a9670e29f6802e
-nl/install fffce843cce8e7d7
+nl/install c0a9087a8e28dc57
 nl/ipkiss 089e5d1bd4a94131
 nl/kiss a4507536f79ab67f
 nl/lan 00e644161fd70319
@@ -243,7 +243,7 @@ nl/relay 5a4c00480c034dda
 nl/remote-commands 33a1867a738f90b8
 nl/remote-overview ddd9b24fc68ebc1d
 nl/send-files 2efe029968be03f9
-nl/server 5d1435655a8889c9
+nl/server 180ec1d04892c0f6
 nl/seven-plus b08c6ecab9426937
 nl/sixpack 50c424a35d90b61c
 nl/soundmodem 3fe966cdba33b187
@@ -277,7 +277,7 @@ pt/help 516ac6fff2d818de
 pt/hostmode 1ec90717213f315d
 pt/incoming 2235e01ec041d1d8
 pt/index b7a9670e29f6802e
-pt/install fffce843cce8e7d7
+pt/install c0a9087a8e28dc57
 pt/ipkiss 089e5d1bd4a94131
 pt/kiss a4507536f79ab67f
 pt/lan 00e644161fd70319
@@ -307,7 +307,7 @@ pt/relay 5a4c00480c034dda
 pt/remote-commands 33a1867a738f90b8
 pt/remote-overview ddd9b24fc68ebc1d
 pt/send-files 2efe029968be03f9
-pt/server 5d1435655a8889c9
+pt/server 180ec1d04892c0f6
 pt/seven-plus b08c6ecab9426937
 pt/sixpack 50c424a35d90b61c
 pt/soundmodem 3fe966cdba33b187

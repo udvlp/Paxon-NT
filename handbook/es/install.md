@@ -6,12 +6,12 @@ El nombre del archivo incluye la versión, aquí `4.0.4057`.
 
 | Sistema | Paquete |
 |---|---|
-| Debian, Ubuntu, Linux Mint | `paxon` y `paxon-core` como `.deb` para `amd64` |
-| Raspberry Pi OS, 64 bits | ambos `.deb` para `arm64` |
+| Debian a partir de 12, Ubuntu a partir de 22.04, Linux Mint a partir de 21 | `paxon` y `paxon-core` como `.deb` para `amd64` |
+| Raspberry Pi OS, 64 bits | ambos `.deb` para `arm64`, a partir de «bookworm» |
 | Raspberry Pi OS, 32 bits | ambos `.deb` para `armhf`, a partir de «trixie» |
 | Fedora, openSUSE | ambos `.rpm` |
 | Arch Linux | ambos `.pkg.tar.zst` |
-| otras distribuciones de Linux | `.AppImage` o `.tar.gz` |
+| otras distribuciones de Linux | `.AppImage` o `.tar.gz`, a partir de glibc 2.35 |
 | macOS a partir de 11 | `.dmg`, para Apple Silicon e Intel |
 | Windows 10 y 11 | `Paxon-4.0.4057-windows-x64-setup.exe` |
 | Windows 7 SP1 y Windows de 32 bits | `Paxon-4.0.4057-windows7-x86-setup.exe` |

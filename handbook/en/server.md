@@ -3,7 +3,9 @@ setup on Linux, on a Raspberry Pi at the radio for example.
 
 ## Requirements {#needs}
 
-- Linux with systemd, 64 bit (`amd64`, `arm64`) or 32 bit (`i386`, `armhf`), `armhf` from Debian 13.
+- Linux with systemd, 64 bit (`amd64`, `arm64`) or 32 bit (`i386`, `armhf`).
+- Debian from 12 (`armhf` from 13), Raspberry Pi OS from »bookworm« (32 bit from »trixie«), Ubuntu from 22.04 or another distribution
+  with glibc from 2.35.
 - Access by SSH or console with administrator rights.
 - Paxon with its window on a second computer.
 

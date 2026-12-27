@@ -3,7 +3,9 @@ l’installation sous Linux, par exemple sur un Raspberry Pi près du transceive
 
 ## Prérequis {#needs}
 
-- Linux avec systemd, 64 bits (`amd64`, `arm64`) ou 32 bits (`i386`, `armhf`), `armhf` à partir de Debian 13.
+- Linux avec systemd, 64 bits (`amd64`, `arm64`) ou 32 bits (`i386`, `armhf`).
+- Debian à partir de 12 (`armhf` à partir de 13), Raspberry Pi OS à partir de « bookworm » (32 bits à partir de « trixie »),
+  Ubuntu à partir de 22.04 ou une autre distribution avec glibc à partir de 2.35.
 - Accès par SSH ou console avec droits d’administrateur.
 - Paxon avec fenêtre sur un second ordinateur.
 

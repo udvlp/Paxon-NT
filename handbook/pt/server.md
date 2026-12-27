@@ -3,7 +3,9 @@ por exemplo num Raspberry Pi junto ao rádio.
 
 ## Requisitos {#needs}
 
-- Linux com systemd, 64 bits (`amd64`, `arm64`) ou 32 bits (`i386`, `armhf`), `armhf` a partir do Debian 13.
+- Linux com systemd, 64 bits (`amd64`, `arm64`) ou 32 bits (`i386`, `armhf`).
+- Debian a partir de 12 (`armhf` a partir de 13), Raspberry Pi OS a partir de «bookworm» (32 bits a partir de «trixie»), Ubuntu a partir
+  de 22.04 ou outra distribuição com glibc a partir de 2.35.
 - Acesso por SSH ou consola com direitos de administrador.
 - Paxon com janela num segundo computador.
 
