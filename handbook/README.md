@@ -28,6 +28,9 @@ marked ✓ is checked by a test, the rest is up to who writes.
   relay or PaxNet ✓; the parts marked `optional` in `toc.json` do, and so does `reference`.
 - The task comes before the function: numbered steps, one action each. Settings and commands are
   tables, faults are definition lists: what one sees, then cause and remedy.
+- Experiments (Settings › Advanced › Experiments) are not described, only the button and the dialog
+  in general, in `reference#experiments` ✓: no page, no section, no kind of device of an experiment.
+  It gets its pages when it is none any more.
 - Only what has been looked up in the source or in the running program. A page says so if the
   devices or templates it describes have not been tried with real hardware.
 
@@ -84,7 +87,7 @@ differ in length.
 
 ### Pages with a fixed content
 
-- Every kind of device has a page of its own ✓, linked from `choose-device` ✓, with the headings Suitable
+- Every kind of device but those of an experiment has a page of its own ✓, linked from `choose-device` ✓, with the headings Suitable
   devices `{#hardware}`, Requirements `{#needs}`, Setting up `{#setup}`, Settings `{#settings}` and
   Troubleshooting `{#trouble}`; all but Settings are required ✓.
 - `remote-commands` has all remote commands with their default ✓, `paxnet-visitor` and

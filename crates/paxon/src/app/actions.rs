@@ -126,6 +126,8 @@ pub(super) struct Ui {
     pub(super) calibration: Option<super::ticker::Ticker>,
     /// Asks for the serial ports while a dialog lists them.
     pub(super) serial_ports: super::serial_ports::Asking,
+    /// The ports another Paxon lends are asked for, for the dialog of such a port.
+    pub(super) other_ports: Option<paxcore::RequestId>,
     pub(super) heard: super::heard::Heard,
     pub(super) recording: Option<super::recording::Recording>,
     /// View › Follow connection while it is open.
@@ -217,6 +219,7 @@ impl Ui {
             signal: super::signal::Asking::default(),
             calibration: None,
             serial_ports: super::serial_ports::Asking::default(),
+            other_ports: None,
             heard: super::heard::Heard::default(),
             recording: None,
             follow: None,

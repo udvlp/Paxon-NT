@@ -239,8 +239,10 @@ impl Core {
         let own = own_calls(&self.settings.my_calls);
         let own: Vec<Callsign> = own.iter().filter_map(|c| Callsign::parse(c)).collect();
         let calls = s.calls().into_iter().map(Callsign::from);
-        let there =
-            |p: &PortEntry| matches!(p.layer, Layer::Frame(_)).then_some((p.no, p.info.clone()?));
+        let there = |p: &PortEntry| {
+            let ours = matches!(p.layer, Layer::Frame(_)) && !self.is_lent(p.no);
+            ours.then_some((p.no, p.info.clone()?))
+        };
         let mut all: Vec<(PortId, PortInfo)> = self.ports.iter().filter_map(there).collect();
         // after a restart those that are not open yet
         for p in self.node.iter().flat_map(|h| h.awaited()) {
@@ -315,6 +317,7 @@ impl Core {
             let on = s
                 .zip(p.info.as_ref())
                 .is_some_and(|(s, i)| i.is_in(&s.dama_ports) && !i.is_in(&s.ports_off));
+            let on = on && !self.lending.has(p.no);
             if let Layer::Frame(f) = &mut p.layer
                 && f.engine.is_dama_master() != on
             {

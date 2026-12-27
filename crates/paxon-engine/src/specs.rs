@@ -21,6 +21,9 @@ pub enum DeviceSpec {
     Axip(AxipParams),
     Ipkiss(IpkissParams),
     Tnc(TncKind, Box<TncParams>),
+    /// The port of another Paxon: what it tells about itself, and its layer 2 parameters. The
+    /// core opens it by itself ([`crate::ports::Borrow`]).
+    Paxon(PortInfo, String),
 }
 
 impl DeviceSpec {
@@ -44,6 +47,7 @@ impl DeviceSpec {
                 id: p.radio_id(*k),
                 ready_text: p.ready_text_for(*k),
             },
+            DeviceSpec::Paxon(info, _) => info.clone(),
         }
     }
 
@@ -55,17 +59,20 @@ impl DeviceSpec {
             DeviceSpec::Axip(p) => &p.ax25,
             DeviceSpec::Ipkiss(p) => &p.ax25,
             DeviceSpec::Tnc(_, p) => &p.ax25,
+            DeviceSpec::Paxon(_, ax25) => ax25,
         }
     }
 
-    pub(crate) fn start(&self, events: EventSink) -> Box<dyn Device> {
-        match self {
+    /// None: not a device of the `devices` crate.
+    pub(crate) fn start(&self, events: EventSink) -> Option<Box<dyn Device>> {
+        Some(match self {
             DeviceSpec::Axudp(p) => Box::new(AxudpDevice::open(p.clone(), events)),
             DeviceSpec::AxudpUsers(p) => Box::new(AxudpUsersDevice::open(p.clone(), events)),
             DeviceSpec::Axip(p) => Box::new(AxipDevice::open(p.clone(), events)),
             DeviceSpec::Ipkiss(p) => Box::new(IpkissDevice::open(p.clone(), events)),
             DeviceSpec::Tnc(k, p) => Box::new(TncDevice::open(*k, TncParams::clone(p), events)),
-        }
+            DeviceSpec::Paxon(..) => return None,
+        })
     }
 }
 
@@ -253,9 +260,41 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 }),
             ))
         }
+        DeviceKind::Paxon(p) => Some(DeviceSpec::Paxon(borrowed_info(p), p.parameters.clone())),
         // (the core has the node itself)
         DeviceKind::Flexnet(_) | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
     }
+}
+
+/// The way to the other Paxon whose port `p` is: its access line with the address of the
+/// settings, if they have one; None: there is no valid line.
+pub fn borrowed_access(p: &config::PaxonSettings) -> Option<paxon_relay::access::Access> {
+    let mut access = paxon_relay::access::Access::parse(&p.access).ok()?;
+    if !p.address.trim().is_empty() {
+        access.address = Some(p.address.trim().to_string());
+    }
+    Some(access)
+}
+
+/// What the port of another Paxon tells about itself. Its ID has the other Paxon in it (its ID
+/// at the relay, else its address) and the port there.
+fn borrowed_info(p: &config::PaxonSettings) -> PortInfo {
+    let place = borrowed_access(p).map(|a| match (a.relay, a.address) {
+        (Some((_, core)), _) => core.short(),
+        (None, Some(address)) => {
+            let host = address.split_once("://").map_or(address.as_str(), |(_, rest)| rest);
+            host.split('/').next().unwrap_or_default().to_lowercase()
+        }
+        (None, None) => String::new(),
+    });
+    let place = place.unwrap_or_default();
+    let name = match (p.name.trim(), p.port.trim()) {
+        ("", "") => "Paxon".to_string(),
+        ("", port) => format!("Paxon {port}"),
+        (name, _) => format!("Paxon {name}"),
+    };
+    let id = format!("PAXON:{place}/{}", p.port.trim());
+    PortInfo { name, id, ready_text: p.name.trim().to_string() }
 }
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
@@ -289,6 +328,7 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
         ),
         DeviceKind::Direwolf(d) => (&d.parameters, AirTime::Learn),
         DeviceKind::Agwpe(a) => (&a.parameters, AirTime::Learn),
+        DeviceKind::Paxon(p) => (&p.parameters, AirTime::Learn),
         DeviceKind::Soundmodem(s) => (&s.parameters, AirTime::Rate(s.baudrate)),
         _ => return None,
     };

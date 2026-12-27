@@ -53,7 +53,7 @@ Keep the greeting short; it is sent at every connect.
 | Setting | Meaning |
 |---|---|
 | **SSID from**, **to** | SSIDs of the node, 0 to 15 |
-| **Disconnect after** | minutes without traffic until a user is disconnected, 30 by default, 0 = never |
+| **Disconnect after** | minutes without traffic until a user is disconnected, 0 = never by default |
 | **Connections per station** | simultaneous connections of one station, 16 by default, 0 = any number |
 | **Sysop password** | at least 20 characters, see [Sysop](page:paxnet-sysop#password) |
 

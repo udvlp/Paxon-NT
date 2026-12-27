@@ -295,6 +295,49 @@ fn a_soundmodem_shows_how_it_receives() {
     assert_eq!(shown(&mut r)[..2], ["-", "Das Gerät läuft nicht."]);
 }
 
+/// The dialog of the port of another Paxon has the core ask it which ports it lends; only the
+/// answer to the last question counts.
+#[test]
+fn the_ports_another_paxon_lends_are_asked_for() {
+    use crate::forms::paxon_device::id as port;
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Paxon(Default::default()))];
+    let mut r = Rig::with(&fonts, config, None);
+    let s = device_page(&mut r);
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
+    r.click(s, dev::PROPERTIES);
+    let d = r.form(port::FORM);
+    crate::controls::set_text(r.root(d), port::ACCESS, " paxon://connect?x ");
+    let ask = |r: &mut Rig| {
+        r.core.take_sent();
+        r.click(d, port::ASK);
+        match &r.core.take_sent()[..] {
+            [Command::OtherPorts { request, access }] => (*request, access.clone()),
+            c => panic!("{c:?}"),
+        }
+    };
+    let (first, access) = ask(&mut r);
+    assert_eq!(access, "paxon://connect?x");
+    let line = "paxon://connect?name=a&key=abcdeabcdeabcdeabcdeabcde";
+    crate::controls::set_text(r.root(d), port::ACCESS, line);
+    crate::controls::set_text(r.root(d), port::ADDRESS, "shack:7041");
+    assert_eq!(ask(&mut r).1, format!("{line}&address=shack%3A7041"));
+    assert_eq!(caption(r.root(d), port::ANSWER), "Verbindung wird aufgebaut");
+    let (second, _) = ask(&mut r);
+    let told = |r: &mut Rig, request, id: &str| {
+        let ports = vec![paxcore::LentPort { id: id.into(), ..Default::default() }];
+        r.core(CoreEvent::OtherPorts { request, ports, error: String::new() });
+    };
+    told(&mut r, first, "KISS:COM1:0");
+    assert_eq!(caption(r.root(d), port::ANSWER), "Verbindung wird aufgebaut");
+    told(&mut r, second, "KISS:COM3:0");
+    assert_eq!(crate::controls::combo_text(r.root(d), port::PORT), "KISS:COM3:0");
+    r.close(d, DialogResult::Cancel);
+    told(&mut r, second, "KISS:COM3:0");
+}
+
 /// F1 opens the handbook at the page of the dialog: of the settings' page shown, of the kind
 /// of device in the form several kinds share; a message box has none.
 #[test]

@@ -9,7 +9,8 @@ use devices::hostmode::{LinkDevice, LinkEvent, LinkSink, RestoredLink, Startup};
 
 use super::{Core, Input, Layer, Opening, PortEntry, RX_LIMIT};
 use crate::api::{
-    ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, SavedLink,
+    ConnStatus, DisconnectReason, Event, LinkOpener, LinkParams, LinkStatus, LoanEnd, LoanEvent,
+    SavedLink,
 };
 use crate::ids::PortId;
 use crate::link::{self, DeviceLayer, DiscLevel, FrameLayer};
@@ -39,6 +40,8 @@ impl Core {
         detail: String,
         info: Option<PortInfo>,
     ) {
+        let lent = (status == DeviceStatus::Ready).then(|| self.lent_text(no)).flatten();
+        let detail = lent.unwrap_or(detail);
         self.events.push(Event::PortStatus { port: no, status, detail, info });
     }
 
@@ -61,6 +64,13 @@ impl Core {
         saved: Vec<SavedLink>,
     ) {
         let generation = self.new_generation(no);
+        let mut layer = FrameLayer::new(params, &self.settings);
+        let mut saved = saved;
+        if self.is_lent(no) {
+            // its links are the borrower's
+            layer.lend(Some(Vec::new()), &self.settings);
+            std::mem::take(&mut saved).iter().for_each(|s| self.drop_saved(s));
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         let opening = Opening { cancel: Arc::clone(&cancel), saved, early: Vec::new() };
         self.ports.push(PortEntry {
@@ -72,7 +82,7 @@ impl Core {
             info: None,
             opening: Some(opening),
             waiting: None,
-            layer: Layer::Frame(Box::new(FrameLayer::new(params, &self.settings))),
+            layer: Layer::Frame(Box::new(layer)),
         });
         let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
         let tx = self.input_tx.clone();
@@ -116,6 +126,7 @@ impl Core {
                 let lost = o.early.iter().any(|i| matches!(i, Input::PortLost { .. }));
                 if !lost {
                     self.port_status(no, DeviceStatus::Ready, text, Some(info));
+                    self.tell_borrower(no, || LoanEvent::Ready);
                 }
                 self.refresh_node();
                 if lost {
@@ -256,6 +267,7 @@ impl Core {
             if let Some(transport) = p.frame().and_then(|f| f.transport.take()) {
                 self.worker.run(FrameLayer::close_job(transport));
             }
+            self.tell_borrower(no, || LoanEvent::Lost { text: t.clone() });
             self.port_status(no, DeviceStatus::Error, t, None);
         }
     }
@@ -285,6 +297,7 @@ impl Core {
             p.lost = true;
             p.signal = None;
         }
+        self.tell_borrower(no, || LoanEvent::Lost { text: text.clone() });
         let info = self.ports[i].info.clone();
         self.port_status(no, DeviceStatus::Error, text, info);
     }
@@ -301,7 +314,9 @@ impl Core {
         if let Some((saved, _)) = self.ports[i].waiting.take() {
             self.resume_links(i, saved);
         }
-        self.node_port_there(self.ports[i].no);
+        let no = self.ports[i].no;
+        self.tell_borrower(no, || LoanEvent::Ready);
+        self.node_port_there(no);
     }
 
     /// The saved links that wait for the transport of port `i` are lost.
@@ -318,6 +333,7 @@ impl Core {
         }
         self.drop_waiting(i);
         let mut p = self.ports.remove(i);
+        self.end_loan(p.no, LoanEnd::Gone);
         self.heard.remove_port(p.no);
         if let Some(o) = p.opening.take() {
             // the worker leaves it unopened, or it is closed when it comes back

@@ -72,6 +72,13 @@ equivale a la tecla `Ctrl`.
 
 Las letras subrayadas son teclas de acceso: `Alt` y `A` abre el menú **Archivo**. En macOS no existen.
 
+## Experimentos {#experiments}
+
+**Herramientas › Configuración › Avanzado › Experimentos** activa funciones que aún están a prueba. Pueden cambiar o desaparecer. Un
+experimento vale para el core y, por tanto, para todas sus ventanas.
+
+El diálogo indica qué hace cada experimento. Al desactivar uno, **Aplicar** quita también lo que se configuró con él.
+
 ## Carpetas y archivos {#files}
 
 La configuración y los datos están en una carpeta:
@@ -84,7 +91,7 @@ La configuración y los datos están en una carpeta:
 
 | Archivo o carpeta | Contenido |
 |---|---|
-| `paxon.toml` | indicativos, dispositivos, canales, textos, carpetas |
+| `paxon.toml` | indicativos, dispositivos, canales, textos, carpetas, experimentos |
 | `client.toml` | apariencia, sonidos, notificaciones, pantalla de inicio, búsqueda de versiones nuevas |
 | `state.toml`, `client.state.toml` | conexiones guardadas, posiciones de las ventanas, últimas entradas usadas |
 | `paxon.toml.bak` | configuración anterior a una conversión o importación |

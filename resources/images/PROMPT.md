@@ -25,7 +25,8 @@ apply here too).
 > | `Console/06-disconnected.svg` | 8×9 | dark square, light stroke | red lamp with a white bar: a connection ended |
 > | `StationDatabase/00-station.svg` | 12×13 | grey person | a blue person (head and shoulders), as in the command bar's Stations |
 > | `glyph-up.svg`, `glyph-down.svg` | 16×16 | grey arrows | grey arrows up and down |
-> | `glyph-play.svg` | 8×9 | two triangles (normal, disabled) | one dark triangle; a disabled button greys it |
+> | `glyph-add.svg`, `glyph-remove.svg` | 16×16 | (new) | green plus, red X: add and remove an entry of a list |
+| `glyph-play.svg` | 8×9 | two triangles (normal, disabled) | one dark triangle; a disabled button greys it |
 > | `glyph-templates.svg` | 7×4 | small black triangle | the triangle of a drop-down |
 > | `Logo.svg` (draft) | 320×148 | "paxon" in burning letters (JPEG) | "paxon" in heavy rounded letters with a fire gradient (yellow, orange, red, blue at the foot), outlined dark blue, flames rising behind them; transparent |
 

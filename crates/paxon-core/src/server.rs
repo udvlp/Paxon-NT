@@ -163,8 +163,11 @@ struct Client {
     /// Nothing comes here: disconnected once its writer has ended.
     written: Receiver<()>,
     subscription: Subscription,
-    /// A command of the command line, no window ([`paxcore::knows::TOOL`]).
+    /// No window: a command of the command line ([`paxcore::knows::TOOL`]) or a `borrower`.
     tool: bool,
+    /// Another core that borrows a port ([`paxcore::knows::BORROWER`]). It gets what is for it
+    /// alone.
+    borrower: bool,
     /// Whether it gets the events as they come: from its first command, or once a client
     /// that comes back has had what it missed ([`Command::Resume`]); before, they would
     /// come twice and out of order (CC-6).

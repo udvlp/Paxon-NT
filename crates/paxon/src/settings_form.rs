@@ -17,7 +17,7 @@ mod remote;
 mod sounds;
 mod texts;
 
-use config::{Color, Config, Signal};
+use config::{Color, Config, Experiment, Signal};
 use paxcore::PortId;
 use std::collections::{BTreeMap, BTreeSet};
 use widgets::input::Event;
@@ -32,6 +32,8 @@ use crate::forms::add_device::id as add_dev;
 use crate::forms::callsign::id as callsign;
 use crate::forms::devices::id as dev;
 use crate::forms::display::id as display_ids;
+use crate::forms::experiments::id as experiments;
+use crate::forms::extended::id as extended_ids;
 use crate::forms::general::id as general_ids;
 use crate::forms::ipkiss_device::id as ipkiss;
 use crate::forms::remote_commands::id as remote_cmds;
@@ -158,6 +160,7 @@ enum Pending {
     Callsign(Option<usize>),
     /// The colour of this colour button.
     Color(String),
+    Experiments,
 }
 
 /// The font of consoles and input lines at `percent`: "Paxon" 8×12 scaled, for 75 % "Paxon
@@ -275,7 +278,7 @@ impl SettingsDialog {
             texts: TextsPage::new(c, language),
             remote: RemotePage,
             sounds: SoundsPage::new(c),
-            extended: ExtendedPage,
+            extended: ExtendedPage::new(c),
             pending: None,
             custom_colors: c.display.custom_colors.clone(),
             color_slot: None,
@@ -368,6 +371,7 @@ impl SettingsDialog {
     /// Puts the settings into the pages the dialog has.
     pub fn fill(&mut self, form: &mut Control, c: &Config) {
         self.shown = c.clone();
+        self.devices.lending = c.experiment(Experiment::LendPorts);
         if has(form, crate::device_page::LIST) {
             self.devices.fill(form);
         }
@@ -430,7 +434,7 @@ impl SettingsDialog {
             self.visited.insert(PAGE_DEVICES);
             self.devices.checks_changed(form);
             // ... or another one selected
-            self.devices.update_calibrate(form);
+            self.devices.update_buttons(form);
             return true;
         }
         self.pages().into_iter().any(|page| page.change(form, name))
@@ -488,6 +492,18 @@ impl SettingsDialog {
                     }
                 };
                 return self.open_device(d);
+            }
+            extended_ids::EXPERIMENTS => {
+                let Some(dialog) = (loader.load)(experiments::FORM) else {
+                    return Reply::Done;
+                };
+                let dialog = self.extended.experiments_dialog(dialog, self.devices.lends_ports);
+                return self.open(Pending::Experiments, dialog);
+            }
+            dev::LEND => {
+                self.visited.insert(PAGE_DEVICES);
+                self.devices.lend_clicked(form);
+                return Reply::Done;
             }
             n if display::is_color_button(n) => {
                 let Some(b) = form.find(n) else {
@@ -640,6 +656,20 @@ impl SettingsDialog {
             Pending::Callsign(row) => {
                 if ok {
                     self.general.closed(form, row, dialog);
+                }
+            }
+            Pending::Experiments => {
+                if ok {
+                    // (the dialog shows at once what they bring, and what goes with them)
+                    let c = self.extended.experiments_closed(dialog);
+                    if has(form, crate::device_page::LIST) {
+                        let on = c.experiment(Experiment::LendPorts);
+                        if !on {
+                            // (what goes is applied, also with a device page never shown)
+                            self.visited.insert(PAGE_DEVICES);
+                        }
+                        self.devices.offer_lending(form, on);
+                    }
                 }
             }
             Pending::Color(button) => {

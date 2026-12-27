@@ -80,6 +80,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn lends_ports(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn has_convers(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

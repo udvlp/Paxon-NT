@@ -91,6 +91,7 @@ impl Hub {
         }
         // (the revision the client goes on from is that of its own text)
         let theirs = config::revision(&text);
+        let before = now.clone();
         let mut beacons = Vec::new();
         let text = match &now {
             Some(now) => {
@@ -110,6 +111,9 @@ impl Hub {
                     self.tell_changed(settings, id);
                 }
                 self.take_over(&p);
+                if let Some(before) = before {
+                    give_back(&before, &text);
+                }
             }
             Ok(false) => {}
             Err(e) => log::error(format_args!("settings not written: {e}")),
@@ -125,6 +129,7 @@ impl Hub {
         let Ok(c) = Config::load_core_tolerant(path) else { return };
         let c = c.value;
         self.core.devices_written(by_port(&c.devices, self.device_numbers.as_deref()));
+        self.core.lent_written(lent(&c.devices, self.device_numbers.as_deref()));
         self.core.programs_written(c.programs);
         // the texts to stations in the language now set
         if let Some(l) = i18n::Language::from_code(&c.general.language) {
@@ -132,6 +137,43 @@ impl Hub {
         }
         // other computers reach it at the address now set
         self.network.set(listen_address(&c.general.listen), &self.spawn);
+    }
+
+    /// Tells the core which ports are lent, after the devices have got other ports.
+    pub(super) fn tell_lent(&self) {
+        let Some(p) = self.settings.path.as_deref() else { return };
+        if let Ok(c) = Config::load_core_tolerant(p) {
+            self.core.lent_written(lent(&c.value.devices, self.device_numbers.as_deref()));
+        }
+    }
+
+    /// The client `id` gives the port `port` ([`paxcore::LentPort::id`]) back: it is lent no
+    /// longer.
+    pub(super) fn return_port(&mut self, id: u64, port: &str) {
+        let Some(p) = self.settings.path.clone() else { return };
+        let Ok(c) = Config::load_core_tolerant(&p) else { return };
+        let mut c = c.value;
+        let node_id = |d: &config::Device| {
+            let spec = paxon_engine::specs::device_spec(&d.kind);
+            spec.map(|s| s.info().node_id()).unwrap_or_default()
+        };
+        let ids: Vec<String> = c.devices.iter().map(node_id).collect();
+        let device = paxcore::PortInfo::named(&ids, port).map(|i| &mut c.devices[i]);
+        let Some(d) = device.filter(|d| d.is_lent()) else { return };
+        d.lent = false;
+        let who = self.clients.all.get(&id).map(|c| c.name.clone()).unwrap_or_default();
+        let written = c.settings_toml().map_err(|e| e.to_string());
+        match written.and_then(|t| write_settings(&p, &t)).and_then(|_| read_settings(&p)) {
+            Ok(settings) => {
+                log::info(format_args!("port {port} given back by \"{who}\""));
+                self.settings.changed_by = Some(who);
+                self.settings.accepted = None;
+                // (no client has the number 0: all are told)
+                self.tell_changed(settings, 0);
+                self.take_over(&p);
+            }
+            Err(e) => log::error(format_args!("settings not written: {e}")),
+        }
     }
 
     /// The core has changed settings itself, `by` the sysop of the node or for a client (empty):
@@ -226,6 +268,36 @@ fn write_settings(path: &Path, text: &str) -> Result<bool, String> {
     // (written also unchanged: a file of before is split then)
     new.value.save_core(path).map_err(fail)?;
     Ok(changed)
+}
+
+/// The ports of the devices that are lent; `numbers` as for [`by_port`].
+fn lent(devices: &[config::Device], numbers: Option<&[Option<PortId>]>) -> Vec<PortId> {
+    let places = (0..devices.len()).filter(|&i| devices[i].is_lent());
+    let port = |i: usize| match numbers {
+        Some(n) => n.get(i).copied().flatten(),
+        None => Some(PortId(i as u32)),
+    };
+    places.filter_map(port).collect()
+}
+
+/// Gives the ports of other Paxons back whose devices are in the settings `before` and no longer
+/// in `after`. (With another access line a device is still the same one.)
+fn give_back(before: &str, after: &str) {
+    let borrowed = |text: &str| {
+        let c = Config::from_toml_tolerant(text).map(|l| l.value).unwrap_or_default();
+        let paxon = |d: config::Device| match d.kind {
+            DeviceKind::Paxon(p) => Some(p),
+            _ => None,
+        };
+        c.devices.into_iter().filter_map(paxon).collect::<Vec<_>>()
+    };
+    let (before, after) = (borrowed(before), borrowed(after));
+    if after.len() < before.len() {
+        let id = |p: &config::PaxonSettings| DeviceKind::Paxon(p.clone()).device_id();
+        for p in before.into_iter().filter(|p| !after.iter().any(|a| id(a) == id(p))) {
+            std::thread::spawn(move || crate::borrow::give_back(&p));
+        }
+    }
 }
 
 /// The devices of the settings with their ports; `numbers`: the port of each (None: its place).

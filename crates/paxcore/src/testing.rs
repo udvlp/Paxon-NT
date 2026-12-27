@@ -24,6 +24,7 @@ use crate::clock::Now;
 use crate::core::{Backlog, Core, Input};
 use crate::device::TestDevices;
 use crate::ext::Extensions;
+use crate::ids::PortId;
 use crate::worker::Worker;
 
 /// The clock never stands still between two steps: a timer that stays due cannot hold a test
@@ -240,6 +241,11 @@ impl TestCore {
     /// ended.
     pub fn send(&self, c: Command) -> bool {
         self.slot(|s| !s.stopped && s.tx.send(Input::Command(c)).is_ok())
+    }
+
+    /// The ports lent ([`CoreLink::lent_written`](crate::CoreLink::lent_written)).
+    pub fn lent(&self, ports: Vec<PortId>) {
+        self.slot(|s| s.tx.send(Input::Lent(ports)).is_ok());
     }
 
     /// Settles the net and returns the events of this core not yet taken. Received data counts

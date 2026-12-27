@@ -218,11 +218,12 @@ impl Core {
 
     /// Port `no` works: if the node has waited for it, its links go on.
     pub(super) fn node_port_there(&mut self, no: PortId) {
-        let Core { ports, node: Some(h), .. } = self else { return };
+        let Core { ports, node: Some(h), lending, .. } = self else { return };
         let Some(i) = h.awaited.ports.iter().position(|p| p.0 == no) else { return };
         let Some(p) = ports.iter_mut().find(|p| p.no == no) else { return };
         // another device in its place
         let same = p.info.as_ref().is_some_and(|i2| i2.node_id() == h.awaited.ports[i].1.node_id());
+        let same = same && !lending.has(no);
         let Some(f) = p.frame().filter(|_| same) else { return self.node_port_missing(no) };
         h.awaited.ports.remove(i);
         if let Some(calls) = h.node().compression(node::Port(no.0)) {

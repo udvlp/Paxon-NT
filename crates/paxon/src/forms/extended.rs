@@ -1,6 +1,6 @@
 //! The settings page of the extended settings.
 
-use super::dsl::{anchor, check, group, window};
+use super::dsl::{anchor, button, check, group, window};
 use i18n::Language;
 use i18n::form::extended as t;
 use widgets::widget::*;
@@ -16,6 +16,7 @@ pub mod id {
     pub const PGP_GROUP: &str = "pgp_group";
     pub const UPDATE_GROUP: &str = "update_group";
     pub const UPDATE_CHECK: &str = "update_check";
+    pub const EXPERIMENTS: &str = "experiments";
     pub const PGP_COLLECT_KEYS: &str = "pgp_collect_keys";
     pub const PGP_SIMPLE_OUTPUT: &str = "pgp_simple_output";
 }
@@ -69,6 +70,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .at(12, 18, 172, 49)
                 .anchors(anchor::LEFT_TOP_RIGHT)
                 .tab(0)]),
+        button(id::EXPERIMENTS, tr(t::EXPERIMENTS)).at(247, 112, 120, 23).tab(4),
     ])
     .finish(fonts)
 }

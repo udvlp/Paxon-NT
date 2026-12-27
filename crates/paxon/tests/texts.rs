@@ -46,6 +46,11 @@ fn all_forms(lang: Language, fonts: &Fonts) -> Vec<(String, Control)> {
     let stop = i18n::form::devices::CALIBRATE_STOP.text_in(lang);
     paxon::controls::set_caption(&mut calibrating, paxon::forms::devices::id::CALIBRATE, stop);
     out.push((format!("{} (calibrating)", settings::id::FORM), calibrating));
+    // and while the device selected is lent
+    let mut lent = paxon::settings_form::compose(lang, fonts);
+    let back = i18n::form::devices::TAKE_BACK.text_in(lang);
+    paxon::controls::set_caption(&mut lent, paxon::forms::devices::id::LEND, back);
+    out.push((format!("{} (lent)", settings::id::FORM), lent));
     out
 }
 

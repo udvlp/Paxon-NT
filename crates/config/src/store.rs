@@ -183,6 +183,8 @@ struct SettingsFile<'a> {
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     beacons: &'a [BeaconSettings],
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    experiments: &'a std::collections::BTreeMap<String, bool>,
     /// The devices without their saved connections.
     devices: Vec<DeviceSettings<'a>>,
     templates: &'a Templates,
@@ -195,6 +197,8 @@ struct DeviceSettings<'a> {
     kind: &'a DeviceKind,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     disabled: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    lent: bool,
 }
 
 /// The core's part of [`General`].
@@ -321,6 +325,8 @@ struct WholeFile<'a> {
     beacons: &'a [BeaconSettings],
     sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
     notifications: &'a std::collections::BTreeMap<SoundEvent, bool>,
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    experiments: &'a std::collections::BTreeMap<String, bool>,
     devices: &'a [Device],
     windows: &'a Windows,
     history: &'a History,
@@ -344,6 +350,7 @@ pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
         beacons: &c.beacons,
         sounds: &c.sounds,
         notifications: &c.notifications,
+        experiments: &c.experiments,
         devices: &c.devices,
         windows: &c.run.windows,
         history: &c.run.history,
@@ -406,10 +413,11 @@ impl Config {
             texts: &self.texts,
             remote_commands: &self.remote_commands,
             beacons: &self.beacons,
+            experiments: &self.experiments,
             devices: self
                 .devices
                 .iter()
-                .map(|d| DeviceSettings { kind: &d.kind, disabled: d.disabled })
+                .map(|d| DeviceSettings { kind: &d.kind, disabled: d.disabled, lent: d.lent })
                 .collect(),
             templates: &self.templates,
         };
@@ -710,6 +718,7 @@ mod tests {
         c.devices.push(Device::new(DeviceKind::Flexnet(Default::default())));
         c.general.update_check = Some(true);
         c.run.state.update_offered = "4.0.5000".into();
+        c.set_experiment(Experiment::LendPorts, true);
         let whole: Table = toml::from_str(&c.to_toml().unwrap()).unwrap();
         let table = |t: String| toml::from_str::<Table>(&t).unwrap();
         let settings = table(c.settings_toml().unwrap());
@@ -767,6 +776,35 @@ mod tests {
             assert_eq!(c.devices[1].saved_connections[0].handle, 6);
             assert!(c.devices[2].saved_connections.is_empty());
         }
+    }
+
+    /// The experiments are the core's; one of a newer program stays. What belongs to one that is
+    /// off is not taken from the file.
+    #[test]
+    fn experiments_are_the_cores() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(FILE_NAME);
+        assert!(!Config::default().settings_toml().unwrap().contains("experiments"));
+        let lent = "[[devices]]\ntype = \"kiss\"\nport = \"COM3\"\nlent = true\n";
+        let paxon = "[[devices]]\ntype = \"paxon\"\nport = \"KISS:COM4:0\"\n";
+        let on = |lend: &str| format!("[experiments]\ntime_travel = true\n{lend}{paxon}{lent}");
+        fs::write(&path, on("lend_ports = true\n")).unwrap();
+        let l = Config::load_core_tolerant(&path).unwrap();
+        let mut c = l.value;
+        assert!(l.warnings.is_empty() && c.experiment(Experiment::LendPorts));
+        assert!(c.devices.len() == 2 && c.devices[1].lent);
+        assert_eq!(Config::from_toml(&c.settings_toml().unwrap()).unwrap(), c);
+        assert!(!c.client_toml().unwrap().contains("experiments"));
+        c.set_experiment(Experiment::LendPorts, false);
+        let text = c.settings_toml().unwrap();
+        assert!(text.contains("time_travel = true") && !text.contains("lend_ports"), "{text}");
+
+        fs::write(&path, on("")).unwrap();
+        let l = Config::load_core_tolerant(&path).unwrap();
+        let sections: Vec<&str> = l.warnings.iter().map(|w| w.section.as_str()).collect();
+        assert_eq!(sections, ["devices[1]", "devices[2].lent"]);
+        assert!(l.value.devices.len() == 1 && !l.value.devices[0].lent);
+        assert_eq!(Config::load_core(&path).unwrap(), l.value);
     }
 
     #[test]
@@ -1008,6 +1046,7 @@ mod tests {
             DeviceKind::Soundmodem(Default::default()),
             DeviceKind::Axudp(Default::default()),
             DeviceKind::AxudpUsers(Default::default()),
+            DeviceKind::Paxon(Default::default()),
             DeviceKind::Axip(Default::default()),
             DeviceKind::Ipkiss(Default::default()),
             DeviceKind::HostmodeSerial(Default::default()),
@@ -1025,7 +1064,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
         let devices = kinds.into_iter().map(Device::new).collect();
-        let c = Config { devices, ..Config::default() };
+        let mut c = Config { devices, ..Config::default() };
+        c.set_experiment(Experiment::LendPorts, true);
         c.save(&path).unwrap();
         assert_eq!(Config::load(&path).unwrap(), c);
     }

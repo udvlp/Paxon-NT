@@ -72,7 +72,10 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option
     let node_state = Some(node_state_path(config_path));
     let settings_file = Some(config_path.to_path_buf());
     let beacons = config.beacons.clone();
-    Ok((CoreParts { settings, db, ext, journals, beacons, node_state, settings_file }, failed))
+    let borrow = None;
+    let parts =
+        CoreParts { settings, db, ext, journals, beacons, node_state, settings_file, borrow };
+    Ok((parts, failed))
 }
 
 /// Whether the station database is to be checked at the start: asked for, or the settings
@@ -101,6 +104,12 @@ pub fn add_ports(core: &dyn CoreLink, config: &mut Config) {
         let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
         core.send(Command::AddPort { port, device: d.kind.clone(), saved });
     }
+}
+
+/// The ports of the settings lent to another Paxon, numbered as [`add_ports`] does.
+pub fn lent_ports(config: &Config) -> Vec<PortId> {
+    let devices = config.devices.iter().enumerate().filter(|(_, d)| d.is_lent());
+    devices.map(|(no, _)| PortId(no as u32)).collect()
 }
 
 /// The links the core kept at its end ([`Event::LinksSaved`] among `events`) into the

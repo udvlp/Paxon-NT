@@ -53,7 +53,7 @@ L’accueil doit rester court ; il est émis à chaque connexion.
 | Réglage | Signification |
 |---|---|
 | **SSID de**, **à** | SSID du nœud, 0 à 15 |
-| **Déconnecter après** | minutes sans trafic avant la déconnexion d’un utilisateur, 30 par défaut, 0 = jamais |
+| **Déconnecter après** | minutes sans trafic avant la déconnexion d’un utilisateur, 0 = jamais par défaut |
 | **Connexions par station** | connexions simultanées d’une station, 16 par défaut, 0 = illimité |
 | **Mot de passe sysop** | au moins 20 caractères, voir [Sysop](page:paxnet-sysop#password) |
 

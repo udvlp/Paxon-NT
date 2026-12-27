@@ -169,6 +169,12 @@ impl CoreChoice {
         RemoteLink::start(self.target()?, wake)
     }
 
+    /// Connects to it as a core that borrows a port of it ([`paxcore::knows::BORROWER`]); the
+    /// link ends when the connection breaks.
+    pub fn connect_borrower(&self, wake: Waker) -> Result<RemoteLink, ConnectError> {
+        RemoteLink::start(Target::Borrower(Box::new(self.target()?)), wake)
+    }
+
     /// Tries the core on the other computer as [`CoreChoice::connect`] reaches it and leaves
     /// again at once: what it told of itself, or why it could not be reached.
     pub fn try_core(&self) -> Result<Tried, ConnectError> {

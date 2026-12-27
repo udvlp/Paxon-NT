@@ -72,6 +72,14 @@ In **Connetti** e **Invia**, `F1` sceglie un canale come nella finestra principa
 
 Le lettere sottolineate sono tasti di scelta: `Alt` e `F` apre il menu **File**. Su macOS non esistono.
 
+## Esperimenti {#experiments}
+
+**Strumenti › Impostazioni › Avanzate › Esperimenti** attiva funzioni ancora in prova. Possono cambiare o essere rimosse. Un esperimento vale
+per il core e quindi per tutte le sue finestre.
+
+La finestra di dialogo indica che cosa fa ogni esperimento. Quando uno viene disattivato, **Applica** rimuove anche ciò che è stato configurato
+con esso.
+
 ## Cartelle e file {#files}
 
 Impostazioni e dati si trovano in una cartella:
@@ -84,7 +92,7 @@ Impostazioni e dati si trovano in una cartella:
 
 | File o cartella | Contenuto |
 |---|---|
-| `paxon.toml` | nominativi, dispositivi, canali, testi, cartelle |
+| `paxon.toml` | nominativi, dispositivi, canali, testi, cartelle, esperimenti |
 | `client.toml` | aspetto, suoni, notifiche, schermata iniziale, ricerca di nuove versioni |
 | `state.toml`, `client.state.toml` | connessioni salvate, posizioni delle finestre, ultime voci usate |
 | `paxon.toml.bak` | impostazioni prima di una conversione o di un’importazione |

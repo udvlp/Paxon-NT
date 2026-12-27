@@ -71,6 +71,7 @@ fn has_a_table(kind: &DeviceKind) -> bool {
         | DeviceKind::Srp(_)
         | DeviceKind::Direwolf(_)
         | DeviceKind::Agwpe(_)
+        | DeviceKind::Paxon(_)
         | DeviceKind::Soundmodem(_)
         | DeviceKind::Aatis(_)
         | DeviceKind::Pr430(_) => true,
@@ -93,12 +94,13 @@ fn the_tables_have_every_key() {
             DeviceKind::Srp(Default::default()),
             DeviceKind::Direwolf(Default::default()),
             DeviceKind::Agwpe(Default::default()),
+            DeviceKind::Paxon(Default::default()),
             DeviceKind::Soundmodem(Default::default()),
             DeviceKind::Pr430(Default::default()),
         ];
         for kind in kinds {
             assert!(has_a_table(&kind));
-            let d = Device { kind, disabled: false, saved_connections: vec![] };
+            let d = Device::new(kind);
             let written = toml::Table::try_from(&d).unwrap();
             let name = written["type"].as_str().unwrap();
             let named = tables.get(name).unwrap_or_else(|| panic!("{g}: no table for {name}"));
@@ -114,7 +116,7 @@ fn the_tables_have_every_key() {
             let text = format!("[[devices]]\ntype = \"{name}\"\n{lines}");
             assert_eq!(config::unknown_keys(&text).unwrap(), Vec::<String>::new(), "{g}: {name}");
         }
-        assert_eq!(tables.len(), 13, "{g}");
+        assert_eq!(tables.len(), 14, "{g}");
     }
 }
 

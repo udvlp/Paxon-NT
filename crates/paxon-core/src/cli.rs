@@ -672,7 +672,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     })?;
     // what clients put here to send it is done (the core held the lock: no other uses it)
     crate::files::clear_uploads(&path);
-    let (parts, mut report) = host::prepare(&config, &path)?;
+    let (mut parts, mut report) = host::prepare(&config, &path)?;
     // (worded now: `prepare` has set the core's language)
     if let Some((listen, error)) = &missed {
         let text = i18n::tr!(i18n::main::CORE_LISTEN_FAILED, listen, error);
@@ -732,7 +732,9 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     if args.with_clients {
         let settings = path.clone();
         let keep = Arc::new(move || {
-            let kept = |c: Config| c.general.core_keep_running || c.runs_paxnet();
+            // (a port lent to another Paxon is used without a window here)
+            let lends = |c: &Config| c.devices.iter().any(|d| !d.disabled && d.is_lent());
+            let kept = |c: Config| c.general.core_keep_running || c.runs_paxnet() || lends(&c);
             Config::load_core(&settings).is_ok_and(kept)
         });
         let mut alone = Alone::new(keep);
@@ -749,8 +751,12 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
             server.lock().unwrap_or_else(|e| e.into_inner()).settings_changed(by, change);
         })
     };
+    parts.borrow = Some(Arc::new(|p, info| {
+        Box::new(crate::borrow::BorrowedPort::new(p.clone(), info)) as Box<dyn paxcore::Port>
+    }));
     let core = core_link::in_process(parts, server.attended(), changes, server.waker());
     check::log_settings(save.as_deref(), &config);
+    core.lent_written(host::lent_ports(&config));
     host::add_ports(&*core, &mut config);
     core.programs_written(config.programs.clone());
     log::notice(format_args!(

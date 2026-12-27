@@ -145,11 +145,13 @@ mod tests {
             crate::Device {
                 kind: crate::DeviceKind::Node(Default::default()),
                 disabled: true,
+                lent: false,
                 saved_connections: vec![Default::default()],
             },
             crate::Device {
                 kind: crate::DeviceKind::Soundmodem(Default::default()),
                 disabled: false,
+                lent: true,
                 saved_connections: vec![],
             },
         ];

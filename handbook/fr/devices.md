@@ -5,7 +5,7 @@ choix du type est traité sous [Choix du périphérique](page:choose-device).
 
 ## Ajouter des périphériques {#add}
 
-1. Choisissez **Outils › Paramètres › Périphériques** et cliquez sur **Ajouter**.
+1. Choisissez **Outils › Paramètres › Périphériques** et cliquez sur **Ajouter** (plus vert sous la liste).
 2. Choisissez le type de périphérique.
 3. Réglez les propriétés et validez avec **OK**.
 4. Cliquez sur **Appliquer**. C’est seulement alors que Paxon ouvre le périphérique ; le résultat figure dans la colonne **État**.
@@ -79,4 +79,4 @@ test](page:soundmodem#test-signals) est au choix.
 
 ## Supprimer des périphériques {#remove}
 
-**Supprimer** efface le périphérique sélectionné. Les connexions qui passent par lui se terminent avec **Appliquer**.
+**Supprimer** (croix rouge) efface le périphérique sélectionné. Les connexions qui passent par lui se terminent avec **Appliquer**.

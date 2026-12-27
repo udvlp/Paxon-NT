@@ -70,7 +70,8 @@ impl Core {
     /// The frame ports the node could work on, also those it does not.
     pub(super) fn numbered(&self) -> Vec<Numbered> {
         let port = |p: &super::PortEntry| {
-            let info = p.info.clone().filter(|_| matches!(p.layer, Layer::Frame(_)))?;
+            let ours = matches!(p.layer, Layer::Frame(_)) && !self.is_lent(p.no);
+            let info = p.info.clone().filter(|_| ours)?;
             Some(Numbered { port: p.no, number: self.device_number(p.no), info })
         };
         let mut all: Vec<Numbered> = self.ports.iter().filter_map(port).collect();

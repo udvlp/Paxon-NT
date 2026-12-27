@@ -197,6 +197,26 @@ pub fn check(c: &Config) -> Vec<String> {
             found.push(format!("devices[{}].host: empty", i + 1));
         }
     }
+    for (i, d) in c.devices.iter().enumerate().filter(|(_, d)| !d.disabled) {
+        let DeviceKind::Paxon(p) = &d.kind else { continue };
+        match crate::specs::borrowed_access(p) {
+            None => {
+                let at = format!("devices[{}].access", i + 1);
+                found.push(format!("{at}: no access line of another Paxon"));
+            }
+            Some(a) if a.relay.is_none() && a.address.is_none() => {
+                let at = format!("devices[{}].address", i + 1);
+                found.push(format!("{at}: empty, and the access line names no relay"));
+            }
+            Some(_) => {}
+        }
+        if p.port.trim().is_empty() {
+            found.push(format!("devices[{}].port: empty", i + 1));
+        }
+    }
+    for i in (0..c.devices.len()).filter(|&i| c.devices[i].lent && !c.devices[i].is_lent()) {
+        found.push(format!("devices[{}].lent: this kind of device cannot be lent", i + 1));
+    }
     let mut accesses = Vec::new();
     for (i, d) in c.devices.iter().enumerate().filter(|(_, d)| !d.disabled) {
         let DeviceKind::AxudpUsers(a) = &d.kind else { continue };
@@ -432,6 +452,45 @@ mod tests {
         let (c, found) = checked(&format!("{GOOD}\n{}{}", access(10093), access(10093)));
         let second = format!("devices[{}].local_port: a second user access", c.devices.len());
         assert!(found[0].starts_with(&second), "{found:?}");
+    }
+
+    #[test]
+    fn ports_lent_and_borrowed() {
+        let access =
+            "paxon://connect?name=a&key=abcdeabcdeabcdeabcdeabcde&address=ws%3A%2F%2Fa%3A1%2F";
+        let good = format!("{GOOD}\n[experiments]\nlend_ports = true\n");
+        let borrowed = |access: &str, port: &str| {
+            format!(
+                "{good}\n[[devices]]\ntype = \"paxon\"\naccess = \"{access}\"\nport = \"{port}\"\n"
+            )
+        };
+        let (c, found) = checked(&borrowed(access, "KISS:COM3:0"));
+        assert_eq!(found, Vec::<String>::new());
+        assert_eq!(ports(&c).last().unwrap().name, "PAXON:a:1/KISS:COM3:0");
+        let (_, found) = checked(&borrowed("x", ""));
+        assert_eq!(found.len(), 2, "{found:?}");
+        // (a line made without a relay)
+        let (line, _) = access.split_once("&address").unwrap();
+        let (_, found) = checked(&borrowed(line, "KISS:COM3:0"));
+        assert!(found[0].contains("address: empty") && found.len() == 1, "{found:?}");
+        let with = format!("{line}\"\naddress = \"Shack:7041");
+        let (c, found) = checked(&borrowed(&with, "KISS:COM3:0"));
+        assert_eq!(found, Vec::<String>::new());
+        assert_eq!(ports(&c).last().unwrap().name, "PAXON:shack:7041/KISS:COM3:0");
+        let lent =
+            |kind: &str| {
+                checked(&good.replace(
+                    &format!("type = \"{kind}\""),
+                    &format!("type = \"{kind}\"\nlent = true"),
+                ))
+                .1
+            };
+        assert_eq!(lent("kiss"), Vec::<String>::new());
+        assert_eq!(lent("flexnet").len(), 1);
+        // without the experiment there is neither
+        let (c, found) = checked(&borrowed(access, "KISS:COM3:0").replace(&good, GOOD));
+        assert!(found.len() == 1 && found[0].ends_with("lend_ports = true in [experiments]"));
+        assert!(!c.devices.iter().any(|d| matches!(d.kind, DeviceKind::Paxon(_))));
     }
 
     #[test]

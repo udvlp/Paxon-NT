@@ -313,7 +313,8 @@ fn files_in(folder: &Path, deep: bool) -> Vec<(String, PathBuf)> {
     found
 }
 
-/// The settings with the passwords of the devices empty; as they were if they have none.
+/// The settings with the passwords of the devices empty, and the access lines to other cores,
+/// which hold keys; as they were if they have none.
 fn without_passwords(settings: &[u8]) -> Result<Vec<u8>, String> {
     /// Every password in `v` (all of them, not only the first).
     fn clear(v: &mut toml::Value) -> bool {
@@ -322,7 +323,7 @@ fn without_passwords(settings: &[u8]) -> Result<Vec<u8>, String> {
             toml::Value::Table(t) => {
                 for (key, v) in t.iter_mut() {
                     match v {
-                        toml::Value::String(s) if key.contains("password") => {
+                        toml::Value::String(s) if key.contains("password") || key == "access" => {
                             any |= !s.is_empty();
                             s.clear();
                         }
@@ -709,12 +710,16 @@ fn core_settings(bytes: &[u8], path: &Path, without: bool) -> Vec<u8> {
     let now = now.as_ref().and_then(list).unwrap_or_default();
     let mut devices = list(&table).unwrap_or_default();
     for d in devices.iter_mut().filter_map(|d| d.as_table_mut()) {
-        let known = now
+        let same = |n: &&toml::Table, keys: &[&str]| keys.iter().all(|k| n.get(*k) == d.get(*k));
+        let known: Vec<&toml::Table> = now
             .iter()
             .filter_map(|n| n.as_table())
-            .find(|n| ["type", "host", "port", "user"].iter().all(|k| n.get(*k) == d.get(*k)));
-        // (the sysop's is that of PaxNet)
-        for name in ["password", "sysop_password"] {
+            .filter(|n| same(n, &["type", "host", "port", "user"]))
+            .collect();
+        // (ports of two other cores may have the same name there)
+        let known = known.iter().copied().find(|n| same(n, &["name"])).or(known.first().copied());
+        // (the sysop's is that of PaxNet, the access line that of the port of another core)
+        for name in ["password", "sysop_password", "access"] {
             let password = known.and_then(|n| n.get(name)).filter(|p| p.as_str() != Some(""));
             if let Some(p) = password
                 && d.get(name).is_some_and(|p| p.as_str() == Some(""))
@@ -819,14 +824,23 @@ mod tests {
             sysop_password: format!("{password}-SYSOP"),
             ..Default::default()
         };
-        let c = Config {
+        let paxon = |name: &str| config::PaxonSettings {
+            name: name.into(),
+            access: format!("paxon://connect?name=a&key={password}-{name}"),
+            port: "KISS:COM1:0".into(),
+            ..Default::default()
+        };
+        let mut c = Config {
             my_calls: vec![config::MyCall { call: call.into(), ssids: vec![0] }],
             devices: vec![
+                config::Device::new(config::DeviceKind::Paxon(paxon("Hill"))),
+                config::Device::new(config::DeviceKind::Paxon(paxon("Shack"))),
                 config::Device::new(config::DeviceKind::Agwpe(agwpe)),
                 config::Device::new(config::DeviceKind::Node(node)),
             ],
             ..Default::default()
         };
+        c.set_experiment(config::Experiment::LendPorts, true);
         c.save(&path).unwrap();
         path
     }
@@ -907,7 +921,7 @@ mod tests {
         let b = Backup::read(&zip).unwrap();
         assert!(!b.locked() && b.manifest.secrets == Secrets::None);
         let s = b.summary();
-        assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 2, Some(1)));
+        assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 4, Some(1)));
         assert_eq!((s.settings, s.journals, s.keys), (true, 0, false));
 
         let zip = make(&settings, true, Some("Passwort äöü")).unwrap();
@@ -971,6 +985,9 @@ mod tests {
         assert!(read("paxon.toml").contains("DL1ABC"));
         assert!(read("paxon.toml").contains("password = \"GEHEIM-NEU\""));
         assert!(read("paxon.toml").contains("sysop_password = \"GEHEIM-NEU-SYSOP\""));
+        for name in ["Hill", "Shack"] {
+            assert!(read("paxon.toml").contains(&format!("&key=GEHEIM-NEU-{name}\"")));
+        }
         assert!(read("Database/Stations.json").contains("GEHEIM-NEU-DB"));
         assert!(!now.path().join("Text Buffers/Journal02.pxj").exists());
         assert_eq!(read("paxon-relay.key"), "GEHEIM-RELAY\n");

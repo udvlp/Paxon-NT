@@ -11,7 +11,9 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use paxcore::{ChannelNo, Command, CoreLink, Event, PortId, RequestId, Subscription};
+use paxcore::{
+    ChannelNo, Command, CoreLink, Event, LoanCommand, LoanEvent, PortId, RequestId, Subscription,
+};
 use paxon_base::log;
 use paxon_link::clients::{Keys, LOCAL, same_name};
 use paxon_link::transport::Transport;
@@ -260,6 +262,8 @@ pub(super) struct Hub {
     /// The channels of the connections the commands of the command line have set up, and which
     /// one: they end with it.
     tool_channels: HashMap<ChannelNo, u64>,
+    /// The loans of the lent ports, and the client that has each.
+    loans: HashMap<u32, u64>,
     /// Since when the core has had no client, and how long it waits then.
     empty: Option<(Instant, Option<Duration>)>,
     /// Whether the core comes back: its clients connect again.
@@ -336,6 +340,7 @@ impl Hub {
             run: new_run(),
             reserved: HashMap::new(),
             tool_channels: HashMap::new(),
+            loans: HashMap::new(),
             empty,
             restart: false,
             keep_once: false,
@@ -467,6 +472,17 @@ impl Hub {
             ended |= matches!(e, Event::Stopped { .. });
             self.log_port(&e);
             self.note_tool_channel(&e);
+            if let Event::Loan { loan, what } = &e {
+                let id = self.loans.get(loan).copied();
+                if matches!(what, LoanEvent::Ended { .. }) {
+                    self.loans.remove(loan);
+                }
+                if let Some(id) = id {
+                    self.clients.tell_one(e, id);
+                }
+                continue;
+            }
+            self.note_loan(&e);
             if let Some(p) = &mut self.push {
                 let here = |key: &str| self.clients.all.values().any(|c| same_name(&c.key, key));
                 p.take(&e, here, Instant::now());
@@ -491,6 +507,20 @@ impl Hub {
         }
     }
 
+    /// Keeps who has a loan; one whose client has gone meanwhile ends.
+    fn note_loan(&mut self, e: &Event) {
+        if let Event::PortBorrowed { request, loan: Some(loan), .. } = e {
+            match self.clients.asked.get(request) {
+                Some((id, _)) => {
+                    self.loans.insert(*loan, *id);
+                }
+                None => {
+                    self.core.send(Command::Loan { loan: *loan, what: LoanCommand::End });
+                }
+            }
+        }
+    }
+
     /// A command of the command line comes: it asks and goes, which nobody else is told.
     fn tool_joined(&mut self, id: u64, client: Client) {
         let session = Event::Session { run: self.run };
@@ -502,7 +532,7 @@ impl Hub {
     }
 
     fn joined(&mut self, id: u64, client: Client) {
-        if client.tool {
+        if client.tool && !client.borrower {
             return self.tool_joined(id, client);
         }
         log::info(format_args!("client \"{}\" connected", client.name));
@@ -512,6 +542,9 @@ impl Hub {
             && let Err(e) = paxon_link::clients::seen(p, &client.key)
         {
             log::error(format_args!("{}: {e}", p.display()));
+        }
+        if client.borrower {
+            return self.tool_joined(id, client);
         }
         let session = Event::Session { run: self.run };
         let _ = client.out.try_send(ToClient::Event { seq: 0, event: session });
@@ -528,13 +561,16 @@ impl Hub {
 
     fn left(&mut self, id: u64) {
         if let Some(c) = self.clients.all.remove(&id) {
-            if !c.tool {
+            if !c.tool || c.borrower {
                 log::info(format_args!("client \"{}\" disconnected", c.name));
             }
             c.closer.shutdown(Shutdown::Both);
         }
         for (channel, _) in self.tool_channels.extract_if(|_, by| *by == id) {
             self.core.send(Command::Disconnect { channel });
+        }
+        for (loan, _) in self.loans.extract_if(|_, by| *by == id) {
+            self.core.send(Command::Loan { loan, what: LoanCommand::End });
         }
         self.clients.asked.retain(|_, (client, _)| *client != id);
         for channel in self.reserved.remove(&id).unwrap_or_default() {
@@ -568,7 +604,7 @@ impl Hub {
             Command::Subscribe { .. } | Command::Resume { .. } | Command::SetPush { .. }
         ) && let Some(c) = self.clients.all.get_mut(&id)
         {
-            c.live = true;
+            c.live = !c.borrower;
         }
         match command {
             Command::SetPush { push: target } => {
@@ -600,6 +636,25 @@ impl Hub {
             Command::PutCoreSettings { settings, base } => {
                 self.put_core_settings(id, settings, base);
             }
+            Command::OtherPorts { request, access } => {
+                let tx = self.tx.clone();
+                thread::spawn(move || {
+                    let (ports, error) = match crate::borrow::lent_ports(&access) {
+                        Ok(ports) => (ports, String::new()),
+                        Err(e) => (Vec::new(), e),
+                    };
+                    let event = Event::OtherPorts { request, ports, error };
+                    let _ = tx.send(Msg::Answer { id, event });
+                });
+            }
+            Command::ReturnPort { port } => self.return_port(id, &port),
+            // (a loan is of the client that has it)
+            Command::Loan { loan, .. } if self.loans.get(&loan) != Some(&id) => {}
+            Command::BorrowPort { request, port, .. } => {
+                let Some(c) = self.clients.all.get(&id) else { return Flow::Continue(()) };
+                let by = if c.key == LOCAL { c.computer.clone() } else { c.key.clone() };
+                return self.pass_to_core(id, Command::BorrowPort { request, port, by });
+            }
             command => return self.pass_to_core(id, command),
         }
         Flow::Continue(())
@@ -626,7 +681,8 @@ impl Hub {
             *relay = self.relay.as_ref().map(|f| f());
             *reach = Some(self.network.reach());
             for l in listed {
-                l.connected = clients.values().any(|c| !c.tool && same_name(&c.key, &l.name));
+                let window = |c: &Client| !c.tool || c.borrower;
+                l.connected = clients.values().any(|c| window(c) && same_name(&c.key, &l.name));
             }
         }
         if let (
@@ -671,7 +727,10 @@ impl Hub {
     /// reserved.
     fn note(&mut self, id: u64, command: &Command) {
         match command {
-            Command::DeviceNumbers { numbers } => self.device_numbers = Some(numbers.clone()),
+            Command::DeviceNumbers { numbers } => {
+                self.device_numbers = Some(numbers.clone());
+                self.tell_lent();
+            }
             // (what the core runs with from now on; the file is written on `PutCoreSettings`)
             Command::Settings { settings: s } => log::info(format_args!(
                 "settings of \"{}\" taken: {} channels, {} lines",

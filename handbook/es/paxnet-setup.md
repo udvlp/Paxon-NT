@@ -53,7 +53,7 @@ El saludo debe ser breve; se transmite en cada conexión.
 | Ajuste | Significado |
 |---|---|
 | **SSID de**, **a** | SSID del nodo, de 0 a 15 |
-| **Desconectar tras** | minutos sin tráfico hasta desconectar a un usuario, por defecto 30, 0 = nunca |
+| **Desconectar tras** | minutos sin tráfico hasta desconectar a un usuario, por defecto 0 = nunca |
 | **Conexiones por estación** | conexiones simultáneas de una estación, por defecto 16, 0 = sin límite |
 | **Contraseña de sysop** | al menos 20 caracteres, véase [Sysop](page:paxnet-sysop#password) |
 

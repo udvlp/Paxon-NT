@@ -78,6 +78,7 @@ impl Ports {
             unknown: DeviceClass::unknown_to(core),
             numbers_ports: core.numbers_ports(),
             names_devices: core.names_devices(),
+            lends_ports: core.lends_ports(),
             test_signals: core.sends_test_signals(),
             calibrations: self.calibrations.clone(),
         }

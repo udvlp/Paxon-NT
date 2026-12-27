@@ -72,6 +72,14 @@ correspond à la touche `Ctrl`.
 
 Les lettres soulignées sont des touches d’accès : `Alt` et `F` ouvre le menu **Fichier**. Elles n’existent pas sous macOS.
 
+## Expériences {#experiments}
+
+**Outils › Paramètres › Avancé › Expériences** active des fonctions encore à l’essai. Elles peuvent changer ou être supprimées. Une
+expérience vaut pour le core et donc pour toutes ses fenêtres.
+
+Le dialogue indique l’effet de chaque expérience. Quand l’une d’elles est désactivée, **Appliquer** supprime aussi ce qui a été configuré avec
+elle.
+
 ## Dossiers et fichiers {#files}
 
 Les paramètres et les données se trouvent dans un même dossier :
@@ -84,7 +92,7 @@ Les paramètres et les données se trouvent dans un même dossier :
 
 | Fichier ou dossier | Contenu |
 |---|---|
-| `paxon.toml` | indicatifs, périphériques, canaux, textes, dossiers |
+| `paxon.toml` | indicatifs, périphériques, canaux, textes, dossiers, expériences |
 | `client.toml` | affichage, sons, notifications, écran de démarrage, recherche de nouvelles versions |
 | `state.toml`, `client.state.toml` | connexions enregistrées, positions des fenêtres, dernières entrées utilisées |
 | `paxon.toml.bak` | paramètres d’avant une conversion ou une importation |

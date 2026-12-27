@@ -32,11 +32,16 @@ pub struct Devices {
     /// The settings file, next to which the user access over AXUDP keeps its stations; None: it
     /// does not.
     settings: Option<PathBuf>,
+    /// None: ports of other Paxons cannot be opened.
+    borrow: Option<Borrow>,
 }
 
+/// Makes the port of another Paxon that lends it (`paxon-core`, which has the connection to it).
+pub type Borrow = Arc<dyn Fn(&config::PaxonSettings, PortInfo) -> Box<dyn Port> + Send + Sync>;
+
 impl Devices {
-    pub fn new(settings: Option<PathBuf>) -> Devices {
-        Devices { settings }
+    pub fn new(settings: Option<PathBuf>, borrow: Option<Borrow>) -> Devices {
+        Devices { settings, borrow }
     }
 }
 
@@ -49,7 +54,10 @@ impl DeviceFactory for Devices {
             }
             let params =
                 specs::ax25_params(device).unwrap_or_else(|| ax25::Params::parse(spec.ax25_text()));
-            let transport = Box::new(DevicePort::new(spec));
+            let transport: Box<dyn Port> = match (device, &self.borrow) {
+                (DeviceKind::Paxon(p), Some(borrow)) => borrow(p, spec.info()),
+                _ => Box::new(DevicePort::new(spec)),
+            };
             Some(BuiltDevice::Frame { transport, params })
         } else {
             let spec = specs::link_spec(device)?;
@@ -258,7 +266,7 @@ impl Port for DevicePort {
                 Route::Ended => false,
             }
         });
-        let mut device = self.spec.start(events);
+        let mut device = self.spec.start(events).ok_or(PortError::Closed)?;
         let deadline = Instant::now() + OPEN_WAIT;
         loop {
             let wait = deadline.saturating_duration_since(Instant::now());
@@ -533,7 +541,7 @@ mod tests {
         });
         // the core, once the port is ready with `wanted` after it
         let start = |wanted: &str| {
-            let factory = Arc::new(Devices::new(Some(settings.clone())));
+            let factory = Arc::new(Devices::new(Some(settings.clone()), None));
             let ext = Arc::new(NoExtensions);
             let core = CoreHandle::spawn(Settings::default(), ext, factory, None, None);
             let (port, saved) = (PortId(0), Vec::new());

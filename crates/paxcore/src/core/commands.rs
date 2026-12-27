@@ -47,8 +47,8 @@ impl Core {
 
     /// Runs a command, or holds it until the port it needs is open. Commands behind a held
     /// one wait too: they may build on it (text for the connection a held connect sets up).
-    /// The end of the program does not wait, nor do the journals, the snapshot and the
-    /// subscriptions.
+    /// The end of the program does not wait, nor do the journals, the snapshot, the
+    /// subscriptions and the ports lent.
     pub(super) fn command(&mut self, c: Command) {
         if from_operator(&c) {
             self.ext.operator_input();
@@ -61,6 +61,9 @@ impl Core {
                 | Command::ClearJournal { .. }
                 | Command::Snapshot { .. }
                 | Command::Subscribe { .. }
+                | Command::LentPorts { .. }
+                | Command::BorrowPort { .. }
+                | Command::Loan { .. }
         ) {
         } else if !self.held.is_empty() || self.needs_opening(&c) {
             self.held.push_back(c);
@@ -246,6 +249,9 @@ impl Core {
                 let (kiss, agwpe) = self.program_states();
                 self.events.push(Event::ProgramServers { request, kiss, agwpe });
             }
+            Command::LentPorts { request } => self.lent_ports(request),
+            Command::BorrowPort { request, port, by } => self.borrow_port(request, &port, by),
+            Command::Loan { loan, what } => self.loan_command(loan, what),
             Command::NodeDisconnect { link } => self.node_disconnect(link),
             Command::NodeReconnect { port, call } => self.node_reconnect(port, &call),
             Command::SendTextKey { channel, key } => {
@@ -405,7 +411,9 @@ impl Core {
             | Command::ListFolder { .. }
             | Command::Download { .. }
             | Command::KeepRunning { .. }
-            | Command::SetPush { .. } => {}
+            | Command::SetPush { .. }
+            | Command::OtherPorts { .. }
+            | Command::ReturnPort { .. } => {}
             Command::Subscribe { channels, monitor } => {
                 self.subscription = Subscription { channels, monitor };
             }

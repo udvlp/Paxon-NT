@@ -9,9 +9,10 @@ use paxcore::RadioId;
 use paxcore::{
     Beacon, BeaconInfo, BeaconState, BinaryProtocol, ChannelInfo, ChannelSnapshot, Charset,
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, ExtensionSettings,
-    Hardware, IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LineMark, LinkFlags,
-    LinkPhase, LinkStats, LinkStatus, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort,
-    RadioPorts, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, Snapshot,
+    Hardware, HeardFrame, IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LentPort,
+    LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd, LoanEvent,
+    LoanRefusal, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts, RawFrame,
+    RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, Snapshot,
     SoundEvent, Station, StationType, TestSignal, TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
@@ -123,9 +124,14 @@ fn command_kind(c: &Command) -> usize {
         Command::SendBeacon { .. } => 59,
         Command::DeleteBeacon { id: _ } => 60,
         Command::ProgramServers { .. } => 61,
+        Command::LentPorts { .. } => 62,
+        Command::OtherPorts { .. } => 63,
+        Command::BorrowPort { .. } => 64,
+        Command::Loan { .. } => 65,
+        Command::ReturnPort { .. } => 66,
     }
 }
-const COMMANDS: usize = 62;
+const COMMANDS: usize = 67;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -184,9 +190,13 @@ fn event_kind(e: &Event) -> usize {
         Event::SerialPorts { .. } => 51,
         Event::Beacons { .. } => 52,
         Event::ProgramServers { .. } => 53,
+        Event::LentPorts { .. } => 54,
+        Event::OtherPorts { .. } => 55,
+        Event::PortBorrowed { .. } => 56,
+        Event::Loan { .. } => 57,
     }
 }
-const EVENTS: usize = 54;
+const EVENTS: usize = 58;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -537,6 +547,16 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(10),
+            device: config::DeviceKind::Paxon(config::PaxonSettings {
+                name: "Berg".into(),
+                access: "paxon://connect?name=buero&key=00&address=192.168.0.34%3A7040".into(),
+                port: "KISSCOM3".into(),
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(5),
             device: config::DeviceKind::Node(config::NodeSettings {
                 call: "DB0ABC".into(),
@@ -669,6 +689,22 @@ fn commands() -> Vec<Command> {
         Command::SendBeacon { beacon: beacon_settings() },
         Command::DeleteBeacon { id: 3 },
         Command::ProgramServers { request },
+        Command::LentPorts { request },
+        Command::OtherPorts { request, access: "paxon://connect?name=buero&key=00".into() },
+        Command::BorrowPort { request, port: "KISSCOM3".into(), by: String::new() },
+        Command::BorrowPort { request, port: "KISSCOM3".into(), by: "buero".into() },
+        Command::Loan {
+            loan: 3,
+            what: LoanCommand::Frames { frames: vec![RawFrame { data: vec![0x86, 0xA2, 0x03] }] },
+        },
+        Command::Loan { loan: 3, what: LoanCommand::Dama { on: true } },
+        Command::Loan { loan: 3, what: LoanCommand::Calibrate { minutes: 5 } },
+        Command::Loan {
+            loan: 3,
+            what: LoanCommand::TestSignal { signal: TestSignal::Mark, seconds: 60 },
+        },
+        Command::Loan { loan: 3, what: LoanCommand::End },
+        Command::ReturnPort { port: "KISSCOM3".into() },
         Command::Unknown,
     ]
 }
@@ -922,6 +958,39 @@ fn events() -> Vec<Event> {
             },
         },
         Event::SerialPorts { request, ports: vec!["COM3".into(), "/dev/ttyUSB0".into()] },
+        Event::LentPorts {
+            request,
+            ports: vec![
+                LentPort { id: "KISSCOM3".into(), name: "KISS COM3".into(), by: "buero".into() },
+                LentPort { id: "AXUDP10093".into(), name: "AXUDP".into(), by: String::new() },
+            ],
+        },
+        Event::OtherPorts { request, ports: Vec::new(), error: "connection refused".into() },
+        Event::OtherPorts {
+            request,
+            ports: vec![LentPort { id: "KISSCOM3".into(), ..Default::default() }],
+            error: String::new(),
+        },
+        Event::PortBorrowed { request, loan: Some(3), refused: None },
+        Event::PortBorrowed { request, loan: None, refused: Some(LoanRefusal::UnknownPort) },
+        Event::PortBorrowed { request, loan: None, refused: Some(LoanRefusal::NotLent) },
+        Event::PortBorrowed {
+            request,
+            loan: None,
+            refused: Some(LoanRefusal::InUse { by: "buero".into() }),
+        },
+        Event::Loan {
+            loan: 3,
+            what: LoanEvent::Frame { frame: RawFrame { data: vec![0x86, 0xA2, 0x03] } },
+        },
+        Event::Loan { loan: 3, what: LoanEvent::Waiting { on: true } },
+        Event::Loan { loan: 3, what: LoanEvent::Signal { stats: SignalStats::default() } },
+        Event::Loan { loan: 3, what: LoanEvent::Heard { frame: HeardFrame::default() } },
+        Event::Loan { loan: 3, what: LoanEvent::Lost { text: "COM3".into() } },
+        Event::Loan { loan: 3, what: LoanEvent::Ready },
+        Event::Loan { loan: 3, what: LoanEvent::Ended { why: LoanEnd::Returned } },
+        Event::Loan { loan: 3, what: LoanEvent::Ended { why: LoanEnd::Gone } },
+        Event::Loan { loan: 3, what: LoanEvent::Ended { why: LoanEnd::Replaced } },
         Event::Beacons { beacons: vec![beacon_info(), BeaconInfo::default()] },
         Event::Session { run: 0x0012_3456_789a_bcde },
         Event::Uploaded {

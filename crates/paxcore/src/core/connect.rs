@@ -128,7 +128,7 @@ impl Core {
             Some(c) if self.channels.get(c.get()).is_some_and(|c| !c.used) => c,
             _ => self.next_free_channel().ok_or((None, ConnectError::NoFreeChannel))?,
         };
-        if !self.ports[pi].running {
+        if !self.ports[pi].running || self.is_lent(port) {
             return Err((Some(ch), ConnectError::DeviceError));
         }
         let (call, digis) = split_path(path);
@@ -275,7 +275,7 @@ impl Core {
         let target = self.radio_target(&s.ui_radio).or_else(|| {
             s.ui_port
                 .and_then(|p| self.port_index(p))
-                .filter(|&i| self.ports[i].running)
+                .filter(|&i| self.ports[i].running && !self.is_lent(self.ports[i].no))
                 .map(|i| (i, None))
         });
         let Some((pi, radio)) = target else {
@@ -305,7 +305,7 @@ impl Core {
         }
         self.ports.iter().enumerate().find_map(|(i, p)| {
             let radio = p.layer.get_ref().ui_radio(p.info.as_ref(), id);
-            radio.filter(|_| p.running).map(|r| (i, r))
+            radio.filter(|_| p.running && !self.is_lent(p.no)).map(|r| (i, r))
         })
     }
 
@@ -335,7 +335,8 @@ impl Core {
             // the old link on this number is gone
             self.end_connection(ci, DisconnectReason::Normal);
         }
-        let policy = self.incoming_policy(path);
+        let lent = self.is_lent(port);
+        let policy = if lent { IncomingConnect::Busy } else { self.incoming_policy(path) };
         let free = self.next_free_channel();
         let how = match (policy, free) {
             (IncomingConnect::Accept, Some(ch)) => {

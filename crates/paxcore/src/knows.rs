@@ -22,6 +22,7 @@ pub const DEVICES: &[&str] = &[
     "device-srp",
     "device-ipkiss",
     "device-axudp-users",
+    "device-paxon",
 ];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
@@ -64,6 +65,14 @@ pub const DEVICE_NAMES: &str = "device-names";
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";
 
+/// Whether the devices of the settings are lent to another Paxon ([`config::Device::lent`]),
+/// added after the protocol version, as [`KISS_SETTINGS`].
+pub const LENDING: &str = "lending";
+
+/// The `Hello` of another core that borrows a port of this one ([`Command::BorrowPort`]): no
+/// window either, as [`TOOL`].
+pub const BORROWER: &str = "borrower";
+
 /// The `Hello` of a command of the core's own command line (`paxon-core --status`): it is no
 /// window. The core does not count it among its clients, stations are greeted as if nobody were
 /// there, and the connection it has set up ends with it.
@@ -78,6 +87,7 @@ pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
         config::DeviceKind::Srp(_) => Some(DEVICES[3]),
         config::DeviceKind::Ipkiss(_) => Some(DEVICES[4]),
         config::DeviceKind::AxudpUsers(_) => Some(DEVICES[5]),
+        config::DeviceKind::Paxon(_) => Some(DEVICES[6]),
         _ => None,
     }
 }
@@ -107,6 +117,11 @@ impl Command {
         "SendBeacon",
         "DeleteBeacon",
         "ProgramServers",
+        "LentPorts",
+        "OtherPorts",
+        "BorrowPort",
+        "Loan",
+        "ReturnPort",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -174,6 +189,11 @@ impl Command {
             Command::SendBeacon { .. } => "SendBeacon",
             Command::DeleteBeacon { .. } => "DeleteBeacon",
             Command::ProgramServers { .. } => "ProgramServers",
+            Command::LentPorts { .. } => "LentPorts",
+            Command::OtherPorts { .. } => "OtherPorts",
+            Command::BorrowPort { .. } => "BorrowPort",
+            Command::Loan { .. } => "Loan",
+            Command::ReturnPort { .. } => "ReturnPort",
         }
     }
 
@@ -205,6 +225,10 @@ impl Event {
         "SerialPorts",
         "Beacons",
         "ProgramServers",
+        "LentPorts",
+        "OtherPorts",
+        "PortBorrowed",
+        "Loan",
     ];
 
     /// The event's tag, as it goes over the wire (`t`).
@@ -262,6 +286,10 @@ impl Event {
             Event::CorrectionFile { .. } => "CorrectionFile",
             Event::NodeState { .. } => "NodeState",
             Event::ProgramServers { .. } => "ProgramServers",
+            Event::LentPorts { .. } => "LentPorts",
+            Event::OtherPorts { .. } => "OtherPorts",
+            Event::PortBorrowed { .. } => "PortBorrowed",
+            Event::Loan { .. } => "Loan",
             Event::SerialPorts { .. } => "SerialPorts",
             Event::Beacons { .. } => "Beacons",
         }

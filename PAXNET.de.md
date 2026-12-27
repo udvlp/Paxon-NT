@@ -224,6 +224,7 @@ Jeder Schlüssel darf fehlen; dann gilt seine Vorgabe. Zeiten eines TNC zählen 
 |---|---|
 | `type` | was es ist: eine der Überschriften unten |
 | `disabled` | `true` schaltet das Gerät ab; Vorgabe `false` |
+| `lent` | `true` verleiht den Funkport an ein Paxon auf einem anderen Rechner (`paxon` weiter unten): er gehört dann diesem allein; braucht `lend_ports = true` ([Experimente](#experimente)); nicht für `hostmode-serial`, `flexnet`, `node` und `paxon`; Vorgabe `false` |
 
 ### `node`
 
@@ -237,7 +238,7 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `greeting` | Text nach „PaxNet“ und der Version |
 | `info`, `news` | Antworten auf `INFO` und `AKTUELL` |
 | `help` | Antwort auf `HELP`; leer: die Liste der Befehle |
-| `timeout` | Minuten ohne Verkehr, bis ein Besucher getrennt wird, 0 = nie; Vorgabe 30 |
+| `timeout` | Minuten ohne Verkehr, bis ein Besucher getrennt wird; Vorgabe 0 = nie |
 | `connects` | Verbindungen einer Station zugleich, 0 = beliebig; Vorgabe 16 |
 | `port_numbers` | Nummern der Ports, `"Nummer Name"`, bis 99: `"1 KISS:/dev/ttyACM0:0"` |
 | `ports_off` | Namen von Ports, auf denen PaxNet nicht arbeitet |
@@ -327,6 +328,14 @@ dorthin geht nie an ein Programm. Jeder der beiden Abschnitte hat diese Schlüss
 Layer 2 selbst: Von den Frames, die ein Programm selbst baut, gehen über sie nur UI-Frames mit Text
 hinaus.
 
+### Experimente
+
+Der Abschnitt `[experiments]` schaltet ein, was noch erprobt wird und sich ändern oder wieder entfallen kann:
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `lend_ports` | `true`: Ports werden verliehen (`lent`) und die eines anderen Paxon benutzt (`paxon`); Vorgabe `false`. Ohne den Schlüssel übergeht der Core beides und nennt es im Log und mit `--check`; die nächste Änderung der Einstellungen entfernt es aus der Datei |
+
 ### `axudp`
 
 | Schlüssel | Bedeutung |
@@ -415,6 +424,19 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät.
 | `name` | Kurzname |
 | `radio_port` | Funkport des Servers, ab 1; Vorgabe 1 |
 | `user`, `password` | Anmeldung, wenn der Server eine verlangt |
+| `parameters` | Parameter von Layer 2 |
+
+### `paxon`
+
+Der Funkport, den ein Paxon auf einem anderen Rechner verleiht (dort `lent = true`); auf beiden ist
+`lend_ports = true` nötig ([Experimente](#experimente)):
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `access` | Zugangszeile des anderen Paxon (dort `paxon-core --add-client NAME`); sie enthält den Schlüssel |
+| `address` | seine Adresse, `"192.0.2.34"` oder `"shack:7040"`; nötig, wenn die Zugangszeile ohne Relay entstand, und geht der Adresse darin vor |
+| `port` | der Port dort, wie ihn `paxon-core --check` nennt, zum Beispiel `"KISS:COM3:0"` |
+| `name` | Kurzname |
 | `parameters` | Parameter von Layer 2 |
 
 ### `soundmodem`

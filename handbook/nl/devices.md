@@ -5,7 +5,7 @@ geldt; de keuze van het soort staat onder [Apparaat kiezen](page:choose-device).
 
 ## Apparaten toevoegen {#add}
 
-1. Kies **Extra › Instellingen › Apparaten** en klik op **Toevoegen**.
+1. Kies **Extra › Instellingen › Apparaten** en klik op **Toevoegen** (groene plus onder de lijst).
 2. Kies het soort apparaat.
 3. Stel de eigenschappen in en bevestig met **OK**.
 4. Klik op **Toepassen**. Pas nu opent Paxon het apparaat; het resultaat staat in de kolom **Status**.
@@ -79,4 +79,4 @@ beschreven onder [AX.25 en linkinspector](page:ax25).
 
 ## Apparaten verwijderen {#remove}
 
-**Verwijderen** wist het gekozen apparaat. Verbindingen daarover eindigen met **Toepassen**.
+**Verwijderen** (rood kruis) wist het gekozen apparaat. Verbindingen daarover eindigen met **Toepassen**.

@@ -72,6 +72,13 @@ inhoudsopgave. In **Verbinden** en **Verzenden** kiest `F1` een kanaal, net als 
 
 Onderstreepte letters zijn sneltoetsen: `Alt` en `B` opent het menu **Bestand**. Onder macOS bestaan ze niet.
 
+## Experimenten {#experiments}
+
+**Extra › Instellingen › Geavanceerd › Experimenten** schakelt functies in die nog worden beproefd. Ze kunnen veranderen of weer verdwijnen.
+Een experiment geldt voor de core en daarmee voor al zijn vensters.
+
+Het dialoogvenster vermeldt wat elk experiment doet. Wordt er een uitgeschakeld, dan verwijdert **Toepassen** ook wat ermee is ingesteld.
+
 ## Mappen en bestanden {#files}
 
 Instellingen en gegevens staan in één map:
@@ -84,7 +91,7 @@ Instellingen en gegevens staan in één map:
 
 | Bestand of map | Inhoud |
 |---|---|
-| `paxon.toml` | roepnamen, apparaten, kanalen, teksten, mappen |
+| `paxon.toml` | roepnamen, apparaten, kanalen, teksten, mappen, experimenten |
 | `client.toml` | uiterlijk, geluiden, meldingen, startscherm, zoeken naar nieuwe versies |
 | `state.toml`, `client.state.toml` | opgeslagen verbindingen, vensterposities, laatst gebruikte invoer |
 | `paxon.toml.bak` | instellingen vóór een omzetting of import |

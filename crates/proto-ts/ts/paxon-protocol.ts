@@ -404,6 +404,28 @@ export type Command =
 	 * beyond protocol version 2).
 	 */
 	| { t: 'SetPush'; push: PushTarget | null }
+	/**
+	 * Asks for the ports lent to other Paxons (`Event::LentPorts`; from 4.0.4060, as those
+	 * that follow beyond protocol version 2).
+	 */
+	| { t: 'LentPorts'; request: RequestId }
+	/**
+	 * Asks the core for the ports that the Paxon of the access line `access`
+	 * (`paxon://connect?...`) lends (`Event::OtherPorts`).
+	 */
+	| { t: 'OtherPorts'; request: RequestId; access: string }
+	/**
+	 * Borrows the lent port `port` (`LentPort::id`): this client alone uses it until it goes
+	 * (`Event::PortBorrowed`). `by`: the name of its key, which the core fills in.
+	 */
+	| { t: 'BorrowPort'; request: RequestId; port: string; by?: string }
+	/** For the borrowed port `loan` (`Event::PortBorrowed`). */
+	| { t: 'Loan'; loan: number; what: LoanCommand }
+	/**
+	 * Gives the port `port` (`LentPort::id`) back: it is no longer lent, and its owner uses it
+	 * again.
+	 */
+	| { t: 'ReturnPort'; port: string }
 	/** A command of a newer client that this core does not know; ignored. */
 	| { t: 'Unknown' };
 
@@ -531,6 +553,8 @@ export type DeviceKind =
 	| ({ type: 'ipkiss' } & IpkissSettings)
 	/** AX.25 over UDP for stations nobody has entered, from any address; Paxon runs AX.25 */
 	| ({ type: 'axudp_users' } & AxudpUsersSettings)
+	/** The port of another Paxon, which lends it */
+	| ({ type: 'paxon' } & PaxonSettings)
 	/**
 	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
 	 * port for the program: its operator connects to and through the node over it. Paxon can
@@ -734,6 +758,19 @@ export interface PushTarget {
 	/** A file transfer is done, cancelled or has failed. */
 	transfer?: boolean;
 }
+
+/** What the borrower wants of a port (`Command::Loan`). */
+export type LoanCommand =
+	/** Sends the frames, all together. */
+	| { Frames: { frames: RawFrame[] } }
+	/** A DAMA master controls the channel (`Port::set_dama`). */
+	| { Dama: { on: boolean } }
+	/** As `Command::Calibrate`. */
+	| { Calibrate: { minutes: number } }
+	/** As `Command::TestSignal`. */
+	| { TestSignal: { signal: TestSignal; seconds: number } }
+	/** The borrower goes; the port stays lent. */
+	| 'End';
 
 /** An own call and the SSIDs to use with it. */
 export interface MyCall {
@@ -1130,6 +1167,29 @@ export interface AxudpUsersSettings {
 	parameters?: string;
 }
 
+/**
+ * The port of another Paxon that lends it (`Device::lent` there): the radio is on that
+ * computer, AX.25 runs here.
+ */
+export interface PaxonSettings {
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+	/**
+	 * The access line of a key the other Paxon has made for this one
+	 * (`paxon://connect?name=...&key=...&address=...`). It has the key in it.
+	 */
+	access?: string;
+	/**
+	 * Where the other Paxon is ("192.0.2.34", "shack:7040"); empty: as the access line says
+	 * (one made without a relay names no address)
+	 */
+	address?: string;
+	/** The port there, as PaxNet's settings name it ("KISSCOM3", "AXUDP10093 Name") */
+	port?: string;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
+}
+
 /** PaxNet, the node (digipeater). */
 export interface NodeSettings {
 	/** Callsign of the node without SSID; empty: it does not run */
@@ -1144,7 +1204,7 @@ export interface NodeSettings {
 	 * default none
 	 */
 	ports_off?: string[];
-	/** Minutes without a frame after which a visitor is disconnected, 0 = never, default 30 */
+	/** Minutes without a frame after which a visitor is disconnected, default 0 = never */
 	timeout?: number;
 	/** Connects a station may have at a time, 0 = any number, default 16 */
 	connects?: number;
@@ -1348,6 +1408,11 @@ export interface TextSetting {
 
 /** The system of a phone (`PushTarget`). */
 export type PushPlatform = 'android' | 'ios';
+
+/** An AX.25 frame without flags and checksum. */
+export interface RawFrame {
+	data: Uint8Array;
+}
 
 /**
  * What sounds for an event; undefined: the default of the event (for a station: the global
@@ -1761,6 +1826,28 @@ export type Event =
 	 * (`Command::SendFile`) (from 4.0.4049, beyond protocol version 2).
 	 */
 	| { t: 'CorrectionFile'; channel: ChannelNo; name: string; lines: number; file: string }
+	/**
+	 * Answer to `Command::LentPorts` (from 4.0.4060, as those that follow beyond protocol
+	 * version 2).
+	 */
+	| { t: 'LentPorts'; request: RequestId; ports: LentPort[] }
+	/**
+	 * Answer to `Command::OtherPorts`; `error`: why the other Paxon does not tell (empty: it
+	 * has).
+	 */
+	| { t: 'OtherPorts'; request: RequestId; ports: LentPort[]; error?: string }
+	/**
+	 * Answer to `Command::BorrowPort`: the number of the loan, or why there is none.
+	 * `LoanEvent::Ready` or `LoanEvent::Lost` follows a loan at once.
+	 */
+	| {
+			t: 'PortBorrowed';
+			request: RequestId;
+			loan?: number | null;
+			refused?: LoanRefusal | null;
+	  }
+	/** From the borrowed port `loan`, for its borrower alone. */
+	| { t: 'Loan'; loan: number; what: LoanEvent }
 	/** An event of a newer core that this client does not know; ignored. */
 	| { t: 'Unknown' };
 
@@ -2166,6 +2253,45 @@ export type CoreRun =
 	/** As a service of the system or of the user. */
 	| 'service';
 
+/**
+ * A port of this core that is lent (`Event::LentPorts`): another Paxon can use it as a device
+ * of its own.
+ */
+export interface LentPort {
+	/** Its name in settings (`PortInfo::node_id`), by which it is borrowed. */
+	id: string;
+	/** As the lists show it. */
+	name: string;
+	/** Who uses it now: the name of the key; empty: nobody. */
+	by?: string;
+}
+
+/** Why a port cannot be borrowed (`Event::PortBorrowed`). */
+export type LoanRefusal =
+	/** There is no such port. */
+	| 'UnknownPort'
+	/** It is not lent (any more). */
+	| 'NotLent'
+	/** Another Paxon uses it, with the key `by`. */
+	| { InUse: { by: string } };
+
+/** What comes from a borrowed port (`Event::Loan`). */
+export type LoanEvent =
+	/** A received frame. */
+	| { Frame: { frame: RawFrame } }
+	/** As `PortSink::waiting`. */
+	| { Waiting: { on: boolean } }
+	/** As `PortSink::signal`. */
+	| { Signal: { stats: SignalStats } }
+	/** As `PortSink::heard`. */
+	| { Heard: { frame: HeardFrame } }
+	/** The device there does not work, with what it says; it may come back. */
+	| { Lost: { text: string } }
+	/** It works (again). */
+	| 'Ready'
+	/** The loan has ended. */
+	| { Ended: { why: LoanEnd } };
+
 /** State of a connection. */
 export type ConnStatus = 'Disconnected' | 'Disconnecting' | 'Connecting' | 'Connected';
 
@@ -2320,6 +2446,15 @@ export interface ChannelSnapshot {
 	/** Kept for a connect being entered (`Command::Reserve`). */
 	reserved: boolean;
 }
+
+/** Why a loan has ended (`LoanEvent::Ended`). */
+export type LoanEnd =
+	/** The owner has taken the port back. */
+	| 'Returned'
+	/** The device has gone there (removed, or started anew with other settings). */
+	| 'Gone'
+	/** The same key has borrowed it again. */
+	| 'Replaced';
 
 /** What a link is busy with besides sending and receiving, for the status bar. */
 export type LinkPhase =

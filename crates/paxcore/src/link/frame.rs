@@ -29,6 +29,11 @@ pub(crate) struct FrameLayer {
     held: bool,
     /// The port is for the node alone: no connects to the program's calls.
     node_only: bool,
+    /// The port is lent to another Paxon: no call is ours here, but for those to which connects
+    /// are turned down.
+    lent: Option<Vec<String>>,
+    /// The borrower of the port has said that a DAMA master controls the channel.
+    loan_dama: bool,
     kept: Vec<Vec<u8>>,
     /// The bytes handed to the transport, for who shares the transmitter.
     pub sent: usize,
@@ -94,6 +99,8 @@ impl FrameLayer {
             waiting: false,
             held: false,
             node_only: false,
+            lent: None,
+            loan_dama: false,
             kept: Vec::new(),
             sent: 0,
         }
@@ -115,9 +122,11 @@ impl FrameLayer {
         let node = self.engine.node_calls().to_vec();
         let master = self.engine.is_dama_master();
         let compression = self.engine.compression().map(<[_]>::to_vec);
-        let node_only = self.node_only;
+        let (node_only, lent, loan_dama) = (self.node_only, self.lent.take(), self.loan_dama);
         *self = FrameLayer::new(params, settings);
         self.set_node_only(node_only, settings);
+        self.lend(lent, settings);
+        self.loan_dama = loan_dama;
         self.engine.set_node_calls(&node);
         self.engine.set_dama_master(master);
         if let Some(c) = compression {
@@ -142,8 +151,26 @@ impl FrameLayer {
         self.node_only
     }
 
+    /// The port is lent to another Paxon, or no longer (None): with the calls to which connects
+    /// are turned down ([`LayerEvent::Incoming`] tells of them).
+    pub fn lend(&mut self, lent: Option<Vec<String>>, settings: &Settings) {
+        if self.lent != lent {
+            self.lent = lent;
+            self.set_own_calls(settings);
+        }
+    }
+
+    /// The borrower of the port says whether a DAMA master controls the channel.
+    pub fn set_loan_dama(&mut self, on: bool) {
+        self.loan_dama = on;
+    }
+
     fn set_own_calls(&mut self, settings: &Settings) {
-        let calls = if self.node_only { Vec::new() } else { own_calls(&settings.my_calls) };
+        let calls = match &self.lent {
+            Some(calls) => calls.clone(),
+            None if self.node_only => Vec::new(),
+            None => own_calls(&settings.my_calls),
+        };
         self.engine.set_own_calls(&calls);
     }
 
@@ -177,7 +204,7 @@ impl FrameLayer {
 
     /// Tells the transport when DAMA begins or ends, before the frames of the round.
     fn sync_dama(&mut self) {
-        let on = self.engine.dama();
+        let on = self.engine.dama() || self.loan_dama;
         if on != self.dama {
             self.dama = on;
             if let Some(t) = &mut self.transport {

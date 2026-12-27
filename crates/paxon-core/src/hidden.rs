@@ -10,14 +10,16 @@
 //! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
 //! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]), the names of the devices
-//! ([`DEVICE_NAMES`]) and the servers for other programs ([`Event::ProgramServers`]).
+//! ([`DEVICE_NAMES`]), whether one is lent and the experiments ([`LENDING`]) and the servers for other programs
+//! ([`Event::ProgramServers`]).
 
 use config::{
-    BeaconSettings, Config, DeviceKind, KissChecksum, NodeSettings, PttMethod, SoundmodemSettings,
+    BeaconSettings, Config, Device, DeviceKind, KissChecksum, NodeSettings, PttMethod,
+    SoundmodemSettings,
 };
 use paxcore::knows::{
-    AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_SETTINGS, Knows, MONITOR_FILTER, NODE_CONVERS,
-    NODE_PORTS, SOUND_CHANNELS, device_known_by,
+    AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
+    NODE_CONVERS, NODE_PORTS, SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -106,6 +108,14 @@ pub fn device_settings_back(
     name_back(now, device, knows) || settings
 }
 
+/// The devices of `now` that `device` most likely was: of its kind, at the same place.
+fn same_devices<'a>(now: &'a Config, device: &DeviceKind) -> impl Iterator<Item = &'a Device> {
+    let kind_of = std::mem::discriminant::<DeviceKind>;
+    let (kind, id) = (kind_of(device), device.device_id());
+    let same = move |k: &DeviceKind| kind_of(k) == kind && k.device_id().eq_ignore_ascii_case(&id);
+    now.devices.iter().filter(move |d| same(&d.kind))
+}
+
 /// Gives `device` the name of the same device in the settings `now`, if the client does not know
 /// names: it knows only those of AXUDP and AXIP devices.
 fn name_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
@@ -115,11 +125,7 @@ fn name_back(now: &Config, device: &mut DeviceKind, knows: &Knows) -> bool {
     {
         return false;
     }
-    let kind_of = std::mem::discriminant::<DeviceKind>;
-    let id = device.device_id();
-    let same = now.devices.iter().map(|d| &d.kind);
-    let same =
-        same.filter(|k| kind_of(k) == kind_of(device) && k.device_id().eq_ignore_ascii_case(&id));
+    let same = same_devices(now, device).map(|d| &d.kind);
     let Some(name) = same.filter_map(DeviceKind::name).find(|n| !n.is_empty()) else {
         return false;
     };
@@ -238,7 +244,7 @@ pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
     if device_settings_known(knows)
-        && [MONITOR_FILTER, AWAY_GREETING, PROGRAMS].iter().all(|k| knows.contains(*k))
+        && [MONITOR_FILTER, AWAY_GREETING, PROGRAMS, LENDING].iter().all(|k| knows.contains(*k))
     {
         return theirs;
     }
@@ -257,9 +263,16 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
         any |= c.programs != now.programs;
         c.programs = now.programs.clone();
     }
+    if !knows.contains(LENDING) {
+        any |= c.experiments != now.experiments;
+        c.experiments = now.experiments.clone();
+    }
     let mut used = Vec::new();
     for d in &mut c.devices {
         any |= device_settings_back(&now, &mut d.kind, &mut used, knows);
+        if !knows.contains(LENDING) && !d.lent && same_devices(&now, &d.kind).any(|o| o.lent) {
+            (d.lent, any) = (true, true);
+        }
     }
     if any { c.settings_toml().unwrap_or(theirs) } else { theirs }
 }
@@ -304,6 +317,10 @@ fn devices_back(now: &str, theirs: String, knows: &Knows) -> String {
     let Some(mut c) = read(&theirs) else { return theirs };
     for i in places {
         c.devices.insert(i.min(c.devices.len()), now.devices[i].clone());
+    }
+    // (a port of another Paxon is read only with its experiment)
+    if !knows.contains(LENDING) {
+        c.experiments = now.experiments;
     }
     c.settings_toml().unwrap_or(theirs)
 }
@@ -544,6 +561,30 @@ mod tests {
         let mut device = kiss("COM3", 40, "").kind;
         assert!(device_settings_back(&c, &mut device, &mut vec![], &old));
         assert_eq!(device, kiss("COM3", 40, "2 m").kind);
+    }
+
+    /// An older window changes a device that is lent: it stays with the other Paxon. A window
+    /// that knows of it takes it back.
+    #[test]
+    fn an_older_window_does_not_take_a_port_back() {
+        let kiss = |port: &str, tx_delay, lent| {
+            let t = config::TncSettings { port: port.into(), tx_delay, ..Default::default() };
+            Device { lent, ..Device::new(DeviceKind::Kiss(t)) }
+        };
+        let (old, new) = (Knows::new(), Knows::from([LENDING.to_string()]));
+        let paxon = || Device::new(DeviceKind::Paxon(Default::default()));
+        let lending = |devices| {
+            let mut c = Config { devices, ..Config::default() };
+            c.set_experiment(config::Experiment::LendPorts, true);
+            c.settings_toml().unwrap()
+        };
+        let now = lending(vec![kiss("COM3", 25, true), paxon(), kiss("COM4", 25, false)]);
+        let theirs = text(vec![kiss("COM4", 25, false), kiss("COM3", 40, false)]);
+        let all = lending(vec![kiss("COM4", 25, false), paxon(), kiss("COM3", 40, true)]);
+        assert_eq!(settings_back(&now, theirs.clone(), &old), all);
+        // (one that knows it has switched the experiment off)
+        let new = &new | &Knows::from([paxcore::knows::device(&paxon().kind).unwrap().to_string()]);
+        assert_eq!(settings_back(&now, theirs.clone(), &new), theirs);
     }
 
     /// An older window changes the level of a soundmodem keyed over CI-V: it goes on keying

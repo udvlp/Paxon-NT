@@ -72,6 +72,13 @@ entspricht `Cmd` der Taste `Strg`.
 
 Unterstrichene Buchstaben sind Zugriffstasten: `Alt` und `D` öffnet das Menü **Datei**. Unter macOS gibt es sie nicht.
 
+## Experimente {#experiments}
+
+**Extras › Einstellungen › Erweitert › Experimente** schaltet Funktionen frei, die noch erprobt werden. Sie können sich ändern oder wieder
+entfallen. Ein Experiment gilt für den Core und damit für alle seine Fenster.
+
+Der Dialog nennt zu jedem Experiment, was es bewirkt. Wird eines abgeschaltet, entfernt **Übernehmen** auch, was damit eingerichtet wurde.
+
 ## Ordner und Dateien {#files}
 
 Einstellungen und Daten liegen in einem Ordner:
@@ -84,7 +91,7 @@ Einstellungen und Daten liegen in einem Ordner:
 
 | Datei oder Ordner | Inhalt |
 |---|---|
-| `paxon.toml` | Rufzeichen, Geräte, Kanäle, Texte, Ordner |
+| `paxon.toml` | Rufzeichen, Geräte, Kanäle, Texte, Ordner, Experimente |
 | `client.toml` | Aussehen, Klänge, Benachrichtigungen, Startbild, Suche nach neuen Versionen |
 | `state.toml`, `client.state.toml` | gespeicherte Verbindungen, Fensterpositionen, zuletzt benutzte Einträge |
 | `paxon.toml.bak` | Einstellungen vor einer Umstellung oder einem Import |

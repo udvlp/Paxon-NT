@@ -43,6 +43,9 @@ pub enum Say {
     NoNodeCall,
     /// A beacon or a blocked station of the node's settings that means nothing.
     NodeBadLine(String),
+    /// The port is lent to another Paxon, which has borrowed it with the key of this name (empty:
+    /// nobody has now).
+    Lent(String),
     /// A frame reject the device reported, with its bytes.
     FrameReject(String),
     /// A link kept across the end of the program found no free channel; the call.
@@ -253,6 +256,8 @@ impl fmt::Display for Say {
             Say::NoUiPort => f.write_str("Kein Kanal für UI-Pakete ausgewählt."),
             Say::UiPortGone(id) => write!(f, "Der Kanal für UI-Pakete ist nicht verfügbar: {id}"),
             Say::NoNodeCall => f.write_str("Kein eigenes Rufzeichen für PaxNet eingetragen"),
+            Say::Lent(by) if by.is_empty() => f.write_str("verliehen, nicht in Benutzung"),
+            Say::Lent(by) => write!(f, "verliehen an {by}"),
             Say::NodeBadLine(l) => write!(f, "Zeile nicht verstanden: {l}"),
             Say::FrameReject(bytes) => write!(f, "Frame Reject ({bytes})"),
             Say::LinkNotResumed(call) => write!(

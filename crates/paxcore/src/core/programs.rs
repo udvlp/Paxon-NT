@@ -529,7 +529,7 @@ impl Core {
     /// their numbers.
     pub(super) fn program_radios(&self, radio: &str) -> Vec<Radio> {
         let mut all: Vec<Radio> = Vec::new();
-        for (at, p) in self.ports.iter().enumerate() {
+        for (at, p) in self.ports.iter().enumerate().filter(|(_, p)| !self.is_lent(p.no)) {
             match &p.layer {
                 Layer::Frame(_) => {
                     let info = self.port_info(at);

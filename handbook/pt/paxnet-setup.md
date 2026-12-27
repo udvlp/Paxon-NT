@@ -53,7 +53,7 @@ A saudação deve ser curta; é enviada em cada connect.
 | Definição | Significado |
 |---|---|
 | **SSID de**, **a** | SSID do node, 0 a 15 |
-| **Desligar após** | minutos sem tráfego até um utilizador ser desligado, por predefinição 30, 0 = nunca |
+| **Desligar após** | minutos sem tráfego até um utilizador ser desligado, por predefinição 0 = nunca |
 | **Ligações por estação** | ligações simultâneas de uma estação, por predefinição 16, 0 = sem limite |
 | **Palavra-passe de sysop** | pelo menos 20 caracteres, ver [Sysop](page:paxnet-sysop#password) |
 

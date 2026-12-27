@@ -11,7 +11,7 @@ use paxcore::{CoreHandle, CoreLink, Settings, Waker};
 use stationdb::StationDatabase;
 
 use crate::ext::AppExtensions;
-use crate::ports::Devices;
+use crate::ports::{Borrow, Devices};
 use crate::state::{Changes, ExtSettings, Shared};
 
 /// What a core starts with besides the waker of the window thread.
@@ -30,6 +30,8 @@ pub struct CoreParts {
     pub node_state: Option<PathBuf>,
     /// The settings file; None: the devices keep nothing between two runs.
     pub settings_file: Option<PathBuf>,
+    /// Makes the ports of other Paxons.
+    pub borrow: Option<Borrow>,
 }
 
 /// Starts the core in a thread of this process: the program's extensions on the station
@@ -44,6 +46,6 @@ pub fn in_process(
     let shared = Shared::new(parts.db, parts.ext).with_attended(attended).with_changes(changes);
     let shared = Arc::new(shared.with_node_state(parts.node_state).with_beacons(parts.beacons));
     let ext = Arc::new(AppExtensions::new(shared));
-    let devices = Arc::new(Devices::new(parts.settings_file));
+    let devices = Arc::new(Devices::new(parts.settings_file, parts.borrow));
     Box::new(CoreHandle::spawn(parts.settings, ext, devices, Some(wake), parts.journals))
 }

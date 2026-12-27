@@ -35,7 +35,7 @@ fn settings(dir: &Path, call: &str, local: u16, remote: u16) -> PathBuf {
         parameters,
         ..Default::default()
     });
-    c.devices = vec![config::Device { kind, disabled: false, saved_connections: vec![] }];
+    c.devices = vec![config::Device::new(kind)];
     let path = dir.join("paxon.toml");
     c.save(&path).unwrap();
     path

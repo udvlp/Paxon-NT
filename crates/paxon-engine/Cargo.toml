@@ -21,6 +21,8 @@ devices.workspace = true
 paxcore.workspace = true
 services.workspace = true
 stationdb.workspace = true
+# the access line of another Paxon whose port is borrowed (specs.rs)
+paxon-relay = { path = "../paxon-relay", default-features = false }
 transfer.workspace = true
 jiff.workspace = true
 dirs.workspace = true

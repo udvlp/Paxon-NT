@@ -53,7 +53,7 @@ Il saluto dovrebbe essere breve; viene inviato a ogni connect.
 | Impostazione | Significato |
 |---|---|
 | **SSID da**, **a** | SSID del nodo, da 0 a 15 |
-| **Disconnetti dopo** | minuti senza traffico fino alla disconnessione di un utente, predefinito 30, 0 = mai |
+| **Disconnetti dopo** | minuti senza traffico fino alla disconnessione di un utente, predefinito 0 = mai |
 | **Connessioni per stazione** | connessioni contemporanee di una stazione, predefinito 16, 0 = illimitate |
 | **Password sysop** | almeno 20 caratteri, vedi [Sysop](page:paxnet-sysop#password) |
 

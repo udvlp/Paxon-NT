@@ -53,7 +53,7 @@ Die Begrüßung sollte kurz sein; sie wird bei jedem Connect gesendet.
 | Einstellung | Bedeutung |
 |---|---|
 | **SSID von**, **bis** | SSIDs des Knotens, 0 bis 15 |
-| **Trennen nach** | Minuten ohne Verkehr bis zum Disconnect eines Benutzers, vorgegeben 30, 0 = nie |
+| **Trennen nach** | Minuten ohne Verkehr bis zum Disconnect eines Benutzers, vorgegeben 0 = nie |
 | **Verbindungen je Station** | gleichzeitige Verbindungen einer Station, vorgegeben 16, 0 = beliebig |
 | **Sysop-Passwort** | mindestens 20 Zeichen, siehe [Sysop](page:paxnet-sysop#password) |
 

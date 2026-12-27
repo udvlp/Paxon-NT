@@ -21,11 +21,13 @@
 //! a link port. The parts: [`commands`] runs the commands, [`ports`] adds, opens and ends
 //! ports and runs their rounds, [`connect`] sets connections up and down and takes the events
 //! of the links, [`node`] connects the node with its links on the frame ports, [`programs`] serves
-//! other programs, [`program_links`] has their connections, [`persist`] keeps links across the end of the program.
+//! other programs, [`program_links`] has their connections, [`persist`] keeps links across the end of the program,
+//! [`lend`] has the ports lent to another Paxon.
 
 mod beacon;
 mod commands;
 mod connect;
+mod lend;
 mod node;
 mod node_keep;
 mod node_lines;
@@ -54,8 +56,8 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 
 use crate::api::Subscription;
 use crate::api::{
-    ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, MAX_CHANNELS,
-    MIN_CHANNELS, OutputKind, SavedLink, Settings, SignalStats,
+    ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, LoanEvent, MAX_CHANNELS,
+    MIN_CHANNELS, OutputKind, RawFrame, SavedLink, Settings, SignalStats,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -130,6 +132,8 @@ pub(crate) enum Input {
     Devices(Vec<(PortId, config::DeviceKind)>),
     /// [`CoreLink::programs_written`].
     Programs(config::Programs),
+    /// [`CoreLink::lent_written`].
+    Lent(Vec<PortId>),
     /// Of a server for other programs.
     Program(programs::ProgramEvent),
     /// The UI has taken received data a link waited for ([`Backlog::taken`]).
@@ -370,6 +374,8 @@ pub(crate) struct Core {
     transmitters: Vec<transmitter::Transmitter>,
     /// The servers for other programs.
     programs: programs::Programs,
+    /// The ports lent to another Paxon.
+    lending: lend::Lending,
 }
 
 impl Core {
@@ -429,6 +435,7 @@ impl Core {
             reopen: Vec::new(),
             transmitters: Vec::new(),
             programs: programs::Programs::default(),
+            lending: lend::Lending::default(),
         }
     }
 
@@ -520,7 +527,9 @@ impl Core {
         if !self.quit {
             self.run_programs();
             self.run_beacons();
+            self.run_lending();
             self.run_ports();
+            self.tell_borrowers();
         }
         for (port, frame) in self.signals.drain(..) {
             self.heard.signal(port, &frame);
@@ -622,7 +631,10 @@ impl Core {
         if let Some(t) = self.transmitter_timer(now) {
             d = d.min(t);
         }
-        for t in [self.beacon_timer(), self.programs.again()].into_iter().flatten() {
+        for t in [self.beacon_timer(), self.programs.again(), self.lending.timer(now.at)]
+            .into_iter()
+            .flatten()
+        {
             d = d.min(t.saturating_duration_since(now.at));
         }
         for c in &self.conns {
@@ -717,6 +729,7 @@ impl Core {
             Input::Command(c) => self.command(c),
             Input::Devices(devices) => self.devices_written(devices),
             Input::Programs(settings) => self.set_programs(settings),
+            Input::Lent(ports) => self.set_lent(&ports),
             Input::Program(event) => self.program_event(event),
             // the rounds that follow give the links their room
             Input::Wake => {}
@@ -757,6 +770,9 @@ impl Core {
                     .and_then(|pi| self.ports[pi].frame())
                 {
                     f.input(&frame, now);
+                    self.tell_borrower(port, || LoanEvent::Frame {
+                        frame: RawFrame { data: frame },
+                    });
                 }
             }
             Input::Waiting { port, generation, on } => {
@@ -770,11 +786,13 @@ impl Core {
             Input::Signal { port, generation, stats } => {
                 if let Some(pi) = self.port_of(port, generation) {
                     self.signals.extend(stats.last.iter().map(|last| (port, last.clone())));
+                    self.tell_borrower(port, || LoanEvent::Signal { stats: stats.clone() });
                     self.ports[pi].signal = Some(stats);
                 }
             }
             Input::Heard { port, generation, frame } => {
                 if self.port_of(port, generation).is_some() {
+                    self.tell_borrower(port, || LoanEvent::Heard { frame: frame.clone() });
                     self.signals.push((port, frame));
                 }
             }

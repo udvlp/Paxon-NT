@@ -2257,6 +2257,7 @@ dependencies = [
  "locale",
  "paxcore",
  "paxon-base",
+ "paxon-relay",
  "paxtypes",
  "pxtext",
  "serde",

@@ -58,6 +58,10 @@ pub(super) enum Target {
     },
     /// A core on another computer: at `address` directly (empty: none), else through `relay`.
     Remote { address: String, relay: Option<(String, CoreId)>, name: String, key: Key },
+    /// As `Remote`, for the core of this computer that borrows a port there
+    /// ([`paxcore::knows::BORROWER`]). A connection that breaks is not made again: the port is
+    /// borrowed anew.
+    Borrower(Box<Target>),
     /// The core of this computer at `address`, for a command of the command line
     /// ([`paxcore::knows::TOOL`]).
     Tool { address: String, key: Key },
@@ -181,6 +185,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::DEVICE_NAMES.into());
+    knows.push(paxcore::knows::LENDING.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
@@ -263,26 +268,42 @@ impl From<String> for ConnectError {
 
 /// Connects to `target`: its address, the connection and what it reads from.
 pub(super) fn open(target: &Target) -> Result<Opened, ConnectError> {
+    open_as(target, &hello())
+}
+
+/// [`open`] with the `hello` of this client.
+fn open_as(target: &Target, hello: &Hello) -> Result<Opened, ConnectError> {
     match target {
         Target::Local { program, settings, service, on_service } => {
             local::open(program, settings, service.as_deref(), on_service)
         }
         Target::Tool { address, key } => {
             let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
-            let mut hello = hello();
+            let mut hello = hello.clone();
             hello.knows.push(paxcore::knows::TOOL.into());
             shake_hands(t, address, (LOCAL, key), &hello, LIMITS)
         }
+        Target::Borrower(there) => {
+            let mut hello = hello.clone();
+            hello.knows.push(paxcore::knows::BORROWER.into());
+            open_as(there, &hello)
+        }
         Target::Remote { address, relay, name, key } => {
             // directly first (the same network), then through the relay
-            let direct = if address.is_empty() { None } else { Some(open_at(address, name, key)) };
+            let key = (name.as_str(), key);
+            let direct = (!address.is_empty()).then(|| {
+                let shown = transport::shown(address);
+                let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
+                shake_hands(t, &shown, key, hello, LIMITS)
+            });
             match (direct, relay) {
                 (Some(Ok(done)), _) => Ok(done),
                 (direct, Some((url, core))) => {
                     let through = format!("relay {}", short_url(url));
-                    let session = client::client(url, core, key, LIMITS.handshake)
+                    let session = client::client(url, core, key.1, LIMITS.handshake)
                         .map_err(|e| format!("{through}: {e}"))?;
-                    open_on(session, &through, name, key, LIMITS).map_err(|e| match (direct, e) {
+                    let opened = shake_hands(session, &through, key, hello, LIMITS);
+                    opened.map_err(|e| match (direct, e) {
                         // the version tells what to do, wherever it came from
                         (Some(Err(d @ ConnectError::Version { .. })), _)
                         | (_, d @ ConnectError::Version { .. }) => d,
@@ -456,7 +477,7 @@ impl RemoteLink {
 
     pub(super) fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
-        let local = !matches!(target, Target::Remote { .. });
+        let local = !matches!(target, Target::Remote { .. } | Target::Borrower(_));
         let program = conn.program.clone();
         let state =
             LinkState { address, local, connected: true, generation: 0, program, refused: false };
@@ -536,6 +557,7 @@ impl RemoteLink {
 /// and resumes where it was if the core still has what was missed ([`Command::Resume`]), else
 /// the client asks for the state anew ([`LinkState::generation`]).
 fn read(shared: &Shared, mut receiver: Receiver<In>) {
+    let once = matches!(shared.target, Target::Borrower(_));
     // a connection made again, not yet resumed or new
     let mut again = false;
     loop {
@@ -618,8 +640,11 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                     }
                     let mut i = shared.inbox();
                     i.state.connected = false;
-                    i.closed = i.ending;
+                    i.closed = i.ending || once;
                     shared.notify(i);
+                    if once {
+                        return;
+                    }
                     break;
                 }
             }
@@ -800,6 +825,11 @@ impl CoreLink for RemoteLink {
     fn sends_test_signals(&self) -> bool {
         let (port, signal) = (paxcore::PortId(0), paxcore::TestSignal::Mark);
         let command = Command::TestSignal { port, signal, seconds: 0 };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
+    fn lends_ports(&self) -> bool {
+        let command = Command::LentPorts { request: Default::default() };
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 

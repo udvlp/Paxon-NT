@@ -72,6 +72,13 @@ tecla `Ctrl`.
 
 As letras sublinhadas são teclas de acesso: `Alt` e `F` abre o menu **Ficheiro**. No macOS não existem.
 
+## Experiências {#experiments}
+
+**Ferramentas › Definições › Avançado › Experiências** ativa funções que ainda estão em teste. Podem mudar ou ser retiradas. Uma experiência
+vale para o core e, portanto, para todas as suas janelas.
+
+A caixa de diálogo indica o que faz cada experiência. Quando uma é desativada, **Aplicar** remove também o que foi configurado com ela.
+
 ## Pastas e ficheiros {#files}
 
 As definições e os dados estão numa só pasta:
@@ -84,7 +91,7 @@ As definições e os dados estão numa só pasta:
 
 | Ficheiro ou pasta | Conteúdo |
 |---|---|
-| `paxon.toml` | indicativos, dispositivos, canais, textos, pastas |
+| `paxon.toml` | indicativos, dispositivos, canais, textos, pastas, experiências |
 | `client.toml` | aspeto, sons, notificações, ecrã de arranque, procura de novas versões |
 | `state.toml`, `client.state.toml` | ligações guardadas, posições das janelas, últimas entradas usadas |
 | `paxon.toml.bak` | definições antes de uma conversão ou importação |

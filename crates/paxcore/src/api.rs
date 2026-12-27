@@ -514,6 +514,9 @@ impl Command {
             | Command::Frames { request, .. }
             | Command::NodeState { request }
             | Command::ProgramServers { request }
+            | Command::LentPorts { request }
+            | Command::OtherPorts { request, .. }
+            | Command::BorrowPort { request, .. }
             | Command::JournalPage { request, .. }
             | Command::CoreSettings { request }
             | Command::Upload { request, .. }
@@ -536,6 +539,9 @@ impl Event {
             | Event::Frames { request, .. }
             | Event::NodeState { request, .. }
             | Event::ProgramServers { request, .. }
+            | Event::LentPorts { request, .. }
+            | Event::OtherPorts { request, .. }
+            | Event::PortBorrowed { request, .. }
             | Event::ConnectResult { request, .. }
             | Event::StationRefused { request, .. }
             | Event::StationChanged { request }
@@ -938,6 +944,35 @@ pub enum Command {
     SetPush {
         push: Option<PushTarget>,
     },
+    /// Asks for the ports lent to other Paxons ([`Event::LentPorts`]; from 4.0.4060, as those
+    /// that follow beyond protocol version 2).
+    LentPorts {
+        request: RequestId,
+    },
+    /// Asks the core for the ports that the Paxon of the access line `access`
+    /// (`paxon://connect?...`) lends ([`Event::OtherPorts`]).
+    OtherPorts {
+        request: RequestId,
+        access: String,
+    },
+    /// Borrows the lent port `port` ([`LentPort::id`]): this client alone uses it until it goes
+    /// ([`Event::PortBorrowed`]). `by`: the name of its key, which the core fills in.
+    BorrowPort {
+        request: RequestId,
+        port: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        by: String,
+    },
+    /// For the borrowed port `loan` ([`Event::PortBorrowed`]).
+    Loan {
+        loan: u32,
+        what: LoanCommand,
+    },
+    /// Gives the port `port` ([`LentPort::id`]) back: it is no longer lent, and its owner uses it
+    /// again.
+    ReturnPort {
+        port: String,
+    },
     /// A command of a newer client that this core does not know; ignored.
     #[serde(other)]
     Unknown,
@@ -1173,6 +1208,82 @@ pub struct HeardStation {
     pub frames: u32,
     /// How its last frame came in, where the modem tells (the soundmodem, a receiver on AXUDP).
     pub signal: Option<HeardSignal>,
+}
+
+/// A port of this core that is lent ([`Event::LentPorts`]): another Paxon can use it as a device
+/// of its own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LentPort {
+    /// Its name in settings ([`crate::PortInfo::node_id`]), by which it is borrowed.
+    pub id: String,
+    /// As the lists show it.
+    pub name: String,
+    /// Who uses it now: the name of the key; empty: nobody.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+}
+
+/// Why a port cannot be borrowed ([`Event::PortBorrowed`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LoanRefusal {
+    /// There is no such port.
+    UnknownPort,
+    /// It is not lent (any more).
+    NotLent,
+    /// Another Paxon uses it, with the key `by`.
+    InUse { by: String },
+}
+
+/// An AX.25 frame without flags and checksum.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RawFrame {
+    #[serde(with = "serde_bytes")]
+    pub data: Vec<u8>,
+}
+
+/// What the borrower wants of a port ([`Command::Loan`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LoanCommand {
+    /// Sends the frames, all together.
+    Frames { frames: Vec<RawFrame> },
+    /// A DAMA master controls the channel ([`crate::Port::set_dama`]).
+    Dama { on: bool },
+    /// As [`Command::Calibrate`].
+    Calibrate { minutes: u32 },
+    /// As [`Command::TestSignal`].
+    TestSignal { signal: TestSignal, seconds: u32 },
+    /// The borrower goes; the port stays lent.
+    End,
+}
+
+/// What comes from a borrowed port ([`Event::Loan`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LoanEvent {
+    /// A received frame.
+    Frame { frame: RawFrame },
+    /// As [`crate::PortSink::waiting`].
+    Waiting { on: bool },
+    /// As [`crate::PortSink::signal`].
+    Signal { stats: SignalStats },
+    /// As [`crate::PortSink::heard`].
+    Heard { frame: HeardFrame },
+    /// The device there does not work, with what it says; it may come back.
+    Lost { text: String },
+    /// It works (again).
+    Ready,
+    /// The loan has ended.
+    Ended { why: LoanEnd },
+}
+
+/// Why a loan has ended ([`LoanEvent::Ended`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LoanEnd {
+    /// The owner has taken the port back.
+    Returned,
+    /// The device has gone there (removed, or started anew with other settings).
+    Gone,
+    /// The same key has borrowed it again.
+    Replaced,
 }
 
 /// A frame of a radio channel for a recording ([`Event::Frames`]).
@@ -1710,6 +1821,34 @@ pub enum Event {
         name: String,
         lines: u32,
         file: String,
+    },
+    /// Answer to [`Command::LentPorts`] (from 4.0.4060, as those that follow beyond protocol
+    /// version 2).
+    LentPorts {
+        request: RequestId,
+        ports: Vec<LentPort>,
+    },
+    /// Answer to [`Command::OtherPorts`]; `error`: why the other Paxon does not tell (empty: it
+    /// has).
+    OtherPorts {
+        request: RequestId,
+        ports: Vec<LentPort>,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        error: String,
+    },
+    /// Answer to [`Command::BorrowPort`]: the number of the loan, or why there is none.
+    /// [`LoanEvent::Ready`] or [`LoanEvent::Lost`] follows a loan at once.
+    PortBorrowed {
+        request: RequestId,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loan: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        refused: Option<LoanRefusal>,
+    },
+    /// From the borrowed port `loan`, for its borrower alone.
+    Loan {
+        loan: u32,
+        what: LoanEvent,
     },
     /// An event of a newer core that this client does not know; ignored.
     #[serde(other)]

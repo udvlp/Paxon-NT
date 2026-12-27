@@ -47,7 +47,7 @@ fn axudp(local: u16, remote: u16) -> config::Device {
         parameters,
         ..Default::default()
     });
-    config::Device { kind, disabled: false, saved_connections: vec![] }
+    config::Device::new(kind)
 }
 
 /// A running `paxon-core`: ended (killed) when dropped if it did not end itself.

@@ -2,7 +2,7 @@
 //! menu paths it prints bold are the program's in that language, every page is there in every
 //! language with the same structure, its links and pictures exist, the parts for users of the
 //! terminal alone name nothing they never meet, its remote commands are the program's, every kind
-//! of device has its page, the pages the program opens (F1) exist, and every picture is drawn.
+//! of device has its page and no experiment one, the pages the program opens (F1) exist, and every picture is drawn.
 //!
 //! German and English are written together. The other languages are translated from the German
 //! page, `translated.txt` has the hash of the page each was made from: one whose German page
@@ -572,6 +572,35 @@ fn every_kind_of_device_has_its_page() {
             let to = format!("page:{id}");
             let overview = read(&lang, "choose-device");
             assert!(overview.targets.contains(&to), "{lang}/choose-device: no link to {id}");
+        }
+    }
+}
+
+/// The experiments are not described, only their dialog (`reference#experiments`): no page prints
+/// the name of one, of a control it brings or of its kind of device.
+#[test]
+fn no_experiment_is_described() {
+    use i18n::form::{devices, experiments};
+    let (_, entries) = contents();
+    for language in languages() {
+        let lang = code(language);
+        for id in entries.iter().map(|e| &e.id) {
+            let page = read(&lang, id);
+            let source = std::fs::read_to_string(folder().join(&lang).join(format!("{id}.md")));
+            let source = source.unwrap();
+            for experiment in config::Experiment::ALL {
+                let (names, device) = match experiment {
+                    config::Experiment::LendPorts => (
+                        [experiments::LEND_PORTS, devices::LEND, devices::TAKE_BACK],
+                        i18n::device::PAXON,
+                    ),
+                };
+                for name in names.map(|n| plain(n.text_in(language))) {
+                    assert!(!bold(&page.text).contains(&name), "{lang}/{id}: {name}");
+                }
+                let device = format!("`{}`", device.text_in(language));
+                assert!(!source.contains(&device), "{lang}/{id}: {device}");
+            }
         }
     }
 }

@@ -147,6 +147,9 @@ pub trait CoreLink {
     /// The servers for other programs as the settings have them, at the start and once they
     /// have been written. Only for the core in this process.
     fn programs_written(&self, _programs: config::Programs) {}
+    /// The ports lent to another Paxon ([`config::Device::lent`]) as the settings have them, at
+    /// the start and once they have been written. Only for the core in this process.
+    fn lent_written(&self, _ports: Vec<PortId>) {}
     /// All events waiting now.
     fn take_events(&self) -> Vec<Event>;
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
@@ -220,6 +223,11 @@ pub trait CoreLink {
     fn serves_programs(&self) -> bool {
         true
     }
+    /// Whether the core lends its ports to other Paxons: one of before does not
+    /// ([`Command::BorrowPort`]).
+    fn lends_ports(&self) -> bool {
+        true
+    }
     /// The connection to a core in another process; None: the core runs in this process.
     fn link_state(&self) -> Option<LinkState> {
         None
@@ -267,6 +275,10 @@ impl CoreLink for CoreHandle {
 
     fn programs_written(&self, programs: config::Programs) {
         let _ = self.tx.send(Input::Programs(programs));
+    }
+
+    fn lent_written(&self, ports: Vec<PortId>) {
+        let _ = self.tx.send(Input::Lent(ports));
     }
 
     fn take_events(&self) -> Vec<Event> {

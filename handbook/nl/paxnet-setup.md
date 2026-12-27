@@ -53,7 +53,7 @@ Houd de begroeting kort; ze wordt bij elke connect verzonden.
 | Instelling | Betekenis |
 |---|---|
 | **SSID van**, **tot** | SSID’s van de node, 0 tot 15 |
-| **Verbreken na** | minuten zonder verkeer tot de disconnect van een gebruiker, standaard 30, 0 = nooit |
+| **Verbreken na** | minuten zonder verkeer tot de disconnect van een gebruiker, standaard 0 = nooit |
 | **Verbindingen per station** | gelijktijdige verbindingen van één station, standaard 16, 0 = onbeperkt |
 | **Sysop-wachtwoord** | minstens 20 tekens, zie [Sysop](page:paxnet-sysop#password) |
 

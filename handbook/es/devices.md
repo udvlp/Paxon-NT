@@ -5,7 +5,7 @@ elegir uno se explica en [Elegir el dispositivo](page:choose-device).
 
 ## Añadir dispositivos {#add}
 
-1. Elige **Herramientas › Configuración › Dispositivos** y haz clic en **Añadir**.
+1. Elige **Herramientas › Configuración › Dispositivos** y haz clic en **Añadir** (signo más verde debajo de la lista).
 2. Elige el tipo de dispositivo.
 3. Ajusta las propiedades y confirma con **OK**.
 4. Haz clic en **Aplicar**. Solo entonces abre Paxon el dispositivo; el resultado aparece en la columna **Estado**.
@@ -78,4 +78,4 @@ en [AX.25 e inspector de enlace](page:ax25).
 
 ## Quitar dispositivos {#remove}
 
-**Quitar** borra el dispositivo seleccionado. Las conexiones que pasan por él terminan con **Aplicar**.
+**Quitar** (cruz roja) borra el dispositivo seleccionado. Las conexiones que pasan por él terminan con **Aplicar**.

@@ -336,6 +336,15 @@ impl Engine {
         true
     }
 
+    /// Sends a frame of another layer 2 that uses this port, as it is: also one that is none of
+    /// AX.25 as it stands (FlexNet's short frames).
+    pub fn send_raw(&mut self, raw: Vec<u8>) {
+        match Frame::decode(&raw) {
+            Some(f) => self.core.repeat(raw, f),
+            None => self.core.outbox.push(raw),
+        }
+    }
+
     pub fn link_info(&self, handle: u32) -> Option<LinkInfo> {
         let l = &self.links[self.link_index(handle)?];
         Some(LinkInfo {

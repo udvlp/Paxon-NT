@@ -219,6 +219,7 @@ Every key may be left out; its default then applies. Times of a TNC are in steps
 |---|---|
 | `type` | what it is: one of the headings below |
 | `disabled` | `true` switches the device off; default `false` |
+| `lent` | `true` lends the radio port to a Paxon on another computer (`paxon` below): it then belongs to that one alone; needs `lend_ports = true` ([Experiments](#experiments)); not for `hostmode-serial`, `flexnet`, `node` and `paxon`; default `false` |
 
 ### `node`
 
@@ -232,7 +233,7 @@ alone (`AXUDP10093`) means all devices on that UDP port.
 | `greeting` | text after "PaxNet" and the version |
 | `info`, `news` | answers to `INFO` and `AKTUELL` |
 | `help` | answer to `HELP`; empty: the list of the commands |
-| `timeout` | minutes without traffic until a visitor is disconnected, 0 = never; default 30 |
+| `timeout` | minutes without traffic until a visitor is disconnected; default 0 = never |
 | `connects` | connects of a station at a time, 0 = any number; default 16 |
 | `port_numbers` | numbers of the ports, `"number name"`, up to 99: `"1 KISS:/dev/ttyACM0:0"` |
 | `ports_off` | names of ports PaxNet does not work on |
@@ -320,6 +321,14 @@ of them never goes to a program. Each of the two sections has these keys:
 
 `--status` names the programs connected and their connections. Hostmode TNCs and FlexNet do layer 2
 themselves: of the frames a program builds itself, only UI frames with text go out over them.
+
+### Experiments
+
+The section `[experiments]` switches on what is still on trial and may change or be removed again:
+
+| Key | Meaning |
+|---|---|
+| `lend_ports` | `true`: ports are lent (`lent`) and those of another Paxon used (`paxon`); default `false`. Without it the core passes over both and names them in the log and with `--check`; the next change of the settings removes them from the file |
 
 ### `axudp`
 
@@ -409,6 +418,19 @@ A TNC4e on the network, one device for each of its radio ports.
 | `name` | short name |
 | `radio_port` | radio port of the server, from 1; default 1 |
 | `user`, `password` | login, if the server asks for one |
+| `parameters` | layer 2 parameters |
+
+### `paxon`
+
+The radio port that a Paxon on another computer lends (`lent = true` there); `lend_ports = true`
+is needed on both ([Experiments](#experiments)):
+
+| Key | Meaning |
+|---|---|
+| `access` | access line of the other Paxon (`paxon-core --add-client NAME` there); it contains the key |
+| `address` | its address, `"192.0.2.34"` or `"shack:7040"`; needed if the access line was made without a relay, and goes before the one in it |
+| `port` | the port there, as `paxon-core --check` names it, for example `"KISS:COM3:0"` |
+| `name` | short name |
 | `parameters` | layer 2 parameters |
 
 ### `soundmodem`

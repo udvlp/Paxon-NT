@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use toml::{Table, Value};
 
 use crate::migrate::{self, CURRENT_VERSION};
-use crate::settings::Config;
+use crate::settings::{Config, Experiment};
 use crate::{Error, store};
 
 /// The text of a state file, with its name for the warnings.
@@ -130,6 +130,7 @@ pub(crate) fn strict(text: &str, sides: &Sides) -> Result<Config, Error> {
     let mut c: Config = table.try_into().map_err(Error::Parse)?;
     c.version = CURRENT_VERSION;
     c.normalize();
+    c.drop_experiments();
     Ok(c)
 }
 
@@ -152,12 +153,16 @@ pub(crate) fn tolerant(text: &str, sides: &Sides) -> Result<Loaded<Config>, Erro
     r.list("beacons", &mut c.beacons);
     r.map("sounds", &mut c.sounds);
     r.map("notifications", &mut c.notifications);
+    r.map("experiments", &mut c.experiments);
     r.list("devices", &mut c.devices);
     r.section("windows", &mut c.run.windows);
     r.section("history", &mut c.run.history);
     r.section("templates", &mut c.templates);
     r.section("state", &mut c.run.state);
     c.normalize();
+    let error = format!("needs {} = true in [experiments]", Experiment::LendPorts.name());
+    let off = c.drop_experiments().into_iter();
+    r.warnings.extend(off.map(|section| Warning { section, error: error.clone() }));
     // read as far as this program knows the settings; the caller keeps the file
     let newer = (version > CURRENT_VERSION).then_some(version);
     Ok(Loaded { value: c, warnings: r.warnings, newer })

@@ -16,7 +16,7 @@ use crate::status_text::StatusText;
 use config::{
     AgwpeSettings, AxipSettings, AxudpSettings, AxudpUsersSettings, Device, DeviceKind,
     DirewolfSettings, FlexnetSettings, HostmodeSerialSettings, IpkissSettings, KissChecksum,
-    NodeSettings, Pr430Settings, SoundmodemSettings, TncSettings,
+    NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
@@ -43,6 +43,7 @@ use crate::forms::hostmode_device::id as hostmode;
 use crate::forms::ipkiss_device::id as ipkiss;
 use crate::forms::message_box::id as msg_box;
 use crate::forms::node_device::id as node;
+use crate::forms::paxon_device::id as paxon_port;
 use crate::forms::pr430_device::id as pr430_form;
 use crate::forms::soundmodem_device::id as soundmodem;
 use crate::forms::tnc_device::id as tnc;
@@ -85,6 +86,7 @@ pub enum DeviceClass {
     Kiss,
     Flexnet,
     Node,
+    Paxon,
     Pr430,
     Soundmodem,
     Srp,
@@ -92,7 +94,7 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 15] = [
+    pub const ALL: [DeviceClass; 16] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -104,6 +106,7 @@ impl DeviceClass {
         DeviceClass::Ipkiss,
         DeviceClass::Kiss,
         DeviceClass::Node,
+        DeviceClass::Paxon,
         DeviceClass::Flexnet,
         DeviceClass::Pr430,
         DeviceClass::Soundmodem,
@@ -138,6 +141,7 @@ impl DeviceClass {
             DeviceKind::AxudpUsers(_) => DeviceClass::AxudpUsers,
             DeviceKind::Flexnet(_) => DeviceClass::Flexnet,
             DeviceKind::Node(_) => DeviceClass::Node,
+            DeviceKind::Paxon(_) => DeviceClass::Paxon,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
             DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
@@ -146,7 +150,7 @@ impl DeviceClass {
     }
 
     /// The name of the kind, as the lists show it (the same in every language, but for the user
-    /// access).
+    /// access and the port of another Paxon).
     pub fn name(self) -> &'static str {
         match self {
             DeviceClass::Sixpack => "6PACK",
@@ -161,6 +165,7 @@ impl DeviceClass {
             DeviceClass::Kiss => "KISS",
             DeviceClass::Flexnet => "PC/FlexNet",
             DeviceClass::Node => "PaxNet",
+            DeviceClass::Paxon => i18n::device::PAXON.text(),
             DeviceClass::Pr430 => "PR430",
             DeviceClass::Soundmodem => "Soundmodem",
             DeviceClass::Srp => "SRP",
@@ -182,6 +187,7 @@ impl DeviceClass {
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet(FlexnetSettings::default()),
             DeviceClass::Node => DeviceKind::Node(NodeSettings::default()),
+            DeviceClass::Paxon => DeviceKind::Paxon(PaxonSettings::default()),
             DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
             DeviceClass::Soundmodem => DeviceKind::Soundmodem(SoundmodemSettings::default()),
             DeviceClass::Srp => {
@@ -205,6 +211,7 @@ impl DeviceClass {
             DeviceClass::AxudpUsers => users::FORM,
             DeviceClass::Flexnet => flexnet::FORM,
             DeviceClass::Node => node::FORM,
+            DeviceClass::Paxon => paxon_port::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
             DeviceClass::Pr430 => pr430_form::FORM,
             DeviceClass::Soundmodem => soundmodem::FORM,
@@ -245,6 +252,8 @@ pub struct DeviceContext {
     pub numbers_ports: bool,
     /// It keeps a name for every device ([`paxcore::CoreLink::names_devices`]).
     pub names_devices: bool,
+    /// It lends its ports to other Paxons ([`paxcore::CoreLink::lends_ports`]).
+    pub lends_ports: bool,
     /// Its soundmodem sends test signals ([`paxcore::CoreLink::sends_test_signals`]).
     pub test_signals: bool,
     /// Until when each port calibrates that this window has started a calibration on.
@@ -286,6 +295,7 @@ impl DeviceContext {
             unknown: Vec::new(),
             numbers_ports: true,
             names_devices: true,
+            lends_ports: true,
             test_signals: true,
             calibrations: BTreeMap::new(),
         }
@@ -320,6 +330,8 @@ struct Entry {
     started: bool,
     /// Changed in its settings dialog since the last apply.
     changed: bool,
+    /// Lent to another Paxon as last applied.
+    lent: bool,
     /// The parameter column of the list.
     param_text: String,
 }
@@ -384,6 +396,10 @@ pub struct DevicePage {
     numbers_ports: bool,
     /// It keeps a name for every device.
     names_devices: bool,
+    /// It lends its ports.
+    pub(crate) lends_ports: bool,
+    /// Lending and the port of another Paxon are offered ([`config::Experiment::LendPorts`]).
+    pub(crate) lending: bool,
     /// Its soundmodem sends test signals.
     test_signals: bool,
     /// The channels that got another name when the page was last applied: the names before and
@@ -509,6 +525,11 @@ fn axip_text(a: &AxipSettings) -> String {
 fn ipkiss_text(i: &IpkissSettings) -> String {
     let address = i.host.trim();
     if address.is_empty() { "-".into() } else { address.into() }
+}
+
+/// The parameters of the port of another Paxon: its name there.
+fn paxon_text(p: &PaxonSettings) -> String {
+    if p.port.is_empty() { "-".into() } else { p.port.clone() }
 }
 
 /// The name of a device in its settings dialog; `known`: the core keeps it for this kind.
@@ -659,6 +680,8 @@ impl DevicePage {
             unknown: ctx.unknown,
             numbers_ports: ctx.numbers_ports,
             names_devices: ctx.names_devices,
+            lends_ports: ctx.lends_ports,
+            lending: false,
             test_signals: ctx.test_signals,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
@@ -671,6 +694,7 @@ impl DevicePage {
                 port,
                 started: port.is_some() && !d.disabled,
                 changed: false,
+                lent: d.is_lent(),
                 param_text: String::new(),
             };
             e.param_text = page.applied_text(&e);
@@ -724,8 +748,17 @@ impl DevicePage {
             return named(i18n::device::STATUS_DISABLED.text());
         }
         if self.status(e) == Some(DeviceStatus::Ready) {
-            // (the core tells the name of an AXUDP or AXIP device, that of its start)
-            if matches!(e.device.kind, DeviceKind::Axudp(_) | DeviceKind::Axip(_)) {
+            // to whom the port is lent
+            if e.lent {
+                let detail = self.view(e).map_or("", |v| v.detail.as_str());
+                return format!("{}, {detail}", named(DeviceStatus::Ready.text()));
+            }
+            // (the core tells the name of an AXUDP or AXIP device and of the port of another
+            // Paxon, that of its start)
+            if matches!(
+                e.device.kind,
+                DeviceKind::Axudp(_) | DeviceKind::Axip(_) | DeviceKind::Paxon(_)
+            ) {
                 return named(DeviceStatus::Ready.text());
             }
             // what the device tells besides its parameters, which the list has
@@ -759,6 +792,7 @@ impl DevicePage {
             DeviceKind::Axip(a) => axip_text(a),
             DeviceKind::Ipkiss(i) => ipkiss_text(i),
             DeviceKind::Node(n) => node_text(n),
+            DeviceKind::Paxon(p) => paxon_text(p),
             DeviceKind::Flexnet(_) => String::new(),
         }
     }
@@ -783,7 +817,8 @@ impl DevicePage {
     /// The status column of the list: a soundmodem that runs says how it receives instead of
     /// repeating its parameters.
     fn status_cell(&self, e: &Entry) -> String {
-        let view = self.view(e).filter(|v| e.started && v.status == Some(DeviceStatus::Ready));
+        let view =
+            self.view(e).filter(|v| e.started && !e.lent && v.status == Some(DeviceStatus::Ready));
         match view.and_then(|v| v.signal.as_ref()) {
             Some(s) => {
                 let signal = i18n::tr!(i18n::device::SIGNAL, s.level, s.frames, s.damaged);
@@ -836,7 +871,7 @@ impl DevicePage {
             lists::select_row(lv, first);
             lv.focus = first;
         }
-        self.update_calibrate(page);
+        self.update_buttons(page);
     }
 
     /// The core's port of the selected device if it runs and can calibrate or send test
@@ -883,9 +918,51 @@ impl DevicePage {
         self.update_calibrate(page);
     }
 
+    /// Offers lending and the port of another Paxon, or no longer: then no device is lent any
+    /// more, and the ports of other Paxons are removed.
+    pub fn offer_lending(&mut self, page: &mut Control, on: bool) {
+        self.lending = on;
+        if !on {
+            for e in &mut self.entries {
+                e.device.lent = false;
+            }
+            let borrowed = |e: &Entry| matches!(e.device.kind, DeviceKind::Paxon(_));
+            while let Some(i) = self.entries.iter().position(borrowed) {
+                self.remove(page, i);
+            }
+        }
+        self.update_buttons(page);
+    }
+
+    /// The device selected if its port can be lent.
+    fn lendable(&self, page: &Control) -> Option<usize> {
+        let i = self.selected(page).filter(|_| self.lends_ports)?;
+        self.entries[i].device.kind.can_be_lent().then_some(i)
+    }
+
+    /// The device selected is lent to another Paxon, or taken back, once the page is applied.
+    pub fn lend_clicked(&mut self, page: &mut Control) {
+        if let Some(i) = self.lendable(page) {
+            let d = &mut self.entries[i].device;
+            d.lent = !d.lent;
+            self.update_buttons(page);
+        }
+    }
+
+    /// The buttons for the device selected.
+    pub fn update_buttons(&self, page: &mut Control) {
+        use i18n::form::devices as t;
+        self.update_calibrate(page);
+        let lendable = self.lendable(page);
+        let lent = lendable.is_some_and(|i| self.entries[i].device.lent);
+        set_caption(page, dev::LEND, if lent { t::TAKE_BACK } else { t::LEND }.text());
+        set_enabled(page, dev::LEND, lendable.is_some());
+        set_visible(page, dev::LEND, self.lending);
+    }
+
     /// The button starts a calibration or a test signal, or stops the one that runs; grey unless
     /// the device selected runs and can do that. Its menu has the signals of the device.
-    pub fn update_calibrate(&self, page: &mut Control) {
+    fn update_calibrate(&self, page: &mut Control) {
         use i18n::form::devices as t;
         let (port, tests) = match self.calibrates(page) {
             Some((port, Calibrates::Soundmodem(signals))) => (Some(port), signals),
@@ -925,7 +1002,7 @@ impl DevicePage {
             lists::select_row(lv, row);
             lv.focus = row;
         }
-        self.update_calibrate(page);
+        self.update_buttons(page);
     }
 
     pub fn len(&self) -> usize {
@@ -964,8 +1041,11 @@ impl DevicePage {
             return Some((DeviceModal::Message, form));
         }
         let system = core_system(&self.hardware);
-        let classes: Vec<DeviceClass> =
-            DeviceClass::ALL.into_iter().filter(|c| c.offered(system, &self.unknown)).collect();
+        let classes: Vec<DeviceClass> = DeviceClass::ALL
+            .into_iter()
+            .filter(|c| c.offered(system, &self.unknown))
+            .filter(|&c| c != DeviceClass::Paxon || self.lending)
+            .collect();
         let names: Vec<&str> = classes.iter().map(|c| c.name()).collect();
         let mut form = load(add_dev::FORM)?;
         set_items(&mut form, add_dev::KINDS, &names, Some(0));
@@ -1009,6 +1089,7 @@ impl DevicePage {
             port: None,
             started: false,
             changed: false,
+            lent: false,
             param_text: String::new(),
         };
         // (the node stays the last: the numbers of the devices have no gap)
@@ -1048,9 +1129,12 @@ impl DevicePage {
     /// The question answered: an added device is dropped, another one ends when
     /// the page is applied; the next device (else the previous one) is selected.
     pub fn remove_closed(&mut self, page: &mut Control, i: usize, result: DialogResult) {
-        if result != DialogResult::Yes || i >= self.entries.len() {
-            return;
+        if result == DialogResult::Yes && i < self.entries.len() {
+            self.remove(page, i);
         }
+    }
+
+    fn remove(&mut self, page: &mut Control, i: usize) {
         let row = self.row_of(i);
         let e = self.entries.remove(i);
         if e.started {
@@ -1146,6 +1230,7 @@ impl DevicePage {
                 port: None,
                 started: false,
                 changed: false,
+                lent: false,
                 param_text: String::new(),
             });
             self.entries.len() - 1
@@ -1421,7 +1506,7 @@ impl DevicePage {
             self.entries[i].param_text = self.applied_text(&self.entries[i]);
             self.refresh(page, i);
         }
-        self.update_calibrate(page);
+        self.update_buttons(page);
         ops
     }
 
@@ -1455,6 +1540,7 @@ impl DevicePage {
                 p
             }
         };
+        e.lent = e.device.is_lent();
         let was_started = std::mem::replace(&mut e.started, !e.device.disabled);
         if e.device.disabled || !was_started {
             if was_started {
@@ -1569,6 +1655,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
     Some(match kind {
         DeviceKind::Axudp(a) => a,
         DeviceKind::AxudpUsers(a) => a,
+        DeviceKind::Paxon(p) => p,
         DeviceKind::Axip(a) => a,
         DeviceKind::Ipkiss(i) => i,
         DeviceKind::Kiss(t)
@@ -1590,6 +1677,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
     match kind {
         DeviceKind::Axudp(a) => Some(a),
         DeviceKind::AxudpUsers(a) => Some(a),
+        DeviceKind::Paxon(p) => Some(p),
         DeviceKind::Axip(a) => Some(a),
         DeviceKind::Ipkiss(i) => Some(i),
         DeviceKind::Kiss(t)
@@ -1642,6 +1730,58 @@ impl DeviceDialog for AxudpUsersSettings {
         self.local_port = read_number(dialog, users::LOCAL_PORT, old, 1, 65535) as u32;
         self.direct = checked(dialog, users::DIRECT).unwrap_or(self.direct);
         self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+impl DeviceDialog for PaxonSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, paxon_port::STATUS, &shown.status);
+        set_text(form, paxon_port::ACCESS, &self.access);
+        set_text(form, paxon_port::ADDRESS, &self.address);
+        set_text(form, paxon_port::PORT, &self.port);
+        show_ax25(form, &self.parameters);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
+        self.access = text(dialog, paxon_port::ACCESS).unwrap_or_default().trim().to_string();
+        self.address = text(dialog, paxon_port::ADDRESS).unwrap_or_default().trim().to_string();
+        self.port = combo_text(dialog, paxon_port::PORT).trim().to_string();
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+/// The access line in `dialog` of the port of another Paxon, with the address there.
+pub fn access_entered(dialog: &Control) -> String {
+    let entered = |name: &str| text(dialog, name).unwrap_or_default().trim().to_string();
+    let (access, address) = (entered(paxon_port::ACCESS), entered(paxon_port::ADDRESS));
+    let p = PaxonSettings { access, address, ..Default::default() };
+    crate::specs::borrowed_access(&p).map_or(p.access, |a| a.to_line())
+}
+
+/// The ports that the Paxon of the access line in `dialog` lends, or why it does not tell (its
+/// `error`): the first free one is taken if none is entered.
+pub fn show_other_ports(dialog: &mut Control, ports: &[paxcore::LentPort], error: &str) {
+    use i18n::form::paxon_device as t;
+    let answer = if !error.is_empty() {
+        error.to_string()
+    } else if ports.is_empty() {
+        i18n::tr!(t::NONE_LENT).to_string()
+    } else {
+        let shown = |p: &paxcore::LentPort| match p.by.as_str() {
+            "" => p.id.clone(),
+            by => i18n::tr!(t::LENT_TO, p.id.as_str(), by),
+        };
+        i18n::tr!(t::LENT_THERE, ports.iter().map(shown).collect::<Vec<_>>().join(", "))
+    };
+    set_caption(dialog, paxon_port::ANSWER, &answer);
+    if error.is_empty() {
+        let ids: Vec<&str> = ports.iter().map(|p| p.id.as_str()).collect();
+        update_items(dialog, paxon_port::PORT, &ids);
+        if combo_text(dialog, paxon_port::PORT).trim().is_empty()
+            && let Some(free) = ports.iter().find(|p| p.by.is_empty())
+        {
+            set_text(dialog, paxon_port::PORT, &free.id);
+        }
     }
 }
 
@@ -2408,6 +2548,9 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         }
         (DeviceKind::Flexnet(_), DeviceKind::Flexnet(_)) => false,
         (DeviceKind::Node(_), DeviceKind::Node(_)) => false,
+        (DeviceKind::Paxon(a), DeviceKind::Paxon(b)) => {
+            (&a.access, &a.address, &a.port) != (&b.access, &b.address, &b.port)
+        }
         _ => match (device_spec(old), device_spec(new)) {
             (Some(DeviceSpec::Axudp(a)), Some(DeviceSpec::Axudp(b))) => a.needs_restart(&b),
             (Some(DeviceSpec::AxudpUsers(a)), Some(DeviceSpec::AxudpUsers(b))) => {
@@ -2559,6 +2702,7 @@ mod device_class_tests {
             "IPKISS",
             "KISS",
             "PaxNet",
+            "Paxon-Port",
             "PC/FlexNet",
             "PR430",
             "Soundmodem",
@@ -2589,7 +2733,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 11);
+        assert_eq!(forms.len(), 12);
     }
 }
 

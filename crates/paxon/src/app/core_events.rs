@@ -309,6 +309,13 @@ impl App {
                 }
                 CoreEvent::Stations { stations: all } => self.stations_told(all),
                 CoreEvent::Hardware { hardware, .. } => self.hardware_told(cx, hardware),
+                CoreEvent::OtherPorts { request, ports, error } => {
+                    self.other_ports_told(cx, request, &ports, &error)
+                }
+                // (for a core that borrows a port)
+                CoreEvent::LentPorts { .. }
+                | CoreEvent::PortBorrowed { .. }
+                | CoreEvent::Loan { .. } => {}
                 CoreEvent::SerialPorts { ports, .. } => self.serial_ports_told(cx, ports),
                 CoreEvent::Uploaded { request, path, error } => {
                     self.uploaded(cx, request, path, error)

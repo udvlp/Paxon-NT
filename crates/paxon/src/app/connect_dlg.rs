@@ -118,9 +118,15 @@ impl App {
         self.config.running_paxnet().is_some_and(|n| info.is_node_only(n))
     }
 
-    /// Those of `channels` that are for the program, too, not for PaxNet alone.
+    /// Whether `port` is lent to another Paxon.
+    fn is_lent(&self, port: paxcore::PortId) -> bool {
+        let device = self.model.ports.device_index(port).and_then(|i| self.config.devices.get(i));
+        device.is_some_and(config::Device::is_lent)
+    }
+
+    /// Those of `channels` that are for the program, too: not for PaxNet alone, not lent.
     pub(super) fn own_channels(&self, mut channels: Vec<RadioChannel>) -> Vec<RadioChannel> {
-        channels.retain(|c| !self.is_node_only(c.port));
+        channels.retain(|c| !self.is_node_only(c.port) && !self.is_lent(c.port));
         channels
     }
 

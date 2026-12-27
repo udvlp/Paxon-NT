@@ -18,6 +18,7 @@ use widgets::{Control, Fonts};
 use crate::Forms;
 use crate::forms::devices::id as devices;
 use crate::forms::main::id as main_win;
+use crate::forms::paxon_device::id as paxon_port;
 use crate::forms::settings::id as settings;
 use crate::forms::sounds::id as sounds;
 
@@ -105,6 +106,7 @@ impl Dialog for SettingsWindow {
                             | devices::PROPERTIES
                             | devices::UP
                             | devices::DOWN
+                            | devices::LEND
                     ) {
                         let id = cx.form();
                         cx.set_focus(id, crate::device_page::LIST);
@@ -177,6 +179,10 @@ impl Dialog for SettingsWindow {
 
 impl Dialog for SettingsChild {
     fn event(&mut self, app: &mut App, _: &Forms, cx: &mut Context, event: &Event) -> Flow {
+        if cx.root().name == paxon_port::FORM && *event == Event::Click(paxon_port::ASK.into()) {
+            app.ask_other_ports(cx);
+            return Flow::Continue;
+        }
         let result = app.with_dialog_of::<SettingsWindow, _>(|_, s| {
             if s.d.owns_modal(&cx.root().name) { s.d.modal_event(cx.root(), event) } else { None }
         });
@@ -286,6 +292,33 @@ impl App {
         }
         self.model.ports.hardware = hardware;
         self.update_port_lists(cx);
+    }
+
+    /// The core asks the Paxon of the access line in the open dialog which ports it lends.
+    fn ask_other_ports(&mut self, cx: &mut Context) {
+        let request = self.new_request();
+        self.ui.other_ports = Some(request);
+        let access = crate::device_page::access_entered(cx.root());
+        let asking = i18n::device::PAXON_CONNECTING.text();
+        crate::controls::set_caption(cx.root(), paxon_port::ANSWER, asking);
+        self.core.send(Command::OtherPorts { request, access });
+    }
+
+    /// The answer, for the dialog that asked last.
+    pub(super) fn other_ports_told(
+        &mut self,
+        cx: &mut Context,
+        request: paxcore::RequestId,
+        ports: &[paxcore::LentPort],
+        error: &str,
+    ) {
+        if self.ui.other_ports != Some(request) {
+            return;
+        }
+        self.ui.other_ports = None;
+        if let Some(root) = cx.find(paxon_port::FORM).and_then(|id| cx.get(id)) {
+            crate::device_page::show_other_ports(root, ports, error);
+        }
     }
 
     /// What a dialog of the settings (`d`, the settings dialog's state) asked for.

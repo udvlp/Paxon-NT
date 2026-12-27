@@ -41,6 +41,10 @@ pub struct Config {
     /// The events the system shows a notification of while the program is not in front
     /// ([`Config::notifies`])
     pub notifications: BTreeMap<SoundEvent, bool>,
+    /// The experiments switched on, by [`Experiment::name`] ([`Config::experiment`]); those of a
+    /// newer program stay
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub experiments: BTreeMap<String, bool>,
     /// The devices, in the order of their port numbers
     pub devices: Vec<Device>,
     pub templates: Templates,
@@ -48,6 +52,27 @@ pub struct Config {
     /// saved connections of the devices, which go with their device.
     #[serde(flatten)]
     pub run: RunState,
+}
+
+/// A feature still on trial, which a core has only when it is switched on in its settings
+/// (Settings › Advanced › Experiments): for all its windows, and for one without a window. What
+/// was set up with it goes when it is switched off ([`Config::drop_experiments`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Experiment {
+    /// Lending a device and the port of another Paxon ([`Device::lent`], [`DeviceKind::Paxon`]).
+    LendPorts,
+}
+
+impl Experiment {
+    /// All, in the order the dialog lists them.
+    pub const ALL: [Experiment; 1] = [Experiment::LendPorts];
+
+    /// Its name in the settings file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Experiment::LendPorts => "lend_ports",
+        }
+    }
 }
 
 /// The run state: what the program keeps for itself, not the user's settings. It is written
@@ -737,6 +762,10 @@ pub struct Device {
     /// UDP port, ...) to other devices; default false
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+    /// Lent to another Paxon: it alone uses the radio channel ([`DeviceKind::Paxon`] there),
+    /// this one does not; default false
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lent: bool,
     /// Connections kept over a restart of the program
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saved_connections: Vec<SavedConnection>,
@@ -744,7 +773,12 @@ pub struct Device {
 
 impl Device {
     pub fn new(kind: DeviceKind) -> Device {
-        Device { kind, disabled: false, saved_connections: Vec::new() }
+        Device { kind, disabled: false, lent: false, saved_connections: Vec::new() }
+    }
+
+    /// Whether the port of the device is lent to another Paxon.
+    pub fn is_lent(&self) -> bool {
+        self.lent && self.kind.can_be_lent()
     }
 }
 
@@ -787,6 +821,8 @@ pub enum DeviceKind {
     Ipkiss(IpkissSettings),
     /// AX.25 over UDP for stations nobody has entered, from any address; Paxon runs AX.25
     AxudpUsers(AxudpUsersSettings),
+    /// The port of another Paxon, which lends it
+    Paxon(PaxonSettings),
     /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
     /// port for the program: its operator connects to and through the node over it. Paxon can
     /// run only one
@@ -813,6 +849,7 @@ impl DeviceKind {
             DeviceKind::Axudp(a) => &a.name,
             DeviceKind::Axip(a) => &a.name,
             DeviceKind::AxudpUsers(a) => &a.name,
+            DeviceKind::Paxon(p) => &p.name,
             DeviceKind::Ipkiss(i) => &i.name,
             DeviceKind::HostmodeSerial(h) => &h.name,
             DeviceKind::Flexnet(f) => &f.name,
@@ -835,6 +872,7 @@ impl DeviceKind {
             DeviceKind::Axudp(a) => Some(&mut a.name),
             DeviceKind::Axip(a) => Some(&mut a.name),
             DeviceKind::AxudpUsers(a) => Some(&mut a.name),
+            DeviceKind::Paxon(p) => Some(&mut p.name),
             DeviceKind::Ipkiss(i) => Some(&mut i.name),
             DeviceKind::HostmodeSerial(h) => Some(&mut h.name),
             DeviceKind::Flexnet(f) => Some(&mut f.name),
@@ -860,6 +898,7 @@ impl DeviceKind {
             DeviceKind::Axudp(a) => format!("{}:{}/{}", a.host, a.remote_port, a.local_port),
             DeviceKind::Axip(a) => a.host.clone(),
             DeviceKind::AxudpUsers(a) => a.local_port.to_string(),
+            DeviceKind::Paxon(p) => format!("{}#{}", p.place(), p.port),
             DeviceKind::Ipkiss(i) => i.host.clone(),
             DeviceKind::HostmodeSerial(h) => h.port.clone(),
             DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
@@ -867,6 +906,18 @@ impl DeviceKind {
             // (there is only one of each)
             DeviceKind::Flexnet(_) | DeviceKind::Node(_) => String::new(),
         }
+    }
+
+    /// Whether another Paxon can borrow the port: it hands over raw frames, and is none that is
+    /// borrowed itself.
+    pub fn can_be_lent(&self) -> bool {
+        !matches!(
+            self,
+            DeviceKind::Paxon(_)
+                | DeviceKind::Node(_)
+                | DeviceKind::Flexnet(_)
+                | DeviceKind::HostmodeSerial(_)
+        )
     }
 
     /// The TX delay (10 ms, 0..255) of a device that takes it from these settings.
@@ -884,6 +935,7 @@ impl DeviceKind {
             | DeviceKind::AxudpUsers(_)
             | DeviceKind::Axip(_)
             | DeviceKind::Agwpe(_)
+            | DeviceKind::Paxon(_)
             | DeviceKind::Flexnet(_)
             | DeviceKind::HostmodeSerial(_)
             | DeviceKind::Node(_) => None,
@@ -942,6 +994,11 @@ impl DeviceKind {
                 if !(1..=65535).contains(&a.local_port) {
                     a.local_port = AXUDP_DEFAULT_PORT;
                 }
+            }
+            DeviceKind::Paxon(p) => {
+                p.access = p.access.trim().to_string();
+                p.address = p.address.trim().to_string();
+                p.port = p.port.trim().to_string();
             }
             DeviceKind::Axip(a) => {
                 a.host = a.host.trim().to_string();
@@ -1279,7 +1336,7 @@ pub struct NodeSettings {
     /// device ("KISSCOM3", "AXUDP10093 host:10093"; "AXUDP10093": all on that UDP port),
     /// default none
     pub ports_off: Vec<String>,
-    /// Minutes without a frame after which a visitor is disconnected, 0 = never, default 30
+    /// Minutes without a frame after which a visitor is disconnected, default 0 = never
     pub timeout: u32,
     /// Connects a station may have at a time, 0 = any number, default 16
     pub connects: u32,
@@ -1343,7 +1400,7 @@ impl Default for NodeSettings {
             ssid_low: 0,
             ssid_high: 0,
             ports_off: Vec::new(),
-            timeout: 30,
+            timeout: 0,
             connects: 16,
             blocked: Vec::new(),
             beacons: Vec::new(),
@@ -1682,6 +1739,50 @@ impl Default for AxudpUsersSettings {
             direct: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
+    }
+}
+
+/// The port of another Paxon that lends it ([`Device::lent`] there): the radio is on that
+/// computer, AX.25 runs here.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PaxonSettings {
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The access line of a key the other Paxon has made for this one
+    /// (`paxon://connect?name=...&key=...&address=...`). It has the key in it.
+    pub access: String,
+    /// Where the other Paxon is ("192.0.2.34", "shack:7040"); empty: as the access line says
+    /// (one made without a relay names no address)
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub address: String,
+    /// The port there, as PaxNet's settings name it ("KISSCOM3", "AXUDP10093 Name")
+    pub port: String,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for PaxonSettings {
+    fn default() -> Self {
+        PaxonSettings {
+            name: String::new(),
+            access: String::new(),
+            address: String::new(),
+            port: String::new(),
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+impl PaxonSettings {
+    /// Where the other Paxon is: its address and that of the access line, without the key and its name, which may
+    /// change.
+    fn place(&self) -> String {
+        let query = self.access.split_once('?').map_or("", |(_, q)| q);
+        let is_place = |p: &&str| !p.starts_with("key=") && !p.starts_with("name=");
+        let line = query.split('&').filter(is_place);
+        [self.address.trim()].into_iter().chain(line).collect::<Vec<_>>().join("&")
     }
 }
 
@@ -2195,6 +2296,7 @@ impl Default for Config {
             beacons: Vec::new(),
             sounds: default_sounds(),
             notifications: default_notifications(),
+            experiments: BTreeMap::new(),
             devices: Vec::new(),
             templates: Templates::default(),
             run: RunState::default(),
@@ -2209,6 +2311,38 @@ impl Config {
     /// Whether the system shows a notification of `event`.
     pub fn notifies(&self, event: SoundEvent) -> bool {
         self.notifications.get(&event).copied().unwrap_or(false)
+    }
+
+    /// Whether `experiment` is switched on.
+    pub fn experiment(&self, experiment: Experiment) -> bool {
+        self.experiments.get(experiment.name()).copied().unwrap_or(false)
+    }
+
+    /// Switches `experiment` on or off; what was set up with it goes with it.
+    pub fn set_experiment(&mut self, experiment: Experiment, on: bool) {
+        if on {
+            self.experiments.insert(experiment.name().into(), true);
+        } else {
+            self.experiments.remove(experiment.name());
+            self.drop_experiments();
+        }
+    }
+
+    /// Takes out what belongs to an experiment that is not switched on; what that was, by its
+    /// place in the settings.
+    pub fn drop_experiments(&mut self) -> Vec<String> {
+        let mut dropped = Vec::new();
+        if !self.experiment(Experiment::LendPorts) {
+            for (i, d) in self.devices.iter_mut().enumerate() {
+                if matches!(d.kind, DeviceKind::Paxon(_)) {
+                    dropped.push(format!("devices[{}]", i + 1));
+                } else if std::mem::take(&mut d.lent) {
+                    dropped.push(format!("devices[{}].lent", i + 1));
+                }
+            }
+            self.devices.retain(|d| !matches!(d.kind, DeviceKind::Paxon(_)));
+        }
+        dropped
     }
 
     /// Whether PaxNet is switched on: its core goes on without a window.

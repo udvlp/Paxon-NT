@@ -5,7 +5,7 @@ under [Choosing a device](page:choose-device).
 
 ## Adding devices {#add}
 
-1. Choose **Tools › Settings › Devices** and click **Add**.
+1. Choose **Tools › Settings › Devices** and click **Add** (green plus below the list).
 2. Choose the kind of device.
 3. Set the properties and confirm with **OK**.
 4. Click **Apply**. Only now does Paxon open the device; the result is in the column **Status**.
@@ -78,4 +78,4 @@ For devices whose layer 2 runs in Paxon, the properties include the page **AX.25
 
 ## Removing devices {#remove}
 
-**Remove** deletes the selected device. Connections on it end with **Apply**.
+**Remove** (red cross) deletes the selected device. Connections on it end with **Apply**.

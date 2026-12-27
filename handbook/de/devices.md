@@ -5,7 +5,7 @@ Wahl der Geräteart steht unter [Geräteauswahl](page:choose-device).
 
 ## Geräte anlegen {#add}
 
-1. Wähle **Extras › Einstellungen › Geräte** und klicke auf **Hinzufügen**.
+1. Wähle **Extras › Einstellungen › Geräte** und klicke auf **Hinzufügen** (grünes Plus unter der Liste).
 2. Wähle die Geräteart.
 3. Stell die Eigenschaften ein und bestätige mit **OK**.
 4. Klicke auf **Übernehmen**. Erst jetzt öffnet Paxon das Gerät; das Ergebnis steht in der Spalte **Status**.
@@ -80,4 +80,4 @@ beschreibt [AX.25 und Link-Inspektor](page:ax25).
 
 ## Geräte entfernen {#remove}
 
-**Entfernen** löscht das gewählte Gerät. Verbindungen darüber enden mit **Übernehmen**.
+**Entfernen** (rotes Kreuz) löscht das gewählte Gerät. Verbindungen darüber enden mit **Übernehmen**.

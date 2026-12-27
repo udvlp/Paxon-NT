@@ -740,6 +740,162 @@ fn axudp_users_properties() {
     assert_eq!(*a, wanted);
 }
 
+/// A device is lent and taken back with the button, once the page is applied, and goes on
+/// running. The list says to whom; the kinds that cannot be lent leave the button grey, and a
+/// core of before all.
+#[test]
+fn a_device_is_lent_and_taken_back() {
+    let fonts = crate::resources::fonts();
+    let axudp = config::AxudpSettings { name: "Hill".into(), ..Default::default() };
+    let devices = [
+        config::DeviceKind::Axudp(axudp),
+        config::DeviceKind::Flexnet(Default::default()),
+        config::DeviceKind::Paxon(Default::default()),
+    ];
+    let devices = devices.map(config::Device::new).to_vec();
+    let mut config = Config { devices, ..Config::default() };
+    config.set_experiment(config::Experiment::LendPorts, true);
+    let ctx = running(&config, DeviceStatus::Ready);
+    let button = |dialog: &Control| {
+        let b = dialog.find(dev::LEND).unwrap();
+        (b.caption().to_string(), b.enabled)
+    };
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    for i in [1, 2, 0] {
+        select_device(&mut dialog, i);
+        d.change(&mut dialog, dev::DEVICE_LIST);
+        assert_eq!(button(&dialog), ("&Verleihen".into(), i == 0));
+    }
+    click(&mut d, &mut dialog, dev::LEND, &fonts);
+    assert_eq!(button(&dialog), ("&Zurückholen".into(), true));
+    assert!(!config.devices[0].lent);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert!(config.devices[0].lent);
+    let detail = "verliehen an desk";
+    let view = PortView {
+        status: Some(DeviceStatus::Ready),
+        text: format!("Bereit - {detail}"),
+        detail: detail.into(),
+        ..PortView::default()
+    };
+    d.port_status(&mut dialog, PortId(0), view);
+    assert_eq!(device_cells(&dialog, 2)[0], format!("Bereit - Hill, {detail}"));
+    click(&mut d, &mut dialog, dev::LEND, &fonts);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert!(!config.devices[0].lent);
+
+    let old = DeviceContext { lends_ports: false, ..ctx };
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, old).unwrap();
+    select_device(&mut dialog, 0);
+    d.change(&mut dialog, dev::DEVICE_LIST);
+    assert_eq!(button(&dialog), ("&Verleihen".into(), false));
+}
+
+/// Settings, Advanced, Experiments: lending and the port of another Paxon are offered once the
+/// experiment is switched on, and not saved before the settings are applied. Switched off, no
+/// device is lent any more, and the ports of other Paxons are gone, also where the device page has
+/// not been shown. A core that does not lend has no such switch.
+#[test]
+fn lending_is_an_experiment() {
+    use crate::controls::{checked, set_checked};
+    use crate::forms::{experiments::id as exp, extended::id as extended};
+    use config::Experiment::LendPorts;
+    let fonts = crate::resources::fonts();
+    let mut config = Config { devices: vec![axudp("10.0.0.1", 10093)], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    let offered = |d: &mut SettingsDialog, dialog: &mut Control| {
+        let add = shown(click(d, dialog, dev::ADD, &fonts));
+        close(d, dialog, &add, DialogResult::Cancel);
+        (dialog.find(dev::LEND).unwrap().visible, classes(&add).contains(&"Paxon-Port".into()))
+    };
+    let turn = |d: &mut SettingsDialog, dialog: &mut Control, on: bool, result| {
+        let mut e = shown(click(d, dialog, extended::EXPERIMENTS, &fonts));
+        assert_eq!(e.name, exp::FORM);
+        let before = checked(&e, exp::LEND_PORTS).unwrap();
+        set_checked(&mut e, exp::LEND_PORTS, on);
+        close(d, dialog, &e, result);
+        before
+    };
+    assert_eq!(offered(&mut d, &mut dialog), (false, false));
+    assert!(!turn(&mut d, &mut dialog, true, DialogResult::Cancel));
+    assert_eq!(offered(&mut d, &mut dialog), (false, false));
+    assert!(!turn(&mut d, &mut dialog, true, DialogResult::Ok));
+    assert_eq!(offered(&mut d, &mut dialog), (true, true));
+    assert!(!config.experiment(LendPorts));
+    click(&mut d, &mut dialog, dev::LEND, &fonts);
+    d.apply(&mut dialog, &mut config);
+    assert!(config.experiment(LendPorts) && config.devices[0].lent);
+
+    let paxon = config::Device::new(config::DeviceKind::Paxon(Default::default()));
+    config.devices.insert(0, paxon);
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx.clone()).unwrap();
+    assert!(turn(&mut d, &mut dialog, false, DialogResult::Ok));
+    assert!(config.devices[1].lent);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Remove { port: PortId(0) }]);
+    assert!(!config.experiment(LendPorts) && !config.devices[0].lent);
+    assert_eq!((config.devices.len(), device_rows(&dialog)), (1, 1));
+    assert_eq!(offered(&mut d, &mut dialog), (false, false));
+
+    let old = DeviceContext { lends_ports: false, ..ctx };
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, old).unwrap();
+    let e = shown(click(&mut d, &mut dialog, extended::EXPERIMENTS, &fonts));
+    assert!(!e.find(exp::LEND_PORTS).unwrap().enabled);
+}
+
+/// The port of another Paxon: its access line and the port there; another one starts the device
+/// anew, a new name does not.
+#[test]
+fn paxon_port_properties() {
+    use crate::controls::{caption, set_text, text};
+    use crate::forms::paxon_device::id as port;
+    let fonts = crate::resources::fonts();
+    let device = config::Device::new(config::DeviceKind::Paxon(Default::default()));
+    let mut config = Config { devices: vec![device], ..Config::default() };
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    assert_eq!(device_cells(&dialog, 0), ["Paxon-Port"]);
+    assert_eq!(device_cells(&dialog, 1), ["-"]);
+    select_device(&mut dialog, 0);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(props.name, port::FORM);
+    set_text(&mut props, port::ACCESS, " paxon://connect?name=a ");
+    let told = crate::device_page::show_other_ports;
+    told(&mut props, &[], "nicht erreichbar");
+    assert_eq!(caption(&props, port::ANSWER).unwrap(), "nicht erreichbar");
+    told(&mut props, &[], "");
+    assert_eq!(caption(&props, port::ANSWER).unwrap(), "Dort ist kein Port verliehen.");
+    let lent = |id: &str, by: &str| {
+        let (id, by) = (id.to_string(), by.to_string());
+        paxcore::LentPort { name: id.clone(), id, by }
+    };
+    told(&mut props, &[lent("KISS:COM3:0", "desk"), lent("AXUDP10093 Hill", "")], "");
+    let there = "Dort verliehen: KISS:COM3:0 (an desk), AXUDP10093 Hill";
+    assert_eq!(caption(&props, port::ANSWER).unwrap(), there);
+    assert_eq!(text(&props, port::PORT).as_deref(), Some("AXUDP10093 Hill"));
+    // what is entered stays
+    set_text(&mut props, port::PORT, "KISS:COM4:0");
+    told(&mut props, &[lent("KISS:COM3:0", "")], "");
+    assert_eq!(text(&props, port::PORT).as_deref(), Some("KISS:COM4:0"));
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    let anew =
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }];
+    assert_eq!(d.apply(&mut dialog, &mut config), anew);
+    assert_eq!(device_cells(&dialog, 1), ["KISS:COM4:0"]);
+    let config::DeviceKind::Paxon(p) = &config.devices[0].kind else { panic!("port") };
+    assert_eq!((&p.access[..], &p.port[..]), ("paxon://connect?name=a", "KISS:COM4:0"));
+
+    let ready = PortView { status: Some(DeviceStatus::Ready), ..PortView::default() };
+    d.port_status(&mut dialog, PortId(0), ready);
+    let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    set_text(&mut props, port::NAME, "Berg");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    assert_eq!(d.apply(&mut dialog, &mut config), []);
+    assert_eq!(device_cells(&dialog, 2), ["Bereit - Berg"]);
+}
+
 /// An AXIP device: its address and name as those of an AXUDP device, without ports; a new
 /// address restarts it, a new keepalive and a new name do not.
 #[test]

@@ -1,8 +1,10 @@
 //! The settings page of the devices. A button (not in Paxon 3) starts and stops the calibration
 //! of a 6PACK or SRP TNC or a PR430. For a soundmodem it opens a menu with the test signals of
-//! its mode, and stops the one that is sent. It is grey for the other devices.
+//! its mode, and stops the one that is sent. It is grey for the other devices. Another button lends
+//! the port of a device to another Paxon and takes it back. The list is changed with the buttons
+//! on the right: a device added, removed, moved up and down.
 
-use super::dsl::{anchor, button, ctl, group, window};
+use super::dsl::{B, anchor, button, ctl, group, window};
 use i18n::Language;
 use i18n::form::devices as t;
 use widgets::form::Anchors;
@@ -20,6 +22,7 @@ pub mod id {
     pub const DOWN: &str = "down";
     pub const UP: &str = "up";
     pub const CALIBRATE: &str = "calibrate";
+    pub const LEND: &str = "lend";
     /// The menu below the button for a soundmodem.
     pub const TEST_MENU: &str = "test_menu";
     pub const TEST_MARK: &str = "test_mark";
@@ -38,6 +41,15 @@ pub mod id {
             _ => return None,
         })
     }
+}
+
+/// A button of the list with the picture `glyph`; `text` is its hint.
+fn icon(name: &str, glyph: &str, text: String) -> B {
+    let button = Button { glyph: Some(glyph.into()), ..Default::default() };
+    ctl(name, Kind::Button(button)).anchors(anchor::RIGHT_BOTTOM).with(|c| {
+        c.hint = text;
+        c.show_hint = Some(true);
+    })
 }
 
 /// The form with the texts of `lang`, laid out.
@@ -82,9 +94,9 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .anchors(anchor::LEFT_BOTTOM)
                 .tab(1),
             // "Stop" while the device selected calibrates or sends a test signal
-            // (`DevicePage::update_calibrate`)
+            // (`DevicePage::update_buttons`)
             button(id::CALIBRATE, tr(t::CALIBRATE))
-                .at(107, 234, 79, 23)
+                .at(107, 234, 96, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .disabled()
                 .tab(2)
@@ -95,11 +107,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         items: items.into(),
                     }];
                 }),
-            button(id::ADD, tr(t::ADD)).at(191, 234, 79, 23).anchors(anchor::LEFT_BOTTOM).tab(3),
-            button(id::REMOVE, tr(t::REMOVE))
-                .at(275, 234, 79, 23)
+            // "Take back" while the device selected is lent (`DevicePage::update_buttons`)
+            button(id::LEND, tr(t::LEND))
+                .at(208, 234, 96, 23)
                 .anchors(anchor::LEFT_BOTTOM)
-                .tab(4),
+                .disabled()
+                .tab(3),
             ctl(
                 id::DEVICE_LIST,
                 Kind::ListView(ListView {
@@ -133,17 +146,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(6, 18, 415, 211)
             .anchors(Anchors::ALL)
             .tab(0),
-            ctl(
-                id::DOWN,
-                Kind::Button(Button { glyph: Some("down".into()), ..Default::default() }),
-            )
-            .at(398, 234, 23, 23)
-            .anchors(anchor::LEFT_BOTTOM)
-            .tab(6),
-            ctl(id::UP, Kind::Button(Button { glyph: Some("up".into()), ..Default::default() }))
-                .at(371, 234, 23, 23)
-                .anchors(anchor::LEFT_BOTTOM)
-                .tab(5),
+            icon(id::ADD, "add", tr(t::ADD)).at(317, 234, 23, 23).tab(4),
+            icon(id::REMOVE, "remove", tr(t::REMOVE)).at(344, 234, 23, 23).tab(5),
+            icon(id::UP, "up", tr(t::UP)).at(371, 234, 23, 23).tab(6),
+            icon(id::DOWN, "down", tr(t::DOWN)).at(398, 234, 23, 23).tab(7),
         ])])
     .finish(fonts)
 }

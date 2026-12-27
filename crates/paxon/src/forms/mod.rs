@@ -24,6 +24,7 @@ pub mod core_files;
 pub mod devices;
 pub mod display;
 pub mod dsl;
+pub mod experiments;
 pub mod extended;
 pub mod files;
 pub mod find;
@@ -41,6 +42,7 @@ pub mod monitor;
 pub mod node_device;
 pub mod node_view;
 pub mod overwrite_append;
+pub mod paxon_device;
 pub mod pr430_device;
 pub mod remote_access;
 pub mod remote_commands;
@@ -110,6 +112,7 @@ pub const ALL: &[(&str, Build)] = &[
     (axudp_device::id::FORM, axudp_device::build),
     (axudp_users_device::id::FORM, axudp_users_device::build),
     (ipkiss_device::id::FORM, ipkiss_device::build),
+    (paxon_device::id::FORM, paxon_device::build),
     (callsign::id::FORM, callsign::build),
     (color_dialog::id::FORM, color_dialog::build),
     (command::id::FORM, command::build),
@@ -121,6 +124,7 @@ pub const ALL: &[(&str, Build)] = &[
     (allow_client::id::FORM, allow_client::build),
     (devices::id::FORM, devices::build),
     (display::id::FORM, display::build),
+    (experiments::id::FORM, experiments::build),
     (extended::id::FORM, extended::build),
     (files::id::FORM, files::build),
     (find::id::FORM, find::build),

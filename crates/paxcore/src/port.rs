@@ -38,6 +38,19 @@ impl PortInfo {
         }
     }
 
+    /// Which of the ports with the [`Self::node_id`]s `ids` the name `name` means: the one with
+    /// this ID, else the only one that has it but for the name of the device after it, which may
+    /// have changed.
+    pub fn named(ids: &[String], name: &str) -> Option<usize> {
+        if let Some(i) = ids.iter().position(|id| id == name) {
+            return Some(i);
+        }
+        let bare = |id: &str| id.split(' ').next().unwrap_or_default().to_string();
+        let axudp = |id: &str| id.starts_with("AXUDP") && bare(id) == bare(name);
+        let mut same = (0..ids.len()).filter(|&i| axudp(&ids[i]));
+        same.next().filter(|_| same.next().is_none())
+    }
+
     /// Whether the port is in a list of the node's settings, by its [`Self::node_id`] or by its
     /// ID alone, which means all ports with it.
     pub fn is_in(&self, list: &[String]) -> bool {

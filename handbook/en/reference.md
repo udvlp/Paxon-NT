@@ -72,6 +72,13 @@ Keys, [folders and files](page:reference#files) and [command line options](page:
 
 Underlined letters are access keys: `Alt` and `F` opens the menu **File**. They do not exist on macOS.
 
+## Experiments {#experiments}
+
+**Tools › Settings › Advanced › Experiments** switches on features that are still on trial. They may change or be removed again. An
+experiment applies to the core and so to all its windows.
+
+The dialog tells what each experiment does. When one is switched off, **Apply** also removes what was set up with it.
+
 ## Folders and files {#files}
 
 Settings and data are in one folder:
@@ -84,7 +91,7 @@ Settings and data are in one folder:
 
 | File or folder | Contents |
 |---|---|
-| `paxon.toml` | callsigns, devices, channels, texts, folders |
+| `paxon.toml` | callsigns, devices, channels, texts, folders, experiments |
 | `client.toml` | look, sounds, notifications, splash screen, check for new versions |
 | `state.toml`, `client.state.toml` | stored connections, window positions, entries used last |
 | `paxon.toml.bak` | settings before a conversion or an import |

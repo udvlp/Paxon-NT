@@ -284,7 +284,7 @@ impl Core {
     fn beacon_targets(&self, b: &BeaconSettings) -> Targets {
         let node = self.node.as_ref().map(|h| h.node().config());
         let frame_ports = self.ports.iter().enumerate().filter_map(|(i, p)| match &p.layer {
-            Layer::Frame(f) if p.running => Some((i, p, f)),
+            Layer::Frame(f) if p.running && !self.is_lent(p.no) => Some((i, p, f)),
             _ => None,
         });
         if b.call.is_empty() {
