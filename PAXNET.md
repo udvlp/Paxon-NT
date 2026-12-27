@@ -233,6 +233,7 @@ alone (`AXUDP10093`) means all devices on that UDP port.
 | `greeting` | text after "PaxNet" and the version |
 | `info`, `news` | answers to `INFO` and `AKTUELL` |
 | `help` | answer to `HELP`; empty: the list of the commands |
+| `commands` | own commands of the prompt that connect to a station, `"name [port:]call [digipeaters]"`: `"DX DB0ABC-6"`; `"M -8"` is SSID 8 of the node |
 | `timeout` | minutes without traffic until a visitor is disconnected; default 0 = never |
 | `connects` | connects of a station at a time, 0 = any number; default 16 |
 | `port_numbers` | numbers of the ports, `"number name"`, up to 99: `"1 KISS:/dev/ttyACM0:0"` |

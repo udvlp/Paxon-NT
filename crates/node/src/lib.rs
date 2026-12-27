@@ -49,7 +49,9 @@ use jiff::civil::DateTime;
 
 pub use beacon::Beacon;
 pub use commands::duration;
-pub use config::{Config, ConversLink, Link as LinkConfig, LinkKind, PortConfig, Rule, Way};
+pub use config::{
+    Config, ConversLink, Link as LinkConfig, LinkKind, OwnCommand, PortConfig, Rule, Way,
+};
 use flexnet::FlexNet;
 pub use flexnet::LinkOption;
 use heard::HeardList;

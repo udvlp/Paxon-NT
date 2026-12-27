@@ -127,6 +127,12 @@ impl Command {
         let found = WORDS.iter().find(|(w, _)| !word.is_empty() && w.starts_with(&word));
         found.map(|&(_, c)| c)
     }
+
+    /// Whether no command of the sysop's own may have the name `word` (in capitals): the whole
+    /// words, and the short ones nobody can do without.
+    pub fn is_taken(word: &str) -> bool {
+        matches!(word, "C" | "H" | "Q" | "SY") || WORDS.iter().any(|(w, _)| *w == word)
+    }
 }
 
 /// "3d 04:05:06", the days only if there are any.
@@ -246,7 +252,13 @@ impl Node {
     /// The text of the sysop or the commands, and a sysop's own.
     fn help(&mut self, link: LinkId) {
         match self.config.help.clone() {
-            text if text.is_empty() => self.say(link, HELP),
+            text if text.is_empty() => {
+                let own = self.config.commands.iter();
+                let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
+                let own: String = own.collect();
+                self.say(link, HELP);
+                self.say(link, &own);
+            }
             text => self.text(link, &text),
         }
         if self.is_sysop(link) {

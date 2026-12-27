@@ -72,6 +72,10 @@ Tras `P T`, el puerto se reinicia a los 20 segundos; sus conexiones terminan.
 | `V` | socios del convers |
 | `X` | lista de bloqueo |
 
+::: since 4.0.4060
+`M` corresponde a los [comandos propios](page:paxnet-setup#commands) del nodo. Sus cambios valen de inmediato.
+:::
+
 `WRITE` admite líneas hasta que llega `/EX`. `/AB` descarta la entrada. Un texto puede tener 8000 caracteres.
 
 ## Cambios a prueba {#trial}

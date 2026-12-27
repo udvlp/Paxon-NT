@@ -280,6 +280,7 @@ fn the_ports_of_paxnet_have_numbers() {
     switch_on(&mut r, w);
     set(&mut r, w, node::LINKS, "1 DB0XYZ");
     set(&mut r, w, node::CONVERS_LINKS, "1:DB0XYZ\nconvers.example.org");
+    set(&mut r, w, node::COMMANDS, "M DB0XYZ-8\nDX 1:DB0XYZ-6");
     number(&mut r, w, 1, "0");
     r.press(w, node::OK);
     let m = r.form(msg_box::FORM);
@@ -293,6 +294,7 @@ fn the_ports_of_paxnet_have_numbers() {
     assert_eq!(n.port_numbers, ["0 AXUDP10093 Nord", "12 AXUDP10094 Ost"]);
     assert_eq!(n.links, ["12 DB0XYZ"]);
     assert_eq!(n.convers, ["12:DB0XYZ", "convers.example.org"]);
+    assert_eq!(n.commands, ["M DB0XYZ-8", "DX 12:DB0XYZ-6"]);
 
     // the first device goes: the other keeps its number, a new one gets a free one
     let main = r.main;

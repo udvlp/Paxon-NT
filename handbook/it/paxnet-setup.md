@@ -48,6 +48,25 @@ La pagina **Testi** contiene:
 
 Il saluto dovrebbe essere breve; viene inviato a ogni connect.
 
+## Comandi propri {#commands}
+
+::: since 4.0.4060
+La pagina **Comandi** contiene comandi del prompt che collegano a una determinata stazione, ad esempio la BBS o il DX-Cluster, uno per
+riga, `nome [porta:]nominativo [digipeater]`:
+
+| Riga | Effetto |
+|---|---|
+| `DX DB0ABC-6` | `DX` collega come `C DB0ABC-6` |
+| `M -8` | `M` collega come `C -8` all’SSID 8 del nodo, vedi [BBS](page:paxnet-local#own-ssid) |
+| `BOX 2:DB0MBX-8 DB0DIG` | sulla porta 2 tramite il digipeater DB0DIG |
+
+- Il nome ha al massimo 12 lettere e cifre e si può abbreviare.
+- Precede le abbreviazioni dei comandi integrati: se `M` porta a una BBS, `MYCALL` resta raggiungibile come `MY`.
+- Non sono possibili i comandi integrati per esteso né `C`, `H`, `Q` e `SY`.
+- `HELP` elenca i comandi propri finché **Risposta a HELP** è vuoto.
+- Via radio il sysop li modifica con `READ M` e `WRITE M`.
+:::
+
 ## Impostazioni {#settings}
 
 | Impostazione | Significato |

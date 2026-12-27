@@ -72,6 +72,10 @@ Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações term
 | `V` | parceiros do convers |
 | `X` | lista de bloqueio |
 
+::: since 4.0.4060
+`M` corresponde aos [comandos próprios](page:paxnet-setup#commands) do node. As alterações valem de imediato.
+:::
+
 `WRITE` recebe linhas até surgir `/EX`. `/AB` rejeita o que foi introduzido. Um texto pode ter 8000 caracteres.
 
 ## Alterações à experiência {#trial}

@@ -75,6 +75,10 @@ pub mod id {
     pub const NEWS: &str = "news";
     pub const HELP_LABEL: &str = "help_label";
     pub const HELP: &str = "help";
+    pub const COMMANDS_PAGE: &str = "commands_page";
+    pub const COMMANDS_LABEL: &str = "commands_label";
+    pub const COMMANDS: &str = "commands";
+    pub const COMMANDS_HINT: &str = "commands_hint";
     pub const BLOCKED_PAGE: &str = "blocked_page";
     pub const BLOCKED_LABEL: &str = "blocked_label";
     pub const BLOCKED: &str = "blocked";
@@ -246,6 +250,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 hint(id::CONVERS_LINKS_HINT, t::CONVERS_LINKS_HINT).at(12, 303, WIDTH, 60),
             ]),
             tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).children(texts.into_iter().flatten()),
+            tab_page(id::COMMANDS_PAGE, tr(t::COMMANDS_PAGE)).children([
+                head(id::COMMANDS_LABEL, t::COMMANDS_LABEL, id::COMMANDS).at(12, 12, WIDTH, 13),
+                memo(id::COMMANDS).at(12, 31, WIDTH, 246).tab(0),
+                hint(id::COMMANDS_HINT, t::COMMANDS_HINT).at(12, 287, WIDTH, 76),
+            ]),
             tab_page(id::BLOCKED_PAGE, tr(t::BLOCKED_PAGE)).children([
                 head(id::BLOCKED_LABEL, t::BLOCKED_LABEL, id::BLOCKED).at(12, 12, WIDTH, 13),
                 memo(id::BLOCKED).at(12, 31, WIDTH, 262).tab(0),

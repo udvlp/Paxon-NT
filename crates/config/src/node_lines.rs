@@ -30,6 +30,14 @@ pub fn renumber_rule(line: &str, changed: &Renumbered) -> String {
     }
 }
 
+/// The line of a command of the sysop's own (`name [port:]callsign`) with its number changed.
+pub fn renumber_command(line: &str, changed: &Renumbered) -> String {
+    match line.trim().split_once(char::is_whitespace) {
+        Some((name, station)) => format!("{name} {}", renumber_rule(station.trim(), changed)),
+        None => line.to_string(),
+    }
+}
+
 /// The line of a transmitter (its ports, at the end perhaps the speed) with its numbers changed.
 pub fn renumber_shared(line: &str, changed: &Renumbered) -> String {
     let words = line.split_whitespace();
@@ -41,7 +49,7 @@ pub fn renumber_shared(line: &str, changed: &Renumbered) -> String {
 impl NodeSettings {
     /// The ports have other numbers: the lines that name them name the new ones.
     pub fn renumber(&mut self, changed: &Renumbered) {
-        let NodeSettings { links, search, convers, beacons, blocked, shared, .. } = self;
+        let NodeSettings { links, search, convers, commands, beacons, blocked, shared, .. } = self;
         let change = |lines: &mut Vec<String>, line: &dyn Fn(&str) -> String| {
             for l in lines {
                 *l = line(l);
@@ -52,6 +60,7 @@ impl NodeSettings {
         change(beacons, &|l| renumber_word(l, 1, changed));
         change(blocked, &|l| renumber_rule(l, changed));
         change(convers, &|l| renumber_rule(l, changed));
+        change(commands, &|l| renumber_command(l, changed));
         change(shared, &|l| renumber_shared(l, changed));
     }
 }
@@ -69,6 +78,7 @@ mod tests {
             beacons: lines(&["1 1 QST :1 2", "10 * QST :x"]),
             blocked: lines(&["1:DL1* 1", "DL2ABC 1"]),
             convers: lines(&["1:DB0ABC", "DB0XYZ", "1.example:3600"]),
+            commands: lines(&["M DB0ABC", "DX 1:DB0XYZ DB0DIG", "1 2:DB0XYZ"]),
             shared: lines(&["1 2 1200"]),
             ..NodeSettings::default()
         };
@@ -78,6 +88,7 @@ mod tests {
         assert_eq!(n.beacons, ["1 2 QST :1 2", "10 * QST :x"]);
         assert_eq!(n.blocked, ["2:DL1* 1", "DL2ABC 1"]);
         assert_eq!(n.convers, ["2:DB0ABC", "DB0XYZ", "1.example:3600"]);
+        assert_eq!(n.commands, ["M DB0ABC", "DX 2:DB0XYZ DB0DIG", "1 1:DB0XYZ"]);
         assert_eq!(n.shared, ["2 1 1200"]);
     }
 }

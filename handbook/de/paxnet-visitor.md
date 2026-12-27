@@ -20,6 +20,11 @@ Befehle lassen sich abkürzen, Groß- und Kleinschreibung ist gleichgültig. Bei
 | `C GIESS` | NET/ROM-Knoten über seinen Alias |
 | `C -8` | dasselbe Rufzeichen wie der Knoten, SSID 8 |
 
+::: since 4.0.4060
+Der Betreiber kann [eigene Befehle](page:paxnet-setup#commands) anlegen, die zu einer bestimmten Station verbinden, zum Beispiel `DX` zum
+DX-Cluster. `HELP` führt sie auf.
+:::
+
 Ohne Portangabe sucht PaxNet den Weg in dieser Reihenfolge: Ziele von FlexNet, Knoten von NET/ROM, zuletzt gehörte Stationen.
 
 Während `link setup...` bricht jede Eingabe den Aufbau ab. Trennt das Ziel, bist du wieder am Prompt:

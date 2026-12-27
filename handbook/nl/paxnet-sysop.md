@@ -72,6 +72,10 @@ Na `P T` start de poort na 20 seconden opnieuw; zijn verbindingen eindigen daarb
 | `V` | partners van de convers |
 | `X` | blokkering |
 
+::: since 4.0.4060
+`M` staat voor de [eigen commando’s](page:paxnet-setup#commands) van de node. Wijzigingen gelden meteen.
+:::
+
 `WRITE` neemt regels aan tot `/EX` volgt. `/AB` verwerpt de invoer. Een tekst mag 8000 tekens lang zijn.
 
 ## Wijzigingen op proef {#trial}

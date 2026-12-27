@@ -20,6 +20,11 @@ Les commandes peuvent être abrégées, majuscules et minuscules sont équivalen
 | `C GIESS` | nœud NET/ROM par son alias |
 | `C -8` | même indicatif que le nœud, SSID 8 |
 
+::: since 4.0.4060
+L’exploitant peut créer des [commandes propres](page:paxnet-setup#commands) qui connectent à une station donnée, par exemple `DX` au
+DX-Cluster. `HELP` les énumère.
+:::
+
 Sans indication de port, PaxNet cherche le chemin dans cet ordre : destinations de FlexNet, nœuds de NET/ROM, dernières stations
 entendues.
 

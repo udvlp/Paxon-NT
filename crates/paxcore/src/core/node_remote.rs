@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 use ax25::Callsign;
 use config::{DeviceKind, NODE_HORIZON, NODE_MAX_ALIAS, NODE_MAX_LINES, NODE_MAX_PORT};
 use config::{NODE_MAX_TEXT, NodeSettings};
-use node::{Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, Rule, Text, Way};
+use node::{Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, OwnCommand};
+use node::{Rule, Text, Way};
 
 use super::transmitter::Shared;
 use super::{Core, Layer};
@@ -517,6 +518,7 @@ fn text_of(s: &mut NodeSettings, text: Text) -> Result<&mut String, Lines<'_>> {
         Text::Info => Ok(&mut s.info),
         Text::Beacons => Err((&mut s.beacons, |_| false)),
         Text::Convers => Err((&mut s.convers, |l| ConversLink::parse(l).is_some())),
+        Text::Commands => Err((&mut s.commands, |l| OwnCommand::parse(l).is_some())),
         Text::Search => Err((&mut s.search, |l| Way::parse(l).is_some())),
         Text::Shared => Err((&mut s.shared, |l| Shared::parse(l).is_some())),
         Text::Blocked => Err((&mut s.blocked, |l| Rule::parse(l).is_some())),

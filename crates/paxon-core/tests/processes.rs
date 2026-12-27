@@ -108,8 +108,9 @@ impl Client {
     /// A client that knows PaxNet and all its settings, as a window does.
     fn window(core: &Core) -> Client {
         use paxcore::knows::*;
+        let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS];
         let settings =
-            [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, NODE_PORTS, NODE_CONVERS, DEVICE_NAMES];
+            [&[KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES], &node[..]].concat();
         let more = [settings.as_slice(), &[MONITOR_FILTER, AWAY_GREETING], DEVICES].concat();
         Client::knowing(core, None, &more).unwrap()
     }

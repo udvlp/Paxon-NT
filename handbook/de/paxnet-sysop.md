@@ -72,6 +72,10 @@ Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei
 | `V` | Partner des Convers |
 | `X` | Sperrliste |
 
+::: since 4.0.4060
+`M` steht für die [eigenen Befehle](page:paxnet-setup#commands) des Knotens. Änderungen daran gelten sofort.
+:::
+
 `WRITE` nimmt Zeilen entgegen, bis `/EX` folgt. `/AB` verwirft die Eingabe. Ein Text darf 8000 Zeichen lang sein.
 
 ## Änderungen auf Probe {#trial}
