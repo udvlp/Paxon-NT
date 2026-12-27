@@ -1,7 +1,12 @@
 # pacman's scripts of paxon-core (PKGBUILD): an update restarts a running service with the new
 # program, the removal stops it and switches it off. Nothing switches it on (that is
-# `paxon-core --install-service`); the hooks of systemd and udev take up the units, sysusers.d,
-# tmpfiles.d and the udev rule after the transaction.
+# `paxon-core --install-service` or `--setup-core`); the hooks of systemd and udev take up the
+# units, sysusers.d, tmpfiles.d and the udev rule after the transaction.
+
+post_install() {
+  echo "Without a window on this computer: sudo paxon-core --setup-core"
+  echo "switches the service on and asks how windows on other computers reach it."
+}
 
 post_upgrade() {
   if [ -d /run/systemd/system ]; then

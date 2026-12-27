@@ -24,6 +24,21 @@ Das Paket legt das Konto `paxon` und den Datenordner `/var/lib/paxon` an. Der Di
 
 ## Dienst einschalten {#service}
 
+::: since 4.0.4060
+Der kurze Weg fragt den Zugang für andere Rechner ab und schaltet den Dienst ein:
+
+```
+sudo paxon-core --setup-core
+```
+
+Antworte auf die Frage nach dem Zugang mit `l` für das lokale Netz, `r` für das Relay oder `b` für beides. Am Ende stehen Schlüssel,
+Zugangszeile, QR-Code und die Adresse für den Laptop; dort folgt [Anderen Rechner hinzufügen](page:lan#laptop). Bei aktiver Firewall öffnest
+du den genannten Port, siehe [Zugriff aus dem lokalen Netz](page:server#network). Ein weiterer Aufruf ändert den Zugang. Geräte und PaxNet bleiben,
+wie sie sind.
+
+Die einzelnen Schritte von Hand:
+:::
+
 ```
 sudo paxon-core --install-service --system
 sudo paxon-core --status

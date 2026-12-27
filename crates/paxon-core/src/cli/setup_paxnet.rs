@@ -8,132 +8,24 @@ use config::{
     AATIS_MODES, AxudpSettings, AxudpUsersSettings, Config, Device, DeviceKind, DirewolfSettings,
     NODE_MIN_PASSWORD, NodeSettings, PttMethod, SoundmodemSettings, TncSettings,
 };
-use i18n::Language;
 use paxon_engine::check::{self, PortLine};
-use paxon_engine::setup;
-use paxon_link::clients::Clients;
-use paxon_link::relay::client::parse_url;
-use paxon_system::service::{self, Manage, Scope, Setup};
 use paxtypes::Callsign;
 
 use super::ask::Ask;
+use super::check as cli_check;
 use super::hardware::{Entry, Found};
-use super::{apply, check as cli_check, status};
-
-/// The address for every network of the computer, and the relay offered.
-const ALL_NETWORKS: &str = "0.0.0.0:7040";
-const RELAY: &str = "wss://relay.paxon.app";
-
-/// What was answered.
-#[derive(Debug)]
-struct Answers {
-    config: Config,
-    /// The name of a new key for a window or the app.
-    client: Option<String>,
-}
+use super::questions::{self, Answers, Before};
 
 /// Asks, and sets PaxNet up in `settings` with its service.
 pub(super) fn run(settings: &Path) -> Result<(), String> {
-    apply::possible(settings, "--setup-paxnet")?;
-    let system = apply::scope_of(settings) == Some(Scope::System);
-    let before = std::fs::read_to_string(settings).ok();
-    let config = readable(settings, before.is_some())?;
-    let clients = Clients::load(&paxon_base::paths::clients_path(settings)).unwrap_or_default();
-    let names: Vec<String> = clients.clients.iter().map(|c| c.name.clone()).collect();
-
-    let (mut input, mut out) = (std::io::stdin().lock(), std::io::stdout().lock());
-    let mut ask = Ask::new(&mut input, &mut out, false);
-    ask.say(&format!("{}\n", settings.display()));
-    let Some(Answers { config, client }) =
-        questions(&mut ask, config, &Found::here(), &names, system)?
-    else {
-        println!("{}", ask.t("nothing changed", "nichts geändert"));
-        return Ok(());
-    };
-    if std::fs::read_to_string(settings).ok() != before {
-        return Err(ask
-            .t(
-                "the settings have been changed meanwhile, by a window or a sysop; start again",
-                "Die Einstellungen wurden inzwischen geändert, von einem Fenster oder einem \
-                 Sysop; fang noch einmal an",
-            )
-            .into());
-    }
-    let german = ask.german;
-    drop((input, out));
-
-    // (the account and the folder of the system service come with it)
-    let scope = apply::scope_of(settings);
-    let install = |s: Scope| {
-        let said = service::manage(Manage::Install, &Setup::here(Some(s), None, None)?)?;
-        println!("{said}");
-        Ok::<(), String>(())
-    };
-    if let Some(s) = scope.filter(|_| system && !settings.parent().is_some_and(Path::is_dir)) {
-        install(s)?;
-    }
-    let ran = apply::apply(settings, || write(settings, &config))?;
-    println!("\n{}", settings.display());
-    if let Some(name) = &client {
-        super::add_client(settings, name, true)?;
-    }
-    if let Some(s) = scope {
-        if !ran {
-            if service::installed(s) { service::start(s)? } else { install(s)? }
-        }
-        println!();
-        status::wait_and_print(settings);
-    }
-    println!("\n{}", next_steps(&config, german));
-    Ok(())
-}
-
-/// The settings there are. Err: something in them would be lost.
-fn readable(settings: &Path, there: bool) -> Result<Config, String> {
-    if !there {
-        // (a file that is there and cannot be read is no new one)
-        return match std::fs::metadata(settings) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Config::default()),
-            Err(e) => Err(format!("{}: {e}", settings.display())),
-            Ok(_) => Err(format!("{}: cannot be read", settings.display())),
-        };
-    }
-    let mend = "\nmend that first: paxon-core --edit";
-    let loaded = Config::load_core_tolerant(settings)
-        .map_err(|e| format!("{}: {e}{mend}", settings.display()))?;
-    if loaded.newer.is_some() {
-        return Err(format!("{}: written by a newer version", settings.display()));
-    }
-    let text = std::fs::read_to_string(settings).unwrap_or_default();
-    let unknown = config::unknown_keys(&text).unwrap_or_default();
-    let mut lost: Vec<String> = loaded.warnings.iter().map(|w| w.to_string()).collect();
-    lost.extend(unknown.iter().map(|k| format!("{k}: no setting of this name")));
-    if lost.is_empty() { Ok(loaded.value) } else { Err(lost.join("\n") + mend) }
-}
-
-/// Writes the core's settings of `new`; the run state is what the core has left.
-fn write(settings: &Path, new: &Config) -> Result<(), String> {
-    let write = || {
-        let text = new.settings_toml()?;
-        let now = if settings.exists() { Config::load_core(settings)? } else { Config::default() };
-        now.with_core_settings(&text)?.value.save_core(settings)
-    };
-    write().map_err(|e: config::Error| format!("{}: {e}", settings.display()))
+    let questions = |ask: &mut Ask<'_>, before| questions(ask, before, &Found::here());
+    questions::run(settings, "--setup-paxnet", questions, next_steps)
 }
 
 /// All questions; None: the user does not want it.
-fn questions(
-    ask: &mut Ask<'_>,
-    mut c: Config,
-    found: &Found,
-    clients: &[String],
-    system: bool,
-) -> Result<Option<Answers>, String> {
-    language(ask, &mut c)?;
-    ask.say(ask.t(
-        "\nEnter takes the answer in brackets. Nothing is written before the end.\n",
-        "\nEnter nimmt die Antwort in Klammern. Geschrieben wird erst am Ende.\n",
-    ));
+fn questions(ask: &mut Ask<'_>, before: Before, found: &Found) -> Result<Option<Answers>, String> {
+    let Before { config: mut c, clients, system } = before;
+    questions::language(ask, &mut c)?;
     // (those written as lines name a port by its number: once in the list they name it itself)
     paxon_engine::beacons::take_lines(&mut c);
     let mut node = take_node(&mut c);
@@ -141,15 +33,14 @@ fn questions(
     ports(ask, &mut c, &mut node, found)?;
     neighbours(ask, &c, &mut node)?;
     texts(ask, &mut node)?;
-    let client = access(ask, &mut c, clients)?;
+    ask.say("");
+    let client = questions::access(ask, &mut c, &clients)?;
     node.normalize();
     c.devices.push(Device::new(DeviceKind::Node(node)));
     config::number_soundmodems(c.devices.iter_mut().map(|d| &mut d.kind));
 
     summary(ask, &c, system);
-    let sure = ask.t("\nWrite this and use it", "\nSo schreiben und damit arbeiten");
-    let sure = ask.yes(sure, true)?;
-    Ok(sure.then_some(Answers { config: c, client }))
+    Ok(questions::sure(ask)?.then_some(Answers { config: c, client }))
 }
 
 /// The settings of PaxNet out of the devices, to go back as the last of them.
@@ -189,17 +80,6 @@ fn lines(c: &Config, node: &NodeSettings) -> Vec<PortLine> {
 
 fn free_number(node: &NodeSettings) -> u32 {
     (1..).find(|n| node.numbered_ports().all(|(m, _)| m != *n)).unwrap_or(1)
-}
-
-fn language(ask: &mut Ask<'_>, c: &mut Config) -> Result<(), String> {
-    let set = Language::from_code(&c.general.language);
-    let system = setup::system_language().and_then(Language::from_code);
-    let default = set.or(system).unwrap_or(Language::English).code().to_lowercase();
-    let all = "Language / Sprache (de, en, fr, es, it, pt, nl)";
-    let lang = ask.until(all, &default, |l| Language::from_code(l).ok_or("de, en, ..."))?;
-    c.general.language = lang.code().to_lowercase();
-    ask.german = lang == Language::German;
-    Ok(())
 }
 
 fn calls(ask: &mut Ask<'_>, node: &mut NodeSettings) -> Result<(), String> {
@@ -651,60 +531,6 @@ fn new_password() -> Result<String, String> {
     Ok(random.iter().map(|r| LETTERS[usize::from(r % 32)] as char).collect())
 }
 
-/// How windows and the app reach the core; the name of a new key.
-fn access(ask: &mut Ask<'_>, c: &mut Config, clients: &[String]) -> Result<Option<String>, String> {
-    let g = &mut c.general;
-    let default = match (g.listen.is_empty(), g.relay.is_empty()) {
-        (true, true) => 'n',
-        (false, true) => 'l',
-        (true, false) => 'r',
-        (false, false) => 'b',
-    };
-    ask.say("");
-    let q = ask.t(
-        "Paxon on another computer or phone: n = no access, l = in the own network,\n\
-         r = from everywhere over a relay, b = both",
-        "Paxon auf einem anderen Rechner oder Telefon: n = kein Zugang, l = im eigenen Netz,\n\
-         r = von überall über ein Relay, b = beides",
-    );
-    let way = ask.letter(q, "nlrb", default)?;
-    match (way, g.listen.is_empty()) {
-        ('l' | 'b', true) => g.listen = ALL_NETWORKS.into(),
-        ('n' | 'r', false) => g.listen.clear(),
-        _ => {}
-    }
-    if matches!(way, 'r' | 'b') {
-        ask.say(ask.t(
-            "  privacy policy of relay.paxon.app: https://paxon.app/en/privacy.html#relay",
-            "  Datenschutz von relay.paxon.app: https://paxon.app/datenschutz.html#relay",
-        ));
-        let default = if g.relay.is_empty() { RELAY } else { &g.relay };
-        let why =
-            ask.t("no address of a relay (wss://...)", "keine Adresse eines Relays (wss://...)");
-        g.relay =
-            ask.until("Relay", default, |l| parse_url(l).map(|_| l.to_string()).map_err(|_| why))?;
-    } else {
-        g.relay.clear();
-    }
-    if way == 'n' {
-        return Ok(None);
-    }
-    if !clients.is_empty() {
-        ask.say(&format!(
-            "  {} {}",
-            ask.t("keys there are:", "vorhandene Schlüssel:"),
-            clients.join(", ")
-        ));
-    }
-    let q = ask.t("Name of a new key (- for none)", "Name eines neuen Schlüssels (- für keinen)");
-    let why = ask.t("this name has a key", "diesen Namen hat schon ein Schlüssel");
-    let default = if clients.is_empty() { "paxon" } else { "-" };
-    ask.until(q, default, |l| {
-        let taken = clients.iter().any(|c| c.eq_ignore_ascii_case(l));
-        if taken { Err(why) } else { Ok(Some(l.to_string()).filter(|l| l != "-")) }
-    })
-}
-
 /// What is to be written, and what is wrong with it.
 fn summary(ask: &mut Ask<'_>, c: &Config, system: bool) {
     ask.say("\n----------------------------------------");
@@ -739,19 +565,9 @@ fn next_steps(c: &Config, german: bool) -> String {
         }
     }
     open.sort();
-    let listen = paxon_link::transport::listen_address(&c.general.listen);
-    if let Some((_, port)) = listen.rsplit_once(':') {
-        open.push(format!("{port}/tcp"));
-    }
+    open.extend(questions::listen_port(c));
     open.dedup();
-    let mut t = String::new();
-    if !open.is_empty() {
-        let open = open.join(", ");
-        t += &match german {
-            false => format!("A firewall must let in: {open}\n"),
-            true => format!("Eine Firewall muss durchlassen: {open}\n"),
-        };
-    }
+    let mut t = questions::firewall(&open, german) + &questions::address_line(c, german);
     t += if german {
         "Der Prompt von PaxNet: paxon-core --node RUFZEICHEN, der Zustand: paxon-core --status"
     } else {
@@ -762,6 +578,7 @@ fn next_steps(c: &Config, german: bool) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::questions::{ALL_NETWORKS, RELAY};
     use super::*;
 
     /// The answers `input` to the questions about `c`; what was asked.
@@ -779,7 +596,8 @@ mod tests {
         let clients: Vec<String> = clients.iter().map(|c| c.to_string()).collect();
         let (mut input, mut out) = (input.as_bytes(), Vec::new());
         let mut ask = Ask::new(&mut input, &mut out, false);
-        let answers = questions(&mut ask, c, &found, &clients, false);
+        let before = Before { config: c, clients, system: false };
+        let answers = questions(&mut ask, before, &found);
         (answers, String::from_utf8(out).unwrap())
     }
 
@@ -950,16 +768,5 @@ mod tests {
         let no = first.strip_suffix("j\n").unwrap().to_string();
         assert!(matches!(asked(Config::default(), &[], &(no.clone() + "n\n")).0, Ok(None)));
         assert!(asked(Config::default(), &[], &no).0.is_err());
-    }
-
-    #[test]
-    fn nothing_is_lost_that_cannot_be_read() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("paxon.toml");
-        assert!(readable(&file, false).is_ok());
-        for text in ["[general\n", "[general]\nlanguge = 1\n", "[[devices]]\ntype = \"new\"\n"] {
-            std::fs::write(&file, text).unwrap();
-            assert!(readable(&file, true).unwrap_err().contains("--edit"), "{text}");
-        }
     }
 }

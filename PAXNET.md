@@ -173,15 +173,19 @@ minutes unless it is kept with `OK` over a new connection.
 ## 7. A window on another computer
 
 Paxon on a PC shows this core with all its dialogs, Tools › PaxNet and View › PaxNet Status among
-them. In the same network, set `listen = "0.0.0.0:7040"` in `[general]`, restart the service, open
-TCP port 7040 in the firewall, and make a key for the PC:
+them. If you did not set the access up in step 2, this asks for it alone, in the same network or from
+outside over a relay, and leaves devices and PaxNet as they are:
 
 ```
-sudo paxon-core --system --add-client laptop --qr
+sudo paxon-core --setup-core
 ```
 
-The access line it prints goes into the core switcher of the window, Add another computer. From
-outside, a relay needs no open port: `sudo paxon-core --system --relay wss://relay.paxon.app`.
+The access line it prints goes into the core switcher of the window, Add another computer, with the
+address it names. In the same network, open TCP port 7040 in the firewall; a relay needs no open port.
+
+By hand it is `listen = "0.0.0.0:7040"` in `[general]` for the same network, or
+`sudo paxon-core --system --relay wss://relay.paxon.app` for the relay, and then a key for the PC:
+`sudo paxon-core --system --add-client laptop --qr`.
 `--clients` lists the keys, `--remove-client laptop` takes one back.
 
 ## 8. Backup and update

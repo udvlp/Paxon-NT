@@ -24,6 +24,20 @@ The package creates the account `paxon` and the data folder `/var/lib/paxon`. Th
 
 ## Switching the service on {#service}
 
+::: since 4.0.4060
+The short way asks for the access for other computers and switches the service on:
+
+```
+sudo paxon-core --setup-core
+```
+
+Answer the question about the access with `l` for the local network, `r` for the relay or `b` for both. At the end it prints key, access line,
+QR code and the address for the laptop; continue there with [Add another computer](page:lan#laptop). If a firewall is active, open the port
+named, see [Access from the local network](page:server#network). Running it again changes the access. Devices and PaxNet stay as they are.
+
+The single steps by hand:
+:::
+
 ```
 sudo paxon-core --install-service --system
 sudo paxon-core --status

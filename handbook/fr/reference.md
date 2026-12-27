@@ -162,6 +162,11 @@ ordinateurs sans interface graphique :
 | `--install-update VERSION` | installe sous Linux cette version, ou la plus récente avec `latest` |
 | `--version`, `--help` | affiche la version ou l’aide |
 
+::: since 4.0.4060
+`--setup-core` demande l’accès pour d’autres ordinateurs, dans le réseau local ou par un relais, et met en place le service, voir
+[Serveur et Raspberry Pi](page:server#service). Il porte sur les mêmes paramètres que `--setup-paxnet`.
+:::
+
 `--status` et `--node` s’adressent au core en marche de l’utilisateur, sinon à celui du service du système, et n’en démarrent aucun.
 `--setup-paxnet` et `--edit` portent sur les paramètres du service du système (macOS : de l’utilisateur), toutes les autres options sans
 `--system` sur ceux de l’utilisateur. `--listen` remplace `listen` du fichier de paramètres pour ce démarrage, et durablement avec

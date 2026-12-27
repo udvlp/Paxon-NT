@@ -160,6 +160,11 @@ grafische Oberfläche gedacht:
 | `--install-update VERSION` | installiert unter Linux diese Version oder mit `latest` die neueste |
 | `--version`, `--help` | gibt Version oder Hilfe aus |
 
+::: since 4.0.4060
+`--setup-core` fragt den Zugang für andere Rechner ab, im eigenen Netz oder über ein Relay, und richtet den Dienst ein, siehe
+[Server und Raspberry Pi](page:server#service). Es bearbeitet dieselben Einstellungen wie `--setup-paxnet`.
+:::
+
 `--status` und `--node` nehmen den laufenden Core des Benutzers, sonst den des systemweiten Dienstes, und starten keinen. `--setup-paxnet` und
 `--edit` bearbeiten die Einstellungen des systemweiten Dienstes (macOS: des Benutzers), alle anderen ohne `--system` die des Benutzers.
 `--listen` gilt für diesen Lauf anstelle von `listen` in der Einstellungsdatei, zusammen mit `--install-service` dauerhaft.

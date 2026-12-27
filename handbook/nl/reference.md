@@ -160,6 +160,11 @@ zonder grafische omgeving:
 | `--install-update VERSIE` | installeert onder Linux deze versie of met `latest` de nieuwste |
 | `--version`, `--help` | geeft versie of hulp |
 
+::: since 4.0.4060
+`--setup-core` vraagt naar de toegang voor andere computers, in het lokale netwerk of via een relay, en stelt de dienst in, zie
+[Server en Raspberry Pi](page:server#service). Het bewerkt dezelfde instellingen als `--setup-paxnet`.
+:::
+
 `--status` en `--node` nemen de draaiende core van de gebruiker, anders die van de systeemdienst, en starten er geen. `--setup-paxnet` en
 `--edit` bewerken de instellingen van de systeemdienst (macOS: van de gebruiker), alle andere zonder `--system` die van de gebruiker.
 `--listen` geldt voor deze keer in plaats van `listen` in het instellingenbestand, samen met `--install-service` blijvend.

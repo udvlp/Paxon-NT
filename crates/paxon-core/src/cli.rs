@@ -5,7 +5,7 @@
 //! paxon-core [--config FILE] [--listen ADDRESS] [--foreground] [--with-clients]
 //! paxon-core [--config FILE | --system] --check | --status [--json] | --node CALL
 //! paxon-core --list-devices
-//! paxon-core [--config FILE | --user] --setup-paxnet | --edit
+//! paxon-core [--config FILE | --user] --setup-core | --setup-paxnet | --edit
 //! paxon-core [--config FILE | --system] --add-client NAME | --remove-client NAME | --clients
 //! paxon-core [--config FILE | --system] --backup FILE | --restore FILE | --diagnosis FILE
 //! paxon-core --install-service | --uninstall-service | --service-status [--system|--user]
@@ -33,7 +33,9 @@ mod hardware;
 #[cfg(test)]
 mod man;
 mod prompt;
+mod questions;
 mod running;
+mod setup_core;
 mod setup_paxnet;
 mod status;
 
@@ -77,11 +79,13 @@ As a service
       --config FILE, --listen ADDRESS
       --take-data FILE     the system service takes over the data of these settings
 
-PaxNet, the node, and the settings
-  --setup-paxnet           set PaxNet up by questions, with its service
+The settings and PaxNet, the node
+  --setup-core             set the access for other computers up by questions, in the
+                           own network or over a relay, with the service
+  --setup-paxnet           set PaxNet up by questions, the access too, with the service
   --edit                   the settings in an editor (EDITOR); they are looked over
                            before they are taken, and the service starts anew
-                           both: the system service's, --user: the user's
+                           all three: the system service's, --user: the user's
   --check                  look the settings over; changes and starts nothing
   --list-devices           serial ports, modems and sound cards as the settings name them
 
@@ -136,6 +140,8 @@ struct Args {
     with_keys: bool,
     /// `--relay URL|off`: the relay set in the settings.
     relay: Option<String>,
+    /// `--setup-core`: the access for other computers set up by questions.
+    setup_core: bool,
     /// `--setup-paxnet`: PaxNet set up by questions.
     setup_paxnet: bool,
     /// `--edit`: the settings in an editor.
@@ -185,6 +191,7 @@ impl Args {
     /// with `--system` those of the system service.
     fn about_data(&self) -> bool {
         self.check
+            || self.setup_core
             || self.setup_paxnet
             || self.edit
             || self.status
@@ -202,7 +209,9 @@ impl Args {
     fn settings(&self) -> Option<PathBuf> {
         // (set up by hand is above all the service of the computer)
         let scope = match self.scope {
-            None if self.setup_paxnet || self.edit => Some(Scope::default_here()),
+            None if self.setup_core || self.setup_paxnet || self.edit => {
+                Some(Scope::default_here())
+            }
             scope => scope,
         };
         let system = scope == Some(Scope::System) && self.about_data();
@@ -230,6 +239,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--diagnosis" => a.diagnosis = Some(value("--diagnosis")?.into()),
             "--with-texts" => a.with_texts = true,
             "--with-keys" => a.with_keys = true,
+            "--setup-core" => a.setup_core = true,
             "--setup-paxnet" => a.setup_paxnet = true,
             "--edit" => a.edit = true,
             "--check" => a.check = true,
@@ -376,6 +386,9 @@ pub fn exit_code() -> u8 {
     }
     if let Some(call) = &args.node {
         return said(prompt::run(&path, any, call));
+    }
+    if args.setup_core {
+        return said(setup_core::run(&path));
     }
     if args.setup_paxnet {
         return said(setup_paxnet::run(&path));
@@ -852,6 +865,7 @@ mod tests {
         let here =
             if cfg!(target_os = "macos") { Config::default_path() } else { Some(system_config()) };
         assert_eq!(of(&["--edit"]), here);
+        assert_eq!(of(&["--setup-core"]), here);
         assert_eq!(of(&["--check"]), Config::default_path());
         assert_eq!(of(&["--clients", "--user"]), Config::default_path());
         // (a core that is to run has no scope)

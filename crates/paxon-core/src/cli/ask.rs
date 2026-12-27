@@ -1,4 +1,4 @@
-//! Questions in the terminal (`--edit`, `--setup-paxnet`), in German or English.
+//! Questions in the terminal (`--edit`, `--setup-core`, `--setup-paxnet`), in German or English.
 
 use std::io::{BufRead, Write};
 use std::ops::RangeInclusive;
