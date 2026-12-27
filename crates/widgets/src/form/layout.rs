@@ -280,7 +280,12 @@ impl Control {
                 (false, false) => r.x += half(dx, &mut c.centre_rest.0),
                 (true, false) => {}
             }
+            let part = c.share.as_mut().map(|s| s.grow(dy));
             match (c.anchors.top, c.anchors.bottom) {
+                (_, grows) if let Some((down, more)) = part => {
+                    r.y += down;
+                    r.h += if grows { more } else { 0 };
+                }
                 (true, true) => r.h += dy,
                 (false, true) => r.y += dy,
                 (false, false) => r.y += half(dy, &mut c.centre_rest.1),

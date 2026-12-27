@@ -39,6 +39,34 @@ impl Default for Anchors {
     }
 }
 
+/// One of several controls below each other that share the height their parent grows by: it
+/// moves down by the parts of those above it, and is anchored to the bottom to grow by its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share {
+    index: i32,
+    count: i32,
+    /// What the parent has grown by so far: the parts of many small steps add up to that of a
+    /// large one.
+    grown: i32,
+}
+
+impl Share {
+    /// The part `index` (from 0) of `count`.
+    pub fn new(index: i32, count: i32) -> Share {
+        Share { index, count: count.max(1), grown: 0 }
+    }
+
+    /// The parent grows by `dy`: how far the control moves down, and what its part grows by.
+    pub(crate) fn grow(&mut self, dy: i32) -> (i32, i32) {
+        let up_to = |grown: i32, n: i32| (grown * n).div_euclid(self.count);
+        let (before, now) = (self.grown, self.grown + dy);
+        let moved = |n: i32| up_to(now, n) - up_to(before, n);
+        let (top, bottom) = (moved(self.index), moved(self.index + 1));
+        self.grown = now;
+        (top, bottom - top)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FontSpec {
     pub name: String,
@@ -114,6 +142,8 @@ pub struct Control {
     pub rect: Rect,
     pub align: Align,
     pub anchors: Anchors,
+    /// Shares the height with others below each other.
+    pub share: Option<Share>,
     pub visible: bool,
     pub enabled: bool,
     pub font: FontSpec,
@@ -167,6 +197,7 @@ impl Control {
             rect,
             align,
             anchors: Anchors::TOP_LEFT,
+            share: None,
             visible: true,
             enabled: true,
             font: FontSpec::default(),

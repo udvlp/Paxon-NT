@@ -192,7 +192,7 @@ pub(super) fn position_of(root: &Control) -> config::Position {
 }
 
 /// The window `form` where and as large as it was (kept on a monitor), else as the form says;
-/// no narrower than `min_width`.
+/// no narrower than `min_width` and no lower than the form allows.
 pub(super) fn restore_position(
     form: &mut Control,
     p: config::Position,
@@ -204,7 +204,7 @@ pub(super) fn restore_position(
         win.placement = saved_placement(x, y, p.dpi);
     }
     win.min_width = min_width;
-    let least = win.outer_size.map_or(0, |(_, h)| h).min(180);
+    let least = win.outer_size.map_or(0, |(_, h)| h).min(180).max(win.min_height);
     if let (Some(dx), Some(dy)) = (p.width, p.height) {
         form.set_outer_size(dx.max(min_width), dy.max(least), fonts);
     }

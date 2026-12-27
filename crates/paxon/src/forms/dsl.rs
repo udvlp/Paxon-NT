@@ -5,7 +5,7 @@
 //! settings apply, then its children follow. So the tree is made from the top down when the
 //! form is finished.
 
-use widgets::form::{Align, Anchors};
+use widgets::form::{Align, Anchors, Share};
 use widgets::input::Mods;
 use widgets::widget::{
     Action, Button, CheckBox, CheckState, ComboBox, ComboStyle, Cursor, DialogResult, Edge, Edit,
@@ -182,6 +182,11 @@ impl B {
 
     pub fn anchors(self, anchors: Anchors) -> B {
         self.with(move |c| c.anchors = anchors)
+    }
+
+    /// Part `index` of `count` controls below each other that share the height.
+    pub fn share(self, index: i32, count: i32) -> B {
+        self.with(move |c| c.share = Some(Share::new(index, count)))
     }
 
     pub fn align(self, align: Align) -> B {

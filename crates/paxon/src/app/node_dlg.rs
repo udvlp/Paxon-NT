@@ -13,12 +13,13 @@ use widgets::window::{Context, Flow};
 use crate::controls::{checked, set_caption, set_checked, set_enabled};
 use crate::device_page::{DevicePage, PortView};
 use crate::forms::main::id as main_win;
-use crate::forms::node_device::id as node;
+use crate::forms::node_device::{self as form, id as node};
 use crate::{Forms, node_form};
 
 use super::App;
 use super::actions::no_answer;
 use super::dialogs::Dialog;
+use super::main_window;
 use super::settings_dlg::SettingsWindow;
 use super::ui::Button;
 
@@ -70,6 +71,18 @@ impl Dialog for NodeWindow {
             _ => {}
         }
         Flow::Continue
+    }
+
+    /// Its place and size are kept for the next time.
+    fn closed(
+        self: Box<Self>,
+        app: &mut App,
+        _: &Forms,
+        _: &mut Context,
+        _: DialogResult,
+        root: &mut Control,
+    ) {
+        app.config.run.windows.node_device = main_window::position_of(root);
     }
 }
 
@@ -129,6 +142,9 @@ impl App {
         {
             window.caption = format!("{} – {name}", window.caption);
         }
+        let p = self.config.run.windows.node_device;
+        main_window::restore_position(&mut form, p, form::WIDTH, cx.fonts());
+        form.layout(cx.fonts());
         self.dialogs.show(cx, form, w);
     }
 

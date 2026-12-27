@@ -60,6 +60,36 @@ fn centre_anchors_lose_no_pixels() {
     assert_eq!(at(&odd), (40, 20));
 }
 
+/// Three texts with a line above each share the height, however it is reached.
+#[test]
+fn a_height_is_shared() {
+    let fonts = Fonts::new(None, &[]);
+    let kind = || Kind::Panel(widget::Panel::default());
+    let mut p = Control::new("P", kind(), Rect::new(0, 0, 100, 90));
+    for n in 0..3 {
+        p.child("L", kind(), Rect::new(0, 30 * n, 100, 10), |c| c.share = Some(Share::new(n, 3)));
+        p.child("T", kind(), Rect::new(0, 30 * n + 10, 100, 20), |c| {
+            c.share = Some(Share::new(n, 3));
+            c.anchors = Anchors::ALL;
+        });
+    }
+    let at = |p: &Control| -> Vec<(i32, i32)> {
+        p.children.iter().map(|c| (c.rect.y, c.rect.h)).collect()
+    };
+    let small = at(&p);
+    let mut once = p.clone();
+    once.set_size(100, 190, &fonts);
+    assert_eq!(at(&once), [(0, 10), (10, 53), (63, 10), (73, 53), (126, 10), (136, 54)]);
+    for h in (91..=190).chain((90..190).rev()) {
+        p.set_size(100, h, &fonts);
+        if h == 190 {
+            assert_eq!(at(&p), at(&once));
+        }
+    }
+    assert_eq!(at(&p), small);
+    assert_eq!(p.children[1].rect.w, 100);
+}
+
 /// The top line of a group box does not go through a check box that stands on it as its caption.
 #[test]
 fn a_group_ends_its_line_at_a_check_box() {

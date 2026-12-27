@@ -368,3 +368,64 @@ fn a_channel_for_paxnet_alone() {
     r.app.config.devices[2].disabled = true;
     assert_eq!(offered(&r).len(), 2);
 }
+
+/// The window opens as large as it was; its texts share the height.
+#[test]
+fn the_window_keeps_its_size() {
+    let fonts = crate::resources::fonts();
+    let mut r = rig(&fonts, vec![axudp("Nord", 10093)]);
+    let w = open(&mut r);
+    let rect = |r: &mut Rig, w, name: &str| r.root(w).find(name).unwrap().rect;
+    let (greeting, help) = (rect(&mut r, w, node::GREETING), rect(&mut r, w, node::HELP));
+    let blocked = rect(&mut r, w, node::BLOCKED);
+    r.root(w).set_outer_size(739, 882, &fonts);
+    r.press(w, node::CANCEL);
+    let kept = r.app.config.run.windows.node_device;
+    assert_eq!((kept.width, kept.height), (Some(739), Some(882)));
+
+    let w = open(&mut r);
+    let now = rect(&mut r, w, node::GREETING);
+    assert_eq!((now.y, now.w, now.h), (greeting.y, greeting.w + 200, greeting.h + 100));
+    let now = rect(&mut r, w, node::HELP);
+    assert_eq!((now.y, now.h), (help.y + 300, help.h + 100));
+    assert_eq!(rect(&mut r, w, node::BLOCKED).h, blocked.h + 400);
+    // not smaller than its controls need
+    r.press(w, node::CANCEL);
+    r.app.config.run.windows.node_device.height = Some(100);
+    let w = open(&mut r);
+    assert_eq!(rect(&mut r, w, node::HELP).h, help.h);
+}
+
+/// The pages as large as the window opens first and larger, into the folder `PAXON_TEST_PNG`.
+#[test]
+fn the_settings_drawn() {
+    let Some(dir) = std::env::var_os("PAXON_TEST_PNG") else { return };
+    let fonts = crate::resources::fonts();
+    let mut r = rig(&fonts, vec![axudp("Nord", 10093), axudp("Ost", 10094)]);
+    let w = open(&mut r);
+    let pages = [
+        node::NODE_PAGE,
+        node::CHANNELS_PAGE,
+        node::LINKS_PAGE,
+        node::NET_PAGE,
+        node::CONVERS_PAGE,
+        node::TEXTS_PAGE,
+        node::COMMANDS_PAGE,
+        node::BLOCKED_PAGE,
+    ];
+    for (size, large, scale) in
+        [((539, 482), "", 1), ((900, 700), "large-", 1), ((900, 700), "large-", 2)]
+    {
+        r.root(w).set_outer_size(size.0, size.1, &fonts);
+        for page in pages {
+            let root = r.root(w);
+            root.find_mut(node::PAGES).unwrap().set_active_page(page);
+            root.layout(&fonts);
+            let bmp = root.render_as(fonts.at(scale), false);
+            bmp.save_png(
+                std::path::Path::new(&dir).join(format!("node_device-{large}{page}-{scale}.png")),
+            )
+            .unwrap();
+        }
+    }
+}
