@@ -1,4 +1,6 @@
 # The Italian translation of de.toml (missing keys are shown in German).
+# Form of address: tu. The apostrophe is ’, in [remote] and [texts]
+# (sent to other stations) the plain '.
 
 [channel]
 save-dialog-title = "Salva"

@@ -1,4 +1,5 @@
 # The Spanish translation of de.toml (missing keys are shown in German).
+# Form of address: tú.
 
 [channel]
 save-dialog-title = "Guardar"

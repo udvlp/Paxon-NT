@@ -1,4 +1,9 @@
 # The Portuguese (Portugal) translation of de.toml (missing keys are shown in German).
+# Form of address: formal ("Escolha", "Verifique").
+# The words are those of the hams in Portugal, corrected by a native speaker (CT1DRB), here, in
+# handbook/pt and on the website: node/nodes, never nó/nós; beacon/beacons, masculine, never
+# baliza; desvio for the FM deviation, never excursão. desvio is the frequency shift too: do not
+# list the two side by side. crates/i18n/tests/conventions.rs checks the words.
 
 [channel]
 save-dialog-title = "Guardar"

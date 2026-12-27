@@ -1,9 +1,11 @@
 //! The translations keep the form of the German original: an access key (`&`) where it has
 //! one, a trailing colon and trailing dots as it has them, and "OK" as Windows writes it. Where
 //! English and French follow the Windows conventions instead of the original, the exceptions
-//! below say so.
+//! below say so. Portuguese keeps to the words of the hams in Portugal, in the handbook too.
 
 use i18n::{Id, Language};
+use std::fs;
+use std::path::Path;
 
 /// Texts whose translations differ from the German original on purpose.
 const EXCEPTIONS: &[(&str, &str)] = &[
@@ -69,4 +71,65 @@ fn translations_keep_access_keys_colons_and_dots() {
             "{name} {what}: no longer an exception"
         );
     }
+}
+
+/// Words the hams in Portugal do not use, and theirs.
+const NOT_PORTUGUESE: &[(&str, &str)] = &[
+    ("nó", "node"),
+    ("nós", "nodes"),
+    ("baliza", "beacon"),
+    ("balizas", "beacons"),
+    ("excursão", "desvio"),
+    ("excursões", "desvios"),
+];
+
+/// The words of `text` that are written differently in Portugal.
+fn foreign_words(text: &str) -> Vec<String> {
+    text.replace('&', "")
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter_map(|word| NOT_PORTUGUESE.iter().find(|(wrong, _)| *wrong == word))
+        .map(|(wrong, right)| format!("{wrong:?} is {right:?}"))
+        .collect()
+}
+
+/// `line` without the address of a page: it stays as it was published.
+fn without_slug(line: &str) -> String {
+    match line.split_once("\"slug\": \"") {
+        Some((before, rest)) => {
+            format!("{before}{}", rest.split_once('"').map_or("", |(_, after)| after))
+        }
+        None => line.to_string(),
+    }
+}
+
+#[test]
+fn portuguese_uses_the_words_of_the_hams_in_portugal() {
+    let mut wrong = Vec::new();
+    for id in Id::all() {
+        for word in id.translation(Language::Portuguese).map(foreign_words).unwrap_or_default() {
+            wrong.push(format!("{}: {word}", id.name()));
+        }
+    }
+    let handbook = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../handbook");
+    let mut files: Vec<_> =
+        fs::read_dir(handbook.join("pt")).unwrap().map(|e| e.unwrap().path()).collect();
+    assert!(!files.is_empty());
+    // of the files for all languages only the Portuguese lines
+    let shared = [handbook.join("toc.json"), handbook.join("drawings/labels.json")];
+    files.extend(shared.iter().cloned());
+    for file in &files {
+        let mut seen = false;
+        for (number, line) in fs::read_to_string(file).unwrap().lines().enumerate() {
+            if shared.contains(file) && !line.trim_start().starts_with("\"pt\":") {
+                continue;
+            }
+            seen = true;
+            for word in foreign_words(&without_slug(line)) {
+                wrong.push(format!("{}:{}: {word}", file.display(), number + 1));
+            }
+        }
+        assert!(seen, "{}: no Portuguese line", file.display());
+    }
+    assert!(wrong.is_empty(), "not said in Portugal:\n  {}", wrong.join("\n  "));
 }
