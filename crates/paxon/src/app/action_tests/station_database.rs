@@ -484,3 +484,32 @@ fn a_refused_station_change_is_told() {
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("DB0ABC"), "{text}");
 }
+
+/// The language of the texts to a station: "Like Paxon" first, then the languages by name; a
+/// core of before does not know it.
+#[test]
+fn station_database_language() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.stations.borrow_mut().add("DL1ABC").unwrap();
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    let items = ui::list_items(r.root(s), stations_win::LANGUAGE);
+    let names =
+        ["Deutsch", "English", "Español", "Français", "Italiano", "Nederlands", "Português"];
+    assert_eq!(items[0], "Wie Paxon");
+    assert_eq!(items[1..], names);
+    let combo = |r: &mut Rig, s| r.root(s).find(stations_win::LANGUAGE).unwrap().clone();
+    assert_eq!((combo(&mut r, s).selected(), combo(&mut r, s).enabled), (Some(0), true));
+    r.root(s).find_mut(stations_win::LANGUAGE).unwrap().set_selected(Some(2));
+    r.click(s, stations_win::CLOSE);
+    assert_eq!(r.app.stations.borrow().get("DL1ABC").unwrap().language, "EN");
+    // a language of a later version stays while no other is chosen
+    r.app.stations.borrow_mut().update("DL1ABC", |e| e.language = "XX".into());
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    assert_eq!((combo(&mut r, s).selected(), combo(&mut r, s).enabled), (Some(0), false));
+    r.click(s, stations_win::CLOSE);
+    assert_eq!(r.app.stations.borrow().get("DL1ABC").unwrap().language, "XX");
+}

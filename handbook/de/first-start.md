@@ -5,7 +5,8 @@ Beim ersten Start sind Sprache und Updatesuche festzulegen, danach das Rufzeiche
 
 Paxon übernimmt die Sprache des Systems, wenn sie Deutsch oder Englisch ist, und fragt sonst nach einer von sieben: Deutsch, Englisch,
 Französisch, Italienisch, Niederländisch, Portugiesisch und Spanisch. Ändern lässt sie sich unter **Extras › Sprache**, ohne Neustart.
-**Auch für Texte an Stationen** gilt für Texte, die über Funk hinausgehen, etwa Antworten auf [Fernsteuerbefehle](page:remote-commands).
+In ihr sendet Paxon auch seine Texte an Stationen, etwa Antworten auf [Fernsteuerbefehle](page:remote-commands); für einzelne Stationen
+legt die [Stationsdatenbank](page:stations#general) eine andere fest.
 
 ## Suche nach neuen Versionen {#consent}
 

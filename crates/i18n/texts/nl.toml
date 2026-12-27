@@ -526,6 +526,7 @@ station-exists = "Het station staat al in de database."
 properties-of = "Instellingen voor {}:"
 remove-caption = "Verwijderen"
 remove = "Station echt verwijderen?"
+language-default = "Zoals Paxon"
 
 [station_password]
 add-password = "Wachtwoord toevoegen..."
@@ -886,7 +887,6 @@ name-label = "&Naam (optioneel, staat achter de status)"
 copyright = "Copyright © 1996-{} Ulf Haueisen (dg1faz), Frankfurt, Duitsland"
 
 [form.languages]
-also-core = "Ook voor teksten aan stations"
 language-list-column-1 = "Taal"
 
 [form.main]
@@ -1183,6 +1183,8 @@ station-type-label = "T&ype"
 notes-group = "Notities"
 incoming-label = "Inkomende verbindingen:"
 firewall = "&Firewall"
+language-group = "Taal"
+language-label = "Teksten aan het station:"
 passwords-page = "Wachtwoorden"
 passwords-column-1 = "Eigen roepnaam"
 passwords-column-2 = "Gebruiker/sysop"

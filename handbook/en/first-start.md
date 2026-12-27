@@ -3,8 +3,9 @@ At the first start, language and update check are to be decided, then the callsi
 ## Language {#language}
 
 Paxon takes the language of the system if it is German or English, and otherwise asks for one of seven: Dutch, English, French, German,
-Italian, Portuguese and Spanish. It can be changed under **Tools › Language** without a restart. **Also for texts to stations** applies to
-texts sent over the air, such as answers to [remote commands](page:remote-commands).
+Italian, Portuguese and Spanish. It can be changed under **Tools › Language** without a restart. Paxon also uses it for its
+texts to stations, such as answers to [remote commands](page:remote-commands); the [station database](page:stations#general) sets
+another one for individual stations.
 
 ## Check for new versions {#consent}
 

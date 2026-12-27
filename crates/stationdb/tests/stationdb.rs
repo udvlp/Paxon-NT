@@ -1124,6 +1124,24 @@ fn dialog_logic() {
     assert!(edited.apply(&loaded, &mut e));
     assert_eq!(e.incoming_connect, Some(IncomingConnect::Busy));
     assert!(!edited.apply(&edited.clone(), &mut e));
+    let loaded = edited.clone();
+    edited.language = "EN".into();
+    assert!(edited.apply(&loaded, &mut e));
+    assert_eq!(e.language, "EN");
+}
+
+/// The language of a station goes into the old file and comes back; something else under the
+/// name of its stream stays as it is.
+#[test]
+fn the_language_in_the_old_file() {
+    let mut e = Entry::new("DL1ABC");
+    e.language = "NL".into();
+    let (streams, lossy) = stationdb::legacy::entry_to_streams(&e);
+    assert!(!lossy);
+    assert_eq!(stationdb::legacy::entry_from_streams("DL1ABC", streams), e);
+    let other = vec![("L".to_string(), vec![1, 2, 3])];
+    let e = stationdb::legacy::entry_from_streams("DL1ABC", other);
+    assert_eq!((e.language.as_str(), e.extra.len()), ("", 1));
 }
 
 #[test]

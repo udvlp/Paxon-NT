@@ -274,15 +274,15 @@ fn toolbar_text_checked(root: &mut Control, t: config::ToolbarText) {
     super::images::toolbar_text(root, t);
 }
 
-/// The language codes offered and their names.
+/// The language codes offered and their names, in the order of the names (as in the setup).
 pub const LANGUAGES: [(&str, &str); 7] = [
     ("DE", "Deutsch"),
     ("EN", "English"),
-    ("FR", "Français"),
     ("ES", "Español"),
+    ("FR", "Français"),
     ("IT", "Italiano"),
-    ("PT", "Português"),
     ("NL", "Nederlands"),
+    ("PT", "Português"),
 ];
 
 impl App {

@@ -203,6 +203,10 @@ pub struct Entry {
     /// The station's own handling of incoming connects ("Firewall"); none: the global setting.
     #[serde(default, skip_serializing_if = "Option::is_none", with = "own_incoming")]
     pub incoming_connect: Option<IncomingConnect>,
+    /// The language of the program's texts to the station (greeting, answers of the remote
+    /// commands), a code as in `general.language` ("DE"); empty: that of the program.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub language: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub notes: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -254,6 +258,7 @@ impl Entry {
             name,
             station_type,
             incoming_connect,
+            language,
             notes,
             passwords,
             sounds,
@@ -272,6 +277,9 @@ impl Entry {
         }
         if self.incoming_connect.is_none() {
             self.incoming_connect = incoming_connect;
+        }
+        if self.language.is_empty() {
+            self.language = language;
         }
         for p in passwords {
             if !self.passwords.iter().any(|q| q.key.matches(&p.key)) {
@@ -294,6 +302,13 @@ impl Entry {
                 self.extra.insert(name, data);
             }
         }
+    }
+
+    /// Whether this entry without its language is of the revision `base`: a window of before,
+    /// which does not know the language, has it so.
+    pub fn is_without_language(&self, base: u64) -> bool {
+        let plain = Entry { language: String::new(), ..self.clone() };
+        !self.language.is_empty() && Entry::revision_of(Some(&plain)) == base
     }
 
     /// Password for own call, kind and method; empty if none.

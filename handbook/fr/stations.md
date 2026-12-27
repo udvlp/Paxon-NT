@@ -28,6 +28,11 @@ Une entrée sans SSID vaut pour tous les SSID de l’indicatif, sauf ceux qui on
 **Pare-feu**
 :   Comportement pour les connexions de cette station, voir [Connexions entrantes](page:incoming#per-station).
 
+**Langue**
+:   Langue dans laquelle Paxon envoie ses textes à cette station : accueil et au revoir, tant qu’ils n’ont pas été modifiés, et réponses
+    aux [commandes à distance](page:remote-commands). **Comme Paxon** désigne la langue du programme. Vos propres textes restent tels
+    quels.
+
 ## Paramètres particuliers {#own}
 
 Les autres pages correspondent à celles des paramètres généraux, mais ne valent que pour cette station :

@@ -175,6 +175,11 @@ pub trait CoreLink {
     fn greets_away(&self) -> bool {
         true
     }
+    /// Whether a station can have a language of its own: not for a core of before
+    /// ([`crate::knows::STATION_LANGUAGE`]).
+    fn has_station_languages(&self) -> bool {
+        true
+    }
     /// Whether the ports of PaxNet have numbers and can be for it alone: not for a core of
     /// before ([`crate::knows::NODE_PORTS`]).
     fn numbers_ports(&self) -> bool {

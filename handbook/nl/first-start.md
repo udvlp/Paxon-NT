@@ -4,8 +4,9 @@ Bij de eerste start leg je de taal en het zoeken naar updates vast, daarna de ro
 ## Taal {#language}
 
 Paxon neemt de taal van het systeem over als dat Duits of Engels is, en vraagt anders om een van zeven talen: Duits, Engels, Frans,
-Italiaans, Nederlands, Portugees en Spaans. Je wijzigt de taal onder **Extra › Taal**, zonder herstart. **Ook voor teksten aan
-stations** geldt voor teksten die de lucht in gaan, zoals antwoorden op [afstandscommando’s](page:remote-commands).
+Italiaans, Nederlands, Portugees en Spaans. Je wijzigt de taal onder **Extra › Taal**, zonder herstart. Paxon gebruikt haar ook voor zijn
+teksten aan stations, zoals antwoorden op [afstandscommando’s](page:remote-commands); de
+[stationsdatabase](page:stations#general) legt voor afzonderlijke stations een andere vast.
 
 ## Zoeken naar nieuwe versies {#consent}
 

@@ -71,13 +71,10 @@ impl Dialog for LanguagesDialog {
             return;
         }
         let Some((code, _)) = Self::selected(root).and_then(|i| LANGUAGES.get(i)) else { return };
-        // the core's language too (the texts to stations), or this window's alone
-        if ui::checked(root, languages::ALSO_CORE) {
-            app.config.general.language = code.to_string();
-            app.config.display.language.clear();
-        } else {
-            app.config.display.language = code.to_string();
-        }
+        // the core's language, which the window follows (settings of before may have one of the
+        // window's own); a station has its own in the station database
+        app.config.general.language = code.to_string();
+        app.config.display.language.clear();
         if let Some(lang) = Language::from_code(code) {
             app.switch_language(forms, cx, lang);
         }
@@ -96,8 +93,6 @@ impl App {
         }
         // a language is selected: OK takes it (also the current one) without a change first
         ui::set_enabled(&mut f, languages::OK, true);
-        // the core's language as well while the window has none of its own
-        ui::set_checked(&mut f, languages::ALSO_CORE, self.config.display.language.is_empty());
         self.dialogs.show_modal(cx, f, LanguagesDialog);
     }
 

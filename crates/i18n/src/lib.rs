@@ -116,7 +116,7 @@ impl Language {
 static LANGUAGE: AtomicU8 = AtomicU8::new(0);
 
 thread_local! {
-    /// The language of a thread that has one of its own ([`isolate_thread`]).
+    /// The language of a thread that has one of its own ([`isolate_thread`], [`with_language`]).
     static THREAD_LANGUAGE: Cell<Option<Language>> = const { Cell::new(None) };
 }
 
@@ -128,6 +128,20 @@ pub fn set_language(language: Language) {
     } else {
         LANGUAGE.store(language.index(), Ordering::Relaxed);
     }
+}
+
+/// Runs `f` with the messages in `language`, in this thread only: a text for another station in
+/// the language of that station.
+pub fn with_language<R>(language: Language, f: impl FnOnce() -> R) -> R {
+    /// Gives the thread back the language it had, after a panic as well.
+    struct Back(Option<Language>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            THREAD_LANGUAGE.with(|t| t.set(self.0));
+        }
+    }
+    let _back = Back(THREAD_LANGUAGE.with(|t| t.replace(Some(language))));
+    f()
 }
 
 /// The language of the messages.

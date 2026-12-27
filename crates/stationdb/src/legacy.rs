@@ -12,6 +12,8 @@
 //!   - `R` remote command permissions: comma list of `command=1` / `command=0`;
 //!   - `Snn` sound of event ID `nn`: comma list of signal ordinal, wave file, announcement;
 //!   - `Xnn` text of text ID `nn`: comma list of `1`/`0` (global text before) and the text;
+//!   - `L` language of the texts to the station (`DE`), written by Paxon NT only: the old
+//!     program passes over it;
 //!   - `P` + kind (`U`/`S`) + method (`B`/`M`/`D`) + own call: the password in plain text.
 //!
 //! Streams this version does not understand go to [`Entry::extra`] and come back on export.
@@ -157,6 +159,9 @@ fn apply_stream(entry: &mut Entry, name: &str, data: &[u8]) -> bool {
             entry.incoming_connect =
                 IncomingConnect::from_number(data.get(1).map_or(0, |&b| b.into()));
         }
+        "L" if data.len() == 2 && data.iter().all(u8::is_ascii_alphabetic) => {
+            entry.language = decode_ansi(data).to_uppercase();
+        }
         "R" => {
             for item in comma_text::parse(&decode_ansi(data)) {
                 // an empty value means "not set", the first name wins
@@ -236,6 +241,9 @@ pub fn entry_to_streams(entry: &Entry) -> (Vec<(String, Vec<u8>)>, bool) {
             "T".to_string(),
             vec![entry.station_type.number(), entry.incoming_connect.map_or(0, |c| c.number())],
         ));
+    }
+    if !entry.language.is_empty() {
+        streams.push(("L".to_string(), ansi(&entry.language)));
     }
     if !entry.remote_commands.is_empty() {
         let items: Vec<String> = entry

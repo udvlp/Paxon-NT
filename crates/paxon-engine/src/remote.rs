@@ -26,7 +26,7 @@ use services::remote::{
 use services::sounds::SoundEvent;
 use stationdb::StationDatabase;
 
-use crate::state::{Shared, SoundSource, station_text};
+use crate::state::{Shared, SoundSource, station_language, station_text};
 use crate::transfers::TransferProtocol;
 
 /// The short help of a remote command, in the language set.
@@ -315,12 +315,18 @@ impl RemoteSession {
         RemoteSession { shared, commands: RemoteCommands::new(say) }
     }
 
+    /// The language of the answers to `call`.
+    fn language(&self, call: &str) -> i18n::Language {
+        self.shared.with_db(|db| station_language(db, Some(call)))
+    }
+
     /// Runs a received line through the commands and carries out what they ask for.
     fn run(&mut self, line: &[u8], io: &mut ProtocolIo, login_only: bool) -> bool {
         let text = paxcore::text::decode(line);
         let info = io.info().clone();
+        let language = self.language(&info.call);
         let actions = if login_only {
-            match self.commands.check_login(&text) {
+            match i18n::with_language(language, || self.commands.check_login(&text)) {
                 Some(a) => a,
                 None => return false,
             }
@@ -357,7 +363,7 @@ impl RemoteSession {
                 heard: shared.heard.get(),
                 ring: &mut ring,
             };
-            let actions = self.commands.call(&text, &mut cx);
+            let actions = i18n::with_language(language, || self.commands.call(&text, &mut cx));
             if rang {
                 io.sound(SoundEvent::Ring);
             }
@@ -405,10 +411,9 @@ impl RemoteSession {
                             info,
                         ))),
                         Err(_) => {
-                            let t = i18n::tr!(
-                                i18n::remote::REMOTE_COMMAND_READ_FOLDER_ACCESS_DENIED,
-                                folder
-                            );
+                            let t = i18n::with_language(self.language(&info.call), || {
+                                tr!(R::REMOTE_COMMAND_READ_FOLDER_ACCESS_DENIED, folder)
+                            });
                             send_text(io, &format!("{}{t}\r", transfer::REMOTE_PROMPT), false);
                         }
                     }
@@ -443,6 +448,32 @@ impl CoreRemote for RemoteSession {
 mod tests {
     use super::*;
     use crate::state::{ExtSettings, Folders};
+
+    /// A station is answered in its own language, the others in the program's.
+    #[test]
+    fn answers_in_the_language_of_the_station() {
+        i18n::isolate_thread();
+        i18n::set_language(i18n::Language::German);
+        let config = config::Config::default();
+        let shared = Shared::new(
+            StationDatabase::new(),
+            ExtSettings::new(&config, Folders::new(&config.files, None)),
+        );
+        shared.with_db(|db| db.add("DL1ABC").unwrap().language = "EN".into());
+        let mut session = RemoteSession::new(Arc::new(shared));
+        let mut answer = |call: &str| {
+            let info = ConnectionInfo { call: call.into(), ..ConnectionInfo::default() };
+            let mut queue = std::collections::VecDeque::new();
+            let mut io = ProtocolIo::detached(&info, &mut queue);
+            CoreRemote::command(&mut session, b"//name", &mut io);
+            drop(io);
+            paxcore::text::decode(&queue.into_iter().flatten().collect::<Vec<u8>>())
+        };
+        let unknown = |l| R::NAME_UNKNOWN.text_in(l);
+        let (own, other) = (answer("DL1ABC-3"), answer("DL2ABC"));
+        assert!(own.contains(unknown(i18n::Language::English)), "{own}");
+        assert!(other.contains(unknown(i18n::Language::German)), "{other}");
+    }
 
     /// A command reads folders and files while the thread of the windows uses the station
     /// database (the settings are never locked for long, see `Shared`).

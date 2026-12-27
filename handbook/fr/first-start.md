@@ -4,8 +4,9 @@ Au premier démarrage, il faut choisir la langue et la recherche de mises à jou
 ## Langue {#language}
 
 Paxon reprend la langue du système si c’est l’allemand ou l’anglais ; sinon, il en propose sept : allemand, anglais, espagnol, français,
-italien, néerlandais et portugais. Elle se change sous **Outils › Langue**, sans redémarrage. **Aussi pour les textes aux stations**
-s’applique aux textes émis par radio, comme les réponses aux [commandes à distance](page:remote-commands).
+italien, néerlandais et portugais. Elle se change sous **Outils › Langue**, sans redémarrage. Paxon l’emploie aussi pour
+ses textes aux stations, comme les réponses aux [commandes à distance](page:remote-commands) ; la
+[base de données des stations](page:stations#general) en fixe une autre pour certaines stations.
 
 ## Recherche de nouvelles versions {#consent}
 

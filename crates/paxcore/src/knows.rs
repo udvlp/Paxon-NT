@@ -69,6 +69,11 @@ pub const DEVICE_NAMES: &str = "device-names";
 /// `Hello` of a core names it: a window offers it only for such a core.
 pub const SEND_YAPP: &str = "send-yapp";
 
+/// The language of a station's texts ([`crate::Station::language`]), added after the protocol
+/// version, as the `Hello` of a core names it: a window offers it only for such a core. A
+/// change by a window that does not know it leaves it as it is (`Extensions::change_station`).
+pub const STATION_LANGUAGE: &str = "station-language";
+
 /// Whether the devices of the settings are lent to another Paxon ([`config::Device::lent`]),
 /// added after the protocol version, as [`KISS_SETTINGS`].
 pub const LENDING: &str = "lending";

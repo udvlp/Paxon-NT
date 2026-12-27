@@ -3,8 +3,9 @@ Al primo avvio si stabiliscono la lingua e la ricerca di aggiornamenti, poi il n
 ## Lingua {#language}
 
 Paxon adotta la lingua del sistema se è il tedesco o l’inglese, altrimenti chiede di sceglierne una tra sette: francese, inglese, italiano,
-olandese, portoghese, spagnolo e tedesco. Si può cambiare in **Strumenti › Lingua**, senza riavvio. **Anche per i testi alle stazioni** vale
-per i testi che escono via radio, per esempio le risposte ai [comandi remoti](page:remote-commands).
+olandese, portoghese, spagnolo e tedesco. Si può cambiare in **Strumenti › Lingua**, senza riavvio. Paxon la usa anche per i suoi testi
+alle stazioni, per esempio le risposte ai [comandi remoti](page:remote-commands); il [database delle stazioni](page:stations#general)
+ne stabilisce un’altra per singole stazioni.
 
 ## Ricerca di nuove versioni {#consent}
 

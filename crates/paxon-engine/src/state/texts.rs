@@ -34,6 +34,14 @@ pub fn wire_text(s: &str) -> String {
     s.replace('\n', "\r")
 }
 
+/// The language of the program's texts to `call`: that of its station in the database (the
+/// entry of the call, else of the call without SSID), else the program's.
+pub fn station_language(db: &stationdb::Repository, call: Option<&str>) -> i18n::Language {
+    call.and_then(|c| db.lookup(c, true))
+        .and_then(|e| i18n::Language::from_code(&e.language))
+        .unwrap_or_else(i18n::language)
+}
+
 /// The station's text of the kind (the entry of the call, else of the call
 /// without SSID), after the global one if the entry says so or has none; "%N" is the station's
 /// name from the database, else its call ("?" without connection), "%%" a percent sign, other
@@ -44,7 +52,7 @@ pub fn station_text(
     kind: TextKind,
     call: Option<&str>,
 ) -> String {
-    let global = global_text(texts, kind);
+    let global = wire_text(&settings_text(texts, kind, station_language(db, call)));
     let s = match call.and_then(|c| db.text(c, kind)) {
         Some(t) if t.default_before => global + &t.text,
         Some(t) => t.text,

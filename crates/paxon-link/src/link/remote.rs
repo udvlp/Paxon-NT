@@ -793,6 +793,11 @@ impl CoreLink for RemoteLink {
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::AWAY_GREETING))
     }
 
+    fn has_station_languages(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::STATION_LANGUAGE))
+    }
+
     fn numbers_ports(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_PORTS))

@@ -304,6 +304,48 @@ fn greeting_without_a_window() {
     assert_eq!(greeting("DL1ABC"), "Hallo Anna, schön dich zu sehen!\r");
 }
 
+/// A station with a language of its own gets the program's texts in it, whatever the program
+/// speaks; one entry stands for all SSIDs.
+#[test]
+fn a_station_is_told_in_its_language() {
+    i18n::isolate_thread();
+    i18n::set_language(i18n::Language::German);
+    let ext = AppExtensions::new(shared());
+    let greeting = |call| ext.greeting(&info(call)).unwrap();
+    ext.shared.with_db(|db| {
+        db.add("DK0AA").unwrap().language = "EN".into();
+        db.add("DK0AB").unwrap().language = "XX".into();
+    });
+    assert_eq!(greeting("DK0AA"), "\rHello DK0AA...\r");
+    assert_eq!(greeting("DK0AA-7"), "\rHello DK0AA-7...\r");
+    assert_eq!(greeting("DK0AB"), "\rHallo DK0AB...\r");
+    assert_eq!(greeting("DK0AC"), "\rHallo DK0AC...\r");
+    // the text the user has set is the same for all
+    ext.shared.update_settings(|s| s.texts.greeting = Some("Moin\n".into()));
+    assert_eq!(greeting("DK0AA"), "Moin\r");
+    assert_eq!(i18n::language(), i18n::Language::German);
+}
+
+/// A window of before does not know the language of a station: what it changes leaves it, and
+/// it is not refused.
+#[test]
+fn an_older_window_keeps_the_language_of_a_station() {
+    let ext = AppExtensions::new(shared());
+    ext.shared.with_db(|db| db.add("DK0AA").unwrap().language = "EN".into());
+    let told = Entry::new("DK0AA");
+    let base = Entry::revision_of(Some(&told));
+    let changed = Entry { name: "Ina".into(), ..told };
+    assert_eq!(ext.change_station("DK0AA", Some(changed.clone()), base), Ok(()));
+    let now = ext.shared.with_db(|db| db.get("DK0AA").cloned()).unwrap();
+    assert_eq!((now.name.as_str(), now.language.as_str()), ("Ina", "EN"));
+    // the station has changed since: refused as ever
+    assert!(ext.change_station("DK0AA", Some(changed), base).is_err());
+    // it deletes it
+    let base = Entry::revision_of(Some(&Entry { language: String::new(), ..now }));
+    assert_eq!(ext.change_station("DK0AA", None, base), Ok(()));
+    assert!(ext.shared.with_db(|db| db.get("DK0AA").is_none()));
+}
+
 /// `//activity` counts from the operator's last input.
 #[test]
 fn since_the_last_input() {
