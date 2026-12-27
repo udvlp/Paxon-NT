@@ -40,7 +40,7 @@ Las balizas terminan con el programa; si Paxon sigue sin ventana [en segundo pla
 transmitiendo. **Seguir enviando tras un reinicio** las continúa en el siguiente inicio. En ambos casos, el transmisor funciona sin
 vigilancia.
 
-Si una baliza espera más de un minuto a que el canal quede libre con soundmodem, módem AATiS, 6PACK o PR430, esa transmisión se omite.
+Si una baliza espera más de un minuto a que el canal quede libre con soundmodem, módem AATiS, 6PACK, TNC7multi o PR430, esa transmisión se omite.
 
 ## Variables {#variables}
 

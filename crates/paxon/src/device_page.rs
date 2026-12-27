@@ -16,7 +16,7 @@ use crate::status_text::StatusText;
 use config::{
     AgwpeSettings, AxipSettings, AxudpSettings, AxudpUsersSettings, Device, DeviceKind,
     DirewolfSettings, FlexnetSettings, HostmodeSerialSettings, IpkissSettings, KissChecksum,
-    NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings, TncSettings,
+    NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings, Tnc7multiSettings, TncSettings,
 };
 use devices::pr430;
 use paxcore::{Calibration, DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
@@ -47,6 +47,7 @@ use crate::forms::paxon_device::id as paxon_port;
 use crate::forms::pr430_device::id as pr430_form;
 use crate::forms::soundmodem_device::id as soundmodem;
 use crate::forms::tnc_device::id as tnc;
+use crate::forms::tnc7multi_device::id as tnc7;
 
 /// The most devices the page holds.
 pub const MAX_DEVICES: usize = 32;
@@ -59,6 +60,9 @@ const TNC_BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 
 
 /// The baud rate of a new SRP device: a TNC2 takes no more without a change to its hardware.
 const SRP_BAUDRATE: u32 = 19200;
+
+/// The baud rates offered for a TNC7multi, those of its driver.
+const TNC7MULTI_BAUDRATES: [u32; 7] = [19200, 38400, 57600, 115200, 230400, 460_800, 921_600];
 
 /// The baud rates offered for hostmode.
 const HOSTMODE_BAUDRATES: [u32; 7] = [4800, 9600, 19200, 38400, 57600, 115200, 230400];
@@ -90,11 +94,12 @@ pub enum DeviceClass {
     Pr430,
     Soundmodem,
     Srp,
+    Tnc7multi,
 }
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 16] = [
+    pub const ALL: [DeviceClass; 17] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -111,6 +116,7 @@ impl DeviceClass {
         DeviceClass::Pr430,
         DeviceClass::Soundmodem,
         DeviceClass::Srp,
+        DeviceClass::Tnc7multi,
     ];
 
     /// Whether the add dialog offers the kind for a core on `system` (as
@@ -146,6 +152,7 @@ impl DeviceClass {
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
             DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
             DeviceKind::Srp(_) => DeviceClass::Srp,
+            DeviceKind::Tnc7multi(_) => DeviceClass::Tnc7multi,
         }
     }
 
@@ -169,6 +176,7 @@ impl DeviceClass {
             DeviceClass::Pr430 => "PR430",
             DeviceClass::Soundmodem => "Soundmodem",
             DeviceClass::Srp => "SRP",
+            DeviceClass::Tnc7multi => "TNC7multi",
         }
     }
 
@@ -193,6 +201,7 @@ impl DeviceClass {
             DeviceClass::Srp => {
                 DeviceKind::Srp(TncSettings { baudrate: SRP_BAUDRATE, ..TncSettings::default() })
             }
+            DeviceClass::Tnc7multi => DeviceKind::Tnc7multi(Tnc7multiSettings::default()),
         }
     }
 
@@ -215,6 +224,7 @@ impl DeviceClass {
             DeviceClass::Hostmode => hostmode::FORM,
             DeviceClass::Pr430 => pr430_form::FORM,
             DeviceClass::Soundmodem => soundmodem::FORM,
+            DeviceClass::Tnc7multi => tnc7::FORM,
         }
     }
 }
@@ -424,6 +434,11 @@ fn aatis_text(t: &TncSettings) -> String {
         ..Default::default()
     };
     devices::aatis::ready_text(&p)
+}
+
+/// The parameter column of a TNC7multi: the port and the speed on the air.
+fn tnc7multi_text(t: &Tnc7multiSettings) -> String {
+    if t.port.is_empty() { "-".into() } else { format!("{}, {} Bd", t.port, t.rate) }
 }
 
 /// The parameter column of a PR430: the port and the frequency to set.
@@ -785,6 +800,7 @@ impl DevicePage {
         match &e.device.kind {
             DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => tnc_text(t),
             DeviceKind::Aatis(t) => aatis_text(t),
+            DeviceKind::Tnc7multi(t) => tnc7multi_text(t),
             DeviceKind::Pr430(p) => pr430_text(p),
             DeviceKind::Direwolf(d) => direwolf_text(d),
             DeviceKind::Agwpe(a) => agwpe_text(a),
@@ -1348,6 +1364,7 @@ impl DevicePage {
                 DeviceKind::Kiss(_)
                     | DeviceKind::Sixpack(_)
                     | DeviceKind::Srp(_)
+                    | DeviceKind::Tnc7multi(_)
                     | DeviceKind::Pr430(_)
                     | DeviceKind::HostmodeSerial(_)
                     | DeviceKind::Soundmodem(_)
@@ -1671,6 +1688,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
         | DeviceKind::Sixpack(t)
         | DeviceKind::Srp(t)
         | DeviceKind::Aatis(t) => t,
+        DeviceKind::Tnc7multi(t) => t,
         DeviceKind::Pr430(p) => p,
         DeviceKind::Direwolf(d) => d,
         DeviceKind::Agwpe(a) => a,
@@ -1693,6 +1711,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         | DeviceKind::Sixpack(t)
         | DeviceKind::Srp(t)
         | DeviceKind::Aatis(t) => Some(t),
+        DeviceKind::Tnc7multi(t) => Some(t),
         DeviceKind::Pr430(p) => Some(p),
         DeviceKind::Direwolf(d) => Some(d),
         DeviceKind::Agwpe(a) => Some(a),
@@ -2065,6 +2084,56 @@ impl DeviceDialog for TncSettings {
             self.kiss_exit = memo_lines(dialog, tnc::KISS_EXIT);
         }
         self.send_params = checked(dialog, tnc::SEND_PARAMS).unwrap_or(self.send_params);
+        self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+impl DeviceDialog for Tnc7multiSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        set_caption(form, tnc7::STATUS, &shown.status);
+        set_items(form, tnc7::PORT, &shown.hardware.serial_ports, None);
+        set_text(form, tnc7::PORT, &self.port);
+        let bauds: Vec<String> = TNC7MULTI_BAUDRATES.iter().map(u32::to_string).collect();
+        set_items(form, tnc7::BAUD_RATE, &bauds, None);
+        set_text(form, tnc7::BAUD_RATE, &self.baudrate.to_string());
+        let rates: Vec<String> = config::TNC7MULTI_RATES.iter().map(u32::to_string).collect();
+        let rate = config::TNC7MULTI_RATES.iter().position(|&r| r == self.rate);
+        set_items(form, tnc7::RATE, &rates, rate);
+        for (name, value) in [
+            (tnc7::MODULATION, self.modulation),
+            (tnc7::TX_FILTER, self.tx_filter),
+            (tnc7::MUTE, self.mute),
+            (tnc7::TX_DELAY, self.tx_delay),
+            (tnc7::PERSIST, self.persistence),
+            (tnc7::SLOT_TIME, self.slot_time),
+        ] {
+            set_text(form, name, &value.to_string());
+        }
+        set_checked(form, tnc7::FULL_DUPLEX, self.full_duplex);
+        show_ax25(form, &self.parameters);
+    }
+
+    fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
+        update_items(form, tnc7::PORT, &hardware.serial_ports);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
+        self.port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc7::PORT));
+        let baudrate = combo_text(dialog, tnc7::BAUD_RATE);
+        self.baudrate = parse_clamped(&baudrate, self.baudrate as i64, 50, 4_000_000) as u32;
+        let rate = selected(dialog, tnc7::RATE).and_then(|i| config::TNC7MULTI_RATES.get(i));
+        self.rate = rate.copied().unwrap_or(self.rate);
+        for (name, value, min, max) in [
+            (tnc7::MODULATION, &mut self.modulation, 100, config::TNC7MULTI_MAX_MODULATION),
+            (tnc7::TX_FILTER, &mut self.tx_filter, 0, 15),
+            (tnc7::MUTE, &mut self.mute, 0, 255),
+            (tnc7::TX_DELAY, &mut self.tx_delay, 0, config::TNC7MULTI_MAX_TX_DELAY),
+            (tnc7::PERSIST, &mut self.persistence, 0, 255),
+            (tnc7::SLOT_TIME, &mut self.slot_time, 0, 255),
+        ] {
+            *value = read_number(dialog, name, (*value).into(), min, max.into()) as u32;
+        }
+        self.full_duplex = checked(dialog, tnc7::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.parameters = read_ax25(dialog, &self.parameters);
     }
 }
@@ -2537,6 +2606,7 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         | DeviceKind::Sixpack(t)
         | DeviceKind::Srp(t)
         | DeviceKind::Aatis(t) => Some(&t.parameters),
+        DeviceKind::Tnc7multi(t) => Some(&t.parameters),
         DeviceKind::Pr430(p) => Some(&p.parameters),
         DeviceKind::Direwolf(d) => Some(&d.parameters),
         DeviceKind::Agwpe(a) => Some(&a.parameters),
@@ -2716,6 +2786,7 @@ mod device_class_tests {
             "PR430",
             "Soundmodem",
             "SRP",
+            "TNC7multi",
         ];
         assert_eq!(names, all);
         // FlexNet exists on Windows only
@@ -2742,7 +2813,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 12);
+        assert_eq!(forms.len(), 13);
     }
 }
 
@@ -2778,6 +2849,46 @@ mod pr430_tests {
         }
         let p = Pr430Settings { port: "COM5".into(), frequency: 438_300_000, ..Default::default() };
         assert_eq!(pr430_text(&p), "COM5, 438.300 MHz");
+    }
+
+    /// The TNC7multi dialog shows the settings and gives them back, within the limits of the
+    /// TNC; the settings know the same speeds as the device.
+    #[test]
+    fn the_tnc7multi_dialog_shows_and_keeps_the_settings() {
+        assert_eq!(config::TNC7MULTI_RATES, devices::tnc7multi::RATES);
+        assert_eq!(Tnc7multiSettings::default().baudrate, devices::tnc7multi::BAUDRATE);
+        let build = crate::forms::by_name(tnc7::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let t = Tnc7multiSettings {
+            port: "COM5".into(),
+            baudrate: 115_200,
+            rate: 19200,
+            modulation: 750,
+            tx_filter: 3,
+            mute: 100,
+            tx_delay: 20,
+            persistence: 127,
+            slot_time: 5,
+            full_duplex: true,
+            ..Default::default()
+        };
+        let shown = Shown {
+            class: DeviceClass::Tnc7multi,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
+        t.show(&mut form, &shown);
+        let mut read = Tnc7multiSettings::default();
+        read.read(&form, DeviceClass::Tnc7multi, &NO_HARDWARE);
+        assert_eq!((&read, tnc7multi_text(&read).as_str()), (&t, "COM5, 19200 Bd"));
+        for (name, text) in [(tnc7::TX_DELAY, "99"), (tnc7::MODULATION, "20"), (tnc7::MUTE, "999")]
+        {
+            set_text(&mut form, name, text);
+        }
+        read.read(&form, DeviceClass::Tnc7multi, &NO_HARDWARE);
+        assert_eq!((read.tx_delay, read.modulation, read.mute), (51, 100, 255));
     }
 
     /// The AATiS dialog offers the modes for the baud rate and keeps the one chosen; the

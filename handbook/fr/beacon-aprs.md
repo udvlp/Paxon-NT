@@ -40,7 +40,7 @@ Les balises s’arrêtent avec le programme ; si Paxon continue sans fenêtre [
 aussi. **Envoyer aussi après un redémarrage** les reprend au démarrage suivant. Dans les deux cas, l’émetteur fonctionne sans
 surveillance.
 
-Si, avec le soundmodem, un modem AATiS, 6PACK ou PR430, une balise attend plus d’une minute que le canal se libère, cette émission est
+Si, avec le soundmodem, un modem AATiS, 6PACK, TNC7multi ou PR430, une balise attend plus d’une minute que le canal se libère, cette émission est
 supprimée.
 
 ## Variables {#variables}

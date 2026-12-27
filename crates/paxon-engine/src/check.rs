@@ -338,6 +338,7 @@ fn check_node(
 pub fn serial_ports(c: &Config) -> Vec<(String, String)> {
     let port = |k: &DeviceKind| match k {
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => Some(t.port.clone()),
+        DeviceKind::Tnc7multi(t) => Some(t.port.clone()),
         DeviceKind::Pr430(p) => Some(p.port.clone()),
         DeviceKind::HostmodeSerial(h) => Some(hostmode_port(h)),
         DeviceKind::Soundmodem(s) => {

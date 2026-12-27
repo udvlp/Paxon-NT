@@ -1,5 +1,5 @@
 //! What waits for a free channel in the devices whose channel access Paxon does itself (the
-//! soundmodem, AATiS, 6PACK, PR430).
+//! soundmodem, AATiS, 6PACK, TNC7multi, PR430).
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};

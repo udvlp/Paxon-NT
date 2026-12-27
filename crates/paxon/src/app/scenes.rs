@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 44] = [
+pub const ALL: [Scene; 45] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -73,6 +73,7 @@ pub const ALL: [Scene; 44] = [
     Scene { id: "kiss-mode", draw: kiss_mode },
     Scene { id: "axudp", draw: axudp },
     Scene { id: "pr430", draw: pr430 },
+    Scene { id: "tnc7multi", draw: tnc7multi },
     Scene { id: "direwolf", draw: direwolf },
     Scene { id: "ax25", draw: ax25_page },
     Scene { id: "link-inspector", draw: link_inspector },
@@ -1361,6 +1362,16 @@ fn pr430(fonts: &Fonts, scale: Scale) -> Picture {
     let kind = config::DeviceKind::Pr430(settings);
     let detail = "COM3, 438.300 MHz -7.6, AFSK 1200";
     let (mut r, d) = ready_device(fonts, kind, detail, crate::forms::pr430_device::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// A TNC7multi with its additional modem on the USB.
+fn tnc7multi(fonts: &Fonts, scale: Scale) -> Picture {
+    let settings =
+        config::Tnc7multiSettings { port: "COM5".into(), rate: 19200, ..Default::default() };
+    let kind = config::DeviceKind::Tnc7multi(settings);
+    let form = crate::forms::tnc7multi_device::id::FORM;
+    let (mut r, d) = ready_device(fonts, kind, "COM5, 460800", form);
     picture(&mut r, fonts, d, scale, &[])
 }
 

@@ -63,6 +63,7 @@ pub mod station_progress;
 pub mod stations;
 pub mod text_settings;
 pub mod texts;
+pub mod tnc7multi_device;
 pub mod tnc_device;
 pub mod unhandled_exception;
 
@@ -161,6 +162,7 @@ pub const ALL: &[(&str, Build)] = &[
     (station_progress::id::FORM, station_progress::build),
     (text_settings::id::FORM, text_settings::build),
     (texts::id::FORM, texts::build),
+    (tnc7multi_device::id::FORM, tnc7multi_device::build),
     (tnc_device::id::FORM, tnc_device::build),
     (unhandled_exception::id::FORM, unhandled_exception::build),
 ];

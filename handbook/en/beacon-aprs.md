@@ -37,7 +37,7 @@ with their last and next transmission. The box switches a beacon on and off; **N
 Beacons end with the program; if Paxon goes on without a window [in the background](page:connecting#quit), they are still sent.
 **Keep sending after a restart** continues them at the next start. In both cases the transmitter operates unattended.
 
-If a beacon has waited for a free channel for more than a minute with soundmodem, AATiS modem, 6PACK or PR430, this transmission is skipped.
+If a beacon has waited for a free channel for more than a minute with soundmodem, AATiS modem, 6PACK, TNC7multi or PR430, this transmission is skipped.
 
 ## Variables {#variables}
 

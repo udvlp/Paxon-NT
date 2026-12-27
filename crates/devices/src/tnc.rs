@@ -1,8 +1,9 @@
-//! TNCs that only key the transmitter and do HDLC: KISS, 6PACK and the PR430 transceiver on a
-//! serial port, the AATiS modems on the USB, Direwolf (KISS over TCP), AGWPE servers (over TCP),
+//! TNCs that only key the transmitter and do HDLC: KISS, 6PACK, the TNC7multi and the PR430
+//! transceiver on a serial port, the AATiS modems on the USB, Direwolf (KISS over TCP), AGWPE servers (over TCP),
 //! the soundmodem (the sound card). Paxon runs layer 2 itself; this module adds the serial port, the TCP
 //! connection, the settings and the device thread that drives a [`Protocol`]
-//! ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`], [`crate::pr430::Pr430`],
+//! ([`crate::kiss::Kiss`], [`crate::sixpack::Sixpack`],
+//! [`crate::tnc7multi::Tnc7multi`], [`crate::pr430::Pr430`],
 //! [`crate::aatis::Aatis`], [`crate::agwpe::Agwpe`], [`crate::soundmodem::Soundmodem`]).
 //!
 //! The device thread waits on one channel: bytes from the reader thread, frames to send, close.
@@ -27,6 +28,7 @@ use crate::pr430::{self, Pr430};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
 use crate::sixpack::Sixpack;
 use crate::srp::Srp;
+use crate::tnc7multi::{self, Tnc7multi};
 use crate::{
     DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, KissChecksum,
     OpenError, REOPEN_INTERVAL, StreamError, is_gone,
@@ -71,6 +73,8 @@ pub enum TncKind {
     /// A ring of TNCs with the Serial Ring Protocol ([`crate::srp`]): `kiss_port` is the port
     /// of the ring.
     Srp,
+    /// The TNC7multi in its FlexNet mode ([`crate::tnc7multi`]), and the settings of its modem.
+    Tnc7multi(tnc7multi::Modem),
     /// AS296 or AS607 of AATiS on the USB: `port` names the modem ([`crate::aatis::list_modems`],
     /// empty for the first one found), `baudrate` the mode ([`crate::aatis::MODES`]).
     Aatis,
@@ -95,6 +99,7 @@ impl TncKind {
             TncKind::Kiss => "KISS",
             TncKind::Sixpack => "6PACK",
             TncKind::Srp => "SRP",
+            TncKind::Tnc7multi(_) => "TNC7multi",
             TncKind::Aatis => "AATiS",
             TncKind::Pr430(_) => "PR430",
             TncKind::Direwolf => "Direwolf",
@@ -204,6 +209,7 @@ impl TncParams {
             }
             TncKind::Sixpack => format!("6PACK:{}", self.port),
             TncKind::Srp => format!("SRP:{}:{}", self.port, self.kiss_port),
+            TncKind::Tnc7multi(_) => format!("TNC7MULTI:{}", self.port),
             TncKind::Aatis => format!("AATIS:{}", self.port),
             TncKind::Pr430(_) => format!("PR430:{}", self.port),
             TncKind::Direwolf => format!("DIREWOLF:{}:{}", self.port, self.kiss_port),
@@ -224,9 +230,11 @@ impl TncParams {
             TncKind::Aatis => crate::aatis::ready_text(self),
             TncKind::Soundmodem => crate::soundmodem::ready_text(self),
             TncKind::Direwolf | TncKind::Agwpe => self.port.clone(),
-            TncKind::Kiss | TncKind::Sixpack | TncKind::Srp | TncKind::Pr430(_) => {
-                self.ready_text()
-            }
+            TncKind::Kiss
+            | TncKind::Sixpack
+            | TncKind::Srp
+            | TncKind::Tnc7multi(_)
+            | TncKind::Pr430(_) => self.ready_text(),
         }
     }
 
@@ -620,6 +628,7 @@ pub fn new_protocol(kind: TncKind, params: &TncParams) -> Box<dyn Protocol> {
         TncKind::Kiss => Box::new(Kiss::new(params)),
         TncKind::Sixpack => Box::new(Sixpack::new(params)),
         TncKind::Srp => Box::new(Srp::new(params)),
+        TncKind::Tnc7multi(modem) => Box::new(Tnc7multi::new(params, modem)),
         TncKind::Aatis => Box::new(Aatis::new(params)),
         TncKind::Pr430(radio) => Box::new(Pr430::new(params, radio)),
         TncKind::Direwolf => Box::new(Kiss::direwolf(params)),
@@ -704,7 +713,7 @@ fn wait_to_reopen(rx: &Receiver<Command>, flags: &StopFlags, pause: Duration) ->
 
 impl TncDevice {
     /// Starts the device thread on the serial port of `params`. It reports `Init`, then
-    /// `Opened` and `Ready` (6PACK, SRP: `Init` with a note while the TNC does not answer), or
+    /// `Opened` and `Ready` (6PACK, SRP, TNC7multi: `Init` with a note while the TNC does not answer), or
     /// `Error`. A port that goes away while the device runs (USB adapter pulled, [`is_gone`])
     /// or takes nothing for ten seconds is opened again every [`REOPEN_INTERVAL`] (status
     /// `Error` with [`Detail::Reopening`] meanwhile); once it is back the device starts afresh (KISS parameters sent again) and

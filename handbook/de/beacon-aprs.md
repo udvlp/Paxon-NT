@@ -38,7 +38,7 @@ verwalten die Einträge.
 Baken enden mit dem Programm; läuft Paxon ohne Fenster [im Hintergrund](page:connecting#quit) weiter, werden auch sie weiter gesendet.
 **Auch nach einem Neustart senden** setzt sie beim nächsten Start fort. In beiden Fällen arbeitet der Sender unbeaufsichtigt.
 
-Wartet eine Bake bei Soundmodem, AATiS-Modem, 6PACK oder PR430 länger als eine Minute auf einen freien Kanal, entfällt diese Aussendung.
+Wartet eine Bake bei Soundmodem, AATiS-Modem, 6PACK, TNC7multi oder PR430 länger als eine Minute auf einen freien Kanal, entfällt diese Aussendung.
 
 ## Variablen {#variables}
 

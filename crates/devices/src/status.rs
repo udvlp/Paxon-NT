@@ -63,7 +63,7 @@ pub enum Detail {
     SoundNotFound(String),
     /// The byte stream to the TNC has failed.
     Stream(StreamFault),
-    /// 6PACK, SRP: the TNC on `port` does not answer.
+    /// 6PACK, SRP, TNC7multi: the TNC on `port` does not answer.
     TncNoAnswer { port: String },
     /// SRP: the ring on the serial port `port` has `ports` ports (numbered from 0), so none
     /// with the number `ring_port`.
@@ -74,7 +74,7 @@ pub enum Detail {
     SendingInit,
     /// Hostmode, ready again: the resyncs so far.
     ErrorCount(u32),
-    /// A serial device (hostmode, KISS, 6PACK, SRP): the port has gone, takes nothing or cannot be
+    /// A serial device (hostmode, KISS, 6PACK, SRP, TNC7multi): the port has gone, takes nothing or cannot be
     /// opened (the cause) and is opened again shortly.
     Reopening(Box<Detail>),
     /// FlexNet: a step of the start.

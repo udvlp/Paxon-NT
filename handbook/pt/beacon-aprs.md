@@ -37,7 +37,7 @@ Um símbolo à direita na barra de menus indica que há beacons ativos. A lista 
 Os beacons terminam com o programa; se o Paxon continuar sem janela [em segundo plano](page:connecting#quit), também eles continuam a ser
 enviados. **Enviar também após um reinício** retoma-os no arranque seguinte. Em ambos os casos, o emissor trabalha sem vigilância.
 
-Se um beacon esperar mais de um minuto por um canal livre no soundmodem, num modem AATiS, 6PACK ou PR430, essa emissão é suprimida.
+Se um beacon esperar mais de um minuto por um canal livre no soundmodem, num modem AATiS, 6PACK, TNC7multi ou PR430, essa emissão é suprimida.
 
 ## Variáveis {#variables}
 

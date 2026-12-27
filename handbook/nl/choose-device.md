@@ -28,6 +28,7 @@ Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **
 | TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
 | USB-modem AS296 of AS607 van AATiS | `AATiS`, zie [AATiS-modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 met Paxon-Modem | `PR430`, zie [PR430 en UV-K5 V3](page:pr430) |
+| TNC7multi in de stand voor FlexNet | `TNC7multi`, zie [TNC7multi](page:tnc7multi) |
 | Dire Wolf en andere programma’s met KISS via TCP | `Direwolf`, zie [Direwolf](page:direwolf) |
 | Programma’s met AGWPE-interface | `AGWPE`, zie [AGWPE](page:agwpe) |
 | FlexNet32 onder Windows | `PC/FlexNet`, zie [PC/FlexNet](page:flexnet) |

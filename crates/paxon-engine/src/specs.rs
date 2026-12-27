@@ -161,6 +161,26 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         DeviceKind::Sixpack(t) => Some(DeviceSpec::Tnc(TncKind::Sixpack, Box::new(tnc(t)))),
         DeviceKind::Srp(t) => Some(DeviceSpec::Tnc(TncKind::Srp, Box::new(tnc(t)))),
         DeviceKind::Aatis(t) => Some(DeviceSpec::Tnc(TncKind::Aatis, Box::new(tnc(t)))),
+        DeviceKind::Tnc7multi(t) => {
+            let modem = devices::tnc7multi::Modem {
+                rate: t.rate,
+                modulation: t.modulation.min(config::TNC7MULTI_MAX_MODULATION) as u16,
+                mute: byte(t.mute),
+                tx_filter: t.tx_filter.min(15) as u8,
+            };
+            let params = TncParams {
+                port: t.port.clone(),
+                name: t.name.clone(),
+                baudrate: t.baudrate,
+                tx_delay: byte(t.tx_delay),
+                persistence: byte(t.persistence),
+                slot_time: byte(t.slot_time),
+                full_duplex: t.full_duplex,
+                ax25: t.parameters.clone(),
+                ..TncParams::default()
+            };
+            Some(DeviceSpec::Tnc(TncKind::Tnc7multi(modem), Box::new(params)))
+        }
         DeviceKind::Pr430(p) => {
             let radio = devices::pr430::Radio {
                 frequency: p.frequency,
@@ -325,7 +345,7 @@ pub fn calibration(kind: &DeviceKind) -> Calibration {
 }
 
 /// The layer 2 parameters of a frame port: the stored text, and how T2 follows the air time
-/// (AXUDP, AXIP: not at all; AATiS and PR430: the speed of the mode; KISS, IPKISS, 6PACK, SRP,
+/// (AXUDP, AXIP: not at all; AATiS, TNC7multi and PR430: the speed of the mode; KISS, IPKISS, 6PACK, SRP,
 /// Direwolf and the AATiS satellite modes: measured). None for devices without them.
 pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
     use ax25::AirTime;
@@ -345,6 +365,7 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
                 _ => AirTime::Learn,
             },
         ),
+        DeviceKind::Tnc7multi(t) => (&t.parameters, AirTime::Rate(t.rate)),
         DeviceKind::Pr430(p) => (
             &p.parameters,
             match Mode::from_number(p.mode) {

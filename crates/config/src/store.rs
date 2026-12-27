@@ -1040,6 +1040,7 @@ mod tests {
             DeviceKind::Sixpack(Default::default()),
             DeviceKind::Srp(Default::default()),
             DeviceKind::Aatis(Default::default()),
+            DeviceKind::Tnc7multi(Default::default()),
             DeviceKind::Pr430(Default::default()),
             DeviceKind::Direwolf(Default::default()),
             DeviceKind::Agwpe(Default::default()),

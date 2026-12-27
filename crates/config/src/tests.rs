@@ -1028,6 +1028,28 @@ fn srp_device_in_the_file() {
 }
 
 #[test]
+fn tnc7multi_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"tnc7multi\"\nport = \"COM5\"\nrate = 9601\n\
+        modulation = 5000\ntx_filter = 99\nmute = 300\ntx_delay = 200\n";
+    let c = Config::from_toml(text).unwrap();
+    let mut kind = c.devices[0].kind.clone();
+    kind.normalize();
+    let want = Tnc7multiSettings {
+        port: "COM5".into(),
+        modulation: 2200,
+        tx_filter: 15,
+        mute: 255,
+        tx_delay: 51,
+        ..Default::default()
+    };
+    assert_eq!(kind, DeviceKind::Tnc7multi(want));
+    let mut c2 = Config::default();
+    c2.devices.push(Device::new(kind));
+    let file = c2.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&file).unwrap().devices, c2.devices);
+}
+
+#[test]
 fn ipkiss_device_in_the_file() {
     let text = "version = 1\n[[devices]]\ntype = \"ipkiss\"\nhost = \" 192.168.44.4 \"\n\
         remote_port = 0\nlocal_port = 10093\ntx_delay = 999\ncrc = false\n[[devices]]\ntype = \"ipkiss\"\n";

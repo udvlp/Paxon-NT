@@ -29,6 +29,7 @@ Die Geräteart wird unter **Extras › Einstellungen › Geräte** mit **Hinzuf�
 | TNC mit 6PACK, einzeln oder im Ring | `6PACK`, siehe [6PACK](page:sixpack) |
 | USB-Modem AS296 oder AS607 von AATiS | `AATiS`, siehe [AATiS-Modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 mit Paxon-Modem | `PR430`, siehe [PR430 und UV-K5 V3](page:pr430) |
+| TNC7multi in der Stellung für FlexNet | `TNC7multi`, siehe [TNC7multi](page:tnc7multi) |
 | Dire Wolf und andere Programme mit KISS über TCP | `Direwolf`, siehe [Direwolf](page:direwolf) |
 | Programme mit AGWPE-Schnittstelle | `AGWPE`, siehe [AGWPE](page:agwpe) |
 | FlexNet32 unter Windows | `PC/FlexNet`, siehe [PC/FlexNet](page:flexnet) |

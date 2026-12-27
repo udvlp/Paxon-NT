@@ -23,6 +23,7 @@ pub const DEVICES: &[&str] = &[
     "device-ipkiss",
     "device-axudp-users",
     "device-paxon",
+    "device-tnc7multi",
 ];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
@@ -102,6 +103,7 @@ pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
         config::DeviceKind::Ipkiss(_) => Some(DEVICES[4]),
         config::DeviceKind::AxudpUsers(_) => Some(DEVICES[5]),
         config::DeviceKind::Paxon(_) => Some(DEVICES[6]),
+        config::DeviceKind::Tnc7multi(_) => Some(DEVICES[7]),
         _ => None,
     }
 }

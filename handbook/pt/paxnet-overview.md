@@ -21,7 +21,7 @@ Não estão incluídos um router IP nem uma BBS. Uma BBS existente pode ser [int
 ## Canais {#channels}
 
 O PaxNet trabalha em todos os dispositivos em que o próprio Paxon executa a camada 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, modems AATiS,
-PR430, Direwolf, AGWPE e soundmodem. Os TNC em hostmode e `PC/FlexNet` executam a camada 2 no dispositivo e ficam excluídos.
+TNC7multi, PR430, Direwolf, AGWPE e soundmodem. Os TNC em hostmode e `PC/FlexNet` executam a camada 2 no dispositivo e ficam excluídos.
 
 ## Parceiros experimentados {#tested}
 

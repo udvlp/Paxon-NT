@@ -480,6 +480,23 @@ Der Funkport, den ein Paxon auf einem anderen Rechner verleiht (dort `lent = tru
 | `tx_delay`, `persistence`, `slot_time`, `full_duplex` | wie bei `kiss` |
 | `parameters` | Parameter von Layer 2 |
 
+### `tnc7multi`
+
+Der TNC7multi mit dem Schalter auf 1 (FlexNet).
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `port` | serieller Port; nötig |
+| `name` | Kurzname |
+| `baudrate` | zwischen Rechner und TNC; Vorgabe 460800 (USB mit TOS 1.22; davor 115200, an RS232 38400) |
+| `rate` | auf Funk, 1200 bis 115200; Vorgabe 9600, mehr braucht ein Zusatzmodem |
+| `modulation` | Ausgangsspannung in mV Spitze-Spitze, 100 bis 2200; Vorgabe 1000 |
+| `tx_filter` | Sendefilter (TxFIR), 0 bis 15; Vorgabe 0 |
+| `mute` | Empfänger nach dem Senden stumm (RxMuteD) in ms, 0 bis 255; Vorgabe 0 |
+| `tx_delay`, `persistence`, `slot_time` | wie bei `kiss`, `tx_delay` höchstens 51; Vorgabe 15, 63, 10 |
+| `full_duplex` | senden, ohne auf einen freien Kanal zu warten; Vorgabe `false` |
+| `parameters` | Parameter von Layer 2 |
+
 ### `pr430`
 
 | Schlüssel | Bedeutung |

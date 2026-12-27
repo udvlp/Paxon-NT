@@ -259,7 +259,7 @@ fn kinds_on(system: &str) -> Vec<String> {
         &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "AXUDP-Userzugang", "Direwolf"][..],
         &["Hostmode", "IPKISS", "KISS"],
         flexnet,
-        &["PR430", "Soundmodem", "SRP"],
+        &["PR430", "Soundmodem", "SRP", "TNC7multi"],
     ]
     .concat()
     .into_iter()

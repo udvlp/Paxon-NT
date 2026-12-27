@@ -384,6 +384,16 @@
 					"nl": { "title": "PR430 en UV-K5 V3", "slug": "pr430", "description": "Datatransceivers waarvan Paxon de frequentie instelt." }
 				},
 				{
+					"id": "tnc7multi",
+					"de": { "title": "TNC7multi", "slug": "tnc7multi", "description": "In der Stellung für FlexNet, mit Einstellung des Modems durch Paxon." },
+					"en": { "title": "TNC7multi", "slug": "tnc7multi", "description": "In its position for FlexNet, its modem set by Paxon." },
+					"fr": { "title": "TNC7multi", "slug": "tnc7multi", "description": "En position FlexNet, son modem réglé par Paxon." },
+					"es": { "title": "TNC7multi", "slug": "tnc7multi", "description": "En la posición para FlexNet, con el módem ajustado desde Paxon." },
+					"it": { "title": "TNC7multi", "slug": "tnc7multi", "description": "Nella posizione per FlexNet, con il modem impostato da Paxon." },
+					"pt": { "title": "TNC7multi", "slug": "tnc7multi", "description": "Na posição para FlexNet, com o modem ajustado pelo Paxon." },
+					"nl": { "title": "TNC7multi", "slug": "tnc7multi", "description": "In de stand voor FlexNet, met het modem ingesteld door Paxon." }
+				},
+				{
 					"id": "direwolf",
 					"de": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf und andere Softwaremodems mit KISS über TCP." },
 					"en": { "title": "Direwolf", "slug": "direwolf", "description": "Dire Wolf and other software modems with KISS over TCP." },

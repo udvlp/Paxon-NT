@@ -56,6 +56,8 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (f::soundmodem_device::id::FORM, "", "soundmodem#settings"),
     (f::soundmodem_device::id::FORM, f::soundmodem_device::id::SIGNAL_PAGE, "soundmodem#receive-level"),
     (f::soundmodem_device::id::FORM, AX25_PAGE, "ax25#page"),
+    (f::tnc7multi_device::id::FORM, "", "tnc7multi#settings"),
+    (f::tnc7multi_device::id::FORM, AX25_PAGE, "ax25#page"),
     (f::tnc_device::id::FORM, "", "kiss#settings"),
     (f::tnc_device::id::FORM, f::tnc_device::id::KISS_PAGE, "kiss#kiss-mode"),
     (f::tnc_device::id::FORM, AX25_PAGE, "ax25#page"),
@@ -143,6 +145,7 @@ pub fn page_of(class: DeviceClass) -> Option<&'static str> {
         DeviceClass::Pr430 => "pr430",
         DeviceClass::Soundmodem => "soundmodem",
         DeviceClass::Srp => "srp",
+        DeviceClass::Tnc7multi => "tnc7multi",
     })
 }
 

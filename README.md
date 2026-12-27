@@ -73,6 +73,7 @@ The [manual](https://paxon.app/hb/en/index) describes each of them in full.
 | [AXUDP user access](https://paxon.app/hb/en/axudp-users) | Users of the own digipeater from any address, without entering them |
 | [AATiS modems](https://paxon.app/hb/en/aatis) | AS296 and AS607 on the USB, without a driver |
 | [PR430](https://paxon.app/hb/en/pr430) | the 70 cm transceiver, and the Quansheng UV-K5 V3 with 6PACK firmware |
+| [TNC7multi](https://paxon.app/hb/en/tnc7multi) | in its position for FlexNet, its modem set by Paxon (not yet tried with the TNC) |
 | [Direwolf](https://paxon.app/hb/en/direwolf) | and other programs with KISS over TCP |
 | [AGWPE](https://paxon.app/hb/en/agwpe) | the AGW Packet Engine and programs with its interface (not yet tried with a real server) |
 | [SRP](https://paxon.app/hb/en/srp), [IPKISS](https://paxon.app/hb/en/ipkiss) | TNCs in a ring with TRKISS, a TNC4e on the network |
@@ -175,7 +176,7 @@ with TLS.
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
 | `crates/convers` | The convers of PaxNet: users, channels and the protocol between servers (pure logic, no I/O) |
 | `crates/node` | PaxNet, the node: connects through it, its prompt, beacons, FlexNet and NET/ROM (pure logic, no I/O) |
-| `crates/devices` | AXUDP, AXIP, KISS, 6PACK, SRP and IPKISS TNCs, AATiS USB modems, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS, 6PACK, SRP and IPKISS TNCs, AATiS USB modems, TNC7multi, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |
 | `crates/soundcard` | The sound card for the soundmodem: recording and playing |
 | `crates/flexnet-api` | PC/FlexNet kernel interface and the pipe protocol of the helper |

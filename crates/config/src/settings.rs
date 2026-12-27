@@ -818,6 +818,9 @@ pub enum DeviceKind {
     /// A port of a ring of TNCs with the Serial Ring Protocol, `kiss_port`, on a serial port
     /// (sending the parameters unused); Paxon runs AX.25
     Srp(TncSettings),
+    /// The TNC7multi on a serial port in its FlexNet mode, which takes the settings of its modem
+    /// from Paxon; Paxon runs AX.25
+    Tnc7multi(Tnc7multiSettings),
     /// A radio port of a TNC on the network (TNC4e with IPKISS), over AXUDP or AXIP; Paxon runs
     /// AX.25
     Ipkiss(IpkissSettings),
@@ -844,6 +847,7 @@ impl DeviceKind {
             | DeviceKind::Sixpack(t)
             | DeviceKind::Srp(t)
             | DeviceKind::Aatis(t) => &t.name,
+            DeviceKind::Tnc7multi(t) => &t.name,
             DeviceKind::Pr430(p) => &p.name,
             DeviceKind::Direwolf(d) => &d.name,
             DeviceKind::Agwpe(a) => &a.name,
@@ -867,6 +871,7 @@ impl DeviceKind {
             | DeviceKind::Sixpack(t)
             | DeviceKind::Srp(t)
             | DeviceKind::Aatis(t) => Some(&mut t.name),
+            DeviceKind::Tnc7multi(t) => Some(&mut t.name),
             DeviceKind::Pr430(p) => Some(&mut p.name),
             DeviceKind::Direwolf(d) => Some(&mut d.name),
             DeviceKind::Agwpe(a) => Some(&mut a.name),
@@ -894,6 +899,7 @@ impl DeviceKind {
             DeviceKind::Kiss(t) | DeviceKind::Srp(t) => format!("{}#{}", t.port, t.kiss_port),
             DeviceKind::Sixpack(t) if t.kiss_port > 0 => format!("{}#{}", t.port, t.kiss_port),
             DeviceKind::Sixpack(t) | DeviceKind::Aatis(t) => t.port.clone(),
+            DeviceKind::Tnc7multi(t) => t.port.clone(),
             DeviceKind::Pr430(p) => p.port.clone(),
             DeviceKind::Direwolf(d) => format!("{}:{}#{}", d.host, d.port, d.kiss_port),
             DeviceKind::Agwpe(a) => format!("{}:{}#{}", a.host, a.port, a.radio_port),
@@ -931,6 +937,7 @@ impl DeviceKind {
             }
             DeviceKind::Direwolf(d) => d.send_params.then_some(&mut d.tx_delay),
             DeviceKind::Ipkiss(i) => Some(&mut i.tx_delay),
+            DeviceKind::Tnc7multi(t) => Some(&mut t.tx_delay),
             DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
             DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
             DeviceKind::Axudp(_)
@@ -1025,6 +1032,18 @@ impl DeviceKind {
                     }
                 }
             }
+            DeviceKind::Tnc7multi(t) => {
+                t.baudrate = t.baudrate.clamp(50, 4_000_000);
+                t.tx_delay = t.tx_delay.min(TNC7MULTI_MAX_TX_DELAY);
+                t.persistence = t.persistence.min(255);
+                t.slot_time = t.slot_time.min(255);
+                if !TNC7MULTI_RATES.contains(&t.rate) {
+                    t.rate = Tnc7multiSettings::default().rate;
+                }
+                t.modulation = t.modulation.clamp(100, TNC7MULTI_MAX_MODULATION);
+                t.mute = t.mute.min(255);
+                t.tx_filter = t.tx_filter.min(15);
+            }
             DeviceKind::Pr430(p) => {
                 p.tx_delay = p.tx_delay.min(255);
                 p.persistence = p.persistence.min(255);
@@ -1117,6 +1136,67 @@ impl Default for Pr430Settings {
             shift: 0,
             mode: 0,
             power: 0,
+            parameters: DEFAULT_AX25_PARAMETERS.into(),
+        }
+    }
+}
+
+/// The speeds of the modem of a TNC7multi, bit/s: 1200 AFSK and 9600 FSK are built in, more
+/// than 9600 need a further modem.
+pub const TNC7MULTI_RATES: [u32; 14] = [
+    1200, 2400, 3600, 4800, 7200, 9600, 14400, 19200, 28800, 38400, 57600, 76800, 102_400, 115_200,
+];
+/// The highest TX delay of a TNC7multi, 10 ms.
+pub const TNC7MULTI_MAX_TX_DELAY: u32 = 51;
+/// The highest voltage of its modulation, mV peak to peak.
+pub const TNC7MULTI_MAX_MODULATION: u32 = 2200;
+
+/// The TNC7multi on a serial port, its switch in the position for FlexNet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tnc7multiSettings {
+    /// Serial port: "COM3", "/dev/ttyUSB0"
+    pub port: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Bits per second of the serial port, 50..4000000, default 460800 (that of the TNC on the
+    /// USB with firmware 1.22; before 115200, on RS232 38400)
+    pub baudrate: u32,
+    /// Speed on the air, one of [`TNC7MULTI_RATES`], default 9600
+    pub rate: u32,
+    /// Voltage of the modulation, mV peak to peak, 100..2200 (sent in steps of 10), default 1000
+    pub modulation: u32,
+    /// Number of the filter of the modulation (TxFIR), 0..15, default 0
+    pub tx_filter: u32,
+    /// Receiver mute after sending, ms, 0..255, default 0
+    pub mute: u32,
+    /// Delay from keying the transmitter to the data, 10 ms, 0..51, default 15
+    pub tx_delay: u32,
+    /// Chance of sending on a free channel, 256ths minus one, 0..255, default 63
+    pub persistence: u32,
+    /// Wait between checks of the channel, 10 ms, 0..255, default 10
+    pub slot_time: u32,
+    /// Send without waiting for a free channel, default false
+    pub full_duplex: bool,
+    /// Layer 2 parameters, one per line (see [`DEFAULT_AX25_PARAMETERS`])
+    pub parameters: String,
+}
+
+impl Default for Tnc7multiSettings {
+    fn default() -> Self {
+        Tnc7multiSettings {
+            port: String::new(),
+            name: String::new(),
+            baudrate: 460_800,
+            rate: 9600,
+            modulation: 1000,
+            tx_filter: 0,
+            mute: 0,
+            tx_delay: 15,
+            persistence: 63,
+            slot_time: 10,
+            full_duplex: false,
             parameters: DEFAULT_AX25_PARAMETERS.into(),
         }
     }

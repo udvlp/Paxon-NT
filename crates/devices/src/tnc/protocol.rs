@@ -1,5 +1,5 @@
 //! The protocol between host and a TNC that sends frames, without I/O: what each step
-//! produced ([`Output`]) and the steps ([`Protocol`]), implemented by KISS, 6PACK, SRP, the PR430,
+//! produced ([`Output`]) and the steps ([`Protocol`]), implemented by KISS, 6PACK, SRP, the TNC7multi, the PR430,
 //! the AATiS modems, AGWPE and the soundmodem. The device thread of [`super`] drives it.
 
 use std::time::{Duration, Instant};

@@ -547,6 +547,11 @@ export type DeviceKind =
 	 */
 	| ({ type: 'srp' } & TncSettings)
 	/**
+	 * The TNC7multi on a serial port in its FlexNet mode, which takes the settings of its modem
+	 * from Paxon; Paxon runs AX.25
+	 */
+	| ({ type: 'tnc7multi' } & Tnc7multiSettings)
+	/**
 	 * A radio port of a TNC on the network (TNC4e with IPKISS), over AXUDP or AXIP; Paxon runs
 	 * AX.25
 	 */
@@ -1121,6 +1126,37 @@ export interface AxipSettings {
 	name?: string;
 	/** Seconds without a sent packet until an empty one goes out, 0 never, 0..3600, default 0 */
 	keepalive?: number;
+	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
+	parameters?: string;
+}
+
+/** The TNC7multi on a serial port, its switch in the position for FlexNet. */
+export interface Tnc7multiSettings {
+	/** Serial port: "COM3", "/dev/ttyUSB0" */
+	port?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+	/**
+	 * Bits per second of the serial port, 50..4000000, default 460800 (that of the TNC on the
+	 * USB with firmware 1.22; before 115200, on RS232 38400)
+	 */
+	baudrate?: number;
+	/** Speed on the air, one of `TNC7MULTI_RATES`, default 9600 */
+	rate?: number;
+	/** Voltage of the modulation, mV peak to peak, 100..2200 (sent in steps of 10), default 1000 */
+	modulation?: number;
+	/** Number of the filter of the modulation (TxFIR), 0..15, default 0 */
+	tx_filter?: number;
+	/** Receiver mute after sending, ms, 0..255, default 0 */
+	mute?: number;
+	/** Delay from keying the transmitter to the data, 10 ms, 0..51, default 15 */
+	tx_delay?: number;
+	/** Chance of sending on a free channel, 256ths minus one, 0..255, default 63 */
+	persistence?: number;
+	/** Wait between checks of the channel, 10 ms, 0..255, default 10 */
+	slot_time?: number;
+	/** Send without waiting for a free channel, default false */
+	full_duplex?: boolean;
 	/** Layer 2 parameters, one per line (see `DEFAULT_AX25_PARAMETERS`) */
 	parameters?: string;
 }

@@ -20,7 +20,7 @@ Nicht enthalten sind ein IP-Router und eine Mailbox. Eine vorhandene Mailbox lä
 
 ## Kanäle {#channels}
 
-PaxNet arbeitet auf allen Geräten, bei denen Paxon Layer 2 selbst führt: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS-Modems, PR430,
+PaxNet arbeitet auf allen Geräten, bei denen Paxon Layer 2 selbst führt: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS-Modems, TNC7multi, PR430,
 Direwolf, AGWPE und Soundmodem. Hostmode-TNCs und `PC/FlexNet` führen Layer 2 im Gerät und scheiden aus.
 
 ## Erprobte Gegenstellen {#tested}

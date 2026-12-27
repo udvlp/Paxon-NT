@@ -28,6 +28,7 @@ Le type de périphérique se choisit sous **Outils › Paramètres › Périphé
 | TNC avec 6PACK, seul ou en anneau | `6PACK`, voir [6PACK](page:sixpack) |
 | Modem USB AS296 ou AS607 d’AATiS | `AATiS`, voir [Modems AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 avec modem Paxon | `PR430`, voir [PR430 et UV-K5 V3](page:pr430) |
+| TNC7multi en position FlexNet | `TNC7multi`, voir [TNC7multi](page:tnc7multi) |
 | Dire Wolf et autres programmes avec KISS sur TCP | `Direwolf`, voir [Direwolf](page:direwolf) |
 | Programmes avec interface AGWPE | `AGWPE`, voir [AGWPE](page:agwpe) |
 | FlexNet32 sous Windows | `PC/FlexNet`, voir [PC/FlexNet](page:flexnet) |

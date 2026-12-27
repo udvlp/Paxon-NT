@@ -5,8 +5,8 @@ es/axip 25ae750de04e244a
 es/axudp be7cce8cf7e59b76
 es/axudp-users 1e0a6ebb9e9bbd0c
 es/backup e60a150f68844a6a
-es/beacon-aprs bf2991d9d0f636ac
-es/choose-device 2aa2c921c8f54f78
+es/beacon-aprs faeda356fad211db
+es/choose-device 1b89cc57c95ef463
 es/connecting 6c226b18e41ebcd4
 es/convers c94569d05d276e18
 es/convers-partners 3b00baecb67c42a1
@@ -37,7 +37,7 @@ es/paxnet-headless b3e8e83c02e1dc27
 es/paxnet-local 05362a5789703aeb
 es/paxnet-neighbours 0ef1df45a6caade0
 es/paxnet-operation 659d42125afe4296
-es/paxnet-overview 65b39460b43669d9
+es/paxnet-overview 9926280a1adebbf8
 es/paxnet-ports f76d7c1c6ff3001e
 es/paxnet-setup ba6dea3502f72e66
 es/paxnet-sysop dbcb80010ced1f55
@@ -58,6 +58,7 @@ es/soundmodem 3fe966cdba33b187
 es/srp 2f5a833ee03f0767
 es/stations c0f70828f637cc02
 es/texts 406a9920a1c30823
+es/tnc7multi b04717c768ce01a8
 es/updates 230ec543d290433a
 es/what-you-need f7f7a6390bb09807
 es/without-window 29109e6ec0074fea
@@ -69,8 +70,8 @@ fr/axip 25ae750de04e244a
 fr/axudp be7cce8cf7e59b76
 fr/axudp-users 1e0a6ebb9e9bbd0c
 fr/backup e60a150f68844a6a
-fr/beacon-aprs bf2991d9d0f636ac
-fr/choose-device 2aa2c921c8f54f78
+fr/beacon-aprs faeda356fad211db
+fr/choose-device 1b89cc57c95ef463
 fr/connecting 6c226b18e41ebcd4
 fr/convers c94569d05d276e18
 fr/convers-partners 3b00baecb67c42a1
@@ -101,7 +102,7 @@ fr/paxnet-headless b3e8e83c02e1dc27
 fr/paxnet-local 05362a5789703aeb
 fr/paxnet-neighbours 0ef1df45a6caade0
 fr/paxnet-operation 659d42125afe4296
-fr/paxnet-overview 65b39460b43669d9
+fr/paxnet-overview 9926280a1adebbf8
 fr/paxnet-ports f76d7c1c6ff3001e
 fr/paxnet-setup ba6dea3502f72e66
 fr/paxnet-sysop dbcb80010ced1f55
@@ -122,6 +123,7 @@ fr/soundmodem 3fe966cdba33b187
 fr/srp 2f5a833ee03f0767
 fr/stations c0f70828f637cc02
 fr/texts 406a9920a1c30823
+fr/tnc7multi b04717c768ce01a8
 fr/updates 230ec543d290433a
 fr/what-you-need f7f7a6390bb09807
 fr/without-window 29109e6ec0074fea
@@ -133,8 +135,8 @@ it/axip 25ae750de04e244a
 it/axudp be7cce8cf7e59b76
 it/axudp-users 1e0a6ebb9e9bbd0c
 it/backup e60a150f68844a6a
-it/beacon-aprs bf2991d9d0f636ac
-it/choose-device 2aa2c921c8f54f78
+it/beacon-aprs faeda356fad211db
+it/choose-device 1b89cc57c95ef463
 it/connecting 6c226b18e41ebcd4
 it/convers c94569d05d276e18
 it/convers-partners 3b00baecb67c42a1
@@ -165,7 +167,7 @@ it/paxnet-headless b3e8e83c02e1dc27
 it/paxnet-local 05362a5789703aeb
 it/paxnet-neighbours 0ef1df45a6caade0
 it/paxnet-operation 659d42125afe4296
-it/paxnet-overview 65b39460b43669d9
+it/paxnet-overview 9926280a1adebbf8
 it/paxnet-ports f76d7c1c6ff3001e
 it/paxnet-setup ba6dea3502f72e66
 it/paxnet-sysop dbcb80010ced1f55
@@ -186,6 +188,7 @@ it/soundmodem 3fe966cdba33b187
 it/srp 2f5a833ee03f0767
 it/stations c0f70828f637cc02
 it/texts 406a9920a1c30823
+it/tnc7multi b04717c768ce01a8
 it/updates 230ec543d290433a
 it/what-you-need f7f7a6390bb09807
 it/without-window 29109e6ec0074fea
@@ -197,8 +200,8 @@ nl/axip 25ae750de04e244a
 nl/axudp be7cce8cf7e59b76
 nl/axudp-users 1e0a6ebb9e9bbd0c
 nl/backup e60a150f68844a6a
-nl/beacon-aprs bf2991d9d0f636ac
-nl/choose-device 2aa2c921c8f54f78
+nl/beacon-aprs faeda356fad211db
+nl/choose-device 1b89cc57c95ef463
 nl/connecting 6c226b18e41ebcd4
 nl/convers c94569d05d276e18
 nl/convers-partners 3b00baecb67c42a1
@@ -229,7 +232,7 @@ nl/paxnet-headless b3e8e83c02e1dc27
 nl/paxnet-local 05362a5789703aeb
 nl/paxnet-neighbours 0ef1df45a6caade0
 nl/paxnet-operation 659d42125afe4296
-nl/paxnet-overview 65b39460b43669d9
+nl/paxnet-overview 9926280a1adebbf8
 nl/paxnet-ports f76d7c1c6ff3001e
 nl/paxnet-setup ba6dea3502f72e66
 nl/paxnet-sysop dbcb80010ced1f55
@@ -250,6 +253,7 @@ nl/soundmodem 3fe966cdba33b187
 nl/srp 2f5a833ee03f0767
 nl/stations c0f70828f637cc02
 nl/texts 406a9920a1c30823
+nl/tnc7multi b04717c768ce01a8
 nl/updates 230ec543d290433a
 nl/what-you-need f7f7a6390bb09807
 nl/without-window 29109e6ec0074fea
@@ -261,8 +265,8 @@ pt/axip 25ae750de04e244a
 pt/axudp be7cce8cf7e59b76
 pt/axudp-users 1e0a6ebb9e9bbd0c
 pt/backup e60a150f68844a6a
-pt/beacon-aprs bf2991d9d0f636ac
-pt/choose-device 2aa2c921c8f54f78
+pt/beacon-aprs faeda356fad211db
+pt/choose-device 1b89cc57c95ef463
 pt/connecting 6c226b18e41ebcd4
 pt/convers c94569d05d276e18
 pt/convers-partners 3b00baecb67c42a1
@@ -293,7 +297,7 @@ pt/paxnet-headless b3e8e83c02e1dc27
 pt/paxnet-local 05362a5789703aeb
 pt/paxnet-neighbours 0ef1df45a6caade0
 pt/paxnet-operation 659d42125afe4296
-pt/paxnet-overview 65b39460b43669d9
+pt/paxnet-overview 9926280a1adebbf8
 pt/paxnet-ports f76d7c1c6ff3001e
 pt/paxnet-setup ba6dea3502f72e66
 pt/paxnet-sysop dbcb80010ced1f55
@@ -314,6 +318,7 @@ pt/soundmodem 3fe966cdba33b187
 pt/srp 2f5a833ee03f0767
 pt/stations c0f70828f637cc02
 pt/texts 406a9920a1c30823
+pt/tnc7multi b04717c768ce01a8
 pt/updates 230ec543d290433a
 pt/what-you-need f7f7a6390bb09807
 pt/without-window 29109e6ec0074fea

@@ -28,6 +28,7 @@ El tipo de dispositivo se elige en **Herramientas › Configuración › Disposi
 | TNC con 6PACK, suelto o en anillo | `6PACK`, véase [6PACK](page:sixpack) |
 | Módem USB AS296 o AS607 de AATiS | `AATiS`, véase [Módems AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 con Paxon-Modem | `PR430`, véase [PR430 y UV-K5 V3](page:pr430) |
+| TNC7multi en la posición para FlexNet | `TNC7multi`, véase [TNC7multi](page:tnc7multi) |
 | Dire Wolf y otros programas con KISS sobre TCP | `Direwolf`, véase [Direwolf](page:direwolf) |
 | Programas con interfaz AGWPE | `AGWPE`, véase [AGWPE](page:agwpe) |
 | FlexNet32 en Windows | `PC/FlexNet`, véase [PC/FlexNet](page:flexnet) |

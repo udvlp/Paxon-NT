@@ -74,6 +74,7 @@ fn has_a_table(kind: &DeviceKind) -> bool {
         | DeviceKind::Paxon(_)
         | DeviceKind::Soundmodem(_)
         | DeviceKind::Aatis(_)
+        | DeviceKind::Tnc7multi(_)
         | DeviceKind::Pr430(_) => true,
         DeviceKind::Flexnet(_) | DeviceKind::HostmodeSerial(_) => false,
     }
@@ -96,6 +97,7 @@ fn the_tables_have_every_key() {
             DeviceKind::Agwpe(Default::default()),
             DeviceKind::Paxon(Default::default()),
             DeviceKind::Soundmodem(Default::default()),
+            DeviceKind::Tnc7multi(Default::default()),
             DeviceKind::Pr430(Default::default()),
         ];
         for kind in kinds {
@@ -116,7 +118,7 @@ fn the_tables_have_every_key() {
             let text = format!("[[devices]]\ntype = \"{name}\"\n{lines}");
             assert_eq!(config::unknown_keys(&text).unwrap(), Vec::<String>::new(), "{g}: {name}");
         }
-        assert_eq!(tables.len(), 14, "{g}");
+        assert_eq!(tables.len(), 15, "{g}");
     }
 }
 

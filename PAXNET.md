@@ -473,6 +473,23 @@ is needed on both ([Experiments](#experiments)):
 | `tx_delay`, `persistence`, `slot_time`, `full_duplex` | as with `kiss` |
 | `parameters` | layer 2 parameters |
 
+### `tnc7multi`
+
+The TNC7multi with its switch at 1 (FlexNet).
+
+| Key | Meaning |
+|---|---|
+| `port` | serial port; needed |
+| `name` | short name |
+| `baudrate` | between computer and TNC; default 460800 (USB with TOS 1.22; before 115200, on RS232 38400) |
+| `rate` | on the air, 1200 to 115200; default 9600, more needs an additional modem |
+| `modulation` | output voltage in mV peak to peak, 100 to 2200; default 1000 |
+| `tx_filter` | transmit filter (TxFIR), 0 to 15; default 0 |
+| `mute` | receiver mute after sending (RxMuteD) in ms, 0 to 255; default 0 |
+| `tx_delay`, `persistence`, `slot_time` | as with `kiss`, `tx_delay` at most 51; default 15, 63, 10 |
+| `full_duplex` | send without waiting for a free channel; default `false` |
+| `parameters` | layer 2 parameters |
+
 ### `pr430`
 
 | Key | Meaning |

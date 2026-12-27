@@ -527,6 +527,16 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(11),
+            device: config::DeviceKind::Tnc7multi(config::Tnc7multiSettings {
+                port: "COM5".into(),
+                rate: 1200,
+                mute: 100,
+                ..Default::default()
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(8),
             device: config::DeviceKind::Ipkiss(config::IpkissSettings {
                 host: "192.168.44.4".into(),

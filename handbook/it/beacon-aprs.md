@@ -39,7 +39,7 @@ gestiscono le voci.
 I beacon terminano con il programma; se Paxon continua senza finestra [in background](page:connecting#quit), anch’essi continuano a essere
 trasmessi. **Invia anche dopo un riavvio** li riprende al prossimo avvio. In entrambi i casi il trasmettitore lavora senza sorveglianza.
 
-Se con soundmodem, modem AATiS, 6PACK o PR430 un beacon attende per più di un minuto che il canale si liberi, quella trasmissione viene
+Se con soundmodem, modem AATiS, 6PACK, TNC7multi o PR430 un beacon attende per più di un minuto che il canale si liberi, quella trasmissione viene
 saltata.
 
 ## Variabili {#variables}

@@ -7,7 +7,7 @@
 use devices::hostmode::frame::{HostReader, MAX_DATA, Read, ResponseReader};
 use devices::hostmode::{latin1, text};
 use devices::tnc::{Output, Protocol, TncParams};
-use devices::{agwpe, axip, axudp, fcs, ipkiss, kiss, pr430, sixpack, srp};
+use devices::{agwpe, axip, axudp, fcs, ipkiss, kiss, pr430, sixpack, srp, tnc7multi};
 use std::time::{Duration, Instant};
 
 /// xorshift64*.
@@ -237,6 +237,76 @@ fn srp_frames_come_back() {
         let wire = srp::encode_data(port, &frame);
         assert_eq!(received(port, &rng.pieces(&wire)), vec![frame], "seed {seed}");
         assert!(received((port + 1) % srp::MAX_PORTS, &[&wire]).is_empty(), "seed {seed}");
+    }
+}
+
+#[test]
+fn tnc7multi_takes_any_bytes() {
+    let special = [0xC0, 0xDB, 0xDC, 0xDD, 0x80, 0x82, 0x84, 0x88];
+    for (seed, mut rng, data) in streams(&special) {
+        let now = Instant::now();
+        let run = |pieces: &[&[u8]]| {
+            let modem = tnc7multi::Modem::default();
+            let mut p = tnc7multi::Tnc7multi::new(&TncParams::default(), modem);
+            let mut out = Output::default();
+            pieces.iter().for_each(|piece| p.input(piece, now, &mut out));
+            (out.frames, p.started())
+        };
+        let whole = run(&[&data]);
+        assert_eq!(whole, run(&rng.pieces(&data)), "seed {seed}: the pieces change the result");
+        // what the TNC gets is read as what it sends
+        let frame = rng.stream(300, &special, 50);
+        let wire = tnc7multi::encode(seed as u8, 150, &frame);
+        assert_eq!(run(&rng.pieces(&wire)).0, vec![frame], "seed {seed}");
+    }
+}
+
+/// Input, frames to send and timers mixed, the clock running: the queue stays bounded.
+#[test]
+fn tnc7multi_with_sending_and_timers_stays_bounded() {
+    /// `MAX_QUEUE` of the module.
+    const MAX_QUEUE: usize = 8192;
+    let states = [0u8, 0x80, 0x84, 0x82, 0x88, 0x8E];
+    for seed in 1..=RUNS {
+        let mut rng = Rng::new(seed);
+        let params = TncParams {
+            persistence: rng.pick(&[0, 63, 255]),
+            slot_time: rng.pick(&[0, 1, 10, 255]),
+            tx_delay: rng.next() as u8,
+            full_duplex: rng.pick(&[false, true]),
+            ..TncParams::default()
+        };
+        let modem = tnc7multi::Modem::default();
+        let mut p = tnc7multi::Tnc7multi::new(&params, modem).with_seed(seed as u32);
+        let mut now = Instant::now();
+        let mut out = Output::default();
+        p.start(now, &mut out);
+        for _ in 0..300 {
+            match rng.below(10) {
+                0..3 => {
+                    let n = rng.below(65);
+                    let data = rng.stream(n, &[0xC0, 0xDB, 0x80], 30);
+                    p.input(&data, now, &mut out);
+                }
+                3..5 => {
+                    let bits = rng.pick(&states);
+                    p.input(&[0xC0, 0x80, 0, bits, 0x80 ^ bits ^ 4, 0xC0], now, &mut out);
+                }
+                5..7 => {
+                    let frames: Vec<Vec<u8>> = (0..rng.below(4))
+                        .map(|_| {
+                            let n = rng.below(600);
+                            rng.stream(n, &[], 0)
+                        })
+                        .collect();
+                    p.send(&frames, now, &mut out);
+                }
+                7 => now += Duration::from_millis(rng.pick(&[0, 1, 10, 110, 1500, 6000])),
+                _ => now += p.service(now, &mut out).unwrap_or(Duration::from_millis(100)),
+            }
+            assert!(p.queued() <= MAX_QUEUE, "seed {seed}: {} bytes queued", p.queued());
+            out = Output::default();
+        }
     }
 }
 

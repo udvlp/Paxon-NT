@@ -38,7 +38,7 @@ je de vermeldingen.
 Bakens stoppen met het programma; draait Paxon zonder venster [op de achtergrond](page:connecting#quit) door, dan worden ook zij verder
 uitgezonden. **Ook na een herstart verzenden** zet ze bij de volgende start voort. In beide gevallen werkt de zender onbemand.
 
-Wacht een baken bij soundmodem, AATiS-modem, 6PACK of PR430 langer dan een minuut op een vrij kanaal, dan vervalt die uitzending.
+Wacht een baken bij soundmodem, AATiS-modem, 6PACK, TNC7multi of PR430 langer dan een minuut op een vrij kanaal, dan vervalt die uitzending.
 
 ## Variabelen {#variables}
 

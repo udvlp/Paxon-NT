@@ -14,7 +14,7 @@ const BY_ID: &str = "/dev/serial/by-id";
 pub(super) fn run() {
     let f = Found::here();
     let groups = [
-        ("serial ports (kiss, sixpack, srp, pr430, ptt_port)", "port", f.serial),
+        ("serial ports (kiss, sixpack, srp, tnc7multi, pr430, ptt_port)", "port", f.serial),
         ("AATiS modems (aatis)", "port", f.modems),
         ("sound cards, recording (soundmodem)", "input", f.inputs),
         ("sound cards, playing (soundmodem)", "output", f.outputs),

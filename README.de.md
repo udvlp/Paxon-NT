@@ -74,6 +74,7 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
 | [AXUDP-Userzugang](https://paxon.app/hb/de/axudp-users) | Benutzer des eigenen Digipeaters von beliebigen Adressen, ohne sie einzutragen |
 | [AATiS-Modems](https://paxon.app/hb/de/aatis) | AS296 und AS607 am USB, ohne Treiber |
 | [PR430](https://paxon.app/hb/de/pr430) | der 70-cm-Transceiver, und das Quansheng UV-K5 V3 mit 6PACK-Firmware |
+| [TNC7multi](https://paxon.app/hb/de/tnc7multi) | in der Stellung für FlexNet, Paxon stellt sein Modem ein (noch nicht am Gerät erprobt) |
 | [Direwolf](https://paxon.app/hb/de/direwolf) | und andere Programme mit KISS über TCP |
 | [AGWPE](https://paxon.app/hb/de/agwpe) | die AGW Packet Engine und Programme mit ihrer Schnittstelle (noch nicht mit einem echten Server erprobt) |
 | [SRP](https://paxon.app/hb/de/srp), [IPKISS](https://paxon.app/hb/de/ipkiss) | TNCs im Ring mit TRKISS, ein TNC4e im Netz |
@@ -177,7 +178,7 @@ mit TLS.
 | `crates/ax25` | AX.25-Layer 2 (reine Logik, ohne Uhr und I/O) |
 | `crates/convers` | Der Convers von PaxNet: Benutzer, Kanäle und das Protokoll zwischen den Servern (reine Logik, ohne I/O) |
 | `crates/node` | PaxNet, der Knoten: Verbindungen durch ihn, sein Prompt, Baken, FlexNet und NET/ROM (reine Logik, ohne I/O) |
-| `crates/devices` | AXUDP, AXIP, KISS-, 6PACK-, SRP- und IPKISS-TNCs, AATiS-USB-Modems, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
+| `crates/devices` | AXUDP, AXIP, KISS-, 6PACK-, SRP- und IPKISS-TNCs, AATiS-USB-Modems, TNC7multi, PR430, Direwolf, AGWPE, Soundmodem, Hostmode, FlexNet |
 | `crates/soundmodem` | AFSK- und G3RUH-Modulator und -Demodulator mit HDLC, FX.25 und IL2P (reine Logik, ohne I/O) |
 | `crates/soundcard` | Die Soundkarte für das Soundmodem: Aufnahme und Wiedergabe |
 | `crates/flexnet-api` | Schnittstelle zum PC/FlexNet-Kernel und das Pipe-Protokoll des Hilfsprogramms |

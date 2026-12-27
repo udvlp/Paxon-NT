@@ -28,6 +28,7 @@ The kind of device is chosen under **Tools › Settings › Devices** with **Add
 | TNC with 6PACK, single or in a ring | `6PACK`, see [6PACK](page:sixpack) |
 | USB modem AS296 or AS607 by AATiS | `AATiS`, see [AATiS modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 with Paxon-Modem | `PR430`, see [PR430 and UV-K5 V3](page:pr430) |
+| TNC7multi in its position for FlexNet | `TNC7multi`, see [TNC7multi](page:tnc7multi) |
 | Dire Wolf and other programs with KISS over TCP | `Direwolf`, see [Direwolf](page:direwolf) |
 | Programs with an AGWPE interface | `AGWPE`, see [AGWPE](page:agwpe) |
 | FlexNet32 on Windows | `PC/FlexNet`, see [PC/FlexNet](page:flexnet) |
