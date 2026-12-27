@@ -7,6 +7,31 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4060 (Build 4060, 2026-12-27)
+
+Changes since 4.0.4059.
+
+- PaxNet: commands of the operator's own at the prompt connect to a station, `DX` to the DX cluster
+  or `M` to the mailbox (Tools › PaxNet, page Commands; the sysop: `WRITE M`).
+- PaxNet, sysop: `MONITOR` (or `TRACE`) shows the frames of the ports at the prompt, all of them or
+  those of some ports and callsigns.
+- PaxNet: `FIND` looks among the connections, the convers and the destinations first, and names the
+  digipeater the station is at or when it was heard last. An empty line ends the search, and
+  `SETSEARCH` shows its ways. Searches of other nodes are passed on.
+- PaxNet: `PARMS` and `MODE` show the whole name of a port, `VERSION` the system as well. Visitors
+  without traffic are no longer disconnected unless a time is set.
+- PaxNet: after a restart the connections go on also if a device has been removed or added, and the
+  settings of PaxNet know an AXUDP device again that has got another name.
+- Convers: personal text, width and character set of the visitors are kept for good. After an update
+  the links to other servers are set up anew, so that the partners see the new version.
+- A station can have a language of its own for the texts Paxon sends it (Tools › Stations).
+- The windows of the settings and of PaxNet keep their size, and that of PaxNet can be made larger.
+- `paxon-core --setup-core` asks how windows on other computers reach the core, in the same network
+  or over a relay, and sets the service up. `--version` names the system.
+- Settings › Advanced › Experiments switches on functions still on trial. The first: a radio port is
+  lent to the Paxon on another computer. Not tried with real transceivers yet.
+- Portuguese: the words of the hams in Portugal, in the program and the handbook.
+
 ## Paxon NT 4.0.4059 (Build 4059, 2026-12-26)
 
 Changes since 4.0.4058.

@@ -7,6 +7,35 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4060 (Build 4060, 2026-12-27)
+
+Änderungen seit 4.0.4059.
+
+- PaxNet: Eigene Befehle des Betreibers am Prompt verbinden zu einer Station, etwa `DX` zum
+  DX-Cluster oder `M` zur Mailbox (Extras › PaxNet, Seite Befehle; der Sysop: `WRITE M`).
+- PaxNet, Sysop: `MONITOR` (oder `TRACE`) zeigt am Prompt die Frames der Ports, alle oder nur die
+  bestimmter Ports und Rufzeichen.
+- PaxNet: `FIND` sieht zuerst bei den Verbindungen, im Convers und bei den Zielen nach und nennt den
+  Digipeater, an dem die Station ist, oder wann sie zuletzt gehört wurde. Eine leere Zeile bricht die
+  Suche ab, `SETSEARCH` zeigt die Suchwege. Suchrufe anderer Knoten gehen weiter.
+- PaxNet: `PARMS` und `MODE` zeigen den ganzen Namen eines Ports, `VERSION` auch das System. Benutzer
+  ohne Verkehr werden nur noch getrennt, wenn eine Zeit eingestellt ist.
+- PaxNet: Nach einem Neustart gehen die Verbindungen auch dann weiter, wenn ein Gerät entfernt oder
+  hinzugefügt wurde. Ein AXUDP-Gerät mit neuem Namen erkennen die Einstellungen von PaxNet wieder.
+- Convers: Persönlicher Text, Breite und Zeichensatz der Besucher bleiben dauerhaft gespeichert. Nach
+  einem Update werden die Links zu anderen Servern neu aufgebaut, damit die Partner die neue Version
+  sehen.
+- Eine Station kann eine eigene Sprache für die Texte haben, die Paxon ihr sendet (Extras ›
+  Stationen).
+- Die Fenster der Einstellungen und von PaxNet merken sich ihre Größe, das von PaxNet lässt sich
+  vergrößern.
+- `paxon-core --setup-core` fragt ab, wie Fenster auf anderen Rechnern den Core erreichen, im eigenen
+  Netz oder über ein Relay, und richtet den Dienst ein. `--version` nennt das System.
+- Einstellungen › Erweitert › Experimente schaltet Funktionen ein, die noch erprobt werden. Die erste:
+  Ein Funkkanal wird an das Paxon auf einem anderen Rechner verliehen. An echten Funkgeräten noch
+  nicht erprobt.
+- Portugiesisch: die Wörter der Funkamateure in Portugal, im Programm und im Handbuch.
+
 ## Paxon NT 4.0.4059 (Build 4059, 2026-12-26)
 
 Änderungen seit 4.0.4058.
