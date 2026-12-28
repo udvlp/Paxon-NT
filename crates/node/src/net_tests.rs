@@ -813,6 +813,42 @@ fn a_station_is_looked_for_through_a_neighbour() {
     assert!(a.contains("*** DL3CCC not found\n"), "{a}");
 }
 
+/// A way to a node further away goes over the nodes in between, whatever port it names, and so
+/// does a search over digipeaters given with the call; a digipeater heard on the port is called
+/// there.
+#[test]
+fn a_station_is_looked_for_at_a_node_further_away() {
+    let mut net = row(&ROW[..3], |i, c| {
+        if i == 0 {
+            c.search = vec![Way::parse("3 DB0CCC").unwrap()];
+        }
+    });
+    let caller = net.station(0, 3, "DL1AAA");
+    net.station(2, 3, "DL2BBB");
+    net.run(30 * 60_000);
+    net.call(caller, "DB0AAA", "");
+    let found = "*** DL2BBB found on port 1 via DB0CCC\n";
+    for find in ["f dl2bbb", "f dl2bbb db0ccc", "f dl2bbb v db0ccc"] {
+        let a = net.line(caller, find, 5000);
+        assert!(a.starts_with("searching on port 1...\n") && a.contains(found), "{find}: {a}");
+    }
+    // only there: it is not at the node in between
+    let a = net.line(caller, "f dl2bbb db0bbb", 60_000);
+    assert!(a.contains("*** DL2BBB not found, last heard on port 1"), "{a}");
+    for (find, answer) in [
+        ("f dl2bbb db0zzz", "*** can't route\n"),
+        ("f dl2bbb db0aaa", "*** loop detected\n"),
+        ("f", "*** FIND call [digipeaters]\n"),
+    ] {
+        assert!(net.line(caller, find, 5000).starts_with(answer), "{find}");
+    }
+    // heard on the port the way names
+    let frame = Frame { src: call("DB0CCC-3"), dest: call("QST"), ..Frame::default() };
+    net.input(0, Input::Heard { port: Port(3), frame });
+    let a = net.line(caller, "f dl2bbb", 5000);
+    assert!(a.starts_with("searching on port 3...\n"), "{a}");
+}
+
 /// Those at the node, in the convers and among the destinations are found without a call by
 /// radio.
 #[test]

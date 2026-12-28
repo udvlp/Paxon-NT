@@ -119,6 +119,11 @@ Beispiel `1` für Port 1 direkt und `1 DB0DIG` über einen Digipeater.
 gehört die SSID des Benutzerports dazu, zum Beispiel `14 DB0ABC-3`. Jeder Einstieg ist ein eigener Suchweg; die Antwort
 nennt den, an dem die Station ist.
 
+::: since 4.0.4064
+Der Knoten im Suchweg muss kein Nachbar sein: PaxNet setzt die Knoten bis zu ihm wie bei `CONNECT` selbst ein, auch wenn der Weg
+über einen anderen Port führt. Der eingetragene Port gilt, wenn PaxNet diesen Knoten dort direkt hört oder keinen Weg zu ihm kennt.
+:::
+
 PaxNet selbst gibt den Suchruf eines anderen Knotens nach einer Station, die es nicht kennt, auf allen Ports für Benutzer weiter.
 
 ## Einstellungen im Netz {#settings}

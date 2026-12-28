@@ -1,11 +1,12 @@
 //! FIND: looks for a station, in the order of FlexNet: among those at the node, among the
 //! destinations, and last by radio. The node sends it a UI frame that asks for an answer (P) on
-//! the ways of the settings; whatever is heard of the station then, normally its DM, tells where
+//! the ways of the settings, or over the digipeaters it is given; whatever is heard of the station then, normally its DM, tells where
 //! it is.
 
 use ax25::{Callsign, Digi, Frame, FrameKind, PID_TEXT, Unnumbered};
 
-use crate::{Action, Clock, LinkId, Node, Port, Role, Way};
+use crate::route::Route;
+use crate::{Action, Clock, LinkId, Node, Port, Role};
 
 /// The frame is repeated after so long, and given up after so long.
 const AGAIN: u64 = 10_000;
@@ -23,10 +24,13 @@ const EXACT_TRIES: u32 = 2;
 const PASS_ON: u64 = 5_000;
 
 /// A station somebody looks for.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Find {
     link: LinkId,
     call: Callsign,
+    /// The digipeaters it is looked for behind; none: on the ways of the settings.
+    #[serde(default)]
+    via: Vec<Callsign>,
     next: u64,
     until: u64,
     /// Frames sent.
@@ -35,20 +39,30 @@ pub(crate) struct Find {
 }
 
 impl Node {
-    /// `FIND call`
+    /// `FIND call [digipeaters]`
     pub(crate) fn find(&mut self, now: Clock, link: LinkId, args: &[&str]) {
-        let Some(call) = args.first().and_then(|a| Callsign::parse(a)) else {
-            return self.say(link, "*** FIND call\r");
+        let Some((call, via)) = ax25::parse_path(&args.join(" ")) else {
+            return self.say(link, "*** FIND call [digipeaters]\r");
         };
-        if let Some(place) = self.place_of(link, call) {
+        let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
+        if via.iter().any(|c| self.config.calls.contains(c)) {
+            return self.say(link, "*** loop detected\r");
+        }
+        // (with digipeaters the question is whether it is there)
+        if let Some(place) = via.is_empty().then(|| self.place_of(link, call)).flatten() {
             return self.say(link, &format!("*** {place}\r"));
         }
         let busy = self.finds.len() >= MAX_FINDS || self.finds.iter().any(|f| f.link == link);
         if busy {
             return self.say(link, "*** busy\r");
         }
+        let find = Find { link, call, via, next: now.ms, until: now.ms + GIVE_UP, tries: 0 };
+        let ways = self.ways(&find);
+        if ways.is_empty() && !find.via.is_empty() {
+            return self.say(link, "*** can't route\r");
+        }
         let mut ports: Vec<u32> =
-            self.ways().iter().filter_map(|w| Some(self.config.port(w.0)?.number)).collect();
+            ways.iter().filter_map(|w| Some(self.config.port(w.port)?.number)).collect();
         ports.sort_unstable();
         ports.dedup();
         let numbers: Vec<String> = ports.iter().map(u32::to_string).collect();
@@ -57,7 +71,7 @@ impl Node {
             [one] => self.say(link, &format!("searching on port {one}...\r")),
             _ => self.say(link, &format!("searching on ports {}...\r", numbers.join(" "))),
         }
-        self.finds.push(Find { link, call, next: now.ms, until: now.ms + GIVE_UP, tries: 0 });
+        self.finds.push(find);
         self.run_finds(now.ms);
     }
 
@@ -128,14 +142,30 @@ impl Node {
         format!("{call} not found{}{}", last.unwrap_or_default(), convers.unwrap_or_default())
     }
 
-    /// The ways of the settings; without any every port with users.
-    fn ways(&self) -> Vec<(Port, Vec<Callsign>)> {
-        let port = |w: &Way| Some((self.config.by_number(w.port)?.port, w.via.clone()));
+    /// The ways the station is called on: over the digipeaters given, as a connect goes, else
+    /// those of the settings; without any every port with users.
+    fn ways(&self, f: &Find) -> Vec<Route> {
+        let fits = |r: &Route| r.via.len() <= ax25::MAX_DIGIS;
+        if !f.via.is_empty() {
+            return self.route(f.call, &f.via).filter(fits).into_iter().collect();
+        }
         if self.config.search.is_empty() {
             let open = self.config.ports.iter().filter(|p| p.users);
-            return open.map(|p| (p.port, Vec::new())).collect();
+            return open.map(|p| Route { port: p.port, via: Vec::new() }).collect();
         }
-        self.config.search.iter().filter_map(port).collect()
+        let ways = self.config.search.iter();
+        ways.filter_map(|w| Some(self.search_way(self.config.by_number(w.port)?.port, &w.via)))
+            .collect()
+    }
+
+    /// A way of the settings, with the nodes between here and its first digipeater if there is a
+    /// way to that. One heard on the port itself is called there, whatever else leads to it.
+    fn search_way(&self, port: Port, via: &[Callsign]) -> Route {
+        let far = via.first().filter(|&&d| !self.heard.is_on(d, port));
+        let way = far.and_then(|&d| self.way_known(d));
+        let way = way.map(|(port, between)| Route { port, via: [&between, via].concat() });
+        let fits = |r: &Route| r.via.len() <= ax25::MAX_DIGIS;
+        way.filter(fits).unwrap_or_else(|| Route { port, via: via.to_vec() })
     }
 
     /// SETSEARCH: the ways, for everybody. The sysop changes them with WRITE S.
@@ -150,16 +180,16 @@ impl Node {
 
     /// Sends what is due, and gives up what has taken too long; the time of the next.
     pub(crate) fn run_finds(&mut self, now: u64) -> Option<u64> {
-        let gone = |f: &Find| !self.links.contains_key(&f.link);
+        let mut finds = std::mem::take(&mut self.finds);
+        finds.retain(|f| self.links.contains_key(&f.link));
         let (over, mut open): (Vec<Find>, Vec<Find>) =
-            self.finds.iter().filter(|f| !gone(f)).partition(|f| f.until <= now);
-        let ways = if open.is_empty() { Vec::new() } else { self.ways() };
+            finds.into_iter().partition(|f| f.until <= now);
         for f in open.iter_mut().filter(|f| f.next <= now) {
             f.next = now + AGAIN;
             f.tries += 1;
             let text = if f.tries > EXACT_TRIES { ANYWHERE } else { EXACT };
             let Some(src) = self.config.call() else { continue };
-            for (port, via) in &ways {
+            for Route { port, via } in self.ways(f) {
                 let digi = |&call: &Callsign| Digi { call, repeated: false };
                 let frame = Frame {
                     src,
@@ -173,7 +203,7 @@ impl Node {
                     info: text.to_vec(),
                     ..Frame::default()
                 };
-                self.actions.push(Action::SendFrame { port: *port, frame: frame.encode() });
+                self.actions.push(Action::SendFrame { port, frame: frame.encode() });
             }
         }
         self.finds = open;
@@ -219,7 +249,8 @@ impl Node {
         let via = f.via.first().filter(|d| d.repeated).map(|d| format!(" via {}", d.call));
         let number = self.port_label(port);
         let text = format!("*** {} found on port {number}{}", f.src, via.unwrap_or_default());
-        let (hits, open): (Vec<Find>, Vec<Find>) = self.finds.iter().partition(|s| hit(s));
+        let finds = std::mem::take(&mut self.finds);
+        let (hits, open): (Vec<Find>, Vec<Find>) = finds.into_iter().partition(hit);
         self.finds = open;
         for s in hits {
             self.later(s.link, &text);

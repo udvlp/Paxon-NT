@@ -20,7 +20,7 @@ DEST call [*]                its costs and route; > call: route with costs\r\
 NODES [*] [pattern]          nodes of NET/ROM\r\
 NODES node                   the way to one and back\r\
 LINKS                        links to other nodes\r\
-FIND call                    look for a station\r\
+FIND call [digipeaters]      look for a station\r\
 SETSEARCH                    where FIND looks\r\
 MHEARD [port] [pattern]      stations heard\r\
 USERS                        who is connected\r\
@@ -87,16 +87,18 @@ say what is told of the neighbour, or to it.\r"
             }
             Command::Find => {
                 "\
-FIND call                    without SSID any SSID of the call\r\
+FIND call [digipeaters]      without SSID any SSID of the call\r\
 The node looks among its connections, in the convers, among the destinations,\r\
 the nodes and its neighbours. Then it calls the station for up to 35 seconds;\r\
-an empty line ends that. SETSEARCH shows on which ports.\r"
+an empty line ends that. SETSEARCH shows on which ports.\r\
+FIND call digipeaters calls it over these only, routed as by CONNECT.\r"
             }
             Command::SetSearch => {
                 "\
 SETSEARCH                    the ways on which FIND calls a station\r\
-Each is a port with the digipeaters or nodes behind it. If the sysop has set\r\
-none, FIND calls on every port that users may connect on.\r"
+Each is a port with the digipeaters or nodes behind it; the way to the first\r\
+of them is found as by CONNECT. If the sysop has set none, FIND calls on\r\
+every port that users may connect on.\r"
             }
             Command::Heard => {
                 "\

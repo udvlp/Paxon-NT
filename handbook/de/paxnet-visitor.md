@@ -95,6 +95,12 @@ die Station nicht findet: `*** DL2ABC-7 not found, DL2ABC is in the convers at d
 | `SETSEARCH` | Suchwege von `FIND`; der Sysop ändert sie mit `WRITE S` |
 :::
 
+::: since 4.0.4064
+| Befehl | Ausgabe |
+|---|---|
+| `FIND DL2ABC DB0ABC` | sucht die Station nur an DB0ABC; den Weg dorthin sucht der Knoten wie bei `CONNECT` |
+:::
+
 ## Übrige Befehle {#others}
 
 | Befehl | Ausgabe |

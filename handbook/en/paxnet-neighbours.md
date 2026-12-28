@@ -116,6 +116,11 @@ The search way `14 DB0ABC` leads through a neighbouring node: it passes the call
 SSID of the user port belongs to it, for example `14 DB0ABC-3`. Each user access is a search way of its own; the answer names the one the
 station is at.
 
+::: since 4.0.4064
+The node in the search way need not be a neighbour: PaxNet inserts the nodes on the way to it itself, as with `CONNECT`, even if the way
+leads over another port. The port entered applies if PaxNet hears that node there directly or knows no way to it.
+:::
+
 PaxNet itself passes on the search of another node for a station it does not know, on all ports for users.
 
 ## Network settings {#settings}

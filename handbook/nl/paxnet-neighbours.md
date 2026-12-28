@@ -116,6 +116,11 @@ De zoekweg `14 DB0ABC` loopt via een buurnode: die geeft de oproep door en vindt
 SSID van de gebruikerspoort erbij, bijvoorbeeld `14 DB0ABC-3`. Elke toegang is een eigen zoekweg; het antwoord noemt
 die waaraan het station zit.
 
+::: since 4.0.4064
+De node in de zoekweg hoeft geen buur te zijn: PaxNet voegt de tussenliggende nodes zelf in, zoals bij `CONNECT`, ook als de weg via een
+andere poort loopt. De ingevulde poort geldt als PaxNet die node daar rechtstreeks hoort of geen weg erheen kent.
+:::
+
 PaxNet zelf geeft de zoekoproep van een andere node naar een station dat het niet kent door op alle gebruikerspoorten.
 
 ## Instellingen in het netwerk {#settings}

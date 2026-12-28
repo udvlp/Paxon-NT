@@ -118,6 +118,12 @@ Le chemin de recherche `14 DB0ABC` passe par un nœud voisin : il transmet l’
 Avec FlexNet, il faut y ajouter le SSID du port des utilisateurs, par exemple `14 DB0ABC-3`. Chaque accès est un chemin de recherche
 à part ; la réponse indique celui où se trouve la station.
 
+::: since 4.0.4064
+Le nœud du chemin de recherche n’a pas besoin d’être un voisin : PaxNet insère lui-même les nœuds intermédiaires, comme avec `CONNECT`,
+même si le chemin passe par un autre port. Le port indiqué s’applique si PaxNet y entend ce nœud en direct ou ne connaît aucun chemin
+vers lui.
+:::
+
 PaxNet lui-même transmet l’appel de recherche d’un autre nœud, pour une station qu’il ne connaît pas, sur tous les ports des utilisateurs.
 
 ## Paramètres du réseau {#settings}

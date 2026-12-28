@@ -117,6 +117,11 @@ O caminho de procura `14 DB0ABC` passa por um node vizinho: este transmite a cha
 Com FlexNet é preciso acrescentar o SSID da porta dos utilizadores, por exemplo `14 DB0ABC-3`. Cada acesso é um caminho de procura
 próprio; a resposta indica aquele em que a estação está.
 
+::: since 4.0.4064
+O node do caminho de procura não tem de ser vizinho: o PaxNet insere ele próprio os nodes intermédios, como com `CONNECT`, mesmo que o
+caminho passe por outra porta. A porta indicada vale se o PaxNet ouvir aí esse node diretamente ou não conhecer nenhum caminho até ele.
+:::
+
 O próprio PaxNet transmite a chamada de procura de outro node, por uma estação que não conhece, em todas as portas dos utilizadores.
 
 ## Definições da rede {#settings}

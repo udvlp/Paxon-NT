@@ -74,6 +74,11 @@ impl HeardList {
         last(&|c| *c == call).or_else(|| last(&|c| c.call() == call.call()))
     }
 
+    /// Whether `call`, under any SSID, has been heard on `port` itself and not over a digipeater.
+    pub fn is_on(&self, call: Callsign, port: Port) -> bool {
+        self.0.iter().any(|h| h.port == port && h.direct.is_some() && h.call.call() == call.call())
+    }
+
     /// The last one first.
     pub fn iter(&self) -> impl Iterator<Item = &Heard> {
         self.0.iter()

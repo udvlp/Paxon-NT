@@ -95,6 +95,12 @@ station niet vindt: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`
 | `SETSEARCH` | zoekwegen van `FIND`; de sysop wijzigt ze met `WRITE S` |
 :::
 
+::: since 4.0.4064
+| Commando | Uitvoer |
+|---|---|
+| `FIND DL2ABC DB0ABC` | zoekt het station alleen bij DB0ABC; de node vindt de weg erheen zoals bij `CONNECT` |
+:::
+
 ## Overige commando’s {#others}
 
 | Commando | Uitvoer |

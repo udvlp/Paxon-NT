@@ -50,6 +50,12 @@ impl Node {
         Some((self.config.by_number(l.port)?.port, l.via.clone()))
     }
 
+    /// The way FlexNet knows to `next`, else that of the neighbours of the settings: the port,
+    /// and the stations between here and there.
+    pub(crate) fn way_known(&self, next: Callsign) -> Option<(Port, Vec<Callsign>)> {
+        self.flexnet_way(next).or_else(|| self.neighbour_way(next))
+    }
+
     /// The way to a station behind one of the node's own calls.
     pub(crate) fn station_way(&self, to: Callsign) -> Option<Route> {
         let l = self.config.station(to)?;

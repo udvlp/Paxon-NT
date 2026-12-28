@@ -119,6 +119,11 @@ La via di ricerca `14 DB0ABC` passa per un nodo vicino: questo inoltra la chiama
 va aggiunto l’SSID della porta degli utenti, per esempio `14 DB0ABC-3`. Ogni accesso è una via di ricerca a sé; la
 risposta indica quello a cui si trova la stazione.
 
+::: since 4.0.4064
+Il nodo nella via di ricerca non deve essere un vicino: PaxNet inserisce da sé i nodi intermedi, come con `CONNECT`, anche se la via passa
+per un’altra porta. La porta indicata vale se PaxNet vi ascolta direttamente quel nodo o non conosce alcuna via verso di esso.
+:::
+
 PaxNet stesso inoltra su tutte le porte degli utenti la chiamata di ricerca di un altro nodo, se non conosce la stazione.
 
 ## Impostazioni di rete {#settings}

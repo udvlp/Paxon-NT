@@ -96,6 +96,12 @@ que s’il ne trouve pas la station : `*** DL2ABC-7 not found, DL2ABC is in the
 | `SETSEARCH` | chemins de recherche de `FIND` ; le sysop les modifie avec `WRITE S` |
 :::
 
+::: since 4.0.4064
+| Commande | Sortie |
+|---|---|
+| `FIND DL2ABC DB0ABC` | cherche la station uniquement chez DB0ABC ; le nœud trouve le chemin comme avec `CONNECT` |
+:::
+
 ## Autres commandes {#others}
 
 | Commande | Sortie |

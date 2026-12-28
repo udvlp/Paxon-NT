@@ -95,6 +95,12 @@ encontrar a estação: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0a
 | `SETSEARCH` | caminhos de procura do `FIND`; o sysop altera-os com `WRITE S` |
 :::
 
+::: since 4.0.4064
+| Comando | Saída |
+|---|---|
+| `FIND DL2ABC DB0ABC` | procura a estação só em DB0ABC; o node encontra o caminho como com `CONNECT` |
+:::
+
 ## Restantes comandos {#others}
 
 | Comando | Saída |

@@ -118,6 +118,11 @@ El camino de búsqueda `14 DB0ABC` pasa por un nodo vecino: este transmite la ll
 FlexNet hay que añadir el SSID del puerto de usuarios, por ejemplo `14 DB0ABC-3`. Cada acceso es un camino de búsqueda propio; la
 respuesta indica aquel en el que está la estación.
 
+::: since 4.0.4064
+El nodo del camino de búsqueda no tiene que ser vecino: PaxNet inserta él mismo los nodos intermedios, como con `CONNECT`, aunque el camino
+pase por otro puerto. El puerto indicado vale si PaxNet escucha allí ese nodo directamente o no conoce ningún camino hacia él.
+:::
+
 El propio PaxNet transmite por todos los puertos de usuarios la llamada de búsqueda de otro nodo si no conoce la estación.
 
 ## Ajustes de red {#settings}

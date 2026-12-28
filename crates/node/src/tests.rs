@@ -734,7 +734,7 @@ fn help_for_a_command() {
     assert_eq!(ask(&mut b, v, "help"), "Ask the sysop\r\r=>");
     for line in ["help find", "h f", "? FIND now"] {
         let t = ask(&mut b, v, line);
-        assert!(t.starts_with("FIND, short F\rFIND call "), "{line}: {t}");
+        assert!(t.starts_with("FIND, short F\rFIND call [digipeaters] "), "{line}: {t}");
         assert!(t.ends_with(".\r\r=>"), "{line}: {t}");
     }
     // every word there is, and the shortest one: M is taken by the sysop
