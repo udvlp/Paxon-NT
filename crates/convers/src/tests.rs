@@ -575,6 +575,50 @@ fn times_nobody_can_mean() {
     assert!(text.contains("*** (08:05) dl2bbb@db0bbb set the topic of channel 5:"), "{text}");
 }
 
+/// A server that tells without end fills no memory, and the others hear nothing of what is too
+/// much.
+#[test]
+fn a_server_that_tells_too_much() {
+    let mut n = Net::new(&["db0aaa", "db0bbb", "db0ccc"]);
+    let l = n.link(0, 1)[0].1;
+    let now = n.now();
+    let tell = |n: &mut Net, line: String| {
+        n.servers[0].line(now, l, &to_bytes(&format!("/ÿ\u{80}{line}")));
+        n.servers[0].take_actions();
+    };
+    for i in 0..2 * MAX_LOGINS {
+        tell(&mut n, format!("USER dl1aaa db0bbb {} -1 5", i + 1));
+    }
+    let logins = |n: &Net| n.servers[0].users.values().next().map(|u| u.on.len());
+    assert_eq!(logins(&n), Some(MAX_LOGINS));
+    for i in 0..MAX_USERS + 100 {
+        tell(&mut n, format!("USER u{i:05} db0bbb 0 -1 5"));
+    }
+    assert_eq!(n.servers[0].users.len(), MAX_USERS);
+    for i in 0..MAX_HOSTS + 100 {
+        tell(&mut n, format!("DEST h{i} 5 x"));
+        tell(&mut n, format!("USER dl1aaa g{i} 0 -1 5"));
+    }
+    assert_eq!(n.servers[0].hosts.len(), MAX_HOSTS);
+    assert_eq!(n.servers[0].users.len(), MAX_USERS);
+    // a neighbour is one all the same, what is known changes, and room is used again
+    n.link(0, 2);
+    assert_eq!(n.servers[0].servers().iter().filter(|s| s.host == "db0ccc").count(), 1);
+    tell(&mut n, "DEST h0 0".into());
+    tell(&mut n, "DEST h1 9 x".into());
+    assert_eq!(n.servers[0].hosts["h1"].beyond, 9);
+    tell(&mut n, "USER u00000 db0bbb 0 5 -1".into());
+    n.took();
+    for name in ["dl9zzz", "dl8zzz"] {
+        let line = to_bytes(&format!("/ÿ\u{80}USER {name} db0bbb 0 -1 5"));
+        n.servers[0].line(now, l, &line);
+    }
+    n.run();
+    let told = n.took().into_iter().filter(|(s, _)| *s == 0).map(|l| l.1).collect::<Vec<_>>();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].starts_with("USER dl9zzz db0bbb "), "{told:?}");
+}
+
 #[test]
 fn what_a_user_has_set_is_kept() {
     let mut n = Net::new(&["db0aaa"]);

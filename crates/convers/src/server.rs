@@ -6,8 +6,8 @@
 
 use crate::text::{cut, from_bytes};
 use crate::{
-    Action, Clock, Convers, End, Host, LinkId, MAX_CHANNEL, MAX_TEXT, Member, REMOTE, Role, SERVER,
-    User, is_host, is_name, mode_command, same,
+    Action, Clock, Convers, End, Host, LinkId, MAX_CHANNEL, MAX_HOSTS, MAX_LOGINS, MAX_TEXT,
+    MAX_USERS, Member, REMOTE, Role, SERVER, User, is_host, is_name, mode_command, same,
 };
 
 /// What this server can: away (`A`), destinations, modes, the time of the links, `UDAT`. The
@@ -376,6 +376,11 @@ impl Convers {
         true
     }
 
+    /// Whether there is room for the host; it may be known already.
+    fn takes_host(&self, host: &str) -> bool {
+        self.hosts.len() < MAX_HOSTS || self.hosts.contains_key(&host.to_ascii_lowercase())
+    }
+
     /// `DEST host time [software]`; time 0: it is gone.
     fn dest(&mut self, now: Clock, link: LinkId, mut rest: &str) {
         let (host, time) = (word(&mut rest), word(&mut rest));
@@ -393,7 +398,7 @@ impl Convers {
             }
             return;
         }
-        if self.is_behind(link, host) {
+        if self.is_behind(link, host) && self.takes_host(host) {
             self.add_host(link, host, time.min(MAX_TIME), software);
         }
     }
@@ -452,7 +457,7 @@ impl Convers {
             return;
         }
         if from.is_none() {
-            if !self.is_behind(link, host) {
+            if !self.is_behind(link, host) || !self.takes_host(host) {
                 return;
             }
             if !self.hosts.contains_key(&host.to_ascii_lowercase()) {
@@ -468,6 +473,13 @@ impl Convers {
         let command = format!("{word} {name} {host} {time} {} {} {text}", shown(from), shown(to));
         match (from, to) {
             (None, Some(to)) => {
+                let full = match id.and_then(|id| self.users.get(&id)) {
+                    Some(u) => u.on.len() >= MAX_LOGINS,
+                    None => self.users.len() >= MAX_USERS,
+                };
+                if full {
+                    return;
+                }
                 let id = id.unwrap_or_else(|| {
                     self.numbers += 1;
                     REMOTE | self.numbers

@@ -38,6 +38,11 @@ const MAX_MESSAGE: usize = 750;
 const MAX_TEXT: usize = 511;
 /// Stations whose personal text is kept for their next visit.
 const MAX_KEPT: usize = 500;
+/// What other servers may tell of, far more than there is in a convers net: servers, users, and
+/// logins of a user (on several channels, or several times). What is too much is not passed on.
+const MAX_HOSTS: usize = 1000;
+const MAX_USERS: usize = 5000;
+const MAX_LOGINS: usize = 64;
 
 /// The time of a call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
