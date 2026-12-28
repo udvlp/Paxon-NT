@@ -5,6 +5,7 @@
 use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::num::NonZeroUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, OnceLock};
@@ -14,6 +15,7 @@ use std::time::{Duration, Instant};
 use paxon_relay::protocol::{
     CoreId, FromRelay, Ticket, ToRelay, VERSION, connect_path, decode, encode,
 };
+use polling::{Events, Poller};
 use proto::wire::{ReadMessage, WriteMessage};
 use tungstenite::protocol::Message;
 
@@ -21,7 +23,7 @@ use crate::transport::{Close, Reader, Transport};
 
 /// How long the relay may take to answer a step of the login.
 const ANSWER: Duration = Duration::from_secs(15);
-/// The pause of a relay session's pump when nothing moved.
+/// The pause of a pump when nothing moved and the system does not let it wait for its socket.
 const PUMP_IDLE: Duration = Duration::from_millis(5);
 
 /// Whether a Noise message passes the relay (`max_frame`: its largest message).
@@ -42,11 +44,27 @@ enum Out {
     Close,
 }
 
-/// How a pumped WebSocket is to end ([`Close`]).
+/// What the other threads tell the pump besides the messages: how it is to end ([`Close`]), and
+/// that there is something to do.
 #[derive(Default)]
 struct Ends {
     reading: AtomicBool,
     both: AtomicBool,
+    /// What the pump waits on; without it the pump looks every [`PUMP_IDLE`].
+    poller: Option<Poller>,
+    /// How often the pump went round.
+    #[cfg(test)]
+    rounds: std::sync::atomic::AtomicUsize,
+}
+
+impl Ends {
+    /// The pump looks again. Called after every change it is to see: what it is told while it
+    /// does not wait ends its next wait at once, so nothing is missed.
+    fn wake(&self) {
+        if let Some(p) = &self.poller {
+            let _ = p.notify();
+        }
+    }
 }
 
 impl Close for Ends {
@@ -57,6 +75,52 @@ impl Close for Ends {
             // (the writer closes with its close)
             Shutdown::Write => {}
         }
+        self.wake();
+    }
+}
+
+/// Wakes the pump when it is dropped: the last field of the halves, so that their channel has
+/// gone by then.
+struct Leaving(Arc<Ends>);
+
+impl Drop for Leaving {
+    fn drop(&mut self) {
+        self.0.wake();
+    }
+}
+
+/// The socket of a pump, registered with the poller as long as this lives.
+struct Watched<'a> {
+    poller: &'a Poller,
+    /// A handle of its own: the WebSocket has the other.
+    tcp: TcpStream,
+    events: Events,
+}
+
+impl<'a> Watched<'a> {
+    fn new(poller: &'a Poller, tcp: &TcpStream) -> io::Result<Watched<'a>> {
+        let tcp = tcp.try_clone()?;
+        // SAFETY: the socket is open until `drop` has taken it out of the poller.
+        unsafe { poller.add(&tcp, polling::Event::none(0))? };
+        let events = Events::with_capacity(NonZeroUsize::new(4).unwrap());
+        Ok(Watched { poller, tcp, events })
+    }
+
+    /// Waits until the socket can be read or written, as asked, or until [`Ends::wake`].
+    fn wait(&mut self, read: bool, write: bool) -> io::Result<()> {
+        // (an event is told once and then has to be asked for again. With nothing asked for it
+        // stays at that: a connection that broke would end every wait at once)
+        if read || write {
+            self.poller.modify(&self.tcp, polling::Event::new(0, read, write))?;
+        }
+        self.events.clear();
+        self.poller.wait(&mut self.events, None).map(|_| ())
+    }
+}
+
+impl Drop for Watched<'_> {
+    fn drop(&mut self) {
+        let _ = self.poller.delete(&self.tcp);
     }
 }
 
@@ -68,10 +132,13 @@ const GOODBYE: Duration = Duration::from_secs(2);
 /// slow relay does not keep the other way waiting (CC-24). Reads wait until `deadline` from
 /// now, then as [`Reader::lift`] says.
 pub fn pumped(ws: Ws, deadline: Duration) -> Transport {
+    pumped_with(ws, deadline, Arc::new(Ends { poller: Poller::new().ok(), ..Ends::default() }))
+}
+
+fn pumped_with(ws: Ws, deadline: Duration, ends: Arc<Ends>) -> Transport {
     let (out, todo) = mpsc::sync_channel(WAITING);
     let (came, inbox) = mpsc::sync_channel(WAITING);
     let (pumping, pumped) = mpsc::channel::<()>();
-    let ends = Arc::new(Ends::default());
     {
         let ends = ends.clone();
         thread::spawn(move || {
@@ -83,26 +150,32 @@ pub fn pumped(ws: Ws, deadline: Duration) -> Transport {
         inbox,
         until: Cell::new(Some(Instant::now() + deadline)),
         timeout: Cell::new(deadline),
+        pump: Leaving(ends.clone()),
     };
     Transport {
         reader: Box::new(reader),
-        writer: Box::new(PumpWriter { out, pumped }),
+        writer: Box::new(PumpWriter { out, pumped, pump: Leaving(ends.clone()) }),
         closer: ends,
     }
 }
 
 /// Passes the messages of the writer to `ws` and those of `ws` to the reader until one side
-/// goes.
+/// goes. It waits only after a round in which nothing moved: what TLS and the WebSocket have
+/// read already the socket does not tell of again, nor [`Ends::wake`] of a message it told of
+/// before.
 fn pump(mut ws: Ws, todo: &Receiver<Out>, came: SyncSender<Vec<u8>>, ends: &Ends) {
     let mut came = Some(came);
     if ws.get_ref().tcp().set_nonblocking(true).is_err() {
         return;
     }
-    // a message written to the WebSocket and not yet all out
+    let mut socket = ends.poller.as_ref().and_then(|p| Watched::new(p, ws.get_ref().tcp()).ok());
+    // something written to the WebSocket and not yet all out
     let mut unsent = false;
     // a message of the WebSocket the reader has not taken yet
     let mut held: Option<Vec<u8>> = None;
     let closing = loop {
+        #[cfg(test)]
+        ends.rounds.fetch_add(1, Ordering::SeqCst);
         if ends.both.load(Ordering::SeqCst) {
             break true;
         }
@@ -127,7 +200,10 @@ fn pump(mut ws: Ws, todo: &Receiver<Out>, came: SyncSender<Vec<u8>>, ends: &Ends
         }
         if unsent {
             match ws.flush() {
-                Ok(()) => unsent = false,
+                Ok(()) => {
+                    moved = true;
+                    unsent = false;
+                }
                 Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
                 Err(_) => break false,
             }
@@ -147,15 +223,23 @@ fn pump(mut ws: Ws, todo: &Receiver<Out>, came: SyncSender<Vec<u8>>, ends: &Ends
                     held = Some(b.to_vec());
                 }
                 Ok(Message::Close(_)) => break true,
-                Ok(_) => moved = true,
+                Ok(m) => {
+                    moved = true;
+                    // (the WebSocket has its answer ready)
+                    unsent |= m.is_ping();
+                }
                 Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
                 Err(_) => break false,
             }
         }
         if !moved {
-            thread::sleep(PUMP_IDLE);
+            let waited = socket.as_mut().is_some_and(|s| s.wait(held.is_none(), unsent).is_ok());
+            if !waited {
+                thread::sleep(PUMP_IDLE);
+            }
         }
     };
+    drop(socket);
     if closing {
         // what is written still goes, and the goodbye (or the answer to the peer's)
         let tcp = ws.get_ref().tcp();
@@ -174,6 +258,7 @@ struct Pumped {
     until: Cell<Option<Instant>>,
     /// How long a read waits after the handshake.
     timeout: Cell<Duration>,
+    pump: Leaving,
 }
 
 impl ReadMessage for Pumped {
@@ -182,7 +267,10 @@ impl ReadMessage for Pumped {
             Some(until) => until.saturating_duration_since(Instant::now()),
             None => self.timeout.get(),
         };
-        match self.inbox.recv_timeout(wait) {
+        let came = self.inbox.recv_timeout(wait);
+        // (there is room for the message the pump may hold)
+        self.pump.0.wake();
+        match came {
             Ok(m) if m.len() > max => Err(proto::Error::TooLarge(m.len())),
             Ok(m) => Ok(m),
             Err(RecvTimeoutError::Timeout) => Err(proto::Error::Io(io::ErrorKind::TimedOut.into())),
@@ -205,19 +293,23 @@ struct PumpWriter {
     out: SyncSender<Out>,
     /// Nothing comes here: disconnected once the pump has ended.
     pumped: Receiver<()>,
+    pump: Leaving,
 }
 
 impl WriteMessage for PumpWriter {
     fn write_message(&mut self, message: &[u8]) -> Result<(), proto::Error> {
         self.out
             .send(Out::Message(message.to_vec()))
-            .map_err(|_| proto::Error::Io(io::ErrorKind::ConnectionAborted.into()))
+            .map_err(|_| proto::Error::Io(io::ErrorKind::ConnectionAborted.into()))?;
+        self.pump.0.wake();
+        Ok(())
     }
 
     /// Returns once all is out (at most [`GOODBYE`]): a program that ends next takes the pump
     /// with it.
     fn close(&mut self) {
         if self.out.send(Out::Close).is_ok() {
+            self.pump.0.wake();
             let _ = self.pumped.recv_timeout(GOODBYE);
         }
     }
@@ -459,5 +551,374 @@ mod tests {
         assert!(parse_url("http://x").is_err());
         assert!(parse_url("wss://").is_err());
         assert!(parse_url("ws://x:port").is_err());
+    }
+
+    /// How long anything may take here: a wake that was missed fails the test.
+    const LONG: Duration = Duration::from_secs(20);
+
+    /// The far end's stream: plain or TLS.
+    trait Both: Read + Write + Send {}
+    impl<T: Read + Write + Send> Both for T {}
+    type Far = tungstenite::WebSocket<Box<dyn Both>>;
+
+    /// A certificate and a key for a TLS connection that nobody checks.
+    #[derive(Debug)]
+    struct Unchecked;
+
+    use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+    use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+    use rustls::{DigitallySignedStruct, SignatureAlgorithm, SignatureScheme};
+
+    impl ServerCertVerifier for Unchecked {
+        fn verify_server_cert(
+            &self,
+            _: &CertificateDer<'_>,
+            _: &[CertificateDer<'_>],
+            _: &ServerName<'_>,
+            _: &[u8],
+            _: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            Ok(ServerCertVerified::assertion())
+        }
+        fn verify_tls12_signature(
+            &self,
+            _: &[u8],
+            _: &CertificateDer<'_>,
+            _: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            Ok(HandshakeSignatureValid::assertion())
+        }
+        fn verify_tls13_signature(
+            &self,
+            _: &[u8],
+            _: &CertificateDer<'_>,
+            _: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            Ok(HandshakeSignatureValid::assertion())
+        }
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            vec![SignatureScheme::ECDSA_NISTP256_SHA256]
+        }
+    }
+
+    impl rustls::sign::SigningKey for Unchecked {
+        fn choose_scheme(&self, _: &[SignatureScheme]) -> Option<Box<dyn rustls::sign::Signer>> {
+            Some(Box::new(Unchecked))
+        }
+        fn algorithm(&self) -> SignatureAlgorithm {
+            SignatureAlgorithm::ECDSA
+        }
+    }
+
+    impl rustls::sign::Signer for Unchecked {
+        fn sign(&self, _: &[u8]) -> Result<Vec<u8>, rustls::Error> {
+            Ok(vec![0; 64])
+        }
+        fn scheme(&self) -> SignatureScheme {
+            SignatureScheme::ECDSA_NISTP256_SHA256
+        }
+    }
+
+    impl rustls::server::ResolvesServerCert for Unchecked {
+        fn resolve(
+            &self,
+            _: rustls::server::ClientHello<'_>,
+        ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+            let cert = CertificateDer::from(vec![0]);
+            Some(Arc::new(rustls::sign::CertifiedKey::new(vec![cert], Arc::new(Unchecked))))
+        }
+    }
+
+    /// Both ends of a TLS connection over `near` and `far`.
+    fn tls(near: TcpStream, far: TcpStream) -> (Conn, Box<dyn Both>) {
+        #[allow(deprecated)] // (as in `tls_config`)
+        let ring = Arc::new(rustls::crypto::ring::default_provider());
+        let client = rustls::ClientConfig::builder_with_provider(ring.clone())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Unchecked))
+            .with_no_client_auth();
+        let server = rustls::ServerConfig::builder_with_provider(ring)
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_cert_resolver(Arc::new(Unchecked));
+        let name = ServerName::try_from("core.test").unwrap();
+        let client = rustls::ClientConnection::new(Arc::new(client), name).unwrap();
+        let server = rustls::ServerConnection::new(Arc::new(server)).unwrap();
+        (
+            Conn::Tls(Box::new(rustls::StreamOwned::new(client, near))),
+            Box::new(rustls::StreamOwned::new(server, far)),
+        )
+    }
+
+    /// A pumped WebSocket and its far end, as a relay is.
+    struct Line {
+        near: Transport,
+        ends: Arc<Ends>,
+        far: Far,
+        /// The far end's socket.
+        tcp: TcpStream,
+    }
+
+    fn line(over_tls: bool, poller: Option<Poller>) -> Line {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let far = listener.accept().unwrap().0;
+        for s in [&near, &far] {
+            s.set_nodelay(true).unwrap();
+            s.set_read_timeout(Some(LONG)).unwrap();
+            s.set_write_timeout(Some(LONG)).unwrap();
+        }
+        let tcp = far.try_clone().unwrap();
+        let (near, far): (Conn, Box<dyn Both>) =
+            if over_tls { tls(near, far) } else { (Conn::Plain(near), Box::new(far)) };
+        let far = thread::spawn(move || tungstenite::accept(far).ok().unwrap());
+        let ws = tungstenite::client("ws://core.test/", near).ok().unwrap().0;
+        let ends = Arc::new(Ends { poller, ..Ends::default() });
+        Line { near: pumped_with(ws, LONG, ends.clone()), ends, far: far.join().unwrap(), tcp }
+    }
+
+    /// Runs `test` with every kind of pump: plain and TLS, waiting for the socket and (where the
+    /// system does not let it) looking now and then.
+    fn every_pump(test: fn(Line)) {
+        thread::scope(|s| {
+            for over_tls in [false, true] {
+                s.spawn(move || test(line(over_tls, Some(Poller::new().unwrap()))));
+                s.spawn(move || test(line(over_tls, None)));
+            }
+        });
+    }
+
+    /// Time enough for a pump to have nothing to do.
+    fn rest() {
+        thread::sleep(Duration::from_millis(100));
+    }
+
+    fn message(n: usize, len: usize) -> Vec<u8> {
+        let mut m = vec![n as u8; len];
+        m[..8].copy_from_slice(&(n as u64).to_le_bytes());
+        m
+    }
+
+    fn next(far: &mut Far) -> Vec<u8> {
+        loop {
+            match far.read().unwrap() {
+                Message::Binary(b) => return b.to_vec(),
+                Message::Close(_) => panic!("closed"),
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn a_resting_pump_passes_what_comes() {
+        every_pump(|mut l| {
+            for n in 0..5 {
+                rest();
+                l.near.writer.write_message(&message(n, 100)).unwrap();
+                assert_eq!(next(&mut l.far), message(n, 100));
+                rest();
+                l.far.send(Message::Binary(message(n, 70_000).into())).unwrap();
+                assert_eq!(l.near.reader.read_message(100_000).unwrap(), message(n, 70_000));
+            }
+            // (a ping is answered by the pump alone)
+            rest();
+            l.far.send(Message::Ping(vec![7].into())).unwrap();
+            assert_eq!(l.far.read().unwrap(), Message::Pong(vec![7].into()));
+        });
+    }
+
+    #[test]
+    fn many_messages_at_once_go_both_ways() {
+        const MANY: usize = 3000;
+        every_pump(|l| {
+            let Line { near: Transport { mut reader, mut writer, closer }, mut far, .. } = l;
+            let echo = thread::spawn(move || {
+                for _ in 0..MANY {
+                    let m = next(&mut far);
+                    far.send(Message::Binary(m.into())).unwrap();
+                }
+                far
+            });
+            let write = thread::spawn(move || {
+                for n in 0..MANY {
+                    writer.write_message(&message(n, 8 + n % 3000)).unwrap();
+                }
+                writer
+            });
+            for n in 0..MANY {
+                assert_eq!(reader.read_message(100_000).unwrap(), message(n, 8 + n % 3000));
+            }
+            drop((echo.join().unwrap(), write.join().unwrap(), closer));
+        });
+    }
+
+    /// Either side takes nothing for a while: the other's messages wait and all arrive.
+    #[test]
+    fn a_side_that_does_not_keep_up_gets_all() {
+        const MANY: usize = 200;
+        const LEN: usize = 60_000;
+        every_pump(|l| {
+            let Line { near: Transport { mut reader, mut writer, closer }, mut far, .. } = l;
+            let write = thread::spawn(move || {
+                for n in 0..MANY {
+                    writer.write_message(&message(n, LEN)).unwrap();
+                }
+                writer
+            });
+            thread::sleep(Duration::from_millis(400));
+            for n in 0..MANY {
+                assert_eq!(next(&mut far), message(n, LEN));
+            }
+            let writer = write.join().unwrap();
+            let write = thread::spawn(move || {
+                for n in 0..MANY {
+                    far.send(Message::Binary(message(n, LEN).into())).unwrap();
+                }
+                far
+            });
+            thread::sleep(Duration::from_millis(400));
+            for n in 0..MANY {
+                assert_eq!(reader.read_message(100_000).unwrap(), message(n, LEN));
+            }
+            drop((write.join().unwrap(), writer, closer));
+        });
+    }
+
+    fn gone(r: Result<Vec<u8>, proto::Error>) -> bool {
+        matches!(r, Err(proto::Error::Io(e)) if e.kind() == io::ErrorKind::ConnectionAborted)
+    }
+
+    #[test]
+    fn a_resting_pump_ends_when_told() {
+        // at once
+        every_pump(|mut l| {
+            rest();
+            l.near.closer.shutdown(Shutdown::Both);
+            assert!(gone(l.near.reader.read_message(100)));
+            assert!(matches!(l.far.read(), Ok(Message::Close(_))));
+        });
+        // the reading only
+        every_pump(|mut l| {
+            rest();
+            l.near.closer.shutdown(Shutdown::Read);
+            assert!(gone(l.near.reader.read_message(100)));
+            l.near.writer.write_message(&message(1, 100)).unwrap();
+            assert_eq!(next(&mut l.far), message(1, 100));
+        });
+        // by the writer's close, which waits for what is under way
+        every_pump(|mut l| {
+            rest();
+            l.near.writer.write_message(&message(1, 100)).unwrap();
+            let begun = Instant::now();
+            l.near.writer.close();
+            assert!(begun.elapsed() < GOODBYE);
+            assert_eq!(next(&mut l.far), message(1, 100));
+            assert!(matches!(l.far.read(), Ok(Message::Close(_))));
+        });
+        // by the writer dropped
+        every_pump(|mut l| {
+            rest();
+            drop(l.near.writer);
+            assert!(matches!(l.far.read(), Ok(Message::Close(_))));
+            assert!(gone(l.near.reader.read_message(100)));
+        });
+        // by the far end, with a goodbye and without
+        every_pump(|mut l| {
+            rest();
+            l.far.close(None).unwrap();
+            assert!(gone(l.near.reader.read_message(100)));
+        });
+        every_pump(|mut l| {
+            rest();
+            l.tcp.shutdown(Shutdown::Both).unwrap();
+            assert!(gone(l.near.reader.read_message(100)));
+        });
+    }
+
+    /// The pump holds a message that nobody takes: it still ends, and passes the rest over once
+    /// the reader has gone.
+    #[test]
+    fn a_pump_with_a_message_nobody_takes_ends() {
+        fn full(l: &mut Line) {
+            for n in 0..WAITING + 4 {
+                l.far.send(Message::Binary(message(n, 100).into())).unwrap();
+            }
+            rest();
+        }
+        every_pump(|mut l| {
+            full(&mut l);
+            l.near.closer.shutdown(Shutdown::Both);
+            assert!(matches!(l.far.read(), Ok(Message::Close(_)) | Err(_)));
+        });
+        every_pump(|mut l| {
+            full(&mut l);
+            drop(l.near.reader);
+            l.far.send(Message::Ping(vec![7].into())).unwrap();
+            assert_eq!(l.far.read().unwrap(), Message::Pong(vec![7].into()));
+        });
+    }
+
+    /// Nothing to do, nothing done: also while a message waits for the reader, and after the far
+    /// end has gone meanwhile. (A few rounds are let pass; looking would take some 80.)
+    #[test]
+    fn a_resting_pump_rests() {
+        fn rounds(l: &Line) -> usize {
+            rest();
+            let before = l.ends.rounds.load(Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(400));
+            l.ends.rounds.load(Ordering::SeqCst) - before
+        }
+        for over_tls in [false, true] {
+            let mut l = line(over_tls, Some(Poller::new().unwrap()));
+            assert!(rounds(&l) < 5);
+            for n in 0..WAITING + 4 {
+                l.far.send(Message::Binary(message(n, 100).into())).unwrap();
+            }
+            assert!(rounds(&l) < 5);
+            l.tcp.shutdown(Shutdown::Both).unwrap();
+            assert!(rounds(&l) < 5);
+            for n in 0..WAITING + 4 {
+                assert_eq!(l.near.reader.read_message(1000).unwrap(), message(n, 100));
+            }
+            assert!(gone(l.near.reader.read_message(1000)));
+        }
+    }
+
+    /// What waiting for the socket brings (`--ignored --nocapture`): the rounds of a resting pump
+    /// in a second and the way there and back through it.
+    #[test]
+    #[ignore]
+    fn measure() {
+        for (what, poller) in [("waiting", Some(Poller::new().unwrap())), ("looking", None)] {
+            let l = line(true, poller);
+            thread::sleep(Duration::from_secs(1));
+            let rounds = l.ends.rounds.load(Ordering::SeqCst);
+            let Line { near: Transport { mut reader, mut writer, closer }, mut far, .. } = l;
+            let echo = thread::spawn(move || {
+                while let Ok(Message::Binary(b)) = far.read() {
+                    far.send(Message::Binary(b)).unwrap();
+                }
+            });
+            let mut times: Vec<Duration> = (0..300)
+                .map(|n| {
+                    // (not in step with the pump)
+                    thread::sleep(Duration::from_micros(3000 + n * 37 % 5000));
+                    let begun = Instant::now();
+                    writer.write_message(&message(1, 200)).unwrap();
+                    reader.read_message(1000).unwrap();
+                    begun.elapsed()
+                })
+                .collect();
+            times.sort();
+            println!(
+                "{what}: {rounds} rounds/s at rest, there and back {:?} (median), {:?} (99 %)",
+                times[150], times[297]
+            );
+            closer.shutdown(Shutdown::Both);
+            echo.join().unwrap();
+        }
     }
 }
