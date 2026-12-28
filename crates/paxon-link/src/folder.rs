@@ -14,7 +14,13 @@ pub const FILE: &str = "paxon-folder.lock";
 
 /// The lock of the folder: free again when dropped.
 pub struct FolderLock {
-    _file: File,
+    file: File,
+}
+
+impl Drop for FolderLock {
+    fn drop(&mut self) {
+        lock::let_go(&self.file);
+    }
 }
 
 /// Why the folder's lock was not taken.
@@ -65,7 +71,7 @@ impl FolderLock {
         let file = OpenOptions::new().write(true).create(true).truncate(false).open(&path);
         let file = file.map_err(io)?;
         match file.try_lock() {
-            Ok(()) => Ok(FolderLock { _file: file }),
+            Ok(()) => Ok(FolderLock { file }),
             Err(TryLockError::WouldBlock) => {
                 Err(Taken::Other { holder: holder(&folder, settings), folder })
             }
@@ -123,7 +129,9 @@ mod tests {
         // elsewhere: free
         let other = tempfile::tempdir().unwrap();
         let _elsewhere = FolderLock::take(&other.path().join("test.toml")).unwrap();
-        // free again once the first ends
+        // free again once the first ends, even while a program just being started still has the
+        // file open
+        let _started = lock.file.try_clone().unwrap();
         drop(core);
         drop(lock);
         let _second = FolderLock::take(&second).unwrap();

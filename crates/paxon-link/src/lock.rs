@@ -154,6 +154,12 @@ fn retried(lock: impl Fn() -> Result<(), TryLockError>) -> Result<(), TryLockErr
     lock()
 }
 
+/// Gives the lock of `file` back. Closing the file alone does not always: on Unix a program just
+/// being started has it open too, until it runs, and would hold the lock for that moment.
+pub(crate) fn let_go(file: &File) {
+    let _ = file.unlock();
+}
+
 /// The lock of this core: removed when dropped.
 pub struct CoreLock {
     path: PathBuf,
@@ -232,8 +238,10 @@ impl CoreLock {
 
 impl Drop for CoreLock {
     fn drop(&mut self) {
-        // unlocked by closing; removed so that no client looks for a core that is gone
-        drop(self.file.take());
+        if let Some(file) = self.file.take() {
+            let_go(&file);
+        }
+        // removed so that no client looks for a core that is gone
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -368,7 +376,7 @@ mod tests {
         assert_eq!(running(&settings), Some(new.clone()));
         let file = writer.join().unwrap();
         assert_eq!(running(&settings), Some(new));
-        drop(file);
+        let_go(&file);
         assert_eq!(running(&settings), None);
     }
 
@@ -391,9 +399,23 @@ mod tests {
             assert_eq!(found.address, address);
             assert_eq!(running(&settings).as_ref(), Some(&found));
             // (a crash: the file stays)
-            drop(start.join().unwrap().file.take());
+            let_go(&start.join().unwrap().file.take().unwrap());
             std::fs::write(lock_path(&settings), found.to_text()).unwrap();
         }
+    }
+
+    /// The lock is free once the core lets it go, even while a program just being started still
+    /// has the file open (here: a second handle of the same open file).
+    #[test]
+    fn a_program_being_started_does_not_keep_the_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let lock = CoreLock::take(&settings, "127.0.0.1:1".parse().unwrap(), "x").unwrap();
+        let seen = File::open(lock_path(&settings)).unwrap();
+        let _started = lock.file.as_ref().unwrap().try_clone().unwrap();
+        assert!(seen.try_lock().is_err());
+        drop(lock);
+        seen.try_lock().unwrap();
     }
 
     #[test]
