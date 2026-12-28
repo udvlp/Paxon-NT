@@ -327,11 +327,6 @@ impl Convers {
         self.links.contains_key(&link)
     }
 
-    /// Whether the link is one to another server.
-    pub fn is_server(&self, link: LinkId) -> bool {
-        matches!(self.links.get(&link), Some(Role::Server(_)))
-    }
-
     /// The channel a user of this server is on.
     pub fn channel_of(&self, link: LinkId) -> Option<i32> {
         match self.links.get(&link) {
