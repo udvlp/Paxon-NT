@@ -60,24 +60,67 @@ pub fn lock_path(settings: &Path) -> PathBuf {
     sibling(settings, "core.lock")
 }
 
-/// The core that runs for these settings, if one does (the file is there and locked).
+/// The core that runs for these settings, if one does (the file is there and locked). One that
+/// is just taking its lock is waited for a moment: until then the file may still be that of a
+/// core that crashed, or half written.
 pub fn running(settings: &Path) -> Option<CoreInfo> {
     let path = lock_path(settings);
-    let text = std::fs::read_to_string(&path).ok()?;
-    let f = File::open(&path).ok()?;
-    // (a core taking its lock lets it go for a moment between writing and holding it shared:
-    // looked again, CC-30)
-    for _ in 0..2 {
-        match f.try_lock() {
-            Ok(()) => {
-                let _ = f.unlock();
-                std::thread::sleep(GAP);
-            }
-            Err(_) => return CoreInfo::parse(&text),
+    let mut free = false;
+    for _ in 0..RETRIES {
+        match look(&path) {
+            Look::Held(info) => return info,
+            // nobody holds it: left behind by a core that ended without removing it (a core
+            // taking its lock lets it go for a moment between writing and holding it shared:
+            // looked again, CC-30)
+            Look::Free if free => return None,
+            Look::Free => free = true,
+            Look::Gone => return None,
+            Look::Busy => free = false,
         }
+        std::thread::sleep(GAP);
     }
-    // nobody holds it: left behind by a core that ended without removing it
     None
+}
+
+/// What a look at the lock file shows.
+enum Look {
+    /// There is none, or it may not be read.
+    Gone,
+    Free,
+    /// Someone has it for itself: a core that writes it, or another look.
+    Busy,
+    /// A core runs, with what it has written.
+    Held(Option<CoreInfo>),
+}
+
+fn look(path: &Path) -> Look {
+    let read = || std::fs::read_to_string(path).ok().and_then(|t| CoreInfo::parse(&t));
+    let Ok(f) = File::open(path) else { return Look::Gone };
+    let is_free = || match f.try_lock() {
+        Ok(()) => {
+            let _ = f.unlock();
+            Ok(true)
+        }
+        Err(TryLockError::WouldBlock) => Ok(false),
+        Err(TryLockError::Error(e)) => Err(e),
+    };
+    match is_free() {
+        Ok(true) => return Look::Free,
+        Ok(false) => {}
+        // (a file system that locks only what is open for writing: only the text can tell)
+        Err(_) => return Look::Held(read()),
+    }
+    // held shared beside the core's own lock nobody writes it
+    let info = match f.try_lock_shared() {
+        Ok(()) => {
+            let info = read();
+            let _ = f.unlock();
+            info
+        }
+        Err(_) => return Look::Busy,
+    };
+    // (it was another look that held it)
+    if is_free().unwrap_or(false) { Look::Free } else { Look::Held(info) }
 }
 
 /// Whether these settings' core runs where this user may not look (the system service's, for
@@ -97,11 +140,12 @@ pub fn hidden(settings: &Path) -> Option<bool> {
 
 /// How long a lock is tried again that someone held only for a look ([`running`], CC-30).
 const GAP: Duration = Duration::from_millis(5);
+const RETRIES: usize = 40;
 
 /// `lock`, tried again for a while if someone else holds the lock: a window that looks for
 /// the core holds it a moment (CC-30).
 fn retried(lock: impl Fn() -> Result<(), TryLockError>) -> Result<(), TryLockError> {
-    for _ in 0..40 {
+    for _ in 0..RETRIES {
         match lock() {
             Err(TryLockError::WouldBlock) => std::thread::sleep(GAP),
             r => return r,
@@ -292,6 +336,64 @@ mod tests {
         drop(lock);
         assert!(running(&settings).is_none());
         assert!(!lock_path(&settings).exists());
+    }
+
+    /// A core that starts beside the lock file of one that crashed: whoever looks meanwhile
+    /// hears of the new one, never of the old one and not of none while it is being written.
+    #[test]
+    fn a_core_that_starts_after_a_crash_is_never_the_old_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let info = |address: &str| CoreInfo {
+            pid: 1,
+            address: address.parse().unwrap(),
+            key: new_key().unwrap(),
+            program: "x".into(),
+        };
+        let (old, new) = (info("127.0.0.1:1"), info("127.0.0.1:2"));
+        std::fs::write(lock_path(&settings), old.to_text()).unwrap();
+        // as in `CoreLock::take`, slowly
+        let mut file = open_private(&lock_path(&settings), false).unwrap();
+        file.try_lock().unwrap();
+        let text = new.to_text();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(4 * GAP);
+            file.set_len(0).unwrap();
+            std::thread::sleep(4 * GAP);
+            file.write_all(text.as_bytes()).unwrap();
+            file.unlock().unwrap();
+            retried(|| file.try_lock_shared()).unwrap();
+            file
+        });
+        assert_eq!(running(&settings), Some(new.clone()));
+        let file = writer.join().unwrap();
+        assert_eq!(running(&settings), Some(new));
+        drop(file);
+        assert_eq!(running(&settings), None);
+    }
+
+    /// The same with real starts, one after the other: once found the core stays found.
+    #[test]
+    fn a_core_found_once_stays_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        for port in 1..=100 {
+            let address = SocketAddr::from(([127, 0, 0, 1], port));
+            let start = {
+                let settings = settings.clone();
+                std::thread::spawn(move || CoreLock::take(&settings, address, "x").unwrap())
+            };
+            let found = loop {
+                if let Some(info) = running(&settings) {
+                    break info;
+                }
+            };
+            assert_eq!(found.address, address);
+            assert_eq!(running(&settings).as_ref(), Some(&found));
+            // (a crash: the file stays)
+            drop(start.join().unwrap().file.take());
+            std::fs::write(lock_path(&settings), found.to_text()).unwrap();
+        }
     }
 
     #[test]
