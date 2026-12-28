@@ -7,6 +7,34 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4065 (Build 4065, 2026-12-28)
+
+Änderungen seit 4.0.4064.
+
+- „Extras › Ping“ sendet einer Station ohne Verbindung fünf TEST-Frames und zeigt, wie lange jeder bis
+  zur Rückkehr brauchte; auch im Kontextmenü der gehörten Stationen. Viele ältere Stationen kennen
+  TEST nicht und schweigen.
+- Der Dialog „Verbinden“ lässt sich in der Größe ändern und behält sie.
+- PaxNet: Der Sysop sieht mit `MODE`, ob ein Port arbeitet und wie lange er schon ausgefallen ist;
+  `RESET port` startet einen Port neu, etwa wenn der TNC hängt. `P P` stellt die Persistenz ein,
+  `P W` die Slottime.
+- PaxNet: weitere Befehle für den Sysop: `PING`, `CAL` zum Kalibrieren eines Ports, `TALK *` für eine
+  Zeile an alle auf dem Knoten und `STAT R` zum Zurücksetzen der Zähler.
+- PaxNet: Für alle Besucher schickt `TALK` einem anderen Besucher eine Zeile, `PARMS *` zeigt, wie
+  viele Frames die Links je Port wiederholen mussten, und `LINKS *` die letzten Laufzeiten der Links
+  zu den Nachbarn. `T` allein steht jetzt wie bei FlexNet für `TALK`; `TRACE` ist `TR`.
+- AX.25: Verbindungen mit Stationen, die in langen Folgen senden, zum Beispiel LinBPQ, brechen auf
+  einem gestörten Kanal nicht mehr wegen einer Bestätigung zur falschen Zeit ab. Rufen sich zwei
+  Stationen gleichzeitig mit AX.25 2.2 und 2.0, kommt die Verbindung zustande.
+- Paxon merkt sich 30 Tage lang, welche Stationen AX.25 2.2 nicht kennen, und ruft sie gleich auf die
+  alte Art.
+- KISS: Ein TNC mit ACKMODE, zum Beispiel der NinoTNC, meldet, wann ein Frame ausgesendet ist, wenn
+  das in seinen Einstellungen eingeschaltet ist. Auch der KISS-Server für andere Programme kennt
+  ACKMODE. Noch nicht an einem TNC erprobt; Rückmeldungen sind willkommen.
+- TNC7multi: Die Einstellungen werden einzeln und mindestens zweimal gesendet, weil ein geänderter
+  TX-Delay und eine geänderte Modulation ohne Wirkung blieben. Am TNC noch nicht bestätigt;
+  Rückmeldungen sind willkommen.
+
 ## Paxon NT 4.0.4064 (Build 4064, 2026-12-28)
 
 Änderungen seit 4.0.4063.

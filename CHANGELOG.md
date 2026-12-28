@@ -7,6 +7,33 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4065 (Build 4065, 2026-12-28)
+
+Changes since 4.0.4064.
+
+- Tools › Ping sends five TEST frames to a station, without a connection, and shows how long each
+  took to come back; also in the context menu of the stations heard. Many older stations do not
+  know TEST and stay silent.
+- The connect dialog can be resized and keeps its size.
+- PaxNet: the sysop sees with `MODE` whether a port works, and for how long it has been down;
+  `RESET port` starts one anew, for a TNC that hangs. `P P` sets the persistence and `P W` the slot
+  time.
+- PaxNet: more commands for the sysop: `PING`, `CAL` to calibrate a port, `TALK *` for a line to
+  everyone on the node, and `STAT R` to reset the counters.
+- PaxNet: for all visitors, `TALK` sends a line to another visitor, `PARMS *` shows how many frames
+  the links on each port had to repeat, and `LINKS *` the last times of the links to the
+  neighbours. `T` alone now stands for `TALK`, as with FlexNet; `TRACE` is `TR`.
+- AX.25: connections with stations that send in long bursts, LinBPQ for example, no longer break
+  off on a disturbed channel because of an acknowledgement at the wrong time. A connect from both
+  sides at once with AX.25 2.2 and 2.0 works.
+- Paxon remembers for 30 days which stations do not know AX.25 2.2 and calls them in the old way
+  at once.
+- KISS: a TNC with ACKMODE, the NinoTNC for example, tells when a frame has gone out, if this is
+  switched on in its settings. The KISS server for other programs knows ACKMODE too. Not yet tried
+  with a TNC; reports are welcome.
+- TNC7multi: the settings are sent one by one and at least twice, as a changed TX delay and
+  modulation had no effect. Not yet confirmed with the TNC; reports are welcome.
+
 ## Paxon NT 4.0.4064 (Build 4064, 2026-12-28)
 
 Changes since 4.0.4063.
