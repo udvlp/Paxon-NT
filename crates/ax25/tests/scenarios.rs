@@ -143,6 +143,9 @@ struct Sim {
     /// A's frame with this number from now on (0: the next) gets lost; -1: none.
     drop_a: i32,
     delay: u64,
+    /// Every frame comes a second time, so many ms after the first (two ways to the other
+    /// station).
+    again: Option<u64>,
     /// A's program does not run: frames to A get lost.
     a_down: bool,
     rng: u64,
@@ -171,6 +174,7 @@ impl Sim {
             loss_ba,
             drop_a: -1,
             delay: 40,
+            again: None,
             a_down: false,
             rng: 4711,
             dama_poll: 0,
@@ -228,7 +232,11 @@ impl Sim {
                     continue;
                 }
             }
-            self.channel.push(Packet { due: self.now + self.delay, data: f, to_b: from_a });
+            let due = self.now + self.delay;
+            if let Some(later) = self.again {
+                self.channel.push(Packet { due: due + later, data: f.clone(), to_b: from_a });
+            }
+            self.channel.push(Packet { due, data: f, to_b: from_a });
         }
     }
 
@@ -2812,5 +2820,80 @@ fn connects_that_cross() {
             assert!(s.b.received == x && s.a.received == y, "{what}");
             assert_eq!((s.a.resets, s.b.resets), (0, 0), "{what}");
         }
+    }
+}
+
+/// Every frame comes twice, as over two ways to the other station: SABM and UA, I frames,
+/// polls, DISC. Nothing is lost or received twice, no link is reset, and it ends once. (A copy
+/// that comes a whole window later cannot be told from a new frame.)
+#[test]
+fn frames_that_come_twice() {
+    for p in [test_params(), connect_params(), v20_params()] {
+        for later in [0, 10, 50] {
+            let what = format!("{:?}, {later} ms", p.version);
+            let mut s = Sim::new(0, 0, p);
+            s.again = Some(later);
+            let (x, y) = (make_data(6000, 1), make_data(3000, 2));
+            s.a.send(&x);
+            s.b.send(&y);
+            s.a.connect(CALL_B);
+            s.run_until(300_000);
+            assert!(s.b.received == x && s.a.received == y, "{what}");
+            ends_once(&mut s, &what);
+        }
+        // seconds later, on a quiet link
+        for later in [300, 700, 2000, 5000] {
+            let what = format!("{:?}, {later} ms", p.version);
+            let mut s = Sim::new(0, 0, p);
+            s.again = Some(later);
+            s.a.connect(CALL_B);
+            s.run_until(20_000);
+            s.a.send(b"hello");
+            s.run_until(40_000);
+            assert_eq!(s.b.received, b"hello", "{what}");
+            ends_once(&mut s, &what);
+        }
+    }
+}
+
+/// A ends the link: once on both sides, after no reset, and no link comes of a late copy.
+fn ends_once(s: &mut Sim, what: &str) {
+    assert_eq!((s.a.resets, s.b.resets), (0, 0), "{what}");
+    assert_eq!((s.a.rejects_to, s.a.rejects_fm), (0, 0), "{what}");
+    let h = s.a.handle;
+    s.a.engine.disconnect(h, false);
+    s.run_until(s.now + 60_000);
+    let normal = Some(Reason::Normal);
+    assert_eq!((s.a.reason, s.b.reason), (normal, normal), "{what}");
+    assert_eq!((s.a.connected, s.b.connected, s.b.incoming), (1, 1, 1), "{what}");
+}
+
+/// A SREJ that asks for the frame that comes next anyway (LinBPQ answers a poll so): nothing
+/// goes out for it. With final it acknowledges all before it, and the next frame follows;
+/// without it the link waits for the acknowledgement as before.
+#[test]
+fn srej_for_the_next_frame() {
+    for pf in [true, false] {
+        let mut s = ext_connected_b();
+        s.b.engine.take_outbox();
+        for c in [b"a", b"b"] {
+            s.b.engine.send_data(s.b.handle, c);
+        }
+        s.b.engine.process();
+        assert_eq!(ext_out_of_b(&mut s).len(), 2);
+        input_ext(&mut s, ext_a_to_b(FrameKind::SREJ, 0x0D, 0, 2, pf, false));
+        s.b.engine.process();
+        assert!(ext_out_of_b(&mut s).is_empty(), "nothing to send again");
+        assert_eq!((s.b.resets, s.b.rejects_to), (0, 0));
+        assert_eq!(s.b.info().unwrap().unack, if pf { 0 } else { 2 });
+        s.b.engine.send_data(s.b.handle, b"c");
+        s.b.engine.process();
+        let next = |s: &mut Sim| ext_out_of_b(s).iter().map(|f| f.ns()).collect::<Vec<_>>();
+        if !pf {
+            assert!(next(&mut s).is_empty(), "a and b are not acknowledged yet");
+            input_ext(&mut s, ext_a_to_b(FrameKind::RR, 0x01, 0, 2, false, false));
+            s.b.engine.process();
+        }
+        assert_eq!(next(&mut s), [Some(2)]);
     }
 }
