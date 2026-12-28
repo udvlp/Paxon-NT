@@ -23,8 +23,8 @@ A mailbox can also have an SSID from the range of PaxNet:
 ```
 
 - Connects to DB0XYZ-8 go to the mailbox from the whole network; at the prompt `C -8` is enough.
-- If it does not answer for 20 seconds or refuses, PaxNet takes the caller at the prompt. For three minutes further callers go straight
-  there, unless the mailbox is heard again.
+- If it leaves four SABMs unanswered, is silent for 20 seconds or refuses, PaxNet takes the caller at the prompt. Over AXUDP this takes about
+  4 seconds. For three minutes further callers go straight there, unless the mailbox is heard again.
 - The neighbours get no additional destination, as the SSID already belongs to the node.
 - PaxNet must keep at least one SSID for itself.
 
@@ -41,6 +41,17 @@ measures no link time in any of these cases.
 
 A station with `#`, such as a service terminal, can still be reached by everyone who knows its callsign. It is advertised to the neighbours;
 with `1 DB0ABC-9 LOCAL )` it is not.
+:::
+
+::: since 4.0.4063
+With `@` PaxNet keeps testing whether the station is there: `1 DB0MBX-8 @`. It sends the station a SABM every three minutes, after a failure
+every minute. UA or DM will do as the answer; after UA PaxNet disconnects at once with DISC. `LINKS` shows the link time measured in 1/10 s,
+for example `3/-`; it is also the cost of the destination.
+
+- If the station does not answer, no caller waits any more: under an SSID of the node they get the prompt at once, under a callsign of the
+  station's own a refusal. The neighbours hear that the destination is gone.
+- As soon as PaxNet hears the station again, it repeats the test.
+- The mailbox may lock out the callsign of the node, as long as it refuses the connect with DM.
 :::
 
 ## Link to the mailbox {#link}

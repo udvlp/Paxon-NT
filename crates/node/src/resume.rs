@@ -68,6 +68,7 @@ impl Node {
         self.begin(now);
         let lost: Vec<LinkId> = self.links.keys().filter(|l| !kept.contains(l)).copied().collect();
         self.call_again(now, &lost);
+        self.test_again(now, &lost);
         for link in lost {
             self.happened(now, Input::Down { link, reason: Reason::LinkFailure });
         }

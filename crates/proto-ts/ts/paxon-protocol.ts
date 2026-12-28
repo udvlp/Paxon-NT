@@ -1275,8 +1275,8 @@ export interface NodeSettings {
 	/**
 	 * Neighbours: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [character]`,
 	 * the number the quality (NETROM) or the upper SSID (LOCAL), the character one of
-	 * `- ! > ) + = <` (what a FlexNet link may do), or FlexNet's `$` for LOCAL and `#` for one
-	 * the users do not see. A LOCAL may have one of the node's own
+	 * `- ! > ) + = <` (what a FlexNet link may do), or FlexNet's `$` for LOCAL, `#` for one
+	 * the users do not see and `@` for one that is tested. A LOCAL may have one of the node's own
 	 * SSIDs: it gets the connects to it, the node while it does not answer
 	 */
 	links?: string[];

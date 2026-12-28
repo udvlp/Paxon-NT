@@ -87,6 +87,14 @@ impl Bed {
         assert!(self.input(Input::Heard { port, frame }).is_empty());
     }
 
+    /// A SABM that has gone out on the second port.
+    fn sabm(&mut self, src: &str, dest: &str) -> Vec<Action> {
+        let control = Control::U(Unnumbered::Sabm);
+        let (src, dest) = (call(src), call(dest));
+        let frame = Frame { src, dest, control, v2: true, cmd: true, pf: true, ..Frame::default() };
+        self.input(Input::Sent { port: NET, frame })
+    }
+
     fn incoming(&mut self, port: Port, my: &str, peer: &str, back: &str) -> (LinkId, Vec<Action>) {
         let link = self.node.new_link();
         let i = Input::Incoming { link, port, my: call(my), peer: call(peer), via: via(back) };
@@ -268,6 +276,143 @@ fn a_station_behind_a_call_of_the_node_that_does_not_answer() {
     b.wait(1000);
     let (_, a) = b.incoming(RADIO, "DB0NOD-2", "DL8YYY", "");
     assert_eq!(connect(&a).1, NET);
+}
+
+/// The caller over AXUDP gives up after ten seconds: the node counts the SABMs it has sent for
+/// nothing, and takes the place of the station before.
+#[test]
+fn a_station_that_does_not_answer_a_few_connects() {
+    let mut b = with_mailbox("2 DB0NOD-2 #");
+    let (near, a) = b.incoming(RADIO, "DB0NOD-2", CALLER, "");
+    let (far, ..) = connect(&a);
+    b.sabm(CALLER, "DB0NOD-2");
+    for _ in 0..3 {
+        b.wait(1000);
+        // (one of somebody else does not count)
+        b.sabm("DL2ABC", "DB0NOD-2");
+        assert!(b.sabm(CALLER, "DB0NOD-2").is_empty());
+    }
+    b.wait(1000);
+    b.sabm(CALLER, "DB0NOD-2");
+    let a = b.wait(1);
+    assert!(a.contains(&Action::Disconnect { link: far, after_data: false }), "{a:?}");
+    assert!(a.contains(&Action::Accept { link: near }), "{a:?}");
+    let (link, a) = b.incoming(RADIO, "DB0NOD-2", "DL9ZZZ", "");
+    assert_eq!(a[0], Action::Accept { link }, "the next one at once");
+}
+
+/// A caller who gives up before the node does, and a visitor whose connect fails: the next one
+/// gets the node.
+#[test]
+fn a_caller_gives_up_a_station_that_does_not_answer() {
+    for tries in [1, 2] {
+        let mut b = with_mailbox("2 DB0NOD-2 LOCAL");
+        let (near, _) = b.incoming(RADIO, "DB0NOD-2", CALLER, "");
+        for _ in 0..tries {
+            b.sabm(CALLER, "DB0NOD-2");
+        }
+        b.input(Input::Down { link: near, reason: Reason::Normal });
+        let (link, a) = b.incoming(RADIO, "DB0NOD-2", "DL9ZZZ", "");
+        assert_eq!(a[0] == Action::Accept { link }, tries == 2, "{a:?}");
+    }
+    let mut b = with_mailbox("2 DB0NOD-2 LOCAL");
+    let v = b.visitor();
+    let (far, ..) = connect(&b.data(v, "c -2\r"));
+    let a = b.input(Input::Down { link: far, reason: Reason::LinkFailure });
+    assert_eq!(text(&a, v), "*** failure with DB0NOD-2\r\r=>");
+    assert!(b.line(v, "l\r").contains("down"));
+    let (link, a) = b.incoming(RADIO, "DB0NOD-2", "DL9ZZZ", "");
+    assert_eq!(a[0], Action::Accept { link });
+}
+
+/// FlexNet's `@`: the node connects the station now and then, UA or DM is the answer, and
+/// disconnects at once. While there is none, callers get the node without waiting.
+#[test]
+fn the_link_to_a_station_is_tested() {
+    let mut b = with_mailbox("2 DB0NOD-2 @");
+    let v = b.visitor();
+    assert!(b.line(v, "l\r").contains("-/-     connecting"));
+    let a = b.wait(3000);
+    let (test, port, calls, path) = connect(&a);
+    assert_eq!((port, calls.as_str(), path.as_str()), (NET, "DB0NOD>DB0NOD-2", ""));
+    // UA after 0.8 s
+    b.wait(800);
+    let a = b.input(Input::Up { link: test });
+    assert_eq!(a, [Action::Disconnect { link: test, after_data: false }]);
+    assert!(b.data(test, "MailBox\r").is_empty());
+    assert!(b.input(Input::Down { link: test, reason: Reason::Normal }).is_empty());
+    let l = b.line(v, "l\r");
+    assert!(l.contains("DB0NOD-2 @") && l.contains("8/-     up"), "{l}");
+    let (_, a) = b.incoming(RADIO, "DB0NOD-2", CALLER, "");
+    connect(&a);
+
+    // DM: it takes no connect of the node, and is there
+    let (test, ..) = connect(&b.wait(180_000));
+    b.wait(400);
+    b.input(Input::Down { link: test, reason: Reason::Busy });
+    assert!(b.line(v, "l\r").contains("7/-     up"), "the mean");
+
+    // no answer
+    let (test, ..) = connect(&b.wait(180_000));
+    for _ in 0..5 {
+        b.sabm("DB0NOD", "DB0NOD-2");
+    }
+    let a = b.wait(1);
+    assert_eq!(a, [Action::Disconnect { link: test, after_data: false }]);
+    // (the end of the test tells nothing)
+    b.input(Input::Down { link: test, reason: Reason::Normal });
+    assert!(b.line(v, "l\r").contains("-/-     down"));
+    let (link, a) = b.incoming(RADIO, "DB0NOD-2", "DL9ZZZ", "");
+    assert_eq!(a[0], Action::Accept { link });
+    assert_eq!(b.line(v, "c -2\r"), "*** failure with DB0NOD-2\r\r=>");
+    // it stays so as long as the tests fail
+    for _ in 0..5 {
+        let (test, ..) = connect(&b.wait(60_000));
+        b.input(Input::Down { link: test, reason: Reason::LinkFailure });
+        assert!(b.line(v, "l\r").contains("down"));
+    }
+    // heard again: tried at once, and tested
+    b.hear(NET, "DB0NOD-2", "");
+    let (_, a) = b.incoming(RADIO, "DB0NOD-2", "DL8YYY", "");
+    assert_eq!(connect(&a).1, NET);
+    let (test, _, calls, _) = connect(&b.wait(2000));
+    assert_eq!(calls, "DB0NOD>DB0NOD-2");
+    b.input(Input::Down { link: test, reason: Reason::Busy });
+    assert!(b.line(v, "l\r").contains("1/-     up"));
+}
+
+/// A tested station with a callsign of its own is a destination only while it is there.
+#[test]
+fn a_tested_station_is_a_destination() {
+    let mut b = with_mailbox("2 DB0MBX-8 9 @");
+    let v = b.visitor();
+    assert!(b.line(v, "d\r").contains("none"));
+    let (test, _, calls, _) = connect(&b.wait(3000));
+    assert_eq!(calls, "DB0NOD>DB0MBX-8");
+    b.wait(300);
+    b.input(Input::Up { link: test });
+    b.input(Input::Down { link: test, reason: Reason::Normal });
+    let d = b.line(v, "d db0mbx\r");
+    assert!(d.contains("DB0MBX") && d.contains("(8-9)") || d.contains("8-9"), "{d}");
+    // other settings do not forget what is known
+    let c = Config { timeout: 5, ..b.node.config().clone() };
+    b.node.set_config(c);
+    b.wait(1);
+    assert!(b.line(v, "l\r").contains("3/-     up"));
+
+    let (test, ..) = connect(&b.wait(180_000));
+    b.input(Input::Down { link: test, reason: Reason::LinkFailure });
+    assert!(b.line(v, "d\r").contains("none"));
+    assert_eq!(b.line(v, "c db0mbx-8\r"), "*** failure with DB0MBX-8\r\r=>");
+    let (link, a) = b.incoming(RADIO, "DB0MBX-8", "DL9ZZZ", "DB0NOD*");
+    assert_eq!(a, [Action::Refuse { link }]);
+    // on a port of one's choice all the same
+    assert_eq!(connect(&b.data(v, "c 2:db0mbx-8\r")).1, NET);
+
+    // not in the settings any more: nothing is tested
+    let c = Config { links: Vec::new(), ..b.node.config().clone() };
+    b.node.set_config(c);
+    assert!(b.wait(600_000).iter().all(|a| !matches!(a, Action::Connect { .. })));
 }
 
 /// The mailbox connects itself: through the node, and to it.

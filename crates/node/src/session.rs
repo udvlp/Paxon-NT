@@ -275,6 +275,10 @@ impl Node {
             self.say(link, "*** loop detected\r");
             return false;
         }
+        if port.is_none() && self.is_absent(to, &route) {
+            self.say(link, &format!("*** failure with {to}\r"));
+            return false;
+        }
         self.say(link, "link setup...\r");
         self.connect_far(now, link, to, route);
         true

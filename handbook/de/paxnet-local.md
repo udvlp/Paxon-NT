@@ -23,8 +23,8 @@ Eine Mailbox kann auch eine SSID aus dem Bereich von PaxNet erhalten:
 ```
 
 - Connects zu DB0XYZ-8 gehen aus dem ganzen Netz an die Mailbox, am Prompt genügt `C -8`.
-- Antwortet sie 20 Sekunden lang nicht oder lehnt sie ab, übernimmt PaxNet den Anrufer am Prompt. Drei Minuten lang gehen weitere Anrufer direkt
-  dorthin, es sei denn, die Mailbox ist wieder zu hören.
+- Beantwortet sie vier SABM nicht, schweigt sie 20 Sekunden lang oder lehnt sie ab, übernimmt PaxNet den Anrufer am Prompt. Über AXUDP dauert
+  das rund 4 Sekunden. Drei Minuten lang gehen weitere Anrufer direkt dorthin, es sei denn, die Mailbox ist wieder zu hören.
 - Die Nachbarn erhalten kein zusätzliches Ziel, da die SSID bereits zum Knoten gehört.
 - Mindestens eine SSID muss PaxNet selbst behalten.
 
@@ -41,6 +41,17 @@ in keinem dieser Fälle.
 
 Eine Station mit `#`, etwa ein Service-Terminal, erreicht weiterhin jeder, der ihr Rufzeichen kennt. Den Nachbarn wird sie gemeldet; mit
 `1 DB0ABC-9 LOCAL )` entfällt auch das.
+:::
+
+::: since 4.0.4063
+Mit `@` prüft PaxNet laufend, ob die Station da ist: `1 DB0MBX-8 @`. Es sendet ihr alle drei Minuten ein SABM, nach einem Fehlschlag jede
+Minute. Als Antwort genügt UA oder DM, nach UA trennt PaxNet sofort mit DISC. `LINKS` zeigt die gemessene Laufzeit in 1/10 s, zum Beispiel
+`3/-`; sie gilt zugleich als Kosten des Ziels.
+
+- Antwortet die Station nicht, wartet kein Anrufer mehr: Unter einer SSID des Knotens erhält er sofort den Prompt, unter einem eigenen
+  Rufzeichen der Station eine Ablehnung. Die Nachbarn erfahren, dass das Ziel fehlt.
+- Sobald PaxNet die Station wieder hört, prüft es sie erneut.
+- Die Mailbox darf das Rufzeichen des Knotens sperren, solange sie den Connect mit DM ablehnt.
 :::
 
 ## Strecke zur Mailbox {#link}

@@ -274,7 +274,9 @@ Ein Nachbar in `links` ist `FLEXNET` (auch ohne Art), `NETROM` (die Zahl ist die
 oder `LOCAL`, eine Station ohne eigenes Netz, etwa eine Mailbox (die Zahl ist ihre höchste SSID).
 Statt `LOCAL` genügen am Ende auch FlexNets Zeichen: `"1 DB0MBX-8 $"`, oder `"1 DB0ABC-9 #"` für eine
 Station, die am Prompt nur der Sysop sieht (wer ihr Rufzeichen kennt, erreicht sie trotzdem, und die
-Nachbarn erfahren von ihr). Bei einem FlexNet-Nachbarn schränkt ein Zeichen am Ende ein, was
+Nachbarn erfahren von ihr). Mit `"1 DB0MBX-8 @"` prüft PaxNet alle drei Minuten mit einem SABM, ob
+die Station da ist; als Antwort genügt UA oder DM. Auf eine, die fehlt, wartet dann kein Anrufer, und
+`LINKS` zeigt die Laufzeit. Bei einem FlexNet-Nachbarn schränkt ein Zeichen am Ende ein, was
 gemeldet wird:
 
 | Zeichen | Bedeutung |

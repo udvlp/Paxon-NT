@@ -76,21 +76,21 @@ impl Node {
 
     pub fn neighbours(&self) -> Vec<NodeNeighbour> {
         let mut all: Vec<NodeNeighbour> = Vec::new();
-        all.extend(self.flexnet.peers().map(|p| NodeNeighbour {
+        let seen = self.flexnet.peers().map(|p| (self.seen(&p), p));
+        all.extend(seen.map(|((state, own), p)| NodeNeighbour {
             port: p.neighbour.port,
             call: p.neighbour.call,
             net: match p.kind {
                 PeerKind::FlexNet => Net::FlexNet,
                 PeerKind::Local { .. } => Net::Local,
             },
-            state: match p.state {
-                _ if self.is_away(p.neighbour.call) => TrunkState::Down,
+            state: match state {
                 PeerState::Down => TrunkState::Down,
                 PeerState::Connecting => TrunkState::Connecting,
                 PeerState::Waiting => TrunkState::Waiting,
                 PeerState::Up => TrunkState::Up,
             },
-            own: p.own,
+            own,
             other: p.other,
             cost: p.cost,
             destinations: p.destinations as u32,

@@ -248,7 +248,7 @@ Signs, not for NET/ROM:\r\
 !  what is behind it is not              =  as !, and it is told nothing\r\
 >  neither is                            <  it is told nothing\r\
 )  as >, and users do not see it         $  LOCAL\r\
-#  LOCAL, and users do not see it\r"
+#  LOCAL, and users do not see it        @  LOCAL, tested by a connect\r"
             }
             Command::Parms => {
                 "\

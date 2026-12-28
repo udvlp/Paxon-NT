@@ -819,6 +819,11 @@ mod tests {
 
         /// `ext`: of the core with the node.
         fn with(ext: Arc<dyn crate::Extensions>) -> Line {
+            Line::over(ax25::Params::default(), ext)
+        }
+
+        /// `params`: of all ports.
+        fn over(params: ax25::Params, ext: Arc<dyn crate::Extensions>) -> Line {
             let net = TestNet::new();
             let my_calls = vec![MyCall::new("DL1OWN", &[0])];
             let node = net.core(Settings { my_calls, ..Settings::default() }, ext);
@@ -829,12 +834,7 @@ mod tests {
             for (core, no, port) in
                 [(&caller, 1, a), (&node, 1, near), (&node, 2, far), (&dest, 1, b)]
             {
-                core.send(core.devices().add_port(
-                    PortId(no),
-                    Box::new(port),
-                    ax25::Params::default(),
-                    Vec::new(),
-                ));
+                core.send(core.devices().add_port(PortId(no), Box::new(port), params, Vec::new()));
             }
             net.settle();
             Line { net, caller, node, dest, to_dest }
@@ -1690,6 +1690,37 @@ mod tests {
             line.net.advance(SEC * 40);
             let text = received(&line.caller.take_events());
             assert!(text.contains("PaxNet 4.") && text.contains("=>"), "{mailbox}: {text}");
+        }
+    }
+
+    /// Over AXUDP a caller gives up after ten seconds; a station with FlexNet's `@` is known to be
+    /// away before somebody calls.
+    #[test]
+    fn a_mailbox_that_is_away_over_axudp() {
+        for sign in ["#", "@"] {
+            let params = ax25::Params { irtt: 500, n2: 10, ..ax25::Params::default() };
+            let line = Line::over(params, Arc::new(crate::NoExtensions));
+            let links = vec![format!("2 DB0NOD-8 {sign}")];
+            add_node(&line.node, NodeSettings { ssid_high: 15, links, ..settings("DB0NOD") });
+            let my_calls = vec![MyCall::new("DB0NOD", &[8])];
+            line.dest
+                .send(Command::Settings { settings: Settings { my_calls, ..Settings::default() } });
+            line.to_dest.set_down(true);
+            line.net.advance(SEC * 15);
+            line.connect("DB0NOD-8");
+            line.net.advance(if sign == "@" { SEC } else { SEC * 6 });
+            let text = received(&line.caller.take_events());
+            assert!(text.contains("PaxNet 4.") && text.contains("=>"), "{sign}: {text}");
+            line.caller.send(Command::Disconnect { channel: ch(1) });
+            line.net.advance(SEC * 5);
+            // it is back: the test finds it
+            line.to_dest.set_down(false);
+            line.net.advance(SEC * 180);
+            line.connect("DB0NOD-8");
+            line.net.advance(SEC * 5);
+            line.dest.send(Command::SendText { channel: CON1, text: "mailbox\n".into() });
+            let text = taken(&line, &line.caller);
+            assert!(text.contains("mailbox") && !text.contains("PaxNet"), "{sign}: {text}");
         }
     }
 

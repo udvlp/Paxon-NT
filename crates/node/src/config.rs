@@ -69,13 +69,9 @@ impl Config {
     /// DB0XYZ-8 of the node DB0XYZ-0 to -15). The node keeps one call at least.
     pub(crate) fn station(&self, call: Callsign) -> Option<&Link> {
         let of = |c: Callsign| {
-            self.links.iter().find(|l| {
-                let high = l.number.unwrap_or(l.call.ssid());
-                l.kind == LinkKind::Local
-                    && l.call.call() == c.call()
-                    && (l.call.ssid()..=high).contains(&c.ssid())
-                    && self.by_number(l.port).is_some()
-            })
+            self.links
+                .iter()
+                .find(|l| l.kind == LinkKind::Local && l.has(c) && self.by_number(l.port).is_some())
         };
         let own = |c: &&Callsign| of(**c).is_none();
         of(call).filter(|_| self.calls.contains(&call) && self.calls.iter().any(|c| own(&c)))
@@ -167,7 +163,7 @@ pub enum LinkKind {
 }
 
 /// A neighbour: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]`.
-/// As with FlexNet `$` and `#` at the end make it a Local without the word.
+/// As with FlexNet `$`, `#` and `@` at the end make it a Local without the word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     /// Number of the port.
@@ -181,6 +177,12 @@ pub struct Link {
 }
 
 impl Link {
+    /// Whether the call is the station's (a Local's), with one of its SSIDs.
+    pub(crate) fn has(&self, call: Callsign) -> bool {
+        let high = self.number.unwrap_or(self.call.ssid());
+        self.call.call() == call.call() && (self.call.ssid()..=high).contains(&call.ssid())
+    }
+
     /// None: the line is none.
     pub fn parse(line: &str) -> Option<Link> {
         let mut words = line.split_whitespace();
@@ -209,7 +211,7 @@ impl Link {
             let (now, fits) = if let Some(kind) = kind {
                 (link.kind, named) = (kind, true);
                 (1, stage < 1)
-            } else if w == "$" || w == "#" {
+            } else if matches!(&w[..], "$" | "#" | "@") {
                 let local = !named || link.kind == LinkKind::Local;
                 link.kind = LinkKind::Local;
                 link.option = LinkOption::parse(&w).unwrap_or_default();
@@ -390,6 +392,7 @@ impl LinkOption {
             ">" => LinkOption::Hidden,
             ")" => LinkOption::Secret,
             "#" => LinkOption::Unseen,
+            "@" => LinkOption::Tested,
             "+" => LinkOption::Dearer,
             "=" => LinkOption::Silent,
             "<" => LinkOption::ListenOnly,
@@ -406,6 +409,7 @@ impl LinkOption {
             LinkOption::Hidden => ">",
             LinkOption::Secret => ")",
             LinkOption::Unseen => "#",
+            LinkOption::Tested => "@",
             LinkOption::Dearer => "+",
             LinkOption::Silent => "=",
             LinkOption::ListenOnly => "<",
@@ -553,6 +557,8 @@ mod tests {
             ("1 DB0ABC-8 DB0DIG 9 $", Some(9), LinkOption::Normal),
             ("1 DB0ABC-8 #", None, LinkOption::Unseen),
             ("1 DB0ABC-8 9 #", Some(9), LinkOption::Unseen),
+            ("1 DB0ABC-8 @", None, LinkOption::Tested),
+            ("1 DB0ABC-8 LOCAL 9 @", Some(9), LinkOption::Tested),
             ("1 DB0ABC-8 LOCAL $", None, LinkOption::Normal),
             ("1 DB0ABC-8 local 9 #", Some(9), LinkOption::Unseen),
         ] {
@@ -580,6 +586,7 @@ mod tests {
             "2 DB0ABC-8 $ LOCAL",
             "2 DB0ABC FLEXNET $",
             "2 DB0ABC FLEXNET #",
+            "2 DB0ABC FLEXNET @",
             "2 DB0ABC NETROM 192 #",
             "2 $",
             "2 A B1 B2 B3 B4 B5 B6 B7 B8",

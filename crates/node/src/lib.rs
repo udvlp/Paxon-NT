@@ -42,6 +42,7 @@ pub mod room;
 mod route;
 mod session;
 mod state;
+mod station;
 mod sysop;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -180,11 +181,6 @@ const QUEUE: usize = 8;
 const MAX_POLLS: usize = 5;
 /// Connects the node takes at a time.
 const MAX_CONNECTS: usize = 100;
-/// A station behind one of the node's own calls that has not answered for so long is away: the
-/// node takes the caller itself (who gives up soon after)...
-const STATION_ANSWERS: u64 = 20_000;
-/// ...and those who come so long after that at once, unless the station is heard again.
-const STATION_AWAY: u64 = 180_000;
 
 /// What a link is to the node.
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -199,6 +195,8 @@ enum Role {
     Trunk(Neighbour),
     /// To the convers server of another node.
     Relay(convers::Relay),
+    /// The test of the link to a station (FlexNet's `@`).
+    Test(Neighbour),
     /// Was one of these; the neighbour has set up another.
     Gone,
 }
@@ -222,6 +220,9 @@ struct Link {
     hop: Callsign,
     /// Accepted, or answered by the station.
     up: bool,
+    /// The SABMs sent for it so far, if it is one to a station.
+    #[serde(default)]
+    tries: u32,
     /// What it receives goes to this link, and the other way round.
     partner: Option<LinkId>,
     /// I frames the core takes for it now, and at most.
@@ -300,6 +301,9 @@ pub struct Node {
     /// Stations behind the node's own calls ([`Config::station`]) that have not answered, by
     /// the call of the settings: until when they are not tried.
     away: BTreeMap<Callsign, u64>,
+    /// The stations whose links are tested.
+    #[serde(default)]
+    tests: BTreeMap<Neighbour, station::Test>,
     heard: HeardList,
     traffic: BTreeMap<Port, Traffic>,
     /// The time of the first call.
@@ -348,6 +352,7 @@ impl Node {
     fn begin(&mut self, now: Clock) {
         self.start.get_or_insert(now.ms);
         if std::mem::take(&mut self.changed) {
+            self.configure_tests(now.ms);
             self.configure_protocols(now.ms);
             self.configure_convers(now);
         }
@@ -372,9 +377,7 @@ impl Node {
             Input::Heard { port, frame } => {
                 self.trace(port, &frame, false);
                 let station = self.is_station_of(frame.src, port);
-                if station && let Some(l) = self.config.station(frame.src) {
-                    self.away.remove(&l.call);
-                }
+                self.station_heard(now, frame.src, port);
                 let echo = self.config.calls.contains(&frame.src) && !station;
                 if self.config.port(port).is_some() {
                     let t = &mut self.traffic.entry(port).or_default().received;
@@ -388,6 +391,7 @@ impl Node {
             }
             Input::Sent { port, frame } => {
                 self.trace(port, &frame, true);
+                self.tried(port, &frame);
                 let t = &mut self.traffic.entry(port).or_default().sent;
                 *t = (t.0 + 1, t.1 + heard::length(&frame) as u64);
             }
@@ -475,8 +479,8 @@ impl Node {
         }
         let fits = |r: &route::Route| r.via.len() + 2 <= ax25::MAX_DIGIS;
         let Some(to) = self.route(my, &rest).filter(fits) else { return self.refuse(link) };
-        // back to the station it comes from
-        if to.port == port && to.hop(my) == l.hop {
+        // back to the station it comes from, or to one that is known not to be there
+        if to.port == port && to.hop(my) == l.hop || self.is_absent(my, &to) {
             return self.refuse(link);
         }
         self.links.insert(link, l);
@@ -493,51 +497,6 @@ impl Node {
         self.greet(link);
     }
 
-    /// Whether the call is that of a station behind one of the node's own calls, on this port.
-    fn is_station_of(&self, call: Callsign, port: Port) -> bool {
-        self.station_way(call).is_some_and(|r| r.port == port)
-    }
-
-    /// Whether the station behind this call of the node has not answered lately.
-    pub(crate) fn is_away(&self, call: Callsign) -> bool {
-        self.config.station(call).is_some_and(|l| self.away.contains_key(&l.call))
-    }
-
-    /// The station behind the node's call `to` does not answer: the node takes its place, for
-    /// the caller on `near` and those who come next.
-    fn take_place(&mut self, now: Clock, near: LinkId, to: Callsign) {
-        if let Some(l) = self.config.station(to) {
-            self.away.insert(l.call, now.ms + STATION_AWAY);
-        }
-        self.take_visitor(now, near);
-    }
-
-    /// Gives up the stations behind the node's calls that do not answer; when to look again.
-    fn run_stations(&mut self, now: Clock) -> Option<u64> {
-        self.away.retain(|_, until| *until > now.ms);
-        let mut next = self.away.values().min().copied();
-        let waits = |(&far, l): (&LinkId, &Link)| {
-            let near = l.partner.filter(|_| matches!(l.role, Role::Far) && !l.up)?;
-            self.config.station(l.peer)?;
-            let caller = matches!(self.links.get(&near)?.role, Role::Near);
-            caller.then_some((far, near, l.peer, l.since + STATION_ANSWERS))
-        };
-        for (far, near, to, until) in self.links.iter().filter_map(waits).collect::<Vec<_>>() {
-            if until > now.ms {
-                next = Some(next.map_or(until, |n| n.min(until)));
-                continue;
-            }
-            for l in [far, near] {
-                if let Some(l) = self.links.get_mut(&l) {
-                    l.partner = None;
-                }
-            }
-            self.end(far, false);
-            self.take_place(now, near, to);
-        }
-        next
-    }
-
     fn link(&self, now: Clock, port: Port, peer: Callsign, role: Role) -> Link {
         Link {
             role,
@@ -546,6 +505,7 @@ impl Node {
             way: Vec::new(),
             hop: peer,
             up: false,
+            tries: 0,
             partner: None,
             room: 0,
             most: 0,
@@ -629,6 +589,9 @@ impl Node {
 
     fn link_up(&mut self, now: Clock, link: LinkId) {
         let Some(l) = self.links.get_mut(&link) else { return };
+        if matches!(l.role, Role::Test(_)) {
+            return self.tested(now, link, true);
+        }
         l.up = true;
         l.since = now.ms;
         if let Role::Trunk(n) = l.role {
@@ -659,6 +622,7 @@ impl Node {
         }
         match &l.role {
             Role::Relay(_) => return self.relay_down(now, link, &l),
+            Role::Test(_) => return self.test_down(now, link, &l, reason),
             Role::Session(s) if s.convers => return self.convers_gone(now, link),
             _ => {}
         }
@@ -668,11 +632,17 @@ impl Node {
         // the caller has gone: the other station gets what has come for it so far
         if !matches!(l.role, Role::Far) {
             let up = p.up;
+            self.caller_gone(now, id);
             return self.end(id, up);
         }
         let failed = (reason == Reason::LinkFailure).then_some(l.hop);
         match &p.role {
-            Role::Session(_) => self.back(id, &l, reason),
+            Role::Session(_) => {
+                if failed.is_some() && !l.up {
+                    self.station_away(now, l.peer);
+                }
+                self.back(id, &l, reason);
+            }
             _ if !p.up && self.config.station(l.peer).is_some() => {
                 self.take_place(now, id, l.peer);
             }
@@ -747,6 +717,10 @@ impl Node {
         let Some(l) = self.links.get_mut(&link) else { return };
         if let Role::Trunk(n) = l.role {
             return self.trunk_data(now, n, pid, &data);
+        }
+        // (a greeting, as the station has been connected)
+        if matches!(l.role, Role::Test(_)) {
+            return;
         }
         if matches!(l.role, Role::Relay(_)) {
             if pid == PID_TEXT {

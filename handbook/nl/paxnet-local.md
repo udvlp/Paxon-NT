@@ -23,8 +23,8 @@ Een mailbox kan ook een SSID uit het bereik van PaxNet krijgen:
 ```
 
 - Connects naar DB0XYZ-8 gaan uit het hele netwerk naar de mailbox, aan de prompt is `C -8` genoeg.
-- Antwoordt ze 20 seconden lang niet of weigert ze, dan neemt PaxNet de aanroeper over aan de prompt. Drie minuten lang gaan verdere
-  aanroepers daar rechtstreeks heen, tenzij de mailbox weer te horen is.
+- Laat ze vier SABM’s onbeantwoord, zwijgt ze 20 seconden lang of weigert ze, dan neemt PaxNet de aanroeper over aan de prompt. Via AXUDP duurt
+  dat ongeveer 4 seconden. Drie minuten lang gaan verdere aanroepers daar rechtstreeks heen, tenzij de mailbox weer te horen is.
 - De buren krijgen geen extra doel, omdat de SSID al bij de node hoort.
 - Minstens één SSID moet PaxNet zelf houden.
 
@@ -41,6 +41,17 @@ in geen van deze gevallen een looptijd.
 
 Een station met `#`, bijvoorbeeld een serviceterminal, blijft bereikbaar voor iedereen die de roepnaam kent. Aan de buren wordt het gemeld;
 met `1 DB0ABC-9 LOCAL )` ook dat niet.
+:::
+
+::: since 4.0.4063
+Met `@` test PaxNet voortdurend of het station er is: `1 DB0MBX-8 @`. Het stuurt het station elke drie minuten een SABM, na een mislukking elke
+minuut. Als antwoord volstaat UA of DM; na UA verbreekt PaxNet meteen met DISC. `LINKS` toont de gemeten looptijd in 1/10 s, bijvoorbeeld
+`3/-`; dat zijn ook de kosten van het doel.
+
+- Antwoordt het station niet, dan wacht geen aanroeper meer: onder een SSID van de node krijgt hij meteen de prompt, onder een eigen roepnaam
+  van het station een weigering. De buren horen dat het doel ontbreekt.
+- Zodra PaxNet het station weer hoort, herhaalt het de test.
+- De mailbox mag de roepnaam van de node blokkeren, zolang ze de connect met DM weigert.
 :::
 
 ## Traject naar de mailbox {#link}

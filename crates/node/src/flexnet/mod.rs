@@ -73,6 +73,8 @@ pub enum LinkOption {
     Secret,
     /// `#`: passed on, but the users of this node do not see it (a Local only).
     Unseen,
+    /// `@`: the link is tested, by a connect that ends once it is answered (a Local only).
+    Tested,
     /// `+`: every way over it costs more.
     Dearer,
     /// `=`: it is told nothing, and what it reaches is not passed on.
@@ -91,7 +93,8 @@ impl LinkOption {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum PeerKind {
     FlexNet,
-    /// A station without the protocol (a mailbox): a destination of fixed cost.
+    /// A station without the protocol (a mailbox): a destination of the cost the node gives it,
+    /// 0 while it is not there.
     Local {
         cost: u32,
     },
@@ -196,6 +199,7 @@ struct Peer {
 impl Peer {
     fn state(&self) -> PeerState {
         match (self.kind, self.state) {
+            (PeerKind::Local { cost: 0 }, _) => PeerState::Down,
             (PeerKind::Local { .. }, _) | (_, State::Up { .. }) => PeerState::Up,
             (_, State::Waiting { .. }) => PeerState::Waiting,
             (_, State::Connecting) => PeerState::Connecting,
@@ -296,14 +300,9 @@ impl FlexNet {
                 p.state = State::Down { open: Some(now) };
             }
             (p.kind, p.high, p.option) = (c.kind, c.high.min(15), c.option);
-            if let PeerKind::Local { cost } = c.kind {
+            if !p.is_node() {
                 p.state = State::Down { open: None };
-                let high = p.high.max(n.call.ssid());
-                match self.is_own(n.call, n.call.ssid()) {
-                    // no destination of its own: what is told is the node with all its SSIDs
-                    true => self.forget(now, n, true),
-                    false => self.set_direct(now, n, cost.clamp(1, MAX_LOCAL), high),
-                }
+                self.local(now, n);
             }
         }
         if !on {
@@ -318,6 +317,31 @@ impl FlexNet {
         // the options may be others
         self.refresh_all(now);
         self.run(now);
+    }
+
+    /// What a Local costs now, 0: it is not there.
+    pub fn set_local(&mut self, now: u64, n: Neighbour, cost: u32) {
+        let kind = PeerKind::Local { cost };
+        let Some(p) = self.peers.get_mut(&n).filter(|p| !p.is_node() && p.kind != kind) else {
+            return;
+        };
+        p.kind = kind;
+        self.local(now, n);
+        self.run(now);
+    }
+
+    /// Makes a destination of a Local that is there.
+    fn local(&mut self, now: u64, n: Neighbour) {
+        let Some(p) = self.peers.get(&n) else { return };
+        let PeerKind::Local { cost } = p.kind else { return };
+        // (under a call of the node no destination of its own: what is told is the node with all
+        // its SSIDs)
+        if cost == 0 || self.is_own(n.call, n.call.ssid()) {
+            self.forget(now, n, true);
+        } else {
+            let high = p.high.max(n.call.ssid());
+            self.set_direct(now, n, cost.min(MAX_LOCAL), high);
+        }
     }
 
     fn new_horizon(&mut self, now: u64) {
@@ -545,7 +569,7 @@ impl FlexNet {
         self.peers.iter().map(|(&n, p)| {
             let told = |s: &Slot| matches!(s, Slot::Learned { .. });
             let local = match p.kind {
-                PeerKind::Local { cost } => Some(cost.clamp(1, MAX_LOCAL)),
+                PeerKind::Local { cost } => Some(cost.min(MAX_LOCAL)).filter(|c| *c > 0),
                 PeerKind::FlexNet => None,
             };
             PeerInfo {

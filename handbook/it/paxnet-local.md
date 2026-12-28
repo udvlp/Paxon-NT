@@ -23,8 +23,8 @@ Una BBS può anche ricevere un SSID dell’intervallo di PaxNet:
 ```
 
 - I connect a DB0XYZ-8 vanno alla BBS da tutta la rete, al prompt basta `C -8`.
-- Se non risponde per 20 secondi o rifiuta, PaxNet accoglie il chiamante al prompt. Per tre minuti gli altri chiamanti vanno direttamente lì,
-  a meno che la BBS non si senta di nuovo.
+- Se lascia quattro SABM senza risposta, tace per 20 secondi o rifiuta, PaxNet accoglie il chiamante al prompt. Via AXUDP bastano circa
+  4 secondi. Per tre minuti gli altri chiamanti vanno direttamente lì, a meno che la BBS non si senta di nuovo.
 - I vicini non ricevono una destinazione aggiuntiva, perché l’SSID appartiene già al nodo.
 - Almeno un SSID deve restare a PaxNet stesso.
 
@@ -41,6 +41,17 @@ PaxNet misura la latenza.
 
 Una stazione con `#`, per esempio un terminale di servizio, resta raggiungibile da chiunque ne conosca il nominativo. Ai vicini viene
 annunciata; con `1 DB0ABC-9 LOCAL )` nemmeno questo.
+:::
+
+::: since 4.0.4063
+Con `@` PaxNet controlla di continuo se la stazione c’è: `1 DB0MBX-8 @`. Le invia un SABM ogni tre minuti, dopo un fallimento ogni minuto.
+Come risposta basta UA o DM; dopo UA PaxNet si disconnette subito con DISC. `LINKS` mostra la latenza misurata in 1/10 s, per esempio `3/-`,
+che è anche il costo della destinazione.
+
+- Se la stazione non risponde, nessun chiamante aspetta più: con un SSID del nodo riceve subito il prompt, con un nominativo proprio della
+  stazione un rifiuto. I vicini vengono a sapere che la destinazione manca.
+- Appena PaxNet sente di nuovo la stazione, ripete il controllo.
+- La BBS può bloccare il nominativo del nodo, purché rifiuti il connect con DM.
 :::
 
 ## Collegamento con la BBS {#link}

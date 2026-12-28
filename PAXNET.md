@@ -268,7 +268,9 @@ A neighbour in `links` is `FLEXNET` (also without a kind), `NETROM` (the number 
 `INP3`, or `LOCAL`, a station without a network of its own, such as a mailbox (the number is its
 highest SSID). Instead of `LOCAL` FlexNet's signs at the end do as well: `"1 DB0MBX-8 $"`, or
 `"1 DB0ABC-9 #"` for a station that only the sysop sees at the prompt (who knows its call still gets
-there, and the neighbours are told of it). For a FlexNet neighbour a sign at the end limits what is
+there, and the neighbours are told of it). With `"1 DB0MBX-8 @"` PaxNet tests every three minutes
+whether the station is there, with a SABM that UA or DM answers: callers need not wait for one that
+is away, and `LINKS` shows the time it takes. For a FlexNet neighbour a sign at the end limits what is
 told:
 
 | Sign | Meaning |

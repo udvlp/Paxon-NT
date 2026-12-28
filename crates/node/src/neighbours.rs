@@ -17,7 +17,7 @@ pub(crate) const PID_FLEXNET: u8 = 0xCE;
 pub(crate) const PID_NETROM: u8 = 0xCF;
 
 /// The cost of a Local neighbour, in 100 ms.
-const LOCAL_COST: u32 = 20;
+pub(crate) const LOCAL_COST: u32 = 20;
 /// The quality of a port for the neighbours NODES broadcasts tell of.
 const QUALITY: u8 = 192;
 /// Times the protocols and the links may have something for each other in one call.
@@ -52,7 +52,7 @@ impl Node {
             let Some(n) = place(l).filter(|_| shown) else { continue };
             let kind = match l.kind {
                 LinkKind::FlexNet => PeerKind::FlexNet,
-                LinkKind::Local => PeerKind::Local { cost: LOCAL_COST },
+                LinkKind::Local => PeerKind::Local { cost: self.local_cost(n) },
                 LinkKind::NetRom | LinkKind::Inp3 => {
                     let inp3 = l.kind == LinkKind::Inp3;
                     partners.insert(n, netrom::PeerConfig { quality: l.number, inp3 });

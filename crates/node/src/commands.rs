@@ -375,11 +375,10 @@ impl Node {
                 PeerKind::Local { .. } => "Local",
             };
             let range = format!("{}-{}", n.call.ssid(), p.high);
-            let rtt = format!("{}/{}", time(p.own), time(p.other));
+            let (state, own) = self.seen(&p);
+            let rtt = format!("{}/{}", time(own), time(p.other));
             let mark = if p.found { "a" } else { p.option.sign() };
-            let away = self.is_away(n.call);
-            let state = if away { "down".into() } else { format!("{:?}", p.state) };
-            let state = state.to_ascii_lowercase();
+            let state = format!("{state:?}").to_ascii_lowercase();
             let line = format!(
                 "{:>4} {:<9}{mark:<1} {range:<6} {net:<8} {:>4} {:>5}  {rtt:<7} {state}\r",
                 self.port_label(n.port),
