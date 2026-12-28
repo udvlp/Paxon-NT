@@ -647,6 +647,31 @@ fn what_visitors_set_in_the_convers() {
     assert!(!file.exists() && dir.path().join("paxon-convers.toml.bad").exists());
 }
 
+/// The stations that take no SABME stay in their file.
+#[test]
+fn the_stations_without_sabme() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("paxon-ax25.toml");
+    let new = || {
+        let c = config::Config::default();
+        let folders = Folders::new(&c.files, Some(dir.path()));
+        let shared = Shared::new(StationDatabase::new(), ExtSettings::new(&c, folders));
+        AppExtensions::new(Arc::new(shared.with_old_stations(Some(file.clone()))))
+    };
+    let ext = new();
+    assert_eq!(ext.kept_old_stations(), []);
+    let station = |path: &str| paxcore::OldStation {
+        port: "COM3: KISS".into(),
+        path: path.into(),
+        since: 1_798_117_500,
+    };
+    ext.keep_old_stations(vec![station("DB0TST")]);
+    let list = vec![station("DB0TST"), station("DB0ABC-5 DB0DIG")];
+    ext.keep_old_stations(list.clone());
+    ext.save(true).unwrap();
+    assert_eq!(new().kept_old_stations(), list);
+}
+
 /// The state of the node goes through its file once; without a file there is none.
 #[test]
 fn the_state_of_the_node() {

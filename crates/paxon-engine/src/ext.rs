@@ -21,8 +21,8 @@ use crate::remote::RemoteSession;
 use crate::state::{Change, ExtSettings, Shared, station_text};
 use crate::transfers::TransferProtocol;
 
-mod convers;
 mod database;
+mod kept;
 mod passwords;
 mod words;
 
@@ -53,7 +53,8 @@ pub struct AppExtensions {
     /// The thread that checks them, one for all connections.
     pgp_worker: Arc<crate::pgpcheck::Worker>,
     saver: Mutex<Saver>,
-    convers: Mutex<convers::File>,
+    convers: Mutex<kept::File>,
+    old_stations: Mutex<kept::File>,
     /// The files of beacons that could not be read last: told once.
     beacons_missing: Mutex<BTreeSet<String>>,
 }
@@ -66,6 +67,7 @@ impl AppExtensions {
             pgp_worker: Arc::default(),
             saver: Mutex::new(Saver::default()),
             convers: Mutex::default(),
+            old_stations: Mutex::default(),
             beacons_missing: Mutex::default(),
         }
     }
@@ -81,7 +83,9 @@ impl Extensions for AppExtensions {
         let mut saver = self.saver.lock().unwrap_or_else(|e| e.into_inner());
         if end {
             saver.finish();
-            self.convers.lock().unwrap_or_else(|e| e.into_inner()).finish();
+            for file in [&self.convers, &self.old_stations] {
+                file.lock().unwrap_or_else(|e| e.into_inner()).finish();
+            }
         }
         let earlier = saver.take_error();
         let snapshot = self.shared.with_db(|db| {
@@ -192,7 +196,8 @@ impl Extensions for AppExtensions {
     fn keep_convers(&self, profiles: Vec<paxcore::ConversProfile>, end: bool) {
         let Some(path) = self.shared.convers() else { return };
         let mut file = self.convers.lock().unwrap_or_else(|e| e.into_inner());
-        file.write(path, profiles);
+        let contents = kept::Convers { stations: profiles };
+        file.write(path, contents, "what visitors have set in the convers");
         if end {
             file.finish();
         }
@@ -202,7 +207,18 @@ impl Extensions for AppExtensions {
         let Some(path) = self.shared.convers() else { return Vec::new() };
         // (a node before this one may have written it just now)
         self.convers.lock().unwrap_or_else(|e| e.into_inner()).finish();
-        convers::read(path)
+        kept::read::<kept::Convers>(path).stations
+    }
+
+    fn keep_old_stations(&self, stations: Vec<paxcore::OldStation>) {
+        let Some(path) = self.shared.old_stations() else { return };
+        let mut file = self.old_stations.lock().unwrap_or_else(|e| e.into_inner());
+        file.write(path, kept::OldStations { stations }, "which stations take no SABME");
+    }
+
+    fn kept_old_stations(&self) -> Vec<paxcore::OldStation> {
+        let Some(path) = self.shared.old_stations() else { return Vec::new() };
+        kept::read::<kept::OldStations>(path).stations
     }
 
     fn heard_list(&self, list: paxcore::HeardList) {

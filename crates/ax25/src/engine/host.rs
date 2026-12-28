@@ -29,6 +29,7 @@ impl Engine {
                 on_air_low: 0,
                 waiting: false,
                 waited: 0,
+                old_stations: Vec::new(),
                 own_air: 0,
                 released: false,
                 held: Vec::new(),
@@ -76,6 +77,17 @@ impl Engine {
 
     pub fn guest_calls(&self) -> &[Callsign] {
         &self.core.guests
+    }
+
+    /// The paths to stations ("DB0ABC-5 DB0DIG") that take no SABME, as
+    /// [`EventKind::TakesSabme`] has told before: own connects to them send SABM at once, also
+    /// with `@V 2`.
+    pub fn set_old_stations(&mut self, paths: Vec<String>) {
+        self.core.old_stations = paths;
+    }
+
+    pub fn old_stations(&self) -> &[String] {
+        &self.core.old_stations
     }
 
     /// Monitor events for every received and sent frame.
@@ -153,7 +165,8 @@ impl Engine {
         // (the next node takes the node's link through it, and FlexNet drops a SABME to another
         // station: SABM at once)
         let through = l.node && l.via.iter().any(|d| !d.repeated);
-        if c.params.ax25_version() == Version::Connect && !through {
+        let old = || c.old_stations.contains(&l.path());
+        if c.params.ax25_version() == Version::Connect && !through && !old() {
             c.set_modulo(&mut l, true);
         }
         c.set_isrtt(&mut l);

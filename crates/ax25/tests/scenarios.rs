@@ -99,7 +99,7 @@ impl Side {
                 EventKind::FrameReject { remote: false, .. } => self.rejects_to += 1,
                 EventKind::ConnectRequest => self.requests += 1,
                 EventKind::Data(d) => self.received.extend_from_slice(&d),
-                EventKind::Monitor { .. } => {}
+                EventKind::Monitor { .. } | EventKind::TakesSabme(_) => {}
                 EventKind::NodeIncoming { .. }
                 | EventKind::NodeData { .. }
                 | EventKind::NodeDigipeat(_) => panic!("no node here"),
@@ -2785,6 +2785,107 @@ fn t1_rests_while_the_device_waits_for_the_channel() {
     assert!(e.take_outbox().is_empty());
     e.advance(1);
     assert_eq!(e.take_outbox().len(), 1, "20 s at most");
+}
+
+/// What `e` has learnt of SABME since the last call ([`EventKind::TakesSabme`]).
+fn learnt(e: &mut Engine) -> Vec<bool> {
+    let events = e.take_events().into_iter();
+    events
+        .filter_map(|e| match e.kind {
+            EventKind::TakesSabme(takes) => {
+                assert_eq!(e.path, CALL_B);
+                Some(takes)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn kinds(e: &mut Engine) -> Vec<FrameKind> {
+    e.take_outbox().iter().map(|f| Frame::decode(f).unwrap().kind()).collect()
+}
+
+/// A frame of B without a sequence number, for a connect of A.
+fn b_answers(e: &mut Engine, ctl: u8) {
+    let from_b = Frame {
+        src: Callsign::parse(CALL_B).unwrap(),
+        dest: Callsign::parse(CALL_A).unwrap(),
+        ..frame_a_to_b(ctl, matches!(ctl, DISC | SABM | SABME))
+    };
+    e.input(&from_b.encode());
+    e.process();
+}
+
+const UA: u8 = 0x73;
+const DM: u8 = 0x1F;
+const DISC: u8 = 0x53;
+const SABM: u8 = 0x3F;
+const SABME: u8 = 0x7F;
+
+/// What a connect with SABME tells of the other station, and that a station known to take none
+/// gets a SABM at once.
+#[test]
+fn a_connect_tells_whether_the_station_takes_sabme() {
+    let connect = || {
+        let mut e = new_engine(CALL_A, connect_params());
+        e.connect(CALL_A, CALL_B).unwrap();
+        assert_eq!(kinds(&mut e), [FrameKind::SABME]);
+        e
+    };
+    let mut e = connect();
+    b_answers(&mut e, UA);
+    assert_eq!(learnt(&mut e), [true]);
+
+    // refused, then the SABM answered; its DM as well says no
+    let mut e = connect();
+    b_answers(&mut e, DM);
+    assert_eq!(learnt(&mut e), [], "not before the SABM has an answer");
+    b_answers(&mut e, UA);
+    assert_eq!(learnt(&mut e), [false]);
+
+    // the station is not there, or is busy
+    let mut e = connect();
+    b_answers(&mut e, DM);
+    b_answers(&mut e, DM);
+    assert_eq!(learnt(&mut e), []);
+    let mut e = connect();
+    e.advance(3_600_000);
+    assert_eq!(learnt(&mut e), []);
+
+    // two SABME without an answer
+    let mut e = connect();
+    while !kinds(&mut e).contains(&FrameKind::SABM) {
+        e.advance(e.next_timeout().unwrap());
+        assert_eq!(learnt(&mut e), []);
+    }
+    b_answers(&mut e, UA);
+    assert_eq!(learnt(&mut e), [false]);
+
+    // (X)NET connects itself: that tells nothing
+    let mut e = connect();
+    b_answers(&mut e, DISC);
+    b_answers(&mut e, UA);
+    assert_eq!(learnt(&mut e), []);
+
+    // it sends a SABME itself: at the same time, or to connect
+    let mut e = connect();
+    b_answers(&mut e, SABME);
+    assert_eq!(learnt(&mut e), [true]);
+    let mut e = new_engine(CALL_A, test_params());
+    b_answers(&mut e, SABME);
+    assert_eq!(learnt(&mut e), [true]);
+
+    let mut e = new_engine(CALL_A, connect_params());
+    e.set_old_stations(vec![CALL_B.into()]);
+    e.connect(CALL_A, CALL_B).unwrap();
+    assert_eq!(kinds(&mut e), [FrameKind::SABM]);
+    b_answers(&mut e, UA);
+    assert_eq!(learnt(&mut e), [], "nothing new");
+    // over a digipeater it is another way
+    let mut e = new_engine(CALL_A, connect_params());
+    e.set_old_stations(vec![CALL_B.into()]);
+    e.connect(CALL_A, &format!("{CALL_B} DB0DIG")).unwrap();
+    assert_eq!(kinds(&mut e), [FrameKind::SABME]);
 }
 
 /// Both stations connect at the same time, each with the version it is set to: one link, with

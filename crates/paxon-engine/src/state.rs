@@ -230,6 +230,8 @@ pub struct Shared {
     node_state: Option<PathBuf>,
     /// The file with what visitors have set in the convers of the node; None: it is not kept.
     convers: Option<PathBuf>,
+    /// The file with the stations that take no SABME; None: it is not kept.
+    old_stations: Option<PathBuf>,
 }
 
 impl Shared {
@@ -246,6 +248,7 @@ impl Shared {
             beacons: Vec::new(),
             node_state: None,
             convers: None,
+            old_stations: None,
         }
     }
 
@@ -317,6 +320,15 @@ impl Shared {
 
     pub fn convers(&self) -> Option<&Path> {
         self.convers.as_deref()
+    }
+
+    /// The stations that take no SABME are kept in this file.
+    pub fn with_old_stations(self, file: Option<PathBuf>) -> Shared {
+        Shared { old_stations: file, ..self }
+    }
+
+    pub fn old_stations(&self) -> Option<&Path> {
+        self.old_stations.as_deref()
     }
 
     /// How long the core has run (`//uptime`).

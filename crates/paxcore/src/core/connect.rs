@@ -404,6 +404,7 @@ impl Core {
                     self.with_conn(ci, |c, cx| c.receive(&data, cx));
                 }
             }
+            LayerEvent::TakesSabme { path, takes } => self.takes_sabme(port, &path, takes),
             // the node's ([`Core::node_event`])
             LayerEvent::NodeIncoming { .. } | LayerEvent::NodeDigipeat(_) => {}
             LayerEvent::Incoming { link, my_call, path, connect_text, reset } => {

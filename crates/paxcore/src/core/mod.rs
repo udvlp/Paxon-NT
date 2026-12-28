@@ -34,6 +34,7 @@ mod node_lines;
 mod node_remote;
 mod node_state;
 mod node_tcp;
+mod old_stations;
 mod persist;
 mod ports;
 mod program_links;
@@ -44,6 +45,7 @@ mod transmitter;
 
 pub use node::NODE_RADIO_ID;
 pub use node_lines::{NodeLine, beacon_of_line, node_lines};
+pub use old_stations::OldStation;
 pub use programs::connects_to;
 pub use thread::{CoreHandle, CoreLink, Events, LinkState, Waker};
 
@@ -395,6 +397,8 @@ pub(crate) struct Core {
     lending: lend::Lending,
     /// The transceivers that are tuned.
     radios: radio::Radios,
+    /// The stations that take no SABME.
+    old_stations: old_stations::OldStations,
 }
 
 impl Core {
@@ -418,6 +422,7 @@ impl Core {
         let heard = HeardList::new(now);
         ext.heard_list(heard.clone());
         let beacons = beacon::Beacons::new(ext.kept_beacons(), now.at);
+        let old_stations = old_stations::OldStations::new(ext.kept_old_stations());
         Core {
             settings,
             ext,
@@ -456,6 +461,7 @@ impl Core {
             programs: programs::Programs::default(),
             lending: lend::Lending::default(),
             radios: radio::Radios::default(),
+            old_stations,
         }
     }
 
@@ -548,6 +554,7 @@ impl Core {
             self.run_programs();
             self.run_beacons();
             self.run_lending();
+            self.run_old_stations();
             self.run_ports();
             self.run_radios();
             self.tell_borrowers();

@@ -55,8 +55,8 @@ pub use api::{
 pub use beacon_text::{beacon_files, literal as literal_beacon};
 pub use connection::{own_sid, parse_password_prompt};
 pub use core::{
-    CoreHandle, CoreLink, Events, LinkState, NODE_RADIO_ID, NodeLine, Waker, beacon_of_line,
-    connects_to, node_lines,
+    CoreHandle, CoreLink, Events, LinkState, NODE_RADIO_ID, NodeLine, OldStation, Waker,
+    beacon_of_line, connects_to, node_lines,
 };
 pub use device::{BuiltDevice, DeviceFactory, DeviceKind, NoDevices, TestDevices};
 /// The link device interface of the devices crate, for [`BuiltDevice::Link`].

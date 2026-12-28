@@ -66,6 +66,11 @@ pub fn convers_path(settings: &Path) -> PathBuf {
     sibling(settings, "convers.toml")
 }
 
+/// The file with the stations that take no SABME, for the settings file `settings`.
+pub fn old_stations_path(settings: &Path) -> PathBuf {
+    sibling(settings, "ax25.toml")
+}
+
 /// The file with the stations of the user access over AXUDP on the UDP port `port`, for the
 /// settings file `settings`.
 pub fn axudp_users_path(settings: &Path, port: u16) -> PathBuf {

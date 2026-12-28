@@ -104,6 +104,7 @@ Settings and data are in one folder:
 | `paxon-cores.toml` | other computers this Paxon works on, with their keys |
 | `paxon-clients.toml`, `paxon-relay.key` | keys of the computers allowed, key for the relay |
 | `paxon-paxnet.state` | connections of PaxNet between the end and the next start |
+| `paxon-ax25.toml` | stations that do not know `SABME`; for 30 days Paxon connects to them with `SABM` at once |
 | `paxon-convers.toml` | what visitors have set in the [convers](page:convers): `/personal`, width, character set |
 | `paxon-axudp-10093.state` | stations of the [AXUDP user access](page:axudp-users) with their addresses; instead of 10093 its UDP port |
 | `Database` | station database |

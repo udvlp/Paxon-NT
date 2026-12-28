@@ -137,6 +137,14 @@ pub trait Extensions: Send + Sync {
         Vec::new()
     }
 
+    /// The stations that take no SABME have changed: the list is to be written.
+    fn keep_old_stations(&self, _stations: Vec<crate::OldStation>) {}
+
+    /// What [`Self::keep_old_stations`] has kept last.
+    fn kept_old_stations(&self) -> Vec<crate::OldStation> {
+        Vec::new()
+    }
+
     /// Incoming connects of `call` (station database); None: [`crate::Settings::incoming`].
     fn incoming(&self, _call: &str) -> Option<IncomingConnect> {
         None

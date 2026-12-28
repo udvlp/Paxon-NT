@@ -123,6 +123,7 @@ impl Core {
                 if let Some(f) = p.frame() {
                     f.opened(transport, now);
                 }
+                self.tell_old_stations(pi);
                 // not there yet and tried again (a USB adapter the system has not found): it is
                 // not ready, and the links wait for it
                 let lost = o.early.iter().any(|i| matches!(i, Input::PortLost { .. }));

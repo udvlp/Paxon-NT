@@ -124,6 +124,10 @@ pub enum EventKind {
     /// A frame the node is to repeat, on whatever port it chooses: as received, but marked as
     /// repeated by the node ([`Engine::send_frame`]).
     NodeDigipeat(Vec<u8>),
+    /// Whether the other station takes a SABME (AX.25 2.2), as a link being set up has shown: it
+    /// has answered ours or sent its own; or it has answered only the SABM that followed. A
+    /// station that does not answer at all tells nothing ([`Engine::set_old_stations`]).
+    TakesSabme(bool),
     /// A received or sent frame (only with [`Engine::set_monitoring`]).
     Monitor {
         frame: Frame,
@@ -301,6 +305,8 @@ struct Core {
     waiting: bool,
     /// How long the timers have rested for that in one go (ms).
     waited: u32,
+    /// The paths to stations that take no SABME ([`Engine::set_old_stations`]).
+    old_stations: Vec<String>,
 }
 
 /// A frame held while the port is held.
@@ -338,7 +344,8 @@ enum Held {
 ///   an error sets the link up again with SABME instead of an FRMR. Own connects with
 ///   `@V 2` send SABME and fall back to SABM after an FRMR, a DM, a DISC or two SABME without
 ///   answer (links of the node through another node send SABM at once, FlexNet drops a SABME
-///   to another station). When a SABM and a SABME cross, the link
+///   to another station; so do those to stations known to take none,
+///   [`set_old_stations`](Engine::set_old_stations)). When a SABM and a SABME cross, the link
 ///   gets modulo 8 on both sides: the station with the SABM leaves the SABME without answer;
 ///   after the UA of a SABME the XID with the own parameters follows. A modulo 8 link behaves
 ///   as with 2.0. Not done: SREJ sent (the XID asks for REJ; the frame collector keeps what
@@ -1306,6 +1313,7 @@ impl Core {
                 // ignores SABME answers.
                 if l.ext && l.state == State::LinkSetup && l.tries >= 2 && !l.resetting {
                     self.set_modulo(l, false);
+                    l.no_sabme = true;
                 } else {
                     // a station may ignore a SABM with an information field
                     l.short.plain = l.tries >= 2 && l.tries.is_multiple_of(2);

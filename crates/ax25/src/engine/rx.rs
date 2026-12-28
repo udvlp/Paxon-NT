@@ -199,6 +199,7 @@ impl Core {
                 // our SABME: a station before AX.25 2.2, SABM follows (awaiting v2.2 connection)
                 if st == State::LinkSetup && l.ext && !l.resetting {
                     self.fall_back(l);
+                    l.no_sabme = true;
                     return;
                 }
                 // our SABM with a number: a station that takes none
@@ -436,6 +437,9 @@ impl Core {
                             l.handle = self.next_handle;
                             self.next_handle += 1;
                             l.phase = Phase::Incoming { poll: self.rx.pf };
+                            if ext {
+                                self.new_event(EventKind::TakesSabme(true), Some(l));
+                            }
                             let kind = if l.node {
                                 EventKind::NodeIncoming {
                                     my: l.my,
@@ -460,6 +464,9 @@ impl Core {
                             self.send_reply_u(Some(l), Unnumbered::Dm);
                             l.state = State::Disconnected;
                             return;
+                        }
+                        if ext {
+                            self.new_event(EventKind::TakesSabme(true), Some(l));
                         }
                         // Our SABM and its SABME cross: it goes on with modulo 8 and answers
                         // once it has our SABM. A UA would tell it to take modulo 128.
@@ -498,7 +505,8 @@ impl Core {
                     self.send_reply_u(Some(l), Unnumbered::Dm);
                     return;
                 }
-                // (X)NET refuses our SABME so while it connects itself: SABM follows, as after a DM
+                // (X)NET refuses our SABME so while it connects itself: SABM follows, as after a
+                // DM (it takes a SABME all the same, so `no_sabme` stays as it is)
                 if st == State::LinkSetup && l.ext && !l.resetting {
                     self.send_reply_u(Some(l), Unnumbered::Dm);
                     self.fall_back(l);
@@ -518,6 +526,9 @@ impl Core {
                 if st < State::RejSent {
                     if st == State::LinkSetup {
                         let initial = !l.resetting;
+                        if initial && (l.ext || l.no_sabme) {
+                            self.new_event(EventKind::TakesSabme(l.ext), Some(l));
+                        }
                         self.ua_number(l);
                         self.link_up(l);
                         // the station that connects with SABME offers its parameters (AX.25
@@ -551,6 +562,7 @@ impl Core {
                 // only the frame it does not know: SABM follows, whose DM ends the connect.
                 if st == State::LinkSetup && l.ext && !l.resetting {
                     self.fall_back(l);
+                    l.no_sabme = true;
                     return;
                 }
                 if st != State::Disconnected {

@@ -122,6 +122,7 @@ impl FrameLayer {
         let node = self.engine.node_calls().to_vec();
         let master = self.engine.is_dama_master();
         let compression = self.engine.compression().map(<[_]>::to_vec);
+        let old_stations = self.engine.old_stations().to_vec();
         let (node_only, lent, loan_dama) = (self.node_only, self.lent.take(), self.loan_dama);
         *self = FrameLayer::new(params, settings);
         self.set_node_only(node_only, settings);
@@ -132,6 +133,7 @@ impl FrameLayer {
         if let Some(c) = compression {
             self.engine.set_compression(&c);
         }
+        self.engine.set_old_stations(old_stations);
         self.transport = transport;
         if dama && let Some(t) = &mut self.transport {
             t.set_dama(false);
@@ -235,6 +237,7 @@ impl FrameLayer {
                     LayerEvent::NodeIncoming { link, my, peer, via }
                 }
                 EventKind::NodeDigipeat(frame) => LayerEvent::NodeDigipeat(frame),
+                EventKind::TakesSabme(takes) => LayerEvent::TakesSabme { path: e.path, takes },
                 EventKind::Incoming => LayerEvent::Incoming {
                     link,
                     my_call: e.my_call,

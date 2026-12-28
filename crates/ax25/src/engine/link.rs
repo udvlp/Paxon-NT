@@ -145,6 +145,8 @@ pub(super) struct Link {
     pub(super) ext: bool,
     /// An own reset of a 2.2 link (instead of an FRMR) waits for its UA: no CONNECTED then.
     pub(super) resetting: bool,
+    /// Our SABME has been refused or not answered, a SABM has followed.
+    pub(super) no_sabme: bool,
     /// Our XID command waits for its answer.
     pub(super) xid_sent: bool,
     /// The other station's window (k) and I field length (N1) from XID.
@@ -231,6 +233,7 @@ impl Link {
             took: vec![0; 8],
             ext: false,
             resetting: false,
+            no_sabme: false,
             xid_sent: false,
             peer_k: 127,
             peer_n1: MAX_INFO,

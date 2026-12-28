@@ -151,6 +151,11 @@ pub(crate) enum LayerEvent {
         link: LinkHandle,
         text: String,
     },
+    /// Whether the station takes a SABME, as a connect has shown (frame ports).
+    TakesSabme {
+        path: String,
+        takes: bool,
+    },
     Monitor(Monitored),
     /// Local text of the device for the monitor.
     Local {
