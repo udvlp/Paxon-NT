@@ -2043,7 +2043,7 @@ mod tests {
         say("/li + db0abc-7 db0dig\n");
         assert_eq!(now(&line).convers, ["DB0ABC-7 DB0DIG", "convers.example.org:3600"]);
         let shown = say("/li\n");
-        assert!(shown.contains("  DB0ABC-7 DB0DIG: "), "{shown}");
+        assert!(shown.contains("\n     DB0ABC-7 DB0DIG "), "{shown}");
         for (line, error) in [
             ("/li + 9:db0abc\n", "no such port"),
             ("/li + db0nod\n", "the node itself"),

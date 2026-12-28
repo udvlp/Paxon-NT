@@ -82,7 +82,7 @@ fn a_partner_far_away() {
     net.run(3 * 3_600_000);
     assert_eq!(servers(&net), [1, 0, 0, 1]);
     talk(&mut net, a, b);
-    assert!(net.nodes[0].convers_text().contains("  DB0DDD: up, db0ddd pxpp1, "));
+    assert!(net.nodes[0].convers_text().contains("\r     DB0DDD     up, db0ddd pxpp1, "));
 }
 
 /// The port before the partner, with a colon or with a blank as on the page of the neighbours.
@@ -91,6 +91,11 @@ fn a_partner_on_a_port() {
     let mut net = row_with([&["1 DB0BBB"], &["2:DB0AAA", "1 DB0CCC-5"], &["2 DB0BBB"], &[]]);
     net.run(30 * 60_000);
     assert_eq!(servers(&net), [1, 2, 1, 0]);
+    // (in the columns of LINKS)
+    let text = net.nodes[1].convers_text();
+    let lines: Vec<&str> = text.split('\r').collect();
+    assert!(lines[1].starts_with("   2 DB0AAA     up, db0aaa "), "{text}");
+    assert!(lines[2].starts_with("   1 DB0CCC-5   up, db0ccc "), "{text}");
 }
 
 /// The nodes in a ring: one link stays away, and takes over when another one fails.
@@ -139,7 +144,7 @@ fn a_node_with_one_call() {
     });
     net.run(3_600_000);
     assert_eq!(servers(&net), [1, 0, 1, 0]);
-    assert!(net.nodes[0].convers_text().contains("  DB0BBB: down\r"));
+    assert!(net.nodes[0].convers_text().contains("\r     DB0BBB     down\r"));
     assert_eq!(net.nodes[0].flexnet.destinations().count(), 3);
 }
 

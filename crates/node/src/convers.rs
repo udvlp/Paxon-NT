@@ -382,12 +382,12 @@ impl Node {
     }
 
     /// The links to other servers and the partners without one, for the sysop: name, state,
-    /// time.
+    /// time. The port and the name stand in the columns of LINKS, which this follows.
     pub(crate) fn convers_text(&self) -> String {
         let mut s = String::from("Convers links\r");
         let up = self.chat.convers.servers();
         let name = |link: u64| up.iter().find(|i| i.link == link).filter(|i| !i.host.is_empty());
-        let mut line = |label: &str, link: Option<LinkId>| {
+        let mut line = |port: Option<u32>, label: &str, link: Option<LinkId>| {
             let state = match link.map(|l| name(l.0)) {
                 None => "down".to_string(),
                 Some(None) => "connecting".to_string(),
@@ -396,7 +396,8 @@ impl Node {
                     format!("up, {} {}, {time} s, {} hosts", i.host, i.software, i.hosts)
                 }
             };
-            s.push_str(&format!("  {label}: {state}\r"));
+            let port = port.map(|p| p.to_string()).unwrap_or_default();
+            s.push_str(&format!("{port:>4} {label:<10} {state}\r"));
         };
         let incoming: Vec<(LinkId, Callsign)> = self
             .links
@@ -413,7 +414,12 @@ impl Node {
                 }
                 ConversLink::Internet(_) => None,
             };
-            line(&label, own.or_else(called));
+            let port = match l {
+                ConversLink::Station { port, .. } => *port,
+                ConversLink::Internet(_) => None,
+            };
+            let name = port.and_then(|p| label.strip_prefix(&format!("{p}:"))).unwrap_or(&label);
+            line(port, name, own.or_else(called));
         }
         s
     }
