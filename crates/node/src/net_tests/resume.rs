@@ -99,7 +99,7 @@ fn a_partner_whose_link_gets_lost() {
 }
 
 /// After an update the partners of the convers learn the new version: their links are set up
-/// anew at once, by whoever has called. The visitors stay.
+/// anew at once, by whoever has called. The visitors stay. Another build alone is no new version.
 #[test]
 fn a_new_version_in_the_convers() {
     let mut net = row(&ROW[..3], |i, c| {
@@ -113,19 +113,21 @@ fn a_new_version_in_the_convers() {
         let of = |n: usize| net.nodes[n].chat.convers.servers();
         [0, 2].map(|n| of(n).first().map(|s| s.software.clone()))
     };
-    assert_eq!(told(&net), [Some("pxpp1".to_string()), Some("pxpp1".to_string())]);
+    assert_eq!(told(&net), [Some("pax-4.0".to_string()), Some("pax-4.0".to_string())]);
     net.call(caller, "DB0BBB", "");
     net.line(caller, "conv 5", 5000);
     net.line(caller, "/pers Tom, Ulm", 5000);
-    // the same version: the links stay
-    net.restart(1, &[]);
-    net.run(1000);
-    assert!(told(&net).iter().all(Option::is_some));
-    net.restart_as(1, &[], "4.0.2");
+    // the same version, also in another build: the links stay
+    for version in ["4.0.1", "4.0.2"] {
+        net.restart_as(1, &[], version);
+        net.run(20_000);
+        assert!(told(&net).iter().all(Option::is_some), "{version}");
+    }
+    net.restart_as(1, &[], "4.1.3");
     net.run(10_000);
     assert_eq!(told(&net), [None, None]);
     net.run(80_000);
-    assert_eq!(told(&net), [Some("pxpp2".to_string()), Some("pxpp2".to_string())]);
+    assert_eq!(told(&net), [Some("pax-4.1".to_string()), Some("pax-4.1".to_string())]);
     let text = net.line(caller, "/who", 5000);
     assert!(text.contains("dl1aaa"), "{text}");
     // what the visitor has set is handed out while it is still there, also if the program before

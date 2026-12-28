@@ -20,7 +20,7 @@ fn talk(net: &mut Net, a: usize, b: usize) {
     net.call(a, "DB0AAA", "");
     net.call(b, "DB0DDD", "");
     let text = net.line(a, "conv 7", 10_000);
-    assert!(text.starts_with("*** starting convers at db0aaa, pxpp1\n"), "{text}");
+    assert!(text.starts_with("*** starting convers at db0aaa, pax-4.0\n"), "{text}");
     assert!(net.line(b, "convers 7", 20_000).contains("on channel 7 with 1 user."));
     net.stations[b].text.clear();
     net.line(a, "hello there", 20_000);
@@ -82,7 +82,7 @@ fn a_partner_far_away() {
     net.run(3 * 3_600_000);
     assert_eq!(servers(&net), [1, 0, 0, 1]);
     talk(&mut net, a, b);
-    assert!(net.nodes[0].convers_text().contains("\r     DB0DDD     up, db0ddd pxpp1, "));
+    assert!(net.nodes[0].convers_text().contains("\r     DB0DDD     up, db0ddd pax-4.0, "));
 }
 
 /// The port before the partner, with a colon or with a blank as on the page of the neighbours.
@@ -171,7 +171,7 @@ fn a_partner_over_tcp() {
     net.input(0, Input::Up { link });
     net.input(0, Input::Room { link, frames: WINDOW });
     net.run(5000);
-    assert!(net.stations[s].text.ends_with("HOST db0aaa pxpp1 Admpu\n"));
+    assert!(net.stations[s].text.ends_with("HOST db0aaa pax-4.0 Admpu\n"));
     let data = b"/\xFF\x80HOST internet PP-3.12 Admpu\n/\xFF\x80DEST other 5 x\n".to_vec();
     net.input(0, Input::Data { link, pid: PID_TEXT, data });
     net.run(5000);

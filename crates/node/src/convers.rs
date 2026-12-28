@@ -77,9 +77,11 @@ impl Node {
     /// The settings may have changed.
     pub(crate) fn configure_convers(&mut self, now: Clock) {
         let name = self.config.call().map(|c| c.to_string().to_ascii_lowercase());
-        // (servers show eight characters of it)
-        let build = self.config.version.rsplit('.').next().unwrap_or_default();
-        let software = format!("pxpp{build}");
+        // servers show eight characters of it; without the build, as another one has the links to
+        // the partners set up anew (`Convers::set_name`)
+        let version = &self.config.version;
+        let release = version.rsplit_once('.').map_or(version.as_str(), |(r, _)| r);
+        let software = format!("pax-{release}");
         self.chat.convers.set_name(clock(now), &name.unwrap_or_default(), &software);
         let me = self.config.call().unwrap_or_default();
         let mut old = std::mem::take(&mut self.chat.partners);

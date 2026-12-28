@@ -46,8 +46,9 @@ L’indicatif s’écrit sans SSID. La première ligne qui correspond s’appliq
 À l’arrêt, PaxNet enregistre les voisins, les utilisateurs et les connexions en transit et les poursuit après le démarrage, si 15 minutes
 au plus se sont écoulées. Les stations ne remarquent qu’une pause. Cela vaut aussi pour les mises à jour.
 
-Les liaisons du convers par TCP sont rétablies, et après une mise à jour toutes les liaisons du convers : c’est la seule façon pour les
-partenaires d’apprendre la nouvelle version. Après un plantage ou une panne de courant, toutes les connexions sont perdues.
+Les liaisons du convers par TCP sont rétablies, les autres seulement si, après une mise à jour, la version annoncée par PaxNet dans le
+convers a changé (`pax-4.0`, sans le dernier nombre). C’est la seule façon pour les partenaires d’apprendre la nouvelle. Après un plantage
+ou une panne de courant, toutes les connexions sont perdues.
 
 ## Journal {#log}
 

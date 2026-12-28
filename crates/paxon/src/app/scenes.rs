@@ -776,9 +776,9 @@ fn convers(fonts: &Fonts, scale: Scale) -> Picture {
     let mut r = program(fonts);
     let main = r.main;
     connected(&mut r, 1, "DB0XYZ", paxcore::StationType::Digi);
-    let build = crate::version::BUILD;
+    let version = crate::version::VERSION;
     let start = format!(
-        "*** starting convers at db0xyz, pxpp{build}\n* Type /help for help, /quit to leave.\n\
+        "*** starting convers at db0xyz, pax-{version}\n* Type /help for help, /quit to leave.\n\
          *** 1 user on 1 channel.\n*** (20:15) You are on channel 7 with 1 user.\n\
          *** Topic, set by dl2abc:\n    {}\n",
         words("Antennen für 70 cm", "Antennas for 70 cm"),

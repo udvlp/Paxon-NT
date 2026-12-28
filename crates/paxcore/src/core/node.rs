@@ -1134,7 +1134,7 @@ mod tests {
             panic!("{}", String::from_utf8_lossy(&come));
         };
         let hello = wait(&mut there, &|t| t.ends_with('\n'));
-        assert!(hello.contains("HOST db0nod pxpp"), "{hello}");
+        assert!(hello.contains("HOST db0nod pax-4."), "{hello}");
         there.write_all(b"/\xFF\x80HOST far PP-3.12 Admpu\n").unwrap();
 
         line.connect("DB0NOD");

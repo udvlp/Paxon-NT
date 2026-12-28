@@ -45,8 +45,9 @@ El indicativo va sin SSID. Vale la primera línea que coincide. Los vecinos intr
 Al terminar, PaxNet guarda los vecinos, los usuarios y las conexiones que pasan por él y los continúa tras el inicio, siempre que hayan pasado
 15 minutos como máximo. Las estaciones solo notan una pausa. Esto vale también para las actualizaciones.
 
-Los enlaces de convers por TCP se establecen de nuevo, y tras una actualización todos los enlaces de convers: solo así conocen los socios la
-nueva versión. Tras un fallo del programa o un corte de corriente se pierden todas las conexiones.
+Los enlaces de convers por TCP se establecen de nuevo; los demás, solo si tras una actualización cambia la versión que PaxNet anuncia en el
+convers (`pax-4.0`, sin el último número). Solo así conocen los socios la nueva. Tras un fallo del programa o un corte de corriente se
+pierden todas las conexiones.
 
 ## Registro {#log}
 

@@ -45,8 +45,9 @@ Il nominativo si scrive senza SSID. Vale la prima riga corrispondente. I vicini 
 Alla chiusura PaxNet salva vicini, utenti e connessioni in transito e li riprende dopo l’avvio, se non sono trascorsi più di 15 minuti. Le
 stazioni notano solo una pausa. Ciò vale anche per gli aggiornamenti.
 
-I link convers via TCP vengono ristabiliti, e dopo un aggiornamento tutti i link convers: solo così i partner vengono a conoscenza della nuova
-versione. Dopo un arresto anomalo o un’interruzione di corrente tutte le connessioni sono perse.
+I link convers via TCP vengono ristabiliti, gli altri solo se dopo un aggiornamento cambia la versione che PaxNet annuncia nel convers
+(`pax-4.0`, senza l’ultimo numero). Solo così i partner vengono a conoscenza di quella nuova. Dopo un arresto anomalo o un’interruzione di
+corrente tutte le connessioni sono perse.
 
 ## Registro {#log}
 
