@@ -11,6 +11,11 @@ generali.
 
 Una voce senza SSID vale per tutti gli SSID del nominativo, salvo quelli che hanno una voce propria.
 
+::: since 4.0.4062
+Se sul canale attivo c’è una connessione, all’apertura è selezionata la voce della stazione remota. Se non ne ha una, dopo **Aggiungi**
+il suo nominativo è già nel campo di immissione.
+:::
+
 ## Nome, tipo, note {#general}
 
 **Nome**

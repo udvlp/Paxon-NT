@@ -92,6 +92,15 @@ fn chosen_language(index: Option<usize>, loaded: &str) -> String {
     index.checked_sub(1).and_then(|i| LANGUAGES.get(i)).map_or("", |(c, _)| c).to_string()
 }
 
+/// Selects row `index` of the calls and has it in view, with a few above it (the list keeps its
+/// place within its rows when it is drawn).
+fn select_call(lv: &mut lists::ListViewState, index: Option<usize>) {
+    lists::select_row(lv, index);
+    if let Some(i) = index {
+        lv.top = i.saturating_sub(3);
+    }
+}
+
 fn combo_index(root: &Control, name: &str) -> Option<usize> {
     root.find(name).and_then(Control::selected)
 }
@@ -181,7 +190,10 @@ impl Dialog for StationsDialog {
                     ui::set_enabled(root, stations_win::INCOMING, on);
                     ui::set_enabled(root, stations_win::INCOMING_LABEL, on);
                 }
-                stations_win::ADD_CALLSIGN => app.open_new_station(forms, cx, ""),
+                stations_win::ADD_CALLSIGN => {
+                    let call = app.connection_without_station().unwrap_or_default();
+                    app.open_new_station(forms, cx, &call);
+                }
                 stations_win::REMOVE_CALLSIGN => app.ask_remove_station(forms, cx, s),
                 stations_win::ADD_PASSWORD => app.open_password(forms, cx, s, None),
                 stations_win::EDIT_PASSWORD => {
@@ -219,7 +231,10 @@ impl Dialog for StationsDialog {
         }
         match key {
             Key::Delete => app.ask_remove_station(forms, cx, self),
-            Key::Insert => app.open_new_station(forms, cx, ""),
+            Key::Insert => {
+                let call = app.connection_without_station().unwrap_or_default();
+                app.open_new_station(forms, cx, &call);
+            }
             // renaming a station is not possible: a beep (with a station selected)
             Key::F(2) => {
                 let selected = cx
@@ -443,11 +458,38 @@ impl App {
         db.take_changes();
     }
 
+    /// The other station of the active channel's connection.
+    fn connected_call(&self) -> Option<String> {
+        let no = self.model.active;
+        self.model.info(no).filter(|_| self.has_connection(no)).map(|i| i.call.clone())
+    }
+
+    /// The station that stands for the other one of the active channel's connection
+    /// (`Repository::resolve`).
+    fn connected_station(&self) -> Option<String> {
+        self.stations.borrow().resolve(&self.connected_call()?, true)
+    }
+
+    /// The callsign of the active channel's connection if no station stands for it: the one
+    /// that a new station is likely for.
+    fn connection_without_station(&self) -> Option<String> {
+        let call = stationdb::validate_new_call(&self.connected_call()?)?;
+        self.stations.borrow().resolve(&call, true).is_none().then_some(call)
+    }
+
     /// The dialog, modeless and owned by the main window (also when the links of the settings
-    /// pages open it).
+    /// pages open it), with the station of the active channel's connection selected.
     pub(super) fn open_stations(&mut self, forms: &Forms, cx: &mut Context) {
+        let connected = self.connected_station();
         // open already: it comes to the front
         if let Some((form, _)) = self.dialogs.find_mut::<StationsDialog>() {
+            self.with_dialog_of::<StationsDialog, _>(|app, s| {
+                let shown = s.current.as_ref().map(|(c, _)| c);
+                if connected.is_some() && connected.as_ref() != shown {
+                    app.reload_stations(cx, s, connected);
+                    app.show_selected(cx, s);
+                }
+            });
             cx.bring_to_front(form);
             return;
         }
@@ -465,16 +507,17 @@ impl App {
             .collect();
         set_combo(&mut f, stations_win::LANGUAGE, &languages, Some(0));
         let calls = self.stations.borrow().calls();
+        let shown = connected.or_else(|| calls.first().cloned());
         if let Some(lv) = f.find_list_mut(stations_win::CALLSIGNS) {
             lv.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
+            select_call(lv, calls.iter().position(|c| Some(c) == shown.as_ref()));
         }
         let form = match cx.find(main_win::FORM) {
             Some(main) => cx.show_owned(main, f),
             None => cx.show(f),
         };
-        let first = calls.first().cloned();
         let mut s = StationsDialog { form, calls, current: None, pages, own_incoming: None };
-        self.show_station(cx, &mut s, first);
+        self.show_station(cx, &mut s, shown);
         self.dialogs.add(form, s);
     }
 
@@ -596,13 +639,16 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// The dialog for a new station, with `text` after an invalid callsign.
+    /// The dialog for a new station, with `text`: the callsign of the connection, or the input
+    /// after an invalid callsign.
     fn open_new_station(&mut self, forms: &Forms, cx: &mut Context, text: &str) {
         let Ok(mut f) = forms.load(station_edit::FORM, cx.fonts()) else { return };
         if !text.is_empty() {
             ui::set_text(&mut f, station_edit::CALL, text);
         }
-        self.dialogs.show_modal(cx, f, NewStationDialog);
+        let form = self.dialogs.show_modal(cx, f, NewStationDialog);
+        // the text is selected: typing replaces it
+        cx.set_focus(form, station_edit::CALL);
     }
 
     /// Asks before the station shown is removed.
@@ -697,6 +743,7 @@ impl App {
                 app.ask(forms, cx, "Paxon", tr!(D::STATION_EXISTS), &[Button::Ok], no_answer);
             }
             app.reload_stations(cx, s, Some(call));
+            app.show_selected(cx, s);
             cx.set_focus(s.form, stations_win::CALLSIGNS);
         });
     }
@@ -716,6 +763,13 @@ impl App {
             s.current = None;
             app.reload_stations(cx, s, next);
         });
+    }
+
+    /// Has the station selected in view.
+    fn show_selected(&self, cx: &mut Context, s: &StationsDialog) {
+        if let Some(lv) = cx.get(s.form).and_then(|r| r.find_list_mut(stations_win::CALLSIGNS)) {
+            select_call(lv, lists::selected_row(lv));
+        }
     }
 
     /// The list of calls again, `select` shown.

@@ -117,6 +117,75 @@ fn station_database_keys_and_new_stations() {
     assert_eq!(r.event(s, AppEvent::KeyDown(Key::Delete, none)), Flow::Continue);
 }
 
+/// The database opens with the station of the active channel's connection, also when it is
+/// open already; a connection without a station gives the callsign of a new one.
+#[test]
+fn station_database_follows_the_connection() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    for i in 0..40 {
+        r.app.stations.borrow_mut().add(&format!("DA0A{}", (b'A' + i % 26) as char)).ok();
+        r.app.stations.borrow_mut().add(&format!("DA1A{}", (b'A' + i % 26) as char)).ok();
+    }
+    r.app.stations.borrow_mut().add("DB0ABC").unwrap();
+    r.app.stations.borrow_mut().add("DB0XYZ").unwrap();
+    r.app.stations.borrow_mut().add("DB0XYZ-8").unwrap();
+    // the row selected, if the list has it in view, and the station the pages show
+    let shown = |r: &mut Rig| {
+        let s = r.form(stations_win::FORM);
+        let lv = r.root(s).find_list(stations_win::CALLSIGNS).unwrap();
+        let i = widgets::lists::selected_row(lv).unwrap();
+        assert!((lv.top..lv.top + 10).contains(&i), "row {i} below {}", lv.top);
+        let call = lv.rows[i].cells[0].clone();
+        assert!(caption(r.root(s), stations_win::HEADER).contains(&call));
+        call
+    };
+    // what the dialog of a new station starts with, and what of it is selected
+    let offered = |r: &mut Rig| {
+        let s = r.form(stations_win::FORM);
+        r.click(s, stations_win::ADD_CALLSIGN);
+        let e = r.form(station_edit::FORM);
+        let Kind::Edit(c) = &r.root(e).find(station_edit::CALL).unwrap().kind else { panic!() };
+        let all = (c.text.clone(), c.state.selection());
+        r.close(e, DialogResult::Cancel);
+        all
+    };
+    // no connection: the first station, and no callsign for a new one
+    r.menu(main_win::STATIONS_ITEM);
+    assert_eq!(shown(&mut r), "DA0AA");
+    assert_eq!(offered(&mut r).0, "");
+    // connected while the window is open: Stations selects it, and what was typed is kept
+    let s = r.form(stations_win::FORM);
+    ui::set_text(r.root(s), stations_win::NAME, "Anna");
+    let active = r.app.model.active;
+    r.connect(active, "DB0XYZ-8");
+    r.menu(main_win::STATIONS_ITEM);
+    assert_eq!(shown(&mut r), "DB0XYZ-8");
+    assert_eq!(r.app.stations.borrow().name("DA0AA"), "Anna");
+    // a station that has an entry is none to add
+    assert_eq!(offered(&mut r).0, "");
+    r.click(s, stations_win::CLOSE);
+    // the entry without SSID stands for the others
+    r.connect(active, "DB0ABC-3");
+    r.menu(main_win::STATIONS_ITEM);
+    assert_eq!(shown(&mut r), "DB0ABC");
+    assert_eq!(offered(&mut r).0, "");
+    let s = r.form(stations_win::FORM);
+    r.click(s, stations_win::CLOSE);
+    // no entry: the callsign for a new one, selected so that typing replaces it
+    r.connect(active, "DL9XYZ-7");
+    r.menu(main_win::STATIONS_ITEM);
+    assert_eq!(shown(&mut r), "DA0AA");
+    assert_eq!(offered(&mut r), ("DL9XYZ-7".to_string(), (0, 8)));
+    // added as offered: it is selected and in view
+    let s = r.form(stations_win::FORM);
+    assert!(r.h.set_focus(s, stations_win::CALLSIGNS));
+    r.event(s, AppEvent::KeyDown(Key::Insert, Mods::default()));
+    let e = r.form(station_edit::FORM);
+    r.close(e, DialogResult::Ok);
+    assert_eq!(shown(&mut r), "DL9XYZ-7");
+}
+
 #[test]
 fn station_database_password_list_double_click() {
     let fonts = crate::resources::fonts();

@@ -11,6 +11,11 @@ gerais.
 
 Uma entrada sem SSID aplica-se a todos os SSID do indicativo que não tenham entrada própria.
 
+::: since 4.0.4062
+Se houver uma ligação no canal ativo, a entrada da estação remota está selecionada ao abrir. Se não tiver nenhuma, o seu indicativo já
+se encontra no campo de introdução depois de **Adicionar**.
+:::
+
 ## Nome, tipo, notas {#general}
 
 **Nome**

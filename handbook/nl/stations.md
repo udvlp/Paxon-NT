@@ -10,6 +10,11 @@ De stationsdatabase bevat bij elk tegenstation naam, type en notities, en instel
 
 Een vermelding zonder SSID geldt voor alle SSID’s van de roepnaam, tenzij een SSID een eigen vermelding heeft.
 
+::: since 4.0.4062
+Is er een verbinding op het actieve kanaal, dan is bij het openen de vermelding van het tegenstation geselecteerd. Heeft het er geen, dan
+staat de roepnaam na **Toevoegen** al in het invoerveld.
+:::
+
 ## Naam, type, notities {#general}
 
 **Naam**

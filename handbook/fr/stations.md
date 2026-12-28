@@ -11,6 +11,11 @@ pour elle des paramètres généraux.
 
 Une entrée sans SSID vaut pour tous les SSID de l’indicatif, sauf ceux qui ont leur propre entrée.
 
+::: since 4.0.4062
+Si une connexion existe sur le canal actif, l’entrée de la station distante est sélectionnée à l’ouverture. Si elle n’en a pas, son
+indicatif figure déjà dans le champ de saisie après **Ajouter**.
+:::
+
 ## Nom, type, notes {#general}
 
 **Nom**

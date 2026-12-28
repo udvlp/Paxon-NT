@@ -11,6 +11,11 @@ abweichen.
 
 Ein Eintrag ohne SSID gilt für alle SSIDs des Rufzeichens, sofern für eine SSID kein eigener besteht.
 
+::: since 4.0.4062
+Besteht auf dem aktiven Kanal eine Verbindung, ist der Eintrag der Gegenstation beim Öffnen ausgewählt. Hat sie keinen, steht ihr
+Rufzeichen nach **Hinzufügen** bereits im Eingabefeld.
+:::
+
 ## Name, Typ, Notizen {#general}
 
 **Name**

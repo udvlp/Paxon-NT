@@ -56,7 +56,7 @@ es/seven-plus b08c6ecab9426937
 es/sixpack 50c424a35d90b61c
 es/soundmodem 3fe966cdba33b187
 es/srp 2f5a833ee03f0767
-es/stations c0f70828f637cc02
+es/stations b36b0bd09b6df124
 es/texts 406a9920a1c30823
 es/tnc7multi b04717c768ce01a8
 es/updates 230ec543d290433a
@@ -121,7 +121,7 @@ fr/seven-plus b08c6ecab9426937
 fr/sixpack 50c424a35d90b61c
 fr/soundmodem 3fe966cdba33b187
 fr/srp 2f5a833ee03f0767
-fr/stations c0f70828f637cc02
+fr/stations b36b0bd09b6df124
 fr/texts 406a9920a1c30823
 fr/tnc7multi b04717c768ce01a8
 fr/updates 230ec543d290433a
@@ -186,7 +186,7 @@ it/seven-plus b08c6ecab9426937
 it/sixpack 50c424a35d90b61c
 it/soundmodem 3fe966cdba33b187
 it/srp 2f5a833ee03f0767
-it/stations c0f70828f637cc02
+it/stations b36b0bd09b6df124
 it/texts 406a9920a1c30823
 it/tnc7multi b04717c768ce01a8
 it/updates 230ec543d290433a
@@ -251,7 +251,7 @@ nl/seven-plus b08c6ecab9426937
 nl/sixpack 50c424a35d90b61c
 nl/soundmodem 3fe966cdba33b187
 nl/srp 2f5a833ee03f0767
-nl/stations c0f70828f637cc02
+nl/stations b36b0bd09b6df124
 nl/texts 406a9920a1c30823
 nl/tnc7multi b04717c768ce01a8
 nl/updates 230ec543d290433a
@@ -316,7 +316,7 @@ pt/seven-plus b08c6ecab9426937
 pt/sixpack 50c424a35d90b61c
 pt/soundmodem 3fe966cdba33b187
 pt/srp 2f5a833ee03f0767
-pt/stations c0f70828f637cc02
+pt/stations b36b0bd09b6df124
 pt/texts 406a9920a1c30823
 pt/tnc7multi b04717c768ce01a8
 pt/updates 230ec543d290433a

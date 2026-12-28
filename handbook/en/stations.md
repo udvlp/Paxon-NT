@@ -10,6 +10,11 @@ For every remote station the station database holds name, type and notes, and se
 
 An entry without SSID applies to all SSIDs of the callsign unless an SSID has an entry of its own.
 
+::: since 4.0.4062
+With a connection on the active channel, the entry of the remote station is selected when the window opens. If it has none, **Add**
+starts with its callsign filled in.
+:::
+
 ## Name, type, notes {#general}
 
 **Name**
