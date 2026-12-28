@@ -9,8 +9,7 @@ sets the modem of the TNC, without the driver `TncLink.dll` and on every system.
 |---|---|
 | TNC7multi | 1200 baud AFSK and 9600 baud FSK, up to 115200 baud with an additional modem; USB and RS232 |
 
-This kind of device was written after the driver of the manufacturer and has not been tried with the TNC yet; feedback is welcome. In the
-positions `1k2`, `9k6` and `3` to `7`, the TNC7multi works with [KISS](page:kiss) and the KISS checksum SMACK, in position `2` in
+In the positions `1k2`, `9k6` and `3` to `7`, the TNC7multi works with [KISS](page:kiss) and the KISS checksum SMACK, in position `2` in
 [host mode](page:hostmode).
 
 ## Requirements {#needs}

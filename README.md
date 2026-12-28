@@ -73,7 +73,7 @@ The [manual](https://paxon.app/hb/en/index) describes each of them in full.
 | [AXUDP user access](https://paxon.app/hb/en/axudp-users) | Users of the own digipeater from any address, without entering them |
 | [AATiS modems](https://paxon.app/hb/en/aatis) | AS296 and AS607 on the USB, without a driver |
 | [PR430](https://paxon.app/hb/en/pr430) | the 70 cm transceiver, and the Quansheng UV-K5 V3 with 6PACK firmware |
-| [TNC7multi](https://paxon.app/hb/en/tnc7multi) | in its position for FlexNet, its modem set by Paxon (not yet tried with the TNC) |
+| [TNC7multi](https://paxon.app/hb/en/tnc7multi) | in its position for FlexNet, its modem set by Paxon |
 | [Direwolf](https://paxon.app/hb/en/direwolf) | and other programs with KISS over TCP |
 | [AGWPE](https://paxon.app/hb/en/agwpe) | the AGW Packet Engine and programs with its interface (not yet tried with a real server) |
 | [SRP](https://paxon.app/hb/en/srp), [IPKISS](https://paxon.app/hb/en/ipkiss) | TNCs in a ring with TRKISS, a TNC4e on the network |

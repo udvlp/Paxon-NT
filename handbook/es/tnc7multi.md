@@ -9,8 +9,7 @@ el módem del TNC, sin el controlador `TncLink.dll` y en cualquier sistema.
 |---|---|
 | TNC7multi | AFSK a 1200 baudios y FSK a 9600 baudios, con un módem adicional hasta 115200 baudios; USB y RS232 |
 
-Este tipo de dispositivo está hecho según el controlador del fabricante y todavía no se ha probado con el TNC; se agradecen comentarios. En
-las posiciones `1k2`, `9k6` y `3` a `7`, el TNC7multi trabaja con [KISS](page:kiss) y la suma de verificación SMACK; en la posición `2`, en
+En las posiciones `1k2`, `9k6` y `3` a `7`, el TNC7multi trabaja con [KISS](page:kiss) y la suma de verificación SMACK; en la posición `2`, en
 [modo host](page:hostmode).
 
 ## Requisitos {#needs}

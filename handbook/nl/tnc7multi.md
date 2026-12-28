@@ -9,8 +9,7 @@ het modem van de TNC in, zonder het stuurprogramma `TncLink.dll` en op elk syste
 |---|---|
 | TNC7multi | 1200 baud AFSK en 9600 baud FSK, met een extra modem tot 115200 baud; USB en RS232 |
 
-Deze soort apparaat is gemaakt naar het stuurprogramma van de fabrikant en nog niet met de TNC beproefd; reacties zijn welkom. In de standen
-`1k2`, `9k6` en `3` tot en met `7` werkt de TNC7multi met [KISS](page:kiss) en de checksum SMACK, in stand `2` in
+In de standen `1k2`, `9k6` en `3` tot en met `7` werkt de TNC7multi met [KISS](page:kiss) en de checksum SMACK, in stand `2` in
 [hostmode](page:hostmode).
 
 ## Vereisten {#needs}

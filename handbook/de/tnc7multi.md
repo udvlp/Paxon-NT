@@ -9,8 +9,7 @@ stellt das Modem des TNC ein, ohne den Treiber `TncLink.dll` und auf jedem Syste
 |---|---|
 | TNC7multi | 1200 Baud AFSK und 9600 Baud FSK, mit Zusatzmodem bis 115200 Baud; USB und RS232 |
 
-Die Geräteart ist nach dem Treiber des Herstellers erstellt und noch nicht am Gerät erprobt; Rückmeldungen sind willkommen. In den
-Stellungen `1k2`, `9k6` und `3` bis `7` arbeitet der TNC7multi mit [KISS](page:kiss) und der KISS-Prüfsumme SMACK, in Stellung `2` im
+In den Stellungen `1k2`, `9k6` und `3` bis `7` arbeitet der TNC7multi mit [KISS](page:kiss) und der KISS-Prüfsumme SMACK, in Stellung `2` im
 [Hostmode](page:hostmode).
 
 ## Voraussetzungen {#needs}

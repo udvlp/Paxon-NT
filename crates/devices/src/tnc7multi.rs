@@ -22,8 +22,8 @@
 //! The driver works out the check of what it receives but passes over a wrong one, so nothing
 //! says that the TNC fills it in as expected: it counts only once one has been right.
 //!
-//! At a real TNC a changed TXDELAY and modulation had no effect while Paxon wrote all commands at
-//! once and, to a TNC set up before, only one time; whether that was the reason is not known yet.
+//! At a real TNC a changed TXDELAY and level had no effect while Paxon wrote all commands at once
+//! and, to a TNC set up before, only one time; written this way they have.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};

@@ -74,7 +74,7 @@ Das [Handbuch](https://paxon.app/hb/de/index) beschreibt jede davon ausführlich
 | [AXUDP-Userzugang](https://paxon.app/hb/de/axudp-users) | Benutzer des eigenen Digipeaters von beliebigen Adressen, ohne sie einzutragen |
 | [AATiS-Modems](https://paxon.app/hb/de/aatis) | AS296 und AS607 am USB, ohne Treiber |
 | [PR430](https://paxon.app/hb/de/pr430) | der 70-cm-Transceiver, und das Quansheng UV-K5 V3 mit 6PACK-Firmware |
-| [TNC7multi](https://paxon.app/hb/de/tnc7multi) | in der Stellung für FlexNet, Paxon stellt sein Modem ein (noch nicht am Gerät erprobt) |
+| [TNC7multi](https://paxon.app/hb/de/tnc7multi) | in der Stellung für FlexNet, Paxon stellt sein Modem ein |
 | [Direwolf](https://paxon.app/hb/de/direwolf) | und andere Programme mit KISS über TCP |
 | [AGWPE](https://paxon.app/hb/de/agwpe) | die AGW Packet Engine und Programme mit ihrer Schnittstelle (noch nicht mit einem echten Server erprobt) |
 | [SRP](https://paxon.app/hb/de/srp), [IPKISS](https://paxon.app/hb/de/ipkiss) | TNCs im Ring mit TRKISS, ein TNC4e im Netz |

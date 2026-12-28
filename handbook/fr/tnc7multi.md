@@ -9,8 +9,7 @@ le modem du TNC, sans le pilote `TncLink.dll` et sur tous les systèmes.
 |---|---|
 | TNC7multi | 1200 bauds AFSK et 9600 bauds FSK, jusqu’à 115200 bauds avec un modem supplémentaire ; USB et RS232 |
 
-Ce type de périphérique est écrit d’après le pilote du fabricant et n’a pas encore été essayé avec le TNC ; vos retours sont les
-bienvenus. Dans les positions `1k2`, `9k6` et `3` à `7`, le TNC7multi fonctionne en [KISS](page:kiss) avec la somme de contrôle SMACK, en
+Dans les positions `1k2`, `9k6` et `3` à `7`, le TNC7multi fonctionne en [KISS](page:kiss) avec la somme de contrôle SMACK, en
 position `2` en [mode hôte](page:hostmode).
 
 ## Prérequis {#needs}
