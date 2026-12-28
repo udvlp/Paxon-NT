@@ -117,6 +117,8 @@ pub struct AutoBinSend {
     buffer: Vec<u8>,
     /// The line being received was longer than that: its end is no control line.
     overlong: bool,
+    /// What came behind the line that ended the transfer, for the text stream.
+    leftover: Vec<u8>,
     sending: bool,
     /// Text typed during the transfer goes to the remote station, marked: a terminal with
     /// Paxon. Any other program would take it for a part of the file.
@@ -150,6 +152,7 @@ impl AutoBinSend {
                 stream: Box::new(std::io::Cursor::new(Vec::new())),
                 buffer: Vec::new(),
                 overlong: false,
+                leftover: Vec::new(),
                 sending: false,
                 typed_text,
                 text_after: job.text_after.clone(),
@@ -221,6 +224,7 @@ impl Machine for AutoBinSend {
                 self.overlong = true;
             }
         }
+        self.leftover = rest.to_vec();
     }
 
     fn send_ready(&mut self, core: &mut Core, now: Instant, out: &mut Output) {
@@ -313,7 +317,7 @@ impl Machine for AutoBinSend {
         out.push(Action::Baudrate(0));
         // a temporary part file is deleted with its guard
         drop(self.temp_file.take());
-        Finish::Ended(Vec::new())
+        Finish::Ended(std::mem::take(&mut self.leftover))
     }
 }
 

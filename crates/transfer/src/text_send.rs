@@ -15,6 +15,8 @@ pub struct TextSend {
     read: u64,
     text_after: Vec<u8>,
     temp_file: Option<TempFile>,
+    /// What came behind the line that ended the transfer, for the text stream.
+    leftover: Vec<u8>,
 }
 
 impl TextSend {
@@ -41,6 +43,7 @@ impl TextSend {
             read: 0,
             text_after: job.text_after.clone(),
             temp_file: job.take_temp(),
+            leftover: Vec::new(),
         };
         let mut s = Session::new(ctx, me);
         out.text(&expand_control_chars(&job.text_before), true);
@@ -113,6 +116,7 @@ impl Machine for TextSend {
             }
             out.push(Action::ShowReceived(s));
         }
+        self.leftover = rest.to_vec();
     }
 
     fn send_ready(&mut self, core: &mut Core, now: Instant, out: &mut Output) {
@@ -163,6 +167,6 @@ impl Machine for TextSend {
         out.push(Action::Baudrate(0));
         // a temporary part file is deleted with its guard
         drop(self.temp_file.take());
-        Finish::Ended(Vec::new())
+        Finish::Ended(std::mem::take(&mut self.leftover))
     }
 }

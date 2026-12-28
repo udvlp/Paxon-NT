@@ -890,6 +890,30 @@ fn autobin_abort_by_receiver_and_refusal() {
     assert!(!out.actions.iter().any(|a| matches!(a, Action::Send(p) if p == b"#ABORT#\r")));
 }
 
+/// What comes behind the line that ends a file sent is text again (the prompt of a box).
+#[test]
+fn text_behind_an_abort_is_handed_back() {
+    let dir = TempDir::new("abr");
+    let src = dir.path().join("f.txt");
+    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    let now = Instant::now();
+    for (protocol, first, abort) in [
+        (Protocol::AutoBin, &b""[..], &b"#NO#\r"[..]),
+        (Protocol::AutoBin, b"", b"#ABORT#\r"),
+        (Protocol::AutoBin, b"#OK#\r", b"#ABORT#\r"),
+        (Protocol::Text, b"", b"//ABORT\r"),
+        (Protocol::GoText, b"hello\r", b"#abort#\r"),
+    ] {
+        let (mut t, _) = start_send(SendJob::new(&src, protocol), ctx(dir.path(), "X")).unwrap();
+        let out = t.receive(&[first, abort, b"DB0RX>\rhel"].concat(), now);
+        let end = out.end.unwrap();
+        assert_eq!((end.reason, &end.leftover[..]), (EndReason::Aborted, &b"DB0RX>\rhel"[..]));
+        // and is not shown here as well
+        let shown = |a: &Action| matches!(a, Action::ShowReceived(t) if t.starts_with(b"DB0RX"));
+        assert!(!out.actions.iter().any(shown));
+    }
+}
+
 /// `#ABORT#` and `SP\-` count only in a packet of their own: behind the header in its packet
 /// they are of the file, and so is a last packet that makes the CRC right.
 #[test]
