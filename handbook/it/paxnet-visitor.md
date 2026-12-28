@@ -110,4 +110,12 @@ non trova la stazione: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0a
 | `HELP` | elenco dei comandi o testo del gestore |
 | `QUIT` | disconnessione |
 
+::: since 4.0.4063
+| Comando | Output |
+|---|---|
+| `HELP FIND` | dettagli su un comando, in inglese; anche abbreviato (`H F`) e per i comandi propri del gestore |
+
+Il nodo spiega i comandi del sysop solo dopo l’accesso.
+:::
+
 Senza traffico il nodo disconnette dopo il tempo impostato, mai per impostazione predefinita, con `*** Timeout`.

@@ -110,4 +110,12 @@ encontrar a estação: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0a
 | `HELP` | lista dos comandos ou texto do operador |
 | `QUIT` | desligar |
 
+::: since 4.0.4063
+| Comando | Saída |
+|---|---|
+| `HELP FIND` | pormenores de um comando, em inglês; também abreviado (`H F`) e para os comandos próprios do operador |
+
+O node só explica os comandos do sysop depois do início de sessão.
+:::
+
 Sem tráfego, o node desliga ao fim do tempo definido, por predefinição nunca, com `*** Timeout`.

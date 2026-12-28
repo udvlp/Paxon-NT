@@ -571,6 +571,45 @@ fn the_sysops_own_commands() {
     );
 }
 
+/// HELP with a command: also shortened, for the sysop's own ones, and whatever the sysop has
+/// written for HELP alone.
+#[test]
+fn help_for_a_command() {
+    let commands = ["M DB0TST", "DXC 2:DB0TST-6 DB0DIG"];
+    let commands = commands.map(|l| OwnCommand::parse(l).unwrap()).to_vec();
+    let help = b"Ask the sysop\r".to_vec();
+    let mut b = Bed::new(Config { commands, help, ..config() });
+    let v = b.visitor();
+    b.room(v, 8);
+    let ask = |b: &mut Bed, link, line: &str| {
+        let t = b.line(link, &format!("{line}\r"));
+        b.room(link, 8);
+        t
+    };
+    assert_eq!(ask(&mut b, v, "help"), "Ask the sysop\r\r=>");
+    for line in ["help find", "h f", "? FIND now"] {
+        let t = ask(&mut b, v, line);
+        assert!(t.starts_with("FIND, short F\rFIND call "), "{line}: {t}");
+        assert!(t.ends_with(".\r\r=>"), "{line}: {t}");
+    }
+    // every word there is, and the shortest one: M is taken by the sysop
+    assert!(ask(&mut b, v, "h a").starts_with("AKTUELL or ACTUAL, short A\r"));
+    assert!(ask(&mut b, v, "h my").starts_with("MYCALL, short MY\r"));
+    assert_eq!(ask(&mut b, v, "h m"), "M                            connect to DB0TST\r\r=>");
+    assert!(ask(&mut b, v, "h dx").starts_with("DXC  "));
+    assert_eq!(ask(&mut b, v, "h xyzzy"), "*** unknown command, H for help\r\r=>");
+    // what is the sysop's is told to the sysop
+    assert_eq!(ask(&mut b, v, "h write"), "*** sysop only\r\r=>");
+    let links = ask(&mut b, v, "h l");
+    assert!(links.contains("Cost") && !links.contains("Sysop:"), "{links}");
+    let (own, _) = b.incoming(Port::PROGRAM, NODE, "DL1OWN", "");
+    b.room(own, 8);
+    assert!(ask(&mut b, own, "h write").contains("/EX"));
+    let links = ask(&mut b, own, "h l");
+    assert!(links.contains("Sysop:\rL port call") && links.contains("on trial"), "{links}");
+    assert!(ask(&mut b, own, "h t").starts_with("MONITOR or TRACE, short T\r"));
+}
+
 #[test]
 fn an_ssid_alone_is_one_of_the_node() {
     let mut b = Bed::new(config());

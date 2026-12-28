@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 The numbers are positions in the password, counted from 1. The answer contains the characters at these positions in this order and without
-spaces; any text may stand before and after them, on a line of 80 characters at most. On success and on failure alike only the prompt
-appears. `MODE` shows whether the login is valid.
+spaces; any text may stand before and after them, on a line of 80 characters at most. On success the node answers `*** ok`, on
+failure only the prompt appears. `MODE` shows whether the login is still valid.
 
 Paxon answers the challenge by itself if a password of the type **Sysop** with the method `BayCom` is entered for the station, see
 [Passwords](page:passwords).

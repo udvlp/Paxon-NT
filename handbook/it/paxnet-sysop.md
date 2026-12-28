@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 I numeri sono posizioni nella password, contate da 1. La risposta contiene i caratteri in queste posizioni, in quest’ordine e senza spazi;
-prima e dopo può esserci testo qualsiasi, la riga può avere al massimo 80 caratteri. In caso di successo come di insuccesso compare solo il
-prompt. Se l’accesso è valido lo mostra `MODE`.
+prima e dopo può esserci testo qualsiasi, la riga può avere al massimo 80 caratteri. In caso di successo il nodo risponde `*** ok`, in
+caso di insuccesso compare solo il prompt. Se l’accesso è ancora valido lo mostra `MODE`.
 
 Paxon risponde da sé alla richiesta se per la stazione è inserita una password del tipo **Sysop** con il metodo `BayCom`, vedi
 [Password](page:passwords).

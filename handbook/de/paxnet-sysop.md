@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 Die Zahlen sind Positionen im Passwort, gezählt ab 1. Die Antwort enthält die Zeichen an diesen Stellen in dieser Reihenfolge und ohne
-Zwischenraum; davor und dahinter darf beliebiger Text stehen, die Zeile höchstens 80 Zeichen lang sein. Bei Erfolg und bei Misserfolg
-erscheint nur der Prompt. Ob die Anmeldung gilt, zeigt `MODE`.
+Zwischenraum; davor und dahinter darf beliebiger Text stehen, die Zeile höchstens 80 Zeichen lang sein. Bei Erfolg
+antwortet der Knoten mit `*** ok`, bei Misserfolg erscheint nur der Prompt. Ob die Anmeldung noch gilt, zeigt `MODE`.
 
 Paxon beantwortet die Abfrage selbst, wenn für die Station ein Passwort der Art **Sysop** mit dem Verfahren `BayCom` eingetragen ist, siehe
 [Passwörter](page:passwords).

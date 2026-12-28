@@ -110,4 +110,12 @@ die Station nicht findet: `*** DL2ABC-7 not found, DL2ABC is in the convers at d
 | `HELP` | Liste der Befehle oder Text des Betreibers |
 | `QUIT` | Disconnect |
 
+::: since 4.0.4063
+| Befehl | Ausgabe |
+|---|---|
+| `HELP FIND` | Einzelheiten zu einem Befehl, auf Englisch; auch gekürzt (`H F`) und für die eigenen Befehle des Betreibers |
+
+Befehle des Sysops erklärt der Knoten nur nach der Anmeldung.
+:::
+
 Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** Timeout`.

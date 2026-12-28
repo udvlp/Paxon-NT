@@ -32,6 +32,7 @@ mod convers;
 mod find;
 mod flexnet;
 mod heard;
+mod help;
 mod monitor;
 mod neighbours;
 mod netrom;

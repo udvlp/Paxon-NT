@@ -6,7 +6,7 @@ use std::fmt::Write;
 use ax25::{Callsign, via_to_string};
 
 use crate::flexnet::PeerKind;
-use crate::remote::{self, Change};
+use crate::remote::Change;
 use crate::{Clock, LinkId, LinkOption, Node, Port, Role, config};
 
 /// A command of the prompt.
@@ -43,7 +43,7 @@ pub(crate) enum Command {
 
 impl Command {
     /// For the sysop only.
-    fn is_locked(self) -> bool {
+    pub(crate) fn is_locked(self) -> bool {
         matches!(
             self,
             Command::Kill
@@ -60,7 +60,7 @@ impl Command {
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-const WORDS: [(&str, Command); 30] = [
+pub(crate) const WORDS: [(&str, Command); 30] = [
     ("MYCALL", Command::MyCall),
     ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
@@ -100,30 +100,6 @@ const HEARD_LINES: usize = 25;
 const MOST_SHOWN: usize = 1000;
 /// Questions for a route under way at a time.
 const MAX_QUESTIONS: usize = 100;
-
-/// The answer to HELP if the sysop has not written one.
-const HELP: &str = "\
-Commands (may be shortened):\r\
-C [port:]call [digipeaters]  connect\r\
-C -ssid                      connect to this callsign with another SSID\r\
-CONVERS [channel]            talk to others, /quit ends it\r\
-DEST [pattern] [< call]      destinations of FlexNet\r\
-DEST call [*]                its costs and route; > call: route with costs\r\
-NODES [*] [pattern]          nodes of NET/ROM\r\
-NODES node                   the way to one and back\r\
-LINKS                        links to other nodes\r\
-FIND call                    look for a station\r\
-SETSEARCH                    where FIND looks\r\
-MHEARD [port] [pattern]      stations heard\r\
-USERS                        who is connected\r\
-PARMS                        ports\r\
-STAT                         state of the node\r\
-INFO                         about this node\r\
-AKTUELL                      news\r\
-BEACONS                      beacons of this node\r\
-MYCALL                       calls of this node\r\
-VERSION                      version\r\
-QUIT                         disconnect\r";
 
 impl Command {
     /// The command `word` stands for, shortened or not. "?" is HELP.
@@ -209,10 +185,8 @@ impl Node {
         if command.is_locked() && !self.is_sysop(link) {
             return self.say(link, "*** sysop only\r");
         }
-        if command == Command::Help {
-            return self.help(link);
-        }
         match command {
+            Command::Help => return self.help(link, args),
             Command::Destinations => return self.dest(now, link, args),
             Command::Find => return self.find(now, link, args),
             Command::Nodes if args.first().is_some_and(|a| !a.contains('*')) => {
@@ -260,26 +234,9 @@ impl Node {
                 self.links_text(sysop) + &more
             }
             Command::Nodes => self.nodes_text(args),
-            _ => HELP.to_string(),
+            _ => return,
         };
         self.say(link, &text);
-    }
-
-    /// The text of the sysop or the commands, and a sysop's own.
-    fn help(&mut self, link: LinkId) {
-        match self.config.help.clone() {
-            text if text.is_empty() => {
-                let own = self.config.commands.iter();
-                let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
-                let own: String = own.collect();
-                self.say(link, HELP);
-                self.say(link, &own);
-            }
-            text => self.text(link, &text),
-        }
-        if self.is_sysop(link) {
-            self.say(link, remote::HELP);
-        }
     }
 
     /// `DEST [pattern] [< call]`, `DEST call [*]`, `DEST > call`

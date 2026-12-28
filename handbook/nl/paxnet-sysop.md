@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 De getallen zijn posities in het wachtwoord, geteld vanaf 1. Het antwoord bevat de tekens op deze plaatsen in deze volgorde en zonder
-spaties; ervoor en erachter mag willekeurige tekst staan, de regel mag hoogstens 80 tekens lang zijn. Of het lukt of niet, er verschijnt
-alleen de prompt. Of de aanmelding geldt, toont `MODE`.
+spaties; ervoor en erachter mag willekeurige tekst staan, de regel mag hoogstens 80 tekens lang zijn. Als het lukt antwoordt de node met
+`*** ok`, anders verschijnt alleen de prompt. Of de aanmelding nog geldt, toont `MODE`.
 
 Paxon beantwoordt de vraag zelf als voor het station een wachtwoord van de soort **Sysop** met de methode `BayCom` is ingevuld, zie
 [Wachtwoorden](page:passwords).

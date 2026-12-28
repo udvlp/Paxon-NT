@@ -111,4 +111,12 @@ que s’il ne trouve pas la station : `*** DL2ABC-7 not found, DL2ABC is in the
 | `HELP` | liste des commandes ou texte de l’exploitant |
 | `QUIT` | déconnexion |
 
+::: since 4.0.4063
+| Commande | Sortie |
+|---|---|
+| `HELP FIND` | détails d’une commande, en anglais ; aussi abrégée (`H F`) et pour les commandes propres de l’exploitant |
+
+Le nœud n’explique les commandes du sysop qu’après l’identification.
+:::
+
 Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** Timeout`.

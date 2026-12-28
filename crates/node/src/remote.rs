@@ -17,16 +17,16 @@ MY call [low [high]]         calls of this node\r\
 L port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]\r\
 L - [port] call              a neighbour less\r\
 MODE [port [letters]]        - off, + on, a find neighbours, m DAMA master,\r\
-                             n NODES, k nodes only, p PaxNet only\r\
+\x20                            n NODES, k nodes only, p PaxNet only\r\
 MONITOR [ports] [pattern]    frames as they come, an empty line ends it\r\
 P I minutes                  idle visitors, 0 never\r\
 P N number port              another number for a port\r\
 P T txdelay port             TX delay in 10 ms\r\
 SET [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT\r\
 READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
-                             m own commands (name [port:]call),\r\
-                             s ways of FIND, t transmitters,\r\
-                             v convers servers, x blocked\r\
+\x20                            m own commands (name [port:]call),\r\
+\x20                            s ways of FIND, t transmitters,\r\
+\x20                            v convers servers, x blocked\r\
 OK                           keeps what is on trial\r\
 KILL number, RESET port call ends a connection, a link anew\r";
 

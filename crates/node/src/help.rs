@@ -1,0 +1,373 @@
+//! HELP: the list of the commands, and with a command what it does in detail. English, as all the
+//! node says; no line longer than [`WIDTH`]. No line begins with `***` or tells of a station
+//! connected: a terminal would take that for a message of the node.
+
+use crate::commands::{Command, WORDS};
+use crate::{LinkId, Node, remote};
+
+/// A line on the screen of a visitor at most.
+#[cfg(test)]
+const WIDTH: usize = 78;
+
+/// The answer to HELP if the sysop has not written one.
+const LIST: &str = "\
+Commands (may be shortened):\r\
+C [port:]call [digipeaters]  connect\r\
+C -ssid                      connect to this callsign with another SSID\r\
+CONVERS [channel]            talk to others, /quit ends it\r\
+DEST [pattern] [< call]      destinations of FlexNet\r\
+DEST call [*]                its costs and route; > call: route with costs\r\
+NODES [*] [pattern]          nodes of NET/ROM\r\
+NODES node                   the way to one and back\r\
+LINKS                        links to other nodes\r\
+FIND call                    look for a station\r\
+SETSEARCH                    where FIND looks\r\
+MHEARD [port] [pattern]      stations heard\r\
+USERS                        who is connected\r\
+PARMS                        ports\r\
+STAT                         state of the node\r\
+INFO                         about this node\r\
+AKTUELL                      news\r\
+BEACONS                      beacons of this node\r\
+MYCALL                       calls of this node\r\
+VERSION                      version\r\
+HELP command                 more about a command\r\
+QUIT                         disconnect\r";
+
+/// What a change over the air has in common with others.
+const TRIAL: &str = "Over the air a change is on trial for 10 minutes, see HELP OK.\r";
+
+impl Command {
+    /// What the command does, for everybody; for those of the sysop only what they do for him.
+    fn detail(self) -> &'static str {
+        match self {
+            Command::Connect => {
+                "\
+C call                       the node chooses the way\r\
+C port:call [digipeaters]    on this port, PARMS has the numbers\r\
+C alias                      a node of NET/ROM by its alias\r\
+C -ssid                      the callsign of this node with this SSID\r\
+Without a port the node looks among the destinations of FlexNet, the nodes of\r\
+NET/ROM and the stations heard, in this order. Any input during the setup ends\r\
+it. When the other station disconnects you are back at this prompt.\r"
+            }
+            Command::Convers => {
+                "\
+CONVERS [channel]            channel 0 to 32767, without a number 0\r\
+A conference with the users of this and other nodes. What you type goes to\r\
+everybody on the channel, lines that begin with / are commands: /help lists\r\
+them, /who shows who is there, /quit brings you back to this prompt.\r"
+            }
+            Command::Destinations => {
+                "\
+DEST                         all destinations of FlexNet\r\
+DEST pattern                 some of them: * any characters, ? one\r\
+DEST [pattern] < call        those the neighbour call leads to\r\
+DEST call                    the time to one and the way there\r\
+DEST call *                  also the time over each neighbour\r\
+DEST > call                  the way with the time of each hop\r\
+Each has its callsign, the SSIDs from-to and the time in 1/10 s. The way comes\r\
+a moment later, as the nodes on it complete it.\r"
+            }
+            Command::Nodes => {
+                "\
+NODES                        all nodes of NET/ROM, alias:call\r\
+NODES pattern                some of them, with a * for any characters\r\
+NODES * [pattern]            with neighbour, quality, hops and time in s\r\
+NODES node                   one by its call or alias, the way there and back\r"
+            }
+            Command::Links => {
+                "\
+LINKS                        the links to other nodes, by port\r\
+Dest  how many destinations or nodes the neighbour brings\r\
+Cost  the time of the link in 1/10 s; NET/ROM without INP3: its quality\r\
+RTT   the round trip in 1/10 s as measured here/by the neighbour\r\
+Behind the call: a for a neighbour that was found, not entered; other signs\r\
+say what is told of the neighbour, or to it.\r"
+            }
+            Command::Find => {
+                "\
+FIND call                    without SSID any SSID of the call\r\
+The node looks among its connections, in the convers, among the destinations,\r\
+the nodes and its neighbours. Then it calls the station for up to 35 seconds;\r\
+an empty line ends that. SETSEARCH shows on which ports.\r"
+            }
+            Command::SetSearch => {
+                "\
+SETSEARCH                    the ways on which FIND calls a station\r\
+Each is a port with the digipeaters or nodes behind it. If the sysop has set\r\
+none, FIND calls on every port that users may connect on.\r"
+            }
+            Command::Heard => {
+                "\
+MHEARD                       the stations heard last, 25 at most\r\
+MHEARD port                  on this port only\r\
+MHEARD [port] pattern        some of them: * any characters, ? one\r\
+Via is the digipeater the station was heard over. A pattern without SSID fits\r\
+every SSID.\r"
+            }
+            Command::Users => {
+                "\
+USERS                        the stations that use this node\r\
+Since is how long a station has been here, To where it is: at the prompt, in\r\
+the convers or at another station with its port. (setup): not there yet.\r"
+            }
+            Command::Parms => {
+                "\
+PARMS                        the ports of this node\r\
+Each with its number, name, type and links, and the frames and kBytes received\r\
+and sent. The number is the one for C port:call and MHEARD.\r"
+            }
+            Command::Stat => {
+                "\
+STAT                         state of the node\r\
+Version and uptime; the stations at the prompt and those passing through; the\r\
+connects taken and turned away; how many stations, destinations and nodes of\r\
+NET/ROM the node knows.\r"
+            }
+            Command::Info => {
+                "\
+INFO                         what the sysop tells about this node\r"
+            }
+            Command::News => {
+                "\
+AKTUELL                      the news of the sysop\r"
+            }
+            Command::Beacons => {
+                "\
+BEACONS                      the beacons this node sends\r\
+Port (*: all), minutes from one to the next, destination and text.\r"
+            }
+            Command::MyCall => {
+                "\
+MYCALL                       the callsigns of this node, one for each SSID\r"
+            }
+            Command::Version => {
+                "\
+VERSION                      version, system, copyright and website\r"
+            }
+            Command::Help => {
+                "\
+HELP                         the commands\r\
+HELP command                 more about one, which may be shortened\r"
+            }
+            Command::Quit => {
+                "\
+QUIT                         ends your connection to this node\r"
+            }
+            Command::Sysop => {
+                "\
+SYSOP                        login of the sysop\r\
+The node names five places in the password, counted from 1. Answer with the\r\
+characters there, in this order and without blanks; other text may stand\r\
+before and behind them, 80 characters in all. A wrong answer only brings the\r\
+prompt. After three of them the station has to wait for 60 minutes.\r"
+            }
+            Command::Kill => {
+                "\
+KILL number                  ends a connection, USERS has the numbers\r"
+            }
+            Command::Reset => {
+                "\
+RESET port call              sets up the link to a neighbour anew\r"
+            }
+            Command::Mode => {
+                "\
+MODE                         the ports with their letters and TX delay\r\
+MODE port                    one port\r\
+MODE port letters            sets all letters anew, what is not named is off\r\
++  the node works on the port       m  it is DAMA master there\r\
+-  it does not                      n  sends and takes NODES of NET/ROM\r\
+a  FlexNet neighbours find          k  only nodes may connect, no users\r\
+\x20  each other                       p  the program takes no connects there\r"
+            }
+            Command::Monitor => {
+                "\
+MONITOR                      frames of all ports, an empty line ends it\r\
+MONITOR ports                of these ports only, as in MONITOR 1 3\r\
+MONITOR [ports] pattern      from or to these calls: * any characters, ? one\r\
+Any other line ends it too and is carried out. The frames of your own\r\
+connection are not shown.\r"
+            }
+            Command::Set => {
+                "\
+SET                          the values\r\
+SET ALIAS name               name in NET/ROM, 6 characters; none: no NET/ROM\r\
+SET NODES minutes            from one NODES broadcast to the next, 0 = never\r\
+SET HORIZON time             farther destinations are left out, 16 to 5000\r\
+\x20                            in 1/10 s\r\
+SET CONNECTS number          connects of one station at a time, 0 = any number\r\
+SET TIMEOUT minutes          until idle visitors are disconnected, 0 = never;\r\
+\x20                            kept at once\r"
+            }
+            Command::Read => {
+                "\
+READ letter                  shows a text or list\r\
+The letters are those of WRITE, see HELP WRITE.\r"
+            }
+            Command::Write => {
+                "\
+WRITE letter                 a new text or list instead of the old one\r\
+Type its lines, then /EX to keep it or /AB to leave the old one. Texts:\r\
+c  greeting     i  INFO     a  AKTUELL     h  HELP, empty: the commands\r\
+Lists, a line for each entry:\r\
+b  beacons               minutes port destination [digipeaters] :text\r\
+m  own commands          name [port:]call [digipeaters]\r\
+s  ways of FIND          port [digipeaters]\r\
+t  one transmitter       port port ... [baud]\r\
+v  convers servers       [port:]call [digipeaters] or host[:port]\r\
+x  blocked               [port:]pattern [connects allowed]\r\
+Over the air t and x are on trial for 10 minutes, see HELP OK.\r"
+            }
+            Command::Keep => {
+                "\
+OK                           keeps what is on trial\r\
+What could shut you out is on trial for 10 minutes if changed over the air.\r\
+To keep it, disconnect, connect anew, log in with SYSOP and enter OK. Else\r\
+the node goes back to what was before.\r"
+            }
+        }
+    }
+
+    /// What the command does besides for a sysop.
+    fn sysop_detail(self) -> Option<&'static str> {
+        Some(match self {
+            Command::MyCall => {
+                "\
+MY call [low [high]]         other calls: MY DB0ABC 0 9 for DB0ABC-0 to -9\r"
+            }
+            Command::Links => {
+                "\
+L port call [digipeaters] [kind] [number] [sign]\r\
+\x20                            a neighbour, or other values for one there is\r\
+L - [port] call              a neighbour less\r\
+Kinds: FLEXNET (if none is named), NETROM and INP3 with the quality as number,\r\
+LOCAL for a station without a protocol, with its highest SSID as number.\r\
+Signs, not for NET/ROM:\r\
+-  the neighbour is not told to others   +  its cost is 2000 higher\r\
+!  what is behind it is not              =  as !, and it is told nothing\r\
+>  neither is                            <  it is told nothing\r\
+)  as >, and users do not see it         $  LOCAL\r\
+#  LOCAL, and users do not see it\r"
+            }
+            Command::Parms => {
+                "\
+P N number port              another number for a port, 0 to 99\r\
+P T txdelay port             TX delay in 10 ms, 0 to 255; the port starts anew\r\
+\x20                            20 seconds later\r\
+P I minutes                  as SET TIMEOUT\r"
+            }
+            Command::Users => "No is the number for KILL.\r",
+            Command::SetSearch => "WRITE S changes them.\r",
+            Command::Beacons => "WRITE B changes them.\r",
+            Command::Info => "WRITE I changes it.\r",
+            Command::News => "WRITE A changes it.\r",
+            _ => return None,
+        })
+    }
+
+    /// Whether the command changes what is on trial first.
+    fn is_tried(self) -> bool {
+        use Command::{Links, Mode, MyCall, Parms, Set};
+        matches!(self, MyCall | Links | Parms | Mode | Set)
+    }
+}
+
+impl Node {
+    /// `HELP [command]`
+    pub(crate) fn help(&mut self, link: LinkId, args: &[&str]) {
+        if let Some(word) = args.first() {
+            let text = self.help_for(word, self.is_sysop(link));
+            return self.say(link, &text);
+        }
+        match self.config.help.clone() {
+            // the commands, and a sysop's own
+            text if text.is_empty() => {
+                let own = self.config.commands.iter();
+                let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
+                let own: String = own.collect();
+                self.say(link, LIST);
+                self.say(link, &own);
+            }
+            text => self.text(link, &text),
+        }
+        if self.is_sysop(link) {
+            self.say(link, remote::HELP);
+        }
+    }
+
+    /// More about the command `word` stands for at the prompt, the sysop's own ones as well.
+    fn help_for(&self, word: &str, sysop: bool) -> String {
+        let command = Command::find(word);
+        if let Some(own) = self.config.command(word, command.is_none()) {
+            return format!("{:<28} connect to {}\r", own.name, own.station);
+        }
+        let Some(command) = command else {
+            return "*** unknown command, H for help\r".into();
+        };
+        if command.is_locked() && !sysop {
+            return "*** sysop only\r".into();
+        }
+        let mut s = self.names(command) + command.detail();
+        if let Some(more) = command.sysop_detail().filter(|_| sysop) {
+            s.push_str("Sysop:\r");
+            s.push_str(more);
+        }
+        if command.is_tried() && sysop {
+            s.push_str(TRIAL);
+        }
+        s
+    }
+
+    /// The words for a command and the shortest one: "MONITOR or TRACE, short MO".
+    fn names(&self, command: Command) -> String {
+        let words = || WORDS.iter().filter(|(_, c)| *c == command).map(|(w, _)| *w);
+        let stands =
+            |w: &&str| Command::find(w) == Some(command) && self.config.command(w, false).is_none();
+        let short = words().flat_map(|w| (1..w.len()).map(move |n| &w[..n])).filter(stands);
+        let short = short.min_by_key(|w| w.len()).map(|w| format!(", short {w}"));
+        format!("{}{}\r", words().collect::<Vec<_>>().join(" or "), short.unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_line_fits_a_terminal() {
+        let commands = || WORDS.iter().map(|&(_, c)| c);
+        let texts = commands().map(Command::detail);
+        let texts = texts.chain(commands().filter_map(Command::sysop_detail));
+        for text in texts.chain([LIST, TRIAL, remote::HELP]) {
+            assert!(text.ends_with('\r') && !text.contains("\r\r"), "{text}");
+            for line in text.split_terminator('\r') {
+                assert!(line.len() <= WIDTH, "{} characters: {line}", line.len());
+                assert!(line.bytes().all(|b| matches!(b, b' '..=b'~')), "{line}");
+                assert!(!line.starts_with("***") && !line.ends_with("=>"), "{line}");
+                assert!(!line.contains("connected to "), "{line}");
+            }
+        }
+    }
+
+    /// The blanks a line begins with stay (a string continued with `\` loses them).
+    #[test]
+    fn lines_that_go_on_are_set_in() {
+        let indent = format!("\r{}", " ".repeat(29));
+        let set_in = |text: &str| text.contains(&indent);
+        assert!(set_in(Command::Set.detail()) && set_in(remote::HELP));
+        assert!(Command::Mode.detail().contains("\r   each other"));
+    }
+
+    /// What the texts name is there: the letters of WRITE and MODE, the values of SET.
+    #[test]
+    fn the_texts_name_what_there_is() {
+        for (name, _) in remote::Item::ALL {
+            assert!(Command::Set.detail().contains(&format!("SET {name} ")), "{name}");
+        }
+        for letter in "abchimstvx".chars() {
+            let text = Command::Write.detail();
+            assert!(text.contains(&format!("{letter}  ")), "{letter}");
+        }
+    }
+}

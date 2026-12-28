@@ -109,4 +109,12 @@ it does not find the station: `*** DL2ABC-7 not found, DL2ABC is in the convers 
 | `HELP` | list of the commands or text of the operator |
 | `QUIT` | disconnect |
 
+::: since 4.0.4063
+| Command | Output |
+|---|---|
+| `HELP FIND` | details of a command; also shortened (`H F`) and for the operator’s own commands |
+
+The node explains the commands of the sysop only after the login.
+:::
+
 Without traffic the node disconnects after the time set, never by default, with `*** Timeout`.

@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 Os números são posições na palavra-passe, contadas a partir de 1. A resposta contém os caracteres dessas posições, por esta ordem e sem
-espaços; antes e depois pode haver qualquer texto, e a linha pode ter no máximo 80 caracteres. Tanto em caso de êxito como de insucesso
-aparece apenas o prompt. `MODE` mostra se o início de sessão é válido.
+espaços; antes e depois pode haver qualquer texto, e a linha pode ter no máximo 80 caracteres. Em caso de êxito, o node responde `*** ok`;
+em caso de insucesso, aparece apenas o prompt. `MODE` mostra se o início de sessão ainda é válido.
 
 O próprio Paxon responde ao desafio se, para a estação, estiver introduzida uma palavra-passe do tipo **Sysop** com o método `BayCom`; ver
 [Palavras-passe](page:passwords).

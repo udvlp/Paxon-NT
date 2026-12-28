@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 Les nombres sont des positions dans le mot de passe, comptées à partir de 1. La réponse contient les caractères à ces positions, dans cet
-ordre et sans espace ; un texte quelconque peut se trouver avant et après, la ligne ayant 80 caractères au plus. En cas de succès comme
-d’échec, seule l’invite apparaît. `MODE` montre si l’identification est acquise.
+ordre et sans espace ; un texte quelconque peut se trouver avant et après, la ligne ayant 80 caractères au plus. En cas de succès,
+le nœud répond `*** ok` ; en cas d’échec, seule l’invite apparaît. `MODE` montre si l’identification est encore valable.
 
 Paxon répond lui-même à la demande si un mot de passe de type **Sysop** avec la méthode `BayCom` est enregistré pour la station, voir
 [Mots de passe](page:passwords).

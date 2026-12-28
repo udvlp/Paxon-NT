@@ -13,8 +13,8 @@ DB0XYZ> 6 9 7 23 16
 ```
 
 Los números son posiciones de la contraseña, contadas desde 1. La respuesta contiene los caracteres de esas posiciones, en ese orden y sin
-espacios; delante y detrás puede haber cualquier texto, y la línea puede tener 80 caracteres como máximo. Tanto si se acierta como si se
-falla, solo aparece el prompt. `MODE` muestra si el inicio de sesión es válido.
+espacios; delante y detrás puede haber cualquier texto, y la línea puede tener 80 caracteres como máximo. Si se acierta, el nodo responde
+`*** ok`; si se falla, solo aparece el prompt. `MODE` muestra si el inicio de sesión sigue siendo válido.
 
 Paxon responde al desafío por sí mismo si para la estación hay una contraseña de tipo **Sysop** con el método `BayCom`; véase
 [Contraseñas](page:passwords).

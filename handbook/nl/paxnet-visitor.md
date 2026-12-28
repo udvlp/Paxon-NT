@@ -110,4 +110,12 @@ station niet vindt: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`
 | `HELP` | lijst met commando’s of tekst van de beheerder |
 | `QUIT` | disconnect |
 
+::: since 4.0.4063
+| Commando | Uitvoer |
+|---|---|
+| `HELP FIND` | details van een commando, in het Engels; ook afgekort (`H F`) en voor de eigen commando’s van de beheerder |
+
+De node legt de commando’s van de sysop pas na de aanmelding uit.
+:::
+
 Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** Timeout`.
