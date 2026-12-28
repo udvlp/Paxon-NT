@@ -5,7 +5,7 @@ per la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
 
 ## Aggiungere dispositivi {#add}
 
-1. Scegli **Strumenti › Impostazioni › Dispositivi** e fai clic su **Aggiungi** (più verde sotto l’elenco).
+1. Scegli **Strumenti › Impostazioni › Dispositivi** e fai clic su **Aggiungi** (il più sotto l’elenco).
 2. Scegli il tipo di dispositivo.
 3. Imposta le proprietà e conferma con **OK**.
 4. Fai clic su **Applica**. Solo ora Paxon apre il dispositivo; il risultato è nella colonna **Stato**.
@@ -78,4 +78,4 @@ Per i dispositivi il cui layer 2 gira in Paxon, le proprietà contengono la pagi
 
 ## Rimuovere dispositivi {#remove}
 
-**Rimuovi** (croce rossa) elimina il dispositivo selezionato. Le connessioni su di esso terminano con **Applica**.
+**Rimuovi** (la croce) elimina il dispositivo selezionato. Le connessioni su di esso terminano con **Applica**.

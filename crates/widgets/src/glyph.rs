@@ -197,7 +197,7 @@ pub fn button(
     let gx = r.x + 3 + (r.w - 6 - (gw + spacing + tw) + 1) / 2;
     let gy = r.y + 3 + (r.h - 6 - gh + 1) / 2;
     let off = i32::from(s.pressed);
-    g.draw(bmp, gx + off, gy + off, s.disabled.then_some(DISABLED));
+    g.draw_symbol(bmp, gx + off, gy + off, s.disabled.then_some(DISABLED));
     if !caption.is_empty() {
         let ty = r.y + (r.h - face.scaled_height(bmp.scale())) / 2;
         let c = if s.disabled { DISABLED } else { fg };

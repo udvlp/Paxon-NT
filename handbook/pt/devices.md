@@ -5,7 +5,7 @@ dispositivo; a escolha do tipo está em [Escolha do dispositivo](page:choose-dev
 
 ## Criar dispositivos {#add}
 
-1. Escolha **Ferramentas › Definições › Dispositivos** e clique em **Adicionar** (sinal mais verde por baixo da lista).
+1. Escolha **Ferramentas › Definições › Dispositivos** e clique em **Adicionar** (o sinal mais por baixo da lista).
 2. Escolha o tipo de dispositivo.
 3. Ajuste as propriedades e confirme com **OK**.
 4. Clique em **Aplicar**. Só agora o Paxon abre o dispositivo; o resultado está na coluna **Estado**.
@@ -78,4 +78,4 @@ Nos dispositivos cuja camada 2 funciona no Paxon, as propriedades contêm a pág
 
 ## Remover dispositivos {#remove}
 
-**Remover** (cruz vermelha) elimina o dispositivo escolhido. As ligações através dele terminam com **Aplicar**.
+**Remover** (a cruz) elimina o dispositivo escolhido. As ligações através dele terminam com **Aplicar**.

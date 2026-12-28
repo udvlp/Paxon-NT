@@ -60,6 +60,25 @@ impl Picture {
             Picture::Vector(v) => v.draw(bmp, x, y, 0, |c, _| disabled.unwrap_or(c)),
         }
     }
+
+    /// Draws the symbol of a button as [`Picture::draw`] does, but when the program draws dark,
+    /// in the dark counterparts of its colours, as the check boxes are.
+    pub fn draw_symbol(&self, bmp: &mut Bitmap, x: i32, y: i32, disabled: Option<Rgb>) {
+        let Picture::Vector(v) = self else { return self.draw(bmp, x, y, disabled) };
+        if disabled.is_some() || !bmp.dark() {
+            return self.draw(bmp, x, y, disabled);
+        }
+        // (a symbol has few colours: each darkened once)
+        let last = std::cell::Cell::new(None);
+        v.draw(bmp, x, y, 0, |c, _| match last.get() {
+            Some((from, to)) if from == c => to,
+            _ => {
+                let to = crate::color::darkened(c);
+                last.set(Some((c, to)));
+                to
+            }
+        });
+    }
 }
 
 /// An image list: images of the same size, the strip of a bitmap cut from left to right, or

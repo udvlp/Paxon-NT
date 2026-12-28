@@ -10,7 +10,7 @@ es/choose-device 1b89cc57c95ef463
 es/connecting 6c226b18e41ebcd4
 es/convers c94569d05d276e18
 es/convers-partners 3b00baecb67c42a1
-es/devices b7d07c811a19038e
+es/devices 426acc914f1f7799
 es/direwolf 0a5be2e6119e900f
 es/first-connection 80f01a52c74c2050
 es/first-start 4507530186d8bdc0
@@ -75,7 +75,7 @@ fr/choose-device 1b89cc57c95ef463
 fr/connecting 6c226b18e41ebcd4
 fr/convers c94569d05d276e18
 fr/convers-partners 3b00baecb67c42a1
-fr/devices b7d07c811a19038e
+fr/devices 426acc914f1f7799
 fr/direwolf 0a5be2e6119e900f
 fr/first-connection 80f01a52c74c2050
 fr/first-start 4507530186d8bdc0
@@ -140,7 +140,7 @@ it/choose-device 1b89cc57c95ef463
 it/connecting 6c226b18e41ebcd4
 it/convers c94569d05d276e18
 it/convers-partners 3b00baecb67c42a1
-it/devices b7d07c811a19038e
+it/devices 426acc914f1f7799
 it/direwolf 0a5be2e6119e900f
 it/first-connection 80f01a52c74c2050
 it/first-start 4507530186d8bdc0
@@ -205,7 +205,7 @@ nl/choose-device 1b89cc57c95ef463
 nl/connecting 6c226b18e41ebcd4
 nl/convers c94569d05d276e18
 nl/convers-partners 3b00baecb67c42a1
-nl/devices b7d07c811a19038e
+nl/devices 426acc914f1f7799
 nl/direwolf 0a5be2e6119e900f
 nl/first-connection 80f01a52c74c2050
 nl/first-start 4507530186d8bdc0
@@ -270,7 +270,7 @@ pt/choose-device 1b89cc57c95ef463
 pt/connecting 6c226b18e41ebcd4
 pt/convers c94569d05d276e18
 pt/convers-partners 3b00baecb67c42a1
-pt/devices b7d07c811a19038e
+pt/devices 426acc914f1f7799
 pt/direwolf 0a5be2e6119e900f
 pt/first-connection 80f01a52c74c2050
 pt/first-start 4507530186d8bdc0
