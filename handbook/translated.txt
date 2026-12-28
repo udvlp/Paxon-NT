@@ -13,7 +13,7 @@ es/convers-partners 3b00baecb67c42a1
 es/devices bc74af85429656d0
 es/direwolf 0a5be2e6119e900f
 es/first-connection 80f01a52c74c2050
-es/first-start 58f9c6003decb132
+es/first-start 0f9d080f17918e1d
 es/flexnet 8ebd6ae97d60cc18
 es/from-paxon3 e7b2684946404ac5
 es/heard-follow ee5b98304c775eb5
@@ -28,7 +28,7 @@ es/lan 142bb245221621ad
 es/look-sound 0433e515f8faf5f6
 es/mailbox f4047926b8b8c399
 es/main-window 4336ae29e34588da
-es/manage-access ca3565bab3359b6a
+es/manage-access 96ac2fc46fa715c3
 es/monitor 18105ec08baa1e6a
 es/other-programs c025e5910fa25f3c
 es/own-relay 9121af15c8617a8d
@@ -58,7 +58,7 @@ es/soundmodem 3fe966cdba33b187
 es/srp 2f5a833ee03f0767
 es/stations b36b0bd09b6df124
 es/texts 406a9920a1c30823
-es/tnc7multi b04717c768ce01a8
+es/tnc7multi ec25121656ea715c
 es/updates 549138278f1d1684
 es/what-you-need f7f7a6390bb09807
 es/without-window 29109e6ec0074fea
@@ -78,7 +78,7 @@ fr/convers-partners 3b00baecb67c42a1
 fr/devices bc74af85429656d0
 fr/direwolf 0a5be2e6119e900f
 fr/first-connection 80f01a52c74c2050
-fr/first-start 58f9c6003decb132
+fr/first-start 0f9d080f17918e1d
 fr/flexnet 8ebd6ae97d60cc18
 fr/from-paxon3 e7b2684946404ac5
 fr/heard-follow ee5b98304c775eb5
@@ -93,7 +93,7 @@ fr/lan 142bb245221621ad
 fr/look-sound 0433e515f8faf5f6
 fr/mailbox f4047926b8b8c399
 fr/main-window 4336ae29e34588da
-fr/manage-access ca3565bab3359b6a
+fr/manage-access 96ac2fc46fa715c3
 fr/monitor 18105ec08baa1e6a
 fr/other-programs c025e5910fa25f3c
 fr/own-relay 9121af15c8617a8d
@@ -123,7 +123,7 @@ fr/soundmodem 3fe966cdba33b187
 fr/srp 2f5a833ee03f0767
 fr/stations b36b0bd09b6df124
 fr/texts 406a9920a1c30823
-fr/tnc7multi b04717c768ce01a8
+fr/tnc7multi ec25121656ea715c
 fr/updates 549138278f1d1684
 fr/what-you-need f7f7a6390bb09807
 fr/without-window 29109e6ec0074fea
@@ -143,7 +143,7 @@ it/convers-partners 3b00baecb67c42a1
 it/devices bc74af85429656d0
 it/direwolf 0a5be2e6119e900f
 it/first-connection 80f01a52c74c2050
-it/first-start 58f9c6003decb132
+it/first-start 0f9d080f17918e1d
 it/flexnet 8ebd6ae97d60cc18
 it/from-paxon3 e7b2684946404ac5
 it/heard-follow ee5b98304c775eb5
@@ -158,7 +158,7 @@ it/lan 142bb245221621ad
 it/look-sound 0433e515f8faf5f6
 it/mailbox f4047926b8b8c399
 it/main-window 4336ae29e34588da
-it/manage-access ca3565bab3359b6a
+it/manage-access 96ac2fc46fa715c3
 it/monitor 18105ec08baa1e6a
 it/other-programs c025e5910fa25f3c
 it/own-relay 9121af15c8617a8d
@@ -188,7 +188,7 @@ it/soundmodem 3fe966cdba33b187
 it/srp 2f5a833ee03f0767
 it/stations b36b0bd09b6df124
 it/texts 406a9920a1c30823
-it/tnc7multi b04717c768ce01a8
+it/tnc7multi ec25121656ea715c
 it/updates 549138278f1d1684
 it/what-you-need f7f7a6390bb09807
 it/without-window 29109e6ec0074fea
@@ -208,7 +208,7 @@ nl/convers-partners 3b00baecb67c42a1
 nl/devices bc74af85429656d0
 nl/direwolf 0a5be2e6119e900f
 nl/first-connection 80f01a52c74c2050
-nl/first-start 58f9c6003decb132
+nl/first-start 0f9d080f17918e1d
 nl/flexnet 8ebd6ae97d60cc18
 nl/from-paxon3 e7b2684946404ac5
 nl/heard-follow ee5b98304c775eb5
@@ -223,7 +223,7 @@ nl/lan 142bb245221621ad
 nl/look-sound 0433e515f8faf5f6
 nl/mailbox f4047926b8b8c399
 nl/main-window 4336ae29e34588da
-nl/manage-access ca3565bab3359b6a
+nl/manage-access 96ac2fc46fa715c3
 nl/monitor 18105ec08baa1e6a
 nl/other-programs c025e5910fa25f3c
 nl/own-relay 9121af15c8617a8d
@@ -253,7 +253,7 @@ nl/soundmodem 3fe966cdba33b187
 nl/srp 2f5a833ee03f0767
 nl/stations b36b0bd09b6df124
 nl/texts 406a9920a1c30823
-nl/tnc7multi b04717c768ce01a8
+nl/tnc7multi ec25121656ea715c
 nl/updates 549138278f1d1684
 nl/what-you-need f7f7a6390bb09807
 nl/without-window 29109e6ec0074fea
@@ -273,7 +273,7 @@ pt/convers-partners 3b00baecb67c42a1
 pt/devices bc74af85429656d0
 pt/direwolf 0a5be2e6119e900f
 pt/first-connection 80f01a52c74c2050
-pt/first-start 58f9c6003decb132
+pt/first-start 0f9d080f17918e1d
 pt/flexnet 8ebd6ae97d60cc18
 pt/from-paxon3 e7b2684946404ac5
 pt/heard-follow ee5b98304c775eb5
@@ -288,7 +288,7 @@ pt/lan 142bb245221621ad
 pt/look-sound 0433e515f8faf5f6
 pt/mailbox f4047926b8b8c399
 pt/main-window 4336ae29e34588da
-pt/manage-access ca3565bab3359b6a
+pt/manage-access 96ac2fc46fa715c3
 pt/monitor 18105ec08baa1e6a
 pt/other-programs c025e5910fa25f3c
 pt/own-relay 9121af15c8617a8d
@@ -318,7 +318,7 @@ pt/soundmodem 3fe966cdba33b187
 pt/srp 2f5a833ee03f0767
 pt/stations b36b0bd09b6df124
 pt/texts 406a9920a1c30823
-pt/tnc7multi b04717c768ce01a8
+pt/tnc7multi ec25121656ea715c
 pt/updates 549138278f1d1684
 pt/what-you-need f7f7a6390bb09807
 pt/without-window 29109e6ec0074fea
