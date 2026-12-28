@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use paxcore::{Command, CoreLink, Event};
+use paxcore::{Command, CoreLink, Event, Waker};
 use proto::stream;
 use proto::wire::{ReadMessage, WriteMessage};
 use proto::ws::{WsReader, WsWriter};
@@ -308,4 +308,60 @@ fn the_choice_is_kept_next_to_the_settings() {
     // nothing listens there: an error, soon (no relay: nothing goes out to the network)
     let c = CoreChoice { address: "127.0.0.1:1".into(), relay: String::new(), ..c };
     assert!(c.connect(Arc::new(|| {})).is_err());
+}
+
+/// The threads of a link end with it at once, also while they rest, and `try_now` ends the pause
+/// before the next try.
+#[test]
+fn a_resting_link_looks_when_told() {
+    const SOON: Duration = Duration::from_millis(1000);
+    /// Every thread of a link has the waker, and so has the link.
+    fn ended(waker: &Waker) {
+        let begun = Instant::now();
+        while Arc::strong_count(waker) > 1 {
+            assert!(begun.elapsed() < SOON, "a thread goes on");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    let key = Key::from_bytes([4; 32]);
+    let l = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = l.local_addr().unwrap().to_string();
+    let accept = |l: &TcpListener| {
+        let (r, w) = accept_ws(l);
+        let keys = |_: &str| Some(Key::from_bytes([4; 32]));
+        let Ok(stream::Incoming::Client(a)) = stream::accept(r, w, keys, &Hello::default(), None)
+        else {
+            panic!()
+        };
+        a.connected
+    };
+    for broken in [false, true] {
+        let waker: Waker = Arc::new(|| {});
+        let (link, core) = thread::scope(|s| {
+            let core = s.spawn(|| accept(&l));
+            let link = RemoteLink::connect(&address, ("laptop", &key), waker.clone()).unwrap();
+            (link, core.join().unwrap())
+        });
+        // (into the pause of the heartbeat)
+        thread::sleep(Duration::from_millis(100));
+        if broken {
+            drop(core);
+            // the first try, after half a second, fails; the next would come 2 s later
+            drop(l.accept().unwrap());
+            thread::sleep(Duration::from_millis(200));
+            let begun = Instant::now();
+            link.try_now();
+            drop(l.accept().unwrap());
+            assert!(begun.elapsed() < SOON);
+            thread::sleep(Duration::from_millis(200));
+        } else {
+            // the core closes once the window has gone, as it does
+            thread::spawn(move || {
+                let mut core = core;
+                while core.receiver.receive::<ToCore<Command>>().is_ok() {}
+            });
+        }
+        drop(link);
+        ended(&waker);
+    }
 }

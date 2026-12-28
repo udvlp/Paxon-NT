@@ -297,7 +297,7 @@ fn modems(api: &hidapi::HidApi) -> Vec<(String, std::ffi::CString)> {
 const READ_WAIT_MS: i32 = 50;
 
 /// How long a read without a report waiting pauses before it returns, where reading and
-/// writing share one handle (the system opens the modem only once: macOS): the read only
+/// writing share one handle (the system does not open the modem twice): the read only
 /// looks (without waiting under the lock), the pause is outside the lock, so that a frame to
 /// send (a write per 8 bytes) is never held up by it. hidapi keeps the reports that come
 /// meanwhile.
@@ -321,8 +321,8 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
     feature.extend(config_report(params.baudrate, params.tx_delay));
     device.send_feature_report(&feature).map_err(|e| fail(e.to_string()))?;
     // reading and writing through handles of their own, as the FlexNet driver AS296.DLL
-    // does, so that neither waits for the other; one shared handle where the system opens
-    // the modem only once
+    // does, so that neither waits for the other (on macOS with hidapi's feature
+    // `macos-shared-device`); one shared handle where the system does not open the modem twice
     let device = Arc::new(Mutex::new(device));
     let (reader, own) = match api.open_path(path) {
         Ok(r) => (Arc::new(Mutex::new(r)), true),

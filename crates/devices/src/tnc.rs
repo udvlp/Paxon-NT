@@ -34,6 +34,8 @@ use crate::{
     OpenError, REOPEN_INTERVAL, StreamError, is_gone,
 };
 
+#[cfg(windows)]
+mod overlapped;
 mod protocol;
 mod serial;
 
@@ -55,15 +57,6 @@ pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 
 pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
-
-/// The read timeout of a serial port with a reader thread beside the writer. On Windows short:
-/// serialport opens COM ports without `FILE_FLAG_OVERLAPPED`, and `try_clone` duplicates the
-/// handle of the same file object, whose I/O Windows serialises (`CreateFile`): a write waits
-/// until the read beside it returns. With 10 ms, as hostmode reads, a frame waits that long at
-/// most instead of up to [`READ_TIMEOUT`] (`serial_write_beside_a_waiting_read` measures it at
-/// a real port).
-pub const SERIAL_READ_TIMEOUT: Duration =
-    if cfg!(windows) { Duration::from_millis(10) } else { READ_TIMEOUT };
 
 /// The protocols.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -404,139 +397,122 @@ fn write_until(
     w.flush().map_err(StreamError::Write)
 }
 
-/// Port names that are no serial port: a named pipe (Windows), a FIFO or pty (Unix). Reads
-/// do not block; they are polled, so that a read returns after its timeout without bytes as on
-/// a serial port.
+/// Port names that are no serial port: a named pipe (Windows), a FIFO or pty (Unix). A read
+/// returns after its timeout without bytes as on a serial port.
 mod stream {
+    #[cfg(unix)]
     use std::fs::File;
 
     use super::*;
 
-    /// Pause between two looks for bytes.
-    const POLL: Duration = Duration::from_millis(5);
+    /// The pause between two looks for bytes where the system does not tell of them.
+    #[cfg(unix)]
+    const LOOK: Duration = Duration::from_millis(5);
 
-    struct Reader {
+    /// Reads and writes without blocking; waits for the system to tell that it goes on.
+    #[cfg(unix)]
+    struct Unblocked {
         file: File,
-        /// A read without bytes returns after this.
+        /// A read without bytes, or a write that takes none, returns after this.
         timeout: Duration,
-        /// A pipe: ask how many bytes wait before reading (a read would block).
-        #[cfg(windows)]
-        pipe: bool,
     }
 
-    impl Read for Reader {
-        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-            let start = Instant::now();
+    #[cfg(unix)]
+    impl Unblocked {
+        /// Tries `go` until it does not block any more, `timeout` at most.
+        fn waited(
+            &mut self,
+            events: libc::c_short,
+            mut go: impl FnMut(&mut File) -> io::Result<usize>,
+        ) -> io::Result<usize> {
+            let until = Instant::now() + self.timeout;
+            let mut told = false;
             loop {
-                if let Some(n) = self.try_read(buf)? {
-                    return Ok(n);
-                }
-                if start.elapsed() >= self.timeout {
-                    return Err(ErrorKind::TimedOut.into());
-                }
-                thread::sleep(POLL);
-            }
-        }
-    }
-
-    impl Reader {
-        /// None: no bytes yet.
-        #[cfg(windows)]
-        fn try_read(&mut self, buf: &mut [u8]) -> io::Result<Option<usize>> {
-            use std::os::windows::io::AsRawHandle;
-            use windows_sys::Win32::Foundation::{ERROR_BROKEN_PIPE, ERROR_PIPE_NOT_CONNECTED};
-            use windows_sys::Win32::System::Pipes::PeekNamedPipe;
-
-            if !self.pipe {
-                return self.file.read(buf).map(Some);
-            }
-            let mut waiting = 0u32;
-            // SAFETY: the handle belongs to `self.file`; only the number of waiting bytes is
-            // asked for, no buffer is passed
-            let ok = unsafe {
-                PeekNamedPipe(
-                    self.file.as_raw_handle(),
-                    std::ptr::null_mut(),
-                    0,
-                    std::ptr::null_mut(),
-                    &mut waiting,
-                    std::ptr::null_mut(),
-                )
-            };
-            if ok == 0 {
-                let e = io::Error::last_os_error();
-                // the other end has closed the pipe
-                return match e.raw_os_error().map(|c| c as u32) {
-                    Some(ERROR_BROKEN_PIPE | ERROR_PIPE_NOT_CONNECTED) => Ok(Some(0)),
-                    _ => Err(e),
-                };
-            }
-            if waiting == 0 {
-                return Ok(None);
-            }
-            let n = buf.len().min(waiting as usize);
-            self.file.read(&mut buf[..n]).map(Some)
-        }
-
-        #[cfg(not(windows))]
-        fn try_read(&mut self, buf: &mut [u8]) -> io::Result<Option<usize>> {
-            match self.file.read(buf) {
-                Ok(n) => Ok(Some(n)),
-                Err(e) if e.kind() == ErrorKind::WouldBlock => Ok(None),
-                Err(e) => Err(e),
-            }
-        }
-    }
-
-    /// Writes; a write that would block is tried again for up to [`READ_TIMEOUT`], then it
-    /// times out (and `write_all` tries again).
-    struct Writer(File);
-
-    impl Write for Writer {
-        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-            let start = Instant::now();
-            loop {
-                match self.0.write(buf) {
-                    Err(e) if e.kind() == ErrorKind::WouldBlock => {
-                        if start.elapsed() >= READ_TIMEOUT {
-                            return Err(ErrorKind::TimedOut.into());
-                        }
-                        thread::sleep(POLL);
-                    }
+                match go(&mut self.file) {
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
                     r => return r,
                 }
+                let left = until.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    return Err(ErrorKind::TimedOut.into());
+                }
+                // (told that it goes on, and it did not)
+                if told {
+                    thread::sleep(LOOK.min(left));
+                }
+                told = wait_for(&self.file, events, left);
             }
+        }
+    }
+
+    /// Waits until the system tells one of `events` of `file`, or an error, for `limit` at
+    /// most. True if it did, or cannot (macOS has devices it does not tell of).
+    #[cfg(unix)]
+    fn wait_for(file: &File, events: libc::c_short, limit: Duration) -> bool {
+        use std::os::unix::io::AsRawFd;
+
+        let mut asked = libc::pollfd { fd: file.as_raw_fd(), events, revents: 0 };
+        // (rounded up, so as not to go round in the last millisecond)
+        let ms = limit.as_millis().min(60_000) as libc::c_int + 1;
+        // SAFETY: one entry, whose descriptor belongs to `file`
+        unsafe { libc::poll(&raw mut asked, 1, ms) != 0 }
+    }
+
+    #[cfg(unix)]
+    impl Read for Unblocked {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.waited(libc::POLLIN, |f| f.read(buf))
+        }
+    }
+
+    #[cfg(unix)]
+    impl Write for Unblocked {
+        /// (`write_all` tries again after a time-out)
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.waited(libc::POLLOUT, |f| f.write(buf))
         }
 
         fn flush(&mut self) -> io::Result<()> {
-            self.0.flush()
+            self.file.flush()
         }
     }
 
     /// A name starting with `\\` that is no character device: opened as it is.
     #[cfg(windows)]
     pub fn open_unless_serial(port: &str, timeout: Duration) -> Result<Option<Link>, OpenError> {
+        use std::fs::OpenOptions;
+        use std::os::windows::fs::OpenOptionsExt;
         use std::os::windows::io::AsRawHandle;
+
+        use super::overlapped::Duplex;
         use windows_sys::Win32::Storage::FileSystem::{
-            FILE_TYPE_CHAR, FILE_TYPE_PIPE, GetFileType,
+            FILE_FLAG_OVERLAPPED, FILE_TYPE_CHAR, FILE_TYPE_PIPE, GetFileType,
         };
 
         if !port.starts_with(r"\\") {
             return Ok(None);
         }
         let fail = |source| OpenError::File { port: port.to_string(), source };
-        let file = std::fs::OpenOptions::new().read(true).write(true).open(port).map_err(fail)?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true);
+        // (at once as a pipe is needed: opened twice it would be the next one to connect)
+        let file = options.clone().custom_flags(FILE_FLAG_OVERLAPPED).open(port).map_err(fail)?;
         // SAFETY: the handle belongs to `file`, which lives until the end of the call
-        let kind = unsafe { GetFileType(file.as_raw_handle()) };
-        if kind == FILE_TYPE_CHAR {
+        match unsafe { GetFileType(file.as_raw_handle()) } {
             // a serial port: closed here, opened again with its settings
-            return Ok(None);
+            FILE_TYPE_CHAR => Ok(None),
+            FILE_TYPE_PIPE => {
+                let reader = Duplex::new(file, timeout).map_err(fail)?;
+                let writer = reader.try_clone().map_err(fail)?;
+                Ok(Some(Link::new(Box::new(reader), Box::new(writer))))
+            }
+            _ => {
+                drop(file);
+                let file = options.open(port).map_err(fail)?;
+                let writer = file.try_clone().map_err(fail)?;
+                Ok(Some(Link::new(Box::new(file), Box::new(writer))))
+            }
         }
-        let writer = file.try_clone().map_err(fail)?;
-        Ok(Some(Link::new(
-            Box::new(Reader { file, timeout, pipe: kind == FILE_TYPE_PIPE }),
-            Box::new(Writer(writer)),
-        )))
     }
 
     #[cfg(not(windows))]
@@ -570,8 +546,9 @@ mod stream {
             return None;
         }
         let writer = file.try_clone().ok()?;
-        let reader = Box::new(Reader { file, timeout });
-        Some(Link::new(reader, Box::new(Writer(writer))))
+        let reader = Unblocked { file, timeout };
+        let writer = Unblocked { file: writer, timeout: READ_TIMEOUT };
+        Some(Link::new(Box::new(reader), Box::new(writer)))
     }
 
     /// The character device is no terminal, or a terminal without modem lines: a pty, on
@@ -752,7 +729,7 @@ impl TncDevice {
                     return Err(OpenError::NoPort);
                 }
                 let rts = if rts_cts { Rts::Handshake } else { Rts::On };
-                let serial = || open_serial(&port, baudrate, rts, SERIAL_READ_TIMEOUT);
+                let serial = || open_serial(&port, baudrate, rts, READ_TIMEOUT);
                 match tag {
                     Some(tag) => line::open(&port, LineSettings { baudrate, rts }, tag, serial),
                     None => serial(),

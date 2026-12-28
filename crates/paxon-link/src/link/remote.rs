@@ -113,6 +113,9 @@ struct Shared {
     done: AtomicBool,
     /// Asked to try again now ([`CoreLink::try_now`]): the pause ends, the waits start anew.
     now: AtomicBool,
+    /// The pauses of the link's threads ([`Shared::rest`]).
+    pause: Mutex<()>,
+    stirred: Condvar,
     target: Target,
     wake: Waker,
 }
@@ -159,6 +162,20 @@ impl Shared {
 
     fn quit(&self) -> bool {
         self.done.load(Ordering::SeqCst) || self.inbox().ending
+    }
+
+    /// Rests for `time`, or until `over`: looked at now and after every [`Shared::stir`].
+    fn rest(&self, time: Duration, over: impl Fn() -> bool) {
+        let pause = self.pause.lock().unwrap_or_else(|e| e.into_inner());
+        drop(self.stirred.wait_timeout_while(pause, time, |()| !over()));
+    }
+
+    /// The resting threads look again: called after every change that ends a pause, without the
+    /// lock of the inbox (`over` takes it).
+    fn stir(&self) {
+        // (between a thread's look and its rest nothing is missed)
+        drop(self.pause.lock().unwrap_or_else(|e| e.into_inner()));
+        self.stirred.notify_all();
     }
 
     /// Something has changed: the waiting are told, the window woken.
@@ -495,6 +512,8 @@ impl RemoteLink {
             resume: Mutex::new(Resume::default()),
             done: AtomicBool::new(false),
             now: AtomicBool::new(false),
+            pause: Mutex::new(()),
+            stirred: Condvar::new(),
             target,
             wake,
         });
@@ -513,6 +532,7 @@ impl RemoteLink {
     /// until it has written its settings (its lock file is gone).
     pub fn stop_core(self, keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
+        self.shared.stir();
         self.send(Command::Shutdown { keep_links });
         let begun = Instant::now();
         let mut events = Vec::new();
@@ -661,19 +681,15 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
         let mut refused = false;
         receiver = loop {
             let pause = if refused { REFUSED } else { AGAIN[tries.min(AGAIN.len() - 1)] };
-            let begun = Instant::now();
-            while begun.elapsed() < pause {
-                if shared.quit() {
-                    let mut i = shared.inbox();
-                    i.closed = true;
-                    shared.notify(i);
-                    return;
-                }
-                if shared.now.swap(false, Ordering::SeqCst) {
-                    tries = 0;
-                    break;
-                }
-                thread::sleep(Duration::from_millis(50));
+            shared.rest(pause, || shared.quit() || shared.now.load(Ordering::SeqCst));
+            if shared.quit() {
+                let mut i = shared.inbox();
+                i.closed = true;
+                shared.notify(i);
+                return;
+            }
+            if shared.now.swap(false, Ordering::SeqCst) {
+                tries = 0;
             }
             tries += 1;
             let opened = open(&shared.target);
@@ -706,12 +722,9 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
 /// A heartbeat every [`HEARTBEAT`], whatever else goes.
 fn heartbeat(shared: &Shared) {
     loop {
-        let begun = Instant::now();
-        while begun.elapsed() < HEARTBEAT {
-            if shared.done.load(Ordering::SeqCst) {
-                return;
-            }
-            thread::sleep(Duration::from_millis(250));
+        shared.rest(HEARTBEAT, || shared.done.load(Ordering::SeqCst));
+        if shared.done.load(Ordering::SeqCst) {
+            return;
         }
         if let Some(c) = shared.conn().as_mut() {
             let _ = c.out.send(ToCore::<Command>::Heartbeat);
@@ -722,6 +735,7 @@ fn heartbeat(shared: &Shared) {
 impl CoreLink for RemoteLink {
     fn try_now(&self) {
         self.shared.now.store(true, Ordering::SeqCst);
+        self.shared.stir();
     }
 
     fn send(&self, mut command: Command) -> bool {
@@ -761,6 +775,7 @@ impl CoreLink for RemoteLink {
     /// itself. [`RemoteLink::stop_core`] ends it.
     fn shutdown(self: Box<Self>, _keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
+        self.shared.stir();
         // the commands given last are written before the connection closes (`KeepRunning`
         // of a window that ends), a moment at most
         let begun = Instant::now();
@@ -887,6 +902,7 @@ impl CoreLink for RemoteLink {
 impl Drop for RemoteLink {
     fn drop(&mut self) {
         self.shared.done.store(true, Ordering::SeqCst);
+        self.shared.stir();
         if let Some(c) = self.shared.conn().as_ref() {
             c.closer.shutdown(Shutdown::Both);
         }

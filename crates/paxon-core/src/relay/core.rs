@@ -28,20 +28,24 @@ use crate::server::ServerHandle;
 use paxon_base::log;
 use paxon_link::clients::Clients;
 use paxon_link::relay::client::{
-    answer, fits, io_text, open, pumped, read_message, send, unexpected, waiting, ws_text,
+    Ws, answer, fits, goodbye, io_text, message, open, pumped, read_message, send, unexpected,
+    waiting, ws_text,
 };
 use paxon_link::relay::key::{core_id, identity, identity_path};
+use paxon_link::relay::wait::{Bell, Socket};
 use paxon_link::transport::HANDSHAKE;
 
 /// A ping on the control connection at least this often (NAT tables forget quiet links).
 const PING: Duration = Duration::from_secs(25);
-/// How often the setting and the tickets are looked at.
+/// How often the setting and the tickets are looked at (their files may be changed by hand).
 const LOOK: Duration = Duration::from_secs(2);
 /// The pauses before connecting again, growing up to 5 minutes.
 const AGAIN: [u64; 8] = [1, 2, 5, 10, 30, 60, 120, 300];
 /// The control connection ends when nothing came from the relay for this long (it answers
 /// every ping): a connection half open is seen (CC-23).
 const SILENT: Duration = Duration::from_secs(2 * 25 + 10);
+/// How often the control connection is looked at where the system does not let it wait.
+const IDLE: Duration = Duration::from_millis(250);
 
 /// The hashes of the tickets of the clients in the file `path` (the local key has none).
 pub fn tickets(path: &Path) -> Vec<TicketHash> {
@@ -68,7 +72,11 @@ pub struct RelayState {
 
 /// The notifications waiting for the control connection ([`crate::push`]).
 #[derive(Clone, Default)]
-pub struct Outbox(Arc<Mutex<VecDeque<(Instant, Notification)>>>);
+pub struct Outbox {
+    waiting: Arc<Mutex<VecDeque<(Instant, Notification)>>>,
+    /// Rung for what is put in and when the link is to end.
+    bell: Arc<Bell>,
+}
 
 /// The notifications that wait at most, and how long (a relay that is away for a moment).
 const OUTBOX: usize = 64;
@@ -76,7 +84,7 @@ const STALE: Duration = Duration::from_secs(10 * 60);
 
 impl Outbox {
     fn lock(&self) -> std::sync::MutexGuard<'_, VecDeque<(Instant, Notification)>> {
-        self.0.lock().unwrap_or_else(|e| e.into_inner())
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Hands `n` to the relay as soon as it is there; the oldest go when there are too many.
@@ -86,6 +94,8 @@ impl Outbox {
             o.pop_front();
         }
         o.push_back((Instant::now(), n));
+        drop(o);
+        self.bell.ring();
     }
 
     /// What waits and is not too old; nothing is left.
@@ -112,19 +122,20 @@ pub struct RelayParts {
 pub struct RelayLink {
     settings: PathBuf,
     stop: Arc<AtomicBool>,
+    bell: Arc<Bell>,
     state: Arc<Mutex<RelayState>>,
 }
 
 impl RelayLink {
     pub fn start(parts: RelayParts) -> RelayLink {
-        let settings = parts.settings.clone();
+        let (settings, bell) = (parts.settings.clone(), parts.outbox.bell.clone());
         let stop = Arc::new(AtomicBool::new(false));
         let state = Arc::new(Mutex::new(RelayState::default()));
         {
             let (stop, state) = (stop.clone(), state.clone());
             thread::spawn(move || run(&parts, &stop, &state));
         }
-        RelayLink { settings, stop, state }
+        RelayLink { settings, stop, bell, state }
     }
 
     pub fn state(&self) -> RelayState {
@@ -142,6 +153,7 @@ impl RelayLink {
 impl Drop for RelayLink {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
+        self.bell.ring();
     }
 }
 
@@ -151,6 +163,7 @@ fn set(state: &Mutex<RelayState>, f: impl FnOnce(&mut RelayState)) {
 
 /// Connects while the setting has a relay, again after a failure with growing pauses.
 fn run(parts: &RelayParts, stop: &AtomicBool, state: &Mutex<RelayState>) {
+    let bell = &parts.outbox.bell;
     let mut tries = 0;
     while !stop.load(Ordering::SeqCst) {
         let url = (parts.url)().trim().to_string();
@@ -161,7 +174,7 @@ fn run(parts: &RelayParts, stop: &AtomicBool, state: &Mutex<RelayState>) {
         });
         if url.is_empty() {
             tries = 0;
-            thread::sleep(LOOK);
+            bell.wait(LOOK);
             continue;
         }
         let ended = identity(&parts.settings)
@@ -185,11 +198,13 @@ fn run(parts: &RelayParts, stop: &AtomicBool, state: &Mutex<RelayState>) {
                 let pause = Duration::from_secs(AGAIN[tries.min(AGAIN.len() - 1)]);
                 tries += 1;
                 let begun = Instant::now();
-                while begun.elapsed() < pause
-                    && !stop.load(Ordering::SeqCst)
-                    && (parts.url)().trim() == url
-                {
-                    thread::sleep(Duration::from_millis(250));
+                loop {
+                    let left = pause.saturating_sub(begun.elapsed());
+                    if left.is_zero() || stop.load(Ordering::SeqCst) || (parts.url)().trim() != url
+                    {
+                        break;
+                    }
+                    bell.wait(left.min(LOOK));
                 }
             }
         }
@@ -222,36 +237,46 @@ fn control(
         s.error.clear();
     });
     let (mut pinged, mut looked, mut heard) = (Instant::now(), Instant::now(), Instant::now());
-    ws.get_ref().tcp().set_read_timeout(Some(Duration::from_millis(500))).map_err(io_text)?;
+    // what is written waits in the WebSocket until the relay takes it
+    ws.get_ref().tcp().set_nonblocking(true).map_err(io_text)?;
+    let mut socket = Socket::new(&parts.outbox.bell, ws.get_ref().tcp(), IDLE);
+    let mut unsent = false;
     loop {
         if stop.load(Ordering::SeqCst) {
-            let _ = ws.close(None);
+            goodbye(&mut ws);
             return Ok(());
         }
         if looked.elapsed() >= LOOK {
             looked = Instant::now();
             if (parts.url)().trim() != url {
                 log::info(format_args!("relay {url}: left (setting changed)"));
-                let _ = ws.close(None);
+                goodbye(&mut ws);
                 return Ok(());
             }
             let now = tickets(&parts.clients);
             if now != known {
-                send(&mut ws, &ToRelay::Tickets { tickets: now.clone() })?;
+                queue(&mut ws, message(&ToRelay::Tickets { tickets: now.clone() }))?;
+                unsent = true;
                 known = now;
             }
         }
         // (a relay that does not pass them on: they are gone)
         for n in parts.outbox.take().into_iter().filter(|_| push) {
             let Notification { platform, token, payload } = n;
-            send(&mut ws, &ToRelay::Notify { platform: platform.into(), token, payload })?;
+            let notify = ToRelay::Notify { platform: platform.into(), token, payload };
+            queue(&mut ws, message(&notify))?;
+            unsent = true;
         }
         if pinged.elapsed() >= PING {
             pinged = Instant::now();
-            ws.send(Message::Ping(Vec::new().into())).map_err(ws_text)?;
+            queue(&mut ws, Message::Ping(Vec::new().into()))?;
+            unsent = true;
         }
         if heard.elapsed() >= SILENT {
             return Err(format!("nothing from the relay for {} s", SILENT.as_secs()));
+        }
+        if unsent {
+            unsent = !gone_out(ws.flush())?;
         }
         let read = ws.read();
         if read.is_ok() {
@@ -277,10 +302,29 @@ fn control(
                     format!("closed by the relay ({})", u16::from(f.code))
                 }));
             }
-            Ok(_) => {}
-            Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
+            // (the WebSocket has its answer ready)
+            Ok(m) => unsent |= m.is_ping(),
+            Err(tungstenite::Error::Io(e)) if waiting(&e) => {
+                let left = |since: Instant, time: Duration| time.saturating_sub(since.elapsed());
+                let limit = left(looked, LOOK).min(left(pinged, PING)).min(left(heard, SILENT));
+                socket.wait(true, unsent, Some(limit));
+            }
             Err(e) => return Err(ws_text(e)),
         }
+    }
+}
+
+/// Gives `m` to a WebSocket whose socket does not block; it goes out with its `flush`.
+fn queue(ws: &mut Ws, m: Message) -> Result<(), String> {
+    gone_out(ws.write(m)).map(|_| ())
+}
+
+/// Whether all has gone out; the rest waits for the socket.
+fn gone_out(written: tungstenite::Result<()>) -> Result<bool, String> {
+    match written {
+        Ok(()) => Ok(true),
+        Err(tungstenite::Error::Io(e)) if waiting(&e) => Ok(false),
+        Err(e) => Err(ws_text(e)),
     }
 }
 
@@ -298,4 +342,101 @@ fn data(url: &str, session: SessionId, me: &Identity, server: &ServerHandle) -> 
     }
     server.adopt(pumped(ws, HANDSHAKE), format!("relay {}", session.short()));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{TcpListener, TcpStream};
+
+    use paxon_relay::protocol::{Reason, VERSION, decode, encode};
+
+    use super::*;
+
+    /// What is told at once comes long before the next look.
+    const SOON: Duration = Duration::from_millis(1000);
+
+    type Relay = tungstenite::WebSocket<TcpStream>;
+
+    fn tell(relay: &mut Relay, m: &FromRelay) {
+        relay.send(Message::Binary(encode(m).into())).unwrap();
+    }
+
+    fn told(relay: &mut Relay) -> ToRelay {
+        match relay.read().unwrap() {
+            Message::Binary(b) => decode(&b).unwrap(),
+            m => panic!("{m:?}"),
+        }
+    }
+
+    /// The core logs in at a relay of the test.
+    fn log_in(listener: &TcpListener) -> Relay {
+        let tcp = listener.accept().unwrap().0;
+        tcp.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+        let mut relay = tungstenite::accept(tcp).unwrap();
+        tell(&mut relay, &FromRelay::Challenge { version: VERSION, nonce: [1; 32] });
+        assert!(matches!(told(&mut relay), ToRelay::Login { .. }));
+        tell(&mut relay, &FromRelay::LoggedIn { max_frame: 1 << 20, push: true });
+        relay
+    }
+
+    /// While nothing goes on, the link passes on at once what it is given, answers the relay,
+    /// tells new tickets, logs in again and ends.
+    #[test]
+    fn a_resting_link_looks_when_told() {
+        let dir = tempfile::tempdir().unwrap();
+        let clients = dir.path().join("clients.toml");
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let keys: paxon_link::clients::Keys = Arc::new(|_| None);
+        let own = TcpListener::bind("127.0.0.1:0").unwrap();
+        let server = crate::server::Server::new(own, keys, proto::Hello::default());
+        let outbox = Outbox::default();
+        let link = RelayLink::start(RelayParts {
+            url: Arc::new(move || url.clone()),
+            settings: dir.path().join("paxon.toml"),
+            clients: clients.clone(),
+            server: server.handle(),
+            outbox: outbox.clone(),
+        });
+        let mut relay = log_in(&listener);
+        let rest = || thread::sleep(Duration::from_millis(300));
+        rest();
+        assert!(link.state().online);
+        // more than the socket takes at once: all arrive, in their order
+        for (n, len) in [(1, 100), (40, 100_000)] {
+            let begun = Instant::now();
+            for i in 0..n {
+                let payload = vec![i; len];
+                outbox.put(Notification { platform: "fcm", token: "t".into(), payload });
+            }
+            rest();
+            for i in 0..n {
+                let ToRelay::Notify { payload, .. } = told(&mut relay) else { panic!() };
+                assert!(payload == vec![i; len]);
+            }
+            assert!(begun.elapsed() < SOON);
+        }
+        rest();
+        let begun = Instant::now();
+        relay.send(Message::Ping(vec![7].into())).unwrap();
+        assert_eq!(relay.read().unwrap(), Message::Pong(vec![7].into()));
+        assert!(begun.elapsed() < SOON);
+        // a client more, seen at the next look
+        let mut c = Clients::default();
+        c.add("app", paxon_link::clients::today()).unwrap();
+        c.save(&clients).unwrap();
+        let ToRelay::Tickets { tickets } = told(&mut relay) else { panic!() };
+        assert_eq!(tickets.len(), 1);
+        // refused: again after the shortest pause
+        let refused = Instant::now();
+        tell(&mut relay, &FromRelay::Refused { reason: Reason::Busy });
+        let mut relay = log_in(&listener);
+        assert!(refused.elapsed() >= Duration::from_secs(AGAIN[0]));
+        assert!(refused.elapsed() < Duration::from_secs(AGAIN[0]) + SOON);
+        rest();
+        let begun = Instant::now();
+        drop(link);
+        assert!(matches!(relay.read(), Ok(Message::Close(_))));
+        assert!(begun.elapsed() < SOON);
+    }
 }

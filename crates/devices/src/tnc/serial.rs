@@ -125,7 +125,8 @@ pub fn open_serial(
     if let Some(link) = stream::open_unless_serial(port, read_timeout)? {
         return Ok(link);
     }
-    let result = open_serial_port(port, baudrate, rts, read_timeout);
+    let result = open_serial_port(port, baudrate, rts, read_timeout)
+        .map_err(|source| OpenError::Serial { port: port.to_string(), source });
     if result.is_err()
         && let Some(link) = stream::open_after_serial_failed(port, read_timeout)
     {
@@ -139,10 +140,23 @@ fn open_serial_port(
     baudrate: u32,
     rts: Rts,
     read_timeout: Duration,
-) -> Result<Link, OpenError> {
+) -> serialport::Result<Link> {
+    let (reader, writer) = open_native(port, baudrate, rts, read_timeout)?;
+    let reader = SerialReader { port: ManuallyDrop::new(reader), name: port.to_string() };
+    let writer = SerialWriter { port: ManuallyDrop::new(writer), name: port.to_string() };
+    Ok(Link::new(Box::new(reader), Box::new(writer)))
+}
+
+/// The port and a copy of it.
+#[cfg(unix)]
+fn open_native(
+    port: &str,
+    baudrate: u32,
+    rts: Rts,
+    read_timeout: Duration,
+) -> serialport::Result<(NativePort, NativePort)> {
     use serialport::SerialPort;
 
-    let fail = |source| OpenError::Serial { port: port.to_string(), source };
     let mut p = serialport::new(port, baudrate)
         .data_bits(serialport::DataBits::Eight)
         .parity(serialport::Parity::None)
@@ -153,18 +167,115 @@ fn open_serial_port(
             serialport::FlowControl::None
         })
         .timeout(read_timeout)
-        .open_native()
-        .map_err(fail)?;
-    p.write_data_terminal_ready(true).map_err(fail)?;
+        .open_native()?;
+    p.write_data_terminal_ready(true)?;
     match rts {
-        Rts::On => p.write_request_to_send(true).map_err(fail)?,
+        Rts::On => p.write_request_to_send(true)?,
         Rts::Handshake => {}
     }
-    p.clear(serialport::ClearBuffer::All).map_err(fail)?;
-    let writer = p.try_clone().map_err(fail)?;
-    let reader = SerialReader { port: ManuallyDrop::new(p), name: port.to_string() };
-    let writer = SerialWriter { port: ManuallyDrop::new(writer), name: port.to_string() };
-    Ok(Link::new(Box::new(reader), Box::new(writer)))
+    p.clear(serialport::ClearBuffer::All)?;
+    let copy = p.try_clone_native()?;
+    Ok((p, copy))
+}
+
+/// The port and a copy of it. Opened here and not by serialport, which opens without
+/// `FILE_FLAG_OVERLAPPED` (see [`super::overlapped`]); the settings are those it makes.
+///
+/// The driver ends a read without bytes by the port's timeouts, so that nothing is broken off
+/// while bytes come in; `LATE` is for one that does not (Wine's, with overlapped I/O).
+#[cfg(windows)]
+fn open_native(
+    port: &str,
+    baudrate: u32,
+    rts: Rts,
+    read_timeout: Duration,
+) -> serialport::Result<(NativePort, NativePort)> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OVERLAPPED;
+
+    /// How late the driver may be with it.
+    const LATE: Duration = Duration::from_millis(100);
+
+    // (COM10 and above need the prefix)
+    let path = if port.starts_with('\\') { port.to_string() } else { format!(r"\\.\{port}") };
+    let open = || {
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_OVERLAPPED)
+            .open(path)?;
+        set_up(&file, baudrate, rts, read_timeout)?;
+        let p = NativePort::new(file, read_timeout + LATE)?;
+        let copy = p.try_clone()?;
+        Ok((p, copy))
+    };
+    open().map_err(serial_error)
+}
+
+/// The line settings, the timeouts, DTR and RTS; what waits in the port is dropped.
+#[cfg(windows)]
+fn set_up(port: &std::fs::File, baudrate: u32, rts: Rts, read_timeout: Duration) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Devices::Communication::{
+        COMMTIMEOUTS, DCB, EscapeCommFunction, GetCommState, NOPARITY, ONESTOPBIT, PURGE_RXABORT,
+        PURGE_RXCLEAR, PURGE_TXABORT, PURGE_TXCLEAR, PurgeComm, SETDTR, SETRTS, SetCommState,
+        SetCommTimeouts,
+    };
+
+    // `DCB::_bitfield`: fBinary, fOutxCtsFlow, fRtsControl (`RTS_CONTROL_ENABLE`), and all that
+    // is set here; the others (fTXContinueOnXoff, reserved ones) stay as they are
+    const BINARY: u32 = 1;
+    const CTS_FLOW: u32 = 1 << 2;
+    const RTS_ENABLE: u32 = 1 << 12;
+    const OURS: u32 = 0b0111_1111_0111_1111;
+
+    let h = port.as_raw_handle();
+    let done = |ok: i32| if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(()) };
+    // SAFETY: DCB is plain data; the handle is open for all of the calls
+    unsafe {
+        let mut dcb: DCB = std::mem::zeroed();
+        dcb.DCBlength = size_of::<DCB>() as u32;
+        done(GetCommState(h, &raw mut dcb))?;
+        dcb.BaudRate = baudrate;
+        dcb.ByteSize = 8;
+        dcb.Parity = NOPARITY;
+        dcb.StopBits = ONESTOPBIT;
+        dcb.XonChar = 17;
+        dcb.XoffChar = 19;
+        dcb.ErrorChar = 0;
+        dcb.EofChar = 26;
+        dcb._bitfield = (dcb._bitfield & !OURS)
+            | BINARY
+            | if rts == Rts::Handshake { CTS_FLOW | RTS_ENABLE } else { 0 };
+        done(SetCommState(h, &raw const dcb))?;
+        // a read returns with the first bytes there are, after `read_timeout` without
+        let ms = |d: Duration| d.as_millis().min(u128::from(u32::MAX - 1)) as u32;
+        let times = COMMTIMEOUTS {
+            ReadIntervalTimeout: u32::MAX,
+            ReadTotalTimeoutMultiplier: u32::MAX,
+            ReadTotalTimeoutConstant: ms(read_timeout),
+            WriteTotalTimeoutMultiplier: 0,
+            WriteTotalTimeoutConstant: ms(READ_TIMEOUT),
+        };
+        done(SetCommTimeouts(h, &raw const times))?;
+        done(EscapeCommFunction(h, SETDTR))?;
+        if rts == Rts::On {
+            done(EscapeCommFunction(h, SETRTS))?;
+        }
+        done(PurgeComm(h, PURGE_RXABORT | PURGE_RXCLEAR | PURGE_TXABORT | PURGE_TXCLEAR))
+    }
+}
+
+/// An error as serialport words it: without the system's number.
+#[cfg(windows)]
+fn serial_error(e: io::Error) -> serialport::Error {
+    let kind = match e.kind() {
+        ErrorKind::NotFound | ErrorKind::PermissionDenied => serialport::ErrorKind::NoDevice,
+        _ => serialport::ErrorKind::Io(ErrorKind::Other),
+    };
+    let text = e.to_string();
+    serialport::Error::new(kind, text.split(" (os error").next().unwrap_or_default())
 }
 
 /// How long the bytes still queued for a serial port get to go out when it is closed.
@@ -184,7 +295,7 @@ struct SerialReader {
 }
 
 #[cfg(windows)]
-type NativePort = serialport::COMPort;
+type NativePort = super::overlapped::Duplex;
 #[cfg(unix)]
 type NativePort = serialport::TTYPort;
 
@@ -243,10 +354,10 @@ impl SerialReader {
 }
 
 /// Bytes a serial port is given in one write on Windows: one packet of a USB serial device
-/// (CDC, Windows' driver usbser.sys). The port's timeout, short for the reads, ends writes too, and
-/// this driver then reports none of the bytes the device has taken, so what was longer than a
-/// packet went out again from its start: at a Quansheng UV-K5 V3 a burst of three long frames
-/// repeated itself until [`WRITE_TIMEOUT`]. One packet arrives whole or not at all.
+/// (CDC, Windows' driver usbser.sys). When the port's timeout ends a write, this driver reports
+/// none of the bytes the device has taken, so what was longer than a packet went out again from
+/// its start: at a Quansheng UV-K5 V3 a burst of three long frames repeated itself until
+/// [`WRITE_TIMEOUT`]. One packet arrives whole or not at all.
 const USB_PACKET: usize = 64;
 
 /// The writing end of a serial port, at most [`USB_PACKET`] bytes at a time on Windows; its
@@ -255,9 +366,8 @@ const USB_PACKET: usize = 64;
 /// device thread then hangs in the kernel, and the process cannot be ended any more, not even in
 /// the Task Manager, and keeps the port until Windows restarts (as Paxon 3 did when closing a
 /// hostmode TNC, up to 3.18). A write returns only once the driver has taken the bytes
-/// (`WriteFile` without overlapped I/O, bounded by the port's write timeout), so there is nothing
-/// to wait for. Its handle is a copy of the reader's; the port closes with the later of the two
-/// (logged, [`crate::trace`]).
+/// (bounded by the port's write timeout), so there is nothing to wait for. Its handle is a copy
+/// of the reader's; the port closes with the later of the two (logged, [`crate::trace`]).
 pub(super) struct SerialWriter<W> {
     pub(super) port: ManuallyDrop<W>,
     pub(super) name: String,

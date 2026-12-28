@@ -409,19 +409,16 @@ fn a_fifo_carries_bytes() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A KISS TNC behind a named pipe, as test setups use it instead of a serial port.
+/// The server's end of a new named pipe with one instance.
 #[cfg(windows)]
-#[test]
-fn kiss_over_named_pipe() {
-    use std::fs::File;
+fn named_pipe(name: &str) -> std::fs::File {
     use std::os::windows::io::FromRawHandle;
     use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
     use windows_sys::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
+        CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
     };
 
-    let name = format!(r"\\.\pipe\paxon-nt-tnc-test-{}", std::process::id());
     let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
     // SAFETY: a 0-terminated name, default security
     let h = unsafe {
@@ -437,8 +434,129 @@ fn kiss_over_named_pipe() {
         )
     };
     assert_ne!(h, INVALID_HANDLE_VALUE);
-    // SAFETY: the pipe created above; `server` owns it from here on
-    let mut server = unsafe { File::from_raw_handle(h) };
+    // SAFETY: the pipe created above, owned by the file from here on
+    unsafe { std::fs::File::from_raw_handle(h) }
+}
+
+/// A write goes out while the read beside it waits, which returns with the first bytes.
+#[cfg(windows)]
+#[test]
+fn a_pipe_is_read_and_written_at_once() {
+    const LONG: Duration = Duration::from_secs(20);
+    let name = format!(r"\\.\pipe\paxon-nt-both-ways-{}", std::process::id());
+    let mut server = named_pipe(&name);
+    let link = stream::open_unless_serial(&name, LONG).unwrap().unwrap();
+    let Link { mut reader, mut writer, .. } = link;
+    let begun = Instant::now();
+    let reading = thread::spawn(move || {
+        let mut buf = [0u8; 100];
+        let n = reader.read(&mut buf).unwrap();
+        (buf[..n].to_vec(), reader)
+    });
+    thread::sleep(Duration::from_millis(100));
+    writer.write_all(b"out").unwrap();
+    let mut got = [0u8; 3];
+    server.read_exact(&mut got).unwrap();
+    assert_eq!(&got, b"out");
+    server.write_all(b"in").unwrap();
+    let (got, mut reader) = reading.join().unwrap();
+    assert_eq!(got, b"in");
+    assert!(begun.elapsed() < LONG / 2);
+    // the other end goes: the end of the stream
+    drop(server);
+    assert_eq!(reader.read(&mut [0; 10]).unwrap(), 0);
+    assert!(writer.write(b"x").is_err());
+}
+
+/// Reads that end without bytes all the time lose none that come just then.
+#[cfg(windows)]
+#[test]
+fn reads_that_time_out_lose_nothing() {
+    const ALL: usize = 60_000;
+    let name = format!(r"\\.\pipe\paxon-nt-time-outs-{}", std::process::id());
+    let mut server = named_pipe(&name);
+    let limit = Duration::from_millis(1);
+    let Link { mut reader, writer, .. } =
+        stream::open_unless_serial(&name, limit).unwrap().unwrap();
+    let data: Vec<u8> = (0..ALL).map(|i| (i % 251) as u8).collect();
+    let sending = {
+        let data = data.clone();
+        thread::spawn(move || {
+            for c in data.chunks(97) {
+                server.write_all(c).unwrap();
+                // at changing points of the reads
+                let begun = Instant::now();
+                while begun.elapsed() < Duration::from_micros(900 + 7 * u64::from(c[0])) {
+                    thread::yield_now();
+                }
+            }
+            server
+        })
+    };
+    let (mut got, mut ended, mut buf) = (Vec::new(), 0, [0u8; 1000]);
+    while got.len() < ALL {
+        match reader.read(&mut buf) {
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+            Err(e) => {
+                assert_eq!(e.kind(), ErrorKind::TimedOut, "{e}");
+                ended += 1;
+            }
+        }
+    }
+    assert!(got == data, "bytes lost or changed");
+    assert!(ended > 20, "only {ended} reads without bytes");
+    drop((sending.join().unwrap(), writer));
+}
+
+/// Needs a serial port whose TXD and RXD are joined (`PAXON_TEST_COM`, as below): what is
+/// written comes back whole, while the reader waits all the time.
+#[test]
+#[ignore = "needs a serial port with a loopback, named in PAXON_TEST_COM"]
+fn serial_bytes_come_back() {
+    let Ok(port) = std::env::var("PAXON_TEST_COM") else {
+        eprintln!("PAXON_TEST_COM is not set: nothing checked");
+        return;
+    };
+    let Link { mut reader, mut writer, .. } =
+        open_serial(&port, 115_200, Rts::On, READ_TIMEOUT).expect("open");
+    let data: Vec<u8> = (0..20_000u32).map(|i| (i % 251) as u8).collect();
+    let sending = {
+        let data = data.clone();
+        thread::spawn(move || {
+            for (i, c) in data.chunks(300).enumerate() {
+                write_all(&mut *writer, c).expect("write");
+                if i % 10 == 0 {
+                    thread::sleep(READ_TIMEOUT * 3 / 2);
+                }
+            }
+            writer
+        })
+    };
+    let (mut got, mut buf, begun) = (Vec::new(), [0u8; 4096], Instant::now());
+    while got.len() < data.len() && begun.elapsed() < Duration::from_secs(20) {
+        match reader.read(&mut buf) {
+            Ok(n) => got.extend_from_slice(&buf[..n]),
+            Err(e) => assert_eq!(e.kind(), ErrorKind::TimedOut, "{e}"),
+        }
+    }
+    assert_eq!(got.len(), data.len());
+    assert!(got == data, "bytes changed");
+    let quiet = Instant::now();
+    assert_eq!(reader.read(&mut buf).unwrap_err().kind(), ErrorKind::TimedOut);
+    eprintln!("{port}: a read without bytes takes {:?}", quiet.elapsed());
+    drop(sending.join().unwrap());
+}
+
+/// A KISS TNC behind a named pipe, as test setups use it instead of a serial port.
+#[cfg(windows)]
+#[test]
+fn kiss_over_named_pipe() {
+    use std::fs::File;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Pipes::ConnectNamedPipe;
+
+    let name = format!(r"\\.\pipe\paxon-nt-tnc-test-{}", std::process::id());
+    let mut server = named_pipe(&name);
 
     let p = TncParams { port: name.clone(), ..Default::default() };
     let (tx, events) = mpsc::channel();
@@ -456,7 +574,7 @@ fn kiss_over_named_pipe() {
     }
     // the device is connected already: this returns at once
     // SAFETY: the pipe created above
-    unsafe { ConnectNamedPipe(h, std::ptr::null_mut()) };
+    unsafe { ConnectNamedPipe(server.as_raw_handle(), std::ptr::null_mut()) };
 
     let read = |server: &mut File, n: usize| {
         let mut v = vec![0u8; n];
@@ -465,7 +583,7 @@ fn kiss_over_named_pipe() {
     };
     let init = kiss::init_sequence(&p);
     assert_eq!(read(&mut server, init.len()), init);
-    // a while without bytes: the reader polls and times out without failing
+    // a while without bytes: the reads time out without failing
     thread::sleep(READ_TIMEOUT * 3);
     let wire = kiss::encode(0, 0, &frame());
     server.write_all(&wire).unwrap();
@@ -490,15 +608,15 @@ fn kiss_over_named_pipe() {
 }
 
 /// Measurement, not a check: how long a write to a real serial port takes while the reader
-/// thread waits in a read of [`SERIAL_READ_TIMEOUT`] on the cloned handle. Needs a serial port
+/// thread waits in a read of [`READ_TIMEOUT`] on the cloned handle. Needs a serial port
 /// that takes bytes without a device answering (one end of a com0com pair, a USB adapter with
 /// nothing attached):
 ///
 /// `PAXON_TEST_COM=COM7 cargo test -p devices --release -- --ignored --nocapture
 /// serial_write_beside_a_waiting_read`
 ///
-/// Writes of 20 bytes at 115200 baud take under 2 ms by themselves. Windows serialises the I/O
-/// of both handles: there they take up to the read timeout, 10 ms (it was 100 ms before).
+/// Writes of 20 bytes at 115200 baud take under 2 ms by themselves, and no longer beside the
+/// read. (Without overlapped I/O Windows serialises both: they took up to the read timeout.)
 #[test]
 #[ignore = "needs a serial port, named in PAXON_TEST_COM"]
 fn serial_write_beside_a_waiting_read() {
@@ -507,7 +625,7 @@ fn serial_write_beside_a_waiting_read() {
         return;
     };
     let Link { mut reader, mut writer, .. } =
-        open_serial(&port, 115_200, Rts::On, SERIAL_READ_TIMEOUT).expect("open");
+        open_serial(&port, 115_200, Rts::On, READ_TIMEOUT).expect("open");
     let stop = Arc::new(AtomicBool::new(false));
     let reading = {
         let stop = Arc::clone(&stop);
@@ -532,7 +650,7 @@ fn serial_write_beside_a_waiting_read() {
     times.sort();
     let total: Duration = times.iter().sum();
     eprintln!(
-        "{port}: write of {} bytes beside a read of {SERIAL_READ_TIMEOUT:?}: min {:?}, median {:?}, \
+        "{port}: write of {} bytes beside a read of {READ_TIMEOUT:?}: min {:?}, median {:?}, \
          mean {:?}, max {:?}",
         data.len(),
         times[0],
