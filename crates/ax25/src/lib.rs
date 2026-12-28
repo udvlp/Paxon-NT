@@ -11,7 +11,7 @@ mod params;
 mod queue;
 
 pub use engine::{
-    ConnectError, Engine, Event, EventKind, LinkInfo, LinkSnapshot, NodeLinkSnapshot, Reason,
+    ConnectError, Engine, Event, EventKind, LinkInfo, LinkSnapshot, Mark, NodeLinkSnapshot, Reason,
     State, format_frmr,
 };
 pub use frame::{

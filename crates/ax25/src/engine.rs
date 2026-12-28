@@ -83,6 +83,14 @@ pub enum Reason {
     LinkFailure,
 }
 
+/// A place in the row of frames sent ([`Engine::mark`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    frame: u64,
+    /// When it is off the air, as reckoned.
+    at: u64,
+}
+
 /// What an event reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EventKind {

@@ -200,6 +200,12 @@ impl FrameLayer {
         self.waiting || self.engine.holds_frames()
     }
 
+    /// Whether the frames up to the mark have gone out, as far as can be told
+    /// ([`Engine::is_out`]).
+    pub fn is_out(&self, mark: ax25::Mark) -> bool {
+        !self.waiting && !self.holds() && self.engine.is_out(mark)
+    }
+
     /// Another port sends over the transmitter of this one, or no longer.
     pub fn hold(&mut self, on: bool) {
         self.held = on;

@@ -563,6 +563,7 @@ impl Core {
             self.run_lending();
             self.run_old_stations();
             self.run_ports();
+            self.answer_programs();
             self.run_radios();
             self.tell_borrowers();
         }
@@ -664,6 +665,9 @@ impl Core {
             d = d.min(t);
         }
         if let Some(t) = self.transmitter_timer(now) {
+            d = d.min(t);
+        }
+        if let Some(t) = self.answer_timer() {
             d = d.min(t);
         }
         let timers = [

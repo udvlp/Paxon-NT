@@ -551,6 +551,28 @@ impl Engine {
         self.core.holds_frames()
     }
 
+    /// A place in the row of frames sent: that of the last one handed over so far. With
+    /// [`Engine::is_out`] it tells when that has gone out.
+    pub fn mark(&self) -> Mark {
+        let c = &self.core;
+        Mark { frame: c.sent + c.held.len() as u64, at: c.on_air_until }
+    }
+
+    /// Whether the frames up to the mark have gone out: as the device tells, else as far as can
+    /// be reckoned from their length ([`Engine::set_waiting`] is the caller's to look at).
+    pub fn is_out(&self, mark: Mark) -> bool {
+        let c = &self.core;
+        match c.gone {
+            Some(gone) => gone >= mark.frame,
+            None => c.sent - c.outbox.len() as u64 >= mark.frame && c.now >= mark.at,
+        }
+    }
+
+    /// Ms until the frames up to the mark can have gone out, as reckoned.
+    pub fn until_out(&self, mark: Mark) -> u32 {
+        u32::try_from(mark.at.saturating_sub(self.core.now)).unwrap_or(u32::MAX)
+    }
+
     /// `n` more of the frames taken from the outbox have gone out (or will never do), in their
     /// order. T1 and the round trip measurement of a link start with its last one.
     pub fn frames_out(&mut self, n: usize) {

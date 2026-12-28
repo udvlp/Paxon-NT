@@ -198,23 +198,30 @@ impl Decoder {
 }
 
 /// Takes the bytes of a program apart that uses Paxon as its TNC (the server's side): the data
-/// frames of all ports. Parameters and the like are passed over, the devices have their own.
+/// frames of all ports, also those whose end it wants to be told (ACKMODE). Parameters and the
+/// like are passed over, the devices have their own.
 #[derive(Debug, Clone, Default)]
 pub struct ServerDecoder {
     deframer: Deframer,
 }
 
 impl ServerDecoder {
-    /// Feeds bytes; every data frame goes to `frames` with its port (0..15), without the type
-    /// byte.
-    pub fn input(&mut self, data: &[u8], mut frames: impl FnMut(u8, Vec<u8>)) {
+    /// Feeds bytes; every data frame goes to `frames` with its port (0..15) and the ID to be
+    /// answered with ([`encode_ack`]) once it has gone out, without the type byte.
+    pub fn input(&mut self, data: &[u8], mut frames: impl FnMut(u8, Option<[u8; 2]>, Vec<u8>)) {
         for &b in data {
-            if let Some(frame) = self.deframer.input(b)
-                && let Some((kind, f)) = frame.split_first()
-                && kind & 0x0F == CMD_DATA
-                && !f.is_empty()
-            {
-                frames(kind >> 4, f.to_vec());
+            let Some(frame) = self.deframer.input(b) else { continue };
+            let Some((kind, f)) = frame.split_first() else { continue };
+            let (id, f) = match kind & 0x0F {
+                CMD_DATA => (None, f),
+                CMD_ACK_DATA => match f.split_first_chunk() {
+                    Some((id, f)) => (Some(*id), f),
+                    None => continue,
+                },
+                _ => continue,
+            };
+            if !f.is_empty() {
+                frames(kind >> 4, id, f.to_vec());
             }
         }
     }
@@ -601,12 +608,17 @@ mod tests {
         wire.extend(encode(12, CMD_DATA, &[FEND, FESC, 1]));
         wire.extend(escape(CMD_RETURN, &[]));
         wire.extend(encode(1, CMD_DATA, &[]));
+        wire.extend(encode_ack(3, [FEND, 9], b"two"));
+        wire.extend(encode_ack(3, [1, 2], &[]));
+        wire.extend(encode(3, CMD_ACK_DATA, &[1]));
         for size in [1, 2, wire.len()] {
             let (mut d, mut got) = (ServerDecoder::default(), Vec::new());
             for piece in wire.chunks(size) {
-                d.input(piece, |port, f| got.push((port, f)));
+                d.input(piece, |port, id, f| got.push((port, id, f)));
             }
-            assert_eq!(got, [(0, b"one".to_vec()), (12, vec![FEND, FESC, 1])]);
+            let two = (3, Some([FEND, 9]), b"two".to_vec());
+            let expected = [(0, None, b"one".to_vec()), (12, None, vec![FEND, FESC, 1]), two];
+            assert_eq!(got, expected);
         }
     }
 

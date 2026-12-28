@@ -21,6 +21,10 @@ Die Seite listet die verbundenen Programme auf. Ihre gesendeten Frames erscheine
 
 Beide Server können gleichzeitig laufen. Üblich sind Port 8001 für KISS und 8000 für AGWPE. Für APRS eignen sich beide.
 
+::: since 4.0.4065
+Sendet ein Programm über KISS mit ACKMODE, bestätigt Paxon jeden Frame, sobald er ausgesendet ist.
+:::
+
 ## Verbindungen {#connections}
 
 Über den AGWPE-Server kann ein Programm Verbindungen aufbauen und unter seinem angemeldeten Rufzeichen annehmen. Vergib dafür eine

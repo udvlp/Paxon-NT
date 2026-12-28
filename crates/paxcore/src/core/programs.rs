@@ -49,6 +49,8 @@ const CHUNK: usize = 4096;
 const WRITE_WAIT: Duration = Duration::from_secs(20);
 /// The last frames of a program, by which it is told apart from the others when they go out.
 const OWN_FRAMES: usize = 64;
+/// Frames of a program whose end it is still to be told at most ([`Answer`]).
+const ANSWERS: usize = 256;
 
 /// Which of the servers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -163,6 +165,19 @@ pub(super) struct Program {
     pub(super) calls: Vec<Callsign>,
     /// Its last frames not yet seen going out.
     own: VecDeque<(PortId, Frame)>,
+    /// Its frames whose end it wants to be told, and that have not gone out yet.
+    answers: Vec<Answer>,
+}
+
+/// A frame of a KISS program with an ID ([`kiss::CMD_ACK_DATA`]).
+struct Answer {
+    port: PortId,
+    /// The port and the ID as the program has them.
+    kiss_port: u8,
+    id: [u8; 2],
+    /// The place of the frame among those of the port; None: the device has its own layer 2
+    /// and does not tell.
+    mark: Option<ax25::Mark>,
 }
 
 /// The messages for a program its writer has not sent yet.
@@ -631,6 +646,7 @@ impl Core {
             side,
             calls: Vec::new(),
             own: VecDeque::new(),
+            answers: Vec::new(),
         };
         let (a, b) = (program.stream.clone(), program.stream.clone());
         let (unsent, wake) = (program.unsent.clone(), tx.clone());
@@ -641,6 +657,40 @@ impl Core {
         if running {
             s.programs.push(program);
         }
+    }
+
+    /// Tells the programs which of their frames have gone out ([`kiss::CMD_ACK_DATA`]): as the
+    /// device says, else as reckoned from their length. Nothing about those of a port that has
+    /// gone or stopped meanwhile.
+    pub(super) fn answer_programs(&mut self) {
+        let Core { programs, ports, .. } = self;
+        let running = |a: &Answer| ports.iter().find(|p| p.no == a.port && p.running);
+        let is_out = |a: &Answer| {
+            running(a).is_some_and(|p| match (&p.layer, a.mark) {
+                (Layer::Frame(f), Some(mark)) => f.is_out(mark),
+                _ => true,
+            })
+        };
+        programs.kiss.programs.retain_mut(|p| {
+            let answers = std::mem::take(&mut p.answers);
+            let (out, left): (Vec<_>, Vec<_>) = answers.into_iter().partition(is_out);
+            p.answers = left;
+            p.answers.retain(|a| running(a).is_some());
+            out.iter().all(|a| p.send(kiss::encode_ack(a.kiss_port, a.id, &[])))
+        });
+    }
+
+    /// The time until a program can be told of a frame.
+    pub(super) fn answer_timer(&self) -> Option<Duration> {
+        let answers = self.programs.kiss.programs.iter().flat_map(|p| &p.answers);
+        let left = answers.filter_map(|a| {
+            let port = self.ports.iter().find(|p| p.no == a.port)?;
+            match (&port.layer, a.mark) {
+                (Layer::Frame(f), Some(mark)) => Some(f.engine.until_out(mark)).filter(|&t| t > 0),
+                _ => None,
+            }
+        });
+        left.min().map(|ms| Duration::from_millis(ms.into()))
     }
 
     /// Bytes of a program.
@@ -658,8 +708,16 @@ impl Core {
         let requests = match &mut p.side {
             Side::Kiss(d) => {
                 let mut frames = Vec::new();
-                d.input(data, |port, frame| frames.push(Request::Frame { port, frame }));
-                frames
+                d.input(data, |port, id, frame| frames.push((port, id, frame)));
+                for (kiss_port, id, frame) in frames {
+                    let Some(r) = radios.get(usize::from(kiss_port)) else { continue };
+                    let Some(mark) = self.program_frame(kind, number, r, frame) else { continue };
+                    let port = self.ports[r.at].no;
+                    let answer = id.map(|id| Answer { port, kiss_port, id, mark });
+                    let p = &mut self.programs.kiss.programs[i];
+                    p.answers.extend(answer.filter(|_| p.answers.len() < ANSWERS));
+                }
+                Vec::new()
             }
             Side::Agwpe(s) => {
                 let names: Vec<String> = radios.iter().map(|r| r.name.clone()).collect();
@@ -731,19 +789,26 @@ impl Core {
     }
 
     /// A frame of a program for the radio channel `radio`: out with those of the core. On a
-    /// port that does not run it is dropped, as a TNC without a radio does.
-    fn program_frame(&mut self, kind: Kind, number: u64, radio: &Radio, mut raw: Vec<u8>) {
+    /// port that does not run it is dropped, as a TNC without a radio does (None). Returns the
+    /// place of the frame among those of the port, for one that has a layer 2 here.
+    fn program_frame(
+        &mut self,
+        kind: Kind,
+        number: u64,
+        radio: &Radio,
+        mut raw: Vec<u8>,
+    ) -> Option<Option<ax25::Mark>> {
         let pi = radio.at;
         if raw.len() < 15 || !self.ports[pi].running {
-            return;
+            return None;
         }
         // the mark of a DAMA master (the bit clear), which not every program knows to set: the
         // stations would take the program for one
         raw[13] |= 0x20;
-        let Some(frame) = Frame::decode(&raw) else { return };
+        let frame = Frame::decode(&raw)?;
         let no = self.ports[pi].no;
         let programs = &mut self.programs.server(kind).programs;
-        let Some(p) = programs.iter_mut().find(|p| p.number == number) else { return };
+        let p = programs.iter_mut().find(|p| p.number == number)?;
         let mut own = |frame| {
             if p.own.len() == OWN_FRAMES {
                 p.own.pop_front();
@@ -754,6 +819,7 @@ impl Core {
             Layer::Frame(f) => {
                 own(frame);
                 f.engine.send_frame(raw);
+                Some(Some(f.engine.mark()))
             }
             // UI frames of text; the device cannot send one on for a digipeater
             Layer::Device(_)
@@ -767,8 +833,9 @@ impl Core {
                 let (my, info) = (frame.src.to_string(), frame.info.clone());
                 own(frame);
                 self.ports[pi].layer().send_ui(radio.radio, &my, &path.join(" "), &info);
+                Some(None)
             }
-            Layer::Device(_) | Layer::Node(_) => {}
+            Layer::Device(_) | Layer::Node(_) => None,
         }
     }
 
@@ -994,6 +1061,54 @@ pub(super) mod tests {
         t.here.with_core(|c| c.set_programs(config::Programs::default()));
         wait(&t.net, || matches!((&two).read(&mut [0; 999]), Ok(0)));
         assert!(TcpListener::bind((Ipv4Addr::LOCALHOST, port as u16)).is_ok(), "the port is free");
+    }
+
+    /// A program that sends with ACKMODE is told of each frame once it has gone out: as the
+    /// device tells, or as reckoned.
+    #[test]
+    fn a_program_is_told_when_its_frame_has_gone_out() {
+        let t = two();
+        let port = free_port();
+        let kiss = server(port);
+        t.here.with_core(|c| c.set_programs(config::Programs { kiss, ..Default::default() }));
+        let one = connect(&t, port);
+        let send = |port, id: u8, frame: &[u8]| {
+            (&one).write_all(&kiss::encode_ack(port, [id, 0xC0], frame)).unwrap();
+        };
+        // (no frame, and no such port: no answer)
+        send(0, 1, b"no frame at all, this");
+        send(7, 2, &position("DL1ONE"));
+        send(1, 3, &position("DL1ONE"));
+        let answer = kiss::encode_ack(1, [3, 0xC0], &[]);
+        assert_eq!(read_from(&t.net, &one, answer.len()), answer);
+        assert!(frames(&t.there).contains(&(2, false, position("DL1ONE"))));
+
+        // the TNC tells
+        let told = |what| {
+            t.here.with_core(|c| {
+                let now = c.time();
+                c.ports[0].frame().unwrap().frames_out(what, now);
+            });
+        };
+        told(devices::FramesOut::Begin);
+        send(0, 4, &position("DL1ONE"));
+        send(0, 5, &position("DL1TWO"));
+        wait(&t.net, || frames(&t.there).contains(&(1, false, position("DL1TWO"))));
+        for id in [4, 5] {
+            t.net.advance(SECOND);
+            let mut s = &one;
+            assert!(s.read(&mut [0; 9]).is_err(), "nothing yet");
+            told(devices::FramesOut::Sent(1));
+            let answer = kiss::encode_ack(0, [id, 0xC0], &[]);
+            assert_eq!(read_from(&t.net, &one, answer.len()), answer);
+        }
+        // the port goes before the frame has gone out: nothing is told
+        send(0, 6, &position("DL1SIX"));
+        wait(&t.net, || frames(&t.there).contains(&(1, false, position("DL1SIX"))));
+        t.here.send(Command::RemovePort { port: PortId(1) });
+        t.net.advance(SECOND);
+        let mut s = &one;
+        assert!(s.read(&mut [0; 9]).is_err(), "not sent, not told");
     }
 
     /// A frame without the reserved bits set does not make its program a DAMA master.

@@ -21,6 +21,10 @@ The page lists the programs connected. The frames they send appear in the [monit
 
 Both servers can run at the same time. Port 8001 is usual for KISS and 8000 for AGWPE. Both are suitable for APRS.
 
+::: since 4.0.4065
+If a program sends with ACKMODE over KISS, Paxon confirms each frame once it has been sent.
+:::
+
 ## Connections {#connections}
 
 Through the AGWPE server a program can set up connections and accept them under the callsign it registers. Give it an SSID Paxon does not
