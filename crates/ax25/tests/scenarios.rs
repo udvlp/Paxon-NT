@@ -2778,3 +2778,39 @@ fn t1_rests_while_the_device_waits_for_the_channel() {
     e.advance(1);
     assert_eq!(e.take_outbox().len(), 1, "20 s at most");
 }
+
+/// Both stations connect at the same time, each with the version it is set to: one link, with
+/// the same modulo on both sides.
+#[test]
+fn connects_that_cross() {
+    for (a, b) in [
+        (test_params(), test_params()),
+        (connect_params(), connect_params()),
+        (connect_params(), test_params()),
+        (test_params(), connect_params()),
+        (connect_params(), v20_params()),
+        (v20_params(), connect_params()),
+    ] {
+        for lead in [0, 20, 40, 60, 90] {
+            let what = format!("{:?} and {:?}, {lead} ms", a.version, b.version);
+            let mut s = Sim::new(0, 0, a);
+            s.b.engine.set_params(b);
+            s.a.connect(CALL_B);
+            s.run_until(lead);
+            // (B's link may be there by then: A's connect has come)
+            if s.b.handle == 0 {
+                s.b.connect(CALL_A);
+            }
+            s.run_until(30_000);
+            assert!(s.a.info().is_some() && s.b.info().is_some(), "{what}");
+            assert!(!s.a.disconnected && !s.b.disconnected, "{what}");
+            assert_eq!(is_ext(&s.a), is_ext(&s.b), "{what}");
+            let (x, y) = (make_data(2000, 1), make_data(2000, 2));
+            s.a.send(&x);
+            s.b.send(&y);
+            s.run_until(60_000);
+            assert!(s.b.received == x && s.a.received == y, "{what}");
+            assert_eq!((s.a.resets, s.b.resets), (0, 0), "{what}");
+        }
+    }
+}

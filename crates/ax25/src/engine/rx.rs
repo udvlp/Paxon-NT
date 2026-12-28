@@ -458,6 +458,11 @@ impl Core {
                             l.state = State::Disconnected;
                             return;
                         }
+                        // Our SABM and its SABME cross: it goes on with modulo 8 and answers
+                        // once it has our SABM. A UA would tell it to take modulo 128.
+                        if ext && !l.ext {
+                            return;
+                        }
                         // the modulo of the other station's SABM(E)
                         self.set_modulo(l, ext);
                         self.link_up(l);
