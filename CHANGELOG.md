@@ -7,6 +7,22 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4064 (Build 4064, 2026-12-28)
+
+Changes since 4.0.4063.
+
+- The columns of a list move by dragging their headers, and Paxon remembers the order. The mouse
+  pointer shows where the width of a column can be changed.
+- The mouse wheel on a combo box takes effect, in View › Transceiver on the mode and the transmit
+  power for example. Before, only the entry shown changed.
+- PaxNet: `FIND` finds the way to a node further away by itself, as `CONNECT` does; before, such a
+  search reached nobody. With a node after the callsign, `FIND DL2ABC DB0ABC`, it searches there
+  only.
+- PaxNet names itself `pax-4.0` in the convers. The links to partners over AX.25 are only set up anew
+  after an update when this name changes, so with this version once more.
+- The button for a new version says "Core" when it updates a core. The buttons for adding, removing
+  and moving have thin blue symbols.
+
 ## Paxon NT 4.0.4063 (Build 4063, 2026-12-28)
 
 Changes since 4.0.4062.

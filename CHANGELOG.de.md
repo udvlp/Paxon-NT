@@ -7,6 +7,23 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4064 (Build 4064, 2026-12-28)
+
+Änderungen seit 4.0.4063.
+
+- Die Spalten einer Liste lassen sich am Spaltenkopf verschieben, Paxon merkt sich die Reihenfolge. Der
+  Mauszeiger zeigt, wo sich die Breite einer Spalte ändern lässt.
+- Das Mausrad auf einem Auswahlfeld wirkt jetzt auch, zum Beispiel unter „Ansicht › Funkgerät“ auf
+  Betriebsart und Sendeleistung. Bisher änderte sich nur der angezeigte Eintrag.
+- PaxNet: `FIND` findet den Weg zu einem weiter entfernten Knoten selbst, wie `CONNECT`; bisher
+  erreichte eine solche Suche niemanden. Mit einem Knoten hinter dem Rufzeichen, `FIND DL2ABC DB0ABC`,
+  sucht es nur dort.
+- PaxNet meldet sich im Convers als `pax-4.0`. Die Links zu Partnern über AX.25 werden nach einer
+  Aktualisierung nur noch neu aufgebaut, wenn sich dieser Name ändert, mit dieser Version also noch
+  einmal.
+- Die Schaltfläche für eine neue Version nennt „Core“, wenn sie einen Core aktualisiert. Die
+  Schaltflächen zum Hinzufügen, Entfernen und Verschieben haben schlanke blaue Symbole.
+
 ## Paxon NT 4.0.4063 (Build 4063, 2026-12-28)
 
 Änderungen seit 4.0.4062.
