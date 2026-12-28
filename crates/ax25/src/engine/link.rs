@@ -38,6 +38,10 @@ pub(super) struct Flags {
     /// An I or S frame came in information transfer: the other station has the UA, a SABM
     /// from it is a link reset and not a repeated SABM.
     pub(super) peer_up: bool,
+    /// Restored after a restart, and the other station has not answered our poll yet: it may
+    /// still send frames again that were taken before the restart ([`Link::took`] does not
+    /// have them).
+    pub(super) restored: bool,
 }
 
 impl Flags {

@@ -253,6 +253,7 @@ impl Engine {
         l.state = State::WaitAck;
         l.flags.dirty = true;
         l.flags.peer_up = true;
+        l.flags.restored = true;
         c.send_s(&mut l, Supervisory::Rr, true);
         self.links.push(l);
         true

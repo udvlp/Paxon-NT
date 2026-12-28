@@ -792,6 +792,38 @@ fn restore_from_old_lines_with_empty_i_frame() {
     assert_eq!(s.b.received, b"beforeafter");
 }
 
+/// The other station sends old frames again after the restart, as it has not got their
+/// acknowledgement: they are not kept for the numbers they had, which come again later.
+#[test]
+fn old_frames_after_a_restart_are_no_new_ones() {
+    let mut s = Sim::new(0, 0, test_params());
+    let kept =
+        LinkSnapshot { my: CALL_B.into(), path: CALL_A.into(), vr: 3, ..LinkSnapshot::default() };
+    s.b.handle = 1;
+    s.b.connected = 1;
+    assert!(s.b.engine.restore_link(1, &kept));
+    let poll = last_of_b(&mut s).unwrap();
+    assert_eq!((poll.kind(), poll.nr(), poll.pf), (FrameKind::RR, Some(3), true));
+    let old = Frame { pid: PID_TEXT, info: b"old".to_vec(), ..frame_a_to_b(0x12, true) };
+    s.b.engine.input(&old.encode());
+    let answer = last_of_b(&mut s).unwrap();
+    assert_eq!((answer.kind(), answer.nr(), answer.pf), (FrameKind::RR, Some(3), true));
+    // the answer to the poll: from here on the other station knows what has arrived
+    input_ctl(&mut s, 0x11, false);
+    for ns in [3, 4, 5, 6, 7] {
+        input_i(&mut s, ns, PID_TEXT, b"x");
+    }
+    input_i(&mut s, 0, PID_TEXT, b"0");
+    assert_eq!(s.b.received, b"xxxxx0");
+    input_i(&mut s, 1, PID_TEXT, b"new");
+    assert_eq!(s.b.received, b"xxxxx0new");
+    // a gap is one again (after a poll, which has all of them acknowledged)
+    input_ctl(&mut s, 0x11, true);
+    input_i(&mut s, 3, PID_TEXT, b"3");
+    input_i(&mut s, 2, PID_TEXT, b"2");
+    assert_eq!(s.b.received, b"xxxxx0new23");
+}
+
 // ---------------------------------------------------------------------------------------------
 // Single frames from A put into B's engine directly
 
