@@ -7,6 +7,23 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4062 (Build 4062, 2026-12-28)
+
+Änderungen seit 4.0.4061.
+
+- Der TNC7multi von IfD Güttner ist eine eigene Geräteart, mit dem Schalter in der Stellung für
+  FlexNet: Paxon führt Layer 2 und stellt das Modem des TNC ein, auf jedem System und ohne den Treiber
+  des Herstellers. Am Gerät selbst noch nicht erprobt; Rückmeldungen sind willkommen.
+- „Extras › Stationen“ öffnet mit der Station der Verbindung auf dem aktiven Kanal. Hat sie keinen
+  Eintrag, steht ihr Rufzeichen nach „Hinzufügen“ schon im Eingabefeld.
+- PaxNet: Bei den Nachbarn gelten FlexNets Zeichen für Stationen ohne Streckentest, `$` für eine, die
+  alle sehen, und `#` für eine, die in `LINKS`, `DESTINATIONS` und `FIND` nur der Sysop sieht.
+- Verbindungen über ein Relay oder `wss://`, serielle Schnittstellen, Named Pipes und das AATiS-Modem
+  warten auf ihre Daten, statt alle paar Millisekunden nachzusehen: weniger Last, solange nichts
+  geschieht, und keine Verzögerung bis zum nächsten Nachsehen.
+- Ein Core, der nach einem Absturz neu startet, wird nicht mehr für den abgestürzten gehalten; das
+  Fenster konnte ihn deshalb verfehlen.
+
 ## Paxon NT 4.0.4061 (Build 4061, 2026-12-27)
 
 Änderungen seit 4.0.4060.
