@@ -1437,6 +1437,7 @@ consent = "Vuoi che Paxon cerchi nuove versioni a ogni avvio e poi ogni ora?\r\r
 button-install = "Scaricare e installare Paxon NT {}"
 button-page = "Aprire la pagina di Paxon NT {} nel browser"
 button-core = "Aggiornare Paxon su {0} da {1} a {2}"
+button-core-caption = "Core {}"
 available-install = "È disponibile Paxon NT {0}; stai usando la versione {1}.\r\rScaricarlo e installarlo ora?"
 available-page = "È disponibile Paxon NT {0}; stai usando la versione {1}.\r\rAprire la pagina della nuova versione nel browser?"
 up-to-date = "Stai usando la versione più recente di Paxon ({})."

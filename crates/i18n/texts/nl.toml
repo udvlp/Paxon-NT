@@ -1383,6 +1383,7 @@ consent = "Moet Paxon naar nieuwe versies zoeken, bij elke start en daarna elk u
 button-install = "Paxon NT {} downloaden en installeren"
 button-page = "Pagina van Paxon NT {} in de browser openen"
 button-core = "Paxon op {0} bijwerken van {1} naar {2}"
+button-core-caption = "Core {}"
 available-install = "Paxon NT {0} is verschenen, je gebruikt {1}.\r\rNu downloaden en installeren?"
 available-page = "Paxon NT {0} is verschenen, je gebruikt {1}.\r\rDe pagina van de nieuwe versie in de browser openen?"
 up-to-date = "Je gebruikt de nieuwste versie van Paxon ({})."

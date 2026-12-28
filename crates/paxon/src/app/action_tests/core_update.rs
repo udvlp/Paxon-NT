@@ -22,7 +22,7 @@ fn message(r: &mut Rig) -> String {
     r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string()
 }
 
-/// The version on the button in the menu bar and its hint, if that shows.
+/// The caption of the button in the menu bar and its hint, if that shows.
 fn button(r: &mut Rig) -> Option<(String, String)> {
     let main = r.main;
     let item = r.root(main).find_item(main_win::UPDATE_BUTTON).unwrap();
@@ -65,8 +65,9 @@ fn an_older_core_is_updated_by_the_button() {
     r.event(main, AppEvent::Wake);
     assert!(r.h.find(msg_box::FORM).is_none(), "asked without a click");
     // named as in the core switcher
-    let (version, hint) = button(&mut r).expect("the button");
-    assert_eq!(version, update::current_version());
+    let (caption, hint) = button(&mut r).expect("the button");
+    let core = format!("Core {}", update::current_version());
+    assert_eq!(caption, core);
     assert!(hint.contains(" pi ") && hint.contains(" 4.0.1 "), "{hint}");
     // a click sends the request without a question, also with a connection (the core keeps
     // it); the answer is told
@@ -93,7 +94,7 @@ fn an_older_core_is_updated_by_the_button() {
     assert_eq!(button(&mut r).unwrap().0, "99.0.1");
     r.app.ui.updates.checked(false, "v4.0.1");
     r.event(main, AppEvent::Wake);
-    assert_eq!(button(&mut r).unwrap().0, update::current_version());
+    assert_eq!(button(&mut r).unwrap().0, core);
 
     // the core of this version: nothing to offer, nothing to choose
     remote(&mut r, &update::current_version());

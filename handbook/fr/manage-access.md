@@ -63,8 +63,8 @@ si le core les connaît ; une fenêtre plus ancienne ne les affiche pas.
 
 ## Mettre à jour l’autre côté {#update}
 
-Si le core est plus ancien, un bouton en surbrillance portant la version du portable apparaît dans la barre de menus, à gauche de
-l’ordinateur. Un clic dessus met à jour l’autre côté. L’entrée « Mettre à jour … » de la liste des ordinateurs a le même effet.
+Si le core est plus ancien, un bouton en surbrillance portant « Core » et la version du portable apparaît dans la barre de menus, à gauche
+de l’ordinateur. Un clic dessus met à jour l’autre côté. L’entrée « Mettre à jour … » de la liste des ordinateurs a le même effet.
 
 L’ordinateur radio télécharge depuis GitHub la version qui fonctionne sur le portable, vérifie la somme de contrôle, l’installe et
 redémarre. Il est injoignable pendant quelques minutes ; il reprend ensuite les connexions radio.

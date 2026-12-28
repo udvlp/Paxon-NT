@@ -62,8 +62,8 @@ ze kent; een ouder venster toont ze niet.
 
 ## Andere kant bijwerken {#update}
 
-Bij een oudere core verschijnt in de menubalk, links van de computer, een gemarkeerde knop met de versie van de laptop. Een klik erop werkt
-de andere kant bij. «… bijwerken» in de lijst met computers doet hetzelfde.
+Bij een oudere core verschijnt in de menubalk, links van de computer, een gemarkeerde knop met «Core» en de versie van de laptop. Een klik
+erop werkt de andere kant bij. «… bijwerken» in de lijst met computers doet hetzelfde.
 
 De radiocomputer downloadt dezelfde versie die op de laptop draait van GitHub, controleert de checksum, installeert die en start opnieuw.
 Hij is enkele minuten niet bereikbaar; radioverbindingen zet hij daarna voort.

@@ -237,7 +237,7 @@ impl App {
             self.older_core().map(|core| {
                 let (name, mine) = (self.update_target(), update::current_version());
                 let hint = tr!(i18n::update::BUTTON_CORE, &name, &core, &mine);
-                (mine, hint)
+                (tr!(i18n::update::BUTTON_CORE_CAPTION, mine.as_str()), hint)
             })
         };
         if let Some(main) = cx.find(main_win::FORM)

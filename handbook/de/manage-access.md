@@ -62,8 +62,8 @@ wenn der Core sie kennt; ein älteres Fenster zeigt sie nicht an.
 
 ## Gegenseite aktualisieren {#update}
 
-Bei älterem Core erscheint in der Menüzeile links neben dem Rechner eine hervorgehobene Schaltfläche mit der Version des Laptops. Ein Klick
-darauf aktualisiert die Gegenseite. Dasselbe bewirkt »… aktualisieren« in der Liste der Rechner.
+Bei älterem Core erscheint in der Menüzeile links neben dem Rechner eine hervorgehobene Schaltfläche mit »Core« und der Version des Laptops.
+Ein Klick darauf aktualisiert die Gegenseite. Dasselbe bewirkt »… aktualisieren« in der Liste der Rechner.
 
 Der Funkrechner lädt dieselbe Version, die auf dem Laptop läuft, von GitHub, prüft die Prüfsumme, installiert sie und startet neu. Er ist
 einige Minuten nicht erreichbar; Funkverbindungen nimmt er danach wieder auf.

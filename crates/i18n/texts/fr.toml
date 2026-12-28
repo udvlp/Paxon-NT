@@ -1430,6 +1430,7 @@ consent = "Paxon doit-il rechercher de nouvelles versions, à chaque démarrage 
 button-install = "Télécharger et installer Paxon NT {}"
 button-page = "Ouvrir la page de Paxon NT {} dans le navigateur"
 button-core = "Mettre à jour Paxon sur {0} de {1} vers {2}"
+button-core-caption = "Core {}"
 available-install = "Paxon NT {0} est disponible, vous utilisez {1}.\r\rLa télécharger et l’installer maintenant\u00A0?"
 available-page = "Paxon NT {0} est disponible, vous utilisez {1}.\r\rOuvrir la page de la nouvelle version dans le navigateur\u00A0?"
 up-to-date = "Vous utilisez la dernière version de Paxon ({})."

@@ -245,7 +245,7 @@ fn handbook(dir: &Path, lang: Language) -> Result<(), Box<dyn std::error::Error>
 }
 
 /// `--marks`: the status marks of the form's bars shown, each with its name as hint, all
-/// well; a list (the core switcher) named "Core".
+/// well; a list (the core switcher) named "Core", a new version as that for a core.
 fn with_marks(form: &mut widgets::Control) {
     let mut any = false;
     form.for_each_item_mut(&mut |i| {
@@ -256,6 +256,10 @@ fn with_marks(form: &mut widgets::Control) {
             i.hint.clone_from(&i.name);
             if m.drop_down && i.caption.is_empty() {
                 i.caption = "Core".into();
+            }
+            if m.symbol == widgets::status_mark::Symbol::Update {
+                m.tone = widgets::status_mark::Tone::None;
+                i.caption = format!("Core {}", paxon::version::RELEASE);
             }
         }
     });

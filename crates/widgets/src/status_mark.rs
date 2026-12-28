@@ -13,6 +13,9 @@ pub const ICON: i32 = 16;
 const PAD: i32 = 4;
 const GAP: i32 = 5;
 const TRIANGLE_W: i32 = 8;
+/// The room right of a caption that ends the mark: more than [`PAD`], as symbols have air of
+/// their own and a text at a display scale may be wider than its logical width.
+const CAPTION_PAD: i32 = 8;
 
 /// A mark's picture.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -58,7 +61,8 @@ impl StatusMark {
     pub fn width(&self, caption_w: i32) -> i32 {
         let caption = if caption_w > 0 { GAP + caption_w } else { 0 };
         let triangle = if self.drop_down { GAP + TRIANGLE_W } else { 0 };
-        PAD + ICON + caption + triangle + PAD
+        let end = if caption_w > 0 && !self.drop_down { CAPTION_PAD } else { PAD };
+        PAD + ICON + caption + triangle + end
     }
 
     /// Where the caption starts in an item at `x`.
@@ -241,6 +245,7 @@ mod tests {
         assert_eq!(m.width(0), PAD + ICON + GAP + TRIANGLE_W + PAD);
         let alone = StatusMark { drop_down: false, ..m };
         assert_eq!(alone.width(0), PAD + ICON + PAD);
+        assert_eq!(alone.width(40), PAD + ICON + GAP + 40 + CAPTION_PAD);
         let bg = Rgb::hex(0xFFFFFF);
         let r = Rect::new(0, 0, m.width(40), 22);
         let mut bmp = Bitmap::new(r.w as u32, r.h as u32, bg);
