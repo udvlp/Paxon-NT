@@ -177,6 +177,12 @@ véase [Actualización](page:server#update). Si no se ejecuta ningún core, sust
 instalador en Windows y exige `sudo` con los paquetes de Linux. No actualiza un ZIP ni un `tar.gz`.
 :::
 
+::: since 4.0.4066
+`--check --ports` comprueba los dispositivos del core en marcha sin transmitir e indica el remedio para cada punto, véase
+[Comprobar](page:devices#check). La salida está en inglés; los códigos de salida son los de `--status`: 0 sin errores, 1 con errores, 2 sin
+core en marcha.
+:::
+
 `--status` y `--node` usan el core en marcha del usuario o, si no hay, el del servicio del sistema, y no inician ninguno. `--setup-paxnet` y
 `--edit` trabajan con la configuración del servicio del sistema (macOS: la del usuario); todas las demás, sin `--system`, con la del usuario.
 `--listen` vale en esta ejecución en lugar de `listen` en el archivo de configuración; junto con `--install-service`, de forma permanente.

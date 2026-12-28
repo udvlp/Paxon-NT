@@ -5,7 +5,7 @@ choix du type est traité sous [Choix du périphérique](page:choose-device).
 
 ## Ajouter des périphériques {#add}
 
-1. Choisissez **Outils › Paramètres › Périphériques** et cliquez sur **Ajouter** (le plus sous la liste).
+1. Choisissez **Outils › Paramètres › Périphériques** et cliquez sur **Ajouter** (le plus).
 2. Choisissez le type de périphérique.
 3. Réglez les propriétés et validez avec **OK**.
 4. Cliquez sur **Appliquer**. C’est seulement alors que Paxon ouvre le périphérique ; le résultat figure dans la colonne **État**.
@@ -26,6 +26,31 @@ L’icône d’antenne à droite dans la barre de menus résume l’état et ouv
 **Prêt** se rapporte à l’interface avec le périphérique, pas à la liaison radio. Avec KISS et AXUDP, Paxon ne remarque pas un partenaire
 muet, car ces deux protocoles ne prévoient aucun retour d’information.
 
+## Vérifier {#check}
+
+::: since 4.0.4066
+**Vérifier** montre ce que Paxon peut constater sur le périphérique choisi sans émettre, et tient ces indications à jour. Sous la liste
+figure ce qu’il faut faire pour le point choisi. Le périphérique est vérifié tel qu’il a été réglé en dernier avec **Appliquer**.
+
+![Vérification d’un soundmodem dont l’enregistrement est saturé](scene:port-check)
+
+| Point | Ce qui est vérifié |
+|---|---|
+| **Périphérique** | si l’interface, la carte son ou la connexion réseau est ouverte |
+| **TNC** | si le TNC répond ; avec KISS et IPKISS, seule une trame reçue le montre |
+| **Niveau** | avec le soundmodem, si la dernière trame avait au moins -30 dB et si l’enregistrement n’est ni muet ni saturé |
+| **Canal** | si le canal est occupé sans pause depuis au moins 3 minutes |
+| **Endommagé** | avec le soundmodem, la part de trames endommagées, 20 % au plus ; à partir de 20 trames |
+| **Entendu** | le nombre de stations dans la dernière heure |
+| **Durée** | si Maxframe trames de 256 octets durent 10 s au plus, mais plus longtemps que TXDELAY |
+
+**indécis** signifie que le point ne peut pas (encore) être jugé.
+
+Les périphériques ne signalent pas si le PTT commute. La réponse à un ping le montre : entrez une station et cliquez sur
+**Envoyer un ping**. Paxon envoie alors une trame TEST, voir [Ping](page:heard-follow#ping). Les TNC en mode hôte et PC/FlexNet ne le
+peuvent pas.
+:::
+
 ## Nom {#name}
 
 Chaque périphérique peut recevoir un **Nom** dans ses propriétés, par exemple « 70 cm » ou l’indicatif du digipeater. Il figure dans la
@@ -34,7 +59,7 @@ du canal radio. Un nouveau nom prend effet avec **Appliquer**, les connexions en
 
 ## Ordre {#order}
 
-Les boutons fléchés sous la liste changent l’ordre. Il détermine la disposition dans le dialogue **Connecter** et le numéro du
+Les boutons fléchés changent l’ordre. Il détermine la disposition dans le dialogue **Connecter** et le numéro du
 périphérique dans le moniteur, à partir de `0`, si aucun autre [numéro de port](page:paxnet-ports#numbers) n’est donné au canal radio.
 
 ## Plusieurs périphériques {#several}

@@ -63,6 +63,7 @@ impl Core {
             Command::JournalPage { .. }
                 | Command::ClearJournal { .. }
                 | Command::Snapshot { .. }
+                | Command::CheckPort { .. }
                 | Command::Subscribe { .. }
                 | Command::LentPorts { .. }
                 | Command::BorrowPort { .. }
@@ -235,6 +236,10 @@ impl Core {
             Command::RadioState { request, port } => self.radio_state(request, port),
             Command::Ping { request, port, my_call, path } => {
                 self.ping(request, port, &my_call, &path)
+            }
+            Command::CheckPort { request, port } => {
+                let points = self.check_port(port);
+                self.events.push(Event::PortCheck { request, port, points });
             }
             Command::Heard { request, revision: known } => {
                 let revision = self.heard.revision();

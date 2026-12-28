@@ -133,9 +133,46 @@ fn command_kind(c: &Command) -> usize {
         Command::SetRadio { .. } => 67,
         Command::RadioState { .. } => 68,
         Command::Ping { .. } => 69,
+        Command::CheckPort { .. } => 70,
     }
 }
-const COMMANDS: usize = 70;
+const COMMANDS: usize = 71;
+
+/// Every finding of a check, with each verdict.
+fn port_points() -> Vec<paxcore::PortPoint> {
+    use paxcore::PortFinding as F;
+    use paxcore::Verdict::{Bad, Good, Unknown};
+    let text = "COM3 weg".to_string();
+    let (rate, frames, ms) = (1200, 2, 3733);
+    let findings = [
+        (Unknown, F::Off),
+        (Unknown, F::Opening),
+        (Bad, F::Failed { text }),
+        (Good, F::Works),
+        (Good, F::TncAnswers),
+        (Bad, F::TncSilent),
+        (Unknown, F::TncUnknown),
+        (Bad, F::NoSound),
+        (Bad, F::Silence),
+        (Bad, F::Overdriven),
+        (Good, F::LevelGood { level: -12 }),
+        (Bad, F::LevelLow { level: -41 }),
+        (Unknown, F::LevelUnknown { level: -24 }),
+        (Good, F::ChannelGood),
+        (Bad, F::ChannelBusy { minutes: 4 }),
+        (Good, F::Heard { stations: 3, minutes: 60 }),
+        (Unknown, F::HeardNothing { minutes: 12 }),
+        (Good, F::Damaged { percent: 5, frames: 40 }),
+        (Unknown, F::DamagedUnknown { frames: 3 }),
+        (Good, F::AirTimeGood { rate, frames, ms, tx_delay: Some(250) }),
+        (Good, F::AirTimeGood { rate, frames, ms, tx_delay: None }),
+        (Bad, F::AirTimeLong { rate, frames: 7, ms: 13066 }),
+        (Bad, F::TxDelayLong { rate: 9600, frames: 1, ms: 233, tx_delay: 300 }),
+        (Unknown, F::AirTimeUnknown),
+    ];
+    let point = |(verdict, finding)| paxcore::PortPoint { verdict, finding };
+    findings.into_iter().map(point).collect()
+}
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -200,9 +237,10 @@ fn event_kind(e: &Event) -> usize {
         Event::Loan { .. } => 57,
         Event::RadioState { .. } => 58,
         Event::PingResult { .. } => 59,
+        Event::PortCheck { .. } => 60,
     }
 }
-const EVENTS: usize = 60;
+const EVENTS: usize = 61;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -699,6 +737,7 @@ fn commands() -> Vec<Command> {
             my_call: "DG1FAZ".into(),
             path: "DB0ABC DB0XYZ".into(),
         },
+        Command::CheckPort { request, port: PortId(2) },
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },
@@ -941,6 +980,7 @@ fn events() -> Vec<Event> {
         Event::RadioState { request, port: PortId(3), radio: None },
         Event::PingResult { request, ms: Some(1240), error: None },
         Event::PingResult { request, ms: None, error: Some(ConnectError::DeviceError) },
+        Event::PortCheck { request, port: PortId(2), points: port_points() },
         Event::Heard {
             request,
             revision: 9,

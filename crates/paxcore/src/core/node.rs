@@ -173,6 +173,7 @@ impl Core {
                     running: true,
                     lost: false,
                     signal: None,
+                    watch: Default::default(),
                     radio: None,
                     info: Some(PortInfo {
                         name: NAME.into(),

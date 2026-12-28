@@ -5,7 +5,7 @@ dispositivo; a escolha do tipo está em [Escolha do dispositivo](page:choose-dev
 
 ## Criar dispositivos {#add}
 
-1. Escolha **Ferramentas › Definições › Dispositivos** e clique em **Adicionar** (o sinal mais por baixo da lista).
+1. Escolha **Ferramentas › Definições › Dispositivos** e clique em **Adicionar** (o sinal mais).
 2. Escolha o tipo de dispositivo.
 3. Ajuste as propriedades e confirme com **OK**.
 4. Clique em **Aplicar**. Só agora o Paxon abre o dispositivo; o resultado está na coluna **Estado**.
@@ -26,6 +26,30 @@ O símbolo da antena, à direita na barra de menus, resume o estado e abre esta 
 **Pronto** refere-se à interface com o dispositivo, não ao percurso de rádio. Com KISS e AXUDP, o Paxon não dá por um parceiro mudo, pois
 nenhum dos protocolos prevê qualquer retorno.
 
+## Verificar {#check}
+
+::: since 4.0.4066
+**Verificar** mostra o que o Paxon consegue constatar sobre o dispositivo escolhido sem emitir, e mantém-no atualizado. Por baixo da lista
+está o que fazer quanto ao ponto escolhido. O dispositivo é verificado tal como foi ajustado pela última vez com **Aplicar**.
+
+![Verificação de um soundmodem cuja gravação está saturada](scene:port-check)
+
+| Ponto | O que é verificado |
+|---|---|
+| **Dispositivo** | se a interface, a placa de som ou a ligação de rede está aberta |
+| **TNC** | se o TNC responde; com KISS e IPKISS só uma trama recebida o mostra |
+| **Nível** | com o soundmodem, se a última trama tinha pelo menos -30 dB e a gravação não está nem em silêncio nem saturada |
+| **Canal** | se o canal está ocupado sem pausa há pelo menos 3 minutos |
+| **Danificadas** | com o soundmodem, a percentagem de tramas danificadas, no máximo 20 %; a partir de 20 tramas |
+| **Ouvido** | o número de estações na última hora |
+| **Duração** | se Maxframe tramas de 256 bytes demoram no máximo 10 s, mas mais do que TXDELAY |
+
+**em aberto** significa que o ponto (ainda) não pode ser avaliado.
+
+Os dispositivos não comunicam se o PTT comuta. A resposta a um ping mostra-o: introduza uma estação e clique em **Enviar ping**. O Paxon
+envia então uma trama TEST, ver [Ping](page:heard-follow#ping). Os TNC em Hostmode e o PC/FlexNet não o conseguem fazer.
+:::
+
 ## Nome {#name}
 
 Cada dispositivo pode receber um **Nome** nas suas propriedades, por exemplo «70 cm» ou o indicativo do digipeater. Aparece na lista a
@@ -34,7 +58,7 @@ canal de rádio. Um novo nome é válido a partir de **Aplicar**; as ligações 
 
 ## Ordem {#order}
 
-Os botões de seta por baixo da lista alteram a ordem. Esta determina a disposição na caixa de diálogo **Ligar** e o número do dispositivo no
+Os botões de seta alteram a ordem. Esta determina a disposição na caixa de diálogo **Ligar** e o número do dispositivo no
 monitor, a começar em `0`, desde que o canal de rádio não tenha outro [número de porta](page:paxnet-ports#numbers).
 
 ## Vários dispositivos {#several}

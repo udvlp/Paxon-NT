@@ -268,6 +268,8 @@ pub struct DeviceContext {
     pub lends_ports: bool,
     /// Its soundmodem sends test signals ([`paxcore::CoreLink::sends_test_signals`]).
     pub test_signals: bool,
+    /// It checks its ports ([`paxcore::CoreLink::checks_ports`]).
+    pub checks_ports: bool,
     /// It tunes a transceiver while its port runs ([`paxcore::CoreLink::tunes_radios`]).
     pub tunes_radios: bool,
     /// Until when each port calibrates that this window has started a calibration on.
@@ -311,6 +313,7 @@ impl DeviceContext {
             names_devices: true,
             lends_ports: true,
             test_signals: true,
+            checks_ports: true,
             tunes_radios: true,
             calibrations: BTreeMap::new(),
         }
@@ -420,6 +423,8 @@ pub struct DevicePage {
     pub(crate) lending: bool,
     /// Its soundmodem sends test signals.
     test_signals: bool,
+    /// It checks its ports.
+    checks_ports: bool,
     tunes_radios: bool,
     /// The channels that got another name when the page was last applied: the names before and
     /// now ([`paxcore::PortInfo::node_id`]).
@@ -707,6 +712,7 @@ impl DevicePage {
             lends_ports: ctx.lends_ports,
             lending: false,
             test_signals: ctx.test_signals,
+            checks_ports: ctx.checks_ports,
             tunes_radios: ctx.tunes_radios,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
@@ -965,6 +971,15 @@ impl DevicePage {
         self.update_buttons(page);
     }
 
+    /// The core's port of the device selected, to be checked, and what the list says of the
+    /// device; it may be switched off.
+    pub fn checked(&self, page: &Control) -> Option<(PortId, String)> {
+        let e = self.entries.get(self.selected(page)?)?;
+        let port = e.port.filter(|_| self.checks_ports && e.applied.is_some())?;
+        let class = DeviceClass::of(&e.device.kind).name();
+        Some((port, format!("{class} {}", e.param_text).trim().to_string()))
+    }
+
     /// The device selected if its port can be lent.
     fn lendable(&self, page: &Control) -> Option<usize> {
         let i = self.selected(page).filter(|_| self.lends_ports)?;
@@ -989,6 +1004,8 @@ impl DevicePage {
         set_caption(page, dev::LEND, if lent { t::TAKE_BACK } else { t::LEND }.text());
         set_enabled(page, dev::LEND, lendable.is_some());
         set_visible(page, dev::LEND, self.lending);
+        set_enabled(page, dev::CHECK, self.checked(page).is_some());
+        set_visible(page, dev::CHECK, self.checks_ports);
     }
 
     /// The button starts a calibration or a test signal, or stops the one that runs; grey unless

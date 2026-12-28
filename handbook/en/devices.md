@@ -5,7 +5,7 @@ under [Choosing a device](page:choose-device).
 
 ## Adding devices {#add}
 
-1. Choose **Tools › Settings › Devices** and click **Add** (the plus below the list).
+1. Choose **Tools › Settings › Devices** and click **Add** (the plus).
 2. Choose the kind of device.
 3. Set the properties and confirm with **OK**.
 4. Click **Apply**. Only now does Paxon open the device; the result is in the column **Status**.
@@ -26,6 +26,30 @@ The antenna symbol at the right of the menu bar summarises the state and opens t
 **Ready** refers to the interface to the device, not to the radio path. With KISS and AXUDP, Paxon does not notice a silent partner, as
 neither protocol provides for any feedback.
 
+## Checking {#check}
+
+::: since 4.0.4066
+**Check** shows what Paxon can tell about the selected device without sending, and keeps it up to date. Below the list stands what to do
+about the selected point. The device is checked as it was last set with **Apply**.
+
+![Check of a soundmodem whose recording is overdriven](scene:port-check)
+
+| Point | What is checked |
+|---|---|
+| **Device** | whether the interface, sound card or network connection is open |
+| **TNC** | whether the TNC answers; with KISS and IPKISS only a received frame shows it |
+| **Level** | with the soundmodem, whether the last frame had at least -30 dB and the recording is neither silent nor overdriven |
+| **Channel** | whether the channel has been busy without a break for at least 3 minutes |
+| **Damaged** | with the soundmodem the share of damaged frames, 20 % at most; from 20 frames on |
+| **Heard** | the number of stations in the last hour |
+| **Air time** | whether maxframe frames of 256 bytes take 10 s at most, but longer than TXDELAY |
+
+**open** means that the point cannot be judged (yet).
+
+The devices do not report whether the PTT switches. The answer to a ping shows it: enter a station and click **Send Ping**. Paxon then
+sends a TEST frame, see [Ping](page:heard-follow#ping). Hostmode TNCs and PC/FlexNet cannot do that.
+:::
+
 ## Name {#name}
 
 Every device can be given a **Name** in its properties, for example »70 cm« or the callsign of the digipeater. In the list it follows the
@@ -34,7 +58,7 @@ the radio channel. A new name takes effect with **Apply**, existing connections 
 
 ## Order {#order}
 
-The arrow buttons below the list change the order. It determines the arrangement in the dialog **Connect** and the device number in the
+The arrow buttons change the order. It determines the arrangement in the dialog **Connect** and the device number in the
 monitor, starting with `0`, unless the radio channel has been given another [port number](page:paxnet-ports#numbers).
 
 ## Several devices {#several}

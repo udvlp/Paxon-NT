@@ -90,6 +90,13 @@ impl Dialog for SettingsWindow {
                     }
                     d.set_calibrations(cx.root(), &app.model.ports.calibrations);
                 }
+                devices::CHECK => {
+                    let id = cx.form();
+                    cx.set_focus(id, crate::device_page::LIST);
+                    if let Some((port, name)) = d.devices().checked(cx.root()) {
+                        app.open_port_check(forms, cx, port, &name);
+                    }
+                }
                 n if let Some(signal) = devices::test_signal(n) => {
                     if let Some(port) = d.devices().tests(cx.root(), signal) {
                         app.test_signal(port, Some(signal));

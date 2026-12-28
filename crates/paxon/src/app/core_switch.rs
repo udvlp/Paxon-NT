@@ -178,6 +178,7 @@ impl App {
         self.node_view_clear(cx);
         self.radio_view_clear(cx);
         self.ping_lost(cx);
+        self.port_check_lost(cx);
         self.beacons_told(cx, Vec::new());
         // the status bar shows the new core with the next wake
         self.link = None;

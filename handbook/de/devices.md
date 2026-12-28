@@ -5,7 +5,7 @@ Wahl der Geräteart steht unter [Geräteauswahl](page:choose-device).
 
 ## Geräte anlegen {#add}
 
-1. Wähle **Extras › Einstellungen › Geräte** und klicke auf **Hinzufügen** (das Plus unter der Liste).
+1. Wähle **Extras › Einstellungen › Geräte** und klicke auf **Hinzufügen** (das Plus).
 2. Wähle die Geräteart.
 3. Stell die Eigenschaften ein und bestätige mit **OK**.
 4. Klicke auf **Übernehmen**. Erst jetzt öffnet Paxon das Gerät; das Ergebnis steht in der Spalte **Status**.
@@ -26,6 +26,30 @@ Das Antennensymbol rechts in der Menüzeile fasst den Zustand zusammen und öffn
 **Bereit** bezieht sich auf die Schnittstelle zum Gerät, nicht auf die Funkstrecke. Bei KISS und AXUDP bemerkt Paxon einen
 stummen Partner nicht, da beide Protokolle keine Rückmeldung vorsehen.
 
+## Prüfen {#check}
+
+::: since 4.0.4066
+**Prüfen** zeigt, was Paxon über das gewählte Gerät feststellen kann, ohne zu senden, und aktualisiert die Angaben laufend. Unter der
+Liste steht zum gewählten Punkt, was zu tun ist. Geprüft wird das Gerät, wie es zuletzt mit **Übernehmen** eingestellt wurde.
+
+![Prüfung eines Soundmodems, dessen Aufnahme übersteuert ist](scene:port-check)
+
+| Punkt | Geprüft wird |
+|---|---|
+| **Gerät** | ob Schnittstelle, Soundkarte oder Netzwerkverbindung geöffnet ist |
+| **TNC** | ob der TNC antwortet; bei KISS und IPKISS erst am empfangenen Frame zu erkennen |
+| **Pegel** | beim Soundmodem, ob der letzte Frame mindestens -30 dB hatte und die Aufnahme weder still noch übersteuert ist |
+| **Kanal** | ob der Kanal seit mindestens 3 Minuten ohne Pause belegt ist |
+| **Beschädigt** | beim Soundmodem der Anteil beschädigter Frames, höchstens 20 %; ab 20 Frames |
+| **Gehört** | die Zahl der Stationen in der letzten Stunde |
+| **Sendedauer** | ob Maxframe Frames zu 256 Bytes höchstens 10 s dauern, aber länger als TXDELAY |
+
+**offen** heißt, dass sich der Punkt (noch) nicht beurteilen lässt.
+
+Ob die PTT schaltet, melden die Geräte nicht zurück. Das zeigt die Antwort auf einen Ping: Trag eine Station ein und klicke auf
+**Ping senden**. Paxon sendet dann einen TEST-Frame, siehe [Ping](page:heard-follow#ping). Hostmode-TNCs und PC/FlexNet können das nicht.
+:::
+
 ## Bezeichnung {#name}
 
 Jedes Gerät kann in seinen Eigenschaften eine **Bezeichnung** erhalten, zum Beispiel »70 cm« oder das Rufzeichen des Digipeaters. Sie
@@ -34,7 +58,7 @@ folgt sie dem Namen des Funkkanals. Eine neue Bezeichnung gilt ab **Übernehmen*
 
 ## Reihenfolge {#order}
 
-Die Pfeilknöpfe unter der Liste ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im Monitor,
+Die Pfeilknöpfe ändern die Reihenfolge. Sie bestimmt die Anordnung im Dialog **Verbinden** und die Gerätenummer im Monitor,
 beginnend mit `0`, sofern dem Funkkanal keine andere [Portnummer](page:paxnet-ports#numbers) gegeben ist.
 
 ## Mehrere Geräte {#several}

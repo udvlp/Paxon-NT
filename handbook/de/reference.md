@@ -178,6 +178,11 @@ grafische Oberfläche gedacht:
 Installationsprogramm und verlangt bei den Linux-Paketen `sudo`. ZIP und `tar.gz` aktualisiert es nicht.
 :::
 
+::: since 4.0.4066
+`--check --ports` prüft die Geräte des laufenden Core, ohne zu senden, und nennt je Punkt die Abhilfe, siehe [Prüfen](page:devices#check).
+Die Ausgabe ist englisch, die Exit-Codes sind die von `--status`: 0 ohne Fehler, 1 mit Fehler, 2 ohne laufenden Core.
+:::
+
 `--status` und `--node` nehmen den laufenden Core des Benutzers, sonst den des systemweiten Dienstes, und starten keinen. `--setup-paxnet` und
 `--edit` bearbeiten die Einstellungen des systemweiten Dienstes (macOS: des Benutzers), alle anderen ohne `--system` die des Benutzers.
 `--listen` gilt für diesen Lauf anstelle von `listen` in der Einstellungsdatei, zusammen mit `--install-service` dauerhaft.

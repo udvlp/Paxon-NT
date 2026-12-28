@@ -37,6 +37,7 @@ mod node_tcp;
 mod old_stations;
 mod persist;
 mod ping;
+mod port_check;
 mod ports;
 mod program_links;
 mod programs;
@@ -302,6 +303,8 @@ struct PortEntry {
     lost: bool,
     /// How its modem receives, as it said last while the port runs (the soundmodem).
     signal: Option<SignalStats>,
+    /// What the check of the port goes by.
+    watch: port_check::Watch,
     /// How its transceiver stands, as it said last while the port runs (the PR430).
     radio: Option<RadioState>,
     info: Option<PortInfo>,
@@ -827,10 +830,11 @@ impl Core {
             }
             Input::Waiting { port, generation, on } => {
                 let now = self.time();
-                if let Some(f) =
-                    self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
-                {
-                    f.set_waiting(on, now);
+                if let Some(pi) = self.port_of(port, generation) {
+                    self.ports[pi].watch.waiting(on, now.ms);
+                    if let Some(f) = self.ports[pi].frame() {
+                        f.set_waiting(on, now);
+                    }
                 }
             }
             Input::FramesOut { port, generation, what } => {
@@ -845,6 +849,8 @@ impl Core {
                 if let Some(pi) = self.port_of(port, generation) {
                     self.signals.extend(stats.last.iter().map(|last| (port, last.clone())));
                     self.tell_borrower(port, || LoanEvent::Signal { stats: stats.clone() });
+                    let now = self.time().ms;
+                    self.ports[pi].watch.signal(&stats, now);
                     self.ports[pi].signal = Some(stats);
                 }
             }

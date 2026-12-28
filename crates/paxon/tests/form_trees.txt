@@ -18,7 +18,7 @@ DE/connect f553de3cfd5203a5 e866051f2d45f270
 DE/core_connection e0d3978623a4bbe2 c3899555fa092ce5
 DE/core_favorites 7c61690c4c638e9a 62409c5c4a90261c
 DE/core_files 69fcea265ffe8e40 a321c3c1b5e6c9b8
-DE/devices 5e2a28bfa0e84ff5 61b1c3097ca273d5
+DE/devices 8ff3001e57c953c3 7f3d147132596d2c
 DE/display 437b99239fba4eaf 12f64fb123283fb3
 DE/experiments c3a2cc25f8fa40de 7cad5859e886a270
 DE/extended 305056dbd925f466 7381ae50886157c3
@@ -40,6 +40,7 @@ DE/node_view cd36f0ebebb8c782 52a604f9829664d1
 DE/overwrite_append dfb025e4db8cc47b 8ffd48184da08d06
 DE/paxon_device 81bd3dca3f2ab8a5 ff04ab31d9a6fe26
 DE/ping c9b157565b23a9fb 215889b048f52d7d
+DE/port_check d57d0a9d64343550 53103a544bb7819d
 DE/pr430_device 698bfa4073c9d624 aea2a15d9e2aebea
 DE/radio_memory 4910abd20eec14a2 a69b7029364ce3e8
 DE/radio_view 0bc4f5218f294458 798f6583ee98da69
@@ -52,7 +53,7 @@ DE/send_file_picture 62efe0fa20b29f51 e70d61c18da9d6f3
 DE/send_file_templates 44d0d310a711c0d7 9bad8f780d545e19
 DE/settings 6b3dcd2483e75336 fcada4a7dd2543c6
 DE/settings-0 16edff77aaf90d10 15005503c4c02131
-DE/settings-1 7df4abe58669b027 475fd691dee8fdd1
+DE/settings-1 e2677b5c96f0567f b3bb12c64818394f
 DE/settings-2 639fe59826ad3a9f 5cb730c5dd1abb4b
 DE/settings-3 774b575f8f5be00d 9c965ac7eefc44a6
 DE/settings-4 08fcae1dd06fb482 72091e85a06111a6
@@ -90,7 +91,7 @@ EN/connect 6fc03cd18785cca4 e866051f2d45f270
 EN/core_connection ec83096dcbe95769 c3899555fa092ce5
 EN/core_favorites a24ef45fff451dc8 62409c5c4a90261c
 EN/core_files 895181a7f7198197 a321c3c1b5e6c9b8
-EN/devices 115fa3eb54a8986b 61b1c3097ca273d5
+EN/devices fe37aed61f2f0beb 7f3d147132596d2c
 EN/display 14948e2bd25821b9 12f64fb123283fb3
 EN/experiments 0497a0505cda1234 7cad5859e886a270
 EN/extended f146e9d489a3c321 7381ae50886157c3
@@ -112,6 +113,7 @@ EN/node_view 236f75e86a61bbfa 52a604f9829664d1
 EN/overwrite_append c9970495bf25f53f 8ffd48184da08d06
 EN/paxon_device dcb565caa6044147 ff04ab31d9a6fe26
 EN/ping 21379d8efa296aed 215889b048f52d7d
+EN/port_check d09f60ee21f096f4 53103a544bb7819d
 EN/pr430_device 28e046772dcd86d0 aea2a15d9e2aebea
 EN/radio_memory b95aab346b031a56 a69b7029364ce3e8
 EN/radio_view 99ebfa65d775d145 798f6583ee98da69
@@ -124,7 +126,7 @@ EN/send_file_picture 4924e82b2f22c7a5 e70d61c18da9d6f3
 EN/send_file_templates ee15b99d0941ead8 9bad8f780d545e19
 EN/settings 7fa1b1da6a6da29e fcada4a7dd2543c6
 EN/settings-0 41a87f10f82fb861 15005503c4c02131
-EN/settings-1 c2737d152aab29b4 475fd691dee8fdd1
+EN/settings-1 e45ffe89c9269f32 b3bb12c64818394f
 EN/settings-2 8e3306e0d230cb98 5cb730c5dd1abb4b
 EN/settings-3 f965e27d34b20a42 9c965ac7eefc44a6
 EN/settings-4 9fb22c01008d0518 72091e85a06111a6
@@ -162,7 +164,7 @@ ES/connect 9dc8f9f07186ff4a e866051f2d45f270
 ES/core_connection c0f949154dcb1f21 c3899555fa092ce5
 ES/core_favorites e1cdc5de971f1a1d 62409c5c4a90261c
 ES/core_files 6823fcc20a6e020b a321c3c1b5e6c9b8
-ES/devices 76e3041381b59308 61b1c3097ca273d5
+ES/devices 13730fc34d95517f 7f3d147132596d2c
 ES/display b9d2bd79ef909fac 12f64fb123283fb3
 ES/experiments 7ce384159b654b32 7cad5859e886a270
 ES/extended c6de6c5bb01b5174 7381ae50886157c3
@@ -184,6 +186,7 @@ ES/node_view 4a87ac09b0fe0428 52a604f9829664d1
 ES/overwrite_append 7a37dc2eea552dc4 8ffd48184da08d06
 ES/paxon_device 71c59d32f5d786b3 ff04ab31d9a6fe26
 ES/ping b45c1d697f1b0ff6 215889b048f52d7d
+ES/port_check 6b79618e85a7abe6 53103a544bb7819d
 ES/pr430_device 4bd16c4d228d57a4 aea2a15d9e2aebea
 ES/radio_memory ba87a642f6e8f3b0 a69b7029364ce3e8
 ES/radio_view 96c07ab7296497c2 798f6583ee98da69
@@ -196,7 +199,7 @@ ES/send_file_picture 5b16d75a0de89475 e70d61c18da9d6f3
 ES/send_file_templates 1d5beeb1b28c8ea7 9bad8f780d545e19
 ES/settings 7768b9c8286f2097 fcada4a7dd2543c6
 ES/settings-0 d7dba0eb13969e7f 15005503c4c02131
-ES/settings-1 6b27061b7711e425 475fd691dee8fdd1
+ES/settings-1 1257771ff8dfa7c4 b3bb12c64818394f
 ES/settings-2 3997acee0356e61b 5cb730c5dd1abb4b
 ES/settings-3 0facf51bec15d057 9c965ac7eefc44a6
 ES/settings-4 e379e6439a02b624 72091e85a06111a6
@@ -234,7 +237,7 @@ FR/connect 59649af5010b81fa e866051f2d45f270
 FR/core_connection 5a3164d25a29bb6a c3899555fa092ce5
 FR/core_favorites 0cd8125a944e3851 62409c5c4a90261c
 FR/core_files aec1adee9d806470 a321c3c1b5e6c9b8
-FR/devices c0b62d813856ebc9 61b1c3097ca273d5
+FR/devices 8a94306ac7422aaa 7f3d147132596d2c
 FR/display 263527f2fdfb51a6 12f64fb123283fb3
 FR/experiments 4b7e6410437849a5 7cad5859e886a270
 FR/extended 5a1e1691ada16a4f 7381ae50886157c3
@@ -256,6 +259,7 @@ FR/node_view b39053d63bd024b5 52a604f9829664d1
 FR/overwrite_append 368aca1e8981a161 8ffd48184da08d06
 FR/paxon_device af2d4976c4a2e055 ff04ab31d9a6fe26
 FR/ping 2cc6e9387dbfd214 215889b048f52d7d
+FR/port_check 457a2b237d65f62c 53103a544bb7819d
 FR/pr430_device 5968be7a559671c4 aea2a15d9e2aebea
 FR/radio_memory af8b12a4be71fc0c a69b7029364ce3e8
 FR/radio_view a580df32d12413cb 798f6583ee98da69
@@ -268,7 +272,7 @@ FR/send_file_picture 343932949adcceed e70d61c18da9d6f3
 FR/send_file_templates a38a4cb4b5d5daaf 9bad8f780d545e19
 FR/settings 807109a1470be438 fcada4a7dd2543c6
 FR/settings-0 17f30e823bf58c50 15005503c4c02131
-FR/settings-1 4bb54102bce1b5d7 475fd691dee8fdd1
+FR/settings-1 37bb70ee7450e814 b3bb12c64818394f
 FR/settings-2 07a16643c6f7bc66 5cb730c5dd1abb4b
 FR/settings-3 ab60faf41fc9714b 9c965ac7eefc44a6
 FR/settings-4 58c0b5a827b488b3 72091e85a06111a6
@@ -306,7 +310,7 @@ IT/connect 31ec3ab39e517dba e866051f2d45f270
 IT/core_connection e2a2e106e405900a c3899555fa092ce5
 IT/core_favorites 4ebfaf3c379c3cd0 62409c5c4a90261c
 IT/core_files 20a644fee3a64598 a321c3c1b5e6c9b8
-IT/devices daa9651704f1460d 61b1c3097ca273d5
+IT/devices 36102642e867b8c2 7f3d147132596d2c
 IT/display 31c606599f4d0a0d 12f64fb123283fb3
 IT/experiments 77542406a3fb7a99 7cad5859e886a270
 IT/extended f163b6552b52944e 7381ae50886157c3
@@ -328,6 +332,7 @@ IT/node_view 08a04298166fb27a 52a604f9829664d1
 IT/overwrite_append 55973f27c215ebbd 8ffd48184da08d06
 IT/paxon_device 2c046101d319e36f ff04ab31d9a6fe26
 IT/ping a7617226bb542daa 215889b048f52d7d
+IT/port_check 6dc3d70ca24d1d40 53103a544bb7819d
 IT/pr430_device 94e9ad9d87e2aa90 aea2a15d9e2aebea
 IT/radio_memory 1fdd23be5c82c3c1 a69b7029364ce3e8
 IT/radio_view a1e942d33b4d76dd 798f6583ee98da69
@@ -340,7 +345,7 @@ IT/send_file_picture 6d8c6b971dd74589 e70d61c18da9d6f3
 IT/send_file_templates 98c1b4bd300e2407 9bad8f780d545e19
 IT/settings 0f3e84b8f8e056c1 fcada4a7dd2543c6
 IT/settings-0 9167ceaafed2dfc1 15005503c4c02131
-IT/settings-1 bb0c33a459871ff9 475fd691dee8fdd1
+IT/settings-1 03613a40c15f0fe4 b3bb12c64818394f
 IT/settings-2 246ddfd76f9dba6e 5cb730c5dd1abb4b
 IT/settings-3 7799f0d2de861b24 9c965ac7eefc44a6
 IT/settings-4 7508c0d2335e9940 72091e85a06111a6
@@ -378,7 +383,7 @@ NL/connect 317248e5af32b061 e866051f2d45f270
 NL/core_connection e259beb333190418 c3899555fa092ce5
 NL/core_favorites 70822d650b1a00a3 62409c5c4a90261c
 NL/core_files 27f734deeb40c8ba a321c3c1b5e6c9b8
-NL/devices 6d93fd781e218341 61b1c3097ca273d5
+NL/devices c947d44eebb765fe 7f3d147132596d2c
 NL/display b583661a6b6aa602 12f64fb123283fb3
 NL/experiments 4abb841d9530e763 7cad5859e886a270
 NL/extended 44d5c8b351aadd10 7381ae50886157c3
@@ -400,6 +405,7 @@ NL/node_view f1841ca719b1eccb 52a604f9829664d1
 NL/overwrite_append fcbc58197a20219d 8ffd48184da08d06
 NL/paxon_device 74144f6bce7ad56e ff04ab31d9a6fe26
 NL/ping b2a386af578ca78b 215889b048f52d7d
+NL/port_check 554d2c06eee27615 53103a544bb7819d
 NL/pr430_device 5d274846285d0652 aea2a15d9e2aebea
 NL/radio_memory 3bca8c66ef753d3d a69b7029364ce3e8
 NL/radio_view c0a80a2865fcd3f6 798f6583ee98da69
@@ -412,7 +418,7 @@ NL/send_file_picture 9f94e1a78fa7b983 e70d61c18da9d6f3
 NL/send_file_templates 270a361a1d3df764 9bad8f780d545e19
 NL/settings dc5365300b8a3afc fcada4a7dd2543c6
 NL/settings-0 ac04e983af735d99 15005503c4c02131
-NL/settings-1 ed83e9bd35883325 475fd691dee8fdd1
+NL/settings-1 3a7f64f4643e7860 b3bb12c64818394f
 NL/settings-2 2bb78f70ca406516 5cb730c5dd1abb4b
 NL/settings-3 3f70e5b1c96da78b 9c965ac7eefc44a6
 NL/settings-4 0d18b31dff5bebed 72091e85a06111a6
@@ -450,7 +456,7 @@ PT/connect 7eecf760dea18b6e e866051f2d45f270
 PT/core_connection 40bedd45aae07016 c3899555fa092ce5
 PT/core_favorites 3703331c78dc1ef0 62409c5c4a90261c
 PT/core_files b5068814322d548f a321c3c1b5e6c9b8
-PT/devices c3c2df2ce7cf2c15 61b1c3097ca273d5
+PT/devices 0ffa58b48fb6382c 7f3d147132596d2c
 PT/display 524aa8d76b6f5863 12f64fb123283fb3
 PT/experiments 712347333528c0ea 7cad5859e886a270
 PT/extended bd616869bc7e1f8d 7381ae50886157c3
@@ -472,6 +478,7 @@ PT/node_view a6b3c8aa903c99d5 52a604f9829664d1
 PT/overwrite_append 3bd8481ddf007f21 8ffd48184da08d06
 PT/paxon_device fa3cdd206bde5e26 ff04ab31d9a6fe26
 PT/ping 6ac383713f2fdbcc 215889b048f52d7d
+PT/port_check 3edb7e2050a13e35 53103a544bb7819d
 PT/pr430_device fc5efd5238cdbfac aea2a15d9e2aebea
 PT/radio_memory e0ece6baa0bbbd22 a69b7029364ce3e8
 PT/radio_view 6a5da96b9636e5c0 798f6583ee98da69
@@ -484,7 +491,7 @@ PT/send_file_picture cf2250f3505c87e9 e70d61c18da9d6f3
 PT/send_file_templates 76ed785b493256ef 9bad8f780d545e19
 PT/settings b2548a8f479d02b2 fcada4a7dd2543c6
 PT/settings-0 3a32f38ac9c83e0b 15005503c4c02131
-PT/settings-1 fe410cde7e385cef 475fd691dee8fdd1
+PT/settings-1 8773589a4b55b8de b3bb12c64818394f
 PT/settings-2 54ed2fef2790d6d8 5cb730c5dd1abb4b
 PT/settings-3 91fbc47adaa593ec 9c965ac7eefc44a6
 PT/settings-4 ec5d81339363fb78 72091e85a06111a6

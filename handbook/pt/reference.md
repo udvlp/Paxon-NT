@@ -177,6 +177,12 @@ ambiente gráfico:
 instalador no Windows e exige `sudo` com os pacotes Linux. Não atualiza um ZIP nem um `tar.gz`.
 :::
 
+::: since 4.0.4066
+`--check --ports` verifica os dispositivos do core em funcionamento sem emitir e indica a solução para cada ponto, ver
+[Verificar](page:devices#check). A saída está em inglês; os códigos de saída são os de `--status`: 0 sem erros, 1 com erros, 2 sem core em
+funcionamento.
+:::
+
 `--status` e `--node` usam o core em funcionamento do utilizador, senão o do serviço de todo o sistema, e não iniciam nenhum. `--setup-paxnet` e
 `--edit` trabalham com as definições do serviço de todo o sistema (macOS: do utilizador), todas as outras sem `--system` com as do utilizador.
 `--listen` vale para esta execução em vez de `listen` no ficheiro de definições, em conjunto com `--install-service` permanentemente.

@@ -2,7 +2,8 @@
 //! of a 6PACK or SRP TNC or a PR430. For a soundmodem it opens a menu with the test signals of
 //! its mode, and stops the one that is sent. It is grey for the other devices. Another button lends
 //! the port of a device to another Paxon and takes it back. The list is changed with the buttons
-//! on the right: a device added, removed, moved up and down.
+//! on the right: a device added, removed, moved up and down. "Check" says what is wrong with the
+//! device selected (`forms::port_check`).
 
 use super::dsl::{B, anchor, button, ctl, group, window};
 use i18n::Language;
@@ -23,6 +24,7 @@ pub mod id {
     pub const UP: &str = "up";
     pub const CALIBRATE: &str = "calibrate";
     pub const LEND: &str = "lend";
+    pub const CHECK: &str = "check";
     /// The menu below the button for a soundmodem.
     pub const TEST_MENU: &str = "test_menu";
     pub const TEST_MARK: &str = "test_mark";
@@ -46,7 +48,7 @@ pub mod id {
 /// A button of the list with the picture `glyph`; `text` is its hint.
 fn icon(name: &str, glyph: &str, text: String) -> B {
     let button = Button { glyph: Some(glyph.into()), ..Default::default() };
-    ctl(name, Kind::Button(button)).anchors(anchor::RIGHT_BOTTOM).with(|c| {
+    ctl(name, Kind::Button(button)).anchors(anchor::TOP_RIGHT).with(|c| {
         c.hint = text;
         c.show_hint = Some(true);
     })
@@ -90,16 +92,21 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         .tab_stop(true)
         .children([
             button(id::PROPERTIES, tr(t::PROPERTIES))
-                .at(6, 234, 96, 23)
+                .at(6, 234, 100, 23)
                 .anchors(anchor::LEFT_BOTTOM)
-                .tab(1),
+                .tab(5),
+            button(id::CHECK, tr(t::CHECK))
+                .at(111, 234, 100, 23)
+                .anchors(anchor::LEFT_BOTTOM)
+                .disabled()
+                .tab(6),
             // "Stop" while the device selected calibrates or sends a test signal
             // (`DevicePage::update_buttons`)
             button(id::CALIBRATE, tr(t::CALIBRATE))
-                .at(107, 234, 96, 23)
+                .at(216, 234, 100, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .disabled()
-                .tab(2)
+                .tab(7)
                 .with(move |c| {
                     c.menus = vec![PopupMenu {
                         name: id::TEST_MENU.into(),
@@ -109,10 +116,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 }),
             // "Take back" while the device selected is lent (`DevicePage::update_buttons`)
             button(id::LEND, tr(t::LEND))
-                .at(208, 234, 96, 23)
+                .at(321, 234, 100, 23)
                 .anchors(anchor::LEFT_BOTTOM)
                 .disabled()
-                .tab(3),
+                .tab(8),
             ctl(
                 id::DEVICE_LIST,
                 Kind::ListView(ListView {
@@ -124,14 +131,14 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         },
                         Column {
                             caption: tr(t::DEVICE_LIST_COLUMN_2),
-                            width: 126,
+                            width: 118,
                             ..Default::default()
                         },
                         // the state takes what a wider dialog gives
                         Column {
                             caption: tr(t::DEVICE_LIST_COLUMN_3),
-                            width: 172,
-                            min_width: 172,
+                            width: 152,
+                            min_width: 152,
                             auto_size: true,
                             ..Default::default()
                         },
@@ -143,13 +150,13 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     ..Default::default()
                 }),
             )
-            .at(6, 18, 415, 211)
+            .at(6, 19, 387, 210)
             .anchors(Anchors::ALL)
             .tab(0),
-            icon(id::ADD, "add", tr(t::ADD)).at(317, 234, 23, 23).tab(4),
-            icon(id::REMOVE, "remove", tr(t::REMOVE)).at(344, 234, 23, 23).tab(5),
-            icon(id::UP, "up", tr(t::UP)).at(371, 234, 23, 23).tab(6),
-            icon(id::DOWN, "down", tr(t::DOWN)).at(398, 234, 23, 23).tab(7),
+            icon(id::ADD, "add", tr(t::ADD)).at(398, 18, 23, 23).tab(1),
+            icon(id::REMOVE, "remove", tr(t::REMOVE)).at(398, 45, 23, 23).tab(2),
+            icon(id::UP, "up", tr(t::UP)).at(398, 72, 23, 23).tab(3),
+            icon(id::DOWN, "down", tr(t::DOWN)).at(398, 99, 23, 23).tab(4),
         ])])
     .finish(fonts)
 }

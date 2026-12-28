@@ -168,6 +168,13 @@ impl HeardList {
         last.map(|e| (e.call.to_string(), e.first, e.wall)).collect()
     }
 
+    /// How many stations were heard on `port` in the last `secs` seconds.
+    pub(crate) fn count(&self, port: PortId, secs: u64, now: Instant) -> usize {
+        let list = self.list();
+        let since = |e: &Entry| now.saturating_duration_since(e.at).as_secs();
+        list.entries.iter().filter(|e| e.port == port && since(e) <= secs).count()
+    }
+
     /// The `count` stations heard last, each once, the last one first.
     pub fn last(&self, count: usize) -> Vec<LastHeard> {
         let list = self.list();

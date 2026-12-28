@@ -5,7 +5,7 @@ per la scelta del tipo vedi [Scelta del dispositivo](page:choose-device).
 
 ## Aggiungere dispositivi {#add}
 
-1. Scegli **Strumenti › Impostazioni › Dispositivi** e fai clic su **Aggiungi** (il più sotto l’elenco).
+1. Scegli **Strumenti › Impostazioni › Dispositivi** e fai clic su **Aggiungi** (il più).
 2. Scegli il tipo di dispositivo.
 3. Imposta le proprietà e conferma con **OK**.
 4. Fai clic su **Applica**. Solo ora Paxon apre il dispositivo; il risultato è nella colonna **Stato**.
@@ -26,6 +26,30 @@ L’icona dell’antenna a destra nella barra dei menu riassume lo stato e apre 
 **Pronto** si riferisce all’interfaccia verso il dispositivo, non alla tratta radio. Con KISS e AXUDP Paxon non si accorge di un partner
 muto, perché nessuno dei due protocolli prevede un riscontro.
 
+## Verifica {#check}
+
+::: since 4.0.4066
+**Verifica** mostra ciò che Paxon può constatare sul dispositivo scelto senza trasmettere, e lo tiene aggiornato. Sotto l’elenco è indicato
+che cosa fare per il punto scelto. Il dispositivo viene verificato come impostato l’ultima volta con **Applica**.
+
+![Verifica di un soundmodem la cui registrazione è saturata](scene:port-check)
+
+| Punto | Che cosa si verifica |
+|---|---|
+| **Dispositivo** | se l’interfaccia, la scheda audio o la connessione di rete è aperta |
+| **TNC** | se il TNC risponde; con KISS e IPKISS lo mostra solo un frame ricevuto |
+| **Livello** | con il soundmodem, se l’ultimo frame aveva almeno -30 dB e la registrazione non è né muta né saturata |
+| **Canale** | se il canale è occupato senza pause da almeno 3 minuti |
+| **Danneggiati** | con il soundmodem, la quota di frame danneggiati, al massimo il 20 %; a partire da 20 frame |
+| **Sentito** | il numero di stazioni nell’ultima ora |
+| **Durata** | se Maxframe frame da 256 byte durano al massimo 10 s, ma più di TXDELAY |
+
+**in sospeso** significa che il punto non si può (ancora) giudicare.
+
+I dispositivi non segnalano se il PTT commuta. Lo mostra la risposta a un ping: inserisci una stazione e fai clic su **Invia ping**. Paxon
+invia allora un frame TEST, vedi [Ping](page:heard-follow#ping). I TNC in hostmode e PC/FlexNet non possono farlo.
+:::
+
 ## Nome {#name}
 
 Ogni dispositivo può ricevere un **Nome** nelle sue proprietà, per esempio «70 cm» o il nominativo del digipeater. Compare nell’elenco dopo
@@ -34,7 +58,7 @@ del canale radio. Un nuovo nome vale da **Applica**, le connessioni in corso res
 
 ## Ordine {#order}
 
-I pulsanti freccia sotto l’elenco cambiano l’ordine. Esso determina la disposizione nella finestra di dialogo **Connetti** e il numero del
+I pulsanti freccia cambiano l’ordine. Esso determina la disposizione nella finestra di dialogo **Connetti** e il numero del
 dispositivo nel monitor, a partire da `0`, se al canale radio non è assegnato un altro [numero di porta](page:paxnet-ports#numbers).
 
 ## Più dispositivi {#several}

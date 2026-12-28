@@ -228,6 +228,10 @@ pub trait CoreLink {
     fn pings(&self) -> bool {
         true
     }
+    /// Whether the core checks its ports: one of before does not ([`Command::CheckPort`]).
+    fn checks_ports(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

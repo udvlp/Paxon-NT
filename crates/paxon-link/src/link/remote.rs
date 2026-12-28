@@ -856,6 +856,11 @@ impl CoreLink for RemoteLink {
         self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
     }
 
+    fn checks_ports(&self) -> bool {
+        let command = Command::CheckPort { request: Default::default(), port: paxcore::PortId(0) };
+        self.shared.conn().as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn sends_yapp(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::SEND_YAPP))

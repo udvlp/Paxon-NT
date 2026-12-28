@@ -34,6 +34,7 @@ mod edit;
 mod hardware;
 #[cfg(test)]
 mod man;
+mod port_check;
 mod prompt;
 mod questions;
 mod running;
@@ -95,6 +96,9 @@ The settings and PaxNet, the node
 A core that runs (without --config or --system: the user's, else the system service's)
   --status                 how it does, its ports and PaxNet; --json for programs
                            exit code 1: something does not work, 2: no core runs
+  --check --ports          what can be told of its ports without sending: whether the TNC
+                           answers, level, busy channel, stations heard, air time, and
+                           what to do; exit codes as with --status
   --node CALL              the prompt of PaxNet as its sysop, connected as CALL;
                            Quit or the end of the input (Ctrl+D) ends it
 
@@ -151,8 +155,9 @@ struct Args {
     setup_paxnet: bool,
     /// `--edit`: the settings in an editor.
     edit: bool,
-    /// `--check`: the settings looked over.
+    /// `--check`: the settings looked over; `--ports`: the ports of the core that runs.
     check: bool,
+    ports: bool,
     /// `--status`: how the core that runs does; `--json`: for programs.
     status: bool,
     json: bool,
@@ -251,6 +256,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--setup-paxnet" => a.setup_paxnet = true,
             "--edit" => a.edit = true,
             "--check" => a.check = true,
+            "--ports" => a.ports = true,
             "--status" => a.status = true,
             "--json" => a.json = true,
             "--node" => a.node = Some(value("--node")?),
@@ -276,6 +282,9 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--report" => a.report = Some(value("--report")?.into()),
             _ => return Err(format!("unknown argument {arg}")),
         }
+    }
+    if a.ports && !a.check {
+        return Err("--ports goes with --check".into());
     }
     Ok(a)
 }
@@ -392,6 +401,9 @@ pub fn exit_code() -> u8 {
     let any = args.config.is_none() && args.scope.is_none();
     if args.status {
         return status::run(&path, any, args.json);
+    }
+    if args.check && args.ports {
+        return port_check::run(&path, any);
     }
     if args.self_update {
         return said(self_update::run(&path, any));

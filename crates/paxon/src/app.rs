@@ -68,6 +68,7 @@ mod node_dlg;
 mod node_view;
 mod notes;
 mod ping_dlg;
+mod port_check_dlg;
 mod radio_view;
 mod recording;
 mod remote_cut;
@@ -253,6 +254,7 @@ impl App {
                 self.node_view_wake(cx);
                 self.radio_view_wake(cx);
                 self.ping_wake(cx);
+                self.port_check_wake();
                 self.program_servers_wake();
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);

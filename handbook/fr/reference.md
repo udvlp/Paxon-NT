@@ -179,6 +179,12 @@ système, voir [Mise à jour](page:server#update). Si aucun core ne tourne, il r
 programme d’installation sous Windows et exige `sudo` avec les paquets Linux. Il ne met pas à jour un ZIP ou un `tar.gz`.
 :::
 
+::: since 4.0.4066
+`--check --ports` vérifie les périphériques du core en marche sans émettre et donne le remède pour chaque point, voir
+[Vérifier](page:devices#check). La sortie est en anglais, les codes de retour sont ceux de `--status` : 0 sans erreur, 1 avec erreur, 2 sans
+core en marche.
+:::
+
 `--status` et `--node` s’adressent au core en marche de l’utilisateur, sinon à celui du service du système, et n’en démarrent aucun.
 `--setup-paxnet` et `--edit` portent sur les paramètres du service du système (macOS : de l’utilisateur), toutes les autres options sans
 `--system` sur ceux de l’utilisateur. `--listen` remplace `listen` du fichier de paramètres pour ce démarrage, et durablement avec

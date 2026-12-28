@@ -5,7 +5,7 @@ geldt; de keuze van het soort staat onder [Apparaat kiezen](page:choose-device).
 
 ## Apparaten toevoegen {#add}
 
-1. Kies **Extra › Instellingen › Apparaten** en klik op **Toevoegen** (het plusje onder de lijst).
+1. Kies **Extra › Instellingen › Apparaten** en klik op **Toevoegen** (het plusje).
 2. Kies het soort apparaat.
 3. Stel de eigenschappen in en bevestig met **OK**.
 4. Klik op **Toepassen**. Pas nu opent Paxon het apparaat; het resultaat staat in de kolom **Status**.
@@ -26,6 +26,30 @@ Het antennesymbool rechts in de menubalk vat de status samen en opent deze pagin
 **Gereed** slaat op de poort naar het apparaat, niet op het radiotraject. Bij KISS en AXUDP merkt Paxon een zwijgende andere kant niet
 op, omdat beide protocollen geen terugmelding kennen.
 
+## Controleren {#check}
+
+::: since 4.0.4066
+**Controleren** toont wat Paxon over het gekozen apparaat kan vaststellen zonder te zenden, en houdt dat bij. Onder de lijst staat wat er
+bij het gekozen punt te doen is. Het apparaat wordt gecontroleerd zoals het het laatst met **Toepassen** is ingesteld.
+
+![Controle van een soundmodem waarvan de opname overstuurd is](scene:port-check)
+
+| Punt | Wat wordt gecontroleerd |
+|---|---|
+| **Apparaat** | of de interface, geluidskaart of netwerkverbinding geopend is |
+| **TNC** | of de TNC antwoordt; bij KISS en IPKISS blijkt dat pas uit een ontvangen frame |
+| **Niveau** | bij het soundmodem of het laatste frame minstens -30 dB had en de opname niet stil of overstuurd is |
+| **Kanaal** | of het kanaal al minstens 3 minuten zonder pauze bezet is |
+| **Beschadigd** | bij het soundmodem het aandeel beschadigde frames, hoogstens 20 %; vanaf 20 frames |
+| **Gehoord** | het aantal stations in het laatste uur |
+| **Zendduur** | of Maxframe frames van 256 bytes hoogstens 10 s duren, maar langer dan TXDELAY |
+
+**open** betekent dat het punt (nog) niet te beoordelen is.
+
+De apparaten melden niet of de PTT schakelt. Dat blijkt uit het antwoord op een ping: vul een station in en klik op **Ping zenden**. Paxon
+zendt dan een TEST-frame, zie [Ping](page:heard-follow#ping). Hostmode-TNC’s en PC/FlexNet kunnen dat niet.
+:::
+
 ## Naam {#name}
 
 Elk apparaat kan in zijn eigenschappen een **Naam** krijgen, bijvoorbeeld «70 cm» of de roepnaam van de digipeater. Die staat in de lijst
@@ -34,7 +58,7 @@ de naam van het radiokanaal. Een nieuwe naam geldt vanaf **Toepassen**, bestaand
 
 ## Volgorde {#order}
 
-De pijlknoppen onder de lijst wijzigen de volgorde. Die bepaalt de plaats in het dialoogvenster **Verbinden** en het apparaatnummer in
+De pijlknoppen wijzigen de volgorde. Die bepaalt de plaats in het dialoogvenster **Verbinden** en het apparaatnummer in
 de monitor, beginnend met `0`, tenzij het radiokanaal een ander [poortnummer](page:paxnet-ports#numbers) heeft gekregen.
 
 ## Meerdere apparaten {#several}

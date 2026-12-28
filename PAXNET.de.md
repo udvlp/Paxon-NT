@@ -526,6 +526,10 @@ geschehen ist: Der Core nennt beim Start, was an den Einstellungen nicht
 stimmt, und jeden Port, der nicht geht. Den Fehler eines Ports schreibt er einmal, nicht bei jedem
 Versuch.
 
+`sudo paxon-core --check --ports` prüft die Ports, während der Core läuft, ohne zu senden: ob der TNC
+antwortet, Pegel, dauernd belegter Kanal, beschädigte Frames, gehörte Stationen und Sendedauer, je mit
+Abhilfe. Die Exit-Codes sind die von `--status`.
+
 | Was du siehst | Was es ist |
 |---|---|
 | `the core does not start without its settings` | die Datei lässt sich nicht lesen; die Zeile steht darüber. Berichtige sie mit `sudo paxon-core --edit`: Der Dienst versucht es alle 5 bis 30 Sekunden wieder und startet dann von selbst |

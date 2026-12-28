@@ -177,6 +177,12 @@ zonder grafische omgeving:
 installatieprogramma en vereist het `sudo` bij de Linux-pakketten. Een ZIP of `tar.gz` werkt het niet bij.
 :::
 
+::: since 4.0.4066
+`--check --ports` controleert de apparaten van de draaiende core zonder te zenden en noemt per punt de oplossing, zie
+[Controleren](page:devices#check). De uitvoer is Engels; de exitcodes zijn die van `--status`: 0 zonder fout, 1 met fout, 2 zonder draaiende
+core.
+:::
+
 `--status` en `--node` nemen de draaiende core van de gebruiker, anders die van de systeemdienst, en starten er geen. `--setup-paxnet` en
 `--edit` bewerken de instellingen van de systeemdienst (macOS: van de gebruiker), alle andere zonder `--system` die van de gebruiker.
 `--listen` geldt voor deze keer in plaats van `listen` in het instellingenbestand, samen met `--install-service` blijvend.

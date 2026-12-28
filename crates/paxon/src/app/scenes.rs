@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 49] = [
+pub const ALL: [Scene; 50] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "update-question", draw: update_question },
@@ -70,6 +70,7 @@ pub const ALL: [Scene; 49] = [
     Scene { id: "sounds", draw: sounds_page },
     Scene { id: "backup", draw: backup },
     Scene { id: "devices", draw: device_list },
+    Scene { id: "port-check", draw: port_check },
     Scene { id: "soundmodem", draw: soundmodem },
     Scene { id: "soundmodem-reception", draw: soundmodem_reception },
     Scene { id: "kiss-mode", draw: kiss_mode },
@@ -1293,6 +1294,28 @@ fn device_list(fonts: &Fonts, scale: Scale) -> Picture {
     let s = settings_page(&mut r, settings::DEVICES_PAGE);
     select(&mut r, s, dev::DEVICE_LIST, 0);
     picture(&mut r, fonts, s, scale, &[])
+}
+
+/// Check for the soundmodem: its recording is too strong.
+fn port_check(fonts: &Fonts, scale: Scale) -> Picture {
+    use paxcore::Verdict::{Bad, Good};
+    use paxcore::{PortFinding as F, PortPoint};
+    let mut r = program_with(fonts, with_devices());
+    let s = settings_page(&mut r, settings::DEVICES_PAGE);
+    select(&mut r, s, dev::DEVICE_LIST, 0);
+    r.click(s, dev::CHECK);
+    let d = r.form(crate::forms::port_check::id::FORM);
+    let findings = [
+        (Good, F::Works),
+        (Bad, F::Overdriven),
+        (Good, F::ChannelGood),
+        (Good, F::Damaged { percent: 12, frames: 58 }),
+        (Good, F::Heard { stations: 7, minutes: 60 }),
+        (Good, F::AirTimeGood { rate: 1200, frames: 2, ms: 3733, tx_delay: Some(300) }),
+    ];
+    let points = findings.map(|(verdict, finding)| PortPoint { verdict, finding }).into();
+    r.core(CoreEvent::PortCheck { request: paxcore::RequestId(1), port: PortId(0), points });
+    picture(&mut r, fonts, d, scale, &[])
 }
 
 /// The dialog `form` of device `row`.

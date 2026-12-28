@@ -200,6 +200,12 @@ export type Command =
 	 */
 	| { t: 'Ping'; request: RequestId; port: PortId; my_call: string; path: string }
 	/**
+	 * Asks what can be told of `port` without sending: whether its device works, what it hears
+	 * and whether its settings fit together (`Event::PortCheck`; from 4.0.4066, beyond
+	 * protocol version 2).
+	 */
+	| { t: 'CheckPort'; request: RequestId; port: PortId }
+	/**
 	 * Asks for the stations heard (`Event::Heard`); `revision`: that of the list the client
 	 * has, 0 without one.
 	 */
@@ -1684,6 +1690,12 @@ export type Event =
 	 */
 	| { t: 'PingResult'; request: RequestId; ms: number | null; error: ConnectError | null }
 	/**
+	 * Answer to `Command::CheckPort`: what has been found, in the order to look at it. A port
+	 * that does not work has only the points that say why (from 4.0.4066, beyond protocol
+	 * version 2).
+	 */
+	| { t: 'PortCheck'; request: RequestId; port: PortId; points: PortPoint[] }
+	/**
 	 * Answer to `Command::Heard`: the stations heard, the last one first; None: nothing has
 	 * changed since `revision`.
 	 */
@@ -2101,6 +2113,12 @@ export type ConnectError =
 	/** Pactor and packet are not possible at once (PTC). */
 	| 'NotSimultaneous';
 
+/** A point of the check of a port (`Event::PortCheck`). */
+export interface PortPoint {
+	verdict: Verdict;
+	finding: PortFinding;
+}
+
 /** A station heard on a radio channel (`Event::Heard`). */
 export interface HeardStation {
 	call: string;
@@ -2484,6 +2502,64 @@ export interface RadioState {
 	/** It has frames that are not sent yet. */
 	sending?: boolean;
 }
+
+/** What a point of a check means. */
+export type Verdict =
+	| 'good'
+	| 'bad'
+	/** It cannot be told (yet). */
+	| 'unknown';
+
+/**
+ * What the check of a port has found. First comes the device: `Self::Off` to
+ * `Self::Works`.
+ */
+export type PortFinding =
+	/** The core has no such port: its device is switched off. */
+	| 'Off'
+	/** The device is still being opened. */
+	| 'Opening'
+	/** It does not work, with what it says. */
+	| { Failed: { text: string } }
+	/** The interface or sound card is open. */
+	| 'Works'
+	| 'TncAnswers'
+	| 'TncSilent'
+	/** A TNC that never says whether it is there (KISS), and nothing has been heard yet. */
+	| 'TncUnknown'
+	/** The sound card hands over nothing. */
+	| 'NoSound'
+	/** It hands over nothing but silence. */
+	| 'Silence'
+	/** The recording is too strong for the sound card. */
+	| 'Overdriven'
+	/** The level of the last frame in dB, as `SignalStats::level`. */
+	| { LevelGood: { level: number } }
+	| { LevelLow: { level: number } }
+	/** No frame yet to judge the level by; the peak of the last minute. */
+	| { LevelUnknown: { level: number } }
+	/** The channel gets free. */
+	| 'ChannelGood'
+	/** It has been busy for so long without a break. */
+	| { ChannelBusy: { minutes: number } }
+	/** So many stations were heard in the last `minutes` (60, less after the start). */
+	| { Heard: { stations: number; minutes: number } }
+	| { HeardNothing: { minutes: number } }
+	/** So many percent of the `frames` that came were damaged. */
+	| { Damaged: { percent: number; frames: number } }
+	/** Too few frames to say how many are damaged. */
+	| { DamagedUnknown: { frames: number } }
+	/**
+	 * The longest transmission of a connection: `frames` full frames take `ms` at `rate`
+	 * bit/s, and `tx_delay` ms come before them if these settings set it.
+	 */
+	| { AirTimeGood: { rate: number; frames: number; ms: number; tx_delay: number | null } }
+	/** It takes too long. */
+	| { AirTimeLong: { rate: number; frames: number; ms: number } }
+	/** Keying the transmitter takes longer than the frames. */
+	| { TxDelayLong: { rate: number; frames: number; ms: number; tx_delay: number } }
+	/** The speed on the air is not known yet. */
+	| 'AirTimeUnknown';
 
 /** As `HeardFrame` tells it. */
 export interface HeardSignal {

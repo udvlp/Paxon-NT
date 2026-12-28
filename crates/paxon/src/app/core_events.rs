@@ -144,6 +144,7 @@ impl App {
         self.node_view_lost();
         self.radio_view_lost();
         self.ping_lost(cx);
+        self.port_check_lost(cx);
         self.program_servers_lost();
     }
 
@@ -253,7 +254,11 @@ impl App {
                 CoreEvent::RadioState { request, port, radio } => {
                     self.radio_told(cx, request, port, radio)
                 }
+                CoreEvent::PortCheck { port, points, .. } => {
+                    self.port_check_told(cx, port, points)
+                }
                 CoreEvent::PingResult { request, ms, error } => {
+                    self.check_ping_told(cx, request, ms, error);
                     self.ping_told(cx, request, ms, error)
                 }
                 CoreEvent::ProgramServers { request, kiss, agwpe } => {

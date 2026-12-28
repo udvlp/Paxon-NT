@@ -178,6 +178,11 @@ graphical desktop:
 `sudo` with the Linux packages. It does not update a ZIP or `tar.gz`.
 :::
 
+::: since 4.0.4066
+`--check --ports` checks the devices of the running core without sending and names the remedy for each point, see
+[Checking](page:devices#check). The exit codes are those of `--status`: 0 without an error, 1 with one, 2 without a running core.
+:::
+
 `--status` and `--node` take the user's running core, else that of the system-wide service, and start none. `--setup-paxnet` and `--edit` work
 on the settings of the system-wide service (macOS: the user's), all others without `--system` on the user's. `--listen` applies to this run in
 place of `listen` in the settings file, together with `--install-service` permanently.

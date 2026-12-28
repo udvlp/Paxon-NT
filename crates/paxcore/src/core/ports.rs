@@ -86,6 +86,7 @@ impl Core {
             running: false,
             lost: false,
             signal: None,
+            watch: Default::default(),
             radio: None,
             info: None,
             opening: Some(opening),
@@ -207,6 +208,7 @@ impl Core {
             running: true,
             lost: false,
             signal: None,
+            watch: Default::default(),
             radio: None,
             info: None,
             opening: None,
@@ -308,6 +310,7 @@ impl Core {
             p.running = false;
             p.lost = true;
             p.signal = None;
+            p.watch = Default::default();
             p.radio = None;
         }
         self.tell_borrower(no, || LoanEvent::Lost { text: text.clone() });

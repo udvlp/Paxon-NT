@@ -97,6 +97,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (f::node_view::id::FORM, "", "paxnet-operation#status"),
     (f::radio_view::id::FORM, "", "pr430#window"),
     (f::ping::id::FORM, "", "heard-follow#ping"),
+    (f::port_check::id::FORM, "", "devices#check"),
     (f::radio_memory::id::FORM, "", "pr430#memories"),
 ];
 

@@ -518,6 +518,10 @@ unless you know what you want to change.
 happened: the core names what is wrong with the settings at its start
 and every port that does not work. A port's error is written once, not at every attempt.
 
+`sudo paxon-core --check --ports` looks at the ports while the core runs, without sending: whether
+the TNC answers, the level, a channel that never gets free, damaged frames, the stations heard and
+the air time, each with what to do about it. The exit codes are those of `--status`.
+
 | What you see | What it is |
 |---|---|
 | `the core does not start without its settings` | the file cannot be read; the line is named above. Mend it with `sudo paxon-core --edit`: the service tries again every 5 to 30 seconds and then starts by itself |

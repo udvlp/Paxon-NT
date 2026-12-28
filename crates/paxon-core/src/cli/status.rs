@@ -19,8 +19,8 @@ use serde::Serialize;
 use super::running;
 
 /// The exit codes: a device does not work; there is no core to ask.
-const TROUBLE: u8 = 1;
-const NOT_RUNNING: u8 = 2;
+pub(super) const TROUBLE: u8 = 1;
+pub(super) const NOT_RUNNING: u8 = 2;
 
 /// How long an answer of the core is waited for, and a port that is just being opened (a TNC
 /// that is not there is tried again and again: in between its port is as if new).
@@ -190,8 +190,8 @@ fn to_json(value: &impl Serialize) -> String {
 }
 
 /// The core being asked.
-struct Asked {
-    link: RemoteLink,
+pub(super) struct Asked {
+    pub(super) link: RemoteLink,
     woken: mpsc::Receiver<()>,
     events: VecDeque<Event>,
     /// How it runs, once told.
@@ -199,8 +199,37 @@ struct Asked {
 }
 
 impl Asked {
+    /// The core of `settings`, or that of the system service if `or_service`, and the settings it
+    /// has.
+    pub(super) fn connect(settings: &Path, or_service: bool) -> Result<(Asked, PathBuf), String> {
+        let (tx, woken) = mpsc::channel();
+        let wake = Arc::new(move || {
+            let _ = tx.send(());
+        });
+        let (settings, link) = running::connect(settings, or_service, wake)?;
+        Ok((Asked { link, woken, events: VecDeque::new(), state: None }, settings))
+    }
+
+    fn config(&mut self) -> Result<(Config, Places), String> {
+        self.link.send(Command::CoreSettings { request: RequestId(1) });
+        let (text, numbers) = self.wait(|e| match e {
+            Event::CoreSettings { settings, device_numbers, .. } => {
+                Some((settings, device_numbers))
+            }
+            _ => None,
+        })?;
+        let config = Config::from_toml_tolerant(&text).map_err(|e| e.to_string())?.value;
+        let places = Places::new(&config, numbers);
+        Ok((config, places))
+    }
+
+    /// The devices of its settings and their ports.
+    pub(super) fn places(&mut self) -> Result<Places, String> {
+        self.config().map(|(_, places)| places)
+    }
+
     /// The first event `f` takes.
-    fn wait<T>(&mut self, f: impl Fn(Event) -> Option<T>) -> Result<T, String> {
+    pub(super) fn wait<T>(&mut self, f: impl Fn(Event) -> Option<T>) -> Result<T, String> {
         let until = Instant::now() + ANSWER;
         loop {
             self.events.extend(self.link.take_events());
@@ -233,21 +262,9 @@ impl Asked {
 }
 
 fn ask(settings: &Path, or_service: bool) -> Result<Status, String> {
-    let (tx, woken) = mpsc::channel();
-    let wake = Arc::new(move || {
-        let _ = tx.send(());
-    });
-    let (settings, link) = running::connect(settings, or_service, wake)?;
-    let program = link.link_state().map(|s| s.program).unwrap_or_default();
-    let mut core = Asked { link, woken, events: VecDeque::new(), state: None };
-
-    core.link.send(Command::CoreSettings { request: RequestId(1) });
-    let (text, numbers) = core.wait(|e| match e {
-        Event::CoreSettings { settings, device_numbers, .. } => Some((settings, device_numbers)),
-        _ => None,
-    })?;
-    let config = Config::from_toml_tolerant(&text).map_err(|e| e.to_string())?.value;
-    let places = Places::new(&config, numbers);
+    let (mut core, settings) = Asked::connect(settings, or_service)?;
+    let program = core.link.link_state().map(|s| s.program).unwrap_or_default();
+    let (config, places) = core.config()?;
     let begun = Instant::now();
     let ports = loop {
         let ports = places.states(&core.snapshot()?);
@@ -336,6 +353,12 @@ impl Places {
             Some(n) => n.get(place).copied().flatten(),
             None => u32::try_from(place).ok().map(PortId),
         }
+    }
+
+    /// Each device but PaxNet, and the port the core has it as.
+    pub(super) fn devices(&self) -> impl Iterator<Item = (&PortLine, Option<PortId>)> {
+        let lines = self.lines.iter().enumerate().filter(|(_, l)| l.kind != "node");
+        lines.map(|(place, line)| (line, self.port(place)))
     }
 
     /// The port of PaxNet.

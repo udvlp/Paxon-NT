@@ -80,6 +80,7 @@ impl Ports {
             names_devices: core.names_devices(),
             lends_ports: core.lends_ports(),
             test_signals: core.sends_test_signals(),
+            checks_ports: core.checks_ports(),
             tunes_radios: core.tunes_radios(),
             calibrations: self.calibrations.clone(),
         }

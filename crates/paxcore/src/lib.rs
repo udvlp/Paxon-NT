@@ -46,11 +46,11 @@ pub use api::{
     IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LentPort, LineMark, LinkFlags,
     LinkHandle, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd,
     LoanEvent, LoanRefusal, MAX_CHANNELS, MIN_CHANNELS, MyCall, NodeDestination, NodeLinkState,
-    NodeNeighbour, NodeNet, NodeState, NodeVisitor, OutputKind, PortId, PortRadio,
-    ProgramServerState, PushPlatform, PushTarget, RadioSetting, RadioState, RawFrame, Reach,
-    RecordedFrame, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol,
+    NodeNeighbour, NodeNet, NodeState, NodeVisitor, OutputKind, PortFinding, PortId, PortPoint,
+    PortRadio, ProgramServerState, PushPlatform, PushTarget, RadioSetting, RadioState, RawFrame,
+    Reach, RecordedFrame, RelayInfo, RemoteClient, RequestId, SavedLink, SendFile, SendProtocol,
     SendSource, Settings, SignalStats, SoundEvent, Station, StationType, Subscription, TestSignal,
-    TextKind, TransferProgress, monitor as monitor_flags,
+    TextKind, TransferProgress, Verdict, monitor as monitor_flags,
 };
 pub use beacon_text::{beacon_files, literal as literal_beacon};
 pub use connection::{own_sid, parse_password_prompt};

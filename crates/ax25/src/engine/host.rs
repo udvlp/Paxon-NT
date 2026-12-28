@@ -54,6 +54,16 @@ impl Engine {
         &self.core.params
     }
 
+    /// The speed of the radio channel in bit/s, as set or measured; None: there is none, or too
+    /// little has been received to say.
+    pub fn air_rate(&self) -> Option<u32> {
+        if let crate::AirTime::Rate(bps) = self.core.params.air {
+            return Some(bps);
+        }
+        let us = self.core.byte_time()?.max(1);
+        u32::try_from(8_000_000 / us).ok()
+    }
+
     /// Own calls with SSID ("DG1FAZ-3"): incoming connects, digipeater. Invalid ones are skipped.
     pub fn set_own_calls<S: AsRef<str>>(&mut self, calls: &[S]) {
         self.core.own = calls.iter().filter_map(|c| Callsign::parse(c.as_ref())).collect();
