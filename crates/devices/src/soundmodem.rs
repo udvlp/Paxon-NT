@@ -607,10 +607,12 @@ impl Keyer {
         Keyer { player, ptt, on: false, until: Instant::now(), failure: None }
     }
 
-    /// Keys the transmitter and plays `samples`, which take `length`.
+    /// Keys the transmitter and plays `samples`, which take `length`. Whatever failed, the port
+    /// has gone with it ([`crate::is_gone`]) and is opened again: the kind a serial port gives
+    /// (mostly `Other`) would end the device.
     fn send(&mut self, samples: &[f32], length: Duration, now: Instant) -> io::Result<()> {
         if !self.on {
-            (self.ptt)(true)?;
+            (self.ptt)(true).map_err(|e| io::Error::new(ErrorKind::NotConnected, e.to_string()))?;
             self.on = true;
             self.until = now;
         }
@@ -1141,6 +1143,17 @@ mod tests {
         fn at(&self, step: &str) -> Instant {
             self.log.lock().unwrap().iter().rfind(|l| l.0 == step).expect("step").1
         }
+    }
+
+    /// A PTT that cannot be keyed, whatever its error, has the port opened again: it does not
+    /// end the device.
+    #[test]
+    fn a_ptt_that_refuses_does_not_end_the_device() {
+        let ptt = |_| Err(io::Error::other("the transceiver refuses the PTT"));
+        let mut k = Keyer::new(Box::new(Card::default()), Box::new(ptt));
+        let e = k.send(&[0.0; 480], Duration::from_millis(10), Instant::now()).unwrap_err();
+        assert!(e.to_string().contains("refuses") && !k.on);
+        assert!(crate::error::is_gone(&crate::StreamError::Write(e)));
     }
 
     /// The transmitter goes off when the samples are played, however long they take; a sound
