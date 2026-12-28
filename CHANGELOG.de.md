@@ -7,6 +7,27 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4063 (Build 4063, 2026-12-28)
+
+Änderungen seit 4.0.4062.
+
+- „Ansicht › Funkgerät“ stellt einen PR430 oder ein Quansheng UV-K5 im laufenden Betrieb ein: Frequenz,
+  Ablage, Betriebsart und Sendeleistung, dazu die vom Gerät bestätigte Frequenz, S-Meter, DCD und TX.
+  Bevor eine Änderung Verbindungen trennt, fragt Paxon nach. Auch eine Änderung dieser Werte in den
+  Einstellungen startet das Gerät nicht mehr neu.
+- Das Fenster hat Speicherplätze, abrufbar per Doppelklick oder mit Alt und 1 bis 9. Einer mit Station
+  stellt das Gerät ein und verbindet, sobald es die Frequenz bestätigt hat. An den Geräten selbst noch
+  nicht erprobt; Rückmeldungen sind willkommen.
+- Eine neue Version von Paxon erscheint als Schaltfläche in der Menüzeile, links neben dem Rechner,
+  statt als Frage. Ein Klick lädt und installiert sie. Dieselbe Schaltfläche aktualisiert einen Core auf
+  einem anderen Rechner, der älter ist als das Fenster.
+- PaxNet: `HELP` mit einem Befehl erklärt ihn, zum Beispiel `HELP CONNECT`.
+- PaxNet: Eine lokale Station mit dem Zeichen `@` wird regelmäßig geprüft, `LINKS` zeigt ihre Laufzeit.
+  Wer eine Station ruft, die nicht antwortet, landet früher am Prompt, über AXUDP nach etwa 4 Sekunden
+  statt nach 20.
+- PaxNet: Die Convers-Links stehen in `LINKS` in denselben Spalten wie die übrigen.
+- Linux: Ohne Locale oder mit C oder POSIX startet Paxon auf Englisch, ohne nach der Sprache zu fragen.
+
 ## Paxon NT 4.0.4062 (Build 4062, 2026-12-28)
 
 Änderungen seit 4.0.4061.
