@@ -324,7 +324,8 @@ neue `pkgver` und die Prüfsumme des Tag-Archivs; `arch-pkgbuild.yml` setzt beid
 
 Die AppStream-Metadaten (`packaging/linux/app.paxon.Paxon.metainfo.xml`, App-ID
 `app.paxon.Paxon`) führen die Releases auf; der Release-Workflow prüft, dass ihr neuestes
-`<release>` VERSION.BUILD ist.
+`<release>` VERSION.BUILD ist. Das AppImage enthält sie, und der
+[AppImage-Katalog](https://appimage.github.io) nimmt Beschreibung und Screenshot daraus.
 
 **macOS**: Bundle-ID `app.paxon.Paxon`, Icon mit `iconutil` erstellt; das Fenster
 `Contents/MacOS/paxon` und der Core `Contents/MacOS/paxon-core` sind Starter von

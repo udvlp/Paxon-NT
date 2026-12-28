@@ -303,6 +303,10 @@ if [ $appimage = 1 ]; then
     install -m 644 "$stage/paxon.desktop" "$appdir/paxon.desktop"
     install -m 644 "$stage/icons/paxon-256.png" "$appdir/usr/share/icons/hicolor/256x256/apps/paxon.png"
     install -m 644 "$stage/icons/paxon-256.png" "$appdir/paxon.png"
+    # The AppStream metadata: the AppImage catalog (appimage.github.io) takes the description and
+    # the picture from it. It looks for the older ending .appdata.xml.
+    install -D -m 644 "$here/app.paxon.Paxon.metainfo.xml" \
+        "$appdir/usr/share/metainfo/app.paxon.Paxon.appdata.xml"
     # The window, or the core: with --core (Paxon.AppImage --core --install-service ...) and
     # with --service, which the service set up from the AppImage runs (ExecStart is the
     # AppImage's file).

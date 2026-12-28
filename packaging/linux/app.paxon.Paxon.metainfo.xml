@@ -13,7 +13,13 @@
     <p>Paxon is a packet-radio terminal for radio amateurs: AX.25 connections over AXUDP and over KISS, 6PACK and host-mode TNCs on a serial port, file transfer with Didadit, AutoBin and 7Plus, a station database and remote commands.</p>
     <p>This is the Rust version of the Windows program of the same name. It looks like Paxon on Windows 11 and runs on Linux, macOS and Windows.</p>
   </description>
-  <launchable type="desktop-id">app.paxon.Paxon.desktop</launchable>
+  <launchable type="desktop-id">paxon.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The main window, connected to a node</caption>
+      <image type="source" width="1708" height="1670">https://raw.githubusercontent.com/udvlp/Paxon-NT/main/resources/screenshots/main-en.png</image>
+    </screenshot>
+  </screenshots>
   <provides>
     <binary>paxon</binary>
   </provides>

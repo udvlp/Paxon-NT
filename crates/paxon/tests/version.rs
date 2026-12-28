@@ -46,6 +46,17 @@ fn the_newest_release_of_the_metainfo_is_this_version() {
 }
 
 #[test]
+fn the_picture_of_the_metainfo_is_in_the_repository() {
+    // the AppImage catalog loads it from there
+    let text = read("packaging/linux/app.paxon.Paxon.metainfo.xml");
+    let (_, rest) = text
+        .split_once(">https://raw.githubusercontent.com/udvlp/Paxon-NT/main/")
+        .expect("an <image> from the repository");
+    let (file, _) = rest.split_once("</image>").expect("the end of the <image>");
+    assert!(root().join(file).is_file(), "{file}");
+}
+
+#[test]
 fn the_readmes_name_this_version() {
     // README.de.md is the German translation of README.md and is bumped with it
     for file in ["README.md", "README.de.md"] {

@@ -314,7 +314,8 @@ or Wayland libraries. `--arch` packs the same files with nfpm (`packaging/linux/
 
 The AppStream metadata (`packaging/linux/app.paxon.Paxon.metainfo.xml`, app ID
 `app.paxon.Paxon`) lists the releases; the release workflow checks that its newest `<release>`
-is VERSION.BUILD.
+is VERSION.BUILD. The AppImage carries it, and the
+[AppImage catalog](https://appimage.github.io) takes the description and the screenshot from it.
 
 **macOS**: bundle ID `app.paxon.Paxon`, icon made with `iconutil`; the window
 `Contents/MacOS/paxon` and the core `Contents/MacOS/paxon-core` are starters of
