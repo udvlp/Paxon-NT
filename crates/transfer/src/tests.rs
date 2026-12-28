@@ -1164,6 +1164,18 @@ fn text_send_abort_by_remote() {
     assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
 }
 
+/// Lines that begin as an abort does and are none are shown as they came.
+#[test]
+fn text_send_shows_lines_with_their_end() {
+    let dir = TempDir::new("txl");
+    let src = dir.path().join("msg.txt");
+    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    let (mut t, _) = start_send(SendJob::new(&src, Protocol::Text), ctx(dir.path(), "X")).unwrap();
+    let out = t.receive(b"//w\r#1\rhello\r", Instant::now());
+    let shown = [&b"//w\r"[..], b"#1\r", b"hello\r"].map(|l| Action::ShowReceived(l.to_vec()));
+    assert_eq!(out.actions, shown);
+}
+
 #[test]
 fn seven_plus_receive() {
     let dir = TempDir::new("7p");

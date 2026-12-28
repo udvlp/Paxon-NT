@@ -100,12 +100,9 @@ impl Machine for TextSend {
     fn receive(&mut self, core: &mut Core, packet: &[u8], _now: Instant, out: &mut Output) {
         let mut rest = packet;
         while !rest.is_empty() {
-            let mut s = next_line(&mut rest);
+            let s = next_line(&mut rest);
             if matches!(s.first(), Some(b'#') | Some(b'/')) {
-                if s.last() == Some(&b'\r') {
-                    s.pop();
-                }
-                let t = s.to_ascii_uppercase();
+                let t = s.strip_suffix(b"\r").unwrap_or(&s).to_ascii_uppercase();
                 if t == b"#ABORT#" || t == b"//ABORT" || t == b"//CUT" {
                     if core.ctx.remote_terminal {
                         out.tell(Notice::TextSendCancelled, false);
