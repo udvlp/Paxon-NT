@@ -331,7 +331,8 @@ fn measure(item: &Item, face: &Face) -> (i32, i32) {
         return (m.width(mark_caption_width(caption, face)), 6 + BAR_TEXT_HEIGHT);
     }
     let (mut x, mut y) = (6, 6);
-    if text_shown(caption, image.as_ref()) {
+    let with_text = text_shown(caption, image.as_ref());
+    if with_text {
         x += theme::caption_width(bar_caption(caption), face) + 4;
         y += BAR_TEXT_HEIGHT;
     }
@@ -341,7 +342,7 @@ fn measure(item: &Item, face: &Face) -> (i32, i32) {
             y += h;
             x = x.max(w + 7);
         } else {
-            x += w + 1;
+            x += w + 1 + if with_text { BESIDE_PAD } else { 0 };
             y = y.max(h + 6);
         }
     }
@@ -352,6 +353,10 @@ fn measure(item: &Item, face: &Face) -> (i32, i32) {
 fn mark_caption_width(caption: &str, face: &Face) -> i32 {
     if caption.is_empty() { 0 } else { theme::caption_width(bar_caption(caption), face) }
 }
+
+/// More room right of a caption beside an image than left of it: text that ends at the frame
+/// looks closer to it than an image that starts there.
+const BESIDE_PAD: i32 = 1;
 
 /// Room between two neighbouring buttons with images on a line, so that their frames do not
 /// touch (menu bars, without images, keep their items side by side).
@@ -794,7 +799,8 @@ pub fn paint_bar(
                         }
                         Some(img) => {
                             let left = inner.x + img.list.width + 3;
-                            ((left + inner.right() - tw) / 2, (inner.y + inner.bottom() - th) / 2)
+                            let right = inner.right() - BESIDE_PAD;
+                            ((left + right - tw) / 2, (inner.y + inner.bottom() - th) / 2)
                         }
                         None => (
                             (inner.x + inner.right() - tw) / 2,
@@ -1084,6 +1090,28 @@ mod tests {
             with_text: true,
             over_text: false,
         }
+    }
+
+    /// The channel bar: the caption beside the image keeps a pixel more from the right frame than
+    /// it would centred; a button with the image alone is as wide as before.
+    #[test]
+    fn a_caption_beside_its_image_has_more_room_at_the_right() {
+        let Some(fonts) = crate::console::tests::fonts() else { return };
+        let face = fonts.dialog(false);
+        let button = |caption: &str| Item::Button {
+            caption: caption.into(),
+            shortcut: String::new(),
+            enabled: true,
+            checked: false,
+            submenu: false,
+            image: Some(image()),
+            mark: None,
+            name: String::new(),
+            right: false,
+        };
+        let text = theme::caption_width("OE9XFR-10", &face);
+        assert_eq!(measure(&button("OE9XFR-10"), &face).0, 2 + 6 + 1 + text + 4 + BESIDE_PAD);
+        assert_eq!(measure(&button(""), &face).0, 2 + 6 + 1);
     }
 
     #[test]

@@ -414,11 +414,11 @@ fn bars_with_images_take_their_rows_from_the_items() {
     assert_eq!((bar.rect().y, bar.rect().h), (toolbar::ROW_HEIGHT, 26));
     // the channel buttons show no image without `image_index` in the main form
     assert_eq!(m.bar(main_win::CHANNEL_BAR).unwrap().rect().h, toolbar::ROW_HEIGHT);
-    // an image takes the width of 16 + 1 beside the text
+    // an image takes the width of 16 + 1 beside the text, which gets a pixel more at its right
     let plain = toolbar::item(&bar.toolbar().items[0], &Default::default());
     let with_image = &bar.items()[0];
     let w = |i: &[Item]| toolbar::bar_width(i, &m.face) - toolbar::bar_width(&[], &m.face);
-    assert_eq!(w(std::slice::from_ref(with_image)), w(&[plain]) + 17);
+    assert_eq!(w(std::slice::from_ref(with_image)), w(&[plain]) + 18);
     // `over_text`: image above the text, the row 16 + 15 + 6 + 4 high
     let view =
         toolbar::View { images: fonts.assets().list(main_win::TOOLBAR_IMAGES), over_text: true };
