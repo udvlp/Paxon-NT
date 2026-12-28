@@ -173,13 +173,16 @@ impl App {
         lv.top = top.min(lv.rows.len().saturating_sub(1));
     }
 
+    /// The station in row `row` of the list.
+    pub(super) fn heard_target(&self, row: usize) -> Option<HeardTarget> {
+        self.ui.heard.stations.get(row).map(|(s, _)| HeardTarget::of(s))
+    }
+
     /// A double click or Enter on a station: the connect dialog with it; the connect takes the
     /// next free channel.
     pub(super) fn connect_heard(&mut self, forms: &Forms, cx: &mut Context) {
         let selected = cx.root().find_list(main_win::HEARD).and_then(lists::selected_row);
-        let target =
-            selected.and_then(|i| self.ui.heard.stations.get(i)).map(|(s, _)| HeardTarget::of(s));
-        if let Some(target) = target {
+        if let Some(target) = selected.and_then(|i| self.heard_target(i)) {
             self.open_connect_to(forms, cx, Some(&target));
         }
     }

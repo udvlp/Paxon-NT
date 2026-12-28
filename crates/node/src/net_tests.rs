@@ -88,6 +88,8 @@ struct Net {
     rooms: VecDeque<End>,
     queue: VecDeque<(u64, Way2)>,
     actions: Vec<(usize, Action)>,
+    /// The frames without a link the nodes have sent.
+    frames: Vec<(Port, Frame)>,
     /// The program of a node starts again each time the node is polled.
     restarting: bool,
 }
@@ -109,6 +111,7 @@ impl Net {
             rooms: VecDeque::new(),
             queue: VecDeque::new(),
             actions: Vec::new(),
+            frames: Vec::new(),
             restarting: false,
         }
     }
@@ -292,7 +295,10 @@ impl Net {
                     self.later(Way2::Down(end, Reason::Normal));
                 }
             }
-            Action::SendFrame { port, frame } => self.frame(n, port, frame),
+            Action::SendFrame { port, frame } => {
+                self.frames.extend(Frame::decode(&frame).map(|f| (port, f)));
+                self.frame(n, port, frame)
+            }
             Action::Trace { link, number, frame, .. } => {
                 let text = format!("[{number}: {} > {}]\r", frame.src, frame.dest).into_bytes();
                 self.input(n, Input::Traced { link, text });
@@ -930,6 +936,83 @@ fn the_sysop() {
         })
         .collect();
     assert_eq!(logins, [true, false, false, false]);
+}
+
+#[test]
+fn the_sysop_pings_a_station() {
+    const PASSWORD: &str = "the quick brown fox jumps";
+    let mut net = row(&["DB0AAA"], |_, c| c.sysop_password = PASSWORD.into());
+    let sysop = net.station(0, 3, "DL1AAA");
+    net.call(sysop, "DB0AAA", "");
+    assert!(net.line(sysop, "ping db0xyz", 5000).contains("*** sysop only"));
+    let q = net.line(sysop, "sys", 5000);
+    let places = q.lines().find_map(|l| l.strip_prefix("DB0AAA>")).unwrap();
+    let char = |p: &str| PASSWORD.as_bytes()[p.parse::<usize>().unwrap() - 1] as char;
+    let answer: String = places.split_whitespace().map(char).collect();
+    net.line(sysop, &answer, 5000);
+    for (line, error) in [
+        ("ping", "PING [port:]call [digipeaters]"),
+        ("ping 9:db0xyz", "no such port"),
+        ("ping 1:db0xyz db0aaa", "loop detected"),
+        ("ping db0aaa", "loop detected"),
+        ("ping 1:db0-xyz", "invalid callsign or too many digis"),
+    ] {
+        let got = net.line(sysop, line, 5000);
+        assert!(got.ends_with(&format!("*** {error}\n\n=>")), "{line}: {got}");
+    }
+
+    // the frame under way
+    let sent = |net: &mut Net| {
+        let is_test = |f: &Frame| f.kind() == ax25::FrameKind::TEST;
+        let frames = std::mem::take(&mut net.frames).into_iter();
+        let mut frames: Vec<(Port, Frame)> = frames.filter(|(_, f)| is_test(f)).collect();
+        assert_eq!(frames.len(), 1);
+        frames.pop().unwrap()
+    };
+    let back = |f: &Frame| Frame {
+        src: f.dest,
+        dest: f.src,
+        via: f.via.iter().rev().map(|d| Digi { repeated: true, ..*d }).collect(),
+        cmd: false,
+        ..f.clone()
+    };
+    net.frames.clear();
+    let text = net.line(sysop, "ping 1:db0xyz-3 db0bbb", 1000);
+    assert_eq!(text, "pinging DB0XYZ-3 on port 1...\n");
+    let (port, f) = sent(&mut net);
+    assert_eq!((port, f.cmd, f.pf, f.src), (Port(1), true, true, call("DB0AAA")));
+    // on another port, or not yet through the digipeater: not the answer
+    net.input(0, Input::Heard { port: Port(2), frame: back(&f) });
+    let mut early = back(&f);
+    early.via[0].repeated = false;
+    net.input(0, Input::Heard { port: Port(1), frame: early });
+    assert!(net.frames.is_empty());
+    net.input(0, Input::Heard { port: Port(1), frame: back(&f) });
+    let (_, second) = sent(&mut net);
+    assert_ne!(second.info, f.info);
+    // the first once more; the second is lost; one without its text
+    net.input(0, Input::Heard { port: Port(1), frame: back(&f) });
+    assert!(net.frames.is_empty());
+    net.run(26_000);
+    let (_, third) = sent(&mut net);
+    net.input(0, Input::Heard { port: Port(1), frame: Frame { info: vec![], ..back(&third) } });
+    for _ in 0..2 {
+        let (_, f) = sent(&mut net);
+        net.input(0, Input::Heard { port: Port(1), frame: back(&f) });
+    }
+    net.run(5000);
+    let text = net.stations[sysop].text.replace('\r', "\n");
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[1].starts_with("1: ") && lines[1].ends_with(" ms"), "{text}");
+    assert_eq!((lines[2], lines.len()), ("2: no answer", 9), "{text}");
+    assert!(lines[6].starts_with("*** 5 sent, 4 answered, ") && text.ends_with("\n\n=>"), "{text}");
+    assert!(net.frames.is_empty() && net.nodes[0].pings.is_empty());
+
+    // ended by a line, which is carried out
+    net.line(sysop, "ping 1:db0xyz", 16_000);
+    let text = net.line(sysop, "my", 1000);
+    assert_eq!(text, "*** 1 sent, none answered (not every station knows TEST)\nDB0AAA\n\n=>");
+    assert_eq!(net.line(sysop, "", 60_000), "\n=>");
 }
 
 #[test]

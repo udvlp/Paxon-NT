@@ -39,6 +39,7 @@ DE/node_device ea583265147536c7 0a26faf9d89f3b01
 DE/node_view cd36f0ebebb8c782 52a604f9829664d1
 DE/overwrite_append dfb025e4db8cc47b 8ffd48184da08d06
 DE/paxon_device 81bd3dca3f2ab8a5 ff04ab31d9a6fe26
+DE/ping c9b157565b23a9fb 215889b048f52d7d
 DE/pr430_device 698bfa4073c9d624 aea2a15d9e2aebea
 DE/radio_memory 4910abd20eec14a2 a69b7029364ce3e8
 DE/radio_view 0bc4f5218f294458 798f6583ee98da69
@@ -110,6 +111,7 @@ EN/node_device b6ab2e4c9c7cdc14 0a26faf9d89f3b01
 EN/node_view 236f75e86a61bbfa 52a604f9829664d1
 EN/overwrite_append c9970495bf25f53f 8ffd48184da08d06
 EN/paxon_device dcb565caa6044147 ff04ab31d9a6fe26
+EN/ping 21379d8efa296aed 215889b048f52d7d
 EN/pr430_device 28e046772dcd86d0 aea2a15d9e2aebea
 EN/radio_memory b95aab346b031a56 a69b7029364ce3e8
 EN/radio_view 99ebfa65d775d145 798f6583ee98da69
@@ -181,6 +183,7 @@ ES/node_device d823897ed1fb1edd 0a26faf9d89f3b01
 ES/node_view 4a87ac09b0fe0428 52a604f9829664d1
 ES/overwrite_append 7a37dc2eea552dc4 8ffd48184da08d06
 ES/paxon_device 71c59d32f5d786b3 ff04ab31d9a6fe26
+ES/ping b45c1d697f1b0ff6 215889b048f52d7d
 ES/pr430_device 4bd16c4d228d57a4 aea2a15d9e2aebea
 ES/radio_memory ba87a642f6e8f3b0 a69b7029364ce3e8
 ES/radio_view 96c07ab7296497c2 798f6583ee98da69
@@ -252,6 +255,7 @@ FR/node_device ce09af850dd8db92 0a26faf9d89f3b01
 FR/node_view b39053d63bd024b5 52a604f9829664d1
 FR/overwrite_append 368aca1e8981a161 8ffd48184da08d06
 FR/paxon_device af2d4976c4a2e055 ff04ab31d9a6fe26
+FR/ping 2cc6e9387dbfd214 215889b048f52d7d
 FR/pr430_device 5968be7a559671c4 aea2a15d9e2aebea
 FR/radio_memory af8b12a4be71fc0c a69b7029364ce3e8
 FR/radio_view a580df32d12413cb 798f6583ee98da69
@@ -323,6 +327,7 @@ IT/node_device 407f6b968cd87471 0a26faf9d89f3b01
 IT/node_view 08a04298166fb27a 52a604f9829664d1
 IT/overwrite_append 55973f27c215ebbd 8ffd48184da08d06
 IT/paxon_device 2c046101d319e36f ff04ab31d9a6fe26
+IT/ping a7617226bb542daa 215889b048f52d7d
 IT/pr430_device 94e9ad9d87e2aa90 aea2a15d9e2aebea
 IT/radio_memory 1fdd23be5c82c3c1 a69b7029364ce3e8
 IT/radio_view a1e942d33b4d76dd 798f6583ee98da69
@@ -394,6 +399,7 @@ NL/node_device 82018ce079745f7d 0a26faf9d89f3b01
 NL/node_view f1841ca719b1eccb 52a604f9829664d1
 NL/overwrite_append fcbc58197a20219d 8ffd48184da08d06
 NL/paxon_device 74144f6bce7ad56e ff04ab31d9a6fe26
+NL/ping b2a386af578ca78b 215889b048f52d7d
 NL/pr430_device 5d274846285d0652 aea2a15d9e2aebea
 NL/radio_memory 3bca8c66ef753d3d a69b7029364ce3e8
 NL/radio_view c0a80a2865fcd3f6 798f6583ee98da69
@@ -465,6 +471,7 @@ PT/node_device 2fbcc97c99f3c0d9 0a26faf9d89f3b01
 PT/node_view a6b3c8aa903c99d5 52a604f9829664d1
 PT/overwrite_append 3bd8481ddf007f21 8ffd48184da08d06
 PT/paxon_device fa3cdd206bde5e26 ff04ab31d9a6fe26
+PT/ping 6ac383713f2fdbcc 215889b048f52d7d
 PT/pr430_device fc5efd5238cdbfac aea2a15d9e2aebea
 PT/radio_memory e0ece6baa0bbbd22 a69b7029364ce3e8
 PT/radio_view 6a5da96b9636e5c0 798f6583ee98da69

@@ -70,6 +70,12 @@ Na `P T` start de poort na 20 seconden opnieuw; zijn verbindingen eindigen daarb
 de links tussen NET/ROM-nodes niet. Houdt de link het niet bij, dan vervallen er regels: `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Commando | Werking |
+|---|---|
+| `PING 1:DB0ABC` | vijf TEST-frames naar een station en de tijd van de antwoorden in ms, tot er een regel wordt ingevoerd; zonder poort kiest de node de weg zoals bij `CONNECT` |
+:::
+
 ## Teksten en lijsten {#texts}
 
 | Aanduiding | Inhoud |

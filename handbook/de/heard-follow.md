@@ -34,3 +34,22 @@ Aus dem Monitor öffnet **Verbindung mitlesen** im Kontextmenü eines Frames das
 ::: tip
 AX.25 überträgt unverschlüsselt. Auch deine Verbindungen kann jede Station in Reichweite auf diese Weise mitlesen.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+Der Ping sendet fünf TEST-Frames nacheinander an eine Station, ohne Verbindung. Die Gegenstelle sendet jeden zurück (AX.25 2.2):
+
+1. Wähle **Extras › Ping** oder in der Liste der gehörten Stationen im Kontextmenü einer Station **Ping**.
+2. Prüfe **Station und Weg** (Digipeater nach dem Rufzeichen), **Eigenes Rufzeichen** und **Kanal**.
+3. Klicke auf **Starten**.
+
+![Ping an DB0ABC: ein Frame blieb ohne Antwort](scene:ping)
+
+Die **Laufzeit** zählt von der Übergabe des Frames an das Gerät bis zur Antwort, also einschließlich des Wartens auf den freien Kanal und
+beider Aussendungen. Kommt nach dem Aussenden 10 Sekunden lang nichts, je Digipeater 10 Sekunden länger, gilt der Frame als nicht
+beantwortet, und der nächste folgt.
+
+Stationen vor AX.25 2.2 kennen `TEST` oft nicht und schweigen. Keine Antwort heißt deshalb nicht, dass die Strecke gestört ist.
+Hostmode-TNCs und PC/FlexNet stehen nicht zur Wahl: Bei ihnen bildet das Gerät die Frames.
+:::

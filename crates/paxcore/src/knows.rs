@@ -144,6 +144,7 @@ impl Command {
         "ReturnPort",
         "SetRadio",
         "RadioState",
+        "Ping",
     ];
 
     /// The command's tag, as it goes over the wire (`t`).
@@ -218,6 +219,7 @@ impl Command {
             Command::ReturnPort { .. } => "ReturnPort",
             Command::SetRadio { .. } => "SetRadio",
             Command::RadioState { .. } => "RadioState",
+            Command::Ping { .. } => "Ping",
         }
     }
 
@@ -254,6 +256,7 @@ impl Event {
         "PortBorrowed",
         "Loan",
         "RadioState",
+        "PingResult",
     ];
 
     /// The event's tag, as it goes over the wire (`t`).
@@ -318,6 +321,7 @@ impl Event {
             Event::SerialPorts { .. } => "SerialPorts",
             Event::Beacons { .. } => "Beacons",
             Event::RadioState { .. } => "RadioState",
+            Event::PingResult { .. } => "PingResult",
         }
     }
 

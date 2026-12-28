@@ -384,6 +384,7 @@ impl App {
             node_view: self.ui.node_view.is_some(),
             radio: self.offers_radio_view(),
             radio_view: self.ui.radio_view.is_some(),
+            pings: self.core.pings(),
         }
     }
 
@@ -505,6 +506,8 @@ impl App {
             A::NodeView => self.toggle_node_view(forms, cx),
             A::RadioView => self.toggle_radio_view(forms, cx),
             A::NodeSettings => self.open_node_settings(forms, cx),
+            A::Ping => self.open_ping(forms, cx),
+            A::HeardConnect => self.connect_heard(forms, cx),
             A::FollowThis => {
                 if let Some(console) = self.popup_console.take() {
                     self.follow_at_caret(forms, cx, &console);

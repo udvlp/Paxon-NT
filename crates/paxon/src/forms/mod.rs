@@ -43,6 +43,7 @@ pub mod node_device;
 pub mod node_view;
 pub mod overwrite_append;
 pub mod paxon_device;
+pub mod ping;
 pub mod pr430_device;
 pub mod radio_memory;
 pub mod radio_view;
@@ -112,6 +113,7 @@ pub const ALL: &[(&str, Build)] = &[
     (node_device::id::FORM, node_device::build),
     (node_view::id::FORM, node_view::build),
     (radio_view::id::FORM, radio_view::build),
+    (ping::id::FORM, ping::build),
     (radio_memory::id::FORM, radio_memory::build),
     (axip_device::id::FORM, axip_device::build),
     (axudp_device::id::FORM, axudp_device::build),

@@ -70,6 +70,12 @@ Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações term
 links entre nodes NET/ROM. Se o link não acompanhar, são omitidas linhas: `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Comando | Efeito |
+|---|---|
+| `PING 1:DB0ABC` | cinco tramas TEST para uma estação e o tempo das respostas em ms, até ser introduzida uma linha; sem porta, o node escolhe o caminho como com `CONNECT` |
+:::
+
 ## Textos e listas {#texts}
 
 | Letra | Conteúdo |

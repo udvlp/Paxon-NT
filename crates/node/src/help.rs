@@ -191,6 +191,15 @@ MONITOR [ports] pattern      from or to these calls: * any characters, ? one\r\
 Any other line ends it too and is carried out. The frames of your own\r\
 connection are not shown.\r"
             }
+            Command::Ping => {
+                "\
+PING [port:]call [digipeaters]\r\
+\x20                            five TEST frames, which the station sends back\r\
+Without a port the node chooses the way as by CONNECT. Each line has the time\r\
+from the frame to its answer, with the wait for the channel; the last one the\r\
+shortest, the mean and the longest. Not every station knows TEST: one that is\r\
+silent may be reachable all the same. Any line ends it.\r"
+            }
             Command::Set => {
                 "\
 SET                          the values\r\

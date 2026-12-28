@@ -19,6 +19,7 @@ L - [port] call              a neighbour less\r\
 MODE [port [letters]]        - off, + on, a find neighbours, m DAMA master,\r\
 \x20                            n NODES, k nodes only, p PaxNet only\r\
 MONITOR [ports] [pattern]    frames as they come, an empty line ends it\r\
+PING [port:]call [digis]     TEST frames to a station and back\r\
 P I minutes                  idle visitors, 0 never\r\
 P N number port              another number for a port\r\
 P T txdelay port             TX delay in 10 ms\r\

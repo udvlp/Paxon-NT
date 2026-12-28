@@ -82,7 +82,7 @@ impl Core {
 
     /// The own calls to try for a connect: with SSID only this one, else the
     /// SSIDs set for the call, else all.
-    fn ssid_candidates(&self, my_call: &str) -> Vec<String> {
+    pub(super) fn ssid_candidates(&self, my_call: &str) -> Vec<String> {
         let m = my_call.trim().to_ascii_uppercase();
         if m.contains('-') {
             return vec![Callsign::parse(&m).map(|c| c.to_string()).unwrap_or(m)];
@@ -376,6 +376,7 @@ impl Core {
         match e {
             LayerEvent::Monitor(m) => {
                 self.station_heard(port, &m);
+                self.ping_heard(port, &m);
                 self.recent.take(port, &m, self.now);
                 self.frame_to_programs(port, &m);
                 if !self.monitor_shows(pi, &m) {

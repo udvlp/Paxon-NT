@@ -32,3 +32,22 @@ From the monitor, **Follow connection** in the context menu of a frame opens the
 ::: tip
 AX.25 is unencrypted. Any station within range can follow your connections in the same way.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+The ping sends five TEST frames one after the other to a station, without a connection. The other station sends each one back (AX.25 2.2):
+
+1. Choose **Tools › Ping**, or **Ping** in the context menu of a station in the list of the stations heard.
+2. Check **Station and path** (digipeaters after the callsign), **Own callsign** and **Channel**.
+3. Click **Start**.
+
+![Ping to DB0ABC: one frame got no answer](scene:ping)
+
+The **Round trip** counts from handing the frame to the device until the answer, so it includes the wait for a free channel and both
+transmissions. If nothing comes for 10 seconds after the transmission, 10 seconds longer for each digipeater, the frame counts as not
+answered and the next one follows.
+
+Stations before AX.25 2.2 often do not know `TEST` and stay silent. No answer therefore does not mean that the path is faulty. Hostmode TNCs
+and PC/FlexNet are not offered: there the device makes the frames.
+:::

@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 47] = [
+pub const ALL: [Scene; 48] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -62,6 +62,7 @@ pub const ALL: [Scene; 47] = [
     Scene { id: "monitor", draw: monitor },
     Scene { id: "heard", draw: heard },
     Scene { id: "follow", draw: follow_connection },
+    Scene { id: "ping", draw: ping },
     Scene { id: "beacon", draw: beacon_dialog },
     Scene { id: "remote-commands", draw: remote_commands },
     Scene { id: "display", draw: display_page },
@@ -1112,6 +1113,25 @@ fn heard(fonts: &Fonts, scale: Scale) -> Picture {
         output(&mut r, Console::Monitor, kind, text);
     }
     picture(&mut r, fonts, main, scale, &[])
+}
+
+/// Tools › Ping: a series to DB0ABC that is over.
+fn ping(fonts: &Fonts, scale: Scale) -> Picture {
+    use crate::forms::ping::id as ping;
+    let mut r = program(fonts);
+    r.menu(main_win::PING_ITEM);
+    let w = r.form(ping::FORM);
+    crate::controls::set_text(r.root(w), ping::CALL, "DB0ABC");
+    r.click(w, ping::START);
+    for ms in [Some(1240), Some(1180), None, Some(1910), Some(1220)] {
+        let asked = |c: &Command| match c {
+            Command::Ping { request, .. } => Some(*request),
+            _ => None,
+        };
+        let request = r.core.take_sent().iter().find_map(asked).expect("a frame");
+        r.core(CoreEvent::PingResult { request, ms, error: None });
+    }
+    picture(&mut r, fonts, w, scale, &[])
 }
 
 /// View › Follow connection: DL2ABC-7 at the mailbox DB0ABC.

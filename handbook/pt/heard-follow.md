@@ -33,3 +33,22 @@ A partir do monitor, **Seguir uma ligação** no menu de contexto de uma trama a
 ::: tip
 O AX.25 transmite sem cifra. Também as suas ligações podem ser lidas desta forma por qualquer estação ao alcance.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+O ping envia a uma estação cinco tramas TEST, uma após a outra, sem ligação. A estação remota devolve cada uma (AX.25 2.2):
+
+1. Escolha **Ferramentas › Ping**, ou **Ping** no menu de contexto de uma estação na lista das estações ouvidas.
+2. Verifique **Estação e caminho** (digipeaters depois do indicativo), **Indicativo próprio** e **Canal**.
+3. Clique em **Iniciar**.
+
+![Ping para DB0ABC: uma trama ficou sem resposta](scene:ping)
+
+O **Tempo de ida e volta** conta desde a entrega da trama ao dispositivo até à resposta, incluindo portanto a espera pelo canal livre e
+ambas as transmissões. Se nada chegar durante 10 segundos após a transmissão, mais 10 segundos por cada digipeater, a trama é considerada
+sem resposta e segue-se a próxima.
+
+As estações anteriores ao AX.25 2.2 muitas vezes não conhecem `TEST` e ficam em silêncio. A falta de resposta não significa, por isso, que o
+percurso esteja com problemas. Os TNC em hostmode e o PC/FlexNet não são oferecidos: neles é o dispositivo que forma as tramas.
+:::

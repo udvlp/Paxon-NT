@@ -71,6 +71,12 @@ Après `P T`, le port redémarre au bout de 20 secondes ; ses connexions se ter
 NET/ROM, vous ne voyez pas les liaisons entre nœuds NET/ROM. Si la liaison ne suit pas, des lignes sont omises : `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Commande | Effet |
+|---|---|
+| `PING 1:DB0ABC` | cinq trames TEST à une station et le temps des réponses en ms, jusqu’à une ligne saisie ; sans port, le nœud choisit le chemin comme avec `CONNECT` |
+:::
+
 ## Textes et listes {#texts}
 
 | Code | Contenu |

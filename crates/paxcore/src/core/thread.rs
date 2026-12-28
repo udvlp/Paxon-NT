@@ -224,6 +224,10 @@ pub trait CoreLink {
     fn tunes_radios(&self) -> bool {
         true
     }
+    /// Whether the core sends TEST frames: one of before does not ([`Command::Ping`]).
+    fn pings(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

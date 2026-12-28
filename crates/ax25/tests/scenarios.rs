@@ -1387,6 +1387,24 @@ fn test_frames_are_answered() {
 }
 
 #[test]
+fn a_test_frame_comes_back() {
+    let mut s = Sim::new(0, 0, test_params());
+    assert!(s.a.engine.send_test("no call", CALL_B, b"").is_none());
+    let mark = s.a.engine.send_test(CALL_A, CALL_B, b"ping 1").unwrap();
+    assert!(!s.a.engine.is_out(mark));
+    let sent = s.a.engine.take_outbox().pop().unwrap();
+    let f = Frame::decode(&sent).unwrap();
+    assert_eq!((f.kind(), f.cmd, f.pf), (FrameKind::TEST, true, true));
+    s.b.engine.input(&sent);
+    let back = last_of_b(&mut s).unwrap();
+    assert_eq!((back.kind(), back.cmd, back.pf), (FrameKind::TEST, false, true));
+    assert_eq!((back.dest, back.src, back.info.as_slice()), (f.src, f.dest, &b"ping 1"[..]));
+    // the answer gets none, though there is no link
+    s.a.engine.input(&back.encode());
+    assert!(s.a.engine.take_outbox().is_empty());
+}
+
+#[test]
 fn xid_gets_frmr_and_the_link_stays_with_version_2_0() {
     // AX.25 2.2, 6.3.2: a station before 2.2 answers XID with FRMR, the other station then uses
     // the 2.0 parameters; the link must not wait in the frame reject state

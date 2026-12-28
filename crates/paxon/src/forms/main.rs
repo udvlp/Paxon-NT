@@ -36,6 +36,8 @@ pub mod id {
     pub const NODE_VIEW: &str = "node_view";
     pub const RADIO_VIEW: &str = "radio_view";
     pub const NODE_SETTINGS: &str = "node_settings";
+    pub const PING: &str = "ping";
+    pub const HEARD_CONNECT: &str = "heard_connect";
     /// The monitor's menu: the connection of the frame at the caret.
     pub const FOLLOW_THIS: &str = "follow_this";
     pub const RECORD_MONITOR: &str = "record_monitor";
@@ -152,6 +154,7 @@ pub mod id {
     pub const TOOLS_MENU: &str = "tools_menu";
     pub const SETTINGS_ITEM: &str = "settings_item";
     pub const NODE_SETTINGS_ITEM: &str = "node_settings_item";
+    pub const PING_ITEM: &str = "ping_item";
     pub const LANGUAGE_ITEM: &str = "language_item";
     pub const STATIONS_ITEM: &str = "stations_item";
     pub const INFO_MENU: &str = "info_menu";
@@ -299,6 +302,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::NODE_VIEW, tr(t::NODE_VIEW)),
                 action(id::RADIO_VIEW, tr(t::RADIO_VIEW)),
                 Action { image_index: Some(21), ..action(id::NODE_SETTINGS, tr(t::NODE_SETTINGS)) },
+                action(id::PING, tr(t::PING)),
+                Action { image_index: Some(0), ..action(id::HEARD_CONNECT, tr(t::CONNECT_ITEM)) },
                 action(id::FOLLOW_THIS, tr(t::FOLLOW_CONNECTION)),
                 action(id::RECORD_MONITOR, tr(t::RECORD_MONITOR)),
                 action(id::BACKUP, tr(t::BACKUP)),
@@ -819,6 +824,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     image_index: Some(11),
                                     action: Some(id::STATIONS.into()),
                                     ..item(id::STATIONS_ITEM, tr(t::STATIONS))
+                                },
+                                MenuItem {
+                                    action: Some(id::PING.into()),
+                                    ..item(id::PING_ITEM, tr(t::PING))
                                 },
                                 MenuItem {
                                     image_index: Some(6),

@@ -23,6 +23,7 @@ pub(crate) enum Command {
     Connect,
     Convers,
     Parms,
+    Ping,
     Users,
     Version,
     Destinations,
@@ -46,7 +47,8 @@ impl Command {
     pub(crate) fn is_locked(self) -> bool {
         matches!(
             self,
-            Command::Kill
+            Command::Ping
+                | Command::Kill
                 | Command::Reset
                 | Command::Mode
                 | Command::Monitor
@@ -60,7 +62,7 @@ impl Command {
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-pub(crate) const WORDS: [(&str, Command); 30] = [
+pub(crate) const WORDS: [(&str, Command); 31] = [
     ("MYCALL", Command::MyCall),
     ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
@@ -78,6 +80,7 @@ pub(crate) const WORDS: [(&str, Command); 30] = [
     ("LINKS", Command::Links),
     ("NODES", Command::Nodes),
     ("PARMS", Command::Parms),
+    ("PING", Command::Ping),
     ("SYSOP", Command::Sysop),
     ("USERS", Command::Users),
     ("VERSION", Command::Version),
@@ -562,6 +565,7 @@ mod tests {
             ("con", Command::Connect),
             ("conv", Command::Convers),
             ("p", Command::Parms),
+            ("pi", Command::Ping),
             ("u", Command::Users),
             ("v", Command::Version),
             ("mo", Command::Mode),

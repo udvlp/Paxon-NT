@@ -132,9 +132,10 @@ fn command_kind(c: &Command) -> usize {
         Command::ReturnPort { .. } => 66,
         Command::SetRadio { .. } => 67,
         Command::RadioState { .. } => 68,
+        Command::Ping { .. } => 69,
     }
 }
-const COMMANDS: usize = 69;
+const COMMANDS: usize = 70;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -198,9 +199,10 @@ fn event_kind(e: &Event) -> usize {
         Event::PortBorrowed { .. } => 56,
         Event::Loan { .. } => 57,
         Event::RadioState { .. } => 58,
+        Event::PingResult { .. } => 59,
     }
 }
-const EVENTS: usize = 59;
+const EVENTS: usize = 60;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -691,6 +693,12 @@ fn commands() -> Vec<Command> {
         Command::SignalStats { request, port: PortId(2) },
         Command::SetRadio { port: PortId(2), radio: radio(), disconnect: true },
         Command::RadioState { request, port: PortId(2) },
+        Command::Ping {
+            request,
+            port: PortId(2),
+            my_call: "DG1FAZ".into(),
+            path: "DB0ABC DB0XYZ".into(),
+        },
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },
@@ -931,6 +939,8 @@ fn events() -> Vec<Event> {
             }),
         },
         Event::RadioState { request, port: PortId(3), radio: None },
+        Event::PingResult { request, ms: Some(1240), error: None },
+        Event::PingResult { request, ms: None, error: Some(ConnectError::DeviceError) },
         Event::Heard {
             request,
             revision: 9,

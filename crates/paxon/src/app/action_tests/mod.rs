@@ -15,6 +15,7 @@ mod main_window;
 mod node_dialog;
 mod node_view;
 mod notes;
+mod ping;
 mod radio_view;
 mod remote_access;
 mod send_wizard;

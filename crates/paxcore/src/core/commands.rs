@@ -22,6 +22,7 @@ fn from_operator(c: &Command) -> bool {
             | Command::SendTextKey { .. }
             | Command::SendCommand { .. }
             | Command::SendFile { .. }
+            | Command::Ping { .. }
     )
 }
 
@@ -34,6 +35,7 @@ impl Core {
             | Command::SetKeepalive { port, .. }
             | Command::Calibrate { port, .. }
             | Command::SetRadio { port, .. }
+            | Command::Ping { port, .. }
             | Command::TestSignal { port, .. } => {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
             }
@@ -231,6 +233,9 @@ impl Core {
                 self.set_radio(port, radio, disconnect)
             }
             Command::RadioState { request, port } => self.radio_state(request, port),
+            Command::Ping { request, port, my_call, path } => {
+                self.ping(request, port, &my_call, &path)
+            }
             Command::Heard { request, revision: known } => {
                 let revision = self.heard.revision();
                 let stations = (known != revision).then(|| self.heard.stations(self.now.at));

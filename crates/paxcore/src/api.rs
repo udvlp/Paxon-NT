@@ -511,6 +511,7 @@ impl Command {
             | Command::LinkStats { request, .. }
             | Command::SignalStats { request, .. }
             | Command::RadioState { request, .. }
+            | Command::Ping { request, .. }
             | Command::Heard { request, .. }
             | Command::Frames { request, .. }
             | Command::NodeState { request }
@@ -537,6 +538,7 @@ impl Event {
             Event::LinkStats { request, .. }
             | Event::SignalStats { request, .. }
             | Event::RadioState { request, .. }
+            | Event::PingResult { request, .. }
             | Event::Heard { request, .. }
             | Event::Frames { request, .. }
             | Event::NodeState { request, .. }
@@ -700,6 +702,15 @@ pub enum Command {
     RadioState {
         request: RequestId,
         port: PortId,
+    },
+    /// Sends one TEST frame from `my_call` to `path` ("CALL DIGI DIGI") on the frame port `port`,
+    /// which the station sends back (from 4.0.4065, beyond protocol version 2). Answered with
+    /// [`Event::PingResult`].
+    Ping {
+        request: RequestId,
+        port: PortId,
+        my_call: String,
+        path: String,
     },
     /// Asks for the stations heard ([`Event::Heard`]); `revision`: that of the list the client
     /// has, 0 without one.
@@ -1567,6 +1578,14 @@ pub enum Event {
         request: RequestId,
         port: PortId,
         radio: Option<PortRadio>,
+    },
+    /// Answer to [`Command::Ping`]: the ms from the frame to its answer, with the wait for the
+    /// channel; None: no answer has come, or the frame could not be sent (`error`; from
+    /// 4.0.4065, beyond protocol version 2).
+    PingResult {
+        request: RequestId,
+        ms: Option<u32>,
+        error: Option<ConnectError>,
     },
     /// Answer to [`Command::Heard`]: the stations heard, the last one first; None: nothing has
     /// changed since `revision`.

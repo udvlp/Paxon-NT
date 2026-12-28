@@ -33,3 +33,22 @@ Desde el monitor, **Seguir una conexión** en el menú contextual de una trama a
 ::: tip
 AX.25 transmite sin cifrar. Cualquier estación a tu alcance puede seguir también tus conexiones de esta manera.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+El ping envía a una estación cinco tramas TEST una tras otra, sin conexión. La estación remota devuelve cada una (AX.25 2.2):
+
+1. Elige **Herramientas › Ping**, o **Ping** en el menú contextual de una estación de la lista de estaciones escuchadas.
+2. Comprueba **Estación y camino** (digipeaters después del indicativo), **Indicativo propio** y **Canal**.
+3. Haz clic en **Iniciar**.
+
+![Ping a DB0ABC: una trama quedó sin respuesta](scene:ping)
+
+El **Tiempo de ida y vuelta** cuenta desde la entrega de la trama al dispositivo hasta la respuesta, es decir, incluye la espera del canal
+libre y ambas transmisiones. Si no llega nada durante 10 segundos tras la transmisión, 10 segundos más por cada digipeater, la trama se
+considera sin respuesta y sale la siguiente.
+
+Las estaciones anteriores a AX.25 2.2 a menudo no conocen `TEST` y callan. Por eso, la falta de respuesta no significa que el trayecto
+falle. Los TNC en modo host y PC/FlexNet no se ofrecen: en ellos es el dispositivo quien forma las tramas.
+:::

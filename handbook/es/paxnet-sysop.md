@@ -70,6 +70,12 @@ Tras `P T`, el puerto se reinicia a los 20 segundos; sus conexiones terminan.
 enlaces entre nodos NET/ROM. Si el enlace no da abasto, se omiten líneas: `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Comando | Efecto |
+|---|---|
+| `PING 1:DB0ABC` | cinco tramas TEST a una estación y el tiempo de las respuestas en ms, hasta que se introduce una línea; sin puerto, el nodo elige el camino como con `CONNECT` |
+:::
+
 ## Textos y listas {#texts}
 
 | Letra | Contenido |

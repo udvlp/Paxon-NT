@@ -74,7 +74,7 @@ fn translations_keep_the_arguments() {
             }
         }
         // every placeholder is one that format fills
-        let args = [Arg::from(1), Arg::from(1), Arg::from(1), Arg::from(1)];
+        let args = [const { Arg::Int(1) }; 5];
         for p in &german {
             assert_ne!(format(p, &args), *p, "{} {p}", id.name());
         }

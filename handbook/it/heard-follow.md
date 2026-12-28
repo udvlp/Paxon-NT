@@ -33,3 +33,23 @@ Dal monitor, **Segui una connessione** nel menu contestuale di un frame apre la 
 ::: tip
 AX.25 trasmette in chiaro. Anche le tue connessioni possono essere seguite in questo modo da ogni stazione a portata radio.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+Il ping invia a una stazione cinque frame TEST uno dopo l’altro, senza connessione. La stazione remota rimanda indietro ciascuno (AX.25
+2.2):
+
+1. Scegli **Strumenti › Ping**, oppure **Ping** nel menu contestuale di una stazione nell’elenco delle stazioni ascoltate.
+2. Controlla **Stazione e percorso** (digipeater dopo il nominativo), **Nominativo proprio** e **Canale**.
+3. Fai clic su **Avvia**.
+
+![Ping a DB0ABC: un frame è rimasto senza risposta](scene:ping)
+
+Il tempo di **Andata e ritorno** conta dalla consegna del frame al dispositivo fino alla risposta, quindi comprende l’attesa del canale
+libero ed entrambe le trasmissioni. Se dopo la trasmissione non arriva nulla per 10 secondi, 10 secondi in più per ogni digipeater, il frame
+vale come senza risposta e parte il successivo.
+
+Le stazioni precedenti ad AX.25 2.2 spesso non conoscono `TEST` e tacciono. Nessuna risposta non significa quindi che la tratta sia
+disturbata. I TNC in hostmode e PC/FlexNet non sono disponibili: lì è il dispositivo a formare i frame.
+:::

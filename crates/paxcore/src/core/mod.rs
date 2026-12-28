@@ -36,6 +36,7 @@ mod node_state;
 mod node_tcp;
 mod old_stations;
 mod persist;
+mod ping;
 mod ports;
 mod program_links;
 mod programs;
@@ -406,6 +407,8 @@ pub(crate) struct Core {
     radios: radio::Radios,
     /// The stations that take no SABME.
     old_stations: old_stations::OldStations,
+    /// The TEST frames that wait for their answers.
+    pings: ping::Pings,
 }
 
 impl Core {
@@ -468,6 +471,7 @@ impl Core {
             programs: programs::Programs::default(),
             lending: lend::Lending::default(),
             radios: radio::Radios::default(),
+            pings: ping::Pings::default(),
             old_stations,
         }
     }
@@ -565,6 +569,7 @@ impl Core {
             self.run_ports();
             self.answer_programs();
             self.run_radios();
+            self.run_pings();
             self.tell_borrowers();
         }
         for (port, frame) in self.signals.drain(..) {
@@ -675,6 +680,7 @@ impl Core {
             self.programs.again(),
             self.lending.timer(now.at),
             self.radios.timer(),
+            self.pings.timer(),
         ];
         for t in timers.into_iter().flatten() {
             d = d.min(t.saturating_duration_since(now.at));

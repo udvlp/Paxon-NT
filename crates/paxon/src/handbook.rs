@@ -96,6 +96,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (f::node_device::id::FORM, f::node_device::id::BLOCKED_PAGE, "paxnet-operation#blocked"),
     (f::node_view::id::FORM, "", "paxnet-operation#status"),
     (f::radio_view::id::FORM, "", "pr430#window"),
+    (f::ping::id::FORM, "", "heard-follow#ping"),
     (f::radio_memory::id::FORM, "", "pr430#memories"),
 ];
 

@@ -70,6 +70,12 @@ Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei
 die Links zwischen NET/ROM-Knoten nicht. Kommt der Link nicht nach, entfallen Zeilen: `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Befehl | Wirkung |
+|---|---|
+| `PING 1:DB0ABC` | fünf TEST-Frames an eine Station und die Laufzeit der Antworten in ms, bis zu einer Zeile; ohne Port wählt der Knoten den Weg wie bei `CONNECT` |
+:::
+
 ## Texte und Listen {#texts}
 
 | Kennung | Inhalt |

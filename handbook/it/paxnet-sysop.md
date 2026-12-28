@@ -70,6 +70,12 @@ Dopo `P T` la porta si riavvia trascorsi 20 secondi; le sue connessioni terminan
 link tra nodi NET/ROM. Se il link non tiene il passo, alcune righe vengono omesse: `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Comando | Effetto |
+|---|---|
+| `PING 1:DB0ABC` | cinque frame TEST a una stazione e il tempo delle risposte in ms, fino all’immissione di una riga; senza porta il nodo sceglie il percorso come con `CONNECT` |
+:::
+
 ## Testi ed elenchi {#texts}
 
 | Sigla | Contenuto |

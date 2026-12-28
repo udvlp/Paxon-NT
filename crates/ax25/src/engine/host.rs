@@ -340,6 +340,28 @@ impl Engine {
         true
     }
 
+    /// Sends a TEST command with `info` ([`MAX_INFO`] bytes at most) from `my_call` to `path`,
+    /// without a link (AX.25 2.2, 4.3.3.8). The answer, a TEST response with the same `info`,
+    /// is told as a monitored frame only. Returns its place in the row of frames sent
+    /// ([`Engine::is_out`]); None: a call is invalid.
+    pub fn send_test(&mut self, my_call: &str, path: &str, info: &[u8]) -> Option<Mark> {
+        let (src, (dest, via)) = (Callsign::parse(my_call)?, parse_path(path)?);
+        let f = Frame {
+            dest,
+            src,
+            via,
+            control: Control::U(Unnumbered::Test),
+            v2: true,
+            cmd: true,
+            // (as with a UI frame)
+            pf: !self.is_dama_master(),
+            info: info[..info.len().min(MAX_INFO)].to_vec(),
+            ..Frame::default()
+        };
+        self.core.emit(f);
+        Some(self.mark())
+    }
+
     /// Sends a frame as it is, without a link: one to repeat ([`EventKind::NodeDigipeat`]), a
     /// UI frame with any PID. While the port is held it waits, unless it belongs to what a
     /// digipeater sends at once. A DAMA master marks it if it comes from a call of our own.

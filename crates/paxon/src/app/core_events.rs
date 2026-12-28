@@ -142,6 +142,7 @@ impl App {
         self.files_lost(cx, &text);
         self.node_view_lost();
         self.radio_view_lost();
+        self.ping_lost(cx);
         self.program_servers_lost();
     }
 
@@ -250,6 +251,9 @@ impl App {
                 CoreEvent::NodeState { request, state } => self.node_told(cx, request, *state),
                 CoreEvent::RadioState { request, port, radio } => {
                     self.radio_told(cx, request, port, radio)
+                }
+                CoreEvent::PingResult { request, ms, error } => {
+                    self.ping_told(cx, request, ms, error)
                 }
                 CoreEvent::ProgramServers { request, kiss, agwpe } => {
                     self.program_servers_told(cx, request, kiss, agwpe)

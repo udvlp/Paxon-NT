@@ -70,6 +70,12 @@ After `P T` the port restarts after 20 seconds; its connections end.
 the links between nodes of NET/ROM. If the link does not keep up, lines are left out: `*** 12 frames lost`.
 :::
 
+::: since 4.0.4065
+| Command | Effect |
+|---|---|
+| `PING 1:DB0ABC` | five TEST frames to a station and the round trip of the answers in ms, until a line is entered; without a port the node chooses the way as with `CONNECT` |
+:::
+
 ## Texts and lists {#texts}
 
 | Letter | Content |

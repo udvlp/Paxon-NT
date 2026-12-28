@@ -34,3 +34,22 @@ Depuis le moniteur, **Suivre une connexion** dans le menu contextuel d’une tra
 ::: tip
 AX.25 transmet en clair. Toute station à portée peut suivre vos connexions de la même manière.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+Le ping envoie à une station cinq trames TEST l’une après l’autre, sans connexion. La station distante renvoie chacune d’elles (AX.25 2.2) :
+
+1. Choisissez **Outils › Ping**, ou **Ping** dans le menu contextuel d’une station de la liste des stations entendues.
+2. Vérifiez **Station et chemin** (digipeaters après l’indicatif), **Mon indicatif** et **Canal**.
+3. Cliquez sur **Démarrer**.
+
+![Ping vers DB0ABC : une trame est restée sans réponse](scene:ping)
+
+Le **Temps aller-retour** compte de la remise de la trame au périphérique jusqu’à la réponse ; il comprend donc l’attente du canal libre et
+les deux émissions. Si rien n’arrive pendant 10 secondes après l’émission, 10 secondes de plus par digipeater, la trame est considérée comme
+sans réponse et la suivante part.
+
+Les stations antérieures à AX.25 2.2 ne connaissent souvent pas `TEST` et restent muettes. L’absence de réponse ne signifie donc pas que la
+liaison est perturbée. Les TNC en mode hôte et PC/FlexNet ne sont pas proposés : c’est l’appareil qui y forme les trames.
+:::

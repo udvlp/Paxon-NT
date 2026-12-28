@@ -36,6 +36,7 @@ mod help;
 mod monitor;
 mod neighbours;
 mod netrom;
+mod ping;
 mod remote;
 mod resume;
 pub mod room;
@@ -288,6 +289,11 @@ pub struct Node {
     questions: BTreeMap<u32, LinkId>,
     question: u32,
     finds: Vec<find::Find>,
+    #[serde(default)]
+    pings: Vec<ping::Ping>,
+    /// Counts the frames of PING.
+    #[serde(default)]
+    ping_number: u32,
     /// The searches of other nodes passed on last: who looks for whom, and when.
     #[serde(skip)]
     searches: Vec<(Callsign, Callsign, u64)>,
@@ -386,6 +392,7 @@ impl Node {
                         self.heard.take(port, &frame, now);
                         self.overheard(now, port, &frame);
                         self.found(&frame, port);
+                        self.ping_heard(now, port, &frame);
                     }
                 }
             }
@@ -407,6 +414,7 @@ impl Node {
         self.begin(now);
         let idle = self.end_idle(now.ms);
         let find = self.run_finds(now.ms);
+        let ping = self.run_pings(now);
         let stations = self.run_stations(now);
         let convers = self.poll_convers(now);
         self.settle(now);
@@ -419,7 +427,7 @@ impl Node {
             }
             protocols = [Some(now.ms + 1); 2];
         }
-        [idle, find, stations, convers].into_iter().chain(protocols).flatten().min()
+        [idle, find, ping, stations, convers].into_iter().chain(protocols).flatten().min()
     }
 
     /// What the core is to do, in order.

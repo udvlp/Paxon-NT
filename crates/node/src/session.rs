@@ -164,6 +164,7 @@ impl Node {
             self.password(now, link, places, line);
             return self.prompt(link);
         }
+        self.end_ping(link);
         let line = String::from_utf8_lossy(line);
         let line = line.trim();
         if line.is_empty() {
@@ -204,6 +205,11 @@ impl Node {
             }
             Some(Command::Monitor) if self.is_sysop(link) => {
                 if self.begin_monitor(link, &args) {
+                    return;
+                }
+            }
+            Some(Command::Ping) if self.is_sysop(link) => {
+                if self.begin_ping(now, link, &args) {
                     return;
                 }
             }

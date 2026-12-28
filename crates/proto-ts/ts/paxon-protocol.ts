@@ -194,6 +194,12 @@ export type Command =
 	/** Asks how the transceiver of `port` stands (`Event::RadioState`). */
 	| { t: 'RadioState'; request: RequestId; port: PortId }
 	/**
+	 * Sends one TEST frame from `my_call` to `path` ("CALL DIGI DIGI") on the frame port `port`,
+	 * which the station sends back (from 4.0.4065, beyond protocol version 2). Answered with
+	 * `Event::PingResult`.
+	 */
+	| { t: 'Ping'; request: RequestId; port: PortId; my_call: string; path: string }
+	/**
 	 * Asks for the stations heard (`Event::Heard`); `revision`: that of the list the client
 	 * has, 0 without one.
 	 */
@@ -1672,6 +1678,12 @@ export type Event =
 	 */
 	| { t: 'RadioState'; request: RequestId; port: PortId; radio: PortRadio | null }
 	/**
+	 * Answer to `Command::Ping`: the ms from the frame to its answer, with the wait for the
+	 * channel; None: no answer has come, or the frame could not be sent (`error`; from
+	 * 4.0.4065, beyond protocol version 2).
+	 */
+	| { t: 'PingResult'; request: RequestId; ms: number | null; error: ConnectError | null }
+	/**
 	 * Answer to `Command::Heard`: the stations heard, the last one first; None: nothing has
 	 * changed since `revision`.
 	 */
@@ -2072,6 +2084,23 @@ export interface PortRadio {
 	ending?: boolean;
 }
 
+/** Why a connect was not started. */
+export type ConnectError =
+	/** Invalid call or path. */
+	| 'Unknown'
+	/** No such port. */
+	| 'NoDevice'
+	| 'ChannelAlreadyConnected'
+	/** Links exist with every SSID of the own call. */
+	| 'NoSsid'
+	/** The port is not open. */
+	| 'DeviceError'
+	| 'NoFreeChannel'
+	/** The device did not answer in time (link ports). */
+	| 'DeviceTimeout'
+	/** Pactor and packet are not possible at once (PTC). */
+	| 'NotSimultaneous';
+
 /** A station heard on a radio channel (`Event::Heard`). */
 export interface HeardStation {
 	call: string;
@@ -2159,23 +2188,6 @@ export interface NodeState {
 	destinations: NodeDestination[];
 	visitors: NodeVisitor[];
 }
-
-/** Why a connect was not started. */
-export type ConnectError =
-	/** Invalid call or path. */
-	| 'Unknown'
-	/** No such port. */
-	| 'NoDevice'
-	| 'ChannelAlreadyConnected'
-	/** Links exist with every SSID of the own call. */
-	| 'NoSsid'
-	/** The port is not open. */
-	| 'DeviceError'
-	| 'NoFreeChannel'
-	/** The device did not answer in time (link ports). */
-	| 'DeviceTimeout'
-	/** Pactor and packet are not possible at once (PTC). */
-	| 'NotSimultaneous';
 
 /** Why a link ended. */
 export type DisconnectReason =

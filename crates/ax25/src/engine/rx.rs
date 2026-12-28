@@ -225,7 +225,7 @@ impl Core {
 
             FrameKind::TEST => {
                 // answered in any state, with the information field if it fits (AX.25 2.2,
-                // 4.3.3.8); a response tells nothing (the engine sends no TEST)
+                // 4.3.3.8); a response is only monitored
                 if self.rx.cmd {
                     let mut f = self.reply_frame(Some(l), Unnumbered::Test);
                     if self.rx.info.len() <= MAX_INFO {

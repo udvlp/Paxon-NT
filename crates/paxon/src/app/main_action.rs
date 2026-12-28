@@ -71,6 +71,10 @@ pub(crate) enum MainAction {
     Settings,
     /// Tools › PaxNet: the settings of the node.
     NodeSettings,
+    /// Tools › Ping, and the menu of a station heard (not in Paxon 3).
+    Ping,
+    /// The menu of a station heard: the connect dialog with it.
+    HeardConnect,
     Language,
     Stations,
     /// Info › Handbook: the handbook on paxon.app in the browser (not in Paxon 3).
@@ -89,7 +93,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 51] = [
+    pub(crate) const ALL: [MainAction; 53] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -130,6 +134,8 @@ impl MainAction {
         MainAction::ToolbarTextBottom,
         MainAction::Settings,
         MainAction::NodeSettings,
+        MainAction::Ping,
+        MainAction::HeardConnect,
         MainAction::Language,
         MainAction::Stations,
         MainAction::Handbook,
@@ -187,6 +193,8 @@ impl MainAction {
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
             MainAction::Settings => main_win::SETTINGS,
             MainAction::NodeSettings => main_win::NODE_SETTINGS,
+            MainAction::Ping => main_win::PING,
+            MainAction::HeardConnect => main_win::HEARD_CONNECT,
             MainAction::Language => main_win::LANGUAGE,
             MainAction::Stations => main_win::STATIONS,
             MainAction::Handbook => main_win::HANDBOOK,
@@ -256,6 +264,8 @@ pub(crate) struct ChannelFacts {
     /// There is a transceiver to tune; its window is open.
     pub radio: bool,
     pub radio_view: bool,
+    /// The core sends TEST frames.
+    pub pings: bool,
 }
 
 /// The state of the actions that follow the active channel.
@@ -282,6 +292,7 @@ pub(crate) struct ActionStates {
     /// A transceiver the core tunes is among the devices.
     pub radio_visible: bool,
     pub radio_view_checked: bool,
+    pub ping_visible: bool,
 }
 
 /// The items of the character set menu and what they choose.
@@ -309,6 +320,7 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         node_view_checked: f.node_view,
         radio_visible: f.radio,
         radio_view_checked: f.radio_view,
+        ping_visible: f.pings,
     }
 }
 
@@ -339,6 +351,8 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
             i.visible = s.node_visible;
         } else if i.name == main_win::RADIO_VIEW_ITEM {
             i.visible = s.radio_visible;
+        } else if i.name == main_win::PING_ITEM {
+            i.visible = s.ping_visible;
         }
     });
 }
@@ -529,6 +543,7 @@ mod tests {
             node_view_checked: true,
             radio_visible: true,
             radio_view_checked: true,
+            ping_visible: true,
         };
         for s in [on, ActionStates::default()] {
             apply_action_states(&mut form, &s);
@@ -554,6 +569,7 @@ mod tests {
             assert_eq!(checked(&form, MainAction::RadioView), s.radio_view_checked);
             let item = form.find_item(main_win::RADIO_VIEW_ITEM).unwrap();
             assert_eq!(item.visible, s.radio_visible);
+            assert_eq!(form.find_item(main_win::PING_ITEM).unwrap().visible, s.ping_visible);
             for name in [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON] {
                 assert_eq!(form.find_item(name).unwrap().visible, s.node_visible, "{name}");
             }

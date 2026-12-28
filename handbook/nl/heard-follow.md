@@ -33,3 +33,22 @@ Vanuit de monitor opent **Verbinding volgen** in het contextmenu van een frame h
 ::: tip
 AX.25 is onversleuteld. Ook jouw verbindingen kan elk station binnen bereik zo volgen.
 :::
+
+## Ping {#ping}
+
+::: since 4.0.4065
+De ping stuurt vijf TEST-frames na elkaar naar een station, zonder verbinding. Het andere station stuurt elk frame terug (AX.25 2.2):
+
+1. Kies **Extra › Ping**, of **Ping** in het contextmenu van een station in de lijst van gehoorde stations.
+2. Controleer **Station en pad** (digipeaters na de roepnaam), **Eigen roepnaam** en **Kanaal**.
+3. Klik op **Starten**.
+
+![Ping naar DB0ABC: één frame bleef onbeantwoord](scene:ping)
+
+**Heen en terug** telt vanaf het overdragen van het frame aan het apparaat tot het antwoord, dus met het wachten op een vrij kanaal en beide
+uitzendingen. Komt er na het uitzenden 10 seconden lang niets, per digipeater 10 seconden langer, dan geldt het frame als onbeantwoord en
+volgt het volgende.
+
+Stations van vóór AX.25 2.2 kennen `TEST` vaak niet en zwijgen. Geen antwoord betekent dus niet dat het traject gestoord is. Hostmode-TNC’s
+en PC/FlexNet zijn niet te kiezen: daar maakt het apparaat de frames.
+:::
