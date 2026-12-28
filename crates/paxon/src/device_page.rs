@@ -1954,6 +1954,13 @@ pub fn kiss_template_changed(dialog: &mut Control) {
     }
 }
 
+/// The checksum chosen in the TNC dialog has changed: with one the TNC does not tell when a
+/// frame has gone out.
+pub fn kiss_checksum_changed(dialog: &mut Control) {
+    let none = selected(dialog, tnc::CHECKSUM).is_none_or(|i| i == 0);
+    set_enabled(dialog, tnc::ACK, none);
+}
+
 /// The lines of the template chosen in the TNC dialog go into it.
 pub fn fill_in_kiss_template(dialog: &mut Control) {
     let Some(template) = selected(dialog, tnc::TEMPLATE) else { return };
@@ -2024,11 +2031,13 @@ impl DeviceDialog for TncSettings {
         for c in [tnc::TX_TAIL_LABEL, tnc::TX_TAIL] {
             set_visible(form, c, kiss || srp);
         }
-        for c in [tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM] {
+        for c in [tnc::SEND_PARAMS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM, tnc::ACK] {
             set_visible(form, c, kiss);
         }
         let checksum = KissChecksum::ALL.iter().position(|&c| c == self.kiss_checksum);
         set_items(form, tnc::CHECKSUM, &checksum_names(), checksum);
+        set_checked(form, tnc::ACK, self.kiss_ack);
+        kiss_checksum_changed(form);
         if kiss || srp {
             if srp {
                 crate::forms::tnc_device::without_radio(form);
@@ -2054,7 +2063,7 @@ impl DeviceDialog for TncSettings {
             set_caption(form, tnc::KISS_PORT_LABEL, i18n::tr!(label));
         }
         // below the last field of the kind
-        crate::forms::tnc_device::place_name(form, if kiss { 230 } else { 201 });
+        crate::forms::tnc_device::place_name(form, if kiss { 259 } else { 201 });
         // the modem has no handshake lines
         set_visible(form, tnc::RTS_CTS, !aatis);
         show_ax25(form, &self.parameters);
@@ -2094,6 +2103,9 @@ impl DeviceDialog for TncSettings {
         // (the high ports have none)
         self.kiss_checksum =
             checksum.copied().unwrap_or(self.kiss_checksum).for_port(self.kiss_port);
+        self.kiss_ack = checked(dialog, tnc::ACK).unwrap_or(self.kiss_ack)
+            && class == DeviceClass::Kiss
+            && self.kiss_checksum.is_none();
         if matches!(class, DeviceClass::Kiss | DeviceClass::Srp) {
             self.kiss_init = memo_lines(dialog, tnc::KISS_INIT);
             self.kiss_leave = checked(dialog, tnc::KISS_LEAVE).unwrap_or(self.kiss_leave);
@@ -2227,7 +2239,7 @@ impl DeviceDialog for DirewolfSettings {
         set_text(form, tnc::KISS_PORT, &self.kiss_port.to_string());
         set_checked(form, tnc::SEND_PARAMS, self.send_params);
         hide_kiss_page(form);
-        for name in [tnc::RTS_CTS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM] {
+        for name in [tnc::RTS_CTS, tnc::CHECKSUM_LABEL, tnc::CHECKSUM, tnc::ACK] {
             set_visible(form, name, false);
         }
         for name in [

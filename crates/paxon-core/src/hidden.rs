@@ -19,7 +19,7 @@ use config::{
     SoundmodemSettings,
 };
 use paxcore::knows::{
-    AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
+    AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_ACK, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
     NODE_COMMANDS, NODE_CONVERS, NODE_PORTS, SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
@@ -94,7 +94,7 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
     let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS];
-    let all = [KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES];
+    let all = [KISS_SETTINGS, KISS_ACK, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES];
     all.iter().chain(&node).all(|k| knows.contains(*k))
 }
 
@@ -216,7 +216,9 @@ pub fn kiss_settings_back(now: &Config, device: &mut DeviceKind, knows: &Knows) 
         && t.kiss_init.is_empty()
         && !t.kiss_leave
         && t.kiss_exit.is_empty();
-    if knows.contains(KISS_SETTINGS) || !plain {
+    let settings = !knows.contains(KISS_SETTINGS) && plain;
+    let ack = !knows.contains(KISS_ACK) && !t.kiss_ack;
+    if !settings && !ack {
         return false;
     }
     let same = now.devices.iter().find_map(|d| match &d.kind {
@@ -228,11 +230,18 @@ pub fn kiss_settings_back(now: &Config, device: &mut DeviceKind, knows: &Knows) 
         _ => None,
     });
     let Some(o) = same else { return false };
-    t.kiss_checksum = o.kiss_checksum;
-    t.kiss_init = o.kiss_init.clone();
-    t.kiss_leave = o.kiss_leave;
-    t.kiss_exit = o.kiss_exit.clone();
-    true
+    let before = t.clone();
+    if settings {
+        t.kiss_checksum = o.kiss_checksum;
+        t.kiss_init = o.kiss_init.clone();
+        t.kiss_leave = o.kiss_leave;
+        t.kiss_exit = o.kiss_exit.clone();
+    }
+    // (a checksum chosen there stays)
+    if ack && t.kiss_checksum.is_none() {
+        t.kiss_ack = o.kiss_ack;
+    }
+    *t != before
 }
 
 /// Gives the settings `theirs` for the core of a client that knows `knows` the filter of the
@@ -546,6 +555,32 @@ mod tests {
         assert!(kiss_settings_back(&c, &mut device, &old));
         assert_eq!(device, kiss("COM3", 40, true).kind);
         assert!(!kiss_settings_back(&c, &mut kiss("COM5", 40, false).kind, &old));
+    }
+
+    /// The same with ACKMODE, which came later; a checksum chosen there takes its place.
+    #[test]
+    fn an_older_window_does_not_clear_ackmode() {
+        let kiss = |tx_delay, kiss_ack, kiss_checksum| {
+            let port = "COM3".into();
+            let t = config::TncSettings {
+                port,
+                tx_delay,
+                kiss_ack,
+                kiss_checksum,
+                ..Default::default()
+            };
+            text(vec![Device::new(DeviceKind::Kiss(t))])
+        };
+        let old = Knows::from([KISS_SETTINGS.to_string()]);
+        let new = Knows::from([KISS_SETTINGS.to_string(), KISS_ACK.to_string()]);
+        let (none, smack) = (KissChecksum::None, KissChecksum::Smack);
+        let now = kiss(25, true, none);
+        let theirs = kiss(40, false, none);
+        assert_eq!(settings_back(&now, theirs.clone(), &old), kiss(40, true, none));
+        assert_eq!(settings_back(&now, theirs.clone(), &Knows::new()), kiss(40, true, none));
+        assert_eq!(settings_back(&now, theirs.clone(), &new), theirs);
+        let theirs = kiss(40, false, smack);
+        assert_eq!(settings_back(&now, theirs.clone(), &old), theirs);
     }
 
     /// An older window changes a device whose name it does not know: the name stays. A window

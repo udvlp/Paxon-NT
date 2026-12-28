@@ -409,6 +409,7 @@ A TNC4e on the network, one device for each of its radio ports.
 | `full_duplex` | send without waiting for a free channel; default `false` |
 | `send_params` | send these values to the TNC (KISS); default `true` |
 | `kiss_checksum` | `"none"`, `"smack"` or `"rmnc"`; default `"none"` |
+| `kiss_ack` | the TNC reports when each frame has been sent (ACKMODE); not together with a checksum; default `false` |
 | `kiss_init` | lines that switch the TNC into KISS, `^` for control characters; empty: it is in KISS |
 | `kiss_leave` | leave KISS at the end; default `false` |
 | `kiss_exit` | lines for the TNC after that |

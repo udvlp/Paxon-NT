@@ -945,6 +945,11 @@ export interface TncSettings {
 	 */
 	kiss_checksum?: KissChecksum;
 	/**
+	 * The TNC tells when each frame has gone out (KISS with ACKMODE), default false; not
+	 * together with a checksum; written only when set
+	 */
+	kiss_ack?: boolean;
+	/**
 	 * Lines for the command mode of the TNC that switch it into KISS (KISS, SRP), `^` for control
 	 * characters, at most 32 with 256 characters each; none: it is in KISS already. For SRP
 	 * only when the ring does not answer. This and the next two are written only when set

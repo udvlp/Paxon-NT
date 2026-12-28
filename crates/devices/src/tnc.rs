@@ -131,6 +131,9 @@ pub struct TncParams {
     pub kiss_port: u8,
     /// The checksum of the data frames between computer and TNC (KISS).
     pub checksum: KissChecksum,
+    /// The TNC tells when each frame has gone out (KISS with ACKMODE); not together with a
+    /// checksum.
+    pub ack: bool,
     /// How the TNC is switched into KISS and out of it (KISS).
     pub mode: KissMode,
     /// Send TXDELAY and the others to the TNC (KISS).
@@ -160,6 +163,7 @@ impl Default for TncParams {
             full_duplex: false,
             kiss_port: 0,
             checksum: KissChecksum::None,
+            ack: false,
             mode: KissMode::default(),
             send_params: true,
             ax25: DEFAULT_AX25_PARAMS.to_string(),
@@ -251,7 +255,7 @@ impl TncParams {
                 p.full_duplex,
                 p.kiss_port,
                 p.send_params,
-                (p.checksum, &p.mode, &p.launch, &p.sound, &p.login),
+                (p.checksum, p.ack, &p.mode, &p.launch, &p.sound, &p.login),
             )
         }
         transport(self) != transport(new)
@@ -978,6 +982,9 @@ fn flush(
     }
     if let Some(s) = o.signal {
         events.send(DeviceEvent::Signal(s));
+    }
+    for f in o.frames_out {
+        events.send(DeviceEvent::FramesOut(f));
     }
     if let Some(r) = o.radio {
         events.send(DeviceEvent::Radio(r));

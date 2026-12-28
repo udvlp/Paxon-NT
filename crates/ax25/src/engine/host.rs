@@ -29,6 +29,7 @@ impl Engine {
                 on_air_low: 0,
                 waiting: false,
                 waited: 0,
+                gone: None,
                 old_stations: Vec::new(),
                 own_air: 0,
                 released: false,
@@ -354,7 +355,10 @@ impl Engine {
     pub fn send_raw(&mut self, raw: Vec<u8>) {
         match Frame::decode(&raw) {
             Some(f) => self.core.repeat(raw, f),
-            None => self.core.outbox.push(raw),
+            None => {
+                self.core.outbox.push(raw);
+                self.core.sent += 1;
+            }
         }
     }
 
@@ -536,6 +540,42 @@ impl Engine {
         }
     }
 
+    /// Whether the device tells when frames have gone out ([`Engine::frames_out`]) from now on.
+    /// It has none at this moment.
+    pub fn set_tells_out(&mut self, on: bool) {
+        self.core.gone = on.then_some(self.core.sent - self.core.outbox.len() as u64);
+    }
+
+    /// The device tells of its frames, and has some that have not gone out.
+    pub fn holds_frames(&self) -> bool {
+        self.core.holds_frames()
+    }
+
+    /// `n` more of the frames taken from the outbox have gone out (or will never do), in their
+    /// order. T1 and the round trip measurement of a link start with its last one.
+    pub fn frames_out(&mut self, n: usize) {
+        let c = &mut self.core;
+        let Some(before) = c.gone else { return };
+        let gone = (before + n as u64).min(c.sent);
+        c.gone = Some(gone);
+        if !c.waiting {
+            c.waited = 0;
+        }
+        if gone == c.sent {
+            c.on_air_until = c.on_air_until.min(c.now);
+            c.on_air_low = c.on_air_low.min(c.now);
+        }
+        let now_out = |frame: u64| before < frame && frame <= gone;
+        for l in &mut self.links {
+            if l.t1.is_running() && now_out(l.t1_frame) {
+                l.t1 = Timer::ms(l.it1);
+            }
+            if l.rtt != 0 && !l.flags.dirty && now_out(l.rtt_frame) {
+                (l.rtt, l.rtt_skip) = (1, 0);
+            }
+        }
+    }
+
     /// Lets `elapsed` ms pass (at most one hour at a time): runs the timers T1, T2, T3 and the
     /// round trip measurement.
     pub fn advance(&mut self, elapsed: u32) {
@@ -545,7 +585,13 @@ impl Engine {
         }
         let c = &mut self.core;
         // the part of dt for which T1 rests
-        let rest = if c.waiting { dt.min(WAIT_MAX - c.waited) } else { 0 };
+        let idle = match () {
+            () if c.waiting => dt,
+            // (of a link without a master each T1 rests by itself, below)
+            () if c.master.is_some() && c.holds_frames() => dt.saturating_sub(c.send_left()),
+            () => 0,
+        };
+        let rest = idle.min(WAIT_MAX - c.waited);
         if rest > 0 {
             c.waited += rest;
             c.on_air_until = c.on_air_until.max(c.now) + rest as u64;
@@ -587,6 +633,22 @@ impl Engine {
                 l.dama = false;
                 l.t1 = Timer::ms(dt);
                 l.rs_type = None;
+            }
+
+            let mut run = run;
+            if c.unsent(l)
+                && let Some(left) = l.t1.left()
+            {
+                // the estimate runs out, then T1 rests until the device tells that its frame
+                // has gone out
+                let rest = run.saturating_sub(left.saturating_sub(l.it1));
+                let rest = rest.min(WAIT_MAX - l.rested);
+                l.rested += rest;
+                run -= rest;
+                if l.rested == WAIT_MAX {
+                    // the device has not told: it does not hold up the frames after this one too
+                    c.gone = c.gone.max(Some(l.t1_frame));
+                }
             }
 
             if l.tries > 0 {
@@ -727,6 +789,7 @@ impl Engine {
                 if l.slave() {
                     [l.dama_t.left(), None, None]
                 } else {
+                    let rest = if c.unsent(l) { WAIT_MAX - l.rested } else { rest };
                     [l.t1.left().map(|t| t + rest), l.rs_type.and(l.t2.left()), l.t3.left()]
                 }
             })

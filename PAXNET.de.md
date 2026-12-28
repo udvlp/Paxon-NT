@@ -416,6 +416,7 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät.
 | `full_duplex` | senden, ohne auf freien Kanal zu warten; Vorgabe `false` |
 | `send_params` | diese Werte an das TNC senden (KISS); Vorgabe `true` |
 | `kiss_checksum` | `"none"`, `"smack"` oder `"rmnc"`; Vorgabe `"none"` |
+| `kiss_ack` | das TNC meldet, wann jeder Frame ausgesendet ist (ACKMODE); nicht zusammen mit einer Prüfsumme; Vorgabe `false` |
 | `kiss_init` | Zeilen, die das TNC in KISS schalten, `^` für Steuerzeichen; leer: Es ist schon in KISS |
 | `kiss_leave` | KISS am Ende verlassen; Vorgabe `false` |
 | `kiss_exit` | Zeilen für das TNC danach |

@@ -105,6 +105,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         full_duplex: t.full_duplex,
         kiss_port: t.kiss_port.min(15) as u8,
         checksum: t.kiss_checksum,
+        ack: t.kiss_ack,
         mode: KissMode {
             init: t.kiss_init.clone(),
             leave: t.kiss_leave,

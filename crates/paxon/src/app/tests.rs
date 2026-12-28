@@ -1156,6 +1156,31 @@ fn kiss_checksum_in_the_dialog() {
     }
 }
 
+/// ACKMODE of a KISS TNC is switched on in its dialog, and is out of reach with a checksum.
+#[test]
+fn kiss_ackmode_in_the_dialog() {
+    use crate::forms::tnc_device::id as tnc_id;
+    let fonts = crate::resources::fonts();
+    let mut config = Config::default();
+    let tnc = config::TncSettings { port: "COM3".into(), ..Default::default() };
+    config.devices = vec![config::Device::new(config::DeviceKind::Kiss(tnc))];
+    let ctx = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+    for (checksum, ack) in [(0, true), (1, false)] {
+        select_device(&mut dialog, 0);
+        let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+        assert!(props.find(tnc_id::ACK).unwrap().visible);
+        crate::controls::set_checked(&mut props, tnc_id::ACK, true);
+        crate::controls::set_selected(&mut props, tnc_id::CHECKSUM, Some(checksum));
+        d.modal_event(&mut props, &Event::Change(tnc_id::CHECKSUM.into()));
+        assert_eq!(props.find(tnc_id::ACK).unwrap().enabled, ack);
+        close(&mut d, &mut dialog, &props, DialogResult::Ok);
+        d.apply(&mut dialog, &mut config);
+        let config::DeviceKind::Kiss(t) = &config.devices[0].kind else { panic!("KISS") };
+        assert_eq!(t.kiss_ack, ack);
+    }
+}
+
 /// The ports of an SRP ring are devices on one serial port, which has one baud rate: a new
 /// device takes that of the others with the port, and the next port of the ring; a change of one
 /// is one of all.

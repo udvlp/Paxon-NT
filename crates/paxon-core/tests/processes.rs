@@ -110,7 +110,7 @@ impl Client {
         use paxcore::knows::*;
         let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS];
         let settings =
-            [&[KISS_SETTINGS, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES], &node[..]].concat();
+            [&[KISS_SETTINGS, KISS_ACK, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES], &node[..]].concat();
         let more = [settings.as_slice(), &[MONITOR_FILTER, AWAY_GREETING], DEVICES].concat();
         Client::knowing(core, None, &more).unwrap()
     }

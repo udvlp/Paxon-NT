@@ -1469,6 +1469,15 @@ fn kiss_checksum() {
     assert_eq!(read("kiss_checksum = \"smack\"\nkiss_port = 7\n"), (KissChecksum::Smack, true));
     assert_eq!(read("kiss_checksum = \"rmnc\"\n"), (KissChecksum::Rmnc, true));
     assert_eq!(read("kiss_checksum = \"smack\"\nkiss_port = 8\n"), (KissChecksum::None, false));
+    // ACKMODE only without one
+    let ack = |text: &str| {
+        let c = Config::from_toml(&format!("[[devices]]\ntype = \"kiss\"\n{text}")).unwrap();
+        let DeviceKind::Kiss(t) = &c.devices[0].kind else { panic!("KISS") };
+        (t.kiss_ack, c.to_toml().unwrap().contains("kiss_ack"))
+    };
+    assert_eq!(ack(""), (false, false));
+    assert_eq!(ack("kiss_ack = true\n"), (true, true));
+    assert_eq!(ack("kiss_ack = true\nkiss_checksum = \"smack\"\n"), (false, false));
 }
 
 /// The lines into KISS and out of it are written only when set, and limited.

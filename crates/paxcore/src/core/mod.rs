@@ -152,6 +152,12 @@ pub(crate) enum Input {
         generation: u64,
         on: bool,
     },
+    /// [`PortSink::frames_out`].
+    FramesOut {
+        port: PortId,
+        generation: u64,
+        what: devices::FramesOut,
+    },
     /// [`PortSink::signal`].
     Signal {
         port: PortId,
@@ -235,6 +241,7 @@ impl Input {
         match self {
             Input::Frame { port, generation, .. }
             | Input::Waiting { port, generation, .. }
+            | Input::FramesOut { port, generation, .. }
             | Input::Signal { port, generation, .. }
             | Input::Radio { port, generation, .. }
             | Input::Heard { port, generation, .. }
@@ -812,6 +819,14 @@ impl Core {
                     self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
                 {
                     f.set_waiting(on, now);
+                }
+            }
+            Input::FramesOut { port, generation, what } => {
+                let now = self.time();
+                if let Some(f) =
+                    self.port_of(port, generation).and_then(|pi| self.ports[pi].frame())
+                {
+                    f.frames_out(what, now);
                 }
             }
             Input::Signal { port, generation, stats } => {

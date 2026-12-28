@@ -230,6 +230,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
     match event {
         DeviceEvent::Frame(f) => sink.frame(f),
         DeviceEvent::Waiting(on) => sink.waiting(on),
+        DeviceEvent::FramesOut(f) => sink.frames_out(f),
         DeviceEvent::Signal(s) => sink.signal(s),
         DeviceEvent::Radio(r) => sink.radio(r),
         DeviceEvent::Heard(h) => sink.heard(h),
@@ -307,6 +308,9 @@ impl Port for DevicePort {
                     }
                     DeviceEvent::Waiting(on) => {
                         sink.waiting(on);
+                    }
+                    DeviceEvent::FramesOut(f) => {
+                        sink.frames_out(f);
                     }
                     DeviceEvent::Signal(s) => {
                         sink.signal(s);

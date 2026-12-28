@@ -5,7 +5,9 @@
 use std::time::{Duration, Instant};
 
 use crate::line::Peers;
-use crate::{AgwpeFault, Detail, DeviceStatus, RadioSetting, RadioState, SignalStats, TestSignal};
+use crate::{
+    AgwpeFault, Detail, DeviceStatus, FramesOut, RadioSetting, RadioState, SignalStats, TestSignal,
+};
 
 /// What a protocol step produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -18,6 +20,8 @@ pub struct Output {
     pub status: Option<(DeviceStatus, Detail)>,
     /// How the modem receives (the soundmodem).
     pub signal: Option<SignalStats>,
+    /// Which of the frames sent have gone out (KISS with ACKMODE).
+    pub frames_out: Vec<FramesOut>,
     /// How the transceiver stands (the PR430).
     pub radio: Option<RadioState>,
     /// Notes for the debug log.

@@ -60,6 +60,13 @@ radios yet; feedback is welcome.
 | **Send parameters to TNC** | transfers TXDELAY, persistence and slot time to the TNC; without the check mark its own values apply |
 | **RTS/CTS handshake** | hardware flow control, only if the TNC supports it |
 
+::: since 4.0.4065
+**TNC signals the end of sending (ACKMODE)** has the TNC confirm each frame once it has been sent. T1 then starts only at that moment,
+even if the TNC waits a long time for a free channel; without ACKMODE Paxon estimates it from length and air rate. The TNC must support
+ACKMODE, as the NinoTNC does. If the confirmations fail to come, Paxon goes back to sending without ACKMODE. It cannot be combined with a
+KISS checksum. The function has not been tried with a TNC yet.
+:::
+
 ## Troubleshooting {#trouble}
 
 »Error« with the name of the port

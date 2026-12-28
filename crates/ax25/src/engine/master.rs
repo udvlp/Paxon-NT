@@ -367,7 +367,7 @@ impl Engine {
     pub(super) fn master_timeout(&self) -> Option<u32> {
         let c = &self.core;
         let m = c.master.as_ref()?;
-        let rest = if c.waiting { WAIT_MAX - c.waited } else { 0 };
+        let rest = if c.waiting || c.holds_frames() { WAIT_MAX - c.waited } else { 0 };
         let at = match m.step {
             _ if self.master_due() => c.now,
             Step::Idle { wake } => wake.filter(|_| self.links.iter().any(is_user))?,

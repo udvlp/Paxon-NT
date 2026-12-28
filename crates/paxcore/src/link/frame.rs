@@ -14,6 +14,7 @@ use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings,
 };
 use crate::port::{Port, PortInfo};
+use devices::FramesOut;
 use devices::hostmode::RadioId;
 
 pub(crate) struct FrameLayer {
@@ -183,9 +184,20 @@ impl FrameLayer {
         self.engine.set_waiting(on || self.holds());
     }
 
-    /// The transport waits for the channel.
+    /// The transport tells which frames have gone out.
+    pub fn frames_out(&mut self, what: FramesOut, now: Time) {
+        self.engine.tick(now.ms);
+        match what {
+            FramesOut::Begin => self.engine.set_tells_out(true),
+            FramesOut::Sent(n) => self.engine.frames_out(n),
+            FramesOut::End => self.engine.set_tells_out(false),
+        }
+    }
+
+    /// The transport waits for the channel, as it says or as its TNC has not told yet of all
+    /// frames that they have gone out.
     pub fn waits(&self) -> bool {
-        self.waiting
+        self.waiting || self.engine.holds_frames()
     }
 
     /// Another port sends over the transmitter of this one, or no longer.
@@ -275,12 +287,16 @@ impl FrameLayer {
             out.splice(0..0, std::mem::take(&mut self.kept));
         }
         self.engine.set_waiting(self.waiting || self.holds());
-        if send
-            && !out.is_empty()
-            && let Some(t) = &mut self.transport
-        {
-            self.sent += out.iter().map(Vec::len).sum::<usize>();
-            t.send_all(out);
+        if out.is_empty() {
+            return;
+        }
+        match &mut self.transport {
+            Some(t) if send => {
+                self.sent += out.iter().map(Vec::len).sum::<usize>();
+                t.send_all(out);
+            }
+            // nobody will tell of them
+            _ => self.engine.frames_out(out.len()),
         }
     }
 

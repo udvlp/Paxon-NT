@@ -33,6 +33,8 @@ pub mod id {
     /// KISS only: the checksum between computer and TNC.
     pub const CHECKSUM_LABEL: &str = "checksum_label";
     pub const CHECKSUM: &str = "checksum";
+    /// KISS only: the TNC tells when a frame has gone out.
+    pub const ACK: &str = "ack";
     /// Direwolf only: start it when it does not run, the program and its configuration file.
     pub const START_PROGRAM: &str = "start_program";
     pub const PROGRAM_LABEL: &str = "program_label";
@@ -217,10 +219,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .focus(id::CHECKSUM)
                         .at(12, 201, 178, 13),
                     combo(id::CHECKSUM, ComboStyle::DropDownList).at(198, 198, 169, 21).tab(10),
+                    check(id::ACK, tr(t::ACK)).at(12, 230, 355, 17).tab(11),
                     // Direwolf only
                     check(id::START_PROGRAM, tr(t::START_PROGRAM))
                         .at(12, 198, 355, 17)
-                        .tab(11)
+                        .tab(12)
                         .hidden(),
                     label(id::PROGRAM_LABEL, tr(t::PROGRAM_LABEL))
                         .transparent()
@@ -232,10 +235,10 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                         .focus(id::CONFIG_FILE)
                         .at(198, 220, 169, 13)
                         .hidden(),
-                    edit(id::PROGRAM).at(12, 236, 169, 21).tab(12).hidden(),
-                    edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(13).hidden(),
+                    edit(id::PROGRAM).at(12, 236, 169, 21).tab(13).hidden(),
+                    edit(id::CONFIG_FILE).at(198, 236, 169, 21).tab(14).hidden(),
                 ])
-                .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 268), 355, 14)),
+                .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 268), 355, 15)),
             kiss_page(lang),
             super::shared::ax25_page(lang, &AX25_TEXTS),
         ]),

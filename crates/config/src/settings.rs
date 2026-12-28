@@ -988,6 +988,7 @@ impl DeviceKind {
                 t.tx_tail = t.tx_tail.min(255);
                 t.kiss_port = t.kiss_port.min(15);
                 t.kiss_checksum = t.kiss_checksum.for_port(t.kiss_port);
+                t.kiss_ack &= t.kiss_checksum.is_none();
                 limit_lines(&mut t.kiss_init);
                 limit_lines(&mut t.kiss_exit);
             }
@@ -1258,6 +1259,10 @@ pub struct TncSettings {
     /// the KISS ports 0..7, RMNC port 0; written only when set
     #[serde(skip_serializing_if = "KissChecksum::is_none")]
     pub kiss_checksum: KissChecksum,
+    /// The TNC tells when each frame has gone out (KISS with ACKMODE), default false; not
+    /// together with a checksum; written only when set
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kiss_ack: bool,
     /// Lines for the command mode of the TNC that switch it into KISS (KISS, SRP), `^` for control
     /// characters, at most 32 with 256 characters each; none: it is in KISS already. For SRP
     /// only when the ring does not answer. This and the next two are written only when set
@@ -1304,6 +1309,7 @@ impl Default for TncSettings {
             full_duplex: false,
             kiss_port: 0,
             kiss_checksum: KissChecksum::None,
+            kiss_ack: false,
             kiss_init: Vec::new(),
             kiss_leave: false,
             kiss_exit: Vec::new(),

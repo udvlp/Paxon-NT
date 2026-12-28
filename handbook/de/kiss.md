@@ -60,6 +60,13 @@ nicht an den Geräten erprobt; Rückmeldungen sind willkommen.
 | **Parameter an TNC senden** | überträgt TXDELAY, Persistenz und Slottime an den TNC; ohne Häkchen gelten dessen eigene Werte |
 | **RTS/CTS-Handshake** | Hardware-Flusssteuerung, nur wenn der TNC sie unterstützt |
 
+::: since 4.0.4065
+**TNC meldet das Sendeende (ACKMODE)** lässt den TNC jeden Frame bestätigen, sobald er ausgesendet ist. T1 läuft dann erst ab diesem
+Zeitpunkt, auch wenn der TNC lange auf einen freien Kanal wartet; ohne ACKMODE schätzt Paxon ihn aus Länge und Funkrate. Der TNC muss
+ACKMODE beherrschen, wie der NinoTNC. Bleiben die Bestätigungen aus, sendet Paxon wieder ohne ACKMODE. Zusammen mit einer
+KISS-Prüfsumme ist er nicht möglich. Die Funktion ist noch nicht an einem TNC erprobt.
+:::
+
 ## Fehlersuche {#trouble}
 
 »Fehler« mit dem Namen der Schnittstelle

@@ -115,6 +115,13 @@ pub(super) struct Link {
     pub(super) rtt_nr: u8,
     /// Ms of the round trip measurement before the frame could have gone out.
     pub(super) rtt_skip: u32,
+    /// The last frame of the link, and those T1 and the round trip measurement wait for, by
+    /// their number among all sent ([`Engine::frames_out`]).
+    pub(super) last_frame: u64,
+    pub(super) t1_frame: u64,
+    pub(super) rtt_frame: u64,
+    /// How long T1 has rested because its frame had not gone out (ms).
+    pub(super) rested: u32,
     pub(super) flags: Flags,
     pub(super) t1: Timer,
     /// Runs while `rs_type` waits; stopped then: the response goes at the next `advance`.
@@ -213,6 +220,10 @@ impl Link {
             old_vs: 0,
             rtt_nr: 0,
             rtt_skip: 0,
+            last_frame: 0,
+            t1_frame: 0,
+            rtt_frame: 0,
+            rested: 0,
             flags: Flags::default(),
             t1: Timer::STOPPED,
             t2: Timer::STOPPED,

@@ -378,6 +378,7 @@ fn tnc(k: &RegKey) -> TncSettings {
         full_duplex: k.bool("FullDuplex").unwrap_or(d.full_duplex),
         kiss_port: k.int("KissPort").map_or(d.kiss_port, |v| v.clamp(0, 15) as u32),
         kiss_checksum: d.kiss_checksum,
+        kiss_ack: d.kiss_ack,
         kiss_init: d.kiss_init,
         kiss_leave: d.kiss_leave,
         kiss_exit: d.kiss_exit,

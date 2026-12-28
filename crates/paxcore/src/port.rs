@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use crate::api::{Calibration, HeardFrame, RadioSetting, RadioState, SignalStats, TestSignal};
 use crate::core::Input;
 use crate::ids::PortId;
+use devices::FramesOut;
 
 /// Device status: the devices' states.
 pub use devices::DeviceStatus;
@@ -174,6 +175,11 @@ impl PortSink {
     /// (false): layer 2 does not count that time for the answer to them.
     pub fn waiting(&self, on: bool) -> bool {
         self.put(Input::Waiting { port: self.port, generation: self.generation, on })
+    }
+
+    /// Which frames have gone out, from a transport whose TNC tells.
+    pub fn frames_out(&self, what: FramesOut) -> bool {
+        self.put(Input::FramesOut { port: self.port, generation: self.generation, what })
     }
 
     /// How the modem of the port receives, for whoever asks ([`crate::Command::SignalStats`]).

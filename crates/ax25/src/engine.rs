@@ -305,6 +305,9 @@ struct Core {
     waiting: bool,
     /// How long the timers have rested for that in one go (ms).
     waited: u32,
+    /// How many of the frames sent have gone out, as the device tells
+    /// ([`Engine::frames_out`]); None: it does not tell.
+    gone: Option<u64>,
     /// The paths to stations that take no SABME ([`Engine::set_old_stations`]).
     old_stations: Vec<String>,
 }
@@ -388,6 +391,9 @@ enum Held {
 ///   ([`set_waiting`](Engine::set_waiting)), T1 and the round trip measurement rest, for at
 ///   most 20 s in one go: otherwise the engine repeats what has not been sent yet (SABMs
 ///   that then reset the link, polls).
+/// * A device that tells when each frame has gone out ([`frames_out`](Engine::frames_out), KISS
+///   with ACKMODE) starts T1 and the round trip measurement of a link then, as TheFirmware
+///   does. Until it does, T1 rests once the estimate has run out, for at most 20 s.
 /// * DAMA slave as FlexNet does it (TheFirmware 2.7b differs in details): a link whose other
 ///   station marks its frames as a DAMA master (bit 0x20 of the source SSID byte clear) is a
 ///   slave link while that holds. The port then sends nothing until the master's command with
@@ -607,6 +613,7 @@ impl Core {
         let number = self.short_number(l, &g);
         l.short.told |= l.short.tell && g.cmd && g.pf;
         self.put(g, number);
+        l.last_frame = self.sent;
     }
 
     /// Sends what is held without a link.
@@ -732,7 +739,19 @@ impl Core {
     /// been handed to the device can have been sent.
     fn set_t1(&self, l: &mut Link) {
         l.t1 = Timer::ms(l.it1 + self.send_left());
+        l.t1_frame = l.last_frame;
+        l.rested = 0;
         l.t3 = Timer::STOPPED;
+    }
+
+    /// The device has not told yet that the frame T1 waits for has gone out.
+    fn unsent(&self, l: &Link) -> bool {
+        self.gone.is_some_and(|gone| l.t1_frame > gone)
+    }
+
+    /// The device tells of its frames, and has some that have not gone out.
+    fn holds_frames(&self) -> bool {
+        self.gone.is_some_and(|gone| self.sent > gone)
     }
 
     /// Ms until what has been handed to the device can have gone out (estimated from the air
@@ -1120,6 +1139,7 @@ impl Core {
                 if l.rtt == 0 && !l.dama {
                     l.rtt = 1;
                     l.rtt_skip = self.send_left_low();
+                    l.rtt_frame = l.last_frame;
                 }
             }
             self.clr_t2(l);

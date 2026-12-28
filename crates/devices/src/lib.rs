@@ -80,6 +80,8 @@ pub enum DeviceEvent {
     /// The device holds frames handed over until the channel is free (true), or they have gone
     /// out (false); only from devices that do the channel access here.
     Waiting(bool),
+    /// The TNC tells of each frame when it has gone out (KISS with ACKMODE).
+    FramesOut(FramesOut),
     /// How the soundmodem receives, some times a second while it runs.
     Signal(SignalStats),
     /// How the transceiver stands, when that has changed (PR430).
@@ -91,6 +93,17 @@ pub enum DeviceEvent {
     Debug(String),
     /// The device thread has ended; no more events follow.
     Closed,
+}
+
+/// What a TNC tells of the frames handed over ([`DeviceEvent::FramesOut`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FramesOut {
+    /// It tells from now on; it has none at this moment.
+    Begin,
+    /// So many more have gone out, in their order (or got lost on the way).
+    Sent(usize),
+    /// It tells no more.
+    End,
 }
 
 /// An event together with the device that sent it, so that one channel can serve all devices.

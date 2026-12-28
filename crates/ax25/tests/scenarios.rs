@@ -2888,6 +2888,86 @@ fn a_connect_tells_whether_the_station_takes_sabme() {
     assert_eq!(kinds(&mut e), [FrameKind::SABME]);
 }
 
+/// A device that tells when a frame has gone out (KISS with ACKMODE): T1 counts from then, and
+/// rests until then once the estimate has run out, though not for ever.
+#[test]
+fn t1_starts_when_the_device_has_sent_the_frame() {
+    let air = ax25::AirTime::Rate(1200);
+    let p = Params { air, ..test_params() };
+    let mut e = new_engine(CALL_A, p);
+    e.set_tells_out(true);
+    let h = e.connect(CALL_A, CALL_B).unwrap();
+    assert_eq!(kinds(&mut e), [FrameKind::SABM]);
+    let t1 = e.link_info(h).unwrap().t1;
+    // the channel is taken for longer than T1 and the air time
+    e.advance(15_000);
+    assert!(kinds(&mut e).is_empty(), "it has not been sent yet");
+    e.frames_out(1);
+    assert_eq!(e.next_timeout(), Some(t1));
+    e.advance(t1 - 1);
+    assert!(kinds(&mut e).is_empty());
+    e.advance(1);
+    assert_eq!(kinds(&mut e), [FrameKind::SABM]);
+
+    // sent sooner than estimated
+    e.advance(10);
+    e.frames_out(1);
+    assert_eq!(e.next_timeout(), Some(t1));
+
+    // the device never tells: 20 s at most
+    e.advance(t1);
+    assert_eq!(kinds(&mut e), [FrameKind::SABM]);
+    let all = e.next_timeout().unwrap();
+    assert!(all > t1 + 20_000, "{all}");
+    e.advance(all - 1);
+    assert!(kinds(&mut e).is_empty());
+    e.advance(1);
+    assert_eq!(kinds(&mut e), [FrameKind::SABM]);
+
+    // it tells no more: the estimate again
+    e.set_tells_out(false);
+    assert!(e.next_timeout().unwrap() < t1 + 1000);
+}
+
+/// The frames of one link do not hold up T1 of another whose own have gone out, and the round
+/// trip is measured from when the frame has gone out.
+#[test]
+fn each_link_waits_for_its_own_frames() {
+    let mut e = new_engine(CALL_A, test_params());
+    e.set_tells_out(true);
+    let h = e.connect(CALL_A, CALL_B).unwrap();
+    e.frames_out(1);
+    b_answers(&mut e, UA);
+    e.take_outbox();
+    let (srtt, t1) = (e.link_info(h).unwrap().srtt, e.link_info(h).unwrap().t1);
+    e.send_data(h, b"hello");
+    e.process();
+    assert_eq!(kinds(&mut e), [FrameKind::I]);
+    // another link's SABM waits behind it
+    e.connect(CALL_A, "DB0XYZ").unwrap();
+    assert_eq!(kinds(&mut e), [FrameKind::SABM]);
+    e.advance(10_000);
+    e.frames_out(1);
+    e.advance(300);
+    let rr = Frame {
+        src: Callsign::parse(CALL_B).unwrap(),
+        dest: Callsign::parse(CALL_A).unwrap(),
+        control: Control::S { kind: Supervisory::Rr, nr: 1 },
+        cmd: false,
+        ..frame_a_to_b(0, false)
+    };
+    e.input(&rr.encode());
+    let now = e.link_info(h).unwrap().srtt;
+    assert!(now < srtt, "{srtt} -> {now} ms: 300 ms measured, not ten seconds");
+    // the next I frame: its T1 runs out while the SABM is still in the device
+    e.send_data(h, b"again");
+    e.process();
+    assert_eq!(kinds(&mut e), [FrameKind::I]);
+    e.frames_out(2);
+    e.advance(t1);
+    assert_eq!(kinds(&mut e).len(), 2, "both links ask again");
+}
+
 /// Both stations connect at the same time, each with the version it is set to: one link, with
 /// the same modulo on both sides.
 #[test]

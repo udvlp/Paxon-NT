@@ -31,6 +31,10 @@ pub const DEVICES: &[&str] = &[
 /// gives the devices back without them, and the core puts them back (`paxon_core::hidden`).
 pub const KISS_SETTINGS: &str = "kiss-settings";
 
+/// Whether a KISS TNC tells when a frame has gone out ([`config::TncSettings::kiss_ack`]),
+/// added after the protocol version, as [`KISS_SETTINGS`].
+pub const KISS_ACK: &str = "kiss-ack";
+
 /// The filter of the monitor (callsigns, radio channel), added after the protocol version, as
 /// the `Hello` of both sides names it: a window offers it only for a core that has it, and what
 /// a window that does not know it leaves out of the settings the core puts back.

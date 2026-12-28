@@ -112,6 +112,7 @@ mod tests {
             baudrat = 9600
             kiss_init = "x"
             kiss_checksum = "nonsense"
+            kiss_ack = true
             disabled = true
             [[devices]]
             type = "node"
