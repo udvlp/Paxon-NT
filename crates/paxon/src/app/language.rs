@@ -176,6 +176,7 @@ impl App {
         self.inspectors_show(cx);
         self.device_page_states(cx);
         self.show_node_view(cx);
+        self.radio_view_language(cx);
         self.station_header_again(cx);
     }
 }

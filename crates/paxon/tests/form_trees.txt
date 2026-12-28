@@ -40,6 +40,8 @@ DE/node_view cd36f0ebebb8c782 52a604f9829664d1
 DE/overwrite_append dfb025e4db8cc47b 8ffd48184da08d06
 DE/paxon_device 81bd3dca3f2ab8a5 ff04ab31d9a6fe26
 DE/pr430_device 698bfa4073c9d624 aea2a15d9e2aebea
+DE/radio_memory 4910abd20eec14a2 a69b7029364ce3e8
+DE/radio_view 0bc4f5218f294458 798f6583ee98da69
 DE/remote_access 59cf82f1d83011be d4ccbec402768630
 DE/remote_commands a6158074f06b8b3f b28641ea1a4500ea
 DE/remote_settings c4029188955a7c6d 42ffd9cab19cc859
@@ -109,6 +111,8 @@ EN/node_view 236f75e86a61bbfa 52a604f9829664d1
 EN/overwrite_append c9970495bf25f53f 8ffd48184da08d06
 EN/paxon_device dcb565caa6044147 ff04ab31d9a6fe26
 EN/pr430_device 28e046772dcd86d0 aea2a15d9e2aebea
+EN/radio_memory b95aab346b031a56 a69b7029364ce3e8
+EN/radio_view 99ebfa65d775d145 798f6583ee98da69
 EN/remote_access b4869e0bc2bcb1dc d4ccbec402768630
 EN/remote_commands 594aff60a29bddb0 b28641ea1a4500ea
 EN/remote_settings 251cb357c615ca88 42ffd9cab19cc859
@@ -178,6 +182,8 @@ ES/node_view 4a87ac09b0fe0428 52a604f9829664d1
 ES/overwrite_append 7a37dc2eea552dc4 8ffd48184da08d06
 ES/paxon_device 71c59d32f5d786b3 ff04ab31d9a6fe26
 ES/pr430_device 4bd16c4d228d57a4 aea2a15d9e2aebea
+ES/radio_memory ba87a642f6e8f3b0 a69b7029364ce3e8
+ES/radio_view 96c07ab7296497c2 798f6583ee98da69
 ES/remote_access 30b60998f97a4414 d4ccbec402768630
 ES/remote_commands 9a3dda4aef6e3761 b28641ea1a4500ea
 ES/remote_settings 2f33969d7fb33f65 42ffd9cab19cc859
@@ -247,6 +253,8 @@ FR/node_view b39053d63bd024b5 52a604f9829664d1
 FR/overwrite_append 368aca1e8981a161 8ffd48184da08d06
 FR/paxon_device af2d4976c4a2e055 ff04ab31d9a6fe26
 FR/pr430_device 5968be7a559671c4 aea2a15d9e2aebea
+FR/radio_memory af8b12a4be71fc0c a69b7029364ce3e8
+FR/radio_view a580df32d12413cb 798f6583ee98da69
 FR/remote_access 3df0d0a7343d4ab9 d4ccbec402768630
 FR/remote_commands 22b3b7f1b3d14934 b28641ea1a4500ea
 FR/remote_settings abd8f299cbcc8c7f 42ffd9cab19cc859
@@ -316,6 +324,8 @@ IT/node_view 08a04298166fb27a 52a604f9829664d1
 IT/overwrite_append 55973f27c215ebbd 8ffd48184da08d06
 IT/paxon_device 2c046101d319e36f ff04ab31d9a6fe26
 IT/pr430_device 94e9ad9d87e2aa90 aea2a15d9e2aebea
+IT/radio_memory 1fdd23be5c82c3c1 a69b7029364ce3e8
+IT/radio_view a1e942d33b4d76dd 798f6583ee98da69
 IT/remote_access d06e82573ffbdcff d4ccbec402768630
 IT/remote_commands c05167cf194b7717 b28641ea1a4500ea
 IT/remote_settings 8a1ea79e2285feae 42ffd9cab19cc859
@@ -385,6 +395,8 @@ NL/node_view f1841ca719b1eccb 52a604f9829664d1
 NL/overwrite_append fcbc58197a20219d 8ffd48184da08d06
 NL/paxon_device 74144f6bce7ad56e ff04ab31d9a6fe26
 NL/pr430_device 5d274846285d0652 aea2a15d9e2aebea
+NL/radio_memory 3bca8c66ef753d3d a69b7029364ce3e8
+NL/radio_view c0a80a2865fcd3f6 798f6583ee98da69
 NL/remote_access 82062617dea7356c d4ccbec402768630
 NL/remote_commands 649d1e69108be3d7 b28641ea1a4500ea
 NL/remote_settings a05c785a82cce9b0 42ffd9cab19cc859
@@ -454,6 +466,8 @@ PT/node_view a6b3c8aa903c99d5 52a604f9829664d1
 PT/overwrite_append 3bd8481ddf007f21 8ffd48184da08d06
 PT/paxon_device fa3cdd206bde5e26 ff04ab31d9a6fe26
 PT/pr430_device fc5efd5238cdbfac aea2a15d9e2aebea
+PT/radio_memory e0ece6baa0bbbd22 a69b7029364ce3e8
+PT/radio_view 6a5da96b9636e5c0 798f6583ee98da69
 PT/remote_access 719b4053b422a6f4 d4ccbec402768630
 PT/remote_commands c260ca454d227e52 b28641ea1a4500ea
 PT/remote_settings 92ba37efa3679565 42ffd9cab19cc859

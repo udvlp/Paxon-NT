@@ -11,9 +11,9 @@
 
 use std::io::{self, ErrorKind, Read, Write};
 use std::mem::ManuallyDrop;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,7 +31,7 @@ use crate::srp::Srp;
 use crate::tnc7multi::{self, Tnc7multi};
 use crate::{
     DEFAULT_AX25_PARAMS, Detail, Device, DeviceEvent, DeviceStatus, EventSink, KissChecksum,
-    OpenError, REOPEN_INTERVAL, StreamError, is_gone,
+    OpenError, REOPEN_INTERVAL, RadioSetting, StreamError, is_gone,
 };
 
 #[cfg(windows)]
@@ -582,12 +582,14 @@ enum Command {
     TestSignal(TestSignal, u32),
     /// The DAMA state has changed (it is in [`Names::dama`]).
     Dama,
+    /// What is set on the transceiver has changed (it is in [`Names::radio`]).
+    Radio,
     /// From [`Device::close`], after the stop flag: the commands before it are done.
     Close,
 }
 
 /// A running KISS, 6PACK or SRP device.
-pub struct TncDevice(Handle<Command>, Arc<AtomicBool>);
+pub struct TncDevice(Handle<Command>, Arc<AtomicBool>, Arc<Mutex<Option<RadioSetting>>>);
 
 /// What the device thread needs besides the protocol and the link.
 struct Names {
@@ -596,6 +598,8 @@ struct Names {
     ready_text: String,
     /// DAMA on (see [`Device::set_dama`]); outlasts a reopen of the port.
     dama: Arc<AtomicBool>,
+    /// What is set on the transceiver, once changed ([`Device::set_radio`]); outlasts a reopen of the port.
+    radio: Arc<Mutex<Option<RadioSetting>>>,
 }
 
 /// A new protocol object for `kind`: each run on a port (also after the port has been opened
@@ -758,6 +762,7 @@ impl TncDevice {
             radio_id: params.radio_id(kind),
             ready_text,
             dama: Arc::default(),
+            radio: Arc::default(),
         };
         let protocols = move || new_protocol(kind, &params);
         Self::spawn(names, protocols, events, open, init_text, Some(reopen))
@@ -773,8 +778,13 @@ impl TncDevice {
         link: Link,
         events: EventSink,
     ) -> Self {
-        let names =
-            Names { radio_name, radio_id, ready_text: ready_text.clone(), dama: Arc::default() };
+        let names = Names {
+            radio_name,
+            radio_id,
+            ready_text: ready_text.clone(),
+            dama: Arc::default(),
+            radio: Arc::default(),
+        };
         let mut protocol = Some(protocol);
         // without reopening each is taken once
         let protocols = move || protocol.take().expect("one run");
@@ -795,6 +805,7 @@ impl TncDevice {
         let reader_tx = tx.clone();
         let name = format!("tnc-{}", names.radio_id);
         let dama = Arc::clone(&names.dama);
+        let radio = Arc::clone(&names.radio);
         let thread = name.clone();
         let run = move |events: EventSink, rx: Receiver<Command>, flags: Arc<StopFlags>| {
             let init = || {
@@ -843,7 +854,7 @@ impl TncDevice {
         let handle = Handle::spawn_on(tx, rx, name, events, run, |events, e| {
             events.not_started(&thread, &e)
         });
-        TncDevice(handle, dama)
+        TncDevice(handle, dama, radio)
     }
 
     /// How long [`Device::close`] waits for the device thread.
@@ -869,6 +880,11 @@ impl Device for TncDevice {
         if self.1.swap(on, Ordering::Relaxed) != on {
             self.0.send(Command::Dama);
         }
+    }
+
+    fn set_radio(&self, radio: RadioSetting) {
+        *self.2.lock().unwrap_or_else(PoisonError::into_inner) = Some(radio);
+        self.0.send(Command::Radio);
     }
 
     /// The frames handed over before still go out while the TNC takes them; a TNC that holds
@@ -963,6 +979,9 @@ fn flush(
     if let Some(s) = o.signal {
         events.send(DeviceEvent::Signal(s));
     }
+    if let Some(r) = o.radio {
+        events.send(DeviceEvent::Radio(r));
+    }
     if !o.write.is_empty() {
         write_until(writer.writer, &o.write, || flags.stopped_at(), writer.limit)?;
     }
@@ -982,11 +1001,15 @@ fn drive(
     flags: &StopFlags,
 ) -> Option<StreamError> {
     let dama = &names.dama;
+    let radio = || *names.radio.lock().unwrap_or_else(PoisonError::into_inner);
     let mut out = Output::default();
     let started_at = Instant::now();
     protocol.start(started_at, &mut out);
     if dama.load(Ordering::Relaxed) {
         protocol.set_dama(true, &mut out);
+    }
+    if let Some(r) = radio() {
+        protocol.set_radio(r);
     }
     if let Err(e) = flush(&mut out, writer, events, flags) {
         return Some(e);
@@ -1071,6 +1094,11 @@ fn drive(
                 }
             }
             Ok(Command::Dama) => protocol.set_dama(dama.load(Ordering::Relaxed), &mut out),
+            Ok(Command::Radio) => {
+                if let Some(r) = radio() {
+                    protocol.set_radio(r);
+                }
+            }
             Ok(Command::Failed(e)) => return Some(e),
             Ok(Command::Close) if opened => {
                 if closing.is_none() {

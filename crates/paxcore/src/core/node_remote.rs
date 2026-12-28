@@ -31,7 +31,7 @@ pub(super) struct Trial {
     /// The settings of the node as they are kept, if others are on trial.
     node: Option<NodeSettings>,
     /// The same of other devices.
-    devices: BTreeMap<PortId, DeviceKind>,
+    pub(super) devices: BTreeMap<PortId, DeviceKind>,
     /// When the last change applies (ms): a link from before does not show that the sysop still
     /// gets in.
     changed: u64,
@@ -248,6 +248,7 @@ impl Core {
     /// are over.
     pub(super) fn device_given(&mut self, port: PortId) {
         self.reopen.retain(|r| r.1 != port);
+        self.radios.forget(port);
         self.trial.devices.remove(&port);
         if self.node.as_ref().is_none_or(|h| h.port() == port) {
             self.trial.node = None;
@@ -268,6 +269,12 @@ impl Core {
         };
         let mut renamed = false;
         for (port, written) in devices {
+            let radio = self.kinds.get(&port).and_then(DeviceKind::radio);
+            let mut written = written;
+            if let (Some(radio), Some(theirs)) = (radio, written.radio()) {
+                self.radio_written(port, &theirs);
+                written.set_radio(&radio);
+            }
             let Some(running) = self.kinds.get_mut(&port) else { continue };
             if kind_of(running) != kind_of(&written) {
                 continue;

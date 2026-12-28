@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 45] = [
+pub const ALL: [Scene; 47] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "own-callsign", draw: own_callsign },
@@ -73,6 +73,8 @@ pub const ALL: [Scene; 45] = [
     Scene { id: "kiss-mode", draw: kiss_mode },
     Scene { id: "axudp", draw: axudp },
     Scene { id: "pr430", draw: pr430 },
+    Scene { id: "transceiver", draw: transceiver },
+    Scene { id: "radio-memory", draw: radio_memory },
     Scene { id: "tnc7multi", draw: tnc7multi },
     Scene { id: "direwolf", draw: direwolf },
     Scene { id: "ax25", draw: ax25_page },
@@ -1362,6 +1364,74 @@ fn pr430(fonts: &Fonts, scale: Scale) -> Picture {
     let kind = config::DeviceKind::Pr430(settings);
     let detail = "COM3, 438.300 MHz -7.6, AFSK 1200";
     let (mut r, d) = ready_device(fonts, kind, detail, crate::forms::pr430_device::id::FORM);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// View › Transceiver: a UV-K5 on a digipeater, with memories.
+fn transceiver_window<'a>(fonts: &'a Fonts) -> (Rig<'a>, FormId) {
+    use crate::forms::radio_view::id as view;
+    use paxcore::{PortRadio, RadioState};
+    let radio = |frequency, shift, mode| config::RadioSetting { frequency, shift, mode, power: 2 };
+    let memory = |name: &str, radio, station: &str| config::RadioMemory {
+        name: name.into(),
+        radio,
+        station: station.into(),
+    };
+    let setting = radio(438_300_000, -7_600_000, 2);
+    let port = "COM3".into();
+    let mut kind = config::DeviceKind::Pr430(config::Pr430Settings { port, ..Default::default() });
+    kind.set_radio(&setting);
+    let mut c = config();
+    c.devices = vec![config::Device::new(kind)];
+    c.radio_memories = vec![
+        memory("DB0ABC", setting, "DB0ABC"),
+        memory("DB0DEF", radio(144_875_000, 0, 2), "DB0DEF"),
+        memory("DB0XYZ", radio(438_450_000, -7_600_000, 1), "DB0XYZ-8"),
+        memory("APRS", radio(144_800_000, 0, 2), ""),
+    ];
+    let mut r = program_with(fonts, c);
+    let info = paxcore::PortInfo {
+        name: "PR430 COM3".into(),
+        id: "PR430COM3".into(),
+        ..Default::default()
+    };
+    r.core(CoreEvent::PortStatus {
+        port: PortId(0),
+        status: paxcore::DeviceStatus::Ready,
+        detail: String::new(),
+        info: Some(info),
+    });
+    r.menu(main_win::RADIO_VIEW_ITEM);
+    let w = r.form(view::FORM);
+    let asked = |c: &Command| match c {
+        Command::RadioState { request, .. } => Some(*request),
+        _ => None,
+    };
+    let request = r.core.take_sent().iter().find_map(asked).expect("asked");
+    let state = RadioState {
+        wanted: setting,
+        reported: setting,
+        here: true,
+        settled: true,
+        s_meter: 38,
+        dcd: true,
+        ..Default::default()
+    };
+    let radio = PortRadio { setting, state: Some(state), ..Default::default() };
+    r.core(CoreEvent::RadioState { request, port: PortId(0), radio: Some(radio) });
+    (r, w)
+}
+
+fn transceiver(fonts: &Fonts, scale: Scale) -> Picture {
+    let (mut r, w) = transceiver_window(fonts);
+    picture(&mut r, fonts, w, scale, &[])
+}
+
+/// ... one of the memories.
+fn radio_memory(fonts: &Fonts, scale: Scale) -> Picture {
+    let (mut r, w) = transceiver_window(fonts);
+    r.press(w, crate::forms::radio_view::id::EDIT);
+    let d = r.form(crate::forms::radio_memory::id::FORM);
     picture(&mut r, fonts, d, scale, &[])
 }
 

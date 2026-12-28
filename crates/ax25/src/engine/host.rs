@@ -363,6 +363,13 @@ impl Engine {
         })
     }
 
+    /// The links that are there or being set up: handle and other station. (Not those that
+    /// nobody has accepted yet.)
+    pub fn links(&self) -> Vec<(u32, String)> {
+        let there = self.links.iter().filter(|l| !l.incoming() && l.state != State::Disconnected);
+        there.map(|l| (l.handle, l.peer.to_string())).collect()
+    }
+
     /// Removes the link without a frame and without an event.
     pub fn forget(&mut self, handle: u32) {
         if let Some(i) = self.link_index(handle) {

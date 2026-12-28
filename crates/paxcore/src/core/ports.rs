@@ -80,6 +80,7 @@ impl Core {
             running: false,
             lost: false,
             signal: None,
+            radio: None,
             info: None,
             opening: Some(opening),
             waiting: None,
@@ -197,6 +198,7 @@ impl Core {
             running: true,
             lost: false,
             signal: None,
+            radio: None,
             info: None,
             opening: None,
             waiting: None,
@@ -297,6 +299,7 @@ impl Core {
             p.running = false;
             p.lost = true;
             p.signal = None;
+            p.radio = None;
         }
         self.tell_borrower(no, || LoanEvent::Lost { text: text.clone() });
         let info = self.ports[i].info.clone();

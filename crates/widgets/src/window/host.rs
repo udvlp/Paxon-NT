@@ -755,6 +755,18 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 }
             }
         }
+        for id in std::mem::take(&mut self.forms.topped) {
+            let on =
+                self.forms.get(id).and_then(|s| s.root.window()).is_some_and(|w| w.stay_on_top);
+            if let Some(w) = self.windows.get_mut(&id) {
+                w.on_top = on;
+                w.window.set_window_level(if on {
+                    winit::window::WindowLevel::AlwaysOnTop
+                } else {
+                    winit::window::WindowLevel::Normal
+                });
+            }
+        }
         for id in std::mem::take(&mut self.forms.front) {
             if let Some(w) = self.windows.get(&id) {
                 w.window.focus_window();

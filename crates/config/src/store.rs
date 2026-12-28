@@ -179,6 +179,8 @@ struct SettingsFile<'a> {
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     beacons: &'a [BeaconSettings],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    radio_memories: &'a [RadioMemory],
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     experiments: &'a std::collections::BTreeMap<String, bool>,
     /// The devices without their saved connections.
@@ -317,6 +319,8 @@ struct WholeFile<'a> {
     remote_commands: &'a std::collections::BTreeMap<String, bool>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     beacons: &'a [BeaconSettings],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    radio_memories: &'a [RadioMemory],
     sounds: &'a std::collections::BTreeMap<SoundEvent, Sound>,
     notifications: &'a std::collections::BTreeMap<SoundEvent, bool>,
     #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -342,6 +346,7 @@ pub(crate) fn whole_toml(c: &Config) -> Result<String, Error> {
         texts: &c.texts,
         remote_commands: &c.remote_commands,
         beacons: &c.beacons,
+        radio_memories: &c.radio_memories,
         sounds: &c.sounds,
         notifications: &c.notifications,
         experiments: &c.experiments,
@@ -407,6 +412,7 @@ impl Config {
             texts: &self.texts,
             remote_commands: &self.remote_commands,
             beacons: &self.beacons,
+            radio_memories: &self.radio_memories,
             experiments: &self.experiments,
             devices: self
                 .devices
@@ -831,6 +837,24 @@ mod tests {
         assert_eq!((l.value.run.windows.main.x, l.value.run.windows.main.y), (None, Some(4)));
         assert_eq!(l.warnings.len(), 1, "{:?}", l.warnings);
         assert_eq!(l.warnings[0].section, "windows.main.x");
+    }
+
+    /// The memories of the transceivers are settings of the core, each a table; one without a
+    /// frequency a transceiver takes is none.
+    #[test]
+    fn radio_memories_are_kept() {
+        let memory = |name: &str, frequency, station: &str| RadioMemory {
+            name: name.into(),
+            radio: RadioSetting { frequency, shift: -7_600_000, mode: 2, power: 0 },
+            station: station.into(),
+        };
+        let mut c = Config::default();
+        assert!(!c.settings_toml().unwrap().contains("radio_memories"));
+        let kept = memory("DB0ABC", 438_300_000, "DB0ABC DB0XYZ");
+        c.radio_memories = vec![kept.clone(), memory("KW", 7_050_000, "")];
+        let text = c.settings_toml().unwrap();
+        assert!(text.contains("[[radio_memories]]\nname = \"DB0ABC\"\nfrequency = 438300000"));
+        assert_eq!(Config::from_toml_tolerant(&text).unwrap().value.radio_memories, [kept]);
     }
 
     /// Window positions keep the display scale they were stored at (WI-8); a state file

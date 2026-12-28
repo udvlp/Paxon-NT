@@ -11,6 +11,7 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use devices::tnc::TncKind;
 use devices::{
     AgwpeFault, Detail, Device, DeviceEvent, EventSink, FlexFault, FlexStart, ResyncStep,
     StreamFault,
@@ -67,6 +68,10 @@ impl DeviceFactory for Devices {
 
     fn info(&self, device: &DeviceKind) -> Option<PortInfo> {
         specs::device_spec(device).map(|s| s.info())
+    }
+
+    fn params(&self, device: &DeviceKind) -> Option<ax25::Params> {
+        specs::ax25_params(device)
     }
 
     fn calibration(&self, device: &DeviceKind) -> paxcore::Calibration {
@@ -226,6 +231,7 @@ fn forward(sink: &PortSink, event: DeviceEvent) -> bool {
         DeviceEvent::Frame(f) => sink.frame(f),
         DeviceEvent::Waiting(on) => sink.waiting(on),
         DeviceEvent::Signal(s) => sink.signal(s),
+        DeviceEvent::Radio(r) => sink.radio(r),
         DeviceEvent::Heard(h) => sink.heard(h),
         DeviceEvent::Status { status, detail } => match status {
             // the serial port has gone, or another device has the AXUDP or AXIP station; the
@@ -305,6 +311,9 @@ impl Port for DevicePort {
                     DeviceEvent::Signal(s) => {
                         sink.signal(s);
                     }
+                    DeviceEvent::Radio(r) => {
+                        sink.radio(r);
+                    }
                     DeviceEvent::Heard(h) => {
                         sink.heard(h);
                     }
@@ -357,6 +366,15 @@ impl Port for DevicePort {
     fn test_signal(&mut self, signal: paxcore::TestSignal, seconds: u32) {
         if let Some(d) = &self.device {
             d.test_signal(signal, seconds);
+        }
+    }
+
+    fn set_radio(&mut self, radio: paxcore::RadioSetting) {
+        if let DeviceSpec::Tnc(TncKind::Pr430(r), _) = &mut self.spec {
+            *r = radio.into();
+        }
+        if let Some(d) = &self.device {
+            d.set_radio(radio);
         }
     }
 

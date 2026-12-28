@@ -839,6 +839,12 @@ impl CoreLink for RemoteLink {
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_COMMANDS))
     }
 
+    fn tunes_radios(&self) -> bool {
+        let command = Command::RadioState { request: Default::default(), port: paxcore::PortId(0) };
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| command.known_by(&c.knows))
+    }
+
     fn sends_yapp(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::SEND_YAPP))

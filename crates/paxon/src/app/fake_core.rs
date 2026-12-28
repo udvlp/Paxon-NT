@@ -114,6 +114,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn tunes_radios(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn keys_from_afar(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

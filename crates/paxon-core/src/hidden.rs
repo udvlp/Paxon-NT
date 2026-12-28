@@ -11,7 +11,8 @@
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
 //! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]), its own commands
 //! ([`NODE_COMMANDS`]), the names of the devices ([`DEVICE_NAMES`]), whether one is lent and the
-//! experiments ([`LENDING`]) and the servers for other programs ([`Event::ProgramServers`]).
+//! experiments ([`LENDING`]), the servers for other programs ([`Event::ProgramServers`]) and the radio memories
+//! ([`Event::RadioState`]).
 
 use config::{
     BeaconSettings, Config, Device, DeviceKind, KissChecksum, NodeSettings, PttMethod,
@@ -25,6 +26,9 @@ use paxcore::{Event, PortId, Settings};
 
 /// The event by which a client knows the servers for other programs and their settings.
 const PROGRAMS: &str = "ProgramServers";
+
+/// The event by which a client knows how transceivers are tuned, and the radio memories.
+const RADIO: &str = "RadioState";
 
 /// The port of each device in the order of the settings ([`paxcore::Command::DeviceNumbers`]);
 /// None: numbered by their place.
@@ -248,7 +252,9 @@ pub fn filter_back(now: &str, theirs: &mut Settings, knows: &Knows) {
 pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     let theirs = devices_back(now, theirs, knows);
     if device_settings_known(knows)
-        && [MONITOR_FILTER, AWAY_GREETING, PROGRAMS, LENDING].iter().all(|k| knows.contains(*k))
+        && [MONITOR_FILTER, AWAY_GREETING, PROGRAMS, LENDING, RADIO]
+            .iter()
+            .all(|k| knows.contains(*k))
     {
         return theirs;
     }
@@ -266,6 +272,10 @@ pub fn settings_back(now: &str, theirs: String, knows: &Knows) -> String {
     if !knows.contains(PROGRAMS) {
         any |= c.programs != now.programs;
         c.programs = now.programs.clone();
+    }
+    if !knows.contains(RADIO) {
+        any |= c.radio_memories != now.radio_memories;
+        c.radio_memories = now.radio_memories.clone();
     }
     if !knows.contains(LENDING) {
         any |= c.experiments != now.experiments;
@@ -708,6 +718,25 @@ mod tests {
         assert_eq!(settings_back(&now, theirs(), &knows), settings("New\n", true));
         knows.insert(PROGRAMS.to_string());
         assert!(!read(&settings_back(&now, theirs(), &knows)).unwrap().programs.kiss.on);
+    }
+
+    /// A window that does not know the memories of the transceivers does not delete them.
+    #[test]
+    fn an_older_window_does_not_delete_the_radio_memories() {
+        let settings = |news: &str, name: &str| {
+            let mut c = Config::default();
+            c.texts.news = news.into();
+            let radio = config::RadioSetting { frequency: 438_300_000, ..Default::default() };
+            let memory = config::RadioMemory { name: name.into(), radio, ..Default::default() };
+            c.radio_memories = Vec::from_iter((!name.is_empty()).then_some(memory));
+            c.settings_toml().unwrap()
+        };
+        let mut knows = Knows::new();
+        let now = settings("", "DB0ABC");
+        let theirs = || settings("New\n", "");
+        assert_eq!(settings_back(&now, theirs(), &knows), settings("New\n", "DB0ABC"));
+        knows.insert(RADIO.to_string());
+        assert!(read(&settings_back(&now, theirs(), &knows)).unwrap().radio_memories.is_empty());
     }
 
     /// The UI frames stay on the device the older window does not know.

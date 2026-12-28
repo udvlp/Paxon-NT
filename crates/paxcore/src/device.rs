@@ -34,6 +34,12 @@ pub trait DeviceFactory: Send + Sync {
         None
     }
 
+    /// The layer 2 parameters of the port of a frame device with these settings. None: only the
+    /// device just built tells them.
+    fn params(&self, _device: &DeviceKind) -> Option<ax25::Params> {
+        None
+    }
+
     /// How a device with these settings is calibrated.
     fn calibration(&self, _device: &DeviceKind) -> Calibration {
         Calibration::default()

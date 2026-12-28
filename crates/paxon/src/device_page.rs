@@ -268,6 +268,8 @@ pub struct DeviceContext {
     pub lends_ports: bool,
     /// Its soundmodem sends test signals ([`paxcore::CoreLink::sends_test_signals`]).
     pub test_signals: bool,
+    /// It tunes a transceiver while its port runs ([`paxcore::CoreLink::tunes_radios`]).
+    pub tunes_radios: bool,
     /// Until when each port calibrates that this window has started a calibration on.
     pub calibrations: BTreeMap<PortId, Instant>,
 }
@@ -309,6 +311,7 @@ impl DeviceContext {
             names_devices: true,
             lends_ports: true,
             test_signals: true,
+            tunes_radios: true,
             calibrations: BTreeMap::new(),
         }
     }
@@ -329,6 +332,8 @@ pub enum DeviceOp {
     SetDeinit { port: PortId, lines: Vec<String> },
     /// A new keepalive time of the running AXUDP or AXIP port.
     SetKeepalive { port: PortId, seconds: u32 },
+    /// The transceiver of the running port is tuned anew.
+    SetRadio { port: PortId, radio: config::RadioSetting },
 }
 
 #[derive(Clone, Debug)]
@@ -415,6 +420,7 @@ pub struct DevicePage {
     pub(crate) lending: bool,
     /// Its soundmodem sends test signals.
     test_signals: bool,
+    tunes_radios: bool,
     /// The channels that got another name when the page was last applied: the names before and
     /// now ([`paxcore::PortInfo::node_id`]).
     renamed: Vec<(String, String)>,
@@ -453,7 +459,7 @@ fn pr430_text(p: &Pr430Settings) -> String {
 }
 
 /// A frequency in MHz for the PR430 dialog: "438.300", "438.3125"; empty for 0.
-fn mhz_text(hz: u32) -> String {
+pub(crate) fn mhz_text(hz: u32) -> String {
     if hz == 0 {
         return String::new();
     }
@@ -466,7 +472,7 @@ fn mhz_text(hz: u32) -> String {
 
 /// The frequency typed in the PR430 dialog, in MHz with a point or a comma, on the 12.5 kHz
 /// raster: Hz; 0 for an empty field, None for a text that is no frequency of the bands.
-fn parse_mhz(text: &str) -> Option<u32> {
+pub(crate) fn parse_mhz(text: &str) -> Option<u32> {
     let t = text.trim().replace(',', ".");
     if t.is_empty() {
         return Some(0);
@@ -477,7 +483,7 @@ fn parse_mhz(text: &str) -> Option<u32> {
 }
 
 /// A shift as the PR430 dialog lists it: "0.0", "+1.6", "-7.6".
-fn shift_text(shift: i32) -> String {
+pub(crate) fn shift_text(shift: i32) -> String {
     if shift == 0 {
         return "0.0".into();
     }
@@ -488,7 +494,7 @@ fn shift_text(shift: i32) -> String {
 
 /// The shifts of the PR430 dialog: the usual ones, and `current` if it is
 /// another one.
-fn shift_values(current: i32) -> Vec<i32> {
+pub(crate) fn shift_values(current: i32) -> Vec<i32> {
     let mut v = pr430::SHIFTS.to_vec();
     if !v.contains(&current) {
         v.push(current);
@@ -701,6 +707,7 @@ impl DevicePage {
             lends_ports: ctx.lends_ports,
             lending: false,
             test_signals: ctx.test_signals,
+            tunes_radios: ctx.tunes_radios,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
         };
@@ -1555,6 +1562,7 @@ impl DevicePage {
     /// Device `i` takes its settings ([`DevicePage::apply`]): what ends for it goes into `ends`,
     /// the rest into `ops`.
     fn apply_device(&mut self, i: usize, ends: &mut Vec<DeviceOp>, ops: &mut Vec<DeviceOp>) {
+        let tunes_radios = self.tunes_radios;
         let status = self.status(&self.entries[i]);
         let e = &mut self.entries[i];
         let port = match e.port {
@@ -1583,8 +1591,13 @@ impl DevicePage {
         let new = &e.device.kind;
         // (one whose state is not known runs as far as this window can tell: its
         // connections must not end because of a setting elsewhere)
+        let radio = new.radio().filter(|r| tunes_radios && old.radio().is_some_and(|o| o != *r));
+        let mut tuned = old.clone();
+        if let Some(r) = &radio {
+            tuned.set_radio(r);
+        }
         let restart = match status {
-            Some(DeviceStatus::Ready) => e.changed && needs_restart(&old, new),
+            Some(DeviceStatus::Ready) => e.changed && needs_restart(&tuned, new),
             Some(_) => true,
             None => e.changed,
         };
@@ -1608,6 +1621,9 @@ impl DevicePage {
                         && a != seconds
                     {
                         ops.push(DeviceOp::SetKeepalive { port, seconds });
+                    }
+                    if let Some(radio) = radio {
+                        ops.push(DeviceOp::SetRadio { port, radio });
                     }
                     if let (Some(a), Some(b)) = (ax25_text(&old), ax25_text(new))
                         && a != b

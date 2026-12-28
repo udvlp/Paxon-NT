@@ -182,13 +182,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             Some(DeviceSpec::Tnc(TncKind::Tnc7multi(modem), Box::new(params)))
         }
         DeviceKind::Pr430(p) => {
-            let radio = devices::pr430::Radio {
-                frequency: p.frequency,
-                shift: p.shift,
-                mode: devices::pr430::Mode::from_number(p.mode)
-                    .filter(|&m| m != devices::pr430::Mode::Fm),
-                power: p.power.min(3) as u8,
-            };
+            let radio = kind.radio().unwrap_or_default().into();
             let params = TncParams {
                 port: p.port.clone(),
                 name: p.name.clone(),

@@ -67,6 +67,7 @@ mod model;
 mod node_dlg;
 mod node_view;
 mod notes;
+mod radio_view;
 mod recording;
 mod remote_cut;
 mod remote_dlg;
@@ -248,6 +249,7 @@ impl App {
                 self.recording_wake();
                 self.follow_wake(cx);
                 self.node_view_wake(cx);
+                self.radio_view_wake(cx);
                 self.program_servers_wake();
                 self.core_state_wake(cx);
                 self.core_dialog_wake(cx);

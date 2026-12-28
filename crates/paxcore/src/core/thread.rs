@@ -219,6 +219,11 @@ pub trait CoreLink {
     fn sends_test_signals(&self) -> bool {
         true
     }
+    /// Whether the core tunes transceivers and keeps radio memories: one of before does not
+    /// ([`Command::SetRadio`]).
+    fn tunes_radios(&self) -> bool {
+        true
+    }
     /// Whether the core sends a beacon: one of before does not ([`Command::Beacon`]).
     fn sends_beacon(&self) -> bool {
         true

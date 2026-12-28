@@ -11,9 +11,10 @@ use paxcore::{
     Charset, Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event,
     ExtensionSettings, Hardware, HeardFrame, IncomingConnect, Interface, JournalLine, JournalRun,
     L2Stats, LentPort, LineMark, LinkFlags, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd,
-    LoanEvent, LoanRefusal, MyCall, OutputKind, PortInfo, PortSnapshot, RadioPort, RadioPorts,
-    RawFrame, RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats,
-    Snapshot, SoundEvent, Station, StationType, TestSignal, TransferProgress,
+    LoanEvent, LoanRefusal, MyCall, OutputKind, PortInfo, PortRadio, PortSnapshot, RadioPort,
+    RadioPorts, RadioSetting, RadioState, RawFrame, RequestId, SavedLink, SendFile, SendProtocol,
+    SendSource, Settings, SignalStats, Snapshot, SoundEvent, Station, StationType, TestSignal,
+    TransferProgress,
 };
 use paxcore::{LinkHandle, PortId};
 use serde::Serialize;
@@ -129,9 +130,11 @@ fn command_kind(c: &Command) -> usize {
         Command::BorrowPort { .. } => 64,
         Command::Loan { .. } => 65,
         Command::ReturnPort { .. } => 66,
+        Command::SetRadio { .. } => 67,
+        Command::RadioState { .. } => 68,
     }
 }
-const COMMANDS: usize = 67;
+const COMMANDS: usize = 69;
 
 /// As [`command_kind`] for the events.
 fn event_kind(e: &Event) -> usize {
@@ -194,9 +197,10 @@ fn event_kind(e: &Event) -> usize {
         Event::OtherPorts { .. } => 55,
         Event::PortBorrowed { .. } => 56,
         Event::Loan { .. } => 57,
+        Event::RadioState { .. } => 58,
     }
 }
-const EVENTS: usize = 58;
+const EVENTS: usize = 59;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -358,6 +362,10 @@ fn beacon_info() -> BeaconInfo {
         missing: Some("wx.txt".into()),
         sent: 7,
     }
+}
+
+fn radio() -> RadioSetting {
+    RadioSetting { frequency: 438_300_000, shift: -7_600_000, mode: 1, power: 3 }
 }
 
 fn beacon() -> Beacon {
@@ -681,6 +689,8 @@ fn commands() -> Vec<Command> {
         },
         Command::SetPush { push: None },
         Command::SignalStats { request, port: PortId(2) },
+        Command::SetRadio { port: PortId(2), radio: radio(), disconnect: true },
+        Command::RadioState { request, port: PortId(2) },
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },
@@ -901,6 +911,26 @@ fn events() -> Vec<Event> {
             }),
         },
         Event::SignalStats { request, port: PortId(3), stats: None },
+        Event::RadioState {
+            request,
+            port: PortId(2),
+            radio: Some(PortRadio {
+                setting: radio(),
+                state: Some(RadioState {
+                    wanted: radio(),
+                    here: true,
+                    reported: radio(),
+                    settled: true,
+                    refused: false,
+                    s_meter: 42,
+                    dcd: true,
+                    sending: false,
+                }),
+                links: vec!["DB0ABC".into()],
+                ending: true,
+            }),
+        },
+        Event::RadioState { request, port: PortId(3), radio: None },
         Event::Heard {
             request,
             revision: 9,

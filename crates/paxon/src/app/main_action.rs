@@ -63,6 +63,8 @@ pub(crate) enum MainAction {
     FollowThis,
     /// View, the window of PaxNet (not in Paxon 3).
     NodeView,
+    /// View, the transceiver the settings tune (not in Paxon 3).
+    RadioView,
     ToolbarNoText,
     ToolbarTextRight,
     ToolbarTextBottom,
@@ -87,7 +89,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 50] = [
+    pub(crate) const ALL: [MainAction; 51] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -122,6 +124,7 @@ impl MainAction {
         MainAction::FollowConnection,
         MainAction::FollowThis,
         MainAction::NodeView,
+        MainAction::RadioView,
         MainAction::ToolbarNoText,
         MainAction::ToolbarTextRight,
         MainAction::ToolbarTextBottom,
@@ -178,6 +181,7 @@ impl MainAction {
             MainAction::FollowConnection => main_win::FOLLOW_CONNECTION,
             MainAction::FollowThis => main_win::FOLLOW_THIS,
             MainAction::NodeView => main_win::NODE_VIEW,
+            MainAction::RadioView => main_win::RADIO_VIEW,
             MainAction::ToolbarNoText => main_win::TOOLBAR_NO_TEXT,
             MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
@@ -249,6 +253,9 @@ pub(crate) struct ChannelFacts {
     /// There is a node; its window is open.
     pub node: bool,
     pub node_view: bool,
+    /// There is a transceiver to tune; its window is open.
+    pub radio: bool,
+    pub radio_view: bool,
 }
 
 /// The state of the actions that follow the active channel.
@@ -272,6 +279,9 @@ pub(crate) struct ActionStates {
     /// PaxNet is among the devices: the item of its window and the button of its settings show.
     pub node_visible: bool,
     pub node_view_checked: bool,
+    /// A transceiver the core tunes is among the devices.
+    pub radio_visible: bool,
+    pub radio_view_checked: bool,
 }
 
 /// The items of the character set menu and what they choose.
@@ -297,6 +307,8 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         node_settings_enabled: f.node_known,
         node_visible: f.node,
         node_view_checked: f.node_view,
+        radio_visible: f.radio,
+        radio_view_checked: f.radio_view,
     }
 }
 
@@ -321,9 +333,12 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_checked(root, A::FollowConnection.name(), s.follow_checked);
     ui::set_action_enabled(root, A::NodeSettings.name(), s.node_settings_enabled);
     ui::set_action_checked(root, A::NodeView.name(), s.node_view_checked);
+    ui::set_action_checked(root, A::RadioView.name(), s.radio_view_checked);
     root.for_each_item_mut(&mut |i| {
         if [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON].contains(&i.name.as_str()) {
             i.visible = s.node_visible;
+        } else if i.name == main_win::RADIO_VIEW_ITEM {
+            i.visible = s.radio_visible;
         }
     });
 }
@@ -512,6 +527,8 @@ mod tests {
             node_settings_enabled: true,
             node_visible: true,
             node_view_checked: true,
+            radio_visible: true,
+            radio_view_checked: true,
         };
         for s in [on, ActionStates::default()] {
             apply_action_states(&mut form, &s);
@@ -534,6 +551,9 @@ mod tests {
             assert_eq!(checked(&form, MainAction::FollowConnection), s.follow_checked);
             assert_eq!(enabled(&form, MainAction::NodeSettings), s.node_settings_enabled);
             assert_eq!(checked(&form, MainAction::NodeView), s.node_view_checked);
+            assert_eq!(checked(&form, MainAction::RadioView), s.radio_view_checked);
+            let item = form.find_item(main_win::RADIO_VIEW_ITEM).unwrap();
+            assert_eq!(item.visible, s.radio_visible);
             for name in [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON] {
                 assert_eq!(form.find_item(name).unwrap().visible, s.node_visible, "{name}");
             }

@@ -21,7 +21,7 @@ use proto::{Hello, ToClient};
 
 use super::listen::{self, listen};
 use super::port_log::PortLog;
-use super::settings::SettingsFile;
+use super::settings::{SettingsFile, write_last};
 use super::{Alone, Client, Ended, KEPT, Msg, RelayInfoFn, Server, Times};
 use crate::network::{Network, Spawn};
 use crate::push::Push;
@@ -795,12 +795,27 @@ impl Hub {
         for &channel in self.tool_channels.keys().chain(self.tool_channels.keys()) {
             self.core.send(Command::Disconnect { channel });
         }
-        let Hub { core, mut clients, mut network, restart, stopping, addr, device_numbers, .. } =
-            self;
+        let Hub {
+            core,
+            mut clients,
+            mut network,
+            restart,
+            stopping,
+            addr,
+            device_numbers,
+            settings,
+            rx,
+            ..
+        } = self;
         let last = match end {
             End::Stopped => Vec::new(),
             End::Shutdown { keep_links } => core.shutdown(keep_links),
         };
+        for msg in rx.try_iter() {
+            if let (Msg::SettingsChanged { change, .. }, Some(p)) = (msg, settings.path()) {
+                write_last(p, change, device_numbers.as_deref());
+            }
+        }
         let mut events = Vec::new();
         for mut e in last {
             if let Event::Stopped { restart: r } = &mut e {

@@ -7,8 +7,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use serde::{Deserialize, Serialize};
 
 pub use paxtypes::{
-    Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, KissChecksum, Signal,
-    SoundEvent, StationType, TextKind,
+    Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, KissChecksum, RadioSetting,
+    Signal, SoundEvent, StationType, TextKind,
 };
 
 use crate::color::Color;
@@ -36,6 +36,9 @@ pub struct Config {
     /// The beacons, those of PaxNet among them. The core changes them
     /// (`paxcore::Command::PutBeacon`), no window writes them with the other settings
     pub beacons: Vec<BeaconSettings>,
+    /// What transceivers are tuned to at a click, for all that the settings tune
+    /// ([`DeviceKind::radio`])
+    pub radio_memories: Vec<RadioMemory>,
     /// The sounds of the events (in the file by [`SoundEvent::name`])
     pub sounds: BTreeMap<SoundEvent, Sound>,
     /// The events the system shows a notification of while the program is not in front
@@ -949,6 +952,29 @@ impl DeviceKind {
             | DeviceKind::HostmodeSerial(_)
             | DeviceKind::Node(_) => None,
         }
+    }
+
+    /// What the settings set on the transceiver of the device; None: they tune none.
+    pub fn radio(&self) -> Option<RadioSetting> {
+        match self {
+            DeviceKind::Pr430(p) => Some(RadioSetting {
+                frequency: p.frequency,
+                shift: p.shift,
+                mode: p.mode,
+                power: p.power,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Sets on the transceiver of the device what `radio` says, as far as it can be; false: the
+    /// settings tune none.
+    pub fn set_radio(&mut self, radio: &RadioSetting) -> bool {
+        let DeviceKind::Pr430(p) = self else { return false };
+        let RadioSetting { frequency, shift, mode, power } = *radio;
+        (p.frequency, p.shift, p.mode, p.power) = (frequency, shift, mode, power);
+        self.normalize();
+        true
     }
 
     /// Values out of range set to the nearest that is in range, or to the default.
@@ -2075,6 +2101,12 @@ pub struct Windows {
     /// The settings; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub settings: Position,
+    /// The window of the transceivers; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub radio_view: Position,
+    /// The window of the transceivers stays above the others (not written if not)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub radio_view_on_top: bool,
 }
 
 /// The main window in logical pixels; none: 2/3 of the screen, centred.
@@ -2193,6 +2225,36 @@ impl Sending {
     /// As at first.
     pub fn is_unset(&self) -> bool {
         *self == Sending::default()
+    }
+}
+
+/// Radio memories at most.
+pub const MAX_RADIO_MEMORIES: usize = 200;
+
+/// A frequency to tune a transceiver to, with what belongs to it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RadioMemory {
+    /// The name in the list
+    pub name: String,
+    /// What is set on the transceiver: `frequency`, `shift`, `mode` and `power` as in the
+    /// settings of the device
+    #[serde(flatten)]
+    pub radio: RadioSetting,
+    /// The station to connect to there, as in the connect dialog ("DB0ABC", "DB0ABC DB0XYZ"
+    /// with a digipeater); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub station: String,
+}
+
+impl RadioMemory {
+    /// Values out of range set to the nearest that is in range; false: it has no frequency a
+    /// transceiver can be tuned to.
+    pub fn normalize(&mut self) -> bool {
+        let mut device = DeviceKind::Pr430(Pr430Settings::default());
+        device.set_radio(&self.radio);
+        self.radio = device.radio().unwrap_or_default();
+        self.radio.frequency != 0
     }
 }
 
@@ -2385,6 +2447,7 @@ impl Default for Config {
             texts: Texts::default(),
             remote_commands: default_remote_commands(),
             beacons: Vec::new(),
+            radio_memories: Vec::new(),
             sounds: default_sounds(),
             notifications: default_notifications(),
             experiments: BTreeMap::new(),
@@ -2465,6 +2528,8 @@ impl Config {
         number_soundmodems(self.devices.iter_mut().map(|d| &mut d.kind));
         self.beacons.iter_mut().for_each(BeaconSettings::normalize);
         self.beacons.truncate(MAX_BEACONS);
+        self.radio_memories.truncate(MAX_RADIO_MEMORIES);
+        self.radio_memories.retain_mut(RadioMemory::normalize);
         self.display.custom_colors.truncate(MAX_CUSTOM_COLORS);
         let w = &mut self.run.windows.main;
         w.input_height = w.input_height.max(0);

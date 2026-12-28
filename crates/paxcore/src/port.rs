@@ -8,7 +8,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use crate::api::{Calibration, HeardFrame, SignalStats, TestSignal};
+use crate::api::{Calibration, HeardFrame, RadioSetting, RadioState, SignalStats, TestSignal};
 use crate::core::Input;
 use crate::ids::PortId;
 
@@ -150,6 +150,10 @@ pub trait Port: Send {
     /// (persistence 255); false: the channel access as set again. Ports without channel
     /// access ignore it.
     fn set_dama(&mut self, _on: bool) {}
+
+    /// What is set on the transceiver of the open transport from now on
+    /// ([`config::DeviceKind::radio`]). Others ignore it.
+    fn set_radio(&mut self, _radio: RadioSetting) {}
 }
 
 /// Where a port puts what it receives. Cloneable and usable from any thread.
@@ -175,6 +179,11 @@ impl PortSink {
     /// How the modem of the port receives, for whoever asks ([`crate::Command::SignalStats`]).
     pub fn signal(&self, stats: SignalStats) -> bool {
         self.put(Input::Signal { port: self.port, generation: self.generation, stats })
+    }
+
+    /// How the transceiver of the port stands, for whoever asks ([`crate::Command::RadioState`]).
+    pub fn radio(&self, state: RadioState) -> bool {
+        self.put(Input::Radio { port: self.port, generation: self.generation, state })
     }
 
     /// How the last frame came in at the station that has passed it on, for the list of the

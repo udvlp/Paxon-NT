@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use crate::line::Peers;
-use crate::{AgwpeFault, Detail, DeviceStatus, SignalStats, TestSignal};
+use crate::{AgwpeFault, Detail, DeviceStatus, RadioSetting, RadioState, SignalStats, TestSignal};
 
 /// What a protocol step produced.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub struct Output {
     pub status: Option<(DeviceStatus, Detail)>,
     /// How the modem receives (the soundmodem).
     pub signal: Option<SignalStats>,
+    /// How the transceiver stands (the PR430).
+    pub radio: Option<RadioState>,
     /// Notes for the debug log.
     pub debug: Vec<String>,
     /// The connection is of no use: the device thread closes it and opens it again (AGWPE).
@@ -82,6 +84,9 @@ pub trait Protocol: Send {
     /// Under DAMA (see [`crate::Device::set_dama`]) the channel access sends at once, without
     /// looking at the DCD; also called after the start when DAMA is on.
     fn set_dama(&mut self, _on: bool, _out: &mut Output) {}
+    /// What is set on the transceiver from now on (the PR430); also called after the start when it
+    /// was changed before.
+    fn set_radio(&mut self, _radio: RadioSetting) {}
     /// The port is shared with other devices ([`crate::line`]); called before the start.
     fn set_peers(&mut self, _peers: Peers) {}
     /// The stream carries samples of a sound card at these rates (the soundmodem); called

@@ -171,6 +171,7 @@ impl Core {
                     running: true,
                     lost: false,
                     signal: None,
+                    radio: None,
                     info: Some(PortInfo {
                         name: NAME.into(),
                         id: NODE_RADIO_ID.into(),

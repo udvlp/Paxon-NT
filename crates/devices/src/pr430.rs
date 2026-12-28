@@ -24,7 +24,9 @@
 //! no DCD, no frame announced; meanwhile nothing is sent. Every second the host asks
 //! alternately for the frequency and for the mode; a frequency, mode or power of the settings
 //! that the transceiver does not have is sent to it, the frequency and mode again until the
-//! transceiver reports them.
+//! transceiver reports them: [`TRIES`] times, then every [`RETRY_SECONDS`]. They can be changed
+//! while the port is open ([`Protocol::set_radio`]); what the transceiver has is asked for at once
+//! then.
 //!
 //! The 6PACK firmware of the Quansheng UV-K5 V3 speaks the same and works on 2 m too, which the
 //! channel numbers of the PR430 cannot name. It has a command of its own for that
@@ -41,7 +43,7 @@ use crate::sixpack::{
     code, encode,
 };
 use crate::tnc::{Output, Protocol, TncParams};
-use crate::{Detail, DeviceStatus};
+use crate::{Detail, DeviceStatus, RadioSetting, RadioState};
 
 /// The speed of the serial port (8N1, no handshake).
 pub const BAUDRATE: u32 = 57600;
@@ -97,6 +99,14 @@ pub const ALIVE: Duration = Duration::from_secs(4);
 pub const PENDING_SECONDS: u8 = 20;
 /// Questions for the frequency without an answer, after which [`cmd::FREQUENCY_HZ`] is tried.
 pub const UNANSWERED: u8 = 2;
+/// A frequency or mode the transceiver does not take over is refused after so many times, ...
+pub const TRIES: u8 = 3;
+/// ... and sent again only every so many seconds.
+pub const RETRY_SECONDS: u8 = 30;
+/// Ticks after a change until the transceiver has been asked for the mode; for the frequency at
+/// [`CHECK_FREQUENCY`]. It takes a change over within a tick.
+const CHECK: u8 = 5;
+const CHECK_FREQUENCY: u8 = 3;
 /// After opening, the device thread waits this long for the transceiver before it reports
 /// ready.
 const START_WAIT: Duration = Duration::from_millis(1500);
@@ -167,6 +177,28 @@ pub struct Radio {
     pub mode: Option<Mode>,
     /// 1 low, 2 medium, 3 high (index into [`POWER_LEVELS`]); 0 unchanged.
     pub power: u8,
+}
+
+impl From<RadioSetting> for Radio {
+    fn from(s: RadioSetting) -> Radio {
+        Radio {
+            frequency: s.frequency,
+            shift: s.shift,
+            mode: Mode::from_number(s.mode).filter(|m| *m != Mode::Fm),
+            power: if s.power < POWER_LEVELS.len() as u32 { s.power as u8 } else { 0 },
+        }
+    }
+}
+
+impl From<Radio> for RadioSetting {
+    fn from(r: Radio) -> RadioSetting {
+        RadioSetting {
+            frequency: r.frequency,
+            shift: r.shift,
+            mode: r.mode.map_or(0, |m| m as u32),
+            power: r.power.into(),
+        }
+    }
 }
 
 impl Radio {
@@ -280,10 +312,28 @@ pub struct Pr430 {
     shift: i32,
     mode: Option<Mode>,
     power: u8,
+    /// The same as it was reported last.
+    reported: Radio,
+    /// It was told the frequency, the mode and has not reported it since.
+    told_frequency: bool,
+    told_mode: bool,
+    /// How often it was told the frequency, the mode wanted without reporting it.
+    tries_frequency: u8,
+    tries_mode: u8,
+    /// Seconds until it is told again after [`TRIES`].
+    retry_left: u8,
+    /// The settings were changed while the port is open: what it is told it is asked for soon.
+    changed: bool,
+    /// Ticks until then ([`CHECK`]).
+    check: u8,
+    /// The state told last.
+    shown_state: Option<RadioState>,
     /// The transceiver has answered [`cmd::FREQUENCY_HZ`]: from then on only that is used.
     knows_hz: bool,
     /// Questions for the frequency since the last answer.
     unanswered: u8,
+    /// Those with [`cmd::FREQUENCY_HZ`] that it has never answered.
+    hz_unanswered: u8,
     /// The next question for the frequency is [`cmd::FREQUENCY_HZ`], if it is tried.
     try_hz: bool,
     /// The frequency and mode the status shows.
@@ -327,8 +377,18 @@ impl Pr430 {
             shift: 0,
             mode: None,
             power: 0,
+            reported: Radio::default(),
+            told_frequency: false,
+            told_mode: false,
+            tries_frequency: 0,
+            tries_mode: 0,
+            retry_left: 0,
+            changed: false,
+            check: 0,
+            shown_state: None,
             knows_hz: false,
             unanswered: 0,
+            hz_unanswered: 0,
             try_hz: true,
             shown_radio: None,
             info: None,
@@ -421,6 +481,7 @@ impl Pr430 {
             }
         }
         self.calibrating_left = self.calibrating_left.saturating_sub(1);
+        self.retry_left = self.retry_left.saturating_sub(1);
         self.update_led(out);
         out.write.push(LED_IDLE | self.led);
     }
@@ -564,15 +625,23 @@ impl Pr430 {
             &[cmd::FREQUENCY, hi, lo, shift] => {
                 self.frequency = frequency_of(hi, lo);
                 self.shift = shift as i8 as i32 * 100_000;
-                self.unanswered = 0;
+                self.frequency_reported();
             }
             &[cmd::FREQUENCY_HZ, f3, f2, f1, f0, s3, s2, s1, s0] => {
                 self.frequency = u32::from_be_bytes([f3, f2, f1, f0]);
                 self.shift = i32::from_be_bytes([s3, s2, s1, s0]);
                 self.knows_hz = true;
-                self.unanswered = 0;
+                self.hz_unanswered = 0;
+                self.frequency_reported();
             }
-            &[cmd::MODE, m] => self.mode = Some(Mode::of_byte(m)),
+            &[cmd::MODE, m] => {
+                self.mode = Some(Mode::of_byte(m));
+                self.reported.mode = self.mode;
+                self.told_mode = false;
+                if self.want.mode == self.mode {
+                    self.tries_mode = 0;
+                }
+            }
             [cmd::STATE, rest @ ..] if !rest.is_empty() => {
                 self.receiver.s_meter = rest[0] << 2;
                 if let Some(&c) = rest.get(1) {
@@ -586,6 +655,15 @@ impl Pr430 {
         }
     }
 
+    fn frequency_reported(&mut self) {
+        (self.reported.frequency, self.reported.shift) = (self.frequency, self.shift);
+        self.unanswered = 0;
+        self.told_frequency = false;
+        if !self.other_frequency() {
+            self.tries_frequency = 0;
+        }
+    }
+
     /// The question for the frequency.
     fn frequency_question(&mut self) -> u8 {
         let mut hz = self.knows_hz;
@@ -595,20 +673,55 @@ impl Pr430 {
             self.try_hz = !self.try_hz;
         }
         self.unanswered = self.unanswered.saturating_add(1);
+        if hz && !self.knows_hz {
+            self.hz_unanswered = self.hz_unanswered.saturating_add(1);
+        }
         if hz { cmd::FREQUENCY_HZ } else { cmd::FREQUENCY }
     }
 
-    /// Sends the frequency of the settings when the transceiver does not have it.
-    fn set_radio_frequency(&mut self, out: &mut Output) -> bool {
+    /// The frequency of the settings is one the transceiver can be told now.
+    fn can_have_frequency(&self) -> bool {
+        self.want.on_70cm() || (self.knows_hz && self.want.on_2m())
+    }
+
+    /// The settings want a frequency that the transceiver can be told and does not have.
+    fn other_frequency(&self) -> bool {
         let w = self.want;
-        let set = if self.knows_hz {
+        if self.knows_hz {
             (w.on_70cm() || w.on_2m()) && (w.frequency, w.shift) != (self.frequency, self.shift)
         } else {
             w.on_70cm()
                 // the shift in the transceiver's steps: a finer one would be set again and again
                 && (channel(w.frequency) != channel(self.frequency)
                     || w.shift / 100_000 != self.shift / 100_000)
-        };
+        }
+    }
+
+    /// Whether to tell the transceiver again what it was told `tries` times.
+    fn tries_again(&self, tries: u8) -> bool {
+        match tries {
+            0 => true,
+            // (it takes a change over only after what it is sending)
+            _ if self.tx_pending > 0 => false,
+            1..TRIES => true,
+            _ => self.retry_left == 0,
+        }
+    }
+
+    /// The transceiver has been told something for the `tries`-th time.
+    fn told(&mut self, tries: u8) {
+        if tries >= TRIES {
+            self.retry_left = RETRY_SECONDS;
+        }
+        if self.changed {
+            self.check = CHECK;
+        }
+    }
+
+    /// Sends the frequency of the settings when the transceiver does not have it.
+    fn set_radio_frequency(&mut self, out: &mut Output) -> bool {
+        let w = self.want;
+        let set = self.other_frequency() && self.tries_again(self.tries_frequency);
         if set {
             out.write.extend(if self.knows_hz {
                 set_frequency_hz(w.frequency, w.shift)
@@ -617,6 +730,9 @@ impl Pr430 {
             });
             self.frequency = w.frequency;
             self.shift = w.shift;
+            self.told_frequency = true;
+            self.tries_frequency = self.tries_frequency.saturating_add(1);
+            self.told(self.tries_frequency);
         }
         set
     }
@@ -636,14 +752,57 @@ impl Pr430 {
         }
         if let Some(m) = w.mode
             && self.mode != Some(m)
+            && self.tries_again(self.tries_mode)
         {
             out.write.extend(command(&[cmd::MODE, m.byte()]));
             self.mode = Some(m);
+            self.told_mode = true;
+            self.tries_mode = self.tries_mode.saturating_add(1);
+            self.told(self.tries_mode);
             return;
         }
-        if w.power != self.power && (w.power as usize) < POWER_LEVELS.len() {
+        // (0: as it is)
+        if w.power != 0 && w.power != self.power && (w.power as usize) < POWER_LEVELS.len() {
             out.write.extend(command(&[cmd::POWER, POWER_LEVELS[w.power as usize]]));
             self.power = w.power;
+            return;
+        }
+        if self.check > 0 {
+            self.check -= 1;
+            match self.check {
+                CHECK_FREQUENCY => {
+                    let question = self.frequency_question();
+                    out.write.extend(command(&[question]));
+                }
+                0 => out.write.extend(command(&[cmd::MODE])),
+                _ => {}
+            }
+        }
+    }
+
+    /// How the transceiver stands.
+    fn state(&self, now: Instant) -> RadioState {
+        let w = self.want;
+        let here = self.alive(now);
+        let frequency = w.frequency == 0
+            || (self.can_have_frequency() && !self.told_frequency && !self.other_frequency());
+        let mode = w.mode.is_none() || (!self.told_mode && self.mode == w.mode);
+        let power = w.power == 0 || w.power == self.power;
+        let settled = here && frequency && mode && power;
+        // (one on 2 m can be told only once the transceiver has answered in Hz)
+        let never = w.frequency != 0
+            && !self.can_have_frequency()
+            && (!w.on_2m() || self.hz_unanswered >= UNANSWERED);
+        let tried = self.tries_frequency.max(self.tries_mode) >= TRIES;
+        RadioState {
+            wanted: w.into(),
+            here,
+            reported: Radio { power: self.power, ..self.reported }.into(),
+            settled,
+            refused: here && !settled && (never || tried),
+            s_meter: self.receiver.s_meter >> 2,
+            dcd: self.dcd,
+            sending: self.tx_pending > 0 || !self.queue.is_empty(),
         }
     }
 
@@ -724,9 +883,25 @@ impl Protocol for Pr430 {
         self.dama = on;
     }
 
+    fn set_radio(&mut self, radio: RadioSetting) {
+        let radio = Radio::from(radio);
+        if radio == self.want {
+            return;
+        }
+        self.want = radio;
+        self.tries_frequency = 0;
+        self.tries_mode = 0;
+        self.retry_left = 0;
+        self.hz_unanswered = 0;
+        self.changed = true;
+        self.check = CHECK;
+    }
+
     fn service(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
         // the driver's timer: resync byte every tick, LED and question every second
+        let mut ticked = false;
         while now >= self.next_tick {
+            ticked = true;
             self.next_tick += TICK;
             if now >= self.next_tick + TICK {
                 // late (the thread was held up): no catching up
@@ -753,8 +928,13 @@ impl Protocol for Pr430 {
             self.frequency = 0;
             self.shift = 0;
             self.power = 0;
+            self.reported = Radio::default();
+            (self.told_frequency, self.told_mode) = (false, false);
+            (self.tries_frequency, self.tries_mode, self.retry_left) = (0, 0, 0);
+            self.receiver = ReceiverState::default();
             self.knows_hz = false;
             self.unanswered = 0;
+            self.hz_unanswered = 0;
             self.try_hz = true;
         }
 
@@ -781,6 +961,13 @@ impl Protocol for Pr430 {
 
         self.update_led(out);
         self.status(now, out);
+        if ticked {
+            let state = self.state(now);
+            if self.shown_state != Some(state) {
+                self.shown_state = Some(state);
+                out.radio = Some(state);
+            }
+        }
 
         let mut wait = self.next_tick.saturating_duration_since(now);
         if !self.queue.is_empty() && self.calibrating_left == 0 {
@@ -1143,6 +1330,85 @@ mod tests {
             written.append(&mut out.write);
         }
         assert_eq!(commands(&written), [vec![CONTROL, 1, 0x0B, 0xF8, 0xB4]]);
+    }
+
+    /// What the settings want is told to the open port, and what the transceiver has is asked for
+    /// at once.
+    #[test]
+    fn the_radio_is_set_while_the_port_is_open() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        ticks(&mut p, t, 0..2);
+        let want = RadioSetting { frequency: 438_300_000, shift: -7_600_000, mode: 2, power: 0 };
+        p.set_radio(want);
+        let set = vec![CONTROL, 1, 0x0B, 0xF8, 0xB4];
+        assert_eq!(ticks(&mut p, t, 2..4), [set.clone(), vec![CONTROL, 2, MODE_AFSK]]);
+        assert!(!p.state(t).settled);
+        assert_eq!(ticks(&mut p, t, 4..9), [[CONTROL, 1], [CONTROL, 2]]);
+        p.input(&from_radio(CONTROL, &set[1..]), t, &mut out);
+        assert!(!p.state(t).settled, "the mode is not known yet");
+        p.input(&from_radio(CONTROL, &[2, MODE_AFSK]), t, &mut out);
+        let state = p.state(t);
+        assert_eq!((state.wanted, state.reported), (want, want));
+        assert!(state.here && state.settled && !state.refused);
+        // the power alone; 0 leaves it as it is
+        p.set_radio(RadioSetting { power: 3, ..want });
+        assert!(ticks(&mut p, t, 10..12).contains(&vec![CONTROL, 3, 0xFF]));
+        p.set_radio(want);
+        assert!(!ticks(&mut p, t, 12..18).iter().any(|c| c.get(1) == Some(&3)));
+        assert_eq!(p.state(t).reported.power, 3);
+    }
+
+    /// A UV-K5 that does not take a mode over is told a few times, then seldom.
+    #[test]
+    fn what_is_not_taken_over_is_refused() {
+        let (mut p, t) = running(Radio { mode: Some(Mode::Fsk), ..Radio::default() });
+        let mut told = Vec::new();
+        for s in 0..70u32 {
+            let c = ticks(&mut p, t, s * 10..s * 10 + 10);
+            if c.contains(&vec![CONTROL, 2, MODE_FSK]) {
+                told.push(s);
+            }
+            let mut out = Output::default();
+            p.input(&from_radio(CONTROL, &[2, MODE_AFSK]), t, &mut out);
+            assert_eq!(p.state(t + TICK * s * 10).refused, s >= 2, "{s} s");
+        }
+        assert_eq!(told, [0, 1, 2, 32, 62]);
+        assert_eq!(p.state(t + TICK * 699).reported.mode, 2);
+        // another one that it has: no longer refused
+        p.set_radio(RadioSetting { mode: 2, ..RadioSetting::default() });
+        assert!(p.state(t + TICK * 699).settled);
+    }
+
+    /// A PR430 cannot be told a frequency on 2 m.
+    #[test]
+    fn two_metres_are_refused_by_a_pr430() {
+        let (mut p, t) = running(Radio { frequency: 144_800_000, ..Radio::default() });
+        let mut out = Output::default();
+        for s in 0..8u32 {
+            if ticks(&mut p, t, s * 10..s * 10 + 10).contains(&vec![CONTROL, 1]) {
+                p.input(&from_radio(CONTROL, &[1, 0x0B, 0xF8, 0]), t, &mut out);
+            }
+        }
+        let state = p.state(t + TICK * 79);
+        assert!(state.refused && !state.settled);
+        assert_eq!(state.reported.frequency, 438_300_000);
+    }
+
+    /// The state goes out when it changes.
+    #[test]
+    fn the_state_is_told_when_it_changes() {
+        let (mut p, t) = running(Radio::default());
+        let mut out = Output::default();
+        p.service(t, &mut out);
+        assert!(out.radio.take().is_some_and(|s| s.here && s.settled));
+        p.input(&[0x80], t + TICK, &mut out);
+        p.service(t + TICK, &mut out);
+        assert_eq!(out.radio, None);
+        p.input(&from_radio(CONTROL, &[0x10, 0x2A, 0x85, 0x30]), t, &mut out);
+        p.input(&[0x88], t + TICK, &mut out);
+        p.service(t + TICK * 2, &mut out);
+        assert!(out.radio.is_some_and(|s| s.dcd && s.s_meter == 42 && !s.sending));
     }
 
     #[test]

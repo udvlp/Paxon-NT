@@ -185,6 +185,15 @@ export type Command =
 	/** Asks how the modem of `port` receives (`Event::SignalStats`). */
 	| { t: 'SignalStats'; request: RequestId; port: PortId }
 	/**
+	 * Sets `radio` on the transceiver of `port` (`config::DeviceKind::radio`) while the port
+	 * goes on running; the core has the settings of the device written itself. With `disconnect`
+	 * the links of the port end first, if the transceiver goes to another frequency or mode
+	 * (from 4.0.4063, as the next one beyond protocol version 2).
+	 */
+	| { t: 'SetRadio'; port: PortId; radio: RadioSetting; disconnect: boolean }
+	/** Asks how the transceiver of `port` stands (`Event::RadioState`). */
+	| { t: 'RadioState'; request: RequestId; port: PortId }
+	/**
 	 * Asks for the stations heard (`Event::Heard`); `revision`: that of the list the client
 	 * has, 0 without one.
 	 */
@@ -660,6 +669,18 @@ export type Charset =
 	| 'Latin1'
 	/** UTF-8. */
 	| 'Utf8';
+
+/** What is set on the transceiver, in the numbers of its device's settings. */
+export interface RadioSetting {
+	/** Hz, receiving; 0 leaves it as the transceiver has it. */
+	frequency?: number;
+	/** The frequency for sending minus the one for receiving, Hz. */
+	shift?: number;
+	/** 0 unchanged, 1 FSK 9600 baud, 2 AFSK 1200 baud (reported also 3: FM). */
+	mode?: number;
+	/** 0 unchanged, 1 low, 2 medium, 3 high. */
+	power?: number;
+}
 
 /** A beacon (`Command::Beacon`): a text sent as UI frame. */
 export interface Beacon {
@@ -1641,6 +1662,11 @@ export type Event =
 	 */
 	| { t: 'SignalStats'; request: RequestId; port: PortId; stats: SignalStats | null }
 	/**
+	 * Answer to `Command::RadioState`; None: there is no transceiver that the settings tune
+	 * (from 4.0.4063, beyond protocol version 2).
+	 */
+	| { t: 'RadioState'; request: RequestId; port: PortId; radio: PortRadio | null }
+	/**
 	 * Answer to `Command::Heard`: the stations heard, the last one first; None: nothing has
 	 * changed since `revision`.
 	 */
@@ -2026,6 +2052,21 @@ export interface SignalStats {
 	bit_errors?: BitErrors | null;
 }
 
+/** The transceiver of a port (`Event::RadioState`). */
+export interface PortRadio {
+	/** What its settings set on it. */
+	setting?: RadioSetting;
+	/** How it stands; None: its port does not run, or it has not told yet. */
+	state?: RadioState | null;
+	/**
+	 * The other stations of the links on the port, those of the node and of other programs
+	 * among them.
+	 */
+	links?: string[];
+	/** The links end, then the transceiver is set (`Command::SetRadio`). */
+	ending?: boolean;
+}
+
 /** A station heard on a radio channel (`Event::Heard`). */
 export interface HeardStation {
 	call: string;
@@ -2402,6 +2443,29 @@ export interface BitErrors {
 	/** Those of about the last second. */
 	last_bits: number;
 	last_errors: number;
+}
+
+/** How a transceiver stands. */
+export interface RadioState {
+	/** What it is to have: what follows is about that. */
+	wanted?: RadioSetting;
+	/** It answers. */
+	here?: boolean;
+	/**
+	 * What it reports; what it has not reported is 0. It does not report its power: that is the
+	 * one last set on it.
+	 */
+	reported?: RadioSetting;
+	/** It has what is wanted. */
+	settled?: boolean;
+	/** It was told several times what is wanted and reports something else, or it cannot be told. */
+	refused?: boolean;
+	/** The strength of what it receives, 0 to 63. */
+	s_meter?: number;
+	/** It hears a signal. */
+	dcd?: boolean;
+	/** It has frames that are not sent yet. */
+	sending?: boolean;
 }
 
 /** As `HeardFrame` tells it. */

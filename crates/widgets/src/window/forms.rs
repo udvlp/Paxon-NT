@@ -61,6 +61,8 @@ pub(super) struct Forms {
     pub(super) restore: Vec<FormId>,
     /// Forms whose windows are to take the size of their forms (`Context::set_form_size`).
     pub(super) sized: Vec<FormId>,
+    /// Forms whose windows are to stay above the others or no longer (`Context::set_on_top`).
+    pub(super) topped: Vec<FormId>,
     /// The forms of the main form are being closed before it (`close_owned_first`).
     ending: bool,
     /// `AppEvent::Preparing` is to come once more (`Context::prepare_again`).
@@ -308,6 +310,14 @@ impl<'a> Context<'a> {
         let Some(s) = self.forms.get_mut(id) else { return };
         s.root.set_size(w, h, fonts);
         self.forms.sized.push(id);
+    }
+
+    /// Has the window of form `id` stay above the others, or no longer.
+    pub fn set_on_top(&mut self, id: FormId, on: bool) {
+        let Some(w) = self.forms.get_mut(id).and_then(|s| s.root.window_mut()) else { return };
+        if std::mem::replace(&mut w.stay_on_top, on) != on {
+            self.forms.topped.push(id);
+        }
     }
 
     /// Brings the window of form `id` to the front and activates it.

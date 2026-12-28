@@ -33,6 +33,7 @@ impl Core {
             Command::Connect { port, .. }
             | Command::SetKeepalive { port, .. }
             | Command::Calibrate { port, .. }
+            | Command::SetRadio { port, .. }
             | Command::TestSignal { port, .. } => {
                 self.ports.iter().any(|p| p.no == *port && opening(p))
             }
@@ -226,6 +227,10 @@ impl Core {
                     .and_then(|p| p.signal.clone());
                 self.events.push(Event::SignalStats { request, port, stats });
             }
+            Command::SetRadio { port, radio, disconnect } => {
+                self.set_radio(port, radio, disconnect)
+            }
+            Command::RadioState { request, port } => self.radio_state(request, port),
             Command::Heard { request, revision: known } => {
                 let revision = self.heard.revision();
                 let stations = (known != revision).then(|| self.heard.stations(self.now.at));

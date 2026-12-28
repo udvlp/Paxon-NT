@@ -38,6 +38,7 @@ mod persist;
 mod ports;
 mod program_links;
 mod programs;
+mod radio;
 mod thread;
 mod transmitter;
 
@@ -57,7 +58,7 @@ use devices::hostmode::{LinkDevice, LinkEvent};
 use crate::api::Subscription;
 use crate::api::{
     Calibration, ChannelNo, Command, Console, Event, Hardware, HeardFrame, LinkHandle, LoanEvent,
-    MAX_CHANNELS, MIN_CHANNELS, OutputKind, RawFrame, SavedLink, Settings, SignalStats,
+    MAX_CHANNELS, MIN_CHANNELS, OutputKind, RadioState, RawFrame, SavedLink, Settings, SignalStats,
 };
 use crate::channel::{Channel, Out};
 use crate::clock::Now;
@@ -161,6 +162,12 @@ pub(crate) enum Input {
         generation: u64,
         frame: HeardFrame,
     },
+    /// [`PortSink::radio`].
+    Radio {
+        port: PortId,
+        generation: u64,
+        state: RadioState,
+    },
     /// [`PortSink::calibration`].
     Calibration {
         port: PortId,
@@ -227,6 +234,7 @@ impl Input {
             Input::Frame { port, generation, .. }
             | Input::Waiting { port, generation, .. }
             | Input::Signal { port, generation, .. }
+            | Input::Radio { port, generation, .. }
             | Input::Heard { port, generation, .. }
             | Input::Calibration { port, generation, .. }
             | Input::PortStatus { port, generation, .. }
@@ -282,6 +290,8 @@ struct PortEntry {
     lost: bool,
     /// How its modem receives, as it said last while the port runs (the soundmodem).
     signal: Option<SignalStats>,
+    /// How its transceiver stands, as it said last while the port runs (the PR430).
+    radio: Option<RadioState>,
     info: Option<PortInfo>,
     /// A frame port the worker opens.
     opening: Option<Opening>,
@@ -383,6 +393,8 @@ pub(crate) struct Core {
     programs: programs::Programs,
     /// The ports lent to another Paxon.
     lending: lend::Lending,
+    /// The transceivers that are tuned.
+    radios: radio::Radios,
 }
 
 impl Core {
@@ -443,6 +455,7 @@ impl Core {
             transmitters: Vec::new(),
             programs: programs::Programs::default(),
             lending: lend::Lending::default(),
+            radios: radio::Radios::default(),
         }
     }
 
@@ -536,6 +549,7 @@ impl Core {
             self.run_beacons();
             self.run_lending();
             self.run_ports();
+            self.run_radios();
             self.tell_borrowers();
         }
         for (port, frame) in self.signals.drain(..) {
@@ -638,10 +652,13 @@ impl Core {
         if let Some(t) = self.transmitter_timer(now) {
             d = d.min(t);
         }
-        for t in [self.beacon_timer(), self.programs.again(), self.lending.timer(now.at)]
-            .into_iter()
-            .flatten()
-        {
+        let timers = [
+            self.beacon_timer(),
+            self.programs.again(),
+            self.lending.timer(now.at),
+            self.radios.timer(),
+        ];
+        for t in timers.into_iter().flatten() {
             d = d.min(t.saturating_duration_since(now.at));
         }
         for c in &self.conns {
@@ -795,6 +812,11 @@ impl Core {
                     self.signals.extend(stats.last.iter().map(|last| (port, last.clone())));
                     self.tell_borrower(port, || LoanEvent::Signal { stats: stats.clone() });
                     self.ports[pi].signal = Some(stats);
+                }
+            }
+            Input::Radio { port, generation, state } => {
+                if let Some(pi) = self.port_of(port, generation) {
+                    self.radio_told(pi, state);
                 }
             }
             Input::Heard { port, generation, frame } => {

@@ -182,7 +182,15 @@ impl Hub {
         let Some(p) = self.settings.path.as_deref() else { return };
         let mut accepted = None;
         let written = match change {
-            Change::Devices(devices) => write_devices(p, devices, self.device_numbers.as_deref()),
+            Change::Devices(devices) => {
+                let before = read_settings(p).ok();
+                let written = write_devices(p, devices, self.device_numbers.as_deref());
+                // (a window that has tuned a transceiver may have written it as well)
+                if written.as_ref().ok() == before.as_ref() && before.is_some() {
+                    return;
+                }
+                written
+            }
             Change::Beacons(beacons) => {
                 // settings made from those before are none of before: they take the beacons of
                 // the file anyway (`hidden::beacons_back`)
@@ -246,6 +254,15 @@ impl Hub {
                 _ => {}
             }
         }
+    }
+}
+
+/// What the core has changed of the devices at its end, into the settings file `path`: no client
+/// is there any more to be told.
+pub(super) fn write_last(path: &Path, change: Change, numbers: Option<&[Option<PortId>]>) {
+    let Change::Devices(devices) = change else { return };
+    if let Err(e) = write_devices(path, devices, numbers) {
+        log::error(format_args!("settings not written: {e}"));
     }
 }
 

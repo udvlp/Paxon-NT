@@ -18,8 +18,8 @@ use crate::state::Snapshot;
 pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects.
 pub use paxtypes::{
-    BinaryProtocol, BitErrors, Calibration, HeardFrame, IncomingConnect, SignalStats, StationType,
-    TestSignal, TextKind,
+    BinaryProtocol, BitErrors, Calibration, HeardFrame, IncomingConnect, RadioSetting, RadioState,
+    SignalStats, StationType, TestSignal, TextKind,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -510,6 +510,7 @@ impl Command {
             | Command::RemoveClient { request, .. }
             | Command::LinkStats { request, .. }
             | Command::SignalStats { request, .. }
+            | Command::RadioState { request, .. }
             | Command::Heard { request, .. }
             | Command::Frames { request, .. }
             | Command::NodeState { request }
@@ -535,6 +536,7 @@ impl Event {
         match self {
             Event::LinkStats { request, .. }
             | Event::SignalStats { request, .. }
+            | Event::RadioState { request, .. }
             | Event::Heard { request, .. }
             | Event::Frames { request, .. }
             | Event::NodeState { request, .. }
@@ -682,6 +684,20 @@ pub enum Command {
     },
     /// Asks how the modem of `port` receives ([`Event::SignalStats`]).
     SignalStats {
+        request: RequestId,
+        port: PortId,
+    },
+    /// Sets `radio` on the transceiver of `port` ([`config::DeviceKind::radio`]) while the port
+    /// goes on running; the core has the settings of the device written itself. With `disconnect`
+    /// the links of the port end first, if the transceiver goes to another frequency or mode
+    /// (from 4.0.4063, as the next one beyond protocol version 2).
+    SetRadio {
+        port: PortId,
+        radio: RadioSetting,
+        disconnect: bool,
+    },
+    /// Asks how the transceiver of `port` stands ([`Event::RadioState`]).
+    RadioState {
         request: RequestId,
         port: PortId,
     },
@@ -1359,6 +1375,21 @@ pub enum NodeNet {
     Local,
 }
 
+/// The transceiver of a port ([`Event::RadioState`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PortRadio {
+    /// What its settings set on it.
+    pub setting: RadioSetting,
+    /// How it stands; None: its port does not run, or it has not told yet.
+    pub state: Option<RadioState>,
+    /// The other stations of the links on the port, those of the node and of other programs
+    /// among them.
+    pub links: Vec<String>,
+    /// The links end, then the transceiver is set ([`Command::SetRadio`]).
+    pub ending: bool,
+}
+
 /// The link of the node to a neighbour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum NodeLinkState {
@@ -1529,6 +1560,13 @@ pub enum Event {
         request: RequestId,
         port: PortId,
         stats: Option<SignalStats>,
+    },
+    /// Answer to [`Command::RadioState`]; None: there is no transceiver that the settings tune
+    /// (from 4.0.4063, beyond protocol version 2).
+    RadioState {
+        request: RequestId,
+        port: PortId,
+        radio: Option<PortRadio>,
     },
     /// Answer to [`Command::Heard`]: the stations heard, the last one first; None: nothing has
     /// changed since `revision`.

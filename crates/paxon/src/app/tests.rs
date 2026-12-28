@@ -937,6 +937,40 @@ fn axip_properties() {
     assert_eq!((a.host.as_str(), a.name.as_str(), a.keepalive), ("db0xyz.de", "Nord", seconds));
 }
 
+/// A transceiver on another frequency goes on running; another port opens it again. A core of
+/// before opens it again for every change.
+#[test]
+fn a_transceiver_is_tuned_without_a_restart() {
+    use crate::forms::pr430_device::id as pr430;
+    let fonts = crate::resources::fonts();
+    let settings = config::Pr430Settings { port: "COM3".into(), mode: 2, ..Default::default() };
+    let device = config::Device::new(config::DeviceKind::Pr430(settings));
+    let restart =
+        [DeviceOp::Remove { port: PortId(0) }, DeviceOp::Start { port: PortId(0), index: 0 }];
+    for tunes_radios in [true, false] {
+        let mut config = Config { devices: vec![device.clone()], ..Config::default() };
+        let ctx = DeviceContext { tunes_radios, ..running(&config, DeviceStatus::Ready) };
+        let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, ctx).unwrap();
+        select_device(&mut dialog, 0);
+        let mut enter = |d: &mut SettingsDialog, config: &mut Config, name: &str, text: &str| {
+            let mut props = shown(click(d, &mut dialog, dev::PROPERTIES, &fonts));
+            crate::controls::set_text(&mut props, name, text);
+            close(d, &mut dialog, &props, DialogResult::Ok);
+            d.apply(&mut dialog, config)
+        };
+        let ops = enter(&mut d, &mut config, pr430::FREQUENCY, "438.300");
+        let radio = config::RadioSetting { frequency: 438_300_000, mode: 2, ..Default::default() };
+        if tunes_radios {
+            assert_eq!(ops, [DeviceOp::SetRadio { port: PortId(0), radio }]);
+        } else {
+            assert_eq!(ops, restart);
+            continue;
+        }
+        assert_eq!(config.devices[0].kind.radio(), Some(radio));
+        assert_eq!(enter(&mut d, &mut config, pr430::TX_DELAY, "20"), restart);
+    }
+}
+
 /// A TNC with IPKISS: over AXIP the ports are not to be set; every change but one of AX.25
 /// restarts the device, which has its parameters from the start.
 #[test]

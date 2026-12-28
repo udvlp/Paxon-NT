@@ -132,6 +132,9 @@ pub(super) struct Ui {
     pub(super) follow: Option<super::follow::Follow>,
     /// View › PaxNet Status while it is open.
     pub(super) node_view: Option<super::node_view::NodeView>,
+    /// The window of the transceivers, and a connect from it that the core has not answered.
+    pub(super) radio_view: Option<super::radio_view::RadioView>,
+    pub(super) radio_connect: Option<super::PendingConnect>,
     /// The core's beacons.
     pub(super) beacons: Vec<super::beacon::Shown>,
     /// The band over the consoles while the core on another computer is not reached.
@@ -222,6 +225,8 @@ impl Ui {
             recording: None,
             follow: None,
             node_view: None,
+            radio_view: None,
+            radio_connect: None,
             beacons: Vec::new(),
             link_band: Default::default(),
             core_state: Default::default(),
@@ -377,6 +382,8 @@ impl App {
             node_known: self.knows_node(),
             node: self.offers_node_view(),
             node_view: self.ui.node_view.is_some(),
+            radio: self.offers_radio_view(),
+            radio_view: self.ui.radio_view.is_some(),
         }
     }
 
@@ -496,6 +503,7 @@ impl App {
             A::LinkInspector => self.toggle_link_inspector(forms, cx),
             A::FollowConnection => self.toggle_follow(forms, cx),
             A::NodeView => self.toggle_node_view(forms, cx),
+            A::RadioView => self.toggle_radio_view(forms, cx),
             A::NodeSettings => self.open_node_settings(forms, cx),
             A::FollowThis => {
                 if let Some(console) = self.popup_console.take() {

@@ -491,6 +491,9 @@ impl App {
                 DeviceOp::SetKeepalive { port, seconds } => {
                     self.core.send(Command::SetKeepalive { port, seconds });
                 }
+                DeviceOp::SetRadio { port, radio } => {
+                    self.core.send(Command::SetRadio { port, radio, disconnect: true });
+                }
             }
         }
     }

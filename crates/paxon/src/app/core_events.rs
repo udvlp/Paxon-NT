@@ -141,6 +141,7 @@ impl App {
         }
         self.files_lost(cx, &text);
         self.node_view_lost();
+        self.radio_view_lost();
         self.program_servers_lost();
     }
 
@@ -247,6 +248,9 @@ impl App {
                     }
                 }
                 CoreEvent::NodeState { request, state } => self.node_told(cx, request, *state),
+                CoreEvent::RadioState { request, port, radio } => {
+                    self.radio_told(cx, request, port, radio)
+                }
                 CoreEvent::ProgramServers { request, kiss, agwpe } => {
                     self.program_servers_told(cx, request, kiss, agwpe)
                 }
@@ -297,6 +301,8 @@ impl App {
                                 }
                             }
                         }
+                    } else if self.radio_connect_told(request, result) {
+                        activate = channel.map(ChannelNo::get);
                     }
                 }
                 CoreEvent::Channels { count: n } => self.channels_changed(cx, n),
