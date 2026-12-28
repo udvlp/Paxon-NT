@@ -5,7 +5,7 @@
 
 use ax25::{Callsign, Digi, Frame, FrameKind, PID_TEXT, Unnumbered};
 
-use crate::{Action, Clock, LinkId, LinkOption, Node, Port, Role, Way};
+use crate::{Action, Clock, LinkId, Node, Port, Role, Way};
 
 /// The frame is repeated after so long, and given up after so long.
 const AGAIN: u64 = 10_000;
@@ -108,8 +108,7 @@ impl Node {
         {
             return Some(format!("{} is a node of NET/ROM", crate::commands::node_name(&n)));
         }
-        let neighbour =
-            |l: &&crate::LinkConfig| same(l.call) && (all || l.option != LinkOption::Secret);
+        let neighbour = |l: &&crate::LinkConfig| same(l.call) && (all || !l.option.is_hidden());
         let l = self.config.links.iter().find(neighbour)?;
         Some(format!("{} is a neighbour on port {}, not connected", l.call, l.port))
     }

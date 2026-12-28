@@ -271,8 +271,11 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `sysop_password` | mindestens 20 Zeichen, sonst wird niemand Sysop |
 
 Ein Nachbar in `links` ist `FLEXNET` (auch ohne Art), `NETROM` (die Zahl ist die Qualität), `INP3`
-oder `LOCAL`, eine Station ohne eigenes Netz, etwa eine Mailbox (die Zahl ist ihre höchste SSID). Bei
-einem FlexNet-Nachbarn schränkt ein Zeichen am Ende ein, was gemeldet wird:
+oder `LOCAL`, eine Station ohne eigenes Netz, etwa eine Mailbox (die Zahl ist ihre höchste SSID).
+Statt `LOCAL` genügen am Ende auch FlexNets Zeichen: `"1 DB0MBX-8 $"`, oder `"1 DB0ABC-9 #"` für eine
+Station, die am Prompt nur der Sysop sieht (wer ihr Rufzeichen kennt, erreicht sie trotzdem, und die
+Nachbarn erfahren von ihr). Bei einem FlexNet-Nachbarn schränkt ein Zeichen am Ende ein, was
+gemeldet wird:
 
 | Zeichen | Bedeutung |
 |---|---|

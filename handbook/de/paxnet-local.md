@@ -28,6 +28,21 @@ Eine Mailbox kann auch eine SSID aus dem Bereich von PaxNet erhalten:
 - Die Nachbarn erhalten kein zusätzliches Ziel, da die SSID bereits zum Knoten gehört.
 - Mindestens eine SSID muss PaxNet selbst behalten.
 
+## Zeichen von FlexNet {#signs}
+
+::: since 4.0.4062
+Statt `LOCAL` genügen am Ende der Zeile die Zeichen von FlexNet, eine höchste SSID steht davor: `1 DB0MBX-8 9 $`. Eine Laufzeit misst PaxNet
+in keinem dieser Fälle.
+
+| Zeile | Wirkung |
+|---|---|
+| `1 DB0MBX-8 $` | wie `1 DB0MBX-8 LOCAL` |
+| `1 DB0ABC-9 #` | ebenso, aber nur der Sysop sieht die Station in `LINKS`, `DESTINATIONS` und `FIND` |
+
+Eine Station mit `#`, etwa ein Service-Terminal, erreicht weiterhin jeder, der ihr Rufzeichen kennt. Den Nachbarn wird sie gemeldet; mit
+`1 DB0ABC-9 LOCAL )` entfällt auch das.
+:::
+
 ## Strecke zur Mailbox {#link}
 
 | Mailbox | Strecke |

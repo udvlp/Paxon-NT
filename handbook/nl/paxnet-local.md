@@ -28,6 +28,21 @@ Een mailbox kan ook een SSID uit het bereik van PaxNet krijgen:
 - De buren krijgen geen extra doel, omdat de SSID al bij de node hoort.
 - Minstens één SSID moet PaxNet zelf houden.
 
+## Tekens van FlexNet {#signs}
+
+::: since 4.0.4062
+In plaats van `LOCAL` volstaan aan het eind van de regel de tekens van FlexNet; een hoogste SSID staat ervoor: `1 DB0MBX-8 9 $`. PaxNet meet
+in geen van deze gevallen een looptijd.
+
+| Regel | Werking |
+|---|---|
+| `1 DB0MBX-8 $` | als `1 DB0MBX-8 LOCAL` |
+| `1 DB0ABC-9 #` | hetzelfde, maar alleen de sysop ziet het station in `LINKS`, `DESTINATIONS` en `FIND` |
+
+Een station met `#`, bijvoorbeeld een serviceterminal, blijft bereikbaar voor iedereen die de roepnaam kent. Aan de buren wordt het gemeld;
+met `1 DB0ABC-9 LOCAL )` ook dat niet.
+:::
+
 ## Traject naar de mailbox {#link}
 
 | Mailbox | Traject |

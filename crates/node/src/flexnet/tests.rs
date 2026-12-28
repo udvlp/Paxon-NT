@@ -788,6 +788,7 @@ mod scenarios {
             (SubnetHidden, Some(3), None),
             (Hidden, None, None),
             (Secret, None, None),
+            (Unseen, Some(3), Some(13)),
             (Dearer, Some(2253), Some(2263)),
             (Silent, Some(3), None),
             (ListenOnly, Some(3), Some(13)),
@@ -805,7 +806,7 @@ mod scenarios {
             assert!(b.cost("DB0QQQ").is_some());
             assert_eq!(
                 b.flex.destinations().filter(|d| d.hidden).count(),
-                if option == Secret { 2 } else { 0 }
+                if option.is_hidden() { 2 } else { 0 }
             );
             // the neighbour hears of the third one
             let deaf = matches!(option, Silent | ListenOnly);

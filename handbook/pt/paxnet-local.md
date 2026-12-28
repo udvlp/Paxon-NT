@@ -28,6 +28,21 @@ Uma BBS pode também receber um SSID do intervalo do PaxNet:
 - Os vizinhos não recebem um destino adicional, pois o SSID já pertence ao node.
 - O PaxNet tem de ficar com pelo menos um SSID para si.
 
+## Caracteres do FlexNet {#signs}
+
+::: since 4.0.4062
+Em vez de `LOCAL` bastam os caracteres do FlexNet no fim da linha; o SSID mais alto vem antes: `1 DB0MBX-8 9 $`. Em nenhum destes casos o
+PaxNet mede o tempo.
+
+| Linha | Efeito |
+|---|---|
+| `1 DB0MBX-8 $` | como `1 DB0MBX-8 LOCAL` |
+| `1 DB0ABC-9 #` | o mesmo, mas só o sysop vê a estação em `LINKS`, `DESTINATIONS` e `FIND` |
+
+Uma estação com `#`, por exemplo um terminal de serviço, continua acessível a quem conheça o seu indicativo. É anunciada aos vizinhos; com
+`1 DB0ABC-9 LOCAL )` nem isso.
+:::
+
 ## Percurso até à BBS {#link}
 
 | BBS | Percurso |

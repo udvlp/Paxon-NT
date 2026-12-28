@@ -410,7 +410,7 @@ impl Node {
     fn links_text(&self, all: bool) -> String {
         let time = |t: Option<u32>| t.map_or("-".into(), |t| t.to_string());
         let mut lines = Vec::new();
-        let shown = |o: LinkOption| all || o != LinkOption::Secret;
+        let shown = |o: LinkOption| all || !o.is_hidden();
         for p in self.flexnet.peers().filter(|p| shown(p.option)) {
             let n = p.neighbour;
             let net = match p.kind {

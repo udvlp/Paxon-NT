@@ -71,12 +71,21 @@ pub enum LinkOption {
     Hidden,
     /// `)`: neither, and users do not see it.
     Secret,
+    /// `#`: passed on, but the users of this node do not see it (a Local only).
+    Unseen,
     /// `+`: every way over it costs more.
     Dearer,
     /// `=`: it is told nothing, and what it reaches is not passed on.
     Silent,
     /// `<`: it is told nothing.
     ListenOnly,
+}
+
+impl LinkOption {
+    /// Only the sysop sees the neighbour and what it reaches.
+    pub(crate) fn is_hidden(self) -> bool {
+        matches!(self, LinkOption::Secret | LinkOption::Unseen)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -520,7 +529,7 @@ impl FlexNet {
     pub fn destinations(&self) -> impl Iterator<Item = Destination> {
         self.table.iter().filter_map(|(&call, e)| {
             let b = e.best?;
-            let hidden = self.peers.get(&b.via)?.option == LinkOption::Secret;
+            let hidden = self.peers.get(&b.via)?.option.is_hidden();
             Some(Destination { call, high: b.high, cost: b.cost, via: b.via, hidden })
         })
     }

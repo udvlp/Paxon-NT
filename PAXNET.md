@@ -266,7 +266,10 @@ alone (`AXUDP10093`) means all devices on that UDP port.
 
 A neighbour in `links` is `FLEXNET` (also without a kind), `NETROM` (the number is its quality),
 `INP3`, or `LOCAL`, a station without a network of its own, such as a mailbox (the number is its
-highest SSID). For a FlexNet neighbour a sign at the end limits what is told:
+highest SSID). Instead of `LOCAL` FlexNet's signs at the end do as well: `"1 DB0MBX-8 $"`, or
+`"1 DB0ABC-9 #"` for a station that only the sysop sees at the prompt (who knows its call still gets
+there, and the neighbours are told of it). For a FlexNet neighbour a sign at the end limits what is
+told:
 
 | Sign | Meaning |
 |---|---|

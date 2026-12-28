@@ -394,6 +394,8 @@ mod tests {
             ("l - 2 db0abc-1", Change::Unlink { port: Some(2), call: db0abc }),
             ("l - 2:db0abc-1", Change::Unlink { port: Some(2), call: db0abc }),
             ("l 14:oe9mkv )", Change::Link("14 OE9MKV )".into())),
+            ("l 1 db0abc-8 9 $", Change::Link("1 DB0ABC-8 9 $".into())),
+            ("l 1:db0abc-8 #", Change::Link("1 DB0ABC-8 #".into())),
             ("p i 90", set(Item::Timeout, "90")),
             ("p n 7 1", Change::Number { port: 1, number: 7 }),
             ("p t 25 1", Change::TxDelay { port: 1, delay: 25 }),

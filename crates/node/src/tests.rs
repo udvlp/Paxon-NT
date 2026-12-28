@@ -177,6 +177,33 @@ fn with_mailbox(line: &str) -> Bed {
     Bed::new(c)
 }
 
+/// FlexNet's `$` and `#`: a station whose link is not measured; with `#` only the sysop sees
+/// it, but who knows its call gets there.
+#[test]
+fn a_station_the_users_do_not_see() {
+    for (sign, hidden) in [("$", false), ("#", true)] {
+        let mut b = with_mailbox(&format!("2 DB0SVC-8 {sign}"));
+        let link = b.visitor();
+        for sysop in [false, true] {
+            b.node.links.get_mut(&link).unwrap().session().unwrap().sysop = sysop;
+            let seen = sysop || !hidden;
+            let links = b.line(link, "l\r");
+            assert_eq!(links.contains("DB0SVC-8"), seen, "{sign} {sysop}: {links}");
+            assert_eq!(links.contains("Local") && links.contains("up"), seen, "{links}");
+            assert_eq!(b.line(link, "d\r").contains("DB0SVC"), seen, "{sign} {sysop}");
+            let dest = b.line(link, "d db0svc\r");
+            assert_eq!(dest.contains("no such destination"), !seen, "{sign} {sysop}: {dest}");
+            let found = b.line(link, "find db0svc-8\r");
+            assert_eq!(found.contains("is a destination"), seen, "{sign} {sysop}: {found}");
+            assert!(seen || !found.contains("neighbour"), "{found}");
+        }
+        b.node.links.get_mut(&link).unwrap().session().unwrap().sysop = false;
+        b.room(link, 8);
+        let a = b.data(link, "c db0svc-8\r");
+        assert_eq!(connect(&a).1, NET, "{sign}");
+    }
+}
+
 /// A mailbox behind one of the node's own calls, also the one the node has its name from: it
 /// gets the connects to this call, and the node takes them while it is away.
 #[test]

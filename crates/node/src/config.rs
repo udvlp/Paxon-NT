@@ -167,6 +167,7 @@ pub enum LinkKind {
 }
 
 /// A neighbour: `port call [digipeaters] [FLEXNET|NETROM|INP3|LOCAL] [number] [option]`.
+/// As with FlexNet `$` and `#` at the end make it a Local without the word.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Link {
     /// Number of the port.
@@ -195,6 +196,7 @@ impl Link {
         };
         // the path, the kind, the number, the option: each may be missing, none comes twice
         let mut stage = 0;
+        let mut named = false;
         for w in words {
             let w = w.to_ascii_uppercase();
             let kind = match w.as_str() {
@@ -205,8 +207,13 @@ impl Link {
                 _ => None,
             };
             let (now, fits) = if let Some(kind) = kind {
-                link.kind = kind;
+                (link.kind, named) = (kind, true);
                 (1, stage < 1)
+            } else if w == "$" || w == "#" {
+                let local = !named || link.kind == LinkKind::Local;
+                link.kind = LinkKind::Local;
+                link.option = LinkOption::parse(&w).unwrap_or_default();
+                (3, stage < 3 && local)
             } else if let Some(option) = LinkOption::parse(&w) {
                 link.option = option;
                 (3, stage < 3)
@@ -382,6 +389,7 @@ impl LinkOption {
             "!" => LinkOption::SubnetHidden,
             ">" => LinkOption::Hidden,
             ")" => LinkOption::Secret,
+            "#" => LinkOption::Unseen,
             "+" => LinkOption::Dearer,
             "=" => LinkOption::Silent,
             "<" => LinkOption::ListenOnly,
@@ -397,6 +405,7 @@ impl LinkOption {
             LinkOption::SubnetHidden => "!",
             LinkOption::Hidden => ">",
             LinkOption::Secret => ")",
+            LinkOption::Unseen => "#",
             LinkOption::Dearer => "+",
             LinkOption::Silent => "=",
             LinkOption::ListenOnly => "<",
@@ -538,6 +547,18 @@ mod tests {
         assert_eq!((l.kind, l.number), (LinkKind::NetRom, Some(192)));
         assert_eq!(link("1 DB0ABC-8 LOCAL 9 -").unwrap().number, Some(9));
         assert_eq!(link("1 DB0ABC INP3").unwrap().kind, LinkKind::Inp3);
+        // FlexNet's signs of a station that is no node
+        for (line, number, option) in [
+            ("1 DB0ABC-8 $", None, LinkOption::Normal),
+            ("1 DB0ABC-8 DB0DIG 9 $", Some(9), LinkOption::Normal),
+            ("1 DB0ABC-8 #", None, LinkOption::Unseen),
+            ("1 DB0ABC-8 9 #", Some(9), LinkOption::Unseen),
+            ("1 DB0ABC-8 LOCAL $", None, LinkOption::Normal),
+            ("1 DB0ABC-8 local 9 #", Some(9), LinkOption::Unseen),
+        ] {
+            let l = link(line).unwrap_or_else(|| panic!("{line}"));
+            assert_eq!((l.kind, l.number, l.option), (LinkKind::Local, number, option), "{line}");
+        }
         for none in [
             "",
             "2",
@@ -552,6 +573,15 @@ mod tests {
             "2 DB0ABC-8 LOCAL 7",
             "2 DB0ABC-8 LOCAL 16",
             "2 DB0ABC ?",
+            "2 DB0ABC-8 7 $",
+            "2 DB0ABC-8 $ 9",
+            "2 DB0ABC-8 $ #",
+            "2 DB0ABC-8 # )",
+            "2 DB0ABC-8 $ LOCAL",
+            "2 DB0ABC FLEXNET $",
+            "2 DB0ABC FLEXNET #",
+            "2 DB0ABC NETROM 192 #",
+            "2 $",
             "2 A B1 B2 B3 B4 B5 B6 B7 B8",
         ] {
             assert_eq!(link(none), None, "{none}");
