@@ -45,8 +45,8 @@ pub struct Limits {
     pub tickets_per_core: usize,
     /// Connections at a time, all kinds.
     pub connections: usize,
-    /// Connections of one address at a time before their handshake has ended (not behind a
-    /// proxy, `trust_proxy`).
+    /// Connections of one address at a time that have not yet said what they want (their
+    /// first message).
     pub opening_per_ip: usize,
 }
 

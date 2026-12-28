@@ -433,10 +433,9 @@ pub async fn serve(
         pusher,
     });
     let permits = Arc::new(Semaphore::new(settings.limits.connections));
-    // connections before their handshake per address (not behind a proxy: there all come
-    // from it, CC-37)
-    let opening = Arc::new(Mutex::new(HashMap::<IpKey, usize>::new()));
-    let per_ip = if settings.trust_proxy { usize::MAX } else { settings.limits.opening_per_ip };
+    // connections per address that have not yet said what they want (behind a proxy, from
+    // which all come, counted in `handle` by the address it names, CC-37)
+    let openings = Openings { all: Arc::default(), max: settings.limits.opening_per_ip };
     let tidy = tokio::spawn(housekeeping(shared.clone()));
     info!("relay listening on {}", listener.local_addr()?);
     tokio::pin!(shutdown);
@@ -449,13 +448,17 @@ pub async fn serve(
                         debug!("connection refused: too many connections");
                         continue;
                     };
-                    let Some(open) = Opening::begin(&opening, IpKey::of(peer.ip()), per_ip) else {
-                        debug!("connection refused: too many from its address");
-                        continue;
-                    };
-                    let shared = shared.clone();
+                    let mut open = None;
+                    if !shared.trust_proxy {
+                        open = openings.begin(IpKey::of(peer.ip()));
+                        if open.is_none() {
+                            debug!("connection refused: too many from its address");
+                            continue;
+                        }
+                    }
+                    let (shared, openings) = (shared.clone(), openings.clone());
                     tokio::spawn(async move {
-                        handle(shared, stream, peer, open).await;
+                        handle(shared, stream, peer, openings, open).await;
                         drop(permit);
                     });
                 }
@@ -675,22 +678,30 @@ fn ws_config(limits: &Limits) -> WebSocketConfig {
         .max_frame_size(Some(limits.max_frame))
 }
 
-/// A connection of an address before its handshake has ended; counted until it goes.
+/// The connections per address that have not yet said what they want.
+#[derive(Clone)]
+struct Openings {
+    all: Arc<Mutex<HashMap<IpKey, usize>>>,
+    max: usize,
+}
+
+impl Openings {
+    /// One more of `ip`; None if there are too many.
+    fn begin(&self, ip: IpKey) -> Option<Opening> {
+        let mut m = self.all.lock().unwrap_or_else(PoisonError::into_inner);
+        let n = m.get(&ip).copied().unwrap_or(0);
+        if n >= self.max {
+            return None;
+        }
+        m.insert(ip, n + 1);
+        Some(Opening { all: self.all.clone(), ip })
+    }
+}
+
+/// A connection before its first message; counted until this goes.
 struct Opening {
     all: Arc<Mutex<HashMap<IpKey, usize>>>,
     ip: IpKey,
-}
-
-impl Opening {
-    fn begin(all: &Arc<Mutex<HashMap<IpKey, usize>>>, ip: IpKey, max: usize) -> Option<Opening> {
-        let mut m = all.lock().unwrap_or_else(PoisonError::into_inner);
-        let n = m.entry(ip).or_insert(0);
-        if *n >= max {
-            return None;
-        }
-        *n += 1;
-        Some(Opening { all: all.clone(), ip })
-    }
 }
 
 impl Drop for Opening {
@@ -705,7 +716,13 @@ impl Drop for Opening {
     }
 }
 
-async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: Opening) {
+async fn handle(
+    shared: Arc<Shared>,
+    stream: TcpStream,
+    peer: SocketAddr,
+    openings: Openings,
+    mut open: Option<Opening>,
+) {
     let _ = stream.set_nodelay(true);
     let handshake = ms(shared.limits.handshake_ms);
     match asked(&stream, handshake).await {
@@ -733,13 +750,21 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: 
                 .and_then(|v| v.rsplit(',').next())
                 .and_then(|v| v.trim().parse().ok());
         }
-        if route.is_some() {
-            Ok(resp)
-        } else {
-            let mut r = ErrorResponse::new(Some("not found".into()));
-            *r.status_mut() = StatusCode::NOT_FOUND;
+        let refused = |status: StatusCode, why: &str| {
+            let mut r = ErrorResponse::new(Some(why.into()));
+            *r.status_mut() = status;
             Err(r)
+        };
+        if route.is_none() {
+            return refused(StatusCode::NOT_FOUND, "not found");
         }
+        if let Some(ip) = forwarded {
+            open = openings.begin(IpKey::of(ip));
+            if open.is_none() {
+                return refused(StatusCode::TOO_MANY_REQUESTS, "too many connections");
+            }
+        }
+        Ok(resp)
     };
     let accept = tokio_tungstenite::accept_hdr_async_with_config(
         stream,
@@ -747,12 +772,11 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: 
         Some(ws_config(&shared.limits)),
     );
     let Ok(Ok(ws)) = timeout(handshake, accept).await else { return };
-    drop(open);
     let ip = IpKey::of(forwarded.unwrap_or(peer.ip()));
     match route {
-        Some(Route::Core) => core(&shared, ws, ip).await,
-        Some(Route::Connect(id)) => client(&shared, ws, ip, id).await,
-        Some(Route::Session(id)) => data(&shared, ws, ip, id).await,
+        Some(Route::Core) => core(&shared, ws, ip, open).await,
+        Some(Route::Connect(id)) => client(&shared, ws, ip, open, id).await,
+        Some(Route::Session(id)) => data(&shared, ws, ip, open, id).await,
         None => {}
     }
 }
@@ -763,10 +787,10 @@ async fn send(shared: &Shared, ws: &mut Ws, message: &FromRelay) -> bool {
     matches!(timeout(ms(shared.limits.handshake_ms), sent).await, Ok(Ok(())))
 }
 
-/// The next message of the relay's protocol within `within`; `None` if none came or it did
-/// not read.
-async fn recv(ws: &mut Ws, within: Duration) -> Option<ToRelay> {
-    let deadline = tokio::time::Instant::now() + within;
+/// What a new connection wants, its first message; `None` if none came in time or it did not
+/// read. With it the connection no longer counts as `_open`.
+async fn first(shared: &Shared, ws: &mut Ws, _open: Option<Opening>) -> Option<ToRelay> {
+    let deadline = tokio::time::Instant::now() + ms(shared.limits.handshake_ms);
     loop {
         match timeout_at(deadline, ws.next()).await {
             Ok(Some(Ok(Message::Binary(b)))) => return decode(&b),
@@ -797,13 +821,13 @@ fn max_frame(shared: &Shared) -> u32 {
 }
 
 /// A core's control connection.
-async fn core(shared: &Shared, mut ws: Ws, ip: IpKey) {
+async fn core(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>) {
     let challenge = nonce();
     if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
     let Some(ToRelay::Login { version, key, signature, tickets }) =
-        recv(&mut ws, ms(shared.limits.handshake_ms)).await
+        first(shared, &mut ws, open).await
     else {
         return refuse(shared, ws, Reason::Protocol).await;
     };
@@ -882,10 +906,8 @@ async fn control(
 }
 
 /// A client asking for its core.
-async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, core: CoreId) {
-    let Some(ToRelay::Connect { version, ticket }) =
-        recv(&mut ws, ms(shared.limits.handshake_ms)).await
-    else {
+async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>, core: CoreId) {
+    let Some(ToRelay::Connect { version, ticket }) = first(shared, &mut ws, open).await else {
         return refuse(shared, ws, Reason::Protocol).await;
     };
     if version == 0 {
@@ -910,13 +932,12 @@ async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, core: CoreId) {
 }
 
 /// A core's data connection for `session`.
-async fn data(shared: &Shared, mut ws: Ws, ip: IpKey, session: SessionId) {
+async fn data(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>, session: SessionId) {
     let challenge = nonce();
     if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
-    let Some(ToRelay::Accept { version, key, signature }) =
-        recv(&mut ws, ms(shared.limits.handshake_ms)).await
+    let Some(ToRelay::Accept { version, key, signature }) = first(shared, &mut ws, open).await
     else {
         return refuse(shared, ws, Reason::Protocol).await;
     };

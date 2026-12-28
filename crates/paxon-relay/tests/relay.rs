@@ -582,6 +582,53 @@ fn silent_connections_of_one_address_are_limited() {
     let _ = pair(r.addr(), &mut core, KEY);
 }
 
+/// The WebSocket handshake alone does not end that: who says nothing after it still counts.
+/// Those who have said what they want do not, however many there are at one address.
+#[test]
+fn a_connection_counts_until_it_says_what_it_wants() {
+    let r = relay(Limits { opening_per_ip: 2, ..quick() });
+    let mut cores: Vec<FakeCore> =
+        (1..=5).map(|i| FakeCore::login(r.addr(), i, &[KEY]).unwrap()).collect();
+    let _sessions: Vec<_> = cores.iter_mut().map(|c| pair(r.addr(), c, KEY)).collect();
+    let silent: Vec<Sock> = (0..2).map(|_| open(r.addr(), CORE_PATH)).collect();
+    let mut extra = TcpStream::connect(r.addr()).unwrap();
+    extra.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let gone = extra.read(&mut [0; 16]);
+    assert!(
+        gone.as_ref().map_or_else(|e| e.kind() == ErrorKind::ConnectionReset, |n| *n == 0),
+        "{gone:?}"
+    );
+    drop(silent);
+    thread::sleep(Duration::from_millis(200));
+    let _ = pair(r.addr(), &mut cores[0], KEY);
+}
+
+/// Behind a proxy the address it names counts, not that of the proxy; without one named
+/// nobody is counted, as all would be the proxy.
+#[test]
+fn behind_a_proxy_silent_connections_count_by_the_forwarded_address() {
+    use tungstenite::client::IntoClientRequest;
+    let limits = Limits { opening_per_ip: 2, ..quick() };
+    let settings =
+        Settings { listen: "127.0.0.1:0".into(), trust_proxy: true, limits, ..Settings::default() };
+    let r = spawn(settings).expect("relay starts");
+    let addr = r.addr();
+    let open_from = |address: Option<&str>| {
+        let mut req = format!("ws://{addr}{CORE_PATH}").into_client_request().unwrap();
+        if let Some(a) = address {
+            req.headers_mut().append("x-forwarded-for", a.parse().unwrap());
+        }
+        let s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        tungstenite::client(req, s).map(|(ws, _)| ws).map_err(|e| e.to_string())
+    };
+    let _silent: Vec<_> = (0..2).map(|_| open_from(Some("203.0.113.9")).unwrap()).collect();
+    let refused = open_from(Some("203.0.113.9")).expect_err("the third is refused");
+    assert!(refused.contains("429"), "{refused}");
+    assert!(open_from(Some("203.0.113.10")).is_ok());
+    let _unnamed: Vec<_> = (0..5).map(|_| open_from(None).unwrap()).collect();
+}
+
 /// A push service on loopback: hands out access tokens and answers each message with what
 /// `answer` says; tells the requests (path, headers, body).
 fn fake_push(
