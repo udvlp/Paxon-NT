@@ -31,6 +31,7 @@ impl Engine {
                 waited: 0,
                 gone: None,
                 old_stations: Vec::new(),
+                counts: Counts::default(),
                 own_air: 0,
                 released: false,
                 held: Vec::new(),
@@ -400,6 +401,11 @@ impl Engine {
             i_received: l.i_received,
             rejects: l.rejects,
         })
+    }
+
+    /// What all links have carried since the last call.
+    pub fn take_counts(&mut self) -> Counts {
+        std::mem::take(&mut self.core.counts)
     }
 
     /// The links that are there or being set up: handle and other station. (Not those that

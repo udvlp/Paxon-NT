@@ -74,6 +74,19 @@ die Links zwischen NET/ROM-Knoten nicht. Kommt der Link nicht nach, entfallen Ze
 | Befehl | Wirkung |
 |---|---|
 | `PING 1:DB0ABC` | fünf TEST-Frames an eine Station und die Laufzeit der Antworten in ms, bis zu einer Zeile; ohne Port wählt der Knoten den Weg wie bei `CONNECT` |
+| `CAL 2 5` | Port 2 sendet 5 Minuten lang ein Testsignal zum Einstellen des Hubs, ohne Angabe eine Minute, höchstens 60; `CAL 2 0` beendet es |
+| `TALK * Neustart um 20 Uhr` | schickt allen am Prompt und im Convers eine Zeile |
+| `STAT R` | setzt die Zähler von `STAT` und `PARMS` zurück; `STAT` zeigt danach, seit wann sie laufen |
+| `P P 63 1` | Persistenz von Port 1, 0 bis 255 |
+| `P W 10 1` | Slottime von Port 1, in 10 ms |
+| `RESET 2` | schließt Port 2 und öffnet ihn neu, zum Beispiel wenn der TNC hängt |
+| `MODE` | zeigt auch Persistenz, Slottime und Zustand: `ok`, `starting`, `down` mit der Dauer des Ausfalls oder die Zeit bis zum Neustart |
+
+Verfügbar ist `CAL` bei 6PACK, SRP, PR430 und Soundmodem, das den Wechsel zwischen `Mark` und `Space` sendet, siehe
+[Kalibrieren](page:devices#calibrate). Verbindungen auf dem Port ruhen währenddessen, auch die eigene.
+
+Für `P P` und `P W` gilt dasselbe wie für `P T`. Auch bei `RESET 2` startet ein Port, der arbeitet, erst nach 20 Sekunden neu, ein
+ausgefallener sofort. Ist der Port dein einziger Weg zum Knoten, sperrt dich ein gescheiterter Neustart aus.
 :::
 
 ## Texte und Listen {#texts}

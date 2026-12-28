@@ -723,6 +723,29 @@ fn a_connect_through_netrom() {
     }
 }
 
+/// How long the links are up and the round trips measured, 16 at most.
+#[test]
+fn the_times_of_the_links() {
+    for (kind, times) in [("FLEXNET", 16), ("INP3", 16), ("NETROM", 0)] {
+        let mut net = netrom_row(kind);
+        let caller = net.station(1, 3, "DL1AAA");
+        net.run(3 * 60 * 60_000);
+        net.call(caller, "DB0BBB", "");
+        let t = net.line(caller, "l *", 5000);
+        let rows: Vec<&str> = t.lines().collect();
+        assert!(rows.iter().all(|r| r.len() <= 78), "{t}");
+        let first = rows.iter().position(|r| r.starts_with("   1 DB0CCC ")).unwrap();
+        let next = rows.iter().position(|r| r.starts_with("   2 DB0AAA ")).unwrap();
+        // (NET/ROM alone sets a link up when there is something to carry)
+        let up = if times == 0 { "    -   " } else { "   03:0" };
+        let since = &rows[first][11..];
+        assert!(since.contains(up) || times > 0 && since.contains("   02:5"), "{kind}: {t}");
+        let count = |r: &str| r[28..].split_whitespace().filter(|w| *w != "-").count();
+        let shown: usize = rows[first..next].iter().map(|r| count(r)).sum();
+        assert_eq!(shown, times, "{kind}: {t}");
+    }
+}
+
 #[test]
 fn both_over_one_link() {
     let mut net = netrom_row("FLEXNET");
@@ -1024,7 +1047,7 @@ fn the_sysop_reads_the_frames() {
     });
     let sysop = net.station(0, 3, "DL1AAA");
     net.call(sysop, "DB0AAA", "");
-    for word in ["monitor", "mon 1", "t"] {
+    for word in ["monitor", "mon 1", "tr"] {
         assert!(net.line(sysop, word, 5000).contains("*** sysop only"), "{word}");
     }
     let q = net.line(sysop, "sys", 5000);

@@ -165,6 +165,7 @@ impl Node {
             return self.prompt(link);
         }
         self.end_ping(link);
+        let typed = line;
         let line = String::from_utf8_lossy(line);
         let line = line.trim();
         if line.is_empty() {
@@ -203,6 +204,7 @@ impl Node {
                     None => self.say(link, "*** CONVERS [channel 0-32767]\r"),
                 }
             }
+            Some(Command::Talk) => self.talk(link, typed),
             Some(Command::Monitor) if self.is_sysop(link) => {
                 if self.begin_monitor(link, &args) {
                     return;

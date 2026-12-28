@@ -32,11 +32,13 @@ pub(crate) enum Command {
     Nodes,
     Sysop,
     Kill,
+    Calibrate,
     Reset,
     Mode,
     Monitor,
     Set,
     SetSearch,
+    Talk,
     Read,
     Write,
     Keep,
@@ -49,6 +51,7 @@ impl Command {
             self,
             Command::Ping
                 | Command::Kill
+                | Command::Calibrate
                 | Command::Reset
                 | Command::Mode
                 | Command::Monitor
@@ -62,7 +65,7 @@ impl Command {
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-pub(crate) const WORDS: [(&str, Command); 31] = [
+pub(crate) const WORDS: [(&str, Command); 33] = [
     ("MYCALL", Command::MyCall),
     ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
@@ -85,9 +88,11 @@ pub(crate) const WORDS: [(&str, Command); 31] = [
     ("USERS", Command::Users),
     ("VERSION", Command::Version),
     ("KILL", Command::Kill),
+    ("CAL", Command::Calibrate),
     ("RESET", Command::Reset),
     ("MODE", Command::Mode),
     ("MONITOR", Command::Monitor),
+    ("TALK", Command::Talk),
     ("TRACE", Command::Monitor),
     ("SET", Command::Set),
     // (FlexNet shows the ways of FIND with it: SETS, as SET is a command here)
@@ -101,6 +106,8 @@ pub(crate) const WORDS: [(&str, Command); 31] = [
 const HEARD_LINES: usize = 25;
 /// The destinations and nodes shown at most, to a visitor.
 const MOST_SHOWN: usize = 1000;
+/// The round trips in a line of LINKS *.
+const TIMES: usize = 8;
 /// Questions for a route under way at a time.
 const MAX_QUESTIONS: usize = 100;
 
@@ -198,6 +205,9 @@ impl Node {
             Command::Sysop => return self.ask_password(now, link),
             Command::Kill => return self.kill(link, args),
             Command::Reset => return self.reset_link(now, link, args),
+            Command::Stat if args.first().is_some_and(|a| a.eq_ignore_ascii_case("R")) => {
+                return self.reset_counts(now, link);
+            }
             Command::Version => {
                 self.say(link, "PaxNet ");
                 let about = match self.config.about.is_empty() {
@@ -228,8 +238,10 @@ impl Node {
             Command::Beacons => self.beacons_text(),
             Command::SetSearch => self.search_text(),
             Command::Stat => self.stat_text(now),
+            Command::Parms if args == ["*"] => self.port_links_text(),
             Command::Parms => self.parms_text(),
             Command::Users => self.users_text(now, self.is_sysop(link)),
+            Command::Links if args == ["*"] => self.times_text(now, self.is_sysop(link)),
             Command::Links => {
                 let sysop = self.is_sysop(link);
                 let convers = sysop && !self.config.convers.is_empty();
@@ -413,6 +425,35 @@ impl Node {
         lines.into_iter().fold(head, |s, (_, line)| s + &line)
     }
 
+    /// `LINKS *`: how long the links are up, and the round trips measured last.
+    fn times_text(&self, now: Clock, all: bool) -> String {
+        let shown = |o: LinkOption| all || !o.is_hidden();
+        let flexnet = self.flexnet.peers().filter(|p| shown(p.option)).map(|p| {
+            let n = p.neighbour;
+            let test = self.test_of(n).filter(|_| matches!(p.kind, PeerKind::Local { .. }));
+            (n, test.map_or_else(|| self.flexnet.times(n), |t| t.times()))
+        });
+        let netrom = self.netrom.neighbours();
+        let netrom = netrom.map(|p| (p.neighbour, self.netrom.times(p.neighbour)));
+        let mut lines: Vec<_> = flexnet.chain(netrom).collect();
+        lines.sort_by_key(|(n, _)| self.config.place(*n));
+        let mut s = String::from("Port Link to   Up             RTT in 1/10 s, the newest first\r");
+        for (n, times) in lines {
+            let link = self.trunks.get(&n).and_then(|t| self.links.get(&t.link));
+            let up = link.filter(|l| l.up).map(|l| duration(now.ms.saturating_sub(l.since)));
+            let up = up.unwrap_or_else(|| "-".into());
+            let _ = write!(s, "{:>4} {:<9} {up:<13}", self.port_label(n.port), n.call.to_string());
+            for (i, ms) in times.iter().rev().enumerate() {
+                if i > 0 && i % TIMES == 0 {
+                    let _ = write!(s, "\r{:28}", "");
+                }
+                let _ = write!(s, " {:>4}", ((ms + 50) / 100).max(1));
+            }
+            s.push_str(if times.is_empty() { "    -\r" } else { "\r" });
+        }
+        s
+    }
+
     pub(crate) fn port_label(&self, port: Port) -> String {
         match self.config.port(port) {
             _ if port == Port::PROGRAM => "-".into(),
@@ -471,9 +512,10 @@ impl Node {
     fn stat_text(&self, now: Clock) -> String {
         let up = now.ms.saturating_sub(self.start.unwrap_or(now.ms));
         let count = |f: fn(&Role) -> bool| self.links.values().filter(|l| f(&l.role)).count();
+        let since = self.counted.map(|t| format!("Counted since {}\r", t.strftime("%d.%m. %H:%M")));
         format!(
             "{}\rUptime {}\r{} at the prompt, {} passing through, {} connects taken, \
-             {} turned away\r{} stations heard, {} destinations, {} NET/ROM nodes\r",
+             {} turned away\r{} stations heard, {} destinations, {} NET/ROM nodes\r{}",
             self.name_line(),
             duration(up),
             count(|r| matches!(r, Role::Session(_))),
@@ -483,7 +525,44 @@ impl Node {
             self.heard.iter().count(),
             self.flexnet.destinations().filter(|d| !d.hidden).count(),
             self.netrom.nodes().count(),
+            since.unwrap_or_default(),
         )
+    }
+
+    /// `STAT R`: the counters of STAT and PARMS begin anew.
+    fn reset_counts(&mut self, now: Clock, link: LinkId) {
+        if !self.is_sysop(link) {
+            return self.say(link, "*** sysop only\r");
+        }
+        self.traffic.clear();
+        (self.taken, self.refused) = (0, 0);
+        self.counted = Some(now.wall);
+        self.say(link, "*** ok\r");
+    }
+
+    /// `PARMS *`: how well the links of each port run.
+    fn port_links_text(&self) -> String {
+        let head = config::port_columns("Name", "Type");
+        let mut s = format!("Port {head}     TX I  Again   OK     RX I  Again  Lost\r");
+        let mut ports: Vec<_> = self.config.ports.iter().collect();
+        ports.sort_by_key(|p| p.number);
+        for p in ports {
+            let c = self.traffic.get(&p.port).copied().unwrap_or_default().links;
+            let new = c.i_sent.saturating_sub(c.i_resent) * 100;
+            let ok = new.checked_div(c.i_sent).map_or("-".into(), |q| format!("{q}%"));
+            let _ = write!(
+                s,
+                "{:>4} {} {:>8} {:>6} {ok:>4} {:>8} {:>6} {:>5}\r",
+                p.number,
+                config::port_columns(&p.name, &p.kind),
+                c.i_sent,
+                c.i_resent,
+                c.i_received,
+                c.i_repeated,
+                c.failures,
+            );
+        }
+        s
     }
 
     fn parms_text(&self) -> String {
@@ -493,12 +572,15 @@ impl Node {
         ports.sort_by_key(|p| p.number);
         for p in ports {
             let t = self.traffic.get(&p.port).copied().unwrap_or_default();
+            let links = match self.down.contains(&p.port) {
+                true => "down".into(),
+                false => self.links.values().filter(|l| l.port == p.port).count().to_string(),
+            };
             let _ = write!(
                 s,
-                "{:>4} {} {:>5} {:>10} {:>7} {:>10} {:>7}\r",
+                "{:>4} {} {links:>5} {:>10} {:>7} {:>10} {:>7}\r",
                 p.number,
                 config::port_columns(&p.name, &p.kind),
-                self.links.values().filter(|l| l.port == p.port).count(),
                 t.received.0,
                 t.received.1 / 1024,
                 t.sent.0,
@@ -564,11 +646,14 @@ mod tests {
             ("Connect", Command::Connect),
             ("con", Command::Connect),
             ("conv", Command::Convers),
+            ("ca", Command::Calibrate),
             ("p", Command::Parms),
             ("pi", Command::Ping),
             ("u", Command::Users),
             ("v", Command::Version),
             ("mo", Command::Mode),
+            ("t", Command::Talk),
+            ("tr", Command::Monitor),
             ("se", Command::Set),
             ("w", Command::Write),
             ("o", Command::Keep),

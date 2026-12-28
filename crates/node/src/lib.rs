@@ -45,10 +45,11 @@ mod session;
 mod state;
 mod station;
 mod sysop;
+mod talk;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use ax25::{Callsign, Digi, Frame, PID_TEXT, Reason};
+use ax25::{Callsign, Counts, Digi, Frame, PID_TEXT, Reason};
 use jiff::civil::DateTime;
 
 pub use ::convers::Profile as ConversProfile;
@@ -63,7 +64,7 @@ pub use flexnet::LinkOption;
 use heard::HeardList;
 use neighbours::Trunk;
 use netrom::NetRom;
-pub use remote::{Change, Item, Mode, Text};
+pub use remote::{Access, Change, Item, Mode, Text};
 pub use resume::renumbered;
 use session::Session;
 pub use state::{CIRCUIT, Net, NodeDestination, NodeNeighbour, NodeVisitor, TrunkState};
@@ -259,6 +260,9 @@ impl Link {
 struct Traffic {
     received: (u64, u64),
     sent: (u64, u64),
+    /// Of its links.
+    #[serde(default)]
+    links: Counts,
 }
 
 /// The node. It is kept across a restart ([`Node::resume`]).
@@ -312,11 +316,17 @@ pub struct Node {
     tests: BTreeMap<Neighbour, station::Test>,
     heard: HeardList,
     traffic: BTreeMap<Port, Traffic>,
+    /// The ports that do not work now.
+    #[serde(skip)]
+    down: Vec<Port>,
     /// The time of the first call.
     start: Option<u64>,
-    /// Connects taken and turned away since then.
+    /// Connects taken and turned away since then, or since the sysop has begun to count anew.
     taken: u64,
     refused: u64,
+    /// When that was.
+    #[serde(default)]
+    counted: Option<DateTime>,
 }
 
 impl Node {
@@ -428,6 +438,18 @@ impl Node {
             protocols = [Some(now.ms + 1); 2];
         }
         [idle, find, ping, stations, convers].into_iter().chain(protocols).flatten().min()
+    }
+
+    /// What the links of `port` have carried since the last call.
+    pub fn count(&mut self, port: Port, counts: Counts) {
+        if self.config.port(port).is_some() {
+            self.traffic.entry(port).or_default().links.add(counts);
+        }
+    }
+
+    /// The ports that do not work now, as PARMS shows them.
+    pub fn set_down(&mut self, down: Vec<Port>) {
+        self.down = down;
     }
 
     /// What the core is to do, in order.

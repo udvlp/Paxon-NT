@@ -124,4 +124,16 @@ encuentra la estación: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0
 El nodo solo explica los comandos del sysop tras iniciar sesión.
 :::
 
+::: since 4.0.4065
+| Comando | Salida |
+|---|---|
+| `LINKS *` | cuánto tiempo lleva establecido cada enlace y sus últimos 16 tiempos de ida y vuelta en 1/10 s, el más reciente primero |
+| `PARMS` | muestra `down` en lugar del número de conexiones si el puerto ha fallado |
+| `PARMS *` | tramas I por puerto: enviadas y repetidas, proporción sin repetición, recibidas y recibidas de nuevo, enlaces caídos |
+| `TALK DL2ABC Hola` | envía una línea a DL2ABC; sin SSID, a todos los SSID |
+
+`TALK` llega a las estaciones en el prompt y en el convers. Una estación conectada más allá no recibe nada, para que la línea no altere sus
+datos.
+:::
+
 Sin tráfico, el nodo desconecta tras el tiempo ajustado, por defecto nunca, con `*** Timeout`.

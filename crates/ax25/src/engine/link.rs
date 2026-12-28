@@ -276,14 +276,16 @@ impl Link {
         self.via.iter().rev().find(|d| d.repeated).map(|d| d.call)
     }
 
-    /// Counts the I frame at `i` in `send_list` going out: again if it has gone out before.
-    pub(super) fn count_sent(&mut self, i: usize) {
+    /// Counts the I frame at `i` in `send_list` going out. True: it has gone out before.
+    pub(super) fn count_sent(&mut self, i: usize) -> bool {
         self.i_sent = self.i_sent.wrapping_add(1);
-        if i < self.sent_once {
+        let again = i < self.sent_once;
+        if again {
             self.i_resent = self.i_resent.wrapping_add(1);
         } else {
             self.sent_once = i + 1;
         }
+        again
     }
 
     /// The mask of sequence numbers: 7 (modulo 8) or 127 (modulo 128).

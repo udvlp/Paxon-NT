@@ -74,6 +74,19 @@ enlaces entre nodos NET/ROM. Si el enlace no da abasto, se omiten líneas: `*** 
 | Comando | Efecto |
 |---|---|
 | `PING 1:DB0ABC` | cinco tramas TEST a una estación y el tiempo de las respuestas en ms, hasta que se introduce una línea; sin puerto, el nodo elige el camino como con `CONNECT` |
+| `CAL 2 5` | el puerto 2 transmite durante 5 minutos una señal de prueba para ajustar la desviación; sin número, un minuto; como máximo 60; `CAL 2 0` la termina |
+| `TALK * Reinicio a las 20 h` | envía una línea a todos los que están en el prompt y en el convers |
+| `STAT R` | pone a cero los contadores de `STAT` y `PARMS`; `STAT` muestra después desde cuándo cuentan |
+| `P P 63 1` | persistencia del puerto 1, de 0 a 255 |
+| `P W 10 1` | slottime del puerto 1, en 10 ms |
+| `RESET 2` | cierra el puerto 2 y lo abre de nuevo, por ejemplo si el TNC se ha bloqueado |
+| `MODE` | muestra también la persistencia, el slottime y el estado: `ok`, `starting`, `down` con la duración del fallo o el tiempo hasta el reinicio |
+
+`CAL` está disponible con 6PACK, SRP, PR430 y el soundmodem, que transmite `Mark` y `Space` alternados, véase
+[Calibrar](page:devices#calibrate). Mientras tanto, las conexiones del puerto quedan en espera, también la tuya.
+
+Lo dicho de `P T` vale también para `P P` y `P W`. También con `RESET 2`, un puerto que funciona no se reinicia hasta pasados 20 segundos;
+uno caído, de inmediato. Si ese puerto es tu único acceso al nodo, un reinicio fallido te deja fuera.
 :::
 
 ## Textos y listas {#texts}

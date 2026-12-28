@@ -6,7 +6,7 @@
 //! RIF before it. The link counts from the moment both are known: the round trip, and that the
 //! neighbour has INP3 too.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ax25::Callsign;
 
@@ -16,6 +16,8 @@ use super::wire::{RoundTrip, UNREACHABLE};
 const INTERVAL: u64 = 300_000;
 /// A text not back by then is lost.
 const LOST: u64 = 180_000;
+/// The measurements kept to be shown, as many as those of FlexNet.
+const TIMES: usize = 16;
 /// Time stamps stay below this: ten digits, and they fit into 32 bits.
 const STAMPS: u64 = 2_000_000_000;
 
@@ -47,6 +49,9 @@ pub(super) struct Inp3 {
     /// ms
     smoothed: Option<u64>,
     last: u64,
+    /// The measurements, [`TIMES`] at most.
+    #[serde(default)]
+    pub times: VecDeque<u32>,
     /// The time of the link (10 ms) in use.
     cost: Option<u16>,
     /// The neighbour has INP3 as well.
@@ -131,6 +136,10 @@ impl Inp3 {
         self.probe = None;
         let time = now - sent;
         self.last = time;
+        self.times.push_back(time as u32);
+        if self.times.len() > TIMES {
+            self.times.pop_front();
+        }
         let mean = self.smoothed.map_or(time, |s| (7 * s + time + 4) / 8);
         self.smoothed = Some(mean);
         // half the round trip, in 10 ms; small changes would only be told all around

@@ -351,6 +351,8 @@ fn the_link_to_a_station_is_tested() {
     b.wait(400);
     b.input(Input::Down { link: test, reason: Reason::Busy });
     assert!(b.line(v, "l\r").contains("7/-     up"), "the mean");
+    let l = b.line(v, "l *\r");
+    assert!(l.contains("2 DB0NOD-2  -                4    8\r"), "{l}");
 
     // no answer
     let (test, ..) = connect(&b.wait(180_000));
@@ -379,6 +381,95 @@ fn the_link_to_a_station_is_tested() {
     assert_eq!(calls, "DB0NOD>DB0NOD-2");
     b.input(Input::Down { link: test, reason: Reason::Busy });
     assert!(b.line(v, "l\r").contains("1/-     up"));
+}
+
+/// A line for those at the prompt; who is connected onwards or passes through gets none.
+#[test]
+fn a_line_for_other_visitors() {
+    let mut b = Bed::new(config());
+    let (one, two) = (b.visitor(), b.incoming(NET, NODE, "DL2ABC-7", "").0);
+    b.room(two, 8);
+    b.room(one, 8);
+    let a = b.data(one, "talk dl2abc how are\x07 you?\r");
+    assert_eq!(text(&a, one), "*** sent to 1 station\r\r=>");
+    assert_eq!(text(&a, two), "\rTALK from DG1FAZ-1: how are you?\r\r=>");
+    // the characters of the sender
+    b.room(two, 8);
+    b.room(one, 8);
+    let data = b"t DL2ABC-7 Gr\xfc\xdfe\r".to_vec();
+    let a = b.input(Input::Data { link: one, pid: PID_TEXT, data });
+    let got = |a: &Action| {
+        matches!(a, Action::Send { link, data, .. }
+        if *link == two && data.windows(5).any(|w| w == b"Gr\xfc\xdfe"))
+    };
+    assert!(a.iter().any(got), "{a:?}");
+    for (line, answer) in [
+        ("t dl2abc-1 hello\r", "*** DL2ABC-1 is not here"),
+        ("t dg1faz hello\r", "*** DG1FAZ is not here"),
+        ("t dl2abc\r", "*** TALK call text"),
+        ("t\r", "*** TALK call text"),
+        ("t * hello\r", "*** sysop only"),
+    ] {
+        assert_eq!(b.line(one, line), format!("{answer}\r\r=>"), "{line}");
+    }
+    // the sysop to all
+    let (sysop, _) = b.incoming(Port::PROGRAM, NODE, "DL1OWN", "");
+    for l in [one, two, sysop] {
+        b.room(l, 8);
+    }
+    let a = b.data(sysop, "talk * back in 5 min\r");
+    assert_eq!(text(&a, sysop), "*** sent to 2 stations\r\r=>");
+    for l in [one, two] {
+        assert_eq!(text(&a, l), "\rTALK from DL1OWN: back in 5 min\r\r=>");
+    }
+    // the line of a text stays one
+    b.data(sysop, "write i\r");
+    b.room(sysop, 8);
+    b.room(one, 8);
+    let a = b.data(one, "t dl1own hello\r");
+    assert_eq!(text(&a, sysop), "\rTALK from DG1FAZ-1: hello\r");
+    // connected onwards
+    b.room(two, 8);
+    let (far, ..) = connect(&b.data(two, &format!("c {FAR}\r")));
+    b.input(Input::Up { link: far });
+    b.room(one, 8);
+    let a = b.data(one, "t dl2abc hello\r");
+    assert_eq!(text(&a, one), "*** DL2ABC is not at the prompt\r\r=>");
+    assert_eq!((text(&a, two), text(&a, far)), (String::new(), String::new()));
+}
+
+/// One that takes nothing does not fill the memory.
+#[test]
+fn lines_for_a_visitor_that_takes_none() {
+    let mut b = Bed::new(config());
+    let (one, two) = (b.visitor(), b.incoming(NET, NODE, "DL2ABC", "").0);
+    for _ in 0..100 {
+        b.line(one, &format!("t dl2abc {}\r", "x".repeat(900)));
+    }
+    assert!(b.node.links[&two].out.len() < 2 * QUEUE);
+    assert!(b.line(one, "t dl2abc x\r").contains("not at the prompt"));
+}
+
+#[test]
+fn the_links_of_a_port_are_counted() {
+    let mut b = Bed::new(config());
+    let v = b.visitor();
+    let counts = Counts { i_sent: 200, i_resent: 13, i_received: 90, i_repeated: 4, failures: 2 };
+    b.node.count(RADIO, counts);
+    b.node.count(Port(99), counts);
+    let row = |s: &str| {
+        let line = s.split('\r').find(|l| l.starts_with("   1 ")).unwrap().to_string();
+        assert!(s.split('\r').all(|l| l.len() <= 78), "{s}");
+        line[34..].split_whitespace().map(String::from).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(row(&b.line(v, "p *\r")), "200 13 93% 90 4 2");
+    assert!(b.line(v, "s\r").contains(" 1 connects taken"));
+    assert_eq!(b.line(v, "s r\r"), "*** sysop only\r\r=>");
+    let (sysop, _) = b.incoming(Port::PROGRAM, NODE, "DL1OWN", "");
+    assert_eq!(b.line(sysop, "stat r\r").split("=>").last(), Some(""));
+    let stat = b.line(v, "s\r");
+    assert!(stat.contains(" 0 connects taken") && stat.contains("since 24.12. 14:05\r"), "{stat}");
+    assert_eq!(row(&b.line(v, "p *\r")), "0 0 - 0 0 0");
 }
 
 /// A tested station with a callsign of its own is a destination only while it is there.
@@ -752,7 +843,7 @@ fn help_for_a_command() {
     assert!(ask(&mut b, own, "h write").contains("/EX"));
     let links = ask(&mut b, own, "h l");
     assert!(links.contains("Sysop:\rL port call") && links.contains("on trial"), "{links}");
-    assert!(ask(&mut b, own, "h t").starts_with("MONITOR or TRACE, short T\r"));
+    assert!(ask(&mut b, own, "h tr").starts_with("MONITOR or TRACE, short TR\r"));
 }
 
 #[test]

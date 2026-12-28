@@ -125,4 +125,16 @@ que s’il ne trouve pas la station : `*** DL2ABC-7 not found, DL2ABC is in the
 Le nœud n’explique les commandes du sysop qu’après l’identification.
 :::
 
+::: since 4.0.4065
+| Commande | Sortie |
+|---|---|
+| `LINKS *` | depuis quand chaque liaison est établie et ses 16 derniers temps de parcours en 1/10 s, le plus récent en premier |
+| `PARMS` | affiche `down` au lieu du nombre de connexions pour un port en panne |
+| `PARMS *` | trames I par port : émises et répétées, part sans répétition, reçues et reçues de nouveau, liaisons rompues |
+| `TALK DL2ABC Bonjour` | envoie une ligne à DL2ABC ; sans SSID, à tous les SSID |
+
+`TALK` atteint les stations au prompt et dans le convers. Une station connectée plus loin ne reçoit rien, pour que la ligne ne perturbe pas
+ses données.
+:::
+
 Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** Timeout`.

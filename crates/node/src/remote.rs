@@ -22,14 +22,18 @@ MONITOR [ports] [pattern]    frames as they come, an empty line ends it\r\
 PING [port:]call [digis]     TEST frames to a station and back\r\
 P I minutes                  idle visitors, 0 never\r\
 P N number port              another number for a port\r\
-P T txdelay port             TX delay in 10 ms\r\
+P T|P|W value port           TX delay, persistence, slot time\r\
 SET [name value]             ALIAS NODES HORIZON CONNECTS TIMEOUT\r\
 READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
 \x20                            m own commands (name [port:]call),\r\
 \x20                            s ways of FIND, t transmitters,\r\
 \x20                            v convers servers, x blocked\r\
 OK                           keeps what is on trial\r\
-KILL number, RESET port call ends a connection, a link anew\r";
+KILL number, RESET port call ends a connection, a link anew\r\
+RESET port                   starts a port anew\r\
+CAL port [minutes]           calibrates the modem, 0 ends it\r\
+TALK * text                  a line for everybody at the prompt\r\
+STAT R                       counters of STAT and PARMS begin anew\r";
 
 /// A text of the settings, or a list with a line for each entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -140,6 +144,17 @@ impl Item {
     ];
 }
 
+/// How a port gets at its channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+    /// In 10 ms.
+    TxDelay,
+    /// 0 to 255: the chance of (value + 1) / 256 to send in a slot.
+    Persistence,
+    /// In 10 ms.
+    SlotTime,
+}
+
 /// What a sysop asks of the settings. Ports are named by their numbers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
@@ -161,11 +176,14 @@ pub enum Change {
         port: u32,
         number: u32,
     },
-    /// In 10 ms.
-    TxDelay {
+    /// The channel access of a port.
+    Access {
         port: u32,
-        delay: u32,
+        item: Access,
+        value: u32,
     },
+    /// Nothing is changed: the port is closed and opened anew.
+    Restart(u32),
     Mode {
         port: u32,
         mode: Mode,
@@ -185,7 +203,12 @@ pub enum Change {
     NoPartner(String),
     /// Keeps what is on trial.
     Keep,
-    /// Nothing is changed: the modes of one port or of all ...
+    /// Nothing is changed: the modem of a port calibrates; 0 ends it.
+    Calibrate {
+        port: u32,
+        minutes: u32,
+    },
+    /// The modes of one port or of all are shown ...
     ShowModes(Option<u32>),
     /// ... a text ...
     Read(Text),
@@ -199,7 +222,10 @@ impl Change {
         match self {
             Change::Set { item, .. } => *item != Item::Timeout,
             Change::Write { text, .. } => matches!(text, Text::Shared | Text::Blocked),
-            Change::Partner(_) | Change::NoPartner(_) => false,
+            Change::Partner(_)
+            | Change::NoPartner(_)
+            | Change::Calibrate { .. }
+            | Change::Restart(_) => false,
             _ => true,
         }
     }
@@ -219,15 +245,23 @@ impl Change {
                 let known = LinkConfig::parse(&line).map(|_| Change::Link(line));
                 known.ok_or("L port call [digipeaters] [kind] [number] [option]")
             }
-            Command::Parms if matches!(first.as_str(), "I" | "N" | "T") => {
+            Command::Parms if matches!(first.as_str(), "I" | "N" | "P" | "T" | "W") => {
                 let (a, b) = (number(args.get(1)), number(args.get(2)));
                 match (first.as_str(), a, b, args.len()) {
                     ("I", Some(m), None, 2) => {
                         Ok(Change::Set { item: Item::Timeout, value: m.to_string() })
                     }
                     ("N", Some(number), Some(port), 3) => Ok(Change::Number { port, number }),
-                    ("T", Some(delay), Some(port), 3) => Ok(Change::TxDelay { port, delay }),
-                    _ => Err("P I minutes, P N number port, P T txdelay port"),
+                    ("T", Some(value), Some(port), 3) => {
+                        Ok(Change::Access { port, item: Access::TxDelay, value })
+                    }
+                    ("P", Some(value), Some(port), 3) => {
+                        Ok(Change::Access { port, item: Access::Persistence, value })
+                    }
+                    ("W", Some(value), Some(port), 3) => {
+                        Ok(Change::Access { port, item: Access::SlotTime, value })
+                    }
+                    _ => Err("P I minutes, P N number port, P T|P|W value port"),
                 }
             }
             Command::Mode => match (args.len(), number(args.first())) {
@@ -256,6 +290,17 @@ impl Change {
                 _ => Err("READ a|b|c|h|i|m|s|t|v|x"),
             },
             Command::Keep => Ok(Change::Keep),
+            // (with a call it is the link to a neighbour)
+            Command::Reset if args.len() < 2 && !first.contains(':') => {
+                number(args.first()).map(Change::Restart).ok_or("RESET port [call]")
+            }
+            Command::Calibrate => {
+                let minutes = args.get(1).map_or(Some(1), |m| m.parse().ok());
+                match (number(args.first()), minutes, args.len()) {
+                    (Some(port), Some(minutes), 1 | 2) => Ok(Change::Calibrate { port, minutes }),
+                    _ => Err("CAL port [minutes]"),
+                }
+            }
             _ => return None,
         })
     }
@@ -399,7 +444,10 @@ mod tests {
             ("l 1:db0abc-8 #", Change::Link("1 DB0ABC-8 #".into())),
             ("p i 90", set(Item::Timeout, "90")),
             ("p n 7 1", Change::Number { port: 1, number: 7 }),
-            ("p t 25 1", Change::TxDelay { port: 1, delay: 25 }),
+            ("p t 25 1", Change::Access { port: 1, item: Access::TxDelay, value: 25 }),
+            ("p p 63 1", Change::Access { port: 1, item: Access::Persistence, value: 63 }),
+            ("p w 10 2", Change::Access { port: 2, item: Access::SlotTime, value: 10 }),
+            ("reset 2", Change::Restart(2)),
             ("mode", Change::ShowModes(None)),
             ("mode 1", Change::ShowModes(Some(1))),
             ("mode 1 -", mode(1, Mode { off: true, ..Mode::default() })),
@@ -411,11 +459,18 @@ mod tests {
             ("read x", Change::Read(Text::Blocked)),
             ("read m", Change::Read(Text::Commands)),
             ("ok", Change::Keep),
+            ("cal 2", Change::Calibrate { port: 2, minutes: 1 }),
+            ("cal 2 5", Change::Calibrate { port: 2, minutes: 5 }),
+            ("ca 2 0", Change::Calibrate { port: 2, minutes: 0 }),
         ] {
             assert_eq!(of(line), Some(Ok(change)), "{line}");
         }
         for wrong in [
             "my db0nod 5 2",
+            "cal",
+            "cal x",
+            "cal 2 x",
+            "cal 2 1 1",
             "my db0nod 16",
             "my db0nod 1 2 3",
             "my ?",

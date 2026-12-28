@@ -43,6 +43,10 @@ impl Core {
     ) {
         let lent = (status == DeviceStatus::Ready).then(|| self.lent_text(no)).flatten();
         let detail = lent.unwrap_or(detail);
+        let now = self.time().ms;
+        if let Some(p) = self.ports.iter_mut().find(|p| p.no == no && p.status.0 != status) {
+            p.status = (status, now);
+        }
         self.events.push(Event::PortStatus { port: no, status, detail, info });
     }
 
@@ -65,6 +69,7 @@ impl Core {
         saved: Vec<SavedLink>,
     ) {
         let generation = self.new_generation(no);
+        let now = self.time().ms;
         let mut layer = FrameLayer::new(params, &self.settings);
         let mut saved = saved;
         if self.is_lent(no) {
@@ -77,6 +82,7 @@ impl Core {
         self.ports.push(PortEntry {
             no,
             generation,
+            status: (DeviceStatus::Init, now),
             running: false,
             lost: false,
             signal: None,
@@ -167,6 +173,7 @@ impl Core {
         saved: Vec<SavedLink>,
     ) {
         let generation = self.new_generation(no);
+        let now = self.time().ms;
 
         // the connections of the saved links (Restore)
         let mut restored = Vec::new();
@@ -196,6 +203,7 @@ impl Core {
         self.ports.push(PortEntry {
             no,
             generation,
+            status: (DeviceStatus::Init, now),
             running: true,
             lost: false,
             signal: None,

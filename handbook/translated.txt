@@ -40,8 +40,8 @@ es/paxnet-operation 9acca9c3c703053b
 es/paxnet-overview 9926280a1adebbf8
 es/paxnet-ports f76d7c1c6ff3001e
 es/paxnet-setup ba6dea3502f72e66
-es/paxnet-sysop 046be7f4f0b39bc0
-es/paxnet-visitor ee5b128a1fb11647
+es/paxnet-sysop 86b1e8ae02f1487b
+es/paxnet-visitor 6ab8f0180c9e9692
 es/pgp 78e2880e051e2c43
 es/pr430 1a7ef1be7c7be065
 es/reading-writing 716151032f48e167
@@ -105,8 +105,8 @@ fr/paxnet-operation 9acca9c3c703053b
 fr/paxnet-overview 9926280a1adebbf8
 fr/paxnet-ports f76d7c1c6ff3001e
 fr/paxnet-setup ba6dea3502f72e66
-fr/paxnet-sysop 046be7f4f0b39bc0
-fr/paxnet-visitor ee5b128a1fb11647
+fr/paxnet-sysop 86b1e8ae02f1487b
+fr/paxnet-visitor 6ab8f0180c9e9692
 fr/pgp 78e2880e051e2c43
 fr/pr430 1a7ef1be7c7be065
 fr/reading-writing 716151032f48e167
@@ -170,8 +170,8 @@ it/paxnet-operation 9acca9c3c703053b
 it/paxnet-overview 9926280a1adebbf8
 it/paxnet-ports f76d7c1c6ff3001e
 it/paxnet-setup ba6dea3502f72e66
-it/paxnet-sysop 046be7f4f0b39bc0
-it/paxnet-visitor ee5b128a1fb11647
+it/paxnet-sysop 86b1e8ae02f1487b
+it/paxnet-visitor 6ab8f0180c9e9692
 it/pgp 78e2880e051e2c43
 it/pr430 1a7ef1be7c7be065
 it/reading-writing 716151032f48e167
@@ -235,8 +235,8 @@ nl/paxnet-operation 9acca9c3c703053b
 nl/paxnet-overview 9926280a1adebbf8
 nl/paxnet-ports f76d7c1c6ff3001e
 nl/paxnet-setup ba6dea3502f72e66
-nl/paxnet-sysop 046be7f4f0b39bc0
-nl/paxnet-visitor ee5b128a1fb11647
+nl/paxnet-sysop 86b1e8ae02f1487b
+nl/paxnet-visitor 6ab8f0180c9e9692
 nl/pgp 78e2880e051e2c43
 nl/pr430 1a7ef1be7c7be065
 nl/reading-writing 716151032f48e167
@@ -300,8 +300,8 @@ pt/paxnet-operation 9acca9c3c703053b
 pt/paxnet-overview 9926280a1adebbf8
 pt/paxnet-ports f76d7c1c6ff3001e
 pt/paxnet-setup ba6dea3502f72e66
-pt/paxnet-sysop 046be7f4f0b39bc0
-pt/paxnet-visitor ee5b128a1fb11647
+pt/paxnet-sysop 86b1e8ae02f1487b
+pt/paxnet-visitor 6ab8f0180c9e9692
 pt/pgp 78e2880e051e2c43
 pt/pr430 1a7ef1be7c7be065
 pt/reading-writing 716151032f48e167

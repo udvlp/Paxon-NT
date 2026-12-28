@@ -75,6 +75,19 @@ NET/ROM, vous ne voyez pas les liaisons entre nœuds NET/ROM. Si la liaison ne s
 | Commande | Effet |
 |---|---|
 | `PING 1:DB0ABC` | cinq trames TEST à une station et le temps des réponses en ms, jusqu’à une ligne saisie ; sans port, le nœud choisit le chemin comme avec `CONNECT` |
+| `CAL 2 5` | le port 2 émet pendant 5 minutes un signal de test pour régler l’excursion, une minute sans indication, 60 au plus ; `CAL 2 0` y met fin |
+| `TALK * Redémarrage à 20 h` | envoie une ligne à tous ceux qui sont au prompt et dans le convers |
+| `STAT R` | remet à zéro les compteurs de `STAT` et `PARMS` ; `STAT` indique ensuite depuis quand ils tournent |
+| `P P 63 1` | persistance du port 1, 0 à 255 |
+| `P W 10 1` | slottime du port 1, en 10 ms |
+| `RESET 2` | ferme le port 2 et le rouvre, par exemple quand le TNC est bloqué |
+| `MODE` | affiche aussi la persistance, le slottime et l’état : `ok`, `starting`, `down` avec la durée de la panne, ou le temps restant avant le redémarrage |
+
+`CAL` est disponible pour 6PACK, SRP, PR430 et le soundmodem, qui émet `Mark` et `Space` en alternance, voir
+[Calibrer](page:devices#calibrate). Pendant ce temps, les connexions du port sont suspendues, la vôtre comprise.
+
+Ce qui vaut pour `P T` vaut aussi pour `P P` et `P W`. Avec `RESET 2` également, un port en service ne redémarre qu’au bout de 20 secondes ;
+un port en panne, aussitôt. Si ce port est votre seul accès au nœud, un redémarrage manqué vous enferme dehors.
 :::
 
 ## Textes et listes {#texts}

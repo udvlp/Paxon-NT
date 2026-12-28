@@ -10,20 +10,25 @@ use std::collections::BTreeMap;
 use ax25::Callsign;
 use config::{DeviceKind, NODE_HORIZON, NODE_MAX_ALIAS, NODE_MAX_LINES, NODE_MAX_PORT};
 use config::{NODE_MAX_TEXT, NodeSettings};
-use node::{Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, OwnCommand};
+use node::{
+    Access, Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, OwnCommand,
+};
 use node::{Rule, Text, Way};
 
 use super::transmitter::Shared;
 use super::{Core, Layer};
+use crate::api::{Command, TestSignal};
 use crate::ids::PortId;
-use crate::port::PortInfo;
+use crate::port::{DeviceStatus, PortInfo};
 use crate::text;
 
 /// So long a change is on trial (ms).
 const TRIAL: u64 = 10 * 60_000;
-/// A device starts anew with another TX delay so long after the answer, which may have to go out
-/// over it (ms).
+/// A device starts anew so long after the answer, which may have to go out over it (ms).
 const REOPEN: u64 = 20_000;
+
+/// A sysop has a port calibrate for so many minutes at most, as with (X)NET.
+const MAX_CALIBRATION: u32 = 60;
 
 /// What a sysop has changed and not kept yet.
 #[derive(Default)]
@@ -72,8 +77,9 @@ impl Core {
     pub(super) fn numbered(&self) -> Vec<Numbered> {
         let port = |p: &super::PortEntry| {
             let ours = matches!(p.layer, Layer::Frame(_)) && !self.is_lent(p.no);
-            let info = p.info.clone().filter(|_| ours)?;
-            Some(Numbered { port: p.no, number: self.device_number(p.no), info })
+            // (one that could not be opened has told nothing)
+            let info = self.info_of(p).filter(|_| ours)?;
+            Some(Numbered { port: p.no, number: self.number_of(p.no, Some(&info)), info })
         };
         let mut all: Vec<Numbered> = self.ports.iter().filter_map(port).collect();
         all.sort_by_key(|p| p.number);
@@ -91,9 +97,16 @@ impl Core {
             Change::Read(text) => return Ok(read(s, *text)),
             Change::ShowItems => return Ok(items_text(s)),
             Change::Keep => return self.keep(who),
-            Change::TxDelay { port, delay } => {
+            Change::Access { port, item, value } => {
                 let p = by_number(&ports, *port)?.port;
-                return self.set_tx_delay(who, p, *delay);
+                return self.set_access(who, p, *item, *value);
+            }
+            Change::Restart(port) => {
+                let p = by_number(&ports, *port)?.port;
+                return self.restart_port(who, p, change);
+            }
+            Change::Calibrate { port, minutes } => {
+                return self.calibrate(who, by_number(&ports, *port)?, *minutes);
             }
             // (they are none of the settings of the node)
             Change::Write { text: Text::Beacons, lines } => {
@@ -147,24 +160,34 @@ impl Core {
         self.ext.devices_changed(&who.peer.to_string(), devices);
     }
 
-    fn set_tx_delay(&mut self, who: &Sysop, port: PortId, delay: u32) -> Result<String, String> {
-        if delay > 255 {
-            return Err("0 to 255 (10 ms)".into());
-        }
+    fn set_access(
+        &mut self,
+        who: &Sysop,
+        port: PortId,
+        item: Access,
+        value: u32,
+    ) -> Result<String, String> {
         // (the change before may not have applied yet)
         let next = self.reopen.iter().find(|r| r.1 == port).map(|r| &r.2);
         let Some(old) = next.or_else(|| self.kinds.get(&port)).cloned() else {
             return Err("no such port".into());
         };
         let mut new = old.clone();
-        let Some(value) = new.tx_delay_mut() else {
-            return Err("this port has no TX delay to set".into());
+        let Some(place) = new.access_mut().map(|a| of_access(a, item)) else {
+            return Err("this port has no such parameter".into());
         };
-        *value = delay;
+        *place = value;
+        // (the TNC7multi takes a shorter TX delay than others)
+        new.normalize();
+        let most = new.access_mut().map_or(0, |a| *of_access(a, item));
+        if most != value {
+            return Err(format!("0 to {most}"));
+        }
         if new == old {
             return Ok("*** ok, as it was".into());
         }
-        self.log_change(who, &Change::TxDelay { port: self.device_number(port), delay }, !who.own);
+        let number = self.device_number(port);
+        self.log_change(who, &Change::Access { port: number, item, value }, !who.own);
         let due = self.time().ms + REOPEN;
         if who.own {
             self.trial.devices.remove(&port);
@@ -178,6 +201,60 @@ impl Core {
         self.reopen.push((due, port, new));
         let secs = REOPEN / 1000;
         Ok(format!("{}\r*** the port starts anew in {secs} s, its links end", answer(!who.own)))
+    }
+
+    /// RESET port: the device is closed and opened anew, with what has been set meanwhile.
+    fn restart_port(
+        &mut self,
+        who: &Sysop,
+        port: PortId,
+        change: &Change,
+    ) -> Result<String, String> {
+        if self.reopen.iter().any(|r| r.1 == port) {
+            return Ok("*** ok, it is about to start anew".into());
+        }
+        let Some(kind) = self.kinds.get(&port).cloned() else {
+            return Err("no such port".into());
+        };
+        self.log_change(who, change, false);
+        // (nobody comes over one that does not work)
+        let runs = self.ports.iter().any(|p| p.no == port && p.running);
+        let wait = if runs { REOPEN } else { 0 };
+        self.reopen.push((self.time().ms + wait, port, kind));
+        Ok(match wait / 1000 {
+            0 => "*** ok, the port starts anew".into(),
+            secs => format!("*** ok, the port starts anew in {secs} s, its links end"),
+        })
+    }
+
+    /// CAL: the TNC calibrates, or the soundmodem sends the test signal all its modes have.
+    fn calibrate(&mut self, who: &Sysop, p: &Numbered, minutes: u32) -> Result<String, String> {
+        if minutes > MAX_CALIBRATION {
+            return Err(format!("0 to {MAX_CALIBRATION} minutes"));
+        }
+        let port = p.port;
+        if !self.ports.iter().any(|e| e.no == port && e.running) {
+            return Err("the port does not work now".into());
+        }
+        // (the port of another Paxon tells how the device there is calibrated)
+        let how = match self.kinds.get(&port) {
+            Some(kind) if p.info.calibration.is_none() => self.devices.calibration(kind),
+            _ => p.info.calibration.clone(),
+        };
+        let command = if how.tnc {
+            Command::Calibrate { port, minutes }
+        } else if how.signals.contains(&TestSignal::Alternating) {
+            let seconds = 60 * minutes;
+            Command::TestSignal { port, signal: TestSignal::Alternating, seconds }
+        } else {
+            return Err("this port cannot calibrate".into());
+        };
+        self.log_change(who, &Change::Calibrate { port: p.number, minutes }, false);
+        self.command(command);
+        Ok(match minutes {
+            0 => "*** ok, no more calibration".into(),
+            m => format!("*** ok, calibrating for {m} min, CAL {} 0 ends it", p.number),
+        })
     }
 
     /// OK: what is on trial is kept.
@@ -259,11 +336,20 @@ impl Core {
     /// start them anew: above all the name, by which the settings of the node name an AXUDP port.
     pub(super) fn devices_written(&mut self, devices: Vec<(PortId, DeviceKind)>) {
         let kind_of = std::mem::discriminant::<DeviceKind>;
-        // (the TX delay a sysop has set, not in the file yet)
-        let with_delay_of = |new: &DeviceKind, old: &DeviceKind| {
-            let mut new = new.clone();
-            if let (Some(to), Some(delay)) = (new.tx_delay_mut(), old.clone().tx_delay_mut()) {
-                *to = *delay;
+        // (what a sysop has set of the channel access since `before`, not in the file yet)
+        let with_access_of = |new: &DeviceKind, set: &DeviceKind, before: &DeviceKind| {
+            let (mut new, mut set, mut before) = (new.clone(), set.clone(), before.clone());
+            let all = (new.access_mut(), set.access_mut(), before.access_mut());
+            if let (Some(to), Some(set), Some(before)) = all {
+                for (to, set, before) in [
+                    (to.tx_delay, set.tx_delay, before.tx_delay),
+                    (to.persistence, set.persistence, before.persistence),
+                    (to.slot_time, set.slot_time, before.slot_time),
+                ] {
+                    if set != before {
+                        *to = *set;
+                    }
+                }
             }
             new
         };
@@ -281,11 +367,12 @@ impl Core {
             }
             let info = self.devices.info(&written);
             if let Some((_, _, next)) = self.reopen.iter_mut().find(|r| r.1 == port) {
-                *next = with_delay_of(&written, next);
+                let before = self.trial.devices.get(&port).unwrap_or(running);
+                *next = with_access_of(&written, next, before);
             }
             *running = match self.trial.devices.get_mut(&port) {
                 Some(before) => {
-                    let now = with_delay_of(&written, running);
+                    let now = with_access_of(&written, running, before);
                     *before = written;
                     now
                 }
@@ -305,21 +392,53 @@ impl Core {
         }
     }
 
+    /// The state of a port in a word, and for how long it has not worked.
+    fn state_text(&self, port: PortId) -> String {
+        let now = self.time().ms;
+        if let Some(r) = self.reopen.iter().find(|r| r.1 == port) {
+            return format!("restart in {} s", r.0.saturating_sub(now).div_ceil(1000));
+        }
+        let state = self.ports.iter().find(|p| p.no == port).map(|p| p.status);
+        match state {
+            Some((DeviceStatus::Ready, _)) => "ok".into(),
+            Some((DeviceStatus::Init, _)) => "starting".into(),
+            Some((_, since)) => format!("down {}", node::duration(now.saturating_sub(since))),
+            None => "-".into(),
+        }
+    }
+
     fn modes_text(&self, ports: &[Numbered], only: Option<u32>) -> Result<String, String> {
         let Some(h) = &self.node else { return Err("no node".into()) };
         if let Some(n) = only {
             by_number(ports, n)?;
         }
-        let mut out = format!("Port {} Mode    TX delay", node::port_columns("Name", "Type"));
+        let mut out =
+            format!("Port {} Mode    TXD    P Slot  State", node::port_columns("Name", "Type"));
         for p in ports.iter().filter(|p| only.is_none_or(|n| n == p.number)) {
             let (kind, name) = p.info.kind_and_name();
             let name = node::port_columns(name, kind);
             let mode = mode_of(h.settings(), &p.info).to_string();
-            let delay = self.kinds.get(&p.port).and_then(|k| k.clone().tx_delay_mut().copied());
-            let delay = delay.map_or("-".into(), |d| d.to_string());
-            out.push_str(&format!("\r{:>4} {name} {mode:<7} {delay:>8}", p.number));
+            let mut kind = self.kinds.get(&p.port).cloned();
+            let access = kind.as_mut().and_then(DeviceKind::access_mut);
+            let access = access.map(|a| [*a.tx_delay, *a.persistence, *a.slot_time]);
+            let shown = |i: usize| access.map_or("-".into(), |a| a[i].to_string());
+            let (delay, persistence, slot) = (shown(0), shown(1), shown(2));
+            out.push_str(&format!(
+                "\r{:>4} {name} {mode:<7} {delay:>3} {persistence:>4} {slot:>4}  {}",
+                p.number,
+                self.state_text(p.port)
+            ));
         }
         Ok(out)
+    }
+}
+
+/// The value of the channel access that is meant.
+fn of_access(a: config::Access<'_>, item: Access) -> &mut u32 {
+    match item {
+        Access::TxDelay => a.tx_delay,
+        Access::Persistence => a.persistence,
+        Access::SlotTime => a.slot_time,
     }
 }
 
@@ -440,7 +559,9 @@ fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<()
         }
         Change::Set { item, value } => set(s, *item, value)?,
         Change::Write { text, lines } => write(s, *text, lines)?,
-        Change::TxDelay { .. }
+        Change::Access { .. }
+        | Change::Restart(_)
+        | Change::Calibrate { .. }
         | Change::Keep
         | Change::ShowModes(_)
         | Change::Read(_)

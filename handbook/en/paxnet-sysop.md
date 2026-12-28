@@ -74,6 +74,19 @@ the links between nodes of NET/ROM. If the link does not keep up, lines are left
 | Command | Effect |
 |---|---|
 | `PING 1:DB0ABC` | five TEST frames to a station and the round trip of the answers in ms, until a line is entered; without a port the node chooses the way as with `CONNECT` |
+| `CAL 2 5` | port 2 sends a test signal for setting the deviation for 5 minutes, without a number for one, 60 at most; `CAL 2 0` ends it |
+| `TALK * Restart at 20:00` | sends a line to everybody at the prompt and in the convers |
+| `STAT R` | resets the counters of `STAT` and `PARMS`; `STAT` then shows since when they have been running |
+| `P P 63 1` | persistence of port 1, 0 to 255 |
+| `P W 10 1` | slot time of port 1, in 10 ms |
+| `RESET 2` | closes port 2 and opens it anew, for example when the TNC hangs |
+| `MODE` | also shows persistence, slot time and state: `ok`, `starting`, `down` with the time since the failure, or the time until the restart |
+
+`CAL` is available for 6PACK, SRP, PR430 and the soundmodem, which sends `Mark` and `Space` in turn, see
+[Calibrating](page:devices#calibrate). Connections on the port rest meanwhile, your own included.
+
+What is said of `P T` applies to `P P` and `P W` too. With `RESET 2` as well, a port that works restarts only after 20 seconds; one that is
+down at once. If the port is your only way to the node, a restart that fails shuts you out.
 :::
 
 ## Texts and lists {#texts}

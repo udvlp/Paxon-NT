@@ -124,4 +124,16 @@ station niet vindt: `*** DL2ABC-7 not found, DL2ABC is in the convers at db0abc`
 De node legt de commando’s van de sysop pas na de aanmelding uit.
 :::
 
+::: since 4.0.4065
+| Commando | Uitvoer |
+|---|---|
+| `LINKS *` | hoelang elke link staat en de laatste 16 looptijden ervan in 1/10 s, de nieuwste eerst |
+| `PARMS` | toont bij een uitgevallen poort `down` in plaats van het aantal verbindingen |
+| `PARMS *` | I-frames per poort: verzonden en herhaald, aandeel zonder herhaling, ontvangen en opnieuw ontvangen, weggevallen links |
+| `TALK DL2ABC Hallo` | stuurt DL2ABC een regel; zonder SSID naar elke SSID |
+
+`TALK` bereikt stations aan de prompt en in de convers. Een station dat verder verbonden is, krijgt niets, zodat de regel geen gegevens
+verstoort.
+:::
+
 Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** Timeout`.

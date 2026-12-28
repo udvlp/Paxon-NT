@@ -74,6 +74,19 @@ de links tussen NET/ROM-nodes niet. Houdt de link het niet bij, dan vervallen er
 | Commando | Werking |
 |---|---|
 | `PING 1:DB0ABC` | vijf TEST-frames naar een station en de tijd van de antwoorden in ms, tot er een regel wordt ingevoerd; zonder poort kiest de node de weg zoals bij `CONNECT` |
+| `CAL 2 5` | poort 2 zendt 5 minuten lang een testsignaal uit om de zwaai in te stellen, zonder getal één minuut, hoogstens 60; `CAL 2 0` beëindigt het |
+| `TALK * Herstart om 20 uur` | stuurt iedereen aan de prompt en in de convers een regel |
+| `STAT R` | zet de tellers van `STAT` en `PARMS` op nul; `STAT` toont daarna sinds wanneer ze lopen |
+| `P P 63 1` | persistentie van poort 1, 0 tot 255 |
+| `P W 10 1` | slottime van poort 1, in 10 ms |
+| `RESET 2` | sluit poort 2 en opent hem opnieuw, bijvoorbeeld als de TNC hangt |
+| `MODE` | toont ook persistentie, slottime en toestand: `ok`, `starting`, `down` met de duur van de storing of de tijd tot de herstart |
+
+`CAL` is beschikbaar bij 6PACK, SRP, PR430 en de soundmodem, die afwisselend `Mark` en `Space` uitzendt, zie
+[Kalibreren](page:devices#calibrate). Verbindingen op de poort rusten intussen, ook die van jezelf.
+
+Wat voor `P T` geldt, geldt ook voor `P P` en `P W`. Ook bij `RESET 2` start een poort die werkt pas na 20 seconden opnieuw; een uitgevallen
+poort meteen. Is die poort je enige weg naar de node, dan sluit een mislukte herstart je buiten.
 :::
 
 ## Teksten en lijsten {#texts}

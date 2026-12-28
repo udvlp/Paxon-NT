@@ -963,6 +963,11 @@ impl NetRom {
         })
     }
 
+    /// The round trips to a neighbour measured last (INP3), in ms.
+    pub fn times(&self, n: Neighbour) -> Vec<u32> {
+        self.peers.get(&n).map_or_else(Vec::new, |p| p.inp3.times.iter().copied().collect())
+    }
+
     // -----------------------------------------------------------------------------------------
     // Time
 

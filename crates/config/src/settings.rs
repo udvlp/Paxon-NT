@@ -841,6 +841,17 @@ pub enum DeviceKind {
 /// and 1200 baud in the two directions (9612, 1296).
 pub const AATIS_MODES: [u32; 5] = [9600, 4800, 1200, 9612, 1296];
 
+/// The channel access of a device ([`DeviceKind::access_mut`]).
+#[derive(Debug)]
+pub struct Access<'a> {
+    /// 10 ms, 0..255
+    pub tx_delay: &'a mut u32,
+    /// 0..255
+    pub persistence: &'a mut u32,
+    /// 10 ms, 0..255
+    pub slot_time: &'a mut u32,
+}
+
 impl DeviceKind {
     /// The name the user has given the device, trimmed, "" for none; None: the node, which has
     /// none.
@@ -931,18 +942,29 @@ impl DeviceKind {
         )
     }
 
-    /// The TX delay (10 ms, 0..255) of a device that takes it from these settings.
-    pub fn tx_delay_mut(&mut self) -> Option<&mut u32> {
+    /// How a device keys its transmitter, if it takes that from these settings.
+    pub fn access_mut(&mut self) -> Option<Access<'_>> {
+        macro_rules! access {
+            ($of:expr) => {
+                Some(Access {
+                    tx_delay: &mut $of.tx_delay,
+                    persistence: &mut $of.persistence,
+                    slot_time: &mut $of.slot_time,
+                })
+            };
+        }
         match self {
-            DeviceKind::Kiss(t) => t.send_params.then_some(&mut t.tx_delay),
-            DeviceKind::Sixpack(t) | DeviceKind::Srp(t) | DeviceKind::Aatis(t) => {
-                Some(&mut t.tx_delay)
-            }
-            DeviceKind::Direwolf(d) => d.send_params.then_some(&mut d.tx_delay),
-            DeviceKind::Ipkiss(i) => Some(&mut i.tx_delay),
-            DeviceKind::Tnc7multi(t) => Some(&mut t.tx_delay),
-            DeviceKind::Pr430(p) => Some(&mut p.tx_delay),
-            DeviceKind::Soundmodem(s) => Some(&mut s.tx_delay),
+            DeviceKind::Kiss(t) if !t.send_params => None,
+            DeviceKind::Direwolf(d) if !d.send_params => None,
+            DeviceKind::Kiss(t)
+            | DeviceKind::Sixpack(t)
+            | DeviceKind::Srp(t)
+            | DeviceKind::Aatis(t) => access!(t),
+            DeviceKind::Direwolf(d) => access!(d),
+            DeviceKind::Ipkiss(i) => access!(i),
+            DeviceKind::Tnc7multi(t) => access!(t),
+            DeviceKind::Pr430(p) => access!(p),
+            DeviceKind::Soundmodem(s) => access!(s),
             DeviceKind::Axudp(_)
             | DeviceKind::AxudpUsers(_)
             | DeviceKind::Axip(_)

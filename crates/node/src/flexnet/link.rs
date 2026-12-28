@@ -167,6 +167,11 @@ impl Link {
         Some(((mean + 50) / 100).clamp(1, MAX_TIME))
     }
 
+    /// The round trips measured last, in ms.
+    pub fn times(&self) -> impl Iterator<Item = u32> {
+        self.samples.iter().copied()
+    }
+
     /// The cost of the link, once it has been measured.
     pub fn cost(&self) -> Option<u32> {
         self.cost

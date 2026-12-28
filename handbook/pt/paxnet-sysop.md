@@ -74,6 +74,19 @@ links entre nodes NET/ROM. Se o link não acompanhar, são omitidas linhas: `***
 | Comando | Efeito |
 |---|---|
 | `PING 1:DB0ABC` | cinco tramas TEST para uma estação e o tempo das respostas em ms, até ser introduzida uma linha; sem porta, o node escolhe o caminho como com `CONNECT` |
+| `CAL 2 5` | a porta 2 envia durante 5 minutos um sinal de teste para ajustar o desvio; sem número, um minuto; no máximo 60; `CAL 2 0` termina-o |
+| `TALK * Reinício às 20 h` | envia uma linha a todos os que estão no prompt e no convers |
+| `STAT R` | repõe a zero os contadores de `STAT` e `PARMS`; `STAT` mostra depois desde quando contam |
+| `P P 63 1` | persistência da porta 1, de 0 a 255 |
+| `P W 10 1` | slottime da porta 1, em 10 ms |
+| `RESET 2` | fecha a porta 2 e volta a abri-la, por exemplo se o TNC estiver bloqueado |
+| `MODE` | mostra também a persistência, o slottime e o estado: `ok`, `starting`, `down` com a duração da falha ou o tempo até ao reinício |
+
+`CAL` está disponível com 6PACK, SRP, PR430 e o soundmodem, que envia `Mark` e `Space` alternadamente, ver
+[Calibrar](page:devices#calibrate). Entretanto, as ligações na porta ficam em espera, incluindo a sua.
+
+O que se aplica a `P T` aplica-se também a `P P` e `P W`. Também com `RESET 2`, uma porta que funciona só reinicia ao fim de 20 segundos;
+uma porta em falha, de imediato. Se essa porta for o seu único acesso ao node, um reinício falhado deixa-o de fora.
 :::
 
 ## Textos e listas {#texts}

@@ -184,6 +184,31 @@ pub struct LinkInfo {
     pub rejects: u32,
 }
 
+/// What the links of a port have carried ([`Engine::take_counts`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Counts {
+    /// I frames sent, the repeated ones included.
+    pub i_sent: u64,
+    /// I frames sent again.
+    pub i_resent: u64,
+    /// I frames received in sequence.
+    pub i_received: u64,
+    /// I frames received again that had been taken: the acknowledgement was lost or late.
+    pub i_repeated: u64,
+    /// Links that were up and ended without an answer.
+    pub failures: u64,
+}
+
+impl Counts {
+    pub fn add(&mut self, other: Counts) {
+        self.i_sent += other.i_sent;
+        self.i_resent += other.i_resent;
+        self.i_received += other.i_received;
+        self.i_repeated += other.i_repeated;
+        self.failures += other.failures;
+    }
+}
+
 /// Why [`Engine::connect`] failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConnectError {
@@ -318,6 +343,8 @@ struct Core {
     gone: Option<u64>,
     /// The paths to stations that take no SABME ([`Engine::set_old_stations`]).
     old_stations: Vec<String>,
+    /// Since they were taken last.
+    counts: Counts,
 }
 
 /// A frame held while the port is held.
@@ -973,6 +1000,18 @@ impl Core {
         l.flags = keep;
     }
 
+    /// Counts the I frame at `i` in the list to send going out, for the link and the port.
+    fn count_sent(&mut self, l: &mut Link, i: usize) {
+        self.counts.i_sent += 1;
+        self.counts.i_resent += u64::from(l.count_sent(i));
+    }
+
+    /// Takes the data of an I frame received in sequence.
+    fn take_data(&mut self, l: &mut Link, info: Vec<u8>, pid: u8) {
+        self.counts.i_received += 1;
+        take_data(l, info, pid);
+    }
+
     /// A poll (SABM, DISC, FRMR) has got no answer. False: it was the last one, the link has
     /// ended.
     fn unanswered(&mut self, l: &mut Link) -> bool {
@@ -991,6 +1030,7 @@ impl Core {
         } else {
             // what has been received (and acknowledged) still goes to the host
             self.deliver(l, true);
+            self.counts.failures += u64::from(l.state >= State::InfoTransfer);
             self.send_command_u(l, Unnumbered::Disc);
             self.end_keeping_disc(l, Reason::LinkFailure);
         }
@@ -1131,7 +1171,7 @@ impl Core {
                 l.rtt_nr = l.vs;
             }
             let f = Core::i_frame(l, poll && last, ns, l.send_list[n].clone());
-            l.count_sent(n);
+            self.count_sent(l, n);
             if n == 0 {
                 l.burst = Some(Burst { at: self.now, bytes: 0, frames: 0 });
             }
@@ -1182,7 +1222,7 @@ impl Core {
             self.flush_t2_before_i(l);
             l.ltxd_nr = l.vr;
             let f = Core::i_frame(l, true, l.va, l.send_list[0].clone());
-            l.count_sent(0);
+            self.count_sent(l, 0);
             self.put_link(l, f);
             // with nothing outstanding the frame is new: V(S) covers it, so that the final
             // can acknowledge it
@@ -1299,6 +1339,7 @@ impl Core {
             (false, false) => self.stma(l, &STBL26A, &STBL26S),
         }
         if old {
+            self.counts.i_repeated += 1;
             return NextI::Discard;
         }
         NextI::Collect

@@ -335,6 +335,18 @@ fn transfer(loss_ab: u32, loss_ba: u32, size: usize, max_frame: u32, busy: bool)
                 assert_eq!(ib.i_received, frames(size), "frames B took");
                 assert_eq!(ia.i_received, frames(size / 2), "frames A took");
             }
+            // the port has the same, as there is no other link
+            let (ca, cb) = (s.a.engine.take_counts(), s.b.engine.take_counts());
+            if s.a.resets + s.b.resets == 0 {
+                for (c, i) in [(ca, &ia), (cb, &ib)] {
+                    let port = (c.i_sent, c.i_resent, c.i_received);
+                    let link = (i.i_sent.into(), i.i_resent.into(), i.i_received.into());
+                    assert_eq!(port, link);
+                }
+            }
+            if loss_ab + loss_ba == 0 {
+                assert_eq!((ca.i_repeated, cb.i_repeated, ca.failures), (0, 0, 0));
+            }
             if loss_ab + loss_ba == 0 {
                 assert_eq!((ia.i_resent, ia.rejects, ib.i_resent, ib.rejects), (0, 0, 0, 0));
             } else {

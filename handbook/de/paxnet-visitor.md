@@ -124,4 +124,15 @@ die Station nicht findet: `*** DL2ABC-7 not found, DL2ABC is in the convers at d
 Befehle des Sysops erklärt der Knoten nur nach der Anmeldung.
 :::
 
+::: since 4.0.4065
+| Befehl | Ausgabe |
+|---|---|
+| `LINKS *` | wie lange jeder Link steht, und seine letzten 16 Laufzeiten in 1/10 s, die neueste zuerst |
+| `PARMS` | zeigt bei einem ausgefallenen Port `down` statt der Zahl der Verbindungen |
+| `PARMS *` | I-Frames je Port: gesendet und wiederholt, Anteil ohne Wiederholung, empfangen und erneut empfangen, abgerissene Links |
+| `TALK DL2ABC Hallo` | schickt DL2ABC eine Zeile; ohne SSID an jede SSID |
+
+`TALK` erreicht Stationen am Prompt und im Convers. Wer weiterverbunden ist, erhält nichts, damit die Zeile keine Daten stört.
+:::
+
 Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** Timeout`.

@@ -295,6 +295,8 @@ struct PortEntry {
     no: PortId,
     generation: u64,
     running: bool,
+    /// Its state as told last, and since when (ms).
+    status: (DeviceStatus, u64),
     /// A frame port whose transport has gone and opens itself again: not running, its
     /// transport kept, until the transport reports ready again.
     lost: bool,

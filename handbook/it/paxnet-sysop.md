@@ -74,6 +74,19 @@ link tra nodi NET/ROM. Se il link non tiene il passo, alcune righe vengono omess
 | Comando | Effetto |
 |---|---|
 | `PING 1:DB0ABC` | cinque frame TEST a una stazione e il tempo delle risposte in ms, fino all’immissione di una riga; senza porta il nodo sceglie il percorso come con `CONNECT` |
+| `CAL 2 5` | la porta 2 trasmette per 5 minuti un segnale di prova per regolare la deviazione; senza numero per un minuto, al massimo 60; `CAL 2 0` lo termina |
+| `TALK * Riavvio alle 20` | invia una riga a tutti quelli al prompt e nel convers |
+| `STAT R` | azzera i contatori di `STAT` e `PARMS`; `STAT` mostra poi da quando contano |
+| `P P 63 1` | persistenza della porta 1, da 0 a 255 |
+| `P W 10 1` | slottime della porta 1, in 10 ms |
+| `RESET 2` | chiude la porta 2 e la riapre, per esempio se il TNC è bloccato |
+| `MODE` | mostra anche persistenza, slottime e stato: `ok`, `starting`, `down` con la durata del guasto oppure il tempo fino al riavvio |
+
+`CAL` è disponibile con 6PACK, SRP, PR430 e il soundmodem, che trasmette `Mark` e `Space` alternati, vedi
+[Calibrazione](page:devices#calibrate). Nel frattempo le connessioni sulla porta restano in attesa, anche la tua.
+
+Quanto detto per `P T` vale anche per `P P` e `P W`. Anche con `RESET 2` una porta che funziona si riavvia solo dopo 20 secondi; una guasta
+subito. Se quella porta è la tua unica via al nodo, un riavvio non riuscito ti chiude fuori.
 :::
 
 ## Testi ed elenchi {#texts}

@@ -19,12 +19,13 @@ DEST [pattern] [< call]      destinations of FlexNet\r\
 DEST call [*]                its costs and route; > call: route with costs\r\
 NODES [*] [pattern]          nodes of NET/ROM\r\
 NODES node                   the way to one and back\r\
-LINKS                        links to other nodes\r\
+LINKS [*]                    links to other nodes; *: with the last RTTs\r\
 FIND call [digipeaters]      look for a station\r\
 SETSEARCH                    where FIND looks\r\
 MHEARD [port] [pattern]      stations heard\r\
 USERS                        who is connected\r\
-PARMS                        ports\r\
+TALK call text               a line for somebody at the prompt\r\
+PARMS [*]                    ports; *: with repeated frames\r\
 STAT                         state of the node\r\
 INFO                         about this node\r\
 AKTUELL                      news\r\
@@ -83,7 +84,9 @@ Dest  how many destinations or nodes the neighbour brings\r\
 Cost  the time of the link in 1/10 s; NET/ROM without INP3: its quality\r\
 RTT   the round trip in 1/10 s as measured here/by the neighbour\r\
 Behind the call: a for a neighbour that was found, not entered; other signs\r\
-say what is told of the neighbour, or to it.\r"
+say what is told of the neighbour, or to it.\r\
+LINKS *                      how long each link is up and the last 16 round\r\
+\x20                            trips in 1/10 s; NET/ROM has them with INP3 only\r"
             }
             Command::Find => {
                 "\
@@ -118,7 +121,19 @@ the convers or at another station with its port. (setup): not there yet.\r"
                 "\
 PARMS                        the ports of this node\r\
 Each with its number, name, type and links, and the frames and kBytes received\r\
-and sent. The number is the one for C port:call and MHEARD.\r"
+and sent. The number is the one for C port:call and MHEARD. Instead of the\r\
+links down stands for a port that does not work now.\r\
+PARMS *                      how well the links of each port run\r\
+TX I   I frames sent, Again: those of them that were repeated\r\
+OK     the share of the frames sent that was not repeated\r\
+RX I   I frames received, Again: others that had come before\r\
+Lost   links that ended without an answer\r"
+            }
+            Command::Talk => {
+                "\
+TALK call text               a line for somebody at the prompt of this node or\r\
+\x20                            in its convers, see USERS\r\
+A call without SSID means every SSID. Who is connected onwards gets nothing.\r"
             }
             Command::Stat => {
                 "\
@@ -169,13 +184,26 @@ prompt. After three of them the station has to wait for 60 minutes.\r"
                 "\
 KILL number                  ends a connection, USERS has the numbers\r"
             }
+            Command::Calibrate => {
+                "\
+CAL port [minutes]           a test signal to set the deviation by, 1 to 60\r\
+\x20                            minutes, without a number 1\r\
+CAL port 0                   ends it\r\
+6PACK, SRP and PR430 calibrate by themselves, the soundmodem sends mark and\r\
+space in turn. The port carries no traffic meanwhile: do not calibrate the one\r\
+you came over for long.\r"
+            }
             Command::Reset => {
                 "\
-RESET port call              sets up the link to a neighbour anew\r"
+RESET port call              sets up the link to a neighbour anew\r\
+RESET port                   closes the port and opens it anew, for a TNC that\r\
+\x20                            hangs or is down; one that works 20 seconds\r\
+\x20                            later, and its links end, yours too\r"
             }
             Command::Mode => {
                 "\
-MODE                         the ports with their letters and TX delay\r\
+MODE                         the ports with their letters, TX delay (TXD),\r\
+\x20                            persistence (P), slot time and state\r\
 MODE port                    one port\r\
 MODE port letters            sets all letters anew, what is not named is off\r\
 +  the node works on the port       m  it is DAMA master there\r\
@@ -264,11 +292,22 @@ Signs, not for NET/ROM:\r\
             Command::Parms => {
                 "\
 P N number port              another number for a port, 0 to 99\r\
-P T txdelay port             TX delay in 10 ms, 0 to 255; the port starts anew\r\
-\x20                            20 seconds later\r\
+P T txdelay port             TX delay in 10 ms, 0 to 255\r\
+P P persistence port         0 to 255, 63 sends in every fourth free slot\r\
+P W slottime port            in 10 ms, 0 to 255\r\
+\x20                            With these three the port starts anew 20\r\
+\x20                            seconds later.\r\
 P I minutes                  as SET TIMEOUT\r"
             }
             Command::Users => "No is the number for KILL.\r",
+            Command::Talk => {
+                "\
+TALK * text                  to everybody at the prompt or in the convers\r"
+            }
+            Command::Stat => {
+                "\
+STAT R                       the counters of STAT and PARMS begin anew\r"
+            }
             Command::SetSearch => "WRITE S changes them.\r",
             Command::Beacons => "WRITE B changes them.\r",
             Command::Info => "WRITE I changes it.\r",

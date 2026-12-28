@@ -123,4 +123,16 @@ it does not find the station: `*** DL2ABC-7 not found, DL2ABC is in the convers 
 The node explains the commands of the sysop only after the login.
 :::
 
+::: since 4.0.4065
+| Command | Output |
+|---|---|
+| `LINKS *` | how long each link has been up, and its last 16 round trip times in 1/10 s, the newest first |
+| `PARMS` | shows `down` instead of the number of connections for a port that has failed |
+| `PARMS *` | I frames per port: sent and repeated, share without repetition, received and received again, links that failed |
+| `TALK DL2ABC Hello` | sends a line to DL2ABC; without SSID to every SSID |
+
+`TALK` reaches stations at the prompt and in the convers. A station connected onwards gets nothing, so that the line does not disturb its
+data.
+:::
+
 Without traffic the node disconnects after the time set, never by default, with `*** Timeout`.

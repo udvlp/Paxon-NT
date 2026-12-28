@@ -591,6 +591,11 @@ impl FlexNet {
         })
     }
 
+    /// The round trips to a neighbour measured last, in ms.
+    pub fn times(&self, n: Neighbour) -> Vec<u32> {
+        self.peers.get(&n).map_or_else(Vec::new, |p| p.link.times().collect())
+    }
+
     /// Neighbours header compression is agreed with.
     pub fn compressed(&self) -> impl Iterator<Item = Neighbour> {
         let both = |p: &Peer| self.settings.compression && p.link.compression;

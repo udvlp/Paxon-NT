@@ -162,8 +162,9 @@ fn to_samples(data: &[u8], odd: &mut Option<u8>) -> Vec<f32> {
 /// card's buffers); in half duplex nothing is received meanwhile.
 const AIR_MARGIN: Duration = Duration::from_millis(150);
 
-/// A test signal lasts so many seconds at most: nobody may be there to end it.
-pub const MAX_TEST: u32 = 60;
+/// A test signal lasts so many seconds at most: nobody may be there to end it. A window asks for
+/// a minute, the sysop of PaxNet names the time (CAL).
+pub const MAX_TEST: u32 = 60 * 60;
 /// It goes to the sound card in blocks of this length, so far ahead of what is played: it ends
 /// that much later when it is ended.
 const TEST_BLOCK: Duration = Duration::from_millis(200);
@@ -880,8 +881,9 @@ mod tests {
         let sent = run(&mut m, 3, Duration::from_secs(9));
         assert_eq!(sent.len(), 2 * 3 * rate as usize);
         assert_eq!(m.pending(start + Duration::from_secs(9)), Pending::Nothing);
-        let too_long = run(&mut modem(), 1000, Duration::from_secs(1000));
-        assert_eq!(too_long.len(), 2 * (MAX_TEST * rate) as usize);
+        let mut too_long = modem();
+        too_long.test_signal(TestSignal::BitErrors, u32::MAX, start);
+        assert_eq!(too_long.test.map(|t| t.left), Some((MAX_TEST * rate) as usize));
 
         // the receiver counts its errors
         let mut other = modem();

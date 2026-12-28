@@ -4,7 +4,7 @@
 //! as soon as it has been answered, with UA or DM: the time it takes is the cost of the link, and
 //! callers need not wait for a station that is known not to be there.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use ax25::{Callsign, Digi, Frame, FrameKind, Reason};
 
@@ -29,16 +29,21 @@ const TEST: u64 = 180_000;
 const TEST_AGAIN: u64 = 60_000;
 /// After the station has been heard again.
 const TEST_HEARD: u64 = 2000;
+/// The measurements kept to be shown, as many as those of FlexNet.
+const TIMES: usize = 16;
 /// A measurement counts one part in so many of the time shown.
 const SHARE: u64 = 4;
 
 /// The test of the link to a station.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Test {
     /// None: not known yet.
     there: Option<bool>,
     /// The time from the SABM to the answer (ms).
     time: Option<u64>,
+    /// The last ones measured, [`TIMES`] at most.
+    #[serde(default)]
+    times: VecDeque<u32>,
     /// The next one.
     due: u64,
     /// The link of the one that runs.
@@ -49,12 +54,24 @@ pub(crate) struct Test {
 
 impl Test {
     fn new(now: u64) -> Test {
-        Test { there: None, time: None, due: now + FIRST_TEST, link: None, heard: false }
+        Test {
+            there: None,
+            time: None,
+            times: VecDeque::new(),
+            due: now + FIRST_TEST,
+            link: None,
+            heard: false,
+        }
     }
 
     /// In 100 ms, as FlexNet has it.
     pub fn time(&self) -> Option<u32> {
         self.time.map(|t| u32::try_from(t.div_ceil(100)).unwrap_or(u32::MAX).max(1))
+    }
+
+    /// The times measured last, in ms.
+    pub fn times(&self) -> Vec<u32> {
+        self.times.iter().copied().collect()
     }
 
     /// 0: it is not there.
@@ -298,6 +315,10 @@ impl Node {
                 t.heard = false;
                 let mean = |new| t.time.map_or(new, |old| (old * (SHARE - 1) + new) / SHARE);
                 t.time = time.map(mean).or(t.time);
+                t.times.extend(time.map(|t| u32::try_from(t).unwrap_or(u32::MAX)));
+                if t.times.len() > TIMES {
+                    t.times.pop_front();
+                }
             }
             // what it was before tells nothing about the time after
             None => t.time = None,

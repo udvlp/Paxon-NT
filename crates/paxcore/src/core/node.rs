@@ -165,9 +165,11 @@ impl Core {
             Some(_) => return self.port_status(no, DeviceStatus::Error, String::new(), None),
             None => {
                 let generation = self.new_generation(no);
+                let started = self.time().ms;
                 self.ports.push(PortEntry {
                     no,
                     generation,
+                    status: (DeviceStatus::Init, started),
                     running: true,
                     lost: false,
                     signal: None,
@@ -485,6 +487,15 @@ impl Core {
             self.node_action(a);
         }
         let Core { ports, node: Some(h), .. } = self else { return false };
+        for p in ports.iter_mut() {
+            let no = node::Port(p.no.0);
+            let counts = p.frame().map(|f| f.engine.take_counts());
+            if let Some(counts) = counts.filter(|c| *c != ax25::Counts::default()) {
+                h.node.count(no, counts);
+            }
+        }
+        let down = |p: &&PortEntry| p.status.0 == DeviceStatus::Error;
+        h.node.set_down(ports.iter().filter(down).map(|p| node::Port(p.no.0)).collect());
         // the room of its links for I frames, where it has changed
         let mut rooms = Vec::new();
         for l in &mut h.links {
@@ -768,7 +779,8 @@ mod tests {
     use super::*;
     use crate::link::TX_LIMIT;
     use crate::testing::{CON1, TestCore, TestNet, ch};
-    use crate::{Command, Event, LoopbackPort, LoopbackSwitch, MyCall, OutputKind, Settings};
+    use crate::{Calibration, Command, Event, LoopbackPort, LoopbackSwitch, MyCall, OutputKind};
+    use crate::{Settings, TestSignal};
 
     const SEC: Duration = Duration::from_secs(1);
 
@@ -2169,7 +2181,7 @@ mod tests {
         // a port the node is not on can be put on again
         assert!(say("mode 9 +\n").contains("*** ok"));
         assert!(now(&line).ports_off.is_empty());
-        assert!(say("p t 30 1\n").contains("no TX delay"), "AXUDP has none");
+        assert!(say("p t 30 1\n").contains("no such parameter"), "AXUDP has none");
         assert!(say("set horizon 9\n").contains("16 to 5000"));
         say("p i 90\n");
         assert!(say("set\n").contains("TIMEOUT   90"));
@@ -2222,6 +2234,166 @@ mod tests {
         assert!(say("ok\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(PortId(2), other(40))])]);
+    }
+
+    /// MODE has the channel access and the state of a port; RESET starts one anew that hangs.
+    #[test]
+    fn the_sysop_starts_a_port_anew() {
+        let (line, changes) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        let tnc = |tx_delay, persistence, slot_time| {
+            let t = config::TncSettings { tx_delay, persistence, slot_time, ..Default::default() };
+            config::DeviceKind::Kiss(t)
+        };
+        let built = || {
+            let (a, _, _) = LoopbackPort::pair("far", "x");
+            line.node.devices().add_port(PortId(2), Box::new(a), ax25::Params::default(), vec![])
+        };
+        let Command::AddPort { port, saved, .. } = built() else { unreachable!() };
+        line.node.send(Command::AddPort { port, device: tnc(25, 63, 10), saved });
+        line.net.settle();
+        let generation =
+            || line.node.with_core(|c| c.ports.iter().find(|p| p.no == port).unwrap().generation);
+        let row = || {
+            let shown = say("mode 2\n");
+            assert!(shown.lines().all(|l| l.len() <= 78), "{shown}");
+            let row = shown.lines().find(|l| l.starts_with("   2 ")).unwrap()[34..].to_string();
+            row.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        log_in(&line, "DB0NOD");
+        assert_eq!(row(), "+ 25 63 10 ok");
+        assert!(say("reset 7\n").contains("no such port"));
+        assert!(say("reset\n").contains("*** RESET port [call]"));
+
+        // one that works, after the answer
+        let _ = (built(), built(), built(), built());
+        let before = generation();
+        assert!(say("reset 2\n").contains("*** ok, the port starts anew in 20 s"));
+        assert!(row().contains("restart in 1"), "{}", row());
+        assert_eq!(generation(), before);
+        line.net.advance(SEC * 30);
+        assert!(generation() > before);
+        assert_eq!(row(), "+ 25 63 10 ok");
+
+        // one that does not, at once
+        line.node.with_core(|c| c.port_status(port, DeviceStatus::Error, String::new(), None));
+        line.net.advance(SEC * 60);
+        assert!(row().starts_with("+ 25 63 10 down 00:01:0"), "{}", row());
+        let parms = say("p\n");
+        assert!(parms.lines().any(|l| l.starts_with("   2 ") && l[34..].contains("down")));
+        line.node.with_core(|c| {
+            c.ports.iter_mut().find(|p| p.no == port).unwrap().running = false;
+        });
+        let before = generation();
+        assert!(say("reset 2\n").contains("*** ok, the port starts anew\n"));
+        assert!(generation() > before);
+        assert_eq!(row(), "+ 25 63 10 ok");
+        assert!(changes.0.lock().unwrap().is_empty(), "nothing is written");
+
+        // the channel access, one start for several changes
+        let before = generation();
+        assert!(say("p p 256 2\n").contains("0 to 255"));
+        assert!(say("p p 127 2\n").contains("starts anew"));
+        assert!(say("p w 5 2\n").contains("starts anew"));
+        line.net.advance(SEC * 30);
+        assert_eq!(generation(), before + 1);
+        assert_eq!(row(), "+ 25 127 5 ok");
+        leave(&line);
+        log_in(&line, "DB0NOD");
+        assert!(say("ok\n").contains("*** kept"));
+        let all = std::mem::take(&mut *changes.0.lock().unwrap());
+        assert_eq!(all, [("DG1FAZ".to_string(), vec![(port, tnc(25, 127, 5))])]);
+    }
+
+    /// A port that notes what it is to calibrate.
+    struct Tuned(Box<dyn crate::Port>, Arc<Mutex<Vec<String>>>);
+
+    impl crate::Port for Tuned {
+        fn open(&mut self, sink: crate::PortSink) -> Result<PortInfo, crate::PortError> {
+            self.0.open(sink)
+        }
+
+        fn send(&mut self, frame: &[u8]) {
+            self.0.send(frame);
+        }
+
+        fn close(&mut self) {
+            self.0.close();
+        }
+
+        fn calibrate(&mut self, minutes: u32) {
+            self.1.lock().unwrap().push(format!("{minutes} min"));
+        }
+
+        fn test_signal(&mut self, signal: TestSignal, seconds: u32) {
+            self.1.lock().unwrap().push(format!("{signal:?} {seconds} s"));
+        }
+    }
+
+    /// PARMS * has what the links on a port had to repeat, and those that failed.
+    #[test]
+    fn the_links_of_the_ports_are_counted() {
+        let line = Line::new();
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 5);
+        let say = |text: &str| typed(&line, &line.caller, text);
+        let row = |port: usize| {
+            let s = say("p *\n");
+            let row = s.lines().find(|l| l.starts_with(&format!("{port:>4} "))).unwrap();
+            let words = row[34..].split_whitespace();
+            words.map(|w| w.trim_end_matches('%').parse().ok()).collect::<Vec<Option<u32>>>()
+        };
+        assert_eq!(row(2), [Some(0), Some(0), None, Some(0), Some(0), Some(0)]);
+        let near = row(1);
+        assert!(near[0] > Some(1) && near[1] == Some(0) && near[2] == Some(100), "{near:?}");
+        say("c 2:db0tst\n");
+        line.net.advance(SEC * 5);
+        line.to_dest.set_down(true);
+        say("hello\n");
+        line.net.advance(SEC * 1200);
+        line.caller.take_events();
+        let far = row(2);
+        assert!(far[1] >= Some(1) && far[2] < Some(100) && far[5] == Some(1), "{far:?}");
+    }
+
+    #[test]
+    fn the_sysop_calibrates_a_port() {
+        let (line, changes) = with_sysop();
+        let say = |text: &str| typed(&line, &line.caller, text);
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let now_is = |calibration: Calibration| {
+            line.node.with_core(|c| {
+                let p = c.ports.iter_mut().find(|p| p.no == PortId(2)).unwrap();
+                p.info.as_mut().unwrap().calibration = calibration;
+            });
+        };
+        let taken = || std::mem::take(&mut *sent.lock().unwrap());
+        line.node.with_core(|c| {
+            let p = c.ports.iter_mut().find(|p| p.no == PortId(2)).unwrap();
+            let f = p.frame().unwrap();
+            f.transport = f.transport.take().map(|t| Box::new(Tuned(t, sent.clone())) as _);
+        });
+        line.connect("DB0NOD");
+        line.net.advance(SEC * 3);
+        assert!(say("cal 2\n").contains("*** sysop only"));
+        answer_login(&line, "DB0NOD");
+        assert!(say("cal 2\n").contains("*** this port cannot calibrate"));
+        now_is(Calibration { tnc: true, ..Default::default() });
+        assert!(say("cal 2\n").contains("*** ok, calibrating for 1 min, CAL 2 0 ends it"));
+        say("cal 2 60\n");
+        assert!(say("cal 2 0\n").contains("*** ok, no more calibration"));
+        assert_eq!(taken(), ["1 min", "60 min", "0 min"]);
+        assert!(say("cal 2 61\n").contains("*** 0 to 60 minutes"));
+        assert!(say("cal 7\n").contains("*** no such port"));
+        assert!(say("cal\n").contains("*** CAL port [minutes]"));
+        assert!(taken().is_empty());
+        // a soundmodem
+        let signals = vec![TestSignal::Alternating, TestSignal::BitErrors];
+        now_is(Calibration { signals, ..Default::default() });
+        say("cal 2 3\ncal 2 0\n");
+        assert_eq!(taken(), ["Alternating 180 s", "Alternating 0 s"]);
+        // it is none of the settings
+        assert!(changes.written().is_empty());
     }
 
     /// The operator of the program at the prompt: no password, and kept at once.

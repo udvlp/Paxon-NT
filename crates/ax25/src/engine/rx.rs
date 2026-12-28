@@ -130,7 +130,7 @@ impl Core {
                     if l.node || matches!(self.rx.pid, PID_TEXT | PID_SEGMENT) {
                         l.flags.got_i = true;
                     }
-                    take_data(l, self.rx.info.clone(), self.rx.pid);
+                    self.take_data(l, self.rx.info.clone(), self.rx.pid);
                 }
                 if st >= State::InfoTransfer {
                     let ns = self.rx_ns() as usize;
@@ -141,7 +141,7 @@ impl Core {
                     while let Some((d, pid)) = l.coll[l.vr as usize].take() {
                         l.took[l.vr as usize] = fingerprint(&d, pid);
                         if keep {
-                            take_data(l, d, pid);
+                            self.take_data(l, d, pid);
                         }
                         l.vr = (l.vr + 1) & l.m();
                     }
@@ -374,7 +374,7 @@ impl Core {
         self.flush_t2_before_i(l);
         l.ltxd_nr = l.vr;
         let f = Core::i_frame(l, false, ns, d);
-        l.count_sent(i);
+        self.count_sent(l, i);
         self.put_link(l, f);
         // which copy an acknowledgement answers is not known: no round trip sample
         l.rtt = 0;
