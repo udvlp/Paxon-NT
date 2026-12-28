@@ -15,7 +15,7 @@ use crate::forms::main::id as main_win;
 
 use super::dialogs::Dialog;
 use super::heard::HeardTarget;
-use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, ui};
+use super::{App, HISTORY_LENGTH, PendingConnect, RadioChannel, actions, main_window, ui};
 
 /// The connect dialog.
 pub(super) struct ConnectDialog {
@@ -74,15 +74,16 @@ impl Dialog for ConnectDialog {
         Some(Flow::UsedUp)
     }
 
-    /// The channel reserved for the dialog is free again.
+    /// Its size is kept for the next time; the channel reserved for it is free again.
     fn closed(
         self: Box<Self>,
         app: &mut App,
         _: &Forms,
         _: &mut Context,
         _: DialogResult,
-        _: &mut Control,
+        root: &mut Control,
     ) {
+        app.config.run.windows.connect = main_window::position_of(root).size_only();
         if let Some(channel) = self.channel {
             app.core.send(Command::Reserve { channel, reserved: false });
         }
@@ -232,6 +233,9 @@ impl App {
             }
         }
         check_connect_ok(&mut dialog);
+        let size = self.config.run.windows.connect.size_only();
+        let least = dialog.window().map_or(0, |w| w.min_width);
+        main_window::restore_position(&mut dialog, size, least, cx.fonts());
         // the ports stay those of the list: a device that gets ready meanwhile does not
         // move them
         let channel = ChannelNo::new(self.model.active);

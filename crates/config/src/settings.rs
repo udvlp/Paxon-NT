@@ -2107,6 +2107,9 @@ pub struct Windows {
     /// The settings; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub settings: Position,
+    /// The connect dialog: its size only, it is always centred (not written before it has one)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub connect: Position,
     /// The window of the transceivers; none: centred (not written then)
     #[serde(skip_serializing_if = "Position::is_unset")]
     pub radio_view: Position,
@@ -2176,6 +2179,11 @@ pub struct Position {
 }
 
 impl Position {
+    /// The size alone, for a window that opens centred.
+    pub fn size_only(self) -> Position {
+        Position { width: self.width, height: self.height, ..Position::default() }
+    }
+
     /// Nothing stored.
     pub fn is_unset(&self) -> bool {
         *self == Position::default()

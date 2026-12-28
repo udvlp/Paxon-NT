@@ -1,8 +1,9 @@
 //! The connect dialog.
 
-use super::dsl::{cancel, ctl, label, panel, window};
+use super::dsl::{anchor, cancel, ctl, label, panel, window};
 use i18n::Language;
 use i18n::form::connect as t;
+use widgets::form::Anchors;
 use widgets::widget::*;
 use widgets::{Control, Fonts};
 
@@ -24,15 +25,19 @@ pub mod id {
 /// The form with the texts of `lang`, laid out.
 pub fn build(lang: Language, fonts: &Fonts) -> Control {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
+    // the buttons stay in the middle
+    let middle = Anchors { left: false, top: true, right: false, bottom: false };
     window(
         id::FORM,
         300,
         210,
         Window {
             caption: tr(t::TITLE),
-            border: Border::Dialog,
             buttons: CaptionButtons { minimize: false, maximize: false, ..Default::default() },
             placement: Placement::CenterOnOwner,
+            // (with the frame: no smaller than it opens first)
+            min_width: 316,
+            min_height: 249,
             key_preview: true,
             ..Default::default()
         },
@@ -41,6 +46,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         panel(id::FIELDS_PANEL, Edge::Sunken)
             .inner(Edge::Raised)
             .at(6, 6, 288, 165)
+            .anchors(Anchors::ALL)
             .tab(0)
             .children([
                 label(id::CALL_LABEL, tr(t::CALL_LABEL)).at(6, 12, 130, 13),
@@ -58,6 +64,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     }),
                 )
                 .at(120, 83, 162, 75)
+                .anchors(Anchors::ALL)
                 .tab(2),
                 ctl(
                     id::CALL,
@@ -68,6 +75,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     })),
                 )
                 .at(6, 31, 276, 23)
+                .anchors(anchor::LEFT_TOP_RIGHT)
                 .font("Fixedsys", -12)
                 .tab(0),
                 ctl(
@@ -82,15 +90,24 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .font("Fixedsys", -12)
                 .tab(1),
             ]),
-        panel(id::BUTTON_PANEL, Edge::None).at(0, 173, 300, 36).tab(1).children([
-            ctl(
-                id::OK,
-                Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
-            )
-            .at(68, 6, 79, 23)
-            .tab(0),
-            cancel(id::CANCEL, tr(t::CANCEL)).at(152, 6, 79, 23).tab(1),
-        ]),
+        panel(id::BUTTON_PANEL, Edge::None)
+            .at(0, 173, 300, 36)
+            .anchors(anchor::LEFT_RIGHT_BOTTOM)
+            .tab(1)
+            .children([
+                ctl(
+                    id::OK,
+                    Kind::Button(Button {
+                        caption: tr(t::OK),
+                        default: true,
+                        ..Default::default()
+                    }),
+                )
+                .at(68, 6, 79, 23)
+                .anchors(middle)
+                .tab(0),
+                cancel(id::CANCEL, tr(t::CANCEL)).at(152, 6, 79, 23).anchors(middle).tab(1),
+            ]),
     ])
     .finish(fonts)
 }

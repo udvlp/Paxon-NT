@@ -258,3 +258,41 @@ fn connect_dialog_names_tnc_channels() {
     let names: Vec<String> = r.app.radio_channels().into_iter().map(|c| c.name).collect();
     assert_eq!(names, ["KISS 70 cm", "TNC3 Port 1 70 cm", "TNC3 Port 2 70 cm"]);
 }
+
+/// The dialog opens as large as it was and no smaller than it opens first, always centred.
+#[test]
+fn the_connect_dialog_keeps_its_size() {
+    use widgets::widget::Placement;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.model.active = 1;
+    let main = r.main;
+    let open = |r: &mut Rig| {
+        r.click(main, main_win::CONNECT);
+        let d = r.form(connect::FORM);
+        let root = r.root(d);
+        assert_eq!(root.window().unwrap().placement, Placement::CenterOnOwner);
+        let rects = [connect::CALL, connect::PORTS, connect::MY_CALL, connect::OK]
+            .map(|n| root.find(n).unwrap().rect);
+        (d, rects)
+    };
+    let (d, [call, ports, my_call, ok]) = open(&mut r);
+    r.root(d).set_outer_size(516, 349, &fonts);
+    // as the host stores where the window was
+    r.root(d).window_mut().unwrap().placement = Placement::Saved { x: 17, y: 4, scale: None };
+    r.close(d, DialogResult::Cancel);
+    let kept = r.app.config.run.windows.connect;
+    assert_eq!((kept.width, kept.height), (Some(516), Some(349)));
+    assert_eq!((kept.x, kept.y, kept.dpi), (None, None, None));
+
+    let (d, [call2, ports2, my_call2, ok2]) = open(&mut r);
+    assert_eq!((call2.w, call2.h), (call.w + 200, call.h));
+    assert_eq!((ports2.w, ports2.h), (ports.w + 200, ports.h + 100));
+    assert_eq!(my_call2, my_call);
+    assert_eq!((ok2.x, ok2.y, ok2.w), (ok.x + 100, ok.y, ok.w));
+    r.close(d, DialogResult::Cancel);
+    let kept = &mut r.app.config.run.windows.connect;
+    (kept.width, kept.height) = (Some(100), Some(100));
+    let (_, rects) = open(&mut r);
+    assert_eq!(rects, [call, ports, my_call, ok]);
+}
