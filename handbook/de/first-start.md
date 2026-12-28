@@ -7,6 +7,7 @@ Paxon übernimmt die Sprache des Systems, wenn sie Deutsch oder Englisch ist, un
 Französisch, Italienisch, Niederländisch, Portugiesisch und Spanisch. Ändern lässt sie sich unter **Extras › Sprache**, ohne Neustart.
 In ihr sendet Paxon auch seine Texte an Stationen, etwa Antworten auf [Fernsteuerbefehle](page:remote-commands); für einzelne Stationen
 legt die [Stationsdatenbank](page:stations#general) eine andere fest.
+Unter Linux zählt die Locale `C` als Englisch, auch wenn gar keine gesetzt ist.
 
 ## Suche nach neuen Versionen {#consent}
 

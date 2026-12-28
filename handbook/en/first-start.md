@@ -6,6 +6,7 @@ Paxon takes the language of the system if it is German or English, and otherwise
 Italian, Portuguese and Spanish. It can be changed under **Tools › Language** without a restart. Paxon also uses it for its
 texts to stations, such as answers to [remote commands](page:remote-commands); the [station database](page:stations#general) sets
 another one for individual stations.
+On Linux the locale `C` counts as English, also when none is set.
 
 ## Check for new versions {#consent}
 

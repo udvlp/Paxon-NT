@@ -439,23 +439,26 @@ pub fn ports(c: &Config) -> Vec<(u32, DeviceSpec)> {
         .collect()
 }
 
-/// The language of the system for the first start: German
-/// or English from the user's locale, None for any other (the language dialog asks then).
+/// The language of the system for the first start: German or English from the user's locale
+/// (the POSIX locale `C` is English), None for any other (the language dialog asks then).
 pub fn system_language() -> Option<&'static str> {
     language_of_locale(&system_locale())
 }
 
-/// "DE" or "EN" from a locale name ("de-DE", "de_AT.UTF-8", "en-US"); None for others.
+/// "DE" or "EN" from a locale name ("de-DE", "de_AT.UTF-8", "en-US", "C.UTF-8"); None for
+/// others.
 pub fn language_of_locale(locale: &str) -> Option<&'static str> {
     let primary = locale.split(['-', '_', '.', '@']).next().unwrap_or("").to_ascii_lowercase();
     match primary.as_str() {
         "de" => Some("DE"),
-        "en" => Some("EN"),
+        "en" | "c" | "posix" => Some("EN"),
         _ => None,
     }
 }
 
-/// The user's locale: GetUserDefaultLocaleName on Windows, LC_ALL, LC_MESSAGES or LANG elsewhere.
+/// The user's locale: GetUserDefaultLocaleName on Windows, LC_ALL, LC_MESSAGES or LANG
+/// elsewhere. With none of them set it is `C`, as POSIX has it; empty on macOS, where programs
+/// started from the Finder never have one.
 #[cfg(windows)]
 fn system_locale() -> String {
     #[link(name = "kernel32")]
@@ -474,7 +477,7 @@ fn system_locale() -> String {
         .iter()
         .filter_map(|v| std::env::var(v).ok())
         .find(|v| !v.is_empty())
-        .unwrap_or_default()
+        .unwrap_or_else(|| if cfg!(target_os = "macos") { "" } else { "C" }.to_string())
 }
 
 /// A link kept at the last end of the program, as stored with its device.
@@ -863,10 +866,14 @@ mod tests {
         assert_eq!(language_of_locale("de_AT.UTF-8"), Some("DE"));
         assert_eq!(language_of_locale("en-US"), Some("EN"));
         assert_eq!(language_of_locale("fr-FR"), None);
-        assert_eq!(language_of_locale("C"), None);
+        assert_eq!(language_of_locale("ca_ES.UTF-8"), None);
+        // the POSIX locale is English
+        assert_eq!(language_of_locale("C"), Some("EN"));
+        assert_eq!(language_of_locale("C.UTF-8"), Some("EN"));
+        assert_eq!(language_of_locale("POSIX"), Some("EN"));
         assert_eq!(language_of_locale(""), None);
-        // Windows always names a locale
-        assert!(!cfg!(windows) || !system_locale().is_empty());
+        // Windows always names a locale, and without one the others have C; macOS may have none
+        assert!(cfg!(target_os = "macos") || !system_locale().is_empty());
     }
 
     #[test]

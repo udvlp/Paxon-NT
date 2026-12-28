@@ -7,6 +7,7 @@ O Paxon adota o idioma do sistema se este for alemão ou inglês; caso contrári
 inglês, italiano, neerlandês e português. Pode ser alterado em **Ferramentas › Idioma**, sem reiniciar. O Paxon usa-o também nos
 seus textos às estações, por exemplo nas respostas a [comandos remotos](page:remote-commands); a
 [base de dados de estações](page:stations#general) define outro para estações individuais.
+No Linux, a locale `C` conta como inglês, mesmo que nenhuma esteja definida.
 
 ## Procura de novas versões {#consent}
 

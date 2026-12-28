@@ -7,6 +7,7 @@ Paxon neemt de taal van het systeem over als dat Duits of Engels is, en vraagt a
 Italiaans, Nederlands, Portugees en Spaans. Je wijzigt de taal onder **Extra › Taal**, zonder herstart. Paxon gebruikt haar ook voor zijn
 teksten aan stations, zoals antwoorden op [afstandscommando’s](page:remote-commands); de
 [stationsdatabase](page:stations#general) legt voor afzonderlijke stations een andere vast.
+Onder Linux telt de locale `C` als Engels, ook als er geen is ingesteld.
 
 ## Zoeken naar nieuwe versies {#consent}
 

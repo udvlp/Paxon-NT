@@ -7,6 +7,7 @@ Paxon reprend la langue du système si c’est l’allemand ou l’anglais ; si
 italien, néerlandais et portugais. Elle se change sous **Outils › Langue**, sans redémarrage. Paxon l’emploie aussi pour
 ses textes aux stations, comme les réponses aux [commandes à distance](page:remote-commands) ; la
 [base de données des stations](page:stations#general) en fixe une autre pour certaines stations.
+Sous Linux, la locale `C` compte comme anglais, même si aucune n’est définie.
 
 ## Recherche de nouvelles versions {#consent}
 
