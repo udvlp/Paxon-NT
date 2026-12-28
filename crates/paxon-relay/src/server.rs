@@ -659,6 +659,8 @@ async fn answer_plain(mut stream: TcpStream, asked: Asked) {
     let _ = stream.shutdown().await;
 }
 
+/// Room to read into, kept by every connection (it grows for a longer message); most are idle.
+const READ_BUFFER: usize = 8 * 1024;
 /// What waits for a peer that does not read, besides a message under way (`WRITE_WAITING`:
 /// the answers to its pings; without a limit they would pile up for as long as it sends).
 const WRITE_BUFFER: usize = 8 * 1024;
@@ -666,6 +668,7 @@ const WRITE_WAITING: usize = 64 * 1024;
 
 fn ws_config(limits: &Limits) -> WebSocketConfig {
     WebSocketConfig::default()
+        .read_buffer_size(READ_BUFFER)
         .write_buffer_size(WRITE_BUFFER)
         .max_write_buffer_size(WRITE_BUFFER + WRITE_WAITING + limits.max_frame)
         .max_message_size(Some(limits.max_frame))
