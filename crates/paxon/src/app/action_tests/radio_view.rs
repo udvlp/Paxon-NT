@@ -186,22 +186,25 @@ fn the_window_of_a_transceiver() {
 #[test]
 fn the_window_needs_a_transceiver() {
     let fonts = crate::resources::fonts();
-    let shown = |r: &mut Rig| {
+    let offered = |r: &mut Rig| {
         let main = r.main;
         r.event(main, AppEvent::Wake);
-        r.root(main).find_item(main_win::RADIO_VIEW_ITEM).unwrap().visible
+        let item = r.root(main).find_item(main_win::RADIO_VIEW_ITEM).unwrap();
+        assert!(item.visible, "grey, not gone");
+        item.enabled
     };
     let mut r = Rig::new(&fonts);
     ready(&mut r);
-    assert!(!shown(&mut r));
+    assert!(!offered(&mut r));
     r.menu(main_win::RADIO_VIEW_ITEM);
     assert!(r.h.find(radio::FORM).is_none());
     let (mut r, _) = opened(&fonts);
     ready(&mut r);
-    assert!(shown(&mut r));
+    assert!(offered(&mut r));
     r.app.config.devices[1].disabled = true;
     r.core(CoreEvent::Beacon { state: None });
     assert!(r.h.find(radio::FORM).is_none());
+    assert!(!offered(&mut r));
 }
 
 /// A transceiver that does not answer cannot be tuned; its memories can be changed.

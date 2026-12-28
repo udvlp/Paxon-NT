@@ -15,6 +15,12 @@ Con tu consentimiento, Paxon consulta en GitHub la última versión en cada inic
 y la versión del programa. Sin consentimiento, Paxon solo pregunta cuando eliges **Info › Buscar actualizaciones**; se puede cambiar en
 **Herramientas › Configuración › Avanzado**.
 
+::: since 4.0.4066
+La pregunta aparece en el primer inicio en una franja sobre la consola, hasta que la respondes con **Sí** o **No**.
+
+![La pregunta sobre el consentimiento](scene:update-question)
+:::
+
 ## Indicativos propios {#callsign}
 
 1. Elige **Herramientas › Configuración**, página **General**.

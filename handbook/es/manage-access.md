@@ -69,6 +69,10 @@ portátil. Un clic en él actualiza el otro lado. «Actualizar …» en la lista
 El ordenador de radio descarga de GitHub la misma versión que funciona en el portátil, comprueba la suma, la instala y se reinicia. Durante
 unos minutos no está accesible; después reanuda las conexiones de radio.
 
+::: since 4.0.4066
+Mientras el otro lado instala, el botón está en gris.
+:::
+
 | Instalación en el ordenador de radio | Actualización desde el portátil |
 |---|---|
 | Paquetes de Linux, core como servicio del ordenador | sí |

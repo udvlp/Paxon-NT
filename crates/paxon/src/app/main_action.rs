@@ -280,7 +280,7 @@ pub(crate) struct ActionStates {
     pub node_visible: bool,
     pub node_view_checked: bool,
     /// A transceiver the core tunes is among the devices.
-    pub radio_visible: bool,
+    pub radio_enabled: bool,
     pub radio_view_checked: bool,
 }
 
@@ -307,7 +307,7 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         node_settings_enabled: f.node_known,
         node_visible: f.node,
         node_view_checked: f.node_view,
-        radio_visible: f.radio,
+        radio_enabled: f.radio,
         radio_view_checked: f.radio_view,
     }
 }
@@ -333,12 +333,11 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_checked(root, A::FollowConnection.name(), s.follow_checked);
     ui::set_action_enabled(root, A::NodeSettings.name(), s.node_settings_enabled);
     ui::set_action_checked(root, A::NodeView.name(), s.node_view_checked);
+    ui::set_action_enabled(root, A::RadioView.name(), s.radio_enabled);
     ui::set_action_checked(root, A::RadioView.name(), s.radio_view_checked);
     root.for_each_item_mut(&mut |i| {
         if [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON].contains(&i.name.as_str()) {
             i.visible = s.node_visible;
-        } else if i.name == main_win::RADIO_VIEW_ITEM {
-            i.visible = s.radio_visible;
         }
     });
 }
@@ -527,7 +526,7 @@ mod tests {
             node_settings_enabled: true,
             node_visible: true,
             node_view_checked: true,
-            radio_visible: true,
+            radio_enabled: true,
             radio_view_checked: true,
         };
         for s in [on, ActionStates::default()] {
@@ -552,8 +551,7 @@ mod tests {
             assert_eq!(enabled(&form, MainAction::NodeSettings), s.node_settings_enabled);
             assert_eq!(checked(&form, MainAction::NodeView), s.node_view_checked);
             assert_eq!(checked(&form, MainAction::RadioView), s.radio_view_checked);
-            let item = form.find_item(main_win::RADIO_VIEW_ITEM).unwrap();
-            assert_eq!(item.visible, s.radio_visible);
+            assert_eq!(enabled(&form, MainAction::RadioView), s.radio_enabled);
             for name in [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON] {
                 assert_eq!(form.find_item(name).unwrap().visible, s.node_visible, "{name}");
             }

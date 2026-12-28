@@ -68,6 +68,10 @@ erop werkt de andere kant bij. «… bijwerken» in de lijst met computers doet 
 De radiocomputer downloadt dezelfde versie die op de laptop draait van GitHub, controleert de checksum, installeert die en start opnieuw.
 Hij is enkele minuten niet bereikbaar; radioverbindingen zet hij daarna voort.
 
+::: since 4.0.4066
+Terwijl de andere kant installeert, is de knop grijs.
+:::
+
 | Installatie op de radiocomputer | Bijwerken vanaf de laptop |
 |---|---|
 | Linux-pakketten, core als dienst van de computer | ja |

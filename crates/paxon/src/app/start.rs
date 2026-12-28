@@ -116,7 +116,7 @@ impl App {
         });
         edit_menu_captions();
         let ask_language = config.general.language.is_empty() && questions;
-        // no answer yet whether to look for new versions: asked after the language
+        // no answer yet whether to look for new versions: a band in the main window asks
         let ask_updates = config.general.update_check.is_none() && questions;
         // (the hourly check starts on the first Wake)
         let check_updates = config.general.update_check == Some(true);

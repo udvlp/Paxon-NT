@@ -532,6 +532,7 @@ impl App {
             self.status_update(root);
         }
         self.follow_restyle(cx);
+        self.show_update_band(cx);
         // ... and the focus back on its input line
         self.focus_input(cx, false);
     }

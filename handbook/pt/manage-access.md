@@ -69,6 +69,10 @@ nele atualiza o outro lado. «Atualizar …» na lista dos computadores faz o me
 O computador do rádio transfere do GitHub a mesma versão que funciona no portátil, verifica a soma de verificação, instala-a e reinicia.
 Fica inacessível durante alguns minutos; depois retoma as ligações de rádio.
 
+::: since 4.0.4066
+Enquanto o outro lado instala, o botão fica cinzento.
+:::
+
 | Instalação no computador do rádio | Atualização a partir do portátil |
 |---|---|
 | Pacotes Linux, core como serviço do computador | sim |

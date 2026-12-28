@@ -51,6 +51,51 @@ fn changed_settings_are_written_at_once() {
     assert_eq!(put(&mut r), 1);
 }
 
+/// A band in the main window asks whether to look for new versions, until it is answered or
+/// the settings say it; no dialog.
+#[test]
+fn a_band_asks_whether_to_look_for_new_versions() {
+    use crate::app::updates::Updates;
+    let fonts = crate::resources::fonts();
+    let start = |ask: bool| {
+        let mut r = Rig::new(&fonts);
+        r.app.ui.updates = Updates::new(ask, false);
+        let main = r.main;
+        r.event(main, AppEvent::Wake);
+        assert!(r.h.find(msg_box::FORM).is_none());
+        r
+    };
+    let shown = |r: &mut Rig| {
+        let main = r.main;
+        r.root(main).find(main_win::UPDATE_BAND).unwrap().visible
+    };
+    assert!(!shown(&mut start(false)));
+    for (button, answer) in [(main_win::UPDATE_BAND_YES, true), (main_win::UPDATE_BAND_NO, false)] {
+        let mut r = start(true);
+        assert!(shown(&mut r));
+        assert_eq!(r.app.config.general.update_check, None);
+        let main = r.main;
+        let height = |r: &mut Rig| r.root(main).find(main_win::OUTPUT).unwrap().rect.h;
+        let before = height(&mut r);
+        r.click(main, button);
+        assert_eq!(r.app.config.general.update_check, Some(answer));
+        assert!(!shown(&mut r));
+        assert!(height(&mut r) > before, "the console takes the room");
+        r.event(main, AppEvent::Wake);
+        assert!(!shown(&mut r));
+    }
+    // set in the settings: nothing to ask any more; left as it is, the band stays
+    let mut r = start(true);
+    let main = r.main;
+    for on in [false, true] {
+        r.click(main, main_win::SETTINGS);
+        let s = r.form(settings::FORM);
+        ui::set_checked(r.root(s), crate::forms::extended::id::UPDATE_CHECK, on);
+        r.press(s, settings::OK);
+        assert_eq!(shown(&mut r), !on);
+    }
+}
+
 #[test]
 fn settings_choose_folders_sounds_and_schemes() {
     use i18n::{sounds as S, tr};

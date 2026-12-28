@@ -160,7 +160,8 @@ impl App {
         if was != shown {
             root.layout(fonts);
         }
-        place_buttons(root, &face);
+        let buttons = [main_win::LINK_BAND_HERE, main_win::LINK_BAND_RETRY];
+        place_buttons(root, main_win::LINK_BAND, &[main_win::LINK_BAND_TEXT], &buttons, 90, &face);
     }
 
     /// A button of the band (`name`); false for any other control.
@@ -186,20 +187,30 @@ impl App {
     }
 }
 
-/// The band's buttons as wide as their captions, from its right edge; the text takes the
-/// rest.
-fn place_buttons(root: &mut Control, face: &widgets::font::Face) {
-    let Some(band) = root.find_mut(main_win::LINK_BAND) else { return };
+/// The `buttons` of the band `band`, the last one first, as wide as their captions (`least` at
+/// least), from its right edge; the `texts` take the rest. (While it was hidden it did not
+/// follow the window's width.)
+pub(super) fn place_buttons(
+    root: &mut Control,
+    band: &str,
+    texts: &[&str],
+    buttons: &[&str],
+    least: i32,
+    face: &widgets::font::Face,
+) {
+    let Some(band) = root.find_mut(band) else { return };
     let mut right = band.rect.w - GAP;
-    for name in [main_win::LINK_BAND_HERE, main_win::LINK_BAND_RETRY] {
+    for name in buttons {
         let Some(c) = band.find_mut(name).filter(|c| c.visible) else { continue };
-        let w = (widgets::theme::caption_width(c.caption(), face) + 24).max(90);
+        let w = (widgets::theme::caption_width(c.caption(), face) + 24).max(least);
         c.rect.x = right - w;
         c.rect.w = w;
         right = c.rect.x - GAP;
     }
-    if let Some(l) = band.find_mut(main_win::LINK_BAND_TEXT) {
-        l.rect.w = (right - GAP - l.rect.x).max(0);
+    for name in texts {
+        if let Some(l) = band.find_mut(name) {
+            l.rect.w = (right - GAP - l.rect.x).max(0);
+        }
     }
 }
 

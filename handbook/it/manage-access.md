@@ -68,6 +68,10 @@ portatile. Un clic su di esso aggiorna l’altro lato. «Aggiorna …» nell’e
 Il computer radio scarica da GitHub la stessa versione che gira sul portatile, ne verifica il checksum, la installa e si riavvia. Per alcuni
 minuti non è raggiungibile; poi riprende le connessioni radio.
 
+::: since 4.0.4066
+Mentre l’altro lato installa, il pulsante è grigio.
+:::
+
 | Installazione sul computer radio | Aggiornamento dal portatile |
 |---|---|
 | Pacchetti Linux, core come servizio del computer | sì |

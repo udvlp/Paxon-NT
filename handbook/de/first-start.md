@@ -15,6 +15,12 @@ Nach deiner Zustimmung fragt Paxon bei jedem Start und danach stündlich bei Git
 IP-Adresse und Programmversion. Ohne Zustimmung fragt Paxon nur, wenn du **Info › Nach Updates suchen** wählst; ändern lässt sich das unter
 **Extras › Einstellungen › Erweitert**.
 
+::: since 4.0.4066
+Die Frage danach steht beim ersten Start in einem Streifen über der Konsole, bis sie mit **Ja** oder **Nein** beantwortet ist.
+
+![Die Frage nach der Zustimmung](scene:update-question)
+:::
+
 ## Eigene Rufzeichen {#callsign}
 
 1. Wähle **Extras › Einstellungen**, Seite **Allgemein**.

@@ -15,6 +15,12 @@ Avec votre accord, Paxon demande à GitHub la version la plus récente à chaque
 version du programme sont transmises. Sans votre accord, Paxon ne demande que si vous choisissez **Info › Rechercher des mises à jour** ;
 ce réglage se change sous **Outils › Paramètres › Avancé**.
 
+::: since 4.0.4066
+La question s’affiche au premier démarrage dans un bandeau au-dessus de la console, jusqu’à ce que vous y répondiez par **Oui** ou **Non**.
+
+![La demande d’accord](scene:update-question)
+:::
+
 ## Indicatifs propres {#callsign}
 
 1. Choisissez **Outils › Paramètres**, page **Général**.

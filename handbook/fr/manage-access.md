@@ -69,6 +69,10 @@ de l’ordinateur. Un clic dessus met à jour l’autre côté. L’entrée « 
 L’ordinateur radio télécharge depuis GitHub la version qui fonctionne sur le portable, vérifie la somme de contrôle, l’installe et
 redémarre. Il est injoignable pendant quelques minutes ; il reprend ensuite les connexions radio.
 
+::: since 4.0.4066
+Pendant l’installation de l’autre côté, le bouton est grisé.
+:::
+
 | Installation sur l’ordinateur radio | Mise à jour depuis le portable |
 |---|---|
 | paquets Linux, core comme service de l’ordinateur | oui |

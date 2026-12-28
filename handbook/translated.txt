@@ -13,7 +13,7 @@ es/convers-partners 3b00baecb67c42a1
 es/devices 426acc914f1f7799
 es/direwolf 0a5be2e6119e900f
 es/first-connection 80f01a52c74c2050
-es/first-start 4507530186d8bdc0
+es/first-start 58f9c6003decb132
 es/flexnet 8ebd6ae97d60cc18
 es/from-paxon3 e7b2684946404ac5
 es/heard-follow 1d0abb14e5cfaf1c
@@ -28,7 +28,7 @@ es/lan 142bb245221621ad
 es/look-sound 0433e515f8faf5f6
 es/mailbox f4047926b8b8c399
 es/main-window 4336ae29e34588da
-es/manage-access d8c16440185c3c10
+es/manage-access ca3565bab3359b6a
 es/monitor 18105ec08baa1e6a
 es/other-programs c025e5910fa25f3c
 es/own-relay 9121af15c8617a8d
@@ -43,7 +43,7 @@ es/paxnet-setup ba6dea3502f72e66
 es/paxnet-sysop de35d7e2632cff04
 es/paxnet-visitor ee5b128a1fb11647
 es/pgp 78e2880e051e2c43
-es/pr430 1a7ef1be7c7be065
+es/pr430 0e72a9cb665a7e7f
 es/reading-writing 716151032f48e167
 es/receive-files 1f7e09bc3af3b46d
 es/reference 3c8b2b9d3aae704a
@@ -78,7 +78,7 @@ fr/convers-partners 3b00baecb67c42a1
 fr/devices 426acc914f1f7799
 fr/direwolf 0a5be2e6119e900f
 fr/first-connection 80f01a52c74c2050
-fr/first-start 4507530186d8bdc0
+fr/first-start 58f9c6003decb132
 fr/flexnet 8ebd6ae97d60cc18
 fr/from-paxon3 e7b2684946404ac5
 fr/heard-follow 1d0abb14e5cfaf1c
@@ -93,7 +93,7 @@ fr/lan 142bb245221621ad
 fr/look-sound 0433e515f8faf5f6
 fr/mailbox f4047926b8b8c399
 fr/main-window 4336ae29e34588da
-fr/manage-access d8c16440185c3c10
+fr/manage-access ca3565bab3359b6a
 fr/monitor 18105ec08baa1e6a
 fr/other-programs c025e5910fa25f3c
 fr/own-relay 9121af15c8617a8d
@@ -108,7 +108,7 @@ fr/paxnet-setup ba6dea3502f72e66
 fr/paxnet-sysop de35d7e2632cff04
 fr/paxnet-visitor ee5b128a1fb11647
 fr/pgp 78e2880e051e2c43
-fr/pr430 1a7ef1be7c7be065
+fr/pr430 0e72a9cb665a7e7f
 fr/reading-writing 716151032f48e167
 fr/receive-files 1f7e09bc3af3b46d
 fr/reference 3c8b2b9d3aae704a
@@ -143,7 +143,7 @@ it/convers-partners 3b00baecb67c42a1
 it/devices 426acc914f1f7799
 it/direwolf 0a5be2e6119e900f
 it/first-connection 80f01a52c74c2050
-it/first-start 4507530186d8bdc0
+it/first-start 58f9c6003decb132
 it/flexnet 8ebd6ae97d60cc18
 it/from-paxon3 e7b2684946404ac5
 it/heard-follow 1d0abb14e5cfaf1c
@@ -158,7 +158,7 @@ it/lan 142bb245221621ad
 it/look-sound 0433e515f8faf5f6
 it/mailbox f4047926b8b8c399
 it/main-window 4336ae29e34588da
-it/manage-access d8c16440185c3c10
+it/manage-access ca3565bab3359b6a
 it/monitor 18105ec08baa1e6a
 it/other-programs c025e5910fa25f3c
 it/own-relay 9121af15c8617a8d
@@ -173,7 +173,7 @@ it/paxnet-setup ba6dea3502f72e66
 it/paxnet-sysop de35d7e2632cff04
 it/paxnet-visitor ee5b128a1fb11647
 it/pgp 78e2880e051e2c43
-it/pr430 1a7ef1be7c7be065
+it/pr430 0e72a9cb665a7e7f
 it/reading-writing 716151032f48e167
 it/receive-files 1f7e09bc3af3b46d
 it/reference 3c8b2b9d3aae704a
@@ -208,7 +208,7 @@ nl/convers-partners 3b00baecb67c42a1
 nl/devices 426acc914f1f7799
 nl/direwolf 0a5be2e6119e900f
 nl/first-connection 80f01a52c74c2050
-nl/first-start 4507530186d8bdc0
+nl/first-start 58f9c6003decb132
 nl/flexnet 8ebd6ae97d60cc18
 nl/from-paxon3 e7b2684946404ac5
 nl/heard-follow 1d0abb14e5cfaf1c
@@ -223,7 +223,7 @@ nl/lan 142bb245221621ad
 nl/look-sound 0433e515f8faf5f6
 nl/mailbox f4047926b8b8c399
 nl/main-window 4336ae29e34588da
-nl/manage-access d8c16440185c3c10
+nl/manage-access ca3565bab3359b6a
 nl/monitor 18105ec08baa1e6a
 nl/other-programs c025e5910fa25f3c
 nl/own-relay 9121af15c8617a8d
@@ -238,7 +238,7 @@ nl/paxnet-setup ba6dea3502f72e66
 nl/paxnet-sysop de35d7e2632cff04
 nl/paxnet-visitor ee5b128a1fb11647
 nl/pgp 78e2880e051e2c43
-nl/pr430 1a7ef1be7c7be065
+nl/pr430 0e72a9cb665a7e7f
 nl/reading-writing 716151032f48e167
 nl/receive-files 1f7e09bc3af3b46d
 nl/reference 3c8b2b9d3aae704a
@@ -273,7 +273,7 @@ pt/convers-partners 3b00baecb67c42a1
 pt/devices 426acc914f1f7799
 pt/direwolf 0a5be2e6119e900f
 pt/first-connection 80f01a52c74c2050
-pt/first-start 4507530186d8bdc0
+pt/first-start 58f9c6003decb132
 pt/flexnet 8ebd6ae97d60cc18
 pt/from-paxon3 e7b2684946404ac5
 pt/heard-follow 1d0abb14e5cfaf1c
@@ -288,7 +288,7 @@ pt/lan 142bb245221621ad
 pt/look-sound 0433e515f8faf5f6
 pt/mailbox f4047926b8b8c399
 pt/main-window 4336ae29e34588da
-pt/manage-access d8c16440185c3c10
+pt/manage-access ca3565bab3359b6a
 pt/monitor 18105ec08baa1e6a
 pt/other-programs c025e5910fa25f3c
 pt/own-relay 9121af15c8617a8d
@@ -303,7 +303,7 @@ pt/paxnet-setup ba6dea3502f72e66
 pt/paxnet-sysop de35d7e2632cff04
 pt/paxnet-visitor ee5b128a1fb11647
 pt/pgp 78e2880e051e2c43
-pt/pr430 1a7ef1be7c7be065
+pt/pr430 0e72a9cb665a7e7f
 pt/reading-writing 716151032f48e167
 pt/receive-files 1f7e09bc3af3b46d
 pt/reference 3c8b2b9d3aae704a

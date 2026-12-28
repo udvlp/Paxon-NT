@@ -36,7 +36,7 @@ static BINDS: [Bind; 6] = [
         get: |c| c.extended.sid.hide_received,
         set: |c, on| c.extended.sid.hide_received = on,
     },
-    // unchanged and not asked yet, the question at the next start stays
+    // unchanged and not answered yet, the question in the main window stays
     Bind::Check {
         id: extended::UPDATE_CHECK,
         get: |c| c.general.update_check == Some(true),

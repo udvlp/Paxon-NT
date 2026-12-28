@@ -15,6 +15,12 @@ Com o seu consentimento, o Paxon pergunta ao GitHub pela versão mais recente em
 transmitidos o endereço IP e a versão do programa. Sem consentimento, o Paxon só pergunta quando escolhe **Info › Procurar
 atualizações**; isto altera-se em **Ferramentas › Definições › Avançado**.
 
+::: since 4.0.4066
+A pergunta aparece no primeiro arranque numa faixa por cima da consola, até ser respondida com **Sim** ou **Não**.
+
+![A pergunta sobre o consentimento](scene:update-question)
+:::
+
 ## Indicativos próprios {#callsign}
 
 1. Escolha **Ferramentas › Definições**, página **Geral**.

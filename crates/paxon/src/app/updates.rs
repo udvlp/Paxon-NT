@@ -1,7 +1,7 @@
 //! New versions (crate `update`) in the running program, not in Paxon 3:
 //!
-//! - At a start with `general.update_check` unset the user is asked once whether Paxon may
-//!   look for new versions. With their consent a thread asks GitHub at the start and then
+//! - While `general.update_check` is unset a band over the consoles asks whether Paxon may look
+//!   for new versions (`main_win::UPDATE_BAND`), until it is answered or set in the settings. With their consent a thread asks GitHub at the start and then
 //!   every hour (`update::INTERVAL`); Help, Check for Updates asks once, whenever clicked.
 //! - A newer version shows as a button with its number left of the core switcher
 //!   (`main_win::UPDATE_BUTTON`). A click on it downloads and installs it, or opens the release
@@ -40,14 +40,13 @@ use widgets::window::{Context, FormId};
 
 use super::App;
 use super::actions::no_answer;
+use super::link_band::place_buttons;
 use super::ui::Button;
 use crate::Forms;
 use crate::packages::{Failure, Packages};
 
 /// A question of the updates.
 enum UpdateQuestion {
-    /// Whether to look for new versions (asked once).
-    Consent,
     /// A new version Paxon can install: download it?
     Download(String),
     /// A new version Paxon cannot install: open its page?
@@ -111,7 +110,7 @@ pub(super) struct Updates {
     rx: Receiver<Msg>,
     /// Set while the hourly check runs; cleared, it ends.
     auto: Option<Arc<AtomicBool>>,
-    /// The question whether to check is still to be asked.
+    /// The band asks whether to check while the settings do not say it (not in the tests).
     ask: bool,
     /// The hourly check may run (never in the tests).
     hourly: bool,
@@ -172,7 +171,7 @@ impl Updates {
 
     /// A question waits for the open message boxes to close.
     pub(super) fn waiting(&self) -> bool {
-        self.ask || self.found.is_some()
+        self.found.is_some()
     }
 }
 
@@ -188,6 +187,7 @@ impl App {
     /// On every Wake: the hourly check as the settings want it and the threads' results.
     pub(super) fn updates_wake(&mut self, forms: &Forms, cx: &mut Context) {
         self.sync_update_check();
+        self.show_update_band(cx);
         while let Ok(msg) = self.ui.updates.rx.try_recv() {
             self.update_message(forms, cx, msg);
         }
@@ -232,12 +232,15 @@ impl App {
             } else {
                 tr!(i18n::update::BUTTON_PAGE, version.as_str())
             };
-            Some((version.clone(), hint))
+            Some((version.clone(), hint, true))
         } else {
             self.older_core().map(|core| {
                 let (name, mine) = (self.update_target(), update::current_version());
-                let hint = tr!(i18n::update::BUTTON_CORE, &name, &core, &mine);
-                (tr!(i18n::update::BUTTON_CORE_CAPTION, mine.as_str()), hint)
+                let installing = self.ui.core_updates.installing.clone();
+                let enabled = installing.is_none();
+                let hint = installing
+                    .unwrap_or_else(|| tr!(i18n::update::BUTTON_CORE, &name, &core, &mine));
+                (tr!(i18n::update::BUTTON_CORE_CAPTION, mine.as_str()), hint, enabled)
             })
         };
         if let Some(main) = cx.find(main_win::FORM)
@@ -245,6 +248,39 @@ impl App {
         {
             super::menu_marks::show_update(root, update);
         }
+    }
+
+    /// The band that asks whether to look for new versions, shown while the settings do not
+    /// say it.
+    pub(super) fn show_update_band(&self, cx: &mut Context) {
+        let shown = self.ui.updates.ask && self.config.general.update_check.is_none();
+        let fonts = cx.fonts();
+        if let Some(main) = cx.find(main_win::FORM)
+            && let Some(root) = cx.get(main)
+            && root.find(main_win::UPDATE_BAND).is_some_and(|c| c.visible != shown)
+        {
+            crate::controls::set_visible(root, main_win::UPDATE_BAND, shown);
+            root.layout(fonts);
+            let texts = [main_win::UPDATE_BAND_ASK, main_win::UPDATE_BAND_NOTE];
+            let buttons = [main_win::UPDATE_BAND_NO, main_win::UPDATE_BAND_YES];
+            let face = fonts.dialog(false);
+            place_buttons(root, main_win::UPDATE_BAND, &texts, &buttons, 64, &face);
+        }
+    }
+
+    /// A button of the band (`name`) answers it; false for any other control.
+    pub(super) fn update_band_click(&mut self, cx: &mut Context, name: &str) -> bool {
+        let yes = match name {
+            main_win::UPDATE_BAND_YES => true,
+            main_win::UPDATE_BAND_NO => false,
+            _ => return false,
+        };
+        self.config.general.update_check = Some(yes);
+        self.sync_update_check();
+        self.show_update_band(cx);
+        // (the button had the focus)
+        self.focus_input(cx, false);
+        true
     }
 
     /// The button of the new version (`name`) installs it; false for any other control.
@@ -276,11 +312,7 @@ impl App {
         if self.questions_open() || self.ui.updates.downloading.is_some() {
             return;
         }
-        if std::mem::take(&mut self.ui.updates.ask) {
-            let text = tr!(i18n::update::CONSENT);
-            let buttons = [Button::Yes, Button::No];
-            self.ask_update(forms, cx, text, &buttons, UpdateQuestion::Consent);
-        } else if let Some(version) = self.ui.updates.found.take() {
+        if let Some(version) = self.ui.updates.found.take() {
             self.offer_update(forms, cx, version);
         }
     }
@@ -483,10 +515,6 @@ impl App {
     ) {
         let yes = result == DialogResult::Yes;
         match pending {
-            UpdateQuestion::Consent => {
-                self.config.general.update_check = Some(yes);
-                self.sync_update_check();
-            }
             UpdateQuestion::Page(version) if yes => {
                 let url = update::release_url(&version);
                 if let Err(e) = self.ui.host.open_url(&url) {

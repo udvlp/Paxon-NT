@@ -179,8 +179,8 @@ impl Ui {
         self
     }
 
-    /// Whether to ask once if Paxon may look for new versions, and whether the hourly check
-    /// may run.
+    /// Whether to ask if Paxon may look for new versions while the settings do not say it, and
+    /// whether the hourly check may run.
     pub(super) fn with_updates(mut self, ask: bool, hourly: bool) -> Ui {
         self.updates = super::updates::Updates::new(ask, hourly);
         self
@@ -440,6 +440,7 @@ impl App {
         let Event::Click(name) = event else { return None };
         if self.core_switcher_click(cx, name)
             || self.link_band_click(forms, cx, name)
+            || self.update_band_click(cx, name)
             || self.update_click(forms, cx, name)
         {
             return Some(Flow::Continue);
