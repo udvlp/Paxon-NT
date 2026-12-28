@@ -26,7 +26,8 @@ pub struct Limits {
     pub session_idle_ms: u64,
     /// A control connection ends when nothing (pings included) came for this long.
     pub core_idle_ms: u64,
-    /// The time for the first message on a new connection.
+    /// The time for the first message on a new connection, and for a peer to take what the
+    /// relay says to it.
     pub handshake_ms: u64,
     /// The time the core has to open the data connection for a waiting client.
     pub pairing_ms: u64,

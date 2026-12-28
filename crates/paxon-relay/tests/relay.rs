@@ -1,7 +1,7 @@
 //! A relay on localhost with a fake core and fake clients, both synchronous (`tungstenite`) as
 //! the core's relay link will be.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -99,7 +99,7 @@ impl FakeCore {
         send(&mut control, &me.login(&nonce, hashes(keys)));
         match recv(&mut control) {
             FromRelay::LoggedIn { max_frame, push } => {
-                assert_eq!(max_frame, 65536);
+                assert!(max_frame >= 65536);
                 Ok(FakeCore { me, control, push })
             }
             FromRelay::Refused { reason } => Err(reason),
@@ -280,6 +280,66 @@ fn a_core_that_does_not_take_the_session_is_unreachable() {
     let start = Instant::now();
     assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Unreachable));
     assert!(start.elapsed() < Duration::from_secs(5));
+}
+
+/// `n` pings with as much in them as a ping can carry.
+fn pings(n: usize) -> Vec<u8> {
+    let mut one = vec![0x89, 0x80 | 125, 0, 0, 0, 0];
+    one.resize(6 + 125, 0);
+    one.repeat(n)
+}
+
+/// The answers to pings of a core that does not read do not pile up in the relay: it keeps a
+/// part of them and the newest one.
+#[test]
+fn pings_without_reading_do_not_fill_the_memory() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let some = pings(1000);
+    for _ in 0..500 {
+        core.control.get_mut().write_all(&some).unwrap();
+    }
+    core.control.send(Message::Ping(b"last".to_vec().into())).unwrap();
+    let mut answers = 0;
+    loop {
+        match core.control.read().unwrap() {
+            Message::Pong(p) if &p[..] == b"last" => break,
+            Message::Pong(_) => answers += 1,
+            m => panic!("unexpected {m:?}"),
+        }
+    }
+    // (the buffers of the system hold some megabytes)
+    assert!(answers < 250_000, "{answers} of 500000 answers were kept");
+    // it is still served
+    let _ = pair(r.addr(), &mut core, KEY);
+}
+
+/// A core that does not take what the relay has to say is let go, not waited for without end.
+#[test]
+fn a_core_that_does_not_read_is_let_go() {
+    // (a large message may wait, so that the socket is full before the relay's buffer)
+    let limits =
+        Limits { max_frame: 64 << 20, handshake_ms: 1000, pairing_ms: 500, ..Limits::default() };
+    let r = relay(limits);
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let some = pings(1000);
+    for _ in 0..250 {
+        core.control.get_mut().write_all(&some).unwrap();
+    }
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Unreachable));
+    thread::sleep(Duration::from_millis(1500));
+    let mut buf = vec![0; 1 << 20];
+    loop {
+        match core.control.get_mut().read(&mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                let still_open = [ErrorKind::WouldBlock, ErrorKind::TimedOut].contains(&e.kind());
+                assert!(!still_open, "the connection still stands");
+                break;
+            }
+        }
+    }
 }
 
 #[test]

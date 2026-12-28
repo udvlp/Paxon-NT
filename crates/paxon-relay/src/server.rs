@@ -659,8 +659,15 @@ async fn answer_plain(mut stream: TcpStream, asked: Asked) {
     let _ = stream.shutdown().await;
 }
 
+/// What waits for a peer that does not read, besides a message under way (`WRITE_WAITING`:
+/// the answers to its pings; without a limit they would pile up for as long as it sends).
+const WRITE_BUFFER: usize = 8 * 1024;
+const WRITE_WAITING: usize = 64 * 1024;
+
 fn ws_config(limits: &Limits) -> WebSocketConfig {
     WebSocketConfig::default()
+        .write_buffer_size(WRITE_BUFFER)
+        .max_write_buffer_size(WRITE_BUFFER + WRITE_WAITING + limits.max_frame)
         .max_message_size(Some(limits.max_frame))
         .max_frame_size(Some(limits.max_frame))
 }
@@ -747,8 +754,10 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: 
     }
 }
 
-async fn send(ws: &mut Ws, message: &FromRelay) -> bool {
-    ws.send(Message::Binary(encode(message).into())).await.is_ok()
+/// Says something to a peer; false if it has gone or does not take it (does not read).
+async fn send(shared: &Shared, ws: &mut Ws, message: &FromRelay) -> bool {
+    let sent = ws.send(Message::Binary(encode(message).into()));
+    matches!(timeout(ms(shared.limits.handshake_ms), sent).await, Ok(Ok(())))
 }
 
 /// The next message of the relay's protocol within `within`; `None` if none came or it did
@@ -775,7 +784,8 @@ async fn close_ws(ws: &mut Ws, code: u16) {
 async fn refuse(shared: &Shared, mut ws: Ws, reason: Reason) {
     shared.stats.refused.fetch_add(1, Ordering::Relaxed);
     debug!("refused: {reason}");
-    let _ = timeout(Duration::from_secs(1), send(&mut ws, &FromRelay::Refused { reason })).await;
+    let _ = timeout(Duration::from_secs(1), send(shared, &mut ws, &FromRelay::Refused { reason }))
+        .await;
     let _ = timeout(Duration::from_secs(1), ws.close(None)).await;
 }
 
@@ -786,7 +796,7 @@ fn max_frame(shared: &Shared) -> u32 {
 /// A core's control connection.
 async fn core(shared: &Shared, mut ws: Ws, ip: IpKey) {
     let challenge = nonce();
-    if !send(&mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
+    if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
     let Some(ToRelay::Login { version, key, signature, tickets }) =
@@ -806,7 +816,7 @@ async fn core(shared: &Shared, mut ws: Ws, ip: IpKey) {
     info!("core {} logged in", id.short());
     let mut code = None;
     let push = shared.pusher.is_some();
-    if send(&mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared), push }).await {
+    if send(shared, &mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared), push }).await {
         code = control(shared, &mut ws, id, conn, &mut rx).await;
     }
     shared.logout(id, conn);
@@ -852,12 +862,12 @@ async fn control(
             }
             c = rx.recv() => match c {
                 Some(Control::Incoming(session)) => {
-                    if !send(ws, &FromRelay::Incoming { session }).await {
+                    if !send(shared, ws, &FromRelay::Incoming { session }).await {
                         return None;
                     }
                 }
                 Some(Control::PushGone(token)) => {
-                    if !send(ws, &FromRelay::PushGone { token }).await {
+                    if !send(shared, ws, &FromRelay::PushGone { token }).await {
                         return None;
                     }
                 }
@@ -899,7 +909,7 @@ async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, core: CoreId) {
 /// A core's data connection for `session`.
 async fn data(shared: &Shared, mut ws: Ws, ip: IpKey, session: SessionId) {
     let challenge = nonce();
-    if !send(&mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
+    if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
     let Some(ToRelay::Accept { version, key, signature }) =
@@ -1004,7 +1014,7 @@ async fn pipe(
     kill: &mut watch::Receiver<Option<u16>>,
 ) {
     let ready = FromRelay::Ready { max_frame: max_frame(shared) };
-    if !send(&mut a, &ready).await || !send(&mut b, &ready).await {
+    if !send(shared, &mut a, &ready).await || !send(shared, &mut b, &ready).await {
         close_ws(&mut a, close::PEER_GONE).await;
         close_ws(&mut b, close::PEER_GONE).await;
         return;
