@@ -450,7 +450,7 @@ pub async fn serve(
                         continue;
                     };
                     let Some(open) = Opening::begin(&opening, IpKey::of(peer.ip()), per_ip) else {
-                        debug!("connection refused: too many from {peer}");
+                        debug!("connection refused: too many from its address");
                         continue;
                     };
                     let shared = shared.clone();
