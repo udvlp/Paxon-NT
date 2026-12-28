@@ -21,6 +21,10 @@ De pagina toont de verbonden programma’s. De frames die ze verzenden, verschij
 
 Beide servers kunnen tegelijk draaien. Gebruikelijk zijn poort 8001 voor KISS en 8000 voor AGWPE. Voor APRS zijn beide geschikt.
 
+::: since 4.0.4065
+Zendt een programma via KISS met ACKMODE, dan bevestigt Paxon elk frame zodra het is uitgezonden.
+:::
+
 ## Verbindingen {#connections}
 
 Via de AGWPE-server kan een programma verbindingen opbouwen en onder zijn aangemelde roepnaam aannemen. Geef het daarvoor een SSID die

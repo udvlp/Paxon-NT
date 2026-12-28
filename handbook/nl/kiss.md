@@ -61,6 +61,13 @@ apparaten beproefd; ervaringen zijn welkom.
 | **TNC-parameters sturen** | stuurt TXDELAY, persistentie en slottime naar de TNC; zonder vinkje gelden de eigen waarden daarvan |
 | **RTS/CTS-handshake** | hardwarematige flowcontrol, alleen als de TNC die ondersteunt |
 
+::: since 4.0.4065
+**TNC meldt het einde van de uitzending (ACKMODE)** laat de TNC elk frame bevestigen zodra het is uitgezonden. T1 loopt dan pas vanaf dat
+moment, ook als de TNC lang op een vrij kanaal wacht; zonder ACKMODE schat Paxon het uit lengte en radiosnelheid. De TNC moet ACKMODE
+ondersteunen, zoals de NinoTNC. Blijven de bevestigingen uit, dan zendt Paxon weer zonder ACKMODE. Samen met een KISS-checksum is het
+niet mogelijk. De functie is nog niet met een TNC beproefd.
+:::
+
 ## Problemen oplossen {#trouble}
 
 «Fout» met de naam van de poort

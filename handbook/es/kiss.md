@@ -60,6 +60,13 @@ han probado con los equipos; los comentarios son bienvenidos.
 | **Enviar parámetros al TNC** | transfiere TXDELAY, Persistencia y Slottime al TNC; sin marcar, valen los del propio TNC |
 | **Handshake RTS/CTS** | control de flujo por hardware, solo si el TNC lo admite |
 
+::: since 4.0.4065
+**El TNC avisa del fin de la transmisión (ACKMODE)** hace que el TNC confirme cada trama en cuanto se ha transmitido. T1 no empieza hasta
+ese momento, aunque el TNC espere mucho tiempo a que el canal quede libre; sin ACKMODE, Paxon lo estima a partir de la longitud y la
+velocidad radio. El TNC debe admitir ACKMODE, como el NinoTNC. Si las confirmaciones no llegan, Paxon vuelve a transmitir sin ACKMODE. No
+es posible junto con una suma de verificación KISS. La función aún no se ha probado con un TNC.
+:::
+
 ## Solución de problemas {#trouble}
 
 «Error» con el nombre del puerto

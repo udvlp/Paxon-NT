@@ -61,6 +61,13 @@ encore été essayés sur les appareils ; vos retours sont les bienvenus.
 | **Envoyer les paramètres** | transmet TXDELAY, persistance et slottime au TNC ; sans coche, ses propres valeurs s’appliquent |
 | **Contrôle RTS/CTS** | contrôle de flux matériel, seulement si le TNC le prend en charge |
 
+::: since 4.0.4065
+**Le TNC signale la fin d’émission (ACKMODE)** fait confirmer chaque trame par le TNC dès qu’elle est émise. T1 ne démarre alors qu’à ce
+moment, même si le TNC attend longtemps que le canal soit libre ; sans ACKMODE, Paxon l’estime d’après la longueur et le débit radio. Le
+TNC doit prendre en charge ACKMODE, comme le NinoTNC. Si les confirmations n’arrivent pas, Paxon émet de nouveau sans ACKMODE. Il n’est
+pas possible avec une somme de contrôle KISS. La fonction n’a pas encore été essayée avec un TNC.
+:::
+
 ## Dépannage {#trouble}
 
 « Erreur » avec le nom du port

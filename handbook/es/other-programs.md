@@ -21,6 +21,10 @@ La página muestra los programas conectados. Las tramas que transmiten aparecen 
 
 Los dos servidores pueden funcionar a la vez. Lo habitual es el puerto 8001 para KISS y el 8000 para AGWPE. Para APRS sirven ambos.
 
+::: since 4.0.4065
+Si un programa transmite por KISS con ACKMODE, Paxon confirma cada trama en cuanto se ha transmitido.
+:::
+
 ## Conexiones {#connections}
 
 A través del servidor AGWPE, un programa puede establecer conexiones y aceptarlas con el indicativo que registra. Asígnale un SSID que
