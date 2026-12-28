@@ -995,9 +995,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         };
         if lines != 0.0
             && let Some((x, y)) = f.mouse
-            && s.interaction.wheel(&mut s.root, self.fonts, x, y, lines as i32)
+            && let Some(events) = s.interaction.wheel(&mut s.root, self.fonts, x, y, lines as i32)
         {
-            f.window.request_redraw();
+            self.after_input(el, id, events);
         }
     }
 

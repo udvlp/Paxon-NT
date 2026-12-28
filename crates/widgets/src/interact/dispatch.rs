@@ -330,16 +330,18 @@ fn control_mouse(
         .filter(|e| !e.is_empty() || resp.repaint || !matches!(action, MouseAction::Move))
 }
 
-/// DISPATCH: mouse wheel over a control with a model; returns whether to repaint.
-pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool {
+/// DISPATCH: mouse wheel over a control with a model; None: nothing to repaint, else the events
+/// (a combo box reports the item the wheel selects).
+pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> Option<Vec<Event>> {
     if c.input_line().is_some() {
         let face = c.face(fonts);
         let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-        return c.input_line_mut().is_some_and(|il| il.wheel(&face, r, lines));
+        let moved = c.input_line_mut().is_some_and(|il| il.wheel(&face, r, lines));
+        return moved.then(Vec::new);
     }
     let face = c.face(fonts);
     let r = Rect::new(0, 0, c.rect.w, c.rect.h);
-    match &mut c.kind {
+    let repaint = match &mut c.kind {
         Kind::Edit(e) => {
             let opts = edit::Options::of(e);
             let mut text = e.text.clone();
@@ -364,12 +366,14 @@ pub(super) fn control_wheel(c: &mut Control, fonts: &Fonts, lines: i32) -> bool 
             .repaint
         }
         Kind::ComboBox(cb) => {
-            lists::lend(cb, |cb, st| lists::combo_wheel_lines(cb, st, &face, lines)).repaint
+            let resp = lists::lend(cb, |cb, st| lists::combo_wheel_lines(cb, st, &face, lines));
+            return resp.repaint.then(|| resp.events(Source::of(c)));
         }
         Kind::Console(_) => {
             let view = crate::console::View::new(r, &face);
             c.console_mut().is_some_and(|b| b.wheel_delta(&view, lines * 120 / lists::WHEEL_LINES))
         }
         _ => false,
-    }
+    };
+    repaint.then(Vec::new)
 }

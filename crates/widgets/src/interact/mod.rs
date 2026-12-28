@@ -494,14 +494,22 @@ impl Interaction {
         events
     }
 
-    /// Mouse wheel; `lines` > 0 scrolls up. Returns whether to repaint. The wheel goes to the
-    /// innermost control with a model under the mouse (as on Windows 10 and later).
-    pub fn wheel(&mut self, root: &mut Control, fonts: &Fonts, x: i32, y: i32, lines: i32) -> bool {
-        let hint = self.hint.input();
+    /// Mouse wheel; `lines` > 0 scrolls up. Returns None with nothing to repaint, else the
+    /// events. The wheel goes to the innermost control with a model under the mouse (as on
+    /// Windows 10 and later).
+    pub fn wheel(
+        &mut self,
+        root: &mut Control,
+        fonts: &Fonts,
+        x: i32,
+        y: i32,
+        lines: i32,
+    ) -> Option<Vec<Event>> {
+        let hint = self.hint.input().then(Vec::new);
         let Some(mut path) = hit_test(root, x, y) else { return hint };
         loop {
             if let Some(c) = node_mut(root, &path).filter(|c| has_model(&c.kind)) {
-                return control_wheel(c, fonts, lines) | hint;
+                return control_wheel(c, fonts, lines).or(hint);
             }
             if path.pop().is_none() {
                 return hint;

@@ -270,14 +270,20 @@ fn the_wheel_on_a_combo_box_adds_up_single_lines() {
     let r = rect_of(&form, "C");
     let (x, y) = (r.x + 10, r.y + 10);
     let selected = |form: &Control| form.find("C").unwrap().selected();
+    // the program hears of the item selected, as with the keys
+    let change = || Some(vec![Event::Change("C".into())]);
     // a touchpad scrolls a line at a time; a notch of the wheel is three
-    assert!(!ia.wheel(&mut form, &fonts, x, y, -1));
-    assert!(!ia.wheel(&mut form, &fonts, x, y, -1));
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), None);
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), None);
     assert_eq!(selected(&form), Some(3));
-    assert!(ia.wheel(&mut form, &fonts, x, y, -1));
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, -1), change());
     assert_eq!(selected(&form), Some(4));
-    assert!(ia.wheel(&mut form, &fonts, x, y, 3));
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, 3), change());
     assert_eq!(selected(&form), Some(3));
+    // at the end of the list nothing changes
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, 3000), change());
+    assert_eq!(selected(&form), Some(0));
+    assert_eq!(ia.wheel(&mut form, &fonts, x, y, 3), None);
 }
 
 #[test]
