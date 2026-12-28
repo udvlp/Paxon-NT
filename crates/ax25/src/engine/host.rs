@@ -531,9 +531,8 @@ impl Engine {
                 l.phase = Phase::Host;
                 c.send_reply_u(Some(l), Unnumbered::Dm);
                 c.event_reason(l, Reason::Normal);
-            } else if c.rx.kind() == FrameKind::SABM {
-                // repeated, perhaps by a station that has started again since
-                c.sabm_number(l);
+            } else {
+                c.receive_waiting(l);
             }
             // anything else for a pending link waits for accept or refuse
         } else if through.is_some() || c.is_for_host(&dest) || c.is_own(&dest) {

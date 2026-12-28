@@ -594,6 +594,24 @@ impl Core {
         }
     }
 
+    /// A frame of a station whose connect the host has not answered yet. It may connect again,
+    /// after a new start or with SABM because its SABME got no answer: the UA answers the last
+    /// one, so the link takes its modulo.
+    pub(super) fn receive_waiting(&self, l: &mut Link) {
+        let ext = match self.rx.kind() {
+            FrameKind::SABM => false,
+            FrameKind::SABME if self.params.ax25_version() != Version::V20 => true,
+            _ => return,
+        };
+        self.set_modulo(l, ext);
+        if ext {
+            l.short = Short::default();
+        } else {
+            self.sabm_number(l);
+        }
+        l.phase = Phase::Incoming { poll: self.rx.pf };
+    }
+
     pub(super) fn connect_request(&mut self) {
         let path = self.rx.src.to_string();
         self.events.push(Event {

@@ -358,6 +358,35 @@ fn modulo_128_through_the_node() {
     assert!(a.link_snapshot(h).unwrap().modulo_128);
 }
 
+/// While the node connects further on, the caller gives up on AX.25 2.2 or starts again with it:
+/// the link has the modulo of the last connect, which the UA answers.
+#[test]
+fn a_connect_repeated_with_another_modulo_before_the_answer() {
+    for (first, last) in
+        [(Unnumbered::Sabme, Unnumbered::Sabm), (Unnumbered::Sabm, Unnumbered::Sabme)]
+    {
+        let mut e = node_port();
+        e.input(&frame(CALLER, FAR, NODE, first, true).encode());
+        let (h, ..) = incoming(&mut e).unwrap();
+        e.input(&frame(CALLER, FAR, NODE, last, false).encode());
+        assert!(sent(&mut e).is_empty() && incoming(&mut e).is_none());
+        e.accept(h);
+        let ua = &sent(&mut e)[0];
+        assert_eq!((ua.kind(), ua.pf), (FrameKind::UA, false), "as the last one asked");
+
+        let ext = last == Unnumbered::Sabme;
+        let i = frame(CALLER, FAR, NODE, Control::I { ns: 0, nr: 0 }, true);
+        let i = Frame { ext, pid: PID_TEXT, info: b"abc".to_vec(), ..i };
+        e.input(&i.encode());
+        e.process();
+        let data = EventKind::NodeData { pid: PID_TEXT, data: b"abc".to_vec() };
+        assert!(e.take_events().iter().any(|e| e.kind == data), "{last:?}");
+        let rr = Frame::decode_mod(&e.take_outbox()[0], ext).unwrap();
+        assert_eq!((rr.kind(), rr.nr(), rr.pf), (FrameKind::RR, Some(1), true), "{last:?}");
+        assert!(rr.info.is_empty(), "{last:?}");
+    }
+}
+
 /// A link through the node goes on in a new engine: with its way, and the frames that wait with
 /// their PIDs, in both directions.
 #[test]
