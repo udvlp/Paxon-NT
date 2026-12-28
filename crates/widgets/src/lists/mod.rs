@@ -127,12 +127,24 @@ pub struct ListViewState {
     pub anchor: Option<usize>,
     /// Column widths changed by dragging a header divider (empty: as declared).
     pub widths: Vec<i32>,
-    /// A header column pressed or a divider dragged.
+    /// The columns from left to right, moved by dragging their headers (empty: as declared).
+    /// Everything else counts them as declared: the cells of the rows, `widths`, `sorted`.
+    pub order: Vec<usize>,
+    /// A header column pressed or dragged, or a divider dragged.
     pub header: Option<HeaderDrag>,
     pub search: Search,
     /// The column the program has sorted the rows by, and whether the other way round: its
     /// header shows a mark.
     pub sorted: Option<(usize, bool)>,
+}
+
+impl ListViewState {
+    /// The `n` columns from left to right; as declared if `order` does not name each once.
+    pub fn shown_order(&self, n: usize) -> Vec<usize> {
+        let mut sorted = self.order.clone();
+        sorted.sort_unstable();
+        if sorted.into_iter().eq(0..n) { self.order.clone() } else { (0..n).collect() }
+    }
 }
 
 /// Run-time state of a combo box's drop-down list.
@@ -194,8 +206,12 @@ pub(crate) fn lend<P: HasList, R>(p: &mut P, f: impl FnOnce(&mut P, &mut P::Stat
 /// The mouse on a list view's header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderDrag {
-    /// A column pressed; `over` while the mouse is still on it (a click when released there).
-    Press { col: usize, over: bool },
+    /// A column pressed, at the mouse x `x0`; `over` while the mouse is still on it (a click when
+    /// released there; never without `column_click`).
+    Press { col: usize, x0: i32, over: bool },
+    /// A column dragged from the mouse x `x0` to `x`; `to`: before which of the columns shown it
+    /// goes when dropped now (their number: to the end), None: it stays where it was.
+    Move { col: usize, x0: i32, x: i32, to: Option<usize> },
     /// A divider dragged: the column left of it, the mouse x and the width at the start.
     Size { col: usize, x0: i32, w0: i32 },
 }
@@ -287,6 +303,8 @@ pub struct Response {
     pub double_click: bool,
     /// List views: a column header was clicked, its index.
     pub column: Option<usize>,
+    /// List views: a column was moved to another place (`ListViewState::order`).
+    pub moved: bool,
 }
 
 impl Response {
@@ -304,7 +322,10 @@ impl Response {
             events.push(Event::DoubleClick(source.clone()));
         }
         if let Some(col) = self.column {
-            events.push(Event::ColumnClick(source, col));
+            events.push(Event::ColumnClick(source.clone(), col));
+        }
+        if self.moved {
+            events.push(Event::ColumnsMoved(source));
         }
         events
     }

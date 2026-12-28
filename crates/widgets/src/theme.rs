@@ -784,6 +784,20 @@ pub fn header(
     h
 }
 
+/// The header item `cell` of a column dragged to another place, over the header, and the mark at
+/// `gap`, the edge where it goes when dropped now.
+pub fn header_moved(bmp: &mut Bitmap, cell: Rect, caption: &str, gap: Option<i32>, face: &Face) {
+    bmp.fill_rect(cell, color::BTN_FACE);
+    hair_frame(bmp, cell, FIELD_BORDER);
+    let caption = strip_accel(caption);
+    let caption = end_ellipsis(&caption, cell.w - 2 * CELL_PADDING, face);
+    let y = (cell.h - face.height()) / 2;
+    bmp.with_clip(cell, |b| face.draw(b, CELL_PADDING, y, &caption, color::WINDOW_TEXT));
+    if let Some(x) = gap {
+        bmp.fill_rect(Rect::new((x - 1).max(0), cell.y, 2, cell.h), CHECKED_FILL);
+    }
+}
+
 /// Width of a tab at scale `s` (comctl32: text extent plus 6 px padding on each side, at least
 /// 42 px).
 fn tab_width(caption: &str, face: &Face, s: Scale) -> i32 {

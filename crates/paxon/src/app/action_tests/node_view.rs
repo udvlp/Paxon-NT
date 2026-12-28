@@ -296,3 +296,76 @@ fn the_window_drawn() {
         }
     }
 }
+
+/// A column dragged to another place with the mouse is there again when the window opens the next
+/// time, also after a new start of the program.
+#[test]
+fn moved_columns_stay_where_they_are() {
+    i18n::isolate_thread();
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::with(&fonts, config_with_node(), None);
+    tnc_reports(&mut r);
+    let order = |r: &mut Rig, list: &str| {
+        let w = r.form(node::FORM);
+        r.root(w).find_list(list).unwrap().order.clone()
+    };
+    r.menu(main_win::NODE_VIEW_ITEM);
+    let w = r.form(node::FORM);
+    let request = sent(&r).0[0];
+    r.core(CoreEvent::NodeState { request, state: Box::new(sample(30)) });
+    assert!(order(&mut r, node::NEIGHBOURS).is_empty());
+
+    // the second column in front of the first
+    let root = r.root(w);
+    root.layout(&fonts);
+    let mut ia = widgets::interact::Interaction::new(root);
+    let (mut x0, mut y) = (0, 0);
+    let mut path = Some(&*root);
+    // (where the list is in the window)
+    while let Some(c) = path {
+        (x0, y) = (x0 + c.rect.x, y + c.rect.y);
+        path = c.children.iter().find(|c| c.find(node::NEIGHBOURS).is_some());
+    }
+    (x0, y) = (x0 - root.rect.x, y - root.rect.y + 10);
+    let first = widgets::lists::columns(match &root.find(node::NEIGHBOURS).unwrap().kind {
+        Kind::ListView(lv) => lv,
+        _ => unreachable!(),
+    })[0]
+        .1;
+    let (button, mods) = (widgets::input::MouseButton::Left, Mods::default());
+    ia.mouse_down(root, &fonts, x0 + first + 20, y, button, mods);
+    ia.mouse_move(root, &fonts, x0 + 15, y);
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        for (dark, name) in [(false, "columns.png"), (true, "columns-dark.png")] {
+            root.render_as(fonts.at(2), dark).save_png(Path::new(&dir).join(name)).unwrap();
+        }
+    }
+    let events = ia.mouse_up(root, &fonts, x0 + 15, y, button, mods);
+    assert!(events.contains(&Event::ColumnsMoved(node::NEIGHBOURS.into())), "{events:?}");
+    for e in events {
+        r.event(w, AppEvent::Control(e));
+    }
+    let moved = order(&mut r, node::NEIGHBOURS);
+    assert_eq!(moved[..3], [1, 0, 2]);
+
+    // closed and opened again: only this list
+    r.menu(main_win::NODE_VIEW_ITEM);
+    r.menu(main_win::NODE_VIEW_ITEM);
+    assert_eq!(order(&mut r, node::NEIGHBOURS), moved);
+    assert!(order(&mut r, node::DESTINATIONS).is_empty());
+
+    // from the file of the window's state
+    let text = r.app.config.to_toml().unwrap();
+    let config = config::Config::from_toml(&text).unwrap();
+    assert_eq!(config.run.windows.columns.len(), 1);
+    let mut r = Rig::with(&fonts, config, None);
+    tnc_reports(&mut r);
+    r.menu(main_win::NODE_VIEW_ITEM);
+    assert_eq!(order(&mut r, node::NEIGHBOURS), moved);
+
+    // back as declared: nothing is kept
+    let w = r.form(node::FORM);
+    r.root(w).find_list_mut(node::NEIGHBOURS).unwrap().order.sort_unstable();
+    r.event(w, AppEvent::Control(Event::ColumnsMoved(node::NEIGHBOURS.into())));
+    assert!(r.app.config.run.windows.columns.is_empty());
+}

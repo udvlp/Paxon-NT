@@ -65,6 +65,25 @@ pub(super) trait Dialog: Any {
 #[derive(Default)]
 pub(super) struct Dialogs {
     pub(super) open: BTreeMap<FormId, Box<dyn Dialog>>,
+    /// The order of the columns of their lists, as in the settings (`config::Windows::columns`).
+    pub(super) columns: config::ColumnOrders,
+}
+
+/// The name of the list `list` of the window `form` in [`config::Windows::columns`].
+fn list_name(form: &str, list: &str) -> String {
+    format!("{form}/{list}")
+}
+
+/// Puts the columns of the lists of the window `root` in the order they were moved to.
+pub fn restore_columns(root: &mut Control, orders: &config::ColumnOrders) {
+    for (name, order) in orders {
+        if let Some((form, list)) = name.split_once('/')
+            && form == root.name
+            && let Some(lv) = root.find_list_mut(list)
+        {
+            lv.order = order.clone();
+        }
+    }
 }
 
 impl Dialogs {
@@ -108,9 +127,10 @@ impl Dialogs {
     pub(super) fn show(
         &mut self,
         cx: &mut Context,
-        root: Control,
+        mut root: Control,
         dialog: impl Dialog + 'static,
     ) -> FormId {
+        restore_columns(&mut root, &self.columns);
         let id = cx.show(root);
         self.open.insert(id, Box::new(dialog));
         id
@@ -120,9 +140,10 @@ impl Dialogs {
     pub(super) fn show_modal(
         &mut self,
         cx: &mut Context,
-        root: Control,
+        mut root: Control,
         dialog: impl Dialog + 'static,
     ) -> FormId {
+        restore_columns(&mut root, &self.columns);
         let id = cx.show_modal(root);
         self.open.insert(id, Box::new(dialog));
         id
@@ -130,6 +151,21 @@ impl Dialogs {
 }
 
 impl App {
+    /// The columns of the list `list` of the event's form were moved: they are so again when the
+    /// window opens the next time.
+    pub(super) fn columns_moved(&mut self, cx: &mut Context, list: &str) {
+        let root = cx.root();
+        let Some(order) = root.find_list(list).map(|lv| lv.order.clone()) else { return };
+        let name = list_name(&root.name, list);
+        let columns = &mut self.config.run.windows.columns;
+        if order.is_sorted() {
+            columns.remove(&name);
+        } else {
+            columns.insert(name, order);
+        }
+        self.dialogs.columns = columns.clone();
+    }
+
     /// Calls `f` with the dialog of the event's form taken out of the register; None if the
     /// form is none of them. A panic closes the form.
     fn with_dialog<R>(

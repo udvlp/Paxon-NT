@@ -72,6 +72,11 @@ Keys, [folders and files](page:reference#files) and [command line options](page:
 
 Underlined letters are access keys: `Alt` and `F` opens the menu **File**. They do not exist on macOS.
 
+::: since 4.0.4064
+The columns of a list can be dragged to another place by their headers; the divider between two headers changes the width. Paxon
+remembers the order.
+:::
+
 ## Experiments {#experiments}
 
 **Tools › Settings › Advanced › Experiments** switches on features that are still on trial. They may change or be removed again. An

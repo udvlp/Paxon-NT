@@ -72,6 +72,11 @@ In **Connetti** e **Invia**, `F1` sceglie un canale come nella finestra principa
 
 Le lettere sottolineate sono tasti di scelta: `Alt` e `F` apre il menu **File**. Su macOS non esistono.
 
+::: since 4.0.4064
+Le colonne di un elenco si spostano trascinandone l’intestazione con il mouse; la linea tra due intestazioni ne cambia la larghezza.
+Paxon ricorda l’ordine.
+:::
+
 ## Esperimenti {#experiments}
 
 **Strumenti › Impostazioni › Avanzate › Esperimenti** attiva funzioni ancora in prova. Possono cambiare o essere rimosse. Un esperimento vale

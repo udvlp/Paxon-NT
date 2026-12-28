@@ -323,16 +323,29 @@ impl Interaction {
     /// also over the controls beneath (Windows' menu loop and the list's capture). The bars of a
     /// dock are controls of their own in Delphi, with the default pointer: the dock's pointer
     /// shows only beside them (the channel bar's dock, which moves the splitter). Over a web
-    /// address in a console the hand.
+    /// address in a console the hand, over the dividers of a list's columns the one for sizing
+    /// them.
     pub fn cursor_at(&self, root: &Control, fonts: &Fonts, x: i32, y: i32) -> Option<Cursor> {
         if self.menus.is_active() || dropped_combo(root).is_some() {
             return Some(Cursor::Arrow);
         }
         if let Some(id) = self.capture {
-            return root.by_id(id)?.cursor;
+            let c = root.by_id(id)?;
+            let sizing =
+                |s: &lists::ListViewState| matches!(s.header, Some(lists::HeaderDrag::Size { .. }));
+            return if c.list().is_some_and(sizing) { Some(Cursor::HSplit) } else { c.cursor };
         }
         let path = hit_test(root, x, y)?;
         let c = node(root, &path)?;
+        if let Kind::ListView(lv) = &c.kind {
+            let (ox, oy) = origin(root, &path);
+            let r = Rect::new(0, 0, c.rect.w, c.rect.h);
+            let (face, assets) = (c.face(fonts), fonts.assets());
+            let at = lists::ListViewAt { lv, r, face: &face, assets: &assets };
+            if at.sizes_at(&lv.list, x - ox, y - oy) {
+                return Some(Cursor::HSplit);
+            }
+        }
         if matches!(c.kind, Kind::Dock(_)) {
             let (ox, oy) = origin(root, &path);
             let face = crate::menu::menu_face(fonts);

@@ -1,4 +1,4 @@
-//! List views in report style: the column header (clicks, sizing columns), check boxes with
+//! List views in report style: the column header (clicks, sizing and moving columns), check boxes with
 //! up to four states, painting, selection with the mouse and the keyboard.
 
 use std::collections::BTreeSet;
@@ -63,11 +63,16 @@ const STATE_IMAGE: i32 = 16;
 const ITEM_INDENT: i32 = 4;
 /// How far from a header divider the mouse grabs it.
 const DIVIDER_GRIP: i32 = 4;
+/// How far the mouse goes with a header pressed until the column moves with it (`SM_CXDRAG`).
+const DRAG_START: i32 = 4;
 
 /// Geometry of a report-style list view.
 #[derive(Debug, Clone)]
 pub(super) struct Report {
+    /// As declared, wherever they are shown.
     columns: Vec<(String, i32)>,
+    /// The columns from left to right.
+    order: Vec<usize>,
     header_h: i32,
     /// Header and rows: left of the vertical bar, above the horizontal one.
     content: Rect,
@@ -119,8 +124,10 @@ impl Report {
         let (content, vbar, hbar, corner) = scrollbar::split(area, v, h);
         let rows =
             Rect::new(content.x, content.y + header_h, content.w, (content.h - header_h).max(0));
+        let order = st.shown_order(columns.len());
         Report {
             columns,
+            order,
             header_h,
             content,
             rows,
@@ -168,32 +175,46 @@ impl Report {
         Rect::new(self.content.x, self.content.y, self.content.w, self.header_h)
     }
 
-    /// The column at `hx` (header x, scrolled: from the first column's left edge).
+    /// The columns as they are shown, from left to right: which one, its left edge (scrolled:
+    /// from the edge of the first one shown) and its width.
+    fn shown(&self) -> impl Iterator<Item = (usize, i32, i32)> {
+        self.order.iter().scan(0, |right, &c| {
+            let (left, w) = (*right, self.columns[c].1);
+            *right += w;
+            Some((c, left, w))
+        })
+    }
+
+    /// Left edge of column `c` (scrolled, as in [`Report::shown`]).
+    fn left_of(&self, c: usize) -> i32 {
+        self.shown().find(|s| s.0 == c).map_or(0, |s| s.1)
+    }
+
+    /// The column at `hx` (header x, scrolled: from the left edge of the first one shown).
     fn column_at(&self, hx: i32) -> Option<usize> {
-        let mut left = 0;
-        for (c, (_, w)) in self.columns.iter().enumerate() {
-            if hx >= left && hx < left + w {
-                return Some(c);
-            }
-            left += w;
-        }
-        None
+        self.shown().find(|&(_, left, w)| hx >= left && hx < left + w).map(|s| s.0)
+    }
+
+    /// Where a column dropped at `hx` goes: before the one shown at this place, or to the end.
+    fn gap_at(&self, hx: i32) -> usize {
+        self.shown().position(|(_, left, w)| hx < left + w / 2).unwrap_or(self.order.len())
+    }
+
+    /// Where a column dragged by its header goes when it is dropped at (x, y); None: too far
+    /// from the header.
+    fn drop_at(&self, st: &ListViewState, x: i32, y: i32) -> Option<usize> {
+        let h = self.header_rect();
+        let near = y >= h.y - h.h && y < h.bottom() + h.h;
+        near.then(|| self.gap_at(x - self.content.x + st.scroll_x))
     }
 
     /// The column whose right divider is at `hx` (the last one if dividers are close).
     fn divider_at(&self, hx: i32) -> Option<usize> {
-        let mut right = 0;
-        let mut found = None;
-        for (c, (_, w)) in self.columns.iter().enumerate() {
-            right += w;
-            if (hx - right).abs() <= DIVIDER_GRIP {
-                found = Some(c);
-            }
-        }
-        found
+        let near = |&(_, left, w): &(usize, i32, i32)| (hx - left - w).abs() <= DIVIDER_GRIP;
+        self.shown().filter(near).last().map(|s| s.0)
     }
 
-    /// The check box's columns in the first column (from the rows' left edge, unscrolled).
+    /// The check box's columns in the first column (from its left edge).
     pub(super) fn check_x(&self) -> (i32, i32) {
         (ITEM_INDENT, ITEM_INDENT + STATE_IMAGE)
     }
@@ -217,6 +238,7 @@ impl Report {
         }
         let text = row.cells.first().map(String::as_str).unwrap_or("");
         let tx = self.caption_x();
+        let x = x + self.left_of(0);
         Rect::new(x + tx - 2, y, (face.text_width(text) + 4).min(w0 - tx + 2), self.rh)
     }
 
@@ -277,7 +299,16 @@ impl ListViewAt<'_> {
             let hdr = Rect::new(rep.content.x, rep.content.y, rep.content.w, h);
             bmp.with_clip(hdr, |b| {
                 let r = Rect::new(-sx, 0, rep.content.w + sx, h);
-                theme::header(b, r, &rep.columns, st.sorted, face)
+                let shown: Vec<_> = rep.order.iter().map(|&c| rep.columns[c].clone()).collect();
+                let place = |c| rep.order.iter().position(|&o| o == c);
+                let sorted = st.sorted.and_then(|(c, reversed)| Some((place(c)?, reversed)));
+                theme::header(b, r, &shown, sorted, face);
+                if let Some(HeaderDrag::Move { col, x0, x, to }) = st.header {
+                    let (caption, w) = &rep.columns[col];
+                    let cell = Rect::new(rep.left_of(col) - sx + x - x0, 0, *w, h);
+                    let gap = to.map(|to| rep.shown().nth(to).map_or(rep.total_w, |s| s.1) - sx);
+                    theme::header_moved(b, cell, caption, gap, face);
+                }
             });
         }
         let fg = if enabled { fg } else { color::GRAY_TEXT };
@@ -295,15 +326,15 @@ impl ListViewAt<'_> {
                 if selected {
                     b.fill_rect(rep.label_rect(row, face, row_select, -sx, y), sel_bg);
                 }
-                let mut x = -sx;
-                for (c, (_, w)) in rep.columns.iter().enumerate() {
+                for (c, left, w) in rep.shown() {
+                    let x = left - sx;
                     let text = row.cells.get(c).map(String::as_str).unwrap_or("");
                     // a text too wide ends in "..." (`DT_END_ELLIPSIS`): the first column's in
                     // its label, the others' with the same space on both sides
                     let (tx, room) = if c == 0 {
-                        (rep.caption_x(), *w - 2 - rep.caption_x())
+                        (rep.caption_x(), w - 2 - rep.caption_x())
                     } else {
-                        (theme::CELL_PADDING, *w - 2 * theme::CELL_PADDING)
+                        (theme::CELL_PADDING, w - 2 * theme::CELL_PADDING)
                     };
                     let text = &*theme::end_ellipsis(text, room, face);
                     let colour = if selected && (row_select || c == 0) { sel_fg } else { fg };
@@ -327,10 +358,9 @@ impl ListViewAt<'_> {
                     {
                         l.draw(b, x + rep.icon_x(), y + (rep.rh - l.height) / 2, 0);
                     }
-                    b.with_clip(Rect::new(x, y, (*w - 2).max(0), rep.rh), |b| {
+                    b.with_clip(Rect::new(x, y, (w - 2).max(0), rep.rh), |b| {
                         face.draw(b, tx, (rep.rh - face.height()) / 2, text, colour)
                     });
-                    x += w;
                 }
             }
             if focused
@@ -356,7 +386,7 @@ impl ListViewAt<'_> {
     /// selected row keeps the selection; multi-select: Ctrl toggles, Shift selects from the
     /// anchor), and a left click on its check box toggles that. Below the rows: unselects all. On
     /// the header: presses a column (`Response::column` when released on it, with
-    /// `column_click`) or grabs a divider to size the column. Or works a scroll bar. `clicks` = 2
+    /// `column_click`; dragged, it moves to another place) or grabs a divider to size the column. Or works a scroll bar. `clicks` = 2
     /// on a row is a double click (`Response::double_click`); on a check box it toggles again.
     pub fn press(self, st: &mut ListViewState, press: Press) -> Response {
         let ListViewAt { lv, r, face, assets } = self;
@@ -381,8 +411,9 @@ impl ListViewAt<'_> {
                 let hx = x - rep.content.x + st.scroll_x;
                 if let Some(col) = rep.divider_at(hx) {
                     st.header = Some(HeaderDrag::Size { col, x0: x, w0: rep.columns[col].1 });
-                } else if lv.column_click {
-                    st.header = rep.column_at(hx).map(|col| HeaderDrag::Press { col, over: true });
+                } else {
+                    let press = |col| HeaderDrag::Press { col, x0: x, over: lv.column_click };
+                    st.header = rep.column_at(hx).map(press);
                 }
             }
             return Response::default();
@@ -409,7 +440,7 @@ impl ListViewAt<'_> {
         if button == MouseButton::Left {
             out.double_click = clicks >= 2;
             let (c0, c1) = rep.check_x();
-            let cx = x - rep.rows.x + st.scroll_x;
+            let cx = x - rep.rows.x + st.scroll_x - rep.left_of(0);
             if rep.checks && cx >= c0 && cx < c1 {
                 st.rows[i].check = next_check(lv, &st.rows[i]);
                 out |= Response::changed(true);
@@ -439,7 +470,7 @@ impl ListViewAt<'_> {
         if face.text_width(text) <= room {
             return None;
         }
-        let left: i32 = rep.columns[..c].iter().map(|(_, w)| w).sum();
+        let left = rep.left_of(c);
         let y = rep.rows.y + (i - top) as i32 * rep.rh;
         Some((text.clone(), Rect::new(rep.content.x + left - sx, y, w, rep.rh)))
     }
@@ -454,14 +485,27 @@ impl ListViewAt<'_> {
         inside(Some(rep.rows), x, y)?;
         // where the rows are painted: the scroll positions kept in range
         let i = rep.row_at(rep.clamp_top(st.top), y)?;
-        let cx = x - rep.rows.x + rep.hrange(0).clamp(st.scroll_x);
+        let cx = x - rep.rows.x + rep.hrange(0).clamp(st.scroll_x) - rep.left_of(0);
         let text = st.rows[i].cells.first().map_or("", String::as_str);
         let x0 = rep.caption_x();
         (cx >= x0 && cx < x0 + face.text_width(text) + 2).then_some(i)
     }
 
+    /// Whether the mouse at (x, y) sizes a column, or does so already: its pointer.
+    pub fn sizes_at(self, st: &ListViewState, x: i32, y: i32) -> bool {
+        let ListViewAt { lv, r, face, assets } = self;
+        if st.header.is_some() || !is_report(lv) {
+            return matches!(st.header, Some(HeaderDrag::Size { .. }));
+        }
+        let rep = Report::new(lv, r, face, assets, st);
+        let hx = x - rep.content.x + rep.hrange(0).clamp(st.scroll_x);
+        // (an `auto_size` column keeps the width the others leave)
+        inside(Some(rep.header_rect()), x, y).is_some()
+            && rep.divider_at(hx).is_some_and(|c| !lv.columns[c].auto_size)
+    }
+
     /// The mouse moved: hot tracking and thumb dragging of the bars, sizing a column (within its
-    /// `min_width` and `max_width`), a pressed column header.
+    /// `min_width` and `max_width`), a pressed column header, which moves the column.
     pub fn mouse_move(self, st: &mut ListViewState, x: i32, y: i32) -> Response {
         let ListViewAt { lv, r, face, assets } = self;
         if !is_report(lv) {
@@ -486,11 +530,26 @@ impl ListViewAt<'_> {
                 rep.normalise(st);
                 return out;
             }
-            Some(HeaderDrag::Press { col, .. }) => {
+            Some(HeaderDrag::Press { col, x0, .. })
+                if rep.columns.len() > 1 && (x - x0).abs() >= DRAG_START =>
+            {
+                let to = rep.drop_at(st, x, y);
+                st.header = Some(HeaderDrag::Move { col, x0, x, to });
+                st.order = rep.order;
+                return Response::repaint(true);
+            }
+            Some(HeaderDrag::Press { col, x0, .. }) => {
                 let hx = x - rep.content.x + st.scroll_x;
-                let over = inside(Some(rep.header_rect()), x, y).is_some()
+                let over = lv.column_click
+                    && inside(Some(rep.header_rect()), x, y).is_some()
                     && rep.column_at(hx) == Some(col);
-                st.header = Some(HeaderDrag::Press { col, over });
+                st.header = Some(HeaderDrag::Press { col, x0, over });
+                return out;
+            }
+            Some(HeaderDrag::Move { col, x0, .. }) => {
+                let to = rep.drop_at(st, x, y);
+                let moved = Some(HeaderDrag::Move { col, x0, x, to });
+                out.repaint |= std::mem::replace(&mut st.header, moved) != moved;
                 return out;
             }
             None => {}
@@ -690,15 +749,26 @@ fn listview_apply(
 }
 
 /// A mouse button up: ends the bars' capture and column sizing; a column header pressed and
-/// released on it is clicked (`Response::column`).
+/// released on it is clicked (`Response::column`), one dragged goes where it is dropped
+/// (`Response::moved`).
 pub fn listview_mouse_up(st: &mut ListViewState, button: MouseButton) -> Response {
     if button != MouseButton::Left {
         return Response::default();
     }
     let mut out = Response::repaint(st.vbar.mouse_up() | st.hbar.mouse_up());
     match st.header.take() {
-        Some(HeaderDrag::Press { col, over: true }) => out.column = Some(col),
+        Some(HeaderDrag::Press { col, over: true, .. }) => out.column = Some(col),
         Some(HeaderDrag::Size { .. }) => out.repaint = true,
+        Some(HeaderDrag::Move { col, to, .. }) => {
+            out.repaint = true;
+            if let (Some(to), Some(from)) = (to, st.order.iter().position(|&c| c == col)) {
+                // (the gaps right of it are one less without it)
+                let to = if to > from { to - 1 } else { to };
+                st.order.remove(from);
+                st.order.insert(to, col);
+                out.moved = to != from;
+            }
+        }
         _ => {}
     }
     out

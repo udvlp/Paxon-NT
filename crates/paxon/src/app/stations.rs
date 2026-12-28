@@ -512,6 +512,7 @@ impl App {
             lv.rows = calls.iter().map(|c| Row::new([c.as_str()])).collect();
             select_call(lv, calls.iter().position(|c| Some(c) == shown.as_ref()));
         }
+        super::restore_columns(&mut f, &self.dialogs.columns);
         let form = match cx.find(main_win::FORM) {
             Some(main) => cx.show_owned(main, f),
             None => cx.show(f),

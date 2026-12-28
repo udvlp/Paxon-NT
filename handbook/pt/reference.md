@@ -72,6 +72,11 @@ tecla `Ctrl`.
 
 As letras sublinhadas são teclas de acesso: `Alt` e `F` abre o menu **Ficheiro**. No macOS não existem.
 
+::: since 4.0.4064
+As colunas de uma lista deslocam-se arrastando o cabeçalho com o rato; a linha entre dois cabeçalhos altera a largura. O Paxon
+memoriza a ordem.
+:::
+
 ## Experiências {#experiments}
 
 **Ferramentas › Definições › Avançado › Experiências** ativa funções que ainda estão em teste. Podem mudar ou ser retiradas. Uma experiência

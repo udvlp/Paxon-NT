@@ -89,6 +89,7 @@ mod ticker;
 mod ui;
 pub(crate) mod updates;
 
+pub use dialogs::restore_columns;
 pub use main_window::{build_main_window, editor_gutter, restore_placement};
 pub use start::Deps;
 
@@ -270,6 +271,10 @@ impl App {
                 Flow::UsedUp
             }
             AppEvent::ZoomWheel(_) => Flow::Continue,
+            AppEvent::Control(Event::ColumnsMoved(list)) => {
+                self.columns_moved(cx, &list);
+                Flow::Continue
+            }
             AppEvent::Control(event) => self.control(forms, cx, &form, event),
             AppEvent::MouseDown(..) | AppEvent::MouseUp(..) => {
                 self.dialog_mouse(forms, cx, &event).unwrap_or(Flow::Continue)

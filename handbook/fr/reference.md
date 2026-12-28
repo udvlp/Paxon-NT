@@ -72,6 +72,11 @@ correspond à la touche `Ctrl`.
 
 Les lettres soulignées sont des touches d’accès : `Alt` et `F` ouvre le menu **Fichier**. Elles n’existent pas sous macOS.
 
+::: since 4.0.4064
+Les colonnes d’une liste se déplacent en faisant glisser leur en-tête avec la souris ; le trait entre deux en-têtes en change la
+largeur. Paxon retient l’ordre.
+:::
+
 ## Expériences {#experiments}
 
 **Outils › Paramètres › Avancé › Expériences** active des fonctions encore à l’essai. Elles peuvent changer ou être supprimées. Une

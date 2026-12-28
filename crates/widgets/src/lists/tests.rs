@@ -896,8 +896,8 @@ fn listview_header_click_and_sizing() {
     );
     ListViewAt { lv: &obj, r, face: &face, assets: &Assets::default() }.mouse_move(
         &mut st,
-        1 + 40,
-        hy,
+        1 + 120,
+        hy + 60,
     );
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, None);
     // dragging the divider after the second column: not below its `min_width`
@@ -932,6 +932,58 @@ fn listview_header_click_and_sizing() {
         Press { x: 1 + 120, y: hy, button: MouseButton::Left, mods: NONE, clicks: 1 },
     );
     assert_eq!(listview_mouse_up(&mut st, MouseButton::Left).column, None);
+}
+
+/// A column dragged by its header goes where it is dropped, with its cells and its width; what
+/// works on the first column goes on working on it.
+#[test]
+fn listview_columns_move_with_the_mouse() {
+    let Some(fonts) = fonts() else { return };
+    let face = face(&fonts);
+    // (80, 100 and 60 wide)
+    let mut obj = listview(|l| l.column_click = false);
+    obj.columns.push(Column { width: 60, ..Column::default() });
+    obj.checkboxes = true;
+    let r = Rect::new(0, 0, 300, 120);
+    let mut st = with_rows(3);
+    let assets = Assets::default();
+    let at = ListViewAt { lv: &obj, r, face: &face, assets: &assets };
+    let hy = 2 + 5;
+    let left = |x, y| Press { x, y, button: MouseButton::Left, mods: NONE, clicks: 1 };
+    let drag = |st: &mut ListViewState, from: i32, to: (i32, i32)| {
+        at.press(st, left(2 + from, hy));
+        at.mouse_move(st, 2 + to.0, to.1);
+        listview_mouse_up(st, MouseButton::Left)
+    };
+    // the first one behind the second, then to the end
+    assert!(drag(&mut st, 40, (150, hy)).moved);
+    assert_eq!(st.order, [1, 0, 2]);
+    let out = drag(&mut st, 140, (290, hy));
+    assert!(out.moved && out.repaint && out.column.is_none());
+    assert_eq!(st.order, [1, 2, 0]);
+    // onto itself, less than a drag, or far below the header: it stays
+    for to in [(200, hy), (162, hy), (10, 100)] {
+        assert!(!drag(&mut st, 200, to).moved, "{to:?}");
+        assert_eq!((st.order.as_slice(), st.header), (&[1, 2, 0][..], None), "{to:?}");
+    }
+    // the divider and the pointer over it: of the column shown there (the second's)
+    assert!(at.sizes_at(&st, 2 + 100, hy) && !at.sizes_at(&st, 2 + 80, hy));
+    drag(&mut st, 100, (110, hy));
+    assert_eq!(st.widths, [80, 110, 60]);
+    // the first column, now at 170: its check box and its caption
+    let y = Report::new(&obj, r, &face, &assets, &st).rows.y + 2;
+    let checked = st.rows[0].check;
+    at.press(&mut st, left(2 + 8, y));
+    assert_eq!(st.rows[0].check, checked);
+    at.press(&mut st, left(2 + 170 + 8, y));
+    assert_ne!(st.rows[0].check, checked);
+    assert_eq!((at.label_at(&st, 2 + 30, y), at.label_at(&st, 2 + 170 + 26, y)), (None, Some(0)));
+    // back to the front; an order that does not name every column once counts for none
+    assert!(drag(&mut st, 200, (5, hy)).moved);
+    assert_eq!(st.order, [0, 1, 2]);
+    for bad in [vec![0, 1], vec![0, 0, 1], vec![1, 2, 3]] {
+        assert_eq!(ListViewState { order: bad, ..Default::default() }.shown_order(3), [0, 1, 2]);
+    }
 }
 
 /// The divider of an `auto_size` column can be grabbed, but the column keeps the width the

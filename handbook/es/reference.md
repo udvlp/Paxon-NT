@@ -72,6 +72,11 @@ equivale a la tecla `Ctrl`.
 
 Las letras subrayadas son teclas de acceso: `Alt` y `A` abre el menú **Archivo**. En macOS no existen.
 
+::: since 4.0.4064
+Las columnas de una lista se cambian de sitio arrastrando su encabezado con el ratón; la línea entre dos encabezados cambia el ancho.
+Paxon recuerda el orden.
+:::
+
 ## Experimentos {#experiments}
 
 **Herramientas › Configuración › Avanzado › Experimentos** activa funciones que aún están a prueba. Pueden cambiar o desaparecer. Un

@@ -144,6 +144,7 @@ fn run_program(
     app::image_list_init(fonts);
     let mut form = forms.load(main_win::FORM, fonts)?;
     app::restore_placement(&mut form, &config.run.windows.main, fonts);
+    app::restore_columns(&mut form, &config.run.windows.columns);
     app::editor_gutter(&mut form, fonts);
     // "Paxon NT 4.0.4005"
     form.set_caption(&instance::window_caption());

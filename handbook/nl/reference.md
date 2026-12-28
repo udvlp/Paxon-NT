@@ -72,6 +72,11 @@ inhoudsopgave. In **Verbinden** en **Verzenden** kiest `F1` een kanaal, net als 
 
 Onderstreepte letters zijn sneltoetsen: `Alt` en `B` opent het menu **Bestand**. Onder macOS bestaan ze niet.
 
+::: since 4.0.4064
+De kolommen van een lijst zijn aan hun kop met de muis te verslepen; de lijn tussen twee koppen verandert de breedte. Paxon onthoudt
+de volgorde.
+:::
+
 ## Experimenten {#experiments}
 
 **Extra › Instellingen › Geavanceerd › Experimenten** schakelt functies in die nog worden beproefd. Ze kunnen veranderen of weer verdwijnen.

@@ -161,6 +161,10 @@ impl App {
         let remote = core.link_state().is_some_and(|l| !l.local);
         let place = core_choice.as_ref().filter(|_| remote).map(crate::link::CoreChoice::place);
         let inputs = data.as_deref().map(|d| textbuffers::input_folder(d, place.as_deref()));
+        let dialogs = super::dialogs::Dialogs {
+            columns: config.run.windows.columns.clone(),
+            ..Default::default()
+        };
         let mut app = App {
             core,
             wake,
@@ -198,7 +202,7 @@ impl App {
             files: Default::default(),
             core_ended: false,
             exit_answered: false,
-            dialogs: Default::default(),
+            dialogs,
         };
         // the state of the core and the text of the consoles
         app.request_state();

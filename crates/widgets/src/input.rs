@@ -137,6 +137,9 @@ pub enum Event {
     DoubleClick(Source),
     /// The header of this column of the named list view was clicked.
     ColumnClick(Source, usize),
+    /// A column of the named list view was moved to another place by dragging its header
+    /// (`ListViewState::order`).
+    ColumnsMoved(Source),
     /// The form is to close with this result, e.g. from a button with a dialog result or Escape
     /// on a dialog with a cancel button.
     Close(crate::widget::DialogResult),

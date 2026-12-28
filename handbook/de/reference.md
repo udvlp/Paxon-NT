@@ -72,6 +72,11 @@ entspricht `Cmd` der Taste `Strg`.
 
 Unterstrichene Buchstaben sind Zugriffstasten: `Alt` und `D` öffnet das Menü **Datei**. Unter macOS gibt es sie nicht.
 
+::: since 4.0.4064
+Die Spalten einer Liste lassen sich am Spaltenkopf mit der Maus an eine andere Stelle ziehen, ihre Breite ändert die Trennlinie
+zwischen den Köpfen. Die Reihenfolge merkt sich Paxon.
+:::
+
 ## Experimente {#experiments}
 
 **Extras › Einstellungen › Erweitert › Experimente** schaltet Funktionen frei, die noch erprobt werden. Sie können sich ändern oder wieder

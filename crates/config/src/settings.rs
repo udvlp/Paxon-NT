@@ -2107,7 +2107,14 @@ pub struct Windows {
     /// The window of the transceivers stays above the others (not written if not)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub radio_view_on_top: bool,
+    /// The lists whose columns were moved, as `<window>/<list>`: the columns from left to right,
+    /// counted from 0 as the program declares them
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub columns: ColumnOrders,
 }
+
+/// The order of the columns of lists ([`Windows::columns`]).
+pub type ColumnOrders = BTreeMap<String, Vec<usize>>;
 
 /// The main window in logical pixels; none: 2/3 of the screen, centred.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
