@@ -14,13 +14,18 @@
 //!
 //! The driver asks for nothing: the TNC reports its state by itself. As long as that lacks
 //! [`state::SET_UP`], also when the TNC has been switched off in between, it gets its settings;
-//! Paxon sends them when the port is opened and every [`SETUP_AGAIN`] until then.
+//! Paxon sends them when the port is opened and every [`SETUP_AGAIN`] until then, but at least
+//! [`SETUPS`] times: a TNC that still has those of before reports [`state::SET_UP`] whether or not
+//! the new ones have arrived. The driver writes each command by itself, so each has a USB packet
+//! of its own; Paxon does the same, [`COMMAND_PAUSE`] apart.
 //!
 //! The driver works out the check of what it receives but passes over a wrong one, so nothing
 //! says that the TNC fills it in as expected: it counts only once one has been right.
 //!
-//! Not tried with a real TNC so far.
+//! At a real TNC a changed TXDELAY and modulation had no effect while Paxon wrote all commands at
+//! once and, to a TNC set up before, only one time; whether that was the reason is not known yet.
 
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use crate::fcs::{append_fcs, check_fcs};
@@ -83,6 +88,10 @@ const TO_TNC: u8 = 0x02;
 const HEAD: usize = 4;
 /// The settings go out again after this long while the TNC does not report that it has them.
 pub const SETUP_AGAIN: Duration = Duration::from_secs(1);
+/// So many times the settings go out after the port has been opened, whatever the TNC reports.
+pub const SETUPS: u8 = 2;
+/// The pause after each command of the settings, so that none shares a USB packet with another.
+pub const COMMAND_PAUSE: Duration = Duration::from_millis(5);
 /// After opening, the device thread waits this long for the TNC before it reports ready.
 const START_WAIT: Duration = Duration::from_millis(1500);
 /// A transmission of which the TNC reports nothing is over after this.
@@ -133,20 +142,22 @@ pub fn encode(number: u8, tx_delay: u16, frame: &[u8]) -> Vec<u8> {
     escape(head[0], &coded)
 }
 
-/// All settings of the TNC, in the order of the driver (which sends the TXDELAY twice).
-pub fn setup(params: &TncParams, modem: &Modem) -> Vec<u8> {
+/// All settings of the TNC, a command each, in the order of the driver (which sends the TXDELAY
+/// twice).
+pub fn setup(params: &TncParams, modem: &Modem) -> Vec<Vec<u8>> {
     let tx_delay = tx_delay(params).to_le_bytes();
     let rate = modem.rate.to_le_bytes();
-    let mut out = command(cmd::TX_DELAY, &tx_delay);
-    out.extend(command(cmd::TX_DELAY, &tx_delay));
-    out.extend(command(cmd::MUTE, &[modem.mute]));
-    out.extend(command(cmd::FULL_DUPLEX, &[params.full_duplex as u8]));
-    out.extend(command(cmd::RATE, &rate));
-    out.extend(command(cmd::RATE_TOO, &rate));
-    out.extend(command(cmd::MODULATION, &[(modem.modulation / 10).min(255) as u8]));
-    out.extend(command(cmd::TX_FILTER, &[modem.tx_filter]));
-    out.extend([FEND, FEND]);
-    out
+    vec![
+        command(cmd::TX_DELAY, &tx_delay),
+        command(cmd::TX_DELAY, &tx_delay),
+        command(cmd::MUTE, &[modem.mute]),
+        command(cmd::FULL_DUPLEX, &[params.full_duplex as u8]),
+        command(cmd::RATE, &rate),
+        command(cmd::RATE_TOO, &rate),
+        command(cmd::MODULATION, &[(modem.modulation / 10).min(255) as u8]),
+        command(cmd::TX_FILTER, &[modem.tx_filter]),
+        vec![FEND, FEND],
+    ]
 }
 
 /// The TXDELAY of the settings (10 ms) in ms.
@@ -166,6 +177,12 @@ pub struct Tnc7multi {
     set_up: bool,
     /// When they go out (again) while it has not.
     next_setup: Instant,
+    /// How often they still go out even if it has.
+    setups: u8,
+    /// The commands of the settings still to be written.
+    commands: VecDeque<Vec<u8>>,
+    /// When the next of them, or anything after them, may be written.
+    next_command: Instant,
     /// A check has been right, so a wrong one is an error of the line.
     checks: bool,
     dcd: bool,
@@ -174,8 +191,8 @@ pub struct Tnc7multi {
     sending_until: Option<Instant>,
     /// The number of the last frame sent.
     number: u8,
-    /// The LEDs as last sent.
-    led: u8,
+    /// The LEDs as last sent; None after the settings, until they are sent again.
+    led: Option<u8>,
     queue: Queue,
     next_try: Instant,
     rng: Rng,
@@ -194,12 +211,15 @@ impl Tnc7multi {
             answered: false,
             set_up: false,
             next_setup: now,
+            setups: SETUPS,
+            commands: VecDeque::new(),
+            next_command: now,
             checks: false,
             dcd: false,
             receiving: false,
             sending_until: None,
             number: 0,
-            led: 0,
+            led: Some(0),
             queue: Queue::default(),
             next_try: now,
             rng: Rng::from_time(),
@@ -234,6 +254,10 @@ impl Tnc7multi {
             return;
         }
         if head[0] == state::HEAD {
+            let set_up = head[2] & state::SET_UP != 0;
+            if !self.answered || set_up != self.set_up {
+                out.debug(format!("TNC7multi: Status {:02X}, Prüfbyte richtig: {right}", head[2]));
+            }
             self.answered = true;
             self.state(head[2], now);
         } else if check_fcs(body) {
@@ -253,7 +277,10 @@ impl Tnc7multi {
 
     /// Sends the LEDs when they have changed: CON while something is received, STA while own
     /// frames wait or are being sent.
-    fn update_led(&mut self, out: &mut Output) {
+    fn update_led(&mut self, now: Instant, out: &mut Output) {
+        if self.setting_up(now) {
+            return;
+        }
         let mut led = 0;
         if self.receiving {
             led |= LED_CON;
@@ -261,8 +288,8 @@ impl Tnc7multi {
         if self.sending_until.is_some() || !self.queue.is_empty() {
             led |= LED_STA;
         }
-        if led != self.led {
-            self.led = led;
+        if self.led != Some(led) {
+            self.led = Some(led);
             out.write.extend(command(cmd::LED, &[led]));
         }
     }
@@ -278,21 +305,52 @@ impl Tnc7multi {
         }
     }
 
-    /// The settings go out while the TNC does not have them.
+    /// The commands of the settings are being written; nothing else is meanwhile.
+    fn setting_up(&self, now: Instant) -> bool {
+        !self.commands.is_empty() || now < self.next_command
+    }
+
+    /// The settings are still to go out (again).
+    fn wants_setup(&self) -> bool {
+        self.setups > 0 || !self.set_up
+    }
+
+    /// The settings go out while the TNC does not have them, one command at a time.
     fn set_up_again(&mut self, now: Instant, out: &mut Output) {
-        if !self.set_up && now >= self.next_setup {
-            self.next_setup = now + SETUP_AGAIN;
-            out.write.extend(setup(&self.params, &self.modem));
-            if self.led != 0 {
-                out.write.extend(command(cmd::LED, &[self.led]));
+        if self.wants_setup() && now >= self.next_setup && self.commands.is_empty() {
+            if self.setups == SETUPS {
+                out.debug(format!(
+                    "TNC7multi: Einstellungen: TXDELAY {} ms, {:?}",
+                    tx_delay(&self.params),
+                    self.modem
+                ));
             }
+            self.setups = self.setups.saturating_sub(1);
+            self.next_setup = now + SETUP_AGAIN;
+            self.commands = setup(&self.params, &self.modem).into();
+            self.led = None;
+        }
+        if now >= self.next_command
+            && let Some(command) = self.commands.pop_front()
+        {
+            out.write.extend(command);
+            self.next_command = now + COMMAND_PAUSE;
+        }
+    }
+
+    /// When [`Self::set_up_again`] has something to do, or what waits for it may go out.
+    fn setup_due(&self, now: Instant) -> Option<Instant> {
+        if self.setting_up(now) {
+            Some(self.next_command)
+        } else {
+            self.wants_setup().then_some(self.next_setup)
         }
     }
 
     /// Channel access: p-persistence while the TNC reports the channel free; at once in full
     /// duplex and under DAMA (the master's poll has given us the channel).
     fn send_waiting(&mut self, now: Instant, out: &mut Output) {
-        if self.queue.is_empty() || now < self.next_try {
+        if self.queue.is_empty() || now < self.next_try || self.setting_up(now) {
             return;
         }
         let at_once = self.dama || self.params.full_duplex;
@@ -311,7 +369,13 @@ impl Protocol for Tnc7multi {
         // service; otherwise service reports that it does not
         self.shown_ready = true;
         self.next_setup = now;
+        self.next_command = now;
         self.set_up_again(now, out);
+    }
+
+    fn prepare(&mut self, now: Instant, out: &mut Output) -> Option<Duration> {
+        self.set_up_again(now, out);
+        self.setup_due(now).map(|t| t.saturating_duration_since(now))
     }
 
     fn start_wait(&self) -> Duration {
@@ -332,7 +396,7 @@ impl Protocol for Tnc7multi {
                 self.frame(&frame, now, out);
             }
         }
-        self.update_led(out);
+        self.update_led(now, out);
     }
 
     fn send(&mut self, frames: &[Vec<u8>], now: Instant, out: &mut Output) {
@@ -345,7 +409,7 @@ impl Protocol for Tnc7multi {
         }
         // while the channel is busy, T1 adds repetitions
         self.queue.limit(MAX_QUEUE);
-        self.update_led(out);
+        self.update_led(now, out);
     }
 
     fn set_dama(&mut self, on: bool, _out: &mut Output) {
@@ -362,11 +426,11 @@ impl Protocol for Tnc7multi {
             out.debug(expired_note("TNC7multi", expired));
         }
         self.send_waiting(now, out);
-        self.update_led(out);
+        self.update_led(now, out);
         self.status(out);
 
-        let setup = (!self.set_up).then_some(self.next_setup);
-        let try_again = (!self.queue.is_empty()).then_some(self.next_try);
+        let setup = self.setup_due(now);
+        let try_again = (!self.queue.is_empty()).then_some(self.next_try.max(self.next_command));
         [setup, try_again, self.sending_until]
             .into_iter()
             .flatten()
@@ -401,15 +465,40 @@ mod tests {
         encode(1, 150, frame)
     }
 
-    /// A TNC that has its settings, and what the start has written.
+    /// Lets the timers run from `t` until the settings have gone out: what each step has
+    /// written, and when nothing of them is left.
+    fn settings_out(p: &mut Tnc7multi, mut t: Instant) -> (Vec<Vec<u8>>, Instant) {
+        let mut writes = Vec::new();
+        loop {
+            let mut out = Output::default();
+            p.service(t, &mut out);
+            if !out.write.is_empty() {
+                writes.push(out.write);
+            }
+            if !p.setting_up(t) {
+                return (writes, t);
+            }
+            t += COMMAND_PAUSE;
+        }
+    }
+
+    /// The settings as they are written, and the LEDs after them.
+    fn all_settings(params: &TncParams) -> Vec<Vec<u8>> {
+        let mut all = setup(params, &Modem::default());
+        all.push(command(cmd::LED, &[0]));
+        all
+    }
+
+    /// A TNC that has its settings, and the time then.
     fn running(params: &TncParams) -> (Tnc7multi, Instant) {
         let t = Instant::now();
         let mut p = Tnc7multi::new(params, Modem::default()).with_seed(7);
         let mut out = Output::default();
         p.start(t, &mut out);
-        assert_eq!(out.write, setup(params, &Modem::default()));
         p.input(&report(state::SET_UP), t, &mut out);
         assert!(p.started());
+        let (_, t) = settings_out(&mut p, t);
+        let (_, t) = settings_out(&mut p, t + SETUP_AGAIN);
         out = Output::default();
         assert_eq!(p.service(t, &mut out), None, "nothing to do");
         assert_eq!(out, Output::default());
@@ -424,16 +513,16 @@ mod tests {
         assert_eq!(command(cmd::LED, &[LED_CON]), [0xC0, 0x80, 2, 0x20, 0xA6, 0xC0]);
         let all = setup(&params(), &Modem { mute: 0xC0, ..Modem::default() });
         #[rustfmt::skip]
-        let want = [
-            0xC0, 0x81, 2, 0x96, 0, 0x10, 0xC0,
-            0xC0, 0x81, 2, 0x96, 0, 0x10, 0xC0,
-            0xC0, 0x84, 2, 0xDB, 0xDC, 0x42, 0xC0,
-            0xC0, 0x85, 2, 0, 0x83, 0xC0,
-            0xC0, 0x86, 2, 0x80, 0x25, 0, 0, 0x26, 0xC0,
-            0xC0, 0x87, 2, 0x80, 0x25, 0, 0, 0x27, 0xC0,
-            0xC0, 0x89, 2, 100, 0xEB, 0xC0,
-            0xC0, 0x8A, 2, 0, 0x8C, 0xC0,
-            0xC0, 0xC0,
+        let want: [&[u8]; 9] = [
+            &[0xC0, 0x81, 2, 0x96, 0, 0x10, 0xC0],
+            &[0xC0, 0x81, 2, 0x96, 0, 0x10, 0xC0],
+            &[0xC0, 0x84, 2, 0xDB, 0xDC, 0x42, 0xC0],
+            &[0xC0, 0x85, 2, 0, 0x83, 0xC0],
+            &[0xC0, 0x86, 2, 0x80, 0x25, 0, 0, 0x26, 0xC0],
+            &[0xC0, 0x87, 2, 0x80, 0x25, 0, 0, 0x27, 0xC0],
+            &[0xC0, 0x89, 2, 100, 0xEB, 0xC0],
+            &[0xC0, 0x8A, 2, 0, 0x8C, 0xC0],
+            &[0xC0, 0xC0],
         ];
         assert_eq!(all, want);
     }
@@ -451,23 +540,28 @@ mod tests {
 
     #[test]
     fn the_settings_go_out_until_the_tnc_has_them() {
-        let all = setup(&params(), &Modem::default());
+        let all = all_settings(&params());
         let t = Instant::now();
         let mut p = Tnc7multi::new(&params(), Modem::default());
         let mut out = Output::default();
         p.start(t, &mut out);
-        assert_eq!(out.write, all);
+        // a command at a time, also before the device is open
+        assert_eq!(out.write, all[0]);
         out = Output::default();
-        assert_eq!(p.service(t, &mut out), Some(SETUP_AGAIN));
+        assert_eq!(p.prepare(t, &mut out), Some(COMMAND_PAUSE));
         assert!(out.write.is_empty());
+        out = Output::default();
+        assert_eq!(p.service(t, &mut out), Some(COMMAND_PAUSE));
         let no_answer = Detail::TncNoAnswer { port: "COM5".into() };
         assert_eq!(out.status, Some((DeviceStatus::Init, no_answer)));
-        out = Output::default();
-        p.service(t + SETUP_AGAIN, &mut out);
-        assert_eq!(out.write, all);
+        assert_eq!(settings_out(&mut p, t + COMMAND_PAUSE).0, all[1..]);
+        // it does not answer: again and again
+        for i in 1..5 {
+            assert_eq!(settings_out(&mut p, t + SETUP_AGAIN * i).0, all);
+        }
 
         // it answers: ready
-        let t = t + SETUP_AGAIN;
+        let t = t + SETUP_AGAIN * 5;
         out = Output::default();
         p.input(&report(state::SET_UP), t, &mut out);
         p.service(t, &mut out);
@@ -477,10 +571,40 @@ mod tests {
 
         // switched off and on again: it has lost them
         let t = t + Duration::from_secs(60);
-        out = Output::default();
-        p.input(&report(0), t, &mut out);
-        p.service(t, &mut out);
-        assert_eq!((out.write, out.status), (all, None));
+        p.input(&report(0), t, &mut Output::default());
+        assert_eq!(settings_out(&mut p, t).0, all);
+    }
+
+    /// A TNC still set up from before says so whatever has become of the new settings.
+    #[test]
+    fn a_tnc_set_up_before_gets_the_settings_twice() {
+        let all = all_settings(&params());
+        let t = Instant::now();
+        let mut p = Tnc7multi::new(&params(), Modem::default());
+        let mut out = Output::default();
+        p.start(t, &mut out);
+        p.input(&report(state::SET_UP), t, &mut out);
+        assert_eq!(out.write, all[0], "nothing between the commands");
+        assert_eq!(settings_out(&mut p, t + COMMAND_PAUSE).0, all[1..]);
+        assert_eq!(settings_out(&mut p, t + SETUP_AGAIN).0, all);
+        assert_eq!(p.service(t + SETUP_AGAIN * 2, &mut Output::default()), None);
+    }
+
+    /// Frames wait until the settings are out, without the thread spinning.
+    #[test]
+    fn frames_wait_for_the_settings() {
+        let t = Instant::now();
+        let mut p = Tnc7multi::new(&params(), Modem::default());
+        let mut out = Output::default();
+        p.start(t, &mut out);
+        p.input(&report(state::SET_UP), t, &mut out);
+        let f = frame(0x13, "x");
+        p.send(std::slice::from_ref(&f), t, &mut out);
+        assert_eq!(p.service(t, &mut out), Some(COMMAND_PAUSE));
+        let (writes, _) = settings_out(&mut p, t + COMMAND_PAUSE);
+        let mut last = encode(1, 150, &f);
+        last.extend(command(cmd::LED, &[LED_STA]));
+        assert_eq!(writes.last(), Some(&last));
     }
 
     #[test]
