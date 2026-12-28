@@ -2924,3 +2924,49 @@ fn an_old_frame_starts_t2_again() {
     let out: Vec<_> = out.iter().map(|f| (f.kind(), f.nr())).collect();
     assert_eq!(out, [(FrameKind::RR, Some(4))]);
 }
+
+/// A frame lost in a burst: a station that ends its bursts with a poll (LinBPQ) gets the final
+/// alone, no RR of T2 before it; one that does not is acknowledged as soon as before, and so is
+/// the first again once its polls stay out.
+#[test]
+fn t2_waits_for_the_poll_of_a_station_that_polls() {
+    let params = Params { air: ax25::AirTime::Rate(1200), ..test_params() };
+    let mut s = Sim::new(0, 0, params);
+    input_ctl(&mut s, 0x3F, true);
+    s.b.engine.take_outbox();
+    // a frame every 1.5 s; returns what B sends until the next one
+    let frame = |s: &mut Sim, ns: u8, poll: bool| {
+        let ctl = (ns % 8) << 1 | if poll { 0x10 } else { 0 };
+        let info = [b'a' + ns; 200].to_vec();
+        s.b.engine.input(&Frame { pid: PID_TEXT, info, ..frame_a_to_b(ctl, true) }.encode());
+        s.b.engine.set_host_room(s.b.handle, 1000);
+        sent_in(s, 1500)
+    };
+    fn sent_in(s: &mut Sim, ms: u32) -> Vec<(FrameKind, Option<u8>, bool)> {
+        let mut out = Vec::new();
+        for _ in 0..ms / 100 {
+            s.b.engine.process();
+            s.b.engine.advance(100);
+            out.extend(s.b.engine.take_outbox());
+        }
+        out.iter().map(|f| Frame::decode(f).unwrap()).map(|f| (f.kind(), f.nr(), f.pf)).collect()
+    }
+    // no polls so far: I1 is lost, T2 expires in the gap
+    assert!(frame(&mut s, 0, false).is_empty());
+    assert_eq!(sent_in(&mut s, 1500), [(FrameKind::RR, Some(1), false)]);
+    // two bursts with poll at the end
+    assert_eq!(frame(&mut s, 1, true), [(FrameKind::RR, Some(2), true)]);
+    assert!(frame(&mut s, 2, false).is_empty());
+    assert_eq!(frame(&mut s, 3, true), [(FrameKind::RR, Some(4), true)]);
+    // I5 is lost: only the final goes out
+    assert!(frame(&mut s, 4, false).is_empty());
+    assert!(sent_in(&mut s, 1500).is_empty(), "nothing in the gap");
+    assert_eq!(frame(&mut s, 6, true), [(FrameKind::REJ, Some(5), true)]);
+    // the frame with the poll is lost each time: T2 acknowledges, later at first
+    for (ns, late) in [(5, true), (7, true), (8, false)] {
+        assert!(frame(&mut s, ns, false).is_empty());
+        let out = sent_in(&mut s, 1500);
+        assert_eq!(out.is_empty(), late, "{ns}: {out:?}");
+        assert_eq!(out.len() + sent_in(&mut s, 2000).len(), 1, "{ns}");
+    }
+}

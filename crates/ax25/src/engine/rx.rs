@@ -93,6 +93,9 @@ impl Core {
                 }
                 if st >= State::InfoTransfer {
                     self.measure_air(l);
+                    if self.rx.pf {
+                        l.polls = (l.polls + 1).min(POLLS_MAX);
+                    }
                     l.poll.data();
                 }
                 // The host takes nothing and the other station ignores our RNR: nothing more

@@ -161,6 +161,9 @@ pub(super) struct Link {
     /// Length of the last two I frames received.
     pub(super) rx_bytes: usize,
     pub(super) prev_bytes: usize,
+    /// Whether the other station ends its bursts with a poll: grows with every I frame with
+    /// poll, shrinks when T2 expires.
+    pub(super) polls: u8,
     /// DAMA slave: the other station is a DAMA master (its frames carry the DAMA bit).
     pub(super) dama: bool,
     /// DAMA slave: ms until the link works without DAMA again unless the master is heard.
@@ -237,6 +240,7 @@ impl Link {
             burst: None,
             rx_bytes: 0,
             prev_bytes: 0,
+            polls: 0,
             dama: false,
             dama_t: Timer::STOPPED,
             pending_ctl: None,

@@ -600,6 +600,7 @@ impl Engine {
             }
 
             if l.rs_type.is_some() && l.t2.run(dt) {
+                l.polls = l.polls.saturating_sub(1);
                 c.flush_t2(l);
             }
 

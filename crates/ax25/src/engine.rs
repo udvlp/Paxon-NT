@@ -213,6 +213,13 @@ const T2_AUTO_MAX: u32 = 5000;
 /// T2 of a channel of unknown speed until it has been measured: a frame of 256 bytes at
 /// 1200 bit/s.
 const T2_LEARN_START: u32 = 2200;
+/// T2 from the air time is so many times as long for a station that ends its bursts with a
+/// poll: a frame lost in the burst does not let it expire.
+const T2_POLLS: u32 = 2;
+/// Polls with I frames at the end of a burst from which on a station counts as such a one, and
+/// how many are counted at most ([`Link::polls`]).
+const POLLS_ENOUGH: u8 = 2;
+const POLLS_MAX: u8 = 3;
 /// µs per byte of a radio channel whose speed has not been measured yet: 1200 bit/s.
 const US_UNKNOWN: u64 = 6667;
 /// What has been handed to the device adds at most this much to T1 (ms).
@@ -359,7 +366,10 @@ enum Held {
 ///   frame of a burst (as long as the longer of the last two, 1.25 x + 50 ms, at most 5 s),
 ///   so that the acknowledgement does not follow every frame (FlexNet: one frame time at the
 ///   channel's baud rate). An unknown speed is measured from I frames of a burst with nothing
-///   sent in between; until then T2 is 2.2 s.
+///   sent in between; until then T2 is 2.2 s. It is twice as long for a station that ends its
+///   bursts with a poll (LinBPQ), whose final acknowledges them: the RR of a T2 that expires
+///   where a frame of the burst is lost goes out together with the final, and LinBPQ then sends
+///   the next burst twice.
 /// * On a radio channel T1 and the round trip measurement start once what has been handed to
 ///   the device can have gone out, estimated from the air time of its bytes (TheFirmware
 ///   starts T1 when layer 1 has sent the frame, FlexNet stops T1 while its transmitter is
@@ -740,7 +750,12 @@ impl Core {
     fn set_t2(&self, l: &mut Link, rs_type: Supervisory) {
         l.rs_type = Some(rs_type);
         // a DAMA slave acknowledges only in the answer to the master's poll
-        l.t2 = if l.dama { Timer::STOPPED } else { Timer::ms(self.params.t2.max(self.auto_t2(l))) };
+        let times = if l.polls >= POLLS_ENOUGH { T2_POLLS } else { 1 };
+        l.t2 = if l.dama {
+            Timer::STOPPED
+        } else {
+            Timer::ms(self.params.t2.max(self.auto_t2(l) * times))
+        };
     }
 
     /// µs a byte takes on the air: None without a radio channel, or (`Learn`) while too few
