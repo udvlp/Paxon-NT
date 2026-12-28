@@ -63,9 +63,11 @@ conoce; una ventana más antigua no los muestra.
 
 ## Actualizar el otro lado {#update}
 
-Si el core es más antiguo, la lista de ordenadores contiene la entrada «Actualizar …». El ordenador de radio descarga de GitHub la misma
-versión que funciona en el portátil, comprueba la suma, la instala y se reinicia. Durante unos minutos no está accesible; las conexiones de
-radio se cortan.
+Si el core es más antiguo, en la barra de menús aparece, a la izquierda del ordenador, un botón resaltado con la versión del portátil. Un
+clic en él actualiza el otro lado. «Actualizar …» en la lista de ordenadores hace lo mismo.
+
+El ordenador de radio descarga de GitHub la misma versión que funciona en el portátil, comprueba la suma, la instala y se reinicia. Durante
+unos minutos no está accesible; después reanuda las conexiones de radio.
 
 | Instalación en el ordenador de radio | Actualización desde el portátil |
 |---|---|

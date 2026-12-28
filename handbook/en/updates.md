@@ -6,8 +6,10 @@ If you agreed at the first start, Paxon checks at every start and hourly after t
 **Regularly look for a new version of Paxon** and is under **Tools › Settings › Advanced**.
 
 The request goes to `api.github.com`. GitHub learns the IP address, the time and the program version (`User-Agent: Paxon-NT/…`), nothing
-else. Nothing is downloaded before you agree. Paxon offers each version only once by itself; after **No** it is still available under
-**Info › Check for updates**.
+else.
+
+A new version appears as a highlighted button with its number in the menu bar, to the left of the computer. A click on it downloads and
+installs it and restarts Paxon. It then resumes existing connections. With ZIP and `tar.gz` the click opens the download page.
 
 ## Manual check {#now}
 

@@ -62,8 +62,11 @@ finestra meno recente non li mostra.
 
 ## Aggiornare l’altro lato {#update}
 
-Se il core è meno recente, l’elenco dei computer contiene la voce «Aggiorna …». Il computer radio scarica da GitHub la stessa versione che gira
-sul portatile, ne verifica il checksum, la installa e si riavvia. Per alcuni minuti non è raggiungibile; le connessioni radio vengono chiuse.
+Se il core è meno recente, nella barra dei menu, a sinistra del computer, appare un pulsante evidenziato con la versione del portatile. Un
+clic su di esso aggiorna l’altro lato. «Aggiorna …» nell’elenco dei computer fa lo stesso.
+
+Il computer radio scarica da GitHub la stessa versione che gira sul portatile, ne verifica il checksum, la installa e si riavvia. Per alcuni
+minuti non è raggiungibile; poi riprende le connessioni radio.
 
 | Installazione sul computer radio | Aggiornamento dal portatile |
 |---|---|

@@ -1,5 +1,5 @@
-//! A new version of the Linux packages, installed by the window (`crate::packages`), with
-//! scripts in place of `pkexec` and the core program.
+//! A new version: its button in the menu bar, and the Linux packages, installed by the window
+//! (`crate::packages`), with scripts in place of `pkexec` and the core program.
 
 use super::*;
 use crate::packages::Packages;
@@ -10,17 +10,69 @@ fn message(r: &mut Rig) -> String {
     r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string()
 }
 
-/// The window is offered 99.0.1, which `packages` would install (none: installed another way).
-fn offer(r: &mut Rig, packages: Option<Packages>) {
-    r.app.ui.updates.packages = Box::new(move || packages.clone());
-    r.app.ui.updates.found = Some("99.0.1".into());
+/// The hourly check, or the menu's (`manual`), finds the release `tag`.
+fn checked(r: &mut Rig, manual: bool, tag: &str) {
+    r.app.ui.updates.checked(manual, tag);
     let main = r.main;
     r.event(main, AppEvent::Wake);
+}
+
+/// The version on the button in the menu bar, if that shows.
+fn button(r: &mut Rig) -> Option<String> {
+    let main = r.main;
+    let item = r.root(main).find_item(main_win::UPDATE_BUTTON).unwrap();
+    item.visible.then(|| item.caption.clone())
+}
+
+/// The menu's check offers 99.0.1, which `packages` would install (none: installed another way).
+fn offer(r: &mut Rig, packages: Option<Packages>) {
+    r.app.ui.updates.packages = Box::new(move || packages.clone());
+    checked(r, true, "v99.0.1");
+}
+
+/// The hourly check finds 99.0.1 and its button is clicked.
+fn click(r: &mut Rig, packages: Option<Packages>) {
+    r.app.ui.updates.packages = Box::new(move || packages.clone());
+    checked(r, false, "v99.0.1");
+    assert!(r.h.find(msg_box::FORM).is_none(), "asked without a click");
+    let main = r.main;
+    r.click(main, main_win::UPDATE_BUTTON);
 }
 
 fn answer(r: &mut Rig, result: DialogResult) {
     let msg = r.form(msg_box::FORM);
     r.close(msg, result);
+}
+
+/// The hourly check asks nothing: the version shows left of the core switcher until there is a
+/// newer one or none; a click opens its page where the window cannot install. The menu's check
+/// asks at once.
+#[test]
+fn a_new_version_is_a_button_in_the_menu_bar() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let bar = r.root(main).bar(main_win::MENU_BAR).unwrap();
+    let at = |name: &str| bar.items.iter().position(|i| i.name == name).unwrap();
+    assert_eq!(at(main_win::UPDATE_BUTTON) + 1, at(main_win::CORE_MENU));
+    assert_eq!(button(&mut r), None);
+    click(&mut r, None);
+    assert!(r.h.find(msg_box::FORM).is_none());
+    assert_eq!(r.calls.borrow().urls, [update::release_url("99.0.1")]);
+    assert_eq!(button(&mut r).as_deref(), Some("99.0.1"));
+    if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
+        r.root(main).render(&fonts).save_png(Path::new(&dir).join("update.png")).unwrap();
+    }
+    checked(&mut r, false, "v99.0.2");
+    assert_eq!(button(&mut r).as_deref(), Some("99.0.2"));
+    assert!(r.h.find(msg_box::FORM).is_none());
+    // the release withdrawn
+    checked(&mut r, false, "v4.0.1");
+    assert_eq!(button(&mut r), None);
+    checked(&mut r, true, "v99.0.2");
+    assert!(message(&mut r).contains("99.0.2"));
+    answer(&mut r, DialogResult::No);
+    assert_eq!(button(&mut r).as_deref(), Some("99.0.2"));
 }
 
 /// Where the window cannot install, the release page is offered.
@@ -45,8 +97,6 @@ fn the_packages_are_offered_and_declined() {
     offer(&mut r, Some(Packages { pkexec: none.clone(), core: none.clone(), window: none }));
     let text = message(&mut r);
     assert!(text.contains("99.0.1") && text.contains("nach dem Passwort"), "{text}");
-    // the packages restart the core of the system service at once
-    assert!(text.contains("Bestehende Verbindungen"), "{text}");
     answer(&mut r, DialogResult::No);
     assert!(r.h.find(msg_box::FORM).is_none() && r.calls.borrow().urls.is_empty());
     assert!(r.h.find(crate::forms::station_progress::id::FORM).is_none());
@@ -115,6 +165,25 @@ mod installed {
         assert!(r.h.find(main_win::FORM).is_none());
     }
 
+    /// The button installs and starts again without a question, also with a connection: the
+    /// core keeps it.
+    #[test]
+    fn the_button_installs_at_once() {
+        let fonts = crate::resources::fonts();
+        let dir = tempfile::tempdir().unwrap();
+        let mut r = Rig::new(&fonts);
+        r.connect(1, "TEST2");
+        click(&mut r, Some(scripts(dir.path(), "printf %s \"$4\" > version")));
+        let (main, begun) = (r.main, Instant::now());
+        while !r.app.ui.updates.packages_installed {
+            assert!(begun.elapsed() < Duration::from_secs(20), "not installed");
+            assert!(r.h.find(msg_box::FORM).is_none(), "asked");
+            std::thread::sleep(Duration::from_millis(20));
+            r.event(main, AppEvent::Wake);
+        }
+        assert!(r.h.find(main_win::FORM).is_none());
+    }
+
     /// A release published while the question was open is installed at once.
     #[test]
     fn a_release_published_meanwhile_is_installed() {
@@ -124,7 +193,7 @@ mod installed {
         r.app.ui.updates.latest = std::sync::Arc::new(|| Ok("v99.0.2".into()));
         offer(&mut r, Some(scripts(dir.path(), "printf %s \"$4\" > version")));
         // the hourly check has found it as well
-        r.app.ui.updates.found = Some("99.0.2".into());
+        r.app.ui.updates.checked(false, "v99.0.2");
         answer(&mut r, DialogResult::Yes);
         let (main, begun) = (r.main, Instant::now());
         while r.h.find(msg_box::FORM).is_none() {

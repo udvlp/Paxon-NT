@@ -177,6 +177,10 @@ pub mod id {
     pub const PORTS_ITEM: &str = "ports_item";
     /// Left of the core switcher while beacons repeat: a click opens Connection › Beacon.
     pub const BEACON_MARK: &str = "beacon_mark";
+    /// Left of the core switcher once a new version was found, or while the core on another
+    /// computer is older than the window: the number of the version, drawn as the
+    /// channel chosen (checked); a click installs it (`updates.rs`).
+    pub const UPDATE_BUTTON: &str = "update_button";
     pub const CHANNEL_IMAGES: &str = "channel_images";
     pub const TOOLBAR_IMAGES: &str = "toolbar_images";
     pub const GUTTER_IMAGES: &str = "gutter_images";
@@ -836,16 +840,23 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                             ]),
                             ..item(id::INFO_MENU, tr(t::INFO_MENU))
                         },
-                        // not in Paxon 3: a beacon that repeats, the core switcher and the
-                        // radio ports at the right end, shown once there are a beacon, a core
-                        // and ports (`menu_marks.rs`); the switcher's list filled by the
-                        // program (`core_switcher.rs`)
+                        // not in Paxon 3: a beacon that repeats, a new version, the core
+                        // switcher and the radio ports at the right end, shown once there are a
+                        // beacon, a version, a core and ports (`menu_marks.rs`); the switcher's
+                        // list filled by the program (`core_switcher.rs`)
                         MenuItem {
                             visible: false,
                             right: true,
                             action: Some(id::BEACON.into()),
                             mark: Some(StatusMark { symbol: Symbol::Beacon, ..Default::default() }),
                             ..item(id::BEACON_MARK, String::new())
+                        },
+                        MenuItem {
+                            visible: false,
+                            right: true,
+                            checked: true,
+                            mark: Some(StatusMark { symbol: Symbol::Update, ..Default::default() }),
+                            ..item(id::UPDATE_BUTTON, String::new())
                         },
                         MenuItem {
                             visible: false,

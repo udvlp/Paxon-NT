@@ -1,7 +1,8 @@
 //! The core on another computer brought to this program's version (not in Paxon 3): a core
-//! older than the window is offered an update once per version when the window is connected
-//! to it, and in the core switcher, Update (one that speaks another protocol version is asked
-//! about at the start, `window.rs`). Yes sends the update request
+//! older than the window shows as a button with the window's version left of the core switcher
+//! (`main_win::UPDATE_BUTTON`, `updates.rs`), and the core switcher has Update (one that speaks
+//! another protocol version is asked about at the start, `window.rs`). A click on the button, or
+//! Yes to the question of Update, sends the update request
 //! (`CoreChoice::request_update`, `paxon_system::upgrade`) in another thread; the answer is told
 //! ([`answer_text`]).
 
@@ -27,10 +28,6 @@ struct Answered {
 pub(super) struct CoreUpdates {
     tx: Sender<Answered>,
     rx: Receiver<Answered>,
-    /// The core's version to offer an update for once no other message is open.
-    offer: Option<String>,
-    /// The core versions offered while connected (each once).
-    offered: Vec<String>,
     /// A request is under way.
     asking: bool,
     /// The core on another computer as the core switcher named it at the start: the
@@ -42,14 +39,7 @@ pub(super) struct CoreUpdates {
 impl Default for CoreUpdates {
     fn default() -> CoreUpdates {
         let (tx, rx) = mpsc::channel();
-        CoreUpdates { tx, rx, offer: None, offered: Vec::new(), asking: false, choice: None }
-    }
-}
-
-impl CoreUpdates {
-    /// An offer waits for the open message boxes to close.
-    pub(super) fn waiting(&self) -> bool {
-        self.offer.is_some()
+        CoreUpdates { tx, rx, asking: false, choice: None }
     }
 }
 
@@ -97,38 +87,19 @@ fn named(version: &str) -> String {
 impl App {
     /// The short name of the core on another computer an update is for: the one chosen at the
     /// start, else the one the window works with.
-    fn update_target(&self) -> String {
+    pub(super) fn update_target(&self) -> String {
         let chosen = self.ui.core_updates.choice.as_ref().map(|c| self.favorites().label_of(c));
         chosen.or_else(|| self.remote_core_name()).unwrap_or_default()
     }
 
-    /// Offers to update the core on another computer the window is connected to, of version
-    /// `core` (empty: not told), once no other message is open (once per version).
-    pub(super) fn offer_core_update(&mut self, core: String) {
-        let u = &mut self.ui.core_updates;
-        if u.offered.contains(&core) {
-            return;
-        }
-        u.offered.push(core.clone());
-        u.offer = Some(core);
-        (self.wake)();
+    /// The version of the core on another computer the window is connected to, if that is
+    /// older than the window.
+    pub(super) fn older_core(&self) -> Option<String> {
+        let link = self.link.as_ref().filter(|l| !l.local && l.connected)?;
+        older(&link.program).then(|| link.program.clone())
     }
 
-    /// The link to a core on another computer: an older one is offered an update (once per
-    /// version) and the core switcher, Update is enabled for it.
-    pub(super) fn core_update_link(&mut self) -> bool {
-        let older_core = self
-            .link
-            .as_ref()
-            .filter(|l| !l.local && l.connected && !l.program.is_empty() && older(&l.program))
-            .map(|l| l.program.clone());
-        if let Some(core) = &older_core {
-            self.offer_core_update(core.clone());
-        }
-        older_core.is_some()
-    }
-
-    /// The core switcher, Update: asks again, whatever was answered before.
+    /// The core switcher, Update: asks whether to.
     pub(super) fn ask_core_update(&mut self, forms: &Forms, cx: &mut Context) {
         let Some(core) = self.link.as_ref().filter(|l| !l.local).map(|l| l.program.clone()) else {
             return;
@@ -145,16 +116,6 @@ impl App {
         }
     }
 
-    /// After the messages of the Wake: the offer waiting, once no other message is open.
-    pub(super) fn core_updates_ask(&mut self, forms: &Forms, cx: &mut Context) {
-        if self.questions_open() || self.ui.core_updates.asking {
-            return;
-        }
-        if let Some(core) = self.ui.core_updates.offer.take() {
-            self.ask_core(forms, cx, core);
-        }
-    }
-
     fn ask_core(&mut self, forms: &Forms, cx: &mut Context, core: String) {
         let mine = update::current_version();
         let name = self.update_target();
@@ -168,7 +129,7 @@ impl App {
     }
 
     /// Sends the update request to the core chosen in the core switcher at the start.
-    fn request_core_update(&mut self) {
+    pub(super) fn request_core_update(&mut self) {
         let u = &mut self.ui.core_updates;
         if u.asking {
             return;

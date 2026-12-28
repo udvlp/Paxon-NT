@@ -1,7 +1,7 @@
 //! A status mark on a bar's item instead of an image (`MenuItem::mark`): a symbol with a
 //! coloured dot for its state, the item's caption right of it and, for an item that opens a
 //! list, a triangle pointing down. The main window's menu bar shows the core switcher and the
-//! radio ports so.
+//! radio ports so, and a new version.
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;
@@ -26,6 +26,8 @@ pub enum Symbol {
     Antenna,
     /// Rings around a point: a beacon.
     Beacon,
+    /// Two arrows in a circle: a new version.
+    Update,
 }
 
 /// The state a mark shows by a coloured dot.
@@ -159,8 +161,39 @@ fn draw_symbol(bmp: &mut Bitmap, x: f32, y: f32, symbol: Symbol, c: Rgb) {
                 bmp.fill_path(&point, c);
             }
         }
+        Symbol::Update => {
+            // two arcs of a circle, each from its tail clockwise to its arrowhead
+            let (cx, cy, r) = (x + 7.5, y + 7.5, 5.5f32);
+            let at = |deg: f32, r: f32| {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                (cx + r * cos, cy + r * sin)
+            };
+            for start in [190.0f32, 10.0] {
+                let (sx, sy) = at(start, r);
+                pb.move_to(sx, sy);
+                // (a curve for each third)
+                const STEP: f32 = 40.0;
+                for k in 0..3 {
+                    let a = start + STEP * k as f32;
+                    let ctl = at(a + STEP / 2.0, r / (STEP / 2.0).to_radians().cos());
+                    let end = at(a + STEP, r);
+                    pb.quad_to(ctl.0, ctl.1, end.0, end.1);
+                }
+                let mut head = tiny_skia::PathBuilder::new();
+                let end = start + 3.0 * STEP;
+                let (inner, outer, tip) = (at(end, r - 3.0), at(end, r + 3.0), at(end + 38.0, r));
+                head.move_to(inner.0, inner.1);
+                head.line_to(outer.0, outer.1);
+                head.line_to(tip.0, tip.1);
+                head.close();
+                if let Some(p) = head.finish() {
+                    bmp.fill_path(&p, c);
+                }
+            }
+        }
     }
-    stroke(bmp, pb.finish(), 1.0, c);
+    let width = if symbol == Symbol::Update { 1.5 } else { 1.0 };
+    stroke(bmp, pb.finish(), width, c);
 }
 
 /// The triangle of a drop-down ([`TRIANGLE_W`] wide, pointing down), its left edge at `x`,

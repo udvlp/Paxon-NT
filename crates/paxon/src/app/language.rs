@@ -171,6 +171,7 @@ impl App {
                 self.status_update(root);
             }
         }
+        self.show_update(cx);
         self.update_all_send_dialogs(cx);
         self.inspectors_show(cx);
         self.device_page_states(cx);

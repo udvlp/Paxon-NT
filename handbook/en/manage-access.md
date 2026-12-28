@@ -60,8 +60,11 @@ not show them.
 
 ## Updating the other side {#update}
 
-With an older core the list of computers contains the entry »Update …«. The radio computer downloads the version running on the laptop from
-GitHub, verifies the checksum, installs it and restarts. It cannot be reached for a few minutes; radio connections are disconnected.
+With an older core, a highlighted button with the version of the laptop appears in the menu bar, to the left of the computer. A click on it
+updates the other side. »Update …« in the list of computers does the same.
+
+The radio computer downloads the version running on the laptop from GitHub, verifies the checksum, installs it and restarts. It cannot be
+reached for a few minutes; it then resumes radio connections.
 
 | Installation on the radio computer | Update from the laptop |
 |---|---|

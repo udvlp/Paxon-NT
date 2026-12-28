@@ -6,8 +6,10 @@ Si lo has aceptado en el primer inicio, Paxon consulta en cada inicio y después
 **Comprobar regularmente si hay una nueva versión de Paxon** y está en **Herramientas › Configuración › Avanzado**.
 
 La consulta va a `api.github.com`. GitHub conoce así la dirección IP, el momento y la versión del programa (`User-Agent: Paxon-NT/…`),
-nada más. Solo se descarga algo si lo apruebas. Paxon ofrece cada versión por iniciativa propia una sola vez; después de **No** sigue
-disponible en **Info › Buscar actualizaciones**.
+nada más.
+
+Una nueva versión aparece como botón resaltado con su número en la barra de menús, a la izquierda del ordenador. Un clic en él la descarga,
+la instala y reinicia Paxon. Después reanuda las conexiones existentes. Con ZIP y `tar.gz`, el clic abre la página de descarga.
 
 ## Búsqueda manual {#now}
 

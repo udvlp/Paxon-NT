@@ -46,12 +46,8 @@ pub const CLIENT_SETTINGS: [(&str, Option<&str>); 7] = [
     ("notifications", None),
 ];
 /// The window's values among the run state.
-pub const CLIENT_STATE: [(&str, Option<&str>); 4] = [
-    ("windows", None),
-    ("history", None),
-    ("state", Some("dirty")),
-    ("state", Some("update_offered")),
-];
+pub const CLIENT_STATE: [(&str, Option<&str>); 3] =
+    [("windows", None), ("history", None), ("state", Some("dirty"))];
 
 /// The sections of the run state, besides the `saved_connections` of every device.
 pub const STATE_SECTIONS: [&str; 3] = ["windows", "history", "state"];
@@ -273,18 +269,16 @@ struct StateCore<'a> {
 
 /// The window's part of [`State`].
 #[derive(Serialize)]
-struct StateClient<'a> {
+struct StateClient {
     dirty: bool,
-    #[serde(skip_serializing_if = "str::is_empty")]
-    update_offered: &'a str,
 }
 
 /// The two parts of `s`: every value in one of them.
-fn state_parts(s: &State) -> (StateCore<'_>, StateClient<'_>) {
-    let State { dirty, force_database_check, last_version, update_offered } = s;
+fn state_parts(s: &State) -> (StateCore<'_>, StateClient) {
+    let State { dirty, force_database_check, last_version } = s;
     (
         StateCore { force_database_check: *force_database_check, last_version },
-        StateClient { dirty: *dirty, update_offered },
+        StateClient { dirty: *dirty },
     )
 }
 
@@ -304,7 +298,7 @@ struct ClientStateFile<'a> {
     version: u32,
     windows: &'a Windows,
     history: &'a History,
-    state: StateClient<'a>,
+    state: StateClient,
 }
 
 /// Settings and run state in one file, in the order of the files before the state file.
@@ -717,7 +711,6 @@ mod tests {
         let mut c = Config::from_toml(FORMAT_1_WITH_STATE).unwrap();
         c.devices.push(Device::new(DeviceKind::Flexnet(Default::default())));
         c.general.update_check = Some(true);
-        c.run.state.update_offered = "4.0.5000".into();
         c.set_experiment(Experiment::LendPorts, true);
         let whole: Table = toml::from_str(&c.to_toml().unwrap()).unwrap();
         let table = |t: String| toml::from_str::<Table>(&t).unwrap();

@@ -28,7 +28,7 @@ es/lan 142bb245221621ad
 es/look-sound 0433e515f8faf5f6
 es/mailbox f4047926b8b8c399
 es/main-window 4336ae29e34588da
-es/manage-access cc4837222f0492a9
+es/manage-access e2cb0ce142b642a8
 es/monitor 18105ec08baa1e6a
 es/other-programs c025e5910fa25f3c
 es/own-relay 9121af15c8617a8d
@@ -59,7 +59,7 @@ es/srp 2f5a833ee03f0767
 es/stations b36b0bd09b6df124
 es/texts 406a9920a1c30823
 es/tnc7multi b04717c768ce01a8
-es/updates 230ec543d290433a
+es/updates 549138278f1d1684
 es/what-you-need f7f7a6390bb09807
 es/without-window 29109e6ec0074fea
 es/working-remotely 40e0a530bc8e2e0e
@@ -93,7 +93,7 @@ fr/lan 142bb245221621ad
 fr/look-sound 0433e515f8faf5f6
 fr/mailbox f4047926b8b8c399
 fr/main-window 4336ae29e34588da
-fr/manage-access cc4837222f0492a9
+fr/manage-access e2cb0ce142b642a8
 fr/monitor 18105ec08baa1e6a
 fr/other-programs c025e5910fa25f3c
 fr/own-relay 9121af15c8617a8d
@@ -124,7 +124,7 @@ fr/srp 2f5a833ee03f0767
 fr/stations b36b0bd09b6df124
 fr/texts 406a9920a1c30823
 fr/tnc7multi b04717c768ce01a8
-fr/updates 230ec543d290433a
+fr/updates 549138278f1d1684
 fr/what-you-need f7f7a6390bb09807
 fr/without-window 29109e6ec0074fea
 fr/working-remotely 40e0a530bc8e2e0e
@@ -158,7 +158,7 @@ it/lan 142bb245221621ad
 it/look-sound 0433e515f8faf5f6
 it/mailbox f4047926b8b8c399
 it/main-window 4336ae29e34588da
-it/manage-access cc4837222f0492a9
+it/manage-access e2cb0ce142b642a8
 it/monitor 18105ec08baa1e6a
 it/other-programs c025e5910fa25f3c
 it/own-relay 9121af15c8617a8d
@@ -189,7 +189,7 @@ it/srp 2f5a833ee03f0767
 it/stations b36b0bd09b6df124
 it/texts 406a9920a1c30823
 it/tnc7multi b04717c768ce01a8
-it/updates 230ec543d290433a
+it/updates 549138278f1d1684
 it/what-you-need f7f7a6390bb09807
 it/without-window 29109e6ec0074fea
 it/working-remotely 40e0a530bc8e2e0e
@@ -223,7 +223,7 @@ nl/lan 142bb245221621ad
 nl/look-sound 0433e515f8faf5f6
 nl/mailbox f4047926b8b8c399
 nl/main-window 4336ae29e34588da
-nl/manage-access cc4837222f0492a9
+nl/manage-access e2cb0ce142b642a8
 nl/monitor 18105ec08baa1e6a
 nl/other-programs c025e5910fa25f3c
 nl/own-relay 9121af15c8617a8d
@@ -254,7 +254,7 @@ nl/srp 2f5a833ee03f0767
 nl/stations b36b0bd09b6df124
 nl/texts 406a9920a1c30823
 nl/tnc7multi b04717c768ce01a8
-nl/updates 230ec543d290433a
+nl/updates 549138278f1d1684
 nl/what-you-need f7f7a6390bb09807
 nl/without-window 29109e6ec0074fea
 nl/working-remotely 40e0a530bc8e2e0e
@@ -288,7 +288,7 @@ pt/lan 142bb245221621ad
 pt/look-sound 0433e515f8faf5f6
 pt/mailbox f4047926b8b8c399
 pt/main-window 4336ae29e34588da
-pt/manage-access cc4837222f0492a9
+pt/manage-access e2cb0ce142b642a8
 pt/monitor 18105ec08baa1e6a
 pt/other-programs c025e5910fa25f3c
 pt/own-relay 9121af15c8617a8d
@@ -319,7 +319,7 @@ pt/srp 2f5a833ee03f0767
 pt/stations b36b0bd09b6df124
 pt/texts 406a9920a1c30823
 pt/tnc7multi b04717c768ce01a8
-pt/updates 230ec543d290433a
+pt/updates 549138278f1d1684
 pt/what-you-need f7f7a6390bb09807
 pt/without-window 29109e6ec0074fea
 pt/working-remotely 40e0a530bc8e2e0e

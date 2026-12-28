@@ -1,4 +1,5 @@
-//! The marks at the right end of the main window's menu bar: the radio ports (all ready or
+//! The marks at the right end of the main window's menu bar: a new version of Paxon or for
+//! the core (its number; a click installs it), the radio ports (all ready or
 //! not; a click opens the settings on the devices' page) and the core switcher (the core on this computer
 //! or another with its name, connected, connecting again or being switched; its list in
 //! `core_switcher.rs`).
@@ -106,6 +107,14 @@ pub(super) fn show_beacon(root: &mut Control, running: Option<(String, bool)>) {
         if let Some(m) = &mut item.mark {
             m.tone = if good { Tone::Good } else { Tone::Bad };
         }
+    });
+}
+
+/// The version a click installs and what it does; None: none.
+pub(super) fn show_update(root: &mut Control, update: Option<(String, String)>) {
+    with_item(root, main_win::UPDATE_BUTTON, |item| {
+        item.visible = update.is_some();
+        (item.caption, item.hint) = update.unwrap_or_default();
     });
 }
 

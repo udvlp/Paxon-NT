@@ -6,8 +6,11 @@ Nach Zustimmung beim ersten Start fragt Paxon bei jedem Start und danach stündl
 **Regelmäßig nachsehen, ob es eine neue Version von Paxon gibt** und steht unter **Extras › Einstellungen › Erweitert**.
 
 Die Anfrage geht an `api.github.com`. GitHub erfährt dabei IP-Adresse, Zeitpunkt und Programmversion (`User-Agent: Paxon-NT/…`), sonst
-nichts. Heruntergeladen wird erst nach deiner Zustimmung. Jede Version bietet Paxon nur einmal von sich aus an; nach **Nein** steht sie
-weiter unter **Info › Nach Updates suchen** bereit.
+nichts.
+
+Eine neue Version erscheint als hervorgehobene Schaltfläche mit ihrer Nummer in der Menüzeile, links neben dem Rechner. Ein Klick darauf
+lädt sie herunter, installiert sie und startet Paxon neu. Bestehende Verbindungen nimmt es danach wieder auf. Bei ZIP und `tar.gz` öffnet
+der Klick die Download-Seite.
 
 ## Suche von Hand {#now}
 

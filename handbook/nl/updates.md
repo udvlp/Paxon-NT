@@ -6,8 +6,10 @@ Na toestemming bij de eerste start vraagt Paxon bij elke start en daarna elk uur
 nieuwe versie van Paxon is** en staat onder **Extra › Instellingen › Geavanceerd**.
 
 De aanvraag gaat naar `api.github.com`. GitHub komt daarbij IP-adres, tijdstip en programmaversie (`User-Agent: Paxon-NT/…`) te weten,
-verder niets. Er wordt pas gedownload na je toestemming. Elke versie biedt Paxon maar één keer uit zichzelf aan; na **Nee** blijft ze
-beschikbaar onder **Info › Zoeken naar updates**.
+verder niets.
+
+Een nieuwe versie verschijnt als gemarkeerde knop met haar nummer in de menubalk, links van de computer. Een klik erop downloadt en
+installeert die en start Paxon opnieuw. Bestaande verbindingen zet het daarna voort. Bij ZIP en `tar.gz` opent de klik de downloadpagina.
 
 ## Zelf zoeken {#now}
 

@@ -6,8 +6,11 @@ Si vous avez donné votre accord au premier démarrage, Paxon interroge GitHub �
 s’appelle **Chercher régulièrement une nouvelle version** et se trouve sous **Outils › Paramètres › Avancé**.
 
 La demande va à `api.github.com`. GitHub apprend ainsi l’adresse IP, l’heure et la version du programme (`User-Agent: Paxon-NT/…`), rien
-d’autre. Rien n’est téléchargé sans votre accord. Paxon ne propose chaque version qu’une fois de lui-même ; après **Non**, elle reste
-disponible sous **Info › Rechercher des mises à jour**.
+d’autre.
+
+Une nouvelle version apparaît sous forme de bouton en surbrillance portant son numéro dans la barre de menus, à gauche de l’ordinateur. Un
+clic dessus la télécharge, l’installe et redémarre Paxon. Il reprend ensuite les connexions ouvertes. Avec ZIP et `tar.gz`, le clic ouvre la
+page de téléchargement.
 
 ## Recherche manuelle {#now}
 

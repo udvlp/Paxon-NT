@@ -6,8 +6,10 @@ Após consentimento no primeiro arranque, o Paxon pergunta em cada arranque e de
 **Verificar regularmente se há uma nova versão do Paxon** e está em **Ferramentas › Definições › Avançado**.
 
 O pedido vai para `api.github.com`. O GitHub fica a saber o endereço IP, a hora e a versão do programa (`User-Agent: Paxon-NT/…`), mais
-nada. Só depois do seu consentimento é que se transfere alguma coisa. O Paxon propõe cada versão por si só uma vez; depois de **Não**,
-continua disponível em **Info › Procurar atualizações**.
+nada.
+
+Uma nova versão aparece como botão realçado com o seu número na barra de menus, à esquerda do computador. Um clique nele transfere-a,
+instala-a e reinicia o Paxon. Depois retoma as ligações existentes. Com ZIP e `tar.gz`, o clique abre a página de transferência.
 
 ## Procura manual {#now}
 

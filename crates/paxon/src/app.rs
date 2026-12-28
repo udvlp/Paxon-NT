@@ -239,7 +239,6 @@ impl App {
                 self.core_service_wake(forms, cx);
                 self.ui_report(forms, cx);
                 self.updates_ask(forms, cx);
-                self.core_updates_ask(forms, cx);
                 self.corrections_ask(forms, cx);
                 self.inspectors_wake();
                 self.signal_wake(cx);

@@ -63,9 +63,11 @@ janela mais antiga não os mostra.
 
 ## Atualizar o outro lado {#update}
 
-Com um core mais antigo, a lista dos computadores contém a entrada «Atualizar …». O computador do rádio transfere do GitHub a mesma versão que
-funciona no portátil, verifica a soma de verificação, instala-a e reinicia. Fica inacessível durante alguns minutos; as ligações de rádio são
-desligadas.
+Com um core mais antigo, aparece na barra de menus, à esquerda do computador, um botão realçado com a versão do portátil. Um clique nele
+atualiza o outro lado. «Atualizar …» na lista dos computadores faz o mesmo.
+
+O computador do rádio transfere do GitHub a mesma versão que funciona no portátil, verifica a soma de verificação, instala-a e reinicia.
+Fica inacessível durante alguns minutos; depois retoma as ligações de rádio.
 
 | Instalação no computador do rádio | Atualização a partir do portátil |
 |---|---|

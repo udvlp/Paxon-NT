@@ -284,12 +284,7 @@ fn imports_every_group() {
 
     assert_eq!(
         c.run.state,
-        State {
-            dirty: false,
-            force_database_check: true,
-            last_version: "3.7".into(),
-            ..State::default()
-        }
+        State { dirty: false, force_database_check: true, last_version: "3.7".into() }
     );
 }
 

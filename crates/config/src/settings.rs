@@ -2357,9 +2357,6 @@ pub struct State {
     pub force_database_check: bool,
     /// Version of the last start
     pub last_version: String,
-    /// The newest version the automatic check has offered: not offered again
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub update_offered: String,
 }
 
 impl State {

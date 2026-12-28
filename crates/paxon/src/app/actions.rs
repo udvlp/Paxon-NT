@@ -82,9 +82,7 @@ impl Dialog for Question {
     ) {
         (self.0)(app, forms, cx, result);
         // a question of the updates, or about a correction file, waited for this one
-        let waiting = app.ui.updates.waiting()
-            || app.ui.core_updates.waiting()
-            || !app.ui.corrections.is_empty();
+        let waiting = app.ui.updates.waiting() || !app.ui.corrections.is_empty();
         if waiting && !app.questions_open() {
             (app.wake)();
         }
@@ -433,7 +431,10 @@ impl App {
             return Some(Flow::Continue);
         }
         let Event::Click(name) = event else { return None };
-        if self.core_switcher_click(cx, name) || self.link_band_click(forms, cx, name) {
+        if self.core_switcher_click(cx, name)
+            || self.link_band_click(forms, cx, name)
+            || self.update_click(forms, cx, name)
+        {
             return Some(Flow::Continue);
         }
         use MainAction as A;

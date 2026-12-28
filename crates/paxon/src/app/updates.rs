@@ -3,9 +3,15 @@
 //! - At a start with `general.update_check` unset the user is asked once whether Paxon may
 //!   look for new versions. With their consent a thread asks GitHub at the start and then
 //!   every hour (`update::INTERVAL`); Help, Check for Updates asks once, whenever clicked.
-//! - A newer version is offered once (`state.update_offered`); the menu offers it again.
-//!   Where Paxon can install it itself (`update::install`), Yes downloads it in another
-//!   thread under a progress window and asks before Paxon quits for the installation.
+//! - A newer version shows as a button with its number left of the core switcher
+//!   (`main_win::UPDATE_BUTTON`). A click on it downloads and installs it, or opens the release
+//!   page where Paxon cannot, without a question: the connections go on after the start again
+//!   (the core keeps them, `host::keep_links`). The same button updates the core on
+//!   another computer that is older than the window (`core_update.rs`), once the window itself
+//!   has nothing newer.
+//! - The menu's check offers a newer version. Where Paxon can install it itself
+//!   (`update::install`), Yes downloads it in another thread under a progress window and asks
+//!   before Paxon quits for the installation.
 //!   Installed from the Linux packages (`crate::packages`), Yes has the system ask for the
 //!   password and the packages' core program install the new version while Paxon goes on;
 //!   then Paxon asks before it starts again. Elsewhere, and where the system cannot ask for the
@@ -111,13 +117,16 @@ pub(super) struct Updates {
     hourly: bool,
     /// A check of the Help menu runs.
     manual: bool,
-    /// A newer version waiting to be offered while another message is open.
-    pub(super) found: Option<String>,
+    /// The newer version there is: on the button in the menu bar.
+    available: Option<String>,
+    /// The version the menu's check found, waiting to be offered while another message is open.
+    found: Option<String>,
     /// The download or the installation of packages running: its version and progress window.
     downloading: Option<(String, Option<FormId>)>,
     /// An update a window on another computer asked for: the version and who asked.
     remote: Option<(String, String)>,
-    /// The download running was asked for from another computer: installed without asking.
+    /// The installation running was begun with the button or asked for from another computer:
+    /// it goes on without asking.
     unattended: bool,
     /// The setup has been started and waits for Paxon to end ([`App::finish`]).
     pub(super) installing: bool,
@@ -140,6 +149,7 @@ impl Updates {
             ask,
             hourly,
             manual: false,
+            available: None,
             found: None,
             downloading: None,
             remote: None,
@@ -152,6 +162,12 @@ impl Updates {
             }),
             packages_installed: false,
         }
+    }
+
+    /// A check found the release `tag` (the tests).
+    #[cfg(test)]
+    pub(super) fn checked(&self, manual: bool, tag: &str) {
+        let _ = self.tx.send(Msg::Checked { manual, result: Ok(tag.into()) });
     }
 
     /// A question waits for the open message boxes to close.
@@ -204,6 +220,55 @@ impl App {
         self.ui.updates.unattended = true;
         // (the version asked for: the window there has it)
         self.download_update(forms, cx, version, false);
+    }
+
+    /// The button of the new version in the menu bar as it stands now: this program's, else the
+    /// one for an older core.
+    pub(super) fn show_update(&self, cx: &mut Context) {
+        let update = if let Some(version) = &self.ui.updates.available {
+            let here = update::install().is_some() || (self.ui.updates.packages)().is_some();
+            let hint = if here {
+                tr!(i18n::update::BUTTON_INSTALL, version.as_str())
+            } else {
+                tr!(i18n::update::BUTTON_PAGE, version.as_str())
+            };
+            Some((version.clone(), hint))
+        } else {
+            self.older_core().map(|core| {
+                let (name, mine) = (self.update_target(), update::current_version());
+                let hint = tr!(i18n::update::BUTTON_CORE, &name, &core, &mine);
+                (mine, hint)
+            })
+        };
+        if let Some(main) = cx.find(main_win::FORM)
+            && let Some(root) = cx.get(main)
+        {
+            super::menu_marks::show_update(root, update);
+        }
+    }
+
+    /// The button of the new version (`name`) installs it; false for any other control.
+    pub(super) fn update_click(&mut self, forms: &Forms, cx: &mut Context, name: &str) -> bool {
+        if name != main_win::UPDATE_BUTTON {
+            return false;
+        }
+        if self.ui.updates.downloading.is_some() {
+            return true;
+        }
+        let Some(version) = self.ui.updates.available.clone() else {
+            self.request_core_update();
+            return true;
+        };
+        if update::install().is_some() {
+            self.ui.updates.unattended = true;
+            self.download_update(forms, cx, version, true);
+        } else if let Some(packages) = (self.ui.updates.packages)() {
+            self.ui.updates.unattended = true;
+            self.install_packages(forms, cx, packages, version);
+        } else {
+            self.update_answered(forms, cx, UpdateQuestion::Page(version), DialogResult::Yes);
+        }
+        true
     }
 
     /// After the messages of the Wake: a question waiting, once no other message is open.
@@ -277,19 +342,20 @@ impl App {
                 }
                 let current = update::current_version();
                 match result {
-                    Ok(tag) => match update::newer(&tag, &current) {
-                        Some(version)
-                            if manual || version != self.config.run.state.update_offered =>
-                        {
-                            self.ui.updates.found = Some(version)
+                    Ok(tag) => {
+                        let newer = update::newer(&tag, &current);
+                        if manual {
+                            match &newer {
+                                Some(version) => self.ui.updates.found = Some(version.clone()),
+                                None => {
+                                    let text = tr!(i18n::update::UP_TO_DATE, current.as_str());
+                                    self.ui.add_report(text);
+                                }
+                            }
                         }
-                        Some(_) => {}
-                        None if manual => {
-                            let text = tr!(i18n::update::UP_TO_DATE, current.as_str());
-                            self.ui.add_report(text);
-                        }
-                        None => {}
-                    },
+                        self.ui.updates.available = newer;
+                        self.show_update(cx);
+                    }
                     Err(e) if manual => {
                         self.ui.add_report(tr!(i18n::update::CHECK_FAILED, e));
                     }
@@ -298,9 +364,10 @@ impl App {
                 }
             }
             Msg::Newer(version) => {
-                // (the hourly check may have found it while the question was open)
+                // (the menu's check may have found it meanwhile)
                 self.ui.updates.found = None;
-                self.config.run.state.update_offered = version.clone();
+                self.ui.updates.available = Some(version.clone());
+                self.show_update(cx);
                 if let Some((v, window)) = &mut self.ui.updates.downloading {
                     *v = version.clone();
                     if let Some(root) = window.and_then(|id| cx.get(id)) {
@@ -333,7 +400,6 @@ impl App {
                     }
                     Ok(download) => {
                         let text = tr!(i18n::update::INSTALL, version.as_str());
-                        let text = self.with_connections(text);
                         let buttons = [Button::Ok, Button::Cancel];
                         let q = UpdateQuestion::Install(download);
                         self.ask_update(forms, cx, &text, &buttons, q);
@@ -348,10 +414,14 @@ impl App {
                 if let Some((_, Some(id))) = self.ui.updates.downloading.take() {
                     cx.close(id, DialogResult::Cancel);
                 }
+                let unattended = std::mem::take(&mut self.ui.updates.unattended);
                 match result {
+                    Ok(()) if unattended => {
+                        let q = UpdateQuestion::Restart(packages);
+                        self.update_answered(forms, cx, q, DialogResult::Ok);
+                    }
                     Ok(()) => {
                         let text = tr!(i18n::update::PACKAGES_INSTALLED, version.as_str());
-                        let text = self.with_connections(text);
                         let buttons = [Button::Ok, Button::Cancel];
                         let q = UpdateQuestion::Restart(packages);
                         self.ask_update(forms, cx, &text, &buttons, q);
@@ -372,26 +442,15 @@ impl App {
         }
     }
 
-    /// `text` with the note that the connections go, if there are any.
-    fn with_connections(&self, text: String) -> String {
-        if (1..=self.model.channel_count()).any(|no| self.has_connection(no)) {
-            format!("{text}\r\r{}", tr!(i18n::update::INSTALL_CONNECTIONS))
-        } else {
-            text
-        }
-    }
-
     /// Offers the new version: to install where Paxon can, else its page.
     fn offer_update(&mut self, forms: &Forms, cx: &mut Context, version: String) {
-        self.config.run.state.update_offered = version.clone();
         let current = update::current_version();
         let (text, pending) = if update::install().is_some() {
             let text = tr!(i18n::update::AVAILABLE_INSTALL, version.as_str(), current.as_str());
             (text, UpdateQuestion::Download(version))
         } else if let Some(packages) = (self.ui.updates.packages)() {
             let text = tr!(i18n::update::AVAILABLE_PACKAGES, version.as_str(), current.as_str());
-            // (the packages restart the core of the system service at once)
-            (self.with_connections(text), UpdateQuestion::Packages(packages, version))
+            (text, UpdateQuestion::Packages(packages, version))
         } else {
             let text = tr!(i18n::update::AVAILABLE_PAGE, version.as_str(), current.as_str());
             (text, UpdateQuestion::Page(version))

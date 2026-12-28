@@ -117,11 +117,12 @@ impl App {
             let remote = self.link.as_ref().is_some_and(|l| !l.local);
             super::ui::set_action_enabled(root, main_win::CORE_FILES, remote);
         }
-        let older = self.core_update_link();
+        let older = self.older_core().is_some();
         if let Some(root) = cx.get(main) {
             super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
             self.show_core_switcher(root);
         }
+        self.show_update(cx);
         self.link_band_changed(cx);
     }
 
