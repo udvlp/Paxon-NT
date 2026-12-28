@@ -2897,3 +2897,30 @@ fn srej_for_the_next_frame() {
         assert_eq!(next(&mut s), [Some(2)]);
     }
 }
+
+/// T2 runs from the last frame of a burst, also if that is an old one sent again: no RR goes
+/// out in the middle of the burst.
+#[test]
+fn an_old_frame_starts_t2_again() {
+    let params = Params { air: ax25::AirTime::Rate(1200), ..test_params() };
+    let mut s = Sim::new(0, 0, params);
+    input_ctl(&mut s, 0x3F, true);
+    // I0, then after a gap I2 and I3: collected
+    let frame = |s: &mut Sim, ns: u8| input_i(s, ns, PID_TEXT, &[b'a' + ns; 200]);
+    for ns in [0, 2, 3] {
+        frame(&mut s, ns);
+    }
+    s.b.engine.advance(20_000);
+    s.b.engine.take_outbox();
+    // the burst again, a frame every 1.5 s: one RR, after its end
+    for ns in 1..=3 {
+        frame(&mut s, ns);
+        s.b.engine.advance(1500);
+        assert!(s.b.engine.take_outbox().is_empty(), "nothing in the burst");
+    }
+    s.b.engine.advance(1500);
+    let out = s.b.engine.take_outbox();
+    let out: Vec<_> = out.iter().map(|f| Frame::decode(f).unwrap()).collect();
+    let out: Vec<_> = out.iter().map(|f| (f.kind(), f.nr())).collect();
+    assert_eq!(out, [(FrameKind::RR, Some(4))]);
+}

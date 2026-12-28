@@ -1239,8 +1239,12 @@ impl Core {
         let st = l.state as usize;
         match (old, self.rx.pf) {
             (true, true) => self.do_action(l, POLL_ACTS[st]),
-            (true, false) if l.rs_type.is_none() => self.do_action(l, STBL01A[st]),
-            (true, false) => {}
+            // (T2 of a waiting answer starts again, as with any frame of the burst: an RR of its
+            // own just before the final has LinBPQ send the next burst twice)
+            (true, false) => match l.rs_type {
+                Some(waits) => self.set_t2(l, waits),
+                None => self.do_action(l, STBL01A[st]),
+            },
             (false, true) => self.stma(l, &STB26B_A, &STBL26S),
             (false, false) => self.stma(l, &STBL26A, &STBL26S),
         }
