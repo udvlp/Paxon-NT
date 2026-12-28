@@ -467,7 +467,7 @@ fn read_correction(path: &Path) -> Option<Correction> {
     let name = words.first()?.to_ascii_lowercase();
     let size = dec(words.get(1)?)?;
     let block_lines = get_hex(words.get(2)?);
-    if block_lines == 0 {
+    if !(1..=MAX_BLOCK).contains(&block_lines) {
         return None;
     }
     let timestamp = timestamp(&lines[start]);
@@ -1418,6 +1418,19 @@ mod tests {
         std::fs::write(&report, b"error log\n").unwrap();
         assert_eq!(answer_report(&report, &sent), None);
         assert_eq!(answer_report(&cor_file, &sent), None);
+    }
+
+    /// More code lines in a part than there can be: it is no correction of any file, and the
+    /// number of its lines in the file would overflow on 32 bits.
+    #[test]
+    fn a_correction_with_too_many_lines_in_a_part_is_none() {
+        let dir = crate::tests::TempDir::new("sp7");
+        let data = sample(62 * 30);
+        let cor = dir.path().join("X.COR");
+        for (block, valid) in [(1, true), (512, true), (513, false), (0xFFFF_FFFF, false)] {
+            std::fs::write(&cor, correction(&data, "x.zip", block, &[(1, 2)])).unwrap();
+            assert_eq!(read_correction(&cor).is_some(), valid, "{block}");
+        }
     }
 
     /// The report's own correction equals what the tests here take for 7PLUS's.
