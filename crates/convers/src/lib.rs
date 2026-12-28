@@ -54,7 +54,8 @@ impl Clock {
     /// A time the servers tell, as users read it: "14:05", from another day "24.12.".
     fn show(self, unix: i64) -> String {
         const DAY: i64 = 86_400;
-        let (local, now) = (unix + self.offset, self.unix + self.offset);
+        let local = unix.saturating_add(self.offset);
+        let now = self.unix.saturating_add(self.offset);
         let (day, s) = (local.div_euclid(DAY), local.rem_euclid(DAY));
         if day == now.div_euclid(DAY) {
             return format!("{:02}:{:02}", s / 3600, s / 60 % 60);

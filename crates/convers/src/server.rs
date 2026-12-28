@@ -73,6 +73,11 @@ fn plain(name: &str) -> &str {
     name.split(':').next().unwrap_or(name).trim_start_matches('~')
 }
 
+/// The time a server tells; one that cannot be is now.
+fn time_told(time: i64, now: Clock) -> i64 {
+    if (1..=now.unix).contains(&time) { time } else { now.unix }
+}
+
 /// A personal text; "@" stands for none.
 fn personal(text: &str) -> String {
     let text = text.trim().trim_start_matches('~');
@@ -166,7 +171,7 @@ impl Convers {
             }
             "TOPI" => {
                 let (user, host) = (plain(word(&mut rest)), word(&mut rest));
-                let time = word(&mut rest).parse::<i64>().unwrap_or(now.unix).min(now.unix);
+                let time = time_told(word(&mut rest).parse().unwrap_or(0), now);
                 if let Some(c) = channel(word(&mut rest)).filter(|_| is_name(user) && is_host(host))
                 {
                     self.set_topic(now, Some(link), (user, host), c, rest.trim(), time);
@@ -441,8 +446,7 @@ impl Convers {
     /// `USER user host time from to [text]`
     fn user(&mut self, now: Clock, link: LinkId, mut rest: &str, observer: bool) {
         let (name, host) = (plain(word(&mut rest)), word(&mut rest));
-        let time = word(&mut rest).parse::<i64>().unwrap_or(0);
-        let time = if time <= 0 || time > now.unix { now.unix } else { time };
+        let time = time_told(word(&mut rest).parse().unwrap_or(0), now);
         let (from, to) = (channel(word(&mut rest)), channel(word(&mut rest)));
         if !is_name(name) || !is_host(host) || (from, to) == (None, None) {
             return;
@@ -542,7 +546,7 @@ impl Convers {
         if (1..=i64::from(MAX_CHANNEL)).contains(&time) {
             time = word(&mut rest).parse().unwrap_or(0);
         }
-        let time = if time <= 0 || time > now.unix { now.unix } else { time };
+        let time = time_told(time, now);
         let text = cut(rest.trim(), MAX_TEXT);
         let mut found = false;
         for u in self.users.values_mut().filter(|u| u.via == Some(link) && u.is(name, host)) {

@@ -533,6 +533,46 @@ fn times_as_users_read_them() {
     assert_eq!(now.show(now.unix - 86_400), "23.12.");
     assert_eq!(now.show(now.unix - 86_400 * 299), "28.02.");
     assert_eq!(now.show(0), "01.01.");
+    for offset in [-18_000, 3600] {
+        for unix in [i64::MIN, i64::MAX] {
+            assert_eq!(Clock { offset, ..now }.show(unix).len(), 6);
+        }
+    }
+}
+
+/// What a server tells of times and numbers is within bounds, west of Greenwich too.
+#[test]
+fn times_nobody_can_mean() {
+    let mut n = Net::new(&["db0aaa", "db0bbb"]);
+    let l = n.link(0, 1)[0].1;
+    let a = n.login(0, "dl1aaa", 5);
+    n.reads(a);
+    n.took();
+    let now = Clock { offset: -18_000, ..n.now() };
+    for time in [i64::MIN, -1, 0, i64::MAX] {
+        for line in [
+            format!("USER dl2bbb db0bbb {time} -1 5 Eva"),
+            format!("AWAY dl2bbb db0bbb {time} gone {time}"),
+            format!("TOPI dl2bbb db0bbb {time} 5 about {time}"),
+            format!("USER dl2bbb db0bbb {time} 5 -1"),
+            "PING".into(),
+            format!("PONG {time}"),
+            format!("DEST db0ccc {time}"),
+            format!("DEST db0ccc {}", u32::MAX),
+            format!("ROUT db0bbb dl1aaa {}", u32::MAX),
+        ] {
+            let line = to_bytes(&format!("/ÿ\u{80}{line}"));
+            n.servers[0].line(now, l, &line);
+        }
+        // a time that cannot be is now
+        let topic = &n.servers[0].channels[&5].topic;
+        assert_eq!(*topic, Some((format!("about {time}"), "dl2bbb".into(), now.unix)));
+    }
+    n.servers[0].line(now, a.1, b"/who");
+    n.servers[0].line(now, a.1, b"/whois dl2bbb");
+    n.run();
+    let text = n.reads(a);
+    assert!(text.contains("*** (08:05) dl2bbb@db0bbb set the topic of channel 5:"), "{text}");
 }
 
 #[test]
