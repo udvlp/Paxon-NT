@@ -34,6 +34,22 @@ No computador do rádio, **Acessível a partir de outros computadores** mostra e
 Use um nome próprio para cada computador; não se distinguem maiúsculas de minúsculas. Assim é possível bloquear um aparelho perdido sem
 renovar os restantes acessos.
 
+::: since 4.0.4061
+**Acessível a partir de outros computadores** abre-se também a partir do portátil enquanto este trabalha com o computador do rádio, cujo nome
+aparece no título. O endereço de rede, o relay, os servidores KISS e AGWPE e os computadores autorizados são então os do computador do rádio.
+Cada computador autorizado pode autorizar outros e bloqueá-los. Por isso, após a perda de um aparelho, verifique se a lista contém entradas
+desconhecidas.
+
+O Paxon pergunta antes de o portátil bloquear o seu próprio acesso:
+
+- O endereço de rede ou o relay pelo qual está ligado é alterado ou desligado.
+- O Paxon no computador do rádio deve terminar com a última janela ou de imediato.
+- O seu próprio acesso é bloqueado ou recebe uma chave nova.
+
+Para autorizar e bloquear computadores a partir do portátil, o core no computador do rádio precisa, no mínimo, da versão 4.0.4061. Os
+serviços configuram-se no próprio computador do rádio.
+:::
+
 ## Versões {#versions}
 
 A janela e o core trocam as suas versões ao ligar-se. Versões diferentes trabalham em conjunto enquanto o protocolo coincidir. Caso contrário,

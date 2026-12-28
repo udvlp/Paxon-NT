@@ -34,6 +34,21 @@ laatste verbinding.
 Gebruik voor elke computer een eigen naam; hoofdletters en kleine letters maken niet uit. Zo kun je een verloren apparaat blokkeren zonder
 de overige toegang te vernieuwen.
 
+::: since 4.0.4061
+**Bereikbaar vanaf andere computers** gaat ook vanaf de laptop open terwijl die met de radiocomputer werkt; de titel noemt diens naam.
+Netwerkadres, relay, KISS- en AGWPE-server en de toegestane computers zijn dan die van de radiocomputer. Elke toegestane computer kan andere
+toestaan en blokkeren. Controleer daarom na het verlies van een apparaat of de lijst onbekende vermeldingen bevat.
+
+Paxon vraagt om bevestiging voordat de laptop zichzelf buitensluit:
+
+- Het netwerkadres of de relay waarover hij verbonden is, wordt gewijzigd of uitgeschakeld.
+- Paxon op de radiocomputer moet met het laatste venster of meteen stoppen.
+- Zijn eigen toegang wordt geblokkeerd of krijgt een nieuwe sleutel.
+
+Om computers vanaf de laptop toe te staan en te blokkeren, heeft de core op de radiocomputer minstens versie 4.0.4061 nodig. Diensten stel je
+op de radiocomputer zelf in.
+:::
+
 ## Versies {#versions}
 
 Venster en core wisselen bij het verbinden hun versies uit. Verschillende versies werken samen zolang het protocol overeenkomt. Anders

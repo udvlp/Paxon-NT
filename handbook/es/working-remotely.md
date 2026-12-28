@@ -63,7 +63,8 @@ Si el ordenador de radio no está accesible al iniciar el programa, Paxon repite
 
 ## Limitaciones {#limits}
 
-- Los accesos, las claves del relé y los servicios se gestionan en el propio ordenador de radio, no desde el portátil.
+- Los servicios se configuran en el propio ordenador de radio, no desde el portátil. Sobre los accesos, véase
+  [Ordenadores permitidos](page:manage-access#allowed).
 - **Archivo › Copia de seguridad** abarca solo el ordenador propio. El ordenador de radio se copia allí o con
   [`paxon-core --backup`](page:server#backup).
 - Cada ventana emite los sonidos y las notificaciones según sus propios ajustes.

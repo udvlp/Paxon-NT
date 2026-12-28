@@ -34,6 +34,21 @@ connessione.
 Usa per ogni computer un nome proprio; non si distingue tra maiuscole e minuscole. Così si può bloccare un apparecchio smarrito senza rinnovare
 gli altri accessi.
 
+::: since 4.0.4061
+**Raggiungibile da altri computer** si apre anche dal portatile mentre lavora con il computer radio, il cui nome compare nel titolo.
+Indirizzo di rete, relay, server KISS e AGWPE e computer autorizzati sono allora quelli del computer radio. Ogni computer autorizzato può
+autorizzarne altri e bloccarli. Dopo la perdita di un apparecchio controlla quindi che l’elenco non contenga voci sconosciute.
+
+Paxon chiede conferma prima che il portatile si chiuda fuori da solo:
+
+- L’indirizzo di rete o il relay tramite cui è connesso viene modificato o disattivato.
+- Paxon sul computer radio deve terminare con l’ultima finestra o subito.
+- Il suo stesso accesso viene bloccato o riceve una nuova chiave.
+
+Per autorizzare e bloccare computer dal portatile, il core sul computer radio deve avere almeno la versione 4.0.4061. I servizi si
+configurano sul computer radio stesso.
+:::
+
 ## Versioni {#versions}
 
 Al collegamento finestra e core si scambiano le versioni. Versioni diverse lavorano insieme finché il protocollo corrisponde. Altrimenti Paxon

@@ -61,7 +61,8 @@ Se all’avvio del programma il computer radio non è raggiungibile, Paxon ripet
 
 ## Limitazioni {#limits}
 
-- Accessi, chiavi del relay e servizi si gestiscono sul computer radio stesso, non dal portatile.
+- I servizi si configurano sul computer radio stesso, non dal portatile. Per gli accessi vedi
+  [Computer autorizzati](page:manage-access#allowed).
 - **File › Backup** comprende solo il proprio computer. Il backup del computer radio si fa lì o con
   [`paxon-core --backup`](page:server#backup).
 - Ogni finestra riproduce suoni e mostra notifiche secondo le proprie impostazioni.

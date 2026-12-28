@@ -63,7 +63,8 @@ Se o computador do rádio não estiver acessível no arranque do programa, o Pax
 
 ## Restrições {#limits}
 
-- Os acessos, as chaves do relay e os serviços gerem-se no próprio computador do rádio, não a partir do portátil.
+- Os serviços configuram-se no próprio computador do rádio, não a partir do portátil. Sobre os acessos, ver
+  [Computadores autorizados](page:manage-access#allowed).
 - **Ficheiro › Cópia de segurança** abrange só o próprio computador. A cópia do computador do rádio faz-se nele ou com
   [`paxon-core --backup`](page:server#backup).
 - Cada janela emite sons e notificações segundo as suas próprias definições.

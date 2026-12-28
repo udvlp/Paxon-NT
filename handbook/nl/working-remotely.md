@@ -62,7 +62,8 @@ werken** start in plaats daarvan de lokale core.
 
 ## Beperkingen {#limits}
 
-- Toegang, relay-sleutel en diensten beheer je op de radiocomputer zelf, niet vanaf de laptop.
+- Diensten stel je op de radiocomputer zelf in, niet vanaf de laptop. Zie voor de toegang
+  [Toegestane computers](page:manage-access#allowed).
 - **Bestand › Reservekopie** omvat alleen je eigen computer. Van de radiocomputer maak je daar een reservekopie of met
   [`paxon-core --backup`](page:server#backup).
 - Geluiden en meldingen geeft elk venster volgens zijn eigen instellingen.

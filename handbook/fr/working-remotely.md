@@ -63,7 +63,8 @@ cet ordinateur** démarre à la place le core local.
 
 ## Restrictions {#limits}
 
-- Les accès, les clés de relais et les services se gèrent sur l’ordinateur radio lui-même, pas depuis le portable.
+- Les services s’installent sur l’ordinateur radio lui-même, pas depuis le portable. Pour les accès, voir
+  [Ordinateurs autorisés](page:manage-access#allowed).
 - **Fichier › Sauvegarde** ne couvre que votre propre ordinateur. L’ordinateur radio se sauvegarde sur place ou avec
   [`paxon-core --backup`](page:server#backup).
 - Chaque fenêtre joue les sons et affiche les notifications selon ses propres paramètres.

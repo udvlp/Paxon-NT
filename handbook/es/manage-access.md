@@ -34,6 +34,22 @@ En el ordenador de radio, **Accesible desde otros ordenadores** muestra en **Ord
 Usa un nombre propio para cada ordenador; no se distinguen mayúsculas y minúsculas. Así se puede bloquear un aparato perdido sin renovar los
 demás accesos.
 
+::: since 4.0.4061
+**Accesible desde otros ordenadores** se abre también desde el portátil mientras trabaja con el ordenador de radio, cuyo nombre figura en el
+título. La dirección de red, el relé, los servidores KISS y AGWPE y los ordenadores permitidos son entonces los del ordenador de radio. Cada
+ordenador permitido puede permitir otros y bloquearlos. Por eso, si pierdes un aparato, comprueba que la lista no contenga entradas
+desconocidas.
+
+Paxon pregunta antes de que el portátil se cierre a sí mismo el acceso:
+
+- Se cambia o se desactiva la dirección de red o el relé por el que está conectado.
+- Paxon en el ordenador de radio debe terminar con la última ventana o de inmediato.
+- Se bloquea su propio acceso o este recibe una clave nueva.
+
+Para permitir y bloquear ordenadores desde el portátil, el core del ordenador de radio necesita al menos la versión 4.0.4061. Los servicios
+se configuran en el propio ordenador de radio.
+:::
+
 ## Versiones {#versions}
 
 Al conectarse, la ventana y el core intercambian sus versiones. Versiones distintas trabajan juntas mientras coincida el protocolo. Si no,

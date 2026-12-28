@@ -34,6 +34,22 @@ date de la dernière connexion.
 Utilisez un nom propre à chaque ordinateur ; majuscules et minuscules sont équivalentes. Un appareil perdu peut ainsi être bloqué sans
 renouveler les autres accès.
 
+::: since 4.0.4061
+**Accessible depuis d’autres ordinateurs** s’ouvre aussi depuis le portable pendant qu’il travaille avec l’ordinateur radio ; le titre
+en indique le nom. L’adresse réseau, le relais, les serveurs KISS et AGWPE et les ordinateurs autorisés sont alors ceux de l’ordinateur radio.
+Chaque ordinateur autorisé peut en autoriser d’autres et en bloquer. Après la perte d’un appareil, vérifiez donc que la liste ne contient
+pas d’entrées inconnues.
+
+Paxon demande confirmation avant que le portable ne se coupe lui-même l’accès :
+
+- L’adresse réseau ou le relais par lequel il est connecté est modifié ou désactivé.
+- Paxon sur l’ordinateur radio doit se terminer avec la dernière fenêtre ou immédiatement.
+- Son propre accès est bloqué ou reçoit une nouvelle clé.
+
+Pour autoriser et bloquer des ordinateurs depuis le portable, le core de l’ordinateur radio doit avoir au moins la version 4.0.4061. Les
+services s’installent sur l’ordinateur radio lui-même.
+:::
+
 ## Versions {#versions}
 
 En se connectant, la fenêtre et le core échangent leurs versions. Des versions différentes travaillent ensemble tant que le protocole
