@@ -109,9 +109,10 @@ pub(super) fn paint_line(
     let draw = |b: &mut Bitmap, k: usize, text: &str, colour: Rgb| {
         b.with_dark(b.dark() && !matched(k), |b| face.draw(b, x(k), y, text, colour));
     };
-    // web addresses are underlined in the colour of their characters
+    // web addresses are underlined in the colour of their characters; the line may cover a "_",
+    // which nobody takes for a blank there
     let underline_links = |b: &mut Bitmap| {
-        let uy = (y + face.ascent() + 1).min(top + ch - 1);
+        let uy = (y + face.ascent() + 2).min(top + ch - 1);
         for link in buf.links_in_line(y_line) {
             for k in link.start..link.end {
                 b.hline(x(k), x(k + 1), uy, fg(k));
