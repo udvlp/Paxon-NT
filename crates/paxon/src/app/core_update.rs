@@ -3,8 +3,9 @@
 //! (`main_win::UPDATE_BUTTON`, `updates.rs`), and the core switcher has Update (one that speaks
 //! another protocol version is asked about at the start, `window.rs`). A click on the button, or
 //! Yes to the question of Update, sends the update request
-//! (`CoreChoice::request_update`, `paxon_system::upgrade`) in another thread; the answer is told
-//! ([`answer_text`]).
+//! (`CoreChoice::request_update`, `paxon_system::upgrade`) in another thread. Once the core
+//! installs, the button is grey and its hint says so, until the core ends for it; any other
+//! answer is told ([`answer_text`]).
 
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -30,6 +31,8 @@ pub(super) struct CoreUpdates {
     rx: Receiver<Answered>,
     /// A request is under way.
     asking: bool,
+    /// What the core said it installs now, for the button's hint; until the link changes.
+    pub(super) installing: Option<String>,
     /// The core on another computer as the core switcher named it at the start: the
     /// one the window was connected to or offered (a change there counts from the next
     /// start, CC-39).
@@ -39,7 +42,7 @@ pub(super) struct CoreUpdates {
 impl Default for CoreUpdates {
     fn default() -> CoreUpdates {
         let (tx, rx) = mpsc::channel();
-        CoreUpdates { tx, rx, asking: false, choice: None }
+        CoreUpdates { tx, rx, asking: false, installing: None, choice: None }
     }
 }
 
@@ -112,6 +115,11 @@ impl App {
         while let Ok(a) = self.ui.core_updates.rx.try_recv() {
             self.ui.core_updates.asking = false;
             let text = answer_text(&self.update_target(), &a.version, &a.result);
+            if matches!(a.result, Ok((Answer::Started, _))) {
+                self.ui.core_updates.installing = Some(text);
+                self.show_update(cx);
+                continue;
+            }
             self.ask(forms, cx, "Paxon", &text, &[Button::Ok], super::actions::no_answer);
         }
     }
@@ -149,6 +157,15 @@ impl App {
         if spawned.is_err() {
             self.ui.core_updates.asking = false;
         }
+    }
+}
+
+#[cfg(test)]
+impl CoreUpdates {
+    /// The core answered that it installs `version` (the tests).
+    pub(super) fn started(&self, version: &str) {
+        let result = Ok((Answer::Started, String::new()));
+        let _ = self.tx.send(Answered { version: version.into(), result });
     }
 }
 

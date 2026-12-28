@@ -122,6 +122,7 @@ impl App {
             super::ui::set_action_enabled(root, main_win::CORE_UPDATE, older);
             self.show_core_switcher(root);
         }
+        self.ui.core_updates.installing = None;
         self.show_update(cx);
         self.link_band_changed(cx);
     }

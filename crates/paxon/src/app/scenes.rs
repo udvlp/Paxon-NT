@@ -48,9 +48,10 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 48] = [
+pub const ALL: [Scene; 49] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
+    Scene { id: "update-question", draw: update_question },
     Scene { id: "own-callsign", draw: own_callsign },
     Scene { id: "incoming", draw: incoming },
     Scene { id: "mailbox-list", draw: mailbox_list },
@@ -267,6 +268,15 @@ fn connect_dialog(fonts: &Fonts, scale: Scale) -> Picture {
     r.menu(main_win::CONNECT_ITEM);
     let d = r.form(connect::FORM);
     picture(&mut r, fonts, d, scale, &[])
+}
+
+/// The main window of a first start: the band that asks whether to look for new versions.
+fn update_question(fonts: &Fonts, scale: Scale) -> Picture {
+    let mut r = program(fonts);
+    r.app.ui.updates = super::updates::Updates::new(true, false);
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    picture(&mut r, fonts, main, scale, &[])
 }
 
 /// The main window: connected with the digipeater DB0XYZ, a second connection with something

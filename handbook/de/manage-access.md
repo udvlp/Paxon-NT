@@ -68,6 +68,10 @@ Ein Klick darauf aktualisiert die Gegenseite. Dasselbe bewirkt »… aktualisier
 Der Funkrechner lädt dieselbe Version, die auf dem Laptop läuft, von GitHub, prüft die Prüfsumme, installiert sie und startet neu. Er ist
 einige Minuten nicht erreichbar; Funkverbindungen nimmt er danach wieder auf.
 
+::: since 4.0.4066
+Während die Gegenseite installiert, ist die Schaltfläche grau.
+:::
+
 | Installation auf dem Funkrechner | Aktualisierung vom Laptop aus |
 |---|---|
 | Linux-Pakete, Core als Dienst des Rechners | ja |

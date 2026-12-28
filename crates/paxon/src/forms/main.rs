@@ -80,6 +80,13 @@ pub mod id {
     pub const LINK_BAND_TEXT: &str = "link_band_text";
     pub const LINK_BAND_RETRY: &str = "link_band_retry";
     pub const LINK_BAND_HERE: &str = "link_band_here";
+    /// The band that asks whether to look for new versions, until it is answered, with its
+    /// texts and buttons.
+    pub const UPDATE_BAND: &str = "update_band";
+    pub const UPDATE_BAND_ASK: &str = "update_band_ask";
+    pub const UPDATE_BAND_NOTE: &str = "update_band_note";
+    pub const UPDATE_BAND_YES: &str = "update_band_yes";
+    pub const UPDATE_BAND_NO: &str = "update_band_no";
     pub const OUTPUT: &str = "output";
     pub const INPUT: &str = "input";
     pub const GUTTER: &str = "gutter";
@@ -429,6 +436,45 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 .anchors(anchor::TOP_RIGHT)
                 .tab(1),
             ]),
+            // not in Paxon 3: shown until the question is answered. (The texts leave room for
+            // a window a little narrower than this one.)
+            ctl(
+                id::UPDATE_BAND,
+                Kind::Panel(Panel {
+                    outer_edge: Edge::None,
+                    inherit_background: false,
+                    ..Default::default()
+                }),
+            )
+            .at(0, 31, 563, 41)
+            .align(Align::Top)
+            .color(LINK_BAND_COLOR)
+            .hidden()
+            .tab(6)
+            .children([
+                label(id::UPDATE_BAND_ASK, tr(t::UPDATE_BAND_ASK))
+                    .transparent()
+                    .at(8, 4, 375, 16)
+                    .anchors(anchor::LEFT_TOP_RIGHT),
+                label(id::UPDATE_BAND_NOTE, tr(t::UPDATE_BAND_NOTE))
+                    .transparent()
+                    .at(8, 21, 375, 16)
+                    .anchors(anchor::LEFT_TOP_RIGHT),
+                ctl(
+                    id::UPDATE_BAND_YES,
+                    Kind::Button(Button { caption: tr(t::UPDATE_BAND_YES), ..Default::default() }),
+                )
+                .at(423, 9, 64, 23)
+                .anchors(anchor::TOP_RIGHT)
+                .tab(0),
+                ctl(
+                    id::UPDATE_BAND_NO,
+                    Kind::Button(Button { caption: tr(t::UPDATE_BAND_NO), ..Default::default() }),
+                )
+                .at(493, 9, 64, 23)
+                .anchors(anchor::TOP_RIGHT)
+                .tab(1),
+            ]),
             ctl(
                 id::OUTPUT,
                 Kind::Panel(Panel {
@@ -774,8 +820,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     ..item(id::NODE_VIEW_ITEM, tr(t::NODE_VIEW))
                                 },
                                 MenuItem {
-                                    // (shown with a transceiver the settings tune)
-                                    visible: false,
+                                    // (enabled with a transceiver the core tunes)
                                     action: Some(id::RADIO_VIEW.into()),
                                     ..item(id::RADIO_VIEW_ITEM, tr(t::RADIO_VIEW))
                                 },

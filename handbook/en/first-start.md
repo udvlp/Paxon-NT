@@ -14,6 +14,12 @@ With your consent Paxon asks GitHub for the latest version at every start and ho
 version are transmitted. Without consent Paxon only asks when you choose **Info › Check for updates**; the setting is under **Tools ›
 Settings › Advanced**.
 
+::: since 4.0.4066
+The question is shown at the first start in a band above the console until it is answered with **Yes** or **No**.
+
+![The question for your consent](scene:update-question)
+:::
+
 ## Own callsigns {#callsign}
 
 1. Choose **Tools › Settings**, page **General**.

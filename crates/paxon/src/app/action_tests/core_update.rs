@@ -86,9 +86,22 @@ fn an_older_core_is_updated_by_the_button() {
     let text = answered(&mut r);
     assert!(text.contains("pi:9453: no key"), "{text}");
 
-    // a new version of the window itself comes first
+    // the core installs: no message, the button is grey and says so until the link changes
     let msg = r.form(msg_box::FORM);
     r.close(msg, DialogResult::Ok);
+    let grey = |r: &mut Rig| !r.root(main).find_item(main_win::UPDATE_BUTTON).unwrap().enabled;
+    assert!(!grey(&mut r));
+    let mine = update::current_version();
+    r.app.ui.core_updates.started(&mine);
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none(), "told in a message");
+    let (caption, hint) = button(&mut r).expect("the button");
+    assert_eq!((caption, grey(&mut r)), (core.clone(), true));
+    assert_eq!(hint, i18n::tr!(i18n::update::CORE_UPDATE_STARTED, "pi", &mine));
+    remote(&mut r, "4.0.2");
+    assert!(!grey(&mut r) && button(&mut r).unwrap().1.contains(" 4.0.2 "));
+
+    // a new version of the window itself comes first
     r.app.ui.updates.checked(false, "v99.0.1");
     r.event(main, AppEvent::Wake);
     assert_eq!(button(&mut r).unwrap().0, "99.0.1");

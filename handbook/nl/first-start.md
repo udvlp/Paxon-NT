@@ -15,6 +15,12 @@ Na je toestemming vraagt Paxon bij elke start en daarna elk uur bij GitHub naar 
 IP-adres en de programmaversie verstuurd. Zonder toestemming vraagt Paxon alleen als je **Info › Zoeken naar updates** kiest; je
 wijzigt dit onder **Extra › Instellingen › Geavanceerd**.
 
+::: since 4.0.4066
+De vraag staat bij de eerste start in een balk boven de console, tot ze met **Ja** of **Nee** is beantwoord.
+
+![De vraag om toestemming](scene:update-question)
+:::
+
 ## Eigen roepnamen {#callsign}
 
 1. Kies **Extra › Instellingen**, pagina **Algemeen**.

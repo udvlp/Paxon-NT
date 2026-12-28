@@ -114,7 +114,7 @@ pub struct General {
     /// Splash screen at start, default true
     pub splash_screen: bool,
     /// Look for a new version on GitHub at the start and every hour: None until the user
-    /// has been asked (once, at a start)
+    /// has answered (a band in the main window asks)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub update_check: Option<bool>,
     /// The core started by the window goes on running when the last window has closed (its

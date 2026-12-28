@@ -14,6 +14,12 @@ Con il tuo consenso Paxon chiede a GitHub la versione più recente a ogni avvio 
 versione del programma. Senza consenso Paxon chiede solo quando scegli **Info › Cerca aggiornamenti**; la scelta si cambia in
 **Strumenti › Impostazioni › Avanzate**.
 
+::: since 4.0.4066
+La domanda appare al primo avvio in una fascia sopra la console, finché non rispondi con **Sì** o **No**.
+
+![La domanda per il consenso](scene:update-question)
+:::
+
 ## Nominativi propri {#callsign}
 
 1. Scegli **Strumenti › Impostazioni**, pagina **Generale**.

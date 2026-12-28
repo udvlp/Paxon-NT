@@ -66,6 +66,10 @@ click on it updates the other side. »Update …« in the list of computers does
 The radio computer downloads the version running on the laptop from GitHub, verifies the checksum, installs it and restarts. It cannot be
 reached for a few minutes; it then resumes radio connections.
 
+::: since 4.0.4066
+While the other side is installing, the button is grey.
+:::
+
 | Installation on the radio computer | Update from the laptop |
 |---|---|
 | Linux packages, core as a service of the computer | yes |

@@ -110,11 +110,11 @@ pub(super) fn show_beacon(root: &mut Control, running: Option<(String, bool)>) {
     });
 }
 
-/// The version a click installs and what it does; None: none.
-pub(super) fn show_update(root: &mut Control, update: Option<(String, String)>) {
+/// The version a click installs, what it does and whether it can be clicked; None: none.
+pub(super) fn show_update(root: &mut Control, update: Option<(String, String, bool)>) {
     with_item(root, main_win::UPDATE_BUTTON, |item| {
         item.visible = update.is_some();
-        (item.caption, item.hint) = update.unwrap_or_default();
+        (item.caption, item.hint, item.enabled) = update.unwrap_or_default();
     });
 }
 
