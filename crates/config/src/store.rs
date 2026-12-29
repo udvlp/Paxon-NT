@@ -532,10 +532,6 @@ pub(crate) fn put_state(settings: &mut Table, mut state: Table) {
     }
 }
 
-/// Writes `text` to `path` atomically: into a temporary file next to it, then renamed over the
-/// old one, so a crash leaves either the old or the new file. A file that has the text
-/// already is left alone. True when written. A symbolic link stays one: the file it points to
-/// is replaced (and keeps its rights on Unix).
 /// Writes `text` into `path` only if there is no such file, whole or not at all; false if
 /// there was one (another program wrote it meanwhile, CC-33).
 pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
@@ -657,6 +653,10 @@ fn handed_over(mine: (u32, u32), model: (u32, u32)) -> Option<(u32, u32)> {
     (mine.0 == 0 && mine != model).then_some(model)
 }
 
+/// Writes `text` to `path` atomically: into a temporary file next to it, then renamed over the
+/// old one, so a crash leaves either the old or the new file. A file that has the text
+/// already is left alone. True when written. A symbolic link stays one: the file it points to
+/// is replaced (and keeps its rights on Unix).
 pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(false);
