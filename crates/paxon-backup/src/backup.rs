@@ -560,7 +560,7 @@ pub fn unstage(settings: &Path) {
 }
 
 /// Puts in place what [`stage`] has left, if anything: the backup made before of what was
-/// there, or why it was not put back ([`put_in_place`]). Waits up to `wait` for the core before
+/// there, or why it was not put back (`put_in_place`). Waits up to `wait` for the core before
 /// to end. For a program that has not read its settings yet.
 pub fn apply_staged(settings: &Path, wait: Duration) -> Option<Result<PathBuf, String>> {
     let path = staged_path(settings);
