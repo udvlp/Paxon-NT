@@ -28,7 +28,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::common::{LINE_END, ansi, create_unique, receive_file_name, to_ansi};
+use crate::common::{LINE_END, ansi, create_unique, find, receive_file_name, to_ansi};
 use crate::crc::crc16;
 
 /// Start of the header line (7PLUS compares 7 characters).
@@ -216,11 +216,15 @@ fn text_lines(data: &[u8]) -> Vec<Vec<u8>> {
     lines
 }
 
-fn read_text(path: &Path) -> Option<Vec<Vec<u8>>> {
+/// The lines of a text file; `None`: it is too large, or `start`, with which one of its lines
+/// has to begin, is nowhere in it (a PDF has the extension of a part).
+fn read_text(path: &Path, start: &[u8]) -> Option<Vec<Vec<u8>>> {
     if std::fs::metadata(path).ok()?.len() > MAX_TEXT_FILE {
         return None;
     }
-    Some(text_lines(&std::fs::read(path).ok()?))
+    let data = std::fs::read(path).ok()?;
+    find(&data, start)?;
+    Some(text_lines(&data))
 }
 
 /// Hex number as `get_hex` reads it: leading hex digits, 0 if none.
@@ -305,11 +309,15 @@ struct Part {
 
 /// Reads a part as `decode_file` does: the first header line, part 1's line with the full
 /// name, then code lines up to the footer. A line with a wrong CRC is repaired or ignored;
-/// lines count only if their number is higher than that of the line before.
-fn read_part(path: &Path) -> Option<Part> {
-    let lines = read_text(path)?;
+/// lines count only if their number is higher than that of the line before. `None` too for a
+/// part of another file than `set`.
+fn read_part(path: &Path, set: Option<&Set>) -> Option<Part> {
+    let lines = read_text(path, HEADER)?;
     let start = lines.iter().position(|l| l.starts_with(HEADER))?;
     let header = parse_header(&lines[start])?;
+    if set.is_some_and(|s| Set::of(&header) != *s) {
+        return None;
+    }
     let mut rest = lines[start + 1..].iter();
     let mut full_name = None;
     // the line with the full name is skipped even if damaged
@@ -428,9 +436,7 @@ fn find_parts(dir: &Path, set: &Set) -> Vec<Vec<Part>> {
         .collect();
     paths.sort();
     for p in paths {
-        if let Some(part) = read_part(&p)
-            && Set::of(&part.header) == *set
-        {
+        if let Some(part) = read_part(&p, Some(set)) {
             parts[part.header.part - 1].push(part);
         }
     }
@@ -456,7 +462,7 @@ struct Correction {
 /// Reads a correction file as `correct_meta` does; `None` if it is none or its CRC is
 /// wrong or missing (7PLUS uses such a file only when forced).
 fn read_correction(path: &Path) -> Option<Correction> {
-    let lines = read_text(path)?;
+    let lines = read_text(path, COR_START)?;
     let start = lines.iter().position(|l| l.starts_with(COR_START))?;
     if !file_crc_ok(&lines, b"7PLUS corr", b" P00:") {
         return None;
@@ -540,14 +546,14 @@ pub fn decode_received(path: &Path, delete_parts: bool) -> Option<SevenPlusOutco
     let file_name = path.file_name()?.to_string_lossy().into_owned();
     let dir = path.parent().unwrap_or(Path::new("."));
     let (set, timestamp) = if is_part_name(&file_name) {
-        let lines = read_text(path)?;
+        let lines = read_text(path, HEADER)?;
         let header = lines.iter().find(|l| l.starts_with(HEADER))?;
         match parse_header(header) {
-            Some(h) => (Set::of(&h), read_part(path).map_or(0, |p| p.timestamp)),
+            Some(h) => (Set::of(&h), read_part(path, None).map_or(0, |p| p.timestamp)),
             None => return Some(SevenPlusOutcome::HeaderCorrupted { file: path.to_path_buf() }),
         }
     } else if is_cor_name(&file_name) {
-        let lines = read_text(path)?;
+        let lines = read_text(path, COR_START)?;
         lines.iter().find(|l| l.starts_with(COR_START))?;
         let Some(c) = read_correction(path) else {
             return Some(SevenPlusOutcome::CorrectionInvalid { file: path.to_path_buf() });
@@ -569,7 +575,7 @@ fn find_parts_of(dir: &Path, name: &[u8], size: u64) -> Option<Set> {
     rd.flatten()
         .filter(|e| is_part_name(&e.file_name().to_string_lossy()))
         .filter_map(|e| {
-            let lines = read_text(&e.path())?;
+            let lines = read_text(&e.path(), HEADER)?;
             parse_header(lines.iter().find(|l| l.starts_with(HEADER))?)
         })
         .map(|h| Set::of(&h))
@@ -805,7 +811,7 @@ pub fn answer_report(path: &Path, sent: &[PathBuf]) -> Option<SevenPlusOutcome> 
     if !is_err_name(&path.file_name()?.to_string_lossy()) {
         return None;
     }
-    let text = read_text(path)?;
+    let text = read_text(path, ERR_START)?;
     text.iter().find(|l| l.starts_with(ERR_START))?;
     let Some(report) = parse_error_report(&text) else {
         return Some(SevenPlusOutcome::ReportInvalid { file: path.to_path_buf() });
