@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 use crate::kiss::checksum::{FLEX_CHECK, flex_crc};
 use crate::kiss::{self, FEND};
 use crate::queue::{Queue, expired_note};
+use crate::sixpack::Rng;
 use crate::tnc::{Link, Output, Pending, Protocol, TncParams};
 use crate::{Detail, DeviceStatus, KissChecksum, OpenError};
 
@@ -113,8 +114,8 @@ pub struct Aatis {
     status: u8,
     /// When the channel is looked at again; None while nothing waits.
     next_try: Option<Instant>,
-    /// State of the random numbers of the persistence.
-    random: u32,
+    /// The random numbers of the persistence.
+    random: Rng,
     /// Frames whose CRC did not fit (the debug log tells the first).
     bad_crc: u64,
     /// Under DAMA: send at once, without looking at the DCD (as FlexNet).
@@ -127,10 +128,7 @@ pub struct Aatis {
 
 impl Aatis {
     pub fn new(params: &TncParams) -> Self {
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0x2545_F491, |d| d.subsec_nanos() ^ d.as_secs() as u32);
-        Self::with_seed(params, seed)
+        Self::with_seed(params, Rng::from_time().0)
     }
 
     /// With the random numbers of the persistence starting at `seed` (tests).
@@ -142,21 +140,11 @@ impl Aatis {
             status: 0,
             next_try: None,
             dama: false,
-            random: seed | 1,
+            random: Rng(seed | 1),
             bad_crc: 0,
             ready_text: ready_text(params),
             firmware: None,
         }
-    }
-
-    /// A random byte (xorshift).
-    fn random_byte(&mut self) -> u8 {
-        let mut x = self.random;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.random = x;
-        (x >> 24) as u8
     }
 
     fn slot(&self) -> Duration {
@@ -251,7 +239,7 @@ impl Protocol for Aatis {
         let go = !busy
             && (self.params.full_duplex
                 || self.dama
-                || self.random_byte() <= self.params.persistence);
+                || self.random.byte() <= self.params.persistence);
         if !go {
             let slot = self.slot();
             self.next_try = Some(now + slot);
