@@ -109,6 +109,15 @@ mod tests {
         assert!(next_steps(&c, false).starts_with("The node PaxNet"));
     }
 
+    /// A name no key can have is asked for again, before anything is written.
+    #[test]
+    fn a_name_no_key_can_have() {
+        let long = "x".repeat(65);
+        let (done, said) =
+            asked(Config::default(), &[], &format!("de\nl\nLocal\n{long}\nlaptop\nj\n"));
+        assert_eq!(done.expect(&said).client.as_deref(), Some("laptop"));
+    }
+
     /// Enter to everything changes nothing, and what is not asked for stays.
     #[test]
     fn once_more() {

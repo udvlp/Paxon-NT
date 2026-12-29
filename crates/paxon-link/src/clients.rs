@@ -52,6 +52,11 @@ pub fn settings_beside(path: &Path) -> Option<PathBuf> {
     settings.is_file().then_some(settings)
 }
 
+/// Whether a client's key can have the name `name`.
+pub fn is_name(name: &str) -> bool {
+    !name.is_empty() && !same_name(name, LOCAL) && name.len() <= proto::stream::MAX_KEY_NAME
+}
+
 /// A new key: 25 random characters a–z0–9 ([`Key::generate`]).
 pub fn new_key() -> io::Result<Key> {
     Key::generate().map_err(|e| io::Error::other(e.to_string()))
@@ -148,7 +153,7 @@ impl Clients {
 
     /// A new key for `name`, replacing one it had.
     pub fn add(&mut self, name: &str, created: String) -> io::Result<Key> {
-        if name.is_empty() || same_name(name, LOCAL) || name.len() > proto::stream::MAX_KEY_NAME {
+        if !is_name(name) {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("name \"{name}\"")));
         }
         let key = new_key()?;

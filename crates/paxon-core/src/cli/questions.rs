@@ -8,7 +8,7 @@ use std::path::Path;
 use config::Config;
 use i18n::Language;
 use paxon_engine::setup;
-use paxon_link::clients::Clients;
+use paxon_link::clients::{Clients, is_name, same_name};
 use paxon_link::relay::client::parse_url;
 use paxon_link::transport::listen_address;
 use paxon_system::service::{self, Manage, Scope, Setup};
@@ -196,11 +196,17 @@ pub(super) fn access(
         ));
     }
     let q = ask.t("Name of a new key (- for none)", "Name eines neuen Schlüssels (- für keinen)");
-    let why = ask.t("this name has a key", "diesen Namen hat schon ein Schlüssel");
+    let taken = ask.t("this name has a key", "diesen Namen hat schon ein Schlüssel");
+    let no_name = ask.t("no key can have this name", "so kann kein Schlüssel heißen");
     let default = if clients.is_empty() { "paxon" } else { "-" };
     ask.until(q, default, |l| {
-        let taken = clients.iter().any(|c| c.eq_ignore_ascii_case(l));
-        if taken { Err(why) } else { Ok(Some(l.to_string()).filter(|l| l != "-")) }
+        if clients.iter().any(|c| same_name(c, l)) {
+            return Err(taken);
+        }
+        if !is_name(l) {
+            return Err(no_name);
+        }
+        Ok(Some(l.to_string()).filter(|l| l != "-"))
     })
 }
 
