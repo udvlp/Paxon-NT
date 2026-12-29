@@ -106,8 +106,23 @@ pub fn change<T>(path: &Path, f: impl FnOnce(&mut Clients) -> io::Result<T>) -> 
 /// The lock on the clients of the file `path` while they are changed: a file of its own beside
 /// it, as every change puts a new file in its place.
 fn lock(path: &Path) -> io::Result<File> {
-    let file = paxon_base::private::open_private(&path.with_extension("lock"), false)?;
-    config::store::keep_owner(&file, path)?;
+    let lock = path.with_extension("lock");
+    let mut new = File::options();
+    new.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut new, 0o600);
+    let file = match new.open(&lock) {
+        Ok(f) => {
+            config::store::keep_owner(&f, path)?;
+            f
+        }
+        // (only a file just made is handed over: in a service's folder its account could have
+        // put a link there, and root would hand it the file that points to)
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            File::options().write(true).open(&lock)?
+        }
+        Err(e) => return Err(e),
+    };
     file.lock()?;
     Ok(file)
 }
