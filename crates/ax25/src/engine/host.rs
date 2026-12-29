@@ -774,6 +774,11 @@ impl Engine {
                         c.set_t1(l);
                     }
                 }
+                // an answer has taken the place of a poll held: T1 polls again
+                let asks = l.is_wait_ack() && c.master.is_none() && !l.slave();
+                if asks && !l.t1.is_running() {
+                    c.set_t1(l);
+                }
             }
             c.send_held();
         }

@@ -2490,6 +2490,51 @@ fn t1_counts_no_tries_for_a_poll_held_by_dama() {
     assert_eq!(e.next_timeout(), Some(t1), "T1 from the release");
 }
 
+#[test]
+fn a_poll_whose_place_an_answer_takes_while_held_is_sent_again() {
+    // T1 of the link to A runs out while the master holds the port; an I frame from A comes
+    // then, and its acknowledgement waits in place of the poll
+    let mut e = Engine::new();
+    e.set_params(test_params());
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    assert!(e.send_data(a, &[b'x'; 100]));
+    e.process();
+    assert_eq!(e.take_outbox().len(), 1);
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    let t1 = e.link_info(a).unwrap().t1;
+    let hold = |e: &mut Engine, ms: u32| {
+        for _ in 0..ms / 10 {
+            e.advance(10);
+            e.process();
+        }
+        assert!(e.take_outbox().is_empty(), "held");
+    };
+    hold(&mut e, t1 + 100);
+    assert_eq!(e.link_info(a).unwrap().tries, 1, "the poll waits");
+    let i0 = Frame { pid: PID_TEXT, info: b"a".to_vec(), ..to_b_from(CALL_A, 0, false) };
+    e.input(&i0.encode());
+    hold(&mut e, 1000);
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let to_a = |e: &mut Engine| -> Vec<Frame> {
+        decoded(e).into_iter().filter(|f| f.dest == a_call).collect()
+    };
+    let f = to_a(&mut e);
+    assert!(f.len() == 1 && !f[0].cmd && f[0].nr() == Some(1), "{f:?}");
+    // the master is gone: the link has to ask again
+    e.input(&to_b_from(MASTER, 0x53, false).encode());
+    e.take_outbox();
+    let mut out = Vec::new();
+    for _ in 0..1000 {
+        e.advance(10);
+        e.process();
+        out.extend(to_a(&mut e));
+    }
+    assert!(out.iter().any(|f| f.kind() == FrameKind::RR && f.cmd && f.pf), "{out:?}");
+}
+
 // ---------------------------------------------------------------------------------------------
 // DAMA and the digipeater: B has a slave link to the master and repeats for DL1XXX, which
 // does not hear the master and connects it via B
