@@ -7,6 +7,21 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4068 (Build 4068, 2026-12-29)
+
+Änderungen seit 4.0.4067.
+
+- Die PACTOR-Modems von SCS sind eine eigene Geräteart, `SCS PACTOR/PR`, unter „Extras › Einstellungen
+  › Geräte“: PTC-II, DR-7x00 und DR-9400. Paxon erkennt den Typ und bietet PACTOR und Packet als
+  Funkkanäle an; der Dialog stellt Modulation und TXDELAY des Packet-Ports der DR-Modems ein. Ein als
+  Hostmode eingerichtetes Modem läuft weiter. Die DR-Modems sind mit Paxon noch nicht erprobt:
+  Rückmeldungen sind willkommen.
+- Hostmode-Modems im Netzwerk, etwa der DR-9400: Statt der Schnittstelle wird die Adresse mit dem Port
+  eingetragen, zum Beispiel `pxdragon-lan:3000`.
+- Beim Öffnen eines SCS-Modems schaltet Paxon dessen PTC-II-Kompatibilität aus (`PTCC 0`), ohne das zu
+  speichern. Ein Programm, das sie braucht, etwa AirMail, findet sie wieder vor, sobald das Modem
+  aus- und eingeschaltet wurde.
+
 ## Paxon NT 4.0.4067 (Build 4067, 2026-12-29)
 
 Änderungen seit 4.0.4066.
