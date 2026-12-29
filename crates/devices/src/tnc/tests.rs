@@ -3,8 +3,8 @@ use super::*;
 use crate::{DeviceMessage, StreamFault, kiss, sixpack};
 
 /// A serial port whose flush would never return (`FlushFileBuffers` of some USB serial
-/// drivers): on Windows a write still completes, and the port's flush is not called.
-#[cfg(windows)]
+/// drivers, `tcdrain` while the TNC holds CTS): a write still completes, and the port's flush
+/// is not called.
 #[test]
 fn serial_writes_do_not_wait_for_the_driver() {
     struct NeverFlushed(Vec<u8>);
@@ -14,13 +14,35 @@ fn serial_writes_do_not_wait_for_the_driver() {
             Ok(buf.len())
         }
         fn flush(&mut self) -> io::Result<()> {
-            panic!("FlushFileBuffers would hang here");
+            panic!("it would hang here");
         }
     }
     let mut w =
         SerialWriter { port: ManuallyDrop::new(NeverFlushed(Vec::new())), name: "COM3".into() };
     write_all(&mut w, b"\x00\x01\x05JHOST0").unwrap();
     assert_eq!(w.port.0, b"\x00\x01\x05JHOST0");
+}
+
+/// The bytes queued at the close: as long as the port sends them it waits, also at a low baud
+/// rate; a TNC that holds the handshake gets a second more than they take, six at most.
+#[test]
+fn a_closing_port_waits_for_what_it_still_sends() {
+    let begun = Instant::now();
+    // 240 bytes take two seconds
+    let sent = |ms: u128| u32::try_from(ms * 120 / 1000).unwrap();
+    let left =
+        wait_until_sent(|| Some(240u32.saturating_sub(sent(begun.elapsed().as_millis()))), 1200);
+    assert_eq!(left, Some(0));
+    assert!(begun.elapsed() >= Duration::from_millis(1900));
+
+    for (bytes, baudrate, ms) in [(96, 9600, 1100), (4000, 1200, 6000)] {
+        let begun = Instant::now();
+        assert_eq!(wait_until_sent(|| Some(bytes), baudrate), Some(bytes));
+        let waited = begun.elapsed();
+        assert!(waited >= Duration::from_millis(ms), "{waited:?}");
+        assert!(waited < Duration::from_millis(ms + 3000), "{waited:?}");
+    }
+    assert_eq!(wait_until_sent(|| None, 9600), None);
 }
 
 /// Windows' driver for USB serial devices reports nothing taken when the timeout ends a write,

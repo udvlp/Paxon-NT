@@ -39,10 +39,8 @@ mod overlapped;
 mod protocol;
 mod serial;
 
-#[cfg(all(test, windows))]
-use serial::SerialWriter;
 #[cfg(test)]
-use serial::{mac_ports, tidy_ports};
+use serial::{SerialWriter, mac_ports, tidy_ports, wait_until_sent};
 
 pub use protocol::{Output, Pending, Protocol, SampleRates};
 pub use serial::{

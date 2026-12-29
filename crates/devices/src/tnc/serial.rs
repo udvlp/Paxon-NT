@@ -278,16 +278,42 @@ fn serial_error(e: io::Error) -> serialport::Error {
     serialport::Error::new(kind, text.split(" (os error").next().unwrap_or_default())
 }
 
-/// How long the bytes still queued for a serial port get to go out when it is closed.
-#[cfg(windows)]
+/// How long the bytes still queued for a serial port get to go out when it is closed; outside
+/// Windows, where a write returns long before they are sent, on top of the time they take on
+/// the wire.
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// The most they get outside Windows, less than the owner of the device waits for its end
+/// ([`crate::shutdown::CloseLimits`]).
+#[cfg(any(unix, test))]
+const DRAIN_LIMIT: Duration = Duration::from_secs(6);
+
+/// Waits until a port at `baudrate` has sent what is queued for it, for so long at most. What
+/// `queued` says at the end: the bytes left, None from a port that cannot tell (it has gone).
+#[cfg(any(unix, test))]
+pub(super) fn wait_until_sent(
+    mut queued: impl FnMut() -> Option<u32>,
+    baudrate: u32,
+) -> Option<u32> {
+    let begun = Instant::now();
+    let mut left = queued()?;
+    // a start and a stop bit for each byte
+    let wire = Duration::from_secs_f64(f64::from(left) * 10.0 / f64::from(baudrate.max(1)));
+    let limit = (wire + DRAIN_TIMEOUT).min(DRAIN_LIMIT);
+    while left > 0 && begun.elapsed() < limit {
+        thread::sleep(Duration::from_millis(20));
+        left = queued()?;
+    }
+    Some(left)
+}
 
 /// The reading end of a serial port, dropped when the device lets go of the port. It closes the
 /// port as Paxon 3.19 does: some USB serial drivers wait on closing until the bytes still queued
 /// have gone out, and if they never go (the TNC holds them back), the close hangs in the
 /// kernel; the process cannot end any more and keeps the port until Windows restarts. So what
 /// is queued gets [`DRAIN_TIMEOUT`] to go out, then `PurgeComm` drops the rest and breaks off
-/// what is pending, and only then is the port closed. Each step goes to the log
+/// what is pending, and only then is the port closed. Linux waits up to 30 seconds for them, so
+/// there it goes the same way ([`wait_until_sent`]). Each step goes to the log
 /// ([`crate::trace`]).
 struct SerialReader {
     port: ManuallyDrop<NativePort>,
@@ -307,7 +333,6 @@ impl Read for SerialReader {
 
 impl Drop for SerialReader {
     fn drop(&mut self) {
-        #[cfg(windows)]
         self.drain_and_purge();
         // SAFETY: dropped once, here; the port is not used after this
         unsafe { ManuallyDrop::drop(&mut self.port) };
@@ -351,6 +376,30 @@ impl SerialReader {
         unsafe { PurgeComm(h, PURGE_TXABORT | PURGE_RXABORT | PURGE_TXCLEAR | PURGE_RXCLEAR) };
         crate::trace::step(&format!("{name}: PurgeComm fertig"));
     }
+
+    #[cfg(unix)]
+    fn drain_and_purge(&mut self) {
+        use serialport::{ClearBuffer, FlowControl, SerialPort};
+
+        let (name, port) = (&self.name, &mut self.port);
+        crate::trace::step(&format!("{name}: wird geschlossen"));
+        let begun = Instant::now();
+        let baudrate = port.baud_rate().unwrap_or(DEFAULT_BAUDRATE);
+        let left = wait_until_sent(|| port.bytes_to_write().ok(), baudrate);
+        let ms = begun.elapsed().as_millis();
+        crate::trace::step(&match left {
+            Some(n) => format!("{name}: nach {ms} ms noch {n} Bytes zu senden"),
+            None => format!("{name}: Sendepuffer nach {ms} ms nicht lesbar"),
+        });
+        if left.is_some_and(|n| n > 0) {
+            let _ = port.clear(ClearBuffer::Output);
+            // Linux' drivers of USB adapters drop nothing: without the handshake the rest goes
+            // out, or the close would wait for it
+            if port.bytes_to_write().is_ok_and(|n| n > 0) {
+                let _ = port.set_flow_control(FlowControl::None);
+            }
+        }
+    }
 }
 
 /// Bytes a serial port is given in one write on Windows: one packet of a USB serial device
@@ -361,12 +410,14 @@ impl SerialReader {
 const USB_PACKET: usize = 64;
 
 /// The writing end of a serial port, at most [`USB_PACKET`] bytes at a time on Windows; its
-/// `flush` does nothing there. The port's `flush` is `FlushFileBuffers`, which waits without a
+/// `flush` does nothing. The port's `flush` is `FlushFileBuffers`, which waits without a
 /// timeout until the driver reports everything sent, and some USB serial drivers never do: the
 /// device thread then hangs in the kernel, and the process cannot be ended any more, not even in
 /// the Task Manager, and keeps the port until Windows restarts (as Paxon 3 did when closing a
-/// hostmode TNC, up to 3.18). A write returns only once the driver has taken the bytes
-/// (bounded by the port's write timeout), so there is nothing to wait for. Its handle is a copy
+/// hostmode TNC, up to 3.18). Elsewhere it is `tcdrain`, which waits as long as the TNC holds
+/// CTS. A write returns only once the driver has taken the bytes
+/// (bounded by the port's write timeout), so there is nothing to wait for; what is still queued
+/// at the end gets its time when the port is closed ([`SerialReader`]). Its handle is a copy
 /// of the reader's; the port closes with the later of the two (logged, [`crate::trace`]).
 pub(super) struct SerialWriter<W> {
     pub(super) port: ManuallyDrop<W>,
@@ -380,7 +431,7 @@ impl<W: Write> Write for SerialWriter<W> {
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        if cfg!(windows) { Ok(()) } else { self.port.flush() }
+        Ok(())
     }
 }
 
