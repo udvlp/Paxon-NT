@@ -1401,6 +1401,24 @@ fn receivers_tell_why_nothing_is_written() {
     }
 }
 
+/// The same for what comes line by line: the reception folder cannot be made, as a file has
+/// its name.
+#[test]
+fn line_receivers_tell_why_nothing_is_written() {
+    let dir = TempDir::new("no-folder");
+    let c = ctx(dir.path(), "DL1ABC");
+    let _ = std::fs::remove_dir_all(&c.reception_dir);
+    std::fs::write(&c.reception_dir, b"").unwrap();
+    let header = b" go_7+. 001 of 001 test.txt     0000100 0040 001 (7PLUS v2.0)\r".to_vec();
+    for (kind, header) in [(Kind::GoText, b" go_text. x.txt\r".to_vec()), (Kind::SevenPlus, header)]
+    {
+        let start = Detected { kind, header, rest: Vec::new() };
+        let (_, out) = start_receive(start, c.clone(), Instant::now());
+        let told = |a: &Action| matches!(a, Action::Prompt(Notice::WriteError(_)));
+        assert_eq!(out.actions.iter().filter(|a| told(a)).count(), 1, "{kind:?}: {out:?}");
+    }
+}
+
 /// The receivers name their file for the status bar as soon as its header is read.
 #[test]
 fn receivers_name_their_file() {
