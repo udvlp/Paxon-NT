@@ -143,7 +143,11 @@ fn install(setup: &Setup) -> Result<String, String> {
         };
     }
     systemctl(scope, &["daemon-reload"])?;
-    systemctl(scope, &["enable", "--now", UNIT])?;
+    systemctl(scope, &["enable", UNIT])?;
+    // (one that runs already is to run with the program and the options of now; `enable --now`
+    // would leave it as it is)
+    let _ = systemctl(scope, &["reset-failed", UNIT]);
+    systemctl(scope, &["restart", UNIT])?;
     said += &format!("the {} service runs ({UNIT})", scope.word());
     if scope == Scope::User {
         said += "\nto run it without a login as well: loginctl enable-linger";

@@ -185,7 +185,8 @@ graphical desktop:
 
 `--status` and `--node` take the user's running core, else that of the system-wide service, and start none. `--setup-paxnet` and `--edit` work
 on the settings of the system-wide service (macOS: the user's), all others without `--system` on the user's. `--listen` applies to this run in
-place of `listen` in the settings file, together with `--install-service` permanently.
+place of `listen` in the settings file, together with `--install-service` permanently. `--install-service --system` restarts a service that
+runs already.
 
 The Linux packages contain a man page: `man paxon-core`.
 

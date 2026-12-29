@@ -442,6 +442,11 @@ fn install(setup: &Setup) -> Result<String, String> {
     } else {
         uninstall_helper()?;
     }
+    // (one that runs already is to run with the program and the options of now)
+    let state = stop_and_wait(&service)?;
+    if state != SERVICE_STOPPED {
+        return Err(format!("{WINDOWS_NAME} does not stop: it is still {}", state_word(state)));
+    }
     // (the files take the folder's rights)
     let taken = super::take_data(None)?;
     let state = start_and_wait(&service)
