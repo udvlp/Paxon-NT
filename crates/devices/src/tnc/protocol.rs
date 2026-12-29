@@ -96,6 +96,10 @@ pub trait Protocol: Send {
     /// The stream carries samples of a sound card at these rates (the soundmodem); called
     /// before the start.
     fn set_sample_rates(&mut self, _rates: SampleRates) {}
+
+    /// The names of the sound devices opened, recording and playing: also of the system's
+    /// default ones.
+    fn set_sound_devices(&mut self, _input: &str, _output: &str) {}
 }
 
 /// [`Protocol::pending`].

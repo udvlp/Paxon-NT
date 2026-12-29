@@ -382,6 +382,10 @@ impl Protocol for Soundmodem {
         }
     }
 
+    fn set_sound_devices(&mut self, input: &str, output: &str) {
+        self.air.set_devices(input, output);
+    }
+
     fn set_sample_rates(&mut self, rates: SampleRates) {
         let fec = sound(&self.params).fec;
         self.demodulator = Some(Demodulator::with_fec(self.mode, rates.input, fec));
@@ -498,6 +502,7 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
             )));
         }
     }
+    let names = (capture.name().to_string(), playback.name().to_string());
     let mut ptt = crate::ptt::Ptt::open(&s.ptt)?;
     let rates = SampleRates { input: capture.sample_rate(), output: playback.sample_rate() };
     let keyer = Keyer::new(Box::new(playback), Box::new(move |on| ptt.set(on)));
@@ -512,6 +517,7 @@ pub fn open(params: &TncParams) -> Result<Link, OpenError> {
         Box::new(writer),
     );
     link.sample_rates = Some(rates);
+    link.sound_devices = Some(names);
     Ok(link)
 }
 

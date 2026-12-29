@@ -77,6 +77,15 @@ impl Air {
         Air { stations: Arc::clone(stations), id }
     }
 
+    /// The names of the devices it has open: another modem may have the system's default device
+    /// by its name.
+    pub(crate) fn set_devices(&self, input: &str, output: &str) {
+        if let Some(s) = lock(&self.stations).list.iter_mut().find(|s| s.id == self.id) {
+            s.place.input.0 = input.to_string();
+            s.place.output.0 = output.to_string();
+        }
+    }
+
     /// This modem hears another station, or no longer.
     pub(crate) fn set_dcd(&self, on: bool) {
         if let Some(s) = lock(&self.stations).list.iter_mut().find(|s| s.id == self.id) {
@@ -159,6 +168,15 @@ mod tests {
         let c = place(left, Some(left), PttKind::Cm108, "", 3);
         assert!(!c.shares(&place(right, Some(right), PttKind::Cm108, "", 4)));
         assert!(c.shares(&place(right, Some(right), PttKind::Cm108, "", 3)));
+        // the default device, once it is open, and the same one by its name
+        let stations = Shared::default();
+        let mut default = v.clone();
+        (default.input.0, default.output.0) = (String::new(), String::new());
+        let (one, two) = (Air::join_in(&stations, default), Air::join_in(&stations, v));
+        two.set_dcd(true);
+        assert!(!one.others_hear());
+        one.set_devices("USB", "USB");
+        assert!(one.others_hear());
         // two cards
         let mut other = a.clone();
         (other.input.0, other.output.0, other.ptt.port) = ("B".into(), "B".into(), "COM4".into());

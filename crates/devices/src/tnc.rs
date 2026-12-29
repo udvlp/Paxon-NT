@@ -264,6 +264,8 @@ pub struct Link {
     pub peers: Option<Peers>,
     /// A sound card: the stream is its samples ([`crate::soundmodem::open`]).
     pub sample_rates: Option<SampleRates>,
+    /// The names of its two devices ([`Protocol::set_sound_devices`]).
+    pub sound_devices: Option<(String, String)>,
     /// How long a write is tried before it fails ([`WRITE_TIMEOUT`]; shorter in the tests).
     pub(crate) write_limit: Duration,
 }
@@ -271,7 +273,14 @@ pub struct Link {
 impl Link {
     /// A byte stream of the device alone.
     pub fn new(reader: Box<dyn Read + Send>, writer: Box<dyn Write + Send>) -> Link {
-        Link { reader, writer, peers: None, sample_rates: None, write_limit: WRITE_TIMEOUT }
+        Link {
+            reader,
+            writer,
+            peers: None,
+            sample_rates: None,
+            sound_devices: None,
+            write_limit: WRITE_TIMEOUT,
+        }
     }
 }
 
@@ -946,12 +955,15 @@ fn run(
     reader_tx: Sender<Command>,
     flags: &StopFlags,
 ) -> Option<StreamError> {
-    let Link { reader, mut writer, peers, sample_rates, write_limit } = link;
+    let Link { reader, mut writer, peers, sample_rates, sound_devices, write_limit } = link;
     if let Some(peers) = peers {
         protocol.set_peers(peers);
     }
     if let Some(rates) = sample_rates {
         protocol.set_sample_rates(rates);
+    }
+    if let Some((input, output)) = sound_devices {
+        protocol.set_sound_devices(&input, &output);
     }
     let stop = Arc::new(AtomicBool::new(false));
     let reader = {
