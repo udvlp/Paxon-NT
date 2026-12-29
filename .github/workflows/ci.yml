@@ -276,6 +276,17 @@ jobs:
           if ($LASTEXITCODE) { $failed = 1 }
           $status = & "$dir\paxon-core.exe" --status --system --json | ConvertFrom-Json
           if (-not $status.ok -or $status.paxnet.call -ne 'DB0NEW') { $status; $failed = 1 }
+          # set up again with a user's data: refused, then in place of what the service has
+          $user = "$env:RUNNER_TEMP\paxnet.toml"
+          (Get-Content -Raw packaging\examples\paxnet-axudp.toml).Replace('db0abc.example.org', '127.0.0.1') |
+            Set-Content $user
+          & "$dir\paxon-core.exe" --install-service --system --take-data $user
+          if (-not $LASTEXITCODE) { $failed = 1 }
+          & "$dir\paxon-core.exe" --install-service --system --take-data $user --replace-data
+          if ($LASTEXITCODE) { $failed = 1 }
+          $status = & "$dir\paxon-core.exe" --status --system --json | ConvertFrom-Json
+          if ($status.paxnet.call -ne 'DB0XYZ') { $status; $failed = 1 }
+          if (-not (Test-Path "$env:ProgramData\Paxon NT\before *\paxon.toml")) { $failed = 1 }
           & "$dir\paxon-core.exe" --uninstall-service --system
           if ($LASTEXITCODE -or $failed) { exit 1 }
           if (Get-Service PaxonCore -ErrorAction SilentlyContinue) { throw 'still there' }
@@ -327,6 +338,14 @@ jobs:
           grep -F 'PaxNet: DB0NEW' "$RUNNER_TEMP/status" || failed=1
           sudo /usr/local/bin/paxon-core --system --clients | grep laptop || failed=1
           test "$(sudo stat -c %U:%G $settings)" = paxon:paxon || failed=1
+          # set up again with a user's data: refused, then in place of what the service has
+          again="--install-service --system --take-data $RUNNER_TEMP/paxnet.toml"
+          if sudo /usr/local/bin/paxon-core $again; then failed=1; fi
+          sudo /usr/local/bin/paxon-core --status | grep -F 'PaxNet: DB0NEW' || failed=1
+          sudo /usr/local/bin/paxon-core $again --replace-data || failed=1
+          sudo /usr/local/bin/paxon-core --status | grep -F 'PaxNet: DB0XYZ' || failed=1
+          sudo sh -c 'grep -i db0new /var/lib/paxon/before*/paxon.toml' || failed=1
+          test "$(sudo stat -c %U:%G $settings)" = paxon:paxon || failed=1
           sudo journalctl -u paxon-core --no-pager | tail -40
           sudo rm $settings
           sudo /usr/local/bin/paxon-core --uninstall-service --system
@@ -354,6 +373,31 @@ jobs:
             sleep 1; timeout=$((timeout - 1)); test $timeout -gt 0 || { failed=1; break; }
           done
           target/release/paxon-core --uninstall-service --user
+          test -z "$failed"
+      # macOS: the LaunchDaemon under the account _paxon, set up twice with a user's data.
+      - name: macOS system service
+        if: runner.os == 'macOS'
+        run: |
+          sudo mkdir -p /usr/local/bin
+          sudo install -m 755 target/release/paxon-core /usr/local/bin/paxon-core
+          sed 's/db0abc.example.org/127.0.0.1/' packaging/examples/paxnet-axudp.toml > "$RUNNER_TEMP/paxnet.toml"
+          again="--install-service --system --take-data $RUNNER_TEMP/paxnet.toml"
+          sudo /usr/local/bin/paxon-core $again
+          answers() {
+            for i in $(seq 30); do
+              if sudo /usr/local/bin/paxon-core --status --system | grep -F "PaxNet: $1"; then return; fi
+              sleep 1
+            done
+            return 1
+          }
+          answers DB0XYZ || failed=1
+          sed -i "" s/DB0XYZ/DB0NEW/ "$RUNNER_TEMP/paxnet.toml"
+          if sudo /usr/local/bin/paxon-core $again; then failed=1; fi
+          sudo /usr/local/bin/paxon-core $again --replace-data || failed=1
+          answers DB0NEW || failed=1
+          sudo sh -c 'grep -i db0xyz "/Library/Application Support/Paxon NT/before "*/paxon.toml' || failed=1
+          sudo /usr/local/bin/paxon-core --uninstall-service --system || failed=1
+          test ! -e /Library/LaunchDaemons/app.paxon.core.plist || failed=1
           test -z "$failed"
 
   compare:
