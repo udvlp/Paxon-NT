@@ -150,6 +150,9 @@ pub struct Backup {
 /// of the channels; `password`: with the passwords and keys, encrypted with it.
 pub fn make(settings: &Path, journals: bool, password: Option<&str>) -> Result<Vec<u8>, String> {
     let whole = collect(settings, journals)?;
+    if !whole.contains_key(CORE) {
+        return Err(format!("{}: no settings there", settings.display()));
+    }
     let mut files = whole.clone();
     let mut hidden = BTreeMap::new();
     for (name, data) in whole {
@@ -251,9 +254,6 @@ fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>,
                 files.insert(format!("{JOURNALS}{name}"), bytes);
             }
         }
-    }
-    if !files.contains_key(CORE) {
-        return Err(format!("{}: no settings there", settings.display()));
     }
     Ok(files)
 }
@@ -653,13 +653,8 @@ fn keep(settings: &Path, journals: bool) -> Result<PathBuf, String> {
     let dir = folder(settings).join(FOLDER);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let at = now().strftime("%Y-%m-%d %H.%M.%S").to_string();
-    let files = match collect(settings, journals) {
-        Ok(f) => f,
-        // a new computer without settings yet
-        Err(_) if !settings.exists() => BTreeMap::new(),
-        Err(e) => return Err(e),
-    };
-    let zip = written(files, Secrets::Plain)?;
+    // (a new computer has no settings yet, perhaps nothing at all)
+    let zip = written(collect(settings, journals)?, Secrets::Plain)?;
     let mut path = dir.join(format!("Before restore {at}.zip"));
     let mut n = 2;
     while path.exists() {
@@ -1011,6 +1006,20 @@ mod tests {
         assert!(apply_staged(&here, Duration::ZERO).unwrap().is_err());
         assert!(read("paxon.toml").contains("DK9XYZ"));
         assert!(!staged_path(&here).exists());
+    }
+
+    /// Without the core's settings, whatever else is there is kept all the same.
+    #[test]
+    fn what_was_there_is_kept_without_settings() {
+        let (_old, settings) = computer();
+        let b = Backup::read(&make(&settings, false, None).unwrap()).unwrap();
+        let (_now, here) = computer();
+        std::fs::remove_file(&here).unwrap();
+        let kept = restore(&here, &b, ALL).unwrap();
+        let (names, open) = look(&std::fs::read(kept).unwrap());
+        assert!(open && [STATIONS, CLIENTS, RELAY].iter().all(|n| names.contains(&n.to_string())));
+        std::fs::remove_file(&here).unwrap();
+        assert!(make(&here, false, None).is_err(), "no backup without settings");
     }
 
     #[test]
