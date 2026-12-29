@@ -105,9 +105,10 @@ pub fn connect_with<R: ReadMessage, W: WriteMessage>(
     writer.write_message(key_name.as_bytes())?;
     let (i, first) = Initiator::start(key, &prolog(&mine, &theirs, key_name))?;
     writer.write_message(&first)?;
-    // a core without the key closes: no answer
+    // a core without the key closes: no answer (one that has not answered in time says nothing
+    // of the key)
     let answer = read_short(&mut reader, MAX_HANDSHAKE).map_err(|e| match e {
-        Error::Io(_) => Error::UnknownKey(key_name.into()),
+        Error::Io(e) if closed(&e) => Error::UnknownKey(key_name.into()),
         e => e,
     })?;
     let session = i.finish(&answer)?;
@@ -116,6 +117,12 @@ pub fn connect_with<R: ReadMessage, W: WriteMessage>(
     sender.send_bytes(&Hello { protocol: version, ..hello.clone() }.write()?)?;
     let hello = Hello::read(&receiver.receive_bytes()?)?;
     Ok(Connected { sender, receiver, hello, version: core.version })
+}
+
+/// Whether the other end has closed the connection.
+fn closed(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
+    matches!(e.kind(), UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe)
 }
 
 /// Asks the core on the other end to stop (the emergency brake), proved with its key named
@@ -394,6 +401,31 @@ mod tests {
         });
         let client = connect_with(version, r, w, role, (key.0, &key.1), &hello("pc"));
         (core.join().unwrap(), client)
+    }
+
+    /// A core that closes does not know the key; one that is silent (a slow or broken line) has
+    /// said nothing of it.
+    #[test]
+    fn a_silent_core_has_not_refused_the_key() {
+        for closes in [true, false] {
+            let (tx, held) = std::sync::mpsc::channel();
+            let ((r, w), core) = ws_pair(move |(mut r, mut w)| {
+                r.read_message(PRELUDE_LEN).unwrap();
+                w.write_message(&Prelude::new(Role::Core).to_bytes()).unwrap();
+                r.read_message(MAX_KEY_NAME).unwrap();
+                r.read_message(MAX_HANDSHAKE).unwrap();
+                if !closes {
+                    tx.send((r, w)).unwrap();
+                }
+            });
+            let wait = std::time::Duration::from_millis(300);
+            r.get_ref().set_read_timeout(Some(wait)).unwrap();
+            let key = Key::from_bytes([1; 32]);
+            let e = connect(r, w, Role::Desktop, ("laptop", &key), &hello("pc")).err().unwrap();
+            assert_eq!(matches!(e, Error::UnknownKey(_)), closes, "{e}");
+            core.join().unwrap();
+            drop(held);
+        }
     }
 
     #[test]
