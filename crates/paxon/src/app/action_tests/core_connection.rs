@@ -108,6 +108,30 @@ fn write_ahead(r: &mut Rig, no: usize, text: &str) {
     });
 }
 
+/// The connect dialog is open when the window goes over to another core: the channel it has
+/// reserved is one of the core before, the new one may keep it for another window.
+#[test]
+fn a_channel_reserved_is_not_freed_on_another_core() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings));
+    let reserves = |core: &FakeCore| {
+        let sent = core.take_sent().into_iter();
+        sent.filter(|c| matches!(c, Command::Reserve { .. })).collect::<Vec<_>>()
+    };
+    let main = r.main;
+    r.click(main, main_win::CONNECT);
+    let d = r.form(crate::forms::connect::id::FORM);
+    assert_eq!(reserves(&r.core).len(), 1);
+    let new = fake_core(false, "pi:7040");
+    r.calls.borrow_mut().next_core = Some(new.clone());
+    choose_remote(&mut r, "pi:7040");
+    switched(&mut r);
+    assert_ne!(r.h.find(crate::forms::connect::id::FORM), Some(d), "closed");
+    assert_eq!(reserves(&new), []);
+}
+
 /// OK in Add another computer takes the window to the other core at once, and this computer
 /// in the switcher back, without a new start: it leaves the old core, asks the new one for its
 /// state, and the input lines show what was written ahead for each core. The other computer is
