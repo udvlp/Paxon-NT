@@ -363,6 +363,18 @@ impl SettingsDialog {
         &self.devices
     }
 
+    /// The device page if it has been shown: only then it is applied.
+    pub fn applied_devices(&self) -> Option<&DevicePage> {
+        self.visited.contains(&PAGE_DEVICES).then_some(&self.devices)
+    }
+
+    /// The devices of the settings `c` as they are now, before the dialog is applied
+    /// ([`DevicePage::follow`]).
+    pub fn follow_devices(&mut self, form: &mut Control, c: &Config, ctx: DeviceContext) {
+        self.devices.follow(form, &c.devices, ctx);
+        self.shown.devices = c.devices.clone();
+    }
+
     /// PaxNet as its window has applied it ([`DevicePage::take_node`]).
     pub fn take_node(&mut self, from: &DevicePage) {
         self.devices.take_node(from);

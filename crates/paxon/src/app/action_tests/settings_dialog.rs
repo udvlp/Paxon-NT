@@ -653,3 +653,130 @@ fn the_settings_dialog_keeps_a_change_made_meanwhile() {
     assert_eq!(r.app.config.files.receive, folder);
     assert_eq!(r.app.config.general.channels, 5);
 }
+
+/// An AXUDP partner.
+fn partner(host: &str) -> config::Device {
+    let settings = config::AxudpSettings { host: host.into(), ..Default::default() };
+    config::Device::new(config::DeviceKind::Axudp(settings))
+}
+
+/// The core tells that another window has made `devices` of the devices, on these ports.
+fn devices_told(r: &mut Rig, devices: Vec<config::Device>, ports: &[u32]) {
+    let mut theirs = r.app.config.clone();
+    theirs.devices = devices;
+    r.core(CoreEvent::CoreSettingsChanged {
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: Some(ports.iter().map(|&p| Some(PortId(p))).collect()),
+    });
+}
+
+/// The settings with the devices `hosts`, open on page `page`; what was sent is taken.
+fn open_with<'a>(fonts: &'a Fonts, hosts: &[&str], page: &str) -> (Rig<'a>, FormId) {
+    let config = config::Config {
+        devices: hosts.iter().map(|h| partner(h)).collect(),
+        ..config::Config::default()
+    };
+    let mut r = Rig::with(fonts, config, None);
+    for p in 0..hosts.len() as u32 {
+        port_status(&mut r, p, paxcore::DeviceStatus::Ready);
+    }
+    let main = r.main;
+    r.click(main, main_win::SETTINGS);
+    let s = r.form(settings::FORM);
+    r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(page);
+    r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
+    r.core.take_sent();
+    (r, s)
+}
+
+fn port_status(r: &mut Rig, port: u32, status: paxcore::DeviceStatus) {
+    r.core(CoreEvent::PortStatus { port: PortId(port), status, detail: String::new(), info: None });
+}
+
+/// The commands about ports sent since the last call, and the hosts of the devices now.
+fn port_commands(r: &Rig) -> (Vec<Command>, Vec<String>) {
+    let of_ports = |c: &Command| {
+        matches!(
+            c,
+            Command::AddPort { .. }
+                | Command::RemovePort { .. }
+                | Command::SetKeepalive { .. }
+                | Command::DeviceNumbers { .. }
+        )
+    };
+    let host = |d: &config::Device| match &d.kind {
+        config::DeviceKind::Axudp(a) => a.host.clone(),
+        k => panic!("{k:?}"),
+    };
+    let sent = r.core.take_sent().into_iter().filter(of_ports).collect();
+    (sent, r.app.config.devices.iter().map(host).collect())
+}
+
+fn numbers(ports: &[u32]) -> Command {
+    Command::DeviceNumbers { numbers: ports.iter().map(|&p| Some(PortId(p))).collect() }
+}
+
+fn started(port: u32, host: &str) -> Command {
+    Command::AddPort { port: PortId(port), device: partner(host).kind, saved: vec![] }
+}
+
+/// Another window has added a device while the settings are open on another page: OK leaves
+/// the devices and their ports alone, also the next number.
+#[test]
+fn the_settings_leave_the_ports_of_another_window_alone() {
+    let fonts = crate::resources::fonts();
+    let (mut r, s) = open_with(&fonts, &["a", "b"], settings::GENERAL_PAGE);
+    devices_told(&mut r, vec![partner("a"), partner("b"), partner("c")], &[0, 1, 2]);
+    r.press(s, settings::OK);
+    assert_eq!(port_commands(&r), (vec![], vec!["a".into(), "b".into(), "c".into()]));
+    assert_eq!(r.app.model.ports.devices, [PortId(0), PortId(1), PortId(2)]);
+    assert_eq!(r.app.model.ports.next, PortId(3));
+}
+
+/// The devices' page was open and another window has removed a device before one that is not
+/// ready: that one starts again on its own port, not the one that has its place now.
+#[test]
+fn a_device_that_failed_starts_again_on_its_own_port() {
+    let fonts = crate::resources::fonts();
+    let (mut r, s) = open_with(&fonts, &["a", "b", "c"], settings::DEVICES_PAGE);
+    port_status(&mut r, 1, paxcore::DeviceStatus::Error);
+    devices_told(&mut r, vec![partner("b"), partner("c")], &[1, 2]);
+    r.press(s, settings::OK);
+    let expected = vec![numbers(&[1, 2]), Command::RemovePort { port: PortId(1) }, started(1, "b")];
+    assert_eq!(port_commands(&r), (expected, vec!["b".into(), "c".into()]));
+}
+
+/// A device removed in the settings, while another window adds one, takes another out and
+/// changes a third: all of it applies, and the page, which stays open, shows the devices as
+/// they are now.
+#[test]
+fn devices_changed_in_two_windows() {
+    let fonts = crate::resources::fonts();
+    let (mut r, s) = open_with(&fonts, &["a", "b", "c", "d"], settings::DEVICES_PAGE);
+    let hosts = |r: &mut Rig| {
+        let list = r.root(s).find_list(dev::DEVICE_LIST).unwrap();
+        list.rows.iter().map(|row| row.cells[1].clone()).collect::<Vec<_>>()
+    };
+    let before = hosts(&mut r);
+    assert_eq!(before.len(), 4);
+    // the first one is selected
+    r.click(s, dev::REMOVE);
+    let ask = r.form(msg_box::FORM);
+    r.close(ask, DialogResult::Yes);
+    devices_told(
+        &mut r,
+        vec![partner("a"), partner("changed"), partner("d"), partner("new")],
+        &[0, 1, 3, 4],
+    );
+    r.click(s, settings::APPLY);
+    let expected = vec![numbers(&[1, 3, 4]), Command::RemovePort { port: PortId(0) }];
+    let rest = vec!["changed".to_string(), "d".into(), "new".into()];
+    assert_eq!(port_commands(&r), (expected, rest));
+    assert_eq!(r.app.model.ports.next, PortId(5));
+    let after = hosts(&mut r);
+    assert_eq!(after.len(), 3, "{after:?}");
+    assert!(after[0].contains("changed") && after[2].contains("new"), "{after:?}");
+    // applied again there is nothing left to do
+    r.click(s, settings::APPLY);
+    assert_eq!(port_commands(&r).0, [numbers(&[1, 3, 4])]);
+}

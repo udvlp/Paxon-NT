@@ -178,8 +178,7 @@ impl Dialog for SettingsWindow {
             return;
         }
         let old = app.config.clone();
-        let ops = self.d.apply(root, &mut app.config);
-        app.devices_applied(self.d.devices(), ops);
+        app.take_settings(root, &mut self.d);
         app.node_devices_changed(cx);
         app.settings_changed(cx);
         app.display_changed(cx, &old);
@@ -554,11 +553,21 @@ impl App {
         });
     }
 
+    /// The settings as the dialog `root` has them into those of the program, the devices to the
+    /// core.
+    fn take_settings(&mut self, root: &mut Control, d: &mut SettingsDialog) {
+        let ctx = self.model.ports.device_context(self.core.as_ref());
+        d.follow_devices(root, &self.config, ctx);
+        let ops = d.apply(root, &mut self.config);
+        if let Some(page) = d.applied_devices() {
+            self.devices_applied(page, ops);
+        }
+    }
+
     /// Apply of the settings dialog (the event's form, `d` its state).
     pub(super) fn settings_apply(&mut self, cx: &mut Context, d: &mut SettingsDialog) {
         let old = self.config.clone();
-        let ops = d.apply(cx.root(), &mut self.config);
-        self.devices_applied(d.devices(), ops);
+        self.take_settings(cx.root(), d);
         self.node_devices_changed(cx);
         self.settings_changed(cx);
         self.display_changed(cx, &old);

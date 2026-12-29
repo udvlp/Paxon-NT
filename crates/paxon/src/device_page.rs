@@ -360,6 +360,23 @@ impl Entry {
     fn is_node(&self) -> bool {
         matches!(self.device.kind, DeviceKind::Node(_))
     }
+
+    /// The device is `now` in the settings; what is changed here and not applied stays.
+    fn follow(&mut self, now: &Entry) {
+        let mut e = now.clone();
+        if self.applied.as_ref() != Some(&self.device.kind) {
+            e.device.kind = self.device.kind.clone();
+            e.changed = self.changed;
+        }
+        if self.device.disabled == self.started {
+            e.device.disabled = self.device.disabled;
+        }
+        if self.device.is_lent() != self.lent {
+            e.device.lent = self.device.lent;
+        }
+        e.param_text = std::mem::take(&mut self.param_text);
+        *self = e;
+    }
 }
 
 /// The channel the node can work on with the device `kind`.
@@ -405,8 +422,10 @@ pub enum CalibrateClick {
 pub struct DevicePage {
     /// The devices in their order, the node among them (not in the list).
     entries: Vec<Entry>,
-    /// Removed and not applied, still running.
+    /// Removed and not applied; those started still run.
     deleted: Vec<Entry>,
+    /// The ports of the devices in the order the settings have them.
+    order: Vec<PortId>,
     next_port: PortId,
     views: BTreeMap<PortId, PortView>,
     /// The devices of the computer of the core, for the lists of the device dialogs.
@@ -703,6 +722,7 @@ impl DevicePage {
         let mut page = DevicePage {
             entries: Vec::new(),
             deleted: Vec::new(),
+            order: Vec::new(),
             next_port: ctx.next_port,
             views: ctx.views,
             hardware: ctx.hardware,
@@ -733,7 +753,67 @@ impl DevicePage {
         }
         // the ports of PaxNet keep the numbers they have now, whatever becomes of the devices
         page.number_node();
+        page.order = page.ports_in_order();
         page
+    }
+
+    /// The ports the devices have, in their order.
+    fn ports_in_order(&self) -> Vec<PortId> {
+        self.entries.iter().filter_map(|e| e.port).collect()
+    }
+
+    /// The devices of the settings as they are now: another window or the core itself may have
+    /// changed them since the page was made or applied. What was changed here and is not applied
+    /// yet goes over them.
+    pub fn follow(&mut self, page: &mut Control, devices: &[Device], ctx: DeviceContext) {
+        self.checks_changed(page);
+        let before = (self.devices(), self.ports());
+        let port = self.selected(page).and_then(|i| self.entries[i].port);
+        let from = DevicePage::new(devices, ctx);
+        self.take_node(&from);
+        let has = |p: PortId, list: &[Entry]| list.iter().any(|e| e.port == Some(p));
+        self.deleted.retain(|e| e.port.is_some_and(|p| has(p, &from.entries)));
+        // moved here: the devices stay in this order, others come behind them
+        let (mine, old) = (self.ports_in_order(), &self.order);
+        let in_both = |a: &[PortId], b: &[PortId]| -> Vec<PortId> {
+            a.iter().copied().filter(|p| b.contains(p)).collect()
+        };
+        let moved = in_both(&mine, old) != in_both(old, &mine);
+        let (added, mut rest): (Vec<Entry>, Vec<Entry>) =
+            std::mem::take(&mut self.entries).into_iter().partition(|e| e.applied.is_none());
+        rest.retain(|e| e.port.is_some_and(|p| has(p, &from.entries)));
+        for now in &from.entries {
+            match rest.iter_mut().find(|e| e.port.is_some() && e.port == now.port) {
+                Some(e) => e.follow(now),
+                None if now.port.is_some_and(|p| has(p, &self.deleted)) => {}
+                None => {
+                    if let Some((p, view)) = now.port.and_then(|p| from.views.get_key_value(&p)) {
+                        self.views.insert(*p, view.clone());
+                    }
+                    rest.push(now.clone());
+                }
+            }
+        }
+        if !moved {
+            rest.sort_by_key(|e| from.entries.iter().position(|now| now.port == e.port));
+        }
+        // (the node stays the last)
+        let at = rest.len() - usize::from(rest.last().is_some_and(Entry::is_node));
+        let new = at..at + added.len();
+        rest.splice(at..at, added);
+        self.entries = rest;
+        new.for_each(|i| self.number_soundmodem(i));
+        self.order = from.ports_in_order();
+        if before != (self.devices(), self.ports()) {
+            for i in 0..self.entries.len() {
+                self.entries[i].param_text = self.applied_text(&self.entries[i]);
+            }
+            let row = port.and_then(|p| self.entries.iter().position(|e| e.port == Some(p)));
+            self.fill(page);
+            if row.is_some() {
+                self.select(page, row);
+            }
+        }
     }
 
     /// Whether the core takes numbers for the ports of PaxNet.
@@ -1120,7 +1200,7 @@ impl DevicePage {
             let same = |e: &Entry| DeviceClass::of(&e.device.kind) == class;
             let text = if self.entries.iter().any(same) {
                 Some(i18n::devices::FLEXNET_EXISTS.text())
-            } else if self.deleted.iter().any(same) {
+            } else if self.deleted.iter().any(|e| e.started && same(e)) {
                 Some(i18n::devices::FLEXNET_REMOVED.text())
             } else {
                 None
@@ -1185,7 +1265,7 @@ impl DevicePage {
     fn remove(&mut self, page: &mut Control, i: usize) {
         let row = self.row_of(i);
         let e = self.entries.remove(i);
-        if e.started {
+        if e.port.is_some() {
             self.deleted.push(e);
         }
         if let (Some(lv), Some(row)) = (page.find_list_mut(LIST), row)
@@ -1549,6 +1629,7 @@ impl DevicePage {
         for i in 0..self.entries.len() {
             self.apply_device(i, &mut ends, &mut ops);
         }
+        self.order = self.ports_in_order();
         ends.append(&mut ops);
         let ops = ends;
         self.show_starting(&ops);
