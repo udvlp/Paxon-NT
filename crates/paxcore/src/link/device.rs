@@ -94,6 +94,11 @@ impl DeviceLayer {
         }
     }
 
+    /// Whether the worker has yet to start the device.
+    pub fn is_opening(&self) -> bool {
+        self.opening
+    }
+
     /// Hands a command to the device, or keeps it for the device that starts; false when the
     /// device has ended.
     pub fn command(&mut self, c: LinkCommand) -> bool {

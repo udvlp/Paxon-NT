@@ -239,7 +239,15 @@ impl Core {
 
     /// The worker has started the device of a link port.
     pub(super) fn link_opened(&mut self, no: PortId, generation: u64, device: Box<dyn LinkDevice>) {
-        let layer = self.port_of(no, generation).and_then(|pi| self.ports[pi].device());
+        let now = self.time().ms;
+        let port = self.port_of(no, generation).map(|pi| &mut self.ports[pi]);
+        // it starts now, however long the worker had others to open
+        let layer = port.and_then(|p| {
+            if p.status.0 == DeviceStatus::Init {
+                p.status.1 = now;
+            }
+            p.device()
+        });
         let close = match layer {
             Some(d) => d.opened(device),
             // removed or replaced in the meantime
