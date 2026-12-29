@@ -63,6 +63,41 @@ fn tapped(tap: &mpsc::Receiver<Vec<u8>>) -> Vec<Frame> {
     tap.try_iter().map(|f| Frame::decode(&f).expect("a frame")).collect()
 }
 
+/// Without an acknowledgement a whole window is on the way: the maxframe of the port, with
+/// AX.25 2.2 that of modulo 128. A disconnect asked for meanwhile waits for all of the text.
+#[test]
+fn a_whole_window_is_sent() {
+    for (version, window) in [(None, 7), (Some(ax25::Version::Connect), 32)] {
+        let net = TestNet::new();
+        let (tx, tap) = mpsc::channel();
+        let (pa, pb, switch) = LoopbackPort::pair("A", "B");
+        let params = Params { version, n2: 20, ..params() };
+        let add = |st: &Station, port| {
+            st.cmd(st.core.devices().add_port(PortId(0), port, params, Vec::new()));
+        };
+        let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+        let mut b = Station::new(&net, settings("DB0TST", &[0]), Arc::new(NoExtensions));
+        add(&a, Box::new(pa.with_tap(tx)));
+        add(&b, Box::new(pb));
+        connect_pair(&mut a, &mut b);
+        a.advance(Duration::from_secs(1));
+        tap.try_iter().for_each(drop);
+
+        switch.set_down(true);
+        let text = "0123456789abcde\n".repeat(16 * 100);
+        a.cmd(Command::SendTextBlock { channel: ch(1), text: text.clone() });
+        a.advance(Duration::from_millis(50));
+        // (an I frame has an even control byte, with modulo 128 as well)
+        let sent = tap.try_iter().filter(|f| f[14] & 1 == 0).count();
+        assert_eq!(sent, window, "{version:?}");
+
+        a.cmd(Command::Disconnect { channel: ch(1) });
+        switch.set_down(false);
+        assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+        assert_eq!(b.text(1, OutputKind::Received), text, "{version:?}");
+    }
+}
+
 /// The filter of the monitor: callsigns and the radio channel, both at once; a channel that no
 /// port has hides nothing.
 #[test]

@@ -111,7 +111,7 @@ impl Bed {
     }
 
     fn room(&mut self, link: LinkId, frames: usize) -> Vec<Action> {
-        self.input(Input::Room { link, frames })
+        self.input(Input::Room { link, frames, most: 8 })
     }
 
     /// A line of the visitor, and what comes back.

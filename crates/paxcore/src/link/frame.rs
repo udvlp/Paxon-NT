@@ -76,6 +76,12 @@ fn frack(info: &ax25::LinkInfo) -> u32 {
     if info.dama { 0 } else { ((info.t1 + 500) / 1000).max(1) }
 }
 
+/// The I frames the engine gets at most: a whole window and one more, for the next burst (a
+/// modulo 128 link has a window of more than [`TX_LIMIT`]).
+fn tx_limit(info: &ax25::LinkInfo) -> usize {
+    TX_LIMIT.max(info.max_frame as usize + 1)
+}
+
 fn reason(r: Reason) -> DisconnectReason {
     match r {
         Reason::Normal => DisconnectReason::Normal,
@@ -399,7 +405,7 @@ impl LinkLayer for FrameLayer {
     ) -> Option<usize> {
         let info = self.engine.link_info(link.0)?;
         let mut unack = info.unack;
-        while unack < TX_LIMIT {
+        while unack < tx_limit(&info) {
             let Some(d) = queue.front() else {
                 break;
             };
@@ -515,10 +521,11 @@ impl NodeSide for FrameLayer {
         link.map(LinkHandle).map_err(|_| DisconnectReason::Busy)
     }
 
-    fn free(&self, link: LinkHandle) -> Option<usize> {
+    fn free(&self, link: LinkHandle) -> Option<(usize, usize)> {
         let info = self.engine.link_info(link.0)?;
         // (an incoming link not answered yet is disconnected to the engine)
-        (info.state >= State::InfoTransfer).then(|| TX_LIMIT.saturating_sub(info.unack))
+        let most = tx_limit(&info);
+        (info.state >= State::InfoTransfer).then(|| (most.saturating_sub(info.unack), most))
     }
 
     fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>) {

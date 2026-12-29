@@ -108,9 +108,9 @@ impl TcpLink {
         }
     }
 
-    /// The frames there is room for.
-    pub(super) fn free(&self) -> usize {
-        QUEUE.saturating_sub(self.line.state().queued) / FRAME
+    /// The frames there is room for, now and while none waits.
+    pub(super) fn free(&self) -> (usize, usize) {
+        (QUEUE.saturating_sub(self.line.state().queued) / FRAME, QUEUE / FRAME)
     }
 
     /// The frames the node takes.

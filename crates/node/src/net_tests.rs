@@ -148,7 +148,7 @@ impl Net {
         while let Some(link) = self.rooms.pop_front() {
             let End::Node(n, id) = link else { continue };
             let frames = WINDOW - self.under_way.get(&link).copied().unwrap_or(0);
-            self.input(n, Input::Room { link: id, frames });
+            self.input(n, Input::Room { link: id, frames, most: WINDOW });
         }
     }
 
@@ -211,7 +211,7 @@ impl Net {
                 let Some(u) = self.under_way.get_mut(&end) else { return };
                 *u -= 1;
                 let frames = WINDOW - *u;
-                self.input(n, Input::Room { link, frames });
+                self.input(n, Input::Room { link, frames, most: WINDOW });
                 if frames == WINDOW && self.ending.contains(&end) {
                     self.cut(end, Reason::Normal);
                 }
@@ -266,7 +266,10 @@ impl Net {
                 self.rooms.push_back(end);
                 if let End::Node(m, l) = other {
                     self.later(Way2::Input(m, Input::Up { link: l }));
-                    self.later(Way2::Input(m, Input::Room { link: l, frames: WINDOW }));
+                    self.later(Way2::Input(
+                        m,
+                        Input::Room { link: l, frames: WINDOW, most: WINDOW },
+                    ));
                 }
             }
             Action::Refuse { link } => {
@@ -348,7 +351,7 @@ impl Net {
                 for e in [end, other] {
                     let End::Node(n, link) = e else { unreachable!() };
                     self.later(Way2::Input(n, Input::Up { link }));
-                    self.later(Way2::Input(n, Input::Room { link, frames: WINDOW }));
+                    self.later(Way2::Input(n, Input::Room { link, frames: WINDOW, most: WINDOW }));
                 }
                 return;
             }
@@ -376,7 +379,7 @@ impl Net {
         self.stations[s].link = Some(end);
         self.stations[s].from = format!("{my} {}", ax25::via_to_string(&via, true));
         self.later(Way2::Input(n, Input::Up { link }));
-        self.later(Way2::Input(n, Input::Room { link, frames: WINDOW }));
+        self.later(Way2::Input(n, Input::Room { link, frames: WINDOW, most: WINDOW }));
     }
 
     fn frame(&mut self, n: usize, port: Port, raw: Vec<u8>) {
@@ -465,6 +468,25 @@ fn row(names: &[&str], change: impl Fn(usize, &mut Config)) -> Net {
 }
 
 const ROW: [&str; 4] = ["DB0AAA", "DB0BBB", "DB0CCC", "DB0DDD"];
+
+/// The neighbour takes fewer I frames than the link had room for at first (its XID): none waits
+/// for that, so that it still hears of new destinations.
+#[test]
+fn a_link_that_takes_fewer_frames_than_at_first() {
+    let mut net = row(&ROW[..3], |_, _| ());
+    net.wires[1].2 = false;
+    net.run(10 * 60_000);
+    let to_first =
+        |(_, l): &(&LinkId, &Link)| matches!(l.role, Role::Trunk(n) if n.port == Port(2));
+    let link = *net.nodes[1].links.iter().find(to_first).unwrap().0;
+    net.input(1, Input::Room { link, frames: 33, most: 33 });
+    net.input(1, Input::Room { link, frames: WINDOW, most: WINDOW });
+    let known = |net: &Net| net.nodes[0].route(call(ROW[2]), &[]).is_some();
+    assert!(!known(&net));
+    net.wires[1].2 = true;
+    net.run(30 * 60_000);
+    assert!(known(&net));
+}
 
 /// The nodes answer to SSIDs 0 to 7: connects to one of the higher ones and through it, at the
 /// prompt and straight through, over the neighbour's own link and one node further.

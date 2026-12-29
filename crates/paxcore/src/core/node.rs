@@ -74,7 +74,7 @@ pub(super) struct NodeLink {
     /// The I frames the node takes at a time.
     pub(super) room: usize,
     /// The room for I frames of the node it has been told last.
-    told: Option<usize>,
+    told: Option<(usize, usize)>,
 }
 
 /// A link of the node over TCP.
@@ -83,7 +83,7 @@ struct NodeTcp {
     link: TcpLink,
     up: bool,
     /// As [`NodeLink::told`].
-    told: Option<usize>,
+    told: Option<(usize, usize)>,
 }
 
 impl NodeHost {
@@ -502,15 +502,15 @@ impl Core {
         for l in &mut h.links {
             let p = ports.iter_mut().find(|p| p.no == l.port && p.running);
             let free = p.and_then(|p| p.node_side()).and_then(|p| p.free(l.link));
-            let Some(frames) = free.filter(|_| !l.waiting) else { continue };
-            if l.told.replace(frames) != Some(frames) {
-                rooms.push(Input::Room { link: l.id, frames });
+            let Some((frames, most)) = free.filter(|_| !l.waiting) else { continue };
+            if l.told.replace((frames, most)) != Some((frames, most)) {
+                rooms.push(Input::Room { link: l.id, frames, most });
             }
         }
         for l in h.tcp.iter_mut().filter(|l| l.up) {
-            let frames = l.link.free();
-            if l.told.replace(frames) != Some(frames) {
-                rooms.push(Input::Room { link: l.id, frames });
+            let (frames, most) = l.link.free();
+            if l.told.replace((frames, most)) != Some((frames, most)) {
+                rooms.push(Input::Room { link: l.id, frames, most });
             }
         }
         for r in rooms {
@@ -1425,31 +1425,39 @@ mod tests {
 
     #[test]
     fn the_room_of_a_link() {
-        let line = Line::new();
+        the_room_over(ax25::Params::default(), TX_LIMIT);
+        // with modulo 128 a whole window and one more
+        let version = Some(ax25::Version::Connect);
+        the_room_over(ax25::Params { version, ..ax25::Params::default() }, 33);
+    }
+
+    /// `most`: the room of a link over ports with these parameters.
+    fn the_room_over(params: ax25::Params, most: usize) {
+        let line = Line::over(params, Arc::new(crate::NoExtensions));
         line.play();
         let link = line.new_link();
         let (my, peer) = (call("DG1FAZ"), call("DB0TST"));
         line.act(Action::Connect { link, port: Port(2), my, peer, via: Vec::new() });
         assert_eq!(line.told()[0], Input::Up { link });
         line.to_dest.set_down(true);
-        for _ in 0..TX_LIMIT {
+        for _ in 0..most {
             line.act(Action::Send { link, pid: 0xCF, data: vec![1] });
         }
         line.net.settle();
-        let rooms = |line: &Line| -> Vec<usize> {
+        let rooms = |line: &Line| -> Vec<(usize, usize)> {
             let all = line
                 .node
                 .with_core(|c| std::mem::take(c.node.as_mut().unwrap().played.as_mut().unwrap()));
             let room = |i| match i {
-                Input::Room { frames, .. } => Some(frames),
+                Input::Room { frames, most, .. } => Some((frames, most)),
                 _ => None,
             };
             all.into_iter().filter_map(room).collect()
         };
-        assert_eq!(rooms(&line), [0]);
+        assert_eq!(rooms(&line), [(0, most)]);
         line.to_dest.set_down(false);
         line.net.advance(SEC * 60);
-        assert_eq!(rooms(&line).last(), Some(&TX_LIMIT));
+        assert_eq!(rooms(&line).last(), Some(&(most, most)));
     }
 
     #[test]

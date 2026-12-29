@@ -18,7 +18,7 @@ fn comes(n: &mut Node, ms: u64, port: u32, peer: &str) -> (LinkId, Vec<Action>) 
     let (my, peer) = (call("DB0NOD"), call(peer));
     n.input(at(ms), Input::Incoming { link, port: Port(port), my, peer, via: vec![] });
     let mut a = n.take_actions();
-    n.input(at(ms), Input::Room { link, frames: 1000 });
+    n.input(at(ms), Input::Room { link, frames: 1000, most: 1000 });
     a.extend(n.take_actions());
     (link, a)
 }
@@ -79,7 +79,7 @@ fn a_visitor_that_turns_out_to_be_a_node_is_not_held() {
     let link = n.new_link();
     let (my, peer) = (call("DB0NOD"), call("DB0NBR"));
     n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
-    n.input(at(1000), Input::Room { link, frames: 4 });
+    n.input(at(1000), Input::Room { link, frames: 4, most: 4 });
     let rooms = |a: &[Action]| {
         let room = |a: &Action| match a {
             Action::SetRoom { frames, .. } => Some(*frames),
@@ -103,7 +103,7 @@ fn a_visitor_that_turns_out_to_be_a_convers_partner_is_not_held() {
     let link = n.new_link();
     let (my, peer) = (call("DB0NOD"), call("DB0NBR"));
     n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
-    n.input(at(1000), Input::Room { link, frames: 8 });
+    n.input(at(1000), Input::Room { link, frames: 8, most: 8 });
     n.take_actions();
     assert_eq!(n.links[&link].out.len(), 7);
     let room = says(&mut n, 1000, link, "convers\r").into_iter().rev().find_map(|a| match a {
@@ -318,14 +318,14 @@ fn many_commands_in_one_frame() {
     let link = n.new_link();
     let (my, peer) = (call("DB0NOD"), call("DL1AAA"));
     n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
-    n.input(at(1000), Input::Room { link, frames: 1 });
+    n.input(at(1000), Input::Room { link, frames: 1, most: 1 });
     n.input(at(1000), Input::Data { link, pid: PID_TEXT, data: b"i\r".repeat(100) });
     assert!(n.links[&link].out.len() < 3 * QUEUE);
     // all are answered in the end
     let mut answers = String::new();
     for i in 0..5000 {
         answers += &text(&n.take_actions());
-        n.input(at(1000 + i), Input::Room { link, frames: 1 });
+        n.input(at(1000 + i), Input::Room { link, frames: 1, most: 1 });
         assert!(n.links[&link].out.len() < 3 * QUEUE);
     }
     assert_eq!(answers.matches('i').count(), 300_000);
@@ -345,7 +345,7 @@ fn what_comes_with_a_connect_is_not_lost() {
     // nothing more until the station has it
     assert!(a.contains(&Action::SetRoom { link: v, frames: 0 }), "{a:?}");
     n.input(at(1000), Input::Up { link: far });
-    n.input(at(1000), Input::Room { link: far, frames: 100 });
+    n.input(at(1000), Input::Room { link: far, frames: 100, most: 100 });
     assert_eq!(text(&n.take_actions()).matches('x').count(), 20 * 256);
 }
 

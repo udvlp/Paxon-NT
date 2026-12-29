@@ -125,9 +125,9 @@ pub enum Input {
     Reset { link: LinkId },
     /// An I frame.
     Data { link: LinkId, pid: u8, data: Vec<u8> },
-    /// The link takes this many I frames now; told when it changes, first when the link is up,
-    /// and after every [`Action::Send`].
-    Room { link: LinkId, frames: usize },
+    /// The link takes this many I frames now, and `most` while none of them waits; told when it
+    /// changes, first when the link is up, and after every [`Action::Send`].
+    Room { link: LinkId, frames: usize, most: usize },
     /// A frame received on the port, whatever it is.
     Heard { port: Port, frame: Frame },
     /// A frame sent on the port, whoever sent it.
@@ -383,9 +383,10 @@ impl Node {
             Input::Down { link, reason } => self.link_down(now, link, reason),
             Input::Reset { link } => self.link_reset(now, link),
             Input::Data { link, pid, data } => self.data(now, link, pid, data),
-            Input::Room { link, frames } => {
+            Input::Room { link, frames, most } => {
                 if let Some(l) = self.links.get_mut(&link) {
                     l.room = frames;
+                    l.most = most;
                     l.touched = true;
                 }
                 self.trunk_room(now, link);
