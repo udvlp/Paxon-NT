@@ -54,6 +54,10 @@ const DATA_LEN: usize = 250;
 const INIT_WAIT: Duration = Duration::from_secs(30);
 const INIT_TRIES: u32 = 5;
 
+/// Files a transfer may bring: each stays open until its end, and the system lets a program
+/// have only so many open at once.
+const MAX_FILES: usize = 100;
+
 /// A packet, or what stands between packets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Packet {
@@ -516,6 +520,9 @@ impl<S: Storage> YappReceive<S> {
             self.refuse(core, "Invalid header", out);
             return;
         };
+        if self.complete.len() >= MAX_FILES {
+            return self.refuse(core, "Too many files", out);
+        }
         self.mtime = h.date.and_then(crate::send::dos_to_system_time);
         self.checksum = h.date.is_some();
         self.blocks = BlockList::new(h.size, &core.ctx.call);

@@ -405,6 +405,24 @@ fn yapp_receives_several_files() {
     assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"A");
 }
 
+/// The files of a transfer stay open until its end: it takes only so many, and they are kept.
+#[test]
+fn yapp_receives_only_so_many_files() {
+    let dir = TempDir::new("yappn");
+    let mut b = Side::new(ctx(dir.path(), "DL1ABC"));
+    let now = Instant::now();
+    b.deliver(b"\x05\x01".to_vec(), now);
+    for i in 0..100 {
+        let file = format!("\x01\x06f{i:02}\x001\0\x02\x01A\x03\x01").into_bytes();
+        let sent = b.deliver(file, now);
+        assert_eq!(sent, [b"\x06\x02", b"\x06\x03"], "{i}");
+    }
+    let sent = b.deliver(b"\x01\x06end\x001\0".to_vec(), now);
+    assert_eq!(sent, [b"\x15\x0eToo many files"]);
+    assert_eq!(b.ends[0].reason, EndReason::Aborted);
+    assert_eq!(b.saved.len(), 100);
+}
+
 /// What does not fit ends the reception, and the rest of the file is no text.
 #[test]
 fn yapp_receiver_refuses_what_does_not_fit() {
