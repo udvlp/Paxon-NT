@@ -193,3 +193,34 @@ fn agwpe_over_tcp() {
     ready(&mut s);
     device.close();
 }
+
+/// A device closed while it connects starts no Direwolf any more, and one closed after the
+/// start does not wait for it.
+#[test]
+fn a_closed_device_starts_no_direwolf() {
+    let starts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let flags = Arc::new(StopFlags::default());
+    let launcher = |stop: bool| {
+        let (starts, flags) = (Arc::clone(&starts), Arc::clone(&flags));
+        Launcher::with_spawn(Launch::default(), move |_: &Launch| {
+            starts.fetch_add(1, Ordering::SeqCst);
+            if stop {
+                flags.stop(false);
+            }
+            let mut program = launch::sleeper()?;
+            program.kill()?;
+            Ok(program)
+        })
+    };
+    let (tx, _events) = mpsc::channel();
+    // (without an address every connect fails at once)
+    let open = |l| direwolf_open_with(String::new(), Some(l), EventSink::new(7, tx.clone()));
+
+    let begun = Instant::now();
+    assert!(open(launcher(true))(&flags).is_err());
+    assert_eq!(starts.load(Ordering::SeqCst), 1);
+    assert!(begun.elapsed() < LAUNCH_WAIT, "{:?}", begun.elapsed());
+
+    assert!(open(launcher(false))(&flags).is_err());
+    assert_eq!(starts.load(Ordering::SeqCst), 1, "started though closed");
+}
