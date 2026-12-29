@@ -318,6 +318,14 @@ impl TextSession {
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
     }
 
+    /// The path is said to be back at a station on the way. The station it had gone on to can
+    /// say so too: no login or password prompt counts until the next own command, else it would
+    /// get the answers meant for the other.
+    pub(super) fn path_went_back(&mut self) {
+        self.diebox_done();
+        self.password_lines = 0;
+    }
+
     /// Whether the piece `t` (not empty) starts with the LF of a line end CR LF: only the
     /// console takes it, what counts at the start of a line stands behind it.
     pub(super) fn line_feed(&mut self, t: &[u8]) -> bool {
@@ -914,6 +922,7 @@ impl Connection {
             let partner = self.station_type;
             if self.infobox_reconnect(&call) {
                 self.last_station_type = partner;
+                self.text.path_went_back();
             } else {
                 return;
             }

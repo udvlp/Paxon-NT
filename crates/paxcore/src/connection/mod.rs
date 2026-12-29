@@ -1173,6 +1173,46 @@ mod tests {
         assert!(failed.is_empty(), "{failed:#?}");
     }
 
+    /// A station connected to through another one says unasked that the path is back at that one:
+    /// what it asks for then is not answered with the password of the other.
+    #[test]
+    fn a_reconnect_unasked_gets_no_password() {
+        struct Answers;
+        impl Extensions for Answers {
+            fn password(
+                &self,
+                _prompt: &PasswordPrompt,
+                _kind: PasswordKind,
+                info: &ConnectionInfo,
+            ) -> Result<Option<String>, crate::ext::PasswordError> {
+                Ok(Some(format!("pw-{}", info.call)))
+            }
+
+            fn diebox_login(&self, line: &[u8], info: &ConnectionInfo) -> crate::DieboxLogin {
+                let asked = line.starts_with(b"Login: ");
+                let responses = Vec::from_iter(asked.then(|| format!("PRIV {}", info.call)));
+                crate::DieboxLogin { responses, ..Default::default() }
+            }
+        }
+        for prompt in [&b"DB0ABC> 3 7 1 12 5\r"[..], b"DB0ABC> [0123456789]\r", b"Login: \r"] {
+            let mut t = T::new(true);
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &Answers,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.receive(b"(XNET) DB0ABC\r=>", &mut cx);
+            t.c.send_text("c dl0xyz\n", &mut cx);
+            t.c.receive(b"*** connected to DL0XYZ\r", &mut cx);
+            t.c.receive(b"*** reconnected to DB0ABC\r", &mut cx);
+            assert_eq!(t.c.call, "DB0ABC");
+            t.c.receive(prompt, &mut cx);
+            let prompt = String::from_utf8_lossy(prompt);
+            assert_eq!(String::from_utf8(t.sent()).unwrap(), "c dl0xyz\r", "{prompt}");
+        }
+    }
+
     /// RMNC/FlexNet answers "sys" right behind its prompt "=>", without a CR first (XNet sends
     /// one): the password prompt is still found.
     #[test]
