@@ -93,6 +93,25 @@ fn a_visitor_that_turns_out_to_be_a_node_is_not_held() {
     assert_eq!(rooms(&n.take_actions()).last(), Some(&QUEUE));
 }
 
+/// Who is in the convers stays a visitor, and leaves it with the link.
+#[test]
+fn a_visitor_in_the_convers_is_no_node() {
+    let mut n = one(|c| {
+        (c.ports[0].netrom, c.ports[0].find) = (true, true);
+        c.alias = "NOD".into();
+    });
+    let (link, _) = comes(&mut n, 1000, 1, "DB0NBR");
+    says(&mut n, 1000, link, "convers 5\r");
+    for pid in [0xCF, 0xCE] {
+        n.input(at(2000), Input::Data { link, pid, data: vec![b'0'; 20] });
+        assert_eq!(n.trunks.len(), 0);
+    }
+    assert!(text(&says(&mut n, 2000, link, "/who\r")).contains("db0nbr"));
+    assert_eq!(n.chat.convers.host_of("DB0NBR"), Some("db0nod"));
+    leaves(&mut n, 3000, link);
+    assert_eq!(n.chat.convers.host_of("DB0NBR"), None);
+}
+
 #[test]
 fn netrom_added_to_a_link_that_is_up() {
     let mut net = row(&ROW[..2], |i, c| c.alias = format!("NODE{}", i + 1));

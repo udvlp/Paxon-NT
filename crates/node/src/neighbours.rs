@@ -323,6 +323,10 @@ impl Node {
     /// A visitor turns out to be a node the settings do not name.
     pub(crate) fn visitor_is_node(&mut self, now: Clock, link: LinkId, pid: u8, data: &[u8]) {
         let Some(l) = self.links.get_mut(&link) else { return };
+        // (the convers would keep the user for ever)
+        if l.session().is_some_and(|s| s.convers) {
+            return;
+        }
         let n = Neighbour { port: l.port, call: l.peer };
         let open = self.config.port(n.port).is_some_and(|p| match pid {
             PID_FLEXNET => p.find,
