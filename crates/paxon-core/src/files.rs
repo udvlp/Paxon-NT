@@ -300,9 +300,20 @@ mod tests {
     fn no_file_of_keys_is_downloaded() {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("paxon.toml");
-        for name in
-            ["paxon-core.lock", "test-clients.toml", "paxon-relay.key", "Paxon-Clients.TOML.bak"]
-        {
+        for name in [
+            "paxon-core.lock",
+            "test-clients.toml",
+            "paxon-relay.key",
+            "Paxon-Clients.TOML.bak",
+            // the cores a window of this computer connects to, with their keys
+            "paxon-cores.toml",
+            "paxon-remote.toml",
+            // left over when a file of them was not written to its end
+            "paxon-clients.tmp",
+            "paxon-relay.tmp",
+            "paxon-cores.tmp",
+            "paxon-remote.tmp",
+        ] {
             let file = dir.path().join(name);
             fs::write(&file, b"secret").unwrap();
             let path = file.to_string_lossy().into_owned();
