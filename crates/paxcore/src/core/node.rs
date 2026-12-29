@@ -2245,6 +2245,33 @@ mod tests {
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(PortId(2), other(40))])]);
     }
 
+    /// The program's operator keeps a TX delay before the port has started anew with it: the new
+    /// one is written, not the one it still runs with.
+    #[test]
+    fn a_tx_delay_kept_before_the_port_starts_anew() {
+        let (line, changes) = with_sysop();
+        let kiss = |tx_delay| {
+            config::DeviceKind::Kiss(config::TncSettings { tx_delay, ..Default::default() })
+        };
+        let built = || {
+            let (a, _, _) = LoopbackPort::pair("far", "x");
+            line.node.devices().add_port(PortId(2), Box::new(a), ax25::Params::default(), vec![])
+        };
+        let Command::AddPort { port, saved, .. } = built() else { unreachable!() };
+        line.node.send(Command::AddPort { port, device: kiss(25), saved });
+        line.net.settle();
+        connect(&line.node, NODE, "DL1OWN", "DB0NOD");
+        line.net.advance(SEC * 3);
+        log_in(&line, "DB0NOD");
+        let _ = built();
+        assert!(typed(&line, &line.caller, "p t 30 2\n").contains("starts anew"));
+        assert!(typed(&line, &line.node, "ok\n").contains("*** kept"));
+        let all = std::mem::take(&mut *changes.0.lock().unwrap());
+        assert_eq!(all, [("DL1OWN".to_string(), vec![(port, kiss(30))])]);
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!(line.node.with_core(|c| c.kinds.get(&port).cloned()), Some(kiss(30)));
+    }
+
     /// MODE has the channel access and the state of a port; RESET starts one anew that hangs.
     #[test]
     fn the_sysop_starts_a_port_anew() {

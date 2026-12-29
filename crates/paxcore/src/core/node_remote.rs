@@ -271,7 +271,9 @@ impl Core {
         }
         let mut devices = Vec::new();
         for port in trial.devices.into_keys() {
-            if let Some(kind) = self.kinds.get(&port) {
+            // (the change may not have applied yet)
+            let next = self.reopen.iter().find(|r| r.1 == port).map(|r| &r.2);
+            if let Some(kind) = next.or_else(|| self.kinds.get(&port)) {
                 devices.push((port, kind.clone()));
             }
         }
