@@ -1112,7 +1112,8 @@ mod tests {
         assert!(d.apply(&mut f, &mut c).is_empty());
         assert_eq!(c.my_calls.len(), 1);
         assert_eq!(c.general.channels, 40);
-        assert_eq!(c.general.console_rows, 500);
+        // no number: the setting stays
+        assert_eq!(c.general.console_rows, 1250);
         assert!(c.general.local_echo);
         assert!(c.extended.pgp.detailed_output);
         assert_eq!(c.display.font_percent, 75);
@@ -1278,5 +1279,24 @@ mod tests {
             d.apply(&mut f, &mut c);
             assert_eq!(c.files.remote, root);
         }
+    }
+
+    /// A number field left empty changes nothing and shows the number again; it does not mean
+    /// the lowest one.
+    #[test]
+    fn an_empty_number_stays_as_it_was() {
+        let mut c = config();
+        (c.general.channels, c.general.console_rows) = (7, 2000);
+        let mut f = form();
+        let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+        d.fill(&mut f, &c);
+        for name in [general::CHANNELS, general::LINES] {
+            set_text(&mut f, name, "");
+        }
+        assert_eq!(d.rows_changed(&f, &c), None);
+        d.apply(&mut f, &mut c);
+        assert_eq!((c.general.channels, c.general.console_rows), (7, 2000));
+        assert_eq!(text(&f, general::CHANNELS).as_deref(), Some("7"));
+        assert_eq!(text(&f, general::LINES).as_deref(), Some("2000"));
     }
 }
