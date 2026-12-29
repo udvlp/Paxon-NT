@@ -920,8 +920,9 @@ fn a_broken_connection_resumes_where_it_was() {
     a.wait("the connect missed", |e| matches!(e, Event::Channel { info: i } if i.channel == 1));
     assert!(a.link().connected());
     assert_eq!(a.link().link_state().unwrap().generation, 0);
-    let log = std::fs::read_to_string(s.with_file_name("paxon-core.log")).unwrap();
-    assert!(log.contains("resumed after"), "{log}");
+    // (the core logs it after it has sent the events)
+    let log = || std::fs::read_to_string(s.with_file_name("paxon-core.log")).unwrap();
+    until("resumed in the log", || log().contains("resumed after"));
     a.close();
     b.stop_core();
 }
