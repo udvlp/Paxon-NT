@@ -23,6 +23,27 @@ fn serial_writes_do_not_wait_for_the_driver() {
     assert_eq!(w.port.0, b"\x00\x01\x05JHOST0");
 }
 
+/// The errors of a device that is no longer there (EIO, ENXIO) come from serialport without
+/// the system's number: the port has gone all the same and is opened again.
+#[cfg(unix)]
+#[test]
+fn a_port_that_has_gone_is_told_without_the_number_of_the_error() {
+    struct Gone;
+    impl Write for Gone {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            let kind = serialport::ErrorKind::Unknown;
+            Err(serialport::Error::new(kind, "Input/output error").into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut w = SerialWriter { port: ManuallyDrop::new(Gone), name: "ttyUSB0".into() };
+    let e = write_all(&mut w, b"abc").unwrap_err();
+    assert!(reopens(&e), "{e:?}");
+    assert_eq!(e.fault(), StreamFault::Write("Input/output error".into()));
+}
+
 /// The bytes queued at the close: as long as the port sends them it waits, also at a low baud
 /// rate; a TNC that holds the handshake gets a second more than they take, six at most.
 #[test]

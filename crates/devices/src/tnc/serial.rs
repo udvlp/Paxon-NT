@@ -325,9 +325,19 @@ type NativePort = super::overlapped::Duplex;
 #[cfg(unix)]
 type NativePort = serialport::TTYPort;
 
+/// An error of a read or a write as [`crate::is_gone`] knows it. Outside Windows serialport
+/// leaves out the system's number and gives those of a port that is no longer there (EIO,
+/// ENXIO, ENODEV) as [`ErrorKind::Other`].
+fn told(e: io::Error) -> io::Error {
+    if cfg!(unix) && e.kind() == ErrorKind::Other {
+        return io::Error::new(ErrorKind::BrokenPipe, e.to_string());
+    }
+    e
+}
+
 impl Read for SerialReader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.port.read(buf)
+        self.port.read(buf).map_err(told)
     }
 }
 
@@ -427,7 +437,7 @@ pub(super) struct SerialWriter<W> {
 impl<W: Write> Write for SerialWriter<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let most = if cfg!(windows) { USB_PACKET } else { usize::MAX };
-        self.port.write(&buf[..buf.len().min(most)])
+        self.port.write(&buf[..buf.len().min(most)]).map_err(told)
     }
 
     fn flush(&mut self) -> io::Result<()> {
