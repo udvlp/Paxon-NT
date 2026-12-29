@@ -145,6 +145,7 @@ impl Window {
             paxcore::knows::NODE_PORTS,
             paxcore::knows::NODE_CONVERS,
             paxcore::knows::NODE_COMMANDS,
+            paxcore::knows::NODE_LINK_PORTS,
             paxcore::knows::DEVICE_NAMES,
             paxcore::knows::LENDING,
         ] {

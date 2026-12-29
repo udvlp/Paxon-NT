@@ -15,8 +15,9 @@ use node::{
 };
 use node::{Rule, Text, Way};
 
+use super::Core;
+use super::node_ports::Numbered;
 use super::transmitter::Shared;
-use super::{Core, Layer};
 use crate::api::{Command, TestSignal};
 use crate::ids::PortId;
 use crate::port::{DeviceStatus, PortInfo};
@@ -53,13 +54,6 @@ pub(super) struct Sysop {
     pub since: u64,
 }
 
-/// A port as its number names it.
-pub(super) struct Numbered {
-    port: PortId,
-    pub(super) number: u32,
-    pub(super) info: PortInfo,
-}
-
 impl Core {
     /// What the sysop asks for, and the answer.
     pub(super) fn node_change(&mut self, who: &Sysop, change: Change) {
@@ -73,20 +67,7 @@ impl Core {
         }
     }
 
-    /// The frame ports the node could work on, also those it does not.
-    pub(super) fn numbered(&self) -> Vec<Numbered> {
-        let port = |p: &super::PortEntry| {
-            let ours = matches!(p.layer, Layer::Frame(_)) && !self.is_lent(p.no);
-            // (one that could not be opened has told nothing)
-            let info = self.info_of(p).filter(|_| ours)?;
-            Some(Numbered { port: p.no, number: self.number_of(p.no, Some(&info)), info })
-        };
-        let mut all: Vec<Numbered> = self.ports.iter().filter_map(port).collect();
-        all.sort_by_key(|p| p.number);
-        all
-    }
-
-    fn change(&mut self, who: &Sysop, change: &Change) -> Result<String, String> {
+    pub(super) fn change(&mut self, who: &Sysop, change: &Change) -> Result<String, String> {
         let now = self.time().ms;
         let ports = self.numbered();
         let Some(h) = &self.node else { return Err("no node".into()) };
@@ -417,9 +398,9 @@ impl Core {
         let mut out =
             format!("Port {} Mode    TXD    P Slot  State", node::port_columns("Name", "Type"));
         for p in ports.iter().filter(|p| only.is_none_or(|n| n == p.number)) {
-            let (kind, name) = p.info.kind_and_name();
+            let (kind, name) = p.kind_and_name();
             let name = node::port_columns(name, kind);
-            let mode = mode_of(h.settings(), &p.info).to_string();
+            let mode = mode_of(h.settings(), p).to_string();
             let mut kind = self.kinds.get(&p.port).cloned();
             let access = kind.as_mut().and_then(DeviceKind::access_mut);
             let access = access.map(|a| [*a.tx_delay, *a.persistence, *a.slot_time]);
@@ -477,7 +458,9 @@ fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<()
         }
         Change::Link(line) => {
             let new = LinkConfig::parse(line).ok_or("no neighbour")?;
-            by_number(ports, new.port)?;
+            if by_number(ports, new.port)?.radio.is_some() && new.kind != LinkKind::Local {
+                return Err(format!("port {} has no neighbours, only LOCAL", new.port));
+            }
             let key = |l: &LinkConfig| {
                 // (NET/ROM with INP3 or without is one protocol)
                 let kind = if l.kind == LinkKind::Inp3 { LinkKind::NetRom } else { l.kind };
@@ -505,14 +488,23 @@ fn apply(change: &Change, s: &mut NodeSettings, ports: &[Numbered]) -> Result<()
             if *number > NODE_MAX_PORT {
                 return Err(format!("0 to {NODE_MAX_PORT}"));
             }
-            if ports.iter().any(|q| q.number == *number && q.port != p.port) {
+            let itself = |q: &Numbered| (q.port, q.radio) == (p.port, p.radio);
+            if ports.iter().any(|q| q.number == *number && !itself(q)) {
                 return Err("another port has this number".into());
             }
             s.set_port_number(&p.info.node_id(), *number);
             s.renumber(&[(*port, *number)]);
         }
         Change::Mode { port, mode } => {
-            let p = &by_number(ports, *port)?.info;
+            let p = by_number(ports, *port)?;
+            if p.radio.is_some() {
+                if *mode != (Mode { off: mode.off, ..Mode::default() }) {
+                    return Err(format!("port {port} is for access only: + or -"));
+                }
+                mark(&mut s.link_ports, &p.info, ports, !mode.off);
+                return Ok(());
+            }
+            let p = &p.info;
             for (list, on) in [
                 (&mut s.ports_off, mode.off),
                 (&mut s.find_ports, mode.find),
@@ -593,7 +585,11 @@ fn mark(list: &mut Vec<String>, port: &PortInfo, all: &[Numbered], on: bool) {
     list.retain(|p| *p != id);
 }
 
-fn mode_of(s: &NodeSettings, port: &PortInfo) -> Mode {
+fn mode_of(s: &NodeSettings, p: &Numbered) -> Mode {
+    let port = &p.info;
+    if p.radio.is_some() {
+        return Mode { off: !p.is_on(s), ..Mode::default() };
+    }
     Mode {
         off: port.is_in(&s.ports_off),
         find: port.is_in(&s.find_ports),

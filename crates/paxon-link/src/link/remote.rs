@@ -212,6 +212,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::NODE_COMMANDS.into());
+    knows.push(paxcore::knows::NODE_LINK_PORTS.into());
     knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::LENDING.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
@@ -838,6 +839,11 @@ impl CoreLink for RemoteLink {
     fn has_convers(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_CONVERS))
+    }
+
+    fn has_node_link_ports(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_LINK_PORTS))
     }
 
     fn has_node_commands(&self) -> bool {

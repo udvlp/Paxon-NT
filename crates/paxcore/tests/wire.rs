@@ -455,6 +455,7 @@ fn node_state() -> paxcore::NodeState {
             NodeVisitor {
                 link: 7,
                 port: Some(2),
+                radio: None,
                 call: "DG1FAZ-1".into(),
                 since: 75,
                 to: String::new(),
@@ -463,6 +464,7 @@ fn node_state() -> paxcore::NodeState {
             NodeVisitor {
                 link: (1 << 53) - 1,
                 port: None,
+                radio: None,
                 call: "DL1ABC".into(),
                 since: 3,
                 to: "DB0FAR-8".into(),

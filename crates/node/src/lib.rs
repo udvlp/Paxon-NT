@@ -70,7 +70,7 @@ use session::Session;
 pub use state::{CIRCUIT, Net, NodeDestination, NodeNeighbour, NodeVisitor, TrunkState};
 pub use sysop::MIN_PASSWORD;
 
-/// A frame port, by the number the core gives it, or the program itself.
+/// A port, by the number the core gives it, or the program itself.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct Port(pub u32);
 
@@ -179,6 +179,8 @@ pub enum Action {
 
 /// I frames of one link that wait for the other at most: then its station is held.
 const QUEUE: usize = 8;
+/// With so many (1 MB) the link ends: its device cannot be held.
+const FLOOD: usize = 4096;
 /// Times the protocols are asked for what is due in one call.
 const MAX_POLLS: usize = 5;
 /// Connects the node takes at a time.
@@ -604,17 +606,22 @@ impl Node {
         let Some(n) = self.links.get_mut(&near) else { return };
         n.partner = Some(far);
         let (caller, entry) = (n.peer, n.way.first().copied());
-        // the station sees where the caller has come into the net, and this node
+        // the station sees where the caller has come into the net, and this node (which a device
+        // with layer 2 of its own cannot say)
         let digi = |call, repeated| Digi { call, repeated };
-        let mut via: Vec<Digi> = entry.map(|c| digi(c, true)).into_iter().collect();
-        via.push(digi(node, true));
+        let mut via: Vec<Digi> = Vec::new();
+        if !self.config.is_access(route.port) {
+            via.extend(entry.map(|c| digi(c, true)));
+            via.push(digi(node, true));
+        }
         via.extend(route.via.iter().map(|&c| digi(c, false)));
+        let my = self.config.call_on(route.port, caller, to);
         let mut l = self.link(now, route.port, to, Role::Far);
         l.hop = route.hop(to);
         l.partner = Some(near);
         self.links.insert(far, l);
         let port = route.port;
-        self.actions.push(Action::Connect { link: far, port, my: caller, peer: to, via });
+        self.actions.push(Action::Connect { link: far, port, my, peer: to, via });
         self.update_room(near);
     }
 
@@ -745,7 +752,7 @@ impl Node {
     }
 
     fn data(&mut self, now: Clock, link: LinkId, pid: u8, data: Vec<u8>) {
-        let Some(l) = self.links.get_mut(&link) else { return };
+        let Some(l) = self.links.get_mut(&link).filter(|l| !l.ended) else { return };
         if let Role::Trunk(n) = l.role {
             return self.trunk_data(now, n, pid, &data);
         }
@@ -769,6 +776,9 @@ impl Node {
         }
         match partner {
             Some(p) if self.links.get(&p).is_some_and(|p| p.up) => {
+                if self.links[&p].out.len() >= FLOOD {
+                    return self.end(link, false);
+                }
                 self.touch(now, p);
                 self.push(p, pid, data);
             }

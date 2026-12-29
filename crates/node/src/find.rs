@@ -146,15 +146,18 @@ impl Node {
     /// those of the settings; without any every port with users.
     fn ways(&self, f: &Find) -> Vec<Route> {
         let fits = |r: &Route| r.via.len() <= ax25::MAX_DIGIS;
+        let on_air = |r: &Route| !self.config.is_access(r.port);
         if !f.via.is_empty() {
-            return self.route(f.call, &f.via).filter(fits).into_iter().collect();
+            let way = self.route(f.call, &f.via).filter(fits).filter(on_air);
+            return way.into_iter().collect();
         }
         if self.config.search.is_empty() {
-            let open = self.config.ports.iter().filter(|p| p.users);
+            let open = self.config.open();
             return open.map(|p| Route { port: p.port, via: Vec::new() }).collect();
         }
         let ways = self.config.search.iter();
         ways.filter_map(|w| Some(self.search_way(self.config.by_number(w.port)?.port, &w.via)))
+            .filter(on_air)
             .collect()
     }
 
@@ -173,8 +176,7 @@ impl Node {
         if !self.config.search.is_empty() {
             return self.config.search.iter().map(|w| format!("{w}\r")).collect();
         }
-        let open = self.config.ports.iter().filter(|p| p.users);
-        let open: Vec<String> = open.map(|p| p.number.to_string()).collect();
+        let open: Vec<String> = self.config.open().map(|p| p.number.to_string()).collect();
         format!("*** ports with users: {}\r", open.join(" "))
     }
 
@@ -234,7 +236,7 @@ impl Node {
         let mut frame = frame.to_vec();
         // the mark of a DAMA master counts on its own port only
         frame[13] |= 0x20;
-        for p in self.config.ports.iter().filter(|p| p.users && p.port != from) {
+        for p in self.config.open().filter(|p| p.port != from) {
             self.actions.push(Action::SendFrame { port: p.port, frame: frame.clone() });
         }
     }

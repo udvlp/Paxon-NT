@@ -25,6 +25,28 @@ La casilla de la lista activa PaxNet en el canal. Para el canal seleccionado val
 
 Sin **Reservado a PaxNet, no a Paxon**, el terminal y el nodo comparten el canal; los indicativos deciden quién recibe una conexión.
 
+## TNC en modo host y PC/FlexNet {#access}
+
+::: since 4.0.4066
+En los canales de estos dispositivos PaxNet ofrece solo acceso: las estaciones conectan allí con el nodo y desde el prompt se alcanzan las
+estaciones del canal. Los canales aparecen en la lista en cuanto funciona el dispositivo, están desactivados y llevan la propiedad
+**solo acceso**.
+
+| | En estos canales |
+|---|---|
+| posible | conexiones al prompt, a destinos y vecinos en otros canales, a estaciones del canal, estaciones escuchadas, balizas |
+| no posible | vecinos, digipeating, `FIND`, `PING`, maestro DAMA |
+
+- Cada indicativo de PaxNet ocupa un canal del TNC en modo host, después de los de Paxon. No configures más SSID que canales libres tenga
+  el TNC.
+- Hacia fuera PaxNet llama con el indicativo del usuario y el SSID invertido: `DL1ABC-1` pasa a ser `DL1ABC-14`.
+- Las conexiones por estos canales terminan al reiniciar el core.
+- `PC/FlexNet` y PaxNet necesitan indicativos distintos.
+- Si el TNC admite KISS, configúralo mejor [así](page:kiss): entonces no rigen estos límites.
+
+La función aún no se ha probado con un TNC ni con `PC/FlexNet`.
+:::
+
 ## Acceso por Internet {#internet}
 
 Los usuarios de cualquier dirección llegan a PaxNet por el dispositivo [AXUDP acceso de usuarios](page:axudp-users) sin estar introducidos

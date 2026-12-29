@@ -162,6 +162,9 @@ impl Node {
                 to => to.unwrap_or(port),
             },
         };
+        if self.config.is_access(to) {
+            return;
+        }
         if to != port {
             // the mark of a DAMA master counts on its own port only
             frame[13] |= 0x20;

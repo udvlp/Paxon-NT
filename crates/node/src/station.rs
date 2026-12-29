@@ -134,7 +134,10 @@ impl Node {
     pub(crate) fn configure_tests(&mut self, now: u64) {
         // (without a call the node can connect nobody)
         let on = self.config.call().is_some();
+        // (a device with layer 2 of its own is no place to try who answers)
+        let can = |l: &&Entry| self.config.by_number(l.port).is_some_and(|p| !p.access);
         let tested = self.config.links.iter().filter(|l| on && l.option == LinkOption::Tested);
+        let tested = tested.filter(can);
         let tested: Vec<Neighbour> = tested.filter_map(|l| self.neighbour_of(l)).collect();
         let mut old = std::mem::take(&mut self.tests);
         let test = |n: Neighbour| (n, old.remove(&n).unwrap_or_else(|| Test::new(now)));
@@ -204,7 +207,8 @@ impl Node {
         let of = |l: &crate::Link| match l.role {
             Role::Test(_) => self.config.calls.contains(&f.src),
             Role::Far => {
-                l.partner.and_then(|p| self.links.get(&p)).is_some_and(|p| p.peer == f.src)
+                let caller = l.partner.and_then(|p| self.links.get(&p));
+                caller.is_some_and(|p| self.config.call_on(port, p.peer, l.peer) == f.src)
             }
             _ => false,
         };

@@ -733,6 +733,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.push(paxcore::knows::NODE_PORTS.into());
     knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::NODE_COMMANDS.into());
+    knows.push(paxcore::knows::NODE_LINK_PORTS.into());
     knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
     knows.push(paxcore::knows::STATION_LANGUAGE.into());

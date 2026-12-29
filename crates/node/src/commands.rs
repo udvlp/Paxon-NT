@@ -547,6 +547,11 @@ impl Node {
         let mut ports: Vec<_> = self.config.ports.iter().collect();
         ports.sort_by_key(|p| p.number);
         for p in ports {
+            if p.access {
+                let name = config::port_columns(&p.name, &p.kind);
+                let _ = write!(s, "{:>4} {name}  access, layer 2 in the device\r", p.number);
+                continue;
+            }
             let c = self.traffic.get(&p.port).copied().unwrap_or_default().links;
             let new = c.i_sent.saturating_sub(c.i_resent) * 100;
             let ok = new.checked_div(c.i_sent).map_or("-".into(), |q| format!("{q}%"));

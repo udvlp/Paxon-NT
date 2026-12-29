@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use config::{BeaconSettings, MAX_BEACONS};
 
 use super::node_lines::beacon_of_line;
-use super::node_remote::Numbered;
+use super::node_ports::{Numbered, place_of};
 use super::{Core, Layer};
 use crate::RadioId;
 use crate::api::{BEACON_MAX_TEXT, Beacon, BeaconInfo, BeaconState, Event};
@@ -295,7 +295,12 @@ impl Core {
             let on = frame_ports
                 .filter(|(_, p, _)| node.port(node::Port(p.no.0)).is_some())
                 .filter(|(_, p, _)| p.info.as_ref().is_some_and(named));
-            return on.map(|(i, ..)| (i, None)).collect();
+            let radios = self.numbered_radios();
+            let of_devices = node.ports.iter().map(|p| place_of(p.port)).filter_map(|at| {
+                let r = radios.iter().find(|r| (r.port, r.radio) == at && named(&r.info))?;
+                Some((self.port_index(r.port)?, r.radio))
+            });
+            return on.map(|(i, ..)| (i, None)).chain(of_devices).collect();
         }
         if b.channel == BeaconSettings::ALL {
             return frame_ports

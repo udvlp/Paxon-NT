@@ -25,6 +25,26 @@ Het selectievakje in de lijst schakelt PaxNet op het kanaal in. Voor het geselec
 
 Zonder **Alleen voor PaxNet, niet voor Paxon** delen terminal en node het kanaal; de roepnamen bepalen wie een connect krijgt.
 
+## Hostmode-TNC’s en PC/FlexNet {#access}
+
+::: since 4.0.4066
+Op de kanalen van deze apparaten biedt PaxNet alleen toegang: stations connecten daar met de node en vanaf de prompt zijn stations op het
+kanaal bereikbaar. De kanalen staan in de lijst zodra het apparaat loopt, zijn uitgeschakeld en hebben de eigenschap **alleen toegang**.
+
+| | Op deze kanalen |
+|---|---|
+| mogelijk | connects met de prompt, met bestemmingen en buren op andere kanalen, met stations op het kanaal, gehoorde stations, bakens |
+| niet mogelijk | buren, digipeating, `FIND`, `PING`, DAMA-master |
+
+- Elke roepnaam van PaxNet bezet een kanaal van de hostmode-TNC, na die van Paxon. Stel niet meer SSID’s in dan de TNC vrije kanalen heeft.
+- Naar buiten roept PaxNet met de roepnaam van de gebruiker en de omgekeerde SSID: `DL1ABC-1` wordt `DL1ABC-14`.
+- Verbindingen via deze kanalen eindigen als de core herstart.
+- `PC/FlexNet` en PaxNet hebben verschillende roepnamen nodig.
+- Ondersteunt de TNC KISS, stel hem dan liever [zo](page:kiss) in: dan gelden deze beperkingen niet.
+
+De functie is nog niet met een TNC of `PC/FlexNet` beproefd.
+:::
+
 ## Toegang via internet {#internet}
 
 Gebruikers vanaf elk adres bereiken PaxNet via het apparaat [AXUDP-gebruikerstoegang](page:axudp-users) zonder daar te zijn ingevoerd.

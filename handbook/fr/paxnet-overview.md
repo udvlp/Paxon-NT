@@ -21,8 +21,12 @@ Un routeur IP et une BBS n’en font pas partie. Une BBS existante peut être [r
 ## Canaux {#channels}
 
 PaxNet travaille sur tous les périphériques pour lesquels Paxon gère lui-même la couche 2 : AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, modems
-AATiS, TNC7multi, PR430, Direwolf, AGWPE et soundmodem. Les TNC en mode hôte et `PC/FlexNet` gèrent la couche 2 dans le périphérique et sont donc
-exclus.
+AATiS, TNC7multi, PR430, Direwolf, AGWPE et soundmodem. Les TNC en mode hôte et `PC/FlexNet` gèrent la couche 2 dans le périphérique et ne
+conviennent pas aux liaisons avec des voisins.
+
+::: since 4.0.4066
+Comme [accès](page:paxnet-ports#access) pour les utilisateurs, PaxNet se sert aussi des TNC en mode hôte et de `PC/FlexNet`.
+:::
 
 ## Correspondants éprouvés {#tested}
 

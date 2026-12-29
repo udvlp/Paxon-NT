@@ -40,9 +40,10 @@ impl Node {
             self.flexnet.configure(now, flexnet::Settings::default(), BTreeMap::new(), &[]);
             return self.netrom.configure(now, None, BTreeMap::new(), BTreeMap::new());
         };
+        // (without layer 2 of its own a port has only stations)
         let place = |l: &crate::config::Link| {
-            let port = c.by_number(l.port)?.port;
-            Some(Neighbour { port, call: l.call })
+            let p = c.by_number(l.port).filter(|p| !p.access || l.kind == LinkKind::Local)?;
+            Some(Neighbour { port: p.port, call: l.call })
         };
         let (mut peers, mut partners) = (BTreeMap::new(), BTreeMap::new());
         for l in &c.links {
@@ -62,7 +63,8 @@ impl Node {
             let high = l.number.unwrap_or(l.call.ssid());
             peers.insert(n, flexnet::PeerConfig { kind, high, option: l.option });
         }
-        let find: Vec<Port> = c.ports.iter().filter(|p| p.find).map(|p| p.port).collect();
+        let on_air = || c.ports.iter().filter(|p| !p.access);
+        let find: Vec<Port> = on_air().filter(|p| p.find).map(|p| p.port).collect();
         let s = flexnet::Settings {
             call,
             low: call.ssid(),
@@ -85,7 +87,7 @@ impl Node {
             let broadcast = p.netrom || c.links.iter().any(partner);
             (p.port, netrom::PortSettings { quality, broadcast })
         };
-        self.netrom.configure(now, s, c.ports.iter().map(port).collect(), partners);
+        self.netrom.configure(now, s, on_air().map(port).collect(), partners);
     }
 
     /// The digipeaters on the way to a neighbour, as the settings have them.
@@ -392,7 +394,8 @@ impl Node {
     /// What another node tells everybody on a port.
     pub(crate) fn overheard(&mut self, now: Clock, port: Port, f: &Frame) {
         // (only from a direct neighbour)
-        if f.kind() != ax25::FrameKind::UI || !f.via.is_empty() {
+        let access = self.config.is_access(port);
+        if f.kind() != ax25::FrameKind::UI || !f.via.is_empty() || access {
             return;
         }
         let from = Neighbour { port, call: f.src };

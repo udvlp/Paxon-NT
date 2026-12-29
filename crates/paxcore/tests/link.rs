@@ -408,6 +408,7 @@ fn incoming_accept_and_refuse() {
         path: "DG1FAZ DB0XY".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
+        radio: None,
     });
     assert_eq!(
         tnc.expect("accept", |c| matches!(c, LinkCommand::Accept { .. })),
@@ -425,6 +426,7 @@ fn incoming_accept_and_refuse() {
         path: "DL1ABC".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
+        radio: None,
     });
     assert_eq!(
         tnc.expect("refuse", |c| matches!(c, LinkCommand::Refuse { .. })),
@@ -445,6 +447,7 @@ fn incoming_accept_and_refuse() {
         path: "DL1ABC".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
+        radio: None,
     });
     assert_eq!(
         tnc.expect("refuse", |c| matches!(c, LinkCommand::Refuse { .. })),
@@ -457,6 +460,7 @@ fn incoming_accept_and_refuse() {
         path: "DL1ABC".into(),
         my_call: "DB0TST".into(),
         connect_text: true,
+        radio: None,
     });
     assert!(matches!(
         tnc.expect("refuse", |c| matches!(c, LinkCommand::Refuse { .. })),
@@ -501,6 +505,7 @@ fn remote_commands_after_receive_idle() {
         path: "DG1FAZ".into(),
         my_call: "DB0TST".into(),
         connect_text: false,
+        radio: None,
     });
     b.wait("connected", |e| matches!(e, Event::Connected { .. }));
     // data the TNC had before: no remote commands yet

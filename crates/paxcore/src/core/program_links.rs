@@ -16,9 +16,7 @@ use super::programs::Radio;
 use super::{Core, Layer, RX_LIMIT};
 use crate::api::{DisconnectReason, LinkHandle};
 use crate::ids::PortId;
-use crate::link::{
-    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkRef, NodeSide, Refusal, own_calls,
-};
+use crate::link::{DiscLevel, LayerEvent, LinkLayer, LinkRef, NodeSide, Refusal, own_calls};
 
 /// Frames waiting for a connection from which on nothing more is read from its program.
 const MAX_WAITING: usize = if cfg!(test) { 20 } else { 1000 };
@@ -58,6 +56,11 @@ impl ProgramLink {
     pub(super) fn text(&self) -> String {
         let (my, peer) = (self.name.my, self.name.peer);
         if self.incoming { format!("{peer} > {my}") } else { format!("{my} > {peer}") }
+    }
+
+    /// The call the program has there.
+    pub(super) fn my(&self) -> Callsign {
+        self.name.my
     }
 
     fn is(&self, program: u64, name: &LinkName) -> bool {
@@ -131,24 +134,14 @@ impl Core {
         if !p.running {
             return Err(End::NoAnswer);
         }
+        let (my, peer) = (name.my, name.peer);
         match &mut p.layer {
-            Layer::Frame(f) => {
-                let link = f.connect_as(name.my, name.peer, via);
-                link.map(LinkRef::Link).map_err(end)
-            }
+            Layer::Frame(f) => f.connect_as(None, my, peer, via, now).map_err(end),
             // (a device knows text only)
-            Layer::Device(_) if !matches!(pid, 0 | PID_TEXT) => Err(End::NoAnswer),
-            Layer::Device(_) => {
-                let calls = std::iter::once(name.peer).chain(via.iter().map(|d| d.call));
-                let path: Vec<String> = calls.map(|c| c.to_string()).collect();
-                let my = vec![name.my.to_string()];
-                match p.layer().connect(radio.radio, my, &path.join(" "), now) {
-                    Ok(Connecting::Link { link, .. }) => Ok(LinkRef::Link(link)),
-                    Ok(Connecting::Pending { request }) => Ok(LinkRef::Pending(request)),
-                    Err(_) => Err(End::NoAnswer),
-                }
+            Layer::Device(d) if matches!(pid, 0 | PID_TEXT) => {
+                d.connect_as(radio.radio, my, peer, via, now).map_err(end)
             }
-            Layer::Node(_) => Err(End::NoAnswer),
+            _ => Err(End::NoAnswer),
         }
     }
 
@@ -428,7 +421,10 @@ impl Core {
                 }
                 let my = Callsign::parse(my_call).filter(|c| self.program_with(c).is_some());
                 let own = || own_calls(&self.settings.my_calls);
-                let Some(my) = my.filter(|c| !own().contains(&c.to_string())) else {
+                let node = self.node.as_ref().map(|h| h.node().config());
+                let of_node = |c: &Callsign| node.is_some_and(|n| n.calls.contains(c));
+                let my = my.filter(|c| !of_node(c) && !own().contains(&c.to_string()));
+                let Some(my) = my else {
                     return Some(e);
                 };
                 let peer = path.split_whitespace().next().and_then(Callsign::parse);
@@ -806,6 +802,7 @@ mod tests {
             path: "DL1ABC DB0XYZ".into(),
             my_call: "DL1ONE-7".into(),
             connect_text: true,
+            radio: None,
         });
         tnc.next(|c| *c == LinkCommand::Accept { handle: 4 });
         assert_eq!(text(&read(&t.net, &a)).1, "*** CONNECTED To Station DL1ABC");

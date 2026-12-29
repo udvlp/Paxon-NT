@@ -10,8 +10,8 @@ use devices::hostmode::{
 };
 
 use super::{
-    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, Refusal, Stopped, TX_LIMIT,
-    Time, link_calls,
+    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkRef, LinkState, Monitored, NodeSide, Refusal,
+    Stopped, TX_LIMIT, Time, link_calls,
 };
 use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkParams, LinkStatus, Settings,
@@ -36,6 +36,12 @@ struct PendingConnect {
 struct Counts {
     unack: usize,
     sent: usize,
+    /// It is up: taken, or answered by the station.
+    up: bool,
+    /// The device keeps what it receives ([`LinkCommand::Hold`]).
+    held: bool,
+    /// To be ended once everything has been sent ([`NodeSide::finish`]).
+    finishing: bool,
 }
 
 pub(crate) struct DeviceLayer {
@@ -57,6 +63,9 @@ pub(crate) struct DeviceLayer {
     guests: Vec<Callsign>,
     /// Other programs want all frames, whatever the monitor shows.
     watched: bool,
+    /// The calls of the node, if it works on one of the radio ports: it takes the connects to
+    /// them, and wants all frames.
+    node_calls: Vec<Callsign>,
 }
 
 fn connect_error(e: hm::ConnectError) -> ConnectError {
@@ -91,6 +100,7 @@ impl DeviceLayer {
             pactor: None,
             guests: Vec::new(),
             watched: false,
+            node_calls: Vec::new(),
         }
     }
 
@@ -162,15 +172,34 @@ impl DeviceLayer {
         }
     }
 
+    /// The calls of the node ([`Self::node_calls`]); none: it does not work here.
+    pub fn serve_node(&mut self, calls: &[Callsign], settings: &Settings) {
+        if self.node_calls == calls {
+            return;
+        }
+        let before = self.monitor(settings);
+        self.node_calls = calls.to_vec();
+        self.command(LinkCommand::OwnCalls(self.calls(settings)));
+        let now = self.monitor(settings);
+        if now != before {
+            self.command(LinkCommand::Monitor(now));
+        }
+    }
+
+    /// (The SSIDs of the node are one list, as those of a call of the program are: the channels
+    /// of a TNC get them in turn with the others.)
     fn calls(&self, settings: &Settings) -> Vec<Vec<String>> {
+        let node: Vec<String> = self.node_calls.iter().map(|c| c.to_string()).collect();
+        let node = Some(node).filter(|n| !n.is_empty());
         let guests = self.guests.iter().map(|c| vec![c.to_string()]);
-        link_calls(&settings.my_calls).into_iter().chain(guests).collect()
+        link_calls(&settings.my_calls).into_iter().chain(node).chain(guests).collect()
     }
 
     /// The bits of the monitor the device is asked for (the core shows what the settings say).
     fn monitor(&self, settings: &Settings) -> u32 {
         let all = hm::monitor::ENABLED | hm::monitor::INFORMATION_CONTENT;
-        settings.monitor | if self.watched { all } else { 0 }
+        let watched = self.watched || !self.node_calls.is_empty();
+        settings.monitor | if watched { all } else { 0 }
     }
 
     /// Closes a device in a job.
@@ -206,9 +235,10 @@ impl DeviceLayer {
                 LayerEvent::ConnectResult { request, result }
             }
             LinkEvent::Connected { handle, path: _ } => {
+                self.counts.entry(handle).or_default().up = true;
                 LayerEvent::Connected { link: LinkHandle::from(handle) }
             }
-            LinkEvent::Incoming { handle, path, my_call, connect_text } => {
+            LinkEvent::Incoming { handle, path, my_call, connect_text, radio } => {
                 self.counts.remove(&handle);
                 LayerEvent::Incoming {
                     link: LinkHandle::from(handle),
@@ -216,6 +246,7 @@ impl DeviceLayer {
                     path,
                     connect_text,
                     reset: false,
+                    radio,
                 }
             }
             LinkEvent::Disconnected { handle, reason, path } => {
@@ -233,7 +264,12 @@ impl DeviceLayer {
                 LayerEvent::ReceiveIdle { link: LinkHandle::from(handle) }
             }
             LinkEvent::LinkStatus { handle, status } => {
-                self.counts.insert(handle, Counts { unack: status.unack, sent: 0 });
+                let c = self.counts.entry(handle).or_default();
+                (c.unack, c.sent) = (status.unack, 0);
+                if c.finishing && c.unack == 0 {
+                    c.finishing = false;
+                    self.command(LinkCommand::Disconnect { handle, level: DiscLevel::End });
+                }
                 LayerEvent::Status {
                     link: LinkHandle::from(handle),
                     state: LinkState {
@@ -312,6 +348,7 @@ impl LinkLayer for DeviceLayer {
 
     fn accept(&mut self, link: LinkHandle, _reset: bool) {
         if let Some(handle) = handle(link) {
+            self.counts.entry(handle).or_default().up = true;
             self.command(LinkCommand::Accept { handle });
         }
     }
@@ -357,6 +394,19 @@ impl LinkLayer for DeviceLayer {
                 request: p.request,
                 result: Err(ConnectError::DeviceTimeout),
             });
+        }
+    }
+
+    fn set_room(&mut self, link: LinkHandle, room: usize) {
+        let Some(handle) = handle(link) else { return };
+        let on = room == 0;
+        // (one that is not known by its state yet takes all)
+        if !on && !self.counts.contains_key(&handle) {
+            return;
+        }
+        let c = self.counts.entry(handle).or_default();
+        if std::mem::replace(&mut c.held, on) != on {
+            self.command(LinkCommand::Hold { handle, on });
         }
     }
 
@@ -422,5 +472,44 @@ impl LinkLayer for DeviceLayer {
         self.fail_pending(ConnectError::DeviceError, out);
         self.counts.clear();
         Stopped { reason, close }
+    }
+}
+
+impl NodeSide for DeviceLayer {
+    fn connect_as(
+        &mut self,
+        radio: Option<RadioId>,
+        my: Callsign,
+        peer: Callsign,
+        via: Vec<ax25::Digi>,
+        now: Time,
+    ) -> Result<LinkRef, DisconnectReason> {
+        let digis = via.iter().filter(|d| !d.repeated).map(|d| d.call);
+        let path: Vec<String> = std::iter::once(peer).chain(digis).map(|c| c.to_string()).collect();
+        match self.connect(radio, vec![my.to_string()], &path.join(" "), now) {
+            Ok(Connecting::Link { link, .. }) => Ok(LinkRef::Link(link)),
+            Ok(Connecting::Pending { request }) => Ok(LinkRef::Pending(request)),
+            Err(_) => Err(DisconnectReason::LinkFailure),
+        }
+    }
+
+    fn free(&self, link: LinkHandle) -> Option<(usize, usize)> {
+        let c = self.counts.get(&handle(link)?).filter(|c| c.up)?;
+        Some((TX_LIMIT.saturating_sub(c.unack + c.sent), TX_LIMIT))
+    }
+
+    /// (A device sends text only.)
+    fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>) {
+        let Some(handle) = handle(link).filter(|_| pid == ax25::PID_TEXT) else { return };
+        if self.command(LinkCommand::Send { handle, data }) {
+            self.counts.entry(handle).or_default().sent += 1;
+        }
+    }
+
+    fn finish(&mut self, link: LinkHandle) {
+        match handle(link).and_then(|h| self.counts.get_mut(&h)) {
+            Some(c) if c.unack + c.sent > 0 => c.finishing = true,
+            _ => drop(self.disconnect(link, DiscLevel::End)),
+        }
     }
 }

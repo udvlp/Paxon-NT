@@ -24,6 +24,27 @@ The box in the list switches PaxNet on for the channel. For the channel selected
 
 Without **Only for PaxNet, not for Paxon** terminal and node share the channel; the callsigns decide who gets a connect.
 
+## Host mode TNCs and PC/FlexNet {#access}
+
+::: since 4.0.4066
+On the channels of these devices PaxNet gives access only: stations connect to the node there, and from the prompt stations on the channel
+can be reached. The channels are in the list as soon as the device runs, are switched off and have the property **access only**.
+
+| | On these channels |
+|---|---|
+| possible | connects to the prompt, to destinations and neighbours on other channels, to stations on the channel, stations heard, beacons |
+| not possible | neighbours, digipeating, `FIND`, `PING`, DAMA master |
+
+- Each callsign of PaxNet takes a channel of the host mode TNC, after those of Paxon. Do not set more SSIDs than the TNC has free
+  channels.
+- Outwards PaxNet calls with the callsign of the user and the SSID turned round: `DL1ABC-1` becomes `DL1ABC-14`.
+- Connections over these channels end when the core restarts.
+- `PC/FlexNet` and PaxNet need different callsigns.
+- If the TNC supports KISS, set it up [that way](page:kiss) instead: these limits do not apply then.
+
+The function has not been tried with a TNC or `PC/FlexNet` yet.
+:::
+
 ## Access over the Internet {#internet}
 
 Users from any address reach PaxNet through the device [AXUDP user access](page:axudp-users) without being entered there. Callsigns are not

@@ -1472,6 +1472,9 @@ pub struct NodeSettings {
     /// device ("KISSCOM3", "AXUDP10093 host:10093"; "AXUDP10093": all on that UDP port),
     /// default none
     pub ports_off: Vec<String>,
+    /// The radio channels of devices with layer 2 of their own (TNC in host mode, FlexNet) on
+    /// which visitors reach the node, and it stations, by the radio ID ("HM31"), default none
+    pub link_ports: Vec<String>,
     /// Minutes without a frame after which a visitor is disconnected, default 0 = never
     pub timeout: u32,
     /// Connects a station may have at a time, 0 = any number, default 16
@@ -1540,6 +1543,7 @@ impl Default for NodeSettings {
             ssid_low: 0,
             ssid_high: 0,
             ports_off: Vec::new(),
+            link_ports: Vec::new(),
             timeout: 0,
             connects: 16,
             blocked: Vec::new(),
@@ -1589,6 +1593,7 @@ impl NodeSettings {
             &mut self.convers,
             &mut self.commands,
             &mut self.ports_off,
+            &mut self.link_ports,
             &mut self.closed_ports,
             &mut self.find_ports,
             &mut self.netrom_ports,

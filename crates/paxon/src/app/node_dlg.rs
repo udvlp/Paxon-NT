@@ -36,7 +36,8 @@ impl NodeWindow {
     fn show(&mut self, form: &mut Control) {
         self.page.number_ports(&mut self.settings);
         let numbers = self.page.numbers_ports();
-        node_form::show(form, &self.settings, &self.page.node_channels(), numbers);
+        let (channels, access) = (self.page.node_channels(), self.page.access_channels());
+        node_form::show(form, &self.settings, &channels, &access, numbers);
         set_caption(form, node::STATUS, &self.page.node_status());
     }
 }

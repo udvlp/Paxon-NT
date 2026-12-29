@@ -236,6 +236,7 @@ impl App {
                 CoreEvent::RadioPorts { port, ports, version, .. } => {
                     self.model.ports.radio.insert(port, ports);
                     self.model.ports.versions.insert(port, version);
+                    self.node_devices_changed(cx);
                 }
                 CoreEvent::LinkStatus { channel, status } => {
                     if let Some(c) = self.model.channels.get_mut(channel.get()) {

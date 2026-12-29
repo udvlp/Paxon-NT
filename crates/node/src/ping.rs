@@ -95,8 +95,8 @@ impl Node {
             Some(port) => Some(Route { port, via }),
             None => self.route(to, &via),
         };
-        // (NET/ROM and the program have no frames)
-        let on_air = |r: &Route| self.config.port(r.port).is_some();
+        // (NET/ROM and the program have no frames, and a device with layer 2 of its own sends none)
+        let on_air = |r: &Route| self.config.port(r.port).is_some_and(|p| !p.access);
         let route = route.filter(on_air).ok_or("can't route")?;
         if route.via.len() > ax25::MAX_DIGIS {
             return Err("too many digis");

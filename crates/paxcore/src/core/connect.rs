@@ -412,7 +412,7 @@ impl Core {
             LayerEvent::TakesSabme { path, takes } => self.takes_sabme(port, &path, takes),
             // the node's ([`Core::node_event`])
             LayerEvent::NodeIncoming { .. } | LayerEvent::NodeDigipeat(_) => {}
-            LayerEvent::Incoming { link, my_call, path, connect_text, reset } => {
+            LayerEvent::Incoming { link, my_call, path, connect_text, reset, .. } => {
                 self.incoming(pi, link, &my_call, &path, connect_text, reset)
             }
             LayerEvent::ConnectResult { request, result } => {

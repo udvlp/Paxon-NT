@@ -1284,6 +1284,11 @@ export interface NodeSettings {
 	 * default none
 	 */
 	ports_off?: string[];
+	/**
+	 * The radio channels of devices with layer 2 of their own (TNC in host mode, FlexNet) on
+	 * which visitors reach the node, and it stations, by the radio ID ("HM31"), default none
+	 */
+	link_ports?: string[];
 	/** Minutes without a frame after which a visitor is disconnected, default 0 = never */
 	timeout?: number;
 	/** Connects a station may have at a time, 0 = any number, default 16 */
@@ -2595,6 +2600,8 @@ export interface ConnectedProgram {
 export interface NodeNeighbour {
 	/** The port (`PortId`) its link is on. */
 	port: number;
+	/** The radio port of a device with layer 2 of its own. */
+	radio?: RadioId | null;
 	call: string;
 	net: NodeNet;
 	state: NodeLinkState;
@@ -2628,6 +2635,8 @@ export interface NodeVisitor {
 	link: number;
 	/** The port (`PortId`) it comes in on; None: NET/ROM, or the operator of the program. */
 	port: number | null;
+	/** The radio port of a device with layer 2 of its own. */
+	radio?: RadioId | null;
 	call: string;
 	/** Seconds since its connect. */
 	since: number;

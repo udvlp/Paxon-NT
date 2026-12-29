@@ -25,6 +25,27 @@ Das Kästchen in der Liste schaltet PaxNet auf dem Kanal ein. Für den markierte
 
 Ohne **Nur für PaxNet, nicht für Paxon** teilen sich Terminal und Knoten den Kanal; die Rufzeichen entscheiden, wer einen Connect erhält.
 
+## Hostmode-TNCs und PC/FlexNet {#access}
+
+::: since 4.0.4066
+Auf den Kanälen dieser Geräte bietet PaxNet nur Zugang: Stationen connecten den Knoten dort, und vom Prompt aus sind Stationen auf dem Kanal
+erreichbar. Die Kanäle stehen in der Liste, sobald das Gerät läuft, sind ausgeschaltet und tragen die Eigenschaft **nur Zugang**.
+
+| | Auf diesen Kanälen |
+|---|---|
+| möglich | Connects zum Prompt, zu Zielen und Nachbarn auf anderen Kanälen, zu Stationen auf dem Kanal, gehörte Stationen, Baken |
+| nicht möglich | Nachbarn, Digipeating, `FIND`, `PING`, DAMA-Master |
+
+- Jedes Rufzeichen von PaxNet belegt einen Kanal des Hostmode-TNCs, nach denen von Paxon. Stelle nicht mehr SSIDs ein, als der TNC Kanäle
+  frei hat.
+- Nach außen ruft PaxNet mit dem Rufzeichen des Benutzers und umgekehrter SSID: aus `DL1ABC-1` wird `DL1ABC-14`.
+- Verbindungen über diese Kanäle enden bei einem Neustart des Cores.
+- `PC/FlexNet` und PaxNet benötigen verschiedene Rufzeichen.
+- Beherrscht der TNC KISS, richte ihn besser [so](page:kiss) ein: Dann gelten diese Grenzen nicht.
+
+Die Funktion ist noch nicht mit einem TNC oder `PC/FlexNet` erprobt.
+:::
+
 ## Zugang über Internet {#internet}
 
 Benutzer von beliebigen Adressen erreichen PaxNet über das Gerät [AXUDP-Userzugang](page:axudp-users), ohne dass sie dort eingetragen sind.

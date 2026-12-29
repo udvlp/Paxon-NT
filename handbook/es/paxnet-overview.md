@@ -21,7 +21,12 @@ No incluye router IP ni BBS. Una BBS existente se puede [conectar](page:paxnet-l
 ## Canales {#channels}
 
 PaxNet trabaja con todos los dispositivos en los que el propio Paxon lleva la capa 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, módems AATiS,
-TNC7multi, PR430, Direwolf, AGWPE y soundmodem. Los TNC en modo host y `PC/FlexNet` llevan la capa 2 en el dispositivo y quedan excluidos.
+TNC7multi, PR430, Direwolf, AGWPE y soundmodem. Los TNC en modo host y `PC/FlexNet` llevan la capa 2 en el dispositivo y no sirven para
+enlaces con vecinos.
+
+::: since 4.0.4066
+Como [acceso](page:paxnet-ports#access) para los usuarios, PaxNet utiliza también los TNC en modo host y `PC/FlexNet`.
+:::
 
 ## Software probado {#tested}
 

@@ -270,9 +270,12 @@ fn ago(now: DateTime, seconds: u64, before: Option<DateTime>) -> DateTime {
     before.filter(same).unwrap_or(at)
 }
 
-fn neighbour_items(state: &NodeState, channel: impl Fn(u32) -> String) -> Vec<Item> {
+fn neighbour_items(
+    state: &NodeState,
+    channel: impl Fn(u32, Option<RadioId>) -> String,
+) -> Vec<Item> {
     let item = |n: &paxcore::NodeNeighbour| {
-        let channel = channel(n.port);
+        let channel = channel(n.port, n.radio);
         let time = |t: Option<u32>| t.map_or("-".to_string(), |t| t.to_string());
         let known = n.own.is_some() || n.other.is_some();
         // (a station entered has no link)
@@ -329,11 +332,11 @@ fn visitor_items(
     state: &NodeState,
     since: &[DateTime],
     now: DateTime,
-    channel: impl Fn(u32) -> String,
+    channel: impl Fn(u32, Option<RadioId>) -> String,
 ) -> Vec<Item> {
     let locale = locale::current();
     let item = |(v, at): (&paxcore::NodeVisitor, &DateTime)| {
-        let channel = v.port.map(&channel).unwrap_or_default();
+        let channel = v.port.map(|p| channel(p, v.radio)).unwrap_or_default();
         let state = match (v.to.is_empty(), v.up) {
             (true, _) => t::STATE_PROMPT.text(),
             (false, true) => state_text(NodeLinkState::Up),
@@ -471,8 +474,8 @@ impl App {
     /// The window as things are.
     pub(super) fn show_node_view(&mut self, cx: &mut Context) {
         let channels = self.radio_channels();
-        let channel = |port: u32| {
-            channel_of(&channels, PortId(port), RadioId::Port(0))
+        let channel = |port: u32, radio: Option<RadioId>| {
+            channel_of(&channels, PortId(port), radio.unwrap_or(RadioId::Port(0)))
                 .map(|i| channels[i].name.clone())
                 .unwrap_or_default()
         };
