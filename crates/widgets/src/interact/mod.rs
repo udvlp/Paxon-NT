@@ -292,6 +292,7 @@ impl Interaction {
         self.capture = None;
         self.repeating = false;
         self.repeat_due = None;
+        self.updown = None;
     }
 
     /// Forgets the controls that are no longer in the tree (the program has removed controls):
@@ -370,12 +371,24 @@ impl Interaction {
         self.hint.leave() | self.menus.mouse_leave() | leave_all(root) | self.sync(root)
     }
 
-    /// A modal window blocks this one: the captured mouse and a held Space are let go, and
-    /// nothing stays under the mouse.
-    pub fn blocked(&mut self, root: &mut Control) -> bool {
-        self.capture = None;
+    /// A modal window blocks this one: the captured mouse and a held Space are let go, menus
+    /// and the list of a combo box close, and nothing stays under the mouse.
+    pub fn blocked(&mut self, root: &mut Control, fonts: &Fonts) -> bool {
+        // the release goes to the dialog: the control sees one here, or its scroll bar would
+        // follow the mouse afterwards without a button held; it does nothing for the program
+        if let Some(path) = path_of(root, self.capture) {
+            let (x, y) = self.mouse;
+            let up = MouseAction::Up(MouseButton::Left);
+            let _ = forward_mouse(root, fonts, &path, up, x, y, Mods::default(), 0);
+        }
+        self.cancel_press();
         self.space = None;
-        self.mouse_leave(root)
+        if let Some(c) = dropped_combo(root).and_then(|p| node_mut(root, &p))
+            && let Kind::ComboBox(cb) = &mut c.kind
+        {
+            lists::lend(cb, |cb, st| lists::drop_close(cb, st, false));
+        }
+        self.menus.close() | self.mouse_leave(root)
     }
 
     pub fn mouse_down(

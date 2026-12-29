@@ -815,7 +815,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 f.window.set_enable(!blocked);
             }
             if blocked && let Some(s) = self.forms.get_mut(id) {
-                s.interaction.blocked(&mut s.root);
+                s.interaction.blocked(&mut s.root, self.fonts);
                 f.alt_alone = false;
             }
             f.window.request_redraw();

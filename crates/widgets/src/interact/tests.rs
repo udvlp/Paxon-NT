@@ -332,6 +332,48 @@ fn the_wheel_does_nothing_while_a_menu_is_open() {
 }
 
 #[test]
+fn a_dialog_ends_what_the_mouse_held_in_the_window_beneath() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    // the thumb of the list's bar: the release goes to the dialog
+    let r = rect_of(&form, "L");
+    let (x, y) = (r.right() - 2 - 8, r.y + 2 + 17 + 5);
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    ia.mouse_move(&mut form, &fonts, x, y + 10);
+    let held = top(&form);
+    assert!(held > 0);
+    ia.blocked(&mut form, &fonts);
+    ia.mouse_move(&mut form, &fonts, x, y + 40);
+    assert_eq!(top(&form), held);
+    assert_eq!(ia.deadline(&form, Instant::now()), None);
+    // the arrow of an up-down control
+    let u = rect_of(&form, "U");
+    ia.mouse_down(&mut form, &fonts, u.x + 5, u.y + 3, MouseButton::Left, NONE);
+    ia.blocked(&mut form, &fonts);
+    assert_eq!(ia.deadline(&form, Instant::now()), None);
+}
+
+#[test]
+fn a_dialog_closes_the_menus_and_the_list_of_the_window_beneath() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let c = rect_of(&form, "C");
+    ia.mouse_down(&mut form, &fonts, c.x + 10, c.y + 10, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, c.x + 10, c.y + 10, MouseButton::Left, NONE);
+    assert!(dropped_combo(&form).is_some());
+    ia.blocked(&mut form, &fonts);
+    assert!(dropped_combo(&form).is_none());
+    assert_eq!(form.find("C").unwrap().selected(), Some(3));
+    let e = rect_of(&form, "E");
+    ia.mouse_down(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    ia.mouse_up(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    // Alt held for the key that opened the dialog
+    ia.set_alt_held(&mut form, true);
+    assert!(ia.menus.is_active());
+    ia.blocked(&mut form, &fonts);
+    assert!(!ia.menus.is_active());
+    assert!(!ia.set_alt_held(&mut form, false), "the access keys are underlined still");
+}
+
+#[test]
 fn a_form_is_drawn_dark_unless_it_keeps_the_light_colours() {
     let Some((mut form, fonts, _)) = setup() else { return };
     let light = form.render_as(&fonts, false);
