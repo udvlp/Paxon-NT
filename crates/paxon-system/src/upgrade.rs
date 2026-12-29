@@ -13,8 +13,8 @@
 //!
 //! The helper takes nothing from the core but the version number: it downloads the packages
 //! and the release's `SHA256SUMS.txt` from GitHub itself, into a folder only it may write to,
-//! checks them and installs (apt/dnf/zypper/pacman, or the Windows installer, `/S`), and only
-//! a newer version than its own. The packages restart the service.
+//! checks them and installs (dpkg/apt/dnf/zypper/pacman, or the Windows installer, `/S`), and
+//! only a newer version than its own. The packages restart the service.
 //!
 //! A window installed from the Linux packages has the same done through `pkexec`
 //! (the module `packages`, `paxon-core --install-update`, [`install_asked`]).
@@ -596,9 +596,19 @@ impl PackageManager {
                 .find(|p| p.is_file())
         };
         let (tool, args): (PathBuf, &[&str]) = match self {
-            PackageManager::Deb => match found("apt-get") {
-                Some(apt) => (apt, &["install", "-y", "--no-install-recommends"]),
-                None => (found("dpkg").ok_or("no dpkg")?, &["-i"]),
+            PackageManager::Deb => match (found("apt-get"), found("dpkg")) {
+                (Some(apt), dpkg) => {
+                    // without apt where it has nothing to add: on a Raspberry Pi 2 it takes
+                    // 13 s to read its lists and run its hooks
+                    if let Some(dpkg) = dpkg.filter(|_| needs_as_before(files)) {
+                        match run(&dpkg, &["-i"], files) {
+                            Ok(()) => return Ok(()),
+                            Err(e) => note(&format!("{e}; apt-get tries")),
+                        }
+                    }
+                    (apt, &["install", "-y", "--no-install-recommends"])
+                }
+                (None, dpkg) => (dpkg.ok_or("no dpkg")?, &["-i"]),
             },
             PackageManager::Rpm => match (found("dnf"), found("zypper")) {
                 (Some(dnf), _) => (dnf, &["install", "-y"]),
@@ -607,15 +617,70 @@ impl PackageManager {
             },
             PackageManager::Pacman => (found("pacman").ok_or("no pacman")?, &["-U", "--noconfirm"]),
         };
-        note(&format!("{} {} {files:?}", tool.display(), args.join(" ")));
-        let status = std::process::Command::new(&tool)
-            .args(args)
-            .args(files)
-            .env("DEBIAN_FRONTEND", "noninteractive")
-            .status()
-            .map_err(|e| format!("{}: {e}", tool.display()))?;
-        if status.success() { Ok(()) } else { Err(format!("{}: {status}", tool.display())) }
+        run(&tool, args, files)
     }
+}
+
+/// Has the package manager `tool` install `files`.
+#[cfg(not(windows))]
+fn run(tool: &Path, args: &[&str], files: &[&Path]) -> Result<(), String> {
+    note(&format!("{} {} {files:?}", tool.display(), args.join(" ")));
+    let status = std::process::Command::new(tool)
+        .args(args)
+        .args(files)
+        .env("DEBIAN_FRONTEND", "noninteractive")
+        .status()
+        .map_err(|e| format!("{}: {e}", tool.display()))?;
+    if status.success() { Ok(()) } else { Err(format!("{}: {status}", tool.display())) }
+}
+
+/// What a .deb says about other packages: all that apt could have to see to.
+#[cfg(any(not(windows), test))]
+const RELATIONS: [&str; 4] = ["Pre-Depends", "Depends", "Conflicts", "Breaks"];
+
+/// Whether the .debs `files` need of other packages what the installed ones of their names
+/// need, which is there: then dpkg can install them without apt.
+#[cfg(not(windows))]
+fn needs_as_before(files: &[&Path]) -> bool {
+    let new: Option<Vec<String>> = files
+        .iter()
+        .map(|f| {
+            let mut args = vec!["-f", f.to_str()?, "Package"];
+            args.extend(RELATIONS);
+            output("dpkg-deb", &args)
+        })
+        .collect();
+    let Some(new) = new else { return false };
+    let names: Vec<&str> = new.iter().filter_map(|t| field(t, "Package")).collect();
+    let format: String = RELATIONS.iter().map(|r| format!("{r}: ${{{r}}}\n")).collect();
+    names.len() == new.len()
+        && new.iter().zip(&names).all(|(new, name)| {
+            output("dpkg-query", &["-W", &format!("-f={format}"), name])
+                .is_some_and(|old| same_relations(&old, new, &names))
+        })
+}
+
+/// The value of `name` in control fields, one per line.
+#[cfg(any(not(windows), test))]
+fn field<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    text.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':')).map(str::trim)
+}
+
+/// Whether the control fields `old` and `new` name the same [`RELATIONS`], but for those to
+/// the packages `together`, which are installed at once. A field over several lines, which our
+/// packages do not have, counts as another.
+#[cfg(any(not(windows), test))]
+fn same_relations(old: &str, new: &str, together: &[&str]) -> bool {
+    let of = |text: &str, relation: &str| -> Vec<String> {
+        let others = |r: &&str| {
+            let name = r.split([' ', '(', ':']).next().unwrap_or_default();
+            !name.is_empty() && !(together.contains(&name) && !r.contains('|'))
+        };
+        let value = field(text, relation).unwrap_or_default();
+        value.split(',').map(str::trim).filter(others).map(String::from).collect()
+    };
+    let folded = |text: &str| text.lines().any(|l| l.starts_with([' ', '\t']));
+    !folded(old) && !folded(new) && RELATIONS.iter().all(|r| of(old, r) == of(new, r))
 }
 
 /// What `program` prints, if it ends without error.
@@ -671,6 +736,24 @@ mod tests {
         assert!(done.contains("installed already"), "{done}");
         let e = super::install_here("99.0.1").unwrap_err();
         assert!(e.contains("releases/tag/v99.0.1"), "{e}");
+    }
+
+    /// dpkg installs without apt only what needs nothing new.
+    #[test]
+    fn needs_are_compared_but_for_the_packages_themselves() {
+        let same = |old: &str, new: &str| super::same_relations(old, new, &["paxon-core", "paxon"]);
+        let old = "Pre-Depends: \nDepends: paxon-core (>= 4.0.4064), libc6 (>= 2.39), \
+                   libx11-6 | libwayland-client0\nConflicts: \nBreaks: \n";
+        let new = "Package: paxon\nDepends: paxon-core (>= 4.0.4065), libc6 (>= 2.39), \
+                   libx11-6 | libwayland-client0\n";
+        assert!(same(old, new));
+        assert!(!same(old, &new.replace("2.39", "2.41")));
+        assert!(!same(old, &new.replace("libc6 (>= 2.39)", "libc6 (>= 2.39), libudev1")));
+        assert!(!same(old, &format!("{new}Pre-Depends: dpkg (>= 1.22)\n")));
+        assert!(!same(old, &format!("{new}Breaks: direwolf\n")));
+        assert!(!same(old, &format!("{new} , libudev1\n")));
+        // a package that is not installed along is one to see to
+        assert!(!super::same_relations("Depends: \n", "Depends: paxon\n", &["paxon-core"]));
     }
 
     #[test]

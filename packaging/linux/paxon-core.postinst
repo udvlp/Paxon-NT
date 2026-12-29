@@ -4,19 +4,46 @@
 # system service, the units read again, and a running service restarted with the new program.
 # The service is never switched on here: `paxon-core --install-service` does that, or
 # `paxon-core --setup-core`, which a first installation names.
-if command -v systemd-sysusers >/dev/null 2>&1; then
+# What the update left as it was is not read again: the .deb's preinst kept the files of the
+# version before. Without them (a first installation, rpm, Arch) everything is read.
+kept=/run/paxon-core-upgrade
+unchanged() {
+    for file in "$@"; do
+        cmp -s "$kept$file" "$file" 2>/dev/null || return 1
+    done
+}
+if unchanged /usr/lib/sysusers.d/paxon.conf && id paxon >/dev/null 2>&1; then
+    :
+elif command -v systemd-sysusers >/dev/null 2>&1; then
     systemd-sysusers paxon.conf || true
 fi
-if command -v systemd-tmpfiles >/dev/null 2>&1; then
+if unchanged /usr/lib/tmpfiles.d/paxon.conf && [ -d /var/lib/paxon ]; then
+    :
+elif command -v systemd-tmpfiles >/dev/null 2>&1; then
     systemd-tmpfiles --create paxon.conf || true
 fi
 if [ -d /run/systemd/system ]; then
-    systemctl daemon-reload || true
+    units=/usr/lib/systemd/system
+    reload=yes
+    if unchanged "$units/paxon-core.service" "$units/paxon-core-update.path" \
+        "$units/paxon-core-update.service"; then
+        # with their dates of before: systemd takes a newer file for a changed one
+        for unit in paxon-core.service paxon-core-update.path paxon-core-update.service; do
+            touch -r "$kept$units/$unit" "$units/$unit" || true
+        done
+        # (yes: changed by somebody else, a drop-in for example)
+        reload=$(systemctl show --property=NeedDaemonReload --value paxon-core.service \
+            paxon-core-update.path paxon-core-update.service 2>/dev/null) || reload=yes
+    fi
+    case "$reload" in
+        *yes* | "") systemctl daemon-reload || true ;;
+    esac
     systemctl try-restart paxon-core.service || true
 fi
-if command -v udevadm >/dev/null 2>&1; then
+if ! unchanged /usr/lib/udev/rules.d/70-paxon-aatis.rules && command -v udevadm >/dev/null 2>&1; then
     udevadm control --reload-rules 2>/dev/null || true
 fi
+rm -rf "$kept"
 # a first installation; .deb: "configure" and the version before, rpm: the number of packages
 # there now, Arch: the new version and the one before
 case "${1:-}:${2:-}" in

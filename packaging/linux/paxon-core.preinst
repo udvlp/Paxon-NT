@@ -1,0 +1,19 @@
+#!/bin/sh
+# Before an update of the package paxon-core is unpacked (.deb preinst;
+# packaging/linux/build.sh): copies of the files of the version before that the system reads,
+# for the postinst to see which of them changed. On a Raspberry Pi 2 it takes systemd seconds to
+# read all its units again.
+kept=/run/paxon-core-upgrade
+rm -rf "$kept"
+if [ "${1:-}" = upgrade ] && mkdir -m 700 "$kept" 2>/dev/null; then
+    for file in \
+        /usr/lib/systemd/system/paxon-core.service \
+        /usr/lib/systemd/system/paxon-core-update.path \
+        /usr/lib/systemd/system/paxon-core-update.service \
+        /usr/lib/sysusers.d/paxon.conf \
+        /usr/lib/tmpfiles.d/paxon.conf \
+        /usr/lib/udev/rules.d/70-paxon-aatis.rules; do
+        if [ -f "$file" ]; then cp -p --parents "$file" "$kept" || true; fi
+    done
+fi
+true

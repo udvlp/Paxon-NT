@@ -611,6 +611,22 @@ jobs:
           # the developer tool is not shipped
           if tar -tzf "out/Paxon-$RELEASE-linux-$ARCH.tar.gz" | grep paxon-dev; then exit 1; fi
 
+      # An update restarts the service; units it does not change keep their dates, so that systemd
+      # need not read them again (paxon-core.preinst, paxon-core.postinst).
+      - name: Update the running service
+        run: |
+          unit=/usr/lib/systemd/system/paxon-core.service
+          sudo touch -d 2026-01-01 "$unit"
+          sudo /usr/bin/paxon-core --install-service --system
+          before=$(systemctl show --property=MainPID --value paxon-core.service)
+          sudo dpkg -i out/paxon-core_*.deb
+          systemctl is-active paxon-core.service
+          test "$(systemctl show --property=MainPID --value paxon-core.service)" != "$before"
+          test "$(date -r "$unit" +%F)" = 2026-01-01
+          systemctl show --property=NeedDaemonReload --value paxon-core.service | grep -qx no
+          test ! -e /run/paxon-core-upgrade
+          sudo /usr/bin/paxon-core --uninstall-service --system
+
       # The core alone installs on a system without a desktop (a Raspberry Pi, a server).
       - name: Try the core alone
         run: |

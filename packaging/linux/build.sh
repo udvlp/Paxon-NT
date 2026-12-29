@@ -13,6 +13,7 @@
 #       with its examples (/usr/share/doc/paxon-core); needs only glibc, libgcc and libasound, so it installs without a desktop. postinst/prerm
 #       (paxon-core.postinst, paxon-core.prerm) restart a running service on an update and
 #       switch it off on removal, but never switch it on.
+#       paxon-core.preinst (.deb) keeps the old files for postinst to compare.
 #     paxon: /usr/bin/paxon, the menu entry and icons; needs paxon-core of exactly its version,
 #       the .deb of its version or a newer one: with "=", apt removed paxon when somebody
 #       installed the .deb of a newer paxon-core alone.
@@ -241,6 +242,7 @@ if [ $deb = 1 ]; then
 
     deb_tree paxon-core
     tree="$stages/deb/paxon-core"
+    install -m 755 "$here/paxon-core.preinst" "$tree/DEBIAN/preinst"
     install -m 755 "$here/paxon-core.postinst" "$tree/DEBIAN/postinst"
     install -m 755 "$here/paxon-core.prerm" "$tree/DEBIAN/prerm"
     # Up to 4.0.4034 the udev rule was paxon's.
