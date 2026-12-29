@@ -1048,6 +1048,33 @@ mod tests {
         assert_eq!(t.shown(), "Hallo\nwie\ngeht\ns\n");
     }
 
+    /// What comes on the line of the SID, behind it, is text like any other.
+    #[test]
+    fn text_behind_the_sid_is_kept() {
+        for hide in [true, false] {
+            for pieces in
+                [&["{SP-9.0-D}OpenBCM Mailbox\r"][..], &["{SP-9.0-", "D}OpenBCM Mailbox\r"]]
+            {
+                let mut t = T::new(true);
+                t.settings.hide_received_sid = hide;
+                for p in pieces {
+                    t.rx(p.as_bytes());
+                }
+                let sid = if hide { "" } else { "{SP-9.0-D}" };
+                assert_eq!(t.shown(), format!("{sid}OpenBCM Mailbox\n"), "{pieces:?}");
+                assert_eq!(t.c.station_type, StationType::Box, "{pieces:?}");
+                assert_eq!(t.c.bin_mode, Some(crate::api::BinaryProtocol::Didadit));
+            }
+        }
+        // a SID shown in two pieces leaves nothing in front of the next line
+        let mut t = T::new(true);
+        t.settings.hide_received_sid = false;
+        t.rx(b"{SP-9.0-");
+        t.rx(b"D}\r");
+        assert!(t.c.text.line.is_empty());
+        assert_eq!(t.shown(), "{SP-9.0-D}\n");
+    }
+
     #[test]
     fn lines_of_a_box_list_are_reported() {
         let mut t = T::new(true);

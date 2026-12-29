@@ -618,15 +618,23 @@ impl Connection {
             }
         }
         let hide = cx.settings.hide_received_sid;
+        let mut shown = false;
         if let Some(sid) = self.text.scan_sid(&mut t, hide) {
             if !hide {
                 cx.out.received(&t, self.writer());
+                // what stands behind it is not shown again
+                self.text.line.clear();
+                t.drain(..=t.iter().position(|&b| b == b'}').expect("the end of the SID"));
             }
             self.paxon = sid.paxon;
             if sid.didadit {
                 self.bin_mode = Some(crate::api::BinaryProtocol::Didadit);
             }
-            t.clear();
+            // the CR behind it ends its line, anything else is text
+            if t.trim_ascii().is_empty() {
+                t.clear();
+            }
+            shown = !hide;
             if cx.settings.send_sid && self.outgoing {
                 self.send_sid(cx);
             }
@@ -636,7 +644,9 @@ impl Connection {
         if piece.utf8 {
             self.utf8 = true;
         }
-        cx.out.received(&t, self.writer());
+        if !shown {
+            cx.out.received(&t, self.writer());
+        }
         let Some(line) = piece.line else {
             // a node's prompt comes without CR
             if self.text.line.trim_ascii() == b"=>" {
