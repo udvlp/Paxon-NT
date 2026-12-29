@@ -106,7 +106,7 @@ pub(super) struct FormWindow {
 /// Whether the window is maximized (zoomed). macOS: only a resizable window can be; winit asks
 /// a window without a frame or not resizable by switching its style mask for a moment, which
 /// moves and resizes it, so asking at each move or resize never ended (the splash screen).
-fn is_maximized(w: &dyn Window) -> bool {
+pub(super) fn is_maximized(w: &dyn Window) -> bool {
     if cfg!(target_os = "macos") && !w.is_resizable() {
         return false;
     }
