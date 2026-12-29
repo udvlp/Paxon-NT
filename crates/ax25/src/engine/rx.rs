@@ -398,7 +398,7 @@ impl Core {
     pub(super) fn link_up(&mut self, l: &mut Link) {
         let resetting = std::mem::take(&mut l.resetting);
         // a reset keeps own busy and a disconnect asked for after the data (`reset_data`)
-        let keep = if resetting { l.flags.kept_on_reset() } else { Flags::default() };
+        let keep = l.flags.kept_on_reset();
         self.res_lnk(l);
         l.flags = keep;
         // the round trip of the path as at the connect (digipeaters)

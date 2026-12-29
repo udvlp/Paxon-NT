@@ -1373,6 +1373,27 @@ fn disconnect_request_survives_link_reset() {
 }
 
 #[test]
+fn disconnect_request_survives_an_frmr() {
+    // as above, but A answers with FRMR, and B sets the link up again itself
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    input_i(&mut s, 0, PID_TEXT, b"a");
+    input_ctl(&mut s, 0x05 | (1 << 5), false);
+    assert!(s.b.engine.send_data(s.b.handle, b"waits"));
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    s.b.engine.take_outbox();
+    s.b.engine.input(&Frame { info: vec![0, 0, 1], ..frame_a_to_b(0x97, false) }.encode());
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::SABM]);
+    input_ctl(&mut s, 0x73, false);
+    s.b.engine.process();
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::I], "the data");
+    input_ctl(&mut s, 0x21, false);
+    s.b.engine.process();
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::DISC], "the DISC follows the data");
+}
+
+#[test]
 fn link_reset_keeps_unsent_data_when_all_is_acknowledged() {
     // A is busy, B's data waits unsent; A's SABM resets the link (AX.25 2.2, C4.4: the I frame
     // queue is discarded only when V(S) != V(A))
