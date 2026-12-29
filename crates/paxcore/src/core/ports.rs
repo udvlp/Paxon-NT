@@ -79,20 +79,9 @@ impl Core {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let opening = Opening { cancel: Arc::clone(&cancel), saved, early: Vec::new() };
-        self.ports.push(PortEntry {
-            no,
-            generation,
-            status: (DeviceStatus::Init, now),
-            running: false,
-            lost: false,
-            signal: None,
-            watch: Default::default(),
-            radio: None,
-            info: None,
-            opening: Some(opening),
-            waiting: None,
-            layer: Layer::Frame(Box::new(layer)),
-        });
+        let layer = Layer::Frame(Box::new(layer));
+        let opening = Some(opening);
+        self.ports.push(PortEntry { opening, ..PortEntry::new(no, generation, now, layer) });
         let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
@@ -201,20 +190,8 @@ impl Core {
             own_calls: link::link_calls(&self.settings.my_calls),
             restored,
         };
-        self.ports.push(PortEntry {
-            no,
-            generation,
-            status: (DeviceStatus::Init, now),
-            running: true,
-            lost: false,
-            signal: None,
-            watch: Default::default(),
-            radio: None,
-            info: None,
-            opening: None,
-            waiting: None,
-            layer: Layer::Device(DeviceLayer::new(params)),
-        });
+        let layer = Layer::Device(DeviceLayer::new(params));
+        self.ports.push(PortEntry { running: true, ..PortEntry::new(no, generation, now, layer) });
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
             match catch_unwind(AssertUnwindSafe(|| open(sink, startup))) {

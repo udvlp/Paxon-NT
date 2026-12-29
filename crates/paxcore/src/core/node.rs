@@ -166,24 +166,17 @@ impl Core {
             None => {
                 let generation = self.new_generation(no);
                 let started = self.time().ms;
+                let info = PortInfo {
+                    name: NAME.into(),
+                    id: NODE_RADIO_ID.into(),
+                    ready_text: String::new(),
+                    ..Default::default()
+                };
+                let layer = Layer::Node(NodeLayer::default());
                 self.ports.push(PortEntry {
-                    no,
-                    generation,
-                    status: (DeviceStatus::Init, started),
                     running: true,
-                    lost: false,
-                    signal: None,
-                    watch: Default::default(),
-                    radio: None,
-                    info: Some(PortInfo {
-                        name: NAME.into(),
-                        id: NODE_RADIO_ID.into(),
-                        ready_text: String::new(),
-                        ..Default::default()
-                    }),
-                    opening: None,
-                    waiting: None,
-                    layer: Layer::Node(NodeLayer::default()),
+                    info: Some(info),
+                    ..PortEntry::new(no, generation, started, layer)
                 });
                 self.node = Some(NodeHost {
                     node: Node::new(Config::default(), seed()),

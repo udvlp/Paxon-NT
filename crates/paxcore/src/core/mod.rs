@@ -317,6 +317,24 @@ struct PortEntry {
 }
 
 impl PortEntry {
+    /// A port just added at `now` (ms): not running yet.
+    fn new(no: PortId, generation: u64, now: u64, layer: Layer) -> PortEntry {
+        PortEntry {
+            no,
+            generation,
+            running: false,
+            status: (DeviceStatus::Init, now),
+            lost: false,
+            signal: None,
+            watch: Default::default(),
+            radio: None,
+            info: None,
+            opening: None,
+            waiting: None,
+            layer,
+        }
+    }
+
     fn frame(&mut self) -> Option<&mut FrameLayer> {
         match &mut self.layer {
             Layer::Frame(f) => Some(f),
