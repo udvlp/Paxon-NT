@@ -2848,7 +2848,11 @@ pub fn read_ax25(form: &Control, old: &str) -> String {
         p.min_outage = shown as u32 * 1000;
     }
     p.t2 = n(ax25_page::T2, p.t2 as i64, 10, MAX_T2) as u32;
-    p.t3 = n(ax25_page::T3, (p.t3 / 1000) as i64, 0, MAX_T3) as u32 * 1000;
+    let t3 = (p.t3 / 1000) as i64;
+    let shown = n(ax25_page::T3, t3, 0, MAX_T3);
+    if shown != t3 {
+        p.t3 = shown as u32 * 1000;
+    }
     p.ipoll = n(ax25_page::I_POLL, p.ipoll as i64, 0, ax25::MAX_INFO as i64 + 1) as usize;
     p.max_links = n(ax25_page::MAX_LINKS, p.max_links as i64, 1, 100) as usize;
     p.digipeat = checked(form, ax25_page::DIGIPEAT).unwrap_or(p.digipeat);
@@ -3494,5 +3498,21 @@ mod ax25_page_tests {
         set_text(&mut form, ax25_page::MIN_OUTAGE, "0");
         let p = ax25::Params::parse(&read_ax25(&form, &stored));
         assert_eq!(p.min_outage, 0);
+    }
+
+    /// So is T3 (@T3, in 10 ms), where a part of a second must not become 0, which switches
+    /// the link check off.
+    #[test]
+    fn t3_in_seconds() {
+        let build = crate::forms::by_name(axudp::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        for (stored, shown, t3) in [("18050", "180", 180_500), ("50", "0", 500)] {
+            let stored = format!("{}\n@T3 {stored}", ax25::DEFAULT_PARAMS_TEXT);
+            show_ax25(&mut form, &stored);
+            assert_eq!(text(&form, ax25_page::T3).as_deref(), Some(shown));
+            assert_eq!(ax25::Params::parse(&read_ax25(&form, &stored)).t3, t3);
+            set_text(&mut form, ax25_page::T3, "90");
+            assert_eq!(ax25::Params::parse(&read_ax25(&form, &stored)).t3, 90_000);
+        }
     }
 }
