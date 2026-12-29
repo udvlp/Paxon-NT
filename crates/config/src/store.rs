@@ -546,7 +546,7 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
     tmp.push(".new.tmp");
     let tmp = PathBuf::from(tmp);
     let result = (|| {
-        let mut f = fs::File::create(&tmp)?;
+        let mut f = create_tmp(&tmp, path)?;
         keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -557,8 +557,13 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
             // a file system without links
             Err(_) => match fs::File::create_new(path) {
-                // the owner `tmp` was given (`path` is the new file itself now)
+                // the owner and rights `tmp` was given (`path` is the new file itself now)
                 Ok(mut f) => keep_owner(&f, &tmp)
+                    .map(|()| {
+                        if let Ok(m) = fs::metadata(&tmp) {
+                            let _ = f.set_permissions(m.permissions());
+                        }
+                    })
                     .and_then(|()| f.write_all(text.as_bytes()))
                     .and_then(|()| f.sync_all())
                     .map(|()| true),
@@ -572,6 +577,34 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
         sync_dir(path);
     }
     result.map_err(Error::from)
+}
+
+/// Creates `tmp`, which is to become `path`, with the rights of the file it replaces (one the
+/// user made private stays so). A new one may hold passwords: where others may look into the
+/// folder only its user may read it; a folder closed to them (that of the service, whose group
+/// reads along) is enough.
+fn create_tmp(tmp: &Path, path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+        if let Ok(old) = fs::metadata(path) {
+            let f = options.open(tmp)?;
+            f.set_permissions(old.permissions())?;
+            return Ok(f);
+        }
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        if fs::metadata(dir).is_ok_and(|m| m.mode() & 0o007 != 0) {
+            let f = options.mode(0o600).open(tmp)?;
+            // (one left over from a crash; a file system without rights refuses)
+            let _ = f.set_permissions(fs::Permissions::from_mode(0o600));
+            return Ok(f);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    options.open(tmp)
 }
 
 /// Gives `file`, which is to replace `path`, the owner and group of the file it replaces, or
@@ -621,12 +654,7 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
     let result = (|| {
-        let mut f = fs::File::create(&tmp)?;
-        // the rights of the file it replaces (one the user made private stays so)
-        #[cfg(unix)]
-        if let Ok(m) = fs::metadata(path) {
-            f.set_permissions(m.permissions())?;
-        }
+        let mut f = create_tmp(&tmp, path)?;
         keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -1160,6 +1188,36 @@ mod tests {
         assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(fs::read_to_string(&real).unwrap(), "new");
         assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    /// The settings hold passwords: in a folder others may look into a new file is its user's
+    /// alone. In one closed to them (the service's, where the group reads) it gets the usual
+    /// rights, and those of a file that is there stay.
+    #[cfg(unix)]
+    #[test]
+    fn new_files_are_private_in_an_open_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let set = |p: &Path, mode| {
+            fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // (the rights a file gets here by the umask)
+        let usual = dir.path().join("usual");
+        fs::write(&usual, "").unwrap();
+        for (folder, expected) in [(0o755, 0o600), (0o750, mode(&usual)), (0o700, mode(&usual))] {
+            let sub = dir.path().join(format!("{folder:o}"));
+            fs::create_dir(&sub).unwrap();
+            set(&sub, folder);
+            let path = sub.join(FILE_NAME);
+            Config::default().save(&path).unwrap();
+            for p in [path.clone(), state_path(&path), client_path(&path)] {
+                assert_eq!(mode(&p), expected, "{}", p.display());
+            }
+            set(&path, 0o640);
+            assert!(write_if_changed(&path, "a = 1\n").unwrap());
+            assert_eq!(mode(&path), 0o640);
+        }
     }
 
     /// The first save of the core splits a settings file of before: the old one is kept, the
