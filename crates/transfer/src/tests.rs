@@ -724,6 +724,27 @@ fn only_an_own_end_drains() {
     assert!(autobin().disconnected().end.unwrap().drain.is_none());
 }
 
+/// What the other station says instead of `#OK#` is shown as it comes: it may not know Didadit.
+#[test]
+fn didadit_sender_shows_text_before_ok() {
+    let dir = TempDir::new("didt");
+    let src = dir.path().join("f.bin");
+    std::fs::write(&src, b"abc").unwrap();
+    let (mut t, _) =
+        start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
+    let now = Instant::now();
+    let shown = |out: Output| -> Vec<u8> {
+        assert!(out.end.is_none());
+        let of = |a| if let Action::ShowReceived(t) = a { t } else { Vec::new() };
+        out.actions.into_iter().flat_map(of).collect()
+    };
+    assert_eq!(shown(t.receive(b"Hello\rInvalid command\r#O", now)), b"Hello\rInvalid command\r");
+    // the answer in two packets, with what follows it
+    let start = didadit_encode_block(didadit_proto::BLOCK_START, &md5_of(b"abc"), b"OFFSET=0\r");
+    assert_eq!(shown(t.receive(&[&b"K#\r"[..], &start].concat(), now)), b"#OK#\r");
+    assert!(t.wants_send_ready());
+}
+
 #[test]
 fn didadit_chat_and_echo() {
     let dir = TempDir::new("didch");

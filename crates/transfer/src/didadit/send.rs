@@ -221,6 +221,10 @@ impl Machine for DidaditSend {
                     out.push(Action::ShowReceived(shown));
                     self.state = SendState::Start;
                 } else {
+                    // lines that are no answer: the other station may not know Didadit
+                    if let Some(i) = self.buffer.iter().rposition(|&b| b == b'\r') {
+                        out.push(Action::ShowReceived(self.buffer.drain(..=i).collect()));
+                    }
                     break;
                 }
             } else {
