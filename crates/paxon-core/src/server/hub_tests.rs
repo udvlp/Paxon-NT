@@ -2,6 +2,7 @@
 
 use std::net::{SocketAddr, TcpListener};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -50,6 +51,8 @@ struct Rig {
     handle: ServerHandle,
     told: Arc<Mutex<Told>>,
     local: Key,
+    /// Takes the keys back once they have been looked up.
+    take_back: Arc<AtomicBool>,
     run: Option<JoinHandle<Ended>>,
 }
 
@@ -61,11 +64,17 @@ impl Rig {
         let local = Key::from_bytes([1; 32]);
         let (file, key) = (dir.path().join("paxon-clients.toml"), local.clone());
         let clients = file.clone();
+        let take_back = Arc::new(AtomicBool::new(false));
+        let taken = take_back.clone();
         let keys: Keys = Arc::new(move |name: &str| {
             if name == LOCAL {
                 return Some(key.clone());
             }
-            Clients::load(&file).ok()?.key(name)
+            let found = Clients::load(&file).ok()?.key(name);
+            if taken.load(Ordering::SeqCst) {
+                Clients::default().save(&file).unwrap();
+            }
+            found
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -78,7 +87,7 @@ impl Rig {
         let told = Arc::new(Mutex::new(Told::default()));
         let core = Box::new(Core(told.clone()));
         let run = Some(thread::spawn(move || server.run(core)));
-        Rig { dir, addr, handle, told, local, run }
+        Rig { dir, addr, handle, told, local, take_back, run }
     }
 
     fn window(&self) -> Window {
@@ -270,4 +279,19 @@ fn a_key_taken_back_in_the_file_ends_its_connection() {
     assert!(old.ended());
     own.settings();
     rig.window().settings();
+}
+
+/// A key taken back while its client is shaking hands: the client is not let in.
+#[test]
+fn a_key_taken_back_during_the_handshake_counts_no_longer() {
+    let rig = Rig::new(&Config::default());
+    let (_, [phone]) = rig.add_clients(["phone"]);
+    rig.take_back.store(true, Ordering::SeqCst);
+    let mut w = Window::connect(rig.addr, "phone", &phone);
+    // (it may have gone already)
+    let command = Command::Snapshot { request: RequestId(1) };
+    let _ = w.sender.send(&ToCore::Command { command });
+    assert!(w.ended());
+    rig.window().settings();
+    assert!(rig.told.lock().unwrap().commands.is_empty());
 }

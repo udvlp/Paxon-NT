@@ -569,6 +569,16 @@ impl Hub {
     }
 
     fn joined(&mut self, id: u64, client: Client) {
+        // (its key may have been taken back since the handshake looked it up)
+        let keys = self.keys_file.as_deref().filter(|_| client.key != LOCAL).map(KeyFile::load);
+        if let Some(Ok(keys)) = keys
+            && !client.has_key(&keys)
+        {
+            log::info(format_args!("client \"{}\" not let in: its key is taken back", client.name));
+            client.closer.shutdown(Shutdown::Both);
+            self.let_go.insert(id);
+            return;
+        }
         if client.tool && !client.borrower {
             return self.tool_joined(id, client);
         }
