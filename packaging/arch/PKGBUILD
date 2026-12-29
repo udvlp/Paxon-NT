@@ -12,7 +12,7 @@
 
 pkgbase=paxon
 pkgname=('paxon' 'paxon-core')
-pkgver=4.0.4066
+pkgver=4.0.4067
 pkgrel=1
 pkgdesc='Packet-radio terminal (AX.25 over AXUDP, KISS, 6PACK, host mode), the Rust version of Paxon'
 # x86_64; aarch64 for Arch Linux ARM
@@ -30,7 +30,7 @@ options=('!lto')
 source=(
   "$pkgbase-$pkgver.tar.gz::https://github.com/udvlp/Paxon-NT/archive/refs/tags/v$pkgver.tar.gz"
 )
-sha256sums=('6f731a32be86691cdedc54c3e0bd77ef9baaf53d66aee332e91c9304e65aa7c4')
+sha256sums=('012ca3ab97b6f6e10fa832ffca305e694bbf87b96f27e28dc61e05d3ec2f4a52')
 
 prepare() {
   cd "Paxon-NT-$pkgver"
