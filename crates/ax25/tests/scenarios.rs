@@ -2535,6 +2535,34 @@ fn a_poll_whose_place_an_answer_takes_while_held_is_sent_again() {
     assert!(out.iter().any(|f| f.kind() == FrameKind::RR && f.cmd && f.pf), "{out:?}");
 }
 
+#[test]
+fn after_a_rej_the_next_frame_waits_for_a_held_port() {
+    // after a REJ the I frames go out one at a time; the acknowledgement that calls for the
+    // next one comes while the master holds the port
+    let mut e = Engine::new();
+    e.set_params(Params { max_frame: 4, ..test_params() });
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    for _ in 0..4 {
+        assert!(e.send_data(a, b"x"));
+    }
+    e.process();
+    assert_eq!(e.take_outbox().len(), 4);
+    e.input(&Frame { cmd: false, ..to_b_from(CALL_A, 0x29, false) }.encode());
+    e.process();
+    assert_eq!(e.take_outbox().len(), 1, "the second again");
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    e.input(&Frame { cmd: false, ..to_b_from(CALL_A, 0x41, false) }.encode());
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let sent = decoded(&mut e).into_iter().filter(|f| f.dest == a_call);
+    let sent: Vec<_> = sent.map(|f| (f.kind(), f.ns())).collect();
+    assert_eq!(sent, [(FrameKind::I, Some(2))]);
+}
+
 // ---------------------------------------------------------------------------------------------
 // DAMA and the digipeater: B has a slave link to the master and repeats for DL1XXX, which
 // does not hear the master and connects it via B

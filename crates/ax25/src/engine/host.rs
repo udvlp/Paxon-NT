@@ -790,8 +790,9 @@ impl Engine {
                 l.state,
                 State::InfoTransfer | State::RejSent | State::DeviceBusy | State::RejSentDeviceBusy
             );
-            // (a DAMA master sends them in the turn of the link)
-            if sending && l.vs == l.va && c.master.is_none() {
+            // (a DAMA master sends them in the turn of the link; those of a held port wait until
+            // it is released)
+            if sending && l.vs == l.va && c.master.is_none() && !c.gated() {
                 if !l.flags.one_by_one {
                     let k = l.k as usize;
                     c.sdi(l, k, false);
