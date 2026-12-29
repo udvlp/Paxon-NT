@@ -93,6 +93,27 @@ fn a_visitor_that_turns_out_to_be_a_node_is_not_held() {
     assert_eq!(rooms(&n.take_actions()).last(), Some(&QUEUE));
 }
 
+/// A partner of the convers that comes while the greeting is under way.
+#[test]
+fn a_visitor_that_turns_out_to_be_a_convers_partner_is_not_held() {
+    let mut n = one(|c| {
+        c.greeting = vec![b'g'; 14 * ax25::MAX_INFO + 10];
+        c.convers = vec![crate::ConversLink::parse("DB0NBR").unwrap()];
+    });
+    let link = n.new_link();
+    let (my, peer) = (call("DB0NOD"), call("DB0NBR"));
+    n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
+    n.input(at(1000), Input::Room { link, frames: 8 });
+    n.take_actions();
+    assert_eq!(n.links[&link].out.len(), 7);
+    let room = says(&mut n, 1000, link, "convers\r").into_iter().rev().find_map(|a| match a {
+        Action::SetRoom { frames, .. } => Some(frames),
+        _ => None,
+    });
+    assert!(matches!(n.links[&link].role, Role::Relay(_)));
+    assert_eq!(room, Some(QUEUE));
+}
+
 /// Who is in the convers stays a visitor, and leaves it with the link.
 #[test]
 fn a_visitor_in_the_convers_is_no_node() {

@@ -9,7 +9,7 @@ use ax25::{Callsign, Digi};
 
 use crate::config::ConversLink;
 use crate::session::PROMPT;
-use crate::{Action, Change, Clock, ConversProfile, LinkId, Neighbour, Node, Port, Role};
+use crate::{Action, Change, Clock, ConversProfile, LinkId, Neighbour, Node, Port, QUEUE, Role};
 
 /// The first calls go out so long after the start (ms), when there are routes; the partner
 /// whose call comes later in the alphabet waits longer, so that not both call at once.
@@ -145,6 +145,8 @@ impl Node {
             let Some(l) = self.links.get_mut(&link) else { return };
             let ahead = l.session().map(|s| std::mem::take(&mut s.ahead)).unwrap_or_default();
             l.role = Role::Relay(Relay::default());
+            // (the visitor may have been held)
+            self.actions.push(Action::SetRoom { link, frames: QUEUE });
             self.chat.convers.connect_server(clock(now), link.0, false, b'\r');
             return self.relayed(now, link, &ahead);
         }
