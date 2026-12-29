@@ -748,10 +748,7 @@ impl Hub {
     /// reserved.
     fn note(&mut self, id: u64, command: &Command) {
         match command {
-            Command::DeviceNumbers { numbers } => {
-                self.device_numbers = Some(numbers.clone());
-                self.tell_lent();
-            }
+            Command::DeviceNumbers { numbers } => self.device_numbers = Some(numbers.clone()),
             // (what the core runs with from now on; the file is written on `PutCoreSettings`)
             Command::Settings { settings: s } => log::info(format_args!(
                 "settings of \"{}\" taken: {} channels, {} lines",

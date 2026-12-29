@@ -34,6 +34,8 @@ use crate::network::Network;
 use crate::push::Push;
 
 mod hub;
+#[cfg(test)]
+mod hub_tests;
 mod listen;
 mod port_log;
 mod settings;

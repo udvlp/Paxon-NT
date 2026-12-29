@@ -115,7 +115,8 @@ impl Hub {
                     give_back(&before, &text);
                 }
             }
-            Ok(false) => {}
+            // (the same devices may have other ports)
+            Ok(false) => self.tell_lent(),
             Err(e) => log::error(format_args!("settings not written: {e}")),
         }
         // (the core has them written itself)
@@ -139,8 +140,9 @@ impl Hub {
         self.network.set(listen_address(&c.general.listen), &self.spawn);
     }
 
-    /// Tells the core which ports are lent, after the devices have got other ports.
-    pub(super) fn tell_lent(&self) {
+    /// Tells the core which ports are lent. Never with the ports of [`Command::DeviceNumbers`]
+    /// before the devices they are for are in the file: it would be told of the wrong ports.
+    fn tell_lent(&self) {
         let Some(p) = self.settings.path.as_deref() else { return };
         if let Ok(c) = Config::load_core_tolerant(p) {
             self.core.lent_written(lent(&c.value.devices, self.device_numbers.as_deref()));
