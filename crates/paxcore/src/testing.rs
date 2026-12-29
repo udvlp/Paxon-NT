@@ -320,6 +320,5 @@ pub fn ch<T: TryFrom<u8>>(n: u8) -> T {
 /// Channels 1 and 2 for patterns, which take no function.
 pub const CH1: ChannelNo = ChannelNo::FIRST;
 pub const CH2: ChannelNo = ChannelNo::new(2).unwrap();
-/// The consoles of channels 1 and 2.
+/// The console of channel 1.
 pub const CON1: Console = Console::Channel(CH1);
-pub const CON2: Console = Console::Channel(CH2);
