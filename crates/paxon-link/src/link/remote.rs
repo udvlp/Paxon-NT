@@ -488,18 +488,6 @@ impl RemoteLink {
         RemoteLink::start(Target::Tool { address, key }, wake)
     }
 
-    /// Connects to the core `core` through the relay `url` with the key named `name`.
-    pub fn connect_relay(
-        url: &str,
-        core: &CoreId,
-        key: (&str, &Key),
-        wake: Waker,
-    ) -> Result<RemoteLink, ConnectError> {
-        let (name, key) = (key.0.to_string(), key.1.clone());
-        let relay = Some((url.to_string(), *core));
-        RemoteLink::start(Target::Remote { address: String::new(), relay, name, key }, wake)
-    }
-
     pub(super) fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
         let local = !matches!(target, Target::Remote { .. } | Target::Borrower(_));
