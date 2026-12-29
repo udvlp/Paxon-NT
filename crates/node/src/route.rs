@@ -118,9 +118,10 @@ impl Node {
     }
 
     /// Repeats a frame that belongs to no link on the port of the next station, or where it
-    /// came from. A search for a station nobody knows goes out on every port with users.
+    /// came from; a number as the next digipeater names the port and leaves the path, as in a
+    /// connect. A search for a station nobody knows goes out on every port with users.
     pub(crate) fn repeat(&mut self, now: Clock, port: Port, mut frame: Vec<u8>) {
-        let Some(f) = Frame::decode(&frame) else { return };
+        let Some(mut f) = Frame::decode(&frame) else { return };
         // it has been here before
         let ours = |d: &&Digi| d.repeated && self.config.calls.contains(&d.call);
         let mut way: Vec<Callsign> =
@@ -134,10 +135,19 @@ impl Node {
         {
             return;
         }
-        let next = f.via.iter().find(|d| !d.repeated).map_or(f.dest, |d| d.call);
-        let station = self.station_way(next).map(|r| (r.port, r.via));
-        let to = match station.or_else(|| self.flexnet_way(next)) {
-            Some((to, way)) => {
+        let ahead = f.via.iter().position(|d| !d.repeated);
+        let next = ahead.map_or(f.dest, |i| f.via[i].call);
+        let number = ahead.and_then(|i| Some((i, port_number(&next)?)));
+        let station = || self.station_way(next).map(|r| (r.port, r.via));
+        let way = if number.is_some() { None } else { station().or_else(|| self.way_known(next)) };
+        let to = match (number, way) {
+            (Some((i, n)), _) => {
+                let Some(p) = self.config.by_number(n) else { return };
+                f.via.remove(i);
+                frame = f.encode();
+                p.port
+            }
+            (None, Some((to, way))) => {
                 let from = f.via.iter().rev().filter(|d| d.repeated).nth(1);
                 let from = Neighbour { port, call: from.map_or(f.src, |d| d.call) };
                 let hop = way.first().copied().unwrap_or(next);
@@ -150,14 +160,13 @@ impl Node {
                     }
                     // the stations in between go in front of the next digipeater
                     let at = f.via.iter().rposition(|d| d.repeated).map_or(0, |i| i + 1);
-                    let mut f = f;
                     let digi = |call| Digi { call, repeated: false };
                     f.via.splice(at..at, way.into_iter().map(digi));
                     frame = f.encode();
                 }
                 to
             }
-            None => match self.heard.port_of(next) {
+            (None, None) => match self.heard.port_of(next) {
                 None if Node::is_search(&f) => return self.search_on(now, port, &f, &frame),
                 to => to.unwrap_or(port),
             },

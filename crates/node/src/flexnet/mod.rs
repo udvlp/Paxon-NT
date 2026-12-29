@@ -37,6 +37,9 @@ const AGAIN: u64 = 60_000;
 /// Neighbours find each other: the first call, and the time between two.
 const FIRST_ANNOUNCE: u64 = 10_000;
 const ANNOUNCE: u64 = 300_000;
+/// A neighbour found is called so long after the node has announced itself to it: FlexNet takes
+/// the connect of a node it does not know yet for that of a user.
+const FIRST_CALL: u64 = 5000;
 /// A neighbour found is forgotten after so many attempts to reach it, or so long after it has
 /// been heard.
 const FOUND_TRIES: u32 = 3;
@@ -524,11 +527,15 @@ impl FlexNet {
                     high: 0,
                     option: LinkOption::Normal,
                     found: Some(now),
-                    state: State::Down { open: first.then_some(now) },
+                    state: State::Down { open: first.then_some(now + FIRST_CALL) },
                     failures: 0,
                     link: Link::new(now),
                 };
                 self.peers.insert(from, p);
+                // it may not know this node yet
+                for (_, at) in self.find.iter_mut().filter(|(p, _)| *p == from.port) {
+                    *at = now;
+                }
             }
             None => {}
         }

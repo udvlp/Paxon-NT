@@ -11,6 +11,11 @@ Sperrliste an.
 Üblich sind niedrige Nummern für Benutzerkanäle. Sie stehen in `PARMS` und gehören in den Text für `INFO`. Dieselbe Nummer zeigt der
 [Monitor](page:monitor#line).
 
+::: since 4.0.4067
+Eine Zahl hinter dem Knoten im Pfad eines UI-Frames bezeichnet ebenfalls den Kanal: Mit dem Pfad `DB0XYZ 2` geht es auf Port 2 hinaus.
+PaxNet nimmt die Zahl aus dem Pfad.
+:::
+
 ## Eigenschaften {#properties}
 
 Das Kästchen in der Liste schaltet PaxNet auf dem Kanal ein. Für den markierten Kanal gilt:

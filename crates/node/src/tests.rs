@@ -1126,6 +1126,38 @@ fn frames_to_repeat() {
     assert_eq!(repeat(ui(CALLER, "DB0NOD* DB0AAA* DB0NOD-1*", false)), None, "in circles");
 }
 
+/// A frame takes the way of a connect: a number is a port, and a neighbour of the settings is
+/// reached on its port while its link is down.
+#[test]
+fn frames_to_repeat_by_port_and_neighbour() {
+    let mut c = config();
+    c.links = vec![LinkConfig::parse("2 DB0NBR").unwrap()];
+    c.links.push(LinkConfig::parse("2 DB0FAR DB0MID").unwrap());
+    let mut b = Bed { node: Node::new(c, 1), ms: 0 };
+    b.wait(1);
+    let ui = |path: &str| {
+        let control = Control::U(Unnumbered::Ui);
+        let (src, dest, info) = (call(CALLER), call("DL7QQQ"), b"hello".to_vec());
+        Frame { src, dest, via: via(path), control, v2: true, cmd: true, info, ..Frame::default() }
+            .encode()
+    };
+    for (path, to) in [
+        ("DB0NOD* 2", Some((NET, "DB0NOD*"))),
+        ("DB0NOD* 2 DB0QQQ", Some((NET, "DB0NOD* DB0QQQ"))),
+        ("DB0AAA* DB0NOD* 1 DB0QQQ", Some((RADIO, "DB0AAA* DB0NOD* DB0QQQ"))),
+        // only the first number counts, and no other port takes the place of one there is not
+        ("DB0NOD* 2 1", Some((NET, "DB0NOD* 1"))),
+        ("DB0NOD* 5", None),
+        ("DB0NOD* DB0NBR", Some((NET, "DB0NOD* DB0NBR"))),
+        ("DB0NOD* DB0FAR", Some((NET, "DB0NOD* DB0MID DB0FAR"))),
+        ("DB0NOD* DB0QQQ", Some((RADIO, "DB0NOD* DB0QQQ"))),
+    ] {
+        let a = b.input(Input::Digipeat { port: RADIO, frame: ui(path) });
+        let sent = to.map(|(port, path)| Action::SendFrame { port, frame: ui(path) });
+        assert_eq!(a, Vec::from_iter(sent), "{path}");
+    }
+}
+
 /// The node with layer 2 of the second port in the device.
 fn with_access(links: &[&str]) -> Bed {
     let mut c = config();

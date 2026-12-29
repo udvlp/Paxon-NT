@@ -914,19 +914,23 @@ mod scenarios {
         b.flex.announced(b.now, Neighbour { port: Port(2), call: call(HIGH) });
         b.flex.announced(b.now, at(OWN));
         assert_eq!(b.flex.peers().count(), 0);
-        // the lower call sets the link up, three times
+        // the lower call sets the link up, three times; first the other has to know it
         b.flex.announced(b.now, at(HIGH));
-        assert_eq!(b.taken(), ["open DB0XXX"]);
+        assert_eq!(b.taken(), ["announce 1"]);
         assert!(b.flex.knows(at(HIGH)) && b.info(HIGH).found);
+        b.flex.announced(b.now, at(HIGH));
+        assert!(b.wait(FIRST_CALL - 1000).is_empty());
+        assert_eq!(b.wait(1000), ["open DB0XXX"]);
         b.flex.down(b.now, at(HIGH));
         assert!(b.wait(61_000).contains(&"open DB0XXX".to_string()));
         b.flex.down(b.now, at(HIGH));
         assert!(b.wait(181_000).contains(&"open DB0XXX".to_string()));
         b.flex.down(b.now, at(HIGH));
         assert!(!b.flex.knows(at(HIGH)));
-        // the higher waits
+        // the higher waits to be called
         b.flex.announced(b.now, at(LOW));
-        assert!(b.taken().is_empty());
+        assert_eq!(b.taken(), ["announce 1"]);
+        assert!(b.wait(60_000).is_empty());
         assert!(b.flex.knows(at(LOW)));
         b.wait(FOUND_KEPT + 1000);
         assert!(!b.flex.knows(at(LOW)));

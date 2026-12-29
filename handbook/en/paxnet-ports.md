@@ -10,6 +10,11 @@ devices, counted from 0. If you change a **Port number** in the dialog, Paxon ad
 Low numbers for user channels are usual. They appear in `PARMS` and belong in the text for `INFO`. The [monitor](page:monitor#line) shows
 the same number.
 
+::: since 4.0.4067
+A number behind the node in the path of a UI frame names the channel as well: with the path `DB0XYZ 2` it goes out on port 2. PaxNet takes
+the number out of the path.
+:::
+
 ## Properties {#properties}
 
 The box in the list switches PaxNet on for the channel. For the channel selected:
