@@ -159,8 +159,8 @@ impl App {
     fn put_node(&mut self, cx: &mut Context, n: NodeSettings, on: bool) {
         let mut page = self.device_page();
         let ops = page.put_node(n, on);
-        self.config.devices = page.devices();
-        self.devices_applied(&page, ops);
+        let before = std::mem::replace(&mut self.config.devices, page.devices());
+        self.devices_applied(&page, ops, before);
         // the settings, if they are open, have the devices as they were
         if let Some((_, s)) = self.dialogs.find_mut::<SettingsWindow>() {
             s.d.take_node(&page);

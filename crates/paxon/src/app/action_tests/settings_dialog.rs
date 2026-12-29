@@ -680,13 +680,18 @@ fn open_with<'a>(fonts: &'a Fonts, hosts: &[&str], page: &str) -> (Rig<'a>, Form
     for p in 0..hosts.len() as u32 {
         port_status(&mut r, p, paxcore::DeviceStatus::Ready);
     }
+    let s = open_page(&mut r, page);
+    (r, s)
+}
+
+fn open_page(r: &mut Rig, page: &str) -> FormId {
     let main = r.main;
     r.click(main, main_win::SETTINGS);
     let s = r.form(settings::FORM);
     r.root(s).find_mut(settings::PAGES).unwrap().set_active_page(page);
     r.event(s, AppEvent::Control(Event::Change(settings::PAGES.into())));
     r.core.take_sent();
-    (r, s)
+    s
 }
 
 fn port_status(r: &mut Rig, port: u32, status: paxcore::DeviceStatus) {
@@ -779,4 +784,124 @@ fn devices_changed_in_two_windows() {
     // applied again there is nothing left to do
     r.click(s, settings::APPLY);
     assert_eq!(port_commands(&r).0, [numbers(&[1, 3, 4])]);
+}
+
+/// The core refuses the settings with which this window has removed a device, which has ended
+/// already: it starts again, and the device another window has added meanwhile keeps its port.
+#[test]
+fn a_refused_change_of_the_devices_is_taken_back() {
+    let fonts = crate::resources::fonts();
+    let (mut r, s) = open_with(&fonts, &["a", "b"], settings::DEVICES_PAGE);
+    r.click(s, dev::REMOVE);
+    let ask = r.form(msg_box::FORM);
+    r.close(ask, DialogResult::Yes);
+    r.press(s, settings::OK);
+    let removed = vec![numbers(&[1]), Command::RemovePort { port: PortId(0) }];
+    assert_eq!(port_commands(&r), (removed, vec!["b".into()]));
+    // both events come at once; the numbers in the second are those of this window
+    let mut theirs = r.app.config.clone();
+    theirs.devices = vec![partner("a"), partner("b"), partner("c")];
+    let settings = theirs.settings_toml().unwrap();
+    r.core.push(CoreEvent::CoreSettingsChanged {
+        settings: settings.clone(),
+        device_numbers: Some([0, 1, 2].map(|p| Some(PortId(p))).to_vec()),
+    });
+    r.core(CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings: settings.clone(),
+        device_numbers: Some(vec![Some(PortId(1))]),
+    });
+    let hosts = vec!["a".to_string(), "b".into(), "c".into()];
+    assert_eq!(port_commands(&r), (vec![numbers(&[0, 1, 2]), started(0, "a")], hosts.clone()));
+    assert_eq!(r.app.model.ports.devices, [PortId(0), PortId(1), PortId(2)]);
+    // another one refused later has nothing to do with the devices
+    r.core(CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings,
+        device_numbers: Some([0, 1, 2].map(|p| Some(PortId(p))).to_vec()),
+    });
+    assert_eq!(port_commands(&r), (vec![], hosts));
+}
+
+/// The same for a device added: it ends again.
+#[test]
+fn a_refused_new_device_ends() {
+    let fonts = crate::resources::fonts();
+    let (mut r, s) = open_with(&fonts, &["a"], settings::DEVICES_PAGE);
+    let before = r.app.config.clone();
+    r.click(s, dev::ADD);
+    let add = r.form(crate::forms::add_device::id::FORM);
+    let axudp = crate::device_page::DeviceClass::ALL
+        .iter()
+        .filter(|c| **c != crate::device_page::DeviceClass::Paxon)
+        .position(|c| *c == crate::device_page::DeviceClass::Axudp)
+        .unwrap();
+    crate::device_page::select_class(r.root(add), axudp);
+    r.close(add, DialogResult::Ok);
+    let d = r.form(crate::forms::axudp_device::id::FORM);
+    r.close(d, DialogResult::Cancel);
+    r.press(s, settings::OK);
+    assert_eq!(port_commands(&r).1.len(), 2);
+    // (another change of the other window told in the same go)
+    r.core.push(CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings: before.settings_toml().unwrap(),
+        device_numbers: Some([0, 1].map(|p| Some(PortId(p))).to_vec()),
+    });
+    let mut theirs = before;
+    theirs.general.channels = 7;
+    r.core(CoreEvent::CoreSettingsChanged {
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: Some([0, 1].map(|p| Some(PortId(p))).to_vec()),
+    });
+    let ended = vec![numbers(&[0]), Command::RemovePort { port: PortId(1) }];
+    assert_eq!(port_commands(&r), (ended, vec!["a".into()]));
+}
+
+/// The core has taken this window's change of the devices, another window then changed one of
+/// them: a change refused after that has nothing to do with the devices, no port starts again.
+#[test]
+fn a_change_of_the_devices_that_was_taken_stays() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let config = config::Config { devices: vec![partner("a"), partner("b")], ..Default::default() };
+    let mut r = Rig::with(&fonts, config.clone(), Some(dir.path().join("paxon.toml")));
+    let told = |c: &config::Config, request, ports: &[u32]| CoreEvent::CoreSettings {
+        request,
+        settings: c.settings_toml().unwrap(),
+        device_numbers: Some(ports.iter().map(|&p| Some(PortId(p))).collect()),
+        folders: None,
+    };
+    r.core(told(&config, paxcore::RequestId(0), &[0, 1]));
+    r.app.persist();
+    for p in 0..2 {
+        port_status(&mut r, p, paxcore::DeviceStatus::Ready);
+    }
+    let s = open_page(&mut r, settings::DEVICES_PAGE);
+    r.click(s, dev::REMOVE);
+    let ask = r.form(msg_box::FORM);
+    r.close(ask, DialogResult::Yes);
+    r.press(s, settings::OK);
+    r.app.persist();
+    // the question behind the change: answered without a refusal, it is taken
+    let sent = r.core.take_sent();
+    let put = sent.iter().position(|c| matches!(c, Command::PutCoreSettings { .. })).unwrap();
+    let asked = sent[put..].iter().find_map(|c| match c {
+        Command::CoreSettings { request } => Some(*request),
+        _ => None,
+    });
+    let taken = r.app.config.clone();
+    // (what was changed here since the question stays)
+    r.app.config.general.channels = 9;
+    r.core(told(&taken, asked.expect("asked"), &[1]));
+    assert_eq!(r.app.config.general.channels, 9);
+    devices_told(&mut r, vec![partner("changed")], &[1]);
+    r.core.take_sent();
+    let settings = r.app.config.settings_toml().unwrap();
+    r.core(CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings,
+        device_numbers: Some(vec![Some(PortId(1))]),
+    });
+    assert_eq!(port_commands(&r), (vec![], vec!["changed".into()]));
 }

@@ -1618,6 +1618,38 @@ impl DevicePage {
         for e in self.entries.iter_mut().filter(|e| e.is_node()) {
             e.changed |= e.applied.as_ref() != Some(&e.device.kind);
         }
+        let ops = self.apply_entries();
+        for i in 0..self.entries.len() {
+            self.entries[i].param_text = self.applied_text(&self.entries[i]);
+            self.refresh(page, i);
+        }
+        self.update_buttons(page);
+        ops
+    }
+
+    /// The devices of the page run; they become `devices` on these ports again. What the core is
+    /// to do for it.
+    pub fn take_back(&mut self, devices: Vec<(PortId, Device)>) -> Vec<DeviceOp> {
+        let mut running = std::mem::take(&mut self.entries);
+        for (port, device) in devices {
+            let on_port = running.iter().position(|e| e.port == Some(port));
+            let applied = on_port.map(|i| running.remove(i));
+            self.entries.push(Entry {
+                changed: applied.as_ref().is_some_and(|e| e.applied.as_ref() != Some(&device.kind)),
+                started: applied.as_ref().is_some_and(|e| e.started),
+                applied: applied.and_then(|e| e.applied),
+                port: Some(port),
+                lent: device.is_lent(),
+                param_text: String::new(),
+                device,
+            });
+        }
+        self.deleted = running;
+        self.apply_entries()
+    }
+
+    /// The core's part of [`DevicePage::apply`].
+    fn apply_entries(&mut self) -> Vec<DeviceOp> {
         self.renamed = self.renamed_channels();
         let mut ends = Vec::new();
         let mut ops = Vec::new();
@@ -1633,11 +1665,6 @@ impl DevicePage {
         ends.append(&mut ops);
         let ops = ends;
         self.show_starting(&ops);
-        for i in 0..self.entries.len() {
-            self.entries[i].param_text = self.applied_text(&self.entries[i]);
-            self.refresh(page, i);
-        }
-        self.update_buttons(page);
         ops
     }
 
