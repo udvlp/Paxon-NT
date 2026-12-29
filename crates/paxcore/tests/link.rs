@@ -800,3 +800,34 @@ fn connect_the_device_does_not_answer() {
     }
     assert!(!a.log.iter().any(|e| matches!(e, Event::Connected { .. })));
 }
+
+/// A connect given up on its channel (by another window, say) before the device has answered:
+/// whoever asked for it hears that it has failed.
+#[test]
+fn a_connect_given_up_before_the_device_answers_has_a_result() {
+    let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
+    let request = paxcore::RequestId(7);
+    a.cmd(Command::Connect {
+        request,
+        channel: None,
+        port: PortId(0),
+        radio: None,
+        my_call: "DG1FAZ".into(),
+        path: "DB0ABC".into(),
+    });
+    tnc.expect("connect", |c| matches!(c, LinkCommand::Connect { .. }));
+    a.cmd(Command::Disconnect { channel: CH1 });
+    a.disconnected(1);
+    a.advance(Duration::from_secs(60));
+    let results: Vec<_> = a
+        .log
+        .iter()
+        .filter_map(|e| match e {
+            Event::ConnectResult { request, channel, result } => {
+                Some((*request, *channel, *result))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(results, [(request, Some(CH1), Err(ConnectError::DeviceTimeout))]);
+}
