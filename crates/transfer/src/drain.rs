@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::autobin::SP_ID;
 use crate::common::*;
-use crate::didadit::{BLOCK_ABORT, BLOCK_ERR, FEND, decode_block};
+use crate::didadit::{BLOCK_ABORT, BLOCK_ERR, FEND, MAX_RECEIVE_BUFFER, decode_block};
 use crate::yapp::{Packet, next_packet};
 
 /// Bytes a Didadit sender may send beyond the file (block headers, repeated blocks).
@@ -129,7 +129,10 @@ impl Drain {
                     } else if self.left == 0 {
                         return Drained::Over(packet[i..].to_vec());
                     } else {
-                        block.push(b);
+                        // (a longer one is none; its end is waited for all the same)
+                        if block.len() < MAX_RECEIVE_BUFFER {
+                            block.push(b);
+                        }
                         if block.len() <= 2 && !begins_block(block) {
                             let mut text = std::mem::take(block);
                             text.extend_from_slice(&packet[i + 1..]);
@@ -249,6 +252,23 @@ mod tests {
         packet[..3].copy_from_slice(&[FEND, 4, 0]);
         let n = (0..1000).take_while(|_| d.take(&packet) == Drained::More).count();
         assert_eq!(n, (2000 + EXTRA as usize) / 256);
+    }
+
+    /// A sender that goes on without ending its block fills no memory with it.
+    #[test]
+    fn didadit_keeps_no_more_of_a_block_than_one_can_have() {
+        let mut d = Drain::didadit(100 << 20, &Limits::default());
+        let packet = vec![b'x'; 256];
+        assert_eq!(d.take(&[FEND, 4, 0]), Drained::More);
+        for _ in 0..4 * MAX_RECEIVE_BUFFER / 256 {
+            assert_eq!(d.take(&packet), Drained::More);
+        }
+        let Rest::Didadit(block) = &d.rest else { unreachable!() };
+        assert_eq!(block.len(), MAX_RECEIVE_BUFFER);
+        // the next block is read again
+        let mut err = encode_block(BLOCK_ERR, &[7; 16], b"102 MD5 validation error");
+        err.extend_from_slice(b"DB0ABC>\r");
+        assert_eq!(d.take(&err), Drained::Over(b"DB0ABC>\r".to_vec()));
     }
 
     #[test]

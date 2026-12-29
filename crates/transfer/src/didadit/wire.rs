@@ -33,7 +33,7 @@ pub const HEADER: &[u8] = b"#DIDADIT#";
 
 /// A frame is at most twice the maximum block size (16384) plus header; data without FEND
 /// beyond this limit is discarded.
-pub(super) const MAX_RECEIVE_BUFFER: usize = 4 * 16384;
+pub(crate) const MAX_RECEIVE_BUFFER: usize = 4 * 16384;
 
 pub type Md5Digest = [u8; 16];
 
