@@ -516,8 +516,11 @@ fn current_format_round_trip() {
             va: 98,
             srtt: 2500,
             modulo_128: true,
+            window: 32,
+            info: 256,
             send: vec![vec![0, 0x41], Vec::new()],
             received: vec![b"x".to_vec()],
+            segments: Some((vec![1, 2], 0xF0, 3)),
         }),
         ..SavedConnection::default()
     });

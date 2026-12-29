@@ -775,6 +775,8 @@ fn restore_from_old_lines_with_empty_i_frame() {
     s.a.send(b"before");
     s.run_until(4000);
     let snapshot = s.a.engine.link_snapshot(s.a.handle).expect("link kept");
+    // (they do not have what the other station takes)
+    let snapshot = LinkSnapshot { window: 0, info: 0, ..snapshot };
     let mut v = old_lines(&snapshot);
     assert_eq!(LinkSnapshot::from_values(&v).as_ref(), Some(&snapshot), "read back");
     s.a.restart();
@@ -790,6 +792,43 @@ fn restore_from_old_lines_with_empty_i_frame() {
     s.run_until(8000);
     assert!(!s.a.disconnected && !s.b.disconnected, "link still up");
     assert_eq!(s.b.received, b"beforeafter");
+}
+
+/// After a restart the other station gets no more than it takes (XID), and a data unit it sends
+/// in segments goes on.
+#[test]
+fn a_restart_keeps_what_the_other_station_takes_and_its_segments() {
+    let mut s = ext_connected_b();
+    // A takes I fields of 128 octets (1024 bits), 2 frames at a time
+    let info = vec![0x82, 0x80, 0, 7, 0x06, 0x02, 0x04, 0x00, 0x08, 0x01, 0x02];
+    s.b.engine.input(&Frame { info, ..frame_a_to_b(0xBF, true) }.encode());
+    let first = Frame { info: b"\x81\xF0one ".to_vec(), ..segment(0) };
+    s.b.engine.input(&first.encode());
+    s.b.engine.process();
+    let limits = |s: &Sim| s.b.info().map(|i| (i.max_frame, i.max_info));
+    assert_eq!(limits(&s), Some((2, 128)));
+    let kept = s.b.engine.link_snapshot(s.b.handle).unwrap();
+
+    s.b.restart();
+    assert!(s.b.engine.restore_link(s.b.handle, &kept));
+    assert_eq!(limits(&s), Some((2, 128)));
+    let second = Frame { info: b"\x00two".to_vec(), ..segment(1) };
+    s.b.engine.input(&second.encode());
+    s.b.engine.process();
+    s.b.handle_events();
+    assert_eq!(s.b.received, b"one two");
+
+    // one kept by a version before has none of it
+    let kept = LinkSnapshot { window: 0, info: 0, segments: None, ..kept };
+    s.b.restart();
+    assert!(s.b.engine.restore_link(s.b.handle, &kept));
+    assert_eq!(limits(&s).unwrap().1, MAX_INFO);
+}
+
+/// A segment (PID 0x08) from A with this N(S) on a modulo 128 link, without its data.
+fn segment(ns: u8) -> Frame {
+    let control = Control::I { ns, nr: 0 };
+    Frame { control, ext: true, pf: false, pid: 0x08, ..frame_a_to_b(0, true) }
 }
 
 /// The other station sends old frames again after the restart, as it has not got their

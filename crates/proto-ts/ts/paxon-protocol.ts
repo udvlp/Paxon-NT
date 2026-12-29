@@ -1386,10 +1386,18 @@ export interface LinkSnapshot {
 	srtt: number;
 	/** AX.25 2.2 with modulo 128. */
 	modulo_128?: boolean;
+	/**
+	 * What the other station takes (XID): the window, the bytes of an I field. 0: not known
+	 * (kept by a version before).
+	 */
+	window?: number;
+	info?: number;
 	/** I frames not yet acknowledged or not yet sent (hexadecimal in the files). */
 	send?: string[];
 	/** I frames received, not yet passed to the host. */
 	received?: string[];
+	/** Segments received of a longer data unit: data, PID, segments still to come. */
+	segments?: [number[], number, number] | null;
 }
 
 /**
