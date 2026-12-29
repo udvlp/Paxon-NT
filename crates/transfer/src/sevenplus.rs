@@ -28,7 +28,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::common::{LINE_END, ansi, create_unique, find, receive_file_name, to_ansi};
+use crate::common::{LINE_END, ansi, create_unique, find, receive_file_name, string_list, to_ansi};
 use crate::crc::crc16;
 
 /// Start of the header line (7PLUS compares 7 characters).
@@ -192,30 +192,6 @@ fn decode_line(l: &[u8]) -> [u8; LINE_BYTES] {
     out
 }
 
-/// Lines as 7PLUS reads them (`my_fgets`): CR, CR LF and LF end a line.
-fn text_lines(data: &[u8]) -> Vec<Vec<u8>> {
-    let mut lines = Vec::new();
-    let mut line = Vec::new();
-    let mut i = 0;
-    while i < data.len() {
-        match data[i] {
-            b'\r' => {
-                if data.get(i + 1) == Some(&b'\n') {
-                    i += 1;
-                }
-                lines.push(std::mem::take(&mut line));
-            }
-            b'\n' => lines.push(std::mem::take(&mut line)),
-            b => line.push(b),
-        }
-        i += 1;
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
-
 /// The lines of a text file; `None`: it is too large, or `start`, with which one of its lines
 /// has to begin, is nowhere in it (a PDF has the extension of a part).
 fn read_text(path: &Path, start: &[u8]) -> Option<Vec<Vec<u8>>> {
@@ -224,7 +200,7 @@ fn read_text(path: &Path, start: &[u8]) -> Option<Vec<Vec<u8>>> {
     }
     let data = std::fs::read(path).ok()?;
     find(&data, start)?;
-    Some(text_lines(&data))
+    Some(string_list(&data))
 }
 
 /// Hex number as `get_hex` reads it: leading hex digits, 0 if none.
@@ -721,11 +697,11 @@ fn write_error_report(
         }
     }
     put(format!("FFF\n[{timestamp:X}]\n00\n").as_bytes());
-    let lines = text_lines(&text);
+    let lines = string_list(&text);
     let start = lines.iter().position(|l| l.starts_with(b"7P"))?;
     let crc = lines[start..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
     text.extend_from_slice(format!("CRC {crc:04X}\n stop_text.\n").as_bytes());
-    let text: Vec<u8> = text_lines(&text)
+    let text: Vec<u8> = string_list(&text)
         .into_iter()
         .flat_map(|mut l| {
             l.extend_from_slice(LINE_END.as_bytes());
@@ -1076,7 +1052,7 @@ mod tests {
         let data = sample(62 * 1100);
         let parts = encode_file(&data, b"Ein langer Name.tar.gz", 0x2D7A63C1).unwrap();
         assert_eq!(parts.len(), 3);
-        let h = parse_header(&text_lines(&parts[0])[0]).unwrap();
+        let h = parse_header(&string_list(&parts[0])[0]).unwrap();
         assert_eq!((h.parts, h.block_lines, h.extended), (3, 512, true));
         assert_eq!(h.name, b"einlange.gz");
         for (i, part) in parts.iter().enumerate() {
@@ -1164,7 +1140,7 @@ mod tests {
             t.push(b'\n');
         }
         t.extend_from_slice(b" P00:\n");
-        let lines = text_lines(&t);
+        let lines = string_list(&t);
         let start = lines.iter().position(|l| l.starts_with(b"7P")).unwrap();
         let crc = lines[start..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
         t.extend(format!("CRC {crc:04X}\n stop_text.\n").bytes());
@@ -1223,11 +1199,11 @@ mod tests {
     #[test]
     fn header() {
         let part = encode(&sample(12345), "test.zip", 42, None).remove(1);
-        let h = parse_header(&text_lines(&part)[0]).unwrap();
+        let h = parse_header(&string_list(&part)[0]).unwrap();
         assert_eq!((h.part, h.parts, h.size, h.block_lines, h.extended), (2, 5, 12345, 42, false));
         assert_eq!(h.name, b"test.zip");
         // a damaged character is repaired, a wrong check character is not accepted
-        let mut l = text_lines(&part).remove(0);
+        let mut l = string_list(&part).remove(0);
         change(&mut l[20]);
         assert_eq!(parse_header(&l).map(|h| h.part), Some(2));
         l[20] = b'X';
@@ -1306,7 +1282,7 @@ mod tests {
         assert_eq!(err, dir.path().join("X.err"));
         let report = std::fs::read(&err).unwrap();
         let lines: Vec<String> =
-            text_lines(&report).iter().map(|l| String::from_utf8_lossy(l).into()).collect();
+            string_list(&report).iter().map(|l| String::from_utf8_lossy(l).into()).collect();
         assert_eq!(
             lines[..8],
             [
@@ -1322,7 +1298,7 @@ mod tests {
         );
         assert!(lines[8].starts_with("CRC "));
         assert_eq!(lines[9], " stop_text.");
-        assert!(file_crc_ok(&text_lines(&report), b"7P", b"00"));
+        assert!(file_crc_ok(&string_list(&report), b"7P", b"00"));
         assert!(!dir.path().join("x.zip").exists());
         // the sender's correction file, received as GoText
         let cor = dir.path().join("X.COR");
@@ -1445,16 +1421,16 @@ mod tests {
         let data = sample(62 * 30);
         let report = |body: &str| {
             let mut t = format!(" go_text. X.ERR\n7PLUS error report: X.ZIP 014 1860\n{body}");
-            let lines = text_lines(t.as_bytes());
+            let lines = string_list(t.as_bytes());
             let crc = lines[1..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
             t.push_str(&format!("CRC {crc:04X}\n stop_text.\n"));
-            parse_error_report(&text_lines(t.as_bytes()))
+            parse_error_report(&string_list(t.as_bytes()))
         };
         let r = report("01\n002 005 FFF\n02\n003 FFF\n[2D7A63C1]\n00\n").unwrap();
         assert_eq!(r.lines, [(1, 2), (1, 5), (2, 3)]);
         assert_eq!(
-            text_lines(&correction_file(&data, b"x.zip", r.timestamp, &r)),
-            text_lines(&correction(&data, "x.zip", 20, &r.lines))
+            string_list(&correction_file(&data, b"x.zip", r.timestamp, &r)),
+            string_list(&correction(&data, "x.zip", 20, &r.lines))
         );
         // lines or parts there are not, nothing asked for
         for body in ["01\n014 FFF\n00\n", "02\n00A FFF\n00\n", "09\n001 FFF\n00\n", "00\n"] {
@@ -1480,7 +1456,7 @@ mod tests {
             panic!("no error report");
         };
         let report = std::fs::read(err).unwrap();
-        let lines = text_lines(&report);
+        let lines = string_list(&report);
         let all: Vec<String> = (0..20).map(|i| format!("{i:03X}")).collect();
         assert_eq!(lines[3], format!("{} ", all[..18].join(" ")).trim_end().as_bytes());
         assert_eq!(lines[4], b"012 013 FFF");
