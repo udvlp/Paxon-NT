@@ -104,11 +104,13 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
 
 fn install(setup: &Setup) -> Result<String, String> {
     let scope = setup.scope;
+    let appimage = std::env::var_os("APPIMAGE").is_some();
+    can_run(scope, appimage)?;
     if scope == Scope::System {
         can_take_data()?;
     }
     let mut said = String::new();
-    if std::env::var_os("APPIMAGE").is_some() {
+    if appimage {
         said += &format!(
             "note: the service runs the AppImage {}; moved or removed, the service fails\n",
             setup.program.display()

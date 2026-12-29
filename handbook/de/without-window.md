@@ -59,7 +59,8 @@ Unter macOS erhält ein Dienst des Rechners keinen Zugriff auf das Mikrofon. Mit
 eine Desktop-Sitzung, wähle ebenfalls den Dienst für dein Konto.
 :::
 
-Die Einrichtung ist nur mit der Standard-Einstellungsdatei möglich, nicht in einem mit `--config` gestarteten Fenster.
+Die Einrichtung ist nur mit der Standard-Einstellungsdatei möglich, nicht in einem mit `--config` gestarteten Fenster und nicht
+aus einem AppImage.
 
 ## Rückfrage beim Beenden {#exit}
 

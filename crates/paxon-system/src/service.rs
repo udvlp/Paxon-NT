@@ -649,6 +649,18 @@ pub fn take_data_from(settings: PathBuf) {
     *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
 }
 
+/// Err: the service of `scope` cannot run this program. The system's may not mount an AppImage
+/// (`NoNewPrivileges`), nor may its account reach one in the user's home.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn can_run(scope: Scope, appimage: bool) -> Result<(), String> {
+    if scope == Scope::System && appimage {
+        return Err("the system service cannot run an AppImage: install the package or take \
+                    paxon-core from the tar.gz, or set up the user's service (--user)"
+            .into());
+    }
+    Ok(())
+}
+
 /// Whether [`take_data`] can do what it is asked, before anything of the service is set up: a
 /// refusal afterwards would leave half a service.
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]

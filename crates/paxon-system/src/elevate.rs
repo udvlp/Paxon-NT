@@ -93,6 +93,11 @@ fn run_elevated(program: &Path, args: &[&str]) -> Result<String, String> {
 /// Linux: through `pkexec`, whose agent asks for the password.
 #[cfg(target_os = "linux")]
 fn run_elevated(program: &Path, args: &[&str]) -> Result<String, String> {
+    if args.contains(&"--install-service") {
+        // (pkexec leaves out the variable that tells it)
+        let appimage = std::env::var_os("APPIMAGE").is_some();
+        crate::service::can_run(crate::service::Scope::System, appimage)?;
+    }
     output(Command::new("pkexec").arg(program).args(args))
 }
 

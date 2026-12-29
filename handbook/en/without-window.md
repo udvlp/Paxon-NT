@@ -57,7 +57,7 @@ On macOS a service of the computer has no access to the microphone. With the [so
 desktop session occupies it, choose the service for your account as well.
 :::
 
-It can be set up with the default settings file only, not in a window started with `--config`.
+It can be set up with the default settings file only, not in a window started with `--config`, and not from an AppImage.
 
 ## Question on exit {#exit}
 
