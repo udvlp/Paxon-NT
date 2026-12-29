@@ -3,11 +3,11 @@
 //!
 //! What it shows goes out in frames itself. Those that carry it, to this sysop or to another one
 //! who reads, are never shown, or each line would bring about the next: see
-//! [`Monitor::carries`].
+//! [`Monitor::carries`], and [`Monitor::shown_elsewhere`] for what another node shows.
 //!
 //! [`Input::Traced`]: crate::Input::Traced
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use ax25::{Callsign, Frame, FrameKind};
 
@@ -19,8 +19,10 @@ use crate::{Action, Link, LinkId, Node, Port, Role, config};
 const MOST_WAITING: usize = 20;
 /// I frames of the link the monitor fills in advance.
 const AHEAD: usize = 2;
-/// Links between nodes noted at most ([`Monitor::circuits`]).
+/// Links noted at most ([`Monitor::circuits`], [`Monitor::elsewhere`]).
 const MOST_CIRCUITS: usize = 200;
+/// I frames without the head of a frame shown after which a link carries none any more.
+const NONE_SHOWN: u8 = 8;
 
 /// What a sysop reads. Not kept across a restart.
 #[derive(Debug)]
@@ -33,6 +35,21 @@ pub(crate) struct Monitor {
     lost: usize,
     /// Links NET/ROM has been heard on, by the calls at their ends.
     circuits: BTreeSet<(Callsign, Callsign)>,
+    /// Links with the frames another node shows, by the calls at their ends, and the I frames
+    /// left until they count as others again ([`NONE_SHOWN`]).
+    elsewhere: BTreeMap<(Callsign, Callsign), u8>,
+}
+
+/// Whether the text of an I frame has the head of a frame shown: "[14: DG1FAZ > DB0ABC I21^]"
+/// of PaxNet, "fm DG1FAZ to DB0ABC ctl I21^" of other nodes.
+fn shows_frames(text: &[u8]) -> bool {
+    let has = |l: &[u8], what: &[u8]| l.windows(what.len()).any(|w| w == what);
+    text.split(|&b| b == b'\r').any(|l| {
+        let l = l.trim_ascii_start();
+        let number = l.strip_prefix(b"[").and_then(|l| l.split(|&b| b == b':').next());
+        number.is_some_and(|n| !n.is_empty() && n.iter().all(u8::is_ascii_digit)) && has(l, b" > ")
+            || has(l, b"fm ") && has(l, b" to ") && has(l, b" ctl ")
+    })
 }
 
 /// The two ends of the link a frame belongs to, whatever its direction.
@@ -70,6 +87,34 @@ impl Monitor {
             return true;
         }
         self.circuits.contains(&link)
+    }
+
+    /// Whether the frame belongs to a link on which another node shows its sysop what it hears:
+    /// he would read ours and ours his, without end.
+    fn shown_elsewhere(&mut self, frame: &Frame) -> bool {
+        let link = ends(frame.src, frame.dest);
+        match frame.kind() {
+            FrameKind::I if shows_frames(&frame.info) => {
+                if self.elsewhere.len() < MOST_CIRCUITS {
+                    self.elsewhere.insert(link, NONE_SHOWN);
+                }
+                true
+            }
+            FrameKind::I => {
+                let Some(left) = self.elsewhere.get_mut(&link) else { return false };
+                *left -= 1;
+                if *left == 0 {
+                    self.elsewhere.remove(&link);
+                }
+                true
+            }
+            FrameKind::SABM | FrameKind::SABME | FrameKind::DISC => {
+                self.elsewhere.remove(&link);
+                false
+            }
+            FrameKind::UI => false,
+            _ => self.elsewhere.contains_key(&link),
+        }
     }
 
     /// The next line for the link; what was lost is told once all before it is out.
@@ -115,6 +160,7 @@ impl Node {
             waiting: VecDeque::new(),
             lost: 0,
             circuits,
+            elsewhere: BTreeMap::new(),
         }));
         true
     }
@@ -129,7 +175,7 @@ impl Node {
             let own = l.port == Port::PROGRAM;
             let Role::Session(Session { monitor: Some(m), .. }) = &mut l.role else { continue };
             // (every frame: it learns the links between nodes from them)
-            let mut carries = false;
+            let mut carries = m.shown_elsewhere(frame);
             for &(on, peer) in &readers {
                 carries |= m.carries(on, peer, frame);
             }
