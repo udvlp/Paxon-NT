@@ -35,10 +35,25 @@ willekeurige tekens.
 | `MD5` | tekenreeks tussen vierkante haken: `[1234567890]`; het antwoord is de MD5-hash van tekenreeks en wachtwoord |
 | `DieBox` | datum en tijd van de laatste aanmelding; het wachtwoord is een tabel van 1620 tekens |
 
+::: since 4.0.4067
+De methode `Winlink` is de aanmelding in terminalbedrijf bij een RMS-gateway. Na `login` zendt de gateway drie posities in het wachtwoord,
+elk als een cijfer:
+
+```
+Login [718]:
+```
+
+Paxon antwoordt met de tekens op de posities 7, 1 en 8 en drie willekeurige tekens, alle in willekeurige volgorde. Vul het wachtwoord van het
+Winlink-account in bij elke gateway die je gebruikt; de **Soort** maakt niet uit.
+
+De regel `;PQ:` in de begroeting van de gateway is bedoeld voor mailprogramma’s als Winlink Express. Paxon beantwoordt die niet.
+:::
+
 ## Tijdvenster van het antwoord {#when}
 
 Paxon antwoordt alleen in de eerste 20 regels na het tot stand komen van de verbinding en in de drie regels na een eigen commando: `sys`,
-`sysop`, `priv`, `pw`, `password`, `passwd` of `//sys`. Een tegenstation kan dus niet op elk willekeurig moment antwoorden opvragen.
+`sysop`, `priv`, `pw`, `password`, `passwd`, `login` of `//sys`. Een tegenstation kan dus niet op elk willekeurig moment antwoorden
+opvragen.
 
 ## Problemen oplossen {#trouble}
 

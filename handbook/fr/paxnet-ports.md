@@ -11,6 +11,11 @@ voisins, des chemins de recherche et de la liste de blocage.
 Les numéros bas sont d’usage pour les canaux d’utilisateurs. Ils figurent dans `PARMS` et ont leur place dans le texte pour `INFO`. Le
 [moniteur](page:monitor#line) affiche le même numéro.
 
+::: since 4.0.4067
+Un nombre placé après le nœud dans le chemin d’une trame UI désigne aussi le canal : avec le chemin `DB0XYZ 2`, elle sort sur le port 2.
+PaxNet retire le nombre du chemin.
+:::
+
 ## Propriétés {#properties}
 
 La case dans la liste active PaxNet sur le canal. Pour le canal sélectionné :

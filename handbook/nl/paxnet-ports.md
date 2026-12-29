@@ -11,6 +11,11 @@ blokkering aan.
 Gebruikelijk zijn lage nummers voor gebruikerskanalen. Ze staan in `PARMS` en horen in de tekst voor `INFO`. Hetzelfde nummer toont de
 [monitor](page:monitor#line).
 
+::: since 4.0.4067
+Een getal achter de node in het pad van een UI-frame duidt eveneens het kanaal aan: met het pad `DB0XYZ 2` gaat het op poort 2 naar buiten.
+PaxNet haalt het getal uit het pad.
+:::
+
 ## Eigenschappen {#properties}
 
 Het selectievakje in de lijst schakelt PaxNet op het kanaal in. Voor het geselecteerde kanaal geldt:

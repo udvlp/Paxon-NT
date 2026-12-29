@@ -11,6 +11,11 @@ lista de bloqueo.
 Lo habitual son números bajos para los canales de usuarios. Aparecen en `PARMS` y conviene incluirlos en el texto de `INFO`. El
 [monitor](page:monitor#line) muestra el mismo número.
 
+::: since 4.0.4067
+Un número detrás del nodo en el camino de una trama UI también designa el canal: con el camino `DB0XYZ 2` sale por el puerto 2. PaxNet quita
+el número del camino.
+:::
+
 ## Propiedades {#properties}
 
 La casilla de la lista activa PaxNet en el canal. Para el canal seleccionado vale:

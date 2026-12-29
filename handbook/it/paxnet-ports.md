@@ -11,6 +11,11 @@ ricerca e lista di blocco.
 Per i canali degli utenti sono consueti numeri bassi. Compaiono in `PARMS` e vanno indicati nel testo per `INFO`. Lo stesso numero è mostrato
 dal [monitor](page:monitor#line).
 
+::: since 4.0.4067
+Anche un numero dopo il nodo nel percorso di un frame UI indica il canale: con il percorso `DB0XYZ 2` il frame esce sulla porta 2. PaxNet
+toglie il numero dal percorso.
+:::
+
 ## Proprietà {#properties}
 
 La casella nell’elenco attiva PaxNet sul canale. Per il canale selezionato vale:

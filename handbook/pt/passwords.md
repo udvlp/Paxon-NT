@@ -35,10 +35,24 @@ aleatórios.
 | `MD5` | sequência de caracteres entre parênteses retos: `[1234567890]`; a resposta é o hash MD5 da sequência e da palavra-passe |
 | `DieBox` | data e hora do último início de sessão; a palavra-passe é uma tabela de 1620 caracteres |
 
+::: since 4.0.4067
+O método `Winlink` é o início de sessão em modo de terminal num gateway RMS. Depois de `login`, o gateway envia três posições na
+palavra-passe, cada uma como um algarismo:
+
+```
+Login [718]:
+```
+
+O Paxon responde com os caracteres nas posições 7, 1 e 8 e três caracteres aleatórios, todos por ordem aleatória. Registe a palavra-passe da
+conta Winlink em cada gateway que utilizar; o **Tipo** não tem importância.
+
+A linha `;PQ:` na saudação do gateway destina-se a programas de correio como o Winlink Express. O Paxon não lhe responde.
+:::
+
 ## Janela temporal da resposta {#when}
 
 O Paxon só responde nas primeiras 20 linhas depois de estabelecida a ligação e nas três linhas que se seguem a um comando próprio: `sys`,
-`sysop`, `priv`, `pw`, `password`, `passwd` ou `//sys`. Uma estação remota não pode, portanto, pedir respostas a qualquer momento.
+`sysop`, `priv`, `pw`, `password`, `passwd`, `login` ou `//sys`. Uma estação remota não pode, portanto, pedir respostas a qualquer momento.
 
 ## Resolução de problemas {#trouble}
 

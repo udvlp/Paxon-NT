@@ -35,11 +35,26 @@ aléatoires.
 | `MD5` | chaîne de caractères entre crochets : `[1234567890]` ; la réponse est le hachage MD5 de la chaîne et du mot de passe |
 | `DieBox` | date et heure de la dernière identification ; le mot de passe est une table de 1620 caractères |
 
+::: since 4.0.4067
+La méthode `Winlink` est l’identification en mode terminal auprès d’une passerelle RMS. Après `login`, la passerelle envoie trois positions
+dans le mot de passe, chacune sous forme d’un chiffre :
+
+```
+Login [718]:
+```
+
+Paxon répond avec les caractères aux positions 7, 1 et 8 et trois caractères aléatoires, tous dans un ordre aléatoire. Saisissez le mot de
+passe du compte Winlink pour chaque passerelle que vous utilisez ; le **Type** n’a pas d’importance.
+
+La ligne `;PQ:` dans le message d’accueil de la passerelle s’adresse aux programmes de messagerie comme Winlink Express. Paxon n’y répond
+pas.
+:::
+
 ## Quand Paxon répond {#when}
 
 Paxon ne répond que dans les 20 premières lignes après l’établissement de la connexion et dans les trois lignes qui suivent une commande
-de votre part : `sys`, `sysop`, `priv`, `pw`, `password`, `passwd` ou `//sys`. Une station distante ne peut donc pas demander des réponses
-à n’importe quel moment.
+de votre part : `sys`, `sysop`, `priv`, `pw`, `password`, `passwd`, `login` ou `//sys`. Une station distante ne peut donc pas
+demander des réponses à n’importe quel moment.
 
 ## Dépannage {#trouble}
 

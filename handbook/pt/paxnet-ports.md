@@ -11,6 +11,11 @@ caminhos de procura e da lista de bloqueio.
 São habituais números baixos para os canais de utilizadores. Aparecem em `PARMS` e devem constar do texto para `INFO`. O
 [monitor](page:monitor#line) mostra o mesmo número.
 
+::: since 4.0.4067
+Um número a seguir ao node no caminho de uma trama UI também designa o canal: com o caminho `DB0XYZ 2`, a trama sai pela porta 2. O PaxNet
+retira o número do caminho.
+:::
+
 ## Propriedades {#properties}
 
 A caixa na lista liga o PaxNet no canal. Para o canal selecionado vale:
