@@ -1034,6 +1034,59 @@ mod tests {
             Some(PasswordPrompt::Md5("0123456789".into()))
         );
         assert_eq!(parse_password_prompt(b"DB0ABC> hello 12345\r", "DB0ABC"), None);
+        for login in [&b"Login [718]:\r"[..], b"Login [718]:", b"Login [718]: \r"] {
+            let prompt = Some(PasswordPrompt::Winlink([7, 1, 8]));
+            assert_eq!(parse_password_prompt(login, "DB0ABC"), prompt);
+        }
+        for other in [&b"Login [708]:\r"[..], b"Login [71]:\r", b"Login [7182]:\r", b"Login: \r"] {
+            assert_eq!(parse_password_prompt(other, "DB0ABC"), None);
+        }
+        assert_eq!(parse_password_prompt(b"<DL1X>: Login [718]:\r", "DB0ABC"), None);
+    }
+
+    /// The login at an RMS gateway of Winlink, with a CR behind the prompt, without one, and
+    /// with one that comes later: answered once, and only after an own command.
+    #[test]
+    fn the_login_of_winlink_is_answered_once() {
+        struct Answers;
+        impl Extensions for Answers {
+            fn password(
+                &self,
+                prompt: &PasswordPrompt,
+                _kind: PasswordKind,
+                _info: &ConnectionInfo,
+            ) -> Result<Option<String>, crate::ext::PasswordError> {
+                assert_eq!(*prompt, PasswordPrompt::Winlink([7, 1, 8]));
+                Ok(Some("answer".into()))
+            }
+        }
+        for prompt in [
+            &["Login [718]:\r"][..],
+            &["Login [718]:"],
+            &["Login [718]:", "\r"],
+            &["\rLogin [7", "18]:", "\rLogin [718]:\r"],
+        ] {
+            let mut t = T::new(true);
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &Answers,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.receive(b"Digipeater Schellenberg VARA FM Winlink RMS\r", &mut cx);
+            t.c.receive(b"[WL2K-5.0-B2FWIHJM$]\r;PQ: 02676534\rCMS via DB0ABC >\r", &mut cx);
+            assert_eq!(t.c.station_type, StationType::Box);
+            for i in 0..30 {
+                t.c.receive(format!("line {i}\r").as_bytes(), &mut cx);
+            }
+            t.c.receive(b"Login [718]:\r", &mut cx);
+            t.c.send_text("login\n", &mut cx);
+            for p in prompt {
+                t.c.receive(p.as_bytes(), &mut cx);
+            }
+            let sent = String::from_utf8(t.sent()).unwrap();
+            assert_eq!(sent, "login\ranswer\r", "{prompt:?}");
+        }
     }
 
     #[test]

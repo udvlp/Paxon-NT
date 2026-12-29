@@ -1633,7 +1633,12 @@ export type PasswordMethod =
 	/** MD5 of challenge and password ("DB0XYZ> \[1234567890\]"). */
 	| 'md5'
 	/** DieBox: a table of 1620 characters. */
-	| 'diebox';
+	| 'diebox'
+	/**
+	 * Winlink at an RMS gateway: three positions from the password ("Login \[718\]:"). A window
+	 * or core of before does not know it (`paxcore::knows::WINLINK_PASSWORDS`).
+	 */
+	| 'winlink';
 
 /**
  * What the core reports. On the wire (CBOR) a map with the variant's name under `t`; a

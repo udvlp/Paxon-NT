@@ -217,6 +217,34 @@ fn station_database_password_list_double_click() {
     assert!(!r.root(p).find(station_pw::MY_CALL).unwrap().enabled);
 }
 
+/// A password of Winlink is stored as one and shown again; a core of before is not offered it.
+#[test]
+fn station_database_winlink_password() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.stations.borrow_mut().add("OE9XFR").unwrap();
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    let methods = |r: &mut Rig, p| {
+        let Kind::ComboBox(c) = &r.root(p).find(station_pw::METHOD).unwrap().kind else { panic!() };
+        c.items.clone()
+    };
+    r.click(s, stations_win::ADD_PASSWORD);
+    let p = r.form(station_pw::FORM);
+    assert_eq!(methods(&mut r, p), ["BayCom", "MD5", "DieBox", "Winlink"]);
+    ui::set_text(r.root(p), station_pw::MY_CALL, "DL1TEST");
+    r.root(p).find_mut(station_pw::METHOD).unwrap().set_selected(Some(3));
+    ui::set_text(r.root(p), station_pw::PASSWORD, "ABC123");
+    r.close(p, DialogResult::Ok);
+    let key = r.app.stations.borrow().get("OE9XFR").unwrap().passwords_sorted()[0].key.clone();
+    assert_eq!(key.method, stationdb::PasswordMethod::Winlink);
+
+    r.core.old.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.click(s, stations_win::ADD_PASSWORD);
+    let p = r.form(station_pw::FORM);
+    assert_eq!(methods(&mut r, p), ["BayCom", "MD5", "DieBox"]);
+}
+
 /// "Bearbeiten" opens the password and leaves the station database open.
 #[test]
 fn station_database_edit_password_button_keeps_the_window() {

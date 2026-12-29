@@ -216,6 +216,46 @@ fn baycom_answer_needs_the_positions() {
     assert_eq!(e.to_string(), "Passwort-Prompt enthält zu viele Positionen.");
 }
 
+/// The three characters asked for and three others in any order: "ABC123" and 425 give 1, B
+/// and 2 (the example of Winlink). No others than the password may have.
+#[test]
+fn winlink_answers() {
+    for _ in 0..200 {
+        for (pwd, positions, asked) in [
+            ("ABC123", [4, 2, 5], "1B2"),
+            ("geheimnis", [1, 1, 9], "ggs"),
+            ("12345678", [8, 1, 1], "811"),
+        ] {
+            let s = winlink_answer(positions, pwd, &mut os_random).unwrap();
+            assert_eq!(s.len(), 6);
+            let mut rest: Vec<char> = s.chars().collect();
+            for c in asked.chars() {
+                let at = rest.iter().position(|&r| r == c);
+                rest.remove(at.unwrap_or_else(|| panic!("{asked} in {s}")));
+            }
+            let lower = pwd == "geheimnis";
+            let fits = |c: &char| c.is_ascii_digit() || c.is_ascii_lowercase() == lower;
+            assert!(rest.iter().all(|c| c.is_ascii_alphanumeric() && fits(c)), "{s}");
+        }
+    }
+    let short = winlink_answer([1, 2, 7], "ABC123", &mut os_random);
+    assert_eq!(short, Err(PasswordError::TooShort));
+
+    // the password stored for the gateway, whichever the kind
+    let mut e = Entry::new("OE9XFR");
+    e.set_password(
+        PasswordKey::new("DG1FAZ", stationdb::PasswordKind::User, PasswordMethod::Winlink),
+        "ABC123",
+    );
+    let db = StationDatabase::from_entries([e]);
+    let prompt = PasswordPrompt::Winlink([4, 2, 5]);
+    let answer = |call| {
+        password_answer(&db, &prompt, PasswordKind::Sysop, &info(call), &mut os_random).unwrap()
+    };
+    assert!(answer("OE9XFR-10").is_some_and(|a| a.len() == 6));
+    assert_eq!(answer("DB0XYZ"), None);
+}
+
 fn run(
     rc: &mut RemoteCommands,
     db: &mut StationDatabase,
@@ -344,6 +384,35 @@ fn an_older_window_keeps_the_language_of_a_station() {
     let base = Entry::revision_of(Some(&Entry { language: String::new(), ..now }));
     assert_eq!(ext.change_station("DK0AA", None, base), Ok(()));
     assert!(ext.shared.with_db(|db| db.get("DK0AA").is_none()));
+}
+
+/// Nor does it know the passwords of Winlink, with a language or without one.
+#[test]
+fn an_older_window_keeps_the_winlink_passwords_of_a_station() {
+    let key = |m| PasswordKey::new("DG1FAZ", stationdb::PasswordKind::User, m);
+    // (the language of the station, whether the window knows languages)
+    for (language, knows_languages) in [("", true), ("EN", true), ("EN", false)] {
+        let ext = AppExtensions::new(shared());
+        let mut station = Entry { language: language.into(), ..Entry::new("OE9XFR") };
+        station.set_password(key(PasswordMethod::Winlink), "ABC123");
+        station.set_password(key(PasswordMethod::Md5), "geheim");
+        ext.shared.with_db(|db| db.put(station.clone()));
+        let mut told = station;
+        assert_eq!(told.take_winlink_passwords().len(), 1);
+        if !knows_languages {
+            told.language.clear();
+        }
+        let base = Entry::revision_of(Some(&told));
+        let mut changed = Entry { name: "RMS".into(), ..told };
+        changed.set_password(key(PasswordMethod::Md5), "neu");
+        assert_eq!(ext.change_station("OE9XFR", Some(changed.clone()), base), Ok(()));
+        let now = ext.shared.with_db(|db| db.get("OE9XFR").cloned()).unwrap();
+        assert_eq!((now.name.as_str(), now.language.as_str()), ("RMS", language));
+        let password = |m| now.password("DG1FAZ", stationdb::PasswordKind::User, m);
+        assert_eq!(password(PasswordMethod::Winlink), "ABC123");
+        assert_eq!(password(PasswordMethod::Md5), "neu");
+        assert!(ext.change_station("OE9XFR", Some(changed), base).is_err());
+    }
 }
 
 /// `//activity` counts from the operator's last input.

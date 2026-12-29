@@ -215,6 +215,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::NODE_LINK_PORTS.into());
     knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::LENDING.into());
+    knows.push(paxcore::knows::WINLINK_PASSWORDS.into());
     Hello { program: version::RELEASE.into(), name: computer_name(), knows, ..Hello::default() }
 }
 
@@ -824,6 +825,11 @@ impl CoreLink for RemoteLink {
     fn has_station_languages(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::STATION_LANGUAGE))
+    }
+
+    fn has_winlink_passwords(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::WINLINK_PASSWORDS))
     }
 
     fn numbers_ports(&self) -> bool {

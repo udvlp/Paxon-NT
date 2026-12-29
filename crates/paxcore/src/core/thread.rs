@@ -193,6 +193,11 @@ pub trait CoreLink {
     fn has_station_languages(&self) -> bool {
         true
     }
+    /// Whether the core answers the login of Winlink: one of before does not
+    /// ([`crate::knows::WINLINK_PASSWORDS`]).
+    fn has_winlink_passwords(&self) -> bool {
+        true
+    }
     /// Whether the ports of PaxNet have numbers and can be for it alone: not for a core of
     /// before ([`crate::knows::NODE_PORTS`]).
     fn numbers_ports(&self) -> bool {

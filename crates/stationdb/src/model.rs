@@ -42,11 +42,18 @@ pub enum PasswordMethod {
     Md5,
     /// DieBox: a table of 1620 characters.
     Diebox,
+    /// Winlink at an RMS gateway: three positions from the password ("Login \[718\]:"). A window
+    /// or core of before does not know it (`paxcore::knows::WINLINK_PASSWORDS`).
+    Winlink,
 }
 
 impl PasswordMethod {
-    pub const ALL: [PasswordMethod; 3] =
-        [PasswordMethod::Baycom, PasswordMethod::Md5, PasswordMethod::Diebox];
+    pub const ALL: [PasswordMethod; 4] = [
+        PasswordMethod::Baycom,
+        PasswordMethod::Md5,
+        PasswordMethod::Diebox,
+        PasswordMethod::Winlink,
+    ];
 
     /// Character in the stream name.
     pub fn id(self) -> char {
@@ -54,6 +61,7 @@ impl PasswordMethod {
             PasswordMethod::Baycom => 'B',
             PasswordMethod::Md5 => 'M',
             PasswordMethod::Diebox => 'D',
+            PasswordMethod::Winlink => 'W',
         }
     }
 
@@ -67,6 +75,7 @@ impl PasswordMethod {
             PasswordMethod::Baycom => "BayCom",
             PasswordMethod::Md5 => "MD5",
             PasswordMethod::Diebox => "DieBox",
+            PasswordMethod::Winlink => "Winlink",
         }
     }
 }
@@ -304,11 +313,34 @@ impl Entry {
         }
     }
 
-    /// Whether this entry without its language is of the revision `base`: a window of before,
-    /// which does not know the language, has it so.
-    pub fn is_without_language(&self, base: u64) -> bool {
-        let plain = Entry { language: String::new(), ..self.clone() };
-        !self.language.is_empty() && Entry::revision_of(Some(&plain)) == base
+    /// Takes the passwords of Winlink out, which a window of before does not know.
+    pub fn take_winlink_passwords(&mut self) -> Vec<Password> {
+        let winlink = |p: &mut Password| p.key.method == PasswordMethod::Winlink;
+        self.passwords.extract_if(.., winlink).collect()
+    }
+
+    /// Whether this entry is of the revision `base` for a window of before, which does not know
+    /// the language, the passwords of Winlink or both; then `changed`, what that window made of
+    /// it, gets back what the window does not know.
+    pub fn complete_older(&self, base: u64, changed: Option<&mut Entry>) -> bool {
+        for (language, winlink) in [(true, false), (false, true), (true, true)] {
+            let mut plain = self.clone();
+            if language {
+                plain.language.clear();
+            }
+            let passwords = if winlink { plain.take_winlink_passwords() } else { Vec::new() };
+            if Entry::revision_of(Some(&plain)) != base {
+                continue;
+            }
+            if let Some(changed) = changed {
+                if language {
+                    changed.language = self.language.clone();
+                }
+                changed.passwords.extend(passwords);
+            }
+            return true;
+        }
+        false
     }
 
     /// Password for own call, kind and method; empty if none.

@@ -34,10 +34,24 @@ characters.
 | `MD5` | a string in square brackets: `[1234567890]`; the response is the MD5 hash of string and password |
 | `DieBox` | date and time of the last login; the password is a table of 1620 characters |
 
+::: since 4.0.4067
+The method `Winlink` is the login at an RMS gateway in terminal mode. After `login` the gateway sends three positions in the password,
+each a digit:
+
+```
+Login [718]:
+```
+
+Paxon responds with the characters at positions 7, 1 and 8 and three random characters, all in random order. Enter the password of the
+Winlink account at every gateway you use; the **Type** does not matter.
+
+The line `;PQ:` in the greeting of the gateway is meant for mail programs like Winlink Express. Paxon does not respond to it.
+:::
+
 ## Response window {#when}
 
 Paxon responds only within the first 20 lines after connecting and within the three lines after a command of yours: `sys`, `sysop`, `priv`,
-`pw`, `password`, `passwd` or `//sys`. A remote station therefore cannot request responses at any time it likes.
+`pw`, `password`, `passwd`, `login` or `//sys`. A remote station therefore cannot request responses at any time it likes.
 
 ## Troubleshooting {#trouble}
 

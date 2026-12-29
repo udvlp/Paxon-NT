@@ -78,6 +78,10 @@ impl CoreLink for FakeCore {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }
 
+    fn has_winlink_passwords(&self) -> bool {
+        !self.old.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
     fn numbers_ports(&self) -> bool {
         !self.old.load(std::sync::atomic::Ordering::SeqCst)
     }

@@ -13,6 +13,10 @@
 //! ([`NODE_COMMANDS`]) and the TNCs it works on ([`NODE_LINK_PORTS`]), the names of the devices ([`DEVICE_NAMES`]), whether one is lent and the
 //! experiments ([`LENDING`]), the servers for other programs ([`Event::ProgramServers`]) and the radio memories
 //! ([`Event::RadioState`]).
+//!
+//! The passwords of Winlink are kept from a window that does not know them
+//! ([`WINLINK_PASSWORDS`]): it could not read the stations with one. What it changes leaves them
+//! ([`paxcore::Station::complete_older`]).
 
 use config::{
     BeaconSettings, Config, Device, DeviceKind, KissChecksum, NodeSettings, PttMethod,
@@ -20,7 +24,8 @@ use config::{
 };
 use paxcore::knows::{
     AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_ACK, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
-    NODE_COMMANDS, NODE_CONVERS, NODE_LINK_PORTS, NODE_PORTS, SOUND_CHANNELS, device_known_by,
+    NODE_COMMANDS, NODE_CONVERS, NODE_LINK_PORTS, NODE_PORTS, SOUND_CHANNELS, WINLINK_PASSWORDS,
+    device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -74,8 +79,20 @@ pub fn shown(text: &str, knows: &Knows) -> String {
 
 /// The event `e` as a client that knows `knows` is told it: settings without the devices it
 /// does not know. Their ports come after those of the others, where no device of the client
-/// belongs to them: it counts them as taken when it numbers a new device.
+/// belongs to them: it counts them as taken when it numbers a new device. Stations without the
+/// passwords it does not know.
 pub fn for_client(mut e: Event, knows: &Knows) -> Event {
+    if !knows.contains(WINLINK_PASSWORDS) {
+        let stations = match &mut e {
+            Event::Stations { stations } => stations.as_mut_slice(),
+            Event::Station { station: Some(s), .. }
+            | Event::StationRefused { station: Some(s), .. } => std::slice::from_mut(s),
+            _ => &mut [],
+        };
+        for s in stations {
+            s.take_winlink_passwords();
+        }
+    }
     if let Event::CoreSettings { settings, device_numbers, .. }
     | Event::CoreSettingsChanged { settings, device_numbers }
     | Event::CoreSettingsRefused { settings, device_numbers, .. } = &mut e
@@ -414,6 +431,30 @@ mod tests {
         match for_client(e, knows) {
             Event::CoreSettings { settings, device_numbers, .. } => (settings, device_numbers),
             e => panic!("{e:?}"),
+        }
+    }
+
+    /// A window that does not know the passwords of Winlink is told the stations without them.
+    #[test]
+    fn an_older_window_is_not_told_of_winlink_passwords() {
+        use stationdb::{PasswordKey, PasswordKind, PasswordMethod};
+        let mut without = paxcore::Station::new("OE9XFR");
+        without.set_password(PasswordKey::new("A", PasswordKind::User, PasswordMethod::Md5), "a");
+        let mut with = without.clone();
+        with.set_password(PasswordKey::new("A", PasswordKind::User, PasswordMethod::Winlink), "b");
+        let request = RequestId(1);
+        let events = |s: &paxcore::Station| {
+            let station = Some(s.clone());
+            [
+                Event::Stations { stations: vec![s.clone()] },
+                Event::Station { call: s.call.clone(), station: station.clone() },
+                Event::StationRefused { request, call: s.call.clone(), station },
+            ]
+        };
+        let knows: Knows = [WINLINK_PASSWORDS.to_string()].into();
+        for (with, without) in events(&with).into_iter().zip(events(&without)) {
+            assert_eq!(for_client(with.clone(), &knows), with);
+            assert_eq!(for_client(with, &Knows::new()), without);
         }
     }
 

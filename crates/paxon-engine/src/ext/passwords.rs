@@ -1,4 +1,4 @@
-//! The answers to the password prompts of BayCom, DieBox and the other mailboxes.
+//! The answers to the password prompts of BayCom, DieBox, Winlink and the other mailboxes.
 
 use super::*;
 
@@ -51,6 +51,36 @@ pub fn baycom_answer(
     Ok(out)
 }
 
+/// The characters of `password` at the 1-based `positions` and as many random letters and digits,
+/// all in a random order, as Winlink takes them. Err if a position lies beyond the password.
+/// `random(n)` gives 0..n.
+pub fn winlink_answer(
+    positions: [usize; 3],
+    password: &str,
+    random: &mut dyn FnMut(usize) -> usize,
+) -> Result<String, PasswordError> {
+    let pwd: Vec<char> = password.chars().collect();
+    let mut answer = Vec::new();
+    for p in positions {
+        let c = p.checked_sub(1).and_then(|i| pwd.get(i));
+        answer.push(*c.ok_or(PasswordError::TooShort)?);
+    }
+    // only letters of a case the password has: others would show that they are not of it
+    let upper = pwd.iter().any(char::is_ascii_uppercase);
+    let lower = pwd.iter().any(char::is_ascii_lowercase);
+    let noise: Vec<char> = ('0'..='9')
+        .chain(('A'..='Z').filter(|_| upper || !lower))
+        .chain(('a'..='z').filter(|_| lower))
+        .collect();
+    for _ in positions {
+        answer.push(noise[random(noise.len())]);
+    }
+    for i in (1..answer.len()).rev() {
+        answer.swap(i, random(i + 1));
+    }
+    Ok(answer.into_iter().collect())
+}
+
 /// 0..n from the system's random source.
 pub fn os_random(n: usize) -> usize {
     let mut b = [0u8; 8];
@@ -66,8 +96,8 @@ pub fn os_random(n: usize) -> usize {
 }
 
 /// The answer to a password prompt: the password stored for the station and
-/// the own call (its SSID dropped), of the kind asked for, else of the other kind; BayCom or
-/// MD5 as the prompt says. None without password; Err: the BayCom prompt does not fit the
+/// the own call (its SSID dropped), of the kind asked for, else of the other kind; BayCom, MD5
+/// or Winlink as the prompt says. None without password; Err: the prompt does not fit the
 /// password.
 pub fn password_answer(
     db: &StationDatabase,
@@ -79,6 +109,7 @@ pub fn password_answer(
     let method = match prompt {
         PasswordPrompt::Baycom(_) => PasswordMethod::Baycom,
         PasswordPrompt::Md5(_) => PasswordMethod::Md5,
+        PasswordPrompt::Winlink(_) => PasswordMethod::Winlink,
     };
     let kinds = match kind {
         PasswordKind::User => [stationdb::PasswordKind::User, stationdb::PasswordKind::Sysop],
@@ -99,6 +130,7 @@ pub fn password_answer(
         PasswordPrompt::Md5(challenge) => {
             Ok(Some(services::remote::md5_hex(&format!("{challenge}{pwd}"))))
         }
+        PasswordPrompt::Winlink(pos) => winlink_answer(*pos, &pwd, random).map(Some),
     }
 }
 

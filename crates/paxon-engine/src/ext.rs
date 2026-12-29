@@ -33,7 +33,7 @@ pub use database::{
 use database::{Saver, write_snapshot};
 pub use passwords::{
     baycom_answer, diebox_characters, diebox_login_answer, os_random, parse_diebox_login,
-    password_answer,
+    password_answer, winlink_answer,
 };
 
 /// Whether a header line from a station of type `t` starts a reception (TR-3c).
@@ -263,15 +263,11 @@ impl Extensions for AppExtensions {
         self.shared.with_db(|db| {
             let now = db.get(call).cloned();
             if paxcore::Station::revision_of(now.as_ref()) != base {
-                // a window that does not know the language of a station changes the rest of it
-                // (`paxcore::knows::STATION_LANGUAGE`)
-                match now {
-                    Some(now) if now.is_without_language(base) => {
-                        if let Some(s) = &mut station {
-                            s.language = now.language;
-                        }
-                    }
-                    now => return Err(Box::new(now)),
+                // a window that does not know the language of a station or the passwords of
+                // Winlink changes the rest of it (`paxcore::knows::STATION_LANGUAGE`,
+                // `WINLINK_PASSWORDS`)
+                if !now.as_ref().is_some_and(|now| now.complete_older(base, station.as_mut())) {
+                    return Err(Box::new(now));
                 }
             }
             match station {

@@ -88,6 +88,12 @@ pub const CLIENT_KEYS: &str = "client-keys";
 /// change by a window that does not know it leaves it as it is (`Extensions::change_station`).
 pub const STATION_LANGUAGE: &str = "station-language";
 
+/// The passwords of Winlink (`stationdb::PasswordMethod::Winlink`), added after the protocol
+/// version, as the `Hello` of both sides names them: a window offers them only for a core that
+/// knows them, and the core keeps them from a window that does not, which could not read the
+/// station (`paxon_core::hidden`); its changes leave them (`Extensions::change_station`).
+pub const WINLINK_PASSWORDS: &str = "winlink-passwords";
+
 /// Whether the devices of the settings are lent to another Paxon ([`config::Device::lent`]),
 /// added after the protocol version, as [`KISS_SETTINGS`].
 pub const LENDING: &str = "lending";

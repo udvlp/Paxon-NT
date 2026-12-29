@@ -702,7 +702,11 @@ impl App {
         let kinds: Vec<&str> =
             PasswordKind::ALL.iter().map(|k| crate::station_texts::password_kind(*k)).collect();
         set_combo(&mut f, station_pw::KIND, &kinds, Some(0));
-        let methods: Vec<&str> = PasswordMethod::ALL.iter().map(|m| m.text()).collect();
+        // (Winlink is the last one, so the others keep their places without it)
+        let winlink = self.core.has_winlink_passwords();
+        let known = |m: &&PasswordMethod| winlink || **m != PasswordMethod::Winlink;
+        let methods: Vec<&str> =
+            PasswordMethod::ALL.iter().filter(known).map(|m| m.text()).collect();
         set_combo(&mut f, station_pw::METHOD, &methods, Some(0));
         if let Some(k) = &key {
             ui::set_text(&mut f, station_pw::MY_CALL, &k.my_call);

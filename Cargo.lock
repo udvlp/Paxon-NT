@@ -2231,6 +2231,7 @@ dependencies = [
  "ring",
  "serde",
  "serde_json",
+ "stationdb",
  "tempfile",
  "tempname",
  "toml",

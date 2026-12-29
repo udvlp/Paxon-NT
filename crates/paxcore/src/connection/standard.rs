@@ -22,10 +22,11 @@ const MAX_CONNECT_LINES: u32 = 25;
 /// with one.
 const MAX_COMPRESSION_LINES: u32 = 5;
 /// Own commands after which the answer may hold a password prompt.
-const PASSWORD_COMMANDS: [&str; 7] = ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS"];
+const PASSWORD_COMMANDS: [&str; 8] =
+    ["SYS", "SYSOP", "PRIV", "PW", "PASSWORD", "PASSWD", "//SYS", "LOGIN"];
 
 /// Words of a connect text and the station type they mean.
-const CTEXT_KEYS: [(&str, StationType); 41] = [
+const CTEXT_KEYS: [(&str, StationType); 42] = [
     ("DieBox", StationType::Box),
     ("BayBox", StationType::Box),
     ("OpenBCM", StationType::Box),
@@ -36,6 +37,7 @@ const CTEXT_KEYS: [(&str, StationType); 41] = [
     ("[FBB", StationType::Box),
     ("[BPQ-", StationType::Box),
     ("[DP-", StationType::Box),
+    ("[WL2K-", StationType::Box),
     ("3NET ", StationType::Digi),
     ("(3)NET ", StationType::Digi),
     ("XNet", StationType::Digi),
@@ -141,8 +143,22 @@ pub(super) fn valid_sid(sid: &[u8]) -> bool {
     l == 2
 }
 
-/// A password prompt of `call` ("CALL> 3 7 1 12 5", "ALIAS:CALL> [...]").
+/// The login of Winlink at an RMS gateway ("Login \[718\]:"): the positions, each a digit from 1.
+fn parse_winlink_login(line: &[u8]) -> Option<PasswordPrompt> {
+    let digits = line.trim_ascii().strip_prefix(b"Login [")?.strip_suffix(b"]:")?;
+    let digits: &[u8; 3] = digits.try_into().ok()?;
+    digits
+        .iter()
+        .all(|d| (b'1'..=b'9').contains(d))
+        .then(|| PasswordPrompt::Winlink(digits.map(|d| usize::from(d - b'0'))))
+}
+
+/// A password prompt of `call` ("CALL> 3 7 1 12 5", "ALIAS:CALL> [...]"), or the login of
+/// Winlink, which does not name its call.
 pub fn parse_password_prompt(line: &[u8], call: &str) -> Option<PasswordPrompt> {
+    if let Some(login) = parse_winlink_login(line) {
+        return Some(login);
+    }
     let mut l = line.len();
     if l < 14 {
         return None;
@@ -456,6 +472,11 @@ impl TextSession {
         prompt
     }
 
+    /// A password prompt counts in the line being received, which has no CR yet.
+    fn prompt_counts(&self) -> bool {
+        self.password_lines > 0
+    }
+
     /// A password prompt has been answered: none counts until the next own command.
     pub(super) fn prompt_answered(&mut self) {
         self.password_lines = 0;
@@ -654,11 +675,37 @@ impl Connection {
                 let prompt = self.text.line.clone();
                 self.back_from_convers(&prompt);
             }
+            // and so may the login of Winlink; it is not answered again when the CR comes
+            if self.outgoing
+                && self.text.prompt_counts()
+                && self.station_type != StationType::Convers
+                && let Some(login) = parse_winlink_login(&self.text.line)
+            {
+                self.answer_prompt(&login, self.text.password_kind(), cx);
+            }
             return None;
         };
         let started = self.line_complete(&line, cx);
         self.text.line_done();
         if started { Some(line) } else { None }
+    }
+
+    /// Answers a password prompt with the password stored for the station.
+    fn answer_prompt(&mut self, prompt: &PasswordPrompt, kind: PasswordKind, cx: &mut Ctx) {
+        self.text.prompt_answered();
+        match cx.ext.password(prompt, kind, &self.info()) {
+            Ok(Some(r)) => {
+                let mut r = text::encode(&r);
+                r.push(b'\r');
+                self.send_own_response(&r, cx);
+            }
+            Ok(None) => {}
+            // a status line of the program
+            Err(e) => {
+                let t = cx.ext.say(&Say::Password(e));
+                cx.out.prompt(&t);
+            }
+        }
     }
 
     /// A complete line (ending in CR) from the other station; true if it started a protocol.
@@ -687,20 +734,7 @@ impl Connection {
         let b = self.outgoing && counts && self.station_type != StationType::Convers;
         let prompt = if b { parse_password_prompt(line, &self.call) } else { None };
         if let Some(prompt) = prompt {
-            self.text.prompt_answered();
-            match cx.ext.password(&prompt, kind, &self.info()) {
-                Ok(Some(r)) => {
-                    let mut r = text::encode(&r);
-                    r.push(b'\r');
-                    self.send_own_response(&r, cx);
-                }
-                Ok(None) => {}
-                // a status line of the program
-                Err(e) => {
-                    let t = cx.ext.say(&Say::Password(e));
-                    cx.out.prompt(&t);
-                }
-            }
+            self.answer_prompt(&prompt, kind, cx);
             if self.text.in_ctext() {
                 if self.station_type == StationType::Unknown {
                     self.last_station_type = StationType::Unknown;

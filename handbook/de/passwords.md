@@ -35,10 +35,24 @@ zufälliger Zeichen.
 | `MD5` | Zeichenfolge in eckigen Klammern: `[1234567890]`; Antwort ist der MD5-Hash aus Zeichenfolge und Passwort |
 | `DieBox` | Datum und Uhrzeit der letzten Anmeldung; das Passwort ist eine Tabelle aus 1620 Zeichen |
 
+::: since 4.0.4067
+Das Verfahren `Winlink` ist die Anmeldung im Terminalbetrieb an einem RMS-Gateway. Nach `login` sendet das Gateway drei Positionen im
+Passwort, jede eine Ziffer:
+
+```
+Login [718]:
+```
+
+Paxon antwortet mit den Zeichen an den Positionen 7, 1 und 8 und drei zufälligen Zeichen, alle in zufälliger Reihenfolge. Trag das
+Passwort des Winlink-Kontos bei jedem Gateway ein, das du benutzt; die **Art** spielt keine Rolle.
+
+Die Zeile `;PQ:` in der Begrüßung des Gateways gilt Mailprogrammen wie Winlink Express. Paxon beantwortet sie nicht.
+:::
+
 ## Zeitfenster der Antwort {#when}
 
 Paxon antwortet nur in den ersten 20 Zeilen nach dem Verbindungsaufbau und in den drei Zeilen nach einem eigenen Befehl: `sys`, `sysop`,
-`priv`, `pw`, `password`, `passwd` oder `//sys`. Eine Gegenstation kann also nicht zu beliebiger Zeit Antworten abfragen.
+`priv`, `pw`, `password`, `passwd`, `login` oder `//sys`. Eine Gegenstation kann also nicht zu beliebiger Zeit Antworten abfragen.
 
 ## Fehlersuche {#trouble}
 

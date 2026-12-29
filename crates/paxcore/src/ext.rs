@@ -33,6 +33,8 @@ pub enum PasswordPrompt {
     Baycom(Vec<usize>),
     /// "DB0XYZ> \[0123456789\]": the challenge for MD5.
     Md5(String),
+    /// "Login \[718\]:": the positions of the characters to send (Winlink at an RMS gateway).
+    Winlink([usize; 3]),
 }
 
 /// Why the stored password cannot answer a prompt; shown on the console.
@@ -40,7 +42,7 @@ pub enum PasswordPrompt {
 pub enum PasswordError {
     /// The BayCom prompt asks for more than five positions.
     TooManyPositions,
-    /// A position of the BayCom prompt lies beyond the password.
+    /// A position of the BayCom or Winlink prompt lies beyond the password.
     TooShort,
 }
 
