@@ -553,6 +553,36 @@ fn links_kept_across_restart() {
     assert!(b.log.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
 }
 
+/// The character set of a connection comes back with it: the one chosen, and for "Automatic"
+/// that the other station writes UTF-8.
+#[test]
+fn a_kept_link_keeps_its_character_set() {
+    use paxcore::Charset;
+    for charset in [Charset::Utf8, Charset::Auto] {
+        let net = TestNet::new();
+        let (pa, pb, _) = LoopbackPort::pair("A", "B");
+        let pa2 = pa.clone();
+        let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+        let mut b = station(&net, settings("DB0TST", &[0]), pb);
+        a.connect("DG1FAZ", "DB0TST").unwrap();
+        a.connected(1);
+        b.connected(1);
+        a.cmd(Command::SetCharset { channel: ch(1), charset });
+        b.cmd(Command::SendBytes { channel: ch(1), data: "Grüße\r".as_bytes().to_vec() });
+        a.wait_text(1, OutputKind::Received, "Grüße\n");
+        let saved = Station::saved(&a.shutdown(true));
+
+        let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+        a2.cmd(a2.core.devices().add_port(PortId(0), Box::new(pa2), params(), saved));
+        a2.wait("restored", |e| {
+            matches!(e, Event::Channel { info: i }
+                if i.status == ConnStatus::Connected && i.charset == charset)
+        });
+        a2.cmd(Command::SendText { channel: ch(1), text: "Привет\n".into() });
+        b.wait_text(1, OutputKind::Received, "Привет\n");
+    }
+}
+
 #[test]
 fn kept_link_without_a_channel_is_disconnected() {
     let net = TestNet::new();

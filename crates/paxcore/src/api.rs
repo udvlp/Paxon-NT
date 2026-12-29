@@ -18,8 +18,8 @@ use crate::state::Snapshot;
 pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects.
 pub use paxtypes::{
-    BinaryProtocol, BitErrors, Calibration, HeardFrame, IncomingConnect, RadioSetting, RadioState,
-    SignalStats, StationType, TestSignal, TextKind,
+    BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, RadioSetting,
+    RadioState, SignalStats, StationType, TestSignal, TextKind,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -243,6 +243,11 @@ pub struct SavedLink {
     /// Compression is on (`//COMP`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub compression: bool,
+    #[serde(default, skip_serializing_if = "Charset::is_default")]
+    pub charset: Charset,
+    /// The other station writes UTF-8 (counts for [`Charset::Auto`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub utf8: bool,
 }
 
 /// The protocol a file is sent with.
@@ -1118,20 +1123,6 @@ pub struct JournalRun {
 pub enum LineMark {
     Connected,
     Disconnected,
-}
-
-/// The character set a connection sends text in (menu Connection › Character set). Received
-/// text is always read character by character, as UTF-8 where the bytes form a UTF-8
-/// character, else as code page 1252.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Charset {
-    /// UTF-8 once the other station has written UTF-8, else code page 1252.
-    Auto,
-    /// Code page 1252 (the Latin-1 of Windows); the default.
-    #[default]
-    Latin1,
-    /// UTF-8.
-    Utf8,
 }
 
 /// What a channel shows about its connection (button caption and hint, status bar).

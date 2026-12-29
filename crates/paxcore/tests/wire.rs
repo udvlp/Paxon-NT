@@ -500,6 +500,8 @@ fn saved_link() -> SavedLink {
         local_echo: false,
         bin_mode: Some(BinaryProtocol::Didadit),
         compression: false,
+        charset: Charset::Latin1,
+        utf8: false,
     }
 }
 

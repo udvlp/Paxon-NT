@@ -496,6 +496,8 @@ pub fn saved_link(port: PortId, s: &config::SavedConnection) -> SavedLink {
         local_echo: s.local_echo,
         bin_mode: s.binary_protocol,
         compression: s.compression,
+        charset: s.charset,
+        utf8: s.utf8,
     }
 }
 
@@ -512,6 +514,8 @@ pub fn saved_connection(l: &SavedLink) -> config::SavedConnection {
         station_type: l.station_type,
         binary_protocol: l.bin_mode,
         compression: l.compression,
+        charset: l.charset,
+        utf8: l.utf8,
         local_echo: l.local_echo,
         link: l.l2.clone(),
     }
@@ -920,6 +924,8 @@ mod tests {
             local_echo: false,
             bin_mode: Some(BinaryProtocol::Didadit),
             compression: true,
+            charset: paxcore::Charset::Auto,
+            utf8: true,
         };
         assert_eq!(saved_link(PortId(2), &saved_connection(&l)), l);
         let unknown =

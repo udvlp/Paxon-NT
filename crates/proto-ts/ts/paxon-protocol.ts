@@ -614,6 +614,9 @@ export interface SavedLink {
 	bin_mode: BinaryProtocol | null;
 	/** Compression is on (`//COMP`). */
 	compression?: boolean;
+	charset?: Charset;
+	/** The other station writes UTF-8 (counts for `Charset::Auto`). */
+	utf8?: boolean;
 }
 
 /** Parameters of an `Engine`; times in ms. */

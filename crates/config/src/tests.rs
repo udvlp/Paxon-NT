@@ -508,6 +508,8 @@ fn current_format_round_trip() {
         channel: Some(3),
         station_type: StationType::Convers,
         binary_protocol: Some(BinaryProtocol::Text),
+        charset: Charset::Auto,
+        utf8: true,
         link: Some(LinkSnapshot {
             my: "DL1ABC".into(),
             path: "DB0ABC".into(),

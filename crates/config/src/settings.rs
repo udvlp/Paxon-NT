@@ -7,8 +7,8 @@ use std::net::{IpAddr, Ipv4Addr};
 use serde::{Deserialize, Serialize};
 
 pub use paxtypes::{
-    Announcement, BinaryProtocol, DEFAULT_SOUNDS, IncomingConnect, KissChecksum, RadioSetting,
-    Signal, SoundEvent, StationType, TextKind,
+    Announcement, BinaryProtocol, Charset, DEFAULT_SOUNDS, IncomingConnect, KissChecksum,
+    RadioSetting, Signal, SoundEvent, StationType, TextKind,
 };
 
 use crate::color::Color;
@@ -2071,6 +2071,12 @@ pub struct SavedConnection {
     /// Compression is on (`//COMP`)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub compression: bool,
+    /// Character set text is sent in, default Latin1
+    #[serde(skip_serializing_if = "Charset::is_default")]
+    pub charset: Charset,
+    /// The other station writes UTF-8 (counts for the character set Auto)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub utf8: bool,
     /// Show sent text in the console, default true
     pub local_echo: bool,
     /// Layer 2 state of the link (AX.25 devices only; hostmode TNCs and FlexNet keep it
@@ -2091,6 +2097,8 @@ impl Default for SavedConnection {
             station_type: StationType::Unknown,
             binary_protocol: None,
             compression: false,
+            charset: Charset::default(),
+            utf8: false,
             local_echo: true,
             link: None,
         }
