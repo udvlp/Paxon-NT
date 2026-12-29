@@ -7,6 +7,49 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4066 (Build 4066, 2026-12-29)
+
+Änderungen seit 4.0.4065.
+
+- „Extras › Einstellungen › Geräte › Prüfen“ zeigt, ohne zu senden, was an einem Gerät nicht stimmt und
+  was zu tun ist: ob der TNC antwortet, den Pegel des Soundmodems, einen Kanal, der nie frei wird,
+  beschädigte Frames, die gehörten Stationen und die Sendedauer. `paxon-core --check --ports` macht
+  dasselbe ohne Fenster.
+- PaxNet bietet auch über Hostmode-TNCs und PC/FlexNet Zugang: Stationen connecten den Knoten dort und
+  erreichen vom Prompt aus Stationen auf dem Kanal. Diese Kanäle sind anfangs ausgeschaltet. Noch nicht
+  mit einem TNC oder PC/FlexNet erprobt; Rückmeldungen sind willkommen.
+- Die Frage, ob Paxon nach neuen Versionen suchen soll, steht in einem Band über der Konsole statt in
+  einem Dialog beim Start.
+- Convers: Der Text einer Nachricht beginnt immer nach 10 Zeichen, auch in den Folgezeilen.
+- Dienst des Rechners: Wird er erneut eingerichtet, fragt Paxon, ob seine alten Daten bleiben oder
+  ersetzt werden. Er behält den Schlüssel für das Relay, andere Rechner finden ihn also wieder. Unter
+  Linux wird ein Core, der hängt, neu gestartet.
+- Sicherheit: Ein zurückgenommener Schlüssel gilt sofort nicht mehr, auch für einen verbundenen Rechner.
+  Dateien mit Schlüsseln lassen sich nicht mehr an andere Rechner oder Stationen senden, und eine
+  Station, die ungefragt einen Reconnect meldet, bekommt nicht mehr das Passwort der Station auf dem Weg.
+- AX.25 2.2: Eine Verbindung mit einem Fenster von mehr als 7 Frames nutzt es ganz. Mehrere seltene
+  Fehler mit einem DAMA-Master, nach einem FRMR und nach einem Neustart des Cores sind behoben.
+- PaxNet: Zwei Sysops, die auf einer Frequenz mitlesen, lösen beieinander keine Frames ohne Ende mehr
+  aus. Ein Convers-Server, der hängt, wird neu gerufen.
+- Mehrere Fenster an einem Core nehmen einander Änderungen an Geräten, Stationen und Baken nicht mehr
+  zurück. Eine für eine Station hochgeladene Datei geht nur an diese Verbindung.
+- TNCs unter Linux und macOS: Eine serielle Schnittstelle, die hängt oder verschwindet, wird wieder
+  geöffnet und blockiert das Gerät nicht mehr. Eine gestörte PTT beendet das Soundmodem nicht mehr.
+- Dateiempfang: Die Konsole nennt den Grund, wenn sich eine Datei nicht anlegen oder schreiben ließ. Ein
+  voller Datenträger beendet den Core unter Linux und macOS nicht mehr.
+- Dialoge, die sich von selbst öffnen, nehmen einem anderen Programm nicht mehr die Tastatur weg. Das
+  Mausrad blättert in der offenen Liste eines Auswahlfelds, und ein maximiertes Fenster bleibt
+  maximiert, wenn sich die Skalierung seines Bildschirms ändert.
+- Windows: Benachrichtigungen kommen auch nach einem Neustart des Explorers wieder. Kann das Setup eine
+  Datei nicht ersetzen, bricht es ab und startet den Dienst wieder, statt die Datei auszulassen.
+- Linux: Updates von `paxon-core` dauern auf kleinen Rechnern weniger lang und warten, solange ein
+  anderes Programm installiert. Ein AppImage lässt sich nicht mehr als Dienst des Rechners einrichten;
+  er startete nie.
+- Beim Wiederherstellen einer Sicherung werden zuerst alle Dateien geschrieben, dann wird die erste
+  ersetzt.
+- TNC7multi: TX-Delay und Pegel sind am TNC bestätigt.
+- Das Handbuch empfiehlt 6PACK vor KISS für TNCs, die beides können.
+
 ## Paxon NT 4.0.4065 (Build 4065, 2026-12-28)
 
 Änderungen seit 4.0.4064.

@@ -7,6 +7,47 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4066 (Build 4066, 2026-12-29)
+
+Changes since 4.0.4065.
+
+- Tools › Settings › Devices › Check shows, without sending, what is wrong with a device and what to
+  do about it: whether the TNC answers, the level of the soundmodem, a channel that never gets free,
+  damaged frames, the stations heard and the air time. `paxon-core --check --ports` does the same
+  without a window.
+- PaxNet gives access over TNCs in host mode and PC/FlexNet too: stations connect to the node there
+  and reach stations on the channel from the prompt. These channels are switched off at first. Not yet
+  tried with a TNC or PC/FlexNet; reports are welcome.
+- The question whether to look for new versions stands in a band above the console, no longer in a
+  dialog at the start.
+- Convers: the text of a message always begins after 10 characters, in the lines that follow too.
+- Service of the computer: set up again, Paxon asks whether its old data stay or are replaced. It
+  keeps the key for the relay, so that other computers find it again. On Linux, a core that hangs is
+  started anew.
+- Security: a key taken back takes effect at once, also for a computer that is connected. Files with
+  keys can no longer be sent to other computers or stations, and a station that claims a reconnect
+  unasked no longer gets the password of the station on the way.
+- AX.25 2.2: a connection with a window of more than 7 frames uses all of it. Several rare errors with
+  a DAMA master, after an FRMR and after a restart of the core are gone.
+- PaxNet: two sysops who monitor on one frequency no longer feed each other with frames. A convers
+  server that hangs is called again.
+- Several windows on one core no longer take back each other's changes to devices, stations and
+  beacons. A file uploaded for a station goes to that connection only.
+- TNCs on Linux and macOS: a serial port that hangs or goes away is opened again and no longer blocks
+  the device. A PTT that fails no longer ends the soundmodem.
+- Receiving files: the console tells why a file could not be created or written. A full disk no longer
+  ends the core on Linux and macOS.
+- Dialogs that open by themselves no longer take the keyboard from another program. The mouse wheel
+  scrolls the open list of a combo box, and a maximized window stays maximized when the scale of its
+  screen changes.
+- Windows: notifications come again after Explorer has started anew. A setup that cannot replace a
+  file ends and starts the service again, instead of leaving the file out.
+- Linux: updates of `paxon-core` take less time on small computers and wait while another program
+  installs. An AppImage can no longer be set up as the service of the computer, which never started.
+- A backup is written completely before the first file is replaced when it is restored.
+- TNC7multi: TX delay and level are confirmed with the TNC.
+- The manual recommends 6PACK before KISS for TNCs that know both.
+
 ## Paxon NT 4.0.4065 (Build 4065, 2026-12-28)
 
 Changes since 4.0.4064.
