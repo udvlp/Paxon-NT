@@ -47,9 +47,11 @@ fn folders(c: &mut Config) -> [(&'static str, &mut String); 2] {
     [(files::RECEIVE_FOLDER, &mut c.files.receive), (files::REMOTE_FOLDER, &mut c.files.remote)]
 }
 
-/// A folder as shown: without a separator at the end.
+/// A folder as shown: without a separator at the end, but for the root of a disk ("/", "D:\"),
+/// which is none without it.
 fn shown(path: &str) -> &str {
-    path.trim_end_matches(['\\', '/'])
+    let folder = path.trim_end_matches(['\\', '/']);
+    if folder.is_empty() || folder.ends_with(':') { path } else { folder }
 }
 
 /// Whether `path` is an absolute one on the core's computer, which may be another system than

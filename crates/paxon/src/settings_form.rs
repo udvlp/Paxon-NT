@@ -1264,4 +1264,19 @@ mod tests {
         assert_eq!(text(&f, files::RECEIVE_FOLDER), Some(shown));
         assert_eq!(text(&f, files::REMOTE_FOLDER), Some(default));
     }
+
+    /// The root of a disk is shown as it is and stays the folder.
+    #[test]
+    fn the_root_folder_stays() {
+        for root in ["/", r"D:\"] {
+            let mut c = config();
+            c.files.remote = root.into();
+            let mut f = form();
+            let mut d = SettingsDialog::new(&c, DeviceContext::numbered(0));
+            d.fill(&mut f, &c);
+            assert_eq!(text(&f, files::REMOTE_FOLDER).as_deref(), Some(root));
+            d.apply(&mut f, &mut c);
+            assert_eq!(c.files.remote, root);
+        }
+    }
 }
