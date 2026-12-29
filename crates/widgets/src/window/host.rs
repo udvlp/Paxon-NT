@@ -140,7 +140,6 @@ impl FormWindow {
         }
     }
 
-    /// Remembers the outer rectangle if the window is in its normal state.
     /// X11: the window manager frames a window only once it is shown. The outer size asked for
     /// before (a stored one, a share of the work area) was taken as the inner size; once the
     /// frame is known (before that, there is no frame to size the window with), the inner size
@@ -162,6 +161,7 @@ impl FormWindow {
         }
     }
 
+    /// Remembers the outer rectangle if the window is in its normal state.
     pub(super) fn track_normal(&mut self) {
         if !is_maximized(&*self.window) && self.window.is_minimized() != Some(true) {
             (self.normal, self.placed) = normal_rect(&*self.window, self.normal, self.placed);
@@ -638,8 +638,6 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         flow
     }
 
-    /// Carries out what the program asked for: windows for new forms, closes (reporting each
-    /// closed form to its owner, which may ask for more), and which windows take input.
     /// Takes the appearance `a`: the colours light or dark, the frames of the windows alike,
     /// every window painted again.
     pub(super) fn set_appearance(&mut self, el: &dyn ActiveEventLoop, a: Appearance) {
@@ -666,6 +664,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
     }
 
+    /// Carries out what the program asked for: windows for new forms, closes (reporting each
+    /// closed form to its owner, which may ask for more), and which windows take input.
     pub(super) fn settle(&mut self, el: &dyn ActiveEventLoop) {
         if let Some(a) = self.forms.appearance.take() {
             self.set_appearance(el, a);
