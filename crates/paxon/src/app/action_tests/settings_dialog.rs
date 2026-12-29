@@ -823,6 +823,117 @@ fn a_refused_change_of_the_devices_is_taken_back() {
     assert_eq!(port_commands(&r), (vec![], hosts));
 }
 
+/// This window and another one have added a device at the same time, both on the next port: the
+/// core has the other one in its settings, and that one runs on the port again.
+#[test]
+fn a_new_device_on_the_port_of_another_window_gives_way() {
+    let fonts = crate::resources::fonts();
+    let (mut r, _) = open_with(&fonts, &["a"], settings::DEVICES_PAGE);
+    let mut theirs = r.app.config.clone();
+    theirs.devices.push(partner("theirs"));
+    add_partner(&mut r, 1, "mine");
+    assert_eq!(port_commands(&r).1, ["a", "mine"]);
+    r.core(CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: Some([0, 1].map(|p| Some(PortId(p))).to_vec()),
+    });
+    let sent =
+        vec![numbers(&[0, 1]), Command::RemovePort { port: PortId(1) }, started(1, "theirs")];
+    assert_eq!(port_commands(&r), (sent, vec!["a".into(), "theirs".into()]));
+}
+
+/// The device `host` added on the port `port`, as the settings dialog does it.
+fn add_partner(r: &mut Rig, port: u32, host: &str) {
+    let before = r.app.config.devices.clone();
+    r.app.config.devices.push(partner(host));
+    change_devices(
+        r,
+        before,
+        vec![crate::device_page::DeviceOp::Start { port: PortId(port), index: port as usize }],
+    );
+}
+
+/// The devices of the settings, until now `before`, applied with `ops`.
+fn change_devices(
+    r: &mut Rig,
+    before: Vec<config::Device>,
+    ops: Vec<crate::device_page::DeviceOp>,
+) {
+    let ctx = r.app.model.ports.device_context(r.app.core.as_ref());
+    let known = r.app.model.ports.devices.iter().copied().zip(before.iter().cloned());
+    let known: Vec<_> = known.collect();
+    let mut next = ctx.next_port;
+    let now = r.app.config.devices.clone();
+    let on_ports = now.into_iter().map(|d| {
+        let port = known.iter().find(|(_, k)| k.kind == d.kind).map(|(p, _)| *p);
+        let port = port.unwrap_or_else(|| {
+            next.0 += 1;
+            PortId(next.0 - 1)
+        });
+        (port, d)
+    });
+    let on_ports: Vec<_> = on_ports.collect();
+    let mut page = crate::device_page::DevicePage::new(&before, ctx);
+    page.take_back(on_ports);
+    r.app.devices_applied(&page, ops, before);
+}
+
+/// Two changes of the devices one after the other, the first refused and with it the second:
+/// both are taken back at once. The refusal of the second, which comes later, is none of a
+/// change made since.
+#[test]
+fn two_changes_of_the_devices_refused_in_a_row() {
+    use crate::device_page::DeviceOp;
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let hosts = ["a", "b", "c"].map(partner).to_vec();
+    let config = config::Config { devices: hosts, ..Default::default() };
+    let mut r = Rig::with(&fonts, config.clone(), Some(dir.path().join("paxon.toml")));
+    let ports = Some([0, 1, 2].map(|p| Some(PortId(p))).to_vec());
+    r.core(CoreEvent::CoreSettings {
+        request: paxcore::RequestId(0),
+        settings: config.settings_toml().unwrap(),
+        device_numbers: ports.clone(),
+        folders: None,
+    });
+    r.app.persist();
+    for p in 0..3 {
+        port_status(&mut r, p, paxcore::DeviceStatus::Ready);
+    }
+    for port in [0, 1] {
+        let before = r.app.config.devices.clone();
+        r.app.config.devices.remove(0);
+        change_devices(&mut r, before, vec![DeviceOp::Remove { port: PortId(port) }]);
+        r.app.persist();
+    }
+    assert_eq!(port_commands(&r).1, ["c"]);
+    let mut theirs = config;
+    theirs.general.channels = 5;
+    let refused = CoreEvent::CoreSettingsRefused {
+        by: "laptop".into(),
+        settings: theirs.settings_toml().unwrap(),
+        device_numbers: ports,
+    };
+    r.core(refused.clone());
+    let sent = vec![numbers(&[0, 1, 2]), started(0, "a"), started(1, "b")];
+    let hosts = vec!["a".to_string(), "b".into(), "c".into()];
+    assert_eq!(port_commands(&r), (sent, hosts.clone()));
+    // the ports go to the core with the settings that apply again
+    r.app.persist();
+    let sent = r.core.take_sent();
+    let base = Some(config::revision(&theirs.settings_toml().unwrap()));
+    assert!(
+        sent.iter().any(|c| matches!(c, Command::PutCoreSettings { base: b, .. } if *b == base)),
+        "{sent:?}"
+    );
+    // a change made since stays with the second refusal
+    r.app.config.general.channels = 9;
+    r.core(refused);
+    assert_eq!(port_commands(&r), (vec![], hosts));
+    assert_eq!(r.app.config.general.channels, 9);
+}
+
 /// The same for a device added: it ends again.
 #[test]
 fn a_refused_new_device_ends() {

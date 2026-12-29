@@ -148,6 +148,7 @@ impl App {
         self.program_servers_lost();
         self.clients_lost(cx, &text);
         self.devices_changed = None;
+        self.given.clear();
         if let Some(request) = self.ui.other_ports {
             self.other_ports_told(cx, request, &[], &text);
         }
@@ -422,33 +423,37 @@ impl App {
                 // (for Paxon Remote: the window makes its text blocks itself)
                 | CoreEvent::TextKeys { .. }
                 | CoreEvent::Unknown => {}
-                // (asked only to know that the core has taken the change of the devices)
-                CoreEvent::CoreSettings { request, .. }
-                    if self.devices_changed.as_ref().is_some_and(|d| d.asked == Some(request)) =>
-                {
-                    self.devices_changed = None;
-                }
+                // (asked only to know that the core has taken the settings before it)
+                CoreEvent::CoreSettings { request, .. } if self.given_answered(request) => {}
                 CoreEvent::CoreSettings { settings, device_numbers, folders, .. } => {
                     self.core_folders = folders;
-                    self.core_settings_told =
-                        Some(super::core_settings::Told { settings, device_numbers, refused: false });
+                    self.core_settings_told = Some(super::core_settings::Told {
+                        settings,
+                        device_numbers,
+                        ..Default::default()
+                    });
                 }
                 CoreEvent::CoreSettingsChanged { settings, device_numbers } => {
                     // (a change of this window refused before it in the same go stays refused)
-                    let refused = self.core_settings_told.as_ref().is_some_and(|t| t.refused);
+                    let before = self.core_settings_told.take().unwrap_or_default();
                     self.core_settings_told =
-                        Some(super::core_settings::Told { settings, device_numbers, refused });
+                        Some(super::core_settings::Told { settings, device_numbers, ..before });
                 }
                 // the change of this window came too late: the core's settings apply
                 CoreEvent::CoreSettingsRefused { by, settings, device_numbers } => {
+                    let Some(take_back) = self.given_refused() else { continue };
                     // (if the change that was first has been told in the same go: its numbers,
-                    // not those this window has sent with its own)
+                    // a core up to 4.0.4065 has those this window has sent with its own)
                     let first = self.core_settings_told.take();
                     let device_numbers = first
                         .filter(|t| t.settings == settings)
                         .map_or(device_numbers, |t| t.device_numbers);
-                    self.core_settings_told =
-                        Some(super::core_settings::Told { settings, device_numbers, refused: true });
+                    self.core_settings_told = Some(super::core_settings::Told {
+                        settings,
+                        device_numbers,
+                        refused: true,
+                        take_back,
+                    });
                     self.ui.add_report(i18n::tr!(i18n::main::CORE_SETTINGS_REFUSED, by));
                 }
                 // a core that comes back (updated, its service restarted): the link

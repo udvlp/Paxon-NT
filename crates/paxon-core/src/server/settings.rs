@@ -1,6 +1,7 @@
 //! The settings file the clients read and change the core's settings in
 //! ([`Command::CoreSettings`], [`Command::PutCoreSettings`]).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use config::{Config, DeviceKind};
@@ -21,6 +22,20 @@ pub(super) struct SettingsFile {
     changed_by: Option<String>,
     /// What the next change may be made from besides the file as it is.
     accepted: Option<Accepted>,
+    ports: Ports,
+}
+
+/// The port of each device in the order of the settings ([`Command::DeviceNumbers`]).
+type Numbers = Vec<Option<PortId>>;
+
+/// The ports of the devices of the file. A window tells them before the settings they are for,
+/// and another window may come in between: those of settings refused are for no device of the file.
+#[derive(Default)]
+struct Ports {
+    /// Those told with the settings of the file.
+    file: Option<Numbers>,
+    /// Those a client has told since; None: another client's settings came first.
+    told: BTreeMap<u64, Option<Numbers>>,
 }
 
 /// Settings that are as good as those of the file.
@@ -73,6 +88,37 @@ impl SettingsFile {
 }
 
 impl Hub {
+    /// The client `id` tells the ports of the devices; its settings follow.
+    pub(super) fn ports_told(&mut self, id: u64, numbers: &Numbers) {
+        self.settings.ports.told.insert(id, Some(numbers.clone()));
+        self.device_numbers = Some(numbers.clone());
+    }
+
+    /// The settings of the client `id` are in the file (`changed`: they were others before), and
+    /// so are the ports it has told for them.
+    fn ports_taken(&mut self, id: u64, changed: bool) {
+        let ports = &mut self.settings.ports;
+        ports.told.retain(|k, _| self.clients.all.contains_key(k));
+        let own = ports.told.remove(&id).flatten();
+        if own.is_some() {
+            self.device_numbers = own;
+            ports.file = self.device_numbers.clone();
+        } else if ports.told.is_empty() {
+            ports.file = self.device_numbers.clone();
+        }
+        if changed {
+            ports.told.values_mut().for_each(|n| *n = None);
+        }
+    }
+
+    /// The settings of the client `id` are refused: the ports it has told are for none of the
+    /// file.
+    fn ports_refused(&mut self, id: u64) {
+        if self.settings.ports.told.remove(&id).is_some() {
+            self.device_numbers = self.settings.ports.file.clone();
+        }
+    }
+
     /// The core's settings for the client `id`.
     pub(super) fn core_settings(&mut self, id: u64, request: RequestId) {
         let path = self.settings.path.as_deref();
@@ -113,6 +159,7 @@ impl Hub {
                 p.file_name().unwrap_or_default().to_string_lossy().into_owned()
             });
             log::info(format_args!("settings of \"{who}\" refused: changed meanwhile by \"{by}\""));
+            self.ports_refused(id);
             let e = Event::CoreSettingsRefused {
                 by,
                 settings: now.clone(),
@@ -136,6 +183,7 @@ impl Hub {
             Ok(true) => {
                 log::info(format_args!("settings changed by \"{who}\""));
                 self.settings.changed_by = Some(who);
+                self.ports_taken(id, true);
                 let written = read_settings(&p).ok();
                 self.settings.accepted = None;
                 if let Some(n) = &written {
@@ -155,6 +203,7 @@ impl Hub {
                     self.settings.accept(theirs, config::revision(now));
                 }
                 // (the same devices may have other ports)
+                self.ports_taken(id, false);
                 self.tell_lent();
             }
             Err(e) => log::error(format_args!("settings not written: {e}")),

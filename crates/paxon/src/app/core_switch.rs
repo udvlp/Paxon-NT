@@ -162,6 +162,8 @@ impl App {
         self.core_base = None;
         self.core_settings_told = None;
         self.devices_changed = None;
+        self.given.clear();
+        self.numbers_sent = false;
         self.core_folders = None;
         self.sounds_later.clear();
         self.ui.notes.forget();

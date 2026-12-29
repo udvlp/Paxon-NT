@@ -813,7 +813,7 @@ impl Hub {
     /// reserved.
     fn note(&mut self, id: u64, command: &Command) {
         match command {
-            Command::DeviceNumbers { numbers } => self.device_numbers = Some(numbers.clone()),
+            Command::DeviceNumbers { numbers } => self.ports_told(id, numbers),
             // (what the core runs with from now on; the file is written on `PutCoreSettings`)
             Command::Settings { settings: s } => log::info(format_args!(
                 "settings of \"{}\" taken: {} channels, {} lines",

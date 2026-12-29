@@ -472,11 +472,12 @@ impl App {
         let old = std::mem::take(&mut self.model.ports.devices);
         self.model.ports.devices = ports.iter().copied().flatten().collect();
         if before != self.config.devices {
-            self.devices_changed = Some(super::core_settings::DevicesChanged {
+            self.devices_changed(super::core_settings::DevicesChanged {
                 before: old.into_iter().zip(before).collect(),
                 after: self.devices_on_ports(),
-                asked: None,
             });
+        } else if old != self.model.ports.devices {
+            self.numbers_sent = true;
         }
         // the devices numbered anew by their place
         self.core.send(Command::DeviceNumbers { numbers: ports });
