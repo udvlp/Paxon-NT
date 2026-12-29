@@ -1303,6 +1303,19 @@ fn rate_meter() {
     assert_eq!(r, 960);
 }
 
+/// Nothing has come for a minute: the rate is 0, not that of five minutes before.
+#[test]
+fn rate_meter_of_a_stalled_transfer() {
+    let mut m = RateMeter::default();
+    let t0 = Instant::now();
+    m.transfer(4000, t0);
+    for s in 0..400 {
+        m.transfer(120, t0 + Duration::from_secs(s));
+    }
+    assert_eq!(m.rate(t0 + Duration::from_secs(409), 4), Some(480));
+    assert_eq!(m.rate(t0 + Duration::from_secs(460), 4), Some(0));
+}
+
 /// A file that cannot be created or written: why is told here as well, not only to the sender.
 #[test]
 fn receivers_tell_why_nothing_is_written() {
