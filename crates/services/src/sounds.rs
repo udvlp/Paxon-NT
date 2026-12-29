@@ -455,8 +455,9 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(8);
 /// How long a stopped sound may take to end before the player thread is left behind.
 const STOP_GRACE: Duration = Duration::from_millis(500);
 
-/// How long an output that could not be opened is left alone before it is tried again: a
-/// device may be there by then (a headset plugged in).
+/// How long after the last sound the output device is let go: an open one plays silence all the
+/// time and keeps the computer from going to sleep. One that could not be opened is tried again
+/// after that, it may be there by then (a headset plugged in).
 const REST: Duration = Duration::from_secs(30);
 
 /// Sounds that may wait behind the one playing; further ones are dropped. Events can come much
@@ -648,8 +649,8 @@ enum Job {
 }
 
 fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
-    // the output is to be tried again after the rest
-    let mut rests = false;
+    // a sound has played since the output was let go
+    let mut used = false;
     loop {
         let job = {
             let mut s = shared.lock();
@@ -666,7 +667,7 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
                     shared.changed.notify_all();
                     return;
                 }
-                if !rests {
+                if !used {
                     s = shared.changed.wait(s).unwrap_or_else(|e| e.into_inner());
                     continue;
                 }
@@ -675,7 +676,7 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
                 s = now;
                 if waited.timed_out() {
                     drop(s);
-                    rests = false;
+                    used = false;
                     backend.release();
                     shared.available.store(backend.available(), Ordering::SeqCst);
                     s = shared.lock();
@@ -714,7 +715,7 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
             },
         }
         shared.available.store(backend.available(), Ordering::SeqCst);
-        rests = !backend.available();
+        used = true;
         shared.lock().playing = Playing::None;
     }
 }
@@ -1198,6 +1199,32 @@ mod tests {
         plugged.store(true, Ordering::SeqCst);
         sounds.play_now(Path::new("test.wav"));
         assert_eq!(played.recv_timeout(SOON), Ok("wav"));
+    }
+
+    /// Backend that tells its sounds and when its device is let go.
+    struct Releasing(Sender<&'static str>);
+
+    impl AudioBackend for Releasing {
+        fn play_wav(&mut self, _path: &Path) {}
+        fn play_samples(&mut self, _samples: &[f32], _rate: u32) {
+            let _ = self.0.send("sound");
+        }
+        fn release(&mut self) {
+            let _ = self.0.send("released");
+        }
+    }
+
+    /// The output device is let go once when nothing has played for a while.
+    #[test]
+    fn the_output_is_let_go_after_the_last_sound() {
+        let (log, told) = channel();
+        let sounds = Sounds::start(Box::new(Releasing(log)), Duration::from_millis(20));
+        for _ in 0..2 {
+            assert!(sounds.play(SoundEvent::ConnectedIn, tone()));
+            assert_eq!(told.recv_timeout(SOON), Ok("sound"));
+            assert_eq!(told.recv_timeout(SOON), Ok("released"));
+            assert!(told.recv_timeout(Duration::from_millis(100)).is_err());
+        }
     }
 
     /// TR-13 (c): waiting for the end of a sound has a deadline.
