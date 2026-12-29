@@ -162,6 +162,14 @@ pub fn install() -> Option<&'static Install> {
     INSTALL.get_or_init(Install::detect).as_ref()
 }
 
+/// Whether the program may create files in the folder `dir`.
+pub fn writable(dir: &Path) -> bool {
+    let probe = dir.join(".paxon-update-probe");
+    let ok = fs::File::create_new(&probe).is_ok();
+    let _ = fs::remove_file(&probe);
+    ok
+}
+
 impl Install {
     fn detect() -> Option<Self> {
         let exe = std::env::current_exe().ok()?;
@@ -194,11 +202,7 @@ impl Install {
             Install::WindowsSetup => return true,
             Install::AppImage(file) | Install::MacApp(file) => file.parent(),
         };
-        let Some(dir) = dir else { return false };
-        let probe = dir.join(".paxon-update-probe");
-        let ok = fs::File::create_new(&probe).is_ok();
-        let _ = fs::remove_file(&probe);
-        ok
+        dir.is_some_and(writable)
     }
 
     /// The name of the package of `version` for this kind of installation, as the release
