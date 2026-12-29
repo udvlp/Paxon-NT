@@ -28,6 +28,8 @@ const PIECE: usize = 256 * 1024;
 /// A file on its way to the core's computer, to be sent from there.
 struct Upload {
     channel: usize,
+    /// The station on the channel: the file is for that one.
+    call: String,
     file: SendFile,
     name: String,
     source: Box<dyn Read>,
@@ -383,7 +385,8 @@ impl App {
     ) {
         self.files.next_upload += 1;
         let upload = self.files.next_upload;
-        self.next_piece(cx, Upload { channel, file, name, source, size, offset: 0, upload });
+        let call = self.model.info(channel).map(|i| i.call.clone()).unwrap_or_default();
+        self.next_piece(cx, Upload { channel, call, file, name, source, size, offset: 0, upload });
     }
 
     /// Sends the next piece of `u`.
@@ -430,9 +433,17 @@ impl App {
         if let SendSource::File { path: p, .. } = &mut u.file.source {
             *p = PathBuf::from(path);
         }
-        if let Some(channel) = ChannelNo::new(u.channel).filter(|_| self.model.connected(u.channel))
-        {
-            self.core.send(Command::SendFile { channel, file: u.file });
+        // the station may have gone meanwhile, and another one be on the channel
+        let there = self.model.connected(u.channel)
+            && self.model.info(u.channel).is_some_and(|i| i.call == u.call);
+        match ChannelNo::new(u.channel).filter(|_| there) {
+            Some(channel) => {
+                self.core.send(Command::SendFile { channel, file: u.file });
+            }
+            None => {
+                self.ui.add_report(i18n::tr!(t::NOT_SENT, &u.name, &u.call));
+                (self.wake)();
+            }
         }
     }
 

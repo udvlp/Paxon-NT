@@ -1382,6 +1382,7 @@ downloaded = "Téléchargé : {}"
 download-failed = "Non téléchargé ({0}) : {1}"
 uploading = "Envoi\u00A0: {0} ({1})"
 upload-failed = "Le fichier {0} n’a pas été envoyé sur {1}\u00A0: {2}"
+not-sent = "Le fichier {0} n’a pas été envoyé à {1}\u00A0: la connexion est terminée."
 
 [form.core_connection]
 title = "Ajouter un autre ordinateur"

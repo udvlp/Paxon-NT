@@ -1475,6 +1475,7 @@ downloaded = "Heruntergeladen: {}"
 download-failed = "Nicht heruntergeladen ({0}): {1}"
 uploading = "Hochladen: {0} ({1})"
 upload-failed = "Die Datei {0} wurde nicht nach {1} hochgeladen: {2}"
+not-sent = "Die Datei {0} wurde nicht an {1} gesendet: Die Verbindung besteht nicht mehr."
 
 [form.core_connection]
 title = "Anderen Rechner hinzufügen"

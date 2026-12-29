@@ -1335,6 +1335,7 @@ downloaded = "Gedownload: {}"
 download-failed = "Niet gedownload ({0}): {1}"
 uploading = "Uploaden: {0} ({1})"
 upload-failed = "Het bestand {0} is niet naar {1} geüpload: {2}"
+not-sent = "Het bestand {0} is niet naar {1} verzonden: de verbinding is verbroken."
 
 [form.core_connection]
 title = "Andere computer toevoegen"

@@ -19,7 +19,7 @@ Beim Wechsel bleiben die Funkverbindungen beider Rechner bestehen, sofern der Co
 
 [Dateien senden](page:send-files) wählt Dateien auf dem Laptop. Paxon lädt sie zuerst auf den Funkrechner; die Statuszeile zeigt den
 Fortschritt. Anschließend beginnt die Übertragung über Funk. Eine unterbrochene Verbindung zum Laptop wirkt sich ab diesem Zeitpunkt nicht
-mehr auf sie aus.
+mehr auf sie aus. Trennt die Gegenstation während des Hochladens, sendet Paxon die Datei nicht und meldet es.
 
 ## Dateien abholen {#fetch}
 

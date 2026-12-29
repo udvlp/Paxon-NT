@@ -1350,6 +1350,7 @@ downloaded = "Downloaded: {}"
 download-failed = "Not downloaded ({0}): {1}"
 uploading = "Uploading: {0} ({1})"
 upload-failed = "The file {0} was not uploaded to {1}: {2}"
+not-sent = "The file {0} was not sent to {1}: the connection has ended."
 
 [form.core_connection]
 title = "Add another computer"
