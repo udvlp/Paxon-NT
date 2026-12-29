@@ -1,9 +1,10 @@
 //! The server with its files (settings, keys) beside a core that only notes what it is told.
 
 use std::net::{SocketAddr, TcpListener};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use config::{AxudpSettings, Config, Device, DeviceKind};
 use paxcore::{Command, CoreLink, Event, PortId, RequestId};
@@ -13,7 +14,7 @@ use proto::stream::{self, Receiver, Sender};
 use proto::ws::{WsReader, WsWriter};
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
-use super::{Ended, Server, ServerHandle};
+use super::{Ended, Server, ServerHandle, Times};
 
 /// What the core was told.
 #[derive(Default)]
@@ -61,11 +62,16 @@ impl Rig {
         let (file, key) = (dir.path().join("paxon-clients.toml"), local.clone());
         let clients = file.clone();
         let keys: Keys = Arc::new(move |name: &str| {
-            if name == LOCAL { Some(key.clone()) } else { Clients::load(&file).ok()?.key(name) }
+            if name == LOCAL {
+                return Some(key.clone());
+            }
+            Clients::load(&file).ok()?.key(name)
         });
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
+        let times = Times { keys: Duration::from_millis(200), ..Times::default() };
         let server = Server::new(listener, keys, Hello::default())
+            .with_times(times)
             .with_settings(dir.path().join("paxon.toml"))
             .with_clients(clients);
         let handle = server.handle();
@@ -77,6 +83,16 @@ impl Rig {
 
     fn window(&self) -> Window {
         Window::connect(self.addr, LOCAL, &self.local)
+    }
+
+    /// The file of the clients' keys, and a key there for each of `names`, as `paxon-core
+    /// --add-client` makes them.
+    fn add_clients<const N: usize>(&self, names: [&str; N]) -> (PathBuf, [Key; N]) {
+        let path = self.dir.path().join("paxon-clients.toml");
+        let mut c = Clients::load(&path).unwrap();
+        let keys = names.map(|n| c.add(n, String::new()).unwrap());
+        c.save(&path).unwrap();
+        (path, keys)
     }
 }
 
@@ -134,6 +150,13 @@ impl Window {
                 return found;
             }
         }
+    }
+
+    /// Whether the core ends the connection (soon: one that is silent for long it ends too).
+    fn ended(&mut self) -> bool {
+        let begun = Instant::now();
+        while self.receiver.receive::<ToClient<Event>>().is_ok() {}
+        begun.elapsed() < Duration::from_secs(8)
     }
 
     /// Everything sent before has been taken: the settings as the core has them.
@@ -214,4 +237,37 @@ fn beacons_changed_in_a_row_are_no_change_of_another() {
     let written = Config::load_core(&rig.dir.path().join("paxon.toml")).unwrap();
     assert!(written.general.core_keep_running);
     assert_eq!(written.beacons, [beacon("two")]);
+}
+
+/// Keys taken back and made anew by `paxon-core --remove-client` and `--add-client`, which only
+/// write the file: whoever is connected with them goes. A client that has made its own key anew
+/// stays, and so do all while the file cannot be read.
+#[test]
+fn a_key_taken_back_in_the_file_ends_its_connection() {
+    let rig = Rig::new(&Config::default());
+    let (path, [lost, old, own]) = rig.add_clients(["lost", "old", "own"]);
+    let mut lost = Window::connect(rig.addr, "lost", &lost);
+    let mut old = Window::connect(rig.addr, "OLD", &old);
+    let mut own = Window::connect(rig.addr, "own", &own);
+    own.send(Command::AddClient { request: RequestId(1), name: "Own".into() });
+    own.wait(|e| matches!(e, Event::Clients { .. }).then_some(()));
+    // each has been noted in the file by now
+    for w in [&mut lost, &mut old] {
+        w.settings();
+    }
+    let good = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "no TOML").unwrap();
+    thread::sleep(Duration::from_secs(1));
+    for w in [&mut lost, &mut old, &mut own] {
+        w.settings();
+    }
+    std::fs::write(&path, good).unwrap();
+    let mut c = Clients::load(&path).unwrap();
+    assert!(c.remove("lost"));
+    c.add("old", String::new()).unwrap();
+    c.save(&path).unwrap();
+    assert!(lost.ended());
+    assert!(old.ended());
+    own.settings();
+    rig.window().settings();
 }

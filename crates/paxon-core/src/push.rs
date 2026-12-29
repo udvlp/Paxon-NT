@@ -176,6 +176,11 @@ impl Push {
         self.retain(|r| !same_name(&r.client, client));
     }
 
+    /// Only the clients with a key `known` still tells go on getting notifications.
+    pub fn keep(&mut self, known: impl Fn(&str) -> bool) {
+        self.retain(|r| known(&r.client));
+    }
+
     /// The push service no longer knows the device `token`.
     pub fn gone(&mut self, token: &str) {
         self.retain(|r| {

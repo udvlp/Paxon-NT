@@ -15,7 +15,7 @@ use paxcore::{
     ChannelNo, Command, CoreLink, Event, LoanCommand, LoanEvent, PortId, RequestId, Subscription,
 };
 use paxon_base::log;
-use paxon_link::clients::{Keys, LOCAL, same_name};
+use paxon_link::clients::{Clients as KeyFile, Keys, LOCAL, same_name};
 use paxon_link::transport::Transport;
 use proto::{Hello, ToClient};
 
@@ -215,6 +215,13 @@ impl Clients {
     }
 }
 
+impl Client {
+    /// Whether the key it came with is still one of `keys` (the local key is none of them).
+    fn has_key(&self, keys: &KeyFile) -> bool {
+        self.key == LOCAL || keys.key(&self.key).as_ref() == Some(&self.used)
+    }
+}
+
 /// How the loop ends.
 pub(super) enum End {
     /// The core has ended by itself.
@@ -274,6 +281,11 @@ pub(super) struct Hub {
     /// How the core runs, as the clients were told it last, and when to look again.
     told: Option<State>,
     look: Instant,
+    /// When to look at the file of the clients' keys again.
+    look_at_keys: Instant,
+    /// The clients let go for their key that have not ended yet: what they send no longer
+    /// counts.
+    let_go: BTreeSet<u64>,
 }
 
 impl Hub {
@@ -347,12 +359,15 @@ impl Hub {
             started: Instant::now(),
             told: None,
             look: Instant::now(),
+            look_at_keys: Instant::now() + times.keys,
+            let_go: BTreeSet::new(),
         }
     }
 
     /// Passes commands and events on until the core ends.
     pub(super) fn run(mut self) -> Ended {
         let end = loop {
+            self.check_keys();
             let windows = self.clients.windows();
             self.attended.store(windows > 0, Ordering::Relaxed);
             self.tell_state();
@@ -370,6 +385,28 @@ impl Hub {
             }
         };
         self.finish(end)
+    }
+
+    /// Lets the clients go whose key the file no longer has: taken back or made anew by
+    /// `paxon-core --remove-client` or `--add-client`, which do not tell the core. Not while
+    /// the file cannot be read.
+    fn check_keys(&mut self) {
+        if Instant::now() < self.look_at_keys {
+            return;
+        }
+        self.look_at_keys = Instant::now() + self.times.keys;
+        let Some(Ok(keys)) = self.keys_file.as_deref().map(KeyFile::load) else {
+            return;
+        };
+        let all = &mut self.clients.all;
+        for (id, c) in all.extract_if(.., |_, c| !c.has_key(&keys)) {
+            log::info(format_args!("client \"{}\" let go: its key has been taken back", c.name));
+            c.closer.shutdown(Shutdown::Both);
+            self.let_go.insert(id);
+        }
+        if let Some(p) = &mut self.push {
+            p.keep(|name| keys.key(name).is_some());
+        }
     }
 
     /// Tells the clients how the core runs when that has changed.
@@ -403,7 +440,7 @@ impl Hub {
 
     /// The next message; None: a time has come that was waited for (the end of a core alone,
     /// another try at the address for other computers, a text for a client that is not
-    /// connected, another look at how the core runs).
+    /// connected, another look at how the core runs or at the keys).
     fn wait(&mut self) -> ControlFlow<End, Option<Msg>> {
         let ending = match (&self.alone, self.empty) {
             (Some(_), Some((since, Some(wait)))) => Some(since + wait),
@@ -416,7 +453,7 @@ impl Hub {
         let until = [ending, self.network.again(), texts]
             .into_iter()
             .flatten()
-            .fold(self.look, Instant::min);
+            .fold(self.look.min(self.look_at_keys), Instant::min);
         match self.rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
             Ok(m) => ControlFlow::Continue(Some(m)),
             Err(RecvTimeoutError::Timeout) => {
@@ -560,6 +597,7 @@ impl Hub {
     }
 
     fn left(&mut self, id: u64) {
+        self.let_go.remove(&id);
         if let Some(c) = self.clients.all.remove(&id) {
             if !c.tool || c.borrower {
                 log::info(format_args!("client \"{}\" disconnected", c.name));
@@ -598,6 +636,9 @@ impl Hub {
     }
 
     fn command(&mut self, id: u64, command: Command) -> Flow {
+        if self.let_go.contains(&id) {
+            return Flow::Continue(());
+        }
         // a command makes its client live; one that comes back is so after its resume
         if !matches!(
             command,
@@ -707,8 +748,18 @@ impl Hub {
                 .filter(|(k, g)| same_name(&g.key, name) && **k != id)
                 .map(|(k, _)| *k)
                 .collect();
-            for g in gone.iter().filter_map(|k| clients.remove(k)) {
-                g.closer.shutdown(Shutdown::Both);
+            for k in gone {
+                if let Some(g) = clients.remove(&k) {
+                    g.closer.shutdown(Shutdown::Both);
+                    self.let_go.insert(k);
+                }
+            }
+            // (with its new key it stays)
+            if let Event::Clients { key: Some(key), .. } = &answer
+                && let Some(c) = clients.get_mut(&id).filter(|c| same_name(&c.key, name))
+                && let Some(key) = proto::Key::from_text(key)
+            {
+                c.used = key;
             }
         }
         let blocked = match (command, &answer) {
