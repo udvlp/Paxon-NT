@@ -156,9 +156,14 @@ fn encode_with(text: &str, mut put: impl FnMut(char, &mut Vec<u8>)) -> Vec<u8> {
 }
 
 /// Breaks lines longer than `max_col`
-/// at CR, LF or blank; the blanks at the break are dropped and a CR inserted.
-pub fn wrap(line: &[u8], max_col: usize) -> Vec<u8> {
+/// at CR, LF or blank; the blanks at the break are dropped and a CR inserted. A column is a
+/// character: a byte, or with `utf8` all bytes of one.
+pub fn wrap(line: &[u8], max_col: usize, utf8: bool) -> Vec<u8> {
     let is_break = |b: u8| matches!(b, b'\r' | b'\n' | b' ');
+    let columns = |s: &[u8]| match utf8 {
+        true => s.iter().filter(|&b| b & 0xC0 != 0x80).count(),
+        false => s.len(),
+    };
     let len = line.len();
     // 1-based positions
     let mut col = 1usize;
@@ -170,10 +175,10 @@ pub fn wrap(line: &[u8], max_col: usize) -> Vec<u8> {
         if is_break(line[pos - 1]) {
             break_pos = pos;
         }
+        col += columns(&line[pos - 1..pos]);
         pos += 1;
-        col += 1;
         if col > max_col && break_pos > line_pos {
-            col = pos - break_pos;
+            col = 1 + columns(&line[break_pos..pos - 1]);
             out.extend_from_slice(&line[line_pos - 1..break_pos]);
             while pos <= len && is_break(line[pos - 1]) {
                 pos += 1;
@@ -288,10 +293,10 @@ mod tests {
     #[test]
     fn wrapping() {
         let s = b"aaaa bbbb cccc";
-        assert_eq!(wrap(s, 10), b"aaaa bbbb \rcccc");
-        assert_eq!(wrap(b"short", 78), b"short");
+        assert_eq!(wrap(s, 10, false), b"aaaa bbbb \rcccc");
+        assert_eq!(wrap(b"short", 78, false), b"short");
         let long = [b'x'; 100];
-        assert_eq!(wrap(&long, 78), long.to_vec());
+        assert_eq!(wrap(&long, 78, false), long.to_vec());
     }
 
     /// Lines as the connection hands them over: with their CR, at 78 columns. As in Delphi
@@ -311,16 +316,16 @@ mod tests {
             v.extend_from_slice(b" \rbbbbbbb\r");
             v
         };
-        assert_eq!(wrap(&line(77), 78), line(77));
-        assert_eq!(wrap(&line(78), 78), line(78));
+        assert_eq!(wrap(&line(77), 78, false), line(77));
+        assert_eq!(wrap(&line(78), 78, false), line(78));
         for n in [79, 80] {
-            assert_eq!(wrap(&line(n), 78), broken(n), "{n}");
+            assert_eq!(wrap(&line(n), 78, false), broken(n), "{n}");
         }
         // no blank to break at: the line stays as it is
         for n in [77, 78, 79, 80] {
             let mut v = vec![b'x'; n];
             v.push(b'\r');
-            assert_eq!(wrap(&v, 78), v, "{n}");
+            assert_eq!(wrap(&v, 78, false), v, "{n}");
         }
         // several blanks: the break is at the last one within the columns, the blanks after
         // it start the next line (as in Delphi)
@@ -328,13 +333,13 @@ mod tests {
         v.extend_from_slice(b"   b\r");
         let mut want = vec![b'a'; 76];
         want.extend_from_slice(b"  \r b\r");
-        assert_eq!(wrap(&v, 78), want);
+        assert_eq!(wrap(&v, 78, false), want);
         // without a CR at the end (the last piece of a text) alike
         let mut v = vec![b'a'; 70];
         v.extend_from_slice(b" bbbbbbbbb");
         let mut want = vec![b'a'; 70];
         want.extend_from_slice(b" \rbbbbbbbbb");
-        assert_eq!(wrap(&v, 78), want);
+        assert_eq!(wrap(&v, 78, false), want);
     }
 
     #[test]

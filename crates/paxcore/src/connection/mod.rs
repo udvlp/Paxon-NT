@@ -468,13 +468,16 @@ impl Connection {
     /// Text for the other station: in UTF-8 when the menu says so or (Auto) once the other
     /// station has written UTF-8, otherwise in code page 1252.
     pub fn encode(&self, s: &str) -> Vec<u8> {
+        if self.sends_utf8() { text::encode_utf8(s) } else { text::encode(s) }
+    }
+
+    fn sends_utf8(&self) -> bool {
         use crate::api::Charset;
-        let utf8 = match self.charset {
+        match self.charset {
             Charset::Auto => self.utf8,
             Charset::Latin1 => false,
             Charset::Utf8 => true,
-        };
-        if utf8 { text::encode_utf8(s) } else { text::encode(s) }
+        }
     }
 
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
@@ -483,7 +486,9 @@ impl Connection {
         let SendOpts { echo, control, wrap, user } = opts;
         let mut d = if control { text::expand_control_chars(data) } else { data.to_vec() };
         if wrap {
-            d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
+            let utf8 = self.sends_utf8();
+            let lines = d.split_inclusive(|&b| b == b'\r');
+            d = lines.flat_map(|l| text::wrap(l, 78, utf8)).collect();
         }
         // in a convers the own text shows as the others see it
         let convers = self.station_type == StationType::Convers;
@@ -1505,6 +1510,30 @@ mod tests {
         assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
         t.rx(b"Gr\xFC\xDFe \xC3\xA4\r");
         assert!(t.shown().ends_with("Grüße ä\n"), "{}", t.shown());
+    }
+
+    /// A line in UTF-8 is wrapped at 78 characters, not bytes, as one in Latin-1 is.
+    #[test]
+    fn lines_in_utf8_are_wrapped_by_characters() {
+        let line = "слово ".repeat(20);
+        let wrapped = |charset, text: &str| {
+            let mut t = T::new(true);
+            t.c.charset = charset;
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &NoExtensions,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.send_text(text, &mut cx);
+            t.sent()
+        };
+        let sent = String::from_utf8(wrapped(crate::api::Charset::Utf8, &line)).unwrap();
+        let widths: Vec<usize> = sent.split('\r').map(|l| l.chars().count()).collect();
+        assert_eq!(widths, [78, 42]);
+        // the same letters in number, a byte each
+        let latin1 = wrapped(crate::api::Charset::Latin1, &"wörte ".repeat(20));
+        assert_eq!(latin1.split(|&b| b == b'\r').map(<[u8]>::len).collect::<Vec<_>>(), [78, 42]);
     }
 
     #[test]
