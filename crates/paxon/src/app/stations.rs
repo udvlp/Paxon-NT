@@ -550,6 +550,16 @@ impl App {
         }
     }
 
+    /// What is typed in the open dialog goes to the core the window still has; its `closed`,
+    /// which comes later, then finds no station to store.
+    pub(super) fn store_open_station(&mut self, cx: &mut Context) {
+        self.with_dialog_of::<StationsDialog, _>(|app, s| {
+            if let Some(root) = cx.get(s.form) {
+                app.store_station(s, root);
+            }
+        });
+    }
+
     /// The header of the station shown again, in the language of the program now.
     pub(super) fn station_header_again(&mut self, cx: &mut Context) {
         let Some((form, s)) = self.dialogs.find_mut::<StationsDialog>() else { return };

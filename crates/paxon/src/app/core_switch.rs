@@ -145,6 +145,7 @@ impl App {
     ) {
         // what is written ahead stays with the core it was written for
         self.save_input_lines(cx);
+        self.store_open_station(cx);
         let old = std::mem::replace(&mut self.core, link);
         // (its events are the old core's)
         drop(old.shutdown(false));
