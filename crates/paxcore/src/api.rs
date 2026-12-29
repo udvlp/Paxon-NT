@@ -16,7 +16,8 @@ use crate::port::{DeviceStatus, PortInfo};
 use crate::state::Snapshot;
 /// The events a sound can go with ([`Event::Sound`]).
 pub use paxtypes::SoundEvent;
-/// The other station's kind, protocol for files and what happens when it connects.
+/// The other station's kind, protocol for files and what happens when it connects; the
+/// character set for it.
 pub use paxtypes::{
     BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, RadioSetting,
     RadioState, SignalStats, StationType, TestSignal, TextKind,
@@ -898,9 +899,6 @@ pub enum Command {
     CoreSettings {
         request: RequestId,
     },
-    /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
-    /// has it): a core in a process of its own writes them to its settings file. They take
-    /// effect through the commands that go with the change ([`Command::Settings`], the ports).
     /// The clients with a key of their own ([`Event::Clients`] answers).
     ListClients {
         request: RequestId,
@@ -925,6 +923,9 @@ pub enum Command {
         run: u64,
         after: u64,
     },
+    /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
+    /// has it): a core in a process of its own writes them to its settings file. They take
+    /// effect through the commands that go with the change ([`Command::Settings`], the ports).
     /// `base`: the revision of the settings the change was made from (`config::revision`);
     /// if the core's have changed since, the change is refused
     /// ([`Event::CoreSettingsRefused`]). None: written without that check.

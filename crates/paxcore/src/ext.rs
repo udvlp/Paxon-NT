@@ -73,11 +73,11 @@ pub struct DieboxLogin {
     pub done: bool,
 }
 
-/// Program-wide hooks; every method has a default that does nothing. Called in the core
-/// thread: they must not block.
 /// What [`Extensions::send_file`] gives the worker to do.
 pub type SendWork = Box<dyn FnOnce() -> Result<Vec<Box<dyn Protocol>>, String> + Send>;
 
+/// Program-wide hooks; every method has a default that does nothing. Called in the core
+/// thread: they must not block.
 pub trait Extensions: Send + Sync {
     /// A text of the core in the core's language ([`crate::say`]); without the program German.
     fn say(&self, s: &crate::Say) -> String {
