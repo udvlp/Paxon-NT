@@ -23,7 +23,7 @@ Pi. Aucune puissance de calcul particulière n’est requise, même pour le soun
     interface ou par la carte son USB du transceiver.
 
 *TNC*
-:   Le modem et le HDLC se trouvent dans le TNC. Sont pris en charge entre autres KISS, 6PACK et le mode hôte.
+:   Le modem et le HDLC se trouvent dans le TNC. Sont pris en charge entre autres 6PACK, KISS et le mode hôte.
 
 *IP*
 :   AXUDP transporte les trames AX.25 par Internet ou HAMNET jusqu’à un digipeater, sans transceiver propre.

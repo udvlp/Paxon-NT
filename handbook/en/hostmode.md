@@ -1,16 +1,16 @@
 In WA8DED host mode, layer 2 runs in the TNC: it sets up connections, acknowledges and repeats. Paxon only exchanges commands and user
 data with it.
 
-## Host mode or KISS {#or-kiss}
+## Host mode, 6PACK or KISS {#or-kiss}
 
-| | Host mode | [KISS](page:kiss) |
+| | Host mode | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | layer 2 | in the TNC | in Paxon |
 | simultaneous connections | limited by the channels of the TNC | limited by the channels in Paxon |
 | AX.25 parameters, AX.25 2.2 | depending on the firmware, with its commands | page [**AX.25**](page:ax25) of the device |
 | [Link inspector](page:ax25#inspector) | limited | complete |
 
-»The Firmware« supports both modes; KISS is usually preferable.
+6PACK is preferable, otherwise KISS. »The Firmware« supports host mode and KISS; 6PACK needs [firmware of its own](page:sixpack#hardware).
 
 ## Suitable devices {#hardware}
 

@@ -1,6 +1,6 @@
 SRP (Serial Ring Protocol von DL1GJI, in (X)NET als SRPM bezeichnet) betreibt mehrere TNCs mit zusammen bis zu 16 Funkports im Ring an
-einer seriellen Schnittstelle. Der Kanalzugriff liegt in den TNCs, Layer 2 in Paxon. Für einen einzelnen TNC ist
-[KISS](page:kiss) die einfachere Wahl.
+einer seriellen Schnittstelle. Der Kanalzugriff liegt in den TNCs, Layer 2 in Paxon. Für einen einzelnen TNC sind
+[6PACK](page:sixpack) oder [KISS](page:kiss) die einfachere Wahl.
 
 ## Geeignete Geräte {#hardware}
 

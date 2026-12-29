@@ -1,16 +1,16 @@
 In WA8DED-hostmode draait laag 2 in de TNC: die maakt verbindingen, bevestigt en herhaalt. Paxon wisselt met hem alleen commando’s en
 gebruikersgegevens uit.
 
-## Hostmode of KISS {#or-kiss}
+## Hostmode, 6PACK of KISS {#or-kiss}
 
-| | Hostmode | [KISS](page:kiss) |
+| | Hostmode | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | Laag 2 | in de TNC | in Paxon |
 | gelijktijdige verbindingen | begrensd door de kanalen van de TNC | begrensd door de kanalen in Paxon |
 | AX.25-parameters, AX.25 2.2 | afhankelijk van de firmware, via de commando’s daarvan | pagina [**AX.25**](page:ax25) van het apparaat |
 | [Linkinspector](page:ax25#inspector) | beperkt | volledig |
 
-«The Firmware» kent beide modi; meestal is KISS de betere keuze.
+Kies liever 6PACK, anders KISS. «The Firmware» kent hostmode en KISS; voor 6PACK is [aparte firmware](page:sixpack#hardware) nodig.
 
 ## Geschikte apparaten {#hardware}
 

@@ -60,7 +60,7 @@ minuut. Als antwoord volstaat UA of DM; na UA verbreekt PaxNet meteen met DISC. 
 |---|---|
 | op een andere computer | AXUDP |
 | op dezelfde computer | AXUDP via `127.0.0.1` met twee verschillende UDP-poorten |
-| achter een TNC | KISS of 6PACK op een seriële poort |
+| achter een TNC | 6PACK of KISS op een seriële poort |
 
 Schakel op dit traject **Gebruikers mogen verbinden** niet uit als de mailbox zelf connects door PaxNet opbouwt, bijvoorbeeld voor store
 and forward. Voor de node is ze een gebruiker.

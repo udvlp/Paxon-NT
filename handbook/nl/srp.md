@@ -1,5 +1,6 @@
 SRP (Serial Ring Protocol van DL1GJI, in (X)NET SRPM genoemd) laat meerdere TNC’s met samen tot 16 radiopoorten in een ring op één
-seriële poort werken. De kanaaltoegang zit in de TNC’s, laag 2 in Paxon. Voor één TNC is [KISS](page:kiss) de eenvoudigere keuze.
+seriële poort werken. De kanaaltoegang zit in de TNC’s, laag 2 in Paxon. Voor één TNC is [6PACK](page:sixpack) of
+[KISS](page:kiss) de eenvoudigere keuze.
 
 ## Geschikte apparaten {#hardware}
 

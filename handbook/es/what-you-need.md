@@ -22,7 +22,7 @@ necesita una potencia de cálculo especial, tampoco para el soundmodem. En Linux
     PTT, mediante una interfaz o la tarjeta de sonido USB del transceptor.
 
 *TNC*
-:   El módem y el HDLC están en el TNC. Se admiten, entre otros, KISS, 6PACK y el modo host.
+:   El módem y el HDLC están en el TNC. Se admiten, entre otros, 6PACK, KISS y el modo host.
 
 *IP*
 :   AXUDP lleva las tramas AX.25 por Internet o HAMNET hasta un digipeater, sin equipo de radio propio.

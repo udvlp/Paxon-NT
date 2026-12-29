@@ -67,7 +67,7 @@ The [manual](https://paxon.app/hb/en/index) describes each of them in full.
 | Device | |
 |---|---|
 | [Soundmodem](https://paxon.app/hb/en/soundmodem) | the sound card as the modem: AFSK 300 and 1200, G3RUH 9600, FX.25, IL2P; PTT over RTS/DTR, CM108 or CI-V |
-| [KISS](https://paxon.app/hb/en/kiss), [6PACK](https://paxon.app/hb/en/sixpack) | TNCs on a serial port, several ports or a ring as well |
+| [6PACK](https://paxon.app/hb/en/sixpack), [KISS](https://paxon.app/hb/en/kiss) | TNCs on a serial port, several ports or a ring as well |
 | [Hostmode](https://paxon.app/hb/en/hostmode) | TNCs with TheFirmware and other WA8DED-compatible ones |
 | [AXUDP](https://paxon.app/hb/en/axudp), [AXIP](https://paxon.app/hb/en/axip) | AX.25 over the Internet or HAMNET, without a TNC |
 | [AXUDP user access](https://paxon.app/hb/en/axudp-users) | Users of the own digipeater from any address, without entering them |

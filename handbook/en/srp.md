@@ -1,5 +1,6 @@
 SRP (Serial Ring Protocol by DL1GJI, called SRPM in (X)NET) runs several TNCs with up to 16 radio ports altogether in a ring on one serial
-port. Channel access is in the TNCs, layer 2 in Paxon. For a single TNC, [KISS](page:kiss) is the simpler choice.
+port. Channel access is in the TNCs, layer 2 in Paxon. For a single TNC,
+[6PACK](page:sixpack) or [KISS](page:kiss) is the simpler choice.
 
 ## Suitable devices {#hardware}
 

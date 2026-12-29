@@ -1,16 +1,17 @@
 Con l’hostmode WA8DED il layer 2 gira nel TNC: è il TNC a stabilire le connessioni, confermare e ripetere. Paxon scambia con esso solo comandi
 e dati utente.
 
-## Hostmode o KISS {#or-kiss}
+## Hostmode, 6PACK o KISS {#or-kiss}
 
-| | Hostmode | [KISS](page:kiss) |
+| | Hostmode | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | Layer 2 | nel TNC | in Paxon |
 | connessioni contemporanee | limitate dai canali del TNC | limitate dai canali in Paxon |
 | parametri AX.25, AX.25 2.2 | secondo il firmware, tramite i suoi comandi | pagina [**AX.25**](page:ax25) del dispositivo |
 | [Ispettore del collegamento](page:ax25#inspector) | limitato | completo |
 
-«The Firmware» supporta entrambe le modalità; di norma è preferibile KISS.
+È preferibile 6PACK, altrimenti KISS. «The Firmware» supporta hostmode e KISS; 6PACK richiede un [firmware
+apposito](page:sixpack#hardware).
 
 ## Dispositivi adatti {#hardware}
 

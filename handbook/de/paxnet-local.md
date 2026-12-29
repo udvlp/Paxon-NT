@@ -60,7 +60,7 @@ Minute. Als Antwort genügt UA oder DM, nach UA trennt PaxNet sofort mit DISC. `
 |---|---|
 | auf einem anderen Rechner | AXUDP |
 | auf demselben Rechner | AXUDP über `127.0.0.1` mit zwei verschiedenen UDP-Ports |
-| hinter einem TNC | KISS oder 6PACK an einer seriellen Schnittstelle |
+| hinter einem TNC | 6PACK oder KISS an einer seriellen Schnittstelle |
 
 Entferne auf dieser Strecke **Benutzer dürfen verbinden** nicht, wenn die Mailbox selbst Connects durch PaxNet aufbaut, zum Beispiel
 für Store and Forward. Sie gilt dem Knoten als Benutzer.

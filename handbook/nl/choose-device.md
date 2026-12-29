@@ -8,7 +8,7 @@ een ander programma of een IP-traject. Elk soort apparaat heeft een eigen pagina
     PTT-sturing nodig.
 
 *Aanwezige TNC*
-:   [KISS](page:kiss), als de TNC dat kent. Laag 2 draait dan in Paxon.
+:   [6PACK](page:sixpack), als daar firmware voor is, anders [KISS](page:kiss). Laag 2 draait dan in Paxon.
 
 *Geen digipeater binnen radiobereik*
 :   [AXUDP](page:axudp) via internet of HAMNET. De beheerder van de digipeater moet het traject aan zijn kant invoeren.
@@ -20,12 +20,12 @@ Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **
 | Hardware of andere kant | Soort apparaat |
 |---|---|
 | Transceiver met USB-geluidskaart of geluidskaartinterface | `Soundmodem`, zie [Soundmodem](page:soundmodem) |
+| TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
 | TNC2, TNC3, NinoTNC, Mobilinkd en andere TNC’s met KISS | `KISS`, zie [KISS-TNC](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, zie [Kenwood](page:kiss#kenwood) |
 | Digipeater via internet of HAMNET | `AXUDP`, zie [AXUDP](page:axudp) |
 | Gebruikers vanaf elk adres, op je eigen digipeater | `AXUDP-gebruikerstoegang`, zie [AXUDP-gebruikerstoegang](page:axudp-users) |
 | TNC2, TNC3 of PTC-II met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |
-| TNC met 6PACK, los of in een ring | `6PACK`, zie [6PACK](page:sixpack) |
 | USB-modem AS296 of AS607 van AATiS | `AATiS`, zie [AATiS-modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 met Paxon-Modem | `PR430`, zie [PR430 en UV-K5 V3](page:pr430) |
 | TNC7multi in de stand voor FlexNet | `TNC7multi`, zie [TNC7multi](page:tnc7multi) |
@@ -36,8 +36,8 @@ Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **
 | TNC-ring met TRKISS | `SRP`, zie [SRP-ring](page:srp) |
 | TNC4e in het netwerk | `IPKISS`, zie [IPKISS](page:ipkiss) |
 
-Kent een TNC zowel KISS als hostmode, kies dan KISS: alleen dan zijn alle AX.25-parameters, AX.25 2.2 en de volledige weergave in
-monitor en linkinspector beschikbaar.
+Kent een TNC meerdere modi, kies dan 6PACK boven KISS en KISS boven hostmode. Met 6PACK meldt de TNC DCD en zendtoestand in realtime.
+Alleen met 6PACK en KISS zijn alle AX.25-parameters, AX.25 2.2 en de volledige weergave in monitor en linkinspector beschikbaar.
 
 ## Meerdere apparaten {#several}
 

@@ -60,7 +60,7 @@ che è anche il costo della destinazione.
 |---|---|
 | su un altro computer | AXUDP |
 | sullo stesso computer | AXUDP su `127.0.0.1` con due porte UDP diverse |
-| dietro un TNC | KISS o 6PACK su una porta seriale |
+| dietro un TNC | 6PACK o KISS su una porta seriale |
 
 Su questo collegamento non togliere **Gli utenti possono connettersi** se la BBS stessa effettua connect attraverso PaxNet, per esempio per lo
 store and forward. Per il nodo è un utente.

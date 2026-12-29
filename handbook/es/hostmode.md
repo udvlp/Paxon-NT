@@ -1,16 +1,16 @@
 En el modo host WA8DED, la capa 2 funciona en el TNC: es él quien establece conexiones, confirma y repite. Paxon solo intercambia con él
 comandos y datos útiles.
 
-## Modo host o KISS {#or-kiss}
+## Modo host, 6PACK o KISS {#or-kiss}
 
-| | Modo host | [KISS](page:kiss) |
+| | Modo host | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | Capa 2 | en el TNC | en Paxon |
 | conexiones simultáneas | limitadas por los canales del TNC | limitadas por los canales de Paxon |
 | parámetros AX.25, AX.25 2.2 | según el firmware, con sus comandos | página [**AX.25**](page:ax25) del dispositivo |
 | [Inspector de enlace](page:ax25#inspector) | limitado | completo |
 
-«The Firmware» admite ambos modos; por lo general es preferible KISS.
+Es preferible 6PACK y, si no, KISS. «The Firmware» admite el modo host y KISS; 6PACK necesita un [firmware propio](page:sixpack#hardware).
 
 ## Dispositivos adecuados {#hardware}
 

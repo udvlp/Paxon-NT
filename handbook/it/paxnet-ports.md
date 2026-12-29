@@ -40,7 +40,7 @@ canale. I canali compaiono nell’elenco appena il dispositivo è in funzione, s
 - Verso l’esterno PaxNet chiama con il nominativo dell’utente e l’SSID invertito: `DL1ABC-1` diventa `DL1ABC-14`.
 - Le connessioni su questi canali terminano al riavvio del core.
 - `PC/FlexNet` e PaxNet hanno bisogno di nominativi diversi.
-- Se il TNC supporta KISS, configuralo piuttosto [così](page:kiss): allora questi limiti non valgono.
+- Se il TNC supporta [6PACK](page:sixpack) o [KISS](page:kiss), configuralo piuttosto così: allora questi limiti non valgono.
 
 La funzione non è ancora stata provata con un TNC o con `PC/FlexNet`.
 :::

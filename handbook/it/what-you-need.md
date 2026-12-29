@@ -23,7 +23,7 @@ calcolo particolare, nemmeno per il soundmodem. Su Linux la finestra richiede X1
     attraverso un’interfaccia o la scheda audio USB del ricetrasmettitore.
 
 *TNC*
-:   Modem e HDLC si trovano nel TNC. Sono supportati tra gli altri KISS, 6PACK e hostmode.
+:   Modem e HDLC si trovano nel TNC. Sono supportati tra gli altri 6PACK, KISS e hostmode.
 
 *IP*
 :   AXUDP trasporta i frame AX.25 via Internet o HAMNET verso un digipeater, senza una radio propria.

@@ -394,7 +394,10 @@ A TNC4e on the network, one device for each of its radio ports.
 | `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 25, 63, 10, 3, `false` |
 | `parameters` | layer 2 parameters |
 
-### `kiss`, `sixpack`, `srp`
+### `sixpack`, `kiss`, `srp`
+
+If there is 6PACK firmware for the TNC, take `sixpack` rather than `kiss`: the TNC then reports DCD
+and transmit state in real time, and the core notices whether it answers.
 
 | Key | Meaning |
 |---|---|

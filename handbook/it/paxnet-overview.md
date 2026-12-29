@@ -20,7 +20,7 @@ Non sono inclusi un router IP e una BBS. Una BBS esistente si può [collegare](p
 
 ## Canali {#channels}
 
-PaxNet lavora su tutti i dispositivi per i quali Paxon gestisce da sé il layer 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, modem AATiS, TNC7multi, PR430,
+PaxNet lavora su tutti i dispositivi per i quali Paxon gestisce da sé il layer 2: AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, modem AATiS, TNC7multi, PR430,
 Direwolf, AGWPE e soundmodem. I TNC in hostmode e `PC/FlexNet` gestiscono il layer 2 nel dispositivo e non sono adatti ai link con i vicini.
 
 ::: since 4.0.4066

@@ -23,7 +23,7 @@ computing power is needed, not even for the soundmodem. On Linux the window need
     PTT, through an interface or the USB sound card in the transceiver.
 
 *TNC*
-:   Modem and HDLC are in the TNC. KISS, 6PACK and host mode are supported, among others.
+:   Modem and HDLC are in the TNC. 6PACK, KISS and host mode are supported, among others.
 
 *IP*
 :   AXUDP carries AX.25 frames over the Internet or HAMNET to a digipeater, without a radio of your own.

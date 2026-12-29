@@ -1,6 +1,9 @@
 Im KISS-Modus übernimmt der TNC Modem, HDLC und Kanalzugriff, Layer 2 läuft in Paxon. KISS beherrschen nahezu alle TNCs, auch die
 in einigen Funkgeräten eingebauten.
 
+Gibt es für den TNC 6PACK-Firmware, ist [6PACK](page:sixpack) vorzuziehen: Damit meldet der TNC DCD und Sendezustand in Echtzeit, und
+Paxon erkennt, ob er antwortet.
+
 ## Geeignete Geräte {#hardware}
 
 | Gerät | Hinweis |

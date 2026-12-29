@@ -401,7 +401,10 @@ Ein TNC4e im Netzwerk, für jeden seiner Funkports ein Gerät.
 | `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 25, 63, 10, 3, `false` |
 | `parameters` | Parameter von Layer 2 |
 
-### `kiss`, `sixpack`, `srp`
+### `sixpack`, `kiss`, `srp`
+
+Gibt es für das TNC 6PACK-Firmware, nimm `sixpack` statt `kiss`: Damit meldet das TNC DCD und
+Sendezustand in Echtzeit, und der Core erkennt, ob es antwortet.
 
 | Schlüssel | Bedeutung |
 |---|---|

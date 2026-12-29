@@ -31,6 +31,8 @@ marked ✓ is checked by a test, the rest is up to who writes.
 - Experiments (Settings › Advanced › Experiments) are not described, only the button and the dialog
   in general, in `reference#experiments` ✓: no page, no section, no kind of device of an experiment.
   It gets its pages when it is none any more.
+- 6PACK goes before KISS: it is what we recommend for a TNC that can do both, KISS for those without
+  6PACK. Both are named in this order.
 - Only what has been looked up in the source or in the running program. A page says so if the
   devices or templates it describes have not been tried with real hardware.
 

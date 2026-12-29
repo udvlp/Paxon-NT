@@ -23,7 +23,7 @@ necessária especial capacidade de cálculo, nem mesmo para o soundmodem. No Lin
     com PTT, através de uma interface ou da placa de som USB do transcetor.
 
 *TNC*
-:   O modem e o HDLC estão no TNC. São suportados, entre outros, KISS, 6PACK e hostmode.
+:   O modem e o HDLC estão no TNC. São suportados, entre outros, 6PACK, KISS e hostmode.
 
 *IP*
 :   O AXUDP transporta tramas AX.25 pela Internet ou pela HAMNET até um digipeater, sem rádio próprio.

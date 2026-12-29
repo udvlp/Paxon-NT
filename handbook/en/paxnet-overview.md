@@ -20,7 +20,7 @@ An IP router and a mailbox are not included. An existing mailbox can be [attache
 
 ## Channels {#channels}
 
-PaxNet works on all devices on which Paxon itself runs layer 2: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS modems, TNC7multi, PR430, Direwolf, AGWPE and
+PaxNet works on all devices on which Paxon itself runs layer 2: AXUDP, AXIP, IPKISS, 6PACK, KISS, SRP, AATiS modems, TNC7multi, PR430, Direwolf, AGWPE and
 soundmodem. Host mode TNCs and `PC/FlexNet` run layer 2 in the device and are not suitable for links to neighbours.
 
 ::: since 4.0.4066

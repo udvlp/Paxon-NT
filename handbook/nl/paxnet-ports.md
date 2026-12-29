@@ -40,7 +40,7 @@ kanaal bereikbaar. De kanalen staan in de lijst zodra het apparaat loopt, zijn u
 - Naar buiten roept PaxNet met de roepnaam van de gebruiker en de omgekeerde SSID: `DL1ABC-1` wordt `DL1ABC-14`.
 - Verbindingen via deze kanalen eindigen als de core herstart.
 - `PC/FlexNet` en PaxNet hebben verschillende roepnamen nodig.
-- Ondersteunt de TNC KISS, stel hem dan liever [zo](page:kiss) in: dan gelden deze beperkingen niet.
+- Ondersteunt de TNC [6PACK](page:sixpack) of [KISS](page:kiss), stel hem dan liever zo in: dan gelden deze beperkingen niet.
 
 De functie is nog niet met een TNC of `PC/FlexNet` beproefd.
 :::

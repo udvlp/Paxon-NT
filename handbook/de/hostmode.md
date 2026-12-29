@@ -1,16 +1,17 @@
 Im WA8DED-Hostmode läuft Layer 2 im TNC: Er baut Verbindungen auf, quittiert und wiederholt. Paxon tauscht mit ihm nur Befehle und
 Nutzdaten aus.
 
-## Hostmode oder KISS {#or-kiss}
+## Hostmode, 6PACK oder KISS {#or-kiss}
 
-| | Hostmode | [KISS](page:kiss) |
+| | Hostmode | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | Layer 2 | im TNC | in Paxon |
 | gleichzeitige Verbindungen | durch die Kanäle des TNC begrenzt | durch die Kanäle in Paxon begrenzt |
 | AX.25-Parameter, AX.25 2.2 | nach Firmware, über deren Befehle | Seite [**AX.25**](page:ax25) des Geräts |
 | [Link-Inspektor](page:ax25#inspector) | eingeschränkt | vollständig |
 
-»The Firmware« beherrscht beide Betriebsarten; KISS ist in der Regel vorzuziehen.
+6PACK ist vorzuziehen, sonst KISS. »The Firmware« beherrscht Hostmode und KISS; 6PACK benötigt eine [eigene
+Firmware](page:sixpack#hardware).
 
 ## Geeignete Geräte {#hardware}
 

@@ -1,16 +1,16 @@
 En mode hôte WA8DED, la couche 2 fonctionne dans le TNC : il établit les connexions, acquitte et répète. Paxon n’échange avec lui que des
 commandes et des données utiles.
 
-## Mode hôte ou KISS {#or-kiss}
+## Mode hôte, 6PACK ou KISS {#or-kiss}
 
-| | Mode hôte | [KISS](page:kiss) |
+| | Mode hôte | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | couche 2 | dans le TNC | dans Paxon |
 | connexions simultanées | limitées par les canaux du TNC | limitées par les canaux de Paxon |
 | paramètres AX.25, AX.25 2.2 | selon le firmware, par ses commandes | page [**AX.25**](page:ax25) du périphérique |
 | [inspecteur de liaison](page:ax25#inspector) | limité | complet |
 
-« The Firmware » connaît les deux modes ; KISS est en général préférable.
+6PACK est préférable, sinon KISS. « The Firmware » connaît le mode hôte et KISS ; 6PACK exige un [firmware à part](page:sixpack#hardware).
 
 ## Matériel adapté {#hardware}
 

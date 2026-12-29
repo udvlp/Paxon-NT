@@ -1,6 +1,9 @@
 Em modo KISS, o TNC encarrega-se do modem, do HDLC e do acesso ao canal; a camada 2 funciona no Paxon. Quase todos os TNC suportam KISS,
 incluindo os incorporados em alguns rádios.
 
+Se existir firmware 6PACK para o TNC, é preferível o [6PACK](page:sixpack): o TNC comunica então a DCD e o estado de emissão em tempo
+real, e o Paxon deteta se ele responde.
+
 ## Aparelhos adequados {#hardware}
 
 | Aparelho | Nota |

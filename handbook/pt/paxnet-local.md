@@ -60,7 +60,7 @@ falha, a cada minuto. Como resposta basta UA ou DM; após UA, o PaxNet desliga l
 |---|---|
 | noutro computador | AXUDP |
 | no mesmo computador | AXUDP por `127.0.0.1` com duas portas UDP diferentes |
-| atrás de um TNC | KISS ou 6PACK numa porta série |
+| atrás de um TNC | 6PACK ou KISS numa porta série |
 
 Neste percurso, mantenha marcada a opção **Os utilizadores podem ligar-se** se a própria BBS estabelecer connects através do PaxNet, por
 exemplo para store and forward. Para o node, ela é um utilizador.

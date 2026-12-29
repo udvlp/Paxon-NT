@@ -23,7 +23,7 @@ Rechenleistung ist nicht erforderlich, auch nicht für das Soundmodem. Unter Lin
     NF-Verbindung mit PTT, über ein Interface oder die USB-Soundkarte im Transceiver.
 
 *TNC*
-:   Modem und HDLC liegen im TNC. Unterstützt werden unter anderem KISS, 6PACK und Hostmode.
+:   Modem und HDLC liegen im TNC. Unterstützt werden unter anderem 6PACK, KISS und Hostmode.
 
 *IP*
 :   AXUDP transportiert AX.25-Frames über Internet oder HAMNET zu einem Digipeater, ohne eigenes Funkgerät.

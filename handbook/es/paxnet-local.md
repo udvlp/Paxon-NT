@@ -60,7 +60,7 @@ minuto. Como respuesta basta UA o DM; tras UA, PaxNet desconecta enseguida con D
 |---|---|
 | en otro ordenador | AXUDP |
 | en el mismo ordenador | AXUDP por `127.0.0.1` con dos puertos UDP distintos |
-| detrás de un TNC | KISS o 6PACK en un puerto serie |
+| detrás de un TNC | 6PACK o KISS en un puerto serie |
 
 No quites en este enlace la marca de **Los usuarios pueden conectar** si la propia BBS establece conexiones a través de PaxNet, por ejemplo
 para store and forward. Para el nodo es un usuario.

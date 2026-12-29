@@ -60,7 +60,7 @@ for example `3/-`; it is also the cost of the destination.
 |---|---|
 | on another computer | AXUDP |
 | on the same computer | AXUDP over `127.0.0.1` with two different UDP ports |
-| behind a TNC | KISS or 6PACK on a serial port |
+| behind a TNC | 6PACK or KISS on a serial port |
 
 Leave **Users may connect** set on this link if the mailbox itself connects through PaxNet, for example for store and forward. To the node it
 is a user.

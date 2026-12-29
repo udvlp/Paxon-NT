@@ -23,7 +23,7 @@ rekenkracht is niet nodig, ook niet voor de soundmodem. Op Linux heeft het venst
     met PTT, via een interface of de USB-geluidskaart in de transceiver.
 
 *TNC*
-:   Modem en HDLC zitten in de TNC. Ondersteund worden onder andere KISS, 6PACK en hostmode.
+:   Modem en HDLC zitten in de TNC. Ondersteund worden onder andere 6PACK, KISS en hostmode.
 
 *IP*
 :   AXUDP brengt AX.25-frames via internet of HAMNET naar een digipeater, zonder eigen transceiver.

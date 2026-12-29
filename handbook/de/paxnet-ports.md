@@ -41,7 +41,7 @@ erreichbar. Die Kanäle stehen in der Liste, sobald das Gerät läuft, sind ausg
 - Nach außen ruft PaxNet mit dem Rufzeichen des Benutzers und umgekehrter SSID: aus `DL1ABC-1` wird `DL1ABC-14`.
 - Verbindungen über diese Kanäle enden bei einem Neustart des Cores.
 - `PC/FlexNet` und PaxNet benötigen verschiedene Rufzeichen.
-- Beherrscht der TNC KISS, richte ihn besser [so](page:kiss) ein: Dann gelten diese Grenzen nicht.
+- Beherrscht der TNC [6PACK](page:sixpack) oder [KISS](page:kiss), richte ihn besser so ein: Dann gelten diese Grenzen nicht.
 
 Die Funktion ist noch nicht mit einem TNC oder `PC/FlexNet` erprobt.
 :::

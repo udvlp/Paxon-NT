@@ -1,16 +1,17 @@
 No hostmode WA8DED, a camada 2 funciona no TNC: é ele que estabelece as ligações, confirma e repete. O Paxon só troca com ele comandos e
 dados úteis.
 
-## Hostmode ou KISS {#or-kiss}
+## Hostmode, 6PACK ou KISS {#or-kiss}
 
-| | Hostmode | [KISS](page:kiss) |
+| | Hostmode | [6PACK](page:sixpack), [KISS](page:kiss) |
 |---|---|---|
 | Camada 2 | no TNC | no Paxon |
 | ligações simultâneas | limitadas pelos canais do TNC | limitadas pelos canais no Paxon |
 | parâmetros AX.25, AX.25 2.2 | consoante o firmware, através dos seus comandos | página [**AX.25**](page:ax25) do dispositivo |
 | [Inspetor da ligação](page:ax25#inspector) | limitado | completo |
 
-O «The Firmware» suporta os dois modos; em regra é preferível o KISS.
+É preferível o 6PACK; caso contrário, o KISS. O «The Firmware» suporta hostmode e KISS; o 6PACK exige um [firmware
+próprio](page:sixpack#hardware).
 
 ## Aparelhos adequados {#hardware}
 

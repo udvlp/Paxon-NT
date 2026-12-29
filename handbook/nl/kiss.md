@@ -1,6 +1,9 @@
 In KISS-modus verzorgt de TNC modem, HDLC en kanaaltoegang, laag 2 draait in Paxon. Bijna alle TNC’s kennen KISS, ook die welke in
 sommige transceivers zijn ingebouwd.
 
+Is er 6PACK-firmware voor de TNC, kies dan liever [6PACK](page:sixpack): de TNC meldt dan DCD en zendtoestand in realtime, en Paxon merkt
+of hij antwoordt.
+
 ## Geschikte apparaten {#hardware}
 
 | Apparaat | Opmerking |

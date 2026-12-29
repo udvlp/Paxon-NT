@@ -314,6 +314,16 @@
 					"nl": { "title": "Soundmodem", "slug": "geluidskaart", "description": "AFSK en FSK via de geluidskaart: PTT, niveaus, zwaai en FEC." }
 				},
 				{
+					"id": "sixpack",
+					"de": { "title": "6PACK", "slug": "6pack", "description": "Einzelne TNCs und Ringe mit bis zu sieben TNCs." },
+					"en": { "title": "6PACK", "slug": "6pack", "description": "Single TNCs and rings of up to seven TNCs." },
+					"fr": { "title": "6PACK", "slug": "6pack", "description": "TNC seuls et anneaux de sept TNC au plus." },
+					"es": { "title": "6PACK", "slug": "6pack", "description": "TNC sueltos y anillos de hasta siete TNC." },
+					"it": { "title": "6PACK", "slug": "6pack", "description": "TNC singoli e anelli fino a sette TNC." },
+					"pt": { "title": "6PACK", "slug": "6pack", "description": "TNC isolados e anéis de até sete TNC." },
+					"nl": { "title": "6PACK", "slug": "6pack", "description": "Losse TNC’s en ringen van maximaal zeven TNC’s." }
+				},
+				{
 					"id": "kiss",
 					"de": { "title": "KISS-TNC", "slug": "kiss", "description": "TNCs und Kenwood-Funkgeräte im KISS-Modus." },
 					"en": { "title": "KISS TNC", "slug": "kiss", "description": "TNCs and Kenwood radios in KISS mode." },
@@ -352,16 +362,6 @@
 					"it": { "title": "TNC in hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e PTC-II con l’hostmode WA8DED." },
 					"pt": { "title": "TNC em hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e PTC-II com hostmode WA8DED." },
 					"nl": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 en PTC-II met WA8DED-hostmode." }
-				},
-				{
-					"id": "sixpack",
-					"de": { "title": "6PACK", "slug": "6pack", "description": "Einzelne TNCs und Ringe mit bis zu sieben TNCs." },
-					"en": { "title": "6PACK", "slug": "6pack", "description": "Single TNCs and rings of up to seven TNCs." },
-					"fr": { "title": "6PACK", "slug": "6pack", "description": "TNC seuls et anneaux de sept TNC au plus." },
-					"es": { "title": "6PACK", "slug": "6pack", "description": "TNC sueltos y anillos de hasta siete TNC." },
-					"it": { "title": "6PACK", "slug": "6pack", "description": "TNC singoli e anelli fino a sette TNC." },
-					"pt": { "title": "6PACK", "slug": "6pack", "description": "TNC isolados e anéis de até sete TNC." },
-					"nl": { "title": "6PACK", "slug": "6pack", "description": "Losse TNC’s en ringen van maximaal zeven TNC’s." }
 				},
 				{
 					"id": "aatis",

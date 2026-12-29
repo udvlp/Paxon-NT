@@ -8,7 +8,7 @@ program or an IP link. Every kind of device has a page of its own with requireme
     PTT control is needed.
 
 *Existing TNC*
-:   [KISS](page:kiss), if the TNC supports it. Layer 2 then runs in Paxon.
+:   [6PACK](page:sixpack), if there is firmware for it, otherwise [KISS](page:kiss). Layer 2 then runs in Paxon.
 
 *No digipeater within radio range*
 :   [AXUDP](page:axudp) over the Internet or HAMNET. The operator of the digipeater has to enter the link there.
@@ -20,12 +20,12 @@ The kind of device is chosen under **Tools › Settings › Devices** with **Add
 | Hardware or remote end | Kind of device |
 |---|---|
 | Transceiver with USB sound card, or sound card interface | `Soundmodem`, see [Soundmodem](page:soundmodem) |
+| TNC with 6PACK, single or in a ring | `6PACK`, see [6PACK](page:sixpack) |
 | TNC2, TNC3, NinoTNC, Mobilinkd and other TNCs with KISS | `KISS`, see [KISS TNC](page:kiss) |
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, see [Kenwood](page:kiss#kenwood) |
 | Digipeater over the Internet or HAMNET | `AXUDP`, see [AXUDP](page:axudp) |
 | Users from any address, at your own digipeater | `AXUDP user access`, see [AXUDP user access](page:axudp-users) |
 | TNC2, TNC3 or PTC-II with WA8DED host mode | `Hostmode`, see [Host mode TNC](page:hostmode) |
-| TNC with 6PACK, single or in a ring | `6PACK`, see [6PACK](page:sixpack) |
 | USB modem AS296 or AS607 by AATiS | `AATiS`, see [AATiS modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 with Paxon-Modem | `PR430`, see [PR430 and UV-K5 V3](page:pr430) |
 | TNC7multi in its position for FlexNet | `TNC7multi`, see [TNC7multi](page:tnc7multi) |
@@ -36,8 +36,8 @@ The kind of device is chosen under **Tools › Settings › Devices** with **Add
 | TNC ring with TRKISS | `SRP`, see [SRP ring](page:srp) |
 | TNC4e on the network | `IPKISS`, see [IPKISS](page:ipkiss) |
 
-If a TNC supports both KISS and host mode, KISS is preferable: only then are all AX.25 parameters, AX.25 2.2 and the complete display
-in monitor and link inspector available.
+If a TNC supports several modes, 6PACK is preferable to KISS, and KISS to host mode. With 6PACK the TNC reports DCD and transmit state in
+real time. Only with 6PACK and KISS are all AX.25 parameters, AX.25 2.2 and the complete display in monitor and link inspector available.
 
 ## Several devices {#several}
 

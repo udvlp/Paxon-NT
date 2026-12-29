@@ -40,7 +40,7 @@ can be reached. The channels are in the list as soon as the device runs, are swi
 - Outwards PaxNet calls with the callsign of the user and the SSID turned round: `DL1ABC-1` becomes `DL1ABC-14`.
 - Connections over these channels end when the core restarts.
 - `PC/FlexNet` and PaxNet need different callsigns.
-- If the TNC supports KISS, set it up [that way](page:kiss) instead: these limits do not apply then.
+- If the TNC supports [6PACK](page:sixpack) or [KISS](page:kiss), set it up that way instead: these limits do not apply then.
 
 The function has not been tried with a TNC or `PC/FlexNet` yet.
 :::

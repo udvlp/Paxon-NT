@@ -60,7 +60,7 @@ en 1/10 s, par exemple `3/-` ; c’est aussi le coût de la destination.
 |---|---|
 | sur un autre ordinateur | AXUDP |
 | sur le même ordinateur | AXUDP par `127.0.0.1` avec deux ports UDP différents |
-| derrière un TNC | KISS ou 6PACK sur un port série |
+| derrière un TNC | 6PACK ou KISS sur un port série |
 
 Sur cette liaison, ne décochez pas **Ouvert aux utilisateurs** si la BBS établit elle-même des connexions à travers PaxNet, par exemple
 pour le store and forward. Pour le nœud, elle est un utilisateur.

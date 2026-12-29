@@ -42,7 +42,7 @@ estaciones del canal. Los canales aparecen en la lista en cuanto funciona el dis
 - Hacia fuera PaxNet llama con el indicativo del usuario y el SSID invertido: `DL1ABC-1` pasa a ser `DL1ABC-14`.
 - Las conexiones por estos canales terminan al reiniciar el core.
 - `PC/FlexNet` y PaxNet necesitan indicativos distintos.
-- Si el TNC admite KISS, configúralo mejor [así](page:kiss): entonces no rigen estos límites.
+- Si el TNC admite [6PACK](page:sixpack) o [KISS](page:kiss), configúralo mejor así: entonces no rigen estos límites.
 
 La función aún no se ha probado con un TNC ni con `PC/FlexNet`.
 :::

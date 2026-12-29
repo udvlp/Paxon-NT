@@ -1,5 +1,6 @@
 O SRP (Serial Ring Protocol de DL1GJI, designado SRPM no (X)NET) faz funcionar vários TNC, com um total de até 16 portas de rádio, em anel
-numa só porta série. O acesso ao canal está nos TNC, a camada 2 no Paxon. Para um TNC isolado, o [KISS](page:kiss) é a escolha mais simples.
+numa só porta série. O acesso ao canal está nos TNC, a camada 2 no Paxon. Para um TNC isolado, o
+[6PACK](page:sixpack) ou o [KISS](page:kiss) é a escolha mais simples.
 
 ## Aparelhos adequados {#hardware}
 
