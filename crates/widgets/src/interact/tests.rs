@@ -287,6 +287,51 @@ fn the_wheel_on_a_combo_box_adds_up_single_lines() {
 }
 
 #[test]
+fn the_wheel_scrolls_an_open_list_and_not_what_lies_beneath_it() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let below = ComboBox {
+        items: vec!["A".into(), "B".into(), "C".into()],
+        selected: Some(1),
+        style: ComboStyle::DropDownList,
+        ..ComboBox::default()
+    };
+    form.child("C2", Kind::ComboBox(Box::new(below)), Rect::new(150, 90, 100, 21), |_| {});
+    let r = rect_of(&form, "C");
+    ia.mouse_down(&mut form, &fonts, r.x + 10, r.y + 10, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, r.x + 10, r.y + 10, MouseButton::Left, NONE);
+    let list = |form: &Control| match &form.find("C").unwrap().kind {
+        Kind::ComboBox(cb) => (cb.dropped, cb.list.drop_top),
+        _ => unreachable!("a combo box"),
+    };
+    assert_eq!(list(&form), (true, 0));
+    // over the list, where the other combo box lies beneath it, and beside the list
+    for name in ["C2", "L"] {
+        let (at, before) = (rect_of(&form, name), list(&form).1);
+        let events = ia.wheel(&mut form, &fonts, at.x + 10, at.y + 10, -1);
+        assert_eq!(events, Some(Vec::new()), "{name}");
+        assert_eq!(list(&form), (true, before + 1), "{name}");
+    }
+    assert_eq!(form.find("C2").unwrap().selected(), Some(1));
+    assert_eq!(form.find("C").unwrap().selected(), Some(3));
+    assert_eq!(top(&form), 0);
+}
+
+#[test]
+fn the_wheel_does_nothing_while_a_menu_is_open() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let e = rect_of(&form, "E");
+    ia.mouse_down(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    ia.mouse_up(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    assert!(ia.menus.is_active());
+    let l = rect_of(&form, "L");
+    assert_eq!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3), None);
+    assert_eq!(top(&form), 0);
+    ia.close_menus(&mut form);
+    assert!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3).is_some());
+    assert_eq!(top(&form), 3);
+}
+
+#[test]
 fn a_form_is_drawn_dark_unless_it_keeps_the_light_colours() {
     let Some((mut form, fonts, _)) = setup() else { return };
     let light = form.render_as(&fonts, false);

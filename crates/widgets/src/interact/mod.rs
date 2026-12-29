@@ -509,7 +509,8 @@ impl Interaction {
 
     /// Mouse wheel; `lines` > 0 scrolls up. Returns None with nothing to repaint, else the
     /// events. The wheel goes to the innermost control with a model under the mouse (as on
-    /// Windows 10 and later).
+    /// Windows 10 and later); an open list of a combo box gets it wherever the mouse is, an open
+    /// menu keeps it from the controls beneath.
     pub fn wheel(
         &mut self,
         root: &mut Control,
@@ -519,6 +520,12 @@ impl Interaction {
         lines: i32,
     ) -> Option<Vec<Event>> {
         let hint = self.hint.input().then(Vec::new);
+        if self.menus.is_active() {
+            return hint;
+        }
+        if let Some(c) = dropped_combo(root).and_then(|p| node_mut(root, &p)) {
+            return control_wheel(c, fonts, lines).or(hint);
+        }
         let Some(mut path) = hit_test(root, x, y) else { return hint };
         loop {
             if let Some(c) = node_mut(root, &path).filter(|c| has_model(&c.kind)) {
