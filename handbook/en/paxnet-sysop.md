@@ -58,6 +58,10 @@ After the login, `H` lists these commands too.
 Characters for `MODE`: `+` PaxNet on for the port, `-` off, `a` find FlexNet neighbours, `m` DAMA master, `n` `NODES`, `k` nodes only, `p`
 only for PaxNet.
 
+::: since 4.0.4066
+On channels with the property [access only](page:paxnet-ports#access) only `+` and `-` apply.
+:::
+
 After `P T` the port restarts after 20 seconds; its connections end.
 
 ::: since 4.0.4060

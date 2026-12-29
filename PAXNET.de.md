@@ -236,7 +236,7 @@ Jeder Schlüssel darf fehlen; dann gilt seine Vorgabe. Zeiten eines TNC zählen 
 |---|---|
 | `type` | was es ist: eine der Überschriften unten |
 | `disabled` | `true` schaltet das Gerät ab; Vorgabe `false` |
-| `lent` | `true` verleiht den Funkport an ein Paxon auf einem anderen Rechner (`paxon` weiter unten): er gehört dann diesem allein; braucht `lend_ports = true` ([Experimente](#experimente)); nicht für `hostmode-serial`, `flexnet`, `node` und `paxon`; Vorgabe `false` |
+| `lent` | `true` verleiht den Funkport an ein Paxon auf einem anderen Rechner (`paxon` weiter unten): er gehört dann diesem allein; braucht `lend_ports = true` ([Experimente](#experimente)); nicht für `hostmode_serial`, `flexnet`, `node` und `paxon`; Vorgabe `false` |
 
 ### `node`
 

@@ -230,7 +230,7 @@ Every key may be left out; its default then applies. Times of a TNC are in steps
 |---|---|
 | `type` | what it is: one of the headings below |
 | `disabled` | `true` switches the device off; default `false` |
-| `lent` | `true` lends the radio port to a Paxon on another computer (`paxon` below): it then belongs to that one alone; needs `lend_ports = true` ([Experiments](#experiments)); not for `hostmode-serial`, `flexnet`, `node` and `paxon`; default `false` |
+| `lent` | `true` lends the radio port to a Paxon on another computer (`paxon` below): it then belongs to that one alone; needs `lend_ports = true` ([Experiments](#experiments)); not for `hostmode_serial`, `flexnet`, `node` and `paxon`; default `false` |
 
 ### `node`
 

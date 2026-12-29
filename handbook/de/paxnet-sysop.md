@@ -58,6 +58,10 @@ ohne Bestätigung.
 Zeichen für `MODE`: `+` PaxNet auf dem Port ein, `-` aus, `a` FlexNet-Nachbarn selbst finden, `m` DAMA-Master, `n` `NODES`, `k` nur Knoten,
 `p` nur für PaxNet.
 
+::: since 4.0.4066
+Auf Kanälen mit der Eigenschaft [nur Zugang](page:paxnet-ports#access) gelten nur `+` und `-`.
+:::
+
 Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei.
 
 ::: since 4.0.4060
