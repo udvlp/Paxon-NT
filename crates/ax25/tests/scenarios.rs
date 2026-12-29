@@ -1167,7 +1167,6 @@ fn timers_and_next_timeout() {
     assert_eq!(e.link_info(h).unwrap().tries, 1);
     assert_eq!(e.connect(CALL_A, CALL_B), Err(ax25::ConnectError::Exists));
     assert_eq!(e.connect(CALL_A, "DG1FAZ-1"), Err(ax25::ConnectError::BadCall));
-    assert!(e.link_exists(CALL_A, CALL_B));
 }
 
 #[test]

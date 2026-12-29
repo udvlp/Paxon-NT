@@ -192,14 +192,6 @@ impl Engine {
         Ok(h)
     }
 
-    /// Whether a link between the two calls exists.
-    pub fn link_exists(&self, my_call: &str, call: &str) -> bool {
-        match (Callsign::parse(my_call), Callsign::parse(call)) {
-            (Some(my), Some(peer)) => self.find_link(&my, &peer, None).is_some(),
-            _ => false,
-        }
-    }
-
     /// D: the first call ends the link after the data, the second (or `now`) at once.
     pub fn disconnect(&mut self, handle: u32, now: bool) {
         let Some(i) = self.link_index(handle) else { return };

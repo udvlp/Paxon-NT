@@ -2,8 +2,8 @@
 //! and no UI: the caller feeds frames and time and sends what it returns.
 //!
 //! The behaviour follows TheFirmware 2.7b: the same state tables, round trip measurement, poll
-//! with an I frame, frame collector after a single lost frame, own busy and digipeater. Modulo
-//! 8 only. See [`Engine`] for the deviations from TheFirmware.
+//! with an I frame, frame collector (for any number of gaps), own busy and digipeater. Modulo 8,
+//! and modulo 128 of AX.25 2.2. See [`Engine`] for the deviations from TheFirmware.
 
 mod engine;
 mod frame;
