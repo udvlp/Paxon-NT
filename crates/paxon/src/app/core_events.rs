@@ -219,6 +219,9 @@ impl App {
                     if let Some(root) = cx.get(main) {
                         Self::update_button(root, &info, name.as_deref(), self.images.shown);
                     }
+                    if matches!(info.status, ConnStatus::Disconnected | ConnStatus::Connecting) {
+                        self.files.link_ended(no);
+                    }
                     if info.status == ConnStatus::Disconnected
                         && let Some(c) = self.model.channels.get_mut(no)
                     {
@@ -388,6 +391,7 @@ impl App {
                 }
                 CoreEvent::Disconnected { channel, reason } => {
                     let channel = channel.get();
+                    self.files.link_ended(channel);
                     self.model.mark_received(channel);
                     let event = if reason == DisconnectReason::Normal {
                         SoundEvent::Disconnected

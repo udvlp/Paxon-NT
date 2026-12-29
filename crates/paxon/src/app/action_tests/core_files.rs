@@ -370,10 +370,24 @@ fn a_folder_of_the_settings_is_chosen_on_the_core() {
 /// the file is not sent to that one, and the window says so.
 #[test]
 fn a_file_uploaded_is_not_sent_to_another_station() {
+    a_file_uploaded_is_not_sent(|r| r.connect(1, "DL1XYZ"));
+}
+
+/// Nor to the same station once it has connected anew.
+#[test]
+fn a_file_uploaded_is_not_sent_over_another_connection() {
+    a_file_uploaded_is_not_sent(|r| {
+        let channel = paxcore::ChannelNo::new(1).unwrap();
+        r.core(CoreEvent::Disconnected { channel, reason: paxcore::DisconnectReason::Normal });
+        r.connect(1, "DB0XYZ");
+    });
+}
+
+fn a_file_uploaded_is_not_sent(meanwhile: impl FnOnce(&mut Rig)) {
     let fonts = crate::resources::fonts();
     let mut r = Rig::new(&fonts);
     remote(&mut r);
-    let dir = temp_dir("upload-other");
+    let dir = temp_dir(&format!("upload-other-{:?}", std::thread::current().id()));
     let a = dir.join("bild.jpg");
     std::fs::write(&a, b"bild").unwrap();
     r.calls.borrow_mut().files = vec![a];
@@ -391,7 +405,7 @@ fn a_file_uploaded_is_not_sent_to_another_station() {
     while let Some(m) = r.h.find(msg_box::FORM) {
         r.close(m, DialogResult::Ok);
     }
-    r.connect(1, "DL1XYZ");
+    meanwhile(&mut r);
     let path = "/home/pi/bild.jpg".into();
     r.core(CoreEvent::Uploaded { request: request.unwrap(), path, error: String::new() });
     let sent = r.core.take_sent();
