@@ -257,6 +257,10 @@ pub trait AudioBackend: Send {
     fn available(&self) -> bool {
         true
     }
+
+    /// Lets go of the output device; the next sound opens the one there is then, also after
+    /// one could not be opened.
+    fn release(&mut self) {}
 }
 
 /// Plays nothing.
@@ -403,6 +407,10 @@ mod rodio_backend {
             !self.failed
         }
 
+        fn release(&mut self) {
+            *self = RodioBackend::default();
+        }
+
         fn play_samples_until(&mut self, samples: &[f32], rate: u32, stop: &StopFlag) {
             let Some(sink) = self.mixer() else { return };
             let (Some(ch), Some(rate)) = (NonZero::new(1), NonZero::new(rate)) else {
@@ -447,6 +455,10 @@ pub const SHUTDOWN_WAIT: Duration = Duration::from_secs(8);
 /// How long a stopped sound may take to end before the player thread is left behind.
 const STOP_GRACE: Duration = Duration::from_millis(500);
 
+/// How long an output that could not be opened is left alone before it is tried again: a
+/// device may be there by then (a headset plugged in).
+const REST: Duration = Duration::from_secs(30);
+
 /// Sounds that may wait behind the one playing; further ones are dropped. Events can come much
 /// faster than sounds play (a remote station can cause one per received line).
 pub const MAX_QUEUE: usize = 8;
@@ -467,8 +479,10 @@ struct Shared {
     state: Mutex<State>,
     changed: Condvar,
     stop: StopFlag,
-    /// [`AudioBackend::available`], as of the start and after each sound.
+    /// [`AudioBackend::available`], as of the start and after each sound and rest.
     available: AtomicBool,
+    /// [`REST`]
+    rest: Duration,
 }
 
 impl Shared {
@@ -506,6 +520,10 @@ impl Sounds {
     }
 
     pub fn with_backend(backend: Box<dyn AudioBackend>) -> Self {
+        Self::start(backend, REST)
+    }
+
+    fn start(backend: Box<dyn AudioBackend>, rest: Duration) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 queue: VecDeque::new(),
@@ -517,6 +535,7 @@ impl Sounds {
             changed: Condvar::new(),
             stop: StopFlag::default(),
             available: AtomicBool::new(backend.available()),
+            rest,
         });
         let s = shared.clone();
         let thread = std::thread::Builder::new()
@@ -629,6 +648,8 @@ enum Job {
 }
 
 fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
+    // the output is to be tried again after the rest
+    let mut rests = false;
     loop {
         let job = {
             let mut s = shared.lock();
@@ -645,7 +666,20 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
                     shared.changed.notify_all();
                     return;
                 }
-                s = shared.changed.wait(s).unwrap_or_else(|e| e.into_inner());
+                if !rests {
+                    s = shared.changed.wait(s).unwrap_or_else(|e| e.into_inner());
+                    continue;
+                }
+                let (now, waited) =
+                    shared.changed.wait_timeout(s, shared.rest).unwrap_or_else(|e| e.into_inner());
+                s = now;
+                if waited.timed_out() {
+                    drop(s);
+                    rests = false;
+                    backend.release();
+                    shared.available.store(backend.available(), Ordering::SeqCst);
+                    s = shared.lock();
+                }
             };
             s.playing = match &job {
                 Job::Queued(e) if e.event.info().low_priority => Playing::LowPriority,
@@ -657,7 +691,13 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
         };
         let stop = &shared.stop;
         match job {
-            Job::Now(path) => backend.play_wav_until(&path, stop),
+            Job::Now(path) => {
+                // (the user wants to hear it: tried again at once)
+                if !backend.available() {
+                    backend.release();
+                }
+                backend.play_wav_until(&path, stop)
+            }
             Job::Queued(e) => match e.setting.signal {
                 Signal::Wave
                     if !e.setting.wav_file.as_os_str().is_empty()
@@ -674,6 +714,7 @@ fn play_thread(shared: &Shared, mut backend: Box<dyn AudioBackend>) {
             },
         }
         shared.available.store(backend.available(), Ordering::SeqCst);
+        rests = !backend.available();
         shared.lock().playing = Playing::None;
     }
 }
@@ -1093,6 +1134,70 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(!sounds.play(SoundEvent::ConnectedIn, tone()));
+    }
+
+    /// Backend whose device may be missing; once it was, it stays without output until
+    /// released. Tells what it plays.
+    struct Pluggable {
+        plugged: Arc<AtomicBool>,
+        failed: bool,
+        log: Sender<&'static str>,
+    }
+
+    impl Pluggable {
+        fn sounds(rest: Duration) -> (Sounds, Arc<AtomicBool>, Receiver<&'static str>) {
+            let plugged = Arc::new(AtomicBool::new(false));
+            let (log, played) = channel();
+            let backend = Pluggable { plugged: plugged.clone(), failed: false, log };
+            (Sounds::start(Box::new(backend), rest), plugged, played)
+        }
+
+        fn output(&mut self, what: &'static str) {
+            self.failed |= !self.plugged.load(Ordering::SeqCst);
+            let _ = self.log.send(if self.failed { "nothing" } else { what });
+        }
+    }
+
+    impl AudioBackend for Pluggable {
+        fn play_wav(&mut self, _path: &Path) {
+            self.output("wav");
+        }
+        fn play_samples(&mut self, _samples: &[f32], _rate: u32) {
+            self.output("samples");
+        }
+        fn available(&self) -> bool {
+            !self.failed
+        }
+        fn release(&mut self) {
+            self.failed = false;
+        }
+    }
+
+    const SOON: Duration = Duration::from_secs(10);
+
+    /// A device plugged in after a sound found none is used: after a rest, for the test play
+    /// of the settings at once.
+    #[test]
+    fn an_output_that_was_missing_is_tried_again() {
+        let (sounds, plugged, played) = Pluggable::sounds(Duration::from_millis(20));
+        assert!(sounds.play(SoundEvent::ConnectedIn, tone()));
+        assert_eq!(played.recv_timeout(SOON), Ok("nothing"));
+        plugged.store(true, Ordering::SeqCst);
+        let t = Instant::now();
+        loop {
+            sounds.play(SoundEvent::ConnectedIn, tone());
+            if played.recv_timeout(Duration::from_millis(100)) == Ok("samples") {
+                break;
+            }
+            assert!(t.elapsed() < SOON, "no sound");
+        }
+
+        let (sounds, plugged, played) = Pluggable::sounds(Duration::from_secs(3600));
+        sounds.play_now(Path::new("test.wav"));
+        assert_eq!(played.recv_timeout(SOON), Ok("nothing"));
+        plugged.store(true, Ordering::SeqCst);
+        sounds.play_now(Path::new("test.wav"));
+        assert_eq!(played.recv_timeout(SOON), Ok("wav"));
     }
 
     /// TR-13 (c): waiting for the end of a sound has a deadline.
