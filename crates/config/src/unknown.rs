@@ -155,6 +155,7 @@ mod tests {
                 lent: true,
                 saved_connections: vec![],
             },
+            crate::Device::new(crate::DeviceKind::Addon(Default::default())),
         ];
         assert_eq!(unknown_keys(&c.to_toml().unwrap()).unwrap(), Vec::<String>::new());
     }

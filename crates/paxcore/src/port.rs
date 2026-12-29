@@ -144,7 +144,8 @@ pub trait Port: Send {
     /// it.
     fn calibrate(&mut self, _minutes: u32) {}
 
-    /// Sends a test signal for `seconds` (the soundmodem); 0 ends it. Others ignore it.
+    /// Sends a test signal for `seconds` (the soundmodem; an extension as a link port gets
+    /// [`devices::link::LinkCommand::TestSignal`]); 0 ends it. Others ignore it.
     fn test_signal(&mut self, _signal: TestSignal, _seconds: u32) {}
 
     /// A DAMA master controls the channel: frames go out as soon as the channel is free

@@ -545,7 +545,7 @@ mod tests {
         c.devices
             .iter()
             .enumerate()
-            .filter_map(|(i, d)| link_spec(&d.kind).map(|s| (i as u32, s)))
+            .filter_map(|(i, d)| link_spec(&d.kind, None).map(|s| (i as u32, s)))
             .collect()
     }
 

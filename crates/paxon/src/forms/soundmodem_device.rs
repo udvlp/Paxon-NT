@@ -102,15 +102,18 @@ pub const CLIPPED_COLOR: Rgb = Rgb::new(208, 48, 48);
 pub const LEVEL_MIN: i64 = -60;
 
 /// How the modem receives while the device runs: filled by the program
-/// (`device_page::show_signal`).
-fn signal_page(lang: Language) -> B {
+/// (`device_page::show_signal`). `hint`: what is said below.
+pub(super) fn signal_page(lang: Language, hint: i18n::Id, rows: Rows) -> B {
     let tr = |id: i18n::Id| id.text_in(lang).to_string();
     let name =
         |name: &str, text: i18n::Id, y: i32| label(name, tr(text)).transparent().at(12, y, 150, 13);
     let value = |name: &str, y: i32| {
         label(name, String::new()).no_accel().transparent().at(168, y, 199, 13)
     };
-    tab_page(id::SIGNAL_PAGE, tr(t::SIGNAL_PAGE)).children([
+    let all = rows == Rows::All;
+    // (without the rows between them the ones below go up)
+    let (damaged, last, below) = if all { (144, 180, 300) } else { (120, 156, 192) };
+    let page = tab_page(id::SIGNAL_PAGE, tr(t::SIGNAL_PAGE)).children([
         name(id::SIGNAL_LEVEL_LABEL, t::SIGNAL_LEVEL_LABEL, 12),
         ctl(
             id::SIGNAL_LEVEL,
@@ -132,18 +135,31 @@ fn signal_page(lang: Language) -> B {
         value(id::SIGNAL_CHANNEL, 60),
         name(id::SIGNAL_FRAMES_LABEL, t::SIGNAL_FRAMES_LABEL, 96),
         value(id::SIGNAL_FRAMES, 96),
+        name(id::SIGNAL_DAMAGED_LABEL, t::SIGNAL_DAMAGED_LABEL, damaged),
+        value(id::SIGNAL_DAMAGED, damaged),
+        name(id::SIGNAL_LAST_LABEL, t::SIGNAL_LAST_LABEL, last),
+        value(id::SIGNAL_LAST, last),
+        label(id::SIGNAL_HINT, tr(hint)).transparent().wrap().at(12, below, 355, 84),
+    ]);
+    if !all {
+        return page;
+    }
+    page.children([
         name(id::SIGNAL_CORRECTED_LABEL, t::SIGNAL_CORRECTED_LABEL, 120),
         value(id::SIGNAL_CORRECTED, 120),
-        name(id::SIGNAL_DAMAGED_LABEL, t::SIGNAL_DAMAGED_LABEL, 144),
-        value(id::SIGNAL_DAMAGED, 144),
-        name(id::SIGNAL_LAST_LABEL, t::SIGNAL_LAST_LABEL, 180),
-        value(id::SIGNAL_LAST, 180),
         value(id::SIGNAL_LAST_CORRECTED, 204),
         name(id::SIGNAL_TEST_LABEL, t::SIGNAL_TEST_LABEL, 240),
         value(id::SIGNAL_TEST, 240),
         value(id::SIGNAL_TEST_LAST, 264),
-        label(id::SIGNAL_HINT, tr(t::SIGNAL_HINT)).transparent().wrap().at(12, 300, 355, 84),
     ])
+}
+
+/// What the page Reception shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Rows {
+    All,
+    /// Not what was corrected, and no bit errors: the modem does not tell them.
+    Few,
 }
 
 /// The form with the texts of `lang`, laid out.
@@ -234,7 +250,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 ])
                 .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 386), 355, 18)),
             super::shared::ax25_page(lang, &AX25_TEXTS),
-            signal_page(lang),
+            signal_page(lang, t::SIGNAL_HINT, Rows::All),
         ]),
         ok(id::OK, tr(t::OK)).at(234, 395 + AX25_EXTRA_HEIGHT, 79, 23).tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))

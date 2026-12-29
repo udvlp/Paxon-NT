@@ -939,6 +939,18 @@ mod tests {
     }
 
     #[test]
+    fn an_extension_is_a_device() {
+        let text = "[[devices]]\ntype = \"extension\"\nextension = \"example\"\n\
+                    input = \"USB\"\nvalues = { speed = \"fast\" }\n";
+        let c = Config::from_toml(text).unwrap();
+        let DeviceKind::Addon(v) = &c.devices[0].kind else { panic!("{:?}", c.devices) };
+        assert!(v.extension == "example" && v.input == "USB" && v.output.is_empty());
+        assert_eq!(v.values["speed"], "fast");
+        assert_eq!(Config::from_toml(&c.settings_toml().unwrap()).unwrap(), c);
+        assert_eq!(crate::unknown_keys(text).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
     fn a_damaged_state_file_costs_the_state_only() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(FILE_NAME);
@@ -1194,6 +1206,7 @@ mod tests {
             DeviceKind::Direwolf(Default::default()),
             DeviceKind::Agwpe(Default::default()),
             DeviceKind::Soundmodem(Default::default()),
+            DeviceKind::Addon(Default::default()),
             DeviceKind::Axudp(Default::default()),
             DeviceKind::AxudpUsers(Default::default()),
             DeviceKind::Paxon(Default::default()),

@@ -124,6 +124,7 @@ fn tnc(kind: &DeviceKind) -> Tnc {
         | DeviceKind::Flexnet(_)
         | DeviceKind::Aatis(_)
         | DeviceKind::Soundmodem(_)
+        | DeviceKind::Addon(_)
         | DeviceKind::Paxon(_)
         | DeviceKind::Node(_) => Tnc::None,
     }
@@ -183,7 +184,7 @@ impl Core {
             Tnc::Mute if heard(u64::MAX) > 0 => points.push(good(PortFinding::TncAnswers)),
             Tnc::Mute => points.push(unknown(PortFinding::TncUnknown)),
         }
-        let sound = matches!(kind, DeviceKind::Soundmodem(_));
+        let sound = matches!(kind, DeviceKind::Soundmodem(_) | DeviceKind::Addon(_));
         points.extend(self.check_sound(no, sound, ready, now));
         if self.is_lent(no) {
             // (what comes and goes is the borrower's)

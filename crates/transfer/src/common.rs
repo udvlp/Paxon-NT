@@ -61,6 +61,9 @@ pub struct Context {
     /// The remote station runs Paxon: it knows what only Paxon does (text amid an AutoBIN
     /// transfer, marked with `SP\-`).
     pub remote_paxon: bool,
+    /// The link does not keep the bounds of the packets: what is sent in one may arrive in
+    /// pieces, or together with others.
+    pub stream: bool,
     /// Folder for incomplete files (`Incomplete Files\`).
     pub incomplete_dir: PathBuf,
     /// Folder for received files (`Folders.Reception`).

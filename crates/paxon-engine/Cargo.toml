@@ -11,6 +11,7 @@ publish.workspace = true
 # No widgets, no winit: the core runs headless (a server without X or Wayland).
 [dependencies]
 paxon-base.workspace = true
+paxon-addon.workspace = true
 paxtypes.workspace = true
 locale.workspace = true
 pxtext.workspace = true

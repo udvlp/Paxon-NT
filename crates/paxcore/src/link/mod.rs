@@ -15,7 +15,7 @@ mod device;
 mod frame;
 mod node;
 
-pub(crate) use device::DeviceLayer;
+pub(crate) use device::{DeviceLayer, connect_error};
 pub(crate) use frame::FrameLayer;
 pub(crate) use node::{KeptLinks, NodeLayer};
 
@@ -203,6 +203,11 @@ pub(crate) trait LinkLayer {
 
     /// The link runs on the Pactor port of a PTC.
     fn is_pactor(&self, _link: LinkHandle) -> bool {
+        false
+    }
+
+    /// Its links carry a stream of bytes ([`crate::LinkParams::stream`]).
+    fn is_stream(&self) -> bool {
         false
     }
 

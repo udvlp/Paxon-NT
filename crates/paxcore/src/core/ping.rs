@@ -4,15 +4,18 @@
 //!
 //! The time counts from when the frame is handed over until its answer is here: with the wait for
 //! the channel and both transmissions. A station before AX.25 2.2 may not answer at all.
+//!
+//! An extension may have pings of its own, which the device sends and waits for.
 
 use std::time::{Duration, Instant};
 
 use ax25::{Callsign, FrameKind};
+use devices::hostmode::{self as hm, LinkCommand};
 
 use super::Core;
 use crate::api::{ConnectError, Event, RequestId};
 use crate::ids::PortId;
-use crate::link::Monitored;
+use crate::link::{Monitored, connect_error};
 
 /// So long an answer may take once the frame has gone out, and so much longer for each
 /// digipeater.
@@ -20,13 +23,22 @@ const ANSWER: Duration = Duration::from_secs(10);
 /// So long a frame may wait for the channel.
 const CHANNEL: Duration = Duration::from_secs(60);
 
-/// A TEST frame that waits for its answer.
+/// What the answer is known by.
+enum Answer {
+    Frame {
+        my: Callsign,
+        to: Callsign,
+        info: Vec<u8>,
+    },
+    /// The device tells of it, with this number.
+    Device(u32),
+}
+
+/// A ping that waits for its answer.
 struct Ping {
     request: RequestId,
     port: PortId,
-    my: Callsign,
-    to: Callsign,
-    info: Vec<u8>,
+    answer: Answer,
     sent: Instant,
     /// None: the frame has gone out.
     mark: Option<ax25::Mark>,
@@ -79,6 +91,21 @@ impl Core {
             format!("Paxon {:02}{:02}{:02}-{number}", time.hour(), time.minute(), time.second());
         let info = info.into_bytes();
         let sent = self.now.at;
+        let wait = ANSWER * (1 + via.len() as u32);
+        if let Some(d) = self.ports[pi].device().filter(|d| d.pings()) {
+            let deadline = sent + CHANNEL;
+            let command =
+                LinkCommand::Ping { request: number, my_call, path: path.into(), deadline };
+            if !d.command(command) {
+                return Err(ConnectError::DeviceError);
+            }
+            self.pings.number = number;
+            // (the device says so itself before)
+            let until = deadline + wait * 2;
+            let answer = Answer::Device(number);
+            self.pings.waiting.push(Ping { request, port, answer, sent, mark: None, wait, until });
+            return Ok(());
+        }
         // (layer 2 is in the device: no frames of one's own)
         let frame = self.ports[pi].frame().ok_or(ConnectError::NoDevice)?;
         let mark = frame.engine.send_test(&my_call, path, &info).ok_or(ConnectError::Unknown)?;
@@ -86,12 +113,10 @@ impl Core {
         self.pings.waiting.push(Ping {
             request,
             port,
-            my,
-            to,
-            info,
+            answer: Answer::Frame { my, to, info },
             sent,
             mark: Some(mark),
-            wait: ANSWER * (1 + via.len() as u32),
+            wait,
             until: sent + CHANNEL,
         });
         Ok(())
@@ -109,13 +134,33 @@ impl Core {
             return;
         }
         let answers = |p: &Ping| {
-            (p.port, p.to, p.my) == (port, f.src, f.dest) && (f.info.is_empty() || f.info == p.info)
+            let Answer::Frame { my, to, info } = &p.answer else { return false };
+            (p.port, *to, *my) == (port, f.src, f.dest) && (f.info.is_empty() || f.info == *info)
         };
-        let Some(i) = self.pings.waiting.iter().position(answers) else { return };
+        if let Some(i) = self.pings.waiting.iter().position(answers) {
+            self.ping_over(i, Ok(true));
+        }
+    }
+
+    /// The device of `port` tells the result of its ping.
+    pub(super) fn ping_told(
+        &mut self,
+        port: PortId,
+        number: u32,
+        result: Result<bool, hm::ConnectError>,
+    ) {
+        let is = |p: &Ping| p.port == port && matches!(p.answer, Answer::Device(n) if n == number);
+        if let Some(i) = self.pings.waiting.iter().position(is) {
+            self.ping_over(i, result.map_err(connect_error));
+        }
+    }
+
+    /// The ping `i` has its result: whether the answer is here.
+    fn ping_over(&mut self, i: usize, result: Result<bool, ConnectError>) {
         let p = self.pings.waiting.remove(i);
         let ms = self.now.at.saturating_duration_since(p.sent).as_millis();
-        let ms = Some(u32::try_from(ms).unwrap_or(u32::MAX));
-        self.events.push(Event::PingResult { request: p.request, ms, error: None });
+        let ms = (result == Ok(true)).then(|| u32::try_from(ms).unwrap_or(u32::MAX));
+        self.events.push(Event::PingResult { request: p.request, ms, error: result.err() });
     }
 
     /// Gives up what has got no answer in time.
@@ -123,12 +168,14 @@ impl Core {
         let Core { pings, ports, events, now, .. } = self;
         pings.waiting.retain_mut(|p| {
             let port = ports.iter_mut().find(|e| e.no == p.port && e.running);
-            let Some(frame) = port.and_then(|e| e.frame()) else {
+            let Some(port) = port else {
                 let error = Some(ConnectError::DeviceError);
                 events.push(Event::PingResult { request: p.request, ms: None, error });
                 return false;
             };
-            if p.mark.is_some_and(|m| frame.is_out(m)) {
+            if let (Some(mark), Some(frame)) = (p.mark, port.frame())
+                && frame.is_out(mark)
+            {
                 (p.mark, p.until) = (None, now.at + p.wait);
             }
             let waits = now.at < p.until;

@@ -82,7 +82,8 @@ Paxon recuerda el orden.
 **Herramientas › Configuración › Avanzado › Experimentos** activa funciones que aún están a prueba. Pueden cambiar o desaparecer. Un
 experimento vale para el core y, por tanto, para todas sus ventanas.
 
-El diálogo indica qué hace cada experimento. Al desactivar uno, **Aplicar** quita también lo que se configuró con él.
+El diálogo indica qué hace cada experimento. Una casilla en gris significa que el core conectado no contiene el experimento; el texto de
+debajo indica en qué ordenador funciona. Al desactivar un experimento, **Aplicar** quita también lo que se configuró con él.
 
 ## Carpetas y archivos {#files}
 

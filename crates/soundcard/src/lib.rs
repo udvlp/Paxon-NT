@@ -9,6 +9,7 @@
 //! waits. Without the feature `audio` (Linux without the ALSA development package) there are no
 //! devices and [`open`] says so ([`SoundError::NotBuilt`]).
 
+pub mod resample;
 #[cfg_attr(not(feature = "audio"), allow(dead_code))]
 mod share;
 

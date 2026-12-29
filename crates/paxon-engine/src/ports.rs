@@ -6,7 +6,7 @@
 //! cannot be opened shows its error at once) and then hands what the device reports to the
 //! core's `PortSink`, in the device's own thread.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,8 +17,11 @@ use devices::{
     StreamFault,
 };
 use paxcore::{
-    BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, Port, PortError, PortInfo, PortSink,
+    BuiltDevice, DeviceFactory, DeviceKind, DeviceStatus, ExtensionInfo, Port, PortError, PortInfo,
+    PortSink,
 };
+
+use paxon_addon::description::{self, Fault, Found};
 
 use crate::specs::{self, DeviceSpec};
 
@@ -44,6 +47,11 @@ impl Devices {
     pub fn new(settings: Option<PathBuf>, borrow: Option<Borrow>) -> Devices {
         Devices { settings, borrow }
     }
+
+    /// The folder of the extensions.
+    fn extensions(&self) -> Option<PathBuf> {
+        self.settings.as_deref().map(paxon_base::paths::extensions_path)
+    }
 }
 
 impl DeviceFactory for Devices {
@@ -61,7 +69,7 @@ impl DeviceFactory for Devices {
             };
             Some(BuiltDevice::Frame { transport, params })
         } else {
-            let spec = specs::link_spec(device)?;
+            let spec = specs::link_spec(device, self.extensions().as_deref())?;
             Some(BuiltDevice::Link { params: spec.params(), open: spec.opener() })
         }
     }
@@ -89,12 +97,22 @@ impl DeviceFactory for Devices {
             civ_ptt: true,
             sound_channels: true,
             cm108: devices::ptt::list_cm108(),
+            extensions: self.extensions().map(|f| list_extensions(&f)).unwrap_or_default(),
         }
     }
 
     fn serial_ports(&self) -> Vec<String> {
         devices::tnc::list_serial_ports()
     }
+}
+
+/// The extensions in `folder`.
+fn list_extensions(folder: &Path) -> Vec<ExtensionInfo> {
+    let info = |(id, found): (String, Result<Found, Fault>)| match found {
+        Ok(f) => ExtensionInfo { id, description: Some(f.description), fault: String::new() },
+        Err(e) => ExtensionInfo { id, description: None, fault: specs::fault_text(&e) },
+    };
+    description::all(folder).into_iter().map(info).collect()
 }
 
 /// A device of the `devices` crate as a port of the core.

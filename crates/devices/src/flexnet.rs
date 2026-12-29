@@ -499,6 +499,7 @@ impl<K: Kernel> FlexHost<K> {
                 frack: Some(u32::from(self.kernel.stat(stat::FRACK, qso))),
                 // state 4: the disconnect is in progress
                 disconnecting: st & STATE_MASK == 4,
+                window: None,
             };
             if self.links[i].status != Some(status) {
                 self.links[i].status = Some(status);
@@ -681,6 +682,9 @@ impl<K: Kernel> FlexHost<K> {
             LinkCommand::InitCommands(_)
             | LinkCommand::DeinitCommands(_)
             | LinkCommand::PactorBreakIn { .. }
+            | LinkCommand::TestSignal(_)
+            | LinkCommand::View { .. }
+            | LinkCommand::Ping { .. }
             | LinkCommand::PactorChangeOver { .. } => {}
         }
     }

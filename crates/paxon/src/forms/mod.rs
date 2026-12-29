@@ -5,6 +5,7 @@ use i18n::Language;
 use widgets::{Control, Fonts};
 
 pub mod add_device;
+pub mod addon_device;
 pub mod agwpe_device;
 pub mod allow_client;
 pub mod axip_device;
@@ -38,6 +39,7 @@ pub mod languages;
 pub mod link_inspector;
 pub mod main;
 pub mod message_box;
+pub mod modem_view;
 pub mod monitor;
 pub mod node_device;
 pub mod node_view;
@@ -114,6 +116,7 @@ pub const ALL: &[(&str, Build)] = &[
     (node_device::id::FORM, node_device::build),
     (node_view::id::FORM, node_view::build),
     (radio_view::id::FORM, radio_view::build),
+    (modem_view::id::FORM, modem_view::build),
     (ping::id::FORM, ping::build),
     (port_check::id::FORM, port_check::build),
     (radio_memory::id::FORM, radio_memory::build),
@@ -162,6 +165,7 @@ pub const ALL: &[(&str, Build)] = &[
     (settings::id::FORM, settings::build),
     (sound_settings::id::FORM, sound_settings::build),
     (soundmodem_device::id::FORM, soundmodem_device::build),
+    (addon_device::id::FORM, addon_device::build),
     (sounds::id::FORM, sounds::build),
     (splash::id::FORM, splash::build),
     (stations::id::FORM, stations::build),

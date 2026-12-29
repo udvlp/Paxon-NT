@@ -134,9 +134,10 @@ fn command_kind(c: &Command) -> usize {
         Command::RadioState { .. } => 68,
         Command::Ping { .. } => 69,
         Command::CheckPort { .. } => 70,
+        Command::ModemView { .. } => 71,
     }
 }
-const COMMANDS: usize = 71;
+const COMMANDS: usize = 72;
 
 /// Every finding of a check, with each verdict.
 fn port_points() -> Vec<paxcore::PortPoint> {
@@ -238,9 +239,10 @@ fn event_kind(e: &Event) -> usize {
         Event::RadioState { .. } => 58,
         Event::PingResult { .. } => 59,
         Event::PortCheck { .. } => 60,
+        Event::ModemView { .. } => 61,
     }
 }
-const EVENTS: usize = 61;
+const EVENTS: usize = 62;
 
 /// The commands and events of protocol version 2: a message added later without a new
 /// version is in `Command::BEYOND` / `Event::BEYOND`, which a peer gets only if its Hello
@@ -745,6 +747,7 @@ fn commands() -> Vec<Command> {
             path: "DB0ABC DB0XYZ".into(),
         },
         Command::CheckPort { request, port: PortId(2) },
+        Command::ModemView { request, port: PortId(2) },
         Command::Heard { request, revision: 7 },
         Command::Frames { request, after: Some(41) },
         Command::Frames { request, after: None },
@@ -816,6 +819,18 @@ fn events() -> Vec<Event> {
         civ_ptt: true,
         sound_channels: true,
         cm108: vec!["AIOC".into()],
+        extensions: vec![
+            paxcore::ExtensionInfo {
+                id: "broken".into(),
+                description: None,
+                fault: "kein Programm für dieses System".into(),
+            },
+            paxcore::ExtensionInfo {
+                id: "example".into(),
+                description: Some(extension()),
+                fault: String::new(),
+            },
+        ],
     };
     let info = ChannelInfo {
         channel: ch(2),
@@ -858,6 +873,20 @@ fn events() -> Vec<Event> {
                 handle: RadioId::PACTOR,
                 id: "HM31".into(),
             }],
+            pings: false,
+            views: false,
+        },
+        Event::RadioPorts {
+            port: PortId(4),
+            device_name: "Example modem".into(),
+            version: "1.0.0".into(),
+            ports: vec![RadioPort {
+                name: "Example modem".into(),
+                handle: RadioId::Only,
+                id: "EXAMPLE:USB".into(),
+            }],
+            pings: true,
+            views: true,
         },
         Event::Output { channel: ch(0), kind: OutputKind::MonitorRx, text: "fm DB0ABC\n".into() },
         Event::BoxListLine { channel: ch(1) },
@@ -989,6 +1018,34 @@ fn events() -> Vec<Event> {
         Event::PingResult { request, ms: Some(1240), error: None },
         Event::PingResult { request, ms: None, error: Some(ConnectError::DeviceError) },
         Event::PortCheck { request, port: PortId(2), points: port_points() },
+        Event::ModemView { request, port: PortId(2), view: None },
+        Event::ModemView {
+            request,
+            port: PortId(2),
+            view: Some(Box::new(paxcore::ModemView {
+                stage: paxcore::ModemStage::Linked,
+                width: "narrow".into(),
+                my_call: "DG1FAZ".into(),
+                path: "DB0ABC".into(),
+                sends: true,
+                hears: false,
+                sent: Some(paxcore::ModemLevel { level: 11, rate: 2682 }),
+                heard: Some(paxcore::ModemLevel { level: 4, rate: 175 }),
+                snr: Some(-3),
+                offset: Some(-12),
+                input: -9,
+                clipped: false,
+                waiting: 800,
+                bytes_sent: 12_000,
+                bytes_heard: 300,
+                seconds: 95,
+                frames: 40,
+                damaged: 2,
+                top: 3400,
+                spectrum: vec![0, 120, 200, 130],
+                points: vec![[64, 0], [-64, 3]],
+            })),
+        },
         Event::Heard {
             request,
             revision: 9,
@@ -1296,7 +1353,8 @@ fn every_event_goes_through_cbor_and_back() {
 
 fn snapshot() -> Snapshot {
     let info = PortInfo { name: "AXUDP".into(), ..PortInfo::default() };
-    let radio = RadioPorts { device_name: "TNC2".into(), version: "2.7b".into(), ports: vec![] };
+    let radio =
+        RadioPorts { device_name: "TNC2".into(), version: "2.7b".into(), ..Default::default() };
     Snapshot {
         settings: Settings::default(),
         revision: 3,
@@ -1455,4 +1513,45 @@ fn the_messages_are_the_recorded_ones() {
         "the messages are encoded otherwise than recorded, but the recorded ones are still \
          read: a compatible change; PAXON_BLESS=1 records it"
     );
+}
+
+/// An extension with settings of every kind.
+fn extension() -> paxon_addon::description::Description {
+    let text = r#"
+        id = "example"
+        name = "Example modem"
+        version = "1.0.0"
+        interface = 1
+        kind = "modem"
+        views = true
+        text = { de = "Ein Beispiel.", en = "An example." }
+        [[setting]]
+        key = "speed"
+        type = "choice"
+        default = "slow"
+        label = { de = "Tempo", en = "Speed" }
+        choice = [
+            { value = "slow", label = { de = "langsam", en = "slow" }, pings = true },
+            { value = "fast", label = { de = "schnell", en = "fast" }, hint = { de = "Braucht viel.", en = "Needs much." } },
+        ]
+        [[setting]]
+        key = "tries"
+        type = "number"
+        default = "10"
+        min = 1
+        max = 20
+        label = { de = "Versuche", en = "Tries" }
+        [[setting]]
+        key = "loud"
+        type = "switch"
+        default = "no"
+        label = { de = "Laut", en = "Loud" }
+        [[setting]]
+        key = "note"
+        type = "text"
+        default = ""
+        max = 40
+        label = { de = "Notiz", en = "Note" }
+    "#;
+    paxon_addon::description::Description::parse(text).unwrap()
 }

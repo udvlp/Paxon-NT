@@ -10,7 +10,7 @@ es/choose-device ac74df944d9e0bb2
 es/connecting 6c226b18e41ebcd4
 es/convers bea6e1072f6f225c
 es/convers-partners 3b00baecb67c42a1
-es/devices bc74af85429656d0
+es/devices 0123518e87d30626
 es/direwolf 0a5be2e6119e900f
 es/first-connection 80f01a52c74c2050
 es/first-start 0f9d080f17918e1d
@@ -46,7 +46,7 @@ es/pgp 78e2880e051e2c43
 es/pr430 0e72a9cb665a7e7f
 es/reading-writing 716151032f48e167
 es/receive-files 1f7e09bc3af3b46d
-es/reference effd4403158bdb24
+es/reference 35449f7f11fddf29
 es/relay 2a1d0b33dbc61ace
 es/remote-commands 33a1867a738f90b8
 es/remote-overview c6b10dae7e0ec927
@@ -75,7 +75,7 @@ fr/choose-device ac74df944d9e0bb2
 fr/connecting 6c226b18e41ebcd4
 fr/convers bea6e1072f6f225c
 fr/convers-partners 3b00baecb67c42a1
-fr/devices bc74af85429656d0
+fr/devices 0123518e87d30626
 fr/direwolf 0a5be2e6119e900f
 fr/first-connection 80f01a52c74c2050
 fr/first-start 0f9d080f17918e1d
@@ -111,7 +111,7 @@ fr/pgp 78e2880e051e2c43
 fr/pr430 0e72a9cb665a7e7f
 fr/reading-writing 716151032f48e167
 fr/receive-files 1f7e09bc3af3b46d
-fr/reference effd4403158bdb24
+fr/reference 35449f7f11fddf29
 fr/relay 2a1d0b33dbc61ace
 fr/remote-commands 33a1867a738f90b8
 fr/remote-overview c6b10dae7e0ec927
@@ -140,7 +140,7 @@ it/choose-device ac74df944d9e0bb2
 it/connecting 6c226b18e41ebcd4
 it/convers bea6e1072f6f225c
 it/convers-partners 3b00baecb67c42a1
-it/devices bc74af85429656d0
+it/devices 0123518e87d30626
 it/direwolf 0a5be2e6119e900f
 it/first-connection 80f01a52c74c2050
 it/first-start 0f9d080f17918e1d
@@ -176,7 +176,7 @@ it/pgp 78e2880e051e2c43
 it/pr430 0e72a9cb665a7e7f
 it/reading-writing 716151032f48e167
 it/receive-files 1f7e09bc3af3b46d
-it/reference effd4403158bdb24
+it/reference 35449f7f11fddf29
 it/relay 2a1d0b33dbc61ace
 it/remote-commands 33a1867a738f90b8
 it/remote-overview c6b10dae7e0ec927
@@ -205,7 +205,7 @@ nl/choose-device ac74df944d9e0bb2
 nl/connecting 6c226b18e41ebcd4
 nl/convers bea6e1072f6f225c
 nl/convers-partners 3b00baecb67c42a1
-nl/devices bc74af85429656d0
+nl/devices 0123518e87d30626
 nl/direwolf 0a5be2e6119e900f
 nl/first-connection 80f01a52c74c2050
 nl/first-start 0f9d080f17918e1d
@@ -241,7 +241,7 @@ nl/pgp 78e2880e051e2c43
 nl/pr430 0e72a9cb665a7e7f
 nl/reading-writing 716151032f48e167
 nl/receive-files 1f7e09bc3af3b46d
-nl/reference effd4403158bdb24
+nl/reference 35449f7f11fddf29
 nl/relay 2a1d0b33dbc61ace
 nl/remote-commands 33a1867a738f90b8
 nl/remote-overview c6b10dae7e0ec927
@@ -270,7 +270,7 @@ pt/choose-device ac74df944d9e0bb2
 pt/connecting 6c226b18e41ebcd4
 pt/convers bea6e1072f6f225c
 pt/convers-partners 3b00baecb67c42a1
-pt/devices bc74af85429656d0
+pt/devices 0123518e87d30626
 pt/direwolf 0a5be2e6119e900f
 pt/first-connection 80f01a52c74c2050
 pt/first-start 0f9d080f17918e1d
@@ -306,7 +306,7 @@ pt/pgp 78e2880e051e2c43
 pt/pr430 0e72a9cb665a7e7f
 pt/reading-writing 716151032f48e167
 pt/receive-files 1f7e09bc3af3b46d
-pt/reference effd4403158bdb24
+pt/reference 35449f7f11fddf29
 pt/relay 2a1d0b33dbc61ace
 pt/remote-commands 33a1867a738f90b8
 pt/remote-overview c6b10dae7e0ec927

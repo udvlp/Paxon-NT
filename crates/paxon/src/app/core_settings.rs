@@ -176,7 +176,7 @@ impl App {
         ports.link = numbers
             .iter()
             .zip(&self.config.devices)
-            .filter(|(_, d)| !d.disabled && specs::link_spec(&d.kind).is_some())
+            .filter(|(_, d)| !d.disabled && specs::is_link(&d.kind))
             .filter_map(|(p, _)| *p)
             .collect();
         ports.devices = devices;

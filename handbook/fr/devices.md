@@ -102,6 +102,20 @@ sont décrits sous [AX.25 et inspecteur de liaison](page:ax25).
 [6PACK](page:sixpack#calibrate), SRP et PR430, quand le périphérique fonctionne. Avec le soundmodem, le [signal de
 test](page:soundmodem#test-signals) est au choix.
 
+## Extensions {#extensions}
+
+::: since 4.0.4067
+Une *extension* apporte un modem supplémentaire qui ne fait pas partie de Paxon. C’est un dossier avec un programme pour chaque système :
+
+1. Créez le dossier `extensions` dans le [dossier des paramètres](page:reference#files) s’il n’existe pas encore.
+2. Copiez-y le dossier de l’extension et rouvrez **Outils › Paramètres**.
+3. L’extension figure maintenant sous son nom dans **Ajouter**. Ses propres réglages sont sur la première page des propriétés.
+
+Le programme s’exécute avec les droits de Paxon. N’utilisez que des extensions dont l’origine est sûre.
+
+Une [sauvegarde](page:backup) ne contient pas d’extensions.
+:::
+
 ## Supprimer des périphériques {#remove}
 
 **Supprimer** (la croix) efface le périphérique sélectionné. Les connexions qui passent par lui se terminent avec **Appliquer**.

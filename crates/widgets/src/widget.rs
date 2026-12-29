@@ -746,6 +746,28 @@ pub struct Series {
     pub filled: bool,
 }
 
+/// A picture of values (not in Paxon 3): a curve filled down to the bottom, or points on a
+/// square. The caption is written top left.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Plot {
+    pub caption: String,
+    pub color: Rgb,
+    pub shape: PlotShape,
+    /// Upright grid lines: where, as a part of the width, and what is written below.
+    pub ticks: Vec<(f32, String)>,
+    /// Level grid lines: where, as a part of the height.
+    pub lines: Vec<f32>,
+}
+
+/// What a [`Plot`] shows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PlotShape {
+    /// From the left to the right edge, as parts of the height.
+    Curve(Vec<f32>),
+    /// To the right and up from the middle, each from -1 to 1.
+    Points(Vec<[f32; 2]>),
+}
+
 /// A terminal console: a grid of characters in the console font.
 #[derive(Debug, Clone)]
 pub struct Console {
@@ -1035,6 +1057,7 @@ pub enum Kind {
     Shape(Shape),
     Gauge(Gauge),
     Chart(Chart),
+    Plot(Plot),
     Console(Console),
     /// The input line of a channel, with its text and state.
     InputLine(Box<crate::inputline::InputLine>),
@@ -1055,6 +1078,7 @@ impl Kind {
                 | Kind::Shape(_)
                 | Kind::Gauge(_)
                 | Kind::Chart(_)
+                | Kind::Plot(_)
         )
     }
 
@@ -1083,6 +1107,7 @@ impl Kind {
             Kind::Shape(_) => "Shape",
             Kind::Gauge(_) => "Gauge",
             Kind::Chart(_) => "Chart",
+            Kind::Plot(_) => "Plot",
             Kind::Console(_) => "Console",
             Kind::InputLine(_) => "InputLine",
             Kind::Dock(_) => "Dock",

@@ -14,12 +14,16 @@ use std::time::Instant;
 
 use crate::status_text::StatusText;
 use config::{
-    AgwpeSettings, AxipSettings, AxudpSettings, AxudpUsersSettings, Device, DeviceKind,
-    DirewolfSettings, FlexnetSettings, HostmodeSerialSettings, IpkissSettings, KissChecksum,
-    NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings, Tnc7multiSettings, TncSettings,
+    AddonSettings, AgwpeSettings, AxipSettings, AxudpSettings, AxudpUsersSettings, Device,
+    DeviceKind, DirewolfSettings, FlexnetSettings, HostmodeSerialSettings, IpkissSettings,
+    KissChecksum, NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings,
+    Tnc7multiSettings, TncSettings,
 };
 use devices::pr430;
-use paxcore::{Calibration, DeviceStatus, Hardware, PortId, RadioId, SignalStats, TestSignal};
+use paxcore::{
+    Calibration, DeviceStatus, ExtensionInfo, Hardware, PortId, RadioId, SignalStats, TestSignal,
+};
+use paxon_addon::description::{Description, Setting, Value};
 use widgets::lists::{self, Row, RowCheck};
 use widgets::widget::{DialogResult, Kind};
 use widgets::{Control, Fonts};
@@ -31,6 +35,7 @@ use crate::controls::{
 };
 use crate::dialogs::{MsgButton, message_box};
 use crate::forms::add_device::id as add_dev;
+use crate::forms::addon_device::id as addon;
 use crate::forms::agwpe_device::id as agwpe;
 use crate::forms::ax25_page;
 use crate::forms::axip_device::id as axip;
@@ -95,11 +100,12 @@ pub enum DeviceClass {
     Soundmodem,
     Srp,
     Tnc7multi,
+    Addon,
 }
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 17] = [
+    pub const ALL: [DeviceClass; 18] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -117,6 +123,7 @@ impl DeviceClass {
         DeviceClass::Soundmodem,
         DeviceClass::Srp,
         DeviceClass::Tnc7multi,
+        DeviceClass::Addon,
     ];
 
     /// Whether the add dialog offers the kind for a core on `system` (as
@@ -151,13 +158,14 @@ impl DeviceClass {
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
             DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
+            DeviceKind::Addon(_) => DeviceClass::Addon,
             DeviceKind::Srp(_) => DeviceClass::Srp,
             DeviceKind::Tnc7multi(_) => DeviceClass::Tnc7multi,
         }
     }
 
     /// The name of the kind, as the lists show it (the same in every language, but for the user
-    /// access and the port of another Paxon).
+    /// access, the port of another Paxon and the extensions).
     pub fn name(self) -> &'static str {
         match self {
             DeviceClass::Sixpack => "6PACK",
@@ -175,6 +183,7 @@ impl DeviceClass {
             DeviceClass::Paxon => i18n::device::PAXON.text(),
             DeviceClass::Pr430 => "PR430",
             DeviceClass::Soundmodem => "Soundmodem",
+            DeviceClass::Addon => i18n::device::ADDON.text(),
             DeviceClass::Srp => "SRP",
             DeviceClass::Tnc7multi => "TNC7multi",
         }
@@ -198,6 +207,7 @@ impl DeviceClass {
             DeviceClass::Paxon => DeviceKind::Paxon(PaxonSettings::default()),
             DeviceClass::Pr430 => DeviceKind::Pr430(Pr430Settings::default()),
             DeviceClass::Soundmodem => DeviceKind::Soundmodem(SoundmodemSettings::default()),
+            DeviceClass::Addon => DeviceKind::Addon(AddonSettings::default()),
             DeviceClass::Srp => {
                 DeviceKind::Srp(TncSettings { baudrate: SRP_BAUDRATE, ..TncSettings::default() })
             }
@@ -224,6 +234,7 @@ impl DeviceClass {
             DeviceClass::Hostmode => hostmode::FORM,
             DeviceClass::Pr430 => pr430_form::FORM,
             DeviceClass::Soundmodem => soundmodem::FORM,
+            DeviceClass::Addon => addon::FORM,
             DeviceClass::Tnc7multi => tnc7::FORM,
         }
     }
@@ -291,6 +302,7 @@ static NO_HARDWARE: Hardware = Hardware {
     civ_ptt: false,
     sound_channels: false,
     cm108: Vec::new(),
+    extensions: Vec::new(),
 };
 
 /// The operating system of the core's computer; that of the window for a core of before,
@@ -393,7 +405,7 @@ fn channel_of(kind: &DeviceKind) -> Option<paxcore::PortInfo> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeviceModal {
     /// The add dialog with these kinds in its list.
-    Add(Vec<DeviceClass>),
+    Add(Vec<Offer>),
     /// "Gerät wirklich entfernen?" for this device.
     Remove(usize),
     /// The settings dialog of this device.
@@ -602,6 +614,62 @@ fn soundmodem_text(s: &SoundmodemSettings) -> String {
     }
 }
 
+/// What the add dialog offers: a kind of device, or one of the extensions the core has.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Offer {
+    Class(DeviceClass),
+    Addon { id: String, name: String },
+}
+
+impl Offer {
+    fn addon(e: &ExtensionInfo) -> Offer {
+        Offer::Addon { id: e.id.clone(), name: extension_name(e).to_string() }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Offer::Class(c) => c.name(),
+            Offer::Addon { name, .. } => name,
+        }
+    }
+
+    fn new_device(&self) -> DeviceKind {
+        match self {
+            Offer::Class(c) => c.new_device(),
+            Offer::Addon { id, .. } => {
+                DeviceKind::Addon(AddonSettings { extension: id.clone(), ..Default::default() })
+            }
+        }
+    }
+}
+
+/// The extension `id` of the core's computer.
+fn extension<'a>(hardware: &'a Hardware, id: &str) -> Option<&'a ExtensionInfo> {
+    hardware.extensions.iter().find(|e| e.id == id)
+}
+
+/// The name of an extension: that of its folder if it cannot be used.
+fn extension_name(e: &ExtensionInfo) -> &str {
+    e.description.as_ref().map_or(&e.id, |d| &d.name)
+}
+
+/// The parameters of an extension: the recording device and what is chosen.
+fn addon_text(v: &AddonSettings, hardware: &Hardware) -> String {
+    let input = if v.input.is_empty() { "default" } else { &v.input };
+    let side = if v.input_channel == config::SoundChannel::Right { " (R)" } else { "" };
+    let mut text = format!("{input}{side}");
+    if let Some(d) = extension(hardware, &v.extension).and_then(|e| e.description.as_ref()) {
+        let values = d.values(&v.values);
+        for s in &d.settings {
+            let Value::Choice { choices } = &s.value else { continue };
+            if let Some(c) = choices.iter().find(|c| Some(&c.value) == values.get(&s.key)) {
+                text = format!("{text}, {}", c.label.in_language(i18n::language().code()));
+            }
+        }
+    }
+    text
+}
+
 /// The parameters of AXUDP: the other station's address "host:port".
 fn axudp_text(a: &AxudpSettings) -> String {
     let address = devices::tnc::tcp_address(&a.host, a.remote_port.clamp(1, 65535) as u16);
@@ -762,8 +830,11 @@ pub fn show_signal(form: &mut Control, stats: Option<&SignalStats>) {
             }),
         ),
     ];
+    // (the page of an extension has not all of them)
     for (name, text) in values {
-        set_caption(form, name, &text);
+        if let Some(c) = form.find_mut(name) {
+            c.set_caption(&text);
+        }
     }
 }
 
@@ -952,6 +1023,7 @@ impl DevicePage {
             DeviceKind::Agwpe(a) => agwpe_text(a),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
+            DeviceKind::Addon(v) => addon_text(v, &self.hardware),
             DeviceKind::Axudp(a) => axudp_text(a),
             DeviceKind::AxudpUsers(a) => users_text(a),
             DeviceKind::Axip(a) => axip_text(a),
@@ -997,13 +1069,30 @@ impl DevicePage {
         }
     }
 
+    /// The kind of a device as the list shows it: an extension by its name.
+    fn kind_name(&self, kind: &DeviceKind) -> String {
+        let name = match kind {
+            DeviceKind::Addon(v) => extension(&self.hardware, &v.extension).map(extension_name),
+            _ => None,
+        };
+        name.unwrap_or(DeviceClass::of(kind).name()).to_string()
+    }
+
+    /// Something is chosen in the dialog of the extension `i`: its hints.
+    pub fn addon_changed(&self, i: usize, dialog: &mut Control) {
+        let Some(DeviceKind::Addon(v)) = self.entries.get(i).map(|e| &e.device.kind) else {
+            return;
+        };
+        let e = extension(&self.hardware, &v.extension);
+        if let Some(d) = e.and_then(|e| e.description.as_ref()) {
+            show_addon_hints(dialog, Some(d), &read_addon(dialog, d));
+        }
+    }
+
     /// The row of a device; its check box is ticked while the device is not disabled.
     fn row(&self, e: &Entry) -> Row {
-        let mut row = Row::new([
-            DeviceClass::of(&e.device.kind).name().to_string(),
-            e.param_text.clone(),
-            self.status_cell(e),
-        ]);
+        let mut row =
+            Row::new([self.kind_name(&e.device.kind), e.param_text.clone(), self.status_cell(e)]);
         row.check = RowCheck::checked(!e.device.disabled);
         row
     }
@@ -1222,15 +1311,19 @@ impl DevicePage {
             return Some((DeviceModal::Message, form));
         }
         let system = core_system(&self.hardware);
-        let classes: Vec<DeviceClass> = DeviceClass::ALL
+        let offers: Vec<Offer> = DeviceClass::ALL
             .into_iter()
             .filter(|c| c.offered(system, &self.unknown))
             .filter(|&c| c != DeviceClass::Paxon || self.lending)
+            .flat_map(|c| match c {
+                DeviceClass::Addon => self.hardware.extensions.iter().map(Offer::addon).collect(),
+                c => vec![Offer::Class(c)],
+            })
             .collect();
-        let names: Vec<&str> = classes.iter().map(|c| c.name()).collect();
+        let names: Vec<&str> = offers.iter().map(Offer::name).collect();
         let mut form = load(add_dev::FORM)?;
         set_items(&mut form, add_dev::KINDS, &names, Some(0));
-        Some((DeviceModal::Add(classes), form))
+        Some((DeviceModal::Add(offers), form))
     }
 
     /// The add dialog closed: the new device appended and selected, and its settings dialog
@@ -1239,7 +1332,7 @@ impl DevicePage {
     pub fn add_closed(
         &mut self,
         page: &mut Control,
-        classes: &[DeviceClass],
+        offers: &[Offer],
         dialog: &Control,
         ok: bool,
         load: &dyn Fn(&str) -> Option<Control>,
@@ -1248,7 +1341,8 @@ impl DevicePage {
         if !ok {
             return None;
         }
-        let class = *selected(dialog, add_dev::KINDS).and_then(|i| classes.get(i))?;
+        let kind = selected(dialog, add_dev::KINDS).and_then(|i| offers.get(i))?.new_device();
+        let class = DeviceClass::of(&kind);
         if class == DeviceClass::Flexnet {
             let same = |e: &Entry| DeviceClass::of(&e.device.kind) == class;
             let text = if self.entries.iter().any(same) {
@@ -1265,7 +1359,7 @@ impl DevicePage {
             }
         }
         let e = Entry {
-            device: Device::new(class.new_device()),
+            device: Device::new(kind),
             applied: None,
             port: None,
             started: false,
@@ -1500,7 +1594,7 @@ impl DevicePage {
 
     pub fn soundmodem_port(&self, i: usize) -> Option<PortId> {
         let e = self.entries.get(i)?;
-        let applied = matches!(e.applied, Some(DeviceKind::Soundmodem(_)));
+        let applied = matches!(e.applied, Some(DeviceKind::Soundmodem(_) | DeviceKind::Addon(_)));
         e.port.filter(|_| e.started && applied)
     }
 
@@ -1512,8 +1606,16 @@ impl DevicePage {
 
     /// The devices of the computer of the core: the device dialogs opened from now on list
     /// them ([`DevicePage::update_ports`]: the one open).
-    pub fn set_hardware(&mut self, hardware: Hardware) {
+    pub fn set_hardware(&mut self, page: Option<&mut Control>, hardware: Hardware) {
         self.hardware = hardware;
+        let Some(page) = page else { return };
+        // (the names of the extensions are known only now)
+        for i in 0..self.entries.len() {
+            if matches!(self.entries[i].applied, Some(DeviceKind::Addon(_))) {
+                self.entries[i].param_text = self.applied_text(&self.entries[i]);
+                self.refresh(page, i);
+            }
+        }
     }
 
     /// The serial ports of the computer of the core, as [`DevicePage::set_hardware`].
@@ -1533,6 +1635,7 @@ impl DevicePage {
                     | DeviceKind::Pr430(_)
                     | DeviceKind::HostmodeSerial(_)
                     | DeviceKind::Soundmodem(_)
+                    | DeviceKind::Addon(_)
             )
         })
     }
@@ -1903,6 +2006,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
         DeviceKind::Agwpe(a) => a,
         DeviceKind::HostmodeSerial(h) => h,
         DeviceKind::Soundmodem(s) => s,
+        DeviceKind::Addon(v) => v,
         DeviceKind::Flexnet(f) => f,
         DeviceKind::Node(_) => return None,
     })
@@ -1926,6 +2030,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Agwpe(a) => Some(a),
         DeviceKind::HostmodeSerial(h) => Some(h),
         DeviceKind::Soundmodem(s) => Some(s),
+        DeviceKind::Addon(v) => Some(v),
         DeviceKind::Flexnet(f) => Some(f),
         DeviceKind::Node(_) => None,
     }
@@ -2577,7 +2682,10 @@ fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool, har
     ] {
         crate::controls::set_visible(form, c, civ);
     }
-    crate::controls::set_visible(form, soundmodem::HINT, !civ);
+    // (the extensions have none)
+    if let Some(hint) = form.find_mut(soundmodem::HINT) {
+        hint.visible = !civ;
+    }
     let port = combo_text(form, soundmodem::PTT_PORT);
     set_items(form, soundmodem::PTT_PORT, &ports, None);
     set_text(form, soundmodem::PTT_PORT, &port);
@@ -2639,57 +2747,83 @@ fn show_sound_channels(form: &mut Control, s: &SoundmodemSettings, known: bool) 
     }
 }
 
+/// The sound card and the PTT in the dialogs of the soundmodem and of the extensions.
+fn show_card(s: &SoundmodemSettings, form: &mut Control, shown: &Shown) {
+    show_sound_channels(form, s, shown.hardware.sound_channels);
+    set_caption(form, soundmodem::STATUS, &shown.status);
+    let (inputs, outputs) = (&shown.hardware.sound_inputs, &shown.hardware.sound_outputs);
+    show_sound_devices(form, soundmodem::INPUT, inputs.clone(), &s.input);
+    show_sound_devices(form, soundmodem::OUTPUT, outputs.clone(), &s.output);
+    set_text(form, soundmodem::LEVEL, &s.level.to_string());
+    let civ = s.civ.is_some();
+    let index = PTT_METHODS.iter().position(|&m| m == s.ptt);
+    set_items(
+        form,
+        soundmodem::PTT,
+        &ptt_names(civ || shown.hardware.civ_ptt),
+        if civ { Some(PTT_METHODS.len()) } else { index },
+    );
+    set_text(form, soundmodem::PTT_PORT, &s.ptt_port);
+    show_ptt_method(form, s.ptt, civ, shown.hardware);
+    let c = s.civ.clone().unwrap_or_default();
+    set_text(form, soundmodem::CIV_ADDRESS, &format!("{:02X}", c.address));
+    set_text(form, soundmodem::CIV_OWN, &format!("{:02X}", c.own));
+    let mut rates = CIV_BAUD_RATES.to_vec();
+    if !rates.contains(&c.baudrate) {
+        rates.push(c.baudrate);
+    }
+    let names: Vec<String> = rates.iter().map(u32::to_string).collect();
+    let index = rates.iter().position(|&b| b == c.baudrate);
+    set_items(form, soundmodem::CIV_BAUD, &names, index);
+    set_text(form, soundmodem::GPIO, &s.gpio.to_string());
+    show_signal(form, shown.view.and_then(|v| v.signal.as_ref()));
+}
+
+/// What [`show_card`] shows, read back.
+fn read_card(s: &mut SoundmodemSettings, dialog: &Control) {
+    s.input = read_sound_device(dialog, soundmodem::INPUT, &s.input);
+    s.output = read_sound_device(dialog, soundmodem::OUTPUT, &s.output);
+    let sides = [config::SoundChannel::Left, config::SoundChannel::Right];
+    if let Some(i) = selected(dialog, soundmodem::INPUT_CHANNEL) {
+        s.input_channel = sides.get(i).copied().unwrap_or_default();
+    }
+    if let Some(i) = selected(dialog, soundmodem::OUTPUT_CHANNEL) {
+        s.output_channel = i.checked_sub(1).and_then(|i| sides.get(i).copied());
+    }
+    s.level = read_number(dialog, soundmodem::LEVEL, s.level as i64, 1, 100) as u32;
+    s.ptt = ptt_method(dialog).unwrap_or(s.ptt);
+    s.ptt_port = combo_text(dialog, soundmodem::PTT_PORT).trim().to_string();
+    s.civ = civ_chosen(dialog).then(|| {
+        let old = s.civ.clone().unwrap_or_default();
+        let rate = selected(dialog, soundmodem::CIV_BAUD)
+            .and_then(|i| items(dialog, soundmodem::CIV_BAUD).get(i)?.parse().ok());
+        config::CivSettings {
+            address: read_civ_address(dialog, soundmodem::CIV_ADDRESS, old.address),
+            own: read_civ_address(dialog, soundmodem::CIV_OWN, old.own),
+            baudrate: rate.unwrap_or(old.baudrate),
+        }
+    });
+    if s.civ.is_some() || matches!(s.ptt, config::PttMethod::Rts | config::PttMethod::Dtr) {
+        s.ptt_port = devices::tnc::normalize_port_name(&s.ptt_port);
+    }
+    s.gpio = read_number(dialog, soundmodem::GPIO, s.gpio as i64, 1, 8) as u32;
+}
+
 impl DeviceDialog for SoundmodemSettings {
     fn show(&self, form: &mut Control, shown: &Shown) {
-        show_sound_channels(form, self, shown.hardware.sound_channels);
-        set_caption(form, soundmodem::STATUS, &shown.status);
-        show_sound_devices(
-            form,
-            soundmodem::INPUT,
-            shown.hardware.sound_inputs.clone(),
-            &self.input,
-        );
-        show_sound_devices(
-            form,
-            soundmodem::OUTPUT,
-            shown.hardware.sound_outputs.clone(),
-            &self.output,
-        );
+        show_card(self, form, shown);
         let modes: Vec<&str> =
             devices::soundmodem::MODES.iter().map(|&b| devices::soundmodem::mode_name(b)).collect();
         let mode = devices::soundmodem::MODES.iter().position(|&b| b == self.baudrate);
         set_items(form, soundmodem::MODE, &modes, mode.or(Some(1)));
-        set_text(form, soundmodem::LEVEL, &self.level.to_string());
         let fec = FEC_METHODS.iter().position(|&f| f == self.fec);
         set_items(form, soundmodem::FEC, &fec_names(), fec.or(Some(0)));
-        let civ = self.civ.is_some();
-        let index = PTT_METHODS.iter().position(|&m| m == self.ptt);
-        set_items(
-            form,
-            soundmodem::PTT,
-            &ptt_names(civ || shown.hardware.civ_ptt),
-            if civ { Some(PTT_METHODS.len()) } else { index },
-        );
-        set_text(form, soundmodem::PTT_PORT, &self.ptt_port);
-        show_ptt_method(form, self.ptt, civ, shown.hardware);
-        let c = self.civ.clone().unwrap_or_default();
-        set_text(form, soundmodem::CIV_ADDRESS, &format!("{:02X}", c.address));
-        set_text(form, soundmodem::CIV_OWN, &format!("{:02X}", c.own));
-        let mut rates = CIV_BAUD_RATES.to_vec();
-        if !rates.contains(&c.baudrate) {
-            rates.push(c.baudrate);
-        }
-        let names: Vec<String> = rates.iter().map(u32::to_string).collect();
-        let index = rates.iter().position(|&b| b == c.baudrate);
-        set_items(form, soundmodem::CIV_BAUD, &names, index);
-        set_text(form, soundmodem::GPIO, &self.gpio.to_string());
         set_text(form, soundmodem::TX_DELAY, &self.tx_delay.to_string());
         set_text(form, soundmodem::PERSIST, &self.persistence.to_string());
         set_text(form, soundmodem::SLOT_TIME, &self.slot_time.to_string());
         set_text(form, soundmodem::TX_TAIL, &self.tx_tail.to_string());
         set_checked(form, soundmodem::FULL_DUPLEX, self.full_duplex);
         show_ax25(form, &self.parameters);
-        show_signal(form, shown.view.and_then(|v| v.signal.as_ref()));
     }
 
     fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
@@ -2703,38 +2837,12 @@ impl DeviceDialog for SoundmodemSettings {
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, _hardware: &Hardware) {
-        self.input = read_sound_device(dialog, soundmodem::INPUT, &self.input);
-        self.output = read_sound_device(dialog, soundmodem::OUTPUT, &self.output);
-        let sides = [config::SoundChannel::Left, config::SoundChannel::Right];
-        if let Some(i) = selected(dialog, soundmodem::INPUT_CHANNEL) {
-            self.input_channel = sides.get(i).copied().unwrap_or_default();
-        }
-        if let Some(i) = selected(dialog, soundmodem::OUTPUT_CHANNEL) {
-            self.output_channel = i.checked_sub(1).and_then(|i| sides.get(i).copied());
-        }
+        read_card(self, dialog);
         let mode =
             selected(dialog, soundmodem::MODE).and_then(|i| devices::soundmodem::MODES.get(i));
         self.baudrate = mode.copied().unwrap_or(self.baudrate);
-        self.level = read_number(dialog, soundmodem::LEVEL, self.level as i64, 1, 100) as u32;
         let fec = selected(dialog, soundmodem::FEC).and_then(|i| FEC_METHODS.get(i));
         self.fec = fec.copied().unwrap_or(self.fec);
-        self.ptt = ptt_method(dialog).unwrap_or(self.ptt);
-        self.ptt_port = combo_text(dialog, soundmodem::PTT_PORT).trim().to_string();
-        self.civ = civ_chosen(dialog).then(|| {
-            let old = self.civ.clone().unwrap_or_default();
-            let rate = selected(dialog, soundmodem::CIV_BAUD)
-                .and_then(|i| items(dialog, soundmodem::CIV_BAUD).get(i)?.parse().ok());
-            config::CivSettings {
-                address: read_civ_address(dialog, soundmodem::CIV_ADDRESS, old.address),
-                own: read_civ_address(dialog, soundmodem::CIV_OWN, old.own),
-                baudrate: rate.unwrap_or(old.baudrate),
-            }
-        });
-        if self.civ.is_some() || matches!(self.ptt, config::PttMethod::Rts | config::PttMethod::Dtr)
-        {
-            self.ptt_port = devices::tnc::normalize_port_name(&self.ptt_port);
-        }
-        self.gpio = read_number(dialog, soundmodem::GPIO, self.gpio as i64, 1, 8) as u32;
         let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
         self.tx_delay = byte(soundmodem::TX_DELAY, self.tx_delay);
         self.persistence = byte(soundmodem::PERSIST, self.persistence);
@@ -2742,6 +2850,132 @@ impl DeviceDialog for SoundmodemSettings {
         self.tx_tail = byte(soundmodem::TX_TAIL, self.tx_tail);
         self.full_duplex = checked(dialog, soundmodem::FULL_DUPLEX).unwrap_or(self.full_duplex);
         self.parameters = read_ax25(dialog, &self.parameters);
+    }
+}
+
+/// What an extension has in common with the soundmodem.
+fn addon_sound(v: &AddonSettings) -> SoundmodemSettings {
+    SoundmodemSettings {
+        input: v.input.clone(),
+        output: v.output.clone(),
+        input_channel: v.input_channel,
+        output_channel: v.output_channel,
+        level: v.level,
+        ptt: v.ptt,
+        ptt_port: v.ptt_port.clone(),
+        gpio: v.gpio,
+        civ: v.civ.clone(),
+        ..SoundmodemSettings::default()
+    }
+}
+
+/// The extension `id` in the dialog: what it is, or why it cannot be used, and its settings with
+/// the values `stored`.
+fn show_addon(
+    form: &mut Control,
+    hardware: &Hardware,
+    id: &str,
+    stored: &BTreeMap<String, String>,
+) {
+    let code = i18n::language().code();
+    let found = extension(hardware, id);
+    let description = found.and_then(|e| e.description.as_ref());
+    let text = match (description, found) {
+        (Some(d), _) => format!("{} ({} {})", d.text.in_language(code), d.name, d.version),
+        (None, Some(e)) => e.fault.clone(),
+        (None, None) if id.is_empty() => i18n::device::ADDON_NONE.text().to_string(),
+        (None, None) => i18n::tr!(i18n::device::ADDON_MISSING, id),
+    };
+    set_caption(form, addon::TEXT, &text);
+    let values = description.map(|d| d.values(stored)).unwrap_or_default();
+    let settings = description.map_or(&[][..], |d| &d.settings);
+    for (i, c) in addon::SETTINGS.iter().enumerate() {
+        let s = settings.get(i);
+        let value = s.and_then(|s| values.get(&s.key)).map(String::as_str).unwrap_or_default();
+        let label = s.map(|s| s.label.in_language(code)).unwrap_or_default();
+        set_caption(form, c.label, &format!("{label}:"));
+        set_caption(form, c.switch, label);
+        let kind = s.map(|s| &s.value);
+        if let Some(Value::Choice { choices }) = kind {
+            let names: Vec<&str> = choices.iter().map(|c| c.label.in_language(code)).collect();
+            let i = choices.iter().position(|c| c.value == value);
+            set_items(form, c.choice, &names, i);
+        }
+        let edit = matches!(kind, Some(Value::Number { .. } | Value::Text { .. }));
+        let choice = matches!(kind, Some(Value::Choice { .. }));
+        set_text(form, c.edit, if edit { value } else { "" });
+        set_checked(form, c.switch, value == "yes");
+        crate::controls::set_visible(form, c.label, edit || choice);
+        crate::controls::set_visible(form, c.choice, choice);
+        crate::controls::set_visible(form, c.edit, edit);
+        crate::controls::set_visible(form, c.switch, matches!(kind, Some(Value::Switch)));
+    }
+    show_addon_hints(form, description, &values);
+}
+
+/// The hints of what is chosen.
+fn show_addon_hints(
+    form: &mut Control,
+    description: Option<&Description>,
+    values: &BTreeMap<String, String>,
+) {
+    let code = i18n::language().code();
+    let hints = description.map(|d| d.hints(values)).unwrap_or_default();
+    let hints: Vec<&str> = hints.iter().map(|h| h.in_language(code)).collect();
+    set_caption(form, addon::ADDON_HINT, &hints.join("\n"));
+}
+
+/// The values in the dialog; what is not possible is the default.
+fn read_addon(dialog: &Control, d: &Description) -> BTreeMap<String, String> {
+    let value = |(s, c): (&Setting, &addon::Setting)| {
+        let value = match &s.value {
+            Value::Choice { choices } => {
+                selected(dialog, c.choice).and_then(|i| choices.get(i)).map(|c| c.value.clone())
+            }
+            Value::Number { min, max } => {
+                let old = s.default.parse().unwrap_or(*min);
+                Some(read_number(dialog, c.edit, old, *min, *max).to_string())
+            }
+            Value::Switch => {
+                checked(dialog, c.switch).map(|on| if on { "yes" } else { "no" }.into())
+            }
+            Value::Text { .. } => text(dialog, c.edit),
+            Value::Other => None,
+        };
+        (s.key.clone(), value.unwrap_or_default())
+    };
+    d.values(&d.settings.iter().zip(&addon::SETTINGS).map(value).collect())
+}
+
+/// The dialog of an extension: that of the soundmodem with settings of its own.
+impl DeviceDialog for AddonSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        show_card(&addon_sound(self), form, shown);
+        show_addon(form, shown.hardware, &self.extension, &self.values);
+    }
+
+    fn update_ports(&self, form: &mut Control, class: DeviceClass, hardware: &Hardware) {
+        addon_sound(self).update_ports(form, class, hardware);
+    }
+
+    fn read(&mut self, dialog: &Control, _class: DeviceClass, hardware: &Hardware) {
+        let mut s = addon_sound(self);
+        read_card(&mut s, dialog);
+        let found = extension(hardware, &self.extension);
+        // (what cannot be shown stays)
+        if let Some(d) = found.and_then(|e| e.description.as_ref()) {
+            self.values = read_addon(dialog, d);
+            self.values.retain(|k, v| d.settings.iter().any(|s| s.key == *k && s.default != *v));
+        }
+        self.input = s.input;
+        self.output = s.output;
+        self.input_channel = s.input_channel;
+        self.output_channel = s.output_channel;
+        self.level = s.level;
+        self.ptt = s.ptt;
+        self.ptt_port = s.ptt_port;
+        self.gpio = s.gpio;
+        self.civ = s.civ;
     }
 }
 
@@ -2836,7 +3070,10 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Soundmodem(s) => Some(&s.parameters),
         DeviceKind::Paxon(p) => Some(&p.parameters),
         // layer 2 in the device; the node is none
-        DeviceKind::HostmodeSerial(_) | DeviceKind::Flexnet(_) | DeviceKind::Node(_) => None,
+        DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Flexnet(_)
+        | DeviceKind::Addon(_)
+        | DeviceKind::Node(_) => None,
     }
 }
 
@@ -2852,6 +3089,11 @@ pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
         }
         (DeviceKind::Flexnet(_), DeviceKind::Flexnet(_)) => false,
         (DeviceKind::Node(_), DeviceKind::Node(_)) => false,
+        // all but the name
+        (DeviceKind::Addon(a), DeviceKind::Addon(b)) => {
+            AddonSettings { name: String::new(), ..a.clone() }
+                != AddonSettings { name: String::new(), ..b.clone() }
+        }
         (DeviceKind::Paxon(a), DeviceKind::Paxon(b)) => {
             (&a.access, &a.address, &a.port) != (&b.access, &b.address, &b.port)
         }
@@ -3058,6 +3300,7 @@ mod device_class_tests {
             "Soundmodem",
             "SRP",
             "TNC7multi",
+            "Erweiterung",
         ];
         assert_eq!(names, all);
         // FlexNet exists on Windows only
@@ -3070,8 +3313,8 @@ mod device_class_tests {
             let mut others = DeviceClass::ALL.iter().filter(|c| !own.contains(c));
             assert!(others.all(|c| c.offered(system, &[])));
         }
-        // the list of the add dialog is sorted by name
-        assert!(names.is_sorted_by_key(|n| n.to_lowercase()));
+        // the list of the add dialog is sorted by name; the extensions stand below, with theirs
+        assert!(names[..names.len() - 1].is_sorted_by_key(|n| n.to_lowercase()));
         for c in DeviceClass::ALL {
             // a new device is of the class it was asked for
             assert_eq!(DeviceClass::of(&c.new_device()), c);
@@ -3084,7 +3327,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 13);
+        assert_eq!(forms.len(), 14);
     }
 
     /// A running device whose AX.25 page alone has changed takes the new parameters, whatever

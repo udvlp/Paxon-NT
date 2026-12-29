@@ -82,8 +82,9 @@ largeur. Paxon retient l’ordre.
 **Outils › Paramètres › Avancé › Expériences** active des fonctions encore à l’essai. Elles peuvent changer ou être supprimées. Une
 expérience vaut pour le core et donc pour toutes ses fenêtres.
 
-Le dialogue indique l’effet de chaque expérience. Quand l’une d’elles est désactivée, **Appliquer** supprime aussi ce qui a été configuré avec
-elle.
+Le dialogue indique l’effet de chaque expérience. Une case grisée signifie que le core connecté ne contient pas l’expérience ; le texte en
+dessous indique sur quel ordinateur il fonctionne. Quand une expérience est désactivée, **Appliquer** supprime aussi ce qui a été configuré
+avec elle.
 
 ## Dossiers et fichiers {#files}
 

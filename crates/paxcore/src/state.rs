@@ -57,6 +57,10 @@ pub struct RadioPorts {
     pub device_name: String,
     pub version: String,
     pub ports: Vec<RadioPort>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pings: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub views: bool,
 }
 
 /// A channel as its events last told it.
@@ -155,7 +159,7 @@ impl State {
                     },
                 );
             }
-            Event::RadioPorts { port, device_name, version, ports } => {
+            Event::RadioPorts { port, device_name, version, ports, pings, views } => {
                 let p = self.ports.entry(*port).or_insert_with(|| PortSnapshot {
                     port: *port,
                     status: DeviceStatus::Init,
@@ -167,6 +171,8 @@ impl State {
                     device_name: device_name.clone(),
                     version: version.clone(),
                     ports: ports.clone(),
+                    pings: *pings,
+                    views: *views,
                 });
             }
             _ => {}
@@ -218,6 +224,8 @@ mod tests {
             device_name: "TNC2".into(),
             version: "2.7".into(),
             ports: vec![],
+            pings: false,
+            views: true,
         });
         s.take(&Event::PortStatus {
             port: PortId(3),

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 paxtypes.workspace = true
+paxon-addon.workspace = true
 locale.workspace = true
 pxtext.workspace = true
 delphi.workspace = true

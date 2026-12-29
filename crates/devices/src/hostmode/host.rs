@@ -1133,6 +1133,7 @@ impl<P: Port> Host<P> {
             max_frame,
             frack,
             disconnecting: false,
+            window: None,
         };
         let queued = !l.queue.is_empty();
         if l.status != Some(status) {
@@ -1303,6 +1304,7 @@ impl<P: Port> Host<P> {
                 self.send_init()?;
             }
             LinkCommand::DeinitCommands(lines) => self.params.deinit = lines,
+            LinkCommand::TestSignal(_) | LinkCommand::Ping { .. } | LinkCommand::View { .. } => {}
             LinkCommand::PactorBreakIn { handle } => {
                 self.pactor_command(handle, "%I", "Pactor BreakIn")?
             }

@@ -438,11 +438,12 @@ fn the_longest_notes_of_the_running_page_fit() {
     assert!(found.is_empty(), "notes wider than their label:\n  {}", found.join("\n  "));
 }
 
-/// What Reachable from other computers says of a core on another computer, with a name as long
-/// as the program shows one, fits as the texts of this computer do.
+/// What Reachable from other computers and the experiments say of a core on another computer, with
+/// a name as long as the program shows one, fits as the texts of this computer do.
 #[test]
 fn the_access_of_a_computer_with_a_long_name_fits() {
-    use i18n::form::remote_access as t;
+    use i18n::form::{experiments as e, remote_access as t};
+    use paxon::forms::experiments;
     use paxon::forms::remote_access::id;
     let name = "Funkraum-Dachgeschoss-1";
     let mut found = Vec::new();
@@ -452,7 +453,16 @@ fn the_access_of_a_computer_with_a_long_name_fits() {
     }
     for (what, fonts) in &sets {
         each_language_in(fonts, |lang, fonts, forms| {
-            let form = &forms.iter().find(|(n, _)| n == id::FORM).unwrap().1;
+            let form = |name: &str| &forms.iter().find(|(n, _)| n == name).unwrap().1;
+            for text in [e::NOT_THERE, e::NOT_HERE] {
+                let label = form(experiments::id::FORM).find(experiments::id::LEND_PORTS_TEXT);
+                let mut c = label.unwrap().clone();
+                c.set_caption(&i18n::format(text.text_in(lang), &[name.into()]));
+                if let Some(o) = overflow(&c, fonts) {
+                    found.push(format!("{}{what}: {o}", code(lang)));
+                }
+            }
+            let form = form(id::FORM);
             for (control, text) in [
                 (id::ONLY_HERE, t::ONLY_HERE_AT),
                 (id::RELAY_NOTE, t::RELAY_NOTE_AT),

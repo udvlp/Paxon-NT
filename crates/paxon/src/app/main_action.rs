@@ -65,6 +65,7 @@ pub(crate) enum MainAction {
     NodeView,
     /// View, the transceiver the settings tune (not in Paxon 3).
     RadioView,
+    ModemView,
     ToolbarNoText,
     ToolbarTextRight,
     ToolbarTextBottom,
@@ -93,7 +94,7 @@ pub(crate) enum MainAction {
 }
 
 impl MainAction {
-    pub(crate) const ALL: [MainAction; 53] = [
+    pub(crate) const ALL: [MainAction; 54] = [
         MainAction::Send,
         MainAction::Save,
         MainAction::Stop,
@@ -129,6 +130,7 @@ impl MainAction {
         MainAction::FollowThis,
         MainAction::NodeView,
         MainAction::RadioView,
+        MainAction::ModemView,
         MainAction::ToolbarNoText,
         MainAction::ToolbarTextRight,
         MainAction::ToolbarTextBottom,
@@ -188,6 +190,7 @@ impl MainAction {
             MainAction::FollowThis => main_win::FOLLOW_THIS,
             MainAction::NodeView => main_win::NODE_VIEW,
             MainAction::RadioView => main_win::RADIO_VIEW,
+            MainAction::ModemView => main_win::MODEM_VIEW,
             MainAction::ToolbarNoText => main_win::TOOLBAR_NO_TEXT,
             MainAction::ToolbarTextRight => main_win::TOOLBAR_TEXT_RIGHT,
             MainAction::ToolbarTextBottom => main_win::TOOLBAR_TEXT_BOTTOM,
@@ -264,6 +267,9 @@ pub(crate) struct ChannelFacts {
     /// There is a transceiver to tune; its window is open.
     pub radio: bool,
     pub radio_view: bool,
+    /// There is a modem that tells how it stands; its window is open.
+    pub modem: bool,
+    pub modem_view: bool,
     /// The core sends TEST frames.
     pub pings: bool,
 }
@@ -292,6 +298,9 @@ pub(crate) struct ActionStates {
     /// A transceiver the core tunes is among the devices.
     pub radio_enabled: bool,
     pub radio_view_checked: bool,
+    /// A modem tells how it stands: the item of its window shows.
+    pub modem_visible: bool,
+    pub modem_view_checked: bool,
     pub ping_visible: bool,
 }
 
@@ -320,6 +329,8 @@ pub(crate) fn action_states(f: &ChannelFacts) -> ActionStates {
         node_view_checked: f.node_view,
         radio_enabled: f.radio,
         radio_view_checked: f.radio_view,
+        modem_visible: f.modem,
+        modem_view_checked: f.modem_view,
         ping_visible: f.pings,
     }
 }
@@ -347,9 +358,12 @@ pub(crate) fn apply_action_states(root: &mut Control, s: &ActionStates) {
     ui::set_action_checked(root, A::NodeView.name(), s.node_view_checked);
     ui::set_action_enabled(root, A::RadioView.name(), s.radio_enabled);
     ui::set_action_checked(root, A::RadioView.name(), s.radio_view_checked);
+    ui::set_action_checked(root, A::ModemView.name(), s.modem_view_checked);
     root.for_each_item_mut(&mut |i| {
         if [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON].contains(&i.name.as_str()) {
             i.visible = s.node_visible;
+        } else if i.name == main_win::MODEM_VIEW_ITEM {
+            i.visible = s.modem_visible;
         } else if i.name == main_win::PING_ITEM {
             i.visible = s.ping_visible;
         }
@@ -542,6 +556,8 @@ mod tests {
             node_view_checked: true,
             radio_enabled: true,
             radio_view_checked: true,
+            modem_visible: true,
+            modem_view_checked: true,
             ping_visible: true,
         };
         for s in [on, ActionStates::default()] {
@@ -566,6 +582,9 @@ mod tests {
             assert_eq!(enabled(&form, MainAction::NodeSettings), s.node_settings_enabled);
             assert_eq!(checked(&form, MainAction::NodeView), s.node_view_checked);
             assert_eq!(checked(&form, MainAction::RadioView), s.radio_view_checked);
+            assert_eq!(checked(&form, MainAction::ModemView), s.modem_view_checked);
+            let modem = form.find_item(main_win::MODEM_VIEW_ITEM).unwrap();
+            assert_eq!(modem.visible, s.modem_visible);
             assert_eq!(form.find_item(main_win::PING_ITEM).unwrap().visible, s.ping_visible);
             assert_eq!(enabled(&form, MainAction::RadioView), s.radio_enabled);
             for name in [main_win::NODE_VIEW_ITEM, main_win::NODE_SETTINGS_BUTTON] {

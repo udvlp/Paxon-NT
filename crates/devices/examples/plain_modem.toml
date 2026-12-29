@@ -1,0 +1,27 @@
+# The description of the example plain_modem.rs. To try it: extensions/plain-modem/ beside the
+# settings with this file as extension.toml and the program as <system>/plain-modem.
+id = "plain-modem"
+name = "Plain modem"
+version = "1.0.0"
+interface = 1
+kind = "modem"
+radio = "PLAIN"
+
+[text]
+de = "Ein Modem als Beispiel: sendet einen Rahmen und wartet auf die Bestätigung."
+en = "A modem as an example: sends a frame and waits for the acknowledgement."
+
+[[setting]]
+key = "speed"
+type = "choice"
+default = "1200"
+label = { de = "Geschwindigkeit", en = "Speed" }
+
+[[setting.choice]]
+value = "1200"
+label = { de = "1200 Baud", en = "1200 baud" }
+
+[[setting.choice]]
+value = "300"
+label = { de = "300 Baud", en = "300 baud" }
+hint = { de = "Für Kurzwelle.", en = "For short wave." }

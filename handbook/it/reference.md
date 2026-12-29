@@ -82,8 +82,9 @@ Paxon ricorda l’ordine.
 **Strumenti › Impostazioni › Avanzate › Esperimenti** attiva funzioni ancora in prova. Possono cambiare o essere rimosse. Un esperimento vale
 per il core e quindi per tutte le sue finestre.
 
-La finestra di dialogo indica che cosa fa ogni esperimento. Quando uno viene disattivato, **Applica** rimuove anche ciò che è stato configurato
-con esso.
+La finestra di dialogo indica che cosa fa ogni esperimento. Una casella grigia significa che il core connesso non contiene l’esperimento; il
+testo sottostante indica su quale computer è in funzione. Quando un esperimento viene disattivato, **Applica** rimuove anche ciò che è stato
+configurato con esso.
 
 ## Cartelle e file {#files}
 

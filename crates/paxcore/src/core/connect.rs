@@ -65,8 +65,10 @@ impl Core {
     }
 
     /// What every connection gets from its port and the extensions, once its own settings are
-    /// in place: the Pactor flag, the remote commands and the line watcher.
+    /// in place: what kind of link it is, the remote commands and the line watcher.
     pub(super) fn equip(&self, c: &mut Connection) {
+        c.stream =
+            self.port_index(c.port).is_some_and(|i| self.ports[i].layer.get_ref().is_stream());
         c.pactor = self.is_pactor(c.port, c.handle);
         c.remote = self.ext.remote_commands(&c.info());
         c.watcher = self.ext.line_watcher(&c.info());

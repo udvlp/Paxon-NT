@@ -29,6 +29,8 @@ flexnet-api.workspace = true
 # soundcard/audio, which services/audio switches on)
 soundmodem.workspace = true
 soundcard.workspace = true
+# what goes over the pipes of an extension
+paxon-addon.workspace = true
 # The AATiS modems (USB HID): pure Rust on Windows and Linux (hidraw, without libudev), the
 # C library with IOKit on macOS
 hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev", "macos-shared-device"] }

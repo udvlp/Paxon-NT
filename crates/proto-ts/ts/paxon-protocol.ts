@@ -195,8 +195,8 @@ export type Command =
 	| { t: 'RadioState'; request: RequestId; port: PortId }
 	/**
 	 * Sends one TEST frame from `my_call` to `path` ("CALL DIGI DIGI") on the frame port `port`,
-	 * which the station sends back (from 4.0.4065, beyond protocol version 2). Answered with
-	 * `Event::PingResult`.
+	 * which the station sends back (from 4.0.4065, beyond protocol version 2); on that of an
+	 * extension its ping. Answered with `Event::PingResult`.
 	 */
 	| { t: 'Ping'; request: RequestId; port: PortId; my_call: string; path: string }
 	/**
@@ -205,6 +205,11 @@ export type Command =
 	 * protocol version 2).
 	 */
 	| { t: 'CheckPort'; request: RequestId; port: PortId }
+	/**
+	 * Asks how the modem of `port` stands (an extension), for a window that shows it
+	 * (`Event::ModemView`; from 4.0.4066, beyond protocol version 2).
+	 */
+	| { t: 'ModemView'; request: RequestId; port: PortId }
 	/**
 	 * Asks for the stations heard (`Event::Heard`); `revision`: that of the list the client
 	 * has, 0 without one.
@@ -579,6 +584,8 @@ export type DeviceKind =
 	| ({ type: 'axudp_users' } & AxudpUsersSettings)
 	/** The port of another Paxon, which lends it */
 	| ({ type: 'paxon' } & PaxonSettings)
+	/** A modem that is an extension, with a layer 2 of its own */
+	| ({ type: 'extension' } & AddonSettings)
 	/**
 	 * PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
 	 * port for the program: its operator connects to and through the node over it. Paxon can
@@ -1270,6 +1277,40 @@ export interface PaxonSettings {
 	parameters?: string;
 }
 
+/**
+ * A modem that is an extension: a program in the folder `extensions` beside the settings, which
+ * the core gives the sound card, keyed as that of the soundmodem.
+ */
+export interface AddonSettings {
+	/** The recording device as the system names it; empty: the system's default */
+	input?: string;
+	/** The playing device as the system names it; empty: the system's default */
+	output?: string;
+	/** The name shown after the device's status ("Ready - name"); empty for none */
+	name?: string;
+	/** The extension: the name of its folder */
+	extension?: string;
+	/**
+	 * The values of its own settings; those it does not know are passed over, and the defaults
+	 * are not written
+	 */
+	values?: { [key: string]: string };
+	/** Keying the transmitter, default none */
+	ptt?: PttMethod;
+	/** The serial port of the PTT (RTS, DTR, CI-V) or the CM108 device (empty: the first one found) */
+	ptt_port?: string;
+	/** The GPIO pin of the CM108, 1..8, default 3 */
+	gpio?: number;
+	/** Transmit level in percent of full scale, 1..100, default 50 */
+	level?: number;
+	/** Keying over CI-V in place of `ptt`, which is `none` then; default not */
+	civ?: CivSettings | null;
+	/** The channel of the recording device that is heard, default left */
+	input_channel?: SoundChannel;
+	/** The channel of the playing device that is used, default all */
+	output_channel?: SoundChannel | null;
+}
+
 /** PaxNet, the node (digipeater). */
 export interface NodeSettings {
 	/** Callsign of the node without SSID; empty: it does not run */
@@ -1668,6 +1709,10 @@ export type Event =
 			/** What the TNC or kernel says about itself. */
 			version: string;
 			ports: RadioPort[];
+			/** The device asks stations whether they hear this one (`Command::Ping`). */
+			pings?: boolean;
+			/** It tells how its modem stands (`Command::ModemView`). */
+			views?: boolean;
 	  }
 	/** Text for a console. Lines end in "\n". */
 	| { t: 'Output'; channel: Console; kind: OutputKind; text: string }
@@ -1714,6 +1759,11 @@ export type Event =
 	 * version 2).
 	 */
 	| { t: 'PortCheck'; request: RequestId; port: PortId; points: PortPoint[] }
+	/**
+	 * Answer to `Command::ModemView`; None: the device does not run, or is no such modem
+	 * (from 4.0.4066, beyond protocol version 2).
+	 */
+	| { t: 'ModemView'; request: RequestId; port: PortId; view: ModemView | null }
 	/**
 	 * Answer to `Command::Heard`: the stations heard, the last one first; None: nothing has
 	 * changed since `revision`.
@@ -2138,6 +2188,50 @@ export interface PortPoint {
 	finding: PortFinding;
 }
 
+/** The modem at one moment. */
+export interface ModemView {
+	stage?: ModemStage;
+	/** The bandwidth, as the modem names it. */
+	width?: string;
+	my_call?: string;
+	/** The other station and the digipeaters. */
+	path?: string;
+	/** The transmitter is on. */
+	sends?: boolean;
+	/** Somebody else is on the air. */
+	hears?: boolean;
+	/** The level of the last frames sent and heard; None: no frame yet. */
+	sent?: ModemLevel | null;
+	heard?: ModemLevel | null;
+	/** The signal to noise ratio of what was heard last, in dB (on HF in 2500 Hz). */
+	snr?: number | null;
+	/** By how much the other station is too high, in Hz; None: the modem does not measure it. */
+	offset?: number | null;
+	/** The peak of the recording in the last moment, as `SignalStats::level`. */
+	input?: number;
+	clipped?: boolean;
+	/** Bytes not with the other side yet. */
+	waiting?: number;
+	/** What the link has brought, in bytes, and how long there is one, in seconds. */
+	bytes_sent?: number;
+	bytes_heard?: number;
+	seconds?: number;
+	/** Frames heard since the device started, and those that could not be read. */
+	frames?: number;
+	damaged?: number;
+	/**
+	 * The spectrum of the recording from 0 Hz to `top`, in steps of half a dB: 255 is the end
+	 * of the sound card's range.
+	 */
+	top?: number;
+	spectrum?: number[];
+	/**
+	 * The points of the last frame heard; those sent have a mean power of `ModemView::ONE`
+	 * squared.
+	 */
+	points?: number[][];
+}
+
 /** A station heard on a radio channel (`Event::Heard`). */
 export interface HeardStation {
 	call: string;
@@ -2284,6 +2378,8 @@ export interface Hardware {
 	 * before too, which did not tell them.
 	 */
 	cm108?: string[];
+	/** The extensions in the core's folder for them, those that cannot be used too. */
+	extensions?: ExtensionInfo[];
 }
 
 /** A client with a key of its own (`Event::Clients`). */
@@ -2585,6 +2681,24 @@ export type PortFinding =
 	/** The speed on the air is not known yet. */
 	| 'AirTimeUnknown';
 
+/** How far the link of the modem is. */
+export type ModemStage =
+	/** The sound card or the PTT cannot be used. */
+	| 'closed'
+	/** There is none. */
+	| 'free'
+	/** The call waits until nobody is on the air. */
+	| 'waiting'
+	| 'calling'
+	| 'linked'
+	| 'ending';
+
+/** A level of the modem and its bits per second. */
+export interface ModemLevel {
+	level: number;
+	rate: number;
+}
+
 /** As `HeardFrame` tells it. */
 export interface HeardSignal {
 	/** In dB below the end of the sound card's range; of other receivers their field strength. */
@@ -2661,6 +2775,16 @@ export interface Interface {
 	up: boolean;
 }
 
+/** An extension of the core's computer (`Hardware::extensions`). */
+export interface ExtensionInfo {
+	/** The name of its folder (`config::AddonSettings::extension`). */
+	id: string;
+	/** What it is; None: it cannot be used. */
+	description: Description | null;
+	/** Why it cannot be used, in the core's language. */
+	fault?: string;
+}
+
 /** Text of one kind written in one second, part of a `JournalLine`. */
 export interface JournalRun {
 	kind: OutputKind;
@@ -2730,9 +2854,66 @@ export type NodeLinkState =
 	| 'Waiting'
 	| 'Up';
 
+export interface Description {
+	id: string;
+	name: string;
+	version: string;
+	interface: number;
+	kind: Kind;
+	pings?: boolean;
+	views?: boolean;
+	digipeaters?: number;
+	/**
+	 * What the stored names of its radio channel begin with; the ID in capital letters without
+	 * it.
+	 */
+	radio?: string | null;
+	text: Text;
+	setting?: Setting[];
+}
+
 /** What `Event::RadioPorts` told of a link port. */
 export interface RadioPorts {
 	device_name: string;
 	version: string;
 	ports: RadioPort[];
+	pings?: boolean;
+	views?: boolean;
+}
+
+/** What an extension is. */
+export type Kind =
+	/** A modem at the sound card with links of its own. */
+	| 'modem'
+	/** One of a later version. */
+	| 'other';
+
+/** A text in the languages of the program. */
+export type Text = { [key: string]: string };
+
+/** Something that can be set. */
+export type Setting = { key: string; label: Text; default: string } & Value;
+
+export type Value =
+	| { type: 'choice'; choice: Choice[] }
+	| { type: 'number'; min: number; max: number }
+	/** "yes" or "no". */
+	| { type: 'switch' }
+	| {
+			type: 'text';
+			/** Characters at most. */
+			max: number;
+	  }
+	/** One of a later version. */
+	| { type: 'other' };
+
+export interface Choice {
+	value: string;
+	label: Text;
+	/** Stands below the settings while it is chosen. */
+	hint?: Text | null;
+	name?: string | null;
+	radio?: string | null;
+	pings?: boolean | null;
+	digipeaters?: number | null;
 }

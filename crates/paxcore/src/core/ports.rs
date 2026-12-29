@@ -528,11 +528,23 @@ impl Core {
             LinkEvent::Device(DeviceEvent::Debug(t)) => {
                 let _ = writeln!(std::io::stderr(), "port {port}: {t}");
             }
+            LinkEvent::Device(DeviceEvent::Signal(stats)) => {
+                if running {
+                    self.signal_told(pi, stats);
+                }
+            }
             LinkEvent::Device(DeviceEvent::Frame(_)) => {}
             _ if !running => {}
+            LinkEvent::Pinged { request, result } => self.ping_told(port, request, result),
+            LinkEvent::View { request, view } => {
+                let request = crate::api::RequestId(request);
+                self.events.push(Event::ModemView { request, port, view: Some(view) });
+            }
             LinkEvent::Info { device_name, version, ports, pactor_channel } => {
+                let (mut pings, mut views) = (false, false);
                 if let Some(d) = self.ports[pi].device() {
                     d.set_info(ports.clone(), pactor_channel);
+                    (pings, views) = (d.pings(), d.views());
                 }
                 // the links restored before the device knew its Pactor channel
                 for ci in 0..self.conns.len() {
@@ -548,7 +560,14 @@ impl Core {
                         });
                     }
                 }
-                self.events.push(Event::RadioPorts { port, device_name, version, ports });
+                self.events.push(Event::RadioPorts {
+                    port,
+                    device_name,
+                    version,
+                    ports,
+                    pings,
+                    views,
+                });
                 self.refresh_node();
             }
             e => {

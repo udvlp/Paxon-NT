@@ -29,6 +29,7 @@ pub use crate::controls::{checked, selected, set_checked, set_items, set_text, t
 use crate::device_page::{DeviceClass, DeviceContext, DeviceModal, DeviceOp, DevicePage, PortView};
 use crate::dialogs::{self, COLOR_DIALOG, color_id};
 use crate::forms::add_device::id as add_dev;
+use crate::forms::addon_device::id as addon;
 use crate::forms::callsign::id as callsign;
 use crate::forms::devices::id as dev;
 use crate::forms::display::id as display_ids;
@@ -242,6 +243,8 @@ pub struct SettingsDialog {
     sounds: SoundsPage,
     extended: ExtendedPage,
     pending: Option<(String, Pending)>,
+    /// The computer whose core has these settings; None: this one.
+    pub computer: Option<String>,
     /// The custom colours of the colour dialog (\Colors\Custom), kept when it closes with OK.
     pub custom_colors: Vec<Color>,
     /// The custom colour selected in the open colour dialog.
@@ -280,6 +283,7 @@ impl SettingsDialog {
             sounds: SoundsPage::new(c),
             extended: ExtendedPage::new(c),
             pending: None,
+            computer: None,
             custom_colors: c.display.custom_colors.clone(),
             color_slot: None,
             color_next: 0,
@@ -509,7 +513,11 @@ impl SettingsDialog {
                 let Some(dialog) = (loader.load)(experiments::FORM) else {
                     return Reply::Done;
                 };
-                let dialog = self.extended.experiments_dialog(dialog, self.devices.lends_ports);
+                let dialog = self.extended.experiments_dialog(
+                    dialog,
+                    self.devices.lends_ports,
+                    self.computer.as_deref(),
+                );
                 return self.open(Pending::Experiments, dialog);
             }
             dev::LEND => {
@@ -574,8 +582,13 @@ impl SettingsDialog {
             (add_dev::FORM, Event::DoubleClick(n)) if n == add_dev::KINDS => {
                 return Some(DialogResult::Ok);
             }
-            (soundmodem::FORM, Event::Change(n)) if n == soundmodem::PTT => {
+            (soundmodem::FORM | addon::FORM, Event::Change(n)) if n == soundmodem::PTT => {
                 self.devices.soundmodem_ptt_changed(dialog)
+            }
+            (addon::FORM, Event::Change(_)) => {
+                if let Some((_, Pending::Device(DeviceModal::Properties(i)))) = &self.pending {
+                    self.devices.addon_changed(*i, dialog)
+                }
             }
             (tnc::FORM, Event::Change(n)) if n == tnc::PORT => {
                 if let Some((_, Pending::Device(DeviceModal::Properties(i)))) = &self.pending {
@@ -653,10 +666,10 @@ impl SettingsDialog {
         let ok = result == DialogResult::Ok;
         match pending {
             Pending::Device(m) => match m {
-                DeviceModal::Add(classes) => {
+                DeviceModal::Add(offers) => {
                     let next = self.devices.add_closed(
                         form,
-                        &classes,
+                        &offers,
                         dialog,
                         ok,
                         loader.load,
@@ -713,8 +726,8 @@ impl SettingsDialog {
     }
 
     /// The devices of the computer of the core, for the device dialogs opened from now on.
-    pub fn set_hardware(&mut self, hardware: paxcore::Hardware) {
-        self.devices.set_hardware(hardware);
+    pub fn set_hardware(&mut self, form: Option<&mut Control>, hardware: paxcore::Hardware) {
+        self.devices.set_hardware(form, hardware);
     }
 
     /// Its serial ports alone, as [`SettingsDialog::set_hardware`].

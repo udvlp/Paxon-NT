@@ -1,0 +1,28 @@
+[package]
+name = "paxon-addon"
+description = "What Paxon NT and an extension, a program of its own in the folder extensions, say to each other"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# what a window shows of a modem
+paxtypes.workspace = true
+ciborium = "0.2.2"
+serde = { workspace = true, features = ["derive"] }
+serde_bytes.workspace = true
+# the description, extension.toml
+toml = "1"
+
+[target.'cfg(unix)'.dependencies]
+# as whom the program runs
+libc.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

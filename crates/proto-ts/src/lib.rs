@@ -30,7 +30,7 @@ pub struct Generated {
 
 /// The crates whose types the messages carry.
 const PROTOCOL_CRATES: &[&str] =
-    &["proto", "paxcore", "paxtypes", "config", "stationdb", "ax25", "devices"];
+    &["proto", "paxcore", "paxtypes", "config", "stationdb", "ax25", "devices", "paxon-addon"];
 
 pub fn protocol() -> Result<Generated, String> {
     let source = Source::load(&source::workspace(), PROTOCOL_CRATES)?;

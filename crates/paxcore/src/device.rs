@@ -16,7 +16,7 @@ pub enum BuiltDevice {
     /// A frame port (AXUDP, KISS, 6PACK …): layer 2 is the core's AX.25 engine with these
     /// parameters.
     Frame { transport: Box<dyn Port>, params: ax25::Params },
-    /// A link port (hostmode TNC, FlexNet): layer 2 runs in the device, opened with `open`.
+    /// A link port (hostmode TNC, FlexNet, an extension): layer 2 runs in the device, opened with `open`.
     Link { open: LinkOpener, params: LinkParams },
 }
 

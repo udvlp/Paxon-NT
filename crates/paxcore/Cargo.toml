@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 paxtypes.workspace = true
+paxon-addon.workspace = true
 ax25.workspace = true
 # the node (digipeater) on the frame ports
 node.workspace = true

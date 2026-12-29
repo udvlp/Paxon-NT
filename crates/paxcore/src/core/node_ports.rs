@@ -358,6 +358,7 @@ mod tests {
                 max_frame: None,
                 frack: None,
                 disconnecting: false,
+                window: None,
             };
             self.event(LinkEvent::LinkStatus { handle, status });
         }

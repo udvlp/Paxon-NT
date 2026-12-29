@@ -863,7 +863,7 @@ impl App {
 }
 
 /// A lamp in its colour; None: off.
-fn lamp(root: &mut Control, name: &str, on: Option<Rgb>) {
+pub(super) fn lamp(root: &mut Control, name: &str, on: Option<Rgb>) {
     if let Some(Kind::Shape(s)) = root.find_mut(name).map(|c| &mut c.kind) {
         s.fill = Some(on.unwrap_or(LAMP_OFF));
     }

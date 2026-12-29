@@ -379,6 +379,10 @@ impl Control {
                 theme::chart(bmp, r, c, &face);
                 bg
             }
+            Kind::Plot(p) => {
+                theme::plot(bmp, r, p, &face);
+                bg
+            }
             Kind::Shape(sh) => {
                 bmp.fill_rect(r, sh.fill.unwrap_or(color::WINDOW));
                 // a pen of width n inside the bounds

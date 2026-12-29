@@ -82,7 +82,8 @@ memoriza a ordem.
 **Ferramentas › Definições › Avançado › Experiências** ativa funções que ainda estão em teste. Podem mudar ou ser retiradas. Uma experiência
 vale para o core e, portanto, para todas as suas janelas.
 
-A caixa de diálogo indica o que faz cada experiência. Quando uma é desativada, **Aplicar** remove também o que foi configurado com ela.
+A caixa de diálogo indica o que faz cada experiência. Uma caixa a cinzento significa que o core ligado não contém a experiência; o texto por
+baixo indica em que computador ele funciona. Quando uma experiência é desativada, **Aplicar** remove também o que foi configurado com ela.
 
 ## Pastas e ficheiros {#files}
 

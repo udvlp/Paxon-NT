@@ -77,6 +77,12 @@ pub fn axudp_users_path(settings: &Path, port: u16) -> PathBuf {
     sibling(settings, &format!("axudp-{port}.state"))
 }
 
+/// The folder of the extensions for the settings file `settings`: programs of others that the
+/// core starts. Nothing but the user puts something there, no backup and no window either.
+pub fn extensions_path(settings: &Path) -> PathBuf {
+    settings.with_file_name("extensions")
+}
+
 /// The folder of the journals and the input lines in the program's data folder.
 pub fn text_buffers(data: &Path) -> PathBuf {
     data.join("Text Buffers")

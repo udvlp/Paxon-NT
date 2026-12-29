@@ -174,6 +174,8 @@ impl App {
         let ports = &mut self.model.ports;
         ports.states.clear();
         ports.radio.clear();
+        ports.pings.clear();
+        ports.views.clear();
         ports.versions.clear();
         ports.hardware = paxcore::Hardware::default();
         let remote = self.core.link_state().is_some_and(|l| !l.local);
@@ -188,6 +190,7 @@ impl App {
         self.follow_clear(cx);
         self.node_view_clear(cx);
         self.radio_view_clear(cx);
+        self.modem_view_clear(cx);
         self.ping_lost(cx);
         self.port_check_lost(cx);
         self.beacons_told(cx, Vec::new());

@@ -2,7 +2,10 @@
 //! ([`DeviceSpec`]) with its layer 2 parameters, or a device with a layer 2 of its own
 //! ([`LinkSpec`]).
 
+use std::path::Path;
+
 use config::DeviceKind;
+use devices::addon::{AddonDevice, AddonParams, SoundParams};
 use devices::axip::{AxipDevice, AxipParams};
 use devices::axudp::{AxudpDevice, AxudpParams, AxudpUsersDevice, AxudpUsersParams};
 use devices::flexnet::FlexnetDevice;
@@ -12,6 +15,7 @@ use devices::kiss::mode::KissMode;
 use devices::tnc::{TncDevice, TncKind, TncParams};
 use devices::{Device, EventSink};
 use paxcore::{Calibration, LinkDevice, LinkOpener, LinkParams, PortInfo};
+use paxon_addon::description::{self, Fault};
 
 /// What to open.
 #[derive(Clone, Debug)]
@@ -90,7 +94,7 @@ impl DeviceSpec {
 }
 
 /// A device of the settings as a frame port; None for the link-port kinds (FlexNet,
-/// hostmode), which [`link_spec`] gives.
+/// hostmode, extensions), which [`link_spec`] gives.
 pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
     let byte = |v: u32| v.min(255) as u8;
     let tnc = |t: &config::TncSettings| TncParams {
@@ -234,36 +238,13 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
             }),
         )),
         DeviceKind::Soundmodem(s) => {
-            use devices::ptt::{PttKind, PttParams};
-            let kind = match s.ptt {
-                config::PttMethod::None => PttKind::None,
-                config::PttMethod::Rts => PttKind::Rts,
-                config::PttMethod::Dtr => PttKind::Dtr,
-                config::PttMethod::Cm108 => PttKind::Cm108,
-            };
-            let address = |a: u32| a.clamp(1, config::CIV_MAX_ADDRESS) as u8;
-            let civ = s.civ.as_ref().map(|c| devices::civ::CivParams {
-                address: address(c.address),
-                own: address(c.own),
-                baudrate: c.baudrate.max(300),
-            });
-            let kind = if civ.is_some() { PttKind::Civ } else { kind };
-            let side = |c| match c {
-                config::SoundChannel::Left => devices::soundmodem::Side::Left,
-                config::SoundChannel::Right => devices::soundmodem::Side::Right,
-            };
             let sound = devices::soundmodem::SoundParams {
                 input: s.input.clone(),
                 input_side: side(s.input_channel),
                 output: s.output.clone(),
                 output_side: s.output_channel.map(side),
                 number: s.number,
-                ptt: PttParams {
-                    kind,
-                    port: s.ptt_port.trim().to_string(),
-                    gpio: s.gpio.clamp(1, 8) as u8,
-                    civ: civ.unwrap_or_default(),
-                },
+                ptt: ptt_params(s.ptt, &s.ptt_port, s.gpio, s.civ.as_ref()),
                 level: s.level.clamp(1, 100) as u8,
                 fec: match s.fec {
                     config::SoundmodemFec::None => devices::soundmodem::Fec::None,
@@ -290,7 +271,47 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         }
         DeviceKind::Paxon(p) => Some(DeviceSpec::Paxon(borrowed_info(p), p.parameters.clone())),
         // (the core has the node itself)
-        DeviceKind::Flexnet(_) | DeviceKind::HostmodeSerial(_) | DeviceKind::Node(_) => None,
+        DeviceKind::Flexnet(_)
+        | DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Addon(_)
+        | DeviceKind::Node(_) => None,
+    }
+}
+
+/// A channel of a sound card.
+fn side(c: config::SoundChannel) -> devices::soundmodem::Side {
+    match c {
+        config::SoundChannel::Left => devices::soundmodem::Side::Left,
+        config::SoundChannel::Right => devices::soundmodem::Side::Right,
+    }
+}
+
+/// How a modem with a sound card keys its transmitter.
+fn ptt_params(
+    method: config::PttMethod,
+    port: &str,
+    gpio: u32,
+    civ: Option<&config::CivSettings>,
+) -> devices::ptt::PttParams {
+    use devices::ptt::PttKind;
+    let kind = match method {
+        _ if civ.is_some() => PttKind::Civ,
+        config::PttMethod::None => PttKind::None,
+        config::PttMethod::Rts => PttKind::Rts,
+        config::PttMethod::Dtr => PttKind::Dtr,
+        config::PttMethod::Cm108 => PttKind::Cm108,
+    };
+    let address = |a: u32| a.clamp(1, config::CIV_MAX_ADDRESS) as u8;
+    let civ = civ.map(|c| devices::civ::CivParams {
+        address: address(c.address),
+        own: address(c.own),
+        baudrate: c.baudrate.max(300),
+    });
+    devices::ptt::PttParams {
+        kind,
+        port: port.trim().to_string(),
+        gpio: gpio.clamp(1, 8) as u8,
+        civ: civ.unwrap_or_default(),
     }
 }
 
@@ -333,6 +354,10 @@ pub fn calibration(kind: &DeviceKind) -> Calibration {
         }
         DeviceKind::Soundmodem(s) => {
             let signals = devices::soundmodem::test_signals(s.baudrate).to_vec();
+            Calibration { signals, ..Calibration::default() }
+        }
+        DeviceKind::Addon(_) => {
+            let signals = vec![devices::TestSignal::Alternating];
             Calibration { signals, ..Calibration::default() }
         }
         _ => Calibration::default(),
@@ -383,6 +408,7 @@ pub fn ax25_params(kind: &DeviceKind) -> Option<ax25::Params> {
 pub enum LinkSpec {
     Hostmode(HostmodeParams),
     Flexnet,
+    Addon { params: Box<AddonParams>, pings: bool, views: bool },
 }
 
 impl LinkSpec {
@@ -395,18 +421,83 @@ impl LinkSpec {
             LinkSpec::Flexnet => Box::new(|sink, startup| {
                 Box::new(FlexnetDevice::open(startup, sink)) as Box<dyn LinkDevice>
             }),
+            LinkSpec::Addon { params, .. } => Box::new(move |sink, startup| {
+                Box::new(AddonDevice::open(*params, startup, sink)) as Box<dyn LinkDevice>
+            }),
         }
     }
 
     /// Hostmode TNCs deliver the data of a link received before Paxon started first; remote
     /// commands count only after that. FlexNet has no such backlog.
     pub fn params(&self) -> LinkParams {
-        LinkParams { remote_after_idle: matches!(self, LinkSpec::Hostmode(_)) }
+        LinkParams {
+            remote_after_idle: matches!(self, LinkSpec::Hostmode(_)),
+            stream: matches!(self, LinkSpec::Addon { .. }),
+            pings: matches!(self, LinkSpec::Addon { pings: true, .. }),
+            views: matches!(self, LinkSpec::Addon { views: true, .. }),
+        }
     }
 }
 
-/// A link device of the settings; None for frame devices.
-pub fn link_spec(kind: &DeviceKind) -> Option<LinkSpec> {
+/// The extension with these settings, from the folder of the extensions.
+fn addon_spec(v: &config::AddonSettings, folder: Option<&Path>) -> LinkSpec {
+    let found = match folder {
+        _ if v.extension.is_empty() => Err(i18n::device::ADDON_NONE.text().to_string()),
+        Some(f) => description::find(f, &v.extension).map_err(|e| fault_text(&e)),
+        None => Err(fault_text(&Fault::Missing((&v.extension).into()))),
+    };
+    let sound = SoundParams {
+        input: v.input.clone(),
+        input_side: side(v.input_channel),
+        output: v.output.clone(),
+        output_side: v.output_channel.map(side),
+        ptt: ptt_params(v.ptt, &v.ptt_port, v.gpio, v.civ.as_ref()),
+    };
+    let level = v.level.clamp(1, 100) as u8;
+    let mut params = AddonParams {
+        program: Err(String::new()),
+        name: v.extension.clone(),
+        radio: String::new(),
+        settings: v.values.clone(),
+        sound,
+        level,
+    };
+    let (mut pings, mut views) = (false, false);
+    match found {
+        Ok(f) => {
+            params.settings = f.description.values(&v.values);
+            let chosen = f.description.chosen(&params.settings);
+            (pings, views) = (chosen.pings, f.description.views);
+            (params.name, params.radio) = (chosen.name, chosen.radio);
+            params.program = Ok(f.program);
+        }
+        Err(e) => params.program = Err(e),
+    }
+    LinkSpec::Addon { params: Box::new(params), pings, views }
+}
+
+/// Why an extension cannot be used, in the language of the program.
+pub fn fault_text(fault: &Fault) -> String {
+    use i18n::device as D;
+    use i18n::tr;
+    let shown = |p: &Path| p.display().to_string();
+    match fault {
+        Fault::Missing(path) => tr!(D::ADDON_MISSING, shown(path)),
+        Fault::Description(e) => format!("{}: {e}", description::FILE),
+        Fault::Interface(v) => tr!(D::ADDON_INTERFACE, *v),
+        Fault::Program(path) => tr!(D::ADDON_PROGRAM, shown(path)),
+        Fault::Open(path) => tr!(D::ADDON_OPEN, shown(path)),
+    }
+}
+
+/// Whether the device has a layer 2 of its own ([`link_spec`]).
+pub fn is_link(kind: &DeviceKind) -> bool {
+    matches!(kind, DeviceKind::HostmodeSerial(_) | DeviceKind::Flexnet(_) | DeviceKind::Addon(_))
+}
+
+/// A link device of the settings; None for frame devices. `extensions`: the folder of the
+/// extensions.
+pub fn link_spec(kind: &DeviceKind, extensions: Option<&Path>) -> Option<LinkSpec> {
     match kind {
         DeviceKind::HostmodeSerial(h) => Some(LinkSpec::Hostmode(HostmodeParams {
             port: hostmode_port(h),
@@ -415,6 +506,7 @@ pub fn link_spec(kind: &DeviceKind) -> Option<LinkSpec> {
             deinit: h.deinit.clone(),
         })),
         DeviceKind::Flexnet(_) => Some(LinkSpec::Flexnet),
+        DeviceKind::Addon(v) => Some(addon_spec(v, extensions)),
         _ => None,
     }
 }

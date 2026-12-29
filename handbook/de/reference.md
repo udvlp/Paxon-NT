@@ -82,7 +82,8 @@ zwischen den Köpfen. Die Reihenfolge merkt sich Paxon.
 **Extras › Einstellungen › Erweitert › Experimente** schaltet Funktionen frei, die noch erprobt werden. Sie können sich ändern oder wieder
 entfallen. Ein Experiment gilt für den Core und damit für alle seine Fenster.
 
-Der Dialog nennt zu jedem Experiment, was es bewirkt. Wird eines abgeschaltet, entfernt **Übernehmen** auch, was damit eingerichtet wurde.
+Der Dialog nennt zu jedem Experiment, was es bewirkt. Ist ein Schalter grau, enthält der verbundene Core das Experiment nicht; der Text
+darunter sagt, auf welchem Rechner er läuft. Wird ein Experiment abgeschaltet, entfernt **Übernehmen** auch, was damit eingerichtet wurde.
 
 ## Ordner und Dateien {#files}
 

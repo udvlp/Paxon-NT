@@ -13,6 +13,7 @@
 //! and IPKISS too) and [`tnc::TncDevice`] add the threads.
 
 pub mod aatis;
+pub mod addon;
 pub mod agwpe;
 mod air;
 pub mod axip;
@@ -35,12 +36,14 @@ pub mod ptt;
 mod queue;
 pub mod shutdown;
 pub mod sixpack;
+mod sound;
 pub mod soundmodem;
 pub mod srp;
 mod status;
 pub mod tnc;
 pub mod tnc7multi;
 pub mod trace;
+mod transmitter;
 
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
@@ -63,7 +66,10 @@ pub const RESTORE_WAIT: Duration = Duration::from_secs(180);
 pub const DEFAULT_AX25_PARAMS: &str =
     "O 7\r\nF 300\r\nN 10\r\n@T2 10\r\n@T3 18000\r\n@I 60\r\nR 0\r\nY 10\r\n@U 0\r\n@L 9000";
 
-pub use paxtypes::{HeardFrame, KissChecksum, RadioSetting, RadioState, SignalStats, TestSignal};
+pub use paxtypes::{
+    HeardFrame, KissChecksum, ModemLevel, ModemStage, ModemView, RadioSetting, RadioState,
+    SignalStats, TestSignal,
+};
 
 /// What a device thread reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
