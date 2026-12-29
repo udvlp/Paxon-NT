@@ -31,6 +31,8 @@ struct Again {
     config: Option<PathBuf>,
     /// `--lang` of a window.
     lang: Option<String>,
+    /// `--listen` of a core.
+    listen: Option<String>,
     /// The core of the user's service (a task of the task scheduler).
     task: bool,
 }
@@ -49,6 +51,7 @@ impl Again {
             program: program.to_path_buf(),
             config,
             lang: value("--lang"),
+            listen: value("--listen"),
             task: args.iter().any(|a| a == "--service"),
         })
     }
@@ -65,6 +68,9 @@ impl Again {
         if let Some(l) = &self.lang {
             fields.push(format!("lang={l}"));
         }
+        if let Some(l) = &self.listen {
+            fields.push(format!("listen={l}"));
+        }
         if self.task {
             fields.push("task".into());
         }
@@ -74,11 +80,12 @@ impl Again {
     fn parse(line: &str) -> Option<Again> {
         let mut fields = line.split('\t');
         let program = PathBuf::from(fields.next().filter(|p| !p.is_empty())?);
-        let mut a = Again { program, config: None, lang: None, task: false };
+        let mut a = Again { program, config: None, lang: None, listen: None, task: false };
         for f in fields {
             match f.split_once('=') {
                 Some(("config", v)) => a.config = Some(v.into()),
                 Some(("lang", v)) => a.lang = Some(v.into()),
+                Some(("listen", v)) => a.listen = Some(v.into()),
                 None if f == "task" => a.task = true,
                 _ => return None,
             }
@@ -86,7 +93,7 @@ impl Again {
         Some(a)
     }
 
-    /// The arguments that name the settings and the language.
+    /// The arguments that name the settings, the language and the address.
     fn args(&self) -> Vec<String> {
         let mut args = Vec::new();
         if let Some(c) = &self.config {
@@ -94,6 +101,9 @@ impl Again {
         }
         if let Some(l) = self.lang.as_ref().filter(|_| !self.is_core()) {
             args.extend(["--lang".to_string(), l.clone()]);
+        }
+        if let Some(l) = self.listen.as_ref().filter(|_| self.is_core()) {
+            args.extend(["--listen".to_string(), l.clone()]);
         }
         args
     }
@@ -378,6 +388,11 @@ mod windows {
         if again.task {
             return crate::service::windows::run_task();
         }
+        if again.listen.is_some() {
+            // (started by hand: it goes on without a window by itself, and the core that
+            // `--come-back` starts listens where the settings say)
+            return run_as_user(&again.program, &args).map(|_| ());
+        }
         let back: Vec<String> = [COME_BACK.to_string()].into_iter().chain(args.clone()).collect();
         let process = run_as_user(&again.program, &back)?;
         if process.ends(COME) && process_code(&process) == Some(0) {
@@ -515,6 +530,10 @@ mod tests {
         let core = again("paxon-core.exe", &["--config", &settings, "--with-clients"]).unwrap();
         assert!(core.is_core() && !core.task && !window.is_core());
         assert_eq!(core.args(), ["--config", &settings]);
+        // one started by hand for windows on other computers listens there again
+        let listens = again("paxon-core.exe", &["--listen", "0.0.0.0:7040"]).unwrap();
+        assert_eq!(listens.args(), ["--listen", "0.0.0.0:7040"]);
+        assert_eq!(Again::parse(&listens.to_line()), Some(listens));
         let task = again("paxon-core.exe", &["--service"]).unwrap();
         assert!(task.task && task.args().is_empty());
         for a in [&window, &core, &task] {
