@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use config::{AxudpSettings, Config, Device, DeviceKind};
 use paxcore::{Command, CoreLink, Event, PortId, RequestId};
+use paxon_engine::state::Change;
 use paxon_link::clients::{Clients, Keys, LOCAL};
 use proto::stream::{self, Receiver, Sender};
 use proto::ws::{WsReader, WsWriter};
@@ -43,7 +44,7 @@ impl CoreLink for Core {
 }
 
 struct Rig {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     addr: SocketAddr,
     handle: ServerHandle,
     told: Arc<Mutex<Told>>,
@@ -71,7 +72,7 @@ impl Rig {
         let told = Arc::new(Mutex::new(Told::default()));
         let core = Box::new(Core(told.clone()));
         let run = Some(thread::spawn(move || server.run(core)));
-        Rig { _dir: dir, addr, handle, told, local, run }
+        Rig { dir, addr, handle, told, local, run }
     }
 
     fn window(&self) -> Window {
@@ -166,4 +167,19 @@ fn a_device_deleted_leaves_the_lent_port_lent() {
     w.send(Command::PutCoreSettings { settings: c.settings_toml().unwrap(), base });
     w.settings();
     assert_eq!(rig.told.lock().unwrap().lent, [[PortId(1)]]);
+}
+
+fn beacon(text: &str) -> config::BeaconSettings {
+    config::BeaconSettings { text: text.into(), ..Default::default() }
+}
+
+/// The beacons the core has changed at its end, when no client is there any more.
+#[test]
+fn beacons_changed_at_the_end_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("paxon.toml");
+    let c = Config { beacons: vec![beacon("before")], ..Default::default() };
+    c.save_core(&path).unwrap();
+    super::settings::write_last(&path, Change::Beacons(vec![beacon("after")]), None);
+    assert_eq!(Config::load_core(&path).unwrap().beacons, [beacon("after")]);
 }

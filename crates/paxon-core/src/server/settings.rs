@@ -259,11 +259,14 @@ impl Hub {
     }
 }
 
-/// What the core has changed of the devices at its end, into the settings file `path`: no client
-/// is there any more to be told.
+/// What the core has changed at its end, into the settings file `path`: no client is there any
+/// more to be told.
 pub(super) fn write_last(path: &Path, change: Change, numbers: Option<&[Option<PortId>]>) {
-    let Change::Devices(devices) = change else { return };
-    if let Err(e) = write_devices(path, devices, numbers) {
+    let written = match change {
+        Change::Devices(devices) => write_devices(path, devices, numbers),
+        Change::Beacons(beacons) => write_beacons(path, beacons),
+    };
+    if let Err(e) = written {
         log::error(format_args!("settings not written: {e}"));
     }
 }
