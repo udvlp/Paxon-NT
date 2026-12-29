@@ -151,6 +151,7 @@ ambiente gráfico:
 | `--service-status` | mostra o estado do serviço |
 | `--system`, `--user` | escolhe o serviço de todo o sistema ou o do utilizador |
 | `--take-data FILE` | entrega ao serviço de todo o sistema os dados destas definições |
+| `--replace-data` | substitui os dados que o serviço já tenha; ficam na subpasta `before <data>` |
 | `--setup-paxnet` | configura o PaxNet por perguntas |
 | `--edit` | abre as definições num editor e verifica-as antes de as aplicar |
 | `--check` | verifica as definições sem alteração |

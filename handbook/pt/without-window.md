@@ -50,6 +50,9 @@ para a sua pasta de dados:
 No Linux e no macOS, o Paxon inclui a sua conta no grupo; isto tem efeito depois de iniciar sessão de novo. No serviço, a pasta de receção e
 a pasta dos comandos remotos ficam também na pasta de dados (`received` para os ficheiros recebidos).
 
+Se o serviço ainda tiver dados de uma configuração anterior, o Paxon pergunta se os atuais devem substituí-los. Os substituídos ficam na
+subpasta `before <data>` da pasta de dados, também as chaves de outros computadores; o serviço deixa então de as conhecer.
+
 Uma janela com o ficheiro de definições padrão trabalha depois com o serviço em funcionamento, em vez de iniciar um core próprio. No Windows,
 o serviço chama-se `PaxonCore`, funciona com a conta `LocalService` e recebe a regra de firewall «Paxon NT Core» para redes privadas e de
 domínio.

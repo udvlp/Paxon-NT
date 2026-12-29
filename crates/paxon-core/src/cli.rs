@@ -82,6 +82,7 @@ As a service
       --system | --user    for the computer or for the user
       --config FILE, --listen ADDRESS
       --take-data FILE     the system service takes over the data of these settings
+      --replace-data       in place of those it has, which are kept in a folder beside
 
 The settings and PaxNet, the node
   --setup-core             set the access for other computers up by questions, in the
@@ -194,6 +195,8 @@ struct Args {
     start_again: Option<PathBuf>,
     /// `--take-data FILE`: the system service takes over the data of these settings (K-9).
     take_data: Option<PathBuf>,
+    /// `--replace-data`: in place of the data the service has already.
+    replace_data: bool,
     /// `--report FILE`: what setting up or removing the service said, also into this file.
     report: Option<PathBuf>,
 }
@@ -279,12 +282,16 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--again" => a.again = Some(value("--again")?.into()),
             "--start-again" => a.start_again = Some(value("--start-again")?.into()),
             "--take-data" => a.take_data = Some(value("--take-data")?.into()),
+            "--replace-data" => a.replace_data = true,
             "--report" => a.report = Some(value("--report")?.into()),
             _ => return Err(format!("unknown argument {arg}")),
         }
     }
     if a.ports && !a.check {
         return Err("--ports goes with --check".into());
+    }
+    if a.replace_data && a.take_data.is_none() {
+        return Err("--replace-data goes with --take-data".into());
     }
     Ok(a)
 }
@@ -361,7 +368,8 @@ pub fn exit_code() -> u8 {
     }
     if let Some(what) = args.manage {
         if let Some(from) = &args.take_data {
-            service::take_data_from(std::path::absolute(from).unwrap_or_else(|_| from.clone()));
+            let from = std::path::absolute(from).unwrap_or_else(|_| from.clone());
+            service::take_data_from(from, args.replace_data);
         }
         let setup = service::Setup::here(args.scope, args.config.clone(), args.listen.clone());
         let done = setup.and_then(|s| service::manage(what, &s));
@@ -865,7 +873,10 @@ mod tests {
         let a = args(&["--uninstall-service", "--system"]).unwrap();
         assert_eq!((a.manage, a.scope), (Some(Manage::Uninstall), Some(Scope::System)));
         let a = args(&["--install-service", "--system", "--take-data", "u.toml"]).unwrap();
-        assert_eq!(a.take_data, Some(PathBuf::from("u.toml")));
+        assert_eq!((a.take_data, a.replace_data), (Some(PathBuf::from("u.toml")), false));
+        let again = ["--install-service", "--system", "--take-data", "u.toml", "--replace-data"];
+        assert!(args(&again).unwrap().replace_data);
+        assert!(args(&["--install-service", "--system", "--replace-data"]).is_err());
         assert_eq!(args(&["--service-status"]).unwrap().manage, Some(Manage::Status));
         assert!(args(&["--service", "--config", "x.toml"]).unwrap().service);
         let a = args(&["--install-update", "4.0.4049"]).unwrap();

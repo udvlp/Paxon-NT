@@ -152,6 +152,7 @@ grafische Oberfläche gedacht:
 | `--service-status` | zeigt den Zustand des Dienstes |
 | `--system`, `--user` | wählt den systemweiten Dienst oder den des Benutzers |
 | `--take-data DATEI` | übergibt dem systemweiten Dienst die Daten dieser Einstellungen |
+| `--replace-data` | ersetzt dabei vorhandene Daten des Dienstes; sie bleiben im Unterordner `before <Datum>` |
 | `--setup-paxnet` | richtet PaxNet im Dialog ein |
 | `--edit` | öffnet die Einstellungen in einem Editor und prüft sie vor der Übernahme |
 | `--check` | prüft die Einstellungen ohne Änderung |

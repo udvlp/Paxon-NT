@@ -48,6 +48,9 @@ its data folder:
 On Linux and macOS Paxon adds your account to the group; this takes effect after logging in again. With the service, the folder for
 received files (`received`) and the folder of the remote commands are in the data folder too.
 
+If the service still has data from an earlier setup, Paxon asks whether the present data should take its place. What is replaced stays in
+the subfolder `before <date>` of the data folder, the keys of other computers too; the service then no longer knows them.
+
 A window with the default settings file then works with the running service instead of starting a core of its own. On Windows the service is
 called `PaxonCore`, runs under `LocalService` and gets the firewall rule »Paxon NT Core« for private and domain networks.
 

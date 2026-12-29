@@ -152,6 +152,7 @@ interfaccia grafica:
 | `--service-status` | mostra lo stato del servizio |
 | `--system`, `--user` | sceglie il servizio di sistema o quello dell’utente |
 | `--take-data FILE` | trasferisce al servizio di sistema i dati di queste impostazioni |
+| `--replace-data` | sostituisce i dati che il servizio ha già; restano nella sottocartella `before <data>` |
 | `--setup-paxnet` | configura PaxNet con una serie di domande |
 | `--edit` | apre le impostazioni in un editor e le controlla prima di applicarle |
 | `--check` | controlla le impostazioni senza modificarle |

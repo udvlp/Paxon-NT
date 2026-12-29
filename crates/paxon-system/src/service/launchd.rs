@@ -13,6 +13,16 @@ fn domain(scope: Scope) -> String {
     }
 }
 
+/// Has launchd let go of the service, and waits until its core has ended.
+fn let_go(scope: Scope) {
+    let _ = command("launchctl", &["bootout", &format!("{}/{LAUNCHD_LABEL}", domain(scope))]);
+    // (it may return while the core still ends; until then bootstrap fails)
+    let begun = Instant::now();
+    while runs(scope) && begun.elapsed() < Duration::from_secs(u64::from(STOP_SECS) + 5) {
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
 fn plist_path(scope: Scope) -> Result<PathBuf, String> {
     let name = format!("{LAUNCHD_LABEL}.plist");
     match scope {
@@ -50,7 +60,16 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
                 std::fs::create_dir_all(data).map_err(|e| format!("{MAC_DATA}: {e}"))?;
                 command("chown", &[&format!("{MAC_ACCOUNT}:{MAC_ACCOUNT}"), MAC_DATA])?;
                 command("chmod", &["750", MAC_DATA])?;
-                said += &take_data(Some(MAC_ACCOUNT))?;
+                let ran = replaces_data() && runs(scope);
+                if ran {
+                    let_go(scope);
+                }
+                said += &take_data(Some(MAC_ACCOUNT)).inspect_err(|_| {
+                    if ran {
+                        let p = plist.to_string_lossy();
+                        let _ = command("launchctl", &["bootstrap", &domain(scope), &p]);
+                    }
+                })?;
                 said += "note: a LaunchDaemon gets no microphone, so no soundmodem\n";
                 // the windows of the group's members take the service's core (K-11)
                 let added = installing_user().filter(|u| {
@@ -63,12 +82,7 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
                 };
             }
             write_file(&plist, &setup.launchd_plist(false, true))?;
-            let _ = command("launchctl", &["bootout", &service]);
-            // (it may return while the core still ends; until then bootstrap fails)
-            let begun = Instant::now();
-            while runs(scope) && begun.elapsed() < Duration::from_secs(u64::from(STOP_SECS) + 5) {
-                std::thread::sleep(Duration::from_millis(250));
-            }
+            let_go(scope);
             let p = plist.to_string_lossy();
             command("launchctl", &["bootstrap", &domain(scope), &p])?;
             Ok(said + &format!("the {} service runs ({})", scope.word(), plist.display()))

@@ -50,6 +50,9 @@ Texte in seinen Datenordner:
 Unter Linux und macOS nimmt Paxon dein Konto in die Gruppe auf; das wirkt nach erneuter Anmeldung. Der Empfangsordner und der Ordner der
 Fernsteuerbefehle liegen beim Dienst ebenfalls im Datenordner (`received` für empfangene Dateien).
 
+Hat der Dienst noch Daten von einer früheren Einrichtung, fragt Paxon, ob die jetzigen an ihre Stelle treten. Die ersetzten bleiben im
+Unterordner `before <Datum>` des Datenordners, auch die Schlüssel anderer Rechner; der Dienst kennt diese dann nicht mehr.
+
 Ein Fenster mit der Standard-Einstellungsdatei arbeitet danach mit dem laufenden Dienst, statt einen eigenen Core zu starten. Unter Windows heißt
 der Dienst `PaxonCore`, läuft unter `LocalService` und erhält die Firewallregel »Paxon NT Core« für private Netze und Domänennetze.
 

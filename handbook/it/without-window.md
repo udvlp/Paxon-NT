@@ -49,6 +49,9 @@ nella sua cartella dei dati:
 Su Linux e macOS Paxon aggiunge il tuo account al gruppo; ha effetto dopo un nuovo accesso. Con il servizio anche la cartella di ricezione
 (`received`) e la cartella dei comandi remoti si trovano nella cartella dei dati.
 
+Se il servizio ha ancora dati di un’installazione precedente, Paxon chiede se quelli attuali devono sostituirli. I dati sostituiti restano
+nella sottocartella `before <data>` della cartella dei dati, anche le chiavi di altri computer; il servizio allora non le conosce più.
+
 Una finestra con il file delle impostazioni standard lavora poi con il servizio in funzione, invece di avviare un proprio core. Su Windows il
 servizio si chiama `PaxonCore`, gira come `LocalService` e riceve la regola del firewall «Paxon NT Core» per reti private e di dominio.
 

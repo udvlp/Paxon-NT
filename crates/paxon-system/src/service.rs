@@ -647,12 +647,20 @@ fn remove_written(path: &Path) -> Result<bool, String> {
     }
 }
 
-/// The settings whose data the system service takes over when it is set up (K-9).
-static TAKE_DATA: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+/// The settings whose data the system service takes over when it is set up (K-9), and whether
+/// they replace what it has.
+static TAKE_DATA: std::sync::Mutex<Option<(PathBuf, bool)>> = std::sync::Mutex::new(None);
 
-/// `--take-data FILE`: the system service set up next takes over the data of these settings.
-pub fn take_data_from(settings: PathBuf) {
-    *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
+/// `--take-data FILE`: the system service set up next takes over the data of these settings;
+/// `replace` (`--replace-data`): in place of those it has.
+pub fn take_data_from(settings: PathBuf, replace: bool) {
+    *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some((settings, replace));
+}
+
+/// Whether the service's data are to be replaced: it must not run meanwhile.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+fn replaces_data() -> bool {
+    TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|t| t.1)
 }
 
 /// Err: the service of `scope` cannot run this program. The system's may not mount an AppImage
@@ -672,7 +680,9 @@ pub(crate) fn can_run(scope: Scope, appimage: bool) -> Result<(), String> {
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn can_take_data() -> Result<(), String> {
     match &*TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) {
-        Some(from) => crate::takeover::check(from, &system_config()).map(|_| ()),
+        Some((from, replace)) => {
+            crate::takeover::check(from, &system_config(), *replace).map(|_| ())
+        }
         None => Ok(()),
     }
 }
@@ -681,10 +691,10 @@ fn can_take_data() -> Result<(), String> {
 /// started), if asked; on Linux and macOS made the service account's (`account`).
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn take_data(account: Option<&str>) -> Result<String, String> {
-    let Some(from) = TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+    let Some((from, replace)) = TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         return Ok(String::new());
     };
-    let said = crate::takeover::take_data(&from, &system_config())?;
+    let said = crate::takeover::take_data(&from, &system_config(), replace)?;
     if let Some(a) = account {
         let data = system_data();
         command("chown", &["-R", &format!("{a}:{a}"), &data.to_string_lossy()])?;

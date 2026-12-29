@@ -135,7 +135,12 @@ fn install(setup: &Setup) -> Result<String, String> {
         }
         command("systemd-sysusers", &[])?;
         command("systemd-tmpfiles", &["--create", "paxon.conf"])?;
-        said += &take_data(Some(LINUX_ACCOUNT))?;
+        let ran = replaces_data() && stop(scope)?;
+        said += &take_data(Some(LINUX_ACCOUNT)).inspect_err(|_| {
+            if ran {
+                let _ = start(scope);
+            }
+        })?;
         // the windows of the group's members take the service's core (K-11)
         said += &match installing_user() {
             Some(u) if command("usermod", &["-aG", LINUX_ACCOUNT, &u]).is_ok() => {

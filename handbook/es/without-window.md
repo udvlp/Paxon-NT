@@ -50,6 +50,9 @@ textos a su carpeta de datos:
 En Linux y macOS, Paxon añade tu cuenta al grupo; el cambio vale tras volver a iniciar sesión. En el servicio, la carpeta de recepción y
 la de los comandos remotos están también en la carpeta de datos (`received` para los archivos recibidos).
 
+Si el servicio aún tiene datos de una instalación anterior, Paxon pregunta si los actuales deben sustituirlos. Los sustituidos se quedan en
+la subcarpeta `before <fecha>` de la carpeta de datos, también las claves de otros ordenadores; el servicio ya no las conoce entonces.
+
 Una ventana con el archivo de configuración estándar trabaja a partir de entonces con el servicio en marcha, en lugar de iniciar un core
 propio. En Windows, el servicio se llama `PaxonCore`, funciona como `LocalService` y recibe la regla de cortafuegos «Paxon NT Core» para
 redes privadas y de dominio.

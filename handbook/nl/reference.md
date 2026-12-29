@@ -151,6 +151,7 @@ zonder grafische omgeving:
 | `--service-status` | toont de status van de dienst |
 | `--system`, `--user` | kiest de systeemdienst of die van de gebruiker |
 | `--take-data BESTAND` | geeft de gegevens van deze instellingen aan de systeemdienst |
+| `--replace-data` | vervangt gegevens die de dienst al heeft; ze blijven in de submap `before <datum>` |
 | `--setup-paxnet` | stelt PaxNet in met vragen in de terminal |
 | `--edit` | opent de instellingen in een editor en controleert ze vóór het overnemen |
 | `--check` | controleert de instellingen zonder wijziging |
