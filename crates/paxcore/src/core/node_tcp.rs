@@ -2,6 +2,7 @@
 //! thread connects and reads, another one writes; what they have to tell comes as
 //! [`Input::NodeTcp`].
 
+use std::io::ErrorKind::{Interrupted, TimedOut, WouldBlock};
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -12,6 +13,10 @@ use super::Input;
 
 /// The time to reach the server.
 const CONNECT: Duration = Duration::from_secs(20);
+/// So long a thread waits for the server at a time. One that takes nothing meanwhile hangs, and
+/// the link is broken off; the reader looks whether it has ended (on Windows a shutdown does not
+/// wake it). Else a server that hangs would keep the link, and never be called again.
+const WAIT: Duration = Duration::from_secs(60);
 /// Bytes that wait to be sent at most, and those of a frame: the node counts the room in these.
 const QUEUE: usize = 16 * 1024;
 const FRAME: usize = ax25::MAX_INFO;
@@ -44,7 +49,7 @@ struct State {
     full: bool,
     /// ... or the core has not taken the last of it.
     unread: bool,
-    /// The core wants no more of it.
+    /// The core wants no more of it, or nothing more goes out.
     closed: bool,
 }
 
@@ -81,13 +86,18 @@ pub(super) struct TcpLink {
 impl TcpLink {
     /// Sets the link up; `tx` gets what becomes of it.
     pub(super) fn dial(address: String, tx: Sender<Input>) -> TcpLink {
+        TcpLink::dial_for(address, WAIT, tx)
+    }
+
+    /// `wait`: [`WAIT`].
+    fn dial_for(address: String, wait: Duration, tx: Sender<Input>) -> TcpLink {
         let line = Arc::new(Line::default());
         let (out, rx) = channel();
         let theirs = line.clone();
         let events = tx.clone();
         let thread = std::thread::Builder::new().name("node-tcp".into());
         let run = move || {
-            run(&address, &theirs, rx, &events);
+            run(&address, wait, &theirs, rx, &events);
             let _ = events.send(Input::NodeTcp { line: theirs, event: TcpEvent::Down });
         };
         if thread.spawn(run).is_err() {
@@ -136,8 +146,16 @@ impl Drop for TcpLink {
 }
 
 /// The link from its setup to its end.
-fn run(address: &str, line: &Arc<Line>, out: Receiver<Vec<u8>>, tx: &Sender<Input>) {
+fn run(
+    address: &str,
+    wait: Duration,
+    line: &Arc<Line>,
+    out: Receiver<Vec<u8>>,
+    tx: &Sender<Input>,
+) {
     let Some(stream) = connect(address).map(Arc::new) else { return };
+    let _ = stream.set_write_timeout(Some(wait));
+    let _ = stream.set_read_timeout(Some(wait));
     {
         let mut s = line.state();
         if s.closed {
@@ -157,7 +175,7 @@ fn run(address: &str, line: &Arc<Line>, out: Receiver<Vec<u8>>, tx: &Sender<Inpu
     let mut buffer = vec![0; CHUNK];
     while line.wait() {
         let n = match (&*stream).read(&mut buffer) {
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) if matches!(e.kind(), Interrupted | WouldBlock | TimedOut) => continue,
             Ok(0) | Err(_) => break,
             Ok(n) => n,
         };
@@ -190,6 +208,39 @@ fn write(mut stream: &TcpStream, line: &Line, out: &Receiver<Vec<u8>>, wake: &Se
         // the node hears of the room
         let _ = wake.send(Input::Wake);
     }
-    // (the other thread reads the end of it)
+    // (the other thread reads the end of it, or looks after a while)
+    line.change(|s| s.closed = true);
     shut_down(stream);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    use super::*;
+
+    /// The server hangs, but its connection stays: once the node has given the link up it ends,
+    /// whether everything has been sent or the server takes no more.
+    #[test]
+    fn a_server_that_hangs_does_not_keep_the_link() {
+        for len in [10, 64 << 20] {
+            let server = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = server.local_addr().unwrap().to_string();
+            let (tx, rx) = channel();
+            let mut link = TcpLink::dial_for(address, Duration::from_millis(500), tx);
+            let _there = server.accept().unwrap();
+            let next = || loop {
+                match rx.recv_timeout(Duration::from_secs(20)) {
+                    Ok(Input::NodeTcp { event, .. }) => return Ok(event),
+                    Ok(_) => {}
+                    Err(e) => return Err(e),
+                }
+            };
+            assert!(matches!(next(), Ok(TcpEvent::Up)));
+            link.send(vec![0; len]);
+            link.finish();
+            let end = next();
+            assert!(matches!(end, Ok(TcpEvent::Down)), "{len}: {end:?}");
+        }
+    }
 }
