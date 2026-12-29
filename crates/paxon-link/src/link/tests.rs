@@ -453,3 +453,23 @@ fn a_command_into_a_dead_line_brings_the_state_anew() {
         }
     }
 }
+
+/// A command given to a new connection before the client has resumed on it makes the core go on
+/// with its events, and those missed would come too late: the state anew.
+#[test]
+fn a_command_before_the_resume_brings_the_state_anew() {
+    let fake = FakeCore::new();
+    let (link, core) = fake.linked();
+    drop(core);
+    let mut core = fake.accept();
+    let begun = Instant::now();
+    while !link.connected() {
+        assert!(begun.elapsed() < Duration::from_secs(10));
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(link.send(Command::Disconnect { channel: ChannelNo::new(1).unwrap() }));
+    core.sender.send(&session()).unwrap();
+    core.sender.send(&message(9)).unwrap();
+    had(&link, 9);
+    assert_eq!(link.link_state().unwrap().generation, 1);
+}

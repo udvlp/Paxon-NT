@@ -136,6 +136,10 @@ struct Resume {
     /// A command without an answer has been sent since the core was heard last: the line may
     /// have been dead by then, and what was written into it is lost if it breaks now.
     unheard: bool,
+    /// The connection has broken and the client has not resumed yet. A command sent now makes
+    /// the core go on with its events, and those missed would come after newer ones: the state
+    /// anew.
+    broken: bool,
 }
 
 impl Shared {
@@ -594,10 +598,11 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                         r.last = 0;
                     }
                     r.run = Some(run);
+                    r.broken = false;
                     if again && same {
                         let mut commands = r.subscribe.clone().into_iter().collect::<Vec<_>>();
                         commands.push(Command::Resume { run, after: r.last });
-                        drop(r);
+                        // (with the lock of `r`: before any other command)
                         if let Some(c) = shared.conn().as_mut() {
                             for command in commands {
                                 let _ = c.send(command);
@@ -618,6 +623,7 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                 Ok(ToClient::Event { mut event, seq }) => {
                     // a core that does not tell its run: the state anew
                     if std::mem::take(&mut again) {
+                        shared.resume().broken = false;
                         shared.new_generation();
                     }
                     {
@@ -660,6 +666,7 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                     {
                         let mut r = shared.resume();
                         r.lost |= unwritten | std::mem::take(&mut r.unheard);
+                        r.broken = true;
                     }
                     let mut i = shared.inbox();
                     i.state.connected = false;
@@ -755,6 +762,7 @@ impl CoreLink for RemoteLink {
             } else {
                 // (a station change is answered only if it is refused by a core before 4.0.4036)
                 r.unheard = true;
+                r.lost |= r.broken;
             }
         }
         let sent = self.shared.conn().as_ref().is_some_and(|c| c.send(command));
