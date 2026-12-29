@@ -757,3 +757,33 @@ fn an_open_station_is_kept_by_the_core_it_belongs_to() {
     let sent = remote.take_sent();
     assert!(!sent.iter().any(|c| matches!(c, Command::ChangeStation { .. })), "{sent:?}");
 }
+
+/// A core that is not reached changes nothing of the one the window has: the switcher shows it
+/// again, with how it runs.
+#[test]
+fn a_failed_change_of_core_keeps_what_is_known_of_the_core() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings));
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    r.core(CoreEvent::CoreState {
+        run: paxcore::CoreRun::Background,
+        up: 7200,
+        clients: 2,
+        reach: None,
+        relay: None,
+    });
+    let shown = |r: &mut Rig| {
+        let menu = r.root(main).find_item(main_win::CORE_MENU).unwrap();
+        (menu.hint.clone(), menu.mark.unwrap().tone)
+    };
+    let before = shown(&mut r);
+    assert!(before.0.contains("2 Fenster"), "{before:?}");
+    choose_remote(&mut r, "pi:7040");
+    assert_ne!(shown(&mut r), before);
+    switched(&mut r);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(shown(&mut r), before);
+}

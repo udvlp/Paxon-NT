@@ -127,8 +127,11 @@ impl App {
                 if choice.remote && self.core_now().is_none() {
                     self.keep_choice(&CoreChoice { remote: false, ..choice });
                 }
-                // the status bar shows the core it has again
-                self.link = None;
+                // the switcher shows the core it has again
+                if let Some(root) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
+                    Self::show_link(root, self.link.as_ref());
+                    self.show_core_switcher(root);
+                }
                 self.ui.add_report(i18n::tr!(i18n::main::CORE_SWITCH_FAILED, &why));
                 (self.wake)();
             }
