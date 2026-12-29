@@ -45,12 +45,22 @@ pub struct PartialKey {
 }
 
 /// Why the partial file of a Didadit reception cannot be had.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpenError {
     /// The announced size does not fit (a forged SIZE would fill the drive).
     NoSpace,
-    /// It cannot be created, or another reception writes it.
-    Unavailable,
+    /// It cannot be created, or another reception writes it; with the system's error text.
+    Unavailable(String),
+}
+
+impl OpenError {
+    /// What the user is told.
+    pub(crate) fn notice(&self, ctx: &Context) -> Notice {
+        match self {
+            OpenError::NoSpace => Notice::NoSpace(ctx.incomplete_dir.clone()),
+            OpenError::Unavailable(e) => Notice::WriteError(e.clone()),
+        }
+    }
 }
 
 /// Where received files go.
@@ -352,7 +362,8 @@ impl Storage for DiskStorage {
         if need > quota(self.incomplete_max, free) {
             return Err(OpenError::NoSpace);
         }
-        let f = open_locked(&path, offset.is_none()).map_err(|_| OpenError::Unavailable)?;
+        let f = open_locked(&path, offset.is_none())
+            .map_err(|e| OpenError::Unavailable(e.to_string()))?;
         Ok((DiskPartial::new(f, path, Some(index), false), offset))
     }
 
@@ -447,7 +458,8 @@ pub(crate) fn open_locked(path: &Path, fresh: bool) -> std::io::Result<File> {
 ////////////////////////////////////////////////////////////////////////////////////////////////
 // In memory
 
-/// Largest file [`MemStorage`] holds; writing beyond fails as on a full drive.
+/// Largest file [`MemStorage`] holds ([`MemStorage::with_file_max`]); writing beyond fails as
+/// on a full drive.
 const MEM_FILE_MAX: u64 = 64 << 20;
 
 /// Files in memory, under the paths they would have on disk (for tests). A clone shares the
@@ -457,6 +469,7 @@ const MEM_FILE_MAX: u64 = 64 << 20;
 pub struct MemStorage {
     ctx: Context,
     fs: Arc<Mutex<MemFiles>>,
+    file_max: u64,
 }
 
 #[derive(Debug, Default)]
@@ -476,11 +489,18 @@ pub struct MemPartial {
     index: Option<PathBuf>,
     /// Where [`PartialFile::append`] writes.
     end: u64,
+    file_max: u64,
 }
 
 impl MemStorage {
     pub fn new(ctx: &Context) -> Self {
-        MemStorage { ctx: ctx.clone(), fs: Arc::default() }
+        MemStorage { ctx: ctx.clone(), fs: Arc::default(), file_max: MEM_FILE_MAX }
+    }
+
+    /// Another size of the largest file, for a drive that gets full.
+    pub fn with_file_max(mut self, max: u64) -> Self {
+        self.file_max = max;
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, MemFiles> {
@@ -508,7 +528,7 @@ impl MemStorage {
         let mut fs = self.lock();
         fs.open.insert(path.clone());
         let end = fs.files.entry(path.clone()).or_default().len() as u64;
-        MemPartial { fs: self.fs.clone(), path, index, end }
+        MemPartial { fs: self.fs.clone(), path, index, end, file_max: self.file_max }
     }
 
     /// A free name after `path`, as [`create_unique`] picks it.
@@ -536,7 +556,7 @@ impl Drop for MemPartial {
 impl PartialFile for MemPartial {
     fn write_at(&mut self, offset: u64, data: &[u8]) -> std::io::Result<()> {
         let end = offset.saturating_add(data.len() as u64);
-        if end > MEM_FILE_MAX {
+        if end > self.file_max {
             return Err(std::io::Error::other("memory storage full"));
         }
         let path = self.path.clone();
@@ -601,7 +621,7 @@ impl Storage for MemStorage {
         let offset = {
             let mut fs = self.lock();
             if fs.open.contains(&path) {
-                return Err(OpenError::Unavailable);
+                return Err(OpenError::Unavailable("in use".into()));
             }
             let resumed = match fs.indexes.get(&index) {
                 Some(b)

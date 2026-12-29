@@ -1303,6 +1303,55 @@ fn rate_meter() {
     assert_eq!(r, 960);
 }
 
+/// A file that cannot be created or written: why is told here as well, not only to the sender.
+#[test]
+fn receivers_tell_why_nothing_is_written() {
+    let dir = TempDir::new("full");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let starts = [
+        (Kind::AutoBin, b"#BIN#5#x.bin\r".to_vec(), b"hello".to_vec()),
+        (
+            Kind::Didadit,
+            b"#DIDADIT#\r".to_vec(),
+            [didadit_info("x.bin", 5, &[1; 16]), didadit_data(&[1; 16], 0, b"hello")].concat(),
+        ),
+        (Kind::Yapp, b"\x05\x01".to_vec(), b"\x01\x08x.bin\x005\0\x02\x05hello".to_vec()),
+    ];
+    fn notices(out: &Output) -> Vec<&Notice> {
+        out.actions
+            .iter()
+            .filter_map(|a| if let Action::Prompt(n) = a { Some(n) } else { None })
+            .collect()
+    }
+    for (kind, header, rest) in &starts {
+        let start = || Detected { kind: *kind, header: header.clone(), rest: rest.clone() };
+        // the drive gets full
+        let full = MemStorage::new(&c).with_file_max(3);
+        let (_, out) = start_receive_in(start(), c.clone(), Limits::default(), full, now);
+        assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
+        let error = Notice::WriteError("memory storage full".into());
+        assert_eq!(notices(&out).first(), Some(&&error), "{kind:?}");
+        assert_eq!(notices(&out).len(), 2, "{kind:?}: {:?}", notices(&out));
+        // no folder for incomplete files: a file has its name
+        std::fs::write(&c.incomplete_dir, b"").unwrap();
+        let (_, out) = start_receive(start(), c.clone(), now);
+        assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
+        let first = notices(&out)[0];
+        assert!(matches!(first, Notice::WriteError(_)), "{kind:?}: {first:?}");
+        std::fs::remove_file(&c.incomplete_dir).unwrap();
+        // the folder would hold too much (AutoBIN has no such limit)
+        if *kind != Kind::AutoBin {
+            let small = DiskStorage::new(&c).with_incomplete_max(3);
+            let (_, out) = start_receive_in(start(), c.clone(), Limits::default(), small, now);
+            assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
+            let no_space = Notice::NoSpace(c.incomplete_dir.clone());
+            assert_eq!(notices(&out).first(), Some(&&no_space), "{kind:?}");
+            std::fs::remove_dir_all(&c.incomplete_dir).unwrap();
+        }
+    }
+}
+
 /// The receivers name their file for the status bar as soon as its header is read.
 #[test]
 fn receivers_name_their_file() {

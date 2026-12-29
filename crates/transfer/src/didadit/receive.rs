@@ -175,9 +175,13 @@ impl<S: Storage> DidaditReceive<S> {
         self.blocks.call = core.ctx.call.to_uppercase();
         let key = PartialKey { md5: self.md5, call: core.ctx.call.clone() };
         // no room for it, or written by another transfer: error 300 (fatal, it aborts)
-        let Ok((f, offset)) = self.storage.open_partial(&key, &mut self.blocks) else {
-            self.send_error(core, out, 300, "");
-            return;
+        let (f, offset) = match self.storage.open_partial(&key, &mut self.blocks) {
+            Ok(opened) => opened,
+            Err(e) => {
+                out.prompt(e.notice(&core.ctx));
+                self.send_error(core, out, 300, "");
+                return;
+            }
         };
         self.file = Some(f);
         let offset = offset.unwrap_or(0);
@@ -229,13 +233,14 @@ impl<S: Storage> DidaditReceive<S> {
         let Some(f) = self.file.as_mut() else {
             return false;
         };
-        let ok = f.write_at(off as u64, &data[6..6 + len]).is_ok();
-        if ok {
-            core.rate.transfer(len, now);
-            let total = self.blocks.add(off, len as i64);
-            core.progress.set(total as u64, out);
+        if let Err(e) = f.write_at(off as u64, &data[6..6 + len]) {
+            out.prompt(Notice::WriteError(e.to_string()));
+            return false;
         }
-        ok
+        core.rate.transfer(len, now);
+        let total = self.blocks.add(off, len as i64);
+        core.progress.set(total as u64, out);
+        true
     }
 
     fn fin_block(&mut self, core: &mut Core, out: &mut Output) {

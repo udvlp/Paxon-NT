@@ -135,6 +135,7 @@ pub fn prompt_text(n: &Notice) -> String {
             format!("{}\r{}", tr!(saved), p.display())
         }
         Notice::WriteError(e) => format!("{e}\r"),
+        Notice::NoSpace(p) => tr!(R::NO_SPACE, path(p)),
         Notice::FileSaved(p) => tr!(R::FILE_SAVED, path(p)),
         Notice::SaveError { target, kept } => tr!(R::ERROR_SAVING_FILE, path(target), path(kept)),
         Notice::CreateFolderError(d) => tr!(R::ERROR_CREATING_FOLDER, path(d)),

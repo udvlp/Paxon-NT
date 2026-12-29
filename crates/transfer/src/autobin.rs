@@ -388,7 +388,10 @@ impl<S: Storage> AutoBinReceive<S> {
         if me.header.length >= 0 {
             match me.storage.create() {
                 Ok(p) => me.file = Some(p),
-                Err(_) => me.abort = true,
+                Err(e) => {
+                    out.prompt(Notice::WriteError(e.to_string()));
+                    me.abort = true;
+                }
             }
         } else {
             me.abort = true;
@@ -468,13 +471,18 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
                 self.remaining -= n as i64;
                 self.my_crc = crate::crc::crc16(data, self.my_crc);
                 // A write error aborts: the CRC runs over the received bytes.
-                let ok = self.file.as_mut().is_some_and(|f| f.append(data).is_ok());
-                if !ok {
-                    self.abort = true;
-                } else {
-                    core.rate.transfer(n, now);
-                    let done = (i64::from(self.header.length) - self.remaining) as u64;
-                    core.progress.set(done, out);
+                match self.file.as_mut().map(|f| f.append(data)) {
+                    Some(Ok(())) => {
+                        core.rate.transfer(n, now);
+                        let done = (i64::from(self.header.length) - self.remaining) as u64;
+                        core.progress.set(done, out);
+                    }
+                    failed => {
+                        if let Some(Err(e)) = failed {
+                            out.prompt(Notice::WriteError(e.to_string()));
+                        }
+                        self.abort = true;
+                    }
                 }
             }
         }

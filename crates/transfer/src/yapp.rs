@@ -496,6 +496,11 @@ impl<S: Storage> YappReceive<S> {
         core.end(EndReason::Aborted);
     }
 
+    fn fail_to_write(&mut self, core: &mut Core, e: std::io::Error, out: &mut Output) {
+        out.prompt(Notice::WriteError(e.to_string()));
+        self.fail(core, "Cannot write the file");
+    }
+
     /// The file is not taken (Not_Rdy), which ends the transfer.
     fn refuse(&mut self, core: &mut Core, reason: &str, out: &mut Output) {
         out.send(packet(NAK, reason.as_bytes()));
@@ -525,16 +530,21 @@ impl<S: Storage> YappReceive<S> {
                     (Some(_), Some(&(0, to))) => to + 1,
                     _ => 0,
                 };
-                let cut = f.truncate(have as u64).is_ok();
+                let cut = f.truncate(have as u64);
                 self.file = Some(f);
-                if !cut {
-                    self.fail(core, "Cannot write the file");
-                    return;
+                if let Err(e) = cut {
+                    return self.fail_to_write(core, e, out);
                 }
                 have
             }
-            Err(OpenError::NoSpace) => return self.refuse(core, "No space left", out),
-            Err(OpenError::Unavailable) => return self.refuse(core, "Cannot create the file", out),
+            Err(e) => {
+                out.prompt(e.notice(&core.ctx));
+                let reason = match e {
+                    OpenError::NoSpace => "No space left",
+                    OpenError::Unavailable(_) => "Cannot create the file",
+                };
+                return self.refuse(core, reason, out);
+            }
         };
         self.blocks = BlockList::new(h.size, &core.ctx.call);
         self.blocks.add(0, offset);
@@ -557,8 +567,8 @@ impl<S: Storage> YappReceive<S> {
         if at + len > self.blocks.size {
             return self.fail(core, "File longer than announced");
         }
-        if f.write_at(at as u64, data).is_err() {
-            return self.fail(core, "Cannot write the file");
+        if let Err(e) = f.write_at(at as u64, data) {
+            return self.fail_to_write(core, e, out);
         }
         self.asked_rest = false;
         core.rate.transfer(data.len(), now);

@@ -149,8 +149,10 @@ pub enum Notice {
     /// The file received line by line was stored here.
     LineReceiveSaved(LineKind, PathBuf),
     LineReceiveNotSaved(LineKind),
-    /// Writing a received file failed, with the system's error text.
+    /// Creating or writing a received file failed, with the system's error text.
     WriteError(String),
+    /// A file announced does not fit into this folder for incomplete files.
+    NoSpace(PathBuf),
     /// A received file was stored here.
     FileSaved(PathBuf),
     /// A received file could not be stored at `target`; it is still at `kept`.
