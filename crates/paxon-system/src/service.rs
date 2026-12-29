@@ -724,10 +724,10 @@ mod systemd;
 pub(crate) mod windows;
 
 /// `--install-update-helper` (Windows, for the installer on an update): sets up the service
-/// of the update helper beside the system service.
+/// of the update helper beside the system service, which runs this program from now on.
 pub fn install_update_helper() -> Result<String, String> {
     #[cfg(windows)]
-    return windows::install_helper().map(|()| format!("service {} set up", WINDOWS_HELPER));
+    return windows::update_services().map(|()| format!("service {} set up", WINDOWS_HELPER));
     #[cfg(not(windows))]
     Err("only on Windows".into())
 }

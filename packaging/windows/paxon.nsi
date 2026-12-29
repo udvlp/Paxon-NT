@@ -505,7 +505,8 @@ Section "Paxon"
 
 	${If} $Service == 1
 		${If} $ServiceWas == 1
-			; the update helper of the core, also where an older version set up the service
+			; the update helper of the core, also where an older version set up the service, and
+			; the service with the program of $INSTDIR, if that is another folder now
 			nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --install-update-helper'
 			Pop $0
 			${If} $ServiceRan == 1
