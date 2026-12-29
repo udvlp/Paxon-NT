@@ -413,6 +413,25 @@ fn tells(n: &mut Node, ms: u64, link: LinkId, data: &[u8]) {
     n.take_actions();
 }
 
+/// A neighbour of FlexNet that sets its link up again is none of NET/ROM for that.
+#[test]
+fn a_reset_makes_no_neighbour_of_netrom() {
+    let mut n = one(|c| {
+        c.links = vec![link_line("1 DB0NBR")];
+        c.ports[0].netrom = true;
+        c.alias = "NOD".into();
+    });
+    let link = neighbour(&mut n, 1, "DB0NBR");
+    let of = Neighbour { port: Port(1), call: call("DB0NBR") };
+    assert!(n.flexnet.knows(of) && !n.netrom.knows(of));
+    n.input(at(2000), Input::Reset { link });
+    assert!(n.flexnet.knows(of) && !n.netrom.knows(of));
+    // one of NET/ROM starts anew
+    n.input(at(3000), Input::Data { link, pid: 0xCF, data: vec![0; 20] });
+    n.input(at(4000), Input::Reset { link });
+    assert!(n.netrom.knows(of));
+}
+
 #[test]
 fn the_narrower_range_of_ssids_goes_first() {
     let mut n = one(|c| c.links = vec![link_line("1 DB0NBR"), link_line("1 DB0NBS")]);
