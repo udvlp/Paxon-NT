@@ -147,10 +147,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         #[cfg(not(windows))]
         let mut next = if self.result.is_none() { self.pass_hover(el) } else { None };
         let now = Instant::now();
-        let deactivated = program_deactivated(
-            std::mem::take(&mut self.focus_lost),
-            self.windows.values().map(|f| f.focused),
-        );
+        let focus_lost = std::mem::take(&mut self.focus_lost);
+        let deactivated = program_deactivated(focus_lost, self.windows.values().map(|f| f.focused));
+        self.active =
+            still_active(self.active, deactivated, self.windows.values().any(|f| f.focused));
         let mut timed = Vec::new();
         for (&id, f) in self.windows.iter_mut() {
             let Some(s) = self.forms.get_mut(id) else { continue };
@@ -485,6 +485,7 @@ where
         result: None,
         error: None,
         focus_lost: false,
+        active: true,
         appearance: None,
         woken,
     };
@@ -508,9 +509,16 @@ fn program_deactivated(focus_lost: bool, mut focused: impl Iterator<Item = bool>
     focus_lost && !focused.any(|f| f)
 }
 
+/// Whether the program is the active one after a batch of events: it `was`, and stays so until
+/// it loses the focus to another program. That no window has the focus is not enough: a dialog
+/// is gone before its owner hears that it has the focus, and macOS tells a new window nothing.
+fn still_active(was: bool, deactivated: bool, focused: bool) -> bool {
+    focused || (was && !deactivated)
+}
+
 #[cfg(test)]
 mod focus_tests {
-    use super::program_deactivated;
+    use super::{program_deactivated, still_active};
 
     #[test]
     fn hints_go_only_when_the_program_loses_the_focus() {
@@ -521,5 +529,16 @@ mod focus_tests {
         // no window lost the focus in this batch
         assert!(!program_deactivated(false, [false, false].into_iter()));
         assert!(!program_deactivated(false, [true].into_iter()));
+    }
+
+    #[test]
+    fn the_program_is_active_until_another_one_gets_the_focus() {
+        // at the start and between the end of a dialog and the focus of its owner no window
+        // has the focus
+        assert!(still_active(true, false, false));
+        // another program is in front, until a window gets the focus again
+        assert!(!still_active(true, true, false));
+        assert!(!still_active(false, false, false));
+        assert!(still_active(false, false, true));
     }
 }

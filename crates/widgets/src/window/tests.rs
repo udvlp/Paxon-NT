@@ -174,6 +174,19 @@ fn stored_places_stay_on_a_monitor() {
 }
 
 #[test]
+fn a_dialog_opened_in_the_background_has_the_main_window_flash() {
+    let fonts = Fonts::new(None, &[]);
+    let mut forms = Forms::default();
+    let main = forms.open(named(&fonts, "Main"), None, false);
+    let dlg = forms.open(named(&fonts, "Dlg"), Some(main), true);
+    let sub = forms.open(named(&fonts, "Sub"), Some(dlg), true);
+    // the one with a button in the task bar, once however many ask
+    forms.ask_attention(sub);
+    forms.ask_attention(dlg);
+    assert_eq!(forms.flash, [(main, Flash::Inactive)]);
+}
+
+#[test]
 fn modal_dialogs_block_the_forms_open_before() {
     let fonts = Fonts::new(None, &[]);
     let mut forms = Forms::default();

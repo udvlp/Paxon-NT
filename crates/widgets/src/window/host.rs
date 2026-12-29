@@ -253,6 +253,9 @@ pub(super) struct Host<'f, H> {
     /// A window lost the focus since the last `about_to_wait`, which hides the hints if no
     /// window of the program has it then.
     pub(super) focus_lost: bool,
+    /// The program is the active one, as far as the events tell (`still_active`); true at the
+    /// start, as the user has just started it.
+    pub(super) active: bool,
     /// Set by the program's wakers.
     pub(super) woken: super::Woken,
     /// The appearance the program chose (`Context::set_appearance`); None: never chosen, the
@@ -261,9 +264,20 @@ pub(super) struct Host<'f, H> {
 }
 
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
+    /// Whether the program is the active one; a window that has the focus may not have heard of
+    /// it yet.
+    fn is_active(&self) -> bool {
+        self.active || self.windows.values().any(|f| f.focused || f.window.has_focus())
+    }
+
     /// Creates the window of form `id`, placed as its `placement` says, owned by the owner's
-    /// window.
-    fn open_window(&mut self, el: &dyn ActiveEventLoop, id: FormId) -> Result<(), Error> {
+    /// window. A dialog takes the focus only if the program is the `active` one.
+    fn open_window(
+        &mut self,
+        el: &dyn ActiveEventLoop,
+        id: FormId,
+        active: bool,
+    ) -> Result<(), Error> {
         let slot = self.forms.get(id).expect("open form");
         let root = &slot.root;
         let fw = root.window().cloned().unwrap_or_default();
@@ -292,7 +306,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         // Elsewhere the window level decides: a dialog of a window that stays on top would
         // open behind it, out of sight, while its owner is blocked.
         let on_top = fw.stay_on_top || (!cfg!(windows) && owner.is_some_and(|o| o.on_top));
-        let attrs = self.window_attributes(el, id, size, guess, on_top);
+        let attrs = self.window_attributes(el, id, size, guess, on_top).with_active(active);
         // Windows: owned by the owner's window (`sysmenu`)
         #[cfg(windows)]
         let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
@@ -342,7 +356,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             WindowState::Minimized => window.set_minimized(true),
             WindowState::Normal => {}
         }
-        if dialog {
+        if dialog && active {
             window.focus_window();
         }
         let surface = new_surface(&window)?;
@@ -656,6 +670,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         if let Some(a) = self.forms.appearance.take() {
             self.set_appearance(el, a);
         }
+        // Before any window goes. A window opened or closed by itself (a download is ready)
+        // must not take the keyboard from another program: winit gets past the system's guard
+        // against that. The program asks for attention instead.
+        let active = self.is_active();
         'settle: loop {
             let mut new: Vec<FormId> = self
                 .forms
@@ -686,10 +704,16 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                     }
                     continue 'settle;
                 }
-                if let Err(e) = self.open_window(el, id) {
+                // a window about to come to the front (a note clicked on, a second start of the
+                // program) takes the focus in any case, and with it what opens meanwhile
+                let take = active || !self.forms.front.is_empty();
+                if let Err(e) = self.open_window(el, id, take) {
                     self.error = Some(e);
                     el.exit();
                     return;
+                }
+                if !take {
+                    self.forms.ask_attention(id);
                 }
                 if id == self.main {
                     self.startup = Startup::Running;
@@ -718,8 +742,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 return;
             }
             if let Some(o) = owner {
-                let active = self.forms.blocker(o).unwrap_or(o);
-                if let Some(w) = self.windows.get(&active) {
+                let next = self.forms.blocker(o).unwrap_or(o);
+                if !active && self.forms.front.is_empty() {
+                    self.forms.ask_attention(next);
+                } else if let Some(w) = self.windows.get(&next) {
                     w.window.focus_window();
                 }
             }

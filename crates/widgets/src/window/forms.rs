@@ -101,6 +101,18 @@ impl Forms {
         self.slots[i + 1..].iter().rev().find(|s| s.modal).map(|s| s.id)
     }
 
+    /// Form `id` opened or changed while another program is in front: the window without an
+    /// owner above it flashes, the one with a button in the task bar.
+    pub(super) fn ask_attention(&mut self, id: FormId) {
+        let mut top = id;
+        while let Some(owner) = self.get(top).and_then(|s| s.owner) {
+            top = owner;
+        }
+        if !self.flash.contains(&(top, Flash::Inactive)) {
+            self.flash.push((top, Flash::Inactive));
+        }
+    }
+
     /// Asks to close `id` (done by the host after the program's callback returns).
     pub(super) fn request_close(&mut self, id: FormId, result: DialogResult) {
         if self.index(id).is_some() && !self.closing.iter().any(|&(c, _)| c == id) {
