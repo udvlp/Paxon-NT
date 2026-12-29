@@ -94,23 +94,8 @@ pub fn parse_7plus_header(line: &[u8]) -> SevenPlusHeader {
     }
 }
 
-impl LineReceive {
-    /// Starts 7Plus reception after a ` go_7+. ` header line.
-    pub fn start_7plus(header_line: &[u8], ctx: Context) -> (Session<Self>, Output) {
-        let storage = DiskStorage::new(&ctx);
-        Self::start_7plus_in(header_line, ctx, storage)
-    }
-
-    /// Starts GoText reception after a ` go_text. ` or ` go_info. ` header line. Files with
-    /// the extension COR or ERR are not shown while received.
-    pub fn start_gotext(header_line: &[u8], ctx: Context) -> (Session<Self>, Output) {
-        let storage = DiskStorage::new(&ctx);
-        Self::start_gotext_in(header_line, ctx, storage)
-    }
-}
-
 impl<S: Storage> LineReceive<S> {
-    /// [`LineReceive::start_7plus`], the file in `storage`.
+    /// Starts 7Plus reception after a ` go_7+. ` header line, the file in `storage`.
     pub fn start_7plus_in(header_line: &[u8], ctx: Context, storage: S) -> (Session<Self>, Output) {
         let mut out = Output::default();
         out.push(Action::Sound(Sound::Start));
@@ -147,7 +132,8 @@ impl<S: Storage> LineReceive<S> {
         (s, out)
     }
 
-    /// [`LineReceive::start_gotext`], the file in `storage`.
+    /// Starts GoText reception after a ` go_text. ` or ` go_info. ` header line, the file in
+    /// `storage`. Files with the extension COR or ERR are not shown while received.
     pub fn start_gotext_in(
         header_line: &[u8],
         ctx: Context,
