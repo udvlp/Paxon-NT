@@ -39,7 +39,7 @@ use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 pub use limits::Limits;
 use limits::{IpEntry, IpKey, Throttle};
 pub use push::PushSettings;
-use push::{Notification, Pusher};
+use push::{Notification, PER_CORE, Pusher};
 
 use crate::protocol::{
     CORE_PATH, CoreId, FromRelay, MAX_PUSH, Nonce, Reason, SessionId, TicketHash, ToRelay, VERSION,
@@ -95,6 +95,8 @@ struct Core {
     ip: IpKey,
     tickets: HashSet<TicketHash>,
     tx: mpsc::UnboundedSender<Control>,
+    /// Its places among the notifications under way.
+    pushes: Arc<Semaphore>,
 }
 
 /// A session, waiting for the core's data connection (`pending`) or running.
@@ -208,7 +210,8 @@ impl Shared {
         }
         let conn = st.next_conn;
         st.next_conn += 1;
-        let core = Core { conn, ip, tickets: tickets.into_iter().collect(), tx };
+        let tickets = tickets.into_iter().collect();
+        let core = Core { conn, ip, tickets, tx, pushes: Arc::new(Semaphore::new(PER_CORE)) };
         if let Some(old) = st.cores.insert(id, core) {
             let _ = old.tx.send(Control::Close(close::REPLACED));
             if let Some(e) = st.ips.get_mut(&old.ip) {
@@ -299,9 +302,10 @@ impl Shared {
             debug!("notification of core {} dropped: too many today", core.short());
             return;
         }
-        let Some(tx) = self.lock().cores.get(&core).map(|c| c.tx.clone()) else { return };
+        let of_core = self.lock().cores.get(&core).map(|c| (c.tx.clone(), c.pushes.clone()));
+        let Some((tx, pushes)) = of_core else { return };
         self.stats.pushes.fetch_add(1, Ordering::Relaxed);
-        pusher.send(n, move |token| {
+        pusher.send(n, pushes, move |token| {
             let _ = tx.send(Control::PushGone(token));
         });
     }

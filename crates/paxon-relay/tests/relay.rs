@@ -781,6 +781,38 @@ fn notifications_are_limited_per_core_and_day() {
     assert!(asked.recv_timeout(Duration::from_millis(500)).is_err());
 }
 
+/// While the push service does not answer, one core cannot take all the places of the
+/// notifications under way: those of another still go.
+#[test]
+fn notifications_of_one_core_leave_room_for_others() {
+    let (answer, wait) = std::sync::mpsc::channel::<()>();
+    let (push, asked) = fake_push(move |_| {
+        let _ = wait.recv();
+        (200, "{}")
+    });
+    let (r, _dir) = relay_with_push(push, quick());
+    let mut many = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    for _ in 0..70 {
+        notify(&mut many, "many", vec![1]);
+    }
+    // (the answer comes after the relay has read them)
+    many.control.send(Message::Ping(Vec::new().into())).unwrap();
+    assert!(matches!(many.control.read(), Ok(Message::Pong(_))));
+    let mut one = FakeCore::login(r.addr(), 2, &[KEY]).unwrap();
+    notify(&mut one, "one", vec![1]);
+    one.control.send(Message::Ping(Vec::new().into())).unwrap();
+    assert!(matches!(one.control.read(), Ok(Message::Pong(_))));
+    drop(answer);
+    let bodies: Vec<String> =
+        std::iter::from_fn(|| asked.recv_timeout(Duration::from_secs(2)).ok().map(|a| a.2))
+            .collect();
+    let of = |token: &str| {
+        let token = format!(r#""token":"{token}""#);
+        bodies.iter().filter(|b| b.contains(&token)).count()
+    };
+    assert_eq!((of("many"), of("one")), (16, 1));
+}
+
 #[test]
 fn a_relay_without_a_service_account_passes_no_notifications_on() {
     let r = relay(quick());
