@@ -3,7 +3,7 @@
 
 use ax25::{Callsign, Digi, Frame};
 
-use crate::flexnet::{PeerInfo, PeerKind};
+use crate::flexnet::PeerKind;
 use crate::{Action, Clock, Neighbour, Node, Port};
 
 /// The way to a station.
@@ -33,12 +33,12 @@ impl Node {
         let mut way = self.way_to(n).to_vec();
         // a station the neighbour stands for is its business; its other SSIDs are the neighbour
         // itself ((X)NET sends a connect back whose path has it twice), and so is a Local
-        let itself = |p: &PeerInfo| {
-            let range = n.call.ssid()..=p.high;
-            matches!(p.kind, PeerKind::Local { .. })
+        let itself = |(kind, high): (PeerKind, u8)| {
+            let range = n.call.ssid()..=high;
+            matches!(kind, PeerKind::Local { .. })
                 || next.call() == n.call.call() && range.contains(&next.ssid())
         };
-        if n.call != next && !self.flexnet.peers().any(|p| p.neighbour == n && itself(&p)) {
+        if n.call != next && !self.flexnet.peer(n).is_some_and(itself) {
             way.push(n.call);
         }
         Some((n.port, way))

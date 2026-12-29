@@ -211,6 +211,10 @@ impl Peer {
         self.kind == PeerKind::FlexNet
     }
 
+    fn high(&self, n: Neighbour) -> u8 {
+        if self.is_node() { self.link.high(n) } else { self.high.max(n.call.ssid()) }
+    }
+
     /// When something is due next.
     fn next(&self) -> Option<u64> {
         match self.state {
@@ -565,9 +569,19 @@ impl FlexNet {
         self.peers.iter().filter_map(cost).collect()
     }
 
+    /// The kind of a neighbour and its upper SSID.
+    pub fn peer(&self, n: Neighbour) -> Option<(PeerKind, u8)> {
+        self.peers.get(&n).map(|p| (p.kind, p.high(n)))
+    }
+
     pub fn peers(&self) -> impl Iterator<Item = PeerInfo> {
-        self.peers.iter().map(|(&n, p)| {
-            let told = |s: &Slot| matches!(s, Slot::Learned { .. });
+        let mut destinations: BTreeMap<Neighbour, usize> = BTreeMap::new();
+        for (&n, s) in self.table.values().flat_map(|e| &e.slots) {
+            if matches!(s, Slot::Learned { .. }) {
+                *destinations.entry(n).or_default() += 1;
+            }
+        }
+        self.peers.iter().map(move |(&n, p)| {
             let local = match p.kind {
                 PeerKind::Local { cost } => Some(cost.min(MAX_LOCAL)).filter(|c| *c > 0),
                 PeerKind::FlexNet => None,
@@ -578,15 +592,11 @@ impl FlexNet {
                 option: p.option,
                 found: p.found.is_some(),
                 state: p.state(),
-                high: if p.is_node() { p.link.high(n) } else { p.high.max(n.call.ssid()) },
+                high: p.high(n),
                 own: p.link.own(),
                 other: p.link.other,
                 cost: local.or(p.link.cost()),
-                destinations: self
-                    .table
-                    .values()
-                    .filter(|e| e.slots.get(&n).is_some_and(told))
-                    .count(),
+                destinations: destinations.get(&n).copied().unwrap_or(0),
             }
         })
     }
