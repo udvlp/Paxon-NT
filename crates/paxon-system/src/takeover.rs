@@ -37,8 +37,6 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
             said += &format!("\nthe folder for {what}: {folder}");
         }
     }
-    config.save_core(to).map_err(|e| format!("{}: {e}", to.display()))?;
-    said += &format!("\n{}", to.display());
     for (file, theirs) in
         [(clients_path(from), clients_path(to)), (convers_path(from), convers_path(to))]
     {
@@ -54,6 +52,9 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
             said += &format!("\n{name}");
         }
     }
+    // last: what failed before can be tried again
+    config.save_core(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    said += &format!("\n{}", to.display());
     Ok(said)
 }
 
@@ -113,5 +114,25 @@ mod tests {
         assert!(service.join("Text Buffers/old/Journal01.pxj").is_file());
         // never over settings that are there
         assert!(take_data(&from, &to).is_err());
+    }
+
+    /// What failed halfway can be tried again: the settings, which would refuse it, come last.
+    #[test]
+    fn a_failure_leaves_no_settings_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let (user, service) = (dir.path().join("user"), dir.path().join("service"));
+        std::fs::create_dir_all(user.join("Database")).unwrap();
+        std::fs::create_dir_all(&service).unwrap();
+        std::fs::write(user.join("Database/stations.json"), "[]").unwrap();
+        let from = user.join("paxon.toml");
+        config::Config::default().save(&from).unwrap();
+        let to = service.join("paxon.toml");
+        // a file where the folder should go
+        std::fs::write(service.join("Database"), "").unwrap();
+        assert!(take_data(&from, &to).is_err());
+        assert!(!to.exists());
+        std::fs::remove_file(service.join("Database")).unwrap();
+        take_data(&from, &to).unwrap();
+        assert!(to.is_file() && service.join("Database/stations.json").is_file());
     }
 }
