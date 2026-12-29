@@ -296,3 +296,36 @@ fn the_connect_dialog_keeps_its_size() {
     let (_, rects) = open(&mut r);
     assert_eq!(rects, [call, ports, my_call, ok]);
 }
+
+/// Without a connection to the core the connect does not go: the dialog says so and takes input
+/// on, instead of waiting for an answer.
+#[test]
+fn a_connect_without_the_core_is_told_at_once() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.app.model.ports.states.insert(
+        PortId(99),
+        crate::app::PortState {
+            status: paxcore::DeviceStatus::Ready,
+            detail: String::new(),
+            info: Some(paxcore::PortInfo {
+                name: "Testport".into(),
+                id: "TEST99".into(),
+                ..Default::default()
+            }),
+        },
+    );
+    r.click(main, main_win::CONNECT);
+    let d = r.form(connect::FORM);
+    ui::set_text(r.root(d), connect::MY_CALL, "DG1FAZ");
+    ui::set_text(r.root(d), connect::CALL, "DB0ABC");
+    r.event(d, AppEvent::Control(Event::Change(connect::CALL.into())));
+    r.core.refuse.store(true, std::sync::atomic::Ordering::SeqCst);
+    r.click(d, connect::OK);
+    assert!(ui::enabled(r.root(d), connect::OK) && ui::enabled(r.root(d), connect::CANCEL));
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = caption(r.root(msg), msg_box::MESSAGE);
+    assert_eq!(text, i18n::main::CORE_REQUEST_LOST.text());
+}
