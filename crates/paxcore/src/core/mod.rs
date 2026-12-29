@@ -559,6 +559,13 @@ impl Core {
     /// Takes one input at the time `now`. The ports do not run yet: [`Core::poll`] follows.
     pub fn handle(&mut self, input: Input, now: Now) {
         self.now = now;
+        // (the time since the last round is none of what the input begins, a DISC for one)
+        let ms = self.time().ms;
+        for p in self.ports.iter_mut().filter(|p| p.running) {
+            if let Some(f) = p.frame() {
+                f.engine.tick(ms);
+            }
+        }
         self.input(input);
     }
 
