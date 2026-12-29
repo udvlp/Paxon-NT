@@ -502,17 +502,6 @@ impl<'f> Harness<'f> {
         std::mem::take(&mut self.forms.front)
     }
 
-    /// The forms asked to flash (`Context::flash_if_minimized`, `flash_if_inactive`) since the
-    /// last call.
-    pub fn take_flashed(&mut self) -> Vec<(FormId, Flash)> {
-        std::mem::take(&mut self.forms.flash)
-    }
-
-    /// The appearance asked for (`Context::set_appearance`) since the last call.
-    pub fn take_appearance(&mut self) -> Option<Appearance> {
-        self.forms.appearance.take()
-    }
-
     /// Moves the focus on form `id` to the control `name` (as a click on it would).
     pub fn set_focus(&mut self, id: FormId, name: &str) -> bool {
         let Some(s) = self.forms.get_mut(id) else { return false };

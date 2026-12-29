@@ -291,11 +291,6 @@ pub fn paint(
     n
 }
 
-/// The number of lines of `paras` in a width of `w`.
-pub fn line_count(fonts: &Fonts, w: i32, paras: &[Para], font: &str) -> usize {
-    paras.iter().map(|p| layout(fonts, font, p, w - px(p.right)).len()).sum()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

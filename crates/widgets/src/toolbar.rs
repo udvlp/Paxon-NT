@@ -579,11 +579,6 @@ pub fn dock_layout(dock_w: i32, bars: &[(&Toolbar, &[Item])], face: &Face) -> (V
     (rects, across)
 }
 
-/// Whether a bar shows images (its rows then take their height from the items).
-pub fn has_images(items: &[Item]) -> bool {
-    items.iter().any(|i| matches!(i, Item::Button { image: Some(_), .. }))
-}
-
 /// How `image_effect` changes the pixels an image covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Effect {

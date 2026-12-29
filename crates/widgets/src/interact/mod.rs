@@ -109,7 +109,7 @@ pub struct Interaction {
     /// `MouseMove` of the control with the mouse captured, a console's text dragged out, the
     /// steps of a held up-down arrow.
     events: Vec<Event>,
-    /// The focus last reported by `focus_entered`.
+    /// The focus last reported by `focus_moved`.
     entered: Option<ControlId>,
     /// The program's hints over its consoles.
     pub(crate) console_hints: Option<crate::console::HintSource>,
@@ -615,11 +615,6 @@ impl Interaction {
             return None;
         }
         find_shown(root, &|c| c.enabled && matches!(c.kind, Kind::InputLine(_)))
-    }
-
-    /// `Event::Enter`: the control the focus has moved to since the last call, if it moved.
-    pub fn focus_entered(&mut self, root: &Control) -> Option<Event> {
-        self.focus_moved(root).into_iter().find(|e| matches!(e, Event::Enter(_)))
     }
 
     /// `Event::Exit` of the control the focus has left and `Event::Enter` of the one it has

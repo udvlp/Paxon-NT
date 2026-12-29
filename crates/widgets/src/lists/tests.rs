@@ -505,7 +505,7 @@ fn combo_wheel_adds_up_small_steps() {
     assert!(combo_wheel_lines(&mut obj, &mut st, &face, 1).changed);
     assert_eq!(selected(&obj), Some(5));
     // whole notches as before
-    assert!(combo_wheel(&mut obj, &mut st, &face, 2).changed);
+    assert!(combo_wheel_lines(&mut obj, &mut st, &face, 2 * WHEEL_LINES).changed);
     assert_eq!(selected(&obj), Some(3));
     // the open list scrolls line by line
     combo_mouse_down(&mut obj, &mut st, MouseButton::Left);
@@ -1230,7 +1230,7 @@ fn dropdown_mouse_and_painting() {
     // 12 items, 8 visible: a bar
     assert_eq!(b.get(rect.right() - 2, rect.y + 30), Some(color::BTN_FACE));
     // the wheel scrolls the open list
-    assert!(combo_wheel(&mut obj, &mut st, &face, -1).repaint);
+    assert!(combo_wheel_lines(&mut obj, &mut st, &face, -WHEEL_LINES).repaint);
     assert_eq!(st.drop_top, 3);
     // a click selects and closes
     dropdown_mouse_down(&mut obj, &mut st, rect, &face, 50, rect.y + 1 + 2);
@@ -1244,7 +1244,7 @@ fn dropdown_mouse_and_painting() {
     assert!(out.repaint && !out.changed && !obj.dropped);
     assert_eq!(selected(&obj), Some(3));
     // the wheel on the closed box moves the selection
-    assert!(combo_wheel(&mut obj, &mut st, &face, -1).changed);
+    assert!(combo_wheel_lines(&mut obj, &mut st, &face, -WHEEL_LINES).changed);
     assert_eq!(selected(&obj), Some(4));
 }
 

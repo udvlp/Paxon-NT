@@ -66,12 +66,8 @@ pub fn decode_bmp(bmp: &[u8]) -> Option<(i32, i32, Vec<Rgb>)> {
 }
 
 impl Glyph {
-    /// `data`: the size, then the .bmp file. Only uncompressed 1/4/8/24/32-bit images.
-    pub fn from_data(data: &[u8]) -> Option<Glyph> {
-        Glyph::from_bmp(data.get(4..)?)
-    }
-
-    /// A .bmp file whose lower left pixel's colour is transparent.
+    /// A .bmp file whose lower left pixel's colour is transparent. Only uncompressed
+    /// 1/4/8/24/32-bit images.
     pub fn from_bmp(bmp: &[u8]) -> Option<Glyph> {
         let (width, height, px) = decode_bmp(bmp)?;
         let transparent = px[((height - 1) * width) as usize];
@@ -286,7 +282,8 @@ mod tests {
             .step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
             .collect();
-        let g = Glyph::from_data(&data).unwrap();
+        // the size, then the .bmp file
+        let g = Glyph::from_bmp(&data[4..]).unwrap();
         assert_eq!((g.width, g.height), (16, 16));
         // the tip of the arrow at the top, grey (palette 8 = $808080)
         let row = |y: i32| {
