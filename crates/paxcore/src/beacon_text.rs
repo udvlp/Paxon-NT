@@ -90,7 +90,7 @@ pub(crate) fn expand(
         out.push_str(before);
         out.push_str(&match variable {
             Variable::File(name) => {
-                line(name).filter(|_| is_file_name(name)).ok_or_else(|| name.to_string())?
+                is_file_name(name).then(|| line(name)).flatten().ok_or_else(|| name.to_string())?
             }
             Variable::Letter('T') => v.wall.strftime("%H:%M").to_string(),
             Variable::Letter('D') => v.wall.strftime("%Y-%m-%d").to_string(),
@@ -204,6 +204,6 @@ mod tests {
     fn expand_any(name: &str) -> Result<String, String> {
         let wall = jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0);
         let v = Values { wall, utc: Timestamp::UNIX_EPOCH, version: "", uptime: 0, call: "" };
-        expand(&format!("%({name})"), &v, |_| Some("x".into()))
+        expand(&format!("%({name})"), &v, |_| panic!("{name} is asked for"))
     }
 }
