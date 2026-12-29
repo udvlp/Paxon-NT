@@ -845,6 +845,122 @@ fn lending_is_an_experiment() {
     assert!(!e.find(exp::LEND_PORTS).unwrap().enabled);
 }
 
+/// An extension with settings of every kind.
+fn example() -> paxcore::ExtensionInfo {
+    let text = r#"
+        id = "example"
+        name = "Example modem"
+        version = "1.0.0"
+        interface = 1
+        kind = "modem"
+        text = { de = "Ein Beispiel.", en = "An example." }
+        [[setting]]
+        key = "speed"
+        type = "choice"
+        default = "slow"
+        label = { de = "Tempo", en = "Speed" }
+        choice = [
+            { value = "slow", label = { de = "langsam", en = "slow" } },
+            { value = "fast", label = { de = "schnell", en = "fast" }, hint = { de = "Braucht viel.", en = "Needs much." } },
+        ]
+        [[setting]]
+        key = "tries"
+        type = "number"
+        default = "10"
+        min = 1
+        max = 20
+        label = { de = "Versuche", en = "Tries" }
+        [[setting]]
+        key = "loud"
+        type = "switch"
+        default = "no"
+        label = { de = "Laut", en = "Loud" }
+    "#;
+    let description = paxon_addon::description::Description::parse(text).unwrap();
+    let (id, fault) = ("example".into(), String::new());
+    paxcore::ExtensionInfo { id, description: Some(description), fault }
+}
+
+/// The extensions the core has are offered by their names, each with its own settings. A core
+/// without any offers none.
+#[test]
+fn extensions_are_offered_as_devices() {
+    use crate::controls::{set_selected, set_text, text};
+    use crate::forms::addon_device::id as addon;
+    let fonts = crate::resources::fonts();
+    let mut config = Config { devices: vec![axudp("10.0.0.1", 10093)], ..Config::default() };
+    let broken = "kein Programm";
+    let extensions = vec![
+        paxcore::ExtensionInfo { id: "broken".into(), description: None, fault: broken.into() },
+        example(),
+    ];
+    let hardware = paxcore::Hardware { extensions, ..Default::default() };
+    let context = |c: &Config| DeviceContext {
+        hardware: hardware.clone(),
+        ..running(c, DeviceStatus::Ready)
+    };
+    let offered = |d: &mut SettingsDialog, dialog: &mut Control| {
+        let add = shown(click(d, dialog, dev::ADD, &fonts));
+        let names = classes(&add);
+        (add, names)
+    };
+    let bare = running(&config, DeviceStatus::Ready);
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, bare).unwrap();
+    let without = offered(&mut d, &mut dialog).1;
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &config, context(&config)).unwrap();
+    let (mut add, with) = offered(&mut d, &mut dialog);
+    let more: Vec<&str> =
+        with.iter().map(String::as_str).filter(|n| !without.iter().any(|w| w == n)).collect();
+    assert_eq!((more, with.len()), (vec!["broken", "Example modem"], without.len() + 2));
+
+    // a new one, with its settings
+    let place = with.iter().position(|n| n == "Example modem");
+    set_selected(&mut add, crate::forms::add_device::id::KINDS, place);
+    let mut props = shown(close_reply(&mut d, &mut dialog, &add, DialogResult::Ok));
+    assert_eq!(props.name, addon::FORM);
+    assert_eq!(text(&props, addon::LEVEL).as_deref(), Some("50"));
+    let says = |c: &Control, name: &str| c.find(name).unwrap().caption().to_string();
+    assert_eq!(says(&props, addon::TEXT), "Ein Beispiel. (Example modem 1.0.0)");
+    let [speed, tries, loud, none, ..] = addon::SETTINGS;
+    let seen = |c: &Control, name: &str| c.find(name).unwrap().visible;
+    assert!(seen(&props, speed.choice) && !seen(&props, speed.edit) && !seen(&props, speed.switch));
+    assert!(seen(&props, tries.edit) && seen(&props, tries.label) && !seen(&props, tries.choice));
+    assert!(seen(&props, loud.switch) && !seen(&props, loud.label) && !seen(&props, none.label));
+    assert_eq!(
+        (says(&props, speed.label), says(&props, loud.switch)),
+        ("Tempo:".into(), "Laut".into())
+    );
+    assert_eq!(says(&props, addon::ADDON_HINT), "");
+    set_selected(&mut props, speed.choice, Some(1));
+    d.modal_event(&mut props, &Event::Change(speed.choice.into()));
+    assert_eq!(says(&props, addon::ADDON_HINT), "Braucht viel.");
+    set_text(&mut props, tries.edit, "99");
+    set_text(&mut props, addon::LEVEL, "30");
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    let ops = d.apply(&mut dialog, &mut config);
+    assert_eq!(ops, [DeviceOp::Start { port: PortId(1), index: 1 }]);
+    let config::DeviceKind::Addon(v) = &config.devices[1].kind else { panic!() };
+    assert_eq!((v.extension.as_str(), v.level), ("example", 30));
+    // (what is as the extension has it is not stored)
+    let stored: Vec<_> = v.values.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+    assert_eq!(stored, [("speed", "fast"), ("tries", "20")]);
+
+    // one that is not there any more keeps its settings
+    let mut other = config.clone();
+    let config::DeviceKind::Addon(v) = &mut other.devices[1].kind else { panic!() };
+    v.extension = "gone".into();
+    let before = v.values.clone();
+    let (mut dialog, mut d) = settings_dialog(&FORMS, &fonts, &other, context(&other)).unwrap();
+    select_device(&mut dialog, 1);
+    let props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
+    assert_eq!(says(&props, addon::TEXT), "Die Erweiterung ist nicht vorhanden: gone");
+    assert!(!seen(&props, speed.choice));
+    close(&mut d, &mut dialog, &props, DialogResult::Ok);
+    d.apply(&mut dialog, &mut other);
+    let config::DeviceKind::Addon(v) = &other.devices[1].kind else { panic!() };
+    assert_eq!((v.extension.as_str(), &v.values), ("gone", &before));
+}
+
 /// The port of another Paxon: its access line and the port there; another one starts the device
 /// anew, a new name does not.
 #[test]

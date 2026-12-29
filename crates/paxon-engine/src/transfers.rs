@@ -269,6 +269,7 @@ fn context(shared: &Shared, info: &ConnectionInfo) -> transfer::Context {
         remote_terminal: is_terminal(info.station_type),
         remote_box: info.station_type == StationType::Box,
         remote_paxon: info.paxon,
+        stream: info.stream,
         incomplete_dir: s.folders.incomplete.clone(),
         reception_dir: s.folders.reception.clone(),
         // set from the link once the transfer runs (Status.Frack)

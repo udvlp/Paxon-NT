@@ -19,8 +19,9 @@ pub use paxtypes::SoundEvent;
 /// The other station's kind, protocol for files and what happens when it connects; the
 /// character set for it.
 pub use paxtypes::{
-    BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, RadioSetting,
-    RadioState, SignalStats, StationType, TestSignal, TextKind,
+    BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, ModemLevel,
+    ModemStage, ModemView, RadioSetting, RadioState, SignalStats, StationType, TestSignal,
+    TextKind,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -39,6 +40,17 @@ pub struct LinkParams {
     /// link had received so far ([`devices::hostmode::LinkEvent::ReceiveIdle`]): hostmode
     /// TNCs. FlexNet: false.
     pub remote_after_idle: bool,
+    /// The links carry a stream of bytes: the bounds of what is handed over at once get lost on
+    /// the way (extensions).
+    #[serde(default)]
+    pub stream: bool,
+    /// The device asks stations whether they hear this one
+    /// ([`devices::hostmode::LinkCommand::Ping`]).
+    #[serde(default)]
+    pub pings: bool,
+    /// The device tells how its modem stands ([`devices::hostmode::LinkCommand::View`]).
+    #[serde(default)]
+    pub views: bool,
 }
 
 /// Monitor flags.
@@ -338,6 +350,21 @@ pub struct Hardware {
     /// before too, which did not tell them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cm108: Vec<String>,
+    /// The extensions in the core's folder for them, those that cannot be used too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions: Vec<ExtensionInfo>,
+}
+
+/// An extension of the core's computer ([`Hardware::extensions`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtensionInfo {
+    /// The name of its folder ([`config::AddonSettings::extension`]).
+    pub id: String,
+    /// What it is; None: it cannot be used.
+    pub description: Option<paxon_addon::description::Description>,
+    /// Why it cannot be used, in the core's language.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub fault: String,
 }
 
 /// An AX.25 interface of the Linux kernel ([`Hardware::interfaces`]).
@@ -523,6 +550,7 @@ impl Command {
             | Command::RadioState { request, .. }
             | Command::Ping { request, .. }
             | Command::CheckPort { request, .. }
+            | Command::ModemView { request, .. }
             | Command::Heard { request, .. }
             | Command::Frames { request, .. }
             | Command::NodeState { request }
@@ -551,6 +579,7 @@ impl Event {
             | Event::RadioState { request, .. }
             | Event::PingResult { request, .. }
             | Event::PortCheck { request, .. }
+            | Event::ModemView { request, .. }
             | Event::Heard { request, .. }
             | Event::Frames { request, .. }
             | Event::NodeState { request, .. }
@@ -716,8 +745,8 @@ pub enum Command {
         port: PortId,
     },
     /// Sends one TEST frame from `my_call` to `path` ("CALL DIGI DIGI") on the frame port `port`,
-    /// which the station sends back (from 4.0.4065, beyond protocol version 2). Answered with
-    /// [`Event::PingResult`].
+    /// which the station sends back (from 4.0.4065, beyond protocol version 2); on that of an
+    /// extension its ping. Answered with [`Event::PingResult`].
     Ping {
         request: RequestId,
         port: PortId,
@@ -728,6 +757,12 @@ pub enum Command {
     /// and whether its settings fit together ([`Event::PortCheck`]; from 4.0.4066, beyond
     /// protocol version 2).
     CheckPort {
+        request: RequestId,
+        port: PortId,
+    },
+    /// Asks how the modem of `port` stands (an extension), for a window that shows it
+    /// ([`Event::ModemView`]; from 4.0.4066, beyond protocol version 2).
+    ModemView {
         request: RequestId,
         port: PortId,
     },
@@ -1637,6 +1672,12 @@ pub enum Event {
         /// What the TNC or kernel says about itself.
         version: String,
         ports: Vec<RadioPort>,
+        /// The device asks stations whether they hear this one ([`Command::Ping`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pings: bool,
+        /// It tells how its modem stands ([`Command::ModemView`]).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        views: bool,
     },
     /// Text for a console. Lines end in "\n".
     Output {
@@ -1705,6 +1746,13 @@ pub enum Event {
         request: RequestId,
         port: PortId,
         points: Vec<PortPoint>,
+    },
+    /// Answer to [`Command::ModemView`]; None: the device does not run, or is no such modem
+    /// (from 4.0.4066, beyond protocol version 2).
+    ModemView {
+        request: RequestId,
+        port: PortId,
+        view: Option<Box<ModemView>>,
     },
     /// Answer to [`Command::Heard`]: the stations heard, the last one first; None: nothing has
     /// changed since `revision`.

@@ -82,7 +82,9 @@ de volgorde.
 **Extra › Instellingen › Geavanceerd › Experimenten** schakelt functies in die nog worden beproefd. Ze kunnen veranderen of weer verdwijnen.
 Een experiment geldt voor de core en daarmee voor al zijn vensters.
 
-Het dialoogvenster vermeldt wat elk experiment doet. Wordt er een uitgeschakeld, dan verwijdert **Toepassen** ook wat ermee is ingesteld.
+Het dialoogvenster vermeldt wat elk experiment doet. Een grijs selectievakje betekent dat de verbonden core het experiment niet bevat; de
+tekst eronder vermeldt op welke computer die draait. Wordt een experiment uitgeschakeld, dan verwijdert **Toepassen** ook wat ermee is
+ingesteld.
 
 ## Mappen en bestanden {#files}
 

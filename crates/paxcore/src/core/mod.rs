@@ -753,6 +753,16 @@ impl Core {
         self.ports.iter().position(|p| p.no == no)
     }
 
+    /// How the modem of port `pi` receives.
+    fn signal_told(&mut self, pi: usize, stats: SignalStats) {
+        let port = self.ports[pi].no;
+        self.signals.extend(stats.last.iter().map(|last| (port, last.clone())));
+        self.tell_borrower(port, || LoanEvent::Signal { stats: stats.clone() });
+        let now = self.time().ms;
+        self.ports[pi].watch.signal(&stats, now);
+        self.ports[pi].signal = Some(stats);
+    }
+
     /// The port `no` of the generation `generation`.
     fn port_of(&self, no: PortId, generation: u64) -> Option<usize> {
         self.ports.iter().position(|p| p.no == no && p.generation == generation)
@@ -882,11 +892,7 @@ impl Core {
             }
             Input::Signal { port, generation, stats } => {
                 if let Some(pi) = self.port_of(port, generation) {
-                    self.signals.extend(stats.last.iter().map(|last| (port, last.clone())));
-                    self.tell_borrower(port, || LoanEvent::Signal { stats: stats.clone() });
-                    let now = self.time().ms;
-                    self.ports[pi].watch.signal(&stats, now);
-                    self.ports[pi].signal = Some(stats);
+                    self.signal_told(pi, stats);
                 }
             }
             Input::Radio { port, generation, state } => {

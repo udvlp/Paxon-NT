@@ -32,6 +32,20 @@ fn texts(experiment: Experiment) -> (i18n::Id, i18n::Id, &'static str) {
     }
 }
 
+/// The label below the check box of `experiment`: what it does, or why it is grey.
+pub fn text(experiment: Experiment) -> &'static str {
+    texts(experiment).2
+}
+
+/// Why the switch of an experiment the core does not have is grey; `computer`: where the core
+/// runs, None for this computer.
+pub fn why_grey(computer: Option<&str>) -> String {
+    match computer {
+        Some(name) => i18n::tr!(t::NOT_THERE, name),
+        None => i18n::tr!(t::NOT_HERE).to_string(),
+    }
+}
+
 /// The height of an experiment in the list.
 const ENTRY: i32 = 116;
 

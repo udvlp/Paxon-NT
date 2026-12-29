@@ -100,6 +100,20 @@ For devices whose layer 2 runs in Paxon, the properties include the page **AX.25
 [6PACK](page:sixpack#calibrate), SRP and PR430 while the device runs. With the soundmodem the
 [test signal](page:soundmodem#test-signals) can be chosen.
 
+## Extensions {#extensions}
+
+::: since 4.0.4067
+An *extension* brings an additional modem that is not part of Paxon. It is a folder with a program for each operating system:
+
+1. Create the folder `extensions` in the [folder of the settings](page:reference#files) if it does not exist yet.
+2. Copy the folder of the extension into it and open **Tools › Settings** again.
+3. The extension is now listed by its name under **Add**. Its own settings are on the first page of the properties.
+
+The program runs with the rights of Paxon. Use only extensions from sources you trust.
+
+A [backup](page:backup) does not contain extensions.
+:::
+
 ## Removing devices {#remove}
 
 **Remove** (the cross) deletes the selected device. Connections on it end with **Apply**.

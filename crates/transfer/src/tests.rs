@@ -40,6 +40,7 @@ pub(crate) fn ctx(root: &Path, call: &str) -> Context {
         remote_terminal: false,
         remote_box: false,
         remote_paxon: false,
+        stream: false,
         incomplete_dir: root.join("incomplete"),
         reception_dir: root.join("reception"),
         frack: 4,
@@ -996,6 +997,36 @@ fn autobin_file_that_reads_like_an_abort() {
     let (mut t, _) = start(b"0123456789", b"01");
     let end = t.receive(b"#ABORT#\r", now).end.unwrap();
     assert_eq!((end.reason, end.drain.is_some()), (EndReason::Aborted, false));
+}
+
+/// A link that does not keep the bounds of the packets: an `#ABORT#` counts behind data too, and
+/// there is no text amid the file.
+#[test]
+fn autobin_over_a_stream() {
+    let dir = TempDir::new("abst");
+    let now = Instant::now();
+    let c =
+        Context { remote_terminal: true, remote_paxon: true, stream: true, ..ctx(dir.path(), "X") };
+    let start = |file: &[u8]| {
+        let crc = crate::crc::crc16(file, 0);
+        let header = format!("#BIN#{}#|{crc}#f.bin\r", file.len()).into_bytes();
+        start_receive(Detected { kind: Kind::AutoBin, header, rest: vec![] }, c.clone(), now).0
+    };
+    let mut t = start(&[7; 5000]);
+    assert!(t.receive(&[7; 700], now).end.is_none());
+    let end = t.receive(&[&[7; 300][..], b"#ABORT#\r"].concat(), now).end.unwrap();
+    assert_eq!((end.reason, end.drain.is_some()), (EndReason::Aborted, false));
+    let file = b"one\rSP\\-two\r#ABORT#\r";
+    let mut t = start(file);
+    assert!(t.receive(&file[..4], now).end.is_none());
+    let out = t.receive(&[&file[4..], b"=> "].concat(), now);
+    let out = finish_check(t.as_mut(), out);
+    let end = out.end.unwrap();
+    assert_eq!((end.reason, end.leftover), (EndReason::Finished, b"=> ".to_vec()));
+    let src = dir.path().join("a.bin");
+    std::fs::write(&src, file).unwrap();
+    let (mut t, _) = start_send(SendJob::new(&src, Protocol::AutoBin), c).unwrap();
+    assert!(t.user_text(b"hello\r").is_none());
 }
 
 #[test]

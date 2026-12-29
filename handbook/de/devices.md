@@ -102,6 +102,22 @@ beschreibt [AX.25 und Link-Inspektor](page:ax25).
 [6PACK](page:sixpack#calibrate), SRP und PR430, wenn das Gerät läuft. Beim Soundmodem ist das
 [Testsignal](page:soundmodem#test-signals) wählbar.
 
+## Erweiterungen {#extensions}
+
+::: since 4.0.4067
+Eine *Erweiterung* bringt ein zusätzliches Modem mit, das nicht zu Paxon gehört. Sie besteht aus einem Ordner mit einem Programm für
+jedes Betriebssystem:
+
+1. Leg im [Ordner der Einstellungen](page:reference#files) den Ordner `extensions` an, falls es ihn noch nicht gibt.
+2. Kopiere den Ordner der Erweiterung hinein und öffne **Extras › Einstellungen** neu.
+3. Die Erweiterung steht jetzt mit ihrem Namen unter **Hinzufügen**. Ihre eigenen Einstellungen stehen auf der ersten Seite der
+   Eigenschaften.
+
+Das Programm läuft mit den Rechten von Paxon. Nimm nur Erweiterungen, deren Herkunft du vertraust.
+
+Eine [Sicherung](page:backup) enthält keine Erweiterungen.
+:::
+
 ## Geräte entfernen {#remove}
 
 **Entfernen** (das Kreuz) löscht das gewählte Gerät. Verbindungen darüber enden mit **Übernehmen**.

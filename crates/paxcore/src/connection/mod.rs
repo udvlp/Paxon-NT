@@ -184,6 +184,8 @@ pub(crate) struct Connection {
     pub max_info: usize,
     /// The frames the link takes before the first of them is acknowledged.
     pub window: usize,
+    /// The links of the port carry a stream of bytes ([`crate::LinkParams::stream`]).
+    pub stream: bool,
     /// The connect command that set up this connection (its answer carries it).
     pub request: crate::api::RequestId,
     /// Poll the protocol at this time.
@@ -245,6 +247,7 @@ impl Connection {
             compression: Compression::default(),
             max_info: ax25::MAX_INFO,
             window: crate::link::TX_LIMIT,
+            stream: false,
             request: crate::api::RequestId::default(),
             wake: None,
             text: TextSession::new(),
@@ -283,6 +286,7 @@ impl Connection {
             station_type: self.station_type,
             bin_mode: self.bin_mode,
             paxon: self.paxon,
+            stream: self.pactor || self.stream,
         }
     }
 
@@ -526,7 +530,7 @@ impl Connection {
 
     /// Compression can be used: the link keeps the bounds of the frames.
     fn can_compress(&self) -> bool {
-        !self.pactor && self.max_info > 1
+        !self.pactor && !self.stream && self.max_info > 1
     }
 
     /// Switches the compression; what has gone into the device queue before stays as it is.
@@ -1914,13 +1918,13 @@ mod tests {
 
     #[test]
     fn compression_refused() {
-        // not allowed; on a Pactor link, which keeps no bounds of frames
-        for pactor in [false, true] {
+        // not allowed; on a Pactor link or another stream, which keeps no bounds of frames
+        for (pactor, stream) in [(false, false), (true, false), (false, true)] {
             for line in [&b"//COMP 1\r"[..], b"//COMP ON\r"] {
                 let mut t = T::new(false);
-                if pactor {
+                if pactor || stream {
                     t.c.remote = Some(Box::new(Compress));
-                    t.c.pactor = true;
+                    (t.c.pactor, t.c.stream) = (pactor, stream);
                 }
                 t.rx(line);
                 assert_eq!(t.frames(), [b"//COMP 0\r"]);

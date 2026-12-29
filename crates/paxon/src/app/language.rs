@@ -177,6 +177,7 @@ impl App {
         self.device_page_states(cx);
         self.show_node_view(cx);
         self.radio_view_language(cx);
+        self.show_modem_view(cx);
         self.ping_language(cx);
         self.station_header_again(cx);
     }

@@ -134,6 +134,7 @@ pub(super) struct Ui {
     pub(super) node_view: Option<super::node_view::NodeView>,
     /// The window of the transceivers, and a connect from it that the core has not answered.
     pub(super) radio_view: Option<super::radio_view::RadioView>,
+    pub(super) modem_view: Option<super::modem_view::ModemWindow>,
     pub(super) radio_connect: Option<super::PendingConnect>,
     /// The core's beacons.
     pub(super) beacons: Vec<super::beacon::Shown>,
@@ -226,6 +227,7 @@ impl Ui {
             follow: None,
             node_view: None,
             radio_view: None,
+            modem_view: None,
             radio_connect: None,
             beacons: Vec::new(),
             link_band: Default::default(),
@@ -384,6 +386,8 @@ impl App {
             node_view: self.ui.node_view.is_some(),
             radio: self.offers_radio_view(),
             radio_view: self.ui.radio_view.is_some(),
+            modem: !self.view_modems().is_empty(),
+            modem_view: self.ui.modem_view.is_some(),
             pings: self.core.pings(),
         }
     }
@@ -506,6 +510,7 @@ impl App {
             A::FollowConnection => self.toggle_follow(forms, cx),
             A::NodeView => self.toggle_node_view(forms, cx),
             A::RadioView => self.toggle_radio_view(forms, cx),
+            A::ModemView => self.toggle_modem_view(forms, cx),
             A::NodeSettings => self.open_node_settings(forms, cx),
             A::Ping => self.open_ping(forms, cx),
             A::HeardConnect => self.connect_heard(forms, cx),

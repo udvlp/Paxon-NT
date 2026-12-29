@@ -831,6 +831,9 @@ pub enum DeviceKind {
     AxudpUsers(AxudpUsersSettings),
     /// The port of another Paxon, which lends it
     Paxon(PaxonSettings),
+    /// A modem that is an extension, with a layer 2 of its own
+    #[serde(rename = "extension")]
+    Addon(AddonSettings),
     /// PaxNet, the node (digipeater) on the ports on which Paxon runs AX.25. No device, but a
     /// port for the program: its operator connects to and through the node over it. Paxon can
     /// run only one
@@ -866,6 +869,7 @@ impl DeviceKind {
             DeviceKind::Direwolf(d) => &d.name,
             DeviceKind::Agwpe(a) => &a.name,
             DeviceKind::Soundmodem(s) => &s.name,
+            DeviceKind::Addon(v) => &v.name,
             DeviceKind::Axudp(a) => &a.name,
             DeviceKind::Axip(a) => &a.name,
             DeviceKind::AxudpUsers(a) => &a.name,
@@ -890,6 +894,7 @@ impl DeviceKind {
             DeviceKind::Direwolf(d) => Some(&mut d.name),
             DeviceKind::Agwpe(a) => Some(&mut a.name),
             DeviceKind::Soundmodem(s) => Some(&mut s.name),
+            DeviceKind::Addon(v) => Some(&mut v.name),
             DeviceKind::Axudp(a) => Some(&mut a.name),
             DeviceKind::Axip(a) => Some(&mut a.name),
             DeviceKind::AxudpUsers(a) => Some(&mut a.name),
@@ -925,6 +930,8 @@ impl DeviceKind {
             DeviceKind::HostmodeSerial(h) => h.port.clone(),
             DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
             DeviceKind::Soundmodem(s) => s.input.clone(),
+            DeviceKind::Addon(v) if v.input_channel.is_left() => v.input.clone(),
+            DeviceKind::Addon(v) => format!("{}#R", v.input),
             // (there is only one of each)
             DeviceKind::Flexnet(_) | DeviceKind::Node(_) => String::new(),
         }
@@ -939,6 +946,7 @@ impl DeviceKind {
                 | DeviceKind::Node(_)
                 | DeviceKind::Flexnet(_)
                 | DeviceKind::HostmodeSerial(_)
+                | DeviceKind::Addon(_)
         )
     }
 
@@ -972,6 +980,7 @@ impl DeviceKind {
             | DeviceKind::Paxon(_)
             | DeviceKind::Flexnet(_)
             | DeviceKind::HostmodeSerial(_)
+            | DeviceKind::Addon(_)
             | DeviceKind::Node(_) => None,
         }
     }
@@ -1118,6 +1127,10 @@ impl DeviceKind {
                 s.persistence = s.persistence.min(255);
                 s.slot_time = s.slot_time.min(255);
                 s.tx_tail = s.tx_tail.min(255);
+            }
+            DeviceKind::Addon(v) => {
+                v.gpio = v.gpio.clamp(1, 8);
+                v.level = v.level.clamp(1, 100);
             }
             DeviceKind::Flexnet(_) => {}
         }
@@ -1779,6 +1792,62 @@ pub struct SoundmodemSettings {
     pub number: u32,
 }
 
+/// A modem that is an extension: a program in the folder `extensions` beside the settings, which
+/// the core gives the sound card, keyed as that of the soundmodem.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AddonSettings {
+    /// The recording device as the system names it; empty: the system's default
+    pub input: String,
+    /// The playing device as the system names it; empty: the system's default
+    pub output: String,
+    /// The name shown after the device's status ("Ready - name"); empty for none
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// The extension: the name of its folder
+    pub extension: String,
+    /// The values of its own settings; those it does not know are passed over, and the defaults
+    /// are not written
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, String>,
+    /// Keying the transmitter, default none
+    pub ptt: PttMethod,
+    /// The serial port of the PTT (RTS, DTR, CI-V) or the CM108 device (empty: the first one found)
+    pub ptt_port: String,
+    /// The GPIO pin of the CM108, 1..8, default 3
+    pub gpio: u32,
+    /// Transmit level in percent of full scale, 1..100, default 50
+    pub level: u32,
+    /// Keying over CI-V in place of `ptt`, which is `none` then; default not
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub civ: Option<CivSettings>,
+    /// The channel of the recording device that is heard, default left
+    #[serde(skip_serializing_if = "SoundChannel::is_left")]
+    pub input_channel: SoundChannel,
+    /// The channel of the playing device that is used, default all
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_channel: Option<SoundChannel>,
+}
+
+impl Default for AddonSettings {
+    fn default() -> Self {
+        AddonSettings {
+            input: String::new(),
+            output: String::new(),
+            name: String::new(),
+            extension: String::new(),
+            values: BTreeMap::new(),
+            ptt: PttMethod::None,
+            ptt_port: String::new(),
+            gpio: 3,
+            level: 50,
+            civ: None,
+            input_channel: SoundChannel::Left,
+            output_channel: None,
+        }
+    }
+}
+
 fn is_zero(n: &u32) -> bool {
     *n == 0
 }
@@ -2151,6 +2220,12 @@ pub struct Windows {
     /// The window of the transceivers stays above the others (not written if not)
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub radio_view_on_top: bool,
+    /// The window of the modems that tell how they stand; none: centred (not written then)
+    #[serde(skip_serializing_if = "Position::is_unset")]
+    pub modem_view: Position,
+    /// The window of these modems stays above the others (not written if not)
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub modem_view_on_top: bool,
     /// The lists whose columns were moved, as `<window>/<list>`: the columns from left to right,
     /// counted from 0 as the program declares them
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

@@ -24,6 +24,9 @@ pub struct ConnectionInfo {
     pub bin_mode: Option<crate::api::BinaryProtocol>,
     /// The other station runs Paxon, as its SID says.
     pub paxon: bool,
+    /// The link carries a stream of bytes: what is sent at once may arrive in pieces, or
+    /// together with what follows (Pactor, extensions).
+    pub stream: bool,
 }
 
 /// A password prompt of a node or box.

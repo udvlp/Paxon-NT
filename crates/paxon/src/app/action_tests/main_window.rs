@@ -1667,6 +1667,8 @@ fn stations_heard_below_the_monitor() {
                 id: format!("HM1{n}"),
             })
             .collect(),
+        pings: false,
+        views: false,
     });
     let station = |call: &str, port, radio, via: &[&str]| HeardStation {
         call: call.into(),

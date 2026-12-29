@@ -32,8 +32,7 @@ impl App {
             // also those of devices the window does not know yet: the core's settings come
             // after its state, and `take_core_settings` drops what is not in them
             if let Some(r) = p.radio {
-                self.model.ports.radio.insert(p.port, r.ports);
-                self.model.ports.versions.insert(p.port, r.version);
+                self.model.ports.radio_told(p.port, r);
             }
             let state = PortState { status: p.status, detail: p.detail, info: p.info };
             self.model.ports.states.insert(p.port, state);
@@ -143,6 +142,7 @@ impl App {
         self.files_lost(cx, &text);
         self.node_view_lost();
         self.radio_view_lost();
+        self.modem_view_lost();
         self.ping_lost(cx);
         self.port_check_lost(cx);
         self.program_servers_lost();
@@ -237,9 +237,9 @@ impl App {
                     }
                 }
                 // the radio ports of a hostmode TNC or FlexNet for the connect dialog
-                CoreEvent::RadioPorts { port, ports, version, .. } => {
-                    self.model.ports.radio.insert(port, ports);
-                    self.model.ports.versions.insert(port, version);
+                CoreEvent::RadioPorts { port, device_name, version, ports, pings, views } => {
+                    let told = paxcore::RadioPorts { device_name, version, ports, pings, views };
+                    self.model.ports.radio_told(port, told);
                     self.node_devices_changed(cx);
                 }
                 CoreEvent::LinkStatus { channel, status } => {
@@ -263,6 +263,9 @@ impl App {
                 CoreEvent::NodeState { request, state } => self.node_told(cx, request, *state),
                 CoreEvent::RadioState { request, port, radio } => {
                     self.radio_told(cx, request, port, radio)
+                }
+                CoreEvent::ModemView { request, port, view } => {
+                    self.modem_told(cx, request, port, view.map(|v| *v))
                 }
                 CoreEvent::PortCheck { port, points, .. } => {
                     self.port_check_told(cx, port, points)

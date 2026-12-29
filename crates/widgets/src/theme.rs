@@ -1070,6 +1070,56 @@ pub fn chart(bmp: &mut Bitmap, r: Rect, c: &crate::widget::Chart, face: &Face) {
     }
 }
 
+/// A picture of values (`widget::Plot`): framed as a [`chart`], the caption top left, the grid
+/// with its numbers below, and the curve or the points.
+pub fn plot(bmp: &mut Bitmap, r: Rect, p: &crate::widget::Plot, face: &Face) {
+    use crate::widget::PlotShape;
+    bmp.fill_rect(r, color::WINDOW);
+    bmp.frame2(r, color::BTN_SHADOW, color::BTN_HIGHLIGHT);
+    let inner = r.inflate(-1, -1);
+    let th = face.height() + 2;
+    let below = if p.ticks.iter().any(|t| !t.1.is_empty()) { th } else { 1 };
+    let mut area = Rect::new(inner.x + 1, inner.y + th, inner.w - 2, inner.h - th - below);
+    if let PlotShape::Points(_) = p.shape {
+        let side = area.w.min(area.h);
+        area = Rect::new(area.x + (area.w - side) / 2, area.y, side, side);
+    }
+    if area.w <= 1 || area.h <= 1 {
+        return;
+    }
+    face.draw(bmp, inner.x + 3, inner.y + 1, &p.caption, color::WINDOW_TEXT);
+    let part = |of: i32, v: f32| ((of - 1) as f32 * v.clamp(0.0, 1.0)).round() as i32;
+    for (at, text) in &p.ticks {
+        let x = area.x + part(area.w, *at);
+        bmp.vline(x, area.y, area.bottom(), GRID);
+        let w = face.text_width(text);
+        let left = (x - w / 2).min(inner.right() - 3 - w).max(inner.x + 3);
+        face.draw(bmp, left, area.bottom() + 1, text, color::BTN_SHADOW);
+    }
+    for at in &p.lines {
+        bmp.hline(area.x, area.right(), area.bottom() - 1 - part(area.h, *at), GRID);
+    }
+    match &p.shape {
+        PlotShape::Curve(values) if !values.is_empty() => {
+            for x in 0..area.w {
+                let v = values[x as usize * values.len() / area.w as usize];
+                let y = area.bottom() - 1 - part(area.h, v);
+                bmp.vline(area.x + x, y, area.bottom(), p.color);
+            }
+        }
+        PlotShape::Curve(_) => {}
+        PlotShape::Points(points) => {
+            // (at every scale large enough to see)
+            let size = (face.height() / 5).max(3);
+            for [x, y] in points {
+                let x = area.x + part(area.w, (x + 1.0) / 2.0) - size / 2;
+                let y = area.bottom() - 1 - part(area.h, (y + 1.0) / 2.0) - size / 2;
+                bmp.fill_rect(Rect::new(x, y, size, size), p.color);
+            }
+        }
+    }
+}
+
 /// The grid lines of a chart.
 const GRID: Rgb = Rgb::hex(0xE0E0E0);
 
@@ -1156,6 +1206,32 @@ mod tests {
             [0.0, 0.3, 1.0, 1.5, 7.0, 120.0, 4999.0, f64::NAN].into_iter().map(chart_top).collect();
         assert_eq!(tops, [1.0, 0.5, 1.0, 2.0, 10.0, 200.0, 5000.0, 1.0]);
         assert_eq!((number(5000.0), number(0.5)), ("5000".to_string(), "0.5".to_string()));
+    }
+
+    /// A curve from edge to edge, points on a square around the middle.
+    #[test]
+    fn a_plot_draws_a_curve_or_points() {
+        use crate::widget::{Plot, PlotShape};
+        let Some(fonts) = crate::console::tests::fonts() else { return };
+        let face = fonts.dialog(false);
+        let ink = Rgb::hex(0x2F6FD0);
+        let draw = |shape: PlotShape| {
+            let caption = "Plot".into();
+            let p = Plot { caption, color: ink, shape, ticks: Vec::new(), lines: Vec::new() };
+            let mut b = Bitmap::new(204, 80, color::BTN_FACE);
+            plot(&mut b, Rect::new(0, 0, 204, 80), &p, &face);
+            b
+        };
+        let (left, top, bottom) = (2, 1 + face.height() + 2, 77);
+        let b = draw(PlotShape::Curve(vec![0.0, 1.0]));
+        assert_eq!(b.get(left, bottom), Some(ink), "0 is the lowest line");
+        assert_eq!(b.get(left, bottom - 1), Some(color::WINDOW));
+        assert_eq!(b.get(left + 199, top), Some(ink), "1 is the whole height");
+        let b = draw(PlotShape::Points(vec![[0.0, 0.0]]));
+        let side = bottom + 1 - top;
+        assert_eq!(b.get(left + (200 - side) / 2 + side / 2, top + side / 2), Some(ink));
+        let far = draw(PlotShape::Points(vec![[9.0, -9.0]]));
+        assert_eq!(far.get(left + (200 + side) / 2 - 1, bottom), Some(ink), "kept on the edge");
     }
 
     /// The newest sample at the right edge, a filled series from the bottom up to its value,

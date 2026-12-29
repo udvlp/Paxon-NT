@@ -10,6 +10,7 @@ use widgets::window::Context;
 use super::App;
 use super::settings_dlg::SettingsWindow;
 use super::ticker::Ticker;
+use crate::forms::addon_device::id as addon;
 use crate::forms::soundmodem_device::id as soundmodem;
 
 /// How often the core is asked for the dialog, whose gauge follows the signal, and for the
@@ -75,7 +76,8 @@ impl App {
         let open =
             self.dialogs.find_mut::<SettingsWindow>().and_then(|(_, s)| s.d.soundmodem_open());
         if open == Some(port)
-            && let Some(root) = cx.find(soundmodem::FORM).and_then(|id| cx.get(id))
+            && let Some(root) =
+                cx.find(soundmodem::FORM).or_else(|| cx.find(addon::FORM)).and_then(|id| cx.get(id))
         {
             crate::device_page::show_signal(root, stats.as_ref());
         }

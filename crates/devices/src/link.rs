@@ -1,5 +1,5 @@
-//! What link devices (hostmode TNCs, FlexNet) and paxcore say to each other: the commands
-//! ([`LinkCommand`]), the events ([`LinkEvent`]) and the types that go with them. Layer 2 of
+//! What link devices (hostmode TNCs, FlexNet, extensions) and paxcore say to each
+//! other: the commands ([`LinkCommand`]), the events ([`LinkEvent`]) and the types that go with them. Layer 2 of
 //! such a device runs in the TNC or the FlexNet kernel; paxcore sees links, not frames (see
 //! [`crate::hostmode`] for how it uses them).
 
@@ -205,6 +205,9 @@ pub struct LinkStatus {
     /// "disconnecting". Hostmode TNCs do not report it; there the status changes when the
     /// disconnect command goes out.
     pub disconnecting: bool,
+    /// So many frames the device takes before the first of them has gone out; None: as few as
+    /// a link with the frames of AX.25 needs.
+    pub window: Option<usize>,
 }
 
 /// A link that was up when Paxon ended, handed back at the next start.
@@ -281,6 +284,24 @@ pub enum LinkCommand {
     InitCommands(Vec<String>),
     /// New deinit commands for the TNC (hostmode), sent when the device ends.
     DeinitCommands(Vec<String>),
+    /// Sends a tone for so many seconds, to set the transmit level by; 0 ends it. Only the
+    /// extensions do.
+    TestSignal(u32),
+    /// Asks how the modem stands, for a window that shows it; the answer is
+    /// [`LinkEvent::View`] with the same `request`. Only extensions do.
+    View {
+        request: u32,
+    },
+    /// Asks a station whether it hears this one, without a link; the answer is
+    /// [`LinkEvent::Pinged`] with the same `request`. One that still waits for the channel after
+    /// `deadline` is not sent any more. Only extensions that can do.
+    Ping {
+        request: u32,
+        my_call: String,
+        /// The station and the digipeaters.
+        path: String,
+        deadline: Instant,
+    },
     /// Pactor: break in ("%I") or change over ("%O") on the link.
     PactorBreakIn {
         handle: u16,
@@ -329,6 +350,10 @@ pub enum LinkEvent {
     Data { handle: u16, data: Vec<u8> },
     /// All data received so far has been delivered (once per link): remote commands may run.
     ReceiveIdle { handle: u16 },
+    /// Answer to [`LinkCommand::Ping`]: whether the station has answered.
+    Pinged { request: u32, result: Result<bool, ConnectError> },
+    /// Answer to [`LinkCommand::View`].
+    View { request: u32, view: Box<crate::ModemView> },
     /// The link status changed.
     LinkStatus { handle: u16, status: LinkStatus },
     /// A monitored frame.
@@ -377,7 +402,7 @@ impl LinkSink {
     }
 }
 
-/// A running link device (hostmode, FlexNet). Dropping it closes it without keeping links.
+/// A running link device (hostmode, FlexNet, extensions). Dropping it closes it without keeping links.
 pub trait LinkDevice: Send {
     /// Hands a command to the device thread. False when the thread has ended.
     fn command(&self, command: LinkCommand) -> bool;

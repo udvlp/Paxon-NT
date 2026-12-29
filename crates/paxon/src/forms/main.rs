@@ -35,6 +35,7 @@ pub mod id {
     /// The window of PaxNet (its item shows only with a node).
     pub const NODE_VIEW: &str = "node_view";
     pub const RADIO_VIEW: &str = "radio_view";
+    pub const MODEM_VIEW: &str = "modem_view";
     pub const NODE_SETTINGS: &str = "node_settings";
     pub const PING: &str = "ping";
     pub const HEARD_CONNECT: &str = "heard_connect";
@@ -151,6 +152,7 @@ pub mod id {
     pub const FOLLOW_CONNECTION_ITEM: &str = "follow_connection_item";
     pub const NODE_VIEW_ITEM: &str = "node_view_item";
     pub const RADIO_VIEW_ITEM: &str = "radio_view_item";
+    pub const MODEM_VIEW_ITEM: &str = "modem_view_item";
     pub const RECORD_MONITOR_ITEM: &str = "record_monitor_item";
     pub const BACKUP_ITEM: &str = "backup_item";
     pub const VIEW_MENU: &str = "view_menu";
@@ -308,6 +310,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 action(id::FOLLOW_CONNECTION, tr(t::FOLLOW_CONNECTION)),
                 action(id::NODE_VIEW, tr(t::NODE_VIEW)),
                 action(id::RADIO_VIEW, tr(t::RADIO_VIEW)),
+                action(id::MODEM_VIEW, tr(t::MODEM_VIEW)),
                 Action { image_index: Some(21), ..action(id::NODE_SETTINGS, tr(t::NODE_SETTINGS)) },
                 action(id::PING, tr(t::PING)),
                 Action { image_index: Some(0), ..action(id::HEARD_CONNECT, tr(t::CONNECT_ITEM)) },
@@ -823,6 +826,12 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                                     // (enabled with a transceiver the core tunes)
                                     action: Some(id::RADIO_VIEW.into()),
                                     ..item(id::RADIO_VIEW_ITEM, tr(t::RADIO_VIEW))
+                                },
+                                MenuItem {
+                                    // (shown with a modem that tells how it stands)
+                                    visible: false,
+                                    action: Some(id::MODEM_VIEW.into()),
+                                    ..item(id::MODEM_VIEW_ITEM, tr(t::MODEM_VIEW))
                                 },
                                 MenuItem {
                                     submenu: Some(vec![

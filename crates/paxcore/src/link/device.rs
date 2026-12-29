@@ -1,5 +1,5 @@
-//! The link layer of a link port: layer 2 runs in the device (hostmode TNC, FlexNet); the layer
-//! gives it commands and turns what it reports into [`LayerEvent`]s.
+//! The link layer of a link port: layer 2 runs in the device (hostmode TNC, FlexNet, an extension);
+//! the layer gives it commands and turns what it reports into [`LayerEvent`]s.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -36,12 +36,20 @@ struct PendingConnect {
 struct Counts {
     unack: usize,
     sent: usize,
+    /// The most of both, if the device wants another limit than [`TX_LIMIT`].
+    window: Option<usize>,
     /// It is up: taken, or answered by the station.
     up: bool,
     /// The device keeps what it receives ([`LinkCommand::Hold`]).
     held: bool,
     /// To be ended once everything has been sent ([`NodeSide::finish`]).
     finishing: bool,
+}
+
+impl Counts {
+    fn window(&self) -> usize {
+        self.window.map_or(TX_LIMIT, |w| w.max(TX_LIMIT))
+    }
 }
 
 pub(crate) struct DeviceLayer {
@@ -68,7 +76,7 @@ pub(crate) struct DeviceLayer {
     node_calls: Vec<Callsign>,
 }
 
-fn connect_error(e: hm::ConnectError) -> ConnectError {
+pub(crate) fn connect_error(e: hm::ConnectError) -> ConnectError {
     match e {
         hm::ConnectError::NoSsid => ConnectError::NoSsid,
         hm::ConnectError::NotSimultaneous => ConnectError::NotSimultaneous,
@@ -145,6 +153,14 @@ impl DeviceLayer {
         self.device = None;
         // one that ends while the worker still hands it over
         self.opening = false;
+    }
+
+    pub fn pings(&self) -> bool {
+        self.params.pings
+    }
+
+    pub fn views(&self) -> bool {
+        self.params.views
     }
 
     /// The radio ports of the device and its Pactor channel.
@@ -265,7 +281,7 @@ impl DeviceLayer {
             }
             LinkEvent::LinkStatus { handle, status } => {
                 let c = self.counts.entry(handle).or_default();
-                (c.unack, c.sent) = (status.unack, 0);
+                (c.unack, c.sent, c.window) = (status.unack, 0, status.window);
                 if c.finishing && c.unack == 0 {
                     c.finishing = false;
                     self.command(LinkCommand::Disconnect { handle, level: DiscLevel::End });
@@ -287,7 +303,10 @@ impl DeviceLayer {
             LinkEvent::Monitor(m) => LayerEvent::Monitor(Monitored::Device(m)),
             LinkEvent::LocalMonitor { title, text } => LayerEvent::Local { title, text },
             // the device itself: the core
-            LinkEvent::Device(_) | LinkEvent::Info { .. } => return,
+            LinkEvent::Device(_)
+            | LinkEvent::Info { .. }
+            | LinkEvent::Pinged { .. }
+            | LinkEvent::View { .. } => return,
         };
         out.push(ev);
     }
@@ -340,6 +359,10 @@ impl LinkLayer for DeviceLayer {
 
     fn remote_at_once(&self) -> bool {
         !self.params.remote_after_idle
+    }
+
+    fn is_stream(&self) -> bool {
+        self.params.stream
     }
 
     fn is_pactor(&self, link: LinkHandle) -> bool {
@@ -419,7 +442,7 @@ impl LinkLayer for DeviceLayer {
         let h = handle(link)?;
         let mut c = self.counts.get(&h).copied().unwrap_or_default();
         let mut sent = false;
-        while connected && c.unack + c.sent < TX_LIMIT {
+        while connected && c.unack + c.sent < c.window() {
             let Some(data) = queue.pop_front() else {
                 break;
             };
@@ -434,6 +457,10 @@ impl LinkLayer for DeviceLayer {
         }
         self.counts.insert(h, c);
         Some(c.unack + c.sent)
+    }
+
+    fn window(&self, link: LinkHandle) -> usize {
+        handle(link).and_then(|h| self.counts.get(&h)).map_or(TX_LIMIT, Counts::window)
     }
 
     fn next_timer(&self, now: Time) -> Option<Duration> {

@@ -151,7 +151,7 @@ impl App {
         // in the device are known by their kind (a disabled one keeps its number and does not
         // start)
         let link_ports: BTreeSet<paxcore::PortId> = (config.devices.iter().enumerate())
-            .filter(|(_, d)| !d.disabled && specs::link_spec(&d.kind).is_some())
+            .filter(|(_, d)| !d.disabled && specs::is_link(&d.kind))
             .map(|(no, _)| paxcore::PortId(no as u32))
             .collect();
         let splash = splash::Splash::Off;
@@ -371,5 +371,5 @@ pub(super) fn start_device(
     };
     let saved = saved.iter().map(|s| setup::saved_link(port, s)).collect();
     core.send(Command::AddPort { port, device: d.kind.clone(), saved });
-    specs::link_spec(&d.kind).is_some()
+    specs::is_link(&d.kind)
 }

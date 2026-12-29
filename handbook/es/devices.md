@@ -100,6 +100,20 @@ en [AX.25 e inspector de enlace](page:ax25).
 [6PACK](page:sixpack#calibrate), SRP y PR430 mientras funciona el dispositivo. Con el soundmodem se puede elegir la
 [señal de prueba](page:soundmodem#test-signals).
 
+## Extensiones {#extensions}
+
+::: since 4.0.4067
+Una *extensión* aporta un módem adicional que no forma parte de Paxon. Es una carpeta con un programa para cada sistema operativo:
+
+1. Crea la carpeta `extensions` en la [carpeta de los ajustes](page:reference#files) si aún no existe.
+2. Copia en ella la carpeta de la extensión y vuelve a abrir **Herramientas › Configuración**.
+3. La extensión aparece ahora con su nombre en **Añadir**. Sus propios ajustes están en la primera página de las propiedades.
+
+El programa se ejecuta con los permisos de Paxon. Usa solo extensiones de origen fiable.
+
+Una [copia de seguridad](page:backup) no contiene extensiones.
+:::
+
 ## Quitar dispositivos {#remove}
 
 **Quitar** (la cruz) borra el dispositivo seleccionado. Las conexiones que pasan por él terminan con **Aplicar**.

@@ -42,6 +42,7 @@ pub fn ports(c: &Config) -> Vec<PortLine> {
             (Some(i), _) => i.node_id(),
             (None, DeviceKind::Node(_)) => "PaxNet".to_string(),
             (None, DeviceKind::HostmodeSerial(h)) => format!("hostmode {}", hostmode_port(h)),
+            (None, DeviceKind::Addon(v)) => format!("{} {}", v.extension, v.input),
             (None, _) => "FlexNet".to_string(),
         };
         let set = info.as_ref().and_then(|_| node?.port_number(&name));
@@ -374,15 +375,17 @@ fn is_radio_of(kind: &DeviceKind, name: &str) -> bool {
 /// The serial ports of the devices that are switched on, each with the place of its device in
 /// the file.
 pub fn serial_ports(c: &Config) -> Vec<(String, String)> {
+    let ptt_port = |method, civ: bool, port: &str| {
+        let serial = matches!(method, config::PttMethod::Rts | config::PttMethod::Dtr);
+        (serial || civ).then(|| port.to_string())
+    };
     let port = |k: &DeviceKind| match k {
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => Some(t.port.clone()),
         DeviceKind::Tnc7multi(t) => Some(t.port.clone()),
         DeviceKind::Pr430(p) => Some(p.port.clone()),
         DeviceKind::HostmodeSerial(h) => Some(hostmode_port(h)),
-        DeviceKind::Soundmodem(s) => {
-            let serial = matches!(s.ptt, config::PttMethod::Rts | config::PttMethod::Dtr);
-            (serial || s.civ.is_some()).then(|| s.ptt_port.clone())
-        }
+        DeviceKind::Soundmodem(s) => ptt_port(s.ptt, s.civ.is_some(), &s.ptt_port),
+        DeviceKind::Addon(v) => ptt_port(v.ptt, v.civ.is_some(), &v.ptt_port),
         _ => None,
     };
     let devices = c.devices.iter().enumerate().filter(|(_, d)| !d.disabled);
@@ -480,6 +483,33 @@ mod tests {
                 "devices[2].links: \"5 DB0ABC\": port 5 is for access only",
             ]
         );
+    }
+
+    #[test]
+    fn extensions_are_ports() {
+        let text = r#"
+            version = 1
+            [[devices]]
+            type = "extension"
+            extension = "example"
+            input = "USB Audio"
+            ptt = "rts"
+            ptt_port = "/dev/ttyUSB1"
+            [[devices]]
+            type = "extension"
+            extension = "example"
+            input = "USB Audio 2"
+            values = { speed = "fast" }
+            ptt = "dtr"
+            ptt_port = "/dev/ttyUSB2"
+        "#;
+        let (c, found) = checked(text);
+        assert_eq!(found, Vec::<String>::new());
+        assert_eq!(ports(&c)[0].to_string(), "port 0 (example USB Audio)");
+        assert_eq!(ports(&c)[1].to_string(), "port 1 (example USB Audio 2)");
+        let serial = serial_ports(&c);
+        let serial: Vec<&str> = serial.iter().map(|(_, port)| port.as_str()).collect();
+        assert_eq!(serial, ["/dev/ttyUSB1", "/dev/ttyUSB2"]);
     }
 
     #[test]

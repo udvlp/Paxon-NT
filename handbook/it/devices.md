@@ -100,6 +100,20 @@ Per i dispositivi il cui layer 2 gira in Paxon, le proprietà contengono la pagi
 [6PACK](page:sixpack#calibrate), SRP e PR430, quando il dispositivo è in funzione. Con il soundmodem si può scegliere il
 [segnale di prova](page:soundmodem#test-signals).
 
+## Estensioni {#extensions}
+
+::: since 4.0.4067
+Un’*estensione* aggiunge un modem che non fa parte di Paxon. È una cartella con un programma per ogni sistema operativo:
+
+1. Crea la cartella `extensions` nella [cartella delle impostazioni](page:reference#files), se non esiste ancora.
+2. Copiaci la cartella dell’estensione e riapri **Strumenti › Impostazioni**.
+3. L’estensione compare ora con il suo nome in **Aggiungi**. Le sue impostazioni sono nella prima pagina delle proprietà.
+
+Il programma viene eseguito con i diritti di Paxon. Usa solo estensioni di provenienza affidabile.
+
+Un [backup](page:backup) non contiene estensioni.
+:::
+
 ## Rimuovere dispositivi {#remove}
 
 **Rimuovi** (la croce) elimina il dispositivo selezionato. Le connessioni su di esso terminano con **Applica**.

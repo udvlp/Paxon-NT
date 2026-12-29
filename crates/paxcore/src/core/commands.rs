@@ -64,6 +64,7 @@ impl Core {
                 | Command::ClearJournal { .. }
                 | Command::Snapshot { .. }
                 | Command::CheckPort { .. }
+                | Command::ModemView { .. }
                 | Command::Subscribe { .. }
                 | Command::LentPorts { .. }
                 | Command::BorrowPort { .. }
@@ -241,6 +242,14 @@ impl Core {
                 let points = self.check_port(port);
                 self.events.push(Event::PortCheck { request, port, points });
             }
+            Command::ModemView { request, port } => {
+                let d = self.port_index(port).filter(|&pi| self.ports[pi].running);
+                let d = d.and_then(|pi| self.ports[pi].device()).filter(|d| d.views());
+                // (the device answers: `LinkEvent::View`)
+                if !d.is_some_and(|d| d.command(LinkCommand::View { request: request.0 })) {
+                    self.events.push(Event::ModemView { request, port, view: None });
+                }
+            }
             Command::Heard { request, revision: known } => {
                 let revision = self.heard.revision();
                 let stations = (known != revision).then(|| self.heard.stations(self.now.at));
@@ -364,11 +373,13 @@ impl Core {
                 }
             }
             Command::TestSignal { port, signal, seconds } => {
-                if let Some(i) = self.port_index(port)
-                    && let Layer::Frame(f) = &mut self.ports[i].layer
-                    && let Some(t) = &mut f.transport
-                {
-                    t.test_signal(signal, seconds);
+                let Some(i) = self.port_index(port) else { return };
+                if let Layer::Frame(f) = &mut self.ports[i].layer {
+                    if let Some(t) = &mut f.transport {
+                        t.test_signal(signal, seconds);
+                    }
+                } else if let Some(d) = self.ports[i].device() {
+                    d.command(LinkCommand::TestSignal(seconds));
                 }
             }
             Command::PactorBreakIn { channel } => {

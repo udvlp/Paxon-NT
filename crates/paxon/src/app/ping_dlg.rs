@@ -112,10 +112,12 @@ impl PingDialog {
 }
 
 impl App {
-    /// The radio channels a ping can go out on: layer 2 is in the core there.
+    /// The radio channels a ping can go out on: layer 2 is in the core there, or the device is
+    /// an extension that has pings of its own.
     fn ping_channels(&self) -> Vec<RadioChannel> {
         let mut channels = self.own_channels(self.air_channels());
-        channels.retain(|c| c.radio.is_none());
+        let pings = &self.model.ports.pings;
+        channels.retain(|c| c.radio.is_none() || pings.contains(&c.port));
         channels
     }
 

@@ -175,6 +175,7 @@ impl Tnc {
                 max_frame: Some(7),
                 frack: Some(3),
                 disconnecting,
+                window: None,
             },
         });
     }
@@ -499,7 +500,11 @@ impl paxcore::Extensions for EchoExt {
 fn remote_commands_after_receive_idle() {
     let mut s = settings("DB0TST", &[0]);
     s.send_sid = false;
-    let (mut b, tnc) = with_tnc_ext(s, LinkParams { remote_after_idle: true }, Arc::new(EchoExt));
+    let (mut b, tnc) = with_tnc_ext(
+        s,
+        LinkParams { remote_after_idle: true, ..Default::default() },
+        Arc::new(EchoExt),
+    );
     tnc.event(LinkEvent::Incoming {
         handle: 2,
         path: "DG1FAZ".into(),
@@ -738,6 +743,132 @@ fn links_kept_across_restart() {
     // the TNC no longer has it
     tnc2.event(LinkEvent::Disconnected { handle: 3, reason: Reason::LinkFailure, path: None });
     assert_eq!(a2.disconnected(1), DisconnectReason::LinkFailure);
+}
+
+/// A device that needs more of its data at hand gets more: so many frames may wait there. How its
+/// modem receives reaches who asks, and the test signal the device.
+#[test]
+fn a_modem_with_a_window_of_its_own() {
+    let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[1, 2]), LinkParams::default());
+    connect_out(&mut a, &tnc, 3);
+    let status = |unack, window| {
+        tnc.event(LinkEvent::LinkStatus {
+            handle: 3,
+            status: DevLinkStatus {
+                state: 4,
+                ax25_state: 0,
+                unack,
+                tries: 0,
+                max_frame: None,
+                frack: None,
+                disconnecting: false,
+                window,
+            },
+        });
+    };
+    let sent = |tnc: &Tnc| -> usize {
+        let commands = tnc.during(Duration::from_secs(1));
+        let len = |c: &LinkCommand| match c {
+            LinkCommand::Send { data, .. } => data.len().div_ceil(256),
+            _ => 0,
+        };
+        commands.iter().map(len).sum()
+    };
+    status(0, Some(40));
+    tnc.during(Duration::from_secs(1));
+    a.cmd(Command::SendText { channel: ch(1), text: "0123456\n".repeat(32 * 100) });
+    let first = sent(&tnc);
+    assert!((30..=41).contains(&first), "{first}");
+    status(first, Some(40));
+    assert!(sent(&tnc) <= 1);
+    status(0, Some(4));
+    // never less than with other devices
+    assert_eq!(sent(&tnc), 8);
+
+    let stats = paxcore::SignalStats { level: -12, frames: 3, ..Default::default() };
+    tnc.event(LinkEvent::Device(DeviceEvent::Signal(stats.clone())));
+    let request = paxcore::RequestId(9);
+    a.cmd(Command::SignalStats { request, port: PortId(0) });
+    match a.wait("signal", |e| matches!(e, Event::SignalStats { .. })) {
+        Event::SignalStats { stats: told, .. } => assert_eq!(told, Some(stats)),
+        _ => unreachable!(),
+    }
+    let signal = paxcore::TestSignal::Alternating;
+    a.cmd(Command::TestSignal { port: PortId(0), signal, seconds: 60 });
+    tnc.expect("test signal", |c| *c == LinkCommand::TestSignal(60));
+}
+
+/// A modem that is an extension is asked how it stands; of another device there is nothing to tell.
+#[test]
+fn the_view_of_a_modem() {
+    let ask = |a: &mut Station, id| {
+        let request = paxcore::RequestId(id);
+        a.cmd(Command::ModemView { request, port: PortId(0) });
+    };
+    let told =
+        |a: &mut Station| match a.wait("modem view", |e| matches!(e, Event::ModemView { .. })) {
+            Event::ModemView { request, view, .. } => (request.0, view),
+            _ => unreachable!(),
+        };
+    let params = LinkParams { views: true, ..Default::default() };
+    let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[3]), params);
+    ask(&mut a, 5);
+    tnc.expect("view", |c| *c == LinkCommand::View { request: 5 });
+    let view = paxcore::ModemView { width: "500".into(), ..Default::default() };
+    tnc.event(LinkEvent::View { request: 5, view: Box::new(view.clone()) });
+    assert_eq!(told(&mut a), (5, Some(Box::new(view))));
+
+    let (mut a, _tnc) = with_tnc(settings("DG1FAZ", &[3]), LinkParams::default());
+    ask(&mut a, 6);
+    assert_eq!(told(&mut a), (6, None));
+}
+
+/// The device sends its own pings where it can; the core measures the time.
+#[test]
+fn a_device_with_pings_of_its_own() {
+    let ping = |a: &Station, id, path: &str| {
+        let (request, port) = (paxcore::RequestId(id), PortId(0));
+        a.cmd(Command::Ping { request, port, my_call: "DG1FAZ".into(), path: path.into() });
+    };
+    let result =
+        |a: &mut Station| match a.wait("ping result", |e| matches!(e, Event::PingResult { .. })) {
+            Event::PingResult { request, ms, error } => (request.0, ms, error),
+            _ => unreachable!(),
+        };
+    let sent = |tnc: &Tnc| match tnc.expect("ping", |c| matches!(c, LinkCommand::Ping { .. })) {
+        LinkCommand::Ping { request, my_call, path, .. } => (request, my_call, path),
+        _ => unreachable!(),
+    };
+    let params = LinkParams { pings: true, ..Default::default() };
+    let (mut a, tnc) = with_tnc(settings("DG1FAZ", &[3, 5]), params);
+    ping(&a, 1, "DB0ABC DB0XYZ");
+    let (number, my_call, path) = sent(&tnc);
+    assert_eq!((my_call.as_str(), path.as_str()), ("DG1FAZ-3", "DB0ABC DB0XYZ"));
+    tnc.during(Duration::from_millis(2500));
+    tnc.event(LinkEvent::Pinged { request: number + 7, result: Ok(true) });
+    tnc.event(LinkEvent::Pinged { request: number, result: Ok(true) });
+    let (id, ms, error) = result(&mut a);
+    assert!(id == 1 && error.is_none() && ms.is_some_and(|ms| ms / 100 == 25), "{ms:?}");
+
+    use devices::hostmode::ConnectError as DevError;
+    let error = Some(ConnectError::DeviceError);
+    for (told, error) in [(Ok(false), None), (Err(DevError::DeviceError), error)] {
+        ping(&a, 2, "DB0ABC");
+        tnc.event(LinkEvent::Pinged { request: sent(&tnc).0, result: told });
+        assert_eq!(result(&mut a), (2, None, error));
+    }
+    // a device that says nothing, and one that goes
+    ping(&a, 3, "DB0ABC");
+    tnc.during(Duration::from_secs(90));
+    assert_eq!(result(&mut a), (3, None, None));
+    ping(&a, 4, "DB0ABC");
+    sent(&tnc);
+    a.cmd(Command::RemovePort { port: PortId(0) });
+    assert_eq!(result(&mut a), (4, None, error));
+
+    let (mut a, _tnc) = with_tnc(settings("DG1FAZ", &[1]), LinkParams::default());
+    ping(&a, 5, "DB0ABC");
+    assert_eq!(result(&mut a), (5, None, Some(ConnectError::NoDevice)));
 }
 
 /// Commands for a link device given before the core has started it reach it in order.

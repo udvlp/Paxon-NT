@@ -688,6 +688,7 @@ dependencies = [
  "flexnet-api",
  "hidapi",
  "libc",
+ "paxon-addon",
  "paxtypes",
  "pxtext",
  "serde",
@@ -2128,6 +2129,7 @@ dependencies = [
  "locale",
  "memmap2",
  "node",
+ "paxon-addon",
  "paxtypes",
  "proto",
  "pxtext",
@@ -2158,6 +2160,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "paxcore",
+ "paxon-addon",
  "paxon-backup",
  "paxon-base",
  "paxon-engine",
@@ -2176,6 +2179,19 @@ dependencies = [
  "widgets",
  "winreg",
  "x11-dl",
+]
+
+[[package]]
+name = "paxon-addon"
+version = "4.0.4066"
+dependencies = [
+ "ciborium",
+ "libc",
+ "paxtypes",
+ "serde",
+ "serde_bytes",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
@@ -2264,6 +2280,7 @@ dependencies = [
  "jiff",
  "locale",
  "paxcore",
+ "paxon-addon",
  "paxon-base",
  "paxon-relay",
  "paxtypes",

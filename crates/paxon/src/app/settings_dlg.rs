@@ -236,7 +236,7 @@ impl App {
             cx.bring_to_front(id);
             return;
         }
-        let Some((mut dialog, d)) = settings_dialog(
+        let Some((mut dialog, mut d)) = settings_dialog(
             forms,
             cx.fonts(),
             &self.config,
@@ -250,7 +250,8 @@ impl App {
             return;
         };
         // whose settings: those of a core on another computer say so
-        if let Some(name) = self.remote_core_name()
+        d.computer = self.remote_core_name();
+        if let Some(name) = &d.computer
             && let Some(w) = dialog.window_mut()
         {
             w.caption = format!("{} – {name}", w.caption);
@@ -299,8 +300,8 @@ impl App {
 
     /// The core has told which devices its computer has.
     pub(super) fn hardware_told(&mut self, cx: &mut Context, hardware: paxcore::Hardware) {
-        if let Some((_, s)) = self.dialogs.find_mut::<SettingsWindow>() {
-            s.d.set_hardware(hardware.clone());
+        if let Some((form, s)) = self.dialogs.find_mut::<SettingsWindow>() {
+            s.d.set_hardware(cx.get(form), hardware.clone());
         }
         self.model.ports.hardware = hardware;
         self.update_port_lists(cx);

@@ -2,8 +2,8 @@
 
 use super::bind::Bind;
 use super::{Page, Reply};
-use crate::controls::{checked, set_checked, set_enabled};
-use crate::forms::experiments::switch;
+use crate::controls::{checked, set_caption, set_checked, set_enabled};
+use crate::forms::experiments::{switch, text, why_grey};
 use crate::forms::extended::id as extended;
 use config::{Config, Experiment};
 use std::collections::BTreeMap;
@@ -60,8 +60,14 @@ impl ExtendedPage {
     }
 
     /// The dialog of the experiments with their switches as they are; grey: the core does not
-    /// have it (`lends_ports`: [`paxcore::CoreLink::lends_ports`]).
-    pub(super) fn experiments_dialog(&self, mut dialog: Control, lends_ports: bool) -> Control {
+    /// have it (`lends_ports`: [`paxcore::CoreLink::lends_ports`]), and says so (`computer`: where
+    /// it runs).
+    pub(super) fn experiments_dialog(
+        &self,
+        mut dialog: Control,
+        lends_ports: bool,
+        computer: Option<&str>,
+    ) -> Control {
         let c = Config { experiments: self.experiments.clone(), ..Config::default() };
         for e in Experiment::ALL {
             set_checked(&mut dialog, switch(e), c.experiment(e));
@@ -69,6 +75,9 @@ impl ExtendedPage {
                 Experiment::LendPorts => lends_ports,
             };
             set_enabled(&mut dialog, switch(e), known);
+            if !known {
+                set_caption(&mut dialog, text(e), &why_grey(computer));
+            }
         }
         dialog
     }

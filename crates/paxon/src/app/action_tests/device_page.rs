@@ -165,7 +165,8 @@ fn the_device_page_sends_test_signals() {
             ..Default::default()
         }))
     };
-    config.devices = vec![modem(1200), modem(9600), modem(300)];
+    let addon = config::Device::new(config::DeviceKind::Addon(Default::default()));
+    config.devices = vec![modem(1200), modem(9600), modem(300), addon];
     config.devices[2].disabled = true;
     // what the menu of the button has; none if it is grey
     let shown = |r: &mut Rig, s, row: usize| -> Vec<String> {
@@ -183,6 +184,7 @@ fn the_device_page_sends_test_signals() {
     let s = device_page(&mut r);
     assert_eq!(shown(&mut r, s, 0), [dev::TEST_MARK, dev::TEST_SPACE, dev::TEST_ALTERNATING]);
     assert!(shown(&mut r, s, 2).is_empty(), "disabled");
+    assert_eq!(shown(&mut r, s, 3), [dev::TEST_ALTERNATING]);
     assert_eq!(shown(&mut r, s, 1), [dev::TEST_ALTERNATING, dev::TEST_BIT_ERRORS]);
     r.core.take_sent();
     let tests = |r: &mut Rig| -> Vec<_> {

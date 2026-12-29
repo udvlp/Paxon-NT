@@ -64,6 +64,7 @@ mod main_action;
 mod main_window;
 mod menu_marks;
 mod model;
+mod modem_view;
 mod node_dlg;
 mod node_view;
 mod notes;
@@ -260,6 +261,7 @@ impl App {
                 self.follow_wake(cx);
                 self.node_view_wake(cx);
                 self.radio_view_wake(cx);
+                self.modem_view_wake(cx);
                 self.ping_wake(cx);
                 self.port_check_wake();
                 self.program_servers_wake();

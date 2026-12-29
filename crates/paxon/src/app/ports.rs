@@ -33,6 +33,10 @@ pub(super) struct Ports {
     pub(super) link: BTreeSet<PortId>,
     /// The radio ports of the link devices that have started (Event::RadioPorts).
     pub(super) radio: BTreeMap<PortId, Vec<RadioPort>>,
+    /// Those that ask stations whether they hear them, and those that tell how their modem
+    /// stands (Event::RadioPorts).
+    pub(super) pings: BTreeSet<PortId>,
+    pub(super) views: BTreeSet<PortId>,
     /// What those devices say about themselves (Event::RadioPorts).
     pub(super) versions: BTreeMap<PortId, String>,
     /// How the soundmodems receive, as told last ([`super::signal`]).
@@ -54,6 +58,8 @@ impl Ports {
             states: BTreeMap::new(),
             link,
             radio: BTreeMap::new(),
+            pings: BTreeSet::new(),
+            views: BTreeSet::new(),
             versions: BTreeMap::new(),
             signals: BTreeMap::new(),
             calibrations: BTreeMap::new(),
@@ -154,10 +160,25 @@ impl Ports {
         out
     }
 
+    /// What a link device told of itself (Event::RadioPorts).
+    pub(super) fn radio_told(&mut self, port: PortId, told: paxcore::RadioPorts) {
+        self.radio.insert(port, told.ports);
+        self.versions.insert(port, told.version);
+        for (all, on) in [(&mut self.pings, told.pings), (&mut self.views, told.views)] {
+            if on {
+                all.insert(port);
+            } else {
+                all.remove(&port);
+            }
+        }
+    }
+
     /// Forgets a removed device's port.
     pub(super) fn remove(&mut self, port: PortId) {
         self.link.remove(&port);
         self.radio.remove(&port);
+        self.pings.remove(&port);
+        self.views.remove(&port);
         self.versions.remove(&port);
         self.signals.remove(&port);
         self.calibrations.remove(&port);

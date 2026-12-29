@@ -82,7 +82,8 @@ remembers the order.
 **Tools › Settings › Advanced › Experiments** switches on features that are still on trial. They may change or be removed again. An
 experiment applies to the core and so to all its windows.
 
-The dialog tells what each experiment does. When one is switched off, **Apply** also removes what was set up with it.
+The dialog tells what each experiment does. A greyed switch means that the connected core does not have the experiment; the text below it
+says on which computer that core runs. When an experiment is switched off, **Apply** also removes what was set up with it.
 
 ## Folders and files {#files}
 

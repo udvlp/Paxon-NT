@@ -101,6 +101,20 @@ beschreven onder [AX.25 en linkinspector](page:ax25).
 [6PACK](page:sixpack#calibrate), SRP en PR430, als het apparaat draait. Bij de soundmodem kun je het
 [testsignaal](page:soundmodem#test-signals) kiezen.
 
+## Extensies {#extensions}
+
+::: since 4.0.4067
+Een *extensie* voegt een modem toe dat niet bij Paxon hoort. Het is een map met een programma voor elk besturingssysteem:
+
+1. Maak in de [map met de instellingen](page:reference#files) de map `extensions` aan als die nog niet bestaat.
+2. Kopieer de map van de extensie erin en open **Extra › Instellingen** opnieuw.
+3. De extensie staat nu met haar naam onder **Toevoegen**. Haar eigen instellingen staan op de eerste pagina van de eigenschappen.
+
+Het programma draait met de rechten van Paxon. Gebruik alleen extensies waarvan je de herkomst vertrouwt.
+
+Een [back-up](page:backup) bevat geen extensies.
+:::
+
 ## Apparaten verwijderen {#remove}
 
 **Verwijderen** (het kruisje) wist het gekozen apparaat. Verbindingen daarover eindigen met **Toepassen**.

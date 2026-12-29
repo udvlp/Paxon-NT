@@ -31,6 +31,8 @@ fn rig(fonts: &Fonts) -> Rig<'_> {
         device_name: "TNC3".into(),
         version: String::new(),
         ports,
+        pings: false,
+        views: false,
     });
     r.core.take_sent();
     r
@@ -57,6 +59,45 @@ fn told(r: &mut Rig, request: RequestId, ms: Option<u32>, error: Option<ConnectE
 fn rows(r: &mut Rig, w: FormId) -> Vec<String> {
     let lv = r.root(w).find_list(ping::RESULTS).unwrap();
     lv.rows.iter().map(|row| row.cells[1].clone()).collect()
+}
+
+/// The program with an extension besides the frame ports.
+fn rig_with_addon(fonts: &Fonts, pings: bool) -> Rig<'_> {
+    let mut r = rig(fonts);
+    r.app.config.devices = vec![config::Device::new(config::DeviceKind::Addon(Default::default()))];
+    r.app.model.ports.devices = vec![PortId(3)];
+    r.app.model.ports.link.insert(PortId(3));
+    let id = RadioId::Only;
+    let ports = vec![RadioPort { name: "Example".into(), handle: id, id: "EXAMPLE:".into() }];
+    r.core(CoreEvent::RadioPorts {
+        port: PortId(3),
+        device_name: "Example".into(),
+        version: String::new(),
+        ports,
+        pings,
+        views: true,
+    });
+    r.core.take_sent();
+    r
+}
+
+/// An extension may have pings of its own; other devices with layer 2 have none.
+#[test]
+fn pings_with_an_extension() {
+    let fonts = crate::resources::fonts();
+    let mut r = rig_with_addon(&fonts, false);
+    r.menu(main_win::PING_ITEM);
+    let w = r.form(ping::FORM);
+    assert_eq!(crate::controls::items(r.root(w), ping::CHANNEL).len(), 2);
+    let mut r = rig_with_addon(&fonts, true);
+    r.menu(main_win::PING_ITEM);
+    let w = r.form(ping::FORM);
+    let channels = crate::controls::items(r.root(w), ping::CHANNEL);
+    assert_eq!(channels.len(), 3, "{channels:?}");
+    crate::controls::set_selected(r.root(w), ping::CHANNEL, Some(2));
+    r.click(w, ping::START);
+    let (_, port, path) = sent(&r).expect("a ping");
+    assert_eq!((port, path.as_str()), (PortId(3), "DB0ABC"));
 }
 
 #[test]

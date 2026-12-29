@@ -140,7 +140,8 @@ impl AutoBinSend {
     ) -> std::io::Result<(Session<Self>, Output)> {
         let mut out = Output::default();
         let (mut stream, size, mtime) = job.open_source()?;
-        let typed_text = ctx.remote_terminal && ctx.remote_paxon;
+        // (it is told from the file by its packet)
+        let typed_text = ctx.remote_terminal && ctx.remote_paxon && !ctx.stream;
         let (to_box, to_paxon) = (ctx.remote_box, ctx.remote_paxon);
         let mut s = Session::new(
             ctx,
@@ -435,8 +436,9 @@ impl<S: Storage> AutoBinReceive<S> {
 
     /// Whether `packet` ends the file by the CRC of the header.
     fn completes(&self, packet: &[u8]) -> bool {
-        self.remaining == packet.len() as i64
-            && self.header.crc == Some(crate::crc::crc16(packet, self.my_crc))
+        let left = usize::try_from(self.remaining).unwrap_or(0);
+        packet.len() >= left
+            && self.header.crc == Some(crate::crc::crc16(&packet[..left], self.my_crc))
     }
 }
 
@@ -450,12 +452,15 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
         self.leftover.clear();
         // Control packets are recognised as whole packets, before cutting to the rest length.
         let whole = !std::mem::take(&mut self.behind_header);
-        let control = whole
-            && packet.last() == Some(&b'\r')
-            && (packet == b"#ABORT#\r" || packet.starts_with(SP_ID))
-            && !self.completes(packet);
-        if control {
-            if packet == b"#ABORT#\r" {
+        // on a stream the end of the packets counts instead: nothing follows an #ABORT#
+        let abort = match core.ctx.stream {
+            true => packet.ends_with(b"#ABORT#\r"),
+            false => whole && packet == b"#ABORT#\r",
+        };
+        let text =
+            whole && !core.ctx.stream && packet.last() == Some(&b'\r') && packet.starts_with(SP_ID);
+        if (abort || text) && !self.completes(packet) {
+            if abort {
                 self.abort = true;
                 self.sender_active = false;
             } else {
@@ -635,6 +640,7 @@ mod tests {
             remote_terminal: false,
             remote_box: false,
             remote_paxon: false,
+            stream: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
             frack: 4,
@@ -666,6 +672,7 @@ mod tests {
             remote_terminal: false,
             remote_box: false,
             remote_paxon: false,
+            stream: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
             frack: 4,
@@ -696,6 +703,7 @@ mod tests {
             remote_terminal: false,
             remote_box: false,
             remote_paxon: false,
+            stream: false,
             incomplete_dir: dir.path().join("incomplete"),
             reception_dir: dir.path().join("reception"),
             frack: 4,
