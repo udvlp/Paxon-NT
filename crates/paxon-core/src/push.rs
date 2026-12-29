@@ -330,11 +330,8 @@ impl Push {
     /// Encrypts the notes for their clients and hands them to the relay.
     fn send(&mut self, notes: Vec<(String, Note)>) {
         for (client, note) in notes {
-            // a key taken back meanwhile (`paxon-core --remove-client`)
-            let Some(key) = (self.keys)(&client) else {
-                self.forget(&client);
-                continue;
-            };
+            // (a key taken back meanwhile, see `Push::keep`, or the file cannot be read now)
+            let Some(key) = (self.keys)(&client) else { continue };
             let Some(r) = self.file.clients.iter().find(|r| r.client == client) else { continue };
             let Some(payload) = sealed(&key, &note) else {
                 log::error("a notification was not encrypted");
@@ -623,6 +620,10 @@ mod tests {
         r.push.set(LOCAL, Some(all("a")));
         r.push.set("stranger", Some(all("b")));
         r.take(&ended());
+        assert!(r.sent().is_empty());
+        // (its key may only not be readable: it goes once the keys are known)
+        assert_eq!(r.push.file.clients.len(), 1);
+        r.push.keep(|name| name == "phone");
         assert!(r.push.file.clients.is_empty());
         r.push.set("phone", Some(all("c")));
         r.push.set("phone", None);

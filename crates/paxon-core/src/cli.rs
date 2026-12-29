@@ -713,7 +713,9 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         if name == LOCAL {
             return Some(local.clone());
         }
-        Clients::load(&clients_file).ok()?.key(name)
+        let clients = Clients::load(&clients_file)
+            .inspect_err(|e| log::error(format_args!("{}: {e}", clients_file.display())));
+        clients.ok()?.key(name)
     });
     // the commands and devices beyond the protocol version that this core knows (K-1)
     let mut knows = paxcore::knows::knows(paxcore::Command::BEYOND);

@@ -154,7 +154,10 @@ impl Clients {
     /// The file read; none there: no clients.
     pub fn load(path: &Path) -> io::Result<Clients> {
         match std::fs::read_to_string(path) {
-            Ok(text) => toml::from_str(&text).map_err(|e| io::Error::other(e.to_string())),
+            // (only the message: the whole error quotes the line, which may be a key)
+            Ok(text) => {
+                toml::from_str(&text).map_err(|e: toml::de::Error| io::Error::other(e.message()))
+            }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Clients::default()),
             Err(e) => Err(e),
         }
