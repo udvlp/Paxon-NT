@@ -21,6 +21,8 @@ for s in 16 32 64 128 256 512; do
     mkdir -p "$data/icons/hicolor/${s}x${s}/apps"
     cp "$here/icons/paxon-$s.png" "$data/icons/hicolor/${s}x${s}/apps/paxon.png"
 done
-sed "s|^Exec=.*|Exec=\"$here/paxon\"|" "$here/paxon.desktop" > "$data/applications/paxon.desktop"
+# (what sed reads as more than itself in a replacement)
+program=$(printf '%s' "$here/paxon" | sed 's/[\\&|]/\\&/g')
+sed "s|^Exec=.*|Exec=\"$program\"|" "$here/paxon.desktop" > "$data/applications/paxon.desktop"
 command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$data/applications" || true
 echo "Paxon added to the application menu (program in $here)"
