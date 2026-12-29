@@ -28,7 +28,7 @@ pub fn decode_bmp(bmp: &[u8]) -> Option<(i32, i32, Vec<Rgb>)> {
     let width = u32_at(18)? as i32;
     let raw_h = u32_at(22)? as i32;
     let bits = u16_at(28)?;
-    if u32_at(30)? != 0 || width <= 0 || raw_h == 0 || width > 4096 || raw_h.abs() > 4096 {
+    if u32_at(30)? != 0 || width <= 0 || raw_h == 0 || width > 4096 || raw_h.unsigned_abs() > 4096 {
         return None;
     }
     let height = raw_h.abs();
@@ -211,6 +211,20 @@ const DISABLED: Rgb = Rgb::hex(0xA0A0A0);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_with_an_impossible_height_is_none() {
+        let mut bmp = vec![0; 62];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[10] = 62;
+        bmp[14] = 40;
+        bmp[18] = 1;
+        bmp[28] = 24;
+        for height in [i32::MIN, i32::MAX, 0, -4097] {
+            bmp[22..26].copy_from_slice(&height.to_le_bytes());
+            assert!(Glyph::from_picture(&bmp).is_none(), "{height}");
+        }
+    }
 
     #[test]
     fn a_png_reads_in_grey_and_colour() {
