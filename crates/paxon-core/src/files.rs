@@ -335,6 +335,9 @@ mod tests {
             "paxon-relay.tmp",
             "paxon-cores.tmp",
             "paxon-remote.tmp",
+            // backups with the keys as they are
+            "paxon-restore.zip",
+            "Before restore 2026-12-29 02.00.00.zip",
         ] {
             let file = dir.path().join(name);
             fs::write(&file, b"secret").unwrap();
