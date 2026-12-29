@@ -287,6 +287,7 @@ static NO_HARDWARE: Hardware = Hardware {
     system: String::new(),
     civ_ptt: false,
     sound_channels: false,
+    cm108: Vec::new(),
 };
 
 /// The operating system of the core's computer; that of the window for a core of before,
@@ -2544,7 +2545,7 @@ fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool, har
     let cm108 = !civ && method == config::PttMethod::Cm108;
     let some = civ || method != config::PttMethod::None;
     let ports = if cm108 {
-        devices::ptt::list_cm108()
+        hardware.cm108.clone()
     } else if some {
         hardware.serial_ports.clone()
     } else {
@@ -2680,6 +2681,8 @@ impl DeviceDialog for SoundmodemSettings {
             matches!(ptt_method(form), Some(config::PttMethod::Rts | config::PttMethod::Dtr));
         if serial || civ_chosen(form) {
             update_items(form, soundmodem::PTT_PORT, &hardware.serial_ports);
+        } else if ptt_method(form) == Some(config::PttMethod::Cm108) {
+            update_items(form, soundmodem::PTT_PORT, &hardware.cm108);
         }
     }
 
@@ -3387,6 +3390,40 @@ mod pr430_tests {
         let mut e = s.clone();
         e.fec = config::SoundmodemFec::Fx25;
         assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
+    }
+
+    /// The CM108 chips are those of the core's computer, also when it tells them only while the
+    /// dialog is open.
+    #[test]
+    fn the_soundmodem_dialog_lists_the_cm108_of_the_core() {
+        let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let s = SoundmodemSettings {
+            ptt: config::PttMethod::Cm108,
+            ptt_port: "AIOC".into(),
+            ..Default::default()
+        };
+        let shown = Shown {
+            class: DeviceClass::Soundmodem,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
+        s.show(&mut form, &shown);
+        assert_eq!(items(&form, soundmodem::PTT_PORT), Vec::<String>::new());
+        let ports = vec!["COM3".to_string()];
+        let cm108 = vec!["C-Media USB Audio Device".to_string(), "AIOC".into()];
+        let hardware =
+            Hardware { serial_ports: ports.clone(), cm108: cm108.clone(), ..NO_HARDWARE.clone() };
+        s.update_ports(&mut form, DeviceClass::Soundmodem, &hardware);
+        assert_eq!(items(&form, soundmodem::PTT_PORT), cm108);
+        assert_eq!(combo_text(&form, soundmodem::PTT_PORT), "AIOC");
+        for (method, listed) in [(1, &ports), (3, &cm108)] {
+            set_selected(&mut form, soundmodem::PTT, Some(method));
+            soundmodem_ptt_changed(&mut form, &hardware);
+            assert_eq!(&items(&form, soundmodem::PTT_PORT), listed);
+        }
     }
 
     /// The channels of the sound card, for a core that knows them; a second modem on the

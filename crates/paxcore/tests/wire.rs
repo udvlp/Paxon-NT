@@ -813,6 +813,7 @@ fn events() -> Vec<Event> {
         system: "linux".into(),
         civ_ptt: true,
         sound_channels: true,
+        cm108: vec!["AIOC".into()],
     };
     let info = ChannelInfo {
         channel: ch(2),

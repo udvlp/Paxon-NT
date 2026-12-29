@@ -2269,6 +2269,11 @@ export interface Hardware {
 	 * (`config::SoundmodemSettings::input_channel`).
 	 */
 	sound_channels?: boolean;
+	/**
+	 * USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
+	 * before too, which did not tell them.
+	 */
+	cm108?: string[];
 }
 
 /** A client with a key of its own (`Event::Clients`). */

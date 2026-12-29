@@ -334,6 +334,10 @@ pub struct Hardware {
     /// ([`config::SoundmodemSettings::input_channel`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sound_channels: bool,
+    /// USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
+    /// before too, which did not tell them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cm108: Vec<String>,
 }
 
 /// An AX.25 interface of the Linux kernel ([`Hardware::interfaces`]).
