@@ -1,6 +1,8 @@
 //! launchd: a LaunchAgent in `~/Library/LaunchAgents` (domain `gui/<uid>`) or a
 //! LaunchDaemon in `/Library/LaunchDaemons` (domain `system`) under the account `_paxon`.
 
+use std::time::{Duration, Instant};
+
 use super::*;
 
 fn domain(scope: Scope) -> String {
@@ -62,6 +64,11 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
             }
             write_file(&plist, &setup.launchd_plist(false, true))?;
             let _ = command("launchctl", &["bootout", &service]);
+            // (it may return while the core still ends; until then bootstrap fails)
+            let begun = Instant::now();
+            while runs(scope) && begun.elapsed() < Duration::from_secs(u64::from(STOP_SECS) + 5) {
+                std::thread::sleep(Duration::from_millis(250));
+            }
             let p = plist.to_string_lossy();
             command("launchctl", &["bootstrap", &domain(scope), &p])?;
             Ok(said + &format!("the {} service runs ({})", scope.word(), plist.display()))
