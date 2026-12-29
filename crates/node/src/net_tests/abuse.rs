@@ -197,6 +197,26 @@ fn the_question_for_the_password() {
     assert!(!text(&says(&mut n, 1000, v, &long)).contains("ok"));
 }
 
+/// The question that waits for an answer names places a shorter password no longer has.
+#[test]
+fn a_shorter_password_after_a_restart() {
+    let mut n = one(|c| c.sysop_password = "x".repeat(60).into());
+    let (v, places) = asks(&mut n, 1000, 1, "DL9SYS");
+    assert!(places.unwrap().iter().any(|&p| p > PASSWORD.len()));
+    leaves(&mut n, 1000, v);
+    let config = Config { sysop_password: PASSWORD.into(), ..n.config().clone() };
+    let mut n = resume::reread(&n).resume(at(2000), config.clone(), 7, &[]);
+    n.take_actions();
+    let (v, places) = asks(&mut n, 2000, 1, "DL9SYS");
+    let places = places.unwrap();
+    // one it still has stays, as nobody gets another one before it is answered
+    n = resume::reread(&n).resume(at(3000), config, 7, &[v]);
+    n.take_actions();
+    let (v, same) = asks(&mut n, 3000, 1, "DL9SYS");
+    assert_eq!(same, Some(places.clone()));
+    assert!(text(&says(&mut n, 3000, v, &format!("{}\r", answer(&places)))).contains("ok"));
+}
+
 #[test]
 fn wrong_passwords() {
     let mut n = one(|c| c.sysop_password = PASSWORD.into());

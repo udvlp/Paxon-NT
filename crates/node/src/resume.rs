@@ -58,6 +58,9 @@ impl Node {
         self.config = config;
         self.changed = true;
         self.random ^= seed;
+        // a shorter password has not all places of the question that is open
+        let len = self.config.sysop_password.len();
+        self.challenge = self.challenge.filter(|c| c.iter().all(|&p| p < len));
         let kept: BTreeSet<LinkId> = links.iter().chain(&self.circuits).copied().collect();
         for (id, l) in &mut self.links {
             // the core tells it once the link runs again
