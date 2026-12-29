@@ -132,10 +132,12 @@ impl Charset {
     }
 }
 
+/// The column the text of a message begins in, in its first line and in those after it.
+pub(crate) const MESSAGE_INDENT: usize = 10;
+
 /// `head` and the words of `text` behind it, broken at `width` columns (0: not at all); the
-/// lines after the first are indented. Lines end with CR.
-pub(crate) fn wrapped(head: &str, text: &str, width: usize) -> String {
-    const INDENT: &str = "    ";
+/// lines after the first are indented by `indent`. Lines end with CR.
+pub(crate) fn wrapped(head: &str, text: &str, indent: usize, width: usize) -> String {
     if width == 0 {
         return format!("{head} {text}\r");
     }
@@ -147,8 +149,8 @@ pub(crate) fn wrapped(head: &str, text: &str, width: usize) -> String {
         let len = word.chars().count();
         if !first && column + 1 + len > width {
             out.push('\r');
-            out.push_str(INDENT);
-            column = INDENT.len();
+            out.extend(std::iter::repeat_n(' ', indent));
+            column = indent;
         } else {
             out.push(' ');
             column += 1;
@@ -187,13 +189,13 @@ mod tests {
 
     #[test]
     fn long_lines_are_broken() {
-        assert_eq!(wrapped("<dl1abc>:", "a bc", 80), "<dl1abc>: a bc\r");
+        assert_eq!(wrapped("<dl1abc>:", "a bc", 4, 80), "<dl1abc>: a bc\r");
         assert_eq!(
-            wrapped("<a>:", "12345678 12345678 1234", 21),
+            wrapped("<a>:", "12345678 12345678 1234", 4, 21),
             "<a>: 12345678\r    12345678 1234\r"
         );
-        assert_eq!(wrapped("<a>:", "a  b", 0), "<a>: a  b\r");
+        assert_eq!(wrapped("<a>:", "a  b", 4, 0), "<a>: a  b\r");
         let long = "x".repeat(200);
-        assert_eq!(wrapped("<a>:", &long, 80), format!("<a>: {long}\r"));
+        assert_eq!(wrapped("<a>:", &long, 4, 80), format!("<a>: {long}\r"));
     }
 }

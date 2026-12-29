@@ -71,6 +71,11 @@ Quiconque ouvre un canal à partir de 1 en est l’opérateur. `/mode` affiche l
 | `/charset utf8` | jeu de caractères : `iso`, `ibm`, `utf8` ou `ascii` ; pour Paxon, `iso` convient |
 | `/verbose` | afficher ou non les arrivées et les départs |
 
+::: since 4.0.4066
+Paxon affiche de la même façon le convers de tous les nœuds : le texte d’un message commence toujours après 10 caractères, y compris
+dans les lignes suivantes et après les indicatifs courts.
+:::
+
 ## Réseau et serveur {#net}
 
 | Commande | Sortie |

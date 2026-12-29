@@ -71,6 +71,11 @@ Whoever opens a channel from 1 upwards is its operator. `/mode` shows the modes,
 | `/charset utf8` | character set: `iso`, `ibm`, `utf8` or `ascii`; `iso` suits Paxon |
 | `/verbose` | shows who comes and goes, or not |
 
+::: since 4.0.4066
+Paxon shows the convers of every node in the same way: the text of a message always begins after 10 characters, in the lines that
+follow and after short callsigns too.
+:::
+
 ## Network and servers {#net}
 
 | Command | Output |

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use crate::text::{Charset, cut, wrapped};
+use crate::text::{Charset, MESSAGE_INDENT, cut, wrapped};
 use crate::{
     Action, Clock, Convers, End, FLAGS, LinkId, MAX_CHANNEL, MAX_MESSAGE, MAX_NAME, MAX_TEXT,
     Member, Role, SERVER, User, is_name, same,
@@ -321,10 +321,21 @@ impl Convers {
 
     /// `head` and the words of `text`, broken at the width of the user's screen.
     pub(crate) fn wrapped_notice(&mut self, link: LinkId, head: &str, text: &str) {
+        self.wrapped_to(link, head, text, 4);
+    }
+
+    /// What somebody wrote: the text begins in the same column whatever the length of the
+    /// call in `head`, and so do the lines after the first.
+    fn wrapped_message(&mut self, link: LinkId, head: &str, text: &str) {
+        let head = format!("{head:<0$}", MESSAGE_INDENT - 1);
+        self.wrapped_to(link, &head, text, MESSAGE_INDENT);
+    }
+
+    fn wrapped_to(&mut self, link: LinkId, head: &str, text: &str, indent: usize) {
         let Some(t) = self.terminal(link) else { return };
         // (only the last line of the head counts)
         let at = head.rfind('\r').map_or(0, |i| i + 1);
-        let text = wrapped(&head[at..], &clean(text), t.set.width);
+        let text = wrapped(&head[at..], &clean(text), indent, t.set.width);
         self.notice(link, &format!("{}{text}", &head[..at]));
     }
 
@@ -340,7 +351,7 @@ impl Convers {
             true => format!("<{from}>:"),
             false => format!("<{channel}:{from}>:"),
         };
-        self.wrapped_notice(link, &head, text);
+        self.wrapped_message(link, &head, text);
     }
 
     pub(crate) fn show_private(&mut self, now: Clock, link: LinkId, from: &str, text: &str) {
@@ -357,7 +368,7 @@ impl Convers {
             true => format!("<*{from}*> ({}):", now.now()),
             false => format!("<*{from}*>:"),
         };
-        self.wrapped_notice(link, &head, text);
+        self.wrapped_message(link, &head, text);
     }
 
     /// The users on a channel who want to know who comes and goes, but `not` the one it is.
@@ -1035,7 +1046,7 @@ impl Convers {
                 names.push(format!("{}{marks}", logins[0].name));
             }
             names.sort();
-            s += &wrapped("       ", &names.join(" "), width);
+            s += &wrapped("       ", &names.join(" "), 4, width);
         }
         s
     }

@@ -592,6 +592,7 @@ impl Connection {
                 break;
             }
         }
+        cx.out.received_all();
         self.report(&mut cx.out);
         // files a remote command has queued (//read) once the text is handled
         self.start_waiting(cx);

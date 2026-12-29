@@ -71,6 +71,11 @@ Wer einen Kanal ab 1 eröffnet, ist dessen Operator. `/mode` zeigt die Modi, `/m
 | `/charset utf8` | Zeichensatz: `iso`, `ibm`, `utf8` oder `ascii`; für Paxon passt `iso` |
 | `/verbose` | Kommen und Gehen anzeigen oder nicht |
 
+::: since 4.0.4066
+Paxon zeigt den Convers jedes Knotens einheitlich an: Der Text einer Nachricht beginnt immer nach 10 Zeichen, auch in Folgezeilen und bei
+kurzen Rufzeichen.
+:::
+
 ## Verbund und Server {#net}
 
 | Befehl | Ausgabe |

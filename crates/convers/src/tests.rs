@@ -740,3 +740,20 @@ fn hidden_and_watched_stations() {
     n.types(b, "ham");
     assert_eq!(n.reads(a), "<dl2bbb>: ham\r");
 }
+
+/// The text of a message begins in the same column in every line and after a short call.
+#[test]
+fn messages_have_one_column() {
+    let mut n = Net::new(&["db0aaa"]);
+    let tom = n.login(0, "DL1AAA", 5);
+    let eva = n.login(0, "DL2BBB", 5);
+    let short = n.login(0, "G1A", 5);
+    n.reads(eva);
+    let full = "x".repeat(67);
+    n.types(tom, &format!("{full} ab"));
+    n.types(short, "hi");
+    n.types(short, "/m dl2bbb hi");
+    let ten = " ".repeat(10);
+    let expect = format!("<dl1aaa>: {full}\r{ten}ab\r<g1a>:    hi\r<*g1a*>:  hi\r");
+    assert_eq!(n.reads(eva), expect);
+}

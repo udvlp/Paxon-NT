@@ -8,7 +8,7 @@ es/backup e60a150f68844a6a
 es/beacon-aprs faeda356fad211db
 es/choose-device ac74df944d9e0bb2
 es/connecting 6c226b18e41ebcd4
-es/convers c94569d05d276e18
+es/convers bea6e1072f6f225c
 es/convers-partners 3b00baecb67c42a1
 es/devices bc74af85429656d0
 es/direwolf 0a5be2e6119e900f
@@ -73,7 +73,7 @@ fr/backup e60a150f68844a6a
 fr/beacon-aprs faeda356fad211db
 fr/choose-device ac74df944d9e0bb2
 fr/connecting 6c226b18e41ebcd4
-fr/convers c94569d05d276e18
+fr/convers bea6e1072f6f225c
 fr/convers-partners 3b00baecb67c42a1
 fr/devices bc74af85429656d0
 fr/direwolf 0a5be2e6119e900f
@@ -138,7 +138,7 @@ it/backup e60a150f68844a6a
 it/beacon-aprs faeda356fad211db
 it/choose-device ac74df944d9e0bb2
 it/connecting 6c226b18e41ebcd4
-it/convers c94569d05d276e18
+it/convers bea6e1072f6f225c
 it/convers-partners 3b00baecb67c42a1
 it/devices bc74af85429656d0
 it/direwolf 0a5be2e6119e900f
@@ -203,7 +203,7 @@ nl/backup e60a150f68844a6a
 nl/beacon-aprs faeda356fad211db
 nl/choose-device ac74df944d9e0bb2
 nl/connecting 6c226b18e41ebcd4
-nl/convers c94569d05d276e18
+nl/convers bea6e1072f6f225c
 nl/convers-partners 3b00baecb67c42a1
 nl/devices bc74af85429656d0
 nl/direwolf 0a5be2e6119e900f
@@ -268,7 +268,7 @@ pt/backup e60a150f68844a6a
 pt/beacon-aprs faeda356fad211db
 pt/choose-device ac74df944d9e0bb2
 pt/connecting 6c226b18e41ebcd4
-pt/convers c94569d05d276e18
+pt/convers bea6e1072f6f225c
 pt/convers-partners 3b00baecb67c42a1
 pt/devices bc74af85429656d0
 pt/direwolf 0a5be2e6119e900f

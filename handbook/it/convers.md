@@ -71,6 +71,11 @@ Chi apre un canale dall’1 in su ne è l’operatore. `/mode` mostra i modi, `/
 | `/charset utf8` | set di caratteri: `iso`, `ibm`, `utf8` o `ascii`; per Paxon è adatto `iso` |
 | `/verbose` | mostra o no chi entra ed esce |
 
+::: since 4.0.4066
+Paxon mostra allo stesso modo il convers di ogni nodo: il testo di un messaggio inizia sempre dopo 10 caratteri, anche nelle righe
+successive e con nominativi brevi.
+:::
+
 ## Rete e server {#net}
 
 | Comando | Output |

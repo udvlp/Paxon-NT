@@ -71,6 +71,11 @@ Wie een kanaal vanaf 1 opent, is er operator van. `/mode` toont de modi, `/mode 
 | `/charset utf8` | tekenset: `iso`, `ibm`, `utf8` of `ascii`; bij Paxon past `iso` |
 | `/verbose` | komen en gaan tonen of niet |
 
+::: since 4.0.4066
+Paxon toont de convers van elke node op dezelfde manier: de tekst van een bericht begint altijd na 10 tekens, ook op vervolgregels en
+bij korte roepnamen.
+:::
+
 ## Netwerk en server {#net}
 
 | Commando | Uitvoer |

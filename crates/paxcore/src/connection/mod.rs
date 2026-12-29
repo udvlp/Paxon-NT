@@ -13,7 +13,7 @@ use std::time::Instant;
 use crate::api::{
     ChannelInfo, ChannelNo, ConnStatus, DisconnectReason, Event, OutputKind, StationType,
 };
-use crate::channel::Out;
+use crate::channel::{CONVERS_INDENT, CONVERS_WIDTH, Out};
 use crate::clock::Now;
 use crate::ext::{
     ConnectionInfo, Extensions, Flow, IoAction, LineWatcher, PasswordKind, PasswordPrompt,
@@ -854,13 +854,9 @@ impl Connection {
     }
 }
 
-/// The width of a convers server's lines, and the indentation of the lines that continue one.
-const CONVERS_WIDTH: usize = 79;
-const CONVERS_INDENT: &str = "        ";
-
-/// Text sent into a convers as the server shows it to the others: `<call>: text` with the own
-/// call in lower case without SSID, wrapped at words, the lines after the first indented. A
-/// command of the server (`/who`) and an empty line stay as they are.
+/// Text sent into a convers as the others' is shown ([`Out::received`]): `<call>: text` with
+/// the own call in lower case without SSID, wrapped at words, the text of every line in the
+/// same column. A command of the server (`/who`) and an empty line stay as they are.
 fn convers_echo(my_call: &str, data: &[u8]) -> String {
     let nick = format!("<{}>:", paxtypes::strip_ssid(my_call).to_ascii_lowercase());
     let mut out = String::new();
@@ -872,7 +868,8 @@ fn convers_echo(my_call: &str, data: &[u8]) -> String {
         if body.is_empty() || body.starts_with('/') {
             out.push_str(line);
         } else {
-            out.push_str(&wrap_words(&format!("{nick} {body}"), CONVERS_WIDTH, CONVERS_INDENT));
+            let line = format!("{nick:<0$} {body}", CONVERS_INDENT.len() - 1);
+            out.push_str(&wrap_words(&line, CONVERS_WIDTH, CONVERS_INDENT));
             out.push_str(end);
         }
     }
@@ -2074,7 +2071,7 @@ mod tests {
             .collect();
         assert_eq!(
             echo,
-            "<dl3sc>: Aber selbst, wenn man bei dem Abo bleibt, dann kostet dich der Spaß\n        \
+            "<dl3sc>:  Aber selbst, wenn man bei dem Abo bleibt, dann kostet dich der Spaß\n          \
              trotzdem über 1000 Piepen im JAhr\n/who\n"
         );
         // what goes out is the text as typed
@@ -2130,10 +2127,74 @@ mod tests {
                 OutputKind::Info,
                 "*** (17:53) dg8mbh@oe9xfr left channel 99\n        (link failure).\n",
             ),
-            (OutputKind::Received, "**x\n<db2vm>: a\n        b\n"),
+            (OutputKind::Received, "**x\n<db2vm>:  a\n          b\n"),
         ];
         let expect: Vec<_> = expect.iter().map(|(k, s)| (*k, s.to_string())).collect();
         assert_eq!(shown, expect);
+    }
+
+    /// In a convers the text of what somebody writes begins in the same column, whatever the
+    /// server does: the lines after the first, and the first one after a short call.
+    #[test]
+    fn convers_indentation() {
+        let shown = |frames: &[&str]| {
+            let mut t = T::new(true);
+            t.rx(b"*** starting convers\r");
+            t.events.clear();
+            for f in frames {
+                t.rx(f.as_bytes());
+            }
+            let texts = t.events.iter().filter_map(|e| match e {
+                Event::Output { text, .. } => Some(text.as_str()),
+                _ => None,
+            });
+            texts.collect::<String>()
+        };
+        let ten = " ".repeat(10);
+        for indent in ["    ", "        ", "         "] {
+            let said = format!("<oe9mkv>: one\r{indent}two\r{indent}three\r");
+            let expect = format!("<oe9mkv>: one\n{ten}two\n{ten}three\n");
+            assert_eq!(shown(&[&said]), expect);
+            // in any pieces
+            for at in 1..said.len() {
+                assert_eq!(shown(&[&said[..at], &said[at..]]), expect, "{at}");
+            }
+            // what stands there already stays as it is
+            assert_eq!(shown(&[&expect.replace('\n', "\r")]), expect);
+        }
+        assert_eq!(shown(&["<dl3sc>: a\r"]), "<dl3sc>:  a\n");
+        assert_eq!(shown(&["<g1a>: a\r<*g1a*>: b\r"]), "<g1a>:    a\n<*g1a*>:  b\n");
+        assert_eq!(shown(&["<5:dl1aaa>: a\r    b\r"]), format!("<5:dl1aaa>: a\n{ten}b\n"));
+        assert_eq!(shown(&["<*dl1aaa*> (14:05): a\r"]), "<*dl1aaa*> (14:05): a\n");
+        // lists, status lines and what only looks like a call
+        for other in ["Host  Users\r  db0abc  3\r", "*** x:\r    a\r", "<a b>: c\r", "<a> b\r"] {
+            assert_eq!(
+                shown(&["<dl1abc>: a\r", other]),
+                format!("<dl1abc>: a\r{other}").replace('\r', "\n")
+            );
+        }
+
+        // what no longer fits goes to the next line, or to one of its own at the end
+        let (full, part) = ("x".repeat(65), "y".repeat(68));
+        assert_eq!(
+            shown(&[&format!("<dl3sc>: {full} abcd\r        {part} z\r")]),
+            format!("<dl3sc>:  {full}\n{ten}abcd\n{ten}{part} z\n")
+        );
+        assert_eq!(
+            shown(&[&format!("<dl3sc>: {full} abcd\r        efg\r")]),
+            format!("<dl3sc>:  {full}\n{ten}abcd efg\n")
+        );
+        assert_eq!(
+            shown(&[&format!("<dl3sc>: {full} abcd\r        e"), "fg\r"]),
+            format!("<dl3sc>:  {full}\n{ten}abcd efg\n")
+        );
+        assert_eq!(
+            shown(&[&format!("<dl3sc>: {full} abcd\r"), "<g1a>: a\r"]),
+            format!("<dl3sc>:  {full}\n{ten}abcd\n<g1a>:    a\n")
+        );
+        // a server that breaks no lines
+        let long = "word ".repeat(300);
+        assert_eq!(shown(&[&format!("<dl3sc>: {long}\r")]), format!("<dl3sc>:  {long}\n"));
     }
 
     /// A node's convers makes the station a convers; the node's prompt afterwards, with or

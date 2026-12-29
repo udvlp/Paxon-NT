@@ -24,6 +24,10 @@ pub(crate) struct Channel {
     rx_line: Option<OutputKind>,
     /// The last received line was a status line of a convers ([`Out::received`]).
     rx_status: bool,
+    /// The last received line was what somebody wrote in a convers.
+    rx_message: bool,
+    /// The last words of that line that found no room in it, for the line after it.
+    rx_over: String,
 }
 
 impl Channel {
@@ -36,12 +40,20 @@ impl Channel {
             rx_carry: Vec::new(),
             rx_line: None,
             rx_status: false,
+            rx_message: false,
+            rx_over: String::new(),
         }
     }
 }
 
 /// How a convers server begins its status lines (joined, left, away, topic, ...).
 const CONVERS_STATUS: &str = "*** ";
+/// The width of a convers' lines, and the column the text of a message begins in, in its first
+/// line and in those after it.
+pub(crate) const CONVERS_WIDTH: usize = 79;
+pub(crate) const CONVERS_INDENT: &str = "          ";
+/// Longest unfinished line of a message in a convers that waits for its end.
+const MAX_CONVERS_WAIT: usize = 1024;
 /// What the status lines of BPQChatServer hold: they begin with the call as the others' text
 /// does ("DL1ABC : *** Left", "DL1ABC : Name *** Joined Chat, Topic General").
 const BPQ_STATUS: [&str; 2] = [" : *** ", " *** Joined Chat, Topic "];
@@ -73,13 +85,48 @@ impl Writer {
         }
     }
 
-    /// Whether the unfinished `line` may still become a status line.
-    fn undecided(self, line: &str) -> bool {
+    /// Whether `line` is part of a message in a convers; `after_message`: the line before was.
+    fn is_message(self, line: &str, after_message: bool) -> bool {
+        let goes_on = after_message && line.starts_with(' ') && !line.trim().is_empty();
+        self == Writer::Convers && (goes_on || message_head(line).is_some())
+    }
+
+    /// Whether the unfinished `line` waits for its end: it may still become a status line, or
+    /// it is part of a message in a convers, which is laid out by lines.
+    fn undecided(self, line: &str, after_message: bool) -> bool {
         match self {
             Writer::Station => false,
-            Writer::Convers => CONVERS_STATUS.starts_with(line),
+            Writer::Convers => {
+                CONVERS_STATUS.starts_with(line)
+                    || line.len() < MAX_CONVERS_WAIT
+                        && (line.starts_with('<') || after_message && line.starts_with(' '))
+            }
             Writer::BpqChat => line.len() < MAX_BPQ_WAIT,
         }
+    }
+}
+
+/// The length of what stands before the text of a message in a convers: `<call>:`, `<7:call>:`,
+/// `<*call*>:`, `<*call*> (14:05):`.
+fn message_head(line: &str) -> Option<usize> {
+    let end = line.strip_prefix('<')?.find('>')? + 1;
+    if end == 1 || line[1..end].contains(char::is_whitespace) {
+        return None;
+    }
+    let behind = &line[end + 1..];
+    let time = behind.strip_prefix(" (").and_then(|t| t.find(')')).map_or(0, |i| i + 3);
+    let colon = behind[time..].strip_prefix(':')?;
+    (colon.is_empty() || colon.starts_with([' ', '\n'])).then_some(end + 1 + time + 1)
+}
+
+/// `line` cut at a blank so that its first part has at most [`CONVERS_WIDTH`] characters; the
+/// first `keep` bytes stay together.
+fn cut_message(line: &str, keep: usize) -> (&str, &str) {
+    let Some((end, _)) = line.char_indices().nth(CONVERS_WIDTH) else { return (line, "") };
+    let at_end = line[end..].starts_with(' ').then_some(end);
+    match at_end.or_else(|| line[..end].rfind(' ')).filter(|&i| i > keep) {
+        Some(i) => (&line[..i], line[i..].trim()),
+        None => (line, ""),
     }
 }
 
@@ -114,6 +161,8 @@ impl Out<'_> {
     /// convers the server's status lines ("*** ", and the lines it indents below one; for
     /// BPQChatServer see [`BPQ_STATUS`]) come in the colour of the status messages
     /// ([`OutputKind::Info`]); a line that may still become one waits for its next bytes.
+    /// The text of what somebody writes there begins in the column of [`CONVERS_INDENT`],
+    /// whatever the server does; its lines wait for their end.
     pub fn received(&mut self, bytes: &[u8], writer: Writer) {
         let mut b = std::mem::take(&mut self.chan.rx_carry);
         b.extend_from_slice(bytes);
@@ -128,7 +177,7 @@ impl Out<'_> {
                 // "**" at the end: the rest of the line decides
                 None if pieces.peek().is_none()
                     && !piece.ends_with('\n')
-                    && writer.undecided(piece) =>
+                    && writer.undecided(piece, self.chan.rx_message) =>
                 {
                     // (its bytes as they came, not the text made of them)
                     let mut carry = b[b.len() - unfinished(&b)..].to_vec();
@@ -136,14 +185,74 @@ impl Out<'_> {
                     self.chan.rx_carry = carry;
                     break;
                 }
+                None if writer.is_message(piece, self.chan.rx_message) => {
+                    self.message(piece);
+                    continue;
+                }
                 None => OutputKind::Received,
             };
             self.received_piece(kind, piece);
         }
     }
 
+    /// A line of what somebody writes in a convers, its text moved to its column. A server
+    /// breaks its lines for another indentation: words without room go to the next line.
+    fn message(&mut self, line: &str) {
+        let head = message_head(line);
+        if head.is_some() {
+            self.message_end();
+        }
+        let whole = line.ends_with('\n');
+        // (one that breaks no lines, or later ones, leaves that to the console)
+        let broken = whole && line.trim_end().chars().count() <= CONVERS_WIDTH;
+        let line = line.trim_end_matches('\n');
+        let (text, keep) = match head {
+            Some(n) => {
+                let (head, body) = line.split_at(n);
+                let words = body.trim_start_matches(' ');
+                let column = head.chars().count() + body.len() - words.len();
+                let pad = CONVERS_INDENT.len().saturating_sub(column);
+                let pad = if words.is_empty() { 0 } else { pad };
+                (format!("{head}{:pad$}{body}", ""), n + pad + body.len() - words.len())
+            }
+            None => {
+                let mut over = std::mem::take(&mut self.chan.rx_over);
+                if !over.is_empty() {
+                    over.push(' ');
+                }
+                let words = line.trim_start_matches(' ');
+                (format!("{CONVERS_INDENT}{over}{words}"), CONVERS_INDENT.len())
+            }
+        };
+        let (shown, over) = if broken { cut_message(&text, keep) } else { (text.as_str(), "") };
+        let end = if whole { "\n" } else { "" };
+        self.received_piece(OutputKind::Received, &format!("{shown}{end}"));
+        self.chan.rx_over = over.to_string();
+        self.chan.rx_message = true;
+    }
+
+    /// No more lines of the message: its last words get a line of their own.
+    fn message_end(&mut self) {
+        let over = std::mem::take(&mut self.chan.rx_over);
+        if !over.is_empty() {
+            self.write(OutputKind::Received, &format!("{CONVERS_INDENT}{over}\n"));
+        }
+    }
+
+    /// Nothing more is there for now: words left over by a message do not wait, unless the
+    /// next line of it has begun.
+    pub fn received_all(&mut self) {
+        if !self.chan.rx_carry.starts_with(b" ") {
+            self.message_end();
+        }
+    }
+
     /// A piece of a received line, of the kind of its line.
     fn received_piece(&mut self, kind: OutputKind, piece: &str) {
+        if self.chan.rx_line.is_none() {
+            self.message_end();
+            self.chan.rx_message = false;
+        }
         if piece.ends_with('\n') {
             self.chan.rx_line = None;
             self.chan.rx_status = kind == OutputKind::Info;
@@ -156,6 +265,9 @@ impl Out<'_> {
     /// The received bytes still waiting for the rest of a character, as they are.
     pub fn flush_received(&mut self) {
         let b = std::mem::take(&mut self.chan.rx_carry);
+        if b.is_empty() {
+            return self.message_end();
+        }
         let text = text::decode_for_console(&b);
         let kind = self.chan.rx_line.unwrap_or(OutputKind::Received);
         self.received_piece(kind, &text);
