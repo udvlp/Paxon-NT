@@ -461,10 +461,7 @@ fn open_locked(file: &Path) -> std::io::Result<fs::File> {
 ///   place of the bundle and starts it.
 pub fn apply(install: &Install, download: &Download) -> Result<(), String> {
     let file = download.file.as_path();
-    let mut held = open_locked(file).map_err(|e| e.to_string())?;
-    if sha256_read(&mut held).map_err(|e| e.to_string())? != download.sha256 {
-        return Err("the package changed after it was downloaded".into());
-    }
+    let held = download.hold()?;
     if *install == Install::WindowsSetup {
         let own = std::env::current_exe().map_err(|e| e.to_string())?;
         check_setup(file, &own)?;
