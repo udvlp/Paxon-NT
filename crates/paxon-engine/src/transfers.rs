@@ -25,7 +25,8 @@ use crate::state::{Shared, is_terminal};
 const SEND_POLL: Duration = Duration::from_millis(50);
 /// Once a second otherwise (the effective baud rate, timeouts).
 const IDLE_POLL: Duration = Duration::from_secs(1);
-/// Frames waiting or unacknowledged below which a sending transfer gets more to send.
+/// Frames waiting or unacknowledged below which a sending transfer gets more to send, at
+/// least: more on a link with a longer window ([`ProtocolIo::window`]).
 const SEND_WINDOW: usize = 7;
 /// How long the end of a connection waits for the report on a 7Plus file.
 const DECODE_WAIT: Duration = Duration::from_millis(500);
@@ -645,12 +646,13 @@ impl Protocol for TransferProtocol {
             }
         }
         // more to send while the link has room
-        for _ in 0..SEND_WINDOW {
+        let window = SEND_WINDOW.max(io.window() - 1);
+        for _ in 0..window {
             let State::Running(t) = &mut self.state else {
                 break;
             };
             // the end of a file sent: once all of it is acknowledged
-            let room = if t.waits_for_link() { 1 } else { SEND_WINDOW };
+            let room = if t.waits_for_link() { 1 } else { window };
             if !t.wants_send_ready() || io.queued() >= room {
                 break;
             }
@@ -814,6 +816,31 @@ mod tests {
         let mut p = TransferProtocol::send(shared, job, &info);
         let heard = poll_to_end(&mut p, &info, &mut q).expect("done");
         assert_eq!(heard, [SoundEvent::TransferError]);
+    }
+
+    /// A file goes out as far as the link takes it: seven pieces at least, the whole window of
+    /// a link with a longer one (modulo 128).
+    #[test]
+    fn a_file_fills_the_window_of_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path());
+        let path = dir.path().join("a.txt");
+        std::fs::write(&path, vec![b'x'; 40_000]).unwrap();
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
+        for (window, pieces) in [(8, 7), (33, 32)] {
+            let job = SendJob::new(&path, transfer::Protocol::Text);
+            let mut p = TransferProtocol::send(shared.clone(), job, &info);
+            let mut q = VecDeque::new();
+            for _ in 0..WAITS {
+                let mut io = ProtocolIo::detached(&info, &mut q).with_window(window);
+                assert_eq!(p.poll(&mut io), Flow::Continue);
+                if !q.is_empty() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            assert!((pieces..=pieces + 1).contains(&q.len()), "{window}: {}", q.len());
+        }
     }
 
     /// Stop while the file is prepared: once it is ready it ends as cancelled (ABORT block,

@@ -182,6 +182,8 @@ pub(crate) struct Connection {
     pub compression: Compression,
     /// The longest I field the link sends, set by the port.
     pub max_info: usize,
+    /// The frames the link takes before the first of them is acknowledged.
+    pub window: usize,
     /// The connect command that set up this connection (its answer carries it).
     pub request: crate::api::RequestId,
     /// Poll the protocol at this time.
@@ -242,6 +244,7 @@ impl Connection {
             remote_possible: true,
             compression: Compression::default(),
             max_info: ax25::MAX_INFO,
+            window: crate::link::TX_LIMIT,
             request: crate::api::RequestId::default(),
             wake: None,
             text: TextSession::new(),
@@ -619,6 +622,7 @@ impl Connection {
         let info = self.info();
         let sent = self.device_queue.len();
         let mut io = ProtocolIo::new(&info, &mut self.device_queue, self.unack, frack, files);
+        io.window = self.window;
         let r = guarded(|| f(p.as_mut(), &mut io));
         let (actions, wake) = (io.actions, io.wake);
         self.pack(sent);
