@@ -383,6 +383,23 @@ fn the_link_to_a_station_is_tested() {
     assert!(b.line(v, "l\r").contains("1/-     up"));
 }
 
+/// A node whose calls all belong to the program can test nothing, and has nothing to do.
+#[test]
+fn without_a_call_nothing_is_tested() {
+    let mut b = with_mailbox("2 DB0ABC-8 @");
+    b.node.poll(b.now());
+    let calls = b.node.config().calls.clone();
+    b.node.set_config(Config { calls: Vec::new(), ..b.node.config().clone() });
+    for ms in [4000, 5000] {
+        b.ms = ms;
+        assert!(b.node.poll(b.now()).is_none_or(|next| next > ms + 100));
+        assert!(b.node.take_actions().is_empty());
+    }
+    b.node.set_config(Config { calls, ..b.node.config().clone() });
+    b.wait(0);
+    assert_eq!(connect(&b.wait(3000)).2, "DB0NOD>DB0ABC-8");
+}
+
 /// A line for those at the prompt; who is connected onwards or passes through gets none.
 #[test]
 fn a_line_for_other_visitors() {
