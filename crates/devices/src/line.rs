@@ -72,8 +72,14 @@ struct Line {
     reader: Mutex<Option<JoinHandle<()>>>,
 }
 
-/// The lines open now. Locked before the members of a line.
+/// The lines open now. Locked before the members of a line, and never while a port is being
+/// opened: that can take seconds (a Bluetooth TNC that is off), and every device on a line needs
+/// the lock, also to let go.
 static LINES: Mutex<Vec<Arc<Line>>> = Mutex::new(Vec::new());
+
+/// A lock for each port opened so far, held while it is opened: a device that comes meanwhile
+/// waits and attaches to it. Locked before [`LINES`].
+static OPENING: Mutex<Vec<(String, Arc<Mutex<()>>)>> = Mutex::new(Vec::new());
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// A poisoned lock (a thread panicked while holding it) still holds usable data.
@@ -86,6 +92,17 @@ fn same_port(a: &str, b: &str) -> bool {
     if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b }
 }
 
+/// The lock of `port` in [`OPENING`].
+fn opening(port: &str) -> Arc<Mutex<()>> {
+    let mut ports = lock(&OPENING);
+    if let Some((_, l)) = ports.iter().find(|(p, _)| same_port(p, port)) {
+        return Arc::clone(l);
+    }
+    let l = Arc::default();
+    ports.push((port.to_string(), Arc::clone(&l)));
+    l
+}
+
 /// The byte stream of a device on the serial port `port`, shared with the other devices on it.
 /// `tag` is what the device serves on the port (the number of its TNC or KISS port); `open`
 /// opens the port when no device has it open yet. Err([`OpenError::Shared`]) when the port is
@@ -96,17 +113,22 @@ pub fn open(
     tag: u8,
     open: impl FnOnce() -> Result<Link, OpenError>,
 ) -> Result<Link, OpenError> {
+    let opening = opening(port);
+    let _opening = lock(&opening);
     let mut lines = lock(&LINES);
-    let line = match lines.iter().find(|l| same_port(&l.port, port)) {
+    let line = match lines.iter().find(|l| same_port(&l.port, port)).cloned() {
         Some(l) if l.settings != settings => {
             return Err(OpenError::Shared {
                 port: port.to_string(),
                 settings: l.settings.to_string(),
             });
         }
-        Some(l) => Arc::clone(l),
+        Some(l) => l,
         None => {
+            drop(lines);
             let Link { reader, writer, .. } = open()?;
+            // from here to the entry in the list: a reader that fails at once takes it out
+            lines = lock(&LINES);
             let line = Arc::new(Line {
                 port: port.to_string(),
                 settings,
@@ -470,6 +492,42 @@ mod tests {
         assert_eq!(a.writer.write(b"frame").unwrap(), 5);
         crate::tnc::write_all(a.writer.as_mut(), b"next").unwrap();
         assert_eq!(*lock(&taken), b"framenext");
+    }
+
+    /// A port whose opening takes long (a Bluetooth TNC that is off) does not hold up another
+    /// one; a second device on it waits and joins.
+    #[test]
+    fn a_slow_port_does_not_hold_up_the_others() {
+        let (go, wait) = mpsc::channel::<()>();
+        let (begun, opening) = mpsc::channel();
+        // (the TNC's end stays: without it the port would have gone)
+        let (_to_host, host_r) = pipe();
+        let (host_w, _from_host) = pipe();
+        let slow = thread::spawn(move || {
+            open("line-test-slow-open", SETTINGS, 0, || {
+                begun.send(()).unwrap();
+                wait.recv().unwrap();
+                Ok(Link::new(Box::new(host_r), Box::new(host_w)))
+            })
+        });
+        opening.recv().unwrap();
+        let (done, other) = mpsc::channel();
+        thread::spawn(move || {
+            let mut port = Port::new("line-test-quick");
+            drop(port.open(0).expect("quick"));
+            done.send(()).unwrap();
+        });
+        let quick = other.recv_timeout(Duration::from_secs(5));
+        let (joined, second) = mpsc::channel();
+        thread::spawn(move || {
+            let link = open("line-test-slow-open", SETTINGS, 1, || Err(OpenError::NoPort));
+            joined.send(link.is_ok()).unwrap();
+        });
+        assert!(second.recv_timeout(Duration::from_millis(100)).is_err());
+        go.send(()).unwrap();
+        let _link = slow.join().unwrap().expect("slow");
+        assert_eq!(second.recv_timeout(Duration::from_secs(5)), Ok(true));
+        quick.expect("the other port waited");
     }
 
     #[test]
