@@ -51,7 +51,7 @@ pub const DEFAULT_BAUDRATE: u32 = 9600;
 /// Offered in the settings dialog.
 pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
 
-/// A write that does not finish in this time fails (hardware handshake stuck).
+/// A write of which nothing is taken for this time fails (hardware handshake stuck).
 pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
@@ -356,7 +356,8 @@ const CLOSE_POLL: Duration = Duration::from_millis(100);
 /// The pause after a write that took nothing, for a port that reports it without waiting.
 pub(crate) const WRITE_PAUSE: Duration = Duration::from_millis(1);
 
-/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`]. Under
+/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`] since it
+/// last took some (a window of frames can take longer than that at 1200 baud). Under
 /// Windows a serial port that times out reports success with no bytes taken (`Ok(0)`), not an
 /// error: that is a timeout as well.
 pub(crate) fn write_all(w: &mut dyn Write, data: &[u8]) -> Result<(), StreamError> {
@@ -374,13 +375,14 @@ fn write_until(
     stopped_at: impl Fn() -> Option<Instant>,
     limit: Duration,
 ) -> Result<(), StreamError> {
-    let start = Instant::now();
+    let mut taken = Instant::now();
     let mut rest = data;
     while !rest.is_empty() {
         match w.write(rest) {
             Ok(0) => std::thread::sleep(WRITE_PAUSE),
             Ok(n) => {
                 rest = &rest[n..];
+                taken = Instant::now();
                 continue;
             }
             Err(e)
@@ -392,7 +394,7 @@ fn write_until(
         }
         let untouched = rest.len() == data.len();
         let grace_over = stopped_at().is_some_and(|t| t.elapsed() >= CLOSE_GRACE);
-        if start.elapsed() >= limit || (untouched && grace_over) {
+        if taken.elapsed() >= limit || (untouched && grace_over) {
             return Err(StreamError::WriteTimeout);
         }
     }

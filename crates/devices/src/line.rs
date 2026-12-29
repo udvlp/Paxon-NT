@@ -258,18 +258,21 @@ struct LineWriter(Arc<Line>);
 impl Write for LineWriter {
     /// Writes all of `buf` while holding the port; a timeout before the first byte (an error or
     /// `Ok(0)`, see [`crate::tnc::write_all`]) is returned as such (the caller decides whether
-    /// to try again), after it the rest is tried for up to [`WRITE_TIMEOUT`].
+    /// to try again), after it the rest is tried until nothing is taken for [`WRITE_TIMEOUT`].
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let mut w = lock(&self.0.writer);
-        let start = Instant::now();
+        let mut taken = Instant::now();
         let mut done = 0;
         while done < buf.len() {
             match w.write(&buf[done..]) {
-                Ok(0) if done == 0 || start.elapsed() >= WRITE_TIMEOUT => break,
+                Ok(0) if done == 0 || taken.elapsed() >= WRITE_TIMEOUT => break,
                 Ok(0) => std::thread::sleep(WRITE_PAUSE),
-                Ok(n) => done += n,
+                Ok(n) => {
+                    done += n;
+                    taken = Instant::now();
+                }
                 Err(e) if done == 0 => return Err(e),
-                Err(e) if transient(&e) && start.elapsed() < WRITE_TIMEOUT => {}
+                Err(e) if transient(&e) && taken.elapsed() < WRITE_TIMEOUT => {}
                 Err(_) => break,
             }
         }

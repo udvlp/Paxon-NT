@@ -164,6 +164,39 @@ fn write_timing_out_for_good_fails_after_the_limit() {
     }
 }
 
+/// The limit counts from the last bytes the port has taken: a window of frames that takes
+/// longer at a low baud rate goes out.
+#[test]
+fn a_slow_port_gets_a_long_write_done() {
+    let limit = Duration::from_millis(200);
+    let mut w = Slow { taken: Vec::new(), turn: false };
+    let begun = Instant::now();
+    write_until(&mut w, &[7; 20], || None, limit).unwrap();
+    assert!(begun.elapsed() > limit);
+    assert_eq!(w.taken, [7; 20]);
+}
+
+/// Takes a byte, then nothing for 20 ms.
+struct Slow {
+    taken: Vec<u8>,
+    turn: bool,
+}
+
+impl Write for Slow {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.turn = !self.turn;
+        if !self.turn {
+            thread::sleep(Duration::from_millis(20));
+            return Ok(0);
+        }
+        self.taken.push(buf[0]);
+        Ok(1)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// After the close's grace a write the TNC has not begun to take is given up at once; one
 /// it has begun gets the full limit, so that no frame is cut off.
 #[test]
