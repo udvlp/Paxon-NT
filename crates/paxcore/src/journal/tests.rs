@@ -254,6 +254,16 @@ fn an_overlong_line_taken_over_is_ended() {
     assert_eq!(j.lines[0].end, Some(2000));
 }
 
+/// A damaged header of an old buffer: a width no memory holds.
+#[test]
+fn an_old_buffer_with_a_damaged_header_is_none() {
+    let mut old = pxm(4, &[("ab", 7, false, 0, 0)]);
+    for cols in [u32::MAX, 0x4000_0000, 0x3333_3333] {
+        old[8..12].copy_from_slice(&cols.to_le_bytes());
+        assert!(legacy::read_pxm(&old, 0).is_none(), "{cols}");
+    }
+}
+
 /// The file has its room on the disk, one made with holes by an earlier version too: a write
 /// through the mapping into a hole of a full disk would end the core (SIGBUS).
 #[cfg(unix)]

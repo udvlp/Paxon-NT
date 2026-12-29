@@ -93,9 +93,13 @@ pub(super) fn read_pxm(b: &[u8], channel: usize) -> Option<Vec<JournalLine>> {
         return None;
     }
     let (cols, rows) = (u32_at(b, 8) as usize, u32_at(b, 12) as usize);
+    // (before anything is reckoned with it: usize may have 32 bits)
+    if cols == 0 || rows == 0 || cols > 4096 {
+        return None;
+    }
     let slot = SLOT_HEAD + 5 * cols;
     let length = rows.checked_mul(slot).and_then(|n| n.checked_add(HEADER));
-    if cols == 0 || rows == 0 || cols > 4096 || Some(b.len()) != length {
+    if Some(b.len()) != length {
         return None;
     }
     let scrolled = u64::from_le_bytes(b[16..24].try_into().expect("8 bytes"));
