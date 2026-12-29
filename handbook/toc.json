@@ -355,13 +355,23 @@
 				},
 				{
 					"id": "hostmode",
-					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und PTC-II mit WA8DED-Hostmode." },
-					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and PTC-II with WA8DED host mode." },
-					"fr": { "title": "TNC en mode hôte", "slug": "mode-hote", "description": "TNC2, TNC3 et PTC-II en mode hôte WA8DED." },
-					"es": { "title": "TNC en modo host", "slug": "modo-host", "description": "TNC2, TNC3 y PTC-II con modo host WA8DED." },
-					"it": { "title": "TNC in hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e PTC-II con l’hostmode WA8DED." },
-					"pt": { "title": "TNC em hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e PTC-II com hostmode WA8DED." },
-					"nl": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 en PTC-II met WA8DED-hostmode." }
+					"de": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 und andere TNCs mit WA8DED-Hostmode." },
+					"en": { "title": "Host mode TNC", "slug": "host-mode", "description": "TNC2, TNC3 and other TNCs with WA8DED host mode." },
+					"fr": { "title": "TNC en mode hôte", "slug": "mode-hote", "description": "TNC2, TNC3 et autres TNC en mode hôte WA8DED." },
+					"es": { "title": "TNC en modo host", "slug": "modo-host", "description": "TNC2, TNC3 y otros TNC con modo host WA8DED." },
+					"it": { "title": "TNC in hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e altri TNC con l’hostmode WA8DED." },
+					"pt": { "title": "TNC em hostmode", "slug": "hostmode", "description": "TNC2, TNC3 e outros TNC com hostmode WA8DED." },
+					"nl": { "title": "Hostmode-TNC", "slug": "hostmode", "description": "TNC2, TNC3 en andere TNC’s met WA8DED-hostmode." }
+				},
+				{
+					"id": "pactor",
+					"de": { "title": "PACTOR mit SCS-Modems", "slug": "pactor", "description": "DR-9400, DR-7x00 und PTC-II: PACTOR und Packet auf Kurzwelle." },
+					"en": { "title": "PACTOR with SCS modems", "slug": "pactor", "description": "DR-9400, DR-7x00 and PTC-II: PACTOR and packet on shortwave." },
+					"fr": { "title": "PACTOR avec les modems SCS", "slug": "pactor", "description": "DR-9400, DR-7x00 et PTC-II : PACTOR et packet sur ondes courtes." },
+					"es": { "title": "PACTOR con módems SCS", "slug": "pactor", "description": "DR-9400, DR-7x00 y PTC-II: PACTOR y packet en onda corta." },
+					"it": { "title": "PACTOR con i modem SCS", "slug": "pactor", "description": "DR-9400, DR-7x00 e PTC-II: PACTOR e packet in onde corte." },
+					"pt": { "title": "PACTOR com modems SCS", "slug": "pactor", "description": "DR-9400, DR-7x00 e PTC-II: PACTOR e packet em onda curta." },
+					"nl": { "title": "PACTOR met SCS-modems", "slug": "pactor", "description": "DR-9400, DR-7x00 en PTC-II: PACTOR en packet op de korte golf." }
 				},
 				{
 					"id": "aatis",

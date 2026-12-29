@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 50] = [
+pub const ALL: [Scene; 51] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "update-question", draw: update_question },
@@ -79,6 +79,7 @@ pub const ALL: [Scene; 50] = [
     Scene { id: "transceiver", draw: transceiver },
     Scene { id: "radio-memory", draw: radio_memory },
     Scene { id: "tnc7multi", draw: tnc7multi },
+    Scene { id: "pactor", draw: pactor },
     Scene { id: "direwolf", draw: direwolf },
     Scene { id: "ax25", draw: ax25_page },
     Scene { id: "link-inspector", draw: link_inspector },
@@ -168,6 +169,8 @@ fn program_with(fonts: &Fonts, config: config::Config) -> Rig<'_> {
             id: paxcore::NODE_RADIO_ID.into(),
             ..Default::default()
         },
+        // (it tells its radio channels itself)
+        kind if kind.hostmode().is_some() => paxcore::PortInfo::default(),
         kind => crate::specs::device_spec(kind).expect("a device of its own").info(),
     };
     let infos: Vec<_> = config.devices.iter().map(info).collect();
@@ -1495,6 +1498,40 @@ fn tnc7multi(fonts: &Fonts, scale: Scale) -> Picture {
     let kind = config::DeviceKind::Tnc7multi(settings);
     let form = crate::forms::tnc7multi_device::id::FORM;
     let (mut r, d) = ready_device(fonts, kind, "COM5, 460800", form);
+    picture(&mut r, fonts, d, scale, &[])
+}
+
+/// A DR-9400 in the network, robust packet on its packet port.
+fn pactor(fonts: &Fonts, scale: Scale) -> Picture {
+    let settings = config::PactorSettings {
+        modem: config::HostmodeSerialSettings {
+            port: "pxdragon-lan:3000".into(),
+            ..Default::default()
+        },
+        packet_rate: "R600".into(),
+        ..Default::default()
+    };
+    let kind = config::DeviceKind::Pactor(settings);
+    let mut c = config();
+    c.devices = vec![config::Device::new(kind)];
+    let mut r = program_with(fonts, c);
+    let radio = |handle, name: &str, id: &str| paxcore::RadioPort {
+        handle,
+        name: name.into(),
+        id: id.into(),
+    };
+    r.core(CoreEvent::RadioPorts {
+        port: PortId(0),
+        device_name: "DR-9400".into(),
+        version: String::new(),
+        ports: vec![
+            radio(paxcore::RadioId::Only, "DR-9400 Packet", "HM1"),
+            radio(paxcore::RadioId::PACTOR, "DR-9400 PACTOR", "HM255"),
+        ],
+        pings: false,
+        views: false,
+    });
+    let d = device_dialog(&mut r, 0, crate::forms::pactor_device::id::FORM);
     picture(&mut r, fonts, d, scale, &[])
 }
 

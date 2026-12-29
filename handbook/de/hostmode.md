@@ -19,7 +19,7 @@ Firmware](page:sixpack#hardware).
 |---|---|
 | TNC2, zum Beispiel TNC2C und TNC2H | mit »The Firmware« oder WA8DED-Firmware im EPROM |
 | TNC3, zum Beispiel TNC3S | Hostmode in der Originalfirmware |
-| SCS PTC-II, PTC-IIpro, PTC-IIe, PTC-IIusb | beim PTC-II ist auch Pactor ein Funkkanal in Paxon |
+| DR-9400, DR-7x00, PTC-II (SCS) | eigene Geräteart `SCS PACTOR/PR`, siehe [PACTOR mit SCS-Modems](page:pactor) |
 | SCS Tracker und DSP TNC | über USB als serielle Schnittstelle |
 
 Die Angaben beruhen auf den Unterlagen der Hersteller; nicht jedes Gerät ist mit Paxon NT erprobt.

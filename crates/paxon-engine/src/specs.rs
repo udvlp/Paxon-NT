@@ -9,7 +9,7 @@ use devices::addon::{AddonDevice, AddonParams, SoundParams};
 use devices::axip::{AxipDevice, AxipParams};
 use devices::axudp::{AxudpDevice, AxudpParams, AxudpUsersDevice, AxudpUsersParams};
 use devices::flexnet::FlexnetDevice;
-use devices::hostmode::{HostmodeDevice, HostmodeParams};
+use devices::hostmode::{HostmodeDevice, HostmodeParams, ScsSettings};
 use devices::ipkiss::{IpkissDevice, IpkissParams};
 use devices::kiss::mode::KissMode;
 use devices::tnc::{TncDevice, TncKind, TncParams};
@@ -273,6 +273,7 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
         // (the core has the node itself)
         DeviceKind::Flexnet(_)
         | DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Pactor(_)
         | DeviceKind::Addon(_)
         | DeviceKind::Node(_) => None,
     }
@@ -492,22 +493,35 @@ pub fn fault_text(fault: &Fault) -> String {
 
 /// Whether the device has a layer 2 of its own ([`link_spec`]).
 pub fn is_link(kind: &DeviceKind) -> bool {
-    matches!(kind, DeviceKind::HostmodeSerial(_) | DeviceKind::Flexnet(_) | DeviceKind::Addon(_))
+    kind.hostmode().is_some() || matches!(kind, DeviceKind::Flexnet(_) | DeviceKind::Addon(_))
 }
 
 /// A link device of the settings; None for frame devices. `extensions`: the folder of the
 /// extensions.
 pub fn link_spec(kind: &DeviceKind, extensions: Option<&Path>) -> Option<LinkSpec> {
     match kind {
-        DeviceKind::HostmodeSerial(h) => Some(LinkSpec::Hostmode(HostmodeParams {
-            port: hostmode_port(h),
-            baudrate: h.baudrate,
-            init: h.init.clone(),
-            deinit: h.deinit.clone(),
-        })),
+        DeviceKind::HostmodeSerial(h) => Some(LinkSpec::Hostmode(hostmode_params(h, None))),
+        DeviceKind::Pactor(p) => {
+            let scs = ScsSettings {
+                packet_rate: p.packet_rate.clone(),
+                tx_delay: p.tx_delay.min(config::PACTOR_MAX_TX_DELAY),
+                listen: p.listen,
+            };
+            Some(LinkSpec::Hostmode(hostmode_params(&p.modem, Some(scs))))
+        }
         DeviceKind::Flexnet(_) => Some(LinkSpec::Flexnet),
         DeviceKind::Addon(v) => Some(addon_spec(v, extensions)),
         _ => None,
+    }
+}
+
+fn hostmode_params(h: &config::HostmodeSerialSettings, scs: Option<ScsSettings>) -> HostmodeParams {
+    HostmodeParams {
+        port: hostmode_port(h),
+        baudrate: h.baudrate,
+        init: h.init.clone(),
+        deinit: h.deinit.clone(),
+        scs,
     }
 }
 

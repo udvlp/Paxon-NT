@@ -49,6 +49,7 @@ pub const HELP: &[(&str, &str, &str)] = &[
     (f::hostmode_device::id::FORM, "", "hostmode#setup"),
     (f::ipkiss_device::id::FORM, "", "ipkiss#settings"),
     (f::ipkiss_device::id::FORM, AX25_PAGE, "ax25#page"),
+    (f::pactor_device::id::FORM, "", "pactor#settings"),
     (f::paxon_device::id::FORM, "", "reference#experiments"),
     (f::addon_device::id::FORM, "", "devices#extensions"),
     (f::paxon_device::id::FORM, AX25_PAGE, "ax25#page"),
@@ -148,6 +149,7 @@ pub fn page_of(class: DeviceClass) -> Option<&'static str> {
         // (an experiment has no page)
         DeviceClass::Node | DeviceClass::Paxon | DeviceClass::Addon => return None,
         DeviceClass::Flexnet => "flexnet",
+        DeviceClass::Pactor => "pactor",
         DeviceClass::Pr430 => "pr430",
         DeviceClass::Soundmodem => "soundmodem",
         DeviceClass::Srp => "srp",

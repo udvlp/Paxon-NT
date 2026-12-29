@@ -105,6 +105,8 @@ const MAX_ARGUMENT: usize = MAX_DATA - 5;
 /// Rounds between two full checks.
 const FULL_CHECK_ROUNDS: u32 = 50;
 const STATE_CHECK: Duration = Duration::from_millis(333);
+/// The answer of an SCS modem to the question for its type is read at most so long.
+const MODEM_TYPE_TIME: Duration = Duration::from_secs(3);
 
 /// A link on a TNC channel.
 #[derive(Debug, Clone)]
@@ -140,7 +142,7 @@ impl Link {
 /// What the TNC told about itself at the start.
 #[derive(Debug, Clone)]
 struct TncInfo {
-    /// "TNC2", "TNC3", "PTC-II", "PTC-IIe" or "Hostmode": the name of its radio ports.
+    /// "TNC2", "TNC3", "PTC-II", "PTC-IIe", "DR-9400" or "Hostmode": the name of its radio ports.
     device_name: String,
     /// The highest channel number ("Y").
     channel_count: u8,
@@ -148,7 +150,9 @@ struct TncInfo {
     extended: bool,
     /// FRACK is given in milliseconds.
     millisec: bool,
-    /// The channel of the Pactor port (PTC).
+    /// A modem of the DR series ([`text::dr_modem`]): one packet port and the Pactor port.
+    dr: bool,
+    /// The channel of the Pactor port (PTC, DR).
     pactor: Option<u8>,
 }
 
@@ -159,6 +163,7 @@ impl Default for TncInfo {
             channel_count: 0,
             extended: false,
             millisec: false,
+            dr: false,
             pactor: None,
         }
     }
@@ -567,7 +572,21 @@ impl<P: Port> Host<P> {
         let fw = text::firmware(&version);
         self.tnc.device_name = fw.name.to_string();
         self.tnc.millisec = fw.millisec;
-        let ports = self.find_ports(fw.ptc)?;
+        let modem = if text::is_scs(&version) {
+            let kind = self.modem_type()?;
+            self.debug(format!("SCS-Modem, Typ: {kind:?}"));
+            text::dr_modem(kind, &version)
+        } else {
+            None
+        };
+        let ports = match modem {
+            Some(name) => {
+                self.tnc.device_name = name.to_string();
+                self.tnc.dr = true;
+                self.dr_ports()?
+            }
+            None => self.find_ports(fw.ptc)?,
+        };
 
         let g = self.cmd(POLL_CHANNEL, "G")?;
         self.tnc.extended = g.code == frame::MESSAGE;
@@ -639,6 +658,72 @@ impl<P: Port> Host<P> {
         }
     }
 
+    /// The type of an SCS modem. Only its terminal mode tells it: "V ###" is always answered
+    /// truly, "V #" is what the modems before the DR-9400 know. Both without an answer: None.
+    /// "PTCC 0" goes first, as SCS advises: a DR modem no longer passes for a PTC-IIpro then. It is
+    /// not saved in the modem ("SAP"); a PTC does not know the command and says so.
+    /// Afterwards the modem is in hostmode again.
+    fn modem_type(&mut self) -> Res<Option<char>> {
+        let mut kind = None;
+        self.transact(0, true, b"JHOST0")?;
+        for question in ["PTCC 0", "V ###", "V #"] {
+            self.purge();
+            if !self.write(format!("\x11\x18\x1b{question}\r").as_bytes())? {
+                continue;
+            }
+            // up to the silence after the prompt, or for a while if the modem goes on sending
+            let until = Instant::now() + MODEM_TYPE_TIME;
+            let mut answer = Vec::new();
+            while Instant::now() < until {
+                if self.stopped() {
+                    return Err(Halt::Stopped);
+                }
+                let Some(b) = self.read_byte()? else { break };
+                answer.push(b);
+            }
+            kind = text::modem_type(&super::latin1(&answer));
+            if kind.is_some() {
+                break;
+            }
+        }
+        self.purge();
+        while !self.switch_to_hostmode()? {
+            self.resync()?;
+        }
+        Ok(kind)
+    }
+
+    /// The ports of a modem of the DR series: always one for packet radio, whose path goes
+    /// without a number, and Pactor. ("%P" chooses among the ports of a PTC-II.)
+    fn dr_ports(&mut self) -> Res<Vec<RadioPort>> {
+        let packet = RadioPort {
+            name: format!("{} Packet", self.tnc.device_name),
+            handle: RadioId::Only,
+            id: self.radio_id("1"),
+        };
+        Ok([Some(packet), self.pactor_port()?].into_iter().flatten().collect())
+    }
+
+    /// Looks for the channel of Pactor, the only one that knows "%T"; its port if there is one.
+    fn pactor_port(&mut self) -> Res<Option<RadioPort>> {
+        self.tnc.pactor = None;
+        for j in 1..=250u8 {
+            let r = self.cmd(j, "%T")?;
+            if r.code == frame::MESSAGE {
+                self.tnc.pactor = Some(j);
+                break;
+            } else if r.code != frame::OK {
+                break;
+            }
+        }
+        self.debug(format!("Pactor-Channel: {:?}", self.tnc.pactor));
+        Ok(self.tnc.pactor.map(|_| RadioPort {
+            name: format!("{} PACTOR", self.tnc.device_name),
+            handle: RadioId::PACTOR,
+            id: self.radio_id("255"),
+        }))
+    }
+
     /// The radio ports: PTC ports ("%P"), TNC3 ports ("#PORT"), or one.
     fn find_ports(&mut self, ptc: bool) -> Res<Vec<RadioPort>> {
         let mut ports: [Option<RadioPort>; 8] = Default::default();
@@ -673,22 +758,7 @@ impl<P: Port> Host<P> {
                 });
                 found = true;
             }
-            for j in 1..=250u8 {
-                let r = self.cmd(j, "%T")?;
-                if r.code == frame::MESSAGE {
-                    self.tnc.pactor = Some(j);
-                    break;
-                } else if r.code != frame::OK {
-                    break;
-                }
-            }
-            if self.tnc.pactor.is_some() {
-                ports[7] = Some(RadioPort {
-                    name: format!("{} PACTOR", self.tnc.device_name),
-                    handle: RadioId::PACTOR,
-                    id: self.radio_id("255"),
-                });
-            }
+            ports[7] = self.pactor_port()?;
         } else {
             for j in 0..5 {
                 let n = (j + 1) % 5;
@@ -711,7 +781,6 @@ impl<P: Port> Host<P> {
                 id: self.radio_id(""),
             });
         }
-        self.debug(format!("Pactor-Channel: {:?}", self.tnc.pactor));
         Ok(ports.into_iter().flatten().collect())
     }
 
@@ -1063,12 +1132,17 @@ impl<P: Port> Host<P> {
         } else {
             let my_call = self.cmd(ch, "I")?.text();
             self.links.insert(ch, Link::new(path, false, true));
+            // a modem of the DR series has no numbers of ports: the channel tells Pactor
+            let radio = match port {
+                _ if self.tnc.dr => (self.tnc.pactor == Some(ch)).then_some(RadioId::PACTOR),
+                port => port.map(RadioId::Port),
+            };
             self.event(LinkEvent::Incoming {
                 handle: ch.into(),
                 path: path.to_string(),
                 my_call,
                 connect_text,
-                radio: port.map(RadioId::Port),
+                radio,
             });
         }
         self.set_own_callsigns(false)?;
@@ -1118,7 +1192,9 @@ impl<P: Port> Host<P> {
                 max_frame = Some(q);
             }
             if let Some(q) = self.number(ch, b"F")? {
-                frack = Some(text::frack_seconds(q, self.tnc.millisec));
+                // (documented in milliseconds: 5000)
+                let q = if self.tnc.dr { q / 10 } else { q };
+                frack = Some(text::frack_seconds(q, self.tnc.millisec || self.tnc.dr));
             }
         }
         let Some(l) = self.links.get_mut(&ch) else {
@@ -1197,6 +1273,7 @@ impl<P: Port> Host<P> {
         let mut m = 0;
         if self.init_pending {
             self.init_pending = false;
+            self.send_scs_settings()?;
             self.send_init()?;
             m += 1;
         }
@@ -1328,6 +1405,32 @@ impl<P: Port> Host<P> {
         if let Ok(ch) = u8::try_from(handle) {
             let r = self.cmd(ch, command)?;
             self.local_monitor(what, r.text());
+        }
+        Ok(())
+    }
+
+    /// The settings of a PACTOR modem, before the init commands, which may change them. Modulation
+    /// and TX delay only for a DR modem: a PTC has them for each of its packet ports.
+    fn send_scs_settings(&mut self) -> Res<()> {
+        let Some(scs) = self.params.scs.clone() else { return Ok(()) };
+        let mut commands = Vec::new();
+        if self.tnc.dr && !scs.packet_rate.is_empty() {
+            commands.push((0, format!("%B {}", scs.packet_rate)));
+        }
+        if self.tnc.dr && scs.tx_delay > 0 {
+            commands.push((0, format!("T {}", scs.tx_delay)));
+        }
+        if let Some(p) = self.tnc.pactor {
+            commands.push((p, format!("%L {}", u8::from(scs.listen))));
+        }
+        let mut v = String::new();
+        for (ch, c) in commands {
+            let r = self.cmd(ch, &c)?;
+            let answer = if r.code == frame::ERROR { r.text() } else { "ok".into() };
+            v.push_str(&format!("  {c}: {answer}\r"));
+        }
+        if !v.is_empty() {
+            self.local_monitor("SCS", v);
         }
         Ok(())
     }

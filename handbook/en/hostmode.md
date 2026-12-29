@@ -18,7 +18,7 @@ data with it.
 |---|---|
 | TNC2, for example TNC2C and TNC2H | with »The Firmware« or WA8DED firmware in the EPROM |
 | TNC3, for example TNC3S | host mode in the original firmware |
-| SCS PTC-II, PTC-IIpro, PTC-IIe, PTC-IIusb | with the PTC-II, Pactor is a radio channel in Paxon too |
+| DR-9400, DR-7x00, PTC-II (SCS) | a kind of device of their own, `SCS PACTOR/PR`, see [PACTOR with SCS modems](page:pactor) |
 | SCS Tracker and DSP TNC | as a serial port over USB |
 
 This information is based on the manufacturers' documents; not every device has been tried with Paxon NT.

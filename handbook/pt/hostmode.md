@@ -19,7 +19,7 @@ próprio](page:sixpack#hardware).
 |---|---|
 | TNC2, por exemplo TNC2C e TNC2H | com «The Firmware» ou firmware WA8DED na EPROM |
 | TNC3, por exemplo TNC3S | hostmode no firmware original |
-| SCS PTC-II, PTC-IIpro, PTC-IIe, PTC-IIusb | no PTC-II, também o Pactor é um canal de rádio no Paxon |
+| DR-9400, DR-7x00, PTC-II (SCS) | tipo de dispositivo próprio `SCS PACTOR/PR`, ver [PACTOR com modems SCS](page:pactor) |
 | SCS Tracker e DSP TNC | por USB como porta série |
 
 Estas indicações baseiam-se na documentação dos fabricantes; nem todos os aparelhos foram experimentados com o Paxon NT.

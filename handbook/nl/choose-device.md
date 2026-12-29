@@ -25,7 +25,8 @@ Het soort apparaat kies je onder **Extra › Instellingen › Apparaten** met **
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, zie [Kenwood](page:kiss#kenwood) |
 | Digipeater via internet of HAMNET | `AXUDP`, zie [AXUDP](page:axudp) |
 | Gebruikers vanaf elk adres, op je eigen digipeater | `AXUDP-gebruikerstoegang`, zie [AXUDP-gebruikerstoegang](page:axudp-users) |
-| TNC2, TNC3 of PTC-II met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |
+| TNC2 of TNC3 met WA8DED-hostmode | `Hostmode`, zie [Hostmode-TNC](page:hostmode) |
+| PACTOR-modem van SCS: DR-9400, DR-7x00, PTC-II | `SCS PACTOR/PR`, zie [PACTOR met SCS-modems](page:pactor) |
 | USB-modem AS296 of AS607 van AATiS | `AATiS`, zie [AATiS-modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 met Paxon-Modem | `PR430`, zie [PR430 en UV-K5 V3](page:pr430) |
 | TNC7multi in de stand voor FlexNet | `TNC7multi`, zie [TNC7multi](page:tnc7multi) |

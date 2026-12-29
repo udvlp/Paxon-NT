@@ -1041,6 +1041,21 @@ overwrite = "&Remplacer"
 append = "&Ajouter"
 cancel = "Annuler"
 
+[form.pactor_device]
+title = "Propriétés SCS PACTOR/PR"
+status = "État"
+port-label = "&Port"
+baud-rate-label = "Débit (&bauds)"
+packet-rate-label = "&Modulation (packet)"
+tx-delay-label = "T&XDELAY (packet, ms)"
+listen = "&Suivre les connexions PACTOR d’autres stations"
+init-label = "&Initialisation"
+deinit-label = "&Désinitialisation"
+unchanged = "inchangé"
+hint = "Paxon joint un DR-9400 du réseau par son adresse et le port 3000, par exemple pxdragon-lan:3000. Modulation et TXDELAY concernent les modems DR ; « inchangé » et 0 conservent les réglages du modem."
+name-label = "&Nom (facultatif, affiché après l’état)"
+cancel = "Annuler"
+
 [form.pr430_device]
 title = "Propriétés PR430"
 status = "État"

@@ -1015,6 +1015,20 @@ overwrite = "&Overwrite"
 append = "&Append"
 cancel = "Cancel"
 
+[form.pactor_device]
+title = "SCS PACTOR/PR - Properties"
+port-label = "&Port"
+baud-rate-label = "&Baud rate"
+packet-rate-label = "&Modulation (packet)"
+tx-delay-label = "T&XDELAY (packet, ms)"
+listen = "&Show PACTOR connections of other stations"
+init-label = "&Initialization"
+deinit-label = "&Deinitialization"
+unchanged = "unchanged"
+hint = "Paxon reaches a DR-9400 on the network by its address and the port 3000, for example pxdragon-lan:3000. Modulation and TXDELAY are for the DR modems; “unchanged” and 0 leave them as they are set in the modem."
+name-label = "&Name (optional, shown after the status)"
+cancel = "Cancel"
+
 [form.pr430_device]
 title = "PR430 - Properties"
 port-label = "&Serial port"

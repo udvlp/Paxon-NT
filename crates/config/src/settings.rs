@@ -802,6 +802,9 @@ pub enum DeviceKind {
     Flexnet(FlexnetSettings),
     /// Hostmode TNC on a serial port; the TNC runs AX.25
     HostmodeSerial(HostmodeSerialSettings),
+    /// PACTOR modem of SCS (PTC-II family, DR-7x00, DR-9400), a hostmode TNC with PACTOR as a
+    /// radio channel of its own; the modem runs AX.25
+    Pactor(PactorSettings),
     /// AATiS USB modem AS296 or AS607; Paxon runs AX.25. `port` names the modem (empty: the
     /// first one found), `baudrate` the mode ([`AATIS_MODES`]); RTS/CTS, TX tail, KISS port
     /// and sending the parameters unused
@@ -876,6 +879,7 @@ impl DeviceKind {
             DeviceKind::Paxon(p) => &p.name,
             DeviceKind::Ipkiss(i) => &i.name,
             DeviceKind::HostmodeSerial(h) => &h.name,
+            DeviceKind::Pactor(p) => &p.modem.name,
             DeviceKind::Flexnet(f) => &f.name,
             DeviceKind::Node(_) => return None,
         };
@@ -901,6 +905,7 @@ impl DeviceKind {
             DeviceKind::Paxon(p) => Some(&mut p.name),
             DeviceKind::Ipkiss(i) => Some(&mut i.name),
             DeviceKind::HostmodeSerial(h) => Some(&mut h.name),
+            DeviceKind::Pactor(p) => Some(&mut p.modem.name),
             DeviceKind::Flexnet(f) => Some(&mut f.name),
             DeviceKind::Node(_) => None,
         }
@@ -928,6 +933,7 @@ impl DeviceKind {
             DeviceKind::Paxon(p) => format!("{}#{}", p.place(), p.port),
             DeviceKind::Ipkiss(i) => i.host.clone(),
             DeviceKind::HostmodeSerial(h) => h.port.clone(),
+            DeviceKind::Pactor(p) => p.modem.port.clone(),
             DeviceKind::Soundmodem(s) if s.number > 0 => format!("{}#{}", s.input, s.number),
             DeviceKind::Soundmodem(s) => s.input.clone(),
             DeviceKind::Addon(v) if v.input_channel.is_left() => v.input.clone(),
@@ -946,8 +952,18 @@ impl DeviceKind {
                 | DeviceKind::Node(_)
                 | DeviceKind::Flexnet(_)
                 | DeviceKind::HostmodeSerial(_)
+                | DeviceKind::Pactor(_)
                 | DeviceKind::Addon(_)
         )
+    }
+
+    /// The settings of a TNC in hostmode: of the kind of its own or of a PACTOR modem.
+    pub fn hostmode(&self) -> Option<&HostmodeSerialSettings> {
+        match self {
+            DeviceKind::HostmodeSerial(h) => Some(h),
+            DeviceKind::Pactor(p) => Some(&p.modem),
+            _ => None,
+        }
     }
 
     /// How a device keys its transmitter, if it takes that from these settings.
@@ -980,6 +996,7 @@ impl DeviceKind {
             | DeviceKind::Paxon(_)
             | DeviceKind::Flexnet(_)
             | DeviceKind::HostmodeSerial(_)
+            | DeviceKind::Pactor(_)
             | DeviceKind::Addon(_)
             | DeviceKind::Node(_) => None,
         }
@@ -1082,12 +1099,12 @@ impl DeviceKind {
                     *v = (*v).min(255);
                 }
             }
-            DeviceKind::HostmodeSerial(h) => {
-                h.baudrate = h.baudrate.clamp(50, 4_000_000);
-                for line in h.init.iter_mut().chain(h.deinit.iter_mut()) {
-                    if let Some((i, _)) = line.char_indices().nth(256) {
-                        line.truncate(i);
-                    }
+            DeviceKind::HostmodeSerial(h) => h.normalize(),
+            DeviceKind::Pactor(p) => {
+                p.modem.normalize();
+                p.tx_delay = p.tx_delay.min(PACTOR_MAX_TX_DELAY);
+                if !PACTOR_PACKET_RATES.contains(&p.packet_rate.as_str()) {
+                    p.packet_rate.clear();
                 }
             }
             DeviceKind::Tnc7multi(t) => {
@@ -2082,17 +2099,18 @@ impl Default for IpkissSettings {
     }
 }
 
-/// Hostmode TNC on a serial port.
+/// Hostmode TNC on a serial port or in the network.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HostmodeSerialSettings {
     /// Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
-    /// port. Default "COM1".
+    /// port. "host:port" for a modem in the network ("pxdragon-lan:3000", over Telnet).
+    /// Default "COM1".
     pub port: String,
     /// The name shown after the device's status ("Ready - name"); empty for none
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
-    /// Bits per second, default 38400
+    /// Bits per second, default 38400 (without meaning in the network)
     pub baudrate: u32,
     /// Commands sent on start, at most 256 characters each
     pub init: Vec<String>,
@@ -2108,6 +2126,50 @@ impl Default for HostmodeSerialSettings {
             baudrate: 38400,
             init: Vec::new(),
             deinit: Vec::new(),
+        }
+    }
+}
+
+impl HostmodeSerialSettings {
+    fn normalize(&mut self) {
+        self.baudrate = self.baudrate.clamp(50, 4_000_000);
+        for line in self.init.iter_mut().chain(self.deinit.iter_mut()) {
+            if let Some((i, _)) = line.char_indices().nth(256) {
+                line.truncate(i);
+            }
+        }
+    }
+}
+
+/// The modulations of the packet port of a PACTOR modem, as its command "%B" names them: robust
+/// packet with 300 and 600 baud, 1200 and 9600 baud.
+pub const PACTOR_PACKET_RATES: [&str; 4] = ["R300", "R600", "1200", "9600"];
+/// The highest TX delay of its packet port, ms.
+pub const PACTOR_MAX_TX_DELAY: u32 = 30_000;
+
+/// PACTOR modem of SCS on a serial port or in the network.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PactorSettings {
+    #[serde(flatten)]
+    pub modem: HostmodeSerialSettings,
+    /// Modulation of the packet port of a DR modem, one of [`PACTOR_PACKET_RATES`]; empty: as the
+    /// modem has it, default
+    pub packet_rate: String,
+    /// Delay from keying the transmitter to the data on the packet port of a DR modem, ms,
+    /// 0..30000; 0: as the modem has it, default
+    pub tx_delay: u32,
+    /// Show the PACTOR connections of others (listen mode), default true
+    pub listen: bool,
+}
+
+impl Default for PactorSettings {
+    fn default() -> Self {
+        PactorSettings {
+            modem: HostmodeSerialSettings::default(),
+            packet_rate: String::new(),
+            tx_delay: 0,
+            listen: true,
         }
     }
 }

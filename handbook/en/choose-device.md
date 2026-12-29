@@ -25,7 +25,8 @@ The kind of device is chosen under **Tools › Settings › Devices** with **Add
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, see [Kenwood](page:kiss#kenwood) |
 | Digipeater over the Internet or HAMNET | `AXUDP`, see [AXUDP](page:axudp) |
 | Users from any address, at your own digipeater | `AXUDP user access`, see [AXUDP user access](page:axudp-users) |
-| TNC2, TNC3 or PTC-II with WA8DED host mode | `Hostmode`, see [Host mode TNC](page:hostmode) |
+| TNC2 or TNC3 with WA8DED host mode | `Hostmode`, see [Host mode TNC](page:hostmode) |
+| PACTOR modem by SCS: DR-9400, DR-7x00, PTC-II | `SCS PACTOR/PR`, see [PACTOR with SCS modems](page:pactor) |
 | USB modem AS296 or AS607 by AATiS | `AATiS`, see [AATiS modems](page:aatis) |
 | PR430, Quansheng UV-K5 V3 with Paxon-Modem | `PR430`, see [PR430 and UV-K5 V3](page:pr430) |
 | TNC7multi in its position for FlexNet | `TNC7multi`, see [TNC7multi](page:tnc7multi) |

@@ -76,7 +76,10 @@ fn has_a_table(kind: &DeviceKind) -> bool {
         | DeviceKind::Aatis(_)
         | DeviceKind::Tnc7multi(_)
         | DeviceKind::Pr430(_) => true,
-        DeviceKind::Flexnet(_) | DeviceKind::HostmodeSerial(_) | DeviceKind::Addon(_) => false,
+        DeviceKind::Flexnet(_)
+        | DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Pactor(_)
+        | DeviceKind::Addon(_) => false,
     }
 }
 

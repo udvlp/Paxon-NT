@@ -6,7 +6,7 @@ es/axudp be7cce8cf7e59b76
 es/axudp-users 1e0a6ebb9e9bbd0c
 es/backup e60a150f68844a6a
 es/beacon-aprs faeda356fad211db
-es/choose-device ac74df944d9e0bb2
+es/choose-device 45e35fb2842e7e54
 es/connecting 6c226b18e41ebcd4
 es/convers bea6e1072f6f225c
 es/convers-partners 3b00baecb67c42a1
@@ -18,7 +18,7 @@ es/flexnet 8ebd6ae97d60cc18
 es/from-paxon3 e7b2684946404ac5
 es/heard-follow ee5b98304c775eb5
 es/help 516ac6fff2d818de
-es/hostmode ddc587fc68adea36
+es/hostmode f340e5cff5b613a2
 es/incoming 2235e01ec041d1d8
 es/index b7a9670e29f6802e
 es/install c0a9087a8e28dc57
@@ -32,6 +32,7 @@ es/manage-access 96ac2fc46fa715c3
 es/monitor 18105ec08baa1e6a
 es/other-programs 7541f5b72e0256bd
 es/own-relay 9121af15c8617a8d
+es/pactor a56a2034fec5b427
 es/passwords dda01341c4e113b8
 es/paxnet-headless b3e8e83c02e1dc27
 es/paxnet-local 728071c8ca5f0ea2
@@ -71,7 +72,7 @@ fr/axudp be7cce8cf7e59b76
 fr/axudp-users 1e0a6ebb9e9bbd0c
 fr/backup e60a150f68844a6a
 fr/beacon-aprs faeda356fad211db
-fr/choose-device ac74df944d9e0bb2
+fr/choose-device 45e35fb2842e7e54
 fr/connecting 6c226b18e41ebcd4
 fr/convers bea6e1072f6f225c
 fr/convers-partners 3b00baecb67c42a1
@@ -83,7 +84,7 @@ fr/flexnet 8ebd6ae97d60cc18
 fr/from-paxon3 e7b2684946404ac5
 fr/heard-follow ee5b98304c775eb5
 fr/help 516ac6fff2d818de
-fr/hostmode ddc587fc68adea36
+fr/hostmode f340e5cff5b613a2
 fr/incoming 2235e01ec041d1d8
 fr/index b7a9670e29f6802e
 fr/install c0a9087a8e28dc57
@@ -97,6 +98,7 @@ fr/manage-access 96ac2fc46fa715c3
 fr/monitor 18105ec08baa1e6a
 fr/other-programs 7541f5b72e0256bd
 fr/own-relay 9121af15c8617a8d
+fr/pactor a56a2034fec5b427
 fr/passwords dda01341c4e113b8
 fr/paxnet-headless b3e8e83c02e1dc27
 fr/paxnet-local 728071c8ca5f0ea2
@@ -136,7 +138,7 @@ it/axudp be7cce8cf7e59b76
 it/axudp-users 1e0a6ebb9e9bbd0c
 it/backup e60a150f68844a6a
 it/beacon-aprs faeda356fad211db
-it/choose-device ac74df944d9e0bb2
+it/choose-device 45e35fb2842e7e54
 it/connecting 6c226b18e41ebcd4
 it/convers bea6e1072f6f225c
 it/convers-partners 3b00baecb67c42a1
@@ -148,7 +150,7 @@ it/flexnet 8ebd6ae97d60cc18
 it/from-paxon3 e7b2684946404ac5
 it/heard-follow ee5b98304c775eb5
 it/help 516ac6fff2d818de
-it/hostmode ddc587fc68adea36
+it/hostmode f340e5cff5b613a2
 it/incoming 2235e01ec041d1d8
 it/index b7a9670e29f6802e
 it/install c0a9087a8e28dc57
@@ -162,6 +164,7 @@ it/manage-access 96ac2fc46fa715c3
 it/monitor 18105ec08baa1e6a
 it/other-programs 7541f5b72e0256bd
 it/own-relay 9121af15c8617a8d
+it/pactor a56a2034fec5b427
 it/passwords dda01341c4e113b8
 it/paxnet-headless b3e8e83c02e1dc27
 it/paxnet-local 728071c8ca5f0ea2
@@ -201,7 +204,7 @@ nl/axudp be7cce8cf7e59b76
 nl/axudp-users 1e0a6ebb9e9bbd0c
 nl/backup e60a150f68844a6a
 nl/beacon-aprs faeda356fad211db
-nl/choose-device ac74df944d9e0bb2
+nl/choose-device 45e35fb2842e7e54
 nl/connecting 6c226b18e41ebcd4
 nl/convers bea6e1072f6f225c
 nl/convers-partners 3b00baecb67c42a1
@@ -213,7 +216,7 @@ nl/flexnet 8ebd6ae97d60cc18
 nl/from-paxon3 e7b2684946404ac5
 nl/heard-follow ee5b98304c775eb5
 nl/help 516ac6fff2d818de
-nl/hostmode ddc587fc68adea36
+nl/hostmode f340e5cff5b613a2
 nl/incoming 2235e01ec041d1d8
 nl/index b7a9670e29f6802e
 nl/install c0a9087a8e28dc57
@@ -227,6 +230,7 @@ nl/manage-access 96ac2fc46fa715c3
 nl/monitor 18105ec08baa1e6a
 nl/other-programs 7541f5b72e0256bd
 nl/own-relay 9121af15c8617a8d
+nl/pactor a56a2034fec5b427
 nl/passwords dda01341c4e113b8
 nl/paxnet-headless b3e8e83c02e1dc27
 nl/paxnet-local 728071c8ca5f0ea2
@@ -266,7 +270,7 @@ pt/axudp be7cce8cf7e59b76
 pt/axudp-users 1e0a6ebb9e9bbd0c
 pt/backup e60a150f68844a6a
 pt/beacon-aprs faeda356fad211db
-pt/choose-device ac74df944d9e0bb2
+pt/choose-device 45e35fb2842e7e54
 pt/connecting 6c226b18e41ebcd4
 pt/convers bea6e1072f6f225c
 pt/convers-partners 3b00baecb67c42a1
@@ -278,7 +282,7 @@ pt/flexnet 8ebd6ae97d60cc18
 pt/from-paxon3 e7b2684946404ac5
 pt/heard-follow ee5b98304c775eb5
 pt/help 516ac6fff2d818de
-pt/hostmode ddc587fc68adea36
+pt/hostmode f340e5cff5b613a2
 pt/incoming 2235e01ec041d1d8
 pt/index b7a9670e29f6802e
 pt/install c0a9087a8e28dc57
@@ -292,6 +296,7 @@ pt/manage-access 96ac2fc46fa715c3
 pt/monitor 18105ec08baa1e6a
 pt/other-programs 7541f5b72e0256bd
 pt/own-relay 9121af15c8617a8d
+pt/pactor a56a2034fec5b427
 pt/passwords dda01341c4e113b8
 pt/paxnet-headless b3e8e83c02e1dc27
 pt/paxnet-local 728071c8ca5f0ea2

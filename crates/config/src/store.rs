@@ -1213,6 +1213,7 @@ mod tests {
             DeviceKind::Axip(Default::default()),
             DeviceKind::Ipkiss(Default::default()),
             DeviceKind::HostmodeSerial(Default::default()),
+            DeviceKind::Pactor(Default::default()),
             DeviceKind::Flexnet(Default::default()),
         ];
         for (i, k) in kinds.iter_mut().enumerate() {

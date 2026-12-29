@@ -259,7 +259,7 @@ fn kinds_on(system: &str) -> Vec<String> {
         &["6PACK", "AATiS", "AGWPE", "AXIP", "AXUDP", "AXUDP-Userzugang", "Direwolf"][..],
         &["Hostmode", "IPKISS", "KISS"],
         flexnet,
-        &["PR430", "Soundmodem", "SRP", "TNC7multi"],
+        &["PR430", "SCS PACTOR/PR", "Soundmodem", "SRP", "TNC7multi"],
     ]
     .concat()
     .into_iter()
@@ -1454,12 +1454,11 @@ fn hostmode_init_commands() {
     let mut props = shown(click(&mut d, &mut dialog, dev::PROPERTIES, &fonts));
     assert_eq!(crate::controls::memo_lines(&props, hostmode::INIT), ["T 25"]);
     // Windows lists COM1…COM255, other systems the port names with the current one
-    let ports = crate::controls::items(&props, hostmode::PORT);
-    let port = crate::controls::selected(&props, hostmode::PORT).map(|i| ports[i].clone());
+    let port = crate::controls::combo_text(&props, hostmode::PORT);
     let config::DeviceKind::HostmodeSerial(h) = &config.devices[0].kind else { unreachable!() };
-    assert_eq!(port, Some(crate::specs::hostmode_port(h)));
+    assert_eq!(port, crate::specs::hostmode_port(h));
     if cfg!(windows) {
-        assert_eq!(port.as_deref(), Some("COM3"));
+        assert_eq!(port, "COM3");
     }
     crate::controls::set_memo_lines(&mut props, hostmode::INIT, &["T 30".into(), "O 4".into()]);
     close(&mut d, &mut dialog, &props, DialogResult::Ok);

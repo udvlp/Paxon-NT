@@ -38,7 +38,7 @@ pub mod text;
 #[cfg(test)]
 mod fake;
 
-pub use device::{HostmodeDevice, HostmodeParams};
+pub use device::{HostmodeDevice, HostmodeParams, ScsSettings};
 pub use host::{Host, Port, Timeouts};
 
 pub use crate::link::{

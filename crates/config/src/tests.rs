@@ -1520,3 +1520,32 @@ fn auto_receive_defaults_to_always() {
     let c = Config::from_toml("[files]\nauto_receive = \"not_box_or_digi\"\n").unwrap();
     assert_eq!(c.files.auto_receive, AutoReceive::NotBoxOrDigi);
 }
+
+/// The settings of the hostmode TNC stand beside those of the modem, not in a table of their own.
+#[test]
+fn pactor_device_in_the_file() {
+    let text = "version = 1\n[[devices]]\ntype = \"pactor\"\nport = \"pxdragon-lan:3000\"\n\
+        packet_rate = \"R600\"\ntx_delay = 99999\ninit = [\"O 4\"]\n\
+        [[devices]]\ntype = \"pactor\"\npacket_rate = \"R5\"\nlisten = false\nbaudrate = 1\n";
+    assert_eq!(crate::unknown_keys(text).unwrap(), Vec::<String>::new());
+    let wrong = "[[devices]]\ntype = \"pactor\"\npackets = 1\n";
+    assert_eq!(crate::unknown_keys(wrong).unwrap().len(), 1);
+    let mut c = Config::from_toml(text).unwrap();
+    c.devices.iter_mut().for_each(|d| d.kind.normalize());
+    let want = PactorSettings {
+        modem: HostmodeSerialSettings {
+            port: "pxdragon-lan:3000".into(),
+            init: vec!["O 4".into()],
+            ..Default::default()
+        },
+        packet_rate: "R600".into(),
+        tx_delay: 30_000,
+        listen: true,
+    };
+    assert_eq!(c.devices[0].kind, DeviceKind::Pactor(want));
+    let modem = HostmodeSerialSettings { baudrate: 50, ..Default::default() };
+    let want = PactorSettings { modem, listen: false, ..Default::default() };
+    assert_eq!(c.devices[1].kind, DeviceKind::Pactor(want));
+    let file = c.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&file).unwrap().devices, c.devices);
+}

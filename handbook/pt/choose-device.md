@@ -25,7 +25,8 @@ O tipo de dispositivo escolhe-se em **Ferramentas › Definições › Dispositi
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, ver [Kenwood](page:kiss#kenwood) |
 | Digipeater pela Internet ou pela HAMNET | `AXUDP`, ver [AXUDP](page:axudp) |
 | Utilizadores de qualquer endereço, no seu próprio digipeater | `AXUDP acesso de utilizadores`, ver [AXUDP acesso de utilizadores](page:axudp-users) |
-| TNC2, TNC3 ou PTC-II com hostmode WA8DED | `Hostmode`, ver [TNC em hostmode](page:hostmode) |
+| TNC2 ou TNC3 com hostmode WA8DED | `Hostmode`, ver [TNC em hostmode](page:hostmode) |
+| Modem PACTOR da SCS: DR-9400, DR-7x00, PTC-II | `SCS PACTOR/PR`, ver [PACTOR com modems SCS](page:pactor) |
 | Modem USB AS296 ou AS607 da AATiS | `AATiS`, ver [Modems AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 com Paxon-Modem | `PR430`, ver [PR430 e UV-K5 V3](page:pr430) |
 | TNC7multi na posição para FlexNet | `TNC7multi`, ver [TNC7multi](page:tnc7multi) |

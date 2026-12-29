@@ -594,6 +594,20 @@ fn commands() -> Vec<Command> {
             saved: Vec::new(),
         },
         Command::AddPort {
+            port: PortId(12),
+            device: config::DeviceKind::Pactor(config::PactorSettings {
+                modem: config::HostmodeSerialSettings {
+                    port: "pxdragon-lan:3000".into(),
+                    init: vec!["O 4".into()],
+                    ..Default::default()
+                },
+                packet_rate: "R600".into(),
+                tx_delay: 250,
+                listen: false,
+            }),
+            saved: Vec::new(),
+        },
+        Command::AddPort {
             port: PortId(8),
             device: config::DeviceKind::Ipkiss(config::IpkissSettings {
                 host: "192.168.44.4".into(),

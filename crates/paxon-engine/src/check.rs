@@ -42,6 +42,7 @@ pub fn ports(c: &Config) -> Vec<PortLine> {
             (Some(i), _) => i.node_id(),
             (None, DeviceKind::Node(_)) => "PaxNet".to_string(),
             (None, DeviceKind::HostmodeSerial(h)) => format!("hostmode {}", hostmode_port(h)),
+            (None, DeviceKind::Pactor(p)) => format!("PACTOR {}", hostmode_port(&p.modem)),
             (None, DeviceKind::Addon(v)) => format!("{} {}", v.extension, v.input),
             (None, _) => "FlexNet".to_string(),
         };
@@ -360,7 +361,8 @@ fn check_node(
 /// of its own: how many it has is known only once it runs.
 fn is_radio_of(kind: &DeviceKind, name: &str) -> bool {
     match kind {
-        DeviceKind::HostmodeSerial(h) => {
+        DeviceKind::HostmodeSerial(h)
+        | DeviceKind::Pactor(config::PactorSettings { modem: h, .. }) => {
             let port = h.port.trim();
             let port =
                 devices::tnc::com_number(port).map_or_else(|| port.to_string(), |n| n.to_string());
@@ -383,7 +385,11 @@ pub fn serial_ports(c: &Config) -> Vec<(String, String)> {
         DeviceKind::Kiss(t) | DeviceKind::Sixpack(t) | DeviceKind::Srp(t) => Some(t.port.clone()),
         DeviceKind::Tnc7multi(t) => Some(t.port.clone()),
         DeviceKind::Pr430(p) => Some(p.port.clone()),
-        DeviceKind::HostmodeSerial(h) => Some(hostmode_port(h)),
+        // (one in the network has none)
+        DeviceKind::HostmodeSerial(h)
+        | DeviceKind::Pactor(config::PactorSettings { modem: h, .. }) => {
+            Some(hostmode_port(h)).filter(|p| devices::tnc::network_address(p).is_none())
+        }
         DeviceKind::Soundmodem(s) => ptt_port(s.ptt, s.civ.is_some(), &s.ptt_port),
         DeviceKind::Addon(v) => ptt_port(v.ptt, v.civ.is_some(), &v.ptt_port),
         _ => None,

@@ -311,6 +311,15 @@ pub fn tcp_address(host: &str, port: u16) -> String {
     }
 }
 
+/// The address in a port name that is none of this computer but "host:port"
+/// ("pxdragon-lan:3000"); None for serial ports, pipes and device files.
+pub fn network_address(port: &str) -> Option<&str> {
+    let port = port.trim();
+    let (host, number) = port.rsplit_once(':')?;
+    let named = !host.is_empty() && !host.contains(['/', '\\']);
+    (named && number.parse::<u16>().is_ok_and(|n| n > 0)).then_some(port)
+}
+
 /// Connects to a TNC program over TCP (Direwolf's KISS port, an AGWPE server), trying each address the name
 /// resolves to. A read without bytes returns after `read_timeout`; a write that the program
 /// does not take times out after [`READ_TIMEOUT`] (and `write_all` tries again). A computer

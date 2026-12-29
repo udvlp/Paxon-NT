@@ -532,7 +532,7 @@ Kanälen, die in `link_ports` stehen:
 | ID | Kanal |
 |---|---|
 | `HM3` | TNC2 an `COM3`; `HM30` bei einem PTC-IIe |
-| `HM31`, `HM32` | Port 1 und 2 eines TNC3 oder PTC an `COM3` |
+| `HM31`, `HM32` | Port 1 und 2 eines TNC3 oder PTC an `COM3`; `HM31` beim Packet-Port eines SCS DR-7x00 oder DR-9400 |
 | `HM/dev/ttyUSB01` | Port 1 an `/dev/ttyUSB0` |
 | `FLEX01` | Kanal 1 von FlexNet |
 

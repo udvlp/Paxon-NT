@@ -525,7 +525,7 @@ channels named in `link_ports`:
 | ID | Channel |
 |---|---|
 | `HM3` | TNC2 at `COM3`; `HM30` for a PTC-IIe |
-| `HM31`, `HM32` | port 1 and 2 of a TNC3 or PTC at `COM3` |
+| `HM31`, `HM32` | port 1 and 2 of a TNC3 or PTC at `COM3`; `HM31` for the packet port of an SCS DR-7x00 or DR-9400 |
 | `HM/dev/ttyUSB01` | port 1 at `/dev/ttyUSB0` |
 | `FLEX01` | channel 1 of FlexNet |
 

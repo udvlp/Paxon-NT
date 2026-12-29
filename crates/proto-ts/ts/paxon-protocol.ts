@@ -544,6 +544,11 @@ export type DeviceKind =
 	/** Hostmode TNC on a serial port; the TNC runs AX.25 */
 	| ({ type: 'hostmode_serial' } & HostmodeSerialSettings)
 	/**
+	 * PACTOR modem of SCS (PTC-II family, DR-7x00, DR-9400), a hostmode TNC with PACTOR as a
+	 * radio channel of its own; the modem runs AX.25
+	 */
+	| ({ type: 'pactor' } & PactorSettings)
+	/**
 	 * AATiS USB modem AS296 or AS607; Paxon runs AX.25. `port` names the modem (empty: the
 	 * first one found), `baudrate` the mode (`AATIS_MODES`); RTS/CTS, TX tail, KISS port
 	 * and sending the parameters unused
@@ -1010,22 +1015,39 @@ export interface FlexnetSettings {
 	name?: string;
 }
 
-/** Hostmode TNC on a serial port. */
+/** Hostmode TNC on a serial port or in the network. */
 export interface HostmodeSerialSettings {
 	/**
 	 * Serial port: "COM3", "/dev/ttyUSB0"; "COMn" outside Windows means the n-th serial
-	 * port. Default "COM1".
+	 * port. "host:port" for a modem in the network ("pxdragon-lan:3000", over Telnet).
+	 * Default "COM1".
 	 */
 	port?: string;
 	/** The name shown after the device's status ("Ready - name"); empty for none */
 	name?: string;
-	/** Bits per second, default 38400 */
+	/** Bits per second, default 38400 (without meaning in the network) */
 	baudrate?: number;
 	/** Commands sent on start, at most 256 characters each */
 	init?: string[];
 	/** Commands sent on end, at most 256 characters each */
 	deinit?: string[];
 }
+
+/** PACTOR modem of SCS on a serial port or in the network. */
+export type PactorSettings = {
+	/**
+	 * Modulation of the packet port of a DR modem, one of `PACTOR_PACKET_RATES`; empty: as the
+	 * modem has it, default
+	 */
+	packet_rate?: string;
+	/**
+	 * Delay from keying the transmitter to the data on the packet port of a DR modem, ms,
+	 * 0..30000; 0: as the modem has it, default
+	 */
+	tx_delay?: number;
+	/** Show the PACTOR connections of others (listen mode), default true */
+	listen?: boolean;
+} & HostmodeSerialSettings;
 
 /** The PR430 transceiver on a serial port. */
 export interface Pr430Settings {

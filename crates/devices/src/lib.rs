@@ -40,6 +40,7 @@ mod sound;
 pub mod soundmodem;
 pub mod srp;
 mod status;
+pub mod telnet;
 pub mod tnc;
 pub mod tnc7multi;
 pub mod trace;

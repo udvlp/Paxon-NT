@@ -31,6 +31,27 @@ fn addresses() {
     assert!(matches!(open_tcp("", READ_TIMEOUT), Err(OpenError::NoPort)));
 }
 
+#[test]
+fn network_ports() {
+    for port in ["pxdragon-lan:3000", "192.0.2.7:3000", "[::1]:3000"] {
+        assert_eq!(network_address(&format!(" {port} ")), Some(port));
+    }
+    for port in [
+        "COM3",
+        "/dev/ttyUSB0",
+        "/dev/serial/by-path/pci-0000:00:14.0-usb-0:2:1",
+        r"\\.\pipe\tnc:1",
+        ":3000",
+        "pxdragon-lan",
+        "pxdragon-lan:",
+        "pxdragon-lan:0",
+        "pxdragon-lan:70000",
+        "",
+    ] {
+        assert_eq!(network_address(port), None, "{port}");
+    }
+}
+
 /// Direwolf over TCP: while it does not run, also when the device starts, the device tries
 /// again; then it asks for the version and shows it, carries frames both ways and connects
 /// again when Direwolf ends the connection.

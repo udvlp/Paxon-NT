@@ -116,6 +116,7 @@ fn tnc(kind: &DeviceKind) -> Tnc {
         | DeviceKind::Tnc7multi(_)
         | DeviceKind::Pr430(_)
         | DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Pactor(_)
         | DeviceKind::Direwolf(_)
         | DeviceKind::Agwpe(_) => Tnc::Answers,
         DeviceKind::Axudp(_)

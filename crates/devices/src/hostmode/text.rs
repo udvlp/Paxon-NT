@@ -28,6 +28,43 @@ pub fn firmware(version: &str) -> Firmware {
     Firmware { name, millisec, ptc }
 }
 
+/// Whether the answer to "V" is that of an SCS modem, which tells its type in terminal mode
+/// ([`modem_type`]). The Tracker and the DSP TNC do not know that question.
+pub fn is_scs(version: &str) -> bool {
+    let v = version.to_uppercase();
+    ["PTC", "SCS", "DRAGON", "DR-"].iter().any(|s| v.contains(s))
+        && !["TRACKER", "TNC"].iter().any(|s| v.contains(s))
+}
+
+/// The type of an SCS modem in its answer to "V #" ("#0:H#1:1.23#2:..."): the letter of the
+/// property 0.
+pub fn modem_type(answer: &str) -> Option<char> {
+    let (_, rest) = answer.split_once("#0:")?;
+    let mut rest = rest.chars();
+    let letter = rest.next().filter(char::is_ascii_uppercase)?;
+    rest.next().is_some_and(|c| c == '#' || c.is_whitespace()).then_some(letter)
+}
+
+/// The name of a modem of the DR series, which has one packet port and the Pactor port, from its
+/// type ([`modem_type`]) or, without one, its version; None for another modem (a PTC). As
+/// delivered these modems call themselves PTC-IIpro ("PTCC 1"), so the type goes first.
+pub fn dr_modem(kind: Option<char>, version: &str) -> Option<&'static str> {
+    match kind {
+        Some('H') => return Some("DR-7800"),
+        // ("V #" of a DR-9400 gives this one too, "V ###" its own)
+        Some('I') => return Some("DR-7400"),
+        Some('K') => return Some("DR-7000"),
+        Some('U') => return Some("DR-9400"),
+        _ => {}
+    }
+    let v = version.to_uppercase();
+    let names = ["DR-7000", "DR-7400", "DR-7800", "DR-9400"];
+    names.into_iter().find(|n| v.contains(n)).or_else(|| {
+        let families = ["P4dragon", "PXdragon"];
+        families.into_iter().find(|n| v.contains(&n.to_uppercase()))
+    })
+}
+
 /// FRACK in seconds from the answer to "F" (`Status.Frack`).
 pub fn frack_seconds(value: u32, millisec: bool) -> u32 {
     let q = if millisec { value / 10 } else { value };

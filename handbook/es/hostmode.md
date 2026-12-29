@@ -18,7 +18,7 @@ Es preferible 6PACK y, si no, KISS. «The Firmware» admite el modo host y KISS;
 |---|---|
 | TNC2, por ejemplo TNC2C y TNC2H | con «The Firmware» o firmware WA8DED en la EPROM |
 | TNC3, por ejemplo TNC3S | modo host en el firmware original |
-| SCS PTC-II, PTC-IIpro, PTC-IIe, PTC-IIusb | en el PTC-II, también Pactor es un canal de radio en Paxon |
+| DR-9400, DR-7x00, PTC-II (SCS) | tipo de dispositivo propio `SCS PACTOR/PR`, véase [PACTOR con módems SCS](page:pactor) |
 | SCS Tracker y DSP TNC | por USB como puerto serie |
 
 Los datos se basan en la documentación de los fabricantes; no todos los dispositivos se han probado con Paxon NT.

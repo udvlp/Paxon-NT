@@ -25,7 +25,8 @@ Le type de périphérique se choisit sous **Outils › Paramètres › Périphé
 | Kenwood TH-D72, TH-D74, TH-D75, TM-D710 | `KISS`, voir [Kenwood](page:kiss#kenwood) |
 | Digipeater par Internet ou HAMNET | `AXUDP`, voir [AXUDP](page:axudp) |
 | Utilisateurs de n’importe quelle adresse, sur votre propre digipeater | `AXUDP accès utilisateurs`, voir [AXUDP accès utilisateurs](page:axudp-users) |
-| TNC2, TNC3 ou PTC-II en mode hôte WA8DED | `Hostmode`, voir [TNC en mode hôte](page:hostmode) |
+| TNC2 ou TNC3 en mode hôte WA8DED | `Hostmode`, voir [TNC en mode hôte](page:hostmode) |
+| Modem PACTOR de SCS : DR-9400, DR-7x00, PTC-II | `SCS PACTOR/PR`, voir [PACTOR avec les modems SCS](page:pactor) |
 | Modem USB AS296 ou AS607 d’AATiS | `AATiS`, voir [Modems AATiS](page:aatis) |
 | PR430, Quansheng UV-K5 V3 avec modem Paxon | `PR430`, voir [PR430 et UV-K5 V3](page:pr430) |
 | TNC7multi en position FlexNet | `TNC7multi`, voir [TNC7multi](page:tnc7multi) |

@@ -30,6 +30,10 @@ struct Channel {
 pub struct FakeTnc {
     pub hostmode: bool,
     terminal: Vec<u8>,
+    /// Answers to lines in terminal mode (an SCS modem, with echo and prompt); empty: silent.
+    pub terminal_answers: HashMap<String, String>,
+    /// The lines received in terminal mode.
+    pub terminal_lines: Vec<String>,
     reader: HostReader,
     pub version: String,
     pub channels: u8,
@@ -65,6 +69,8 @@ impl FakeTnc {
         FakeTnc {
             hostmode: true,
             terminal: Vec::new(),
+            terminal_answers: HashMap::new(),
+            terminal_lines: Vec::new(),
             reader: HostReader::default(),
             version: "TNC2 TheFirmware V2.7".to_string(),
             channels,
@@ -96,6 +102,16 @@ impl FakeTnc {
                 if self.terminal.ends_with(b"JHOST1\r") {
                     self.hostmode = true;
                     self.terminal.clear();
+                } else if b == b'\r' {
+                    let line = latin1(&self.terminal);
+                    self.terminal.clear();
+                    let line = line.trim_matches(|c: char| c.is_control()).to_string();
+                    if !self.terminal_answers.is_empty() {
+                        let unknown = "*** ERROR: UNKNOWN COMMAND".to_string();
+                        let answer = self.terminal_answers.get(&line).unwrap_or(&unknown);
+                        out.extend(format!("{line}\r\n{answer}\r\ncmd: ").into_bytes());
+                    }
+                    self.terminal_lines.push(line);
                 }
                 continue;
             }
@@ -357,11 +373,15 @@ fn startup() -> Startup {
 }
 
 fn start_with(tnc: FakeTnc, startup: Startup) -> Test {
+    start_params(tnc, params(), startup)
+}
+
+fn start_params(tnc: FakeTnc, params: HostmodeParams, startup: Startup) -> Test {
     let tnc = Arc::new(Mutex::new(tnc));
     let (tx, events) = mpsc::channel();
     let port = FakePort { tnc: Arc::clone(&tnc), out: VecDeque::new() };
     let device = HostmodeDevice::open_port(
-        params(),
+        params,
         port,
         startup,
         LinkSink::new(move |e| tx.send(e).is_ok()),
@@ -559,6 +579,146 @@ fn ptc_ports() {
     });
     assert_eq!(r, Ok((2, "DL1XYZ".into())));
     assert!(t.tnc().commands(2).contains(&"CDL2ABC".to_string()));
+}
+
+/// A modem of SCS as it answers in hostmode when it calls itself a PTC-IIpro, with `ports` ports
+/// it takes for "%P", and Pactor on channel 4; `answers` in terminal mode.
+fn scs(ports: u8, answers: &[(&str, &str)]) -> FakeTnc {
+    let mut tnc = FakeTnc::new(6);
+    tnc.version = "PTC-IIpro - Professional Firmware V.4.0".into();
+    let c = &mut tnc.custom;
+    c.insert((0, "%P9".into()), FakeTnc::msg(0, frame::ERROR, "INVALID VALUE: 9"));
+    for n in 1..=ports {
+        c.insert((0, format!("%P{n}")), Response::ok(0));
+    }
+    let modem = "Current port settings: SCS - DSP MULTI MODEM at 9600 baud.";
+    c.insert((0, "%B".into()), FakeTnc::msg(0, frame::MESSAGE, modem));
+    for ch in 1..4 {
+        c.insert((ch, "%T".into()), Response::ok(ch));
+    }
+    c.insert((4, "%T".into()), FakeTnc::msg(4, frame::MESSAGE, "0"));
+    tnc.terminal_answers = answers.iter().map(|(q, a)| (q.to_string(), a.to_string())).collect();
+    tnc
+}
+
+fn port_list(info: &LinkEvent) -> Vec<(&str, RadioId, &str)> {
+    let LinkEvent::Info { ports, .. } = info else { unreachable!() };
+    ports.iter().map(|p| (p.name.as_str(), p.handle, p.id.as_str())).collect()
+}
+
+/// The modems of the DR series call themselves PTC-IIpro as delivered and take "%P" for more
+/// ports than they have: their type in terminal mode counts, and they have two ports.
+#[test]
+fn dr_modems_have_a_packet_port_and_pactor() {
+    let true_type = "#0:U#1:1.00.00#2:1.00#3:N#4:5A0A#5:V";
+    let dr9400 = [("V ###", true_type), ("V #", "#0:B#1:4.0#2:2.08#3:N#4:5A0A#5:V")];
+    let dr7800 = [("V #", "#0:H#1:1.23#2:1.10#3:N#4:5A0A#5:V")];
+    for (answers, name) in [(&dr9400[..], "DR-9400"), (&dr7800[..], "DR-7800")] {
+        let mut t = start_with(scs(5, answers), startup());
+        let info = t.ready();
+        let (packet, pactor) = (format!("{name} Packet"), format!("{name} PACTOR"));
+        assert_eq!(
+            port_list(&info),
+            [(&packet[..], RadioId::Only, "HM31"), (&pactor[..], RadioId::PACTOR, "HM3255")]
+        );
+        assert!(matches!(info, LinkEvent::Info { pactor_channel: Some(4), .. }));
+        assert!(t.tnc().hostmode);
+        // no longer as a PTC-IIpro, before the first question
+        assert_eq!(
+            t.tnc().terminal_lines.iter().find(|l| !l.starts_with("JHOST")).unwrap(),
+            "PTCC 0"
+        );
+        assert!(!t.tnc().commands(0).iter().any(|c| c.starts_with("%P")));
+        // packet goes without a port's number, on a channel that is not Pactor's
+        assert_eq!(t.connect(1, &["DL1XYZ"]), Ok((6, "DL1XYZ".into())));
+        assert!(t.tnc().commands(6).contains(&"CDB0ABC".to_string()));
+        // a caller's port is told by the channel
+        for (channel, port) in [(4, Some(RadioId::PACTOR)), (2, None)] {
+            t.tnc().incoming(channel, "1:DB0XYZ");
+            let radio = t.wait("Incoming", |e| match e {
+                LinkEvent::Incoming { handle, radio, .. } if *handle == u16::from(channel) => {
+                    Some(*radio)
+                }
+                _ => None,
+            });
+            assert_eq!(radio, port);
+        }
+        t.device.close(false);
+        t.closed();
+    }
+}
+
+/// The settings of a PACTOR modem go to it before the init commands: modulation and TX delay to a
+/// DR modem only, a PTC may have two packet ports; nothing for a plain hostmode TNC.
+#[test]
+fn settings_of_a_pactor_modem() {
+    let set = |rate: &str, tx_delay| {
+        let packet_rate = rate.to_string();
+        Some(ScsSettings { packet_rate, tx_delay, listen: false })
+    };
+    let dr = &[("V ###", "#0:U#1:1.00.00#2:1.00")][..];
+    let ptc = &[("V #", "#0:B#1:4.0#2:2.08")][..];
+    for (answers, scs, packet, pactor) in [
+        (dr, set("R600", 250), &["%B R600", "T 250", "U0"][..], &["%L 0"][..]),
+        (dr, set("", 0), &["U0"], &["%L 0"]),
+        (ptc, set("R600", 250), &["U0"], &["%L 0"]),
+        (dr, None, &["U0"], &[]),
+    ] {
+        let mut tnc = self::scs(1, answers);
+        tnc.custom.insert((0, "%B R600".into()), Response::ok(0));
+        tnc.custom.insert((4, "%L 0".into()), Response::ok(4));
+        let params = HostmodeParams { scs, ..params() };
+        let mut t = start_params(tnc, params, startup());
+        t.ready();
+        t.wait_command(0, "T 25");
+        let with = |c: u8, what: &[&str]| -> Vec<String> {
+            let all = t.tnc().commands(c);
+            all.into_iter().filter(|s| what.iter().any(|w| s.starts_with(w))).collect()
+        };
+        assert_eq!(with(0, &["%B ", "T 250", "U0"]), packet);
+        assert_eq!(with(4, &["%L"]), pactor);
+        t.device.close(false);
+        t.closed();
+    }
+}
+
+/// T1 of a DR modem is in milliseconds.
+#[test]
+fn frack_of_a_dr_modem() {
+    let mut tnc = scs(1, &[("V ###", "#0:U#1:1.00.00#2:1.00")]);
+    tnc.custom.insert((6, "F".into()), FakeTnc::msg(6, frame::MESSAGE, "5000"));
+    let mut t = start_with(tnc, startup());
+    t.ready();
+    assert!(t.connect(1, &["DL1XYZ"]).is_ok());
+    let frack = t.wait("T1", |e| match e {
+        LinkEvent::LinkStatus { handle: 6, status } => status.frack,
+        _ => None,
+    });
+    assert_eq!(frack, 5);
+}
+
+/// A PTC keeps the ports it names, whether it answers the question for its type or not; a TNC of
+/// another maker is never asked.
+#[test]
+fn only_the_dr_modems_change() {
+    let ports = |t: &mut Test| {
+        let info = t.ready();
+        port_list(&info).iter().map(|p| p.1).collect::<Vec<_>>()
+    };
+    let ptc = [RadioId::Port(1), RadioId::Port(2), RadioId::PACTOR];
+    for answers in [&[("V #", "#0:B#1:4.0#2:2.08#3:N#4:5A5A")][..], &[("HELP", "")], &[]] {
+        let mut t = start_with(scs(2, answers), startup());
+        assert_eq!(ports(&mut t), ptc);
+        assert_eq!(t.tnc().terminal_lines, ["PTCC 0", "V ###", "V #"]);
+    }
+    for version in ["TNC2 TheFirmware V2.7", "SCS Tracker DSP TNC"] {
+        let mut tnc = FakeTnc::new(4);
+        tnc.version = version.into();
+        tnc.hostmode = false;
+        let mut t = start_with(tnc, startup());
+        assert_eq!(ports(&mut t), [RadioId::Only]);
+        assert_eq!(t.tnc().terminal_lines, [""; 0], "{version}");
+    }
 }
 
 /// A connect under the call of another station: once it has ended the channel does not keep the
@@ -1528,4 +1688,59 @@ fn stops_while_reopening() {
     t.device.close(false);
     t.closed();
     assert!(begun.elapsed() < Duration::from_secs(1));
+}
+
+/// A modem in the network: its address as the port, the data over Telnet, in which the poll
+/// channel 255 goes doubled. The options its server asks for do not disturb the hostmode.
+#[test]
+fn over_telnet() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().to_string();
+    let mut fake = scs(1, &[("V ###", "#0:U#1:1.00.00#2:1.00")]);
+    fake.hostmode = false;
+    fake.extended = true;
+    let tnc = Arc::new(Mutex::new(fake));
+    let server = {
+        let tnc = Arc::clone(&tnc);
+        thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            // WILL ECHO, DO BINARY
+            s.write_all(&[255, 251, 1, 255, 253, 0]).unwrap();
+            let mut telnet = crate::telnet::Decoder::default();
+            let mut buf = [0u8; 512];
+            while let Ok(n @ 1..) = s.read(&mut buf) {
+                // (the answers of the decoder are the client's part)
+                let mut data = Vec::new();
+                telnet.push(&buf[..n], &mut data, &mut Vec::new());
+                let out = tnc.lock().unwrap().input(&data);
+                let doubled = |&b: &u8| std::iter::repeat_n(b, if b == 255 { 2 } else { 1 });
+                let out: Vec<u8> = out.iter().flat_map(doubled).collect();
+                if s.write_all(&out).is_err() {
+                    return;
+                }
+            }
+        })
+    };
+    let (tx, events) = mpsc::channel();
+    let params = HostmodeParams { port: port.clone(), ..params() };
+    assert_eq!(params.parameter_text(), port);
+    let device =
+        HostmodeDevice::open(params, startup(), LinkSink::new(move |e| tx.send(e).is_ok()));
+    let mut t = Test { tnc, events, device, seen: Vec::new() };
+    let info = t.ready();
+    let id = format!("HM{port}1");
+    assert_eq!(port_list(&info)[0], ("DR-9400 Packet", RadioId::Only, id.as_str()));
+    assert!(t.seen.contains(&LinkEvent::Device(DeviceEvent::Debug("Extended Hostmode.".into()))));
+    t.tnc().incoming(2, "DB0XYZ");
+    t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { handle: 2, .. }).then_some(()));
+    t.tnc().receive(2, &[b'a', 255, b'b']);
+    let data = t.wait("Data", |e| match e {
+        LinkEvent::Data { data, .. } => Some(data.clone()),
+        _ => None,
+    });
+    assert_eq!(data, [b'a', 255, b'b']);
+    t.device.close(false);
+    t.closed();
+    server.join().unwrap();
 }

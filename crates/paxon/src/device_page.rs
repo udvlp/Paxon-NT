@@ -16,7 +16,7 @@ use crate::status_text::StatusText;
 use config::{
     AddonSettings, AgwpeSettings, AxipSettings, AxudpSettings, AxudpUsersSettings, Device,
     DeviceKind, DirewolfSettings, FlexnetSettings, HostmodeSerialSettings, IpkissSettings,
-    KissChecksum, NodeSettings, PaxonSettings, Pr430Settings, SoundmodemSettings,
+    KissChecksum, NodeSettings, PactorSettings, PaxonSettings, Pr430Settings, SoundmodemSettings,
     Tnc7multiSettings, TncSettings,
 };
 use devices::pr430;
@@ -48,6 +48,7 @@ use crate::forms::hostmode_device::id as hostmode;
 use crate::forms::ipkiss_device::id as ipkiss;
 use crate::forms::message_box::id as msg_box;
 use crate::forms::node_device::id as node;
+use crate::forms::pactor_device::id as pactor;
 use crate::forms::paxon_device::id as paxon_port;
 use crate::forms::pr430_device::id as pr430_form;
 use crate::forms::soundmodem_device::id as soundmodem;
@@ -96,6 +97,7 @@ pub enum DeviceClass {
     Flexnet,
     Node,
     Paxon,
+    Pactor,
     Pr430,
     Soundmodem,
     Srp,
@@ -105,7 +107,7 @@ pub enum DeviceClass {
 
 impl DeviceClass {
     /// The kinds, sorted by name.
-    pub const ALL: [DeviceClass; 18] = [
+    pub const ALL: [DeviceClass; 19] = [
         DeviceClass::Sixpack,
         DeviceClass::Aatis,
         DeviceClass::Agwpe,
@@ -120,6 +122,7 @@ impl DeviceClass {
         DeviceClass::Paxon,
         DeviceClass::Flexnet,
         DeviceClass::Pr430,
+        DeviceClass::Pactor,
         DeviceClass::Soundmodem,
         DeviceClass::Srp,
         DeviceClass::Tnc7multi,
@@ -156,6 +159,7 @@ impl DeviceClass {
             DeviceKind::Node(_) => DeviceClass::Node,
             DeviceKind::Paxon(_) => DeviceClass::Paxon,
             DeviceKind::HostmodeSerial(_) => DeviceClass::Hostmode,
+            DeviceKind::Pactor(_) => DeviceClass::Pactor,
             DeviceKind::Pr430(_) => DeviceClass::Pr430,
             DeviceKind::Soundmodem(_) => DeviceClass::Soundmodem,
             DeviceKind::Addon(_) => DeviceClass::Addon,
@@ -176,6 +180,7 @@ impl DeviceClass {
             DeviceClass::AxudpUsers => i18n::device::AXUDP_USERS.text(),
             DeviceClass::Direwolf => "Direwolf",
             DeviceClass::Hostmode => "Hostmode",
+            DeviceClass::Pactor => "SCS PACTOR/PR",
             DeviceClass::Ipkiss => "IPKISS",
             DeviceClass::Kiss => "KISS",
             DeviceClass::Flexnet => "PC/FlexNet",
@@ -200,6 +205,7 @@ impl DeviceClass {
             DeviceClass::AxudpUsers => DeviceKind::AxudpUsers(AxudpUsersSettings::default()),
             DeviceClass::Direwolf => DeviceKind::Direwolf(DirewolfSettings::default()),
             DeviceClass::Hostmode => DeviceKind::HostmodeSerial(HostmodeSerialSettings::default()),
+            DeviceClass::Pactor => DeviceKind::Pactor(PactorSettings::default()),
             DeviceClass::Ipkiss => DeviceKind::Ipkiss(IpkissSettings::default()),
             DeviceClass::Kiss => DeviceKind::Kiss(TncSettings::default()),
             DeviceClass::Flexnet => DeviceKind::Flexnet(FlexnetSettings::default()),
@@ -232,6 +238,7 @@ impl DeviceClass {
             DeviceClass::Node => node::FORM,
             DeviceClass::Paxon => paxon_port::FORM,
             DeviceClass::Hostmode => hostmode::FORM,
+            DeviceClass::Pactor => pactor::FORM,
             DeviceClass::Pr430 => pr430_form::FORM,
             DeviceClass::Soundmodem => soundmodem::FORM,
             DeviceClass::Addon => addon::FORM,
@@ -732,12 +739,16 @@ fn node_text(n: &NodeSettings) -> String {
 }
 
 fn hostmode_text(h: &HostmodeSerialSettings) -> String {
-    format!("{}, {}", h.port, h.baudrate)
+    // (a modem in the network has no baud rate)
+    match devices::tnc::network_address(&h.port) {
+        Some(address) => address.to_string(),
+        None => format!("{}, {}", h.port, h.baudrate),
+    }
 }
 
 /// The ports the hostmode dialog offers: COM1..COM255 for a core on Windows, the serial
 /// ports of the core's computer elsewhere (USB adapters included), the port of the settings
-/// always.
+/// always. The address of a modem in the network ("pxdragon-lan:3000") is typed.
 fn hostmode_ports(h: &HostmodeSerialSettings, hardware: &Hardware) -> (Vec<String>, Option<usize>) {
     let windows = core_on_windows(hardware);
     if windows && let Some(n) = crate::specs::com_number(&h.port) {
@@ -753,9 +764,10 @@ fn hostmode_ports(h: &HostmodeSerialSettings, hardware: &Hardware) -> (Vec<Strin
     (ports, index)
 }
 
-/// The port chosen in the hostmode dialog into the settings: "COMn" with the number as
+/// The port chosen or typed in the hostmode dialog into the settings: "COMn" with the number as
 /// written by Windows (a core on Windows), other names as they are.
 fn set_hostmode_port(h: &mut HostmodeSerialSettings, name: &str, hardware: &Hardware) {
+    let name = name.trim();
     let windows = core_on_windows(hardware);
     // the unchanged port stays as it is stored (a COM number shown by its name elsewhere)
     if name == crate::specs::hostmode_port_on(h, windows) {
@@ -1022,6 +1034,7 @@ impl DevicePage {
             DeviceKind::Direwolf(d) => direwolf_text(d),
             DeviceKind::Agwpe(a) => agwpe_text(a),
             DeviceKind::HostmodeSerial(h) => self.hostmode_param_text(e, h),
+            DeviceKind::Pactor(p) => self.hostmode_param_text(e, &p.modem),
             DeviceKind::Soundmodem(s) => soundmodem_text(s),
             DeviceKind::Addon(v) => addon_text(v, &self.hardware),
             DeviceKind::Axudp(a) => axudp_text(a),
@@ -1039,10 +1052,7 @@ impl DevicePage {
         if e.changed || (e.device.disabled && !e.started) {
             return hostmode_text(h);
         }
-        let shown = match &e.applied {
-            Some(DeviceKind::HostmodeSerial(a)) => a,
-            _ => h,
-        };
+        let shown = e.applied.as_ref().and_then(DeviceKind::hostmode).unwrap_or(h);
         let status = self.status(e);
         if status == Some(DeviceStatus::Inactive) || (status.is_none() && e.port.is_none()) {
             "-".into()
@@ -1634,6 +1644,7 @@ impl DevicePage {
                     | DeviceKind::Tnc7multi(_)
                     | DeviceKind::Pr430(_)
                     | DeviceKind::HostmodeSerial(_)
+                    | DeviceKind::Pactor(_)
                     | DeviceKind::Soundmodem(_)
                     | DeviceKind::Addon(_)
             )
@@ -1743,7 +1754,7 @@ impl DevicePage {
             }
         }
         // a hostmode device shows its parameters anew after the dialog
-        if let DeviceKind::HostmodeSerial(h) = &self.entries[i].device.kind {
+        if let Some(h) = self.entries[i].device.kind.hostmode() {
             let h = h.clone();
             let t = self.hostmode_param_text(&self.entries[i], &h);
             self.entries[i].param_text = t;
@@ -1765,7 +1776,7 @@ impl DevicePage {
         self.views.insert(port, view);
         for i in 0..self.entries.len() {
             if self.entries[i].port == Some(port) {
-                if let DeviceKind::HostmodeSerial(h) = &self.entries[i].device.kind {
+                if let Some(h) = self.entries[i].device.kind.hostmode() {
                     let h = h.clone();
                     self.entries[i].param_text = self.hostmode_param_text(&self.entries[i], &h);
                 }
@@ -1902,7 +1913,11 @@ impl DevicePage {
             ops.push(DeviceOp::Start { port, index: i });
         } else if e.changed {
             match (&old, new) {
-                (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => {
+                (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b))
+                | (
+                    DeviceKind::Pactor(PactorSettings { modem: a, .. }),
+                    DeviceKind::Pactor(PactorSettings { modem: b, .. }),
+                ) => {
                     if a.init != b.init {
                         ops.push(DeviceOp::SetInit { port, lines: b.init.clone() });
                     }
@@ -2005,6 +2020,7 @@ fn dialog_of(kind: &DeviceKind) -> Option<&dyn DeviceDialog> {
         DeviceKind::Direwolf(d) => d,
         DeviceKind::Agwpe(a) => a,
         DeviceKind::HostmodeSerial(h) => h,
+        DeviceKind::Pactor(p) => p,
         DeviceKind::Soundmodem(s) => s,
         DeviceKind::Addon(v) => v,
         DeviceKind::Flexnet(f) => f,
@@ -2029,6 +2045,7 @@ fn settings_of_mut(kind: &mut DeviceKind) -> Option<&mut dyn DeviceDialog> {
         DeviceKind::Direwolf(d) => Some(d),
         DeviceKind::Agwpe(a) => Some(a),
         DeviceKind::HostmodeSerial(h) => Some(h),
+        DeviceKind::Pactor(p) => Some(p),
         DeviceKind::Soundmodem(s) => Some(s),
         DeviceKind::Addon(v) => Some(v),
         DeviceKind::Flexnet(f) => Some(f),
@@ -2984,6 +3001,11 @@ impl DeviceDialog for HostmodeSerialSettings {
         // Windows numbers COM ports up to COM255
         let (ports, port) = hostmode_ports(self, shown.hardware);
         set_items(form, hostmode::PORT, &ports, port);
+        set_text(
+            form,
+            hostmode::PORT,
+            &port.map_or_else(|| self.port.clone(), |i| ports[i].clone()),
+        );
         // a baud rate not in the list is added, so that OK keeps it
         let mut bauds: Vec<String> = HOSTMODE_BAUDRATES.iter().map(u32::to_string).collect();
         let mut index = HOSTMODE_BAUDRATES.iter().position(|&b| b == self.baudrate);
@@ -2997,29 +3019,55 @@ impl DeviceDialog for HostmodeSerialSettings {
     }
 
     fn update_ports(&self, form: &mut Control, _class: DeviceClass, hardware: &Hardware) {
-        let (mut ports, _) = hostmode_ports(self, hardware);
-        // the port chosen in the dialog stays in the list, unplugged too
-        let old = items(form, hostmode::PORT);
-        if let Some(chosen) = selected(form, hostmode::PORT).and_then(|i| old.get(i))
-            && !ports.contains(chosen)
-        {
-            ports.insert(0, chosen.clone());
-        }
-        update_items(form, hostmode::PORT, &ports);
+        update_items(form, hostmode::PORT, &hostmode_ports(self, hardware).0);
     }
 
     fn read(&mut self, dialog: &Control, _class: DeviceClass, hardware: &Hardware) {
+        set_hostmode_port(self, &combo_text(dialog, hostmode::PORT), hardware);
         // nothing selected: the value stays
-        let ports = items(dialog, hostmode::PORT);
-        if let Some(p) = selected(dialog, hostmode::PORT).and_then(|i| ports.get(i)) {
-            set_hostmode_port(self, p, hardware);
-        }
         let bauds = items(dialog, hostmode::BAUD_RATE);
         if let Some(b) = selected(dialog, hostmode::BAUD_RATE).and_then(|i| bauds.get(i)) {
             self.baudrate = b.parse().unwrap_or(38400);
         }
         self.init = memo_lines(dialog, hostmode::INIT);
         self.deinit = memo_lines(dialog, hostmode::DEINIT);
+    }
+}
+
+/// The connection and the commands are those of a hostmode TNC, in controls of the same names.
+impl DeviceDialog for PactorSettings {
+    fn show(&self, form: &mut Control, shown: &Shown) {
+        use i18n::form::pactor_device as t;
+        self.modem.show(form, shown);
+        // the radio channels have the type of the modem in their names
+        let ready = shown.view.filter(|_| shown.state == Some(DeviceStatus::Ready));
+        let channels = ready.into_iter().flat_map(|v| &v.radio).map(|(_, name)| name.as_str());
+        let status: Vec<&str> = [shown.status.as_str()].into_iter().chain(channels).collect();
+        set_caption(form, pactor::STATUS, &status.join(", "));
+        let rates: Vec<String> = [t::UNCHANGED.text()]
+            .into_iter()
+            .chain(config::PACTOR_PACKET_RATES)
+            .map(String::from)
+            .collect();
+        let rate = config::PACTOR_PACKET_RATES.iter().position(|r| *r == self.packet_rate);
+        set_items(form, pactor::PACKET_RATE, &rates, Some(rate.map_or(0, |i| i + 1)));
+        set_text(form, pactor::TX_DELAY, &self.tx_delay.to_string());
+        set_checked(form, pactor::LISTEN, self.listen);
+    }
+
+    fn update_ports(&self, form: &mut Control, class: DeviceClass, hardware: &Hardware) {
+        self.modem.update_ports(form, class, hardware);
+    }
+
+    fn read(&mut self, dialog: &Control, class: DeviceClass, hardware: &Hardware) {
+        self.modem.read(dialog, class, hardware);
+        if let Some(i) = selected(dialog, pactor::PACKET_RATE) {
+            let rate = i.checked_sub(1).and_then(|i| config::PACTOR_PACKET_RATES.get(i));
+            self.packet_rate = rate.copied().unwrap_or_default().to_string();
+        }
+        let max = config::PACTOR_MAX_TX_DELAY.into();
+        self.tx_delay = read_number(dialog, pactor::TX_DELAY, self.tx_delay.into(), 0, max) as u32;
+        self.listen = checked(dialog, pactor::LISTEN).unwrap_or(self.listen);
     }
 }
 
@@ -3071,21 +3119,30 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Paxon(p) => Some(&p.parameters),
         // layer 2 in the device; the node is none
         DeviceKind::HostmodeSerial(_)
+        | DeviceKind::Pactor(_)
         | DeviceKind::Flexnet(_)
         | DeviceKind::Addon(_)
         | DeviceKind::Node(_) => None,
     }
 }
 
+fn hostmode_reopens(a: &HostmodeSerialSettings, b: &HostmodeSerialSettings) -> bool {
+    let network = devices::tnc::network_address(&a.port).is_some();
+    a.port != b.port || (a.baudrate != b.baudrate && !network)
+}
+
 /// Whether the device has to be opened again for the new settings (otherwise only the layer 2
 /// parameters or the init commands change): `AxudpParams::needs_restart`,
 /// `AxipParams::needs_restart`, `IpkissParams::needs_restart`, `TncParams::needs_restart`, a
-/// hostmode TNC on another port or with another baud rate.
+/// hostmode TNC on another port or with another baud rate (one in the network has none).
 pub fn needs_restart(old: &DeviceKind, new: &DeviceKind) -> bool {
     use crate::specs::{DeviceSpec, device_spec};
     match (old, new) {
-        (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => {
-            a.port != b.port || a.baudrate != b.baudrate
+        (DeviceKind::HostmodeSerial(a), DeviceKind::HostmodeSerial(b)) => hostmode_reopens(a, b),
+        // (the modem takes its other settings when it is opened)
+        (DeviceKind::Pactor(a), DeviceKind::Pactor(b)) => {
+            let own = |p: &PactorSettings| (p.packet_rate.clone(), p.tx_delay, p.listen);
+            hostmode_reopens(&a.modem, &b.modem) || own(a) != own(b)
         }
         (DeviceKind::Flexnet(_), DeviceKind::Flexnet(_)) => false,
         (DeviceKind::Node(_), DeviceKind::Node(_)) => false,
@@ -3210,6 +3267,74 @@ mod hostmode_port_tests {
         assert_eq!((ports.len(), index), (255, Some(3)));
     }
 
+    /// A modem in the network: its address as typed, without a baud rate in the list.
+    #[test]
+    fn hostmode_port_in_the_network() {
+        for core in [core_on("linux", &["/dev/ttyUSB0"]), core_on("windows", &["COM3"])] {
+            let mut h = HostmodeSerialSettings::default();
+            set_hostmode_port(&mut h, " pxdragon-lan:3000 ", &core);
+            assert_eq!(h.port, "pxdragon-lan:3000");
+            assert_eq!(hostmode_text(&h), "pxdragon-lan:3000");
+            let (ports, index) = hostmode_ports(&h, &core);
+            assert_eq!(ports, ["pxdragon-lan:3000", &core.serial_ports[0]]);
+            assert_eq!(index, Some(0));
+            let other = HostmodeSerialSettings { baudrate: 9600, ..h.clone() };
+            let kind = DeviceKind::HostmodeSerial;
+            assert!(!needs_restart(&kind(h.clone()), &kind(other)));
+            let serial = HostmodeSerialSettings { port: "COM4".into(), ..h.clone() };
+            assert!(needs_restart(&kind(h), &kind(serial)));
+        }
+    }
+
+    /// The dialog of a PACTOR modem shows the settings and gives them back; only the init commands
+    /// reach a modem that runs without opening it again.
+    #[test]
+    fn the_pactor_dialog_shows_and_keeps_the_settings() {
+        let fonts = crate::resources::fonts();
+        let mut form = crate::forms::by_name(pactor::FORM).unwrap()(i18n::Language::German, &fonts);
+        let core = core_on("linux", &["/dev/ttyUSB0"]);
+        let modem = HostmodeSerialSettings {
+            port: "pxdragon-lan:3000".into(),
+            init: vec!["O 4".into()],
+            ..Default::default()
+        };
+        let p = PactorSettings { modem, packet_rate: "R600".into(), tx_delay: 250, listen: false };
+        let radio = [
+            (paxcore::RadioId::Only, "DR-9400 Packet"),
+            (paxcore::RadioId::PACTOR, "DR-9400 PACTOR"),
+        ];
+        let view = PortView {
+            radio: radio.map(|(id, name)| (id, name.to_string())).to_vec(),
+            ..Default::default()
+        };
+        let shown = Shown {
+            class: DeviceClass::Pactor,
+            status: "Bereit".into(),
+            state: Some(DeviceStatus::Ready),
+            view: Some(&view),
+            hardware: &core,
+        };
+        p.show(&mut form, &shown);
+        let status = form.find(pactor::STATUS).unwrap().caption();
+        assert_eq!(status, "Bereit, DR-9400 Packet, DR-9400 PACTOR");
+        let mut read = PactorSettings::default();
+        read.read(&form, DeviceClass::Pactor, &core);
+        assert_eq!(read, p);
+        crate::controls::set_selected(&mut form, pactor::PACKET_RATE, Some(0));
+        set_text(&mut form, pactor::TX_DELAY, "99999");
+        read.read(&form, DeviceClass::Pactor, &core);
+        assert_eq!((read.packet_rate.as_str(), read.tx_delay), ("", 30_000));
+
+        let restart = |new: PactorSettings| {
+            needs_restart(&DeviceKind::Pactor(p.clone()), &DeviceKind::Pactor(new))
+        };
+        assert!(restart(read) && restart(PactorSettings { listen: true, ..p.clone() }));
+        let mut other = p.clone();
+        other.modem.init.clear();
+        other.modem.name = "HF".into();
+        assert!(!restart(other));
+    }
+
     /// The hostmode dialog lists the ports as the core's system names them, whatever the
     /// window's system is.
     #[test]
@@ -3297,6 +3422,7 @@ mod device_class_tests {
             "Paxon-Port",
             "PC/FlexNet",
             "PR430",
+            "SCS PACTOR/PR",
             "Soundmodem",
             "SRP",
             "TNC7multi",
@@ -3327,7 +3453,7 @@ mod device_class_tests {
         assert_eq!(DeviceClass::Kiss.form(), DeviceClass::Direwolf.form());
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
-        assert_eq!(forms.len(), 14);
+        assert_eq!(forms.len(), 15);
     }
 
     /// A running device whose AX.25 page alone has changed takes the new parameters, whatever

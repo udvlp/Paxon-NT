@@ -1,4 +1,4 @@
-//! A hostmode TNC on a serial port: settings and the device thread.
+//! A hostmode TNC on a serial port or in the network: settings and the device thread.
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use super::host::{Ended, Host, Port, Timeouts};
 use super::{ConnectError, LinkCommand, LinkDevice, LinkEvent, LinkSink, Reason, Startup};
 use crate::shutdown::{CloseLimits, Handle, StopFlags};
-use crate::tnc::{Link, Rts, com_number, open_serial, write_all};
+use crate::telnet;
+use crate::tnc::{Link, Rts, com_number, network_address, open_serial, open_tcp, write_all};
 use crate::{Detail, DeviceEvent, DeviceStatus, OpenError, StreamError};
 
 pub const DEFAULT_BAUDRATE: u32 = 38400;
@@ -21,13 +22,27 @@ pub const MAX_LINE: usize = 256;
 /// Settings of a hostmode device (stored as `ComPort`, `Baudrate`, `Init`, `Deinit`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostmodeParams {
-    /// "COM3", "/dev/ttyUSB0"
+    /// "COM3", "/dev/ttyUSB0", or the address of a modem in the network ("pxdragon-lan:3000",
+    /// over Telnet; it has no baud rate)
     pub port: String,
     pub baudrate: u32,
     /// Commands sent after the start (and when they change).
     pub init: Vec<String>,
     /// Commands sent before the TNC goes back into terminal mode.
     pub deinit: Vec<String>,
+    /// What the settings of a PACTOR modem of SCS add.
+    pub scs: Option<ScsSettings>,
+}
+
+/// The settings of a PACTOR modem of SCS that Paxon gives it at the start.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScsSettings {
+    /// Modulation of the packet port of a DR modem ("%B": "R300"); empty: as it is.
+    pub packet_rate: String,
+    /// TX delay of the packet port of a DR modem in ms ("T"); 0: as it is.
+    pub tx_delay: u32,
+    /// Listen mode on the Pactor channel ("%L").
+    pub listen: bool,
 }
 
 impl Default for HostmodeParams {
@@ -37,6 +52,7 @@ impl Default for HostmodeParams {
             baudrate: DEFAULT_BAUDRATE,
             init: Vec::new(),
             deinit: Vec::new(),
+            scs: None,
         }
     }
 }
@@ -56,6 +72,8 @@ impl HostmodeParams {
     pub fn parameter_text(&self) -> String {
         if self.port.is_empty() {
             "-".to_string()
+        } else if network_address(&self.port).is_some() {
+            self.port.trim().to_string()
         } else {
             format!("{}, {}", self.port, self.baudrate)
         }
@@ -64,7 +82,9 @@ impl HostmodeParams {
     /// The device has to be opened again for `new`; otherwise changed init commands go to the
     /// running device ([`LinkCommand::InitCommands`]).
     pub fn needs_restart(&self, new: &HostmodeParams) -> bool {
-        self.port != new.port || self.baudrate != new.baudrate
+        self.port != new.port
+            || self.scs != new.scs
+            || (self.baudrate != new.baudrate && network_address(&self.port).is_none())
     }
 
     pub fn init_changed(&self, new: &HostmodeParams) -> bool {
@@ -206,7 +226,7 @@ fn wait_to_reopen(ended: &mut Ended, flags: &StopFlags, pause: Duration, restore
 }
 
 impl HostmodeDevice {
-    /// Starts the device thread on the serial port of `params`. It reports `Init`, then
+    /// Starts the device thread on the serial port of `params`, or on the network port of a modem. It reports `Init`, then
     /// `Opened`, [`LinkEvent::Info`] and `Ready`, or `Error`. A port that is not there or goes
     /// away while the device runs (USB adapter pulled) is opened again every
     /// [`Timeouts::reopen`]; the links on one that has gone are lost, the restored ones wait
@@ -217,6 +237,10 @@ impl HostmodeDevice {
             move || {
                 if port.is_empty() {
                     return Err(OpenError::NoPort);
+                }
+                if let Some(address) = network_address(&port) {
+                    return open_tcp(address, PORT_READ_TIMEOUT)
+                        .map(|link| LinkPort::new(telnet::over(link)));
                 }
                 // RTS on (not toggled with the data as in Paxon 3: see `Rts`); a short read
                 // timeout, so that the waits of `Timeouts` (55 ms) are kept
@@ -237,7 +261,7 @@ impl HostmodeDevice {
         Self::spawn(params, startup, sink, timeouts, open, true)
     }
 
-    /// Starts the device thread on another port (tests, a TNC behind TCP later). It ends when
+    /// Starts the device thread on another port (tests). It ends when
     /// the port goes away.
     pub fn open_port(
         params: HostmodeParams,

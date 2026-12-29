@@ -359,14 +359,13 @@ fn the_serial_ports_follow_while_a_device_dialog_is_open() {
     r.close(d, DialogResult::Cancel);
     assert_eq!(asked(&mut r), 0);
 
-    // a list without an edit: the port chosen stays chosen, also when it is unplugged
+    // the port chosen stays, also when it is unplugged
     let d = open(&mut r, 1, host::FORM);
     assert_eq!(ui::list_items(r.root(d), host::PORT), ["/dev/ttyUSB0", "/dev/ttyUSB1"]);
     r.root(d).find_mut(host::PORT).unwrap().set_selected(Some(1));
     told(&mut r, &["/dev/ttyACM0", "/dev/ttyUSB0"]);
-    let c = r.root(d).find(host::PORT).unwrap();
-    assert_eq!(c.items(), ["/dev/ttyUSB1", "/dev/ttyACM0", "/dev/ttyUSB0"]);
-    assert_eq!(c.selected(), Some(0));
+    assert_eq!(ui::list_items(r.root(d), host::PORT), ["/dev/ttyACM0", "/dev/ttyUSB0"]);
+    assert_eq!(ui::text(r.root(d), host::PORT), "/dev/ttyUSB1");
     r.close(d, DialogResult::Cancel);
     assert_eq!(asked(&mut r), 1, "once for the dialog of the hostmode TNC");
 

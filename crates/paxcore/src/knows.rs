@@ -25,6 +25,7 @@ pub const DEVICES: &[&str] = &[
     "device-paxon",
     "device-tnc7multi",
     "device-extension",
+    "device-pactor",
 ];
 
 /// The settings of a KISS TNC added after the protocol version (its checksum, the lines into
@@ -120,6 +121,7 @@ pub fn device(kind: &config::DeviceKind) -> Option<&'static str> {
         config::DeviceKind::Paxon(_) => Some(DEVICES[6]),
         config::DeviceKind::Tnc7multi(_) => Some(DEVICES[7]),
         config::DeviceKind::Addon(_) => Some(DEVICES[8]),
+        config::DeviceKind::Pactor(_) => Some(DEVICES[9]),
         _ => None,
     }
 }

@@ -69,6 +69,7 @@ The [manual](https://paxon.app/hb/en/index) describes each of them in full.
 | [Soundmodem](https://paxon.app/hb/en/soundmodem) | the sound card as the modem: AFSK 300 and 1200, G3RUH 9600, FX.25, IL2P; PTT over RTS/DTR, CM108 or CI-V |
 | [6PACK](https://paxon.app/hb/en/sixpack), [KISS](https://paxon.app/hb/en/kiss) | TNCs on a serial port, several ports or a ring as well |
 | [Hostmode](https://paxon.app/hb/en/hostmode) | TNCs with TheFirmware and other WA8DED-compatible ones |
+| [SCS PACTOR/PR](https://paxon.app/hb/en/pactor) | the PACTOR modems by SCS (DR-9400, DR-7x00, PTC-II), PACTOR and packet, serial or on the network (the DR modems not yet tried) |
 | [AXUDP](https://paxon.app/hb/en/axudp), [AXIP](https://paxon.app/hb/en/axip) | AX.25 over the Internet or HAMNET, without a TNC |
 | [AXUDP user access](https://paxon.app/hb/en/axudp-users) | Users of the own digipeater from any address, without entering them |
 | [AATiS modems](https://paxon.app/hb/en/aatis) | AS296 and AS607 on the USB, without a driver |

@@ -56,8 +56,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             label(id::INIT_LABEL, tr(t::INIT_LABEL)).focus(id::INIT).at(12, 73, 169, 13),
             label(id::BAUD_RATE_LABEL, tr(t::BAUD_RATE_LABEL))
                 .focus(id::BAUD_RATE)
-                .at(102, 15, 110, 13),
-            label(id::PORT_LABEL, tr(t::PORT_LABEL)).focus(id::PORT).at(12, 15, 69, 13),
+                .at(198, 15, 169, 13),
+            label(id::PORT_LABEL, tr(t::PORT_LABEL)).focus(id::PORT).at(12, 15, 169, 13),
             ctl(
                 id::DEINIT,
                 Kind::Edit(Edit {
@@ -82,8 +82,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             )
             .at(12, 92, 169, 121)
             .tab(2),
-            combo(id::BAUD_RATE, ComboStyle::DropDownList).at(102, 34, 73, 21).tab(1),
-            combo(id::PORT, ComboStyle::DropDownList).at(12, 34, 73, 21).tab(0),
+            combo(id::BAUD_RATE, ComboStyle::DropDownList).at(198, 34, 73, 21).tab(1),
+            combo(id::PORT, ComboStyle::DropDown).at(12, 34, 169, 21).tab(0),
         ])
         .children(super::shared::device_name(tr(t::NAME_LABEL), (12, 222), 355, 4))]),
         ok(id::OK, tr(t::OK)).at(234, 315, 79, 23).tab(1),
