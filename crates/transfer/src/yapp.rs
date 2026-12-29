@@ -456,6 +456,8 @@ pub struct YappReceive<S: Storage = DiskStorage> {
     begun: bool,
     /// Complete files, stored at the end.
     complete: Vec<Work>,
+    /// Their names.
+    names: Vec<Vec<u8>>,
     buffer: Vec<u8>,
     since: Option<Instant>,
     /// This side ends the transfer, with the reason for the other one.
@@ -487,6 +489,7 @@ impl<S: Storage> YappReceive<S> {
             asked_rest: false,
             begun: false,
             complete: Vec::new(),
+            names: Vec::new(),
             buffer: Vec::new(),
             since: None,
             cancel: None,
@@ -593,6 +596,7 @@ impl<S: Storage> YappReceive<S> {
         out.send(vec![ACK, ACK_EOF]);
         if let Some(f) = self.file.take() {
             self.complete.push(self.storage.commit(f, &self.name, self.mtime));
+            self.names.push(self.name.clone());
         }
     }
 
@@ -694,6 +698,8 @@ impl<S: Storage> Machine for YappReceive<S> {
             out.prompt(Notice::YappReceiveAborted);
         }
         if why == EndReason::Finished && !self.complete.is_empty() && core.ctx.remote_terminal {
+            // the notice names all files, not only the last one
+            self.name = listed(&self.names);
             out.tell(Notice::YappReceiveOk, false);
         }
         if self.complete.is_empty() {
@@ -720,9 +726,27 @@ impl<S: Storage> Machine for YappReceive<S> {
     }
 }
 
+/// The names of the files of a transfer in one line, the first few of many.
+fn listed(names: &[Vec<u8>]) -> Vec<u8> {
+    const LISTED: usize = 5;
+    let mut line = names[..names.len().min(LISTED)].join(&b", "[..]);
+    if names.len() > LISTED {
+        line.extend_from_slice(b", ...");
+    }
+    line
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_few_names_are_listed() {
+        let names = |n: usize| (1..=n).map(|i| format!("{i}.txt").into_bytes()).collect::<Vec<_>>();
+        assert_eq!(listed(&names(1)), b"1.txt");
+        assert_eq!(listed(&names(2)), b"1.txt, 2.txt");
+        assert_eq!(listed(&names(6)), b"1.txt, 2.txt, 3.txt, 4.txt, 5.txt, ...");
+    }
 
     #[test]
     fn packets() {

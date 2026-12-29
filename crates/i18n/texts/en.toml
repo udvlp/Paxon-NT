@@ -81,7 +81,7 @@ send-correction = "{0} did not receive “{1}” completely and needs {2} lines 
 
 [autobin_receive]
 autobin-ok = "Autobin receive ok."
-autobin-ok-without-crc = "Autobin receive ok. (without CRC check.)"
+autobin-ok-without-crc = "Autobin receive ok (without CRC check)."
 autobin-canceled = "Autobin receive canceled."
 autobin-crc-err = "Autobin receive CRC error."
 
@@ -382,6 +382,7 @@ error-writing-destination-file = "Error writing destination file:\r{}\r"
 cannot-delete-file = "Cannot delete file:\r{}\r{}\r\r"
 cannot-delete-part = "Cannot delete part: \r{}\r\r"
 received-file-saved = "Received file has been saved:\r{}\r"
+transfer-of = "{0}: {1}"
 file-saved = "Received file has been saved:\r{}"
 no-space = "Not enough free space for the file in the folder for incomplete files:\r{}\r"
 error-saving-file = "Error saving file:\r{}\rThe received file is still at:\r{}"

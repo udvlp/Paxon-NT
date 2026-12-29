@@ -83,7 +83,7 @@ send-correction = "{0} heeft ‘{1}’ niet volledig ontvangen en heeft {2} rege
 
 [autobin_receive]
 autobin-ok = "Autobin-ontvangst ok."
-autobin-ok-without-crc = "Autobin-ontvangst ok. (zonder CRC-controle.)"
+autobin-ok-without-crc = "Autobin-ontvangst ok (zonder CRC-controle)."
 autobin-canceled = "Autobin-ontvangst afgebroken."
 autobin-crc-err = "Autobin-ontvangst CRC-fout."
 
@@ -374,6 +374,7 @@ error-writing-destination-file = "Fout bij het schrijven van het doelbestand:\r{
 cannot-delete-file = "Kan bestand niet verwijderen: \r{}\r{}\r\r"
 cannot-delete-part = "Kan deel niet verwijderen: \r{}\r\r"
 received-file-saved = "Ontvangen bestand opgeslagen:\r{}\r"
+transfer-of = "{0}: {1}"
 file-saved = "Ontvangen bestand opgeslagen:\r{}"
 no-space = "Te weinig vrije ruimte voor het bestand in de map voor onvolledige bestanden:\r{}\r"
 error-saving-file = "Fout bij het opslaan van het bestand:\r{}\rHet ontvangen bestand staat nog in:\r{}"

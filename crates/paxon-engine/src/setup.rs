@@ -55,6 +55,17 @@ impl Loaded {
         self.file.as_deref().and_then(std::path::Path::parent)
     }
 
+    /// Writes a settings file of which parts could not be read anew without them, once it has
+    /// been copied: the user is told once, not at every start until something else saves the
+    /// settings. Does nothing for any other file.
+    pub fn save_what_was_read(&self) -> Result<(), config::Error> {
+        let copied = |i: &&Incomplete| i.kept.is_some() && Some(&i.file) == self.file.as_ref();
+        match (&self.path, self.incomplete.as_ref().filter(copied)) {
+            (Some(p), Some(_)) => self.config.save_core(p),
+            _ => Ok(()),
+        }
+    }
+
     /// Whether the settings do not tell how many channels there were: the file could not be
     /// read, or not that value of it, and the number is the default.
     pub fn channels_unknown(&self) -> bool {
@@ -662,10 +673,10 @@ mod tests {
         for part in ["paxon.toml.broken", "general.console_rows", "devices[2]", "tfwin"] {
             assert!(message.contains(part), "{part}: {message}");
         }
-        assert!(l.note.unwrap().contains("general.console_rows"));
+        assert!(l.note.as_ref().unwrap().contains("general.console_rows"));
 
-        // saved, the file has no more to report and nothing is copied again
-        l.config.save(&file).unwrap();
+        // written without them, the file has no more to report and nothing is copied again
+        l.save_what_was_read().unwrap();
         let again = load_config(Some(file.clone()), None);
         assert!(again.incomplete.is_none() && again.report().is_none());
         assert_eq!(again.config, l.config);
@@ -708,8 +719,9 @@ mod tests {
         for part in ["paxon.toml", "99", "nicht gespeichert"] {
             assert!(message.contains(part), "{part}: {message}");
         }
-        assert!(l.note.unwrap().contains("format 99"));
+        assert!(l.note.as_ref().unwrap().contains("format 99"));
         // nothing was written or copied
+        l.save_what_was_read().unwrap();
         let names: Vec<String> = std::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())

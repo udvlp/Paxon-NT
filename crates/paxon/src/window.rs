@@ -82,6 +82,16 @@ fn run_program(
     // the defaults in place of settings that could not be read do not tell how many channels
     // there were: those that have a text buffer are there again
     loaded.keep_buffered_channels();
+    // what could not be read goes from the file: told once, not at every start. The file is the
+    // core's, but this window may work on one elsewhere. A core of another version that runs
+    // with it may know what this program does not.
+    let own = |s: &Path| {
+        paxon_link::lock::running(s).is_none_or(|c| c.program == crate::version::RELEASE)
+    };
+    let unsaved = match &loaded.path {
+        Some(p) if loaded.incomplete.is_some() && own(p) => loaded.save_what_was_read().err(),
+        _ => None,
+    };
     // `file`: the settings file, in whose folder the data of the program is; `path`: where
     // the settings are saved, none for a file that must stay as it is
     let crate::setup::Loaded { mut config, file, path, note, damaged, incomplete } = loaded;
@@ -93,6 +103,9 @@ fn run_program(
     devices::trace::set_writer(|t| crate::log::error(t));
     if let Some(n) = note {
         crate::log::error(format_args!("{n}"));
+    }
+    if let Some(e) = unsaved {
+        crate::log::error(format_args!("the settings are not written anew: {e}"));
     }
     config.run.state.dirty = true;
     // the version of this start; another one checks the database

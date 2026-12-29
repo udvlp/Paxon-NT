@@ -83,7 +83,7 @@ send-correction = "{0} no ha recibido «{1}» completo y necesita de nuevo {2} l
 
 [autobin_receive]
 autobin-ok = "Recepción Autobin correcta."
-autobin-ok-without-crc = "Recepción Autobin correcta. (sin comprobación CRC.)"
+autobin-ok-without-crc = "Recepción Autobin correcta (sin comprobación CRC)."
 autobin-canceled = "Recepción Autobin cancelada."
 autobin-crc-err = "Recepción Autobin: error de CRC."
 
@@ -385,6 +385,7 @@ error-writing-destination-file = "Error al escribir el archivo de destino:\r{}\r
 cannot-delete-file = "No se puede borrar el archivo: \r{}\r{}\r\r"
 cannot-delete-part = "No se puede borrar la parte: \r{}\r\r"
 received-file-saved = "Archivo recibido guardado:\r{}\r"
+transfer-of = "{0}: {1}"
 file-saved = "Archivo recibido guardado:\r{}"
 no-space = "No hay suficiente espacio libre para el archivo en la carpeta de archivos incompletos:\r{}\r"
 error-saving-file = "Error al guardar el archivo:\r{}\rEl archivo recibido sigue estando en:\r{}"

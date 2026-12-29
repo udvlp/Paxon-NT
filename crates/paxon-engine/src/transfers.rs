@@ -117,9 +117,35 @@ fn simple_text(n: &Notice) -> Option<&'static str> {
     })
 }
 
-/// A notice of a transfer as text for a remote terminal (without `<Paxon>: ` and line end).
-pub fn notice_text(n: &Notice) -> String {
-    simple_text(n).map_or_else(|| prompt_text(n), str::to_string)
+/// The text of a notice that the file `name` has gone or come over whole, with the name: both
+/// stations know it. (Where the file is stored only the console of its receiver tells.)
+fn done_text(n: &Notice, name: &str) -> Option<String> {
+    let done = matches!(
+        n,
+        Notice::AutoBinSendOk
+            | Notice::AutoBinReceiveOk
+            | Notice::AutoBinReceiveOkWithoutCrc
+            | Notice::DidaditSendOk
+            | Notice::DidaditReceiveOk
+            | Notice::YappSendOk
+            | Notice::YappReceiveOk
+            | Notice::LineReceiveOk(_)
+    );
+    // the other station names the file: no line end or other control character of it goes out
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    if !done || name.is_empty() {
+        return None;
+    }
+    let text = simple_text(n)?;
+    Some(tr!(R::TRANSFER_OF, text.trim_end_matches('.'), name))
+}
+
+/// A notice of the transfer of the file `name` as text for a remote terminal (without
+/// `<Paxon>: ` and line end).
+fn notice_text(n: &Notice, name: &str) -> String {
+    done_text(n, name)
+        .or_else(|| simple_text(n).map(str::to_string))
+        .unwrap_or_else(|| prompt_text(n))
 }
 
 /// A notice of a transfer as status text in the console.
@@ -387,11 +413,18 @@ impl TransferProtocol {
                 Action::ShowReceived(b) => {
                     io.display(&paxcore::text::decode_for_console(&b), OutputKind::Received)
                 }
-                Action::Prompt(n) => io.prompt(&prompt_text(&n)),
+                Action::Prompt(n) => {
+                    let done = done_text(&n, &self.file_name).map(|t| t + "\r");
+                    io.prompt(&done.unwrap_or_else(|| prompt_text(&n)));
+                }
                 // in code page 1252, as all text Paxon sends (it went out as UTF-8 before)
                 Action::SendNotice { notice, new_line } => {
                     let cr = if new_line { "\r" } else { "" };
-                    let text = format!("{cr}{}{}\r", transfer::REMOTE_PROMPT, notice_text(&notice));
+                    let text = format!(
+                        "{cr}{}{}\r",
+                        transfer::REMOTE_PROMPT,
+                        notice_text(&notice, &self.file_name)
+                    );
                     let b = paxcore::text::encode(&text);
                     io.send(&b);
                     io.echo(&paxcore::text::decode_for_console(&b));
@@ -1048,7 +1081,12 @@ mod tests {
             "Teil 1 von a.zip empfangen.\rAlle Teile verfügbar. Kombiniere...\r\r\
              Empfangene Datei gespeichert:\rx.bin\r"
         );
-        assert_eq!(notice_text(&Notice::DidaditReceiveOk), "Didadit-Empfang ok.");
+        let ok = |name| notice_text(&Notice::DidaditReceiveOk, name);
+        assert_eq!(ok("Antenne.jpg"), "Didadit-Empfang ok: Antenne.jpg");
+        assert_eq!(ok("a\r//quit\r.jpg"), "Didadit-Empfang ok: a//quit.jpg");
+        assert_eq!(ok(""), "Didadit-Empfang ok.");
+        let aborted = notice_text(&Notice::DidaditReceiveAborted, "Antenne.jpg");
+        assert_eq!(aborted, "Didadit-Empfang abgebrochen.");
         assert_eq!(
             prompt_text(&Notice::YappReason("No space left".into())),
             "YAPP, Meldung der Gegenstation: No space left\r"
@@ -1059,6 +1097,7 @@ mod tests {
         let shared = shared(dir.path());
         let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut t = TransferProtocol::receive(shared, Kind::GoText, &info);
+        t.file_name = "x.bin".into();
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);
         let out = Output {
@@ -1074,7 +1113,7 @@ mod tests {
         let sent: Vec<u8> = q.iter().flatten().copied().collect();
         assert_eq!(
             sent,
-            b"<Paxon>: Autobin-Empfang ok. (ohne CRC-Pr\xFCfung.)\r\r<Paxon>: Didadit-Senden abgebrochen.\r"
+            b"<Paxon>: Autobin-Empfang ok (ohne CRC-Pr\xFCfung): x.bin\r\r<Paxon>: Didadit-Senden abgebrochen.\r"
         );
     }
 
@@ -1096,7 +1135,12 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let reception = shared.settings().folders.reception.clone();
-        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
+        let info = ConnectionInfo {
+            channel: ch(1),
+            call: "DL1ABC".into(),
+            station_type: StationType::Terminal,
+            ..Default::default()
+        };
         let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
         let mut q = VecDeque::new();
         let mut io = ProtocolIo::detached(&info, &mut q);
@@ -1104,6 +1148,8 @@ mod tests {
         // the last bytes: the file is complete and stored in a thread
         assert_eq!(p.receive(b"lo", &mut io), Flow::Continue);
         assert!(p.work.is_some());
+        // both stations are told which file it was
+        assert!(io.shown().contains("ok (ohne CRC-Prüfung): x.bin"), "{:?}", io.shown());
         assert_eq!(p.receive(b"text\r", &mut io), Flow::Continue);
         let mut done = false;
         for _ in 0..WAITS {
