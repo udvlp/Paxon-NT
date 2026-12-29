@@ -639,8 +639,9 @@ fn computers_are_allowed_and_blocked_on_another_computer() {
     let (mut r, d) = on_pi(&fonts, dir.path(), config::General::default());
     let list = |r: &mut Rig| {
         let named = |n: &str| paxcore::RemoteClient { name: n.into(), ..Default::default() };
+        // (the answer to what was asked last)
         r.core(CoreEvent::Clients {
-            request: paxcore::RequestId(0),
+            request: paxcore::RequestId(r.app.last_request),
             clients: vec![named("phone"), named("Laptop")],
             key: None,
             error: String::new(),
@@ -699,4 +700,34 @@ fn computers_are_allowed_and_blocked_on_another_computer() {
     list(&mut r);
     assert!(!ui::enabled(r.root(d), remote::ALLOW) && ui::enabled(r.root(d), remote::CLIENTS));
     assert!(caption(r.root(d), remote::NOTE).contains("an Pi selbst"));
+}
+
+/// The core is connected anew without the answer to Allow: the button can be clicked again, and
+/// the computers are asked for again.
+#[test]
+fn a_computer_can_be_allowed_after_the_core_was_lost() {
+    use crate::forms::allow_client::id as allow;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    r.menu(main_win::REMOTE_ACCESS_ITEM);
+    let d = r.form(remote::FORM);
+    r.click(d, remote::ALLOW);
+    let w = r.form(allow::FORM);
+    ui::set_text(r.root(w), allow::NAME, "phone");
+    r.event(w, AppEvent::Control(Event::Change(allow::NAME.into())));
+    r.click(w, allow::ALLOW);
+    assert!(!ui::enabled(r.root(w), allow::ALLOW));
+    // the answer to the question for the list is none to this
+    told(&mut r, None);
+    r.click(w, allow::NAME);
+    assert!(!ui::enabled(r.root(w), allow::ALLOW), "still asked");
+    r.core.link.lock().unwrap().as_mut().unwrap().generation = 1;
+    r.event(main, AppEvent::Wake);
+    assert!(ui::enabled(r.root(w), allow::ALLOW));
+    let note = caption(r.root(w), allow::NOTE);
+    assert!(note.contains(i18n::main::CORE_REQUEST_LOST.text()), "{note}");
+    let sent = r.core.take_sent();
+    assert!(sent.iter().any(|c| matches!(c, Command::ListClients { .. })), "{sent:?}");
 }

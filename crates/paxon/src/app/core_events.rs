@@ -146,6 +146,10 @@ impl App {
         self.ping_lost(cx);
         self.port_check_lost(cx);
         self.program_servers_lost();
+        self.clients_lost(cx, &text);
+        if let Some(request) = self.ui.other_ports {
+            self.other_ports_told(cx, request, &[], &text);
+        }
     }
 
     /// A change for the core that did not go (no connection): the window says so; once the

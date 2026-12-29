@@ -405,3 +405,24 @@ fn f1_opens_the_handbook() {
     r.event(d, AppEvent::KeyDown(Key::F(1), shift));
     assert_eq!(r.calls.borrow().urls.len(), 3);
 }
+
+/// The core is connected anew without the answer of the other Paxon: the dialog says so.
+#[test]
+fn the_question_for_the_ports_of_another_paxon_is_lost() {
+    use crate::forms::paxon_device::id as port;
+    let fonts = crate::resources::fonts();
+    let mut config = config::Config::default();
+    config.devices = vec![config::Device::new(config::DeviceKind::Paxon(Default::default()))];
+    let mut r = Rig::with(&fonts, config, None);
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let s = device_page(&mut r);
+    let lv = r.root(s).find_list_mut(dev::DEVICE_LIST).unwrap();
+    widgets::lists::select_row(lv, Some(0));
+    r.click(s, dev::PROPERTIES);
+    let d = r.form(port::FORM);
+    r.click(d, port::ASK);
+    r.core.link.lock().unwrap().as_mut().unwrap().generation = 1;
+    r.event(main, AppEvent::Wake);
+    assert_eq!(caption(r.root(d), port::ANSWER), i18n::main::CORE_REQUEST_LOST.text());
+}
