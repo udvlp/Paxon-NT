@@ -225,7 +225,8 @@ impl Sixpack {
     }
 
     /// Calibrations still to start, and whether one runs.
-    pub fn calibrating(&self) -> (u32, bool) {
+    #[cfg(test)]
+    fn calibrating(&self) -> (u32, bool) {
         (self.calibrations, self.calibrating_left > 0)
     }
 

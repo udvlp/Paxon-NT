@@ -233,11 +233,6 @@ impl TncParams {
         }
     }
 
-    /// The device list's parameter column.
-    pub fn parameter_text(&self) -> String {
-        if self.port.is_empty() { "-".to_string() } else { self.ready_text() }
-    }
-
     /// The device has to be opened again for `new` (otherwise only its name and the layer 2
     /// parameters change).
     pub fn needs_restart(&self, new: &TncParams) -> bool {
