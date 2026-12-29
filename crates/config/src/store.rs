@@ -576,7 +576,8 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
 }
 
 /// Creates `tmp`, which is to become `path`, with the rights of the file it replaces (one the
-/// user made private stays so). A new one may hold passwords: where others may look into the
+/// user made private stays so), but for those of all others: versions before gave them to files
+/// with passwords. One of root's keeps them, as a core under another account may read it. A new one may hold passwords: where others may look into the
 /// folder only its user may read it; a folder closed to them (that of the service, whose group
 /// reads along) is enough.
 fn create_beside(tmp: &Path, path: &Path) -> io::Result<fs::File> {
@@ -584,10 +585,11 @@ fn create_beside(tmp: &Path, path: &Path) -> io::Result<fs::File> {
     options.write(true);
     #[cfg(unix)]
     {
-        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
         if let Ok(old) = fs::metadata(path) {
             let f = create_tmp(tmp, options.mode(0o600))?;
-            f.set_permissions(old.permissions())?;
+            let mode = if old.uid() == 0 { old.mode() } else { old.mode() & !0o007 };
+            f.set_permissions(fs::Permissions::from_mode(mode & 0o7777))?;
             return Ok(f);
         }
         let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
@@ -656,18 +658,14 @@ fn handed_over(mine: (u32, u32), model: (u32, u32)) -> Option<(u32, u32)> {
 /// Writes `text` to `path` atomically: into a temporary file next to it, then renamed over the
 /// old one, so a crash leaves either the old or the new file. A file that has the text
 /// already is left alone. True when written. A symbolic link stays one: the file it points to
-/// is replaced (and keeps its rights on Unix).
+/// is replaced. Root follows only links that lead nowhere their owner could not write
+/// ([`check_link`]).
 pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(false);
     }
-    let target;
-    let path = if fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink()) {
-        target = fs::canonicalize(path)?;
-        target.as_path()
-    } else {
-        path
-    };
+    let (link, target) = (path, link_target(path)?);
+    let path = target.as_deref().unwrap_or(path);
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         fs::create_dir_all(dir)?;
     }
@@ -676,6 +674,9 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     let tmp = PathBuf::from(tmp);
     let result = (|| {
         let mut f = create_beside(&tmp, path)?;
+        if target.is_some() {
+            check_link(&f, link, path)?;
+        }
         keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -690,10 +691,72 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     result.map(|()| true).map_err(Error::from)
 }
 
+/// Where the symbolic link `path` leads; None: it is none.
+fn link_target(path: &Path) -> io::Result<Option<PathBuf>> {
+    let is_link = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+    is_link.then(|| fs::canonicalize(path)).transpose()
+}
+
+/// An error if `mine`, a file just created, is root's and the link `link` to `path` is not to
+/// be followed ([`may_follow`]).
+fn check_link(mine: &fs::File, link: &Path, path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let (of_link, of_file) = (fs::symlink_metadata(link)?.uid(), fs::metadata(path)?.uid());
+        if !may_follow(mine.metadata()?.uid(), of_link, of_file) {
+            let text = format!("{}: a link to a file of another user", link.display());
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, text));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = (mine, link, path);
+    Ok(())
+}
+
+/// Whether the user `me` writes through a link of the user `link` to a file of the user `file`:
+/// root (`sudo paxon-core --edit`) not where the account of a service has pointed its settings
+/// at a file it may not write itself.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn may_follow(me: u32, link: u32, file: u32) -> bool {
+    me != 0 || link == 0 || link == file
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::FILE_NAME;
+
+    #[test]
+    fn whose_links_are_followed() {
+        let (root, service, user) = (0, 990, 1000);
+        assert!(may_follow(user, user, user) && may_follow(user, user, root));
+        assert!(may_follow(root, root, service) && may_follow(root, service, service));
+        assert!(!may_follow(root, service, root) && !may_follow(root, service, user));
+    }
+
+    /// A settings file of before, which everyone could read, is closed to others with the next
+    /// change; what the group may stays, and a link stays one.
+    #[cfg(unix)]
+    #[test]
+    fn others_may_not_read_the_settings() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = tempfile::tempdir().unwrap();
+        let (path, link) = (dir.path().join(FILE_NAME), dir.path().join("link.toml"));
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        for (i, (before, after)) in
+            [(0o644, 0o640), (0o664, 0o660), (0o600, 0o600)].iter().enumerate()
+        {
+            fs::write(&path, "a").unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(*before)).unwrap();
+            if fs::metadata(&path).unwrap().uid() == 0 {
+                return; // (root's files keep them)
+            }
+            assert!(write_if_changed(&link, &format!("b{i}")).unwrap());
+            assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, *after);
+            assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        }
+    }
 
     /// A link in place of the file written first is not followed: what root writes for a
     /// service must not go where the service's account says.
