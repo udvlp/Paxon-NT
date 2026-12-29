@@ -2,6 +2,7 @@
 //! by the user only): one per client with its name, made by `paxon-core --add-client NAME`,
 //! taken back one by one (a lost laptop).
 
+use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -24,7 +25,7 @@ pub struct Client {
     pub last: String,
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Clients {
     #[serde(default, rename = "client")]
     pub clients: Vec<Client>,
@@ -77,46 +78,65 @@ pub fn now() -> String {
 /// Notes in the file `path` that the client `name` has connected now; nothing for a name the
 /// file does not have (the local key, a key taken back meanwhile).
 pub fn seen(path: &Path, name: &str) -> io::Result<()> {
-    let mut clients = Clients::load(path)?;
-    let Some(c) = clients.clients.iter_mut().find(|c| same_name(&c.name, name)) else {
-        return Ok(());
-    };
-    c.last = now();
-    clients.save(path)
+    change(path, |clients| {
+        if let Some(c) = clients.clients.iter_mut().find(|c| same_name(&c.name, name)) {
+            c.last = now();
+        }
+        Ok(())
+    })
+}
+
+/// Changes the clients of the file `path` with `f` and writes them if they are others then; an
+/// error of the file names it. The core and `paxon-core --remove-client` do so one after the
+/// other: each would write back what the other has changed, and a key taken back would count
+/// again.
+pub fn change<T>(path: &Path, f: impl FnOnce(&mut Clients) -> io::Result<T>) -> io::Result<T> {
+    let named = |e: io::Error| io::Error::new(e.kind(), format!("{}: {e}", path.display()));
+    // (where the system gives none, it goes without)
+    let _lock = lock(path).ok();
+    let before = Clients::load(path).map_err(named)?;
+    let mut clients = before.clone();
+    let done = f(&mut clients)?;
+    if clients != before {
+        clients.save(path).map_err(named)?;
+    }
+    Ok(done)
+}
+
+/// The lock on the clients of the file `path` while they are changed: a file of its own beside
+/// it, as every change puts a new file in its place.
+fn lock(path: &Path) -> io::Result<File> {
+    let file = paxon_base::private::open_private(&path.with_extension("lock"), false)?;
+    config::store::keep_owner(&file, path)?;
+    file.lock()?;
+    Ok(file)
 }
 
 /// What a client asked of the keys ([`Command::ListClients`], [`Command::AddClient`],
 /// [`Command::RemoveClient`]) done on the file `path`: the [`Event::Clients`] answering it.
 /// Every client may: one with a key controls the station anyway.
 pub fn manage(path: &Path, command: &Command) -> Option<Event> {
-    let (request, change) = match command {
+    let (request, wanted) = match command {
         Command::ListClients { request } => (*request, None),
         Command::AddClient { request, name } => (*request, Some((true, name.trim()))),
         Command::RemoveClient { request, name } => (*request, Some((false, name.as_str()))),
         _ => return None,
     };
-    let mut key = None;
-    let mut error = String::new();
-    let mut clients = Clients::load(path).unwrap_or_else(|e| {
-        error = format!("{}: {e}", path.display());
+    let done = match wanted {
+        Some((true, name)) => change(path, |c| c.add(name, today())).map(|k| Some(k.to_text())),
+        Some((false, name)) => change(path, |c| c.take_back(name)).map(|()| None),
+        None => Ok(None),
+    };
+    let (key, mut error) = match done {
+        Ok(key) => (key, String::new()),
+        Err(e) => (None, e.to_string()),
+    };
+    let clients = Clients::load(path).unwrap_or_else(|e| {
+        if error.is_empty() {
+            error = format!("{}: {e}", path.display());
+        }
         Clients::default()
     });
-    match change {
-        _ if !error.is_empty() => {}
-        Some((true, name)) => match clients.add(name, today()) {
-            Ok(k) => key = Some(k.to_text()),
-            Err(e) => error = e.to_string(),
-        },
-        Some((false, name)) if !clients.remove(name) => error = format!("no client \"{name}\""),
-        Some((false, _)) | None => {}
-    }
-    if change.is_some()
-        && error.is_empty()
-        && let Err(e) = clients.save(path)
-    {
-        error = format!("{}: {e}", path.display());
-        key = None;
-    }
     let clients = clients
         .clients
         .iter()
@@ -173,6 +193,12 @@ impl Clients {
         self.clients.retain(|c| !same_name(&c.name, name));
         self.clients.len() != n
     }
+
+    /// [`Clients::remove`], an error if there was none.
+    pub fn take_back(&mut self, name: &str) -> io::Result<()> {
+        let there = self.remove(name);
+        there.then_some(()).ok_or_else(|| io::Error::other(format!("no client \"{name}\"")))
+    }
 }
 
 #[cfg(test)]
@@ -222,5 +248,31 @@ mod tests {
         let c = Clients::load(&path).unwrap();
         assert!(c.clients[0].last.ends_with('Z') && c.clients[0].last.len() == 20, "{:?}", c);
         assert_eq!(c.key("laptop"), Some(laptop));
+    }
+
+    /// The core notes who connects while keys are made and taken back (`paxon-core
+    /// --remove-client`): neither writes back what the other has changed.
+    #[test]
+    fn changes_at_once_are_all_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = clients_path(&dir.path().join("paxon.toml"));
+        let request = paxcore::RequestId(1);
+        let ask = |command: Command| match manage(&path, &command) {
+            Some(Event::Clients { error, .. }) => assert_eq!(error, "", "{command:?}"),
+            e => panic!("{e:?}"),
+        };
+        ask(Command::AddClient { request, name: "phone".into() });
+        std::thread::scope(|s| {
+            s.spawn(|| (0..200).for_each(|_| seen(&path, "phone").unwrap()));
+            for n in 0..100 {
+                let name = format!("laptop {n}");
+                ask(Command::AddClient { request, name: name.clone() });
+                ask(Command::RemoveClient { request, name: name.clone() });
+                assert_eq!(Clients::load(&path).unwrap().key(&name), None);
+            }
+        });
+        let c = Clients::load(&path).unwrap();
+        assert_eq!(c.clients.len(), 1, "{c:?}");
+        assert!(!c.clients[0].last.is_empty());
     }
 }

@@ -541,7 +541,7 @@ impl Hub {
             && client.key != LOCAL
             && let Err(e) = paxon_link::clients::seen(p, &client.key)
         {
-            log::error(format_args!("{}: {e}", p.display()));
+            log::error(e);
         }
         if client.borrower {
             return self.tool_joined(id, client);
