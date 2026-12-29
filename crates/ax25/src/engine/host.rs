@@ -487,7 +487,9 @@ impl Engine {
             && self.core.node.contains(&f.via[turn].call)
         {
             let connect = f.v2 && matches!(f.kind(), FrameKind::SABM | FrameKind::SABME);
-            if link.is_none() && !connect {
+            // (a UI or TEST frame belongs to no link)
+            let beside = matches!(f.kind(), FrameKind::UI | FrameKind::TEST);
+            if beside || link.is_none() && !connect {
                 let mut raw = raw.to_vec();
                 raw[20 + 7 * turn] |= 0x80;
                 self.core.new_event(EventKind::NodeDigipeat(raw), None);

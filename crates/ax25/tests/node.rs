@@ -304,6 +304,32 @@ fn frames_to_repeat_go_to_the_node() {
     assert!(e.take_events().is_empty());
 }
 
+/// UI and TEST between two stations are none of the link they have through the node.
+#[test]
+fn frames_beside_a_link_through_the_node_are_repeated() {
+    let mut e = node_port();
+    e.input(&frame(CALLER, FAR, NODE, Unnumbered::Sabm, true).encode());
+    let (h, ..) = incoming(&mut e).unwrap();
+    e.accept(h);
+    sent(&mut e);
+    e.take_events();
+    for kind in [Unnumbered::Ui, Unnumbered::Test] {
+        let mut f = frame(CALLER, FAR, NODE, kind, true);
+        f.info = b"are you there".to_vec();
+        if kind == Unnumbered::Ui {
+            f.pid = PID_TEXT;
+        }
+        e.input(&f.encode());
+        assert!(sent(&mut e).is_empty(), "{kind:?}: the far station answers");
+        let ev = e.take_events();
+        let [Event { kind: EventKind::NodeDigipeat(raw), .. }] = &ev[..] else {
+            panic!("{kind:?}: {ev:?}");
+        };
+        f.via[0].repeated = true;
+        assert_eq!(Frame::decode(raw), Some(f));
+    }
+}
+
 #[test]
 fn nothing_is_answered_for_the_stations_of_a_node_link() {
     // the node has a link under the call of the caller: a poll of a third station to the caller
