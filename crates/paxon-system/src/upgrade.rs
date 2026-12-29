@@ -601,7 +601,12 @@ impl PackageManager {
                     // without apt where it has nothing to add: on a Raspberry Pi 2 it takes
                     // 13 s to read its lists and run its hooks
                     if let Some(dpkg) = dpkg.filter(|_| needs_as_before(files)) {
-                        match run(&dpkg, &["-i"], files) {
+                        // the core alone has only man-db index its pages anew, which takes long
+                        // there too: that waits for the next run of apt or dpkg; the menu
+                        // entry and the icons of the window do not
+                        let args: &[&str] =
+                            if files.len() == 1 { &["--no-triggers", "-i"] } else { &["-i"] };
+                        match run(&dpkg, args, files) {
                             Ok(()) => return Ok(()),
                             Err(e) => note(&format!("{e}; apt-get tries")),
                         }

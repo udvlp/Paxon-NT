@@ -619,7 +619,8 @@ jobs:
           sudo touch -d 2026-01-01 "$unit"
           sudo /usr/bin/paxon-core --install-service --system
           before=$(systemctl show --property=MainPID --value paxon-core.service)
-          sudo dpkg -i out/paxon-core_*.deb
+          sudo dpkg --no-triggers -i out/paxon-core_*.deb
+          dpkg-query -W -f='${Status}' paxon-core | grep -qx "install ok installed"
           systemctl is-active paxon-core.service
           test "$(systemctl show --property=MainPID --value paxon-core.service)" != "$before"
           test "$(date -r "$unit" +%F)" = 2026-01-01
