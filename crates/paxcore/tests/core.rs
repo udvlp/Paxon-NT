@@ -14,6 +14,7 @@ use ax25::{Frame, FrameKind, MAX_INFO, Params};
 use common::{Station, settings};
 use paxcore::PortId;
 use paxcore::RadioId;
+use paxcore::journal::{Journal, JournalFolder};
 use paxcore::testing::{CH1, CON1, TestNet, ch};
 use paxcore::{
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
@@ -581,6 +582,27 @@ fn a_kept_link_keeps_its_character_set() {
         a2.cmd(Command::SendText { channel: ch(1), text: "Привет\n".into() });
         b.wait_text(1, OutputKind::Received, "Привет\n");
     }
+}
+
+/// The last line of the console may still be open at the start (the prompt of a node): a
+/// status line begins below it.
+#[test]
+fn a_status_line_starts_below_an_open_line_of_the_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = JournalFolder { dir: dir.path().join("Text Buffers"), legacy: None };
+    let mut j = Journal::open(1, 100, &folder, true);
+    j.write(OutputKind::Received, "=>", 1);
+    j.save();
+    drop(j);
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let _b = station(&net, settings("DB0TST", &[0]), pb);
+    a.core.open_journals(folder);
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    a.connected(1);
+    let status = a.text(1, OutputKind::Status);
+    assert!(status.starts_with("\nDG1FAZ:"), "{status:?}");
 }
 
 #[test]

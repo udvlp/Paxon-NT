@@ -490,6 +490,10 @@ impl Core {
         self.journals = (self.channels.iter())
             .map(|ch| Journal::open(ch.no.index(), rows, &folder, first))
             .collect();
+        // the last line may be open still (the prompt of a node)
+        for (ch, j) in self.channels.iter_mut().zip(&self.journals) {
+            ch.at_line_start = j.at_line_start();
+        }
         journal::remove_above(&folder.dir, self.channels.len() - 1);
         self.journal_folder = Some(folder);
         self.journal_errors();

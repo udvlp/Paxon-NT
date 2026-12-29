@@ -25,6 +25,7 @@ use crate::core::{Backlog, Core, Input};
 use crate::device::TestDevices;
 use crate::ext::Extensions;
 use crate::ids::PortId;
+use crate::journal::JournalFolder;
 use crate::worker::Worker;
 
 /// The clock never stands still between two steps: a timer that stays due cannot hold a test
@@ -235,6 +236,12 @@ impl TestCore {
             let _ = s.tx.send(Input::Wake);
             r
         })
+    }
+
+    /// The journals kept in files in `folder`, as [`CoreHandle::spawn`](crate::CoreHandle::spawn)
+    /// does at the start.
+    pub fn open_journals(&self, folder: JournalFolder) {
+        self.slot(|s| s.core.open_journals(folder));
     }
 
     /// Queues a command: the core takes it when the net settles next. False if the core has
