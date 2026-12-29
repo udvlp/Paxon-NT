@@ -731,3 +731,20 @@ fn a_computer_can_be_allowed_after_the_core_was_lost() {
     let sent = r.core.take_sent();
     assert!(sent.iter().any(|c| matches!(c, Command::ListClients { .. })), "{sent:?}");
 }
+
+/// The computer's service has data of an earlier setup: the window asks what becomes of them,
+/// and with Cancel nothing is done.
+#[test]
+fn a_service_with_data_is_asked_about() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.service_has_data();
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert_eq!(text, i18n::form::main::CORE_SERVICE_THERE.text().replace('\r', "\n"));
+    r.close(msg, DialogResult::Cancel);
+    r.event(main, AppEvent::Wake);
+    assert!(r.h.find(msg_box::FORM).is_none());
+}

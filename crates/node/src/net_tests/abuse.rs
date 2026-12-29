@@ -312,6 +312,43 @@ fn two_sysops_read_the_frames() {
     assert_eq!(readers(&mut n, 2, "DB0NOD", "DL2BBB-3"), [sysops[0], link]);
 }
 
+/// Another node on the channel shows its sysop what it hears: neither his link nor its
+/// acknowledgements are shown here, until it carries something else.
+#[test]
+fn a_sysop_reads_at_another_node() {
+    let mut n = one(|c| c.sysop_password = PASSWORD.into());
+    let (v, p) = asks(&mut n, 1000, 1, "DL1AAA");
+    says(&mut n, 1000, v, &format!("{}\r", answer(&p.unwrap())));
+    says(&mut n, 1000, v, "mon\r");
+    let mut shown = |src: &str, dest: &str, control: Control, info: &[u8]| {
+        let mut frame = ui(src, dest, PID_TEXT, info);
+        frame.control = control;
+        n.input(at(2000), Input::Heard { port: Port(2), frame });
+        n.take_actions().iter().any(|a| matches!(a, Action::Trace { .. }))
+    };
+    let i = Control::I { ns: 0, nr: 0 };
+    let rr = Control::S { kind: ax25::Supervisory::Rr, nr: 1 };
+    assert!(shown("DB0ABC", "DL2BBB", i, b"=> "));
+    assert!(shown("DL2BBB", "DB0ABC", rr, b""));
+    let lines: [&[u8]; 3] = [
+        b"[2: DB0NOD > DL1AAA I21^]\r  Hallo\r",
+        b" of a frame\r  [1: DB0NOD > DL1AAA I21^]\r",
+        b"2:fm DB0NOD to DL1AAA ctl I21^ pid F0\r",
+    ];
+    for l in lines {
+        assert!(!shown("DB0ABC", "DL2BBB", i, l));
+        assert!(!shown("DL2BBB", "DB0ABC", rr, b""));
+        // (the middle of a long frame)
+        assert!(!shown("DB0ABC", "DL2BBB", i, b"text only"));
+        assert!(shown("DB0ABC", "DL3CCC", i, b"text only"));
+        assert!(shown("DL2BBB", "DB0ABC", Control::U(ax25::Unnumbered::Disc), b""));
+        assert!(shown("DB0ABC", "DL2BBB", i, b"=> "));
+    }
+    assert!(!shown("DB0ABC", "DL2BBB", i, lines[0]));
+    let hidden = (0..20).filter(|_| !shown("DB0ABC", "DL2BBB", i, b"a mail\r")).count();
+    assert_eq!(hidden, 8);
+}
+
 #[test]
 fn many_commands_in_one_frame() {
     let mut n = one(|c| c.info = vec![b'i'; 3000]);

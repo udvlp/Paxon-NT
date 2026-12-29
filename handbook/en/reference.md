@@ -152,6 +152,7 @@ graphical desktop:
 | `--service-status` | shows the state of the service |
 | `--system`, `--user` | selects the system-wide service or that of the user |
 | `--take-data FILE` | hands the data of these settings to the system-wide service |
+| `--replace-data` | replaces data the service has already; it stays in the subfolder `before <date>` |
 | `--setup-paxnet` | sets up PaxNet in a dialogue |
 | `--edit` | opens the settings in an editor and checks them before applying |
 | `--check` | checks the settings without changing them |

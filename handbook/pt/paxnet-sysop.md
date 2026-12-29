@@ -66,9 +66,9 @@ Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações term
 | `MONITOR` | mostra as tramas de todas as portas até uma linha vazia |
 | `MONITOR 1 DL*` | só a porta 1 e só os indicativos que correspondem ao padrão; também são possíveis várias portas |
 
-`TRACE` faz o mesmo. O node não mostra as tramas da própria ligação nem as das ligações de outros sysops que também usam `MONITOR`, pois
-cada linha provocaria novas tramas. Por NET/ROM não se veem os links entre nodes NET/ROM. Se o link não acompanhar, são omitidas linhas:
-`*** 12 frames lost`.
+`TRACE` faz o mesmo. O node não mostra as tramas da própria ligação nem as das ligações de outros sysops que também usam `MONITOR`, mesmo
+noutro node da frequência, pois cada linha provocaria novas tramas. Por NET/ROM não se veem os links entre nodes NET/ROM. Se o link não
+acompanhar, são omitidas linhas: `*** 12 frames lost`.
 :::
 
 ::: since 4.0.4065

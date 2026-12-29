@@ -15,7 +15,7 @@ use proto::stream::{self, Receiver, Sender};
 use proto::ws::{WsReader, WsWriter};
 use proto::{Hello, Key, Role, ToClient, ToCore};
 
-use super::{Ended, Server, ServerHandle, Times};
+use super::{Ended, Pulse, Server, ServerHandle, Times};
 
 /// What the core was told.
 #[derive(Default)]
@@ -24,7 +24,7 @@ struct Told {
     lent: Vec<Vec<PortId>>,
 }
 
-struct Core(Arc<Mutex<Told>>);
+struct Core(Arc<Mutex<Told>>, Arc<Mutex<Option<Instant>>>);
 
 impl CoreLink for Core {
     fn send(&self, c: Command) -> bool {
@@ -43,6 +43,10 @@ impl CoreLink for Core {
     fn shutdown(self: Box<Self>, _: bool) -> Vec<Event> {
         vec![Event::Stopped { restart: false }]
     }
+
+    fn last_round(&self) -> Option<Instant> {
+        *self.1.lock().unwrap()
+    }
 }
 
 struct Rig {
@@ -50,6 +54,9 @@ struct Rig {
     addr: SocketAddr,
     handle: ServerHandle,
     told: Arc<Mutex<Told>>,
+    /// When the core last went round, as it tells.
+    round: Arc<Mutex<Option<Instant>>>,
+    pulse: Pulse,
     local: Key,
     /// Takes the keys back once they have been looked up.
     take_back: Arc<AtomicBool>,
@@ -85,9 +92,11 @@ impl Rig {
             .with_clients(clients);
         let handle = server.handle();
         let told = Arc::new(Mutex::new(Told::default()));
-        let core = Box::new(Core(told.clone()));
+        let round = Arc::default();
+        let core = Box::new(Core(told.clone(), Arc::clone(&round)));
+        let pulse = server.pulse();
         let run = Some(thread::spawn(move || server.run(core)));
-        Rig { dir, addr, handle, told, local, take_back, run }
+        Rig { dir, addr, handle, told, round, pulse, local, take_back, run }
     }
 
     fn window(&self) -> Window {
@@ -294,4 +303,24 @@ fn a_key_taken_back_during_the_handshake_counts_no_longer() {
     assert!(w.ended());
     rig.window().settings();
     assert!(rig.told.lock().unwrap().commands.is_empty());
+}
+
+/// The watchdog hears of a core that hangs, though the server goes on, and of one that goes on
+/// again.
+#[test]
+fn a_core_that_hangs_is_told() {
+    let rig = Rig::new(&Config::default());
+    let hung = Duration::from_secs(3600);
+    let wait = |hangs: bool| {
+        let until = Instant::now() + Duration::from_secs(20);
+        while (rig.pulse.silent() >= hung) != hangs {
+            assert!(Instant::now() < until, "silent for {:?}", rig.pulse.silent());
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    let Some(long_ago) = Instant::now().checked_sub(hung) else { return };
+    *rig.round.lock().unwrap() = Some(long_ago);
+    wait(true);
+    *rig.round.lock().unwrap() = Some(Instant::now());
+    wait(false);
 }

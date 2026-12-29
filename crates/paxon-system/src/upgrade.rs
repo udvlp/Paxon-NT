@@ -144,7 +144,7 @@ pub fn way() -> Result<Way, String> {
     let packaged = std::env::current_exe().is_ok_and(|e| is_program(&e, LINUX_PROGRAM));
     if cfg!(target_os = "linux") && packaged && Path::new(LINUX_HELPER_UNIT).is_file() {
         let request = PathBuf::from(LINUX_REQUEST);
-        if service && writable(request.parent().unwrap_or(Path::new("/"))) {
+        if service && update::writable(request.parent().unwrap_or(Path::new("/"))) {
             return Ok(Way::Helper(request));
         }
         return Err(Reason::PackagesOnlyAsService.text().into());
@@ -180,14 +180,6 @@ pub fn by_package_manager() -> bool {
     return false;
     #[cfg(not(windows))]
     PackageManager::find().is_some_and(|m| m.has("paxon"))
-}
-
-/// Whether the core may create files in `dir`.
-fn writable(dir: &Path) -> bool {
-    let probe = dir.join(".paxon-update-probe");
-    let ok = std::fs::File::create_new(&probe).is_ok();
-    let _ = std::fs::remove_file(&probe);
-    ok
 }
 
 /// Answers the request of `by` to install `version`; `stop` ends the core (keeping its links)
@@ -611,7 +603,7 @@ impl PackageManager {
                             Err(e) => note(&format!("{e}; apt-get tries")),
                         }
                     }
-                    (apt, &["install", "-y", "--no-install-recommends"])
+                    (apt, APT)
                 }
                 (None, dpkg) => (dpkg.ok_or("no dpkg")?, &["-i"]),
             },
@@ -625,6 +617,10 @@ impl PackageManager {
         run(&tool, args, files)
     }
 }
+
+/// It waits while another program (unattended-upgrades) holds the lock of dpkg.
+#[cfg(not(windows))]
+const APT: &[&str] = &["-o", "DPkg::Lock::Timeout=300", "install", "-y", "--no-install-recommends"];
 
 /// Has the package manager `tool` install `files`.
 #[cfg(not(windows))]

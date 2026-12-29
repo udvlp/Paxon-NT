@@ -151,6 +151,7 @@ ordenadores sin entorno gráfico:
 | `--service-status` | muestra el estado del servicio |
 | `--system`, `--user` | elige el servicio de todo el sistema o el del usuario |
 | `--take-data FILE` | entrega al servicio del sistema los datos de esta configuración |
+| `--replace-data` | sustituye los datos que el servicio ya tenga; se quedan en la subcarpeta `before <fecha>` |
 | `--setup-paxnet` | configura PaxNet mediante preguntas |
 | `--edit` | abre la configuración en un editor y la comprueba antes de aplicarla |
 | `--check` | comprueba la configuración sin cambiarla |

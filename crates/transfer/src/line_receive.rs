@@ -112,14 +112,21 @@ impl<S: Storage> LineReceive<S> {
         let name = receive_file_name(&to_ansi(&name), &format!("7plus{ext}"), &ctx.reception_dir);
         let mut me = Self::new(LineKind::SevenPlus, storage);
         me.max_lines = seven_plus_max_lines(h.lines);
-        if let Ok(mut f) = me.storage.create_text(&name) {
-            me.path = Some(f.path().to_path_buf());
-            if f.append(header).and_then(|_| f.append(LINE_END.as_bytes())).is_ok() {
-                me.file = Some(f);
-                me.written = (header.len() + LINE_END.len()) as u64;
-            } else {
-                me.storage.discard(f);
+        match me.storage.create_text(&name) {
+            Ok(mut f) => {
+                me.path = Some(f.path().to_path_buf());
+                match f.append(header).and_then(|_| f.append(LINE_END.as_bytes())) {
+                    Ok(()) => {
+                        me.file = Some(f);
+                        me.written = (header.len() + LINE_END.len()) as u64;
+                    }
+                    Err(e) => {
+                        out.prompt(Notice::WriteError(e.to_string()));
+                        me.storage.discard(f);
+                    }
+                }
             }
+            Err(e) => out.prompt(Notice::WriteError(e.to_string())),
         }
         let mut s = Session::new(ctx, me);
         s.step(&mut out, |me, c, o| {
@@ -150,9 +157,12 @@ impl<S: Storage> LineReceive<S> {
                 let name = receive_file_name(&h[p + 1..], "gotext.txt", &ctx.reception_dir);
                 let ext = name.rsplit_once('.').map(|(_, e)| e.to_uppercase()).unwrap_or_default();
                 me.echo = !(ext == "COR" || ext == "ERR");
-                if let Ok(f) = me.storage.create_text(&name) {
-                    me.path = Some(f.path().to_path_buf());
-                    me.file = Some(f);
+                match me.storage.create_text(&name) {
+                    Ok(f) => {
+                        me.path = Some(f.path().to_path_buf());
+                        me.file = Some(f);
+                    }
+                    Err(e) => out.prompt(Notice::WriteError(e.to_string())),
                 }
             }
         }

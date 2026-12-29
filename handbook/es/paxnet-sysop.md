@@ -67,8 +67,8 @@ Tras `P T`, el puerto se reinicia a los 20 segundos; sus conexiones terminan.
 | `MONITOR 1 DL*` | solo el puerto 1 y los indicativos que coinciden con el patrón; también se admiten varios puertos |
 
 `TRACE` hace lo mismo. El nodo no muestra las tramas de tu propia conexión ni las de las conexiones de otros sysops que también usan
-`MONITOR`, porque cada línea provocaría otras nuevas. Por NET/ROM no ves los enlaces entre nodos NET/ROM. Si el enlace no da abasto, se
-omiten líneas: `*** 12 frames lost`.
+`MONITOR`, incluso en otro nodo de la frecuencia, porque cada línea provocaría otras nuevas. Por NET/ROM no ves los enlaces entre nodos
+NET/ROM. Si el enlace no da abasto, se omiten líneas: `*** 12 frames lost`.
 :::
 
 ::: since 4.0.4065

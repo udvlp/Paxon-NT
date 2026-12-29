@@ -395,6 +395,8 @@ pub struct ProtocolIo<'a> {
     pub(crate) frack: u32,
     /// Files in the send queue of the connection, the one being sent included.
     pub(crate) queued_files: usize,
+    /// The frames the link takes before the first of them is acknowledged.
+    pub(crate) window: usize,
 }
 
 impl<'a> ProtocolIo<'a> {
@@ -405,6 +407,12 @@ impl<'a> ProtocolIo<'a> {
         Self::new(info, queue, 0, 0, 0)
     }
 
+    /// The same on a link that takes `window` pieces.
+    #[doc(hidden)]
+    pub fn with_window(self, window: usize) -> Self {
+        ProtocolIo { window, ..self }
+    }
+
     /// A view that has asked for nothing yet.
     pub(crate) fn new(
         info: &'a ConnectionInfo,
@@ -413,7 +421,16 @@ impl<'a> ProtocolIo<'a> {
         frack: u32,
         queued_files: usize,
     ) -> Self {
-        ProtocolIo { info, queue, behind, actions: Vec::new(), wake: None, frack, queued_files }
+        ProtocolIo {
+            info,
+            queue,
+            behind,
+            actions: Vec::new(),
+            wake: None,
+            frack,
+            queued_files,
+            window: crate::link::TX_LIMIT,
+        }
     }
 
     pub fn info(&self) -> &ConnectionInfo {
@@ -465,6 +482,12 @@ impl<'a> ProtocolIo<'a> {
     /// MaxQueuedForRemote).
     pub fn queued(&self) -> usize {
         self.queue.len() + self.behind
+    }
+
+    /// So many pieces the link takes ([`ProtocolIo::queued`]) before the first of them is
+    /// acknowledged: a transfer that hands over less leaves it waiting.
+    pub fn window(&self) -> usize {
+        self.window
     }
 
     /// Text in the console of the channel ("\n" line ends).

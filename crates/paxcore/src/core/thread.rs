@@ -3,8 +3,8 @@
 //! the system clocks to the core, and passes the events on to the UI.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvError, RecvTimeoutError, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -21,10 +21,16 @@ use crate::worker::Worker;
 /// EventLoopProxy).
 pub type Waker = Arc<dyn Fn() + Send + Sync>;
 
+/// The core thread goes round at least this often, also with nothing to do: who watches it
+/// ([`CoreLink::last_round`]) can tell one that rests from one that hangs.
+const ROUND: Duration = Duration::from_secs(30);
+
 /// The running core: send commands, take events.
 pub struct CoreHandle {
     tx: Sender<Input>,
     events: Events,
+    /// When the loop of the thread last went round.
+    round: Arc<Mutex<Instant>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -93,13 +99,15 @@ impl CoreHandle {
             core.open_journals(f);
         }
         let events = Events { rx: erx, tx: tx.clone(), backlog: core.backlog() };
+        let round = Arc::new(Mutex::new(Instant::now()));
+        let rounds = round.clone();
         let thread = std::thread::Builder::new()
             .name("paxcore".into())
             .spawn(move || {
                 let out = Outlet { events: etx, waker };
                 // A program error outside the guarded hooks (reported by the panic hook) ends
                 // the core: the UI still gets the last event instead of waiting for ever.
-                if catch_unwind(AssertUnwindSafe(|| run(core, &rx, &out))).is_err() {
+                if catch_unwind(AssertUnwindSafe(|| run(core, &rx, &out, &rounds))).is_err() {
                     let _ = out.events.send(Event::Stopped { restart: false });
                     if let Some(w) = &out.waker {
                         w();
@@ -107,7 +115,7 @@ impl CoreHandle {
                 }
             })
             .expect("start the core thread");
-        CoreHandle { tx, events, thread: Some(thread) }
+        CoreHandle { tx, events, round, thread: Some(thread) }
     }
 
     /// Queues a command; false if the core has ended.
@@ -155,6 +163,11 @@ pub trait CoreLink {
     /// Ends the core (see [`Command::Shutdown`]). Returns the events not yet taken, the last
     /// one is [`Event::Stopped`].
     fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event>;
+    /// When the core last did anything, if only looking whether there is something to do: one
+    /// for which that is minutes ago hangs. None: not known (it is in another process).
+    fn last_round(&self) -> Option<Instant> {
+        None
+    }
     /// Whether the core is a process of its own that starts its devices and keeps its links
     /// in the settings itself (`paxon-core`); false: in this process, started by the window.
     fn separate(&self) -> bool {
@@ -321,6 +334,10 @@ impl CoreLink for CoreHandle {
     fn shutdown(self: Box<Self>, keep_links: bool) -> Vec<Event> {
         CoreHandle::shutdown(*self, keep_links)
     }
+
+    fn last_round(&self) -> Option<Instant> {
+        Some(*self.round.lock().unwrap_or_else(|e| e.into_inner()))
+    }
 }
 
 impl Drop for CoreHandle {
@@ -353,11 +370,13 @@ impl Outlet {
 }
 
 /// The loop of the core thread, until the end of the program has been asked for.
-fn run(mut core: Core, rx: &Receiver<Input>, out: &Outlet) {
+fn run(mut core: Core, rx: &Receiver<Input>, out: &Outlet, round: &Mutex<Instant>) {
     out.flush(&mut core);
     let mut next = core.poll(Now::system());
     while !core.quit() {
-        let first = match rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
+        let begun = Instant::now();
+        *round.lock().unwrap_or_else(|e| e.into_inner()) = begun;
+        let first = match rx.recv_timeout(next.saturating_duration_since(begun).min(ROUND)) {
             Ok(i) => Some(i),
             Err(RecvTimeoutError::Timeout) => None,
             // cannot happen: the core holds a sender itself
@@ -381,6 +400,25 @@ mod tests {
     use super::*;
     use crate::core::INPUT_BATCH;
     use crate::ext::NoExtensions;
+
+    /// The core tells when it last went round: again with every input.
+    #[test]
+    fn the_core_tells_its_rounds() {
+        let core = CoreHandle::spawn(
+            Settings::default(),
+            Arc::new(NoExtensions),
+            Arc::new(crate::device::NoDevices),
+            None,
+            None,
+        );
+        let before = Instant::now();
+        assert!(core.send(Command::SetChannels { channels: 4 }));
+        let until = before + Duration::from_secs(10);
+        while core.last_round().is_none_or(|t| t < before) {
+            assert!(Instant::now() < until, "no round");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
 
     #[test]
     fn inputs_are_taken_in_bounded_batches() {

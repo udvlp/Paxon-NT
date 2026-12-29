@@ -428,6 +428,7 @@ impl Core {
                 continue;
             };
             self.conns[ci].max_info = self.ports[i].layer.get_ref().max_info(link);
+            self.conns[ci].window = self.ports[i].layer.get_ref().window(link);
             let c = &self.conns[ci];
             // a running protocol may send more now or has a timer due
             if c.protocol.is_some() {

@@ -51,6 +51,10 @@ les textes dans son dossier de données :
 Sous Linux et macOS, Paxon ajoute votre compte au groupe ; cela prend effet à l’ouverture de session suivante. Avec le service, le dossier
 de réception et le dossier des commandes à distance se trouvent eux aussi dans le dossier de données (`received` pour les fichiers reçus).
 
+Si le service a encore des données d’une installation précédente, Paxon demande si les données actuelles doivent les remplacer. Les données
+remplacées restent dans le sous-dossier `before <date>` du dossier de données, y compris les clés d’autres ordinateurs ; le service ne les
+connaît alors plus.
+
 Une fenêtre qui utilise le fichier de paramètres standard travaille ensuite avec le service en cours, au lieu de démarrer son propre core.
 Sous Windows, le service s’appelle `PaxonCore`, fonctionne sous `LocalService` et reçoit la règle de pare-feu « Paxon NT Core » pour les
 réseaux privés et les réseaux avec domaine.

@@ -231,11 +231,17 @@ mod imp {
         device: Arc<Recording>,
         id: u64,
         rx: Receiver<Vec<f32>>,
+        name: String,
     }
 
     impl Capture {
         pub fn sample_rate(&self) -> u32 {
             self.device.rate
+        }
+
+        /// The device's name, also of the default one.
+        pub fn name(&self) -> &str {
+            &self.name
         }
 
         /// The next block of samples; None when none came within `timeout`; Err when the
@@ -262,11 +268,17 @@ mod imp {
     pub struct Playback {
         device: Arc<Playing>,
         id: u64,
+        name: String,
     }
 
     impl Playback {
         pub fn sample_rate(&self) -> u32 {
             self.device.rate
+        }
+
+        /// The device's name, also of the default one.
+        pub fn name(&self) -> &str {
+            &self.name
         }
 
         /// Plays `samples` after those still waiting. Err when the stream has failed.
@@ -526,13 +538,13 @@ mod imp {
         let device = RECORDING.join(&name, |d| d.failure().is_some(), || start(input, record))?;
         device.has(Some(hear), input)?;
         let (id, rx) = lock(&device.shared.1).join(hear);
-        let capture = Capture { device, id, rx };
+        let capture = Capture { device, id, rx, name };
         let default = || host.default_output_device();
         let name = open_as(output, output.is_empty().then(default).flatten());
         let device = PLAYING.join(&name, |d| d.failure().is_some(), || start(output, play))?;
         device.has(on, output)?;
         let id = lock(&device.shared.1).join(on);
-        Ok((capture, Playback { device, id }))
+        Ok((capture, Playback { device, id, name }))
     }
 }
 
@@ -558,6 +570,10 @@ mod imp {
             0
         }
 
+        pub fn name(&self) -> &str {
+            ""
+        }
+
         pub fn read(&self, _timeout: Duration) -> Result<Option<Vec<f32>>, String> {
             Err(SoundError::NotBuilt.to_string())
         }
@@ -569,6 +585,10 @@ mod imp {
     impl Playback {
         pub fn sample_rate(&self) -> u32 {
             0
+        }
+
+        pub fn name(&self) -> &str {
+            ""
         }
 
         pub fn play(&self, _samples: &[f32]) -> Result<(), String> {

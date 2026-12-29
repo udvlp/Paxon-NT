@@ -397,6 +397,10 @@ impl LinkLayer for FrameLayer {
         self.engine.link_info(link.0).map_or(ax25::MAX_INFO, |i| i.max_info)
     }
 
+    fn window(&self, link: LinkHandle) -> usize {
+        self.engine.link_info(link.0).map_or(TX_LIMIT, |i| tx_limit(&i))
+    }
+
     fn send(
         &mut self,
         link: LinkHandle,

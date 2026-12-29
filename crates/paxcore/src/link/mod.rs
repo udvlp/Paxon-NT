@@ -235,6 +235,11 @@ pub(crate) trait LinkLayer {
         ax25::MAX_INFO
     }
 
+    /// The frames it takes before the first of them is acknowledged.
+    fn window(&self, _link: LinkHandle) -> usize {
+        TX_LIMIT
+    }
+
     /// Hands data of `queue` to the link as far as it takes it. `connected`: the connection is
     /// up (a device takes data only then). Returns the frames now not yet acknowledged when
     /// the layer counts them itself and has taken something.

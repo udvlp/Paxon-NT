@@ -99,6 +99,27 @@ fn a_whole_window_is_sent() {
     }
 }
 
+/// The core has slept until the disconnect: that time does not count for the T1 of the DISC,
+/// which goes out once.
+#[test]
+fn a_disconnect_begins_its_time_at_the_disconnect() {
+    let net = TestNet::new();
+    let (tx, tap) = mpsc::channel();
+    let (pa, pb, switch) = LoopbackPort::pair("A", "B");
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa.with_tap(tx));
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    a.advance(Duration::from_millis(10_900));
+    tap.try_iter().for_each(drop);
+    switch.set_down(true);
+    // (the second one ends the link at once)
+    a.cmd(Command::Disconnect { channel: ch(1) });
+    a.cmd(Command::Disconnect { channel: ch(1) });
+    a.advance(Duration::from_millis(50));
+    let sent = || tap.try_iter().filter(|f| f[14] & 0xEF == 0x43).count();
+    assert_eq!(sent(), 1, "one DISC");
+}
+
 /// The filter of the monitor: callsigns and the radio channel, both at once; a channel that no
 /// port has hides nothing.
 #[test]

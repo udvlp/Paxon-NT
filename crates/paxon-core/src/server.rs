@@ -22,7 +22,7 @@ use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use paxcore::{Command, CoreLink, Event, Subscription, Waker};
 use paxon_engine::state::Change;
@@ -250,10 +250,35 @@ pub struct Server {
     relay: Option<RelayInfoFn>,
     /// Whether a client is connected ([`Server::attended`]).
     attended: Arc<AtomicBool>,
+    pulse: Pulse,
     /// The notifications for clients that are not connected.
     push: Option<Push>,
     /// The listener for other computers (`general.listen`).
     network: Network,
+}
+
+/// When the server's loop and the core's last both went round: for the watchdog of the service.
+/// Both do every few seconds at least.
+#[derive(Clone)]
+pub struct Pulse(Arc<Mutex<Instant>>);
+
+impl Default for Pulse {
+    fn default() -> Pulse {
+        Pulse(Arc::new(Mutex::new(Instant::now())))
+    }
+}
+
+impl Pulse {
+    /// The server goes round, the core last did at `core` (None: not known).
+    fn beat(&self, core: Option<Instant>) {
+        let now = Instant::now();
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = core.map_or(now, |c| c.min(now));
+    }
+
+    /// For how long the server or its core has not gone round.
+    pub fn silent(&self) -> Duration {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).elapsed()
+    }
 }
 
 /// How the core's link to a relay stands now.
@@ -276,6 +301,7 @@ impl Server {
             report: None,
             clients: None,
             attended: Arc::default(),
+            pulse: Pulse::default(),
             relay: None,
             push: None,
             network: Network::default(),
@@ -337,6 +363,11 @@ impl Server {
     /// runs: the core greets otherwise without one.
     pub fn attended(&self) -> Arc<AtomicBool> {
         self.attended.clone()
+    }
+
+    /// Tells whether the server and its core go on, once it runs.
+    pub fn pulse(&self) -> Pulse {
+        self.pulse.clone()
     }
 
     /// The waker for the core: it wakes the loop of the server.

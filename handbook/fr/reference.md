@@ -153,6 +153,7 @@ ordinateurs sans interface graphique :
 | `--service-status` | affiche l’état du service |
 | `--system`, `--user` | choisit le service du système ou celui de l’utilisateur |
 | `--take-data FILE` | transmet au service du système les données de ces paramètres |
+| `--replace-data` | remplace les données que le service possède déjà ; elles restent dans le sous-dossier `before <date>` |
 | `--setup-paxnet` | configure PaxNet par questions et réponses |
 | `--edit` | ouvre les paramètres dans un éditeur et les vérifie avant de les reprendre |
 | `--check` | vérifie les paramètres sans les modifier |

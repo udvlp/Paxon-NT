@@ -31,6 +31,7 @@
 //! The service reports itself started only once it listens ([`ready`]).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use paxon_base::paths::*;
 
@@ -59,6 +60,9 @@ pub const STOP_SECS: u32 = 40;
 pub const RESTART_SECS: (u32, u32) = (5, 30);
 /// systemd's watchdog: the service reports at half of it.
 pub const WATCHDOG_SECS: u32 = 30;
+/// A core that has not gone round for so long hangs: its service no longer reports to the
+/// watchdog, which starts it anew. Long, as a small computer may take its time over a slow card.
+pub const HANGS: Duration = Duration::from_secs(120);
 /// In every file `--install-service` writes; `--uninstall-service` removes only such files.
 pub const MARK: &str = "written by paxon-core --install-service";
 
@@ -457,18 +461,20 @@ pub fn escape_xml(s: &str) -> String {
 }
 
 /// The core listens: the service has started (Windows: running; systemd: `READY=1` and the
-/// watchdog). Nothing outside a service.
-pub fn ready() {
+/// watchdog, for as long as `alive` says so). Nothing outside a service.
+pub fn ready(alive: impl Fn() -> bool + Send + 'static) {
     #[cfg(windows)]
     windows::ready();
     #[cfg(target_os = "linux")]
-    notify::ready();
+    notify::ready(alive);
+    #[cfg(not(target_os = "linux"))]
+    let _ = alive;
 }
 
 /// The core ends (systemd: `STOPPING=1`).
 pub fn stopping() {
     #[cfg(target_os = "linux")]
-    notify::send("STOPPING=1");
+    notify::stopping();
 }
 
 /// Runs the core `run`: with `service` on Windows as the service the service control
@@ -641,12 +647,20 @@ fn remove_written(path: &Path) -> Result<bool, String> {
     }
 }
 
-/// The settings whose data the system service takes over when it is set up (K-9).
-static TAKE_DATA: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+/// The settings whose data the system service takes over when it is set up (K-9), and whether
+/// they replace what it has.
+static TAKE_DATA: std::sync::Mutex<Option<(PathBuf, bool)>> = std::sync::Mutex::new(None);
 
-/// `--take-data FILE`: the system service set up next takes over the data of these settings.
-pub fn take_data_from(settings: PathBuf) {
-    *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
+/// `--take-data FILE`: the system service set up next takes over the data of these settings;
+/// `replace` (`--replace-data`): in place of those it has.
+pub fn take_data_from(settings: PathBuf, replace: bool) {
+    *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some((settings, replace));
+}
+
+/// Whether the service's data are to be replaced: it must not run meanwhile.
+#[cfg_attr(not(any(target_os = "linux", target_os = "macos")), allow(dead_code))]
+fn replaces_data() -> bool {
+    TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|t| t.1)
 }
 
 /// Err: the service of `scope` cannot run this program. The system's may not mount an AppImage
@@ -666,7 +680,9 @@ pub(crate) fn can_run(scope: Scope, appimage: bool) -> Result<(), String> {
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn can_take_data() -> Result<(), String> {
     match &*TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) {
-        Some(from) => crate::takeover::check(from, &system_config()).map(|_| ()),
+        Some((from, replace)) => {
+            crate::takeover::check(from, &system_config(), *replace).map(|_| ())
+        }
         None => Ok(()),
     }
 }
@@ -675,10 +691,10 @@ fn can_take_data() -> Result<(), String> {
 /// started), if asked; on Linux and macOS made the service account's (`account`).
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
 fn take_data(account: Option<&str>) -> Result<String, String> {
-    let Some(from) = TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+    let Some((from, replace)) = TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()).take() else {
         return Ok(String::new());
     };
-    let said = crate::takeover::take_data(&from, &system_config())?;
+    let said = crate::takeover::take_data(&from, &system_config(), replace)?;
     if let Some(a) = account {
         let data = system_data();
         command("chown", &["-R", &format!("{a}:{a}"), &data.to_string_lossy()])?;
