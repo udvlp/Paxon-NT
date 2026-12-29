@@ -211,26 +211,28 @@ impl Icon {
         d.uCallbackMessage = ICON;
         d.hIcon = self.small;
         d.szTip = field(&format!("Paxon: {}", note.title));
-        // SAFETY: `d` has its size, its texts end in NUL
-        unsafe {
-            if self.shown.is_none() {
-                Shell_NotifyIconW(NIM_ADD, &d);
-                d.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-                Shell_NotifyIconW(NIM_SETVERSION, &d);
+        let mut icon = d;
+        let add = || {
+            // SAFETY: `icon` has its size, its text ends in NUL
+            unsafe {
+                Shell_NotifyIconW(NIM_ADD, &icon);
+                icon.Anonymous.uVersion = NOTIFYICON_VERSION_4;
+                Shell_NotifyIconW(NIM_SETVERSION, &icon);
             }
-            d.uFlags |= NIF_INFO;
-            // the program plays sounds of its own
-            d.dwInfoFlags = NIIF_NOSOUND;
-            if !self.large.is_null() {
-                d.dwInfoFlags |= NIIF_USER | NIIF_LARGE_ICON;
-                d.hBalloonIcon = self.large;
-            }
-            d.szInfoTitle = field(&note.title);
-            // (without a text nothing would show)
-            d.szInfo = field(if note.text.is_empty() { " " } else { &note.text });
-            Shell_NotifyIconW(NIM_MODIFY, &d);
+        };
+        d.uFlags |= NIF_INFO;
+        // the program plays sounds of its own
+        d.dwInfoFlags = NIIF_NOSOUND;
+        if !self.large.is_null() {
+            d.dwInfoFlags |= NIIF_USER | NIIF_LARGE_ICON;
+            d.hBalloonIcon = self.large;
         }
-        self.shown = Some(note.channel);
+        d.szInfoTitle = field(&note.title);
+        // (without a text nothing would show)
+        d.szInfo = field(if note.text.is_empty() { " " } else { &note.text });
+        // SAFETY: `d` has its size, its texts end in NUL
+        let change = || unsafe { Shell_NotifyIconW(NIM_MODIFY, &d) != 0 };
+        self.shown = shows(self.shown.is_some(), add, change).then_some(note.channel);
     }
 
     fn remove(&mut self, hwnd: HWND) {
@@ -239,6 +241,16 @@ impl Icon {
             unsafe { Shell_NotifyIconW(NIM_DELETE, &data(hwnd)) };
         }
     }
+}
+
+/// Shows a notification with `change`, after `add` unless the icon is `there` (it may be gone
+/// all the same: Explorer has started again); false if that did not work.
+fn shows(there: bool, add: impl FnOnce(), change: impl Fn() -> bool) -> bool {
+    if there && change() {
+        return true;
+    }
+    add();
+    change()
 }
 
 /// What names the icon.
@@ -272,6 +284,8 @@ fn wide(s: &str) -> Vec<u16> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
 
     #[test]
@@ -280,5 +294,23 @@ mod tests {
         assert_eq!(field("abcdef"), [97, 98, 99, 0]);
         // a character of two units goes whole or not at all
         assert_eq!(field("ab\u{1F4FB}"), [97, 98, 0, 0]);
+    }
+
+    /// When Explorer starts again the icon is gone: it is added anew with the notification.
+    #[test]
+    fn an_icon_that_has_gone_is_added_again() {
+        for (icon_there, taken_for_there, adds) in
+            [(false, false, 1), (true, true, 0), (false, true, 1), (true, false, 1)]
+        {
+            let (there, added) = (Cell::new(icon_there), Cell::new(0));
+            let add = || {
+                there.set(true);
+                added.set(added.get() + 1);
+            };
+            assert!(shows(taken_for_there, add, || there.get()));
+            assert_eq!(added.get(), adds);
+        }
+        // no Explorer at all
+        assert!(!shows(true, || {}, || false));
     }
 }
