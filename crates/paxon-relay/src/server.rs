@@ -625,6 +625,7 @@ impl Asked {
 async fn asked(stream: &TcpStream, within: Duration) -> Asked {
     let deadline = tokio::time::Instant::now() + within;
     let mut buf = vec![0; HEAD_LIMIT];
+    let (mut seen, mut pause) = (0, 10);
     loop {
         let n = match timeout_at(deadline, stream.peek(&mut buf)).await {
             Ok(Ok(n)) if n > 0 => n,
@@ -636,7 +637,10 @@ async fn asked(stream: &TcpStream, within: Duration) -> Asked {
         if n == buf.len() {
             return Asked::WebSocket;
         }
-        sleep(ms(10)).await;
+        // looking does not wait for more of it: less and less often while nothing comes
+        pause = if n > seen { 10 } else { (pause * 2).min(200) };
+        seen = n;
+        sleep(ms(pause)).await;
     }
 }
 
