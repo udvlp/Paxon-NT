@@ -42,6 +42,7 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
         Manage::Install => {
             let mut said = String::new();
             if scope == Scope::System {
+                can_take_data()?;
                 account()?;
                 let data = Path::new(MAC_DATA);
                 std::fs::create_dir_all(data).map_err(|e| format!("{MAC_DATA}: {e}"))?;

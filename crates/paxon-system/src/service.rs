@@ -649,6 +649,16 @@ pub fn take_data_from(settings: PathBuf) {
     *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
 }
 
+/// Whether [`take_data`] can do what it is asked, before anything of the service is set up: a
+/// refusal afterwards would leave half a service.
+#[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
+fn can_take_data() -> Result<(), String> {
+    match &*TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) {
+        Some(from) => crate::takeover::check(from, &system_config()).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 /// Takes the data over into the system service's folder (made before, the service not yet
 /// started), if asked; on Linux and macOS made the service account's (`account`).
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]

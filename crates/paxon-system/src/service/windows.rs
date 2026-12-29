@@ -379,6 +379,7 @@ fn install(setup: &Setup) -> Result<String, String> {
             format!("{e}: check its files, remove the folder, and set up the service again")
         })?;
     }
+    super::can_take_data()?;
     std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
     secure(&data)?;
     let line = wide(&setup.windows_command_line());

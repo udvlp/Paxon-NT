@@ -104,6 +104,9 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
 
 fn install(setup: &Setup) -> Result<String, String> {
     let scope = setup.scope;
+    if scope == Scope::System {
+        can_take_data()?;
+    }
     let mut said = String::new();
     if std::env::var_os("APPIMAGE").is_some() {
         said += &format!(
