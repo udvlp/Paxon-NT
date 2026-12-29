@@ -478,6 +478,24 @@ fn sessions_are_throttled() {
     let _client = writer.join().unwrap();
 }
 
+/// Messages and pings without contents cost their share as well.
+#[test]
+fn empty_messages_are_throttled() {
+    let r = relay(Limits { session_bytes_per_second: 100_000, ..Limits::default() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    for empty in [Message::Binary(Vec::new().into()), Message::Ping(Vec::new().into())] {
+        let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+        let start = Instant::now();
+        for _ in 0..4000 {
+            client.write(empty.clone()).unwrap();
+        }
+        client.send(Message::Binary(b"last".to_vec().into())).unwrap();
+        while recv_bytes(&mut data) != b"last" {}
+        let took = start.elapsed();
+        assert!(took >= Duration::from_secs(1), "{empty:?}: {took:?}");
+    }
+}
+
 /// The reply to a plain HTTP request, sent in two pieces as a slow client might.
 fn plain(r: &Running, request: &str) -> String {
     let mut s = TcpStream::connect(r.addr()).unwrap();

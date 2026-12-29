@@ -17,6 +17,7 @@ pub struct Limits {
     /// The longest binary message, in bytes.
     pub max_frame: usize,
     /// Bytes per second a session passes in each direction (0: no limit); 32000 is 256 kbit/s.
+    /// Here and for the day a message counts 64 bytes more than it has.
     pub session_bytes_per_second: u64,
     /// Bytes per core and day (UTC), both directions of all its sessions (0: no limit).
     pub core_bytes_per_day: u64,

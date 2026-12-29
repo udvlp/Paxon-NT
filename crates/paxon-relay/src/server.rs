@@ -259,7 +259,7 @@ impl Shared {
         limit > 0 && st.usage.get(&core).is_some_and(|u| u.day == today() && u.bytes >= limit)
     }
 
-    /// Counts `bytes` for `core`; false once the day's data are used up.
+    /// Counts a message of `bytes` for `core`; false once the day's data are used up.
     fn charge(&self, core: CoreId, bytes: usize) -> bool {
         self.stats.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
         let limit = self.limits.core_bytes_per_day;
@@ -272,7 +272,7 @@ impl Shared {
         if u.day != day {
             *u = Usage { day, ..Usage::default() };
         }
-        u.bytes += bytes as u64;
+        u.bytes += (bytes + MESSAGE_COST) as u64;
         u.bytes <= limit
     }
 
@@ -967,6 +967,10 @@ enum Stop {
     Protocol,
 }
 
+/// What a message costs besides its bytes, a ping too: the frame and the packet around it.
+/// Without it empty ones would pass without any limit.
+const MESSAGE_COST: usize = 64;
+
 /// Passes binary messages from `from` to `to`.
 async fn forward(
     shared: &Shared,
@@ -983,24 +987,28 @@ async fn forward(
             Some(Err(WsError::Capacity(_))) => return Stop::Protocol,
             _ => return Stop::SourceGone,
         };
-        match m {
-            Message::Binary(b) => {
-                let now = Instant::now();
-                last.store(now.duration_since(start).as_millis() as u64, Ordering::Relaxed);
-                if !shared.charge(core, b.len()) {
-                    return Stop::Quota;
-                }
-                let wait = throttle.take(b.len(), now);
-                if !wait.is_zero() {
-                    sleep(wait).await;
-                }
-                if to.send(Message::Binary(b)).await.is_err() {
-                    return Stop::TargetGone;
-                }
-            }
+        let (bytes, passed_on) = match m {
+            Message::Binary(b) => (b.len(), Some(b)),
+            Message::Ping(b) | Message::Pong(b) => (b.len(), None),
             Message::Close(_) => return Stop::SourceGone,
             Message::Text(_) => return Stop::Protocol,
-            Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
+            Message::Frame(_) => continue,
+        };
+        let now = Instant::now();
+        if passed_on.is_some() {
+            last.store(now.duration_since(start).as_millis() as u64, Ordering::Relaxed);
+        }
+        if !shared.charge(core, bytes) {
+            return Stop::Quota;
+        }
+        let wait = throttle.take(bytes + MESSAGE_COST, now);
+        if !wait.is_zero() {
+            sleep(wait).await;
+        }
+        if let Some(b) = passed_on
+            && to.send(Message::Binary(b)).await.is_err()
+        {
+            return Stop::TargetGone;
         }
     }
 }
