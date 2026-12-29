@@ -582,3 +582,49 @@ fn station_database_language() {
     r.click(s, stations_win::CLOSE);
     assert_eq!(r.app.stations.borrow().get("DL1ABC").unwrap().language, "XX");
 }
+
+/// Another window changes the texts, sounds and remote commands of the station shown: closed
+/// here, the dialog gives back only what was changed in it.
+#[test]
+fn a_station_changed_elsewhere_while_shown_keeps_that() {
+    use config::Signal;
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let text = |s: &str| stationdb::TextSetting { default_before: false, text: s.into() };
+    let commands = services::remote::command_list();
+    let mut e = paxcore::Station::new("DB0ABC");
+    e.set_text(TextKind::Greeting, text("Hallo"));
+    e.set_remote_command(&commands[0], true);
+    r.core(CoreEvent::Stations { stations: vec![e.clone()] });
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    r.core.take_sent();
+    // meanwhile, in another window
+    e.set_text(TextKind::Greeting, text("Moin"));
+    e.set_remote_command(&commands[0], false);
+    e.set_remote_command(&commands[1], true);
+    let sound = stationdb::SoundSetting {
+        signal: Signal::PcSpeaker,
+        wav_file: String::new(),
+        announcement: config::Announcement::Undefined,
+    };
+    let event = SoundEvent::ALL[0];
+    e.set_sound(event, sound);
+    r.core(CoreEvent::Station { call: "DB0ABC".into(), station: Some(e.clone()) });
+    // a command of its own changed here
+    let lv = r.root(s).find_list_mut(remote_cmds::COMMANDS).unwrap();
+    lv.rows[2].check = widgets::lists::RowCheck::Unchecked;
+    r.click(s, stations_win::CLOSE);
+    e.set_remote_command(&commands[2], false);
+    assert_eq!(r.app.station("DB0ABC").unwrap(), e);
+    // nothing changed here: nothing is sent
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    r.core.take_sent();
+    e.set_text(TextKind::Greeting, text("Servus"));
+    r.core(CoreEvent::Station { call: "DB0ABC".into(), station: Some(e.clone()) });
+    r.click(s, stations_win::CLOSE);
+    let sent = r.core.take_sent();
+    assert!(!sent.iter().any(|c| matches!(c, Command::ChangeStation { .. })), "{sent:?}");
+    assert_eq!(r.app.station("DB0ABC").unwrap(), e);
+}
