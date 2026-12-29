@@ -7,6 +7,27 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4067 (Build 4067, 2026-12-29)
+
+Änderungen seit 4.0.4066.
+
+- Erweiterungen: Ein zusätzliches Modem kann ein eigenes Programm sein. Kopiere seinen Ordner in den
+  Ordner `extensions` neben den Einstellungen, dann steht es unter „Extras › Einstellungen › Geräte“
+  als Gerät bereit. Nimm nur Erweiterungen, deren Herkunft du vertraust: Das Programm läuft mit den
+  Rechten von Paxon.
+- Winlink: Paxon beantwortet die Anmeldung an einem RMS-Gateway (`Login [718]:`) mit dem Passwort der
+  Station. Eingetragen wird es unter „Extras › Stationen“, Seite „Passwörter“, mit dem neuen Verfahren
+  „Winlink“.
+- PaxNet: Ein UI-Frame, das der Knoten weiterreicht, geht auf dem Port hinaus, den eine Zahl im Pfad
+  nennt. Einen eingetragenen Nachbarn erreicht es auf dessen Port auch, während der Link dorthin nicht
+  steht.
+- PaxNet: Einem selbst gefundenen FlexNet-Nachbarn sagt sich der Knoten erst an und ruft ihn 5 Sekunden
+  später. FlexNet konnte den ersten Anruf für den eines Benutzers halten.
+- Dateiübertragung: Die Meldung am Ende nennt die Datei, bei beiden Stationen (Didadit, AutoBin, YAPP,
+  7Plus, GoText).
+- Einstellungen, die sich nicht lesen ließen, meldet Paxon nur noch einmal statt bei jedem Start, wenn
+  das Fenster mit einem Core auf einem anderen Rechner arbeitet.
+
 ## Paxon NT 4.0.4066 (Build 4066, 2026-12-29)
 
 Änderungen seit 4.0.4065.

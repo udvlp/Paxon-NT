@@ -7,6 +7,24 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4067 (Build 4067, 2026-12-29)
+
+Changes since 4.0.4066.
+
+- Extensions: an additional modem can be a program of its own. Copy its folder into the folder
+  `extensions` beside the settings, and it is offered as a device under Tools › Settings › Devices.
+  Use only extensions from sources you trust: the program runs with the rights of Paxon.
+- Winlink: Paxon answers the login at an RMS gateway (`Login [718]:`) with the password of the station.
+  Enter it under Tools › Stations, page Passwords, with the new method Winlink.
+- PaxNet: a UI frame that the node passes on takes the port named by a number in its path, and reaches
+  a neighbour of the settings on its port also while the link to it is down.
+- PaxNet: a FlexNet neighbour found by itself is told of the node first and called 5 seconds later.
+  FlexNet could take the first call for that of a user.
+- File transfers: the message at the end names the file, at both stations (Didadit, AutoBin, YAPP,
+  7Plus, GoText).
+- Settings that could not be read are reported once, no longer at every start, when the window works
+  with a core on another computer.
+
 ## Paxon NT 4.0.4066 (Build 4066, 2026-12-29)
 
 Changes since 4.0.4065.
