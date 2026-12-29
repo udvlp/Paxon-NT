@@ -421,6 +421,11 @@ impl RemoteDialog {
         }
     }
 
+    /// Paxon runs as `running` after all: another way can be chosen again.
+    pub(super) fn runs_as(&mut self, running: Running) {
+        self.running = running;
+    }
+
     /// What applying the dialog `root` would do to this window on a core on another computer,
     /// as a question: it loses its way there, or the core ends with its last window. None:
     /// nothing.

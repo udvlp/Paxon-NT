@@ -243,6 +243,7 @@ impl App {
                 self.ask_for_data(forms, cx, done);
                 continue;
             }
+            self.tell_dialog_how_paxon_runs();
             let text = match &done.result {
                 Ok(said) => tr!(t::CORE_SERVICE_DONE, said),
                 Err(e) => {
@@ -265,11 +266,30 @@ impl App {
                 DialogResult::No => (left, Data::Keep),
                 _ => (undo(&done), Data::Take),
             };
-            if !jobs.is_empty() {
+            if jobs.is_empty() {
+                app.tell_dialog_how_paxon_runs();
+            } else {
                 app.run_core_jobs(jobs, data);
             }
         };
         self.ask(forms, cx, "Paxon", t::CORE_SERVICE_THERE.text(), &buttons, answer);
+    }
+
+    /// As when the computer's service was not set up as it has data already (tests).
+    #[cfg(test)]
+    pub(super) fn service_has_data(&mut self) {
+        let job = Job::Install(Scope::System);
+        let result = Err(takeover::THERE.to_string());
+        let done = Done { job, result, left: vec![job], done: Vec::new() };
+        self.ui.core_service.tx.send(done).unwrap();
+    }
+
+    /// The dialog of the access, still open, took the way chosen for done: it may have failed.
+    fn tell_dialog_how_paxon_runs(&mut self) {
+        let running = Running::here(self.config.general.core_keep_running);
+        if let Some((_, d)) = self.dialogs.find_mut::<super::remote_dlg::RemoteDialog>() {
+            d.runs_as(running);
+        }
     }
 }
 
