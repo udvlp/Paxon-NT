@@ -66,9 +66,9 @@ Nach `P T` startet der Port nach 20 Sekunden neu; seine Verbindungen enden dabei
 | `MONITOR` | liest auf allen Ports mit, bis zu einer leeren Zeile |
 | `MONITOR 1 DL*` | nur Port 1 und nur Rufzeichen, die auf das Muster passen; auch mehrere Ports sind möglich |
 
-`TRACE` ist dasselbe. Frames der eigenen Verbindung und der Verbindungen anderer Sysops, die ebenfalls mitlesen,
-zeigt der Knoten nicht, da jede Zeile neue Frames auslöste. Wer über NET/ROM kommt, sieht
-die Links zwischen NET/ROM-Knoten nicht. Kommt der Link nicht nach, entfallen Zeilen: `*** 12 frames lost`.
+`TRACE` ist dasselbe. Frames der eigenen Verbindung und der Verbindungen anderer Sysops, die ebenfalls mitlesen, zeigt der Knoten nicht, da
+jede Zeile neue Frames auslöste. Wer über NET/ROM kommt, sieht die Links zwischen NET/ROM-Knoten nicht. Kommt der Link nicht nach, entfallen
+Zeilen: `*** 12 frames lost`.
 :::
 
 ::: since 4.0.4065

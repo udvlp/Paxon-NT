@@ -61,7 +61,8 @@ session, même sans fenêtre**. Sous Linux, le service accède à la carte son d
 choisissez là aussi le service pour votre compte.
 :::
 
-L’installation n’est possible qu’avec le fichier de paramètres standard, pas dans une fenêtre démarrée avec `--config`.
+L’installation n’est possible qu’avec le fichier de paramètres standard, pas dans une fenêtre démarrée avec `--config` ni depuis une
+AppImage.
 
 ## Question à la fermeture {#exit}
 

@@ -19,8 +19,8 @@ fenêtre](page:without-window). Au prochain démarrage, Paxon se connecte au der
 ## Envoyer des fichiers {#send}
 
 [Envoyer des fichiers](page:send-files) choisit les fichiers sur le portable. Paxon les charge d’abord sur l’ordinateur radio ; la barre
-d’état montre la progression. Le transfert par radio commence ensuite. Une coupure de la liaison avec le portable n’a dès lors plus
-d’effet sur lui.
+d’état montre la progression. Le transfert par radio commence ensuite. Une coupure de la liaison avec le portable n’a dès lors plus d’effet
+sur lui. Si la station distante se déconnecte pendant l’envoi vers l’ordinateur radio, Paxon ne transmet pas le fichier et le signale.
 
 ## Récupérer des fichiers {#fetch}
 

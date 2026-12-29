@@ -67,8 +67,9 @@ Après `P T`, le port redémarre au bout de 20 secondes ; ses connexions se ter
 | `MONITOR` | affiche les trames de tous les ports jusqu’à une ligne vide |
 | `MONITOR 1 DL*` | seulement le port 1 et les indicatifs correspondant au motif ; plusieurs ports sont possibles |
 
-`TRACE` fait la même chose. Le nœud n’affiche pas les trames de votre propre connexion, car chaque ligne en provoquerait de nouvelles. Par
-NET/ROM, vous ne voyez pas les liaisons entre nœuds NET/ROM. Si la liaison ne suit pas, des lignes sont omises : `*** 12 frames lost`.
+`TRACE` fait la même chose. Le nœud n’affiche pas les trames de votre propre connexion ni celles des connexions d’autres sysops qui
+utilisent eux aussi `MONITOR`, car chaque ligne en provoquerait de nouvelles. Par NET/ROM, vous ne voyez pas les liaisons entre nœuds
+NET/ROM. Si la liaison ne suit pas, des lignes sont omises : `*** 12 frames lost`.
 :::
 
 ::: since 4.0.4065

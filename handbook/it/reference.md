@@ -187,7 +187,7 @@ core in funzione.
 `--status` e `--node` usano il core in funzione dell’utente, altrimenti quello del servizio di sistema, e non ne avviano nessuno.
 `--setup-paxnet` e `--edit` modificano le impostazioni del servizio di sistema (macOS: dell’utente), tutte le altre opzioni senza `--system`
 quelle dell’utente. `--listen` vale per questa esecuzione al posto di `listen` nel file delle impostazioni, insieme a `--install-service` in
-modo permanente.
+modo permanente. `--install-service --system` riavvia un servizio già in funzione.
 
 I pacchetti Linux contengono una pagina di manuale: `man paxon-core`.
 

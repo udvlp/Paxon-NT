@@ -188,7 +188,7 @@ core en marche.
 `--status` et `--node` s’adressent au core en marche de l’utilisateur, sinon à celui du service du système, et n’en démarrent aucun.
 `--setup-paxnet` et `--edit` portent sur les paramètres du service du système (macOS : de l’utilisateur), toutes les autres options sans
 `--system` sur ceux de l’utilisateur. `--listen` remplace `listen` du fichier de paramètres pour ce démarrage, et durablement avec
-`--install-service`.
+`--install-service`. `--install-service --system` redémarre un service déjà en marche.
 
 Les paquets Linux contiennent une page de manuel : `man paxon-core`.
 

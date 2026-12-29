@@ -19,7 +19,7 @@ Bij het wisselen blijven de radioverbindingen van beide computers bestaan, als d
 
 [Bestanden verzenden](page:send-files) kiest bestanden op de laptop. Paxon brengt ze eerst naar de radiocomputer over; de statusbalk toont
 de voortgang. Daarna begint de overdracht via de radio. Een onderbroken verbinding met de laptop heeft daar vanaf dat moment geen invloed
-meer op.
+meer op. Verbreekt het tegenstation de verbinding tijdens het uploaden, dan verzendt Paxon het bestand niet en meldt dat.
 
 ## Bestanden ophalen {#fetch}
 

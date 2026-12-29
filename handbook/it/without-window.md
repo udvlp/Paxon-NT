@@ -58,7 +58,7 @@ Su macOS un servizio del computer non ha accesso al microfono. Con il [soundmode
 desktop, scegli anche in questo caso il servizio per il tuo account.
 :::
 
-La configurazione è possibile solo con il file delle impostazioni standard, non in una finestra avviata con `--config`.
+La configurazione è possibile solo con il file delle impostazioni standard, non in una finestra avviata con `--config` né da un’AppImage.
 
 ## Domanda all’uscita {#exit}
 
