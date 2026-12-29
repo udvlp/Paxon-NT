@@ -2355,3 +2355,45 @@ fn device_defaults_are_the_layer_2_defaults() {
         ax25::Params::parse(ax25::DEFAULT_PARAMS_TEXT)
     );
 }
+
+/// A port is lent while the links kept still wait for it, because it is being opened or its
+/// transport is not there: they end, and none goes on where another core has layer 2.
+#[test]
+fn kept_links_end_with_a_port_lent_before_it_is_there() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let pa2 = pa.clone();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    let saved = Station::saved(&a.shutdown(true));
+    assert_eq!(saved.len(), 1);
+    let on =
+        |e: &Event| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected);
+
+    // its transport is not there
+    let (port, state) = WatchedPort::missing(pa2.clone());
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    a.cmd(a.core.devices().add_port(PortId(0), Box::new(port), params(), saved.clone()));
+    a.wait("error", port_status(DeviceStatus::Error));
+    a.core.lent(vec![PortId(0)]);
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    assert!(sink.status(DeviceStatus::Ready, "Bereit - A"));
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    a.advance(Duration::from_secs(5));
+    assert!(!a.log.iter().any(on), "{:#?}", a.log);
+    a.shutdown(false);
+
+    // it is being opened
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    a.core.hold_jobs(true);
+    a.cmd(a.core.devices().add_port(PortId(0), Box::new(pa2), params(), saved));
+    a.pump();
+    a.core.lent(vec![PortId(0)]);
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
+    a.core.hold_jobs(false);
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    a.advance(Duration::from_secs(5));
+    assert!(!a.log.iter().any(on), "{:#?}", a.log);
+}

@@ -342,6 +342,16 @@ impl Core {
         }
     }
 
+    /// The saved links that wait for port `no` to be there, opened or not, are lost.
+    pub(super) fn drop_kept(&mut self, no: PortId) {
+        let Some(i) = self.port_index(no) else { return };
+        self.drop_waiting(i);
+        let opening = self.ports[i].opening.as_mut();
+        for s in opening.map_or(Vec::new(), |o| std::mem::take(&mut o.saved)) {
+            self.drop_saved(&s);
+        }
+    }
+
     /// Ends the links of a port, closes it and takes it out of the list.
     pub(super) fn remove_port(&mut self, i: usize) {
         if self.ports[i].running {
