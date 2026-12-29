@@ -116,6 +116,8 @@ struct Link {
     queue: VecDeque<Vec<u8>>,
     /// Disconnect after the data: "D" once the queue has gone to the TNC.
     disc_after_data: bool,
+    /// What it receives is left in the TNC ([`LinkCommand::Hold`]).
+    held: bool,
     idle_reported: bool,
     status: Option<LinkStatus>,
 }
@@ -128,6 +130,7 @@ impl Link {
             connected,
             queue: VecDeque::new(),
             disc_after_data: false,
+            held: false,
             idle_reported: false,
             status: None,
         }
@@ -183,6 +186,10 @@ pub struct Host<P: Port> {
     /// As [`LinkCommand::OwnCalls`] gives them, for the next run.
     own_calls_given: Vec<Vec<String>>,
     own_calls: Vec<String>,
+    /// The calls channels have got for a connect. One that is none of the own calls (a visitor's
+    /// of the node, or another program's) must not stay there: the TNC would take the connects
+    /// to that station.
+    connect_calls: BTreeMap<u8, String>,
     restored: Vec<super::RestoredLink>,
 
     tnc: TncInfo,
@@ -224,6 +231,7 @@ impl<P: Port> Host<P> {
             monitor_pending: None,
             own_calls: interleave_calls(&startup.own_calls),
             own_calls_given: startup.own_calls,
+            connect_calls: BTreeMap::new(),
             restored: startup.restored,
             tnc: TncInfo::default(),
             rounds_since_full: 0,
@@ -743,6 +751,7 @@ impl<P: Port> Host<P> {
     /// The own calls on the channels ("I call"), in turn; with `all` over all channels from 0
     /// and "Y" with the number of channels, which it returns (`all`; else 0).
     fn set_own_callsigns(&mut self, all: bool) -> Res<u8> {
+        self.release_calls()?;
         let calls = self.own_calls.clone();
         let channels = if calls.is_empty() {
             if !all {
@@ -763,6 +772,23 @@ impl<P: Port> Host<P> {
         let y = if calls.is_empty() { 0 } else { channels };
         self.cmd(0, &format!("Y{y}"))?;
         Ok(channels)
+    }
+
+    /// The channels without a link whose call was another station's get one of the own calls.
+    fn release_calls(&mut self) -> Res<()> {
+        let free = self.connect_calls.keys().copied().filter(|ch| !self.links.contains_key(ch));
+        for ch in free.collect::<Vec<_>>() {
+            let own = |c: &String| self.own_calls.contains(c);
+            if !self.connect_calls.get(&ch).is_some_and(own)
+                && let Some(call) = self.own_calls.first().cloned()
+                && self.cmd(ch, &format!("I{call}"))?.code != frame::OK
+            {
+                // (the TNC still ends the link)
+                continue;
+            }
+            self.connect_calls.remove(&ch);
+        }
+        Ok(())
     }
 
     /// Gives the channels their calls ("I call"): with `all` from channel 0, which gets the
@@ -833,8 +859,11 @@ impl<P: Port> Host<P> {
         let connected_to =
             if full_ch { self.command_c(ch)?.unwrap_or_default() } else { String::new() };
         let polls = if ch == 0 { 20 } else { 7 };
+        // (of a link that is held only what becomes of it: the data stays in the TNC)
+        let held = |h: &Self| h.links.get(&ch).is_some_and(|l| l.held);
         for _ in 0..polls {
-            let Some(r) = self.transact(ch, true, b"G")? else {
+            let poll: &[u8] = if held(self) { b"G1" } else { b"G" };
+            let Some(r) = self.transact(ch, true, poll)? else {
                 self.debug(format!("Fehler beim Abfragen von Kanal {ch} (1)"));
                 self.resync()?;
                 continue;
@@ -845,7 +874,7 @@ impl<P: Port> Host<P> {
                         self.full_check(ch, &connected_to)?;
                     }
                     if let Some(l) = self.links.get_mut(&ch)
-                        && !l.idle_reported
+                        && !(l.idle_reported || l.held)
                     {
                         l.idle_reported = true;
                         self.event(LinkEvent::ReceiveIdle { handle: ch.into() });
@@ -934,7 +963,7 @@ impl<P: Port> Host<P> {
                 self.kill_pending[ch as usize] = false;
             } else if !self.kill_pending[ch as usize] {
                 self.debug(format!("FULLCHECK: Verbindung aufgetaucht: {connected_to}"));
-                self.connection_established(ch, connected_to, false)?;
+                self.connection_established(ch, connected_to, None, false)?;
             }
         }
         Ok(())
@@ -949,6 +978,10 @@ impl<P: Port> Host<P> {
         // any link status ends (or replaces) a link we killed
         self.kill_pending[ch as usize] = false;
         let has = self.links.contains_key(&ch);
+        let ends = matches!(m, LinkMessage::Disconnected | LinkMessage::LinkFailure);
+        if ends && self.links.get(&ch).is_some_and(|l| l.held) {
+            self.take_rest(ch)?;
+        }
         match m {
             LinkMessage::Busy if has => {
                 self.remove_link(ch, Reason::Busy, None);
@@ -960,11 +993,12 @@ impl<P: Port> Host<P> {
                     u = if self.tnc.pactor == Some(ch) { "PactorMonitor" } else { "???" }
                         .to_string();
                 }
-                self.connection_established(ch, &u, true)?;
+                self.connection_established(ch, &u, text::connect_port(&rest), true)?;
             }
             LinkMessage::LinkResetFm | LinkMessage::LinkResetTo if has => {
                 self.remove_link(ch, Reason::Normal, None);
-                self.connection_established(ch, &text::connect_path(&rest), true)?;
+                let port = text::connect_port(&rest);
+                self.connection_established(ch, &text::connect_path(&rest), port, true)?;
             }
             LinkMessage::Disconnected if has => {
                 self.remove_link(ch, Reason::Normal, Some(text::connect_path(&rest)));
@@ -982,6 +1016,18 @@ impl<P: Port> Host<P> {
         Ok(())
     }
 
+    /// The data of a held link that has ended: the TNC still has it.
+    fn take_rest(&mut self, ch: u8) -> Res<()> {
+        const MOST: usize = 256;
+        for _ in 0..MOST {
+            match self.transact(ch, true, b"G0")? {
+                Some(r) if r.code == frame::DATA => self.data(ch, r.data)?,
+                _ => break,
+            }
+        }
+        Ok(())
+    }
+
     /// Data of a link (code 7).
     fn data(&mut self, ch: u8, data: Vec<u8>) -> Res<()> {
         if !self.links.get(&ch).is_some_and(|l| l.connected) {
@@ -992,7 +1038,7 @@ impl<P: Port> Host<P> {
                 && !p.is_empty()
                 && !self.kill_pending[ch as usize]
             {
-                self.connection_established(ch, &p, false)?;
+                self.connection_established(ch, &p, None, false)?;
             }
         }
         if self.links.contains_key(&ch) {
@@ -1003,8 +1049,14 @@ impl<P: Port> Host<P> {
         Ok(())
     }
 
-    /// An outgoing link is up, or a new one has appeared.
-    fn connection_established(&mut self, ch: u8, path: &str, connect_text: bool) -> Res<()> {
+    /// An outgoing link is up, or a new one has appeared (`port`: on this radio port).
+    fn connection_established(
+        &mut self,
+        ch: u8,
+        path: &str,
+        port: Option<u8>,
+        connect_text: bool,
+    ) -> Res<()> {
         if let Some(l) = self.links.get_mut(&ch) {
             l.connected = true;
             self.event(LinkEvent::Connected { handle: ch.into(), path: path.to_string() });
@@ -1016,6 +1068,7 @@ impl<P: Port> Host<P> {
                 path: path.to_string(),
                 my_call,
                 connect_text,
+                radio: port.map(RadioId::Port),
             });
         }
         self.set_own_callsigns(false)?;
@@ -1213,6 +1266,11 @@ impl<P: Port> Host<P> {
                 match u8::try_from(handle).ok().and_then(|ch| self.links.get_mut(&ch)) {
                     Some(l) => l.queue.extend(data.chunks(MAX_DATA).map(<[u8]>::to_vec)),
                     None => self.debug(format!("Daten für Kanal {handle} ohne Verbindung")),
+                }
+            }
+            LinkCommand::Hold { handle, on } => {
+                if let Some(l) = u8::try_from(handle).ok().and_then(|ch| self.links.get_mut(&ch)) {
+                    l.held = on;
                 }
             }
             LinkCommand::SendUi { port, dest, my_call, text } => {
@@ -1418,6 +1476,9 @@ impl<P: Port> Host<P> {
         {
             result = Err(ConnectError::NoFreeChannel);
         }
+        if result.is_err() {
+            self.release_calls()?;
+        }
         reply(self, result);
         Ok(())
     }
@@ -1427,6 +1488,8 @@ impl<P: Port> Host<P> {
         let r = self.cmd(ch, &format!("I {my_call}"))?;
         if r.code > frame::OK || !r.data.is_empty() {
             self.debug(format!("MyCall-setzen fehlgeschlagen ({})", r.text()));
+        } else {
+            self.connect_calls.insert(ch, my_call.to_string());
         }
         Ok(())
     }

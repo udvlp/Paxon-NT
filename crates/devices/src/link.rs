@@ -259,6 +259,12 @@ pub enum LinkCommand {
         handle: u16,
         data: Vec<u8>,
     },
+    /// Nobody takes the data of the link now (`on`): it is left in the device, which tells the
+    /// other station once it has too much (RNR); or it is taken again.
+    Hold {
+        handle: u16,
+        on: bool,
+    },
     /// A UI frame from `my_call` to `dest` ("CQ DB0XYZ") on radio port `port`.
     SendUi {
         port: RadioId,
@@ -306,8 +312,15 @@ pub enum LinkEvent {
     Connected { handle: u16, path: String },
     /// A link paxcore does not know yet: a station connected to us, or the device found a link
     /// on the TNC. Answer with [`LinkCommand::Accept`] or [`LinkCommand::Refuse`].
-    /// `connect_text`: send the connect text (false for a link found while polling).
-    Incoming { handle: u16, path: String, my_call: String, connect_text: bool },
+    /// `connect_text`: send the connect text (false for a link found while polling). `radio`:
+    /// the radio port it has come over, if the device tells.
+    Incoming {
+        handle: u16,
+        path: String,
+        my_call: String,
+        connect_text: bool,
+        radio: Option<RadioId>,
+    },
     /// A link has ended. `path` is set when the TNC names the station.
     Disconnected { handle: u16, reason: Reason, path: Option<String> },
     /// "FRAME REJECT": shown in the channel.

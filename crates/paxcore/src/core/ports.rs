@@ -549,6 +549,7 @@ impl Core {
                     }
                 }
                 self.events.push(Event::RadioPorts { port, device_name, version, ports });
+                self.refresh_node();
             }
             e => {
                 let mut evs = Vec::new();

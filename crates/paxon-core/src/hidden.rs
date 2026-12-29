@@ -10,7 +10,7 @@
 //! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
 //! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]), its own commands
-//! ([`NODE_COMMANDS`]), the names of the devices ([`DEVICE_NAMES`]), whether one is lent and the
+//! ([`NODE_COMMANDS`]) and the TNCs it works on ([`NODE_LINK_PORTS`]), the names of the devices ([`DEVICE_NAMES`]), whether one is lent and the
 //! experiments ([`LENDING`]), the servers for other programs ([`Event::ProgramServers`]) and the radio memories
 //! ([`Event::RadioState`]).
 
@@ -20,7 +20,7 @@ use config::{
 };
 use paxcore::knows::{
     AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_ACK, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
-    NODE_COMMANDS, NODE_CONVERS, NODE_PORTS, SOUND_CHANNELS, device_known_by,
+    NODE_COMMANDS, NODE_CONVERS, NODE_LINK_PORTS, NODE_PORTS, SOUND_CHANNELS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -93,7 +93,7 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
-    let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS];
+    let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS, NODE_LINK_PORTS];
     let all = [KISS_SETTINGS, KISS_ACK, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES];
     all.iter().chain(&node).all(|k| knows.contains(*k))
 }
@@ -164,8 +164,8 @@ fn kind_settings_back(
     *s != before
 }
 
-/// Gives PaxNet the numbers of its ports, the ports for it alone, the partners of its convers
-/// and its own commands (one node per core).
+/// Gives PaxNet the numbers of its ports, the ports for it alone, the partners of its convers,
+/// its own commands and the radio channels of TNCs it works on (one node per core).
 fn node_settings_back(now: &Config, node: &mut NodeSettings, knows: &Knows) -> bool {
     let same = now.devices.iter().find_map(|d| match &d.kind {
         DeviceKind::Node(o) => Some(o),
@@ -182,6 +182,9 @@ fn node_settings_back(now: &Config, node: &mut NodeSettings, knows: &Knows) -> b
     }
     if !knows.contains(NODE_COMMANDS) {
         node.commands = o.commands.clone();
+    }
+    if !knows.contains(NODE_LINK_PORTS) {
+        node.link_ports = o.link_ports.clone();
     }
     *node != before
 }
@@ -478,6 +481,7 @@ mod tests {
             if later {
                 n.convers = vec!["DB0CCC".into()];
                 n.commands = vec!["DX DB0CCC-6".into()];
+                n.link_ports = vec!["HM31".into()];
             }
             Device::new(DeviceKind::Node(n))
         };
@@ -493,7 +497,7 @@ mod tests {
         knows.insert(NODE_PORTS.into());
         let kept = text(vec![axudp("a"), node("DB0BBB", false, true)]);
         assert_eq!(settings_back(&now, theirs.clone(), &knows), kept);
-        knows.extend([NODE_CONVERS.into(), NODE_COMMANDS.into()]);
+        knows.extend([NODE_CONVERS, NODE_COMMANDS, NODE_LINK_PORTS].map(String::from));
         assert_eq!(settings_back(&now, theirs.clone(), &knows), theirs);
     }
 

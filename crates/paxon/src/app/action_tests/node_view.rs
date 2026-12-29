@@ -64,6 +64,7 @@ fn sample(destinations: u32) -> NodeState {
         destinations: (0..destinations).map(destination).collect(),
         visitors: vec![
             NodeVisitor {
+                radio: None,
                 link: 5,
                 port: Some(0),
                 call: "DG1FAZ-1".into(),
@@ -72,6 +73,7 @@ fn sample(destinations: u32) -> NodeState {
                 up: true,
             },
             NodeVisitor {
+                radio: None,
                 link: 9,
                 port: None,
                 call: "DL1ABC".into(),

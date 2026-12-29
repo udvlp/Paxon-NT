@@ -4,6 +4,7 @@
 use node::{Net, TrunkState};
 
 use super::Core;
+use super::node_ports::place_of;
 use crate::api::{NodeDestination, NodeLinkState, NodeNeighbour, NodeNet, NodeState, NodeVisitor};
 
 /// Marks the numbers of NET/ROM's circuits, in place of the bit [`node::CIRCUIT`], which a
@@ -37,7 +38,8 @@ impl Core {
             return NodeState::default();
         };
         let neighbour = |p: node::NodeNeighbour| NodeNeighbour {
-            port: p.port.0,
+            port: place_of(p.port).0.0,
+            radio: place_of(p.port).1,
             call: p.call.to_string(),
             net: net(p.net),
             state: match p.state {
@@ -61,7 +63,8 @@ impl Core {
         };
         let visitor = |v: node::NodeVisitor| NodeVisitor {
             link: number(v.link),
-            port: v.port.map(|p| p.0),
+            port: v.port.map(|p| place_of(p).0.0),
+            radio: v.port.and_then(|p| place_of(p).1),
             call: v.call.to_string(),
             since: v.since,
             to: v.to.unwrap_or_default(),

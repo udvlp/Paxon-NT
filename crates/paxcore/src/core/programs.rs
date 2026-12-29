@@ -424,7 +424,7 @@ pub fn connects_to(kind: &DeviceKind, port: u32) -> bool {
 
 /// A frame as a device has told it for the monitor, put together again; None: the device does
 /// not tell enough of it (FRMR, XID), or nonsense.
-fn device_frame(m: &MonitorFrame) -> Option<Frame> {
+pub(super) fn device_frame(m: &MonitorFrame) -> Option<Frame> {
     let digis: Vec<&str> = m.digis.split_whitespace().collect();
     // (the star is behind the last one that has repeated it)
     let repeated = digis.iter().rposition(|d| d.ends_with('*')).map_or(0, |i| i + 1);

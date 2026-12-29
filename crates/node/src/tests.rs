@@ -1125,3 +1125,88 @@ fn frames_to_repeat() {
     assert_eq!(repeat(ui("DL9XYZ", "DB0NOD*", false)), None);
     assert_eq!(repeat(ui(CALLER, "DB0NOD* DB0AAA* DB0NOD-1*", false)), None, "in circles");
 }
+
+/// The node with layer 2 of the second port in the device.
+fn with_access(links: &[&str]) -> Bed {
+    let mut c = config();
+    c.ports[1].access = true;
+    (c.ports[1].find, c.ports[1].netrom, c.alias) = (true, true, "NOD".into());
+    c.links = links.iter().map(|l| LinkConfig::parse(l).unwrap()).collect();
+    Bed::new(c)
+}
+
+/// On a port whose layer 2 is in the device the station sees the caller with its SSID turned
+/// round and no digipeater; a caller on another port gets its UA after that of the station.
+#[test]
+fn a_connect_to_an_access_port() {
+    let mut b = with_access(&[]);
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, port, stations, path) = connect(&a);
+    assert_eq!((port, stations.as_str(), path.as_str()), (NET, "DG1FAZ-14>DB0TST", ""));
+    assert_eq!(b.input(Input::Up { link: far })[0], Action::Accept { link: near });
+
+    // from the prompt over a digipeater
+    let mut b = with_access(&[]);
+    let v = b.visitor();
+    let a = b.data(v, "C 2:DB0TST DB0AAA\r");
+    let (_, _, stations, path) = connect(&a);
+    assert_eq!((stations.as_str(), path.as_str()), ("DG1FAZ-14>DB0TST", "DB0AAA"));
+    // (a station is not called under its own call)
+    let mut b = with_access(&[]);
+    let v = b.visitor();
+    let (_, _, stations, _) = connect(&b.data(v, "C 2:DG1FAZ-14\r"));
+    assert_eq!(stations, "DB0NOD>DG1FAZ-14");
+}
+
+/// The node takes visitors on such a port, but sends no frames there itself: neither searches
+/// nor pings nor what it repeats, no broadcasts, and it has no neighbours there but Locals.
+#[test]
+fn an_access_port_gets_no_frames() {
+    let mut b = with_access(&["2 DB0FLX", "2 DB0NET NETROM", "2 DB0BOX LOCAL 8 @"]);
+    let (link, a) = b.incoming(NET, NODE, CALLER, "");
+    assert_eq!(a[0], Action::Accept { link });
+    b.room(link, 8);
+    let known: Vec<String> = b.node.neighbours().iter().map(|n| n.call.to_string()).collect();
+    assert_eq!(known, ["DB0BOX"]);
+    assert_eq!(b.line(link, "SETSEARCH\r"), "*** ports with users: 1\r\r=>");
+    let text = b.line(link, "PARMS *\r");
+    assert!(text.contains("access, layer 2 in the device"), "{text}");
+    let on_net = |a: &[Action]| {
+        a.iter().any(|a| matches!(a, Action::SendFrame { port: NET, .. } | Action::Connect { .. }))
+    };
+    let a = b.data(link, "FIND DL7QQQ\r");
+    assert!(!on_net(&a), "{a:?}");
+    for _ in 0..60 {
+        let a = b.wait(60_000);
+        assert!(!on_net(&a), "{a:?}");
+    }
+    let frame = Frame {
+        src: call("DB0AAA"),
+        dest: call(FAR),
+        via: via("DB0NOD*"),
+        control: Control::U(Unnumbered::Ui),
+        v2: true,
+        cmd: true,
+        ..Frame::default()
+    };
+    assert_eq!(b.input(Input::Digipeat { port: RADIO, frame: frame.encode() }), []);
+}
+
+/// A device that cannot be held: the link ends before its data fills the memory.
+#[test]
+fn a_flood_ends_the_link() {
+    let mut b = with_access(&[]);
+    let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+    let (far, ..) = connect(&a);
+    b.input(Input::Up { link: far });
+    let data = || Input::Data { link: far, pid: PID_TEXT, data: vec![b'x'; 256] };
+    for _ in 0..FLOOD {
+        assert!(!b.input(data()).iter().any(|a| matches!(a, Action::Disconnect { .. })));
+    }
+    let end = Action::Disconnect { link: far, after_data: false };
+    assert_eq!(b.input(data()), [end]);
+    assert_eq!(b.input(data()), []);
+    b.input(Input::Down { link: far, reason: Reason::Normal });
+    // what has come goes on to the caller
+    assert!(matches!(b.room(near, 1)[..], [Action::Send { .. }]));
+}

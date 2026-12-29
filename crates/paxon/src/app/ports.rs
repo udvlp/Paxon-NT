@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 use crate::device_page::{DeviceClass, DeviceContext, PortView};
-use paxcore::{CoreLink, DeviceStatus, PortId, PortInfo, RadioPort, SignalStats};
+use paxcore::{CoreLink, DeviceStatus, PortId, PortInfo, RadioId, RadioPort, SignalStats};
 
 use super::RadioChannel;
 
@@ -77,6 +77,11 @@ impl Ports {
             hardware: self.hardware.clone(),
             unknown: DeviceClass::unknown_to(core),
             numbers_ports: core.numbers_ports(),
+            access_channels: if core.has_node_link_ports() {
+                self.access_channels()
+            } else {
+                Vec::new()
+            },
             names_devices: core.names_devices(),
             lends_ports: core.lends_ports(),
             test_signals: core.sends_test_signals(),
@@ -84,6 +89,18 @@ impl Ports {
             tunes_radios: core.tunes_radios(),
             calibrations: self.calibrations.clone(),
         }
+    }
+
+    /// The radio channels of the devices with layer 2 of their own, but that for Pactor.
+    fn access_channels(&self) -> Vec<(PortId, PortInfo)> {
+        let all = self.radio.iter().flat_map(|(no, radios)| radios.iter().map(move |r| (*no, r)));
+        let all = all.filter(|(_, r)| r.handle != RadioId::PACTOR);
+        let info = |r: &RadioPort| PortInfo {
+            name: r.name.clone(),
+            id: r.id.clone(),
+            ..PortInfo::default()
+        };
+        all.map(|(no, r)| (no, info(r))).collect()
     }
 
     /// What the device pages show of `port`.

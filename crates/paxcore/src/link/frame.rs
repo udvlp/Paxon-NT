@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use ax25::{Engine, EventKind, Reason, State, format_frmr};
 
 use super::{
-    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, Monitored, NodeSide, Refusal, Stopped,
-    TX_LIMIT, Time, own_calls,
+    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkRef, LinkState, Monitored, NodeSide, Refusal,
+    Stopped, TX_LIMIT, Time, own_calls,
 };
 use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings,
@@ -268,6 +268,7 @@ impl FrameLayer {
                     path: e.path,
                     connect_text: true,
                     reset: false,
+                    radio: None,
                 },
                 EventKind::Connected => LayerEvent::Connected { link },
                 EventKind::Disconnected(r) => {
@@ -279,6 +280,7 @@ impl FrameLayer {
                     path: e.path,
                     connect_text: true,
                     reset: true,
+                    radio: None,
                 },
                 EventKind::FrameReject { frmr, .. } => {
                     LayerEvent::FrameReject { link, text: format_frmr(&frmr) }
@@ -517,12 +519,14 @@ impl LinkLayer for FrameLayer {
 impl NodeSide for FrameLayer {
     fn connect_as(
         &mut self,
+        _radio: Option<RadioId>,
         my: ax25::Callsign,
         peer: ax25::Callsign,
         via: Vec<ax25::Digi>,
-    ) -> Result<LinkHandle, DisconnectReason> {
+        _now: Time,
+    ) -> Result<LinkRef, DisconnectReason> {
         let link = self.engine.connect_as(my, peer, via);
-        link.map(LinkHandle).map_err(|_| DisconnectReason::Busy)
+        link.map(|l| LinkRef::Link(LinkHandle(l))).map_err(|_| DisconnectReason::Busy)
     }
 
     fn free(&self, link: LinkHandle) -> Option<(usize, usize)> {

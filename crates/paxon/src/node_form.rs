@@ -35,8 +35,14 @@ const NODE_CHOICES: [(char, &str, bool, i18n::Id); 5] = {
     ]
 };
 
+/// The letter of a channel of a device with layer 2 of its own: nothing can be chosen there.
+const NODE_ACCESS: char = 'a';
+
 /// The column with the properties for the letters `chosen`.
 fn node_properties(chosen: &str) -> String {
+    if chosen.contains(NODE_ACCESS) {
+        return i18n::form::node_device::PORTS_ACCESS.text().to_string();
+    }
     let said = NODE_CHOICES.iter().filter(|(c, _, on, _)| chosen.contains(*c) == *on);
     said.map(|(.., text)| text.text()).collect::<Vec<_>>().join(", ")
 }
@@ -110,7 +116,10 @@ pub fn rename_port(n: &mut NodeSettings, old: &PortInfo, new: &PortInfo, shared:
 /// place among the devices, as it has had it, else the lowest free one. A channel whose device
 /// is gone keeps its own for its return.
 pub fn number_ports(n: &mut NodeSettings, channels: &[(usize, PortInfo)]) {
-    for (place, info) in channels {
+    // (the further channels of a device after all others)
+    let first = |i: &usize| channels[..*i].iter().all(|(place, _)| *place != channels[*i].0);
+    let (firsts, others): (Vec<usize>, Vec<usize>) = (0..channels.len()).partition(first);
+    for (place, info) in firsts.into_iter().chain(others).map(|i| &channels[i]) {
         let id = info.node_id();
         if n.port_number(&id).is_some() {
             continue;
@@ -196,9 +205,10 @@ pub fn channel_changed(form: &mut Control) {
     set_text(form, node::NUMBER, &number);
     set_enabled(form, node::NUMBER, numbered);
     let chosen = row.and_then(|r| r.cells.get(NODE_CHOSEN).cloned()).unwrap_or_default();
+    let access = chosen.contains(NODE_ACCESS);
     for (letter, name, ..) in NODE_CHOICES {
-        set_checked(form, name, chosen.contains(letter));
-        set_enabled(form, name, on && (numbered || name != node::ONLY));
+        set_checked(form, name, chosen.contains(letter) || access && name == node::USERS);
+        set_enabled(form, name, on && !access && (numbered || name != node::ONLY));
     }
 }
 
@@ -222,16 +232,23 @@ pub fn choice_changed(form: &mut Control, name: &str) -> bool {
 }
 
 /// Puts the settings `n` into the window; `channels`: those the node can work on
-/// ([`crate::device_page::DevicePage::node_channels`]); `numbers`: whether the core takes
-/// numbers for them ([`paxcore::CoreLink::numbers_ports`]).
-pub fn show(form: &mut Control, n: &NodeSettings, channels: &[(usize, PortInfo)], numbers: bool) {
+/// ([`crate::device_page::DevicePage::node_channels`]); `access`: those of devices with layer 2
+/// of their own ([`crate::device_page::DevicePage::access_channels`]); `numbers`: whether the
+/// core takes numbers for them ([`paxcore::CoreLink::numbers_ports`]).
+pub fn show(
+    form: &mut Control,
+    n: &NodeSettings,
+    channels: &[(usize, PortInfo)],
+    access: &[(usize, PortInfo)],
+    numbers: bool,
+) {
     set_text(form, node::CALL, &n.call);
     set_text(form, node::SSID_LOW, &n.ssid_low.to_string());
     set_text(form, node::SSID_HIGH, &n.ssid_high.to_string());
     set_text(form, node::TIMEOUT, &n.timeout.to_string());
     set_text(form, node::CONNECTS, &n.connects.to_string());
     if let Some(lv) = form.find_list_mut(node::PORTS) {
-        let row = |(place, info): &(usize, PortInfo)| {
+        let row = |(place, info): &(usize, PortInfo), access: bool| {
             let own = n.port_number(&info.node_id()).filter(|_| numbers);
             let number = own.map_or_else(|| place.to_string(), |n| n.to_string());
             let chosen: String = [
@@ -245,6 +262,8 @@ pub fn show(form: &mut Control, n: &NodeSettings, channels: &[(usize, PortInfo)]
             .filter(|(_, on)| *on)
             .map(|(letter, _)| *letter)
             .collect();
+            let chosen = if access { NODE_ACCESS.to_string() } else { chosen };
+            let on = if access { info.is_in(&n.link_ports) } else { !info.is_in(&n.ports_off) };
             let mut row = Row::new([
                 number.clone(),
                 info.name.clone(),
@@ -254,10 +273,11 @@ pub fn show(form: &mut Control, n: &NodeSettings, channels: &[(usize, PortInfo)]
                 info.node_id(),
                 if numbers { number } else { String::new() },
             ]);
-            row.check = RowCheck::checked(!info.is_in(&n.ports_off));
+            row.check = RowCheck::checked(on);
             row
         };
-        lv.rows = channels.iter().map(row).collect();
+        let all = channels.iter().map(|c| row(c, false));
+        lv.rows = all.chain(access.iter().map(|c| row(c, true))).collect();
         let first = (!lv.rows.is_empty()).then_some(0);
         widgets::lists::select_row(lv, first);
     }
@@ -292,11 +312,14 @@ pub fn read(n: &mut NodeSettings, dialog: &Control) {
     n.connects = read_number(dialog, node::CONNECTS, n.connects.into(), 0, 100) as u32;
     // (a channel whose device is gone for now keeps what is set for it)
     let rows = dialog.find_list(node::PORTS).map_or(&[][..], |lv| &lv.rows);
-    let listed = |is_in: &dyn Fn(&Row) -> bool| -> Vec<(&String, &String, bool)> {
+    let chosen = |r: &Row, letter: char| r.cells[NODE_CHOSEN].contains(letter);
+    let rows_of = |access: bool, is_in: &dyn Fn(&Row) -> bool| -> Vec<(&String, &String, bool)> {
         let rows = rows.iter().filter(|r| r.cells.len() > NODE_ID);
+        let rows = rows.filter(|r| chosen(r, NODE_ACCESS) == access);
         rows.map(|r| (&r.cells[NODE_RADIO], &r.cells[NODE_ID], is_in(r))).collect()
     };
-    let chosen = |r: &Row, letter: char| r.cells[NODE_CHOSEN].contains(letter);
+    put_ports(&mut n.link_ports, &rows_of(true, &|r| r.check.is_checked()));
+    let listed = |is_in: &dyn Fn(&Row) -> bool| rows_of(false, is_in);
     put_ports(&mut n.ports_off, &listed(&|r| !r.check.is_checked()));
     put_ports(&mut n.closed_ports, &listed(&|r| !chosen(r, 'u')));
     put_ports(&mut n.only_ports, &listed(&|r| chosen(r, 'o')));
@@ -355,7 +378,7 @@ mod tests {
         };
         let channels = [(0, info("AXUDP", "AXUDP10093")), (2, info("KISS", "KISSCOM3"))];
         number_ports(&mut n, &channels);
-        show(&mut form, &n, &channels, true);
+        show(&mut form, &n, &channels, &[], true);
         let rows = &form.find_list(node::PORTS).unwrap().rows;
         let checks: Vec<bool> = rows.iter().map(|r| r.check.is_checked()).collect();
         assert_eq!(checks, [true, false]);
@@ -402,7 +425,7 @@ mod tests {
             ..Default::default()
         };
         number_ports(&mut n, &channels);
-        show(&mut form, &n, &channels, true);
+        show(&mut form, &n, &channels, &[], true);
         let rows = |form: &Control| form.find_list(node::PORTS).unwrap().rows.clone();
         assert_eq!(
             rows(&form).iter().map(|r| r.check.is_checked()).collect::<Vec<_>>(),
@@ -473,7 +496,7 @@ mod tests {
         let mut n = NodeSettings::default();
         number_ports(&mut n, &channels);
         let numbered = n.clone();
-        show(&mut form, &n, &channels, true);
+        show(&mut form, &n, &channels, &[], true);
         read(&mut n, &form);
         assert_eq!(n, numbered);
 
@@ -481,7 +504,7 @@ mod tests {
         n.netrom_ports = vec!["GONE".into(), "AXUDP10093".into()];
         n.links = vec!["1 DB0XYZ".into()];
         n.sysop_password = " geheim".into();
-        show(&mut form, &n, &channels, true);
+        show(&mut form, &n, &channels, &[], true);
         let boxes = |form: &Control| {
             NODE_CHOICES.map(|(_, name, ..)| {
                 let on = form.find(name).unwrap().enabled;
@@ -519,6 +542,41 @@ mod tests {
         assert_eq!((&m.links, m.sysop_password.as_str()), (&n.links, " geheim"));
     }
 
+    /// The radio channels of a TNC in host mode: off until they are switched on, with nothing to
+    /// choose. The first has the number of the device, the second one that is free.
+    #[test]
+    fn the_paxnet_dialog_has_the_channels_of_a_tnc() {
+        let build = crate::forms::by_name(node::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let info = |id: &str| PortInfo { id: id.into(), ..Default::default() };
+        let channels = [(1, info("KISSCOM3"))];
+        let access = [(0, info("HM31")), (0, info("HM32"))];
+        let mut n = NodeSettings { link_ports: vec!["FLEX01".into()], ..Default::default() };
+        number_ports(&mut n, &[&channels[..], &access].concat());
+        assert_eq!(n.port_numbers, ["1 KISSCOM3", "0 HM31", "2 HM32"]);
+        show(&mut form, &n, &channels, &access, true);
+        let mut same = n.clone();
+        read(&mut same, &form);
+        assert_eq!(same, n);
+
+        let lv = form.find_list_mut(node::PORTS).unwrap();
+        let checks: Vec<bool> = lv.rows.iter().map(|r| r.check.is_checked()).collect();
+        assert_eq!(
+            (checks, lv.rows[1].cells[2].as_str()),
+            (vec![true, false, false], "nur Zugang")
+        );
+        lv.rows[2].check = RowCheck::Checked;
+        widgets::lists::select_row(lv, Some(2));
+        channel_changed(&mut form);
+        for (_, name, ..) in NODE_CHOICES {
+            assert!(!form.find(name).unwrap().enabled);
+            assert_eq!(checked(&form, name), Some(name == node::USERS));
+        }
+        read(&mut n, &form);
+        assert_eq!(n.link_ports, ["FLEX01", "HM32"]);
+        assert!(n.ports_off.is_empty() && n.closed_ports.is_empty());
+    }
+
     /// The channels have numbers of their own: their place at first, then what is entered for
     /// them. The lines that name a port follow, also when two change places; two channels with
     /// one number, or one without, are not taken.
@@ -536,7 +594,7 @@ mod tests {
         n.blocked = vec!["1:DL* 1".into(), "DL1ABC".into()];
         n.shared = vec!["0 1 1200".into()];
         n.search = vec!["1 DB0DIG".into(), "2".into()];
-        show(&mut form, &n, &channels, true);
+        show(&mut form, &n, &channels, &[], true);
         let mut same = n.clone();
         read(&mut same, &form);
         assert_eq!(same, n);
@@ -569,7 +627,7 @@ mod tests {
         );
 
         // a core of before: no numbers and nothing for PaxNet alone
-        show(&mut form, &NodeSettings::default(), &channels, false);
+        show(&mut form, &NodeSettings::default(), &channels, &[], false);
         for name in [node::NUMBER, node::ONLY] {
             assert!(!form.find(name).unwrap().enabled, "{name}");
         }

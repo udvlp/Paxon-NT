@@ -7,8 +7,9 @@
 //! links as [`LayerEvent`]s. A link is named by a number the layer gives it: the handle of the
 //! engine, the TNC channel or the FlexNet QSO.
 //!
-//! The node works on frame ports, and on a port of its own ([`NodeLayer`]) for the program
-//! itself: what it needs of them besides is [`NodeSide`].
+//! The node works on frame ports, for visitors also on the radio ports of devices, and on a
+//! port of its own ([`NodeLayer`]) for the program itself: what it needs of them besides is
+//! [`NodeSide`].
 
 mod device;
 mod frame;
@@ -101,13 +102,15 @@ pub(crate) enum Monitored {
 pub(crate) enum LayerEvent {
     /// A link the core does not know: a station connected to us (`reset`: again, on a link
     /// that existed; a link found in the device). Answer with [`LinkLayer::accept`] or
-    /// [`LinkLayer::refuse`]. `connect_text`: SID and greeting go out once accepted.
+    /// [`LinkLayer::refuse`]. `connect_text`: SID and greeting go out once accepted. `radio`:
+    /// the radio port of the device, if it tells.
     Incoming {
         link: LinkHandle,
         my_call: String,
         path: String,
         connect_text: bool,
         reset: bool,
+        radio: Option<RadioId>,
     },
     /// The answer to [`Connecting::Pending`]: the link and the own call used.
     ConnectResult {
@@ -227,7 +230,7 @@ pub(crate) trait LinkLayer {
     fn begin_round(&mut self, _now: Time, _out: &mut Vec<LayerEvent>) {}
 
     /// The blocks of received data the connection takes now: without room the link goes into
-    /// own busy (RNR) until there is room again. The device of a link port has its own.
+    /// own busy (RNR) until there is room again.
     fn set_room(&mut self, _link: LinkHandle, _room: usize) {}
 
     /// The longest I field the link sends.
@@ -295,13 +298,21 @@ pub(crate) trait LinkLayer {
 /// What the node needs of the ports it works on, besides [`LinkLayer`].
 pub(crate) trait NodeSide: LinkLayer {
     /// Sets up a link under `my`, the call of any station; `via`: the digipeaters, those up to
-    /// the node marked as repeated.
+    /// the node marked as repeated (which a device cannot have in the way: it leaves them out).
+    /// `radio`: as with [`LinkLayer::connect`].
     fn connect_as(
         &mut self,
+        radio: Option<RadioId>,
         my: ax25::Callsign,
         peer: ax25::Callsign,
         via: Vec<ax25::Digi>,
-    ) -> Result<LinkHandle, DisconnectReason>;
+        now: Time,
+    ) -> Result<LinkRef, DisconnectReason>;
+
+    /// Ends a link once everything has been sent.
+    fn finish(&mut self, link: LinkHandle) {
+        self.disconnect(link, DiscLevel::End);
+    }
 
     /// The I frames the link takes now, and while none of them waits; None while it is not up.
     fn free(&self, link: LinkHandle) -> Option<(usize, usize)>;

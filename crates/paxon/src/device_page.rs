@@ -262,6 +262,9 @@ pub struct DeviceContext {
     pub unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet ([`paxcore::CoreLink::numbers_ports`]).
     pub numbers_ports: bool,
+    /// The radio channels of the running devices with layer 2 of their own on which PaxNet can
+    /// work, if the core knows how ([`paxcore::CoreLink::has_node_link_ports`]).
+    pub access_channels: Vec<(PortId, paxcore::PortInfo)>,
     /// It keeps a name for every device ([`paxcore::CoreLink::names_devices`]).
     pub names_devices: bool,
     /// It lends its ports to other Paxons ([`paxcore::CoreLink::lends_ports`]).
@@ -311,6 +314,7 @@ impl DeviceContext {
             hardware: Hardware::default(),
             unknown: Vec::new(),
             numbers_ports: true,
+            access_channels: Vec::new(),
             names_devices: true,
             lends_ports: true,
             test_signals: true,
@@ -435,6 +439,8 @@ pub struct DevicePage {
     unknown: Vec<DeviceClass>,
     /// The core takes numbers for the ports of PaxNet.
     numbers_ports: bool,
+    /// [`DeviceContext::access_channels`]
+    access_channels: Vec<(PortId, paxcore::PortInfo)>,
     /// It keeps a name for every device.
     names_devices: bool,
     /// It lends its ports.
@@ -772,6 +778,7 @@ impl DevicePage {
             hardware: ctx.hardware,
             unknown: ctx.unknown,
             numbers_ports: ctx.numbers_ports,
+            access_channels: ctx.access_channels,
             names_devices: ctx.names_devices,
             lends_ports: ctx.lends_ports,
             lending: false,
@@ -869,7 +876,8 @@ impl DevicePage {
     /// The settings `n` of PaxNet have a number for each channel ([`crate::node_form::number_ports`]).
     pub fn number_ports(&self, n: &mut NodeSettings) {
         if self.numbers_ports {
-            crate::node_form::number_ports(n, &self.node_channels());
+            let all = [self.node_channels(), self.access_channels()].concat();
+            crate::node_form::number_ports(n, &all);
         }
     }
 
@@ -1363,6 +1371,14 @@ impl DevicePage {
         let before = matches!(class, DeviceClass::Axudp | DeviceClass::Axip);
         show_name(&mut form, &e.device.kind, self.names_devices || before);
         Some((DeviceModal::Properties(i), form))
+    }
+
+    /// The radio channels of devices with layer 2 of their own the node can work on, each with
+    /// the place of its device.
+    pub fn access_channels(&self) -> Vec<(usize, paxcore::PortInfo)> {
+        let place = |port: PortId| self.entries.iter().position(|e| e.port == Some(port));
+        let all = self.access_channels.iter();
+        all.filter_map(|(port, info)| Some((place(*port)?, info.clone()))).collect()
     }
 
     /// The channels the node can work on, with the number the monitor shows for each.

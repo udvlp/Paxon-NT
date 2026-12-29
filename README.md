@@ -85,7 +85,7 @@ behaviour of TheFirmware 2.7b, plus AX.25 2.2 (modulo 128, XID, SREJ received).
 **[PaxNet](https://paxon.app/hb/en/paxnet-overview)**
 
 * A node (digipeater) with a prompt, stations heard, beacons and a sysop's login, across all radio
-  channels but hostmode and FlexNet
+  channels, on hostmode TNCs and PC/FlexNet as [access only](https://paxon.app/hb/en/paxnet-ports#access)
 * [Links](https://paxon.app/hb/en/paxnet-neighbours) to other nodes with FlexNet and NET/ROM (INP3),
   tried with (X)NET, LinBPQ and FlexNet32; DAMA master
 * [Convers](https://paxon.app/hb/en/convers) with the protocol of ppconvers, with partners over radio or TCP

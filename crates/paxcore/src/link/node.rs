@@ -12,8 +12,8 @@ use std::time::Duration;
 use ax25::{Callsign, Digi, PID_TEXT};
 
 use super::{
-    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkState, NodeSide, Refusal, Stopped, TX_LIMIT,
-    Time,
+    Connecting, DiscLevel, LayerEvent, LinkLayer, LinkRef, LinkState, NodeSide, Refusal, Stopped,
+    TX_LIMIT, Time,
 };
 use crate::api::{
     ConnectError, DisconnectReason, LinkFlags, LinkHandle, LinkPhase, LinkStatus, Settings,
@@ -330,10 +330,12 @@ impl LinkLayer for NodeLayer {
 impl NodeSide for NodeLayer {
     fn connect_as(
         &mut self,
+        _radio: Option<RadioId>,
         my: Callsign,
         peer: Callsign,
         via: Vec<Digi>,
-    ) -> Result<LinkHandle, DisconnectReason> {
+        _now: Time,
+    ) -> Result<LinkRef, DisconnectReason> {
         // from here the program is the station connected to
         if self.exists(peer, my) {
             return Err(DisconnectReason::Busy);
@@ -348,8 +350,9 @@ impl NodeSide for NodeLayer {
             path: path.trim_end().to_string(),
             connect_text: true,
             reset: false,
+            radio: None,
         });
-        Ok(other(link))
+        Ok(LinkRef::Link(other(link)))
     }
 
     fn free(&self, link: LinkHandle) -> Option<(usize, usize)> {

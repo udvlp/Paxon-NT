@@ -59,6 +59,10 @@ Après l’identification, `H` énumère aussi ces commandes.
 Caractères pour `MODE` : `+` PaxNet activé sur le port, `-` désactivé, `a` trouver lui-même les voisins FlexNet, `m` maître DAMA, `n`
 `NODES`, `k` nœuds seulement, `p` réservé à PaxNet.
 
+::: since 4.0.4066
+Sur les canaux avec la propriété [accès seul](page:paxnet-ports#access), seuls `+` et `-` s’appliquent.
+:::
+
 Après `P T`, le port redémarre au bout de 20 secondes ; ses connexions se terminent alors.
 
 ::: since 4.0.4060

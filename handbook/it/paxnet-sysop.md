@@ -58,6 +58,10 @@ Dopo l’accesso `H` elenca anche questi comandi.
 Caratteri per `MODE`: `+` PaxNet attivo sulla porta, `-` disattivato, `a` trova da sé i vicini FlexNet, `m` master DAMA, `n` `NODES`, `k` solo
 nodi, `p` riservato a PaxNet.
 
+::: since 4.0.4066
+Sui canali con la proprietà [solo accesso](page:paxnet-ports#access) valgono solo `+` e `-`.
+:::
+
 Dopo `P T` la porta si riavvia trascorsi 20 secondi; le sue connessioni terminano.
 
 ::: since 4.0.4060

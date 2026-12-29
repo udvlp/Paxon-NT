@@ -124,6 +124,7 @@ impl Core {
         let mut kept = Vec::new();
         if keep_links && self.node.is_some() {
             // the node with all its links at one moment, when nothing is under way inside
+            self.end_access_links();
             self.run_ports();
             for i in 0..self.ports.len() {
                 if self.ports[i].running {

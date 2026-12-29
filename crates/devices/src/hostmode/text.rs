@@ -119,6 +119,12 @@ pub fn link_message(text: &str) -> Option<(LinkMessage, String)> {
     None
 }
 
+/// The radio port in front of the station in a link status message: "1:DB0ABC" gives 1.
+pub fn connect_port(s: &str) -> Option<u8> {
+    let (port, _) = s.split_once(':').filter(|(p, _)| p.len() == 1)?;
+    port.parse().ok()
+}
+
 /// The station from a link status message: "1:DB0ABC via DB0XYZ - 12.03.26" gives
 /// "DB0ABC DB0XYZ".
 pub fn connect_path(s: &str) -> String {
@@ -333,6 +339,8 @@ mod tests {
     fn paths() {
         assert_eq!(connect_path("DB0ABC via DB0XYZ"), "DB0ABC DB0XYZ");
         assert_eq!(connect_path("1:DB0ABC - 12.03.26 10:00"), "DB0ABC");
+        assert_eq!(connect_port("1:DB0ABC - 12.03.26 10:00"), Some(1));
+        assert_eq!(connect_port("DB0ABC - 12.03.26 10:00"), None);
         assert_eq!(command_c_path("1:DB0ABC via DB0XYZ"), Some("DB0ABC DB0XYZ".into()));
         assert_eq!(command_c_path("DL1XYZ-3"), Some("DL1XYZ-3".into()));
         assert_eq!(command_c_path("CHANNEL NOT CONNECTED"), None);

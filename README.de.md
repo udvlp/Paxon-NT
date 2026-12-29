@@ -86,7 +86,7 @@ Verhalten der TheFirmware 2.7b, dazu AX.25 2.2 (Modulo 128, XID, SREJ beim Empfa
 **[PaxNet](https://paxon.app/hb/de/paxnet-overview)**
 
 * Ein Knoten (Digipeater) mit Prompt, gehörten Stationen, Baken und Sysop-Anmeldung, über alle
-  Funkkanäle außer Hostmode und FlexNet
+  Funkkanäle, bei Hostmode-TNCs und PC/FlexNet [nur als Zugang](https://paxon.app/hb/de/paxnet-ports#access)
 * [Links](https://paxon.app/hb/de/paxnet-neighbours) zu anderen Knoten mit FlexNet und NET/ROM (INP3),
   erprobt mit (X)NET, LinBPQ und FlexNet32; DAMA-Master
 * [Convers](https://paxon.app/hb/de/convers) mit dem Protokoll von ppconvers, mit Partnern über Funk oder TCP

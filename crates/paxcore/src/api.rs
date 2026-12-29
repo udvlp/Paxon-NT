@@ -1522,6 +1522,9 @@ pub enum NodeLinkState {
 pub struct NodeNeighbour {
     /// The port ([`PortId`]) its link is on.
     pub port: u32,
+    /// The radio port of a device with layer 2 of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radio: Option<RadioId>,
     pub call: String,
     pub net: NodeNet,
     pub state: NodeLinkState,
@@ -1557,6 +1560,9 @@ pub struct NodeVisitor {
     pub link: u64,
     /// The port ([`PortId`]) it comes in on; None: NET/ROM, or the operator of the program.
     pub port: Option<u32>,
+    /// The radio port of a device with layer 2 of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radio: Option<RadioId>,
     pub call: String,
     /// Seconds since its connect.
     pub since: u64,

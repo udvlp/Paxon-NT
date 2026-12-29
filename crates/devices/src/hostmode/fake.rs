@@ -155,7 +155,16 @@ impl FakeTnc {
         let rest = text.get(1..).unwrap_or("").trim().to_string();
         let chan = &mut self.ch[c as usize];
         match upper.chars().next().unwrap_or(' ') {
-            'G' => chan.queue.pop_front().unwrap_or(Response::ok(c)),
+            'G' => {
+                // "G0" leaves the link status, "G1" everything else
+                let status = |r: &Response| r.code == frame::LINK_STATUS;
+                let next = match rest.as_str() {
+                    "0" => chan.queue.iter().position(|r| !status(r)),
+                    "1" => chan.queue.iter().position(status),
+                    _ => Some(0),
+                };
+                next.and_then(|i| chan.queue.remove(i)).unwrap_or(Response::ok(c))
+            }
             'V' => Self::msg(c, frame::MESSAGE, &self.version),
             '#' | '%' => Self::msg(c, frame::ERROR, "INVALID COMMAND"),
             '@' if upper == "@B" => Self::msg(c, frame::MESSAGE, "500"),
@@ -499,7 +508,8 @@ fn tnc3_ports_and_extended_hostmode() {
             handle: 2,
             path: "DB0XYZ".into(),
             my_call: "DL1XYZ-1".into(),
-            connect_text: true
+            connect_text: true,
+            radio: None
         }
     );
     t.command(LinkCommand::Accept { handle: 2 });
@@ -549,6 +559,54 @@ fn ptc_ports() {
     });
     assert_eq!(r, Ok((2, "DL1XYZ".into())));
     assert!(t.tnc().commands(2).contains(&"CDL2ABC".to_string()));
+}
+
+/// A connect under the call of another station: once it has ended the channel does not keep the
+/// call, nor after one that has failed.
+#[test]
+fn a_foreign_call_does_not_stay_on_its_channel() {
+    let mut tnc = FakeTnc::new(4);
+    tnc.busy_calls = vec!["DL1QQQ".into()];
+    let mut t = start_with(tnc, startup());
+    t.ready();
+    assert_eq!(t.connect(1, &["DL1ABC-15"]), Ok((4, "DL1ABC-15".into())));
+    t.tnc().answer_connect(4);
+    t.wait("Connected", |e| matches!(e, LinkEvent::Connected { handle: 4, .. }).then_some(()));
+    assert_eq!(t.tnc().my_call(4), "DL1ABC-15");
+    t.command(LinkCommand::Disconnect { handle: 4, level: DiscLevel::End });
+    t.wait_command(4, "IDL1XYZ");
+    assert_eq!(t.connect(2, &["DL1QQQ"]), Err(ConnectError::NoSsid));
+    assert_eq!(t.tnc().my_call(4), "DL1XYZ");
+}
+
+/// The data of a link that is held stays in the TNC until it is taken again, or the link ends.
+#[test]
+fn a_held_link_leaves_its_data_in_the_tnc() {
+    let mut t = start_with(FakeTnc::new(4), startup());
+    t.ready();
+    t.tnc().incoming(3, "2:DB0XYZ");
+    let e = t.wait("Incoming", |e| matches!(e, LinkEvent::Incoming { .. }).then(|| e.clone()));
+    let LinkEvent::Incoming { handle: 3, path, radio, .. } = e else { panic!() };
+    assert_eq!((path.as_str(), radio), ("DB0XYZ", Some(RadioId::Port(2))));
+    let data = |t: &mut Test| {
+        t.wait("Data", |e| match e {
+            LinkEvent::Data { data, .. } => Some(data.clone()),
+            _ => None,
+        })
+    };
+    t.command(LinkCommand::Hold { handle: 3, on: true });
+    t.wait_command(3, "G1");
+    t.tnc().receive(3, b"one");
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(t.tnc().ch[3].queue.len(), 1);
+    t.command(LinkCommand::Hold { handle: 3, on: false });
+    assert_eq!(data(&mut t), b"one");
+    t.command(LinkCommand::Hold { handle: 3, on: true });
+    thread::sleep(Duration::from_millis(50));
+    t.tnc().receive(3, b"two");
+    t.command(LinkCommand::Disconnect { handle: 3, level: DiscLevel::End });
+    assert_eq!(data(&mut t), b"two");
+    t.wait("end", |e| matches!(e, LinkEvent::Disconnected { handle: 3, .. }).then_some(()));
 }
 
 #[test]
@@ -1027,7 +1085,8 @@ fn answer_text_longer_than_256_resyncs() {
             handle: 1,
             path: "DB0XYZ".into(),
             my_call: "DL1XYZ".into(),
-            connect_text: true
+            connect_text: true,
+            radio: None
         }
     );
 

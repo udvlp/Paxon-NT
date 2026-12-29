@@ -130,6 +130,12 @@ pub fn connect_path(path: &str, port: RadioId) -> String {
     }
 }
 
+/// The channel in a path of the kernel ([`connect_path`]), if it names one.
+pub fn path_channel(path: &str) -> Option<RadioId> {
+    let channel = path.split_whitespace().skip(1).find_map(|w| w.parse::<u8>().ok());
+    channel.filter(|n| *n < 16).map(RadioId::Port)
+}
+
 /// The digipeaters of a monitored frame: "DB0ABC* DB0XYZ" (the star after the last one that
 /// has repeated it).
 pub fn monitor_digis(digis: &[String], next_digi: u8) -> String {
@@ -207,6 +213,8 @@ struct Link {
     /// Connect sent, the other station has not answered yet.
     connecting: bool,
     queue: VecDeque<Vec<u8>>,
+    /// What it receives is left in the kernel ([`LinkCommand::Hold`]).
+    held: bool,
     status: Option<LinkStatus>,
 }
 
@@ -258,6 +266,7 @@ impl<K: Kernel> FlexHost<K> {
                 path: r.path,
                 connecting: false,
                 queue: VecDeque::new(),
+                held: false,
                 status: None,
             });
         }
@@ -433,7 +442,8 @@ impl<K: Kernel> FlexHost<K> {
                 l.path = fp.path();
                 self.event(LinkEvent::Connected { handle: qso, path: fp.path() });
             }
-            if st & STATE_RX_TEXT != 0 {
+            // (once the link has ended the rest is taken in any case)
+            if st & STATE_RX_TEXT != 0 && !(self.links[i].held && st & STATE_MASK > 1) {
                 for _ in 0..28 {
                     let Some(data) = self.kernel.get_i(qso) else {
                         break;
@@ -517,9 +527,11 @@ impl<K: Kernel> FlexHost<K> {
                 continue;
             };
             self.pending.insert(qso);
+            let path = fp.path();
             self.event(LinkEvent::Incoming {
                 handle: qso,
-                path: fp.path(),
+                radio: path_channel(&path),
+                path,
                 my_call: fp.src,
                 connect_text: true,
             });
@@ -594,6 +606,7 @@ impl<K: Kernel> FlexHost<K> {
                     path: fp.path(),
                     connecting: false,
                     queue: VecDeque::new(),
+                    held: false,
                     status: None,
                 });
             }
@@ -636,6 +649,11 @@ impl<K: Kernel> FlexHost<K> {
                 Some(i) => self.links[i].queue.extend(data.chunks(MAX_INFO).map(<[u8]>::to_vec)),
                 None => self.debug(format!("Daten für QSO {handle} ohne Verbindung")),
             },
+            LinkCommand::Hold { handle, on } => {
+                if let Some(i) = self.link_index(handle) {
+                    self.links[i].held = on;
+                }
+            }
             LinkCommand::SendUi { port, dest, my_call, text } => {
                 let dest = match port.number() {
                     Some(n) => format!("{dest} {n}"),
@@ -707,6 +725,7 @@ impl<K: Kernel> FlexHost<K> {
                 path: fp.path(),
                 connecting: true,
                 queue: VecDeque::new(),
+                held: false,
                 status: None,
             });
             return Ok((qso, my_call.clone()));
@@ -1147,6 +1166,45 @@ mod tests {
     }
 
     #[test]
+    fn channel_of_a_path() {
+        assert_eq!(path_channel("DB0ABC 2"), Some(RadioId::Port(2)));
+        assert_eq!(path_channel("DB0ABC 3 DB0XYZ"), Some(RadioId::Port(3)));
+        assert_eq!(path_channel("DB0ABC DB0XYZ"), None);
+        assert_eq!(path_channel(&connect_path("DB0ABC", RadioId::Port(16))), None);
+    }
+
+    /// A held link leaves what comes in the kernel, which keeps the station waiting; once it has
+    /// ended the rest is taken.
+    #[test]
+    fn a_held_link_leaves_its_data_in_the_kernel() {
+        let run_held = |release: bool| {
+            let k = FakeKernel::default();
+            let connect = LinkCommand::Connect {
+                request: 9,
+                port: RadioId::Port(2),
+                path: "DB0ABC".into(),
+                my_calls: vec!["DL1XYZ".into()],
+                deadline: Instant::now() + Duration::from_secs(8),
+            };
+            let mut script =
+                vec![Some(connect), None, Some(LinkCommand::Hold { handle: 1, on: true }), None];
+            if release {
+                script.push(Some(LinkCommand::Hold { handle: 1, on: false }));
+            } else {
+                script.push(None);
+            }
+            let events = run(k.clone(), startup(), script, |n, s| match n {
+                1 => drop(s.states.insert(1, 5)),
+                3 => drop(s.rx.insert(1, VecDeque::from([b"hello".to_vec()]))),
+                _ => assert_eq!(s.rx[&1].len(), 1),
+            });
+            events.contains(&LinkEvent::Data { handle: 1, data: b"hello".to_vec() })
+        };
+        assert!(!run_held(false));
+        assert!(run_held(true));
+    }
+
+    #[test]
     fn incoming_and_monitor() {
         let k = FakeKernel::default();
         {
@@ -1179,7 +1237,8 @@ mod tests {
                 handle: 7,
                 path: "DB0ABC".into(),
                 my_call: "DL1XYZ-1".into(),
-                connect_text: true
+                connect_text: true,
+                radio: None
             }]
         );
         assert!(events.iter().any(|e| matches!(e, LinkEvent::Monitor(m) if m.text == b"cq")));

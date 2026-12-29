@@ -58,6 +58,10 @@ Depois do início de sessão, `H` lista também estes comandos.
 Caracteres para `MODE`: `+` liga o PaxNet na porta, `-` desliga, `a` encontrar por si os vizinhos FlexNet, `m` mestre DAMA, `n` `NODES`, `k`
 só nodes, `p` só para o PaxNet.
 
+::: since 4.0.4066
+Nos canais com a propriedade [só acesso](page:paxnet-ports#access) só valem `+` e `-`.
+:::
+
 Depois de `P T`, a porta reinicia ao fim de 20 segundos; as suas ligações terminam nessa altura.
 
 ::: since 4.0.4060

@@ -21,7 +21,11 @@ Een IP-router en een mailbox zijn niet inbegrepen. Een bestaande mailbox kun je 
 ## Kanalen {#channels}
 
 PaxNet werkt op alle apparaten waarbij Paxon laag 2 zelf afhandelt: AXUDP, AXIP, IPKISS, KISS, 6PACK, SRP, AATiS-modems, TNC7multi, PR430, Direwolf,
-AGWPE en soundmodem. Hostmode-TNC’s en `PC/FlexNet` verzorgen laag 2 in het apparaat en vallen af.
+AGWPE en soundmodem. Hostmode-TNC’s en `PC/FlexNet` verzorgen laag 2 in het apparaat en zijn niet geschikt voor links met buren.
+
+::: since 4.0.4066
+Als [toegang](page:paxnet-ports#access) voor gebruikers benut PaxNet ook hostmode-TNC’s en `PC/FlexNet`.
+:::
 
 ## Beproefde tegenstations {#tested}
 

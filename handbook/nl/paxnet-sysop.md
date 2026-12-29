@@ -58,6 +58,10 @@ hier meteen en zonder bevestiging.
 Tekens voor `MODE`: `+` PaxNet op de poort aan, `-` uit, `a` FlexNet-buren zelf vinden, `m` DAMA-master, `n` `NODES`, `k` alleen nodes, `p`
 alleen voor PaxNet.
 
+::: since 4.0.4066
+Op kanalen met de eigenschap [alleen toegang](page:paxnet-ports#access) gelden alleen `+` en `-`.
+:::
+
 Na `P T` start de poort na 20 seconden opnieuw; zijn verbindingen eindigen daarbij.
 
 ::: since 4.0.4060

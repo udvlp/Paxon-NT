@@ -276,13 +276,14 @@ fn check_node(
         let name = [name.to_string()];
         ports.iter().any(|p| p.info.as_ref().is_some_and(|i| i.is_in(&name)))
     };
+    let of_link = |name: &str| c.devices.iter().any(|d| is_radio_of(&d.kind, name));
     for l in &node.port_numbers {
         let one = NodeSettings { port_numbers: vec![l.clone()], ..NodeSettings::default() };
         match one.numbered_ports().next() {
             None => found.push(format!(
                 "{at}.port_numbers: \"{l}\" is no number (up to {NODE_MAX_PORT}) with the name of a port"
             )),
-            Some((_, name)) if !there(name) => {
+            Some((_, name)) if !there(name) && !of_link(name) => {
                 found.push(format!("{at}.port_numbers: no port has the name \"{name}\""));
             }
             _ => {}
@@ -301,6 +302,15 @@ fn check_node(
         }
     }
 
+    for name in node.link_ports.iter().filter(|n| !of_link(n)) {
+        found.push(format!(
+            "{at}.link_ports: no TNC in host mode and no FlexNet has the radio channel \"{name}\""
+        ));
+    }
+    // (which numbers they have without one of the settings only the running device tells)
+    let access: Vec<u32> = node.link_ports.iter().filter_map(|n| node.port_number(n)).collect();
+    let unnumbered = access.len() < node.link_ports.len();
+
     // the ports named by their numbers
     let works = |p: &&PortLine| p.info.is_some() && p.on;
     for (i, p) in ports.iter().enumerate().filter(|(_, p)| works(p)) {
@@ -315,6 +325,18 @@ fn check_node(
         };
         for n in named {
             let of_number = || ports.iter().filter(|p| p.number == n);
+            let frames = || of_number().any(|p| p.info.is_some());
+            if access.contains(&n) || unnumbered && !frames() {
+                let local = l.line.split_whitespace().any(|w| w.eq_ignore_ascii_case("LOCAL"));
+                let neighbour = l.list == "links" && !local || l.list == "search";
+                if access.contains(&n) && neighbour {
+                    found.push(format!(
+                        "{at}.{}: \"{}\": port {n} is for access only",
+                        l.list, l.line
+                    ));
+                }
+                continue;
+            }
             let why = if of_number()
                 .any(|p| works(&p) && !p.info.as_ref().is_some_and(|i| i.is_in(&node.ports_off)))
             {
@@ -330,6 +352,22 @@ fn check_node(
             };
             found.push(format!("{at}.{}: \"{}\": port {n} {why}", l.list, l.line));
         }
+    }
+}
+
+/// Whether a radio channel of the name `name` can be one of the device `kind`, which has layer 2
+/// of its own: how many it has is known only once it runs.
+fn is_radio_of(kind: &DeviceKind, name: &str) -> bool {
+    match kind {
+        DeviceKind::HostmodeSerial(h) => {
+            let port = h.port.trim();
+            let port =
+                devices::tnc::com_number(port).map_or_else(|| port.to_string(), |n| n.to_string());
+            let rest = name.strip_prefix("HM").and_then(|n| n.strip_prefix(port.as_str()));
+            rest.is_some_and(|r| r.chars().all(|c| c.is_ascii_digit()))
+        }
+        DeviceKind::Flexnet(_) => name.starts_with("FLEX"),
+        _ => false,
     }
 }
 
@@ -413,6 +451,35 @@ mod tests {
         let line = "DB0XYZ-0 to DB0XYZ-3, neighbours set: 1, no sysop password";
         assert_eq!(paxnet(&c).as_deref(), Some(line));
         assert_eq!(serial_ports(&c), [("devices[1]".to_string(), "/dev/ttyUSB0".to_string())]);
+    }
+
+    /// The radio channels of a TNC in host mode: which it has only the running TNC tells.
+    #[test]
+    fn channels_for_access() {
+        let with = |links: &str, access: &str| {
+            let text = r#"
+                version = 1
+                [[devices]]
+                type = "hostmode_serial"
+                port = "COM3"
+                [[devices]]
+                type = "node"
+                call = "DB0XYZ"
+                "#;
+            checked(&format!("{text}links = [{links}]\nlink_ports = [{access}]\n{NUMBERS}")).1
+        };
+        const NUMBERS: &str = "port_numbers = [\"0 HM31\", \"5 HM32\"]\n";
+        let none = Vec::<String>::new();
+        assert_eq!(with("\"0 DB0BOX-8 LOCAL\"", "\"HM31\", \"HM32\""), none);
+        // a number only the TNC knows
+        assert_eq!(with("\"7 DB0BOX-8 LOCAL\"", "\"HM33\""), none);
+        assert_eq!(
+            with("\"5 DB0ABC\"", "\"HM32\", \"FLEX01\""),
+            [
+                "devices[2].link_ports: no TNC in host mode and no FlexNet has the radio channel \"FLEX01\"",
+                "devices[2].links: \"5 DB0ABC\": port 5 is for access only",
+            ]
+        );
     }
 
     #[test]

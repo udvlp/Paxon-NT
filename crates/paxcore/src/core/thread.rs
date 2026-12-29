@@ -212,6 +212,11 @@ pub trait CoreLink {
     fn has_node_commands(&self) -> bool {
         true
     }
+    /// Whether PaxNet works on TNCs in host mode and FlexNet too: not for a core of before
+    /// ([`crate::knows::NODE_LINK_PORTS`]).
+    fn has_node_link_ports(&self) -> bool {
+        true
+    }
     /// Whether the core gives its frames for a recording: one of before does not
     /// ([`Command::Frames`]).
     fn records_frames(&self) -> bool {

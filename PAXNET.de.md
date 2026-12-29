@@ -236,7 +236,7 @@ Jeder Schlüssel darf fehlen; dann gilt seine Vorgabe. Zeiten eines TNC zählen 
 |---|---|
 | `type` | was es ist: eine der Überschriften unten |
 | `disabled` | `true` schaltet das Gerät ab; Vorgabe `false` |
-| `lent` | `true` verleiht den Funkport an ein Paxon auf einem anderen Rechner (`paxon` weiter unten): er gehört dann diesem allein; braucht `lend_ports = true` ([Experimente](#experimente)); nicht für `hostmode-serial`, `flexnet`, `node` und `paxon`; Vorgabe `false` |
+| `lent` | `true` verleiht den Funkport an ein Paxon auf einem anderen Rechner (`paxon` weiter unten): er gehört dann diesem allein; braucht `lend_ports = true` ([Experimente](#experimente)); nicht für `hostmode_serial`, `flexnet`, `node` und `paxon`; Vorgabe `false` |
 
 ### `node`
 
@@ -255,6 +255,7 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `connects` | Verbindungen einer Station zugleich, 0 = beliebig; Vorgabe 16 |
 | `port_numbers` | Nummern der Ports, `"Nummer Name"`, bis 99: `"1 KISS:/dev/ttyACM0:0"` |
 | `ports_off` | Namen von Ports, auf denen PaxNet nicht arbeitet |
+| `link_ports` | Funkkanäle von Hostmode-TNCs und FlexNet, auf denen PaxNet Zugang bietet, mit ihrer ID, `"HM31"`; siehe [unten](#hostmode-tncs-und-flexnet) |
 | `closed_ports` | Namen von Ports, auf denen nur Knoten verbinden dürfen |
 | `only_ports` | Namen von Ports nur für PaxNet, nicht für eigene Verbindungen von Paxon |
 | `links` | Nachbarn, `"Port Rufzeichen [Digipeater] [Art] [Zahl] [Zeichen]"`: siehe unten |
@@ -515,9 +516,26 @@ Der TNC7multi mit dem Schalter auf 1 (FlexNet).
 | `tx_delay`, `persistence`, `slot_time` | wie bei `kiss`; Vorgabe 6, 63, 10 |
 | `parameters` | Parameter von Layer 2 |
 
-Ein TNC im Hostmode (`hostmode_serial`) und FlexNet (`flexnet`) haben ihren eigenen Layer 2: Auf ihnen
-arbeitet PaxNet nicht. `parameters` enthält die Layer-2-Parameter der TheFirmware, einen je Zeile; lass
-es weg, wenn du nichts Bestimmtes ändern willst.
+`parameters` enthält die Layer-2-Parameter der TheFirmware, einen je Zeile; lass es weg, wenn du nichts
+Bestimmtes ändern willst.
+
+### Hostmode-TNCs und FlexNet
+
+Ein TNC im Hostmode (`hostmode_serial`) und FlexNet (`flexnet`) haben ihren eigenen Layer 2. PaxNet
+nutzt sie nur als Zugang: Stationen connecten es dort, und vom Prompt aus erreichen sie Stationen auf dem
+Kanal. Nachbarn (außer `LOCAL`), Digipeating, `FIND` und `PING` gibt es dort nicht. PaxNet arbeitet auf den
+Kanälen, die in `link_ports` stehen:
+
+| ID | Kanal |
+|---|---|
+| `HM3` | TNC2 an `COM3`; `HM30` bei einem PTC-IIe |
+| `HM31`, `HM32` | Port 1 und 2 eines TNC3 oder PTC an `COM3` |
+| `HM/dev/ttyUSB01` | Port 1 an `/dev/ttyUSB0` |
+| `FLEX01` | Kanal 1 von FlexNet |
+
+Jedes Rufzeichen von PaxNet belegt einen Kanal des Hostmode-TNCs, nach denen von Paxon: Setze `ssid_low`
+und `ssid_high` auf nicht mehr, als der TNC hat. Nach außen ruft PaxNet mit dem Rufzeichen des Benutzers
+und umgekehrter SSID (15 minus SSID). Mit einem echten TNC oder FlexNet ist das noch nicht erprobt.
 
 ## 10. Wenn etwas nicht geht
 

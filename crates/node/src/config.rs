@@ -22,7 +22,7 @@ pub struct Config {
     pub about: Vec<u8>,
     /// The calls of the program the node runs in: connects to them go to [`Port::PROGRAM`].
     pub own: Vec<Callsign>,
-    /// The frame ports it works on.
+    /// The ports it works on.
     pub ports: Vec<PortConfig>,
     /// A visitor at the prompt who sends nothing for so many minutes is disconnected; 0: never.
     pub timeout: u32,
@@ -67,7 +67,7 @@ impl Config {
 
     /// The station the settings put behind one of the node's own calls, as a Local (a mailbox
     /// DB0XYZ-8 of the node DB0XYZ-0 to -15). The node keeps one call at least.
-    pub(crate) fn station(&self, call: Callsign) -> Option<&Link> {
+    pub fn station(&self, call: Callsign) -> Option<&Link> {
         let of = |c: Callsign| {
             self.links
                 .iter()
@@ -84,6 +84,27 @@ impl Config {
         let name = self.call()?;
         let other = || self.calls.iter().copied().find(free);
         Some(if name == a || name == b { other().unwrap_or(name) } else { name })
+    }
+
+    /// The call `caller` has for the station `to` on `port`: its own. With layer 2 in the device
+    /// the node cannot be a digipeater on the way: there the SSID is turned round, as with
+    /// NET/ROM, or the TNC of the caller would answer the station on the same frequency.
+    pub(crate) fn call_on(&self, port: Port, caller: Callsign, to: Callsign) -> Callsign {
+        if !self.is_access(port) {
+            return caller;
+        }
+        let turned = caller.with_ssid(15 - caller.ssid());
+        if turned == to { self.call().unwrap_or(turned) } else { turned }
+    }
+
+    /// Whether layer 2 of the port is in the device.
+    pub(crate) fn is_access(&self, port: Port) -> bool {
+        self.port(port).is_some_and(|p| p.access)
+    }
+
+    /// The ports with users the node can send frames of its own on.
+    pub(crate) fn open(&self) -> impl Iterator<Item = &PortConfig> {
+        self.ports.iter().filter(|p| p.users && !p.access)
     }
 
     /// The sysop's own command `word`, whole; `short`: also shortened.
@@ -148,6 +169,10 @@ pub struct PortConfig {
     pub find: bool,
     /// NODES broadcasts are sent and taken.
     pub netrom: bool,
+    /// Layer 2 is in the device: the port is a way to the prompt, and from there to stations,
+    /// with text only. It has no neighbours but Locals, the node sends no frames there itself,
+    /// and nobody comes over it to another station but over the prompt.
+    pub access: bool,
 }
 
 /// The protocol with a neighbour.

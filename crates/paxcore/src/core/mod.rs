@@ -31,6 +31,7 @@ mod lend;
 mod node;
 mod node_keep;
 mod node_lines;
+mod node_ports;
 mod node_remote;
 mod node_state;
 mod node_tcp;
@@ -354,7 +355,7 @@ impl PortEntry {
         match &mut self.layer {
             Layer::Frame(f) => Some(f.as_mut()),
             Layer::Node(n) => Some(n),
-            Layer::Device(_) => None,
+            Layer::Device(d) => Some(d),
         }
     }
 
@@ -733,7 +734,12 @@ impl Core {
     /// The number of the device of port `no` as the monitor shows it: the one the node's
     /// settings give it, else its place.
     fn device_number(&self, no: PortId) -> u32 {
-        self.number_of(no, self.port_index(no).and_then(|i| self.ports[i].info.as_ref()))
+        let port = self.port_index(no).map(|i| &self.ports[i]);
+        // (a device with layer 2 of its own has the number of its first radio port)
+        match port.and_then(Core::first_radio) {
+            Some(radio) => self.number_of(no, Some(&radio)),
+            None => self.number_of(no, port.and_then(|p| p.info.as_ref())),
+        }
     }
 
     /// ... with what the port tells about itself.

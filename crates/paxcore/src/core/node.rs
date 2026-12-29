@@ -1,5 +1,5 @@
-//! The node (PaxNet) on the frame ports: hands it what happens on its links and does what it
-//! asks for.
+//! The node (PaxNet) on the ports: hands it what happens on its links and does what it asks
+//! for. Which ports it has there: [`super::node_ports`].
 //!
 //! The settings have it as a device ([`config::DeviceKind::Node`]), so it has a port of its own
 //! ([`NodeLayer`]), over which the operator connects to and through it. The links of the node
@@ -18,12 +18,15 @@ use node::{
 
 use super::node_keep::{Awaited, seed};
 use super::node_lines::node_lines;
+use super::node_ports::{digis_of, place_of, port_of};
 use super::node_remote::Sysop;
 use super::node_tcp::{Line as TcpLine, TcpEvent, TcpLink};
 use super::{Core, Layer, PortEntry, RX_LIMIT};
-use crate::api::{DisconnectReason, LinkHandle, SavedLink};
+use crate::api::{ConnectError, DisconnectReason, LinkHandle, SavedLink};
 use crate::ids::PortId;
-use crate::link::{DiscLevel, LayerEvent, Monitored, NodeLayer, NodeSide, Refusal, own_calls};
+use crate::link::{
+    DiscLevel, LayerEvent, LinkLayer, LinkRef, Monitored, NodeLayer, NodeSide, Refusal, own_calls,
+};
 use crate::monitor;
 use crate::port::{DeviceStatus, PortInfo};
 use crate::say::Say;
@@ -66,7 +69,10 @@ pub(super) struct NodeHost {
 pub(super) struct NodeLink {
     pub(super) id: LinkId,
     pub(super) port: PortId,
-    pub(super) link: LinkHandle,
+    pub(super) link: LinkRef,
+    /// Its calls: here, and there (of a link that has gone on after a restart none).
+    pub(super) my: Callsign,
+    pub(super) peer: Callsign,
     /// An incoming link the node has not answered yet.
     pub(super) waiting: bool,
     /// It rests until its port is there again after a restart.
@@ -75,6 +81,24 @@ pub(super) struct NodeLink {
     pub(super) room: usize,
     /// The room for I frames of the node it has been told last.
     told: Option<(usize, usize)>,
+}
+
+impl NodeLink {
+    /// Ends it in `layer`, whatever its state.
+    pub(super) fn end(&self, layer: &mut dyn LinkLayer, level: DiscLevel) {
+        match self.link {
+            LinkRef::Pending(request) => layer.cancel_connect(request),
+            LinkRef::Link(link) if self.waiting => {
+                layer.refuse(link, Refusal::Busy, false, &self.busy());
+            }
+            LinkRef::Link(link) => drop(layer.disconnect(link, level)),
+        }
+    }
+
+    /// What a station gets that is turned away by a device, which has taken its link already.
+    fn busy(&self) -> Vec<u8> {
+        text::encode(&format!("*** {}: busy\r", self.my))
+    }
 }
 
 /// A link of the node over TCP.
@@ -116,24 +140,48 @@ impl NodeHost {
         self.node.input(now, input);
     }
 
-    /// A port as the node names it.
+    /// A port as the node names it (a frame port, or its own).
     fn name_of(&self, port: PortId) -> node::Port {
-        if port == self.port { node::Port::PROGRAM } else { node::Port(port.0) }
+        if port == self.port { node::Port::PROGRAM } else { port_of(port, None) }
     }
 
     fn by_id(&self, id: LinkId) -> Option<usize> {
         self.links.iter().position(|l| l.id == id)
     }
 
-    pub(super) fn add(&mut self, id: LinkId, port: PortId, link: LinkHandle, waiting: bool) {
+    pub(super) fn add(&mut self, id: LinkId, port: PortId, link: LinkRef, waiting: bool) {
+        self.add_between(id, port, link, waiting, (Callsign::default(), Callsign::default()));
+    }
+
+    /// A link between `calls`: that here, that of the station.
+    fn add_between(
+        &mut self,
+        id: LinkId,
+        port: PortId,
+        link: LinkRef,
+        waiting: bool,
+        (my, peer): (Callsign, Callsign),
+    ) {
         let (kept, room, told) = (None, RX_LIMIT, None);
-        self.links.push(NodeLink { id, port, link, waiting, kept, room, told });
+        self.links.push(NodeLink { id, port, link, my, peer, waiting, kept, room, told });
     }
 
     /// The node as it was before a restart.
     pub(super) fn resume(&mut self, node: Node) {
         self.node = node;
         self.next = Some(0);
+    }
+}
+
+/// Why a device has not set up a link. (Without a free channel, or one connected with the
+/// station already, the station may well be there.)
+fn no_link(e: ConnectError) -> ax25::Reason {
+    match e {
+        ConnectError::NoSsid
+        | ConnectError::NotSimultaneous
+        | ConnectError::ChannelAlreadyConnected
+        | ConnectError::NoFreeChannel => ax25::Reason::Busy,
+        _ => ax25::Reason::LinkFailure,
     }
 }
 
@@ -229,12 +277,8 @@ impl Core {
         }
         let Some(h) = self.node.take_if(|h| h.port == no) else { return };
         for l in h.links {
-            if let Some(p) = self.node_port(l.port) {
-                if l.waiting {
-                    p.refuse(l.link, Refusal::Busy, false, &[]);
-                } else {
-                    p.disconnect(l.link, DiscLevel::Kill);
-                }
+            if let Some(p) = self.ports.iter_mut().find(|p| p.no == l.port && p.running) {
+                l.end(p.layer(), DiscLevel::Kill);
             }
         }
         self.set_transmitters(&[]);
@@ -246,8 +290,8 @@ impl Core {
         }
     }
 
-    /// The settings of the node with what the core knows besides: its frame ports, the calls of
-    /// the program.
+    /// The settings of the node with what the core knows besides: its ports, the calls of the
+    /// program.
     pub(super) fn node_config(&self, s: &NodeSettings) -> Config {
         let own = own_calls(&self.settings.my_calls);
         let own: Vec<Callsign> = own.iter().filter_map(|c| Callsign::parse(c)).collect();
@@ -266,17 +310,31 @@ impl Core {
         let port = |(no, info): &(PortId, PortInfo)| {
             let (kind, name) = info.kind_and_name();
             PortConfig {
-                port: node::Port(no.0),
+                port: port_of(*no, None),
                 number: self.number_of(*no, Some(info)),
                 kind: kind.into(),
                 name: name.into(),
                 users: !info.is_in(&s.closed_ports),
                 find: info.is_in(&s.find_ports),
                 netrom: info.is_in(&s.netrom_ports),
+                access: false,
             }
         };
         let on = all.iter().filter(|(_, info)| !info.is_in(&s.ports_off));
         let mut ports: Vec<PortConfig> = on.map(port).collect();
+        let radios = self.numbered_radios().into_iter().filter(|r| r.is_on(s));
+        ports.extend(radios.map(|r| {
+            let (kind, name) = r.kind_and_name();
+            PortConfig {
+                port: port_of(r.port, r.radio),
+                number: r.number,
+                kind: kind.into(),
+                name: name.into(),
+                users: true,
+                access: true,
+                ..PortConfig::default()
+            }
+        }));
         ports.sort_by_key(|p| p.number);
         Config {
             calls: calls.filter(|c| !own.contains(c)).collect(),
@@ -367,14 +425,16 @@ impl Core {
         let taken = range.filter(|r| c.own.contains(r) && !c.calls.is_empty());
         let all: Vec<Callsign> = c.calls.iter().copied().chain(taken).collect();
         for p in &mut self.ports {
-            let on = c.ports.iter().any(|q| q.port.0 == p.no.0);
+            let on = c.ports.iter().any(|q| place_of(q.port).0 == p.no);
             match &mut p.layer {
                 Layer::Frame(f) => {
                     let calls = if f.is_node_only() { &all } else { &c.calls };
                     f.engine.set_node_calls(if on { calls } else { &[] });
                 }
                 Layer::Node(n) => n.set_calls(&c.calls),
-                Layer::Device(_) => {}
+                Layer::Device(d) => {
+                    d.serve_node(if on { &c.calls } else { &[] }, &self.settings);
+                }
             }
         }
     }
@@ -398,8 +458,8 @@ impl Core {
             return Some(e);
         };
         let on = h.name_of(port);
-        let known =
-            |link: &LinkHandle| h.links.iter().position(|l| l.port == port && l.link == *link);
+        let at = |link: LinkRef| h.links.iter().position(|l| l.port == port && l.link == link);
+        let known = |link: &LinkHandle| at(LinkRef::Link(*link));
         let (i, link) = match &e {
             LayerEvent::NodeIncoming { .. } | LayerEvent::NodeDigipeat(_) => (0, None),
             LayerEvent::Monitor(Monitored::Frame { frame, sent }) => {
@@ -412,6 +472,46 @@ impl Core {
                     },
                 );
                 return Some(e);
+            }
+            LayerEvent::Monitor(Monitored::Device(m)) => {
+                let own = |c: &Callsign| self.programs.links.iter().any(|l| l.my() == *c);
+                if let Some(input) = h.monitored(port, m, own) {
+                    h.input(now, input);
+                }
+                return Some(e);
+            }
+            // a device names no link twice: the one before has gone unheard
+            LayerEvent::Incoming { link, my_call, path, reset: false, radio, .. } => {
+                if let Some(i) = known(link) {
+                    let link = h.links.remove(i).id;
+                    h.input(now, Input::Down { link, reason: ax25::Reason::LinkFailure });
+                }
+                let calls = &h.node.config().calls;
+                let my = Callsign::parse(my_call).filter(|c| calls.contains(c));
+                let Some(my) = my.filter(|_| port != h.port) else { return Some(e) };
+                let peer = path.split_whitespace().next().and_then(Callsign::parse);
+                let (from, handle) = (h.called_port(port, *radio), *link);
+                let (id, via) = (h.node.new_link(), digis_of(path));
+                let calls = (my, peer.unwrap_or_default());
+                h.add_between(id, port, LinkRef::Link(handle), true, calls);
+                match (from, peer) {
+                    (Some(from), Some(peer)) => {
+                        h.input(now, Input::Incoming { link: id, port: from, my, peer, via });
+                    }
+                    _ => self.node_refuse(id),
+                }
+                return None;
+            }
+            LayerEvent::ConnectResult { request, result } => {
+                let Some(i) = at(LinkRef::Pending(*request)) else { return Some(e) };
+                match result {
+                    Ok((link, _)) => h.links[i].link = LinkRef::Link(*link),
+                    Err(e) => {
+                        let (link, reason) = (h.links.remove(i).id, no_link(*e));
+                        h.input(now, Input::Down { link, reason });
+                    }
+                }
+                return None;
             }
             LayerEvent::Data { link, .. }
             | LayerEvent::Connected { link }
@@ -426,11 +526,21 @@ impl Core {
         let input = match (e, link) {
             (LayerEvent::NodeIncoming { link: handle, my, peer, via }, _) => {
                 let link = h.node.new_link();
-                h.add(link, port, handle, true);
+                h.add_between(link, port, LinkRef::Link(handle), true, (my, peer));
                 Input::Incoming { link, port: on, my, peer, via }
             }
             (LayerEvent::NodeDigipeat(frame), _) => Input::Digipeat { port: on, frame },
-            (LayerEvent::Data { pid, data, .. }, Some(link)) => Input::Data { link, pid, data },
+            (LayerEvent::Data { pid, data, .. }, Some(link)) => {
+                // (a device may give more at a time than a frame has)
+                let mut parts = data.chunks(ax25::MAX_INFO).map(<[u8]>::to_vec);
+                let first = parts.next().unwrap_or_default();
+                let rest: Vec<_> = parts.collect();
+                h.input(now, Input::Data { link, pid, data: first });
+                for data in rest {
+                    h.input(now, Input::Data { link, pid, data });
+                }
+                return None;
+            }
             (LayerEvent::Connected { .. }, Some(link)) => Input::Up { link },
             (LayerEvent::Disconnected { reason: r, .. }, Some(link)) => {
                 h.links.remove(i);
@@ -463,7 +573,9 @@ impl Core {
         let no = p.no;
         if let Some(side) = p.node_side() {
             for l in h.links.iter().filter(|l| l.port == no) {
-                side.set_room(l.link, l.room);
+                if let Some(link) = l.link.link() {
+                    side.set_room(link, l.room);
+                }
             }
         }
     }
@@ -489,12 +601,14 @@ impl Core {
             }
         }
         let down = |p: &&PortEntry| p.status.0 == DeviceStatus::Error;
-        h.node.set_down(ports.iter().filter(down).map(|p| node::Port(p.no.0)).collect());
+        let down: Vec<PortId> = ports.iter().filter(down).map(|p| p.no).collect();
+        let all = h.node.config().ports.iter().map(|p| p.port);
+        h.node.set_down(all.filter(|p| down.contains(&place_of(*p).0)).collect());
         // the room of its links for I frames, where it has changed
         let mut rooms = Vec::new();
         for l in &mut h.links {
             let p = ports.iter_mut().find(|p| p.no == l.port && p.running);
-            let free = p.and_then(|p| p.node_side()).and_then(|p| p.free(l.link));
+            let free = p.and_then(|p| p.node_side()).and_then(|p| p.free(l.link.link()?));
             let Some((frames, most)) = free.filter(|_| !l.waiting) else { continue };
             if l.told.replace((frames, most)) != Some((frames, most)) {
                 rooms.push(Input::Room { link: l.id, frames, most });
@@ -554,7 +668,7 @@ impl Core {
         let gone = before.iter().filter(|n| !up.contains(n)).map(|n| (n, false));
         let new = up.iter().filter(|n| !before.contains(n)).map(|n| (n, true));
         for ((port, call, net), up) in gone.chain(new) {
-            let port = self.device_number(PortId(port.0));
+            let port = self.node_number(*port);
             self.ext.node_neighbour(port, &call.to_string(), super::node_state::net(*net), up);
         }
     }
@@ -638,26 +752,34 @@ impl Core {
         match a {
             Action::Connect { link, port, my, peer, via } => {
                 let Some(h) = &self.node else { return };
-                let port = if port == node::Port::PROGRAM { h.port } else { PortId(port.0) };
+                let (port, radio) = match port {
+                    node::Port::PROGRAM => (h.port, None),
+                    port => place_of(port),
+                };
+                let time = self.time();
                 let result = match self.node_port(port) {
-                    Some(p) => p.connect_as(my, peer, via).map_err(reason),
+                    Some(p) => p.connect_as(radio, my, peer, via, time).map_err(reason),
                     None => Err(ax25::Reason::LinkFailure),
                 };
                 let Some(h) = &mut self.node else { return };
                 match result {
-                    Ok(handle) => h.add(link, port, handle, false),
+                    Ok(l) => h.add_between(link, port, l, false, (my, peer)),
                     Err(reason) => h.input(now, Input::Down { link, reason }),
                 }
             }
             // ([`Core::node_tcp_action`])
             Action::Dial { .. } => {}
             Action::Accept { link } => self.node_link(link, |f, l| {
-                f.accept(l.link, false);
+                if let Some(link) = l.link.link() {
+                    f.accept(link, false);
+                }
                 l.waiting = false;
             }),
             Action::Refuse { link } => self.node_refuse(link),
             Action::Send { link, pid, data } => self.node_link(link, |p, l| {
-                p.send_info(l.link, pid, data);
+                if let Some(link) = l.link.link() {
+                    p.send_info(link, pid, data);
+                }
                 // the node hears of the room it has now in any case
                 l.told = None;
             }),
@@ -670,16 +792,18 @@ impl Core {
             }
             Action::Disconnect { link, after_data } => {
                 let h = self.node.as_ref();
-                if h.is_some_and(|h| h.by_id(link).is_some_and(|i| h.links[i].waiting)) {
+                let none = |l: &NodeLink| l.waiting || l.link.link().is_none();
+                if h.is_some_and(|h| h.by_id(link).is_some_and(|i| none(&h.links[i]))) {
                     self.node_refuse(link);
                     if let Some(h) = &mut self.node {
                         h.input(now, Input::Down { link, reason: ax25::Reason::Normal });
                     }
                     return;
                 }
-                let level = if after_data { DiscLevel::End } else { DiscLevel::Cancel };
-                self.node_link(link, |f, l| {
-                    f.disconnect(l.link, level);
+                self.node_link(link, |f, l| match l.link.link() {
+                    Some(link) if after_data => f.finish(link),
+                    Some(link) => drop(f.disconnect(link, DiscLevel::Cancel)),
+                    None => {}
                 });
             }
             Action::Compression { port, calls } => {
@@ -693,7 +817,7 @@ impl Core {
                     p if port == node::Port::NETROM || port == node::Port::PROGRAM => {
                         if p == node::Port::NETROM.0 { "NET/ROM".into() } else { "-".into() }
                     }
-                    p => self.device_number(PortId(p)).to_string(),
+                    _ => self.node_number(port).to_string(),
                 };
                 self.ext.sysop_login(&port, &peer.to_string(), right);
             }
@@ -711,7 +835,7 @@ impl Core {
                 }
             }
             Action::SendFrame { port, frame } => {
-                if let Some(p) = self.node_port(PortId(port.0)) {
+                if let Some(p) = self.node_port(place_of(port).0) {
                     p.send_frame(frame);
                 }
             }
@@ -729,8 +853,8 @@ impl Core {
                 let rests = h.by_id(link).filter(|&i| h.links[i].kept.is_some());
                 if let Some(i) = rests {
                     let l = h.links.remove(i);
-                    if let Some(kept) = l.kept {
-                        h.awaited.leave(l.port, l.link, *kept);
+                    if let (Some(kept), Some(link)) = (l.kept, l.link.link()) {
+                        h.awaited.leave(l.port, link, *kept);
                     }
                 } else if !h.awaited.cancel(link) {
                     return Some(a);
@@ -753,12 +877,12 @@ impl Core {
         }
     }
 
+    /// Turns a caller away, or gives up a link the device has not set up yet.
     fn node_refuse(&mut self, link: LinkId) {
-        self.node_link(link, |p, l| p.refuse(l.link, Refusal::Busy, false, &[]));
-        if let Some(h) = &mut self.node
-            && let Some(i) = h.by_id(link)
-        {
-            h.links.remove(i);
+        let Core { ports, node: Some(h), .. } = self else { return };
+        let Some(l) = h.by_id(link).map(|i| h.links.remove(i)) else { return };
+        if let Some(p) = ports.iter_mut().find(|p| p.no == l.port) {
+            l.end(p.layer(), DiscLevel::Cancel);
         }
     }
 }

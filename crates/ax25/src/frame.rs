@@ -222,6 +222,11 @@ impl Callsign {
     pub fn ssid(&self) -> u8 {
         self.ssid
     }
+
+    /// The same call with the SSID `ssid` (0 to 15).
+    pub fn with_ssid(self, ssid: u8) -> Callsign {
+        Callsign { ssid: ssid & 15, ..self }
+    }
 }
 
 /// The callsign as text knows it; no SSID is SSID 0.

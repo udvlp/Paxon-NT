@@ -25,6 +25,28 @@ La case dans la liste active PaxNet sur le canal. Pour le canal sélectionné :
 
 Sans **Réservé à PaxNet, pas à Paxon**, le terminal et le nœud se partagent le canal ; les indicatifs décident qui reçoit une connexion.
 
+## TNC en mode hôte et PC/FlexNet {#access}
+
+::: since 4.0.4066
+Sur les canaux de ces périphériques, PaxNet offre seulement un accès : les stations s’y connectent au nœud et, depuis l’invite, les stations du
+canal sont joignables. Les canaux figurent dans la liste dès que le périphérique fonctionne, sont désactivés et portent la propriété
+**accès seul**.
+
+| | Sur ces canaux |
+|---|---|
+| possible | connexions à l’invite, à des destinations et voisins sur d’autres canaux, à des stations du canal, stations entendues, balises |
+| impossible | voisins, digipeating, `FIND`, `PING`, maître DAMA |
+
+- Chaque indicatif de PaxNet occupe un canal du TNC en mode hôte, après ceux de Paxon. Ne réglez pas plus de SSID que le TNC n’a de canaux
+  libres.
+- Vers l’extérieur, PaxNet appelle avec l’indicatif de l’utilisateur et le SSID inversé : `DL1ABC-1` devient `DL1ABC-14`.
+- Les connexions sur ces canaux se terminent au redémarrage du core.
+- `PC/FlexNet` et PaxNet ont besoin d’indicatifs différents.
+- Si le TNC sait travailler en KISS, configurez-le plutôt [ainsi](page:kiss) : ces limites ne s’appliquent alors pas.
+
+Cette fonction n’a pas encore été essayée avec un TNC ou `PC/FlexNet`.
+:::
+
 ## Accès par Internet {#internet}
 
 Les utilisateurs de n’importe quelle adresse joignent PaxNet par le périphérique [AXUDP accès utilisateurs](page:axudp-users) sans y être

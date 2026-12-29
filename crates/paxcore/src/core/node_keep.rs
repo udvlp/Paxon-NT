@@ -21,7 +21,7 @@ use super::node::NodeHost;
 use super::{Core, Layer};
 use crate::api::{LinkHandle, SavedLink};
 use crate::ids::PortId;
-use crate::link::{DiscLevel, KeptLinks, LinkLayer};
+use crate::link::{DiscLevel, KeptLinks, LinkLayer, LinkRef};
 use crate::port::PortInfo;
 
 /// What is kept has this version; another one is not read. A new field needs none if it is
@@ -113,24 +113,25 @@ impl Core {
         let mut own = KeptLinks::default();
         let mut links = Vec::new();
         for l in h.links.iter_mut().filter(|l| !l.waiting) {
+            let Some(link) = l.link.link() else { continue };
             let layer = ports.iter_mut().find(|p| p.no == l.port).map(|p| &mut p.layer);
             let engine = match (l.kept.take(), layer) {
                 (Some(kept), _) => Some(*kept),
                 (None, Some(Layer::Frame(f))) => {
-                    let Some(kept) = f.engine.node_link_snapshot(l.link.0) else { continue };
-                    f.engine.forget(l.link.0);
+                    let Some(kept) = f.engine.node_link_snapshot(link.0) else { continue };
+                    f.engine.forget(link.0);
                     Some(kept)
                 }
                 (None, Some(Layer::Node(n))) => {
                     own = n.kept();
-                    if !own.has(l.link) {
+                    if !own.has(link) {
                         continue;
                     }
                     None
                 }
                 _ => continue,
             };
-            links.push(KeptLink { id: l.id, port: l.port, link: l.link, room: l.room, engine });
+            links.push(KeptLink { id: l.id, port: l.port, link, room: l.room, engine });
         }
         let known = |no: PortId| ports.iter().find(|p| p.no == no).and_then(|p| p.info.clone());
         let config = h.node().config();
@@ -172,7 +173,7 @@ impl Core {
         h.offset = kept.ms.saturating_sub(ms);
         h.awaited = Awaited { ports: kept.ports, until: Some(until), ..Awaited::default() };
         for l in kept.links {
-            h.add(l.id, l.port, l.link, false);
+            h.add(l.id, l.port, LinkRef::Link(l.link), false);
             if let Some(new) = h.links.last_mut() {
                 (new.room, new.kept) = (l.room, l.engine.map(Box::new));
             }
@@ -291,7 +292,7 @@ impl Core {
         let mut lost = Vec::new();
         for l in h.links.iter_mut().filter(|l| l.port == no) {
             let Some(kept) = l.kept.take() else { continue };
-            if !f.engine.restore_node_link(l.link.0, &kept) {
+            if !l.link.link().is_some_and(|l| f.engine.restore_node_link(l.0, &kept)) {
                 lost.push(l.id);
             }
         }

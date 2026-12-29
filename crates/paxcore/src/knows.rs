@@ -66,6 +66,10 @@ pub const NODE_CONVERS: &str = "node-convers";
 /// added after the protocol version, as [`NODE_PORTS`].
 pub const NODE_COMMANDS: &str = "node-commands";
 
+/// PaxNet on the radio channels of devices with layer 2 of their own
+/// ([`config::NodeSettings::link_ports`]), added after the protocol version, as [`NODE_PORTS`].
+pub const NODE_LINK_PORTS: &str = "node-link-ports";
+
 /// The names of all devices ([`config::DeviceKind::name`]), added after the protocol version, as
 /// [`NODE_PORTS`]: before only AXUDP and AXIP devices had one.
 pub const DEVICE_NAMES: &str = "device-names";

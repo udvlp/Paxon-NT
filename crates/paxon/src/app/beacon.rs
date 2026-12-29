@@ -527,16 +527,20 @@ impl App {
         let mut all: Vec<Channel> = air
             .into_iter()
             .map(|c| {
-                // (those of link devices belong to no node)
+                // (those of link devices are PaxNet's only if its settings name them)
                 let state = self.model.ports.states.get(&c.port);
                 let info = state.and_then(|s| s.info.as_ref()).filter(|_| c.radio.is_none());
+                let of_node = node.is_some_and(|n| match info {
+                    _ if c.radio.is_some() => n.link_ports.contains(&c.id),
+                    Some(i) => !i.is_in(&n.ports_off) && !self.is_lent(c.port),
+                    None => false,
+                });
                 Channel {
                     id: info.filter(|_| !old_core).map_or(c.id.clone(), |i| i.node_id()),
                     radio: c.id,
                     name: c.name,
                     own: own.contains(&c.port),
-                    of_node: node.zip(info).is_some_and(|(n, i)| !i.is_in(&n.ports_off))
-                        && !self.is_lent(c.port),
+                    of_node,
                 }
             })
             .collect();
