@@ -374,6 +374,41 @@ fn a_dialog_closes_the_menus_and_the_list_of_the_window_beneath() {
 }
 
 #[test]
+fn every_second_click_on_a_list_is_a_double_click() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let row = |i| crate::lists::Row { cells: vec![format!("Row {i}")], ..Default::default() };
+    let rows = (0..5).map(row).collect();
+    form.child(
+        "V",
+        Kind::ListView(crate::widget::ListView {
+            columns: vec![crate::widget::Column { width: 80, ..Default::default() }],
+            list: crate::lists::ListViewState { rows, ..Default::default() },
+            double_click_events: true,
+            report: true,
+            ..Default::default()
+        }),
+        Rect::new(150, 110, 120, 80),
+        |_| {},
+    );
+    if let Kind::ListBox(lb) = &mut form.find_mut("L").unwrap().kind {
+        lb.double_click_events = true;
+    }
+    for name in ["L", "V"] {
+        let r = rect_of(&form, name);
+        let (x, y) = (r.x + 30, r.y + 40);
+        let double = Event::DoubleClick(Source::of(form.find(name).unwrap()));
+        let mut doubles = Vec::new();
+        for _ in 0..4 {
+            let events = ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+            ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+            doubles.push(events.contains(&double));
+        }
+        // the third click of three is a single one, as on Windows
+        assert_eq!(doubles, [false, true, false, true], "{name}");
+    }
+}
+
+#[test]
 fn a_form_is_drawn_dark_unless_it_keeps_the_light_colours() {
     let Some((mut form, fonts, _)) = setup() else { return };
     let light = form.render_as(&fonts, false);

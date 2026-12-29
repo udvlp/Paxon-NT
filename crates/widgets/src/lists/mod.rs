@@ -59,6 +59,12 @@ pub struct Press {
 }
 
 impl Press {
+    /// Whether it is a double click: every second click in a row, as on Windows (the third one
+    /// is a single click, else a quick click too many would open a folder's subfolder as well).
+    pub(crate) fn is_double(&self) -> bool {
+        self.clicks != 0 && self.clicks.is_multiple_of(2)
+    }
+
     /// A single click without modifier keys.
     pub fn click(x: i32, y: i32, button: MouseButton) -> Press {
         Press { x, y, button, mods: Mods::default(), clicks: 1 }

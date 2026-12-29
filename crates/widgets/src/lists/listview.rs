@@ -390,7 +390,7 @@ impl ListViewAt<'_> {
     /// on a row is a double click (`Response::double_click`); on a check box it toggles again.
     pub fn press(self, st: &mut ListViewState, press: Press) -> Response {
         let ListViewAt { lv, r, face, assets } = self;
-        let Press { x, y, button, mods, clicks } = press;
+        let Press { x, y, button, mods, .. } = press;
         if !is_report(lv) || button == MouseButton::Middle {
             return Response::default();
         }
@@ -438,7 +438,7 @@ impl ListViewAt<'_> {
         };
         let mut out = listview_apply(lv, st, &rep, i, sel);
         if button == MouseButton::Left {
-            out.double_click = clicks >= 2;
+            out.double_click = press.is_double();
             let (c0, c1) = rep.check_x();
             let cx = x - rep.rows.x + st.scroll_x - rep.left_of(0);
             if rep.checks && cx >= c0 && cx < c1 {
