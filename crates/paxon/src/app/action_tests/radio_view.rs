@@ -405,3 +405,30 @@ fn the_window_stays_on_top() {
     assert!(on_top(&mut r, w));
     assert_eq!(crate::controls::checked(r.root(w), radio::ON_TOP), Some(true));
 }
+
+/// Another window deletes the first memory while the second is changed here: it stays the one
+/// that is changed.
+#[test]
+fn a_memory_moved_by_another_window_is_still_the_one_changed() {
+    let fonts = crate::resources::fonts();
+    let (mut r, w) = opened(&fonts);
+    let names = |r: &Rig| {
+        r.app.config.radio_memories.iter().map(|m| m.name.clone()).collect::<Vec<_>>().join(" ")
+    };
+    r.app.config.radio_memories.push(memory_of("Turm", DB0ABC, ""));
+    r.app.config.radio_memories.push(memory_of("Wald", DB0ABC, ""));
+    select(&mut r, w, 1);
+    r.press(w, radio::EDIT);
+    let d = r.form(memory::FORM);
+    r.app.config.radio_memories.remove(0);
+    crate::controls::set_text(r.root(d), memory::NAME, "Tal 2");
+    r.press(d, memory::OK);
+    assert_eq!(names(&r), "Tal 2 Turm Wald");
+    // deleted there: it is entered as a new one
+    select(&mut r, w, 0);
+    r.press(w, radio::EDIT);
+    let d = r.form(memory::FORM);
+    r.app.config.radio_memories.remove(0);
+    r.press(d, memory::OK);
+    assert_eq!(names(&r), "Turm Wald Tal 2");
+}

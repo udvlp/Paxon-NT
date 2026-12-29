@@ -601,7 +601,7 @@ impl App {
         }
     }
 
-    /// The beacons in the open list; the one selected stays it, in an empty one the first gets it.
+    /// The beacons in the open list; its row selected stays, in an empty one the first gets it.
     fn show_beacons(&self, root: &mut Control) {
         let channels = self.beacon_channels();
         let call = self.node_call().unwrap_or_else(|| "PaxNet".into());
@@ -618,7 +618,16 @@ impl App {
     /// The core's beacons have changed or have gone out.
     pub(super) fn beacons_told(&mut self, cx: &mut Context, beacons: Vec<BeaconInfo>) {
         let paxnet = self.config.runs_paxnet();
+        let root = cx.find(list::FORM).and_then(|id| cx.get(id));
+        let id = root.and_then(|root| selected(self, root)).map(|(id, _)| id);
         self.ui.beacons = beacons.into_iter().map(|b| Shown::new(b, paxnet)).collect();
+        // the one selected stays it, also if another window has deleted one before it
+        if let Some(row) = self.ui.beacons.iter().position(|b| Some(b.info.id) == id)
+            && let Some(root) = cx.find(list::FORM).and_then(|id| cx.get(id))
+            && let Some(l) = root.find_list_mut(list::LIST)
+        {
+            select_row(l, Some(row));
+        }
         self.show_beacon_mark(cx);
     }
 
