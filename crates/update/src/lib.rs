@@ -600,10 +600,10 @@ const RELAUNCH_SCRIPT: &str =
 
 /// `sh apply.sh <pid> <dmg> <bundle>`: once the process has ended (right away without a pid),
 /// replaces the app bundle by the `Paxon.app` in the disk image and starts it. If anything
-/// fails, the old bundle stays and starts again. `PAXON_NO_OPEN` leaves out the start (for the
-/// test, and for the core, whose service starts it).
+/// fails, the old bundle stays and starts again, and the script ends with 1. `PAXON_NO_OPEN`
+/// leaves out the start (for the test, and for the core, whose service starts it).
 const MAC_SCRIPT: &str = r#"#!/bin/sh
-pid=$1 dmg=$2 app=$3
+pid=$1 dmg=$2 app=$3 code=1
 while [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
 mnt=$(/usr/bin/mktemp -d) || exit 1
 if /usr/bin/hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mnt" "$dmg" >/dev/null
@@ -612,6 +612,7 @@ then
   if /usr/bin/ditto "$mnt/Paxon.app" "$app.new"; then
     if /bin/mv "$app" "$app.old"; then
       if /bin/mv "$app.new" "$app"; then
+        code=0
         /bin/rm -rf "$app.old"
       else
         /bin/mv "$app.old" "$app"
@@ -623,6 +624,7 @@ then
 fi
 /bin/rmdir "$mnt"
 [ -n "$PAXON_NO_OPEN" ] || /usr/bin/open "$app"
+exit $code
 "#;
 
 #[cfg(test)]
@@ -818,6 +820,23 @@ mod tests {
         assert_eq!(fs::read_to_string(app.join("Contents/version")).unwrap(), "new");
         assert!(!dir.join("Applications/Paxon.app.new").exists());
         assert!(!dir.join("Applications/Paxon.app.old").exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A disk image that cannot be used is an error, and the app stays as it was.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_app_not_replaced_is_told() {
+        let dir = scratch("mac-no-update");
+        let app = dir.join("Paxon.app");
+        fs::create_dir_all(&app).unwrap();
+        fs::write(app.join("version"), "old").unwrap();
+        let file = dir.join("Paxon.dmg");
+        fs::write(&file, "no disk image").unwrap();
+        let sha256 = sha256_of(&file).unwrap();
+        let replaced = replace(&Install::MacApp(app.clone()), &Download { file, sha256 });
+        assert!(replaced.is_err());
+        assert_eq!(fs::read_to_string(app.join("version")).unwrap(), "old");
         fs::remove_dir_all(&dir).unwrap();
     }
 
