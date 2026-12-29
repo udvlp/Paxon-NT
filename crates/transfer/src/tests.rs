@@ -1563,6 +1563,61 @@ fn a_waiting_binsplit_part_survives_an_old_sender_date() {
     assert!(off < Duration::from_secs(2), "{modified:?}");
 }
 
+/// The last two parts of a set at the same time on two connections: the set is combined once,
+/// by the one stored last, and a part whose transfer has not ended is not taken from it.
+#[test]
+fn the_last_parts_of_a_set_at_once_are_combined_once() {
+    let dir = TempDir::new("bs2");
+    let src = dir.path().join("archive.zip");
+    let data = test_data(3_500, 5);
+    std::fs::write(&src, &data).unwrap();
+    let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
+    pre.size_per_part = 2;
+    pre.temp_dir = dir.path().join("tmp");
+    let parts: Vec<Vec<u8>> = pre
+        .prepare()
+        .unwrap()
+        .iter()
+        .map(|j| match &j.source {
+            Source::File(p) => std::fs::read(p).unwrap(),
+            Source::Memory(_) => unreachable!(),
+        })
+        .collect();
+    assert_eq!(parts.len(), 2);
+    let check = |c: &Context, actions: Vec<Action>| {
+        let saved = actions.iter().filter(|a| matches!(a, Action::Saved(_))).count();
+        assert_eq!(saved, 1, "{actions:?}");
+        assert!(!format!("{actions:?}").contains("Error"), "{actions:?}");
+        assert!(!format!("{actions:?}").contains("Cannot"), "{actions:?}");
+        assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+        assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+    };
+    let written = |c: &Context| {
+        let mut storage = DiskStorage::new(c);
+        [&parts[0], &parts[1]].map(|part| {
+            let mut p = storage.create().unwrap();
+            p.append(part).unwrap();
+            storage.commit(p, b"archive.b0x", None)
+        })
+    };
+    let run = |w: Work| match w.run() {
+        WorkDone::Combined(actions) => actions,
+        WorkDone::Md5(_) => unreachable!(),
+    };
+    // both complete, stored one after the other
+    let c = ctx(&dir.path().join("one"), "DL1ABC");
+    let [first, last] = written(&c);
+    let first = run(first);
+    assert!(!first.iter().any(|a| matches!(a, Action::Saved(_))), "{first:?}");
+    check(&c, run(last));
+    // both at once
+    for i in 0..20 {
+        let c = ctx(&dir.path().join(format!("{i}")), "DL1ABC");
+        let threads = written(&c).map(|w| std::thread::spawn(move || run(w)));
+        check(&c, threads.into_iter().flat_map(|t| t.join().unwrap()).collect());
+    }
+}
+
 /// TR-2 (c): the folder for incomplete files holds at most min(8 GiB, half the free space).
 #[test]
 fn incomplete_files_quota() {

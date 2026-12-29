@@ -8,7 +8,7 @@
 //! [`Output::work`](crate::Output::work), and the caller runs it where it does not hold up the
 //! connection and hands the result back with [`Transfer::work_done`](crate::Transfer::work_done).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -264,6 +264,35 @@ pub struct DiskPartial {
     path: PathBuf,
     /// Didadit: the file with the ranges received, for a resume.
     index: Option<PathBuf>,
+    receiving: Receiving,
+}
+
+/// The files of transfers that have not ended.
+static RECEIVING: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+fn receiving() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+    RECEIVING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether `path` is the file of a transfer that has not ended: a BinSplit part is none yet.
+pub(crate) fn is_being_received(path: &Path) -> bool {
+    receiving().contains(path)
+}
+
+/// Keeps a file in [`RECEIVING`] until it is dropped.
+struct Receiving(PathBuf);
+
+impl Receiving {
+    fn new(path: &Path) -> Self {
+        receiving().insert(path.to_path_buf());
+        Receiving(path.to_path_buf())
+    }
+}
+
+impl Drop for Receiving {
+    fn drop(&mut self) {
+        receiving().remove(&self.0);
+    }
 }
 
 impl DiskPartial {
@@ -271,7 +300,8 @@ impl DiskPartial {
     /// pieces.
     fn new(file: File, path: PathBuf, index: Option<PathBuf>, buffered: bool) -> Self {
         let file = if buffered { BufWriter::new(file) } else { BufWriter::with_capacity(0, file) };
-        DiskPartial { file, path, index }
+        let receiving = Receiving::new(&path);
+        DiskPartial { file, path, index, receiving }
     }
 }
 
@@ -377,10 +407,13 @@ impl Storage for DiskStorage {
         let ctx = self.ctx.clone();
         let name = remote_name.to_vec();
         Work::Combine(Commit::new(move || {
-            let DiskPartial { file, path, index } = p;
+            let DiskPartial { file, path, index, receiving } = p;
             if let Ok(f) = file.into_inner() {
                 let _ = f.sync_all();
             }
+            // one part at a time: the last two of a set would each find the set complete
+            let _one = crate::postprocess::lock_parts(&path);
+            drop(receiving);
             // The sender's date goes to the file only once it has left the folder for
             // incomplete files: a BinSplit part waiting there for the others keeps the local
             // time, else an old date would make `tidy_incomplete` remove it.
@@ -395,7 +428,7 @@ impl Storage for DiskStorage {
     }
 
     fn discard(&mut self, p: DiskPartial) {
-        let DiskPartial { file, path, index } = p;
+        let DiskPartial { file, path, index, receiving: _receiving } = p;
         drop(file);
         match index {
             // a Didadit file that is not what was announced: no resume either
@@ -409,7 +442,7 @@ impl Storage for DiskStorage {
 
     fn keep(&mut self, mut p: DiskPartial, blocks: &BlockList) {
         let _ = p.sync();
-        let DiskPartial { file, path, index } = p;
+        let DiskPartial { file, path, index, receiving: _receiving } = p;
         drop(file);
         if let Some(i) = index {
             let _ = blocks.write_index(&i);
