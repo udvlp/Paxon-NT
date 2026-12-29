@@ -183,3 +183,35 @@ fn beacons_changed_at_the_end_are_written() {
     super::settings::write_last(&path, Change::Beacons(vec![beacon("after")]), None);
     assert_eq!(Config::load_core(&path).unwrap().beacons, [beacon("after")]);
 }
+
+/// A window changes beacons faster than the core has them written: its next change is made from
+/// its own last, which nobody else has changed meanwhile. The beacons themselves go by commands.
+#[test]
+fn beacons_changed_in_a_row_are_no_change_of_another() {
+    let mut c = Config { beacons: vec![beacon("one")], ..Default::default() };
+    let rig = Rig::new(&c);
+    let mut w = rig.window();
+    let mut base = config::revision(&w.settings());
+    let mut put = |w: &mut Window, c: &Config| {
+        let settings = c.settings_toml().unwrap();
+        let base = std::mem::replace(&mut base, config::revision(&settings));
+        w.send(Command::PutCoreSettings { settings, base: Some(base) });
+        w.send(Command::CoreSettings { request: RequestId(1) });
+        w.wait(|e| match e {
+            Event::CoreSettings { .. } => Some(()),
+            Event::CoreSettingsRefused { .. } => panic!("refused"),
+            _ => None,
+        });
+    };
+    for text in ["two", "three", "four"] {
+        c.beacons = vec![beacon(text)];
+        put(&mut w, &c);
+    }
+    // the core has the first one written now
+    rig.handle.settings_changed("", Change::Beacons(vec![beacon("two")]));
+    c.general.core_keep_running = true;
+    put(&mut w, &c);
+    let written = Config::load_core(&rig.dir.path().join("paxon.toml")).unwrap();
+    assert!(written.general.core_keep_running);
+    assert_eq!(written.beacons, [beacon("two")]);
+}
