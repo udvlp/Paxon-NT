@@ -40,6 +40,12 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// Whether the next line is a command: only then there is a prompt.
+    pub(crate) fn takes_command(&self) -> bool {
+        let other = self.convers || self.waits || self.asked.is_some() || self.writing.is_some();
+        !other && self.monitor.is_none()
+    }
+
     pub fn new(now: u64) -> Session {
         Session {
             input: Vec::new(),
@@ -79,11 +85,13 @@ impl Node {
         }
     }
 
-    /// The answer to a command that took its time: for a visitor at the prompt only.
+    /// The answer to a command that took its time, for a visitor who is not connected onwards.
     pub(crate) fn later(&mut self, link: LinkId, text: &str) {
-        let waits = self.links.get(&link).is_some_and(|l| l.partner.is_none());
-        if waits {
-            self.say(link, &format!("\r{text}\r"));
+        if self.links.get(&link).is_none_or(|l| l.partner.is_some()) {
+            return;
+        }
+        self.say(link, &format!("\r{text}\r"));
+        if self.links.get_mut(&link).and_then(Link::session).is_some_and(|s| s.takes_command()) {
             self.prompt(link);
         }
     }

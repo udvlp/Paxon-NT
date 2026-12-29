@@ -1027,6 +1027,25 @@ fn the_digipeater_of_a_station_found() {
     assert_eq!(b.line(v, "setsearch\r"), "*** ports with users: 1 2\r\r=>");
 }
 
+/// Who has gone into the convers meanwhile, or writes a text, gets the answer without a prompt.
+#[test]
+fn an_answer_that_comes_later() {
+    let mut b = Bed::new(config());
+    let (v, sysop) = (b.visitor(), b.incoming(Port::PROGRAM, NODE, "DL1OWN", "").0);
+    b.line(v, "find dl7qqq\r");
+    b.line(v, "convers 5\r");
+    b.line(sysop, "sysop\r");
+    b.line(sysop, "find dl7qqq\r");
+    b.line(sysop, "write i\r");
+    for link in [v, sysop] {
+        b.room(link, 1000);
+    }
+    let a = b.wait(40_000);
+    for link in [v, sysop] {
+        assert_eq!(text(&a, link), "\r*** DL7QQQ not found\r");
+    }
+}
+
 /// The search of another node for a station that has not been heard goes out on the other ports
 /// with users, once whatever ways it comes; other frames go back where they came from.
 #[test]
