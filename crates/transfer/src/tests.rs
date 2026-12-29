@@ -1101,11 +1101,8 @@ fn binsplit_selected_parts() {
     let all = std::fs::read(&src).unwrap();
     let mut acc = crc32_update(&all[..4096], 0xFFFF_FFFF);
     assert!(p.check_accumulated_crc(&mut acc));
-    let mut q = SendFileQueue::default();
-    for j in jobs {
-        q.enqueue(j);
-    }
-    q.release();
+    // the part files go with their jobs
+    drop(jobs);
     assert_eq!(std::fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
 }
 
