@@ -129,7 +129,11 @@ struct Cores(Vec<PathBuf>);
 impl Drop for Cores {
     fn drop(&mut self) {
         for s in &self.0 {
-            if let Some(info) = lock::running(s) {
+            // (asked first: one that ends by itself just now may have left its process ID to
+            // the core of another test)
+            if paxon_link::link::end_core(s).is_err()
+                && let Some(info) = lock::running(s)
+            {
                 kill(info.pid);
             }
         }
