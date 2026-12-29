@@ -460,14 +460,16 @@ enum Held {
 ///   frames waiting for it. From 9 on, and after 3 polls without an answer, it is polled every
 ///   10 s only. The poll is the last I frame of the window; an RR, RNR or REJ if there is none,
 ///   when it has more to say, and after a poll without an answer (an I frame up to 30 bytes
-///   may poll again). The window grows by one after I frames acknowledged whole and is halved
-///   when they are not twice in a row. T1, T2 and T3 rest, no round trip is measured: a poll
-///   without an answer counts as T1 expired, N2 and `@L` apply. Every 30 s a pause of 1 s
-///   takes new connects. Whatever else goes out (UA to a connect, DM, UI, repeated frames)
-///   waits until the user polled has answered, the answer to a user's own poll until its turn,
-///   which comes at once. All own frames carry the DAMA bit. When it ends the links poll one
-///   after the other, so that the slaves learn it. Not done: I frames to other users during
-///   the wait on a full duplex port (the engine does not know of one).
+///   may poll again). The window is maxframe; only with [`Window::Grow`](crate::Window::Grow) or
+///   [`Window::Adapt`](crate::Window::Adapt), which the program does not set, it grows by one
+///   after I frames acknowledged whole and is halved when they are not twice in a row. T1, T2
+///   and T3 rest, no round trip is measured: a poll without an answer counts as T1 expired, N2
+///   and `@L` apply. Every 30 s a pause of 1 s takes new connects. Whatever else goes out (UA to
+///   a connect, DM, UI, repeated frames) waits until the user polled has answered, the answer to
+///   a user's own poll until its turn, which comes at once. All own frames carry the DAMA bit.
+///   When it ends the links poll one after the other, so that the slaves learn it. Not done:
+///   I frames to other users during the wait on a full duplex port (the engine does not know of
+///   one).
 /// * Header compression of FlexNet ([`set_compression`](Engine::set_compression)) on links the
 ///   node carries on over a neighbour, modulo 8 only: SABM and UA have the number of the link
 ///   (1 to 1000) in two bytes, I, S, DISC and FRMR frames then the short header; SABM, UA and
