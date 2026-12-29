@@ -450,6 +450,49 @@ pub struct DevicePage {
     renamed: Vec<(String, String)>,
     /// Until when each port calibrates.
     calibrations: BTreeMap<PortId, Instant>,
+    /// What the open TNC dialog has taken over from the devices on its serial port.
+    taken_over: Option<TakenOver>,
+}
+
+/// The fields of the TNC dialog that follow the other devices on its serial port.
+#[derive(Clone, Debug, PartialEq)]
+struct LineFields {
+    baudrate: String,
+    rts_cts: bool,
+    number: String,
+}
+
+impl LineFields {
+    fn of(dialog: &Control) -> LineFields {
+        LineFields {
+            baudrate: combo_text(dialog, tnc::BAUD_RATE),
+            rts_cts: checked(dialog, tnc::RTS_CTS).unwrap_or_default(),
+            number: text(dialog, tnc::KISS_PORT).unwrap_or_default(),
+        }
+    }
+}
+
+/// The fields of the TNC dialog before and after they followed the devices on a port.
+#[derive(Clone, Debug)]
+struct TakenOver {
+    before: LineFields,
+    after: LineFields,
+}
+
+impl TakenOver {
+    /// The fields as they were before; what the user has changed since stays.
+    fn undo(self, dialog: &mut Control) {
+        let (now, TakenOver { before, after }) = (LineFields::of(dialog), self);
+        if now.baudrate == after.baudrate {
+            set_text(dialog, tnc::BAUD_RATE, &before.baudrate);
+        }
+        if now.rts_cts == after.rts_cts {
+            set_checked(dialog, tnc::RTS_CTS, before.rts_cts);
+        }
+        if now.number == after.number {
+            set_text(dialog, tnc::KISS_PORT, &before.number);
+        }
+    }
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -736,6 +779,7 @@ impl DevicePage {
             tunes_radios: ctx.tunes_radios,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
+            taken_over: None,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -1493,19 +1537,24 @@ impl DevicePage {
 
     /// Another serial port in the open TNC dialog of the device `i`: if other devices are on it,
     /// their baud rate and handshake are shown, which all on one port have in common, and the
-    /// first number (KISS port, TNC, port of the ring) that none of them has.
-    pub fn tnc_port_changed(&self, i: usize, dialog: &mut Control) {
+    /// first number (KISS port, TNC, port of the ring) that none of them has. They go again with
+    /// the next port: on the way to "COM10" the dialog passes by "COM1".
+    pub fn tnc_port_changed(&mut self, i: usize, dialog: &mut Control) {
         let Some(class) = self.entries.get(i).map(|e| DeviceClass::of(&e.device.kind)) else {
             return;
         };
         if !matches!(class, DeviceClass::Kiss | DeviceClass::Sixpack | DeviceClass::Srp) {
             return;
         }
+        if let Some(taken) = self.taken_over.take() {
+            taken.undo(dialog);
+        }
         let port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
         let others = self.entries.iter().enumerate().filter(|(n, _)| *n != i);
         let others: Vec<&TncSettings> =
             others.filter_map(|(_, e)| on_line(&e.device.kind, &port)).collect();
         let Some(first) = others.first() else { return };
+        let before = LineFields::of(dialog);
         set_text(dialog, tnc::BAUD_RATE, &first.baudrate.to_string());
         set_checked(dialog, tnc::RTS_CTS, first.rts_cts);
         let taken = |n: i64| others.iter().any(|t| i64::from(t.kiss_port) == n);
@@ -1515,6 +1564,7 @@ impl DevicePage {
         {
             set_text(dialog, tnc::KISS_PORT, &free.to_string());
         }
+        self.taken_over = Some(TakenOver { before, after: LineFields::of(dialog) });
     }
 
     /// The other devices on the serial port of the device `i` get its baud rate and handshake,
@@ -1547,6 +1597,7 @@ impl DevicePage {
     /// The settings dialog closed: with OK the values of the dialog, checked and limited,
     /// become the device's new settings, and those of PaxNet name its channel as it is now.
     pub fn properties_closed(&mut self, page: &mut Control, i: usize, dialog: &Control, ok: bool) {
+        self.taken_over = None;
         let Some(e) = self.entries.get_mut(i) else {
             return;
         };
@@ -2918,6 +2969,48 @@ mod hostmode_port_tests {
         // a core on Windows: COM1..COM255
         let (ports, index) = hostmode_ports(&h, &core_on("windows", &[]));
         assert_eq!((ports.len(), index), (255, Some(1)));
+    }
+}
+
+#[cfg(test)]
+mod tnc_port_tests {
+    use super::*;
+
+    /// While the port is typed the dialog passes by the ports of other devices: what it takes
+    /// over of one ("COM1") goes again with the next character ("COM10"), what the user enters
+    /// stays.
+    #[test]
+    fn a_port_passed_by_leaves_nothing() {
+        let fonts = crate::resources::fonts();
+        let load = |unit: &str| Some(crate::forms::by_name(unit)?(i18n::Language::German, &fonts));
+        let on = |port: &str, baudrate: u32, rts_cts: bool| {
+            let t = TncSettings { port: port.into(), baudrate, rts_cts, ..Default::default() };
+            Device::new(DeviceKind::Kiss(t))
+        };
+        let devices = [on("COM1", 9600, true), on("", 38400, false)];
+        let mut form = load(crate::forms::devices::id::FORM).expect("page");
+        let mut page = DevicePage::new(&devices, DeviceContext::numbered(2));
+        page.fill(&mut form);
+        widgets::lists::select_row(form.find_list_mut(LIST).expect("list"), Some(1));
+        let (_, mut dialog) = page.properties_clicked(&form, &load).expect("dialog");
+        let line = |d: &Control| {
+            let rts_cts = checked(d, tnc::RTS_CTS).expect("box");
+            (combo_text(d, tnc::BAUD_RATE), rts_cts, text(d, tnc::KISS_PORT).unwrap_or_default())
+        };
+        let own = line(&dialog);
+        assert_eq!(own, ("38400".into(), false, "0".into()));
+        let port = |page: &mut DevicePage, dialog: &mut Control, port: &str| {
+            set_text(dialog, tnc::PORT, port);
+            page.tnc_port_changed(1, dialog);
+        };
+        port(&mut page, &mut dialog, "COM1");
+        assert_eq!(line(&dialog), ("9600".into(), true, "1".into()));
+        port(&mut page, &mut dialog, "COM10");
+        assert_eq!(line(&dialog), own);
+        port(&mut page, &mut dialog, "COM1");
+        set_text(&mut dialog, tnc::BAUD_RATE, "19200");
+        port(&mut page, &mut dialog, "COM10");
+        assert_eq!(line(&dialog), ("19200".into(), false, "0".into()));
     }
 }
 
