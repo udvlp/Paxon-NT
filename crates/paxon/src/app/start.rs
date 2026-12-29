@@ -182,6 +182,8 @@ impl App {
             sounds_later: Vec::new(),
             core_settings_told: None,
             devices_changed: None,
+            given: Vec::new(),
+            numbers_sent: false,
             core_folders: None,
             journals: Default::default(),
             core_base: None,
@@ -274,14 +276,16 @@ impl App {
     /// which writes them ([`Command::PutCoreSettings`]).
     pub fn persist(&mut self) {
         let mut given = false;
+        // (the core keeps the ports of the devices with the settings that come after them)
+        let numbers_sent = std::mem::take(&mut self.numbers_sent) && self.core_base.is_some();
         if let Some(p) = &self.config_path
-            && self.saved.as_ref() != Some(&self.config)
+            && (self.saved.as_ref() != Some(&self.config) || numbers_sent)
         {
             let core = self.config.settings_toml().ok();
             // before the first write there is nothing to compare with: the settings of the
             // start are no change (a core on another computer tells its own a while later)
             if let Some(saved) = &self.saved
-                && saved.settings_toml().ok() != core
+                && (saved.settings_toml().ok() != core || numbers_sent)
                 && let Some(settings) = core
             {
                 // made from the settings last told by the core; never without them (the
@@ -295,8 +299,9 @@ impl App {
                             let text = i18n::main::CORE_CHANGE_LOST.text().to_string();
                             self.ui.add_report(text);
                             (self.wake)();
+                        } else {
+                            given = true;
                         }
-                        given = true;
                     }
                     None => {
                         crate::log::error("core settings changed before the core told them");
@@ -322,7 +327,7 @@ impl App {
             }
         }
         if given {
-            self.ask_devices_taken();
+            self.settings_given();
         }
     }
 

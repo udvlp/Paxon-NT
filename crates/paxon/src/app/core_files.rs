@@ -30,6 +30,8 @@ struct Upload {
     channel: usize,
     /// The station on the channel: the file is for that one.
     call: String,
+    /// Its connection has ended meanwhile ([`Transfers::link_ended`]).
+    gone: bool,
     file: SendFile,
     name: String,
     source: Box<dyn Read>,
@@ -52,6 +54,16 @@ pub(super) struct Transfers {
     uploads: HashMap<RequestId, Upload>,
     downloads: HashMap<RequestId, Download>,
     next_upload: u64,
+}
+
+impl Transfers {
+    /// The connection on `channel` has ended: what is on its way for it is for no later one,
+    /// also not of the same station.
+    pub(super) fn link_ended(&mut self, channel: usize) {
+        for u in self.uploads.values_mut().filter(|u| u.channel == channel) {
+            u.gone = true;
+        }
+    }
 }
 
 /// Where a folder chosen on the core's computer goes: an edit of a form (the settings).
@@ -386,7 +398,8 @@ impl App {
         self.files.next_upload += 1;
         let upload = self.files.next_upload;
         let call = self.model.info(channel).map(|i| i.call.clone()).unwrap_or_default();
-        self.next_piece(cx, Upload { channel, call, file, name, source, size, offset: 0, upload });
+        let u = Upload { channel, call, gone: false, file, name, source, size, offset: 0, upload };
+        self.next_piece(cx, u);
     }
 
     /// Sends the next piece of `u`.
@@ -434,7 +447,8 @@ impl App {
             *p = PathBuf::from(path);
         }
         // the station may have gone meanwhile, and another one be on the channel
-        let there = self.model.connected(u.channel)
+        let there = !u.gone
+            && self.model.connected(u.channel)
             && self.model.info(u.channel).is_some_and(|i| i.call == u.call);
         match ChannelNo::new(u.channel).filter(|_| there) {
             Some(channel) => {

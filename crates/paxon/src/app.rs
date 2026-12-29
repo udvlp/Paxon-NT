@@ -151,6 +151,11 @@ pub struct App {
     core_settings_told: Option<core_settings::Told>,
     /// What this window last changed of the devices, should the core refuse it.
     devices_changed: Option<core_settings::DevicesChanged>,
+    /// The settings given to the core without an answer yet, the oldest first.
+    given: Vec<core_settings::Given>,
+    /// The ports of the devices were told to the core, whose settings are the same as before:
+    /// they go to it all the same.
+    numbers_sent: bool,
     /// The folders on the core's computer that empty ones in its settings mean, as the core
     /// has told them.
     core_folders: Option<paxcore::DefaultFolders>,

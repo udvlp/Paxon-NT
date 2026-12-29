@@ -210,6 +210,38 @@ fn a_device_deleted_leaves_the_lent_port_lent() {
     assert_eq!(rig.told.lock().unwrap().lent, [[PortId(1)]]);
 }
 
+/// Two windows change the devices at once: the ports each tells come before its settings. The
+/// file keeps those of the settings taken, and the window refused is told them.
+#[test]
+fn the_ports_of_settings_refused_are_none_of_the_file() {
+    let mut c = Config { devices: vec![axudp("a", false)], ..Default::default() };
+    let rig = Rig::new(&c);
+    let (mut first, mut late) = (rig.window(), rig.window());
+    let base = Some(config::revision(&first.settings()));
+    late.settings();
+    let numbers = |ports: &[u32]| ports.iter().map(|&p| Some(PortId(p))).collect::<Vec<_>>();
+    c.devices.push(axudp("b", false));
+    first.send(Command::DeviceNumbers { numbers: numbers(&[0, 1]) });
+    first.settings();
+    late.send(Command::DeviceNumbers { numbers: numbers(&[2]) });
+    late.settings();
+    first.send(Command::PutCoreSettings { settings: c.settings_toml().unwrap(), base });
+    let told = late.wait(|e| match e {
+        Event::CoreSettingsChanged { device_numbers, .. } => Some(device_numbers),
+        _ => None,
+    });
+    assert_eq!(told, Some(numbers(&[0, 1])));
+    let theirs = Config { devices: vec![axudp("c", false)], ..Default::default() };
+    // (told again meanwhile, as with a second change)
+    late.send(Command::DeviceNumbers { numbers: numbers(&[3]) });
+    late.send(Command::PutCoreSettings { settings: theirs.settings_toml().unwrap(), base });
+    let told = late.wait(|e| match e {
+        Event::CoreSettingsRefused { device_numbers, .. } => Some(device_numbers),
+        _ => None,
+    });
+    assert_eq!(told, Some(numbers(&[0, 1])));
+}
+
 fn beacon(text: &str) -> config::BeaconSettings {
     config::BeaconSettings { text: text.into(), ..Default::default() }
 }

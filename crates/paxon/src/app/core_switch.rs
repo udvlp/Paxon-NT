@@ -153,6 +153,10 @@ impl App {
         // (its events are the old core's)
         drop(old.shutdown(false));
         self.core_ended = false;
+        // (the channel it reserved is one of the old core's, which has freed it)
+        if let Some((_, d)) = self.dialogs.find_mut::<super::connect_dlg::ConnectDialog>() {
+            d.channel = None;
+        }
         // the dialogs show the old core's state: they close
         for id in self.dialogs.open.keys().copied().collect::<Vec<_>>() {
             cx.close(id, DialogResult::Cancel);
@@ -162,6 +166,8 @@ impl App {
         self.core_base = None;
         self.core_settings_told = None;
         self.devices_changed = None;
+        self.given.clear();
+        self.numbers_sent = false;
         self.core_folders = None;
         self.sounds_later.clear();
         self.ui.notes.forget();

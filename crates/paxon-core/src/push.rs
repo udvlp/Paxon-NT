@@ -95,10 +95,28 @@ impl Text {
 #[derive(Serialize, Deserialize)]
 struct Registered {
     client: String,
+    /// Which key it was made with ([`mark`]): one made anew under the name is another client's.
+    /// Empty: by a core up to 4.0.4065.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    key: String,
     #[serde(flatten)]
     target: PushTarget,
     #[serde(skip)]
     texts: BTreeMap<ChannelNo, Text>,
+}
+
+impl Registered {
+    /// Whether it was made with `key`.
+    fn is_of(&self, key: &Key) -> bool {
+        self.key.is_empty() || self.key == mark(key)
+    }
+}
+
+/// What tells `key` from another one without giving it away.
+fn mark(key: &Key) -> String {
+    let key = paxon_relay::protocol::push_key(key.as_bytes());
+    let digest = ring::digest::digest(&ring::digest::SHA256, &key);
+    digest.as_ref()[..16].iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -152,8 +170,9 @@ impl Push {
         }
     }
 
-    /// The client with the key `client` wants the notifications of `target` (None: none).
-    pub fn set(&mut self, client: &str, target: Option<PushTarget>) {
+    /// The client with the key `client`, which is `key`, wants the notifications of `target`
+    /// (None: none).
+    pub fn set(&mut self, client: &str, key: &Key, target: Option<PushTarget>) {
         let target = target.filter(|t| {
             let some = t.incoming || t.text || t.disconnected || t.transfer;
             some && client != LOCAL && !t.token.is_empty() && t.token.len() <= MAX_TOKEN
@@ -161,13 +180,15 @@ impl Push {
         let Some(target) = target else {
             return self.forget(client);
         };
+        let key = mark(key);
         let clients = &mut self.file.clients;
-        if clients.iter().any(|r| same_name(&r.client, client) && r.target == target) {
+        let same = |r: &Registered| same_name(&r.client, client) && r.key == key;
+        if clients.iter().any(|r| same(r) && r.target == target) {
             return;
         }
         // the same phone under another key (a new access line): told once, not twice
         clients.retain(|r| r.target.token != target.token && !same_name(&r.client, client));
-        clients.push(Registered { client: client.into(), target, texts: BTreeMap::new() });
+        clients.push(Registered { client: client.into(), key, target, texts: BTreeMap::new() });
         self.save();
     }
 
@@ -176,9 +197,20 @@ impl Push {
         self.retain(|r| !same_name(&r.client, client));
     }
 
-    /// Only the clients with a key `known` still tells go on getting notifications.
-    pub fn keep(&mut self, known: impl Fn(&str) -> bool) {
-        self.retain(|r| known(&r.client));
+    /// Only the clients whose key is still the one `known` tells go on getting notifications.
+    pub fn keep(&mut self, known: impl Fn(&str) -> Option<Key>) {
+        self.retain(|r| known(&r.client).is_some_and(|k| r.is_of(&k)));
+        // (from now on the key counts for those of before too)
+        let mut marked = false;
+        for r in self.file.clients.iter_mut().filter(|r| r.key.is_empty()) {
+            if let Some(k) = known(&r.client) {
+                r.key = mark(&k);
+                marked = true;
+            }
+        }
+        if marked {
+            self.save();
+        }
     }
 
     /// The push service no longer knows the device `token`.
@@ -332,7 +364,10 @@ impl Push {
         for (client, note) in notes {
             // (a key taken back meanwhile, see `Push::keep`, or the file cannot be read now)
             let Some(key) = (self.keys)(&client) else { continue };
-            let Some(r) = self.file.clients.iter().find(|r| r.client == client) else { continue };
+            let Some(r) = self.file.clients.iter().find(|r| r.client == client && r.is_of(&key))
+            else {
+                continue;
+            };
             let Some(payload) = sealed(&key, &note) else {
                 log::error("a notification was not encrypted");
                 continue;
@@ -441,7 +476,7 @@ mod tests {
             let sent = Arc::new(Mutex::new(Vec::new()));
             let push = Rig::push(dir.path(), &sent);
             let mut r = Rig { push, sent, now: Instant::now(), here: false, dir };
-            r.push.set("phone", Some(all("device")));
+            r.push.set("phone", &Key::from_bytes(KEY), Some(all("device")));
             r.take(&channel(2, "DL1ABC"));
             r
         }
@@ -588,7 +623,11 @@ mod tests {
     #[test]
     fn only_what_the_client_wants() {
         let mut r = Rig::new();
-        r.push.set("phone", Some(PushTarget { text: false, disconnected: false, ..all("device") }));
+        r.push.set(
+            "phone",
+            &Key::from_bytes(KEY),
+            Some(PushTarget { text: false, disconnected: false, ..all("device") }),
+        );
         r.take(&text("Hallo\n"));
         r.take(&ended());
         assert!(r.sent().is_empty() && r.push.due().is_none());
@@ -605,7 +644,7 @@ mod tests {
         r.take(&ended());
         assert_eq!(r.kinds(), ["disconnected"]);
         // another device in its place
-        r.push.set("PHONE", Some(all("new")));
+        r.push.set("PHONE", &Key::from_bytes(KEY), Some(all("new")));
         r.push.gone("device");
         r.take(&ended());
         assert_eq!(r.sent.lock().unwrap()[0].token, "new");
@@ -617,23 +656,50 @@ mod tests {
         r.take(&ended());
         assert!(r.sent().is_empty());
         // nor for the local key, a key there is not, or with nothing wanted
-        r.push.set(LOCAL, Some(all("a")));
-        r.push.set("stranger", Some(all("b")));
+        r.push.set(LOCAL, &Key::from_bytes(KEY), Some(all("a")));
+        r.push.set("stranger", &Key::from_bytes(KEY), Some(all("b")));
         r.take(&ended());
         assert!(r.sent().is_empty());
         // (its key may only not be readable: it goes once the keys are known)
         assert_eq!(r.push.file.clients.len(), 1);
-        r.push.keep(|name| name == "phone");
+        r.push.keep(|name| (name == "phone").then(|| Key::from_bytes(KEY)));
         assert!(r.push.file.clients.is_empty());
-        r.push.set("phone", Some(all("c")));
-        r.push.set("phone", None);
+        r.push.set("phone", &Key::from_bytes(KEY), Some(all("c")));
+        r.push.set("phone", &Key::from_bytes(KEY), None);
+        assert!(r.push.file.clients.is_empty());
+    }
+
+    /// The key of the phone is made anew on the command line, which does not tell the core: what
+    /// is sent would be for the phone that has the key now, and go to the one before.
+    #[test]
+    fn a_registration_ends_with_its_key() {
+        let mut r = Rig::new();
+        let other = Key::from_bytes([8; 32]);
+        r.push.keep(|_| Some(Key::from_bytes(KEY)));
+        assert_eq!(r.push.file.clients.len(), 1);
+        // nothing goes out before the keys are looked at
+        r.push.set("phone", &other, Some(all("device")));
+        r.take(&ended());
+        assert!(r.sent().is_empty());
+        r.push.keep(|_| Some(Key::from_bytes(KEY)));
+        assert!(r.push.file.clients.is_empty());
+        // one of a core before does not tell its key: the one there is now counts
+        r.push.set("phone", &other, Some(all("device")));
+        r.push.file.clients[0].key.clear();
+        r.push.save();
+        r.push = Rig::push(r.dir.path(), &r.sent);
+        r.push.keep(|_| Some(Key::from_bytes(KEY)));
+        r.take(&ended());
+        assert_eq!(r.kinds(), ["disconnected"]);
+        r.push = Rig::push(r.dir.path(), &r.sent);
+        r.push.keep(|_| Some(other.clone()));
         assert!(r.push.file.clients.is_empty());
     }
 
     #[test]
     fn one_device_has_one_registration() {
         let mut r = Rig::new();
-        r.push.set("phone 2", Some(all("device")));
+        r.push.set("phone 2", &Key::from_bytes(KEY), Some(all("device")));
         let names: Vec<_> = r.push.file.clients.iter().map(|c| c.client.as_str()).collect();
         assert_eq!(names, ["phone 2"]);
     }

@@ -409,7 +409,7 @@ impl Hub {
             self.let_go.insert(id);
         }
         if let Some(p) = &mut self.push {
-            p.keep(|name| keys.key(name).is_some());
+            p.keep(|name| keys.key(name));
         }
     }
 
@@ -664,7 +664,7 @@ impl Hub {
         match command {
             Command::SetPush { push: target } => {
                 if let (Some(p), Some(c)) = (&mut self.push, self.clients.all.get(&id)) {
-                    p.set(&c.key, target);
+                    p.set(&c.key, &c.used, target);
                 }
             }
             Command::Resume { run, after } => self.clients.resume(id, after, run == self.run),
@@ -813,7 +813,7 @@ impl Hub {
     /// reserved.
     fn note(&mut self, id: u64, command: &Command) {
         match command {
-            Command::DeviceNumbers { numbers } => self.device_numbers = Some(numbers.clone()),
+            Command::DeviceNumbers { numbers } => self.ports_told(id, numbers),
             // (what the core runs with from now on; the file is written on `PutCoreSettings`)
             Command::Settings { settings: s } => log::info(format_args!(
                 "settings of \"{}\" taken: {} channels, {} lines",
