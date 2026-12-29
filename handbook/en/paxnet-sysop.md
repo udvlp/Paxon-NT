@@ -66,7 +66,8 @@ After `P T` the port restarts after 20 seconds; its connections end.
 | `MONITOR` | shows the frames of all ports until an empty line |
 | `MONITOR 1 DL*` | port 1 only and only callsigns that match the pattern; several ports are possible as well |
 
-`TRACE` is the same. The node does not show the frames of your own connection, as each line would cause new frames. Over NET/ROM you do not see
+`TRACE` is the same. The node does not show the frames of your own connection, nor those of other sysops who are
+monitoring, as each line would cause new frames. Over NET/ROM you do not see
 the links between nodes of NET/ROM. If the link does not keep up, lines are left out: `*** 12 frames lost`.
 :::
 

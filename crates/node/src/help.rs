@@ -217,7 +217,7 @@ MONITOR                      frames of all ports, an empty line ends it\r\
 MONITOR ports                of these ports only, as in MONITOR 1 3\r\
 MONITOR [ports] pattern      from or to these calls: * any characters, ? one\r\
 Any other line ends it too and is carried out. The frames of your own\r\
-connection are not shown.\r"
+connection are not shown, nor those of other sysops who monitor.\r"
             }
             Command::Ping => {
                 "\

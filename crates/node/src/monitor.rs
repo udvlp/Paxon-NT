@@ -1,8 +1,9 @@
 //! MONITOR (or TRACE, as FlexNet calls it): the sysop at the prompt reads the frames of the
 //! ports. The node chooses them, the core words them ([`Action::Trace`], [`Input::Traced`]).
 //!
-//! What it shows goes out in frames itself. Those that carry it are never shown, or each line
-//! would bring about the next: see [`Monitor::carries`].
+//! What it shows goes out in frames itself. Those that carry it, to this sysop or to another one
+//! who reads, are never shown, or each line would bring about the next: see
+//! [`Monitor::carries`].
 //!
 //! [`Input::Traced`]: crate::Input::Traced
 
@@ -121,11 +122,19 @@ impl Node {
     /// A frame received or sent on a port: for the sysops who read it.
     pub(crate) fn trace(&mut self, port: Port, frame: &Frame, sent: bool) {
         let Some(number) = self.config.port(port).map(|p| p.number) else { return };
+        let reads = |l: &Link| matches!(&l.role, Role::Session(s) if s.monitor.is_some());
+        let readers = self.links.values().filter(|l| reads(l)).map(|l| (l.port, l.peer));
+        let readers: Vec<(Port, Callsign)> = readers.collect();
         for (&link, l) in &mut self.links {
-            let (on, peer) = (l.port, l.peer);
+            let own = l.port == Port::PROGRAM;
             let Role::Session(Session { monitor: Some(m), .. }) = &mut l.role else { continue };
             // (every frame: it learns the links between nodes from them)
-            if m.carries(on, peer, frame) || !m.wants(port, frame) {
+            let mut carries = false;
+            for &(on, peer) in &readers {
+                carries |= m.carries(on, peer, frame);
+            }
+            // (what the operator reads in the program goes out in no frame)
+            if carries && !own || !m.wants(port, frame) {
                 continue;
             }
             // once some are lost the others wait until that has been told

@@ -219,6 +219,39 @@ fn wrong_passwords() {
     assert_eq!(asked, 60);
 }
 
+/// Two sysops who read the frames do not read what brings the other his: it would never end.
+#[test]
+fn two_sysops_read_the_frames() {
+    let mut n = one(|c| c.sysop_password = PASSWORD.into());
+    let sysops = [(1, "DL1AAA"), (2, "DL2BBB-3")].map(|(port, who)| {
+        let (v, p) = asks(&mut n, 1000, port, who);
+        assert!(text(&says(&mut n, 1000, v, &format!("{}\r", answer(&p.unwrap())))).contains("ok"));
+        v
+    });
+    let readers = |n: &mut Node, port: u32, src: &str, dest: &str| -> Vec<LinkId> {
+        let mut frame = ui(src, dest, PID_TEXT, b"x");
+        frame.control = Control::I { ns: 0, nr: 0 };
+        n.input(at(2000), Input::Sent { port: Port(port), frame });
+        let link = |a| if let Action::Trace { link, .. } = a { Some(link) } else { None };
+        n.take_actions().into_iter().filter_map(link).collect()
+    };
+    says(&mut n, 1000, sysops[0], "mon\r");
+    // (the other one only works at the prompt)
+    assert_eq!(readers(&mut n, 2, "DB0NOD", "DL2BBB-3"), [sysops[0]]);
+    says(&mut n, 1000, sysops[1], "mon\r");
+    assert_eq!(readers(&mut n, 1, "DB0NOD", "DL1AAA"), []);
+    assert_eq!(readers(&mut n, 2, "DL2BBB-3", "DB0NOD"), []);
+    assert_eq!(readers(&mut n, 2, "DB0NOD", "DL3CCC"), sysops);
+    // what the operator reads in the program goes out in no frame, and he sees them all
+    let link = n.new_link();
+    let (my, peer) = (call("DB0NOD"), call("DL1OWN"));
+    n.input(at(1000), Input::Incoming { link, port: Port::PROGRAM, my, peer, via: vec![] });
+    says(&mut n, 1000, link, "sysop\rmon\r");
+    assert_eq!(readers(&mut n, 1, "DB0NOD", "DL1AAA"), [link]);
+    says(&mut n, 1000, sysops[1], "\r");
+    assert_eq!(readers(&mut n, 2, "DB0NOD", "DL2BBB-3"), [sysops[0], link]);
+}
+
 #[test]
 fn many_commands_in_one_frame() {
     let mut n = one(|c| c.info = vec![b'i'; 3000]);
