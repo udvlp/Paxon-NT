@@ -14,6 +14,7 @@ use ax25::{Frame, FrameKind, MAX_INFO, Params};
 use common::{Station, settings};
 use paxcore::PortId;
 use paxcore::RadioId;
+use paxcore::journal::{Journal, JournalFolder};
 use paxcore::testing::{CH1, CON1, TestNet, ch};
 use paxcore::{
     Command, ConnStatus, ConnectError, DeviceStatus, DisconnectReason, Event, IncomingConnect,
@@ -61,6 +62,41 @@ fn connect_pair(a: &mut Station, b: &mut Station) {
 /// The frames a tap has seen since the last call.
 fn tapped(tap: &mpsc::Receiver<Vec<u8>>) -> Vec<Frame> {
     tap.try_iter().map(|f| Frame::decode(&f).expect("a frame")).collect()
+}
+
+/// Without an acknowledgement a whole window is on the way: the maxframe of the port, with
+/// AX.25 2.2 that of modulo 128. A disconnect asked for meanwhile waits for all of the text.
+#[test]
+fn a_whole_window_is_sent() {
+    for (version, window) in [(None, 7), (Some(ax25::Version::Connect), 32)] {
+        let net = TestNet::new();
+        let (tx, tap) = mpsc::channel();
+        let (pa, pb, switch) = LoopbackPort::pair("A", "B");
+        let params = Params { version, n2: 20, ..params() };
+        let add = |st: &Station, port| {
+            st.cmd(st.core.devices().add_port(PortId(0), port, params, Vec::new()));
+        };
+        let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+        let mut b = Station::new(&net, settings("DB0TST", &[0]), Arc::new(NoExtensions));
+        add(&a, Box::new(pa.with_tap(tx)));
+        add(&b, Box::new(pb));
+        connect_pair(&mut a, &mut b);
+        a.advance(Duration::from_secs(1));
+        tap.try_iter().for_each(drop);
+
+        switch.set_down(true);
+        let text = "0123456789abcde\n".repeat(16 * 100);
+        a.cmd(Command::SendTextBlock { channel: ch(1), text: text.clone() });
+        a.advance(Duration::from_millis(50));
+        // (an I frame has an even control byte, with modulo 128 as well)
+        let sent = tap.try_iter().filter(|f| f[14] & 1 == 0).count();
+        assert_eq!(sent, window, "{version:?}");
+
+        a.cmd(Command::Disconnect { channel: ch(1) });
+        switch.set_down(false);
+        assert_eq!(b.disconnected(1), DisconnectReason::Normal);
+        assert_eq!(b.text(1, OutputKind::Received), text, "{version:?}");
+    }
 }
 
 /// The filter of the monitor: callsigns and the radio channel, both at once; a channel that no
@@ -516,6 +552,57 @@ fn links_kept_across_restart() {
     b.cmd(Command::SendText { channel: ch(1), text: "auch hier\n".into() });
     a2.wait_text(1, OutputKind::Received, "auch hier\n");
     assert!(b.log.iter().all(|e| !matches!(e, Event::Disconnected { .. })));
+}
+
+/// The character set of a connection comes back with it: the one chosen, and for "Automatic"
+/// that the other station writes UTF-8.
+#[test]
+fn a_kept_link_keeps_its_character_set() {
+    use paxcore::Charset;
+    for charset in [Charset::Utf8, Charset::Auto] {
+        let net = TestNet::new();
+        let (pa, pb, _) = LoopbackPort::pair("A", "B");
+        let pa2 = pa.clone();
+        let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+        let mut b = station(&net, settings("DB0TST", &[0]), pb);
+        a.connect("DG1FAZ", "DB0TST").unwrap();
+        a.connected(1);
+        b.connected(1);
+        a.cmd(Command::SetCharset { channel: ch(1), charset });
+        b.cmd(Command::SendBytes { channel: ch(1), data: "Grüße\r".as_bytes().to_vec() });
+        a.wait_text(1, OutputKind::Received, "Grüße\n");
+        let saved = Station::saved(&a.shutdown(true));
+
+        let mut a2 = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+        a2.cmd(a2.core.devices().add_port(PortId(0), Box::new(pa2), params(), saved));
+        a2.wait("restored", |e| {
+            matches!(e, Event::Channel { info: i }
+                if i.status == ConnStatus::Connected && i.charset == charset)
+        });
+        a2.cmd(Command::SendText { channel: ch(1), text: "Привет\n".into() });
+        b.wait_text(1, OutputKind::Received, "Привет\n");
+    }
+}
+
+/// The last line of the console may still be open at the start (the prompt of a node): a
+/// status line begins below it.
+#[test]
+fn a_status_line_starts_below_an_open_line_of_the_journal() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = JournalFolder { dir: dir.path().join("Text Buffers"), legacy: None };
+    let mut j = Journal::open(1, 100, &folder, true);
+    j.write(OutputKind::Received, "=>", 1);
+    j.save();
+    drop(j);
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let _b = station(&net, settings("DB0TST", &[0]), pb);
+    a.core.open_journals(folder);
+    a.connect("DG1FAZ", "DB0TST").unwrap();
+    a.connected(1);
+    let status = a.text(1, OutputKind::Status);
+    assert!(status.starts_with("\nDG1FAZ:"), "{status:?}");
 }
 
 #[test]
@@ -2267,4 +2354,46 @@ fn device_defaults_are_the_layer_2_defaults() {
         ax25::Params::parse(devices::DEFAULT_AX25_PARAMS),
         ax25::Params::parse(ax25::DEFAULT_PARAMS_TEXT)
     );
+}
+
+/// A port is lent while the links kept still wait for it, because it is being opened or its
+/// transport is not there: they end, and none goes on where another core has layer 2.
+#[test]
+fn kept_links_end_with_a_port_lent_before_it_is_there() {
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let pa2 = pa.clone();
+    let mut a = station(&net, settings("DG1FAZ", &[0]), pa);
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    let saved = Station::saved(&a.shutdown(true));
+    assert_eq!(saved.len(), 1);
+    let on =
+        |e: &Event| matches!(e, Event::Channel { info: i } if i.status == ConnStatus::Connected);
+
+    // its transport is not there
+    let (port, state) = WatchedPort::missing(pa2.clone());
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    a.cmd(a.core.devices().add_port(PortId(0), Box::new(port), params(), saved.clone()));
+    a.wait("error", port_status(DeviceStatus::Error));
+    a.core.lent(vec![PortId(0)]);
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
+    let sink = state.lock().unwrap().sink.clone().unwrap();
+    assert!(sink.status(DeviceStatus::Ready, "Bereit - A"));
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    a.advance(Duration::from_secs(5));
+    assert!(!a.log.iter().any(on), "{:#?}", a.log);
+    a.shutdown(false);
+
+    // it is being opened
+    let mut a = Station::new(&net, settings("DG1FAZ", &[0]), Arc::new(NoExtensions));
+    a.core.hold_jobs(true);
+    a.cmd(a.core.devices().add_port(PortId(0), Box::new(pa2), params(), saved));
+    a.pump();
+    a.core.lent(vec![PortId(0)]);
+    assert_eq!(a.disconnected(1), DisconnectReason::LinkFailure);
+    a.core.hold_jobs(false);
+    a.wait("ready", port_status(DeviceStatus::Ready));
+    a.advance(Duration::from_secs(5));
+    assert!(!a.log.iter().any(on), "{:#?}", a.log);
 }

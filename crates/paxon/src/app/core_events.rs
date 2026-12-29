@@ -146,6 +146,11 @@ impl App {
         self.ping_lost(cx);
         self.port_check_lost(cx);
         self.program_servers_lost();
+        self.clients_lost(cx, &text);
+        self.devices_changed = None;
+        if let Some(request) = self.ui.other_ports {
+            self.other_ports_told(cx, request, &[], &text);
+        }
     }
 
     /// A change for the core that did not go (no connection): the window says so; once the
@@ -417,17 +422,31 @@ impl App {
                 // (for Paxon Remote: the window makes its text blocks itself)
                 | CoreEvent::TextKeys { .. }
                 | CoreEvent::Unknown => {}
+                // (asked only to know that the core has taken the change of the devices)
+                CoreEvent::CoreSettings { request, .. }
+                    if self.devices_changed.as_ref().is_some_and(|d| d.asked == Some(request)) =>
+                {
+                    self.devices_changed = None;
+                }
                 CoreEvent::CoreSettings { settings, device_numbers, folders, .. } => {
                     self.core_folders = folders;
                     self.core_settings_told =
                         Some(super::core_settings::Told { settings, device_numbers, refused: false });
                 }
                 CoreEvent::CoreSettingsChanged { settings, device_numbers } => {
+                    // (a change of this window refused before it in the same go stays refused)
+                    let refused = self.core_settings_told.as_ref().is_some_and(|t| t.refused);
                     self.core_settings_told =
-                        Some(super::core_settings::Told { settings, device_numbers, refused: false });
+                        Some(super::core_settings::Told { settings, device_numbers, refused });
                 }
                 // the change of this window came too late: the core's settings apply
                 CoreEvent::CoreSettingsRefused { by, settings, device_numbers } => {
+                    // (if the change that was first has been told in the same go: its numbers,
+                    // not those this window has sent with its own)
+                    let first = self.core_settings_told.take();
+                    let device_numbers = first
+                        .filter(|t| t.settings == settings)
+                        .map_or(device_numbers, |t| t.device_numbers);
                     self.core_settings_told =
                         Some(super::core_settings::Told { settings, device_numbers, refused: true });
                     self.ui.add_report(i18n::tr!(i18n::main::CORE_SETTINGS_REFUSED, by));

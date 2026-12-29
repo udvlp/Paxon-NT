@@ -6,13 +6,27 @@ use std::collections::HashSet;
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use crate::binsplit::BinSplitPart;
 use crate::common::*;
+use crate::storage::is_being_received;
 
 /// A new empty file with a random name in `dir`.
 pub fn create_incomplete_file(dir: &Path) -> std::io::Result<(PathBuf, File)> {
     tempname::create_new(dir, |r| format!("{r:032X}.pxf"))
+}
+
+fn is_binsplit(path: &Path) -> bool {
+    let mut start = [0u8; 5];
+    File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok() && &start == b">BS<\n"
+}
+
+/// The right to store the BinSplit part `path`, which one thread has at a time; `None` for any
+/// other file, which needs none.
+pub(crate) fn lock_parts(path: &Path) -> Option<MutexGuard<'static, ()>> {
+    static ONE: Mutex<()> = Mutex::new(());
+    is_binsplit(path).then(|| ONE.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// Execute: stores the received file `path` (closed) whose sender named it `target_name` and
@@ -26,11 +40,8 @@ pub fn execute(
     mtime: Option<std::time::SystemTime>,
     out: &mut Output,
 ) {
-    let mut start = [0u8; 5];
-    let is_binsplit =
-        File::open(path).and_then(|mut f| f.read_exact(&mut start)).is_ok() && &start == b">BS<\n";
     // A file that only starts like a part but is none is stored like any other.
-    if is_binsplit && bin_split_combine(path, ctx, out) {
+    if is_binsplit(path) && bin_split_combine(path, ctx, out) {
         return;
     }
     if std::fs::create_dir_all(&ctx.reception_dir).is_err() {
@@ -88,7 +99,7 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             let p = e.path();
-            if !p.is_file() || p.file_name() == path.file_name() {
+            if !p.is_file() || p.file_name() == path.file_name() || is_being_received(&p) {
                 continue;
             }
             let Some(mut other) = BinSplitPart::open(&p) else {

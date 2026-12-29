@@ -76,6 +76,12 @@ fn frack(info: &ax25::LinkInfo) -> u32 {
     if info.dama { 0 } else { ((info.t1 + 500) / 1000).max(1) }
 }
 
+/// The I frames the engine gets at most: a whole window and one more, for the next burst (a
+/// modulo 128 link has a window of more than [`TX_LIMIT`]).
+fn tx_limit(info: &ax25::LinkInfo) -> usize {
+    TX_LIMIT.max(info.max_frame as usize + 1)
+}
+
 fn reason(r: Reason) -> DisconnectReason {
     match r {
         Reason::Normal => DisconnectReason::Normal,
@@ -325,8 +331,10 @@ impl LinkLayer for FrameLayer {
         _radio: Option<RadioId>,
         my_calls: Vec<String>,
         path: &str,
-        _now: Time,
+        now: Time,
     ) -> Result<Connecting, ConnectError> {
+        // the time since the last round is none of this link's
+        self.engine.tick(now.ms);
         for me in my_calls {
             match self.engine.connect(&me, path) {
                 Ok(link) => return Ok(Connecting::Link { link: LinkHandle(link), my_call: me }),
@@ -397,7 +405,7 @@ impl LinkLayer for FrameLayer {
     ) -> Option<usize> {
         let info = self.engine.link_info(link.0)?;
         let mut unack = info.unack;
-        while unack < TX_LIMIT {
+        while unack < tx_limit(&info) {
             let Some(d) = queue.front() else {
                 break;
             };
@@ -513,10 +521,11 @@ impl NodeSide for FrameLayer {
         link.map(LinkHandle).map_err(|_| DisconnectReason::Busy)
     }
 
-    fn free(&self, link: LinkHandle) -> Option<usize> {
+    fn free(&self, link: LinkHandle) -> Option<(usize, usize)> {
         let info = self.engine.link_info(link.0)?;
         // (an incoming link not answered yet is disconnected to the engine)
-        (info.state >= State::InfoTransfer).then(|| TX_LIMIT.saturating_sub(info.unack))
+        let most = tx_limit(&info);
+        (info.state >= State::InfoTransfer).then(|| (most.saturating_sub(info.unack), most))
     }
 
     fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>) {
@@ -558,5 +567,19 @@ mod tests {
         assert_eq!(frack(&info(4400, false)), 4);
         assert_eq!(frack(&info(4500, false)), 5);
         assert_eq!(frack(&info(4500, true)), 0);
+    }
+
+    /// The core has slept until the connect: that time does not count for its T1.
+    #[test]
+    fn a_connect_begins_its_time_at_the_connect() {
+        let params = ax25::Params { irtt: 200, ..ax25::Params::default() };
+        let mut l = FrameLayer::new(params, &Settings::default());
+        let start = Instant::now();
+        let time = |ms| Time { at: start + Duration::from_millis(ms), ms };
+        l.begin_round(time(0), &mut Vec::new());
+        l.connect(None, vec!["DG1FAZ".into()], "DB0TST", time(900)).unwrap();
+        l.begin_round(time(900), &mut Vec::new());
+        l.engine.process();
+        assert_eq!(l.engine.take_outbox().len(), 1, "one SABM");
     }
 }

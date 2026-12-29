@@ -233,7 +233,8 @@ impl Circuit {
         let room = limit.saturating_sub(self.queue.len() + self.sent.len()) / 2;
         if (always || room != self.room) && !self.closing {
             self.room = room;
-            out.events.push(Input::Room { link: self.link, frames: room });
+            let most = limit / 2;
+            out.events.push(Input::Room { link: self.link, frames: room, most });
         }
     }
 

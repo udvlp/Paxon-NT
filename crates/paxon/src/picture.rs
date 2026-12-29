@@ -34,6 +34,9 @@ fn read<R: BufRead + Seek>(reader: ImageReader<R>) -> Result<RgbImage, String> {
     // the memory
     let reader = reader.with_guessed_format().map_err(|e| e.to_string())?;
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
+    // `into_decoder` limits what the decoder takes, not the picture itself
+    let mut limits = image::Limits::default();
+    limits.reserve(decoder.total_bytes()).map_err(|e| e.to_string())?;
     let turned = decoder.orientation().ok();
     let mut picture = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     if let Some(t) = turned {
@@ -151,6 +154,18 @@ mod tests {
         assert_eq!((p.get_pixel(0, 0).0, p.get_pixel(1, 0).0), ([10, 20, 30], [255; 3]));
         assert!(from_rgba(2, 2, vec![0; 4]).is_none());
         assert!(from_rgba(0, 2, vec![]).is_none());
+    }
+
+    /// A file of a few bytes that says it is a huge picture is refused before room is made for
+    /// it (here 600 MB; with more the program would end).
+    #[test]
+    fn a_picture_too_large_is_refused() {
+        let mut bmp = Vec::new();
+        gradient(1, 1).write_to(&mut Cursor::new(&mut bmp), image::ImageFormat::Bmp).unwrap();
+        bmp[18..22].copy_from_slice(&20_000u32.to_le_bytes());
+        bmp[22..26].copy_from_slice(&10_000u32.to_le_bytes());
+        let e = read(ImageReader::new(Cursor::new(&bmp))).unwrap_err();
+        assert!(e.to_lowercase().contains("memory"), "{e}");
     }
 
     #[test]

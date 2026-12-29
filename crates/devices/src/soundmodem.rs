@@ -28,6 +28,7 @@ use soundmodem::{Demodulator, Level, Mode, Modulator, Pattern, PatternSamples};
 use crate::air::{Air, Place};
 use crate::ptt::PttParams;
 use crate::queue::{Queue, expired_note};
+use crate::sixpack::Rng;
 use crate::tnc::{Link, Output, Pending, Protocol, READ_TIMEOUT, SampleRates, TncParams};
 use crate::{HeardFrame, OpenError, SignalStats, TestSignal, sender};
 
@@ -192,8 +193,8 @@ pub struct Soundmodem {
     queue: Queue,
     /// When the channel is looked at again; None while nothing waits.
     next_try: Option<Instant>,
-    /// State of the random numbers of the persistence.
-    random: u32,
+    /// The random numbers of the persistence.
+    random: Rng,
     dama: bool,
     /// Until when our own transmission is on the air.
     sending_until: Option<Instant>,
@@ -215,13 +216,10 @@ const SIGNAL_INTERVAL: Duration = Duration::from_millis(250);
 
 impl Soundmodem {
     pub fn new(params: &TncParams) -> Self {
-        let seed = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0x2545_F491, |d| d.subsec_nanos() ^ d.as_secs() as u32);
         let s = sound(params);
         let place =
             Place { input: (s.input, s.input_side), output: (s.output, s.output_side), ptt: s.ptt };
-        Self::on_air(params, seed, Air::join(place))
+        Self::on_air(params, Rng::from_time().0, Air::join(place))
     }
 
     /// With the random numbers of the persistence starting at `seed`, among the modems of
@@ -236,7 +234,7 @@ impl Soundmodem {
             odd: None,
             queue: Queue::default(),
             next_try: None,
-            random: seed | 1,
+            random: Rng(seed | 1),
             dama: false,
             sending_until: None,
             test: None,
@@ -278,16 +276,6 @@ impl Soundmodem {
             });
             out.signal = Some(signal.clone());
         }
-    }
-
-    /// A random byte (xorshift).
-    fn random_byte(&mut self) -> u8 {
-        let mut x = self.random;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.random = x;
-        (x >> 24) as u8
     }
 
     fn slot(&self) -> Duration {
@@ -485,7 +473,7 @@ impl Protocol for Soundmodem {
             return Some(t.saturating_duration_since(now));
         }
         let busy = !at_once && (sending || self.dcd());
-        let go = !busy && (at_once || self.random_byte() <= self.params.persistence);
+        let go = !busy && (at_once || self.random.byte() <= self.params.persistence);
         if !go || !self.transmit(now, out) {
             let slot = self.slot();
             self.next_try = Some(now + slot);
@@ -607,10 +595,12 @@ impl Keyer {
         Keyer { player, ptt, on: false, until: Instant::now(), failure: None }
     }
 
-    /// Keys the transmitter and plays `samples`, which take `length`.
+    /// Keys the transmitter and plays `samples`, which take `length`. Whatever failed, the port
+    /// has gone with it ([`crate::is_gone`]) and is opened again: the kind a serial port gives
+    /// (mostly `Other`) would end the device.
     fn send(&mut self, samples: &[f32], length: Duration, now: Instant) -> io::Result<()> {
         if !self.on {
-            (self.ptt)(true)?;
+            (self.ptt)(true).map_err(|e| io::Error::new(ErrorKind::NotConnected, e.to_string()))?;
             self.on = true;
             self.until = now;
         }
@@ -1141,6 +1131,17 @@ mod tests {
         fn at(&self, step: &str) -> Instant {
             self.log.lock().unwrap().iter().rfind(|l| l.0 == step).expect("step").1
         }
+    }
+
+    /// A PTT that cannot be keyed, whatever its error, has the port opened again: it does not
+    /// end the device.
+    #[test]
+    fn a_ptt_that_refuses_does_not_end_the_device() {
+        let ptt = |_| Err(io::Error::other("the transceiver refuses the PTT"));
+        let mut k = Keyer::new(Box::new(Card::default()), Box::new(ptt));
+        let e = k.send(&[0.0; 480], Duration::from_millis(10), Instant::now()).unwrap_err();
+        assert!(e.to_string().contains("refuses") && !k.on);
+        assert!(crate::error::is_gone(&crate::StreamError::Write(e)));
     }
 
     /// The transmitter goes off when the samples are played, however long they take; a sound

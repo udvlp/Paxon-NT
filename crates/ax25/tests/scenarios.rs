@@ -775,6 +775,8 @@ fn restore_from_old_lines_with_empty_i_frame() {
     s.a.send(b"before");
     s.run_until(4000);
     let snapshot = s.a.engine.link_snapshot(s.a.handle).expect("link kept");
+    // (they do not have what the other station takes)
+    let snapshot = LinkSnapshot { window: 0, info: 0, ..snapshot };
     let mut v = old_lines(&snapshot);
     assert_eq!(LinkSnapshot::from_values(&v).as_ref(), Some(&snapshot), "read back");
     s.a.restart();
@@ -790,6 +792,75 @@ fn restore_from_old_lines_with_empty_i_frame() {
     s.run_until(8000);
     assert!(!s.a.disconnected && !s.b.disconnected, "link still up");
     assert_eq!(s.b.received, b"beforeafter");
+}
+
+/// After a restart the other station gets no more than it takes (XID), and a data unit it sends
+/// in segments goes on.
+#[test]
+fn a_restart_keeps_what_the_other_station_takes_and_its_segments() {
+    let mut s = ext_connected_b();
+    // A takes I fields of 128 octets (1024 bits), 2 frames at a time
+    let info = vec![0x82, 0x80, 0, 7, 0x06, 0x02, 0x04, 0x00, 0x08, 0x01, 0x02];
+    s.b.engine.input(&Frame { info, ..frame_a_to_b(0xBF, true) }.encode());
+    let first = Frame { info: b"\x81\xF0one ".to_vec(), ..segment(0) };
+    s.b.engine.input(&first.encode());
+    s.b.engine.process();
+    let limits = |s: &Sim| s.b.info().map(|i| (i.max_frame, i.max_info));
+    assert_eq!(limits(&s), Some((2, 128)));
+    let kept = s.b.engine.link_snapshot(s.b.handle).unwrap();
+
+    s.b.restart();
+    assert!(s.b.engine.restore_link(s.b.handle, &kept));
+    assert_eq!(limits(&s), Some((2, 128)));
+    let second = Frame { info: b"\x00two".to_vec(), ..segment(1) };
+    s.b.engine.input(&second.encode());
+    s.b.engine.process();
+    s.b.handle_events();
+    assert_eq!(s.b.received, b"one two");
+
+    // one kept by a version before has none of it
+    let kept = LinkSnapshot { window: 0, info: 0, segments: None, ..kept };
+    s.b.restart();
+    assert!(s.b.engine.restore_link(s.b.handle, &kept));
+    assert_eq!(limits(&s).unwrap().1, MAX_INFO);
+}
+
+/// A segment (PID 0x08) from A with this N(S) on a modulo 128 link, without its data.
+fn segment(ns: u8) -> Frame {
+    let control = Control::I { ns, nr: 0 };
+    Frame { control, ext: true, pf: false, pid: 0x08, ..frame_a_to_b(0, true) }
+}
+
+/// The other station sends old frames again after the restart, as it has not got their
+/// acknowledgement: they are not kept for the numbers they had, which come again later.
+#[test]
+fn old_frames_after_a_restart_are_no_new_ones() {
+    let mut s = Sim::new(0, 0, test_params());
+    let kept =
+        LinkSnapshot { my: CALL_B.into(), path: CALL_A.into(), vr: 3, ..LinkSnapshot::default() };
+    s.b.handle = 1;
+    s.b.connected = 1;
+    assert!(s.b.engine.restore_link(1, &kept));
+    let poll = last_of_b(&mut s).unwrap();
+    assert_eq!((poll.kind(), poll.nr(), poll.pf), (FrameKind::RR, Some(3), true));
+    let old = Frame { pid: PID_TEXT, info: b"old".to_vec(), ..frame_a_to_b(0x12, true) };
+    s.b.engine.input(&old.encode());
+    let answer = last_of_b(&mut s).unwrap();
+    assert_eq!((answer.kind(), answer.nr(), answer.pf), (FrameKind::RR, Some(3), true));
+    // the answer to the poll: from here on the other station knows what has arrived
+    input_ctl(&mut s, 0x11, false);
+    for ns in [3, 4, 5, 6, 7] {
+        input_i(&mut s, ns, PID_TEXT, b"x");
+    }
+    input_i(&mut s, 0, PID_TEXT, b"0");
+    assert_eq!(s.b.received, b"xxxxx0");
+    input_i(&mut s, 1, PID_TEXT, b"new");
+    assert_eq!(s.b.received, b"xxxxx0new");
+    // a gap is one again (after a poll, which has all of them acknowledged)
+    input_ctl(&mut s, 0x11, true);
+    input_i(&mut s, 3, PID_TEXT, b"3");
+    input_i(&mut s, 2, PID_TEXT, b"2");
+    assert_eq!(s.b.received, b"xxxxx0new23");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1096,7 +1167,6 @@ fn timers_and_next_timeout() {
     assert_eq!(e.link_info(h).unwrap().tries, 1);
     assert_eq!(e.connect(CALL_A, CALL_B), Err(ax25::ConnectError::Exists));
     assert_eq!(e.connect(CALL_A, "DG1FAZ-1"), Err(ax25::ConnectError::BadCall));
-    assert!(e.link_exists(CALL_A, CALL_B));
 }
 
 #[test]
@@ -1299,6 +1369,27 @@ fn disconnect_request_survives_link_reset() {
     input_ctl(&mut s, 0x73, false);
     assert!(s.b.disconnected, "link cleared after the UA");
     assert_eq!(s.b.reason, Some(Reason::Normal));
+}
+
+#[test]
+fn disconnect_request_survives_an_frmr() {
+    // as above, but A answers with FRMR, and B sets the link up again itself
+    let mut s = Sim::new(0, 0, test_params());
+    input_ctl(&mut s, 0x3F, true);
+    input_i(&mut s, 0, PID_TEXT, b"a");
+    input_ctl(&mut s, 0x05 | (1 << 5), false);
+    assert!(s.b.engine.send_data(s.b.handle, b"waits"));
+    s.b.engine.disconnect(s.b.handle, false);
+    s.b.engine.process();
+    s.b.engine.take_outbox();
+    s.b.engine.input(&Frame { info: vec![0, 0, 1], ..frame_a_to_b(0x97, false) }.encode());
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::SABM]);
+    input_ctl(&mut s, 0x73, false);
+    s.b.engine.process();
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::I], "the data");
+    input_ctl(&mut s, 0x21, false);
+    s.b.engine.process();
+    assert_eq!(kinds_of_b(&mut s), [FrameKind::DISC], "the DISC follows the data");
 }
 
 #[test]
@@ -2417,6 +2508,79 @@ fn t1_counts_no_tries_for_a_poll_held_by_dama() {
     assert!(f.len() == 1 && f[0].cmd && f[0].pf, "{f:?}");
     let t1 = e.link_info(a).unwrap().t1;
     assert_eq!(e.next_timeout(), Some(t1), "T1 from the release");
+}
+
+#[test]
+fn a_poll_whose_place_an_answer_takes_while_held_is_sent_again() {
+    // T1 of the link to A runs out while the master holds the port; an I frame from A comes
+    // then, and its acknowledgement waits in place of the poll
+    let mut e = Engine::new();
+    e.set_params(test_params());
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    assert!(e.send_data(a, &[b'x'; 100]));
+    e.process();
+    assert_eq!(e.take_outbox().len(), 1);
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    let t1 = e.link_info(a).unwrap().t1;
+    let hold = |e: &mut Engine, ms: u32| {
+        for _ in 0..ms / 10 {
+            e.advance(10);
+            e.process();
+        }
+        assert!(e.take_outbox().is_empty(), "held");
+    };
+    hold(&mut e, t1 + 100);
+    assert_eq!(e.link_info(a).unwrap().tries, 1, "the poll waits");
+    let i0 = Frame { pid: PID_TEXT, info: b"a".to_vec(), ..to_b_from(CALL_A, 0, false) };
+    e.input(&i0.encode());
+    hold(&mut e, 1000);
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let to_a = |e: &mut Engine| -> Vec<Frame> {
+        decoded(e).into_iter().filter(|f| f.dest == a_call).collect()
+    };
+    let f = to_a(&mut e);
+    assert!(f.len() == 1 && !f[0].cmd && f[0].nr() == Some(1), "{f:?}");
+    // the master is gone: the link has to ask again
+    e.input(&to_b_from(MASTER, 0x53, false).encode());
+    e.take_outbox();
+    let mut out = Vec::new();
+    for _ in 0..1000 {
+        e.advance(10);
+        e.process();
+        out.extend(to_a(&mut e));
+    }
+    assert!(out.iter().any(|f| f.kind() == FrameKind::RR && f.cmd && f.pf), "{out:?}");
+}
+
+#[test]
+fn after_a_rej_the_next_frame_waits_for_a_held_port() {
+    // after a REJ the I frames go out one at a time; the acknowledgement that calls for the
+    // next one comes while the master holds the port
+    let mut e = Engine::new();
+    e.set_params(Params { max_frame: 4, ..test_params() });
+    e.set_own_calls(&[CALL_B]);
+    let a = accept_from(&mut e, to_b_from(CALL_A, 0x3F, false));
+    for _ in 0..4 {
+        assert!(e.send_data(a, b"x"));
+    }
+    e.process();
+    assert_eq!(e.take_outbox().len(), 4);
+    e.input(&Frame { cmd: false, ..to_b_from(CALL_A, 0x29, false) }.encode());
+    e.process();
+    assert_eq!(e.take_outbox().len(), 1, "the second again");
+    accept_from(&mut e, to_b_from(MASTER, 0x3F, true));
+    e.input(&Frame { cmd: false, ..to_b_from(CALL_A, 0x41, false) }.encode());
+    e.process();
+    assert!(e.take_outbox().is_empty(), "held");
+    e.input(&to_b_from(MASTER, 0x11, true).encode());
+    e.process();
+    let a_call = Callsign::parse(CALL_A).unwrap();
+    let sent = decoded(&mut e).into_iter().filter(|f| f.dest == a_call);
+    let sent: Vec<_> = sent.map(|f| (f.kind(), f.ns())).collect();
+    assert_eq!(sent, [(FrameKind::I, Some(2))]);
 }
 
 // ---------------------------------------------------------------------------------------------

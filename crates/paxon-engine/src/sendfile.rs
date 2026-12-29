@@ -316,7 +316,7 @@ pub fn typed_text(text: &str, wrap: bool) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     for line in s.split_inclusive(|&b| b == b'\r') {
         if wrap {
-            out.extend(paxcore::text::wrap(line, WRAP_COLUMN));
+            out.extend(paxcore::text::wrap(line, WRAP_COLUMN, false));
         } else {
             out.extend_from_slice(line);
         }

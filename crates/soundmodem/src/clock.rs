@@ -92,7 +92,7 @@ impl BitClock {
             return None;
         }
         self.phase -= 1.0;
-        self.run += 1;
+        self.run = self.run.saturating_add(1);
         if self.run > self.max_run {
             self.add(SCORE_NO_TRANSITION);
         }
@@ -159,6 +159,15 @@ mod tests {
                 if bit % 2 == 0 { 1.0 } else { -1.0 }
             })
             .collect()
+    }
+
+    /// Digital silence has no transition for days: the count of bits without one stops.
+    #[test]
+    fn silence_without_end() {
+        let mut c = BitClock::new(1200.0, 12000.0, 6);
+        c.run = u32::MAX - 1;
+        assert_eq!((0..40).filter_map(|_| c.push(0.0)).count(), 4);
+        assert!(!c.dcd());
     }
 
     #[test]

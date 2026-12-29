@@ -79,20 +79,9 @@ impl Core {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let opening = Opening { cancel: Arc::clone(&cancel), saved, early: Vec::new() };
-        self.ports.push(PortEntry {
-            no,
-            generation,
-            status: (DeviceStatus::Init, now),
-            running: false,
-            lost: false,
-            signal: None,
-            watch: Default::default(),
-            radio: None,
-            info: None,
-            opening: Some(opening),
-            waiting: None,
-            layer: Layer::Frame(Box::new(layer)),
-        });
+        let layer = Layer::Frame(Box::new(layer));
+        let opening = Some(opening);
+        self.ports.push(PortEntry { opening, ..PortEntry::new(no, generation, now, layer) });
         let sink = PortSink { tx: self.input_tx.clone(), port: no, generation };
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
@@ -201,20 +190,8 @@ impl Core {
             own_calls: link::link_calls(&self.settings.my_calls),
             restored,
         };
-        self.ports.push(PortEntry {
-            no,
-            generation,
-            status: (DeviceStatus::Init, now),
-            running: true,
-            lost: false,
-            signal: None,
-            watch: Default::default(),
-            radio: None,
-            info: None,
-            opening: None,
-            waiting: None,
-            layer: Layer::Device(DeviceLayer::new(params)),
-        });
+        let layer = Layer::Device(DeviceLayer::new(params));
+        self.ports.push(PortEntry { running: true, ..PortEntry::new(no, generation, now, layer) });
         let tx = self.input_tx.clone();
         self.worker.run(Box::new(move || {
             match catch_unwind(AssertUnwindSafe(|| open(sink, startup))) {
@@ -239,7 +216,15 @@ impl Core {
 
     /// The worker has started the device of a link port.
     pub(super) fn link_opened(&mut self, no: PortId, generation: u64, device: Box<dyn LinkDevice>) {
-        let layer = self.port_of(no, generation).and_then(|pi| self.ports[pi].device());
+        let now = self.time().ms;
+        let port = self.port_of(no, generation).map(|pi| &mut self.ports[pi]);
+        // it starts now, however long the worker had others to open
+        let layer = port.and_then(|p| {
+            if p.status.0 == DeviceStatus::Init {
+                p.status.1 = now;
+            }
+            p.device()
+        });
         let close = match layer {
             Some(d) => d.opened(device),
             // removed or replaced in the meantime
@@ -338,6 +323,16 @@ impl Core {
     /// The saved links that wait for the transport of port `i` are lost.
     fn drop_waiting(&mut self, i: usize) {
         for s in self.ports[i].waiting.take().map_or(Vec::new(), |(saved, _)| saved) {
+            self.drop_saved(&s);
+        }
+    }
+
+    /// The saved links that wait for port `no` to be there, opened or not, are lost.
+    pub(super) fn drop_kept(&mut self, no: PortId) {
+        let Some(i) = self.port_index(no) else { return };
+        self.drop_waiting(i);
+        let opening = self.ports[i].opening.as_mut();
+        for s in opening.map_or(Vec::new(), |o| std::mem::take(&mut o.saved)) {
             self.drop_saved(&s);
         }
     }

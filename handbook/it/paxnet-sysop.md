@@ -66,8 +66,9 @@ Dopo `P T` la porta si riavvia trascorsi 20 secondi; le sue connessioni terminan
 | `MONITOR` | mostra i frame di tutte le porte fino a una riga vuota |
 | `MONITOR 1 DL*` | solo la porta 1 e i nominativi che corrispondono al modello; sono possibili anche più porte |
 
-`TRACE` fa lo stesso. Il nodo non mostra i frame della tua connessione, perché ogni riga ne provocherebbe di nuovi. Via NET/ROM non vedi i
-link tra nodi NET/ROM. Se il link non tiene il passo, alcune righe vengono omesse: `*** 12 frames lost`.
+`TRACE` fa lo stesso. Il nodo non mostra i frame della tua connessione né quelli delle connessioni di altri sysop che usano anch’essi
+`MONITOR`, perché ogni riga ne provocherebbe di nuovi. Via NET/ROM non vedi i link tra nodi NET/ROM. Se il link non tiene il passo, alcune
+righe vengono omesse: `*** 12 frames lost`.
 :::
 
 ::: since 4.0.4065

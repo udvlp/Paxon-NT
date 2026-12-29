@@ -19,7 +19,7 @@ Quando cambi computer, le connessioni radio di entrambi restano, se il core lì
 
 [Invio di file](page:send-files) sceglie i file sul portatile. Paxon li carica prima sul computer radio; la barra di stato mostra
 l’avanzamento. Poi inizia il trasferimento via radio. Da quel momento un’interruzione della connessione con il portatile non lo influenza
-più.
+più. Se la stazione remota si disconnette durante il caricamento, Paxon non invia il file e lo segnala.
 
 ## Prelevare file {#fetch}
 

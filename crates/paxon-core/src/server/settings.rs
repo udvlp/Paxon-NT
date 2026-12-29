@@ -19,15 +19,47 @@ pub(super) struct SettingsFile {
     path: Option<PathBuf>,
     /// Who changed the core's settings last (told when a change is refused).
     changed_by: Option<String>,
-    /// The revision of the settings last written as a window sent them, and of the file then:
-    /// its next change may be made from either (a window that knows other fields than the core
-    /// reads them otherwise, CC-18).
-    accepted: Option<(u64, u64)>,
+    /// What the next change may be made from besides the file as it is.
+    accepted: Option<Accepted>,
 }
+
+/// Settings that are as good as those of the file.
+struct Accepted {
+    /// The revision of the file they are for.
+    file: u64,
+    /// The revisions of the settings as a window sent them (one that knows other fields than
+    /// the core reads them otherwise, CC-18) and of those that differ in the beacons alone,
+    /// which no window changes this way ([`hidden::beacons_back`]); the oldest first.
+    bases: Vec<u64>,
+}
+
+/// The bases kept at most: as many changes of beacons as a window may be ahead of the core.
+const BASES: usize = 16;
 
 impl SettingsFile {
     pub(super) fn new(path: Option<PathBuf>) -> SettingsFile {
         SettingsFile { path, ..SettingsFile::default() }
+    }
+
+    /// Settings of the revision `base` are as good as those of the file, whose revision is
+    /// `file`.
+    fn accept(&mut self, base: u64, file: u64) {
+        let a = match &mut self.accepted {
+            Some(a) if a.file == file => a,
+            a => a.insert(Accepted { file, bases: Vec::new() }),
+        };
+        if a.bases.contains(&base) {
+            return;
+        }
+        if a.bases.len() == BASES {
+            a.bases.remove(0);
+        }
+        a.bases.push(base);
+    }
+
+    /// Whether settings of the revision `base` were accepted for the file of the revision `file`.
+    fn accepts(&self, base: u64, file: u64) -> bool {
+        self.accepted.as_ref().is_some_and(|a| a.file == file && a.bases.contains(&base))
     }
 
     pub(super) fn path(&self) -> Option<&Path> {
@@ -72,7 +104,7 @@ impl Hub {
         let current = |base: u64, now: &str| {
             // (the client has them as it was told them, `crate::hidden`)
             config::revision(&hidden::shown(now, &knows)) == base
-                || self.settings.accepted == Some((base, config::revision(now)))
+                || self.settings.accepts(base, config::revision(now))
         };
         if let Some(now) = &now
             && !base.is_some_and(|b| current(b, now))
@@ -105,7 +137,10 @@ impl Hub {
                 log::info(format_args!("settings changed by \"{who}\""));
                 self.settings.changed_by = Some(who);
                 let written = read_settings(&p).ok();
-                self.settings.accepted = written.as_deref().map(|n| (theirs, config::revision(n)));
+                self.settings.accepted = None;
+                if let Some(n) = &written {
+                    self.settings.accept(theirs, config::revision(n));
+                }
                 // the other windows take them over
                 if let Some(settings) = written {
                     self.tell_changed(settings, id);
@@ -115,7 +150,13 @@ impl Hub {
                     give_back(&before, &text);
                 }
             }
-            Ok(false) => {}
+            Ok(false) => {
+                if let Some(now) = &now {
+                    self.settings.accept(theirs, config::revision(now));
+                }
+                // (the same devices may have other ports)
+                self.tell_lent();
+            }
             Err(e) => log::error(format_args!("settings not written: {e}")),
         }
         // (the core has them written itself)
@@ -139,8 +180,9 @@ impl Hub {
         self.network.set(listen_address(&c.general.listen), &self.spawn);
     }
 
-    /// Tells the core which ports are lent, after the devices have got other ports.
-    pub(super) fn tell_lent(&self) {
+    /// Tells the core which ports are lent. Never with the ports of [`Command::DeviceNumbers`]
+    /// before the devices they are for are in the file: it would be told of the wrong ports.
+    fn tell_lent(&self) {
         let Some(p) = self.settings.path.as_deref() else { return };
         if let Ok(c) = Config::load_core_tolerant(p) {
             self.core.lent_written(lent(&c.value.devices, self.device_numbers.as_deref()));
@@ -180,7 +222,7 @@ impl Hub {
     /// into the settings file and to the clients.
     pub(super) fn settings_changed(&mut self, by: String, change: Change) {
         let Some(p) = self.settings.path.as_deref() else { return };
-        let mut accepted = None;
+        let mut accepted = Vec::new();
         let written = match change {
             Change::Devices(devices) => {
                 let before = read_settings(p).ok();
@@ -194,18 +236,21 @@ impl Hub {
             Change::Beacons(beacons) => {
                 // settings made from those before are none of before: they take the beacons of
                 // the file anyway (`hidden::beacons_back`)
-                let before = read_settings(p).map(|now| config::revision(&now)).ok();
-                accepted = match self.settings.accepted {
-                    Some((base, now)) if Some(now) == before => Some(base),
-                    _ => before,
-                };
+                if let Ok(before) = read_settings(p).map(|now| config::revision(&now)) {
+                    let a = self.settings.accepted.take().filter(|a| a.file == before);
+                    accepted = a.map(|a| a.bases).unwrap_or_default();
+                    accepted.push(before);
+                }
                 write_beacons(p, beacons)
             }
         };
         match written {
             Ok(settings) => {
                 self.settings.changed_by = Some(by).filter(|by| !by.is_empty());
-                self.settings.accepted = accepted.map(|b| (b, config::revision(&settings)));
+                self.settings.accepted = None;
+                for base in accepted {
+                    self.settings.accept(base, config::revision(&settings));
+                }
                 // (no client has the number 0: all are told)
                 self.tell_changed(settings, 0);
             }
@@ -257,11 +302,14 @@ impl Hub {
     }
 }
 
-/// What the core has changed of the devices at its end, into the settings file `path`: no client
-/// is there any more to be told.
+/// What the core has changed at its end, into the settings file `path`: no client is there any
+/// more to be told.
 pub(super) fn write_last(path: &Path, change: Change, numbers: Option<&[Option<PortId>]>) {
-    let Change::Devices(devices) = change else { return };
-    if let Err(e) = write_devices(path, devices, numbers) {
+    let written = match change {
+        Change::Devices(devices) => write_devices(path, devices, numbers),
+        Change::Beacons(beacons) => write_beacons(path, beacons),
+    };
+    if let Err(e) = written {
         log::error(format_args!("settings not written: {e}"));
     }
 }

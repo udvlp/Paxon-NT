@@ -60,7 +60,7 @@ sesión, también sin ventana**. En Linux, el servicio accede a la tarjeta de so
 escritorio, elige también el servicio para tu cuenta.
 :::
 
-Solo se puede instalar con el archivo de configuración estándar, no en una ventana iniciada con `--config`.
+Solo se puede instalar con el archivo de configuración estándar, no en una ventana iniciada con `--config` ni desde una AppImage.
 
 ## Pregunta al salir {#exit}
 

@@ -12,6 +12,9 @@ use crate::port::DeviceStatus;
 
 /// The peak of the recording is kept for one to two of these (ms).
 const PEAK: u64 = 30_000;
+/// A device with layer 2 in its TNC has had time to find it (ms): a resync of a TNC that is in
+/// the middle of a block takes up to 15 s.
+const TNC_STARTS: u64 = 20_000;
 /// The sound card has had time to hand something over (ms).
 const SOUND_STARTS: u64 = 5_000;
 /// It hands over nothing in half duplex while the port sends: longer than that it does not
@@ -153,10 +156,16 @@ impl Core {
         };
         let text = || self.state.ports.get(&no).map(|s| s.detail.clone()).unwrap_or_default();
         let tnc = tnc(kind);
+        let opening = match &port.layer {
+            super::Layer::Device(d) => {
+                d.is_opening() || self.time().ms < port.status.1 + TNC_STARTS
+            }
+            _ => port.opening.is_some(),
+        };
         match port.status.0 {
             _ if port.lost => return vec![bad(PortFinding::Failed { text: text() })],
             DeviceStatus::Error => return vec![bad(PortFinding::Failed { text: text() })],
-            DeviceStatus::Init if port.opening.is_none() && tnc == Tnc::Answers => {
+            DeviceStatus::Init if !opening && tnc == Tnc::Answers => {
                 return vec![good(PortFinding::Works), bad(PortFinding::TncSilent)];
             }
             DeviceStatus::Init => return vec![unknown(PortFinding::Opening)],
@@ -374,6 +383,37 @@ mod tests {
         let text = || "COM3 weg".to_string();
         input(&c, |generation| Input::PortLost { port: PORT, generation, text: text() });
         assert_eq!(check(&c), [bad(PortFinding::Failed { text: text() })]);
+    }
+
+    /// The device of a link port says itself that it is starting: its TNC gets the time for that
+    /// from when the worker has come to it, before it counts as silent.
+    #[test]
+    fn a_hostmode_tnc_has_time_to_start() {
+        struct Silent;
+        impl crate::LinkDevice for Silent {
+            fn command(&self, _: crate::LinkCommand) -> bool {
+                true
+            }
+            fn close(&mut self, _: bool) {}
+        }
+        let net = TestNet::new();
+        let c = core(&net, "DG1FAZ");
+        c.hold_jobs(true);
+        let open: crate::LinkOpener = Box::new(|_, _| Box::new(Silent));
+        let command = c.devices().add_link_port(PORT, open, Default::default(), Vec::new());
+        let Command::AddPort { port, saved, .. } = command else { unreachable!() };
+        let device = DeviceKind::HostmodeSerial(Default::default());
+        c.send(Command::AddPort { port, device, saved });
+        net.advance(SEC * 60);
+        assert_eq!(check(&c), [unknown(PortFinding::Opening)]);
+        c.hold_jobs(false);
+        net.settle();
+        net.advance(SEC * 15);
+        assert_eq!(check(&c), [unknown(PortFinding::Opening)]);
+        net.advance(SEC * 10);
+        assert_eq!(check(&c), [good(PortFinding::Works), bad(PortFinding::TncSilent)]);
+        c.with_core(|core| core.port_status(PORT, DeviceStatus::Ready, String::new(), None));
+        assert_eq!(check(&c)[1], good(PortFinding::TncAnswers));
     }
 
     #[test]

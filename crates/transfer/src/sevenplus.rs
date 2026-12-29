@@ -28,7 +28,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::common::{LINE_END, ansi, create_unique, receive_file_name, to_ansi};
+use crate::common::{LINE_END, ansi, create_unique, find, receive_file_name, string_list, to_ansi};
 use crate::crc::crc16;
 
 /// Start of the header line (7PLUS compares 7 characters).
@@ -192,35 +192,15 @@ fn decode_line(l: &[u8]) -> [u8; LINE_BYTES] {
     out
 }
 
-/// Lines as 7PLUS reads them (`my_fgets`): CR, CR LF and LF end a line.
-fn text_lines(data: &[u8]) -> Vec<Vec<u8>> {
-    let mut lines = Vec::new();
-    let mut line = Vec::new();
-    let mut i = 0;
-    while i < data.len() {
-        match data[i] {
-            b'\r' => {
-                if data.get(i + 1) == Some(&b'\n') {
-                    i += 1;
-                }
-                lines.push(std::mem::take(&mut line));
-            }
-            b'\n' => lines.push(std::mem::take(&mut line)),
-            b => line.push(b),
-        }
-        i += 1;
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
-
-fn read_text(path: &Path) -> Option<Vec<Vec<u8>>> {
+/// The lines of a text file; `None`: it is too large, or `start`, with which one of its lines
+/// has to begin, is nowhere in it (a PDF has the extension of a part).
+fn read_text(path: &Path, start: &[u8]) -> Option<Vec<Vec<u8>>> {
     if std::fs::metadata(path).ok()?.len() > MAX_TEXT_FILE {
         return None;
     }
-    Some(text_lines(&std::fs::read(path).ok()?))
+    let data = std::fs::read(path).ok()?;
+    find(&data, start)?;
+    Some(string_list(&data))
 }
 
 /// Hex number as `get_hex` reads it: leading hex digits, 0 if none.
@@ -305,11 +285,15 @@ struct Part {
 
 /// Reads a part as `decode_file` does: the first header line, part 1's line with the full
 /// name, then code lines up to the footer. A line with a wrong CRC is repaired or ignored;
-/// lines count only if their number is higher than that of the line before.
-fn read_part(path: &Path) -> Option<Part> {
-    let lines = read_text(path)?;
+/// lines count only if their number is higher than that of the line before. `None` too for a
+/// part of another file than `set`.
+fn read_part(path: &Path, set: Option<&Set>) -> Option<Part> {
+    let lines = read_text(path, HEADER)?;
     let start = lines.iter().position(|l| l.starts_with(HEADER))?;
     let header = parse_header(&lines[start])?;
+    if set.is_some_and(|s| Set::of(&header) != *s) {
+        return None;
+    }
     let mut rest = lines[start + 1..].iter();
     let mut full_name = None;
     // the line with the full name is skipped even if damaged
@@ -428,9 +412,7 @@ fn find_parts(dir: &Path, set: &Set) -> Vec<Vec<Part>> {
         .collect();
     paths.sort();
     for p in paths {
-        if let Some(part) = read_part(&p)
-            && Set::of(&part.header) == *set
-        {
+        if let Some(part) = read_part(&p, Some(set)) {
             parts[part.header.part - 1].push(part);
         }
     }
@@ -456,7 +438,7 @@ struct Correction {
 /// Reads a correction file as `correct_meta` does; `None` if it is none or its CRC is
 /// wrong or missing (7PLUS uses such a file only when forced).
 fn read_correction(path: &Path) -> Option<Correction> {
-    let lines = read_text(path)?;
+    let lines = read_text(path, COR_START)?;
     let start = lines.iter().position(|l| l.starts_with(COR_START))?;
     if !file_crc_ok(&lines, b"7PLUS corr", b" P00:") {
         return None;
@@ -467,7 +449,7 @@ fn read_correction(path: &Path) -> Option<Correction> {
     let name = words.first()?.to_ascii_lowercase();
     let size = dec(words.get(1)?)?;
     let block_lines = get_hex(words.get(2)?);
-    if block_lines == 0 {
+    if !(1..=MAX_BLOCK).contains(&block_lines) {
         return None;
     }
     let timestamp = timestamp(&lines[start]);
@@ -540,14 +522,14 @@ pub fn decode_received(path: &Path, delete_parts: bool) -> Option<SevenPlusOutco
     let file_name = path.file_name()?.to_string_lossy().into_owned();
     let dir = path.parent().unwrap_or(Path::new("."));
     let (set, timestamp) = if is_part_name(&file_name) {
-        let lines = read_text(path)?;
+        let lines = read_text(path, HEADER)?;
         let header = lines.iter().find(|l| l.starts_with(HEADER))?;
         match parse_header(header) {
-            Some(h) => (Set::of(&h), read_part(path).map_or(0, |p| p.timestamp)),
+            Some(h) => (Set::of(&h), read_part(path, None).map_or(0, |p| p.timestamp)),
             None => return Some(SevenPlusOutcome::HeaderCorrupted { file: path.to_path_buf() }),
         }
     } else if is_cor_name(&file_name) {
-        let lines = read_text(path)?;
+        let lines = read_text(path, COR_START)?;
         lines.iter().find(|l| l.starts_with(COR_START))?;
         let Some(c) = read_correction(path) else {
             return Some(SevenPlusOutcome::CorrectionInvalid { file: path.to_path_buf() });
@@ -569,7 +551,7 @@ fn find_parts_of(dir: &Path, name: &[u8], size: u64) -> Option<Set> {
     rd.flatten()
         .filter(|e| is_part_name(&e.file_name().to_string_lossy()))
         .filter_map(|e| {
-            let lines = read_text(&e.path())?;
+            let lines = read_text(&e.path(), HEADER)?;
             parse_header(lines.iter().find(|l| l.starts_with(HEADER))?)
         })
         .map(|h| Set::of(&h))
@@ -715,11 +697,11 @@ fn write_error_report(
         }
     }
     put(format!("FFF\n[{timestamp:X}]\n00\n").as_bytes());
-    let lines = text_lines(&text);
+    let lines = string_list(&text);
     let start = lines.iter().position(|l| l.starts_with(b"7P"))?;
     let crc = lines[start..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
     text.extend_from_slice(format!("CRC {crc:04X}\n stop_text.\n").as_bytes());
-    let text: Vec<u8> = text_lines(&text)
+    let text: Vec<u8> = string_list(&text)
         .into_iter()
         .flat_map(|mut l| {
             l.extend_from_slice(LINE_END.as_bytes());
@@ -805,7 +787,7 @@ pub fn answer_report(path: &Path, sent: &[PathBuf]) -> Option<SevenPlusOutcome> 
     if !is_err_name(&path.file_name()?.to_string_lossy()) {
         return None;
     }
-    let text = read_text(path)?;
+    let text = read_text(path, ERR_START)?;
     text.iter().find(|l| l.starts_with(ERR_START))?;
     let Some(report) = parse_error_report(&text) else {
         return Some(SevenPlusOutcome::ReportInvalid { file: path.to_path_buf() });
@@ -1070,7 +1052,7 @@ mod tests {
         let data = sample(62 * 1100);
         let parts = encode_file(&data, b"Ein langer Name.tar.gz", 0x2D7A63C1).unwrap();
         assert_eq!(parts.len(), 3);
-        let h = parse_header(&text_lines(&parts[0])[0]).unwrap();
+        let h = parse_header(&string_list(&parts[0])[0]).unwrap();
         assert_eq!((h.parts, h.block_lines, h.extended), (3, 512, true));
         assert_eq!(h.name, b"einlange.gz");
         for (i, part) in parts.iter().enumerate() {
@@ -1158,7 +1140,7 @@ mod tests {
             t.push(b'\n');
         }
         t.extend_from_slice(b" P00:\n");
-        let lines = text_lines(&t);
+        let lines = string_list(&t);
         let start = lines.iter().position(|l| l.starts_with(b"7P")).unwrap();
         let crc = lines[start..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
         t.extend(format!("CRC {crc:04X}\n stop_text.\n").bytes());
@@ -1217,11 +1199,11 @@ mod tests {
     #[test]
     fn header() {
         let part = encode(&sample(12345), "test.zip", 42, None).remove(1);
-        let h = parse_header(&text_lines(&part)[0]).unwrap();
+        let h = parse_header(&string_list(&part)[0]).unwrap();
         assert_eq!((h.part, h.parts, h.size, h.block_lines, h.extended), (2, 5, 12345, 42, false));
         assert_eq!(h.name, b"test.zip");
         // a damaged character is repaired, a wrong check character is not accepted
-        let mut l = text_lines(&part).remove(0);
+        let mut l = string_list(&part).remove(0);
         change(&mut l[20]);
         assert_eq!(parse_header(&l).map(|h| h.part), Some(2));
         l[20] = b'X';
@@ -1300,7 +1282,7 @@ mod tests {
         assert_eq!(err, dir.path().join("X.err"));
         let report = std::fs::read(&err).unwrap();
         let lines: Vec<String> =
-            text_lines(&report).iter().map(|l| String::from_utf8_lossy(l).into()).collect();
+            string_list(&report).iter().map(|l| String::from_utf8_lossy(l).into()).collect();
         assert_eq!(
             lines[..8],
             [
@@ -1316,7 +1298,7 @@ mod tests {
         );
         assert!(lines[8].starts_with("CRC "));
         assert_eq!(lines[9], " stop_text.");
-        assert!(file_crc_ok(&text_lines(&report), b"7P", b"00"));
+        assert!(file_crc_ok(&string_list(&report), b"7P", b"00"));
         assert!(!dir.path().join("x.zip").exists());
         // the sender's correction file, received as GoText
         let cor = dir.path().join("X.COR");
@@ -1420,22 +1402,35 @@ mod tests {
         assert_eq!(answer_report(&cor_file, &sent), None);
     }
 
+    /// More code lines in a part than there can be: it is no correction of any file, and the
+    /// number of its lines in the file would overflow on 32 bits.
+    #[test]
+    fn a_correction_with_too_many_lines_in_a_part_is_none() {
+        let dir = crate::tests::TempDir::new("sp7");
+        let data = sample(62 * 30);
+        let cor = dir.path().join("X.COR");
+        for (block, valid) in [(1, true), (512, true), (513, false), (0xFFFF_FFFF, false)] {
+            std::fs::write(&cor, correction(&data, "x.zip", block, &[(1, 2)])).unwrap();
+            assert_eq!(read_correction(&cor).is_some(), valid, "{block}");
+        }
+    }
+
     /// The report's own correction equals what the tests here take for 7PLUS's.
     #[test]
     fn a_correction_file_is_as_7plus_writes_it() {
         let data = sample(62 * 30);
         let report = |body: &str| {
             let mut t = format!(" go_text. X.ERR\n7PLUS error report: X.ZIP 014 1860\n{body}");
-            let lines = text_lines(t.as_bytes());
+            let lines = string_list(t.as_bytes());
             let crc = lines[1..].iter().fold(0u16, |c, l| crc16(b"\n", crc16(l, c)));
             t.push_str(&format!("CRC {crc:04X}\n stop_text.\n"));
-            parse_error_report(&text_lines(t.as_bytes()))
+            parse_error_report(&string_list(t.as_bytes()))
         };
         let r = report("01\n002 005 FFF\n02\n003 FFF\n[2D7A63C1]\n00\n").unwrap();
         assert_eq!(r.lines, [(1, 2), (1, 5), (2, 3)]);
         assert_eq!(
-            text_lines(&correction_file(&data, b"x.zip", r.timestamp, &r)),
-            text_lines(&correction(&data, "x.zip", 20, &r.lines))
+            string_list(&correction_file(&data, b"x.zip", r.timestamp, &r)),
+            string_list(&correction(&data, "x.zip", 20, &r.lines))
         );
         // lines or parts there are not, nothing asked for
         for body in ["01\n014 FFF\n00\n", "02\n00A FFF\n00\n", "09\n001 FFF\n00\n", "00\n"] {
@@ -1461,7 +1456,7 @@ mod tests {
             panic!("no error report");
         };
         let report = std::fs::read(err).unwrap();
-        let lines = text_lines(&report);
+        let lines = string_list(&report);
         let all: Vec<String> = (0..20).map(|i| format!("{i:03X}")).collect();
         assert_eq!(lines[3], format!("{} ", all[..18].join(" ")).trim_end().as_bytes());
         assert_eq!(lines[4], b"012 013 FFF");

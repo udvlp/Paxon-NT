@@ -730,3 +730,60 @@ fn a_favorite_gets_a_new_access() {
     assert_eq!((f.cores[0].label.as_str(), f.cores[0].key.clone()), ("Pi", "cd".repeat(32)));
     assert_eq!(CoreChoice::load(&settings).key, "cd".repeat(32));
 }
+
+/// What is typed for a station when the window goes over to another core belongs to the old one.
+#[test]
+fn an_open_station_is_kept_by_the_core_it_belongs_to() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings));
+    let local = r.core.clone();
+    r.core(CoreEvent::Stations { stations: vec![paxcore::Station::new("DB0ABC")] });
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    ui::set_text(r.root(s), stations_win::NAME, "Testdigi");
+    local.take_sent();
+    let remote = fake_core(false, "pi:7040");
+    r.calls.borrow_mut().next_core = Some(remote.clone());
+    choose_remote(&mut r, "pi:7040");
+    switched(&mut r);
+    assert!(r.h.find(stations_win::FORM).is_none());
+    let changed = |c: &Command| matches!(c, Command::ChangeStation { station: Some(e), .. } if e.name == "Testdigi");
+    let sent = local.take_sent();
+    let at = |f: &dyn Fn(&Command) -> bool| sent.iter().position(f);
+    let left = at(&|c| matches!(c, Command::Shutdown { .. })).expect("left");
+    assert!(at(&changed).is_some_and(|i| i < left), "{sent:?}");
+    let sent = remote.take_sent();
+    assert!(!sent.iter().any(|c| matches!(c, Command::ChangeStation { .. })), "{sent:?}");
+}
+
+/// A core that is not reached changes nothing of the one the window has: the switcher shows it
+/// again, with how it runs.
+#[test]
+fn a_failed_change_of_core_keeps_what_is_known_of_the_core() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings));
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    r.core(CoreEvent::CoreState {
+        run: paxcore::CoreRun::Background,
+        up: 7200,
+        clients: 2,
+        reach: None,
+        relay: None,
+    });
+    let shown = |r: &mut Rig| {
+        let menu = r.root(main).find_item(main_win::CORE_MENU).unwrap();
+        (menu.hint.clone(), menu.mark.unwrap().tone)
+    };
+    let before = shown(&mut r);
+    assert!(before.0.contains("2 Fenster"), "{before:?}");
+    choose_remote(&mut r, "pi:7040");
+    assert_ne!(shown(&mut r), before);
+    switched(&mut r);
+    r.event(main, AppEvent::Wake);
+    assert_eq!(shown(&mut r), before);
+}

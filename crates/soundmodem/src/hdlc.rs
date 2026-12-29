@@ -151,7 +151,7 @@ impl Deframer {
     pub(crate) fn feed(&mut self, bit: bool) -> Option<End> {
         self.bits = self.bits.saturating_add(1);
         if bit {
-            self.ones += 1;
+            self.ones = self.ones.saturating_add(1);
             if self.ones >= 7 {
                 // abort, or the idle line: no frame until the next flag
                 let damaged = self.open && has_addresses(&self.frame);
@@ -206,11 +206,6 @@ impl Deframer {
         }
     }
 
-    /// Whether bits are being collected for a frame (a flag has come).
-    pub fn in_frame(&self) -> bool {
-        self.open
-    }
-
     pub fn reset(&mut self) {
         *self = Deframer::default();
     }
@@ -239,6 +234,13 @@ mod tests {
     fn deframe(bits: &[bool]) -> Vec<Vec<u8>> {
         let mut d = Deframer::default();
         bits.iter().filter_map(|&b| d.push(b)).collect()
+    }
+
+    /// Digital silence is a line of ones for days: the count of them stops at its end.
+    #[test]
+    fn ones_without_end() {
+        let mut d = Deframer { ones: u32::MAX - 1, ..Deframer::default() };
+        assert!((0..3).all(|_| d.push(true).is_none()));
     }
 
     #[test]

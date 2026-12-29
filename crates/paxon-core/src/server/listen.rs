@@ -1,6 +1,7 @@
 //! The connections of the server: the listeners, the handshakes with their limits, and a thread
 //! that reads and one that writes for each client.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
@@ -16,7 +17,7 @@ use paxon_link::clients::Keys;
 use paxon_link::transport::{Closer, Reader, Timed, Transport};
 use proto::stream::{self, Accepted, Incoming};
 use proto::ws;
-use proto::{Hello, ToClient, ToCore};
+use proto::{Hello, Key, ToClient, ToCore};
 
 #[cfg(test)]
 use super::tests;
@@ -293,13 +294,13 @@ fn serve_client(
 ) -> Result<(), proto::Error> {
     let Way { address, peer, local, strikes, handshake } = way;
     let Transport { reader, writer, closer } = transport;
-    let accepted = stream::accept(
-        reader,
-        writer,
-        |name| if name == paxon_link::clients::LOCAL && !local { None } else { keys(name) },
-        hello,
-        PREV,
-    );
+    let used = RefCell::new(None);
+    let key = |name: &str| {
+        let key = if name == paxon_link::clients::LOCAL && !local { None } else { keys(name) };
+        used.replace(key.clone());
+        key
+    };
+    let accepted = stream::accept(reader, writer, key, hello, PREV);
     drop(handshake);
     let Accepted { connected, key_name, .. } = match accepted {
         Ok(Incoming::Client(a)) => a,
@@ -340,12 +341,14 @@ fn serve_client(
     if let Some(a) = address {
         strikes.succeeded(a.ip());
     }
+    let Some(used) = used.into_inner() else { return Ok(()) };
+    let key = (key_name, used);
     // each client in the messages of its protocol version (K-2)
     match connected.version {
-        proto::VERSION => session::<Current>(id, connected, key_name, &peer, closer, tx, times),
+        proto::VERSION => session::<Current>(id, connected, key, &peer, closer, tx, times),
         // (raising proto::VERSION: here the arm of `crate::dialect::prev`, see there)
         #[cfg(test)]
-        tests::OLD => session::<tests::Old>(id, connected, key_name, &peer, closer, tx, times),
+        tests::OLD => session::<tests::Old>(id, connected, key, &peer, closer, tx, times),
         v => log::error(format_args!("{peer}: no messages of protocol {v}")),
     }
     Ok(())
@@ -363,7 +366,7 @@ const PREV: Option<u16> = Some(tests::OLD);
 fn session<D: Dialect>(
     id: u64,
     connected: stream::Connected<Box<dyn Reader>, Box<dyn proto::wire::WriteMessage + Send>>,
-    key_name: String,
+    (key_name, used): (String, Key),
     peer: &str,
     closer: Closer,
     tx: &Sender<Msg>,
@@ -377,6 +380,7 @@ fn session<D: Dialect>(
     let client = Client {
         name: name.clone(),
         key: key_name,
+        used,
         computer: connected.hello.name.clone(),
         tool: knows.contains(paxcore::knows::TOOL) || knows.contains(paxcore::knows::BORROWER),
         borrower: knows.contains(paxcore::knows::BORROWER),

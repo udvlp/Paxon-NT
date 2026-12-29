@@ -350,6 +350,22 @@ fn permissions_per_station() {
     db.entry("DL1ABC-5").commands.insert("ECHO".into(), true);
     assert!(remote_command_allowed("DL1ABC-5", "dir", &s, &db));
     assert!(remote_command_allowed("DL1ABC-5", "echo", &s, &db));
+    // what "CALL-0" leaves open comes from "CALL"
+    let mut db = Db::default();
+    db.entry("DL1ABC-0").commands.insert("DIR".into(), true);
+    db.entry("DL1ABC").commands.insert("READ".into(), true);
+    for call in ["DL1ABC", "DL1ABC-0"] {
+        assert!(remote_command_allowed(call, "dir", &s, &db));
+        assert!(remote_command_allowed(call, "read", &s, &db));
+    }
+    // an entry of the SSID denies what is allowed otherwise; what it leaves open: only the
+    // denials of the entry without SSID, else the global setting
+    db.entry("DL1ABC-2").commands.insert("ECHO".into(), false);
+    assert!(!remote_command_allowed("DL1ABC-2", "echo", &s, &db));
+    assert!(!remote_command_allowed("DL1ABC-2", "read", &s, &db));
+    assert!(remote_command_allowed("DL1ABC-2", "help", &s, &db));
+    db.entry("DL1ABC").commands.insert("HELP".into(), false);
+    assert!(!remote_command_allowed("DL1ABC-2", "help", &s, &db));
 }
 
 #[test]
@@ -815,6 +831,20 @@ fn name_rules() {
     ctx5.db.set_name("DL1ABC", "");
     assert_eq!(run(&mut rc, &mut ctx5, "//n Ulf"), "<Paxon>: Hallo Ulf.\r");
     assert_eq!(ctx5.db.name("DL1ABC"), "Ulf");
+    // it hears that name and may give it again
+    assert_eq!(run(&mut rc, &mut ctx5, "//n"), "<Paxon>: Hallo Ulf.\r");
+    assert_eq!(run(&mut rc, &mut ctx5, "//n Ulf"), "<Paxon>: Hallo Ulf.\r");
+    // SSID 0 is the station without SSID
+    let mut ctx0 = Ctx::new("DL1ABC-0");
+    ctx0.db = std::mem::take(&mut ctx5.db);
+    assert_eq!(run(&mut rc, &mut ctx0, "//n Ulrich"), "<Paxon>: Hallo Ulrich.\r");
+    assert_eq!(ctx0.db.name("DL1ABC"), "Ulrich");
+    assert!(!ctx0.db.exists("DL1ABC-0"));
+    // a station not known yet gets its entry without SSID
+    let mut ctx1 = Ctx::new("DL2XY-1");
+    assert_eq!(run(&mut rc, &mut ctx1, "//n Eva"), "<Paxon>: Hallo Eva.\r");
+    assert_eq!(ctx1.db.name("DL2XY"), "Eva");
+    assert!(!ctx1.db.exists("DL2XY-1"));
 }
 
 #[test]

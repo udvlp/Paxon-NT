@@ -60,7 +60,7 @@ No macOS, um serviço do computador não tem acesso ao microfone. Com o [soundmo
 gráfica a ocupar, escolha igualmente o serviço para a sua conta.
 :::
 
-A configuração só é possível com o ficheiro de definições padrão, não numa janela iniciada com `--config`.
+A configuração só é possível com o ficheiro de definições padrão, não numa janela iniciada com `--config` nem a partir de uma AppImage.
 
 ## Pergunta ao sair {#exit}
 

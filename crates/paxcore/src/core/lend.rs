@@ -96,6 +96,7 @@ impl Core {
                 self.stop_port(i, true, None, false);
                 self.ports[i].running = true;
             }
+            self.drop_kept(no);
             self.lending.lent.insert(no, Lent { alone: self.now.at, calls: Vec::new() });
             self.lend_layer(no, Some(Vec::new()));
         }

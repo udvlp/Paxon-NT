@@ -39,7 +39,7 @@ use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 pub use limits::Limits;
 use limits::{IpEntry, IpKey, Throttle};
 pub use push::PushSettings;
-use push::{Notification, Pusher};
+use push::{Notification, PER_CORE, Pusher};
 
 use crate::protocol::{
     CORE_PATH, CoreId, FromRelay, MAX_PUSH, Nonce, Reason, SessionId, TicketHash, ToRelay, VERSION,
@@ -95,6 +95,8 @@ struct Core {
     ip: IpKey,
     tickets: HashSet<TicketHash>,
     tx: mpsc::UnboundedSender<Control>,
+    /// Its places among the notifications under way.
+    pushes: Arc<Semaphore>,
 }
 
 /// A session, waiting for the core's data connection (`pending`) or running.
@@ -208,7 +210,8 @@ impl Shared {
         }
         let conn = st.next_conn;
         st.next_conn += 1;
-        let core = Core { conn, ip, tickets: tickets.into_iter().collect(), tx };
+        let tickets = tickets.into_iter().collect();
+        let core = Core { conn, ip, tickets, tx, pushes: Arc::new(Semaphore::new(PER_CORE)) };
         if let Some(old) = st.cores.insert(id, core) {
             let _ = old.tx.send(Control::Close(close::REPLACED));
             if let Some(e) = st.ips.get_mut(&old.ip) {
@@ -259,7 +262,7 @@ impl Shared {
         limit > 0 && st.usage.get(&core).is_some_and(|u| u.day == today() && u.bytes >= limit)
     }
 
-    /// Counts `bytes` for `core`; false once the day's data are used up.
+    /// Counts a message of `bytes` for `core`; false once the day's data are used up.
     fn charge(&self, core: CoreId, bytes: usize) -> bool {
         self.stats.bytes.fetch_add(bytes as u64, Ordering::Relaxed);
         let limit = self.limits.core_bytes_per_day;
@@ -272,7 +275,7 @@ impl Shared {
         if u.day != day {
             *u = Usage { day, ..Usage::default() };
         }
-        u.bytes += bytes as u64;
+        u.bytes += (bytes + MESSAGE_COST) as u64;
         u.bytes <= limit
     }
 
@@ -299,9 +302,10 @@ impl Shared {
             debug!("notification of core {} dropped: too many today", core.short());
             return;
         }
-        let Some(tx) = self.lock().cores.get(&core).map(|c| c.tx.clone()) else { return };
+        let of_core = self.lock().cores.get(&core).map(|c| (c.tx.clone(), c.pushes.clone()));
+        let Some((tx, pushes)) = of_core else { return };
         self.stats.pushes.fetch_add(1, Ordering::Relaxed);
-        pusher.send(n, move |token| {
+        pusher.send(n, pushes, move |token| {
             let _ = tx.send(Control::PushGone(token));
         });
     }
@@ -433,10 +437,9 @@ pub async fn serve(
         pusher,
     });
     let permits = Arc::new(Semaphore::new(settings.limits.connections));
-    // connections before their handshake per address (not behind a proxy: there all come
-    // from it, CC-37)
-    let opening = Arc::new(Mutex::new(HashMap::<IpKey, usize>::new()));
-    let per_ip = if settings.trust_proxy { usize::MAX } else { settings.limits.opening_per_ip };
+    // connections per address that have not yet said what they want (behind a proxy, from
+    // which all come, counted in `handle` by the address it names, CC-37)
+    let openings = Openings { all: Arc::default(), max: settings.limits.opening_per_ip };
     let tidy = tokio::spawn(housekeeping(shared.clone()));
     info!("relay listening on {}", listener.local_addr()?);
     tokio::pin!(shutdown);
@@ -449,13 +452,17 @@ pub async fn serve(
                         debug!("connection refused: too many connections");
                         continue;
                     };
-                    let Some(open) = Opening::begin(&opening, IpKey::of(peer.ip()), per_ip) else {
-                        debug!("connection refused: too many from {peer}");
-                        continue;
-                    };
-                    let shared = shared.clone();
+                    let mut open = None;
+                    if !shared.trust_proxy {
+                        open = openings.begin(IpKey::of(peer.ip()));
+                        if open.is_none() {
+                            debug!("connection refused: too many from its address");
+                            continue;
+                        }
+                    }
+                    let (shared, openings) = (shared.clone(), openings.clone());
                     tokio::spawn(async move {
-                        handle(shared, stream, peer, open).await;
+                        handle(shared, stream, peer, openings, open).await;
                         drop(permit);
                     });
                 }
@@ -618,6 +625,7 @@ impl Asked {
 async fn asked(stream: &TcpStream, within: Duration) -> Asked {
     let deadline = tokio::time::Instant::now() + within;
     let mut buf = vec![0; HEAD_LIMIT];
+    let (mut seen, mut pause) = (0, 10);
     loop {
         let n = match timeout_at(deadline, stream.peek(&mut buf)).await {
             Ok(Ok(n)) if n > 0 => n,
@@ -629,7 +637,10 @@ async fn asked(stream: &TcpStream, within: Duration) -> Asked {
         if n == buf.len() {
             return Asked::WebSocket;
         }
-        sleep(ms(10)).await;
+        // looking does not wait for more of it: less and less often while nothing comes
+        pause = if n > seen { 10 } else { (pause * 2).min(200) };
+        seen = n;
+        sleep(ms(pause)).await;
     }
 }
 
@@ -659,28 +670,46 @@ async fn answer_plain(mut stream: TcpStream, asked: Asked) {
     let _ = stream.shutdown().await;
 }
 
+/// Room to read into, kept by every connection (it grows for a longer message); most are idle.
+const READ_BUFFER: usize = 8 * 1024;
+/// What waits for a peer that does not read, besides a message under way (`WRITE_WAITING`:
+/// the answers to its pings; without a limit they would pile up for as long as it sends).
+const WRITE_BUFFER: usize = 8 * 1024;
+const WRITE_WAITING: usize = 64 * 1024;
+
 fn ws_config(limits: &Limits) -> WebSocketConfig {
     WebSocketConfig::default()
+        .read_buffer_size(READ_BUFFER)
+        .write_buffer_size(WRITE_BUFFER)
+        .max_write_buffer_size(WRITE_BUFFER + WRITE_WAITING + limits.max_frame)
         .max_message_size(Some(limits.max_frame))
         .max_frame_size(Some(limits.max_frame))
 }
 
-/// A connection of an address before its handshake has ended; counted until it goes.
+/// The connections per address that have not yet said what they want.
+#[derive(Clone)]
+struct Openings {
+    all: Arc<Mutex<HashMap<IpKey, usize>>>,
+    max: usize,
+}
+
+impl Openings {
+    /// One more of `ip`; None if there are too many.
+    fn begin(&self, ip: IpKey) -> Option<Opening> {
+        let mut m = self.all.lock().unwrap_or_else(PoisonError::into_inner);
+        let n = m.get(&ip).copied().unwrap_or(0);
+        if n >= self.max {
+            return None;
+        }
+        m.insert(ip, n + 1);
+        Some(Opening { all: self.all.clone(), ip })
+    }
+}
+
+/// A connection before its first message; counted until this goes.
 struct Opening {
     all: Arc<Mutex<HashMap<IpKey, usize>>>,
     ip: IpKey,
-}
-
-impl Opening {
-    fn begin(all: &Arc<Mutex<HashMap<IpKey, usize>>>, ip: IpKey, max: usize) -> Option<Opening> {
-        let mut m = all.lock().unwrap_or_else(PoisonError::into_inner);
-        let n = m.entry(ip).or_insert(0);
-        if *n >= max {
-            return None;
-        }
-        *n += 1;
-        Some(Opening { all: all.clone(), ip })
-    }
 }
 
 impl Drop for Opening {
@@ -695,7 +724,13 @@ impl Drop for Opening {
     }
 }
 
-async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: Opening) {
+async fn handle(
+    shared: Arc<Shared>,
+    stream: TcpStream,
+    peer: SocketAddr,
+    openings: Openings,
+    mut open: Option<Opening>,
+) {
     let _ = stream.set_nodelay(true);
     let handshake = ms(shared.limits.handshake_ms);
     match asked(&stream, handshake).await {
@@ -723,13 +758,21 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: 
                 .and_then(|v| v.rsplit(',').next())
                 .and_then(|v| v.trim().parse().ok());
         }
-        if route.is_some() {
-            Ok(resp)
-        } else {
-            let mut r = ErrorResponse::new(Some("not found".into()));
-            *r.status_mut() = StatusCode::NOT_FOUND;
+        let refused = |status: StatusCode, why: &str| {
+            let mut r = ErrorResponse::new(Some(why.into()));
+            *r.status_mut() = status;
             Err(r)
+        };
+        if route.is_none() {
+            return refused(StatusCode::NOT_FOUND, "not found");
         }
+        if let Some(ip) = forwarded {
+            open = openings.begin(IpKey::of(ip));
+            if open.is_none() {
+                return refused(StatusCode::TOO_MANY_REQUESTS, "too many connections");
+            }
+        }
+        Ok(resp)
     };
     let accept = tokio_tungstenite::accept_hdr_async_with_config(
         stream,
@@ -737,24 +780,25 @@ async fn handle(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr, open: 
         Some(ws_config(&shared.limits)),
     );
     let Ok(Ok(ws)) = timeout(handshake, accept).await else { return };
-    drop(open);
     let ip = IpKey::of(forwarded.unwrap_or(peer.ip()));
     match route {
-        Some(Route::Core) => core(&shared, ws, ip).await,
-        Some(Route::Connect(id)) => client(&shared, ws, ip, id).await,
-        Some(Route::Session(id)) => data(&shared, ws, ip, id).await,
+        Some(Route::Core) => core(&shared, ws, ip, open).await,
+        Some(Route::Connect(id)) => client(&shared, ws, ip, open, id).await,
+        Some(Route::Session(id)) => data(&shared, ws, ip, open, id).await,
         None => {}
     }
 }
 
-async fn send(ws: &mut Ws, message: &FromRelay) -> bool {
-    ws.send(Message::Binary(encode(message).into())).await.is_ok()
+/// Says something to a peer; false if it has gone or does not take it (does not read).
+async fn send(shared: &Shared, ws: &mut Ws, message: &FromRelay) -> bool {
+    let sent = ws.send(Message::Binary(encode(message).into()));
+    matches!(timeout(ms(shared.limits.handshake_ms), sent).await, Ok(Ok(())))
 }
 
-/// The next message of the relay's protocol within `within`; `None` if none came or it did
-/// not read.
-async fn recv(ws: &mut Ws, within: Duration) -> Option<ToRelay> {
-    let deadline = tokio::time::Instant::now() + within;
+/// What a new connection wants, its first message; `None` if none came in time or it did not
+/// read. With it the connection no longer counts as `_open`.
+async fn first(shared: &Shared, ws: &mut Ws, _open: Option<Opening>) -> Option<ToRelay> {
+    let deadline = tokio::time::Instant::now() + ms(shared.limits.handshake_ms);
     loop {
         match timeout_at(deadline, ws.next()).await {
             Ok(Some(Ok(Message::Binary(b)))) => return decode(&b),
@@ -775,7 +819,8 @@ async fn close_ws(ws: &mut Ws, code: u16) {
 async fn refuse(shared: &Shared, mut ws: Ws, reason: Reason) {
     shared.stats.refused.fetch_add(1, Ordering::Relaxed);
     debug!("refused: {reason}");
-    let _ = timeout(Duration::from_secs(1), send(&mut ws, &FromRelay::Refused { reason })).await;
+    let _ = timeout(Duration::from_secs(1), send(shared, &mut ws, &FromRelay::Refused { reason }))
+        .await;
     let _ = timeout(Duration::from_secs(1), ws.close(None)).await;
 }
 
@@ -784,13 +829,13 @@ fn max_frame(shared: &Shared) -> u32 {
 }
 
 /// A core's control connection.
-async fn core(shared: &Shared, mut ws: Ws, ip: IpKey) {
+async fn core(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>) {
     let challenge = nonce();
-    if !send(&mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
+    if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
     let Some(ToRelay::Login { version, key, signature, tickets }) =
-        recv(&mut ws, ms(shared.limits.handshake_ms)).await
+        first(shared, &mut ws, open).await
     else {
         return refuse(shared, ws, Reason::Protocol).await;
     };
@@ -806,7 +851,7 @@ async fn core(shared: &Shared, mut ws: Ws, ip: IpKey) {
     info!("core {} logged in", id.short());
     let mut code = None;
     let push = shared.pusher.is_some();
-    if send(&mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared), push }).await {
+    if send(shared, &mut ws, &FromRelay::LoggedIn { max_frame: max_frame(shared), push }).await {
         code = control(shared, &mut ws, id, conn, &mut rx).await;
     }
     shared.logout(id, conn);
@@ -852,12 +897,12 @@ async fn control(
             }
             c = rx.recv() => match c {
                 Some(Control::Incoming(session)) => {
-                    if !send(ws, &FromRelay::Incoming { session }).await {
+                    if !send(shared, ws, &FromRelay::Incoming { session }).await {
                         return None;
                     }
                 }
                 Some(Control::PushGone(token)) => {
-                    if !send(ws, &FromRelay::PushGone { token }).await {
+                    if !send(shared, ws, &FromRelay::PushGone { token }).await {
                         return None;
                     }
                 }
@@ -869,10 +914,8 @@ async fn control(
 }
 
 /// A client asking for its core.
-async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, core: CoreId) {
-    let Some(ToRelay::Connect { version, ticket }) =
-        recv(&mut ws, ms(shared.limits.handshake_ms)).await
-    else {
+async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>, core: CoreId) {
+    let Some(ToRelay::Connect { version, ticket }) = first(shared, &mut ws, open).await else {
         return refuse(shared, ws, Reason::Protocol).await;
     };
     if version == 0 {
@@ -897,13 +940,12 @@ async fn client(shared: &Shared, mut ws: Ws, ip: IpKey, core: CoreId) {
 }
 
 /// A core's data connection for `session`.
-async fn data(shared: &Shared, mut ws: Ws, ip: IpKey, session: SessionId) {
+async fn data(shared: &Shared, mut ws: Ws, ip: IpKey, open: Option<Opening>, session: SessionId) {
     let challenge = nonce();
-    if !send(&mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
+    if !send(shared, &mut ws, &FromRelay::Challenge { version: VERSION, nonce: challenge }).await {
         return;
     }
-    let Some(ToRelay::Accept { version, key, signature }) =
-        recv(&mut ws, ms(shared.limits.handshake_ms)).await
+    let Some(ToRelay::Accept { version, key, signature }) = first(shared, &mut ws, open).await
     else {
         return refuse(shared, ws, Reason::Protocol).await;
     };
@@ -933,6 +975,10 @@ enum Stop {
     Protocol,
 }
 
+/// What a message costs besides its bytes, a ping too: the frame and the packet around it.
+/// Without it empty ones would pass without any limit.
+const MESSAGE_COST: usize = 64;
+
 /// Passes binary messages from `from` to `to`.
 async fn forward(
     shared: &Shared,
@@ -949,24 +995,28 @@ async fn forward(
             Some(Err(WsError::Capacity(_))) => return Stop::Protocol,
             _ => return Stop::SourceGone,
         };
-        match m {
-            Message::Binary(b) => {
-                let now = Instant::now();
-                last.store(now.duration_since(start).as_millis() as u64, Ordering::Relaxed);
-                if !shared.charge(core, b.len()) {
-                    return Stop::Quota;
-                }
-                let wait = throttle.take(b.len(), now);
-                if !wait.is_zero() {
-                    sleep(wait).await;
-                }
-                if to.send(Message::Binary(b)).await.is_err() {
-                    return Stop::TargetGone;
-                }
-            }
+        let (bytes, passed_on) = match m {
+            Message::Binary(b) => (b.len(), Some(b)),
+            Message::Ping(b) | Message::Pong(b) => (b.len(), None),
             Message::Close(_) => return Stop::SourceGone,
             Message::Text(_) => return Stop::Protocol,
-            Message::Ping(_) | Message::Pong(_) | Message::Frame(_) => {}
+            Message::Frame(_) => continue,
+        };
+        let now = Instant::now();
+        if passed_on.is_some() {
+            last.store(now.duration_since(start).as_millis() as u64, Ordering::Relaxed);
+        }
+        if !shared.charge(core, bytes) {
+            return Stop::Quota;
+        }
+        let wait = throttle.take(bytes + MESSAGE_COST, now);
+        if !wait.is_zero() {
+            sleep(wait).await;
+        }
+        if let Some(b) = passed_on
+            && to.send(Message::Binary(b)).await.is_err()
+        {
+            return Stop::TargetGone;
         }
     }
 }
@@ -1004,7 +1054,7 @@ async fn pipe(
     kill: &mut watch::Receiver<Option<u16>>,
 ) {
     let ready = FromRelay::Ready { max_frame: max_frame(shared) };
-    if !send(&mut a, &ready).await || !send(&mut b, &ready).await {
+    if !send(shared, &mut a, &ready).await || !send(shared, &mut b, &ready).await {
         close_ws(&mut a, close::PEER_GONE).await;
         close_ws(&mut b, close::PEER_GONE).await;
         return;

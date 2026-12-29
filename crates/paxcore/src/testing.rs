@@ -25,6 +25,7 @@ use crate::core::{Backlog, Core, Input};
 use crate::device::TestDevices;
 use crate::ext::Extensions;
 use crate::ids::PortId;
+use crate::journal::JournalFolder;
 use crate::worker::Worker;
 
 /// The clock never stands still between two steps: a timer that stays due cannot hold a test
@@ -237,6 +238,12 @@ impl TestCore {
         })
     }
 
+    /// The journals kept in files in `folder`, as [`CoreHandle::spawn`](crate::CoreHandle::spawn)
+    /// does at the start.
+    pub fn open_journals(&self, folder: JournalFolder) {
+        self.slot(|s| s.core.open_journals(folder));
+    }
+
     /// Queues a command: the core takes it when the net settles next. False if the core has
     /// ended.
     pub fn send(&self, c: Command) -> bool {
@@ -313,6 +320,5 @@ pub fn ch<T: TryFrom<u8>>(n: u8) -> T {
 /// Channels 1 and 2 for patterns, which take no function.
 pub const CH1: ChannelNo = ChannelNo::FIRST;
 pub const CH2: ChannelNo = ChannelNo::new(2).unwrap();
-/// The consoles of channels 1 and 2.
+/// The console of channel 1.
 pub const CON1: Console = Console::Channel(CH1);
-pub const CON2: Console = Console::Channel(CH2);

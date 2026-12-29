@@ -145,6 +145,11 @@ impl Journal {
         self.dirty = Some(self.dirty.map_or(no, |d| d.min(no)));
     }
 
+    /// Whether what is written next begins a line.
+    pub(crate) fn at_line_start(&self) -> bool {
+        self.lines.back().is_none_or(|l| l.end.is_some() || l.runs.is_empty())
+    }
+
     /// The open last line, begun if the last line is ended (or there is none).
     fn open_line(&mut self) -> &mut JournalLine {
         if self.lines.back().is_none_or(|l| l.end.is_some()) {
@@ -167,7 +172,9 @@ impl Journal {
             let mut rest = part.as_str();
             while !rest.is_empty() {
                 let line = self.open_line();
-                let room = MAX_LINE - line.runs.iter().map(|r| r.text.len()).sum::<usize>();
+                // (a line taken over from a file may be longer)
+                let len = line.runs.iter().map(|r| r.text.len()).sum::<usize>();
+                let room = MAX_LINE.saturating_sub(len);
                 let mut cut = room.min(rest.len());
                 while !rest.is_char_boundary(cut) {
                     cut -= 1;

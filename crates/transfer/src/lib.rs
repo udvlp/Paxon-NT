@@ -4,9 +4,9 @@
 //! The transfer modules are sans-I/O. A connection in normal text mode feeds received
 //! text through a [`Detector`]; a recognised header starts a receiving [`Transfer`] with
 //! [`start_receive`]. Files to send go through a [`Preprocessor`] (BinSplit parts, texts before
-//! and after) into a [`SendFileQueue`] and start with [`start_send`]. While a transfer runs,
-//! the connection hands it every received packet, calls [`Transfer::send_ready`] whenever the
-//! link queue is empty, offers user text with [`Transfer::user_text`] and calls
+//! and after) into the send queue of the connection and start with [`start_send`]. While a
+//! transfer runs, the connection hands it every received packet, calls
+//! [`Transfer::send_ready`] whenever the link queue is empty, offers user text with [`Transfer::user_text`] and calls
 //! [`Transfer::poll`] once a second; it executes the returned [`Action`]s in order. An
 //! [`Output`] with `end` set ends the transfer; its leftover bytes go back to text mode, or a
 //! [`Drain`] takes the rest of a file whose reception this side has ended. An
@@ -55,7 +55,7 @@ pub use drain::{Drain, Drained};
 pub use line_receive::{LineReceive, SevenPlusHeader, parse_7plus_header};
 pub use postprocess::{create_incomplete_file, parts_as_string};
 pub use send::{
-    PrepareError, Preprocessor, Protocol, SendFileQueue, SendJob, Source, TempFile, dos_date_time,
+    PrepareError, Preprocessor, Protocol, SendJob, Source, TempFile, dos_date_time,
     dos_to_system_time, insert_values, open_deny_write, start_send, start_send_until,
 };
 pub use session::{Core, Finish, Machine, Session};

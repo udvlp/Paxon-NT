@@ -339,7 +339,7 @@ impl App {
             return Flow::Close(DialogResult::Ok);
         }
         let request = self.new_request();
-        self.core.send(Command::Connect {
+        let sent = self.core.send(Command::Connect {
             request,
             channel,
             port,
@@ -347,6 +347,12 @@ impl App {
             my_call: my_call.clone(),
             path: path.clone(),
         });
+        if !sent {
+            // (no answer would come: the dialog stays as it is)
+            d.error = Some(i18n::main::CORE_REQUEST_LOST.text().to_string());
+            (self.wake)();
+            return Flow::Continue;
+        }
         d.pending = Some(PendingConnect { request, my_call, path, port_id: info.id });
         // the dialog takes no input until the device has answered
         lock_connect_dialog(cx.root(), true);

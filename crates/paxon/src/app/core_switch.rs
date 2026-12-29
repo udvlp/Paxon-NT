@@ -127,8 +127,11 @@ impl App {
                 if choice.remote && self.core_now().is_none() {
                     self.keep_choice(&CoreChoice { remote: false, ..choice });
                 }
-                // the status bar shows the core it has again
-                self.link = None;
+                // the switcher shows the core it has again
+                if let Some(root) = cx.find(main_win::FORM).and_then(|id| cx.get(id)) {
+                    Self::show_link(root, self.link.as_ref());
+                    self.show_core_switcher(root);
+                }
                 self.ui.add_report(i18n::tr!(i18n::main::CORE_SWITCH_FAILED, &why));
                 (self.wake)();
             }
@@ -145,6 +148,7 @@ impl App {
     ) {
         // what is written ahead stays with the core it was written for
         self.save_input_lines(cx);
+        self.store_open_station(cx);
         let old = std::mem::replace(&mut self.core, link);
         // (its events are the old core's)
         drop(old.shutdown(false));
@@ -157,6 +161,7 @@ impl App {
         self.own_station_changes.clear();
         self.core_base = None;
         self.core_settings_told = None;
+        self.devices_changed = None;
         self.core_folders = None;
         self.sounds_later.clear();
         self.ui.notes.forget();

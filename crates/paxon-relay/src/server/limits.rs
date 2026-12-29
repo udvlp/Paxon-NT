@@ -17,6 +17,7 @@ pub struct Limits {
     /// The longest binary message, in bytes.
     pub max_frame: usize,
     /// Bytes per second a session passes in each direction (0: no limit); 32000 is 256 kbit/s.
+    /// Here and for the day a message counts 64 bytes more than it has.
     pub session_bytes_per_second: u64,
     /// Bytes per core and day (UTC), both directions of all its sessions (0: no limit).
     pub core_bytes_per_day: u64,
@@ -26,7 +27,8 @@ pub struct Limits {
     pub session_idle_ms: u64,
     /// A control connection ends when nothing (pings included) came for this long.
     pub core_idle_ms: u64,
-    /// The time for the first message on a new connection.
+    /// The time for the first message on a new connection, and for a peer to take what the
+    /// relay says to it.
     pub handshake_ms: u64,
     /// The time the core has to open the data connection for a waiting client.
     pub pairing_ms: u64,
@@ -44,8 +46,8 @@ pub struct Limits {
     pub tickets_per_core: usize,
     /// Connections at a time, all kinds.
     pub connections: usize,
-    /// Connections of one address at a time before their handshake has ended (not behind a
-    /// proxy, `trust_proxy`).
+    /// Connections of one address at a time that have not yet said what they want (their
+    /// first message).
     pub opening_per_ip: usize,
 }
 

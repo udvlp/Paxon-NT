@@ -424,9 +424,9 @@ fn label_click_and_enter() {
     let mut form = load(text_set::FORM, &fonts);
     let mut ia = Interaction::new(&mut form);
     // the first report names the focus the form starts with
-    let first = ia.focus_entered(&form);
-    assert!(matches!(first, None | Some(Event::Enter(_))));
-    assert_eq!(ia.focus_entered(&form), None);
+    let first = ia.focus_moved(&form);
+    assert!(matches!(first[..], [] | [Event::Enter(_)]));
+    assert_eq!(ia.focus_moved(&form), []);
     // a clickable label reports its clicks (the link to the station database)
     let at = center(&form, text_set::DATABASE_LINK);
     assert_eq!(
@@ -437,12 +437,12 @@ fn label_click_and_enter() {
     // `Event::Enter` once per move of the focus
     let mut form = send_dialog(&fonts, send::OPTIONS_PAGE);
     let mut ia = Interaction::new(&mut form);
-    ia.focus_entered(&form);
+    ia.focus_moved(&form);
     let at = center(&form, send::SPLIT);
     click(&mut ia, &mut form, &fonts, at);
-    assert_eq!(ia.focus_entered(&form), Some(Event::Enter(send::SPLIT.into())));
+    assert_eq!(ia.focus_moved(&form).last(), Some(&Event::Enter(send::SPLIT.into())));
     click(&mut ia, &mut form, &fonts, at);
-    assert_eq!(ia.focus_entered(&form), None);
+    assert_eq!(ia.focus_moved(&form), []);
     // `Exit` of the control left, before `Enter` of the next one
     let at = center(&form, send::PART_SIZE);
     click(&mut ia, &mut form, &fonts, at);

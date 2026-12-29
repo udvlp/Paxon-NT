@@ -149,8 +149,10 @@ pub enum Notice {
     /// The file received line by line was stored here.
     LineReceiveSaved(LineKind, PathBuf),
     LineReceiveNotSaved(LineKind),
-    /// Writing a received file failed, with the system's error text.
+    /// Creating or writing a received file failed, with the system's error text.
     WriteError(String),
+    /// A file announced does not fit into this folder for incomplete files.
+    NoSpace(PathBuf),
     /// A received file was stored here.
     FileSaved(PathBuf),
     /// A received file could not be stored at `target`; it is still at `kept`.
@@ -496,12 +498,10 @@ impl RateMeter {
         };
         self.window = Some(w);
         let n = self.bytes_per_sec.len() as u64;
-        let mut idx = t % n;
-        let mut sum: u64 = 0;
-        for _ in 0..w {
-            sum += u64::from(self.bytes_per_sec[idx as usize]);
-            idx = if idx > 0 { idx - 1 } else { n - 1 };
-        }
+        // The slots of the seconds since the last bytes still hold those of 300 s before.
+        let sum: u64 = (t + 1 - w..=t.min(self.last_time))
+            .map(|s| u64::from(self.bytes_per_sec[(s % n) as usize]))
+            .sum();
         Some(((sum / w) * 8) as u32)
     }
 

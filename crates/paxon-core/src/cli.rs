@@ -559,20 +559,15 @@ fn ask_password(question: &str) -> Result<String, String> {
 fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String> {
     let path = clients_path(settings);
     let fail = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut c = Clients::load(&path).map_err(fail)?;
     if let Some(name) = &args.add_client {
         add_client(settings, name, args.qr)?;
-        c = Clients::load(&path).map_err(fail)?;
     }
     if let Some(name) = &args.remove_client {
-        if !c.remove(name) {
-            return Err(format!("no client \"{name}\""));
-        }
-        c.save(&path).map_err(fail)?;
+        clients::change(&path, |c| c.take_back(name)).map_err(|e| e.to_string())?;
         println!("key of client \"{name}\" taken back");
     }
     if args.list_clients {
-        for client in &c.clients {
+        for client in Clients::load(&path).map_err(fail)?.clients {
             println!("{}\t{}\t{}", client.name, client.created, client.last);
         }
     }
@@ -582,11 +577,8 @@ fn manage_clients(args: &Args, settings: &std::path::Path) -> Result<(), String>
 /// Makes a key for the client `name` and prints it with its access line, with `qr` also as a
 /// QR code.
 fn add_client(settings: &Path, name: &str, qr: bool) -> Result<(), String> {
-    let path = clients_path(settings);
-    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
-    let mut c = Clients::load(&path).map_err(fail)?;
-    let key = c.add(name, clients::today()).map_err(|e| e.to_string())?;
-    c.save(&path).map_err(fail)?;
+    let key = clients::change(&clients_path(settings), |c| c.add(name, clients::today()))
+        .map_err(|e| e.to_string())?;
     println!("key of client \"{name}\":\n{}", key.to_text());
     let line = paxon_link::access::of(settings, name, &key).to_line();
     println!("access line (the key in it: give it to this client only):\n{line}");
@@ -721,7 +713,9 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         if name == LOCAL {
             return Some(local.clone());
         }
-        Clients::load(&clients_file).ok()?.key(name)
+        let clients = Clients::load(&clients_file)
+            .inspect_err(|e| log::error(format_args!("{}: {e}", clients_file.display())));
+        clients.ok()?.key(name)
     });
     // the commands and devices beyond the protocol version that this core knows (K-1)
     let mut knows = paxcore::knows::knows(paxcore::Command::BEYOND);

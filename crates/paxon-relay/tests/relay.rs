@@ -1,7 +1,7 @@
 //! A relay on localhost with a fake core and fake clients, both synchronous (`tungstenite`) as
 //! the core's relay link will be.
 
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -99,7 +99,7 @@ impl FakeCore {
         send(&mut control, &me.login(&nonce, hashes(keys)));
         match recv(&mut control) {
             FromRelay::LoggedIn { max_frame, push } => {
-                assert_eq!(max_frame, 65536);
+                assert!(max_frame >= 65536);
                 Ok(FakeCore { me, control, push })
             }
             FromRelay::Refused { reason } => Err(reason),
@@ -282,6 +282,66 @@ fn a_core_that_does_not_take_the_session_is_unreachable() {
     assert!(start.elapsed() < Duration::from_secs(5));
 }
 
+/// `n` pings with as much in them as a ping can carry.
+fn pings(n: usize) -> Vec<u8> {
+    let mut one = vec![0x89, 0x80 | 125, 0, 0, 0, 0];
+    one.resize(6 + 125, 0);
+    one.repeat(n)
+}
+
+/// The answers to pings of a core that does not read do not pile up in the relay: it keeps a
+/// part of them and the newest one.
+#[test]
+fn pings_without_reading_do_not_fill_the_memory() {
+    let r = relay(quick());
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let some = pings(1000);
+    for _ in 0..500 {
+        core.control.get_mut().write_all(&some).unwrap();
+    }
+    core.control.send(Message::Ping(b"last".to_vec().into())).unwrap();
+    let mut answers = 0;
+    loop {
+        match core.control.read().unwrap() {
+            Message::Pong(p) if &p[..] == b"last" => break,
+            Message::Pong(_) => answers += 1,
+            m => panic!("unexpected {m:?}"),
+        }
+    }
+    // (the buffers of the system hold some megabytes)
+    assert!(answers < 250_000, "{answers} of 500000 answers were kept");
+    // it is still served
+    let _ = pair(r.addr(), &mut core, KEY);
+}
+
+/// A core that does not take what the relay has to say is let go, not waited for without end.
+#[test]
+fn a_core_that_does_not_read_is_let_go() {
+    // (a large message may wait, so that the socket is full before the relay's buffer)
+    let limits =
+        Limits { max_frame: 64 << 20, handshake_ms: 1000, pairing_ms: 500, ..Limits::default() };
+    let r = relay(limits);
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let some = pings(1000);
+    for _ in 0..250 {
+        core.control.get_mut().write_all(&some).unwrap();
+    }
+    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Unreachable));
+    thread::sleep(Duration::from_millis(1500));
+    let mut buf = vec![0; 1 << 20];
+    loop {
+        match core.control.get_mut().read(&mut buf) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) => {
+                let still_open = [ErrorKind::WouldBlock, ErrorKind::TimedOut].contains(&e.kind());
+                assert!(!still_open, "the connection still stands");
+                break;
+            }
+        }
+    }
+}
+
 #[test]
 fn a_new_login_replaces_the_old_one() {
     let r = relay(quick());
@@ -418,6 +478,24 @@ fn sessions_are_throttled() {
     let _client = writer.join().unwrap();
 }
 
+/// Messages and pings without contents cost their share as well.
+#[test]
+fn empty_messages_are_throttled() {
+    let r = relay(Limits { session_bytes_per_second: 100_000, ..Limits::default() });
+    let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    for empty in [Message::Binary(Vec::new().into()), Message::Ping(Vec::new().into())] {
+        let (mut client, mut data) = pair(r.addr(), &mut core, KEY);
+        let start = Instant::now();
+        for _ in 0..4000 {
+            client.write(empty.clone()).unwrap();
+        }
+        client.send(Message::Binary(b"last".to_vec().into())).unwrap();
+        while recv_bytes(&mut data) != b"last" {}
+        let took = start.elapsed();
+        assert!(took >= Duration::from_secs(1), "{empty:?}: {took:?}");
+    }
+}
+
 /// The reply to a plain HTTP request, sent in two pieces as a slow client might.
 fn plain(r: &Running, request: &str) -> String {
     let mut s = TcpStream::connect(r.addr()).unwrap();
@@ -520,6 +598,53 @@ fn silent_connections_of_one_address_are_limited() {
     thread::sleep(Duration::from_millis(200));
     let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
     let _ = pair(r.addr(), &mut core, KEY);
+}
+
+/// The WebSocket handshake alone does not end that: who says nothing after it still counts.
+/// Those who have said what they want do not, however many there are at one address.
+#[test]
+fn a_connection_counts_until_it_says_what_it_wants() {
+    let r = relay(Limits { opening_per_ip: 2, ..quick() });
+    let mut cores: Vec<FakeCore> =
+        (1..=5).map(|i| FakeCore::login(r.addr(), i, &[KEY]).unwrap()).collect();
+    let _sessions: Vec<_> = cores.iter_mut().map(|c| pair(r.addr(), c, KEY)).collect();
+    let silent: Vec<Sock> = (0..2).map(|_| open(r.addr(), CORE_PATH)).collect();
+    let mut extra = TcpStream::connect(r.addr()).unwrap();
+    extra.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let gone = extra.read(&mut [0; 16]);
+    assert!(
+        gone.as_ref().map_or_else(|e| e.kind() == ErrorKind::ConnectionReset, |n| *n == 0),
+        "{gone:?}"
+    );
+    drop(silent);
+    thread::sleep(Duration::from_millis(200));
+    let _ = pair(r.addr(), &mut cores[0], KEY);
+}
+
+/// Behind a proxy the address it names counts, not that of the proxy; without one named
+/// nobody is counted, as all would be the proxy.
+#[test]
+fn behind_a_proxy_silent_connections_count_by_the_forwarded_address() {
+    use tungstenite::client::IntoClientRequest;
+    let limits = Limits { opening_per_ip: 2, ..quick() };
+    let settings =
+        Settings { listen: "127.0.0.1:0".into(), trust_proxy: true, limits, ..Settings::default() };
+    let r = spawn(settings).expect("relay starts");
+    let addr = r.addr();
+    let open_from = |address: Option<&str>| {
+        let mut req = format!("ws://{addr}{CORE_PATH}").into_client_request().unwrap();
+        if let Some(a) = address {
+            req.headers_mut().append("x-forwarded-for", a.parse().unwrap());
+        }
+        let s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        tungstenite::client(req, s).map(|(ws, _)| ws).map_err(|e| e.to_string())
+    };
+    let _silent: Vec<_> = (0..2).map(|_| open_from(Some("203.0.113.9")).unwrap()).collect();
+    let refused = open_from(Some("203.0.113.9")).expect_err("the third is refused");
+    assert!(refused.contains("429"), "{refused}");
+    assert!(open_from(Some("203.0.113.10")).is_ok());
+    let _unnamed: Vec<_> = (0..5).map(|_| open_from(None).unwrap()).collect();
 }
 
 /// A push service on loopback: hands out access tokens and answers each message with what
@@ -654,6 +779,38 @@ fn notifications_are_limited_per_core_and_day() {
     assert_eq!(asked.recv_timeout(WAIT).unwrap().0, "/token");
     assert!(asked.recv_timeout(WAIT).unwrap().2.contains("AQ=="));
     assert!(asked.recv_timeout(Duration::from_millis(500)).is_err());
+}
+
+/// While the push service does not answer, one core cannot take all the places of the
+/// notifications under way: those of another still go.
+#[test]
+fn notifications_of_one_core_leave_room_for_others() {
+    let (answer, wait) = std::sync::mpsc::channel::<()>();
+    let (push, asked) = fake_push(move |_| {
+        let _ = wait.recv();
+        (200, "{}")
+    });
+    let (r, _dir) = relay_with_push(push, quick());
+    let mut many = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    for _ in 0..70 {
+        notify(&mut many, "many", vec![1]);
+    }
+    // (the answer comes after the relay has read them)
+    many.control.send(Message::Ping(Vec::new().into())).unwrap();
+    assert!(matches!(many.control.read(), Ok(Message::Pong(_))));
+    let mut one = FakeCore::login(r.addr(), 2, &[KEY]).unwrap();
+    notify(&mut one, "one", vec![1]);
+    one.control.send(Message::Ping(Vec::new().into())).unwrap();
+    assert!(matches!(one.control.read(), Ok(Message::Pong(_))));
+    drop(answer);
+    let bodies: Vec<String> =
+        std::iter::from_fn(|| asked.recv_timeout(Duration::from_secs(2)).ok().map(|a| a.2))
+            .collect();
+    let of = |token: &str| {
+        let token = format!(r#""token":"{token}""#);
+        bodies.iter().filter(|b| b.contains(&token)).count()
+    };
+    assert_eq!((of("many"), of("one")), (16, 1));
 }
 
 #[test]

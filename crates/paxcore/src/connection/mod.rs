@@ -468,13 +468,16 @@ impl Connection {
     /// Text for the other station: in UTF-8 when the menu says so or (Auto) once the other
     /// station has written UTF-8, otherwise in code page 1252.
     pub fn encode(&self, s: &str) -> Vec<u8> {
+        if self.sends_utf8() { text::encode_utf8(s) } else { text::encode(s) }
+    }
+
+    fn sends_utf8(&self) -> bool {
         use crate::api::Charset;
-        let utf8 = match self.charset {
+        match self.charset {
             Charset::Auto => self.utf8,
             Charset::Latin1 => false,
             Charset::Utf8 => true,
-        };
-        if utf8 { text::encode_utf8(s) } else { text::encode(s) }
+        }
     }
 
     /// Control characters, wrapping, pieces of 256 into the send queue, local echo. Each line
@@ -483,7 +486,9 @@ impl Connection {
         let SendOpts { echo, control, wrap, user } = opts;
         let mut d = if control { text::expand_control_chars(data) } else { data.to_vec() };
         if wrap {
-            d = d.split_inclusive(|&b| b == b'\r').flat_map(|l| text::wrap(l, 78)).collect();
+            let utf8 = self.sends_utf8();
+            let lines = d.split_inclusive(|&b| b == b'\r');
+            d = lines.flat_map(|l| text::wrap(l, 78, utf8)).collect();
         }
         // in a convers the own text shows as the others see it
         let convers = self.station_type == StationType::Convers;
@@ -1048,6 +1053,33 @@ mod tests {
         assert_eq!(t.shown(), "Hallo\nwie\ngeht\ns\n");
     }
 
+    /// What comes on the line of the SID, behind it, is text like any other.
+    #[test]
+    fn text_behind_the_sid_is_kept() {
+        for hide in [true, false] {
+            for pieces in
+                [&["{SP-9.0-D}OpenBCM Mailbox\r"][..], &["{SP-9.0-", "D}OpenBCM Mailbox\r"]]
+            {
+                let mut t = T::new(true);
+                t.settings.hide_received_sid = hide;
+                for p in pieces {
+                    t.rx(p.as_bytes());
+                }
+                let sid = if hide { "" } else { "{SP-9.0-D}" };
+                assert_eq!(t.shown(), format!("{sid}OpenBCM Mailbox\n"), "{pieces:?}");
+                assert_eq!(t.c.station_type, StationType::Box, "{pieces:?}");
+                assert_eq!(t.c.bin_mode, Some(crate::api::BinaryProtocol::Didadit));
+            }
+        }
+        // a SID shown in two pieces leaves nothing in front of the next line
+        let mut t = T::new(true);
+        t.settings.hide_received_sid = false;
+        t.rx(b"{SP-9.0-");
+        t.rx(b"D}\r");
+        assert!(t.c.text.line.is_empty());
+        assert_eq!(t.shown(), "{SP-9.0-D}\n");
+    }
+
     #[test]
     fn lines_of_a_box_list_are_reported() {
         let mut t = T::new(true);
@@ -1171,6 +1203,46 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    /// A station connected to through another one says unasked that the path is back at that one:
+    /// what it asks for then is not answered with the password of the other.
+    #[test]
+    fn a_reconnect_unasked_gets_no_password() {
+        struct Answers;
+        impl Extensions for Answers {
+            fn password(
+                &self,
+                _prompt: &PasswordPrompt,
+                _kind: PasswordKind,
+                info: &ConnectionInfo,
+            ) -> Result<Option<String>, crate::ext::PasswordError> {
+                Ok(Some(format!("pw-{}", info.call)))
+            }
+
+            fn diebox_login(&self, line: &[u8], info: &ConnectionInfo) -> crate::DieboxLogin {
+                let asked = line.starts_with(b"Login: ");
+                let responses = Vec::from_iter(asked.then(|| format!("PRIV {}", info.call)));
+                crate::DieboxLogin { responses, ..Default::default() }
+            }
+        }
+        for prompt in [&b"DB0ABC> 3 7 1 12 5\r"[..], b"DB0ABC> [0123456789]\r", b"Login: \r"] {
+            let mut t = T::new(true);
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &Answers,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.receive(b"(XNET) DB0ABC\r=>", &mut cx);
+            t.c.send_text("c dl0xyz\n", &mut cx);
+            t.c.receive(b"*** connected to DL0XYZ\r", &mut cx);
+            t.c.receive(b"*** reconnected to DB0ABC\r", &mut cx);
+            assert_eq!(t.c.call, "DB0ABC");
+            t.c.receive(prompt, &mut cx);
+            let prompt = String::from_utf8_lossy(prompt);
+            assert_eq!(String::from_utf8(t.sent()).unwrap(), "c dl0xyz\r", "{prompt}");
+        }
     }
 
     /// RMNC/FlexNet answers "sys" right behind its prompt "=>", without a CR first (XNet sends
@@ -1438,6 +1510,30 @@ mod tests {
         assert_eq!(send(&mut t, "schön\n"), "schön\r".as_bytes());
         t.rx(b"Gr\xFC\xDFe \xC3\xA4\r");
         assert!(t.shown().ends_with("Grüße ä\n"), "{}", t.shown());
+    }
+
+    /// A line in UTF-8 is wrapped at 78 characters, not bytes, as one in Latin-1 is.
+    #[test]
+    fn lines_in_utf8_are_wrapped_by_characters() {
+        let line = "слово ".repeat(20);
+        let wrapped = |charset, text: &str| {
+            let mut t = T::new(true);
+            t.c.charset = charset;
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &NoExtensions,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.send_text(text, &mut cx);
+            t.sent()
+        };
+        let sent = String::from_utf8(wrapped(crate::api::Charset::Utf8, &line)).unwrap();
+        let widths: Vec<usize> = sent.split('\r').map(|l| l.chars().count()).collect();
+        assert_eq!(widths, [78, 42]);
+        // the same letters in number, a byte each
+        let latin1 = wrapped(crate::api::Charset::Latin1, &"wörte ".repeat(20));
+        assert_eq!(latin1.split(|&b| b == b'\r').map(<[u8]>::len).collect::<Vec<_>>(), [78, 42]);
     }
 
     #[test]

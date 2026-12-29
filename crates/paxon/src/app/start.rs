@@ -181,6 +181,7 @@ impl App {
             },
             sounds_later: Vec::new(),
             core_settings_told: None,
+            devices_changed: None,
             core_folders: None,
             journals: Default::default(),
             core_base: None,
@@ -272,6 +273,7 @@ impl App {
     /// window writes its own files; the core's settings, if they have changed, go to the core,
     /// which writes them ([`Command::PutCoreSettings`]).
     pub fn persist(&mut self) {
+        let mut given = false;
         if let Some(p) = &self.config_path
             && self.saved.as_ref() != Some(&self.config)
         {
@@ -294,6 +296,7 @@ impl App {
                             self.ui.add_report(text);
                             (self.wake)();
                         }
+                        given = true;
                     }
                     None => {
                         crate::log::error("core settings changed before the core told them");
@@ -317,6 +320,9 @@ impl App {
                     self.saved = Some(self.config.clone());
                 }
             }
+        }
+        if given {
+            self.ask_devices_taken();
         }
     }
 

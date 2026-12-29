@@ -287,6 +287,128 @@ fn the_wheel_on_a_combo_box_adds_up_single_lines() {
 }
 
 #[test]
+fn the_wheel_scrolls_an_open_list_and_not_what_lies_beneath_it() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let below = ComboBox {
+        items: vec!["A".into(), "B".into(), "C".into()],
+        selected: Some(1),
+        style: ComboStyle::DropDownList,
+        ..ComboBox::default()
+    };
+    form.child("C2", Kind::ComboBox(Box::new(below)), Rect::new(150, 90, 100, 21), |_| {});
+    let r = rect_of(&form, "C");
+    ia.mouse_down(&mut form, &fonts, r.x + 10, r.y + 10, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, r.x + 10, r.y + 10, MouseButton::Left, NONE);
+    let list = |form: &Control| match &form.find("C").unwrap().kind {
+        Kind::ComboBox(cb) => (cb.dropped, cb.list.drop_top),
+        _ => unreachable!("a combo box"),
+    };
+    assert_eq!(list(&form), (true, 0));
+    // over the list, where the other combo box lies beneath it, and beside the list
+    for name in ["C2", "L"] {
+        let (at, before) = (rect_of(&form, name), list(&form).1);
+        let events = ia.wheel(&mut form, &fonts, at.x + 10, at.y + 10, -1);
+        assert_eq!(events, Some(Vec::new()), "{name}");
+        assert_eq!(list(&form), (true, before + 1), "{name}");
+    }
+    assert_eq!(form.find("C2").unwrap().selected(), Some(1));
+    assert_eq!(form.find("C").unwrap().selected(), Some(3));
+    assert_eq!(top(&form), 0);
+}
+
+#[test]
+fn the_wheel_does_nothing_while_a_menu_is_open() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let e = rect_of(&form, "E");
+    ia.mouse_down(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    ia.mouse_up(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    assert!(ia.menus.is_active());
+    let l = rect_of(&form, "L");
+    assert_eq!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3), None);
+    assert_eq!(top(&form), 0);
+    ia.close_menus(&mut form);
+    assert!(ia.wheel(&mut form, &fonts, l.x + 5, l.y + 5, -3).is_some());
+    assert_eq!(top(&form), 3);
+}
+
+#[test]
+fn a_dialog_ends_what_the_mouse_held_in_the_window_beneath() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    // the thumb of the list's bar: the release goes to the dialog
+    let r = rect_of(&form, "L");
+    let (x, y) = (r.right() - 2 - 8, r.y + 2 + 17 + 5);
+    ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+    ia.mouse_move(&mut form, &fonts, x, y + 10);
+    let held = top(&form);
+    assert!(held > 0);
+    ia.blocked(&mut form, &fonts);
+    ia.mouse_move(&mut form, &fonts, x, y + 40);
+    assert_eq!(top(&form), held);
+    assert_eq!(ia.deadline(&form, Instant::now()), None);
+    // the arrow of an up-down control
+    let u = rect_of(&form, "U");
+    ia.mouse_down(&mut form, &fonts, u.x + 5, u.y + 3, MouseButton::Left, NONE);
+    ia.blocked(&mut form, &fonts);
+    assert_eq!(ia.deadline(&form, Instant::now()), None);
+}
+
+#[test]
+fn a_dialog_closes_the_menus_and_the_list_of_the_window_beneath() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let c = rect_of(&form, "C");
+    ia.mouse_down(&mut form, &fonts, c.x + 10, c.y + 10, MouseButton::Left, NONE);
+    ia.mouse_up(&mut form, &fonts, c.x + 10, c.y + 10, MouseButton::Left, NONE);
+    assert!(dropped_combo(&form).is_some());
+    ia.blocked(&mut form, &fonts);
+    assert!(dropped_combo(&form).is_none());
+    assert_eq!(form.find("C").unwrap().selected(), Some(3));
+    let e = rect_of(&form, "E");
+    ia.mouse_down(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    ia.mouse_up(&mut form, &fonts, e.x + 5, e.y + 5, MouseButton::Right, NONE);
+    // Alt held for the key that opened the dialog
+    ia.set_alt_held(&mut form, true);
+    assert!(ia.menus.is_active());
+    ia.blocked(&mut form, &fonts);
+    assert!(!ia.menus.is_active());
+    assert!(!ia.set_alt_held(&mut form, false), "the access keys are underlined still");
+}
+
+#[test]
+fn every_second_click_on_a_list_is_a_double_click() {
+    let Some((mut form, fonts, mut ia)) = setup() else { return };
+    let row = |i| crate::lists::Row { cells: vec![format!("Row {i}")], ..Default::default() };
+    let rows = (0..5).map(row).collect();
+    form.child(
+        "V",
+        Kind::ListView(crate::widget::ListView {
+            columns: vec![crate::widget::Column { width: 80, ..Default::default() }],
+            list: crate::lists::ListViewState { rows, ..Default::default() },
+            double_click_events: true,
+            report: true,
+            ..Default::default()
+        }),
+        Rect::new(150, 110, 120, 80),
+        |_| {},
+    );
+    if let Kind::ListBox(lb) = &mut form.find_mut("L").unwrap().kind {
+        lb.double_click_events = true;
+    }
+    for name in ["L", "V"] {
+        let r = rect_of(&form, name);
+        let (x, y) = (r.x + 30, r.y + 40);
+        let double = Event::DoubleClick(Source::of(form.find(name).unwrap()));
+        let mut doubles = Vec::new();
+        for _ in 0..4 {
+            let events = ia.mouse_down(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+            ia.mouse_up(&mut form, &fonts, x, y, MouseButton::Left, NONE);
+            doubles.push(events.contains(&double));
+        }
+        // the third click of three is a single one, as on Windows
+        assert_eq!(doubles, [false, true, false, true], "{name}");
+    }
+}
+
+#[test]
 fn a_form_is_drawn_dark_unless_it_keeps_the_light_colours() {
     let Some((mut form, fonts, _)) = setup() else { return };
     let light = form.render_as(&fonts, false);

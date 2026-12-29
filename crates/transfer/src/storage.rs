@@ -8,7 +8,7 @@
 //! [`Output::work`](crate::Output::work), and the caller runs it where it does not hold up the
 //! connection and hands the result back with [`Transfer::work_done`](crate::Transfer::work_done).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -45,12 +45,22 @@ pub struct PartialKey {
 }
 
 /// Why the partial file of a Didadit reception cannot be had.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OpenError {
     /// The announced size does not fit (a forged SIZE would fill the drive).
     NoSpace,
-    /// It cannot be created, or another reception writes it.
-    Unavailable,
+    /// It cannot be created, or another reception writes it; with the system's error text.
+    Unavailable(String),
+}
+
+impl OpenError {
+    /// What the user is told.
+    pub(crate) fn notice(&self, ctx: &Context) -> Notice {
+        match self {
+            OpenError::NoSpace => Notice::NoSpace(ctx.incomplete_dir.clone()),
+            OpenError::Unavailable(e) => Notice::WriteError(e.clone()),
+        }
+    }
 }
 
 /// Where received files go.
@@ -254,6 +264,35 @@ pub struct DiskPartial {
     path: PathBuf,
     /// Didadit: the file with the ranges received, for a resume.
     index: Option<PathBuf>,
+    receiving: Receiving,
+}
+
+/// The files of transfers that have not ended.
+static RECEIVING: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
+
+fn receiving() -> MutexGuard<'static, BTreeSet<PathBuf>> {
+    RECEIVING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether `path` is the file of a transfer that has not ended: a BinSplit part is none yet.
+pub(crate) fn is_being_received(path: &Path) -> bool {
+    receiving().contains(path)
+}
+
+/// Keeps a file in [`RECEIVING`] until it is dropped.
+struct Receiving(PathBuf);
+
+impl Receiving {
+    fn new(path: &Path) -> Self {
+        receiving().insert(path.to_path_buf());
+        Receiving(path.to_path_buf())
+    }
+}
+
+impl Drop for Receiving {
+    fn drop(&mut self) {
+        receiving().remove(&self.0);
+    }
 }
 
 impl DiskPartial {
@@ -261,7 +300,8 @@ impl DiskPartial {
     /// pieces.
     fn new(file: File, path: PathBuf, index: Option<PathBuf>, buffered: bool) -> Self {
         let file = if buffered { BufWriter::new(file) } else { BufWriter::with_capacity(0, file) };
-        DiskPartial { file, path, index }
+        let receiving = Receiving::new(&path);
+        DiskPartial { file, path, index, receiving }
     }
 }
 
@@ -352,7 +392,8 @@ impl Storage for DiskStorage {
         if need > quota(self.incomplete_max, free) {
             return Err(OpenError::NoSpace);
         }
-        let f = open_locked(&path, offset.is_none()).map_err(|_| OpenError::Unavailable)?;
+        let f = open_locked(&path, offset.is_none())
+            .map_err(|e| OpenError::Unavailable(e.to_string()))?;
         Ok((DiskPartial::new(f, path, Some(index), false), offset))
     }
 
@@ -366,10 +407,13 @@ impl Storage for DiskStorage {
         let ctx = self.ctx.clone();
         let name = remote_name.to_vec();
         Work::Combine(Commit::new(move || {
-            let DiskPartial { file, path, index } = p;
+            let DiskPartial { file, path, index, receiving } = p;
             if let Ok(f) = file.into_inner() {
                 let _ = f.sync_all();
             }
+            // one part at a time: the last two of a set would each find the set complete
+            let _one = crate::postprocess::lock_parts(&path);
+            drop(receiving);
             // The sender's date goes to the file only once it has left the folder for
             // incomplete files: a BinSplit part waiting there for the others keeps the local
             // time, else an old date would make `tidy_incomplete` remove it.
@@ -384,7 +428,7 @@ impl Storage for DiskStorage {
     }
 
     fn discard(&mut self, p: DiskPartial) {
-        let DiskPartial { file, path, index } = p;
+        let DiskPartial { file, path, index, receiving: _receiving } = p;
         drop(file);
         match index {
             // a Didadit file that is not what was announced: no resume either
@@ -398,7 +442,7 @@ impl Storage for DiskStorage {
 
     fn keep(&mut self, mut p: DiskPartial, blocks: &BlockList) {
         let _ = p.sync();
-        let DiskPartial { file, path, index } = p;
+        let DiskPartial { file, path, index, receiving: _receiving } = p;
         drop(file);
         if let Some(i) = index {
             let _ = blocks.write_index(&i);
@@ -447,7 +491,8 @@ pub(crate) fn open_locked(path: &Path, fresh: bool) -> std::io::Result<File> {
 ////////////////////////////////////////////////////////////////////////////////////////////////
 // In memory
 
-/// Largest file [`MemStorage`] holds; writing beyond fails as on a full drive.
+/// Largest file [`MemStorage`] holds ([`MemStorage::with_file_max`]); writing beyond fails as
+/// on a full drive.
 const MEM_FILE_MAX: u64 = 64 << 20;
 
 /// Files in memory, under the paths they would have on disk (for tests). A clone shares the
@@ -457,6 +502,7 @@ const MEM_FILE_MAX: u64 = 64 << 20;
 pub struct MemStorage {
     ctx: Context,
     fs: Arc<Mutex<MemFiles>>,
+    file_max: u64,
 }
 
 #[derive(Debug, Default)]
@@ -476,11 +522,18 @@ pub struct MemPartial {
     index: Option<PathBuf>,
     /// Where [`PartialFile::append`] writes.
     end: u64,
+    file_max: u64,
 }
 
 impl MemStorage {
     pub fn new(ctx: &Context) -> Self {
-        MemStorage { ctx: ctx.clone(), fs: Arc::default() }
+        MemStorage { ctx: ctx.clone(), fs: Arc::default(), file_max: MEM_FILE_MAX }
+    }
+
+    /// Another size of the largest file, for a drive that gets full.
+    pub fn with_file_max(mut self, max: u64) -> Self {
+        self.file_max = max;
+        self
     }
 
     fn lock(&self) -> MutexGuard<'_, MemFiles> {
@@ -508,7 +561,7 @@ impl MemStorage {
         let mut fs = self.lock();
         fs.open.insert(path.clone());
         let end = fs.files.entry(path.clone()).or_default().len() as u64;
-        MemPartial { fs: self.fs.clone(), path, index, end }
+        MemPartial { fs: self.fs.clone(), path, index, end, file_max: self.file_max }
     }
 
     /// A free name after `path`, as [`create_unique`] picks it.
@@ -536,7 +589,7 @@ impl Drop for MemPartial {
 impl PartialFile for MemPartial {
     fn write_at(&mut self, offset: u64, data: &[u8]) -> std::io::Result<()> {
         let end = offset.saturating_add(data.len() as u64);
-        if end > MEM_FILE_MAX {
+        if end > self.file_max {
             return Err(std::io::Error::other("memory storage full"));
         }
         let path = self.path.clone();
@@ -601,7 +654,7 @@ impl Storage for MemStorage {
         let offset = {
             let mut fs = self.lock();
             if fs.open.contains(&path) {
-                return Err(OpenError::Unavailable);
+                return Err(OpenError::Unavailable("in use".into()));
             }
             let resumed = match fs.indexes.get(&index) {
                 Some(b)

@@ -38,6 +38,11 @@ const MAX_MESSAGE: usize = 750;
 const MAX_TEXT: usize = 511;
 /// Stations whose personal text is kept for their next visit.
 const MAX_KEPT: usize = 500;
+/// What other servers may tell of, far more than there is in a convers net: servers, users, and
+/// logins of a user (on several channels, or several times). What is too much is not passed on.
+const MAX_HOSTS: usize = 1000;
+const MAX_USERS: usize = 5000;
+const MAX_LOGINS: usize = 64;
 
 /// The time of a call.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -54,7 +59,8 @@ impl Clock {
     /// A time the servers tell, as users read it: "14:05", from another day "24.12.".
     fn show(self, unix: i64) -> String {
         const DAY: i64 = 86_400;
-        let (local, now) = (unix + self.offset, self.unix + self.offset);
+        let local = unix.saturating_add(self.offset);
+        let now = self.unix.saturating_add(self.offset);
         let (day, s) = (local.div_euclid(DAY), local.rem_euclid(DAY));
         if day == now.div_euclid(DAY) {
             return format!("{:02}:{:02}", s / 3600, s / 60 % 60);
@@ -319,11 +325,6 @@ impl Convers {
 
     pub fn has(&self, link: LinkId) -> bool {
         self.links.contains_key(&link)
-    }
-
-    /// Whether the link is one to another server.
-    pub fn is_server(&self, link: LinkId) -> bool {
-        matches!(self.links.get(&link), Some(Role::Server(_)))
     }
 
     /// The channel a user of this server is on.

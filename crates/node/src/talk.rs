@@ -51,12 +51,7 @@ impl Node {
         for &(id, _) in others.iter().filter(|(_, reads)| *reads) {
             self.send_text(id, &message);
             let session = self.links.get_mut(&id).and_then(Link::session);
-            // (the prompt only where the next line is a command)
-            let waits = session.is_some_and(|s| {
-                let other = s.convers || s.waits || s.asked.is_some() || s.writing.is_some();
-                !other && s.monitor.is_none()
-            });
-            if waits {
+            if session.is_some_and(|s| s.takes_command()) {
                 self.prompt(id);
             }
             sent += 1;

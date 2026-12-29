@@ -154,7 +154,7 @@ pub fn listbox_press(
     face: &Face,
     press: Press,
 ) -> Response {
-    let Press { x, y, button, mods, clicks } = press;
+    let Press { x, y, button, mods, .. } = press;
     if button != MouseButton::Left {
         return Response::default();
     }
@@ -170,7 +170,7 @@ pub fn listbox_press(
         Some(i) => {
             let sel = selection_mode(lb.multi_select, lb.extended_select, mods, true);
             let mut out = listbox_apply(lb, st, &list, i, sel);
-            out.double_click = clicks >= 2;
+            out.double_click = press.is_double();
             out
         }
         None => Response::default(),

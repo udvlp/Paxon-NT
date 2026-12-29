@@ -133,6 +133,13 @@ struct Resume {
     /// when it broke. The client asks for the state anew, so that it shows the core's
     /// (CC-16).
     lost: bool,
+    /// A command without an answer has been sent since the core was heard last: the line may
+    /// have been dead by then, and what was written into it is lost if it breaks now.
+    unheard: bool,
+    /// The connection has broken and the client has not resumed yet. A command sent now makes
+    /// the core go on with its events, and those missed would come after newer ones: the state
+    /// anew.
+    broken: bool,
 }
 
 impl Shared {
@@ -488,18 +495,6 @@ impl RemoteLink {
         RemoteLink::start(Target::Tool { address, key }, wake)
     }
 
-    /// Connects to the core `core` through the relay `url` with the key named `name`.
-    pub fn connect_relay(
-        url: &str,
-        core: &CoreId,
-        key: (&str, &Key),
-        wake: Waker,
-    ) -> Result<RemoteLink, ConnectError> {
-        let (name, key) = (key.0.to_string(), key.1.clone());
-        let relay = Some((url.to_string(), *core));
-        RemoteLink::start(Target::Remote { address: String::new(), relay, name, key }, wake)
-    }
-
     pub(super) fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
         let (address, conn, receiver) = open(&target)?;
         let local = !matches!(target, Target::Remote { .. } | Target::Borrower(_));
@@ -591,6 +586,9 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
     loop {
         loop {
             let m = receiver.receive_bytes().and_then(|b| messages::read_event(&b));
+            if m.is_ok() {
+                shared.resume().unheard = false;
+            }
             match m {
                 Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
                     let mut r = shared.resume();
@@ -600,10 +598,11 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                         r.last = 0;
                     }
                     r.run = Some(run);
+                    r.broken = false;
                     if again && same {
                         let mut commands = r.subscribe.clone().into_iter().collect::<Vec<_>>();
                         commands.push(Command::Resume { run, after: r.last });
-                        drop(r);
+                        // (with the lock of `r`: before any other command)
                         if let Some(c) = shared.conn().as_mut() {
                             for command in commands {
                                 let _ = c.send(command);
@@ -624,6 +623,7 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                 Ok(ToClient::Event { mut event, seq }) => {
                     // a core that does not tell its run: the state anew
                     if std::mem::take(&mut again) {
+                        shared.resume().broken = false;
                         shared.new_generation();
                     }
                     {
@@ -660,11 +660,13 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                 }
                 Err(_) => {
                     // (gone before the window hears of it: what it sends then is not sent)
-                    // what was not written when it broke may be lost
-                    if let Some(c) = shared.conn().take()
-                        && c.unwritten.load(Ordering::SeqCst) > 0
+                    // what was not written when it broke may be lost, or went into a dead line
+                    let conn = shared.conn().take();
+                    let unwritten = conn.is_some_and(|c| c.unwritten.load(Ordering::SeqCst) > 0);
                     {
-                        shared.resume().lost = true;
+                        let mut r = shared.resume();
+                        r.lost |= unwritten | std::mem::take(&mut r.unheard);
+                        r.broken = true;
                     }
                     let mut i = shared.inbox();
                     i.state.connected = false;
@@ -751,13 +753,16 @@ impl CoreLink for RemoteLink {
         {
             let mut r = self.shared.resume();
             if matches!(command, Command::Subscribe { .. }) {
+                // (told again with the resume)
                 r.subscribe = Some(command.clone());
-            }
-            // (a station change is answered only if it is refused by a core before 4.0.4036)
-            if !matches!(command, Command::ChangeStation { .. })
+            } else if !matches!(command, Command::ChangeStation { .. })
                 && let Some(request) = command.request_mut()
             {
                 r.pending.insert(*request);
+            } else {
+                // (a station change is answered only if it is refused by a core before 4.0.4036)
+                r.unheard = true;
+                r.lost |= r.broken;
             }
         }
         let sent = self.shared.conn().as_ref().is_some_and(|c| c.send(command));

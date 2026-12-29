@@ -317,6 +317,24 @@ struct PortEntry {
 }
 
 impl PortEntry {
+    /// A port just added at `now` (ms): not running yet.
+    fn new(no: PortId, generation: u64, now: u64, layer: Layer) -> PortEntry {
+        PortEntry {
+            no,
+            generation,
+            running: false,
+            status: (DeviceStatus::Init, now),
+            lost: false,
+            signal: None,
+            watch: Default::default(),
+            radio: None,
+            info: None,
+            opening: None,
+            waiting: None,
+            layer,
+        }
+    }
+
     fn frame(&mut self) -> Option<&mut FrameLayer> {
         match &mut self.layer {
             Layer::Frame(f) => Some(f),
@@ -490,6 +508,10 @@ impl Core {
         self.journals = (self.channels.iter())
             .map(|ch| Journal::open(ch.no.index(), rows, &folder, first))
             .collect();
+        // the last line may be open still (the prompt of a node)
+        for (ch, j) in self.channels.iter_mut().zip(&self.journals) {
+            ch.at_line_start = j.at_line_start();
+        }
         journal::remove_above(&folder.dir, self.channels.len() - 1);
         self.journal_folder = Some(folder);
         self.journal_errors();

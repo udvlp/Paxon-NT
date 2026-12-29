@@ -28,7 +28,8 @@ use crate::text;
 use crate::worker::Job;
 use devices::hostmode::RadioId;
 
-/// I frames handed to layer 2 at most (sent, not yet acknowledged, or waiting).
+/// I frames handed to layer 2 at most (sent, not yet acknowledged, or waiting); more on a link
+/// with a longer window.
 pub(crate) const TX_LIMIT: usize = 8;
 
 /// The time of a call of the core.
@@ -297,8 +298,8 @@ pub(crate) trait NodeSide: LinkLayer {
         via: Vec<ax25::Digi>,
     ) -> Result<LinkHandle, DisconnectReason>;
 
-    /// The I frames the link takes now; None while it is not up.
-    fn free(&self, link: LinkHandle) -> Option<usize>;
+    /// The I frames the link takes now, and while none of them waits; None while it is not up.
+    fn free(&self, link: LinkHandle) -> Option<(usize, usize)>;
 
     /// One I frame.
     fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>);

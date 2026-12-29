@@ -28,12 +28,14 @@ use paxcore::{Command, CoreLink, Event, Subscription, Waker};
 use paxon_engine::state::Change;
 use paxon_link::clients::Keys;
 use paxon_link::transport::{Closer, HANDSHAKE, HEARTBEAT, SILENCE, Transport};
-use proto::{Hello, ToClient};
+use proto::{Hello, Key, ToClient};
 
 use crate::network::Network;
 use crate::push::Push;
 
 mod hub;
+#[cfg(test)]
+mod hub_tests;
 mod listen;
 mod port_log;
 mod settings;
@@ -55,6 +57,8 @@ pub struct Times {
     pub block: Duration,
     /// The events that may wait for a client (`QUEUE`).
     pub queue: usize,
+    /// How often the file of the clients' keys is looked at (`KEYS`).
+    pub keys: Duration,
 }
 
 impl Default for Times {
@@ -65,6 +69,7 @@ impl Default for Times {
             handshake: HANDSHAKE,
             block: BLOCK,
             queue: QUEUE,
+            keys: KEYS,
         }
     }
 }
@@ -88,6 +93,10 @@ impl Alone {
         Alone { first: Duration::from_secs(60), linger: Duration::from_secs(3), keep }
     }
 }
+
+/// How often the server looks whether a key has been taken back or made anew in the file
+/// (`paxon-core --remove-client` changes it without telling the core).
+const KEYS: Duration = Duration::from_secs(5);
 
 /// The events waiting for a client; more and it is dropped (a slow line).
 const QUEUE: usize = 4096;
@@ -153,6 +162,8 @@ struct Client {
     name: String,
     /// The name of its key.
     key: String,
+    /// The key it came with.
+    used: Key,
     /// The computer it runs on, as its Hello names it (may be empty).
     computer: String,
     /// The events and devices beyond the protocol version it knows (K-1).
@@ -394,8 +405,7 @@ mod tests {
             heartbeat: Duration::from_secs(60),
             silence: Duration::from_millis(2500),
             handshake: Duration::from_millis(500),
-            block: BLOCK,
-            queue: QUEUE,
+            ..Times::default()
         };
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();

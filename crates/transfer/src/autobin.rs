@@ -117,6 +117,8 @@ pub struct AutoBinSend {
     buffer: Vec<u8>,
     /// The line being received was longer than that: its end is no control line.
     overlong: bool,
+    /// What came behind the line that ended the transfer, for the text stream.
+    leftover: Vec<u8>,
     sending: bool,
     /// Text typed during the transfer goes to the remote station, marked: a terminal with
     /// Paxon. Any other program would take it for a part of the file.
@@ -150,6 +152,7 @@ impl AutoBinSend {
                 stream: Box::new(std::io::Cursor::new(Vec::new())),
                 buffer: Vec::new(),
                 overlong: false,
+                leftover: Vec::new(),
                 sending: false,
                 typed_text,
                 text_after: job.text_after.clone(),
@@ -221,6 +224,7 @@ impl Machine for AutoBinSend {
                 self.overlong = true;
             }
         }
+        self.leftover = rest.to_vec();
     }
 
     fn send_ready(&mut self, core: &mut Core, now: Instant, out: &mut Output) {
@@ -313,7 +317,7 @@ impl Machine for AutoBinSend {
         out.push(Action::Baudrate(0));
         // a temporary part file is deleted with its guard
         drop(self.temp_file.take());
-        Finish::Ended(Vec::new())
+        Finish::Ended(std::mem::take(&mut self.leftover))
     }
 }
 
@@ -384,7 +388,10 @@ impl<S: Storage> AutoBinReceive<S> {
         if me.header.length >= 0 {
             match me.storage.create() {
                 Ok(p) => me.file = Some(p),
-                Err(_) => me.abort = true,
+                Err(e) => {
+                    out.prompt(Notice::WriteError(e.to_string()));
+                    me.abort = true;
+                }
             }
         } else {
             me.abort = true;
@@ -464,13 +471,18 @@ impl<S: Storage> Machine for AutoBinReceive<S> {
                 self.remaining -= n as i64;
                 self.my_crc = crate::crc::crc16(data, self.my_crc);
                 // A write error aborts: the CRC runs over the received bytes.
-                let ok = self.file.as_mut().is_some_and(|f| f.append(data).is_ok());
-                if !ok {
-                    self.abort = true;
-                } else {
-                    core.rate.transfer(n, now);
-                    let done = (i64::from(self.header.length) - self.remaining) as u64;
-                    core.progress.set(done, out);
+                match self.file.as_mut().map(|f| f.append(data)) {
+                    Some(Ok(())) => {
+                        core.rate.transfer(n, now);
+                        let done = (i64::from(self.header.length) - self.remaining) as u64;
+                        core.progress.set(done, out);
+                    }
+                    failed => {
+                        if let Some(Err(e)) = failed {
+                            out.prompt(Notice::WriteError(e.to_string()));
+                        }
+                        self.abort = true;
+                    }
                 }
             }
         }

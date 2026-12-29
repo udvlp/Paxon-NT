@@ -287,6 +287,7 @@ static NO_HARDWARE: Hardware = Hardware {
     system: String::new(),
     civ_ptt: false,
     sound_channels: false,
+    cm108: Vec::new(),
 };
 
 /// The operating system of the core's computer; that of the window for a core of before,
@@ -360,6 +361,23 @@ impl Entry {
     fn is_node(&self) -> bool {
         matches!(self.device.kind, DeviceKind::Node(_))
     }
+
+    /// The device is `now` in the settings; what is changed here and not applied stays.
+    fn follow(&mut self, now: &Entry) {
+        let mut e = now.clone();
+        if self.applied.as_ref() != Some(&self.device.kind) {
+            e.device.kind = self.device.kind.clone();
+            e.changed = self.changed;
+        }
+        if self.device.disabled == self.started {
+            e.device.disabled = self.device.disabled;
+        }
+        if self.device.is_lent() != self.lent {
+            e.device.lent = self.device.lent;
+        }
+        e.param_text = std::mem::take(&mut self.param_text);
+        *self = e;
+    }
 }
 
 /// The channel the node can work on with the device `kind`.
@@ -405,8 +423,10 @@ pub enum CalibrateClick {
 pub struct DevicePage {
     /// The devices in their order, the node among them (not in the list).
     entries: Vec<Entry>,
-    /// Removed and not applied, still running.
+    /// Removed and not applied; those started still run.
     deleted: Vec<Entry>,
+    /// The ports of the devices in the order the settings have them.
+    order: Vec<PortId>,
     next_port: PortId,
     views: BTreeMap<PortId, PortView>,
     /// The devices of the computer of the core, for the lists of the device dialogs.
@@ -431,6 +451,49 @@ pub struct DevicePage {
     renamed: Vec<(String, String)>,
     /// Until when each port calibrates.
     calibrations: BTreeMap<PortId, Instant>,
+    /// What the open TNC dialog has taken over from the devices on its serial port.
+    taken_over: Option<TakenOver>,
+}
+
+/// The fields of the TNC dialog that follow the other devices on its serial port.
+#[derive(Clone, Debug, PartialEq)]
+struct LineFields {
+    baudrate: String,
+    rts_cts: bool,
+    number: String,
+}
+
+impl LineFields {
+    fn of(dialog: &Control) -> LineFields {
+        LineFields {
+            baudrate: combo_text(dialog, tnc::BAUD_RATE),
+            rts_cts: checked(dialog, tnc::RTS_CTS).unwrap_or_default(),
+            number: text(dialog, tnc::KISS_PORT).unwrap_or_default(),
+        }
+    }
+}
+
+/// The fields of the TNC dialog before and after they followed the devices on a port.
+#[derive(Clone, Debug)]
+struct TakenOver {
+    before: LineFields,
+    after: LineFields,
+}
+
+impl TakenOver {
+    /// The fields as they were before; what the user has changed since stays.
+    fn undo(self, dialog: &mut Control) {
+        let (now, TakenOver { before, after }) = (LineFields::of(dialog), self);
+        if now.baudrate == after.baudrate {
+            set_text(dialog, tnc::BAUD_RATE, &before.baudrate);
+        }
+        if now.rts_cts == after.rts_cts {
+            set_checked(dialog, tnc::RTS_CTS, before.rts_cts);
+        }
+        if now.number == after.number {
+            set_text(dialog, tnc::KISS_PORT, &before.number);
+        }
+    }
 }
 
 fn tnc_text(t: &TncSettings) -> String {
@@ -703,6 +766,7 @@ impl DevicePage {
         let mut page = DevicePage {
             entries: Vec::new(),
             deleted: Vec::new(),
+            order: Vec::new(),
             next_port: ctx.next_port,
             views: ctx.views,
             hardware: ctx.hardware,
@@ -716,6 +780,7 @@ impl DevicePage {
             tunes_radios: ctx.tunes_radios,
             renamed: Vec::new(),
             calibrations: ctx.calibrations,
+            taken_over: None,
         };
         for (i, d) in devices.iter().enumerate() {
             let port = ctx.ports.get(i).copied();
@@ -733,7 +798,67 @@ impl DevicePage {
         }
         // the ports of PaxNet keep the numbers they have now, whatever becomes of the devices
         page.number_node();
+        page.order = page.ports_in_order();
         page
+    }
+
+    /// The ports the devices have, in their order.
+    fn ports_in_order(&self) -> Vec<PortId> {
+        self.entries.iter().filter_map(|e| e.port).collect()
+    }
+
+    /// The devices of the settings as they are now: another window or the core itself may have
+    /// changed them since the page was made or applied. What was changed here and is not applied
+    /// yet goes over them.
+    pub fn follow(&mut self, page: &mut Control, devices: &[Device], ctx: DeviceContext) {
+        self.checks_changed(page);
+        let before = (self.devices(), self.ports());
+        let port = self.selected(page).and_then(|i| self.entries[i].port);
+        let from = DevicePage::new(devices, ctx);
+        self.take_node(&from);
+        let has = |p: PortId, list: &[Entry]| list.iter().any(|e| e.port == Some(p));
+        self.deleted.retain(|e| e.port.is_some_and(|p| has(p, &from.entries)));
+        // moved here: the devices stay in this order, others come behind them
+        let (mine, old) = (self.ports_in_order(), &self.order);
+        let in_both = |a: &[PortId], b: &[PortId]| -> Vec<PortId> {
+            a.iter().copied().filter(|p| b.contains(p)).collect()
+        };
+        let moved = in_both(&mine, old) != in_both(old, &mine);
+        let (added, mut rest): (Vec<Entry>, Vec<Entry>) =
+            std::mem::take(&mut self.entries).into_iter().partition(|e| e.applied.is_none());
+        rest.retain(|e| e.port.is_some_and(|p| has(p, &from.entries)));
+        for now in &from.entries {
+            match rest.iter_mut().find(|e| e.port.is_some() && e.port == now.port) {
+                Some(e) => e.follow(now),
+                None if now.port.is_some_and(|p| has(p, &self.deleted)) => {}
+                None => {
+                    if let Some((p, view)) = now.port.and_then(|p| from.views.get_key_value(&p)) {
+                        self.views.insert(*p, view.clone());
+                    }
+                    rest.push(now.clone());
+                }
+            }
+        }
+        if !moved {
+            rest.sort_by_key(|e| from.entries.iter().position(|now| now.port == e.port));
+        }
+        // (the node stays the last)
+        let at = rest.len() - usize::from(rest.last().is_some_and(Entry::is_node));
+        let new = at..at + added.len();
+        rest.splice(at..at, added);
+        self.entries = rest;
+        new.for_each(|i| self.number_soundmodem(i));
+        self.order = from.ports_in_order();
+        if before != (self.devices(), self.ports()) {
+            for i in 0..self.entries.len() {
+                self.entries[i].param_text = self.applied_text(&self.entries[i]);
+            }
+            let row = port.and_then(|p| self.entries.iter().position(|e| e.port == Some(p)));
+            self.fill(page);
+            if row.is_some() {
+                self.select(page, row);
+            }
+        }
     }
 
     /// Whether the core takes numbers for the ports of PaxNet.
@@ -1120,7 +1245,7 @@ impl DevicePage {
             let same = |e: &Entry| DeviceClass::of(&e.device.kind) == class;
             let text = if self.entries.iter().any(same) {
                 Some(i18n::devices::FLEXNET_EXISTS.text())
-            } else if self.deleted.iter().any(same) {
+            } else if self.deleted.iter().any(|e| e.started && same(e)) {
                 Some(i18n::devices::FLEXNET_REMOVED.text())
             } else {
                 None
@@ -1185,7 +1310,7 @@ impl DevicePage {
     fn remove(&mut self, page: &mut Control, i: usize) {
         let row = self.row_of(i);
         let e = self.entries.remove(i);
-        if e.started {
+        if e.port.is_some() {
             self.deleted.push(e);
         }
         if let (Some(lv), Some(row)) = (page.find_list_mut(LIST), row)
@@ -1413,19 +1538,24 @@ impl DevicePage {
 
     /// Another serial port in the open TNC dialog of the device `i`: if other devices are on it,
     /// their baud rate and handshake are shown, which all on one port have in common, and the
-    /// first number (KISS port, TNC, port of the ring) that none of them has.
-    pub fn tnc_port_changed(&self, i: usize, dialog: &mut Control) {
+    /// first number (KISS port, TNC, port of the ring) that none of them has. They go again with
+    /// the next port: on the way to "COM10" the dialog passes by "COM1".
+    pub fn tnc_port_changed(&mut self, i: usize, dialog: &mut Control) {
         let Some(class) = self.entries.get(i).map(|e| DeviceClass::of(&e.device.kind)) else {
             return;
         };
         if !matches!(class, DeviceClass::Kiss | DeviceClass::Sixpack | DeviceClass::Srp) {
             return;
         }
+        if let Some(taken) = self.taken_over.take() {
+            taken.undo(dialog);
+        }
         let port = devices::tnc::normalize_port_name(&combo_text(dialog, tnc::PORT));
         let others = self.entries.iter().enumerate().filter(|(n, _)| *n != i);
         let others: Vec<&TncSettings> =
             others.filter_map(|(_, e)| on_line(&e.device.kind, &port)).collect();
         let Some(first) = others.first() else { return };
+        let before = LineFields::of(dialog);
         set_text(dialog, tnc::BAUD_RATE, &first.baudrate.to_string());
         set_checked(dialog, tnc::RTS_CTS, first.rts_cts);
         let taken = |n: i64| others.iter().any(|t| i64::from(t.kiss_port) == n);
@@ -1435,6 +1565,7 @@ impl DevicePage {
         {
             set_text(dialog, tnc::KISS_PORT, &free.to_string());
         }
+        self.taken_over = Some(TakenOver { before, after: LineFields::of(dialog) });
     }
 
     /// The other devices on the serial port of the device `i` get its baud rate and handshake,
@@ -1467,6 +1598,7 @@ impl DevicePage {
     /// The settings dialog closed: with OK the values of the dialog, checked and limited,
     /// become the device's new settings, and those of PaxNet name its channel as it is now.
     pub fn properties_closed(&mut self, page: &mut Control, i: usize, dialog: &Control, ok: bool) {
+        self.taken_over = None;
         let Some(e) = self.entries.get_mut(i) else {
             return;
         };
@@ -1538,6 +1670,38 @@ impl DevicePage {
         for e in self.entries.iter_mut().filter(|e| e.is_node()) {
             e.changed |= e.applied.as_ref() != Some(&e.device.kind);
         }
+        let ops = self.apply_entries();
+        for i in 0..self.entries.len() {
+            self.entries[i].param_text = self.applied_text(&self.entries[i]);
+            self.refresh(page, i);
+        }
+        self.update_buttons(page);
+        ops
+    }
+
+    /// The devices of the page run; they become `devices` on these ports again. What the core is
+    /// to do for it.
+    pub fn take_back(&mut self, devices: Vec<(PortId, Device)>) -> Vec<DeviceOp> {
+        let mut running = std::mem::take(&mut self.entries);
+        for (port, device) in devices {
+            let on_port = running.iter().position(|e| e.port == Some(port));
+            let applied = on_port.map(|i| running.remove(i));
+            self.entries.push(Entry {
+                changed: applied.as_ref().is_some_and(|e| e.applied.as_ref() != Some(&device.kind)),
+                started: applied.as_ref().is_some_and(|e| e.started),
+                applied: applied.and_then(|e| e.applied),
+                port: Some(port),
+                lent: device.is_lent(),
+                param_text: String::new(),
+                device,
+            });
+        }
+        self.deleted = running;
+        self.apply_entries()
+    }
+
+    /// The core's part of [`DevicePage::apply`].
+    fn apply_entries(&mut self) -> Vec<DeviceOp> {
         self.renamed = self.renamed_channels();
         let mut ends = Vec::new();
         let mut ops = Vec::new();
@@ -1549,14 +1713,10 @@ impl DevicePage {
         for i in 0..self.entries.len() {
             self.apply_device(i, &mut ends, &mut ops);
         }
+        self.order = self.ports_in_order();
         ends.append(&mut ops);
         let ops = ends;
         self.show_starting(&ops);
-        for i in 0..self.entries.len() {
-            self.entries[i].param_text = self.applied_text(&self.entries[i]);
-            self.refresh(page, i);
-        }
-        self.update_buttons(page);
         ops
     }
 
@@ -2385,7 +2545,7 @@ fn show_ptt_method(form: &mut Control, method: config::PttMethod, civ: bool, har
     let cm108 = !civ && method == config::PttMethod::Cm108;
     let some = civ || method != config::PttMethod::None;
     let ports = if cm108 {
-        devices::ptt::list_cm108()
+        hardware.cm108.clone()
     } else if some {
         hardware.serial_ports.clone()
     } else {
@@ -2521,6 +2681,8 @@ impl DeviceDialog for SoundmodemSettings {
             matches!(ptt_method(form), Some(config::PttMethod::Rts | config::PttMethod::Dtr));
         if serial || civ_chosen(form) {
             update_items(form, soundmodem::PTT_PORT, &hardware.serial_ports);
+        } else if ptt_method(form) == Some(config::PttMethod::Cm108) {
+            update_items(form, soundmodem::PTT_PORT, &hardware.cm108);
         }
     }
 
@@ -2656,7 +2818,9 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Direwolf(d) => Some(&d.parameters),
         DeviceKind::Agwpe(a) => Some(&a.parameters),
         DeviceKind::Soundmodem(s) => Some(&s.parameters),
-        _ => None,
+        DeviceKind::Paxon(p) => Some(&p.parameters),
+        // layer 2 in the device; the node is none
+        DeviceKind::HostmodeSerial(_) | DeviceKind::Flexnet(_) | DeviceKind::Node(_) => None,
     }
 }
 
@@ -2738,7 +2902,11 @@ pub fn read_ax25(form: &Control, old: &str) -> String {
         p.min_outage = shown as u32 * 1000;
     }
     p.t2 = n(ax25_page::T2, p.t2 as i64, 10, MAX_T2) as u32;
-    p.t3 = n(ax25_page::T3, (p.t3 / 1000) as i64, 0, MAX_T3) as u32 * 1000;
+    let t3 = (p.t3 / 1000) as i64;
+    let shown = n(ax25_page::T3, t3, 0, MAX_T3);
+    if shown != t3 {
+        p.t3 = shown as u32 * 1000;
+    }
     p.ipoll = n(ax25_page::I_POLL, p.ipoll as i64, 0, ax25::MAX_INFO as i64 + 1) as usize;
     p.max_links = n(ax25_page::MAX_LINKS, p.max_links as i64, 1, 100) as usize;
     p.digipeat = checked(form, ax25_page::DIGIPEAT).unwrap_or(p.digipeat);
@@ -2808,6 +2976,48 @@ mod hostmode_port_tests {
 }
 
 #[cfg(test)]
+mod tnc_port_tests {
+    use super::*;
+
+    /// While the port is typed the dialog passes by the ports of other devices: what it takes
+    /// over of one ("COM1") goes again with the next character ("COM10"), what the user enters
+    /// stays.
+    #[test]
+    fn a_port_passed_by_leaves_nothing() {
+        let fonts = crate::resources::fonts();
+        let load = |unit: &str| Some(crate::forms::by_name(unit)?(i18n::Language::German, &fonts));
+        let on = |port: &str, baudrate: u32, rts_cts: bool| {
+            let t = TncSettings { port: port.into(), baudrate, rts_cts, ..Default::default() };
+            Device::new(DeviceKind::Kiss(t))
+        };
+        let devices = [on("COM1", 9600, true), on("", 38400, false)];
+        let mut form = load(crate::forms::devices::id::FORM).expect("page");
+        let mut page = DevicePage::new(&devices, DeviceContext::numbered(2));
+        page.fill(&mut form);
+        widgets::lists::select_row(form.find_list_mut(LIST).expect("list"), Some(1));
+        let (_, mut dialog) = page.properties_clicked(&form, &load).expect("dialog");
+        let line = |d: &Control| {
+            let rts_cts = checked(d, tnc::RTS_CTS).expect("box");
+            (combo_text(d, tnc::BAUD_RATE), rts_cts, text(d, tnc::KISS_PORT).unwrap_or_default())
+        };
+        let own = line(&dialog);
+        assert_eq!(own, ("38400".into(), false, "0".into()));
+        let port = |page: &mut DevicePage, dialog: &mut Control, port: &str| {
+            set_text(dialog, tnc::PORT, port);
+            page.tnc_port_changed(1, dialog);
+        };
+        port(&mut page, &mut dialog, "COM1");
+        assert_eq!(line(&dialog), ("9600".into(), true, "1".into()));
+        port(&mut page, &mut dialog, "COM10");
+        assert_eq!(line(&dialog), own);
+        port(&mut page, &mut dialog, "COM1");
+        set_text(&mut dialog, tnc::BAUD_RATE, "19200");
+        port(&mut page, &mut dialog, "COM10");
+        assert_eq!(line(&dialog), ("19200".into(), false, "0".into()));
+    }
+}
+
+#[cfg(test)]
 mod device_class_tests {
     use super::*;
 
@@ -2859,6 +3069,46 @@ mod device_class_tests {
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
         assert_eq!(forms.len(), 13);
+    }
+
+    /// A running device whose AX.25 page alone has changed takes the new parameters, whatever
+    /// its kind: nothing else tells the core.
+    #[test]
+    fn a_running_device_of_every_kind_takes_new_parameters() {
+        let fonts = crate::resources::fonts();
+        let load = |unit: &str| Some(crate::forms::by_name(unit)?(i18n::Language::German, &fonts));
+        let mut kinds = Vec::new();
+        for class in DeviceClass::ALL {
+            let device = Device::new(class.new_device());
+            let mut ctx = DeviceContext::numbered(1);
+            let ready = PortView { status: Some(DeviceStatus::Ready), ..PortView::default() };
+            ctx.views.insert(PortId(0), ready);
+            let mut form = load(crate::forms::devices::id::FORM).expect("page");
+            let mut page = DevicePage::new(&[device], ctx);
+            page.fill(&mut form);
+            widgets::lists::select_row(form.find_list_mut(LIST).expect("list"), Some(0));
+            let Some((_, mut dialog)) = page.properties_clicked(&form, &load) else { continue };
+            if dialog.find(ax25_page::MAX_FRAME).is_none() {
+                continue;
+            }
+            // (what the dialog alone changes of a new device is applied before)
+            page.properties_closed(&mut form, 0, &dialog, true);
+            page.apply(&mut form);
+            page.port_status(
+                &mut form,
+                PortId(0),
+                PortView { status: Some(DeviceStatus::Ready), ..PortView::default() },
+            );
+            set_text(&mut dialog, ax25_page::MAX_FRAME, "2");
+            page.properties_closed(&mut form, 0, &dialog, true);
+            let ops = page.apply(&mut form);
+            assert!(
+                matches!(&ops[..], [DeviceOp::SetParams { params, .. }] if params.max_frame == 2),
+                "{class:?}: {ops:?}"
+            );
+            kinds.push(class);
+        }
+        assert!(kinds.contains(&DeviceClass::Paxon) && kinds.len() > 10, "{kinds:?}");
     }
 }
 
@@ -3142,6 +3392,40 @@ mod pr430_tests {
         assert!(needs_restart(&kind, &DeviceKind::Soundmodem(e)));
     }
 
+    /// The CM108 chips are those of the core's computer, also when it tells them only while the
+    /// dialog is open.
+    #[test]
+    fn the_soundmodem_dialog_lists_the_cm108_of_the_core() {
+        let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let s = SoundmodemSettings {
+            ptt: config::PttMethod::Cm108,
+            ptt_port: "AIOC".into(),
+            ..Default::default()
+        };
+        let shown = Shown {
+            class: DeviceClass::Soundmodem,
+            status: String::new(),
+            state: None,
+            view: None,
+            hardware: &NO_HARDWARE,
+        };
+        s.show(&mut form, &shown);
+        assert_eq!(items(&form, soundmodem::PTT_PORT), Vec::<String>::new());
+        let ports = vec!["COM3".to_string()];
+        let cm108 = vec!["C-Media USB Audio Device".to_string(), "AIOC".into()];
+        let hardware =
+            Hardware { serial_ports: ports.clone(), cm108: cm108.clone(), ..NO_HARDWARE.clone() };
+        s.update_ports(&mut form, DeviceClass::Soundmodem, &hardware);
+        assert_eq!(items(&form, soundmodem::PTT_PORT), cm108);
+        assert_eq!(combo_text(&form, soundmodem::PTT_PORT), "AIOC");
+        for (method, listed) in [(1, &ports), (3, &cm108)] {
+            set_selected(&mut form, soundmodem::PTT, Some(method));
+            soundmodem_ptt_changed(&mut form, &hardware);
+            assert_eq!(&items(&form, soundmodem::PTT_PORT), listed);
+        }
+    }
+
     /// The channels of the sound card, for a core that knows them; a second modem on the
     /// recording device gets a number of its own.
     #[test]
@@ -3344,5 +3628,21 @@ mod ax25_page_tests {
         set_text(&mut form, ax25_page::MIN_OUTAGE, "0");
         let p = ax25::Params::parse(&read_ax25(&form, &stored));
         assert_eq!(p.min_outage, 0);
+    }
+
+    /// So is T3 (@T3, in 10 ms), where a part of a second must not become 0, which switches
+    /// the link check off.
+    #[test]
+    fn t3_in_seconds() {
+        let build = crate::forms::by_name(axudp::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        for (stored, shown, t3) in [("18050", "180", 180_500), ("50", "0", 500)] {
+            let stored = format!("{}\n@T3 {stored}", ax25::DEFAULT_PARAMS_TEXT);
+            show_ax25(&mut form, &stored);
+            assert_eq!(text(&form, ax25_page::T3).as_deref(), Some(shown));
+            assert_eq!(ax25::Params::parse(&read_ax25(&form, &stored)).t3, t3);
+            set_text(&mut form, ax25_page::T3, "90");
+            assert_eq!(ax25::Params::parse(&read_ax25(&form, &stored)).t3, 90_000);
+        }
     }
 }

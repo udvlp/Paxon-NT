@@ -9,6 +9,7 @@
 
 use std::ffi::c_void;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
@@ -148,7 +149,7 @@ pub fn start_helper() -> Result<(), String> {
 /// The update helper's service: LocalSystem, started on demand, `paxon-core.exe
 /// --apply-update` on the request file in the data folder. Its security descriptor is the
 /// default one of a service and lets LocalService (the core) start it and ask how it is.
-pub fn install_helper() -> Result<(), String> {
+fn install_helper() -> Result<(), String> {
     let scm = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
     let request = system_data().join(REQUEST_FILE);
@@ -360,17 +361,128 @@ pub fn manage(what: Manage, setup: &Setup) -> Result<String, String> {
     }
 }
 
+/// Err: others than the administrators may change `program`, the library it runs or their
+/// folder; the services' accounts run them (CC-10).
+fn only_admins_change(program: &Path) -> Result<(), String> {
+    let run = parts(program);
+    run.iter().try_for_each(|p| super::acl::only_admins_write(p, &[])).map_err(|e| {
+        format!("{e}: the system service runs only a program that only the administrators may change (installed by the setup, or copied to Program Files)")
+    })
+}
+
+/// What a service of `program` runs, and the folder: who may change that puts files beside it.
+fn parts(program: &Path) -> Vec<PathBuf> {
+    let folder = program.parent().unwrap_or(program);
+    // (`paxon_base::shared::LIBRARY`, which is there only with that feature)
+    let library = folder.join("paxon_nt.dll");
+    let mut parts = vec![program.to_path_buf(), folder.to_path_buf()];
+    // (a program built whole has none)
+    parts.extend(library.exists().then_some(library));
+    parts
+}
+
+/// The services after an update by the setup: that of the update helper, and the core's with
+/// the program of now, as the setup may have gone to another folder. A helper is not left where
+/// others than the administrators may change the program it runs as the system.
+pub fn update_services() -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    if let Err(e) = only_admins_change(&program) {
+        let _ = uninstall_helper();
+        return Err(e);
+    }
+    install_helper()?;
+    let scm = manager(SC_MANAGER_CONNECT)?;
+    let access = SERVICE_QUERY_CONFIG | SERVICE_CHANGE_CONFIG;
+    let Some(service) = open(&scm, access)? else { return Ok(()) };
+    let line = command_line(&service)?;
+    let new = with_program(&line, &program.to_string_lossy());
+    if new.eq_ignore_ascii_case(&line) {
+        return Ok(());
+    }
+    let new = wide(&new);
+    // SAFETY: an open service and a NUL-terminated string; the null ones leave all else as it is
+    let changed = unsafe {
+        ChangeServiceConfigW(
+            service.0,
+            SERVICE_NO_CHANGE,
+            SERVICE_NO_CHANGE,
+            SERVICE_NO_CHANGE,
+            new.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+        )
+    };
+    if changed == 0 { Err(format!("{WINDOWS_NAME}: {}", last_error())) } else { Ok(()) }
+}
+
+/// The command line `service` is started with.
+fn command_line(service: &Handle) -> Result<String, String> {
+    // (the most the call returns; aligned as the structure at its beginning)
+    let mut buffer = vec![0u64; 1024];
+    let size = (buffer.len() * 8) as u32;
+    let config = buffer.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
+    let mut needed = 0;
+    // SAFETY: an open service and a buffer of `size` bytes
+    if unsafe { QueryServiceConfigW(service.0, config, size, &mut needed) } == 0 {
+        return Err(format!("{WINDOWS_NAME}: {}", last_error()));
+    }
+    // SAFETY: filled by the call: a NUL-terminated string in the buffer, which lives on
+    let line = unsafe {
+        let p = (*config).lpBinaryPathName;
+        let len = (0..).take_while(|&i| *p.add(i) != 0).count();
+        std::slice::from_raw_parts(p, len)
+    };
+    Ok(String::from_utf16_lossy(line))
+}
+
+/// The command line `line` with `program` in place of its program, the arguments as they are.
+fn with_program(line: &str, program: &str) -> String {
+    let args = match line.strip_prefix('"') {
+        Some(l) => l.split_once('"').map_or("", |(_, args)| args),
+        None => line.find(' ').map_or("", |i| &line[i..]),
+    };
+    super::quote_windows(program) + args
+}
+
+#[cfg(test)]
+#[test]
+fn an_update_to_another_folder_keeps_the_arguments() {
+    let new = r"D:\Funk\paxon-core.exe";
+    let line = r#""C:\Program Files\Paxon\paxon-core.exe" --service --config "C:\ProgramData\Paxon NT\paxon.toml" --listen 0.0.0.0:7040"#;
+    assert_eq!(
+        with_program(line, new),
+        r#"D:\Funk\paxon-core.exe --service --config "C:\ProgramData\Paxon NT\paxon.toml" --listen 0.0.0.0:7040"#
+    );
+    assert_eq!(with_program(line, r"C:\Program Files\Paxon\paxon-core.exe"), line);
+    assert_eq!(with_program(r"C:\P\paxon-core.exe --service", new), format!("{new} --service"));
+    assert_eq!(with_program(r"C:\P\paxon-core.exe", new), new);
+}
+
+/// The library holds the code the services run: it counts as the program does.
+#[cfg(test)]
+#[test]
+fn others_may_not_change_what_a_service_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let program = dir.path().join("paxon-core.exe");
+    std::fs::write(&program, "").unwrap();
+    assert_eq!(parts(&program), [program.clone(), dir.path().into()]);
+    let library = dir.path().join("paxon_nt.dll");
+    std::fs::write(&library, "").unwrap();
+    assert_eq!(parts(&program), [program.clone(), dir.path().into(), library]);
+    assert!(only_admins_change(&program).is_err(), "a folder of the user's");
+    // a program of the system in its folder, as one the setup has installed
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+    only_admins_change(&Path::new(&root).join(r"System32\sc.exe")).unwrap();
+}
+
 fn install(setup: &Setup) -> Result<String, String> {
     let scm = manager(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)?;
-    // the service's accounts run the program: none but the administrators may change it or
-    // put a file beside it (CC-10)
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
-    let folder = program.parent().ok_or("the program has no folder")?;
-    super::acl::only_admins_write(&program, &[])
-        .and_then(|()| super::acl::only_admins_write(folder, &[]))
-        .map_err(|e| {
-            format!("{e}: the system service runs only a program that only the administrators may change (installed by the setup, or copied to Program Files)")
-        })?;
+    only_admins_change(&program)?;
     let data = system_data();
     // a folder there before, which a user may have made and filled (CC-11): only one of the
     // administrators, which only they and the service change
@@ -379,6 +491,7 @@ fn install(setup: &Setup) -> Result<String, String> {
             format!("{e}: check its files, remove the folder, and set up the service again")
         })?;
     }
+    super::can_take_data()?;
     std::fs::create_dir_all(&data).map_err(|e| format!("{}: {e}", data.display()))?;
     secure(&data)?;
     let line = wide(&setup.windows_command_line());
@@ -440,6 +553,11 @@ fn install(setup: &Setup) -> Result<String, String> {
         install_helper()?;
     } else {
         uninstall_helper()?;
+    }
+    // (one that runs already is to run with the program and the options of now)
+    let state = stop_and_wait(&service)?;
+    if state != SERVICE_STOPPED {
+        return Err(format!("{WINDOWS_NAME} does not stop: it is still {}", state_word(state)));
     }
     // (the files take the folder's rights)
     let taken = super::take_data(None)?;

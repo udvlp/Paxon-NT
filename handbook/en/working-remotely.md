@@ -18,7 +18,8 @@ When you switch, the radio connections of both computers stay up, provided the c
 ## Sending files {#send}
 
 [Sending files](page:send-files) selects files on the laptop. Paxon first uploads them to the radio computer; the status bar shows the
-progress. The transfer by radio starts afterwards. From then on an interrupted link to the laptop no longer affects it.
+progress. The transfer by radio starts afterwards. From then on an interrupted link to the laptop no longer affects it. If the other station
+disconnects during the upload, Paxon does not send the file and reports it.
 
 ## Fetching files {#fetch}
 

@@ -25,10 +25,7 @@ pub use model::{
     PasswordMethod, Signal, SoundEvent, SoundSetting, StationType, TextKind, TextSetting, call_key,
     normalize_call, strip_ssid,
 };
-pub use repo::{
-    AddError, MAX_REMOTE_NAME, MergedStation, NameReply, Repository, compare_calls, find_prefix,
-    sanitize_remote_name,
-};
+pub use repo::{AddError, MergedStation, Repository, compare_calls};
 pub use store::{
     LEGACY_FILE, LoadError, NATIVE_FILE, OpenOutcome, SkippedStation, Snapshot, StationDatabase,
 };

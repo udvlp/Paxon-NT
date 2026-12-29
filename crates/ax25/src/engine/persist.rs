@@ -20,12 +20,25 @@ pub struct LinkSnapshot {
     /// AX.25 2.2 with modulo 128.
     #[serde(default)]
     pub modulo_128: bool,
+    /// What the other station takes (XID): the window, the bytes of an I field. 0: not known
+    /// (kept by a version before).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub window: u32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub info: u32,
     /// I frames not yet acknowledged or not yet sent (hexadecimal in the files).
     #[serde(default, with = "hex_list")]
     pub send: Vec<Vec<u8>>,
     /// I frames received, not yet passed to the host.
     #[serde(default, with = "hex_list")]
     pub received: Vec<Vec<u8>>,
+    /// Segments received of a longer data unit: data, PID, segments still to come.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub segments: Option<(Vec<u8>, u8, u8)>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl LinkSnapshot {
@@ -124,6 +137,10 @@ struct Numbers {
     vr: u8,
     va: u8,
     srtt: u32,
+    /// 0: not known.
+    window: u32,
+    info: usize,
+    segments: Option<(Vec<u8>, u8, u8)>,
 }
 
 impl Engine {
@@ -142,8 +159,11 @@ impl Engine {
             va: l.va,
             srtt: l.srtt,
             modulo_128: l.ext,
+            window: l.peer_k,
+            info: l.peer_n1 as u32,
             send: l.send_list.iter().map(|i| i.data.clone()).collect(),
             received: l.rcvd_list.iter().map(|i| i.data.clone()).collect(),
+            segments: l.seg.clone(),
         })
     }
 
@@ -160,7 +180,16 @@ impl Engine {
         l.send_list.extend(s.send.iter().cloned().map(Info::text));
         l.rcvd_list.extend(s.received.iter().cloned().map(Info::text));
         l.ext = s.modulo_128;
-        self.go_on(handle, l, Numbers { vs: s.vs, vr: s.vr, va: s.va, srtt: s.srtt })
+        let numbers = Numbers {
+            vs: s.vs,
+            vr: s.vr,
+            va: s.va,
+            srtt: s.srtt,
+            window: s.window,
+            info: s.info as usize,
+            segments: s.segments.clone(),
+        };
+        self.go_on(handle, l, numbers)
     }
 
     /// The link of the node to keep across a restart; None: it is none, or one that is only
@@ -204,18 +233,19 @@ impl Engine {
         l.send_list = pieces(&s.send);
         l.rcvd_list = pieces(&s.received);
         l.ext = s.modulo_128;
-        (l.peer_k, l.peer_n1) = (s.window, s.info);
         l.short.own = s.own_number;
         l.short.peer = s.peer_number;
         l.short.full = s.full_headers || !self.core.compresses(&l);
-        let numbers = Numbers { vs: s.vs, vr: s.vr, va: s.va, srtt: s.srtt };
-        if !self.go_on(handle, l, numbers) {
-            return false;
-        }
-        if let Some(l) = self.links.last_mut() {
-            l.seg = s.segments.clone();
-        }
-        true
+        let numbers = Numbers {
+            vs: s.vs,
+            vr: s.vr,
+            va: s.va,
+            srtt: s.srtt,
+            window: s.window,
+            info: s.info,
+            segments: s.segments.clone(),
+        };
+        self.go_on(handle, l, numbers)
     }
 
     /// Takes in a kept link and asks the other station for its state.
@@ -229,12 +259,19 @@ impl Engine {
             return false;
         }
         let m = l.m();
-        let Numbers { vs, vr, va, srtt } = n;
+        let Numbers { vs, vr, va, srtt, window, info, segments } = n;
         if vs > m || vr > m || va > m || (vs.wrapping_sub(va) & m) as usize > l.send_list.len() {
             return false;
         }
+        if window > 0 {
+            l.peer_k = window;
+        }
+        if info > 0 {
+            l.peer_n1 = info;
+        }
         let c = &mut self.core;
         c.init_link(&mut l);
+        l.seg = segments;
         c.set_isrtt(&mut l);
         if (RTT_MIN..=RTT_MAX).contains(&srtt) {
             l.srtt = srtt;
@@ -253,6 +290,7 @@ impl Engine {
         l.state = State::WaitAck;
         l.flags.dirty = true;
         l.flags.peer_up = true;
+        l.flags.restored = true;
         c.send_s(&mut l, Supervisory::Rr, true);
         self.links.push(l);
         true

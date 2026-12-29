@@ -111,7 +111,7 @@ impl Bed {
     }
 
     fn room(&mut self, link: LinkId, frames: usize) -> Vec<Action> {
-        self.input(Input::Room { link, frames })
+        self.input(Input::Room { link, frames, most: 8 })
     }
 
     /// A line of the visitor, and what comes back.
@@ -381,6 +381,23 @@ fn the_link_to_a_station_is_tested() {
     assert_eq!(calls, "DB0NOD>DB0NOD-2");
     b.input(Input::Down { link: test, reason: Reason::Busy });
     assert!(b.line(v, "l\r").contains("1/-     up"));
+}
+
+/// A node whose calls all belong to the program can test nothing, and has nothing to do.
+#[test]
+fn without_a_call_nothing_is_tested() {
+    let mut b = with_mailbox("2 DB0ABC-8 @");
+    b.node.poll(b.now());
+    let calls = b.node.config().calls.clone();
+    b.node.set_config(Config { calls: Vec::new(), ..b.node.config().clone() });
+    for ms in [4000, 5000] {
+        b.ms = ms;
+        assert!(b.node.poll(b.now()).is_none_or(|next| next > ms + 100));
+        assert!(b.node.take_actions().is_empty());
+    }
+    b.node.set_config(Config { calls, ..b.node.config().clone() });
+    b.wait(0);
+    assert_eq!(connect(&b.wait(3000)).2, "DB0NOD>DB0ABC-8");
 }
 
 /// A line for those at the prompt; who is connected onwards or passes through gets none.
@@ -1008,6 +1025,25 @@ fn the_digipeater_of_a_station_found() {
     let mut b = Bed::new(config());
     let v = b.visitor();
     assert_eq!(b.line(v, "setsearch\r"), "*** ports with users: 1 2\r\r=>");
+}
+
+/// Who has gone into the convers meanwhile, or writes a text, gets the answer without a prompt.
+#[test]
+fn an_answer_that_comes_later() {
+    let mut b = Bed::new(config());
+    let (v, sysop) = (b.visitor(), b.incoming(Port::PROGRAM, NODE, "DL1OWN", "").0);
+    b.line(v, "find dl7qqq\r");
+    b.line(v, "convers 5\r");
+    b.line(sysop, "sysop\r");
+    b.line(sysop, "find dl7qqq\r");
+    b.line(sysop, "write i\r");
+    for link in [v, sysop] {
+        b.room(link, 1000);
+    }
+    let a = b.wait(40_000);
+    for link in [v, sysop] {
+        assert_eq!(text(&a, link), "\r*** DL7QQQ not found\r");
+    }
 }
 
 /// The search of another node for a station that has not been heard goes out on the other ports

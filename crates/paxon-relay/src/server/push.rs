@@ -120,6 +120,9 @@ pub struct Pusher(Arc<Inner>);
 
 /// Notifications waiting or under way at once; more are dropped.
 const AT_ONCE: usize = 64;
+/// ... and of one core, which would else take the places of all others with a burst (an event
+/// is a notification for each device of the user).
+pub const PER_CORE: usize = 16;
 /// The pause before the second try.
 const AGAIN: Duration = Duration::from_secs(5);
 
@@ -151,15 +154,24 @@ impl Pusher {
         }))))
     }
 
-    /// Passes `n` on, tried twice; `gone` hears of a device that is not known any more.
-    pub fn send(&self, n: Notification, gone: impl FnOnce(String) + Send + 'static) {
-        let Ok(permit) = self.0.permits.clone().try_acquire_owned() else {
+    /// Passes `n` on, tried twice, if there is room for it, also in `of_core`; `gone` hears of
+    /// a device that is not known any more.
+    pub fn send(
+        &self,
+        n: Notification,
+        of_core: Arc<Semaphore>,
+        gone: impl FnOnce(String) + Send + 'static,
+    ) {
+        let permits = of_core
+            .try_acquire_owned()
+            .and_then(|own| self.0.permits.clone().try_acquire_owned().map(|permit| (own, permit)));
+        let Ok(permits) = permits else {
             warn!("notification dropped: too many at once");
             return;
         };
         let inner = self.0.clone();
         tokio::task::spawn_blocking(move || {
-            let _permit = permit;
+            let _permits = permits;
             let message = n.message().to_string();
             let mut result = inner.post(&message);
             if let Err(Failure::Access | Failure::Later(_)) = result {

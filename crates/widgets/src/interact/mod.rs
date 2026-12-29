@@ -109,7 +109,7 @@ pub struct Interaction {
     /// `MouseMove` of the control with the mouse captured, a console's text dragged out, the
     /// steps of a held up-down arrow.
     events: Vec<Event>,
-    /// The focus last reported by `focus_entered`.
+    /// The focus last reported by `focus_moved`.
     entered: Option<ControlId>,
     /// The program's hints over its consoles.
     pub(crate) console_hints: Option<crate::console::HintSource>,
@@ -292,6 +292,7 @@ impl Interaction {
         self.capture = None;
         self.repeating = false;
         self.repeat_due = None;
+        self.updown = None;
     }
 
     /// Forgets the controls that are no longer in the tree (the program has removed controls):
@@ -370,12 +371,24 @@ impl Interaction {
         self.hint.leave() | self.menus.mouse_leave() | leave_all(root) | self.sync(root)
     }
 
-    /// A modal window blocks this one: the captured mouse and a held Space are let go, and
-    /// nothing stays under the mouse.
-    pub fn blocked(&mut self, root: &mut Control) -> bool {
-        self.capture = None;
+    /// A modal window blocks this one: the captured mouse and a held Space are let go, menus
+    /// and the list of a combo box close, and nothing stays under the mouse.
+    pub fn blocked(&mut self, root: &mut Control, fonts: &Fonts) -> bool {
+        // the release goes to the dialog: the control sees one here, or its scroll bar would
+        // follow the mouse afterwards without a button held; it does nothing for the program
+        if let Some(path) = path_of(root, self.capture) {
+            let (x, y) = self.mouse;
+            let up = MouseAction::Up(MouseButton::Left);
+            let _ = forward_mouse(root, fonts, &path, up, x, y, Mods::default(), 0);
+        }
+        self.cancel_press();
         self.space = None;
-        self.mouse_leave(root)
+        if let Some(c) = dropped_combo(root).and_then(|p| node_mut(root, &p))
+            && let Kind::ComboBox(cb) = &mut c.kind
+        {
+            lists::lend(cb, |cb, st| lists::drop_close(cb, st, false));
+        }
+        self.menus.close() | self.mouse_leave(root)
     }
 
     pub fn mouse_down(
@@ -509,7 +522,8 @@ impl Interaction {
 
     /// Mouse wheel; `lines` > 0 scrolls up. Returns None with nothing to repaint, else the
     /// events. The wheel goes to the innermost control with a model under the mouse (as on
-    /// Windows 10 and later).
+    /// Windows 10 and later); an open list of a combo box gets it wherever the mouse is, an open
+    /// menu keeps it from the controls beneath.
     pub fn wheel(
         &mut self,
         root: &mut Control,
@@ -519,6 +533,12 @@ impl Interaction {
         lines: i32,
     ) -> Option<Vec<Event>> {
         let hint = self.hint.input().then(Vec::new);
+        if self.menus.is_active() {
+            return hint;
+        }
+        if let Some(c) = dropped_combo(root).and_then(|p| node_mut(root, &p)) {
+            return control_wheel(c, fonts, lines).or(hint);
+        }
         let Some(mut path) = hit_test(root, x, y) else { return hint };
         loop {
             if let Some(c) = node_mut(root, &path).filter(|c| has_model(&c.kind)) {
@@ -595,11 +615,6 @@ impl Interaction {
             return None;
         }
         find_shown(root, &|c| c.enabled && matches!(c.kind, Kind::InputLine(_)))
-    }
-
-    /// `Event::Enter`: the control the focus has moved to since the last call, if it moved.
-    pub fn focus_entered(&mut self, root: &Control) -> Option<Event> {
-        self.focus_moved(root).into_iter().find(|e| matches!(e, Event::Enter(_)))
     }
 
     /// `Event::Exit` of the control the focus has left and `Event::Enter` of the one it has

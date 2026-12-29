@@ -532,10 +532,6 @@ pub(crate) fn put_state(settings: &mut Table, mut state: Table) {
     }
 }
 
-/// Writes `text` to `path` atomically: into a temporary file next to it, then renamed over the
-/// old one, so a crash leaves either the old or the new file. A file that has the text
-/// already is left alone. True when written. A symbolic link stays one: the file it points to
-/// is replaced (and keeps its rights on Unix).
 /// Writes `text` into `path` only if there is no such file, whole or not at all; false if
 /// there was one (another program wrote it meanwhile, CC-33).
 pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
@@ -546,7 +542,7 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
     tmp.push(".new.tmp");
     let tmp = PathBuf::from(tmp);
     let result = (|| {
-        let mut f = fs::File::create(&tmp)?;
+        let mut f = create_beside(&tmp, path)?;
         keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -557,8 +553,13 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
             // a file system without links
             Err(_) => match fs::File::create_new(path) {
-                // the owner `tmp` was given (`path` is the new file itself now)
+                // the owner and rights `tmp` was given (`path` is the new file itself now)
                 Ok(mut f) => keep_owner(&f, &tmp)
+                    .map(|()| {
+                        if let Ok(m) = fs::metadata(&tmp) {
+                            let _ = f.set_permissions(m.permissions());
+                        }
+                    })
                     .and_then(|()| f.write_all(text.as_bytes()))
                     .and_then(|()| f.sync_all())
                     .map(|()| true),
@@ -572,6 +573,55 @@ pub(crate) fn write_new(path: &Path, text: &str) -> Result<bool, Error> {
         sync_dir(path);
     }
     result.map_err(Error::from)
+}
+
+/// Creates `tmp`, which is to become `path`, with the rights of the file it replaces (one the
+/// user made private stays so). A new one may hold passwords: where others may look into the
+/// folder only its user may read it; a folder closed to them (that of the service, whose group
+/// reads along) is enough.
+fn create_beside(tmp: &Path, path: &Path) -> io::Result<fs::File> {
+    let mut options = fs::File::options();
+    options.write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        if let Ok(old) = fs::metadata(path) {
+            let f = create_tmp(tmp, options.mode(0o600))?;
+            f.set_permissions(old.permissions())?;
+            return Ok(f);
+        }
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        if fs::metadata(dir).is_ok_and(|m| m.mode() & 0o007 != 0) {
+            options.mode(0o600);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    create_tmp(tmp, &mut options)
+}
+
+/// Makes the file `tmp`, which is to be renamed over another, with `options`. On Unix it is
+/// always a new one: in a service's folder its account could have put a link there, and what
+/// root writes and hands over ([`keep_owner`]) would be the file it points to.
+pub fn create_tmp(tmp: &Path, options: &mut fs::OpenOptions) -> io::Result<fs::File> {
+    #[cfg(not(unix))]
+    return options.create(true).truncate(true).open(tmp);
+    #[cfg(unix)]
+    {
+        options.create_new(true);
+        let mut tries = 0;
+        loop {
+            match fs::remove_file(tmp) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+            match options.open(tmp) {
+                // (another program writes the same file at the same time)
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 10 => tries += 1,
+                done => return done,
+            }
+        }
+    }
 }
 
 /// Gives `file`, which is to replace `path`, the owner and group of the file it replaces, or
@@ -603,6 +653,10 @@ fn handed_over(mine: (u32, u32), model: (u32, u32)) -> Option<(u32, u32)> {
     (mine.0 == 0 && mine != model).then_some(model)
 }
 
+/// Writes `text` to `path` atomically: into a temporary file next to it, then renamed over the
+/// old one, so a crash leaves either the old or the new file. A file that has the text
+/// already is left alone. True when written. A symbolic link stays one: the file it points to
+/// is replaced (and keeps its rights on Unix).
 pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     if fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
         return Ok(false);
@@ -621,12 +675,7 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
     let result = (|| {
-        let mut f = fs::File::create(&tmp)?;
-        // the rights of the file it replaces (one the user made private stays so)
-        #[cfg(unix)]
-        if let Ok(m) = fs::metadata(path) {
-            f.set_permissions(m.permissions())?;
-        }
+        let mut f = create_beside(&tmp, path)?;
         keep_owner(&f, path)?;
         f.write_all(text.as_bytes())?;
         f.sync_all()?;
@@ -645,6 +694,26 @@ pub(crate) fn write_if_changed(path: &Path, text: &str) -> Result<bool, Error> {
 mod tests {
     use super::*;
     use crate::FILE_NAME;
+
+    /// A link in place of the file written first is not followed: what root writes for a
+    /// service must not go where the service's account says.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_in_place_of_the_new_file_is_not_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, other) = (dir.path().join(FILE_NAME), dir.path().join("other"));
+        fs::write(&other, "other").unwrap();
+        for (tmp, first) in [("new.tmp", true), ("tmp", false)] {
+            let link = dir.path().join(format!("{FILE_NAME}.{tmp}"));
+            std::os::unix::fs::symlink(&other, link).unwrap();
+            assert!(
+                if first { write_new(&path, "a") } else { write_if_changed(&path, "b") }.unwrap()
+            );
+            assert_eq!(fs::read_to_string(&other).unwrap(), "other");
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), "b");
+        assert!(!fs::symlink_metadata(&path).unwrap().file_type().is_symlink());
+    }
 
     /// A settings file of format 1 as the versions before `state.toml` wrote it: settings and
     /// run state in one file (the format 0 file of `paxon-format0.toml` written again).
@@ -1160,6 +1229,36 @@ mod tests {
         assert!(fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(fs::read_to_string(&real).unwrap(), "new");
         assert_eq!(fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o600);
+    }
+
+    /// The settings hold passwords: in a folder others may look into a new file is its user's
+    /// alone. In one closed to them (the service's, where the group reads) it gets the usual
+    /// rights, and those of a file that is there stay.
+    #[cfg(unix)]
+    #[test]
+    fn new_files_are_private_in_an_open_folder() {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        let set = |p: &Path, mode| {
+            fs::set_permissions(p, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        let dir = tempfile::tempdir().unwrap();
+        // (the rights a file gets here by the umask)
+        let usual = dir.path().join("usual");
+        fs::write(&usual, "").unwrap();
+        for (folder, expected) in [(0o755, 0o600), (0o750, mode(&usual)), (0o700, mode(&usual))] {
+            let sub = dir.path().join(format!("{folder:o}"));
+            fs::create_dir(&sub).unwrap();
+            set(&sub, folder);
+            let path = sub.join(FILE_NAME);
+            Config::default().save(&path).unwrap();
+            for p in [path.clone(), state_path(&path), client_path(&path)] {
+                assert_eq!(mode(&p), expected, "{}", p.display());
+            }
+            set(&path, 0o640);
+            assert!(write_if_changed(&path, "a = 1\n").unwrap());
+            assert_eq!(mode(&path), 0o640);
+        }
     }
 
     /// The first save of the core splits a settings file of before: the old one is kept, the

@@ -89,7 +89,7 @@ pub fn parse(rtf: &[u8]) -> Vec<Para> {
                                 .and_then(|h| u8::from_str_radix(h, 16).ok());
                             i += 2;
                             if let Some(v) = hex {
-                                push(&mut para, &state, cp1252(v));
+                                push(&mut para, &state, cp1252::decode_byte(v));
                             }
                         }
                         b'*' => state.skip = true,
@@ -154,7 +154,7 @@ pub fn parse(rtf: &[u8]) -> Vec<Para> {
                 }
             }
             // a raw byte of the ANSI code page, as `\'hh`
-            _ => push(&mut para, &state, cp1252(b)),
+            _ => push(&mut para, &state, cp1252::decode_byte(b)),
         }
     }
     if !para.runs.is_empty() {
@@ -162,19 +162,6 @@ pub fn parse(rtf: &[u8]) -> Vec<Para> {
         out.push(para);
     }
     out
-}
-
-/// A byte of Windows-1252.
-fn cp1252(b: u8) -> char {
-    const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
-        '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}',
-        'ž', 'Ÿ',
-    ];
-    match b {
-        0x80..=0x9f => HIGH[(b - 0x80) as usize],
-        _ => b as char,
-    }
 }
 
 /// Twips to logical pixels (96 dpi).
@@ -302,11 +289,6 @@ pub fn paint(
         }
     });
     n
-}
-
-/// The number of lines of `paras` in a width of `w`.
-pub fn line_count(fonts: &Fonts, w: i32, paras: &[Para], font: &str) -> usize {
-    paras.iter().map(|p| layout(fonts, font, p, w - px(p.right)).len()).sum()
 }
 
 #[cfg(test)]

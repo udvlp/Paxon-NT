@@ -59,7 +59,8 @@ aanmelding, ook zonder venster** nodig. Onder Linux benadert de dienst de geluid
 desktopsessie bezet, kies dan ook de dienst voor je eigen account.
 :::
 
-Het instellen kan alleen met het standaard-instellingenbestand, niet in een venster dat met `--config` is gestart.
+Het instellen kan alleen met het standaard-instellingenbestand, niet in een venster dat met `--config` is gestart en niet vanuit een
+AppImage.
 
 ## Vraag bij het afsluiten {#exit}
 

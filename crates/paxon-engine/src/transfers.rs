@@ -135,6 +135,7 @@ pub fn prompt_text(n: &Notice) -> String {
             format!("{}\r{}", tr!(saved), p.display())
         }
         Notice::WriteError(e) => format!("{e}\r"),
+        Notice::NoSpace(p) => tr!(R::NO_SPACE, path(p)),
         Notice::FileSaved(p) => tr!(R::FILE_SAVED, path(p)),
         Notice::SaveError { target, kept } => tr!(R::ERROR_SAVING_FILE, path(target), path(kept)),
         Notice::CreateFolderError(d) => tr!(R::ERROR_CREATING_FOLDER, path(d)),
@@ -462,17 +463,21 @@ impl TransferProtocol {
             self.wake(io);
             return Flow::Continue;
         }
+        self.text_again(end.leftover, io)
+    }
+
+    /// The file is over: `rest`, what came behind it, belongs to the text stream.
+    fn text_again(&mut self, rest: Vec<u8>, io: &mut ProtocolIo) -> Flow {
         // the report on a 7Plus file comes before the text after it
         if self.decoding.is_some() {
             io.set_can_cancel(false);
-            self.pending = end.leftover;
+            self.pending = rest;
             self.state = State::Decoding;
             self.wake(io);
             return Flow::Continue;
         }
-        // what came after the end belongs to the text stream
-        if !end.leftover.is_empty() {
-            io.pass_back(&end.leftover);
+        if !rest.is_empty() {
+            io.pass_back(&rest);
         }
         Flow::Done
     }
@@ -576,10 +581,7 @@ impl Protocol for TransferProtocol {
                     }
                     Drained::Over(rest) => {
                         self.state = State::Idle;
-                        if !rest.is_empty() {
-                            io.pass_back(&rest);
-                        }
-                        Flow::Done
+                        self.text_again(rest, io)
                     }
                 }
             }
@@ -609,7 +611,7 @@ impl Protocol for TransferProtocol {
             }
             State::Draining(mut d) => {
                 if d.is_quiet(io.frack(), now) {
-                    return Flow::Done;
+                    return self.text_again(Vec::new(), io);
                 }
                 self.state = State::Draining(d);
                 self.wake(io);
@@ -1136,6 +1138,48 @@ mod tests {
         assert_eq!(std::fs::read(reception.join("a.txt")).unwrap(), b"hello");
         let sent: Vec<&[u8]> = q.iter().map(Vec::as_slice).collect();
         assert_eq!(sent, [&b"\x06\x01"[..], b"\x06\x02", b"\x06\x03", b"\x06\x02"]);
+    }
+
+    /// An error report, complete, and a second file that ends here in the middle: the rest of
+    /// it is held back, then comes what became of the report, and the text after both.
+    #[test]
+    fn a_report_is_told_after_the_rest_of_the_next_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared(dir.path());
+        let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
+        let mut p = TransferProtocol::receive(shared, Kind::Yapp, &info);
+        let mut q = VecDeque::new();
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        let body = "7PLUS error report: BILD.JPG 011 1000\n01\n002 FFF\n[0]\n00\n";
+        let report = format!("{body}CRC {:04X}\n", transfer::crc16(body.as_bytes(), 0));
+        let mut data = format!("\x05\x01\x01\x0CBILD.ERR\0{}\0", report.len()).into_bytes();
+        data.extend_from_slice(&[2, report.len() as u8]);
+        data.extend_from_slice(report.as_bytes());
+        // the second file gets longer than announced
+        data.extend_from_slice(b"\x03\x01\x01\x08b.txt\x002\0\x02\x05hello");
+        assert_eq!(p.receive(&data, &mut io), Flow::Continue);
+        for _ in 0..WAITS {
+            if matches!(p.state, State::Draining(_)) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            assert_eq!(p.poll(&mut ProtocolIo::detached(&info, &mut q)), Flow::Continue);
+        }
+        let mut io = ProtocolIo::detached(&info, &mut q);
+        let mut flow = p.receive(b"DB0ABC>\r", &mut io);
+        let mut shown = io.shown();
+        for _ in 0..WAITS {
+            if flow == Flow::Done {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            let mut io = ProtocolIo::detached(&info, &mut q);
+            flow = p.poll(&mut io);
+            shown.push_str(&io.shown());
+        }
+        assert_eq!(flow, Flow::Done);
+        let told = shown.find("nicht mit 7Plus gesendet").expect(&shown);
+        assert!(shown.ends_with("DB0ABC>\n") && told < shown.len() - 8, "{shown:?}");
     }
 
     /// GoText reports no progress for the status bar.

@@ -160,7 +160,7 @@ Todas las opciones están en la [referencia](page:reference#core).
 
 | Sistema | Instalación |
 |---|---|
-| Linux sin paquete | `paxon-core` del `tar.gz`; AppImage: `./Paxon-<version>-x86_64.AppImage --core --install-service --user` |
+| Linux sin paquete | `paxon-core` del `tar.gz`; AppImage, solo como servicio del usuario: `./Paxon-<version>-x86_64.AppImage --core --install-service --user` |
 | Linux sin systemd | `paxon-core --service --config <file>` desde el sistema de inicio; el código fuente incluye un [ejemplo para OpenRC](https://github.com/udvlp/Paxon-NT/blob/main/packaging/linux/paxon-core.openrc) |
 | macOS | `/Applications/Paxon.app/Contents/MacOS/paxon-core --install-service` |
 | Windows | opción «Instalar Paxon Core como servicio» del instalador (desatendido: `/S /SERVICE`); también crea la regla del cortafuegos para redes privadas y de dominio |

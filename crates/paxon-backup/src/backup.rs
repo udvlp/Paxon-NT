@@ -27,7 +27,7 @@ use stationdb::StationDatabase;
 
 use crate::archive;
 use paxon_base::paths::{clients_path, convers_path, sibling, text_buffers};
-use paxon_base::private::{open_private, write_private};
+use paxon_base::private::{create_private, open_private, write_private};
 use paxon_base::{log, version};
 use paxon_link::folder::FolderLock;
 use paxon_link::link::Favorites;
@@ -150,6 +150,9 @@ pub struct Backup {
 /// of the channels; `password`: with the passwords and keys, encrypted with it.
 pub fn make(settings: &Path, journals: bool, password: Option<&str>) -> Result<Vec<u8>, String> {
     let whole = collect(settings, journals)?;
+    if !whole.contains_key(CORE) {
+        return Err(format!("{}: no settings there", settings.display()));
+    }
     let mut files = whole.clone();
     let mut hidden = BTreeMap::new();
     for (name, data) in whole {
@@ -251,9 +254,6 @@ fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>,
                 files.insert(format!("{JOURNALS}{name}"), bytes);
             }
         }
-    }
-    if !files.contains_key(CORE) {
-        return Err(format!("{}: no settings there", settings.display()));
     }
     Ok(files)
 }
@@ -560,8 +560,8 @@ pub fn unstage(settings: &Path) {
 }
 
 /// Puts in place what [`stage`] has left, if anything: the backup made before of what was
-/// there, or why nothing was changed. Waits up to `wait` for the core before to end. For a
-/// program that has not read its settings yet.
+/// there, or why it was not put back (`put_in_place`). Waits up to `wait` for the core before
+/// to end. For a program that has not read its settings yet.
 pub fn apply_staged(settings: &Path, wait: Duration) -> Option<Result<PathBuf, String>> {
     let path = staged_path(settings);
     if !path.is_file() {
@@ -600,29 +600,15 @@ pub fn restore(settings: &Path, backup: &Backup, choice: Choice) -> Result<PathB
     put_in_place(settings, &backup.only(choice))
 }
 
-/// Writes the files of `backup`, after a backup of what there is; its file.
+/// Writes the files of `backup`, after a backup of what there is; its file. All are written
+/// beside those they replace first, so that a full disk changes nothing; an error after that
+/// names the backup of what was there.
 fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
     let journals = backup.files.keys().any(|n| n.starts_with(JOURNALS));
     let kept = keep(settings, journals)?;
     let data = folder(settings);
     let failed = |p: &Path, e: io::Error| format!("{}: {e}", p.display());
-    if journals {
-        // the texts of now go: those of the backup are others, also for the channels it has
-        // none of
-        for (name, path) in files_in(&text_buffers(&data), false) {
-            if is_journal(&name) {
-                std::fs::remove_file(&path).map_err(|e| failed(&path, e))?;
-            }
-        }
-    }
-    if backup.files.contains_key(CORE) {
-        // the links kept at the last end are those of the settings before
-        let state = config::store::state_path(settings);
-        match std::fs::remove_file(&state) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&state, e)),
-            _ => {}
-        }
-    }
+    let mut new = NewFiles(Vec::new());
     let single = single_files(settings);
     for (name, bytes) in &backup.files {
         let path = if let Some((_, path)) = single.iter().find(|(n, _)| n == name) {
@@ -642,9 +628,49 @@ fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
             STATIONS if without => with_known_passwords(bytes, &path),
             _ => bytes.clone(),
         };
-        write(&path, &bytes).map_err(|e| failed(&path, e))?;
+        new.write(&path, &bytes).map_err(|e| failed(&path, e))?;
     }
+    let exchange = || {
+        if backup.files.contains_key(CORE) {
+            // the links kept at the last end are those of the settings before
+            let state = config::store::state_path(settings);
+            match std::fs::remove_file(&state) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(failed(&state, e)),
+                _ => {}
+            }
+        }
+        for (beside, path) in &new.0 {
+            std::fs::rename(beside, path).map_err(|e| failed(path, e))?;
+        }
+        if journals {
+            // the texts of now go: those of the backup are others, also for the channels it has
+            // none of
+            for (name, path) in files_in(&text_buffers(&data), false) {
+                if is_journal(&name) && !new.0.iter().any(|(_, p)| *p == path) {
+                    std::fs::remove_file(&path).map_err(|e| failed(&path, e))?;
+                }
+            }
+        }
+        Ok(())
+    };
+    exchange().map_err(|e| {
+        format!(
+            "{e}; the files may be those of the backup in part, what was there before is in {}",
+            kept.display()
+        )
+    })?;
     Ok(kept)
+}
+
+/// Files written beside those they are to replace, and those; what is left of them goes.
+struct NewFiles(Vec<(PathBuf, PathBuf)>);
+
+impl Drop for NewFiles {
+    fn drop(&mut self) {
+        for (beside, _) in &self.0 {
+            let _ = std::fs::remove_file(beside);
+        }
+    }
 }
 
 /// A backup of all there is now, in [`FOLDER`], with the passwords and keys as they are (it
@@ -653,13 +679,8 @@ fn keep(settings: &Path, journals: bool) -> Result<PathBuf, String> {
     let dir = folder(settings).join(FOLDER);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let at = now().strftime("%Y-%m-%d %H.%M.%S").to_string();
-    let files = match collect(settings, journals) {
-        Ok(f) => f,
-        // a new computer without settings yet
-        Err(_) if !settings.exists() => BTreeMap::new(),
-        Err(e) => return Err(e),
-    };
-    let zip = written(files, Secrets::Plain)?;
+    // (a new computer has no settings yet, perhaps nothing at all)
+    let zip = written(collect(settings, journals)?, Secrets::Plain)?;
     let mut path = dir.join(format!("Before restore {at}.zip"));
     let mut n = 2;
     while path.exists() {
@@ -670,21 +691,31 @@ fn keep(settings: &Path, journals: bool) -> Result<PathBuf, String> {
     Ok(path)
 }
 
-/// Writes a file for its user only, with the rights of the one it replaces.
-fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(dir) = path.parent()
-        && !dir.is_dir()
-    {
-        std::fs::create_dir_all(dir)?;
-        // (root puts it back for the account of the service)
+impl NewFiles {
+    /// Writes the file that is to replace `path`, for its user only, with the rights of the one
+    /// it replaces.
+    fn write(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        use io::Write;
+        if let Some(dir) = path.parent()
+            && !dir.is_dir()
+        {
+            std::fs::create_dir_all(dir)?;
+            // (root puts it back for the account of the service)
+            #[cfg(unix)]
+            config::store::keep_owner(&std::fs::File::open(dir)?, &dir.join(".."))?;
+        }
+        let mut beside = path.as_os_str().to_owned();
+        beside.push(".restored");
+        let beside = PathBuf::from(beside);
+        let mut f = create_private(&beside)?;
+        self.0.push((beside, path.to_path_buf()));
         #[cfg(unix)]
-        config::store::keep_owner(&std::fs::File::open(dir)?, &dir.join(".."))?;
-    }
-    let rights = std::fs::metadata(path).map(|m| m.permissions()).ok();
-    write_private(path, bytes)?;
-    match rights {
-        Some(r) if cfg!(unix) => std::fs::set_permissions(path, r),
-        _ => Ok(()),
+        if let Ok(m) = std::fs::metadata(path) {
+            f.set_permissions(m.permissions())?;
+        }
+        config::store::keep_owner(&f, path)?;
+        f.write_all(bytes)?;
+        f.sync_all()
     }
 }
 
@@ -1011,6 +1042,58 @@ mod tests {
         assert!(apply_staged(&here, Duration::ZERO).unwrap().is_err());
         assert!(read("paxon.toml").contains("DK9XYZ"));
         assert!(!staged_path(&here).exists());
+    }
+
+    /// Without the core's settings, whatever else is there is kept all the same.
+    #[test]
+    fn what_was_there_is_kept_without_settings() {
+        let (_old, settings) = computer();
+        let b = Backup::read(&make(&settings, false, None).unwrap()).unwrap();
+        let (_now, here) = computer();
+        std::fs::remove_file(&here).unwrap();
+        let kept = restore(&here, &b, ALL).unwrap();
+        let (names, open) = look(&std::fs::read(kept).unwrap());
+        assert!(open && [STATIONS, CLIENTS, RELAY].iter().all(|n| names.contains(&n.to_string())));
+        std::fs::remove_file(&here).unwrap();
+        assert!(make(&here, false, None).is_err(), "no backup without settings");
+    }
+
+    /// A file that cannot be written: nothing is changed.
+    #[test]
+    fn a_backup_that_cannot_be_written_changes_nothing() {
+        let (_old, settings) = computer();
+        let b = Backup::read(&make(&settings, true, None).unwrap()).unwrap();
+        let now = tempfile::tempdir().unwrap();
+        let here = settings_with(now.path(), "DK9XYZ", "GEHEIM-NEU");
+        put(now.path(), "Text Buffers/Journal02.pxj", "of now");
+        // a file where a folder should be
+        put(now.path(), "Station Keys", "");
+        let files = || {
+            let mut f = files_in(now.path(), true);
+            // (nor the lock of the folder)
+            f.retain(|(n, _)| !n.starts_with(FOLDER) && !n.ends_with(".lock"));
+            f.sort();
+            f.into_iter().map(|(n, p)| (n, std::fs::read(p).unwrap())).collect::<Vec<_>>()
+        };
+        let before = files();
+        assert!(restore(&here, &b, ALL).is_err());
+        assert_eq!(files(), before);
+    }
+
+    /// One that cannot take the place of the old one when others have: where the old ones are is
+    /// told.
+    #[test]
+    fn a_backup_put_back_in_part_names_the_files_before() {
+        let (_old, settings) = computer();
+        let b = Backup::read(&make(&settings, true, None).unwrap()).unwrap();
+        let (now, here) = computer();
+        // a folder where a file should be
+        std::fs::remove_file(now.path().join("Text Buffers/Journal01.pxj")).unwrap();
+        put(now.path(), "Text Buffers/Journal01.pxj/x", "");
+        let e = restore(&here, &b, ALL).unwrap_err();
+        assert!(e.contains(FOLDER) && e.contains("Before restore"), "{e}");
+        let left = files_in(now.path(), true);
+        assert!(!left.iter().any(|(n, _)| n.ends_with(".restored")), "{left:?}");
     }
 
     #[test]

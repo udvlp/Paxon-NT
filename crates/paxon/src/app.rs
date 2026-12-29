@@ -149,6 +149,8 @@ pub struct App {
     sounds_later: Vec<(SoundEvent, usize)>,
     /// Settings told by a core of its own, taken over with the next wake (core_settings.rs).
     core_settings_told: Option<core_settings::Told>,
+    /// What this window last changed of the devices, should the core refuse it.
+    devices_changed: Option<core_settings::DevicesChanged>,
     /// The folders on the core's computer that empty ones in its settings mean, as the core
     /// has told them.
     core_folders: Option<paxcore::DefaultFolders>,

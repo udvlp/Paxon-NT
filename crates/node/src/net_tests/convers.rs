@@ -169,7 +169,7 @@ fn a_partner_over_tcp() {
     net.links.insert(End::Station(s), End::Node(0, link));
     net.stations[s].link = Some(End::Node(0, link));
     net.input(0, Input::Up { link });
-    net.input(0, Input::Room { link, frames: WINDOW });
+    net.input(0, Input::Room { link, frames: WINDOW, most: WINDOW });
     net.run(5000);
     assert!(net.stations[s].text.ends_with("HOST db0aaa pax-4.0 Admpu\n"));
     let data = b"/\xFF\x80HOST internet PP-3.12 Admpu\n/\xFF\x80DEST other 5 x\n".to_vec();

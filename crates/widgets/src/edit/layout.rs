@@ -242,6 +242,7 @@ impl Layout {
     }
 
     /// The x of position `i` relative to the start of its line.
+    #[cfg(test)]
     pub fn x_of(&self, i: usize) -> i32 {
         let l = self.lines[self.line_of(i)];
         self.widths[l.start..i.min(l.end)].iter().sum()
@@ -296,6 +297,7 @@ impl Layout {
     }
 
     /// The chars of a line as shown.
+    #[cfg(test)]
     pub fn line_text(&self, line: usize) -> String {
         let l = self.lines[line];
         self.chars[l.start..l.end].iter().collect()

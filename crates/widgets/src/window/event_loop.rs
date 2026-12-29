@@ -4,6 +4,7 @@
 use crate::font::Fonts;
 use crate::form::Control;
 use crate::input::{Event, MouseButton};
+use crate::scale::Scale;
 use crate::widget::DialogResult;
 use std::collections::HashMap;
 use std::time::Instant;
@@ -17,7 +18,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
 use super::forms::{Context, Forms};
-use super::host::{Host, Startup};
+use super::host::{Host, Startup, is_maximized};
 use super::input::{has_caret, mods_of, printable};
 use super::{
     AppEvent, CARET_BLINK, Error, Flow, FormId, WHEEL_LINES, WHEEL_PIXELS_PER_LINE, Waker, Woken,
@@ -147,10 +148,10 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
         #[cfg(not(windows))]
         let mut next = if self.result.is_none() { self.pass_hover(el) } else { None };
         let now = Instant::now();
-        let deactivated = program_deactivated(
-            std::mem::take(&mut self.focus_lost),
-            self.windows.values().map(|f| f.focused),
-        );
+        let focus_lost = std::mem::take(&mut self.focus_lost);
+        let deactivated = program_deactivated(focus_lost, self.windows.values().map(|f| f.focused));
+        self.active =
+            still_active(self.active, deactivated, self.windows.values().any(|f| f.focused));
         let mut timed = Vec::new();
         for (&id, f) in self.windows.iter_mut() {
             let Some(s) = self.forms.get_mut(id) else { continue };
@@ -191,7 +192,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
 
 /// The window events with more to do than a line or two.
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
-    /// The window moved to a monitor of another scale: the form keeps its size in points.
+    /// The window moved to a monitor of another scale: the form keeps its size in points, a
+    /// maximized window the size of the screen.
     fn scale_changed(
         &mut self,
         id: FormId,
@@ -204,13 +206,18 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         let root = &s.root;
         let scale = display_scale(&*f.window, scale_factor);
         f.scale = scale;
-        let (w, h) = (
-            (root.rect.w.max(1) + 2 * f.border) as u32,
-            (root.rect.h.max(1) + 2 * f.border) as u32,
-        );
-        let size = PhysicalSize::<u32>::from(scale.size(w, h));
-        let _ = surface_size_writer.request_surface_size(size);
-        f.window.request_redraw();
+        let form = (root.rect.w.max(1) + 2 * f.border, root.rect.h.max(1) + 2 * f.border);
+        match size_at_scale(is_maximized(&*f.window), scale, form) {
+            Some(size) => {
+                let _ = surface_size_writer.request_surface_size(size);
+                f.window.request_redraw();
+            }
+            // the window hears of no new size if its pixels stay the same
+            None => {
+                let size = f.window.surface_size();
+                self.resize(id, size);
+            }
+        }
     }
 
     /// The window got or lost the focus.
@@ -485,6 +492,7 @@ where
         result: None,
         error: None,
         focus_lost: false,
+        active: true,
         appearance: None,
         woken,
     };
@@ -508,9 +516,42 @@ fn program_deactivated(focus_lost: bool, mut focused: impl Iterator<Item = bool>
     focus_lost && !focused.any(|f| f)
 }
 
+/// Whether the program is the active one after a batch of events: it `was`, and stays so until
+/// it loses the focus to another program. That no window has the focus is not enough: a dialog
+/// is gone before its owner hears that it has the focus, and macOS tells a new window nothing.
+fn still_active(was: bool, deactivated: bool, focused: bool) -> bool {
+    focused || (was && !deactivated)
+}
+
+/// The size in pixels to ask for when the scale of a window changes, `form` being its size in
+/// points with the border; None for a maximized window: winit restores one that gets another
+/// size than its own.
+fn size_at_scale(maximized: bool, scale: Scale, form: (i32, i32)) -> Option<PhysicalSize<u32>> {
+    (!maximized).then(|| scale.size(form.0 as u32, form.1 as u32).into())
+}
+
+#[cfg(test)]
+mod scale_tests {
+    use super::{PhysicalSize, Scale, size_at_scale};
+
+    #[test]
+    fn a_maximized_window_keeps_its_size_at_another_scale() {
+        for (maximized, dpi, form, size) in [
+            (false, 96, (400, 300), Some((400, 300))),
+            (false, 144, (400, 300), Some((600, 450))),
+            (false, 96, (1, 1), Some((1, 1))),
+            (true, 96, (1280, 688), None),
+            (true, 144, (1920, 1032), None),
+        ] {
+            let got = size_at_scale(maximized, Scale::from_dpi(dpi), form);
+            assert_eq!(got, size.map(PhysicalSize::<u32>::from), "{maximized} {dpi} {form:?}");
+        }
+    }
+}
+
 #[cfg(test)]
 mod focus_tests {
-    use super::program_deactivated;
+    use super::{program_deactivated, still_active};
 
     #[test]
     fn hints_go_only_when_the_program_loses_the_focus() {
@@ -521,5 +562,16 @@ mod focus_tests {
         // no window lost the focus in this batch
         assert!(!program_deactivated(false, [false, false].into_iter()));
         assert!(!program_deactivated(false, [true].into_iter()));
+    }
+
+    #[test]
+    fn the_program_is_active_until_another_one_gets_the_focus() {
+        // at the start and between the end of a dialog and the focus of its owner no window
+        // has the focus
+        assert!(still_active(true, false, false));
+        // another program is in front, until a window gets the focus again
+        assert!(!still_active(true, true, false));
+        assert!(!still_active(false, false, false));
+        assert!(still_active(false, false, true));
     }
 }

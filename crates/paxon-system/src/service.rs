@@ -649,6 +649,28 @@ pub fn take_data_from(settings: PathBuf) {
     *TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings);
 }
 
+/// Err: the service of `scope` cannot run this program. The system's may not mount an AppImage
+/// (`NoNewPrivileges`), nor may its account reach one in the user's home.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn can_run(scope: Scope, appimage: bool) -> Result<(), String> {
+    if scope == Scope::System && appimage {
+        return Err("the system service cannot run an AppImage: install the package or take \
+                    paxon-core from the tar.gz, or set up the user's service (--user)"
+            .into());
+    }
+    Ok(())
+}
+
+/// Whether [`take_data`] can do what it is asked, before anything of the service is set up: a
+/// refusal afterwards would leave half a service.
+#[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
+fn can_take_data() -> Result<(), String> {
+    match &*TAKE_DATA.lock().unwrap_or_else(|e| e.into_inner()) {
+        Some(from) => crate::takeover::check(from, &system_config()).map(|_| ()),
+        None => Ok(()),
+    }
+}
+
 /// Takes the data over into the system service's folder (made before, the service not yet
 /// started), if asked; on Linux and macOS made the service account's (`account`).
 #[cfg_attr(not(any(windows, target_os = "linux", target_os = "macos")), allow(dead_code))]
@@ -702,10 +724,10 @@ mod systemd;
 pub(crate) mod windows;
 
 /// `--install-update-helper` (Windows, for the installer on an update): sets up the service
-/// of the update helper beside the system service.
+/// of the update helper beside the system service, which runs this program from now on.
 pub fn install_update_helper() -> Result<String, String> {
     #[cfg(windows)]
-    return windows::install_helper().map(|()| format!("service {} set up", WINDOWS_HELPER));
+    return windows::update_services().map(|()| format!("service {} set up", WINDOWS_HELPER));
     #[cfg(not(windows))]
     Err("only on Windows".into())
 }

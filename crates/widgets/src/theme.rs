@@ -118,9 +118,22 @@ pub(crate) fn keyboard_cues() -> bool {
 
 /// Draws a caption with `&` markers at (`x`, `y`) as `DrawText` does: the access key underlined.
 pub fn draw_caption(bmp: &mut Bitmap, x: i32, y: i32, caption: &str, face: &Face, c: Rgb) {
+    draw_caption_cues(bmp, x, y, caption, face, c, keyboard_cues());
+}
+
+/// `draw_caption` with the access key underlined if `underline` (else `DT_HIDEPREFIX`).
+pub(crate) fn draw_caption_cues(
+    bmp: &mut Bitmap,
+    x: i32,
+    y: i32,
+    caption: &str,
+    face: &Face,
+    c: Rgb,
+    underline: bool,
+) {
     let (text, accel) = parse_accel(caption);
     face.draw(bmp, x, y, &text, c);
-    if let Some(i) = accel.filter(|_| keyboard_cues()) {
+    if let Some(i) = accel.filter(|_| underline) {
         let before: String = text.chars().take(i).collect();
         if let Some(ch) = text.chars().nth(i) {
             let ux = x + face.text_width(&before);

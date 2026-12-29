@@ -162,7 +162,6 @@ struct Damaged {
 /// Takes samples from the sound card and returns the frames in them.
 #[derive(Debug, Clone)]
 pub struct Demodulator {
-    mode: Mode,
     fs: u32,
     inner: Inner,
     /// Samples so far.
@@ -209,7 +208,6 @@ impl Demodulator {
         };
         let same = SAME_FRAME_BITS * u64::from(fs) / u64::from(mode.baud());
         Demodulator {
-            mode,
             fs,
             inner,
             samples: 0,
@@ -220,10 +218,6 @@ impl Demodulator {
             damaged: 0,
             found: Vec::new(),
         }
-    }
-
-    pub fn mode(&self) -> Mode {
-        self.mode
     }
 
     pub fn sample_rate(&self) -> u32 {

@@ -109,6 +109,26 @@ fn pieces(line: &JournalLine) -> Vec<Piece<'_>> {
     out
 }
 
+/// Gives `f` its room on the disk; `before`: its length until now, which it gets back if there
+/// is not enough. A file made longer has holes there (and one of an earlier version wherever
+/// nothing was written), and a write through the mapping into a hole of a full disk ends the
+/// process (SIGBUS) instead of failing. NTFS has no holes in such a file.
+#[cfg(unix)]
+fn fill_holes(f: &std::fs::File, before: u64) -> std::io::Result<()> {
+    use std::os::unix::fs::{FileExt, MetadataExt};
+    let m = f.metadata()?;
+    if m.len() <= before && m.blocks() * 512 >= m.len() {
+        return Ok(());
+    }
+    // what is there written again takes its room and loses nothing if that fails
+    let mut data = vec![0; m.len() as usize];
+    let filled = f.read_exact_at(&mut data, 0).and_then(|()| f.write_all_at(&data, 0));
+    if filled.is_err() {
+        let _ = f.set_len(before);
+    }
+    filled
+}
+
 /// A journal's file, mapped.
 pub(super) struct JournalFile {
     path: PathBuf,
@@ -128,7 +148,11 @@ impl JournalFile {
         }
         let f =
             OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+        #[cfg(unix)]
+        let before = f.metadata()?.len();
         f.set_len((HEADER + slots * SLOT) as u64)?;
+        #[cfg(unix)]
+        fill_holes(&f, before)?;
         // SAFETY: the file is this core's own (one core per data folder, the lock
         // `paxon-folder.lock` of `paxon_link::folder`); nothing else changes it while it is
         // mapped

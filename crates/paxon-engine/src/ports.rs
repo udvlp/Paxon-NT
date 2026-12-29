@@ -88,6 +88,7 @@ impl DeviceFactory for Devices {
             system: std::env::consts::OS.into(),
             civ_ptt: true,
             sound_channels: true,
+            cm108: devices::ptt::list_cm108(),
         }
     }
 

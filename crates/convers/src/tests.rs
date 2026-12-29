@@ -533,6 +533,90 @@ fn times_as_users_read_them() {
     assert_eq!(now.show(now.unix - 86_400), "23.12.");
     assert_eq!(now.show(now.unix - 86_400 * 299), "28.02.");
     assert_eq!(now.show(0), "01.01.");
+    for offset in [-18_000, 3600] {
+        for unix in [i64::MIN, i64::MAX] {
+            assert_eq!(Clock { offset, ..now }.show(unix).len(), 6);
+        }
+    }
+}
+
+/// What a server tells of times and numbers is within bounds, west of Greenwich too.
+#[test]
+fn times_nobody_can_mean() {
+    let mut n = Net::new(&["db0aaa", "db0bbb"]);
+    let l = n.link(0, 1)[0].1;
+    let a = n.login(0, "dl1aaa", 5);
+    n.reads(a);
+    n.took();
+    let now = Clock { offset: -18_000, ..n.now() };
+    for time in [i64::MIN, -1, 0, i64::MAX] {
+        for line in [
+            format!("USER dl2bbb db0bbb {time} -1 5 Eva"),
+            format!("AWAY dl2bbb db0bbb {time} gone {time}"),
+            format!("TOPI dl2bbb db0bbb {time} 5 about {time}"),
+            format!("USER dl2bbb db0bbb {time} 5 -1"),
+            "PING".into(),
+            format!("PONG {time}"),
+            format!("DEST db0ccc {time}"),
+            format!("DEST db0ccc {}", u32::MAX),
+            format!("ROUT db0bbb dl1aaa {}", u32::MAX),
+        ] {
+            let line = to_bytes(&format!("/ÿ\u{80}{line}"));
+            n.servers[0].line(now, l, &line);
+        }
+        // a time that cannot be is now
+        let topic = &n.servers[0].channels[&5].topic;
+        assert_eq!(*topic, Some((format!("about {time}"), "dl2bbb".into(), now.unix)));
+    }
+    n.servers[0].line(now, a.1, b"/who");
+    n.servers[0].line(now, a.1, b"/whois dl2bbb");
+    n.run();
+    let text = n.reads(a);
+    assert!(text.contains("*** (08:05) dl2bbb@db0bbb set the topic of channel 5:"), "{text}");
+}
+
+/// A server that tells without end fills no memory, and the others hear nothing of what is too
+/// much.
+#[test]
+fn a_server_that_tells_too_much() {
+    let mut n = Net::new(&["db0aaa", "db0bbb", "db0ccc"]);
+    let l = n.link(0, 1)[0].1;
+    let now = n.now();
+    let tell = |n: &mut Net, line: String| {
+        n.servers[0].line(now, l, &to_bytes(&format!("/ÿ\u{80}{line}")));
+        n.servers[0].take_actions();
+    };
+    for i in 0..2 * MAX_LOGINS {
+        tell(&mut n, format!("USER dl1aaa db0bbb {} -1 5", i + 1));
+    }
+    let logins = |n: &Net| n.servers[0].users.values().next().map(|u| u.on.len());
+    assert_eq!(logins(&n), Some(MAX_LOGINS));
+    for i in 0..MAX_USERS + 100 {
+        tell(&mut n, format!("USER u{i:05} db0bbb 0 -1 5"));
+    }
+    assert_eq!(n.servers[0].users.len(), MAX_USERS);
+    for i in 0..MAX_HOSTS + 100 {
+        tell(&mut n, format!("DEST h{i} 5 x"));
+        tell(&mut n, format!("USER dl1aaa g{i} 0 -1 5"));
+    }
+    assert_eq!(n.servers[0].hosts.len(), MAX_HOSTS);
+    assert_eq!(n.servers[0].users.len(), MAX_USERS);
+    // a neighbour is one all the same, what is known changes, and room is used again
+    n.link(0, 2);
+    assert_eq!(n.servers[0].servers().iter().filter(|s| s.host == "db0ccc").count(), 1);
+    tell(&mut n, "DEST h0 0".into());
+    tell(&mut n, "DEST h1 9 x".into());
+    assert_eq!(n.servers[0].hosts["h1"].beyond, 9);
+    tell(&mut n, "USER u00000 db0bbb 0 5 -1".into());
+    n.took();
+    for name in ["dl9zzz", "dl8zzz"] {
+        let line = to_bytes(&format!("/ÿ\u{80}USER {name} db0bbb 0 -1 5"));
+        n.servers[0].line(now, l, &line);
+    }
+    n.run();
+    let told = n.took().into_iter().filter(|(s, _)| *s == 0).map(|l| l.1).collect::<Vec<_>>();
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].starts_with("USER dl9zzz db0bbb "), "{told:?}");
 }
 
 #[test]

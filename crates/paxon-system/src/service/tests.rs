@@ -100,6 +100,13 @@ fn the_system_unit_runs_hardened_under_its_account() {
 }
 
 #[test]
+fn an_appimage_is_a_service_of_the_user_only() {
+    assert!(can_run(Scope::System, true).is_err());
+    can_run(Scope::User, true).unwrap();
+    can_run(Scope::System, false).unwrap();
+}
+
+#[test]
 fn the_user_unit_runs_in_the_users_account() {
     let u = setup(Scope::User, LINUX_PROGRAM, None, None).systemd_unit(false);
     assert!(u.lines().any(|l| l == "ExecStart=/usr/bin/paxon-core --service"));

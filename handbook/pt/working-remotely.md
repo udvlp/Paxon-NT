@@ -20,7 +20,7 @@ Ao mudar, as ligações de rádio dos dois computadores mantêm-se, desde que o 
 
 [Enviar ficheiros](page:send-files) escolhe ficheiros no portátil. O Paxon carrega-os primeiro para o computador do rádio; a barra de estado
 mostra o progresso. Só depois começa a transferência via rádio. A partir desse momento, uma interrupção da ligação ao portátil já não a
-afeta.
+afeta. Se a estação remota se desligar durante o carregamento, o Paxon não envia o ficheiro e avisa.
 
 ## Ir buscar ficheiros {#fetch}
 

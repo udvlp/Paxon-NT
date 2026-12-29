@@ -344,12 +344,7 @@ export type Command =
 	 * answers. A core in the window's process ignores it.
 	 */
 	| { t: 'CoreSettings'; request: RequestId }
-	/**
-	 * The core's settings as a window has changed them (a text as `Event::CoreSettings`
-	 * has it): a core in a process of its own writes them to its settings file. They take
-	 * effect through the commands that go with the change (`Command::Settings`, the ports).
-	 * The clients with a key of their own (`Event::Clients` answers).
-	 */
+	/** The clients with a key of their own (`Event::Clients` answers). */
 	| { t: 'ListClients'; request: RequestId }
 	/**
 	 * A new client `name` with a new key: `Event::Clients` answers with the key, shown
@@ -369,6 +364,9 @@ export type Command =
 	 */
 	| { t: 'Resume'; run: number; after: number }
 	/**
+	 * The core's settings as a window has changed them (a text as `Event::CoreSettings`
+	 * has it): a core in a process of its own writes them to its settings file. They take
+	 * effect through the commands that go with the change (`Command::Settings`, the ports).
 	 * `base`: the revision of the settings the change was made from (`config::revision`);
 	 * if the core's have changed since, the change is refused
 	 * (`Event::CoreSettingsRefused`). None: written without that check.
@@ -614,6 +612,9 @@ export interface SavedLink {
 	bin_mode: BinaryProtocol | null;
 	/** Compression is on (`//COMP`). */
 	compression?: boolean;
+	charset?: Charset;
+	/** The other station writes UTF-8 (counts for `Charset::Auto`). */
+	utf8?: boolean;
 }
 
 /** Parameters of an `Engine`; times in ms. */
@@ -1386,10 +1387,18 @@ export interface LinkSnapshot {
 	srtt: number;
 	/** AX.25 2.2 with modulo 128. */
 	modulo_128?: boolean;
+	/**
+	 * What the other station takes (XID): the window, the bytes of an I field. 0: not known
+	 * (kept by a version before).
+	 */
+	window?: number;
+	info?: number;
 	/** I frames not yet acknowledged or not yet sent (hexadecimal in the files). */
 	send?: string[];
 	/** I frames received, not yet passed to the host. */
 	received?: string[];
+	/** Segments received of a longer data unit: data, PID, segments still to come. */
+	segments?: [number[], number, number] | null;
 }
 
 /**
@@ -2260,6 +2269,11 @@ export interface Hardware {
 	 * (`config::SoundmodemSettings::input_channel`).
 	 */
 	sound_channels?: boolean;
+	/**
+	 * USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
+	 * before too, which did not tell them.
+	 */
+	cm108?: string[];
 }
 
 /** A client with a key of its own (`Event::Clients`). */

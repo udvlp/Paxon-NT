@@ -28,7 +28,7 @@ pub fn decode_bmp(bmp: &[u8]) -> Option<(i32, i32, Vec<Rgb>)> {
     let width = u32_at(18)? as i32;
     let raw_h = u32_at(22)? as i32;
     let bits = u16_at(28)?;
-    if u32_at(30)? != 0 || width <= 0 || raw_h == 0 || width > 4096 || raw_h.abs() > 4096 {
+    if u32_at(30)? != 0 || width <= 0 || raw_h == 0 || width > 4096 || raw_h.unsigned_abs() > 4096 {
         return None;
     }
     let height = raw_h.abs();
@@ -66,12 +66,8 @@ pub fn decode_bmp(bmp: &[u8]) -> Option<(i32, i32, Vec<Rgb>)> {
 }
 
 impl Glyph {
-    /// `data`: the size, then the .bmp file. Only uncompressed 1/4/8/24/32-bit images.
-    pub fn from_data(data: &[u8]) -> Option<Glyph> {
-        Glyph::from_bmp(data.get(4..)?)
-    }
-
-    /// A .bmp file whose lower left pixel's colour is transparent.
+    /// A .bmp file whose lower left pixel's colour is transparent. Only uncompressed
+    /// 1/4/8/24/32-bit images.
     pub fn from_bmp(bmp: &[u8]) -> Option<Glyph> {
         let (width, height, px) = decode_bmp(bmp)?;
         let transparent = px[((height - 1) * width) as usize];
@@ -213,6 +209,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_picture_with_an_impossible_height_is_none() {
+        let mut bmp = vec![0; 62];
+        bmp[..2].copy_from_slice(b"BM");
+        bmp[10] = 62;
+        bmp[14] = 40;
+        bmp[18] = 1;
+        bmp[28] = 24;
+        for height in [i32::MIN, i32::MAX, 0, -4097] {
+            bmp[22..26].copy_from_slice(&height.to_le_bytes());
+            assert!(Glyph::from_picture(&bmp).is_none(), "{height}");
+        }
+    }
+
+    #[test]
     fn a_png_reads_in_grey_and_colour() {
         for (colour, px) in [
             (png::ColorType::Grayscale, vec![0u8, 255]),
@@ -272,7 +282,8 @@ mod tests {
             .step_by(2)
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
             .collect();
-        let g = Glyph::from_data(&data).unwrap();
+        // the size, then the .bmp file
+        let g = Glyph::from_bmp(&data[4..]).unwrap();
         assert_eq!((g.width, g.height), (16, 16));
         // the tip of the arrow at the top, grey (palette 8 = $808080)
         let row = |y: i32| {

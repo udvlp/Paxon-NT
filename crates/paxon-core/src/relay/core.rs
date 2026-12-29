@@ -48,13 +48,10 @@ const SILENT: Duration = Duration::from_secs(2 * 25 + 10);
 const IDLE: Duration = Duration::from_millis(250);
 
 /// The hashes of the tickets of the clients in the file `path` (the local key has none).
-pub fn tickets(path: &Path) -> Vec<TicketHash> {
-    let Ok(c) = Clients::load(path) else { return Vec::new() };
-    c.clients
-        .iter()
-        .filter_map(|c| proto::Key::from_text(&c.key))
-        .map(|k| Ticket::of(k.as_bytes()).hash())
-        .collect()
+pub fn tickets(path: &Path) -> Result<Vec<TicketHash>, String> {
+    let c = Clients::load(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let keys = c.clients.iter().filter_map(|c| proto::Key::from_text(&c.key));
+    Ok(keys.map(|k| Ticket::of(k.as_bytes()).hash()).collect())
 }
 
 /// How the link to the relay stands (for the log and the windows).
@@ -224,7 +221,9 @@ fn control(
         FromRelay::Challenge { nonce, .. } => nonce,
         m => return Err(unexpected(&m)),
     };
-    let mut known = tickets(&parts.clients);
+    let mut known = tickets(&parts.clients)?;
+    // (told once)
+    let mut unread = false;
     send(&mut ws, &me.login(&nonce, known.clone()))?;
     let push = match answer(&mut ws)? {
         FromRelay::LoggedIn { push, .. } => push,
@@ -253,11 +252,18 @@ fn control(
                 goodbye(&mut ws);
                 return Ok(());
             }
-            let now = tickets(&parts.clients);
-            if now != known {
-                queue(&mut ws, message(&ToRelay::Tickets { tickets: now.clone() }))?;
-                unsent = true;
-                known = now;
+            match tickets(&parts.clients) {
+                Ok(now) => {
+                    unread = false;
+                    if now != known {
+                        queue(&mut ws, message(&ToRelay::Tickets { tickets: now.clone() }))?;
+                        unsent = true;
+                        known = now;
+                    }
+                }
+                // (that takes no key back: the tickets stay until it can be read)
+                Err(e) if !std::mem::replace(&mut unread, true) => log::error(e),
+                Err(_) => {}
             }
         }
         // (a relay that does not pass them on: they are gone)
@@ -427,6 +433,13 @@ mod tests {
         c.save(&clients).unwrap();
         let ToRelay::Tickets { tickets } = told(&mut relay) else { panic!() };
         assert_eq!(tickets.len(), 1);
+        // a file that cannot be read takes nobody's ticket back
+        std::fs::write(&clients, "no TOML").unwrap();
+        thread::sleep(LOOK + Duration::from_millis(500));
+        c.add("laptop", paxon_link::clients::today()).unwrap();
+        c.save(&clients).unwrap();
+        let ToRelay::Tickets { tickets } = told(&mut relay) else { panic!() };
+        assert_eq!(tickets.len(), 2);
         // refused: again after the shortest pause
         let refused = Instant::now();
         tell(&mut relay, &FromRelay::Refused { reason: Reason::Busy });

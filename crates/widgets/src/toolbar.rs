@@ -149,32 +149,6 @@ fn keyboard_cues() -> bool {
     crate::theme::keyboard_cues()
 }
 
-/// A caption at (`x`, `y`), its access key underlined if `underline` (else `DT_HIDEPREFIX`).
-fn draw_caption(
-    bmp: &mut Bitmap,
-    x: i32,
-    y: i32,
-    caption: &str,
-    face: &Face,
-    c: Rgb,
-    underline: bool,
-) {
-    let (text, accel) = theme::parse_accel(caption);
-    face.draw(bmp, x, y, &text, c);
-    if let Some(i) = accel.filter(|_| underline) {
-        let before: String = text.chars().take(i).collect();
-        if let Some(ch) = text.chars().nth(i) {
-            let ux = x + face.text_width(&before);
-            bmp.hline(
-                ux,
-                ux + face.text_width(ch.encode_utf8(&mut [0; 4])),
-                y + face.ascent() + 1,
-                c,
-            );
-        }
-    }
-}
-
 /// Frame, body and text colour of an item; `None`: not drawn.
 type Colors = (Option<Rgb>, Option<Rgb>, Rgb);
 
@@ -605,11 +579,6 @@ pub fn dock_layout(dock_w: i32, bars: &[(&Toolbar, &[Item])], face: &Face) -> (V
     (rects, across)
 }
 
-/// Whether a bar shows images (its rows then take their height from the items).
-pub fn has_images(items: &[Item]) -> bool {
-    items.iter().any(|i| matches!(i, Item::Button { image: Some(_), .. }))
-}
-
 /// How `image_effect` changes the pixels an image covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Effect {
@@ -778,7 +747,15 @@ pub fn paint_bar(
                         let shift = face.height() - BAR_TEXT_HEIGHT;
                         let ty = (inner.y + inner.bottom() - BAR_TEXT_HEIGHT) / 2 - shift;
                         let x = StatusMark::caption_x(b.x);
-                        draw_caption(bmp, x, ty, bar_caption(caption), face, text, underline);
+                        theme::draw_caption_cues(
+                            bmp,
+                            x,
+                            ty,
+                            bar_caption(caption),
+                            face,
+                            text,
+                            underline,
+                        );
                     }
                     continue;
                 }
@@ -807,7 +784,7 @@ pub fn paint_bar(
                             (inner.y + inner.bottom() - th) / 2,
                         ),
                     };
-                    draw_caption(bmp, tx, ty - shift, caption, face, text, underline);
+                    theme::draw_caption_cues(bmp, tx, ty - shift, caption, face, text, underline);
                 }
                 if let Some(img) = image {
                     let (iw, ih) = (img.list.width, img.list.height);
@@ -980,7 +957,7 @@ pub fn paint_popup(
                 // DT_VCENTER puts the text one pixel higher than our face's cell height
                 // suggests (measured: Segoe UI 9 in a 16 px text rect starts 2 px below the item).
                 let ty = text.y + (text.h - face.height() - 1).div_euclid(2);
-                draw_caption(
+                theme::draw_caption_cues(
                     bmp,
                     text.x + POPUP_MARGIN + MENU_IMAGE_TEXT_SPACE + MENU_CAPTION_MARGIN,
                     ty,

@@ -230,6 +230,10 @@ impl Core {
                 // the device has not answered the connect yet: give it up; a link set up
                 // later is ended again
                 self.ports[pi].layer().cancel_connect(request);
+                // (whoever asked for it still waits for the answer)
+                let request = self.conns[ci].request;
+                let (channel, result) = (Some(channel), Err(ConnectError::DeviceTimeout));
+                self.events.push(Event::ConnectResult { request, channel, result });
                 self.end_connection(ci, DisconnectReason::Normal);
                 return;
             }

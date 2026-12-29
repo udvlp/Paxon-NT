@@ -74,14 +74,14 @@ pub fn apply(form: &Control, binds: &[Bind], c: &mut Config) {
     }
 }
 
-/// The number of an edit with an up-down button: its text if a number, limited to the range
-/// of the button.
+/// The number of an edit with an up-down button, limited to the range of the button; None
+/// (the setting stays) if its text is none.
 pub fn number(form: &Control, edit: &str, updown: &str) -> Option<u32> {
     let Kind::UpDown(ud) = &form.find(updown)?.kind else {
         return None;
     };
     let (min, max) = (ud.min, ud.max);
-    let n = text(form, edit).and_then(|t| t.trim().parse::<i64>().ok()).unwrap_or(min);
+    let n = text(form, edit)?.trim().parse::<i64>().ok()?;
     Some(n.clamp(min, max) as u32)
 }
 

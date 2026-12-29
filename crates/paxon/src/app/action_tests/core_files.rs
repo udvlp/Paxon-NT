@@ -365,3 +365,41 @@ fn a_folder_of_the_settings_is_chosen_on_the_core() {
         assert_eq!(ui::text(r.root(s), edit), default);
     }
 }
+
+/// The station disconnects while its file is uploaded and another one connects on the channel:
+/// the file is not sent to that one, and the window says so.
+#[test]
+fn a_file_uploaded_is_not_sent_to_another_station() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    remote(&mut r);
+    let dir = temp_dir("upload-other");
+    let a = dir.join("bild.jpg");
+    std::fs::write(&a, b"bild").unwrap();
+    r.calls.borrow_mut().files = vec![a];
+    r.connect(1, "DB0XYZ");
+    r.menu(main_win::SEND_ITEM);
+    let w = r.form(send::FORM);
+    r.click(w, send::NEXT);
+    r.click(w, send::ADD_FILE);
+    r.core.take_sent();
+    r.click(w, send::DONE);
+    let request = r.core.take_sent().iter().find_map(|c| match c {
+        Command::Upload { request, last: true, .. } => Some(*request),
+        _ => None,
+    });
+    while let Some(m) = r.h.find(msg_box::FORM) {
+        r.close(m, DialogResult::Ok);
+    }
+    r.connect(1, "DL1XYZ");
+    let path = "/home/pi/bild.jpg".into();
+    r.core(CoreEvent::Uploaded { request: request.unwrap(), path, error: String::new() });
+    let sent = r.core.take_sent();
+    assert!(!sent.iter().any(|c| matches!(c, Command::SendFile { .. })), "{sent:?}");
+    let main = r.main;
+    r.event(main, AppEvent::Wake);
+    let msg = r.form(msg_box::FORM);
+    let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
+    assert!(text.contains("bild.jpg") && text.contains("DB0XYZ"), "{text}");
+    let _ = std::fs::remove_dir_all(dir);
+}

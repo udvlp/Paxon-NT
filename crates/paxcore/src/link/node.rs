@@ -267,7 +267,7 @@ impl LinkLayer for NodeLayer {
         _connected: bool,
         queue: &mut VecDeque<Vec<u8>>,
     ) -> Option<usize> {
-        while self.free(link).is_some_and(|n| n > 0)
+        while self.free(link).is_some_and(|(n, _)| n > 0)
             && let Some(d) = queue.pop_front()
         {
             self.put(link, PID_TEXT, d);
@@ -352,9 +352,9 @@ impl NodeSide for NodeLayer {
         Ok(other(link))
     }
 
-    fn free(&self, link: LinkHandle) -> Option<usize> {
+    fn free(&self, link: LinkHandle) -> Option<(usize, usize)> {
         let l = self.get(link).filter(|l| l.state == State::Up)?;
-        Some(TX_LIMIT.saturating_sub(l.ends[end_of(other(link))].queue.len()))
+        Some((TX_LIMIT.saturating_sub(l.ends[end_of(other(link))].queue.len()), TX_LIMIT))
     }
 
     fn send_info(&mut self, link: LinkHandle, pid: u8, data: Vec<u8>) {

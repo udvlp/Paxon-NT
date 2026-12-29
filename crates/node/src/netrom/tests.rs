@@ -1150,7 +1150,7 @@ impl Net {
 
     fn room(&self, n: usize, link: LinkId) -> usize {
         let room = self.seen[n].iter().rev().find_map(|i| match i {
-            Input::Room { link: l, frames } if *l == link => Some(*frames),
+            Input::Room { link: l, frames, .. } if *l == link => Some(*frames),
             _ => None,
         });
         room.unwrap_or(0)

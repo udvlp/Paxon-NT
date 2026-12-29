@@ -20,7 +20,7 @@ Al cambiar, las conexiones de radio de ambos ordenadores se mantienen, siempre q
 
 [Enviar archivos](page:send-files) selecciona archivos del portátil. Paxon los sube primero al ordenador de radio; la barra de estado
 muestra el progreso. Después empieza la transferencia por radio. A partir de ese momento, una interrupción de la conexión con el portátil ya
-no la afecta.
+no la afecta. Si la estación remota se desconecta durante la subida, Paxon no envía el archivo y lo indica.
 
 ## Recoger archivos {#fetch}
 

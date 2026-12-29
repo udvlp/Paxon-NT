@@ -2,11 +2,13 @@
 //! (`stationdb`), the services and the core (`paxcore`), and through the core the protocol to
 //! the windows. One type each, so that no crate has to translate between copies.
 //!
-//! The names in serialized form (settings, station database, protocol) are lower case; the
+//! The names in serialized form (settings, station database, protocol) are lower case (but
+//! those of [`Charset`], which the protocol had first as they are in Rust); the
 //! numbers the earlier Paxon (Delphi) stored are read and written by `number`/`from_number`.
 
 mod binary;
 mod call;
+mod charset;
 mod kiss;
 mod radio;
 mod signal;
@@ -16,6 +18,7 @@ mod text;
 
 pub use binary::BinaryProtocol;
 pub use call::{Callsign, NoCallsign, parse_ssid, strip_ssid};
+pub use charset::Charset;
 pub use kiss::KissChecksum;
 pub use radio::{RadioSetting, RadioState};
 pub use signal::{BitErrors, Calibration, HeardFrame, SignalStats, TestSignal};

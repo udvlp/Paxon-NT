@@ -192,14 +192,6 @@ impl Engine {
         Ok(h)
     }
 
-    /// Whether a link between the two calls exists.
-    pub fn link_exists(&self, my_call: &str, call: &str) -> bool {
-        match (Callsign::parse(my_call), Callsign::parse(call)) {
-            (Some(my), Some(peer)) => self.find_link(&my, &peer, None).is_some(),
-            _ => false,
-        }
-    }
-
     /// D: the first call ends the link after the data, the second (or `now`) at once.
     pub fn disconnect(&mut self, handle: u32, now: bool) {
         let Some(i) = self.link_index(handle) else { return };
@@ -487,7 +479,9 @@ impl Engine {
             && self.core.node.contains(&f.via[turn].call)
         {
             let connect = f.v2 && matches!(f.kind(), FrameKind::SABM | FrameKind::SABME);
-            if link.is_none() && !connect {
+            // (a UI or TEST frame belongs to no link)
+            let beside = matches!(f.kind(), FrameKind::UI | FrameKind::TEST);
+            if beside || link.is_none() && !connect {
                 let mut raw = raw.to_vec();
                 raw[20 + 7 * turn] |= 0x80;
                 self.core.new_event(EventKind::NodeDigipeat(raw), None);
@@ -531,9 +525,8 @@ impl Engine {
                 l.phase = Phase::Host;
                 c.send_reply_u(Some(l), Unnumbered::Dm);
                 c.event_reason(l, Reason::Normal);
-            } else if c.rx.kind() == FrameKind::SABM {
-                // repeated, perhaps by a station that has started again since
-                c.sabm_number(l);
+            } else {
+                c.receive_waiting(l);
             }
             // anything else for a pending link waits for accept or refuse
         } else if through.is_some() || c.is_for_host(&dest) || c.is_own(&dest) {
@@ -775,6 +768,11 @@ impl Engine {
                         c.set_t1(l);
                     }
                 }
+                // an answer has taken the place of a poll held: T1 polls again
+                let asks = l.is_wait_ack() && c.master.is_none() && !l.slave();
+                if asks && !l.t1.is_running() {
+                    c.set_t1(l);
+                }
             }
             c.send_held();
         }
@@ -786,8 +784,9 @@ impl Engine {
                 l.state,
                 State::InfoTransfer | State::RejSent | State::DeviceBusy | State::RejSentDeviceBusy
             );
-            // (a DAMA master sends them in the turn of the link)
-            if sending && l.vs == l.va && c.master.is_none() {
+            // (a DAMA master sends them in the turn of the link; those of a held port wait until
+            // it is released)
+            if sending && l.vs == l.va && c.master.is_none() && !c.gated() {
                 if !l.flags.one_by_one {
                     let k = l.k as usize;
                     c.sdi(l, k, false);

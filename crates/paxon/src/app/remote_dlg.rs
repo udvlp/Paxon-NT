@@ -84,7 +84,7 @@ struct AllowDialog {
     /// The computers allowed so far (a name given again replaces its key).
     names: Vec<String>,
     /// The name the core was asked to allow, until it answers.
-    adding: Option<String>,
+    adding: Option<(RequestId, String)>,
     /// The access line of the computer just allowed.
     line: Option<String>,
 }
@@ -93,7 +93,7 @@ impl AllowDialog {
     /// Asks the core for the key of `name`.
     fn add(&mut self, app: &mut App, name: String) {
         let request = app.new_request();
-        self.adding = Some(name.clone());
+        self.adding = Some((request, name.clone()));
         app.core.send(Command::AddClient { request, name });
     }
 
@@ -677,19 +677,38 @@ impl App {
         self.ask_program_servers();
     }
 
+    /// The core is connected anew: no answer comes to what the windows asked before. The
+    /// computers are asked for again; a computer to be allowed is not, as the core may have
+    /// allowed it.
+    pub(super) fn clients_lost(&mut self, cx: &mut Context, text: &str) {
+        let adding = self.dialogs.find_mut::<AllowDialog>().and_then(|(_, a)| a.adding.take());
+        if adding.is_some() {
+            self.allowed(cx, None, text);
+        }
+        if self.dialogs.find_mut::<RemoteDialog>().is_some() {
+            let request = self.new_request();
+            self.core.send(Command::ListClients { request });
+        }
+    }
+
     /// The core has told the clients' keys (answering this window: the dialog asked).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn clients_told(
         &mut self,
         cx: &mut Context,
-        _: RequestId,
+        request: RequestId,
         clients: Vec<RemoteClient>,
         key: Option<String>,
         error: String,
         relay: Option<RelayInfo>,
         reach: Option<Reach>,
     ) {
-        let adding = self.dialogs.find_mut::<AllowDialog>().and_then(|(_, a)| a.adding.take());
+        // (not the answer to another question of the windows)
+        let adding = self
+            .dialogs
+            .find_mut::<AllowDialog>()
+            .and_then(|(_, a)| a.adding.take_if(|(asked, _)| *asked == request))
+            .map(|(_, name)| name);
         let Some((form, d)) = self.dialogs.find_mut::<RemoteDialog>() else { return };
         d.told = true;
         d.reach = reach;

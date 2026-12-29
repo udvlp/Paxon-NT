@@ -393,7 +393,10 @@ impl NetRom {
 
     /// The neighbour has set the link up again (SABM on the link).
     pub fn restarted(&mut self, now: u64, from: Neighbour) {
-        self.up(now, from);
+        // (one FlexNet has a link with is no neighbour here yet)
+        if self.knows(from) {
+            self.up(now, from);
+        }
     }
 
     /// The link has ended, or could not be set up.

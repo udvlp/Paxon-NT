@@ -18,7 +18,7 @@ fn comes(n: &mut Node, ms: u64, port: u32, peer: &str) -> (LinkId, Vec<Action>) 
     let (my, peer) = (call("DB0NOD"), call(peer));
     n.input(at(ms), Input::Incoming { link, port: Port(port), my, peer, via: vec![] });
     let mut a = n.take_actions();
-    n.input(at(ms), Input::Room { link, frames: 1000 });
+    n.input(at(ms), Input::Room { link, frames: 1000, most: 1000 });
     a.extend(n.take_actions());
     (link, a)
 }
@@ -79,7 +79,7 @@ fn a_visitor_that_turns_out_to_be_a_node_is_not_held() {
     let link = n.new_link();
     let (my, peer) = (call("DB0NOD"), call("DB0NBR"));
     n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
-    n.input(at(1000), Input::Room { link, frames: 4 });
+    n.input(at(1000), Input::Room { link, frames: 4, most: 4 });
     let rooms = |a: &[Action]| {
         let room = |a: &Action| match a {
             Action::SetRoom { frames, .. } => Some(*frames),
@@ -91,6 +91,46 @@ fn a_visitor_that_turns_out_to_be_a_node_is_not_held() {
     n.input(at(2000), Input::Data { link, pid: 0xCF, data: vec![0; 20] });
     assert_eq!(n.trunks.len(), 1);
     assert_eq!(rooms(&n.take_actions()).last(), Some(&QUEUE));
+}
+
+/// A partner of the convers that comes while the greeting is under way.
+#[test]
+fn a_visitor_that_turns_out_to_be_a_convers_partner_is_not_held() {
+    let mut n = one(|c| {
+        c.greeting = vec![b'g'; 14 * ax25::MAX_INFO + 10];
+        c.convers = vec![crate::ConversLink::parse("DB0NBR").unwrap()];
+    });
+    let link = n.new_link();
+    let (my, peer) = (call("DB0NOD"), call("DB0NBR"));
+    n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
+    n.input(at(1000), Input::Room { link, frames: 8, most: 8 });
+    n.take_actions();
+    assert_eq!(n.links[&link].out.len(), 7);
+    let room = says(&mut n, 1000, link, "convers\r").into_iter().rev().find_map(|a| match a {
+        Action::SetRoom { frames, .. } => Some(frames),
+        _ => None,
+    });
+    assert!(matches!(n.links[&link].role, Role::Relay(_)));
+    assert_eq!(room, Some(QUEUE));
+}
+
+/// Who is in the convers stays a visitor, and leaves it with the link.
+#[test]
+fn a_visitor_in_the_convers_is_no_node() {
+    let mut n = one(|c| {
+        (c.ports[0].netrom, c.ports[0].find) = (true, true);
+        c.alias = "NOD".into();
+    });
+    let (link, _) = comes(&mut n, 1000, 1, "DB0NBR");
+    says(&mut n, 1000, link, "convers 5\r");
+    for pid in [0xCF, 0xCE] {
+        n.input(at(2000), Input::Data { link, pid, data: vec![b'0'; 20] });
+        assert_eq!(n.trunks.len(), 0);
+    }
+    assert!(text(&says(&mut n, 2000, link, "/who\r")).contains("db0nbr"));
+    assert_eq!(n.chat.convers.host_of("DB0NBR"), Some("db0nod"));
+    leaves(&mut n, 3000, link);
+    assert_eq!(n.chat.convers.host_of("DB0NBR"), None);
 }
 
 #[test]
@@ -197,6 +237,26 @@ fn the_question_for_the_password() {
     assert!(!text(&says(&mut n, 1000, v, &long)).contains("ok"));
 }
 
+/// The question that waits for an answer names places a shorter password no longer has.
+#[test]
+fn a_shorter_password_after_a_restart() {
+    let mut n = one(|c| c.sysop_password = "x".repeat(60).into());
+    let (v, places) = asks(&mut n, 1000, 1, "DL9SYS");
+    assert!(places.unwrap().iter().any(|&p| p > PASSWORD.len()));
+    leaves(&mut n, 1000, v);
+    let config = Config { sysop_password: PASSWORD.into(), ..n.config().clone() };
+    let mut n = resume::reread(&n).resume(at(2000), config.clone(), 7, &[]);
+    n.take_actions();
+    let (v, places) = asks(&mut n, 2000, 1, "DL9SYS");
+    let places = places.unwrap();
+    // one it still has stays, as nobody gets another one before it is answered
+    n = resume::reread(&n).resume(at(3000), config, 7, &[v]);
+    n.take_actions();
+    let (v, same) = asks(&mut n, 3000, 1, "DL9SYS");
+    assert_eq!(same, Some(places.clone()));
+    assert!(text(&says(&mut n, 3000, v, &format!("{}\r", answer(&places)))).contains("ok"));
+}
+
 #[test]
 fn wrong_passwords() {
     let mut n = one(|c| c.sysop_password = PASSWORD.into());
@@ -219,20 +279,53 @@ fn wrong_passwords() {
     assert_eq!(asked, 60);
 }
 
+/// Two sysops who read the frames do not read what brings the other his: it would never end.
+#[test]
+fn two_sysops_read_the_frames() {
+    let mut n = one(|c| c.sysop_password = PASSWORD.into());
+    let sysops = [(1, "DL1AAA"), (2, "DL2BBB-3")].map(|(port, who)| {
+        let (v, p) = asks(&mut n, 1000, port, who);
+        assert!(text(&says(&mut n, 1000, v, &format!("{}\r", answer(&p.unwrap())))).contains("ok"));
+        v
+    });
+    let readers = |n: &mut Node, port: u32, src: &str, dest: &str| -> Vec<LinkId> {
+        let mut frame = ui(src, dest, PID_TEXT, b"x");
+        frame.control = Control::I { ns: 0, nr: 0 };
+        n.input(at(2000), Input::Sent { port: Port(port), frame });
+        let link = |a| if let Action::Trace { link, .. } = a { Some(link) } else { None };
+        n.take_actions().into_iter().filter_map(link).collect()
+    };
+    says(&mut n, 1000, sysops[0], "mon\r");
+    // (the other one only works at the prompt)
+    assert_eq!(readers(&mut n, 2, "DB0NOD", "DL2BBB-3"), [sysops[0]]);
+    says(&mut n, 1000, sysops[1], "mon\r");
+    assert_eq!(readers(&mut n, 1, "DB0NOD", "DL1AAA"), []);
+    assert_eq!(readers(&mut n, 2, "DL2BBB-3", "DB0NOD"), []);
+    assert_eq!(readers(&mut n, 2, "DB0NOD", "DL3CCC"), sysops);
+    // what the operator reads in the program goes out in no frame, and he sees them all
+    let link = n.new_link();
+    let (my, peer) = (call("DB0NOD"), call("DL1OWN"));
+    n.input(at(1000), Input::Incoming { link, port: Port::PROGRAM, my, peer, via: vec![] });
+    says(&mut n, 1000, link, "sysop\rmon\r");
+    assert_eq!(readers(&mut n, 1, "DB0NOD", "DL1AAA"), [link]);
+    says(&mut n, 1000, sysops[1], "\r");
+    assert_eq!(readers(&mut n, 2, "DB0NOD", "DL2BBB-3"), [sysops[0], link]);
+}
+
 #[test]
 fn many_commands_in_one_frame() {
     let mut n = one(|c| c.info = vec![b'i'; 3000]);
     let link = n.new_link();
     let (my, peer) = (call("DB0NOD"), call("DL1AAA"));
     n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
-    n.input(at(1000), Input::Room { link, frames: 1 });
+    n.input(at(1000), Input::Room { link, frames: 1, most: 1 });
     n.input(at(1000), Input::Data { link, pid: PID_TEXT, data: b"i\r".repeat(100) });
     assert!(n.links[&link].out.len() < 3 * QUEUE);
     // all are answered in the end
     let mut answers = String::new();
     for i in 0..5000 {
         answers += &text(&n.take_actions());
-        n.input(at(1000 + i), Input::Room { link, frames: 1 });
+        n.input(at(1000 + i), Input::Room { link, frames: 1, most: 1 });
         assert!(n.links[&link].out.len() < 3 * QUEUE);
     }
     assert_eq!(answers.matches('i').count(), 300_000);
@@ -252,7 +345,7 @@ fn what_comes_with_a_connect_is_not_lost() {
     // nothing more until the station has it
     assert!(a.contains(&Action::SetRoom { link: v, frames: 0 }), "{a:?}");
     n.input(at(1000), Input::Up { link: far });
-    n.input(at(1000), Input::Room { link: far, frames: 100 });
+    n.input(at(1000), Input::Room { link: far, frames: 100, most: 100 });
     assert_eq!(text(&n.take_actions()).matches('x').count(), 20 * 256);
 }
 
@@ -318,6 +411,25 @@ fn neighbour(n: &mut Node, port: u32, who: &str) -> LinkId {
 fn tells(n: &mut Node, ms: u64, link: LinkId, data: &[u8]) {
     n.input(at(ms), Input::Data { link, pid: 0xCE, data: data.to_vec() });
     n.take_actions();
+}
+
+/// A neighbour of FlexNet that sets its link up again is none of NET/ROM for that.
+#[test]
+fn a_reset_makes_no_neighbour_of_netrom() {
+    let mut n = one(|c| {
+        c.links = vec![link_line("1 DB0NBR")];
+        c.ports[0].netrom = true;
+        c.alias = "NOD".into();
+    });
+    let link = neighbour(&mut n, 1, "DB0NBR");
+    let of = Neighbour { port: Port(1), call: call("DB0NBR") };
+    assert!(n.flexnet.knows(of) && !n.netrom.knows(of));
+    n.input(at(2000), Input::Reset { link });
+    assert!(n.flexnet.knows(of) && !n.netrom.knows(of));
+    // one of NET/ROM starts anew
+    n.input(at(3000), Input::Data { link, pid: 0xCF, data: vec![0; 20] });
+    n.input(at(4000), Input::Reset { link });
+    assert!(n.netrom.knows(of));
 }
 
 #[test]

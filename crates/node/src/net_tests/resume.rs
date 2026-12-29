@@ -4,7 +4,7 @@ use super::*;
 use crate::{CIRCUIT, ConversLink, Role};
 
 /// The node as it comes back from its file.
-fn reread(n: &Node) -> Node {
+pub(super) fn reread(n: &Node) -> Node {
     let mut file = Vec::new();
     ciborium::into_writer(n, &mut file).unwrap();
     ciborium::from_reader(&file[..]).unwrap()

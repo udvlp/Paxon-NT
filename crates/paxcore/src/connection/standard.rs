@@ -318,6 +318,14 @@ impl TextSession {
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
     }
 
+    /// The path is said to be back at a station on the way. The station it had gone on to can
+    /// say so too: no login or password prompt counts until the next own command, else it would
+    /// get the answers meant for the other.
+    pub(super) fn path_went_back(&mut self) {
+        self.diebox_done();
+        self.password_lines = 0;
+    }
+
     /// Whether the piece `t` (not empty) starts with the LF of a line end CR LF: only the
     /// console takes it, what counts at the start of a line stands behind it.
     pub(super) fn line_feed(&mut self, t: &[u8]) -> bool {
@@ -610,15 +618,23 @@ impl Connection {
             }
         }
         let hide = cx.settings.hide_received_sid;
+        let mut shown = false;
         if let Some(sid) = self.text.scan_sid(&mut t, hide) {
             if !hide {
                 cx.out.received(&t, self.writer());
+                // what stands behind it is not shown again
+                self.text.line.clear();
+                t.drain(..=t.iter().position(|&b| b == b'}').expect("the end of the SID"));
             }
             self.paxon = sid.paxon;
             if sid.didadit {
                 self.bin_mode = Some(crate::api::BinaryProtocol::Didadit);
             }
-            t.clear();
+            // the CR behind it ends its line, anything else is text
+            if t.trim_ascii().is_empty() {
+                t.clear();
+            }
+            shown = !hide;
             if cx.settings.send_sid && self.outgoing {
                 self.send_sid(cx);
             }
@@ -628,7 +644,9 @@ impl Connection {
         if piece.utf8 {
             self.utf8 = true;
         }
-        cx.out.received(&t, self.writer());
+        if !shown {
+            cx.out.received(&t, self.writer());
+        }
         let Some(line) = piece.line else {
             // a node's prompt comes without CR
             if self.text.line.trim_ascii() == b"=>" {
@@ -914,6 +932,7 @@ impl Connection {
             let partner = self.station_type;
             if self.infobox_reconnect(&call) {
                 self.last_station_type = partner;
+                self.text.path_went_back();
             } else {
                 return;
             }

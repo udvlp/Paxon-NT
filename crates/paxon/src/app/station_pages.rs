@@ -4,7 +4,7 @@
 use crate::controls::{selected, set_items};
 use crate::settings_form::{self, SettingsDialog};
 use crate::sound_scheme::{self, SchemeSound};
-use config::{Announcement, Config, Signal, Sound};
+use config::{Config, Signal, Sound};
 use services::sounds::SoundEvent;
 use stationdb::{Entry, SoundSetting, TextKind, TextSetting};
 use std::collections::BTreeMap;
@@ -27,6 +27,14 @@ struct TextEntry {
     loaded: bool,
     text: String,
     default_before: bool,
+    /// Text and place as loaded.
+    was: (String, bool),
+}
+
+impl TextEntry {
+    fn is_changed(&self) -> bool {
+        self.loaded && (self.text != self.was.0 || self.default_before != self.was.1)
+    }
 }
 
 /// One sound event.
@@ -37,8 +45,19 @@ struct SoundEntry {
     signal_checked: bool,
     signal: Signal,
     wav: String,
-    /// As stored: no control shows it.
-    announcement: Announcement,
+    /// The station's own sound ([`SoundEntry::own`]) as loaded.
+    was: (Signal, String),
+}
+
+impl SoundEntry {
+    /// The station's own sound; undefined: the global one.
+    fn own(&self) -> (Signal, String) {
+        if self.signal_checked {
+            (self.signal, self.wav.clone())
+        } else {
+            (Signal::Undefined, String::new())
+        }
+    }
 }
 
 /// What the three pages keep.
@@ -50,6 +69,13 @@ pub(super) struct StationPages {
     text_index: Option<usize>,
     sounds: Vec<SoundEntry>,
     sound_index: Option<usize>,
+    /// What the station sets for each remote command of the list, as shown first.
+    commands: Vec<Option<bool>>,
+}
+
+/// What the station sets for the remote command of `row`; None (grey): "as set globally".
+fn command_set(row: &Row) -> Option<bool> {
+    (!row.check.is_inherited()).then(|| row.check.is_checked())
 }
 
 /// The global setting of a remote command.
@@ -89,6 +115,7 @@ impl StationPages {
                 loaded: false,
                 text: String::new(),
                 default_before: false,
+                was: Default::default(),
             })
             .collect();
         let items: Vec<String> =
@@ -103,7 +130,7 @@ impl StationPages {
                 signal_checked: false,
                 signal: Signal::Undefined,
                 wav: String::new(),
-                announcement: Announcement::Undefined,
+                was: Default::default(),
             })
             .collect();
         let items: Vec<&str> =
@@ -115,8 +142,14 @@ impl StationPages {
         {
             v.allow_grayed = true;
         }
-        let mut pages =
-            StationPages { call: None, texts, text_index: None, sounds, sound_index: None };
+        let mut pages = StationPages {
+            call: None,
+            texts,
+            text_index: None,
+            sounds,
+            sound_index: None,
+            commands: Vec::new(),
+        };
         pages.text_kind_change(form, None, config);
         pages.event_change(form, None, config);
         pages.update_remote_list(form, None, config);
@@ -142,25 +175,24 @@ impl StationPages {
         self.update_remote_list(form, entry, config);
     }
 
-    /// Saves the pages into the entry of the station shown.
+    /// Saves what was changed in the pages into the entry of the station shown; the rest of it
+    /// may have been changed elsewhere since it was loaded.
     pub(super) fn save(&mut self, form: &mut Control, entry: &mut Entry, config: &Config) {
         self.event_change(form, Some(entry), config);
-        for s in self.sounds.iter().filter(|s| s.loaded) {
-            let (signal, wav) = if s.signal_checked {
-                (s.signal, s.wav.clone())
-            } else {
-                (Signal::Undefined, String::new())
-            };
-            let announcement = s.announcement;
-            if signal == Signal::Undefined && announcement == Announcement::Undefined {
+        for s in self.sounds.iter().filter(|s| s.loaded && s.own() != s.was) {
+            let (signal, wav_file) = s.own();
+            // (no control shows the announcement)
+            let now = entry.sound(s.event).cloned().unwrap_or_default();
+            let sound = SoundSetting { signal, wav_file, ..now };
+            if sound == SoundSetting::default() {
                 entry.delete_sound(s.event);
             } else {
-                entry.set_sound(s.event, SoundSetting { signal, wav_file: wav, announcement });
+                entry.set_sound(s.event, sound);
             }
         }
         // a blank text after the global one is no text of its own
         self.text_kind_change(form, Some(entry), config);
-        for t in self.texts.iter().filter(|t| t.loaded) {
+        for t in self.texts.iter().filter(|t| t.is_changed()) {
             if t.default_before && t.text.chars().all(|c| matches!(c, ' ' | '\r' | '\n')) {
                 entry.delete_text(t.kind);
             } else {
@@ -172,12 +204,12 @@ impl StationPages {
         }
         // grey is "as set globally"
         if let Some(lv) = form.find_list(remote_cmds::COMMANDS) {
-            for r in &lv.rows {
+            for (r, was) in lv.rows.iter().zip(&self.commands) {
                 let Some(name) = r.cells.first() else { continue };
-                if r.check.is_inherited() {
-                    entry.delete_remote_command(name);
-                } else {
-                    entry.set_remote_command(name, r.check.is_checked());
+                match command_set(r) {
+                    now if now == *was => {}
+                    Some(on) => entry.set_remote_command(name, on),
+                    None => entry.delete_remote_command(name),
                 }
             }
         }
@@ -211,6 +243,7 @@ impl StationPages {
             };
             t.text = text.replace('\n', "");
             t.default_before = before;
+            t.was = (t.text.clone(), before);
             t.loaded = true;
         }
         let (text, before) = (t.text.replace('\r', "\n"), t.default_before);
@@ -246,6 +279,7 @@ impl StationPages {
                 row
             })
             .collect();
+        self.commands = lv.rows.iter().map(command_set).collect();
     }
 
     // ---------------------------------------------------------------------------------------
@@ -275,17 +309,17 @@ impl StationPages {
         if e.loaded {
             return;
         }
-        let (signal, wav, announcement) = if call {
+        let (signal, wav) = if call {
             let s = entry.and_then(|x| x.sound(e.event)).cloned().unwrap_or_default();
-            (s.signal, s.wav_file, s.announcement)
+            (s.signal, s.wav_file)
         } else {
             let s = global_sound(config, e.event);
-            (s.signal, s.wav_file, s.announcement)
+            (s.signal, s.wav_file)
         };
         e.signal = signal;
         e.wav = wav;
-        e.announcement = announcement;
         e.signal_checked = e.signal != Signal::Undefined;
+        e.was = e.own();
         e.loaded = true;
     }
 

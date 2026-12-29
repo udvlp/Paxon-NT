@@ -118,10 +118,6 @@ impl Console {
         }
     }
 
-    pub const fn is_monitor(self) -> bool {
-        matches!(self, Console::Monitor)
-    }
-
     /// The monitor and channels 1..=`count`.
     pub fn up_to(count: usize) -> impl DoubleEndedIterator<Item = Console> + Clone {
         std::iter::once(Console::Monitor).chain(ChannelNo::up_to(count).map(Console::Channel))

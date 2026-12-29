@@ -24,7 +24,7 @@
 # cores_per_ip = 16
 # tickets_per_core = 256
 # connections = 10000
-# opening_per_ip = 32                 # before their handshake (not with trust_proxy)
+# opening_per_ip = 32                 # before their first message
 
 # Notifications for the app (see README.md): without a service account the relay passes none on.
 [push]

@@ -2,9 +2,11 @@
 //! (after the copy read before the window opened, the ports of the devices as the core has
 //! them), after a link that came back, and whenever another window has changed them.
 
+use crate::device_page::{DeviceOp, DevicePage};
 use crate::form_set::Forms;
 use crate::specs;
-use paxcore::PortId;
+use config::Device;
+use paxcore::{PortId, RequestId};
 use widgets::window::Context;
 
 use super::App;
@@ -19,7 +21,66 @@ pub(super) struct Told {
     pub(super) refused: bool,
 }
 
+/// A change of the devices by this window: the devices with their ports before and after it. The
+/// core carries it out at once, before it takes the settings with it or refuses them.
+#[derive(Debug)]
+pub(super) struct DevicesChanged {
+    pub(super) before: Vec<(PortId, Device)>,
+    pub(super) after: Vec<(PortId, Device)>,
+    /// The question sent behind the settings: the core answers it after a refusal, so with the
+    /// answer they are taken, and a refusal that comes later is that of another change.
+    pub(super) asked: Option<RequestId>,
+}
+
 impl App {
+    /// The devices of the settings with their ports.
+    pub(super) fn devices_on_ports(&self) -> Vec<(PortId, Device)> {
+        self.model.ports.devices.iter().copied().zip(self.config.devices.iter().cloned()).collect()
+    }
+
+    /// The core has refused the settings with this window's change of the devices; `devices` apply
+    /// again, their ports `told` with them: what the core is to do so that they run again as they
+    /// were. None: there is nothing to take back, or the port of one is not known.
+    fn devices_refused(
+        &mut self,
+        devices: &[Device],
+        told: Option<&[Option<PortId>]>,
+    ) -> Option<(DevicePage, Vec<DeviceOp>)> {
+        let DevicesChanged { before, after, .. } = self.devices_changed.take()?;
+        let known: Vec<(PortId, Device)> =
+            self.devices_on_ports().into_iter().chain(before.iter().cloned()).collect();
+        let is_on = |list: &[(PortId, Device)], port| list.iter().any(|(p, _)| *p == port);
+        let mut now: Vec<(PortId, Device)> = Vec::new();
+        for (i, d) in devices.iter().enumerate() {
+            let same = known.iter().find(|(p, k)| k.kind == d.kind && !is_on(&now, *p));
+            // (one of another window)
+            let told = || told?.get(i).copied()?.filter(|p| !is_on(&now, *p) && !is_on(&after, *p));
+            let port = same.map(|(p, _)| *p).or_else(told)?;
+            now.push((port, d.clone()));
+        }
+        // what runs: the devices as this window has made them and those of the other one
+        let others = now.iter().filter(|(p, _)| !is_on(&after, *p) && !is_on(&before, *p));
+        let (ports, running): (Vec<PortId>, Vec<Device>) =
+            after.iter().chain(others).cloned().unzip();
+        let mut ctx = self.model.ports.device_context(self.core.as_ref());
+        (ctx.ports, ctx.views) = (ports, Default::default());
+        let mut page = DevicePage::new(&running, ctx);
+        let ops = page.take_back(now);
+        Some((page, ops))
+    }
+
+    /// The settings with this window's change of the devices are sent: the question behind them.
+    pub(super) fn ask_devices_taken(&mut self) {
+        if self.devices_changed.as_ref().is_none_or(|d| d.asked.is_some()) {
+            return;
+        }
+        let request = self.new_request();
+        self.core.send(paxcore::Command::CoreSettings { request });
+        if let Some(d) = &mut self.devices_changed {
+            d.asked = Some(request);
+        }
+    }
+
     /// Asks the core for its settings ([`paxcore::Event::CoreSettings`]).
     pub(super) fn request_core_settings(&mut self) {
         let request = self.new_request();
@@ -48,6 +109,12 @@ impl App {
                 return;
             }
         };
+        let back = if refused {
+            self.devices_refused(&config.devices, device_numbers.as_deref())
+        } else {
+            None
+        };
+        let device_numbers = back.as_ref().map(|(page, _)| page.ports()).or(device_numbers);
         let old = std::mem::replace(&mut self.config, config);
         // what was last saved has the core's part as the core has it now: `persist` does not
         // send it back
@@ -81,6 +148,11 @@ impl App {
             .filter_map(|(p, _)| *p)
             .collect();
         ports.states.retain(|p, _| running.contains(p));
+        if let Some((page, ops)) = back {
+            let devices = self.config.devices.clone();
+            self.devices_applied(&page, ops, devices);
+            self.devices_changed = None;
+        }
         if refused {
             self.send_settings();
         }

@@ -6,8 +6,8 @@
 
 use crate::text::{cut, from_bytes};
 use crate::{
-    Action, Clock, Convers, End, Host, LinkId, MAX_CHANNEL, MAX_TEXT, Member, REMOTE, Role, SERVER,
-    User, is_host, is_name, mode_command, same,
+    Action, Clock, Convers, End, Host, LinkId, MAX_CHANNEL, MAX_HOSTS, MAX_LOGINS, MAX_TEXT,
+    MAX_USERS, Member, REMOTE, Role, SERVER, User, is_host, is_name, mode_command, same,
 };
 
 /// What this server can: away (`A`), destinations, modes, the time of the links, `UDAT`. The
@@ -71,6 +71,11 @@ fn channel(word: &str) -> Option<i32> {
 /// A sender without the nickname some servers put behind the name.
 fn plain(name: &str) -> &str {
     name.split(':').next().unwrap_or(name).trim_start_matches('~')
+}
+
+/// The time a server tells; one that cannot be is now.
+fn time_told(time: i64, now: Clock) -> i64 {
+    if (1..=now.unix).contains(&time) { time } else { now.unix }
 }
 
 /// A personal text; "@" stands for none.
@@ -166,7 +171,7 @@ impl Convers {
             }
             "TOPI" => {
                 let (user, host) = (plain(word(&mut rest)), word(&mut rest));
-                let time = word(&mut rest).parse::<i64>().unwrap_or(now.unix).min(now.unix);
+                let time = time_told(word(&mut rest).parse().unwrap_or(0), now);
                 if let Some(c) = channel(word(&mut rest)).filter(|_| is_name(user) && is_host(host))
                 {
                     self.set_topic(now, Some(link), (user, host), c, rest.trim(), time);
@@ -371,6 +376,11 @@ impl Convers {
         true
     }
 
+    /// Whether there is room for the host; it may be known already.
+    fn takes_host(&self, host: &str) -> bool {
+        self.hosts.len() < MAX_HOSTS || self.hosts.contains_key(&host.to_ascii_lowercase())
+    }
+
     /// `DEST host time [software]`; time 0: it is gone.
     fn dest(&mut self, now: Clock, link: LinkId, mut rest: &str) {
         let (host, time) = (word(&mut rest), word(&mut rest));
@@ -388,7 +398,7 @@ impl Convers {
             }
             return;
         }
-        if self.is_behind(link, host) {
+        if self.is_behind(link, host) && self.takes_host(host) {
             self.add_host(link, host, time.min(MAX_TIME), software);
         }
     }
@@ -441,14 +451,13 @@ impl Convers {
     /// `USER user host time from to [text]`
     fn user(&mut self, now: Clock, link: LinkId, mut rest: &str, observer: bool) {
         let (name, host) = (plain(word(&mut rest)), word(&mut rest));
-        let time = word(&mut rest).parse::<i64>().unwrap_or(0);
-        let time = if time <= 0 || time > now.unix { now.unix } else { time };
+        let time = time_told(word(&mut rest).parse().unwrap_or(0), now);
         let (from, to) = (channel(word(&mut rest)), channel(word(&mut rest)));
         if !is_name(name) || !is_host(host) || (from, to) == (None, None) {
             return;
         }
         if from.is_none() {
-            if !self.is_behind(link, host) {
+            if !self.is_behind(link, host) || !self.takes_host(host) {
                 return;
             }
             if !self.hosts.contains_key(&host.to_ascii_lowercase()) {
@@ -464,6 +473,13 @@ impl Convers {
         let command = format!("{word} {name} {host} {time} {} {} {text}", shown(from), shown(to));
         match (from, to) {
             (None, Some(to)) => {
+                let full = match id.and_then(|id| self.users.get(&id)) {
+                    Some(u) => u.on.len() >= MAX_LOGINS,
+                    None => self.users.len() >= MAX_USERS,
+                };
+                if full {
+                    return;
+                }
                 let id = id.unwrap_or_else(|| {
                     self.numbers += 1;
                     REMOTE | self.numbers
@@ -542,7 +558,7 @@ impl Convers {
         if (1..=i64::from(MAX_CHANNEL)).contains(&time) {
             time = word(&mut rest).parse().unwrap_or(0);
         }
-        let time = if time <= 0 || time > now.unix { now.unix } else { time };
+        let time = time_told(time, now);
         let text = cut(rest.trim(), MAX_TEXT);
         let mut found = false;
         for u in self.users.values_mut().filter(|u| u.via == Some(link) && u.is(name, host)) {

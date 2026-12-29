@@ -158,23 +158,40 @@ struct Interface {
     name: String,
     /// What it was opened with, for the message to another one.
     settings: String,
-    hardware: Hardware,
+    /// None once a line could not be set: the port is closed at once, also while other PTTs
+    /// still have the interface, or none could open it anew (a serial port opens only once).
+    hardware: Option<Hardware>,
     /// How many PTTs have each line on.
     on: [u32; 9],
-    /// A line could not be set: the next one to open it opens it anew.
-    failed: bool,
 }
 
 impl Interface {
     /// Counts a PTT on `line` in or out; the line follows the first and the last.
     fn set(&mut self, line: u8, on: bool) -> io::Result<()> {
-        let count = &mut self.on[usize::from(line)];
-        let others = if on { *count } else { count.saturating_sub(1) };
-        let done = if others == 0 { self.hardware.set(line, on) } else { Ok(()) };
-        self.failed |= done.is_err();
+        let count = self.on[usize::from(line)];
+        let others = if on { count } else { count.saturating_sub(1) };
+        let done = if others == 0 { self.switch(line, on) } else { Ok(()) };
         // (one that could not be keyed is not on)
-        *count = others + u32::from(on && done.is_ok());
+        self.on[usize::from(line)] = others + u32::from(on && done.is_ok());
         done
+    }
+
+    /// Sets the line of the hardware, which is given up when that fails.
+    fn switch(&mut self, line: u8, on: bool) -> io::Result<()> {
+        let Some(hardware) = &mut self.hardware else {
+            let gone = "the port of the PTT has failed";
+            return Err(io::Error::new(io::ErrorKind::NotConnected, gone));
+        };
+        let done = hardware.set(line, on);
+        if done.is_err() {
+            self.hardware = None;
+        }
+        done
+    }
+
+    /// A line could not be set: the next one to open the interface opens it anew.
+    fn failed(&self) -> bool {
+        self.hardware.is_none()
     }
 }
 
@@ -258,9 +275,8 @@ impl Ptt {
                 let i = Arc::new(Mutex::new(Interface {
                     name: name.to_string(),
                     settings: settings.to_string(),
-                    hardware: open()?,
+                    hardware: Some(open()?),
                     on: [0; 9],
-                    failed: false,
                 }));
                 list.push(Arc::clone(&i));
                 i
@@ -280,8 +296,7 @@ impl Ptt {
         if i.on[usize::from(self.line)] > 0 {
             return Ok(());
         }
-        let done = i.hardware.set(self.line, false);
-        i.failed |= done.is_err();
+        let done = i.switch(self.line, false);
         done.map_err(|e| OpenError::Modem { port: name.to_string(), error: e.to_string() })
     }
 
@@ -291,7 +306,7 @@ impl Ptt {
         self.on = false;
         let (done, failed) = {
             let mut i = lock(i);
-            (i.set(self.line, on), i.failed)
+            (i.set(self.line, on), i.failed())
         };
         if failed {
             lock(&OPEN).retain(|o| !Arc::ptr_eq(o, i));
@@ -307,7 +322,7 @@ impl Drop for Ptt {
         let Some(interface) = self.interface.take() else { return };
         // the last one closes it, before another can open it again
         let mut list = lock(&OPEN);
-        if lock(&interface).failed || Arc::strong_count(&interface) <= 2 {
+        if lock(&interface).failed() || Arc::strong_count(&interface) <= 2 {
             list.retain(|o| !Arc::ptr_eq(o, &interface));
         }
         drop(interface);
@@ -393,6 +408,19 @@ mod tests {
         again.set(true).unwrap();
         drop(again);
         assert_eq!(steps(), [(RTS, true), (RTS, false)]);
+    }
+
+    /// A serial port opens only once: as soon as it has failed it is closed, also while another
+    /// modem has it, and that one is told when it sends.
+    #[test]
+    fn a_failed_port_is_closed_though_others_have_it() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut a = Ptt::join("ONCE", "a", RTS, || Ok(Hardware::Fake(tx))).unwrap();
+        let mut b = Ptt::join("ONCE", "a", RTS, || Err(OpenError::NoPort)).unwrap();
+        drop(rx);
+        assert!(a.set(true).is_err());
+        assert!(lock(b.interface.as_ref().unwrap()).hardware.is_none(), "closed");
+        assert!(b.set(true).is_err_and(|e| e.kind() == io::ErrorKind::NotConnected));
     }
 
     #[test]

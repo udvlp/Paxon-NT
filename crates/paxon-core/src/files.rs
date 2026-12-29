@@ -184,6 +184,10 @@ fn download(request: RequestId, path: &str, offset: u64) -> Event {
         if secret(Path::new(path)) {
             return Err(keys_refused());
         }
+        // (looked at before it is opened: a pipe opens once somebody writes to it)
+        if !fs::metadata(path)?.is_file() {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a file"));
+        }
         let mut f = File::open(path)?;
         let size = f.metadata()?.len();
         f.seek(SeekFrom::Start(offset.min(size)))?;
@@ -295,14 +299,46 @@ mod tests {
         assert!(!entries.is_empty() && entries.iter().all(|e| e.folder));
     }
 
+    /// What is no file is not opened: a pipe nobody writes to would hold the server up.
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_is_not_downloaded() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("paxon.toml");
+        let pipe = dir.path().join("pipe");
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let path = pipe.to_string_lossy().into_owned();
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let c = Command::Download { request: RequestId(1), path, offset: 0 };
+            let _ = tx.send(answer(&settings, 1, &c));
+        });
+        let answer = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("held up");
+        assert!(matches!(answer, Some(Event::Downloaded { error, .. }) if !error.is_empty()));
+    }
+
     /// The files of keys next to the settings are not given out, however named (CC-9).
     #[test]
     fn no_file_of_keys_is_downloaded() {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("paxon.toml");
-        for name in
-            ["paxon-core.lock", "test-clients.toml", "paxon-relay.key", "Paxon-Clients.TOML.bak"]
-        {
+        for name in [
+            "paxon-core.lock",
+            "test-clients.toml",
+            "paxon-relay.key",
+            "Paxon-Clients.TOML.bak",
+            // the cores a window of this computer connects to, with their keys
+            "paxon-cores.toml",
+            "paxon-remote.toml",
+            // left over when a file of them was not written to its end
+            "paxon-clients.tmp",
+            "paxon-relay.tmp",
+            "paxon-cores.tmp",
+            "paxon-remote.tmp",
+            // backups with the keys as they are
+            "paxon-restore.zip",
+            "Before restore 2026-12-29 02.00.00.zip",
+        ] {
             let file = dir.path().join(name);
             fs::write(&file, b"secret").unwrap();
             let path = file.to_string_lossy().into_owned();

@@ -16,10 +16,11 @@ use crate::port::{DeviceStatus, PortInfo};
 use crate::state::Snapshot;
 /// The events a sound can go with ([`Event::Sound`]).
 pub use paxtypes::SoundEvent;
-/// The other station's kind, protocol for files and what happens when it connects.
+/// The other station's kind, protocol for files and what happens when it connects; the
+/// character set for it.
 pub use paxtypes::{
-    BinaryProtocol, BitErrors, Calibration, HeardFrame, IncomingConnect, RadioSetting, RadioState,
-    SignalStats, StationType, TestSignal, TextKind,
+    BinaryProtocol, BitErrors, Calibration, Charset, HeardFrame, IncomingConnect, RadioSetting,
+    RadioState, SignalStats, StationType, TestSignal, TextKind,
 };
 /// A station of the station database.
 pub use stationdb::Entry as Station;
@@ -243,6 +244,11 @@ pub struct SavedLink {
     /// Compression is on (`//COMP`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub compression: bool,
+    #[serde(default, skip_serializing_if = "Charset::is_default")]
+    pub charset: Charset,
+    /// The other station writes UTF-8 (counts for [`Charset::Auto`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub utf8: bool,
 }
 
 /// The protocol a file is sent with.
@@ -328,6 +334,10 @@ pub struct Hardware {
     /// ([`config::SoundmodemSettings::input_channel`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sound_channels: bool,
+    /// USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
+    /// before too, which did not tell them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cm108: Vec<String>,
 }
 
 /// An AX.25 interface of the Linux kernel ([`Hardware::interfaces`]).
@@ -893,9 +903,6 @@ pub enum Command {
     CoreSettings {
         request: RequestId,
     },
-    /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
-    /// has it): a core in a process of its own writes them to its settings file. They take
-    /// effect through the commands that go with the change ([`Command::Settings`], the ports).
     /// The clients with a key of their own ([`Event::Clients`] answers).
     ListClients {
         request: RequestId,
@@ -920,6 +927,9 @@ pub enum Command {
         run: u64,
         after: u64,
     },
+    /// The core's settings as a window has changed them (a text as [`Event::CoreSettings`]
+    /// has it): a core in a process of its own writes them to its settings file. They take
+    /// effect through the commands that go with the change ([`Command::Settings`], the ports).
     /// `base`: the revision of the settings the change was made from (`config::revision`);
     /// if the core's have changed since, the change is refused
     /// ([`Event::CoreSettingsRefused`]). None: written without that check.
@@ -1118,20 +1128,6 @@ pub struct JournalRun {
 pub enum LineMark {
     Connected,
     Disconnected,
-}
-
-/// The character set a connection sends text in (menu Connection › Character set). Received
-/// text is always read character by character, as UTF-8 where the bytes form a UTF-8
-/// character, else as code page 1252.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Charset {
-    /// UTF-8 once the other station has written UTF-8, else code page 1252.
-    Auto,
-    /// Code page 1252 (the Latin-1 of Windows); the default.
-    #[default]
-    Latin1,
-    /// UTF-8.
-    Utf8,
 }
 
 /// What a channel shows about its connection (button caption and hint, status bar).

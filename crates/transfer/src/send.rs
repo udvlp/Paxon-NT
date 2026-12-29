@@ -1,8 +1,6 @@
-//! Files to send: the job, the
-//! queue of a connection, and the preparation that splits a file into BinSplit parts and fills
+//! Files to send: the job, and the preparation that splits a file into BinSplit parts and fills
 //! in the texts before and after it.
 
-use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -213,47 +211,6 @@ pub fn start_send_until(
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
-
-/// Files waiting to be sent on a connection. The first one is sent next.
-#[derive(Debug, Default)]
-pub struct SendFileQueue {
-    items: VecDeque<SendJob>,
-}
-
-impl SendFileQueue {
-    pub fn enqueue(&mut self, job: SendJob) {
-        self.items.push_back(job);
-    }
-
-    pub fn dequeue(&mut self) -> Option<SendJob> {
-        self.items.pop_front()
-    }
-
-    pub fn current(&self) -> Option<&SendJob> {
-        self.items.front()
-    }
-
-    pub fn remove(&mut self, index: usize) -> Option<SendJob> {
-        self.items.remove(index)
-    }
-
-    pub fn len(&self) -> usize {
-        self.items.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = &SendJob> {
-        self.items.iter()
-    }
-
-    /// The connection closed: the jobs are dropped (temporary part files with them).
-    pub fn release(&mut self) {
-        self.items.clear();
-    }
-}
 
 /// The checksum of a stream from its start, in pieces of `chunk`; `Interrupted` once `stop`
 /// is set.

@@ -132,7 +132,9 @@ impl Node {
 
     /// The settings may be others: the stations that are to be tested.
     pub(crate) fn configure_tests(&mut self, now: u64) {
-        let tested = self.config.links.iter().filter(|l| l.option == LinkOption::Tested);
+        // (without a call the node can connect nobody)
+        let on = self.config.call().is_some();
+        let tested = self.config.links.iter().filter(|l| on && l.option == LinkOption::Tested);
         let tested: Vec<Neighbour> = tested.filter_map(|l| self.neighbour_of(l)).collect();
         let mut old = std::mem::take(&mut self.tests);
         let test = |n: Neighbour| (n, old.remove(&n).unwrap_or_else(|| Test::new(now)));

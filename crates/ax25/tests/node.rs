@@ -304,6 +304,32 @@ fn frames_to_repeat_go_to_the_node() {
     assert!(e.take_events().is_empty());
 }
 
+/// UI and TEST between two stations are none of the link they have through the node.
+#[test]
+fn frames_beside_a_link_through_the_node_are_repeated() {
+    let mut e = node_port();
+    e.input(&frame(CALLER, FAR, NODE, Unnumbered::Sabm, true).encode());
+    let (h, ..) = incoming(&mut e).unwrap();
+    e.accept(h);
+    sent(&mut e);
+    e.take_events();
+    for kind in [Unnumbered::Ui, Unnumbered::Test] {
+        let mut f = frame(CALLER, FAR, NODE, kind, true);
+        f.info = b"are you there".to_vec();
+        if kind == Unnumbered::Ui {
+            f.pid = PID_TEXT;
+        }
+        e.input(&f.encode());
+        assert!(sent(&mut e).is_empty(), "{kind:?}: the far station answers");
+        let ev = e.take_events();
+        let [Event { kind: EventKind::NodeDigipeat(raw), .. }] = &ev[..] else {
+            panic!("{kind:?}: {ev:?}");
+        };
+        f.via[0].repeated = true;
+        assert_eq!(Frame::decode(raw), Some(f));
+    }
+}
+
 #[test]
 fn nothing_is_answered_for_the_stations_of_a_node_link() {
     // the node has a link under the call of the caller: a poll of a third station to the caller
@@ -356,6 +382,35 @@ fn modulo_128_through_the_node() {
         .collect();
     assert_eq!(got, data);
     assert!(a.link_snapshot(h).unwrap().modulo_128);
+}
+
+/// While the node connects further on, the caller gives up on AX.25 2.2 or starts again with it:
+/// the link has the modulo of the last connect, which the UA answers.
+#[test]
+fn a_connect_repeated_with_another_modulo_before_the_answer() {
+    for (first, last) in
+        [(Unnumbered::Sabme, Unnumbered::Sabm), (Unnumbered::Sabm, Unnumbered::Sabme)]
+    {
+        let mut e = node_port();
+        e.input(&frame(CALLER, FAR, NODE, first, true).encode());
+        let (h, ..) = incoming(&mut e).unwrap();
+        e.input(&frame(CALLER, FAR, NODE, last, false).encode());
+        assert!(sent(&mut e).is_empty() && incoming(&mut e).is_none());
+        e.accept(h);
+        let ua = &sent(&mut e)[0];
+        assert_eq!((ua.kind(), ua.pf), (FrameKind::UA, false), "as the last one asked");
+
+        let ext = last == Unnumbered::Sabme;
+        let i = frame(CALLER, FAR, NODE, Control::I { ns: 0, nr: 0 }, true);
+        let i = Frame { ext, pid: PID_TEXT, info: b"abc".to_vec(), ..i };
+        e.input(&i.encode());
+        e.process();
+        let data = EventKind::NodeData { pid: PID_TEXT, data: b"abc".to_vec() };
+        assert!(e.take_events().iter().any(|e| e.kind == data), "{last:?}");
+        let rr = Frame::decode_mod(&e.take_outbox()[0], ext).unwrap();
+        assert_eq!((rr.kind(), rr.nr(), rr.pf), (FrameKind::RR, Some(1), true), "{last:?}");
+        assert!(rr.info.is_empty(), "{last:?}");
+    }
 }
 
 /// A link through the node goes on in a new engine: with its way, and the frames that wait with

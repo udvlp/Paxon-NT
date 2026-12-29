@@ -405,6 +405,24 @@ fn yapp_receives_several_files() {
     assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"A");
 }
 
+/// The files of a transfer stay open until its end: it takes only so many, and they are kept.
+#[test]
+fn yapp_receives_only_so_many_files() {
+    let dir = TempDir::new("yappn");
+    let mut b = Side::new(ctx(dir.path(), "DL1ABC"));
+    let now = Instant::now();
+    b.deliver(b"\x05\x01".to_vec(), now);
+    for i in 0..100 {
+        let file = format!("\x01\x06f{i:02}\x001\0\x02\x01A\x03\x01").into_bytes();
+        let sent = b.deliver(file, now);
+        assert_eq!(sent, [b"\x06\x02", b"\x06\x03"], "{i}");
+    }
+    let sent = b.deliver(b"\x01\x06end\x001\0".to_vec(), now);
+    assert_eq!(sent, [b"\x15\x0eToo many files"]);
+    assert_eq!(b.ends[0].reason, EndReason::Aborted);
+    assert_eq!(b.saved.len(), 100);
+}
+
 /// What does not fit ends the reception, and the rest of the file is no text.
 #[test]
 fn yapp_receiver_refuses_what_does_not_fit() {
@@ -706,6 +724,27 @@ fn only_an_own_end_drains() {
     assert!(autobin().disconnected().end.unwrap().drain.is_none());
 }
 
+/// What the other station says instead of `#OK#` is shown as it comes: it may not know Didadit.
+#[test]
+fn didadit_sender_shows_text_before_ok() {
+    let dir = TempDir::new("didt");
+    let src = dir.path().join("f.bin");
+    std::fs::write(&src, b"abc").unwrap();
+    let (mut t, _) =
+        start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
+    let now = Instant::now();
+    let shown = |out: Output| -> Vec<u8> {
+        assert!(out.end.is_none());
+        let of = |a| if let Action::ShowReceived(t) = a { t } else { Vec::new() };
+        out.actions.into_iter().flat_map(of).collect()
+    };
+    assert_eq!(shown(t.receive(b"Hello\rInvalid command\r#O", now)), b"Hello\rInvalid command\r");
+    // the answer in two packets, with what follows it
+    let start = didadit_encode_block(didadit_proto::BLOCK_START, &md5_of(b"abc"), b"OFFSET=0\r");
+    assert_eq!(shown(t.receive(&[&b"K#\r"[..], &start].concat(), now)), b"#OK#\r");
+    assert!(t.wants_send_ready());
+}
+
 #[test]
 fn didadit_chat_and_echo() {
     let dir = TempDir::new("didch");
@@ -890,6 +929,30 @@ fn autobin_abort_by_receiver_and_refusal() {
     assert!(!out.actions.iter().any(|a| matches!(a, Action::Send(p) if p == b"#ABORT#\r")));
 }
 
+/// What comes behind the line that ends a file sent is text again (the prompt of a box).
+#[test]
+fn text_behind_an_abort_is_handed_back() {
+    let dir = TempDir::new("abr");
+    let src = dir.path().join("f.txt");
+    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    let now = Instant::now();
+    for (protocol, first, abort) in [
+        (Protocol::AutoBin, &b""[..], &b"#NO#\r"[..]),
+        (Protocol::AutoBin, b"", b"#ABORT#\r"),
+        (Protocol::AutoBin, b"#OK#\r", b"#ABORT#\r"),
+        (Protocol::Text, b"", b"//ABORT\r"),
+        (Protocol::GoText, b"hello\r", b"#abort#\r"),
+    ] {
+        let (mut t, _) = start_send(SendJob::new(&src, protocol), ctx(dir.path(), "X")).unwrap();
+        let out = t.receive(&[first, abort, b"DB0RX>\rhel"].concat(), now);
+        let end = out.end.unwrap();
+        assert_eq!((end.reason, &end.leftover[..]), (EndReason::Aborted, &b"DB0RX>\rhel"[..]));
+        // and is not shown here as well
+        let shown = |a: &Action| matches!(a, Action::ShowReceived(t) if t.starts_with(b"DB0RX"));
+        assert!(!out.actions.iter().any(shown));
+    }
+}
+
 /// `#ABORT#` and `SP\-` count only in a packet of their own: behind the header in its packet
 /// they are of the file, and so is a last packet that makes the CRC right.
 #[test]
@@ -1038,11 +1101,8 @@ fn binsplit_selected_parts() {
     let all = std::fs::read(&src).unwrap();
     let mut acc = crc32_update(&all[..4096], 0xFFFF_FFFF);
     assert!(p.check_accumulated_crc(&mut acc));
-    let mut q = SendFileQueue::default();
-    for j in jobs {
-        q.enqueue(j);
-    }
-    q.release();
+    // the part files go with their jobs
+    drop(jobs);
     assert_eq!(std::fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
 }
 
@@ -1164,6 +1224,18 @@ fn text_send_abort_by_remote() {
     assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
 }
 
+/// Lines that begin as an abort does and are none are shown as they came.
+#[test]
+fn text_send_shows_lines_with_their_end() {
+    let dir = TempDir::new("txl");
+    let src = dir.path().join("msg.txt");
+    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    let (mut t, _) = start_send(SendJob::new(&src, Protocol::Text), ctx(dir.path(), "X")).unwrap();
+    let out = t.receive(b"//w\r#1\rhello\r", Instant::now());
+    let shown = [&b"//w\r"[..], b"#1\r", b"hello\r"].map(|l| Action::ShowReceived(l.to_vec()));
+    assert_eq!(out.actions, shown);
+}
+
 #[test]
 fn seven_plus_receive() {
     let dir = TempDir::new("7p");
@@ -1265,6 +1337,68 @@ fn rate_meter() {
     let r = m.rate(t0 + Duration::from_secs(29), 4).unwrap();
     // 120 bytes per second over the window.
     assert_eq!(r, 960);
+}
+
+/// Nothing has come for a minute: the rate is 0, not that of five minutes before.
+#[test]
+fn rate_meter_of_a_stalled_transfer() {
+    let mut m = RateMeter::default();
+    let t0 = Instant::now();
+    m.transfer(4000, t0);
+    for s in 0..400 {
+        m.transfer(120, t0 + Duration::from_secs(s));
+    }
+    assert_eq!(m.rate(t0 + Duration::from_secs(409), 4), Some(480));
+    assert_eq!(m.rate(t0 + Duration::from_secs(460), 4), Some(0));
+}
+
+/// A file that cannot be created or written: why is told here as well, not only to the sender.
+#[test]
+fn receivers_tell_why_nothing_is_written() {
+    let dir = TempDir::new("full");
+    let c = ctx(dir.path(), "DL1ABC");
+    let now = Instant::now();
+    let starts = [
+        (Kind::AutoBin, b"#BIN#5#x.bin\r".to_vec(), b"hello".to_vec()),
+        (
+            Kind::Didadit,
+            b"#DIDADIT#\r".to_vec(),
+            [didadit_info("x.bin", 5, &[1; 16]), didadit_data(&[1; 16], 0, b"hello")].concat(),
+        ),
+        (Kind::Yapp, b"\x05\x01".to_vec(), b"\x01\x08x.bin\x005\0\x02\x05hello".to_vec()),
+    ];
+    fn notices(out: &Output) -> Vec<&Notice> {
+        out.actions
+            .iter()
+            .filter_map(|a| if let Action::Prompt(n) = a { Some(n) } else { None })
+            .collect()
+    }
+    for (kind, header, rest) in &starts {
+        let start = || Detected { kind: *kind, header: header.clone(), rest: rest.clone() };
+        // the drive gets full
+        let full = MemStorage::new(&c).with_file_max(3);
+        let (_, out) = start_receive_in(start(), c.clone(), Limits::default(), full, now);
+        assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
+        let error = Notice::WriteError("memory storage full".into());
+        assert_eq!(notices(&out).first(), Some(&&error), "{kind:?}");
+        assert_eq!(notices(&out).len(), 2, "{kind:?}: {:?}", notices(&out));
+        // no folder for incomplete files: a file has its name
+        std::fs::write(&c.incomplete_dir, b"").unwrap();
+        let (_, out) = start_receive(start(), c.clone(), now);
+        assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
+        let first = notices(&out)[0];
+        assert!(matches!(first, Notice::WriteError(_)), "{kind:?}: {first:?}");
+        std::fs::remove_file(&c.incomplete_dir).unwrap();
+        // the folder would hold too much (AutoBIN has no such limit)
+        if *kind != Kind::AutoBin {
+            let small = DiskStorage::new(&c).with_incomplete_max(3);
+            let (_, out) = start_receive_in(start(), c.clone(), Limits::default(), small, now);
+            assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
+            let no_space = Notice::NoSpace(c.incomplete_dir.clone());
+            assert_eq!(notices(&out).first(), Some(&&no_space), "{kind:?}");
+            std::fs::remove_dir_all(&c.incomplete_dir).unwrap();
+        }
+    }
 }
 
 /// The receivers name their file for the status bar as soon as its header is read.
@@ -1476,6 +1610,61 @@ fn a_waiting_binsplit_part_survives_an_old_sender_date() {
     let modified = std::fs::metadata(saved.expect("saved")).unwrap().modified().unwrap();
     let off = modified.duration_since(old).unwrap_or_else(|e| e.duration());
     assert!(off < Duration::from_secs(2), "{modified:?}");
+}
+
+/// The last two parts of a set at the same time on two connections: the set is combined once,
+/// by the one stored last, and a part whose transfer has not ended is not taken from it.
+#[test]
+fn the_last_parts_of_a_set_at_once_are_combined_once() {
+    let dir = TempDir::new("bs2");
+    let src = dir.path().join("archive.zip");
+    let data = test_data(3_500, 5);
+    std::fs::write(&src, &data).unwrap();
+    let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
+    pre.size_per_part = 2;
+    pre.temp_dir = dir.path().join("tmp");
+    let parts: Vec<Vec<u8>> = pre
+        .prepare()
+        .unwrap()
+        .iter()
+        .map(|j| match &j.source {
+            Source::File(p) => std::fs::read(p).unwrap(),
+            Source::Memory(_) => unreachable!(),
+        })
+        .collect();
+    assert_eq!(parts.len(), 2);
+    let check = |c: &Context, actions: Vec<Action>| {
+        let saved = actions.iter().filter(|a| matches!(a, Action::Saved(_))).count();
+        assert_eq!(saved, 1, "{actions:?}");
+        assert!(!format!("{actions:?}").contains("Error"), "{actions:?}");
+        assert!(!format!("{actions:?}").contains("Cannot"), "{actions:?}");
+        assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+        assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
+    };
+    let written = |c: &Context| {
+        let mut storage = DiskStorage::new(c);
+        [&parts[0], &parts[1]].map(|part| {
+            let mut p = storage.create().unwrap();
+            p.append(part).unwrap();
+            storage.commit(p, b"archive.b0x", None)
+        })
+    };
+    let run = |w: Work| match w.run() {
+        WorkDone::Combined(actions) => actions,
+        WorkDone::Md5(_) => unreachable!(),
+    };
+    // both complete, stored one after the other
+    let c = ctx(&dir.path().join("one"), "DL1ABC");
+    let [first, last] = written(&c);
+    let first = run(first);
+    assert!(!first.iter().any(|a| matches!(a, Action::Saved(_))), "{first:?}");
+    check(&c, run(last));
+    // both at once
+    for i in 0..20 {
+        let c = ctx(&dir.path().join(format!("{i}")), "DL1ABC");
+        let threads = written(&c).map(|w| std::thread::spawn(move || run(w)));
+        check(&c, threads.into_iter().flat_map(|t| t.join().unwrap()).collect());
+    }
 }
 
 /// TR-2 (c): the folder for incomplete files holds at most min(8 GiB, half the free space).

@@ -101,6 +101,18 @@ impl Forms {
         self.slots[i + 1..].iter().rev().find(|s| s.modal).map(|s| s.id)
     }
 
+    /// Form `id` opened or changed while another program is in front: the window without an
+    /// owner above it flashes, the one with a button in the task bar.
+    pub(super) fn ask_attention(&mut self, id: FormId) {
+        let mut top = id;
+        while let Some(owner) = self.get(top).and_then(|s| s.owner) {
+            top = owner;
+        }
+        if !self.flash.contains(&(top, Flash::Inactive)) {
+            self.flash.push((top, Flash::Inactive));
+        }
+    }
+
     /// Asks to close `id` (done by the host after the program's callback returns).
     pub(super) fn request_close(&mut self, id: FormId, result: DialogResult) {
         if self.index(id).is_some() && !self.closing.iter().any(|&(c, _)| c == id) {
@@ -488,17 +500,6 @@ impl<'f> Harness<'f> {
     /// The forms brought to the front (`Context::bring_to_front`) since the last call.
     pub fn take_fronted(&mut self) -> Vec<FormId> {
         std::mem::take(&mut self.forms.front)
-    }
-
-    /// The forms asked to flash (`Context::flash_if_minimized`, `flash_if_inactive`) since the
-    /// last call.
-    pub fn take_flashed(&mut self) -> Vec<(FormId, Flash)> {
-        std::mem::take(&mut self.forms.flash)
-    }
-
-    /// The appearance asked for (`Context::set_appearance`) since the last call.
-    pub fn take_appearance(&mut self) -> Option<Appearance> {
-        self.forms.appearance.take()
     }
 
     /// Moves the focus on form `id` to the control `name` (as a click on it would).

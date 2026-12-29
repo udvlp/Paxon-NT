@@ -13,16 +13,23 @@ use paxon_base::paths::{RECEIVED, clients_path, convers_path};
 /// The folders of the data folder that go along.
 pub const FOLDERS: &[&str] = &["Database", "Text Buffers", "Incomplete Files", "Station Keys"];
 
+/// The settings `from` to be taken over to `to`. Err: they cannot be, for the service has
+/// settings already, or they cannot be read. Nothing is changed: asked before anything of the
+/// service is set up.
+pub fn check(from: &Path, to: &Path) -> Result<config::Config, String> {
+    if to.exists() {
+        return Err(format!("{} is there already: nothing taken over", to.display()));
+    }
+    config::Config::load(from).map_err(|e| format!("{}: {e}", from.display()))
+}
+
 /// Takes the data of the settings file `from` over to the settings file `to` (in the
 /// service's data folder, made before); what was done, for the user. Settings there already
 /// are not replaced.
 pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
-    if to.exists() {
-        return Err(format!("{} is there already: nothing taken over", to.display()));
-    }
+    let mut config = check(from, to)?;
     let source = from.parent().ok_or("the settings have no folder")?;
     let target = to.parent().ok_or("the service's settings have no folder")?;
-    let mut config = config::Config::load(from).map_err(|e| format!("{}: {e}", from.display()))?;
     let mut said = format!("taken over from {}:", source.display());
     // folders outside the service's (or the account's own by default): in its folder instead,
     // as its account may not reach the user's
@@ -37,8 +44,6 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
             said += &format!("\nthe folder for {what}: {folder}");
         }
     }
-    config.save_core(to).map_err(|e| format!("{}: {e}", to.display()))?;
-    said += &format!("\n{}", to.display());
     for (file, theirs) in
         [(clients_path(from), clients_path(to)), (convers_path(from), convers_path(to))]
     {
@@ -54,6 +59,9 @@ pub fn take_data(from: &Path, to: &Path) -> Result<String, String> {
             said += &format!("\n{name}");
         }
     }
+    // last: what failed before can be tried again
+    config.save_core(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    said += &format!("\n{}", to.display());
     Ok(said)
 }
 
@@ -113,5 +121,40 @@ mod tests {
         assert!(service.join("Text Buffers/old/Journal01.pxj").is_file());
         // never over settings that are there
         assert!(take_data(&from, &to).is_err());
+    }
+
+    /// What cannot be taken over is known before anything is set up.
+    #[test]
+    fn a_take_over_is_checked_without_a_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("user.toml"), dir.path().join("service/paxon.toml"));
+        std::fs::write(&from, "version = [").unwrap();
+        assert!(check(&from, &to).is_err(), "settings that cannot be read");
+        config::Config::default().save(&from).unwrap();
+        check(&from, &to).unwrap();
+        assert!(!to.parent().unwrap().exists());
+        std::fs::create_dir(to.parent().unwrap()).unwrap();
+        std::fs::write(&to, "").unwrap();
+        assert!(check(&from, &to).unwrap_err().contains("there already"));
+    }
+
+    /// What failed halfway can be tried again: the settings, which would refuse it, come last.
+    #[test]
+    fn a_failure_leaves_no_settings_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let (user, service) = (dir.path().join("user"), dir.path().join("service"));
+        std::fs::create_dir_all(user.join("Database")).unwrap();
+        std::fs::create_dir_all(&service).unwrap();
+        std::fs::write(user.join("Database/stations.json"), "[]").unwrap();
+        let from = user.join("paxon.toml");
+        config::Config::default().save(&from).unwrap();
+        let to = service.join("paxon.toml");
+        // a file where the folder should go
+        std::fs::write(service.join("Database"), "").unwrap();
+        assert!(take_data(&from, &to).is_err());
+        assert!(!to.exists());
+        std::fs::remove_file(service.join("Database")).unwrap();
+        take_data(&from, &to).unwrap();
+        assert!(to.is_file() && service.join("Database/stations.json").is_file());
     }
 }

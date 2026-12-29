@@ -186,6 +186,7 @@ Die Ausgabe ist englisch, die Exit-Codes sind die von `--status`: 0 ohne Fehler,
 `--status` und `--node` nehmen den laufenden Core des Benutzers, sonst den des systemweiten Dienstes, und starten keinen. `--setup-paxnet` und
 `--edit` bearbeiten die Einstellungen des systemweiten Dienstes (macOS: des Benutzers), alle anderen ohne `--system` die des Benutzers.
 `--listen` gilt für diesen Lauf anstelle von `listen` in der Einstellungsdatei, zusammen mit `--install-service` dauerhaft.
+`--install-service --system` startet einen bereits laufenden Dienst neu.
 
 Die Linux-Pakete enthalten eine Handbuchseite: `man paxon-core`.
 

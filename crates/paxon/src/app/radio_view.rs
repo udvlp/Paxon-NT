@@ -278,8 +278,8 @@ fn memories_popup(cx: &mut Context) {
 
 /// A memory as it is entered.
 struct MemoryDialog {
-    /// Its place among the memories; None: a new one.
-    place: Option<usize>,
+    /// The one that is changed, and its place among the memories; None: a new one.
+    old: Option<(usize, RadioMemory)>,
     /// The shifts of its list.
     shifts: Vec<i32>,
 }
@@ -311,7 +311,7 @@ impl Dialog for MemoryDialog {
         match event {
             Event::Click(n) if n == memory::OK => {
                 let Some(m) = self.read(cx.root()) else { return Flow::Continue };
-                app.put_memory(cx, self.place, m);
+                app.put_memory(cx, self.old.take(), m);
                 return Flow::Close(DialogResult::Ok);
             }
             Event::Change(_) => {
@@ -796,16 +796,21 @@ impl App {
         let powers = [tp::UNCHANGED.text(), power_name(1), power_name(2), power_name(3)];
         set_items(&mut form, memory::POWER, &powers, Some(m.radio.power.min(3) as usize));
         set_text(&mut form, memory::STATION, &m.station);
-        let dialog = MemoryDialog { place, shifts };
+        let dialog = MemoryDialog { old: place.map(|i| (i, m)), shifts };
         let ok = dialog.read(&form).is_some();
         set_enabled(&mut form, memory::OK, ok);
         self.dialogs.show_modal(cx, form, dialog);
     }
 
-    /// The memory entered, in its place or behind the others.
-    fn put_memory(&mut self, cx: &mut Context, place: Option<usize>, m: RadioMemory) {
+    /// The memory entered in the place of `old`, or behind the others.
+    fn put_memory(&mut self, cx: &mut Context, old: Option<(usize, RadioMemory)>, m: RadioMemory) {
         let all = &mut self.config.radio_memories;
-        let place = match place.filter(|&i| i < all.len()) {
+        // (another window may have moved or deleted it meanwhile)
+        let place = old.and_then(|(i, old)| match all.get(i) {
+            Some(now) if *now == old => Some(i),
+            _ => all.iter().position(|now| *now == old),
+        });
+        let place = match place {
             Some(i) => {
                 all[i] = m;
                 i

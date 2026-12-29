@@ -3,8 +3,8 @@ use super::*;
 use crate::{DeviceMessage, StreamFault, kiss, sixpack};
 
 /// A serial port whose flush would never return (`FlushFileBuffers` of some USB serial
-/// drivers): on Windows a write still completes, and the port's flush is not called.
-#[cfg(windows)]
+/// drivers, `tcdrain` while the TNC holds CTS): a write still completes, and the port's flush
+/// is not called.
 #[test]
 fn serial_writes_do_not_wait_for_the_driver() {
     struct NeverFlushed(Vec<u8>);
@@ -14,13 +14,56 @@ fn serial_writes_do_not_wait_for_the_driver() {
             Ok(buf.len())
         }
         fn flush(&mut self) -> io::Result<()> {
-            panic!("FlushFileBuffers would hang here");
+            panic!("it would hang here");
         }
     }
     let mut w =
         SerialWriter { port: ManuallyDrop::new(NeverFlushed(Vec::new())), name: "COM3".into() };
     write_all(&mut w, b"\x00\x01\x05JHOST0").unwrap();
     assert_eq!(w.port.0, b"\x00\x01\x05JHOST0");
+}
+
+/// The errors of a device that is no longer there (EIO, ENXIO) come from serialport without
+/// the system's number: the port has gone all the same and is opened again.
+#[cfg(unix)]
+#[test]
+fn a_port_that_has_gone_is_told_without_the_number_of_the_error() {
+    struct Gone;
+    impl Write for Gone {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            let kind = serialport::ErrorKind::Unknown;
+            Err(serialport::Error::new(kind, "Input/output error").into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut w = SerialWriter { port: ManuallyDrop::new(Gone), name: "ttyUSB0".into() };
+    let e = write_all(&mut w, b"abc").unwrap_err();
+    assert!(reopens(&e), "{e:?}");
+    assert_eq!(e.fault(), StreamFault::Write("Input/output error".into()));
+}
+
+/// The bytes queued at the close: as long as the port sends them it waits, also at a low baud
+/// rate; a TNC that holds the handshake gets a second more than they take, six at most.
+#[test]
+fn a_closing_port_waits_for_what_it_still_sends() {
+    let begun = Instant::now();
+    // 240 bytes take two seconds
+    let sent = |ms: u128| u32::try_from(ms * 120 / 1000).unwrap();
+    let left =
+        wait_until_sent(|| Some(240u32.saturating_sub(sent(begun.elapsed().as_millis()))), 1200);
+    assert_eq!(left, Some(0));
+    assert!(begun.elapsed() >= Duration::from_millis(1900));
+
+    for (bytes, baudrate, ms) in [(96, 9600, 1100), (4000, 1200, 6000)] {
+        let begun = Instant::now();
+        assert_eq!(wait_until_sent(|| Some(bytes), baudrate), Some(bytes));
+        let waited = begun.elapsed();
+        assert!(waited >= Duration::from_millis(ms), "{waited:?}");
+        assert!(waited < Duration::from_millis(ms + 3000), "{waited:?}");
+    }
+    assert_eq!(wait_until_sent(|| None, 9600), None);
 }
 
 /// Windows' driver for USB serial devices reports nothing taken when the timeout ends a write,
@@ -121,6 +164,39 @@ fn write_timing_out_for_good_fails_after_the_limit() {
     }
 }
 
+/// The limit counts from the last bytes the port has taken: a window of frames that takes
+/// longer at a low baud rate goes out.
+#[test]
+fn a_slow_port_gets_a_long_write_done() {
+    let limit = Duration::from_millis(200);
+    let mut w = Slow { taken: Vec::new(), turn: false };
+    let begun = Instant::now();
+    write_until(&mut w, &[7; 20], || None, limit).unwrap();
+    assert!(begun.elapsed() > limit);
+    assert_eq!(w.taken, [7; 20]);
+}
+
+/// Takes a byte, then nothing for 20 ms.
+struct Slow {
+    taken: Vec<u8>,
+    turn: bool,
+}
+
+impl Write for Slow {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.turn = !self.turn;
+        if !self.turn {
+            thread::sleep(Duration::from_millis(20));
+            return Ok(0);
+        }
+        self.taken.push(buf[0]);
+        Ok(1)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 /// After the close's grace a write the TNC has not begun to take is given up at once; one
 /// it has begun gets the full limit, so that no frame is cut off.
 #[test]
@@ -197,7 +273,6 @@ fn params_texts() {
     assert_eq!(first.radio_id(TncKind::Sixpack), "6PACK:COM3");
     assert_eq!(p.ready_text(), "COM3, 9600");
     assert_eq!(p.ready_text_for(TncKind::Sixpack), "COM3, 9600");
-    assert_eq!(TncParams::default().parameter_text(), "-");
     // a name stands in place of the port, what is stored stays, and nothing opens again
     let named = TncParams { name: " 70 cm ".into(), ..p.clone() };
     assert_eq!(named.radio_name(TncKind::Kiss), "KISS 70 cm");

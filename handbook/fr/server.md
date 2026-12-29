@@ -162,7 +162,7 @@ Toutes les options figurent dans la [référence](page:reference#core).
 
 | Système | Installation |
 |---|---|
-| Linux sans paquet | `paxon-core` tiré du `tar.gz` ; AppImage : `./Paxon-<version>-x86_64.AppImage --core --install-service --user` |
+| Linux sans paquet | `paxon-core` tiré du `tar.gz` ; AppImage, uniquement comme service de l’utilisateur : `./Paxon-<version>-x86_64.AppImage --core --install-service --user` |
 | Linux sans systemd | `paxon-core --service --config <file>` lancé par le système d’init ; un [exemple pour OpenRC](https://github.com/udvlp/Paxon-NT/blob/main/packaging/linux/paxon-core.openrc) accompagne le code source |
 | macOS | `/Applications/Paxon.app/Contents/MacOS/paxon-core --install-service` |
 | Windows | option « Installer Paxon Core comme service » du programme d’installation (sans surveillance : `/S /SERVICE`) ; elle crée aussi la règle de pare-feu pour les réseaux privés et les réseaux avec domaine |

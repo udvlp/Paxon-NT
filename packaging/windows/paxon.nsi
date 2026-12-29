@@ -95,6 +95,9 @@ CRCCheck on
 SetCompressor /SOLID lzma
 ; Writes to Program Files and HKLM
 RequestExecutionLevel admin
+; A file that cannot be replaced ends the installation. With the default, `on`, a silent setup
+; would leave it out and tell of success, with programs of two versions side by side.
+AllowSkipFiles off
 ManifestDPIAware true
 
 VIProductVersion "${FullVersion}"
@@ -348,6 +351,54 @@ Function WaitForUpdate
 	${Loop}
 FunctionEnd
 
+; $0 = 1 while a program or the library in $INSTDIR cannot be replaced
+Function Held
+	StrCpy $0 0
+	!macro HeldFile NAME
+		${If} ${FileExists} "$INSTDIR\${NAME}"
+			ClearErrors
+			FileOpen $1 "$INSTDIR\${NAME}" a
+			${If} ${Errors}
+				StrCpy $0 1
+				Return
+			${EndIf}
+			FileClose $1
+		${EndIf}
+	!macroend
+	!insertmacro HeldFile "paxon-core.exe"
+	!insertmacro HeldFile "paxon_nt.dll"
+	!insertmacro HeldFile "paxon.exe"
+	!insertmacro HeldFile "paxon-flexnet.exe"
+FunctionEnd
+
+; Silent, with the service stopped and before the first file is replaced: a core may run beside
+; the service, with settings of its own (Running does not look at the cores there). Those of this
+; desktop are ended as CloseRunning does and run again afterwards; others, and a scanner, are
+; waited for up to a minute. Then the setup gives up, with all files as they were.
+Function WaitForFiles
+	StrCpy $2 0
+	${Do}
+		Call Held
+		${If} $0 == 0
+			Return
+		${EndIf}
+		IntOp $2 $2 + 1
+		${If} $2 == 4
+			InitPluginsDir
+			SetOutPath "$PLUGINSDIR"
+			File "${SourceDir}\paxon-core.exe"
+			File "${SourceDir}\paxon_nt.dll"
+			nsExec::Exec '"$PLUGINSDIR\paxon-core.exe" --close-running "$INSTDIR" --again "$PLUGINSDIR"'
+			Pop $0
+			SetOutPath "$INSTDIR"
+		${EndIf}
+		${If} $2 > 120
+			Abort
+		${EndIf}
+		Sleep 500
+	${Loop}
+FunctionEnd
+
 ; The inbound firewall rule of the service (see the top): removed and added again, so that an
 ; update leaves one rule with the program's path of now.
 !define FirewallRuleName "Paxon NT Core"
@@ -439,6 +490,9 @@ Section "Paxon"
 			StrCpy $ServiceRan 1
 		${EndIf}
 	${EndIf}
+	${If} ${Silent}
+		Call WaitForFiles
+	${EndIf}
 	File "${SourceDir}\paxon-core.exe"
 	File "${SourceDir}\paxon_nt.dll"
 	File "${SourceDir}\paxon.exe"
@@ -505,7 +559,8 @@ Section "Paxon"
 
 	${If} $Service == 1
 		${If} $ServiceWas == 1
-			; the update helper of the core, also where an older version set up the service
+			; the update helper of the core, also where an older version set up the service, and
+			; the service with the program of $INSTDIR, if that is another folder now
 			nsExec::ExecToLog '"$INSTDIR\paxon-core.exe" --install-update-helper'
 			Pop $0
 			${If} $ServiceRan == 1
@@ -614,8 +669,20 @@ FunctionEnd
 Function .onInstFailed
 	; not the folder in use, so that it can be removed
 	SetOutPath "$TEMP"
+	${If} $ServiceRan == 1
+		nsExec::Exec '"$SYSDIR\net.exe" start PaxonCore'
+		Pop $0
+	${EndIf}
 	!insertmacro StartAgain "core.txt"
 	!insertmacro StartAgain "window.txt"
+	; the program's update: says so and starts the window again, which has closed for it
+	${GetParameters} $0
+	ClearErrors
+	${GetOptions} $0 "/RELAUNCH" $1
+	${IfNot} ${Errors}
+		MessageBox MB_OK|MB_ICONEXCLAMATION|MB_TOPMOST|MB_SETFOREGROUND "$(NOTUPDATED)"
+		Call RunPaxon
+	${EndIf}
 FunctionEnd
 
 

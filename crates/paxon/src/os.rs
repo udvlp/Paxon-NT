@@ -15,7 +15,16 @@ fn spawn(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
         // CREATE_NO_WINDOW
         c.creation_flags(0x0800_0000);
     }
-    c.spawn().map(|_| ())
+    let child = c.spawn()?;
+    // a program that has ended stays in the process list until somebody asks for its result
+    #[cfg(unix)]
+    let _ = std::thread::Builder::new().name("program opened".into()).spawn(move || {
+        let mut child = child;
+        child.wait()
+    });
+    #[cfg(windows)]
+    drop(child);
+    Ok(())
 }
 
 /// Opens `target` (a URL or a path) with the program the system has for it.
@@ -246,6 +255,27 @@ mod tests {
     fn only_web_addresses_are_opened_as_urls() {
         assert!(open_url("file:///etc/passwd").is_err());
         assert!(open_url("calc.exe").is_err());
+    }
+
+    /// A program that has been started and has ended is gone from the process list.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_program_that_has_ended_is_no_zombie() {
+        use std::time::{Duration, Instant};
+        spawn("true", &[]).expect("true");
+        // pid (name) state parent ...
+        let me = std::process::id().to_string();
+        let running = || {
+            std::fs::read_dir("/proc").expect("/proc").flatten().any(|d| {
+                let stat = std::fs::read_to_string(d.path().join("stat")).unwrap_or_default();
+                stat.contains("(true)") && stat.split(' ').nth(3) == Some(&me)
+            })
+        };
+        let end = Instant::now() + Duration::from_secs(10);
+        while running() {
+            assert!(Instant::now() < end, "still in the process list");
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]

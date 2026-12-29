@@ -237,6 +237,65 @@ fn a_buffer_of_an_earlier_version_is_taken_over() {
     assert_eq!(texts(&Journal::open(3, 10, &f, false)), texts(&j));
 }
 
+/// An open last line longer than [`MAX_LINE`] (many wrapped rows; the journals of 4.0.4035 had
+/// no limit either) is ended by what is written next.
+#[test]
+fn an_overlong_line_taken_over_is_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = folder(dir.path());
+    std::fs::create_dir_all(&f.dir).unwrap();
+    let row = "x".repeat(80);
+    let mut rows = vec![("", 15, false, 0, 0)];
+    rows.extend((0..60).map(|i| (row.as_str(), 10, i > 0, 0, 0)));
+    std::fs::write(pxm_file(&f.dir, 1), pxm(80, &rows)).unwrap();
+    let mut j = Journal::open(1, 100, &f, false);
+    j.write(Received, "weiter", 2000);
+    assert_eq!(texts(&j), [row.repeat(60), "weiter".into()]);
+    assert_eq!(j.lines[0].end, Some(2000));
+}
+
+/// A damaged header of an old buffer: a width no memory holds.
+#[test]
+fn an_old_buffer_with_a_damaged_header_is_none() {
+    let mut old = pxm(4, &[("ab", 7, false, 0, 0)]);
+    for cols in [u32::MAX, 0x4000_0000, 0x3333_3333] {
+        old[8..12].copy_from_slice(&cols.to_le_bytes());
+        assert!(legacy::read_pxm(&old, 0).is_none(), "{cols}");
+    }
+}
+
+/// The file has its room on the disk, one made with holes by an earlier version too: a write
+/// through the mapping into a hole of a full disk would end the core (SIGBUS).
+#[cfg(unix)]
+#[test]
+fn the_file_has_no_holes() {
+    use std::os::unix::fs::MetadataExt;
+    let dir = tempfile::tempdir().unwrap();
+    let f = folder(dir.path());
+    let path = journal_file(&f.dir, 1);
+    let full = || {
+        let m = std::fs::metadata(&path).unwrap();
+        assert!(m.blocks() * 512 >= m.len(), "{} blocks for {} bytes", m.blocks(), m.len());
+    };
+    let mut j = Journal::open(1, 1000, &f, true);
+    full();
+    j.write(Received, "eins\n", 1);
+    j.save();
+    j.resize(2000);
+    full();
+    j.save();
+    drop(j);
+    // as an earlier version left it: only what was written has its room
+    let data = std::fs::read(&path).unwrap();
+    let sparse = std::fs::File::create(&path).unwrap();
+    std::os::unix::fs::FileExt::write_all_at(&sparse, &data[..1000], 0).unwrap();
+    sparse.set_len(data.len() as u64).unwrap();
+    drop(sparse);
+    let j = Journal::open(1, 2000, &f, false);
+    full();
+    assert_eq!(texts(&j), ["eins"]);
+}
+
 /// A buffer file of the earlier Paxon: 3 columns, 4 lines, the ring starting at line 2.
 fn pxn() -> Vec<u8> {
     let (c, rows) = (3usize, 4usize);

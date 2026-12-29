@@ -20,6 +20,10 @@ Restart=on-failure
 RestartSec=5
 # Many idle connections: room above the default limit of open files.
 LimitNOFILE=65536
+# Room for the 10000 connections of the default settings, all with full buffers (just below
+# 300 KB each); normally the relay needs far less. Raise it together with `connections` or
+# `max_frame` in relay.toml.
+MemoryMax=3G
 
 # Hardening: it only needs the network.
 NoNewPrivileges=yes

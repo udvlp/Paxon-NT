@@ -74,7 +74,7 @@ pub(super) struct NodeLink {
     /// The I frames the node takes at a time.
     pub(super) room: usize,
     /// The room for I frames of the node it has been told last.
-    told: Option<usize>,
+    told: Option<(usize, usize)>,
 }
 
 /// A link of the node over TCP.
@@ -83,7 +83,7 @@ struct NodeTcp {
     link: TcpLink,
     up: bool,
     /// As [`NodeLink::told`].
-    told: Option<usize>,
+    told: Option<(usize, usize)>,
 }
 
 impl NodeHost {
@@ -166,24 +166,17 @@ impl Core {
             None => {
                 let generation = self.new_generation(no);
                 let started = self.time().ms;
+                let info = PortInfo {
+                    name: NAME.into(),
+                    id: NODE_RADIO_ID.into(),
+                    ready_text: String::new(),
+                    ..Default::default()
+                };
+                let layer = Layer::Node(NodeLayer::default());
                 self.ports.push(PortEntry {
-                    no,
-                    generation,
-                    status: (DeviceStatus::Init, started),
                     running: true,
-                    lost: false,
-                    signal: None,
-                    watch: Default::default(),
-                    radio: None,
-                    info: Some(PortInfo {
-                        name: NAME.into(),
-                        id: NODE_RADIO_ID.into(),
-                        ready_text: String::new(),
-                        ..Default::default()
-                    }),
-                    opening: None,
-                    waiting: None,
-                    layer: Layer::Node(NodeLayer::default()),
+                    info: Some(info),
+                    ..PortEntry::new(no, generation, started, layer)
                 });
                 self.node = Some(NodeHost {
                     node: Node::new(Config::default(), seed()),
@@ -502,15 +495,15 @@ impl Core {
         for l in &mut h.links {
             let p = ports.iter_mut().find(|p| p.no == l.port && p.running);
             let free = p.and_then(|p| p.node_side()).and_then(|p| p.free(l.link));
-            let Some(frames) = free.filter(|_| !l.waiting) else { continue };
-            if l.told.replace(frames) != Some(frames) {
-                rooms.push(Input::Room { link: l.id, frames });
+            let Some((frames, most)) = free.filter(|_| !l.waiting) else { continue };
+            if l.told.replace((frames, most)) != Some((frames, most)) {
+                rooms.push(Input::Room { link: l.id, frames, most });
             }
         }
         for l in h.tcp.iter_mut().filter(|l| l.up) {
-            let frames = l.link.free();
-            if l.told.replace(frames) != Some(frames) {
-                rooms.push(Input::Room { link: l.id, frames });
+            let (frames, most) = l.link.free();
+            if l.told.replace((frames, most)) != Some((frames, most)) {
+                rooms.push(Input::Room { link: l.id, frames, most });
             }
         }
         for r in rooms {
@@ -1425,31 +1418,39 @@ mod tests {
 
     #[test]
     fn the_room_of_a_link() {
-        let line = Line::new();
+        the_room_over(ax25::Params::default(), TX_LIMIT);
+        // with modulo 128 a whole window and one more
+        let version = Some(ax25::Version::Connect);
+        the_room_over(ax25::Params { version, ..ax25::Params::default() }, 33);
+    }
+
+    /// `most`: the room of a link over ports with these parameters.
+    fn the_room_over(params: ax25::Params, most: usize) {
+        let line = Line::over(params, Arc::new(crate::NoExtensions));
         line.play();
         let link = line.new_link();
         let (my, peer) = (call("DG1FAZ"), call("DB0TST"));
         line.act(Action::Connect { link, port: Port(2), my, peer, via: Vec::new() });
         assert_eq!(line.told()[0], Input::Up { link });
         line.to_dest.set_down(true);
-        for _ in 0..TX_LIMIT {
+        for _ in 0..most {
             line.act(Action::Send { link, pid: 0xCF, data: vec![1] });
         }
         line.net.settle();
-        let rooms = |line: &Line| -> Vec<usize> {
+        let rooms = |line: &Line| -> Vec<(usize, usize)> {
             let all = line
                 .node
                 .with_core(|c| std::mem::take(c.node.as_mut().unwrap().played.as_mut().unwrap()));
             let room = |i| match i {
-                Input::Room { frames, .. } => Some(frames),
+                Input::Room { frames, most, .. } => Some((frames, most)),
                 _ => None,
             };
             all.into_iter().filter_map(room).collect()
         };
-        assert_eq!(rooms(&line), [0]);
+        assert_eq!(rooms(&line), [(0, most)]);
         line.to_dest.set_down(false);
         line.net.advance(SEC * 60);
-        assert_eq!(rooms(&line).last(), Some(&TX_LIMIT));
+        assert_eq!(rooms(&line).last(), Some(&(most, most)));
     }
 
     #[test]
@@ -2235,6 +2236,33 @@ mod tests {
         assert!(say("ok\n").contains("*** kept"));
         let all = std::mem::take(&mut *changes.0.lock().unwrap());
         assert_eq!(all, [("DG1FAZ".to_string(), vec![(PortId(2), other(40))])]);
+    }
+
+    /// The program's operator keeps a TX delay before the port has started anew with it: the new
+    /// one is written, not the one it still runs with.
+    #[test]
+    fn a_tx_delay_kept_before_the_port_starts_anew() {
+        let (line, changes) = with_sysop();
+        let kiss = |tx_delay| {
+            config::DeviceKind::Kiss(config::TncSettings { tx_delay, ..Default::default() })
+        };
+        let built = || {
+            let (a, _, _) = LoopbackPort::pair("far", "x");
+            line.node.devices().add_port(PortId(2), Box::new(a), ax25::Params::default(), vec![])
+        };
+        let Command::AddPort { port, saved, .. } = built() else { unreachable!() };
+        line.node.send(Command::AddPort { port, device: kiss(25), saved });
+        line.net.settle();
+        connect(&line.node, NODE, "DL1OWN", "DB0NOD");
+        line.net.advance(SEC * 3);
+        log_in(&line, "DB0NOD");
+        let _ = built();
+        assert!(typed(&line, &line.caller, "p t 30 2\n").contains("starts anew"));
+        assert!(typed(&line, &line.node, "ok\n").contains("*** kept"));
+        let all = std::mem::take(&mut *changes.0.lock().unwrap());
+        assert_eq!(all, [("DL1OWN".to_string(), vec![(port, kiss(30))])]);
+        line.net.advance(SEC * 60 * 11);
+        assert_eq!(line.node.with_core(|c| c.kinds.get(&port).cloned()), Some(kiss(30)));
     }
 
     /// MODE has the channel access and the state of a port; RESET starts one anew that hangs.

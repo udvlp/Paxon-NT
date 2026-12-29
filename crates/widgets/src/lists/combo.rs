@@ -224,13 +224,6 @@ pub fn dropdown_repeat(
     Response::repaint(s.is_some_and(|s| list.scroll(&mut st.drop_top, s)))
 }
 
-/// The mouse wheel, in notches (> 0 up): over the open list it scrolls the list
-/// (`WHEEL_LINES` per notch), on the closed combo box it moves the selection one item per
-/// notch.
-pub fn combo_wheel(cb: &mut ComboBox, st: &mut ComboState, face: &Face, notches: i32) -> Response {
-    combo_wheel_lines(cb, st, face, notches.saturating_mul(WHEEL_LINES))
-}
-
 /// The mouse wheel in lines (> 0 up, `WHEEL_LINES` a notch): the open list scrolls by them; on
 /// the closed combo box the lines add up to notches (a touchpad gives one or two lines at a
 /// time), each moving the selection one item.

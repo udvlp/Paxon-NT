@@ -39,10 +39,8 @@ mod overlapped;
 mod protocol;
 mod serial;
 
-#[cfg(all(test, windows))]
-use serial::SerialWriter;
 #[cfg(test)]
-use serial::{mac_ports, tidy_ports};
+use serial::{SerialWriter, mac_ports, tidy_ports, wait_until_sent};
 
 pub use protocol::{Output, Pending, Protocol, SampleRates};
 pub use serial::{
@@ -53,7 +51,7 @@ pub const DEFAULT_BAUDRATE: u32 = 9600;
 /// Offered in the settings dialog.
 pub const BAUDRATES: [u32; 8] = [1200, 4800, 9600, 19200, 38400, 57600, 115200, 230400];
 
-/// A write that does not finish in this time fails (hardware handshake stuck).
+/// A write of which nothing is taken for this time fails (hardware handshake stuck).
 pub(crate) const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 /// A read returns after this without bytes, so that the reader thread sees when to end.
 pub const READ_TIMEOUT: Duration = Duration::from_millis(100);
@@ -235,11 +233,6 @@ impl TncParams {
         }
     }
 
-    /// The device list's parameter column.
-    pub fn parameter_text(&self) -> String {
-        if self.port.is_empty() { "-".to_string() } else { self.ready_text() }
-    }
-
     /// The device has to be opened again for `new` (otherwise only its name and the layer 2
     /// parameters change).
     pub fn needs_restart(&self, new: &TncParams) -> bool {
@@ -315,6 +308,15 @@ pub fn tcp_address(host: &str, port: u16) -> String {
 /// that is gone without a word is noticed by the keepalive (`KEEPALIVE`): KISS itself asks
 /// for nothing, so a station that only listens would wait for ever.
 pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError> {
+    open_tcp_unless(address, read_timeout, &|| false)
+}
+
+/// As [`open_tcp`]; no further address is tried once the device is closed (`stopped`).
+fn open_tcp_unless(
+    address: &str,
+    read_timeout: Duration,
+    stopped: &dyn Fn() -> bool,
+) -> Result<Link, OpenError> {
     use std::net::{TcpStream, ToSocketAddrs};
 
     if address.is_empty() {
@@ -339,6 +341,9 @@ pub fn open_tcp(address: &str, read_timeout: Duration) -> Result<Link, OpenError
             }
             Err(e) => last = e,
         }
+        if stopped() {
+            break;
+        }
     }
     Err(fail(last))
 }
@@ -358,7 +363,8 @@ const CLOSE_POLL: Duration = Duration::from_millis(100);
 /// The pause after a write that took nothing, for a port that reports it without waiting.
 pub(crate) const WRITE_PAUSE: Duration = Duration::from_millis(1);
 
-/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`]. Under
+/// Writes all bytes; retries while the port only times out, up to [`WRITE_TIMEOUT`] since it
+/// last took some (a window of frames can take longer than that at 1200 baud). Under
 /// Windows a serial port that times out reports success with no bytes taken (`Ok(0)`), not an
 /// error: that is a timeout as well.
 pub(crate) fn write_all(w: &mut dyn Write, data: &[u8]) -> Result<(), StreamError> {
@@ -376,13 +382,14 @@ fn write_until(
     stopped_at: impl Fn() -> Option<Instant>,
     limit: Duration,
 ) -> Result<(), StreamError> {
-    let start = Instant::now();
+    let mut taken = Instant::now();
     let mut rest = data;
     while !rest.is_empty() {
         match w.write(rest) {
             Ok(0) => std::thread::sleep(WRITE_PAUSE),
             Ok(n) => {
                 rest = &rest[n..];
+                taken = Instant::now();
                 continue;
             }
             Err(e)
@@ -394,7 +401,7 @@ fn write_until(
         }
         let untouched = rest.len() == data.len();
         let grace_over = stopped_at().is_some_and(|t| t.elapsed() >= CLOSE_GRACE);
-        if start.elapsed() >= limit || (untouched && grace_over) {
+        if taken.elapsed() >= limit || (untouched && grace_over) {
             return Err(StreamError::WriteTimeout);
         }
     }
@@ -628,11 +635,12 @@ const LAUNCH_WAIT: Duration = Duration::from_secs(3);
 
 /// Opens the connection to Direwolf; when nobody listens and the settings say so
 /// ([`TncParams::launch`], an address of this computer), starts Direwolf first
-/// ([`Launcher`]) and gives it [`LAUNCH_WAIT`] to listen.
+/// ([`Launcher`]) and gives it [`LAUNCH_WAIT`] to listen. A device closed meanwhile starts
+/// nothing any more.
 fn direwolf_open(
     params: &TncParams,
     events: EventSink,
-) -> impl FnMut() -> Result<Link, OpenError> + Send + 'static {
+) -> impl FnMut(&StopFlags) -> Result<Link, OpenError> + Send + 'static {
     let address = params.port.clone();
     let launcher = params.launch.clone().filter(|_| launch::is_local(&address)).map(Launcher::new);
     direwolf_open_with(address, launcher, events)
@@ -643,16 +651,19 @@ fn direwolf_open_with<S>(
     address: String,
     mut launcher: Option<Launcher<S>>,
     events: EventSink,
-) -> impl FnMut() -> Result<Link, OpenError> + Send + 'static
+) -> impl FnMut(&StopFlags) -> Result<Link, OpenError> + Send + 'static
 where
     S: FnMut(&Launch) -> std::io::Result<std::process::Child> + Send + 'static,
 {
-    move || {
-        let failed = match open_tcp(&address, READ_TIMEOUT) {
+    move |flags| {
+        let connect = || open_tcp_unless(&address, READ_TIMEOUT, &|| flags.stopped());
+        let failed = match connect() {
             Ok(link) => return Ok(link),
             Err(e) => e,
         };
-        let Some(launcher) = &mut launcher else { return Err(failed) };
+        let Some(launcher) = launcher.as_mut().filter(|_| !flags.stopped()) else {
+            return Err(failed);
+        };
         if let Some(status) = launcher.ended() {
             events.send(DeviceEvent::Debug(format!("Direwolf beendet: {status}")));
         }
@@ -662,9 +673,9 @@ where
                 events.send(DeviceEvent::Debug(format!("Direwolf gestartet: {line}")));
                 let until = Instant::now() + LAUNCH_WAIT;
                 let mut last = failed;
-                while Instant::now() < until {
+                while Instant::now() < until && !flags.stopped() {
                     std::thread::sleep(Duration::from_millis(250));
-                    match open_tcp(&address, READ_TIMEOUT) {
+                    match connect() {
                         Ok(link) => return Ok(link),
                         Err(e) => last = e,
                     }
@@ -719,12 +730,14 @@ impl TncDevice {
         }
         if kind == TncKind::Direwolf {
             let open = direwolf_open(&params, events.clone());
-            return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
+            return Self::open_unless_stopped(kind, params, events, REOPEN_INTERVAL, open);
         }
         if kind == TncKind::Agwpe {
             let address = params.port.clone();
-            let open = move || open_tcp(&address, READ_TIMEOUT);
-            return Self::open_with(kind, params, events, REOPEN_INTERVAL, open);
+            let open = move |flags: &StopFlags| {
+                open_tcp_unless(&address, READ_TIMEOUT, &|| flags.stopped())
+            };
+            return Self::open_unless_stopped(kind, params, events, REOPEN_INTERVAL, open);
         }
         let open = {
             let (port, baudrate, rts_cts) = (params.port.clone(), params.baudrate, params.rts_cts);
@@ -754,7 +767,18 @@ impl TncDevice {
         params: TncParams,
         events: EventSink,
         reopen: Duration,
-        open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
+        mut open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
+    ) -> Self {
+        Self::open_unless_stopped(kind, params, events, reopen, move |_| open())
+    }
+
+    /// As [`open_with`](Self::open_with); `open` can see that the device is closed meanwhile.
+    fn open_unless_stopped(
+        kind: TncKind,
+        params: TncParams,
+        events: EventSink,
+        reopen: Duration,
+        open: impl FnMut(&StopFlags) -> Result<Link, OpenError> + Send + 'static,
     ) -> Self {
         let ready_text = params.ready_text_for(kind);
         let init_text = match kind {
@@ -793,7 +817,7 @@ impl TncDevice {
         // without reopening each is taken once
         let protocols = move || protocol.take().expect("one run");
         let mut link = Some(link);
-        let open = move || link.take().ok_or(OpenError::NoPort);
+        let open = move |_: &StopFlags| link.take().ok_or(OpenError::NoPort);
         Self::spawn(names, protocols, events, open, ready_text, None)
     }
 
@@ -801,7 +825,7 @@ impl TncDevice {
         names: Names,
         mut protocols: impl FnMut() -> Box<dyn Protocol> + Send + 'static,
         events: EventSink,
-        mut open: impl FnMut() -> Result<Link, OpenError> + Send + 'static,
+        mut open: impl FnMut(&StopFlags) -> Result<Link, OpenError> + Send + 'static,
         init_text: String,
         reopen: Option<Duration>,
     ) -> Self {
@@ -818,7 +842,7 @@ impl TncDevice {
                 }
             };
             init();
-            let first = open();
+            let first = open(&flags);
             // the port has gone (or a TNC program does not run yet): it is opened again until
             // it is back or the device is closed
             let mut open_again = |mut cause: Detail, pause: Duration| loop {
@@ -827,7 +851,7 @@ impl TncDevice {
                     return None;
                 }
                 init();
-                match open() {
+                match open(&flags) {
                     Ok(link) => return Some(link),
                     // (the status names it: nothing for the log each time)
                     Err(e) => cause = Detail::from(&e),

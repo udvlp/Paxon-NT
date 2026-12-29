@@ -5,8 +5,8 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::model::{
-    Entry, IncomingConnect, PasswordKind, PasswordMethod, SoundEvent, SoundSetting, StationType,
-    TextKind, TextSetting, call_key, normalize_call, strip_ssid,
+    Entry, PasswordKind, PasswordMethod, SoundEvent, SoundSetting, StationType, TextKind,
+    TextSetting, call_key, normalize_call, strip_ssid,
 };
 
 /// Errors of `add`.
@@ -16,17 +16,6 @@ pub enum AddError {
     Invalid,
     /// The station exists; it is not overwritten.
     Exists,
-}
-
-/// Answer of the remote command `//name`.
-#[derive(Debug, PartialEq, Eq)]
-pub enum NameReply {
-    /// Name known or just stored.
-    Hello(String),
-    /// No name given and none known.
-    Unknown,
-    /// Name could not be stored.
-    Error,
 }
 
 /// Two entries that are one station once their callsigns are normalized (`DB0ABC-$F` of the
@@ -43,9 +32,6 @@ impl std::fmt::Display for MergedStation {
         write!(f, "{} merged into {}", self.merged, self.kept)
     }
 }
-
-/// Maximum length of a name set by remote command.
-pub const MAX_REMOTE_NAME: usize = 30;
 
 /// All stations, by callsign.
 #[derive(Debug, Default)]
@@ -120,8 +106,7 @@ impl Repository {
     }
 
     /// The number of changes made so far. Every change raises it, as does every call that
-    /// hands out a station for changes ([`get_mut`](Self::get_mut),
-    /// [`get_or_add`](Self::get_or_add)).
+    /// hands out a station for changes ([`get_mut`](Self::get_mut)).
     pub fn revision(&self) -> u64 {
         self.revision
     }
@@ -228,13 +213,6 @@ impl Repository {
         Ok(self.stations.entry(call.clone()).or_insert_with(|| Entry::new(&call)))
     }
 
-    /// The station, created if missing; None if `call` is no valid callsign.
-    pub fn get_or_add(&mut self, call: &str) -> Option<&mut Entry> {
-        let call = call_key(call)?;
-        self.touch(&call);
-        Some(self.stations.entry(call.clone()).or_insert_with(|| Entry::new(&call)))
-    }
-
     /// Removes a station; `true` if it existed.
     pub fn delete(&mut self, call: &str) -> bool {
         let call = normalize_call(call);
@@ -298,11 +276,6 @@ impl Repository {
 
     // ---- Queries of the rest of Paxon ----
 
-    /// Callsign and name for the hint over a callsign in the console.
-    pub fn hint(&self, call: &str) -> Option<(&str, &str)> {
-        self.lookup(call, true).map(|e| (e.call.as_str(), e.name.as_str()))
-    }
-
     /// Name of the station of a connection, empty if unknown (channel button hint).
     pub fn name(&self, call: &str) -> &str {
         self.lookup(call, true).map_or("", |e| e.name.as_str())
@@ -316,11 +289,6 @@ impl Repository {
         let call = normalize_call(call);
         let call = call.strip_suffix("-0").unwrap_or(&call);
         self.lookup(call, false).and_then(|e| e.station_type.known())
-    }
-
-    /// Handling of an incoming connect from `call`; `global` is the setting of the program.
-    pub fn incoming_connect(&self, call: &str, global: IncomingConnect) -> IncomingConnect {
-        self.lookup(call, true).and_then(|e| e.incoming_connect).unwrap_or(global)
     }
 
     /// Password for the login at `station_call` with own call `my_call` (its SSID is dropped);
@@ -349,58 +317,6 @@ impl Repository {
             .or_else(|| self.get(strip_ssid(call)))
             .map(|e| e.sound(event).cloned().unwrap_or_default())
     }
-
-    /// Permission of a remote command for `call`. Permissions apply to
-    /// the exact call; for SSID 0 `CALL-0` and `CALL` both stand for it, `CALL-0` first. The
-    /// grants of an entry without SSID apply only to SSID 0, its denials to all SSIDs without an
-    /// entry of their own. Otherwise `global` applies.
-    pub fn remote_command_allowed(&self, call: &str, command: &str, global: bool) -> bool {
-        let call = normalize_call(call);
-        let base = strip_ssid(&call).to_string();
-        let get = |c: &str| self.get(c).and_then(|e| e.remote_command(command));
-        let state = if call == base || call == format!("{base}-0") {
-            get(&format!("{base}-0")).or_else(|| get(&base))
-        } else {
-            get(&call).or_else(|| get(&base).filter(|allowed| !allowed))
-        };
-        state.unwrap_or(global)
-    }
-
-    /// Remote command `//name` from `station_call` with parameter `params`: without a name the
-    /// known name, else the name is stored. Only the station's own entry is changed; an SSID
-    /// other than 0 never gets an entry of its own and may only fill in a missing name of the
-    /// entry without SSID.
-    pub fn remote_name(&mut self, station_call: &str, params: &str) -> NameReply {
-        let name = sanitize_remote_name(params);
-        let call = normalize_call(station_call);
-        let base = strip_ssid(&call).to_string();
-        let is_base = call == base || call == format!("{base}-0");
-        if name.is_empty() {
-            return match self.lookup(&call, true) {
-                Some(e) if !e.name.is_empty() => NameReply::Hello(e.name.clone()),
-                _ => NameReply::Unknown,
-            };
-        }
-        let target = match self.resolve(&call, is_base) {
-            Some(c) => Some(c),
-            None => match self.stations.get(&base) {
-                Some(e) if !is_base && !e.name.is_empty() && e.name != name => None,
-                Some(_) => Some(base),
-                None => self.add(&base).ok().map(|e| e.call.clone()),
-            },
-        };
-        match target.and_then(|c| self.update(&c, |e| e.name.clone_from(&name))) {
-            Some(()) => NameReply::Hello(name),
-            None => NameReply::Error,
-        }
-    }
-}
-
-/// The name from a `//name` parameter: no control characters, no `^` (the name goes into
-/// texts whose `^` sequences are interpreted), trimmed, at most [`MAX_REMOTE_NAME`] characters.
-pub fn sanitize_remote_name(params: &str) -> String {
-    let kept: String = params.chars().filter(|&c| c >= ' ' && c != '^').collect();
-    kept.trim().chars().take(MAX_REMOTE_NAME).collect::<String>().trim().to_string()
 }
 
 /// Order of the station list: callsign without SSID, then no SSID, then SSIDs by number, then
@@ -420,27 +336,6 @@ fn sort_key(call: &str) -> (String, u8, u32, String) {
     }
 }
 
-/// Index of the first callsign from `start` that begins with `prefix` (case-insensitive),
-/// wrapping around if `wrap` (type-ahead search of the list).
-pub fn find_prefix<S: AsRef<str>>(
-    calls: &[S],
-    prefix: &str,
-    start: usize,
-    wrap: bool,
-) -> Option<usize> {
-    let n = calls.len();
-    if n == 0 {
-        return None;
-    }
-    let prefix = prefix.to_uppercase();
-    let matches = |i: usize| calls[i].as_ref().to_uppercase().starts_with(&prefix);
-    if wrap {
-        (0..n).map(|k| (start + k) % n).find(|&i| matches(i))
-    } else {
-        (start..n).find(|&i| matches(i))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -456,7 +351,6 @@ mod tests {
         assert_eq!(r.update("DL1NONE", |e| e.name.clear()), None);
         assert!(!r.delete("DL1NONE") && !r.rename("DL1NONE", "DL2NONE"));
         assert_eq!(r.add("DB0ABC").err(), Some(AddError::Exists));
-        assert_eq!(r.remote_name("DB0ABC", ""), NameReply::Unknown);
         assert_eq!(r.revision(), 0);
         // every change
         r.update("DB0ABC", |e| e.name = "Box".into());

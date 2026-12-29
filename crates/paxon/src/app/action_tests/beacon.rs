@@ -417,3 +417,24 @@ fn a_core_with_one_beacon() {
     r.core(CoreEvent::Beacon { state: None });
     assert!(!mark(&mut r).visible);
 }
+
+/// Another window deletes the first beacon: the one selected stays it, Delete deletes that one.
+#[test]
+fn the_beacon_selected_stays_selected() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let b = |text: &str| BeaconSettings { text: text.into(), ..Default::default() };
+    let all = [info(1, &b("a")), info(2, &b("b")), info(3, &b("c"))];
+    r.core(CoreEvent::Beacons { beacons: all.to_vec() });
+    r.menu(main_win::BEACON_ITEM);
+    let l = r.form(list::FORM);
+    select(&mut r, l, 1);
+    sent(&r);
+    r.core(CoreEvent::Beacons { beacons: all[1..].to_vec() });
+    r.click(l, list::DELETE);
+    assert_eq!(sent(&r), [Command::DeleteBeacon { id: 2 }]);
+    // the one selected is gone: the next one has its place
+    r.core(CoreEvent::Beacons { beacons: all[2..].to_vec() });
+    let lv = r.root(l).find_list(list::LIST).unwrap();
+    assert_eq!(widgets::lists::selected_row(lv), Some(0));
+}
