@@ -192,6 +192,14 @@ fn pump(mut ws: Ws, todo: &Receiver<Out>, came: SyncSender<Vec<u8>>, ends: &Ends
     };
     drop(socket);
     if closing {
+        // (what the writer gave before it was told to end; the rest of it waits in the WebSocket)
+        while let Ok(Out::Message(bytes)) = todo.try_recv() {
+            match ws.write(Message::Binary(bytes.into())) {
+                Ok(()) => {}
+                Err(tungstenite::Error::Io(e)) if waiting(&e) => {}
+                Err(_) => break,
+            }
+        }
         goodbye(&mut ws);
     }
     let _ = ws.get_ref().tcp().shutdown(Shutdown::Both);
@@ -759,6 +767,17 @@ mod tests {
             rest();
             l.near.closer.shutdown(Shutdown::Both);
             assert!(gone(l.near.reader.read_message(100)));
+            assert!(matches!(l.far.read(), Ok(Message::Close(_))));
+        });
+        // (what the writer gave it before still goes, also while the far end takes nothing)
+        every_pump(|mut l| {
+            for n in 0..WAITING {
+                l.near.writer.write_message(&message(n, 1 << 20)).unwrap();
+            }
+            l.near.closer.shutdown(Shutdown::Both);
+            for n in 0..WAITING {
+                assert_eq!(next(&mut l.far), message(n, 1 << 20));
+            }
             assert!(matches!(l.far.read(), Ok(Message::Close(_))));
         });
         // the reading only

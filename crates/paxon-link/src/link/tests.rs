@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use paxcore::{Command, CoreLink, Event, Waker};
+use paxcore::{ChannelNo, Command, CoreLink, Event, Waker};
 use proto::stream;
 use proto::wire::{ReadMessage, WriteMessage};
 use proto::ws::{WsReader, WsWriter};
@@ -363,5 +363,93 @@ fn a_resting_link_looks_when_told() {
         }
         drop(link);
         ended(&waker);
+    }
+}
+
+type End = stream::Connected<WsReader<TcpStream>, WsWriter<TcpStream>>;
+
+/// A core of one client that goes on as the test says: its connections, accepted one by one.
+struct FakeCore {
+    listener: TcpListener,
+    key: Key,
+}
+
+impl FakeCore {
+    fn new() -> FakeCore {
+        FakeCore {
+            listener: TcpListener::bind("127.0.0.1:0").unwrap(),
+            key: Key::from_bytes([5; 32]),
+        }
+    }
+
+    fn accept(&self) -> End {
+        let (r, w) = accept_ws(&self.listener);
+        let keys = |_: &str| Some(self.key.clone());
+        let Ok(stream::Incoming::Client(a)) = stream::accept(r, w, keys, &Hello::default(), None)
+        else {
+            panic!()
+        };
+        a.connected
+    }
+
+    /// A link to it, and its end of the connection: one that has told run 1 and an event.
+    fn linked(&self) -> (RemoteLink, End) {
+        let address = self.listener.local_addr().unwrap().to_string();
+        let (link, mut core) = thread::scope(|s| {
+            let core = s.spawn(|| self.accept());
+            let link = RemoteLink::connect(&address, ("laptop", &self.key), Arc::new(|| {}));
+            (link.unwrap(), core.join().unwrap())
+        });
+        core.sender.send(&session()).unwrap();
+        core.sender.send(&message(1)).unwrap();
+        had(&link, 1);
+        (link, core)
+    }
+}
+
+fn session() -> ToClient<Event> {
+    ToClient::Event { seq: 0, event: Event::Session { run: 1 } }
+}
+
+fn message(seq: u64) -> ToClient<Event> {
+    ToClient::Event { seq, event: Event::Message { text: seq.to_string() } }
+}
+
+/// Waits for `message(seq)`.
+fn had(link: &RemoteLink, seq: u64) {
+    let begun = Instant::now();
+    let text = seq.to_string();
+    let is = |e: &Event| matches!(e, Event::Message { text: t } if *t == text);
+    while !link.take_events().iter().any(is) {
+        assert!(begun.elapsed() < Duration::from_secs(10), "no message {seq}");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// A command without an answer, given to a line that was dead already: nothing has come from
+/// the core since. Once connected again, the client asks for the state anew instead of going on
+/// as if the core had it. One after which the core was heard leaves the resume as it is.
+#[test]
+fn a_command_into_a_dead_line_brings_the_state_anew() {
+    for heard in [false, true] {
+        let fake = FakeCore::new();
+        let (link, mut core) = fake.linked();
+        assert!(link.send(Command::Disconnect { channel: ChannelNo::new(1).unwrap() }));
+        // (written: the system or the relay has it)
+        thread::sleep(Duration::from_millis(200));
+        if heard {
+            core.sender.send(&message(2)).unwrap();
+            had(&link, 2);
+        }
+        drop(core);
+        let mut core = fake.accept();
+        core.sender.send(&session()).unwrap();
+        core.sender.send(&message(3)).unwrap();
+        had(&link, 3);
+        assert_eq!(link.link_state().unwrap().generation, u32::from(!heard));
+        if heard {
+            let m = core.receiver.receive::<ToCore<Command>>().unwrap();
+            assert_eq!(m, ToCore::Command { command: Command::Resume { run: 1, after: 2 } });
+        }
     }
 }

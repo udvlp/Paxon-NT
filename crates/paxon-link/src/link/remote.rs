@@ -133,6 +133,9 @@ struct Resume {
     /// when it broke. The client asks for the state anew, so that it shows the core's
     /// (CC-16).
     lost: bool,
+    /// A command without an answer has been sent since the core was heard last: the line may
+    /// have been dead by then, and what was written into it is lost if it breaks now.
+    unheard: bool,
 }
 
 impl Shared {
@@ -579,6 +582,9 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
     loop {
         loop {
             let m = receiver.receive_bytes().and_then(|b| messages::read_event(&b));
+            if m.is_ok() {
+                shared.resume().unheard = false;
+            }
             match m {
                 Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
                     let mut r = shared.resume();
@@ -648,11 +654,12 @@ fn read(shared: &Shared, mut receiver: Receiver<In>) {
                 }
                 Err(_) => {
                     // (gone before the window hears of it: what it sends then is not sent)
-                    // what was not written when it broke may be lost
-                    if let Some(c) = shared.conn().take()
-                        && c.unwritten.load(Ordering::SeqCst) > 0
+                    // what was not written when it broke may be lost, or went into a dead line
+                    let conn = shared.conn().take();
+                    let unwritten = conn.is_some_and(|c| c.unwritten.load(Ordering::SeqCst) > 0);
                     {
-                        shared.resume().lost = true;
+                        let mut r = shared.resume();
+                        r.lost |= unwritten | std::mem::take(&mut r.unheard);
                     }
                     let mut i = shared.inbox();
                     i.state.connected = false;
@@ -739,13 +746,15 @@ impl CoreLink for RemoteLink {
         {
             let mut r = self.shared.resume();
             if matches!(command, Command::Subscribe { .. }) {
+                // (told again with the resume)
                 r.subscribe = Some(command.clone());
-            }
-            // (a station change is answered only if it is refused by a core before 4.0.4036)
-            if !matches!(command, Command::ChangeStation { .. })
+            } else if !matches!(command, Command::ChangeStation { .. })
                 && let Some(request) = command.request_mut()
             {
                 r.pending.insert(*request);
+            } else {
+                // (a station change is answered only if it is refused by a core before 4.0.4036)
+                r.unheard = true;
             }
         }
         let sent = self.shared.conn().as_ref().is_some_and(|c| c.send(command));
