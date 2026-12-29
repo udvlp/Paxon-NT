@@ -333,7 +333,7 @@ pub fn exit_code() -> u8 {
     if let Some(file) = args.apply_update.clone() {
         // the Windows helper is a service of its own
         let applied = service::run_as(cfg!(windows), move || {
-            service::ready();
+            service::ready(|| true);
             paxon_system::upgrade::apply_request(&file)
         });
         return match applied {
@@ -810,7 +810,8 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
         }
         true
     });
-    service::ready();
+    let pulse = server.pulse();
+    service::ready(move || pulse.silent() < service::HANGS);
     let ended = server.run(core);
     service::stopping();
     // the links go into the core's files, with the settings as they are now in the file

@@ -31,6 +31,7 @@
 //! The service reports itself started only once it listens ([`ready`]).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use paxon_base::paths::*;
 
@@ -59,6 +60,9 @@ pub const STOP_SECS: u32 = 40;
 pub const RESTART_SECS: (u32, u32) = (5, 30);
 /// systemd's watchdog: the service reports at half of it.
 pub const WATCHDOG_SECS: u32 = 30;
+/// A core that has not gone round for so long hangs: its service no longer reports to the
+/// watchdog, which starts it anew. Long, as a small computer may take its time over a slow card.
+pub const HANGS: Duration = Duration::from_secs(120);
 /// In every file `--install-service` writes; `--uninstall-service` removes only such files.
 pub const MARK: &str = "written by paxon-core --install-service";
 
@@ -457,18 +461,20 @@ pub fn escape_xml(s: &str) -> String {
 }
 
 /// The core listens: the service has started (Windows: running; systemd: `READY=1` and the
-/// watchdog). Nothing outside a service.
-pub fn ready() {
+/// watchdog, for as long as `alive` says so). Nothing outside a service.
+pub fn ready(alive: impl Fn() -> bool + Send + 'static) {
     #[cfg(windows)]
     windows::ready();
     #[cfg(target_os = "linux")]
-    notify::ready();
+    notify::ready(alive);
+    #[cfg(not(target_os = "linux"))]
+    let _ = alive;
 }
 
 /// The core ends (systemd: `STOPPING=1`).
 pub fn stopping() {
     #[cfg(target_os = "linux")]
-    notify::send("STOPPING=1");
+    notify::stopping();
 }
 
 /// Runs the core `run`: with `service` on Windows as the service the service control

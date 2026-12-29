@@ -22,7 +22,7 @@ use proto::{Hello, ToClient};
 use super::listen::{self, listen};
 use super::port_log::PortLog;
 use super::settings::{SettingsFile, write_last};
-use super::{Alone, Client, Ended, KEPT, Msg, RelayInfoFn, Server, Times};
+use super::{Alone, Client, Ended, KEPT, Msg, Pulse, RelayInfoFn, Server, Times};
 use crate::network::{Network, Spawn};
 use crate::push::Push;
 
@@ -248,6 +248,7 @@ pub(super) struct Hub {
     keys_file: Option<PathBuf>,
     relay: Option<RelayInfoFn>,
     attended: Arc<AtomicBool>,
+    pulse: Pulse,
     push: Option<Push>,
     pub(super) network: Network,
     /// Serves a listener in a thread of its own.
@@ -303,6 +304,7 @@ impl Hub {
             report,
             clients: keys_file,
             attended,
+            pulse,
             relay,
             push,
             mut network,
@@ -339,6 +341,7 @@ impl Hub {
             keys_file,
             relay,
             attended,
+            pulse,
             push,
             network,
             spawn,
@@ -367,6 +370,7 @@ impl Hub {
     /// Passes commands and events on until the core ends.
     pub(super) fn run(mut self) -> Ended {
         let end = loop {
+            self.pulse.beat(self.core.last_round());
             self.check_keys();
             let windows = self.clients.windows();
             self.attended.store(windows > 0, Ordering::Relaxed);
