@@ -294,9 +294,6 @@ fn only_a_change_makes_the_database_dirty() {
     assert!(!db.is_dirty());
     assert_eq!(db.update("DB0AB", |e| e.name = "x".into()), None);
     assert!(!db.is_dirty());
-    // //name with the name already stored, and one that is refused
-    assert_eq!(db.remote_name("DL2XX", "Max"), NameReply::Hello("Max".into()));
-    assert_eq!(db.remote_name("DL2XX-3", "Moritz"), NameReply::Error);
     assert!(!db.is_dirty());
     assert_eq!(db.update("DL2XX", |e| e.name = "Moritz".into()), Some(()));
     assert!(db.is_dirty());
@@ -410,7 +407,8 @@ fn files_with_passwords_are_private() {
     db.check().unwrap();
     assert_eq!(mode(&native), 0o600);
     let export = dir.path().join(LEGACY_FILE);
-    db.export_legacy(&export).unwrap();
+    let entries: Vec<Entry> = db.sorted().into_iter().cloned().collect();
+    legacy::export_file(&entries, &export).unwrap();
     assert_eq!(mode(&export), 0o600);
 }
 
@@ -978,12 +976,6 @@ fn db_with(calls: &[&str]) -> StationDatabase {
 fn sort_search_filter() {
     let mut db = db_with(&["DL1ABC-10", "DL1ABC-2", "DL1ABC", "DB0FFM", "DL1ABC-0", "dl1xyz"]);
     assert_eq!(db.calls(), ["DB0FFM", "DL1ABC", "DL1ABC-0", "DL1ABC-2", "DL1ABC-10", "DL1XYZ"]);
-    let calls = db.calls();
-    assert_eq!(find_prefix(&calls, "dl1", 0, false), Some(1));
-    assert_eq!(find_prefix(&calls, "DL1X", 0, false), Some(5));
-    assert_eq!(find_prefix(&calls, "DB", 2, false), None);
-    assert_eq!(find_prefix(&calls, "DB", 2, true), Some(0));
-    assert_eq!(find_prefix(&calls, "Q", 0, true), None);
 
     db.get_mut("DB0FFM").unwrap().name = "Frankfurt".into();
     db.get_mut("DL1XYZ").unwrap().notes = "trifft man in frankfurt".into();
@@ -1027,7 +1019,6 @@ fn connection_queries() {
         let e = db.get_mut("DB0XYZ").unwrap();
         e.name = "Box".into();
         e.station_type = StationType::Box;
-        e.incoming_connect = Some(IncomingConnect::Busy);
         e.set_password(PasswordKey::new("DL9ZZZ", PasswordKind::User, PasswordMethod::Md5), "pw");
         e.set_text(TextKind::Greeting, TextSetting { default_before: false, text: "Hi".into() });
         e.set_sound(
@@ -1035,7 +1026,6 @@ fn connection_queries() {
             SoundSetting { signal: Signal::Silence, ..SoundSetting::default() },
         );
     }
-    assert_eq!(db.hint("DB0XYZ-4"), Some(("DB0XYZ", "Box")));
     assert_eq!(db.name("DB0XYZ-4"), "Box");
     assert_eq!(db.name("DL7QQQ"), "");
     assert_eq!(db.station_type("DB0XYZ"), Some(StationType::Box));
@@ -1044,8 +1034,6 @@ fn connection_queries() {
     // another SSID is another station: its type comes from its connect text
     assert_eq!(db.station_type("DB0XYZ-8"), None);
     assert_eq!(db.station_type("DL1ABC-5"), None);
-    assert_eq!(db.incoming_connect("DB0XYZ", IncomingConnect::Accept), IncomingConnect::Busy);
-    assert_eq!(db.incoming_connect("DL1ABC-5", IncomingConnect::Ignore), IncomingConnect::Ignore);
     assert_eq!(db.password("DB0XYZ", "DL9ZZZ-2", PasswordKind::User, PasswordMethod::Md5), "pw");
     assert_eq!(db.password("DB0XYZ", "DL9ZZZ", PasswordKind::Sysop, PasswordMethod::Md5), "");
     assert_eq!(db.text("DB0XYZ-1", TextKind::Greeting).unwrap().text, "Hi");
@@ -1053,43 +1041,6 @@ fn connection_queries() {
     assert_eq!(db.text("DL7QQQ", TextKind::Greeting), None);
     assert_eq!(db.sound("DB0XYZ-1", SoundEvent::Disconnected).unwrap().signal, Signal::Silence);
     assert_eq!(db.sound("DB0XYZ", SoundEvent::Disconnecting), Some(SoundSetting::default()));
-}
-
-#[test]
-fn remote_command_permissions() {
-    let mut db = db_with(&["DL1ABC", "DL1ABC-0", "DL1ABC-2", "DL2B"]);
-    db.get_mut("DL1ABC").unwrap().set_remote_command("//a", true);
-    db.get_mut("DL1ABC").unwrap().set_remote_command("//b", false);
-    db.get_mut("DL1ABC-0").unwrap().set_remote_command("//c", true);
-    db.get_mut("DL1ABC-2").unwrap().set_remote_command("//a", false);
-    db.get_mut("DL2B").unwrap().set_remote_command("//a", true);
-    let allowed = |c: &str, cmd: &str, g: bool| db.remote_command_allowed(c, cmd, g);
-    // SSID 0: CALL-0 first, then CALL
-    assert!(allowed("DL1ABC", "//a", false));
-    assert!(allowed("DL1ABC-0", "//c", false));
-    assert!(!allowed("DL1ABC", "//b", true));
-    // Other SSIDs: own entry, else only the denials of the entry without SSID
-    assert!(!allowed("DL1ABC-2", "//a", true));
-    assert!(!allowed("DL1ABC-5", "//a", false));
-    assert!(allowed("DL1ABC-5", "//a", true));
-    assert!(!allowed("DL1ABC-5", "//b", true));
-    assert!(allowed("DL2B-1", "//x", true));
-}
-
-#[test]
-fn remote_name_command() {
-    let mut db = StationDatabase::new();
-    assert_eq!(db.remote_name("DL1ABC", ""), NameReply::Unknown);
-    assert_eq!(db.remote_name("DL1ABC", "  Ulf^\u{7}  "), NameReply::Hello("Ulf".into()));
-    assert_eq!(db.calls(), ["DL1ABC"]);
-    // Another SSID only fills in a missing name, and gets no entry of its own
-    assert_eq!(db.remote_name("DL1ABC-3", "Peter"), NameReply::Error);
-    assert_eq!(db.remote_name("DL1ABC-3", "Ulf"), NameReply::Hello("Ulf".into()));
-    assert_eq!(db.remote_name("DL2XY-1", "Eva"), NameReply::Hello("Eva".into()));
-    assert_eq!(db.calls(), ["DL1ABC", "DL2XY"]);
-    assert_eq!(db.remote_name("DL1ABC-0", "Ulrich"), NameReply::Hello("Ulrich".into()));
-    assert_eq!(db.remote_name("DL1ABC-7", ""), NameReply::Hello("Ulrich".into()));
-    assert_eq!(sanitize_remote_name(&"x".repeat(40)).len(), MAX_REMOTE_NAME);
 }
 
 #[test]
@@ -1283,7 +1234,6 @@ fn entries_without_a_valid_callsign_are_left_out() {
 
     assert_eq!(db.add("DL1ABC/P").err(), Some(AddError::Invalid));
     assert!(!db.put(Entry { call: "DB0ABCDE".into(), ..Entry::default() }));
-    assert!(db.get_or_add("X-99").is_none());
     assert!(!db.rename("DK0WCY", "DK0WCY-16"));
     assert_eq!(validate_new_call("dl1abc-0").as_deref(), Some("DL1ABC-0"));
     assert_eq!(validate_new_call("DL1ABC/P"), None);

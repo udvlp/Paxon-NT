@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::file::{restrict, tmp_name, write_atomic};
-use crate::legacy::{self, ExportReport, ImportReport};
+use crate::legacy::{self, ImportReport};
 use crate::model::Entry;
 use crate::repo::{MergedStation, Repository};
 
@@ -500,12 +500,6 @@ impl StationDatabase {
     /// Whether [`check`](Self::check) has a file to check.
     pub fn has_file(&self) -> bool {
         self.path.as_deref().is_some_and(Path::exists)
-    }
-
-    /// Writes all stations in the legacy format ([`LEGACY_FILE`]).
-    pub fn export_legacy(&self, path: &Path) -> io::Result<ExportReport> {
-        let entries: Vec<Entry> = self.stations.sorted().into_iter().cloned().collect();
-        legacy::export_file(&entries, path)
     }
 
     pub fn path(&self) -> Option<&Path> {

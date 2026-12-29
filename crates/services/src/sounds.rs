@@ -131,24 +131,6 @@ pub fn install_default_wavs(folder: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The global settings of the default scheme with the files in `folder`, for a user without any
-/// sound settings.
-pub fn default_settings(folder: &Path) -> Vec<(SoundEvent, SoundSetting)> {
-    DEFAULT_SOUNDS
-        .iter()
-        .map(|&(e, f)| {
-            (
-                e,
-                SoundSetting {
-                    signal: Signal::Wave,
-                    wav_file: folder.join(f),
-                    ..Default::default()
-                },
-            )
-        })
-        .collect()
-}
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // PC speaker
 
@@ -748,11 +730,7 @@ mod tests {
             assert_eq!(&wav[..4], b"RIFF");
             assert_eq!(&wav[8..12], b"WAVE");
         }
-        let d = default_settings(Path::new("snd"));
-        assert_eq!(d.len(), 10);
-        assert_eq!(d[0].0.id(), 1);
-        assert_eq!(d[0].1.wav_file, Path::new("snd").join("Paxon Connected (outgoing).wav"));
-        let ids: Vec<u8> = d.iter().map(|(e, _)| e.id()).collect();
+        let ids: Vec<u8> = DEFAULT_SOUNDS.iter().map(|(e, _)| e.id()).collect();
         assert_eq!(ids, [1, 2, 4, 5, 6, 7, 8, 11, 14, 17]);
     }
 
