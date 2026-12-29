@@ -409,7 +409,7 @@ impl Hub {
             self.let_go.insert(id);
         }
         if let Some(p) = &mut self.push {
-            p.keep(|name| keys.key(name).is_some());
+            p.keep(|name| keys.key(name));
         }
     }
 
@@ -664,7 +664,7 @@ impl Hub {
         match command {
             Command::SetPush { push: target } => {
                 if let (Some(p), Some(c)) = (&mut self.push, self.clients.all.get(&id)) {
-                    p.set(&c.key, target);
+                    p.set(&c.key, &c.used, target);
                 }
             }
             Command::Resume { run, after } => self.clients.resume(id, after, run == self.run),

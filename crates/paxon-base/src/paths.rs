@@ -87,14 +87,16 @@ pub fn text_buffers(data: &Path) -> PathBuf {
 pub const RECEIVED: &str = "received";
 
 /// Whether `path` is a file of keys (the lock file with the local key, the clients' keys, the
-/// relay's key, the cores a window here connects to, and copies of them, also those
-/// [`crate::private::write_private`] left unfinished) or a backup that holds them as they are
-/// (one waiting to be put back, one of what was there before): never given to a client (CC-9).
+/// relay's key, the cores a window here connects to, the phones notified with their tokens, and
+/// copies of them, also those [`crate::private::write_private`] left unfinished) or a backup that
+/// holds them as they are (one waiting to be put back, one of what was there before): never given
+/// to a client (CC-9).
 pub fn secret(path: &Path) -> bool {
     let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let name = real.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
-    let files = ["core.lock", "clients.toml", "relay.key", "cores.toml", "remote.toml"];
-    let unfinished = ["-clients.tmp", "-relay.tmp", "-cores.tmp", "-remote.tmp"];
+    let files =
+        ["core.lock", "clients.toml", "relay.key", "cores.toml", "remote.toml", "-push.toml"];
+    let unfinished = ["-clients.tmp", "-relay.tmp", "-cores.tmp", "-remote.tmp", "-push.tmp"];
     let backups = ["-restore.zip", "before restore "];
     files.iter().chain(&unfinished).chain(&backups).any(|s| name.contains(s))
 }

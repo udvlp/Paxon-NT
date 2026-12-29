@@ -335,6 +335,9 @@ mod tests {
             "paxon-relay.tmp",
             "paxon-cores.tmp",
             "paxon-remote.tmp",
+            // the phones notified, with their tokens
+            "paxon-push.toml",
+            "paxon-push.tmp",
             // backups with the keys as they are
             "paxon-restore.zip",
             "Before restore 2026-12-29 02.00.00.zip",
