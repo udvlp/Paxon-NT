@@ -104,16 +104,26 @@ fn run_elevated(program: &Path, args: &[&str]) -> Result<String, String> {
 /// macOS: a shell command through AppleScript `with administrator privileges`.
 #[cfg(target_os = "macos")]
 fn run_elevated(program: &Path, args: &[&str]) -> Result<String, String> {
-    let line = std::iter::once(program.to_string_lossy().into_owned())
-        .chain(args.iter().map(|a| a.to_string()))
-        .map(|a| shell_quote(&a))
+    let user = output(Command::new("/usr/bin/id").arg("-un")).unwrap_or_default();
+    let script = apple_script(&user, program, args);
+    output(Command::new("osascript").args(["-e", &script]))
+}
+
+/// The AppleScript that runs `program` with `args` as root for `user`, who is named as `sudo`
+/// does: AppleScript itself does not tell root who asked (`service::installing_user`).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn apple_script(user: &str, program: &Path, args: &[&str]) -> String {
+    let program = program.to_string_lossy();
+    let line = std::iter::once(&*program)
+        .chain(args.iter().copied())
+        .map(shell_quote)
         .collect::<Vec<_>>()
         .join(" ");
-    let script = format!(
+    let line = format!("SUDO_USER={} {line}", shell_quote(user));
+    format!(
         "do shell script \"{}\" with administrator privileges",
         line.replace('\\', "\\\\").replace('"', "\\\"")
-    );
-    output(Command::new("osascript").args(["-e", &script]))
+    )
 }
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -135,6 +145,15 @@ mod tests {
     fn texts_for_the_shell() {
         assert_eq!(shell_quote("/Applications/Paxon.app"), "'/Applications/Paxon.app'");
         assert_eq!(shell_quote("it's"), r"'it'\''s'");
+    }
+
+    /// Run as root, the program is told who asked, as with sudo.
+    #[test]
+    fn apple_script_names_the_user() {
+        assert_eq!(
+            apple_script("ulf", Path::new("/A b/paxon-core"), &["--config", r#"it's "x""#]),
+            r#"do shell script "SUDO_USER='ulf' '/A b/paxon-core' '--config' 'it'\\''s \"x\"'" with administrator privileges"#
+        );
     }
 
     #[test]
