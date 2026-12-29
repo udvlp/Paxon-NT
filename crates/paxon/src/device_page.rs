@@ -2764,7 +2764,9 @@ fn ax25_text(k: &DeviceKind) -> Option<&str> {
         DeviceKind::Direwolf(d) => Some(&d.parameters),
         DeviceKind::Agwpe(a) => Some(&a.parameters),
         DeviceKind::Soundmodem(s) => Some(&s.parameters),
-        _ => None,
+        DeviceKind::Paxon(p) => Some(&p.parameters),
+        // layer 2 in the device; the node is none
+        DeviceKind::HostmodeSerial(_) | DeviceKind::Flexnet(_) | DeviceKind::Node(_) => None,
     }
 }
 
@@ -2967,6 +2969,46 @@ mod device_class_tests {
         let forms: std::collections::BTreeSet<&str> =
             DeviceClass::ALL.iter().map(|c| c.form()).collect();
         assert_eq!(forms.len(), 13);
+    }
+
+    /// A running device whose AX.25 page alone has changed takes the new parameters, whatever
+    /// its kind: nothing else tells the core.
+    #[test]
+    fn a_running_device_of_every_kind_takes_new_parameters() {
+        let fonts = crate::resources::fonts();
+        let load = |unit: &str| Some(crate::forms::by_name(unit)?(i18n::Language::German, &fonts));
+        let mut kinds = Vec::new();
+        for class in DeviceClass::ALL {
+            let device = Device::new(class.new_device());
+            let mut ctx = DeviceContext::numbered(1);
+            let ready = PortView { status: Some(DeviceStatus::Ready), ..PortView::default() };
+            ctx.views.insert(PortId(0), ready);
+            let mut form = load(crate::forms::devices::id::FORM).expect("page");
+            let mut page = DevicePage::new(&[device], ctx);
+            page.fill(&mut form);
+            widgets::lists::select_row(form.find_list_mut(LIST).expect("list"), Some(0));
+            let Some((_, mut dialog)) = page.properties_clicked(&form, &load) else { continue };
+            if dialog.find(ax25_page::MAX_FRAME).is_none() {
+                continue;
+            }
+            // (what the dialog alone changes of a new device is applied before)
+            page.properties_closed(&mut form, 0, &dialog, true);
+            page.apply(&mut form);
+            page.port_status(
+                &mut form,
+                PortId(0),
+                PortView { status: Some(DeviceStatus::Ready), ..PortView::default() },
+            );
+            set_text(&mut dialog, ax25_page::MAX_FRAME, "2");
+            page.properties_closed(&mut form, 0, &dialog, true);
+            let ops = page.apply(&mut form);
+            assert!(
+                matches!(&ops[..], [DeviceOp::SetParams { params, .. }] if params.max_frame == 2),
+                "{class:?}: {ops:?}"
+            );
+            kinds.push(class);
+        }
+        assert!(kinds.contains(&DeviceClass::Paxon) && kinds.len() > 10, "{kinds:?}");
     }
 }
 
