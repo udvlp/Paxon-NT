@@ -167,7 +167,9 @@ impl Journal {
             let mut rest = part.as_str();
             while !rest.is_empty() {
                 let line = self.open_line();
-                let room = MAX_LINE - line.runs.iter().map(|r| r.text.len()).sum::<usize>();
+                // (a line taken over from a file may be longer)
+                let len = line.runs.iter().map(|r| r.text.len()).sum::<usize>();
+                let room = MAX_LINE.saturating_sub(len);
                 let mut cut = room.min(rest.len());
                 while !rest.is_char_boundary(cut) {
                     cut -= 1;

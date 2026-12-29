@@ -237,6 +237,23 @@ fn a_buffer_of_an_earlier_version_is_taken_over() {
     assert_eq!(texts(&Journal::open(3, 10, &f, false)), texts(&j));
 }
 
+/// An open last line longer than [`MAX_LINE`] (many wrapped rows; the journals of 4.0.4035 had
+/// no limit either) is ended by what is written next.
+#[test]
+fn an_overlong_line_taken_over_is_ended() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = folder(dir.path());
+    std::fs::create_dir_all(&f.dir).unwrap();
+    let row = "x".repeat(80);
+    let mut rows = vec![("", 15, false, 0, 0)];
+    rows.extend((0..60).map(|i| (row.as_str(), 10, i > 0, 0, 0)));
+    std::fs::write(pxm_file(&f.dir, 1), pxm(80, &rows)).unwrap();
+    let mut j = Journal::open(1, 100, &f, false);
+    j.write(Received, "weiter", 2000);
+    assert_eq!(texts(&j), [row.repeat(60), "weiter".into()]);
+    assert_eq!(j.lines[0].end, Some(2000));
+}
+
 /// A buffer file of the earlier Paxon: 3 columns, 4 lines, the ring starting at line 2.
 fn pxn() -> Vec<u8> {
     let (c, rows) = (3usize, 4usize);
