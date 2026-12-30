@@ -322,24 +322,22 @@ fn a_core_that_does_not_read_is_let_go() {
         Limits { max_frame: 64 << 20, handshake_ms: 1000, pairing_ms: 500, ..Limits::default() };
     let r = relay(limits);
     let mut core = FakeCore::login(r.addr(), 1, &[KEY]).unwrap();
+    let id = core.id();
     let some = pings(1000);
-    for _ in 0..250 {
-        core.control.get_mut().write_all(&some).unwrap();
-    }
-    assert_eq!(connect(r.addr(), core.id(), KEY).err(), Some(Reason::Unreachable));
-    thread::sleep(Duration::from_millis(1500));
-    let mut buf = vec![0; 1 << 20];
-    loop {
-        match core.control.get_mut().read(&mut buf) {
-            Ok(0) => break,
-            Ok(_) => {}
-            Err(e) => {
-                let still_open = [ErrorKind::WouldBlock, ErrorKind::TimedOut].contains(&e.kind());
-                assert!(!still_open, "the connection still stands");
-                break;
-            }
+    // The system may take a message although nobody reads: more pings then, and the next one.
+    let gone = (0..10).any(|_| {
+        let written = (0..50).try_for_each(|_| core.control.get_mut().write_all(&some));
+        let asked = Instant::now();
+        assert_eq!(connect(r.addr(), id, KEY).err(), Some(Reason::Unreachable));
+        // refused at once: no longer logged in
+        let gone = asked.elapsed() < Duration::from_millis(250);
+        assert!(written.is_ok() || gone, "{written:?}, but the core is still logged in");
+        if !gone {
+            thread::sleep(Duration::from_millis(700));
         }
-    }
+        gone
+    });
+    assert!(gone, "the connection still stands");
 }
 
 #[test]
