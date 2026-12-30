@@ -170,6 +170,7 @@ impl OutlineFont {
 
     fn render(&self, c: char) -> GlyphImage {
         let own = FontRef::new(&self.data).expect("checked in new");
+        let own_glyph = own.charmap().map(c).is_some();
         // a character the font lacks: a no-break space as a space, others from the fallback
         let (font, gid, hinting) = match own.charmap().map(c) {
             Some(gid) => (own, gid, self.hinting.as_ref()),
@@ -232,7 +233,16 @@ impl OutlineFont {
             advance,
             advance_f,
         };
-        let Some(path) = pen.b.finish() else { return empty };
+        let Some(mut path) = pen.b.finish() else { return empty };
+        if self.design_advances && own_glyph {
+            let units = misplaced(&font, gid).unwrap_or(0) as f32;
+            let upem = font.head().map_or(2048.0, |h| h.units_per_em() as f32);
+            let dx = (units * self.ppem / upem).round();
+            if dx != 0.0 {
+                let back = tiny_skia::Transform::from_translate(dx * sx, 0.0);
+                path = path.transform(back).expect("a finite translation");
+            }
+        }
         let b = path.bounds();
         // whole pixels; with subpixel smoothing two samples more on each side for the filter
         let room = if subpixel { 2.0 } else { 0.0 };
@@ -319,6 +329,15 @@ impl OutlineFont {
 
         pen.round() as i32
     }
+}
+
+/// How far left of its place a glyph is drawn, in font units: an outline is moved so that the
+/// left edge its header names lies at the left side bearing, and Selawik's „ names the edge of
+/// its second mark. (The font is not to be modified.)
+fn misplaced(font: &FontRef, gid: GlyphId) -> Option<i32> {
+    let glyph = font.loca(None).ok()?.get_glyf(gid, &font.glyf().ok()?).ok()??;
+    let bearing = font.hmtx().ok()?.side_bearing(gid)?;
+    Some(i32::from(glyph.x_min()) - i32::from(bearing))
 }
 
 /// Collects a glyph outline as a path: x scaled by `sx` (samples per pixel), y downwards.
@@ -910,6 +929,24 @@ mod tests {
         assert!(matches!(fonts.face("Paxon", -12, false), Face::Bitmap(_, 1, None)));
         assert_eq!(ScaledFonts::from(&fonts).scale(), Scale::ONE);
         assert!(std::ptr::eq(fonts.at(2).logical(), &fonts));
+    }
+
+    /// The low quotation mark stands in the middle of its room, not over the space before it.
+    #[test]
+    fn selawik_draws_the_low_quotation_mark_in_its_place() {
+        let fonts = Fonts::new(None, &[]).with_selawik();
+        for (bold, height) in [(false, -12), (false, -48), (true, -12), (true, -48)] {
+            let data = Rc::new(SELAWIK[usize::from(bold)].1.to_vec());
+            let Some(Face::Outline(f, ..)) = fonts.selawik(data, height, Scale::ONE, None) else {
+                panic!("Selawik as outlines");
+            };
+            for c in ['„', '“', '”', '‚'] {
+                let g = f.glyph(c);
+                assert!(g.left >= 0, "{c} {height} {bold}: from {}", g.left);
+                let end = g.left + g.width;
+                assert!(end <= g.advance + 1, "{c} {height} {bold}: to {end} of {}", g.advance);
+            }
+        }
     }
 
     #[test]
