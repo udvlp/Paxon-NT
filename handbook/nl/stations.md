@@ -36,6 +36,10 @@ staat de roepnaam na **Toevoegen** al in het invoerveld.
 :   Taal waarin Paxon zijn teksten aan dit station verzendt: begroeting en afscheid, zolang ze niet gewijzigd zijn, en antwoorden op
     [afstandscommando’s](page:remote-commands). **Zoals Paxon** is de taal van het programma. Eigen teksten blijven zoals ze zijn.
 
+::: since 4.0.4069
+Een gewijzigd **Type** werkt meteen, ook voor een bestaande verbinding met precies deze roepnaam.
+:::
+
 ## Afwijkende instellingen {#own}
 
 De overige pagina’s komen overeen met die van de algemene instellingen, maar gelden alleen voor dit station:

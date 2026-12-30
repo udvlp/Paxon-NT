@@ -8,7 +8,7 @@ es/backup cc9008f850382390
 es/beacon-aprs 87fa895174ed8b8d
 es/choose-device 45e35fb2842e7e54
 es/connecting 6c226b18e41ebcd4
-es/convers bea6e1072f6f225c
+es/convers cd944683f5b4eeb4
 es/convers-partners 3b00baecb67c42a1
 es/devices 0123518e87d30626
 es/direwolf 0a5be2e6119e900f
@@ -58,7 +58,7 @@ es/seven-plus b08c6ecab9426937
 es/sixpack 50c424a35d90b61c
 es/soundmodem 3fe966cdba33b187
 es/srp b92879fd198068b5
-es/stations b36b0bd09b6df124
+es/stations f0fc00b1e2cbb646
 es/texts 406a9920a1c30823
 es/tnc7multi ec25121656ea715c
 es/updates 549138278f1d1684
@@ -75,7 +75,7 @@ fr/backup cc9008f850382390
 fr/beacon-aprs 87fa895174ed8b8d
 fr/choose-device 45e35fb2842e7e54
 fr/connecting 6c226b18e41ebcd4
-fr/convers bea6e1072f6f225c
+fr/convers cd944683f5b4eeb4
 fr/convers-partners 3b00baecb67c42a1
 fr/devices 0123518e87d30626
 fr/direwolf 0a5be2e6119e900f
@@ -125,7 +125,7 @@ fr/seven-plus b08c6ecab9426937
 fr/sixpack 50c424a35d90b61c
 fr/soundmodem 3fe966cdba33b187
 fr/srp b92879fd198068b5
-fr/stations b36b0bd09b6df124
+fr/stations f0fc00b1e2cbb646
 fr/texts 406a9920a1c30823
 fr/tnc7multi ec25121656ea715c
 fr/updates 549138278f1d1684
@@ -142,7 +142,7 @@ it/backup cc9008f850382390
 it/beacon-aprs 87fa895174ed8b8d
 it/choose-device 45e35fb2842e7e54
 it/connecting 6c226b18e41ebcd4
-it/convers bea6e1072f6f225c
+it/convers cd944683f5b4eeb4
 it/convers-partners 3b00baecb67c42a1
 it/devices 0123518e87d30626
 it/direwolf 0a5be2e6119e900f
@@ -192,7 +192,7 @@ it/seven-plus b08c6ecab9426937
 it/sixpack 50c424a35d90b61c
 it/soundmodem 3fe966cdba33b187
 it/srp b92879fd198068b5
-it/stations b36b0bd09b6df124
+it/stations f0fc00b1e2cbb646
 it/texts 406a9920a1c30823
 it/tnc7multi ec25121656ea715c
 it/updates 549138278f1d1684
@@ -209,7 +209,7 @@ nl/backup cc9008f850382390
 nl/beacon-aprs 87fa895174ed8b8d
 nl/choose-device 45e35fb2842e7e54
 nl/connecting 6c226b18e41ebcd4
-nl/convers bea6e1072f6f225c
+nl/convers cd944683f5b4eeb4
 nl/convers-partners 3b00baecb67c42a1
 nl/devices 0123518e87d30626
 nl/direwolf 0a5be2e6119e900f
@@ -259,7 +259,7 @@ nl/seven-plus b08c6ecab9426937
 nl/sixpack 50c424a35d90b61c
 nl/soundmodem 3fe966cdba33b187
 nl/srp b92879fd198068b5
-nl/stations b36b0bd09b6df124
+nl/stations f0fc00b1e2cbb646
 nl/texts 406a9920a1c30823
 nl/tnc7multi ec25121656ea715c
 nl/updates 549138278f1d1684
@@ -276,7 +276,7 @@ pt/backup cc9008f850382390
 pt/beacon-aprs 87fa895174ed8b8d
 pt/choose-device 45e35fb2842e7e54
 pt/connecting 6c226b18e41ebcd4
-pt/convers bea6e1072f6f225c
+pt/convers cd944683f5b4eeb4
 pt/convers-partners 3b00baecb67c42a1
 pt/devices 0123518e87d30626
 pt/direwolf 0a5be2e6119e900f
@@ -326,7 +326,7 @@ pt/seven-plus b08c6ecab9426937
 pt/sixpack 50c424a35d90b61c
 pt/soundmodem 3fe966cdba33b187
 pt/srp b92879fd198068b5
-pt/stations b36b0bd09b6df124
+pt/stations f0fc00b1e2cbb646
 pt/texts 406a9920a1c30823
 pt/tnc7multi ec25121656ea715c
 pt/updates 549138278f1d1684

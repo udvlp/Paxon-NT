@@ -13,6 +13,11 @@ Aan de prompt van de node gaat `CONVERS 7` naar kanaal 7; zonder nummer naar kan
 
 Commando’s kun je afkorten. De inactiviteitstime-out van de node geldt in de convers niet.
 
+::: since 4.0.4069
+Andere nodes en servers verbreken de verbinding met wie lang niets verzendt. Daarom stuurt Paxon in de convers 25 minuten na je laatste
+eigen regel een lege regel, die de anderen niet zien en jij ook niet. In de chat van BPQ gebeurt dat niet.
+:::
+
 ## Kanalen {#channels}
 
 | Commando | Werking |
@@ -74,6 +79,11 @@ Wie een kanaal vanaf 1 opent, is er operator van. `/mode` toont de modi, `/mode 
 ::: since 4.0.4066
 Paxon toont de convers van elke node op dezelfde manier: de tekst van een bericht begint altijd na 10 tekens, ook op vervolgregels en
 bij korte roepnamen.
+:::
+
+::: since 4.0.4069
+Paxon toont je eigen regels zoals de server die van de anderen: met een dubbele punt achter de roepnaam of, zodra er een regel zonder komt,
+zonder.
 :::
 
 ## Netwerk en server {#net}

@@ -38,6 +38,10 @@ indicatif figure déjà dans le champ de saisie après **Ajouter**.
     aux [commandes à distance](page:remote-commands). **Comme Paxon** désigne la langue du programme. Vos propres textes restent tels
     quels.
 
+::: since 4.0.4069
+Un changement de **Type** prend effet aussitôt, y compris pour une connexion en cours avec exactement cet indicatif.
+:::
+
 ## Paramètres particuliers {#own}
 
 Les autres pages correspondent à celles des paramètres généraux, mais ne valent que pour cette station :

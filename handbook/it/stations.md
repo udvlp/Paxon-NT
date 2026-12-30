@@ -37,6 +37,10 @@ il suo nominativo è già nel campo di immissione.
 :   Lingua in cui Paxon invia i suoi testi a questa stazione: benvenuto e commiato, finché non sono stati modificati, e risposte ai
     [comandi remoti](page:remote-commands). **Come Paxon** è la lingua del programma. I tuoi testi restano come sono.
 
+::: since 4.0.4069
+Un cambio di **Tipo** ha effetto immediato, anche su una connessione in corso con esattamente questo nominativo.
+:::
+
 ## Impostazioni specifiche {#own}
 
 Le altre pagine corrispondono a quelle delle impostazioni generali, ma valgono solo per questa stazione:

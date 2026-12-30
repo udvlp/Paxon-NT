@@ -13,6 +13,11 @@ ceux d’autres nœuds.
 
 Les commandes peuvent être abrégées. Le délai d’inactivité du nœud ne vaut pas dans le convers.
 
+::: since 4.0.4069
+D’autres nœuds et serveurs déconnectent qui n’envoie rien pendant longtemps. Dans le convers, Paxon envoie donc une ligne vide 25 minutes
+après votre dernière ligne ; ni les autres ni vous ne la voyez. Il ne le fait pas dans le chat de BPQ.
+:::
+
 ## Canaux {#channels}
 
 | Commande | Effet |
@@ -74,6 +79,11 @@ Quiconque ouvre un canal à partir de 1 en est l’opérateur. `/mode` affiche l
 ::: since 4.0.4066
 Paxon affiche de la même façon le convers de tous les nœuds : le texte d’un message commence toujours après 10 caractères, y compris
 dans les lignes suivantes et après les indicatifs courts.
+:::
+
+::: since 4.0.4069
+Paxon affiche vos propres lignes comme le serveur affiche celles des autres : avec deux-points après l’indicatif ou, dès qu’une ligne
+arrive sans, sans deux-points.
 :::
 
 ## Réseau et serveur {#net}

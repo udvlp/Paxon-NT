@@ -13,6 +13,11 @@ En el prompt del nodo, `CONVERS 7` pasa al canal 7; sin número, al canal 0. Son
 
 Los comandos se pueden abreviar. El límite de inactividad del nodo no vale en el convers.
 
+::: since 4.0.4069
+Otros nodos y servidores desconectan a quien no envía nada durante mucho tiempo. Por eso, en el convers Paxon envía una línea vacía 25
+minutos después de tu última línea; nadie la ve, tampoco tú. En el chat de BPQ no lo hace.
+:::
+
 ## Canales {#channels}
 
 | Comando | Efecto |
@@ -74,6 +79,11 @@ Quien abre un canal a partir del 1 es su operador. `/mode` muestra los modos, `/
 ::: since 4.0.4066
 Paxon muestra igual el convers de todos los nodos: el texto de un mensaje empieza siempre tras 10 caracteres, también en las líneas
 siguientes y con indicativos cortos.
+:::
+
+::: since 4.0.4069
+Paxon muestra tus propias líneas como el servidor muestra las de los demás: con dos puntos tras el indicativo o, en cuanto llega una línea
+sin ellos, sin dos puntos.
 :::
 
 ## Red y servidores {#net}

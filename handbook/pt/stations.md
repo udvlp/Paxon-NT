@@ -37,6 +37,10 @@ se encontra no campo de introdução depois de **Adicionar**.
 :   Idioma em que o Paxon envia os seus textos a esta estação: saudação e despedida, enquanto não forem alteradas, e respostas a
     [comandos remotos](page:remote-commands). **Como o Paxon** é o idioma do programa. Os textos próprios ficam como estão.
 
+::: since 4.0.4069
+Uma alteração do **Tipo** tem efeito imediato, também numa ligação existente com exatamente este indicativo.
+:::
+
 ## Definições diferentes {#own}
 
 As restantes páginas correspondem às das definições gerais, mas aplicam-se só a esta estação:
