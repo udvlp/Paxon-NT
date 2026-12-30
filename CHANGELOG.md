@@ -7,6 +7,23 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
+
+Changes since 4.0.4068.
+
+- PaxNet has a mailbox of its own, used as DieBox is: `MAIL` or `BBS` at the prompt, or an SSID of
+  its own, leads to personal messages and boards. It is local, nothing is forwarded, and only the
+  sender, the addressee and the sysop see a personal message. Files go by AutoBIN. It is off by
+  default: Tools › PaxNet, page BBS. It has not been tried over the air yet: reports are welcome.
+- The node tells a station of new mail when it connects and at the prompt; `%M` in the text of a
+  beacon names the callsigns mail waits for. File › Backup can take the messages along.
+- The terminal recognizes the mailbox of PaxNet, with the keys for its lists, and the node behind it.
+- Convers: 25 minutes after the last line of your own Paxon sends an empty one, which nobody sees, so
+  that the node or server does not disconnect you for being idle. Not in the chat of BPQ.
+- Convers: servers that write no colon behind the callsigns are recognized, and your own lines are
+  shown the same way.
+- Stations: a changed type counts at once, for a connection there is as well.
+
 ## Paxon NT 4.0.4068 (Build 4068, 2026-12-29)
 
 Changes since 4.0.4067.

@@ -7,6 +7,25 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
+
+Änderungen seit 4.0.4068.
+
+- PaxNet hat eine eigene Mailbox, bedient wie DieBox: `MAIL` oder `BBS` am Prompt oder eine eigene SSID
+  führt zu persönlichen Nachrichten und Rubriken. Sie ist lokal, nichts wird weitergeleitet, und eine
+  persönliche Nachricht sehen nur Absender, Empfänger und Sysop. Dateien gehen mit AutoBIN. Ab Werk ist
+  sie aus: „Extras › PaxNet“, Seite „Mailbox“. Über Funk ist sie noch nicht erprobt: Rückmeldungen sind
+  willkommen.
+- Der Knoten meldet einer Station neue Post beim Connect und am Prompt; `%M` im Text einer Bake nennt
+  die Rufzeichen, für die Post liegt. „Datei › Sicherung“ kann die Nachrichten mitsichern.
+- Das Terminal erkennt die Mailbox von PaxNet, mit den Tasten für ihre Listen, und danach wieder den
+  Knoten.
+- Convers: 25 Minuten nach der letzten eigenen Zeile schickt Paxon eine Leerzeile, die niemand sieht,
+  damit der Knoten oder Server nicht wegen Untätigkeit trennt. Im Chat von BPQ geschieht das nicht.
+- Convers: Server, die hinter den Rufzeichen keinen Doppelpunkt schreiben, werden erkannt, und die
+  eigenen Zeilen sehen genauso aus.
+- Stationen: Ein geänderter Typ gilt sofort, auch für eine bestehende Verbindung.
+
 ## Paxon NT 4.0.4068 (Build 4068, 2026-12-29)
 
 Änderungen seit 4.0.4067.
