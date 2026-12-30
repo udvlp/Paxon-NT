@@ -10,8 +10,10 @@
 //! an input line without such text has no file. The monitor's keeps the lines sent as well.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use paxcore::JournalLine;
+use portable::time::Instant;
 use widgets::console::Buffer;
 use widgets::inputline::InputLine;
 use widgets::window::Context;
@@ -25,42 +27,97 @@ fn folder(data: &Path) -> PathBuf {
     paxon_base::paths::text_buffers(data)
 }
 
-/// How many journals the window asks the core for at a time: the core copies each for its
-/// answer, all at once would take as much memory again as it holds them in.
+/// The lines a console gets first, more than any window shows: through a relay, which passes on
+/// a few 10 kB a second, they are there at once, a whole journal takes several seconds.
+const FIRST: usize = 100;
+
+/// How many journals the window asks the core for at a time as long as consoles have no text
+/// yet; older lines come one page after the other, so that what the core tells meanwhile does
+/// not wait behind them.
 const AT_ONCE: usize = 2;
 
-/// The journals to be fetched from the core.
-#[derive(Debug, Default)]
+/// The older lines asked for at a time: at first, at most.
+const OLDER: usize = 200;
+const MOST: usize = 5000;
+/// A page of older lines that comes faster than this makes the next one longer, one that takes
+/// longer than that a shorter one.
+const FAST: Duration = Duration::from_millis(250);
+const SLOW: Duration = Duration::from_secs(1);
+
+/// The journals to be fetched from the core: first the last lines of each, then the older ones.
+#[derive(Debug)]
 pub(super) struct Fetch {
-    waiting: std::collections::VecDeque<paxcore::Console>,
-    asked: Vec<paxcore::RequestId>,
+    waiting: Vec<Want>,
+    asked: Vec<Asked>,
+    /// How many older lines are asked for next.
+    older: usize,
 }
 
-/// The console `buf` with `lines` of a journal (oldest first) in place of its text, wrapped
-/// to its width as they were when they were written: each piece with the colour of its kind
-/// and its time, the marks in the gutter.
-pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine]) {
-    let mut fresh = buf.emptied();
-    let last = fresh.rows as i32 - 1;
+impl Default for Fetch {
+    fn default() -> Fetch {
+        Fetch { waiting: Vec::new(), asked: Vec::new(), older: OLDER }
+    }
+}
+
+/// Lines of a journal still to come: those before line `before`, None: the last ones.
+#[derive(Clone, Copy, Debug)]
+struct Want {
+    console: paxcore::Console,
+    before: Option<u64>,
+}
+
+#[derive(Debug)]
+struct Asked {
+    request: paxcore::RequestId,
+    want: Want,
+    count: usize,
+    at: Instant,
+}
+
+/// Writes `lines` of a journal (oldest first) into `buf`, wrapped to its width as they were when
+/// they were written: each piece with the colour of its kind and its time, the marks in the
+/// gutter.
+fn write_lines(buf: &mut Buffer, lines: &[JournalLine]) {
+    let last = buf.rows as i32 - 1;
     for l in lines {
-        let begun = fresh.scrolled();
+        let begun = buf.scrolled();
         for r in &l.runs {
-            fresh.text_color = super::channels::palette_index(r.kind);
-            fresh.write_at(&r.text, r.time);
+            buf.text_color = super::channels::palette_index(r.kind);
+            buf.write_at(&r.text, r.time);
         }
         // the cursor is on the last line, the line's first one above it by its wraps
         if let Some(m) = l.mark {
-            let first = last - (fresh.scrolled() - begun) as i32;
-            fresh.set_gutter_image(first.max(0), crate::resources::gutter_image(m));
+            let first = last - (buf.scrolled() - begun) as i32;
+            buf.set_gutter_image(first.max(0), crate::resources::gutter_image(m));
         }
         if l.list {
-            super::boxlist::mark_list_line(&mut fresh, last);
+            super::boxlist::mark_list_line(buf, last);
         }
         if let Some(t) = l.end {
-            fresh.write_at("\r\n", t);
+            buf.write_at("\r\n", t);
         }
     }
+}
+
+/// The console `buf` with `lines` of a journal in place of its text; `more`: older ones follow
+/// ([`put_older`]).
+pub(super) fn fill_console(buf: &mut Buffer, lines: &[JournalLine], more: bool) {
+    let mut fresh = buf.emptied();
+    if more {
+        fresh.count_from(fresh.rows as u32);
+    }
+    write_lines(&mut fresh, lines);
     *buf = fresh;
+}
+
+/// The console `buf` with `lines` of its journal, those before the ones it has, above its text.
+fn put_older(buf: &mut Buffer, lines: &[JournalLine]) {
+    // (no longer than what they take at most: a console may have 30 000 lines)
+    let chars = |l: &JournalLine| l.runs.iter().map(|r| r.text.chars().count()).sum::<usize>();
+    let rows = 1 + lines.iter().map(|l| 1 + chars(l) / buf.cols.max(1)).sum::<usize>();
+    let mut older = Buffer::new(buf.cols, rows.min(buf.rows));
+    write_lines(&mut older, lines);
+    buf.put_above(older);
 }
 
 /// The folder of the input lines of the core the window runs on, in the program's data folder
@@ -246,12 +303,12 @@ impl App {
         self.request_journals();
     }
 
-    /// Fetches the journals of all consoles from the core, as many lines as they keep, that of
-    /// the active channel first; they come back as `Event::JournalPage` ([`fill_console`]).
+    /// Fetches the journals of all consoles from the core, as many lines as they keep, in pages,
+    /// those of the active channel first; they come back as `Event::JournalPage`
+    /// ([`App::journal_came`]).
     pub(super) fn request_journals(&mut self) {
         self.journals = Fetch::default();
         self.add_journals(0, self.model.channel_count());
-        self.journal_first(self.model.active);
         self.next_journals();
     }
 
@@ -268,47 +325,85 @@ impl App {
 
     /// The journals of the consoles `from` to `to` are to be fetched too.
     fn add_journals(&mut self, from: usize, to: usize) {
-        self.journals.waiting.extend(paxcore::Console::up_to(to).filter(|c| c.index() >= from));
+        let new = paxcore::Console::up_to(to).filter(|c| c.index() >= from);
+        self.journals.waiting.extend(new.map(|console| Want { console, before: None }));
     }
 
     /// The number of channels has changed from `old` to `new`: the text of new ones is fetched
     /// (a core with more channels than the one before has some), that of gone ones is not.
     pub(super) fn journals_of_channels(&mut self, old: usize, new: usize) {
-        self.journals.waiting.retain(|c| c.index() <= new);
+        self.journals.waiting.retain(|w| w.console.index() <= new);
         self.add_journals(old + 1, new);
         self.next_journals();
     }
 
-    /// The journal of channel `no`, which is looked at, comes next if it is still to come.
-    pub(super) fn journal_first(&mut self, no: usize) {
-        let waiting = &mut self.journals.waiting;
-        if let Some(c) =
-            waiting.iter().position(|c| c.index() == no).and_then(|i| waiting.remove(i))
-        {
-            waiting.push_front(c);
-        }
-    }
-
-    /// Asks for the next journals, [`AT_ONCE`] at a time. Without a connection they wait: for
-    /// it to come back, or for the state asked anew ([`App::request_state`]).
+    /// Asks for the next pages of the journals: the last lines of each before the older ones, the
+    /// active channel's before the others. Without a connection they wait: for it to come back,
+    /// or for the state asked anew ([`App::request_state`]).
     pub(super) fn next_journals(&mut self) {
-        let count = self.config.general.console_rows as usize;
-        while self.journals.asked.len() < AT_ONCE
-            && let Some(&channel) = self.journals.waiting.front()
-        {
-            let request = self.new_request();
-            let page = paxcore::Command::JournalPage { request, channel, before: None, count };
-            if !self.core.send(page) {
-                break;
+        let active = self.model.active;
+        loop {
+            let waiting = self.journals.waiting.iter().enumerate();
+            let Some((i, &want)) = waiting.min_by_key(|(_, w)| {
+                let no = w.console.index();
+                (w.before.is_some(), no != active, no)
+            }) else {
+                return;
+            };
+            let (count, at_once) = match want.before {
+                None => (FIRST, AT_ONCE),
+                Some(_) => (self.journals.older, 1),
+            };
+            if self.journals.asked.len() >= at_once {
+                return;
             }
-            self.journals.waiting.pop_front();
-            self.journals.asked.push(request);
+            let request = self.new_request();
+            let Want { console: channel, before } = want;
+            if !self.core.send(paxcore::Command::JournalPage { request, channel, before, count }) {
+                return;
+            }
+            self.journals.waiting.remove(i);
+            self.journals.asked.push(Asked { request, want, count, at: Instant::now() });
         }
     }
 
-    /// The journal asked for with `request` has come: the next.
-    pub(super) fn journal_came(&mut self, request: paxcore::RequestId) {
-        self.journals.asked.retain(|r| *r != request);
+    /// The page of a journal asked for with `request` has come: into its console in the main
+    /// window `root`, and the next is asked for. One nobody waits for any more is left.
+    pub(super) fn journal_came(
+        &mut self,
+        root: Option<&mut Control>,
+        request: paxcore::RequestId,
+        lines: &[JournalLine],
+    ) {
+        let Some(i) = self.journals.asked.iter().position(|a| a.request == request) else { return };
+        let Asked { want, count, at, .. } = self.journals.asked.remove(i);
+        let name = self.console_of(want.console.index());
+        if let Some(buf) = root.and_then(|r| r.find_mut(&name)).and_then(|c| c.console_mut()) {
+            // (a page not full: the journal begins with it)
+            let begins = lines.len() < count;
+            if want.before.is_none() {
+                fill_console(buf, lines, !begins);
+            } else {
+                put_older(buf, lines);
+                let older = &mut self.journals.older;
+                match at.elapsed() {
+                    t if t < FAST => *older = (*older * 2).min(MOST),
+                    t if t > SLOW => *older = (*older / 2).max(FIRST),
+                    _ => {}
+                }
+            }
+            if let Some(first) = lines.first().filter(|_| !begins && buf.room() > 0) {
+                self.journals.waiting.push(Want { before: Some(first.no), ..want });
+            }
+        }
+        self.next_journals();
+    }
+
+    /// The text of the console of channel `no` is cleared: nothing of its journal is to come any
+    /// more.
+    pub(super) fn journal_cleared(&mut self, no: usize) {
+        self.journals.waiting.retain(|w| w.console.index() != no);
+        self.journals.asked.retain(|a| a.want.console.index() != no);
         self.next_journals();
     }
 
@@ -425,6 +520,29 @@ mod tests {
         assert_eq!(sent.len(), kept.chars().count());
     }
 
+    /// A console of `rows` lines that took `events` as they came, as the window does.
+    fn live_of(events: &[(paxcore::Event, i64)], rows: usize) -> Buffer {
+        use paxcore::Event;
+        let mut live = Buffer::new(80, rows);
+        for (e, time) in events {
+            match e {
+                Event::Output { kind, text, .. } => {
+                    live.text_color = super::super::channels::palette_index(*kind);
+                    live.write_at(&text.replace('\n', "\r\n"), *time);
+                }
+                Event::LineMark { mark, .. } => {
+                    live.set_gutter_image(live.cursor_y(), crate::resources::gutter_image(*mark))
+                }
+                Event::BoxListLine { .. } => {
+                    let y = live.cursor_y() - 1;
+                    super::super::boxlist::mark_list_line(&mut live, y)
+                }
+                _ => {}
+            }
+        }
+        live
+    }
+
     /// A console filled from the journal of what the core wrote is the console that took it
     /// as it came: the same wrapped lines, colours, times and marks.
     #[test]
@@ -442,28 +560,13 @@ mod tests {
             (Event::BoxListLine { channel: ch(1) }, 104),
             (out(K::Info, "offen"), 105),
         ];
-        let mut live = Buffer::new(80, 12);
+        let live = live_of(&events, 12);
         let mut journal = paxcore::journal::Journal::new(12);
         for (e, time) in &events {
-            // as the window takes the events
-            match e {
-                Event::Output { kind, text, .. } => {
-                    live.text_color = super::super::channels::palette_index(*kind);
-                    live.write_at(&text.replace('\n', "\r\n"), *time);
-                }
-                Event::LineMark { mark, .. } => {
-                    live.set_gutter_image(live.cursor_y(), crate::resources::gutter_image(*mark))
-                }
-                Event::BoxListLine { .. } => {
-                    let y = live.cursor_y() - 1;
-                    super::super::boxlist::mark_list_line(&mut live, y)
-                }
-                _ => {}
-            }
             journal.take(e, *time);
         }
         let mut filled = Buffer::new(80, 12);
-        fill_console(&mut filled, &journal.page(None, 12));
+        fill_console(&mut filled, &journal.page(None, 12), false);
         assert_eq!(text(&filled), text(&live));
         for y in 0..12 {
             assert_eq!(filled.cells(y), live.cells(y), "line {y}");
@@ -471,6 +574,32 @@ mod tests {
         }
         assert_eq!(filled.cursor_x(), live.cursor_x());
         assert_eq!(filled.header(4).unwrap().image, 5, "{:?}", text(&live));
+
+        // in pages, text written meanwhile: the same, but for the numbers of the lines
+        for rows in [9, 12, 40] {
+            let mut live = live_of(&events, rows);
+            let mut filled = Buffer::new(80, rows);
+            let page = journal.page(None, 2);
+            fill_console(&mut filled, &page, true);
+            for b in [&mut live, &mut filled] {
+                b.write_at("gestoert\r\nund weiter", 106);
+            }
+            let mut before = page[0].no;
+            while filled.room() > 0 {
+                let page = journal.page(Some(before), 2);
+                let Some(first) = page.first() else { break };
+                before = first.no;
+                put_older(&mut filled, &page);
+            }
+            assert_eq!(text(&filled), text(&live), "{rows} lines");
+            let last = rows as i32 - 1;
+            for y in (0..=last).filter(|&y| filled.line_length(y) > 0) {
+                let (f, l) = (filled.header(y).unwrap(), live.header(y).unwrap());
+                assert_eq!(f, widgets::console::LineHeader { abs_no: f.abs_no, ..l }, "line {y}");
+                assert_eq!(filled.last_abs_no() - f.abs_no, (last - y) as u32, "line {y}");
+                assert_eq!(filled.cells(y as usize), live.cells(y as usize), "line {y}");
+            }
+        }
     }
 
     #[test]

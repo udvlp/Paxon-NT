@@ -115,6 +115,7 @@ impl Buffer {
         self.sight.caret = None;
         self.stamp = next_stamp();
         self.scrolled = 0;
+        self.above = 0;
         self.changed.clear();
         self.changed_all = true;
     }

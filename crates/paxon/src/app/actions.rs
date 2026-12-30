@@ -831,11 +831,12 @@ impl App {
             .and_then(|r| r.find_mut(&name))
             .and_then(|c| c.console_mut())
         {
-            super::textbuffers::fill_console(buf, &[]);
+            super::textbuffers::fill_console(buf, &[], false);
         }
         if let Some(channel) = Console::new(no) {
             self.core.send(Command::ClearJournal { channel });
         }
+        self.journal_cleared(no);
     }
 
     pub(super) fn scroll(&self, cx: &mut Context, console: &str, s: Scroll) {

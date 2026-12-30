@@ -803,7 +803,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     loop {
         for c in r.core.take_sent() {
             if let Command::JournalPage { request, channel, before, count } = c {
-                assert_eq!((before, count), (None, 1250));
+                assert_eq!((before, count), (None, 100));
                 asked.push(channel.index());
                 waiting.push_back((request, channel));
             }
@@ -961,6 +961,65 @@ fn the_journals_come_in_the_order_they_are_wanted() {
     assert_eq!(pages(&mut r), []);
     connected(&mut r, true);
     assert_eq!(pages(&mut r).iter().map(|p| p.1).collect::<Vec<_>>(), [4, 0]);
+}
+
+/// Of long journals the last lines of every channel come first, then the older ones, one page at a
+/// time and above what has come meanwhile; those of a console that is cleared do not come any more.
+#[test]
+fn the_older_lines_of_the_journals_come_last() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    let main = r.main;
+    let mut journals = Vec::new();
+    for no in 0..=4 {
+        let mut j = paxcore::journal::Journal::new(1250);
+        for i in 0..[0, 700, 300, 100, 5][no] {
+            j.write(paxcore::OutputKind::Received, &format!("K{no} {i}\n"), 1_766_000_000);
+        }
+        journals.push(j);
+    }
+    let mut asked: Vec<(usize, bool)> = Vec::new();
+    let mut waiting = std::collections::VecDeque::new();
+    let mut step = |r: &mut Rig, asked: &mut Vec<(usize, bool)>| {
+        for c in r.core.take_sent() {
+            if let Command::JournalPage { request, channel, before, count } = c {
+                asked.push((channel.index(), before.is_some()));
+                waiting.push_back((request, channel, before, count));
+            }
+        }
+        let older = waiting.iter().filter(|w| w.2.is_some()).count();
+        assert!(waiting.len() <= 2 && older <= 1, "{waiting:?}");
+        let Some((request, channel, before, count)) = waiting.pop_front() else { return false };
+        let lines = journals[channel.index()].page(before, count);
+        r.core(CoreEvent::JournalPage { request, channel, lines });
+        true
+    };
+    let line = |r: &mut Rig, no: usize, from_end: usize| {
+        let buf = r.root(main).find(&console_name(no)).unwrap().console().unwrap();
+        buf.line(buf.rows - 1 - from_end)
+    };
+    while asked.len() < 6 {
+        assert!(step(&mut r, &mut asked));
+    }
+    let first = |no| (no, false);
+    assert_eq!(asked, [first(1), first(0), first(2), first(3), first(4), (1, true)]);
+    // (one page of the older ones is there, more are to come)
+    assert_eq!([line(&mut r, 1, 300), line(&mut r, 1, 301)], ["K1 400", ""]);
+    let kind = paxcore::OutputKind::Received;
+    r.core(CoreEvent::Output { channel: ch(1), kind, text: "neu\n".into() });
+    // the console of channel 3 is cleared before its older lines are asked for
+    r.app.journal_cleared(3);
+    while step(&mut r, &mut asked) {}
+    assert!(!asked.contains(&(3, true)), "{asked:?}");
+    let older: Vec<usize> = asked.iter().filter(|a| a.1).map(|a| a.0).collect();
+    assert!(older.is_sorted() && older.contains(&2), "{asked:?}");
+    for (no, n, new) in [(1, 700, 1), (2, 300, 0)] {
+        for i in 0..n {
+            assert_eq!(line(&mut r, no, n + new - i), format!("K{no} {i}"));
+        }
+        assert_eq!(line(&mut r, no, n + new + 1), "");
+    }
+    assert_eq!(line(&mut r, 1, 1), "neu");
 }
 
 /// At the start the program asks for the core's state and takes it as the events would

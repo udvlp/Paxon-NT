@@ -467,16 +467,8 @@ impl App {
                 // a core that comes back (updated, its service restarted): the link
                 // connects again
                 CoreEvent::Stopped { restart } => self.core_ended |= !restart,
-                CoreEvent::JournalPage { request, channel, lines } => {
-                    let console = self.console_of(channel.index());
-                    if let Some(buf) = cx
-                        .get(main)
-                        .and_then(|root| root.find_mut(&console))
-                        .and_then(|c| c.console_mut())
-                    {
-                        super::textbuffers::fill_console(buf, &lines);
-                    }
-                    self.journal_came(request);
+                CoreEvent::JournalPage { request, lines, .. } => {
+                    self.journal_came(cx.get(main), request, &lines)
                 }
                 CoreEvent::LogError { text } => crate::log::error(format_args!("{text}")),
                 CoreEvent::Snapshot { snapshot, .. } => self.apply_snapshot(cx, main, *snapshot),

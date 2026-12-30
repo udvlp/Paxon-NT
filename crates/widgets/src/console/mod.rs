@@ -197,6 +197,8 @@ pub struct Buffer {
     stamp: u64,
     /// Line feeds since the buffer was made or loaded ([`Buffer::scrolled`]).
     scrolled: u64,
+    /// Lines put above the text ([`Buffer::put_above`]).
+    above: usize,
     /// The lines changed since `take_changes`, as `scrolled` + index at the time; or all.
     changed: std::collections::BTreeSet<u64>,
     changed_all: bool,
@@ -353,9 +355,44 @@ impl Buffer {
             last_abs_no: 0,
             stamp: next_stamp(),
             scrolled: 0,
+            above: 0,
             changed: Default::default(),
             changed_all: true,
         }
+    }
+
+    /// The lines are numbered from `no` on: room for the numbers of those put above them
+    /// ([`Buffer::put_above`]). For a new buffer.
+    pub fn count_from(&mut self, no: u32) {
+        self.last_abs_no = no;
+        if let Some(h) = self.heads.back_mut() {
+            h.abs_no = no;
+        }
+    }
+
+    /// The lines free above the text written since the buffer was made.
+    pub fn room(&self) -> usize {
+        self.rows.saturating_sub((self.scrolled as usize).saturating_add(self.above + 1))
+    }
+
+    /// Puts the text of `older`, which ends with a line feed, above that written here so far, in
+    /// the free lines there ([`Buffer::room`]); if it is longer, the end of it. The text here
+    /// stays where it is, and with it the view and the selection.
+    pub fn put_above(&mut self, mut older: Buffer) {
+        let room = self.room();
+        // (its last line is the empty one the cursor is on)
+        let n = (older.scrolled as usize).min(older.rows - 1).min(room);
+        for i in 1..=n {
+            let (to, from) = (room - i, older.rows - 1 - i);
+            self.lines[to] = std::mem::take(&mut older.lines[from]);
+            let below = (self.rows - 1 - to) as u32;
+            self.heads[to] =
+                LineHeader { abs_no: self.last_abs_no.wrapping_sub(below), ..older.heads[from] };
+        }
+        self.above += n;
+        self.stamp = next_stamp();
+        self.changed.clear();
+        self.changed_all = true;
     }
 
     /// Changes whenever the text or the line headers change: whether to save the buffer again.

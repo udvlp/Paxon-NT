@@ -134,7 +134,7 @@ impl App {
         self.focus_input(cx, true);
         self.find_channel_changed(cx);
         self.heard_wake(cx);
-        self.journal_first(no);
+        self.next_journals();
     }
 
     /// Changes pane `panel` of the status bar.
