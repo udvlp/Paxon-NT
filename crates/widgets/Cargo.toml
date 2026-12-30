@@ -28,7 +28,7 @@ arboard = { version = "3.7", default-features = false, features = ["image-data"]
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["Clipboard", "ClipboardEvent", "CompositionEvent", "CssStyleDeclaration", "CssStyleSheet", "DataTransfer", "Document", "DomRect", "DomTokenList", "DragEvent", "Element", "Event", "EventTarget", "FileList", "FocusOptions", "HtmlCanvasElement", "HtmlElement", "HtmlTextAreaElement", "InputEvent", "KeyboardEvent", "KeyboardEventInit", "Location", "Navigator", "Node", "PointerEvent", "Window"] }
+web-sys = { workspace = true, features = ["CanvasRenderingContext2d", "Clipboard", "ClipboardEvent", "CompositionEvent", "CssStyleDeclaration", "CssStyleSheet", "DataTransfer", "Document", "DomRect", "DomTokenList", "DragEvent", "Element", "Event", "EventTarget", "FileList", "FocusOptions", "HtmlCanvasElement", "HtmlElement", "HtmlTextAreaElement", "ImageData", "InputEvent", "KeyboardEvent", "KeyboardEventInit", "Location", "Navigator", "Node", "PointerEvent", "Window"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # dialogs transient for their owner on X11 (window/host.rs); libX11 is loaded at run time

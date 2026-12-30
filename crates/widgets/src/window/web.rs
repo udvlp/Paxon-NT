@@ -23,6 +23,10 @@ use web_sys::{
 use winit::event::{ButtonSource, PointerKind, PointerSource, WindowEvent};
 use winit::event_loop::EventLoopProxy;
 
+mod surface;
+
+pub(super) use surface::Surface;
+
 use super::FormId;
 use crate::bitmap::Rect;
 use crate::widget::{self, Border};

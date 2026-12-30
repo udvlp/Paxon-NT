@@ -51,29 +51,35 @@ pub(super) fn present(
     let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
         return Ok(());
     };
-    surface.resize(w, h)?;
-    let mut buf = surface.buffer_mut()?;
     let (width, height) = (size.width as usize, size.height as usize);
-    // a browser takes the picture in another form, which costs more than drawing it: only the
-    // rows that changed
     #[cfg(target_family = "wasm")]
-    if buf.age() == 1 {
-        let before = buf.to_vec();
-        blit(&mut buf, width, height, image, inset, fill);
-        let Some((first, last)) = changed_rows(&before, &buf, width) else { return Ok(()) };
-        let rows = NonZeroU32::new((last - first + 1) as u32).unwrap_or(NonZeroU32::MIN);
-        let changed = softbuffer::Rect { x: 0, y: first as u32, width: w, height: rows };
-        return buf.present_with_damage(&[changed]);
+    {
+        surface.show((w.get(), h.get()), |buf| blit(buf, width, height, image, inset, fill))
     }
-    blit(&mut buf, width, height, image, inset, fill);
-    buf.present()
+    #[cfg(not(target_family = "wasm"))]
+    {
+        surface.resize(w, h)?;
+        let mut buf = surface.buffer_mut()?;
+        blit(&mut buf, width, height, image, inset, fill);
+        buf.present()
+    }
 }
 
 /// The first and the last row in which two pictures `width` pixels wide differ.
 #[cfg(any(target_family = "wasm", test))]
-fn changed_rows(a: &[u32], b: &[u32], width: usize) -> Option<(usize, usize)> {
+pub(super) fn changed_rows(a: &[u32], b: &[u32], width: usize) -> Option<(usize, usize)> {
     let mut rows = a.chunks_exact(width).zip(b.chunks_exact(width)).map(|(a, b)| a != b);
     Some((rows.clone().position(|d| d)?, rows.rposition(|d| d)?))
+}
+
+/// `pixels` (0RGB) as a browser takes them, in `rgba`: red, green, blue and opaque, a byte each.
+#[cfg(any(target_family = "wasm", test))]
+pub(super) fn to_rgba(pixels: &[u32], rgba: &mut Vec<u8>) {
+    rgba.resize(pixels.len() * 4, 0);
+    // (a pixel at a time, which the compiler makes four with SIMD)
+    for (to, &p) in rgba.as_chunks_mut::<4>().0.iter_mut().zip(pixels) {
+        *to = ((p & 0xFF) << 16 | (p & 0xFF00) | (p >> 16 & 0xFF) | 0xFF00_0000).to_le_bytes();
+    }
 }
 
 /// A frame of the form's colour around the client area, inside the window. The form's
@@ -83,8 +89,15 @@ pub(super) fn form_border(root: &Control) -> i32 {
 }
 
 pub(super) fn new_surface(window: &Rc<dyn Window>) -> Result<Surface, softbuffer::SoftBufferError> {
-    let context = softbuffer::Context::new(window.clone())?;
-    softbuffer::Surface::new(&context, window.clone())
+    #[cfg(target_family = "wasm")]
+    {
+        Surface::new(window)
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let context = softbuffer::Context::new(window.clone())?;
+        softbuffer::Surface::new(&context, window.clone())
+    }
 }
 
 /// Draws a form into its window.
@@ -139,7 +152,7 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::changed_rows;
+    use super::{changed_rows, to_rgba};
 
     #[test]
     fn only_the_rows_that_changed_are_shown() {
@@ -149,5 +162,12 @@ mod tests {
         assert_eq!(changed_rows(&a, &b, 3), Some((1, 1)));
         b[11] = 1;
         assert_eq!(changed_rows(&a, &b, 3), Some((1, 3)));
+    }
+
+    #[test]
+    fn pixels_for_a_browser() {
+        let mut rgba = vec![9; 20];
+        to_rgba(&[0x0012_3456, 0x00FF_0001], &mut rgba);
+        assert_eq!(rgba, [0x12, 0x34, 0x56, 255, 255, 0, 1, 255]);
     }
 }

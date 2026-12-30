@@ -89,7 +89,10 @@ fn window_icon() -> Option<winit::icon::Icon> {
     .map(Into::into)
 }
 
+#[cfg(not(target_family = "wasm"))]
 type Surface = softbuffer::Surface<Rc<dyn Window>, Rc<dyn Window>>;
+#[cfg(target_family = "wasm")]
+use web::Surface;
 
 /// Why the windows of a program could not be shown.
 #[derive(Debug)]

@@ -19,7 +19,7 @@ const QUEUE: f64 = 8.0;
 
 #[derive(Default)]
 struct Output {
-    /// Made with the first sound. A browser plays nothing before the user has done something in
+    /// Made soon after the first key or click ([`Sounds::new`]). A browser plays nothing before the user has done something in
     /// the page; what comes earlier is not heard.
     context: Option<AudioContext>,
     /// When the sounds given so far have ended (the context's time), and whether the last one is of
@@ -102,8 +102,16 @@ fn play_wav(path: &Path) {
     });
 }
 
+/// How long after the first key or click the browser's audio is opened.
+const OPENING: Duration = Duration::from_millis(100);
+
 impl Sounds {
+    /// Opening the audio holds the page for a quarter of a second in some browsers: not with the
+    /// first sound, before what the user has clicked is drawn, but after it.
     pub fn new() -> Self {
+        portable::on_gesture(|| {
+            portable::after(OPENING, || drop(OUTPUT.with_borrow_mut(Output::context)));
+        });
         Sounds
     }
 
