@@ -78,7 +78,7 @@ pub fn paxnet(c: &Config) -> Option<String> {
 /// the core cannot read it at all.
 pub fn check_file(path: &Path) -> Result<(Config, Vec<String>), String> {
     let fail = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
-    let text = std::fs::read_to_string(path).map_err(|e| fail(&e))?;
+    let text = portable::fs::read_to_string(path).map_err(|e| fail(&e))?;
     let loaded = Config::load_core_tolerant(path).map_err(|e| fail(&e))?;
     let mut found = Vec::new();
     if let Some(format) = loaded.newer {
@@ -421,11 +421,11 @@ mod tests {
     fn checked(text: &str) -> (Config, Vec<String>) {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("paxon.toml");
-        std::fs::write(&file, text).unwrap();
+        portable::fs::write(&file, text).unwrap();
         let checked = check_file(&file).unwrap();
         // nothing else is there, and the file is as it was
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+        assert_eq!(portable::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), text);
         checked
     }
 
@@ -629,9 +629,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("paxon.toml");
         assert!(check_file(&file).is_err());
-        std::fs::write(&file, "[[devices]\n").unwrap();
+        portable::fs::write(&file, "[[devices]\n").unwrap();
         assert!(check_file(&file).unwrap_err().contains("line 1"));
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        assert_eq!(portable::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     /// A file a beacon quotes is looked for beside the settings.
@@ -641,18 +641,18 @@ mod tests {
         let file = dir.path().join("paxon.toml");
         let text = "version = 1\n[[devices]]\ntype = \"node\"\ncall = \"DB0XYZ\"\n\
                     beacons = [\"10 * QST :%T %(wx.txt)\", \"10 * QST :%(../x)\"]\n";
-        std::fs::write(&file, text).unwrap();
+        portable::fs::write(&file, text).unwrap();
         let found = || check_file(&file).unwrap().1;
         assert_eq!(found().len(), 2, "{:?}", found());
         assert!(found()[0].contains("cannot be read") && found()[1].contains("wx.txt"));
-        std::fs::create_dir(dir.path().join("Beacons")).unwrap();
-        std::fs::write(crate::beacons::path(dir.path(), "wx.txt"), "7 °C\n").unwrap();
+        portable::fs::create_dir(dir.path().join("Beacons")).unwrap();
+        portable::fs::write(crate::beacons::path(dir.path(), "wx.txt"), "7 °C\n").unwrap();
         assert_eq!(found().len(), 1, "{:?}", found());
         let quotes = |file: &str| {
             format!("version = 1\n[[beacons]]\ncall = \"DG1FAZ\"\ntext = \"%({file})\"\n")
         };
         for (file, wrong) in [("wx.txt", 0), ("none", 1), ("../x", 1)] {
-            std::fs::write(dir.path().join("paxon.toml"), quotes(file)).unwrap();
+            portable::fs::write(dir.path().join("paxon.toml"), quotes(file)).unwrap();
             assert_eq!(found().len(), wrong, "{file}: {:?}", found());
         }
     }

@@ -14,6 +14,8 @@ use std::time::Duration;
 
 use crate::OpenError;
 use crate::civ::{Civ, CivParams};
+#[cfg(target_family = "wasm")]
+use crate::no_hid as hidapi;
 
 /// How the transmitter is keyed, as the settings store it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -2,11 +2,11 @@
 //! settings of the extensions with the folders of the program, the established connections; and
 //! the texts and sounds the settings and the station database name.
 
+use portable::time::{Duration, Instant};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
-use std::time::{Duration, Instant};
 
 use paxcore::{ChannelNo, ConnStatus, ExtensionSettings, StationType};
 use services::remote::{ConnectionLine, RemoteCommandSettings};
@@ -86,7 +86,7 @@ impl Folders {
             }
         };
         let given = data.map(Path::to_path_buf);
-        let data = given.clone().unwrap_or_else(std::env::temp_dir);
+        let data = given.clone().unwrap_or_else(portable::temp_dir);
         Folders {
             reception: or(&files.receive, downloads, RECEIVED),
             remote: or(&files.remote, documents.join("Paxon"), "Paxon"),

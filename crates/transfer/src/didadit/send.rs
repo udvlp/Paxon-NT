@@ -1,9 +1,9 @@
 //! The sender: header and INFO, then DATA after START and REQ, FIN until FINACK.
 
+use portable::time::Instant;
 use std::collections::VecDeque;
 use std::io::{Seek, SeekFrom};
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
 
 use md5::{Digest, Md5};
 

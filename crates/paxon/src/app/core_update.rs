@@ -98,6 +98,10 @@ impl App {
     /// The version of the core on another computer the window is connected to, if that is
     /// older than the window.
     pub(super) fn older_core(&self) -> Option<String> {
+        // (a page cannot ask it to)
+        if cfg!(target_family = "wasm") {
+            return None;
+        }
         let link = self.link.as_ref().filter(|l| !l.local && l.connected)?;
         older(&link.program).then(|| link.program.clone())
     }
@@ -146,9 +150,12 @@ impl App {
         let (tx, wake) = (u.tx.clone(), self.wake.clone());
         let version = update::current_version();
         let choice = u.choice.clone();
-        let spawned = std::thread::Builder::new().name("core update".into()).spawn(move || {
+        let spawned = portable::work("core update", move || {
             let result = match choice {
+                #[cfg(not(target_family = "wasm"))]
                 Some(c) => c.request_update(&version),
+                #[cfg(target_family = "wasm")]
+                Some(_) => Err(UpdateRequestError::Failed("not from a page".into())),
                 None => Err(UpdateRequestError::Failed("no core on another computer".into())),
             };
             let _ = tx.send(Answered { version, result });

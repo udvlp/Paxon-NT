@@ -6,12 +6,12 @@
 //! Without the windows (before the event loop, or when the dialog cannot be shown) the report
 //! goes to a plain message box and stderr. Every report goes to the error log (`crate::log`).
 
+use portable::time::{Duration, Instant};
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Mutex, OnceLock};
 use std::thread::ThreadId;
-use std::time::{Duration, Instant};
 
 use widgets::input::Event;
 use widgets::window::{AppEvent, Context, Flow, FormId};

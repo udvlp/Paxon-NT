@@ -9,8 +9,8 @@
 //! page does not list it (`app::node_dlg` is its window), but keeps its place and tells it of
 //! channels renamed.
 
+use portable::time::Instant;
 use std::collections::BTreeMap;
-use std::time::Instant;
 
 use crate::status_text::StatusText;
 use config::{

@@ -2,6 +2,7 @@
 # Clippy and the tests on Windows, Linux (x64, arm64 and i686; armv7 Clippy only) and macOS.
 # On each system but armv7 it also renders all forms with the built-in fonts only (Selawik,
 # Paxon's console fonts) and checks that the images are bit-identical.
+# The window for the browser is checked by Clippy and built (its archive: web.yml).
 # The packages are built by release.yml.
 name: CI
 
@@ -44,7 +45,7 @@ jobs:
       - run: cargo fmt --all --check
 
   wasm:
-    name: Protocol for WebAssembly
+    name: Protocol and window for WebAssembly
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -52,11 +53,40 @@ jobs:
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
         with:
           toolchain: stable
+          components: clippy
           targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # the protocol crate stays buildable for a client in a web view (the mobile app)
       - run: cargo build -p proto --locked --target wasm32-unknown-unknown
       # and so does the relay's protocol, without the server
       - run: cargo build -p paxon-relay --no-default-features --locked --target wasm32-unknown-unknown
+      # the window in a page of the browser (crates/paxon-web, packaging/web)
+      - run: cargo clippy --target wasm32-unknown-unknown -p paxon-web --all-targets --locked -- -D warnings
+      # wasm-bindgen reads only what its own version has made: the one of Cargo.lock. A new
+      # version there needs its SHA-256 here and in web.yml (the digest GitHub lists).
+      - name: Install wasm-bindgen
+        env:
+          WASM_BINDGEN_SHA256: 98086fb6ceb07d67906c476c7d1ea86fa1a0c6b8ccf5d1023acdaf7088fec862
+        run: |
+          version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
+          name="wasm-bindgen-$version-x86_64-unknown-linux-musl"
+          curl -sSfL -o "$RUNNER_TEMP/wasm-bindgen.tar.gz" \
+            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$name.tar.gz"
+          echo "$WASM_BINDGEN_SHA256  $RUNNER_TEMP/wasm-bindgen.tar.gz" | sha256sum -c
+          sudo tar -C /usr/local/bin --strip-components=1 -xzf "$RUNNER_TEMP/wasm-bindgen.tar.gz" \
+            "$name/wasm-bindgen" "$name/wasm-bindgen-test-runner"
+      # the hashes of crates/paxon/tests/renders.txt, which every other system draws too
+      - name: Forms drawn as on the other systems (Node)
+        env:
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
+        run: cargo test -p paxon-web --release --locked --target wasm32-unknown-unknown --test renders
+      - name: Build the page
+        run: bash packaging/web/build.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web
+          path: out/web
+          if-no-files-found: error
 
   deny:
     name: Advisories, licenses and sources

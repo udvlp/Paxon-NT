@@ -39,7 +39,7 @@ impl App {
         if path.extension().is_none() {
             path.set_extension("txt");
         }
-        if path.exists() {
+        if portable::fs::is_there(&path) {
             let Ok(mut form) = forms.load(overwrite::FORM, cx.fonts()) else {
                 return;
             };
@@ -69,7 +69,7 @@ impl App {
         path: PathBuf,
         append: bool,
     ) {
-        let file = std::fs::OpenOptions::new()
+        let file = portable::fs::OpenOptions::new()
             .create(true)
             .write(true)
             .append(append)

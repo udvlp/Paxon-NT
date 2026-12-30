@@ -542,11 +542,13 @@ impl SendDialog {
 /// dot), each once. Links to folders inside the dropped folder are not followed (a link to a
 /// parent would recurse without end).
 fn add_dropped(items: &mut Vec<PathBuf>, path: &Path) {
-    if path.is_dir() {
-        let Ok(rd) = std::fs::read_dir(path) else { return };
+    if portable::fs::is_dir(path) {
+        let Ok(rd) = portable::fs::read_dir(path) else { return };
         let mut entries: Vec<PathBuf> = rd
             .filter_map(Result::ok)
-            .filter(|e| e.file_type().is_ok_and(|t| !t.is_symlink()) || !e.path().is_dir())
+            .filter(|e| {
+                e.file_type().is_ok_and(|t| !t.is_symlink()) || !portable::fs::is_dir(e.path())
+            })
             .map(|e| e.path())
             .collect();
         entries.sort();
@@ -557,7 +559,7 @@ fn add_dropped(items: &mut Vec<PathBuf>, path: &Path) {
             }
             add_dropped(items, &e);
         }
-    } else if path.exists() && !items.iter().any(|i| sendfile::same_path(i, path)) {
+    } else if portable::fs::is_there(path) && !items.iter().any(|i| sendfile::same_path(i, path)) {
         items.push(path.to_path_buf());
     }
 }
@@ -617,6 +619,10 @@ impl App {
             sending: None,
         };
         SendDialog::set_page(&mut f, 0);
+        // (a page gets no pictures from the clipboard)
+        if cfg!(target_family = "wasm") {
+            crate::controls::set_visible(&mut f, send::PASTE_PICTURE, false);
+        }
         ui::set_enabled(&mut f, send::BACK, false);
         ui::set_text(&mut f, send::TEXT_BEFORE, &self.config.run.history.send_text_before);
         ui::set_text(&mut f, send::TEXT_AFTER, &self.config.run.history.send_text_after);
@@ -627,7 +633,7 @@ impl App {
         ui::set_caption(&mut f, send::PGP_INFO, "");
         let (tx, rx) = mpsc::channel();
         let (ask, wake) = (self.ui.ask_gpg, self.wake.clone());
-        let asked = std::thread::Builder::new().name("gpg keys".into()).spawn(move || {
+        let asked = portable::work("gpg keys", move || {
             let _ = tx.send(ask());
             wake();
         });

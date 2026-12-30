@@ -1,8 +1,8 @@
 //! The ports of the devices as the program knows them: their state, the radio ports of link
 //! devices, and which device of the settings each one is.
 
+use portable::time::Instant;
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Instant;
 
 use crate::device_page::{DeviceClass, DeviceContext, PortView};
 use paxcore::{CoreLink, DeviceStatus, PortId, PortInfo, RadioId, RadioPort, SignalStats};

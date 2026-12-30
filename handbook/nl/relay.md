@@ -39,6 +39,8 @@ relay.
 Bij toegang van vóór het inschakelen kun je **Relay** en **Relay-ID** ook onder **Handmatig** aanvullen; zie
 [Toegang wijzigen](page:manage-access#change).
 
+Zonder installatie op de laptop volstaat een browser; zie [Het venster in de browser](page:browser).
+
 ## Privacy {#privacy}
 
 De verbinding is tussen venster en core versleuteld. De relay kent geen sleutels en kan geen roepnamen, teksten of bestanden lezen. Hij

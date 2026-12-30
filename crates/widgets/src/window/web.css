@@ -1,0 +1,40 @@
+html, body { margin: 0; height: 100%; overflow: hidden; }
+.paxon-main { position: fixed; inset: 0; z-index: 0; }
+.paxon-main .paxon-body { width: 100%; height: 100%; }
+.paxon-canvas { display: block; outline: none; touch-action: none; }
+.paxon-frame {
+  --bar: #f3f3f3; --text: #1a1a1a; --line: #a0a0a0;
+  position: fixed; left: 0; top: 0; display: flex; flex-direction: column;
+  max-width: 100vw; max-height: 100vh; background: var(--bar);
+  border: 1px solid var(--line); border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .35);
+}
+.paxon-dark .paxon-frame { --bar: #202020; --text: #f0f0f0; --line: #5a5a5a; }
+.paxon-bare { border-radius: 0; }
+.paxon-title {
+  flex: none; display: flex; align-items: center; height: 30px; padding-left: 10px;
+  color: var(--text); font: 12px "Segoe UI", system-ui, sans-serif;
+  cursor: default; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.paxon-caption { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.paxon-frame:not(:focus-within) .paxon-caption { opacity: .6; }
+.paxon-close { width: 44px; height: 30px; border-top-right-radius: 7px; display: grid; place-items: center; }
+.paxon-close::before { content: "\2715"; font-size: 12px; }
+.paxon-close:hover { background: #c42b1c; color: #fff; }
+.paxon-body { overflow: auto; min-height: 0; border-radius: 0 0 7px 7px; }
+.paxon-main .paxon-body { overflow: hidden; border-radius: 0; }
+.paxon-field {
+  position: absolute; left: 0; top: 0; width: 1px; height: 16px; padding: 0; border: 0;
+  margin: 0; outline: none; resize: none; overflow: hidden; opacity: 0; pointer-events: none;
+  font: 12px sans-serif; white-space: pre;
+}
+.paxon-grip { position: absolute; touch-action: none; }
+.paxon-grip-n, .paxon-grip-s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.paxon-grip-w, .paxon-grip-e { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.paxon-grip-n { top: -4px; } .paxon-grip-s { bottom: -4px; }
+.paxon-grip-w { left: -4px; } .paxon-grip-e { right: -4px; }
+.paxon-grip-nw, .paxon-grip-ne, .paxon-grip-sw, .paxon-grip-se { width: 12px; height: 12px; }
+.paxon-grip-nw { left: -4px; top: -4px; cursor: nwse-resize; }
+.paxon-grip-se { right: -4px; bottom: -4px; cursor: nwse-resize; }
+.paxon-grip-ne { right: -4px; top: -4px; cursor: nesw-resize; }
+.paxon-grip-sw { left: -4px; bottom: -4px; cursor: nesw-resize; }

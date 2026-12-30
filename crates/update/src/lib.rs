@@ -21,15 +21,18 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Once, OnceLock};
+use std::sync::OnceLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sha2::{Digest, Sha256};
 
 #[cfg(windows)]
 mod signature;
+#[cfg_attr(target_family = "wasm", path = "web/none.rs")]
+mod web;
 #[cfg(windows)]
 pub use signature::{check_setup, signer};
+use web::Web;
 
 /// Whether the installer `setup` may run (K-5): on Windows its signature is checked; elsewhere
 /// there is no Windows installer.
@@ -83,51 +86,10 @@ pub fn newer(tag: &str, current: &str) -> Option<String> {
     (version > current).then(|| format!("{}.{}.{}", version.0, version.1, version.2))
 }
 
-/// An HTTPS client that gives up after `timeout` in all.
-fn agent(timeout: Option<Duration>) -> ureq::Agent {
-    // ureq leaves the choice of rustls' cryptography to the program.
-    static PROVIDER: Once = Once::new();
-    PROVIDER.call_once(|| {
-        // ring needs no C toolchain beyond the one the workspace needs anyway (aws-lc-rs needs
-        // CMake and NASM).
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    });
-    let tls = ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::Rustls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    ureq::Agent::config_builder()
-        .timeout_global(timeout)
-        .timeout_connect(Some(Duration::from_secs(10)))
-        .tls_config(tls)
-        .build()
-        .into()
-}
-
-/// A GET request that names Paxon NT and its version, and nothing else.
-fn request(agent: &ureq::Agent, url: &str) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
-    agent.get(url).header("User-Agent", format!("Paxon-NT/{}", env!("CARGO_PKG_VERSION")))
-}
-
-fn get(agent: &ureq::Agent, url: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
-    request(agent, url).call().map_err(|e| e.to_string())
-}
-
-fn get_text(agent: &ureq::Agent, url: &str) -> Result<String, String> {
-    get(agent, url)?.body_mut().read_to_string().map_err(|e| e.to_string())
-}
-
 /// Asks GitHub for the tag of the latest release. It blocks for up to 10 seconds: call it off
 /// the window's thread.
 pub fn fetch_latest() -> Result<String, String> {
-    let agent = agent(Some(Duration::from_secs(10)));
-    let mut response = request(&agent, LATEST)
-        .header("Accept", "application/vnd.github+json")
-        .call()
-        .map_err(|e| e.to_string())?;
-    let body = response.body_mut().read_to_string().map_err(|e| e.to_string())?;
-    tag_of(&body)
+    tag_of(&Web::new(Duration::from_secs(10)).latest(LATEST)?)
 }
 
 /// The `tag_name` of GitHub's answer about a release.
@@ -290,10 +252,10 @@ pub fn download(
     let name = install.asset(version);
     let dir = install.download_dir().ok_or("no folder for the download")?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let agent = agent(Some(Duration::from_secs(30 * 60)));
-    let sums = get_text(&agent, &download_url(version, "SHA256SUMS.txt"))?;
+    let web = Web::new(Duration::from_secs(30 * 60));
+    let sums = web.text(&download_url(version, "SHA256SUMS.txt"))?;
     let expected = checksum_of(&sums, &name).ok_or("the release lists no checksum for it")?;
-    let file = fetch(&agent, version, &name, &dir, &expected, progress)?;
+    let file = fetch(&web, version, &name, &dir, &expected, progress)?;
     Ok(Download { file, sha256: expected })
 }
 
@@ -305,14 +267,14 @@ pub fn download_files(
     names: &[String],
     dir: &Path,
 ) -> Result<Vec<Download>, String> {
-    let agent = agent(Some(Duration::from_secs(30 * 60)));
-    let sums = get_text(&agent, &download_url(version, "SHA256SUMS.txt"))?;
+    let web = Web::new(Duration::from_secs(30 * 60));
+    let sums = web.text(&download_url(version, "SHA256SUMS.txt"))?;
     names
         .iter()
         .map(|name| {
             let expected = checksum_of(&sums, name)
                 .ok_or_else(|| format!("the release lists no checksum for {name}"))?;
-            let file = fetch(&agent, version, name, dir, &expected, |_, _| {})?;
+            let file = fetch(&web, version, name, dir, &expected, |_, _| {})?;
             Ok(Download { file, sha256: expected })
         })
         .collect()
@@ -375,7 +337,7 @@ pub fn install_alone(install: &Install, download: &Download) -> Result<(), Strin
 
 /// The package `name` in `dir`, downloaded unless it is there with the checksum `expected`.
 fn fetch(
-    agent: &ureq::Agent,
+    web: &Web,
     version: &str,
     name: &str,
     dir: &Path,
@@ -387,26 +349,16 @@ fn fetch(
         return Ok(file);
     }
     let part = dir.join(format!("{name}.part"));
-    let mut response = get(agent, &download_url(version, name))?;
-    let total = response.body().content_length();
-    let mut reader = response.body_mut().as_reader();
     let mut out = fs::File::create(&part).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 64 * 1024];
     let mut done = 0;
-    let copied = loop {
-        let n = match reader.read(&mut buffer) {
-            Ok(0) => break Ok(()),
-            Ok(n) => n,
-            Err(e) => break Err(e.to_string()),
-        };
-        hasher.update(&buffer[..n]);
-        if let Err(e) = out.write_all(&buffer[..n]) {
-            break Err(e.to_string());
-        }
-        done += n as u64;
+    let copied = web.read(&download_url(version, name), &mut |data, total| {
+        hasher.update(data);
+        out.write_all(data).map_err(|e| e.to_string())?;
+        done += data.len() as u64;
         progress(done, total);
-    };
+        Ok(())
+    });
     drop(out);
     let checked = copied.and_then(|()| {
         if hex(&hasher.finalize()) == expected {

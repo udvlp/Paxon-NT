@@ -1,8 +1,8 @@
 //! Sending a file as text: line ends CR LF and LF become CR, a UTF-8 file goes as Windows-1252
 //! (TR-18). The remote station ends it with `#ABORT#`, `//ABORT` or `//CUT` on a line of its own.
 
+use portable::time::{Instant, SystemTime};
 use std::io::Read;
-use std::time::{Instant, SystemTime};
 
 use crate::common::*;
 use crate::send::{Protocol, ReadSeek, SendJob, Source, TempFile};
@@ -61,7 +61,7 @@ impl TextSend {
         job: &SendJob,
         stream: &mut Box<dyn ReadSeek>,
         size: u64,
-        modified: Option<std::time::SystemTime>,
+        modified: Option<portable::time::SystemTime>,
     ) -> std::io::Result<Vec<u8>> {
         let limit = Limits::default().text_file;
         let too_large = || std::io::Error::new(std::io::ErrorKind::InvalidInput, "too large");

@@ -26,9 +26,9 @@ use super::ui;
 use crate::Forms;
 use crate::controls::set_visible;
 
-/// Tries a core on another computer; run on a thread of its own
-/// ([`super::ui::Host::core_tryer`]).
-pub type Tryer = Box<dyn FnOnce() -> Result<Tried, ConnectError> + Send>;
+/// Tries a core on another computer beside the window ([`super::ui::Host::core_tryer`]) and
+/// hands what came of it to its argument.
+pub type Tryer = Box<dyn FnOnce(Box<dyn FnOnce(Result<Tried, ConnectError>) + Send>) + Send>;
 
 /// Where a try comes to.
 type Slot = Arc<Mutex<Option<Result<Tried, ConnectError>>>>;
@@ -60,6 +60,8 @@ struct CoreDialog {
     failed: Option<(String, bool)>,
     /// Add anyway or Apply anyway was pressed.
     anyway: bool,
+    /// The core speaks another version of the protocol: a browser has a page of its own for it.
+    other_page: bool,
 }
 
 /// What is wrong with the core on another computer as typed; None: nothing (or the local core
@@ -75,7 +77,7 @@ fn problem(choice: &CoreChoice) -> Option<i18n::Id> {
         .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|p| p > 0));
     if !valid && !(address.is_empty() && !relay.is_empty()) {
         Some(t::BAD_ADDRESS)
-    } else if !relay.is_empty() && paxon_link::relay::client::parse_url(relay).is_err() {
+    } else if !relay.is_empty() && paxon_link::relay::parse_url(relay).is_err() {
         Some(t::BAD_RELAY)
     } else if !relay.is_empty() && choice.relay().is_none() {
         Some(t::BAD_CORE)
@@ -159,6 +161,7 @@ impl CoreDialog {
             tried: None,
             failed: None,
             anyway: false,
+            other_page: false,
         }
     }
 
@@ -204,7 +207,9 @@ impl CoreDialog {
         } else if let Some(p) = problem.filter(|_| !empty(&choice)) {
             p.text().to_string()
         } else if self.from_clipboard {
-            t::FROM_CLIPBOARD.text().to_string()
+            // (a page has it from its address)
+            let page = cfg!(target_family = "wasm");
+            (if page { t::FROM_ADDRESS } else { t::FROM_CLIPBOARD }).text().to_string()
         } else if change {
             t::NOTE_CHANGE.text().to_string()
         } else {
@@ -238,13 +243,14 @@ impl CoreDialog {
         let tryer = app.ui.host.core_tryer(&read(root));
         let slot: Slot = Arc::new(Mutex::new(None));
         let (into, wake) = (slot.clone(), app.wake.clone());
-        let spawned = std::thread::Builder::new().name("core try".into()).spawn(move || {
-            let tried = tryer();
-            *into.lock().unwrap_or_else(PoisonError::into_inner) = Some(tried);
-            wake();
+        let spawned = portable::work("core try", move || {
+            tryer(Box::new(move |tried| {
+                *into.lock().unwrap_or_else(PoisonError::into_inner) = Some(tried);
+                wake();
+            }));
         });
         match spawned {
-            Ok(_) => self.trying = Some(slot),
+            Ok(()) => self.trying = Some(slot),
             Err(e) => self.failed = Some(failure(&ConnectError::Other(e.to_string()))),
         }
     }
@@ -327,8 +333,10 @@ impl Dialog for CoreDialog {
     ) {
         let Some(settings) = app.config_path.clone() else { return };
         let choice = read(root);
-        let taken = self.tried.is_some() || self.anyway;
+        let taken = self.tried.is_some() || self.anyway || self.other_page;
         if result != DialogResult::Ok || problem(&choice).is_some() || !taken {
+            #[cfg(target_family = "wasm")]
+            app.page_declined(cx);
             return;
         }
         let label = self.label(root, &choice);
@@ -338,7 +346,7 @@ impl Dialog for CoreDialog {
                 favorites.put(Favorite::of(&choice, &label));
                 app.keep_favorites(cx, &favorites);
                 // reached: the window goes over to it
-                if self.tried.is_some() {
+                if self.tried.is_some() || self.other_page {
                     app.choose_core(cx, choice);
                 }
             }
@@ -367,7 +375,7 @@ fn core_dialog_form(forms: &Forms, cx: &mut Context) -> Option<Control> {
 
 /// The access line of the QR code in the picture file `path`; why not, as the user is told.
 fn access_of_picture(path: &std::path::Path) -> Result<String, String> {
-    let data = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let data = portable::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let picture =
         widgets::glyph::Glyph::from_picture(&data).ok_or_else(|| t::NO_QR.text().to_string())?;
     let (w, h) = (picture.width as usize, picture.height as usize);
@@ -385,6 +393,24 @@ impl App {
             return;
         }
         let clip = self.ui.host.clipboard_text().map(|s| s.trim().to_string());
+        self.add_core(forms, cx, clip);
+    }
+
+    /// A page is given the access `line` with its address while it runs.
+    #[cfg(target_family = "wasm")]
+    pub fn page_access(&mut self, forms: &Forms, cx: &mut Context, line: String) {
+        let Some((form_id, d)) = self.dialogs.find_mut::<CoreDialog>() else {
+            return self.add_core(forms, cx, Some(line));
+        };
+        (d.from_clipboard, d.trying, d.failed) = (true, None, None);
+        if let Some(root) = cx.get(form_id) {
+            ui::set_text(root, id::ACCESS, &line);
+            d.update(root);
+        }
+    }
+
+    /// Add another computer with the access line `clip`, if it is one.
+    pub(super) fn add_core(&mut self, forms: &Forms, cx: &mut Context, clip: Option<String>) {
         let line = clip.filter(|s| s.starts_with("paxon://") && Access::parse(s).is_ok());
         let Some(mut d) = core_dialog_form(forms, cx) else { return };
         let mut dialog = CoreDialog::new(Mode::Add);
@@ -430,6 +456,10 @@ impl App {
         match answer {
             Ok(tried) => {
                 d.tried = Some(tried);
+                cx.close(form_id, DialogResult::Ok);
+            }
+            Err(ConnectError::Version { .. }) if cfg!(target_family = "wasm") => {
+                d.other_page = true;
                 cx.close(form_id, DialogResult::Ok);
             }
             Err(e) => {

@@ -1,19 +1,29 @@
 //! Which core a window runs on ([`CoreChoice`]) and those it offers ([`Favorites`]).
 
 use std::io;
+#[cfg(not(target_family = "wasm"))]
 use std::net::Shutdown;
 use std::path::{Path, PathBuf};
+#[cfg(not(target_family = "wasm"))]
 use std::time::Duration;
 
 use paxcore::Waker;
 use paxon_base::paths::sibling;
 use paxon_relay::protocol::CoreId;
-use proto::{Key, stream};
+use proto::Key;
+#[cfg(not(target_family = "wasm"))]
+use proto::stream;
 
-use super::remote::{CONNECT, ConnectError, RemoteLink, Target, open, short_url};
+#[cfg(not(target_family = "wasm"))]
+use super::remote::{CONNECT, open, short_url};
+use super::remote::{ConnectError, RemoteLink, Target};
+#[cfg(not(target_family = "wasm"))]
 use crate::lock::CoreInfo;
+#[cfg(not(target_family = "wasm"))]
 use crate::relay::client;
-use crate::transport::{self, Transport};
+use crate::transport;
+#[cfg(not(target_family = "wasm"))]
+use crate::transport::Transport;
 
 /// Why an update request got no answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,9 +45,11 @@ impl std::fmt::Display for UpdateRequestError {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// How long the answer to an update request is waited for.
 const ANSWER: Duration = Duration::from_secs(30);
 
+#[cfg(not(target_family = "wasm"))]
 /// Asks the core at the other end of `t`, shown as `at`, to install `version`.
 fn ask_update(
     t: Transport,
@@ -53,6 +65,7 @@ fn ask_update(
     })
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Asks the core of this computer `info` to install `version`, with the key of its lock file
 /// (`paxon-core --self-update`). Its answer and reason.
 pub fn request_local_update(
@@ -99,7 +112,7 @@ impl CoreChoice {
 
     /// The choice for `settings`; none made (or unreadable): the local core.
     pub fn load(settings: &Path) -> CoreChoice {
-        std::fs::read_to_string(CoreChoice::path(settings))
+        portable::fs::read_to_string(CoreChoice::path(settings))
             .ok()
             .and_then(|t| toml::from_str(&t).ok())
             .unwrap_or_default()
@@ -148,6 +161,7 @@ impl CoreChoice {
         }
     }
 
+    #[cfg(not(target_family = "wasm"))]
     /// Asks the core on the other computer to install `version` (an update request): at its
     /// address, else through its relay. Its answer and reason.
     pub fn request_update(
@@ -185,23 +199,51 @@ impl CoreChoice {
         }
     }
 
+    #[cfg(not(target_family = "wasm"))]
     /// Connects to the core on the other computer: at its address, else through its relay.
     pub fn connect(&self, wake: Waker) -> Result<RemoteLink, ConnectError> {
         RemoteLink::start(self.target()?, wake)
     }
 
+    #[cfg(not(target_family = "wasm"))]
     /// Connects to it as a core that borrows a port of it ([`paxcore::knows::BORROWER`]); the
     /// link ends when the connection breaks.
     pub fn connect_borrower(&self, wake: Waker) -> Result<RemoteLink, ConnectError> {
         RemoteLink::start(Target::Borrower(Box::new(self.target()?)), wake)
     }
 
+    #[cfg(not(target_family = "wasm"))]
     /// Tries the core on the other computer as [`CoreChoice::connect`] reaches it and leaves
     /// again at once: what it told of itself, or why it could not be reached.
     pub fn try_core(&self) -> Result<Tried, ConnectError> {
         let (_, conn, _) = open(&self.target()?)?;
         conn.closer.shutdown(Shutdown::Both);
         Ok(Tried { computer: conn.computer, program: conn.program })
+    }
+
+    /// Connects to the core on the other computer, as a page does: `done` is told.
+    #[cfg(target_family = "wasm")]
+    pub fn begin(
+        &self,
+        wake: Waker,
+        done: impl FnOnce(Result<RemoteLink, ConnectError>) + 'static,
+    ) {
+        match self.target() {
+            Ok(target) => RemoteLink::begin(target, wake, done),
+            Err(e) => done(Err(e)),
+        }
+    }
+
+    /// Tries the core on the other computer and leaves again at once: `done` is told what it
+    /// said of itself, or why it could not be reached.
+    #[cfg(target_family = "wasm")]
+    pub fn begin_try(&self, done: impl FnOnce(Result<Tried, ConnectError>) + 'static) {
+        match self.target() {
+            Ok(target) => RemoteLink::begin_try(&target, |r| {
+                done(r.map(|(computer, program)| Tried { computer, program }));
+            }),
+            Err(e) => done(Err(e)),
+        }
     }
 
     fn target(&self) -> Result<Target, ConnectError> {
@@ -323,7 +365,7 @@ impl Favorites {
     /// The favourites for `settings`. Before there were any (an older version): the core on
     /// another computer chosen in the core switcher, if one was.
     pub fn load(settings: &Path) -> Favorites {
-        match std::fs::read_to_string(Favorites::path(settings)) {
+        match portable::fs::read_to_string(Favorites::path(settings)) {
             Ok(t) => toml::from_str(&t).unwrap_or_default(),
             Err(_) => {
                 let c = CoreChoice::load(settings);

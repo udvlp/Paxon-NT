@@ -60,7 +60,7 @@ impl File {
 
 /// What the file has. One that cannot be read is kept beside the new one.
 pub(super) fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
-    let text = match std::fs::read_to_string(path) {
+    let text = match portable::fs::read_to_string(path) {
         Ok(t) => Ok(t),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return T::default(),
         Err(e) => Err(e.to_string()),
@@ -69,7 +69,7 @@ pub(super) fn read<T: DeserializeOwned + Default>(path: &Path) -> T {
         Ok(c) => c,
         Err(e) => {
             let bad = path.with_extension("toml.bad");
-            let kept = std::fs::rename(path, &bad);
+            let kept = portable::fs::rename(path, &bad);
             let kept =
                 kept.map_or_else(|e| e.to_string(), |()| format!("kept as {}", bad.display()));
             log::error(format_args!("{}: {e}; {kept}", path.display()));

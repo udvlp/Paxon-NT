@@ -18,6 +18,11 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(target_family = "wasm")]
+mod browser;
+
+#[cfg(target_family = "wasm")]
+use browser::Shown;
 #[cfg(all(unix, not(target_os = "macos")))]
 use desktop::Shown;
 #[cfg(target_os = "macos")]
@@ -47,6 +52,12 @@ pub struct Notifier {
     clicked: Clicked,
     /// Made with the first note: a program that shows none has no icon and no connection.
     shown: Option<Shown>,
+}
+
+/// The user wants notifications: a browser is asked whether the page may show them.
+#[cfg(target_family = "wasm")]
+pub fn wanted() {
+    browser::ask();
 }
 
 impl Notifier {

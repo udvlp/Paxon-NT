@@ -349,8 +349,8 @@ fn test_gpg(tag: &str, uid: &str) -> Option<(Gpg, PathBuf)> {
         return None;
     };
     let home = std::env::temp_dir().join(format!("paxon-gpg-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&home);
-    std::fs::create_dir_all(&home).ok()?;
+    let _ = portable::fs::remove_dir_all(&home);
+    portable::fs::create_dir_all(&home).ok()?;
     gpg.home = Some(home.clone());
     let gen_args: Vec<OsString> =
         ["--batch", "--passphrase", "", "--quick-gen-key", uid, "ed25519", "sign", "never"]
@@ -369,7 +369,7 @@ fn test_gpg(tag: &str, uid: &str) -> Option<(Gpg, PathBuf)> {
 fn kill_agent(gpg: &Gpg, home: &Path) {
     let conf = gpg.path.with_file_name(if cfg!(windows) { "gpgconf.exe" } else { "gpgconf" });
     let _ = Command::new(conf).arg("--kill").arg("gpg-agent").env("GNUPGHOME", home).status();
-    let _ = std::fs::remove_dir_all(home);
+    let _ = portable::fs::remove_dir_all(home);
 }
 
 #[test]
@@ -439,7 +439,7 @@ fn station_keys_go_into_their_own_key_ring() {
         return;
     };
     let stations = home.with_file_name(format!("paxon-gpg-stations-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&stations);
+    let _ = portable::fs::remove_dir_all(&stations);
     let gpg = gpg.with_stations_home(&stations);
     let key = &other.secret_keys().unwrap()[0].fingerprint;
     let signed = other.sign(key, "", b"Hallo\r").unwrap();
@@ -473,15 +473,15 @@ fn station_keys_go_into_their_own_key_ring() {
 fn gpg_in_install_dir_prefers_bin_and_resolves_dot_dot() {
     let root = std::env::temp_dir().join(format!("paxon-gpgdir-{}", std::process::id()));
     let gnupg = root.join("GnuPG");
-    std::fs::create_dir_all(gnupg.join("bin")).unwrap();
-    std::fs::create_dir_all(root.join("Gpg4win")).unwrap();
+    portable::fs::create_dir_all(gnupg.join("bin")).unwrap();
+    portable::fs::create_dir_all(root.join("Gpg4win")).unwrap();
     // only <dir>\gpg.exe
-    std::fs::write(gnupg.join("gpg.exe"), b"").unwrap();
+    portable::fs::write(gnupg.join("gpg.exe"), b"").unwrap();
     let via = root.join("Gpg4win").join("..").join("GnuPG");
     assert_eq!(gpg_in_install_dir(&via), Some(gnupg.join("gpg.exe")));
     // <dir>\bin\gpg.exe comes first
-    std::fs::write(gnupg.join("bin").join("gpg.exe"), b"").unwrap();
+    portable::fs::write(gnupg.join("bin").join("gpg.exe"), b"").unwrap();
     assert_eq!(gpg_in_install_dir(&via), Some(gnupg.join("bin").join("gpg.exe")));
     assert_eq!(gpg_in_install_dir(&root.join("Gpg4win")), None);
-    let _ = std::fs::remove_dir_all(&root);
+    let _ = portable::fs::remove_dir_all(&root);
 }

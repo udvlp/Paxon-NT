@@ -108,7 +108,7 @@ pub fn integrate() {
         .filter(|d| Path::new(d).is_absolute())
         .map(PathBuf::from)
         .collect();
-    for (path, content) in plan(&appimage, &data_home, &data_dirs, |p| std::fs::read(p).ok()) {
+    for (path, content) in plan(&appimage, &data_home, &data_dirs, |p| portable::fs::read(p).ok()) {
         let _ = write(&path, &content);
     }
 }
@@ -116,11 +116,11 @@ pub fn integrate() {
 /// Writes `content` to `path` through a file next to it, so that a reader never sees half.
 fn write(path: &Path, content: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
+        portable::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp-paxon");
-    std::fs::write(&tmp, content)?;
-    std::fs::rename(&tmp, path)
+    portable::fs::write(&tmp, content)?;
+    portable::fs::rename(&tmp, path)
 }
 
 #[cfg(test)]

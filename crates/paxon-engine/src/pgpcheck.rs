@@ -280,8 +280,8 @@ impl LineWatcher for PgpWatcher {
 
 #[cfg(test)]
 mod tests {
+    use portable::time::{Duration, Instant};
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::time::{Duration, Instant};
 
     use paxcore::{
         Command, CoreHandle, Event, LoopbackPort, MyCall, OutputKind, Settings, TestDevices,

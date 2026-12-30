@@ -8,12 +8,16 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# time and files, in a browser too
+portable.workspace = true
 delphi.workspace = true
 cp1252.workspace = true
 pxtext.workspace = true
 tempname.workspace = true
 md-5.workspace = true
 jiff.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 trash = "5"
 fs4 = "1.1.1"
 

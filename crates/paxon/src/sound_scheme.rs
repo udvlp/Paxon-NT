@@ -223,7 +223,7 @@ pub fn apply(
 
 /// Reads the scheme `path` (ANSI or UTF-8).
 pub fn read(path: &Path) -> io::Result<BTreeMap<u8, SchemeSound>> {
-    let bytes = std::fs::read(path)?;
+    let bytes = portable::fs::read(path)?;
     let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
     let text = pxtext::decode_utf8_or_ansi(bytes);
     Ok(parse(&text, &folder_of(&path.to_string_lossy())))
@@ -279,7 +279,7 @@ pub fn render(existing: &str, lines: &[String]) -> String {
 /// Saves the sounds as the scheme `path`, in ANSI if the text allows it (the earlier Paxon
 /// (Delphi) reads only ANSI), otherwise in UTF-8.
 pub fn write(path: &Path, sounds: &[(u8, SchemeSound)], default_dir: &Path) -> io::Result<()> {
-    let existing = std::fs::read(path)
+    let existing = portable::fs::read(path)
         .map(|b| pxtext::decode_utf8_or_ansi(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&b)))
         .unwrap_or_default();
     let folder = folder_of(&path.to_string_lossy());
@@ -291,7 +291,7 @@ pub fn write(path: &Path, sounds: &[(u8, SchemeSound)], default_dir: &Path) -> i
     } else {
         text.into_bytes()
     };
-    std::fs::write(path, bytes)
+    portable::fs::write(path, bytes)
 }
 
 /// The name of a sound event in the settings, in the language set.
@@ -374,11 +374,11 @@ mod tests {
     #[test]
     fn reads_a_delphi_scheme() {
         let dir = std::env::temp_dir().join(format!("paxon-scheme-{}-delphi", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let _ = portable::fs::remove_dir_all(&dir);
+        portable::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("Mein Schema.pxs");
         let text = b"[Other]\r\n01=2,\r\n[Paxon Sound Scheme]\r\n00=0,\r\n01=1,\"Default\\Paxon Connected (outgoing).wav\"\r\n02=1,\"D:\\Kl\xe4nge\\Klingel.wav\"\r\n03=2,\r\n04=..\\alt.wav\r\n05=\r\n06=1,\"\\Sounds\\x.wav\"\r\n";
-        std::fs::write(&path, text).unwrap();
+        portable::fs::write(&path, text).unwrap();
         let m = read(&path).unwrap();
         let folder = dir.to_string_lossy().into_owned();
         let f = |rel: &str| expand(&format!("{folder}{SEP}{rel}"));
@@ -399,18 +399,18 @@ mod tests {
         assert!(!m.contains_key(&5));
         assert_eq!(m[&6].wav_file, expand(&format!("{}\\Sounds\\x.wav", drive(&folder))));
         assert_eq!(m.len(), 6);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = portable::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn written_schemes_read_back() {
         let dir = std::env::temp_dir().join(format!("paxon-scheme-{}-round", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = portable::fs::remove_dir_all(&dir);
         let default = dir.join("Default");
-        std::fs::create_dir_all(&default).unwrap();
+        portable::fs::create_dir_all(&default).unwrap();
         let path = dir.join("Test.pxs");
         // an old section and another one in the file: the section is written anew
-        std::fs::write(&path, "[Paxon Sound Scheme]\n09=1,alt.wav\n[Notiz]\nx=y\n").unwrap();
+        portable::fs::write(&path, "[Paxon Sound Scheme]\n09=1,alt.wav\n[Notiz]\nx=y\n").unwrap();
         let other = if cfg!(windows) {
             r"Q:\Klänge\Glocke.wav".to_string()
         } else {
@@ -430,7 +430,7 @@ mod tests {
             (5, SchemeSound { signal: Signal::Wave, wav_file: other.clone() }),
         ];
         write(&path, &sounds, &default).unwrap();
-        let bytes = std::fs::read(&path).unwrap();
+        let bytes = portable::fs::read(&path).unwrap();
         let text = pxtext::decode_utf8_or_ansi(&bytes);
         assert!(text.contains("[Notiz]\nx=y\n"), "{text}");
         assert!(text.contains("01=1,\"Default\\Paxon Ring.wav\"\n"), "{text}");
@@ -448,7 +448,7 @@ mod tests {
         assert_eq!(m[&3], sounds[2].1);
         assert_eq!(m[&4], sounds[3].1);
         assert_eq!(m[&5].wav_file, other);
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = portable::fs::remove_dir_all(&dir);
     }
 
     #[test]

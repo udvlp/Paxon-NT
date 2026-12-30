@@ -259,6 +259,8 @@ impl App {
         let p = self.config.run.windows.settings;
         let least = dialog.window().map_or(0, |w| w.min_width);
         main_window::restore_position(&mut dialog, p, least, cx.fonts());
+        #[cfg(target_family = "wasm")]
+        super::page::page_settings(&mut dialog);
         dialog.layout(cx.fonts());
         self.dialogs.show(cx, dialog, SettingsWindow { d });
         // the devices of the core's computer as they are now (USB adapters come and go)
@@ -404,6 +406,8 @@ impl App {
         let dir = self.sound_folder();
         let f =
             self.ui.host.pick_file(tr!(S::OPEN_DIALOG_TITLE), &dir, tr!(S::OPEN_DIALOG_FILTER))?;
+        #[cfg(target_family = "wasm")]
+        let f = self.page_sound(f, &dir);
         Some(f.to_string_lossy().into_owned())
     }
 
@@ -419,7 +423,11 @@ impl App {
             tr!(S::LOAD_SAVE_DIALOG_FILTER),
         )?;
         match crate::sound_scheme::read(&path) {
-            Ok(s) => Some(s),
+            Ok(s) => {
+                #[cfg(target_family = "wasm")]
+                self.page_scheme(&s);
+                Some(s)
+            }
             // a file that cannot be opened reads as an empty scheme
             Err(e) => {
                 crate::log::error(format_args!("{}: {e}", path.display()));
@@ -433,7 +441,7 @@ impl App {
     pub(super) fn pick_scheme_to_save(&mut self) -> Option<PathBuf> {
         use i18n::{sounds as S, tr};
         let dir = self.sound_folder();
-        let _ = std::fs::create_dir_all(&dir);
+        let _ = portable::fs::create_dir_all(&dir);
         let mut path = self.ui.host.pick_save(
             tr!(S::SAVE_DIALOG_TITLE),
             &dir,

@@ -115,6 +115,10 @@ Datenübertragung ins Internet
 Mobilgeräte
 :   Die App Paxon Remote bedient ein Paxon auf einem anderen Rechner.
 
+Paxon im Browser
+:   Das Fenster läuft auch in einem Desktop-Browser und bedient dann ein Paxon auf einem anderen Rechner; siehe
+    [Das Fenster im Browser](page:browser).
+
 ## Abkürzungen {#glossary}
 
 AFSK, FSK

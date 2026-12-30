@@ -238,7 +238,7 @@ fn privacy_url(lang: i18n::Language) -> &'static str {
 /// Whether the dialog `root` has the public relay turned on.
 fn public_relay(root: &Control) -> bool {
     relay_of(root)
-        .and_then(|url| paxon_link::relay::client::parse_url(&url).ok())
+        .and_then(|url| paxon_link::relay::parse_url(&url).ok())
         .is_some_and(|u| u.host.eq_ignore_ascii_case(PUBLIC_RELAY_HOST))
 }
 
@@ -248,7 +248,7 @@ fn relay_of(root: &Control) -> Option<String> {
         return Some(String::new());
     }
     let url = ui::text(root, id::RELAY_URL).trim().to_string();
-    paxon_link::relay::client::parse_url(&url).is_ok().then_some(url)
+    paxon_link::relay::parse_url(&url).is_ok().then_some(url)
 }
 
 /// What the core says of its relay link.
@@ -642,13 +642,16 @@ impl App {
         let connected = link.as_ref().is_some_and(|l| l.connected);
         let now = match state {
             _ if !connected => Some(i18n::main::STATE_LOST.text().to_string()),
-            Some(s) => Some(super::core_state::run_line(s, std::time::Instant::now())),
+            Some(s) => Some(super::core_state::run_line(s, portable::time::Instant::now())),
             None => None,
         };
         let now = now.map(|n| i18n::tr!(t::RUN_NOW, &n)).unwrap_or_default();
         ui::set_caption(&mut d, id::RUN_NOW, &now);
+        #[cfg(not(target_family = "wasm"))]
         let system_allowed =
             self.config_path.as_ref().is_some_and(|p| crate::link::service_settings(p).is_some());
+        #[cfg(target_family = "wasm")]
+        let system_allowed = false;
         ui::set_enabled(&mut d, id::STOP, link.is_some());
         // a core of before lets only the window on its own computer manage the keys
         let cannot = remote

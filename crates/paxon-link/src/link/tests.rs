@@ -1,7 +1,7 @@
+use portable::time::{Duration, Instant};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
 use std::thread;
-use std::time::{Duration, Instant};
 
 use paxcore::{ChannelNo, Command, CoreLink, Event, Waker};
 use proto::stream;

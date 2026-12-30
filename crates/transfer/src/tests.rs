@@ -1,8 +1,8 @@
 //! Round trips sender to receiver over a simulated link, with temporary folders.
 
+use portable::time::{Duration, Instant};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use crate::*;
 
@@ -18,8 +18,8 @@ impl TempDir {
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
-        let _ = std::fs::remove_dir_all(&p);
-        std::fs::create_dir_all(&p).unwrap();
+        let _ = portable::fs::remove_dir_all(&p);
+        portable::fs::create_dir_all(&p).unwrap();
         Self(p)
     }
 
@@ -30,7 +30,7 @@ impl TempDir {
 
 impl Drop for TempDir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = portable::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -250,7 +250,7 @@ fn joined(n: Option<&Notice>) -> &[Notice] {
 }
 
 fn only_file(dir: &Path) -> PathBuf {
-    let v: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+    let v: Vec<PathBuf> = portable::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
     assert_eq!(v.len(), 1, "{v:?}");
     v[0].clone()
 }
@@ -265,9 +265,9 @@ fn yapp_round_trip() {
         let dir = TempDir::new("yapp");
         let src = dir.path().join("Bild.jpg");
         let data = test_data(size, 5);
-        std::fs::write(&src, &data).unwrap();
-        let date = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
-        std::fs::File::options().write(true).open(&src).unwrap().set_modified(date).unwrap();
+        portable::fs::write(&src, &data).unwrap();
+        let date = portable::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        portable::fs::File::options().write(true).open(&src).unwrap().set_modified(date).unwrap();
         let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
         let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
         start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Yapp));
@@ -276,8 +276,8 @@ fn yapp_round_trip() {
         assert_eq!(b.ends[0].reason, EndReason::Finished);
         assert_eq!(b.sent[1], b"\x06\x06");
         assert_eq!(b.saved[0].file_name().unwrap(), "Bild.jpg");
-        assert_eq!(std::fs::read(&b.saved[0]).unwrap(), data);
-        assert_eq!(std::fs::metadata(&b.saved[0]).unwrap().modified().unwrap(), date);
+        assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), data);
+        assert_eq!(portable::fs::metadata(&b.saved[0]).unwrap().modified().unwrap(), date);
         assert_eq!(file_names(&b.ctx.incomplete_dir), Vec::<String>::new());
         assert_eq!((a.sounds, b.sounds.len()), (vec![Sound::Start, Sound::Success], 2));
     }
@@ -288,7 +288,7 @@ fn yapp_round_trip() {
 fn yapp_to_a_plain_receiver() {
     let dir = TempDir::new("yappp");
     let src = dir.path().join("a.txt");
-    std::fs::write(&src, b"hello").unwrap();
+    portable::fs::write(&src, b"hello").unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut none = Side::new(ctx(&dir.path().join("b"), "X"));
     let mut job = SendJob::new(&src, Protocol::Yapp);
@@ -315,7 +315,7 @@ fn yapp_to_a_plain_receiver() {
 fn yapp_sender_repeats_its_start() {
     let dir = TempDir::new("yappi");
     let src = dir.path().join("a.txt");
-    std::fs::write(&src, b"hello").unwrap();
+    portable::fs::write(&src, b"hello").unwrap();
     let (mut t, _) = start_send(SendJob::new(&src, Protocol::Yapp), ctx(dir.path(), "X")).unwrap();
     let mut now = Instant::now();
     let mut sent = Vec::new();
@@ -337,7 +337,7 @@ fn yapp_resumes_after_a_disconnect() {
     let dir = TempDir::new("yappr");
     let src = dir.path().join("big.bin");
     let data = test_data(30_000, 3);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Yapp));
@@ -359,7 +359,7 @@ fn yapp_resumes_after_a_disconnect() {
     let packets = a.sent.iter().filter(|p| p[0] == 2).count() as u64;
     assert_eq!(packets, (30_000 - got).div_ceil(250));
     assert_eq!(b.ends.last().unwrap().reason, EndReason::Finished);
-    assert_eq!(std::fs::read(b.saved.last().unwrap()).unwrap(), data);
+    assert_eq!(portable::fs::read(b.saved.last().unwrap()).unwrap(), data);
     assert_eq!(file_names(&b.ctx.incomplete_dir), Vec::<String>::new());
 }
 
@@ -387,7 +387,7 @@ fn yapp_sender_that_cannot_resume_sends_all_the_next_time() {
     b.deliver(b"\x02\x05he".to_vec(), now);
     assert_eq!(b.deliver(b"llo\x03\x01".to_vec(), now), [b"\x06\x03"]);
     assert_eq!(b.deliver(b"\x04\x01DB0RX>\r".to_vec(), now), [b"\x06\x04"]);
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"hello");
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), b"hello");
     assert_eq!(b.ends.last().unwrap().leftover, b"DB0RX>\r");
 }
 
@@ -403,7 +403,7 @@ fn yapp_receives_several_files() {
     assert_eq!(b.ends[0].reason, EndReason::Aborted);
     assert!(b.prompts.contains(&Notice::YappReason("end".into())), "{:?}", b.prompts);
     assert_eq!(b.saved.len(), 1);
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"A");
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), b"A");
 }
 
 /// The files of a transfer stay open until its end: it takes only so many, and they are kept.
@@ -470,7 +470,7 @@ fn didadit_round_trip() {
     let dir = TempDir::new("did");
     let src = dir.path().join("source.bin");
     let data = test_data(10_000, 1);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -480,9 +480,9 @@ fn didadit_round_trip() {
     assert_eq!(b.ends[0].reason, EndReason::Finished);
     assert_eq!(b.saved.len(), 1);
     assert_eq!(b.saved[0].file_name().unwrap(), "source.bin");
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), data);
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), data);
     // Nothing left in the incomplete folder, no index file.
-    assert_eq!(std::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
+    assert_eq!(portable::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
     assert!(a.sounds.contains(&Sound::Success) && b.sounds.contains(&Sound::Success));
 }
 
@@ -490,7 +490,7 @@ fn didadit_round_trip() {
 fn didadit_wire_format() {
     let dir = TempDir::new("didw");
     let src = dir.path().join("a b.txt");
-    std::fs::write(&src, b"hello").unwrap();
+    portable::fs::write(&src, b"hello").unwrap();
     let (_t, out) =
         start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
     let p = out.packets();
@@ -512,7 +512,7 @@ fn didadit_lost_packets_are_requested() {
     let dir = TempDir::new("didl");
     let src = dir.path().join("lossy.dat");
     let data = test_data(20_000, 2);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -520,7 +520,7 @@ fn didadit_lost_packets_are_requested() {
     pump(&mut a, &mut b, |n, _| matches!(n, 5 | 17 | 18 | 40), 20_000);
     assert_eq!(b.ends[0].reason, EndReason::Finished);
     assert_eq!(a.ends[0].reason, EndReason::Finished);
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), data);
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), data);
     let blocks = b.sent_blocks();
     assert_eq!(blocks.first(), Some(&didadit_proto::BLOCK_START));
     assert!(blocks.contains(&didadit_proto::BLOCK_REQ), "{blocks:?}");
@@ -534,7 +534,7 @@ fn didadit_resume_after_disconnect() {
     let dir = TempDir::new("didr");
     let src = dir.path().join("big.bin");
     let data = test_data(30_000, 3);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -552,7 +552,7 @@ fn didadit_resume_after_disconnect() {
     let o = b.transfer.as_mut().unwrap().disconnected();
     b.apply(o);
     assert_eq!(b.ends[0].reason, EndReason::Disconnected);
-    let index: Vec<_> = std::fs::read_dir(&b.ctx.incomplete_dir)
+    let index: Vec<_> = portable::fs::read_dir(&b.ctx.incomplete_dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
@@ -585,8 +585,8 @@ fn didadit_resume_after_disconnect() {
     assert!(off > 0 && off <= got, "resume offset {off}, received {got}");
     pump(&mut a, &mut b, |_, _| false, 10_000);
     assert_eq!(b.ends.last().unwrap().reason, EndReason::Finished);
-    assert_eq!(std::fs::read(b.saved.last().unwrap()).unwrap(), data);
-    assert_eq!(std::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
+    assert_eq!(portable::fs::read(b.saved.last().unwrap()).unwrap(), data);
+    assert_eq!(portable::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
 }
 
 #[test]
@@ -594,7 +594,7 @@ fn didadit_resume_needs_same_call() {
     let dir = TempDir::new("didc");
     let src = dir.path().join("f.bin");
     let data = test_data(8_000, 4);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let b_root = dir.path().join("b");
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&b_root, "DL1ABC"));
@@ -616,9 +616,9 @@ fn didadit_resume_needs_same_call() {
     start_sender(&mut a2, &mut b2, SendJob::new(&src, Protocol::Didadit));
     pump(&mut a2, &mut b2, |_, _| false, 10_000);
     assert_eq!(b2.ends[0].reason, EndReason::Finished);
-    assert_eq!(std::fs::read(&b2.saved[0]).unwrap(), data);
+    assert_eq!(portable::fs::read(&b2.saved[0]).unwrap(), data);
     // The partial file of the first station is still there.
-    let names: Vec<_> = std::fs::read_dir(&b.ctx.incomplete_dir)
+    let names: Vec<_> = portable::fs::read_dir(&b.ctx.incomplete_dir)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
@@ -629,7 +629,7 @@ fn didadit_resume_needs_same_call() {
 fn didadit_cancel_by_receiver() {
     let dir = TempDir::new("didx");
     let src = dir.path().join("c.bin");
-    std::fs::write(&src, test_data(20_000, 5)).unwrap();
+    portable::fs::write(&src, test_data(20_000, 5)).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -658,7 +658,7 @@ fn the_rest_after_a_cancel_is_no_text() {
             let at = format!("{protocol:?}, {} bytes, listens: {listens}", data.len());
             let dir = TempDir::new("rest");
             let src = dir.path().join("c.bin");
-            std::fs::write(&src, &data).unwrap();
+            portable::fs::write(&src, &data).unwrap();
             let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
             let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
             start_sender(&mut a, &mut b, SendJob::new(&src, protocol));
@@ -730,7 +730,7 @@ fn only_an_own_end_drains() {
 fn didadit_sender_shows_text_before_ok() {
     let dir = TempDir::new("didt");
     let src = dir.path().join("f.bin");
-    std::fs::write(&src, b"abc").unwrap();
+    portable::fs::write(&src, b"abc").unwrap();
     let (mut t, _) =
         start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
     let now = Instant::now();
@@ -750,7 +750,7 @@ fn didadit_sender_shows_text_before_ok() {
 fn didadit_chat_and_echo() {
     let dir = TempDir::new("didch");
     let src = dir.path().join("c.bin");
-    std::fs::write(&src, test_data(5_000, 6)).unwrap();
+    portable::fs::write(&src, test_data(5_000, 6)).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -769,7 +769,7 @@ fn didadit_typed_text_waits_after_fin_until_a_req() {
     use crate::didadit_proto::{BLOCK_FIN, BLOCK_REQ};
     let dir = TempDir::new("didfin");
     let src = dir.path().join("f.bin");
-    std::fs::write(&src, test_data(3_000, 8)).unwrap();
+    portable::fs::write(&src, test_data(3_000, 8)).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -800,15 +800,15 @@ fn didadit_typed_text_waits_after_fin_until_a_req() {
 fn autobin_keeps_the_file_date() {
     let dir = TempDir::new("abd");
     let src = dir.path().join("alt.txt");
-    std::fs::write(&src, test_data(2_000, 11)).unwrap();
-    let t = std::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
-    std::fs::OpenOptions::new().write(true).open(&src).unwrap().set_modified(t).unwrap();
+    portable::fs::write(&src, test_data(2_000, 11)).unwrap();
+    let t = portable::time::SystemTime::UNIX_EPOCH + Duration::from_secs(1_500_000_000);
+    portable::fs::OpenOptions::new().write(true).open(&src).unwrap().set_modified(t).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::AutoBin));
     pump(&mut a, &mut b, |_, _| false, 10_000);
     assert_eq!(b.ends[0].reason, EndReason::Finished);
-    let got = std::fs::metadata(&b.saved[0]).unwrap().modified().unwrap();
+    let got = portable::fs::metadata(&b.saved[0]).unwrap().modified().unwrap();
     let diff = t.duration_since(got).unwrap_or_else(|e| e.duration());
     assert!(diff <= Duration::from_secs(2), "{got:?}");
 }
@@ -817,11 +817,11 @@ fn autobin_keeps_the_file_date() {
 fn part_files_are_deleted_with_their_jobs() {
     let dir = TempDir::new("bstmp");
     let src = dir.path().join("x.bin");
-    std::fs::write(&src, test_data(3_000, 12)).unwrap();
+    portable::fs::write(&src, test_data(3_000, 12)).unwrap();
     let mut pre = Preprocessor::new(&src, Protocol::Didadit);
     pre.size_per_part = 1;
     pre.temp_dir = dir.path().join("tmp");
-    let count = || std::fs::read_dir(dir.path().join("tmp")).unwrap().count();
+    let count = || portable::fs::read_dir(dir.path().join("tmp")).unwrap().count();
     let mut jobs = pre.prepare().unwrap();
     assert_eq!(count(), 3);
     assert!(jobs[0].is_temporary());
@@ -840,7 +840,7 @@ fn autobin_round_trip_with_trailing_text() {
     let dir = TempDir::new("ab");
     let src = dir.path().join("pic.jpg");
     let data = test_data(3_000, 7);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     let mut job = SendJob::new(&src, Protocol::AutoBin);
@@ -849,7 +849,7 @@ fn autobin_round_trip_with_trailing_text() {
     pump(&mut a, &mut b, |_, _| false, 10_000);
     assert_eq!(a.ends[0].reason, EndReason::Finished);
     assert_eq!(b.ends[0].reason, EndReason::Finished);
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), data);
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), data);
     assert_eq!(b.saved[0].file_name().unwrap(), "pic.jpg");
     // The text after the file arrives as text at the receiver.
     assert!(b.text.ends_with(b"/EX\r"), "{:?}", String::from_utf8_lossy(&b.text));
@@ -895,7 +895,7 @@ fn autobin_zero_length_and_bad_header() {
         .iter()
         .filter_map(|a| if let Action::Saved(p) = a { Some(p) } else { None })
         .collect();
-    assert_eq!(std::fs::read(saved[0]).unwrap(), b"");
+    assert_eq!(portable::fs::read(saved[0]).unwrap(), b"");
 
     let det = Detected { kind: Kind::AutoBin, header: b"#BIN#abc\r".to_vec(), rest: Vec::new() };
     let (_, out) = start_receive(det, ctx(dir.path(), "DL1ABC"), now);
@@ -907,7 +907,7 @@ fn autobin_zero_length_and_bad_header() {
 fn autobin_abort_by_receiver_and_refusal() {
     let dir = TempDir::new("abx");
     let src = dir.path().join("f.bin");
-    std::fs::write(&src, test_data(5_000, 8)).unwrap();
+    portable::fs::write(&src, test_data(5_000, 8)).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::AutoBin));
@@ -919,7 +919,7 @@ fn autobin_abort_by_receiver_and_refusal() {
     pump(&mut a, &mut b, |_, _| false, 100);
     assert_eq!(a.ends[0].reason, EndReason::Aborted);
     // The partial file is gone.
-    assert_eq!(std::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
+    assert_eq!(portable::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
 
     // #NO# before the start.
     let (mut t, _) =
@@ -935,7 +935,7 @@ fn autobin_abort_by_receiver_and_refusal() {
 fn text_behind_an_abort_is_handed_back() {
     let dir = TempDir::new("abr");
     let src = dir.path().join("f.txt");
-    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    portable::fs::write(&src, b"x\n".repeat(1000)).unwrap();
     let now = Instant::now();
     for (protocol, first, abort) in [
         (Protocol::AutoBin, &b""[..], &b"#NO#\r"[..]),
@@ -970,7 +970,7 @@ fn autobin_file_that_reads_like_an_abort() {
         let out = finish_check(t, out);
         assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Finished);
         let saved = out.actions.iter().find_map(|a| match a {
-            Action::Saved(p) => Some(std::fs::read(p).unwrap()),
+            Action::Saved(p) => Some(portable::fs::read(p).unwrap()),
             _ => None,
         });
         saved.unwrap()
@@ -1024,7 +1024,7 @@ fn autobin_over_a_stream() {
     let end = out.end.unwrap();
     assert_eq!((end.reason, end.leftover), (EndReason::Finished, b"=> ".to_vec()));
     let src = dir.path().join("a.bin");
-    std::fs::write(&src, file).unwrap();
+    portable::fs::write(&src, file).unwrap();
     let (mut t, _) = start_send(SendJob::new(&src, Protocol::AutoBin), c).unwrap();
     assert!(t.user_text(b"hello\r").is_none());
 }
@@ -1033,7 +1033,7 @@ fn autobin_over_a_stream() {
 fn autobin_sender_text_is_marked() {
     let dir = TempDir::new("abt");
     let src = dir.path().join("f.bin");
-    std::fs::write(&src, b"abc").unwrap();
+    portable::fs::write(&src, b"abc").unwrap();
     let mut c = ctx(dir.path(), "X");
     c.remote_terminal = true;
     // only Paxon knows the mark: for any other program the text would be a part of the file
@@ -1059,7 +1059,7 @@ fn binsplit_parts_over_autobin_and_didadit() {
         let dir = TempDir::new("bs");
         let src = dir.path().join("archive.zip");
         let data = test_data(2_500, 9);
-        std::fs::write(&src, &data).unwrap();
+        portable::fs::write(&src, &data).unwrap();
         let mut pre = Preprocessor::new(&src, protocol);
         pre.size_per_part = 1;
         pre.temp_dir = dir.path().join("tmp");
@@ -1101,10 +1101,10 @@ fn binsplit_parts_over_autobin_and_didadit() {
         assert!(matches!(last.last(), Some(Notice::BinSplitSaved(_))), "{:?}", b.prompts);
         let f = only_file(&b.ctx.reception_dir);
         assert_eq!(f.file_name().unwrap(), "archive.zip");
-        assert_eq!(std::fs::read(&f).unwrap(), data);
+        assert_eq!(portable::fs::read(&f).unwrap(), data);
         // Parts deleted, temporary part files of the sender deleted.
-        assert_eq!(std::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
-        assert_eq!(std::fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
+        assert_eq!(portable::fs::read_dir(&b.ctx.incomplete_dir).unwrap().count(), 0);
+        assert_eq!(portable::fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
     }
 }
 
@@ -1112,7 +1112,7 @@ fn binsplit_parts_over_autobin_and_didadit() {
 fn binsplit_selected_parts() {
     let dir = TempDir::new("bss");
     let src = dir.path().join("x.bin");
-    std::fs::write(&src, test_data(5_000, 10)).unwrap();
+    portable::fs::write(&src, test_data(5_000, 10)).unwrap();
     let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
     pre.size_per_part = 1;
     pre.temp_dir = dir.path().join("tmp");
@@ -1129,12 +1129,12 @@ fn binsplit_selected_parts() {
     })
     .unwrap();
     assert!(p.check_part_crc());
-    let all = std::fs::read(&src).unwrap();
+    let all = portable::fs::read(&src).unwrap();
     let mut acc = crc32_update(&all[..4096], 0xFFFF_FFFF);
     assert!(p.check_accumulated_crc(&mut acc));
     // the part files go with their jobs
     drop(jobs);
-    assert_eq!(std::fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
+    assert_eq!(portable::fs::read_dir(dir.path().join("tmp")).unwrap().count(), 0);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1148,7 +1148,7 @@ fn text_send_converts_line_ends() {
     for i in 0..60 {
         body.extend_from_slice(format!("line {i}\r\nsecond {i}\n").as_bytes());
     }
-    std::fs::write(&src, &body).unwrap();
+    portable::fs::write(&src, &body).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     let mut job = SendJob::new(&src, Protocol::Text);
@@ -1186,7 +1186,7 @@ fn text_files_go_as_windows_1252() {
 fn text_send_converts_utf8() {
     let dir = TempDir::new("txu");
     let src = dir.path().join("msg.txt");
-    std::fs::write(&src, "\u{FEFF}Grüße\r\nÄnderung\n".as_bytes()).unwrap();
+    portable::fs::write(&src, "\u{FEFF}Grüße\r\nÄnderung\n".as_bytes()).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Text));
@@ -1195,7 +1195,7 @@ fn text_send_converts_utf8() {
     assert_eq!(b.text, b"Gr\xFC\xDFe\r\xC4nderung\r");
 
     // 8-bit text goes byte for byte
-    std::fs::write(&src, b"Gr\xFC\xDFe\n").unwrap();
+    portable::fs::write(&src, b"Gr\xFC\xDFe\n").unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Text));
@@ -1209,7 +1209,7 @@ fn seven_plus_send() {
     let dir = TempDir::new("7ps");
     let src = dir.path().join("bild.jpg");
     let data: Vec<u8> = (0..40_000u32).map(|i| (i * 13 + i / 251) as u8).collect();
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::SevenPlus));
@@ -1222,7 +1222,7 @@ fn seven_plus_send() {
     let Some(SevenPlusOutcome::Decoded { file, .. }) = outcome else {
         panic!("not decoded: {outcome:?}");
     };
-    assert_eq!(std::fs::read(file).unwrap(), data);
+    assert_eq!(portable::fs::read(file).unwrap(), data);
 }
 
 /// K-17: a file sent with GoText goes between its header and end line, as Windows-1252.
@@ -1230,7 +1230,7 @@ fn seven_plus_send() {
 fn gotext_send() {
     let dir = TempDir::new("gts");
     let src = dir.path().join("mein text.txt");
-    std::fs::write(&src, "Grüße\nletzte Zeile".as_bytes()).unwrap();
+    portable::fs::write(&src, "Grüße\nletzte Zeile".as_bytes()).unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::GoText));
@@ -1240,14 +1240,14 @@ fn gotext_send() {
     assert!(b.saved[0].ends_with("mein_text.txt"), "{:?}", b.saved);
     let le = crate::common::LINE_END.as_bytes();
     let expected = [&b"Gr\xFC\xDFe"[..], le, b"letzte Zeile", le].concat();
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), expected);
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), expected);
 }
 
 #[test]
 fn text_send_abort_by_remote() {
     let dir = TempDir::new("txa");
     let src = dir.path().join("msg.txt");
-    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    portable::fs::write(&src, b"x\n".repeat(1000)).unwrap();
     let (mut t, _) = start_send(SendJob::new(&src, Protocol::Text), ctx(dir.path(), "X")).unwrap();
     let now = Instant::now();
     t.send_ready(now);
@@ -1260,7 +1260,7 @@ fn text_send_abort_by_remote() {
 fn text_send_shows_lines_with_their_end() {
     let dir = TempDir::new("txl");
     let src = dir.path().join("msg.txt");
-    std::fs::write(&src, b"x\n".repeat(1000)).unwrap();
+    portable::fs::write(&src, b"x\n".repeat(1000)).unwrap();
     let (mut t, _) = start_send(SendJob::new(&src, Protocol::Text), ctx(dir.path(), "X")).unwrap();
     let out = t.receive(b"//w\r#1\rhello\r", Instant::now());
     let shown = [&b"//w\r"[..], b"#1\r", b"hello\r"].map(|l| Action::ShowReceived(l.to_vec()));
@@ -1289,7 +1289,7 @@ fn seven_plus_receive() {
     assert_eq!(end.leftover, b"normal text\r");
     let f = only_file(&c.reception_dir);
     assert_eq!(f.file_name().unwrap(), "TEST.p01");
-    let content = String::from_utf8(std::fs::read(&f).unwrap()).unwrap();
+    let content = String::from_utf8(portable::fs::read(&f).unwrap()).unwrap();
     assert_eq!(
         content,
         " go_7+. 001 of 002 TEST.ZIP     0012345 0080 (7PLUS v2.2)\nline one\nline two\n stop_7+. (TEST.P01/02)\n"
@@ -1312,7 +1312,7 @@ fn seven_plus_cancel_removes_file() {
     assert_eq!(only_file(&c.reception_dir).file_name().unwrap(), "A.7pl");
     let out = t.cancel();
     assert_eq!(out.end.unwrap().reason, EndReason::Cancelled);
-    assert_eq!(std::fs::read_dir(&c.reception_dir).unwrap().count(), 0);
+    assert_eq!(portable::fs::read_dir(&c.reception_dir).unwrap().count(), 0);
 }
 
 #[test]
@@ -1332,7 +1332,7 @@ fn gotext_receive() {
     let f = only_file(&c.reception_dir);
     assert_eq!(f.file_name().unwrap(), "notes.txt");
     assert_eq!(
-        std::fs::read(&f).unwrap(),
+        portable::fs::read(&f).unwrap(),
         "first\nsecond\n".replace('\n', crate::common::LINE_END).as_bytes()
     );
 
@@ -1414,12 +1414,12 @@ fn receivers_tell_why_nothing_is_written() {
         assert_eq!(notices(&out).first(), Some(&&error), "{kind:?}");
         assert_eq!(notices(&out).len(), 2, "{kind:?}: {:?}", notices(&out));
         // no folder for incomplete files: a file has its name
-        std::fs::write(&c.incomplete_dir, b"").unwrap();
+        portable::fs::write(&c.incomplete_dir, b"").unwrap();
         let (_, out) = start_receive(start(), c.clone(), now);
         assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
         let first = notices(&out)[0];
         assert!(matches!(first, Notice::WriteError(_)), "{kind:?}: {first:?}");
-        std::fs::remove_file(&c.incomplete_dir).unwrap();
+        portable::fs::remove_file(&c.incomplete_dir).unwrap();
         // the folder would hold too much (AutoBIN has no such limit)
         if *kind != Kind::AutoBin {
             let small = DiskStorage::new(&c).with_incomplete_max(3);
@@ -1427,7 +1427,7 @@ fn receivers_tell_why_nothing_is_written() {
             assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Aborted, "{kind:?}");
             let no_space = Notice::NoSpace(c.incomplete_dir.clone());
             assert_eq!(notices(&out).first(), Some(&&no_space), "{kind:?}");
-            std::fs::remove_dir_all(&c.incomplete_dir).unwrap();
+            portable::fs::remove_dir_all(&c.incomplete_dir).unwrap();
         }
     }
 }
@@ -1438,8 +1438,8 @@ fn receivers_tell_why_nothing_is_written() {
 fn line_receivers_tell_why_nothing_is_written() {
     let dir = TempDir::new("no-folder");
     let c = ctx(dir.path(), "DL1ABC");
-    let _ = std::fs::remove_dir_all(&c.reception_dir);
-    std::fs::write(&c.reception_dir, b"").unwrap();
+    let _ = portable::fs::remove_dir_all(&c.reception_dir);
+    portable::fs::write(&c.reception_dir, b"").unwrap();
     let header = b" go_7+. 001 of 001 test.txt     0000100 0040 001 (7PLUS v2.0)\r".to_vec();
     for (kind, header) in [(Kind::GoText, b" go_text. x.txt\r".to_vec()), (Kind::SevenPlus, header)]
     {
@@ -1505,7 +1505,7 @@ fn blocks_of(out: &Output) -> Vec<didadit_proto::Block> {
 }
 
 fn file_names(dir: &Path) -> Vec<String> {
-    let mut v: Vec<String> = match std::fs::read_dir(dir) {
+    let mut v: Vec<String> = match portable::fs::read_dir(dir) {
         Ok(rd) => rd.map(|e| e.unwrap().file_name().into_string().unwrap()).collect(),
         Err(_) => Vec::new(),
     };
@@ -1576,7 +1576,7 @@ fn didadit_offsets_beyond_the_window_are_refused() {
     assert_eq!(out.end.unwrap().reason, EndReason::Aborted);
     let mut files = Vec::new();
     for f in file_names(&c.incomplete_dir) {
-        files.push(std::fs::metadata(c.incomplete_dir.join(&f)).unwrap().len());
+        files.push(portable::fs::metadata(c.incomplete_dir.join(&f)).unwrap().len());
     }
     assert!(files.iter().sum::<u64>() <= high as u64 + 256, "{files:?}");
 
@@ -1594,15 +1594,15 @@ fn didadit_offsets_beyond_the_window_are_refused() {
 /// TR-2 (c): partial files older than 30 days go, newer ones and other files stay.
 #[test]
 fn old_partial_files_are_removed() {
-    use std::time::SystemTime;
+    use portable::time::SystemTime;
     let dir = TempDir::new("did2c");
     let d = dir.path();
     let day = Duration::from_secs(86_400);
     let now = SystemTime::now();
     let file = |name: &str, len: usize, age: Duration| {
         let p = d.join(name);
-        std::fs::write(&p, vec![0u8; len]).unwrap();
-        let f = std::fs::File::options().write(true).open(&p).unwrap();
+        portable::fs::write(&p, vec![0u8; len]).unwrap();
+        let f = portable::fs::File::options().write(true).open(&p).unwrap();
         f.set_modified(now - age).unwrap();
     };
     file("OLD_DL1ABC.pxf", 1000, 31 * day);
@@ -1625,16 +1625,16 @@ fn old_partial_files_are_removed() {
 /// goes to the reception folder gets the sender's date.
 #[test]
 fn a_waiting_binsplit_part_survives_an_old_sender_date() {
-    use std::time::SystemTime;
+    use portable::time::SystemTime;
     let dir = TempDir::new("did2b");
     let src = dir.path().join("archive.zip");
-    std::fs::write(&src, test_data(3_500, 5)).unwrap();
+    portable::fs::write(&src, test_data(3_500, 5)).unwrap();
     let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
     pre.size_per_part = 1;
     pre.temp_dir = dir.path().join("tmp");
     let jobs = pre.prepare().unwrap();
     let Source::File(first) = &jobs[0].source else { unreachable!() };
-    let part = std::fs::read(first).unwrap();
+    let part = portable::fs::read(first).unwrap();
 
     let c = ctx(dir.path(), "DL1ABC");
     let mut storage = DiskStorage::new(&c);
@@ -1656,7 +1656,7 @@ fn a_waiting_binsplit_part_survives_an_old_sender_date() {
     // any other file: in the reception folder with the sender's date
     let actions = commit(&mut storage, b"hello", b"hello.txt");
     let saved = actions.iter().find_map(|a| if let Action::Saved(p) = a { Some(p) } else { None });
-    let modified = std::fs::metadata(saved.expect("saved")).unwrap().modified().unwrap();
+    let modified = portable::fs::metadata(saved.expect("saved")).unwrap().modified().unwrap();
     let off = modified.duration_since(old).unwrap_or_else(|e| e.duration());
     assert!(off < Duration::from_secs(2), "{modified:?}");
 }
@@ -1668,7 +1668,7 @@ fn the_last_parts_of_a_set_at_once_are_combined_once() {
     let dir = TempDir::new("bs2");
     let src = dir.path().join("archive.zip");
     let data = test_data(3_500, 5);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
     pre.size_per_part = 2;
     pre.temp_dir = dir.path().join("tmp");
@@ -1677,7 +1677,7 @@ fn the_last_parts_of_a_set_at_once_are_combined_once() {
         .unwrap()
         .iter()
         .map(|j| match &j.source {
-            Source::File(p) => std::fs::read(p).unwrap(),
+            Source::File(p) => portable::fs::read(p).unwrap(),
             Source::Memory(_) => unreachable!(),
         })
         .collect();
@@ -1687,7 +1687,7 @@ fn the_last_parts_of_a_set_at_once_are_combined_once() {
         assert_eq!(saved, 1, "{actions:?}");
         assert!(!format!("{actions:?}").contains("Error"), "{actions:?}");
         assert!(!format!("{actions:?}").contains("Cannot"), "{actions:?}");
-        assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+        assert_eq!(portable::fs::read(only_file(&c.reception_dir)).unwrap(), data);
         assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
     };
     let written = |c: &Context| {
@@ -1728,8 +1728,8 @@ fn incomplete_files_quota() {
     // there stays. (A limit of 10 kB here instead of 8 GiB.)
     let dir = TempDir::new("did2q");
     let c = ctx(dir.path(), "DL1ABC");
-    std::fs::create_dir_all(&c.incomplete_dir).unwrap();
-    std::fs::write(c.incomplete_dir.join("A_DL1ABC.pxf"), [0u8; 4000]).unwrap();
+    portable::fs::create_dir_all(&c.incomplete_dir).unwrap();
+    portable::fs::write(c.incomplete_dir.join("A_DL1ABC.pxf"), [0u8; 4000]).unwrap();
     let start = |c: &Context, size: i64, md5: &[u8; 16]| {
         let det =
             Detected { kind: Kind::Didadit, header: b"#DIDADIT#\r".to_vec(), rest: Vec::new() };
@@ -1775,7 +1775,7 @@ fn didadit_second_transfer_keeps_the_running_partial_file() {
     let out = first.receive(&didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b""), now);
     let out = finish_check(first.as_mut(), out);
     assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Finished);
-    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+    assert_eq!(portable::fs::read(only_file(&c.reception_dir)).unwrap(), data);
     assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new());
 }
 
@@ -1801,7 +1801,7 @@ fn didadit_complete_file_without_fin_is_resumed_at_its_end() {
     let out = again.receive(&didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b""), now);
     let out = finish_check(again.as_mut(), out);
     assert_eq!(out.end.as_ref().unwrap().reason, EndReason::Finished);
-    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+    assert_eq!(portable::fs::read(only_file(&c.reception_dir)).unwrap(), data);
 }
 
 /// The MD5 a DATA block names is not looked at (some senders name that of the part they send);
@@ -1825,7 +1825,7 @@ fn didadit_data_may_name_another_md5() {
     let out = again.receive(&fin, now);
     let out = finish_check(again.as_mut(), out);
     assert_eq!(out.end.unwrap().reason, EndReason::Finished);
-    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+    assert_eq!(portable::fs::read(only_file(&c.reception_dir)).unwrap(), data);
 
     let mut wrong = didadit_receiver(&c);
     wrong.receive(&didadit_info("y.bin", 3000, &md5), now);
@@ -1882,7 +1882,7 @@ fn didadit_answers_the_info_block_not_the_header() {
 /// The file received has the date of the one sent (TIME of INFO), if it is a sensible one.
 #[test]
 fn didadit_keeps_the_date_of_the_file() {
-    use std::time::SystemTime;
+    use portable::time::SystemTime;
     let dir = TempDir::new("didtime");
     let md5 = md5_of(b"abc");
     let now = Instant::now();
@@ -1897,7 +1897,7 @@ fn didadit_keeps_the_date_of_the_file() {
         t.receive(&didadit_data(&md5, 0, b"abc"), now);
         let out = t.receive(&didadit_encode_block(didadit_proto::BLOCK_FIN, &md5, b""), now);
         assert!(finish_check(t.as_mut(), out).end.is_some());
-        std::fs::metadata(only_file(&c.reception_dir)).unwrap().modified().unwrap()
+        portable::fs::metadata(only_file(&c.reception_dir)).unwrap().modified().unwrap()
     };
     let at = |s| SystemTime::UNIX_EPOCH + Duration::from_secs(s);
     assert_eq!(receive("a", "1000000000", false), at(1_000_000_000));
@@ -1937,7 +1937,7 @@ fn didadit_data_during_the_md5_check_is_ignored() {
     assert!(out.end.is_none());
     let out = finish_check(t.as_mut(), out);
     assert_eq!(blocks_of(&out)[0].id, didadit_proto::BLOCK_FINACK);
-    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), data);
+    assert_eq!(portable::fs::read(only_file(&c.reception_dir)).unwrap(), data);
 }
 
 /// TR-15: what follows the last block belongs to the text stream.
@@ -1945,7 +1945,7 @@ fn didadit_data_during_the_md5_check_is_ignored() {
 fn didadit_rest_after_the_end_is_handed_back() {
     let dir = TempDir::new("did15");
     let src = dir.path().join("f.bin");
-    std::fs::write(&src, b"hello").unwrap();
+    portable::fs::write(&src, b"hello").unwrap();
     let (mut t, _) =
         start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
     let md5 = md5_of(b"hello");
@@ -1974,7 +1974,7 @@ fn didadit_sender_block_size_and_early_req() {
     let dir = TempDir::new("did17");
     let src = dir.path().join("f.bin");
     let data = test_data(2000, 23);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let md5 = md5_of(&data);
     let now = Instant::now();
     let start = || start_send(SendJob::new(&src, Protocol::Didadit), ctx(dir.path(), "X")).unwrap();
@@ -2002,13 +2002,13 @@ fn didadit_sender_block_size_and_early_req() {
 fn didadit_empty_file() {
     let dir = TempDir::new("did0");
     let src = dir.path().join("empty.txt");
-    std::fs::write(&src, b"").unwrap();
+    portable::fs::write(&src, b"").unwrap();
     let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
     let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
     start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
     pump(&mut a, &mut b, |_, _| false, 1000);
     assert_eq!(b.ends[0].reason, EndReason::Finished);
-    assert_eq!(std::fs::read(&b.saved[0]).unwrap(), b"");
+    assert_eq!(portable::fs::read(&b.saved[0]).unwrap(), b"");
     assert_eq!(file_names(&b.ctx.incomplete_dir), Vec::<String>::new());
 }
 
@@ -2050,10 +2050,10 @@ fn seven_plus_ends_with_the_lines_behind_a_broken_off_part() {
     let end = out.end.unwrap();
     assert_eq!((end.reason, end.leftover.as_slice()), (EndReason::Finished, &text[..]));
     assert!(out.actions.contains(&Action::Sound(Sound::Error)));
-    let stored = std::fs::read(only_file(&c.reception_dir)).unwrap();
+    let stored = portable::fs::read(only_file(&c.reception_dir)).unwrap();
     let lines: Vec<_> = stored.split(|&b| b == b'\n').collect();
     assert_eq!(lines.len(), 5, "header, 3 lines, nothing");
-    std::fs::remove_file(only_file(&c.reception_dir)).unwrap();
+    portable::fs::remove_file(only_file(&c.reception_dir)).unwrap();
 
     // the next part begins without the end of this one
     let det = Detected { kind: Kind::SevenPlus, header: header.to_vec(), rest: line(0) };
@@ -2125,8 +2125,8 @@ fn gotext_limits() {
     let mut expected = vec![b'x'; 20_000];
     expected
         .extend_from_slice(" stop_text.\nlast\n".replace('\n', crate::common::LINE_END).as_bytes());
-    assert_eq!(std::fs::read(only_file(&c.reception_dir)).unwrap(), expected);
-    std::fs::remove_file(only_file(&c.reception_dir)).unwrap();
+    assert_eq!(portable::fs::read(only_file(&c.reception_dir)).unwrap(), expected);
+    portable::fs::remove_file(only_file(&c.reception_dir)).unwrap();
 
     let mut t = start();
     let block = [b"0123456789abcdef".repeat(4095), b"\r".to_vec()].concat();
@@ -2290,7 +2290,7 @@ fn binsplit_forged_part_does_not_block_the_set() {
     let dir = TempDir::new("bs6");
     let src = dir.path().join("archive.zip");
     let data = test_data(3_500, 9);
-    std::fs::write(&src, &data).unwrap();
+    portable::fs::write(&src, &data).unwrap();
     let mut pre = Preprocessor::new(&src, Protocol::AutoBin);
     pre.size_per_part = 1;
     pre.temp_dir = dir.path().join("tmp");
@@ -2299,7 +2299,7 @@ fn binsplit_forged_part_does_not_block_the_set() {
     let parts: Vec<Vec<u8>> = jobs
         .iter()
         .map(|j| match &j.source {
-            Source::File(p) => std::fs::read(p).unwrap(),
+            Source::File(p) => portable::fs::read(p).unwrap(),
             Source::Memory(_) => unreachable!(),
         })
         .collect();
@@ -2311,12 +2311,12 @@ fn binsplit_forged_part_does_not_block_the_set() {
     // `last` arrives when the other files are there
     let run = |tag: &str, there: &[(&str, &[u8])], last: &[u8]| {
         let c = ctx(&dir.path().join(tag), "DL1ABC");
-        std::fs::create_dir_all(&c.incomplete_dir).unwrap();
+        portable::fs::create_dir_all(&c.incomplete_dir).unwrap();
         for (name, bytes) in there {
-            std::fs::write(c.incomplete_dir.join(name), bytes).unwrap();
+            portable::fs::write(c.incomplete_dir.join(name), bytes).unwrap();
         }
         let path = c.incomplete_dir.join("last.pxf");
-        std::fs::write(&path, last).unwrap();
+        portable::fs::write(&path, last).unwrap();
         let mut out = Output::default();
         crate::postprocess::execute(&path, b"archive.b0x", &c, None, &mut out);
         let saved: Vec<&PathBuf> = out
@@ -2325,7 +2325,7 @@ fn binsplit_forged_part_does_not_block_the_set() {
             .filter_map(|a| if let Action::Saved(p) = a { Some(p) } else { None })
             .collect();
         assert_eq!(saved.len(), 1, "{tag}: {:?}", out.actions);
-        assert_eq!(std::fs::read(saved[0]).unwrap(), data, "{tag}");
+        assert_eq!(portable::fs::read(saved[0]).unwrap(), data, "{tag}");
         assert_eq!(saved[0].file_name().unwrap(), "archive.zip", "{tag}");
         // the parts are gone, and the forged ones of the combined set with them
         assert_eq!(file_names(&c.incomplete_dir), Vec::<String>::new(), "{tag}");
@@ -2357,12 +2357,12 @@ fn binsplit_forged_part_does_not_block_the_set() {
 
     // without the real part 2 the set stays as it is
     let c = ctx(&dir.path().join("open"), "DL1ABC");
-    std::fs::create_dir_all(&c.incomplete_dir).unwrap();
+    portable::fs::create_dir_all(&c.incomplete_dir).unwrap();
     for (name, bytes) in [("0.pxf", &forged2), ("a.pxf", &parts[0]), ("c.pxf", &parts[2])] {
-        std::fs::write(c.incomplete_dir.join(name), bytes).unwrap();
+        portable::fs::write(c.incomplete_dir.join(name), bytes).unwrap();
     }
     let path = c.incomplete_dir.join("last.pxf");
-    std::fs::write(&path, &parts[3]).unwrap();
+    portable::fs::write(&path, &parts[3]).unwrap();
     let mut out = Output::default();
     crate::postprocess::execute(&path, b"archive.b04", &c, None, &mut out);
     assert!(!out.actions.iter().any(|a| matches!(a, Action::Saved(_))), "{:?}", out.actions);
@@ -2734,7 +2734,7 @@ mod fuzz {
 
     /// The files below `dir` with their sizes, paths relative to `dir` with `/`.
     fn files_below(dir: &Path, prefix: &str, out: &mut Vec<(String, u64)>) {
-        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        let Ok(entries) = portable::fs::read_dir(dir) else { return };
         for e in entries {
             let e = e.unwrap();
             let name = format!("{prefix}{}", e.file_name().to_string_lossy());
@@ -2891,7 +2891,7 @@ mod fuzz {
                 match &self.mem {
                     Some(m) => m.remove(&p),
                     None => {
-                        let _ = std::fs::remove_file(p);
+                        let _ = portable::fs::remove_file(p);
                     }
                 }
             }
@@ -3084,7 +3084,7 @@ mod fuzz {
             let dir = TempDir::new("fuzz-pair");
             let src = dir.path().join("source.bin");
             let data = test_data(rng.pick(&[0usize, 1, 1750, 6000, 20_000]), seed as u32);
-            std::fs::write(&src, &data).unwrap();
+            portable::fs::write(&src, &data).unwrap();
             let mut a = Side::new(ctx(&dir.path().join("a"), "DB0RX"));
             let mut b = Side::new(ctx(&dir.path().join("b"), "DL1ABC"));
             start_sender(&mut a, &mut b, SendJob::new(&src, Protocol::Didadit));
@@ -3119,7 +3119,7 @@ mod fuzz {
             let at = format!("seed {seed}, loss {loss} %, reordering {reorder} %");
             assert!(b.saved.len() <= 1, "{at}: saved {:?}", b.saved);
             for saved in &b.saved {
-                assert_eq!(std::fs::read(saved).unwrap(), data, "{at}: another file saved");
+                assert_eq!(portable::fs::read(saved).unwrap(), data, "{at}: another file saved");
                 finished += 1;
             }
             if loss == 0 && reorder == 0 {
@@ -3253,7 +3253,7 @@ mod sequences {
         /// A file of `n` bytes to send.
         fn file(&self, name: &str, n: usize) -> PathBuf {
             let p = self.dir.path().join(name);
-            std::fs::write(&p, test_data(n, 21)).unwrap();
+            portable::fs::write(&p, test_data(n, 21)).unwrap();
             p
         }
 
@@ -3536,11 +3536,11 @@ mod sequences {
         scenarios(true, &mut got);
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/action_sequences.txt");
         if std::env::var_os("PAXON_BLESS").is_some() {
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(&path, &got).unwrap();
+            portable::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            portable::fs::write(&path, &got).unwrap();
             return;
         }
-        let want = std::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
+        let want = portable::fs::read_to_string(&path).unwrap_or_default().replace("\r\n", "\n");
         if want != got {
             let (w, g): (Vec<_>, Vec<_>) = (want.lines().collect(), got.lines().collect());
             let i = w.iter().zip(&g).position(|(a, b)| a != b).unwrap_or(w.len().min(g.len()));

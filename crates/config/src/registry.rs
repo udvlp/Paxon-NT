@@ -108,8 +108,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let local = tmp.path().to_path_buf();
         let redirected = local.join(r"VirtualStore\Program Files\Paxon\Sound\Mein.wav");
-        std::fs::create_dir_all(redirected.parent().unwrap()).unwrap();
-        std::fs::write(&redirected, b"RIFF").unwrap();
+        portable::fs::create_dir_all(redirected.parent().unwrap()).unwrap();
+        portable::fs::write(&redirected, b"RIFF").unwrap();
         let file = Path::new(r"C:\Program Files\Paxon\Sound\Mein.wav");
         assert_eq!(virtual_store_file(&local, file), Some(redirected.clone()));
         // nothing there, or a relative name

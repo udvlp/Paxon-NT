@@ -195,10 +195,10 @@ fn decode_line(l: &[u8]) -> [u8; LINE_BYTES] {
 /// The lines of a text file; `None`: it is too large, or `start`, with which one of its lines
 /// has to begin, is nowhere in it (a PDF has the extension of a part).
 fn read_text(path: &Path, start: &[u8]) -> Option<Vec<Vec<u8>>> {
-    if std::fs::metadata(path).ok()?.len() > MAX_TEXT_FILE {
+    if portable::fs::metadata(path).ok()?.len() > MAX_TEXT_FILE {
         return None;
     }
-    let data = std::fs::read(path).ok()?;
+    let data = portable::fs::read(path).ok()?;
     find(&data, start)?;
     Some(string_list(&data))
 }
@@ -403,7 +403,7 @@ impl Set {
 /// The parts of `set` in `dir` (index: part number - 1).
 fn find_parts(dir: &Path, set: &Set) -> Vec<Vec<Part>> {
     let mut parts: Vec<Vec<Part>> = (0..set.parts).map(|_| Vec::new()).collect();
-    let Ok(rd) = std::fs::read_dir(dir) else { return parts };
+    let Ok(rd) = portable::fs::read_dir(dir) else { return parts };
     let mut paths: Vec<PathBuf> = rd
         .flatten()
         .filter(|e| is_part_name(&e.file_name().to_string_lossy()))
@@ -506,7 +506,7 @@ fn file_crc_ok(lines: &[Vec<u8>], from: &[u8], to: &[u8]) -> bool {
 
 /// The correction files in `dir` for the file `set`.
 fn find_corrections(dir: &Path, set: &Set) -> Vec<Correction> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(rd) = portable::fs::read_dir(dir) else { return Vec::new() };
     rd.flatten()
         .filter(|e| is_cor_name(&e.file_name().to_string_lossy()))
         .filter_map(|e| read_correction(&e.path()))
@@ -547,7 +547,7 @@ pub fn decode_received(path: &Path, delete_parts: bool) -> Option<SevenPlusOutco
 
 /// The file of the parts in `dir` with this name and size.
 fn find_parts_of(dir: &Path, name: &[u8], size: u64) -> Option<Set> {
-    let rd = std::fs::read_dir(dir).ok()?;
+    let rd = portable::fs::read_dir(dir).ok()?;
     rd.flatten()
         .filter(|e| is_part_name(&e.file_name().to_string_lossy()))
         .filter_map(|e| {
@@ -618,7 +618,7 @@ fn decode_set(dir: &Path, set: &Set, timestamp: u32, delete_parts: bool) -> Seve
         match r {
             Ok(()) => Ok(file),
             Err(e) => {
-                let _ = std::fs::remove_file(&file);
+                let _ = portable::fs::remove_file(&file);
                 Err(e)
             }
         }
@@ -638,7 +638,7 @@ fn decode_set(dir: &Path, set: &Set, timestamp: u32, delete_parts: bool) -> Seve
             }
         }
         for p in gone {
-            if std::fs::remove_file(&p).is_err() {
+            if portable::fs::remove_file(&p).is_err() {
                 not_deleted.push(p);
             }
         }
@@ -710,7 +710,7 @@ fn write_error_report(
         .collect();
     let stem = local.map_or_else(|| ansi(base).to_ascii_lowercase(), str::to_string);
     let path = dir.join(receive_file_name(&to_ansi(&format!("{stem}.err")), "7plus.err", dir));
-    std::fs::write(&path, text).ok().map(|_| path)
+    portable::fs::write(&path, text).ok().map(|_| path)
 }
 
 /// An error report on a file sent: the lines it asks for, by part and number in the part.
@@ -802,13 +802,14 @@ pub fn answer_report(path: &Path, sent: &[PathBuf]) -> Option<SevenPlusOutcome> 
         if lower != report.name && lower[..stem(&lower)] != report.name[..] {
             continue;
         }
-        let Ok(meta) = std::fs::metadata(file) else { continue };
+        let Ok(meta) = portable::fs::metadata(file) else { continue };
         let time = meta.modified().map_or(0, crate::send::dos_date_time);
         if meta.len() != report.size || !same_version(time, report.timestamp) {
             changed.get_or_insert_with(|| file.clone());
             continue;
         }
-        let Some(data) = std::fs::read(file).ok().filter(|d| d.len() as u64 == report.size) else {
+        let Some(data) = portable::fs::read(file).ok().filter(|d| d.len() as u64 == report.size)
+        else {
             continue;
         };
         let text = correction_file(&data, &name, time, &report);
@@ -1042,12 +1043,12 @@ mod tests {
         let parts = encode_file(&data, b"bild.jpg", 0x2D7A63C1).unwrap();
         assert_eq!(parts.len(), 1);
         let p = dir.path().join("bild.7pl");
-        std::fs::write(&p, &parts[0]).unwrap();
+        portable::fs::write(&p, &parts[0]).unwrap();
         let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, true) else {
             panic!("not decoded");
         };
         assert_eq!(file, dir.path().join("bild.jpg"));
-        assert_eq!(std::fs::read(file).unwrap(), data);
+        assert_eq!(portable::fs::read(file).unwrap(), data);
         // more than 512 lines in parts of 512, a long name in the line after the header
         let data = sample(62 * 1100);
         let parts = encode_file(&data, b"Ein langer Name.tar.gz", 0x2D7A63C1).unwrap();
@@ -1056,7 +1057,7 @@ mod tests {
         assert_eq!((h.parts, h.block_lines, h.extended), (3, 512, true));
         assert_eq!(h.name, b"einlange.gz");
         for (i, part) in parts.iter().enumerate() {
-            std::fs::write(dir.path().join(format!("EINLANGE.p{:02X}", i + 1)), part).unwrap();
+            portable::fs::write(dir.path().join(format!("EINLANGE.p{:02X}", i + 1)), part).unwrap();
         }
         let Some(SevenPlusOutcome::Decoded { file, .. }) =
             decode_received(&dir.path().join("EINLANGE.p03"), true)
@@ -1064,7 +1065,7 @@ mod tests {
             panic!("not decoded");
         };
         assert_eq!(file, dir.path().join("Ein langer Name.tar.gz"));
-        assert_eq!(std::fs::read(file).unwrap(), data);
+        assert_eq!(portable::fs::read(file).unwrap(), data);
         // nothing to encode, or more than 255 parts
         assert!(encode_file(b"", b"leer.txt", 0).is_none());
         assert!(encode_file(&vec![0; 62 * 512 * 255 + 1], b"gross.bin", 0).is_none());
@@ -1081,7 +1082,7 @@ mod tests {
         let write = |data: &[u8], timestamp, part: usize, file: &str| {
             let parts = encode_parts(data, b"wx.bmp", 2, None, timestamp);
             let p = dir.path().join(file);
-            std::fs::write(&p, &parts[part - 1]).unwrap();
+            portable::fs::write(&p, &parts[part - 1]).unwrap();
             p
         };
         let old1 = write(&old, MONDAY, 1, "WX.p01");
@@ -1096,14 +1097,14 @@ mod tests {
         let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, true) else {
             panic!("not decoded");
         };
-        assert_eq!(std::fs::read(file).unwrap(), new);
+        assert_eq!(portable::fs::read(file).unwrap(), new);
         assert!(old1.is_file() && old3.is_file());
         // a late part of the old version completes that one
         let p = write(&old, MONDAY, 2, "WX.p02");
         let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, true) else {
             panic!("not decoded");
         };
-        assert_eq!(std::fs::read(file).unwrap(), old);
+        assert_eq!(portable::fs::read(file).unwrap(), old);
     }
 
     #[test]
@@ -1219,8 +1220,8 @@ mod tests {
         let parts = encode(&data, "test.bin", 6, None);
         assert_eq!(parts.len(), 3);
         let path = |n: usize| dir.path().join(format!("TEST.p{n:02X}"));
-        std::fs::write(path(1), &parts[0]).unwrap();
-        std::fs::write(path(3), &parts[2]).unwrap();
+        portable::fs::write(path(1), &parts[0]).unwrap();
+        portable::fs::write(path(3), &parts[2]).unwrap();
         assert_eq!(
             decode_received(&path(3), true),
             Some(SevenPlusOutcome::Missing {
@@ -1228,14 +1229,14 @@ mod tests {
                 missing: vec![false, true, false]
             })
         );
-        std::fs::write(path(2), &parts[1]).unwrap();
+        portable::fs::write(path(2), &parts[1]).unwrap();
         let Some(SevenPlusOutcome::Decoded { file, not_deleted }) = decode_received(&path(2), true)
         else {
             panic!("not decoded");
         };
         assert!(not_deleted.is_empty());
         assert_eq!(file, dir.path().join("test.bin"));
-        assert_eq!(std::fs::read(&file).unwrap(), data);
+        assert_eq!(portable::fs::read(&file).unwrap(), data);
         assert!(!path(1).exists() && !path(2).exists() && !path(3).exists());
     }
 
@@ -1247,12 +1248,12 @@ mod tests {
         f.extend(encode(&data, "longna~1.txt", 10, Some("Long name.txt")).remove(0));
         f.extend_from_slice(b"73\n");
         let p = dir.path().join("longna~1.7pl");
-        std::fs::write(&p, f).unwrap();
+        portable::fs::write(&p, f).unwrap();
         let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&p, false) else {
             panic!("not decoded");
         };
         assert_eq!(file, dir.path().join("Long name.txt"));
-        assert_eq!(std::fs::read(file).unwrap(), data);
+        assert_eq!(portable::fs::read(file).unwrap(), data);
         assert!(p.exists());
     }
 
@@ -1272,15 +1273,15 @@ mod tests {
         change(&mut parts[1][at + 9]);
         let p1 = dir.path().join("X.p01");
         let p2 = dir.path().join("X.p02");
-        std::fs::write(&p1, &parts[0]).unwrap();
-        std::fs::write(&p2, &parts[1]).unwrap();
+        portable::fs::write(&p1, &parts[0]).unwrap();
+        portable::fs::write(&p2, &parts[1]).unwrap();
         let Some(SevenPlusOutcome::Damaged { lines: 3, err_file: Some(err), .. }) =
             decode_received(&p2, true)
         else {
             panic!("no error report");
         };
         assert_eq!(err, dir.path().join("X.err"));
-        let report = std::fs::read(&err).unwrap();
+        let report = portable::fs::read(&err).unwrap();
         let lines: Vec<String> =
             string_list(&report).iter().map(|l| String::from_utf8_lossy(l).into()).collect();
         assert_eq!(
@@ -1305,18 +1306,19 @@ mod tests {
         let mut bad = correction(&data, "x.zip", 20, &[(1, 2), (1, 5), (2, 3)]);
         let n = bad.len() - 30;
         change(&mut bad[n]);
-        std::fs::write(&cor, &bad).unwrap();
+        portable::fs::write(&cor, &bad).unwrap();
         assert_eq!(
             decode_received(&cor, true),
             Some(SevenPlusOutcome::CorrectionInvalid { file: cor.clone() })
         );
-        std::fs::write(&cor, correction(&data, "x.zip", 20, &[(1, 2), (1, 5), (2, 3)])).unwrap();
+        portable::fs::write(&cor, correction(&data, "x.zip", 20, &[(1, 2), (1, 5), (2, 3)]))
+            .unwrap();
         let Some(SevenPlusOutcome::Decoded { file, not_deleted }) = decode_received(&cor, true)
         else {
             panic!("not corrected");
         };
         assert!(not_deleted.is_empty());
-        assert_eq!(std::fs::read(file).unwrap(), data);
+        assert_eq!(portable::fs::read(file).unwrap(), data);
         assert!(!p1.exists() && !p2.exists() && !err.exists() && !cor.exists());
     }
 
@@ -1325,11 +1327,11 @@ mod tests {
     fn a_report_on_a_file_sent_is_answered() {
         let dir = crate::tests::TempDir::new("sp6");
         let (here, there) = (dir.path().join("here"), dir.path().join("there"));
-        std::fs::create_dir_all(&here).unwrap();
-        std::fs::create_dir_all(&there).unwrap();
+        portable::fs::create_dir_all(&here).unwrap();
+        portable::fs::create_dir_all(&there).unwrap();
         let data = sample(62 * 1100 + 7);
         let original = here.join("Mein Bild.jpeg");
-        std::fs::write(&original, &data).unwrap();
+        portable::fs::write(&original, &data).unwrap();
         let time = crate::send::dos_date_time(original.metadata().unwrap().modified().unwrap());
         let mut parts = encode_file(&data, b"Mein Bild.jpeg", time).unwrap();
         assert_eq!(parts.len(), 3);
@@ -1345,30 +1347,30 @@ mod tests {
         let mut outcome = None;
         for (i, p) in parts.iter().enumerate() {
             let path = there.join(format!("MEINBILD.p{:02X}", i + 1));
-            std::fs::write(&path, p).unwrap();
+            portable::fs::write(&path, p).unwrap();
             outcome = decode_received(&path, true);
         }
         let Some(SevenPlusOutcome::Damaged { lines: 21, err_file: Some(err), .. }) = outcome else {
             panic!("no error report: {outcome:?}");
         };
         let report = here.join("MEINBILD.ERR");
-        std::fs::copy(&err, &report).unwrap();
+        portable::fs::copy(&err, &report).unwrap();
         let other = here.join("anders.jpg");
-        std::fs::write(&other, b"x").unwrap();
+        portable::fs::write(&other, b"x").unwrap();
         let sent = [here.join("weg.jpg"), other, original.clone()];
         let outcome = answer_report(&report, &sent);
         let Some(SevenPlusOutcome::Requested { name, lines: 21, cor_file }) = outcome else {
             panic!("no correction: {outcome:?}");
         };
         assert_eq!((name.as_str(), &cor_file), ("Mein Bild.jpeg", &here.join("meinbild.cor")));
-        let text = std::fs::read(&cor_file).unwrap();
+        let text = portable::fs::read(&cor_file).unwrap();
         assert!(text.starts_with(b" go_text. MEINBILD.COR"));
         let cor = there.join("MEINBILD.COR");
-        std::fs::copy(&cor_file, &cor).unwrap();
+        portable::fs::copy(&cor_file, &cor).unwrap();
         let Some(SevenPlusOutcome::Decoded { file, .. }) = decode_received(&cor, true) else {
             panic!("not corrected");
         };
-        assert_eq!(std::fs::read(file).unwrap(), data);
+        assert_eq!(portable::fs::read(file).unwrap(), data);
         // the correction before stays: another name
         let again = answer_report(&report, &sent);
         assert!(
@@ -1381,8 +1383,8 @@ mod tests {
             Some(SevenPlusOutcome::OriginalMissing { name: "meinbild.jpe".into(), lines: 21 })
         );
         // changed since: the same size, another time
-        let f = std::fs::File::options().write(true).open(&original).unwrap();
-        f.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(86_400))
+        let f = portable::fs::File::options().write(true).open(&original).unwrap();
+        f.set_modified(portable::time::SystemTime::now() - std::time::Duration::from_secs(86_400))
             .unwrap();
         drop(f);
         assert_eq!(
@@ -1390,14 +1392,14 @@ mod tests {
             Some(SevenPlusOutcome::OriginalChanged { file: original })
         );
         // damaged: nothing is written for it
-        let mut bad = std::fs::read(&report).unwrap();
+        let mut bad = portable::fs::read(&report).unwrap();
         let at = bad.windows(4).position(|w| w == b"002 ").unwrap();
         bad[at + 2] = b'9';
-        std::fs::write(&report, &bad).unwrap();
+        portable::fs::write(&report, &bad).unwrap();
         let invalid = Some(SevenPlusOutcome::ReportInvalid { file: report.clone() });
         assert_eq!(answer_report(&report, &sent), invalid);
         // no report at all
-        std::fs::write(&report, b"error log\n").unwrap();
+        portable::fs::write(&report, b"error log\n").unwrap();
         assert_eq!(answer_report(&report, &sent), None);
         assert_eq!(answer_report(&cor_file, &sent), None);
     }
@@ -1410,7 +1412,7 @@ mod tests {
         let data = sample(62 * 30);
         let cor = dir.path().join("X.COR");
         for (block, valid) in [(1, true), (512, true), (513, false), (0xFFFF_FFFF, false)] {
-            std::fs::write(&cor, correction(&data, "x.zip", block, &[(1, 2)])).unwrap();
+            portable::fs::write(&cor, correction(&data, "x.zip", block, &[(1, 2)])).unwrap();
             assert_eq!(read_correction(&cor).is_some(), valid, "{block}");
         }
     }
@@ -1449,13 +1451,13 @@ mod tests {
             change(&mut part[at + 20]);
         }
         let p = dir.path().join("y.7pl");
-        std::fs::write(&p, part).unwrap();
+        portable::fs::write(&p, part).unwrap();
         let Some(SevenPlusOutcome::Damaged { lines: 20, err_file: Some(err), .. }) =
             decode_received(&p, true)
         else {
             panic!("no error report");
         };
-        let report = std::fs::read(err).unwrap();
+        let report = portable::fs::read(err).unwrap();
         let lines = string_list(&report);
         let all: Vec<String> = (0..20).map(|i| format!("{i:03X}")).collect();
         assert_eq!(lines[3], format!("{} ", all[..18].join(" ")).trim_end().as_bytes());

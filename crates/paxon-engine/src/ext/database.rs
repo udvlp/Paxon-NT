@@ -133,7 +133,8 @@ pub fn open_station_database(
     if !native.exists()
         && !legacy.exists()
         && let Some(src) = delphi_database.filter(|p| p.is_file())
-        && let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::copy(src, &legacy))
+        && let Err(e) =
+            portable::fs::create_dir_all(&dir).and_then(|_| portable::fs::copy(src, &legacy))
     {
         note = Some(format!("{}: {e}", src.display()));
     }

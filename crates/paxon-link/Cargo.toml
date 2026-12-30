@@ -9,6 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# time, files and threads, in a browser too
+portable.workspace = true
 paxon-base.workspace = true
 paxon-system.workspace = true
 config.workspace = true
@@ -21,18 +23,27 @@ tempname.workspace = true
 jiff.workspace = true
 serde = { workspace = true, features = ["derive"] }
 toml = "1"
-# The way through a relay (relay/client.rs): its protocol without the server, WebSockets over TLS
-# with rustls (ring) and the platform's certificates, as the update check has them.
+# The way through a relay: its protocol without the server
 paxon-relay = { path = "../paxon-relay", default-features = false }
+# QR codes of the access lines for new clients (access.rs)
+qrcode = { version = "0.15", default-features = false }
+# and read back from a picture (the core switcher, Add another computer › QR picture)
+rqrr = "0.11"
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# The WebSockets to a relay (relay/client.rs), over TLS with rustls (ring) and the platform's
+# certificates, as the update check has them; in a browser they are the browser's.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 rustls-platform-verifier = "0.7"
 # the pump of such a WebSocket waits for its socket and for the program's threads at once
 polling = "3"
-# QR codes of the access lines for new clients (access.rs)
-qrcode = { version = "0.15", default-features = false }
-# and read back from a picture (the core switcher, Add another computer › QR picture)
-rqrr = "0.11"
+
+# the browser's WebSockets (link/remote/browser.rs)
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+web-sys = { workspace = true, features = ["BinaryType", "Event", "Location", "MessageEvent", "WebSocket", "Window"] }
 
 [target.'cfg(unix)'.dependencies]
 # the name of this computer (link.rs)

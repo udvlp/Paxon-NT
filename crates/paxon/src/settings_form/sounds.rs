@@ -84,7 +84,12 @@ impl SoundsPage {
 
     fn notify_click(&mut self, form: &Control) {
         if let Some(i) = self.index {
-            self.notify.insert(SoundEvent::ALL[i], checked(form, sounds::NOTIFY).unwrap_or(false));
+            let on = checked(form, sounds::NOTIFY).unwrap_or(false);
+            self.notify.insert(SoundEvent::ALL[i], on);
+            #[cfg(target_family = "wasm")]
+            if on {
+                services::notify::wanted();
+            }
         }
     }
 

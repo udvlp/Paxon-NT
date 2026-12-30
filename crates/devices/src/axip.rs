@@ -18,9 +18,7 @@
 //! IPv4 only, as AXUDP. Fragments are put together by the system before a raw socket sees them.
 
 use std::io;
-use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
-
-use socket2::{Domain, Protocol, Socket, Type};
+use std::net::UdpSocket;
 
 use crate::axudp::{AxudpDevice, Carrier, Peer};
 pub use crate::axudp::{MAX_KEEPALIVE, decode, encode};
@@ -118,12 +116,22 @@ pub fn payload(packet: &[u8]) -> Option<&[u8]> {
 ///
 /// The type is that of a UDP socket: std has none for raw sockets, and sending to and receiving
 /// from an address are the same calls of the system for both.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) fn open_socket() -> io::Result<UdpSocket> {
+    use std::net::{Ipv4Addr, SocketAddrV4};
+
+    use socket2::{Domain, Protocol, Socket, Type};
     let socket =
         Socket::new(Domain::IPV4, Type::RAW, Some(Protocol::from(i32::from(IP_PROTOCOL))))?;
     // Windows receives nothing on a socket that is not bound
     socket.bind(&SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0).into())?;
     Ok(socket.into())
+}
+
+/// A browser has no sockets.
+#[cfg(target_family = "wasm")]
+pub(crate) fn open_socket() -> io::Result<UdpSocket> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// A running AXIP device.
@@ -162,6 +170,7 @@ mod tests {
     use super::*;
     use crate::axudp::Discard;
     use crate::{Detail, DeviceEvent, DeviceStatus};
+    use std::net::Ipv4Addr;
     use std::sync::mpsc::{self, Receiver};
     use std::time::Duration;
 

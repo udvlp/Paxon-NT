@@ -2,8 +2,8 @@
 //! waits in the folder for incomplete files until all parts are there and is then combined;
 //! any other file is moved into the reception folder under the name the sender gave.
 
+use portable::fs::File;
 use std::collections::HashSet;
-use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
@@ -37,14 +37,14 @@ pub fn execute(
     path: &Path,
     target_name: &[u8],
     ctx: &Context,
-    mtime: Option<std::time::SystemTime>,
+    mtime: Option<portable::time::SystemTime>,
     out: &mut Output,
 ) {
     // A file that only starts like a part but is none is stored like any other.
     if is_binsplit(path) && bin_split_combine(path, ctx, out) {
         return;
     }
-    if std::fs::create_dir_all(&ctx.reception_dir).is_err() {
+    if portable::fs::create_dir_all(&ctx.reception_dir).is_err() {
         out.prompt(Notice::CreateFolderError(ctx.reception_dir.clone()));
         return;
     }
@@ -96,7 +96,7 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
     // of them belong together, the accumulated CRCs tell.
     let own_index = actual.part_number as usize - 1;
     let mut candidates: Vec<Vec<BinSplitPart>> = (0..count).map(|_| Vec::new()).collect();
-    if let Ok(rd) = std::fs::read_dir(dir) {
+    if let Ok(rd) = portable::fs::read_dir(dir) {
         for e in rd.flatten() {
             let p = e.path();
             if !p.is_file() || p.file_name() == path.file_name() || is_being_received(&p) {
@@ -131,7 +131,7 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
             return true;
         }
     };
-    if std::fs::create_dir_all(&ctx.reception_dir).is_err() {
+    if portable::fs::create_dir_all(&ctx.reception_dir).is_err() {
         prompt.push(Notice::BinSplitFolderError(ctx.reception_dir.clone()));
         out.prompt(Notice::Joined(prompt));
         return true;
@@ -149,7 +149,7 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
     if !written {
         prompt.push(Notice::BinSplitWriteError(target.clone()));
         // only the target file created here goes; if it cannot, the user hears why
-        if let Err(e) = std::fs::remove_file(&target) {
+        if let Err(e) = portable::fs::remove_file(&target) {
             prompt.push(Notice::BinSplitCannotDeleteFile(target, e.to_string()));
         }
         out.prompt(Notice::Joined(prompt));
@@ -158,7 +158,7 @@ fn bin_split_combine(path: &Path, ctx: &Context, out: &mut Output) -> bool {
     // The set is combined: its parts go, and with them the candidates that were not taken.
     // They would never be combined, and would count as parts of the set should it come again.
     for p in candidates.iter().flatten() {
-        if std::fs::remove_file(&p.path).is_err() {
+        if portable::fs::remove_file(&p.path).is_err() {
             prompt.push(Notice::BinSplitCannotDeletePart(p.path.clone()));
         }
     }

@@ -1,7 +1,7 @@
 //! View › Modem: a window beside the main window that shows how a modem that is an extension
 //! stands. The core is asked while the window is open ([`paxcore::Command::ModemView`]).
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use paxcore::{Command, ModemStage, ModemView, PortId, RequestId};
 use widgets::Control;
@@ -13,13 +13,13 @@ use i18n::form::modem_view as t;
 
 use super::dialogs::Dialog;
 use super::radio_view::lamp;
-use super::ticker::Ticker;
 use super::{App, main_window, ui};
 use crate::Forms;
 use crate::controls::{checked, selected, set_caption, set_checked, set_items};
 use crate::forms::main::id as main_win;
 use crate::forms::modem_view::{MIN_WIDTH, id as modem};
 use crate::forms::radio_view::{SIGNAL_COLOR, TX_COLOR};
+use portable::Every as Ticker;
 
 /// How often the event loop looks whether to ask, and the pause after an answer.
 const TICK: Duration = Duration::from_millis(125);

@@ -1,7 +1,7 @@
 //! The receiver: `#OK#` and START after INFO, the DATA into the partial file, REQ for the gaps
 //! or FINACK after FIN once the MD5 of the file matches.
 
-use std::time::{Duration, Instant, SystemTime};
+use portable::time::{Duration, Instant, SystemTime};
 
 use super::blocklist::BlockList;
 use super::take_leftover;

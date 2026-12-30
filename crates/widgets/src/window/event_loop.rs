@@ -6,8 +6,8 @@ use crate::form::Control;
 use crate::input::{Event, MouseButton};
 use crate::scale::Scale;
 use crate::widget::DialogResult;
+use portable::time::Instant;
 use std::collections::HashMap;
-use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{
@@ -37,6 +37,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
     }
 
     fn proxy_wake_up(&mut self, el: &dyn ActiveEventLoop) {
+        #[cfg(target_family = "wasm")]
+        self.page_requests(el);
         // Without a pending `Waker::wake` the wake-up came from a drag over a window (the OLE
         // drop target), which `about_to_wait` passes on, or from a wake the program's own drag
         // already handed on: the program is not called and nothing is drawn again here.
@@ -58,6 +60,19 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
     }
 
     fn window_event(&mut self, el: &dyn ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
+        // (what the page told before this event comes before it)
+        #[cfg(target_family = "wasm")]
+        self.page_requests(el);
+        #[cfg(target_family = "wasm")]
+        let Some(event) = super::web::as_mouse(event) else { return };
+        // a press is where it says (a finger does not move there first, and browsers put moves
+        // together)
+        #[cfg(target_family = "wasm")]
+        if let WindowEvent::PointerButton { device_id, position, primary, .. } = event {
+            let source = PointerSource::Mouse;
+            let moved = WindowEvent::PointerMoved { device_id, position, primary, source };
+            self.window_event(el, window_id, moved);
+        }
         let Some(&id) = self.ids.get(&window_id) else { return };
         if !self.windows.contains_key(&id) {
             return;
@@ -192,6 +207,37 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> ApplicationHandler for Host<'_, H
 
 /// The window events with more to do than a line or two.
 impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
+    /// What the frames of the windows in the page and their text fields ask for.
+    #[cfg(target_family = "wasm")]
+    fn page_requests(&mut self, el: &dyn ActiveEventLoop) {
+        use super::web::Request;
+        for (id, request) in super::web::take() {
+            if self.result.is_some() || !self.windows.contains_key(&id) {
+                continue;
+            }
+            if self.forms.blocker(id).is_some() {
+                continue;
+            }
+            match request {
+                Request::Again(event) => {
+                    super::web::repeats(true);
+                    self.dispatch(el, id, vec![event]);
+                    super::web::repeats(false);
+                }
+                Request::Close => self.dispatch(el, id, vec![Event::Close(DialogResult::Cancel)]),
+                Request::Preedit(text, cursor) => self.ime(el, id, Ime::Preedit(text, cursor)),
+                Request::Text(text) => self.ime(el, id, Ime::Commit(text)),
+                Request::Dropped(files, x, y) => {
+                    if let Some(f) = self.windows.get_mut(&id) {
+                        f.dropped.extend(files);
+                        let factor = f.window.scale_factor();
+                        f.drop_at = Some(f.logical(PhysicalPosition::new(x * factor, y * factor)));
+                    }
+                }
+            }
+        }
+    }
+
     /// The window moved to a monitor of another scale: the form keeps its size in points, a
     /// maximized window the size of the screen.
     fn scale_changed(
@@ -467,21 +513,59 @@ where
     H: FnMut(&mut Context, AppEvent) -> Flow,
 {
     let mut event_loop = EventLoop::new()?;
-    let woken = Woken::default();
     let ended = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let handler = make(Waker {
-        proxy: event_loop.create_proxy(),
-        woken: woken.clone(),
-        ended: ended.clone(),
-    });
+    let mut host = host_of(main, fonts, make, &event_loop, ended.clone());
+    let main = host.main;
     #[cfg(windows)]
     {
         let proxy = event_loop.create_proxy();
         crate::ole_drop::set_waker(move || proxy.wake_up());
     }
+    let run = run_on_demand(&mut event_loop, &mut host);
+    ended.store(true, std::sync::atomic::Ordering::SeqCst);
+    run?;
+    if let Some(e) = host.error {
+        return Err(e);
+    }
+    if let Some(r) = host.result {
+        return Ok(r);
+    }
+    let i = host.forms.index(main).ok_or(Error::MainFormLost)?;
+    Ok((DialogResult::Cancel, host.forms.slots.swap_remove(i).root))
+}
+
+/// `run_app_with_waker` in a page, which goes on when this returns: the program runs with the
+/// page's events until the page is closed.
+#[cfg(target_family = "wasm")]
+pub fn run_in_page<M, H>(main: Control, fonts: &'static Fonts, make: M) -> Result<(), Error>
+where
+    M: FnOnce(Waker) -> H,
+    H: FnMut(&mut Context, AppEvent) -> Flow + 'static,
+{
+    let event_loop = EventLoop::new()?;
+    super::web::begin(event_loop.create_proxy());
+    let host = host_of(main, fonts, make, &event_loop, std::sync::Arc::default());
+    event_loop.run_app(Box::new(host))?;
+    Ok(())
+}
+
+/// The host of a program with the main form `main` ([`run_app_with_waker`]).
+fn host_of<'f, M, H>(
+    main: Control,
+    fonts: &'f Fonts,
+    make: M,
+    event_loop: &EventLoop,
+    ended: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Host<'f, H>
+where
+    M: FnOnce(Waker) -> H,
+    H: FnMut(&mut Context, AppEvent) -> Flow,
+{
+    let woken = Woken::default();
+    let handler = make(Waker { proxy: event_loop.create_proxy(), woken: woken.clone(), ended });
     let mut forms = Forms::default();
     let main = forms.open(main, None, false);
-    let mut host = Host {
+    Host {
         fonts,
         startup: Startup::Preparing,
         handler,
@@ -495,18 +579,7 @@ where
         active: true,
         appearance: None,
         woken,
-    };
-    let run = run_on_demand(&mut event_loop, &mut host);
-    ended.store(true, std::sync::atomic::Ordering::SeqCst);
-    run?;
-    if let Some(e) = host.error {
-        return Err(e);
     }
-    if let Some(r) = host.result {
-        return Ok(r);
-    }
-    let i = host.forms.index(main).ok_or(Error::MainFormLost)?;
-    Ok((DialogResult::Cancel, host.forms.slots.swap_remove(i).root))
 }
 
 /// Whether the program as a whole lost the focus (`ApplicationDeactivate`): a window lost it in

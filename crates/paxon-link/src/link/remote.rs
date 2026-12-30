@@ -5,33 +5,29 @@
 
 use std::net::Shutdown;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
 
-use paxcore::{Command, CoreLink, Event, LinkState, RequestId, Waker};
-use proto::stream::{self, Receiver, Sender};
-use proto::wire::WriteMessage;
-use proto::{Hello, Key, Role, ToClient, ToCore};
+use paxcore::{Command, CoreLink, Event, LinkState, Waker};
+use proto::{Hello, Key, ToClient, ToCore};
 
-use super::local::{self, END, wait_ended};
-use crate::clients::LOCAL;
-use crate::lock::CoreInfo;
-use crate::messages;
-use crate::relay::client;
-use crate::transport::{self, Closer, HANDSHAKE, HEARTBEAT, Reader, SILENCE, Transport};
+use crate::transport::Closer;
 use paxon_base::version;
 use paxon_relay::protocol::CoreId;
 
-/// The halves of a connection.
-pub(super) type In = Box<dyn Reader>;
-type Out = Box<dyn WriteMessage + Send>;
-/// A connection made: the core's address, the connection and what it reads from.
-pub(super) type Opened = (String, Conn, Receiver<In>);
+/// The connections themselves: threads, or a browser's events.
+#[cfg_attr(target_family = "wasm", path = "remote/browser.rs")]
+mod run;
 
-/// How long a connection to a core may take to be made.
-pub(super) const CONNECT: Duration = Duration::from_secs(5);
+#[cfg(target_family = "wasm")]
+pub use run::OTHER_VERSION;
+use run::Out;
+#[cfg(not(target_family = "wasm"))]
+pub(super) use run::{CONNECT, Opened, open, open_at};
+#[cfg(test)]
+pub(super) use run::{Limits, open_on};
+
 /// The waits between the tries to connect again: longer each time, up to the last.
 const AGAIN: [Duration; 4] = [
     Duration::from_millis(500),
@@ -45,6 +41,7 @@ const AGAIN: [Duration; 4] = [
 const REFUSED: Duration = Duration::from_secs(120);
 
 /// The core connected to.
+#[cfg_attr(target_family = "wasm", allow(dead_code, reason = "a browser has no core of its own"))]
 #[derive(Clone)]
 pub(super) enum Target {
     /// The core of a settings file on this computer, started from `program` if it is not
@@ -80,14 +77,13 @@ struct Inbox {
 
 /// The connection being used: what goes to its writer and its end (to end the reader).
 pub(super) struct Conn {
-    /// To the connection's writer thread: the window never waits for the network (CC-13).
-    out: mpsc::Sender<ToCore<Command>>,
-    /// The commands given to the writer and not yet written.
-    unwritten: Arc<AtomicUsize>,
+    /// What is sent goes this way: the window never waits for the network (CC-13).
+    out: Out,
     pub(super) closer: Closer,
     /// The core's program version.
     pub(super) program: String,
     /// The name of the core's computer, as it told it.
+    #[cfg_attr(target_family = "wasm", expect(dead_code))]
     pub(super) computer: String,
     /// The commands and devices beyond the protocol version that the core knows (K-1).
     knows: paxcore::knows::Knows,
@@ -96,10 +92,16 @@ pub(super) struct Conn {
 }
 
 impl Conn {
-    /// Gives `command` to the writer; false: the connection has ended.
+    /// The connection to the core that greeted with `hello`.
+    fn new(out: Out, closer: Closer, hello: &Hello) -> Conn {
+        let (program, computer) = (hello.program.clone(), hello.name.clone());
+        let knows = hello.knows.iter().cloned().collect();
+        Conn { out, closer, program, computer, knows, relay: false }
+    }
+
+    /// Sends `command`; false: the connection has ended.
     fn send(&self, command: Command) -> bool {
-        self.unwritten.fetch_add(1, Ordering::SeqCst);
-        self.out.send(ToCore::Command { command }).is_ok()
+        self.out.send(ToCore::Command { command })
     }
 }
 
@@ -172,6 +174,7 @@ impl Shared {
     }
 
     /// Rests for `time`, or until `over`: looked at now and after every [`Shared::stir`].
+    #[cfg(not(target_family = "wasm"))]
     fn rest(&self, time: Duration, over: impl Fn() -> bool) {
         let pause = self.pause.lock().unwrap_or_else(|e| e.into_inner());
         drop(self.stirred.wait_timeout_while(pause, time, |()| !over()));
@@ -191,11 +194,168 @@ impl Shared {
         drop(inbox);
         (self.wake)();
     }
+
+    /// What came from the core on its connection, or that this has broken; `again`: a
+    /// connection made again, not yet resumed or new. False: it has broken.
+    fn came(&self, message: Result<ToClient<Event>, proto::Error>, again: &mut bool) -> bool {
+        if message.is_ok() {
+            self.resume().unheard = false;
+        }
+        match message {
+            Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
+                let mut r = self.resume();
+                let same = r.run == Some(run) && r.last > 0 && r.pending.is_empty() && !r.lost;
+                // another run of the core counts its events anew
+                if r.run != Some(run) {
+                    r.last = 0;
+                }
+                r.run = Some(run);
+                r.broken = false;
+                if *again && same {
+                    let mut commands = r.subscribe.clone().into_iter().collect::<Vec<_>>();
+                    commands.push(Command::Resume { run, after: r.last });
+                    // (with the lock of `r`: before any other command)
+                    if let Some(c) = self.conn().as_mut() {
+                        for command in commands {
+                            let _ = c.send(command);
+                        }
+                    }
+                } else if *again {
+                    drop(r);
+                    self.new_generation();
+                }
+                *again = false;
+            }
+            Ok(ToClient::Event { event: Event::Resumed { complete }, seq }) => {
+                self.resume().last = seq;
+                if !complete {
+                    self.new_generation();
+                }
+            }
+            Ok(ToClient::Event { mut event, seq }) => {
+                // a core that does not tell its run: the state anew
+                if std::mem::take(again) {
+                    self.resume().broken = false;
+                    self.new_generation();
+                }
+                {
+                    let mut r = self.resume();
+                    // had already (CC-6)
+                    if seq != 0 && seq <= r.last {
+                        return true;
+                    }
+                    r.last = r.last.max(seq);
+                    if let Some(request) = event.request_mut() {
+                        r.pending.remove(request);
+                    }
+                }
+                let mut i = self.inbox();
+                // a core on another computer that ends without this window asking: the
+                // window stays and connects again once it is back (started anew there,
+                // updated by hand), the connection meanwhile lost
+                if let Event::Stopped { restart } = &mut event
+                    && !i.state.local
+                    && !i.ending
+                {
+                    *restart = true;
+                }
+                // a core that comes back: connect again (CC-2)
+                i.ending |= matches!(event, Event::Stopped { restart: false });
+                i.events.push(event);
+                self.notify(i);
+            }
+            Ok(ToClient::Heartbeat | ToClient::Unknown) => {}
+            // read and opened, but not understood (a newer core's): passed over, the
+            // stream goes on in step (CC-14)
+            Err(proto::Error::Decode(e)) => {
+                paxon_base::log::info(format_args!("a message of the core passed over: {e}"));
+            }
+            Err(_) => {
+                self.broke();
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The connection has broken.
+    fn broke(&self) {
+        // (gone before the window hears of it: what it sends then is not sent)
+        // what was not written when it broke may be lost, or went into a dead line
+        let conn = self.conn().take();
+        let unwritten = conn.is_some_and(|c| c.out.unwritten());
+        {
+            let mut r = self.resume();
+            r.lost |= unwritten | std::mem::take(&mut r.unheard);
+            r.broken = true;
+        }
+        let mut i = self.inbox();
+        i.state.connected = false;
+        i.closed = i.ending || matches!(self.target, Target::Borrower(_));
+        self.notify(i);
+    }
+
+    /// A try to connect again came to nothing: whether the core refused the key, which the
+    /// window says (K-18), or it was not reached.
+    fn not_again(&self, refused: bool) {
+        let mut i = self.inbox();
+        if i.state.refused != refused {
+            i.state.refused = refused;
+            self.notify(i);
+        }
+    }
+
+    /// Connected again, to the core at `address`. Resumed or new: told by the first event
+    /// ([`Event::Session`]).
+    fn again(&self, address: String, conn: Conn) {
+        let program = conn.program.clone();
+        *self.conn() = Some(conn);
+        let mut i = self.inbox();
+        i.state.address = address;
+        i.state.program = program;
+        i.state.connected = true;
+        i.state.refused = false;
+        self.notify(i);
+    }
+
+    /// The wait before the try number `tries` (from 0) to connect again.
+    fn wait_before(tries: usize, refused: bool) -> Duration {
+        if refused { REFUSED } else { AGAIN[tries.min(AGAIN.len() - 1)] }
+    }
 }
 
 /// A core in another process, over TCP.
 pub struct RemoteLink {
     shared: Arc<Shared>,
+}
+
+impl RemoteLink {
+    /// The link to the core at `address`, connected over `conn`.
+    fn of(target: Target, address: String, conn: Conn, wake: Waker) -> RemoteLink {
+        let local = !matches!(target, Target::Remote { .. } | Target::Borrower(_));
+        let program = conn.program.clone();
+        let state =
+            LinkState { address, local, connected: true, generation: 0, program, refused: false };
+        let shared = Shared {
+            inbox: Mutex::new(Inbox { events: Vec::new(), state, ending: false, closed: false }),
+            changed: Condvar::new(),
+            conn: Mutex::new(Some(conn)),
+            resume: Mutex::new(Resume::default()),
+            done: AtomicBool::new(false),
+            now: AtomicBool::new(false),
+            pause: Mutex::new(()),
+            stirred: Condvar::new(),
+            target,
+            wake,
+        };
+        RemoteLink { shared: Arc::new(shared) }
+    }
+}
+
+/// The relay's host (and port) without the scheme, for the status line.
+pub(super) fn short_url(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split('/').next().unwrap_or(rest)
 }
 
 /// This client's [`Hello`].
@@ -297,269 +457,7 @@ impl From<String> for ConnectError {
     }
 }
 
-/// Connects to `target`: its address, the connection and what it reads from.
-pub(super) fn open(target: &Target) -> Result<Opened, ConnectError> {
-    open_as(target, &hello())
-}
-
-/// [`open`] with the `hello` of this client.
-fn open_as(target: &Target, hello: &Hello) -> Result<Opened, ConnectError> {
-    match target {
-        Target::Local { program, settings, service, on_service } => {
-            local::open(program, settings, service.as_deref(), on_service)
-        }
-        Target::Tool { address, key } => {
-            let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
-            let mut hello = hello.clone();
-            hello.knows.push(paxcore::knows::TOOL.into());
-            shake_hands(t, address, (LOCAL, key), &hello, LIMITS)
-        }
-        Target::Borrower(there) => {
-            let mut hello = hello.clone();
-            hello.knows.push(paxcore::knows::BORROWER.into());
-            open_as(there, &hello)
-        }
-        Target::Remote { address, relay, name, key } => {
-            // directly first (the same network), then through the relay
-            let key = (name.as_str(), key);
-            let direct = (!address.is_empty()).then(|| {
-                let shown = transport::shown(address);
-                let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
-                shake_hands(t, &shown, key, hello, LIMITS)
-            });
-            match (direct, relay) {
-                (Some(Ok(done)), _) => Ok(done),
-                (direct, Some((url, core))) => {
-                    let through = format!("relay {}", short_url(url));
-                    let session = client::client(url, core, key.1, LIMITS.handshake)
-                        .map_err(|e| format!("{through}: {e}"))?;
-                    let mut opened = shake_hands(session, &through, key, hello, LIMITS);
-                    if let Ok((_, conn, _)) = &mut opened {
-                        conn.relay = true;
-                    }
-                    opened.map_err(|e| match (direct, e) {
-                        // the version tells what to do, wherever it came from
-                        (Some(Err(d @ ConnectError::Version { .. })), _)
-                        | (_, d @ ConnectError::Version { .. }) => d,
-                        (Some(Err(d)), e) => ConnectError::Other(format!("{d}; {e}")),
-                        (_, e) => e,
-                    })
-                }
-                (Some(Err(e)), None) => Err(e),
-                (None, None) => Err(ConnectError::Other("no address".into())),
-            }
-        }
-    }
-}
-
-/// The relay's host (and port) without the scheme, for the status line.
-pub(super) fn short_url(url: &str) -> &str {
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    rest.split('/').next().unwrap_or(rest)
-}
-
-/// Connects to the core at `address` ([`transport::address`]) with the key `name`.
-pub(super) fn open_at(address: &str, name: &str, key: &Key) -> Result<Opened, ConnectError> {
-    let shown = transport::shown(address);
-    let t = transport::dial(address, CONNECT, LIMITS.handshake, LIMITS.silence)?;
-    open_on(t, &shown, name, key, LIMITS)
-}
-
-/// How long the window waits for its core (CC-13).
-#[derive(Clone, Copy)]
-pub(super) struct Limits {
-    /// For the whole handshake.
-    pub(super) handshake: Duration,
-    /// Then: a connection silent for longer is lost (the core sends heartbeats), and so is
-    /// one that takes no more in that time.
-    pub(super) silence: Duration,
-}
-
-const LIMITS: Limits = Limits { handshake: HANDSHAKE, silence: SILENCE };
-
-/// The handshake with the core on `transport` (reached at `address`) with the key `name`; a
-/// core that hangs does not hold the window (its reads wait at most `limits.handshake`).
-pub(super) fn open_on(
-    transport: Transport,
-    address: &str,
-    name: &str,
-    key: &Key,
-    limits: Limits,
-) -> Result<Opened, ConnectError> {
-    shake_hands(transport, address, (name, key), &hello(), limits)
-}
-
-/// [`open_on`] with the `hello` of this client.
-fn shake_hands(
-    transport: Transport,
-    address: &str,
-    key: (&str, &Key),
-    hello: &Hello,
-    limits: Limits,
-) -> Result<Opened, ConnectError> {
-    let Transport { reader, writer, closer } = transport;
-    let c = stream::connect(reader, writer, Role::Desktop, key, hello).map_err(|e| match e {
-        proto::Error::Version { protocol, program } => ConnectError::Version {
-            at: address.to_string(),
-            newer: protocol > proto::VERSION,
-            protocol,
-            program,
-        },
-        proto::Error::UnknownKey(_) => ConnectError::UnknownKey { at: address.into() },
-        e => ConnectError::Other(format!("{address}: {e}")),
-    })?;
-    let program = c.hello.program.clone();
-    let computer = c.hello.name.clone();
-    let knows = c.hello.knows.iter().cloned().collect();
-    // then a connection silent for longer than the core's heartbeats allow is lost (CC-13)
-    c.receiver.get_ref().lift(limits.silence);
-    let unwritten = Arc::new(AtomicUsize::new(0));
-    let out = writer_thread(c.sender, closer.clone(), unwritten.clone());
-    let conn = Conn { out, unwritten, closer, program, computer, knows, relay: false };
-    Ok((address.to_string(), conn, c.receiver))
-}
-
-/// The thread that writes what the client sends; a write that does not go through in time
-/// ([`Limits::silence`]) ends the connection (the reader then sees it lost).
-fn writer_thread(
-    mut sender: Sender<Out>,
-    closer: Closer,
-    unwritten: Arc<AtomicUsize>,
-) -> mpsc::Sender<ToCore<Command>> {
-    let (tx, rx) = mpsc::channel::<ToCore<Command>>();
-    thread::spawn(move || {
-        for m in rx {
-            match messages::write_command(&m).and_then(|b| sender.send_bytes(&b)) {
-                Ok(()) => {}
-                // (nothing went: the connection goes on, CC-31)
-                Err(proto::Error::Encode(_)) => {}
-                Err(_) => {
-                    closer.shutdown(Shutdown::Both);
-                    break;
-                }
-            }
-            if matches!(m, ToCore::Command { .. }) {
-                unwritten.fetch_sub(1, Ordering::SeqCst);
-            }
-        }
-    });
-    tx
-}
-
-/// How long the core's settings are waited for ([`RemoteLink::core_settings`]).
-const SETTINGS_WAIT: Duration = Duration::from_secs(10);
-
 impl RemoteLink {
-    /// The core's settings (the text of its settings file, [`Command::CoreSettings`]), waited
-    /// for; None if the core does not answer in time or could not read them. Other events stay.
-    pub fn core_settings(&self) -> Option<String> {
-        const ASK: RequestId = RequestId(u32::MAX);
-        if !CoreLink::send(self, Command::CoreSettings { request: ASK }) {
-            return None;
-        }
-        let begun = Instant::now();
-        let mut inbox = self.shared.inbox();
-        loop {
-            let answer = inbox
-                .events
-                .iter()
-                .position(|e| matches!(e, Event::CoreSettings { request, .. } if *request == ASK));
-            if let Some(i) = answer {
-                let Event::CoreSettings { settings, .. } = inbox.events.remove(i) else {
-                    return None;
-                };
-                return Some(settings).filter(|s| !s.is_empty());
-            }
-            let left = SETTINGS_WAIT.checked_sub(begun.elapsed())?;
-            if inbox.closed {
-                return None;
-            }
-            inbox =
-                self.shared.changed.wait_timeout(inbox, left).unwrap_or_else(|e| e.into_inner()).0;
-        }
-    }
-
-    /// Connects to the core at `address` with the key named `name`; `wake` is called whenever
-    /// events have come or the connection has changed (from the link's threads).
-    pub fn connect(
-        address: &str,
-        key: (&str, &Key),
-        wake: Waker,
-    ) -> Result<RemoteLink, ConnectError> {
-        let (name, key) = (key.0.to_string(), key.1.clone());
-        let address = address.to_string();
-        RemoteLink::start(Target::Remote { address, relay: None, name, key }, wake)
-    }
-
-    /// Connects to the core `core` that runs on this computer, for a command of the command
-    /// line: no window ([`paxcore::knows::TOOL`]).
-    pub fn connect_tool(core: &CoreInfo, wake: Waker) -> Result<RemoteLink, ConnectError> {
-        let (address, key) = (core.address.to_string(), core.key.clone());
-        RemoteLink::start(Target::Tool { address, key }, wake)
-    }
-
-    pub(super) fn start(target: Target, wake: Waker) -> Result<RemoteLink, ConnectError> {
-        let (address, conn, receiver) = open(&target)?;
-        let local = !matches!(target, Target::Remote { .. } | Target::Borrower(_));
-        let program = conn.program.clone();
-        let state =
-            LinkState { address, local, connected: true, generation: 0, program, refused: false };
-        let shared = Arc::new(Shared {
-            inbox: Mutex::new(Inbox { events: Vec::new(), state, ending: false, closed: false }),
-            changed: Condvar::new(),
-            conn: Mutex::new(Some(conn)),
-            resume: Mutex::new(Resume::default()),
-            done: AtomicBool::new(false),
-            now: AtomicBool::new(false),
-            pause: Mutex::new(()),
-            stirred: Condvar::new(),
-            target,
-            wake,
-        });
-        {
-            let shared = shared.clone();
-            thread::spawn(move || read(&shared, receiver));
-        }
-        {
-            let shared = shared.clone();
-            thread::spawn(move || heartbeat(&shared));
-        }
-        Ok(RemoteLink { shared })
-    }
-
-    /// Ends the core (for all its clients) and waits for its last events; a local core also
-    /// until it has written its settings (its lock file is gone).
-    pub fn stop_core(self, keep_links: bool) -> Vec<Event> {
-        self.shared.inbox().ending = true;
-        self.shared.stir();
-        self.send(Command::Shutdown { keep_links });
-        let begun = Instant::now();
-        let mut events = Vec::new();
-        {
-            let mut i = self.shared.inbox();
-            loop {
-                let stopped = i.events.iter().any(|e| matches!(e, Event::Stopped { .. }));
-                events.append(&mut i.events);
-                if stopped || !i.state.connected || begun.elapsed() > END {
-                    break;
-                }
-                i = self
-                    .shared
-                    .changed
-                    .wait_timeout(i, Duration::from_millis(200))
-                    .map(|r| r.0)
-                    .unwrap_or_else(|e| e.into_inner().0);
-            }
-        }
-        if let Target::Local { settings, .. } = &self.shared.target {
-            wait_ended(settings, begun);
-        }
-        if !events.iter().any(|e| matches!(e, Event::Stopped { .. })) {
-            events.push(Event::Stopped { restart: false });
-        }
-        events
-    }
-
     /// Breaks the connection as a network would (tests): the link connects again.
     #[doc(hidden)]
     pub fn break_connection(&self) {
@@ -579,169 +477,11 @@ impl RemoteLink {
     }
 }
 
-/// Reads the events of the connection; when it breaks without the core's end, connects again
-/// and resumes where it was if the core still has what was missed ([`Command::Resume`]), else
-/// the client asks for the state anew ([`LinkState::generation`]).
-fn read(shared: &Shared, mut receiver: Receiver<In>) {
-    let once = matches!(shared.target, Target::Borrower(_));
-    // a connection made again, not yet resumed or new
-    let mut again = false;
-    loop {
-        loop {
-            let m = receiver.receive_bytes().and_then(|b| messages::read_event(&b));
-            if m.is_ok() {
-                shared.resume().unheard = false;
-            }
-            match m {
-                Ok(ToClient::Event { event: Event::Session { run }, .. }) => {
-                    let mut r = shared.resume();
-                    let same = r.run == Some(run) && r.last > 0 && r.pending.is_empty() && !r.lost;
-                    // another run of the core counts its events anew
-                    if r.run != Some(run) {
-                        r.last = 0;
-                    }
-                    r.run = Some(run);
-                    r.broken = false;
-                    if again && same {
-                        let mut commands = r.subscribe.clone().into_iter().collect::<Vec<_>>();
-                        commands.push(Command::Resume { run, after: r.last });
-                        // (with the lock of `r`: before any other command)
-                        if let Some(c) = shared.conn().as_mut() {
-                            for command in commands {
-                                let _ = c.send(command);
-                            }
-                        }
-                    } else if again {
-                        drop(r);
-                        shared.new_generation();
-                    }
-                    again = false;
-                }
-                Ok(ToClient::Event { event: Event::Resumed { complete }, seq }) => {
-                    shared.resume().last = seq;
-                    if !complete {
-                        shared.new_generation();
-                    }
-                }
-                Ok(ToClient::Event { mut event, seq }) => {
-                    // a core that does not tell its run: the state anew
-                    if std::mem::take(&mut again) {
-                        shared.resume().broken = false;
-                        shared.new_generation();
-                    }
-                    {
-                        let mut r = shared.resume();
-                        // had already (CC-6)
-                        if seq != 0 && seq <= r.last {
-                            continue;
-                        }
-                        r.last = r.last.max(seq);
-                        if let Some(request) = event.request_mut() {
-                            r.pending.remove(request);
-                        }
-                    }
-                    let mut i = shared.inbox();
-                    // a core on another computer that ends without this window asking: the
-                    // window stays and connects again once it is back (started anew there,
-                    // updated by hand), the connection meanwhile lost
-                    if let Event::Stopped { restart } = &mut event
-                        && !i.state.local
-                        && !i.ending
-                    {
-                        *restart = true;
-                    }
-                    // a core that comes back: connect again (CC-2)
-                    i.ending |= matches!(event, Event::Stopped { restart: false });
-                    i.events.push(event);
-                    shared.notify(i);
-                }
-                Ok(ToClient::Heartbeat | ToClient::Unknown) => {}
-                // read and opened, but not understood (a newer core's): passed over, the
-                // stream goes on in step (CC-14)
-                Err(proto::Error::Decode(e)) => {
-                    paxon_base::log::info(format_args!("a message of the core passed over: {e}"));
-                }
-                Err(_) => {
-                    // (gone before the window hears of it: what it sends then is not sent)
-                    // what was not written when it broke may be lost, or went into a dead line
-                    let conn = shared.conn().take();
-                    let unwritten = conn.is_some_and(|c| c.unwritten.load(Ordering::SeqCst) > 0);
-                    {
-                        let mut r = shared.resume();
-                        r.lost |= unwritten | std::mem::take(&mut r.unheard);
-                        r.broken = true;
-                    }
-                    let mut i = shared.inbox();
-                    i.state.connected = false;
-                    i.closed = i.ending || once;
-                    shared.notify(i);
-                    if once {
-                        return;
-                    }
-                    break;
-                }
-            }
-        }
-        // again, after a pause that grows
-        let mut tries = 0;
-        let mut refused = false;
-        receiver = loop {
-            let pause = if refused { REFUSED } else { AGAIN[tries.min(AGAIN.len() - 1)] };
-            shared.rest(pause, || shared.quit() || shared.now.load(Ordering::SeqCst));
-            if shared.quit() {
-                let mut i = shared.inbox();
-                i.closed = true;
-                shared.notify(i);
-                return;
-            }
-            if shared.now.swap(false, Ordering::SeqCst) {
-                tries = 0;
-            }
-            tries += 1;
-            let opened = open(&shared.target);
-            refused = matches!(opened, Err(ConnectError::UnknownKey { .. }));
-            {
-                // the window says why it does not get through (K-18)
-                let mut i = shared.inbox();
-                if i.state.refused != refused {
-                    i.state.refused = refused;
-                    shared.notify(i);
-                }
-            }
-            if let Ok((address, conn, receiver)) = opened {
-                let program = conn.program.clone();
-                *shared.conn() = Some(conn);
-                let mut i = shared.inbox();
-                i.state.address = address;
-                i.state.program = program;
-                i.state.connected = true;
-                i.state.refused = false;
-                shared.notify(i);
-                // resumed or new: told by the first event (Event::Session)
-                again = true;
-                break receiver;
-            }
-        };
-    }
-}
-
-/// A heartbeat every [`HEARTBEAT`], whatever else goes.
-fn heartbeat(shared: &Shared) {
-    loop {
-        shared.rest(HEARTBEAT, || shared.done.load(Ordering::SeqCst));
-        if shared.done.load(Ordering::SeqCst) {
-            return;
-        }
-        if let Some(c) = shared.conn().as_mut() {
-            let _ = c.out.send(ToCore::<Command>::Heartbeat);
-        }
-    }
-}
-
 impl CoreLink for RemoteLink {
     fn try_now(&self) {
         self.shared.now.store(true, Ordering::SeqCst);
         self.shared.stir();
+        run::try_now(&self.shared);
     }
 
     fn send(&self, mut command: Command) -> bool {
@@ -785,14 +525,7 @@ impl CoreLink for RemoteLink {
     fn shutdown(self: Box<Self>, _keep_links: bool) -> Vec<Event> {
         self.shared.inbox().ending = true;
         self.shared.stir();
-        // the commands given last are written before the connection closes (`KeepRunning`
-        // of a window that ends), a moment at most
-        let begun = Instant::now();
-        while self.shared.conn().as_ref().is_some_and(|c| c.unwritten.load(Ordering::SeqCst) > 0)
-            && begun.elapsed() < Duration::from_secs(1)
-        {
-            thread::sleep(Duration::from_millis(10));
-        }
+        run::written(&self.shared);
         let mut events = self.take_events();
         events.push(Event::Stopped { restart: false });
         events

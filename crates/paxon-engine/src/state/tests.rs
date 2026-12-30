@@ -26,7 +26,7 @@ fn received_files_do_not_go_beside_the_settings() {
     assert_eq!(of(none, none, Some(user)), (user.join("Downloads"), user.join("Documents/Paxon")));
     // the folder of the settings named in them, also in another way
     assert_eq!(of(data, data, Some(user)), ours);
-    std::fs::create_dir(data.join("x")).unwrap();
+    portable::fs::create_dir(data.join("x")).unwrap();
     let round = data.join("x").join("..");
     assert_eq!(of(&round, &round, None), ours);
     // any other stays, also one in it

@@ -22,6 +22,7 @@
 
 pub mod address;
 pub mod brake;
+pub mod client;
 mod error;
 mod message;
 pub mod noise;

@@ -17,8 +17,8 @@
 //! `set_items` and `add_item` store them so, and `selected` counts in that order. `add_item`
 //! returns where an item went.
 
+use portable::time::{Duration, Instant};
 use std::collections::BTreeSet;
-use std::time::{Duration, Instant};
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::Rgb;

@@ -1,8 +1,8 @@
 //! Fertigstellen: the files or the text made (signed by gpg or packed on a thread of its own) and
 //! queued one after the other.
 
+use portable::time::SystemTime;
 use std::io::Read;
-use std::time::SystemTime;
 
 use super::*;
 
@@ -10,7 +10,7 @@ impl ToSend {
     /// The file `entry` of the list, opened as `file`; `zip`: as ZIP file if that is smaller.
     fn opened(
         entry: &FileEntry,
-        mut file: std::fs::File,
+        mut file: portable::fs::File,
         zip: bool,
         opts: &Options,
     ) -> Result<ToSend, SendError> {
@@ -41,7 +41,7 @@ impl ToSend {
 /// `data` as ZIP file "name.zip", if that is smaller; `time`: the file's.
 fn zipped(name: &str, data: &[u8], time: Option<SystemTime>) -> Option<(String, Arc<[u8]>)> {
     let time = time
-        .and_then(|t| jiff::ZonedDateTime::try_from(t).ok())
+        .and_then(|t| jiff::ZonedDateTime::try_from(portable::time::to_std(t)).ok())
         .unwrap_or_else(jiff::ZonedDateTime::now);
     let zip = paxon_backup::archive::pack(name, data, time.datetime())?;
     let name = Path::new(name).with_extension("zip");
@@ -284,7 +284,7 @@ impl App {
     ) {
         let (tx, rx) = mpsc::channel();
         let wake = self.wake.clone();
-        std::thread::spawn(move || {
+        let _ = portable::work("signing", move || {
             let _ = tx.send(make());
             wake();
         });

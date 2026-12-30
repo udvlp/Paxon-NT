@@ -183,8 +183,8 @@ impl Extensions for AppExtensions {
     /// The file goes first: a core that ends otherwise leaves none behind.
     fn kept_node(&self) -> Option<Vec<u8>> {
         let file = self.shared.node_state()?;
-        let state = std::fs::read(file).ok()?;
-        match std::fs::remove_file(file) {
+        let state = portable::fs::read(file).ok()?;
+        match portable::fs::remove_file(file) {
             Ok(()) => Some(state),
             Err(e) => {
                 paxon_base::log::error(format_args!("{}: {e}", file.display()));
@@ -331,7 +331,7 @@ impl Extensions for AppExtensions {
     fn send_file(&self, file: paxcore::SendFile, info: &ConnectionInfo) -> paxcore::SendWork {
         let (shared, info) = (self.shared.clone(), info.clone());
         Box::new(move || {
-            crate::sendfile::protocols(&shared, file, &info, &std::env::temp_dir())
+            crate::sendfile::protocols(&shared, file, &info, &portable::temp_dir())
                 .map_err(|e| e.to_string())
         })
     }

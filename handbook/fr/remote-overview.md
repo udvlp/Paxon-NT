@@ -31,6 +31,7 @@ l’affichage, des sons et des notifications.
 |---|---|
 | les deux ordinateurs dans le même réseau, ou directement joignables par VPN ou HAMNET | [Dans le réseau local](page:lan) |
 | ordinateur radio derrière un NAT, sans redirection de port | [Par le relais](page:relay) |
+| ordinateur sans Paxon installé, avec un navigateur seulement | [La fenêtre dans le navigateur](page:browser) |
 | ordinateur radio sans interface graphique | [Serveur et Raspberry Pi](page:server) |
 | relais administré par vous-même | [Relais propre](page:own-relay) |
 

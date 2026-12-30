@@ -31,6 +31,7 @@ exceto o aspeto, os sons e as notificações.
 |---|---|
 | Os dois computadores na mesma rede ou diretamente acessíveis por VPN ou HAMNET | [Na rede local](page:lan) |
 | Computador do rádio atrás de NAT, sem redireção de portas | [Através do relay](page:relay) |
+| Computador sem o Paxon instalado, só com um browser | [A janela no browser](page:browser) |
 | Computador do rádio sem ambiente gráfico | [Servidor e Raspberry Pi](page:server) |
 | Relay sob administração própria | [Relay próprio](page:own-relay) |
 

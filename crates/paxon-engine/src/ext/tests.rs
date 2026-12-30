@@ -428,7 +428,7 @@ fn since_the_last_input() {
 #[test]
 fn remote_context_of_a_connection() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("readme.txt"), "hallo").unwrap();
+    portable::fs::write(dir.path().join("readme.txt"), "hallo").unwrap();
     let mut db = db();
     let mut rc = RemoteCommands::with_random(
         Box::new(|b: &mut [u8]| {
@@ -482,12 +482,12 @@ fn the_extensions_save_the_station_database() {
     // written by a thread of its own (K-16): the end waits for it
     assert_eq!(ext.save(true), Ok(()));
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
-    assert!(std::fs::read_to_string(&native).unwrap().contains("DL1ABC"));
+    assert!(portable::fs::read_to_string(&native).unwrap().contains("DL1ABC"));
     assert!(!ext.shared.with_db(|db| db.is_dirty()));
     // a write that fails is told by a save after it, the database stays changed; the end
     // writes it once it can
-    std::fs::remove_file(&native).unwrap();
-    std::fs::create_dir(&native).unwrap();
+    portable::fs::remove_file(&native).unwrap();
+    portable::fs::create_dir(&native).unwrap();
     ext.put_station(Entry::new("DL2XYZ"));
     assert_eq!(ext.save(false), Ok(()));
     let told = (0..200).find_map(|_| {
@@ -496,9 +496,9 @@ fn the_extensions_save_the_station_database() {
     });
     assert!(told.is_some(), "the failed write is told");
     assert!(ext.shared.with_db(|db| db.is_dirty()));
-    std::fs::remove_dir(&native).unwrap();
+    portable::fs::remove_dir(&native).unwrap();
     assert_eq!(ext.save(true), Ok(()));
-    assert!(std::fs::read_to_string(&native).unwrap().contains("DL2XYZ"));
+    assert!(portable::fs::read_to_string(&native).unwrap().contains("DL2XYZ"));
     // only in memory: left alone, at the end an error
     let ext = with(StationDatabase::new());
     ext.put_station(Entry::new("DL1ABC"));
@@ -524,7 +524,7 @@ fn station_database_next_to_the_settings() {
     assert!(db.get("DL1ABC").is_some() && report.is_none());
     // opened as it is; the check (app::start) writes it anew
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
-    std::fs::write(
+    portable::fs::write(
         &native,
         "{\"format\":\"paxon-stations\",\"version\":1,\"stations\":[{\"call\":\"DL1ABC\"}]}",
     )
@@ -532,9 +532,9 @@ fn station_database_next_to_the_settings() {
     let (mut db, _, report) = open_station_database(Some(dir.path()), None).unwrap();
     assert!(report.is_none() && db.get("DL1ABC").is_some());
     db.check().unwrap();
-    assert_eq!(std::fs::read_to_string(&native).unwrap(), db.to_json());
+    assert_eq!(portable::fs::read_to_string(&native).unwrap(), db.to_json());
     // a damaged file is set aside and reported
-    std::fs::write(&native, "{kaputt").unwrap();
+    portable::fs::write(&native, "{kaputt").unwrap();
     let (db, note, report) = open_station_database(Some(dir.path()), None).unwrap();
     assert!(db.is_empty() && note.is_some());
     let report = report.unwrap();
@@ -543,7 +543,7 @@ fn station_database_next_to_the_settings() {
     // a damaged Stations.pxd is set aside as well: the start goes on with an empty database
     let other = tempfile::tempdir().unwrap();
     let delphi = other.path().join("Stations.pxd");
-    std::fs::write(&delphi, "kein Verbunddokument").unwrap();
+    portable::fs::write(&delphi, "kein Verbunddokument").unwrap();
     let (db, _, report) = open_station_database(Some(other.path()), Some(&delphi)).unwrap();
     assert!(db.is_empty());
     let legacy = other.path().join("Database").join(stationdb::LEGACY_FILE);
@@ -555,7 +555,7 @@ fn station_database_next_to_the_settings() {
     assert!(db.is_empty() && report.is_none());
     // a database that cannot be opened at all: the start fails
     let blocked = tempfile::tempdir().unwrap();
-    std::fs::write(blocked.path().join("Database"), "keine Datei").unwrap();
+    portable::fs::write(blocked.path().join("Database"), "keine Datei").unwrap();
     assert!(open_station_database(Some(blocked.path()), None).is_err());
 }
 
@@ -565,18 +565,18 @@ fn station_database_next_to_the_settings() {
 fn station_database_of_a_newer_version() {
     let dir = tempfile::tempdir().unwrap();
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
-    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    portable::fs::create_dir_all(native.parent().unwrap()).unwrap();
     let text = r#"{"format":"paxon-stations","version":7,"stations":[]}"#;
-    std::fs::write(&native, text).unwrap();
+    portable::fs::write(&native, text).unwrap();
     let e = open_station_database(Some(dir.path()), None).unwrap_err();
     let message = e.message();
     assert!(message.contains("neueren Version"), "{message}");
     assert!(message.contains(&native.display().to_string()), "{message}");
     assert!(message.contains("Dateiversion 7"), "{message}");
-    assert_eq!(std::fs::read_to_string(&native).unwrap(), text);
+    assert_eq!(portable::fs::read_to_string(&native).unwrap(), text);
     // any other error: the general message with the error
     let blocked = tempfile::tempdir().unwrap();
-    std::fs::write(blocked.path().join("Database"), "keine Datei").unwrap();
+    portable::fs::write(blocked.path().join("Database"), "keine Datei").unwrap();
     let e = open_station_database(Some(blocked.path()), None).unwrap_err();
     assert!(e.message().starts_with("Fehler beim Öffnen der Datenbank. ("), "{}", e.message());
 }
@@ -586,8 +586,8 @@ fn station_database_of_a_newer_version() {
 fn station_database_reports_skipped_stations() {
     let dir = tempfile::tempdir().unwrap();
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
-    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
-    std::fs::write(
+    portable::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    portable::fs::write(
         &native,
         r#"{"format":"paxon-stations","version":1,"stations":[{"call":"DL1ABC"},
            {"call":"DB0XYZ","type":"Raumschiff"},{"call":7}]}"#,
@@ -611,8 +611,8 @@ fn station_database_reports_invalid_callsigns() {
     i18n::set_language(i18n::Language::German);
     let dir = tempfile::tempdir().unwrap();
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
-    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
-    std::fs::write(
+    portable::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    portable::fs::write(
         &native,
         r#"{"format":"paxon-stations","version":1,"stations":[{"call":"DB0ABC"},
            {"call":"DL1ABC/P"}]}"#,
@@ -630,8 +630,8 @@ fn station_database_reports_invalid_callsigns() {
 fn station_database_logs_merged_stations() {
     let dir = tempfile::tempdir().unwrap();
     let native = dir.path().join("Database").join(stationdb::NATIVE_FILE);
-    std::fs::create_dir_all(native.parent().unwrap()).unwrap();
-    std::fs::write(
+    portable::fs::create_dir_all(native.parent().unwrap()).unwrap();
+    portable::fs::write(
         &native,
         r#"{"format":"paxon-stations","version":1,"stations":[{"call":"DB0ABC-15"},
            {"call":"DB0ABC-$F","name":"Box"}]}"#,
@@ -708,10 +708,10 @@ fn what_visitors_set_in_the_convers() {
     ext.save(true).unwrap();
     assert_eq!(new().kept_convers().len(), 2);
     // written by hand
-    std::fs::write(&file, "[[station]]\ncall = \"dl2bbb\"\npersonal = \"Eva\"\n").unwrap();
+    portable::fs::write(&file, "[[station]]\ncall = \"dl2bbb\"\npersonal = \"Eva\"\n").unwrap();
     let eva = &new().kept_convers()[0];
     assert_eq!((eva.width, eva.charset.as_str(), eva.verbose), (80, "iso", true));
-    std::fs::write(&file, "[[station]\n").unwrap();
+    portable::fs::write(&file, "[[station]\n").unwrap();
     assert_eq!(new().kept_convers(), []);
     assert!(!file.exists() && dir.path().join("paxon-convers.toml.bad").exists());
 }

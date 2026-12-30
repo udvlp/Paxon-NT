@@ -1,12 +1,12 @@
 //! The core of a settings file on this computer: found by its lock file, that of the system
 //! service, or started (`paxon-core` next to the program), and ended.
 
+use portable::time::{Duration, Instant};
 use std::net::Shutdown;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use paxcore::Waker;
 use paxon_base::version;

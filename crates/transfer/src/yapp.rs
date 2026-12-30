@@ -13,9 +13,9 @@
 //! There is no header line: a transfer starts with a packet of the link that ends in
 //! Send_Init ([`START`]).
 
+use portable::time::{Duration, Instant, SystemTime};
 use std::io::SeekFrom;
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, Instant, SystemTime};
 
 use md5::{Digest, Md5};
 

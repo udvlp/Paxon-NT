@@ -96,9 +96,9 @@ impl BlockList {
             for (n, (f, t)) in self.ranges.iter().enumerate() {
                 s.push_str(&format!("{n:04}={f},{t}{e}"));
             }
-            std::fs::write(path, s)
+            portable::fs::write(path, s)
         } else {
-            match std::fs::remove_file(path) {
+            match portable::fs::remove_file(path) {
                 Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
                 _ => Ok(()),
             }
@@ -109,7 +109,7 @@ impl BlockList {
     /// is no index file or it belongs to another callsign or size. Clears the list first.
     pub fn read_index(&mut self, path: &Path) -> Option<i64> {
         self.ranges.clear();
-        let text = std::fs::read(path).ok()?;
+        let text = portable::fs::read(path).ok()?;
         let ini = Ini::parse(&text);
         let call = ini.get("File", "CALL");
         if call.is_empty() || call != self.call {
@@ -226,14 +226,14 @@ mod tests {
         let mut o = BlockList { size: 999, call: "DL1ABC".into(), ..Default::default() };
         assert_eq!(o.read_index(&p), None);
         // An index file with CR LF.
-        std::fs::write(&p, "[File]\r\nCALL=DL1ABC\r\nSIZE=1000\r\n[Blocks]\r\n0000=5,9\r\n")
+        portable::fs::write(&p, "[File]\r\nCALL=DL1ABC\r\nSIZE=1000\r\n[Blocks]\r\n0000=5,9\r\n")
             .unwrap();
         assert_eq!(r.read_index(&p), Some(10));
         // Entries in any order, overlapping and adjoining; the list ends at the first gap in
         // the numbering.
         let text = "[File]\nCALL=DL1ABC\nSIZE=1000\n[Blocks]\n0000=200,249\n0001=0,99\n\
                     0002=100,150\n0003=120,130\n0005=500,600\n";
-        std::fs::write(&p, text).unwrap();
+        portable::fs::write(&p, text).unwrap();
         assert_eq!(r.read_index(&p), Some(250));
         assert_eq!(r.ranges(), &[(0, 150), (200, 249)]);
         // a long index
@@ -241,7 +241,7 @@ mod tests {
         for n in 0..5000 {
             text.push_str(&format!("{n:04}={},{}\n", n * 100, n * 100 + 49));
         }
-        std::fs::write(&p, text).unwrap();
+        portable::fs::write(&p, text).unwrap();
         let mut big = BlockList { size: 1_000_000, call: "DL1ABC".into(), ..Default::default() };
         assert_eq!(big.read_index(&p), Some(499_950));
         assert_eq!(big.ranges().len(), 5000);

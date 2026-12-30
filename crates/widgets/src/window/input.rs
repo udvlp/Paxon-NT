@@ -15,14 +15,14 @@ use super::COMBO_BUTTON;
 
 pub(super) fn mods_of(m: ModifiersState) -> Mods {
     // On macOS, Cmd plays the part of Ctrl in shortcuts.
-    let cmd = cfg!(target_os = "macos") && m.meta_key();
+    let cmd = crate::input::on_mac() && m.meta_key();
     Mods { shift: m.shift_key(), ctrl: m.control_key() || cmd, alt: m.alt_key() }
 }
 
 /// Whether typed text counts with these modifiers: not with Ctrl or Alt alone (shortcuts), but
 /// with Ctrl+Alt (AltGr on Windows) and, on macOS, with Option (it composes characters).
 pub(super) fn text_allowed(m: Mods) -> bool {
-    if cfg!(target_os = "macos") { !m.ctrl } else { m.ctrl == m.alt }
+    if crate::input::on_mac() { !m.ctrl } else { m.ctrl == m.alt }
 }
 
 /// `text` without control characters (Tab, Enter, Backspace and Escape arrive as keys).

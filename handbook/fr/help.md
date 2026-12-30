@@ -113,6 +113,10 @@ Transmission de données vers Internet
 Appareils mobiles
 :   L’app Paxon Remote pilote un Paxon sur un autre ordinateur.
 
+Paxon dans le navigateur
+:   La fenêtre fonctionne aussi dans le navigateur d’un ordinateur et pilote alors un Paxon sur un autre ordinateur ; voir
+    [La fenêtre dans le navigateur](page:browser).
+
 ## Abréviations {#glossary}
 
 AFSK, FSK

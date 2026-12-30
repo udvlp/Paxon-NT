@@ -88,7 +88,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             .at(26, 62, 526, 13),
         edit(id::ACCESS).at(26, 81, 400, 21).tab(1),
         button(id::QR_PICTURE, tr(t::QR_PICTURE)).at(432, 80, 120, 23).tab(2),
-        label(id::HOLDS, String::new()).transparent().at(26, 110, 526, 13),
+        label(id::HOLDS, String::new()).transparent().no_accel().at(26, 110, 526, 13),
         label(id::ADDRESS_LABEL, tr(t::ADDRESS_LABEL))
             .transparent()
             .focus(id::ADDRESS)

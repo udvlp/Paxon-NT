@@ -115,6 +115,10 @@ Transmissão de dados para a Internet
 Dispositivos móveis
 :   A app Paxon Remote opera um Paxon noutro computador.
 
+O Paxon no browser
+:   A janela funciona também no browser de um computador e opera então um Paxon noutro computador; ver
+    [A janela no browser](page:browser).
+
 ## Abreviaturas {#glossary}
 
 AFSK, FSK

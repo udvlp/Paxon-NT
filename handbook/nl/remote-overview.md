@@ -31,6 +31,7 @@ uiterlijk, geluiden en meldingen.
 |---|---|
 | Beide computers in hetzelfde netwerk of rechtstreeks bereikbaar via VPN of HAMNET | [In het lokale netwerk](page:lan) |
 | Radiocomputer achter NAT, geen port forwarding | [Via de relay](page:relay) |
+| Computer zonder geïnstalleerde Paxon, alleen met een browser | [Het venster in de browser](page:browser) |
 | Radiocomputer zonder grafische omgeving | [Server en Raspberry Pi](page:server) |
 | Relay in eigen beheer | [Eigen relay](page:own-relay) |
 

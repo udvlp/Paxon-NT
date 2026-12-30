@@ -113,6 +113,10 @@ Data sent to the Internet
 Mobile devices
 :   The app Paxon Remote operates a Paxon on another computer.
 
+Paxon in the browser
+:   The window also runs in a desktop browser and then operates a Paxon on another computer; see
+    [The window in the browser](page:browser).
+
 ## Abbreviations {#glossary}
 
 AFSK, FSK

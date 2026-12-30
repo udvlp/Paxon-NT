@@ -128,7 +128,7 @@ pub fn load_input_lines(form: &mut Control, dir: Option<&Path>, channels: usize)
         load_input(form, dir, no);
     }
     for no in channels + 1..=255 {
-        let _ = std::fs::remove_file(input_file(dir, no));
+        let _ = portable::fs::remove_file(input_file(dir, no));
     }
 }
 
@@ -138,7 +138,7 @@ pub(super) fn load_input(form: &mut Control, dir: &Path, no: usize) {
     let Some(il) = form.find_mut(&input_name(no)).and_then(|c| c.input_line_mut()) else {
         return;
     };
-    let file = std::fs::read_to_string(input_file(dir, no)).unwrap_or_default();
+    let file = portable::fs::read_to_string(input_file(dir, no)).unwrap_or_default();
     match decode_input(&file) {
         Some((text, sent)) => il.restore(text, &sent),
         None => il.restore("", &[]),
@@ -202,14 +202,14 @@ const KEPT_LINES: usize = 20;
 /// is logged.
 fn write_input(path: &Path, il: &InputLine, sent_too: bool) {
     let result = match ahead(il.text(), &il.sent(), sent_too) {
-        None => match std::fs::remove_file(path) {
+        None => match portable::fs::remove_file(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             r => r,
         },
         Some((text, sent)) => path
             .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(path, encode_input(&text, &sent))),
+            .map_or(Ok(()), portable::fs::create_dir_all)
+            .and_then(|()| portable::fs::write(path, encode_input(&text, &sent))),
     };
     if let Err(e) = result {
         crate::log::error(format_args!("{}: {e}", path.display()));
@@ -231,7 +231,7 @@ impl App {
             c.input_written = None;
         }
         if let Some(dir) = &self.inputs {
-            let _ = std::fs::remove_file(input_file(dir, no));
+            let _ = portable::fs::remove_file(input_file(dir, no));
         }
     }
 
@@ -343,6 +343,7 @@ impl App {
     }
 
     /// At the end of the program: the input lines of the main window as it closed.
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn save_input_lines_of(&mut self, root: &Control) {
         if self.inputs.is_some() {
             self.save_inputs(root);
@@ -480,9 +481,9 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let lines: Vec<String> = (1..=60).map(|i| format!("Zeile {i}")).collect();
         let text = lines.join("\n");
-        std::fs::create_dir_all(folder(data.path())).unwrap();
+        portable::fs::create_dir_all(folder(data.path())).unwrap();
         let file = encode_input(&text, &vec![false; text.chars().count()]);
-        std::fs::write(input_file(&folder(data.path()), 1), file).unwrap();
+        portable::fs::write(input_file(&folder(data.path()), 1), file).unwrap();
         let caret_in_view = |scrolled: bool| {
             let mut form = forms.load(main_win::FORM, &fonts).unwrap();
             super::super::build_main_window(&mut form, &fonts, &config);
@@ -514,7 +515,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let lines: Vec<String> = (1..=60).map(|i| format!("Zeile {i}")).collect();
         let text = lines.join("\n");
-        std::fs::create_dir_all(folder(data.path())).unwrap();
+        portable::fs::create_dir_all(folder(data.path())).unwrap();
         let file = encode_input(&text, &vec![false; text.chars().count()]);
         let mut form = forms.load(main_win::FORM, &fonts).unwrap();
         super::super::build_main_window(&mut form, &fonts, &config);
@@ -525,7 +526,7 @@ mod tests {
         // the channel not active at the start
         let other = (1..=2).find(|&no| !form.find(&input_name(no)).unwrap().visible).unwrap();
         let active = 3 - other;
-        std::fs::write(input_file(&folder(data.path()), other), file).unwrap();
+        portable::fs::write(input_file(&folder(data.path()), other), file).unwrap();
         load_input_lines(&mut form, Some(&folder(data.path())), 2);
         input_lines_to_caret(&mut form, &fonts, 2);
         // switched to it
@@ -550,17 +551,17 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let dir = folder(data.path());
         assert_eq!(App::highest_text_buffer(data.path()), None);
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(file(&dir, 0), b"monitor").unwrap();
+        portable::fs::create_dir_all(&dir).unwrap();
+        portable::fs::write(file(&dir, 0), b"monitor").unwrap();
         assert_eq!(App::highest_text_buffer(data.path()), None, "the monitor is no channel");
         for no in 1..=12 {
-            std::fs::write(file(&dir, no), b"text").unwrap();
+            portable::fs::write(file(&dir, no), b"text").unwrap();
         }
         // a buffer of an earlier version, not yet taken over
-        std::fs::write(dir.join("Buffer0E.pxm"), b"text").unwrap();
+        portable::fs::write(dir.join("Buffer0E.pxm"), b"text").unwrap();
         assert_eq!(App::highest_text_buffer(data.path()), Some(14));
         let settings = data.path().join(config::FILE_NAME);
-        std::fs::write(&settings, b"= 1\n").unwrap();
+        portable::fs::write(&settings, b"= 1\n").unwrap();
         // two starts: the first with the damaged file, the second with what the first saved
         for start in 0..2 {
             let mut loaded = crate::setup::load_config(Some(settings.clone()), None);

@@ -64,7 +64,7 @@ pub fn prepare(config: &Config, config_path: &Path) -> Result<(CoreParts, Option
     let folders = Folders::new(&config.files, Some(data));
     // partial files of receptions untouched for 30 days go (beside the start)
     let dir = folders.incomplete.clone();
-    std::thread::spawn(move || transfer::tidy_incomplete(&dir, std::time::SystemTime::now()));
+    std::thread::spawn(move || transfer::tidy_incomplete(&dir, portable::time::SystemTime::now()));
     let settings = setup::core_settings(config);
     let ext = ExtSettings::new(config, folders);
     let legacy = usual.then(legacy_text_buffers).flatten();
@@ -167,22 +167,22 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("paxon.toml");
         let folder = dir.path().join("Database");
-        std::fs::create_dir_all(&folder).unwrap();
+        portable::fs::create_dir_all(&folder).unwrap();
         let native = folder.join(stationdb::NATIVE_FILE);
         // as the program does not write it: the check writes it anew
         let written = "{ \"format\": \"paxon-stations\", \"version\": 1,\n  \"stations\": [ { \"call\": \"DL1ABC\" } ] }";
-        std::fs::write(&native, written).unwrap();
+        portable::fs::write(&native, written).unwrap();
         let mut c = Config::default();
         // (the language the other tests of this program take: German)
         c.general.language = "de".into();
         checked(&mut c);
         let (parts, failed) = prepare(&c, &path).unwrap();
         assert!(parts.db.get("DL1ABC").is_some() && failed.is_none());
-        assert_eq!(std::fs::read_to_string(&native).unwrap(), written, "not checked");
+        assert_eq!(portable::fs::read_to_string(&native).unwrap(), written, "not checked");
         drop(parts);
         c.run.state.last_version = "4.0.4033.0".into();
         let (parts, failed) = prepare(&c, &path).unwrap();
         assert!(parts.db.get("DL1ABC").is_some() && failed.is_none());
-        assert_eq!(std::fs::read_to_string(&native).unwrap(), parts.db.to_json(), "checked");
+        assert_eq!(portable::fs::read_to_string(&native).unwrap(), parts.db.to_json(), "checked");
     }
 }

@@ -1,7 +1,7 @@
 //! Combo boxes: the drop-down list (position, painting, mouse, wheel and keys) and the edit of
 //! `ComboStyle::DropDown` (keys, typed text with auto-complete, selecting with the mouse).
 
-use std::time::Instant;
+use portable::time::Instant;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};

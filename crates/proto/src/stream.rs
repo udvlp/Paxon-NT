@@ -14,7 +14,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::brake::{self, NONCE_LEN, PROOF_LEN};
-use crate::noise::{self, Initiator, NOISE_MAX, Opener, PIECE, Sealer};
+use crate::client::{Greeted, Handshake, Packer, Progress, Unpacker, closed};
+use crate::noise::{self, NOISE_MAX, PIECE};
 use crate::upgrade;
 use crate::wire::{ReadMessage, WriteMessage};
 use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, try_encode};
@@ -23,7 +24,7 @@ use crate::{Error, Hello, Key, PRELUDE_LEN, Prelude, Role, VERSION, decode, try_
 pub const MAX_KEY_NAME: usize = 64;
 /// The longest message of the Noise handshake (an ephemeral key and an empty payload: 48
 /// bytes) and of a program version told before it.
-const MAX_HANDSHAKE: usize = 1024;
+pub(crate) const MAX_HANDSHAKE: usize = 1024;
 /// The longest message of the protocol taken (a page of a journal, the station database); a
 /// longer one ends the connection.
 pub const MAX_MESSAGE: usize = 16 << 20;
@@ -35,7 +36,11 @@ pub const PIECE_DATA: usize = PIECE - 1;
 
 /// The Noise prolog: both preludes and the key name, so that none of them can be changed on
 /// the way.
-fn prolog(client: &[u8; PRELUDE_LEN], core: &[u8; PRELUDE_LEN], key_name: &str) -> Vec<u8> {
+pub(crate) fn prolog(
+    client: &[u8; PRELUDE_LEN],
+    core: &[u8; PRELUDE_LEN],
+    key_name: &str,
+) -> Vec<u8> {
     [client.as_slice(), core, key_name.as_bytes()].concat()
 }
 
@@ -76,53 +81,28 @@ pub fn connect_with<R: ReadMessage, W: WriteMessage>(
     mut reader: R,
     mut writer: W,
     role: Role,
-    (key_name, key): (&str, &Key),
+    key: (&str, &Key),
     hello: &Hello,
 ) -> Result<Connected<R, W>, Error> {
-    if key_name.len() > MAX_KEY_NAME {
-        return Err(Error::UnknownKey(key_name.into()));
-    }
-    let mine = Prelude { version, role }.to_bytes();
-    writer.write_message(&mine)?;
-    let theirs: [u8; PRELUDE_LEN] = read_exact(&mut reader)?;
-    let core = Prelude::parse(&theirs)?;
-    if core.role != Role::Core {
-        return Err(Error::NotPaxon);
-    }
-    let fits = match role {
-        Role::App => core.version.abs_diff(version) <= 1 && core.version <= version,
-        _ => core.version == version,
-    };
-    if !fits {
-        // the core refused: its program version follows
-        let program = read_short(&mut reader, MAX_HANDSHAKE).ok();
-        let program = program.and_then(|f| String::from_utf8(f).ok());
-        return Err(Error::Version {
-            protocol: core.version,
-            program: program.unwrap_or_default(),
-        });
-    }
-    writer.write_message(key_name.as_bytes())?;
-    let (i, first) = Initiator::start(key, &prolog(&mine, &theirs, key_name))?;
+    let (mut handshake, first) = Handshake::start(version, role, key, hello)?;
     writer.write_message(&first)?;
-    // a core without the key closes: no answer (one that has not answered in time says nothing
-    // of the key)
-    let answer = read_short(&mut reader, MAX_HANDSHAKE).map_err(|e| match e {
-        Error::Io(e) if closed(&e) => Error::UnknownKey(key_name.into()),
-        e => e,
-    })?;
-    let session = i.finish(&answer)?;
-    let mut sender = Sender { writer, sealer: session.sealer };
-    let mut receiver = Receiver { reader, opener: session.opener };
-    sender.send_bytes(&Hello { protocol: version, ..hello.clone() }.write()?)?;
-    let hello = Hello::read(&receiver.receive_bytes()?)?;
-    Ok(Connected { sender, receiver, hello, version: core.version })
-}
-
-/// Whether the other end has closed the connection.
-fn closed(e: &std::io::Error) -> bool {
-    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
-    matches!(e.kind(), UnexpectedEof | ConnectionReset | ConnectionAborted | BrokenPipe)
+    loop {
+        let message = reader.read_message(handshake.longest()).map_err(|e| handshake.ended(e))?;
+        match handshake.receive(&message)? {
+            Progress::More => {}
+            Progress::Send(out) => {
+                for m in out {
+                    writer.write_message(&m)?;
+                }
+            }
+            Progress::Done(g) => {
+                let Greeted { packer, unpacker, hello, version } = *g;
+                let sender = Sender { writer, packer };
+                let receiver = Receiver { reader, unpacker };
+                return Ok(Connected { sender, receiver, hello, version });
+            }
+        }
+    }
 }
 
 /// Asks the core on the other end to stop (the emergency brake), proved with its key named
@@ -260,8 +240,8 @@ pub fn accept<R: ReadMessage, W: WriteMessage>(
     let first = read_short(&mut reader, MAX_HANDSHAKE)?;
     let (session, answer) = noise::respond(&key, &prolog(&theirs, &mine, &key_name), &first)?;
     writer.write_message(&answer)?;
-    let mut sender = Sender { writer, sealer: session.sealer };
-    let mut receiver = Receiver { reader, opener: session.opener };
+    let mut sender = Sender { writer, packer: Packer(session.sealer) };
+    let mut receiver = Receiver { reader, unpacker: Unpacker::new(session.opener) };
     let theirs = Hello::read(&receiver.receive_bytes()?)?;
     sender.send_bytes(&Hello { protocol: VERSION, ..hello.clone() }.write()?)?;
     let connected = Connected { sender, receiver, hello: theirs, version };
@@ -271,7 +251,7 @@ pub fn accept<R: ReadMessage, W: WriteMessage>(
 /// Sends messages: CBOR, in pieces, sealed.
 pub struct Sender<W> {
     writer: W,
-    sealer: Sealer,
+    packer: Packer,
 }
 
 impl<W: WriteMessage> Sender<W> {
@@ -281,23 +261,7 @@ impl<W: WriteMessage> Sender<W> {
 
     /// Sends a message that is CBOR already ([`try_encode`]).
     pub fn send_bytes(&mut self, plain: &[u8]) -> Result<(), Error> {
-        if plain.len() > MAX_MESSAGE {
-            return Err(Error::Encode(format!("{} bytes", plain.len())));
-        }
-        let mut piece = Vec::with_capacity(PIECE.min(plain.len() + 1));
-        let mut pieces = plain.chunks(PIECE_DATA).peekable();
-        // an empty message is one piece without data
-        if pieces.peek().is_none() {
-            return self.writer.write_message(&self.sealer.seal(&[LAST])?);
-        }
-        while let Some(p) = pieces.next() {
-            piece.clear();
-            piece.push(if pieces.peek().is_some() { MORE } else { LAST });
-            piece.extend_from_slice(p);
-            let sealed = self.sealer.seal(&piece)?;
-            self.writer.write_message(&sealed)?;
-        }
-        Ok(())
+        self.packer.pack_to(plain, |sealed| self.writer.write_message(&sealed))
     }
 
     /// Says goodbye: what was sent before still goes.
@@ -309,7 +273,7 @@ impl<W: WriteMessage> Sender<W> {
 /// Receives messages.
 pub struct Receiver<R> {
     reader: R,
-    opener: Opener,
+    unpacker: Unpacker,
 }
 
 impl<R> Receiver<R> {
@@ -326,22 +290,12 @@ impl<R: ReadMessage> Receiver<R> {
 
     /// The next message as it came, for [`decode`].
     pub fn receive_bytes(&mut self) -> Result<Vec<u8>, Error> {
-        let mut message = Vec::new();
         loop {
             let sealed = self.reader.read_message(NOISE_MAX)?;
-            let piece = self.opener.open(&sealed)?;
-            let (&flag, data) = piece.split_first().ok_or(Error::Crypto)?;
-            if message.len() + data.len() > MAX_MESSAGE {
-                return Err(Error::TooLarge(message.len() + data.len()));
-            }
-            message.extend_from_slice(data);
-            match flag {
-                LAST => break,
-                MORE => {}
-                _ => return Err(Error::Crypto),
+            if let Some(message) = self.unpacker.take(&sealed)? {
+                return Ok(message);
             }
         }
-        Ok(message)
     }
 }
 
@@ -351,6 +305,7 @@ mod tests {
     use std::thread;
 
     use super::*;
+    use crate::noise::Initiator;
     use crate::ws::{self, WsReader, WsWriter};
     use crate::{ToClient, ToCore};
 
@@ -506,21 +461,26 @@ mod tests {
                 self.0.pop_front().ok_or(Error::Io(std::io::ErrorKind::UnexpectedEof.into()))
             }
         }
-        let mut s = Sender { writer: Out(Vec::new()), sealer: client.sealer };
+        let mut s = Sender { writer: Out(Vec::new()), packer: Packer(client.sealer) };
         // (CBOR: three bytes before a text of this length)
         s.send(&"a".repeat(PIECE_DATA - 3)).unwrap();
         s.send(&"b".to_string()).unwrap();
         assert_eq!(s.writer.0.len(), 2);
         // as sent: both read
-        let mut r = Receiver { reader: In(s.writer.0.clone().into()), opener: core.opener };
+        let mut r = Receiver {
+            reader: In(s.writer.0.clone().into()),
+            unpacker: Unpacker::new(core.opener),
+        };
         assert_eq!(r.receive::<String>().unwrap().len(), PIECE_DATA - 3);
         assert_eq!(r.receive::<String>().unwrap(), "b");
         // a piece taken away or one put twice: the nonce no longer fits
         let (i, first) = Initiator::start(&key, b"p").unwrap();
         let (core, answer) = noise::respond(&key, b"p", &first).unwrap();
         let _ = i.finish(&answer).unwrap();
-        let mut r =
-            Receiver { reader: In(vec![s.writer.0[1].clone()].into()), opener: core.opener };
+        let mut r = Receiver {
+            reader: In(vec![s.writer.0[1].clone()].into()),
+            unpacker: Unpacker::new(core.opener),
+        };
         assert!(matches!(r.receive::<String>(), Err(Error::Crypto)));
     }
 

@@ -295,7 +295,9 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a TCP connection to a TNC program is silent before the system asks whether the
 /// other end is still there, and the time between the questions when it does not answer (the
 /// system gives up after about ten).
+#[cfg(not(target_family = "wasm"))]
 const KEEPALIVE: Duration = Duration::from_secs(60);
+#[cfg(not(target_family = "wasm"))]
 const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// The address "host:port" of a TNC program; an IPv6 address in brackets, empty without a
@@ -347,6 +349,7 @@ fn open_tcp_unless(
             Ok(stream) => {
                 stream.set_nodelay(true).map_err(fail)?;
                 // (a system without it: as before)
+                #[cfg(not(target_family = "wasm"))]
                 let _ = socket2::SockRef::from(&stream).set_tcp_keepalive(
                     &socket2::TcpKeepalive::new()
                         .with_time(KEEPALIVE)

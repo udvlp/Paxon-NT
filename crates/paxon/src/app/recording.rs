@@ -1,19 +1,19 @@
 //! File › Record monitor: the frames of all radio channels go into a file for Wireshark
 //! ([`crate::pcapng`]) on this computer. The core is asked for them as long as it lasts.
 
-use std::fs::File;
+use portable::fs::File;
+use portable::time::{Duration, Instant};
 use std::io::Write;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
 use paxcore::{Command, PortId, RadioId, RecordedFrame, RequestId};
 use widgets::window::Context;
 
 use super::heard::channel_of;
-use super::ticker::Ticker;
 use super::{App, ui};
 use crate::forms::main::id as main_win;
 use crate::pcapng;
+use portable::Every as Ticker;
 
 /// How often the core is asked.
 pub(super) const INTERVAL: Duration = Duration::from_secs(1);

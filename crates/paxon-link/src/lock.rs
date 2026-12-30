@@ -4,7 +4,7 @@
 //! it while it runs, so that a second core for the same settings finds it taken; clients read
 //! it to find the core.
 
-use std::fs::{File, TryLockError};
+use portable::fs::{File, TryLockError};
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -94,7 +94,7 @@ enum Look {
 }
 
 fn look(path: &Path) -> Look {
-    let read = || std::fs::read_to_string(path).ok().and_then(|t| CoreInfo::parse(&t));
+    let read = || portable::fs::read_to_string(path).ok().and_then(|t| CoreInfo::parse(&t));
     let Ok(f) = File::open(path) else { return Look::Gone };
     let is_free = || match f.try_lock() {
         Ok(()) => {
@@ -131,8 +131,8 @@ fn look(path: &Path) -> Look {
 pub fn hidden(settings: &Path) -> Option<bool> {
     let path = lock_path(settings);
     let denied = |e: &std::io::Error| e.kind() == std::io::ErrorKind::PermissionDenied;
-    match std::fs::metadata(&path) {
-        Ok(_) => Some(std::fs::read(&path).is_err_and(|e| denied(&e))),
+    match portable::fs::metadata(&path) {
+        Ok(_) => Some(portable::fs::read(&path).is_err_and(|e| denied(&e))),
         Err(e) if denied(&e) => None,
         Err(_) => Some(false),
     }
@@ -199,13 +199,13 @@ impl CoreLock {
         program: &str,
     ) -> Result<CoreLock, LockError> {
         let path = lock_path(settings);
-        let file = open_private(&path, false).map_err(LockError::Io)?;
+        let mut file = open_private(&path, false).map_err(LockError::Io)?;
         // the system service's: its group may read it too, whose members' windows take this
         // core (K-11; the folder lets only the group in, Windows grants the user by its ACL)
         #[cfg(unix)]
         if settings.parent() == Some(paxon_base::paths::system_data().as_path()) {
             use std::os::unix::fs::PermissionsExt;
-            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o640));
+            let _ = file.set_permissions(portable::fs::Permissions::from_mode(0o640));
         }
         match retried(|| file.try_lock()) {
             Ok(()) => {}
@@ -214,12 +214,12 @@ impl CoreLock {
         }
         let key = new_key().map_err(LockError::Io)?;
         let info = CoreInfo { pid: std::process::id(), address, key, program: program.into() };
-        let write = |mut f: &File| -> io::Result<()> {
+        let write = |f: &mut File| -> io::Result<()> {
             f.set_len(0)?;
             f.write_all(info.to_text().as_bytes())?;
             f.sync_all()
         };
-        write(&file).map_err(LockError::Io)?;
+        write(&mut file).map_err(LockError::Io)?;
         // shared from now on: the clients read it (an exclusive lock keeps them out on Windows)
         file.unlock().map_err(LockError::Io)?;
         match retried(|| file.try_lock_shared()) {
@@ -228,7 +228,7 @@ impl CoreLock {
             Err(TryLockError::Error(e)) => return Err(LockError::Io(e)),
         }
         // a second core that took it in between has written its own
-        let now = std::fs::read_to_string(&path).map_err(LockError::Io)?;
+        let now = portable::fs::read_to_string(&path).map_err(LockError::Io)?;
         if CoreInfo::parse(&now).as_ref() != Some(&info) {
             return Err(LockError::Running(CoreInfo::parse(&now)));
         }
@@ -242,7 +242,7 @@ impl Drop for CoreLock {
             let_go(&file);
         }
         // removed so that no client looks for a core that is gone
-        let _ = std::fs::remove_file(&self.path);
+        let _ = portable::fs::remove_file(&self.path);
     }
 }
 
@@ -279,17 +279,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("paxon.toml");
         assert_eq!(hidden(&settings), Some(false), "no lock file");
-        std::fs::write(lock_path(&settings), "x").unwrap();
+        portable::fs::write(lock_path(&settings), "x").unwrap();
         assert_eq!(hidden(&settings), Some(false), "a lock file that may be read");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
             let set = |p: &Path, mode| {
-                std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap()
+                portable::fs::set_permissions(p, portable::fs::Permissions::from_mode(mode))
+                    .unwrap()
             };
             set(&lock_path(&settings), 0o000);
             // (root reads it anyway: nothing to test then)
-            if std::fs::read(lock_path(&settings)).is_err() {
+            if portable::fs::read(lock_path(&settings)).is_err() {
                 assert_eq!(hidden(&settings), Some(true), "a lock file that may not be read");
                 set(dir.path(), 0o000);
                 assert_eq!(hidden(&settings), None, "a folder that may not be searched");
@@ -359,7 +360,7 @@ mod tests {
             program: "x".into(),
         };
         let (old, new) = (info("127.0.0.1:1"), info("127.0.0.1:2"));
-        std::fs::write(lock_path(&settings), old.to_text()).unwrap();
+        portable::fs::write(lock_path(&settings), old.to_text()).unwrap();
         // as in `CoreLock::take`, slowly
         let mut file = open_private(&lock_path(&settings), false).unwrap();
         file.try_lock().unwrap();
@@ -400,7 +401,7 @@ mod tests {
             assert_eq!(running(&settings).as_ref(), Some(&found));
             // (a crash: the file stays)
             let_go(&start.join().unwrap().file.take().unwrap());
-            std::fs::write(lock_path(&settings), found.to_text()).unwrap();
+            portable::fs::write(lock_path(&settings), found.to_text()).unwrap();
         }
     }
 
@@ -422,7 +423,7 @@ mod tests {
     fn a_lock_file_left_behind_is_taken_over() {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("paxon.toml");
-        std::fs::write(lock_path(&settings), "pid = 1\naddress = \"127.0.0.1:1\"\n").unwrap();
+        portable::fs::write(lock_path(&settings), "pid = 1\naddress = \"127.0.0.1:1\"\n").unwrap();
         assert!(running(&settings).is_none());
         let lock = CoreLock::take(&settings, "127.0.0.1:2".parse().unwrap(), "x").unwrap();
         assert_eq!(running(&settings).unwrap().address, lock.info.address);

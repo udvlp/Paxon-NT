@@ -170,7 +170,7 @@ fn the_window_goes_over_to_another_core_and_back() {
     assert_eq!(input_text(&mut r, 1), "", "the local core's text stays with it");
     write_ahead(&mut r, 1, "fern");
     let buffers = dir.path().join("Text Buffers");
-    let kept = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default();
+    let kept = |p: std::path::PathBuf| portable::fs::read_to_string(p).unwrap_or_default();
     assert!(kept(buffers.join("Remote").join("pi_7040").join("Input01.txt")).contains("fern"));
     assert!(kept(buffers.join("Input01.txt")).contains("lokal"));
 
@@ -508,7 +508,7 @@ fn the_access_line_is_read_from_a_qr_picture() {
         bmp.resize(start + row, 0);
     }
     let picture = dir.path().join("qr.bmp");
-    std::fs::write(&picture, &bmp).unwrap();
+    portable::fs::write(&picture, &bmp).unwrap();
     r.calls.borrow_mut().file = Some(picture);
     r.click(d, conn::QR_PICTURE);
     assert_eq!(
@@ -523,7 +523,7 @@ fn the_access_line_is_read_from_a_qr_picture() {
     let blank = dir.path().join("blank.bmp");
     let mut white = bmp.clone();
     white[54..].fill(255);
-    std::fs::write(&blank, &white).unwrap();
+    portable::fs::write(&blank, &white).unwrap();
     r.calls.borrow_mut().file = Some(blank);
     r.click(d, conn::QR_PICTURE);
     let note = r.root(d).find(conn::NOTE).unwrap().caption().to_string();
@@ -566,7 +566,7 @@ fn a_lost_connection_is_told_in_a_band_over_the_consoles() {
     assert!(!shown(&mut r, main_win::LINK_BAND));
     set(&mut r, state(false, false));
     assert!(!shown(&mut r, main_win::LINK_BAND), "not for a short break");
-    r.app.ui.link_band.lost = Some(std::time::Instant::now() - SHOWN_AFTER);
+    r.app.ui.link_band.lost = Some(portable::time::Instant::now() - SHOWN_AFTER);
     r.event(main, AppEvent::Wake);
     assert!(shown(&mut r, main_win::LINK_BAND));
     assert!(text(&mut r).contains("(seit 0:03)"), "{}", text(&mut r));

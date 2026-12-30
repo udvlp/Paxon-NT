@@ -107,8 +107,8 @@ impl Drop for Watched<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use portable::time::Instant;
     use std::sync::Arc;
-    use std::time::Instant;
 
     const LONG: Duration = Duration::from_secs(20);
 

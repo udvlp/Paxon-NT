@@ -487,8 +487,8 @@ pub struct GpgOutput {
 
 /// A file for gpg to read or write in the system's temporary folder, deleted on drop.
 fn temp_file() -> Result<TempFile, PgpError> {
-    let name = |r: u128| format!("pxg{}-{:08x}.tmp", std::process::id(), r as u32);
-    TempFile::create(&std::env::temp_dir(), name).map_err(|e| PgpError::NotStarted(e.to_string()))
+    let name = |r: u128| format!("pxg{}-{:08x}.tmp", portable::process_id(), r as u32);
+    TempFile::create(&portable::temp_dir(), name).map_err(|e| PgpError::NotStarted(e.to_string()))
 }
 
 /// What gpg wrote into `t` (nothing if it wrote nothing).

@@ -31,6 +31,7 @@ eccezione di aspetto, suoni e notifiche.
 |---|---|
 | Entrambi i computer nella stessa rete o direttamente raggiungibili via VPN o HAMNET | [Nella rete locale](page:lan) |
 | Computer radio dietro NAT, nessun inoltro di porte | [Tramite il relay](page:relay) |
+| Computer senza Paxon installato, solo con un browser | [La finestra nel browser](page:browser) |
 | Computer radio senza interfaccia grafica | [Server e Raspberry Pi](page:server) |
 | Relay gestito in proprio | [Relay proprio](page:own-relay) |
 

@@ -2,8 +2,8 @@
 //! end of a transfer, progress and the effective baud rate, and small helpers for numbers,
 //! lines and `name=value` lists on the wire.
 
+use portable::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use crate::drain::Drain;
 pub use crate::storage::{Work, WorkDone};
@@ -731,11 +731,11 @@ pub fn recycle(path: &Path) {
     if !path.exists() {
         return;
     }
-    #[cfg(not(test))]
+    #[cfg(not(any(test, target_family = "wasm")))]
     if trash::delete(path).is_ok() {
         return;
     }
-    let _ = std::fs::remove_file(path);
+    let _ = portable::fs::remove_file(path);
 }
 
 /// The names after `path` for a unique name: `name (1).ext`, `name (2).ext`, ...
@@ -749,13 +749,14 @@ pub(crate) fn numbered(path: &Path) -> impl Iterator<Item = PathBuf> {
 /// Creates a new file: at `path` if that name is free, else at `name (n).ext` with the first
 /// free n. The file is created exclusively, so two receptions never get the same file and a
 /// file that exists is never overwritten.
-pub(crate) fn create_unique(path: &Path) -> std::io::Result<(PathBuf, std::fs::File)> {
+pub(crate) fn create_unique(path: &Path) -> std::io::Result<(PathBuf, portable::fs::File)> {
     for target in std::iter::once(path.to_path_buf()).chain(numbered(path)).take(100_000) {
-        match std::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&target) {
+        match portable::fs::OpenOptions::new().read(true).write(true).create_new(true).open(&target)
+        {
             Ok(f) => return Ok((target, f)),
             // taken (a folder of that name gives another error on Windows)
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(_) if std::fs::symlink_metadata(&target).is_ok() => {}
+            Err(_) if portable::fs::symlink_metadata(&target).is_ok() => {}
             Err(e) => return Err(e),
         }
     }
@@ -768,21 +769,21 @@ pub(crate) fn create_unique(path: &Path) -> std::io::Result<(PathBuf, std::fs::F
 pub(crate) fn move_unique(from: &Path, to: &Path) -> std::io::Result<PathBuf> {
     let (target, reserved) = create_unique(to)?;
     drop(reserved);
-    let e = match std::fs::rename(from, &target) {
+    let e = match portable::fs::rename(from, &target) {
         Ok(()) => return Ok(target),
         Err(e) => e,
     };
     // Across drives rename fails: copy (with the file date) and delete.
-    if std::fs::copy(from, &target).is_ok() {
-        if let Ok(t) = std::fs::metadata(from).and_then(|m| m.modified())
-            && let Ok(f) = std::fs::OpenOptions::new().write(true).open(&target)
+    if portable::fs::copy(from, &target).is_ok() {
+        if let Ok(t) = portable::fs::metadata(from).and_then(|m| m.modified())
+            && let Ok(f) = portable::fs::OpenOptions::new().write(true).open(&target)
         {
             let _ = f.set_modified(t);
         }
-        let _ = std::fs::remove_file(from);
+        let _ = portable::fs::remove_file(from);
         return Ok(target);
     }
-    let _ = std::fs::remove_file(&target);
+    let _ = portable::fs::remove_file(&target);
     Err(e)
 }
 
@@ -917,20 +918,20 @@ mod tests {
         let base = dir.path().join("a.txt");
         let (p1, _f1) = create_unique(&base).unwrap();
         let (p2, _f2) = create_unique(&base).unwrap();
-        std::fs::create_dir(dir.path().join("a (2).txt")).unwrap();
+        portable::fs::create_dir(dir.path().join("a (2).txt")).unwrap();
         let (p3, _f3) = create_unique(&base).unwrap();
         assert_eq!(p1, base);
         assert_eq!(p2, dir.path().join("a (1).txt"));
         assert_eq!(p3, dir.path().join("a (3).txt"));
 
         // moving: the existing files keep their content
-        std::fs::write(&p1, b"old").unwrap();
+        portable::fs::write(&p1, b"old").unwrap();
         let src = dir.path().join("src.tmp");
-        std::fs::write(&src, b"new").unwrap();
+        portable::fs::write(&src, b"new").unwrap();
         let moved = move_unique(&src, &base).unwrap();
         assert_eq!(moved, dir.path().join("a (4).txt"));
-        assert_eq!(std::fs::read(&moved).unwrap(), b"new");
-        assert_eq!(std::fs::read(&p1).unwrap(), b"old");
+        assert_eq!(portable::fs::read(&moved).unwrap(), b"new");
+        assert_eq!(portable::fs::read(&p1).unwrap(), b"old");
         assert!(!src.exists());
         // a source that is not there: an error, and no empty file at the target
         assert!(move_unique(&src, &base).is_err());

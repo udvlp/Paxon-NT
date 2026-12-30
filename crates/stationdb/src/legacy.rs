@@ -18,7 +18,7 @@
 //!
 //! Streams this version does not understand go to [`Entry::extra`] and come back on export.
 
-use std::fs::File;
+use portable::fs::File;
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 

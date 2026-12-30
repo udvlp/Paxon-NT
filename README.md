@@ -143,6 +143,7 @@ a WebSocket on this computer; it does not run without `paxon-core`. The core can
   (Windows service, systemd, LaunchAgent)
 * For windows on other computers, in the [local network](https://paxon.app/hb/en/lan) or behind NAT
   [through a relay](https://paxon.app/hb/en/relay)
+* For the [window in a desktop browser](https://paxon.app/hb/en/browser), with nothing installed, through a relay
 * On a [server or Raspberry Pi](https://paxon.app/hb/en/server) without a desktop: the package
   `paxon-core` alone, set up on the command line
 
@@ -169,6 +170,7 @@ with TLS.
 | `crates/paxon-backup` | Backup, restore and the diagnosis package, ZIP files |
 | `crates/paxon-base` | Version, log, file names, the starters of the shared library |
 | `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` of the Windows and macOS packages: window and core once, loaded by small starters |
+| `crates/paxon-web` | The window for desktop browsers (WebAssembly); the page around it is `packaging/web` |
 | `crates/paxon-dev` | Developer tool (renders of the forms, self tests); not shipped |
 | `crates/proto` | Protocol between core and windows: Noise-encrypted WebSocket messages (also for WebAssembly) |
 | `crates/proto-ts` | The TypeScript types of the protocols, generated from the Rust source (for the app Paxon Remote); not shipped |
@@ -194,6 +196,7 @@ with TLS.
 | `crates/pxtext` | Text as Paxon sends it: control characters, line wrapping, its prompt |
 | `crates/locale` | The user's formats of date, time and numbers |
 | `crates/tempname` | New files with unique names, temporary files |
+| `crates/portable` | Time, files and threads for the window, in a browser as well |
 | `crates/update` | The check for new versions on GitHub, their download and installation |
 | `crates/i18n` | The texts in German, English, French, Spanish, Italian, Portuguese and Dutch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 

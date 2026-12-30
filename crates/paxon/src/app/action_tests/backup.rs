@@ -16,11 +16,11 @@ fn rig<'f>(fonts: &'f Fonts, dir: &Path, call: &str) -> Rig<'f> {
     c.save(&settings).unwrap();
     let mut db = stationdb::StationDatabase::new();
     db.add("DB0ABC").unwrap();
-    std::fs::create_dir_all(dir.join("Database")).unwrap();
-    std::fs::write(dir.join("Database/Stations.json"), db.to_json()).unwrap();
-    std::fs::write(dir.join("paxon-relay.key"), call).unwrap();
-    std::fs::create_dir_all(dir.join("paxon-mailbox/mail/ALL")).unwrap();
-    std::fs::write(dir.join("paxon-mailbox/mail/ALL/000001.msg"), call).unwrap();
+    portable::fs::create_dir_all(dir.join("Database")).unwrap();
+    portable::fs::write(dir.join("Database/Stations.json"), db.to_json()).unwrap();
+    portable::fs::write(dir.join("paxon-relay.key"), call).unwrap();
+    portable::fs::create_dir_all(dir.join("paxon-mailbox/mail/ALL")).unwrap();
+    portable::fs::write(dir.join("paxon-mailbox/mail/ALL/000001.msg"), call).unwrap();
     Rig::with(fonts, c, Some(settings))
 }
 
@@ -102,7 +102,7 @@ fn a_backup_made_and_put_back() {
     assert_eq!(call(), "DK9XYZ");
     paxon_backup::backup::apply_staged(&settings, std::time::Duration::ZERO).unwrap().unwrap();
     assert_eq!(call(), "DL1ABC");
-    assert_eq!(std::fs::read_to_string(other.join("paxon-relay.key")).unwrap(), "DK9XYZ");
+    assert_eq!(portable::fs::read_to_string(other.join("paxon-relay.key")).unwrap(), "DK9XYZ");
 }
 
 /// A core on another computer: its files are not here; the diagnosis package is made all the
@@ -133,7 +133,7 @@ fn no_backup_of_a_core_on_another_computer() {
     r.click(d, backup::DIAGNOSIS);
     let text = told(&mut r);
     assert!(text.contains("d.zip"), "{text}");
-    let zip = std::fs::read(dir.join("d.zip")).unwrap();
+    let zip = portable::fs::read(dir.join("d.zip")).unwrap();
     let files = paxon_backup::archive::unpack(&zip, 1 << 20).unwrap();
     let about = String::from_utf8_lossy(&files["about.txt"]).into_owned();
     assert!(about.contains("on another computer") && !about.contains("pi:9453"), "{about}");

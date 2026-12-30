@@ -141,6 +141,7 @@ impl App {
         }
         self.texts_with_values(cx);
         super::start::edit_menu_captions();
+        #[cfg(not(target_family = "wasm"))]
         crate::crash::set_texts_of(forms, fonts);
     }
 }

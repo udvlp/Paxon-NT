@@ -5,9 +5,7 @@
 //! band counts them, and says so once the connection is back until it is closed or the next
 //! line goes.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use widgets::Control;
 use widgets::window::Context;
@@ -32,16 +30,8 @@ pub(super) struct LinkBand {
     pub(super) unsent: usize,
     /// The connection is back with lines not sent: the band says so until it is closed.
     back: bool,
-    /// Ends the thread that wakes the window once a second while the connection is lost.
-    ticker: Option<Arc<AtomicBool>>,
-}
-
-impl Drop for LinkBand {
-    fn drop(&mut self) {
-        if let Some(stop) = self.ticker.take() {
-            stop.store(true, Ordering::SeqCst);
-        }
-    }
+    /// Wakes the window once a second while the connection is lost.
+    ticker: Option<portable::Every>,
 }
 
 /// How long since `lost`: "0:42", "1:02:03".
@@ -74,23 +64,13 @@ impl App {
             (true, None) => {
                 b.lost = Some(Instant::now());
                 b.back = false;
-                let stop = Arc::new(AtomicBool::new(false));
-                let (wake, flag) = (self.wake.clone(), stop.clone());
-                let ticks = move || {
-                    while !flag.load(Ordering::SeqCst) {
-                        std::thread::sleep(Duration::from_secs(1));
-                        wake();
-                    }
-                };
-                if std::thread::Builder::new().name("link band".into()).spawn(ticks).is_ok() {
-                    b.ticker = Some(stop);
-                }
+                let wake = self.wake.clone();
+                b.ticker =
+                    portable::Every::start("link band", Duration::from_secs(1), move || wake());
             }
             (false, Some(_)) => {
                 b.lost = None;
-                if let Some(stop) = b.ticker.take() {
-                    stop.store(true, Ordering::SeqCst);
-                }
+                b.ticker = None;
                 // another core chosen meanwhile: nothing to say of the one before
                 b.back = remote.is_some() && b.unsent > 0;
                 if !b.back {
@@ -155,6 +135,8 @@ impl App {
         }
         ui::set_caption(root, main_win::LINK_BAND_TEXT, &text);
         ui::set_caption(root, main_win::LINK_BAND_RETRY, first);
+        // (a page has no core of its own to work on)
+        let here = here && !cfg!(target_family = "wasm");
         crate::controls::set_visible(root, main_win::LINK_BAND_HERE, here);
         crate::controls::set_visible(root, main_win::LINK_BAND, shown);
         if was != shown {

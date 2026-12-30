@@ -86,8 +86,8 @@ pub fn os_random(n: usize) -> usize {
     let mut b = [0u8; 8];
     if getrandom::fill(&mut b).is_err() {
         // no random source: the answer is still right, only less hidden
-        let t = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
+        let t = portable::time::SystemTime::now()
+            .duration_since(portable::time::UNIX_EPOCH)
             .map(|d| d.subsec_nanos())
             .unwrap_or(0);
         b[..4].copy_from_slice(&t.to_le_bytes());

@@ -7,7 +7,7 @@
 //! shows or hides a hint when its timer (`deadline`, `tick`) runs out. The application's hint
 //! and a console's own hint window are separate, each with its own timers, so both can show.
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use winit::cursor::CursorIcon;
 

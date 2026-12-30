@@ -6,7 +6,7 @@
 //! [`Drain`] takes it until the text goes on, the announced bytes are over or nothing has come
 //! for [`Limits::quiet`]. The transfer itself has ended by then ([`End::drain`]).
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use crate::autobin::SP_ID;
 use crate::common::*;

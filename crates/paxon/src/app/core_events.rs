@@ -371,7 +371,7 @@ impl App {
                     self.correction_told(channel, name, lines, file)
                 }
                 CoreEvent::CoreState { run, up, clients, reach, relay } => {
-                    let at = std::time::Instant::now();
+                    let at = portable::time::Instant::now();
                     let state =
                         super::core_state::CoreState { at, run, up, clients, reach, relay };
                     self.core_state_told(cx, state);

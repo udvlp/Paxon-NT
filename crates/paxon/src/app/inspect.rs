@@ -2,10 +2,8 @@
 //! the active channel (Edit › Find, Ctrl+F; Find next, Ctrl+G) and the link inspector
 //! (View › Link inspector), a window for each channel, which shows how its link works.
 
+use portable::time::{Duration, Instant};
 use std::collections::VecDeque;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 
 use paxcore::{Command, LinkStats};
 use widgets::Control;
@@ -45,8 +43,8 @@ pub(super) struct Inspector {
     /// The previous answer and when it came: the rates are the difference to it.
     last: Option<(Instant, LinkStats)>,
     samples: VecDeque<Sample>,
-    /// Ends the thread that wakes the event loop once a second.
-    stop: Arc<AtomicBool>,
+    /// Wakes the event loop once a second.
+    _ticker: Option<portable::Every>,
 }
 
 /// One second of a link.
@@ -321,14 +319,7 @@ impl App {
             win.placement = super::main_window::saved_placement(x, y, dpi);
         }
         let id = self.dialogs.show(cx, form, InspectorDialog { channel });
-        let stop = Arc::new(AtomicBool::new(false));
-        let (wake, flag) = (self.wake.clone(), stop.clone());
-        let _ = std::thread::Builder::new().name("link inspector".into()).spawn(move || {
-            while !flag.load(Ordering::Relaxed) {
-                std::thread::sleep(INTERVAL);
-                wake();
-            }
-        });
+        let wake = self.wake.clone();
         self.ui.inspectors.push(Inspector {
             form: id,
             channel,
@@ -336,7 +327,7 @@ impl App {
             asked: None,
             last: None,
             samples: VecDeque::new(),
-            stop,
+            _ticker: portable::Every::start("link inspector", INTERVAL, move || wake()),
         });
         self.inspectors_wake();
         self.inspectors_show(cx);
@@ -473,7 +464,6 @@ impl App {
     fn inspector_closed(&mut self, cx: &mut Context, channel: usize, root: &Control) {
         let Some(at) = self.ui.inspectors.iter().position(|i| i.channel == channel) else { return };
         let i = self.ui.inspectors.remove(at);
-        i.stop.store(true, Ordering::Relaxed);
         let placement = root.window().map(|w| w.placement);
         let saved = placement.and_then(|p| p.saved());
         let unmoved =

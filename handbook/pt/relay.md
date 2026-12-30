@@ -39,6 +39,8 @@ relay.
 Num acesso anterior à ativação do relay, **Relay** e **ID do relay** podem também ser acrescentados em **À mão**; ver
 [Alterar o acesso](page:manage-access#change).
 
+Sem instalação no portátil basta um browser; ver [A janela no browser](page:browser).
+
 ## Proteção de dados {#privacy}
 
 A ligação é cifrada entre a janela e o core. O relay não conhece quaisquer chaves e não consegue ler nem indicativos, nem textos, nem

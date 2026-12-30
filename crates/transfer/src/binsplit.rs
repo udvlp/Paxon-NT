@@ -6,7 +6,7 @@
 //! as 8 hex digits and LF; the CRC-32 of this part's data and the accumulated line, 8 hex
 //! digits and LF.
 
-use std::fs::File;
+use portable::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -124,7 +124,7 @@ impl BinSplitPart {
         } else {
             (self.original_size - 1) % self.split_size + 1
         };
-        let len = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
+        let len = portable::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
         len >= self.header.len() as u64 + 5 + self.bytes_in_part as u64 + 18
     }
 

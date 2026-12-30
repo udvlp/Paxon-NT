@@ -8,12 +8,12 @@
 //! [`Output::work`](crate::Output::work), and the caller runs it where it does not hold up the
 //! connection and hands the result back with [`Transfer::work_done`](crate::Transfer::work_done).
 
+use portable::fs::{File, OpenOptions};
+use portable::time::{Duration, SystemTime};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, SystemTime};
 
 use md5::{Digest, Md5};
 
@@ -227,17 +227,17 @@ fn is_partial_file(p: &Path) -> bool {
 /// left in the folder. Other files stay, and a file that cannot be removed (another
 /// reception writes it) too. Called when the program starts and before each new reception.
 pub fn tidy_incomplete(dir: &Path, now: SystemTime) -> u64 {
-    let Ok(rd) = std::fs::read_dir(dir) else {
+    let Ok(rd) = portable::fs::read_dir(dir) else {
         return 0;
     };
-    let files: Vec<(PathBuf, std::fs::Metadata)> = rd
+    let files: Vec<(PathBuf, portable::fs::Metadata)> = rd
         .flatten()
         .filter_map(|e| Some((e.path(), e.metadata().ok()?)))
         .filter(|(_, m)| m.is_file())
         .collect();
     // (a BinSplit part waiting for the others has the time it was received, not the sender's
     // date: see `commit`)
-    let old = |m: &std::fs::Metadata| {
+    let old = |m: &portable::fs::Metadata| {
         m.modified().is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age > INCOMPLETE_MAX_AGE))
     };
     let mut total = 0;
@@ -251,7 +251,7 @@ pub fn tidy_incomplete(dir: &Path, now: SystemTime) -> u64 {
             } else {
                 old(m)
             };
-        if !(gone && std::fs::remove_file(p).is_ok()) {
+        if !(gone && portable::fs::remove_file(p).is_ok()) {
             total += m.len();
         }
     }
@@ -362,7 +362,7 @@ impl Storage for DiskStorage {
     ) -> Result<(DiskPartial, Option<i64>), OpenError> {
         let dir = &self.ctx.incomplete_dir;
         let base = format!("{}_{}", md5_to_string(&key.md5), call_to_file_name(&key.call));
-        let _ = std::fs::create_dir_all(dir);
+        let _ = portable::fs::create_dir_all(dir);
         let path = dir.join(format!("{base}.pxf"));
         let index = dir.join(format!("{base}.pxi"));
         // old partial files go first (TR-2 (c))
@@ -376,7 +376,7 @@ impl Storage for DiskStorage {
             if offset.is_none()
                 && !index.exists()
                 && blocks.size > 0
-                && std::fs::metadata(&path).is_ok_and(|m| m.len() == blocks.size as u64)
+                && portable::fs::metadata(&path).is_ok_and(|m| m.len() == blocks.size as u64)
             {
                 offset = Some(blocks.set_complete());
             }
@@ -384,10 +384,10 @@ impl Storage for DiskStorage {
         // The file may grow to SIZE: refuse one that would take the folder beyond its quota,
         // min(8 GiB, half the free space). What this file and its resume data hold now counts
         // as free.
-        let size_of = |p: &Path| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+        let size_of = |p: &Path| portable::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         let own = size_of(&path) + size_of(&index);
         let others = total.saturating_sub(own);
-        let free = fs4::available_space(dir).ok().map(|f| f.saturating_add(own));
+        let free = free_space(dir).map(|f| f.saturating_add(own));
         let need = others.saturating_add(blocks.size.max(0) as u64);
         if need > quota(self.incomplete_max, free) {
             return Err(OpenError::NoSpace);
@@ -398,7 +398,7 @@ impl Storage for DiskStorage {
     }
 
     fn create_text(&mut self, name: &str) -> std::io::Result<DiskPartial> {
-        let _ = std::fs::create_dir_all(&self.ctx.reception_dir);
+        let _ = portable::fs::create_dir_all(&self.ctx.reception_dir);
         let (path, f) = create_unique(&self.ctx.reception_dir.join(name))?;
         Ok(DiskPartial::new(f, path, None, true))
     }
@@ -421,7 +421,7 @@ impl Storage for DiskStorage {
             crate::postprocess::execute(&path, &name, &ctx, mtime, &mut out);
             // complete: there is nothing to resume
             if let Some(i) = index {
-                let _ = std::fs::remove_file(i);
+                let _ = portable::fs::remove_file(i);
             }
             out.actions
         }))
@@ -433,8 +433,8 @@ impl Storage for DiskStorage {
         match index {
             // a Didadit file that is not what was announced: no resume either
             Some(i) => {
-                let _ = std::fs::remove_file(&i);
-                let _ = std::fs::remove_file(&path);
+                let _ = portable::fs::remove_file(&i);
+                let _ = portable::fs::remove_file(&path);
             }
             None => recycle(&path),
         }
@@ -450,7 +450,7 @@ impl Storage for DiskStorage {
         // Nothing received: there is nothing to resume, and no empty file stays behind for
         // every INFO block a station sends.
         if blocks.ranges().is_empty() {
-            let _ = std::fs::remove_file(&path);
+            let _ = portable::fs::remove_file(&path);
         }
     }
 }
@@ -731,6 +731,17 @@ impl Storage for MemStorage {
     }
 }
 
+/// The free space of the disk that holds the folder `dir`, if the system tells.
+fn free_space(dir: &Path) -> Option<u64> {
+    #[cfg(not(target_family = "wasm"))]
+    return fs4::available_space(dir).ok();
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = dir;
+        None
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -739,14 +750,14 @@ mod tests {
     #[test]
     fn partial_file_is_locked_while_received() {
         let dir = std::env::temp_dir().join(format!("paxon-pxf-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        portable::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("A_B.pxf");
         let first = open_locked(&p, true).unwrap();
         assert!(open_locked(&p, false).is_err());
         // reading stays possible
-        assert!(std::fs::File::open(&p).is_ok());
+        assert!(portable::fs::File::open(&p).is_ok());
         drop(first);
         assert!(open_locked(&p, false).is_ok());
-        std::fs::remove_dir_all(&dir).unwrap();
+        portable::fs::remove_dir_all(&dir).unwrap();
     }
 }

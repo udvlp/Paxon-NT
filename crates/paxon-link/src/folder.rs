@@ -4,7 +4,7 @@
 //! another settings file in the same folder does not start. (Two cores for the same settings file
 //! are kept apart before, by [`crate::lock`].)
 
-use std::fs::{File, OpenOptions, TryLockError};
+use portable::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
 use crate::lock;
@@ -67,7 +67,7 @@ impl FolderLock {
         let folder = folder(settings);
         let path = folder.join(FILE);
         let io = |e| Taken::Io(path.clone(), e);
-        std::fs::create_dir_all(&folder).map_err(io)?;
+        portable::fs::create_dir_all(&folder).map_err(io)?;
         let file = OpenOptions::new().write(true).create(true).truncate(false).open(&path);
         let file = file.map_err(io)?;
         match file.try_lock() {
@@ -84,7 +84,7 @@ impl FolderLock {
 /// process, as its lock file ([`crate::lock`]) tells.
 fn holder(folder: &Path, settings: &Path) -> Option<(PathBuf, u32)> {
     let mine = settings.file_name();
-    std::fs::read_dir(folder).ok()?.flatten().find_map(|e| {
+    portable::fs::read_dir(folder).ok()?.flatten().find_map(|e| {
         let name = e.file_name();
         let stem = name.to_str()?.strip_suffix("-core.lock")?;
         let other = folder.join(format!("{stem}.toml"));

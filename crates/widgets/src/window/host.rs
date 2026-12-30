@@ -7,9 +7,9 @@ use crate::form::Control;
 use crate::input::{Event, Key, Mods};
 use crate::interact::Interaction;
 use crate::widget::{Border, DialogResult, Placement, WindowState};
+use portable::time::Instant;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::time::Instant;
 use winit::cursor::CursorIcon;
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event::{ButtonSource, ElementState, KeyEvent, PointerKind, PointerSource, WindowEvent};
@@ -171,6 +171,10 @@ impl FormWindow {
     /// Writes where the window was into the form, for the program to store: position and outer
     /// size of the normal (restored) window in logical pixels, frame included, and the state.
     pub(super) fn store_placement(&self, root: &mut Control) {
+        // (in a page there is no place to come back to)
+        if cfg!(target_family = "wasm") {
+            return;
+        }
         let Some(w) = root.window_mut() else { return };
         w.state = if self.window.is_minimized() == Some(true) {
             WindowState::Minimized
@@ -310,6 +314,17 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         // Windows: owned by the owner's window (`sysmenu`)
         #[cfg(windows)]
         let owner_hwnd = owner.and_then(|o| hwnd(&*o.window));
+        // in a page: a canvas of ours, whose keys come from the field beside it
+        #[cfg(target_family = "wasm")]
+        let attrs = {
+            let owner = slot.owner.filter(|_| id != self.main);
+            let canvas = super::web::open(id, &fw, id == self.main, owner);
+            attrs.with_platform_attributes(Box::new(
+                winit::platform::web::WindowAttributesWeb::default()
+                    .with_canvas(Some(canvas))
+                    .with_focusable(false),
+            ))
+        };
         let window: Rc<dyn Window> = Rc::from(el.create_window(attrs)?);
         // the frame not known before the window is shown (X11): see `settle_frame`
         let unframed = window.outer_size() == window.surface_size();
@@ -333,14 +348,19 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             }
         }
         // before it is shown, so that the window manager sees it at once
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_family = "wasm")))]
         if let Some(o) = owner {
             crate::desktop::set_owner(&*window, &*o.window);
         }
         let scale = display_scale(&*window, window.scale_factor());
         let wanted = PhysicalSize::from(scale.size(w, h));
         let mut wanted_outer = size_window(&*window, &fw, scale, wanted);
-        if let Some(size) = self.place_window(el, id, &*window, monitor.as_ref(), scale, guess) {
+        if cfg!(target_family = "wasm") {
+            #[cfg(target_family = "wasm")]
+            super::web::place(id, fw.placement == Placement::CenterOnOwner);
+        } else if let Some(size) =
+            self.place_window(el, id, &*window, monitor.as_ref(), scale, guess)
+        {
             wanted_outer = Some(size);
         }
         let dialog = slot.owner.is_some();
@@ -356,8 +376,9 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             WindowState::Minimized => window.set_minimized(true),
             WindowState::Normal => {}
         }
-        if dialog && active {
-            window.focus_window();
+        // (the main window of a page too: nothing else in it takes the keys)
+        if (dialog || cfg!(target_family = "wasm")) && active {
+            to_front(&*window, id);
         }
         let surface = new_surface(&window)?;
         // a window opened behind another one has no focus: no blinking caret, and the program
@@ -423,6 +444,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         // only the attributes of X11 and Wayland ask the event loop and the scale
         #[cfg(not(all(unix, not(target_os = "macos"))))]
         let _ = (el, guess);
+        #[cfg(target_family = "wasm")]
+        let _ = owner;
         #[allow(unused_mut)]
         let mut attrs = WindowAttributes::default()
             .with_title(fw.caption.as_str())
@@ -630,7 +653,13 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             form: id,
             windows: Some(&mut self.windows),
         };
+        #[cfg(target_family = "wasm")]
+        if let AppEvent::Control(e) = &event {
+            super::web::begins(id, e);
+        }
         let flow = (self.handler)(&mut cx, event);
+        #[cfg(target_family = "wasm")]
+        super::web::ended();
         // the program may have removed controls the mouse or the focus was on
         for s in &mut self.forms.slots {
             s.interaction.validate(&s.root);
@@ -648,6 +677,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
             Appearance::System => system_dark(el),
         };
         crate::color::set_dark(dark);
+        #[cfg(target_family = "wasm")]
+        super::web::set_dark(dark);
         let theme = frame_theme(a, dark);
         for w in self.windows.values() {
             w.window.set_theme(theme);
@@ -660,6 +691,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     pub(super) fn system_theme_changed(&mut self, theme: Theme) {
         if self.appearance == Some(Appearance::System) {
             crate::color::set_dark(theme == Theme::Dark);
+            #[cfg(target_family = "wasm")]
+            super::web::set_dark(theme == Theme::Dark);
             self.redraw_all();
         }
     }
@@ -730,6 +763,8 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 if let Some(w) = self.windows.remove(&c.id) {
                     w.store_placement(&mut c.root);
                     self.ids.remove(&w.window.id());
+                    #[cfg(target_family = "wasm")]
+                    super::web::close(c.id);
                 }
                 if c.id == self.main {
                     self.result = Some((c.result, c.root));
@@ -746,7 +781,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
                 if !active && self.forms.front.is_empty() {
                     self.forms.ask_attention(next);
                 } else if let Some(w) = self.windows.get(&next) {
-                    w.window.focus_window();
+                    to_front(&*w.window, next);
                 }
             }
             for c in notify {
@@ -795,7 +830,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
         }
         for id in std::mem::take(&mut self.forms.front) {
             if let Some(w) = self.windows.get(&id) {
-                w.window.focus_window();
+                to_front(&*w.window, id);
             }
         }
         self.update_blocked();
@@ -831,7 +866,7 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     /// Brings the dialog that blocks a form to the front.
     fn focus_blocker(&self, blocker: FormId) {
         if let Some(w) = self.windows.get(&blocker) {
-            w.window.focus_window();
+            to_front(&*w.window, blocker);
         }
     }
 
@@ -1074,6 +1109,20 @@ impl<H: FnMut(&mut Context, AppEvent) -> Flow> Host<'_, H> {
     }
 }
 
+/// The window of form `id` comes to the front and gets the focus.
+fn to_front(window: &dyn Window, id: FormId) {
+    #[cfg(target_family = "wasm")]
+    {
+        let _ = window;
+        super::web::focus(id);
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let _ = id;
+        window.focus_window();
+    }
+}
+
 /// Lets the window take input from an IME, as winit 0.30's `set_ime_allowed(true)` did: with
 /// the area of the caret (where the candidate window goes), given at each paint.
 fn enable_ime(window: &dyn Window) {
@@ -1109,7 +1158,9 @@ fn frame_theme(a: Appearance, dark: bool) -> Option<Theme> {
     match a {
         Appearance::Light => Some(Theme::Light),
         Appearance::Dark => Some(Theme::Dark),
-        Appearance::System if cfg!(any(windows, target_os = "macos")) => None,
+        Appearance::System if cfg!(any(windows, target_os = "macos", target_family = "wasm")) => {
+            None
+        }
         Appearance::System => Some(if dark { Theme::Dark } else { Theme::Light }),
     }
 }

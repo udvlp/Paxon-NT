@@ -114,7 +114,7 @@ pub struct FileEntry {
 impl FileEntry {
     pub fn new(path: impl Into<PathBuf>) -> FileEntry {
         let path = path.into();
-        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let size = portable::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         FileEntry { path, size, parts: None }
     }
 
@@ -195,7 +195,7 @@ fn part_kb(opts: &Options) -> Option<u32> {
 /// and at most 65535 parts (a receiver takes no more). A file that is not there passes; opening
 /// it fails then.
 pub fn check(entry: &FileEntry, opts: &Options) -> Result<(), SendError> {
-    let Ok(size) = std::fs::metadata(&entry.path).map(|m| m.len()) else { return Ok(()) };
+    let Ok(size) = portable::fs::metadata(&entry.path).map(|m| m.len()) else { return Ok(()) };
     if size > i32::MAX as u64 {
         return Err(SendError::TooLarge(entry.name()));
     }
@@ -209,7 +209,7 @@ pub fn check(entry: &FileEntry, opts: &Options) -> Result<(), SendError> {
 
 /// Opens the file of `entry`: others may only read it then, and it stays open until it is
 /// sent.
-pub fn open(entry: &FileEntry) -> std::io::Result<std::fs::File> {
+pub fn open(entry: &FileEntry) -> std::io::Result<portable::fs::File> {
     transfer::open_deny_write(&entry.path)
 }
 
@@ -226,7 +226,7 @@ pub fn file_to_send(entry: &FileEntry, opts: &Options) -> Result<SendFile, SendE
 /// as text with PGP. Signing waits for gpg and the passphrase entry: not on the UI thread.
 pub fn opened_file(
     entry: &FileEntry,
-    mut file: std::fs::File,
+    mut file: portable::fs::File,
     opts: &Options,
 ) -> Result<SendFile, SendError> {
     let name = entry.name();
@@ -410,20 +410,20 @@ mod tests {
     fn a_queued_file_cannot_be_written() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("brief.txt");
-        std::fs::write(&p, b"Hallo").unwrap();
+        portable::fs::write(&p, b"Hallo").unwrap();
         let file = file_to_send(&FileEntry::new(&p), &Options::new(SendProtocol::AutoBin));
         let jobs = jobs(file.unwrap(), dir.path()).unwrap();
-        assert!(std::fs::OpenOptions::new().write(true).open(&p).is_err());
-        assert!(std::fs::read(&p).is_ok(), "reading stays possible");
+        assert!(portable::fs::OpenOptions::new().write(true).open(&p).is_err());
+        assert!(portable::fs::read(&p).is_ok(), "reading stays possible");
         drop(jobs);
-        assert!(std::fs::OpenOptions::new().write(true).open(&p).is_ok());
+        assert!(portable::fs::OpenOptions::new().write(true).open(&p).is_ok());
     }
 
     #[test]
     fn jobs_of_a_file_in_parts() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("bild.jpg");
-        std::fs::write(&p, vec![7u8; 12 * 1024]).unwrap();
+        portable::fs::write(&p, vec![7u8; 12 * 1024]).unwrap();
         let mut opts = Options::new(SendProtocol::Didadit);
         opts.part_kb = Some(5);
         opts.text_before = Some("s rubrik %n (%p/%q)".into());

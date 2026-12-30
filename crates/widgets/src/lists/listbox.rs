@@ -9,7 +9,7 @@ use crate::input::{Key, Mods, MouseButton};
 use crate::scrollbar;
 use crate::theme;
 use crate::widget::ListBox;
-use std::time::Instant;
+use portable::time::Instant;
 
 use super::{
     DEFAULT_ITEM_HEIGHT, ItemList, ItemLook, ListBoxState, Look, PaintItem, Press, Response,

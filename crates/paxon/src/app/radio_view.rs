@@ -5,7 +5,7 @@
 //! The memories are settings of the core, the same for all windows. It is asked how the
 //! transceiver stands while the window is open ([`paxcore::Command::RadioState`]).
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use config::{DeviceKind, MAX_RADIO_MEMORIES, Pr430Settings, RadioMemory, RadioSetting};
 use devices::pr430::Mode;
@@ -19,7 +19,6 @@ use widgets::{Control, Rgb, color};
 use i18n::form::{pr430_device as tp, radio_view as t};
 
 use super::dialogs::Dialog;
-use super::ticker::Ticker;
 use super::ui::Button;
 use super::{App, PendingConnect, main_window, ui};
 use crate::Forms;
@@ -31,6 +30,7 @@ use crate::forms::main::id as main_win;
 use crate::forms::radio_memory::id as memory;
 use crate::forms::radio_view::{LAMP_OFF, MIN_WIDTH, SIGNAL_COLOR, TX_COLOR, id as radio};
 use crate::status_text::StatusText;
+use portable::Every as Ticker;
 
 /// How often the event loop looks whether to ask, and how often it asks.
 const TICK: Duration = Duration::from_millis(250);

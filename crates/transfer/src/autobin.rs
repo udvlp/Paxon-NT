@@ -9,8 +9,8 @@
 //! that gets nothing for [`Limits::idle`] aborts. What the sender still sends after an abort
 //! of the receiver is taken by a [`Drain`].
 
+use portable::time::Instant;
 use std::sync::atomic::AtomicBool;
-use std::time::Instant;
 
 use crate::common::*;
 use crate::drain::Drain;
@@ -612,7 +612,7 @@ mod tests {
     fn the_header_fits_the_receiver() {
         let dir = crate::tests::TempDir::new("abhdr");
         let src = dir.path().join(format!("C# {}.pdf", "x".repeat(60)));
-        std::fs::write(&src, b"abc").unwrap();
+        portable::fs::write(&src, b"abc").unwrap();
         let header = |remote_box, remote_paxon| {
             let ctx = Context { remote_box, remote_paxon, ..crate::tests::ctx(dir.path(), "X") };
             let job = SendJob::new(&src, crate::send::Protocol::AutoBin);
@@ -697,7 +697,7 @@ mod tests {
     fn sender_limits_the_received_line() {
         let dir = crate::tests::TempDir::new("abline");
         let src = dir.path().join("f.bin");
-        std::fs::write(&src, b"abc").unwrap();
+        portable::fs::write(&src, b"abc").unwrap();
         let ctx = Context {
             call: "X".into(),
             remote_terminal: false,

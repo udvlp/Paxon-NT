@@ -1,6 +1,6 @@
 //! Files only their user may read and write: those with keys.
 
-use std::fs::{File, OpenOptions};
+use portable::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -33,7 +33,7 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
         f.write_all(bytes)?;
         f.sync_all()?;
     }
-    std::fs::rename(&tmp, path)
+    portable::fs::rename(&tmp, path)
 }
 
 #[cfg(all(test, unix))]
@@ -47,12 +47,12 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
         let (path, other) = (dir.path().join("keys.toml"), dir.path().join("other"));
-        std::fs::write(&other, "other").unwrap();
+        portable::fs::write(&other, "other").unwrap();
         std::os::unix::fs::symlink(&other, dir.path().join("keys.tmp")).unwrap();
         write_private(&path, b"key").unwrap();
-        assert_eq!(std::fs::read(&other).unwrap(), b"other");
-        assert_eq!(std::fs::read(&path).unwrap(), b"key");
-        let meta = std::fs::symlink_metadata(&path).unwrap();
+        assert_eq!(portable::fs::read(&other).unwrap(), b"other");
+        assert_eq!(portable::fs::read(&path).unwrap(), b"key");
+        let meta = portable::fs::symlink_metadata(&path).unwrap();
         assert!(meta.is_file() && meta.permissions().mode() & 0o777 == 0o600);
     }
 }

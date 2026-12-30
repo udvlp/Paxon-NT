@@ -1,11 +1,11 @@
 //! Files to send: the job, and the preparation that splits a file into BinSplit parts and fills
 //! in the texts before and after it.
 
-use std::fs::File;
+use portable::fs::File;
+use portable::time::SystemTime;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::SystemTime;
 
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
@@ -66,7 +66,7 @@ pub fn open_deny_write(path: &Path) -> std::io::Result<File> {
     {
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_SHARE_READ: u32 = 1;
-        std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path)
+        portable::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(path)
     }
     #[cfg(not(windows))]
     {
@@ -242,7 +242,10 @@ pub(crate) fn checksum(
 /// Local time of a file date, truncated to 2 s as a DOS date; `None` outside the
 /// years -9999 to 9999.
 fn local_dos_time(t: SystemTime) -> Option<DateTime> {
-    let n = jiff::Timestamp::try_from(t).ok()?.to_zoned_datetime(TimeZone::system()).datetime();
+    let n = jiff::Timestamp::try_from(portable::time::to_std(t))
+        .ok()?
+        .to_zoned_datetime(TimeZone::system())
+        .datetime();
     n.with().second(n.second() & !1).subsec_nanosecond(0).build().ok()
 }
 
@@ -273,7 +276,7 @@ pub fn dos_to_system_time(d: u32) -> Option<SystemTime> {
     )
     .ok()?;
     let l = TimeZone::system().to_ambiguous_zoned_datetime(n).earlier().ok()?;
-    l.timestamp().try_into().ok()
+    l.timestamp().try_into().ok().map(portable::time::from_std)
 }
 
 /// The local file date as seconds since 1970 of the local time as if it
@@ -286,7 +289,7 @@ pub fn local_unix_time(t: SystemTime) -> i64 {
 pub(crate) fn system_time_of_local(seconds: i64) -> Option<SystemTime> {
     let n = TimeZone::UTC.to_datetime(jiff::Timestamp::from_second(seconds).ok()?);
     let l = TimeZone::system().to_ambiguous_zoned_datetime(n).earlier().ok()?;
-    l.timestamp().try_into().ok()
+    l.timestamp().try_into().ok().map(portable::time::from_std)
 }
 
 /// The local DOS file date as `yyyymmddhhmmss` (BinSplit header).
@@ -357,7 +360,7 @@ impl Preprocessor {
             text_after: Vec::new(),
             size_per_part: 0,
             selected_parts: None,
-            temp_dir: std::env::temp_dir(),
+            temp_dir: portable::temp_dir(),
             app_version: "Paxon".into(),
         }
     }
@@ -386,7 +389,7 @@ impl Preprocessor {
 
     fn bin_split(&self) -> Result<Vec<SendJob>, PrepareError> {
         let part_size = self.size_per_part as u64 * 1024;
-        let meta = std::fs::metadata(&self.file).map_err(PrepareError::Io)?;
+        let meta = portable::fs::metadata(&self.file).map_err(PrepareError::Io)?;
         let size = meta.len();
         if size > i32::MAX as u64 {
             return Err(PrepareError::TooLarge);
@@ -450,7 +453,7 @@ impl Preprocessor {
                 })();
                 if let Err(e) = r {
                     drop(f);
-                    let _ = std::fs::remove_file(&path);
+                    let _ = portable::fs::remove_file(&path);
                     return Err(e);
                 }
                 drop(f);

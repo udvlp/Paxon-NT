@@ -24,7 +24,7 @@ fn file(data: &Path) -> PathBuf {
 }
 
 fn read(data: &Path) -> Sent {
-    let text = std::fs::read_to_string(file(data)).unwrap_or_default();
+    let text = portable::fs::read_to_string(file(data)).unwrap_or_default();
     toml::from_str(&text).unwrap_or_default()
 }
 
@@ -72,7 +72,7 @@ mod tests {
         assert_eq!(kept[..2], [path(100), path(KEPT + 4)]);
         assert_eq!(kept.iter().filter(|p| **p == path(100)).count(), 1);
         // a damaged list starts anew
-        std::fs::write(file(dir.path()), "files = 3").unwrap();
+        portable::fs::write(file(dir.path()), "files = 3").unwrap();
         remember(dir.path(), &path(1));
         assert_eq!(files(dir.path()), [path(1)]);
     }

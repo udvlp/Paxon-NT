@@ -24,8 +24,8 @@ use crate::edit::{
 use crate::font::Face;
 use crate::input::{Event, Key, Mods, MouseButton, Source};
 use crate::scrollbar::{self, Range, ScrollBar};
+use portable::time::Instant;
 use std::rc::Rc;
-use std::time::Instant;
 
 /// Default colours: background, new text, sent text.
 pub const BACKGROUND: Rgb = Rgb::hex(0xFFFFFF);

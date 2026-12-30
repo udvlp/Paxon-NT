@@ -1,17 +1,17 @@
 //! How the soundmodems receive (level, frames, damaged frames): the core is asked for it only
 //! while a window shows it, the settings' device page or the dialog of a soundmodem there.
 
+use portable::time::{Duration, Instant};
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
 
 use paxcore::{Command, PortId, SignalStats};
 use widgets::window::Context;
 
 use super::App;
 use super::settings_dlg::SettingsWindow;
-use super::ticker::Ticker;
 use crate::forms::addon_device::id as addon;
 use crate::forms::soundmodem_device::id as soundmodem;
+use portable::Every as Ticker;
 
 /// How often the core is asked for the dialog, whose gauge follows the signal, and for the
 /// device page.

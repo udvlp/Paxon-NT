@@ -39,6 +39,8 @@ dann das Relay.
 Bei einem Zugang aus der Zeit vor dem Einschalten lassen sich **Relay** und **Relay-Kennung** ebenfalls unter **Von Hand** nachtragen; siehe
 [Zugang ändern](page:manage-access#change).
 
+Ohne Installation auf dem Laptop genügt ein Browser; siehe [Das Fenster im Browser](page:browser).
+
 ## Datenschutz {#privacy}
 
 Die Verbindung ist zwischen Fenster und Core verschlüsselt. Das Relay kennt keine Schlüssel und kann weder Rufzeichen noch Texte oder

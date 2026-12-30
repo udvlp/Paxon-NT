@@ -10,6 +10,8 @@ publish.workspace = true
 
 # No widgets, no winit: the core runs headless (a server without X or Wayland).
 [dependencies]
+# time, files and threads, in a browser too
+portable.workspace = true
 paxon-base.workspace = true
 paxon-addon.workspace = true
 paxtypes.workspace = true

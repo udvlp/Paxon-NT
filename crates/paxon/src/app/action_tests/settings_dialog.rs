@@ -26,10 +26,10 @@ fn changed_settings_are_written_at_once() {
             .count()
     };
     put(&mut r);
-    let before = std::fs::metadata(&client).unwrap().modified().unwrap();
+    let before = portable::fs::metadata(&client).unwrap().modified().unwrap();
     // nothing changed: not written again
     r.app.persist();
-    assert_eq!(std::fs::metadata(&client).unwrap().modified().unwrap(), before);
+    assert_eq!(portable::fs::metadata(&client).unwrap().modified().unwrap(), before);
     assert_eq!(put(&mut r), 0);
     // a change of the window's is in its file right away, not only at the end
     r.app.config.general.splash_screen = !r.app.config.general.splash_screen;
@@ -197,7 +197,7 @@ fn settings_choose_folders_sounds_and_schemes() {
             tr!(S::LOAD_SAVE_DIALOG_FILTER).to_string()
         ))
     );
-    let saved = std::fs::read_to_string(sound.join("Meins.pxs")).unwrap();
+    let saved = portable::fs::read_to_string(sound.join("Meins.pxs")).unwrap();
     assert!(
         saved.starts_with(
             "[Paxon Sound Scheme]\n00=0,\n01=1,\"Default\\Paxon Connected (outgoing).wav\"\n"
@@ -221,7 +221,7 @@ fn settings_choose_folders_sounds_and_schemes() {
     });
     assert_eq!(ext.map(|s| &s.sounds), Some(&r.app.config.sounds));
     std::mem::drop(r);
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = portable::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn settings_that_cannot_be_written_are_reported_once() {
     let dir = tempfile::tempdir().unwrap();
     // a folder where the window's file should be
     let path = dir.path().join("paxon.toml");
-    std::fs::create_dir(config::client_state_path(&path)).unwrap();
+    portable::fs::create_dir(config::client_state_path(&path)).unwrap();
     let mut r = Rig::with(&fonts, config::Config::default(), Some(path));
     let main = r.main;
     r.app.persist();

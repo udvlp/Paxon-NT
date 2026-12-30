@@ -9,7 +9,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# time, files and threads, in a browser too
+portable.workspace = true
 jiff.workspace = true
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+# in a browser the time and the time zone are the browser's
+jiff = { workspace = true, features = ["js"] }
 
 [target.'cfg(windows)'.dependencies]
 # the regional settings (GetLocaleInfoEx)

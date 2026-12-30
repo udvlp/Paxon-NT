@@ -4,6 +4,7 @@
 //! links) and shows the new one as at a start: its settings, channels, ports, consoles,
 //! station database and the input lines written ahead for it.
 
+#[cfg(not(target_family = "wasm"))]
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,11 +16,12 @@ use widgets::window::Context;
 
 use super::App;
 
-/// A link to a core made on another thread, or why there is none (as the user is told).
-pub type Connected = Result<Box<dyn CoreLink + Send>, String>;
+/// A link to a core made beside the window, or why there is none.
+pub type Connected = Result<Box<dyn CoreLink + Send>, ConnectError>;
 
-/// Makes the link to a core; run on a thread of its own ([`super::ui::Host::core_connector`]).
-pub type Connector = Box<dyn FnOnce() -> Connected + Send>;
+/// Makes the link to a core beside the window ([`super::ui::Host::core_connector`]) and hands it
+/// to its argument.
+pub type Connector = Box<dyn FnOnce(Box<dyn FnOnce(Connected) + Send>) + Send>;
 
 /// A change of core under way: the choice and where its link comes to.
 pub(super) struct Switch {
@@ -29,6 +31,7 @@ pub(super) struct Switch {
 
 /// Connects to the core `choice` names for the settings file `settings`: the core on the other
 /// computer, or the local one, running or started now.
+#[cfg(not(target_family = "wasm"))]
 pub(super) fn connect(choice: &CoreChoice, settings: &Path, wake: paxcore::Waker) -> Connected {
     let link = if choice.remote {
         choice.connect(wake)
@@ -40,11 +43,24 @@ pub(super) fn connect(choice: &CoreChoice, settings: &Path, wake: paxcore::Waker
         let service = crate::link::service_settings(settings);
         crate::link::connect_local(&program, settings, service.as_deref(), wake)
     };
-    link.map(|l| Box::new(l) as Box<dyn CoreLink + Send>).map_err(|e| reason(&e))
+    link.map(|l| Box::new(l) as Box<dyn CoreLink + Send>)
+}
+
+/// Connects to the core on another computer `choice` names, the only kind a page has; `done` is
+/// told.
+#[cfg(target_family = "wasm")]
+pub(crate) fn begin(
+    choice: &CoreChoice,
+    wake: paxcore::Waker,
+    done: impl FnOnce(Connected) + 'static,
+) {
+    choice.begin(wake, |link| {
+        done(link.map(|l| Box::new(l) as Box<dyn CoreLink + Send>));
+    });
 }
 
 /// Why a core was not taken, as the user is told: for another protocol version, the versions.
-fn reason(e: &ConnectError) -> String {
+pub(super) fn reason(e: &ConnectError) -> String {
     match e {
         ConnectError::Version { protocol, program, .. } => {
             let theirs = if program.is_empty() {
@@ -82,15 +98,18 @@ impl App {
         let connector = self.ui.host.core_connector(&choice, &settings, self.wake.clone());
         let result = Arc::new(Mutex::new(None));
         let (slot, wake) = (result.clone(), self.wake.clone());
-        let spawned = std::thread::Builder::new().name("core switch".into()).spawn(move || {
-            let connected = connector();
-            *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(connected);
-            wake();
+        let spawned = portable::work("core switch", move || {
+            connector(Box::new(move |connected| {
+                *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(connected);
+                wake();
+            }));
         });
         if let Err(e) = spawned {
             crate::log::error(format_args!("core switch: {e}"));
             return;
         }
+        #[cfg(target_family = "wasm")]
+        super::page::no_retry();
         // a choice made meanwhile takes the place of the one under way
         self.switching = Some(Switch { choice, result });
         if let Some(main) = cx.find(main_win::FORM)
@@ -101,7 +120,7 @@ impl App {
     }
 
     /// Writes `choice` for the next start; a failure is logged.
-    fn keep_choice(&self, choice: &CoreChoice) {
+    pub(super) fn keep_choice(&self, choice: &CoreChoice) {
         let Some(settings) = self.config_path.as_deref() else { return };
         if let Err(e) = choice.save(settings) {
             crate::log::error(format_args!("{}: {e}", CoreChoice::path(settings).display()));
@@ -111,6 +130,8 @@ impl App {
     /// With a wake: the core of a change under way, once it is connected, takes the old one's
     /// place; if it could not be reached the window stays with the core it has and says so.
     pub(super) fn core_switch_wake(&mut self, cx: &mut Context) {
+        #[cfg(target_family = "wasm")]
+        self.page_retry(cx);
         let Some(s) = &self.switching else { return };
         let Some(connected) = s.result.lock().unwrap_or_else(PoisonError::into_inner).take() else {
             return;
@@ -121,8 +142,18 @@ impl App {
                 self.keep_choice(&choice);
                 self.take_core(cx, link, &choice);
             }
-            Err(why) => {
+            #[cfg(target_family = "wasm")]
+            Err(e) if self.core.link_state().is_none() => self.page_unreached(cx, choice, &e),
+            Err(e) => {
+                let why = reason(&e);
                 crate::log::error(format_args!("core switch: {why}"));
+                #[cfg(target_family = "wasm")]
+                if let (ConnectError::Version { protocol, .. }, Some(settings)) =
+                    (&e, self.config_path.clone())
+                {
+                    let choice = choice.clone();
+                    crate::web::open_version(*protocol, move || drop(choice.save(&settings)));
+                }
                 // what was typed for another computer is kept while the local core runs
                 if choice.remote && self.core_now().is_none() {
                     self.keep_choice(&CoreChoice { remote: false, ..choice });

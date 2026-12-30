@@ -103,7 +103,7 @@ fn system_setting() -> Option<Smoothing> {
     Some(Smoothing::Subpixel { bgr, gamma })
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_family = "wasm"))]
 fn system_setting() -> Option<Smoothing> {
     Some(Smoothing::Gray)
 }

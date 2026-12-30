@@ -720,7 +720,7 @@ impl SettingsDialog {
     pub fn set_calibrations(
         &mut self,
         form: &mut Control,
-        now: &BTreeMap<paxcore::PortId, std::time::Instant>,
+        now: &BTreeMap<paxcore::PortId, portable::time::Instant>,
     ) {
         self.devices.set_calibrations(form, now);
     }

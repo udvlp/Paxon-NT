@@ -101,7 +101,7 @@ fn a_file_to_send_is_uploaded_first() {
     remote(&mut r);
     let dir = temp_dir("upload");
     let a = dir.join("bild.jpg");
-    std::fs::write(&a, vec![7u8; 300 * 1024]).unwrap();
+    portable::fs::write(&a, vec![7u8; 300 * 1024]).unwrap();
     r.calls.borrow_mut().files = vec![a.clone()];
     r.connect(1, "DB0XYZ");
     r.menu(main_win::SEND_ITEM);
@@ -142,7 +142,7 @@ fn a_file_to_send_is_uploaded_first() {
     assert!(
         matches!(&file.source, SendSource::File { path, .. } if path.to_string_lossy() == "/home/pi/.paxon/paxon-uploads/1/bild.jpg")
     );
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// File › Files on …: the places, a folder opened, a file fetched in pieces.
@@ -234,7 +234,7 @@ fn a_received_file_is_fetched_from_the_core() {
             break;
         }
     }
-    assert_eq!(std::fs::read(&target).unwrap().len(), 300_000);
+    assert_eq!(portable::fs::read(&target).unwrap().len(), 300_000);
     let note = r.root(d).find(files::NOTE).unwrap().caption().to_string();
     assert!(note.contains("bild.jpg"), "{note}");
     // up again, from the root to the places
@@ -252,7 +252,7 @@ fn a_received_file_is_fetched_from_the_core() {
         r.click(d, files::UP);
         assert_eq!(asked(&mut r).unwrap().1, above);
     }
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// The connection to the core made anew without what came meanwhile: a download under way
@@ -299,7 +299,7 @@ fn a_download_ends_when_the_core_is_connected_anew() {
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("bild.jpg") && text.contains("verloren"), "{text}");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// A folder of the settings is chosen on the core's computer: the dialog starts at the
@@ -389,7 +389,7 @@ fn a_file_uploaded_is_not_sent(meanwhile: impl FnOnce(&mut Rig)) {
     remote(&mut r);
     let dir = temp_dir(&format!("upload-other-{:?}", std::thread::current().id()));
     let a = dir.join("bild.jpg");
-    std::fs::write(&a, b"bild").unwrap();
+    portable::fs::write(&a, b"bild").unwrap();
     r.calls.borrow_mut().files = vec![a];
     r.connect(1, "DB0XYZ");
     r.menu(main_win::SEND_ITEM);
@@ -415,5 +415,5 @@ fn a_file_uploaded_is_not_sent(meanwhile: impl FnOnce(&mut Rig)) {
     let msg = r.form(msg_box::FORM);
     let text = r.root(msg).find(msg_box::MESSAGE).unwrap().caption().to_string();
     assert!(text.contains("bild.jpg") && text.contains("DB0XYZ"), "{text}");
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }

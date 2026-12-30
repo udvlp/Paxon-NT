@@ -20,7 +20,9 @@ impl SoundSource<'_> {
         }
         let p = PathBuf::from(file);
         let name = file.rsplit(['\\', '/']).next().unwrap_or(file);
-        if name == file || (!p.exists() && services::sounds::default_wav(name).is_some()) {
+        if name == file
+            || (!portable::fs::is_there(&p) && services::sounds::default_wav(name).is_some())
+        {
             return self.folder.join(name);
         }
         p

@@ -3,11 +3,11 @@
 //! data (`paxon-core.log` for the core, [`init_core`]). The file stays small: once it has grown
 //! to [`MAX_SIZE`] it becomes `paxon.log.old` (replacing the one before) and a new file is begun.
 
+use portable::time::{SystemTime, UNIX_EPOCH};
 use std::fmt::Display;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The name of the log in the data folder.
 pub const FILE: &str = "paxon.log";
@@ -94,7 +94,10 @@ enum Level {
 /// A line on stderr. Not `eprintln!`, which panics where it cannot write: the terminal the
 /// program was started from may be closed by now.
 pub fn to_stderr(text: impl Display) {
+    #[cfg(not(target_family = "wasm"))]
     let _ = writeln!(std::io::stderr(), "{text}");
+    #[cfg(target_family = "wasm")]
+    web_sys::console::error_1(&text.to_string().into());
 }
 
 fn record(text: &str, level: Level) {
@@ -220,12 +223,12 @@ fn civil(days: u64) -> (u64, u64, u64) {
 /// first.
 fn append(folder: &Path, (file, old): (&str, &str), line: &str, max: u64) -> std::io::Result<()> {
     let path = folder.join(file);
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() >= max) {
+    if portable::fs::metadata(&path).is_ok_and(|m| m.len() >= max) {
         let old = folder.join(old);
-        let _ = std::fs::remove_file(&old);
-        std::fs::rename(&path, &old)?;
+        let _ = portable::fs::remove_file(&old);
+        portable::fs::rename(&path, &old)?;
     }
-    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&path)?;
+    let mut f = portable::fs::OpenOptions::new().create(true).append(true).open(&path)?;
     f.write_all(line.as_bytes())
 }
 
@@ -307,18 +310,18 @@ mod tests {
         let (file, old) = (dir.path().join(FILE), dir.path().join(OLD_FILE));
         append(dir.path(), (FILE, OLD_FILE), "one\n", 10).unwrap();
         append(dir.path(), (FILE, OLD_FILE), "two\n", 10).unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "one\ntwo\n");
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), "one\ntwo\n");
         assert!(!old.exists());
         // over the size with the third: the next entry begins a new file, the one before is
         // kept once
         append(dir.path(), (FILE, OLD_FILE), "three\n", 10).unwrap();
         append(dir.path(), (FILE, OLD_FILE), "four\n", 10).unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "four\n");
-        assert_eq!(std::fs::read_to_string(&old).unwrap(), "one\ntwo\nthree\n");
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), "four\n");
+        assert_eq!(portable::fs::read_to_string(&old).unwrap(), "one\ntwo\nthree\n");
         append(dir.path(), (FILE, OLD_FILE), "0123456789\n", 10).unwrap();
         append(dir.path(), (FILE, OLD_FILE), "five\n", 10).unwrap();
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "five\n");
-        assert_eq!(std::fs::read_to_string(&old).unwrap(), "four\n0123456789\n");
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), "five\n");
+        assert_eq!(portable::fs::read_to_string(&old).unwrap(), "four\n0123456789\n");
         // a folder that is not there: an error, nothing else
         assert!(append(&dir.path().join("none"), (FILE, OLD_FILE), "x\n", 10).is_err());
     }

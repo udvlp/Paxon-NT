@@ -175,3 +175,19 @@ pub enum Event {
     /// (a list view has selected the row).
     RightMouseDown(Source, i32, i32),
 }
+
+/// Whether the keyboard is a Mac's: on macOS, and in a browser there.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) const fn on_mac() -> bool {
+    cfg!(target_os = "macos")
+}
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn on_mac() -> bool {
+    thread_local! {
+        static MAC: bool = web_sys::window()
+            .and_then(|w| w.navigator().platform().ok())
+            .is_some_and(|p| p.starts_with("Mac"));
+    }
+    MAC.with(|&m| m)
+}

@@ -547,6 +547,16 @@
 					"nl": { "title": "Werken op de andere computer", "slug": "andere-computer", "description": "Van computer wisselen, bestanden overdragen, meerdere vensters, onderbroken verbinding." }
 				},
 				{
+					"id": "browser",
+					"de": { "title": "Das Fenster im Browser", "slug": "fenster-im-browser", "description": "Das Paxon-Fenster als Webseite: Zugang, gespeicherte Daten, Unterschiede zum installierten Fenster." },
+					"en": { "title": "The window in the browser", "slug": "window-in-browser", "description": "The Paxon window as a web page: access, stored data, differences from the installed window." },
+					"fr": { "title": "La fenêtre dans le navigateur", "slug": "fenetre-navigateur", "description": "La fenêtre de Paxon comme page web : accès, données enregistrées, différences avec la fenêtre installée." },
+					"es": { "title": "La ventana en el navegador", "slug": "ventana-navegador", "description": "La ventana de Paxon como página web: acceso, datos guardados, diferencias con la ventana instalada." },
+					"it": { "title": "La finestra nel browser", "slug": "finestra-browser", "description": "La finestra di Paxon come pagina web: accesso, dati salvati, differenze rispetto alla finestra installata." },
+					"pt": { "title": "A janela no browser", "slug": "janela-browser", "description": "A janela do Paxon como página web: acesso, dados guardados, diferenças em relação à janela instalada." },
+					"nl": { "title": "Het venster in de browser", "slug": "venster-in-browser", "description": "Het Paxon-venster als webpagina: toegang, opgeslagen gegevens, verschillen met het geïnstalleerde venster." }
+				},
+				{
 					"id": "manage-access",
 					"de": { "title": "Zugänge und Versionen", "slug": "zugaenge", "description": "Zugänge ordnen, erneuern und sperren, die Gegenseite aktualisieren." },
 					"en": { "title": "Access and versions", "slug": "access", "description": "Order, renew and block access, update the other side." },

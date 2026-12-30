@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/node", "crates/convers", "crates/mailbox", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-base", "crates/paxon-addon", "crates/paxon-engine", "crates/paxon-system", "crates/paxon-link", "crates/paxon-backup", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/paxon-shared", "crates/proto-ts"]
+members = ["crates/i18n", "crates/widgets", "crates/ax25", "crates/node", "crates/convers", "crates/mailbox", "crates/devices", "crates/flexnet-api", "crates/flexnet-helper", "crates/config", "crates/paxcore", "crates/transfer", "crates/services", "crates/soundmodem", "crates/stationdb", "crates/paxon", "crates/paxon-dev", "crates/update", "crates/proto", "crates/paxon-base", "crates/paxon-addon", "crates/paxon-engine", "crates/paxon-system", "crates/paxon-link", "crates/paxon-backup", "crates/paxon-core", "crates/paxon-relay", "crates/cp1252", "crates/delphi", "crates/paxtypes", "crates/pxtext", "crates/locale", "crates/soundcard", "crates/tempname", "crates/portable", "crates/paxon-shared", "crates/paxon-web", "crates/proto-ts"]
 # third_party/alsa and third_party/winit-appkit are patched dependencies ([patch.crates-io]
 # below), not crates of Paxon NT
 exclude = ["third_party/alsa", "third_party/winit-appkit"]
@@ -30,6 +30,12 @@ overflow-checks = true
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+
+# The window for the browser (packaging/web): as the shipped programs, but small, as every
+# visitor loads it. opt-level "s" would draw at half the speed.
+[profile.web]
+inherits = "dist"
+strip = true
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -61,6 +67,7 @@ paxon-system = { path = "crates/paxon-system" }
 paxon-link = { path = "crates/paxon-link" }
 paxon-backup = { path = "crates/paxon-backup" }
 paxtypes = { path = "crates/paxtypes" }
+portable = { path = "crates/portable" }
 proto = { path = "crates/proto" }
 pxtext = { path = "crates/pxtext" }
 soundcard = { path = "crates/soundcard" }
@@ -98,6 +105,12 @@ tiny-skia = "0.12"
 # raster images in them, so without the default features.
 resvg = { version = "0.51", default-features = false }
 winit = "0.31.0-beta.5"
+# The window in a browser (wasm32-unknown-unknown).
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
+web-time = "1.1"
 softbuffer = "0.4"
 # Xlib loaded at run time (the bell, dialogs transient for their owner); winit uses it too.
 x11-dl = "2.21"

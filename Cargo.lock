@@ -295,6 +295,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cast"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
+
+[[package]]
 name = "cc"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -430,6 +436,7 @@ dependencies = [
  "delphi",
  "dirs",
  "paxtypes",
+ "portable",
  "serde",
  "tempfile",
  "toml",
@@ -1368,10 +1375,12 @@ dependencies = [
  "jiff-core",
  "jiff-static",
  "jiff-tzdb-platform",
+ "js-sys",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "wasm-bindgen",
  "windows-link 0.2.1",
 ]
 
@@ -1551,6 +1560,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "libm"
+version = "0.2.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
+
+[[package]]
 name = "libredox"
 version = "0.1.25"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1585,6 +1600,7 @@ name = "locale"
 version = "4.0.4069"
 dependencies = [
  "jiff",
+ "portable",
  "windows-sys 0.101.0",
 ]
 
@@ -1660,6 +1676,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "minicov"
+version = "0.3.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4869b6a491569605d66d3952bcdf03df789e5b536e5f0cf7758a7f08a55ae24d"
+dependencies = [
+ "cc",
+ "walkdir",
 ]
 
 [[package]]
@@ -1776,6 +1802,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nu-ansi-term"
+version = "0.50.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
+dependencies = [
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1823,6 +1858,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+ "libm",
 ]
 
 [[package]]
@@ -2065,6 +2101,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
+name = "oorandom"
+version = "11.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d6790f58c7ff633d8771f42965289203411a5e5c68388703c06e14f24770b41e"
+
+[[package]]
 name = "openssl-probe"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2166,8 +2208,8 @@ dependencies = [
  "i18n",
  "image",
  "jiff",
+ "js-sys",
  "locale",
- "memmap2",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -2179,6 +2221,7 @@ dependencies = [
  "paxon-link",
  "paxon-system",
  "paxtypes",
+ "portable",
  "proto",
  "pxtext",
  "rfd",
@@ -2188,6 +2231,9 @@ dependencies = [
  "tempfile",
  "transfer",
  "update",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "widgets",
  "winreg",
  "x11-dl",
@@ -2234,7 +2280,10 @@ dependencies = [
  "config",
  "libc",
  "libloading 0.9.1",
+ "portable",
  "tempfile",
+ "wasm-bindgen",
+ "web-sys",
  "windows-sys 0.101.0",
 ]
 
@@ -2297,6 +2346,7 @@ dependencies = [
  "paxon-base",
  "paxon-relay",
  "paxtypes",
+ "portable",
  "pxtext",
  "serde",
  "services",
@@ -2313,12 +2363,14 @@ dependencies = [
  "config",
  "i18n",
  "jiff",
+ "js-sys",
  "libc",
  "paxcore",
  "paxon-base",
  "paxon-relay",
  "paxon-system",
  "polling",
+ "portable",
  "proto",
  "qrcode",
  "rqrr",
@@ -2330,6 +2382,8 @@ dependencies = [
  "toml",
  "tungstenite",
  "update",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -2382,6 +2436,17 @@ dependencies = [
  "tempfile",
  "update",
  "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "paxon-web"
+version = "4.0.4069"
+dependencies = [
+ "i18n",
+ "paxon",
+ "wasm-bindgen",
+ "wasm-bindgen-test",
+ "widgets",
 ]
 
 [[package]]
@@ -2502,6 +2567,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
 dependencies = [
  "arrayvec",
+]
+
+[[package]]
+name = "portable"
+version = "4.0.4069"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -2933,6 +3009,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "same-file"
+version = "1.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
+dependencies = [
+ "winapi-util",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3104,17 +3189,22 @@ dependencies = [
  "cp1252",
  "getrandom 0.4.4",
  "jiff",
+ "js-sys",
  "locale",
  "md-5",
  "objc2",
  "objc2-foundation",
  "objc2-user-notifications",
  "paxtypes",
+ "portable",
  "pxtext",
  "rodio",
  "serde",
  "soundcard",
  "tempname",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "windows-sys 0.101.0",
  "winreg",
 ]
@@ -3367,6 +3457,7 @@ dependencies = [
  "cp1252",
  "delphi",
  "paxtypes",
+ "portable",
  "serde",
  "serde_json",
  "tempfile",
@@ -3519,6 +3610,7 @@ name = "tempname"
 version = "4.0.4069"
 dependencies = [
  "getrandom 0.4.4",
+ "portable",
 ]
 
 [[package]]
@@ -3730,6 +3822,7 @@ dependencies = [
  "fs4",
  "jiff",
  "md-5",
+ "portable",
  "pxtext",
  "tempname",
  "trash",
@@ -3917,6 +4010,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "walkdir"
+version = "2.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403"
+dependencies = [
+ "same-file",
+ "winapi-util",
+]
+
+[[package]]
 name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3975,6 +4078,44 @@ checksum = "dade1fafdb9d96e4fe7a4797eab844745770c213fed7782d44f9315167bc87b4"
 dependencies = [
  "unicode-ident",
 ]
+
+[[package]]
+name = "wasm-bindgen-test"
+version = "0.3.81"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b118459d0df9302ff4e6518a57b0271695aa396c4dedb3e913f6b0c21c7282a6"
+dependencies = [
+ "cast",
+ "js-sys",
+ "libm",
+ "minicov",
+ "nu-ansi-term",
+ "num-traits",
+ "oorandom",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "wasm-bindgen-test-macro",
+ "wasm-bindgen-test-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-test-macro"
+version = "0.3.81"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f11d93ff5caa25600066b9956909a0980c10ab3af4400e2986afb4c679125883"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.11",
+]
+
+[[package]]
+name = "wasm-bindgen-test-shared"
+version = "0.2.131"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "99249cd448fd4031b0b334d626996d72c96a181f6afa5525c515feec034f6e2a"
 
 [[package]]
 name = "wayland-backend"
@@ -4153,13 +4294,27 @@ dependencies = [
  "arboard",
  "cp1252",
  "jpeg-decoder",
+ "js-sys",
  "png",
+ "portable",
  "resvg",
  "skrifa",
  "softbuffer",
  "tiny-skia",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
  "winit",
  "x11-dl",
+]
+
+[[package]]
+name = "winapi-util"
+version = "0.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

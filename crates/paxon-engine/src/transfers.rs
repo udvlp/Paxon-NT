@@ -4,10 +4,10 @@
 //! a file to send is one entry of the connection's send queue (the core starts them one after
 //! the other).
 
+use portable::time::{Duration, Instant};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, TryRecvError};
-use std::time::{Duration, Instant};
 
 use i18n::{received_files as R, tr};
 use paxcore::{
@@ -299,7 +299,7 @@ impl TransferProtocol {
     /// A transfer the other station has started with a header line of `kind`.
     pub fn receive(shared: Arc<Shared>, kind: Kind, info: &ConnectionInfo) -> TransferProtocol {
         let ctx = context(&shared, info);
-        let _ = std::fs::create_dir_all(&ctx.incomplete_dir);
+        let _ = portable::fs::create_dir_all(&ctx.incomplete_dir);
         TransferProtocol::new(shared, ctx, State::Header(kind))
     }
 
@@ -859,7 +859,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let path = dir.path().join("a.txt");
-        std::fs::write(&path, vec![b'x'; 40_000]).unwrap();
+        portable::fs::write(&path, vec![b'x'; 40_000]).unwrap();
         let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         for (window, pieces) in [(8, 7), (33, 32)] {
             let job = SendJob::new(&path, transfer::Protocol::Text);
@@ -884,7 +884,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let path = dir.path().join("a.txt");
-        std::fs::write(&path, vec![b'x'; 4000]).unwrap();
+        portable::fs::write(&path, vec![b'x'; 4000]).unwrap();
         let job = SendJob::new(&path, transfer::Protocol::Didadit);
         let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
@@ -947,10 +947,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let received = dir.path().join("received");
-        std::fs::create_dir_all(&received).unwrap();
+        portable::fs::create_dir_all(&received).unwrap();
         let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let original = dir.path().join("bild.jpg");
-        std::fs::write(&original, vec![7u8; 1000]).unwrap();
+        portable::fs::write(&original, vec![7u8; 1000]).unwrap();
         // "bild.jpg" sent before, then a report for its line 2, with the CRC over its lines
         let report = |name: &str| {
             let body = format!("7PLUS error report: {name} 011 1000\n01\n002 FFF\n[0]\n00\n");
@@ -994,7 +994,7 @@ mod tests {
         let cor = received.join("bild.cor");
         assert!(shown.contains("bild.cor"), "{shown}");
         assert_eq!(told, [("bild.jpg".into(), 1, cor.to_string_lossy().into_owned())]);
-        let text = std::fs::read(&cor).unwrap();
+        let text = portable::fs::read(&cor).unwrap();
         assert!(text.starts_with(b" go_text. BILD.COR"));
     }
 
@@ -1004,7 +1004,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let path = dir.path().join("b.txt");
-        std::fs::write(&path, vec![b'y'; 2000]).unwrap();
+        portable::fs::write(&path, vec![b'y'; 2000]).unwrap();
         let job = SendJob::new(&path, transfer::Protocol::AutoBin);
         let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut q = VecDeque::new();
@@ -1023,7 +1023,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = shared(dir.path());
         let src = dir.path().join("gross.bin");
-        std::fs::write(&src, vec![7u8; 12 * 1024]).unwrap();
+        portable::fs::write(&src, vec![7u8; 12 * 1024]).unwrap();
         let mut pre = transfer::Preprocessor::new(&src, transfer::Protocol::Didadit);
         pre.size_per_part = 5;
         pre.temp_dir = dir.path().join("tmp");
@@ -1038,7 +1038,7 @@ mod tests {
             p.disconnected(&mut ProtocolIo::detached(&info, &mut q));
         }
         drop(ps);
-        let count = || std::fs::read_dir(dir.path().join("tmp")).unwrap().count();
+        let count = || portable::fs::read_dir(dir.path().join("tmp")).unwrap().count();
         for _ in 0..WAITS {
             if count() == 0 {
                 return;
@@ -1162,7 +1162,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(done);
-        assert_eq!(std::fs::read(reception.join("x.bin")).unwrap(), b"hello");
+        assert_eq!(portable::fs::read(reception.join("x.bin")).unwrap(), b"hello");
     }
 
     /// The link ends while a received file is stored: it is stored, and its end is shown as
@@ -1173,9 +1173,9 @@ mod tests {
         let shared = shared(dir.path());
         let reception = shared.settings().folders.reception.clone();
         assert!(reception.starts_with(dir.path()));
-        std::fs::create_dir_all(&reception).unwrap();
+        portable::fs::create_dir_all(&reception).unwrap();
         // the name is taken: the file is stored under another one, which the end tells
-        std::fs::write(reception.join("x.bin"), b"old").unwrap();
+        portable::fs::write(reception.join("x.bin"), b"old").unwrap();
         let info = ConnectionInfo { channel: ch(1), call: "DL1ABC".into(), ..Default::default() };
         let mut p = TransferProtocol::receive(shared, Kind::AutoBin, &info);
         let mut q = VecDeque::new();
@@ -1189,7 +1189,7 @@ mod tests {
         assert!(shown.contains("Empfangene Datei gespeichert"), "{shown:?}");
         assert!(shown.contains("text"), "{shown:?}");
         assert_ne!(p.file_name, "x.bin");
-        assert_eq!(std::fs::read(reception.join(&p.file_name)).unwrap(), b"hello");
+        assert_eq!(portable::fs::read(reception.join(&p.file_name)).unwrap(), b"hello");
         assert!(p.work.is_none() && matches!(p.state, State::Idle));
     }
 
@@ -1209,7 +1209,7 @@ mod tests {
         let mut io = ProtocolIo::detached(&info, &mut q);
         p.disconnected(&mut io);
         assert!(io.shown().contains("Empfangene Datei gespeichert"), "{:?}", io.shown());
-        assert_eq!(std::fs::read(reception.join("a.txt")).unwrap(), b"hello");
+        assert_eq!(portable::fs::read(reception.join("a.txt")).unwrap(), b"hello");
         let sent: Vec<&[u8]> = q.iter().map(Vec::as_slice).collect();
         assert_eq!(sent, [&b"\x06\x01"[..], b"\x06\x02", b"\x06\x03", b"\x06\x02"]);
     }

@@ -2,14 +2,14 @@
 //! settings' device page. The core does not tell when one is over: it lasts the time asked for,
 //! and so long the page offers to stop it.
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use paxcore::{Command, PortId, TestSignal};
 use widgets::window::Context;
 
 use super::App;
 use super::settings_dlg::SettingsWindow;
-use super::ticker::Ticker;
+use portable::Every as Ticker;
 
 /// A calibration or test signal lasts so long (the transmitter must not stay on for good).
 const MINUTES: u32 = 1;

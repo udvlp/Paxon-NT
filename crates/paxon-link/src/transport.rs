@@ -3,13 +3,14 @@
 //! ([`proto::wire`]). The core's server and the client's link run the protocol on it the same
 //! whichever way it came.
 
-use std::io::Read;
-use std::net::{Shutdown, TcpStream};
+use std::net::Shutdown;
+#[cfg(not(target_family = "wasm"))]
+use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
 
 use proto::wire::{ReadMessage, WriteMessage};
-use proto::ws::{self, WsReader};
+use proto::ws;
 
 /// A client sends a heartbeat when it had nothing to send for this long; the core as well.
 pub const HEARTBEAT: Duration = Duration::from_secs(10);
@@ -39,6 +40,7 @@ pub struct Transport {
     pub closer: Closer,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Close for TcpStream {
     fn shutdown(&self, how: Shutdown) {
         let _ = TcpStream::shutdown(self, how);
@@ -46,18 +48,19 @@ impl Close for TcpStream {
 }
 
 /// What a WebSocket is read from, with the times of its reads.
-pub trait Timed: Read + Send {
+pub trait Timed: std::io::Read + Send {
     /// [`Reader::lift`].
     fn lift(&self, timeout: Duration);
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Timed for TcpStream {
     fn lift(&self, timeout: Duration) {
         let _ = self.set_read_timeout(Some(timeout));
     }
 }
 
-impl<R: Timed> Reader for WsReader<R> {
+impl<R: Timed> Reader for ws::WsReader<R> {
     fn lift(&self, timeout: Duration) {
         self.get_ref().lift(timeout);
     }
@@ -108,6 +111,7 @@ pub fn shown(text: &str) -> String {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// A connection to the core at `text` ([`address`]): connecting may take `connect`, each read
 /// `read` until [`Reader::lift`]; a write that does not go through in `write` ends it.
 pub fn dial(
@@ -134,6 +138,7 @@ pub fn dial(
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// A TCP connection to `address` (`computer:port`), each of its addresses tried for `timeout`.
 fn tcp(address: &str, timeout: Duration) -> std::io::Result<TcpStream> {
     use std::net::ToSocketAddrs;

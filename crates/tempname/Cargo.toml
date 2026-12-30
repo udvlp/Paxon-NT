@@ -9,7 +9,12 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# time, files and threads, in a browser too
+portable.workspace = true
 getrandom.workspace = true
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
 
 [lints]
 workspace = true

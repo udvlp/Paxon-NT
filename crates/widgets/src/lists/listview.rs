@@ -1,8 +1,8 @@
 //! List views in report style: the column header (clicks, sizing and moving columns), check boxes with
 //! up to four states, painting, selection with the mouse and the keyboard.
 
+use portable::time::Instant;
 use std::collections::BTreeSet;
-use std::time::Instant;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color;

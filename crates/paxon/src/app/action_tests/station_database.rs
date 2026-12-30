@@ -445,7 +445,7 @@ fn station_database_sound_schemes() {
 
     // a scheme with two sounds: the station gets them as its own, the others unchecked
     let scheme = sound.join("Zwei.pxs");
-    std::fs::write(
+    portable::fs::write(
         &scheme,
         "[Paxon Sound Scheme]\r\n01=2,\r\n06=1,\"Default\\Paxon Ring.wav\"\r\n",
     )
@@ -460,7 +460,7 @@ fn station_database_sound_schemes() {
     // saved: only what the station sets
     r.calls.borrow_mut().save = Some(sound.join("Station.pxs"));
     r.click(s, sounds::SCHEME_SAVE);
-    let saved = std::fs::read_to_string(sound.join("Station.pxs")).unwrap();
+    let saved = portable::fs::read_to_string(sound.join("Station.pxs")).unwrap();
     assert_eq!(saved, "[Paxon Sound Scheme]\n01=2,\n06=1,\"Default\\Paxon Ring.wav\"\n");
 
     r.click(s, stations_win::CLOSE);
@@ -478,7 +478,7 @@ fn station_database_sound_schemes() {
         assert_eq!(e.sounds.len(), 2);
     }
     std::mem::drop(r);
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = portable::fs::remove_dir_all(&dir);
 }
 
 /// The station database: "Firewall" shows the global setting when unchecked and the

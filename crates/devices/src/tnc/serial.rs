@@ -213,6 +213,17 @@ fn open_native(
     open().map_err(serial_error)
 }
 
+/// A browser gives a program no serial port.
+#[cfg(target_family = "wasm")]
+fn open_native(
+    _port: &str,
+    _baudrate: u32,
+    _rts: Rts,
+    _read_timeout: Duration,
+) -> serialport::Result<(NativePort, NativePort)> {
+    Err(serialport::Error::new(serialport::ErrorKind::NoDevice, "no serial ports here"))
+}
+
 /// The line settings, the timeouts, DTR and RTS; what waits in the port is dropped.
 #[cfg(windows)]
 fn set_up(port: &std::fs::File, baudrate: u32, rts: Rts, read_timeout: Duration) -> io::Result<()> {
@@ -281,6 +292,7 @@ fn serial_error(e: io::Error) -> serialport::Error {
 /// How long the bytes still queued for a serial port get to go out when it is closed; outside
 /// Windows, where a write returns long before they are sent, on top of the time they take on
 /// the wire.
+#[cfg(not(target_family = "wasm"))]
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// The most they get outside Windows, less than the owner of the device waits for its end
@@ -324,6 +336,8 @@ struct SerialReader {
 type NativePort = super::overlapped::Duplex;
 #[cfg(unix)]
 type NativePort = serialport::TTYPort;
+#[cfg(target_family = "wasm")]
+type NativePort = std::fs::File;
 
 /// An error of a read or a write as [`crate::is_gone`] knows it. Outside Windows serialport
 /// leaves out the system's number and gives those of a port that is no longer there (EIO,
@@ -386,6 +400,9 @@ impl SerialReader {
         unsafe { PurgeComm(h, PURGE_TXABORT | PURGE_RXABORT | PURGE_TXCLEAR | PURGE_RXCLEAR) };
         crate::trace::step(&format!("{name}: PurgeComm fertig"));
     }
+
+    #[cfg(target_family = "wasm")]
+    fn drain_and_purge(&self) {}
 
     #[cfg(unix)]
     fn drain_and_purge(&mut self) {

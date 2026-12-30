@@ -12,7 +12,7 @@
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
 use crate::theme;
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 /// Width of a vertical bar and height of a horizontal one at 96 dpi: that of the console's
 /// gutter with its line, narrower than the 16 px of Windows 11.

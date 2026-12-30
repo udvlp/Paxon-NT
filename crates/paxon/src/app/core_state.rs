@@ -5,9 +5,7 @@
 //! work with it, how other computers reach it and its relay. An older core does not tell it:
 //! then the name and the version only.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use paxcore::{CoreRun, Reach, RelayInfo};
 use widgets::window::Context;
@@ -38,15 +36,7 @@ pub(super) struct Told {
     pub(super) state: Option<CoreState>,
     /// The time since the core started as the switcher shows it.
     pub(super) since: String,
-    ticker: Option<Arc<AtomicBool>>,
-}
-
-impl Drop for Told {
-    fn drop(&mut self) {
-        if let Some(stop) = self.ticker.take() {
-            stop.store(true, Ordering::SeqCst);
-        }
-    }
+    ticker: Option<portable::Every>,
 }
 
 /// "seit 3 Tagen": the time `secs` the core has been running, in minutes up to an hour, in
@@ -129,17 +119,8 @@ impl App {
         told.since = since(state.up);
         told.state = Some(state);
         if told.ticker.is_none() {
-            let stop = Arc::new(AtomicBool::new(false));
-            let (wake, flag) = (self.wake.clone(), stop.clone());
-            let ticks = move || {
-                while !flag.load(Ordering::SeqCst) {
-                    std::thread::sleep(TICK);
-                    wake();
-                }
-            };
-            if std::thread::Builder::new().name("core state".into()).spawn(ticks).is_ok() {
-                told.ticker = Some(stop);
-            }
+            let wake = self.wake.clone();
+            told.ticker = portable::Every::start("core state", TICK, move || wake());
         }
         self.show_core_state(cx);
     }

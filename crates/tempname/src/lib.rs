@@ -1,11 +1,11 @@
 //! New files with unique names, and temporary files that are deleted when dropped: the parts
 //! BinSplit sends, the incomplete files of a reception, the files gpg reads and writes.
 
-use std::fs::{File, OpenOptions};
+use portable::fs::{File, OpenOptions};
+use portable::time::{SystemTime, UNIX_EPOCH};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 /// How often [`create_new`] tries another name before it gives up.
 const ATTEMPTS: usize = 1000;
@@ -17,7 +17,7 @@ pub fn random() -> u128 {
     let mut r = [0u8; 16];
     let _ = getrandom::fill(&mut r);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let own = (u128::from(std::process::id()) << 64)
+    let own = (u128::from(portable::process_id()) << 64)
         | u128::from(COUNTER.fetch_add(1, Ordering::Relaxed));
     u128::from_le_bytes(r) ^ nanos.rotate_left(64) ^ own
 }
@@ -25,7 +25,7 @@ pub fn random() -> u128 {
 /// A new empty file in `dir` (made if missing), open for reading and writing, named by `name`
 /// from a [`random`] number; another number while the name is taken.
 pub fn create_new(dir: &Path, name: impl Fn(u128) -> String) -> io::Result<(PathBuf, File)> {
-    std::fs::create_dir_all(dir)?;
+    portable::fs::create_dir_all(dir)?;
     for _ in 0..ATTEMPTS {
         let path = dir.join(name(random()));
         match OpenOptions::new().read(true).write(true).create_new(true).open(&path) {
@@ -59,7 +59,7 @@ impl TempFile {
 
 impl Drop for TempFile {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        let _ = portable::fs::remove_file(&self.0);
     }
 }
 
@@ -81,7 +81,7 @@ mod tests {
         let kept: Vec<PathBuf> = paths.iter().map(|p| p.to_path_buf()).collect();
         drop(files);
         assert!(kept.iter().all(|p| !p.exists()));
-        let _ = std::fs::remove_dir(&dir);
+        let _ = portable::fs::remove_dir(&dir);
     }
 
     #[test]
@@ -90,6 +90,6 @@ mod tests {
         let one = TempFile::create(&dir, |_| "only.tmp".into()).unwrap();
         assert!(create_new(&dir, |_| "only.tmp".into()).is_err());
         drop(one);
-        let _ = std::fs::remove_dir(&dir);
+        let _ = portable::fs::remove_dir(&dir);
     }
 }

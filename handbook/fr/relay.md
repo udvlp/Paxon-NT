@@ -40,6 +40,8 @@ l’adresse, puis le relais.
 Pour un accès antérieur à l’activation, **Relais** et **ID de relais** se complètent également sous **À la main** ; voir [Changer
 l’accès](page:manage-access#change).
 
+Sans installation sur le portable, un navigateur suffit ; voir [La fenêtre dans le navigateur](page:browser).
+
 ## Confidentialité {#privacy}
 
 La liaison est chiffrée entre la fenêtre et le core. Le relais ne connaît aucune clé et ne peut lire ni indicatifs, ni textes, ni

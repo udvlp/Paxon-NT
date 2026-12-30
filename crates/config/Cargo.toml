@@ -8,6 +8,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# time, files and threads, in a browser too
+portable.workspace = true
 # the layer 2 state of a saved connection
 ax25.workspace = true
 delphi.workspace = true

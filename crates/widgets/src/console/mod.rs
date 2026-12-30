@@ -5,9 +5,9 @@
 //! them unless scrolled back. Text can be selected with the mouse in character cells across
 //! lines and copied as a string.
 
+use portable::time::Instant;
 use std::collections::VecDeque;
 use std::sync::OnceLock;
-use std::time::Instant;
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::color::{self, Rgb};
@@ -95,8 +95,8 @@ pub struct LineHeader {
 
 /// The current time in seconds since 1970 (UTC), as the lines are stamped.
 pub fn now_secs() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    portable::time::SystemTime::now()
+        .duration_since(portable::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }
 

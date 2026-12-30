@@ -6,8 +6,8 @@
 //! aborted once it has clearly more lines than its header said, and no file grows beyond
 //! [`Limits::text_file`].
 
+use portable::time::Instant;
 use std::path::PathBuf;
-use std::time::Instant;
 
 use crate::common::*;
 use crate::session::{Core, Finish, Machine, Session};

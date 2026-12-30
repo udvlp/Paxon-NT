@@ -2,8 +2,8 @@
 //! others ([`crate::follow`]). The core is asked for the frames of the radio channels while it
 //! is open, first for those it still has: the connection shows from before the window opened.
 
+use portable::time::Instant;
 use std::collections::VecDeque;
-use std::time::Instant;
 
 use ax25::Callsign;
 use paxcore::{Command, OutputKind, RadioId, RecordedFrame, RequestId};
@@ -21,13 +21,13 @@ use super::channels::palette_index;
 use super::dialogs::Dialog;
 use super::heard::channel_of;
 use super::recording::{Asking, INTERVAL};
-use super::ticker::Ticker;
 use super::{App, main_window, ui};
 use crate::Forms;
 use crate::follow::{Entry, Follower, Pair, Transcript, note_pair};
 use crate::forms::follow::id as follow;
 use crate::forms::main::id as main_win;
 use crate::settings_form;
+use portable::Every as Ticker;
 
 /// Frames kept, to read another connection from its start.
 const MAX_FRAMES: usize = 5000;

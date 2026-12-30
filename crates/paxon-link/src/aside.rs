@@ -25,7 +25,7 @@ pub fn step_aside(settings: &Path) -> Result<(), String> {
         return Ok(());
     }
     let note = note(settings);
-    if let Err(e) = std::fs::write(&note, "") {
+    if let Err(e) = portable::fs::write(&note, "") {
         paxon_base::log::error(format_args!("{}: {e}", note.display()));
     }
     link::end_core(settings)
@@ -33,7 +33,7 @@ pub fn step_aside(settings: &Path) -> Result<(), String> {
 
 /// Takes the note of [`step_aside`]: whether the core of `settings` ran before the update.
 pub fn take_note(settings: &Path) -> bool {
-    std::fs::remove_file(note(settings)).is_ok()
+    portable::fs::remove_file(note(settings)).is_ok()
 }
 
 /// Starts the core of `settings` again (from `program`), which goes on without a window.

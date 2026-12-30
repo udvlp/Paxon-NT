@@ -9,7 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
-arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+# time, files and threads, in a browser too
+portable.workspace = true
 cp1252.workspace = true
 png.workspace = true
 resvg.workspace = true
@@ -18,6 +19,16 @@ tiny-skia.workspace = true
 winit.workspace = true
 softbuffer.workspace = true
 jpeg-decoder = { version = "0.3.2", default-features = false }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["image-data"] }
+
+# the frames of the windows in the page, its keys and clipboard (window/web.rs)
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Clipboard", "ClipboardEvent", "CompositionEvent", "CssStyleDeclaration", "CssStyleSheet", "DataTransfer", "Document", "DomRect", "DomTokenList", "DragEvent", "Element", "Event", "EventTarget", "FileList", "FocusOptions", "HtmlCanvasElement", "HtmlElement", "HtmlTextAreaElement", "InputEvent", "KeyboardEvent", "KeyboardEventInit", "Location", "Navigator", "Node", "PointerEvent", "Window"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 # dialogs transient for their owner on X11 (window/host.rs); libX11 is loaded at run time

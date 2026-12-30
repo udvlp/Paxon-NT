@@ -529,7 +529,7 @@ struct Folder(PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = portable::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -634,7 +634,8 @@ fn computer_files(fonts: &Fonts, scale: Scale) -> Picture {
 fn link_lost(fonts: &Fonts, scale: Scale) -> Picture {
     let (mut r, _folder) = on_laptop(fonts);
     far_link(&mut r, false);
-    let since = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(42_100));
+    let since =
+        portable::time::Instant::now().checked_sub(std::time::Duration::from_millis(42_100));
     r.app.ui.link_band.lost = since;
     let main = r.main;
     r.event(main, AppEvent::Wake);
@@ -1023,7 +1024,7 @@ fn shrink_picture(fonts: &Fonts, scale: Scale) -> Picture {
     let mut r = program(fonts);
     let w = send_dialog(&mut r);
     let dir = std::env::temp_dir().join(format!("paxon-scene-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("a folder for the photo");
+    portable::fs::create_dir_all(&dir).expect("a folder for the photo");
     let file = dir.join(words("Antenne.png", "Antenna.png"));
     photo().save(&file).expect("the photo");
     r.calls.borrow_mut().files = vec![file];
@@ -1036,13 +1037,13 @@ fn shrink_picture(fonts: &Fonts, scale: Scale) -> Picture {
     r.click(w, send::SHRINK_PICTURE);
     let d = r.form(shrink::FORM);
     let main = r.main;
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let end = portable::time::Instant::now() + std::time::Duration::from_secs(60);
     while !ui::enabled(r.root(d), shrink::OK) {
-        assert!(std::time::Instant::now() < end, "the photo is not ready");
+        assert!(portable::time::Instant::now() < end, "the photo is not ready");
         std::thread::sleep(std::time::Duration::from_millis(5));
         r.event(main, AppEvent::Wake);
     }
-    let _ = std::fs::remove_dir_all(&dir);
+    let _ = portable::fs::remove_dir_all(&dir);
     picture(&mut r, fonts, d, scale, &[])
 }
 

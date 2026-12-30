@@ -83,21 +83,34 @@ impl Host for System {
         wake: paxcore::Waker,
     ) -> super::core_switch::Connector {
         let (choice, settings) = (choice.clone(), settings.to_path_buf());
-        Box::new(move || super::core_switch::connect(&choice, &settings, wake))
+        #[cfg(not(target_family = "wasm"))]
+        return Box::new(move |done| done(super::core_switch::connect(&choice, &settings, wake)));
+        #[cfg(target_family = "wasm")]
+        {
+            let _ = settings;
+            Box::new(move |done| super::core_switch::begin(&choice, wake, done))
+        }
     }
 
     fn core_tryer(&mut self, choice: &crate::link::CoreChoice) -> super::core_dlg::Tryer {
         let choice = choice.clone();
-        Box::new(move || choice.try_core())
+        #[cfg(not(target_family = "wasm"))]
+        return Box::new(move |done| done(choice.try_core()));
+        #[cfg(target_family = "wasm")]
+        Box::new(move |done| choice.begin_try(done))
     }
 
     fn clipboard_text(&mut self) -> Option<String> {
+        // (a browser gives it only with a paste)
+        if cfg!(target_family = "wasm") {
+            return None;
+        }
         use widgets::edit::Clipboard;
-        widgets::edit::SystemClipboard::default().get()
+        Box::<widgets::edit::SystemClipboard>::default().get()
     }
 
     fn clipboard_image(&mut self) -> Option<(usize, usize, Vec<u8>)> {
-        widgets::edit::SystemClipboard::default().get_image()
+        Box::<widgets::edit::SystemClipboard>::default().get_image()
     }
 
     fn show_note(&mut self, note: services::notify::Note, clicked: services::notify::Clicked) {

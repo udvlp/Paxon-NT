@@ -16,7 +16,7 @@ pub fn identity_path(settings: &Path) -> PathBuf {
 /// The core's key pair for the relay: read, or made and written (readable by the user only).
 pub fn identity(settings: &Path) -> io::Result<Identity> {
     let path = identity_path(settings);
-    match std::fs::read_to_string(&path) {
+    match portable::fs::read_to_string(&path) {
         Ok(text) => {
             let key = proto::Key::from_text(text.trim())
                 .ok_or_else(|| io::Error::other(format!("{}: not a key", path.display())))?;

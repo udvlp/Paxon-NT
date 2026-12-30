@@ -17,8 +17,8 @@ mod settings;
 pub mod store;
 mod unknown;
 
+use portable::fs;
 use std::fmt;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -232,7 +232,7 @@ impl Config {
             store::keep_copy(path)?;
             store::keep_copy(&state_path(path))?;
         }
-        if !client_path(path).exists() {
+        if !portable::fs::is_there(client_path(path)) {
             // (only where there are none: those the window writes meanwhile stay, CC-33)
             store::write_new(&client_state_path(path), &self.client_state_toml()?)?;
             store::write_new(&client_path(path), &self.client_toml()?)?;

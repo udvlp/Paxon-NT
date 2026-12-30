@@ -5,6 +5,7 @@
 //! ([`aside`], [`packages`]).
 
 pub mod access;
+#[cfg(not(target_family = "wasm"))]
 pub mod aside;
 pub mod clients;
 pub mod failed;
@@ -12,6 +13,7 @@ pub mod folder;
 pub mod link;
 pub mod lock;
 pub mod messages;
+#[cfg_attr(target_family = "wasm", path = "packages_none.rs")]
 pub mod packages;
 pub mod relay;
 pub mod transport;

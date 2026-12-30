@@ -662,7 +662,7 @@ fn save_and_load() {
     c.general.channels = 13;
     c.save(&path).unwrap();
     assert_eq!(Config::load(&path).unwrap(), c);
-    let mut names: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+    let mut names: Vec<_> = portable::fs::read_dir(path.parent().unwrap())
         .unwrap()
         .map(|e| e.unwrap().file_name())
         .collect();

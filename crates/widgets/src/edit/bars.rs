@@ -5,7 +5,7 @@
 use crate::bitmap::{Bitmap, Rect};
 use crate::scrollbar::{self, Range, Scroll, ScrollBar};
 use crate::widget::{self, ScrollBars};
-use std::time::Instant;
+use portable::time::Instant;
 
 use super::view::{Frame, frame, wrap_width};
 use super::{EditState, Editor, Layout, Measure, Options};

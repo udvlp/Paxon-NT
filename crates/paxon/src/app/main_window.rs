@@ -212,6 +212,7 @@ pub(super) fn restore_position(
 
 /// The main window where it was (its outer bounds and state), the
 /// monitor and input panels as high as they were if that fits.
+#[cfg(not(target_family = "wasm"))]
 pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fonts) {
     let Some(win) = form.window_mut() else { return };
     win.min_width = 340;
@@ -237,6 +238,12 @@ pub fn restore_placement(form: &mut Control, w: &config::MainWindow, fonts: &Fon
         // size until the window has that)
         win.placement = widget::Placement::WorkArea { num: 2, den: 3 };
     }
+    restore_panels(form, w, height, fonts);
+}
+
+/// The monitor and input panels of a main window `height` high as high as they were, if that
+/// fits.
+pub fn restore_panels(form: &mut Control, w: &config::MainWindow, height: i32, fonts: &Fonts) {
     // A panel grows upwards, and the panels above it move up with it, so
     // that the bottom-aligned panels keep their order: input, channel bar, monitor.
     let grow = |form: &mut Control, panel: &str, new: i32, above: &[&str]| {
@@ -287,6 +294,7 @@ pub fn editor_gutter(form: &mut Control, fonts: &Fonts) {
 }
 
 /// Where the main window was when it closed and the heights of the monitor and input panels.
+#[cfg(not(target_family = "wasm"))]
 pub fn store_placement(form: &Control, w: &mut config::MainWindow) {
     if let Some(win) = form.window() {
         w.state = match win.state {
@@ -305,6 +313,11 @@ pub fn store_placement(form: &Control, w: &mut config::MainWindow) {
             w.height = Some(dy);
         }
     }
+    store_panels(form, w);
+}
+
+/// The heights of the monitor and input panels.
+pub fn store_panels(form: &Control, w: &mut config::MainWindow) {
     if let Some(p) = form.find(main_win::MONITOR) {
         w.monitor_height = p.rect.h;
     }

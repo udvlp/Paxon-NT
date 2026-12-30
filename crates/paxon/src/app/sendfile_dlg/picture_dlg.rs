@@ -56,7 +56,7 @@ impl PictureDialog {
         }
         let (tx, rx) = mpsc::channel();
         let (known, path, wake) = (self.picture.clone(), PathBuf::from(&self.item), wake.clone());
-        let started = std::thread::Builder::new().name("picture".into()).spawn(move || {
+        let started = portable::work("picture", move || {
             let made = known.map_or_else(|| open(&path).map(Arc::new), Ok).and_then(|picture| {
                 let shrunk = shrink(&picture, wanted.0, wanted.1, form::PREVIEW)?;
                 Ok(Step { picture, shrunk, wanted })

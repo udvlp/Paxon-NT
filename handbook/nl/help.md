@@ -113,6 +113,10 @@ Gegevens naar internet
 Mobiele apparaten
 :   De app Paxon Remote bedient een Paxon op een andere computer.
 
+Paxon in de browser
+:   Het venster draait ook in een desktopbrowser en bedient dan een Paxon op een andere computer; zie
+    [Het venster in de browser](page:browser).
+
 ## Afkortingen {#glossary}
 
 AFSK, FSK

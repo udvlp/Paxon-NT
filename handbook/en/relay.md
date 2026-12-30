@@ -39,6 +39,8 @@ relay.
 For an access granted before the relay was switched on, **Relay** and **Relay ID** can also be added under **By hand**; see
 [Changing the access](page:manage-access#change).
 
+Without an installation on the laptop, a browser is sufficient; see [The window in the browser](page:browser).
+
 ## Privacy {#privacy}
 
 The connection is encrypted between window and core. The relay has no keys and can read neither callsigns nor texts nor files. It processes:

@@ -6,10 +6,10 @@
 //! cannot be opened shows its error at once) and then hands what the device reports to the
 //! core's `PortSink`, in the device's own thread.
 
+use portable::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use devices::tnc::TncKind;
 use devices::{
@@ -573,7 +573,7 @@ mod tests {
         use devices::axudp::{decode, encode};
         use paxcore::{Command, CoreHandle, DeviceStatus as S, Event, NoExtensions, Settings};
         let folder = std::env::temp_dir().join(format!("paxon-access-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        portable::fs::create_dir_all(&folder).unwrap();
         let settings = folder.join("test.toml");
         let sockets = [(); 2].map(|()| std::net::UdpSocket::bind("127.0.0.1:0").unwrap());
         let [local_port, _] = sockets.each_ref().map(|s| s.local_addr().unwrap().port());
@@ -642,7 +642,7 @@ mod tests {
         let frame = ax25::Frame::decode(decode(&buf[..n]).unwrap()).unwrap();
         assert_eq!((frame.src, frame.dest), (call("DB0NOD"), call("DL1ABC-7")));
         drop(core);
-        std::fs::remove_dir_all(&folder).unwrap();
+        portable::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// The failures of the FlexNet helper in the program's language (German in the tests),

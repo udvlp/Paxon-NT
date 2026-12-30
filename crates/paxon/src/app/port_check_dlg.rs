@@ -15,13 +15,13 @@ use i18n::form::port_check as t;
 use super::App;
 use super::connect_dlg::parse_call;
 use super::dialogs::Dialog;
-use super::ticker::Ticker;
 use super::ui;
 use crate::Forms;
 use crate::controls::{set_caption, set_items, text};
 use crate::forms::port_check::id as check;
 use crate::port_words;
 use crate::status_text::StatusText;
+use portable::Every as Ticker;
 
 /// How often the core is asked.
 const AGAIN: Duration = Duration::from_secs(2);
@@ -44,7 +44,7 @@ pub(super) struct PortCheckDialog {
     pings: bool,
     /// Wakes the event loop to ask again.
     _ticker: Option<Ticker>,
-    asked: std::time::Instant,
+    asked: portable::time::Instant,
 }
 
 impl Dialog for PortCheckDialog {
@@ -130,7 +130,7 @@ impl App {
             // (layer 2 is in the device there: no frames of one's own)
             pings: self.core.pings() && !self.model.ports.link.contains(&port),
             _ticker: Ticker::start("port check", AGAIN, move || wake()),
-            asked: std::time::Instant::now(),
+            asked: portable::time::Instant::now(),
         };
         d.show_ping(&mut form);
         self.dialogs.show_modal(cx, form, d);
@@ -149,7 +149,7 @@ impl App {
         if d.asked.elapsed() < AGAIN * 3 / 4 {
             return;
         }
-        d.asked = std::time::Instant::now();
+        d.asked = portable::time::Instant::now();
         let port = d.port;
         self.ask_port_check(port);
     }

@@ -3,8 +3,8 @@
 //! language, help; the progress of a transfer in the status bar; the keys of a channel (text
 //! blocks, scrolling, Ctrl+H).
 
+use portable::fs::File;
 use std::collections::BTreeSet;
-use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -94,6 +94,7 @@ pub(super) struct Ui {
     /// The notifications of the system.
     pub(super) notes: super::notes::Notes,
     /// The program starts again after its end: a backup is put back (backup_dlg.rs).
+    #[cfg(not(target_family = "wasm"))]
     pub(super) start_again: bool,
     /// The files or the text of a send wizard being signed with PGP.
     pub(super) signing: Option<super::sendfile_dlg::Signing>,
@@ -121,7 +122,7 @@ pub(super) struct Ui {
     /// Asks how the soundmodems receive while a window shows it.
     pub(super) signal: super::signal::Asking,
     /// Wakes the event loop while a TNC calibrates.
-    pub(super) calibration: Option<super::ticker::Ticker>,
+    pub(super) calibration: Option<portable::Every>,
     /// Asks for the serial ports while a dialog lists them.
     pub(super) serial_ports: super::serial_ports::Asking,
     /// The ports another Paxon lends are asked for, for the dialog of such a port.
@@ -205,6 +206,7 @@ impl Ui {
         Ui {
             host: Box::<ui::System>::default(),
             notes: Default::default(),
+            #[cfg(not(target_family = "wasm"))]
             start_again: false,
             signing: None,
             ask_gpg: || super::sendfile_dlg::PgpKeys { info: None, keys: None },
@@ -520,7 +522,11 @@ impl App {
                 }
             }
             A::RecordMonitor => self.toggle_recording(cx),
+            #[cfg(not(target_family = "wasm"))]
             A::Backup => self.open_backup(forms, cx),
+            // (not in the menu of a page)
+            #[cfg(target_family = "wasm")]
+            A::Backup => {}
             A::CoreConnection => self.open_core_connection(forms, cx),
             A::RemoteAccess => self.open_remote_access(forms, cx),
             A::CoreFavorites => self.open_core_favorites(forms, cx),

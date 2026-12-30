@@ -77,7 +77,7 @@ impl Options {
             auto_select: true,
             numbers_only: false,
             undo: true,
-            mac_keys: cfg!(target_os = "macos"),
+            mac_keys: crate::input::on_mac(),
         }
     }
 
@@ -99,7 +99,7 @@ impl Options {
             auto_select: e.auto_select,
             numbers_only: e.numbers_only,
             undo: true,
-            mac_keys: cfg!(target_os = "macos"),
+            mac_keys: crate::input::on_mac(),
         }
     }
 

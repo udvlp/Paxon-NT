@@ -1,14 +1,14 @@
 //! The serial ports in the open dialog of a device: USB adapters come and go, so the core is
 //! asked for them again and again while a dialog lists them.
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use paxcore::Command;
 use widgets::window::Context;
 
 use super::App;
 use super::settings_dlg::SettingsWindow;
-use super::ticker::Ticker;
+use portable::Every as Ticker;
 
 /// How often the core is asked.
 const INTERVAL: Duration = Duration::from_secs(1);

@@ -63,7 +63,7 @@ pub fn write(settings: &Path, failure: &StartFailure) {
     let p = path(settings);
     let written = toml::to_string(failure)
         .map_err(|e| e.to_string())
-        .and_then(|t| std::fs::write(&p, t).map_err(|e| e.to_string()));
+        .and_then(|t| portable::fs::write(&p, t).map_err(|e| e.to_string()));
     if let Err(e) = written {
         paxon_base::log::error(format_args!("{}: {e}", p.display()));
     }
@@ -72,14 +72,14 @@ pub fn write(settings: &Path, failure: &StartFailure) {
 /// Why the core of `settings` did not start, if it wrote it; the file is removed.
 pub fn take(settings: &Path) -> Option<StartFailure> {
     let p = path(settings);
-    let text = std::fs::read_to_string(&p).ok()?;
-    let _ = std::fs::remove_file(&p);
+    let text = portable::fs::read_to_string(&p).ok()?;
+    let _ = portable::fs::remove_file(&p);
     toml::from_str(&text).ok()
 }
 
 /// Removes what an earlier start left.
 pub fn clear(settings: &Path) {
-    let _ = std::fs::remove_file(path(settings));
+    let _ = portable::fs::remove_file(path(settings));
 }
 
 #[cfg(test)]

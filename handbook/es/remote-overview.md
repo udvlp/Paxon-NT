@@ -31,6 +31,7 @@ salvo la apariencia, los sonidos y las notificaciones.
 |---|---|
 | Ambos ordenadores en la misma red o accesibles directamente por VPN o HAMNET | [En la red local](page:lan) |
 | Ordenador de radio detrás de NAT, sin redirección de puertos | [A través del relé](page:relay) |
+| Ordenador sin Paxon instalado, solo con un navegador | [La ventana en el navegador](page:browser) |
 | Ordenador de radio sin entorno gráfico | [Servidor y Raspberry Pi](page:server) |
 | Relé administrado por ti | [Relé propio](page:own-relay) |
 

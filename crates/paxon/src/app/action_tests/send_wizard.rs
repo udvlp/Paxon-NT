@@ -18,7 +18,7 @@ fn send_wizard_queues_files() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("send");
     let a = dir.join("a.bin");
-    std::fs::write(&a, vec![7u8; 40 * 1024]).unwrap();
+    portable::fs::write(&a, vec![7u8; 40 * 1024]).unwrap();
     r.calls.borrow_mut().files = vec![a.clone()];
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
@@ -92,7 +92,7 @@ fn send_wizard_queues_files() {
         },
     });
     assert!(r.app.queue_names(1).is_empty());
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// Signing runs on another thread: meanwhile the windows take no input and the wizard cannot
@@ -131,8 +131,8 @@ fn send_wizard_waits_for_signing() {
         r.event(main, AppEvent::Wake);
         assert!(r.app.ui.signing.is_some());
         go.send(()).unwrap();
-        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while r.app.ui.signing.is_some() && std::time::Instant::now() < end {
+        let end = portable::time::Instant::now() + std::time::Duration::from_secs(10);
+        while r.app.ui.signing.is_some() && portable::time::Instant::now() < end {
             std::thread::sleep(std::time::Duration::from_millis(5));
             r.event(main, AppEvent::Wake);
         }
@@ -188,8 +188,8 @@ fn send_wizard_opens_before_gpg_has_answered() {
     assert!(ui::list_items(r.root(w), send::PGP_KEY).is_empty());
     *GATE.lock().unwrap() = true;
     OPENED.notify_all();
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while !ui::enabled(r.root(w), send::PGP_SIGN) && std::time::Instant::now() < end {
+    let end = portable::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !ui::enabled(r.root(w), send::PGP_SIGN) && portable::time::Instant::now() < end {
         std::thread::sleep(std::time::Duration::from_millis(5));
         r.event(main, AppEvent::Wake);
     }
@@ -230,8 +230,8 @@ fn send_wizard_stays_open_when_the_connection_has_gone() {
         },
     });
     go.send(()).unwrap();
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while r.app.ui.signing.is_some() && std::time::Instant::now() < end {
+    let end = portable::time::Instant::now() + std::time::Duration::from_secs(10);
+    while r.app.ui.signing.is_some() && portable::time::Instant::now() < end {
         std::thread::sleep(std::time::Duration::from_millis(5));
         r.event(main, AppEvent::Wake);
     }
@@ -253,8 +253,8 @@ fn send_wizard_keeps_the_files_when_the_connection_has_gone() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("send-gone");
     let (a, b) = (dir.join("eins.bin"), dir.join("zwei.bin"));
-    std::fs::write(&a, b"1").unwrap();
-    std::fs::write(&b, b"2").unwrap();
+    portable::fs::write(&a, b"1").unwrap();
+    portable::fs::write(&b, b"2").unwrap();
     r.calls.borrow_mut().files = vec![a.clone(), b.clone()];
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
@@ -274,7 +274,7 @@ fn send_wizard_keeps_the_files_when_the_connection_has_gone() {
     assert!(r.h.find(msg_box::FORM).is_none(), "one message, not one per file");
     assert!(r.h.find(send::FORM).is_some());
     assert_eq!(ui::list_items(r.root(w), send::FILES), listed);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// Files whose names differ only in case are two files where the system tells them apart,
@@ -285,8 +285,8 @@ fn send_wizard_tells_files_apart_as_the_system_does() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("send-case");
     let (upper, lower) = (dir.join("A.txt"), dir.join("a.txt"));
-    std::fs::write(&upper, b"1").unwrap();
-    std::fs::write(&lower, b"22").unwrap();
+    portable::fs::write(&upper, b"1").unwrap();
+    portable::fs::write(&lower, b"22").unwrap();
     r.calls.borrow_mut().files = vec![upper.clone(), lower.clone()];
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
@@ -311,7 +311,7 @@ fn send_wizard_tells_files_apart_as_the_system_does() {
         assert!(files.contains(&upper) && files.contains(&lower), "{files:?}");
     }
     assert_eq!(ui::list_items(r.root(w), send::FILES).len(), files.len());
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// A file that cannot be opened is asked about, one message per file: "Ja" tries it again,
@@ -322,16 +322,16 @@ fn send_wizard_asks_again_for_a_file_that_cannot_be_opened() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("send-errors");
     let (a, b) = (dir.join("eins.bin"), dir.join("zwei.bin"));
-    std::fs::write(&a, b"1").unwrap();
-    std::fs::write(&b, b"2").unwrap();
+    portable::fs::write(&a, b"1").unwrap();
+    portable::fs::write(&b, b"2").unwrap();
     r.calls.borrow_mut().files = vec![a.clone(), b.clone()];
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
     r.click(w, send::NEXT);
     r.click(w, send::ADD_FILE);
     r.click(w, send::NEXT);
-    std::fs::remove_file(&a).unwrap();
-    std::fs::remove_file(&b).unwrap();
+    portable::fs::remove_file(&a).unwrap();
+    portable::fs::remove_file(&b).unwrap();
     r.connect(1, "DB0XYZ");
     r.click(w, send::DONE);
     let question = |r: &mut Rig| {
@@ -346,14 +346,14 @@ fn send_wizard_asks_again_for_a_file_that_cannot_be_opened() {
     r.close(msg, DialogResult::Yes);
     let msg = question(&mut r);
     // there now: queued, the next file is asked about
-    std::fs::write(&a, b"1").unwrap();
+    portable::fs::write(&a, b"1").unwrap();
     r.close(msg, DialogResult::Yes);
     let msg = question(&mut r);
     assert!(r.h.find(send::FORM).is_some());
     r.close(msg, DialogResult::No);
     assert!(r.h.find(msg_box::FORM).is_none());
     assert!(r.h.find(send::FORM).is_none());
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// The core has written a correction file: it goes out only after Yes, which is not the default
@@ -591,7 +591,7 @@ fn files_dropped_on_the_send_wizard() {
     let dir = temp_dir("drop-wizard");
     let (a, b) = (dir.join("a.txt"), dir.join("b.txt"));
     for f in [&a, &b] {
-        std::fs::write(f, "x").unwrap();
+        portable::fs::write(f, "x").unwrap();
     }
     r.connect(2, "DB0XYZ");
     r.app.model.active = 2;
@@ -615,7 +615,7 @@ fn files_dropped_on_the_send_wizard() {
     r.event(w, AppEvent::DroppedText { text: "Hallo".into(), target: None });
     assert_eq!(ui::text(r.root(w), send::TEXT), "Hallo");
     assert_eq!(page(&mut r), send::TEXT_PAGE);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -624,11 +624,11 @@ fn dropped_files_open_the_send_wizard() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("drop");
     let a = dir.join("a.txt");
-    std::fs::write(&a, "a").unwrap();
+    portable::fs::write(&a, "a").unwrap();
     let sub = dir.join("sub");
-    std::fs::create_dir_all(sub.join(".git")).unwrap();
-    std::fs::write(sub.join("b.txt"), "b").unwrap();
-    std::fs::write(sub.join(".git").join("c.txt"), "c").unwrap();
+    portable::fs::create_dir_all(sub.join(".git")).unwrap();
+    portable::fs::write(sub.join("b.txt"), "b").unwrap();
+    portable::fs::write(sub.join(".git").join("c.txt"), "c").unwrap();
     let main = r.main;
     let drop = |r: &mut Rig, files: Vec<PathBuf>, target: &str| {
         r.event(main, AppEvent::DroppedFiles { files, target: Some(target.into()) });
@@ -655,7 +655,7 @@ fn dropped_files_open_the_send_wizard() {
     // elsewhere: not taken
     drop(&mut r, vec![dir.join("x")], main_win::STATUS_BAR);
     assert_eq!(ui::list_items(r.root(w), send::FILES).len(), 3);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// Weiter and Zurück focus the first control of the page; the mailbox text boxes focus their
@@ -668,7 +668,7 @@ fn send_wizard_focus_colours_and_f11() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("send-focus");
     let a = dir.join("a.bin");
-    std::fs::write(&a, b"1").unwrap();
+    portable::fs::write(&a, b"1").unwrap();
     r.calls.borrow_mut().files = vec![a.clone()];
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
@@ -697,7 +697,7 @@ fn send_wizard_focus_colours_and_f11() {
     let console = console_name(r.app.model.active);
     assert!(r.root(main).find(&console).unwrap().ui.focused);
     assert!(r.h.take_fronted().contains(&main));
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// Entfernen in the templates dialog leaves the focus on the list.
@@ -718,9 +718,13 @@ fn templates_remove_focuses_the_list() {
 #[track_caller]
 fn wait(r: &mut Rig, done: impl Fn(&mut Rig) -> bool) {
     let main = r.main;
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let end = portable::time::Instant::now() + std::time::Duration::from_secs(20);
     while !done(r) {
-        assert!(std::time::Instant::now() < end, "too long: {}", std::panic::Location::caller());
+        assert!(
+            portable::time::Instant::now() < end,
+            "too long: {}",
+            std::panic::Location::caller()
+        );
         std::thread::sleep(std::time::Duration::from_millis(5));
         r.event(main, AppEvent::Wake);
     }
@@ -755,9 +759,9 @@ fn a_picture_is_sent_smaller() {
         image::Rgb([(x / 5) as u8, (y / 4) as u8, ((x ^ y) % 256) as u8])
     });
     pixels.save(&photo).unwrap();
-    let original = std::fs::read(&photo).unwrap();
+    let original = portable::fs::read(&photo).unwrap();
     let text = dir.join("a.txt");
-    std::fs::write(&text, "x").unwrap();
+    portable::fs::write(&text, "x").unwrap();
     r.calls.borrow_mut().files = vec![photo.clone(), text.clone()];
     r.connect(1, "DB0XYZ");
     r.menu(main_win::SEND_ITEM);
@@ -816,8 +820,8 @@ fn a_picture_is_sent_smaller() {
     r.core.take_sent();
     r.click(w, send::DONE);
     let mut files = Vec::new();
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
-    while r.h.find(send::FORM).is_some() && std::time::Instant::now() < end {
+    let end = portable::time::Instant::now() + std::time::Duration::from_secs(20);
+    while r.h.find(send::FORM).is_some() && portable::time::Instant::now() < end {
         std::thread::sleep(std::time::Duration::from_millis(5));
         let main = r.main;
         r.event(main, AppEvent::Wake);
@@ -841,8 +845,8 @@ fn a_picture_is_sent_smaller() {
             if path.starts_with("/uploads"))
     });
     assert_eq!(queued.count(), 2);
-    assert!(std::fs::read(&photo).unwrap() == original, "the file stays as it is");
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(portable::fs::read(&photo).unwrap() == original, "the file stays as it is");
+    portable::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Files go as ZIP where that makes them smaller, with a protocol for any file.
@@ -852,8 +856,8 @@ fn files_are_packed_if_they_get_smaller() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("zip");
     let (big, small) = (dir.join("Liste.txt"), dir.join("b.bin"));
-    std::fs::write(&big, "DB0XYZ Paxon\r\n".repeat(1000)).unwrap();
-    std::fs::write(&small, [1, 2, 3]).unwrap();
+    portable::fs::write(&big, "DB0XYZ Paxon\r\n".repeat(1000)).unwrap();
+    portable::fs::write(&small, [1, 2, 3]).unwrap();
     r.calls.borrow_mut().files = vec![big, small.clone()];
     r.connect(1, "DB0XYZ");
     r.menu(main_win::SEND_ITEM);
@@ -884,7 +888,7 @@ fn files_are_packed_if_they_get_smaller() {
     let files = uploaded(&mut r);
     assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["Liste.zip"]);
     assert_eq!(&files[0].1[..4], b"PK\x03\x04");
-    std::fs::remove_dir_all(&dir).unwrap();
+    portable::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// How long the files take: from the last transfer of the connection, else from the radio
@@ -895,7 +899,7 @@ fn the_send_wizard_tells_how_long_it_takes() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("time");
     let a = dir.join("a.bin");
-    std::fs::write(&a, vec![7u8; 45_000]).unwrap();
+    portable::fs::write(&a, vec![7u8; 45_000]).unwrap();
     r.calls.borrow_mut().files = vec![a];
     r.menu(main_win::SEND_ITEM);
     let w = r.form(send::FORM);
@@ -926,7 +930,7 @@ fn the_send_wizard_tells_how_long_it_takes() {
     if let Some(dir) = std::env::var_os("PAXON_TEST_PNG") {
         r.root(w).render(&fonts).save_png(Path::new(&dir).join("send.png")).unwrap();
     }
-    std::fs::remove_dir_all(&dir).unwrap();
+    portable::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// YAPP is offered only for a core that sends with it; a file goes as it is, not split.
@@ -942,7 +946,7 @@ fn send_wizard_offers_yapp_for_a_core_that_knows_it() {
     let mut r = Rig::new(&fonts);
     let dir = temp_dir("yapp");
     let a = dir.join("a.bin");
-    std::fs::write(&a, b"hello").unwrap();
+    portable::fs::write(&a, b"hello").unwrap();
     r.calls.borrow_mut().files = vec![a.clone()];
     r.connect(1, "DB0XYZ");
     r.menu(main_win::SEND_ITEM);

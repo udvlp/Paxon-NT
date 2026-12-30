@@ -298,9 +298,9 @@ fn the_monitor_is_recorded() {
     r.core(CoreEvent::Frames { request: next[0].0, last: 10, frames });
     r.menu(main_win::RECORD_MONITOR_ITEM);
     assert_eq!(r.action(main_win::RECORD_MONITOR, "Checked"), Some(false));
-    let file = std::fs::read(dir.join("a.pcapng")).unwrap();
+    let file = portable::fs::read(dir.join("a.pcapng")).unwrap();
     if let Some(out) = std::env::var_os("PAXON_TEST_PNG") {
-        std::fs::write(Path::new(&out).join("monitor.pcapng"), &file).unwrap();
+        portable::fs::write(Path::new(&out).join("monitor.pcapng"), &file).unwrap();
     }
     let blocks = crate::pcapng::blocks(&file).unwrap();
     let kinds: Vec<u32> = blocks.iter().map(|b| b.0).collect();
@@ -319,7 +319,7 @@ fn the_monitor_is_recorded() {
     assert_eq!(r.calls.borrow().save_names.len(), boxes);
     r.event(main, AppEvent::Wake);
     assert_eq!(asked(&r), vec![]);
-    let _ = std::fs::remove_dir_all(dir);
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 /// View › Follow connection: the connection heard last as text, from the frames the core has;
@@ -481,7 +481,7 @@ fn save_logs_the_channel() {
     });
     r.menu(main_win::SAVE_ITEM);
     assert_eq!(r.action(main_win::SAVE, "Checked"), Some(false));
-    assert_eq!(std::fs::read(&file).unwrap(), b"Gr\xfc\xdfe\r\n");
+    assert_eq!(portable::fs::read(&file).unwrap(), b"Gr\xfc\xdfe\r\n");
 
     // the file exists: overwrite or append
     r.menu(main_win::SAVE_ITEM);
@@ -494,13 +494,13 @@ fn save_logs_the_channel() {
         text: "mehr\n".into(),
     });
     r.menu(main_win::SAVE_ITEM);
-    assert_eq!(std::fs::read(&file).unwrap(), b"Gr\xfc\xdfe\r\nmehr\r\n");
+    assert_eq!(portable::fs::read(&file).unwrap(), b"Gr\xfc\xdfe\r\nmehr\r\n");
     r.menu(main_win::SAVE_ITEM);
     let ask = r.form(overwrite::FORM);
     r.close(ask, DialogResult::Yes);
     r.menu(main_win::SAVE_ITEM);
-    assert_eq!(std::fs::read(&file).unwrap(), b"");
-    let _ = std::fs::remove_dir_all(dir);
+    assert_eq!(portable::fs::read(&file).unwrap(), b"");
+    let _ = portable::fs::remove_dir_all(dir);
 }
 
 #[test]
@@ -873,7 +873,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
     r.press(s, settings::OK);
     save(&mut r);
     assert!(!input_file(1).exists(), "sent text is no text written ahead");
-    let kept = std::fs::read_to_string(input_file(2)).unwrap();
+    let kept = portable::fs::read_to_string(input_file(2)).unwrap();
     assert!(kept.ends_with("\nvorgeschrieben"), "{kept:?}");
     let form = r.root(main).clone();
     r.app.save_input_lines_of(&form);
@@ -881,7 +881,7 @@ fn console_text_comes_from_the_core_and_input_text_is_kept_across_restarts() {
 
     // the next start: the text written ahead is back; the files of a channel no longer
     // there go
-    std::fs::write(input_file(9), b"alt").unwrap();
+    portable::fs::write(input_file(9), b"alt").unwrap();
     let forms = Forms::default();
     let mut config = config::Config::default();
     config.general.channels = 4;

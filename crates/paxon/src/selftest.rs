@@ -3,10 +3,10 @@
 //! with AutoBin (as the send wizard queues them) and disconnects; proves the device adapter
 //! (`ports`) together with the core and the program's transfer hooks.
 
+use portable::time::{Duration, Instant};
 use std::net::UdpSocket;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use paxcore::PortId;
 use paxcore::testing::{CH1, CON1};
@@ -188,7 +188,7 @@ impl TempDir {
         let base = std::env::temp_dir();
         for i in 0..1000u32 {
             let p = base.join(format!("paxon-selftest-{}-{i}", std::process::id()));
-            if std::fs::create_dir(&p).is_ok() {
+            if portable::fs::create_dir(&p).is_ok() {
                 return Ok(TempDir(p));
             }
         }
@@ -198,7 +198,7 @@ impl TempDir {
 
 impl Drop for TempDir {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        let _ = portable::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -218,7 +218,7 @@ fn send_file(
     let count_a = a.log.len();
     let count_b = b.log.len();
     a.core.send(Command::SendFile { channel: CH1, file: to_send });
-    let want = std::fs::read(file).map_err(|e| e.to_string())?;
+    let want = portable::fs::read(file).map_err(|e| e.to_string())?;
     let target = b.shared.settings().folders.reception.join(file.file_name().unwrap());
     let end = Instant::now() + TRANSFER_TIMEOUT;
     loop {
@@ -226,7 +226,7 @@ fn send_file(
         b.pump(Duration::from_millis(20));
         let a_done = a.log.len() > count_a && a.transfer_ended(1);
         let b_done = b.log.len() > count_b && b.transfer_ended(1);
-        if a_done && b_done && std::fs::read(&target).is_ok_and(|got| got == want) {
+        if a_done && b_done && portable::fs::read(&target).is_ok_and(|got| got == want) {
             break;
         }
         if Instant::now() > end {
@@ -261,7 +261,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
     let tmp = TempDir::new()?;
     let (dir_a, dir_b) = (tmp.0.join("A"), tmp.0.join("B"));
     for d in [&dir_a, &dir_b] {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        portable::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let (pa, pb) = (free_port()?, free_port()?);
     say(&format!("AXUDP 127.0.0.1: A on {pa}, B on {pb}"));
@@ -310,7 +310,7 @@ pub fn axudp(mut say: impl FnMut(&str)) -> Result<(), String> {
         ("yapp.bin", SendProtocol::Yapp, 5000, 3),
     ] {
         let file = dir_a.join(name);
-        std::fs::write(&file, test_data(len, seed)).map_err(|e| e.to_string())?;
+        portable::fs::write(&file, test_data(len, seed)).map_err(|e| e.to_string())?;
         send_file(&mut a, &mut b, &file, protocol, &mut say)?;
     }
 

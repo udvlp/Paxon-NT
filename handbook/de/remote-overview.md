@@ -31,6 +31,7 @@ ausgenommen Aussehen, Klänge und Benachrichtigungen.
 |---|---|
 | Beide Rechner im selben Netz oder über VPN oder HAMNET direkt erreichbar | [Im lokalen Netz](page:lan) |
 | Funkrechner hinter NAT, keine Portfreigabe | [Über das Relay](page:relay) |
+| Rechner ohne installiertes Paxon, nur mit einem Browser | [Das Fenster im Browser](page:browser) |
 | Funkrechner ohne grafische Oberfläche | [Server und Raspberry Pi](page:server) |
 | Relay in eigener Verwaltung | [Eigenes Relay](page:own-relay) |
 

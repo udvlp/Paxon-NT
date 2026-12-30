@@ -1,8 +1,8 @@
 //! View › PaxNet Status: a window beside the main window with what the node knows and who uses it.
 //! The core is asked while it is open, the less often the more the node knows.
 
+use portable::time::{Duration, Instant};
 use std::cmp::Reverse;
-use std::time::{Duration, Instant};
 
 use jiff::civil::DateTime;
 use paxcore::{
@@ -18,12 +18,12 @@ use i18n::form::node_view as t;
 
 use super::dialogs::Dialog;
 use super::heard::{channel_of, time_text};
-use super::ticker::Ticker;
 use super::{App, main_window, ui};
 use crate::Forms;
 use crate::controls::{set_caption, set_enabled, text};
 use crate::forms::main::id as main_win;
 use crate::forms::node_view::id as node;
+use portable::Every as Ticker;
 
 /// How often the event loop looks whether to ask.
 const TICK: Duration = Duration::from_secs(1);

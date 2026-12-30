@@ -103,7 +103,7 @@ pub const RECEIVED: &str = "received";
 /// holds them as they are (one waiting to be put back, one of what was there before): never given
 /// to a client (CC-9).
 pub fn secret(path: &Path) -> bool {
-    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let real = portable::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let name = real.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     let files =
         ["core.lock", "clients.toml", "relay.key", "cores.toml", "remote.toml", "-push.toml"];

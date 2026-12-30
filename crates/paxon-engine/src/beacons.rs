@@ -4,7 +4,7 @@
 //! another program writes there, the weather perhaps. Only this folder: the sysop of PaxNet can
 //! change beacons over the air, and what they quote everybody reads.
 
-use std::fs::File;
+use portable::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -24,7 +24,7 @@ pub fn path(data: &Path, name: &str) -> PathBuf {
 /// cannot be read, or its first line is empty.
 pub fn first_line(file: &Path) -> io::Result<String> {
     // (a pipe nobody writes to would hold up the core)
-    if !std::fs::metadata(file)?.is_file() {
+    if !portable::fs::metadata(file)?.is_file() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "no file"));
     }
     let mut bytes = Vec::new();
@@ -79,18 +79,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = path(dir.path(), "wx.txt");
         assert!(first_line(&file).is_err());
-        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        portable::fs::create_dir(file.parent().unwrap()).unwrap();
         for (bytes, line) in [
             (&b"12 \xB0C, Wind NW\r\nsecond"[..], Some("12 \u{b0}C, Wind NW")),
             ("\u{feff} 7 °C ".as_bytes(), Some("7 °C")),
             (b"", None),
             (b"\nsecond", None),
         ] {
-            std::fs::write(&file, bytes).unwrap();
+            portable::fs::write(&file, bytes).unwrap();
             assert_eq!(first_line(&file).ok().as_deref(), line);
         }
         // a line that never ends
-        std::fs::write(&file, vec![b'x'; 100_000]).unwrap();
+        portable::fs::write(&file, vec![b'x'; 100_000]).unwrap();
         assert_eq!(first_line(&file).unwrap().len(), MOST as usize);
         assert!(first_line(file.parent().unwrap()).is_err(), "a folder");
     }

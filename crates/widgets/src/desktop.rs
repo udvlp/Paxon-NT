@@ -419,7 +419,7 @@ fn gnome_scheme(value: &str) -> Option<bool> {
 #[cfg(all(unix, not(target_os = "macos")))]
 pub use x11::transient_for as set_owner;
 
-#[cfg(not(all(unix, not(target_os = "macos"))))]
+#[cfg(not(any(all(unix, not(target_os = "macos")), target_family = "wasm")))]
 pub fn set_owner(_w: &dyn winit::window::Window, _owner: &dyn winit::window::Window) {}
 
 // The mouse position relative to the client area of a window (physical pixels), also while

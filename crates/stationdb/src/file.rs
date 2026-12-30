@@ -1,7 +1,7 @@
 //! Files of the station database: they hold passwords in plain text, so on Unix only the owner
 //! may read them, and they are replaced atomically.
 
-use std::fs::{self, File};
+use portable::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 

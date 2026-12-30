@@ -3,7 +3,7 @@
 //! Paxon checks this only when the remote station is unknown, a digipeater, a box or a terminal
 //! (not in Convers); that is up to the caller.
 
-use std::time::Instant;
+use portable::time::Instant;
 
 use crate::common::{Context, Limits, Output, Transfer};
 use crate::storage::{DiskStorage, Storage};

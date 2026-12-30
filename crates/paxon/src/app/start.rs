@@ -9,14 +9,15 @@ use crate::setup;
 use crate::specs;
 use crate::state;
 use config::Config;
-use paxcore::{Command, CoreLink, Event as CoreEvent};
+use paxcore::{Command, CoreLink};
 use services::sounds::{SoundEvent, Sounds};
-use widgets::Control;
 use widgets::window::Context;
 
 use crate::forms::main::id as main_win;
 
-use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows, store_placement};
+#[cfg(not(target_family = "wasm"))]
+use super::main_window::store_placement;
+use super::main_window::{apply_colors, fit_channel_controls, fit_console_rows};
 use super::{App, Splash, actions, channel, images, model, ports, splash, stations, textbuffers};
 
 /// What the program runs on besides its settings: the core and the sound output, whether the
@@ -30,10 +31,21 @@ pub struct Deps {
     pub outside: bool,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Deps {
     /// `core` (`paxon-core`, connected through [`crate::link`]), the system's sound output.
     pub fn system(core: Box<dyn CoreLink>) -> Deps {
         Deps { core, sounds: Sounds::new(), questions: true, outside: true }
+    }
+}
+
+#[cfg(target_family = "wasm")]
+impl Deps {
+    /// A page: no core yet, the browser's sound, and no questions (it takes the browser's
+    /// language and is always the newest version).
+    pub fn page() -> Deps {
+        let core = Box::new(super::page::NoCore);
+        Deps { core, sounds: Sounds::new(), questions: false, outside: false }
     }
 }
 
@@ -214,14 +226,16 @@ impl App {
 
     /// Leaves the core (it keeps the links in information transfer itself, and ends if no other
     /// window is on it and its settings do not keep it running), saves the window's settings
-    /// with the place of the main window (`main`: its form after it has closed).
-    pub fn finish(mut self, main: Option<&Control>) {
+    /// with the place of the main window (`main`: its form after it has closed). A page does not
+    /// end in an orderly way: what it keeps it writes as it changes.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn finish(mut self, main: Option<&widgets::Control>) {
         if let Some(m) = main {
             store_placement(m, &mut self.config.run.windows.main);
             self.save_input_lines_of(m);
         }
         self.config.run.windows.main.channel = Some(self.model.active as u32);
-        let begun = std::time::Instant::now();
+        let begun = portable::time::Instant::now();
         devices::trace::step("Ende: Kern wird beendet");
         let events = self.core.shutdown(true);
         let ms = begun.elapsed().as_millis();
@@ -244,7 +258,7 @@ impl App {
         }
         for e in events {
             // the core has written the station database at its end
-            if let CoreEvent::StationsNotSaved { error: e } = e {
+            if let paxcore::Event::StationsNotSaved { error: e } = e {
                 crate::log::error(format_args!("{e}"));
             }
         }
@@ -264,7 +278,7 @@ impl App {
             crate::log::error(format_args!("{}: {e}", p.display()));
         }
         // the sounds still queued, the program-end sound last, for at most a few seconds
-        let begun = std::time::Instant::now();
+        let begun = portable::time::Instant::now();
         self.sounds.shutdown(services::sounds::SHUTDOWN_WAIT);
         let ms = begun.elapsed().as_millis();
         devices::trace::step(&format!("Ende: Klänge beendet nach {ms} ms"));

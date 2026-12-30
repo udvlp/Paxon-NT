@@ -4,7 +4,7 @@
 //! console's text out (Windows).
 
 #[cfg(not(windows))]
-use std::time::Instant;
+use portable::time::Instant;
 use winit::dpi::PhysicalPosition;
 use winit::event_loop::ActiveEventLoop;
 

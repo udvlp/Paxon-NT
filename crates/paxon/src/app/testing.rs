@@ -129,9 +129,11 @@ impl Host for Fake {
         _wake: paxcore::Waker,
     ) -> super::core_switch::Connector {
         let next = self.0.borrow().next_core.clone();
-        Box::new(move || match next {
-            Some(core) => Ok(Box::new(core) as Box<dyn paxcore::CoreLink + Send>),
-            None => Err("pi:7040: refused".into()),
+        Box::new(move |done| {
+            done(match next {
+                Some(core) => Ok(Box::new(core) as Box<dyn paxcore::CoreLink + Send>),
+                None => Err("pi:7040: refused".to_string().into()),
+            })
         })
     }
 
@@ -145,7 +147,7 @@ impl Host for Fake {
                 program: "4.0.4040".into(),
             }),
         };
-        Box::new(move || tried)
+        Box::new(move |done| done(tried))
     }
 
     fn clipboard_text(&mut self) -> Option<String> {
@@ -303,8 +305,8 @@ impl<'f> Rig<'f> {
 
 pub(super) fn temp_dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("paxon-actions-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
+    let _ = portable::fs::remove_dir_all(&d);
+    portable::fs::create_dir_all(&d).unwrap();
     d
 }
 

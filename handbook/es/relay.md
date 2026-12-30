@@ -39,6 +39,8 @@ el relé.
 En un acceso anterior a la activación, **Relé** e **ID de relé** también se pueden completar en **A mano**; véase
 [Cambiar un acceso](page:manage-access#change).
 
+Sin instalar nada en el portátil basta un navegador; véase [La ventana en el navegador](page:browser).
+
 ## Privacidad {#privacy}
 
 La conexión está cifrada entre la ventana y el core. El relé no conoce ninguna clave y no puede leer ni indicativos ni textos ni archivos.

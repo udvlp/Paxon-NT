@@ -1,0 +1,22 @@
+/* What the page shows before the program runs and once it has ended; the frames of the
+   windows have their own (crates/widgets/src/window/web.css). */
+:root { color-scheme: light dark; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #f0f0f0; color: #1a1a1a; }
+body { font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+#note, noscript {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-content: center;
+  justify-items: center; gap: 12px; padding: 16px; text-align: center; background: inherit;
+}
+#note { background: #f0f0f0; }
+#note[hidden] { display: none; }
+#note p { margin: 0; max-width: 34em; }
+#buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+#buttons:empty { display: none; }
+#buttons > * {
+  font: inherit; padding: 6px 18px; border-radius: 6px; border: 1px solid #8a8a8a;
+  background: #fff; color: #1a1a1a; text-decoration: none; cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  html, body, #note { background: #202020; color: #f0f0f0; }
+  #buttons > * { background: #333; color: #f0f0f0; border-color: #777; }
+}

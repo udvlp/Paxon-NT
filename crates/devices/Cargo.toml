@@ -31,17 +31,19 @@ soundmodem.workspace = true
 soundcard.workspace = true
 # what goes over the pipes of an extension
 paxon-addon.workspace = true
-# The AATiS modems (USB HID): pure Rust on Windows and Linux (hidraw, without libudev), the
-# C library with IOKit on macOS
-hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev", "macos-shared-device"] }
 # the values of the commands and events of the core (paxcore), which go between processes
 serde = { workspace = true, features = ["derive"] }
-# keepalive of the TCP connections to TNC programs, the raw socket of AXIP
-socket2 = { version = "0.6", features = ["all"] }
 # AGWPE: user, password and the names of the radio ports, texts of a Windows program
 cp1252.workspace = true
 # the lines for the command mode of a KISS TNC, with control characters
 pxtext.workspace = true
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# The AATiS modems (USB HID): pure Rust on Windows and Linux (hidraw, without libudev), the
+# C library with IOKit on macOS
+hidapi = { version = "2.6", default-features = false, features = ["windows-native", "linux-native-basic-udev", "macos-shared-device"] }
+# keepalive of the TCP connections to TNC programs, the raw socket of AXIP
+socket2 = { version = "0.6", features = ["all"] }
 
 [target.'cfg(windows)'.dependencies]
 # the serial port list (HARDWARE\DEVICEMAP\SERIALCOMM, read only)

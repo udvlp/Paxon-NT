@@ -1,17 +1,17 @@
 //! The stations heard: a list below the channel bar while the monitor is the active channel
 //! (its console is above then). The core keeps it and is asked for it only meanwhile.
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use jiff::civil::DateTime;
 use paxcore::{Command, HeardStation, PortId, RadioId};
 use widgets::lists::{self, Row};
 use widgets::window::Context;
 
-use super::ticker::Ticker;
 use super::{App, RadioChannel};
 use crate::Forms;
 use crate::forms::main::id as main_win;
+use portable::Every as Ticker;
 
 /// How often the core is asked.
 const INTERVAL: Duration = Duration::from_secs(1);

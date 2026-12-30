@@ -3,6 +3,7 @@
 
 [graph]
 # The release targets (.github/workflows/release.yml); i686-pc-windows-msvc for the FlexNet helper.
+# wasm32-unknown-unknown is the window in the browser (.github/workflows/web.yml, crates/paxon-web).
 targets = [
     "x86_64-pc-windows-msvc",
     "i686-pc-windows-msvc",
@@ -12,6 +13,7 @@ targets = [
     "armv7-unknown-linux-gnueabihf",
     "aarch64-apple-darwin",
     "x86_64-apple-darwin",
+    "wasm32-unknown-unknown",
 ]
 # The Linux packages build with sound (services/audio), see packaging/linux/build.sh.
 features = ["services/audio"]
@@ -34,6 +36,9 @@ allow = [
     "Zlib",
 ]
 confidence-threshold = 0.9
+# The root certificates (data) that ureq brings for wasm32: only by way of the relay's server,
+# which is not built for it; no package or page holds them.
+exceptions = [{ crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] }]
 
 [bans]
 # The window talks to the core over its protocol only and shares the crates below it

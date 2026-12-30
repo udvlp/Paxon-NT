@@ -145,6 +145,7 @@ auf diesem Rechner; ohne `paxon-core` läuft es nicht. Der Core kann auch für s
   (Windows-Dienst, systemd, LaunchAgent)
 * Für Fenster auf anderen Rechnern, im [lokalen Netz](https://paxon.app/hb/de/lan) oder hinter NAT
   [über ein Relay](https://paxon.app/hb/de/relay)
+* Für das [Fenster im Desktop-Browser](https://paxon.app/hb/de/browser), ohne Installation, über ein Relay
 * Auf einem [Server oder Raspberry Pi](https://paxon.app/hb/de/server) ohne Desktop: das Paket
   `paxon-core` allein, eingerichtet über die Befehlszeile
 
@@ -171,6 +172,7 @@ mit TLS.
 | `crates/paxon-backup` | Sicherung, Wiederherstellung und das Diagnosepaket, ZIP-Dateien |
 | `crates/paxon-base` | Version, Protokolldatei, Dateinamen, die Startprogramme der gemeinsamen Bibliothek |
 | `crates/paxon-shared` | `paxon_nt.dll` / `libpaxon_nt.dylib` der Windows- und macOS-Pakete: Fenster und Core einmal, geladen von kleinen Startprogrammen |
+| `crates/paxon-web` | Das Fenster für Desktop-Browser (WebAssembly); die Seite darum ist `packaging/web` |
 | `crates/paxon-dev` | Entwicklerwerkzeug (Bilder der Formulare, Selbsttests); wird nicht ausgeliefert |
 | `crates/proto` | Protokoll zwischen Core und Fenstern: mit Noise verschlüsselte WebSocket-Nachrichten (auch für WebAssembly) |
 | `crates/proto-ts` | Die TypeScript-Typen der Protokolle, erzeugt aus dem Rust-Quelltext (für die App Paxon Remote); wird nicht ausgeliefert |
@@ -196,6 +198,7 @@ mit TLS.
 | `crates/pxtext` | Text, wie Paxon ihn sendet: Steuerzeichen, Zeilenumbruch, sein Prompt |
 | `crates/locale` | Die Formate des Benutzers für Datum, Uhrzeit und Zahlen |
 | `crates/tempname` | Neue Dateien mit eindeutigen Namen, temporäre Dateien |
+| `crates/portable` | Uhrzeit, Dateien und Threads für das Fenster, auch im Browser |
 | `crates/i18n` | Die Texte auf Deutsch, Englisch, Französisch, Spanisch, Italienisch, Portugiesisch und Niederländisch (`texts/de.toml`, `en.toml`, `fr.toml`, `es.toml`, `it.toml`, `pt.toml`, `nl.toml`) |
 | `crates/update` | Die Suche nach neuen Versionen bei GitHub, ihr Download und ihre Installation |
 

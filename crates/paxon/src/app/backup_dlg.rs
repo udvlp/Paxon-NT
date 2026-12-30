@@ -158,8 +158,9 @@ impl App {
     fn choose_backup(&mut self, forms: &Forms, cx: &mut Context) -> Option<String> {
         let dir = self.folders().reception;
         let path = self.ui.host.pick_file(t::RESTORE_TITLE.text(), &dir, t::FILTER.text())?;
-        let bytes = std::fs::metadata(&path)
-            .and_then(|m| if m.len() > MAX_FILE { Ok(Vec::new()) } else { std::fs::read(&path) });
+        let bytes = portable::fs::metadata(&path).and_then(|m| {
+            if m.len() > MAX_FILE { Ok(Vec::new()) } else { portable::fs::read(&path) }
+        });
         let backup = match bytes {
             Ok(b) => Backup::read(&b),
             Err(e) => return Some(format!("{}:\r{e}", path.display())),

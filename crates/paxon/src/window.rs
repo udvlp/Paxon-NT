@@ -243,10 +243,10 @@ const RESTORE_WAIT: Duration = Duration::from_secs(15);
 
 /// [`instance::claim`], tried for `wait` while another program holds the settings.
 fn claim_after(settings: Option<&Path>, wait: Duration) -> Option<Option<instance::Lock>> {
-    let until = std::time::Instant::now() + wait;
+    let until = portable::time::Instant::now() + wait;
     loop {
         let claimed = instance::claim(settings);
-        if claimed.is_some() || std::time::Instant::now() >= until {
+        if claimed.is_some() || portable::time::Instant::now() >= until {
             return claimed;
         }
         std::thread::sleep(Duration::from_millis(200));
@@ -448,7 +448,7 @@ fn try_again(
     let tries = move || {
         let step = std::time::Duration::from_millis(250);
         loop {
-            let paused = std::time::Instant::now();
+            let paused = portable::time::Instant::now();
             while paused.elapsed() < TRY_AGAIN {
                 if stop.load(Ordering::SeqCst) {
                     return;
@@ -546,7 +546,7 @@ impl Program<'_> {
     /// do without the other computer is open ([`Program::ask_unreached`]).
     fn prepare(&mut self, cx: &mut Context) -> Option<app::App> {
         let settings = self.start.as_ref()?.1.clone();
-        let begun = std::time::Instant::now();
+        let begun = portable::time::Instant::now();
         let reached = settings.as_deref().map(|s| reach_remote(s, &self.wake));
         let remote = match reached {
             None => None,
@@ -606,7 +606,7 @@ impl Program<'_> {
             if let Some(e) = e {
                 self.core_report.set(Some(not_reached(e, &u.name)));
             }
-            return self.begin(cx, None, std::time::Instant::now());
+            return self.begin(cx, None, portable::time::Instant::now());
         };
         let choices: Vec<Choice> =
             buttons.iter().map(|(caption, result)| Choice { caption, result: *result }).collect();
@@ -654,7 +654,7 @@ impl Program<'_> {
         };
         let Some(mut u) = self.unreached.take() else { return Flow::Continue };
         let link = u.found.lock().ok().and_then(|mut f| f.take());
-        let now = std::time::Instant::now();
+        let now = portable::time::Instant::now();
         let a = match (link, answer) {
             (Some(link), _) => {
                 u.stop.store(true, Ordering::SeqCst);
@@ -718,7 +718,7 @@ impl Program<'_> {
         &mut self,
         cx: &mut Context,
         remote: Option<crate::link::RemoteLink>,
-        begun: std::time::Instant,
+        begun: portable::time::Instant,
     ) -> Option<app::App> {
         let (mut config, file, path) = self.start.take()?;
         let (core, core_settings) =
@@ -870,7 +870,7 @@ impl Program<'_> {
                 self.fail(cx, why);
             }
             HelpButton::Here => {
-                let a = self.begin(cx, None, std::time::Instant::now());
+                let a = self.begin(cx, None, portable::time::Instant::now());
                 self.keep(a);
             }
             HelpButton::Quit => std::process::exit(1),
@@ -1391,7 +1391,7 @@ fn separate_core(
     let settings = settings.ok_or_else(|| {
         NoCore::Failed(crate::link::ConnectError::Other("no folder for the settings".into()))
     })?;
-    let begun = std::time::Instant::now();
+    let begun = portable::time::Instant::now();
     // the core's settings are the core's: the window takes them from it
     let with_settings = |link: crate::link::RemoteLink| {
         let reached = begun.elapsed();

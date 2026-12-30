@@ -9,6 +9,8 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+# time, files and threads, in a browser too
+portable.workspace = true
 paxtypes.workspace = true
 paxon-addon.workspace = true
 locale.workspace = true
@@ -40,10 +42,17 @@ jiff.workspace = true
 dirs.workspace = true
 getrandom.workspace = true
 image.workspace = true
-# The console buffers as files mapped into memory (they survive a crash).
-memmap2 = "0.9"
+
 # The system's file dialogs.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
 rfd = "0.18"
+
+# the page the window runs in (src/web.rs, os/browser.rs)
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+web-sys = { workspace = true, features = ["Document", "Event", "EventTarget", "FileList", "HtmlInputElement", "Location", "Navigator", "Response", "Storage", "Window"] }
 
 # Sound output on the desktop systems; on Linux rodio needs the ALSA development package, so
 # there the player stays silent unless the feature is switched on by hand.

@@ -28,9 +28,10 @@ use crate::server::ServerHandle;
 use paxon_base::log;
 use paxon_link::clients::Clients;
 use paxon_link::relay::client::{
-    Ws, answer, fits, goodbye, io_text, message, open, pumped, read_message, send, unexpected,
-    waiting, ws_text,
+    Ws, answer, goodbye, io_text, message, open, pumped, read_message, send, unexpected, waiting,
+    ws_text,
 };
+use paxon_link::relay::fits;
 use paxon_link::relay::key::{core_id, identity, identity_path};
 use paxon_link::relay::wait::{Bell, Socket};
 use paxon_link::transport::HANDSHAKE;

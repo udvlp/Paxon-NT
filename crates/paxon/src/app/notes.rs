@@ -1,17 +1,17 @@
 //! Notifications of the system (Settings › Sounds): what happens on the channels while no
 //! window of the program is in front. A click on one brings the window up with its channel.
 
+use portable::time::{Duration, Instant};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
 
 use services::notify::{Clicked, Note};
 use services::sounds::SoundEvent;
 use widgets::window::Context;
 
 use super::App;
-use super::ticker::Ticker;
 use crate::forms::main::id as main_win;
+use portable::Every as Ticker;
 
 /// How long received text is collected before its notification.
 const COLLECT: Duration = Duration::from_secs(2);

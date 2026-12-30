@@ -133,7 +133,7 @@ impl Packages {
             .status()
             .map_err(|e| Failure::NoWay(format!("{}: {e}", self.pkexec.display())))?;
         let text = |f: &tempname::TempFile| {
-            String::from_utf8_lossy(&std::fs::read(f.path()).unwrap_or_default()).into_owned()
+            String::from_utf8_lossy(&portable::fs::read(f.path()).unwrap_or_default()).into_owned()
         };
         let (said, wrong) = (text(&said), text(&wrong));
         log::info(format_args!("update to {version}: {status}\n{}\n{}", said.trim(), wrong.trim()));
@@ -279,11 +279,13 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let script = |name: &str, body: &str| {
             let path = dir.join(name);
-            std::fs::write(&path, format!("#!/bin/sh\ncd '{}'\n{body}\n", dir.display())).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            portable::fs::write(&path, format!("#!/bin/sh\ncd '{}'\n{body}\n", dir.display()))
+                .unwrap();
+            portable::fs::set_permissions(&path, portable::fs::Permissions::from_mode(0o755))
+                .unwrap();
             path
         };
-        std::fs::write(dir.join("version"), "4.0.4048").unwrap();
+        portable::fs::write(dir.join("version"), "4.0.4048").unwrap();
         Packages {
             pkexec: script("pkexec", body),
             core: script("paxon-core", "echo \"Paxon NT $(cat version)\""),
@@ -300,7 +302,7 @@ mod tests {
             "printf '%s\\n' \"$@\" >> asked\necho installing\nprintf %s \"$4\" > version",
         );
         assert_eq!(p.install("4.0.4049"), Ok(()));
-        let asked = || std::fs::read_to_string(dir.path().join("asked")).unwrap();
+        let asked = || portable::fs::read_to_string(dir.path().join("asked")).unwrap();
         let want =
             format!("--disable-internal-agent\n{}\n--install-update\n4.0.4049\n", p.core.display());
         assert_eq!(asked(), want);

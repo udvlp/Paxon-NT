@@ -193,7 +193,7 @@ fn spare_name(path: &std::path::Path, ext: &str) -> PathBuf {
         let mut name = path.as_os_str().to_owned();
         name.push(if n == 0 { format!(".{ext}") } else { format!(".{n}.{ext}") });
         let candidate = PathBuf::from(name);
-        if !candidate.exists() {
+        if !portable::fs::is_there(&candidate) {
             return candidate;
         }
         n += 1;
@@ -217,8 +217,8 @@ fn damaged(p: &std::path::Path, error: config::Error, note: Option<String>) -> L
     let kept = contents
         .then(|| {
             let aside = spare_name(p, "damaged");
-            std::fs::rename(p, &aside)
-                .or_else(|_| std::fs::copy(p, &aside).map(|_| ()))
+            portable::fs::rename(p, &aside)
+                .or_else(|_| portable::fs::copy(p, &aside).map(|_| ()))
                 .is_ok()
                 .then_some(aside)
         })
@@ -278,13 +278,13 @@ fn read_of(p: &std::path::Path, note: Option<String>, core: bool) -> Loaded {
             let mut ok = true;
             if settings_bad {
                 let copy = spare_name(p, "broken");
-                ok &= std::fs::copy(p, &copy).is_ok();
+                ok &= portable::fs::copy(p, &copy).is_ok();
                 aside.push(copy);
             }
             for state in &bad_sides {
                 let moved = spare_name(state, "broken");
-                ok &= std::fs::rename(state, &moved)
-                    .or_else(|_| std::fs::copy(state, &moved).map(|_| ()))
+                ok &= portable::fs::rename(state, &moved)
+                    .or_else(|_| portable::fs::copy(state, &moved).map(|_| ()))
                     .is_ok();
                 aside.push(moved);
             }
@@ -340,9 +340,9 @@ pub fn load_config(file: Option<PathBuf>, import: Option<Import>) -> Loaded {
         match imported {
             Ok(c) => {
                 let mut note = String::from("settings imported");
-                if p.is_file() {
+                if portable::fs::is_file(p) {
                     let bak = spare_name(p, "bak");
-                    match std::fs::copy(p, &bak) {
+                    match portable::fs::copy(p, &bak) {
                         Ok(_) => note += &format!(", old settings kept as {}", bak.display()),
                         // without the copy the file must stay: start with it unchanged
                         Err(e) => {
@@ -355,7 +355,7 @@ pub fn load_config(file: Option<PathBuf>, import: Option<Import>) -> Loaded {
             }
             Err(e) => {
                 let note = format!("import failed: {e}");
-                return if p.is_file() {
+                return if portable::fs::is_file(p) {
                     read(p, Some(note))
                 } else {
                     Loaded::new(Config::default(), path, Some(note))
@@ -363,7 +363,7 @@ pub fn load_config(file: Option<PathBuf>, import: Option<Import>) -> Loaded {
             }
         }
     }
-    if p.is_file() {
+    if portable::fs::is_file(p) {
         return read(p, None);
     }
     match Config::import_registry() {
@@ -378,7 +378,7 @@ pub fn load_config(file: Option<PathBuf>, import: Option<Import>) -> Loaded {
 /// (written perhaps by a newer window) neither make the core take its settings for newer
 /// nor change them (CC-19).
 pub fn load_core_config(file: PathBuf) -> Loaded {
-    if file.is_file() {
+    if portable::fs::is_file(&file) {
         return read_of(&file, None, true);
     }
     load_config(Some(file), None)
@@ -569,7 +569,7 @@ mod tests {
         old.general.channels = 3;
         old.save(&file).unwrap();
         let reg = dir.path().join("paxon.reg");
-        std::fs::write(
+        portable::fs::write(
             &reg,
             "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Ulf Haueisen\\Paxon]\r\n\"SplashScreen\"=\"0\"\r\n",
         )
@@ -608,7 +608,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("paxon.toml");
         let broken = b"[general]\nchannels = \"viele\xe4\n";
-        std::fs::write(&file, broken).unwrap();
+        portable::fs::write(&file, broken).unwrap();
         let l = load_config(Some(file.clone()), None);
         assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
         assert_eq!(l.data_folder(), Some(dir.path()));
@@ -617,21 +617,21 @@ mod tests {
         let aside = dir.path().join("paxon.toml.damaged");
         assert_eq!((d.file.as_path(), d.kept.as_deref()), (file.as_path(), Some(aside.as_path())));
         assert!(!d.error.is_empty());
-        assert_eq!(std::fs::read(&aside).unwrap(), broken);
+        assert_eq!(portable::fs::read(&aside).unwrap(), broken);
         assert!(!file.exists(), "moved, not copied");
         let text = d.message();
         assert!(text.contains("paxon.toml.damaged") && text.contains(&d.error), "{text}");
 
         // the next broken file does not overwrite the one kept
-        std::fs::write(&file, b"= 1\n").unwrap();
+        portable::fs::write(&file, b"= 1\n").unwrap();
         let l = load_config(Some(file.clone()), None);
         let second = dir.path().join("paxon.toml.1.damaged");
         assert_eq!(l.damaged.unwrap().kept.as_deref(), Some(second.as_path()));
-        assert_eq!(std::fs::read(&aside).unwrap(), broken);
-        assert_eq!(std::fs::read(&second).unwrap(), b"= 1\n");
+        assert_eq!(portable::fs::read(&aside).unwrap(), broken);
+        assert_eq!(portable::fs::read(&second).unwrap(), b"= 1\n");
 
         // also when an import was asked for and failed
-        std::fs::write(&file, b"= 2\n").unwrap();
+        portable::fs::write(&file, b"= 2\n").unwrap();
         let missing = Some(Import::RegFile(dir.path().join("missing.reg")));
         let l = load_config(Some(file.clone()), missing);
         assert!(l.path.is_some());
@@ -653,7 +653,7 @@ mod tests {
             good.to_toml().unwrap().replace("console_rows = 1250", "console_rows = \"many\"")
                 + "\n[[devices]]\ntype = \"tfwin\"\n";
         assert!(text.contains("\"many\""));
-        std::fs::write(&file, &text).unwrap();
+        portable::fs::write(&file, &text).unwrap();
         let l = load_config(Some(file.clone()), None);
         assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
         assert!(l.damaged.is_none());
@@ -667,8 +667,8 @@ mod tests {
         assert_eq!(sections, ["general.console_rows", "devices[2]"]);
         let copy = dir.path().join("paxon.toml.broken");
         assert_eq!(i.kept.as_deref(), Some(copy.as_path()));
-        assert_eq!(std::fs::read_to_string(&copy).unwrap(), text, "the file as it was");
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "untouched until saved");
+        assert_eq!(portable::fs::read_to_string(&copy).unwrap(), text, "the file as it was");
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), text, "untouched until saved");
         let message = l.report().unwrap();
         for part in ["paxon.toml.broken", "general.console_rows", "devices[2]", "tfwin"] {
             assert!(message.contains(part), "{part}: {message}");
@@ -685,7 +685,7 @@ mod tests {
         // the next such file does not overwrite the copy; a value of a list entry counts too
         let next = "version = 1\n\n[[devices]]\ntype = \"kiss\"\nbaudrate = \"fast\"\n\n\
             [[devices]]\ntype = \"flexnet\"\n";
-        std::fs::write(&file, next).unwrap();
+        portable::fs::write(&file, next).unwrap();
         let l = load_config(Some(file.clone()), None);
         let kinds: Vec<&DeviceKind> = l.config.devices.iter().map(|d| &d.kind).collect();
         assert!(matches!(kinds[..], [DeviceKind::Kiss(_), DeviceKind::Flexnet(_)]), "{kinds:?}");
@@ -693,8 +693,8 @@ mod tests {
         assert_eq!(i.warnings[0].section, "devices[1].baudrate");
         let second = dir.path().join("paxon.toml.1.broken");
         assert_eq!(i.kept.as_deref(), Some(second.as_path()));
-        assert_eq!(std::fs::read_to_string(&second).unwrap(), next);
-        assert_eq!(std::fs::read_to_string(&copy).unwrap(), text);
+        assert_eq!(portable::fs::read_to_string(&second).unwrap(), next);
+        assert_eq!(portable::fs::read_to_string(&copy).unwrap(), text);
     }
 
     /// A settings file of a newer version is never written: the program runs with what it
@@ -705,7 +705,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("paxon.toml");
         let newer = "version = 99\nfuture = true\n\n[general]\nchannels = 5\nmode = \"new\"\n";
-        std::fs::write(&file, newer).unwrap();
+        portable::fs::write(&file, newer).unwrap();
         let l = load_config(Some(file.clone()), None);
         assert_eq!(l.config.general.channels, 5);
         assert_eq!(l.path, None, "not saved");
@@ -722,22 +722,22 @@ mod tests {
         assert!(l.note.as_ref().unwrap().contains("format 99"));
         // nothing was written or copied
         l.save_what_was_read().unwrap();
-        let names: Vec<String> = std::fs::read_dir(dir.path())
+        let names: Vec<String> = portable::fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         assert_eq!(names, ["paxon.toml"]);
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), newer);
 
         // with values this version cannot read: they are listed too
         let newer = "version = 2\n\n[general]\nchannels = \"many\"\n";
-        std::fs::write(&file, newer).unwrap();
+        portable::fs::write(&file, newer).unwrap();
         let l = load_config(Some(file.clone()), None);
         assert_eq!((l.path.as_ref(), l.channels_unknown()), (None, true));
         let message = l.report().unwrap();
         assert!(message.contains("general.channels"), "{message}");
         assert!(!dir.path().join("paxon.toml.broken").exists());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), newer);
+        assert_eq!(portable::fs::read_to_string(&file).unwrap(), newer);
     }
 
     /// A state file that cannot be read (no UTF-8 here; also locked or no access) costs the
@@ -751,21 +751,21 @@ mod tests {
         good.general.channels = 12;
         good.run.windows.main.x = Some(5);
         good.save(&file).unwrap();
-        let settings = std::fs::read(&file).unwrap();
+        let settings = portable::fs::read(&file).unwrap();
         let state = config::state_path(&file);
         let broken = b"version = 1\n[windows.main]\nx = \"\xe4\"\n";
-        std::fs::write(&state, broken).unwrap();
+        portable::fs::write(&state, broken).unwrap();
         let l = load_config(Some(file.clone()), None);
         assert!(l.damaged.is_none(), "{:?}", l.damaged);
         assert_eq!(l.path.as_deref(), Some(file.as_path()), "saved in its place");
         assert_eq!(l.config.general.channels, 12);
         assert_eq!(l.config.run.windows, config::Windows::default());
         assert!(!l.channels_unknown());
-        assert_eq!(std::fs::read(&file).unwrap(), settings, "the settings file stays");
+        assert_eq!(portable::fs::read(&file).unwrap(), settings, "the settings file stays");
         assert!(!dir.path().join("paxon.toml.damaged").exists());
         assert!(!dir.path().join("paxon.toml.broken").exists(), "nothing wrong with it");
         let aside = dir.path().join("state.toml.broken");
-        assert_eq!(std::fs::read(&aside).unwrap(), broken);
+        assert_eq!(portable::fs::read(&aside).unwrap(), broken);
         let i = l.incomplete.clone().expect("reported");
         assert_eq!((i.file.as_path(), i.kept.as_deref()), (state.as_path(), Some(aside.as_path())));
         assert_eq!(i.warnings[0].section, "state.toml");
@@ -785,7 +785,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("paxon.toml");
         let text = "version = \"new\"\n\n[general]\nchannels = 5\n";
-        std::fs::write(&file, text).unwrap();
+        portable::fs::write(&file, text).unwrap();
         let l = load_config(Some(file.clone()), None);
         assert_eq!(l.config.general.channels, Config::default().general.channels);
         assert!(l.incomplete.is_none());
@@ -793,7 +793,7 @@ mod tests {
         let aside = dir.path().join("paxon.toml.damaged");
         assert_eq!(d.kept.as_deref(), Some(aside.as_path()));
         assert!(d.error.contains("version"), "{}", d.error);
-        assert_eq!(std::fs::read_to_string(&aside).unwrap(), text);
+        assert_eq!(portable::fs::read_to_string(&aside).unwrap(), text);
         assert_eq!((l.path.as_deref(), l.file.as_deref()), (Some(&*file), Some(&*file)));
     }
 
@@ -806,7 +806,7 @@ mod tests {
         let file = dir.path().join("paxon.toml");
         let default = Config::default().general.channels;
         let channels = |text: &[u8], highest: Option<usize>| {
-            std::fs::write(&file, text).unwrap();
+            portable::fs::write(&file, text).unwrap();
             let mut l = load_config(Some(file.clone()), None);
             l.keep_channels(highest);
             (l.channels_unknown(), l.config.general.channels)

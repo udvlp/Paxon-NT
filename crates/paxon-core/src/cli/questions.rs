@@ -9,7 +9,7 @@ use config::Config;
 use i18n::Language;
 use paxon_engine::setup;
 use paxon_link::clients::{Clients, is_name, same_name};
-use paxon_link::relay::client::parse_url;
+use paxon_link::relay::parse_url;
 use paxon_link::transport::listen_address;
 use paxon_system::service::{self, Manage, Scope, Setup};
 

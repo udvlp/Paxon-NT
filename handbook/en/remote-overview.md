@@ -31,6 +31,7 @@ sounds and notifications.
 |---|---|
 | Both computers in the same network or directly reachable over VPN or HAMNET | [In the local network](page:lan) |
 | Radio computer behind NAT, no port forwarding | [Over the relay](page:relay) |
+| Computer without Paxon installed, with a browser only | [The window in the browser](page:browser) |
 | Radio computer without a graphical desktop | [Server and Raspberry Pi](page:server) |
 | Relay under your own administration | [Own relay](page:own-relay) |
 

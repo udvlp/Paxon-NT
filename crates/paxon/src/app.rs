@@ -2,8 +2,8 @@
 //! dialog. The core is `paxon-core`, a process of its own reached over TCP, whose link wakes
 //! the event loop; its events go to the consoles, the channel buttons and the status bar.
 
+use portable::time::Instant;
 use std::path::PathBuf;
-use std::time::Instant;
 
 use config::Config;
 use paxcore::{ChannelNo, Command, ConnStatus, Console, CoreLink};
@@ -33,6 +33,7 @@ mod program_servers;
 mod testing;
 
 use ports::PortState;
+#[cfg(not(target_family = "wasm"))]
 mod backup_dlg;
 mod beacon;
 mod connect_dlg;
@@ -68,6 +69,8 @@ mod modem_view;
 mod node_dlg;
 mod node_view;
 mod notes;
+#[cfg(target_family = "wasm")]
+mod page;
 mod ping_dlg;
 mod port_check_dlg;
 mod radio_view;
@@ -80,6 +83,7 @@ mod sendfile_dlg;
 mod serial_ports;
 mod settings_dlg;
 mod signal;
+#[cfg_attr(target_family = "wasm", path = "app/splash_none.rs")]
 mod splash;
 mod splitters;
 mod start;
@@ -88,12 +92,17 @@ mod stations;
 #[cfg(test)]
 mod tests;
 mod textbuffers;
-mod ticker;
 mod ui;
 pub(crate) mod updates;
 
 pub use dialogs::restore_columns;
-pub use main_window::{build_main_window, editor_gutter, restore_placement};
+#[cfg(target_family = "wasm")]
+pub use main_window::restore_panels;
+#[cfg(not(target_family = "wasm"))]
+pub use main_window::restore_placement;
+pub use main_window::{build_main_window, editor_gutter};
+#[cfg(target_family = "wasm")]
+pub use page::{page_items, page_writes};
 pub use start::Deps;
 
 /// Entries kept in the history lists of the connect dialog.
@@ -192,7 +201,7 @@ pub struct App {
     splash: splash::Splash,
     /// The channel button something is dragged over, since when, and whether it has
     /// switched to its channel (dragdrop.rs).
-    drag_hover: Option<(usize, std::time::Instant, bool)>,
+    drag_hover: Option<(usize, portable::time::Instant, bool)>,
     /// The id of the last command the program waits for an answer to (`new_request`).
     last_request: u32,
     /// The connection to a core in another process as last shown (`link_state`).

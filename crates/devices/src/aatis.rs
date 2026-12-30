@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 
 use crate::kiss::checksum::{FLEX_CHECK, flex_crc};
 use crate::kiss::{self, FEND};
+#[cfg(target_family = "wasm")]
+use crate::no_hid as hidapi;
 use crate::queue::{Queue, expired_note};
 use crate::sixpack::Rng;
 use crate::tnc::{Link, Output, Pending, Protocol, TncParams};

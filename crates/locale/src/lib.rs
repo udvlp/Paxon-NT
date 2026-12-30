@@ -18,8 +18,8 @@
 //! Tests use [`Locale::fixed`] (German formats), or set it with [`set_current`], to get fixed
 //! output.
 
+use portable::time::{Duration, Instant};
 use std::sync::{Mutex, RwLock};
-use std::time::{Duration, Instant};
 
 use jiff::civil::DateTime;
 

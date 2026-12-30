@@ -7,8 +7,8 @@
 //! the menus (a modal menu loop). Positions are logical pixels in the form's client
 //! area.
 
+use portable::time::{Duration, Instant};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use crate::bitmap::{Bitmap, Rect};
 use crate::font::{Face, ScaledFonts};

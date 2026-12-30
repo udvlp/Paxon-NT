@@ -1,0 +1,27 @@
+[package]
+name = "paxon-web"
+description = "Paxon's window in a page of a desktop browser (wasm32-unknown-unknown; packaging/web)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "paxon_web"
+crate-type = ["cdylib"]
+
+# (elsewhere it is an empty library, so that the workspace builds on every system)
+[target.'cfg(target_family = "wasm")'.dependencies]
+paxon = { path = "../paxon" }
+wasm-bindgen.workspace = true
+
+# tests/renders.rs; the version that goes with wasm-bindgen's in Cargo.lock
+[target.'cfg(target_family = "wasm")'.dev-dependencies]
+i18n.workspace = true
+wasm-bindgen-test = "0.3"
+widgets.workspace = true
+
+[lints]
+workspace = true

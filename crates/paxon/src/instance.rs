@@ -6,7 +6,7 @@
 //! and the second asks there for the window. When no window can be brought to the front, the
 //! second start says that Paxon is running already.
 
-use std::fs::{File, OpenOptions};
+use portable::fs::{File, OpenOptions};
 use std::io::{Read, Seek, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -102,7 +102,7 @@ pub fn claim(settings: Option<&Path>) -> Option<Option<Lock>> {
         return Some(None);
     };
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        let _ = portable::fs::create_dir_all(dir);
     }
     let Ok(file) = OpenOptions::new().create(true).truncate(false).write(true).open(&path) else {
         return Some(None);
@@ -122,7 +122,7 @@ pub fn claim(settings: Option<&Path>) -> Option<Option<Lock>> {
 /// window to bring to the front; elsewhere the running program is asked on its port).
 #[cfg_attr(not(windows), allow(dead_code))]
 fn read_owner(lock: &Path) -> Owner {
-    std::fs::read_to_string(lock).map(|t| Owner::parse(&t)).unwrap_or_default()
+    portable::fs::read_to_string(lock).map(|t| Owner::parse(&t)).unwrap_or_default()
 }
 
 /// Locks `file` for this process: true, or false if another holds it. On Windows the lock
@@ -138,8 +138,8 @@ fn try_lock(file: &File) -> std::io::Result<bool> {
 fn try_lock(file: &File) -> std::io::Result<bool> {
     match file.try_lock() {
         Ok(()) => Ok(true),
-        Err(std::fs::TryLockError::WouldBlock) => Ok(false),
-        Err(std::fs::TryLockError::Error(e)) => Err(e),
+        Err(portable::fs::TryLockError::WouldBlock) => Ok(false),
+        Err(portable::fs::TryLockError::Error(e)) => Err(e),
     }
 }
 
@@ -158,7 +158,7 @@ fn port_file(settings: &Path) -> PathBuf {
 pub fn listen(settings: &Path, asked: Arc<AtomicBool>, wake: impl Fn() + Send + 'static) -> bool {
     let Ok(listener) = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)) else { return false };
     let Ok(addr) = listener.local_addr() else { return false };
-    if std::fs::write(port_file(settings), addr.port().to_string()).is_err() {
+    if portable::fs::write(port_file(settings), addr.port().to_string()).is_err() {
         return false;
     }
     std::thread::Builder::new()
@@ -206,14 +206,14 @@ fn serve<S: Read>(
 /// later start does not ask a port nobody listens on (or another program has got).
 #[cfg_attr(windows, allow(dead_code))]
 pub fn stop_listening(settings: &Path) {
-    let _ = std::fs::remove_file(port_file(settings));
+    let _ = portable::fs::remove_file(port_file(settings));
 }
 
 /// A second start (other systems than Windows): asks the running program for its window.
 /// False when no program answers.
 #[cfg_attr(windows, allow(dead_code))]
 pub fn ask_running(settings: &Path) -> bool {
-    let Ok(text) = std::fs::read_to_string(port_file(settings)) else { return false };
+    let Ok(text) = portable::fs::read_to_string(port_file(settings)) else { return false };
     let Ok(port) = text.trim().parse::<u16>() else { return false };
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(2)) else {
@@ -267,7 +267,7 @@ pub fn tell_error(text: &str) {
 #[cfg(windows)]
 mod win {
     use super::{Owner, WINDOW_CAPTION};
-    use std::fs::File;
+    use portable::fs::File;
     use std::os::windows::io::AsRawHandle;
 
     #[repr(C)]
@@ -462,7 +462,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("paxon.toml");
         // left by a program that has ended: taken over
-        std::fs::write(lock_file(&settings), "pid 4294967295\nwindow 1234\n").unwrap();
+        portable::fs::write(lock_file(&settings), "pid 4294967295\nwindow 1234\n").unwrap();
         let lock = claim(Some(&settings)).expect("not held").expect("a lock");
         let me = Owner { pid: std::process::id(), window: 0 };
         assert_eq!(read_owner(&lock_file(&settings)), me);
@@ -495,7 +495,7 @@ mod tests {
         let first = claim(Some(&settings)).expect("first start").expect("a lock");
         // the holder as a process that does not run here
         first.write(Owner { pid: u32::MAX - 1, window: 0 }).unwrap();
-        let started = std::time::Instant::now();
+        let started = portable::time::Instant::now();
         assert!(claim(Some(&settings)).is_none(), "the second start ends");
         assert!(started.elapsed() < Duration::from_millis(500), "at once, without waiting");
         // nor when it names no process at all
@@ -526,7 +526,8 @@ mod tests {
         rx.recv_timeout(Duration::from_secs(5)).expect("woken");
         assert!(asked.swap(false, Ordering::SeqCst));
         // anything else is no request
-        let port: u16 = std::fs::read_to_string(port_file(&settings)).unwrap().parse().unwrap();
+        let port: u16 =
+            portable::fs::read_to_string(port_file(&settings)).unwrap().parse().unwrap();
         let mut s = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
         s.write_all(b"hallo\n").unwrap();
         drop(s);
@@ -545,7 +546,7 @@ mod tests {
         let streams: Vec<std::io::Result<&[u8]>> =
             vec![failed(), failed(), failed(), Ok(ACTIVATE), Ok(b"hallo\n"), Ok(ACTIVATE)];
         let pause = Duration::from_millis(30);
-        let started = std::time::Instant::now();
+        let started = portable::time::Instant::now();
         let mut activated = 0;
         serve(streams.into_iter(), pause, || activated += 1);
         assert_eq!(activated, 2);

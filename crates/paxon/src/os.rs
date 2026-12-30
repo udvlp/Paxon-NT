@@ -1,11 +1,20 @@
 //! What the program asks of the operating system: open a web page or a folder in the
 //! programs the user has chosen for them, and the file dialogs.
 
+#[cfg(not(target_family = "wasm"))]
 use std::io;
+#[cfg(not(target_family = "wasm"))]
 use std::path::{Path, PathBuf};
+#[cfg(not(target_family = "wasm"))]
 use std::process::{Command, Stdio};
 
+#[cfg(target_family = "wasm")]
+mod browser;
+#[cfg(target_family = "wasm")]
+pub use browser::*;
+
 /// Starts `program` with `args` without waiting for it and without a console of its own.
+#[cfg(not(target_family = "wasm"))]
 fn spawn(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
     let mut c = Command::new(program);
     c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
@@ -28,6 +37,7 @@ fn spawn(program: &str, args: &[&std::ffi::OsStr]) -> io::Result<()> {
 }
 
 /// Opens `target` (a URL or a path) with the program the system has for it.
+#[cfg(not(target_family = "wasm"))]
 fn open(target: &std::ffi::OsStr) -> io::Result<()> {
     if cfg!(windows) {
         // FileProtocolHandler takes URLs and paths and does not go through a shell
@@ -40,6 +50,7 @@ fn open(target: &std::ffi::OsStr) -> io::Result<()> {
 }
 
 /// Opens a web page in the browser.
+#[cfg(not(target_family = "wasm"))]
 pub fn open_url(url: &str) -> io::Result<()> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a web address"));
@@ -48,6 +59,7 @@ pub fn open_url(url: &str) -> io::Result<()> {
 }
 
 /// Opens the file `path` in the program the system has for it (a log in the text editor).
+#[cfg(not(target_family = "wasm"))]
 pub fn open_file(path: &Path) -> io::Result<()> {
     if !path.is_file() {
         return Err(io::Error::new(io::ErrorKind::NotFound, path.display().to_string()));
@@ -58,6 +70,7 @@ pub fn open_file(path: &Path) -> io::Result<()> {
 /// The system's simple beep: `MessageBeep(0xFFFFFFFF)` on Windows, `NSBeep` on macOS, the
 /// X11 bell elsewhere (the desktop plays its alert sound for it; under Wayland through
 /// XWayland). Without an X display a BEL on the terminal.
+#[cfg(not(target_family = "wasm"))]
 pub fn beep() {
     #[cfg(windows)]
     {
@@ -134,6 +147,7 @@ pub fn delphi_filter(filter: &str) -> Vec<(String, Vec<String>)> {
 /// extension like any other there, which no file has, so that the panel greys all of them out.
 /// To open, one list of extensions stands for all filters: none if one of them means every
 /// file. To save, the user chooses between them, and one without extensions takes every name.
+#[cfg(not(target_family = "wasm"))]
 fn macos_filters(
     mut filters: Vec<(String, Vec<String>)>,
     save: bool,
@@ -148,6 +162,7 @@ fn macos_filters(
     filters
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn with_filter(mut d: rfd::FileDialog, filter: &str, save: bool) -> rfd::FileDialog {
     let mut filters = delphi_filter(filter);
     if cfg!(target_os = "macos") {
@@ -161,6 +176,7 @@ fn with_filter(mut d: rfd::FileDialog, filter: &str, save: bool) -> rfd::FileDia
 
 /// The system's dialog to choose files to open (several at once), with the filter of the send
 /// wizard.
+#[cfg(not(target_family = "wasm"))]
 pub fn pick_files(title: &str, dir: &Path) -> Vec<PathBuf> {
     let mut d = with_filter(
         rfd::FileDialog::new().set_title(title),
@@ -174,6 +190,7 @@ pub fn pick_files(title: &str, dir: &Path) -> Vec<PathBuf> {
 }
 
 /// The system's dialog to choose one file to open; `filter` as for [`delphi_filter`].
+#[cfg(not(target_family = "wasm"))]
 pub fn pick_file(title: &str, dir: &Path, filter: &str) -> Option<PathBuf> {
     let mut d = with_filter(rfd::FileDialog::new().set_title(title), filter, false);
     if dir.is_dir() {
@@ -183,6 +200,7 @@ pub fn pick_file(title: &str, dir: &Path, filter: &str) -> Option<PathBuf> {
 }
 
 /// The system's dialog to choose a folder, starting at `dir`.
+#[cfg(not(target_family = "wasm"))]
 pub fn pick_folder(title: &str, dir: &Path) -> Option<PathBuf> {
     let mut d = rfd::FileDialog::new().set_title(title);
     if dir.is_dir() {
@@ -193,6 +211,7 @@ pub fn pick_folder(title: &str, dir: &Path) -> Option<PathBuf> {
 
 /// The system's dialog to choose a file to save to; `name` is suggested; `filter` as for
 /// [`delphi_filter`].
+#[cfg(not(target_family = "wasm"))]
 pub fn pick_save(title: &str, dir: &Path, name: &str, filter: &str) -> Option<PathBuf> {
     let mut d =
         with_filter(rfd::FileDialog::new().set_title(title).set_file_name(name), filter, true);
@@ -205,6 +224,7 @@ pub fn pick_save(title: &str, dir: &Path, name: &str, filter: &str) -> Option<Pa
 /// The program's App Paths entry under HKEY_CURRENT_USER (since Windows 7; no administrator
 /// rights needed), so that "Ausführen" finds it by name. Written only when it names another
 /// file; elsewhere than on Windows nothing to do. True when it was written.
+#[cfg(not(target_family = "wasm"))]
 pub fn register_app_path(exe: &Path) -> io::Result<bool> {
     #[cfg(windows)]
     {
@@ -233,6 +253,7 @@ pub fn register_app_path(exe: &Path) -> io::Result<bool> {
 /// Whether the App Paths entry `current` must be written for the program file `exe` (case
 /// does not matter).
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
+#[cfg(not(target_family = "wasm"))]
 fn app_path_differs(current: Option<&str>, exe: &str) -> bool {
     current.is_none_or(|c| c.to_lowercase() != exe.to_lowercase())
 }
@@ -261,13 +282,13 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_program_that_has_ended_is_no_zombie() {
-        use std::time::{Duration, Instant};
+        use portable::time::{Duration, Instant};
         spawn("true", &[]).expect("true");
         // pid (name) state parent ...
         let me = std::process::id().to_string();
         let running = || {
-            std::fs::read_dir("/proc").expect("/proc").flatten().any(|d| {
-                let stat = std::fs::read_to_string(d.path().join("stat")).unwrap_or_default();
+            portable::fs::read_dir("/proc").expect("/proc").flatten().any(|d| {
+                let stat = portable::fs::read_to_string(d.path().join("stat")).unwrap_or_default();
                 stat.contains("(true)") && stat.split(' ').nth(3) == Some(&me)
             })
         };

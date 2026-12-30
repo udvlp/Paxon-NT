@@ -2,8 +2,8 @@
 //! `mail/<board or callsign>/000031.msg` with a message each ([`Head::file`]), `users.toml` with
 //! the visitors and the number of the next message.
 
+use portable::fs;
 use std::collections::BTreeMap;
-use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
@@ -45,6 +45,13 @@ fn told(path: &Path, e: &dyn std::fmt::Display) {
 }
 
 /// Makes the folder and those above it; only the user may look into it.
+#[cfg(target_family = "wasm")]
+fn make_folder(path: &Path) -> io::Result<()> {
+    fs::create_dir_all(path)
+}
+
+/// Makes the folder and those above it; only the user may look into it.
+#[cfg(not(target_family = "wasm"))]
 fn make_folder(path: &Path) -> io::Result<()> {
     let mut b = fs::DirBuilder::new();
     b.recursive(true);

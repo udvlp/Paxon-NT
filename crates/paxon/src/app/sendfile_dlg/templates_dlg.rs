@@ -370,7 +370,7 @@ mod tests {
         let fonts = crate::resources::fonts();
         let face = fonts.dialog(false);
         let long = "Paxon 73 de DG1FAZ ".repeat(60_000);
-        let started = std::time::Instant::now();
+        let started = portable::time::Instant::now();
         let short = short_text_in(&long, 446, &face);
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "{:?}", started.elapsed());
         assert!(short.starts_with("Paxon 73") && short.contains("...") && short.len() < 200);

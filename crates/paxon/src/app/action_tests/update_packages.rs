@@ -106,18 +106,20 @@ fn the_packages_are_offered_and_declined() {
 mod installed {
     use super::*;
     use crate::forms::station_progress::id as progress;
+    use portable::time::{Duration, Instant};
     use std::os::unix::fs::PermissionsExt;
-    use std::time::{Duration, Instant};
 
     /// Scripts in `dir`: `pkexec` runs `body`, the core tells the version in the file `version`.
     fn scripts(dir: &Path, body: &str) -> Packages {
         let script = |name: &str, body: &str| {
             let path = dir.join(name);
-            std::fs::write(&path, format!("#!/bin/sh\ncd '{}'\n{body}\n", dir.display())).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+            portable::fs::write(&path, format!("#!/bin/sh\ncd '{}'\n{body}\n", dir.display()))
+                .unwrap();
+            portable::fs::set_permissions(&path, portable::fs::Permissions::from_mode(0o755))
+                .unwrap();
             path
         };
-        std::fs::write(dir.join("version"), "4.0.1").unwrap();
+        portable::fs::write(dir.join("version"), "4.0.1").unwrap();
         Packages {
             pkexec: script("pkexec", body),
             core: script("paxon-core", "echo \"Paxon NT $(cat version)\""),
@@ -135,7 +137,7 @@ mod installed {
         let shown = r.form(progress::FORM);
         let text = r.root(shown).find(progress::MESSAGE).unwrap().caption().to_string();
         assert_eq!(text, "Installiere Paxon NT 99.0.1...");
-        std::fs::write(dir.join("seen"), "").unwrap();
+        portable::fs::write(dir.join("seen"), "").unwrap();
         let (main, begun) = (r.main, Instant::now());
         while r.h.find(msg_box::FORM).is_none() {
             assert!(begun.elapsed() < Duration::from_secs(20), "nothing said");

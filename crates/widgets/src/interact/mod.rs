@@ -17,9 +17,9 @@ use crate::lists;
 use crate::menu::{MenuState, Menus, Outcome};
 use crate::scale::Scale;
 use crate::widget::{Cursor, Kind};
+use portable::time::{Duration, Instant};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 
 use dispatch::{
     auto_select, control_key, control_text, control_wheel, dropdown_at, dropped_combo, edit_input,
@@ -53,7 +53,7 @@ struct Clip(Rc<RefCell<Box<dyn edit::Clipboard>>>);
 
 impl Default for Clip {
     fn default() -> Self {
-        Clip(Rc::new(RefCell::new(Box::new(edit::SystemClipboard::default()))))
+        Clip(Rc::new(RefCell::new(Box::<edit::SystemClipboard>::default())))
     }
 }
 
@@ -1041,7 +1041,7 @@ impl Interaction {
                     return Vec::new();
                 }
                 let opts = edit::Options::of(e);
-                let can_paste = self.clipboard.0.borrow_mut().get().is_some_and(|s| !s.is_empty());
+                let can_paste = self.clipboard.0.borrow_mut().has_text();
                 let menu = edit::context_menu(&e.text, &e.state, &opts, can_paste);
                 let m = Menus::new(root, fonts);
                 if self.menus.popup_object(&m, menu, x, y, keyboard) {

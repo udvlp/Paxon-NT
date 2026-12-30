@@ -2,7 +2,7 @@
 //! by the user only): one per client with its name, made by `paxon-core --add-client NAME`,
 //! taken back one by one (a lost laptop).
 
-use std::fs::File;
+use portable::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -168,7 +168,7 @@ pub fn manage(path: &Path, command: &Command) -> Option<Event> {
 impl Clients {
     /// The file read; none there: no clients.
     pub fn load(path: &Path) -> io::Result<Clients> {
-        match std::fs::read_to_string(path) {
+        match portable::fs::read_to_string(path) {
             // (only the message: the whole error quotes the line, which may be a key)
             Ok(text) => {
                 toml::from_str(&text).map_err(|e: toml::de::Error| io::Error::other(e.message()))
@@ -231,7 +231,7 @@ mod tests {
         let clients = clients_path(&settings);
         // without settings beside it, it may be a settings file of that name
         assert_eq!(settings_beside(&clients), None);
-        std::fs::write(&settings, "version = 1\n").unwrap();
+        portable::fs::write(&settings, "version = 1\n").unwrap();
         assert_eq!(settings_beside(&clients), Some(settings.clone()));
         assert_eq!(settings_beside(&settings), None);
     }

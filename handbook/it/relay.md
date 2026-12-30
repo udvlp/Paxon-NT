@@ -39,6 +39,8 @@ relay.
 In un accesso rilasciato prima dell’attivazione, **Relay** e **ID del relay** si possono aggiungere in seguito, sempre in **A mano**; vedi
 [Cambiare l’accesso](page:manage-access#change).
 
+Senza installazione sul portatile basta un browser; vedi [La finestra nel browser](page:browser).
+
 ## Privacy {#privacy}
 
 La connessione è cifrata tra finestra e core. Il relay non conosce chiavi e non può leggere né nominativi né testi né file. Esso tratta:

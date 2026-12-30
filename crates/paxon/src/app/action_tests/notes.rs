@@ -1,6 +1,6 @@
 //! The notifications of the system while the program is not in front.
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use config::SoundEvent;
 use paxcore::{Console, DisconnectReason, OutputKind};

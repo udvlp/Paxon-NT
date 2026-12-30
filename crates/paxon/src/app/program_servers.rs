@@ -3,7 +3,7 @@
 //! (`config::Programs`), and how they stand, which the core is asked for while the dialog is
 //! open ([`Command::ProgramServers`]).
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use config::{ProgramServer, Programs};
 use paxcore::{Command, ConnectedProgram, CoreLink, ProgramServerState, RadioId, RequestId};
@@ -18,8 +18,8 @@ use i18n::form::remote_access as t;
 use super::App;
 use super::core_switcher::plain;
 use super::remote_dlg::RemoteDialog;
-use super::ticker::Ticker;
 use super::ui;
+use portable::Every as Ticker;
 
 /// How often the event loop looks whether to ask.
 const TICK: Duration = Duration::from_secs(1);

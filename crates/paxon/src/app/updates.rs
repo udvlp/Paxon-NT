@@ -91,6 +91,16 @@ pub(crate) fn not_installed(version: &str, failure: &Failure) -> String {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn relaunch(window: &std::path::Path, args: &[String]) -> Result<(), String> {
+    update::relaunch(window, &crate::args::again(args))
+}
+
+#[cfg(target_family = "wasm")]
+fn relaunch(_: &std::path::Path, _: &[String]) -> Result<(), String> {
+    Err("a page".into())
+}
+
 /// Asks for the tag of the latest release.
 type Latest = Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
 
@@ -325,19 +335,18 @@ impl App {
             (None, true) => {
                 let run = Arc::new(AtomicBool::new(true));
                 let (tx, wake, running) = (updates.tx.clone(), self.wake.clone(), run.clone());
-                let spawned =
-                    std::thread::Builder::new().name("update check".into()).spawn(move || {
-                        while running.load(Ordering::Relaxed) {
-                            let result = update::fetch_latest();
-                            if !running.load(Ordering::Relaxed)
-                                || tx.send(Msg::Checked { manual: false, result }).is_err()
-                            {
-                                break;
-                            }
-                            wake();
-                            std::thread::park_timeout(update::INTERVAL);
+                let spawned = portable::work("update check", move || {
+                    while running.load(Ordering::Relaxed) {
+                        let result = update::fetch_latest();
+                        if !running.load(Ordering::Relaxed)
+                            || tx.send(Msg::Checked { manual: false, result }).is_err()
+                        {
+                            break;
                         }
-                    });
+                        wake();
+                        std::thread::park_timeout(update::INTERVAL);
+                    }
+                });
                 if spawned.is_ok() {
                     updates.auto = Some(run);
                 }
@@ -357,7 +366,7 @@ impl App {
         }
         self.ui.updates.manual = true;
         let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
-        let spawned = std::thread::Builder::new().name("update check".into()).spawn(move || {
+        let spawned = portable::work("update check", move || {
             let _ = tx.send(Msg::Checked { manual: true, result: update::fetch_latest() });
             wake();
         });
@@ -529,7 +538,7 @@ impl App {
             }
             UpdateQuestion::Restart(packages) if result == DialogResult::Ok => {
                 let args: Vec<String> = std::env::args().skip(1).collect();
-                match update::relaunch(&packages.window, &crate::args::again(&args)) {
+                match relaunch(&packages.window, &args) {
                     // the shell waits for Paxon to end
                     Ok(()) => {
                         self.ui.updates.packages_installed = true;
@@ -590,7 +599,7 @@ impl App {
         let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
         let latest = self.ui.updates.latest.clone();
         let (own, asked) = (packages.clone(), version.clone());
-        let spawned = std::thread::Builder::new().name("update packages".into()).spawn(move || {
+        let spawned = portable::work("update packages", move || {
             let version = newest(version, &latest, &tx, &*wake);
             let result = packages.install(&version);
             let _ = tx.send(Msg::Installed { packages, version, result });
@@ -621,7 +630,7 @@ impl App {
         self.show_update_progress(forms, cx, &version, &text);
         let (tx, wake) = (self.ui.updates.tx.clone(), self.wake.clone());
         let latest = self.ui.updates.latest.clone();
-        let spawned = std::thread::Builder::new().name("update download".into()).spawn(move || {
+        let spawned = portable::work("update download", move || {
             let version = if or_newer { newest(version, &latest, &tx, &*wake) } else { version };
             let mut shown = 0;
             let result = update::download(install, &version, |done, total| {

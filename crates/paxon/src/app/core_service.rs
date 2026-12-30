@@ -60,6 +60,7 @@ impl Done {
 
 /// The arguments for `paxon-core` that do `job`, for the settings `file`; `default`: they are
 /// those the user's service takes by itself.
+#[cfg(not(target_family = "wasm"))]
 fn arguments(job: Job, data: Data, file: &str, default: bool) -> Vec<&str> {
     let (what, scope) = match job {
         Job::Install(s) => ("--install-service", s),
@@ -171,9 +172,14 @@ impl App {
         self.run_core_jobs(jobs, Data::Take);
     }
 
+    /// (A page has no core of its own to set up.)
+    #[cfg(target_family = "wasm")]
+    fn run_core_jobs(&mut self, _: Vec<Job>, _: Data) {}
+
     /// Runs `jobs` one after the other on a thread of its own, up to the first that fails: the
     /// window's own core ends first (for a service to be set up), then `paxon-core` does it,
     /// with administrator rights for the system.
+    #[cfg(not(target_family = "wasm"))]
     fn run_core_jobs(&mut self, jobs: Vec<Job>, data: Data) {
         let Some(settings) = self.config_path.clone() else { return };
         let default = crate::link::service_settings(&settings).is_some();
@@ -182,7 +188,7 @@ impl App {
             self.core.wait_for_service(true);
         }
         let (tx, wake) = (self.ui.core_service.tx.clone(), self.wake.clone());
-        let spawned = std::thread::Builder::new().name("core service".into()).spawn(move || {
+        let spawned = portable::work("core service", move || {
             let one = |job: Job| {
                 let program = crate::link::core_program()
                     .ok_or_else(|| "paxon-core is missing next to this program".to_string())?;

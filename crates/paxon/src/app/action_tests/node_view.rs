@@ -264,7 +264,7 @@ fn the_window_with_thousands_of_destinations() {
     let main = r.main;
     r.event(main, AppEvent::Wake);
     let request = sent(&r).0[0];
-    let begin = std::time::Instant::now();
+    let begin = portable::time::Instant::now();
     r.core(CoreEvent::NodeState { request, state: Box::new(next) });
     println!("10000 destinations: {:?}", begin.elapsed());
     assert_eq!(at(&mut r), before);

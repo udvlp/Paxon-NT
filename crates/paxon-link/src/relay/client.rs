@@ -2,6 +2,7 @@
 //! platform's certificates: a client's way to a core ([`client`], [`direct`]) as a
 //! [`Transport`], and the pieces of the relay's own protocol both sides use.
 
+use portable::time::{Duration, Instant};
 use std::cell::Cell;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream, ToSocketAddrs};
@@ -9,7 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, OnceLock};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use paxon_relay::protocol::{
     CoreId, FromRelay, Ticket, ToRelay, VERSION, connect_path, decode, encode,
@@ -18,20 +18,13 @@ use proto::wire::{ReadMessage, WriteMessage};
 use tungstenite::protocol::Message;
 
 use super::wait::{Bell, Socket};
+use super::{fits, parse_url};
 use crate::transport::{Close, Reader, Transport};
 
 /// How long the relay may take to answer a step of the login.
 const ANSWER: Duration = Duration::from_secs(15);
 /// The pause of a pump when nothing moved and the system does not let it wait for its socket.
 const PUMP_IDLE: Duration = Duration::from_millis(5);
-
-/// Whether a Noise message passes the relay (`max_frame`: its largest message).
-pub fn fits(max_frame: u32) -> Result<(), String> {
-    if (max_frame as usize) < proto::noise::NOISE_MAX {
-        return Err(format!("the relay passes messages of at most {max_frame} bytes"));
-    }
-    Ok(())
-}
 
 /// Messages for the relay waiting to go: when they are many, the writer waits (and the
 /// server's own limit drops a client that does not keep up, CC-24).
@@ -406,48 +399,6 @@ impl Write for Conn {
     }
 }
 
-/// The parts of a relay address: TLS, host, port, path before the relay's own.
-#[derive(Debug, PartialEq, Eq)]
-pub struct RelayUrl {
-    pub tls: bool,
-    pub host: String,
-    pub port: u16,
-    pub prefix: String,
-}
-
-/// Reads a relay address (`wss://relay.example.org`, `ws://192.0.2.1:9454/paxon`).
-pub fn parse_url(url: &str) -> Result<RelayUrl, String> {
-    let url = url.trim();
-    let (tls, rest) = if let Some(r) = url.strip_prefix("wss://") {
-        (true, r)
-    } else if let Some(r) = url.strip_prefix("ws://") {
-        (false, r)
-    } else {
-        return Err(format!("\"{url}\": not ws:// or wss://"));
-    };
-    let (authority, prefix) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
-    let (host, port) = if let Some(v6) = authority.strip_prefix('[') {
-        let (h, after) = v6.split_once(']').ok_or_else(|| format!("\"{url}\": no host"))?;
-        (h.to_string(), after.strip_prefix(':'))
-    } else {
-        match authority.rsplit_once(':') {
-            Some((h, p)) => (h.to_string(), Some(p)),
-            None => (authority.to_string(), None),
-        }
-    };
-    if host.is_empty() {
-        return Err(format!("\"{url}\": no host"));
-    }
-    let port = match port {
-        Some(p) => p.parse().map_err(|_| format!("\"{url}\": port"))?,
-        None if tls => 443,
-        None => 80,
-    };
-    let prefix = prefix.trim_end_matches('/');
-    let prefix = if prefix.is_empty() { String::new() } else { format!("/{prefix}") };
-    Ok(RelayUrl { tls, host, port, prefix })
-}
-
 /// rustls with ring and the platform's certificates, made once.
 fn tls_config() -> Result<Arc<rustls::ClientConfig>, String> {
     static CONFIG: OnceLock<Result<Arc<rustls::ClientConfig>, String>> = OnceLock::new();
@@ -501,26 +452,6 @@ pub fn open(url: &str, path: &str) -> Result<Ws, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn relay_addresses_read() {
-        let u = parse_url("wss://relay.example.org").unwrap();
-        assert_eq!(
-            u,
-            RelayUrl {
-                tls: true,
-                host: "relay.example.org".into(),
-                port: 443,
-                prefix: String::new()
-            }
-        );
-        let u = parse_url(" ws://192.0.2.1:9454/paxon/ ").unwrap();
-        assert_eq!((u.tls, u.port, u.prefix.as_str()), (false, 9454, "/paxon"));
-        assert_eq!(parse_url("ws://[::1]:9454").unwrap().host, "::1");
-        assert!(parse_url("http://x").is_err());
-        assert!(parse_url("wss://").is_err());
-        assert!(parse_url("ws://x:port").is_err());
-    }
 
     /// How long anything may take here: a wake that was missed fails the test.
     const LONG: Duration = Duration::from_secs(20);

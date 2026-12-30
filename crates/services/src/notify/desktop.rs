@@ -259,7 +259,7 @@ fn connect(a: &Address) -> io::Result<UnixStream> {
 
 /// Logs in as the user the process runs as, whom the bus sees at the socket.
 fn login(stream: &mut UnixStream) -> io::Result<()> {
-    let uid = std::fs::metadata("/proc/self")?.uid().to_string();
+    let uid = portable::fs::metadata("/proc/self")?.uid().to_string();
     let hex: String = uid.bytes().map(|b| format!("{b:02x}")).collect();
     stream.write_all(format!("\0AUTH EXTERNAL {hex}\r\n").as_bytes())?;
     let mut answer = Vec::new();

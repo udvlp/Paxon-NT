@@ -3,10 +3,10 @@
 //! core shows its folders, to fetch what it received; a folder of the settings is chosen there.
 //! Every piece goes as a command of its own; the next follows its answer.
 
+use portable::fs::File;
 use std::collections::HashMap;
-use std::fs::File;
 use std::io::{Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use paxcore::{ChannelNo, Command, FolderEntry, RequestId, SendFile, SendSource};
 use widgets::Control;
@@ -231,6 +231,14 @@ impl FilesDialog {
     }
 }
 
+/// Where `target` is, as the user finds it: a page hands the file to the browser, which has a
+/// folder of its own for it.
+fn saved_as(target: &Path) -> String {
+    let page = cfg!(target_family = "wasm");
+    let name = target.file_name().filter(|_| page).map(Path::new);
+    name.unwrap_or(target).to_string_lossy().into_owned()
+}
+
 impl App {
     /// The uploads, the downloads and the folder asked for get no answer (the connection to
     /// the core was made anew without what came meanwhile): they end with `text` (CC-17).
@@ -244,7 +252,7 @@ impl App {
         }
         for d in downloads {
             drop(d.file);
-            let _ = std::fs::remove_file(&d.target);
+            let _ = portable::fs::remove_file(&d.target);
             self.ui.add_report(i18n::tr!(t::DOWNLOAD_FAILED, &d.name, text));
         }
         if any {
@@ -494,7 +502,7 @@ impl App {
         };
         if let Err(e) = written {
             drop(d.file);
-            let _ = std::fs::remove_file(&d.target);
+            let _ = portable::fs::remove_file(&d.target);
             self.ui.add_report(i18n::tr!(t::DOWNLOAD_FAILED, &d.name, &e));
             self.show_files_progress(cx, None);
             return;
@@ -503,7 +511,7 @@ impl App {
         if data.is_empty() || done >= size {
             let _ = d.file.flush();
             self.show_files_progress(cx, None);
-            let note = i18n::tr!(t::DOWNLOADED, &d.target.to_string_lossy().into_owned());
+            let note = i18n::tr!(t::DOWNLOADED, &saved_as(&d.target));
             if let Some((form, _)) = self.dialogs.find_mut::<FilesDialog>()
                 && let Some(root) = cx.get(form)
             {

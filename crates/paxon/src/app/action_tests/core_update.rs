@@ -31,7 +31,7 @@ fn button(r: &mut Rig) -> Option<(String, String)> {
 
 /// The answer of the core asked.
 fn answered(r: &mut Rig) -> String {
-    let (main, start) = (r.main, std::time::Instant::now());
+    let (main, start) = (r.main, portable::time::Instant::now());
     while r.h.find(msg_box::FORM).is_none() {
         assert!(start.elapsed() < std::time::Duration::from_secs(10), "no answer");
         std::thread::sleep(std::time::Duration::from_millis(20));

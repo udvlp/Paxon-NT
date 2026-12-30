@@ -101,7 +101,7 @@ fn the_device_page_calibrates_a_sixpack_tnc() {
     r.event(r.main, AppEvent::Wake);
     assert_eq!(button(&mut r), stop);
     for until in r.app.model.ports.calibrations.values_mut() {
-        *until = std::time::Instant::now();
+        *until = portable::time::Instant::now();
     }
     r.event(r.main, AppEvent::Wake);
     assert_eq!(button(&mut r), i18n::form::devices::CALIBRATE.text());

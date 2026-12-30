@@ -53,8 +53,27 @@ pub(super) fn present(
     };
     surface.resize(w, h)?;
     let mut buf = surface.buffer_mut()?;
-    blit(&mut buf, size.width as usize, size.height as usize, image, inset, fill);
+    let (width, height) = (size.width as usize, size.height as usize);
+    // a browser takes the picture in another form, which costs more than drawing it: only the
+    // rows that changed
+    #[cfg(target_family = "wasm")]
+    if buf.age() == 1 {
+        let before = buf.to_vec();
+        blit(&mut buf, width, height, image, inset, fill);
+        let Some((first, last)) = changed_rows(&before, &buf, width) else { return Ok(()) };
+        let rows = NonZeroU32::new((last - first + 1) as u32).unwrap_or(NonZeroU32::MIN);
+        let changed = softbuffer::Rect { x: 0, y: first as u32, width: w, height: rows };
+        return buf.present_with_damage(&[changed]);
+    }
+    blit(&mut buf, width, height, image, inset, fill);
     buf.present()
+}
+
+/// The first and the last row in which two pictures `width` pixels wide differ.
+#[cfg(any(target_family = "wasm", test))]
+fn changed_rows(a: &[u32], b: &[u32], width: usize) -> Option<(usize, usize)> {
+    let mut rows = a.chunks_exact(width).zip(b.chunks_exact(width)).map(|(a, b)| a != b);
+    Some((rows.clone().position(|d| d)?, rows.rposition(|d| d)?))
 }
 
 /// A frame of the form's colour around the client area, inside the window. The form's
@@ -75,6 +94,8 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         && w.caption != f.title
     {
         f.window.set_title(&w.caption);
+        #[cfg(target_family = "wasm")]
+        super::web::set_title(s.id, &w.caption);
         f.title.clone_from(&w.caption);
     }
     s.interaction.set_caret_visible(&mut s.root, f.focused && f.caret_visible);
@@ -102,6 +123,11 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         let (k, inset) = (f.scale, f.scale.px(f.border));
         let (x, y) = (k.px(r.x), k.px(r.y));
         let (w, h) = (k.px(r.right()) - x, k.px(r.bottom()) - y);
+        #[cfg(target_family = "wasm")]
+        super::web::caret(
+            s.id,
+            crate::bitmap::Rect::new(k.logical(x + inset), k.logical(y + inset), 1, r.h),
+        );
         let data = winit::window::ImeRequestData::default().with_cursor_area(
             PhysicalPosition::new(x + inset, y + inset).into(),
             PhysicalSize::new(w.max(0) as u32, h.max(0) as u32).into(),
@@ -109,4 +135,19 @@ pub(super) fn paint_form(fonts: &Fonts, s: &mut Slot, f: &mut FormWindow) {
         let _ = f.window.request_ime_update(winit::window::ImeRequest::Update(data));
     }
     f.ime_area = area;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::changed_rows;
+
+    #[test]
+    fn only_the_rows_that_changed_are_shown() {
+        let (a, mut b) = ([0u32; 12], [0u32; 12]);
+        assert_eq!(changed_rows(&a, &b, 3), None);
+        b[4] = 1;
+        assert_eq!(changed_rows(&a, &b, 3), Some((1, 1)));
+        b[11] = 1;
+        assert_eq!(changed_rows(&a, &b, 3), Some((1, 3)));
+    }
 }

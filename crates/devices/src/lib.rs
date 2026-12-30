@@ -28,6 +28,8 @@ pub mod kiss;
 pub mod launch;
 pub mod line;
 pub mod link;
+#[cfg(target_family = "wasm")]
+mod no_hid;
 #[cfg(test)]
 #[path = "../tests/ports/mod.rs"]
 mod ports;

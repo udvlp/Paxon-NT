@@ -2,8 +2,8 @@
 //! stored (one JSON file), whether it has changes to save, and opening, importing and setting
 //! aside.
 
+use portable::fs;
 use std::cell::RefCell;
-use std::fs;
 use std::io::{self, Write};
 use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};

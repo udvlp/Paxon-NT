@@ -29,7 +29,12 @@ pub(super) fn show_core(root: &mut Control, link: Option<&LinkState>) {
     use i18n::main as t;
     with_item(root, main_win::CORE_MENU, |item| {
         let Some(l) = link else {
-            item.visible = false;
+            // (in a page the way to one)
+            item.visible = cfg!(target_family = "wasm");
+            item.hint = t::CORE_NOT_CONNECTED.text().to_string();
+            if let Some(m) = &mut item.mark {
+                (m.symbol, m.tone) = (Symbol::Globe, Tone::Bad);
+            }
             return;
         };
         item.visible = true;

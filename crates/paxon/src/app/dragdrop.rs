@@ -3,8 +3,8 @@
 //! connected channel. Resting on a channel button for a moment while dragging switches to its
 //! channel. An open send wizard takes a drop on itself.
 
+use portable::time::{Duration, Instant};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
 
 use widgets::window::{Context, Flow};
 

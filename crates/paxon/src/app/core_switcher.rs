@@ -46,6 +46,10 @@ pub(super) fn short(name: &str) -> String {
 
 /// The name of this computer's core: the computer's, marked as this one ("xps17 (lokal)").
 fn local_name() -> String {
+    // (a page has none: it is not connected yet)
+    if cfg!(target_family = "wasm") {
+        return i18n::main::CORE_NOT_CONNECTED.text().to_string();
+    }
     let name = computer_name();
     if name.is_empty() {
         i18n::main::CORE_THIS_COMPUTER.text().to_string()
@@ -62,6 +66,9 @@ fn core_items(favorites: &Favorites, active: Active) -> Vec<MenuItem> {
         checked: active == Active::Local,
         ..Default::default()
     }];
+    if cfg!(target_family = "wasm") {
+        items.clear();
+    }
     for (i, f) in favorites.cores.iter().enumerate() {
         items.push(MenuItem {
             name: format!("{}{i}", main_win::FAVORITE_ITEM),
@@ -127,7 +134,7 @@ impl App {
             link.map_or("", |l| l.program.as_str()),
             link.is_some_and(|l| l.connected),
             self.ui.core_state.state.as_ref(),
-            std::time::Instant::now(),
+            portable::time::Instant::now(),
         );
         root.for_each_item_mut(&mut |i| {
             if i.name == main_win::CORE_MENU {

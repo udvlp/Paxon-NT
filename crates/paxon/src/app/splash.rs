@@ -3,7 +3,7 @@
 //! is done. It opens before the main window (AppEvent::Starting); the start runs while it is
 //! shown (AppEvent::Preparing), each step drawn at once.
 
-use std::time::{Duration, Instant};
+use portable::time::{Duration, Instant};
 
 use paxcore::Waker;
 use widgets::widget::DialogResult;
@@ -24,17 +24,6 @@ pub enum Splash {
     Starting(FormId),
     /// Shown until the instant (the start is done).
     Shown(FormId, Instant),
-}
-
-/// Wakes the event loop after `after` (from a thread of its own).
-fn wake_after(wake: Waker, after: Duration) -> bool {
-    std::thread::Builder::new()
-        .name("splash".into())
-        .spawn(move || {
-            std::thread::sleep(after);
-            wake();
-        })
-        .is_ok()
 }
 
 impl Splash {
@@ -71,7 +60,7 @@ impl Splash {
             return;
         }
         self.status(cx, i18n::tr!(i18n::main::READY));
-        wake_after(wake, SHOWN_FOR + Duration::from_millis(20));
+        portable::after(SHOWN_FOR + Duration::from_millis(20), move || wake());
         *self = Splash::Shown(id, Instant::now() + SHOWN_FOR);
     }
 

@@ -7,7 +7,7 @@ use super::persist::SAVE_MAGIC;
 use super::*;
 use crate::font::Fonts;
 use crate::scale::Scale;
-use std::time::Instant;
+use portable::time::Instant;
 
 /// Fonts with Paxon.fon of the repository (`resources/fonts`).
 pub(crate) fn fonts() -> Option<Fonts> {

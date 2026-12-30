@@ -183,7 +183,7 @@ mod tests {
             assert_eq!(open(&path).map(|p| p.dimensions()), Ok((40, 30)), "{name}");
         }
         let text = dir.path().join("e.JPG");
-        std::fs::write(&text, "no picture").unwrap();
+        portable::fs::write(&text, "no picture").unwrap();
         assert!(is_picture(&text) && open(&text).is_err());
         assert!(!is_picture(Path::new("jpg")) && !is_picture(Path::new("a.txt")));
     }

@@ -17,7 +17,7 @@
 //! its files ([`Config::save_core`], [`Config::save_client`]). The window's values in the
 //! core's files (written before the split) count only as long as the window has no files.
 
-use std::fs;
+use portable::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
@@ -113,13 +113,13 @@ pub(crate) fn unsplit(path: &Path) -> bool {
 /// Copies the file `path`, if there is one, to `<name>.bak` (`<name>.1.bak`, ... if that
 /// exists already).
 pub(crate) fn keep_copy(path: &Path) -> Result<(), Error> {
-    if !path.exists() {
+    if !portable::fs::is_there(path) {
         return Ok(());
     }
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let mut copy = path.with_file_name(format!("{name}.bak"));
     let mut n = 1;
-    while copy.exists() {
+    while portable::fs::is_there(&copy) {
         copy = path.with_file_name(format!("{name}.{n}.bak"));
         n += 1;
     }

@@ -3,7 +3,7 @@
 //! protocol. The session makes a [`Transfer`] of it: it reports the baud rate, ends the
 //! transfer exactly once, waits for a file being stored and hands on what arrives meanwhile.
 
-use std::time::Instant;
+use portable::time::Instant;
 
 use crate::common::*;
 use crate::drain::{Drain, Drained};
