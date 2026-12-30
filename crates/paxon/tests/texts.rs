@@ -483,6 +483,42 @@ fn the_access_of_a_computer_with_a_long_name_fits() {
     assert!(found.is_empty(), "texts wider than their controls:\n  {}", found.join("\n  "));
 }
 
+/// What Add another computer says of the access as it is typed fits into its note.
+#[test]
+fn the_notes_of_a_new_access_fit() {
+    use i18n::form::core_connection as t;
+    use paxon::forms::core_connection::id;
+    let mut found = Vec::new();
+    let mut sets = vec![(" (Selawik)", fonts().with_selawik())];
+    if fonts().has_segoe() {
+        sets.push((" (Segoe UI)", fonts()));
+    }
+    for (what, fonts) in &sets {
+        each_language_in(fonts, |lang, fonts, forms| {
+            let form = &forms.iter().find(|(n, _)| n == id::FORM).unwrap().1;
+            for text in [
+                t::NO_ADDRESS,
+                t::NO_RELAY,
+                t::BAD_ADDRESS,
+                t::BAD_RELAY,
+                t::BAD_CORE,
+                t::BAD_KEY,
+                t::NO_NAME,
+                t::FROM_CLIPBOARD,
+                t::FROM_ADDRESS,
+                t::NOTE_CHANGE,
+            ] {
+                let mut c = form.find(id::NOTE).unwrap().clone();
+                c.set_caption(text.text_in(lang));
+                if let Some(o) = overflow(&c, fonts) {
+                    found.push(format!("{}{what}: {o}", code(lang)));
+                }
+            }
+        });
+    }
+    assert!(found.is_empty(), "notes wider than their label:\n  {}", found.join("\n  "));
+}
+
 /// Fails unless each finding of `found` is allowed: it starts with the first and contains the
 /// second text of an entry of `allowed`; and unless each entry still allows a finding.
 fn check(found: &[String], allowed: impl IntoIterator<Item = (String, String)>, what: &str) {

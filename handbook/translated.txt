@@ -6,7 +6,7 @@ es/axudp be7cce8cf7e59b76
 es/axudp-users 1e0a6ebb9e9bbd0c
 es/backup cc9008f850382390
 es/beacon-aprs 87fa895174ed8b8d
-es/browser 0d66cb48229e05c8
+es/browser b80c49e8f1492297
 es/choose-device 45e35fb2842e7e54
 es/connecting 6c226b18e41ebcd4
 es/convers cd944683f5b4eeb4
@@ -74,7 +74,7 @@ fr/axudp be7cce8cf7e59b76
 fr/axudp-users 1e0a6ebb9e9bbd0c
 fr/backup cc9008f850382390
 fr/beacon-aprs 87fa895174ed8b8d
-fr/browser 0d66cb48229e05c8
+fr/browser b80c49e8f1492297
 fr/choose-device 45e35fb2842e7e54
 fr/connecting 6c226b18e41ebcd4
 fr/convers cd944683f5b4eeb4
@@ -142,7 +142,7 @@ it/axudp be7cce8cf7e59b76
 it/axudp-users 1e0a6ebb9e9bbd0c
 it/backup cc9008f850382390
 it/beacon-aprs 87fa895174ed8b8d
-it/browser 0d66cb48229e05c8
+it/browser b80c49e8f1492297
 it/choose-device 45e35fb2842e7e54
 it/connecting 6c226b18e41ebcd4
 it/convers cd944683f5b4eeb4
@@ -210,7 +210,7 @@ nl/axudp be7cce8cf7e59b76
 nl/axudp-users 1e0a6ebb9e9bbd0c
 nl/backup cc9008f850382390
 nl/beacon-aprs 87fa895174ed8b8d
-nl/browser 0d66cb48229e05c8
+nl/browser b80c49e8f1492297
 nl/choose-device 45e35fb2842e7e54
 nl/connecting 6c226b18e41ebcd4
 nl/convers cd944683f5b4eeb4
@@ -278,7 +278,7 @@ pt/axudp be7cce8cf7e59b76
 pt/axudp-users 1e0a6ebb9e9bbd0c
 pt/backup cc9008f850382390
 pt/beacon-aprs 87fa895174ed8b8d
-pt/browser 0d66cb48229e05c8
+pt/browser b80c49e8f1492297
 pt/choose-device 45e35fb2842e7e54
 pt/connecting 6c226b18e41ebcd4
 pt/convers cd944683f5b4eeb4

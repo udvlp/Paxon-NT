@@ -81,6 +81,10 @@ Não estão incluídos:
 :   O computador do rádio está desligado ou não tem sessão iniciada no relay, ou o acesso contém apenas um endereço. Ative o relay, autorize
     depois de novo o browser com o mesmo nome e use a nova linha de acesso.
 
+«A linha de acesso não contém um relay…»; **OK** continua a cinzento
+:   O relay não estava ativo no computador do rádio quando o browser foi autorizado. Ative-o, autorize depois de novo o browser com o mesmo
+    nome e use a nova linha de acesso.
+
 «O outro computador não conhece esta chave»
 :   O acesso foi bloqueado ou dado de novo com o mesmo nome. Autorize outra vez o browser.
 

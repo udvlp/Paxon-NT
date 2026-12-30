@@ -81,6 +81,10 @@ Ne sont pas compris :
 :   L’ordinateur radio est éteint ou n’est pas connecté au relais, ou l’accès ne contient qu’une adresse. Activez le relais, autorisez ensuite
     de nouveau le navigateur sous le même nom et utilisez la nouvelle ligne d’accès.
 
+« La ligne d’accès ne contient pas de relais… » ; **OK** reste grisé
+:   Le relais n’était pas activé sur l’ordinateur radio au moment de l’autorisation. Activez-le, autorisez ensuite de nouveau le navigateur sous
+    le même nom et utilisez la nouvelle ligne d’accès.
+
 « L’autre ordinateur ne connaît pas cette clé »
 :   L’accès a été bloqué, ou accordé de nouveau sous le même nom. Autorisez de nouveau le navigateur.
 

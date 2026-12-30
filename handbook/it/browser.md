@@ -80,6 +80,10 @@ Non sono compresi:
 :   Il computer radio è spento o non è connesso al relay, oppure l’accesso contiene solo un indirizzo. Attiva il relay, poi autorizza di nuovo
     il browser con lo stesso nome e usa la nuova riga di accesso.
 
+«La riga di accesso non contiene un relay…»; **OK** resta grigio
+:   Quando il browser è stato autorizzato, il relay non era attivo sul computer radio. Attivalo, poi autorizza di nuovo il browser con lo stesso
+    nome e usa la nuova riga di accesso.
+
 «L’altro computer non conosce questa chiave»
 :   L’accesso è stato bloccato o rilasciato di nuovo con lo stesso nome. Autorizza di nuovo il browser.
 

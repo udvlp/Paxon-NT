@@ -81,6 +81,10 @@ Niet inbegrepen zijn:
 :   De radiocomputer staat uit of is niet aangemeld bij de relay, of de toegang bevat alleen een adres. Schakel de relay in, sta de browser
     daarna onder dezelfde naam opnieuw toe en gebruik de nieuwe toegangsregel.
 
+«De toegangsregel bevat geen relay…»; **OK** blijft grijs
+:   Bij het toestaan was de relay op de radiocomputer niet ingeschakeld. Schakel de relay in, sta de browser daarna onder dezelfde naam opnieuw
+    toe en gebruik de nieuwe toegangsregel.
+
 «De andere computer kent deze sleutel niet»
 :   De toegang is geblokkeerd of onder dezelfde naam opnieuw gegeven. Sta de browser opnieuw toe.
 

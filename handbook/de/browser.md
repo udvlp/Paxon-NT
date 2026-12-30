@@ -81,6 +81,10 @@ Nicht enthalten sind:
 :   Der Funkrechner ist ausgeschaltet oder nicht am Relay angemeldet, oder der Zugang enthält nur eine Adresse. Schalte das Relay ein, lass den
     Browser danach unter demselben Namen erneut zu und verwende die neue Zugangszeile.
 
+»Die Zugangszeile enthält kein Relay …«; **OK** bleibt grau
+:   Beim Zulassen war das Relay auf dem Funkrechner nicht eingeschaltet. Schalte es ein, lass den Browser danach unter demselben Namen erneut
+    zu und verwende die neue Zugangszeile.
+
 »Der andere Rechner kennt diesen Schlüssel nicht«
 :   Der Zugang ist gesperrt oder unter demselben Namen neu erteilt worden. Lass den Browser erneut zu.
 

@@ -79,6 +79,10 @@ Not included are:
 :   The radio computer is switched off or not logged in at the relay, or the access contains an address only. Switch the relay on, then allow the
     browser again under the same name and use the new access line.
 
+»The access line does not hold a relay …«; **OK** stays grey
+:   The relay was not switched on at the radio computer when the browser was allowed. Switch it on, then allow the browser again under the
+    same name and use the new access line.
+
 »The other computer does not know this key«
 :   The access has been blocked or granted anew under the same name. Allow the browser again.
 

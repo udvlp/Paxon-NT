@@ -75,7 +75,10 @@ fn problem(choice: &CoreChoice) -> Option<i18n::Id> {
     let valid = proto::with_port(address)
         .rsplit_once(':')
         .is_some_and(|(host, port)| !host.is_empty() && port.parse::<u16>().is_ok_and(|p| p > 0));
-    if !valid && !(address.is_empty() && !relay.is_empty()) {
+    if address.is_empty() && relay.is_empty() && choice.key().is_some() {
+        // an access line of a core without a relay: a page has no way to it by its address
+        Some(if cfg!(target_family = "wasm") { t::NO_RELAY } else { t::NO_ADDRESS })
+    } else if !valid && !(address.is_empty() && !relay.is_empty()) {
         Some(t::BAD_ADDRESS)
     } else if !relay.is_empty() && paxon_link::relay::parse_url(relay).is_err() {
         Some(t::BAD_RELAY)
@@ -519,7 +522,7 @@ mod tests {
             bad(CoreChoice { relay: "relay".into(), ..relayed.clone() }),
             Some(t::BAD_RELAY)
         );
-        assert_eq!(bad(CoreChoice { relay: String::new(), ..relayed }), Some(t::BAD_ADDRESS));
+        assert_eq!(bad(CoreChoice { relay: String::new(), ..relayed }), Some(t::NO_ADDRESS));
         // the local core needs none of it
         assert_eq!(bad(CoreChoice { remote: false, address: "x".into(), ..ok }), None);
     }

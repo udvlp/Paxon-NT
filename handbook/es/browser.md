@@ -82,6 +82,10 @@ No se incluyen:
 :   El ordenador de radio está apagado o no está conectado al relé, o el acceso contiene solo una dirección. Activa el relé, permite después de
     nuevo el navegador con el mismo nombre y usa la nueva línea de acceso.
 
+«La línea de acceso no contiene ningún relé…»; **Aceptar** sigue en gris
+:   El relé no estaba activado en el ordenador de radio al permitir el navegador. Actívalo, permite después de nuevo el navegador con el mismo
+    nombre y usa la nueva línea de acceso.
+
 «El otro ordenador no conoce esta clave»
 :   El acceso se ha bloqueado o se ha dado de nuevo con el mismo nombre. Permite otra vez el navegador.
 
