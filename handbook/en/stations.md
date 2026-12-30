@@ -37,6 +37,10 @@ starts with its callsign filled in.
     answers to [remote commands](page:remote-commands). **Like Paxon** is the language of the program. Your own texts stay as they
     are.
 
+::: since 4.0.4069
+Another **Type** takes effect at once, also for an existing connection with exactly this callsign.
+:::
+
 ## Differing settings {#own}
 
 The other pages correspond to those of the general settings, but apply to this station only:

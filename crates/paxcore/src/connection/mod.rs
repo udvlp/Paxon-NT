@@ -8,7 +8,7 @@
 
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::api::{
     ChannelInfo, ChannelNo, ConnStatus, DisconnectReason, Event, OutputKind, StationType,
@@ -38,7 +38,7 @@ fn timestamp_suffix(now: jiff::civil::DateTime) -> String {
 }
 
 /// How often a busy line watcher is asked whether its work is done.
-const WATCHER_POLL: std::time::Duration = std::time::Duration::from_millis(100);
+const WATCHER_POLL: Duration = Duration::from_millis(100);
 /// How far the disconnect of a connection has gone: the level asked for (none: not asked)
 /// and whether the link has been told. `End` is told once everything has been sent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,6 +83,9 @@ fn release(p: &mut dyn Protocol) {
     let mut queue = VecDeque::new();
     let _ = guarded(|| p.disconnected(&mut ProtocolIo::detached(&info, &mut queue)));
 }
+
+/// Time without an own line in a convers until an empty one is sent.
+const CONVERS_IDLE: Duration = Duration::from_secs(25 * 60);
 
 /// How text goes to the other station ([`Connection::send_text_data`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +146,10 @@ pub(crate) struct Connection {
     pub status: ConnStatus,
     pub station_type: StationType,
     last_station_type: StationType,
+    /// The type the station database named when last asked (None: automatic).
+    db_type: Option<StationType>,
+    /// The type before one was set in the station database during the connection.
+    recognized_type: Option<StationType>,
     pub disc: Disc,
     pub local_echo: bool,
     /// The character set chosen in the menu (Auto: as the other station writes, [`Self::utf8`]).
@@ -173,6 +180,8 @@ pub(crate) struct Connection {
     pub watcher: Option<Box<dyn LineWatcher>>,
     /// Poll the watcher at this time.
     pub watcher_wake: Option<Instant>,
+    /// When the next empty line is due in a convers ([`Self::keep_in_convers`]).
+    pub convers_wake: Option<Instant>,
     /// Data a protocol has given back ([`ProtocolIo::pass_back`]).
     passed_back: Vec<u8>,
     /// Received lines may be remote commands: false on a hostmode
@@ -223,6 +232,8 @@ impl Connection {
             status: ConnStatus::Connecting,
             station_type: StationType::Unknown,
             last_station_type: StationType::Unknown,
+            db_type: None,
+            recognized_type: None,
             disc: Disc::default(),
             local_echo: true,
             charset: crate::api::Charset::Latin1,
@@ -242,6 +253,7 @@ impl Connection {
             remote: None,
             watcher: None,
             watcher_wake: None,
+            convers_wake: None,
             passed_back: Vec::new(),
             remote_possible: true,
             compression: Compression::default(),
@@ -358,7 +370,9 @@ impl Connection {
                 self.send_text_data(&b, SendOpts { user: false, ..SendOpts::TEXT }, cx);
             }
         }
-        if !restored {
+        if restored {
+            self.look_up_station_type(cx);
+        } else {
             self.init_standard(cx);
         }
     }
@@ -504,7 +518,8 @@ impl Connection {
             if self.in_bpq_chat() {
                 cx.out.write(OutputKind::Sent, &bpq_chat_echo(&self.my_call, &d));
             } else if convers {
-                cx.out.write(OutputKind::Sent, &convers_echo(&self.my_call, &d));
+                let echo = convers_echo(&self.my_call, self.text.convers_colon, &d);
+                cx.out.write(OutputKind::Sent, &echo);
             }
         }
         for c in text::chunks(&d, ax25::MAX_INFO) {
@@ -516,7 +531,29 @@ impl Connection {
         if d.is_empty() {
             return;
         }
+        // the time without an own line begins again
+        self.convers_wake = None;
         self.pump_send_queue(cx);
+    }
+
+    /// In a convers an empty line goes out after [`CONVERS_IDLE`] without an own one: nodes and
+    /// servers disconnect who is idle for long. The servers pass none on, and it is not shown.
+    /// Not in the chat of BPQ, which is another program.
+    pub fn keep_in_convers(&mut self, cx: &mut Ctx) {
+        let there = self.outgoing
+            && self.status == ConnStatus::Connected
+            && self.disc.level.is_none()
+            && self.protocol.is_none()
+            && self.station_type == StationType::Convers
+            && !self.in_bpq_chat();
+        if !there {
+            self.convers_wake = None;
+            return;
+        }
+        if self.convers_wake.is_some_and(|t| cx.now.at >= t) {
+            self.send_text_data(b"\r", SendOpts::HIDDEN, cx);
+        }
+        self.convers_wake.get_or_insert(cx.now.at + CONVERS_IDLE);
     }
 
     /// Bytes as they are, past the protocol.
@@ -860,9 +897,10 @@ impl Connection {
 
 /// Text sent into a convers as the others' is shown ([`Out::received`]): `<call>: text` with
 /// the own call in lower case without SSID, wrapped at words, the text of every line in the
-/// same column. A command of the server (`/who`) and an empty line stay as they are.
-fn convers_echo(my_call: &str, data: &[u8]) -> String {
-    let nick = format!("<{}>:", paxtypes::strip_ssid(my_call).to_ascii_lowercase());
+/// same column; `colon`: the server writes one. A command of the server (`/who`) and an empty line stay as they are.
+fn convers_echo(my_call: &str, colon: bool, data: &[u8]) -> String {
+    let colon = if colon { ":" } else { "" };
+    let nick = format!("<{}>{colon}", paxtypes::strip_ssid(my_call).to_ascii_lowercase());
     let mut out = String::new();
     for line in text::decode_for_console(data).split_inclusive('\n') {
         let (body, end) = match line.strip_suffix('\n') {
@@ -2134,6 +2172,40 @@ mod tests {
         // what goes out is the text as typed
         assert_eq!(text::decode_for_console(&t.sent()), typed);
 
+        // a server that writes no colon: from its first line on
+        let echo = |lines: &[&[u8]]| {
+            let mut t = T::new(true);
+            t.rx(b"conversd @ cq0psx PingPong-Release 3.12 (X)NET - Type /HELP for help.\r");
+            t.c.local_echo = true;
+            t.c.my_call = "DK5TX".into();
+            lines.iter().for_each(|l| t.rx(l));
+            t.events.clear();
+            let mut cx = Ctx {
+                out: Out { events: &mut t.events, chan: &mut t.chan },
+                ext: &NoExtensions,
+                settings: &t.settings,
+                now: Now::system(),
+            };
+            t.c.send_text("hey\n", &mut cx);
+            t.events
+                .iter()
+                .find_map(|e| match e {
+                    Event::Output { kind: OutputKind::Sent, text, .. } => Some(text.clone()),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let (with, without) = ("<dk5tx>:  hey\n", "<dk5tx>   hey\n");
+        assert_eq!(echo(&[]), with);
+        assert_eq!(echo(&[b"<dg1faz>: a\r"]), with);
+        assert_eq!(echo(&[b"<dg1faz> a\r"]), without);
+        assert_eq!(echo(&[b"<*dg1faz*> a\r"]), without);
+        // what tells nothing: a help text, a text in brackets
+        assert_eq!(echo(&[b"<text> a\r", b"*** x\r"]), with);
+        assert_eq!(echo(&[b"<dg1faz> a\r", b"<dg1faz> (haha): b\r"]), without);
+        // the last line counts
+        assert_eq!(echo(&[b"<dg1faz> a\r", b"<dg1faz>: a\r"]), with);
+
         // elsewhere the echo is the text itself
         let mut t = T::new(true);
         t.c.station_type = StationType::Terminal;
@@ -2223,6 +2295,11 @@ mod tests {
         assert_eq!(shown(&["<g1a>: a\r<*g1a*>: b\r"]), "<g1a>:    a\n<*g1a*>:  b\n");
         assert_eq!(shown(&["<5:dl1aaa>: a\r    b\r"]), format!("<5:dl1aaa>: a\n{ten}b\n"));
         assert_eq!(shown(&["<*dl1aaa*> (14:05): a\r"]), "<*dl1aaa*> (14:05): a\n");
+        // a server without colons
+        assert_eq!(
+            shown(&["<dg1faz> a\r    b\r<dk5tx> (c) d\r<5:g1a> e\r"]),
+            format!("<dg1faz>  a\n{ten}b\n<dk5tx>   (c) d\n<5:g1a>   e\n")
+        );
         // lists, status lines and what only looks like a call
         for other in ["Host  Users\r  db0abc  3\r", "*** x:\r    a\r", "<a b>: c\r", "<a> b\r"] {
             assert_eq!(

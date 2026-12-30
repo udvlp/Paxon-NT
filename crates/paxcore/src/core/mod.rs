@@ -607,6 +607,9 @@ impl Core {
             self.run_beacons();
             self.run_lending();
             self.run_old_stations();
+            for ci in 0..self.conns.len() {
+                self.with_conn(ci, |c, cx| c.keep_in_convers(cx));
+            }
             self.run_ports();
             self.answer_programs();
             self.run_radios();
@@ -616,9 +619,17 @@ impl Core {
         for (port, frame) in self.signals.drain(..) {
             self.heard.signal(port, &frame);
         }
-        for (call, station) in self.ext.station_changes() {
-            self.events.push(Event::Station { call, station });
+        let changes = self.ext.station_changes();
+        if !changes.is_empty() {
             self.save_due = true;
+            for ci in 0..self.conns.len() {
+                if self.conns[ci].status == crate::ConnStatus::Connected {
+                    self.with_conn(ci, |c, cx| c.stations_changed(cx));
+                }
+            }
+        }
+        for (call, station) in changes {
+            self.events.push(Event::Station { call, station });
         }
         if std::mem::take(&mut self.save_due) {
             self.save(false);
@@ -730,7 +741,7 @@ impl Core {
             if c.disc.ending() {
                 d = d.min(DISC_CHECK);
             }
-            for t in [c.wake, c.watcher_wake].into_iter().flatten() {
+            for t in [c.wake, c.watcher_wake, c.convers_wake].into_iter().flatten() {
                 d = d.min(t.saturating_duration_since(now.at));
             }
         }

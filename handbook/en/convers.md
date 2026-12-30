@@ -13,6 +13,11 @@ At the prompt of the node, `CONVERS 7` enters channel 7, without a number channe
 
 Commands can be shortened. The idle timeout of the node does not apply in the convers.
 
+::: since 4.0.4069
+Other nodes and servers disconnect users who send nothing for a long time. In the convers Paxon therefore sends an empty line 25 minutes
+after your last own line; neither the others nor you see it. It does not do so in the chat of BPQ.
+:::
+
 ## Channels {#channels}
 
 | Command | Effect |
@@ -74,6 +79,11 @@ Whoever opens a channel from 1 upwards is its operator. `/mode` shows the modes,
 ::: since 4.0.4066
 Paxon shows the convers of every node in the same way: the text of a message always begins after 10 characters, in the lines that
 follow and after short callsigns too.
+:::
+
+::: since 4.0.4069
+Paxon shows your own lines as the server shows those of the others: with a colon behind the callsign or, as soon as a line comes without
+one, without.
 :::
 
 ## Network and servers {#net}

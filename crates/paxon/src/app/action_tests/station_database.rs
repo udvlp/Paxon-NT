@@ -611,6 +611,38 @@ fn station_database_language() {
     assert_eq!(r.app.stations.borrow().get("DL1ABC").unwrap().language, "XX");
 }
 
+/// The type chosen goes to the core at once, without the other fields; closed, the dialog
+/// sends it no second time.
+#[test]
+fn station_database_type_counts_at_once() {
+    let fonts = crate::resources::fonts();
+    let mut r = Rig::new(&fonts);
+    r.app.stations.borrow_mut().add("DB0ABC").unwrap();
+    r.menu(main_win::STATIONS_ITEM);
+    let s = r.form(stations_win::FORM);
+    r.core.take_sent();
+    let changes = |r: &mut Rig| -> Vec<paxcore::Station> {
+        let sent = r.core.take_sent().into_iter();
+        sent.filter_map(|c| match c {
+            Command::ChangeStation { station, .. } => station,
+            _ => None,
+        })
+        .collect()
+    };
+    ui::set_text(r.root(s), stations_win::NAME, "Testdigi");
+    let i = paxcore::StationType::ALL.iter().position(|t| *t == paxcore::StationType::Convers);
+    r.root(s).find_mut(stations_win::STATION_TYPE).unwrap().set_selected(i);
+    r.event(s, AppEvent::Control(Event::Change(stations_win::STATION_TYPE.into())));
+    let sent = changes(&mut r);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!((sent[0].station_type, sent[0].name.as_str()), (paxcore::StationType::Convers, ""));
+    r.click(s, stations_win::CLOSE);
+    let sent = changes(&mut r);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0].name, "Testdigi");
+    assert_eq!(sent[0].station_type, paxcore::StationType::Convers);
+}
+
 /// Another window changes the texts, sounds and remote commands of the station shown: closed
 /// here, the dialog gives back only what was changed in it.
 #[test]

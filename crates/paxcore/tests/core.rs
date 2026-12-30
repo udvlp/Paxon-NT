@@ -1909,6 +1909,96 @@ impl paxcore::Extensions for StationExt {
     fn delete_station(&self, call: &str) {
         self.0.lock().unwrap().delete(call);
     }
+
+    fn station_type(&self, call: &str) -> Option<paxcore::StationType> {
+        self.0.lock().unwrap().station_type(call)
+    }
+}
+
+/// In a convers an empty line goes out after 25 minutes without an own one; it is not shown.
+#[test]
+fn an_empty_line_every_25_minutes_in_a_convers() {
+    let (mut a, mut b) = pair(settings("DG1FAZ", &[0]), settings("DB0TST", &[0]));
+    connect_pair(&mut a, &mut b);
+    let minutes = |n: u64| Duration::from_secs(n * 60);
+    let got = |b: &mut Station| {
+        b.pump();
+        std::mem::take(&mut b.log)
+            .iter()
+            .filter_map(|e| match e {
+                Event::Output { channel, kind: OutputKind::Received, text }
+                    if channel.index() == 1 =>
+                {
+                    Some(text.as_str())
+                }
+                _ => None,
+            })
+            .collect::<String>()
+    };
+    // no convers yet
+    a.advance(minutes(60));
+    assert_eq!(got(&mut b), "");
+    b.cmd(Command::SendText {
+        channel: ch(1),
+        text: "conversd @ db0tst - Type /HELP for help.\n".into(),
+    });
+    a.wait_text(1, OutputKind::Received, "/HELP");
+    a.advance(minutes(24));
+    assert_eq!(got(&mut b), "");
+    a.advance(minutes(2));
+    assert_eq!(got(&mut b), "\n");
+    a.advance(minutes(25));
+    assert_eq!(got(&mut b), "\n");
+    assert_eq!(a.text(1, OutputKind::Sent), "");
+    // an own line: the time begins again
+    a.advance(minutes(12));
+    a.cmd(Command::SendText { channel: ch(1), text: "hey\n".into() });
+    a.advance(minutes(24));
+    assert_eq!(got(&mut b), "hey\n");
+    a.advance(minutes(2));
+    assert_eq!(got(&mut b), "\n");
+}
+
+/// The type of a station set while it is connected counts at once; other changes of the
+/// station leave the type recognized alone, and back on automatic it is that one again.
+#[test]
+fn a_station_type_set_counts_for_the_connection_there_is() {
+    use paxcore::StationType::{Box, Convers, Digi, Terminal, Unknown};
+    let ext = Arc::new(StationExt::default());
+    ext.0.lock().unwrap().add("DB0TST").unwrap();
+    let net = TestNet::new();
+    let (pa, pb, _) = LoopbackPort::pair("A", "B");
+    let mut a = station_ext(&net, settings("DG1FAZ", &[0]), pa, ext.clone());
+    let mut b = station(&net, settings("DB0TST", &[0]), pb);
+    connect_pair(&mut a, &mut b);
+    b.cmd(Command::SendText { channel: ch(1), text: "PaxNet\n".into() });
+    let is = |t| move |e: &Event| matches!(e, Event::Channel { info: i } if i.channel == 1 && i.station_type == t);
+    a.wait("recognized", is(Digi));
+    let set = |a: &Station, station_type, name: &str| {
+        let new = paxcore::Station::new("DB0TST");
+        a.cmd(Command::PutStation {
+            station: paxcore::Station { station_type, name: name.into(), ..new },
+        });
+    };
+    let told = |a: &Station| a.log.iter().any(|e| matches!(e, Event::Channel { .. }));
+    // another station, and the name of this one
+    a.log.clear();
+    let other = paxcore::Station { station_type: Box, ..paxcore::Station::new("DB0TST-8") };
+    a.cmd(Command::PutStation { station: other });
+    set(&a, Unknown, "Digi");
+    a.advance(Duration::from_millis(100));
+    assert!(!told(&a), "{:#?}", a.log);
+    set(&a, Convers, "Digi");
+    a.wait("convers", is(Convers));
+    set(&a, Terminal, "Digi");
+    a.wait("terminal", is(Terminal));
+    set(&a, Unknown, "Digi");
+    a.wait("recognized again", is(Digi));
+    // the station deleted: automatic too
+    set(&a, Box, "Digi");
+    a.wait("mailbox", is(Box));
+    a.cmd(Command::DeleteStation { call: "DB0TST".into() });
+    a.wait("deleted", is(Digi));
 }
 
 /// The core tells the UI the stations at its start and each change after, whoever made it;

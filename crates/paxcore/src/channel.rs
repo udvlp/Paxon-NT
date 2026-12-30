@@ -107,7 +107,7 @@ impl Writer {
 }
 
 /// The length of what stands before the text of a message in a convers: `<call>:`, `<7:call>:`,
-/// `<*call*>:`, `<*call*> (14:05):`.
+/// `<*call*>:`, `<*call*> (14:05):`; some servers write no colon, `<call>`.
 fn message_head(line: &str) -> Option<usize> {
     let end = line.strip_prefix('<')?.find('>')? + 1;
     if end == 1 || line[1..end].contains(char::is_whitespace) {
@@ -115,8 +115,32 @@ fn message_head(line: &str) -> Option<usize> {
     }
     let behind = &line[end + 1..];
     let time = behind.strip_prefix(" (").and_then(|t| t.find(')')).map_or(0, |i| i + 3);
-    let colon = behind[time..].strip_prefix(':')?;
-    (colon.is_empty() || colon.starts_with([' ', '\n'])).then_some(end + 1 + time + 1)
+    let ends = |s: &str| s.is_empty() || s.starts_with([' ', '\n']);
+    match behind[time..].strip_prefix(':') {
+        Some(text) => ends(text).then_some(end + 1 + time + 1),
+        None => (ends(behind) && is_user(&line[1..end])).then_some(end + 1),
+    }
+}
+
+/// Whether `name` between the brackets of a line in a convers is a callsign (letters and
+/// digits), with the channel before it or the stars of a private message.
+fn is_user(name: &str) -> bool {
+    let name = match name.split_once(':') {
+        Some((channel, name)) if channel.bytes().all(|b| b.is_ascii_digit()) => name,
+        _ => name,
+    };
+    let call = name.strip_prefix('*').and_then(|n| n.strip_suffix('*')).unwrap_or(name);
+    paxtypes::Callsign::parse(call).is_some()
+        && call.contains(|c: char| c.is_ascii_digit())
+        && call.contains(|c: char| c.is_ascii_alphabetic())
+}
+
+/// Whether the server of a convers writes a colon behind the callsign, as `line` shows it;
+/// None if it shows nothing of that.
+pub(crate) fn writes_colon(line: &str) -> Option<bool> {
+    let head = &line[..message_head(line)?];
+    // (not `<call> (14:05):`: without a colon the text may begin like that)
+    if head.ends_with(">:") { Some(true) } else { head.ends_with('>').then_some(false) }
 }
 
 /// `line` cut at a blank so that its first part has at most [`CONVERS_WIDTH`] characters; the

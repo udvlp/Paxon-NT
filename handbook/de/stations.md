@@ -37,6 +37,10 @@ Rufzeichen nach **Hinzufügen** bereits im Eingabefeld.
 :   Sprache, in der Paxon dieser Station seine Texte sendet: Begrüßung und Abschied, solange sie nicht geändert sind, und Antworten auf
     [Fernsteuerbefehle](page:remote-commands). **Wie Paxon** ist die Sprache des Programms. Eigene Texte bleiben, wie sie sind.
 
+::: since 4.0.4069
+Ein geänderter **Typ** wirkt sofort, auch auf eine bestehende Verbindung mit genau diesem Rufzeichen.
+:::
+
 ## Abweichende Einstellungen {#own}
 
 Die übrigen Seiten entsprechen denen der allgemeinen Einstellungen, gelten aber nur für diese Station:

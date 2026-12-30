@@ -13,6 +13,11 @@ Am Prompt des Knotens wechselt `CONVERS 7` auf Kanal 7; ohne Nummer auf Kanal 0.
 
 Befehle lassen sich abkürzen. Der Leerlauf-Timeout des Knotens gilt im Convers nicht.
 
+::: since 4.0.4069
+Andere Knoten und Server trennen, wer lange nichts sendet. Paxon schickt deshalb im Convers 25 Minuten nach der letzten eigenen Zeile eine
+Leerzeile, die weder die anderen noch du selbst sehen. Im Chat von BPQ geschieht das nicht.
+:::
+
 ## Kanäle {#channels}
 
 | Befehl | Wirkung |
@@ -74,6 +79,11 @@ Wer einen Kanal ab 1 eröffnet, ist dessen Operator. `/mode` zeigt die Modi, `/m
 ::: since 4.0.4066
 Paxon zeigt den Convers jedes Knotens einheitlich an: Der Text einer Nachricht beginnt immer nach 10 Zeichen, auch in Folgezeilen und bei
 kurzen Rufzeichen.
+:::
+
+::: since 4.0.4069
+Die eigenen Zeilen zeigt Paxon wie der Server die der anderen: hinter dem Rufzeichen mit Doppelpunkt oder, sobald eine Zeile ohne kommt,
+ohne.
 :::
 
 ## Verbund und Server {#net}

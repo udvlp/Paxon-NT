@@ -133,6 +133,9 @@ impl Dialog for StationsDialog {
                     app.open_password(forms, cx, s, None);
                 }
             }
+            Event::Change(n) if n == stations_win::STATION_TYPE => {
+                app.store_station_type(s, cx.root())
+            }
             Event::Change(n) => {
                 let entry = s.current.as_ref().and_then(|(c, _)| app.station(c));
                 s.pages.change(cx.root(), n, entry.as_ref(), &app.config);
@@ -547,6 +550,17 @@ impl App {
         });
         if let Some((_, Some(c))) = changed {
             self.send_station_change(c);
+        }
+    }
+
+    /// The type chosen goes to the database at once: it counts for a connection there is.
+    fn store_station_type(&mut self, s: &mut StationsDialog, root: &Control) {
+        let chosen =
+            combo_index(root, stations_win::STATION_TYPE).and_then(|i| STATION_TYPES.get(i));
+        if let (Some(t), Some((call, loaded))) = (chosen, &mut s.current) {
+            loaded.station_type = *t;
+            let call = call.clone();
+            self.update_station(&call, |e| e.station_type = *t);
         }
     }
 

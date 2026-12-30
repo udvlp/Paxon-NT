@@ -3,7 +3,7 @@
 //! DieBox logins, "connected to" through digipeaters, and the lines that start a transfer.
 
 use super::*;
-use crate::channel::Writer;
+use crate::channel::{Writer, writes_colon};
 use paxtypes::strip_ssid;
 
 const MAX_DIEBOX_LOGIN_LINES: u32 = 4;
@@ -278,6 +278,9 @@ pub(super) struct TextSession {
     lf_due: bool,
     /// The convers is a BPQChatServer (counts only while the station is a convers).
     bpq_chat: bool,
+    /// The server of the convers writes a colon behind the callsigns, as its last line with one
+    /// shows; until then most do.
+    pub(super) convers_colon: bool,
 }
 
 /// What the SID of the other station tells ([`TextSession::scan_sid`]).
@@ -314,6 +317,7 @@ impl TextSession {
             crlf: false,
             lf_due: false,
             bpq_chat: false,
+            convers_colon: true,
         }
     }
 
@@ -331,6 +335,7 @@ impl TextSession {
         self.crlf = false;
         self.lf_due = false;
         self.bpq_chat = false;
+        self.convers_colon = true;
     }
 
     /// The path has gone on to another station: its connect text, SID, login and password
@@ -341,6 +346,7 @@ impl TextSession {
         self.sid_received = false;
         self.crlf = false;
         self.bpq_chat = false;
+        self.convers_colon = true;
         self.ctext = MAX_CTEXT_LINES;
         self.diebox_login_lines = 0;
         self.password_lines = MAX_PASSWORD_LINES_LOGIN;
@@ -543,11 +549,48 @@ impl Connection {
     }
 
     pub(super) fn set_station_type_from_db(&mut self, cx: &mut Ctx) {
-        if let Some(t) = cx.ext.station_type(&self.call)
-            && t != StationType::Unknown
-        {
+        self.look_up_station_type(cx);
+        if let Some(t) = self.db_type {
             self.last_station_type = self.station_type;
             self.station_type = t;
+            self.report(&mut cx.out);
+        }
+    }
+
+    /// Remembers the type the station database names for the station (None: automatic), for
+    /// [`Self::stations_changed`] to see a change of it.
+    pub(super) fn look_up_station_type(&mut self, cx: &Ctx) {
+        self.db_type = cx.ext.station_type(&self.call).filter(|t| *t != StationType::Unknown);
+        self.recognized_type = None;
+    }
+
+    /// The station database has changed: another type set for the station counts at once, also
+    /// in place of one recognized. Back on automatic, the type is the one recognized before,
+    /// if it was set during this connection, else it stays until the next connect.
+    pub fn stations_changed(&mut self, cx: &mut Ctx) {
+        let (before, recognized) = (self.db_type, self.recognized_type);
+        self.look_up_station_type(cx);
+        self.recognized_type = recognized;
+        if self.db_type == before {
+            return;
+        }
+        let to = match self.db_type {
+            Some(t) => {
+                if before.is_none() {
+                    self.recognized_type = Some(self.station_type);
+                }
+                t
+            }
+            // (else the station itself has changed it since, into a convers for example)
+            None => match self.recognized_type.take() {
+                Some(t) if before == Some(self.station_type) => t,
+                _ => return,
+            },
+        };
+        if to != self.station_type {
+            self.last_station_type = self.station_type;
+            self.station_type = to;
+            self.text.bpq_chat = false;
             self.report(&mut cx.out);
         }
     }
@@ -792,6 +835,11 @@ impl Connection {
         }
 
         let partner = self.station_type;
+        if self.writer() == Writer::Convers
+            && let Some(colon) = writes_colon(text::decode(line).trim_end())
+        {
+            self.text.convers_colon = colon;
+        }
         let terminal = matches!(partner, StationType::Unknown | StationType::Terminal);
         let not_convers = self.takes_files();
         if terminal
@@ -835,6 +883,7 @@ impl Connection {
             self.last_station_type = self.station_type;
             self.station_type = StationType::Convers;
             self.text.bpq_chat = false;
+            self.text.convers_colon = true;
         } else if self.back_from_convers(line) {
             // the node's prompt after its convers
         } else if self.mailbox_of_node(line) {
@@ -992,6 +1041,7 @@ impl Connection {
             let partner = self.station_type;
             if self.infobox_reconnect(&call) {
                 self.last_station_type = partner;
+                self.look_up_station_type(cx);
                 self.text.path_went_back();
             } else {
                 return;
