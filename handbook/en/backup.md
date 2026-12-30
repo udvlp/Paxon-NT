@@ -14,6 +14,10 @@ system supported.
 
 Without the second option the backup contains no passwords.
 
+::: since 4.0.4069
+With a built-in mailbox there is also **Include the messages of the BBS**. Messages of others do not belong in the hands of third parties.
+:::
+
 ## Restoring a backup {#restore}
 
 1. Choose **File › Backup** and click **Restore**.

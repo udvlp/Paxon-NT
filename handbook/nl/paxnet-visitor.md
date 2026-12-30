@@ -136,4 +136,12 @@ De node legt de commando’s van de sysop pas na de aanmelding uit.
 verstoort.
 :::
 
+::: since 4.0.4069
+| Commando | Uitvoer |
+|---|---|
+| `MAIL` | leidt naar de [mailbox](page:paxnet-mailbox) van de node, net als `BBS` |
+
+Is ze uitgeschakeld, dan antwoordt de node met `*** unknown command`.
+:::
+
 Zonder verkeer verbreekt de node na de ingestelde tijd, standaard nooit, met `*** Timeout`.

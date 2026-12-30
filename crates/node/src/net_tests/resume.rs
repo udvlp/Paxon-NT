@@ -22,6 +22,8 @@ impl Net {
         let now = self.clock();
         self.nodes[n].prepare_to_be_kept(now);
         self.act_all(n);
+        // (what the store has done for the program that has ended, nobody hears)
+        self.queue.retain(|(_, w)| !matches!(w, Way2::Input(m, Input::Mail(_)) if *m == n));
         let mut config = self.nodes[n].config().clone();
         config.version = version.into();
         let ids = |l: &End| if let End::Node(m, l) = l { (*m == n).then_some(*l) } else { None };

@@ -14,6 +14,10 @@ Esta página trata la supervisión, las balizas, los bloqueos y los reinicios de
 
 Los costes de FlexNet e INP3 son tiempos en 1/10 s: cuanto más bajos, mejor. En NET/ROM figura la calidad con `Q`: cuanto más alta, mejor.
 
+::: since 4.0.4069
+Con la [BBS](page:paxnet-mailbox) activada, la línea sobre las páginas indica el número de mensajes, el de los no leídos y el tamaño.
+:::
+
 ## Balizas {#beacons}
 
 Las balizas del nodo están en **Conexión › Baliza**: elige como indicativo el de PaxNet. No se emiten mientras PaxNet está desactivado. El

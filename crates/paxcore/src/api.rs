@@ -1512,6 +1512,19 @@ pub struct NodeState {
     pub neighbours: Vec<NodeNeighbour>,
     pub destinations: Vec<NodeDestination>,
     pub visitors: Vec<NodeVisitor>,
+    /// None: it has no mailbox, or one whose messages cannot be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mailbox: Option<NodeMailbox>,
+}
+
+/// What the mailbox of the node has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NodeMailbox {
+    pub messages: u32,
+    /// Those to a callsign that have not been read.
+    pub unread: u32,
+    /// Bytes of all messages.
+    pub bytes: u64,
 }
 
 /// A protocol between nodes.

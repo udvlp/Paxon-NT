@@ -16,7 +16,11 @@ Voor gebruik als terminal is PaxNet niet nodig. Het is uitgeschakeld tot je het 
 | Radiokanaal | DAMA-master, meerdere kanalen op één zender |
 | Beheer | bakens, blokkering, onderhoud door de sysop via de radio, korte herstart zonder verlies van de verbindingen |
 
-Een IP-router en een mailbox zijn niet inbegrepen. Een bestaande mailbox kun je [aansluiten](page:paxnet-local).
+Een IP-router is niet inbegrepen. Een bestaande mailbox kun je [aansluiten](page:paxnet-local).
+
+::: since 4.0.4069
+PaxNet heeft ook een [eigen mailbox](page:paxnet-mailbox) voor berichten bij de node, zonder store and forward.
+:::
 
 ## Kanalen {#channels}
 
@@ -56,6 +60,7 @@ AXUDP-traject genoeg.
 | Node gebruiken | [Commando’s aan de prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Met andere nodes verbinden | [Buren](page:paxnet-neighbours), [Convers-partners](page:convers-partners) |
 | Radiokanalen aanpassen | [Kanalen en poortnummers](page:paxnet-ports) |
+| Mailbox beheren | [Ingebouwde mailbox](page:paxnet-mailbox) |
 | Mailbox aansluiten | [Mailbox bij de node](page:paxnet-local) |
 | Onderhoud via de radio | [Sysop](page:paxnet-sysop) |
 | Bewaken, blokkeren, bakens zenden | [De node in bedrijf](page:paxnet-operation) |

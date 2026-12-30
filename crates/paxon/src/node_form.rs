@@ -291,7 +291,22 @@ pub fn show(
     set_memo_lines(form, node::SEARCH, &n.search);
     set_memo_lines(form, node::CONVERS_LINKS, &n.convers);
     set_memo_lines(form, node::COMMANDS, &n.commands);
+    let m = &n.mailbox;
+    set_checked(form, node::MAILBOX_ON, m.on);
+    set_text(form, node::MAILBOX_SSID, &m.ssid.map(|s| s.to_string()).unwrap_or_default());
+    for (name, value) in [
+        (node::READ_DAYS, m.read_days),
+        (node::UNREAD_DAYS, m.unread_days),
+        (node::MAX_SIZE, m.max_size),
+        (node::MAX_DAY, m.max_day),
+        (node::MAX_TOTAL, m.max_total),
+    ] {
+        set_text(form, name, &value.to_string());
+    }
+    set_memo_lines(form, node::BOARDS, &m.boards);
     for (name, text) in [
+        (node::MAILBOX_GREETING, &m.greeting),
+        (node::MAILBOX_INFO, &m.info),
         (node::GREETING, &n.greeting),
         (node::INFO, &n.info),
         (node::NEWS, &n.news),
@@ -300,6 +315,20 @@ pub fn show(
         set_text(form, name, text);
     }
     set_memo_lines(form, node::BLOCKED, &n.blocked);
+}
+
+/// The SSID entered for the mailbox; None: none.
+fn mailbox_ssid(dialog: &Control) -> Option<u32> {
+    text(dialog, node::MAILBOX_SSID)?.trim().parse().ok()
+}
+
+/// Whether the SSID entered for the mailbox is one of the node's own behind the first, which leads
+/// to the prompt, if it is switched on.
+pub fn mailbox_fits(dialog: &Control) -> bool {
+    let ssid = |name: &str| read_number(dialog, name, 0, 0, 15) as u32;
+    let (low, high) = (ssid(node::SSID_LOW), ssid(node::SSID_HIGH));
+    let own = |s: u32| (low + 1..=high).contains(&s);
+    checked(dialog, node::MAILBOX_ON) != Some(true) || mailbox_ssid(dialog).is_none_or(own)
 }
 
 /// Takes the values of the window, checked and limited.
@@ -343,7 +372,21 @@ pub fn read(n: &mut NodeSettings, dialog: &Control) {
     n.search = memo_lines(dialog, node::SEARCH);
     n.convers = memo_lines(dialog, node::CONVERS_LINKS);
     n.commands = memo_lines(dialog, node::COMMANDS);
+    let m = &mut n.mailbox;
+    m.on = checked(dialog, node::MAILBOX_ON).unwrap_or(m.on);
+    m.ssid = mailbox_ssid(dialog).and_then(|s| u8::try_from(s).ok());
+    let number = |name: &str, old: u32, min: i64, max: i64| {
+        read_number(dialog, name, old.into(), min, max) as u32
+    };
+    m.read_days = number(node::READ_DAYS, m.read_days, 0, 9999);
+    m.unread_days = number(node::UNREAD_DAYS, m.unread_days, 0, 9999);
+    m.max_size = number(node::MAX_SIZE, m.max_size, 1, 1000);
+    m.max_day = number(node::MAX_DAY, m.max_day, 0, 10_000);
+    m.max_total = number(node::MAX_TOTAL, m.max_total, 1, 1000);
+    m.boards = memo_lines(dialog, node::BOARDS);
     let text = |name: &str| memo_lines(dialog, name).join("\n");
+    m.greeting = text(node::MAILBOX_GREETING);
+    m.info = text(node::MAILBOX_INFO);
     n.greeting = text(node::GREETING);
     n.info = text(node::INFO);
     n.news = text(node::NEWS);
@@ -368,6 +411,14 @@ mod tests {
             ports_off: vec!["KISSCOM3".into(), "GONE".into()],
             greeting: "Hallo\nim Netz".into(),
             blocked: vec!["DL9*".into()],
+            mailbox: config::MailboxSettings {
+                on: true,
+                ssid: Some(3),
+                greeting: "Hallo\nin der Box".into(),
+                boards: vec!["ALL 90 Alles".into(), "NEWS 0 S".into()],
+                max_day: 0,
+                ..Default::default()
+            },
             ..NodeSettings::default()
         };
         let info = |name: &str, id: &str| PortInfo {
@@ -391,6 +442,17 @@ mod tests {
             same,
             NodeSettings { ports_off: vec!["GONE".into(), "KISSCOM3".into()], ..n.clone() }
         );
+        // an SSID of the mailbox that is none of the node's
+        assert!(mailbox_fits(&form));
+        set_text(&mut form, node::MAILBOX_SSID, "4");
+        assert!(!mailbox_fits(&form));
+        set_text(&mut form, node::MAILBOX_SSID, "0");
+        assert!(!mailbox_fits(&form));
+        set_checked(&mut form, node::MAILBOX_ON, false);
+        assert!(mailbox_fits(&form));
+        set_text(&mut form, node::MAILBOX_SSID, "");
+        set_text(&mut form, node::BOARDS, "\nALL\n");
+        set_text(&mut form, node::MAX_SIZE, "0");
         // changed
         let rows = &mut form.find_list_mut(node::PORTS).unwrap().rows;
         rows[0].check = RowCheck::Unchecked;
@@ -404,6 +466,12 @@ mod tests {
         assert_eq!(n.ports_off, ["GONE", "AXUDP10093"]);
         assert_eq!(n.blocked, ["DL9*", "2:DL* 3"]);
         assert_eq!(n.greeting, "Hallo\nim Netz");
+        let m = &n.mailbox;
+        assert_eq!((m.on, m.ssid, m.max_size, m.max_day), (false, None, 1, 0));
+        assert_eq!(
+            (&m.boards[..], m.greeting.as_str()),
+            (&["ALL".into()][..], "Hallo\nin der Box")
+        );
     }
 
     /// Two AXUDP devices on one UDP port have the same radio ID: each has choices of its own, and

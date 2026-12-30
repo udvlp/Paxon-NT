@@ -11,6 +11,7 @@ use crate::config::Way;
 
 mod abuse;
 mod convers;
+mod mail;
 mod resume;
 
 /// How long a frame takes (ms).
@@ -88,6 +89,8 @@ struct Net {
     rooms: VecDeque<End>,
     queue: VecDeque<(u64, Way2)>,
     actions: Vec<(usize, Action)>,
+    /// The messages of the mailbox of each node.
+    mail: Vec<::mailbox::Memory>,
     /// The frames without a link the nodes have sent.
     frames: Vec<(Port, Frame)>,
     /// The program of a node starts again each time the node is polled.
@@ -101,6 +104,7 @@ impl Net {
         Net {
             ms: 0,
             due: vec![Some(0); nodes.len()],
+            mail: vec![Default::default(); nodes.len()],
             nodes,
             stations: Vec::new(),
             wires: Vec::new(),
@@ -129,7 +133,8 @@ impl Net {
     }
 
     fn clock(&self) -> Clock {
-        let wall = jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0);
+        let start = jiff::civil::date(2026, 12, 24).at(14, 5, 0, 0);
+        let wall = start + jiff::SignedDuration::from_millis(self.ms as i64);
         Clock { ms: self.ms, wall, unix: UNIX + (self.ms / 1000) as i64 }
     }
 
@@ -305,6 +310,11 @@ impl Net {
             Action::Trace { link, number, frame, .. } => {
                 let text = format!("[{number}: {} > {}]\r", frame.src, frame.dest).into_bytes();
                 self.input(n, Input::Traced { link, text });
+            }
+            Action::Mail(task) => {
+                if let Some(done) = ::mailbox::Store::perform(&mut self.mail[n], task) {
+                    self.later(Way2::Input(n, Input::Mail(done)));
+                }
             }
             a => self.actions.push((n, a)),
         }

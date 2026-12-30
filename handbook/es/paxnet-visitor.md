@@ -136,4 +136,12 @@ El nodo solo explica los comandos del sysop tras iniciar sesión.
 datos.
 :::
 
+::: since 4.0.4069
+| Comando | Salida |
+|---|---|
+| `MAIL` | lleva a la [BBS](page:paxnet-mailbox) del nodo, igual que `BBS` |
+
+Si está desactivada, el nodo responde `*** unknown command`.
+:::
+
 Sin tráfico, el nodo desconecta tras el tiempo ajustado, por defecto nunca, con `*** Timeout`.

@@ -110,6 +110,11 @@ subito. Se quella porta è la tua unica via al nodo, un riavvio non riuscito ti 
 `M` indica i [comandi propri](page:paxnet-setup#commands) del nodo. Le modifiche hanno effetto immediato.
 :::
 
+::: since 4.0.4069
+`R` contiene le rubriche della [BBS](page:paxnet-mailbox#setup), una per riga come `nome [giorni] [S] descrizione`. Le modifiche hanno
+effetto immediato.
+:::
+
 `WRITE` accetta righe finché non segue `/EX`. `/AB` annulla l’immissione. Un testo può avere fino a 8000 caratteri.
 
 ## Modifiche in prova {#trial}

@@ -10,14 +10,15 @@
 use std::time::Duration;
 
 use ax25::Callsign;
-use config::NodeSettings;
+use config::{MailboxSettings, NodeSettings};
 use node::{
     Action, Clock, Config, ConversLink, Input, LinkConfig, LinkId, Node, OwnCommand, PortConfig,
-    Rule, TrunkState, Way,
+    Rule, TrunkState, Way, mailbox,
 };
 
 use super::node_keep::{Awaited, seed};
 use super::node_lines::node_lines;
+use super::node_mail::MailKeeper;
 use super::node_ports::{digis_of, place_of, port_of};
 use super::node_remote::Sysop;
 use super::node_tcp::{Line as TcpLine, TcpEvent, TcpLink};
@@ -60,6 +61,8 @@ pub(super) struct NodeHost {
     looked: Option<u64>,
     /// When what visitors have set in the convers is written (ms of [`Core::time`]).
     convers_due: Option<u64>,
+    /// The messages of its mailbox.
+    pub(super) mail: MailKeeper,
     /// The tests play the node: its inputs go here instead.
     #[cfg(test)]
     played: Option<Vec<Input>>,
@@ -226,6 +229,8 @@ impl Core {
                     info: Some(info),
                     ..PortEntry::new(no, generation, started, layer)
                 });
+                let store = self.ext.mail_store();
+                let mail = MailKeeper::new(store, generation, self.input_tx.clone());
                 self.node = Some(NodeHost {
                     node: Node::new(Config::default(), seed()),
                     port: no,
@@ -238,6 +243,7 @@ impl Core {
                     up: Vec::new(),
                     looked: None,
                     convers_due: None,
+                    mail,
                     #[cfg(test)]
                     played: None,
                 });
@@ -274,6 +280,11 @@ impl Core {
     pub(super) fn node_gone(&mut self, no: PortId) {
         if self.node.as_ref().is_some_and(|h| h.port == no) {
             self.keep_convers(true);
+            // (what is still to be written)
+            let actions = self.node.as_mut().map(|h| h.node.take_actions());
+            for a in actions.into_iter().flatten().filter(|a| matches!(a, Action::Mail(_))) {
+                self.node_action(a);
+            }
         }
         let Some(h) = self.node.take_if(|h| h.port == no) else { return };
         for l in h.links {
@@ -296,6 +307,10 @@ impl Core {
         let own = own_calls(&self.settings.my_calls);
         let own: Vec<Callsign> = own.iter().filter_map(|c| Callsign::parse(c)).collect();
         let calls = s.calls().into_iter().map(Callsign::from);
+        // (one the node does not have leads nowhere, and is told of: `node_lines`)
+        // (with the first, the name of the node, nobody would get to the prompt)
+        let of_mailbox = s.mailbox.ssid.filter(|n| *n != s.ssid_low);
+        let mailbox_call = of_mailbox.and_then(|n| calls.clone().find(|c| c.ssid() == n));
         let there = |p: &PortEntry| {
             let ours = matches!(p.layer, Layer::Frame(_)) && !self.is_lent(p.no);
             ours.then_some((p.no, p.info.clone()?))
@@ -360,6 +375,8 @@ impl Core {
             convers: s.convers.iter().filter_map(|l| ConversLink::parse(l)).collect(),
             search: s.search.iter().filter_map(|l| Way::parse(l)).collect(),
             sysop_password: text::encode(s.sysop().unwrap_or_default()),
+            mailbox: mailbox_config(&s.mailbox),
+            mailbox_call,
         }
     }
 
@@ -767,6 +784,7 @@ impl Core {
                     Err(reason) => h.input(now, Input::Down { link, reason }),
                 }
             }
+            Action::Mail(task) => self.node_mail(task),
             // ([`Core::node_tcp_action`])
             Action::Dial { .. } => {}
             Action::Accept { link } => self.node_link(link, |f, l| {
@@ -884,6 +902,25 @@ impl Core {
         if let Some(p) = ports.iter_mut().find(|p| p.no == l.port) {
             l.end(p.layer(), DiscLevel::Cancel);
         }
+    }
+}
+
+fn mailbox_config(s: &MailboxSettings) -> mailbox::Config {
+    let text = |t: &str| mailbox::text::from_bytes(&text::encode(t));
+    let board = |l: &String| mailbox::Board::parse(&text::encode(l));
+    mailbox::Config {
+        on: s.on,
+        greeting: text(&s.greeting),
+        info: text(&s.info),
+        boards: s.boards.iter().filter_map(board).collect(),
+        max_size: s.max_size as usize * 1024,
+        max_day: s.max_day as usize,
+        max_total: u64::from(s.max_total) * 1024 * 1024,
+        read_days: s.read_days,
+        unread_days: s.unread_days,
+        hour: s.hour,
+        // (the node knows its own)
+        call: String::new(),
     }
 }
 

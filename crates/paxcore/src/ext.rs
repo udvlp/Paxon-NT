@@ -142,6 +142,12 @@ pub trait Extensions: Send + Sync {
         Vec::new()
     }
 
+    /// Where the messages of the node's mailbox are kept; None: in memory only. Asked for each
+    /// node; it is used in a thread of its own.
+    fn mail_store(&self) -> Option<Box<dyn node::mailbox::Store>> {
+        None
+    }
+
     /// The stations that take no SABME have changed: the list is to be written.
     fn keep_old_stations(&self, _stations: Vec<crate::OldStation>) {}
 

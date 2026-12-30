@@ -43,7 +43,7 @@ pub fn beacon_of_line(
 /// The lines of `s` that are not empty.
 pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
     type Read = fn(&str) -> Option<Vec<u32>>;
-    let lists: [(&'static str, &[String], Read); 7] = [
+    let lists: [(&'static str, &[String], Read); 8] = [
         ("beacons", &s.beacons, |l| {
             beacon_files(l.split_once(':')?.1).ok()?;
             Some(Vec::from_iter(Beacon::parse(&text::encode(l))?.port))
@@ -57,6 +57,9 @@ pub fn node_lines(s: &NodeSettings) -> impl Iterator<Item = NodeLine<'_>> {
         }),
         ("commands", &s.commands, |l| Some(Vec::from_iter(OwnCommand::parse(l)?.port))),
         ("shared", &s.shared, |l| Some(Shared::parse(l)?.ports)),
+        ("mailbox.boards", &s.mailbox.boards, |l| {
+            node::mailbox::Board::parse(&text::encode(l)).map(|_| Vec::new())
+        }),
     ];
     lists.into_iter().flat_map(|(list, lines, read)| {
         let there = lines.iter().filter(|l| !l.trim().is_empty());
@@ -79,6 +82,10 @@ mod tests {
             convers: lines(&["1.example:3600", "5:DB0XYZ"]),
             commands: lines(&["M DB0ABC", "DX 3:DB0XYZ", "CONNECT DB0XYZ"]),
             shared: lines(&["1 2 9600", "1"]),
+            mailbox: config::MailboxSettings {
+                boards: lines(&["ALL 30 Everything", "DL1ABC 30"]),
+                ..Default::default()
+            },
             ..NodeSettings::default()
         };
         let read: Vec<_> = node_lines(&s).map(|l| (l.list, l.ports)).collect();
@@ -98,6 +105,8 @@ mod tests {
             ("commands", None),
             ("shared", ports(&[1, 2])),
             ("shared", None),
+            ("mailbox.boards", ports(&[])),
+            ("mailbox.boards", None),
         ];
         assert_eq!(read, expected);
     }

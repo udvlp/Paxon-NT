@@ -1,6 +1,7 @@
 //! Backups (File › Backup, `paxon-core --backup`): the settings of the core and the window, the
-//! station database, the user's own sounds and, if asked for, the text of the channels in one
-//! ZIP file, to be put back on this computer or another one; and the diagnosis package.
+//! station database, the messages of PaxNet's mailbox, the user's own sounds and, if asked for, the
+//! text of the channels in one ZIP file, to be put back on this computer or another one; and the
+//! diagnosis package.
 //!
 //! What must not lie about in the open is taken out of the files (the passwords of the
 //! stations and devices) or left out (the keys of the clients and of the relay, the
@@ -13,7 +14,7 @@
 //! before it reads anything ([`apply_staged`]). What was there is kept as a backup in
 //! `Backups` first.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
@@ -26,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use stationdb::StationDatabase;
 
 use crate::archive;
-use paxon_base::paths::{clients_path, convers_path, sibling, text_buffers};
+use paxon_base::paths::{clients_path, convers_path, mailbox_path, sibling, text_buffers};
 use paxon_base::private::{create_private, open_private, write_private};
 use paxon_base::{log, version};
 use paxon_link::folder::FolderLock;
@@ -54,6 +55,9 @@ const SOUNDS: &str = "settings/Sound/";
 const STATIONS: &str = "stations/Stations.json";
 const STATION_KEYS: &str = "stations/Station Keys/";
 const JOURNALS: &str = "texts/";
+const MAILBOX: &str = "mailbox/";
+const MAIL_USERS: &str = "mailbox/users.toml";
+const MAILS: &str = "mailbox/mail/";
 const CLIENTS: &str = "keys/clients.toml";
 const RELAY: &str = "keys/relay.key";
 
@@ -86,6 +90,15 @@ pub struct Manifest {
     pub secrets: Secrets,
 }
 
+/// What goes into a backup besides the rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct With {
+    /// The text of the channels.
+    pub journals: bool,
+    /// The messages of the mailbox.
+    pub mails: bool,
+}
+
 /// What to put back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choice {
@@ -95,6 +108,8 @@ pub struct Choice {
     pub stations: bool,
     /// The text of the channels.
     pub journals: bool,
+    /// The messages of the mailbox, in place of those there are.
+    pub mails: bool,
     /// The keys of the clients and the core's name at the relay: only for the core that takes
     /// the place of the old one, for two with the same key disturb each other there.
     pub keys: bool,
@@ -112,6 +127,8 @@ pub struct Summary {
     pub stations: Option<usize>,
     /// The channels with text.
     pub journals: usize,
+    /// The messages of the mailbox; None: it is not there.
+    pub mails: Option<usize>,
     /// The keys for other computers.
     pub keys: bool,
 }
@@ -146,10 +163,10 @@ pub struct Backup {
 
 // Making one ----------------------------------------------------------------------------------
 
-/// The backup of the settings file `settings` and what belongs to it; `journals`: with the text
-/// of the channels; `password`: with the passwords and keys, encrypted with it.
-pub fn make(settings: &Path, journals: bool, password: Option<&str>) -> Result<Vec<u8>, String> {
-    let whole = collect(settings, journals)?;
+/// The backup of the settings file `settings` and what belongs to it; `password`: with the
+/// passwords and keys, encrypted with it.
+pub fn make(settings: &Path, with: With, password: Option<&str>) -> Result<Vec<u8>, String> {
+    let whole = collect(settings, with)?;
     if !whole.contains_key(CORE) {
         return Err(format!("{}: no settings there", settings.display()));
     }
@@ -216,7 +233,7 @@ fn packed(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, String> {
 }
 
 /// Everything a backup may hold, as it is on disk, by its name in there.
-fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>, String> {
+fn collect(settings: &Path, with: With) -> Result<BTreeMap<String, Vec<u8>>, String> {
     let data = folder(settings);
     let mut files = BTreeMap::new();
     for (name, path) in single_files(settings) {
@@ -246,7 +263,7 @@ fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>,
             files.insert(format!("{STATION_KEYS}{name}"), bytes);
         }
     }
-    if journals {
+    if with.journals {
         for (name, path) in files_in(&text_buffers(&data), false) {
             if is_journal(&name)
                 && let Some(bytes) = read(&path)?
@@ -255,7 +272,34 @@ fn collect(settings: &Path, journals: bool) -> Result<BTreeMap<String, Vec<u8>>,
             }
         }
     }
+    if with.mails {
+        let folder = mailbox_path(settings);
+        if let Some(bytes) = read(&folder.join("users.toml"))? {
+            files.insert(MAIL_USERS.into(), bytes);
+        }
+        for (name, path) in files_in(&folder.join("mail"), true) {
+            // (one that is tidied away meanwhile is none any more)
+            if is_mail(&name)
+                && let Some(bytes) = read(&path)?
+            {
+                files.insert(format!("{MAILS}{name}"), bytes);
+            }
+        }
+    }
     Ok(files)
+}
+
+/// Whether the settings file has a mailbox beside it.
+pub fn has_mails(settings: &Path) -> bool {
+    mailbox_path(settings).is_dir()
+}
+
+/// The file of a message, in the folder of its board or station.
+fn is_mail(name: &str) -> bool {
+    name.split_once('/').is_some_and(|(place, file)| {
+        let number = file.strip_suffix(".msg").unwrap_or_default();
+        mailbox::is_place(place) && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 /// The single files of a backup and where they belong.
@@ -511,8 +555,16 @@ impl Backup {
             devices: config.map_or(0, |c| c.devices.len()),
             stations,
             journals: self.files.keys().filter(|n| n.ends_with(".pxj")).count(),
+            mails: self
+                .has(MAILBOX)
+                .then(|| self.files.keys().filter(|n| n.starts_with(MAILS)).count()),
             keys: self.files.contains_key(CLIENTS) || self.files.contains_key(RELAY),
         }
+    }
+
+    /// Whether there is a file whose name begins so.
+    fn has(&self, start: &str) -> bool {
+        self.files.keys().any(|n| n.starts_with(start))
     }
 
     /// Only what is chosen; what is still encrypted is left out.
@@ -521,6 +573,7 @@ impl Backup {
             Some("settings") => choice.settings,
             Some("stations") => choice.stations,
             Some("texts") => choice.journals,
+            Some("mailbox") => choice.mails,
             Some("keys") => choice.keys,
             _ => false,
         };
@@ -604,8 +657,8 @@ pub fn restore(settings: &Path, backup: &Backup, choice: Choice) -> Result<PathB
 /// beside those they replace first, so that a full disk changes nothing; an error after that
 /// names the backup of what was there.
 fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
-    let journals = backup.files.keys().any(|n| n.starts_with(JOURNALS));
-    let kept = keep(settings, journals)?;
+    let with = With { journals: backup.has(JOURNALS), mails: backup.has(MAILBOX) };
+    let kept = keep(settings, with)?;
     let data = folder(settings);
     let failed = |p: &Path, e: io::Error| format!("{}: {e}", p.display());
     let mut new = NewFiles(Vec::new());
@@ -619,6 +672,10 @@ fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
             data.join("Station Keys").join(n)
         } else if let Some(n) = name.strip_prefix(JOURNALS).filter(|n| is_journal(n)) {
             text_buffers(&data).join(n)
+        } else if name == MAIL_USERS {
+            mailbox_path(settings).join("users.toml")
+        } else if let Some(n) = name.strip_prefix(MAILS).filter(|n| is_mail(n)) {
+            mailbox_path(settings).join("mail").join(n)
         } else {
             continue;
         };
@@ -642,14 +699,20 @@ fn put_in_place(settings: &Path, backup: &Backup) -> Result<PathBuf, String> {
         for (beside, path) in &new.0 {
             std::fs::rename(beside, path).map_err(|e| failed(path, e))?;
         }
-        if journals {
-            // the texts of now go: those of the backup are others, also for the channels it has
-            // none of
-            for (name, path) in files_in(&text_buffers(&data), false) {
-                if is_journal(&name) && !new.0.iter().any(|(_, p)| *p == path) {
-                    std::fs::remove_file(&path).map_err(|e| failed(&path, e))?;
-                }
-            }
+        // the texts of now go: those of the backup are others, also for the channels it has none
+        // of; so do the messages
+        let mut old = Vec::new();
+        if with.journals {
+            old = files_in(&text_buffers(&data), false);
+            old.retain(|(name, _)| is_journal(name));
+        }
+        if with.mails {
+            let mails = files_in(&mailbox_path(settings).join("mail"), true);
+            old.extend(mails.into_iter().filter(|(name, _)| is_mail(name)));
+        }
+        let new: BTreeSet<&PathBuf> = new.0.iter().map(|(_, p)| p).collect();
+        for (_, path) in old.iter().filter(|(_, p)| !new.contains(p)) {
+            std::fs::remove_file(path).map_err(|e| failed(path, e))?;
         }
         Ok(())
     };
@@ -675,12 +738,12 @@ impl Drop for NewFiles {
 
 /// A backup of all there is now, in [`FOLDER`], with the passwords and keys as they are (it
 /// stays where they are anyway).
-fn keep(settings: &Path, journals: bool) -> Result<PathBuf, String> {
+fn keep(settings: &Path, with: With) -> Result<PathBuf, String> {
     let dir = folder(settings).join(FOLDER);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let at = now().strftime("%Y-%m-%d %H.%M.%S").to_string();
     // (a new computer has no settings yet, perhaps nothing at all)
-    let zip = written(collect(settings, journals)?, Secrets::Plain)?;
+    let zip = written(collect(settings, with)?, Secrets::Plain)?;
     let mut path = dir.join(format!("Before restore {at}.zip"));
     let mut n = 2;
     while path.exists() {
@@ -691,18 +754,28 @@ fn keep(settings: &Path, journals: bool) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// Makes the folder and those above it that are not there.
+fn make_folder(dir: &Path) -> io::Result<()> {
+    if dir.is_dir() {
+        return Ok(());
+    }
+    if let Some(above) = dir.parent().filter(|p| !p.as_os_str().is_empty()) {
+        make_folder(above)?;
+    }
+    std::fs::create_dir(dir)?;
+    // (root puts it back for the account of the service)
+    #[cfg(unix)]
+    config::store::keep_owner(&std::fs::File::open(dir)?, &dir.join(".."))?;
+    Ok(())
+}
+
 impl NewFiles {
     /// Writes the file that is to replace `path`, for its user only, with the rights of the one
     /// it replaces.
     fn write(&mut self, path: &Path, bytes: &[u8]) -> io::Result<()> {
         use io::Write;
-        if let Some(dir) = path.parent()
-            && !dir.is_dir()
-        {
-            std::fs::create_dir_all(dir)?;
-            // (root puts it back for the account of the service)
-            #[cfg(unix)]
-            config::store::keep_owner(&std::fs::File::open(dir)?, &dir.join(".."))?;
+        if let Some(dir) = path.parent() {
+            make_folder(dir)?;
         }
         let mut beside = path.as_os_str().to_owned();
         beside.push(".restored");
@@ -843,7 +916,9 @@ pub fn diagnosis(settings: &Path, about: &str) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
 
-    const ALL: Choice = Choice { settings: true, stations: true, journals: true, keys: true };
+    const ALL: Choice =
+        Choice { settings: true, stations: true, journals: true, mails: true, keys: true };
+    const WITH: With = With { journals: true, mails: true };
 
     fn settings_with(dir: &Path, call: &str, password: &str) -> PathBuf {
         let path = dir.join("paxon.toml");
@@ -932,7 +1007,7 @@ mod tests {
     #[test]
     fn passwords_and_keys_are_left_out_or_encrypted() {
         let (_dir, settings) = computer();
-        let zip = make(&settings, false, None).unwrap();
+        let zip = make(&settings, With::default(), None).unwrap();
         let (names, open) = look(&zip);
         assert_eq!(
             names,
@@ -959,7 +1034,7 @@ mod tests {
         assert_eq!((s.calls, s.devices, s.stations), (vec!["DL1ABC".to_string()], 4, Some(1)));
         assert_eq!((s.settings, s.journals, s.keys), (true, 0, false));
 
-        let zip = make(&settings, true, Some("Passwort äöü")).unwrap();
+        let zip = make(&settings, WITH, Some("Passwort äöü")).unwrap();
         let (names, open) = look(&zip);
         assert!(!open && names.contains(&SECRETS.to_string()));
         let mut b = Backup::read(&zip).unwrap();
@@ -975,7 +1050,7 @@ mod tests {
     #[test]
     fn a_backup_moves_to_another_computer() {
         let (_old, settings) = computer();
-        let mut b = Backup::read(&make(&settings, true, Some("x")).unwrap()).unwrap();
+        let mut b = Backup::read(&make(&settings, WITH, Some("x")).unwrap()).unwrap();
         assert!(b.unlock("x"));
         let new = tempfile::tempdir().unwrap();
         let here = |n: &str| std::fs::read_to_string(new.path().join(n)).ok();
@@ -1000,7 +1075,7 @@ mod tests {
         restore(
             &target,
             &b,
-            Choice { keys: true, settings: false, stations: false, journals: false },
+            Choice { settings: false, stations: false, journals: false, mails: false, keys: true },
         )
         .unwrap();
         assert_eq!(here("test-relay.key").as_deref(), Some("GEHEIM-RELAY\n"));
@@ -1011,7 +1086,7 @@ mod tests {
     #[test]
     fn what_was_there_is_kept() {
         let (_old, settings) = computer();
-        let b = Backup::read(&make(&settings, true, None).unwrap()).unwrap();
+        let b = Backup::read(&make(&settings, WITH, None).unwrap()).unwrap();
         let (now, here) = computer();
         settings_with(now.path(), "DK9XYZ", "GEHEIM-NEU");
         put(now.path(), "Database/Stations.json", &stations(Some("GEHEIM-NEU-DB")));
@@ -1048,21 +1123,21 @@ mod tests {
     #[test]
     fn what_was_there_is_kept_without_settings() {
         let (_old, settings) = computer();
-        let b = Backup::read(&make(&settings, false, None).unwrap()).unwrap();
+        let b = Backup::read(&make(&settings, With::default(), None).unwrap()).unwrap();
         let (_now, here) = computer();
         std::fs::remove_file(&here).unwrap();
         let kept = restore(&here, &b, ALL).unwrap();
         let (names, open) = look(&std::fs::read(kept).unwrap());
         assert!(open && [STATIONS, CLIENTS, RELAY].iter().all(|n| names.contains(&n.to_string())));
         std::fs::remove_file(&here).unwrap();
-        assert!(make(&here, false, None).is_err(), "no backup without settings");
+        assert!(make(&here, With::default(), None).is_err(), "no backup without settings");
     }
 
     /// A file that cannot be written: nothing is changed.
     #[test]
     fn a_backup_that_cannot_be_written_changes_nothing() {
         let (_old, settings) = computer();
-        let b = Backup::read(&make(&settings, true, None).unwrap()).unwrap();
+        let b = Backup::read(&make(&settings, WITH, None).unwrap()).unwrap();
         let now = tempfile::tempdir().unwrap();
         let here = settings_with(now.path(), "DK9XYZ", "GEHEIM-NEU");
         put(now.path(), "Text Buffers/Journal02.pxj", "of now");
@@ -1085,7 +1160,7 @@ mod tests {
     #[test]
     fn a_backup_put_back_in_part_names_the_files_before() {
         let (_old, settings) = computer();
-        let b = Backup::read(&make(&settings, true, None).unwrap()).unwrap();
+        let b = Backup::read(&make(&settings, WITH, None).unwrap()).unwrap();
         let (now, here) = computer();
         // a folder where a file should be
         std::fs::remove_file(now.path().join("Text Buffers/Journal01.pxj")).unwrap();
@@ -1094,6 +1169,51 @@ mod tests {
         assert!(e.contains(FOLDER) && e.contains("Before restore"), "{e}");
         let left = files_in(now.path(), true);
         assert!(!left.iter().any(|(n, _)| n.ends_with(".restored")), "{left:?}");
+    }
+
+    /// The mailbox goes along if it is wanted, and comes back as a whole.
+    #[test]
+    fn the_mailbox_comes_back_as_it_was() {
+        let (dir, settings) = computer();
+        put(dir.path(), "paxon-mailbox/users.toml", "next = 9\n");
+        put(dir.path(), "paxon-mailbox/mail/ALL/000003.msg", "three");
+        put(dir.path(), "paxon-mailbox/mail/DL1ABC/000007.msg", "seven");
+        put(dir.path(), "paxon-mailbox/mail/DL1ABC/000008.tmp", "half");
+        put(dir.path(), "paxon-mailbox/mail/notes/000008.msg", "none of it");
+        assert!(has_mails(&settings));
+        let without = Backup::read(&make(&settings, With::default(), None).unwrap()).unwrap();
+        assert_eq!(without.summary().mails, None);
+        let b = Backup::read(&make(&settings, WITH, None).unwrap()).unwrap();
+        assert_eq!(b.summary().mails, Some(2));
+
+        let mails = |dir: &Path| {
+            let mut m = files_in(&dir.join("paxon-mailbox/mail"), true);
+            m.sort();
+            m.into_iter().map(|(n, p)| (n, std::fs::read_to_string(p).unwrap())).collect::<Vec<_>>()
+        };
+        let (now, here) = computer();
+        put(now.path(), "paxon-mailbox/users.toml", "next = 5\n");
+        put(now.path(), "paxon-mailbox/mail/ALL/000003.msg", "another");
+        put(now.path(), "paxon-mailbox/mail/NEWS/000004.msg", "four");
+        restore(&here, &b, Choice { mails: false, ..ALL }).unwrap();
+        assert_eq!(mails(now.path()).len(), 2);
+        let kept = restore(&here, &b, ALL).unwrap();
+        let of = |list: &[(&str, &str)]| {
+            list.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect::<Vec<_>>()
+        };
+        let back = of(&[("ALL/000003.msg", "three"), ("DL1ABC/000007.msg", "seven")]);
+        assert_eq!(mails(now.path()), back);
+        let users =
+            || std::fs::read_to_string(now.path().join("paxon-mailbox/users.toml")).unwrap();
+        assert_eq!(users(), "next = 9\n");
+        // what was there before is in the backup made first
+        let before = Backup::read(&std::fs::read(kept).unwrap()).unwrap();
+        restore(&here, &before, ALL).unwrap();
+        let old = of(&[("ALL/000003.msg", "another"), ("NEWS/000004.msg", "four")]);
+        assert_eq!((mails(now.path()), users().as_str()), (old, "next = 5\n"));
+        // messages are private: none in the package for others
+        let files = archive::unpack(&diagnosis(&here, "").unwrap(), MAX_SIZE).unwrap();
+        assert!(!files.keys().any(|n| n.starts_with(MAILBOX)), "{:?}", files.keys());
     }
 
     #[test]

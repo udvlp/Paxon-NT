@@ -12,6 +12,7 @@ pub mod id {
     pub const MAKE_GROUP: &str = "make_group";
     pub const MAKE_NOTE: &str = "make_note";
     pub const TEXTS: &str = "texts";
+    pub const MAILS: &str = "mails";
     pub const KEYS: &str = "keys";
     pub const PASSWORD_LABEL: &str = "password_label";
     pub const PASSWORD: &str = "password";
@@ -37,7 +38,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         420,
-        438,
+        460,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -47,31 +48,32 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        group(id::MAKE_GROUP, tr(t::MAKE_GROUP)).at(8, 6, 404, 206).tab(0).children([
+        group(id::MAKE_GROUP, tr(t::MAKE_GROUP)).at(8, 6, 404, 228).tab(0).children([
             note(id::MAKE_NOTE, t::MAKE_NOTE).at(12, 18, 380, 32),
             check(id::TEXTS, tr(t::TEXTS)).at(12, 58, 380, 17).tab(0),
-            check(id::KEYS, tr(t::KEYS)).at(12, 80, 380, 17).tab(1),
+            check(id::MAILS, tr(t::MAILS)).at(12, 80, 380, 17).tab(1),
+            check(id::KEYS, tr(t::KEYS)).at(12, 102, 380, 17).tab(2),
             label(id::PASSWORD_LABEL, tr(t::PASSWORD_LABEL))
                 .transparent()
                 .focus(id::PASSWORD)
-                .at(29, 108, 175, 13),
-            password(id::PASSWORD).at(210, 105, 182, 21).tab(2),
+                .at(29, 130, 175, 13),
+            password(id::PASSWORD).at(210, 127, 182, 21).tab(3),
             label(id::REPEAT_LABEL, tr(t::REPEAT_LABEL))
                 .transparent()
                 .focus(id::REPEAT)
-                .at(29, 137, 175, 13),
-            password(id::REPEAT).at(210, 134, 182, 21).tab(3),
-            button(id::MAKE, tr(t::MAKE)).at(242, 171, 150, 23).tab(4),
+                .at(29, 159, 175, 13),
+            password(id::REPEAT).at(210, 156, 182, 21).tab(4),
+            button(id::MAKE, tr(t::MAKE)).at(242, 193, 150, 23).tab(5),
         ]),
-        group(id::RESTORE_GROUP, tr(t::RESTORE_GROUP)).at(8, 218, 404, 85).tab(1).children([
+        group(id::RESTORE_GROUP, tr(t::RESTORE_GROUP)).at(8, 240, 404, 85).tab(1).children([
             note(id::RESTORE_NOTE, t::RESTORE_NOTE).at(12, 18, 222, 55),
             button(id::RESTORE, tr(t::RESTORE)).at(242, 50, 150, 23).tab(0),
         ]),
-        group(id::DIAGNOSIS_GROUP, tr(t::DIAGNOSIS_GROUP)).at(8, 309, 404, 85).tab(2).children([
+        group(id::DIAGNOSIS_GROUP, tr(t::DIAGNOSIS_GROUP)).at(8, 331, 404, 85).tab(2).children([
             note(id::DIAGNOSIS_NOTE, t::DIAGNOSIS_NOTE).at(12, 18, 222, 55),
             button(id::DIAGNOSIS, tr(t::DIAGNOSIS)).at(242, 50, 150, 23).tab(0),
         ]),
-        cancel(id::CLOSE, tr(t::CLOSE)).at(331, 407, 81, 23).tab(3),
+        cancel(id::CLOSE, tr(t::CLOSE)).at(331, 429, 81, 23).tab(3),
     ])
     .finish(fonts)
 }

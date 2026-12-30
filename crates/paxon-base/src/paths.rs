@@ -66,6 +66,11 @@ pub fn convers_path(settings: &Path) -> PathBuf {
     sibling(settings, "convers.toml")
 }
 
+/// The folder with the messages of the node's mailbox, for the settings file `settings`.
+pub fn mailbox_path(settings: &Path) -> PathBuf {
+    sibling(settings, "mailbox")
+}
+
 /// The file with the stations that take no SABME, for the settings file `settings`.
 pub fn old_stations_path(settings: &Path) -> PathBuf {
     sibling(settings, "ax25.toml")

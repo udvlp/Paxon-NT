@@ -52,6 +52,12 @@ Text und Kommentar werden bei jeder Aussendung neu ausgewertet:
 | `%(wetter.txt)` | erste Zeile der Datei `wetter.txt` im Ordner `Beacons` neben der Einstellungsdatei |
 | `%%` | Prozentzeichen |
 
+::: since 4.0.4069
+| Variable | Wert |
+|---|---|
+| `%M` | Rufzeichen, für die in der eingebauten Mailbox Post liegt, sonst `none` |
+:::
+
 Fehlt die Datei oder ist ihre erste Zeile leer, entfällt die Aussendung; die Liste zeigt den Grund.
 
 ## APRS empfangen {#others}

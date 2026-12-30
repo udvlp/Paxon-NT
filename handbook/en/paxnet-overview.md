@@ -16,7 +16,11 @@ PaxNet is not needed for operation as a terminal. It is switched off until you s
 | Radio channel | DAMA master, several channels on one transmitter |
 | Operation | beacons, block list, maintenance by the sysop over the air, short restart without losing connections |
 
-An IP router and a mailbox are not included. An existing mailbox can be [attached](page:paxnet-local).
+An IP router is not included. An existing mailbox can be [attached](page:paxnet-local).
+
+::: since 4.0.4069
+PaxNet also has a [mailbox of its own](page:paxnet-mailbox) for messages at the node, without store and forward.
+:::
 
 ## Channels {#channels}
 
@@ -56,6 +60,7 @@ sufficient.
 | Use a node | [Commands at the prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Link it with other nodes | [Neighbours](page:paxnet-neighbours), [Convers partners](page:convers-partners) |
 | Adapt radio channels | [Channels and port numbers](page:paxnet-ports) |
+| Run a mailbox | [Built-in mailbox](page:paxnet-mailbox) |
 | Attach a mailbox | [Mailbox at the node](page:paxnet-local) |
 | Maintain it over the air | [Sysop](page:paxnet-sysop) |
 | Monitor, block, send beacons | [Operation](page:paxnet-operation) |

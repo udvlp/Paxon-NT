@@ -90,6 +90,7 @@ behaviour of TheFirmware 2.7b, plus AX.25 2.2 (modulo 128, XID, SREJ received).
 * [Links](https://paxon.app/hb/en/paxnet-neighbours) to other nodes with FlexNet and NET/ROM (INP3),
   tried with (X)NET, LinBPQ and FlexNet32; DAMA master
 * [Convers](https://paxon.app/hb/en/convers) with the protocol of ppconvers, with partners over radio or TCP
+* A local [mailbox](https://paxon.app/hb/en/paxnet-mailbox), used as DieBox is
 * [Without a desktop](https://paxon.app/hb/en/paxnet-headless), on a Raspberry Pi for example:
   [PAXNET.md](PAXNET.md) leads from the package to the running node
 
@@ -176,6 +177,7 @@ with TLS.
 | `crates/paxcore` | Channels, connections and their text streams, the journal of the consoles |
 | `crates/ax25` | AX.25 layer 2 (pure logic, no clock or I/O) |
 | `crates/convers` | The convers of PaxNet: users, channels and the protocol between servers (pure logic, no I/O) |
+| `crates/mailbox` | The mailbox of PaxNet: its commands, messages and boards (pure logic, no I/O) |
 | `crates/node` | PaxNet, the node: connects through it, its prompt, beacons, FlexNet and NET/ROM (pure logic, no I/O) |
 | `crates/devices` | AXUDP, AXIP, KISS, 6PACK, SRP and IPKISS TNCs, AATiS USB modems, TNC7multi, PR430, Direwolf, AGWPE, soundmodem, hostmode, FlexNet |
 | `crates/soundmodem` | AFSK and G3RUH modulator and demodulator with HDLC, FX.25 and IL2P (pure logic, no I/O) |

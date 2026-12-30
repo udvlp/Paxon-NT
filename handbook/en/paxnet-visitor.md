@@ -135,4 +135,12 @@ The node explains the commands of the sysop only after the login.
 data.
 :::
 
+::: since 4.0.4069
+| Command | Output |
+|---|---|
+| `MAIL` | leads into the [mailbox](page:paxnet-mailbox) of the node, and so does `BBS` |
+
+If it is switched off, the node answers `*** unknown command`.
+:::
+
 Without traffic the node disconnects after the time set, never by default, with `*** Timeout`.

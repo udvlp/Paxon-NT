@@ -118,7 +118,18 @@ fn paxnet_is_switched_on_and_off() {
     assert_eq!(caption(r.root(w), node::STATUS), "Init");
     state(&mut r, 1, paxcore::DeviceStatus::Ready);
     set(&mut r, w, node::INFO, "Knoten");
+    // the mailbox under an SSID the node does not have
+    crate::controls::set_checked(r.root(w), node::MAILBOX_ON, true);
+    set(&mut r, w, node::MAILBOX_SSID, "8");
     r.press(w, node::OK);
+    let m = r.form(msg_box::FORM);
+    let text = caption(r.root(m), msg_box::MESSAGE);
+    assert_eq!(text, i18n::device::NODE_MAILBOX_SSID.text());
+    r.close(m, DialogResult::Ok);
+    set(&mut r, w, node::SSID_HIGH, "8");
+    r.press(w, node::OK);
+    let mailbox = node_of(&r).0.mailbox;
+    assert!(mailbox.on && mailbox.ssid == Some(8));
     assert_eq!(ports(&r), ["+1"]);
     assert_eq!(node_of(&r).0.info, "Knoten");
     // nothing changed, and nothing taken over with Cancel
@@ -379,10 +390,10 @@ fn the_window_keeps_its_size() {
     let rect = |r: &mut Rig, w, name: &str| r.root(w).find(name).unwrap().rect;
     let (greeting, help) = (rect(&mut r, w, node::GREETING), rect(&mut r, w, node::HELP));
     let blocked = rect(&mut r, w, node::BLOCKED);
-    r.root(w).set_outer_size(739, 882, &fonts);
+    r.root(w).set_outer_size(767, 882, &fonts);
     r.press(w, node::CANCEL);
     let kept = r.app.config.run.windows.node_device;
-    assert_eq!((kept.width, kept.height), (Some(739), Some(882)));
+    assert_eq!((kept.width, kept.height), (Some(767), Some(882)));
 
     let w = open(&mut r);
     let now = rect(&mut r, w, node::GREETING);
@@ -410,12 +421,13 @@ fn the_settings_drawn() {
         node::LINKS_PAGE,
         node::NET_PAGE,
         node::CONVERS_PAGE,
+        node::MAILBOX_PAGE,
         node::TEXTS_PAGE,
         node::COMMANDS_PAGE,
         node::BLOCKED_PAGE,
     ];
     for (size, large, scale) in
-        [((539, 482), "", 1), ((900, 700), "large-", 1), ((900, 700), "large-", 2)]
+        [((567, 482), "", 1), ((900, 700), "large-", 1), ((900, 700), "large-", 2)]
     {
         r.root(w).set_outer_size(size.0, size.1, &fonts);
         for page in pages {

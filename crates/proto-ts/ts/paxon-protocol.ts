@@ -1429,6 +1429,8 @@ export interface NodeSettings {
 	 * outside (`NodeSettings::sysop`)
 	 */
 	sysop_password?: string;
+	/** Its mailbox */
+	mailbox?: MailboxSettings;
 }
 
 /**
@@ -1678,6 +1680,34 @@ export interface CivSettings {
 export type SoundChannel =
 	/** The first channel, of a mono device too */
 	'left' | 'right';
+
+/** The mailbox of PaxNet. */
+export interface MailboxSettings {
+	on?: boolean;
+	/** The SSID of the node's callsign that leads straight into it; None: only MAIL at the prompt */
+	ssid?: number | null;
+	/** Greeting, on a line of its own */
+	greeting?: string;
+	/** Answer to INFO in the mailbox */
+	info?: string;
+	/**
+	 * The boards: `NAME [DAYS] [S] description`; the days a message lives there, 0 = for ever,
+	 * default 90; S: only the sysop writes there
+	 */
+	boards?: string[];
+	/** kB of a message at most, 1..1000, default 64 */
+	max_size?: number;
+	/** Messages a station may send in 24 hours, 0 = any number, default 50 */
+	max_day?: number;
+	/** MB of all messages at most, 1..1000, default 50 */
+	max_total?: number;
+	/** Days a personal message is kept after it has been read, 0 = for ever, default 30 */
+	read_days?: number;
+	/** ... and one that has not been, default 180 */
+	unread_days?: number;
+	/** The hour of the day (0..23) from which on it is tidied up, default 4 */
+	hour?: number;
+}
 
 /** Key of a password: own callsign (case-insensitive, as the storage names), kind, method. */
 export interface PasswordKey {
@@ -2340,6 +2370,8 @@ export interface NodeState {
 	neighbours: NodeNeighbour[];
 	destinations: NodeDestination[];
 	visitors: NodeVisitor[];
+	/** None: it has no mailbox, or one whose messages cannot be read. */
+	mailbox?: NodeMailbox | null;
 }
 
 /** Why a link ended. */
@@ -2785,6 +2817,15 @@ export interface NodeVisitor {
 	to: string;
 	/** The link to that station is up; at the prompt always. */
 	up: boolean;
+}
+
+/** What the mailbox of the node has. */
+export interface NodeMailbox {
+	messages: number;
+	/** Those to a callsign that have not been read. */
+	unread: number;
+	/** Bytes of all messages. */
+	bytes: number;
 }
 
 /** An AX.25 interface of the Linux kernel (`Hardware::interfaces`). */

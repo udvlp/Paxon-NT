@@ -51,6 +51,12 @@ Text and comment are evaluated anew for every transmission:
 | `%(weather.txt)` | first line of the file `weather.txt` in the folder `Beacons` beside the settings file |
 | `%%` | percent sign |
 
+::: since 4.0.4069
+| Variable | Value |
+|---|---|
+| `%M` | callsigns with mail waiting in the built-in mailbox, else `none` |
+:::
+
 If the file is missing or its first line is empty, the transmission is skipped; the list shows the reason.
 
 ## Receiving APRS {#others}

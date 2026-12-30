@@ -42,6 +42,8 @@ pub(crate) enum Command {
     Read,
     Write,
     Keep,
+    /// Into the mailbox, if the settings have one.
+    Mail,
 }
 
 impl Command {
@@ -65,7 +67,7 @@ impl Command {
 
 /// The words, in the order in which a shortened one is looked for: "M" is MYCALL, "MH" MHEARD.
 /// Users know it from FlexNet.
-pub(crate) const WORDS: [(&str, Command); 33] = [
+pub(crate) const WORDS: [(&str, Command); 35] = [
     ("MYCALL", Command::MyCall),
     ("DESTINATIONS", Command::Destinations),
     ("MHEARD", Command::Heard),
@@ -100,6 +102,9 @@ pub(crate) const WORDS: [(&str, Command); 33] = [
     ("READ", Command::Read),
     ("WRITE", Command::Write),
     ("OK", Command::Keep),
+    // (behind all others: they are none without a mailbox)
+    ("MAIL", Command::Mail),
+    ("BBS", Command::Mail),
 ];
 
 /// The stations MHEARD shows at most.
@@ -123,9 +128,11 @@ impl Command {
     }
 
     /// Whether no command of the sysop's own may have the name `word` (in capitals): the whole
-    /// words, and the short ones nobody can do without.
+    /// words, and the short ones nobody can do without. Those for the mailbox are free: they may
+    /// lead to one at another station, and did so before the node had its own.
     pub fn is_taken(word: &str) -> bool {
-        matches!(word, "C" | "H" | "Q" | "SY") || WORDS.iter().any(|(w, _)| *w == word)
+        matches!(word, "C" | "H" | "Q" | "SY")
+            || WORDS.iter().any(|&(w, c)| w == word && c != Command::Mail)
     }
 }
 
@@ -611,6 +618,7 @@ impl Node {
                 }
                 None => match self.convers_channel(id) {
                     Some(c) => format!("convers {c}"),
+                    None if self.is_in_mailbox(l) => "mailbox".into(),
                     None => "prompt".into(),
                 },
             };

@@ -110,6 +110,11 @@ uno caído, de inmediato. Si ese puerto es tu único acceso al nodo, un reinicio
 `M` corresponde a los [comandos propios](page:paxnet-setup#commands) del nodo. Sus cambios valen de inmediato.
 :::
 
+::: since 4.0.4069
+`R` contiene los tablones de la [BBS](page:paxnet-mailbox#setup), uno por línea como `nombre [días] [S] descripción`. Los cambios valen de
+inmediato.
+:::
+
 `WRITE` admite líneas hasta que llega `/EX`. `/AB` descarta la entrada. Un texto puede tener 8000 caracteres.
 
 ## Cambios a prueba {#trial}

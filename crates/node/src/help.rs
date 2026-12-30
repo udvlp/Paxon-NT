@@ -35,6 +35,9 @@ VERSION                      version\r\
 HELP command                 more about a command\r\
 QUIT                         disconnect\r";
 
+/// ... with a mailbox.
+const MAIL: &str = "MAIL                         the mailbox: messages for others\r";
+
 /// What a change over the air has in common with others.
 const TRIAL: &str = "Over the air a change is on trial for 10 minutes, see HELP OK.\r";
 
@@ -58,6 +61,12 @@ CONVERS [channel]            channel 0 to 32767, without a number 0\r\
 A conference with the users of this and other nodes. What you type goes to\r\
 everybody on the channel, lines that begin with / are commands: /help lists\r\
 them, /who shows who is there, /quit brings you back to this prompt.\r"
+            }
+            Command::Mail => {
+                "\
+MAIL                         the mailbox of this node\r\
+Messages for a station or for everybody stay there until they are read. HELP\r\
+lists its commands, QUIT brings you back to this prompt.\r"
             }
             Command::Destinations => {
                 "\
@@ -337,6 +346,9 @@ impl Node {
                 let own = own.map(|c| format!("{:<28} connect to {}\r", c.name, c.station));
                 let own: String = own.collect();
                 self.say(link, LIST);
+                if self.has_mailbox() {
+                    self.say(link, MAIL);
+                }
                 self.say(link, &own);
             }
             text => self.text(link, &text),
@@ -348,7 +360,7 @@ impl Node {
 
     /// More about the command `word` stands for at the prompt, the sysop's own ones as well.
     fn help_for(&self, word: &str, sysop: bool) -> String {
-        let command = Command::find(word);
+        let command = self.find_command(word);
         if let Some(own) = self.config.command(word, command.is_none()) {
             return format!("{:<28} connect to {}\r", own.name, own.station);
         }
@@ -389,7 +401,7 @@ mod tests {
         let commands = || WORDS.iter().map(|&(_, c)| c);
         let texts = commands().map(Command::detail);
         let texts = texts.chain(commands().filter_map(Command::sysop_detail));
-        for text in texts.chain([LIST, TRIAL, remote::HELP]) {
+        for text in texts.chain([LIST, MAIL, TRIAL, remote::HELP]) {
             assert!(text.ends_with('\r') && !text.contains("\r\r"), "{text}");
             for line in text.split_terminator('\r') {
                 assert!(line.len() <= WIDTH, "{} characters: {line}", line.len());

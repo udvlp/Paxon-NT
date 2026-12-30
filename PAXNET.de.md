@@ -270,6 +270,7 @@ erste Wort allein (`AXUDP10093`) alle Geräte auf diesem UDP-Port.
 | `shared` | Ports an einem Sender, `"Port Port [Baud]"` (ohne Angabe 1200): Sie wechseln sich ab |
 | `dama_ports` | Namen von Ports, auf denen PaxNet DAMA-Master ist |
 | `sysop_password` | mindestens 20 Zeichen, sonst wird niemand Sysop |
+| `mailbox` | die Mailbox von PaxNet, `{ on = true, ssid = 7 }`: siehe [unten](#die-mailbox) |
 
 Ein Nachbar in `links` ist `FLEXNET` (auch ohne Art), `NETROM` (die Zahl ist die Qualität), `INP3`
 oder `LOCAL`, eine Station ohne eigenes Netz, etwa eine Mailbox (die Zahl ist ihre höchste SSID).
@@ -289,6 +290,35 @@ gemeldet wird:
 | `+` | um 2000 teurer: nur als Ausweichweg |
 | `=` | seine Ziele nicht weitermelden und ihm nichts melden |
 | `<` | ihm nichts melden: PaxNet hört nur zu |
+
+### Die Mailbox
+
+PaxNet hat eine eigene Mailbox, bedient wie DieBox: `MAIL` am Prompt führt hinein. Sie ist lokal,
+nichts geht an andere weiter; was Besucher dort tun können, steht im
+[Handbuch](https://paxon.app/hb/de/paxnet-mailbox). Eingestellt wird sie mit den Schlüsseln von
+`mailbox` oder einem Abschnitt `[devices.mailbox]` hinter denen des Geräts `node`:
+
+```toml
+[devices.mailbox]
+on = true
+ssid = 7
+boards = ["ALL 90 Everything for everybody", "SYSOP 0 S From the sysop"]
+```
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `on` | `true`: Es gibt sie; Vorgabe `false` |
+| `ssid` | eine SSID von PaxNet, nicht die erste, die direkt hineinführt; ohne Angabe nur `MAIL` |
+| `greeting`, `info` | Text beim Login, Antwort auf `INFO` darin |
+| `boards` | Rubriken, `"Name [Tage] [S] Beschreibung"`: So viele Tage bleibt eine Nachricht, 0 = unbegrenzt, Vorgabe 90; mit `S` schreibt dort nur der Sysop |
+| `read_days`, `unread_days` | Tage, die eine persönliche Nachricht nach dem Lesen und eine ungelesene bleibt; 0 = unbegrenzt; Vorgabe 30 und 180 |
+| `max_size` | kB einer Nachricht, 1 bis 1000; Vorgabe 64 |
+| `max_day` | Nachrichten, die eine Station in 24 Stunden schreiben darf, 0 = beliebig viele; Vorgabe 50 |
+| `max_total` | MB aller Nachrichten, 1 bis 1000; Vorgabe 50 |
+| `hour` | Stunde, ab der täglich aufgeräumt wird, 0 bis 23; Vorgabe 4 |
+
+Die Nachrichten sind Dateien im Ordner `paxon-mailbox` neben der Einstellungsdatei. `--backup` nimmt
+sie mit, außer mit `--without-mail`, und `--status` zählt sie.
 
 ### Baken
 
@@ -312,6 +342,7 @@ Was im Text keine Variable ist, bleibt, wie es ist:
 | `%T`, `%D` | Uhrzeit (`14:05`) und Datum (`2026-12-24`) des Rechners |
 | `%Z` | Tag und Uhrzeit in UTC, wie APRS sie hat (`241305z`) |
 | `%V`, `%U`, `%C` | Version, Laufzeit des Cores, Rufzeichen der Bake |
+| `%M` | die Rufzeichen, für die in der Mailbox von PaxNet Post liegt, sonst `none` |
 | `%(Name)` | die erste Zeile der Datei `Name` im Ordner `Beacons` neben der Einstellungsdatei |
 | `%%` | ein Prozentzeichen |
 

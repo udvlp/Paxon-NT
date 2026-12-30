@@ -110,6 +110,10 @@ uma porta em falha, de imediato. Se essa porta for o seu único acesso ao node, 
 `M` corresponde aos [comandos próprios](page:paxnet-setup#commands) do node. As alterações valem de imediato.
 :::
 
+::: since 4.0.4069
+`R` contém os quadros da [BBS](page:paxnet-mailbox#setup), um por linha como `nome [dias] [S] descrição`. As alterações valem de imediato.
+:::
+
 `WRITE` recebe linhas até surgir `/EX`. `/AB` rejeita o que foi introduzido. Um texto pode ter 8000 caracteres.
 
 ## Alterações à experiência {#trial}

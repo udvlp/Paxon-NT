@@ -230,6 +230,8 @@ pub struct Shared {
     node_state: Option<PathBuf>,
     /// The file with what visitors have set in the convers of the node; None: it is not kept.
     convers: Option<PathBuf>,
+    /// The folder of the node's mailbox; None: its messages are not kept.
+    mailbox: Option<PathBuf>,
     /// The file with the stations that take no SABME; None: it is not kept.
     old_stations: Option<PathBuf>,
 }
@@ -248,6 +250,7 @@ impl Shared {
             beacons: Vec::new(),
             node_state: None,
             convers: None,
+            mailbox: None,
             old_stations: None,
         }
     }
@@ -320,6 +323,15 @@ impl Shared {
 
     pub fn convers(&self) -> Option<&Path> {
         self.convers.as_deref()
+    }
+
+    /// The messages of the node's mailbox are kept in this folder.
+    pub fn with_mailbox(self, folder: Option<PathBuf>) -> Shared {
+        Shared { mailbox: folder, ..self }
+    }
+
+    pub fn mailbox(&self) -> Option<&Path> {
+        self.mailbox.as_deref()
     }
 
     /// The stations that take no SABME are kept in this file.

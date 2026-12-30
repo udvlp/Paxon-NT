@@ -42,6 +42,7 @@ fn sample(destinations: u32) -> NodeState {
     };
     NodeState {
         call: "DB0ABC".into(),
+        mailbox: Some(paxcore::NodeMailbox { messages: 31, unread: 4, bytes: 70_000 }),
         uptime: 3600,
         neighbours: vec![
             NodeNeighbour {
@@ -148,7 +149,9 @@ fn the_window_of_the_node() {
     assert!(sent(&r).0.is_empty());
     r.core(CoreEvent::NodeState { request: asked[0], state: Box::new(sample(30)) });
     assert!(sent(&r).0.is_empty());
-    assert!(caption(r.root(w), node::STATUS).starts_with("DB0ABC läuft seit "));
+    let status = caption(r.root(w), node::STATUS);
+    assert!(status.starts_with("DB0ABC läuft seit "), "{status}");
+    assert!(status.ends_with("; Mailbox: 31 Nachrichten, 4 ungelesen, 69 kB"), "{status}");
     let calls = ["DB0XYZ", "DB0NET", "DB0INP-2", "DB0FAR-10", "DB0OLD", "DB0BOX-8"];
     assert_eq!(cells(&mut r, w, node::NEIGHBOURS, 0), calls);
     assert_eq!(cells(&mut r, w, node::NEIGHBOURS, 1), ["KISS COM3"; 6]);

@@ -112,7 +112,9 @@ Clients on other computers
 Backup
   --backup FILE            --with-texts: the text of the channels too
                            --with-keys: the passwords and keys too, encrypted
+                           --without-mail: without the messages of PaxNet's mailbox
   --restore FILE           --with-keys: the keys for other computers too
+                           --without-mail: the mailbox stays as it is
   --diagnosis FILE         a file for a problem report
 
 These read and change the user's settings, those of the system service with
@@ -145,6 +147,8 @@ struct Args {
     diagnosis: Option<PathBuf>,
     /// `--with-texts`: the backup with the text of the channels.
     with_texts: bool,
+    /// `--without-mail`: the messages of the mailbox are left out, or left alone.
+    without_mail: bool,
     /// `--with-keys`: the backup with the passwords and keys, encrypted with a password asked
     /// for; the keys for other computers and the relay put back too.
     with_keys: bool,
@@ -254,6 +258,7 @@ fn parse(mut args: impl Iterator<Item = String>) -> Result<Args, String> {
             "--restore" => a.restore = Some(value("--restore")?.into()),
             "--diagnosis" => a.diagnosis = Some(value("--diagnosis")?.into()),
             "--with-texts" => a.with_texts = true,
+            "--without-mail" => a.without_mail = true,
             "--with-keys" => a.with_keys = true,
             "--setup-core" => a.setup_core = true,
             "--setup-paxnet" => a.setup_paxnet = true,
@@ -512,7 +517,7 @@ fn unusable_settings(path: &Path) -> Option<String> {
 
 /// `--backup`, `--restore`, `--diagnosis`.
 fn backup(args: &Args, settings: &Path) -> Result<(), String> {
-    use paxon_backup::backup::{self, Backup, Choice};
+    use paxon_backup::backup::{self, Backup, Choice, With};
     let write = |file: &Path, bytes: &[u8]| {
         backup::save(file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         println!("{}", file.display());
@@ -531,7 +536,8 @@ fn backup(args: &Args, settings: &Path) -> Result<(), String> {
         } else {
             None
         };
-        return write(file, &backup::make(settings, args.with_texts, password.as_deref())?);
+        let with = With { journals: args.with_texts, mails: !args.without_mail };
+        return write(file, &backup::make(settings, with, password.as_deref())?);
     }
     let Some(file) = &args.restore else { return Ok(()) };
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
@@ -548,8 +554,14 @@ fn backup(args: &Args, settings: &Path) -> Result<(), String> {
             running.pid
         ));
     }
-    let all = Choice { settings: true, stations: true, journals: true, keys: args.with_keys };
-    let kept = backup::restore(settings, &b, all)?;
+    let choice = Choice {
+        settings: true,
+        stations: true,
+        journals: true,
+        mails: !args.without_mail,
+        keys: args.with_keys,
+    };
+    let kept = backup::restore(settings, &b, choice)?;
     println!("restored: {}, made {} by {}", file.display(), b.manifest.made, b.manifest.version);
     println!("what was there before: {}", kept.display());
     Ok(())
@@ -734,6 +746,7 @@ fn run(args: &Args, path: PathBuf) -> Result<(), String> {
     knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::NODE_COMMANDS.into());
     knows.push(paxcore::knows::NODE_LINK_PORTS.into());
+    knows.push(paxcore::knows::NODE_MAILBOX.into());
     knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::SEND_YAPP.into());
     knows.push(paxcore::knows::STATION_LANGUAGE.into());

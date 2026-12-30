@@ -19,6 +19,7 @@ pub mod id {
     pub const SETTINGS: &str = "settings";
     pub const STATIONS: &str = "stations";
     pub const TEXTS: &str = "texts";
+    pub const MAILS: &str = "mails";
     pub const KEYS: &str = "keys";
     pub const KEYS_NOTE: &str = "keys_note";
     pub const NOTE: &str = "note";
@@ -33,7 +34,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
     window(
         id::FORM,
         420,
-        376,
+        398,
         Window {
             caption: tr(t::TITLE),
             border: Border::Dialog,
@@ -58,16 +59,17 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         check(id::SETTINGS, tr(t::SETTINGS)).at(8, 144, 404, 17).tab(2),
         check(id::STATIONS, tr(t::STATIONS)).at(8, 166, 404, 17).tab(3),
         check(id::TEXTS, tr(t::TEXTS)).at(8, 188, 404, 17).tab(4),
-        check(id::KEYS, tr(t::KEYS)).at(8, 210, 404, 17).tab(5),
-        note(id::KEYS_NOTE, t::KEYS_NOTE).at(25, 231, 387, 48),
-        note(id::NOTE, t::NOTE).at(8, 287, 404, 48),
+        check(id::MAILS, tr(t::MAILS)).at(8, 210, 404, 17).tab(5),
+        check(id::KEYS, tr(t::KEYS)).at(8, 232, 404, 17).tab(6),
+        note(id::KEYS_NOTE, t::KEYS_NOTE).at(25, 253, 387, 48),
+        note(id::NOTE, t::NOTE).at(8, 309, 404, 48),
         ctl(
             id::OK,
             Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
         )
-        .at(245, 345, 81, 23)
-        .tab(6),
-        cancel(id::CANCEL, tr(t::CANCEL)).at(331, 345, 81, 23).tab(7),
+        .at(245, 367, 81, 23)
+        .tab(7),
+        cancel(id::CANCEL, tr(t::CANCEL)).at(331, 367, 81, 23).tab(8),
     ])
     .finish(fonts)
 }

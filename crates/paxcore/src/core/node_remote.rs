@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use ax25::Callsign;
 use config::{DeviceKind, NODE_HORIZON, NODE_MAX_ALIAS, NODE_MAX_LINES, NODE_MAX_PORT};
 use config::{NODE_MAX_TEXT, NodeSettings};
+use node::mailbox::Board;
 use node::{
     Access, Change, ConversLink, Input, Item, LinkConfig, LinkId, LinkKind, Mode, OwnCommand,
 };
@@ -649,6 +650,7 @@ fn text_of(s: &mut NodeSettings, text: Text) -> Result<&mut String, Lines<'_>> {
         Text::Search => Err((&mut s.search, |l| Way::parse(l).is_some())),
         Text::Shared => Err((&mut s.shared, |l| Shared::parse(l).is_some())),
         Text::Blocked => Err((&mut s.blocked, |l| Rule::parse(l).is_some())),
+        Text::Boards => Err((&mut s.mailbox.boards, |l| Board::parse(&text::encode(l)).is_some())),
     }
 }
 

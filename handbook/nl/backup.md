@@ -14,6 +14,10 @@ ondersteund besturingssysteem terugzetten.
 
 Zonder de tweede optie bevat de reservekopie geen wachtwoorden.
 
+::: since 4.0.4069
+Met de ingebouwde mailbox verschijnt ook **Berichten van de mailbox meenemen**. Berichten van anderen horen niet in handen van derden.
+:::
+
 ## Reservekopie terugzetten {#restore}
 
 1. Kies **Bestand › Reservekopie** en klik op **Terugzetten**.

@@ -383,7 +383,17 @@ mod tests {
 
     /// Keeps the state of the node as the program does in its file.
     #[derive(Default)]
-    struct Keeps(Mutex<Option<Vec<u8>>>, Mutex<Vec<crate::ConversProfile>>);
+    struct Keeps(Mutex<Option<Vec<u8>>>, Mutex<Vec<crate::ConversProfile>>, Mails);
+
+    /// The messages of the mailbox, as if in files.
+    #[derive(Clone, Default)]
+    struct Mails(Arc<Mutex<node::mailbox::Memory>>);
+
+    impl node::mailbox::Store for Mails {
+        fn perform(&mut self, task: node::mailbox::Task) -> Option<node::mailbox::Done> {
+            self.0.lock().unwrap().perform(task)
+        }
+    }
 
     impl crate::Extensions for Keeps {
         fn keep_node(&self, state: &[u8]) {
@@ -400,6 +410,10 @@ mod tests {
 
         fn kept_convers(&self) -> Vec<crate::ConversProfile> {
             self.1.lock().unwrap().clone()
+        }
+
+        fn mail_store(&self) -> Option<Box<dyn node::mailbox::Store>> {
+            Some(Box::new(self.2.clone()))
         }
     }
 
@@ -455,7 +469,8 @@ mod tests {
             let (far, b, _) = LoopbackPort::pair("far", "b");
             add(&caller, 1, Box::new(a));
             add(&dest, 1, Box::new(b));
-            let settings = NodeSettings { call: "DB0NOD".into(), ..NodeSettings::default() };
+            let mailbox = config::MailboxSettings { on: true, ..Default::default() };
+            let settings = NodeSettings { call: "DB0NOD".into(), mailbox, ..Default::default() };
             let ports = [near, far];
             let mut s = Site { net, caller, node, dest, ports, ext, settings, saved: Vec::new() };
             s.start_ports(["near", "far"]);
@@ -591,6 +606,60 @@ mod tests {
             s.net.advance(SEC * 10);
             assert_eq!(ended(&s.caller.take_events()), 1);
         }
+    }
+
+    /// Two stations write to each other in the mailbox of the node, whose program ends in the
+    /// middle of a message and starts again. (The store works in a thread, in real time.)
+    #[test]
+    fn a_message_across_a_restart() {
+        let line = |s: &Site, core: &TestCore, line: &str, end: &str| {
+            core.take_events();
+            core.send(Command::SendText { channel: ch(1), text: format!("{line}\n") });
+            let mut text = String::new();
+            for _ in 0..2000 {
+                s.net.advance(Duration::from_millis(500));
+                text += &received(&core.take_events(), 1);
+                if text.ends_with(end) {
+                    return text;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            panic!("{line}: {text}");
+        };
+        let mut s = Site::new();
+        s.connect(&s.caller, 1, PortId(1), "DG1FAZ", "DB0NOD");
+        let hello = line(&s, &s.caller, "mail", "de DB0NOD>");
+        assert!(hello.contains("DB0NOD Mailbox  Logins: 1\n"), "{hello}");
+        line(&s, &s.caller, "s db0tst-2 Hello", "***END:\n");
+        s.line(&s.caller, 1, "one");
+        s.stop(SEC * 30);
+        s.start_ports(["near", "far"]);
+        s.start_node();
+        s.net.advance(SEC * 30);
+        s.line(&s.caller, 1, "two");
+        let stored = line(&s, &s.caller, "***end", "de DB0NOD>");
+        assert!(stored.contains("Message stored: DB0TST 1, 8 bytes."), "{stored}");
+        line(&s, &s.caller, "q", "=>");
+
+        // it is there after an end without a state, too
+        s.stop(SEC);
+        s.ext.0.lock().unwrap().take();
+        s.start_ports(["near", "far"]);
+        s.start_node();
+        s.net.advance(SEC * 200);
+        s.connect(&s.dest, 1, PortId(1), "DB0TST", "DB0NOD");
+        let hello = line(&s, &s.dest, "bbs", "de DB0NOD>");
+        assert!(hello.contains("New: 1 message for you\n"), "{hello}");
+        assert!(line(&s, &s.dest, "r", "de DB0NOD>").contains("\none\ntwo\n"));
+        // switched off by the settings, all the messages stay
+        s.dest.take_events();
+        s.settings.mailbox.on = false;
+        s.start_node();
+        s.net.advance(SEC * 5);
+        let text = received(&s.dest.take_events(), 1);
+        assert_eq!(text, "\n*** the mailbox has been closed\n\n=>");
+        assert!(s.line(&s.dest, 1, "mail").contains("*** unknown command"));
+        assert_eq!(s.ext.2.0.lock().unwrap().mails.len(), 1);
     }
 
     /// What a visitor has set in the convers is there after a long pause as well, and is written

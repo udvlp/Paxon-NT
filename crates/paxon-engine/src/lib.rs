@@ -9,6 +9,7 @@ pub mod check;
 pub mod core_link;
 pub mod ext;
 pub mod host;
+mod mail;
 pub mod pgpcheck;
 pub mod port_words;
 pub mod ports;

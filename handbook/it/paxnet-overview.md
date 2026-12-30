@@ -16,7 +16,11 @@ Per l’uso come terminale PaxNet non è necessario. È disattivato finché non 
 | Canale radio | master DAMA, più canali su un solo trasmettitore |
 | Esercizio | beacon, lista di blocco, manutenzione da parte del sysop via radio, breve riavvio senza perdita delle connessioni |
 
-Non sono inclusi un router IP e una BBS. Una BBS esistente si può [collegare](page:paxnet-local).
+Non è incluso un router IP. Una BBS esistente si può [collegare](page:paxnet-local).
+
+::: since 4.0.4069
+PaxNet ha anche una [BBS propria](page:paxnet-mailbox) per i messaggi al nodo, senza store and forward.
+:::
 
 ## Canali {#channels}
 
@@ -56,6 +60,7 @@ collegamento AXUDP.
 | Usare un nodo | [Comandi al prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Collegarlo con altri nodi | [Vicini](page:paxnet-neighbours), [Partner del convers](page:convers-partners) |
 | Adattare i canali radio | [Canali e numeri di porta](page:paxnet-ports) |
+| Gestire una BBS | [BBS integrata](page:paxnet-mailbox) |
 | Collegare una BBS | [BBS al nodo](page:paxnet-local) |
 | Manutenzione via radio | [Sysop](page:paxnet-sysop) |
 | Sorvegliare, bloccare, inviare beacon | [Esercizio](page:paxnet-operation) |

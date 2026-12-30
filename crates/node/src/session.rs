@@ -34,6 +34,12 @@ pub(crate) struct Session {
     pub waits: bool,
     /// The lines go to the convers.
     pub convers: bool,
+    /// ... or to the mailbox.
+    #[serde(default)]
+    pub mail: bool,
+    /// The visitor has connected to the mailbox itself: there is no prompt behind it.
+    #[serde(default)]
+    pub straight: bool,
     /// The frames the sysop reads until the next line.
     #[serde(skip)]
     pub monitor: Option<Box<Monitor>>,
@@ -42,8 +48,9 @@ pub(crate) struct Session {
 impl Session {
     /// Whether the next line is a command: only then there is a prompt.
     pub(crate) fn takes_command(&self) -> bool {
-        let other = self.convers || self.waits || self.asked.is_some() || self.writing.is_some();
-        !other && self.monitor.is_none()
+        let elsewhere = self.convers || self.mail;
+        let other = self.waits || self.asked.is_some() || self.writing.is_some();
+        !elsewhere && !other && self.monitor.is_none()
     }
 
     pub fn new(now: u64) -> Session {
@@ -56,6 +63,8 @@ impl Session {
             writing: None,
             waits: false,
             convers: false,
+            mail: false,
+            straight: false,
             monitor: None,
         }
     }
@@ -68,6 +77,8 @@ impl Node {
         let mut text = format!("PaxNet {} ", self.config.version).into_bytes();
         text.extend(&self.config.greeting);
         self.text(link, &text);
+        let call = self.links.get(&link).map(|l| l.peer.call().to_string()).unwrap_or_default();
+        self.tell_of_mail(link, &call);
         self.prompt(link);
     }
 
@@ -125,6 +136,9 @@ impl Node {
     pub(crate) fn next_lines(&mut self, now: Clock, link: LinkId) -> bool {
         let mut any = false;
         loop {
+            if self.links.get(&link).is_some_and(|l| self.is_in_mailbox(l)) {
+                return self.mail_lines(now, link) || any;
+            }
             let l = self.links.get_mut(&link);
             // (what follows a connect is for the station)
             let ready = |l: &&mut Link| {
@@ -186,7 +200,7 @@ impl Node {
         let word = words.next().unwrap_or_default();
         let args: Vec<&str> = words.collect();
         // the sysop's own commands go before shortened ones, shortened themselves behind them
-        let command = Command::find(word);
+        let command = self.find_command(word);
         if let Some(own) = self.config.command(word, command.is_none()) {
             let station = own.station.clone();
             let station: Vec<&str> = station.split_whitespace().collect();
@@ -212,6 +226,7 @@ impl Node {
                     None => self.say(link, "*** CONVERS [channel 0-32767]\r"),
                 }
             }
+            Some(Command::Mail) => return self.enter_mailbox(link, false),
             Some(Command::Talk) => self.talk(link, typed),
             Some(Command::Monitor) if self.is_sysop(link) => {
                 if self.begin_monitor(link, &args) {
@@ -232,6 +247,11 @@ impl Node {
             None => self.say(link, "*** unknown command, H for help\r"),
         }
         self.prompt(link);
+    }
+
+    /// [`Command::find`], but for those of what the node does not have.
+    pub(crate) fn find_command(&self, word: &str) -> Option<Command> {
+        Command::find(word).filter(|c| *c != Command::Mail || self.has_mailbox())
     }
 
     /// `C [port:]call [digipeaters]`, `C -ssid`. True: under way.
@@ -264,6 +284,10 @@ impl Node {
             return false;
         };
         let via: Vec<Callsign> = via.iter().map(|d| d.call).collect();
+        if port.is_none() && via.is_empty() && self.config.is_mailbox(to) {
+            self.enter_mailbox(link, false);
+            return true;
+        }
         let ours = |c: &Callsign| self.config.calls.contains(c);
         let node = ours(&to) && self.config.station(to).is_none();
         if to == peer || node || via.iter().any(ours) {
@@ -352,6 +376,9 @@ impl Node {
         }
         for id in idle {
             self.leave(id);
+            if self.mailbox.is_writing(id.0) {
+                self.say(id, "\r*** the message is not stored");
+            }
             self.say(id, "\r*** Timeout\r");
             self.end(id, true);
         }

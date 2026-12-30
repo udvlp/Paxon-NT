@@ -54,6 +54,12 @@ El texto y el comentario se evalúan de nuevo en cada transmisión:
 | `%(weather.txt)` | primera línea del archivo `weather.txt` de la carpeta `Beacons`, junto al archivo de configuración |
 | `%%` | signo de porcentaje |
 
+::: since 4.0.4069
+| Variable | Valor |
+|---|---|
+| `%M` | indicativos con correo pendiente en la BBS integrada; si no, `none` |
+:::
+
 Si falta el archivo o su primera línea está vacía, la transmisión se omite; la lista muestra el motivo.
 
 ## Recibir APRS {#others}

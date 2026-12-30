@@ -55,6 +55,12 @@ Le texte et le commentaire sont évalués à nouveau à chaque émission :
 | `%(weather.txt)` | première ligne du fichier `weather.txt` dans le dossier `Beacons` à côté du fichier de paramètres |
 | `%%` | signe pour cent |
 
+::: since 4.0.4069
+| Variable | Valeur |
+|---|---|
+| `%M` | indicatifs pour lesquels du courrier attend dans la BBS intégrée, sinon `none` |
+:::
+
 Si le fichier manque ou si sa première ligne est vide, l’émission est supprimée ; la liste en donne la raison.
 
 ## Recevoir l’APRS {#others}

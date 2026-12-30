@@ -53,6 +53,10 @@ pub struct Config {
     pub nodes_minutes: u32,
     /// The convers servers of other nodes this one is joined with.
     pub convers: Vec<ConversLink>,
+    /// The mailbox; `call` is the node's business.
+    pub mailbox: ::mailbox::Config,
+    /// The call of the node that leads straight into it.
+    pub mailbox_call: Option<Callsign>,
     /// The ways FIND looks for a station; none: every port with users, direct.
     pub search: Vec<Way>,
     /// The password of the sysop; empty: nobody is let in.
@@ -75,6 +79,13 @@ impl Config {
         };
         let own = |c: &&Callsign| of(**c).is_none();
         of(call).filter(|_| self.calls.contains(&call) && self.calls.iter().any(|c| own(&c)))
+    }
+
+    /// Whether a connect to this call of the node leads into the mailbox. A station the settings
+    /// put behind it goes before.
+    pub(crate) fn is_mailbox(&self, call: Callsign) -> bool {
+        let on = self.mailbox.on && self.mailbox_call == Some(call);
+        on && self.calls.contains(&call) && self.station(call).is_none()
     }
 
     /// The call the node digipeats under between `a` and `b`: its name, unless that is the one

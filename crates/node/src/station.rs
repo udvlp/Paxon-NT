@@ -170,7 +170,7 @@ impl Node {
     /// the caller on `near` and those who come next.
     pub(crate) fn take_place(&mut self, now: Clock, near: LinkId, to: Callsign) {
         self.station_away(now, to);
-        self.take_visitor(now, near);
+        self.take_visitor(now, near, to);
     }
 
     /// The station behind the node's call `to`, if there is one, does not answer.

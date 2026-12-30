@@ -486,7 +486,14 @@ impl App {
         let now = jiff::ZonedDateTime::now().datetime();
         let status = match (&v.state, v.started) {
             (Some(s), Some(at)) if !s.call.is_empty() => {
-                i18n::tr!(t::RUNNING, &s.call, time_text(at, now, &locale::current()))
+                let runs = i18n::tr!(t::RUNNING, &s.call, time_text(at, now, &locale::current()));
+                match &s.mailbox {
+                    Some(m) => {
+                        let kb = m.bytes.div_ceil(1024);
+                        i18n::tr!(t::MAILBOX, runs, m.messages, m.unread, kb)
+                    }
+                    None => runs,
+                }
             }
             (Some(_), _) => t::NOT_RUNNING.text().to_string(),
             (None, _) => String::new(),

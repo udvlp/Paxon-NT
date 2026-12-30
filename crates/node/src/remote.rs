@@ -28,6 +28,7 @@ READ letter, WRITE letter    a news, b beacons, c greeting, h help, i info,\r\
 \x20                            m own commands (name [port:]call),\r\
 \x20                            s ways of FIND, t transmitters,\r\
 \x20                            v convers servers, x blocked\r\
+READ r, WRITE r              boards of the mailbox (name [days] [S] text)\r\
 OK                           keeps what is on trial\r\
 KILL number, RESET port call ends a connection, a link anew\r\
 RESET port                   starts a port anew\r\
@@ -52,10 +53,12 @@ pub enum Text {
     /// Convers servers of other nodes
     Convers,
     Blocked,
+    /// The boards of the mailbox
+    Boards,
 }
 
 impl Text {
-    /// The letter of WRITE: FlexNet's, and five more.
+    /// The letter of WRITE: FlexNet's, and six more.
     fn of(word: &str) -> Option<Text> {
         Some(match word.to_ascii_lowercase().as_str() {
             "a" => Text::News,
@@ -64,6 +67,7 @@ impl Text {
             "h" => Text::Help,
             "i" => Text::Info,
             "m" => Text::Commands,
+            "r" => Text::Boards,
             "s" => Text::Search,
             "t" => Text::Shared,
             "v" => Text::Convers,
@@ -287,7 +291,7 @@ impl Change {
             }
             Command::Read => match (args.len(), Text::of(&first)) {
                 (1, Some(t)) => Ok(Change::Read(t)),
-                _ => Err("READ a|b|c|h|i|m|s|t|v|x"),
+                _ => Err("READ a|b|c|h|i|m|r|s|t|v|x"),
             },
             Command::Keep => Ok(Change::Keep),
             // (with a call it is the link to a neighbour)
@@ -376,7 +380,7 @@ impl Node {
     pub(crate) fn begin_text(&mut self, link: LinkId, args: &[&str]) -> bool {
         let text = args.first().filter(|_| args.len() == 1).and_then(|a| Text::of(a));
         let Some(text) = text else {
-            self.say(link, "*** WRITE a|b|c|h|i|m|s|t|v|x\r");
+            self.say(link, "*** WRITE a|b|c|h|i|m|r|s|t|v|x\r");
             return false;
         };
         if let Some(s) = self.links.get_mut(&link).and_then(|l| l.session()) {
@@ -458,6 +462,7 @@ mod tests {
             ("set alias", set(Item::Alias, "")),
             ("read x", Change::Read(Text::Blocked)),
             ("read m", Change::Read(Text::Commands)),
+            ("read r", Change::Read(Text::Boards)),
             ("ok", Change::Keep),
             ("cal 2", Change::Calibrate { port: 2, minutes: 1 }),
             ("cal 2 5", Change::Calibrate { port: 2, minutes: 5 }),

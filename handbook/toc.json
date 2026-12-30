@@ -640,6 +640,16 @@
 					"nl": { "title": "Kanalen en poortnummers", "slug": "paxnet-kanalen", "description": "Poortnummers, gebruikers- en linkkanalen, DAMA-master, meerdere kanalen op één zender." }
 				},
 				{
+					"id": "paxnet-mailbox",
+					"de": { "title": "Eingebaute Mailbox", "slug": "paxnet-mailbox", "description": "Die Mailbox von PaxNet: Nachrichten lesen und schreiben, Rubriken, Lebensdauer, Sysop." },
+					"en": { "title": "Built-in mailbox", "slug": "paxnet-mailbox", "description": "The mailbox of PaxNet: reading and writing messages, boards, lifetime, sysop." },
+					"fr": { "title": "BBS intégrée", "slug": "bbs-integree", "description": "La BBS de PaxNet : lire et écrire des messages, rubriques, durée de vie, sysop." },
+					"es": { "title": "BBS integrada", "slug": "bbs-integrada", "description": "La BBS de PaxNet: leer y escribir mensajes, tablones, duración, sysop." },
+					"it": { "title": "BBS integrata", "slug": "bbs-integrata", "description": "La BBS di PaxNet: leggere e scrivere messaggi, rubriche, durata, sysop." },
+					"pt": { "title": "BBS integrada", "slug": "bbs-integrada", "description": "A BBS do PaxNet: ler e escrever mensagens, quadros, duração, sysop." },
+					"nl": { "title": "Ingebouwde mailbox", "slug": "ingebouwde-mailbox", "description": "De mailbox van PaxNet: berichten lezen en schrijven, rubrieken, levensduur, sysop." }
+				},
+				{
 					"id": "paxnet-local",
 					"de": { "title": "Mailbox am Knoten", "slug": "knoten-mailbox", "description": "Eine Mailbox mit eigenem Rufzeichen oder unter einer SSID des Knotens anschließen." },
 					"en": { "title": "Mailbox at the node", "slug": "node-mailbox", "description": "Attaching a mailbox with a callsign of its own or under an SSID of the node." },

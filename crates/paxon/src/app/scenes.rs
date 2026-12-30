@@ -48,7 +48,7 @@ pub struct Scene {
 }
 
 /// All scenes.
-pub const ALL: [Scene; 51] = [
+pub const ALL: [Scene; 52] = [
     Scene { id: "connect", draw: connect_dialog },
     Scene { id: "main-connected", draw: main_connected },
     Scene { id: "update-question", draw: update_question },
@@ -100,6 +100,7 @@ pub const ALL: [Scene; 51] = [
     Scene { id: "paxnet-status", draw: paxnet_status },
     Scene { id: "convers", draw: convers },
     Scene { id: "convers-partners", draw: convers_partners },
+    Scene { id: "mailbox-settings", draw: paxnet_mailbox },
 ];
 
 impl Scene {
@@ -669,6 +670,17 @@ fn with_paxnet() -> config::Config {
         links: vec!["2 DB0ABC".into(), "3 DB0NET NETROM 192".into(), "1 DB0XYZ-8 LOCAL".into()],
         convers: vec!["DB0ABC".into(), "convers.example.org:3600".into()],
         sysop_password: KEY.into(),
+        mailbox: config::MailboxSettings {
+            on: true,
+            ssid: Some(7),
+            greeting: words("Sysop: DL1ABC", "Sysop: DL1ABC").into(),
+            boards: vec![
+                words("ALL 90 Alles für alle", "ALL 90 Everything for everybody").into(),
+                words("SUCHE 30 Suche und biete", "SALE 30 Wanted and for sale").into(),
+                words("SYSOP 0 S Vom Sysop", "SYSOP 0 S From the sysop").into(),
+            ],
+            ..Default::default()
+        },
         ..Default::default()
     };
     for (d, number) in c.devices.iter().zip(1..) {
@@ -722,6 +734,11 @@ fn convers_partners(fonts: &Fonts, scale: Scale) -> Picture {
     paxnet_page(fonts, scale, crate::forms::node_device::id::CONVERS_PAGE)
 }
 
+/// ... its mailbox.
+fn paxnet_mailbox(fonts: &Fonts, scale: Scale) -> Picture {
+    paxnet_page(fonts, scale, crate::forms::node_device::id::MAILBOX_PAGE)
+}
+
 /// View › PaxNet Status: the neighbours.
 fn paxnet_status(fonts: &Fonts, scale: Scale) -> Picture {
     use crate::forms::node_view::id as view;
@@ -752,10 +769,13 @@ fn paxnet_status(fonts: &Fonts, scale: Scale) -> Picture {
         NodeNeighbour { destinations: 31, ..neighbour(2, "DB0NET", NodeNet::NetRom, 192) },
         neighbour(0, "DB0XYZ-8", NodeNet::Local, 20),
     ];
-    let state = NodeState { call: "DB0XYZ".into(), uptime: 0, neighbours, ..Default::default() };
+    let mailbox = Some(paxcore::NodeMailbox { messages: 31, unread: 4, bytes: 70_000 });
+    let call = "DB0XYZ".into();
+    let state = NodeState { call, uptime: 0, neighbours, mailbox, ..Default::default() };
     r.core(CoreEvent::NodeState { request, state: Box::new(state) });
     // the same time wherever the picture is drawn
     let since = i18n::tr!(i18n::form::node_view::RUNNING, "DB0XYZ", "18:20:04");
+    let since = i18n::tr!(i18n::form::node_view::MAILBOX, since, 31, 4, 69);
     ui::set_caption(r.root(w), view::STATUS, &since);
     let lv = r.root(w).find_list_mut(view::NEIGHBOURS).expect("the list");
     widgets::lists::select_row(lv, Some(0));

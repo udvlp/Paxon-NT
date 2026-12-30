@@ -264,6 +264,7 @@ alone (`AXUDP10093`) means all devices on that UDP port.
 | `shared` | ports on one transmitter, `"port port [baud]"` (1200 without one): they take turns |
 | `dama_ports` | names of ports on which PaxNet is DAMA master |
 | `sysop_password` | 20 characters at least, else nobody gets in as sysop |
+| `mailbox` | the mailbox of PaxNet, `{ on = true, ssid = 7 }`: see [below](#the-mailbox) |
 
 A neighbour in `links` is `FLEXNET` (also without a kind), `NETROM` (the number is its quality),
 `INP3`, or `LOCAL`, a station without a network of its own, such as a mailbox (the number is its
@@ -283,6 +284,35 @@ told:
 | `+` | dearer by 2000: a way round only |
 | `=` | its destinations are not told to others, and it is told nothing |
 | `<` | it is told nothing: PaxNet only listens |
+
+### The mailbox
+
+PaxNet has a mailbox of its own, used as DieBox is: `MAIL` at the prompt leads into it. It is local,
+nothing goes on to others; what visitors can do there is in the
+[handbook](https://paxon.app/hb/en/paxnet-mailbox). Its settings are the keys of `mailbox`, or a
+section `[devices.mailbox]` behind those of the device `node`:
+
+```toml
+[devices.mailbox]
+on = true
+ssid = 7
+boards = ["ALL 90 Everything for everybody", "SYSOP 0 S From the sysop"]
+```
+
+| Key | Meaning |
+|---|---|
+| `on` | `true`: there is one; default `false` |
+| `ssid` | an SSID of PaxNet, not the first, that leads straight into it; without it only `MAIL` does |
+| `greeting`, `info` | text at the login, answer to `INFO` there |
+| `boards` | `"name [days] [S] description"`: a message stays for so many days, 0 = for ever, default 90; with `S` only the sysop writes there |
+| `read_days`, `unread_days` | days a personal message stays after it has been read, and one that has not been; 0 = for ever; default 30 and 180 |
+| `max_size` | kB of a message, 1 to 1000; default 64 |
+| `max_day` | messages a station may write in 24 hours, 0 = any number; default 50 |
+| `max_total` | MB of all messages, 1 to 1000; default 50 |
+| `hour` | hour from which on it is tidied up every day, 0 to 23; default 4 |
+
+The messages are files in the folder `paxon-mailbox` beside the settings file. `--backup` takes them
+along unless `--without-mail` is given, and `--status` counts them.
 
 ### Beacons
 
@@ -306,6 +336,7 @@ What is no variable in the text stays as it is:
 | `%T`, `%D` | time (`14:05`) and date (`2026-12-24`) of the computer |
 | `%Z` | day and time in UTC, as APRS has them (`241305z`) |
 | `%V`, `%U`, `%C` | version, how long the core has been running, the callsign of the beacon |
+| `%M` | the callsigns mail waits for in the mailbox of PaxNet, else `none` |
 | `%(name)` | the first line of the file `name` in the folder `Beacons` beside the settings file |
 | `%%` | a percent sign |
 

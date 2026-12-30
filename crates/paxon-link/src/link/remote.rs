@@ -213,6 +213,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::NODE_CONVERS.into());
     knows.push(paxcore::knows::NODE_COMMANDS.into());
     knows.push(paxcore::knows::NODE_LINK_PORTS.into());
+    knows.push(paxcore::knows::NODE_MAILBOX.into());
     knows.push(paxcore::knows::DEVICE_NAMES.into());
     knows.push(paxcore::knows::LENDING.into());
     knows.push(paxcore::knows::WINLINK_PASSWORDS.into());
@@ -850,6 +851,11 @@ impl CoreLink for RemoteLink {
     fn has_node_link_ports(&self) -> bool {
         let conn = self.shared.conn();
         conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_LINK_PORTS))
+    }
+
+    fn has_mailbox(&self) -> bool {
+        let conn = self.shared.conn();
+        conn.as_ref().is_some_and(|c| c.knows.contains(paxcore::knows::NODE_MAILBOX))
     }
 
     fn has_node_commands(&self) -> bool {

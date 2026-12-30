@@ -110,6 +110,10 @@ down at once. If the port is your only way to the node, a restart that fails shu
 `M` stands for the node’s [own commands](page:paxnet-setup#commands). Changes to them apply at once.
 :::
 
+::: since 4.0.4069
+`R` holds the boards of the [mailbox](page:paxnet-mailbox#setup), one per line as `name [days] [S] description`. Changes apply at once.
+:::
+
 `WRITE` takes lines until `/EX` follows. `/AB` discards the input. A text may have 8000 characters.
 
 ## Changes on trial {#trial}

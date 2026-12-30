@@ -14,6 +14,10 @@ peut être restaurée sur tout système d’exploitation pris en charge.
 
 Sans la seconde option, la sauvegarde ne contient pas de mots de passe.
 
+::: since 4.0.4069
+Avec la BBS intégrée s’ajoute **Inclure les messages de la BBS**. Les messages d’autrui n’ont pas à tomber entre les mains de tiers.
+:::
+
 ## Restaurer une sauvegarde {#restore}
 
 1. Choisissez **Fichier › Sauvegarde** et cliquez sur **Restaurer**.

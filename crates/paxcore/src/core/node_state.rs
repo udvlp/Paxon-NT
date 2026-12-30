@@ -5,7 +5,9 @@ use node::{Net, TrunkState};
 
 use super::Core;
 use super::node_ports::place_of;
-use crate::api::{NodeDestination, NodeLinkState, NodeNeighbour, NodeNet, NodeState, NodeVisitor};
+use crate::api::{
+    NodeDestination, NodeLinkState, NodeMailbox, NodeNeighbour, NodeNet, NodeState, NodeVisitor,
+};
 
 /// Marks the numbers of NET/ROM's circuits, in place of the bit [`node::CIRCUIT`], which a
 /// JavaScript number would not hold.
@@ -76,6 +78,11 @@ impl Core {
             neighbours: n.neighbours().into_iter().map(neighbour).collect(),
             destinations: n.destinations().into_iter().map(destination).collect(),
             visitors: n.visitors(now).into_iter().map(visitor).collect(),
+            mailbox: n.mailbox_numbers().map(|m| NodeMailbox {
+                messages: m.messages,
+                unread: m.unread,
+                bytes: m.bytes,
+            }),
         }
     }
 

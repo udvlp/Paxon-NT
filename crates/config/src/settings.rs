@@ -1488,6 +1488,52 @@ pub const NODE_MIN_PASSWORD: usize = 20;
 /// ... and at most.
 const NODE_MAX_PASSWORD: usize = 200;
 
+/// The mailbox of PaxNet.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MailboxSettings {
+    pub on: bool,
+    /// The SSID of the node's callsign that leads straight into it; None: only MAIL at the prompt
+    pub ssid: Option<u8>,
+    /// Greeting, on a line of its own
+    pub greeting: String,
+    /// Answer to INFO in the mailbox
+    pub info: String,
+    /// The boards: `NAME [DAYS] [S] description`; the days a message lives there, 0 = for ever,
+    /// default 90; S: only the sysop writes there
+    pub boards: Vec<String>,
+    /// kB of a message at most, 1..1000, default 64
+    pub max_size: u32,
+    /// Messages a station may send in 24 hours, 0 = any number, default 50
+    pub max_day: u32,
+    /// MB of all messages at most, 1..1000, default 50
+    pub max_total: u32,
+    /// Days a personal message is kept after it has been read, 0 = for ever, default 30
+    pub read_days: u32,
+    /// ... and one that has not been, default 180
+    pub unread_days: u32,
+    /// The hour of the day (0..23) from which on it is tidied up, default 4
+    pub hour: u32,
+}
+
+impl Default for MailboxSettings {
+    fn default() -> Self {
+        MailboxSettings {
+            on: false,
+            ssid: None,
+            greeting: String::new(),
+            info: String::new(),
+            boards: vec!["ALL 90 Everything for everybody".into()],
+            max_size: 64,
+            max_day: 50,
+            max_total: 50,
+            read_days: 30,
+            unread_days: 180,
+            hour: 4,
+        }
+    }
+}
+
 /// PaxNet, the node (digipeater).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1564,6 +1610,8 @@ pub struct NodeSettings {
     /// Password of the sysop; empty, or shorter than [`NODE_MIN_PASSWORD`]: no sysop from
     /// outside ([`NodeSettings::sysop`])
     pub sysop_password: String,
+    /// Its mailbox
+    pub mailbox: MailboxSettings,
 }
 
 impl Default for NodeSettings {
@@ -1597,6 +1645,7 @@ impl Default for NodeSettings {
             port_numbers: Vec::new(),
             only_ports: Vec::new(),
             sysop_password: String::new(),
+            mailbox: MailboxSettings::default(),
         }
     }
 }
@@ -1630,15 +1679,23 @@ impl NodeSettings {
             &mut self.dama_ports,
             &mut self.port_numbers,
             &mut self.only_ports,
+            &mut self.mailbox.boards,
         ] {
             lines.retain(|l| !l.trim().is_empty());
             lines.truncate(NODE_MAX_LINES);
         }
-        let texts = [&mut self.greeting, &mut self.info, &mut self.news, &mut self.help];
-        for (text, max) in texts
-            .into_iter()
-            .map(|t| (t, NODE_MAX_TEXT))
-            .chain([(&mut self.sysop_password, NODE_MAX_PASSWORD)])
+        let m = &mut self.mailbox;
+        m.max_size = m.max_size.clamp(1, 1000);
+        m.max_day = m.max_day.min(10_000);
+        m.max_total = m.max_total.clamp(1, 1000);
+        m.read_days = m.read_days.min(9999);
+        m.unread_days = m.unread_days.min(9999);
+        m.hour = m.hour.min(23);
+        m.ssid = m.ssid.filter(|s| *s <= 15);
+        let own = [&mut self.greeting, &mut self.info, &mut self.news, &mut self.help];
+        let texts = own.into_iter().chain([&mut m.greeting, &mut m.info]);
+        for (text, max) in
+            texts.map(|t| (t, NODE_MAX_TEXT)).chain([(&mut self.sysop_password, NODE_MAX_PASSWORD)])
         {
             if let Some((i, _)) = text.char_indices().nth(max) {
                 text.truncate(i);

@@ -119,6 +119,14 @@ struct PaxNet {
     neighbours: Vec<Neighbour>,
     destinations: Vec<Destination>,
     visitors: Vec<Visitor>,
+    mailbox: Option<Mailbox>,
+}
+
+#[derive(Debug, Serialize)]
+struct Mailbox {
+    messages: u32,
+    unread: u32,
+    bytes: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -448,6 +456,11 @@ fn paxnet(n: NodeState, places: &Places) -> PaxNet {
         neighbours: n.neighbours.into_iter().map(neighbour).collect(),
         destinations: n.destinations.into_iter().map(destination).collect(),
         visitors: n.visitors.into_iter().map(visitor).collect(),
+        mailbox: n.mailbox.map(|m| Mailbox {
+            messages: m.messages,
+            unread: m.unread,
+            bytes: m.bytes,
+        }),
     }
 }
 
@@ -525,6 +538,10 @@ fn not_working(why: &str) -> String {
 impl PaxNet {
     fn write(&self, t: &mut String) -> std::fmt::Result {
         writeln!(t, "\nPaxNet: {}, running for {}", self.call, time(self.uptime))?;
+        if let Some(m) = &self.mailbox {
+            let (messages, unread, kb) = (m.messages, m.unread, m.bytes.div_ceil(1024));
+            writeln!(t, "\nmailbox: {messages} messages, {unread} unread, {kb} kB")?;
+        }
         writeln!(t, "\nneighbours: {}", self.neighbours.len())?;
         for n in &self.neighbours {
             let tenths =
@@ -617,6 +634,7 @@ mod tests {
                     since: 5,
                     ..Default::default()
                 }],
+                mailbox: Some(paxcore::NodeMailbox { messages: 31, unread: 4, bytes: 70_000 }),
             },
             &places,
         );
@@ -624,6 +642,7 @@ mod tests {
         p.write(&mut text).unwrap();
         for part in [
             "PaxNet: DB0XYZ, running for 1 min\n",
+            "\nmailbox: 31 messages, 4 unread, 69 kB\n",
             "  DB0ABC     port 7   flexnet  up, 1.2 s / -, destinations: 1\n",
             "  DB0DEF     1-8    3.4 s        via DB0ABC\n",
             "  DL1ABC     port 7   at the prompt, for 5 s\n",
@@ -633,5 +652,6 @@ mod tests {
         let json = serde_json::to_value(&p).unwrap();
         assert_eq!(json["neighbours"][0]["state"], "up");
         assert_eq!(json["visitors"][0]["port"], 7);
+        assert_eq!(json["mailbox"]["unread"], 4);
     }
 }

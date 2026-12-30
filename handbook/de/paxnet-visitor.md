@@ -135,4 +135,12 @@ Befehle des Sysops erklärt der Knoten nur nach der Anmeldung.
 `TALK` erreicht Stationen am Prompt und im Convers. Wer weiterverbunden ist, erhält nichts, damit die Zeile keine Daten stört.
 :::
 
+::: since 4.0.4069
+| Befehl | Ausgabe |
+|---|---|
+| `MAIL` | führt in die [Mailbox](page:paxnet-mailbox) des Knotens, ebenso `BBS` |
+
+Ist sie ausgeschaltet, antwortet der Knoten mit `*** unknown command`.
+:::
+
 Ohne Verkehr trennt der Knoten nach der eingestellten Zeit, in der Vorgabe nie, mit `*** Timeout`.

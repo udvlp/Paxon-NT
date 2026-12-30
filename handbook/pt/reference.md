@@ -104,6 +104,7 @@ As definições e os dados estão numa só pasta:
 | `paxon.toml.broken` | definições ilegíveis; o Paxon começa então com as predefinições |
 | `paxon-cores.toml` | outros computadores em que este Paxon trabalha, com as respetivas chaves |
 | `paxon-clients.toml`, `paxon-relay.key` | chaves dos computadores autorizados, chave para o relay |
+| `paxon-mailbox` | mensagens e utilizadores da [BBS do PaxNet](page:paxnet-mailbox) |
 | `paxon-paxnet.state` | ligações do PaxNet entre o fim e o arranque seguinte |
 | `paxon-convers.toml` | o que os visitantes definiram no [convers](page:convers): `/personal`, largura, conjunto de caracteres |
 | `paxon-axudp-10093.state` | estações do [acesso de utilizadores AXUDP](page:axudp-users) com os seus endereços; em vez de 10093, a sua porta UDP |
@@ -167,6 +168,10 @@ ambiente gráfico:
 | `--diagnosis FILE` | escreve um pacote de diagnóstico |
 | `--install-update VERSION` | instala no Linux esta versão ou, com `latest`, a mais recente |
 | `--version`, `--help` | mostra a versão ou a ajuda |
+
+::: since 4.0.4069
+`--without-mail` deixa de fora as mensagens da BBS do PaxNet com `--backup` e mantém inalteradas as existentes com `--restore`.
+:::
 
 ::: since 4.0.4060
 `--setup-core` pergunta pelo acesso para outros computadores, na rede local ou através de um relay, e configura o serviço, ver

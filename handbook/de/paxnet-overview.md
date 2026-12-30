@@ -16,7 +16,11 @@ Für den Betrieb als Terminal ist PaxNet nicht erforderlich. Es ist ausgeschalte
 | Funkkanal | DAMA-Master, mehrere Kanäle an einem Sender |
 | Betrieb | Baken, Sperrliste, Wartung durch den Sysop über Funk, kurzer Neustart ohne Verlust der Verbindungen |
 
-Nicht enthalten sind ein IP-Router und eine Mailbox. Eine vorhandene Mailbox lässt sich [anschließen](page:paxnet-local).
+Nicht enthalten ist ein IP-Router. Eine vorhandene Mailbox lässt sich [anschließen](page:paxnet-local).
+
+::: since 4.0.4069
+PaxNet hat auch eine [eigene Mailbox](page:paxnet-mailbox) für Nachrichten am Knoten, ohne Store and Forward.
+:::
 
 ## Kanäle {#channels}
 
@@ -56,6 +60,7 @@ eine AXUDP-Strecke.
 | Knoten benutzen | [Befehle am Prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Mit anderen Knoten verbinden | [Nachbarn](page:paxnet-neighbours), [Convers-Partner](page:convers-partners) |
 | Funkkanäle anpassen | [Kanäle und Portnummern](page:paxnet-ports) |
+| Mailbox betreiben | [Eingebaute Mailbox](page:paxnet-mailbox) |
 | Mailbox anschließen | [Mailbox am Knoten](page:paxnet-local) |
 | Über Funk warten | [Sysop](page:paxnet-sysop) |
 | Überwachen, sperren, Baken senden | [Betrieb](page:paxnet-operation) |

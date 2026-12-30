@@ -16,7 +16,11 @@ Para el uso como terminal no hace falta PaxNet. Está desactivado hasta que lo c
 | Canal de radio | maestro DAMA, varios canales en un mismo transmisor |
 | Operación | balizas, lista de bloqueo, mantenimiento por radio a cargo del sysop, reinicio breve sin perder las conexiones |
 
-No incluye router IP ni BBS. Una BBS existente se puede [conectar](page:paxnet-local).
+No incluye router IP. Una BBS existente se puede [conectar](page:paxnet-local).
+
+::: since 4.0.4069
+PaxNet tiene además una [BBS propia](page:paxnet-mailbox) para mensajes en el nodo, sin store and forward.
+:::
 
 ## Canales {#channels}
 
@@ -56,6 +60,7 @@ Alemania de la Bundesnetzagentur. Acláralo antes de que PaxNet transmita en un 
 | Usar el nodo | [Comandos en el prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Enlazarlo con otros nodos | [Vecinos](page:paxnet-neighbours), [Socios de convers](page:convers-partners) |
 | Ajustar los canales de radio | [Canales y números de puerto](page:paxnet-ports) |
+| Operar una BBS | [BBS integrada](page:paxnet-mailbox) |
 | Conectar una BBS | [BBS en el nodo](page:paxnet-local) |
 | Mantenerlo por radio | [Sysop](page:paxnet-sysop) |
 | Supervisar, bloquear, enviar balizas | [Operación](page:paxnet-operation) |

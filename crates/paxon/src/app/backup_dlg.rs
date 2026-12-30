@@ -4,7 +4,7 @@
 //! program again, which puts it in place first.
 
 use paxcore::Command;
-use paxon_backup::backup::{self, Backup, Choice, Problem, Secrets};
+use paxon_backup::backup::{self, Backup, Choice, Problem, Secrets, With};
 use widgets::Control;
 use widgets::input::Event;
 use widgets::widget::DialogResult;
@@ -76,10 +76,13 @@ impl App {
     /// File › Backup.
     pub(super) fn open_backup(&mut self, forms: &Forms, cx: &mut Context) {
         let Ok(mut root) = forms.live_form(id::FORM, None, cx.fonts()) else { return };
+        let mails = self.config_path.as_deref().is_some_and(backup::has_mails);
+        ui::set_checked(&mut root, id::MAILS, mails);
+        ui::set_enabled(&mut root, id::MAILS, mails);
         // the files of the core on another computer, or of the computer's service, are not
         // this window's
         if !self.core_files_here() {
-            for name in [id::TEXTS, id::KEYS, id::MAKE, id::RESTORE] {
+            for name in [id::TEXTS, id::MAILS, id::KEYS, id::MAKE, id::RESTORE] {
                 ui::set_enabled(&mut root, name, false);
             }
             ui::set_caption(&mut root, id::RESTORE_NOTE, t::ELSEWHERE.text());
@@ -100,7 +103,8 @@ impl App {
     fn make_backup(&mut self, cx: &mut Context) -> Option<String> {
         let settings = self.config_path.clone()?;
         let root = cx.root();
-        let texts = ui::checked(root, id::TEXTS);
+        let with =
+            With { journals: ui::checked(root, id::TEXTS), mails: ui::checked(root, id::MAILS) };
         let password = ui::checked(root, id::KEYS).then(|| ui::text(root, id::PASSWORD));
         if let Some(p) = &password
             && (p.is_empty() || *p != ui::text(root, id::REPEAT))
@@ -117,7 +121,7 @@ impl App {
             .config
             .save_client(&settings)
             .map_err(|e| e.to_string())
-            .and_then(|()| backup::make(&settings, texts, password.as_deref()));
+            .and_then(|()| backup::make(&settings, with, password.as_deref()));
         Some(match made.and_then(|z| backup::save(&path, &z).map_err(|e| e.to_string())) {
             Ok(()) => i18n::tr!(t::MADE, path.display().to_string()),
             Err(e) => i18n::tr!(t::NOT_MADE, e),
@@ -172,6 +176,7 @@ impl App {
             (restore::SETTINGS, s.settings),
             (restore::STATIONS, s.stations.is_some()),
             (restore::TEXTS, s.journals > 0),
+            (restore::MAILS, s.mails.is_some()),
         ] {
             ui::set_checked(&mut root, name, on);
         }
@@ -220,10 +225,12 @@ impl RestoreDialog {
         let stations = i18n::tr!(t::STATIONS, s.stations.unwrap_or(0));
         ui::set_caption(root, restore::STATIONS, &stations);
         ui::set_caption(root, restore::TEXTS, &i18n::tr!(t::TEXTS, s.journals));
+        ui::set_caption(root, restore::MAILS, &i18n::tr!(t::MAILS, s.mails.unwrap_or(0)));
         for (name, there) in [
             (restore::SETTINGS, s.settings),
             (restore::STATIONS, s.stations.is_some()),
             (restore::TEXTS, s.journals > 0),
+            (restore::MAILS, s.mails.is_some()),
             (restore::KEYS, s.keys),
         ] {
             ui::set_enabled(root, name, there);
@@ -234,7 +241,7 @@ impl RestoreDialog {
     /// Nothing chosen: nothing to put back.
     fn check(&self, root: &mut Control) {
         let c = choice(root);
-        let any = c.settings || c.stations || c.journals || c.keys;
+        let any = c.settings || c.stations || c.journals || c.mails || c.keys;
         ui::set_enabled(root, restore::OK, any);
     }
 
@@ -254,6 +261,7 @@ fn choice(root: &Control) -> Choice {
         settings: ui::checked(root, restore::SETTINGS),
         stations: ui::checked(root, restore::STATIONS),
         journals: ui::checked(root, restore::TEXTS),
+        mails: ui::checked(root, restore::MAILS),
         keys: ui::checked(root, restore::KEYS),
     }
 }

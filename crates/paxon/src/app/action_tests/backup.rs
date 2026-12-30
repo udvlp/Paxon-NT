@@ -19,6 +19,8 @@ fn rig<'f>(fonts: &'f Fonts, dir: &Path, call: &str) -> Rig<'f> {
     std::fs::create_dir_all(dir.join("Database")).unwrap();
     std::fs::write(dir.join("Database/Stations.json"), db.to_json()).unwrap();
     std::fs::write(dir.join("paxon-relay.key"), call).unwrap();
+    std::fs::create_dir_all(dir.join("paxon-mailbox/mail/ALL")).unwrap();
+    std::fs::write(dir.join("paxon-mailbox/mail/ALL/000001.msg"), call).unwrap();
     Rig::with(fonts, c, Some(settings))
 }
 
@@ -65,21 +67,23 @@ fn a_backup_made_and_put_back() {
     assert!(caption(r.root(p), restore::OWN).contains("DL1ABC"));
     assert!(caption(r.root(p), restore::STATIONS).contains("(1)"));
     let on = |r: &mut Rig| {
-        [restore::SETTINGS, restore::STATIONS, restore::TEXTS, restore::KEYS]
+        [restore::SETTINGS, restore::STATIONS, restore::MAILS, restore::TEXTS, restore::KEYS]
             .map(|n| (ui::enabled(r.root(p), n), ui::checked(r.root(p), n)))
     };
     // no texts in it; the keys only with the password, and never chosen by itself
-    assert_eq!(on(&mut r), [(true, true), (true, true), (false, false), (false, false)]);
+    let (yes, no) = ((true, true), (false, false));
+    assert_eq!(on(&mut r), [yes, yes, yes, no, no]);
+    assert!(caption(r.root(p), restore::MAILS).contains("(1)"));
     ui::set_text(r.root(p), restore::PASSWORD, "falsch");
     r.click(p, restore::OK);
     assert_eq!(told(&mut r), t::WRONG_PASSWORD.text());
     r.core.take_sent();
     ui::set_text(r.root(p), restore::PASSWORD, "geheim");
     r.click(p, restore::UNLOCK);
-    assert_eq!(on(&mut r)[3], (true, false));
+    assert_eq!(on(&mut r)[4], (true, false));
     assert_eq!(caption(r.root(p), restore::PASSWORDS), t::WITH_PASSWORDS.text());
     // nothing chosen: nothing to do
-    for n in [restore::SETTINGS, restore::STATIONS] {
+    for n in [restore::SETTINGS, restore::STATIONS, restore::MAILS] {
         ui::set_checked(r.root(p), n, false);
         r.click(p, n);
     }

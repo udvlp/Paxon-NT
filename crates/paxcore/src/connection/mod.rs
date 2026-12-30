@@ -2280,6 +2280,25 @@ mod tests {
         assert_eq!(t.c.station_type, StationType::Box);
     }
 
+    /// The mailbox of PaxNet is one, with the keys for its lists, until the prompt of the node.
+    #[test]
+    fn the_mailbox_of_paxnet_and_back() {
+        let mut t = T::new(true);
+        t.rx(b"PaxNet 4.0.1 DB0XYZ\r\r=>");
+        assert_eq!(t.c.station_type, StationType::Digi);
+        t.rx(b"DB0XYZ Mailbox  Logins: 12\rHello Tom, last login 28.12.26 21:14\r");
+        assert_eq!(t.c.station_type, StationType::Box);
+        t.rx(b"New: 1 message for you\r() DL1ABC de DB0XYZ>");
+        // a message with the prompt in it
+        t.rx(b"type C DB0ABC at\r=>\rand so on\r(DL1ABC) DL1ABC de DB0XYZ>");
+        assert_eq!(t.c.station_type, StationType::Box);
+        t.rx(b"73 de DB0XYZ\r\r=>");
+        assert_eq!(t.c.station_type, StationType::Digi);
+        // somebody writes of it
+        t.rx(b"DB0XYZ Mailbox  Logins: many\rThe Mailbox  Logins: 1\r");
+        assert_eq!(t.c.station_type, StationType::Digi);
+    }
+
     /// The chat of a BPQ node (recorded at PI1ZTM): the node is one although its prompt names
     /// its mailbox first, the chat a convers until the node greets again.
     #[test]

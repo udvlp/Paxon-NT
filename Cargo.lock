@@ -1628,6 +1628,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
 
 [[package]]
+name = "mailbox"
+version = "4.0.4068"
+dependencies = [
+ "jiff",
+ "paxtypes",
+ "serde",
+ "transfer",
+]
+
+[[package]]
 name = "md-5"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1760,7 +1770,9 @@ dependencies = [
  "ciborium",
  "convers",
  "jiff",
+ "mailbox",
  "serde",
+ "transfer",
 ]
 
 [[package]]
@@ -2203,6 +2215,7 @@ dependencies = [
  "getrandom 0.4.4",
  "i18n",
  "jiff",
+ "mailbox",
  "paxon-base",
  "paxon-link",
  "ring",

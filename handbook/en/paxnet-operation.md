@@ -14,6 +14,10 @@ This page covers monitoring, beacons, blocking and restarts of the node.
 
 Costs of FlexNet and INP3 are times in 1/10 s, smaller is better. NET/ROM shows the quality with `Q`, larger is better.
 
+::: since 4.0.4069
+With the [mailbox](page:paxnet-mailbox) switched on, the line above the pages gives the number of its messages, of the unread ones, and its size.
+:::
+
 ## Beacons {#beacons}
 
 Beacons of the node are found under **Connection › Beacon**: select the callsign of PaxNet for them. They rest while PaxNet is switched off.

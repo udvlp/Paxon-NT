@@ -137,4 +137,12 @@ Le nœud n’explique les commandes du sysop qu’après l’identification.
 ses données.
 :::
 
+::: since 4.0.4069
+| Commande | Sortie |
+|---|---|
+| `MAIL` | mène à la [BBS](page:paxnet-mailbox) du nœud, de même que `BBS` |
+
+Si elle est désactivée, le nœud répond `*** unknown command`.
+:::
+
 Sans trafic, le nœud déconnecte après la durée réglée, jamais par défaut, avec `*** Timeout`.

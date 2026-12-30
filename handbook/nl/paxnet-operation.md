@@ -14,6 +14,10 @@ Deze pagina behandelt bewaking, bakens, blokkeringen en herstarts van de node.
 
 Kosten van FlexNet en INP3 zijn looptijden in 1/10 s, kleiner is beter. Bij NET/ROM staat de kwaliteit met `Q`, groter is beter.
 
+::: since 4.0.4069
+Is de [mailbox](page:paxnet-mailbox) ingeschakeld, dan noemt de regel boven de pagina’s het aantal berichten, de ongelezen en de grootte.
+:::
+
 ## Bakens {#beacons}
 
 Bakens van de node staan onder **Verbinding › Baken**: kies als roepnaam die van PaxNet. Ze rusten zolang PaxNet is uitgeschakeld. Tekst,

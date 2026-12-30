@@ -52,6 +52,12 @@ Tekst en opmerking worden bij elke uitzending opnieuw ingevuld:
 | `%(weather.txt)` | eerste regel van het bestand `weather.txt` in de map `Beacons` naast het instellingenbestand |
 | `%%` | procentteken |
 
+::: since 4.0.4069
+| Variabele | Waarde |
+|---|---|
+| `%M` | roepnamen waarvoor post in de ingebouwde mailbox ligt, anders `none` |
+:::
+
 Ontbreekt het bestand of is de eerste regel leeg, dan vervalt de uitzending; de lijst toont de reden.
 
 ## APRS ontvangen {#others}

@@ -328,6 +328,7 @@ impl Core {
             version: &self.settings.version,
             uptime: self.clock().ms,
             call: &self.beacon_call(b),
+            mail: &self.node.as_ref().map(|h| h.node().mail_waits_for()).unwrap_or_default(),
         };
         let text = beacon_text::expand(&b.text, &values, |file| self.ext.beacon_line(file))?;
         let mut data = text::encode(&text);

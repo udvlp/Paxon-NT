@@ -16,7 +16,11 @@ Pour utiliser Paxon comme terminal, PaxNet n’est pas nécessaire. Il est désa
 | Canal radio | maître DAMA, plusieurs canaux sur un émetteur |
 | Exploitation | balises, liste de blocage, maintenance par le sysop par radio, redémarrage bref sans perte des connexions |
 
-Un routeur IP et une BBS n’en font pas partie. Une BBS existante peut être [rattachée](page:paxnet-local).
+Un routeur IP n’en fait pas partie. Une BBS existante peut être [rattachée](page:paxnet-local).
+
+::: since 4.0.4069
+PaxNet a aussi sa [propre BBS](page:paxnet-mailbox) pour les messages au nœud, sans store and forward.
+:::
 
 ## Canaux {#channels}
 
@@ -57,6 +61,7 @@ connaissance, une liaison AXUDP suffit.
 | utiliser le nœud | [Commandes à l’invite](page:paxnet-visitor), [Convers](page:convers) |
 | le relier à d’autres nœuds | [Voisins](page:paxnet-neighbours), [Partenaires du convers](page:convers-partners) |
 | adapter les canaux radio | [Canaux et numéros de port](page:paxnet-ports) |
+| exploiter une BBS | [BBS intégrée](page:paxnet-mailbox) |
 | rattacher une BBS | [BBS rattachée au nœud](page:paxnet-local) |
 | assurer la maintenance par radio | [Sysop](page:paxnet-sysop) |
 | surveiller, bloquer, émettre des balises | [Exploitation](page:paxnet-operation) |

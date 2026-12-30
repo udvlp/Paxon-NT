@@ -111,6 +111,11 @@ un port en panne, aussitôt. Si ce port est votre seul accès au nœud, un redé
 `M` désigne les [commandes propres](page:paxnet-setup#commands) du nœud. Leurs modifications s’appliquent aussitôt.
 :::
 
+::: since 4.0.4069
+`R` contient les rubriques de la [BBS](page:paxnet-mailbox#setup), une par ligne sous la forme `nom [jours] [S] description`. Les modifications
+s’appliquent aussitôt.
+:::
+
 `WRITE` accepte des lignes jusqu’à `/EX`. `/AB` abandonne la saisie. Un texte peut compter 8000 caractères.
 
 ## Modifications à l’essai {#trial}

@@ -72,6 +72,10 @@ pub const NODE_COMMANDS: &str = "node-commands";
 /// ([`config::NodeSettings::link_ports`]), added after the protocol version, as [`NODE_PORTS`].
 pub const NODE_LINK_PORTS: &str = "node-link-ports";
 
+/// The mailbox of PaxNet ([`config::NodeSettings::mailbox`]), added after the protocol version,
+/// as [`NODE_PORTS`].
+pub const NODE_MAILBOX: &str = "node-mailbox";
+
 /// The names of all devices ([`config::DeviceKind::name`]), added after the protocol version, as
 /// [`NODE_PORTS`]: before only AXUDP and AXIP devices had one.
 pub const DEVICE_NAMES: &str = "device-names";

@@ -222,6 +222,11 @@ pub trait CoreLink {
     fn has_node_link_ports(&self) -> bool {
         true
     }
+    /// Whether PaxNet can have a mailbox: not for a core of before
+    /// ([`crate::knows::NODE_MAILBOX`]).
+    fn has_mailbox(&self) -> bool {
+        true
+    }
     /// Whether the core gives its frames for a recording: one of before does not
     /// ([`Command::Frames`]).
     fn records_frames(&self) -> bool {

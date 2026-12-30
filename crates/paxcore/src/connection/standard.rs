@@ -79,6 +79,18 @@ const BPQ_CHAT: &[u8] = b"[BPQChatServer-";
 /// How a BPQ node greets who comes back from its mailbox or chat.
 const RETURNED: &[u8] = b"Returned to Node ";
 
+/// The first line of the mailbox of PaxNet: "DB0XYZ Mailbox  Logins: 12", mostly right behind the
+/// prompt of the node, which has no CR.
+fn is_paxnet_mailbox(line: &[u8]) -> bool {
+    let line = text::decode(line);
+    let line = line.strip_prefix("=>").unwrap_or(&line);
+    let Some((call, logins)) = line.split_once(" Mailbox  Logins: ") else { return false };
+    let number = !logins.is_empty() && logins.bytes().all(|b| b.is_ascii_digit());
+    let station =
+        !call.bytes().any(|b| b.is_ascii_lowercase()) && paxtypes::Callsign::parse(call).is_some();
+    number && station
+}
+
 /// Lines that start a transfer, for stations that are not convers.
 const PROTOCOL_TRIGGERS: [&[u8]; 5] =
     [b"#BIN#", b"#DIDADIT#", b" go_7+. ", b" go_text. ", b" go_info. "];
@@ -673,7 +685,9 @@ impl Connection {
             // a node's prompt comes without CR
             if self.text.line.trim_ascii() == b"=>" {
                 let prompt = self.text.line.clone();
-                self.back_from_convers(&prompt);
+                if !self.back_from_convers(&prompt) {
+                    self.back_from_mailbox();
+                }
             }
             // and so may the login of Winlink; it is not answered again when the CR comes
             if self.outgoing
@@ -877,6 +891,15 @@ impl Connection {
         back
     }
 
+    /// The prompt of a node ("=>", without CR: none that stands in a message) while in the mailbox
+    /// it has brought the user to ([`Self::mailbox_of_node`]).
+    fn back_from_mailbox(&mut self) {
+        if self.station_type == StationType::Box && self.last_station_type == StationType::Digi {
+            self.station_type = StationType::Digi;
+            self.last_station_type = StationType::Box;
+        }
+    }
+
     /// Who writes the received lines, for their colours.
     fn writer(&self) -> Writer {
         match self.station_type {
@@ -894,7 +917,8 @@ impl Connection {
     /// The mailbox and the chat of a node that have no call of their own on the way
     /// ("Connected to BBS"): the SID of the mailbox ("[BPQ-6.0.24.1-IHJM$]") makes the node a
     /// mailbox, that of the chat ("[BPQChatServer-6.0.25.11]", also on a direct connect) a
-    /// convers, "Returned to Node ..." a node again. Whether the line did.
+    /// convers, "Returned to Node ..." a node again. That of PaxNet greets with "CALL Mailbox  Logins:
+    /// 1". Whether the line did.
     fn mailbox_of_node(&mut self, line: &[u8]) -> bool {
         let line = line.trim_ascii_end();
         let chat = self.in_bpq_chat();
@@ -913,6 +937,7 @@ impl Connection {
             {
                 StationType::Box
             }
+            StationType::Digi if is_paxnet_mailbox(line) => StationType::Box,
             StationType::Box if starts_with(line, RETURNED) => StationType::Digi,
             StationType::Convers if chat && starts_with(line, RETURNED) => StationType::Digi,
             _ => return false,

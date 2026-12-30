@@ -15,6 +15,10 @@ Cette page traite de la surveillance, des balises, des blocages et des redémarr
 Les coûts de FlexNet et d’INP3 sont des temps de parcours en 1/10 s, le plus petit est le meilleur. Pour NET/ROM figure la qualité avec
 `Q`, la plus grande est la meilleure.
 
+::: since 4.0.4069
+Si la [BBS](page:paxnet-mailbox) est activée, la ligne au-dessus des pages indique le nombre de ses messages, celui des non lus et sa taille.
+:::
+
 ## Balises {#beacons}
 
 Les balises du nœud se trouvent sous **Connexion › Balise** : choisissez l’indicatif de PaxNet. Elles se taisent tant que PaxNet est

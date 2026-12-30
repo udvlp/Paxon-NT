@@ -12,6 +12,8 @@ publish.workspace = true
 ax25.workspace = true
 # the chat
 convers.workspace = true
+# the messages visitors leave for each other
+mailbox.workspace = true
 # date and time of the stations heard
 jiff = { workspace = true, features = ["serde"] }
 # the state kept across a restart
@@ -20,6 +22,8 @@ serde = { workspace = true, features = ["derive"] }
 [dev-dependencies]
 # ... as the core writes it
 ciborium = "0.2.2"
+# the checksum of AutoBIN
+transfer.workspace = true
 
 [lints]
 workspace = true

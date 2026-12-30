@@ -63,6 +63,12 @@ impl Dialog for NodeWindow {
                     self.ask_for(app, forms, cx, (node::NODE_PAGE, node::CALL), text);
                     return Flow::Continue;
                 }
+                if !node_form::mailbox_fits(cx.root()) {
+                    let text = i18n::device::NODE_MAILBOX_SSID.text();
+                    let field = (node::MAILBOX_PAGE, node::MAILBOX_SSID);
+                    self.ask_for(app, forms, cx, field, text);
+                    return Flow::Continue;
+                }
                 app.put_node(cx, self.settings.clone(), on);
                 return Flow::Close(DialogResult::Ok);
             }
@@ -136,6 +142,9 @@ impl App {
         // (one of before would lose them)
         set_enabled(&mut form, node::CONVERS_LINKS, self.core.has_convers());
         set_enabled(&mut form, node::COMMANDS, self.core.has_node_commands());
+        for name in node::OF_MAILBOX {
+            set_enabled(&mut form, name, self.core.has_mailbox());
+        }
         set_checked(&mut form, node::RUNNING, on);
         // whose settings: those of a core on another computer say so
         if let Some(name) = self.remote_core_name()

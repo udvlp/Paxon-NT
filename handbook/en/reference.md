@@ -104,6 +104,7 @@ Settings and data are in one folder:
 | `paxon.toml.broken` | settings that could not be read; Paxon then begins with the defaults |
 | `paxon-cores.toml` | other computers this Paxon works on, with their keys |
 | `paxon-clients.toml`, `paxon-relay.key` | keys of the computers allowed, key for the relay |
+| `paxon-mailbox` | messages and users of the [mailbox of PaxNet](page:paxnet-mailbox) |
 | `paxon-paxnet.state` | connections of PaxNet between the end and the next start |
 | `paxon-ax25.toml` | stations that do not know `SABME`; for 30 days Paxon connects to them with `SABM` at once |
 | `paxon-convers.toml` | what visitors have set in the [convers](page:convers): `/personal`, width, character set |
@@ -168,6 +169,10 @@ graphical desktop:
 | `--diagnosis FILE` | writes a diagnosis package |
 | `--install-update VERSION` | installs this version on Linux, or the newest with `latest` |
 | `--version`, `--help` | prints version or help |
+
+::: since 4.0.4069
+`--without-mail` leaves out the messages of the mailbox of PaxNet with `--backup`, and leaves those there are as they are with `--restore`.
+:::
 
 ::: since 4.0.4060
 `--setup-core` asks for the access for other computers, in the own network or over a relay, and sets up the service, see

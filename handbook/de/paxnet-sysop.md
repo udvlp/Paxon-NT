@@ -110,6 +110,10 @@ ausgefallener sofort. Ist der Port dein einziger Weg zum Knoten, sperrt dich ein
 `M` steht für die [eigenen Befehle](page:paxnet-setup#commands) des Knotens. Änderungen daran gelten sofort.
 :::
 
+::: since 4.0.4069
+`R` enthält die Rubriken der [Mailbox](page:paxnet-mailbox#setup), je Zeile `Name [Tage] [S] Beschreibung`. Änderungen gelten sofort.
+:::
+
 `WRITE` nimmt Zeilen entgegen, bis `/EX` folgt. `/AB` verwirft die Eingabe. Ein Text darf 8000 Zeichen lang sein.
 
 ## Änderungen auf Probe {#trial}

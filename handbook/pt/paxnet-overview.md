@@ -16,7 +16,11 @@ Para a operação como terminal, o PaxNet não é necessário. Está desligado a
 | Canal de rádio | mestre DAMA, vários canais num mesmo emissor |
 | Funcionamento | beacons, lista de bloqueio, manutenção pelo sysop via rádio, reinício curto sem perda das ligações |
 
-Não estão incluídos um router IP nem uma BBS. Uma BBS existente pode ser [integrada](page:paxnet-local).
+Não está incluído um router IP. Uma BBS existente pode ser [integrada](page:paxnet-local).
+
+::: since 4.0.4069
+O PaxNet tem também uma [BBS própria](page:paxnet-mailbox) para mensagens no node, sem store and forward.
+:::
 
 ## Canais {#channels}
 
@@ -57,6 +61,7 @@ percurso AXUDP.
 | Usar o node | [Comandos no prompt](page:paxnet-visitor), [Convers](page:convers) |
 | Ligar a outros nodes | [Vizinhos](page:paxnet-neighbours), [Parceiros do convers](page:convers-partners) |
 | Adaptar os canais de rádio | [Canais e números de porta](page:paxnet-ports) |
+| Operar uma BBS | [BBS integrada](page:paxnet-mailbox) |
 | Integrar uma BBS | [BBS no node](page:paxnet-local) |
 | Fazer a manutenção via rádio | [Sysop](page:paxnet-sysop) |
 | Vigiar, bloquear, enviar beacons | [Funcionamento](page:paxnet-operation) |

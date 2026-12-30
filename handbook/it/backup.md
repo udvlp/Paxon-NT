@@ -14,6 +14,10 @@ operativo supportato.
 
 Senza la seconda opzione il backup non contiene password.
 
+::: since 4.0.4069
+Con la BBS integrata compare anche **Includi i messaggi della BBS**. I messaggi altrui non devono finire in mano a terzi.
+:::
+
 ## Ripristinare un backup {#restore}
 
 1. Scegli **File › Backup** e fai clic su **Ripristina**.

@@ -725,6 +725,67 @@ mod tests {
         assert_eq!(list_board(&buf, row(&buf, "5 ")), "FUNK");
     }
 
+    /// What the mailbox of PaxNet really sends: its lines are marked and their commands are
+    /// understood there.
+    #[test]
+    fn the_lists_of_paxnet() {
+        use paxcore::mailbox::{Board, Clock, Config, Mailbox, Memory, Store, text};
+        let mut m = Mailbox::default();
+        let boards = vec![Board::parse(b"ALL 90 Everything").unwrap()];
+        m.set_config(Config {
+            on: true,
+            call: "DB0XYZ".into(),
+            boards,
+            max_size: 9999,
+            ..Config::default()
+        });
+        m.enter(1, "DL1ABC", false);
+        let (mut store, now) = (Memory::default(), Clock { unix: 1_798_614_120, offset: 3600 });
+        let mut say = |line: &str| {
+            let (mut ahead, mut said) = (line.as_bytes().to_vec(), String::new());
+            loop {
+                while let Some(t) = m.next(now, 1) {
+                    said += &text::from_bytes(&t);
+                }
+                let tasks = m.take_tasks();
+                if tasks.is_empty() && ahead.is_empty() {
+                    return said;
+                }
+                for d in tasks.into_iter().filter_map(|t| store.perform(t)) {
+                    m.done(d);
+                }
+                if m.takes(1) && !ahead.is_empty() {
+                    let part: Vec<u8> = ahead.drain(..m.portion(1, &ahead)).collect();
+                    m.input(now, 1, &part);
+                }
+            }
+        };
+        for (to, title) in [("all", "First"), ("dl2xyz", "Second"), ("all", "Third")] {
+            say(&format!("s {to} {title}\rtext\r***end\r"));
+        }
+        // (what the user types stands behind the prompt)
+        let shown = say("").to_string() + &say("c 1-\r") + &say("l all 1-\r");
+        let lines: Vec<&str> = shown.split('\r').collect();
+        let v = view();
+        let mut buf = console(&lines);
+        let rows = |of: &str| {
+            (0..buf.rows as i32).filter(|&y| buf.line(y as usize).contains(of)).collect::<Vec<_>>()
+        };
+        let (check, list) = (rows(" > "), rows("DL1ABC 30.12.26 08:02"));
+        assert_eq!((check.len(), list.len()), (3, 2), "{shown}");
+        let marked = check.iter().chain(&list).all(|&y| checked(&buf, y) == LineType::Unchecked);
+        assert!(marked, "{shown}");
+        let mut l = BoxList::default();
+        l.read(&mut buf, &v, check[1], check[1], false, false);
+        l.read(&mut buf, &v, list[0], list[0], false, false);
+        l.erase(&mut buf, &v, list[1], list[1], false, false);
+        let commands = l.execute(&mut buf);
+        assert_eq!(commands, "R DL2XYZ 1;R ALL 1;E ALL 2");
+        let said = say(&(commands + "\r"));
+        assert!(said.contains("Title: Second") && said.contains("Title: First"), "{said}");
+        assert!(said.contains("1 message erased"), "{said}");
+    }
+
     #[test]
     fn jumping_between_lists() {
         let v = view();

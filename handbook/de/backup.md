@@ -14,6 +14,10 @@ sich auf jedem unterstützten Betriebssystem einspielen.
 
 Ohne die zweite Option enthält die Sicherung keine Passwörter.
 
+::: since 4.0.4069
+Mit eingebauter Mailbox erscheint zusätzlich **Nachrichten der Mailbox mitsichern**. Nachrichten anderer gehören nicht in fremde Hände.
+:::
+
 ## Sicherung einspielen {#restore}
 
 1. Wähle **Datei › Sicherung** und klicke auf **Einspielen**.

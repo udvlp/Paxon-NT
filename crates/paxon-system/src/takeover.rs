@@ -3,7 +3,7 @@
 //! the keys of the clients, the key it is known by at the relay (without it the clients there
 //! would not find it again), the devices it notifies, what visitors have set in the convers, the
 //! stations it remembers, the station database, the
-//! journals of the channels and the files half received go into the service's data folder; the
+//! messages of PaxNet's mailbox, the journals of the channels and the files half received go into the service's data folder; the
 //! window's own files (`client.toml`, `client.state.toml`) stay with the user. Folders for
 //! received files and remote commands outside the service's folder become folders in it
 //! (`received`, `Remote`), which its account may write and its group read.
@@ -16,7 +16,8 @@ use std::path::{Path, PathBuf};
 
 use paxon_base::log;
 use paxon_base::paths::{
-    RECEIVED, axudp_users_path, clients_path, convers_path, old_stations_path, sibling,
+    RECEIVED, axudp_users_path, clients_path, convers_path, mailbox_path, old_stations_path,
+    sibling,
 };
 
 /// The folders of the data folder that go along.
@@ -170,6 +171,12 @@ fn copy_data(
             said += &format!("\n{name}");
         }
     }
+    let mails = mailbox_path(from);
+    if mails.is_dir() {
+        let theirs = mailbox_path(to);
+        copy_folder(&mails, &theirs)?;
+        said += &format!("\n{}", theirs.display());
+    }
     // last: what failed before can be tried again
     config.save_core(to).map_err(|e| format!("{}: {e}", to.display()))?;
     said += &format!("\n{}", to.display());
@@ -214,6 +221,8 @@ mod tests {
         config.save(&from).unwrap();
         std::fs::write(clients_path(&from), "[clients]\n").unwrap();
         std::fs::write(convers_path(&from), "station = []\n").unwrap();
+        std::fs::create_dir_all(mailbox_path(&from).join("mail/ALL")).unwrap();
+        std::fs::write(mailbox_path(&from).join("mail/ALL/000001.msg"), "x").unwrap();
         std::fs::write(sibling(&from, "relay.key"), "key").unwrap();
         let to = service.join("paxon.toml");
         let said = take_data(&from, &to, false).unwrap();
@@ -229,6 +238,7 @@ mod tests {
         assert!(received.is_dir());
         assert_eq!(taken.files.remote, config.files.remote, "one in the service's folder stays");
         assert!(clients_path(&to).is_file() && convers_path(&to).is_file());
+        assert!(mailbox_path(&to).join("mail/ALL/000001.msg").is_file());
         assert_eq!(std::fs::read(sibling(&to, "relay.key")).unwrap(), b"key", "known at the relay");
         assert_eq!(std::fs::read(service.join("Database/stations.json")).unwrap(), b"[]");
         assert!(service.join("Text Buffers/old/Journal01.pxj").is_file());

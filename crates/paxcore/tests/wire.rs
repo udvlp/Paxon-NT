@@ -422,7 +422,9 @@ fn beacon() -> Beacon {
 
 /// Every net and state of a link, a visitor at the prompt and one through NET/ROM.
 fn node_state() -> paxcore::NodeState {
-    use paxcore::{NodeDestination, NodeLinkState as L, NodeNeighbour, NodeNet, NodeVisitor};
+    use paxcore::{
+        NodeDestination, NodeLinkState as L, NodeMailbox, NodeNeighbour, NodeNet, NodeVisitor,
+    };
     let neighbour = |call: &str, net, state| NodeNeighbour {
         port: 2,
         call: call.into(),
@@ -473,6 +475,7 @@ fn node_state() -> paxcore::NodeState {
                 up: false,
             },
         ],
+        mailbox: Some(NodeMailbox { messages: 31, unread: 4, bytes: 70_000 }),
     }
 }
 

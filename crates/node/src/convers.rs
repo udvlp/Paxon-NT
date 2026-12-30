@@ -65,12 +65,16 @@ pub(crate) struct Relay {
     input: Vec<u8>,
 }
 
-fn clock(now: Clock) -> Time {
+/// What the time of day is ahead of UTC (s).
+pub(crate) fn offset(now: Clock) -> i64 {
     let local = now.wall.duration_since(jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0)).as_secs();
     // (the two clocks are not read at the same moment)
     const QUARTER: i64 = 900;
-    let offset = (local - now.unix + QUARTER / 2).div_euclid(QUARTER) * QUARTER;
-    Time { ms: now.ms, unix: now.unix, offset }
+    (local - now.unix + QUARTER / 2).div_euclid(QUARTER) * QUARTER
+}
+
+fn clock(now: Clock) -> Time {
+    Time { ms: now.ms, unix: now.unix, offset: offset(now) }
 }
 
 impl Node {

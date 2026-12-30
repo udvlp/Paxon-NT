@@ -14,6 +14,10 @@ Esta página trata da vigilância, dos beacons, dos bloqueios e dos reinícios d
 
 Os custos do FlexNet e do INP3 são tempos em 1/10 s, menor é melhor. No NET/ROM aparece a qualidade com `Q`, maior é melhor.
 
+::: since 4.0.4069
+Com a [BBS](page:paxnet-mailbox) ligada, a linha por cima das páginas indica o número de mensagens, o das não lidas e o tamanho.
+:::
+
 ## Beacons {#beacons}
 
 Os beacons do node estão em **Ligação › Beacon**: escolha como indicativo o do PaxNet. Ficam suspensos enquanto o PaxNet estiver desligado.

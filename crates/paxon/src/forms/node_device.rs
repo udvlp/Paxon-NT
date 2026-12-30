@@ -1,5 +1,5 @@
 //! The settings of PaxNet, the node (Tools › PaxNet): whether it runs, its callsign, the channels it works on and what it does
-//! on each, its neighbours, NET/ROM and FlexNet, its texts and the stations that may
+//! on each, its neighbours, NET/ROM and FlexNet, its mailbox, its texts and the stations that may
 //! not connect.
 
 use super::dsl::{B, anchor, cancel, check, ctl, edit, group, label, tab_page, tabs, window};
@@ -67,6 +67,41 @@ pub mod id {
     pub const CONVERS_LINKS_LABEL: &str = "convers_links_label";
     pub const CONVERS_LINKS: &str = "convers_links";
     pub const CONVERS_LINKS_HINT: &str = "convers_links_hint";
+    pub const MAILBOX_PAGE: &str = "mailbox_page";
+    pub const MAILBOX_ON: &str = "mailbox_on";
+    pub const MAILBOX_HINT: &str = "mailbox_hint";
+    pub const MAILBOX_SSID_LABEL: &str = "mailbox_ssid_label";
+    pub const MAILBOX_SSID: &str = "mailbox_ssid";
+    pub const READ_DAYS_LABEL: &str = "read_days_label";
+    pub const READ_DAYS: &str = "read_days";
+    pub const UNREAD_DAYS_LABEL: &str = "unread_days_label";
+    pub const UNREAD_DAYS: &str = "unread_days";
+    pub const MAX_SIZE_LABEL: &str = "max_size_label";
+    pub const MAX_SIZE: &str = "max_size";
+    pub const MAX_DAY_LABEL: &str = "max_day_label";
+    pub const MAX_DAY: &str = "max_day";
+    pub const MAX_TOTAL_LABEL: &str = "max_total_label";
+    pub const MAX_TOTAL: &str = "max_total";
+    pub const BOARDS_LABEL: &str = "boards_label";
+    pub const BOARDS: &str = "boards";
+    pub const BOARDS_HINT: &str = "boards_hint";
+    pub const MAILBOX_GREETING_LABEL: &str = "mailbox_greeting_label";
+    pub const MAILBOX_GREETING: &str = "mailbox_greeting";
+    pub const MAILBOX_INFO_LABEL: &str = "mailbox_info_label";
+    pub const MAILBOX_INFO: &str = "mailbox_info";
+    /// What there is to set of the mailbox.
+    pub const OF_MAILBOX: [&str; 10] = [
+        MAILBOX_ON,
+        MAILBOX_SSID,
+        READ_DAYS,
+        UNREAD_DAYS,
+        MAX_SIZE,
+        MAX_DAY,
+        MAX_TOTAL,
+        BOARDS,
+        MAILBOX_GREETING,
+        MAILBOX_INFO,
+    ];
     pub const TEXTS_PAGE: &str = "texts_page";
     pub const GREETING_LABEL: &str = "greeting_label";
     pub const GREETING: &str = "greeting";
@@ -91,9 +126,9 @@ pub mod id {
 /// The characters at the end of a neighbour, one per line as their meanings beside them.
 const MARKS: &str = "-\n!\n>\n)\n+\n=\n<";
 /// Width of the controls on a page.
-const PAGE: i32 = 475;
+const PAGE: i32 = 503;
 /// The outer size of the window, and its smallest one.
-pub const WIDTH: i32 = 539;
+pub const WIDTH: i32 = 567;
 const HEIGHT: i32 = 482;
 
 /// The form with the texts of `lang`, laid out.
@@ -135,9 +170,43 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         text(2, id::NEWS_LABEL, t::NEWS_LABEL, id::NEWS),
         text(3, id::HELP_LABEL, t::HELP_LABEL, id::HELP),
     ];
+    // a number of the mailbox behind its label: three rows in two columns
+    let value = |n: i32, label_id: &str, text: i18n::Id, id: &str| -> [B; 2] {
+        let (x, y) = (12 + 255 * (n / 3), 75 + 27 * (n % 3));
+        [
+            head(label_id, text, id).at(x, y + 3, 194, 13),
+            edit(id).numbers().at(x + 200, y, 48, 21).tab(1 + n),
+        ]
+    };
+    let values = [
+        value(0, id::MAILBOX_SSID_LABEL, t::MAILBOX_SSID_LABEL, id::MAILBOX_SSID),
+        value(1, id::READ_DAYS_LABEL, t::READ_DAYS_LABEL, id::READ_DAYS),
+        value(2, id::UNREAD_DAYS_LABEL, t::UNREAD_DAYS_LABEL, id::UNREAD_DAYS),
+        value(3, id::MAX_SIZE_LABEL, t::MAX_SIZE_LABEL, id::MAX_SIZE),
+        value(4, id::MAX_DAY_LABEL, t::MAX_DAY_LABEL, id::MAX_DAY),
+        value(5, id::MAX_TOTAL_LABEL, t::MAX_TOTAL_LABEL, id::MAX_TOTAL),
+    ];
+    let mailbox = [
+        check(id::MAILBOX_ON, tr(t::MAILBOX_ON)).at(12, 12, PAGE, 17).tab(0),
+        hint(id::MAILBOX_HINT, t::MAILBOX_HINT).at(12, 35, PAGE, 32).anchors(top),
+        head(id::BOARDS_LABEL, t::BOARDS_LABEL, id::BOARDS).at(12, 160, PAGE, 13),
+        bars(id::BOARDS, ScrollBars::Vertical).at(12, 179, PAGE, 61).anchors(Anchors::ALL).tab(7),
+        hint(id::BOARDS_HINT, t::BOARDS_HINT).at(12, 248, PAGE, 48).anchors(bottom),
+        head(id::MAILBOX_GREETING_LABEL, t::MAILBOX_GREETING_LABEL, id::MAILBOX_GREETING)
+            .at(12, 305, 248, 13)
+            .anchors(anchor::LEFT_BOTTOM),
+        bars(id::MAILBOX_GREETING, ScrollBars::Vertical)
+            .at(12, 324, 248, 41)
+            .anchors(anchor::LEFT_BOTTOM)
+            .tab(8),
+        head(id::MAILBOX_INFO_LABEL, t::MAILBOX_INFO_LABEL, id::MAILBOX_INFO)
+            .at(267, 305, 248, 13)
+            .anchors(bottom),
+        bars(id::MAILBOX_INFO, ScrollBars::Vertical).at(267, 324, 248, 41).anchors(bottom).tab(9),
+    ];
     window(
         id::FORM,
-        523,
+        551,
         443,
         Window {
             caption: tr(t::TITLE),
@@ -152,7 +221,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         },
     )
     .children([
-        tabs(id::PAGES, id::NODE_PAGE).at(6, 6, 511, 403).anchors(Anchors::ALL).tab(0).children([
+        tabs(id::PAGES, id::NODE_PAGE).at(6, 6, 539, 403).anchors(Anchors::ALL).tab(0).children([
             tab_page(id::NODE_PAGE, tr(t::NODE_PAGE)).children([
                 check(id::RUNNING, tr(t::RUNNING)).at(12, 12, PAGE, 17).tab(0),
                 hint(id::RUNNING_HINT, t::RUNNING_HINT).at(12, 35, PAGE, 32).anchors(top),
@@ -278,6 +347,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                     .at(12, 303, PAGE, 60)
                     .anchors(bottom),
             ]),
+            tab_page(id::MAILBOX_PAGE, tr(t::MAILBOX_PAGE))
+                .children(values.into_iter().flatten().chain(mailbox)),
             tab_page(id::TEXTS_PAGE, tr(t::TEXTS_PAGE)).children(texts.into_iter().flatten()),
             tab_page(id::COMMANDS_PAGE, tr(t::COMMANDS_PAGE)).children([
                 head(id::COMMANDS_LABEL, t::COMMANDS_LABEL, id::COMMANDS).at(12, 12, PAGE, 13),
@@ -295,11 +366,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
             id::OK,
             Kind::Button(Button { caption: tr(t::OK), default: true, ..Default::default() }),
         )
-        .at(354, 414, 79, 23)
+        .at(382, 414, 79, 23)
         .anchors(anchor::RIGHT_BOTTOM)
         .tab(1),
         cancel(id::CANCEL, tr(t::CANCEL))
-            .at(438, 414, 79, 23)
+            .at(466, 414, 79, 23)
             .anchors(anchor::RIGHT_BOTTOM)
             .tab(2)
             .no_tab_stop(),

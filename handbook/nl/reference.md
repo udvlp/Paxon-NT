@@ -105,6 +105,7 @@ Instellingen en gegevens staan in één map:
 | `paxon.toml.broken` | onleesbare instellingen; Paxon begint dan met de standaardwaarden |
 | `paxon-cores.toml` | andere computers waarop deze Paxon werkt, met hun sleutels |
 | `paxon-clients.toml`, `paxon-relay.key` | sleutels van de toegestane computers, sleutel voor de relay |
+| `paxon-mailbox` | berichten en gebruikers van de [mailbox van PaxNet](page:paxnet-mailbox) |
 | `paxon-paxnet.state` | verbindingen van PaxNet tussen einde en volgende start |
 | `paxon-convers.toml` | wat bezoekers in de [convers](page:convers) hebben ingesteld: `/personal`, breedte, tekenset |
 | `paxon-axudp-10093.state` | stations van de [AXUDP-gebruikerstoegang](page:axudp-users) met hun adressen; in plaats van 10093 de UDP-poort daarvan |
@@ -168,6 +169,10 @@ zonder grafische omgeving:
 | `--diagnosis BESTAND` | schrijft een diagnosepakket |
 | `--install-update VERSIE` | installeert onder Linux deze versie of met `latest` de nieuwste |
 | `--version`, `--help` | geeft versie of hulp |
+
+::: since 4.0.4069
+`--without-mail` laat bij `--backup` de berichten van de mailbox van PaxNet weg en bij `--restore` de aanwezige ongewijzigd.
+:::
 
 ::: since 4.0.4060
 `--setup-core` vraagt naar de toegang voor andere computers, in het lokale netwerk of via een relay, en stelt de dienst in, zie

@@ -320,6 +320,12 @@ fn check_node(
             found.push(format!("{p}: another port has this number; set {at}.port_numbers"));
         }
     }
+    if let Some(ssid) = node.mailbox.ssid
+        && !(node.ssid_low + 1..=node.ssid_high).contains(&ssid)
+    {
+        let why = "is none of PaxNet's behind the first";
+        found.push(format!("{at}.mailbox.ssid: {ssid} {why}"));
+    }
     for l in paxcore::node_lines(node) {
         let Some(named) = l.ports else {
             found.push(format!("{at}.{}: \"{}\" cannot be read and is left out", l.list, l.line));

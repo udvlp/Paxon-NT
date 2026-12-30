@@ -146,6 +146,7 @@ impl Node {
                     since: now.ms.saturating_sub(l.since) / 1000,
                     to: match self.convers_channel(id) {
                         Some(c) => Some(format!("CONVERS {c}")),
+                        None if self.is_in_mailbox(l) => Some("MAIL".into()),
                         None => to.map(|p| format!("{}:{}", self.port_label(p.port), p.peer)),
                     },
                     up: to.is_none_or(|p| p.up),
@@ -202,6 +203,10 @@ impl Node {
         };
         let link = self.links.get(&LinkId(id)).filter(|l| !matches!(l.role, Role::Gone));
         link.map(|_| LinkId(id))
+    }
+
+    pub(crate) fn is_in_mailbox(&self, l: &crate::Link) -> bool {
+        matches!(&l.role, Role::Session(s) if s.mail)
     }
 
     /// Whether a visitor sees everything: the program's operator, and who knows the password.

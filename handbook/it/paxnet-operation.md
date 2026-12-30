@@ -14,6 +14,10 @@ Questa pagina tratta sorveglianza, beacon, blocchi e riavvii del nodo.
 
 I costi di FlexNet e INP3 sono latenze in 1/10 s, più piccolo è meglio. Con NET/ROM è indicata la qualità con `Q`, più grande è meglio.
 
+::: since 4.0.4069
+Con la [BBS](page:paxnet-mailbox) attivata, la riga sopra le pagine indica il numero dei messaggi, quello dei non letti e la dimensione.
+:::
+
 ## Beacon {#beacons}
 
 I beacon del nodo si trovano in **Connessione › Beacon**: scegli come nominativo quello di PaxNet. Restano fermi finché PaxNet è disattivato.

@@ -110,6 +110,10 @@ poort meteen. Is die poort je enige weg naar de node, dan sluit een mislukte her
 `M` staat voor de [eigen commando’s](page:paxnet-setup#commands) van de node. Wijzigingen gelden meteen.
 :::
 
+::: since 4.0.4069
+`R` bevat de rubrieken van de [mailbox](page:paxnet-mailbox#setup), per regel `naam [dagen] [S] beschrijving`. Wijzigingen gelden meteen.
+:::
+
 `WRITE` neemt regels aan tot `/EX` volgt. `/AB` verwerpt de invoer. Een tekst mag 8000 tekens lang zijn.
 
 ## Wijzigingen op proef {#trial}

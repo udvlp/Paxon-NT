@@ -14,6 +14,10 @@ Diese Seite behandelt Überwachung, Baken, Sperren und Neustarts des Knotens.
 
 Kosten von FlexNet und INP3 sind Laufzeiten in 1/10 s, kleiner ist besser. Bei NET/ROM steht die Qualität mit `Q`, größer ist besser.
 
+::: since 4.0.4069
+Bei eingeschalteter [Mailbox](page:paxnet-mailbox) nennt die Zeile über den Seiten die Zahl ihrer Nachrichten, der ungelesenen und ihre Größe.
+:::
+
 ## Baken {#beacons}
 
 Baken des Knotens stehen unter **Verbindung › Bake**: Wähle als Rufzeichen das von PaxNet. Sie ruhen, solange PaxNet ausgeschaltet ist.

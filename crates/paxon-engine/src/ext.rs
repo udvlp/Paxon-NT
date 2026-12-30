@@ -210,6 +210,11 @@ impl Extensions for AppExtensions {
         kept::read::<kept::Convers>(path).stations
     }
 
+    fn mail_store(&self) -> Option<Box<dyn paxcore::mailbox::Store>> {
+        let folder = self.shared.mailbox()?.to_path_buf();
+        Some(Box::new(crate::mail::MailFiles::new(folder)))
+    }
+
     fn keep_old_stations(&self, stations: Vec<paxcore::OldStation>) {
         let Some(path) = self.shared.old_stations() else { return };
         let mut file = self.old_stations.lock().unwrap_or_else(|e| e.into_inner());

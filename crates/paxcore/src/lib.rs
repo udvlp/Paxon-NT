@@ -37,7 +37,7 @@ pub mod text;
 mod worker;
 
 /// What a visitor has set in the convers of the node.
-pub use ::node::ConversProfile;
+pub use ::node::{ConversProfile, mailbox};
 pub use api::{
     BEACON_MAX_MINUTES, BEACON_MAX_TEXT, BEACON_MIN_MINUTES, Beacon, BeaconInfo, BeaconState,
     BinaryProtocol, BitErrors, Calibration, ChannelInfo, ChannelNo, Charset, Command, ConnStatus,
@@ -46,11 +46,11 @@ pub use api::{
     IncomingConnect, Interface, JournalLine, JournalRun, L2Stats, LentPort, LineMark, LinkFlags,
     LinkHandle, LinkOpener, LinkParams, LinkPhase, LinkStats, LinkStatus, LoanCommand, LoanEnd,
     LoanEvent, LoanRefusal, MAX_CHANNELS, MIN_CHANNELS, ModemLevel, ModemStage, ModemView, MyCall,
-    NodeDestination, NodeLinkState, NodeNeighbour, NodeNet, NodeState, NodeVisitor, OutputKind,
-    PortFinding, PortId, PortPoint, PortRadio, ProgramServerState, PushPlatform, PushTarget,
-    RadioSetting, RadioState, RawFrame, Reach, RecordedFrame, RelayInfo, RemoteClient, RequestId,
-    SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, SoundEvent, Station,
-    StationType, Subscription, TestSignal, TextKind, TransferProgress, Verdict,
+    NodeDestination, NodeLinkState, NodeMailbox, NodeNeighbour, NodeNet, NodeState, NodeVisitor,
+    OutputKind, PortFinding, PortId, PortPoint, PortRadio, ProgramServerState, PushPlatform,
+    PushTarget, RadioSetting, RadioState, RawFrame, Reach, RecordedFrame, RelayInfo, RemoteClient,
+    RequestId, SavedLink, SendFile, SendProtocol, SendSource, Settings, SignalStats, SoundEvent,
+    Station, StationType, Subscription, TestSignal, TextKind, TransferProgress, Verdict,
     monitor as monitor_flags,
 };
 pub use beacon_text::{beacon_files, literal as literal_beacon};

@@ -51,6 +51,12 @@ O texto e o comentário são avaliados de novo em cada emissão:
 | `%(weather.txt)` | primeira linha do ficheiro `weather.txt` na pasta `Beacons`, ao lado do ficheiro de definições |
 | `%%` | sinal de percentagem |
 
+::: since 4.0.4069
+| Variável | Valor |
+|---|---|
+| `%M` | indicativos com correio à espera na BBS integrada, senão `none` |
+:::
+
 Se o ficheiro faltar ou a primeira linha estiver vazia, a emissão é suprimida; a lista mostra o motivo.
 
 ## Receber APRS {#others}

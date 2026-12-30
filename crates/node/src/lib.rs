@@ -33,6 +33,7 @@ mod find;
 mod flexnet;
 mod heard;
 mod help;
+mod mail;
 mod monitor;
 mod neighbours;
 mod netrom;
@@ -53,6 +54,7 @@ use ax25::{Callsign, Counts, Digi, Frame, PID_TEXT, Reason};
 use jiff::civil::DateTime;
 
 pub use ::convers::Profile as ConversProfile;
+pub use ::mailbox;
 pub use beacon::Beacon;
 pub use commands::duration;
 pub use config::{
@@ -139,6 +141,8 @@ pub enum Input {
     Answer { link: LinkId, text: Vec<u8> },
     /// The frame of an [`Action::Trace`] in words, its lines ending with CR.
     Traced { link: LinkId, text: Vec<u8> },
+    /// The answer to an [`Action::Mail`].
+    Mail(::mailbox::Done),
 }
 
 /// What the core is to do.
@@ -175,6 +179,9 @@ pub enum Action {
     /// The sysop at the prompt reads this frame of the port with the number `number`.
     /// [`Input::Traced`] is to follow at once.
     Trace { link: LinkId, number: u32, frame: Frame, sent: bool },
+    /// Something of the mailbox is to be read or written, one after the other.
+    /// [`Input::Mail`] follows, if there is an answer.
+    Mail(::mailbox::Task),
 }
 
 /// I frames of one link that wait for the other at most: then its station is held.
@@ -304,6 +311,8 @@ pub struct Node {
     #[serde(skip)]
     searches: Vec<(Callsign, Callsign, u64)>,
     chat: convers::Chat,
+    #[serde(default)]
+    mailbox: ::mailbox::Mailbox,
     /// The state of the random numbers.
     random: u64,
     /// The places in the password asked for, until they are answered rightly.
@@ -373,6 +382,7 @@ impl Node {
             self.configure_tests(now.ms);
             self.configure_protocols(now.ms);
             self.configure_convers(now);
+            self.configure_mailbox();
         }
     }
 
@@ -418,6 +428,7 @@ impl Node {
             Input::Digipeat { port, frame } => self.repeat(now, port, frame),
             Input::Answer { link, text } => self.answered(link, &text),
             Input::Traced { link, text } => self.traced(link, text),
+            Input::Mail(done) => self.mail_done(done),
         }
     }
 
@@ -430,6 +441,7 @@ impl Node {
         let ping = self.run_pings(now);
         let stations = self.run_stations(now);
         let convers = self.poll_convers(now);
+        let mail = self.tidy_mailbox(now);
         self.settle(now);
         // (what one has for the other may change its time)
         let mut protocols = [None; 2];
@@ -440,7 +452,7 @@ impl Node {
             }
             protocols = [Some(now.ms + 1); 2];
         }
-        [idle, find, ping, stations, convers].into_iter().chain(protocols).flatten().min()
+        [idle, find, ping, stations, convers, mail].into_iter().chain(protocols).flatten().min()
     }
 
     /// What the links of `port` have carried since the last call.
@@ -507,7 +519,7 @@ impl Node {
             self.links.insert(link, l);
             return match to.filter(|r| r.port != port || r.hop(my) != self.links[&link].hop) {
                 Some(to) => self.connect_far(now, link, my, to),
-                None => self.take_visitor(now, link),
+                None => self.take_visitor(now, link, my),
             };
         }
         let fits = |r: &route::Route| r.via.len() + 2 <= ax25::MAX_DIGIS;
@@ -520,14 +532,19 @@ impl Node {
         self.connect_far(now, link, my, to);
     }
 
-    /// The caller on `link` gets the prompt of the node.
-    fn take_visitor(&mut self, now: Clock, link: LinkId) {
+    /// The caller of `my` on `link` gets the prompt of the node, or of its mailbox.
+    fn take_visitor(&mut self, now: Clock, link: LinkId, my: Callsign) {
+        let mailbox = self.config.is_mailbox(my);
         let Some(l) = self.links.get_mut(&link) else { return };
         l.role = Role::Session(Session::new(now.ms));
         l.up = true;
         self.taken += 1;
         self.actions.push(Action::Accept { link });
-        self.greet(link);
+        if mailbox {
+            self.enter_mailbox(link, true);
+        } else {
+            self.greet(link);
+        }
     }
 
     fn link(&self, now: Clock, port: Port, peer: Callsign, role: Role) -> Link {
@@ -662,6 +679,7 @@ impl Node {
             Role::Relay(_) => return self.relay_down(now, link, &l),
             Role::Test(_) => return self.test_down(now, link, &l, reason),
             Role::Session(s) if s.convers => return self.convers_gone(now, link),
+            Role::Session(s) if s.mail => return self.mail_gone(link),
             _ => {}
         }
         let Some(id) = l.partner else { return };
@@ -709,6 +727,8 @@ impl Node {
         if convers {
             self.convers_gone(now, link);
         }
+        self.mail_gone(link);
+        let straight = l.session().is_some_and(|s| s.straight);
         let session = l.session().map(|s| *s = Session::new(now.ms)).is_some();
         if let Some(id) = partner {
             let visitor = self.links.get_mut(&id).is_some_and(|p| {
@@ -728,7 +748,9 @@ impl Node {
             self.flexnet.restarted(now.ms, n);
             return self.netrom.restarted(now.ms, n);
         }
-        if session {
+        if straight && self.has_mailbox() {
+            self.enter_mailbox(link, true);
+        } else if session {
             self.greet(link);
         } else {
             self.end(link, false);
@@ -832,18 +854,19 @@ impl Node {
                 return;
             }
             for link in touched {
-                self.flush_link(link);
+                self.flush_link(now, link);
                 // lines that have waited until their answers have room
                 while self.next_lines(now, link) {
-                    self.flush_link(link);
+                    self.flush_link(now, link);
                 }
             }
         }
     }
 
     /// Hands the core what it takes for the link, and ends the link once nothing is left.
-    fn flush_link(&mut self, link: LinkId) {
+    fn flush_link(&mut self, now: Clock, link: LinkId) {
         self.fill_from_monitor(link);
+        self.fill_from_mailbox(now, link);
         let Some(l) = self.links.get_mut(&link).filter(|l| l.up && !l.ended) else { return };
         while l.room > 0
             && let Some((pid, data)) = l.out.pop_front()

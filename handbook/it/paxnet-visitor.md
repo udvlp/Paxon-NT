@@ -135,4 +135,12 @@ Il nodo spiega i comandi del sysop solo dopo l’accesso.
 `TALK` raggiunge le stazioni al prompt e nel convers. Una stazione connessa oltre non riceve nulla, perché la riga non disturbi i suoi dati.
 :::
 
+::: since 4.0.4069
+| Comando | Output |
+|---|---|
+| `MAIL` | porta nella [BBS](page:paxnet-mailbox) del nodo, come `BBS` |
+
+Se è disattivata, il nodo risponde `*** unknown command`.
+:::
+
 Senza traffico il nodo disconnette dopo il tempo impostato, mai per impostazione predefinita, con `*** Timeout`.

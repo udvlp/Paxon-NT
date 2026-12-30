@@ -12,6 +12,8 @@ publish.workspace = true
 paxon-base.workspace = true
 paxon-link.workspace = true
 i18n.workspace = true
+# which folders are those of its messages
+mailbox.workspace = true
 config.workspace = true
 services.workspace = true
 stationdb.workspace = true

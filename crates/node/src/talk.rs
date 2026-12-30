@@ -25,7 +25,9 @@ impl Node {
         }
         let call = Callsign::parse(&to).filter(|_| !all);
         if text.is_empty() || !all && call.is_none() {
-            return self.say(link, "*** TALK call text\r");
+            let word = String::from_utf8_lossy(split(line).0).to_ascii_uppercase();
+            let word = if word == "MSG" { "MSG" } else { "TALK" };
+            return self.say(link, &format!("*** {word} call text\r"));
         }
         let Some(from) = self.links.get(&link).map(|l| l.peer) else { return };
         // a call without SSID: every SSID
@@ -54,6 +56,7 @@ impl Node {
             if session.is_some_and(|s| s.takes_command()) {
                 self.prompt(id);
             }
+            self.mailbox.again(id.0);
             sent += 1;
         }
         let answer = match (sent, others.is_empty()) {

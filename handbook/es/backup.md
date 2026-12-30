@@ -14,6 +14,10 @@ estaciones. Se puede restaurar en cualquiera de los sistemas operativos admitido
 
 Sin la segunda opción, la copia no contiene contraseñas.
 
+::: since 4.0.4069
+Con la BBS integrada aparece además **Incluir los mensajes de la BBS**. Los mensajes ajenos no deben acabar en manos de terceros.
+:::
+
 ## Restaurar una copia de seguridad {#restore}
 
 1. Elige **Archivo › Copia de seguridad** y haz clic en **Restaurar**.

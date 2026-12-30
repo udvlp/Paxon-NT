@@ -14,6 +14,10 @@ reposta em qualquer sistema operativo suportado.
 
 Sem a segunda opção, a cópia não contém palavras-passe.
 
+::: since 4.0.4069
+Com a BBS integrada surge também **Incluir as mensagens da BBS**. As mensagens de outros não devem ir parar às mãos de terceiros.
+:::
+
 ## Repor uma cópia {#restore}
 
 1. Escolha **Ficheiro › Cópia de segurança** e clique em **Repor**.

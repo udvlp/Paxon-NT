@@ -54,6 +54,12 @@ Testo e commento vengono valutati di nuovo a ogni trasmissione:
 | `%(weather.txt)` | prima riga del file `weather.txt` nella cartella `Beacons` accanto al file delle impostazioni |
 | `%%` | segno di percentuale |
 
+::: since 4.0.4069
+| Variabile | Valore |
+|---|---|
+| `%M` | nominativi con posta in attesa nella BBS integrata, altrimenti `none` |
+:::
+
 Se il file manca o la sua prima riga è vuota, la trasmissione viene saltata; l’elenco ne mostra il motivo.
 
 ## Ricevere l’APRS {#others}

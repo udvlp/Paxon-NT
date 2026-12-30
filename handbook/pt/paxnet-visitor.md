@@ -135,4 +135,12 @@ O node só explica os comandos do sysop depois do início de sessão.
 `TALK` chega às estações no prompt e no convers. Uma estação ligada mais além não recebe nada, para que a linha não perturbe os seus dados.
 :::
 
+::: since 4.0.4069
+| Comando | Saída |
+|---|---|
+| `MAIL` | leva à [BBS](page:paxnet-mailbox) do node, tal como `BBS` |
+
+Se estiver desligada, o node responde `*** unknown command`.
+:::
+
 Sem tráfego, o node desliga ao fim do tempo definido, por predefinição nunca, com `*** Timeout`.

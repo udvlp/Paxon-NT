@@ -31,6 +31,7 @@ mod lend;
 mod node;
 mod node_keep;
 mod node_lines;
+mod node_mail;
 mod node_ports;
 mod node_remote;
 mod node_state;
@@ -212,6 +213,11 @@ pub(crate) enum Input {
     NodeTcp {
         line: std::sync::Arc<node_tcp::Line>,
         event: node_tcp::TcpEvent,
+    },
+    /// What the store of the node's mailbox has done.
+    NodeMail {
+        generation: u64,
+        done: ::node::mailbox::Done,
     },
     /// From the worker: the transport of a frame port, opened or not.
     PortOpened {
@@ -832,6 +838,7 @@ impl Core {
             // the rounds that follow give the links their room
             Input::Wake => {}
             Input::NodeTcp { line, event } => self.node_tcp(&line, event),
+            Input::NodeMail { generation, done } => self.node_mail_done(generation, done),
             Input::PortOpened { port, generation, transport, result } => {
                 self.port_opened(port, generation, transport, result)
             }
