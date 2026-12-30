@@ -15,6 +15,9 @@ writes `out/web` and packs it as `out/paxon-web-<version>.tar.gz`:
 | `index.html`, `newest.js` | lead to the newest version of the protocol |
 | `v<N>/` | the page and the program for cores with protocol version N (`proto::VERSION`) |
 
+`check.js` there compiles the program as V8's optimizer does, to find a crash of that compiler
+before the browser of a user does.
+
 The workflow "Web page" (`web.yml`, started by hand) makes the same archive and keeps it as a
 workflow artifact. Nothing is published by itself.
 

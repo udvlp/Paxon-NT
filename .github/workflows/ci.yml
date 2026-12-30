@@ -79,9 +79,13 @@ jobs:
       - name: Forms drawn as on the other systems (Node)
         env:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
+          # Node 24 and 25 crash (SIGFPE) when they unroll a loop of the test's program
+          NODE_ARGS: --no-wasm-loop-unrolling
         run: cargo test -p paxon-web --release --locked --target wasm32-unknown-unknown --test renders -- --nocapture
       - name: Build the page
         run: bash packaging/web/build.sh
+      - name: The page's program does not crash V8's compiler
+        run: node --no-liftoff --no-wasm-lazy-compilation packaging/web/check.js out/web/v*/paxon_web_bg.wasm
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web
