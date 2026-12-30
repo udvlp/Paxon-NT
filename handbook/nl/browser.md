@@ -1,4 +1,4 @@
-Het Paxon-venster draait ook als webpagina in de browser van een computer: [window.paxon.app](https://window.paxon.app/). Er wordt niets
+Het Paxon-venster draait ook als webpagina in de browser van een computer: [full.paxon.app](https://full.paxon.app/). Er wordt niets
 geïnstalleerd. Bediening en dialoogvensters zijn die van het geïnstalleerde venster; apparaten en verbindingen bedient de core op de
 *radiocomputer*. Voor telefoon en tablet is er in plaats daarvan de app [Paxon Remote](https://remote.paxon.app/).
 
@@ -20,14 +20,14 @@ Op de radiocomputer:
 
 In de browser:
 
-4. Open [window.paxon.app](https://window.paxon.app/). Het dialoogvenster **Andere computer toevoegen** verschijnt.
+4. Open [full.paxon.app](https://full.paxon.app/). Het dialoogvenster **Andere computer toevoegen** verschijnt.
 5. Plak de regel met `Ctrl+V` onder **Toegangsregel**. De pagina neemt hem niet zelf van het klembord over.
 6. Klik op **OK**. Paxon test de verbinding en wisselt naar de radiocomputer.
 
 Daarna maakt de pagina zelf verbinding met de laatst gekozen computer. Meer computers voeg je net als in het geïnstalleerde venster
 [rechts in de menubalk](page:working-remotely#switch) toe.
 
-Je kunt de toegangsregel ook na een `#` aan het adres toevoegen: `https://window.paxon.app/#paxon://connect?…`. De browser stuurt dit deel niet
+Je kunt de toegangsregel ook na een `#` aan het adres toevoegen: `https://full.paxon.app/#paxon://connect?…`. De browser stuurt dit deel niet
 naar de webserver, en de pagina haalt het meteen uit de adresbalk.
 
 ::: warning

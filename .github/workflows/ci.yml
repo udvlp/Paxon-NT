@@ -79,7 +79,7 @@ jobs:
       - name: Forms drawn as on the other systems (Node)
         env:
           CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER: wasm-bindgen-test-runner
-        run: cargo test -p paxon-web --release --locked --target wasm32-unknown-unknown --test renders
+        run: cargo test -p paxon-web --release --locked --target wasm32-unknown-unknown --test renders -- --nocapture
       - name: Build the page
         run: bash packaging/web/build.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

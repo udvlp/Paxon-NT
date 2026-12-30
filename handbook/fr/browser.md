@@ -1,4 +1,4 @@
-La fenêtre de Paxon fonctionne aussi comme page web dans le navigateur d’un ordinateur : [window.paxon.app](https://window.paxon.app/). Rien
+La fenêtre de Paxon fonctionne aussi comme page web dans le navigateur d’un ordinateur : [full.paxon.app](https://full.paxon.app/). Rien
 n’est installé. L’utilisation et les dialogues sont ceux de la fenêtre installée ; les périphériques et les connexions sont pris en charge par
 le core sur l’*ordinateur radio*. Pour les téléphones et les tablettes, il y a à la place l’app [Paxon Remote](https://remote.paxon.app/).
 
@@ -20,14 +20,14 @@ Sur l’ordinateur radio :
 
 Dans le navigateur :
 
-4. Ouvrez [window.paxon.app](https://window.paxon.app/). Le dialogue **Ajouter un autre ordinateur** apparaît.
+4. Ouvrez [full.paxon.app](https://full.paxon.app/). Le dialogue **Ajouter un autre ordinateur** apparaît.
 5. Collez la ligne sous **Ligne d’accès** avec `Ctrl+V`. La page ne la reprend pas d’elle-même dans le presse-papiers.
 6. Cliquez sur **OK**. Paxon teste la liaison et passe à l’ordinateur radio.
 
 Par la suite, la page se connecte d’elle-même au dernier ordinateur choisi. D’autres ordinateurs s’ajoutent [à droite dans la barre de
 menus](page:working-remotely#switch), comme dans la fenêtre installée.
 
-La ligne d’accès peut aussi être ajoutée à l’adresse après un `#` : `https://window.paxon.app/#paxon://connect?…`. Le navigateur ne transmet
+La ligne d’accès peut aussi être ajoutée à l’adresse après un `#` : `https://full.paxon.app/#paxon://connect?…`. Le navigateur ne transmet
 pas cette partie au serveur web, et la page la retire aussitôt de la barre d’adresse.
 
 ::: warning

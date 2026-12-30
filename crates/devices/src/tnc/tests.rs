@@ -168,7 +168,8 @@ fn write_timing_out_for_good_fails_after_the_limit() {
 /// longer at a low baud rate goes out.
 #[test]
 fn a_slow_port_gets_a_long_write_done() {
-    let limit = Duration::from_millis(200);
+    // (much longer than a byte takes: a busy computer may stop the test for a while)
+    let limit = Duration::from_secs(1);
     let mut w = Slow { taken: Vec::new(), turn: false };
     let begun = Instant::now();
     write_until(&mut w, &[7; 20], || None, limit).unwrap();
@@ -176,7 +177,7 @@ fn a_slow_port_gets_a_long_write_done() {
     assert_eq!(w.taken, [7; 20]);
 }
 
-/// Takes a byte, then nothing for 20 ms.
+/// Takes a byte, then nothing for 60 ms.
 struct Slow {
     taken: Vec<u8>,
     turn: bool,
@@ -186,7 +187,7 @@ impl Write for Slow {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.turn = !self.turn;
         if !self.turn {
-            thread::sleep(Duration::from_millis(20));
+            thread::sleep(Duration::from_millis(60));
             return Ok(0);
         }
         self.taken.push(buf[0]);

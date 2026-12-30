@@ -1,4 +1,4 @@
-La finestra di Paxon funziona anche come pagina web nel browser di un computer: [window.paxon.app](https://window.paxon.app/). Non si installa
+La finestra di Paxon funziona anche come pagina web nel browser di un computer: [full.paxon.app](https://full.paxon.app/). Non si installa
 nulla. Uso e finestre di dialogo sono quelli della finestra installata; dispositivi e connessioni li gestisce il core sul *computer radio*. Per
 telefoni e tablet c’è invece l’app [Paxon Remote](https://remote.paxon.app/).
 
@@ -20,14 +20,14 @@ Sul computer radio:
 
 Nel browser:
 
-4. Apri [window.paxon.app](https://window.paxon.app/). Compare la finestra di dialogo **Aggiungi un altro computer**.
+4. Apri [full.paxon.app](https://full.paxon.app/). Compare la finestra di dialogo **Aggiungi un altro computer**.
 5. Incolla la riga in **Riga di accesso** con `Ctrl+V`. La pagina non la prende da sé dagli appunti.
 6. Fai clic su **OK**. Paxon prova la connessione e passa al computer radio.
 
 In seguito la pagina si collega da sé al computer scelto per ultimo. Altri computer si aggiungono [a destra nella barra dei
 menu](page:working-remotely#switch), come nella finestra installata.
 
-La riga di accesso si può anche aggiungere all’indirizzo dopo un `#`: `https://window.paxon.app/#paxon://connect?…`. Il browser non trasmette
+La riga di accesso si può anche aggiungere all’indirizzo dopo un `#`: `https://full.paxon.app/#paxon://connect?…`. Il browser non trasmette
 questa parte al server web, e la pagina la toglie subito dalla barra degli indirizzi.
 
 ::: warning

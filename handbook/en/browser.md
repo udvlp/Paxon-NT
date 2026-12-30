@@ -1,4 +1,4 @@
-The Paxon window also runs as a web page in a desktop browser: [window.paxon.app](https://window.paxon.app/). Nothing is installed. Operation and
+The Paxon window also runs as a web page in a desktop browser: [full.paxon.app](https://full.paxon.app/). Nothing is installed. Operation and
 dialogs are those of the installed window; devices and connections are operated by the core on the *radio computer*. For phones and tablets
 there is the app [Paxon Remote](https://remote.paxon.app/) instead.
 
@@ -19,14 +19,14 @@ On the radio computer:
 
 In the browser:
 
-4. Open [window.paxon.app](https://window.paxon.app/). The dialog **Add another computer** appears.
+4. Open [full.paxon.app](https://full.paxon.app/). The dialog **Add another computer** appears.
 5. Paste the line under **Access line** with `Ctrl+V`. The page does not take it from the clipboard by itself.
 6. Click **OK**. Paxon tests the connection and switches to the radio computer.
 
 From then on the page connects by itself to the computer chosen last. Further computers are added [at the right of the menu
 bar](page:working-remotely#switch), as in the installed window.
 
-The access line can also be appended to the address after a `#`: `https://window.paxon.app/#paxon://connect?…`. The browser does not send this
+The access line can also be appended to the address after a `#`: `https://full.paxon.app/#paxon://connect?…`. The browser does not send this
 part to the web server, and the page removes it from the address bar at once.
 
 ::: warning
