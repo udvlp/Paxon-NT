@@ -501,6 +501,7 @@ is needed on both ([Experiments](#experiments)):
 | `civ` | keying over Icom's CI-V, `{ address = 164, own = 224, baudrate = 19200 }` |
 | `level` | transmit level in percent; default 50 |
 | `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | as with `kiss`; default 30, 63, 10, 3, `false` |
+| `emphasis` | at 1200 bit/s: send 2200 Hz louder than 1200 Hz, in dB, -12 to 12; default 0 |
 | `number` | tells soundmodems with one recording device apart; default 0 |
 | `parameters` | layer 2 parameters |
 

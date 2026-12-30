@@ -1864,6 +1864,10 @@ pub struct SoundmodemSettings {
     /// Tells the soundmodems with one recording device apart ([`number_soundmodems`]), default 0
     #[serde(skip_serializing_if = "is_zero")]
     pub number: u32,
+    /// At 1200 baud 2200 Hz go out louder than 1200 Hz by so many dB (negative: quieter), up to
+    /// [`SOUNDMODEM_MAX_EMPHASIS`] either way, default 0
+    #[serde(skip_serializing_if = "is_flat")]
+    pub emphasis: i32,
 }
 
 /// A modem that is an extension: a program in the folder `extensions` beside the settings, which
@@ -1926,6 +1930,13 @@ fn is_zero(n: &u32) -> bool {
     *n == 0
 }
 
+/// The most by which one tone of the soundmodem goes out louder than the other, in dB.
+pub const SOUNDMODEM_MAX_EMPHASIS: i32 = 12;
+
+fn is_flat(db: &i32) -> bool {
+    *db == 0
+}
+
 /// Gives each soundmodem of `kinds` whose recording device and number an earlier one has the
 /// lowest number that is free (2 for the second): the stored radio channels name them so.
 pub fn number_soundmodems<'a>(kinds: impl IntoIterator<Item = &'a mut DeviceKind>) {
@@ -1962,6 +1973,7 @@ impl Default for SoundmodemSettings {
             input_channel: SoundChannel::Left,
             output_channel: None,
             number: 0,
+            emphasis: 0,
         }
     }
 }

@@ -96,6 +96,7 @@ impl DeviceFactory for Devices {
             system: std::env::consts::OS.into(),
             civ_ptt: true,
             sound_channels: true,
+            sound_emphasis: true,
             cm108: devices::ptt::list_cm108(),
             extensions: self.extensions().map(|f| list_extensions(&f)).unwrap_or_default(),
         }

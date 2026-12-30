@@ -55,6 +55,10 @@ pub const CIV_PTT: &str = "civ-ptt";
 /// [`CIV_PTT`].
 pub const SOUND_CHANNELS: &str = "sound-channels";
 
+/// The levels of the tones of a soundmodem ([`config::SoundmodemSettings::emphasis`]), added
+/// after the protocol version, as [`CIV_PTT`].
+pub const SOUND_EMPHASIS: &str = "sound-emphasis";
+
 /// The numbers of the ports of PaxNet and the ports for it alone
 /// ([`config::NodeSettings::port_numbers`], [`config::NodeSettings::only_ports`]), added after
 /// the protocol version, as the `Hello` of both sides names them: as [`MONITOR_FILTER`].

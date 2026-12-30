@@ -55,6 +55,8 @@ pub struct SoundParams {
     pub ptt: PttParams,
     /// The transmit level in percent of full scale, 1..100.
     pub level: u8,
+    /// dB by which 2200 Hz go out louder than 1200 Hz at 1200 baud, negative: quieter.
+    pub emphasis: i8,
     /// Forward error correction of the frames sent.
     pub fec: Fec,
 }
@@ -69,6 +71,7 @@ impl Default for SoundParams {
             number: 0,
             ptt: PttParams::default(),
             level: DEFAULT_LEVEL,
+            emphasis: 0,
             fec: Fec::None,
         }
     }
@@ -385,10 +388,11 @@ impl Protocol for Soundmodem {
     }
 
     fn set_sample_rates(&mut self, rates: SampleRates) {
-        let fec = sound(&self.params).fec;
+        let SoundParams { fec, emphasis, .. } = sound(&self.params);
         self.demodulator = Some(Demodulator::with_fec(self.mode, rates.input, fec));
         let mut m = Modulator::new(self.mode, rates.output);
         m.set_level(self.level);
+        m.set_emphasis(emphasis.into());
         m.set_fec(fec);
         self.modulator = Some(m);
     }

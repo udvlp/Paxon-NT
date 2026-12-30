@@ -835,6 +835,7 @@ fn events() -> Vec<Event> {
         system: "linux".into(),
         civ_ptt: true,
         sound_channels: true,
+        sound_emphasis: true,
         cm108: vec!["AIOC".into()],
         extensions: vec![
             paxcore::ExtensionInfo {

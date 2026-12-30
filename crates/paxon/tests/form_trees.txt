@@ -65,7 +65,7 @@ DE/settings-6 ceabdb0a26b76c55 36d5f4638e1917d0
 DE/settings-7 5630706d4e01e1a2 589da4ffbb735e70
 DE/settings-8 a1cf3ed4fd54fd62 85c0cef05a7c49a1
 DE/sound_settings 6716c427fb010a72 d3c730af5e8f3862
-DE/soundmodem_device d9e9570ac01a9b41 51beb77fd5eb57e6
+DE/soundmodem_device 74f8ed849aceeea4 08c011713a97a7a8
 DE/sounds 67a901ff1b0308f7 4c5834fc51503bfe
 DE/splash c64b166670aac806 55e735e085dd916c
 DE/station_edit ed3bb992c78f1702 e797e857bbe7f58e
@@ -141,7 +141,7 @@ EN/settings-6 9bd0e1456737b9b7 36d5f4638e1917d0
 EN/settings-7 ff97662216ef7f2a 589da4ffbb735e70
 EN/settings-8 bc2af9b7e60370b4 85c0cef05a7c49a1
 EN/sound_settings b29c529ac44bbe4e d3c730af5e8f3862
-EN/soundmodem_device 970cadfe42909d88 51beb77fd5eb57e6
+EN/soundmodem_device d98532d362661a17 08c011713a97a7a8
 EN/sounds 66f165ba1170e75a 4c5834fc51503bfe
 EN/splash c64b166670aac806 55e735e085dd916c
 EN/station_edit 5b7f9b263e37a8b4 e797e857bbe7f58e
@@ -217,7 +217,7 @@ ES/settings-6 320774961fb4ffee 36d5f4638e1917d0
 ES/settings-7 a50b3eb2c418a419 589da4ffbb735e70
 ES/settings-8 9e40997557cdb5b8 85c0cef05a7c49a1
 ES/sound_settings 6fe7df6da961628d d3c730af5e8f3862
-ES/soundmodem_device 9c134f0bc26713a3 51beb77fd5eb57e6
+ES/soundmodem_device a26e47410ff093e9 08c011713a97a7a8
 ES/sounds 65c700aeedaa0424 6aca95fb47adb9e0
 ES/splash c64b166670aac806 55e735e085dd916c
 ES/station_edit 1e726f8877c8c8a0 e797e857bbe7f58e
@@ -293,7 +293,7 @@ FR/settings-6 f91a47edec3ef412 36d5f4638e1917d0
 FR/settings-7 f1c54e7f8f7d73ad 589da4ffbb735e70
 FR/settings-8 ab44d5b03c6a2033 85c0cef05a7c49a1
 FR/sound_settings 525b75d0f079176a d3c730af5e8f3862
-FR/soundmodem_device b5333d9a7e4e550a 51beb77fd5eb57e6
+FR/soundmodem_device 6b1f15d507ff1ab6 08c011713a97a7a8
 FR/sounds d337ba34833fdfb9 b12eae5d0c2784de
 FR/splash c64b166670aac806 55e735e085dd916c
 FR/station_edit 907cb374bf089466 e797e857bbe7f58e
@@ -369,7 +369,7 @@ IT/settings-6 069eef396cf8762f 36d5f4638e1917d0
 IT/settings-7 77f6f39c9bac9386 589da4ffbb735e70
 IT/settings-8 e6c7b0856b0dbffe 85c0cef05a7c49a1
 IT/sound_settings b83cd7d498bd2c99 d3c730af5e8f3862
-IT/soundmodem_device bb33285327ba2d53 51beb77fd5eb57e6
+IT/soundmodem_device 71a6b61ecd43301d 08c011713a97a7a8
 IT/sounds ba2647148bf71dce 6aca95fb47adb9e0
 IT/splash c64b166670aac806 55e735e085dd916c
 IT/station_edit a1a0cbf2768f2b0e e797e857bbe7f58e
@@ -445,7 +445,7 @@ NL/settings-6 0241da142371bee0 36d5f4638e1917d0
 NL/settings-7 c009210f28fcb905 589da4ffbb735e70
 NL/settings-8 6deeb36f078d062a 85c0cef05a7c49a1
 NL/sound_settings d323367de575a15a d3c730af5e8f3862
-NL/soundmodem_device d019db5fcffa0dca 51beb77fd5eb57e6
+NL/soundmodem_device 6dfc3c8851a8c85f 08c011713a97a7a8
 NL/sounds d864b91086fd6750 593685f8c434dceb
 NL/splash c64b166670aac806 55e735e085dd916c
 NL/station_edit 2bb26cdf2fcd9777 e797e857bbe7f58e
@@ -521,7 +521,7 @@ PT/settings-6 8fe15bf34cab4726 36d5f4638e1917d0
 PT/settings-7 22db1041833d73e4 589da4ffbb735e70
 PT/settings-8 519a54a4c9f7f742 85c0cef05a7c49a1
 PT/sound_settings 02a77f2b0cfa5c3d d3c730af5e8f3862
-PT/soundmodem_device 1e722ec46b21e5a8 51beb77fd5eb57e6
+PT/soundmodem_device 558e9b1d3db378ae 08c011713a97a7a8
 PT/sounds e4d59bbe41e2a920 6aca95fb47adb9e0
 PT/splash c64b166670aac806 55e735e085dd916c
 PT/station_edit 4f199bf136c1190f e797e857bbe7f58e

@@ -346,6 +346,10 @@ pub struct Hardware {
     /// ([`config::SoundmodemSettings::input_channel`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub sound_channels: bool,
+    /// The core sends the tones of a soundmodem at different levels
+    /// ([`config::SoundmodemSettings::emphasis`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sound_emphasis: bool,
     /// USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
     /// before too, which did not tell them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

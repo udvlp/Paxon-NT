@@ -246,6 +246,10 @@ pub fn device_spec(kind: &DeviceKind) -> Option<DeviceSpec> {
                 number: s.number,
                 ptt: ptt_params(s.ptt, &s.ptt_port, s.gpio, s.civ.as_ref()),
                 level: s.level.clamp(1, 100) as u8,
+                emphasis: s
+                    .emphasis
+                    .clamp(-config::SOUNDMODEM_MAX_EMPHASIS, config::SOUNDMODEM_MAX_EMPHASIS)
+                    as i8,
                 fec: match s.fec {
                     config::SoundmodemFec::None => devices::soundmodem::Fec::None,
                     config::SoundmodemFec::Fx25 => devices::soundmodem::Fec::Fx25,

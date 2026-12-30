@@ -308,6 +308,7 @@ static NO_HARDWARE: Hardware = Hardware {
     system: String::new(),
     civ_ptt: false,
     sound_channels: false,
+    sound_emphasis: false,
     cm108: Vec::new(),
     extensions: Vec::new(),
 };
@@ -2720,6 +2721,14 @@ fn soundmodem_ptt_changed(dialog: &mut Control, hardware: &Hardware) {
     }
 }
 
+/// The balance of the tones is for 1200 baud alone.
+pub fn soundmodem_mode_changed(dialog: &mut Control) {
+    let mode = selected(dialog, soundmodem::MODE).and_then(|i| devices::soundmodem::MODES.get(i));
+    for c in [soundmodem::EMPHASIS_LABEL, soundmodem::EMPHASIS] {
+        set_enabled(dialog, c, mode == Some(&1200));
+    }
+}
+
 /// A sound device list: the system's default first, then the devices found; the stored device
 /// is added when it is not there (unplugged), so that OK keeps it.
 fn show_sound_devices(form: &mut Control, name: &str, found: Vec<String>, stored: &str) {
@@ -2833,6 +2842,13 @@ impl DeviceDialog for SoundmodemSettings {
             devices::soundmodem::MODES.iter().map(|&b| devices::soundmodem::mode_name(b)).collect();
         let mode = devices::soundmodem::MODES.iter().position(|&b| b == self.baudrate);
         set_items(form, soundmodem::MODE, &modes, mode.or(Some(1)));
+        // (a core that does not know it does not get it, unless it is set)
+        set_text(form, soundmodem::EMPHASIS, &self.emphasis.to_string());
+        for c in [soundmodem::EMPHASIS_LABEL, soundmodem::EMPHASIS] {
+            let known = shown.hardware.sound_emphasis;
+            crate::controls::set_visible(form, c, known || self.emphasis != 0);
+        }
+        soundmodem_mode_changed(form);
         let fec = FEC_METHODS.iter().position(|&f| f == self.fec);
         set_items(form, soundmodem::FEC, &fec_names(), fec.or(Some(0)));
         set_text(form, soundmodem::TX_DELAY, &self.tx_delay.to_string());
@@ -2860,6 +2876,9 @@ impl DeviceDialog for SoundmodemSettings {
         self.baudrate = mode.copied().unwrap_or(self.baudrate);
         let fec = selected(dialog, soundmodem::FEC).and_then(|i| FEC_METHODS.get(i));
         self.fec = fec.copied().unwrap_or(self.fec);
+        let most = i64::from(config::SOUNDMODEM_MAX_EMPHASIS);
+        let old = i64::from(self.emphasis);
+        self.emphasis = read_number(dialog, soundmodem::EMPHASIS, old, -most, most) as i32;
         let byte = |name: &str, old: u32| read_number(dialog, name, old as i64, 0, 255) as u32;
         self.tx_delay = byte(soundmodem::TX_DELAY, self.tx_delay);
         self.persistence = byte(soundmodem::PERSIST, self.persistence);
@@ -3809,6 +3828,43 @@ mod pr430_tests {
             soundmodem_ptt_changed(&mut form, &hardware);
             assert_eq!(&items(&form, soundmodem::PTT_PORT), listed);
         }
+    }
+
+    /// The balance of the tones, for a core that knows it and at 1200 baud only.
+    #[test]
+    fn the_soundmodem_dialog_offers_the_balance_of_the_tones() {
+        let load = |s: &SoundmodemSettings, hardware: &Hardware| {
+            let build = crate::forms::by_name(soundmodem::FORM).expect("form");
+            let mut form = build(i18n::Language::German, &crate::resources::fonts());
+            let class = DeviceClass::Soundmodem;
+            let shown = Shown { class, status: String::new(), state: None, view: None, hardware };
+            s.show(&mut form, &shown);
+            form
+        };
+        let state = |f: &Control| {
+            let c = f.find(soundmodem::EMPHASIS).expect("emphasis");
+            (c.visible, c.enabled)
+        };
+        let hardware = Hardware { sound_emphasis: true, ..NO_HARDWARE.clone() };
+        let mut s = SoundmodemSettings::default();
+        assert_eq!(state(&load(&s, &NO_HARDWARE)), (false, true));
+        let mut form = load(&s, &hardware);
+        assert_eq!(state(&form), (true, true));
+        for (typed, read) in [("4", 4), ("-3", -3), ("20", 12), ("-", 12), ("-99", -12)] {
+            set_text(&mut form, soundmodem::EMPHASIS, typed);
+            s.read(&form, DeviceClass::Soundmodem, &hardware);
+            assert_eq!(s.emphasis, read, "{typed}");
+        }
+        assert_eq!(state(&load(&s, &NO_HARDWARE)), (true, true));
+        set_selected(&mut form, soundmodem::MODE, Some(2));
+        soundmodem_mode_changed(&mut form);
+        assert_eq!(state(&form), (true, false));
+        let Some(crate::specs::DeviceSpec::Tnc(_, p)) =
+            crate::specs::device_spec(&DeviceKind::Soundmodem(s))
+        else {
+            panic!("no soundmodem");
+        };
+        assert_eq!(p.sound.expect("sound").emphasis, -12);
     }
 
     /// The channels of the sound card, for a core that knows them; a second modem on the

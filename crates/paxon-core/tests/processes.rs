@@ -109,8 +109,8 @@ impl Client {
     fn window(core: &Core) -> Client {
         use paxcore::knows::*;
         let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS, NODE_LINK_PORTS, NODE_MAILBOX];
-        let settings =
-            [&[KISS_SETTINGS, KISS_ACK, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES], &node[..]].concat();
+        let sound = [CIV_PTT, SOUND_CHANNELS, SOUND_EMPHASIS];
+        let settings = [&[KISS_SETTINGS, KISS_ACK, DEVICE_NAMES], &sound[..], &node[..]].concat();
         let more = [settings.as_slice(), &[MONITOR_FILTER, AWAY_GREETING], DEVICES].concat();
         Client::knowing(core, None, &more).unwrap()
     }

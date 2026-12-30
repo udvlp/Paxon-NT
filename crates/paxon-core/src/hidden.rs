@@ -7,7 +7,7 @@
 //! The settings of a KISS TNC that such a window does not know ([`KISS_SETTINGS`]) it is told
 //! and passes over; the core puts them back as well ([`device_settings_back`]), and so the CI-V
 //! interface of a soundmodem ([`CIV_PTT`]), its channels of the sound card ([`SOUND_CHANNELS`]),
-//! the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
+//! the levels of its tones ([`SOUND_EMPHASIS`]), the filter of the monitor ([`MONITOR_FILTER`]), the greeting without a window
 //! ([`AWAY_GREETING`]), the numbers of the ports of PaxNet with those for it alone
 //! ([`NODE_PORTS`]), the partners of its convers ([`NODE_CONVERS`]), its own commands
 //! ([`NODE_COMMANDS`]), the TNCs it works on ([`NODE_LINK_PORTS`]) and its mailbox
@@ -26,7 +26,7 @@ use config::{
 use paxcore::knows::{
     AWAY_GREETING, CIV_PTT, DEVICE_NAMES, KISS_ACK, KISS_SETTINGS, Knows, LENDING, MONITOR_FILTER,
     NODE_COMMANDS, NODE_CONVERS, NODE_LINK_PORTS, NODE_MAILBOX, NODE_PORTS, SOUND_CHANNELS,
-    WINLINK_PASSWORDS, device_known_by,
+    SOUND_EMPHASIS, WINLINK_PASSWORDS, device_known_by,
 };
 use paxcore::{Event, PortId, Settings};
 
@@ -112,7 +112,7 @@ pub fn for_client(mut e: Event, knows: &Knows) -> Event {
 /// Whether a client that knows `knows` knows all settings of the devices it was told.
 pub fn device_settings_known(knows: &Knows) -> bool {
     let node = [NODE_PORTS, NODE_CONVERS, NODE_COMMANDS, NODE_LINK_PORTS, NODE_MAILBOX];
-    let all = [KISS_SETTINGS, KISS_ACK, CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES];
+    let all = [KISS_SETTINGS, KISS_ACK, CIV_PTT, SOUND_CHANNELS, SOUND_EMPHASIS, DEVICE_NAMES];
     all.iter().chain(&node).all(|k| knows.contains(*k))
 }
 
@@ -178,6 +178,9 @@ fn kind_settings_back(
         s.input_channel = same.input_channel;
         s.output_channel = same.output_channel;
         s.number = same.number;
+    }
+    if !knows.contains(SOUND_EMPHASIS) {
+        s.emphasis = same.emphasis;
     }
     *s != before
 }
@@ -747,6 +750,21 @@ mod tests {
         let now = text(vec![modem(rts, 50, false, 0), modem(rts, 50, true, 2)]);
         let theirs = text(vec![modem(rts, 50, false, 0), modem(rts, 50, false, 0)]);
         assert_eq!(settings_back(&now, theirs, &old), now);
+    }
+
+    /// An older window changes the level of a soundmodem: the balance of its tones stays. One
+    /// that knows it can take it away.
+    #[test]
+    fn an_older_window_does_not_level_the_tones() {
+        let modem = |level, emphasis| {
+            let s = config::SoundmodemSettings { level, emphasis, ..Default::default() };
+            text(vec![Device::new(DeviceKind::Soundmodem(s))])
+        };
+        let old = Knows::from([CIV_PTT, SOUND_CHANNELS, DEVICE_NAMES].map(String::from));
+        assert_eq!(settings_back(&modem(50, 4), modem(40, 0), &old), modem(40, 4));
+        let mut new = old;
+        new.insert(SOUND_EMPHASIS.into());
+        assert_eq!(settings_back(&modem(50, 4), modem(40, 0), &new), modem(40, 0));
     }
 
     /// An older window switches the status frames off: the filter of the monitor stays, in the

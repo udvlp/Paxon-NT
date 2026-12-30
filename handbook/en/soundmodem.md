@@ -78,6 +78,17 @@ errors, then go slightly above that. With SSB on HF the ALC must not respond.
 
 Compressor, noise reduction and sound enhancements in the radio and the operating system have to be switched off.
 
+## Level of the two tones {#emphasis}
+
+At 1200 bit/s through the microphone socket the filter of some radios attenuates the 2200 Hz tone more than the 1200 Hz tone. Paxon makes
+up for this itself when receiving; older modems such as those with the TCM3105 decode such signals poorly. **2200 Hz boost** counteracts it
+when transmitting, by -12 to 12 dB; a negative value attenuates 2200 Hz. The louder of the two tones keeps the **Transmit level**, the
+other one becomes quieter.
+
+1. Send `Mark` (1200 Hz) and `Space` (2200 Hz) one after the other with **Calibrate** and compare the deviation.
+2. Set **2200 Hz boost** so that it is about the same for both.
+3. Then adjust the **Transmit level** again.
+
 ## Test signals {#test-signals}
 
 **Calibrate** in the list of devices sends the chosen signal for a minute or until **Stop**:

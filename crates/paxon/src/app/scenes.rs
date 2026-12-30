@@ -1296,6 +1296,7 @@ fn hardware(r: &mut Rig) {
             system: "windows".into(),
             civ_ptt: true,
             sound_channels: true,
+            sound_emphasis: true,
             ..Default::default()
         },
     });

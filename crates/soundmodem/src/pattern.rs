@@ -2,11 +2,10 @@
 //! alternate, and for 9600 baud the scrambled signal of a test of the bit errors, which the
 //! receiver counts (`crate::biterrors`).
 
-use std::f64::consts::TAU;
-
+use crate::Modulator;
 use crate::filter::Fir;
 use crate::g3ruh::Scrambler;
-use crate::{Modulator, Tones};
+use crate::modulator::TwoTones;
 
 /// What [`Modulator::pattern`] sends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,8 +23,7 @@ pub enum Pattern {
 
 #[derive(Debug, Clone)]
 enum Line {
-    /// The tones and the phase.
-    Afsk(Tones, f64),
+    Afsk(TwoTones),
     /// Two levels through the transmit filter.
     G3ruh(Fir),
 }
@@ -41,7 +39,6 @@ pub struct PatternSamples {
     at: f64,
     /// Bits per sample.
     step: f64,
-    fs: f64,
     level: f32,
 }
 
@@ -50,20 +47,18 @@ impl PatternSamples {
     pub(crate) fn new(m: &Modulator, pattern: Pattern) -> Option<PatternSamples> {
         let line = match (m.mode.tones(), pattern) {
             (Some(tones), Pattern::Mark | Pattern::Space | Pattern::Alternating) => {
-                Line::Afsk(tones, 0.0)
+                Line::Afsk(TwoTones::new(m, tones))
             }
             (None, Pattern::Alternating | Pattern::Ones) => Line::G3ruh(m.g3ruh_filter()),
             _ => return None,
         };
-        let fs = f64::from(m.fs);
         let mut p = PatternSamples {
             pattern,
             line,
             scrambler: Scrambler::default(),
             bit: false,
             at: 0.0,
-            step: f64::from(m.mode.baud()) / fs,
-            fs,
+            step: f64::from(m.mode.baud()) / f64::from(m.fs),
             level: m.level,
         };
         p.next_bit();
@@ -86,12 +81,7 @@ impl PatternSamples {
 
     fn sample(&mut self) -> f32 {
         let x = match &mut self.line {
-            Line::Afsk(tones, phase) => {
-                let x = (TAU * *phase).sin() as f32;
-                let f = if self.bit { tones.mark } else { tones.space };
-                *phase = (*phase + f64::from(f) / self.fs).fract();
-                x
-            }
+            Line::Afsk(tones) => tones.next(self.bit),
             Line::G3ruh(fir) => fir.push(if self.bit { 1.0 } else { -1.0 }) / G3RUH_PEAK,
         };
         self.at += self.step;
@@ -108,6 +98,9 @@ pub(crate) const G3RUH_PEAK: f32 = 1.1;
 
 #[cfg(test)]
 mod tests {
+    use std::f64::consts::TAU;
+    use std::time::Duration;
+
     use super::*;
     use crate::{Demodulator, Mode};
 
@@ -139,6 +132,45 @@ mod tests {
             let s = strength(&samples, f, 48000.0);
             assert!((0.3..=0.55).contains(&s), "{mode:?} {pattern:?}: {s}");
             assert!(samples.iter().all(|x| x.abs() <= 0.51), "{mode:?} {pattern:?}");
+        }
+    }
+
+    /// The louder tone keeps the level, the other one goes down.
+    #[test]
+    fn emphasis_makes_one_tone_quieter() {
+        let of = |db: f32, pattern, f| {
+            let mut m = Modulator::new(Mode::Afsk1200, 48000);
+            m.set_level(0.8);
+            m.set_emphasis(db);
+            strength(&m.pattern(pattern).unwrap().take(9600), f, 48000.0)
+        };
+        for (db, mark, space) in [(0.0, 0.8, 0.8), (6.0, 0.401, 0.8), (-12.0, 0.8, 0.201)] {
+            let got = (of(db, Pattern::Mark, 1200.0), of(db, Pattern::Space, 2200.0));
+            assert!((got.0 - mark).abs() < 0.01 && (got.1 - space).abs() < 0.01, "{db}: {got:?}");
+        }
+    }
+
+    /// Frames arrive with every emphasis, never louder than the level; the other modes do not
+    /// have it.
+    #[test]
+    fn frames_with_emphasis() {
+        let frame: Vec<u8> = (0..60).collect();
+        let send = |mode, db: f32| {
+            let mut m = Modulator::new(mode, 48000);
+            m.set_level(0.5);
+            m.set_emphasis(db);
+            let (delay, tail) = (Duration::from_millis(200), Duration::from_millis(30));
+            m.transmission(std::slice::from_ref(&frame), delay, tail)
+        };
+        for db in [-12.0, -6.0, 3.0, 6.0, 12.0] {
+            let samples = send(Mode::Afsk1200, db);
+            assert!(samples.iter().all(|x| x.abs() <= 0.5), "{db}");
+            let mut heard = Vec::new();
+            Demodulator::new(Mode::Afsk1200, 48000).process(&samples, |f| heard.push(f));
+            assert_eq!(heard, std::slice::from_ref(&frame), "{db}");
+        }
+        for mode in [Mode::Afsk300, Mode::G3ruh9600] {
+            assert!(send(mode, 6.0) == send(mode, 0.0), "{mode:?}");
         }
     }
 

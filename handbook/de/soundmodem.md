@@ -79,6 +79,17 @@ quittiert, und gehst dann etwas darüber. Bei SSB auf Kurzwelle darf die ALC nic
 
 Kompressor, Rauschunterdrückung und Klangverbesserungen im Funkgerät und im Betriebssystem müssen ausgeschaltet sein.
 
+## Pegel der beiden Töne {#emphasis}
+
+Bei 1200 Bit/s über den Mikrofonanschluss senkt das Filter mancher Funkgeräte den Ton mit 2200 Hz stärker ab als den mit 1200 Hz.
+Paxon gleicht das beim Empfang selbst aus, ältere Modems wie die mit dem TCM3105 dekodieren solche Signale schlecht.
+**2200 Hz anheben** wirkt dem beim Senden entgegen, um -12 bis 12 dB; ein negativer Wert senkt 2200 Hz ab. Der lautere der beiden Töne
+behält den **Sendepegel**, der andere wird leiser.
+
+1. Sende mit **Kalibrieren** nacheinander `Mark` (1200 Hz) und `Space` (2200 Hz) und vergleiche den Hub.
+2. Stell **2200 Hz anheben** so ein, dass er bei beiden etwa gleich ist.
+3. Stell danach den **Sendepegel** neu ein.
+
 ## Testsignale {#test-signals}
 
 **Kalibrieren** in der Geräteliste sendet das gewählte Signal eine Minute lang oder bis **Stoppen**:

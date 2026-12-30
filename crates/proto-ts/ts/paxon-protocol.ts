@@ -1181,6 +1181,11 @@ export interface SoundmodemSettings {
 	output_channel?: SoundChannel | null;
 	/** Tells the soundmodems with one recording device apart (`number_soundmodems`), default 0 */
 	number?: number;
+	/**
+	 * At 1200 baud 2200 Hz go out louder than 1200 Hz by so many dB (negative: quieter), up to
+	 * `SOUNDMODEM_MAX_EMPHASIS` either way, default 0
+	 */
+	emphasis?: number;
 }
 
 /**
@@ -2427,6 +2432,11 @@ export interface Hardware {
 	 * (`config::SoundmodemSettings::input_channel`).
 	 */
 	sound_channels?: boolean;
+	/**
+	 * The core sends the tones of a soundmodem at different levels
+	 * (`config::SoundmodemSettings::emphasis`).
+	 */
+	sound_emphasis?: boolean;
 	/**
 	 * USB sound chips of the CM108 family, which key the transmitter. Empty from a core of
 	 * before too, which did not tell them.

@@ -367,6 +367,7 @@ fn hello() -> Hello {
     knows.push(paxcore::knows::KISS_ACK.into());
     knows.push(paxcore::knows::CIV_PTT.into());
     knows.push(paxcore::knows::SOUND_CHANNELS.into());
+    knows.push(paxcore::knows::SOUND_EMPHASIS.into());
     knows.push(paxcore::knows::MONITOR_FILTER.into());
     knows.push(paxcore::knows::AWAY_GREETING.into());
     knows.push(paxcore::knows::NODE_PORTS.into());

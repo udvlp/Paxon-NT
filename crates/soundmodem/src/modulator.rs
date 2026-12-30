@@ -12,6 +12,9 @@ use crate::{fx25, hdlc, il2p};
 /// The transmit filter of G3RUH: cutoff as a part of the baud rate, length in bits.
 const G3RUH_LOWPASS: f32 = 0.55;
 const G3RUH_SPAN: f32 = 4.0;
+/// Where the tones of AFSK are not alike: the level goes from one to the other in this part of
+/// a bit (a step would click).
+const FADE: f32 = 0.15;
 
 /// Turns frames (AX.25 without FCS) into the samples of a transmission.
 #[derive(Debug, Clone)]
@@ -19,13 +22,58 @@ pub struct Modulator {
     pub(crate) mode: Mode,
     pub(crate) fs: u32,
     pub(crate) level: f32,
+    /// dB by which 2200 Hz are louder than 1200 Hz.
+    emphasis: f32,
     fec: Fec,
+}
+
+/// The oscillator of AFSK, without jumps of the phase, each tone with a level of its own.
+#[derive(Debug, Clone)]
+pub(crate) struct TwoTones {
+    tones: Tones,
+    /// The levels of mark and space, the louder one at 1.
+    levels: (f32, f32),
+    /// The level of the last sample.
+    level: Option<f32>,
+    /// How far the level goes per sample at most.
+    fade: f32,
+    phase: f64,
+    fs: f64,
+}
+
+impl TwoTones {
+    pub(crate) fn new(m: &Modulator, tones: Tones) -> TwoTones {
+        // (the tones of 300 baud are too close together for a filter to tell them apart)
+        let db = if m.mode == Mode::Afsk1200 { m.emphasis } else { 0.0 };
+        let quiet = 10.0f32.powf(-db.abs() / 20.0);
+        TwoTones {
+            tones,
+            levels: if db > 0.0 { (quiet, 1.0) } else { (1.0, quiet) },
+            level: None,
+            fade: (1.0 - quiet) * m.mode.baud() as f32 / (FADE * m.fs as f32),
+            phase: 0.0,
+            fs: f64::from(m.fs),
+        }
+    }
+
+    /// The next sample, -1..1, of the mark or the space tone.
+    pub(crate) fn next(&mut self, mark: bool) -> f32 {
+        let (f, to) = match mark {
+            true => (self.tones.mark, self.levels.0),
+            false => (self.tones.space, self.levels.1),
+        };
+        let level = self.level.map_or(to, |l| l + (to - l).clamp(-self.fade, self.fade));
+        self.level = Some(level);
+        let x = level * (TAU * self.phase).sin() as f32;
+        self.phase = (self.phase + f64::from(f) / self.fs).fract();
+        x
+    }
 }
 
 impl Modulator {
     /// For `mode` at the sample rate `fs` of the sound card, at full level, plain AX.25.
     pub fn new(mode: Mode, fs: u32) -> Modulator {
-        Modulator { mode, fs, level: 1.0, fec: Fec::None }
+        Modulator { mode, fs, level: 1.0, emphasis: 0.0, fec: Fec::None }
     }
 
     /// Frames go with this forward error correction.
@@ -36,6 +84,13 @@ impl Modulator {
     /// The peak level of the samples, 0..1.
     pub fn set_level(&mut self, level: f32) {
         self.level = level.clamp(0.0, 1.0);
+    }
+
+    /// At 1200 baud 2200 Hz go out louder than 1200 Hz by `db` (negative: quieter), for a
+    /// transceiver whose filter in the microphone's path does not treat them alike. The louder
+    /// tone has the level of [`Modulator::set_level`], the other one less.
+    pub fn set_emphasis(&mut self, db: f32) {
+        self.emphasis = db;
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -105,15 +160,9 @@ impl Modulator {
 
     /// Phase-continuous AFSK: mark for the upper level.
     fn afsk(&self, line: &[bool], tones: Tones) -> Vec<f32> {
-        let fs = f64::from(self.fs);
-        let mut phase = 0.0f64;
+        let mut tones = TwoTones::new(self, tones);
         (0..self.samples(line.len()))
-            .map(|i| {
-                let f = if line[self.bit_at(i, line.len())] { tones.mark } else { tones.space };
-                let x = self.level * (TAU * phase).sin() as f32;
-                phase = (phase + f64::from(f) / fs).fract();
-                x
-            })
+            .map(|i| self.level * tones.next(line[self.bit_at(i, line.len())]))
             .collect()
     }
 

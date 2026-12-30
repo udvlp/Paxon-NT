@@ -585,6 +585,9 @@ impl SettingsDialog {
             (soundmodem::FORM | addon::FORM, Event::Change(n)) if n == soundmodem::PTT => {
                 self.devices.soundmodem_ptt_changed(dialog)
             }
+            (soundmodem::FORM, Event::Change(n)) if n == soundmodem::MODE => {
+                crate::device_page::soundmodem_mode_changed(dialog)
+            }
             (addon::FORM, Event::Change(_)) => {
                 if let Some((_, Pending::Device(DeviceModal::Properties(i)))) = &self.pending {
                     self.devices.addon_changed(*i, dialog)

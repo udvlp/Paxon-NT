@@ -508,6 +508,7 @@ Der Funkport, den ein Paxon auf einem anderen Rechner verleiht (dort `lent = tru
 | `civ` | Tasten über Icoms CI-V, `{ address = 164, own = 224, baudrate = 19200 }` |
 | `level` | Sendepegel in Prozent; Vorgabe 50 |
 | `tx_delay`, `persistence`, `slot_time`, `tx_tail`, `full_duplex` | wie bei `kiss`; Vorgabe 30, 63, 10, 3, `false` |
+| `emphasis` | bei 1200 Bit/s: 2200 Hz lauter als 1200 Hz senden, in dB, -12 bis 12; Vorgabe 0 |
 | `number` | unterscheidet Soundmodems mit demselben Aufnahmegerät; Vorgabe 0 |
 | `parameters` | Parameter von Layer 2 |
 

@@ -140,6 +140,7 @@ impl Window {
             paxcore::knows::KISS_ACK,
             paxcore::knows::CIV_PTT,
             paxcore::knows::SOUND_CHANNELS,
+            paxcore::knows::SOUND_EMPHASIS,
             paxcore::knows::MONITOR_FILTER,
             paxcore::knows::AWAY_GREETING,
             paxcore::knows::NODE_PORTS,
