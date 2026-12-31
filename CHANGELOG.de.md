@@ -7,6 +7,34 @@ Paxon, läuft jetzt aber unter Linux, macOS und Windows. Jede Version mit ihren 
 neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4071 (Build 4071, 2026-12-31)
+
+Änderungen seit 4.0.4070.
+
+- Robust Packet: Paxon dekodiert schwache Pakete iterativ (Turbo) und verfolgt dabei die Phase jedes
+  Trägers über alle Symbole. Bei Rauschen liest es R300 und R600 noch 2,5 dB tiefer als bisher: Für
+  R300 genügen etwa -7,5 dB (in 3 kHz), für R600 -3 dB. Bei Fading beträgt der Gewinn rund 2,5 dB für
+  R300 und 1,5 dB für R600. Die Werte stammen aus einer Simulation (`crates/soundmodem/rpr.md`);
+  Rückmeldungen aus dem Funkbetrieb sind willkommen.
+- Robust Packet: Paxon empfiehlt der Gegenstation R600 schon 1,5 dB früher als bisher.
+- Skripte und KI-Agenten bedienen den laufenden Core: `paxon-core --mcp` spricht das Model Context
+  Protocol, `paxon-core --api` JSON-Zeilen. Sie lesen den Zustand, bauen Verbindungen auf, tauschen
+  Text und Dateien aus und trennen, nur unter den eigenen Rufzeichen und mit höchstens zehn Connects
+  und Pings je Minute.
+- Ansicht › Wasserfall zeigt die eigene Aussendung, während das Soundmodem sendet, und das Bild läuft
+  gleichmäßig.
+- PaxNet: `MAILBOX`, kurz `M`, führt in die Mailbox; `MY` steht kurz für `MYCALL`. An einem Knoten
+  ohne Mailbox bleibt `M` `MYCALL`.
+- PaxNet: Eine Station, die sich nur als FlexNet-Knoten ankündigt, gilt erst als einer, wenn sie ihr
+  Init gesendet hat. Bis dahin bekommt sie den Prompt und macht nach einer Minute anderen Platz.
+- AX.25: Eine Station, die nicht empfangsbereit ist (`RNR`), wird nach 10 s gepollt, dann immer
+  seltener. Eine Verbindung, die nach ihren Daten enden soll, endet, wenn die Station 10 Minuten lang
+  nichts abgenommen hat.
+- Linux und macOS: Eine serielle Schnittstelle und ein Link auf sie (`/dev/serial/by-id/...`) gelten
+  als eine Schnittstelle, auch für die PTT.
+- Behoben: Die Liste der empfangenen Dateien eines Cores auf einem anderen Rechner ist leer statt ein
+  Fehler, solange noch keine empfangen wurde.
+
 ## Paxon NT 4.0.4070 (Build 4070, 2026-12-31)
 
 Änderungen seit 4.0.4069.

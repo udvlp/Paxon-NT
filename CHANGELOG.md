@@ -7,6 +7,32 @@ but now runs on Linux, macOS and Windows. Each release with its changes, the new
 in the release notes on GitHub
 (<https://github.com/udvlp/Paxon-NT/releases>).
 
+## Paxon NT 4.0.4071 (Build 4071, 2026-12-31)
+
+Changes since 4.0.4070.
+
+- Robust Packet: Paxon decodes weak packets iteratively (turbo) and follows the phase of each carrier
+  over all symbols. In noise it reads R300 and R600 2.5 dB further down than before: about -7.5 dB
+  (in 3 kHz) are enough for R300 and -3 dB for R600. With fading the gain is about 2.5 dB for R300
+  and 1.5 dB for R600. These are figures of a simulation (`crates/soundmodem/rpr.md`): reports from
+  the air are welcome.
+- Robust Packet: Paxon recommends R600 to the other station 1.5 dB earlier than before.
+- Scripts and AI agents operate the running core: `paxon-core --mcp` speaks the Model Context
+  Protocol, `paxon-core --api` JSON lines. They read the state, connect, exchange text and files and
+  disconnect, under your own callsigns only and with at most ten connects and pings a minute.
+- View › Waterfall shows your own transmission while the soundmodem sends, and its picture moves
+  evenly.
+- PaxNet: `MAILBOX`, for short `M`, leads into the mailbox; `MY` is short for `MYCALL`. At a node
+  without a mailbox `M` remains `MYCALL`.
+- PaxNet: a station that only announces itself as a FlexNet node counts as one once it has sent its
+  init. Until then it gets the prompt, and makes room for others after a minute.
+- AX.25: a station that is not ready to receive (`RNR`) is polled after 10 s, then less and less often.
+  A link that is to end after its data ends when the station has taken nothing for 10 minutes.
+- Linux and macOS: a serial port and a link to it (`/dev/serial/by-id/...`) are one port, for the PTT
+  as well.
+- Corrected: the list of the received files of a core on another computer is empty instead of an
+  error as long as none has been received.
+
 ## Paxon NT 4.0.4070 (Build 4070, 2026-12-31)
 
 Changes since 4.0.4069.
