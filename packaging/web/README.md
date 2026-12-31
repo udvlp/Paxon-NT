@@ -107,4 +107,4 @@ An example with the modules `ssl`, `headers`, `brotli` and `deflate`:
 
 `AddOutputFilterByType BROTLI_COMPRESS;DEFLATE` takes Brotli where the browser knows it, else gzip.
 
-`https://full.paxon.app` is set up like this; its files are in `/srv/paxon-window`.
+`https://desktop.paxon.app` is set up like this; its files are in `/srv/paxon-window`.

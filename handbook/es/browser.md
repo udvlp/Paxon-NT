@@ -1,4 +1,4 @@
-La ventana de Paxon funciona también como página web en el navegador de un ordenador: [full.paxon.app](https://full.paxon.app/). No se
+La ventana de Paxon funciona también como página web en el navegador de un ordenador: [desktop.paxon.app](https://desktop.paxon.app/). No se
 instala nada. El manejo y los diálogos son los de la ventana instalada; de los dispositivos y las conexiones se encarga el core en el
 *ordenador de radio*. Para móviles y tabletas está en su lugar la aplicación [Paxon Remote](https://remote.paxon.app/).
 
@@ -21,14 +21,14 @@ En el ordenador de radio:
 
 En el navegador:
 
-4. Abre [full.paxon.app](https://full.paxon.app/). Aparece el diálogo **Añadir otro ordenador**.
+4. Abre [desktop.paxon.app](https://desktop.paxon.app/). Aparece el diálogo **Añadir otro ordenador**.
 5. Pega la línea en **Línea de acceso** con `Ctrl+V`. La página no la toma por sí misma del portapapeles.
 6. Haz clic en **Aceptar**. Paxon prueba la conexión y cambia al ordenador de radio.
 
 En adelante, la página se conecta por sí misma al último ordenador elegido. Otros ordenadores se añaden [a la derecha de la barra de
 menús](page:working-remotely#switch), como en la ventana instalada.
 
-La línea de acceso también se puede añadir a la dirección detrás de un `#`: `https://full.paxon.app/#paxon://connect?…`. El navegador no
+La línea de acceso también se puede añadir a la dirección detrás de un `#`: `https://desktop.paxon.app/#paxon://connect?…`. El navegador no
 transmite esa parte al servidor web, y la página la quita de inmediato de la barra de direcciones.
 
 ::: warning

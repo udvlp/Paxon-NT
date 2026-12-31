@@ -1,4 +1,4 @@
-Das Paxon-Fenster läuft auch als Webseite in einem Desktop-Browser: [full.paxon.app](https://full.paxon.app/). Installiert wird nichts.
+Das Paxon-Fenster läuft auch als Webseite in einem Desktop-Browser: [desktop.paxon.app](https://desktop.paxon.app/). Installiert wird nichts.
 Bedienung und Dialoge sind die des installierten Fensters; Geräte und Verbindungen bedient der Core auf dem *Funkrechner*. Für Handy und
 Tablet gibt es stattdessen die App [Paxon Remote](https://remote.paxon.app/).
 
@@ -20,14 +20,14 @@ Auf dem Funkrechner:
 
 Im Browser:
 
-4. Öffne [full.paxon.app](https://full.paxon.app/). Der Dialog **Anderen Rechner hinzufügen** erscheint.
+4. Öffne [desktop.paxon.app](https://desktop.paxon.app/). Der Dialog **Anderen Rechner hinzufügen** erscheint.
 5. Füg die Zeile mit `Strg+V` unter **Zugangszeile** ein. Von sich aus übernimmt die Seite sie nicht aus der Zwischenablage.
 6. Klicke auf **OK**. Paxon prüft die Verbindung und wechselt zum Funkrechner.
 
 Bei den nächsten Aufrufen verbindet sich die Seite selbst mit dem zuletzt gewählten Rechner. Weitere Rechner fügst du wie im installierten
 Fenster [rechts in der Menüzeile](page:working-remotely#switch) hinzu.
 
-Die Zugangszeile lässt sich auch hinter einem `#` an die Adresse anhängen: `https://full.paxon.app/#paxon://connect?…`. Der Browser
+Die Zugangszeile lässt sich auch hinter einem `#` an die Adresse anhängen: `https://desktop.paxon.app/#paxon://connect?…`. Der Browser
 überträgt diesen Teil nicht an den Webserver, und die Seite entfernt ihn sofort aus der Adresszeile.
 
 ::: warning
