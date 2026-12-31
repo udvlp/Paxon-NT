@@ -1462,6 +1462,37 @@ ui_destinations = [{ call = "CQ--0", port = "" }, { call = "CQ-0", port = "3" }]
     }
 }
 
+/// Every core has its own lists of the connect dialog; those of a file from before go to the
+/// first core the window runs on.
+#[test]
+fn every_core_has_its_own_last_connects() {
+    let text = r#"
+[history]
+own_callsigns = ["DG1FAZ-2"]
+stations = [{ call = "DB0ABC", port = "1" }]
+send_text_before = "s test"
+"#;
+    let mut c = Config::from_toml(text).unwrap();
+    let h = &mut c.run.history;
+    h.go_to_core("pi:7040");
+    assert_eq!(h.stations[0].call, "DB0ABC", "from before: of the first core");
+    h.go_to_core("");
+    assert!(h.stations.is_empty() && h.own_callsigns.is_empty() && h.ui_destinations.is_empty());
+    assert_eq!(h.send_text_before, "s test", "not of a core");
+    h.stations.push(MruStation { call: "DB0XYZ".into(), port: "2".into() });
+    // kept in the file, read either way
+    let kept = c.to_toml().unwrap();
+    assert_eq!(Config::from_toml(&kept).unwrap(), c);
+    let loaded = Config::from_toml_tolerant(&kept).unwrap();
+    assert_eq!((&loaded.value, loaded.warnings.len()), (&c, 0));
+    let mut h = loaded.value.run.history;
+    h.go_to_core("");
+    assert_eq!(h.stations[0].call, "DB0XYZ", "the same core: nothing changes");
+    h.go_to_core("pi:7040");
+    assert_eq!((h.stations[0].call.as_str(), h.own_callsigns[0].as_str()), ("DB0ABC", "DG1FAZ-2"));
+    assert_eq!(h.cores.keys().collect::<Vec<_>>(), [""]);
+}
+
 /// The checksum of a KISS TNC is written only when set; a port it leaves no room for has none.
 #[test]
 fn kiss_checksum() {

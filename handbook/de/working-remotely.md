@@ -14,6 +14,7 @@ Der Name rechts in der Menüzeile öffnet die Liste der Rechner. Über die Tasta
 
 Beim Wechsel bleiben die Funkverbindungen beider Rechner bestehen, sofern der Core dort
 [ohne Fenster weiterläuft](page:without-window). Beim nächsten Start verbindet sich Paxon mit dem zuletzt gewählten Rechner.
+Die Listen im Dialog **Verbinden** führt das Fenster für jeden Rechner getrennt.
 
 ## Dateien senden {#send}
 

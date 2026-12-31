@@ -33,6 +33,9 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
   und Programme sie da ist und was sie voraussetzt. Die Gerätearten KISS und Direwolf heißen jetzt
   KISS seriell und KISS über TCP, da letztere jedes Programm und jeden TNC mit KISS über TCP
   erreicht.
+- Bei mehreren Rechnern in der Liste der Menüzeile bietet der Dialog Verbinden die Stationen und
+  Rufzeichen an, die auf dem Rechner zuletzt benutzt wurden, mit dem das Fenster arbeitet. Die
+  bisherige Liste erhält der Rechner, mit dem Paxon beim ersten Start arbeitet.
 
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 

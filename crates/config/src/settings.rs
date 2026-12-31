@@ -2443,10 +2443,25 @@ pub struct MruStation {
     pub port: String,
 }
 
-/// The lists of last used entries, newest first.
+/// The lists of the connect dialog for one core, newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CoreCalls {
+    pub own_callsigns: Vec<String>,
+    pub stations: Vec<MruStation>,
+    pub ui_destinations: Vec<MruStation>,
+}
+
+/// The lists of last used entries, newest first. Those of the connect dialog belong to the core
+/// the window runs on, each has its own ([`History::go_to_core`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct History {
+    /// The core `own_callsigns`, `stations` and `ui_destinations` are of: the place of one on
+    /// another computer, "" for this computer's; None in a file from before there was one per
+    /// core
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub core: Option<String>,
     /// Own callsigns of the connect dialog
     pub own_callsigns: Vec<String>,
     /// Stations of the connect dialog
@@ -2463,6 +2478,30 @@ pub struct History {
     /// How files and pictures were sent last (not written while unchanged)
     #[serde(skip_serializing_if = "Sending::is_unset")]
     pub sending: Sending,
+    /// The lists of the connect dialog of the other cores, by core
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub cores: std::collections::BTreeMap<String, CoreCalls>,
+}
+
+impl History {
+    /// The window runs on `core` now ([`History::core`]): the lists of the connect dialog are
+    /// those of this core, the ones of the core before are kept for it. Lists from before there
+    /// was one per core go to the first core the window runs on.
+    pub fn go_to_core(&mut self, core: &str) {
+        if self.core.as_deref() == Some(core) {
+            return;
+        }
+        let Some(before) = self.core.replace(core.to_string()) else { return };
+        let calls = self.cores.remove(core).unwrap_or_default();
+        let old = CoreCalls {
+            own_callsigns: std::mem::replace(&mut self.own_callsigns, calls.own_callsigns),
+            stations: std::mem::replace(&mut self.stations, calls.stations),
+            ui_destinations: std::mem::replace(&mut self.ui_destinations, calls.ui_destinations),
+        };
+        if old != CoreCalls::default() {
+            self.cores.insert(before, old);
+        }
+    }
 }
 
 /// What the send dialog and its picture dialog keep.
@@ -2808,6 +2847,7 @@ impl Config {
         let m = &mut self.monitor;
         m.ui_my_call = legacy_ssids(&m.ui_my_call);
         let h = &mut self.run.history;
+        // (the lists of other cores came after the old program's way of writing them)
         for s in &mut h.own_callsigns {
             *s = legacy_ssids(s);
         }

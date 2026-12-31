@@ -107,7 +107,7 @@ impl App {
     /// The start on the core: the window's part of the settings, the sounds, the channels and
     /// the ports of the configured devices (the core has started them itself).
     pub fn start_with(
-        config: Config,
+        mut config: Config,
         config_path: Option<PathBuf>,
         wake: paxcore::Waker,
         deps: Deps,
@@ -169,10 +169,15 @@ impl App {
         let splash = splash::Splash::Off;
         let count = config.devices.len() as u32;
         let core_choice = config_path.as_deref().map(crate::link::CoreChoice::load);
-        // the input lines of a core on another computer are its own
-        let remote = core.link_state().is_some_and(|l| !l.local);
+        // the input lines and the last connects of a core on another computer are its own
+        let link = core.link_state();
+        let remote = link.as_ref().is_some_and(|l| !l.local);
         let place = core_choice.as_ref().filter(|_| remote).map(crate::link::CoreChoice::place);
         let inputs = data.as_deref().map(|d| textbuffers::input_folder(d, place.as_deref()));
+        // (a page has no core yet)
+        if link.is_some() {
+            config.run.history.go_to_core(place.as_deref().unwrap_or_default());
+        }
         let dialogs = super::dialogs::Dialogs {
             columns: config.run.windows.columns.clone(),
             ..Default::default()

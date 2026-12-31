@@ -359,7 +359,7 @@ impl App {
         Flow::Continue
     }
 
-    /// The history lists of the connect dialog.
+    /// The history lists of the connect dialog, those of the core the window runs on.
     pub(super) fn remember(&mut self, my_call: &str, path: &str, port_id: &str, monitor: bool) {
         let own = &mut self.config.run.history.own_callsigns;
         own.retain(|c| c != my_call);

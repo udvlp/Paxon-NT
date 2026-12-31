@@ -132,6 +132,49 @@ fn a_channel_reserved_is_not_freed_on_another_core() {
     assert_eq!(reserves(&new), []);
 }
 
+/// The connect dialog offers the last connects over the core the window runs on: each core has
+/// its own.
+#[test]
+fn every_core_has_its_own_last_connects() {
+    let fonts = crate::resources::fonts();
+    let dir = tempfile::tempdir().unwrap();
+    let settings = dir.path().join("paxon.toml");
+    let mut r = Rig::with(&fonts, config::Config::default(), Some(settings.clone()));
+    let go = |r: &mut Rig, local: bool| {
+        r.calls.borrow_mut().next_core = Some(fake_core(local, "pi:7040"));
+        if local {
+            choose_local(r)
+        } else {
+            choose_remote(r, "pi:7040")
+        }
+        switched(r);
+    };
+    let offered = |r: &mut Rig| {
+        let main = r.main;
+        r.app.model.active = 1;
+        r.click(main, main_win::CONNECT);
+        let d = r.form(crate::forms::connect::id::FORM);
+        let call = r.root(d).find(crate::forms::connect::id::CALL).unwrap().text().to_string();
+        r.close(d, DialogResult::Cancel);
+        call
+    };
+    go(&mut r, false);
+    r.app.remember("DG1FAZ", "DB0XYZ", "", false);
+    go(&mut r, true);
+    assert_eq!(offered(&mut r), "");
+    r.app.remember("DG1FAZ", "DB0ABC", "", false);
+    go(&mut r, false);
+    assert_eq!(offered(&mut r), "DB0XYZ");
+    go(&mut r, true);
+    assert_eq!(offered(&mut r), "DB0ABC");
+    // and after a new start
+    r.app.persist();
+    let mut h = config::Config::load(&settings).unwrap().run.history;
+    assert_eq!((h.core.as_deref(), h.stations[0].call.as_str()), (Some(""), "DB0ABC"));
+    h.go_to_core("pi:7040");
+    assert_eq!(h.stations[0].call, "DB0XYZ");
+}
+
 /// OK in Add another computer takes the window to the other core at once, and this computer
 /// in the switcher back, without a new start: it leaves the old core, asks the new one for its
 /// state, and the input lines show what was written ahead for each core. The other computer is

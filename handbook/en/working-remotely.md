@@ -14,6 +14,7 @@ The name at the right of the menu bar opens the list of computers. On the keyboa
 
 When you switch, the radio connections of both computers stay up, provided the core there
 [goes on without a window](page:without-window). At the next start Paxon connects to the computer chosen last.
+The window keeps the lists in the dialog **Connect** separately for each computer.
 
 ## Sending files {#send}
 

@@ -2,7 +2,7 @@
 //! own while the window goes on with the core it has, then taken in its place. The window
 //! leaves the old core (a local core it started ends after its last client and keeps its
 //! links) and shows the new one as at a start: its settings, channels, ports, consoles,
-//! station database and the input lines written ahead for it.
+//! station database, the input lines written ahead for it and the last connects over it.
 
 #[cfg(not(target_family = "wasm"))]
 use std::path::Path;
@@ -214,6 +214,7 @@ impl App {
         self.inputs =
             self.data.as_deref().map(|d| super::textbuffers::input_folder(d, place.as_deref()));
         self.load_inputs(cx, false);
+        self.config.run.history.go_to_core(place.as_deref().unwrap_or_default());
         self.ui.core_updates.choice = Some(choice.clone()).filter(|c| c.remote);
         self.clear_consoles(cx);
         self.heard_clear(cx);

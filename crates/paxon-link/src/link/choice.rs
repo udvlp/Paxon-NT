@@ -123,8 +123,8 @@ impl CoreChoice {
         paxon_base::private::write_private(&CoreChoice::path(settings), text.as_bytes())
     }
 
-    /// The core on the other computer as the window keeps its own files of it (the input
-    /// lines): its ID at the relay if it has one, else its address; the same core whether it is
+    /// The core on the other computer as the window keeps what is its own of it (the input
+    /// lines, the lists of the connect dialog): its ID at the relay if it has one, else its address; the same core whether it is
     /// reached at its address or through the relay.
     pub fn place(&self) -> String {
         match self.relay() {
