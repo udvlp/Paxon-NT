@@ -110,6 +110,11 @@ impl Head {
     /// Reads the file of the message `id`; the text is behind the first so many bytes. None: it
     /// is none, or not whole.
     pub fn read_file(id: u32, file: &[u8]) -> Option<(Head, usize)> {
+        Head::read_start(id, file, file.len() as u64)
+    }
+
+    /// As [`Head::read_file`], from the first bytes of a file of `len`, which hold the head.
+    pub fn read_start(id: u32, file: &[u8], len: u64) -> Option<(Head, usize)> {
         let mut head = Head { id, ..Head::default() };
         let (mut at, mut date, mut size) = (0, None, None);
         loop {
@@ -141,7 +146,7 @@ impl Head {
             }
         }
         (head.date, head.size) = (date?, size?);
-        let whole = file.len() - at == head.size as usize;
+        let whole = len.checked_sub(at as u64) == Some(u64::from(head.size));
         (whole && Callsign::parse(&head.from).is_some() && is_place(&head.to)).then_some((head, at))
     }
 }

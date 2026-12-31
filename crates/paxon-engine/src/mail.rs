@@ -4,7 +4,7 @@
 
 use portable::fs;
 use std::collections::BTreeMap;
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use paxcore::mailbox::{Done, Head, Store, Task, User, Users, is_place, text_has};
@@ -13,6 +13,8 @@ use paxon_base::private::write_private;
 
 /// Bytes of a file at most that may be one of the mailbox.
 const MAX_FILE: u64 = 32 * 1024 * 1024;
+/// Bytes read of each file at the start: a head is much shorter.
+const START: u64 = 1024;
 
 pub struct MailFiles {
     folder: PathBuf,
@@ -124,7 +126,7 @@ impl MailFiles {
         let id = name.parse().ok().filter(|id| digits && *id > 0 && format!("{id:06}") == name);
         let id = id.ok_or("no number of a message")?;
         self.last = self.last.max(id);
-        let (head, _) = read_mail(path, id)?;
+        let head = read_head(path, id)?;
         if head.to != to {
             return Err(format!("it is to {}", head.to));
         }
@@ -219,14 +221,35 @@ impl MailFiles {
     }
 }
 
+/// The file of a message, and its length.
+fn open_mail(path: &Path) -> Result<(fs::File, u64), String> {
+    let file = fs::File::open(path).map_err(|e| e.to_string())?;
+    let len = file.metadata().map_err(|e| e.to_string())?.len();
+    if len > MAX_FILE { Err("too long for a message".into()) } else { Ok((file, len)) }
+}
+
+const NO_MESSAGE: &str = "no message, or not all of it";
+
+/// The head of the message `id` in the file, without reading its text; the length of the file
+/// tells whether that is whole.
+fn read_head(path: &Path, id: u32) -> Result<Head, String> {
+    let (file, len) = open_mail(path)?;
+    let mut start = Vec::new();
+    file.take(START).read_to_end(&mut start).map_err(|e| e.to_string())?;
+    match Head::read_start(id, &start, len) {
+        Some((head, _)) => Ok(head),
+        // (one of a newer program may have a longer head)
+        None if len > START => read_mail(path, id).map(|(head, _)| head),
+        None => Err(NO_MESSAGE.into()),
+    }
+}
+
 /// The message `id` in the file, with its text.
 fn read_mail(path: &Path, id: u32) -> Result<(Head, Vec<u8>), String> {
-    let size = fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if size > MAX_FILE {
-        return Err("too long for a message".into());
-    }
-    let mut file = fs::read(path).map_err(|e| e.to_string())?;
-    let (head, at) = Head::read_file(id, &file).ok_or("no message, or not all of it")?;
+    let (mut from, _) = open_mail(path)?;
+    let mut file = Vec::new();
+    from.read_to_end(&mut file).map_err(|e| e.to_string())?;
+    let (head, at) = Head::read_file(id, &file).ok_or(NO_MESSAGE)?;
     file.drain(..at);
     Ok((head, file))
 }
@@ -389,6 +412,31 @@ mod tests {
         drop(held);
         m.remove(&[(1, "ALL".into())]);
         assert!(!path.exists());
+    }
+
+    /// The start reads the beginning of a file alone, but still knows a long message that is not
+    /// whole, and a head longer than that.
+    #[test]
+    fn heads_of_long_messages() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut m, ..) = load(dir.path());
+        let text = vec![b'x'; 3 * START as usize];
+        let long = |id| Head { size: text.len() as u32, ..head(id, "ALL") };
+        for id in 1..=3 {
+            let done = m.perform(Task::Store { head: long(id), text: text.clone() });
+            assert_eq!(done, Some(Done::Stored { id, stored: true }));
+        }
+        let path = |id: u32| dir.path().join(format!("mail/ALL/{id:06}.msg"));
+        let whole = fs::read(path(2)).unwrap();
+        fs::write(path(2), &whole[..whole.len() - 1]).unwrap();
+        let mut newer = format!("New: {}\n", "y".repeat(START as usize)).into_bytes();
+        newer.extend(fs::read(path(3)).unwrap());
+        fs::write(path(3), newer).unwrap();
+        let (mut m, mut heads, ..) = load(dir.path());
+        heads.sort_by_key(|h| h.id);
+        assert_eq!(heads, [long(1), long(3)]);
+        let read = m.perform(Task::Text { who: 7, id: 1, to: "ALL".into() });
+        assert_eq!(read, Some(Done::Text { who: 7, id: 1, text: Some(text.clone()) }));
     }
 
     /// What somebody has put there or a crash has left does not hinder the others.
