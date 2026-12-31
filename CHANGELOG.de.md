@@ -36,6 +36,20 @@ neueste zuerst, wie in den (englischen) Release-Notizen auf GitHub
 - Bei mehreren Rechnern in der Liste der Menüzeile bietet der Dialog Verbinden die Stationen und
   Rufzeichen an, die auf dem Rechner zuletzt benutzt wurden, mit dem das Fenster arbeitet. Die
   bisherige Liste erhält der Rechner, mit dem Paxon beim ersten Start arbeitet.
+- Die Knöpfe der Geräte in den Einstellungen stehen in einer Reihe unter der Liste, die dadurch
+  breiter geworden ist.
+- Screenreader lesen und bedienen das Fenster und alle Dialoge: unter Linux über AT-SPI, unter macOS
+  über VoiceOver, unter Windows über UI Automation. Solange Paxon vorn ist, wird neuer Text des
+  angezeigten Kanals vorgelesen. Im Browser geht das nicht.
+- Die Buchstaben der Programmschrift stehen im Browser und überall, wo Text in Grau geglättet wird,
+  in gleichmäßigem Abstand, etwa in `mm` oder `bt`.
+- Die Fenster zeichnen nur, was sich geändert hat; die Einstellungen erscheinen im dunklen Design bei
+  hoher Skalierung schneller.
+- Behoben: Die klassische Schrift der Konsolen mit 300 % auf einem Bildschirm mit 300 % und mehr
+  beendet Paxon nicht mehr. Enter in der offenen Liste eines Kombinationsfelds behält das Getippte.
+  Eine Markierung endet auch, wenn die Maustaste über einer Leiste losgelassen wird. Felder, die
+  gesperrt werden, während sie den Fokus haben, nehmen keine Eingaben mehr an. Unter Linux bleibt in
+  einem Dialog kopierter Text nach dessen Schließen erhalten.
 
 ## Paxon NT 4.0.4069 (Build 4069, 2026-12-30)
 
