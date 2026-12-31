@@ -46,7 +46,8 @@ La pagina **Testi** contiene:
 | **Risposta ad AKTUELL** | novità |
 | **Risposta a HELP** | vuoto: elenco dei comandi |
 
-Il saluto dovrebbe essere breve; viene inviato a ogni connect.
+Il saluto dovrebbe essere breve; viene inviato a ogni connect. I campi mandano a capo le righe lunghe solo sullo schermo; i fine riga e le
+righe vuote vengono inviati come sono stati inseriti.
 
 ## Comandi propri {#commands}
 

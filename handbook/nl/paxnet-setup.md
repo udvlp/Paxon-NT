@@ -46,7 +46,8 @@ De pagina **Teksten** bevat:
 | **Antwoord op AKTUELL** | nieuws |
 | **Antwoord op HELP** | leeg: lijst met commando’s |
 
-Houd de begroeting kort; ze wordt bij elke connect verzonden.
+Houd de begroeting kort; ze wordt bij elke connect verzonden. De velden breken lange regels alleen op het scherm af; regeleinden en lege
+regels worden verzonden zoals ze zijn ingevoerd.
 
 ## Eigen commando’s {#commands}
 

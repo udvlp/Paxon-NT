@@ -48,7 +48,8 @@ verwerkt:
 
 - de IP-adressen van beide computers,
 - de relay-ID,
-- aan- en afmelding, begin en duur van de sessies en de hoeveelheid gegevens.
+- aan- en afmelding, begin en duur van de sessies en de hoeveelheid gegevens,
+- naam en versie van de programma’s aan beide kanten en of ze uit een uitgave van Paxon komen.
 
 Wie de relay-ID kent, kan vaststellen of de core is aangemeld, maar hem zonder sleutel niet bereiken. Bijzonderheden over de openbare relay
 staan in de [privacyverklaring](https://paxon.app/nl/privacy.html#relay) ervan.

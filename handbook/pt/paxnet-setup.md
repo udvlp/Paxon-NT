@@ -46,7 +46,8 @@ A página **Textos** contém:
 | **Resposta a AKTUELL** | novidades |
 | **Resposta a HELP** | vazio: lista dos comandos |
 
-A saudação deve ser curta; é enviada em cada connect.
+A saudação deve ser curta; é enviada em cada connect. Os campos só quebram as linhas longas no ecrã; os fins de linha e as linhas vazias são
+enviados tal como foram introduzidos.
 
 ## Comandos próprios {#commands}
 

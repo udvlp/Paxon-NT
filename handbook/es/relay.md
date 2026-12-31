@@ -48,7 +48,8 @@ Trata estos datos:
 
 - las direcciones IP de ambos ordenadores,
 - el ID de relé,
-- conexión y desconexión, comienzo y duración de las sesiones y la cantidad de datos.
+- conexión y desconexión, comienzo y duración de las sesiones y la cantidad de datos,
+- el nombre y la versión de los programas de ambos lados y si proceden de una versión publicada de Paxon.
 
 Quien conozca el ID de relé puede averiguar si el core está conectado, pero no llegar a él sin una clave. Los detalles sobre el relé
 público están en su [política de privacidad](https://paxon.app/es/privacidad.html#relay).

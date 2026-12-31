@@ -15,6 +15,7 @@ O nome à direita na barra de menus abre a lista dos computadores. Pelo teclado,
 
 Ao mudar, as ligações de rádio dos dois computadores mantêm-se, desde que o core aí
 [continue sem janela](page:without-window). No arranque seguinte, o Paxon liga-se ao último computador escolhido.
+A janela mantém as listas da caixa de diálogo **Ligar** separadas para cada computador.
 
 ## Enviar ficheiros {#send}
 

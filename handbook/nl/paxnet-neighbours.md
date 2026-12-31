@@ -36,6 +36,20 @@ regel beperkt wat er wordt gemeld:
 | `=` | doelen van de buur worden niet doorgemeld, hijzelf krijgt geen doelen |
 | `<` | de buur krijgt geen doelen |
 
+::: since 4.0.4070
+Valt een weg uit of wordt hij slechter, dan neemt PaxNet meteen een andere als de kosten daarvan laten zien dat hij niet via PaxNet zelf
+terugloopt. Anders trekt het het doel in en wacht het tot de buren dat weten: 30 s en twee looptijden van de langzaamste link, hoogstens 5
+minuten zolang de gemelde kosten nog stijgen. Zolang ontbreekt het doel in de lijst.
+
+Een link die in een uur meer dan drie keer uitvalt, kost voor elke volgende uitval 20 meer, tot die uitval een uur geleden is. Moet PaxNet
+frames herhalen, dan stijgen de kosten met hun aandeel: gaat elk tweede frame twee keer uit, dan telt de eigen looptijd anderhalf keer,
+hoogstens vier keer. Wordt een link plotseling langzamer, dan stijgen zijn kosten na drie metingen.
+
+Komt een verbindingsverzoek via andere nodes bij PaxNet terug of valt de link tijdens de opbouw uit, dan probeert PaxNet het één keer via
+een andere weg. Is die er niet, dan krijgt de oproeper meteen een weigering. Antwoordt het opgeroepen station niet of weigert het, dan
+blijft het bij één poging.
+:::
+
 Met **FlexNet-buren zelf vinden** op de pagina **Kanalen** roepen nodes op een gemeenschappelijk kanaal elkaar met UI-frames aan `FLXNET` en
 bouwen ze de link zonder vermelding op. Dat is geschikt voor kanalen waarop alleen bekende nodes werken.
 
@@ -147,7 +161,8 @@ Toestand **verbonden**, maar geen doelen
     andere kant de doelen tegen.
 
 Kosten 600 kort na de opbouw
-:   De looptijd is nog niet gemeten. De waarde daalt met de volgende metingen.
+:   De looptijd is nog niet gemeten. De waarde daalt met de volgende metingen. Na een uitval van de link toont FlexNet zijn gebruikers
+    langer hogere kosten, omdat zijn gemiddelde met 600 begint; PaxNet rekent dat vanaf versie 4.0.4070 eruit.
 
 «Regel niet begrepen»
 :   De volgorde van de gegevens klopt niet, of het poortnummer ontbreekt.

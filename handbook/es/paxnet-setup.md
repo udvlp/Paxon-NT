@@ -46,7 +46,8 @@ La página **Textos** contiene:
 | **Respuesta a AKTUELL** | novedades |
 | **Respuesta a HELP** | vacío: lista de comandos |
 
-El saludo debe ser breve; se transmite en cada conexión.
+El saludo debe ser breve; se transmite en cada conexión. Los campos solo dividen las líneas largas en la pantalla; los finales de línea y las
+líneas vacías se transmiten tal como se han introducido.
 
 ## Comandos propios {#commands}
 

@@ -6,6 +6,11 @@ ni autre programme ne sont nécessaires.
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK selon G3RUH | 70 cm |
 
+::: since 4.0.4070
+Sur ondes courtes s’y ajoute [Robust Packet](page:soundmodem#robust-packet) à 200 ou 600 bit/s. Il remplace l’AFSK à 300 bit/s : un
+soundmodem ainsi réglé continue en R300.
+:::
+
 ## Prérequis {#needs}
 
 - *Transceiver à carte son USB* : câble USB.
@@ -66,6 +71,45 @@ et le nombre de trames reçues, corrigées par FEC et endommagées. La liste des
 Si **Trames endommagées** augmente fortement par rapport à **Trames reçues**, l’entrée est saturée, le niveau trop bas ou le signal trop
 faible.
 
+## Cascade {#waterfall}
+
+::: since 4.0.4070
+**Affichage › Cascade** montre le spectre de l’enregistrement au fil du temps, dix lignes par seconde, la plus récente en haut :
+
+![Paquets de trois stations, celle du milieu est 90 Hz trop haut](scene:waterfall)
+
+Les lignes pointillées marquent la place du signal : avec Robust Packet les deux porteuses extérieures (1290 et 1710 Hz), en AFSK les deux
+tonalités. Réglez le transceiver pour que les paquets de la station distante se trouvent entre elles. À 9600 bit/s, il n’y a pas de lignes.
+
+Les couleurs s’adaptent au bruit. Si la partie supérieure du spectre reste constamment sombre, c’est le filtre du transceiver qui limite.
+Pendant l’émission, l’image est figée, sauf en **Duplex intégral**.
+:::
+
+## Robust Packet {#robust-packet}
+
+::: since 4.0.4070
+Robust Packet (RPR) de SCS transmet l’AX.25 sur ondes courtes en paquets dotés de leur propre correction d’erreurs : huit porteuses à 50 Bd
+chacune entre 1290 et 1710 Hz, code convolutif et entrelaceur sur tout le paquet. Dans le bruit, un rapport signal/bruit d’environ −5 dB
+(dans 3 kHz) suffit en R300, et de 1 dB en R600. La couche 2 reste AX.25.
+
+| **Mode** | Débit net | Balises, APRS et autres trames UI |
+|---|---|---|
+| `Robust Packet R300` | 200 bit/s | partent en R300 |
+| `Robust Packet R600` | 600 bit/s | partent en R600 |
+
+- Les deux vitesses sont toujours reçues.
+- Les connexions commencent en R300. Ensuite, chaque station recommande à l’autre dans chaque paquet la vitesse que permet sa réception ; si
+  une réponse manque, la suite se fait en R300.
+- Les trames d’une connexion se partagent un paquet : jusqu’à huit, au plus 300 octets en R300 et 560 en R600.
+- **Correction d’erreurs** et **Accentuation 2200 Hz** ne s’appliquent pas ici.
+- Les deux stations emploient la même bande latérale, d’ordinaire l’USB. Le milieu du signal se trouve 1500 Hz au-dessus de la fréquence
+  porteuse affichée ; le récepteur compense un décalage jusqu’à 180 Hz. La [cascade](page:soundmodem#waterfall) aide à s’accorder.
+
+Un paquet dure jusqu’à 13 secondes en R300. Réduisez **Maxframe (1-7)** à 2 ou 3 sur la page [**AX.25**](page:ax25#page).
+
+Le procédé a été vérifié sur des canaux simulés, mais pas encore essayé avec des modems de SCS.
+:::
+
 ## Niveau d’émission et excursion {#transmit-level}
 
 En FM, le niveau d’émission détermine l’excursion. Les valeurs indicatives sont de 3 à 3,5 kHz pour l’AFSK à 1200 bit/s au pas de 25 kHz
@@ -77,6 +121,17 @@ encore sans erreur, puis remontez légèrement. En BLU sur ondes courtes, l’AL
 
 Compresseur, réduction de bruit et améliorations sonores doivent être désactivés dans le transceiver et dans le système d’exploitation.
 
+## Niveau des deux tonalités {#emphasis}
+
+À 1200 bit/s par la prise microphone, le filtre de certains transceivers affaiblit la tonalité de 2200 Hz plus que celle de 1200 Hz.
+Paxon le compense de lui-même à la réception ; les modems anciens, comme ceux à TCM3105, décodent mal de tels signaux.
+**Accentuation 2200 Hz** y remédie à l’émission, de -12 à 12 dB ; une valeur négative affaiblit 2200 Hz. La plus forte des deux tonalités
+garde le **Niveau d’émission**, l’autre est affaiblie.
+
+1. Avec **Calibrer**, émettez successivement `Mark` (1200 Hz) et `Space` (2200 Hz) et comparez l’excursion.
+2. Réglez **Accentuation 2200 Hz** pour qu’elle soit à peu près la même pour les deux.
+3. Réglez ensuite à nouveau le **Niveau d’émission**.
+
 ## Signaux de test {#test-signals}
 
 **Calibrer** dans la liste des périphériques émet le signal choisi pendant une minute ou jusqu’à **Arrêter** :
@@ -84,6 +139,10 @@ Compresseur, réduction de bruit et améliorations sonores doivent être désact
 - 1200 bit/s : `Mark`, `Space` ou l’alternance des deux,
 - 9600 bit/s : signal alterné ou test d’erreurs de bits. Une station distante avec Paxon NT compte les erreurs de bits sur la page
   **Réception**.
+
+::: since 4.0.4070
+Avec Robust Packet, le signal alterné émet les huit porteuses avec la même modulation que les paquets, pour régler l’ALC.
+:::
 
 ## Autres paramètres {#settings}
 

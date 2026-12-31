@@ -61,6 +61,10 @@ del canal de radio. Un nombre nuevo se aplica con **Aplicar**; las conexiones ex
 Los botones de flecha cambian el orden. Este determina la disposición en el diálogo **Conectar** y el número de
 dispositivo en el monitor, empezando por `0`, salvo que el canal de radio tenga asignado otro [número de puerto](page:paxnet-ports#numbers).
 
+::: since 4.0.4070
+Un dispositivo también se puede arrastrar con el ratón a otro lugar de la lista. `Esc` cancela el arrastre.
+:::
+
 ## Varios dispositivos {#several}
 
 Puede haber hasta 32 dispositivos. Pueden compartir

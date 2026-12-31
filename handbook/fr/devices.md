@@ -62,6 +62,10 @@ du canal radio. Un nouveau nom prend effet avec **Appliquer**, les connexions en
 Les boutons fléchés changent l’ordre. Il détermine la disposition dans le dialogue **Connecter** et le numéro du
 périphérique dans le moniteur, à partir de `0`, si aucun autre [numéro de port](page:paxnet-ports#numbers) n’est donné au canal radio.
 
+::: since 4.0.4070
+Un périphérique se déplace aussi à la souris vers une autre place de la liste. `Esc` interrompt le déplacement.
+:::
+
 ## Plusieurs périphériques {#several}
 
 Il peut y avoir jusqu’à 32 périphériques. Peuvent utiliser en commun

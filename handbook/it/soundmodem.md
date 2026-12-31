@@ -6,6 +6,11 @@ un TNC né un altro programma.
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK secondo G3RUH | 70 cm |
 
+::: since 4.0.4070
+Sulle HF si aggiunge [Robust Packet](page:soundmodem#robust-packet) a 200 o 600 bit/s. Sostituisce l’AFSK a 300 bit/s: un soundmodem così
+impostato continua a funzionare con R300.
+:::
+
 ## Requisiti {#needs}
 
 - *Ricetrasmettitore con scheda audio USB*: cavo USB.
@@ -66,6 +71,45 @@ quanti frame sono stati ricevuti, corretti dal FEC e danneggiati. L’elenco dei
 Se **Frame danneggiati** cresce molto rispetto a **Frame ricevuti**, l’ingresso è saturato, il livello è troppo basso o il segnale è troppo
 debole.
 
+## Waterfall {#waterfall}
+
+::: since 4.0.4070
+**Visualizza › Waterfall** mostra lo spettro della registrazione nel tempo, dieci righe al secondo, la più recente in alto:
+
+![Pacchetti di tre stazioni, quella in mezzo è 90 Hz troppo in alto](scene:waterfall)
+
+Le linee tratteggiate segnano il posto del segnale: con Robust Packet le due portanti esterne (1290 e 1710 Hz), con AFSK i due toni.
+Sintonizza il ricetrasmettitore in modo che i pacchetti della stazione remota stiano in mezzo. A 9600 bit/s non ci sono linee.
+
+I colori si adattano al rumore. Se la parte superiore dello spettro è sempre scura, a limitare è il filtro del ricetrasmettitore. Durante la
+trasmissione l’immagine è ferma, tranne con **Full duplex**.
+:::
+
+## Robust Packet {#robust-packet}
+
+::: since 4.0.4070
+Robust Packet (RPR) di SCS trasmette AX.25 sulle HF in pacchetti con correzione errori propria: otto portanti da 50 Bd ciascuna tra 1290 e
+1710 Hz, codice convoluzionale e interleaver sull’intero pacchetto. Nel rumore basta un rapporto segnale/rumore di circa −5 dB (in 3 kHz)
+per R300 e di 1 dB per R600. Il layer 2 resta AX.25.
+
+| **Modalità** | Netto | Beacon, APRS e altri frame UI |
+|---|---|---|
+| `Robust Packet R300` | 200 bit/s | partono con R300 |
+| `Robust Packet R600` | 600 bit/s | partono con R600 |
+
+- In ricezione sono sempre accettate entrambe le velocità.
+- Le connessioni iniziano con R300. Poi, in ogni pacchetto, ciascuna stazione raccomanda all’altra la velocità consentita dalla propria
+  ricezione; se una risposta manca, si continua con R300.
+- I frame di una connessione condividono un pacchetto: fino a otto, al massimo 300 byte con R300 e 560 con R600.
+- **Correzione errori** ed **Enfasi 2200 Hz** qui non valgono.
+- Entrambe le stazioni usano la stessa banda laterale, di solito USB. Il centro del segnale è 1500 Hz sopra la frequenza portante indicata
+  dal display; il ricevitore compensa uno scostamento fino a 180 Hz. Per la sintonia aiuta il [waterfall](page:soundmodem#waterfall).
+
+Con R300 un pacchetto dura fino a 13 secondi. Riduci **Maxframe (1-7)** a 2 o 3 nella pagina [**AX.25**](page:ax25#page).
+
+Il metodo è stato verificato con canali simulati, non ancora provato con modem di SCS.
+:::
+
 ## Livello di trasmissione e deviazione {#transmit-level}
 
 In FM il livello di trasmissione determina la deviazione. I valori indicativi sono da 3 a 3,5 kHz per AFSK a 1200 bit/s con canalizzazione a
@@ -77,12 +121,27 @@ senza errori, poi sali leggermente. In SSB sulle HF l’ALC non deve intervenire
 
 Compressore, riduzione del rumore e miglioramenti audio nella radio e nel sistema operativo devono essere disattivati.
 
+## Livello dei due toni {#emphasis}
+
+A 1200 bit/s tramite la presa per il microfono, il filtro di alcune radio attenua il tono a 2200 Hz più di quello a 1200 Hz. In ricezione
+Paxon lo compensa da sé; i modem meno recenti, come quelli con il TCM3105, decodificano male questi segnali. **Enfasi 2200 Hz** vi rimedia
+in trasmissione, da -12 a 12 dB; un valore negativo attenua i 2200 Hz. Il più forte dei due toni mantiene il **Livello di trasmissione**,
+l’altro si abbassa.
+
+1. Trasmetti con **Calibra** prima `Mark` (1200 Hz), poi `Space` (2200 Hz) e confronta la deviazione.
+2. Regola **Enfasi 2200 Hz** in modo che sia circa uguale per entrambi.
+3. Poi regola di nuovo il **Livello di trasmissione**.
+
 ## Segnali di prova {#test-signals}
 
 **Calibra** nell’elenco dei dispositivi trasmette il segnale scelto per un minuto o fino a **Interrompi**:
 
 - 1200 bit/s: `Mark`, `Space` o l’alternanza tra i due,
 - 9600 bit/s: toni alternati o test errori di bit. Gli errori di bit li conta una stazione remota con Paxon NT nella pagina **Ricezione**.
+
+::: since 4.0.4070
+Con Robust Packet i toni alternati trasmettono tutte e otto le portanti con la stessa modulazione dei pacchetti, per regolare l’ALC.
+:::
 
 ## Altri parametri {#settings}
 

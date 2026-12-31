@@ -47,7 +47,8 @@ La connessione è cifrata tra finestra e core. Il relay non conosce chiavi e non
 
 - gli indirizzi IP di entrambi i computer,
 - l’ID del relay,
-- collegamento e scollegamento, inizio e durata delle sessioni e la quantità di dati.
+- collegamento e scollegamento, inizio e durata delle sessioni e la quantità di dati,
+- nome e versione dei programmi su entrambi i lati e se provengono da una versione pubblicata di Paxon.
 
 Chi conosce l’ID del relay può stabilire se il core è collegato, ma senza chiave non può raggiungerlo. I dettagli sul relay pubblico sono
 nella sua [informativa sulla privacy](https://paxon.app/it/privacy.html#relay).

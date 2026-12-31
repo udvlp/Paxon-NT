@@ -37,6 +37,21 @@ petite. Un caractère à la fin de la ligne restreint ce qui est annoncé :
 | `=` | les destinations du voisin ne sont pas annoncées aux autres, et lui-même n’en reçoit aucune |
 | `<` | le voisin ne reçoit aucune destination |
 
+::: since 4.0.4070
+Si un chemin tombe en panne ou se dégrade, PaxNet en prend aussitôt un autre lorsque le coût de celui-ci montre qu’il ne revient pas par
+PaxNet lui-même. Sinon, il retire la destination et attend que les voisins le sachent : 30 s et deux temps de parcours de la liaison la plus
+lente, au plus 5 minutes tant que les coûts annoncés augmentent encore. Pendant ce temps, la destination manque dans la liste.
+
+Une liaison qui tombe en panne plus de trois fois en une heure coûte 20 de plus pour chaque panne supplémentaire, jusqu’à ce que celle-ci
+remonte à une heure. Si PaxNet doit répéter des trames, le coût augmente avec leur proportion : si une trame sur deux part deux fois, le
+temps de parcours de la liaison compte une fois et demie, au plus quatre fois. Si une liaison devient soudain plus lente, son coût augmente
+après trois mesures.
+
+Si une demande de connexion revient à PaxNet par d’autres nœuds ou si la liaison tombe en panne pendant l’établissement, PaxNet essaie une
+fois par un autre chemin. S’il n’y en a pas, l’appelant reçoit aussitôt un refus. Si la station appelée ne répond pas ou refuse, il n’y a
+pas d’autre tentative.
+:::
+
 Avec **Trouver lui-même les voisins FlexNet** sur la page **Canaux**, les nœuds d’un canal commun s’appellent par des trames UI à `FLXNET`
 et établissent la liaison sans inscription. Cela convient aux canaux où ne travaillent que des nœuds connus.
 
@@ -151,7 +166,9 @@ PaxNet lui-même transmet l’appel de recherche d’un autre nœud, pour une st
     ligne de l’autre côté retient les destinations.
 
 Coût 600 peu après l’établissement
-:   Le temps de parcours n’est pas encore mesuré. La valeur baisse avec les mesures suivantes.
+:   Le temps de parcours n’est pas encore mesuré. La valeur baisse avec les mesures suivantes. Après une panne de la liaison, FlexNet
+    affiche plus longtemps à ses utilisateurs des coûts élevés, car sa moyenne commence à 600 ; PaxNet corrige cela à partir de la version
+    4.0.4070.
 
 « Ligne non comprise »
 :   L’ordre des indications est faux, ou le numéro de port manque.

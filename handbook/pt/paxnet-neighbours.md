@@ -36,6 +36,19 @@ restringe o que é anunciado:
 | `=` | os destinos do vizinho não são anunciados aos outros, e ele próprio não recebe destinos |
 | `<` | o vizinho não recebe destinos |
 
+::: since 4.0.4070
+Se um caminho falhar ou piorar, o PaxNet toma logo outro quando o custo deste mostra que não volta a passar pelo próprio PaxNet. Caso
+contrário, retira o destino e espera que os vizinhos o saibam: 30 s e dois tempos do link mais lento, no máximo 5 minutos enquanto os custos
+anunciados ainda subirem. Durante esse tempo, o destino falta na lista.
+
+Um link que falha mais de três vezes numa hora custa mais 20 por cada falha adicional, até essa falha ter mais de uma hora. Se o PaxNet
+tiver de repetir tramas, o custo sobe com a proporção delas: se uma em cada duas tramas sair duas vezes, o tempo próprio conta uma vez e
+meia, no máximo quatro vezes. Se um link ficar de repente mais lento, o seu custo sobe ao fim de três medições.
+
+Se um pedido de ligação voltar ao PaxNet por outros nodes ou o link falhar durante o estabelecimento, o PaxNet tenta uma vez por outro
+caminho. Se não houver nenhum, quem chama recebe logo uma recusa. Se a estação chamada não responder ou recusar, não há mais tentativas.
+:::
+
 Com **Encontrar por si os vizinhos FlexNet**, na página **Canais**, os nodes de um canal comum chamam-se com tramas UI para `FLXNET` e
 estabelecem o link sem qualquer entrada. Isto é adequado para canais em que só trabalham nodes conhecidos.
 
@@ -149,7 +162,8 @@ Estado **ligado**, mas sem destinos
     do outro lado retém os destinos.
 
 Custo 600 pouco depois de estabelecido o link
-:   O tempo ainda não foi medido. O valor desce com as medições seguintes.
+:   O tempo ainda não foi medido. O valor desce com as medições seguintes. Depois de uma falha do link, o FlexNet mostra durante mais tempo
+    aos seus utilizadores custos mais altos, porque a sua média começa em 600; o PaxNet desconta isso a partir da versão 4.0.4070.
 
 «Linha não compreendida»
 :   A ordem das indicações não está certa ou falta o número da porta.

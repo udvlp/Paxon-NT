@@ -15,6 +15,7 @@ Le nom à droite dans la barre de menus ouvre la liste des ordinateurs. Au clavi
 
 Lors du changement, les connexions radio des deux ordinateurs sont conservées, à condition que le core y [continue sans
 fenêtre](page:without-window). Au prochain démarrage, Paxon se connecte au dernier ordinateur choisi.
+La fenêtre tient les listes du dialogue **Connecter** séparément pour chaque ordinateur.
 
 ## Envoyer des fichiers {#send}
 

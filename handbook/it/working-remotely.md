@@ -14,6 +14,7 @@ Il nome a destra nella barra dei menu apre l’elenco dei computer. Dalla tastie
 
 Quando cambi computer, le connessioni radio di entrambi restano, se il core lì
 [continua senza finestra](page:without-window). Al prossimo avvio Paxon si collega al computer scelto per ultimo.
+La finestra tiene gli elenchi della finestra di dialogo **Connetti** separati per ogni computer.
 
 ## Inviare file {#send}
 

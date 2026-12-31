@@ -61,6 +61,10 @@ canal de rádio. Um novo nome é válido a partir de **Aplicar**; as ligações 
 Os botões de seta alteram a ordem. Esta determina a disposição na caixa de diálogo **Ligar** e o número do dispositivo no
 monitor, a começar em `0`, desde que o canal de rádio não tenha outro [número de porta](page:paxnet-ports#numbers).
 
+::: since 4.0.4070
+Um dispositivo também pode ser arrastado com o rato para outro lugar da lista. `Esc` cancela o arrastamento.
+:::
+
 ## Vários dispositivos {#several}
 
 São possíveis até 32 dispositivos. Podem partilhar:

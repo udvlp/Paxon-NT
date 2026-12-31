@@ -14,6 +14,9 @@ sur pression d’une touche.
 
 Les autres textes vides ne sont pas envoyés ; `//info` et `//news` reçoivent alors une indication en ce sens.
 
+Le champ de saisie ne coupe les longues lignes qu’à l’affichage. Les fins de ligne et les lignes vides sont envoyées telles qu’elles ont été
+saisies avec la touche Entrée.
+
 ## Variables {#placeholders}
 
 `%n` représente le nom de la station distante tiré de la [base de données des stations](page:stations), à défaut son indicatif, `%%` un

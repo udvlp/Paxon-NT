@@ -14,6 +14,7 @@ De naam rechts in de menubalk opent de lijst met computers. Met het toetsenbord 
 
 Bij het wisselen blijven de radioverbindingen van beide computers bestaan, als de core daar
 [zonder venster doordraait](page:without-window). Bij de volgende start maakt Paxon verbinding met de laatst gekozen computer.
+Het venster houdt de lijsten in het dialoogvenster **Verbinden** voor elke computer apart bij.
 
 ## Bestanden verzenden {#send}
 

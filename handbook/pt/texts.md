@@ -14,6 +14,9 @@ tecla.
 
 Os outros textos vazios não são enviados; a `//info` e `//news` segue-se então uma nota correspondente.
 
+O campo de introdução só quebra as linhas longas no ecrã. Os fins de linha e as linhas vazias são enviados tal como foram introduzidos com a
+tecla Enter.
+
 ## Marcadores {#placeholders}
 
 `%n` representa o nome da estação remota na [base de dados de estações](page:stations) ou, na sua falta, o indicativo, `%%` um sinal de

@@ -61,6 +61,10 @@ del canale radio. Un nuovo nome vale da **Applica**, le connessioni in corso res
 I pulsanti freccia cambiano l’ordine. Esso determina la disposizione nella finestra di dialogo **Connetti** e il numero del
 dispositivo nel monitor, a partire da `0`, se al canale radio non è assegnato un altro [numero di porta](page:paxnet-ports#numbers).
 
+::: since 4.0.4070
+Un dispositivo si può anche trascinare con il mouse in un altro punto dell’elenco. `Esc` annulla il trascinamento.
+:::
+
 ## Più dispositivi {#several}
 
 Sono possibili fino a 32 dispositivi. Possono condividere

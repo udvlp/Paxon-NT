@@ -14,6 +14,9 @@ una tecla.
 
 Los demás textos no se envían si están vacíos; a `//info` y `//news` les sigue entonces un aviso que lo indica.
 
+El campo de entrada solo divide las líneas largas en la pantalla. Los finales de línea y las líneas vacías se envían tal como se han puesto
+con la tecla Intro.
+
 ## Variables {#placeholders}
 
 `%n` representa el nombre de la estación remota según la [base de datos de estaciones](page:stations) o, si no lo hay, su indicativo; `%%`,

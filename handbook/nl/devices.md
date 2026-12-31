@@ -61,6 +61,10 @@ de naam van het radiokanaal. Een nieuwe naam geldt vanaf **Toepassen**, bestaand
 De pijlknoppen wijzigen de volgorde. Die bepaalt de plaats in het dialoogvenster **Verbinden** en het apparaatnummer in
 de monitor, beginnend met `0`, tenzij het radiokanaal een ander [poortnummer](page:paxnet-ports#numbers) heeft gekregen.
 
+::: since 4.0.4070
+Een apparaat kun je ook met de muis naar een andere plaats in de lijst slepen. `Esc` breekt het slepen af.
+:::
+
 ## Meerdere apparaten {#several}
 
 Er zijn tot 32 apparaten mogelijk. Samen gebruiken kunnen

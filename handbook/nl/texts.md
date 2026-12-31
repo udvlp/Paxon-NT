@@ -13,6 +13,9 @@ Onder **Extra › Instellingen › Teksten** staan de teksten die Paxon automati
 
 Andere lege teksten worden niet verzonden; op `//info` en `//news` volgt dan een mededeling daarover.
 
+Het invoerveld breekt lange regels alleen op het scherm af. Regeleinden en lege regels worden verzonden zoals ze met de Enter-toets zijn
+ingevoerd.
+
 ## Plaatshouders {#placeholders}
 
 `%n` staat voor de naam van het tegenstation uit de [stationsdatabase](page:stations), of anders voor de roepnaam, `%%` voor een

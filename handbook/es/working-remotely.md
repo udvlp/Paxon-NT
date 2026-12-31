@@ -15,6 +15,7 @@ El nombre a la derecha de la barra de menús abre la lista de ordenadores. Con e
 
 Al cambiar, las conexiones de radio de ambos ordenadores se mantienen, siempre que el core de allí
 [siga funcionando sin ventana](page:without-window). En el siguiente inicio, Paxon se conecta al último ordenador elegido.
+La ventana lleva las listas del diálogo **Conectar** por separado para cada ordenador.
 
 ## Enviar archivos {#send}
 

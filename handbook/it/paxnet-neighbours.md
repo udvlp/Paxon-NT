@@ -38,6 +38,20 @@ limita ciò che viene annunciato:
 | `=` | le destinazioni del vicino non vengono annunciate agli altri, esso stesso non riceve destinazioni |
 | `<` | il vicino non riceve destinazioni |
 
+::: since 4.0.4070
+Se un percorso cade o peggiora, PaxNet ne prende subito un altro quando il costo di questo mostra che non ripassa da PaxNet stesso.
+Altrimenti ritira la destinazione e aspetta che i vicini lo sappiano: 30 s e due latenze del link più lento, al massimo 5 minuti finché i
+costi annunciati continuano a salire. Per questo tempo la destinazione manca dall’elenco.
+
+Un link che cade più di tre volte in un’ora costa 20 in più per ogni ulteriore caduta, finché questa non risale a un’ora prima. Se PaxNet
+deve ripetere dei frame, il costo sale con la loro quota: se un frame su due parte due volte, la latenza propria conta una volta e mezza, al
+massimo quattro volte. Se un link diventa all’improvviso più lento, il suo costo sale dopo tre misure.
+
+Se una richiesta di connessione torna a PaxNet attraverso altri nodi o il link cade durante la connessione, PaxNet prova una volta per un
+altro percorso. Se non ce n’è nessuno, chi chiama riceve subito un rifiuto. Se la stazione chiamata non risponde o rifiuta, non ci sono
+altri tentativi.
+:::
+
 Con **Trova da sé i vicini FlexNet** nella pagina **Canali** i nodi di un canale comune si chiamano con frame UI a `FLXNET` e stabiliscono il
 link senza alcuna riga inserita. È adatto a canali su cui operano solo nodi conosciuti.
 
@@ -150,7 +164,8 @@ Stato **connesso**, ma nessuna destinazione
     lato trattiene le destinazioni.
 
 Costo 600 poco dopo la connessione
-:   La latenza non è ancora stata misurata. Il valore scende con le misure successive.
+:   La latenza non è ancora stata misurata. Il valore scende con le misure successive. Dopo una caduta del link FlexNet mostra più a lungo
+    ai suoi utenti costi più alti, perché la sua media comincia da 600; PaxNet ne tiene conto dalla versione 4.0.4070 e toglie questa parte.
 
 «Riga non compresa»
 :   L’ordine dei dati non è giusto, oppure manca il numero di porta.

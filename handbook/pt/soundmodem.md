@@ -6,6 +6,11 @@ necessário nem um TNC nem outro programa.
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK segundo G3RUH | 70 cm |
 
+::: since 4.0.4070
+Em HF junta-se o [Robust Packet](page:soundmodem#robust-packet) a 200 ou 600 bit/s. Substitui o AFSK a 300 bit/s: um soundmodem assim
+configurado continua a funcionar com R300.
+:::
+
 ## Requisitos {#needs}
 
 - *Transcetor com placa de som USB*: cabo USB.
@@ -66,6 +71,45 @@ tramas foram recebidas, corrigidas por FEC e danificadas. A lista de dispositivo
 Se **Tramas danificadas** crescer muito em relação a **Tramas recebidas**, a entrada está saturada, o nível é demasiado baixo ou o sinal
 é demasiado fraco.
 
+## Waterfall {#waterfall}
+
+::: since 4.0.4070
+**Ver › Waterfall** mostra o espetro da gravação ao longo do tempo, dez linhas por segundo, a mais recente em cima:
+
+![Pacotes de três estações, a do meio está 90 Hz acima](scene:waterfall)
+
+As linhas tracejadas marcam o lugar do sinal: com Robust Packet, as duas portadoras exteriores (1290 e 1710 Hz); com AFSK, os dois tons.
+Sintonize o transcetor de modo que os pacotes da estação remota fiquem entre elas. A 9600 bit/s não há linhas.
+
+As cores adaptam-se ao ruído. Se a parte superior do espetro estiver sempre escura, é o filtro do transcetor que limita. Durante a emissão,
+a imagem fica parada, exceto com **Full duplex**.
+:::
+
+## Robust Packet {#robust-packet}
+
+::: since 4.0.4070
+O Robust Packet (RPR) da SCS transmite AX.25 em HF em pacotes com correção de erros própria: oito portadoras de 50 Bd cada uma entre 1290 e
+1710 Hz, código convolucional e entrelaçamento sobre todo o pacote. Com ruído, basta uma relação sinal/ruído de cerca de −5 dB (em 3 kHz)
+para R300 e de 1 dB para R600. A camada 2 continua a ser AX.25.
+
+| **Modo** | Líquido | Beacons, APRS e outras tramas UI |
+|---|---|---|
+| `Robust Packet R300` | 200 bit/s | saem com R300 |
+| `Robust Packet R600` | 600 bit/s | saem com R600 |
+
+- São sempre recebidas as duas velocidades.
+- As ligações começam com R300. Depois, em cada pacote, cada estação recomenda à outra a velocidade que a sua receção permite; se faltar uma
+  resposta, continua-se com R300.
+- As tramas de uma ligação partilham um pacote: até oito, com um máximo de 300 bytes em R300 e de 560 em R600.
+- **Correção de erros** e **Realce 2200 Hz** não se aplicam aqui.
+- As duas estações usam a mesma banda lateral, habitualmente USB. O centro do sinal fica 1500 Hz acima da frequência da portadora indicada
+  no mostrador; o recetor compensa uma diferença de frequência até 180 Hz. O [waterfall](page:soundmodem#waterfall) ajuda a sintonizar.
+
+Com R300, um pacote dura até 13 segundos. Reduza **Maxframe (1-7)** para 2 ou 3 na página [**AX.25**](page:ax25#page).
+
+O processo foi verificado com canais simulados, mas ainda não foi experimentado com modems da SCS.
+:::
+
 ## Nível de transmissão e desvio {#transmit-level}
 
 Em FM, o nível de transmissão determina o desvio. Os valores de referência são 3 a 3,5 kHz com AFSK a 1200 bit/s em canais de 25 kHz e
@@ -77,6 +121,16 @@ sem erros; depois suba-o um pouco. Em SSB em HF, o ALC não pode atuar.
 
 O compressor, a redução de ruído e os melhoramentos de som no rádio e no sistema operativo têm de estar desligados.
 
+## Nível dos dois tons {#emphasis}
+
+A 1200 bit/s pela tomada de microfone, o filtro de alguns rádios atenua o tom de 2200 Hz mais do que o de 1200 Hz. Na receção, o Paxon
+compensa-o por si; os modems mais antigos, como os que têm o TCM3105, descodificam mal estes sinais. **Realce 2200 Hz** contraria-o na
+emissão, de -12 a 12 dB; um valor negativo atenua os 2200 Hz. O mais forte dos dois tons mantém o **Nível de transmissão**, o outro baixa.
+
+1. Com **Calibrar**, envie primeiro `Mark` (1200 Hz), depois `Space` (2200 Hz) e compare o desvio.
+2. Ajuste **Realce 2200 Hz** de modo que seja aproximadamente igual nos dois.
+3. Em seguida, ajuste de novo o **Nível de transmissão**.
+
 ## Sinais de teste {#test-signals}
 
 **Calibrar**, na lista de dispositivos, envia o sinal escolhido durante um minuto ou até **Terminar**:
@@ -84,6 +138,10 @@ O compressor, a redução de ruído e os melhoramentos de som no rádio e no sis
 - 1200 bit/s: `Mark`, `Space` ou a alternância entre os dois,
 - 9600 bit/s: tom alternado ou teste de erros de bit. Os erros de bit são contados por uma estação remota com o Paxon NT na página
   **Receção**.
+
+::: since 4.0.4070
+Com Robust Packet, o tom alternado envia as oito portadoras com a mesma modulação dos pacotes, para ajustar o ALC.
+:::
 
 ## Outros parâmetros {#settings}
 

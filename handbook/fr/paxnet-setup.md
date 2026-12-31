@@ -46,7 +46,8 @@ La page **Textes** contient :
 | **Réponse à AKTUELL** | nouveautés |
 | **Réponse à HELP** | vide : liste des commandes |
 
-L’accueil doit rester court ; il est émis à chaque connexion.
+L’accueil doit rester court ; il est émis à chaque connexion. Les champs ne coupent les longues lignes qu’à l’affichage ; les fins de ligne
+et les lignes vides sont émises telles que saisies.
 
 ## Commandes propres {#commands}
 

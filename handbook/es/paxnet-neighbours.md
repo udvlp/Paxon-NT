@@ -37,6 +37,20 @@ línea limita lo que se anuncia:
 | `=` | no se anuncian los destinos del vecino, y él no recibe destinos |
 | `<` | el vecino no recibe destinos |
 
+::: since 4.0.4070
+Si una ruta falla o empeora, PaxNet toma enseguida otra cuando su coste muestra que no vuelve a pasar por el propio PaxNet. Si no, retira el
+destino y espera a que los vecinos lo sepan: 30 s y dos tiempos del enlace más lento, como máximo 5 minutos mientras los costes anunciados
+sigan subiendo. Durante ese tiempo, el destino falta en la lista.
+
+Un enlace que falla más de tres veces en una hora cuesta 20 más por cada fallo adicional, hasta que haya pasado una hora desde ese fallo. Si
+PaxNet tiene que repetir tramas, el coste sube con su proporción: si una de cada dos tramas sale dos veces, el tiempo propio cuenta una vez
+y media, como máximo cuatro veces. Si un enlace se vuelve de repente más lento, su coste sube tras tres mediciones.
+
+Si una petición de conexión vuelve a PaxNet por otros nodos o el enlace falla durante el establecimiento, PaxNet lo intenta una vez por otra
+ruta. Si no hay ninguna, quien llama recibe enseguida un rechazo. Si la estación llamada no responde o rechaza la conexión, no hay más
+intentos.
+:::
+
 Con **Encontrar por sí mismo vecinos FlexNet**, en la página **Canales**, los nodos de un canal común se llaman con tramas UI a `FLXNET` y
 establecen el enlace sin necesidad de introducirlo. Es adecuado para canales en los que solo trabajan nodos conocidos.
 
@@ -150,7 +164,8 @@ Estado **conectado**, pero sin destinos
     otro lado retiene los destinos.
 
 Coste 600 poco después del establecimiento
-:   El tiempo aún no se ha medido. El valor baja con las siguientes mediciones.
+:   El tiempo aún no se ha medido. El valor baja con las siguientes mediciones. Tras un fallo del enlace, FlexNet muestra a sus usuarios
+    costes más altos durante más tiempo, porque su media empieza en 600; PaxNet lo descuenta a partir de la versión 4.0.4070.
 
 «Línea no entendida»
 :   El orden de los datos no es correcto o falta el número de puerto.

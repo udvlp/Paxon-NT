@@ -13,6 +13,9 @@ In **Strumenti › Impostazioni › Testi** ci sono i testi che Paxon invia auto
 
 Gli altri testi, se vuoti, non vengono inviati; a `//info` e `//news` segue allora un avviso corrispondente.
 
+Il campo di immissione manda a capo le righe lunghe solo sullo schermo. I fine riga e le righe vuote vengono inviati come sono stati inseriti
+con il tasto Invio.
+
 ## Segnaposto {#placeholders}
 
 `%n` sta per il nome della stazione remota preso dal [database delle stazioni](page:stations) o, in mancanza, per il suo nominativo, `%%` per

@@ -48,7 +48,8 @@ ficheiros. Trata:
 
 - os endereços IP dos dois computadores,
 - o ID do relay,
-- o início e o fim de sessão no relay, o começo e a duração das sessões e a quantidade de dados.
+- o início e o fim de sessão no relay, o começo e a duração das sessões e a quantidade de dados,
+- o nome e a versão dos programas dos dois lados e se provêm de uma versão publicada do Paxon.
 
 Quem conhecer o ID do relay pode verificar se o core tem sessão iniciada, mas não o alcança sem chave. Os pormenores sobre o relay público
 constam da respetiva [política de privacidade](https://paxon.app/pt/privacidade.html#relay).

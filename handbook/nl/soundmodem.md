@@ -6,6 +6,11 @@ extra programma is niet nodig.
 | 1200 bit/s | AFSK, 1200/2200 Hz | 2 m, APRS |
 | 9600 bit/s | FSK volgens G3RUH | 70 cm |
 
+::: since 4.0.4070
+Op HF komt daar [Robust Packet](page:soundmodem#robust-packet) met 200 of 600 bit/s bij. Het vervangt AFSK met 300 bit/s: een zo ingestelde
+soundmodem werkt met R300 verder.
+:::
+
 ## Vereisten {#needs}
 
 - *Transceiver met USB-geluidskaart*: USB-kabel.
@@ -66,6 +71,45 @@ frames zijn ontvangen, door FEC gecorrigeerd en beschadigd. De lijst met apparat
 Loopt **Frames beschadigd** sterk op ten opzichte van **Frames ontvangen**, dan is de ingang overstuurd, het niveau te laag of het
 signaal te zwak.
 
+## Waterval {#waterfall}
+
+::: since 4.0.4070
+**Beeld › Waterval** toont het spectrum van de opname in de tijd, tien regels per seconde, de nieuwste bovenaan:
+
+![Pakketten van drie stations, het middelste zit 90 Hz te hoog](scene:waterfall)
+
+De stippellijnen markeren de plaats van het signaal: bij Robust Packet de twee buitenste draaggolven (1290 en 1710 Hz), bij AFSK de twee
+tonen. Stem de transceiver zo af dat de pakketten van het tegenstation ertussen liggen. Bij 9600 bit/s zijn er geen lijnen.
+
+De kleuren richten zich naar de ruis. Is het bovenste deel van het spectrum steeds donker, dan begrenst het filter van de transceiver.
+Tijdens het zenden staat het beeld stil, behalve bij **Volledig duplex**.
+:::
+
+## Robust Packet {#robust-packet}
+
+::: since 4.0.4070
+Robust Packet (RPR) van SCS verzendt AX.25 op HF in pakketten met eigen foutcorrectie: acht draaggolven van elk 50 Bd tussen 1290 en
+1710 Hz, convolutiecode en interleaver over het hele pakket. Bij ruis is een signaal-ruisverhouding van ongeveer −5 dB (in 3 kHz) genoeg
+voor R300 en 1 dB voor R600. Laag 2 blijft AX.25.
+
+| **Modus** | Netto | Bakens, APRS en andere UI-frames |
+|---|---|---|
+| `Robust Packet R300` | 200 bit/s | gaan met R300 |
+| `Robust Packet R600` | 600 bit/s | gaan met R600 |
+
+- Beide snelheden worden altijd ontvangen.
+- Verbindingen beginnen met R300. Daarna beveelt elk station het andere in elk pakket de snelheid aan die zijn ontvangst toelaat; blijft een
+  antwoord uit, dan gaat het met R300 verder.
+- Frames van een verbinding delen een pakket: tot acht, bij R300 hoogstens 300 bytes, bij R600 560.
+- **Foutcorrectie** en **2200 Hz versterken** gelden hier niet.
+- Beide stations gebruiken dezelfde zijband, gebruikelijk is USB. Het midden van het signaal ligt 1500 Hz boven de draaggolffrequentie op het
+  display; de ontvanger compenseert een afwijking tot 180 Hz. Bij het afstemmen helpt de [waterval](page:soundmodem#waterfall).
+
+Een pakket duurt bij R300 tot 13 seconden. Verlaag op de pagina [**AX.25**](page:ax25#page) **Maxframe (1-7)** naar 2 of 3.
+
+De methode is met gesimuleerde kanalen gecontroleerd, maar nog niet met modems van SCS beproefd.
+:::
+
 ## Zendniveau en zwaai {#transmit-level}
 
 Het zendniveau bepaalt bij FM de zwaai. Richtwaarden zijn 3 tot 3,5 kHz bij AFSK met 1200 bit/s in het 25 kHz-raster en ongeveer 3 kHz
@@ -77,12 +121,27 @@ iets boven zitten. Bij SSB op HF mag de ALC niet aanspreken.
 
 Compressor, ruisonderdrukking en klankverbeteringen in de transceiver en in het besturingssysteem moeten uitgeschakeld zijn.
 
+## Niveau van de twee tonen {#emphasis}
+
+Bij 1200 bit/s via de microfoonaansluiting verzwakt het filter van sommige transceivers de toon van 2200 Hz sterker dan die van 1200 Hz.
+Bij ontvangst compenseert Paxon dat zelf; oudere modems, zoals die met de TCM3105, decoderen zulke signalen slecht. **2200 Hz versterken**
+gaat dit bij het zenden tegen, met -12 tot 12 dB; een negatieve waarde verzwakt 2200 Hz. De sterkste van de twee tonen houdt het
+**Zendniveau**, de andere wordt zachter.
+
+1. Zend met **Kalibreren** na elkaar `Mark` (1200 Hz) en `Space` (2200 Hz) uit en vergelijk de zwaai.
+2. Stel **2200 Hz versterken** zo in dat die bij beide ongeveer gelijk is.
+3. Stel daarna het **Zendniveau** opnieuw in.
+
 ## Testsignalen {#test-signals}
 
 **Kalibreren** in de lijst met apparaten zendt het gekozen signaal een minuut lang of tot **Stoppen** uit:
 
 - 1200 bit/s: `Mark`, `Space` of de afwisseling van beide,
 - 9600 bit/s: wisseltoon of bitfouttest. De bitfouten telt een tegenstation met Paxon NT op de pagina **Ontvangst**.
+
+::: since 4.0.4070
+Bij Robust Packet zendt de wisseltoon alle acht draaggolven met dezelfde uitsturing als bij pakketten uit, om de ALC in te stellen.
+:::
 
 ## Overige parameters {#settings}
 

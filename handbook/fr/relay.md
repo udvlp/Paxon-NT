@@ -49,7 +49,8 @@ fichiers. Il traite :
 
 - les adresses IP des deux ordinateurs,
 - l’ID de relais,
-- la connexion et la déconnexion, le début et la durée des sessions ainsi que la quantité de données.
+- la connexion et la déconnexion, le début et la durée des sessions ainsi que la quantité de données,
+- le nom et la version des programmes des deux côtés, et s’ils proviennent d’une version publiée de Paxon.
 
 Quiconque connaît l’ID de relais peut savoir si le core est connecté, mais ne peut pas l’atteindre sans clé. La [politique de
 confidentialité](https://paxon.app/fr/confidentialite.html#relay) du relais public en donne les détails.
