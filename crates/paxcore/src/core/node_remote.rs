@@ -672,6 +672,16 @@ fn written(new: &[u8]) -> String {
     new.chars().filter(|c| matches!(c, '\n' | '\t') || !c.is_control()).collect()
 }
 
+/// `text` without the end of its last line, which goes out in any case; blank lines at its end
+/// stay. Nothing but blanks is no text.
+fn without_last_break(text: &str) -> &str {
+    match text.strip_suffix('\n') {
+        _ if text.trim().is_empty() => "",
+        Some(line) if !line.ends_with('\n') => line,
+        _ => text,
+    }
+}
+
 fn lines_of(text: &str) -> Vec<String> {
     text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
 }
@@ -680,7 +690,7 @@ fn write(s: &mut NodeSettings, text: Text, new: &[u8]) -> Result<(), String> {
     let new = written(new);
     match text_of(s, text) {
         Ok(text) => {
-            let new = new.trim_end();
+            let new = without_last_break(&new);
             if new.chars().count() > NODE_MAX_TEXT {
                 return Err("too long, nothing changed".into());
             }

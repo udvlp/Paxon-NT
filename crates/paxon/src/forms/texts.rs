@@ -60,7 +60,6 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
                 Kind::Edit(Edit {
                     multiline: true,
                     scroll_bars: ScrollBars::Vertical,
-                    word_wrap: false,
                     auto_select: false,
                     ..Default::default()
                 }),

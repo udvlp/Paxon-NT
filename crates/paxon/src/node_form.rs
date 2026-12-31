@@ -384,7 +384,11 @@ pub fn read(n: &mut NodeSettings, dialog: &Control) {
     m.max_day = number(node::MAX_DAY, m.max_day, 0, 10_000);
     m.max_total = number(node::MAX_TOTAL, m.max_total, 1, 1000);
     m.boards = memo_lines(dialog, node::BOARDS);
-    let text = |name: &str| memo_lines(dialog, name).join("\n");
+    // (blank lines at the end are the sysop's; nothing but line breaks is no text)
+    let text = |name: &str| {
+        let t = text(dialog, name).unwrap_or_default().replace("\r\n", "\n").replace('\r', "\n");
+        if t.trim_matches('\n').is_empty() { String::new() } else { t }
+    };
     m.greeting = text(node::MAILBOX_GREETING);
     m.info = text(node::MAILBOX_INFO);
     n.greeting = text(node::GREETING);
@@ -702,6 +706,35 @@ mod tests {
         let mut old = NodeSettings::default();
         read(&mut old, &form);
         assert_eq!(old, NodeSettings::default());
+    }
+
+    /// The texts are kept as they are entered, blank lines too, also over several times OK; one
+    /// of nothing but line breaks is none. They wrap in their fields, the lists do not.
+    #[test]
+    fn the_paxnet_dialog_keeps_blank_lines_of_the_texts() {
+        let build = crate::forms::by_name(node::FORM).expect("form");
+        let mut form = build(i18n::Language::German, &crate::resources::fonts());
+        let mut n = NodeSettings::default();
+        show(&mut form, &n, &[], &[], true);
+        let names = [node::GREETING, node::INFO, node::NEWS, node::MAILBOX_GREETING];
+        for name in names.into_iter().chain([node::MAILBOX_INFO]) {
+            set_text(&mut form, name, "\nGießen\n\nJN40\n\n");
+        }
+        set_text(&mut form, node::HELP, "\n");
+        for _ in 0..3 {
+            read(&mut n, &form);
+            for t in [&n.greeting, &n.info, &n.news, &n.mailbox.greeting, &n.mailbox.info] {
+                assert_eq!(t, "\nGießen\n\nJN40\n\n");
+            }
+            assert_eq!(n.help, "");
+            show(&mut form, &n, &[], &[], true);
+        }
+        let wraps = |name: &str| match &form.find(name).unwrap().kind {
+            widgets::widget::Kind::Edit(e) => e.word_wrap,
+            _ => unreachable!(),
+        };
+        assert!(names.into_iter().chain([node::MAILBOX_INFO, node::HELP]).all(wraps));
+        assert!(![node::LINKS, node::BLOCKED, node::BOARDS].into_iter().any(wraps));
     }
 
     /// A channel renamed keeps its number.

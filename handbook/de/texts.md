@@ -14,6 +14,9 @@ sendet.
 
 Andere leere Texte werden nicht gesendet; auf `//info` und `//news` folgt dann ein entsprechender Hinweis.
 
+Das Eingabefeld bricht lange Zeilen nur in der Anzeige um. Gesendet werden Zeilenenden und Leerzeilen, wie sie mit der Eingabetaste
+gesetzt sind.
+
 ## Platzhalter {#placeholders}
 
 `%n` steht für den Namen der Gegenstation aus der [Stationsdatenbank](page:stations), ersatzweise für ihr Rufzeichen, `%%` für ein

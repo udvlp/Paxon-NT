@@ -2194,6 +2194,15 @@ mod tests {
         assert_eq!(now(&line).info, "PaxNet in Gießen\n\nq");
         assert_eq!(changes.written(), [now(&line)]);
         assert!(say("i\n").contains("PaxNet in Gießen\n\nq\n"));
+        // a blank line at the end stays, one alone is no text
+        say("write a\nnews\n\n");
+        say("/ex\n");
+        assert_eq!(now(&line).news, "news\n\n");
+        assert!(say("a\n").starts_with("news\n\n\n=>"));
+        say("write a\n\n");
+        say("/ex\n");
+        assert_eq!(now(&line).news, "");
+        assert_eq!(changes.written().len(), 2);
         // lines that mean nothing change nothing
         say("write b\n10 * QST :x\n");
         assert!(say("10 QST\n/ex\n").contains("not understood: 10 QST\n"));

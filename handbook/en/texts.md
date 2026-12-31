@@ -13,6 +13,8 @@
 
 Other empty texts are not sent; `//info` and `//news` are then answered with a note saying so.
 
+The input field wraps long lines on the screen only. Line ends and blank lines are sent as they were entered with the Enter key.
+
 ## Placeholders {#placeholders}
 
 `%n` stands for the name of the remote station in the [station database](page:stations), or else for its callsign, `%%` for a percent

@@ -246,10 +246,11 @@ impl B {
         self
     }
 
-    /// A label broken into lines.
+    /// A label, or a memo, broken into lines.
     pub fn wrap(mut self) -> B {
         match &mut self.kind {
             Kind::Label(l) => l.word_wrap = true,
+            Kind::Edit(e) => e.word_wrap = true,
             k => panic!("{}: wrap {}", self.name, k.type_name()),
         }
         self

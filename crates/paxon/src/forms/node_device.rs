@@ -151,6 +151,8 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         )
     };
     let memo = |id: &str| bars(id, ScrollBars::Both);
+    // (a text wraps, a list has an entry per line)
+    let prose = |id: &str| bars(id, ScrollBars::Vertical).wrap();
     let column = |caption: i18n::Id, width: i32| Column {
         caption: tr(caption),
         width,
@@ -161,7 +163,7 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         let y = 12 + 90 * n;
         [
             head(label_id, text, id).at(12, y, PAGE, 13).anchors(top).share(n, 4),
-            memo(id).at(12, y + 19, PAGE, 61).anchors(Anchors::ALL).share(n, 4).tab(n),
+            prose(id).at(12, y + 19, PAGE, 61).anchors(Anchors::ALL).share(n, 4).tab(n),
         ]
     };
     let texts = [
@@ -195,14 +197,11 @@ pub fn build(lang: Language, fonts: &Fonts) -> Control {
         head(id::MAILBOX_GREETING_LABEL, t::MAILBOX_GREETING_LABEL, id::MAILBOX_GREETING)
             .at(12, 305, 248, 13)
             .anchors(anchor::LEFT_BOTTOM),
-        bars(id::MAILBOX_GREETING, ScrollBars::Vertical)
-            .at(12, 324, 248, 41)
-            .anchors(anchor::LEFT_BOTTOM)
-            .tab(8),
+        prose(id::MAILBOX_GREETING).at(12, 324, 248, 41).anchors(anchor::LEFT_BOTTOM).tab(8),
         head(id::MAILBOX_INFO_LABEL, t::MAILBOX_INFO_LABEL, id::MAILBOX_INFO)
             .at(267, 305, 248, 13)
             .anchors(bottom),
-        bars(id::MAILBOX_INFO, ScrollBars::Vertical).at(267, 324, 248, 41).anchors(bottom).tab(9),
+        prose(id::MAILBOX_INFO).at(267, 324, 248, 41).anchors(bottom).tab(9),
     ];
     window(
         id::FORM,

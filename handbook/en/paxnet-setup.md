@@ -46,7 +46,8 @@ The page **Texts** contains:
 | **Answer to AKTUELL** | news |
 | **Answer to HELP** | empty: list of the commands |
 
-Keep the greeting short; it is sent at every connect.
+Keep the greeting short; it is sent at every connect. The fields wrap long lines on the screen only; line ends and blank lines are sent
+as entered.
 
 ## Own commands {#commands}
 

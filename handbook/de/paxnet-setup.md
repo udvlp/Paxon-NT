@@ -46,7 +46,8 @@ Die Seite **Texte** enthält:
 | **Antwort auf AKTUELL** | Neuigkeiten |
 | **Antwort auf HELP** | leer: Liste der Befehle |
 
-Die Begrüßung sollte kurz sein; sie wird bei jedem Connect gesendet.
+Die Begrüßung sollte kurz sein; sie wird bei jedem Connect gesendet. Die Felder brechen lange Zeilen nur in der Anzeige um, gesendet
+werden die eingegebenen Zeilenenden und Leerzeilen.
 
 ## Eigene Befehle {#commands}
 
