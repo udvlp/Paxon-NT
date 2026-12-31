@@ -88,8 +88,7 @@ pub struct OutlineFont {
     /// Where the characters the font lacks are taken from (unhinted, at the same size).
     fallback: Option<Rc<Vec<u8>>>,
     /// Glyphs advance by their design widths rounded, not by the auto-hinter's (Selawik, which
-    /// has no hinting instructions: so it is as wide as Segoe UI with its hdmx table); see
-    /// `advance_by_design`.
+    /// has no hinting instructions: so it is as wide as Segoe UI with its hdmx table).
     design_advances: bool,
     cache: RefCell<HashMap<char, Rc<GlyphImage>>>,
 }
@@ -97,12 +96,13 @@ pub struct OutlineFont {
 impl OutlineFont {
     /// `height`: negative = character height (pixels per em), positive = cell height.
     pub fn new(data: Rc<Vec<u8>>, height: i32) -> Result<Self, skrifa::raw::ReadError> {
-        Self::sized(data, height as f32)
+        Self::sized(data, height as f32, SmoothMode::Light.into())
     }
 
     /// As `new` with a height in fractions of a pixel (a font height scaled to 125 %): the
     /// size in pixels per em is that fraction, or for a cell height rounded as `new` rounds.
-    fn sized(data: Rc<Vec<u8>>, height: f32) -> Result<Self, skrifa::raw::ReadError> {
+    /// `grey`: how it is hinted when smoothed in grey.
+    fn sized(data: Rc<Vec<u8>>, height: f32, grey: Target) -> Result<Self, skrifa::raw::ReadError> {
         let font = FontRef::new(&data)?;
         let upem = font.head()?.units_per_em() as f32;
         let (win_ascent, win_descent) = match font.os2() {
@@ -120,16 +120,24 @@ impl OutlineFont {
         let outlines = font.outline_glyphs();
         // Drawn as the system smooths text (`smoothing`) and hinted as GDI hints for it: for
         // ClearType (subpixel) as the ClearType interpreter does (stems kept where the outline
-        // has them across, so the glyphs sit in their advances as on Windows), otherwise for
-        // bilevel rendering; `PAXON_HINT` tries other hinting (debug builds, `tuning`).
+        // has them across, so the glyphs sit in their advances as on Windows), in grey likewise
+        // only in height (the instructions for bilevel rendering move stems to whole pixels
+        // across, away from their room, and make those of one word unequally strong; so does the
+        // auto-hinter with a font without instructions: at 150 % Selawik's m had 3 pixels on its
+        // right instead of 1.3) but for the console font, whose letters keep to their cells
+        // so; without smoothing for bilevel rendering. `PAXON_HINT` tries other hinting (debug
+        // builds, `tuning`).
         let smoothing = smoothing::get();
         let target: Target = match crate::tuning::tuning().hint.as_deref() {
             Some("normal") => SmoothMode::Normal.into(),
             Some("light") => SmoothMode::Light.into(),
             Some("lcd") => SmoothMode::Lcd.into(),
             Some("mono") => Target::Mono,
-            _ if matches!(smoothing, Smoothing::Subpixel { .. }) => SmoothMode::Lcd.into(),
-            _ => Target::Mono,
+            _ => match smoothing {
+                Smoothing::Subpixel { .. } => SmoothMode::Lcd.into(),
+                Smoothing::Gray => grey,
+                Smoothing::Mono => Target::Mono,
+            },
         };
         let options = HintingOptions { engine: Engine::AutoFallback, target };
         let hinting =
@@ -158,22 +166,6 @@ impl OutlineFont {
 
     pub fn height(&self) -> i32 {
         self.ascent + self.descent
-    }
-
-    /// The glyphs advance by their design widths, for a font without hinting instructions. In
-    /// grey they are then hinted only in height: the auto-hinter would move the edges of each to
-    /// whole pixels across as well, away from the room its width leaves on both sides (at 150 %
-    /// Selawik's m had 3 pixels on its right instead of 1.3).
-    fn advance_by_design(&mut self) {
-        self.design_advances = true;
-        if self.smoothing != Smoothing::Gray || crate::tuning::tuning().hint.is_some() {
-            return;
-        }
-        let font = FontRef::new(&self.data).expect("checked in new");
-        let options =
-            HintingOptions { engine: Engine::AutoFallback, target: SmoothMode::Light.into() };
-        let (size, at) = (Size::new(self.ppem), LocationRef::default());
-        self.hinting = HintingInstance::new(&font.outline_glyphs(), size, at, options).ok();
     }
 
     fn glyph(&self, c: char) -> Rc<GlyphImage> {
@@ -666,7 +658,7 @@ impl Fonts {
     ) -> Option<Face> {
         self.outline_with(data, height, s, |f| {
             f.fallback = fallback.clone();
-            f.advance_by_design();
+            f.design_advances = true;
         })
     }
 
@@ -686,7 +678,9 @@ impl Fonts {
         } else {
             let big = match s.whole_factor() {
                 Some(n) => OutlineFont::new(data, height * n),
-                None => OutlineFont::sized(data, height as f32 * s.factor()),
+                None => {
+                    OutlineFont::sized(data, height as f32 * s.factor(), SmoothMode::Light.into())
+                }
             };
             big.ok().map(|mut f| {
                 f.natural = natural;
@@ -783,7 +777,8 @@ impl Fonts {
                 // and descenders leave free.
                 let ppem = ((height.unsigned_abs() * 10 + 4) / 9).clamp(1, i32::MAX as u32);
                 if let Some(data) = self.file(MODERN.0)
-                    && let Ok(mut f) = OutlineFont::new(data.clone(), -(ppem as i32))
+                    && let Ok(mut f) =
+                        OutlineFont::sized(data.clone(), -(ppem as f32), Target::Mono)
                 {
                     let lead = -((ppem / 13) as i32);
                     f.leading = (lead, lead);
@@ -792,7 +787,8 @@ impl Fonts {
                     let big = (!scale.is_one())
                         .then(|| {
                             let cell = f.text_width("M") as f32 * scale.factor();
-                            OutlineFont::sized(data, -cell / MODERN_ADVANCE).ok().map(Rc::new)
+                            let height = -cell / MODERN_ADVANCE;
+                            OutlineFont::sized(data, height, Target::Mono).ok().map(Rc::new)
                         })
                         .flatten();
                     return Face::Outline(Rc::new(f), big);
@@ -995,6 +991,36 @@ mod tests {
                 let design = width - bounds(&f, a, false).1 + bounds(&f, b, false).0;
                 let drawn = f.glyph(a).advance_f - bounds(&f, a, true).1 + bounds(&f, b, true).0;
                 assert!((drawn - design).abs() <= 0.6, "{pair} {height}: {drawn} for {design}");
+            }
+        }
+    }
+
+    /// In grey hinting leaves the outlines where they are across: stems that stood on whole
+    /// pixels would be unequally strong and far apart within a word.
+    #[test]
+    fn grey_text_is_hinted_in_height_only() {
+        let fonts = Fonts::new(None, &[]);
+        let segoe = ["segoeui.ttf", "segoeuib.ttf"].into_iter().filter_map(|f| fonts.file(f));
+        let own = SELAWIK.into_iter().map(|f| Rc::new(f.1.to_vec()));
+        for (n, data) in own.chain(segoe).enumerate() {
+            for height in [-12, -15, -18, -24] {
+                let f = OutlineFont::new(data.clone(), height).unwrap();
+                let font = FontRef::new(&f.data).unwrap();
+                let across = |c: char, settings: DrawSettings| {
+                    let glyph = font.outline_glyphs().get(font.charmap().map(c).unwrap()).unwrap();
+                    let mut pen = Pen { b: tiny_skia::PathBuilder::new(), sx: 1.0 };
+                    glyph.draw(settings, &mut pen).unwrap();
+                    pen.b.finish().unwrap().points().iter().map(|p| p.x).collect::<Vec<_>>()
+                };
+                for c in "TNCsmitKSAaSeriellünghd".chars() {
+                    let design = DrawSettings::unhinted(Size::new(f.ppem), LocationRef::default());
+                    let hinted = DrawSettings::hinted(f.hinting.as_ref().unwrap(), false);
+                    let (design, hinted) = (across(c, design), across(c, hinted));
+                    assert_eq!(design.len(), hinted.len(), "font {n} {height} {c}");
+                    let off = design.iter().zip(&hinted).map(|(a, b)| (a - b).abs());
+                    let most = off.fold(0.0, f32::max);
+                    assert!(most <= 0.1, "font {n} {height} {c}: moved by {most}");
+                }
             }
         }
     }
