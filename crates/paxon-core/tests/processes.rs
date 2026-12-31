@@ -364,10 +364,22 @@ fn paxnet_connects_two_cores_that_do_not_hear_each_other() {
     c.wait("C disconnected", |e| matches!(e, Event::Disconnected { channel: CH1, .. }));
 
     // the node has heard TEST3: the way through it needs no port
-    a.log.clear();
+    // (C tells its end when the DISC has come, the node ends its link with C's answer: until
+    // then it refuses a new one of the same stations)
     c.log.clear();
-    a.send(connect(2, 0, "TEST1", "TEST3 DB0NOD"));
-    a.wait("A connected", connected(1));
+    let begun = Instant::now();
+    for request in 2.. {
+        a.log.clear();
+        a.send(connect(request, 0, "TEST1", "TEST3 DB0NOD"));
+        let end = |e: &Event| matches!(e, Event::Disconnected { channel: CH1, .. });
+        let e = a.wait("A connected or refused", |e| connected(1)(e) || end(e));
+        if connected(1)(&e) {
+            break;
+        }
+        let busy = matches!(e, Event::Disconnected { reason: paxcore::DisconnectReason::Busy, .. });
+        assert!(busy && begun.elapsed() < WAIT, "A not connected: {e:?}");
+        thread::sleep(Duration::from_millis(100));
+    }
     c.wait("C connected", connected(1));
     a.send(Command::SendText { channel: ch(1), text: "Durch den Knoten\n".into() });
     c.wait_text(1, "Durch den Knoten\n");
