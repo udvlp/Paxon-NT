@@ -111,7 +111,7 @@ is enough for R300 and 1 dB for R600. Layer 2 remains AX.25.
 
 With R300 a packet takes up to 13 seconds. On the page [**AX.25**](page:ax25#page), reduce **Maxframe (1-7)** to 2 or 3.
 
-The mode has been checked with simulated channels, but not yet been tried with modems by SCS.
+The mode has been tried on HF with WinRPR at the other end, but not yet with modems by SCS.
 :::
 
 ## Transmit level and deviation {#transmit-level}

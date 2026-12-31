@@ -111,7 +111,7 @@ para R300 e de 1 dB para R600. A camada 2 continua a ser AX.25.
 
 Com R300, um pacote dura até 13 segundos. Reduza **Maxframe (1-7)** para 2 ou 3 na página [**AX.25**](page:ax25#page).
 
-O processo foi verificado com canais simulados, mas ainda não foi experimentado com modems da SCS.
+O processo foi experimentado em HF com o WinRPR do outro lado, mas ainda não com modems da SCS.
 :::
 
 ## Nível de transmissão e desvio {#transmit-level}

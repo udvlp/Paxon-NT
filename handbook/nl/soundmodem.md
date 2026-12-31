@@ -112,7 +112,7 @@ voor R300 en 1 dB voor R600. Laag 2 blijft AX.25.
 
 Een pakket duurt bij R300 tot 13 seconden. Verlaag op de pagina [**AX.25**](page:ax25#page) **Maxframe (1-7)** naar 2 of 3.
 
-De methode is met gesimuleerde kanalen gecontroleerd, maar nog niet met modems van SCS beproefd.
+De methode is op HF beproefd met WinRPR aan de andere kant, maar nog niet met modems van SCS.
 :::
 
 ## Zendniveau en zwaai {#transmit-level}

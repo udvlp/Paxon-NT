@@ -112,7 +112,7 @@ per R300 e di 1 dB per R600. Il layer 2 resta AX.25.
 
 Con R300 un pacchetto dura fino a 13 secondi. Riduci **Maxframe (1-7)** a 2 o 3 nella pagina [**AX.25**](page:ax25#page).
 
-Il metodo è stato verificato con canali simulati, non ancora provato con modem di SCS.
+Il metodo è stato provato in HF con WinRPR dall’altro lato, non ancora con modem di SCS.
 :::
 
 ## Livello di trasmissione e deviazione {#transmit-level}

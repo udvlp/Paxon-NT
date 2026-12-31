@@ -113,7 +113,7 @@ R600. Layer 2 bleibt AX.25.
 Ein Paket dauert bei R300 bis zu 13 Sekunden. Verringere auf der Seite [**AX.25**](page:ax25#page) **Maxframe (1-7)** auf 2
 oder 3.
 
-Das Verfahren ist mit simulierten Kanälen geprüft, mit Modems von SCS noch nicht erprobt.
+Das Verfahren ist auf Kurzwelle mit WinRPR als Gegenstation erprobt, mit Modems von SCS noch nicht.
 :::
 
 ## Sendepegel und Hub {#transmit-level}

@@ -112,7 +112,7 @@ chacune entre 1290 et 1710 Hz, code convolutif et entrelaceur sur tout le paquet
 
 Un paquet dure jusqu’à 13 secondes en R300. Réduisez **Maxframe (1-7)** à 2 ou 3 sur la page [**AX.25**](page:ax25#page).
 
-Le procédé a été vérifié sur des canaux simulés, mais pas encore essayé avec des modems de SCS.
+Le procédé a été essayé sur ondes courtes avec WinRPR à l’autre bout, mais pas encore avec des modems de SCS.
 :::
 
 ## Niveau d’émission et excursion {#transmit-level}
