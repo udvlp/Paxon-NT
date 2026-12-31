@@ -1226,8 +1226,15 @@ mod tests {
         let (_fast, _fast_sender, mut fast) = join("fast");
         // both known to the server before the flood
         thread::sleep(Duration::from_millis(300));
-        // (32 MB in all: more than the slow client's socket takes)
-        let text = "x".repeat(8000);
+        // (32 MB in all, 24 MB of them left when deflated, as the letters come in no order: more
+        // than the slow client's socket takes)
+        let mut x: u32 = 1;
+        let text: String = (0..8000)
+            .map(|_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                char::from(b'0' + (x >> 26) as u8)
+            })
+            .collect();
         const N: usize = 4000;
         let read = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let count = Arc::clone(&read);
