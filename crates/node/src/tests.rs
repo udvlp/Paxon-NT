@@ -684,6 +684,49 @@ fn a_slow_link_holds_the_other() {
     assert_eq!(a.last(), Some(&Action::SetRoom { link: near, frames: 8 }));
 }
 
+/// A station that is never ready to receive does not keep its link for ever once the caller has
+/// gone.
+#[test]
+fn a_link_that_takes_nothing_ends_without_its_data() {
+    for sent in [false, true] {
+        let mut b = Bed::new(config());
+        let (near, a) = b.incoming(RADIO, FAR, CALLER, "DB0NOD*");
+        let (far, ..) = connect(&a);
+        b.input(Input::Up { link: far });
+        b.room(near, 8);
+        b.room(far, if sent { 8 } else { 0 });
+        b.data(near, "1");
+        let a = b.input(Input::Down { link: near, reason: Reason::Normal });
+        let end = |after_data| Action::Disconnect { link: far, after_data };
+        // the core has the data, or the node still
+        assert_eq!(a.contains(&end(true)), sent);
+        assert!(b.wait(LINGER - 1000).is_empty());
+        // it has taken something: again as long
+        assert!(b.room(far, if sent { 7 } else { 0 }).is_empty());
+        assert_eq!(b.node.poll(b.now()), Some(b.ms + LINGER));
+        assert!(b.wait(LINGER - 1000).is_empty());
+        assert_eq!(b.wait(1000), [end(false)]);
+        assert!(b.wait(LINGER).is_empty(), "once");
+        b.input(Input::Down { link: far, reason: Reason::Normal });
+        assert!(b.node.links.is_empty());
+    }
+}
+
+/// The sysop can end one before.
+#[test]
+fn a_link_that_is_ending_can_be_ended_at_once() {
+    let mut b = Bed::new(config());
+    let link = b.visitor();
+    b.room(link, 0);
+    b.data(link, "q\r");
+    b.room(link, 8);
+    assert!(b.node.links[&link].ended);
+    assert!(b.node.disconnect(b.now(), link.0));
+    assert_eq!(b.node.take_actions(), [Action::Disconnect { link, after_data: false }]);
+    assert!(b.node.disconnect(b.now(), link.0));
+    assert!(b.node.take_actions().is_empty());
+}
+
 #[test]
 fn a_link_set_up_again_ends_the_pair() {
     let mut b = Bed::new(config());

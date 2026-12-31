@@ -732,7 +732,9 @@ impl Engine {
                 c.flush_t2(l);
             }
 
-            if l.t3.is_running() && l.t3.run(dt) {
+            let busy = l.busy_poll.is_running() && run > 0 && l.busy_poll.run(run);
+            let asks = busy && l.is_peer_busy() && !l.t1.is_running();
+            if l.t3.is_running() && l.t3.run(dt) || asks {
                 c.stma(l, &STBL24A, &STBL23S);
             }
         }
@@ -796,10 +798,12 @@ impl Engine {
                 }
             }
         }
+        let master = c.master.is_some();
         for l in self.links.iter_mut() {
             if l.incoming() || l.state == State::Disconnected {
                 continue;
             }
+            l.time_busy_poll(!master && !l.slave());
             if l.flags.disc_after_data && l.send_list.is_empty() {
                 c.disc(l);
             } else {
@@ -846,10 +850,11 @@ impl Engine {
             .filter(|l| !l.incoming() && l.state != State::Disconnected)
             .flat_map(|l| {
                 if l.slave() {
-                    [l.dama_t.left(), None, None]
+                    [l.dama_t.left(), None, None, None]
                 } else {
                     let rest = if c.unsent(l) { WAIT_MAX - l.rested } else { rest };
-                    [l.t1.left().map(|t| t + rest), l.rs_type.and(l.t2.left()), l.t3.left()]
+                    let t2 = l.rs_type.and(l.t2.left());
+                    [l.t1.left().map(|t| t + rest), t2, l.t3.left(), l.busy_poll.left()]
                 }
             })
             .chain([(gate > 0).then_some(gate)])

@@ -60,6 +60,7 @@ struct Member {
 }
 
 struct Line {
+    /// As [`resolved`].
     port: String,
     settings: LineSettings,
     writer: Mutex<Box<dyn Write + Send>>,
@@ -92,6 +93,14 @@ fn same_port(a: &str, b: &str) -> bool {
     if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b }
 }
 
+/// The port behind a name: a Unix system has several for one (`/dev/serial/by-id/...` is a link
+/// to `/dev/ttyUSB0`). One that is not there keeps its name.
+pub(crate) fn resolved(port: &str) -> String {
+    let path = Some(port).filter(|p| cfg!(unix) && p.starts_with('/'));
+    let device = path.and_then(|p| std::fs::canonicalize(p).ok());
+    device.and_then(|p| p.to_str().map(String::from)).unwrap_or_else(|| port.to_string())
+}
+
 /// The lock of `port` in [`OPENING`].
 fn opening(port: &str) -> Arc<Mutex<()>> {
     let mut ports = lock(&OPENING);
@@ -113,10 +122,11 @@ pub fn open(
     tag: u8,
     open: impl FnOnce() -> Result<Link, OpenError>,
 ) -> Result<Link, OpenError> {
-    let opening = opening(port);
+    let device = resolved(port);
+    let opening = opening(&device);
     let _opening = lock(&opening);
     let mut lines = lock(&LINES);
-    let line = match lines.iter().find(|l| same_port(&l.port, port)).cloned() {
+    let line = match lines.iter().find(|l| same_port(&l.port, &device)).cloned() {
         Some(l) if l.settings != settings => {
             return Err(OpenError::Shared {
                 port: port.to_string(),
@@ -130,7 +140,7 @@ pub fn open(
             // from here to the entry in the list: a reader that fails at once takes it out
             lines = lock(&LINES);
             let line = Arc::new(Line {
-                port: port.to_string(),
+                port: device,
                 settings,
                 writer: Mutex::new(writer),
                 members: Mutex::new(Vec::new()),
@@ -450,6 +460,29 @@ mod tests {
         assert_eq!(open_lines("line-test-share"), 0);
         assert!(port.open(0).is_err(), "opened anew (the test port opens once)");
         assert_eq!(port.opened.load(Ordering::SeqCst), 2);
+    }
+
+    /// A link to the port is another name of it.
+    #[cfg(unix)]
+    #[test]
+    fn two_names_are_one_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tty, link) = (dir.path().join("ttyUSB0"), dir.path().join("by-id"));
+        std::fs::write(&tty, "").unwrap();
+        std::os::unix::fs::symlink(&tty, &link).unwrap();
+        let mut port = Port::new(tty.to_str().unwrap());
+        let a = port.open(0).expect("first");
+        port.name = link.to_str().unwrap().to_string();
+        let b = port.open(1).expect("second");
+        assert_eq!(port.opened.load(Ordering::SeqCst), 1, "opened once");
+        assert_eq!(a.peers.as_ref().unwrap().others(), 0b10);
+        // other settings are told with the name asked for
+        let other = LineSettings { baudrate: 1200, ..SETTINGS };
+        let refused = open(&port.name, other, 2, || Err(OpenError::NoPort));
+        assert!(matches!(refused, Err(OpenError::Shared { port: p, .. }) if p == port.name));
+        drop((a, b));
+        // one that is not there
+        assert_eq!(resolved("/dev/paxon-not-there"), "/dev/paxon-not-there");
     }
 
     /// One device switches the TNC into KISS, the last one out of it.

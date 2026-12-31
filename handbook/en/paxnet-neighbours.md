@@ -52,6 +52,11 @@ route. If there is none, the caller is refused at once. If the station called do
 With **Find FlexNet neighbours by itself** on the page **Channels**, nodes on a common channel call each other with UI frames to `FLXNET` and
 set up the link without an entry. This suits channels on which only known nodes operate.
 
+::: since 4.0.4071
+A station found this way counts as a node only once it has sent the FlexNet init on the link. Until then it has the rights of a user
+only: if it connects to PaxNet and sends text, or nothing for 30 seconds, it gets the prompt.
+:::
+
 ## NET/ROM {#netrom}
 
 1. On the page **Network** enter an **Alias** of six characters at most. Without an alias NET/ROM is switched off.

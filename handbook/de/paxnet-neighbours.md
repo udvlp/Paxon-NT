@@ -55,6 +55,11 @@ bleibt es bei einem Versuch.
 Mit **FlexNet-Nachbarn selbst finden** auf der Seite **Kanäle** rufen sich Knoten auf einem gemeinsamen Kanal mit UI-Frames an `FLXNET` und
 bauen den Link ohne Eintrag auf. Das eignet sich für Kanäle, auf denen nur bekannte Knoten arbeiten.
 
+::: since 4.0.4071
+Als Knoten gilt eine so gefundene Station erst, wenn sie auf dem Link das FlexNet-Init gesendet hat. Bis dahin hat sie nur die Rechte
+eines Benutzers: Verbindet sie sich mit PaxNet und schickt Text oder 30 Sekunden lang nichts, erhält sie den Prompt.
+:::
+
 ## NET/ROM {#netrom}
 
 1. Vergib auf der Seite **Netz** einen **Alias** mit höchstens sechs Zeichen. Ohne Alias ist NET/ROM ausgeschaltet.

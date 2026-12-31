@@ -58,6 +58,9 @@ const FIRST_CALL: u64 = 5000;
 const FOUND_TRIES: u32 = 3;
 const FOUND_KEPT: u64 = 3_600_000;
 const MAX_FOUND: usize = 20;
+/// When there are so many, one that has not shown itself to be a node makes room for another
+/// once nothing has been heard of it for so long.
+const FOUND_PLACE: u64 = 60_000;
 /// The highest cost of a way that is the settings' to say.
 const MAX_LOCAL: u32 = 10_000;
 
@@ -206,6 +209,9 @@ struct Peer {
     option: LinkOption,
     /// When a neighbour that is not of the settings has been heard last.
     found: Option<u64>,
+    /// An init has come from it: it is a node. Until then one that is found has only said so.
+    #[serde(default)]
+    confirmed: bool,
     state: State,
     /// Attempts in a row that have come to nothing.
     failures: u32,
@@ -247,6 +253,11 @@ impl Peer {
 
     fn is_node(&self) -> bool {
         self.kind == PeerKind::FlexNet
+    }
+
+    fn is_unconfirmed(&self) -> bool {
+        let up = matches!(self.state, State::Up { .. });
+        self.is_node() && self.found.is_some() && !self.confirmed && !up
     }
 
     fn high(&self, n: Neighbour) -> u8 {
@@ -334,6 +345,7 @@ impl FlexNet {
                 high: c.high,
                 option: c.option,
                 found: None,
+                confirmed: false,
                 state: State::Down { open: Some(now) },
                 failures: 0,
                 outages: VecDeque::new(),
@@ -485,7 +497,7 @@ impl FlexNet {
             // nothing else counts before
             (Some(Message::Init { high, compression }), _) => {
                 // text that begins like one
-                if !plain || (4..=6).contains(&data.len()) {
+                if !plain || FlexNet::is_init(data) {
                     self.started(now, from, high, compression);
                 }
             }
@@ -508,7 +520,7 @@ impl FlexNet {
         let Some(p) = self.peers.get_mut(&from) else { return };
         let answer = match p.state {
             State::Waiting { .. } => {
-                p.state = State::Up { since: now };
+                (p.state, p.confirmed) = (State::Up { since: now }, true);
                 false
             }
             State::Up { .. } => p.link.answered.is_none_or(|t| now >= t + AGAIN),
@@ -560,6 +572,9 @@ impl FlexNet {
         if own || !from.call.is_valid() || !self.find.iter().any(|(p, _)| *p == from.port) {
             return;
         }
+        if !self.peers.contains_key(&from) {
+            self.make_place(now);
+        }
         let found = self.peers.values().filter(|p| p.found.is_some()).count();
         match self.peers.get_mut(&from) {
             Some(p) => p.found = p.found.map(|_| now),
@@ -570,6 +585,7 @@ impl FlexNet {
                     high: 0,
                     option: LinkOption::Normal,
                     found: Some(now),
+                    confirmed: false,
                     state: State::Down { open: first.then_some(now + FIRST_CALL) },
                     failures: 0,
                     outages: VecDeque::new(),
@@ -585,6 +601,46 @@ impl FlexNet {
             None => {}
         }
         self.run(now);
+    }
+
+    /// Forgets a neighbour that has only said it is one, if there are too many to find another.
+    fn make_place(&mut self, now: u64) {
+        if self.peers.values().filter(|p| p.found.is_some()).count() < MAX_FOUND {
+            return;
+        }
+        let gives_way = |p: &Peer| p.is_unconfirmed() && matches!(p.state, State::Down { .. });
+        let all = self.peers.iter().filter(|(_, p)| gives_way(p));
+        let oldest = all.filter_map(|(n, p)| Some((p.found?, *n))).min();
+        if let Some((_, n)) = oldest.filter(|(t, _)| now >= t + FOUND_PLACE) {
+            self.peers.remove(&n);
+        }
+    }
+
+    /// Whether the neighbour is one that has been found and has only said so far that it is a
+    /// node.
+    pub fn is_unconfirmed(&self, n: Neighbour) -> bool {
+        self.peers.get(&n).is_some_and(Peer::is_unconfirmed)
+    }
+
+    /// Since when the link to such a neighbour waits for its init.
+    pub fn unconfirmed_since(&self, n: Neighbour) -> Option<u64> {
+        match self.peers.get(&n).filter(|p| p.is_unconfirmed())?.state {
+            State::Waiting { since } => Some(since),
+            _ => None,
+        }
+    }
+
+    /// Whether text is the init of a node that sends it with the PID of text.
+    pub fn is_init(data: &[u8]) -> bool {
+        (4..=6).contains(&data.len()) && matches!(Message::read(data), Some(Message::Init { .. }))
+    }
+
+    /// Such a neighbour is none: its link is a user's.
+    pub fn is_no_node(&mut self, now: u64, n: Neighbour) {
+        if self.is_unconfirmed(n) {
+            self.peers.remove(&n);
+            self.forget(now, n, true);
+        }
     }
 
     /// I frames of the link not acknowledged yet, told after every change.

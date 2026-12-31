@@ -977,6 +977,7 @@ dependencies = [
  "socket2",
  "soundcard",
  "soundmodem",
+ "tempfile",
  "windows-sys 0.101.0",
  "winreg",
 ]

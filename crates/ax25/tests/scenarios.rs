@@ -3345,3 +3345,102 @@ fn t2_waits_for_the_poll_of_a_station_that_polls() {
         assert_eq!(out.len() + sent_in(&mut s, 2000).len(), 1, "{ns}");
     }
 }
+
+/// Lets `ms` pass; the times at which B polls with an RR, each answered with `answer`.
+fn busy_polls(s: &mut Sim, ms: u32, answer: Option<u8>) -> Vec<u32> {
+    let mut polls = Vec::new();
+    for t in 1..=ms / 100 {
+        s.b.engine.advance(100);
+        s.b.engine.process();
+        for f in sent_by_b(s) {
+            assert!(f.kind() == FrameKind::RR && f.cmd && f.pf, "{f:?}");
+            polls.push(t * 100);
+            if let Some(ctl) = answer {
+                input_ctl(s, ctl, false);
+                s.b.engine.process();
+            }
+        }
+    }
+    polls
+}
+
+/// B has data, A has acknowledged all before and is not ready to receive.
+fn waits_for_a(p: Params) -> Sim {
+    let mut s = connected_b(ax25::AirTime::Off);
+    s.b.engine.set_params(p);
+    assert!(s.b.engine.send_data(s.b.handle, b"one"));
+    s.b.engine.process();
+    assert_eq!(sent_by_b(&mut s).len(), 1);
+    input_ctl(&mut s, 0x25, false);
+    assert_eq!(s.b.info().unwrap().state, State::RemoteBusy);
+    s
+}
+
+#[test]
+fn a_busy_station_is_asked_while_data_waits() {
+    for t3 in [0, 180_000] {
+        let p = Params { t3, ..test_params() };
+        // nothing waits: T3 only
+        let mut s = waits_for_a(p);
+        assert_eq!(busy_polls(&mut s, 170_000, Some(0x35)), []);
+        // less and less often as long as it is busy
+        assert!(s.b.engine.send_data(s.b.handle, b"two"));
+        s.b.engine.process();
+        assert_eq!(s.b.engine.next_timeout(), Some(10_000));
+        let polls = busy_polls(&mut s, 200_000, Some(0x35));
+        assert_eq!(polls, [10_000, 30_000, 70_000, 130_000, 190_000], "T3 {t3}");
+        // its RR has been lost: the answer to the next poll lets the data go
+        s.b.engine.advance(50_000);
+        let f = sent_by_b(&mut s);
+        assert!(f.len() == 1 && f[0].cmd && f[0].pf, "{f:?}");
+        input_ctl(&mut s, 0x31, false);
+        s.b.engine.process();
+        let f = sent_by_b(&mut s);
+        assert!(f.len() == 1 && f[0].kind() == FrameKind::I && f[0].info == b"two", "{f:?}");
+        // the next time it starts again
+        input_ctl(&mut s, 0x45, false);
+        assert!(s.b.engine.send_data(s.b.handle, b"three"));
+        s.b.engine.process();
+        assert_eq!(busy_polls(&mut s, 12_000, Some(0x55)), [10_000]);
+    }
+}
+
+#[test]
+fn a_busy_station_that_has_gone_is_noticed() {
+    let mut s = waits_for_a(Params { t3: 0, ..test_params() });
+    assert!(s.b.engine.send_data(s.b.handle, b"two"));
+    s.b.engine.process();
+    for _ in 0..4000 {
+        s.b.engine.advance(100);
+        s.b.engine.process();
+        s.b.handle_events();
+    }
+    assert_eq!(s.b.reason, Some(Reason::LinkFailure));
+}
+
+#[test]
+fn a_busy_station_that_says_it_is_ready_is_not_asked() {
+    let mut s = waits_for_a(test_params());
+    assert!(s.b.engine.send_data(s.b.handle, b"two"));
+    assert_eq!(busy_polls(&mut s, 5000, None), []);
+    input_ctl(&mut s, 0x21, false);
+    s.b.engine.process();
+    assert_eq!(sent_by_b(&mut s).len(), 1);
+    input_ctl(&mut s, 0x41, false);
+    assert_eq!(busy_polls(&mut s, 100_000, None), []);
+}
+
+/// The disconnect after the data waits for the station; a second one does not.
+#[test]
+fn a_busy_station_is_left_without_the_data() {
+    let mut s = waits_for_a(test_params());
+    assert!(s.b.engine.send_data(s.b.handle, b"two"));
+    s.b.engine.disconnect(s.b.handle, false);
+    let polls = busy_polls(&mut s, 80_000, Some(0x35));
+    assert_eq!(polls.len(), 3, "still there: {polls:?}");
+    s.b.engine.disconnect(s.b.handle, true);
+    let f = sent_by_b(&mut s);
+    assert!(f.len() == 1 && f[0].kind() == FrameKind::DISC, "{f:?}");
+    input_ctl(&mut s, 0x73, false);
+    assert_eq!(s.b.reason, Some(Reason::Normal));
+}

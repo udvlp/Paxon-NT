@@ -511,3 +511,141 @@ fn a_far_station_that_sets_its_link_up_again() {
     assert!(net.stations[caller].text.contains("*** reconnected to DB0AAA"));
     assert!(net.stations[caller].link.is_some());
 }
+
+/// The node finds neighbours on the first port, and `peer` has said that it is one.
+fn announced(peer: &str, change: impl FnOnce(&mut Config)) -> Node {
+    let mut n = one(|c| {
+        c.ports[0].find = true;
+        change(c);
+    });
+    hears(&mut n, 1, ui(peer, "FLXNET", 0xCE, b""));
+    n
+}
+
+fn ends(a: &[Action]) -> bool {
+    a.iter().any(|a| matches!(a, Action::Disconnect { .. }))
+}
+
+/// Anybody can say that they are a node: a user who has gets the prompt all the same.
+#[test]
+fn a_user_who_has_said_to_be_a_node() {
+    // (the call of the one is lower than that of the node, of the other higher)
+    for peer in ["DL1USR", "DA1USR"] {
+        let mut n = announced(peer, |_| {});
+        let (link, a) = comes(&mut n, 1000, 1, peer);
+        assert!(!text(&a).contains("PaxNet"), "a node gets no greeting");
+        // the first line is one already
+        let t = text(&says(&mut n, 5000, link, "p\r"));
+        assert!(t.starts_with("PaxNet") && t.matches("=>").count() == 2, "{t}");
+        assert!(n.trunks.is_empty() && matches!(n.links[&link].role, Role::Session(_)));
+        // it is no neighbour any more: the next time there is the greeting at once
+        n.input(at(6000), Input::Down { link, reason: Reason::Normal });
+        assert!(text(&comes(&mut n, 7000, 1, peer).1).contains("PaxNet"));
+    }
+}
+
+/// Who says nothing gets the prompt after a while; a node whose init comes later is one then.
+#[test]
+fn a_silent_caller_who_has_said_to_be_a_node() {
+    let mut n = announced("DL1USR", |_| {});
+    let (link, _) = comes(&mut n, 1000, 1, "DL1USR");
+    assert!(n.poll(at(1000)).unwrap() <= 1000 + neighbours::SILENT);
+    n.poll(at(neighbours::SILENT));
+    assert!(!text(&n.take_actions()).contains("PaxNet"));
+    n.poll(at(1000 + neighbours::SILENT));
+    assert!(text(&n.take_actions()).contains("PaxNet"));
+    tells(&mut n, 40_000, link, b"0?  !\r");
+    let of = Neighbour { port: Port(1), call: call("DL1USR") };
+    assert!(n.trunks.contains_key(&of) && n.flexnet.knows(of) && !n.is_unconfirmed(of));
+}
+
+/// Text on the link of a node that has shown itself to be one, on one the node has set up, and
+/// an init with the PID of text.
+#[test]
+fn text_of_a_node_makes_it_no_user() {
+    let of = Neighbour { port: Port(1), call: call("DL1USR") };
+    let mut n = announced("DL1USR", |_| {});
+    let (link, _) = comes(&mut n, 1000, 1, "DL1USR");
+    says(&mut n, 1000, link, "0?  !\r");
+    says(&mut n, 2000, link, "p\r");
+    n.poll(at(100_000));
+    assert!(n.trunks.contains_key(&of));
+    // also the next time, before its init
+    n.input(at(100_000), Input::Down { link, reason: Reason::Normal });
+    n.take_actions();
+    let (link, _) = comes(&mut n, 101_000, 1, "DL1USR");
+    says(&mut n, 102_000, link, "p\r");
+    n.poll(at(140_000));
+    assert!(n.trunks.contains_key(&of));
+
+    let mut n = announced("DL1USR", |_| {});
+    n.poll(at(6000));
+    let link = n.trunks[&of].link;
+    n.input(at(7000), Input::Up { link });
+    n.input(at(7000), Input::Room { link, frames: 1000, most: 1000 });
+    says(&mut n, 8000, link, "Welcome\r");
+    n.poll(at(100_000));
+    assert!(n.trunks.contains_key(&of));
+    // the station has set it up anew: it may be its user now
+    n.input(at(101_000), Input::Reset { link });
+    n.take_actions();
+    assert!(text(&says(&mut n, 102_000, link, "p\r")).contains("PaxNet"));
+}
+
+/// To say that one is a node opens no port without users, and no way around the limits.
+#[test]
+fn who_has_said_to_be_a_node_has_no_more_rights() {
+    let mut n = announced("DL1USR", |c| c.ports[0].users = false);
+    let (link, _) = comes(&mut n, 1000, 1, "DL1USR");
+    let a = says(&mut n, 2000, link, "p\r");
+    assert!(ends(&a) && !text(&a).contains("PaxNet"));
+    // nor a way through the node
+    hears(&mut n, 1, ui("DL2USR", "FLXNET", 0xCE, b""));
+    hears(&mut n, 2, ui("DL2BBB", "QST", PID_TEXT, b""));
+    let link = n.new_link();
+    let via = vec![Digi { call: call("DB0NOD"), repeated: true }];
+    let (my, peer) = (call("DL2BBB"), call("DL2USR"));
+    n.input(at(3000), Input::Incoming { link, port: Port(1), my, peer, via });
+    assert_eq!(n.take_actions(), [Action::Refuse { link }]);
+
+    let mut n = announced("DL1USR", |c| c.connects = 1);
+    let (_, a) = comes(&mut n, 1000, 1, "DL1USR-1");
+    assert!(text(&a).contains("PaxNet"));
+    let (link, _) = comes(&mut n, 2000, 1, "DL1USR");
+    assert!(ends(&says(&mut n, 3000, link, "p\r")));
+}
+
+/// The mailbox is for them as for others, under its call.
+#[test]
+fn who_has_said_to_be_a_node_reaches_the_mailbox() {
+    let mut n = announced("DL1USR", |c| {
+        c.calls.push(call("DB0NOD-8"));
+        (c.mailbox.on, c.mailbox_call) = (true, Some(call("DB0NOD-8")));
+    });
+    let link = n.new_link();
+    let (my, peer) = (call("DB0NOD-8"), call("DL1USR"));
+    n.input(at(1000), Input::Incoming { link, port: Port(1), my, peer, via: vec![] });
+    assert!(n.trunks.is_empty() && n.is_in_mailbox(&n.links[&link]));
+}
+
+/// Stations that only say they are nodes do not keep a real one away for long.
+#[test]
+fn invented_nodes_make_room() {
+    let mut n = announced("DB0AAA", |_| {});
+    let (link, _) = comes(&mut n, 600, 1, "DB0AAA");
+    tells(&mut n, 700, link, b"0?  !\r");
+    let hears_at = |n: &mut Node, ms, who: &str| {
+        let frame = ui(who, "FLXNET", 0xCE, b"");
+        n.input(at(ms), Input::Heard { port: Port(1), frame });
+        n.take_actions();
+        n.flexnet.knows(Neighbour { port: Port(1), call: call(who) })
+    };
+    // (lower than the call of the node, which waits for them)
+    for i in 0..40 {
+        assert_eq!(hears_at(&mut n, 1000 + i, &format!("DA{i}XX")), i < 19, "{i}");
+    }
+    assert!(!hears_at(&mut n, 2000, "DB0NEW"));
+    assert!(hears_at(&mut n, 62_000, "DB0NEW"));
+    assert_eq!(n.flexnet.peers().count(), 20);
+    assert!(n.flexnet.knows(Neighbour { port: Port(1), call: call("DB0AAA") }));
+}

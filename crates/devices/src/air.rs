@@ -69,7 +69,8 @@ impl Air {
     }
 
     /// Among the modems of `stations` (tests).
-    pub(crate) fn join_in(stations: &Shared, place: Place) -> Air {
+    pub(crate) fn join_in(stations: &Shared, mut place: Place) -> Air {
+        place.ptt.port = crate::line::resolved(&place.ptt.port);
         let mut s = lock(stations);
         s.next += 1;
         let id = s.next;

@@ -131,6 +131,10 @@ pub(super) struct Link {
     /// Runs while `rs_type` waits; stopped then: the response goes at the next `advance`.
     pub(super) t2: Timer,
     pub(super) t3: Timer,
+    /// Runs while data waits for a station that is not ready to receive, then it is polled; and
+    /// how long it has run last.
+    pub(super) busy_poll: Timer,
+    pub(super) busy_wait: u32,
     pub(super) rtt: u32,
     pub(super) srtt: u32,
     pub(super) irtt: u32,
@@ -232,6 +236,8 @@ impl Link {
             t1: Timer::STOPPED,
             t2: Timer::STOPPED,
             t3: Timer::STOPPED,
+            busy_poll: Timer::STOPPED,
+            busy_wait: 0,
             rtt: 0,
             srtt: 0,
             irtt: 0,
@@ -270,6 +276,29 @@ impl Link {
             i_resent: 0,
             i_received: 0,
             rejects: 0,
+        }
+    }
+
+    /// The other station has sent an RNR last, and no poll waits for its answer.
+    pub(super) fn is_peer_busy(&self) -> bool {
+        matches!(
+            self.state,
+            State::RemoteBusy | State::BothBusy | State::RejSentRemoteBusy | State::RejSentBothBusy
+        )
+    }
+
+    /// Runs the timer of the poll for a station that is not ready to receive as long as data
+    /// waits for it. `on`: the own timers run.
+    pub(super) fn time_busy_poll(&mut self, on: bool) {
+        let polled = matches!(self.state, State::WaitAckRemoteBusy | State::WaitAckBothBusy);
+        if !on || self.send_list.is_empty() || !self.is_peer_busy() && !polled {
+            (self.busy_poll, self.busy_wait) = (Timer::STOPPED, 0);
+        } else if !polled && !self.t1.is_running() && !self.busy_poll.is_running() {
+            self.busy_wait = match self.busy_wait {
+                0 => self.it1.clamp(BUSY_POLL, BUSY_POLL_MAX),
+                t => (t * 2).min(BUSY_POLL_MAX),
+            };
+            self.busy_poll = Timer::ms(self.busy_wait);
         }
     }
 

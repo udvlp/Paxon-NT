@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use ax25::{Callsign, Digi, Frame, PID_TEXT};
 
 use crate::config::LinkKind;
-use crate::flexnet::{self, PeerKind};
+use crate::flexnet::{self, FlexNet, PeerKind};
+use crate::session::Session;
 use crate::{
     Action, Clock, Config, Input, Link, LinkId, Neighbour, Node, Port, QUEUE, Role, netrom,
 };
@@ -20,6 +21,9 @@ pub(crate) const PID_NETROM: u8 = 0xCF;
 pub(crate) const LOCAL_COST: u32 = 20;
 /// The quality of a port for the neighbours NODES broadcasts tell of.
 const QUALITY: u8 = 192;
+/// A caller that has announced itself as a FlexNet node and says nothing for so long gets the
+/// prompt: a node sends its init at once, and one that comes later makes the link a node's again.
+pub(crate) const SILENT: u64 = 30_000;
 /// Times the protocols and the links may have something for each other in one call.
 const MAX_ROUNDS: usize = 1000;
 
@@ -30,6 +34,15 @@ pub(crate) struct Trunk {
     /// The protocols that have been told that it is up.
     pub flexnet: bool,
     pub netrom: bool,
+    /// Set up by this node, and not anew by the neighbour since.
+    #[serde(default)]
+    pub ours: bool,
+}
+
+impl Trunk {
+    fn new(link: LinkId, ours: bool) -> Trunk {
+        Trunk { link, flexnet: false, netrom: false, ours }
+    }
 }
 
 impl Node {
@@ -116,13 +129,19 @@ impl Node {
                 && l.via.iter().all(|v| back.next() == Some(v))
                 && back.next() == Some(&l.call)
         };
-        self.is_neighbour(Neighbour { port, call: last })
+        let n = Neighbour { port, call: last };
+        self.is_neighbour(n) && !self.is_unconfirmed(n)
             || self.config.links.iter().any(|l| over(&l))
     }
 
     /// Whether a connect to the node from here is that of a neighbour.
     pub(crate) fn is_neighbour(&self, n: Neighbour) -> bool {
         self.flexnet.knows(n) || self.netrom.knows(n)
+    }
+
+    /// Whether the neighbour has only said that it is a FlexNet node: any station can.
+    pub(crate) fn is_unconfirmed(&self, n: Neighbour) -> bool {
+        self.flexnet.is_unconfirmed(n) && !self.netrom.knows(n)
     }
 
     /// Does what the protocols and the links have for each other, until nothing is left. Whether
@@ -276,7 +295,7 @@ impl Node {
         let via = self.way_to(to).iter().map(digi).collect();
         let l = self.link(now, to.port, to.call, Role::Trunk(to));
         self.links.insert(link, l);
-        self.trunks.insert(to, Trunk { link, flexnet: false, netrom: false });
+        self.trunks.insert(to, Trunk::new(link, true));
         self.actions.push(Action::Connect { link, port: to.port, my, peer: to.call, via });
     }
 
@@ -294,9 +313,57 @@ impl Node {
         l.role = Role::Trunk(from);
         l.up = true;
         self.links.insert(link, l);
-        self.trunks.insert(from, Trunk { link, flexnet: false, netrom: false });
+        self.trunks.insert(from, Trunk::new(link, false));
         self.actions.push(Action::Accept { link });
-        self.trunk_up(now, from);
+        // (given up with the link before)
+        if !self.is_neighbour(from) {
+            self.flexnet.announced(now.ms, from);
+        }
+        if self.is_neighbour(from) {
+            self.trunk_up(now, from);
+        } else {
+            self.trunk_is_visitor(now, from);
+        }
+    }
+
+    /// The link a neighbour has set up and on which it has not shown itself to be a node yet,
+    /// though it has said so: it may be a user's. With the time since when it waits.
+    fn doubtful(&self, n: Neighbour) -> Option<u64> {
+        let t = self.trunks.get(&n).filter(|t| !t.ours)?;
+        let runs = self.links.get(&t.link).is_some_and(|l| !l.ending && !l.ended);
+        self.flexnet.unconfirmed_since(n).filter(|_| runs && !self.netrom.knows(n))
+    }
+
+    /// Callers that have announced themselves as nodes and say nothing get the prompt. Returns
+    /// when the next one does.
+    pub(crate) fn greet_silent(&mut self, now: Clock) -> Option<u64> {
+        let all = self.trunks.keys().filter_map(|n| Some((self.doubtful(*n)? + SILENT, *n)));
+        let (due, later): (Vec<_>, Vec<_>) = all.partition(|(t, _)| *t <= now.ms);
+        for (_, n) in due {
+            self.trunk_is_visitor(now, n);
+        }
+        later.into_iter().map(|(t, _)| t).min()
+    }
+
+    /// A caller that has announced itself as a node is a user, and gets the prompt if it may
+    /// have it.
+    fn trunk_is_visitor(&mut self, now: Clock, n: Neighbour) {
+        let Some(link) = self.trunks.remove(&n).map(|t| t.link) else { return };
+        self.renewed.remove(&n);
+        self.flexnet.is_no_node(now.ms, n);
+        let Some(l) = self.links.get_mut(&link) else { return };
+        l.out.clear();
+        l.role = Role::Gone;
+        let way = l.way.clone();
+        if !self.admits(n.port, n.call, &way) {
+            self.refused += 1;
+            return self.end(link, false);
+        }
+        if let Some(l) = self.links.get_mut(&link) {
+            l.role = Role::Session(Session::new(now.ms));
+        }
+        self.taken += 1;
+        self.greet(link);
     }
 
     /// Tells the protocols that have not heard of it that the link is up.
@@ -351,7 +418,7 @@ impl Node {
         l.out.clear();
         // (the visitor may have been held)
         self.actions.push(Action::SetRoom { link, frames: QUEUE });
-        self.trunks.insert(n, Trunk { link, flexnet: false, netrom: false });
+        self.trunks.insert(n, Trunk::new(link, false));
         self.trunk_up(now, n);
         self.trunk_data(now, n, pid, data);
     }
@@ -375,6 +442,14 @@ impl Node {
                     }
                 }
                 self.netrom.received(now.ms, n, data);
+            }
+            // the line of a user
+            PID_TEXT
+                if !data.is_empty() && !FlexNet::is_init(data) && self.doubtful(n).is_some() =>
+            {
+                let Some(link) = self.trunks.get(&n).map(|t| t.link) else { return };
+                self.trunk_is_visitor(now, n);
+                self.data(now, link, pid, data.to_vec());
             }
             PID_FLEXNET | PID_TEXT => {
                 self.flexnet.received(now.ms, n, pid == PID_TEXT, data);

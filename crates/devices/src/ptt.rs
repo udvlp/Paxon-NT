@@ -331,9 +331,9 @@ impl Drop for Ptt {
     }
 }
 
-/// A serial port under one name, however its case (Windows).
+/// A serial port under one name, however its case (Windows) or the link to it (Unix).
 fn serial_name(port: &str) -> String {
-    if cfg!(windows) { port.to_ascii_uppercase() } else { port.to_string() }
+    if cfg!(windows) { port.to_ascii_uppercase() } else { crate::line::resolved(port) }
 }
 
 /// Opens a serial port, both lines off: the other one may key an interface as well (or a

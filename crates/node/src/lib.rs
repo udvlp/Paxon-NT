@@ -189,6 +189,9 @@ pub enum Action {
 const QUEUE: usize = 8;
 /// With so many (1 MB) the link ends: its device cannot be held.
 const FLOOD: usize = 4096;
+/// A link that is to end once its data has gone out ends without it when the station has taken
+/// nothing for so long: one that is not ready to receive could keep it for ever.
+const LINGER: u64 = 600_000;
 /// Times the protocols are asked for what is due in one call.
 const MAX_POLLS: usize = 5;
 /// Connects the node takes at a time.
@@ -265,6 +268,9 @@ struct Link {
     ending: bool,
     /// The end has been asked for.
     ended: bool,
+    /// When a link that is to end after its data ends without it, unless the station takes some.
+    #[serde(default)]
+    lingers: Option<u64>,
     since: u64,
     /// The ends of line at the end of what has been said to it, two at most: a prompt has one
     /// empty line before it, never two.
@@ -470,6 +476,8 @@ impl Node {
         let stations = self.run_stations(now);
         let convers = self.poll_convers(now);
         let mail = self.tidy_mailbox(now);
+        let silent = self.greet_silent(now);
+        self.end_lingering(now.ms);
         self.settle(now);
         // (what one has for the other may change its time)
         let mut protocols = [None; 2];
@@ -480,7 +488,18 @@ impl Node {
             }
             protocols = [Some(now.ms + 1); 2];
         }
-        [idle, find, ping, stations, convers, mail].into_iter().chain(protocols).flatten().min()
+        let lingers = self.links.values().filter_map(|l| l.lingers).min();
+        let own = [idle, find, ping, stations, convers, mail, silent, lingers];
+        own.into_iter().chain(protocols).flatten().min()
+    }
+
+    /// Ends the links whose stations take nothing of what is left for them.
+    fn end_lingering(&mut self, now: u64) {
+        let due = |l: &Link| l.lingers.is_some_and(|t| t <= now);
+        let due = self.links.iter().filter(|(_, l)| due(l)).map(|(id, _)| *id);
+        for link in due.collect::<Vec<_>>() {
+            self.end(link, false);
+        }
     }
 
     /// What the links of `port` have carried since the last call.
@@ -537,7 +556,9 @@ impl Node {
         l.hop = way.last().copied().unwrap_or(peer);
         l.way = way;
         let from = Neighbour { port, call: peer };
-        if ours(&my) && self.is_neighbour(from) {
+        // (who has only said that it is a node may want the mailbox)
+        let mailbox = self.config.is_mailbox(my) && self.is_unconfirmed(from);
+        if ours(&my) && self.is_neighbour(from) && !mailbox {
             // (one that has found itself is a station like others)
             if self.is_blocked(port, peer) && !self.in_settings(from) {
                 return self.refuse(link);
@@ -607,6 +628,7 @@ impl Node {
             touched: false,
             ending: false,
             ended: false,
+            lingers: None,
             since: now.ms,
             tail: 0,
         }
@@ -870,6 +892,9 @@ impl Node {
         let trunk = if let Role::Trunk(n) = role { Some(*n) } else { None };
         self.links.insert(link, l);
         if let Some(n) = trunk {
+            if let Some(t) = self.trunks.get_mut(&n) {
+                t.ours = false;
+            }
             self.flexnet.restarted(now.ms, n);
             return self.netrom.restarted(now.ms, n);
         }
@@ -882,10 +907,11 @@ impl Node {
         }
     }
 
-    /// Ends a link, `after_data`: with what waits for it. It takes nothing more.
+    /// Ends a link, `after_data`: with what waits for it. It takes nothing more. One that is
+    /// ending after its data can still be ended at once.
     fn end(&mut self, link: LinkId, after_data: bool) {
         let Some(l) = self.links.get_mut(&link) else { return };
-        if l.ended {
+        if l.ended && (after_data || !l.ending) {
             return;
         }
         self.give_answer(link);
@@ -894,7 +920,7 @@ impl Node {
             l.ending = true;
             l.touched = true;
         } else {
-            l.ended = true;
+            (l.ending, l.ended, l.lingers) = (false, true, None);
             l.out.clear();
             self.actions.push(Action::Disconnect { link, after_data: false });
         }
@@ -1012,6 +1038,10 @@ impl Node {
     fn flush_link(&mut self, now: Clock, link: LinkId) {
         self.fill_from_monitor(link);
         self.fill_from_mailbox(now, link);
+        // it is to end now, or the station has taken something
+        if let Some(l) = self.links.get_mut(&link).filter(|l| l.ending) {
+            l.lingers = Some(now.ms + LINGER);
+        }
         let Some(l) = self.links.get_mut(&link).filter(|l| l.up && !l.ended) else { return };
         while l.room > 0
             && let Some((pid, data)) = l.out.pop_front()

@@ -277,6 +277,10 @@ const DAMA_DIGI_ANSWER: u64 = 3000;
 /// Received I frames a link keeps for a host that takes nothing; further ones are not taken
 /// (and answered with RNR).
 const RCVD_MAX: usize = 64;
+/// The time until a station that is not ready to receive is polled, the first one at least and
+/// the longest.
+const BUSY_POLL: u32 = 10_000;
+const BUSY_POLL_MAX: u32 = 60_000;
 
 /// Everything of the engine but the link table, so that a link and the rest can be borrowed
 /// at the same time.
@@ -478,6 +482,10 @@ enum Held {
 ///   without an answer the headers are full until the other station answers one; when that has
 ///   happened 3 times without a short one from it, until a short one comes. Full headers are
 ///   taken at any time.
+/// * While data waits for a station that is not ready to receive (RNR) and nothing is
+///   outstanding, it is polled after T1, 10 s at least, then after twice the time each, 60 s at
+///   most (AX.25 2.2, 6.4.9 polls after T1; TheFirmware waits for T3, for ever without one): the
+///   RR that tells of its end may be lost, and not every station repeats it. Not under DAMA.
 /// * In own busy at most 64 received I frames are kept; further ones are not acknowledged and
 ///   answered with RNR.
 /// * Own busy is announced with an RNR after T2 also when no acknowledgement is due, and a REJ
