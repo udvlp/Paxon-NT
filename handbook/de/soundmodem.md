@@ -82,8 +82,12 @@ oder das Signal zu schwach.
 Die gestrichelten Linien markieren den Platz des Signals: bei Robust Packet die beiden äußeren Träger (1290 und 1710 Hz), bei AFSK
 die beiden Töne. Stell den Transceiver so ein, dass die Pakete der Gegenstation dazwischen liegen. Bei 9600 Bit/s gibt es keine Linien.
 
-Die Farben richten sich nach dem Rauschen. Ist der obere Teil des Spektrums durchgehend dunkel, begrenzt das Filter des Transceivers. Beim
-Senden steht das Bild still, außer bei **Vollduplex**.
+Die Farben richten sich nach dem Rauschen. Ist der obere Teil des Spektrums durchgehend dunkel, begrenzt das Filter des Transceivers.
+:::
+
+::: since 4.0.4071
+Eigene Aussendungen, auch die Testsignale, erscheinen auf gleichmäßig dunklem Grund wie eine starke Station, unabhängig vom Sendepegel:
+Paxon zeigt, was es an die Soundkarte gibt, nicht das Signal des Senders. Bei **Vollduplex** läuft stattdessen die Aufnahme weiter.
 :::
 
 ## Robust Packet {#robust-packet}

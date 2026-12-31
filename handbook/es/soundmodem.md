@@ -82,8 +82,13 @@ es demasiado débil.
 Las líneas discontinuas marcan el lugar de la señal: con Robust Packet, las dos portadoras exteriores (1290 y 1710 Hz); con AFSK, los dos
 tonos. Sintoniza el transceptor de modo que los paquetes de la estación remota queden entre ellas. A 9600 bit/s no hay líneas.
 
-Los colores se ajustan al ruido. Si la parte superior del espectro está siempre oscura, limita el filtro del transceptor. Durante la
-transmisión la imagen se detiene, salvo con **Dúplex completo**.
+Los colores se ajustan al ruido. Si la parte superior del espectro está siempre oscura, limita el filtro del transceptor.
+:::
+
+::: since 4.0.4071
+Las transmisiones propias, también las señales de prueba, aparecen sobre un fondo uniformemente oscuro como una estación fuerte, sea cual
+sea el nivel de transmisión: Paxon muestra lo que entrega a la tarjeta de sonido, no la señal del transmisor. Con **Dúplex completo**
+sigue en su lugar la grabación.
 :::
 
 ## Robust Packet {#robust-packet}

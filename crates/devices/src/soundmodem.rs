@@ -219,8 +219,68 @@ pub struct Soundmodem {
     /// The spectrum of the recording, and its lines since they were last told.
     spectrum: Option<Spectrum>,
     waterfall: Waterfall,
-    /// When [`Output::signal`] was given last.
+    /// Our own transmission in half duplex, which takes the place of the recording there.
+    sent: Sent,
+    /// When [`Output::signal`] or [`Output::waterfall`] was given last.
     told: Option<Instant>,
+}
+
+/// Our own transmission for the waterfall. It is shown like a strong station, whatever the
+/// transmit level: the colours follow the noise of the receiver, and at its real level even its
+/// weakest side lobes would shine.
+#[derive(Default)]
+struct Sent {
+    /// The spectrum at the sample rate of the playing device; none in full duplex, where the
+    /// recording goes on.
+    spectrum: Option<Spectrum>,
+    rate: u32,
+    /// The samples handed to the sound card whose turn has not come yet.
+    samples: VecDeque<f32>,
+    /// The noise of the last line received: what lies below it is not seen.
+    noise: u8,
+    /// The loudest value of the transmission so far.
+    loudest: u8,
+}
+
+/// So far above the noise our own transmission is shown, in half dB.
+const SENT_ABOVE: i32 = 60;
+
+impl Sent {
+    /// Takes the samples handed to the sound card.
+    fn add(&mut self, samples: &[f32]) {
+        if self.spectrum.is_some() {
+            self.samples.extend(samples);
+        }
+    }
+
+    /// The lines of the next `time` seconds of the transmission.
+    fn play(&mut self, time: f64, mut line: impl FnMut([u8; Spectrum::WIDTH])) {
+        let Some(s) = &mut self.spectrum else { return };
+        let n = (time * f64::from(self.rate)).round() as usize;
+        let samples: Vec<f32> = self.samples.drain(..n.min(self.samples.len())).collect();
+        let noise = i32::from(self.noise);
+        s.push(&samples, |l| {
+            self.loudest = l.iter().copied().fold(self.loudest, u8::max);
+            let up = noise + SENT_ABOVE - i32::from(self.loudest);
+            line(l.map(|v| (i32::from(v) + up).max(noise).clamp(0, 255) as u8));
+        });
+    }
+
+    /// The transmission is over.
+    fn end(&mut self) {
+        self.samples.clear();
+        self.loudest = 0;
+        if let Some(s) = &mut self.spectrum {
+            s.restart();
+        }
+    }
+}
+
+/// The value half of a line lies below.
+fn median(line: &[u8; Spectrum::WIDTH]) -> u8 {
+    let mut sorted = *line;
+    sorted.sort_unstable();
+    sorted[Spectrum::WIDTH / 2]
 }
 
 /// How often the modem says how it receives.
@@ -256,6 +316,7 @@ impl Soundmodem {
             level_in: Level::default(),
             spectrum: None,
             waterfall: Waterfall::default(),
+            sent: Sent::default(),
             told: None,
         }
     }
@@ -270,6 +331,7 @@ impl Soundmodem {
             s.push(samples, |line| {
                 self.waterfall.next += 1;
                 self.waterfall.lines.extend_from_slice(&line);
+                self.sent.noise = median(&line);
             });
         }
         d.process_heard(samples, |h| {
@@ -300,8 +362,26 @@ impl Soundmodem {
                 last_errors: e.last_errors,
             });
             out.signal = Some(signal.clone());
-            let empty = Waterfall { lines: Vec::new(), ..self.waterfall.clone() };
-            out.waterfall = Some(std::mem::replace(&mut self.waterfall, empty));
+            self.tell_waterfall(out);
+        }
+    }
+
+    fn tell_waterfall(&mut self, out: &mut Output) {
+        let empty = Waterfall { lines: Vec::new(), ..self.waterfall.clone() };
+        out.waterfall = Some(std::mem::replace(&mut self.waterfall, empty));
+    }
+
+    /// In half duplex, while the transceiver sends: the waterfall goes on with our own
+    /// transmission, as long as the recording that came in meanwhile (`samples`).
+    fn show_sent(&mut self, samples: usize, now: Instant, out: &mut Output) {
+        let Some(d) = &self.demodulator else { return };
+        self.sent.play(samples as f64 / f64::from(d.sample_rate()), |line| {
+            self.waterfall.next += 1;
+            self.waterfall.lines.extend_from_slice(&line);
+        });
+        if !self.waterfall.is_empty() && self.told.is_none_or(|t| now >= t + SIGNAL_INTERVAL) {
+            self.told = Some(now);
+            self.tell_waterfall(out);
         }
     }
 
@@ -331,6 +411,7 @@ impl Soundmodem {
             if let Some(s) = &mut self.spectrum {
                 s.restart();
             }
+            self.sent.end();
         }
         sends
     }
@@ -357,9 +438,11 @@ impl Soundmodem {
             if !self.air.send(now, until + AIR_MARGIN) {
                 return Some(slot);
             }
-            to_bytes(&test.samples.take(n), &mut out.write);
+            let samples = test.samples.take(n);
             test.left -= n;
             test.played = Some(until);
+            to_bytes(&samples, &mut out.write);
+            self.sent.add(&samples);
             self.sending_until = Some(until + AIR_MARGIN);
         }
         self.test = None;
@@ -388,6 +471,7 @@ impl Soundmodem {
         m.sent(&frames);
         self.queue.clear();
         to_bytes(&samples, &mut out.write);
+        self.sent.add(&samples);
         self.sending_until = Some(until);
         true
     }
@@ -402,6 +486,7 @@ impl Protocol for Soundmodem {
         self.odd = None;
         self.signal = SignalStats::default();
         self.level_in = Level::default();
+        self.sent.end();
         self.told = None;
         if let (Some(d), Some(m)) = (&self.demodulator, &self.modulator) {
             out.debug(format!(
@@ -428,6 +513,11 @@ impl Protocol for Soundmodem {
             ..Waterfall::default()
         };
         self.spectrum = Some(spectrum);
+        self.sent = Sent {
+            spectrum: (!self.params.full_duplex).then(|| Spectrum::new(self.mode, rates.output)),
+            rate: rates.output,
+            ..Sent::default()
+        };
         let mut m = Modulator::new(self.mode, rates.output);
         m.set_level(self.level);
         m.set_emphasis(emphasis.into());
@@ -439,6 +529,7 @@ impl Protocol for Soundmodem {
         let samples = to_samples(data, &mut self.odd);
         // in half duplex the receiver hears only ourselves while we send
         if self.sending(now) && !self.params.full_duplex {
+            self.show_sent(samples.len(), now, out);
             return;
         }
         self.receive(&samples, now, out);
@@ -771,7 +862,8 @@ mod tests {
     }
 
     /// The spectrum of the recording is told line by line, ten a second, together with how the
-    /// modem receives; while it sends there is none.
+    /// modem receives; while it sends its own transmission takes the place, as long as that is
+    /// played, between its marks and like a strong station above the noise.
     #[test]
     fn the_spectrum_of_the_recording() {
         let mut now = Instant::now();
@@ -796,7 +888,63 @@ mod tests {
         m.send(&[frame("wait")], now, &mut Output::default());
         m.service(now, &mut Output::default());
         assert!(m.sending(now));
-        assert_eq!(run(&mut m, &mut now, 20).next, w.next);
+        let length = m.sending_until.unwrap() - AIR_MARGIN - now;
+        // (a line received may not have been told yet)
+        let before = m.waterfall.next;
+        let own = run(&mut m, &mut now, 50 * 20).since(before);
+        let lines: Vec<&[u8]> = own.lines.chunks(own.width.into()).collect();
+        let sent = lines.iter().take_while(|l| l.iter().any(|&v| v > 0)).count() as f64 / 10.0;
+        assert!((length.as_secs_f64() - sent).abs() < 0.2, "{length:?}: {sent}");
+        assert!(lines.len() > 150, "the recording goes on: {}", lines.len());
+        let l = lines[5];
+        let loudest = (0..l.len()).max_by_key(|&i| l[i]).unwrap() * 3000 / l.len();
+        assert!((1270..=1730).contains(&loudest), "{loudest} Hz");
+        assert_eq!(lines.concat().iter().max(), Some(&(SENT_ABOVE as u8)));
+        assert!(m.sent.samples.is_empty());
+    }
+
+    /// The transmission is shown above the noise received before it, whose level stays the
+    /// background; in full duplex the recording is shown alone.
+    #[test]
+    fn the_own_transmission_in_the_noise() {
+        for full_duplex in [false, true] {
+            let mut now = Instant::now();
+            let mut m = alone(&TncParams { baudrate: 200, ..params(full_duplex) }, 7);
+            // (the devices with sample rates of their own)
+            m.set_sample_rates(SampleRates { input: 44100, output: 48000 });
+            let mut random = Rng(1);
+            let mut block = Vec::new();
+            for _ in 0..882 {
+                block.extend_from_slice(&(i16::from(random.byte()) - 128).to_le_bytes());
+            }
+            let mut told = Waterfall::default();
+            let mut run = |m: &mut Soundmodem, blocks| {
+                for _ in 0..blocks {
+                    now += Duration::from_millis(20);
+                    let mut o = Output::default();
+                    m.input(&block, now, &mut o);
+                    if let Some(w) = o.waterfall {
+                        told.add(w, 1000);
+                    }
+                }
+                (now, told.clone())
+            };
+            let (at, w) = run(&mut m, 100);
+            m.send(&[frame("wait")], at, &mut Output::default());
+            let noise = m.sent.noise;
+            assert!(w.lines.contains(&noise));
+            assert!((30..=120).contains(&noise), "{noise}");
+            m.service(at, &mut Output::default());
+            assert!(m.sending(at));
+            let before = m.waterfall.next;
+            let own = run(&mut m, 50).1.since(before);
+            assert!((7..=10).contains(&own.len()), "{}", own.len());
+            let (low, high) = (own.lines.iter().min(), own.lines.iter().max());
+            assert_eq!(
+                (low, high) == (Some(&noise), Some(&(noise + SENT_ABOVE as u8))),
+                !full_duplex
+            );
+        }
     }
 
     /// A test signal goes out in one piece, for its time at most, and ends when it is ended;

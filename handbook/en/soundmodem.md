@@ -81,8 +81,12 @@ too weak.
 The dashed lines mark the place of the signal: with Robust Packet the two outer carriers (1290 and 1710 Hz), with AFSK the two tones.
 Tune the transceiver so that the packets of the other station lie between them. At 9600 bit/s there are no lines.
 
-The colours follow the noise. If the upper part of the spectrum is dark throughout, the filter of the transceiver limits it. While
-sending the picture stands still, except with **Full duplex**.
+The colours follow the noise. If the upper part of the spectrum is dark throughout, the filter of the transceiver limits it.
+:::
+
+::: since 4.0.4071
+Your own transmissions, the test signals too, appear on an evenly dark ground like a strong station, whatever the transmit level: Paxon
+shows what it hands to the sound card, not the signal of the transmitter. With **Full duplex** the recording goes on instead.
 :::
 
 ## Robust Packet {#robust-packet}

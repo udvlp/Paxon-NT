@@ -82,7 +82,12 @@ Les lignes pointillées marquent la place du signal : avec Robust Packet les de
 tonalités. Réglez le transceiver pour que les paquets de la station distante se trouvent entre elles. À 9600 bit/s, il n’y a pas de lignes.
 
 Les couleurs s’adaptent au bruit. Si la partie supérieure du spectre reste constamment sombre, c’est le filtre du transceiver qui limite.
-Pendant l’émission, l’image est figée, sauf en **Duplex intégral**.
+:::
+
+::: since 4.0.4071
+Vos propres émissions, signaux de test compris, apparaissent sur un fond uniformément sombre comme une station forte, quel que soit le
+niveau d’émission : Paxon montre ce qu’il remet à la carte son, pas le signal de l’émetteur. En **Duplex intégral**, l’enregistrement
+continue à la place.
 :::
 
 ## Robust Packet {#robust-packet}

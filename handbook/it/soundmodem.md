@@ -81,8 +81,13 @@ debole.
 Le linee tratteggiate segnano il posto del segnale: con Robust Packet le due portanti esterne (1290 e 1710 Hz), con AFSK i due toni.
 Sintonizza il ricetrasmettitore in modo che i pacchetti della stazione remota stiano in mezzo. A 9600 bit/s non ci sono linee.
 
-I colori si adattano al rumore. Se la parte superiore dello spettro è sempre scura, a limitare è il filtro del ricetrasmettitore. Durante la
-trasmissione l’immagine è ferma, tranne con **Full duplex**.
+I colori si adattano al rumore. Se la parte superiore dello spettro è sempre scura, a limitare è il filtro del ricetrasmettitore.
+:::
+
+::: since 4.0.4071
+Le proprie trasmissioni, anche i segnali di prova, appaiono su uno sfondo uniformemente scuro come una stazione forte, qualunque sia il
+livello di trasmissione: Paxon mostra ciò che passa alla scheda audio, non il segnale del trasmettitore. Con **Full duplex** prosegue
+invece la registrazione.
 :::
 
 ## Robust Packet {#robust-packet}

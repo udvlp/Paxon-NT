@@ -81,8 +81,12 @@ Se **Tramas danificadas** crescer muito em relação a **Tramas recebidas**, a e
 As linhas tracejadas marcam o lugar do sinal: com Robust Packet, as duas portadoras exteriores (1290 e 1710 Hz); com AFSK, os dois tons.
 Sintonize o transcetor de modo que os pacotes da estação remota fiquem entre elas. A 9600 bit/s não há linhas.
 
-As cores adaptam-se ao ruído. Se a parte superior do espetro estiver sempre escura, é o filtro do transcetor que limita. Durante a emissão,
-a imagem fica parada, exceto com **Full duplex**.
+As cores adaptam-se ao ruído. Se a parte superior do espetro estiver sempre escura, é o filtro do transcetor que limita.
+:::
+
+::: since 4.0.4071
+As emissões próprias, também os sinais de teste, aparecem sobre um fundo uniformemente escuro como uma estação forte, seja qual for o nível
+de transmissão: o Paxon mostra o que entrega à placa de som, não o sinal do emissor. Com **Full duplex**, continua em vez disso a gravação.
 :::
 
 ## Robust Packet {#robust-packet}

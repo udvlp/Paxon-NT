@@ -82,7 +82,12 @@ De stippellijnen markeren de plaats van het signaal: bij Robust Packet de twee b
 tonen. Stem de transceiver zo af dat de pakketten van het tegenstation ertussen liggen. Bij 9600 bit/s zijn er geen lijnen.
 
 De kleuren richten zich naar de ruis. Is het bovenste deel van het spectrum steeds donker, dan begrenst het filter van de transceiver.
-Tijdens het zenden staat het beeld stil, behalve bij **Volledig duplex**.
+:::
+
+::: since 4.0.4071
+Eigen uitzendingen, ook de testsignalen, verschijnen op een gelijkmatig donkere achtergrond als een sterk station, ongeacht het
+zendniveau: Paxon toont wat het aan de geluidskaart geeft, niet het signaal van de zender. Bij **Volledig duplex** loopt in plaats daarvan
+de opname door.
 :::
 
 ## Robust Packet {#robust-packet}
